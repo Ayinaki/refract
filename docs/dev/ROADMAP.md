@@ -26,9 +26,9 @@ unit-tested, written untested. Nothing is "supported" until it is verified end t
 | Item codecs across eras | `engine/types/` | not started |
 | Chunk codecs across eras | `engine/types/` | not started |
 | Entity metadata and particle codecs across eras | `engine/types/` | not started |
-| Proxy: transport, login per era, encryption, forwarding | `proxy/` | in progress |
+| Proxy: transport, login per era, encryption, forwarding | `proxy/` | unit-tested (#7). A scripted 779 bot plays through it; no real client yet. Logins for 47 to 763, 776 and 777 not written; online mode untested |
 | Plugin: 778 and 779 | `plugin/` | not started |
-| Continuous integration | `.github/` | not started |
+| Continuous integration | `.github/` | in progress |
 
 ### Wave C: steps
 
@@ -44,17 +44,19 @@ breaks. Then review, performance work and the first release.
 At most four tasks run at a time. When one finishes, its result is checked and the next task in
 this list starts. A task waits if what it depends on has not merged.
 
-Running now: registry tables and mappings, version data for 26.2 to 26.4.1, the proxy, and the
-step notes for 1.21.11 to 26.4.1.
+Running now: registry tables and mappings, version data for 26.2 to 26.4.1, the step notes for
+1.21.11 to 26.4.1, and continuous integration.
 
 Next, in this order:
 
-1. Continuous integration: run the Calx tests and the harness unit tests on every pull request.
-   Five pull requests have merged on local test runs alone.
-2. Re-run `tools/datagen` once `data/supplement/pc` has 26.2 to 26.4.1. Needs the 26.x version
-   data.
-3. Step `s778_779` and the plugin for 778 and 779. Needs item 2 and the notes for that era.
-4. Steps `s777_778`, `s776_777`, `s775_776`.
+1. Re-run `tools/datagen` once `data/supplement/pc` has 26.2 to 26.4.1. Needs the 26.x version
+   data. Until this lands no translation chain reaches 779, so the proxy refuses every client
+   that is not on 779. With it, drop the proxy's own passthrough and fallback packet IDs
+   (`docs/dev/requests/proxy.md`).
+2. Step `s778_779` and the plugin for 778 and 779. Needs item 1 and the notes for that era.
+3. Steps `s777_778`, `s776_777`, `s775_776`, and the proxy logins for 776 and 777.
+4. Proxy logins for 47 to 763 (`proxy/README.md` lists what each era needs), and an online-mode
+   test client or test session server for the harness.
 5. Calx field guide.
 6. Step notes, newest era first, each era followed by its shared codecs and steps. The harness
    already shows open work in `s047_107` (16 of 69 recorded packets fail), `s340_393` (9 of 80)
