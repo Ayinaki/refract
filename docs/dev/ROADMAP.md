@@ -13,10 +13,10 @@ unit-tested, written untested. Nothing is "supported" until it is verified end t
 | Packet tables and structural step diffs | `tools/datagen/`, `engine/gen/`, `docs/steps/diff/` | unit-tested (#1). No data yet for 485, 776, 777, 778, 779 |
 | Registry tables and mappings | `tools/datagen/`, `engine/mappings/` | in progress |
 | Version data for 26.2 to 26.4.1 | `data/supplement/pc/` | in progress |
-| Node harness: validator, bots, backend control | `tests/harness/` | in progress |
+| Node harness: validator, bots, backend control | `tests/harness/` | unit-tested (#5). Run on Windows only. No schema data for 485 and 776 to 779 |
 | Calcite upstream proposal and patches | `upstream/` | paused, partly written |
 | Calx field guide | `docs/dev/CALX.md` | paused, partly written |
-| Step notes, ten eras | `docs/steps/notes/` | paused, partly written |
+| Step notes, ten eras | `docs/steps/notes/` | 1.21.11 to 26.4.1 in progress; the other nine paused, partly written |
 
 ### Wave B: shared machinery
 
@@ -26,7 +26,7 @@ unit-tested, written untested. Nothing is "supported" until it is verified end t
 | Item codecs across eras | `engine/types/` | not started |
 | Chunk codecs across eras | `engine/types/` | not started |
 | Entity metadata and particle codecs across eras | `engine/types/` | not started |
-| Proxy: transport, login per era, encryption, forwarding | `proxy/` | not started |
+| Proxy: transport, login per era, encryption, forwarding | `proxy/` | in progress |
 | Plugin: 778 and 779 | `plugin/` | not started |
 | Continuous integration | `.github/` | not started |
 
@@ -41,20 +41,25 @@ breaks. Then review, performance work and the first release.
 
 ## Work queue
 
-At most three tasks run at a time. When one finishes, its result is checked and the next task in
+At most four tasks run at a time. When one finishes, its result is checked and the next task in
 this list starts. A task waits if what it depends on has not merged.
 
-1. Node harness (running).
-2. Registry tables and mappings (running).
-3. Proxy: transport, login per era, encryption, forwarding. Unblocked now that the engine core
-   has merged, and the longest task on the way to a first end-to-end test.
-4. Step notes for 1.21.11 to 26.4.1.
-5. Step `s778_779` and the plugin for 778 and 779. Needs the 26.x version data.
-6. Re-run `tools/datagen` once `data/supplement/pc` has 26.2 to 26.4.1, then steps `s777_778`,
-   `s776_777`, `s775_776`.
-7. Continuous integration and the Calx field guide.
-8. Step notes, newest era first, each era followed by its shared codecs and steps.
-9. Calcite upstream proposal. It is written into `upstream/` only; sending anything to the
+Running now: registry tables and mappings, version data for 26.2 to 26.4.1, the proxy, and the
+step notes for 1.21.11 to 26.4.1.
+
+Next, in this order:
+
+1. Continuous integration: run the Calx tests and the harness unit tests on every pull request.
+   Five pull requests have merged on local test runs alone.
+2. Re-run `tools/datagen` once `data/supplement/pc` has 26.2 to 26.4.1. Needs the 26.x version
+   data.
+3. Step `s778_779` and the plugin for 778 and 779. Needs item 2 and the notes for that era.
+4. Steps `s777_778`, `s776_777`, `s775_776`.
+5. Calx field guide.
+6. Step notes, newest era first, each era followed by its shared codecs and steps. The harness
+   already shows open work in `s047_107` (16 of 69 recorded packets fail), `s340_393` (9 of 80)
+   and `s754_755` (7 of 86).
+7. Calcite upstream proposal. It is written into `upstream/` only; sending anything to the
    Calcite project is the repository owner's decision.
 
 ## Steps
