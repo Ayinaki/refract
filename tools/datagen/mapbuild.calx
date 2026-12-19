@@ -1,0 +1,478 @@
+/// Builds one table: every ID of a source `Space` mapped to an ID of a destination `Space`.
+///
+/// In order, an ID maps:
+///
+/// 1. to itself, when both sides are numeric (before 1.13) and both have the ID: numeric IDs were
+///    stable, and new ones were only ever added;
+/// 2. to the entry of the same name;
+/// 3. through a rename the rules give for this step;
+/// 4. through the fallback rules, searched breadth first;
+/// 5. to the registry's default.
+///
+/// A block state then picks, among the destination block's states, the one with the same
+/// properties, or else the nearest: most properties equal, then most at the destination block's
+/// default, then the lowest ID.
+import regdata.{BLOCK_STATE, ENTITY_TYPE, Space, parse_state, state_key}
+import maprules.{Fallback, Pattern, Rules}
+
+/// A fallback the table uses, for the report.
+pub struct Fell {
+    pub to: String
+    pub how: String
+    pub count: usize
+}
+
+/// One table and what it took to make it.
+pub struct Built {
+    pub table: List<i32>
+    pub dst_len: usize
+    /// IDs mapped to an entry of the same name (or to themselves, before 1.13).
+    pub same: usize
+    /// IDs of nothing, mapped to 0.
+    pub holes: usize
+    /// `lo -> hi` for each rename used, with its source.
+    pub renamed: SortedMap<String, String>
+    /// Each source name that fell back, where to and by which rules.
+    pub fallbacks: SortedMap<String, Fell>
+    /// Blocks whose property sets differ between the two sides.
+    pub props: SortedSet<String>
+    /// Hand overrides applied.
+    pub overrides: List<String>
+    /// Other things the report should say.
+    pub notes: List<String>
+}
+
+impl Built {
+    pub fn new() -> Built {
+        return Built { table: [], dst_len: 0, same: 0, holes: 0, renamed: SortedMap<String, String>(), fallbacks: SortedMap<String, Fell>(), props: SortedSet<String>(), overrides: [], notes: [] }
+    }
+
+    pub fn fallback_ids(self) -> usize {
+        var n: usize = 0
+        for (_, f) in self.fallbacks {
+            n += f.count
+        }
+        return n
+    }
+}
+
+/// How a name was resolved.
+pub enum How: u8 {
+    Same
+    Rename
+    Fallback
+    Default
+}
+
+pub struct Resolved {
+    pub name: String
+    pub how: How
+    pub text: String
+}
+
+fn is_sep(b: u8) -> bool {
+    return b == 95 or b == 46
+}
+
+/// Where `t` is in `n` as whole tokens (bounded by `_`, `.` or the ends), if it is.
+pub fn token_at(n: String, t: String) -> usize? {
+    if t.is_empty() {
+        return none
+    }
+    var from: usize = 0
+    while from + t.len() <= n.len() {
+        let i = n[from..].find(t) else return none
+        let at = from + i
+        let end = at + t.len()
+        let left = at == 0 or is_sep(n.byte_at(at - 1))
+        let right = end == n.len() or is_sep(n.byte_at(end))
+        if left and right {
+            return some(at)
+        }
+        from = at + 1
+    }
+    return none
+}
+
+/// `n` with its first whole token `t` replaced by `to`, or removed with a separator next to it
+/// when `to` is empty.
+pub fn replace_token(n: String, t: String, to: String) -> String? {
+    let at = token_at(n, t) else return none
+    let end = at + t.len()
+    if not to.is_empty() {
+        return some("{n[..at]}{to}{n[end..]}")
+    }
+    if end < n.len() {
+        return some("{n[..at]}{n[end + 1..]}")
+    }
+    if at > 0 {
+        return some(n[..at - 1].copy())
+    }
+    return none
+}
+
+/// The registries whose rules apply to `reg`: itself, then those it inherits.
+fn rule_regs(reg: usize, rules: Rules) -> List<usize> {
+    var out: List<usize> = [reg]
+    for (a, b) in rules.inherit {
+        if a == reg and not out.contains(b) {
+            out.push(b)
+        }
+    }
+    return out
+}
+
+fn applies(f: Fallback, regs: List<usize>) -> bool {
+    for r in f.regs {
+        if regs.contains(r) {
+            return true
+        }
+    }
+    return false
+}
+
+/// The candidates one round of the rules makes from `n`, each with the rule that made it.
+fn candidates(n: String, reg: usize, rules: Rules) -> List<(String, String)> {
+    let regs = rule_regs(reg, rules)
+    var out: List<(String, String)> = []
+    for f in rules.fallbacks {
+        if f.pattern == Pattern.Exact and f.from == n and applies(f, regs) {
+            for c in f.to {
+                out.push((c.copy(), String("listed")))
+            }
+        }
+    }
+    for f in rules.fallbacks {
+        if not applies(f, regs) {
+            continue
+        }
+        match f.pattern {
+            Pattern.Token => {
+                if let r = replace_token(n, f.from, f.to[0]) {
+                    out.push((r, "~{f.from}"))
+                }
+            },
+            Pattern.Suffix => {
+                if n.ends_with(f.from) and n.len() > f.from.len() {
+                    for c in f.to {
+                        out.push((c.copy(), "*{f.from}"))
+                    }
+                }
+            },
+            Pattern.Prefix => {
+                if n.starts_with(f.from) {
+                    for c in f.to {
+                        out.push((c.copy(), "{f.from}*"))
+                    }
+                }
+            },
+            Pattern.Entity => {
+                if n.starts_with("entity.") {
+                    let rest = n[7..]
+                    if let (who, tail) = rest.split_once(".") {
+                        for (c, _) in candidates(who, ENTITY_TYPE, rules) {
+                            out.push(("entity.{c}.{tail}", "@entity {who}"))
+                        }
+                    }
+                }
+            },
+            _ => {},
+        }
+    }
+    return out
+}
+
+fn rename_of(name: String, reg: usize, step: String, down: bool, rules: Rules, dst: Space) -> Resolved? {
+    for r in rules.renames {
+        if r.step != step or not r.regs.contains(reg) {
+            continue
+        }
+        let from = if down { r.hi.copy() } else { r.lo.copy() }
+        let to = if down { r.lo.copy() } else { r.hi.copy() }
+        if from == name and dst.index.contains(to) {
+            let mark = if r.unsure { " (unsure)" } else { "" }
+            return some(Resolved { name: to, how: How.Rename, text: "{r.source}{mark}" })
+        }
+    }
+    return none
+}
+
+/// The name in `dst` that `name` maps to.
+pub fn resolve(name: String, solid: bool, reg: usize, step: String, down: bool, rules: Rules, dst: Space) -> Resolved {
+    if dst.index.contains(name) {
+        return Resolved { name: name.copy(), how: How.Same, text: String() }
+    }
+    if let r = rename_of(name, reg, step, down, rules, dst) {
+        return r
+    }
+    var level: List<(String, String)> = [(name.copy(), String())]
+    var seen = Set<String>()
+    seen.insert(name.copy())
+    for _ in 0..4 {
+        var next: List<(String, String)> = []
+        for (n, path) in level {
+            for (c, rule) in candidates(n, reg, rules) {
+                if seen.contains(c) {
+                    continue
+                }
+                seen.insert(c.copy())
+                let p: String = if path.is_empty() { "{rule}" } else { "{path}, `{n}` {rule}" }
+                if dst.index.contains(c) {
+                    return Resolved { name: c.copy(), how: How.Fallback, text: p }
+                }
+                next.push((c.copy(), p))
+            }
+        }
+        level = next
+    }
+    let regs = rule_regs(reg, rules)
+    for empty_first in [true, false] {
+        for f in rules.fallbacks {
+            let fits = if empty_first { f.pattern == Pattern.DefaultEmpty and not solid } else { f.pattern == Pattern.Default }
+            if not fits or not applies(f, regs) {
+                continue
+            }
+            for c in f.to {
+                if dst.index.contains(c) {
+                    let what = if empty_first { "@default-empty" } else { "@default" }
+                    return Resolved { name: c.copy(), how: How.Default, text: String(what) }
+                }
+            }
+        }
+    }
+    for (n, _) in dst.index {
+        return Resolved { name: n.copy(), how: How.Default, text: String("no rule matched: the first name") }
+    }
+    return Resolved { name: String(), how: How.Default, text: String("the destination is empty") }
+}
+
+fn prop_of(props: List<(String, String)>, k: String) -> String? {
+    for (pk, pv) in props {
+        if pk == k {
+            return some(pv.copy())
+        }
+    }
+    return none
+}
+
+fn keys_of(props: List<(String, String)>) -> List<String> {
+    var out: List<String> = []
+    for (k, _) in props {
+        out.push(k.copy())
+    }
+    return out
+}
+
+/// The destination state nearest to `props` among `target`'s states.
+pub fn nearest(props: List<(String, String)>, target: String, dst: Space, rules: Rules, prefer: List<i32>) -> i32 {
+    let ids = dst.index.find(target) else return 0
+    let d = dst.default.get(target) ?? ids[0]
+    let dprops = dst.props[usize.wrap(d)].copy()
+    var best: i32 = -1
+    var best_score: i32 = -1
+    var best_pref = false
+    for t in ids {
+        var score: i32 = 0
+        for (k, v) in dst.props[usize.wrap(t)] {
+            if let sv = prop_of(props, k) {
+                if sv == v {
+                    score += 4
+                } else if rules.values.contains((sv.copy(), v.copy())) {
+                    score += 3
+                }
+            } else if prop_of(dprops, k) == some(v.copy()) {
+                score += 1
+            }
+        }
+        let pref = dst.numeric and prefer.contains(t / 16)
+        if score > best_score or (score == best_score and pref and not best_pref) {
+            best = t
+            best_score = score
+            best_pref = pref
+        }
+    }
+    return best
+}
+
+/// The exact state key of every target in `dst`.
+pub fn key_index(dst: Space) -> Map<String, i32> {
+    var m = Map<String, i32>()
+    for i in 0usize..dst.len() {
+        if dst.target[i] and not dst.names[i].is_empty() {
+            let k = dst.key(i)
+            if not m.contains(k) {
+                m.insert(k, i32.wrap(i))
+            }
+        }
+    }
+    return m
+}
+
+/// The numeric block IDs this step prefers on a tie.
+pub fn preferred(rules: Rules, step: String) -> List<i32> {
+    var out: List<i32> = []
+    for (s, id) in rules.prefer {
+        if s == step {
+            out.push(id)
+        }
+    }
+    return out
+}
+
+/// Maps every ID of `src` into `dst`. `down` says the step is translated from `hi` to `lo`.
+pub fn build(src: Space, dst: Space, reg: usize, step: String, down: bool, rules: Rules) -> Built {
+    var b = Built.new()
+    b.dst_len = dst.len()
+    let states = reg == BLOCK_STATE
+    let keys = if states { key_index(dst) } else { Map<String, i32>() }
+    let prefer = preferred(rules, step)
+    var cache = Map<String, Resolved>()
+    for s in 0usize..src.len() {
+        if src.numeric and dst.numeric and src.real[s] and s < dst.len() and dst.real[s] {
+            b.table.push(i32.wrap(s))
+            b.same += 1
+            continue
+        }
+        let name = src.names[s].copy()
+        if name.is_empty() {
+            b.table.push(0)
+            b.holes += 1
+            continue
+        }
+        if not cache.contains(name) {
+            let solid = src.solid.get(name) ?? true
+            cache.insert(name.copy(), resolve(name, solid, reg, step, down, rules, dst))
+        }
+        let r = cache[name].copy()
+        var id: i32 = dst.default.get(r.name) ?? 0
+        if states {
+            let exact = keys.get(state_key(r.name, src.props[s]))
+            id = exact ?? nearest(src.props[s], r.name, dst, rules, prefer)
+            if exact == none {
+                let sk = keys_of(src.props[s])
+                let dk = keys_of(dst.props[usize.wrap(id)])
+                if sk != dk {
+                    var only_src: List<String> = []
+                    var only_dst: List<String> = []
+                    for k in sk {
+                        if not dk.contains(k) {
+                            only_src.push(k.copy())
+                        }
+                    }
+                    for k in dk {
+                        if not sk.contains(k) {
+                            only_dst.push(k.copy())
+                        }
+                    }
+                    var line = "`{name}` to `{r.name}`:"
+                    if not only_src.is_empty() {
+                        line.push_str(" dropped `{only_src.join("`, `")}`;")
+                    }
+                    if not only_dst.is_empty() {
+                        line.push_str(" `{only_dst.join("`, `")}` from the nearest state;")
+                    }
+                    b.props.insert(line)
+                }
+            }
+        }
+        b.table.push(id)
+        match r.how {
+            How.Same => b.same += 1,
+            How.Rename => {
+                b.renamed.insert("`{name}` to `{r.name}`", r.text.copy())
+            },
+            _ => {
+                if let f = mut b.fallbacks.find(name) {
+                    f.count += 1
+                } else {
+                    let how = if r.how == How.Default { "default: {r.text}" } else { r.text.copy() }
+                    b.fallbacks.insert(name.copy(), Fell { to: r.name.copy(), how, count: 1 })
+                }
+            },
+        }
+    }
+    return b
+}
+
+/// The flattening's `up` side: each numeric state goes to the 1.13 state, among those the `down`
+/// table sends to it and that have the same block name, nearest the block's default state. That
+/// keeps what the meta encodes and takes the defaults for what it doesn't (a stair's shape, a
+/// fence's connections), where legacy.json has the last value of each instead.
+pub fn refine_up(up: mut Built, down: List<i32>, src: Space, dst: Space) {
+    var pre: List<List<i32>> = []
+    for _ in 0usize..src.len() {
+        pre.push([])
+    }
+    for m in 0usize..down.len() {
+        let l = usize.wrap(down[m])
+        if l < src.len() and dst.names[m] == src.names[l] {
+            pre[l].push(i32.wrap(m))
+        }
+    }
+    var changed: usize = 0
+    for l in 0usize..src.len() {
+        if pre[l].is_empty() or not src.target[l] {
+            continue
+        }
+        var best: i32 = -1
+        var best_score: i32 = -1
+        for m in pre[l] {
+            let name = dst.names[usize.wrap(m)].copy()
+            let d = dst.default.get(name) ?? m
+            var score: i32 = 0
+            for (k, v) in dst.props[usize.wrap(m)] {
+                if prop_of(dst.props[usize.wrap(d)], k) == some(v.copy()) {
+                    score += 1
+                }
+            }
+            if score > best_score {
+                best = m
+                best_score = score
+            }
+        }
+        if up.table[l] != best {
+            up.table[l] = best
+            changed += 1
+        }
+    }
+    up.notes.push("{changed} numeric states were moved to the 1.13 state nearest the block's default among those that map back to them, so that properties the meta doesn't hold (a stair's shape, a fence's connections, waterlogging) take their defaults")
+}
+
+/// The ID a key names in `sp`: `id:meta` in a numeric space, otherwise `name` or
+/// `name[k=v,...]` with the properties in any order.
+pub fn find_key(sp: Space, key: String) -> List<i32> {
+    var out: List<i32> = []
+    if sp.numeric {
+        if let (a, b) = key.split_once(":") {
+            if let id = i32.parse(a) {
+                if let meta = i32.parse(b) {
+                    let k = id * 16 + meta
+                    if k >= 0 and usize.wrap(k) < sp.len() {
+                        out.push(k)
+                    }
+                    return out
+                }
+            }
+        }
+    }
+    let (name, props) = parse_state(key)
+    let want = state_key(name, props)
+    for i in 0usize..sp.len() {
+        if sp.names[i] == name and (props.is_empty() or sp.key(i) == want) {
+            out.push(i32.wrap(i))
+        }
+    }
+    return out
+}
+
+@test
+fn replaces_tokens() {
+    assert(token_at("cherry_stairs", "cherry") == some(0usize))
+    assert(token_at("blackstone", "stone") == none)
+    assert(token_at("polished_blackstone_bricks", "blackstone") == some(9usize))
+    assert(replace_token("cherry_stairs", "cherry", "birch") == some(String("birch_stairs")))
+    assert(replace_token("waxed_cut_copper", "waxed", "") == some(String("cut_copper")))
+    assert(replace_token("pale_oak_log", "pale_oak", "birch") == some(String("birch_log")))
+    assert(replace_token("block.copper_bulb.break", "copper_bulb", "copper") == some(String("block.copper.break")))
+    assert(replace_token("deepslate", "deepslate", "") == none)
+}

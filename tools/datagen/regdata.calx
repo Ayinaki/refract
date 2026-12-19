@@ -1,0 +1,434 @@
+/// The registries of each release protocol, read from minecraft-data's per-version files (or the
+/// supplement's) into `Space`s: one ID space per registry and protocol, with a name for each ID.
+///
+/// Before protocol 393 (1.13) block states and items are numeric. Their spaces are `id * 16 +
+/// meta` (an item's meta is its damage value), named with the flattened 1.13 names that
+/// minecraft-data's `common/legacy.json` gives each `id:meta`.
+import std.fs.{exists, read_text}
+import std.json.{Json, parse}
+import sources.{PROTOCOLS}
+
+/// The registries, in the order the engine's `Registry` enum and the data file number them.
+pub const REGISTRIES: [str; 10] = ["block_state", "block", "item", "entity_type", "object_type", "particle", "sound", "effect", "enchantment", "biome"]
+
+/// The minecraft-data file each registry is read from. `block` is derived from block states.
+pub const FILES: [str; 10] = ["blocks", "blocks", "items", "entities", "entities", "particles", "sounds", "effects", "enchantments", "biomes"]
+
+pub const BLOCK_STATE: usize = 0
+pub const BLOCK: usize = 1
+pub const ITEM: usize = 2
+pub const ENTITY_TYPE: usize = 3
+pub const OBJECT_TYPE: usize = 4
+pub const PARTICLE: usize = 5
+pub const SOUND: usize = 6
+
+/// The first protocol with flattened (named) block states and items.
+pub const FLATTENING: i32 = 393
+/// The first protocol where objects are entity types (1.14).
+pub const NO_OBJECTS: i32 = 477
+
+/// One registry of one protocol: an ID space and what each ID is.
+pub struct Space {
+    /// The name of each ID, without `minecraft:`, or empty for an ID that is nothing.
+    pub names: List<String>
+    /// A block state's properties, sorted by key; empty for every other registry.
+    pub props: List<List<(String, String)>>
+    /// Whether the ID is a real one of this version. Numeric IDs of a block or item that exists,
+    /// but with a meta legacy.json doesn't list, are real (they pass through unchanged) but not
+    /// `target`s.
+    pub real: List<bool>
+    /// Whether the ID may be chosen as a destination when mapping by name.
+    pub target: List<bool>
+    /// Numeric era: IDs are stable between versions, so a real ID maps to itself.
+    pub numeric: bool
+    /// The target IDs of each name, ascending.
+    pub index: SortedMap<String, List<i32>>
+    /// The default ID of each name: a block's default state, otherwise its first ID.
+    pub default: SortedMap<String, i32>
+    /// Whether a block has a full collision box (minecraft-data's `boundingBox: block`).
+    pub solid: SortedMap<String, bool>
+    /// The data folder this came from, for reports: `minecraft-data pc/1.20.5`.
+    pub origin: String
+}
+
+impl Space {
+    pub fn len(self) -> usize {
+        return self.names.len()
+    }
+
+    /// `name[k=v,...]`, or `name` for an entry without properties.
+    pub fn key(self, id: usize) -> String {
+        return state_key(self.names[id], self.props[id])
+    }
+}
+
+pub fn state_key(name: String, props: List<(String, String)>) -> String {
+    if props.is_empty() {
+        return name.copy()
+    }
+    var parts: List<String> = []
+    for (k, v) in props {
+        parts.push("{k}={v}")
+    }
+    return "{name}[{parts.join(",")}]"
+}
+
+/// Where a registry file was found.
+pub struct Found {
+    pub file: String
+    pub origin: String
+}
+
+fn read_json(path: String) -> Json ! Error {
+    let text = try read_text(path).context("reading {path}") ?? String()
+    return try parse(text).context("parsing {path}")
+}
+
+fn strip_ns(s: String) -> String {
+    return s.trim_prefix("minecraft:").copy()
+}
+
+/// Finds `file.json` for a protocol: the supplement's folder for one of its game versions wins,
+/// then the folder minecraft-data's `dataPaths.json` gives.
+pub fn find_file(mcdata: String, supplement: String, paths: Json, versions: List<String>, file: str) -> Found? {
+    let pc = paths.get("pc") ?? Json.Null
+    for v in versions {
+        let s = "{supplement}/{v}/{file}.json"
+        if exists(s) {
+            return some(Found { file: s, origin: "supplement {v}" })
+        }
+        let entry = pc.get(v.copy()) ?? Json.Null
+        let rel = (entry.get(String(file))?.as_str()) ?? String()
+        if rel.is_empty() {
+            continue
+        }
+        let f = "{mcdata}/data/{rel}/{file}.json"
+        if exists(f) {
+            return some(Found { file: f, origin: "minecraft-data {rel}" })
+        }
+    }
+    return none
+}
+
+fn empty_space(origin: own String, numeric: bool) -> Space {
+    return Space { names: [], props: [], real: [], target: [], numeric, index: SortedMap<String, List<i32>>(), default: SortedMap<String, i32>(), solid: SortedMap<String, bool>(), origin }
+}
+
+fn grow(s: mut Space, n: usize) {
+    while s.names.len() < n {
+        s.names.push(String())
+        s.props.push([])
+        s.real.push(false)
+        s.target.push(false)
+    }
+}
+
+/// A plain registry of these names, IDs in order; for tests.
+pub fn space_of(names: List<str>) -> Space {
+    var s = empty_space(String("test"), false)
+    grow(mut s, names.len())
+    for (i, n) in names.enumerate() {
+        s.names[i] = String(n)
+        s.real[i] = true
+        s.target[i] = true
+    }
+    finish(mut s)
+    return s
+}
+
+/// Fills `index` and `default` from the targets, after the names are in.
+fn finish(s: mut Space) {
+    for i in 0usize..s.names.len() {
+        if not s.target[i] or s.names[i].is_empty() {
+            continue
+        }
+        let id = i32.wrap(i)
+        if let ids = mut s.index.find(s.names[i]) {
+            ids.push(id)
+        } else {
+            s.index.insert(s.names[i].copy(), [id])
+            if not s.default.contains(s.names[i]) {
+                s.default.insert(s.names[i].copy(), id)
+            }
+        }
+    }
+}
+
+fn int_of(j: Json, key: str) -> i64? {
+    return j.get(String(key))?.as_i64()
+}
+
+fn str_of(j: Json, key: str) -> String {
+    return (j.get(String(key))?.as_str()) ?? String()
+}
+
+/// The values a property of `blocks.json` can take, in the order its state IDs count them.
+fn values_of(st: Json) -> List<String> {
+    var out: List<String> = []
+    if let Json.Array(vs) = st.get("values") ?? Json.Null {
+        for v in vs {
+            out.push(v.as_str() ?? "{v}")
+        }
+        return out
+    }
+    let n = int_of(st, "num_values") ?? 0
+    if str_of(st, "type") == "bool" {
+        return ["true", "false"]
+    }
+    for k in 0i64..n {
+        out.push("{k}")
+    }
+    return out
+}
+
+fn sort_props(props: mut List<(String, String)>) {
+    props.sort_by(|a, b| a.0.cmp(b.0))
+}
+
+/// Block states of a flattened version, from `blocks.json`.
+pub fn read_states(path: Found) -> Space ! Error {
+    let j = try read_json(path.file)
+    var s = empty_space(path.origin.copy(), false)
+    let Json.Array(blocks) = j else {
+        fail "{path.file} isn't a list"
+    }
+    var defaults: List<(String, i32)> = []
+    for b in blocks {
+        let name = strip_ns(str_of(b, "name"))
+        let first = int_of(b, "minStateId") ?? -1
+        let last = int_of(b, "maxStateId") ?? -1
+        if first < 0 or last < first {
+            fail "{path.file}: `{name}` has no state IDs"
+        }
+        grow(mut s, usize.wrap(last + 1))
+        var keys: List<String> = []
+        var values: List<List<String>> = []
+        if let Json.Array(states) = b.get("states") ?? Json.Null {
+            for st in states {
+                keys.push(str_of(st, "name"))
+                values.push(values_of(st))
+            }
+        }
+        var total: i64 = 1
+        for vs in values {
+            total *= i64.wrap(vs.len())
+        }
+        if total != last - first + 1 {
+            fail "{path.file}: `{name}` has {last - first + 1} state IDs but its properties make {total}"
+        }
+        for off in 0i64..total {
+            var rest = off
+            var props: List<(String, String)> = []
+            var k = keys.len()
+            while k > 0 {
+                k -= 1
+                let n = i64.wrap(values[k].len())
+                props.push((keys[k].copy(), values[k][usize.wrap(rest % n)].copy()))
+                rest /= n
+            }
+            sort_props(mut props)
+            let id = usize.wrap(first + off)
+            s.names[id] = name.copy()
+            s.props[id] = props
+            s.real[id] = true
+            s.target[id] = true
+        }
+        let solid = str_of(b, "boundingBox") != "empty"
+        s.solid.insert(name.copy(), solid)
+        defaults.push((name.copy(), i32.wrap(int_of(b, "defaultState") ?? first)))
+    }
+    finish(mut s)
+    for (n, d) in defaults {
+        s.default.insert(n.copy(), d)
+    }
+    return s
+}
+
+/// Parses `minecraft:name[k=v,...]` into the name and its sorted properties.
+pub fn parse_state(text: String) -> (String, List<(String, String)>) {
+    let t = strip_ns(text)
+    var props: List<(String, String)> = []
+    let open = t.find("[") else return (t.copy(), props)
+    let name = t[0..open].copy()
+    let inner = t[open + 1..t.len() - 1]
+    for part in inner.split(",") {
+        if let (k, v) = part.split_once("=") {
+            props.push((k.copy(), v.copy()))
+        }
+    }
+    sort_props(mut props)
+    return (name, props)
+}
+
+/// minecraft-data's `common/legacy.json`: the flattened name of each numeric `id:meta`.
+pub struct Legacy {
+    pub blocks: SortedMap<i32, String>
+    pub items: SortedMap<i32, String>
+}
+
+fn read_legacy_part(j: Json, key: str) -> SortedMap<i32, String> ! Error {
+    var out = SortedMap<i32, String>()
+    let Json.Object(m) = j.get(String(key)) ?? Json.Null else {
+        fail "legacy.json has no `{key}`"
+    }
+    for (k, v) in m {
+        let (a, b) = k.split_once(":") ?? (String(), String())
+        let id = i32.parse(a) ?? -1
+        let meta = i32.parse(b) ?? -1
+        if id < 0 or meta < 0 or meta > 15 {
+            fail "legacy.json: bad key `{k}` in `{key}`"
+        }
+        out.insert(id * 16 + meta, v.as_str() ?? String())
+    }
+    return out
+}
+
+pub fn read_legacy(mcdata: String) -> Legacy ! Error {
+    let j = try read_json("{mcdata}/data/pc/common/legacy.json")
+    return Legacy { blocks: try read_legacy_part(j, "blocks"), items: try read_legacy_part(j, "items") }
+}
+
+/// The numeric IDs a pre-flattening `blocks.json` or `items.json` has.
+fn numeric_ids(path: Found) -> SortedMap<i32, String> ! Error {
+    let j = try read_json(path.file)
+    var out = SortedMap<i32, String>()
+    let Json.Array(xs) = j else {
+        fail "{path.file} isn't a list"
+    }
+    for x in xs {
+        let id = i32.wrap(int_of(x, "id") ?? -1)
+        if id >= 0 {
+            out.insert(id, strip_ns(str_of(x, "name")))
+        }
+    }
+    return out
+}
+
+/// Block states or items before the flattening: `id * 16 + meta`, named from legacy.json, for
+/// the IDs this version's file has. A meta legacy.json doesn't list takes the name of the ID's
+/// lowest listed meta, so that it maps somewhere sensible, but is never chosen as a target.
+pub fn read_numeric(path: Found, legacy: SortedMap<i32, String>, blocks: bool) -> Space ! Error {
+    var ids = try numeric_ids(path)
+    // ID 0 is air for items too, but items.json lists it only from 1.19 on.
+    if not ids.contains(0) {
+        ids.insert(0, String("air"))
+    }
+    var s = empty_space(path.origin.copy(), true)
+    var top: i32 = 0
+    for (id, _) in ids {
+        top = top.max(id)
+    }
+    grow(mut s, usize.wrap((top + 1) * 16))
+    for (id, own_name) in ids {
+        var base: (String, List<(String, String)>)? = none
+        for meta in 0..16 {
+            if let text = legacy.find(id * 16 + meta) {
+                if base == none {
+                    base = some(parse_state(text))
+                }
+            }
+        }
+        for meta in 0..16 {
+            let k = usize.wrap(id * 16 + meta)
+            s.real[k] = true
+            if let text = legacy.find(id * 16 + meta) {
+                let (n, p) = parse_state(text)
+                s.names[k] = n
+                s.props[k] = if blocks { p } else { [] }
+                s.target[k] = true
+            } else if let (n, p) = base {
+                s.names[k] = n.copy()
+                s.props[k] = if blocks { p.copy() } else { [] }
+            } else {
+                s.names[k] = own_name.copy()
+                s.target[k] = meta == 0
+            }
+        }
+    }
+    finish(mut s)
+    for (name, _) in s.index {
+        s.solid.insert(name.copy(), true)
+    }
+    return s
+}
+
+/// minecraft-data writes a few names with a space or a stray `}` (`area_effect cloud` and
+/// `iron_golem}` in 1.13): spaces become `_` and the brace goes, so names stay one word.
+pub fn clean_name(n: String) -> String {
+    return n.replace(" ", "_").replace("\}", "")
+}
+
+/// Item ID 0 is `air` in every version with named items, but minecraft-data lists it only from
+/// 1.19 on. Fills it in where it's missing.
+pub fn add_air(s: mut Space) {
+    if s.names.is_empty() {
+        grow(mut s, 1)
+    }
+    if not s.names[0].is_empty() {
+        return
+    }
+    s.names[0] = String("air")
+    s.real[0] = true
+    s.target[0] = true
+    s.index.insert(String("air"), [0])
+    s.default.insert(String("air"), 0)
+}
+
+/// A registry of plain entries from a list of `{id, name}`: entities (only those of `kind`
+/// `objects` or the rest), particles, sounds, effects, enchantments, biomes. Sound IDs are
+/// rebased to 0, as minecraft-data numbers them from 1 in some versions and from 0 in others.
+pub fn read_plain(path: Found, numeric: bool, objects: bool, entities: bool, rebase: bool) -> Space ! Error {
+    let j = try read_json(path.file)
+    var s = empty_space(path.origin.copy(), numeric)
+    let Json.Array(xs) = j else {
+        fail "{path.file} isn't a list"
+    }
+    var low: i64 = i64.MAX
+    for x in xs {
+        low = low.min(int_of(x, "id") ?? 0)
+    }
+    if not rebase or low == i64.MAX {
+        low = 0
+    }
+    for x in xs {
+        if entities and (str_of(x, "type") == "object") != objects {
+            continue
+        }
+        let Json.Int(raw) = x.get("id") ?? Json.Null else continue
+        let id = usize.wrap(raw - low)
+        grow(mut s, id + 1)
+        if s.real[id] {
+            continue
+        }
+        s.names[id] = clean_name(strip_ns(str_of(x, "name")))
+        s.real[id] = true
+        s.target[id] = true
+    }
+    finish(mut s)
+    return s
+}
+
+/// The data each protocol has for one registry, or `none`.
+pub struct Loaded {
+    pub spaces: List<Space?>
+    /// Per protocol, what a reader of the reports should know.
+    pub notes: List<List<String>>
+}
+
+@test
+fn parses_states() {
+    let (n, p) = parse_state("minecraft:oak_stairs[half=bottom,shape=outer_right,facing=east]")
+    assert(n == "oak_stairs")
+    assert(p.len() == 3)
+    assert(p[0].0 == "facing" and p[0].1 == "east")
+    assert(state_key(n, p) == "oak_stairs[facing=east,half=bottom,shape=outer_right]")
+    let (m, q) = parse_state("minecraft:stone")
+    assert(m == "stone" and q.is_empty())
+}
+
+@test
+fn registries_line_up() {
+    assert(REGISTRIES.len() == FILES.len())
+    assert(PROTOCOLS[0] == 47)
+    assert(clean_name("area_effect cloud") == "area_effect_cloud" and clean_name("iron_golem\}") == "iron_golem")
+}

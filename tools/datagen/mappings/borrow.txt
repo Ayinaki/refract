@@ -1,0 +1,36 @@
+# Borrowed and distrusted data. A borrow reads a registry a protocol has no data for from another
+# protocol's data. A distrust drops a file minecraft-data's dataPaths.json gives a protocol that
+# is really another protocol's list and differs from this one's; a borrow can then stand in.
+# The step reports and every run name each one. Syntax: docs/dev/MAPPINGS.md.
+#
+#   borrow <protocol> <registries> <from protocol> -- <why>
+#   distrust <protocol>,... <registries> -- <why>
+#
+# Sound lists are not borrowed: minecraft-data has none for 107 to 109, 315, 335, 338, 393, 401,
+# 480 to 490, 575, 736 to 753 and 761, and a neighbour's list could number them wrongly. Those
+# steps have no sound table; see docs/dev/MAPPINGS.md.
+
+borrow 108 block,item,entity_type,object_type,particle,effect,enchantment,biome 109 -- minecraft-data has no 1.9.1 folder; 1.9.2 (109) was a bugfix release with the same registries
+borrow 485 block,item,entity_type,particle,effect,biome 490 -- minecraft-data has no 1.14.2 folder; 1.14.1 (480) and 1.14.3 (490) have identical lists in every one of these registries, so the bugfix release between them is taken to have them too
+
+# minecraft-data gives 1.19.4 the 1.19.2 sound list (1321 sounds), but 1.19.3 added sounds
+# (`entity.camel.*` among them; 1.20.1's list has 1474), so the IDs after the first addition
+# would be wrong. 1.19.3 itself has no sound list either, so s760_761 to s762_763 have no sound
+# table.
+distrust 762 sound -- dataPaths.json gives 1.19.4 the 1.19.2 sound list, but 1.19.3 added sounds (camel), so later IDs would be off
+
+# minecraft-data gives 1.14 to 1.16.3 the 1.13.2 enchantment list (34 entries), which lacks
+# multishot, piercing and quick_charge (1.14) and soul_speed (1.16); the IDs after each would be
+# off. 1.16.5's own list is right for 1.16 to 1.16.3, which changed no enchantment.
+distrust 477,480,490,498,573,575,578,735,736,751,753 enchantment -- dataPaths.json gives these the 1.13.2 enchantment list, which lacks multishot, piercing and quick_charge (1.14) and soul_speed (1.16)
+borrow 735 enchantment 754 -- 1.16 to 1.16.5 changed no enchantment; 1.16.5's list is the first right one
+borrow 736 enchantment 754 -- as for 735
+borrow 751 enchantment 754 -- as for 735
+borrow 753 enchantment 754 -- as for 735
+
+# The same for 1.16.5, given the 1.16 sound list (985, no `entity.piglin_brute.*`, which 1.16.2
+# added), and for 1.20.5 and 1.20.6, given the 1.20.4 list (no `entity.armadillo.*`, which 1.20.5
+# added). 1.17.1 and 1.18.2 are given the 1.17 and 1.18 lists; nothing found says those bugfix
+# releases changed sounds, so they are used, unverified.
+distrust 754 sound -- dataPaths.json gives 1.16.5 the 1.16 sound list, which lacks the piglin brute sounds 1.16.2 added
+distrust 766 sound -- dataPaths.json gives 1.20.5 and 1.20.6 the 1.20.4 sound list, which lacks the armadillo sounds 1.20.5 added

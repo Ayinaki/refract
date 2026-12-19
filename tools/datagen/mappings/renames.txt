@@ -1,0 +1,113 @@
+# Renames: an entry the game renamed between two adjacent protocols. A rename applies in both
+# directions of its step, before any fallback. Syntax and rules: docs/dev/MAPPINGS.md.
+#
+#   rename <step> <registries> <name in lo> <name in hi> [?] -- <source>
+#
+# `?` marks a rename that is a judgement call rather than the same thing under a new name; the
+# reports flag it. Every rename needs a source. "Wiki" is the Minecraft Wiki page of the release
+# named, https://minecraft.wiki/w/Java_Edition_<version>, section on renamed or changed IDs.
+
+# 1.13 (s340_393): entity and particle IDs became names. Blocks and items go through legacy.json.
+rename s340_393 entity_type xp_orb experience_orb -- Wiki 1.13: entity IDs renamed
+rename s340_393 entity_type xp_bottle experience_bottle -- Wiki 1.13: entity IDs renamed
+rename s340_393 entity_type ender_crystal end_crystal -- Wiki 1.13: entity IDs renamed
+rename s340_393 entity_type eye_of_ender_signal eye_of_ender -- Wiki 1.13: entity IDs renamed
+rename s340_393 entity_type evocation_illager evoker -- Wiki 1.13: entity IDs renamed
+rename s340_393 entity_type evocation_fangs evoker_fangs -- Wiki 1.13: entity IDs renamed
+rename s340_393 entity_type illusion_illager illusioner -- Wiki 1.13: entity IDs renamed
+rename s340_393 entity_type vindication_illager vindicator -- Wiki 1.13: entity IDs renamed
+rename s340_393 entity_type snowman snow_golem -- Wiki 1.13: entity IDs renamed
+rename s340_393 entity_type villager_golem iron_golem -- Wiki 1.13: entity IDs renamed
+rename s340_393 entity_type commandblock_minecart command_block_minecart -- Wiki 1.13: entity IDs renamed
+rename s340_393 entity_type fireworks_rocket firework_rocket -- Wiki 1.13: entity IDs renamed
+rename s340_393 particle explode poof -- Wiki 1.13: particle IDs renamed
+rename s340_393 particle largeexplode explosion -- Wiki 1.13: particle IDs renamed
+rename s340_393 particle hugeexplosion explosion_emitter -- Wiki 1.13: particle IDs renamed
+rename s340_393 particle fireworksSpark firework -- Wiki 1.13: particle IDs renamed
+rename s340_393 particle wake fishing -- Wiki 1.13: particle IDs renamed
+rename s340_393 particle suspended underwater -- Wiki 1.13: particle IDs renamed
+rename s340_393 particle magicCrit enchanted_hit -- Wiki 1.13: particle IDs renamed
+rename s340_393 particle largesmoke large_smoke -- Wiki 1.13: particle IDs renamed
+rename s340_393 particle spell effect -- Wiki 1.13: particle IDs renamed
+rename s340_393 particle instantSpell instant_effect -- Wiki 1.13: particle IDs renamed
+rename s340_393 particle mobSpell entity_effect -- Wiki 1.13: particle IDs renamed
+rename s340_393 particle mobSpellAmbient ambient_entity_effect -- Wiki 1.13: particle IDs renamed
+rename s340_393 particle witchMagic witch -- Wiki 1.13: particle IDs renamed
+rename s340_393 particle dripWater dripping_water -- Wiki 1.13: particle IDs renamed
+rename s340_393 particle dripLava dripping_lava -- Wiki 1.13: particle IDs renamed
+rename s340_393 particle angryVillager angry_villager -- Wiki 1.13: particle IDs renamed
+rename s340_393 particle happyVillager happy_villager -- Wiki 1.13: particle IDs renamed
+rename s340_393 particle townaura mycelium -- Wiki 1.13: particle IDs renamed
+rename s340_393 particle enchantmenttable enchant -- Wiki 1.13: particle IDs renamed
+rename s340_393 particle reddust dust -- Wiki 1.13: particle IDs renamed
+rename s340_393 particle snowballpoof item_snowball -- Wiki 1.13: particle IDs renamed
+rename s340_393 particle slime item_slime -- Wiki 1.13: particle IDs renamed
+rename s340_393 particle iconcrack item -- Wiki 1.13: particle IDs renamed
+rename s340_393 particle blockcrack block -- Wiki 1.13: particle IDs renamed
+rename s340_393 particle droplet rain -- Wiki 1.13: particle IDs renamed
+rename s340_393 particle mobappearance elder_guardian -- Wiki 1.13: particle IDs renamed
+rename s340_393 particle dragonbreath dragon_breath -- Wiki 1.13: particle IDs renamed
+rename s340_393 particle endRod end_rod -- Wiki 1.13: particle IDs renamed
+rename s340_393 particle damageIndicator damage_indicator -- Wiki 1.13: particle IDs renamed
+rename s340_393 particle sweepAttack sweep_attack -- Wiki 1.13: particle IDs renamed
+rename s340_393 particle fallingdust falling_dust -- Wiki 1.13: particle IDs renamed
+rename s340_393 particle totem totem_of_undying -- Wiki 1.13: particle IDs renamed
+
+# 1.14 (s404_477)
+rename s404_477 block sign oak_sign -- Wiki 1.14: sign renamed to oak_sign
+rename s404_477 block wall_sign oak_wall_sign -- Wiki 1.14: wall_sign renamed to oak_wall_sign
+rename s404_477 item sign oak_sign -- Wiki 1.14: sign renamed to oak_sign
+rename s404_477 item cactus_green green_dye -- Wiki 1.14: cactus_green renamed to green_dye
+rename s404_477 item dandelion_yellow yellow_dye -- Wiki 1.14: dandelion_yellow renamed to yellow_dye
+rename s404_477 item rose_red red_dye -- Wiki 1.14: rose_red renamed to red_dye
+rename s404_477 entity_type commandblock_minecart command_block_minecart -- Wiki 1.14: entity IDs; minecraft-data 1.13.2 keeps the old name
+
+# 1.16 (s578_735)
+rename s578_735 entity_type zombie_pigman zombified_piglin -- Wiki 1.16: zombie pigman renamed to zombified piglin
+rename s578_735 item zombie_pigman_spawn_egg zombified_piglin_spawn_egg -- Wiki 1.16: spawn egg renamed with the mob
+
+# 1.17 (s754_755)
+rename s754_755 block,item grass_path dirt_path -- Wiki 1.17: grass_path renamed to dirt_path
+
+# 1.18 (s756_757): biomes merged and renamed
+rename s756_757 particle barrier block_marker ? -- Wiki 1.18: barrier and light particles replaced by block_marker
+rename s756_757 particle light block_marker ? -- Wiki 1.18: barrier and light particles replaced by block_marker
+rename s756_757 biome snowy_tundra snowy_plains -- Wiki 1.18: biome renamed
+rename s756_757 biome mountains windswept_hills -- Wiki 1.18: biome renamed
+rename s756_757 biome gravelly_mountains windswept_gravelly_hills -- Wiki 1.18: biome renamed
+rename s756_757 biome wooded_mountains windswept_forest -- Wiki 1.18: biome renamed
+rename s756_757 biome shattered_savanna windswept_savanna -- Wiki 1.18: biome renamed
+rename s756_757 biome giant_tree_taiga old_growth_pine_taiga -- Wiki 1.18: biome renamed
+rename s756_757 biome giant_spruce_taiga old_growth_spruce_taiga -- Wiki 1.18: biome renamed
+rename s756_757 biome tall_birch_forest old_growth_birch_forest -- Wiki 1.18: biome renamed
+rename s756_757 biome jungle_edge sparse_jungle -- Wiki 1.18: biome renamed
+rename s756_757 biome stone_shore stony_shore -- Wiki 1.18: biome renamed
+rename s756_757 biome wooded_badlands_plateau wooded_badlands -- Wiki 1.18: biome renamed
+
+# 1.20 (s762_763)
+rename s762_763 item pottery_shard_archer archer_pottery_sherd -- Wiki 1.20: pottery shards renamed to sherds
+rename s762_763 item pottery_shard_arms_up arms_up_pottery_sherd -- Wiki 1.20: pottery shards renamed to sherds
+rename s762_763 item pottery_shard_prize prize_pottery_sherd -- Wiki 1.20: pottery shards renamed to sherds
+rename s762_763 item pottery_shard_skull skull_pottery_sherd -- Wiki 1.20: pottery shards renamed to sherds
+
+# 1.20.3 (s764_765)
+rename s764_765 block,item grass short_grass -- Wiki 1.20.3: grass renamed to short_grass
+
+# 1.20.5 (s765_766)
+rename s765_766 item scute turtle_scute -- Wiki 1.20.5: scute renamed to turtle_scute
+rename s765_766 enchantment sweeping sweeping_edge -- Wiki 1.20.5: the enchantment's ID matches its name now
+rename s765_766 particle gust_dust small_gust ? -- Wiki 1.20.5: gust particles reworked
+rename s765_766 effect BadLuck Unluck -- minecraft-data names the same effect differently from 1.20.5; the game's ID is unluck throughout
+
+# 1.21.2 (s767_768)
+rename s767_768 entity_type boat oak_boat -- Wiki 1.21.2: each boat type is its own entity
+rename s767_768 entity_type chest_boat oak_chest_boat -- Wiki 1.21.2: each boat type is its own entity
+
+# 1.21.5 (s769_770)
+rename s769_770 entity_type potion splash_potion -- Wiki 1.21.5: the potion entity split into splash_potion and lingering_potion
+
+# 1.21.6 (s771_772)
+rename s771_772 effect Unluck BadLuck -- minecraft-data goes back to its older name for the same effect
+
+# 1.21.9 (s772_773)
+rename s772_773 block,item chain iron_chain -- Wiki 1.21.9: chain renamed to iron_chain

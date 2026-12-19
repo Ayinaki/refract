@@ -1,0 +1,475 @@
+/// The registry mappings: reads every protocol's registries and the rules in
+/// `tools/datagen/mappings/`, builds both directions of every step's table for every registry, and
+/// gives `engine/mappings/mappings.bin`, `engine/mappings/data.calx` and the reports in
+/// `docs/steps/mappings/`. See docs/dev/MAPPINGS.md.
+import std.fs.{is_dir, list, read_text}
+import std.json.{Json, parse}
+import emit.{HEADER}
+import mapbuild.{Built, build, find_key, nearest, refine_up}
+import mapfmt.{Entry, data_source, encode}
+import maprules.{Rules, parse_rules}
+import regdata.{BLOCK, BLOCK_STATE, FILES, add_air, FLATTENING, Found, ITEM, Legacy, NO_OBJECTS, OBJECT_TYPE, REGISTRIES, SOUND, Space, find_file, read_legacy, space_of, read_numeric, read_plain, read_states}
+import report.{step_name}
+import sources.{PROTOCOLS, game_versions}
+
+pub const RULES_DIR: str = "tools/datagen/mappings"
+pub const MAP_DIR: str = "docs/steps/mappings"
+pub const BIN_PATH: str = "engine/mappings/mappings.bin"
+pub const DATA_PATH: str = "engine/mappings/data.calx"
+
+/// What the mappings come to.
+pub struct MapOut {
+    /// Text files, by their path from the repository root.
+    pub files: SortedMap<String, String>
+    pub bin: List<u8>
+    /// What a run prints.
+    pub notes: List<String>
+}
+
+/// One table's line in a report.
+struct Done {
+    reg: usize
+    down: bool
+    built: Built
+}
+
+/// Every rules file, read in name order.
+pub fn read_rules(root: String) -> Rules ! Error {
+    var r = Rules.new()
+    let dir = "{root}/{RULES_DIR}"
+    if not is_dir(dir) {
+        fail "the mapping rules folder {dir} is missing"
+    }
+    var names = try list(dir).context("listing {dir}")
+    names.sort()
+    for n in names {
+        if not n.ends_with(".txt") {
+            continue
+        }
+        let path = "{dir}/{n}"
+        let text = try read_text(path).context("reading {path}") ?? String()
+        match parse_rules(mut r, "{RULES_DIR}/{n}", text) {
+            ok => {},
+            err(e) => fail e,
+        }
+    }
+    return r
+}
+
+fn numeric_for(reg: usize, protocol: i32) -> bool {
+    if reg == SOUND {
+        return false
+    }
+    if reg == OBJECT_TYPE {
+        return true
+    }
+    return protocol < FLATTENING
+}
+
+/// One registry of the protocol at `i` read from `files`.
+fn read_space(reg: usize, i: usize, f: Found, legacy: Legacy) -> Space ! Error {
+    let p = PROTOCOLS[i]
+    let numeric = numeric_for(reg, p)
+    if reg == BLOCK_STATE {
+        return if numeric { try read_numeric(f, legacy.blocks, true) } else { try read_states(f) }
+    }
+    if reg == ITEM and numeric {
+        return try read_numeric(f, legacy.items, false)
+    }
+    let entities = reg == 3 or reg == OBJECT_TYPE
+    var s = try read_plain(f, numeric, reg == OBJECT_TYPE, entities, reg == SOUND)
+    if reg == ITEM {
+        add_air(mut s)
+    }
+    return s
+}
+
+/// Why `protocol`'s data for `reg` is not to be used, if a `distrust` rule says so.
+fn distrusted(rules: Rules, protocol: i32, reg: usize) -> String? {
+    for (p, r, why) in rules.distrust {
+        if p == protocol and (r == reg or (reg == BLOCK and r == BLOCK_STATE)) {
+            return some(why.copy())
+        }
+    }
+    return none
+}
+
+/// The registries of the protocol at `i`, `none` where it has no data, with a note for each
+/// borrowed or missing one.
+fn load(i: usize, mcdata: String, supplement: String, paths: Json, versions: List<List<String>>, legacy: Legacy, rules: Rules, notes: mut List<String>) -> List<Space?> ! Error {
+    let p = PROTOCOLS[i]
+    var out: List<Space?> = []
+    for reg in 0usize..REGISTRIES.len() {
+        if reg == OBJECT_TYPE and p >= NO_OBJECTS {
+            out.push(none)
+            continue
+        }
+        var found = find_file(mcdata, supplement, paths, versions[i], FILES[reg])
+        if let why = distrusted(rules, p, reg) {
+            let origin = if let f = found { f.origin.copy() } else { String("nothing") }
+            notes.push("{p} {REGISTRIES[reg]}: {origin} not used: {why}")
+            found = none
+        }
+        if found == none {
+            for b in rules.borrows {
+                if b.protocol == p and (b.reg == reg or (reg == BLOCK and b.reg == BLOCK_STATE)) and distrusted(rules, b.from, reg) == none {
+                    if let k = PROTOCOLS.position(|x| x == b.from) {
+                        if let f = find_file(mcdata, supplement, paths, versions[k], FILES[reg]) {
+                            notes.push("{p} {REGISTRIES[reg]}: no data; borrowed from {b.from} ({f.origin}): {b.why}")
+                            found = some(Found { file: f.file.copy(), origin: "{f.origin}, borrowed for {p}" })
+                        }
+                    }
+                }
+            }
+        }
+        let f = found else {
+            if not (reg == SOUND and p < 107) {
+                notes.push("{p} {REGISTRIES[reg]}: no data")
+            }
+            out.push(none)
+            continue
+        }
+        out.push(some(try read_space(reg, i, f, legacy).context("reading {f.file}")))
+    }
+    return out
+}
+
+/// The state that stands for numeric block `id`: its first meta whose flattened name is the
+/// block's own name (so `torch` is the standing torch, meta 5, not the wall torch of meta 1),
+/// else meta 0.
+fn numeric_rep(st: Space, name: String, id: usize) -> i32 {
+    for meta in 0usize..16 {
+        let k = id * 16 + meta
+        if k < st.names.len() and st.target[k] and st.names[k] == name {
+            return i32.wrap(k)
+        }
+    }
+    return i32.wrap(id * 16)
+}
+
+/// The block table, from the block state table: a block goes to the block of the state its
+/// default state maps to.
+fn derive_blocks(states: List<i32>, src_st: Space, dst_st: Space, src_b: Space, dst_b: Space) -> Built {
+    var b = Built.new()
+    b.dst_len = dst_b.len()
+    var moved = SortedMap<String, String>()
+    for id in 0usize..src_b.len() {
+        if not src_b.real[id] {
+            b.table.push(0)
+            b.holes += 1
+            continue
+        }
+        let rep: i32 = if src_st.numeric { numeric_rep(src_st, src_b.names[id], id) } else { src_st.default.get(src_b.names[id]) ?? -1 }
+        if rep < 0 or usize.wrap(rep) >= states.len() {
+            b.table.push(0)
+            b.notes.push("block `{src_b.names[id]}` has no state; mapped to 0")
+            continue
+        }
+        let t = states[usize.wrap(rep)]
+        let to: i32 = if dst_st.numeric { t / 16 } else { dst_b.default.get(dst_st.names[usize.wrap(t)]) ?? 0 }
+        b.table.push(to)
+        let from_name = src_st.names[usize.wrap(rep)].copy()
+        let to_name = dst_st.names[usize.wrap(t)].copy()
+        if from_name == to_name {
+            b.same += 1
+        } else {
+            moved.insert(from_name, to_name)
+        }
+    }
+    for (a, c) in moved {
+        b.notes.push("`{a}` to `{c}`")
+    }
+    return b
+}
+
+fn apply_overrides(b: mut Built, rules: Rules, step: String, reg: usize, down: bool, src: Space, dst: Space) ! Error {
+    for o in rules.overrides {
+        if o.step != step or o.reg != reg or o.down != down {
+            continue
+        }
+        let from = find_key(src, o.src)
+        let to = find_key(dst, o.dst)
+        if from.is_empty() or to.is_empty() {
+            fail "override {step} {REGISTRIES[reg]} `{o.src}` -> `{o.dst}`: no such entry on the {if from.is_empty() { "source" } else { "destination" }} side"
+        }
+        // A bare name to a bare name keeps the properties: each state goes to the nearest state
+        // of the new block. Otherwise everything goes to the one state named, or to a bare
+        // name's default.
+        let keep = reg == BLOCK_STATE and not o.src.contains("[") and not o.dst.contains("[") and not src.numeric and not dst.numeric
+        let dest = if o.dst.contains("[") { to[0] } else { dst.default.get(o.dst) ?? to[0] }
+        for s in from {
+            b.table[usize.wrap(s)] = if keep { nearest(src.props[usize.wrap(s)], o.dst, dst, rules, []) } else { dest }
+        }
+        b.overrides.push("`{o.src}` to `{o.dst}` ({from.len()} IDs): {o.why}")
+    }
+}
+
+/// Both directions of one registry of one step.
+fn build_pair(reg: usize, lo: Space, hi: Space, step: String, rules: Rules) -> (Built, Built) ! Error {
+    let down = build(hi, lo, reg, step, true, rules)
+    var up = build(lo, hi, reg, step, false, rules)
+    if reg == BLOCK_STATE and lo.numeric and not hi.numeric {
+        refine_up(mut up, down.table, lo, hi)
+    }
+    return (up, down)
+}
+
+/// Checks a table before it is written: every source ID goes to a real destination ID (or to 0,
+/// for an ID that is nothing), and every source entry whose name the destination also has goes
+/// to an entry of that name, unless a hand override says otherwise. Object types are left out of
+/// the second check: minecraft-data names them unreliably, so they map by ID.
+pub fn verify(table: List<i32>, src: Space, dst: Space, reg: usize, step: String, down: bool, rules: Rules) ! Error {
+    var bad: List<String> = []
+    let way = if down { "down" } else { "up" }
+    if table.len() != src.names.len() {
+        fail "{step} {REGISTRIES[reg]} {way}: {table.len()} entries for {src.names.len()} source IDs"
+    }
+    var overridden = SortedSet<String>()
+    for o in rules.overrides {
+        if o.step == step and o.reg == reg and o.down == down {
+            let (n, _) = o.src.split_once("[") ?? (o.src.copy(), String())
+            overridden.insert(n)
+        }
+    }
+    for (id, t) in table.enumerate() {
+        if t < 0 or usize.wrap(t) >= dst.names.len() or not (dst.real[usize.wrap(t)] or t == 0) {
+            bad.push("{id} goes to {t}, which is not an ID of the destination")
+            continue
+        }
+        let n = src.names[id].copy()
+        // Across the flattening a numeric block keeps its pre-1.13 name, which can mean another
+        // block after it: 1.12's `grass` is 1.13's `grass_block`, its `pumpkin` 1.13's
+        // `carved_pumpkin`.
+        let flattening = reg == BLOCK and src.numeric != dst.numeric
+        if n.is_empty() or not src.real[id] or reg == OBJECT_TYPE or flattening or overridden.contains(n) {
+            continue
+        }
+        if dst.index.contains(n) and dst.names[usize.wrap(t)] != n {
+            bad.push("{id} `{n}` goes to {t} `{dst.names[usize.wrap(t)]}`, though the destination has `{n}`")
+        }
+    }
+    if not bad.is_empty() {
+        let shown = bad.len().min(10usize)
+        fail "{step} {REGISTRIES[reg]} {way}: {bad.len()} bad entries:\n  {bad[0..shown].join("\n  ")}"
+    }
+}
+
+fn plural(n: usize, one: str, many: str) -> String {
+    return if n == 1 { "{n} {one}" } else { "{n} {many}" }
+}
+
+fn section(d: Done) -> String {
+    let b = d.built.copy()
+    var s = "## {REGISTRIES[d.reg]}, {if d.down { "down (hi to lo)" } else { "up (lo to hi)" }}\n\n"
+    s.push_str("{b.table.len()} source IDs to {b.dst_len}: {b.same} same, {b.renamed.len()} names renamed, {plural(b.fallback_ids(), "ID", "IDs")} by fallback, {b.holes} holes (no entry; mapped to 0).\n\n")
+    if not b.renamed.is_empty() {
+        s.push_str("Renamed:\n\n")
+        for (k, v) in b.renamed {
+            s.push_str("- {k}: {v}\n")
+        }
+        s.push_str("\n")
+    }
+    if not b.fallbacks.is_empty() {
+        s.push_str("Fallbacks (many to one):\n\n")
+        for (k, f) in b.fallbacks {
+            s.push_str("- `{k}` ({plural(f.count, "ID", "IDs")}) to `{f.to}`: {f.how}\n")
+        }
+        s.push_str("\n")
+    }
+    if not b.props.is_empty() {
+        s.push_str("Property sets that differ (the nearest state was taken):\n\n")
+        for p in b.props {
+            s.push_str("- {p}\n")
+        }
+        s.push_str("\n")
+    }
+    if not b.overrides.is_empty() {
+        s.push_str("Hand overrides:\n\n")
+        for o in b.overrides {
+            s.push_str("- {o}\n")
+        }
+        s.push_str("\n")
+    }
+    if not b.notes.is_empty() {
+        s.push_str(if d.reg == BLOCK { "Blocks whose default state maps to another block:\n\n" } else { "Notes:\n\n" })
+        for n in b.notes {
+            s.push_str("- {n}\n")
+        }
+        s.push_str("\n")
+    }
+    return s
+}
+
+fn origins(sp: List<Space?>) -> String {
+    var seen = SortedSet<String>()
+    for s in sp {
+        if let x = s {
+            seen.insert(x.origin.copy())
+        }
+    }
+    var parts: List<String> = []
+    for o in seen {
+        parts.push(o.copy())
+    }
+    return parts.join("; ")
+}
+
+fn flattening_text() -> String {
+    return "This is the flattening. Before it, block states and items are `id * 16 + meta`; after it, they are named. Each numeric ID is named with minecraft-data's `common/legacy.json`, and the step maps by those names:\n\n- Down, every 1.13 state goes to the numeric state with the same name and the most properties in common. Properties a meta can't hold (a stair's shape, a fence's or a pane's connections, a door's other half, waterlogging, note block instruments and notes, a redstone wire's sides) are dropped: the client works most of them out from the neighbours.\n- Up, every numeric state goes to the 1.13 state that maps back to it and is nearest its block's default state.\n- A numeric ID legacy.json doesn't list (an unused meta) takes its block's or item's name, and maps through it.\n- Item damage values are not durability here: a damaged tool is `id * 16 + meta` only for meta 0 to 15. The item steps must move the damage into the item's NBT or component, which this table doesn't do.\n- Not covered: block entity data (signs' text, banners' patterns, skulls' owners, flower pots' contents and the rest), which pre-1.13 versions keep outside the block state, and whatever the tag and recipe registries need.\n\n"
+}
+
+fn step_report(lo: i32, hi: i32, lo_sp: List<Space?>, hi_sp: List<Space?>, done: List<Done>, missing: List<String>) -> String {
+    var s = String("<!-- GENERATED by tools/datagen from minecraft-data and tools/datagen/mappings. Do not edit by hand. -->\n\n")
+    s.push_str("# {step_name(lo, hi)}: registry mappings between {lo} (lo) and {hi} (hi)\n\n")
+    s.push_str("Data: lo {origins(lo_sp)}. Hi {origins(hi_sp)}.\n\n")
+    if lo < FLATTENING and hi >= FLATTENING {
+        s.push_str(flattening_text())
+    }
+    if not missing.is_empty() {
+        s.push_str("No table, as a side has no data: {missing.join(", ")}.\n\n")
+    }
+    if done.is_empty() {
+        return s
+    }
+    s.push_str("| Registry | Direction | IDs | Same | Renamed | Fallback IDs | Holes |\n|---|---|---|---|---|---|---|\n")
+    for d in done {
+        let b = d.built.copy()
+        s.push_str("| {REGISTRIES[d.reg]} | {if d.down { "down" } else { "up" }} | {b.table.len()} to {b.dst_len} | {b.same} | {b.renamed.len()} | {b.fallback_ids()} | {b.holes} |\n")
+    }
+    s.push_str("\n")
+    for d in done {
+        s.push_str(section(d))
+    }
+    return s
+}
+
+/// Everything the mappings make. `notes` gets what the run should print.
+pub fn generate_mappings(root: String, mcdata: String, supplement: String) -> MapOut ! Error {
+    let rules = try read_rules(root)
+    let versions = try game_versions(mcdata, supplement)
+    let paths_file = "{mcdata}/data/dataPaths.json"
+    let paths = try parse(try read_text(paths_file).context("reading {paths_file}") ?? String()).context("parsing {paths_file}")
+    let legacy = try read_legacy(mcdata)
+    var notes: List<String> = []
+    var files = SortedMap<String, String>()
+    var entries: List<Entry> = []
+    var index = String("<!-- GENERATED by tools/datagen. Do not edit by hand. -->\n\n# Registry mappings per step\n\nOne file per step, with every rename, fallback, property mismatch and override its tables use. How they are made: docs/dev/MAPPINGS.md. `-` is a registry with no table, as a side has no data or the registry doesn't exist there.\n\n")
+    index.push_str("| Step | {REGISTRIES.join(" | ")} |\n|---|")
+    for _ in REGISTRIES {
+        index.push_str("---|")
+    }
+    index.push_str("\n")
+    var lo_sp = try load(0, mcdata, supplement, paths, versions, legacy, rules, mut notes)
+    for i in 1usize..PROTOCOLS.len() {
+        let hi_sp = try load(i, mcdata, supplement, paths, versions, legacy, rules, mut notes)
+        let lo = PROTOCOLS[i - 1]
+        let hi = PROTOCOLS[i]
+        let step = step_name(lo, hi)
+        var done: List<Done> = []
+        var missing: List<String> = []
+        var cells: List<String> = []
+        var states: (List<i32>, List<i32>)? = none
+        for reg in 0usize..REGISTRIES.len() {
+            let a = lo_sp[reg] else {
+                cells.push(String("-"))
+                if not (reg == OBJECT_TYPE and lo >= NO_OBJECTS) and not (reg == SOUND and lo < 107) {
+                    missing.push("{REGISTRIES[reg]} ({lo})")
+                }
+                continue
+            }
+            let b = hi_sp[reg] else {
+                cells.push(String("-"))
+                if not (reg == OBJECT_TYPE and hi >= NO_OBJECTS) {
+                    missing.push("{REGISTRIES[reg]} ({hi})")
+                }
+                continue
+            }
+            var up = Built.new()
+            var down = Built.new()
+            if reg == BLOCK {
+                let empty: List<i32> = []
+                let (su, sd) = states.copy() ?? (empty.copy(), empty)
+                let la = lo_sp[BLOCK_STATE] else {
+                    cells.push(String("-"))
+                    continue
+                }
+                let ha = hi_sp[BLOCK_STATE] else {
+                    cells.push(String("-"))
+                    continue
+                }
+                up = derive_blocks(su, la, ha, a, b)
+                down = derive_blocks(sd, ha, la, b, a)
+            } else {
+                let (u, d) = try build_pair(reg, a, b, step, rules)
+                up = u
+                down = d
+            }
+            try apply_overrides(mut up, rules, step, reg, false, a, b)
+            try apply_overrides(mut down, rules, step, reg, true, b, a)
+            try verify(up.table, a, b, reg, step, false, rules)
+            try verify(down.table, b, a, reg, step, true, rules)
+            if reg == BLOCK_STATE {
+                states = some((up.table.copy(), down.table.copy()))
+            }
+            cells.push("{up.fallback_ids()}/{down.fallback_ids()}")
+            entries.push(Entry { lo: i - 1, reg, down: false, src_len: a.len(), dst_len: b.len(), table: up.table.copy() })
+            entries.push(Entry { lo: i - 1, reg, down: true, src_len: b.len(), dst_len: a.len(), table: down.table.copy() })
+            done.push(Done { reg, down: false, built: up })
+            done.push(Done { reg, down: true, built: down })
+        }
+        files.insert("{MAP_DIR}/{step}.md", step_report(lo, hi, lo_sp, hi_sp, done, missing))
+        index.push_str("| [{step}]({step}.md) | {cells.join(" | ")} |\n")
+        lo_sp = hi_sp
+    }
+    index.push_str("\nA cell is the number of IDs mapped by fallback up / down. Every other ID maps to an entry of the same name, through a sourced rename, or to itself (numeric IDs before 1.13).\n")
+    files.insert("{MAP_DIR}/README.md", index)
+    var protocols: List<i32> = []
+    for p in PROTOCOLS {
+        protocols.push(p)
+    }
+    let bin = encode(protocols, entries)
+    files.insert(String(DATA_PATH), data_source(bin.len(), HEADER))
+    return MapOut { files, bin, notes }
+}
+
+fn fails(t: List<i32>, lo: Space, hi: Space, rules: Rules) -> bool {
+    match verify(t, lo, hi, ITEM, String("s001_002"), false, rules) {
+        ok => return false,
+        err(_) => return true,
+    }
+}
+
+@test
+fn verify_catches_a_wrong_entry() {
+    let lo = space_of(["air", "stone", "dirt"])
+    let hi = space_of(["air", "dirt", "stone", "granite"])
+    var rules = Rules.new()
+    parse_rules(mut rules, "t", "fallback item @default -> stone\n")!
+    let (up, down) = build_pair(ITEM, lo, hi, String("s001_002"), rules)!
+    assert(up.table == [0, 2, 1] and down.table == [0, 2, 1, 1])
+    assert(fails([0, 1, 1], lo, hi, rules))
+    assert(fails([0, 2, 9], lo, hi, rules))
+    assert(not fails([0, 2, 1], lo, hi, rules))
+}
+
+@test
+fn overrides_win() {
+    let lo = space_of(["air", "stone", "dirt"])
+    let hi = space_of(["air", "dirt", "stone", "granite"])
+    let step = String("s001_002")
+    var rules = Rules.new()
+    parse_rules(mut rules, "t", "fallback item @default -> stone\noverride s001_002 item down granite -> dirt -- test\n")!
+    let (up, d) = build_pair(ITEM, lo, hi, step, rules)!
+    var down = d
+    assert(down.table == [0, 2, 1, 1])
+    apply_overrides(mut down, rules, step, ITEM, true, hi, lo)!
+    assert(up.table == [0, 2, 1] and down.table == [0, 2, 1, 2])
+    assert(down.overrides.len() == 1)
+    assert(not fails(up.table, lo, hi, rules))
+    var bad = Rules.new()
+    parse_rules(mut bad, "t", "override s001_002 item down basalt -> dirt -- test\n")!
+    match apply_overrides(mut down, bad, step, ITEM, true, hi, lo) {
+        ok => panic("an override of a missing name was accepted"),
+        err(_) => {},
+    }
+}

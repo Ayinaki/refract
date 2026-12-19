@@ -1,0 +1,168 @@
+/// The mapping tables' binary format, `engine/mappings/mappings.bin`. docs/dev/MAPPINGS.md
+/// describes it; `engine/mappings/lookup.calx` reads it.
+///
+/// ```text
+/// "RFMP" u8 version
+/// varint n, n × (varint len, UTF-8 bytes)      registry names, in the engine's `Registry` order
+/// varint n, n × varint                          protocols, ascending
+/// varint n, n × table entry                     the directory
+///     varint lo        index of the step's lower protocol; the step is lo to lo + 1
+///     u8 registry, u8 direction (0 up, lo to hi; 1 down, hi to lo)
+///     varint src_len, varint dst_len
+///     varint offset, varint length              of the table's runs, from the body's start
+/// body                                          the tables' runs, one after another
+/// ```
+///
+/// A table is runs of IDs. A run starts with a varint `len << 1 | kind`: kind 0 is followed by a
+/// zigzag varint `delta`, and maps each of the `len` source IDs `s` to `s + delta`; kind 1 is
+/// followed by a varint `value`, and maps all `len` of them to it.
+import regdata.{REGISTRIES}
+
+pub const VERSION: u8 = 1
+
+/// One encoded table's place in the file.
+pub struct Entry {
+    pub lo: usize
+    pub reg: usize
+    pub down: bool
+    pub src_len: usize
+    pub dst_len: usize
+    pub table: List<i32>
+}
+
+pub fn put_varint(out: mut List<u8>, v: u64) {
+    var x = v
+    while x >= 128 {
+        out.push(u8.wrap(x & 127) | 128)
+        x = x >> 7
+    }
+    out.push(u8.wrap(x))
+}
+
+fn zigzag(v: i64) -> u64 {
+    return if v < 0 { u64.wrap(-(v + 1)) * 2 + 1 } else { u64.wrap(v) * 2 }
+}
+
+/// The runs of one table.
+pub fn encode_table(table: List<i32>, out: mut List<u8>) {
+    var i: usize = 0
+    while i < table.len() {
+        let delta = i64(table[i]) - i64.wrap(i)
+        var a: usize = 1
+        while i + a < table.len() and i64(table[i + a]) - i64.wrap(i + a) == delta {
+            a += 1
+        }
+        var b: usize = 1
+        while i + b < table.len() and table[i + b] == table[i] {
+            b += 1
+        }
+        if a >= b {
+            put_varint(mut out, u64(a) << 1)
+            put_varint(mut out, zigzag(delta))
+            i += a
+        } else {
+            put_varint(mut out, (u64(b) << 1) | 1)
+            put_varint(mut out, u64.wrap(table[i]))
+            i += b
+        }
+    }
+}
+
+/// The whole file.
+pub fn encode(protocols: List<i32>, entries: List<Entry>) -> List<u8> {
+    var body: List<u8> = []
+    var dir: List<u8> = []
+    put_varint(mut dir, u64(entries.len()))
+    for e in entries {
+        let start = body.len()
+        encode_table(e.table, mut body)
+        put_varint(mut dir, u64(e.lo))
+        dir.push(u8.wrap(e.reg))
+        dir.push(if e.down { 1u8 } else { 0u8 })
+        put_varint(mut dir, u64(e.src_len))
+        put_varint(mut dir, u64(e.dst_len))
+        put_varint(mut dir, u64(start))
+        put_varint(mut dir, u64(body.len() - start))
+    }
+    var out: List<u8> = [82u8, 70u8, 77u8, 80u8, VERSION]
+    put_varint(mut out, u64(REGISTRIES.len()))
+    for r in REGISTRIES {
+        let s = String(r)
+        put_varint(mut out, u64(s.len()))
+        for i in 0usize..s.len() {
+            out.push(s.byte_at(i))
+        }
+    }
+    put_varint(mut out, u64(protocols.len()))
+    for p in protocols {
+        put_varint(mut out, u64.wrap(p))
+    }
+    out.extend(dir)
+    out.extend(body)
+    return out
+}
+
+/// `engine/mappings/data.calx`, which embeds the file.
+pub fn data_source(size: usize, header: str) -> String {
+    var s = String(header)
+    s.push_str("/// The mapping tables, `mappings.bin`, built into the binary. See docs/dev/MAPPINGS.md for\n")
+    s.push_str("/// the format; `lookup.calx` reads it.\n")
+    s.push_str("module mappings.data\n\n")
+    s.push_str("pub const BYTES: [u8; {size}] = embed(\"mappings.bin\")\n")
+    return s
+}
+
+fn get_varint(b: List<u8>, at: mut usize) -> u64 {
+    var v: u64 = 0
+    var shift: u64 = 0
+    loop {
+        let x = b[at]
+        at += 1
+        v = v | (u64(x & 127) << shift)
+        if x < 128 {
+            break
+        }
+        shift += 7
+    }
+    return v
+}
+
+/// Reads one table's runs back, for the tests.
+pub fn decode_table(b: List<u8>, from: usize, len: usize, src_len: usize) -> List<i32> {
+    var out: List<i32> = []
+    var at = from
+    while at < from + len {
+        let head = get_varint(b, mut at)
+        let n = usize.wrap(head >> 1)
+        let v = get_varint(b, mut at)
+        if head & 1 == 0 {
+            let delta = if v & 1 == 1 { -i64.wrap(v >> 1) - 1 } else { i64.wrap(v >> 1) }
+            for k in 0usize..n {
+                out.push(i32.wrap(i64.wrap(out.len()) + delta))
+                _ = k
+            }
+        } else {
+            for _ in 0usize..n {
+                out.push(i32.wrap(v))
+            }
+        }
+    }
+    assert(out.len() == src_len)
+    return out
+}
+
+@test
+fn runs_round_trip() {
+    let t: List<i32> = [0, 1, 2, 3, 0, 0, 0, 9, 10, 11, 7, 5, 5]
+    var b: List<u8> = []
+    encode_table(t, mut b)
+    assert(decode_table(b, 0, b.len(), t.len()) == t)
+    var big: List<i32> = []
+    for i in 0..1000 {
+        big.push(if i < 500 { i + 300 } else { i - 400 })
+    }
+    var c: List<u8> = []
+    encode_table(big, mut c)
+    assert(c.len() < 10)
+    assert(decode_table(c, 0, c.len(), big.len()) == big)
+}

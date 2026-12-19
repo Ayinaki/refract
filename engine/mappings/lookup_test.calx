@@ -1,0 +1,238 @@
+/// Tests of the embedded mapping tables and their lookup API. The spot checks' IDs were read
+/// by hand from minecraft-data: `blocks.json` (`minStateId`, `defaultState` and the order of
+/// `states`), `items.json` and `common/legacy.json`.
+module mappings.lookup_test
+
+import mappings.lookup.{IdMap, Mappings, Registry, identity, load, registries, registry_name}
+
+fn must(m: Mappings, from: i32, to: i32, reg: Registry) -> IdMap {
+    let t = m.table(from, to, reg) else {
+        panic("no {registry_name(reg)} table from {from} to {to}")
+    }
+    return t
+}
+
+fn walk(m: Mappings, from: i32, to: i32) -> List<i32> {
+    let c = m.chain(from, to) else {
+        panic("no chain from {from} to {to}")
+    }
+    return c
+}
+
+fn at(t: IdMap, id: i32) -> i32 {
+    return t.get(id) ?? -1
+}
+
+@test
+fn reads_the_directory() {
+    let m = load()
+    let names = m.registry_names()
+    let regs = registries()
+    assert(names.len() == regs.len())
+    for (i, r) in regs.enumerate() {
+        assert(names[i] == registry_name(r))
+    }
+    let ps = m.known_protocols()
+    assert(ps[0] == 47 and ps[ps.len() - 1usize] == 779)
+    assert(m.table_count() >= 798usize)
+    // Not adjacent, or unknown.
+    assert(m.table(47, 109, Registry.Item) == none)
+    assert(m.table(47, 48, Registry.Item) == none)
+}
+
+/// Every source ID of every table maps to an ID the destination has, and the two directions of
+/// a step agree on both sides' sizes.
+@test
+fn every_id_maps_to_a_valid_id() {
+    let m = load()
+    let ps = m.known_protocols()
+    var tables: usize = 0
+    for i in 0usize..ps.len() - 1usize {
+        for r in registries() {
+            let up = m.table(ps[i], ps[i + 1usize], r)
+            let down = m.table(ps[i + 1usize], ps[i], r)
+            assert((up == none) == (down == none))
+            if let u = up {
+                if let d = down {
+                    assert(u.dst_len == d.len() and d.dst_len == u.len())
+                    for t in [u, d] {
+                        tables += 1usize
+                        assert(t.len() > 0usize)
+                        for v in t.map {
+                            assert(v >= 0 and usize.wrap(v) < t.dst_len)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert(tables == m.table_count())
+}
+
+fn injective(t: IdMap) -> bool {
+    if t.len() != t.dst_len {
+        return false
+    }
+    var seen: List<bool> = []
+    for _ in 0usize..t.dst_len {
+        seen.push(false)
+    }
+    for v in t.map {
+        if seen[usize.wrap(v)] {
+            return false
+        }
+        seen[usize.wrap(v)] = true
+    }
+    return true
+}
+
+/// Where a step neither adds nor drops anything, up and down are each other's inverse. Most
+/// steps are like that for most registries.
+@test
+fn bijective_tables_round_trip() {
+    let m = load()
+    let ps = m.known_protocols()
+    var pairs: usize = 0
+    for i in 0usize..ps.len() - 1usize {
+        for r in registries() {
+            let u = m.table(ps[i], ps[i + 1usize], r) else {
+                continue
+            }
+            let d = must(m, ps[i + 1usize], ps[i], r)
+            if not injective(u) {
+                continue
+            }
+            assert(injective(d))
+            for (s, t) in u.map.enumerate() {
+                assert(d.map[usize.wrap(t)] == i32.wrap(s))
+            }
+            pairs += 1usize
+        }
+    }
+    // 180 when written; fewer means a step that used to be one to one no longer is.
+    assert(pairs >= 180usize)
+}
+
+fn step_through(m: Mappings, chain: List<i32>, reg: Registry, id: i32) -> i32 {
+    var x = id
+    for i in 1usize..chain.len() {
+        x = at(must(m, chain[i - 1usize], chain[i], reg), x)
+    }
+    return x
+}
+
+/// A composed table gives what looking each ID up step by step gives, for every ID.
+@test
+fn composed_equals_stepping() {
+    let m = load()
+    let cases: List<(i32, i32, Registry)> = [
+        (340, 775, Registry.BlockState),
+        (775, 393, Registry.BlockState),
+        (47, 340, Registry.BlockState),
+        (340, 47, Registry.Item),
+        (404, 775, Registry.Item),
+        (775, 477, Registry.EntityType),
+        (393, 769, Registry.Particle),
+        (757, 775, Registry.Biome),
+    ]
+    for (from, to, reg) in cases {
+        let chain = walk(m, from, to)
+        assert(chain[0] == from and chain[chain.len() - 1usize] == to)
+        let c = m.compose(chain, reg) else {
+            panic("no composed {registry_name(reg)} table from {from} to {to}")
+        }
+        // Step by step, table by table.
+        var tables: List<IdMap> = []
+        for i in 1usize..chain.len() {
+            tables.push(must(m, chain[i - 1usize], chain[i], reg))
+        }
+        assert(c.len() == tables[0].len() and c.dst_len == tables[tables.len() - 1usize].dst_len)
+        for s in 0usize..c.len() {
+            var x = i32.wrap(s)
+            for t in tables {
+                x = t.map[usize.wrap(x)]
+            }
+            assert(c.map[s] == x)
+        }
+    }
+    // Composing one step is that step; the identity changes nothing.
+    let one = must(m, 763, 764, Registry.Item)
+    assert(m.compose([763, 764], Registry.Item) == some(one.copy()))
+    assert(identity(one.len()).then(one.copy()) == one)
+    assert(m.compose([763], Registry.Item) == none)
+}
+
+/// Chains that cross a protocol with no data (485, 776 to 779) have no composed table.
+@test
+fn chains_through_missing_data_have_no_table() {
+    let m = load()
+    assert(m.compose(walk(m, 775, 779), Registry.BlockState) == none)
+}
+
+// IDs read by hand from minecraft-data. 1.12.2 is numeric: `id * 16 + meta`.
+const STONE_112: i32 = 16              // 1:0
+const GRANITE_112: i32 = 17            // 1:1
+const CHEST_NORTH_112: i32 = 866       // 54:2, facing=north
+const STAIRS_EAST_112: i32 = 848       // 53:0, oak_stairs facing=east half=bottom
+const SWORD_112: i32 = 4416            // 276:0, diamond_sword
+// 1.13 (393): stone 1, granite 2. chest is 1728..1751, facing (north, south, west, east) x
+// type (single, left, right) x waterlogged (true, false): north single dry = 1729, the default.
+// oak_stairs is 1648..1727, facing x half (top, bottom) x shape (straight, inner_left,
+// inner_right, outer_left, outer_right) x waterlogged: east bottom straight dry is
+// 1648 + 3*20 + 10 + 0 + 1 = 1719, and east bottom outer_right dry is 1727.
+const CHEST_NORTH_113: i32 = 1729
+const STAIRS_EAST_113: i32 = 1719
+const STAIRS_EAST_OUTER_113: i32 = 1727
+const SWORD_113: i32 = 488
+// 26.1 (775): chest 3987..4010, oak_stairs 3907..3986, diamond_sword 937.
+const CHEST_NORTH_261: i32 = 3988
+const STAIRS_EAST_261: i32 = 3978
+const SWORD_261: i32 = 937
+
+@test
+fn spot_checks_across_the_flattening() {
+    let m = load()
+    let up = must(m, 340, 393, Registry.BlockState)
+    let down = must(m, 393, 340, Registry.BlockState)
+    assert(at(up, STONE_112) == 1 and at(down, 1) == STONE_112)
+    assert(at(up, GRANITE_112) == 2 and at(down, 2) == GRANITE_112)
+    assert(at(up, CHEST_NORTH_112) == CHEST_NORTH_113 and at(down, CHEST_NORTH_113) == CHEST_NORTH_112)
+    // Up, the straight stair nearest the default; down, every shape is the same numeric state.
+    assert(at(up, STAIRS_EAST_112) == STAIRS_EAST_113)
+    assert(at(down, STAIRS_EAST_113) == STAIRS_EAST_112 and at(down, STAIRS_EAST_OUTER_113) == STAIRS_EAST_112)
+    assert(at(up, 0) == 0 and at(down, 0) == 0)
+    let items_up = must(m, 340, 393, Registry.Item)
+    let items_down = must(m, 393, 340, Registry.Item)
+    assert(at(items_up, SWORD_112) == SWORD_113 and at(items_down, SWORD_113) == SWORD_112)
+    // A damaged sword (meta 5) is still a diamond sword.
+    assert(at(items_up, SWORD_112 + 5) == SWORD_113)
+    assert(at(items_up, 0) == 0 and at(items_down, 0) == 0)
+    // Out of range is none, not a panic.
+    assert(up.get(-1) == none and up.get(i32.wrap(up.len())) == none)
+}
+
+@test
+fn spot_checks_across_many_steps() {
+    let m = load()
+    let to_new = walk(m, 340, 775)
+    assert(step_through(m, to_new, Registry.BlockState, STONE_112) == 1)
+    assert(step_through(m, to_new, Registry.BlockState, CHEST_NORTH_112) == CHEST_NORTH_261)
+    assert(step_through(m, to_new, Registry.BlockState, STAIRS_EAST_112) == STAIRS_EAST_261)
+    assert(step_through(m, to_new, Registry.Item, SWORD_112) == SWORD_261)
+    let to_old = walk(m, 775, 340)
+    assert(step_through(m, to_old, Registry.BlockState, 1) == STONE_112)
+    assert(step_through(m, to_old, Registry.BlockState, CHEST_NORTH_261) == CHEST_NORTH_112)
+    assert(step_through(m, to_old, Registry.BlockState, STAIRS_EAST_261) == STAIRS_EAST_112)
+    assert(step_through(m, to_old, Registry.Item, SWORD_261) == SWORD_112)
+    // In between: 1.16.2 data (751) has the chest at 2035, the stair's block at 1954..2033,
+    // the sword at 603; 1.20 (763) 2955, 2874..2953 and 797; 1.21.4 (769) 3010, 2929..3008, 869.
+    let c = m.compose(walk(m, 393, 769), Registry.BlockState) ?? identity(0)
+    assert(at(c, CHEST_NORTH_113) == 3010 and at(c, STAIRS_EAST_113) == 2929 + 71)
+    assert(step_through(m, walk(m, 393, 751), Registry.BlockState, CHEST_NORTH_113) == 2035)
+    assert(step_through(m, walk(m, 393, 763), Registry.BlockState, STAIRS_EAST_113) == 2874 + 71)
+    assert(step_through(m, walk(m, 393, 751), Registry.Item, SWORD_113) == 603)
+    assert(step_through(m, walk(m, 393, 763), Registry.Item, SWORD_113) == 797)
+    // Before the flattening IDs barely move: 1.8.9 stone and chest are the 1.12.2 ones.
+    let old = m.compose(walk(m, 47, 340), Registry.BlockState) ?? identity(0)
+    assert(at(old, STONE_112) == STONE_112 and at(old, CHEST_NORTH_112) == CHEST_NORTH_112)
+}

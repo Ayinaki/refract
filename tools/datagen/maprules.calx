@@ -1,0 +1,261 @@
+/// The reviewed text files in `tools/datagen/mappings/` that steer the registry mappings: renames,
+/// fallbacks, property value aliases, tie-break preferences, hand overrides and borrowed data.
+/// Their syntax is in `docs/dev/MAPPINGS.md`. Every line is one rule; `#` starts a comment, and
+/// `--` starts the rule's source or reason, which the reports quote.
+import regdata.{REGISTRIES}
+
+pub struct Rename {
+    pub step: String
+    pub regs: List<usize>
+    pub lo: String
+    pub hi: String
+    pub unsure: bool
+    pub source: String
+}
+
+/// How a fallback rule finds candidates for a name the destination lacks.
+pub enum Pattern: u8 {
+    /// The name itself.
+    Exact
+    /// `~a`: a token of the name (between `_` or `.`), replaced.
+    Token
+    /// `*a`: a name that ends with `a`.
+    Suffix
+    /// `a*`: a name that starts with `a`.
+    Prefix
+    /// `@default`: anything, last.
+    Default
+    /// `@default-empty`: a block without a collision box, last.
+    DefaultEmpty
+    /// `@entity`: a sound `entity.<name>.<rest>`, through the entity rules for `<name>`.
+    Entity
+}
+
+pub struct Fallback {
+    pub regs: List<usize>
+    pub pattern: Pattern
+    pub from: String
+    pub to: List<String>
+    pub why: String
+}
+
+pub struct Override {
+    pub step: String
+    pub reg: usize
+    pub down: bool
+    pub src: String
+    pub dst: String
+    pub why: String
+}
+
+pub struct Borrow {
+    pub protocol: i32
+    pub reg: usize
+    pub from: i32
+    pub why: String
+}
+
+pub struct Rules {
+    pub renames: List<Rename>
+    pub fallbacks: List<Fallback>
+    /// Block state property values that stand in for each other: `true` for `low`.
+    pub values: List<(String, String)>
+    /// Per step, numeric block IDs preferred where two candidates are equally near.
+    pub prefer: List<(String, i32)>
+    pub overrides: List<Override>
+    pub borrows: List<Borrow>
+    /// `(protocol, registry, why)`: a data file the source lists for a protocol, known to be
+    /// another protocol's and wrong for this one. It is not used; a borrow may stand in.
+    pub distrust: List<(i32, usize, String)>
+    /// Registries whose fallbacks also try another registry's rules: item tries block.
+    pub inherit: List<(usize, usize)>
+}
+
+impl Rules {
+    pub fn new() -> Rules {
+        return Rules { renames: [], fallbacks: [], values: [], prefer: [], overrides: [], borrows: [], distrust: [], inherit: [] }
+    }
+}
+
+fn reg_index(name: String) -> usize? {
+    for i in 0usize..REGISTRIES.len() {
+        if REGISTRIES[i] == name {
+            return some(i)
+        }
+    }
+    return none
+}
+
+/// `block` names block states; the block registry is derived from them.
+fn regs_of(text: String, where_: String) -> List<usize> ! String {
+    var out: List<usize> = []
+    for part in text.split(",") {
+        let name: String = if part == "block" { "block_state" } else { part.copy() }
+        let r = reg_index(name) else {
+            fail "{where_}: no registry `{part}`; one of: block, {REGISTRIES.join(", ")}"
+        }
+        out.push(r)
+    }
+    return out
+}
+
+fn is_step(s: String) -> bool {
+    return s.len() == 8 and s.starts_with("s") and s.byte_at(4) == 95
+}
+
+/// Parses one file's text. `file` names it in errors.
+pub fn parse_rules(rules: mut Rules, file: String, text: String) ! String {
+    var n = 0
+    for raw in text.lines() {
+        n += 1
+        let where_ = "{file}:{n}"
+        let no_comment: String = if let (a, _) = raw.split_once("#") { a.copy() } else { raw.copy() }
+        let (body, why): (String, String) = if let (a, b) = no_comment.split_once("--") { (a.trim().copy(), b.trim().copy()) } else { (no_comment.trim().copy(), String()) }
+        if body.is_empty() {
+            continue
+        }
+        let w = body.split_whitespace()
+        let kind = w[0].copy()
+        if kind == "rename" {
+            if w.len() < 5 or w.len() > 6 or not is_step(w[1]) {
+                fail "{where_}: write `rename sLLL_HHH <registries> <lo name> <hi name> [?] -- <source>`"
+            }
+            if why.is_empty() {
+                fail "{where_}: a rename needs its source after `--`"
+            }
+            let unsure = w.len() == 6
+            if unsure and w[5] != "?" {
+                fail "{where_}: the only word allowed after the names is `?`"
+            }
+            rules.renames.push(Rename { step: w[1].copy(), regs: try regs_of(w[2], where_), lo: w[3].copy(), hi: w[4].copy(), unsure, source: why })
+        } else if kind == "fallback" {
+            let arrow = w.position(|x| x == "->") ?? 0
+            if arrow < 3 or arrow + 1 >= w.len() {
+                fail "{where_}: write `fallback <registries> <name or pattern> | ... -> <candidate> | <candidate> ...`"
+            }
+            var to: List<String> = []
+            for k in arrow + 1..w.len() {
+                if w[k] != "|" {
+                    to.push(w[k].copy())
+                }
+            }
+            let regs = try regs_of(w[1], where_)
+            for k in 2usize..arrow {
+                if w[k] == "|" {
+                    continue
+                }
+                let pat = w[k].copy()
+                var pattern = Pattern.Exact
+                var from = pat.copy()
+                if pat == "@default" {
+                    pattern = Pattern.Default
+                } else if pat == "@default-empty" {
+                    pattern = Pattern.DefaultEmpty
+                } else if pat == "@entity" {
+                    pattern = Pattern.Entity
+                } else if pat.starts_with("~") {
+                    pattern = Pattern.Token
+                    from = pat[1..].copy()
+                } else if pat.starts_with("*") {
+                    pattern = Pattern.Suffix
+                    from = pat[1..].copy()
+                } else if pat.ends_with("*") {
+                    pattern = Pattern.Prefix
+                    from = pat[0..pat.len() - 1].copy()
+                }
+                var cands = to.copy()
+                // `~a -> -` deletes the token.
+                if pattern == Pattern.Token and cands.len() == 1 and cands[0] == "-" {
+                    cands = [String()]
+                }
+                if pattern == Pattern.Token and cands.len() != 1 {
+                    fail "{where_}: a token is replaced by exactly one token, or `-`"
+                }
+                rules.fallbacks.push(Fallback { regs: regs.copy(), pattern, from, to: cands, why: why.copy() })
+            }
+        } else if kind == "value" {
+            if w.len() != 4 or w[2] != "->" {
+                fail "{where_}: write `value <from> -> <to>`"
+            }
+            rules.values.push((w[1].copy(), w[3].copy()))
+        } else if kind == "prefer" {
+            if w.len() < 3 or not is_step(w[1]) {
+                fail "{where_}: write `prefer sLLL_HHH <numeric block id> ...`"
+            }
+            for k in 2usize..w.len() {
+                let id = i32.parse(w[k]) else {
+                    fail "{where_}: `{w[k]}` isn't a block ID"
+                }
+                rules.prefer.push((w[1].copy(), id))
+            }
+        } else if kind == "override" {
+            if w.len() != 7 or not is_step(w[1]) or w[5] != "->" or (w[3] != "up" and w[3] != "down") {
+                fail "{where_}: write `override sLLL_HHH <registry> <up|down> <source> -> <destination> -- <why>`"
+            }
+            let regs = try regs_of(w[2], where_)
+            rules.overrides.push(Override { step: w[1].copy(), reg: regs[0], down: w[3] == "down", src: w[4].copy(), dst: w[6].copy(), why })
+        } else if kind == "borrow" {
+            if w.len() != 4 or why.is_empty() {
+                fail "{where_}: write `borrow <protocol> <registry> <from protocol> -- <why>`"
+            }
+            let p = i32.parse(w[1]) ?? -1
+            let f = i32.parse(w[3]) ?? -1
+            if p < 0 or f < 0 {
+                fail "{where_}: protocols are numbers"
+            }
+            for r in try regs_of(w[2], where_) {
+                rules.borrows.push(Borrow { protocol: p, reg: r, from: f, why: why.copy() })
+            }
+        } else if kind == "distrust" {
+            if w.len() != 3 or why.is_empty() {
+                fail "{where_}: write `distrust <protocol>,... <registries> -- <why>`"
+            }
+            let regs = try regs_of(w[2], where_)
+            for ps in w[1].split(",") {
+                let p = i32.parse(ps) else {
+                    fail "{where_}: `{ps}` isn't a protocol"
+                }
+                for r in regs {
+                    rules.distrust.push((p, r, why.copy()))
+                }
+            }
+        } else if kind == "inherit" {
+            if w.len() != 3 {
+                fail "{where_}: write `inherit <registry> <registry it also uses>`"
+            }
+            let a = try regs_of(w[1], where_)
+            let b = try regs_of(w[2], where_)
+            rules.inherit.push((a[0], b[0]))
+        } else {
+            fail "{where_}: unknown rule `{kind}`; one of rename, fallback, value, prefer, override, borrow, distrust, inherit"
+        }
+    }
+}
+
+@test
+fn reads_rules() {
+    var r = Rules.new()
+    let text = "# c\nrename s404_477 block sign oak_sign -- wiki\nrename s404_477 item sign oak_sign ? -- wiki\nfallback block ~cherry -> birch -- pink wood\nfallback block,item *_stairs -> oak_stairs\nfallback sound @default -> ui.button.click\nfallback block ~waxed -> -\nvalue true -> low\nprefer s340_393 9 11\noverride s340_393 block down water[level=0] -> 9:0 -- source\nborrow 107 sound 110 -- bugfix\ninherit item block\n"
+    parse_rules(mut r, "t", text)!
+    assert(r.renames.len() == 2)
+    assert(r.renames[1].unsure and r.renames[0].regs[0] == 0)
+    assert(r.fallbacks.len() == 4)
+    assert(r.fallbacks[0].pattern == Pattern.Token and r.fallbacks[0].from == "cherry")
+    assert(r.fallbacks[1].regs.len() == 2 and r.fallbacks[1].from == "_stairs")
+    assert(r.fallbacks[3].to[0].is_empty())
+    assert(r.prefer.len() == 2 and r.overrides[0].down and r.borrows[0].from == 110)
+    assert(r.inherit[0].0 == 2 and r.inherit[0].1 == 0)
+    parse_rules(mut r, "t", "fallback entity_type fox | cat -> wolf | ocelot\n")!
+    parse_rules(mut r, "t", "distrust 477,480 enchantment -- wrong list\n")!
+    assert(r.distrust.len() == 2 and r.distrust[1].0 == 480 and r.distrust[1].2 == "wrong list")
+    assert(r.fallbacks.len() == 6 and r.fallbacks[5].from == "cat" and r.fallbacks[5].to.len() == 2)
+}
+
+@test
+fn refuses_a_rename_without_a_source() {
+    var r = Rules.new()
+    match parse_rules(mut r, "t", "rename s404_477 block sign oak_sign\n") {
+        ok => panic("parsed"),
+        err(e) => assert(e.contains("source")),
+    }
+}

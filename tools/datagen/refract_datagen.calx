@@ -2,15 +2,18 @@
 /// from `data/supplement/pc` where that has the version, and writes:
 ///
 /// - `engine/gen/versions.calx`, `packets.calx` and `carriers.calx`, the packet tables;
-/// - `docs/steps/diff/sLLL_HHH.md` and `.json` for each step, and their index `README.md`.
+/// - `docs/steps/diff/sLLL_HHH.md` and `.json` for each step, and their index `README.md`;
+/// - the registry mappings: `engine/mappings/mappings.bin` and `data.calx`, and a report per step
+///   in `docs/steps/mappings` (see `mapgen.calx` and docs/dev/MAPPINGS.md).
 ///
 /// `--check` writes nothing and fails when a generated file differs from what is on disk. Either
 /// way it prints what the data lacks and anything odd it found. See README.md.
 import std.cli.{cli}
-import std.fs.{exists, is_dir, list, make_dir_all, read_text, remove_file, write_text}
+import std.fs.{exists, is_dir, list, make_dir_all, read, read_text, remove_file, write, write_text}
 import std.json.{parse}
 import std.process.{exit}
 import carry.{classify, describe_rule, rule_count}
+import mapgen.{BIN_PATH, MAP_DIR, generate_mappings}
 import emit.{BOUND_KEYS, STATE_KEYS, Slot, Tables, carriers_source, packets_source, versions_source}
 import protodef.{Proto, read_proto, section}
 import report.{Step, index_markdown, step_json, step_markdown, step_name}
@@ -29,7 +32,7 @@ struct Args {
     /// The repository root to write into.
     out: String = "."
     /// Write nothing; fail if a generated file differs from the one on disk, or is missing, or a
-    /// file in `docs/steps/diff` is no longer generated.
+    /// file in `docs/steps/diff` or `docs/steps/mappings` is no longer generated.
     check: bool
 }
 
@@ -126,19 +129,21 @@ fn generate(srcs: List<Source>, protos: List<Proto?>, read_notes: List<List<Stri
     return files
 }
 
-/// Files in `docs/steps/diff` that are no longer generated.
+/// Files in `docs/steps/diff` and `docs/steps/mappings` that are no longer generated.
 fn stale(root: String, files: SortedMap<String, String>) -> List<String> ! Error {
     var out: List<String> = []
-    let dir = "{root}/{DIFF_DIR}"
-    if not is_dir(dir) {
-        return out
-    }
-    var names = try list(dir).context("listing {dir}")
-    names.sort()
-    for n in names {
-        let rel = "{DIFF_DIR}/{n}"
-        if not files.contains(rel) {
-            out.push(rel)
+    for d in [DIFF_DIR, MAP_DIR] {
+        let dir = "{root}/{d}"
+        if not is_dir(dir) {
+            continue
+        }
+        var names = try list(dir).context("listing {dir}")
+        names.sort()
+        for n in names {
+            let rel = "{d}/{n}"
+            if not files.contains(rel) {
+                out.push(rel)
+            }
         }
     }
     return out
@@ -200,7 +205,11 @@ fn main() ! Error {
         read_notes.push(notes)
     }
 
-    let files = generate(srcs, protos, read_notes, tables)
+    var files = generate(srcs, protos, read_notes, tables)
+    let maps = try generate_mappings(root, args.minecraft_data, supplement)
+    for (rel, text) in maps.files {
+        files.insert(rel.copy(), text.copy())
+    }
     let old = try stale(root, files)
 
     var differ: List<String> = []
@@ -214,6 +223,15 @@ fn main() ! Error {
         if not args.check {
             try make_dir_all(parent(path)).context("making the folder of {path}")
             try write_text(path, text).context("writing {path}")
+        }
+    }
+    let bin_path = "{root}/{BIN_PATH}"
+    let bin_now: List<u8> = if exists(bin_path) { try read(bin_path).context("reading {bin_path}") } else { [] }
+    if bin_now != maps.bin {
+        differ.push(String(BIN_PATH))
+        if not args.check {
+            try make_dir_all(parent(bin_path)).context("making the folder of {bin_path}")
+            try write(bin_path, maps.bin).context("writing {bin_path}")
         }
     }
     if not args.check {
@@ -237,6 +255,13 @@ fn main() ! Error {
             println("  {a}")
         }
     }
+    println("mapping tables: {BIN_PATH}, {maps.bin.len()} bytes")
+    if not maps.notes.is_empty() {
+        println("mapping notes:")
+        for n in maps.notes {
+            println("  {n}")
+        }
+    }
     var unused: List<String> = []
     for i in 0usize..hits.len() {
         if hits[i] == 0 {
@@ -251,7 +276,7 @@ fn main() ! Error {
     }
     if args.check {
         if differ.is_empty() and old.is_empty() {
-            println("check: all {files.len()} generated files are up to date")
+            println("check: all {files.len() + 1} generated files are up to date")
             return
         }
         for d in differ {
@@ -263,5 +288,5 @@ fn main() ! Error {
         println("check: run tools/datagen without --check and commit the result")
         exit(1)
     }
-    println("wrote {differ.len()} of {files.len()} files, removed {old.len()}")
+    println("wrote {differ.len()} of {files.len() + 1} files, removed {old.len()}")
 }
