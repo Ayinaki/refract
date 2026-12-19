@@ -1,0 +1,1356 @@
+{
+  "handshaking": {
+    "toClient": [],
+    "toServer": [
+      {
+        "id": "0x00",
+        "name": "set_protocol",
+        "registryName": "minecraft:intention"
+      },
+      {
+        "id": "0xfe",
+        "name": "legacy_server_list_ping",
+        "registryName": null
+      }
+    ]
+  },
+  "status": {
+    "toClient": [
+      {
+        "id": "0x00",
+        "name": "server_info",
+        "registryName": "minecraft:status_response"
+      },
+      {
+        "id": "0x01",
+        "name": "ping",
+        "registryName": "minecraft:pong_response"
+      }
+    ],
+    "toServer": [
+      {
+        "id": "0x00",
+        "name": "ping_start",
+        "registryName": "minecraft:status_request"
+      },
+      {
+        "id": "0x01",
+        "name": "ping",
+        "registryName": "minecraft:ping_request"
+      }
+    ]
+  },
+  "login": {
+    "toClient": [
+      {
+        "id": "0x00",
+        "name": "disconnect",
+        "registryName": "minecraft:login_disconnect"
+      },
+      {
+        "id": "0x01",
+        "name": "key",
+        "registryName": "minecraft:key"
+      },
+      {
+        "id": "0x02",
+        "name": "success",
+        "registryName": "minecraft:login_finished"
+      },
+      {
+        "id": "0x03",
+        "name": "setup_compression",
+        "registryName": "minecraft:setup_compression"
+      },
+      {
+        "id": "0x04",
+        "name": "login_plugin_request",
+        "registryName": "minecraft:custom_query"
+      },
+      {
+        "id": "0x05",
+        "name": "cookie_request",
+        "registryName": "minecraft:cookie_request"
+      },
+      {
+        "id": "0x06",
+        "name": "apply_options",
+        "registryName": "minecraft:apply_options"
+      }
+    ],
+    "toServer": [
+      {
+        "id": "0x00",
+        "name": "login_start",
+        "registryName": "minecraft:hello"
+      },
+      {
+        "id": "0x01",
+        "name": "encryption_begin",
+        "registryName": "minecraft:key"
+      },
+      {
+        "id": "0x02",
+        "name": "login_plugin_response",
+        "registryName": "minecraft:custom_query_answer"
+      },
+      {
+        "id": "0x03",
+        "name": "login_acknowledged",
+        "registryName": "minecraft:login_acknowledged"
+      },
+      {
+        "id": "0x04",
+        "name": "cookie_response",
+        "registryName": "minecraft:cookie_response"
+      },
+      {
+        "id": "0x05",
+        "name": "options_applied",
+        "registryName": "minecraft:options_applied"
+      }
+    ]
+  },
+  "configuration": {
+    "toClient": [
+      {
+        "id": "0x00",
+        "name": "cookie_request",
+        "registryName": "minecraft:cookie_request"
+      },
+      {
+        "id": "0x01",
+        "name": "custom_payload",
+        "registryName": "minecraft:custom_payload"
+      },
+      {
+        "id": "0x02",
+        "name": "disconnect",
+        "registryName": "minecraft:disconnect"
+      },
+      {
+        "id": "0x03",
+        "name": "finish_configuration",
+        "registryName": "minecraft:finish_configuration"
+      },
+      {
+        "id": "0x04",
+        "name": "keep_alive",
+        "registryName": "minecraft:keep_alive"
+      },
+      {
+        "id": "0x05",
+        "name": "ping",
+        "registryName": "minecraft:ping"
+      },
+      {
+        "id": "0x06",
+        "name": "reset_chat",
+        "registryName": "minecraft:reset_chat"
+      },
+      {
+        "id": "0x07",
+        "name": "registry_data",
+        "registryName": "minecraft:registry_data"
+      },
+      {
+        "id": "0x08",
+        "name": "remove_resource_pack",
+        "registryName": "minecraft:resource_pack_pop"
+      },
+      {
+        "id": "0x09",
+        "name": "add_resource_pack",
+        "registryName": "minecraft:resource_pack_push"
+      },
+      {
+        "id": "0x0a",
+        "name": "post_effects",
+        "registryName": "minecraft:post_effects"
+      },
+      {
+        "id": "0x0b",
+        "name": "store_cookie",
+        "registryName": "minecraft:store_cookie"
+      },
+      {
+        "id": "0x0c",
+        "name": "transfer",
+        "registryName": "minecraft:transfer"
+      },
+      {
+        "id": "0x0d",
+        "name": "feature_flags",
+        "registryName": "minecraft:update_enabled_features"
+      },
+      {
+        "id": "0x0e",
+        "name": "tags",
+        "registryName": "minecraft:update_tags"
+      },
+      {
+        "id": "0x0f",
+        "name": "select_known_packs",
+        "registryName": "minecraft:select_known_packs"
+      },
+      {
+        "id": "0x10",
+        "name": "custom_report_details",
+        "registryName": "minecraft:custom_report_details"
+      },
+      {
+        "id": "0x11",
+        "name": "server_links",
+        "registryName": "minecraft:server_links"
+      },
+      {
+        "id": "0x12",
+        "name": "clear_dialog",
+        "registryName": "minecraft:clear_dialog"
+      },
+      {
+        "id": "0x13",
+        "name": "show_dialog",
+        "registryName": "minecraft:show_dialog"
+      },
+      {
+        "id": "0x14",
+        "name": "code_of_conduct",
+        "registryName": "minecraft:code_of_conduct"
+      },
+      {
+        "id": "0x15",
+        "name": "declare_commands",
+        "registryName": "minecraft:commands"
+      }
+    ],
+    "toServer": [
+      {
+        "id": "0x00",
+        "name": "settings",
+        "registryName": "minecraft:client_information"
+      },
+      {
+        "id": "0x01",
+        "name": "cookie_response",
+        "registryName": "minecraft:cookie_response"
+      },
+      {
+        "id": "0x02",
+        "name": "custom_payload",
+        "registryName": "minecraft:custom_payload"
+      },
+      {
+        "id": "0x03",
+        "name": "finish_configuration",
+        "registryName": "minecraft:finish_configuration"
+      },
+      {
+        "id": "0x04",
+        "name": "keep_alive",
+        "registryName": "minecraft:keep_alive"
+      },
+      {
+        "id": "0x05",
+        "name": "pong",
+        "registryName": "minecraft:pong"
+      },
+      {
+        "id": "0x06",
+        "name": "resource_pack_receive",
+        "registryName": "minecraft:resource_pack"
+      },
+      {
+        "id": "0x07",
+        "name": "select_known_packs",
+        "registryName": "minecraft:select_known_packs"
+      },
+      {
+        "id": "0x08",
+        "name": "custom_click_action",
+        "registryName": "minecraft:custom_click_action"
+      },
+      {
+        "id": "0x09",
+        "name": "accept_code_of_conduct",
+        "registryName": "minecraft:accept_code_of_conduct"
+      }
+    ]
+  },
+  "play": {
+    "toClient": [
+      {
+        "id": "0x00",
+        "name": "bundle_delimiter",
+        "registryName": "minecraft:bundle_delimiter"
+      },
+      {
+        "id": "0x01",
+        "name": "spawn_entity",
+        "registryName": "minecraft:add_entity"
+      },
+      {
+        "id": "0x02",
+        "name": "add_entity_motion",
+        "registryName": "minecraft:add_entity_motion"
+      },
+      {
+        "id": "0x03",
+        "name": "animation",
+        "registryName": "minecraft:animate"
+      },
+      {
+        "id": "0x04",
+        "name": "statistics",
+        "registryName": "minecraft:award_stats"
+      },
+      {
+        "id": "0x05",
+        "name": "acknowledge_player_digging",
+        "registryName": "minecraft:block_changed_ack"
+      },
+      {
+        "id": "0x06",
+        "name": "block_break_animation",
+        "registryName": "minecraft:block_destruction"
+      },
+      {
+        "id": "0x07",
+        "name": "tile_entity_data",
+        "registryName": "minecraft:block_entity_data"
+      },
+      {
+        "id": "0x08",
+        "name": "block_action",
+        "registryName": "minecraft:block_event"
+      },
+      {
+        "id": "0x09",
+        "name": "block_change",
+        "registryName": "minecraft:block_update"
+      },
+      {
+        "id": "0x0a",
+        "name": "boss_bar",
+        "registryName": "minecraft:boss_event"
+      },
+      {
+        "id": "0x0b",
+        "name": "difficulty",
+        "registryName": "minecraft:change_difficulty"
+      },
+      {
+        "id": "0x0c",
+        "name": "chunk_batch_finished",
+        "registryName": "minecraft:chunk_batch_finished"
+      },
+      {
+        "id": "0x0d",
+        "name": "chunk_batch_start",
+        "registryName": "minecraft:chunk_batch_start"
+      },
+      {
+        "id": "0x0e",
+        "name": "chunk_biomes",
+        "registryName": "minecraft:chunks_biomes"
+      },
+      {
+        "id": "0x0f",
+        "name": "clear_titles",
+        "registryName": "minecraft:clear_titles"
+      },
+      {
+        "id": "0x10",
+        "name": "tab_complete",
+        "registryName": "minecraft:command_suggestions"
+      },
+      {
+        "id": "0x11",
+        "name": "declare_commands",
+        "registryName": "minecraft:commands"
+      },
+      {
+        "id": "0x12",
+        "name": "close_window",
+        "registryName": "minecraft:container_close"
+      },
+      {
+        "id": "0x13",
+        "name": "window_items",
+        "registryName": "minecraft:container_set_content"
+      },
+      {
+        "id": "0x14",
+        "name": "craft_progress_bar",
+        "registryName": "minecraft:container_set_data"
+      },
+      {
+        "id": "0x15",
+        "name": "set_slot",
+        "registryName": "minecraft:container_set_slot"
+      },
+      {
+        "id": "0x16",
+        "name": "cookie_request",
+        "registryName": "minecraft:cookie_request"
+      },
+      {
+        "id": "0x17",
+        "name": "set_cooldown",
+        "registryName": "minecraft:cooldown"
+      },
+      {
+        "id": "0x18",
+        "name": "chat_suggestions",
+        "registryName": "minecraft:custom_chat_completions"
+      },
+      {
+        "id": "0x19",
+        "name": "custom_payload",
+        "registryName": "minecraft:custom_payload"
+      },
+      {
+        "id": "0x1a",
+        "name": "damage_event",
+        "registryName": "minecraft:damage_event"
+      },
+      {
+        "id": "0x1b",
+        "name": "debug_block_value",
+        "registryName": "minecraft:debug/block_value"
+      },
+      {
+        "id": "0x1c",
+        "name": "debug_chunk_value",
+        "registryName": "minecraft:debug/chunk_value"
+      },
+      {
+        "id": "0x1d",
+        "name": "debug_entity_value",
+        "registryName": "minecraft:debug/entity_value"
+      },
+      {
+        "id": "0x1e",
+        "name": "debug_event",
+        "registryName": "minecraft:debug/event"
+      },
+      {
+        "id": "0x1f",
+        "name": "debug_sample",
+        "registryName": "minecraft:debug_sample"
+      },
+      {
+        "id": "0x20",
+        "name": "hide_message",
+        "registryName": "minecraft:delete_chat"
+      },
+      {
+        "id": "0x21",
+        "name": "kick_disconnect",
+        "registryName": "minecraft:disconnect"
+      },
+      {
+        "id": "0x22",
+        "name": "profileless_chat",
+        "registryName": "minecraft:disguised_chat"
+      },
+      {
+        "id": "0x23",
+        "name": "entity_status",
+        "registryName": "minecraft:entity_event"
+      },
+      {
+        "id": "0x24",
+        "name": "sync_entity_position",
+        "registryName": "minecraft:entity_position_sync"
+      },
+      {
+        "id": "0x25",
+        "name": "explosion",
+        "registryName": "minecraft:explode"
+      },
+      {
+        "id": "0x26",
+        "name": "add_transient_block",
+        "registryName": "minecraft:add_transient_block"
+      },
+      {
+        "id": "0x27",
+        "name": "unload_chunk",
+        "registryName": "minecraft:forget_level_chunk"
+      },
+      {
+        "id": "0x28",
+        "name": "game_state_change",
+        "registryName": "minecraft:game_event"
+      },
+      {
+        "id": "0x29",
+        "name": "game_rule_values",
+        "registryName": "minecraft:game_rule_values"
+      },
+      {
+        "id": "0x2a",
+        "name": "game_test_highlight_pos",
+        "registryName": "minecraft:game_test_highlight_pos"
+      },
+      {
+        "id": "0x2b",
+        "name": "open_horse_window",
+        "registryName": "minecraft:mount_screen_open"
+      },
+      {
+        "id": "0x2c",
+        "name": "hurt_animation",
+        "registryName": "minecraft:hurt_animation"
+      },
+      {
+        "id": "0x2d",
+        "name": "initialize_world_border",
+        "registryName": "minecraft:initialize_border"
+      },
+      {
+        "id": "0x2e",
+        "name": "keep_alive",
+        "registryName": "minecraft:keep_alive"
+      },
+      {
+        "id": "0x2f",
+        "name": "map_chunk",
+        "registryName": "minecraft:level_chunk_with_light"
+      },
+      {
+        "id": "0x30",
+        "name": "world_event",
+        "registryName": "minecraft:level_event"
+      },
+      {
+        "id": "0x31",
+        "name": "world_particles",
+        "registryName": "minecraft:level_particles"
+      },
+      {
+        "id": "0x32",
+        "name": "update_light",
+        "registryName": "minecraft:light_update"
+      },
+      {
+        "id": "0x33",
+        "name": "login",
+        "registryName": "minecraft:login"
+      },
+      {
+        "id": "0x34",
+        "name": "low_disk_space_warning",
+        "registryName": "minecraft:low_disk_space_warning"
+      },
+      {
+        "id": "0x35",
+        "name": "map",
+        "registryName": "minecraft:map_item_data"
+      },
+      {
+        "id": "0x36",
+        "name": "trade_list",
+        "registryName": "minecraft:merchant_offers"
+      },
+      {
+        "id": "0x37",
+        "name": "rel_entity_move",
+        "registryName": "minecraft:move_entity_pos"
+      },
+      {
+        "id": "0x38",
+        "name": "entity_move_look",
+        "registryName": "minecraft:move_entity_pos_rot"
+      },
+      {
+        "id": "0x39",
+        "name": "move_minecart",
+        "registryName": "minecraft:move_minecart_along_track"
+      },
+      {
+        "id": "0x3a",
+        "name": "entity_look",
+        "registryName": "minecraft:move_entity_rot"
+      },
+      {
+        "id": "0x3b",
+        "name": "vehicle_move",
+        "registryName": "minecraft:move_vehicle"
+      },
+      {
+        "id": "0x3c",
+        "name": "open_book",
+        "registryName": "minecraft:open_book"
+      },
+      {
+        "id": "0x3d",
+        "name": "open_window",
+        "registryName": "minecraft:open_screen"
+      },
+      {
+        "id": "0x3e",
+        "name": "open_sign_entity",
+        "registryName": "minecraft:open_sign_editor"
+      },
+      {
+        "id": "0x3f",
+        "name": "ping",
+        "registryName": "minecraft:ping"
+      },
+      {
+        "id": "0x40",
+        "name": "ping_response",
+        "registryName": "minecraft:pong_response"
+      },
+      {
+        "id": "0x41",
+        "name": "craft_recipe_response",
+        "registryName": "minecraft:place_ghost_recipe"
+      },
+      {
+        "id": "0x42",
+        "name": "abilities",
+        "registryName": "minecraft:player_abilities"
+      },
+      {
+        "id": "0x43",
+        "name": "player_chat",
+        "registryName": "minecraft:player_chat"
+      },
+      {
+        "id": "0x44",
+        "name": "end_combat_event",
+        "registryName": "minecraft:player_combat_end"
+      },
+      {
+        "id": "0x45",
+        "name": "enter_combat_event",
+        "registryName": "minecraft:player_combat_enter"
+      },
+      {
+        "id": "0x46",
+        "name": "death_combat_event",
+        "registryName": "minecraft:player_combat_kill"
+      },
+      {
+        "id": "0x47",
+        "name": "player_remove",
+        "registryName": "minecraft:player_info_remove"
+      },
+      {
+        "id": "0x48",
+        "name": "player_info",
+        "registryName": "minecraft:player_info_update"
+      },
+      {
+        "id": "0x49",
+        "name": "face_player",
+        "registryName": "minecraft:player_look_at"
+      },
+      {
+        "id": "0x4a",
+        "name": "position",
+        "registryName": "minecraft:player_position"
+      },
+      {
+        "id": "0x4b",
+        "name": "player_rotation",
+        "registryName": "minecraft:player_rotation"
+      },
+      {
+        "id": "0x4c",
+        "name": "recipe_book_add",
+        "registryName": "minecraft:recipe_book_add"
+      },
+      {
+        "id": "0x4d",
+        "name": "recipe_book_remove",
+        "registryName": "minecraft:recipe_book_remove"
+      },
+      {
+        "id": "0x4e",
+        "name": "recipe_book_settings",
+        "registryName": "minecraft:recipe_book_settings"
+      },
+      {
+        "id": "0x4f",
+        "name": "entity_destroy",
+        "registryName": "minecraft:remove_entities"
+      },
+      {
+        "id": "0x50",
+        "name": "remove_entity_effect",
+        "registryName": "minecraft:remove_mob_effect"
+      },
+      {
+        "id": "0x51",
+        "name": "reset_score",
+        "registryName": "minecraft:reset_score"
+      },
+      {
+        "id": "0x52",
+        "name": "remove_resource_pack",
+        "registryName": "minecraft:resource_pack_pop"
+      },
+      {
+        "id": "0x53",
+        "name": "add_resource_pack",
+        "registryName": "minecraft:resource_pack_push"
+      },
+      {
+        "id": "0x54",
+        "name": "post_effects",
+        "registryName": "minecraft:post_effects"
+      },
+      {
+        "id": "0x55",
+        "name": "respawn",
+        "registryName": "minecraft:respawn"
+      },
+      {
+        "id": "0x56",
+        "name": "entity_head_rotation",
+        "registryName": "minecraft:rotate_head"
+      },
+      {
+        "id": "0x57",
+        "name": "multi_block_change",
+        "registryName": "minecraft:section_blocks_update"
+      },
+      {
+        "id": "0x58",
+        "name": "select_advancement_tab",
+        "registryName": "minecraft:select_advancements_tab"
+      },
+      {
+        "id": "0x59",
+        "name": "server_data",
+        "registryName": "minecraft:server_data"
+      },
+      {
+        "id": "0x5a",
+        "name": "action_bar",
+        "registryName": "minecraft:set_action_bar_text"
+      },
+      {
+        "id": "0x5b",
+        "name": "world_border_center",
+        "registryName": "minecraft:set_border_center"
+      },
+      {
+        "id": "0x5c",
+        "name": "world_border_lerp_size",
+        "registryName": "minecraft:set_border_lerp_size"
+      },
+      {
+        "id": "0x5d",
+        "name": "world_border_size",
+        "registryName": "minecraft:set_border_size"
+      },
+      {
+        "id": "0x5e",
+        "name": "world_border_warning_delay",
+        "registryName": "minecraft:set_border_warning_delay"
+      },
+      {
+        "id": "0x5f",
+        "name": "world_border_warning_reach",
+        "registryName": "minecraft:set_border_warning_distance"
+      },
+      {
+        "id": "0x60",
+        "name": "camera",
+        "registryName": "minecraft:set_camera"
+      },
+      {
+        "id": "0x61",
+        "name": "update_view_position",
+        "registryName": "minecraft:set_chunk_cache_center"
+      },
+      {
+        "id": "0x62",
+        "name": "update_view_distance",
+        "registryName": "minecraft:set_chunk_cache_radius"
+      },
+      {
+        "id": "0x63",
+        "name": "set_cursor_item",
+        "registryName": "minecraft:set_cursor_item"
+      },
+      {
+        "id": "0x64",
+        "name": "spawn_position",
+        "registryName": "minecraft:set_default_spawn_position"
+      },
+      {
+        "id": "0x65",
+        "name": "scoreboard_display_objective",
+        "registryName": "minecraft:set_display_objective"
+      },
+      {
+        "id": "0x66",
+        "name": "entity_metadata",
+        "registryName": "minecraft:set_entity_data"
+      },
+      {
+        "id": "0x67",
+        "name": "attach_entity",
+        "registryName": "minecraft:set_entity_link"
+      },
+      {
+        "id": "0x68",
+        "name": "entity_velocity",
+        "registryName": "minecraft:set_entity_motion"
+      },
+      {
+        "id": "0x69",
+        "name": "entity_equipment",
+        "registryName": "minecraft:set_equipment"
+      },
+      {
+        "id": "0x6a",
+        "name": "experience",
+        "registryName": "minecraft:set_experience"
+      },
+      {
+        "id": "0x6b",
+        "name": "update_health",
+        "registryName": "minecraft:set_health"
+      },
+      {
+        "id": "0x6c",
+        "name": "held_item_slot",
+        "registryName": "minecraft:set_held_slot"
+      },
+      {
+        "id": "0x6d",
+        "name": "scoreboard_objective",
+        "registryName": "minecraft:set_objective"
+      },
+      {
+        "id": "0x6e",
+        "name": "set_passengers",
+        "registryName": "minecraft:set_passengers"
+      },
+      {
+        "id": "0x6f",
+        "name": "set_player_inventory",
+        "registryName": "minecraft:set_player_inventory"
+      },
+      {
+        "id": "0x70",
+        "name": "teams",
+        "registryName": "minecraft:set_player_team"
+      },
+      {
+        "id": "0x71",
+        "name": "scoreboard_score",
+        "registryName": "minecraft:set_score"
+      },
+      {
+        "id": "0x72",
+        "name": "simulation_distance",
+        "registryName": "minecraft:set_simulation_distance"
+      },
+      {
+        "id": "0x73",
+        "name": "set_title_subtitle",
+        "registryName": "minecraft:set_subtitle_text"
+      },
+      {
+        "id": "0x74",
+        "name": "update_time",
+        "registryName": "minecraft:set_time"
+      },
+      {
+        "id": "0x75",
+        "name": "set_title_text",
+        "registryName": "minecraft:set_title_text"
+      },
+      {
+        "id": "0x76",
+        "name": "set_title_time",
+        "registryName": "minecraft:set_titles_animation"
+      },
+      {
+        "id": "0x77",
+        "name": "entity_sound_effect",
+        "registryName": "minecraft:sound_entity"
+      },
+      {
+        "id": "0x78",
+        "name": "sound_effect",
+        "registryName": "minecraft:sound"
+      },
+      {
+        "id": "0x79",
+        "name": "start_configuration",
+        "registryName": "minecraft:start_configuration"
+      },
+      {
+        "id": "0x7a",
+        "name": "stop_sound",
+        "registryName": "minecraft:stop_sound"
+      },
+      {
+        "id": "0x7b",
+        "name": "store_cookie",
+        "registryName": "minecraft:store_cookie"
+      },
+      {
+        "id": "0x7c",
+        "name": "swing_animation",
+        "registryName": "minecraft:swing_animation"
+      },
+      {
+        "id": "0x7d",
+        "name": "system_chat",
+        "registryName": "minecraft:system_chat"
+      },
+      {
+        "id": "0x7e",
+        "name": "playerlist_header",
+        "registryName": "minecraft:tab_list"
+      },
+      {
+        "id": "0x7f",
+        "name": "nbt_query_response",
+        "registryName": "minecraft:tag_query"
+      },
+      {
+        "id": "0x80",
+        "name": "collect",
+        "registryName": "minecraft:take_item_entity"
+      },
+      {
+        "id": "0x81",
+        "name": "entity_teleport",
+        "registryName": "minecraft:teleport_entity"
+      },
+      {
+        "id": "0x82",
+        "name": "test_instance_block_status",
+        "registryName": "minecraft:test_instance_block_status"
+      },
+      {
+        "id": "0x83",
+        "name": "set_ticking_state",
+        "registryName": "minecraft:ticking_state"
+      },
+      {
+        "id": "0x84",
+        "name": "step_tick",
+        "registryName": "minecraft:ticking_step"
+      },
+      {
+        "id": "0x85",
+        "name": "transfer",
+        "registryName": "minecraft:transfer"
+      },
+      {
+        "id": "0x86",
+        "name": "advancements",
+        "registryName": "minecraft:update_advancements"
+      },
+      {
+        "id": "0x87",
+        "name": "entity_update_attributes",
+        "registryName": "minecraft:update_attributes"
+      },
+      {
+        "id": "0x88",
+        "name": "entity_effect",
+        "registryName": "minecraft:update_mob_effect"
+      },
+      {
+        "id": "0x89",
+        "name": "declare_recipes",
+        "registryName": "minecraft:update_recipes"
+      },
+      {
+        "id": "0x8a",
+        "name": "tags",
+        "registryName": "minecraft:update_tags"
+      },
+      {
+        "id": "0x8b",
+        "name": "set_projectile_power",
+        "registryName": "minecraft:projectile_power"
+      },
+      {
+        "id": "0x8c",
+        "name": "custom_report_details",
+        "registryName": "minecraft:custom_report_details"
+      },
+      {
+        "id": "0x8d",
+        "name": "server_links",
+        "registryName": "minecraft:server_links"
+      },
+      {
+        "id": "0x8e",
+        "name": "tracked_waypoint",
+        "registryName": "minecraft:waypoint"
+      },
+      {
+        "id": "0x8f",
+        "name": "clear_dialog",
+        "registryName": "minecraft:clear_dialog"
+      },
+      {
+        "id": "0x90",
+        "name": "show_dialog",
+        "registryName": "minecraft:show_dialog"
+      }
+    ],
+    "toServer": [
+      {
+        "id": "0x00",
+        "name": "teleport_confirm",
+        "registryName": "minecraft:accept_teleportation"
+      },
+      {
+        "id": "0x01",
+        "name": "attack",
+        "registryName": "minecraft:attack"
+      },
+      {
+        "id": "0x02",
+        "name": "query_block_nbt",
+        "registryName": "minecraft:block_entity_tag_query"
+      },
+      {
+        "id": "0x03",
+        "name": "select_bundle_item",
+        "registryName": "minecraft:bundle_item_selected"
+      },
+      {
+        "id": "0x04",
+        "name": "set_difficulty",
+        "registryName": "minecraft:change_difficulty"
+      },
+      {
+        "id": "0x05",
+        "name": "change_gamemode",
+        "registryName": "minecraft:change_game_mode"
+      },
+      {
+        "id": "0x06",
+        "name": "message_acknowledgement",
+        "registryName": "minecraft:chat_ack"
+      },
+      {
+        "id": "0x07",
+        "name": "chat_command",
+        "registryName": "minecraft:chat_command"
+      },
+      {
+        "id": "0x08",
+        "name": "chat_command_signed",
+        "registryName": "minecraft:chat_command_signed"
+      },
+      {
+        "id": "0x09",
+        "name": "chat_message",
+        "registryName": "minecraft:chat"
+      },
+      {
+        "id": "0x0a",
+        "name": "chat_session_update",
+        "registryName": "minecraft:chat_session_update"
+      },
+      {
+        "id": "0x0b",
+        "name": "chunk_batch_received",
+        "registryName": "minecraft:chunk_batch_received"
+      },
+      {
+        "id": "0x0c",
+        "name": "client_command",
+        "registryName": "minecraft:client_command"
+      },
+      {
+        "id": "0x0d",
+        "name": "tick_end",
+        "registryName": "minecraft:client_tick_end"
+      },
+      {
+        "id": "0x0e",
+        "name": "settings",
+        "registryName": "minecraft:client_information"
+      },
+      {
+        "id": "0x0f",
+        "name": "tab_complete",
+        "registryName": "minecraft:command_suggestion"
+      },
+      {
+        "id": "0x10",
+        "name": "configuration_acknowledged",
+        "registryName": "minecraft:configuration_acknowledged"
+      },
+      {
+        "id": "0x11",
+        "name": "enchant_item",
+        "registryName": "minecraft:container_button_click"
+      },
+      {
+        "id": "0x12",
+        "name": "window_click",
+        "registryName": "minecraft:container_click"
+      },
+      {
+        "id": "0x13",
+        "name": "close_window",
+        "registryName": "minecraft:container_close"
+      },
+      {
+        "id": "0x14",
+        "name": "set_slot_state",
+        "registryName": "minecraft:container_slot_state_changed"
+      },
+      {
+        "id": "0x15",
+        "name": "cookie_response",
+        "registryName": "minecraft:cookie_response"
+      },
+      {
+        "id": "0x16",
+        "name": "custom_payload",
+        "registryName": "minecraft:custom_payload"
+      },
+      {
+        "id": "0x17",
+        "name": "debug_subscription_request",
+        "registryName": "minecraft:debug_subscription_request"
+      },
+      {
+        "id": "0x18",
+        "name": "edit_book",
+        "registryName": "minecraft:edit_book"
+      },
+      {
+        "id": "0x19",
+        "name": "query_entity_nbt",
+        "registryName": "minecraft:entity_tag_query"
+      },
+      {
+        "id": "0x1a",
+        "name": "use_entity",
+        "registryName": "minecraft:interact"
+      },
+      {
+        "id": "0x1b",
+        "name": "generate_structure",
+        "registryName": "minecraft:jigsaw_generate"
+      },
+      {
+        "id": "0x1c",
+        "name": "keep_alive",
+        "registryName": "minecraft:keep_alive"
+      },
+      {
+        "id": "0x1d",
+        "name": "lock_difficulty",
+        "registryName": "minecraft:lock_difficulty"
+      },
+      {
+        "id": "0x1e",
+        "name": "position",
+        "registryName": "minecraft:move_player_pos"
+      },
+      {
+        "id": "0x1f",
+        "name": "position_look",
+        "registryName": "minecraft:move_player_pos_rot"
+      },
+      {
+        "id": "0x20",
+        "name": "look",
+        "registryName": "minecraft:move_player_rot"
+      },
+      {
+        "id": "0x21",
+        "name": "flying",
+        "registryName": "minecraft:move_player_status_only"
+      },
+      {
+        "id": "0x22",
+        "name": "vehicle_move",
+        "registryName": "minecraft:move_vehicle"
+      },
+      {
+        "id": "0x23",
+        "name": "steer_boat",
+        "registryName": "minecraft:paddle_boat"
+      },
+      {
+        "id": "0x24",
+        "name": "pick_item_from_block",
+        "registryName": "minecraft:pick_item_from_block"
+      },
+      {
+        "id": "0x25",
+        "name": "pick_item_from_entity",
+        "registryName": "minecraft:pick_item_from_entity"
+      },
+      {
+        "id": "0x26",
+        "name": "ping_request",
+        "registryName": "minecraft:ping_request"
+      },
+      {
+        "id": "0x27",
+        "name": "craft_recipe_request",
+        "registryName": "minecraft:place_recipe"
+      },
+      {
+        "id": "0x28",
+        "name": "abilities",
+        "registryName": "minecraft:player_abilities"
+      },
+      {
+        "id": "0x29",
+        "name": "block_dig",
+        "registryName": "minecraft:player_action"
+      },
+      {
+        "id": "0x2a",
+        "name": "entity_action",
+        "registryName": "minecraft:player_command"
+      },
+      {
+        "id": "0x2b",
+        "name": "player_input",
+        "registryName": "minecraft:player_input"
+      },
+      {
+        "id": "0x2c",
+        "name": "player_loaded",
+        "registryName": "minecraft:player_loaded"
+      },
+      {
+        "id": "0x2d",
+        "name": "pong",
+        "registryName": "minecraft:pong"
+      },
+      {
+        "id": "0x2e",
+        "name": "punch",
+        "registryName": "minecraft:punch"
+      },
+      {
+        "id": "0x2f",
+        "name": "recipe_book",
+        "registryName": "minecraft:recipe_book_change_settings"
+      },
+      {
+        "id": "0x30",
+        "name": "displayed_recipe",
+        "registryName": "minecraft:recipe_book_seen_recipe"
+      },
+      {
+        "id": "0x31",
+        "name": "name_item",
+        "registryName": "minecraft:rename_item"
+      },
+      {
+        "id": "0x32",
+        "name": "resource_pack_receive",
+        "registryName": "minecraft:resource_pack"
+      },
+      {
+        "id": "0x33",
+        "name": "advancement_tab",
+        "registryName": "minecraft:seen_advancements"
+      },
+      {
+        "id": "0x34",
+        "name": "select_trade",
+        "registryName": "minecraft:select_trade"
+      },
+      {
+        "id": "0x35",
+        "name": "set_beacon_effect",
+        "registryName": "minecraft:set_beacon"
+      },
+      {
+        "id": "0x36",
+        "name": "held_item_slot",
+        "registryName": "minecraft:set_carried_item"
+      },
+      {
+        "id": "0x37",
+        "name": "update_command_block",
+        "registryName": "minecraft:set_command_block"
+      },
+      {
+        "id": "0x38",
+        "name": "update_command_block_minecart",
+        "registryName": "minecraft:set_command_minecart"
+      },
+      {
+        "id": "0x39",
+        "name": "set_creative_slot",
+        "registryName": "minecraft:set_creative_mode_slot"
+      },
+      {
+        "id": "0x3a",
+        "name": "set_game_rule",
+        "registryName": "minecraft:set_game_rule"
+      },
+      {
+        "id": "0x3b",
+        "name": "update_jigsaw_block",
+        "registryName": "minecraft:set_jigsaw_block"
+      },
+      {
+        "id": "0x3c",
+        "name": "update_structure_block",
+        "registryName": "minecraft:set_structure_block"
+      },
+      {
+        "id": "0x3d",
+        "name": "set_test_block",
+        "registryName": "minecraft:set_test_block"
+      },
+      {
+        "id": "0x3e",
+        "name": "update_sign",
+        "registryName": "minecraft:sign_update"
+      },
+      {
+        "id": "0x3f",
+        "name": "spectator_action",
+        "registryName": "minecraft:spectator_action"
+      },
+      {
+        "id": "0x40",
+        "name": "spectate",
+        "registryName": "minecraft:teleport_to_entity"
+      },
+      {
+        "id": "0x41",
+        "name": "test_instance_block_action",
+        "registryName": "minecraft:test_instance_block_action"
+      },
+      {
+        "id": "0x42",
+        "name": "block_place",
+        "registryName": "minecraft:use_item_on"
+      },
+      {
+        "id": "0x43",
+        "name": "use_item",
+        "registryName": "minecraft:use_item"
+      },
+      {
+        "id": "0x44",
+        "name": "custom_click_action",
+        "registryName": "minecraft:custom_click_action"
+      }
+    ]
+  }
+}

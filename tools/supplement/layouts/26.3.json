@@ -1,0 +1,1418 @@
+{
+  "//": "26.3 (777) against 26.2 (776). Read from the 26.3 server jar with javap and checked against Calcite 26.3; see data/supplement/README.md.",
+  "types": {
+    "ResolvableInt": [
+      "container",
+      [
+        {
+          "name": "isConstant",
+          "type": "bool"
+        },
+        {
+          "name": "value",
+          "type": [
+            "switch",
+            {
+              "compareTo": "isConstant",
+              "fields": {
+                "true": "i32",
+                "false": "string"
+              }
+            }
+          ]
+        }
+      ]
+    ],
+    "ResolvableFloat": [
+      "container",
+      [
+        {
+          "name": "isConstant",
+          "type": "bool"
+        },
+        {
+          "name": "value",
+          "type": [
+            "switch",
+            {
+              "compareTo": "isConstant",
+              "fields": {
+                "true": "f32",
+                "false": "string"
+              }
+            }
+          ]
+        }
+      ]
+    ],
+    "SwingAnimation": [
+      "container",
+      [
+        {
+          "name": "type",
+          "type": [
+            "mapper",
+            {
+              "type": "varint",
+              "mappings": {
+                "0": "none",
+                "1": "whack",
+                "2": "stab"
+              }
+            }
+          ]
+        },
+        {
+          "name": "duration",
+          "type": "varint"
+        }
+      ]
+    ],
+    "PositionPath": [
+      "container",
+      [
+        {
+          "name": "type",
+          "type": [
+            "mapper",
+            {
+              "type": "varint",
+              "mappings": {
+                "0": "linear",
+                "1": "stepped"
+              }
+            }
+          ]
+        },
+        {
+          "name": "path",
+          "type": [
+            "switch",
+            {
+              "compareTo": "type",
+              "fields": {
+                "linear": "vec3f64",
+                "stepped": [
+                  "array",
+                  {
+                    "countType": "varint",
+                    "type": [
+                      "container",
+                      [
+                        {
+                          "name": "position",
+                          "type": "vec3f64"
+                        },
+                        {
+                          "name": "tickOffset",
+                          "type": "varint"
+                        }
+                      ]
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    ],
+    "InstrumentData": [
+      "container",
+      [
+        {
+          "name": "soundEvent",
+          "type": "ItemSoundHolder"
+        },
+        {
+          "name": "useDuration",
+          "type": "f32"
+        },
+        {
+          "name": "range",
+          "type": "f32"
+        },
+        {
+          "name": "durabilityDamage",
+          "type": "varint"
+        },
+        {
+          "name": "description",
+          "type": "anonymousNbt"
+        }
+      ]
+    ],
+    "ArmorTrimMaterial": [
+      "container",
+      [
+        {
+          "name": "paletteId",
+          "type": "string"
+        },
+        {
+          "name": "description",
+          "type": "anonymousNbt"
+        }
+      ]
+    ],
+    "SignText": [
+      "container",
+      [
+        {
+          "name": "messages",
+          "type": [
+            "array",
+            {
+              "count": 4,
+              "type": "anonymousNbt"
+            }
+          ]
+        },
+        {
+          "name": "filteredMessages",
+          "type": [
+            "option",
+            [
+              "array",
+              {
+                "count": 4,
+                "type": "anonymousNbt"
+              }
+            ]
+          ]
+        },
+        {
+          "name": "color",
+          "type": "DyeColor"
+        },
+        {
+          "name": "hasGlowingText",
+          "type": "bool"
+        }
+      ]
+    ]
+  },
+  "cases": {
+    "data component types": {
+      "attack_animation": "SwingAnimation",
+      "interact_animation": "SwingAnimation",
+      "block_transformer": "varint",
+      "villager_food": [
+        "container",
+        [
+          {
+            "name": "nutrition",
+            "type": "varint"
+          }
+        ]
+      ],
+      "compostable": [
+        "container",
+        [
+          {
+            "name": "layers",
+            "type": "ResolvableInt"
+          }
+        ]
+      ],
+      "cooking_fuel": [
+        "container",
+        [
+          {
+            "name": "burnTime",
+            "type": "ResolvableInt"
+          },
+          {
+            "name": "speedMultiplier",
+            "type": "ResolvableFloat"
+          }
+        ]
+      ],
+      "brewing_fuel": [
+        "container",
+        [
+          {
+            "name": "uses",
+            "type": "ResolvableInt"
+          },
+          {
+            "name": "speedMultiplier",
+            "type": "ResolvableFloat"
+          }
+        ]
+      ],
+      "mob_visibility": [
+        "container",
+        [
+          {
+            "name": "targetingEntityTypes",
+            "type": [
+              "registryEntryHolderSet",
+              {
+                "base": {
+                  "name": "name",
+                  "type": "string"
+                },
+                "otherwise": {
+                  "name": "ids",
+                  "type": "varint"
+                }
+              }
+            ]
+          },
+          {
+            "name": "visibility",
+            "type": "f32"
+          }
+        ]
+      ],
+      "provides_pottery_pattern": "varint",
+      "sign_text_front": "SignText",
+      "sign_text_back": "SignText",
+      "waxed": null,
+      "pot_decorations": [
+        "container",
+        [
+          {
+            "name": "back",
+            "type": [
+              "option",
+              "ItemStackTemplate"
+            ]
+          },
+          {
+            "name": "left",
+            "type": [
+              "option",
+              "ItemStackTemplate"
+            ]
+          },
+          {
+            "name": "right",
+            "type": [
+              "option",
+              "ItemStackTemplate"
+            ]
+          },
+          {
+            "name": "front",
+            "type": [
+              "option",
+              "ItemStackTemplate"
+            ]
+          }
+        ]
+      ],
+      "cushion/color": "DyeColor"
+    },
+    "particle types": {
+      "red_poplar_leaves": null,
+      "orange_poplar_leaves": null,
+      "yellow_poplar_leaves": null
+    },
+    "command argument types": {
+      "minecraft:context_float_provider": null,
+      "minecraft:context_int_provider": null,
+      "minecraft:slot_source": null,
+      "minecraft:feature": null,
+      "minecraft:swing_animation": null
+    },
+    "entity data serializers": {
+      "dye_color": "DyeColor"
+    },
+    "slot display types": {
+      "tag": [
+        "registryEntryHolderSet",
+        {
+          "base": {
+            "name": "name",
+            "type": "string"
+          },
+          "otherwise": {
+            "name": "ids",
+            "type": "varint"
+          }
+        }
+      ]
+    }
+  },
+  "packetNames": {
+    "play": {
+      "toServer": {
+        "minecraft:punch": "punch"
+      }
+    }
+  },
+  "configuration": {
+    "toClient": {
+      "types": {
+        "packet_post_effects": [
+          "container",
+          [
+            {
+              "name": "postEffects",
+              "type": [
+                "array",
+                {
+                  "countType": "varint",
+                  "type": "string"
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    }
+  },
+  "play": {
+    "toClient": {
+      "types": {
+        "SpawnInfo": [
+          "container",
+          [
+            {
+              "name": "dimension",
+              "type": "varint"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            },
+            {
+              "name": "hashedSeed",
+              "type": "i64"
+            },
+            {
+              "name": "gamemode",
+              "type": [
+                "mapper",
+                {
+                  "type": "varint",
+                  "mappings": {
+                    "0": "survival",
+                    "1": "creative",
+                    "2": "adventure",
+                    "3": "spectator"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "previousGamemode",
+              "type": "optvarint"
+            },
+            {
+              "name": "isDebug",
+              "type": "bool"
+            },
+            {
+              "name": "isFlat",
+              "type": "bool"
+            },
+            {
+              "name": "death",
+              "type": [
+                "option",
+                "GlobalPos"
+              ]
+            },
+            {
+              "name": "portalCooldown",
+              "type": "varint"
+            },
+            {
+              "name": "seaLevel",
+              "type": "varint"
+            }
+          ]
+        ],
+        "packet_post_effects": [
+          "container",
+          [
+            {
+              "name": "postEffects",
+              "type": [
+                "array",
+                {
+                  "countType": "varint",
+                  "type": "string"
+                }
+              ]
+            }
+          ]
+        ],
+        "packet_map_chunk": [
+          "container",
+          [
+            {
+              "name": "x",
+              "type": "i32"
+            },
+            {
+              "name": "z",
+              "type": "i32"
+            },
+            {
+              "name": "heightmaps",
+              "type": [
+                "array",
+                {
+                  "countType": "varint",
+                  "type": [
+                    "container",
+                    [
+                      {
+                        "name": "type",
+                        "type": [
+                          "mapper",
+                          {
+                            "type": "varint",
+                            "mappings": {
+                              "0": "world_surface_wg",
+                              "1": "world_surface",
+                              "2": "ocean_floor_wg",
+                              "3": "ocean_floor",
+                              "4": "motion_blocking",
+                              "5": "motion_blocking_no_leaves"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "name": "data",
+                        "type": [
+                          "array",
+                          {
+                            "countType": "varint",
+                            "type": "i64"
+                          }
+                        ]
+                      }
+                    ]
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "chunkData",
+              "type": "ByteArray"
+            },
+            {
+              "name": "blockEntities",
+              "type": [
+                "array",
+                {
+                  "countType": "varint",
+                  "type": "chunkBlockEntity"
+                }
+              ]
+            },
+            {
+              "name": "skyLightMask",
+              "type": [
+                "buffer",
+                {
+                  "countType": "varint"
+                }
+              ]
+            },
+            {
+              "name": "blockLightMask",
+              "type": [
+                "buffer",
+                {
+                  "countType": "varint"
+                }
+              ]
+            },
+            {
+              "name": "emptySkyLightMask",
+              "type": [
+                "buffer",
+                {
+                  "countType": "varint"
+                }
+              ]
+            },
+            {
+              "name": "emptyBlockLightMask",
+              "type": [
+                "buffer",
+                {
+                  "countType": "varint"
+                }
+              ]
+            },
+            {
+              "name": "skyLight",
+              "type": [
+                "array",
+                {
+                  "countType": "varint",
+                  "type": [
+                    "array",
+                    {
+                      "countType": "varint",
+                      "type": "u8"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "blockLight",
+              "type": [
+                "array",
+                {
+                  "countType": "varint",
+                  "type": [
+                    "array",
+                    {
+                      "countType": "varint",
+                      "type": "u8"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        ],
+        "packet_update_light": [
+          "container",
+          [
+            {
+              "name": "chunkX",
+              "type": "varint"
+            },
+            {
+              "name": "chunkZ",
+              "type": "varint"
+            },
+            {
+              "name": "skyLightMask",
+              "type": [
+                "buffer",
+                {
+                  "countType": "varint"
+                }
+              ]
+            },
+            {
+              "name": "blockLightMask",
+              "type": [
+                "buffer",
+                {
+                  "countType": "varint"
+                }
+              ]
+            },
+            {
+              "name": "emptySkyLightMask",
+              "type": [
+                "buffer",
+                {
+                  "countType": "varint"
+                }
+              ]
+            },
+            {
+              "name": "emptyBlockLightMask",
+              "type": [
+                "buffer",
+                {
+                  "countType": "varint"
+                }
+              ]
+            },
+            {
+              "name": "skyLight",
+              "type": [
+                "array",
+                {
+                  "countType": "varint",
+                  "type": [
+                    "array",
+                    {
+                      "countType": "varint",
+                      "type": "u8"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "blockLight",
+              "type": [
+                "array",
+                {
+                  "countType": "varint",
+                  "type": [
+                    "array",
+                    {
+                      "countType": "varint",
+                      "type": "u8"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        ],
+        "packet_player_chat": [
+          "container",
+          [
+            {
+              "name": "globalIndex",
+              "type": "varint"
+            },
+            {
+              "name": "senderUuid",
+              "type": "UUID"
+            },
+            {
+              "name": "index",
+              "type": "varint"
+            },
+            {
+              "name": "signature",
+              "type": [
+                "option",
+                [
+                  "buffer",
+                  {
+                    "count": 256
+                  }
+                ]
+              ]
+            },
+            {
+              "name": "plainMessage",
+              "type": "string"
+            },
+            {
+              "name": "timestamp",
+              "type": "i64"
+            },
+            {
+              "name": "salt",
+              "type": "i64"
+            },
+            {
+              "name": "previousMessages",
+              "type": "previousMessages"
+            },
+            {
+              "name": "unsignedChatContent",
+              "type": [
+                "option",
+                "anonymousNbt"
+              ]
+            },
+            {
+              "name": "filterType",
+              "type": "varint"
+            },
+            {
+              "name": "filterTypeMask",
+              "type": [
+                "switch",
+                {
+                  "compareTo": "filterType",
+                  "fields": {
+                    "2": [
+                      "buffer",
+                      {
+                        "countType": "varint"
+                      }
+                    ]
+                  },
+                  "default": "void"
+                }
+              ]
+            },
+            {
+              "name": "type",
+              "type": "ChatTypesHolder"
+            },
+            {
+              "name": "networkName",
+              "type": "anonymousNbt"
+            },
+            {
+              "name": "networkTargetName",
+              "type": [
+                "option",
+                "anonymousNbt"
+              ]
+            }
+          ]
+        ],
+        "packet_add_transient_block": [
+          "container",
+          [
+            {
+              "name": "location",
+              "type": "position"
+            },
+            {
+              "name": "blockState",
+              "type": "varint"
+            }
+          ]
+        ],
+        "packet_swing_animation": [
+          "container",
+          [
+            {
+              "name": "entityId",
+              "type": "varint"
+            },
+            {
+              "name": "hand",
+              "type": [
+                "mapper",
+                {
+                  "type": "varint",
+                  "mappings": {
+                    "0": "main_hand",
+                    "1": "off_hand"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "animation",
+              "type": "SwingAnimation"
+            }
+          ]
+        ],
+        "packet_explosion": [
+          "container",
+          [
+            {
+              "name": "center",
+              "type": "vec3f64"
+            },
+            {
+              "name": "radius",
+              "type": "f32"
+            },
+            {
+              "name": "blockCount",
+              "type": "i32"
+            },
+            {
+              "name": "playerKnockback",
+              "type": [
+                "option",
+                "vec3f64"
+              ]
+            },
+            {
+              "name": "explosionParticle",
+              "type": "Particle"
+            },
+            {
+              "name": "sound",
+              "type": "ItemSoundHolder"
+            },
+            {
+              "name": "blockParticles",
+              "type": [
+                "array",
+                {
+                  "countType": "varint",
+                  "type": "ExplosionParticleEntry"
+                }
+              ]
+            },
+            {
+              "name": "playSound",
+              "type": "bool"
+            }
+          ]
+        ],
+        "packet_world_particles": [
+          "container",
+          [
+            {
+              "name": "particle",
+              "type": "Particle"
+            },
+            {
+              "name": "longDistance",
+              "type": "bool"
+            },
+            {
+              "name": "alwaysShow",
+              "type": "bool"
+            },
+            {
+              "name": "x",
+              "type": "f64"
+            },
+            {
+              "name": "y",
+              "type": "f64"
+            },
+            {
+              "name": "z",
+              "type": "f64"
+            },
+            {
+              "name": "offsetX",
+              "type": "f32"
+            },
+            {
+              "name": "offsetY",
+              "type": "f32"
+            },
+            {
+              "name": "offsetZ",
+              "type": "f32"
+            },
+            {
+              "name": "maxSpeedX",
+              "type": "f32"
+            },
+            {
+              "name": "maxSpeedY",
+              "type": "f32"
+            },
+            {
+              "name": "maxSpeedZ",
+              "type": "f32"
+            },
+            {
+              "name": "amount",
+              "type": "varint"
+            },
+            {
+              "name": "randomization",
+              "type": [
+                "mapper",
+                {
+                  "type": "varint",
+                  "mappings": {
+                    "0": "default",
+                    "1": "alternative",
+                    "2": "alternative_with_speed"
+                  }
+                }
+              ]
+            }
+          ]
+        ],
+        "packet_open_sign_entity": [
+          "container",
+          [
+            {
+              "name": "location",
+              "type": "position"
+            },
+            {
+              "name": "slot",
+              "type": [
+                "mapper",
+                {
+                  "type": "varint",
+                  "mappings": {
+                    "0": "back",
+                    "1": "front"
+                  }
+                }
+              ]
+            }
+          ]
+        ],
+        "packet_sync_entity_position": [
+          "container",
+          [
+            {
+              "name": "entityId",
+              "type": "varint"
+            },
+            {
+              "name": "position",
+              "type": "PositionPath"
+            },
+            {
+              "name": "yaw",
+              "type": "f32"
+            },
+            {
+              "name": "pitch",
+              "type": "f32"
+            },
+            {
+              "name": "onGround",
+              "type": "bool"
+            }
+          ]
+        ],
+        "packet_rel_entity_move": [
+          "container",
+          [
+            {
+              "name": "entityId",
+              "type": "varint"
+            },
+            {
+              "anon": true,
+              "type": [
+                "bitfield",
+                [
+                  {
+                    "name": "steps",
+                    "size": 7,
+                    "signed": false
+                  },
+                  {
+                    "name": "onGround",
+                    "size": 1,
+                    "signed": false
+                  }
+                ]
+              ]
+            },
+            {
+              "name": "delta",
+              "type": [
+                "switch",
+                {
+                  "compareTo": "steps",
+                  "fields": {
+                    "0": [
+                      "container",
+                      [
+                        {
+                          "name": "dX",
+                          "type": "i16"
+                        },
+                        {
+                          "name": "dY",
+                          "type": "i16"
+                        },
+                        {
+                          "name": "dZ",
+                          "type": "i16"
+                        }
+                      ]
+                    ]
+                  },
+                  "default": [
+                    "array",
+                    {
+                      "count": "steps",
+                      "type": [
+                        "container",
+                        [
+                          {
+                            "name": "ticks",
+                            "type": "varint"
+                          },
+                          {
+                            "name": "dX",
+                            "type": "i16"
+                          },
+                          {
+                            "name": "dY",
+                            "type": "i16"
+                          },
+                          {
+                            "name": "dZ",
+                            "type": "i16"
+                          }
+                        ]
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        ],
+        "packet_entity_move_look": [
+          "container",
+          [
+            {
+              "name": "entityId",
+              "type": "varint"
+            },
+            {
+              "anon": true,
+              "type": [
+                "bitfield",
+                [
+                  {
+                    "name": "steps",
+                    "size": 7,
+                    "signed": false
+                  },
+                  {
+                    "name": "onGround",
+                    "size": 1,
+                    "signed": false
+                  }
+                ]
+              ]
+            },
+            {
+              "name": "delta",
+              "type": [
+                "switch",
+                {
+                  "compareTo": "steps",
+                  "fields": {
+                    "0": [
+                      "container",
+                      [
+                        {
+                          "name": "dX",
+                          "type": "i16"
+                        },
+                        {
+                          "name": "dY",
+                          "type": "i16"
+                        },
+                        {
+                          "name": "dZ",
+                          "type": "i16"
+                        }
+                      ]
+                    ]
+                  },
+                  "default": [
+                    "array",
+                    {
+                      "count": "steps",
+                      "type": [
+                        "container",
+                        [
+                          {
+                            "name": "ticks",
+                            "type": "varint"
+                          },
+                          {
+                            "name": "dX",
+                            "type": "i16"
+                          },
+                          {
+                            "name": "dY",
+                            "type": "i16"
+                          },
+                          {
+                            "name": "dZ",
+                            "type": "i16"
+                          }
+                        ]
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "yaw",
+              "type": "i8"
+            },
+            {
+              "name": "pitch",
+              "type": "i8"
+            }
+          ]
+        ],
+        "packet_entity_look": [
+          "container",
+          [
+            {
+              "name": "entityId",
+              "type": "varint"
+            },
+            {
+              "name": "onGround",
+              "type": "bool"
+            },
+            {
+              "name": "yaw",
+              "type": "i8"
+            },
+            {
+              "name": "pitch",
+              "type": "i8"
+            }
+          ]
+        ],
+        "packet_advancements": [
+          "container",
+          [
+            {
+              "name": "reset",
+              "type": "bool"
+            },
+            {
+              "name": "advancementMapping",
+              "type": [
+                "array",
+                {
+                  "countType": "varint",
+                  "type": [
+                    "container",
+                    [
+                      {
+                        "name": "key",
+                        "type": "string"
+                      },
+                      {
+                        "name": "value",
+                        "type": [
+                          "container",
+                          [
+                            {
+                              "name": "parentId",
+                              "type": [
+                                "option",
+                                "string"
+                              ]
+                            },
+                            {
+                              "name": "displayData",
+                              "type": [
+                                "option",
+                                [
+                                  "container",
+                                  [
+                                    {
+                                      "name": "title",
+                                      "type": "anonymousNbt"
+                                    },
+                                    {
+                                      "name": "description",
+                                      "type": "anonymousNbt"
+                                    },
+                                    {
+                                      "name": "icon",
+                                      "type": "ItemStackTemplate"
+                                    },
+                                    {
+                                      "name": "frameType",
+                                      "type": "varint"
+                                    },
+                                    {
+                                      "name": "flags",
+                                      "type": [
+                                        "bitfield",
+                                        [
+                                          {
+                                            "name": "unused",
+                                            "size": 29,
+                                            "signed": false
+                                          },
+                                          {
+                                            "name": "hidden",
+                                            "size": 1,
+                                            "signed": false
+                                          },
+                                          {
+                                            "name": "show_toast",
+                                            "size": 1,
+                                            "signed": false
+                                          },
+                                          {
+                                            "name": "has_background_texture",
+                                            "size": 1,
+                                            "signed": false
+                                          }
+                                        ]
+                                      ]
+                                    },
+                                    {
+                                      "name": "backgroundTexture",
+                                      "type": [
+                                        "switch",
+                                        {
+                                          "compareTo": "flags/has_background_texture",
+                                          "fields": {
+                                            "1": "string"
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                ]
+                              ]
+                            },
+                            {
+                              "name": "requirements",
+                              "type": [
+                                "array",
+                                {
+                                  "countType": "varint",
+                                  "type": [
+                                    "array",
+                                    {
+                                      "countType": "varint",
+                                      "type": "string"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "name": "sendsTelemtryData",
+                              "type": "bool"
+                            }
+                          ]
+                        ]
+                      },
+                      {
+                        "name": "xCord",
+                        "type": "f32"
+                      },
+                      {
+                        "name": "yCord",
+                        "type": "f32"
+                      }
+                    ]
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "identifiers",
+              "type": [
+                "array",
+                {
+                  "countType": "varint",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "name": "progressMapping",
+              "type": [
+                "array",
+                {
+                  "countType": "varint",
+                  "type": [
+                    "container",
+                    [
+                      {
+                        "name": "key",
+                        "type": "string"
+                      },
+                      {
+                        "name": "value",
+                        "type": [
+                          "array",
+                          {
+                            "countType": "varint",
+                            "type": [
+                              "container",
+                              [
+                                {
+                                  "name": "criterionIdentifier",
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "criterionProgress",
+                                  "type": [
+                                    "option",
+                                    "i64"
+                                  ]
+                                }
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "showAdvancements",
+              "type": "bool"
+            }
+          ]
+        ]
+      }
+    },
+    "toServer": {
+      "types": {
+        "packet_teleport_confirm": [
+          "container",
+          [
+            {
+              "name": "teleportId",
+              "type": "varint"
+            },
+            {
+              "name": "x",
+              "type": "f64"
+            },
+            {
+              "name": "y",
+              "type": "f64"
+            },
+            {
+              "name": "z",
+              "type": "f64"
+            },
+            {
+              "name": "yaw",
+              "type": "f32"
+            },
+            {
+              "name": "pitch",
+              "type": "f32"
+            }
+          ]
+        ],
+        "packet_punch": [
+          "container",
+          []
+        ],
+        "packet_update_sign": [
+          "container",
+          [
+            {
+              "name": "location",
+              "type": "position"
+            },
+            {
+              "name": "text1",
+              "type": "string"
+            },
+            {
+              "name": "text2",
+              "type": "string"
+            },
+            {
+              "name": "text3",
+              "type": "string"
+            },
+            {
+              "name": "text4",
+              "type": "string"
+            },
+            {
+              "name": "slot",
+              "type": [
+                "mapper",
+                {
+                  "type": "varint",
+                  "mappings": {
+                    "0": "back",
+                    "1": "front"
+                  }
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    }
+  }
+}

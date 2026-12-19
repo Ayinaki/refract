@@ -1,0 +1,2424 @@
+{
+  "//": "26.4 (778) against 26.3 (777). Read from the 26.4 server jar with javap and checked against Calcite 26.4; see data/supplement/README.md.",
+  "types": {
+    "command_node": [
+      "container",
+      [
+        {
+          "name": "flags",
+          "type": [
+            "bitfield",
+            [
+              {
+                "name": "unused",
+                "size": 2,
+                "signed": false
+              },
+              {
+                "name": "allows_restricted",
+                "size": 1,
+                "signed": false
+              },
+              {
+                "name": "has_custom_suggestions",
+                "size": 1,
+                "signed": false
+              },
+              {
+                "name": "has_redirect_node",
+                "size": 1,
+                "signed": false
+              },
+              {
+                "name": "has_command",
+                "size": 1,
+                "signed": false
+              },
+              {
+                "name": "command_node_type",
+                "size": 2,
+                "signed": false
+              }
+            ]
+          ]
+        },
+        {
+          "name": "children",
+          "type": [
+            "array",
+            {
+              "countType": "varint",
+              "type": "varint"
+            }
+          ]
+        },
+        {
+          "name": "redirectNode",
+          "type": [
+            "switch",
+            {
+              "compareTo": "flags/has_redirect_node",
+              "fields": {
+                "1": "varint"
+              },
+              "default": "void"
+            }
+          ]
+        },
+        {
+          "name": "extraNodeData",
+          "type": [
+            "switch",
+            {
+              "compareTo": "flags/command_node_type",
+              "fields": {
+                "0": "void",
+                "1": [
+                  "container",
+                  [
+                    {
+                      "name": "name",
+                      "type": "string"
+                    }
+                  ]
+                ],
+                "2": [
+                  "container",
+                  [
+                    {
+                      "name": "name",
+                      "type": "string"
+                    },
+                    {
+                      "name": "parser",
+                      "type": [
+                        "mapper",
+                        {
+                          "type": "varint",
+                          "mappings": {
+                            "0": "brigadier:bool",
+                            "1": "brigadier:float",
+                            "2": "brigadier:double",
+                            "3": "brigadier:integer",
+                            "4": "brigadier:long",
+                            "5": "brigadier:string",
+                            "6": "minecraft:entity",
+                            "7": "minecraft:game_profile",
+                            "8": "minecraft:block_pos",
+                            "9": "minecraft:column_pos",
+                            "10": "minecraft:vec3",
+                            "11": "minecraft:vec2",
+                            "12": "minecraft:block_state",
+                            "13": "minecraft:block_predicate",
+                            "14": "minecraft:item_stack",
+                            "15": "minecraft:item_predicate",
+                            "16": "minecraft:team_color",
+                            "17": "minecraft:hex_color",
+                            "18": "minecraft:component",
+                            "19": "minecraft:style",
+                            "20": "minecraft:message",
+                            "21": "minecraft:nbt",
+                            "22": "minecraft:nbt_tag",
+                            "23": "minecraft:nbt_path",
+                            "24": "minecraft:objective",
+                            "25": "minecraft:objective_criteria",
+                            "26": "minecraft:operation",
+                            "27": "minecraft:particle",
+                            "28": "minecraft:angle",
+                            "29": "minecraft:rotation",
+                            "30": "minecraft:scoreboard_slot",
+                            "31": "minecraft:score_holder",
+                            "32": "minecraft:swizzle",
+                            "33": "minecraft:team",
+                            "34": "minecraft:item_slot",
+                            "35": "minecraft:item_slots",
+                            "36": "minecraft:resource_location",
+                            "37": "minecraft:function",
+                            "38": "minecraft:entity_anchor",
+                            "39": "minecraft:int_range",
+                            "40": "minecraft:float_range",
+                            "41": "minecraft:dimension",
+                            "42": "minecraft:gamemode",
+                            "43": "minecraft:time",
+                            "44": "minecraft:resource_or_tag",
+                            "45": "minecraft:resource_or_tag_key",
+                            "46": "minecraft:resource",
+                            "47": "minecraft:resource_key",
+                            "48": "minecraft:resource_selector",
+                            "49": "minecraft:template_mirror",
+                            "50": "minecraft:template_rotation",
+                            "51": "minecraft:heightmap",
+                            "52": "minecraft:loot_table",
+                            "53": "minecraft:loot_predicate",
+                            "54": "minecraft:loot_modifier",
+                            "55": "minecraft:context_float_provider",
+                            "56": "minecraft:context_int_provider",
+                            "57": "minecraft:slot_source",
+                            "58": "minecraft:dialog",
+                            "59": "minecraft:feature",
+                            "60": "minecraft:swing_animation",
+                            "61": "minecraft:uuid"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "name": "properties",
+                      "type": [
+                        "switch",
+                        {
+                          "compareTo": "parser",
+                          "fields": {
+                            "brigadier:bool": "void",
+                            "brigadier:float": [
+                              "container",
+                              [
+                                {
+                                  "name": "flags",
+                                  "type": [
+                                    "bitfield",
+                                    [
+                                      {
+                                        "name": "unused",
+                                        "size": 6,
+                                        "signed": false
+                                      },
+                                      {
+                                        "name": "max_present",
+                                        "size": 1,
+                                        "signed": false
+                                      },
+                                      {
+                                        "name": "min_present",
+                                        "size": 1,
+                                        "signed": false
+                                      }
+                                    ]
+                                  ]
+                                },
+                                {
+                                  "name": "min",
+                                  "type": [
+                                    "switch",
+                                    {
+                                      "compareTo": "flags/min_present",
+                                      "fields": {
+                                        "1": "f32"
+                                      },
+                                      "default": "void"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "name": "max",
+                                  "type": [
+                                    "switch",
+                                    {
+                                      "compareTo": "flags/max_present",
+                                      "fields": {
+                                        "1": "f32"
+                                      },
+                                      "default": "void"
+                                    }
+                                  ]
+                                }
+                              ]
+                            ],
+                            "brigadier:double": [
+                              "container",
+                              [
+                                {
+                                  "name": "flags",
+                                  "type": [
+                                    "bitfield",
+                                    [
+                                      {
+                                        "name": "unused",
+                                        "size": 6,
+                                        "signed": false
+                                      },
+                                      {
+                                        "name": "max_present",
+                                        "size": 1,
+                                        "signed": false
+                                      },
+                                      {
+                                        "name": "min_present",
+                                        "size": 1,
+                                        "signed": false
+                                      }
+                                    ]
+                                  ]
+                                },
+                                {
+                                  "name": "min",
+                                  "type": [
+                                    "switch",
+                                    {
+                                      "compareTo": "flags/min_present",
+                                      "fields": {
+                                        "1": "f64"
+                                      },
+                                      "default": "void"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "name": "max",
+                                  "type": [
+                                    "switch",
+                                    {
+                                      "compareTo": "flags/max_present",
+                                      "fields": {
+                                        "1": "f64"
+                                      },
+                                      "default": "void"
+                                    }
+                                  ]
+                                }
+                              ]
+                            ],
+                            "brigadier:integer": [
+                              "container",
+                              [
+                                {
+                                  "name": "flags",
+                                  "type": [
+                                    "bitfield",
+                                    [
+                                      {
+                                        "name": "unused",
+                                        "size": 6,
+                                        "signed": false
+                                      },
+                                      {
+                                        "name": "max_present",
+                                        "size": 1,
+                                        "signed": false
+                                      },
+                                      {
+                                        "name": "min_present",
+                                        "size": 1,
+                                        "signed": false
+                                      }
+                                    ]
+                                  ]
+                                },
+                                {
+                                  "name": "min",
+                                  "type": [
+                                    "switch",
+                                    {
+                                      "compareTo": "flags/min_present",
+                                      "fields": {
+                                        "1": "i32"
+                                      },
+                                      "default": "void"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "name": "max",
+                                  "type": [
+                                    "switch",
+                                    {
+                                      "compareTo": "flags/max_present",
+                                      "fields": {
+                                        "1": "i32"
+                                      },
+                                      "default": "void"
+                                    }
+                                  ]
+                                }
+                              ]
+                            ],
+                            "brigadier:long": [
+                              "container",
+                              [
+                                {
+                                  "name": "flags",
+                                  "type": [
+                                    "bitfield",
+                                    [
+                                      {
+                                        "name": "unused",
+                                        "size": 6,
+                                        "signed": false
+                                      },
+                                      {
+                                        "name": "max_present",
+                                        "size": 1,
+                                        "signed": false
+                                      },
+                                      {
+                                        "name": "min_present",
+                                        "size": 1,
+                                        "signed": false
+                                      }
+                                    ]
+                                  ]
+                                },
+                                {
+                                  "name": "min",
+                                  "type": [
+                                    "switch",
+                                    {
+                                      "compareTo": "flags/min_present",
+                                      "fields": {
+                                        "1": "i64"
+                                      },
+                                      "default": "void"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "name": "max",
+                                  "type": [
+                                    "switch",
+                                    {
+                                      "compareTo": "flags/max_present",
+                                      "fields": {
+                                        "1": "i64"
+                                      },
+                                      "default": "void"
+                                    }
+                                  ]
+                                }
+                              ]
+                            ],
+                            "brigadier:string": [
+                              "mapper",
+                              {
+                                "type": "varint",
+                                "mappings": {
+                                  "0": "SINGLE_WORD",
+                                  "1": "QUOTABLE_PHRASE",
+                                  "2": "GREEDY_PHRASE"
+                                }
+                              }
+                            ],
+                            "minecraft:entity": [
+                              "bitfield",
+                              [
+                                {
+                                  "name": "unused",
+                                  "size": 6,
+                                  "signed": false
+                                },
+                                {
+                                  "name": "onlyAllowPlayers",
+                                  "size": 1,
+                                  "signed": false
+                                },
+                                {
+                                  "name": "onlyAllowEntities",
+                                  "size": 1,
+                                  "signed": false
+                                }
+                              ]
+                            ],
+                            "minecraft:game_profile": "void",
+                            "minecraft:block_pos": "void",
+                            "minecraft:column_pos": "void",
+                            "minecraft:vec3": "void",
+                            "minecraft:vec2": "void",
+                            "minecraft:block_state": "void",
+                            "minecraft:block_predicate": "void",
+                            "minecraft:item_stack": "void",
+                            "minecraft:item_predicate": "void",
+                            "minecraft:hex_color": "void",
+                            "minecraft:component": "void",
+                            "minecraft:message": "void",
+                            "minecraft:nbt": "void",
+                            "minecraft:nbt_path": "void",
+                            "minecraft:objective": "void",
+                            "minecraft:objective_criteria": "void",
+                            "minecraft:operation": "void",
+                            "minecraft:particle": "void",
+                            "minecraft:angle": "void",
+                            "minecraft:rotation": "void",
+                            "minecraft:scoreboard_slot": "void",
+                            "minecraft:score_holder": [
+                              "bitfield",
+                              [
+                                {
+                                  "name": "unused",
+                                  "size": 7,
+                                  "signed": false
+                                },
+                                {
+                                  "name": "allowMultiple",
+                                  "size": 1,
+                                  "signed": false
+                                }
+                              ]
+                            ],
+                            "minecraft:swizzle": "void",
+                            "minecraft:team": "void",
+                            "minecraft:item_slot": "void",
+                            "minecraft:resource_location": "void",
+                            "minecraft:function": "void",
+                            "minecraft:entity_anchor": "void",
+                            "minecraft:int_range": "void",
+                            "minecraft:float_range": "void",
+                            "minecraft:dimension": "void",
+                            "minecraft:gamemode": "void",
+                            "minecraft:time": [
+                              "container",
+                              [
+                                {
+                                  "name": "min",
+                                  "type": "i32"
+                                }
+                              ]
+                            ],
+                            "minecraft:resource_or_tag": [
+                              "container",
+                              [
+                                {
+                                  "name": "registry",
+                                  "type": "string"
+                                }
+                              ]
+                            ],
+                            "minecraft:resource_or_tag_key": [
+                              "container",
+                              [
+                                {
+                                  "name": "registry",
+                                  "type": "string"
+                                }
+                              ]
+                            ],
+                            "minecraft:resource": [
+                              "container",
+                              [
+                                {
+                                  "name": "registry",
+                                  "type": "string"
+                                }
+                              ]
+                            ],
+                            "minecraft:resource_key": [
+                              "container",
+                              [
+                                {
+                                  "name": "registry",
+                                  "type": "string"
+                                }
+                              ]
+                            ],
+                            "minecraft:resource_selector": [
+                              "container",
+                              [
+                                {
+                                  "name": "registry",
+                                  "type": "string"
+                                }
+                              ]
+                            ],
+                            "minecraft:template_mirror": "void",
+                            "minecraft:template_rotation": "void",
+                            "minecraft:heightmap": "void",
+                            "minecraft:dialog": "void",
+                            "minecraft:uuid": "void"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "name": "suggestionType",
+                      "type": [
+                        "switch",
+                        {
+                          "compareTo": "../flags/has_custom_suggestions",
+                          "fields": {
+                            "1": [
+                              "container",
+                              [
+                                {
+                                  "name": "type",
+                                  "type": [
+                                    "mapper",
+                                    {
+                                      "type": "varint",
+                                      "mappings": {}
+                                    }
+                                  ]
+                                },
+                                {
+                                  "name": "data",
+                                  "type": [
+                                    "switch",
+                                    {
+                                      "compareTo": "type",
+                                      "fields": {}
+                                    }
+                                  ]
+                                }
+                              ]
+                            ]
+                          },
+                          "default": "void"
+                        }
+                      ]
+                    }
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    ],
+    "packet_common_transfer": [
+      "container",
+      [
+        {
+          "name": "host",
+          "type": "string"
+        },
+        {
+          "name": "port",
+          "type": "varint"
+        },
+        {
+          "name": "properties",
+          "type": [
+            "array",
+            {
+              "countType": "varint",
+              "type": [
+                "container",
+                [
+                  {
+                    "name": "key",
+                    "type": "string"
+                  },
+                  {
+                    "name": "value",
+                    "type": "string"
+                  }
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    ],
+    "DebugSubscriptionUpdate": [
+      "container",
+      [
+        {
+          "name": "type",
+          "type": "DebugSubscriptionDataType"
+        },
+        {
+          "anon": true,
+          "type": [
+            "switch",
+            {
+              "compareTo": "type",
+              "fields": {
+                "DedicatedServerTickTime": "void"
+              },
+              "default": [
+                "container",
+                [
+                  {
+                    "name": "payload",
+                    "type": [
+                      "option",
+                      [
+                        "switch",
+                        {
+                          "compareTo": "type",
+                          "fields": {
+                            "DedicatedServerTickTime": "void",
+                            "VillageSections": "void",
+                            "Bees": [
+                              "container",
+                              [
+                                {
+                                  "name": "hivePos",
+                                  "type": [
+                                    "option",
+                                    "position"
+                                  ]
+                                },
+                                {
+                                  "name": "flowerPos",
+                                  "type": [
+                                    "option",
+                                    "position"
+                                  ]
+                                },
+                                {
+                                  "name": "travelTicks",
+                                  "type": "varint"
+                                },
+                                {
+                                  "name": "blacklistedHives",
+                                  "type": [
+                                    "array",
+                                    {
+                                      "countType": "varint",
+                                      "type": "position"
+                                    }
+                                  ]
+                                }
+                              ]
+                            ],
+                            "Brains": [
+                              "container",
+                              [
+                                {
+                                  "name": "name",
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "profession",
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "xp",
+                                  "type": "i32"
+                                },
+                                {
+                                  "name": "health",
+                                  "type": "f32"
+                                },
+                                {
+                                  "name": "maxHealth",
+                                  "type": "f32"
+                                },
+                                {
+                                  "name": "inventory",
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "wantsGolem",
+                                  "type": "bool"
+                                },
+                                {
+                                  "name": "angerLevel",
+                                  "type": "i32"
+                                },
+                                {
+                                  "name": "activities",
+                                  "type": [
+                                    "array",
+                                    {
+                                      "countType": "varint",
+                                      "type": "string"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "name": "behaviors",
+                                  "type": [
+                                    "array",
+                                    {
+                                      "countType": "varint",
+                                      "type": "string"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "name": "memories",
+                                  "type": [
+                                    "array",
+                                    {
+                                      "countType": "varint",
+                                      "type": "string"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "name": "gossips",
+                                  "type": [
+                                    "array",
+                                    {
+                                      "countType": "varint",
+                                      "type": "string"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "name": "pois",
+                                  "type": [
+                                    "array",
+                                    {
+                                      "countType": "varint",
+                                      "type": "position"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "name": "potentialPois",
+                                  "type": [
+                                    "array",
+                                    {
+                                      "countType": "varint",
+                                      "type": "position"
+                                    }
+                                  ]
+                                }
+                              ]
+                            ],
+                            "Breezes": [
+                              "container",
+                              [
+                                {
+                                  "name": "attackTarget",
+                                  "type": [
+                                    "option",
+                                    "varint"
+                                  ]
+                                },
+                                {
+                                  "name": "jumpTarget",
+                                  "type": [
+                                    "option",
+                                    "position"
+                                  ]
+                                }
+                              ]
+                            ],
+                            "GoalSelectors": [
+                              "container",
+                              [
+                                {
+                                  "name": "goals",
+                                  "type": [
+                                    "array",
+                                    {
+                                      "countType": "varint",
+                                      "type": [
+                                        "container",
+                                        [
+                                          {
+                                            "name": "priority",
+                                            "type": "varint"
+                                          },
+                                          {
+                                            "name": "running",
+                                            "type": "bool"
+                                          },
+                                          {
+                                            "name": "name",
+                                            "type": "string"
+                                          }
+                                        ]
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            ],
+                            "EntityPaths": [
+                              "container",
+                              [
+                                {
+                                  "name": "path",
+                                  "type": "Path"
+                                },
+                                {
+                                  "name": "maxNodeDistance",
+                                  "type": "f32"
+                                },
+                                {
+                                  "name": "stuckCountdown",
+                                  "type": "varint"
+                                }
+                              ]
+                            ],
+                            "EntityBlockIntersections": [
+                              "container",
+                              [
+                                {
+                                  "name": "id",
+                                  "type": "varint"
+                                }
+                              ]
+                            ],
+                            "BeeHives": [
+                              "container",
+                              [
+                                {
+                                  "name": "type",
+                                  "type": "varint"
+                                },
+                                {
+                                  "name": "occupantCount",
+                                  "type": "varint"
+                                },
+                                {
+                                  "name": "honeyLevel",
+                                  "type": "varint"
+                                },
+                                {
+                                  "name": "sedated",
+                                  "type": "bool"
+                                }
+                              ]
+                            ],
+                            "Pois": [
+                              "container",
+                              [
+                                {
+                                  "name": "pos",
+                                  "type": "position"
+                                },
+                                {
+                                  "name": "poiType",
+                                  "type": "varint"
+                                },
+                                {
+                                  "name": "freeTicketCount",
+                                  "type": "varint"
+                                }
+                              ]
+                            ],
+                            "RedstoneWireOrientations": [
+                              "container",
+                              [
+                                {
+                                  "name": "index",
+                                  "type": "varint"
+                                }
+                              ]
+                            ],
+                            "Raids": [
+                              "container",
+                              [
+                                {
+                                  "name": "positions",
+                                  "type": [
+                                    "array",
+                                    {
+                                      "countType": "varint",
+                                      "type": "position"
+                                    }
+                                  ]
+                                }
+                              ]
+                            ],
+                            "Structures": [
+                              "container",
+                              [
+                                {
+                                  "name": "structures",
+                                  "type": [
+                                    "array",
+                                    {
+                                      "countType": "varint",
+                                      "type": "DebugStructureInfo"
+                                    }
+                                  ]
+                                }
+                              ]
+                            ],
+                            "GameEventListeners": [
+                              "container",
+                              [
+                                {
+                                  "name": "listenerRadius",
+                                  "type": "varint"
+                                }
+                              ]
+                            ],
+                            "NeighborUpdates": [
+                              "container",
+                              [
+                                {
+                                  "name": "pos",
+                                  "type": "position"
+                                }
+                              ]
+                            ],
+                            "GameEvents": [
+                              "container",
+                              [
+                                {
+                                  "name": "event",
+                                  "type": "varint"
+                                },
+                                {
+                                  "name": "pos",
+                                  "type": "vec3f64"
+                                }
+                              ]
+                            ]
+                          }
+                        }
+                      ]
+                    ]
+                  }
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    ],
+    "DebugSubscriptionEvent": [
+      "container",
+      [
+        {
+          "name": "type",
+          "type": "DebugSubscriptionDataType"
+        },
+        {
+          "name": "value",
+          "type": [
+            "switch",
+            {
+              "compareTo": "type",
+              "fields": {
+                "DedicatedServerTickTime": "void",
+                "VillageSections": "void",
+                "Bees": [
+                  "container",
+                  [
+                    {
+                      "name": "hivePos",
+                      "type": [
+                        "option",
+                        "position"
+                      ]
+                    },
+                    {
+                      "name": "flowerPos",
+                      "type": [
+                        "option",
+                        "position"
+                      ]
+                    },
+                    {
+                      "name": "travelTicks",
+                      "type": "varint"
+                    },
+                    {
+                      "name": "blacklistedHives",
+                      "type": [
+                        "array",
+                        {
+                          "countType": "varint",
+                          "type": "position"
+                        }
+                      ]
+                    }
+                  ]
+                ],
+                "Brains": [
+                  "container",
+                  [
+                    {
+                      "name": "name",
+                      "type": "string"
+                    },
+                    {
+                      "name": "profession",
+                      "type": "string"
+                    },
+                    {
+                      "name": "xp",
+                      "type": "i32"
+                    },
+                    {
+                      "name": "health",
+                      "type": "f32"
+                    },
+                    {
+                      "name": "maxHealth",
+                      "type": "f32"
+                    },
+                    {
+                      "name": "inventory",
+                      "type": "string"
+                    },
+                    {
+                      "name": "wantsGolem",
+                      "type": "bool"
+                    },
+                    {
+                      "name": "angerLevel",
+                      "type": "i32"
+                    },
+                    {
+                      "name": "activities",
+                      "type": [
+                        "array",
+                        {
+                          "countType": "varint",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "behaviors",
+                      "type": [
+                        "array",
+                        {
+                          "countType": "varint",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "memories",
+                      "type": [
+                        "array",
+                        {
+                          "countType": "varint",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "gossips",
+                      "type": [
+                        "array",
+                        {
+                          "countType": "varint",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "pois",
+                      "type": [
+                        "array",
+                        {
+                          "countType": "varint",
+                          "type": "position"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "potentialPois",
+                      "type": [
+                        "array",
+                        {
+                          "countType": "varint",
+                          "type": "position"
+                        }
+                      ]
+                    }
+                  ]
+                ],
+                "Breezes": [
+                  "container",
+                  [
+                    {
+                      "name": "attackTarget",
+                      "type": [
+                        "option",
+                        "varint"
+                      ]
+                    },
+                    {
+                      "name": "jumpTarget",
+                      "type": [
+                        "option",
+                        "position"
+                      ]
+                    }
+                  ]
+                ],
+                "GoalSelectors": [
+                  "container",
+                  [
+                    {
+                      "name": "priority",
+                      "type": "varint"
+                    },
+                    {
+                      "name": "running",
+                      "type": "bool"
+                    },
+                    {
+                      "name": "name",
+                      "type": "string"
+                    }
+                  ]
+                ],
+                "EntityPaths": [
+                  "container",
+                  [
+                    {
+                      "name": "path",
+                      "type": "Path"
+                    },
+                    {
+                      "name": "maxNodeDistance",
+                      "type": "f32"
+                    },
+                    {
+                      "name": "stuckCountdown",
+                      "type": "varint"
+                    }
+                  ]
+                ],
+                "EntityBlockIntersections": [
+                  "container",
+                  [
+                    {
+                      "name": "id",
+                      "type": "varint"
+                    }
+                  ]
+                ],
+                "BeeHives": [
+                  "container",
+                  [
+                    {
+                      "name": "type",
+                      "type": "varint"
+                    },
+                    {
+                      "name": "occupantCount",
+                      "type": "varint"
+                    },
+                    {
+                      "name": "honeyLevel",
+                      "type": "varint"
+                    },
+                    {
+                      "name": "sedated",
+                      "type": "bool"
+                    }
+                  ]
+                ],
+                "Pois": [
+                  "container",
+                  [
+                    {
+                      "name": "pos",
+                      "type": "position"
+                    },
+                    {
+                      "name": "poiType",
+                      "type": "varint"
+                    },
+                    {
+                      "name": "freeTicketCount",
+                      "type": "varint"
+                    }
+                  ]
+                ],
+                "RedstoneWireOrientations": [
+                  "container",
+                  [
+                    {
+                      "name": "index",
+                      "type": "varint"
+                    }
+                  ]
+                ],
+                "Raids": [
+                  "container",
+                  [
+                    {
+                      "name": "positions",
+                      "type": [
+                        "array",
+                        {
+                          "countType": "varint",
+                          "type": "position"
+                        }
+                      ]
+                    }
+                  ]
+                ],
+                "Structures": [
+                  "container",
+                  [
+                    {
+                      "name": "structures",
+                      "type": [
+                        "array",
+                        {
+                          "countType": "varint",
+                          "type": "DebugStructureInfo"
+                        }
+                      ]
+                    }
+                  ]
+                ],
+                "GameEventListeners": [
+                  "container",
+                  [
+                    {
+                      "name": "listenerRadius",
+                      "type": "varint"
+                    }
+                  ]
+                ],
+                "NeighborUpdates": [
+                  "container",
+                  [
+                    {
+                      "name": "pos",
+                      "type": "position"
+                    }
+                  ]
+                ],
+                "GameEvents": [
+                  "container",
+                  [
+                    {
+                      "name": "event",
+                      "type": "varint"
+                    },
+                    {
+                      "name": "pos",
+                      "type": "vec3f64"
+                    }
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    ],
+    "PositionPath": [
+      "container",
+      [
+        {
+          "name": "type",
+          "type": [
+            "mapper",
+            {
+              "type": "varint",
+              "mappings": {
+                "0": "linear",
+                "1": "stepped"
+              }
+            }
+          ]
+        },
+        {
+          "name": "path",
+          "type": [
+            "switch",
+            {
+              "compareTo": "type",
+              "fields": {
+                "linear": "vec3f64",
+                "stepped": [
+                  "container",
+                  [
+                    {
+                      "name": "steps",
+                      "type": [
+                        "array",
+                        {
+                          "countType": "varint",
+                          "type": [
+                            "container",
+                            [
+                              {
+                                "name": "position",
+                                "type": "vec3f64"
+                              },
+                              {
+                                "name": "tickOffset",
+                                "type": "varint"
+                              }
+                            ]
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "name": "startImmediately",
+                      "type": "bool"
+                    }
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    ]
+  },
+  "cases": {
+    "data component types": {
+      "consumable": [
+        "container",
+        [
+          {
+            "name": "consume_seconds",
+            "type": "f32"
+          },
+          {
+            "name": "animation",
+            "type": [
+              "mapper",
+              {
+                "type": "varint",
+                "mappings": {
+                  "0": "none",
+                  "1": "eat",
+                  "2": "drink",
+                  "3": "block",
+                  "4": "bow",
+                  "5": "spear",
+                  "6": "crossbow",
+                  "7": "spyglass",
+                  "8": "toot_horn",
+                  "9": "brush",
+                  "10": "bundle"
+                }
+              }
+            ]
+          },
+          {
+            "name": "sound",
+            "type": [
+              "option",
+              "ItemSoundHolder"
+            ]
+          },
+          {
+            "name": "makes_particles",
+            "type": "bool"
+          },
+          {
+            "name": "effects",
+            "type": [
+              "array",
+              {
+                "countType": "varint",
+                "type": "ItemConsumeEffect"
+              }
+            ]
+          }
+        ]
+      ],
+      "equippable": [
+        "container",
+        [
+          {
+            "name": "slot",
+            "type": [
+              "mapper",
+              {
+                "type": "varint",
+                "mappings": {
+                  "0": "main_hand",
+                  "1": "off_hand",
+                  "2": "feet",
+                  "3": "legs",
+                  "4": "chest",
+                  "5": "head",
+                  "6": "body",
+                  "7": "saddle"
+                }
+              }
+            ]
+          },
+          {
+            "name": "sound",
+            "type": [
+              "option",
+              "ItemSoundHolder"
+            ]
+          },
+          {
+            "name": "model",
+            "type": [
+              "option",
+              "string"
+            ]
+          },
+          {
+            "name": "cameraOverlay",
+            "type": [
+              "option",
+              "string"
+            ]
+          },
+          {
+            "name": "allowedEntities",
+            "type": [
+              "option",
+              "IDSet"
+            ]
+          },
+          {
+            "name": "dispensable",
+            "type": "bool"
+          },
+          {
+            "name": "swappable",
+            "type": "bool"
+          },
+          {
+            "name": "damageable",
+            "type": "bool"
+          },
+          {
+            "name": "equipOnInteract",
+            "type": "bool"
+          },
+          {
+            "name": "shearable",
+            "type": "bool"
+          },
+          {
+            "name": "shearingSound",
+            "type": [
+              "option",
+              "ItemSoundHolder"
+            ]
+          }
+        ]
+      ],
+      "dispense_behavior": null,
+      "tooltip_display": [
+        "container",
+        [
+          {
+            "name": "splitLines",
+            "type": "bool"
+          },
+          {
+            "name": "hideTooltip",
+            "type": "bool"
+          },
+          {
+            "name": "hiddenComponents",
+            "type": [
+              "array",
+              {
+                "countType": "varint",
+                "type": "varint"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    "particle types": {
+      "freezing": null,
+      "bubble_column_up": [
+        "container",
+        [
+          {
+            "name": "popChance",
+            "type": "f32"
+          }
+        ]
+      ],
+      "current_down": [
+        "container",
+        [
+          {
+            "name": "radius",
+            "type": "f32"
+          }
+        ]
+      ]
+    },
+    "command argument types": {
+      "minecraft:bool": null,
+      "minecraft:word": null,
+      "minecraft:quoted_string": null,
+      "minecraft:greedy_string": null,
+      "minecraft:double": [
+        "container",
+        [
+          {
+            "name": "flags",
+            "type": [
+              "bitfield",
+              [
+                {
+                  "name": "unused",
+                  "size": 6,
+                  "signed": false
+                },
+                {
+                  "name": "max_present",
+                  "size": 1,
+                  "signed": false
+                },
+                {
+                  "name": "min_present",
+                  "size": 1,
+                  "signed": false
+                }
+              ]
+            ]
+          },
+          {
+            "name": "min",
+            "type": [
+              "switch",
+              {
+                "compareTo": "flags/min_present",
+                "fields": {
+                  "1": "f64"
+                },
+                "default": "void"
+              }
+            ]
+          },
+          {
+            "name": "max",
+            "type": [
+              "switch",
+              {
+                "compareTo": "flags/max_present",
+                "fields": {
+                  "1": "f64"
+                },
+                "default": "void"
+              }
+            ]
+          }
+        ]
+      ],
+      "minecraft:float": [
+        "container",
+        [
+          {
+            "name": "flags",
+            "type": [
+              "bitfield",
+              [
+                {
+                  "name": "unused",
+                  "size": 6,
+                  "signed": false
+                },
+                {
+                  "name": "max_present",
+                  "size": 1,
+                  "signed": false
+                },
+                {
+                  "name": "min_present",
+                  "size": 1,
+                  "signed": false
+                }
+              ]
+            ]
+          },
+          {
+            "name": "min",
+            "type": [
+              "switch",
+              {
+                "compareTo": "flags/min_present",
+                "fields": {
+                  "1": "f32"
+                },
+                "default": "void"
+              }
+            ]
+          },
+          {
+            "name": "max",
+            "type": [
+              "switch",
+              {
+                "compareTo": "flags/max_present",
+                "fields": {
+                  "1": "f32"
+                },
+                "default": "void"
+              }
+            ]
+          }
+        ]
+      ],
+      "minecraft:integer": [
+        "container",
+        [
+          {
+            "name": "flags",
+            "type": [
+              "bitfield",
+              [
+                {
+                  "name": "unused",
+                  "size": 6,
+                  "signed": false
+                },
+                {
+                  "name": "max_present",
+                  "size": 1,
+                  "signed": false
+                },
+                {
+                  "name": "min_present",
+                  "size": 1,
+                  "signed": false
+                }
+              ]
+            ]
+          },
+          {
+            "name": "min",
+            "type": [
+              "switch",
+              {
+                "compareTo": "flags/min_present",
+                "fields": {
+                  "1": "i32"
+                },
+                "default": "void"
+              }
+            ]
+          },
+          {
+            "name": "max",
+            "type": [
+              "switch",
+              {
+                "compareTo": "flags/max_present",
+                "fields": {
+                  "1": "i32"
+                },
+                "default": "void"
+              }
+            ]
+          }
+        ]
+      ],
+      "minecraft:long": [
+        "container",
+        [
+          {
+            "name": "flags",
+            "type": [
+              "bitfield",
+              [
+                {
+                  "name": "unused",
+                  "size": 6,
+                  "signed": false
+                },
+                {
+                  "name": "max_present",
+                  "size": 1,
+                  "signed": false
+                },
+                {
+                  "name": "min_present",
+                  "size": 1,
+                  "signed": false
+                }
+              ]
+            ]
+          },
+          {
+            "name": "min",
+            "type": [
+              "switch",
+              {
+                "compareTo": "flags/min_present",
+                "fields": {
+                  "1": "i64"
+                },
+                "default": "void"
+              }
+            ]
+          },
+          {
+            "name": "max",
+            "type": [
+              "switch",
+              {
+                "compareTo": "flags/max_present",
+                "fields": {
+                  "1": "i64"
+                },
+                "default": "void"
+              }
+            ]
+          }
+        ]
+      ],
+      "minecraft:time": [
+        "container",
+        [
+          {
+            "name": "flags",
+            "type": [
+              "bitfield",
+              [
+                {
+                  "name": "unused",
+                  "size": 6,
+                  "signed": false
+                },
+                {
+                  "name": "max_present",
+                  "size": 1,
+                  "signed": false
+                },
+                {
+                  "name": "min_present",
+                  "size": 1,
+                  "signed": false
+                }
+              ]
+            ]
+          },
+          {
+            "name": "min",
+            "type": [
+              "switch",
+              {
+                "compareTo": "flags/min_present",
+                "fields": {
+                  "1": "i32"
+                },
+                "default": "void"
+              }
+            ]
+          },
+          {
+            "name": "max",
+            "type": [
+              "switch",
+              {
+                "compareTo": "flags/max_present",
+                "fields": {
+                  "1": "i32"
+                },
+                "default": "void"
+              }
+            ]
+          }
+        ]
+      ],
+      "minecraft:pattern": [
+        "container",
+        [
+          {
+            "name": "pattern",
+            "type": "string"
+          },
+          {
+            "name": "errorMessage",
+            "type": [
+              "option",
+              "anonymousNbt"
+            ]
+          }
+        ]
+      ],
+      "minecraft:vec2": [
+        "container",
+        [
+          {
+            "name": "centerCorrect",
+            "type": "bool"
+          }
+        ]
+      ],
+      "minecraft:vec3": [
+        "container",
+        [
+          {
+            "name": "centerCorrect",
+            "type": "bool"
+          }
+        ]
+      ],
+      "minecraft:context_float_provider": [
+        "container",
+        [
+          {
+            "name": "contextKeySet",
+            "type": "varint"
+          }
+        ]
+      ],
+      "minecraft:context_int_provider": [
+        "container",
+        [
+          {
+            "name": "contextKeySet",
+            "type": "varint"
+          }
+        ]
+      ],
+      "minecraft:loot_modifier": [
+        "container",
+        [
+          {
+            "name": "contextKeySet",
+            "type": "varint"
+          }
+        ]
+      ],
+      "minecraft:loot_predicate": [
+        "container",
+        [
+          {
+            "name": "contextKeySet",
+            "type": "varint"
+          }
+        ]
+      ],
+      "minecraft:loot_table": [
+        "container",
+        [
+          {
+            "name": "contextKeySet",
+            "type": "varint"
+          }
+        ]
+      ],
+      "minecraft:slot_source": [
+        "container",
+        [
+          {
+            "name": "contextKeySet",
+            "type": "varint"
+          }
+        ]
+      ]
+    },
+    "command suggestion types": {
+      "minecraft:literal": [
+        "container",
+        [
+          {
+            "name": "values",
+            "type": [
+              "array",
+              {
+                "countType": "varint",
+                "type": "string"
+              }
+            ]
+          }
+        ]
+      ],
+      "minecraft:ask_server": null,
+      "minecraft:available_sounds": null,
+      "minecraft:summonable_entities": null,
+      "minecraft:post_effects": null
+    }
+  },
+  "packetNames": {
+    "login": {
+      "toClient": {
+        "minecraft:key": "key",
+        "minecraft:setup_compression": "setup_compression",
+        "minecraft:apply_options": "apply_options"
+      }
+    },
+    "configuration": {
+      "toClient": {
+        "minecraft:commands": "declare_commands"
+      }
+    }
+  },
+  "login": {
+    "toClient": {
+      "types": {
+        "packet_encryption_begin": null,
+        "packet_compress": null,
+        "packet_key": [
+          "container",
+          [
+            {
+              "name": "salt",
+              "type": "i64"
+            },
+            {
+              "name": "serverId",
+              "type": "string"
+            },
+            {
+              "name": "publicKey",
+              "type": [
+                "buffer",
+                {
+                  "countType": "varint"
+                }
+              ]
+            },
+            {
+              "name": "shouldAuthenticate",
+              "type": "bool"
+            }
+          ]
+        ],
+        "packet_setup_compression": [
+          "container",
+          [
+            {
+              "name": "threshold",
+              "type": "varint"
+            }
+          ]
+        ],
+        "packet_apply_options": [
+          "container",
+          [
+            {
+              "name": "options",
+              "type": "i8"
+            }
+          ]
+        ],
+        "packet_success": [
+          "container",
+          [
+            {
+              "name": "uuid",
+              "type": "UUID"
+            },
+            {
+              "name": "username",
+              "type": "string"
+            },
+            {
+              "name": "properties",
+              "type": [
+                "array",
+                {
+                  "countType": "varint",
+                  "type": [
+                    "container",
+                    [
+                      {
+                        "name": "name",
+                        "type": "string"
+                      },
+                      {
+                        "name": "value",
+                        "type": "string"
+                      },
+                      {
+                        "name": "signature",
+                        "type": [
+                          "option",
+                          "string"
+                        ]
+                      }
+                    ]
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "sessionId",
+              "type": "UUID"
+            },
+            {
+              "name": "options",
+              "type": "i8"
+            }
+          ]
+        ]
+      }
+    },
+    "toServer": {
+      "types": {
+        "packet_encryption_begin": [
+          "container",
+          [
+            {
+              "name": "publicKey",
+              "type": [
+                "buffer",
+                {
+                  "countType": "varint"
+                }
+              ]
+            },
+            {
+              "name": "signature",
+              "type": [
+                "buffer",
+                {
+                  "count": 32
+                }
+              ]
+            }
+          ]
+        ],
+        "packet_options_applied": [
+          "container",
+          []
+        ]
+      }
+    }
+  },
+  "configuration": {
+    "toClient": {
+      "types": {
+        "packet_declare_commands": [
+          "container",
+          [
+            {
+              "name": "nodes",
+              "type": [
+                "array",
+                {
+                  "countType": "varint",
+                  "type": "command_node"
+                }
+              ]
+            },
+            {
+              "name": "rootIndex",
+              "type": "varint"
+            }
+          ]
+        ]
+      }
+    }
+  },
+  "play": {
+    "toClient": {
+      "types": {
+        "SpawnInfo": [
+          "container",
+          [
+            {
+              "name": "dimension",
+              "type": "varint"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            },
+            {
+              "name": "gamemode",
+              "type": [
+                "mapper",
+                {
+                  "type": "varint",
+                  "mappings": {
+                    "0": "survival",
+                    "1": "creative",
+                    "2": "adventure",
+                    "3": "spectator"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "previousGamemode",
+              "type": "optvarint"
+            },
+            {
+              "name": "isFlat",
+              "type": "bool"
+            },
+            {
+              "name": "death",
+              "type": [
+                "option",
+                "GlobalPos"
+              ]
+            },
+            {
+              "name": "portalCooldown",
+              "type": "varint"
+            },
+            {
+              "name": "seaLevel",
+              "type": "varint"
+            }
+          ]
+        ],
+        "packet_add_entity_motion": [
+          "container",
+          [
+            {
+              "name": "entityId",
+              "type": "varint"
+            },
+            {
+              "name": "impulse",
+              "type": "lpVec3"
+            }
+          ]
+        ],
+        "packet_explosion": [
+          "container",
+          [
+            {
+              "name": "center",
+              "type": "vec3f64"
+            },
+            {
+              "name": "radius",
+              "type": "f32"
+            },
+            {
+              "name": "blockCount",
+              "type": "i32"
+            },
+            {
+              "name": "explosionParticle",
+              "type": [
+                "option",
+                "Particle"
+              ]
+            },
+            {
+              "name": "sound",
+              "type": [
+                "option",
+                "ItemSoundHolder"
+              ]
+            },
+            {
+              "name": "blockParticles",
+              "type": [
+                "array",
+                {
+                  "countType": "varint",
+                  "type": "ExplosionParticleEntry"
+                }
+              ]
+            }
+          ]
+        ],
+        "packet_sync_entity_position": [
+          "container",
+          [
+            {
+              "name": "entityId",
+              "type": "varint"
+            },
+            {
+              "name": "position",
+              "type": "PositionPath"
+            },
+            {
+              "name": "yaw",
+              "type": "f32"
+            },
+            {
+              "name": "pitch",
+              "type": "f32"
+            },
+            {
+              "name": "headYaw",
+              "type": "f32"
+            },
+            {
+              "name": "onGround",
+              "type": "bool"
+            }
+          ]
+        ],
+        "packet_rel_entity_move": [
+          "container",
+          [
+            {
+              "name": "entityId",
+              "type": "varint"
+            },
+            {
+              "anon": true,
+              "type": [
+                "bitfield",
+                [
+                  {
+                    "name": "steps",
+                    "size": 7,
+                    "signed": false
+                  },
+                  {
+                    "name": "onGround",
+                    "size": 1,
+                    "signed": false
+                  }
+                ]
+              ]
+            },
+            {
+              "name": "startImmediately",
+              "type": [
+                "switch",
+                {
+                  "compareTo": "steps",
+                  "fields": {
+                    "0": "void"
+                  },
+                  "default": "bool"
+                }
+              ]
+            },
+            {
+              "name": "delta",
+              "type": [
+                "switch",
+                {
+                  "compareTo": "steps",
+                  "fields": {
+                    "0": [
+                      "container",
+                      [
+                        {
+                          "name": "dX",
+                          "type": "i16"
+                        },
+                        {
+                          "name": "dY",
+                          "type": "i16"
+                        },
+                        {
+                          "name": "dZ",
+                          "type": "i16"
+                        }
+                      ]
+                    ]
+                  },
+                  "default": [
+                    "array",
+                    {
+                      "count": "steps",
+                      "type": [
+                        "container",
+                        [
+                          {
+                            "name": "ticks",
+                            "type": "varint"
+                          },
+                          {
+                            "name": "dX",
+                            "type": "i16"
+                          },
+                          {
+                            "name": "dY",
+                            "type": "i16"
+                          },
+                          {
+                            "name": "dZ",
+                            "type": "i16"
+                          }
+                        ]
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        ],
+        "packet_entity_move_look": [
+          "container",
+          [
+            {
+              "name": "entityId",
+              "type": "varint"
+            },
+            {
+              "anon": true,
+              "type": [
+                "bitfield",
+                [
+                  {
+                    "name": "steps",
+                    "size": 7,
+                    "signed": false
+                  },
+                  {
+                    "name": "onGround",
+                    "size": 1,
+                    "signed": false
+                  }
+                ]
+              ]
+            },
+            {
+              "name": "startImmediately",
+              "type": [
+                "switch",
+                {
+                  "compareTo": "steps",
+                  "fields": {
+                    "0": "void"
+                  },
+                  "default": "bool"
+                }
+              ]
+            },
+            {
+              "name": "delta",
+              "type": [
+                "switch",
+                {
+                  "compareTo": "steps",
+                  "fields": {
+                    "0": [
+                      "container",
+                      [
+                        {
+                          "name": "dX",
+                          "type": "i16"
+                        },
+                        {
+                          "name": "dY",
+                          "type": "i16"
+                        },
+                        {
+                          "name": "dZ",
+                          "type": "i16"
+                        }
+                      ]
+                    ]
+                  },
+                  "default": [
+                    "array",
+                    {
+                      "count": "steps",
+                      "type": [
+                        "container",
+                        [
+                          {
+                            "name": "ticks",
+                            "type": "varint"
+                          },
+                          {
+                            "name": "dX",
+                            "type": "i16"
+                          },
+                          {
+                            "name": "dY",
+                            "type": "i16"
+                          },
+                          {
+                            "name": "dZ",
+                            "type": "i16"
+                          }
+                        ]
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "yaw",
+              "type": "i8"
+            },
+            {
+              "name": "pitch",
+              "type": "i8"
+            }
+          ]
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "//": "26.4.1 (779) against 26.4 (778). Read from the 26.4.1 server jar with javap and checked against Calcite 26.4.1; see data/supplement/README.md.",
+  "play": {
+    "toServer": {
+      "types": {
+        "packet_set_game_rule": [
+          "container",
+          [
+            {
+              "name": "entries",
+              "type": [
+                "array",
+                {
+                  "countType": "varint",
+                  "type": [
+                    "container",
+                    [
+                      {
+                        "name": "rule",
+                        "type": [
+                          "mapper",
+                          {
+                            "type": "varint",
+                            "mappings": {}
+                          }
+                        ]
+                      },
+                      {
+                        "name": "value",
+                        "type": "string"
+                      }
+                    ]
+                  ]
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    }
+  }
+}

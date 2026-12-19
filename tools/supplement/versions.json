@@ -1,0 +1,9 @@
+{
+  "baseline": { "version": "26.1", "protocol": 775 },
+  "versions": [
+    { "version": "26.2", "protocol": 776, "majorVersion": "26.2", "previous": "26.1" },
+    { "version": "26.3", "protocol": 777, "majorVersion": "26.3", "previous": "26.2" },
+    { "version": "26.4", "protocol": 778, "majorVersion": "26.4", "previous": "26.3" },
+    { "version": "26.4.1", "protocol": 779, "majorVersion": "26.4", "previous": "26.4" }
+  ]
+}

@@ -1,0 +1,507 @@
+{
+  "//": "26.2 (776) against 26.1 (775), and corrections to minecraft-data 26.1. Read from the 26.2 server jar with javap; see data/supplement/README.md.",
+  "cases": {
+    "data component types": {
+      "sulfur_cube_content": "ItemStackTemplate",
+      "damage_type": "varint",
+      "instrument": [
+        "registryEntryHolder",
+        {
+          "baseName": "instrumentId",
+          "otherwise": {
+            "name": "data",
+            "type": "InstrumentData"
+          }
+        }
+      ],
+      "jukebox_playable": [
+        "registryEntryHolder",
+        {
+          "baseName": "songId",
+          "otherwise": {
+            "name": "data",
+            "type": "JukeboxSongData"
+          }
+        }
+      ],
+      "provides_trim_material": [
+        "registryEntryHolder",
+        {
+          "baseName": "materialId",
+          "otherwise": {
+            "name": "data",
+            "type": "ArmorTrimMaterial"
+          }
+        }
+      ]
+    },
+    "particle types": {
+      "sulfur_bubbles": null,
+      "noxious_gas": null,
+      "noxious_gas_cloud": null,
+      "geyser": [
+        "container",
+        [
+          {
+            "name": "waterBlocks",
+            "type": "i32"
+          }
+        ]
+      ],
+      "geyser_plume": [
+        "container",
+        [
+          {
+            "name": "waterBlocks",
+            "type": "i32"
+          }
+        ]
+      ],
+      "geyser_base": [
+        "container",
+        [
+          {
+            "name": "waterBlocks",
+            "type": "i32"
+          },
+          {
+            "name": "burstImpulseBase",
+            "type": "f32"
+          }
+        ]
+      ],
+      "geyser_poof": [
+        "container",
+        [
+          {
+            "name": "waterBlocks",
+            "type": "i32"
+          },
+          {
+            "name": "burstImpulseBase",
+            "type": "f32"
+          }
+        ]
+      ],
+      "sulfur_cube_goo": null
+    },
+    "command argument types": {
+      "minecraft:team_color": null
+    }
+  },
+  "login": {
+    "toClient": {
+      "types": {
+        "packet_success": [
+          "container",
+          [
+            {
+              "name": "uuid",
+              "type": "UUID"
+            },
+            {
+              "name": "username",
+              "type": "string"
+            },
+            {
+              "name": "properties",
+              "type": [
+                "array",
+                {
+                  "countType": "varint",
+                  "type": [
+                    "container",
+                    [
+                      {
+                        "name": "name",
+                        "type": "string"
+                      },
+                      {
+                        "name": "value",
+                        "type": "string"
+                      },
+                      {
+                        "name": "signature",
+                        "type": [
+                          "option",
+                          "string"
+                        ]
+                      }
+                    ]
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "sessionId",
+              "type": "UUID"
+            }
+          ]
+        ]
+      }
+    }
+  },
+  "play": {
+    "toClient": {
+      "types": {
+        "packet_login": [
+          "container",
+          [
+            {
+              "name": "entityId",
+              "type": "i32"
+            },
+            {
+              "name": "isHardcore",
+              "type": "bool"
+            },
+            {
+              "name": "worldNames",
+              "type": [
+                "array",
+                {
+                  "countType": "varint",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "name": "maxPlayers",
+              "type": "varint"
+            },
+            {
+              "name": "viewDistance",
+              "type": "varint"
+            },
+            {
+              "name": "simulationDistance",
+              "type": "varint"
+            },
+            {
+              "name": "reducedDebugInfo",
+              "type": "bool"
+            },
+            {
+              "name": "enableRespawnScreen",
+              "type": "bool"
+            },
+            {
+              "name": "doLimitedCrafting",
+              "type": "bool"
+            },
+            {
+              "name": "worldState",
+              "type": "SpawnInfo"
+            },
+            {
+              "name": "onlineMode",
+              "type": "bool"
+            },
+            {
+              "name": "enforcesSecureChat",
+              "type": "bool"
+            }
+          ]
+        ],
+        "packet_teams": [
+          "container",
+          [
+            {
+              "name": "team",
+              "type": "string"
+            },
+            {
+              "name": "mode",
+              "type": [
+                "mapper",
+                {
+                  "type": "i8",
+                  "mappings": {
+                    "0": "add",
+                    "1": "remove",
+                    "2": "change",
+                    "3": "join",
+                    "4": "leave"
+                  }
+                }
+              ]
+            },
+            {
+              "anon": true,
+              "type": [
+                "switch",
+                {
+                  "compareTo": "mode",
+                  "fields": {
+                    "add": [
+                      "container",
+                      [
+                        {
+                          "name": "name",
+                          "type": "anonymousNbt"
+                        },
+                        {
+                          "name": "prefix",
+                          "type": "anonymousNbt"
+                        },
+                        {
+                          "name": "suffix",
+                          "type": "anonymousNbt"
+                        },
+                        {
+                          "name": "nameTagVisibility",
+                          "type": [
+                            "mapper",
+                            {
+                              "type": "varint",
+                              "mappings": {
+                                "0": "always",
+                                "1": "never",
+                                "2": "hide_for_other_teams",
+                                "3": "hide_for_own_team"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "name": "collisionRule",
+                          "type": [
+                            "mapper",
+                            {
+                              "type": "varint",
+                              "mappings": {
+                                "0": "always",
+                                "1": "never",
+                                "2": "push_other_teams",
+                                "3": "push_own_team"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "name": "color",
+                          "type": [
+                            "option",
+                            "varint"
+                          ]
+                        },
+                        {
+                          "name": "flags",
+                          "type": [
+                            "bitflags",
+                            {
+                              "type": "u8",
+                              "flags": [
+                                "friendly_fire",
+                                "see_friendly_invisible"
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    ],
+                    "change": [
+                      "container",
+                      [
+                        {
+                          "name": "name",
+                          "type": "anonymousNbt"
+                        },
+                        {
+                          "name": "prefix",
+                          "type": "anonymousNbt"
+                        },
+                        {
+                          "name": "suffix",
+                          "type": "anonymousNbt"
+                        },
+                        {
+                          "name": "nameTagVisibility",
+                          "type": [
+                            "mapper",
+                            {
+                              "type": "varint",
+                              "mappings": {
+                                "0": "always",
+                                "1": "never",
+                                "2": "hide_for_other_teams",
+                                "3": "hide_for_own_team"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "name": "collisionRule",
+                          "type": [
+                            "mapper",
+                            {
+                              "type": "varint",
+                              "mappings": {
+                                "0": "always",
+                                "1": "never",
+                                "2": "push_other_teams",
+                                "3": "push_own_team"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "name": "color",
+                          "type": [
+                            "option",
+                            "varint"
+                          ]
+                        },
+                        {
+                          "name": "flags",
+                          "type": [
+                            "bitflags",
+                            {
+                              "type": "u8",
+                              "flags": [
+                                "friendly_fire",
+                                "see_friendly_invisible"
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    ]
+                  },
+                  "default": "void"
+                }
+              ]
+            },
+            {
+              "name": "players",
+              "type": [
+                "switch",
+                {
+                  "compareTo": "mode",
+                  "fields": {
+                    "add": [
+                      "array",
+                      {
+                        "countType": "varint",
+                        "type": "string"
+                      }
+                    ],
+                    "join": [
+                      "array",
+                      {
+                        "countType": "varint",
+                        "type": "string"
+                      }
+                    ],
+                    "leave": [
+                      "array",
+                      {
+                        "countType": "varint",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "default": "void"
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    "toServer": {
+      "types": {
+        "packet_spectate_entity": null,
+        "packet_spectator_action": [
+          "container",
+          [
+            {
+              "name": "spectateEntityId",
+              "type": "optvarint"
+            }
+          ]
+        ],
+        "packet_update_structure_block": [
+          "container",
+          [
+            {
+              "name": "location",
+              "type": "position"
+            },
+            {
+              "name": "action",
+              "type": "varint"
+            },
+            {
+              "name": "mode",
+              "type": "varint"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            },
+            {
+              "name": "offset_x",
+              "type": "i8"
+            },
+            {
+              "name": "offset_y",
+              "type": "i8"
+            },
+            {
+              "name": "offset_z",
+              "type": "i8"
+            },
+            {
+              "name": "size_x",
+              "type": "i8"
+            },
+            {
+              "name": "size_y",
+              "type": "i8"
+            },
+            {
+              "name": "size_z",
+              "type": "i8"
+            },
+            {
+              "name": "mirror",
+              "type": "varint"
+            },
+            {
+              "name": "rotation",
+              "type": "varint"
+            },
+            {
+              "name": "metadata",
+              "type": "string"
+            },
+            {
+              "name": "integrity",
+              "type": "f32"
+            },
+            {
+              "name": "seed",
+              "type": "varlong"
+            },
+            {
+              "name": "flags",
+              "type": [
+                "mapper",
+                {
+                  "type": "u8",
+                  "mappings": {
+                    "0": "ignore_entities",
+                    "1": "show_air",
+                    "2": "show_bounding_box",
+                    "3": "strict"
+                  }
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    }
+  }
+}
