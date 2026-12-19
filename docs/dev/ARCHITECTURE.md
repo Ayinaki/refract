@@ -105,9 +105,10 @@ engine/                 Calx package `refract`. The translation engine. No I/O, 
 proxy/                  Calx package `refract_proxy`. The standalone proxy.
 plugin/                 The Calcite plugin, ID `refract`.
 tools/datagen/          Calx package `refract_datagen`. Reads minecraft-data and data/supplement,
-                        writes engine/gen and docs/steps/diff.
-tools/mapgen/           Calx package `refract_mapgen`. Reads the same data, writes the registry
-                        mapping data under engine/mappings and its review reports.
+                        writes engine/gen and docs/steps/diff, and the registry mapping data
+                        under engine/mappings with its review reports in docs/steps/mappings.
+                        The reviewed mapping rules are in tools/datagen/mappings;
+                        docs/dev/MAPPINGS.md describes the mapping side.
 tools/supplement/       Scripts that build data/supplement from Mojang's data reports.
 tools/xlate/            Calx package `refract_xlate`. Command-line translator for tests.
 tests/harness/          Node harness: bot clients, packet validation, backend control.

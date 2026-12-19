@@ -17,11 +17,3 @@ Mojang's data generator (`--reports`) writes `registries.json` with every regist
 protocol IDs for 1.14 and later, which covers all of these from 1.14 on. Once the files exist,
 add the two new registries to `REGISTRIES` and `FILES` in `tools/datagen/regdata.calx` and to
 `Registry` in `engine/mappings/lookup.calx`, and run tools/datagen.
-
-## For the owner of docs/dev/ARCHITECTURE.md
-
-The layout lists `tools/mapgen/` as its own package `refract_mapgen`. The mapping generator was
-built inside `tools/datagen` instead, as that already reads the same data and has the `--check`
-mode (tools/datagen/README.md). Please change the `tools/mapgen/` line to say that `tools/datagen`
-also writes `engine/mappings` and `docs/steps/mappings`, and that the reviewed rules live in
-`tools/datagen/mappings/`.
