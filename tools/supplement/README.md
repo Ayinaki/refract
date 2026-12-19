@@ -52,6 +52,7 @@ node tools/supplement/check/reports.mjs                 # (a) packets and (b) re
 node tools/supplement/check/capture.mjs 26.4.1          # live capture from the vanilla server
 node tools/supplement/check/parse.mjs 26.4.1            # (c) parse every captured frame
 node tools/supplement/check/coverage.mjs 26.4.1         # what the capture exercised, and what changed unseen
+node tools/supplement/streamless.mjs                    # component types with no stream codec read as network NBT
 ```
 
 | Script | What it does |
@@ -63,6 +64,7 @@ node tools/supplement/check/coverage.mjs 26.4.1         # what the capture exerc
 | `layouts/<version>.mjs` | The hand-written layouts (see below). `layouts/lib.mjs` has the builders. |
 | `classdiff.mjs`, `java/ClassText.java` | javap text of every class in two jars, constant pool indexes removed; lists added, removed and changed classes. |
 | `wireclasses.mjs`, `lib/wireview.mjs` | Narrows that list to the classes whose wire view changed: methods taking or giving a buffer or a stream codec, codec construction in static initializers, enum constant order. |
+| `streamless.mjs` | Lists the data component types whose builder in the jar's `DataComponents` never calls `networkSynchronized`, and fails if `protocol.json` reads any of them as anything but `anonymousNbt`. Such a type is persistent only in the source, but `DataComponentType$Builder.build()` gives it `ByteBufCodecs.fromCodecWithRegistries(codec)`, so it is **sent**, as network NBT. |
 | `javap.mjs` | javap of one class with every invokedynamic replaced by the method it binds, so `StreamCodec.composite(...)` reads field by field. |
 | `enumids.mjs`, `java/EnumIds.java` | Encodes every constant of an enum with its own static stream codecs and prints the bytes; `--diff` compares two versions. |
 | `check/reports.mjs` | (a) every packet mapper against `reports/packets.json` and `packetNames.json`; (b) blocks, state ranges and defaults against `reports/blocks.json`, every registry file and every registry mapper against `reports/registries.json`, enchantments and biomes against the server's `registry_data`. Reads outputs only. |
@@ -103,6 +105,9 @@ layout silently. Finding those is the work.
    (`$REF/cache/supplement/calcite`, branches `26.3` and `26.4`; `$REF/calcite` is 26.4.1),
    compare with its `src/protocol` codec as a second reading. Calcite is a second reading, not a
    source: when the two disagree, the jar wins and the disagreement is written down.
+   A data component whose builder gives no stream codec is not "never sent": the builder falls
+   back to the codec's network NBT (`anonymousNbt`). `streamless.mjs` lists them and checks the
+   layouts; run it for every new version.
 5. Write `layouts/<new>.mjs` in minecraft-data's protodef form. It can:
    - replace a whole packet or type (`play.toClient.types.packet_x`, `types.X`), starting from the
      previous version's with `typeOf(previous, path)` and `withFields` / `addField` when only a

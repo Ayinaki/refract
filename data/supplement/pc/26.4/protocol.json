@@ -1606,7 +1606,8 @@
                 "provides_pottery_pattern": "varint",
                 "sign_text_front": "SignText",
                 "sign_text_back": "SignText",
-                "cushion/color": "DyeColor"
+                "cushion/color": "DyeColor",
+                "dispense_behavior": "anonymousNbt"
               }
             }
           ]

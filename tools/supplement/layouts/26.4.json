@@ -1479,7 +1479,7 @@
           }
         ]
       ],
-      "dispense_behavior": null,
+      "dispense_behavior": "anonymousNbt",
       "tooltip_display": [
         "container",
         [

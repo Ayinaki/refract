@@ -46,7 +46,7 @@ from a jar is committed; jars, reports and disassembly stay in the tool cache.
 | Packet lists and IDs, every state and bound | `reports/packets.json`, exactly. |
 | Packet names | minecraft-data's name continued from the previous version through the vanilla name. New packets: the names listed under "What changed" below. |
 | Registry-keyed mappers in `protocol.json` (data component, particle, consume effect, position source, slot display, recipe display, recipe book category, command argument, command suggestion, game rule, attribute, debug subscription and entity data serializer types) | `reports/registries.json` by protocol ID, keeping minecraft-data's name for every entry it had. |
-| Wire layouts of packets and types | minecraft-data 26.1's, carried unchanged unless the jar shows a change. Every change was read from the new jar's codecs with javap, written by hand in `tools/supplement/layouts/<version>.mjs` with the class it came from, and compared with Calcite's branch for that version where one exists (26.3: `dbd4af75`, 26.4: `52f85d2b`, main for 26.4.1: `29d55d1a`). 26.2 has no Calcite branch. Where the jar and Calcite disagreed, the jar was followed; they did not disagree on anything in these layouts. |
+| Wire layouts of packets and types | minecraft-data 26.1's, carried unchanged unless the jar shows a change. Every change was read from the new jar's codecs with javap, written by hand in `tools/supplement/layouts/<version>.mjs` with the class it came from, and compared with Calcite's branch for that version where one exists (26.3: `dbd4af75`, 26.4: `52f85d2b`, main for 26.4.1: `29d55d1a`). 26.2 has no Calcite branch. Where the jar and Calcite disagreed, the jar was followed; they did not disagree on anything in these layouts. (The first 26.4 file did read `dispense_behavior` wrongly from the jar and Calcite had it right: see "Data components with no stream codec".) |
 | `blocks.json` | `reports/blocks.json` (IDs, states, defaults) and the running game's block classes (hardness, resistance, light, transparency, bounding box, harvest tools, loot table key). `material` and `drops` are carried by name from the previous version (see below); for new blocks they are derived. |
 | `items.json`, `entities.json`, `particles.json`, `sounds.json`, `effects.json`, `attributes.json`, `instruments.json`, `foods.json` | `reports/registries.json`, the generated item component reports and the game's classes. `sounds.json` IDs are registry IDs plus one, as in minecraft-data. |
 | `enchantments.json`, `biomes.json` | The generated datapack files, in the order the server sends its `registry_data`. Biome `category` is carried (new biomes get `none`). |
@@ -66,6 +66,78 @@ minecraft-data's value and only new entries are derived:
   `none`.
 - Names minecraft-data kept from older versions, such as the effect `BadLuck` (vanilla
   `unluck`), stay.
+
+## Data components with no stream codec
+
+A data component the jar gives no stream codec of its own is **still sent**, as network NBT of its
+persistent codec; the layout is `anonymousNbt`. 26.2 and 26.3 have seven such components
+(`custom_data`, `intangible_projectile`, `map_decorations`, `debug_stick_state`, `recipes`,
+`lock`, `container_loot`); 26.4 and 26.4.1 have an eighth, `dispense_behavior` (type 45), a
+`Holder<List<DispenseBehavior>>`: the identifier of an entry of the synchronized
+`minecraft:dispense_behavior` registry, or an inline list of behaviours. The first 26.4 file gave
+it no layout, on the reading that a persistent-only component is never sent. That was wrong.
+
+From the 26.4 jar (javap; 26.4.1's classes are the same):
+
+```
+DataComponents.<clinit>        ldc_w "dispense_behavior"
+                               invokedynamic apply() -> DataComponents.lambda$static$45
+                               invokestatic  register(String, UnaryOperator)
+DataComponents.lambda$static$45(Builder)
+                               aload_0
+                               getstatic     DispenseBehavior.CODEC
+                               invokevirtual DataComponentType$Builder.persistent(Codec)
+                               areturn           // no networkSynchronized, no cacheEncoding
+DataComponentType$Builder.build()
+                               getfield      streamCodec
+                               invokedynamic get() -> Builder.lambda$build$0
+                               invokestatic  Objects.requireNonNullElseGet
+DataComponentType$Builder.lambda$build$0()
+                               getfield      codec
+                               ldc           "Missing Codec for component"
+                               invokestatic  Objects.requireNonNull
+                               invokestatic  ByteBufCodecs.fromCodecWithRegistries(Codec)
+ByteBufCodecs.fromCodecWithRegistries(Codec)
+                               -> fromCodecWithRegistries(Codec, NbtAccounter::defaultQuota)
+                               -> tagCodec(supplier): decode FriendlyByteBuf.readNbt,
+                                  encode FriendlyByteBuf.writeNbt (network NBT, no root name),
+                                  inside ByteBufCodecs$20, which runs the codec over NbtOps
+                                  with the registries' RegistryOps
+```
+
+A component that has a stream codec says so: `block_transformer` (`lambda$static$43`) calls
+`persistent(BlockTransformer.CODEC)`, `networkSynchronized(BlockTransformer.STREAM_CODEC)`,
+`cacheEncoding()`. Nothing filters a persistent-only component out on the way to the wire: the
+stream codec of `DataComponentPatch` asks each type for `streamCodec()`
+(`DataComponentPatch$1.apply`), and `DataComponentType.isTransient()` (no persistent codec) is
+read only when the patch's persistent codec is built (`DataComponentPatch.lambda$static$1`).
+`waxed` has no data because it has a real stream codec, `Unit.STREAM_CODEC`, not because it lacks
+one.
+
+**On the wire.** `check/capture.mjs` gives the player `stick[dispense_behavior="minecraft:boat"]`
+and a stick with an inline list (`drop_item` and `shoot_projectile`), on a vanilla 26.4 server and
+a vanilla 26.4.1 server. The items arrive in `set_slot`, `window_items` and `entity_metadata`
+(6 frames per version). The component bytes:
+
+```
+2d 08 000e "minecraft:boat"                       type 45, string tag (type 8), 14 bytes
+2d 09 0a 00000002 08 0004 "type" 0013 "minecraft:drop_item" 00
+                  09 0006 "offset" 06 00000003 ...   type 45, list tag (9) of 2 compounds (10)
+```
+
+With the first file (no layout) 4 of the 26.4 capture's frames did not parse (two `set_slot` with
+17 of 28 and 155 of 166 bytes unread, one `window_items`, one `entity_metadata`); with
+`anonymousNbt` all 42,730 parse, and so do all 44,181 of 26.4.1.
+
+**The rest of the list.** `tools/supplement/streamless.mjs` finds these components from the jar
+(every component whose builder never calls `networkSynchronized`), and checks the layout of each in
+`protocol.json`: 26.2 7 of 111, 26.3 7 of 122, 26.4 and 26.4.1 8 of 123, all `anonymousNbt`.
+`dispense_behavior` was the only one with the wrong layout. No other registry-dispatched type in
+these versions has the same fallback. Consume effect, slot display and recipe display types take
+their stream codec as a constructor argument, as do command argument types
+(`SerializableArgument$Type`); `ParticleType`, `PositionSourceType` and `EntityDataSerializer`
+declare it abstract; a debug subscription without a value is `registerSimple`, which the layout
+reads as `void` in the payload's `option`.
 
 ## What changed, per version
 
@@ -109,7 +181,8 @@ strings); configuration gets `declare_commands`. `transfer` gains a properties m
 loses the hashed seed and `isDebug`. New `add_entity_motion`; `explosion` loses the player's
 knockback, its sound becomes optional. Stepped movement gains `startImmediately`. Debug entity
 paths gain `stuckCountdown`. Data components `consumable` and `equippable` (optional sounds),
-`tooltip_display` (`splitLines`), new `dispense_behavior` (persistent only: never sent);
+`tooltip_display` (`splitLines`), new `dispense_behavior` (no stream codec of its own, so sent as
+network NBT, see below);
 particles `freezing` (no data), `bubble_column_up`, `current_down`. Enum wire IDs: all
 unchanged from 26.3.
 
@@ -176,10 +249,13 @@ is consumed.
 |---|---:|---:|---:|---|---|
 | 26.2 | 49,553 | 130 | 0 | `block_place`, `use_entity`, `update_sign`, `update_structure_block`, `spectator_action`, `chat_message` | `open_sign_entity`, `trade_list`, `player_chat` |
 | 26.3 | 47,830 | 134 | 0 | as 26.2, and `punch` | as 26.2 |
-| 26.4 | 42,253 | 136 | 0 | as 26.3, and `set_game_rule` (rule by key) | as 26.2 |
-| 26.4.1 | 38,050 | 137 | 0 | as 26.3, and `set_game_rule` (rule by registry ID) | as 26.2 |
+| 26.4 | 42,730 | 137 | 0 | as 26.3, and `set_game_rule` (rule by key) | as 26.2 |
+| 26.4.1 | 44,181 | 136 | 0 | as 26.3, and `set_game_rule` (rule by registry ID) | as 26.2 |
 
-The `set_game_rule` probes set `keep_inventory` to true and the server's own `gamerule` query
+The 26.4 and 26.4.1 captures also give the player two items with `dispense_behavior` (by registry
+entry and inline); see "Data components with no stream codec". The distinct-packet counts vary by
+one or two between runs, because the console commands race the server's tick; the lists below
+are from the latest run. The `set_game_rule` probes set `keep_inventory` to true and the server's own `gamerule` query
 showed it set, in both 26.4 and 26.4.1.
 
 **Calcite's 26.4.1 server.** The harness's committed capture from Calcite
@@ -200,20 +276,21 @@ beyond the usual one about the legacy ping.
 `check/coverage.mjs` compares each version's `protocol.json` with the previous version's and
 lists what changed (a packet whose own layout or any type it uses differs, a registry-keyed case
 that is new or differs) and appears in no captured frame. These layouts were read from the jar
-but **no real bytes checked them**:
+but **no real bytes checked them**. The last column says whether bytes could add anything: in every
+case the jar fixes the layout without ambiguity, so what is missing is a check that the real
+server and client behave as the jar's classes say, not a doubt about a field.
 
-| Version | Layout | Why it was not captured | Other evidence |
-|---|---|---|---|
-| 26.3 | configuration `post_effects` | Sent only when a player re-enters configuration with post effects active; vanilla has no command for that. | Same type as play `post_effects`, which was captured. |
-| 26.4 | login clientbound `key` | Online-mode login only; the capture runs offline. | Calcite 26.4 agrees; the proxy's X25519 login (adapted from Calcite) reads it the same way. |
-| 26.4 | login clientbound `apply_options` | Follows `key` only. | Calcite 26.4 agrees. One byte, the same codec as `success`'s options byte, which was captured. |
-| 26.4 | login serverbound `encryption_begin` (vanilla `key`) | Online mode only. | Calcite 26.4 and the proxy agree. |
-| 26.4 | login serverbound `options_applied` | Answers `apply_options` only. | Empty in the jar and in Calcite. |
-| 26.4 | configuration `transfer` | Needs reconfiguration; vanilla's `transfer` command sends the play packet. | Same type as play `transfer`, which was captured, but only with an empty properties map: vanilla always sends `Map.of()`, so the map's entry layout is unchecked in every state. |
-| 26.4 | configuration `declare_commands` | Needs reconfiguration. | Same type as play `declare_commands`, captured whole (2,467 nodes). |
-| 26.4 | play `debug_event` and debug subscription `EntityPaths` (`stuckCountdown`) | Sent only to a client that subscribes with `debug_subscription_request`. The capture client does not; whether a release server grants it was not tried. | Calcite 26.4 agrees. |
-| 26.4 | command arguments `minecraft:long` and `minecraft:pattern` | No command in vanilla's tree uses them. | `long` uses the bounds codec of `integer`, `double` and `float` (captured), with 64-bit values. |
-| 26.4 | data component `dispense_behavior` | Persistent only: the jar has no stream codec for it, so it is never sent. The layout is `void`. | |
+| Version | Layout | Why it was not captured | Jar evidence (26.4 jar; 26.3 for `post_effects`) | Needs bytes? |
+|---|---|---|---|---|
+| 26.3 | configuration `post_effects` | Sent only when a player re-enters configuration with post effects active; vanilla has no command for that. | `ConfigurationProtocols` and `GameProtocols` register the same static `ClientboundPostEffectsPacket.STREAM_CODEC`; play's was captured. | No. |
+| 26.4 | login clientbound `key` | Online-mode login only; the capture runs offline. | `ClientboundKeyPacket.STREAM_CODEC` = composite(`LONG`, `stringUtf8`, `X509_XDH_PUBLIC_KEY`, `BOOL`); the key codec is `byteArray(256 + 128)` mapped through an `XDH` `KeyFactory`, a VarInt-prefixed array. Calcite 26.4 agrees; the proxy's X25519 login reads it the same way. | No for the layout. What a client does with it (the key exchange) is not a layout: see `docs/steps/notes/s777_778.md`. |
+| 26.4 | login clientbound `apply_options` | Follows `key` only. | composite(`ConnectionOptionsPacket.FLAG_FIELD_STREAM_CODEC` = `BYTE`), the byte codec of `success`'s options byte, which was captured. | No. |
+| 26.4 | login serverbound `encryption_begin` (vanilla `key`) | Online mode only. | composite(`X509_XDH_PUBLIC_KEY`, `fixedSizeByteArray(32)`): the key as above, then 32 bytes with no length. Calcite 26.4 and the proxy agree. | No. |
+| 26.4 | login serverbound `options_applied` | Answers `apply_options` only. | `StreamCodec.unit(INSTANCE)`: empty. | No. |
+| 26.4 | configuration `transfer` | Needs reconfiguration; vanilla's `transfer` command sends the play packet. | `ConfigurationProtocols` and `GameProtocols` register the same static `ClientboundTransferPacket.STREAM_CODEC` (play's was captured): `STRING_UTF8`, `VAR_INT`, `ByteBufCodecs.map(HashMap::new, STRING_UTF8, STRING_UTF8)`, whose class (`ByteBufCodecs$29`) reads a count (`readCount`, a VarInt), then a key and a value per entry. Vanilla always sends `Map.of()`, so no entry has been on the wire in any state. | No. Only a sender that fills the map (not vanilla) would put entries on the wire. |
+| 26.4 | configuration `declare_commands` | Needs reconfiguration. | The same static `ClientboundCommandsPacket.STREAM_CODEC` in both protocols; play's was captured whole (2,467 nodes). | No. |
+| 26.4 | play `debug_event` and debug subscription `EntityPaths` (`stuckCountdown`) | Sent only to a client that subscribes with `debug_subscription_request`. The capture client does not; whether a release server grants it was not tried. | `DebugPathInfo.STREAM_CODEC` = composite(`Path.DEBUG_STREAM_CODEC`, `FLOAT`, `VAR_INT`); `wireclasses.mjs 26.3 26.4` shows only the added `VAR_INT` changed, `Path` did not. Calcite 26.4 agrees. | No for the field. Whether a release server ever sends it to a normal client is a separate question. |
+| 26.4 | command arguments `minecraft:long` and `minecraft:pattern` | No command in vanilla's tree uses them. | `LongArgument.STREAM_CODEC` = `MinMaxBounds.Bounds.createStreamCodec(ByteBufCodecs.LONG)`, the call `IntegerArgument` makes with `INT` (captured); `PatternStringArgument.STREAM_CODEC` = composite(`ByteBufCodecs.PATTERN` (a string), `ComponentSerialization.TRUSTED_OPTIONAL_STREAM_CODEC` = `optional` of the trusted component codec). | No. |
 
 26.2 and 26.4.1: nothing that changed went unseen.
 
@@ -239,7 +316,7 @@ carry minecraft-data's 26.1 layout as it is. They are no more checked than minec
   `reset_chat`, `remove_resource_pack`, `store_cookie`, `custom_report_details`,
   `server_links`, `clear_dialog`, `show_dialog`; serverbound (6): `settings`,
   `cookie_response`, `custom_payload`, `keep_alive`, `pong`, `custom_click_action`.
-- play clientbound (40): `animation`, `block_break_animation`, `close_window`,
+- play clientbound (41): `animation`, `block_break_animation`, `close_window`,
   `craft_progress_bar`, `cookie_request`, `set_cooldown`, `chat_suggestions`, `custom_payload`,
   `debug_block_value`, `debug_chunk_value`, `debug_entity_value`, `debug_sample`,
   `hide_message`, `game_rule_values`, `game_test_highlight_pos`, `open_horse_window`,
@@ -248,7 +325,7 @@ carry minecraft-data's 26.1 layout as it is. They are no more checked than minec
   `select_advancement_tab`, `update_view_distance`, `attach_entity`, `set_player_inventory`,
   `simulation_distance`, `entity_sound_effect`, `start_configuration`, `store_cookie`,
   `playerlist_header`, `entity_teleport`, `test_instance_block_status`, `custom_report_details`,
-  `server_links`, `tracked_waypoint`.
+  `server_links`, `tracked_waypoint`, `camera` (seen in an earlier run).
 - play serverbound (53): `attack`, `query_block_nbt`, `select_bundle_item`, `set_difficulty`,
   `change_gamemode`, `message_acknowledgement`, `chat_command`, `chat_command_signed`,
   `chat_session_update`, `tick_end`, `settings`, `configuration_acknowledged`, `enchant_item`,
@@ -262,7 +339,7 @@ carry minecraft-data's 26.1 layout as it is. They are no more checked than minec
   `set_creative_slot`, `update_jigsaw_block`, `set_test_block`, `spectate`,
   `test_instance_block_action`, `use_item`, `custom_click_action`. The capture client never
   moves, so the movement packets are among them.
-- Registry-keyed cases: 68 of 123 data component types (the capture saw 55); 4 of 5 consume
+- Registry-keyed cases: 67 of 123 data component types (the capture saw 56); 4 of 5 consume
   effects (only `apply_effects` seen); both position source types; all 16 debug subscriptions;
   25 of 44 entity data serializers; `angle` and `item_slots` arguments. Particle `block`,
   `block_marker`, `falling_dust`, `dust_pillar`, `block_crumble`, `item` and slot display `item`

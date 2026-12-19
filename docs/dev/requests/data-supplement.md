@@ -23,3 +23,9 @@ main layouts no real bytes have checked: the vanilla capture runs offline. The o
 
 `docs/dev/ROADMAP.md` lists "Version data for 26.2 to 26.4.1" as in progress. With this pull
 request it is done.
+
+Item 2 of the "Next, in this order" list, the `dispense_behavior` item component, is settled: the
+component is sent as network NBT and the 26.4 and 26.4.1 data now say `anonymousNbt` (checked in the
+jar and on the wire; see "Data components with no stream codec" in the data README). `s777_778`
+no longer waits for it. Please remove that item and its link to
+`docs/dev/requests/gen-tables-26x.md`, which this change deletes.

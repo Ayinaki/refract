@@ -133,8 +133,12 @@ writeLayout('26.4', {
         { name: 'shearable', type: 'bool' },
         { name: 'shearingSound', type: option('ItemSoundHolder') }
       ]),
-      // DispenseBehavior: persistent only, with no stream codec, so it is never sent.
-      dispense_behavior: null,
+      // DataComponents registers it with persistent(DispenseBehavior.CODEC) and no
+      // networkSynchronized, and DataComponentType$Builder.build() then falls back to
+      // ByteBufCodecs.fromCodecWithRegistries(codec): the codec's network NBT, as for custom_data,
+      // lock and the five others. The value is a Holder<List<DispenseBehavior>>: a string for a
+      // registry entry, a list of compounds for an inline value. Seen on the wire in 26.4.
+      dispense_behavior: 'anonymousNbt',
       // TooltipDisplay: splitLines (a bool) first.
       tooltip_display: container([
         { name: 'splitLines', type: 'bool' },

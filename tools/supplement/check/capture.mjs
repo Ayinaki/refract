@@ -438,7 +438,15 @@ function commands () {
       `particle minecraft:geyser_poof{water_blocks:3,burst_impulse_base:0.5f} ~ ~ ~ 0 0 0 0 1 force ${PLAYER}`
     )
   }
-  if (protocolVersion >= 778) list.push(`particle minecraft:current_down{radius:2.0f} ~ ~ ~ 0 0 0 0 1 force ${PLAYER}`)
+  if (protocolVersion >= 778) {
+    list.push(
+      `particle minecraft:current_down{radius:2.0f} ~ ~ ~ 0 0 0 0 1 force ${PLAYER}`,
+      // dispense_behavior has no stream codec of its own, so the server sends its codec's network
+      // NBT: a string for a registry entry, a list of compounds for an inline value.
+      `give ${PLAYER} stick[dispense_behavior="minecraft:boat"] 1`,
+      `give ${PLAYER} stick[dispense_behavior=[{type:"minecraft:drop_item"},{type:"minecraft:shoot_projectile",offset:[0.0,0.1,0.0],power:1.1,scale:0.7,uncertainty:6.0}]] 1`
+    )
+  }
   if (protocolVersion >= 777) {
     list.push(
       `give ${PLAYER} stick[compostable={layers:3},cooking_fuel={burn_time:100,speed_multiplier:1.5},brewing_fuel={uses:2,speed_multiplier:1.0},villager_food={nutrition:3}] 1`,
