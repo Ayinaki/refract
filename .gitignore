@@ -1,0 +1,21 @@
+# Reference material and caches (never committed)
+.ref/
+# Build output
+build/
+out/
+*.exe
+*.dll
+*.so
+*.dylib
+*.lib
+*.pdb
+*.o
+*.obj
+# Node harness
+node_modules/
+# Local scratch
+*.log
+.tmp/
+tmp/
+# Mojang jars and anything unpacked from them
+*.jar

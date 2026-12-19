@@ -1,0 +1,18 @@
+Refract
+Copyright (c) 2026 Refract contributors. MIT License.
+
+Refract is not an official Minecraft product. It is not approved by or
+associated with Mojang or Microsoft. It contains no Mojang code or assets.
+
+Refract is not affiliated with ViaVersion, ViaBackwards or ViaRewind, and
+contains no code or mapping data from them.
+
+Third-party material
+--------------------
+Calcite (https://github.com/ellipog/calcite), MIT License.
+  Parts of the wire codec are adapted from Calcite's src/protocol. Files that
+  carry adapted code say so in their header.
+
+minecraft-data (https://github.com/PrismarineJS/minecraft-data), MIT License.
+  Generated tables under engine/gen and engine/mappings are derived from its
+  per-version protocol and registry data.

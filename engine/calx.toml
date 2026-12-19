@@ -1,0 +1,4 @@
+[package]
+name = "refract"
+version = "0.1.0"
+description = "Refract: Minecraft protocol translation engine"

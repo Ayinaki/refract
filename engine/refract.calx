@@ -1,0 +1,15 @@
+/// Refract's translation engine: Minecraft protocol packets of one version in, packets of
+/// another version out. It does no I/O and knows nothing about the host it runs in. The proxy,
+/// the Calcite plugin and the test tools feed it packets and send on what it gives back.
+module refract
+
+import state.{Bound, State}
+
+/// The engine's version.
+pub const VERSION: str = "0.1.0"
+
+@test
+fn states_are_distinct() {
+    assert(State.Login != State.Play)
+    assert(Bound.Serverbound != Bound.Clientbound)
+}
