@@ -9,14 +9,14 @@ unit-tested, written untested. Nothing is "supported" until it is verified end t
 
 | Task | Folder | Status |
 |---|---|---|
-| Engine core: wire, NBT, version, step contract, pipeline, session, `xlate` | `engine/`, `tools/xlate/` | not started |
-| Packet tables and structural step diffs | `tools/datagen/`, `engine/gen/`, `docs/steps/diff/` | not started |
-| Registry tables and mappings | `tools/datagen/`, `engine/mappings/` | not started |
-| Version data for 26.2 to 26.4.1 | `data/supplement/pc/` | not started |
-| Node harness: validator, bots, backend control | `tests/harness/` | not started |
-| Calcite upstream proposal and patches | `upstream/` | not started |
-| Calx field guide | `docs/dev/CALX.md` | not started |
-| Step notes, ten eras | `docs/steps/notes/` | not started |
+| Engine core: wire, NBT, version, step contract, pipeline, session, `xlate` | `engine/`, `tools/xlate/` | in progress |
+| Packet tables and structural step diffs | `tools/datagen/`, `engine/gen/`, `docs/steps/diff/` | unit-tested (#1). No data yet for 485, 776, 777, 778, 779 |
+| Registry tables and mappings | `tools/datagen/`, `engine/mappings/` | paused, partly written |
+| Version data for 26.2 to 26.4.1 | `data/supplement/pc/` | in progress |
+| Node harness: validator, bots, backend control | `tests/harness/` | in progress |
+| Calcite upstream proposal and patches | `upstream/` | paused, partly written |
+| Calx field guide | `docs/dev/CALX.md` | paused, partly written |
+| Step notes, ten eras | `docs/steps/notes/` | paused, partly written |
 
 ### Wave B: shared machinery
 
@@ -38,6 +38,23 @@ One task per step, 51 in all. Down direction for every step, up direction from 7
 
 One task per client version family: join, chunks, movement, chat, blocks, inventory. Fix what
 breaks. Then review, performance work and the first release.
+
+## Work queue
+
+At most three tasks run at a time. When one finishes, its result is checked and the next task in
+this list starts. A task waits if what it depends on has not merged.
+
+1. Node harness (running).
+2. Registry tables and mappings.
+3. Step notes for 1.21.11 to 26.4.1.
+4. Step `s778_779` and the plugin for 778 and 779. Needs engine core and the 26.x version data.
+5. Proxy: transport, login per era, encryption, forwarding. Needs engine core.
+6. Re-run `tools/datagen` once `data/supplement/pc` has 26.2 to 26.4.1, then steps `s777_778`,
+   `s776_777`, `s775_776`.
+7. Continuous integration and the Calx field guide.
+8. Step notes, newest era first, each era followed by its shared codecs and steps.
+9. Calcite upstream proposal. It is written into `upstream/` only; sending anything to the
+   Calcite project is the repository owner's decision.
 
 ## Steps
 
