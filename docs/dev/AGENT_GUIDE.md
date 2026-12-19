@@ -94,8 +94,9 @@ Every task ends in one pull request against `main` on GitHub.
    `calx fmt`, `calx check` and `calx test` on everything you touched.
 5. Open the pull request with a body that says what it adds, how it was verified (in the words
    above) and what is left.
-6. Merge it yourself with a squash merge and delete the branch, once your checks pass and it has
-   no conflicts. If `main` moved under you, rebase and run the checks again. Do not force-push
+6. Merge it yourself with a squash merge and delete the branch, once your checks pass, the `ci`
+   workflow on the pull request is green on Linux and Windows, and it has no conflicts. A red
+   `ci` run is yours to fix, not to merge past. If `main` moved under you, rebase and run the checks again. Do not force-push
    `main`. Do not merge a pull request that is not yours.
 7. If the merge is blocked and you cannot fix it, leave the pull request open and say why.
 

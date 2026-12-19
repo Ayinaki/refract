@@ -16,7 +16,7 @@ unit-tested, written untested. Nothing is "supported" until it is verified end t
 | Node harness: validator, bots, backend control | `tests/harness/` | unit-tested (#5). Run on Windows only. No schema data for 485 and 776 to 779 |
 | Calcite upstream proposal and patches | `upstream/` | paused, partly written |
 | Calx field guide | `docs/dev/CALX.md` | in progress |
-| Step notes, ten eras | `docs/steps/notes/` | 1.21.11 to 26.4.1 in progress; the other nine paused, partly written |
+| Step notes, ten eras | `docs/steps/notes/` | 1.21.11 to 26.4.1 and 1.21.1 to 1.21.11 in progress; the other eight paused, partly written |
 
 ### Wave B: shared machinery
 
@@ -28,7 +28,7 @@ unit-tested, written untested. Nothing is "supported" until it is verified end t
 | Entity metadata and particle codecs across eras | `engine/types/` | not started |
 | Proxy: transport, login per era, encryption, forwarding | `proxy/` | unit-tested (#7). A scripted 779 bot plays through it; no real client yet. Logins for 47 to 763, 776 and 777 not written; online mode untested |
 | Plugin: 778 and 779 | `plugin/` | not started |
-| Continuous integration | `.github/` | in progress |
+| Continuous integration | `.github/` | done (#11). Calx checks and harness unit tests on Linux and Windows. Generators are not re-run against committed tables; no end-to-end run |
 
 ### Wave C: steps
 
@@ -44,8 +44,8 @@ breaks. Then review, performance work and the first release.
 At most four tasks run at a time. When one finishes, its result is checked and the next task in
 this list starts. A task waits if what it depends on has not merged.
 
-Running now: version data for 26.2 to 26.4.1, the step notes for 1.21.11 to 26.4.1, continuous
-integration, and the Calx field guide.
+Running now: version data for 26.2 to 26.4.1, the step notes for 1.21.11 to 26.4.1, the step
+notes for 1.21.1 to 1.21.11, and the Calx field guide.
 
 Next, in this order:
 
