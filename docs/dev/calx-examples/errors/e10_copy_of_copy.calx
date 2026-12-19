@@ -1,0 +1,6 @@
+// expect: error: `i32` is `Copy`, so use it as it is; `.copy()` is for values that own memory
+fn main() {
+    let n = 5
+    let m = n.copy()
+    println("{m}")
+}

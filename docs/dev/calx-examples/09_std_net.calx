@@ -1,0 +1,46 @@
+// std.net: TCP on one event loop. `Net.poll` waits for events; nothing blocks on a socket.
+// Port 0 asks the system for a free port, so tests never collide with a real server.
+
+import std.net.{Event, Net}
+
+@test
+fn echo_over_tcp() {
+    let net = Net.new()!
+    let port = net.listen("127.0.0.1", 0)!
+    let client = net.connect("127.0.0.1", port)!
+    var events = List<Event>()
+    var got = List<u8>()
+    var done = false
+    while not done {
+        net.poll(1000, mut events)
+        for e in events {
+            match e {
+                Connected(c) => {
+                    let hi: List<u8> = [104, 105]
+                    net.write(c, hi)
+                }
+                Accepted(_) => {}
+                Received(c) => {
+                    if c.slot() == client.slot() {
+                        _ = net.read(c, mut got)
+                        if got.len() == 2 {
+                            net.close(c)
+                        }
+                    } else {
+                        var bytes = List<u8>()
+                        _ = net.read(c, mut bytes)
+                        net.write(c, bytes)
+                    }
+                }
+                Closed(c) => {
+                    if c.slot() == client.slot() {
+                        done = true
+                    }
+                }
+                Woken => {}
+                Datagram(_) => {}
+            }
+        }
+    }
+    assert(got == [104, 105])
+}

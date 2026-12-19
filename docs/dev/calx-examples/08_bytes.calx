@@ -1,0 +1,194 @@
+// Section 8: bytes. A packet is a `List<u8>`; reading and writing is index arithmetic.
+// This Reader and Writer use no `unsafe`, so they also build with `--safe-only` (plugins).
+
+import std.bytes.{hex, from_hex, u32_be, put_u32_be, set_u32_be, i64_be, put_i64_be, u16_be}
+
+struct DecodeError {
+    message: String
+}
+
+/// Reads from a list without copying it: `at` moves, the bytes stay where they are.
+struct Reader {
+    data: List<u8>
+    at: usize
+}
+
+impl Reader {
+    pub fn new(data: own List<u8>) -> Reader {
+        return Reader { data: data, at: 0 }
+    }
+
+    pub fn left(self) -> usize {
+        return self.data.len() - self.at
+    }
+
+    fn need(self, n: usize) ! DecodeError {
+        if self.left() < n {
+            fail DecodeError { message: "not enough bytes: {n} wanted, {self.left()} left" }
+        }
+    }
+
+    pub fn u8(mut self) -> u8 ! DecodeError {
+        try self.need(1)
+        let b = self.data[self.at]
+        self.at += 1
+        return b
+    }
+
+    pub fn u16(mut self) -> u16 ! DecodeError {
+        try self.need(2)
+        let v = u16_be(self.data, self.at)
+        self.at += 2
+        return v
+    }
+
+    pub fn i32(mut self) -> i32 ! DecodeError {
+        try self.need(4)
+        let v = u32_be(self.data, self.at)
+        self.at += 4
+        return i32.wrap(v)
+    }
+
+    pub fn i64(mut self) -> i64 ! DecodeError {
+        try self.need(8)
+        let v = i64_be(self.data, self.at)
+        self.at += 8
+        return v
+    }
+
+    pub fn varint(mut self) -> i32 ! DecodeError {
+        var out = 0
+        var shift = 0
+        loop {
+            let b = try self.u8()
+            out |= (i32(b) & 0x7F) << shift
+            if b & 0x80 == 0 {
+                return out
+            }
+            shift += 7
+            if shift >= 35 {
+                fail DecodeError { message: "VarInt too big" }
+            }
+        }
+    }
+
+    /// A length-prefixed UTF-8 string, `max` bytes at most.
+    pub fn string(mut self, max: usize) -> String ! DecodeError {
+        let n = usize.wrap(try self.varint())
+        if n > max {
+            fail DecodeError { message: "string of {n} bytes, at most {max}" }
+        }
+        try self.need(n)
+        let s = String.from_utf8(self.data[self.at..self.at + n]) else {
+            fail DecodeError { message: "not UTF-8" }
+        }
+        self.at += n
+        return s
+    }
+}
+
+/// Writes onto a list whose memory can be reused: `clear()` keeps the capacity.
+struct Writer {
+    data: List<u8>
+}
+
+impl Writer {
+    pub fn on(data: own List<u8>) -> Writer {
+        return Writer { data: data }
+    }
+
+    pub fn u8(mut self, v: u8) {
+        self.data.push(v)
+    }
+
+    pub fn i32(mut self, v: i32) {
+        put_u32_be(mut self.data, u32.wrap(v))
+    }
+
+    pub fn i64(mut self, v: i64) {
+        put_i64_be(mut self.data, v)
+    }
+
+    pub fn varint(mut self, v: i32) {
+        var u = u32.wrap(v)
+        while u >= 0x80u32 {
+            self.data.push(u8.wrap(u & 0x7Fu32) | 0x80u8)
+            u >>= 7
+        }
+        self.data.push(u8.wrap(u))
+    }
+
+    pub fn string(mut self, s: str) {
+        self.varint(i32.wrap(s.len()))
+        self.data.extend(s.to_bytes())
+    }
+}
+
+@test
+fn reads_big_endian_numbers() ! DecodeError {
+    var r = Reader.new([0x00, 0x00, 0x01, 0x00, 0xAC, 0x02, 0x03, 0x68, 0x69, 0x21])
+    assert(try r.i32() == 256)
+    assert(try r.varint() == 300)
+    assert(try r.string(16) == "hi!")
+    assert(r.left() == 0)
+}
+
+@test
+fn a_short_read_fails() {
+    var r = Reader.new([0, 0])
+    match r.i32() {
+        ok(_) => panic("should fail"),
+        err(e) => assert(e.message == "not enough bytes: 4 wanted, 2 left"),
+    }
+}
+
+@test
+fn writes_and_reuses_a_buffer() ! DecodeError {
+    var w = Writer.on([])
+    w.varint(300)
+    w.i32(-2)
+    w.string("hi")
+    w.i64(1)
+    assert(hex(w.data) == "ac02fffffffe0268690000000000000001")
+    // The same memory holds the next packet.
+    let cap = w.data.capacity()
+    w.data.clear()
+    w.varint(1)
+    assert(w.data == [1] and w.data.capacity() == cap)
+    var r = Reader.new(w.data.copy())
+    assert(try r.varint() == 1)
+}
+
+@test
+fn length_prefix_patched_in_place() {
+    // Reserve four bytes, write the body, then patch the length: no second buffer.
+    var out: List<u8> = []
+    put_u32_be(mut out, 0)
+    out.extend([1, 2, 3])
+    let body_len = u32.wrap(out.len() - 4)
+    set_u32_be(mut out, 0, body_len)
+    assert(out == [0, 0, 0, 3, 1, 2, 3])
+}
+
+@test
+fn slices_copy_so_index_instead() {
+    let packet: List<u8> = [0xCA, 0xFE, 1, 2, 3, 4]
+    let body = packet[2..]                   // a new list: copies four bytes
+    assert(body == [1, 2, 3, 4])
+    // To forward a range of an existing buffer without a copy, hand out its offsets:
+    let from = 2usize
+    var sum = 0
+    for i in from..packet.len() {
+        sum += i32(packet[i])
+    }
+    assert(sum == 10)
+}
+
+@test
+fn hex_and_text() {
+    assert(hex([0xDE, 0xAD]) == "dead")
+    assert(from_hex("dead") == some([0xDEu8, 0xADu8]))
+    let euro: List<u8> = [0xE2, 0x82, 0xAC]
+    assert(String.from_utf8(euro.copy()) == some("€"))
+    assert("€".to_bytes() == euro)
+}

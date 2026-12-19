@@ -1,0 +1,8 @@
+// expect: error: a closure's parameters are only read, so it can't be an `fn(mut List<u8>) -> usize`
+type Handler = fn(mut List<u8>) -> usize
+
+fn main() {
+    let h: Handler = |out| { out.push(1); return out.len() }
+    var buf: List<u8> = []
+    println("{h(mut buf)}")
+}

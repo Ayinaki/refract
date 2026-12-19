@@ -1,0 +1,94 @@
+// std.zlib, std.hash, std.crypto: what the protocol's compression, login digest and
+// encryption need. Every function here is safe Calx (the unsafe is inside the std).
+
+import std.bytes.{hex, from_hex}
+import std.crypto.{Cfb8, RsaKey, random_bytes}
+import std.hash.{hmac_sha256, sha1}
+import std.zlib
+import std.zlib.{Format}
+
+@test
+fn zlib_round_trip() {
+    // Packets over the compression threshold are zlib at level 6, as Java's Deflater.
+    let body: List<u8> = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_bytes()
+    let packed = zlib.compress(body, Format.Zlib, 6)
+    assert(packed.len() < body.len())
+    // The limit stops a packet that inflates past what its length prefix promised.
+    let unpacked = zlib.decompress(packed, Format.Zlib, 1024)!
+    assert(unpacked == body)
+    match zlib.decompress(packed, Format.Zlib, 10) {
+        ok(_) => panic("should fail"),
+        err(e) => assert(e == zlib.Error.TooLong),
+    }
+    match zlib.decompress([1, 2, 3], Format.Zlib, 1024) {
+        ok(_) => panic("should fail"),
+        err(_) => {},
+    }
+}
+
+/// Mojang's login digest: SHA-1, read as a signed big-endian number, in lowercase hex with a
+/// minus sign and no leading zeros. The values below are the Minecraft Wiki's own examples.
+fn server_hash(input: List<u8>) -> String {
+    var d = sha1(input)
+    let negative = d[0] >= 0x80
+    if negative {
+        var carry = true
+        var i = d.len()
+        while i > 0 {
+            i -= 1
+            d[i] = ~d[i]
+            if carry {
+                d[i] = d[i].wrapping_add(1)
+                carry = d[i] == 0
+            }
+        }
+    }
+    let text = hex(d)
+    var start = 0usize
+    while start + 1 < text.len() and text.byte_at(start) == 48 {
+        start += 1
+    }
+    return if negative { "-{text[start..]}" } else { "{text[start..]}" }
+}
+
+@test
+fn sha1_login_digest() {
+    assert(server_hash("Notch".to_bytes()) == "4ed1f46bbe04bc756bcb17c0c7ce3e4632f06a48")
+    assert(server_hash("jeb_".to_bytes()) == "-7c9d5b0044c130109a5d7b5fb5c317c02b4e28c1")
+    assert(server_hash("simon".to_bytes()) == "88e16a1019277b15d58faf0541e11910eb756f6")
+}
+
+@test
+fn hmac_sha256_known_vector() {
+    // RFC 4231, test case 2.
+    let mac = hmac_sha256("Jefe".to_bytes(), "what do ya want for nothing?".to_bytes())
+    assert(hex(mac) == "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843")
+}
+
+@test
+fn aes_cfb8_is_a_stream() {
+    // The shared secret is both key and IV, one cipher per direction, as vanilla does it.
+    let secret = from_hex("000102030405060708090a0b0c0d0e0f")!
+    var enc = Cfb8.new(secret, secret)
+    var dec = Cfb8.new(secret, secret)
+    var a: List<u8> = [1, 2, 3, 4, 5]
+    var b: List<u8> = [6, 7]
+    enc.encrypt(mut a)                 // in place
+    enc.encrypt(mut b)                 // carries on from the last call
+    assert(a != [1, 2, 3, 4, 5])
+    dec.decrypt(mut a)
+    dec.decrypt(mut b)
+    assert(a == [1, 2, 3, 4, 5] and b == [6, 7])
+}
+
+@test
+fn rsa_key_exchange_as_in_login() {
+    // The server's 1024-bit key; the client encrypts the shared secret to its public key.
+    let server = RsaKey.generate(1024)
+    assert(server.public_der().len() == 162)        // what the encryption request carries
+    let secret = random_bytes(16)
+    let sent = server.public_key().encrypt(secret)!
+    assert(sent.len() == 128)
+    assert(server.decrypt(sent)! == secret)
+    assert(server.decrypt([1, 2, 3]) == none)       // bad input is none, not a panic
+}

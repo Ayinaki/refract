@@ -1,0 +1,10 @@
+// expect: error: a closure reads what it captures where it is, so it can't change `n` unless it's passed to a parameter with an `FnMut` bound; change a copy in its body, or use a `for` loop
+fn apply(f: Fn(i32) -> i32, x: i32) -> i32 {
+    return f(x)
+}
+
+fn main() {
+    var n = 1
+    _ = apply(|x| { n = 2; x }, 1)
+    println("{n}")
+}

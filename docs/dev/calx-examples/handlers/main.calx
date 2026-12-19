@@ -1,0 +1,36 @@
+import table.{Ctx, Handler, Table}
+
+struct Echo {}
+
+impl Handler for Echo {
+    fn run(ctx: mut Ctx) ! String {
+        let data = ctx.input.copy()
+        ctx.output.extend(data)
+    }
+}
+
+struct Reject {}
+
+impl Handler for Reject {
+    fn run(ctx: mut Ctx) ! String {
+        fail "rejected {ctx.input.len()} bytes"
+    }
+}
+
+@test
+fn handlers_of_different_types_in_one_table() {
+    var t = Table.new()
+    t.add<Echo>("copy")
+    t.add<Reject>("reject")
+    var ctx = Ctx { input: [1, 2], output: [] }
+    t.dispatch("copy", mut ctx)!
+    assert(ctx.output == [1, 2])
+    match t.dispatch("reject", mut ctx) {
+        ok => panic("should fail"),
+        err(e) => assert(e == "rejected 2 bytes"),
+    }
+    match t.dispatch("missing", mut ctx) {
+        ok => panic("should fail"),
+        err(e) => assert(e == "no handler named missing"),
+    }
+}

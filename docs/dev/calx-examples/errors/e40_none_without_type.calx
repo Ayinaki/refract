@@ -1,0 +1,5 @@
+// expect: error: can't tell what kind of optional `none` is; give it a type, such as `let x: i32? = none`
+fn main() {
+    let d = none
+    println("{d}")
+}

@@ -1,0 +1,7 @@
+// expect: error: comparing with NaN is always true; use `.is_nan()`
+fn main() {
+    let x = 1.0
+    if x != f64.NAN {
+        println("nan")
+    }
+}

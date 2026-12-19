@@ -1,0 +1,5 @@
+// expect: error: `Result` isn't `pub`, so a `pub` type alias can't name it
+pub type Handler = fn(i32) -> i32 ! String
+
+fn main() {
+}

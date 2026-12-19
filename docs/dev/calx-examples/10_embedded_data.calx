@@ -1,0 +1,69 @@
+// Section 10: large constant data. `embed` reads a file while the program is built.
+// The path is from the folder of the module that writes it, not the working directory,
+// so these tests pass from anywhere.
+
+const BYTES: [u8; 16] = embed("10_table.bin")
+// The same file as eight little-endian u16 values, or four u32 values.
+const WORDS: [u16; 8] = embed("10_table.bin")
+const LONGS: [u32; 4] = embed("10_table.bin")
+
+// A table written in the source: any number, tuple or struct of constants.
+const NAMES: [str; 3] = ["stone", "dirt", "grass"]
+const PAIRS: [(i32, str); 2] = [(1, "one"), (2, "two")]
+const NOWHERE: (i32, i32) = (i32.MIN, i32.MIN)
+
+struct Version {
+    protocol: i32
+    name: str
+}
+
+const VERSIONS: [Version; 2] = [Version { protocol: 47, name: "1.8.9" }, Version { protocol: 767, name: "1.21" }]
+
+@test
+fn embedded_bytes_are_an_array_constant() {
+    assert(BYTES.len() == 16)
+    assert(BYTES[5] == 15)
+    var sum = 0
+    for i in 0usize..BYTES.len() {
+        sum += i32(BYTES[i])
+    }
+    assert(sum == 360)
+}
+
+@test
+fn wider_elements_are_little_endian() {
+    assert(WORDS[0] == 0x0300u16)           // bytes 0 and 3: 0x00, 0x03
+    assert(LONGS[0] == 0x09060300u32)
+}
+
+@test
+fn a_constant_cannot_be_copied_into_a_constant_but_a_list_can() {
+    // `const COPY: [u8; 16] = BYTES` would not compile: embedded bytes are known only at link time.
+    var table: List<u8> = []
+    table.extend(BYTES)
+    assert(table.len() == 16 and table[15] == 45)
+}
+
+@test
+fn source_tables() {
+    assert(NAMES[2] == "grass" and PAIRS[1].1 == "two" and NOWHERE.0 == i32.MIN)
+    assert(VERSIONS[1].protocol == 767 and VERSIONS[0].name == "1.8.9")
+}
+
+// Text parsed at start-up compiles fast too, and is easy to diff. Do it once, not per use.
+const CSV: str = "47,1.8.9\n767,1.21\n"
+
+fn parse_csv() -> List<(i32, String)> {
+    var out: List<(i32, String)> = []
+    for line in CSV.lines() {
+        let parts = line.split(",")
+        out.push((i32.parse(parts[0]) ?? -1, parts[1].copy()))
+    }
+    return out
+}
+
+@test
+fn text_constants_parse_once() {
+    let rows = parse_csv()
+    assert(rows.len() == 2 and rows[1].0 == 767 and rows[1].1 == "1.21")
+}

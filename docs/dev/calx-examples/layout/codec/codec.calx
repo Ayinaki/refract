@@ -1,0 +1,19 @@
+/// The package root. In `codec`'s own files this module is `codec`; an app that depends on the
+/// package imports it as `codec` too, and `steps/s001_002.calx` as `codec.steps.s001_002`.
+module codec
+
+import varint.{encode}
+
+pub const VERSION: str = "0.1.0"
+
+/// A public item the app can use. `encode` came from a sibling module, by its own short name.
+pub fn framed(body: List<u8>) -> List<u8> {
+    var out = encode(i32.wrap(body.len()))
+    out.extend(body)
+    return out
+}
+
+@test
+fn frames_a_body() {
+    assert(framed([7, 8]) == [2, 7, 8])
+}

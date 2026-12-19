@@ -1,0 +1,6 @@
+// expect: error: a shift next to `+` or `-` needs parentheses to show which goes first
+fn main() {
+    let n = 3
+    let y = 1 << n - 1
+    println("{y}")
+}

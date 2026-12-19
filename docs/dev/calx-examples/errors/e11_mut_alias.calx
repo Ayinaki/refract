@@ -1,0 +1,16 @@
+// expect: error: `p` is passed as `mut`, so it can't be used again in the same call
+struct Pair {
+    a: i32
+    b: i32
+}
+
+fn copy_into(to: mut Pair, from: Pair) {
+    to.a = from.a
+    to.b = from.b
+}
+
+fn main() {
+    var p = Pair { a: 1, b: 2 }
+    copy_into(mut p, p)
+    println("{p.a}")
+}

@@ -1,0 +1,13 @@
+// expect: error: `s` is moved here on every pass through the loop, so the next pass can't use it; move a copy with `s.copy()`, or give it a new value before the loop comes around
+fn consume(s: own String) -> usize {
+    return s.len()
+}
+
+fn main() {
+    let s = String("abc")
+    var total = 0usize
+    for _ in 0..2 {
+        total += consume(s)
+    }
+    println("{total}")
+}

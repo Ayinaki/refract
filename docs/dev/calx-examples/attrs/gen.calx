@@ -1,0 +1,35 @@
+import std.meta.{Generated, StructDecl}
+
+/// `@encode` gives a struct `fn encode(self, out: mut List<u8>)`: each field in order, `u8` as one
+/// byte, `i32` as four bytes big-endian, and an `i32` marked `@varint` as a VarInt. This is the
+/// shape of Calcite's `@wire` (`src/protocol/codegen.calx`) in thirty lines. The names given to
+/// `@attribute` are the field attributes it accepts; any other one is an error at the use.
+@attribute("varint")
+pub fn encode(decl: StructDecl) -> Generated ! String {
+    var body = String()
+    for f in decl.fields {
+        var is_varint = false
+        for a in f.attributes {
+            if a.name == "varint" {
+                is_varint = true
+            }
+        }
+        if f.ty.text == "u8" {
+            body.push_str("        out.push(self.{f.name})\n")
+        } else if f.ty.text == "i32" and is_varint {
+            body.push_str("        put_varint(mut out, self.{f.name})\n")
+        } else if f.ty.text == "i32" {
+            body.push_str("        put_u32_be(mut out, u32.wrap(self.{f.name}))\n")
+        } else {
+            fail "@encode on {decl.name}: field `{f.name}` is a `{f.ty.text}`; it takes u8 and i32"
+        }
+    }
+    var g = Generated.new()
+    g.add(#"
+        impl #{decl.name} {
+            pub fn encode(self, out: mut List<u8>) {
+        #{body}    }
+        }
+        "#)
+    return g
+}

@@ -1,0 +1,15 @@
+// expect: error: `ctx` is changed by `extend`, so it can't be what's added; add a copy
+struct Ctx {
+    input: List<u8>
+    output: List<u8>
+}
+
+fn echo(ctx: mut Ctx) {
+    ctx.output.extend(ctx.input.copy())
+}
+
+fn main() {
+    var c = Ctx { input: [1], output: [] }
+    echo(mut c)
+    println("{c.output}")
+}

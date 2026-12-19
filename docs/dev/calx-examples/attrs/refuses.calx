@@ -1,0 +1,12 @@
+// expect: error: @encode on Bad: field `name` is a `String`; it takes u8 and i32
+// An attribute that fails with a message makes that message the error at its use.
+import gen.{encode}
+
+@encode
+struct Bad {
+    name: String
+    n: i32
+}
+
+fn main() {
+}

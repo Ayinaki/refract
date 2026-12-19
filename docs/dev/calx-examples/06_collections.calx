@@ -1,0 +1,151 @@
+// Section 6: collections.
+
+struct Mob {
+    name: String
+    hp: i32
+}
+
+@test
+fn list_basics() {
+    var xs: List<i32> = [3, 1, 4]
+    xs.push(1)
+    xs[0] = 2
+    assert(xs == [2, 1, 4, 1])
+    xs.sort()
+    assert(xs == [1, 1, 2, 4])
+    assert(xs[1..3] == [1, 2])              // a slice is a new list of copies
+    assert(xs.pop() == some(4))
+    xs.insert(0, 9)
+    assert(xs.remove(0) == 9)
+    xs.swap(0, 2)
+    assert(xs == [2, 1, 1])
+    xs.retain(|x| x != 1)
+    assert(xs == [2])
+    assert([5, 6, 7].sum() == 18)
+    assert([5, 6, 7].max() == some(7))
+}
+
+@test
+fn sort_by_a_key_is_stable() {
+    var team: List<Mob> = [Mob { name: "a", hp: 3 }, Mob { name: "b", hp: 9 }, Mob { name: "c", hp: 3 }]
+    team.sort_by_key(|m| m.hp)
+    assert(team[0].name == "a" and team[1].name == "c" and team[2].name == "b")
+    var fs: List<f64> = [2.5, -1.0, 0.0]
+    fs.sort_by(|a, b| a.total_cmp(b))     // floats have no `Order`, so no `sort()`
+    assert(fs == [-1.0, 0.0, 2.5])
+}
+
+@test
+fn map_and_set() {
+    var counts = Map<String, i32>()
+    for word in ["stone", "dirt", "stone"] {
+        if let n = mut counts.find(word) {
+            n += 1
+        } else {
+            counts.insert(String(word), 1)
+        }
+    }
+    assert(counts["stone"] == 2 and counts["dirt"] == 1 and counts.len() == 2)
+    assert(counts.get("air") == none)
+    assert(counts.remove("dirt") == some(1))
+    var seen = Set<i32>()
+    seen.insert(3)
+    seen.insert(3)
+    assert(seen.len() == 1 and seen.contains(3))
+}
+
+// Map and Set iterate in an order that depends on the keys and the history of the table.
+// Anything that reaches the wire must not depend on it: sort, or use a Linked or Sorted table.
+@test
+fn plain_maps_have_no_insertion_order() {
+    var set = Set<String>()
+    for name in ["stone", "dirt", "grass", "sand"] {
+        set.insert(String(name))
+    }
+    assert("{set}" == #"{dirt, sand, stone, grass}"#)
+}
+
+@test
+fn linked_map_keeps_insertion_order() {
+    var blocks = LinkedMap<String, i32>()
+    for w in ["stone", "dirt", "grass"] {
+        blocks.insert(String(w), i32.wrap(w.len()))
+    }
+    blocks.insert(String("dirt"), 40)           // keeps its place
+    _ = blocks.remove("stone")
+    blocks.insert(String("stone"), 50)          // a removed key goes last
+    assert("{blocks}" == #"{dirt: 40, grass: 5, stone: 50}"#)
+}
+
+@test
+fn sorted_map_keeps_key_order() {
+    var layers = SortedMap<i32, String>()
+    for (y, block) in [(64, "grass"), (-60, "bedrock"), (12, "stone")] {
+        layers.insert(y, String(block))
+    }
+    assert("{layers}" == #"{-60: bedrock, 12: stone, 64: grass}"#)
+    assert(layers.floor(50) == some(12))
+    assert(layers.first() == some(-60))
+    var n = 0
+    for (_, _) in layers.range(0..100) {
+        n += 1
+    }
+    assert(n == 2)
+}
+
+@test
+fn slot_map_handles_go_stale() {
+    var mobs = SlotMap<Mob>()
+    let zombie = mobs.insert(Mob { name: "zombie", hp: 20 })
+    let creeper = mobs.insert(Mob { name: "creeper", hp: 20 })
+    mobs[zombie].hp -= 5
+    assert(mobs[zombie].hp == 15)
+    _ = mobs.remove(zombie)
+    let skeleton = mobs.insert(Mob { name: "skeleton", hp: 20 })
+    assert(not mobs.contains(zombie))         // the skeleton took the slot, the handle is stale
+    assert(mobs.contains(skeleton) and mobs[creeper].name == "creeper")
+}
+
+@test
+fn deque_is_a_queue() {
+    var d = Deque<i32>()
+    d.push_last(2)
+    d.push_last(3)
+    d.push_first(1)
+    assert(d.pop_first() == some(1) and d.pop_last() == some(3) and d.len() == 1)
+    var queue = Deque<String>()
+    queue.push_last("stone")
+    var seen: List<String> = []
+    while let block = queue.pop_first() {
+        if block == "stone" {
+            queue.push_last("gravel")
+        }
+        seen.push(block)
+    }
+    assert(seen == ["stone", "gravel"])
+}
+
+// Mutating while iterating: collect, then apply; or index; or `for x in mut`.
+@test
+fn removing_while_iterating() {
+    var xs: List<i32> = [1, 2, 3, 4, 5, 6]
+    xs.retain(|x| x % 2 == 0)
+    assert(xs == [2, 4, 6])
+    var counts = Map<i32, i32>()
+    counts.insert(1, 10)
+    counts.insert(2, 20)
+    for v in mut counts.values() {
+        v += 1
+    }
+    assert(counts[1] == 11 and counts[2] == 21)
+    var dead: List<i32> = []
+    for (k, v) in counts {
+        if v > 15 {
+            dead.push(k)
+        }
+    }
+    for k in dead {
+        _ = counts.remove(k)
+    }
+    assert(counts.len() == 1)
+}

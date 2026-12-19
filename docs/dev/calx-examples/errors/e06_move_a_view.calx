@@ -1,0 +1,13 @@
+// expect: error: can't move `p.body` out of `p`, a view of the caller's value; move a copy with `p.body.copy()`
+struct Packet {
+    body: List<u8>
+}
+
+fn keep(p: Packet) -> List<u8> {
+    return p.body
+}
+
+fn main() {
+    let p = Packet { body: [1, 2] }
+    println("{keep(p)}")
+}

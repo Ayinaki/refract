@@ -28,8 +28,10 @@ Calx is a new language. You have not seen it before, so do not guess its syntax.
   protocol codec is written in Calx.
 - `calx check <file>` after every change. `calx test <file>` runs that file's `@test` functions.
   `calx fmt <folder>` before you commit.
-- If `docs/dev/CALX.md` exists, read it first. It is a field guide written for this project. If
-  you learn something that would have saved you time, add it there.
+- Read [CALX.md](CALX.md) first: the field guide to Calx for this project, with the compiler's errors,
+  how tests are run and the traps earlier workers hit. Every sample in it is compiled; `sh
+  docs/dev/calx-examples/check.sh` runs them. If you learn something that would have saved you time,
+  add it there.
 - The toolchain is `calx 0.1.0-nightly.202612171854`. Do not run `calx update`.
 
 ## Rules

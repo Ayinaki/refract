@@ -1,0 +1,39 @@
+/// A handler table that works across modules. A `fn(...) ! E` value can't appear in a `pub`
+/// signature (`calx check` says `Result isn't pub`), so the public contract is an interface with
+/// a static method, and the function values stay in private fields of this module.
+module table
+
+pub struct Ctx {
+    pub input: List<u8>
+    pub output: List<u8>
+}
+
+/// One handler is one type. `run` has no `self`: the type is only a name for the behaviour.
+pub interface Handler {
+    fn run(ctx: mut Ctx) ! String
+}
+
+pub struct Table {
+    names: List<String>
+    runs: List<fn(mut Ctx) ! String>
+}
+
+impl Table {
+    pub fn new() -> Table {
+        return Table { names: [], runs: [] }
+    }
+
+    /// `H.run` names the static method as a function value.
+    pub fn add<H: Handler>(mut self, name: str) {
+        self.names.push(String(name))
+        self.runs.push(H.run)
+    }
+
+    pub fn dispatch(self, name: str, ctx: mut Ctx) ! String {
+        let i = self.names.position(|n| n == name) else {
+            fail "no handler named {name}"
+        }
+        let f = self.runs[i]
+        try f(mut ctx)
+    }
+}

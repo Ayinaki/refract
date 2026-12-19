@@ -1,0 +1,166 @@
+// Section 14: performance. `calx run 14_performance.calx` prints a time for each variant of
+// the same work; add `--release` for the optimised build. The tests check that the variants
+// agree, so the guide's advice is also correct, not just fast.
+
+import std.bytes.{put_u32_be}
+import std.time.{Instant}
+
+const PACKET_LEN: usize = 1024
+
+fn packet() -> List<u8> {
+    var p: List<u8> = []
+    for i in 0..PACKET_LEN {
+        p.push(u8.wrap(i))
+    }
+    return p
+}
+
+/// Sum of the body, which starts at byte 2. `packet[2..]` makes a new list of copies.
+fn sum_slice(p: List<u8>) -> i64 {
+    var total = 0i64
+    for b in p[2..] {
+        total += i64(b)
+    }
+    return total
+}
+
+/// The same with an index, which copies nothing. It is not the faster one here (see the numbers in
+/// the guide): a bounds-checked index loop loses to `for b in list`, which is why you measure.
+fn sum_index(p: List<u8>) -> i64 {
+    var total = 0i64
+    for i in 2usize..p.len() {
+        total += i64(p[i])
+    }
+    return total
+}
+
+/// A new list per packet: one allocation, a few regrowths, one free.
+fn frame_fresh(body: List<u8>) -> usize {
+    var out: List<u8> = []
+    put_u32_be(mut out, u32.wrap(body.len()))
+    out.extend(body)
+    return out.len()
+}
+
+/// A buffer that lives longer than the packet: `clear` keeps its memory.
+fn frame_reused(out: mut List<u8>, body: List<u8>) -> usize {
+    out.clear()
+    put_u32_be(mut out, u32.wrap(body.len()))
+    out.extend(body)
+    return out.len()
+}
+
+/// Scratch lists from an arena: memory from one chunk, freed by `reset`.
+fn scratch_arena(a: mut Arena, n: i32) -> i64 {
+    a.reset()
+    var xs = a.list<i32>()
+    for i in 0..n {
+        xs.push(i)
+    }
+    var sum = 0i64
+    for x in xs {
+        sum += i64(x)
+    }
+    return sum
+}
+
+fn scratch_list(n: i32) -> i64 {
+    var xs: List<i32> = []
+    for i in 0..n {
+        xs.push(i)
+    }
+    var sum = 0i64
+    for x in xs {
+        sum += i64(x)
+    }
+    return sum
+}
+
+/// `"{a}{b}"` allocates a String each time; `push_str` onto one that is kept does not.
+fn label_interpolated(i: i32) -> usize {
+    let s = "id:{i}:{i}"
+    return s.len()
+}
+
+fn label_reused(buf: mut String, i: i32) -> usize {
+    buf.clear()
+    buf.push_str("id:")
+    buf.push_str("{i}")
+    return buf.len()
+}
+
+@test
+fn the_variants_agree() {
+    let p = packet()
+    assert(sum_slice(p) == sum_index(p))
+    var buf: List<u8> = []
+    assert(frame_fresh(p) == frame_reused(mut buf, p))
+    assert(frame_reused(mut buf, p) == 4 + PACKET_LEN)         // the second call starts clean
+    var a = Arena()
+    assert(scratch_arena(mut a, 1000) == scratch_list(1000))
+    assert(scratch_arena(mut a, 1000) == scratch_list(1000))   // reset made it reusable
+    var s = String()
+    assert(label_reused(mut s, 42) == 5 and label_interpolated(42) == 8)
+}
+
+fn ms(t0: Instant) -> u64 {
+    return unsafe { Instant.now() }.nanos_since(t0) / 1000000
+}
+
+fn main() {
+    let p = packet()
+    let rounds = 200000
+    var check = 0i64
+
+    var t = unsafe { Instant.now() }
+    for _ in 0..rounds {
+        check += sum_slice(p)
+    }
+    println("slice copy per packet:   {ms(t)} ms")
+
+    t = unsafe { Instant.now() }
+    for _ in 0..rounds {
+        check += sum_index(p)
+    }
+    println("index, no copy:          {ms(t)} ms")
+
+    t = unsafe { Instant.now() }
+    for _ in 0..rounds {
+        check += i64.wrap(frame_fresh(p))
+    }
+    println("fresh buffer per frame:  {ms(t)} ms")
+
+    t = unsafe { Instant.now() }
+    var buf: List<u8> = []
+    for _ in 0..rounds {
+        check += i64.wrap(frame_reused(mut buf, p))
+    }
+    println("reused buffer:           {ms(t)} ms")
+
+    t = unsafe { Instant.now() }
+    for _ in 0..rounds {
+        check += scratch_list(100)
+    }
+    println("scratch List:            {ms(t)} ms")
+
+    t = unsafe { Instant.now() }
+    var a = Arena()
+    for _ in 0..rounds {
+        check += scratch_arena(mut a, 100)
+    }
+    println("scratch Arena:           {ms(t)} ms")
+
+    t = unsafe { Instant.now() }
+    for i in 0..rounds * 5 {
+        check += i64.wrap(label_interpolated(i))
+    }
+    println("interpolated String:     {ms(t)} ms")
+
+    t = unsafe { Instant.now() }
+    var s = String()
+    for i in 0..rounds * 5 {
+        check += i64.wrap(label_reused(mut s, i))
+    }
+    println("reused String:           {ms(t)} ms")
+    println("checksum {check}")
+}

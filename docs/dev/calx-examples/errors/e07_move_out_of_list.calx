@@ -1,0 +1,6 @@
+// expect: error: can't move an element out of `names`; take it out with `remove` or `swap_remove`, or move a copy with `.copy()`
+fn main() {
+    let names: List<String> = ["a", "b"]
+    let first = names[0]
+    println("{first}")
+}

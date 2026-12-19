@@ -1,0 +1,14 @@
+import codec.{framed, VERSION}
+import codec.steps.s001_002
+import net.listener
+
+fn main() {
+    println("codec {VERSION}: {framed([1, 2, 3])} {s001_002.length_prefix(300)} {listener.port()}")
+}
+
+@test
+fn app_sees_the_package() {
+    assert(framed([9]) == [1, 9])
+    assert(s001_002.length_prefix(1) == [1])
+    assert(listener.port() == 25570)
+}

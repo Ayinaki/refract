@@ -1,0 +1,18 @@
+// expect: error: `grow` doesn't match `Grow`, which declares it as `fn grow(self, by: f64) -> f64`
+interface Grow {
+    fn grow(self, by: f64) -> f64
+}
+
+struct Tree {
+    height: f64
+}
+
+impl Grow for Tree {
+    fn grow(self, amount: f64) -> f64 {
+        return self.height + amount
+    }
+}
+
+fn main() {
+    println("{Tree { height: 1.0 }.grow(2.0)}")
+}

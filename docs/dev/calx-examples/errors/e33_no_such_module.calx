@@ -1,0 +1,6 @@
+// expect: error: there's no module `util`
+import util
+
+fn main() {
+    println("{util.x()}")
+}

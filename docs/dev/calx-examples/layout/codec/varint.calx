@@ -1,0 +1,24 @@
+// A file at the package root needs no `module` line; its name is the file name.
+
+/// A VarInt, the way the protocol writes it.
+pub fn encode(value: i32) -> List<u8> {
+    var out: List<u8> = []
+    var u = u32.wrap(value)
+    while u >= 0x80u32 {
+        out.push(u8.wrap(u & 0x7Fu32) | 0x80u8)
+        u >>= 7
+    }
+    out.push(u8.wrap(u))
+    return out
+}
+
+@test
+fn small_values_are_one_byte() {
+    assert(encode(0) == [0])
+    assert(encode(127) == [127])
+}
+
+@test
+fn two_hundred_needs_two_bytes() {
+    assert(encode(300) == [0xAC, 0x02])
+}

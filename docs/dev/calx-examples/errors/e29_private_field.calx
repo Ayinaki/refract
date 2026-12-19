@@ -1,0 +1,7 @@
+// expect: error: field `cents` of `Account` is private to `support_account`
+import support_account.{Account}
+
+fn main() {
+    let a = Account.open()
+    println("{a.cents}")
+}

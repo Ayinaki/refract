@@ -1,0 +1,4 @@
+// expect: error: write `panic(...)` for an assertion that always fails
+fn main() {
+    assert(false, "unreachable")
+}

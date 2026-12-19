@@ -1,0 +1,5 @@
+// expect: error: `s` is a `String?`, which has no method `len`; for `String.len`, take the value out first: `s ?? String()`, `let s = ... else { ... }` or `s?.len()`
+fn main() {
+    let s: String? = some(String("abc"))
+    println("{s.len()}")
+}

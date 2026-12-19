@@ -1,0 +1,6 @@
+// expect: error: `hex` is imported but never used
+import std.bytes.{hex}
+
+fn main() {
+    println("x")
+}

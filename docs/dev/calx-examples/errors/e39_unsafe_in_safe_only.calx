@@ -1,0 +1,7 @@
+// expect: error: `unsafe` isn't allowed in `--safe-only` builds; pass `--allow-unsafe` for a trusted plugin, or `--allow-unsafe-module e39_unsafe_in_safe_only` if this module is SDK ABI glue
+// flags: --safe-only
+fn main() {
+    let xs: List<u8> = [1, 2]
+    let b = unsafe { xs.as_ptr().read() }
+    println("{b}")
+}

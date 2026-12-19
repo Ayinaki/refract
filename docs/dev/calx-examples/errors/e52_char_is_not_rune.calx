@@ -1,0 +1,7 @@
+// expect: error: expected `rune`, found `char`; a `char` may not be a valid rune
+fn main() {
+    let c: char = 'a'
+    var s = String()
+    s.push(c)
+    println("{s}")
+}

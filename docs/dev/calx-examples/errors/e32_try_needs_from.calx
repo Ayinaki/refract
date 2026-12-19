@@ -1,0 +1,20 @@
+// expect: error: `try` passes the error up, but this call fails with an `IoError` and `packet` fails with a `NetError`; to convert one to the other, implement `From<IoError>` for `NetError`
+enum IoError {
+    Closed
+}
+
+enum NetError {
+    Timeout
+}
+
+fn read() -> i32 ! IoError {
+    fail IoError.Closed
+}
+
+fn packet() -> i32 ! NetError {
+    return try read()
+}
+
+fn main() {
+    println("{packet()!}")
+}

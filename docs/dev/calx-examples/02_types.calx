@@ -1,0 +1,161 @@
+// Section 2: the type system. Every block the guide quotes is a test in this file.
+
+@test
+fn integers_wrap() {
+    let big = i32.MAX
+    assert(big + 1 == i32.MIN)
+    let byte: u8 = 250
+    assert(byte + 10 == 4)
+    assert(200u8.wrapping_add(100u8) == 44)
+    let zero: u32 = 0
+    assert(zero - 1 == u32.MAX)
+    // Division truncates toward zero; floor_div and floor_mod are Java's.
+    assert(-7 / 2 == -3)
+    assert((-7).floor_div(2) == -4)
+    assert((-7).floor_mod(2) == 1)
+}
+
+@test
+fn shifts_are_masked_like_java() {
+    let n = 33
+    assert(1 << n == 2)
+    assert(-16 >> 2 == -4)
+    assert(-16 >>> 28 == 15)
+}
+
+@test
+fn exact_and_lossy_conversions() {
+    let small: i32 = -5
+    let big: i64 = 5000000000
+    // T(x) compiles only when every value of x's type fits.
+    assert(i64(small) == -5)
+    assert(f64(small) == -5.0)
+    // Everything else is named.
+    assert(i32.wrap(big) == 705032704)
+    assert(u8.wrap(small) == 251)
+    assert(i32.saturate(3.99) == 3)
+    assert(i32.saturate(f64.NAN) == 0)
+    assert(i64.round(2.5) == 3)
+    assert(u8.try_from(300) == none)
+    assert(u8.try_from(255) == some(255u8))
+    // A negative i32 as the unsigned number the wire carries:
+    assert(u32.wrap(-1) == 0xFFFFFFFFu32)
+}
+
+@test
+fn usize_indexes() {
+    let xs = [10, 20, 30]
+    let i: i32 = 2
+    assert(xs[usize.wrap(i)] == 30)
+    let n: u32 = 1
+    assert(xs[usize(n)] == 20)
+}
+
+@test
+fn floats_follow_ieee() {
+    assert(0.1 + 0.2 != 0.3)
+    assert(f64.NAN.is_nan())
+    assert("{1.0}" == "1.0")
+    assert("{f32.MAX}" == "3.4028235E38")
+    let bits = (1.5f32).to_bits()
+    assert(bits == 0x3FC00000u32)
+    assert(f32.from_bits(bits) == 1.5f32)
+}
+
+@test
+fn str_and_string() {
+    let view: str = "stone"
+    var owned = String("dirt")
+    owned.push_str("!")
+    assert(owned == "dirt!")
+    assert(view.len() == 5)
+    // A str literal becomes a String where one is wanted, for free.
+    let kept: String = "kept"
+    assert(kept == "kept" and view[..4] == "ston")
+    let name = "id:{view}"
+    assert(name == "id:stone")
+}
+
+@test
+fn arrays_have_a_fixed_length() {
+    var grid: [i32; 4] = [0; 4]
+    grid[1] = 5
+    assert(grid.len() == 4)
+    assert(grid == [0, 5, 0, 0])
+    let both = [3, 1, 2].map(|x| x * 2)
+    assert(both == [6, 2, 4])
+    let as_list = both.to_list()
+    assert(as_list.len() == 3)
+}
+
+@test
+fn tuples_destructure() {
+    let (a, b) = (1, "two")
+    assert(a == 1 and b == "two")
+    var pair = (7, 8)
+    pair.0 += 1
+    assert(pair == (8, 8))
+}
+
+struct Settings {
+    distance: i32 = 10
+    hardcore: bool = false
+    spawn: (i32, i32) = (0, 64)
+}
+
+@test
+fn struct_defaults() {
+    let a = Settings()
+    let b = Settings { hardcore: true }
+    assert(a.distance == 10 and not a.hardcore and a.spawn.1 == 64)
+    assert(b.hardcore)
+    assert(a != b)
+}
+
+enum Shape {
+    Circle(f64)
+    Rect { w: f64, h: f64 }
+    Empty
+}
+
+fn area(s: Shape) -> f64 {
+    return match s {
+        Circle(r) => 3.0 * r * r,
+        Rect { w, h } => w * h,
+        Empty => 0.0,
+    }
+}
+
+@test
+fn enums_carry_data() {
+    assert(area(Shape.Circle(2.0)) == 12.0)
+    assert(area(Shape.Rect { w: 2.0, h: 3.0 }) == 6.0)
+    assert(area(Shape.Empty) == 0.0)
+}
+
+/// A wire enum: a representation, and values for the variants.
+enum Intent: u8 {
+    Status = 1
+    Login = 2
+    Transfer = 3
+}
+
+@test
+fn enums_with_a_representation() {
+    assert(u8(Intent.Login) == 2)
+    assert(Intent.try_from(3u8) == some(Intent.Transfer))
+    assert(Intent.try_from(9u8) == none)
+}
+
+type Pos = (i32, i32, i32)
+type Names<T> = List<T>
+
+@test
+fn aliases_are_the_same_type() {
+    let p: Pos = (1, 2, 3)
+    let (x, _, z) = p
+    assert(x + z == 4)
+    var n: Names<String> = []
+    n.push("a")
+    assert(n.len() == 1)
+}

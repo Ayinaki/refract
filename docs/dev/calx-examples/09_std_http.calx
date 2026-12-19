@@ -1,0 +1,27 @@
+// std.http: HTTPS on the system's own TLS client. This test needs network access.
+// `fetch` waits for the answer, which suits a tool or a login check; a server that must not
+// stall its loop starts a `get` and polls `done()` between ticks.
+
+import std.http.{Header, fetch, get}
+import std.json.{parse}
+
+@test
+fn https_get_with_fetch() ! Error {
+    let resp = try fetch("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")
+    assert(resp.status == 200)
+    let manifest = try parse(String.from_utf8(resp.body) ?? String())
+    assert(manifest.pointer("/latest/release") != none)
+}
+
+@test
+fn https_get_without_waiting() {
+    let accept = Header { name: "Accept", value: "application/json" }
+    var r = get("https://api.minecraftservices.com/publickeys", [accept], 5000, 1048576)
+    while not r.done() {
+        // a server would run its tick here
+    }
+    match r.wait() {
+        ok(resp) => assert(resp.status == 200),
+        err(e) => panic("request failed: {e}"),
+    }
+}

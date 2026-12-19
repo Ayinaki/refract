@@ -1,0 +1,10 @@
+// expect: error: `Point` can't be a key of a map or a set, since it has no `Hash`, since it holds `f64`, and floats have no `Hash`, since `NaN` isn't equal to itself
+struct Point {
+    x: f64
+    y: f64
+}
+
+fn main() {
+    let seen = Set<Point>()
+    println("{seen.len()}")
+}

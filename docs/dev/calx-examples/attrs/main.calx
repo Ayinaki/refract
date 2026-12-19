@@ -1,0 +1,27 @@
+import gen.{encode}
+import std.bytes.{hex, put_u32_be}
+
+/// What the generated code calls. It is imported where the attribute is used.
+fn put_varint(out: mut List<u8>, v: i32) {
+    var u = u32.wrap(v)
+    while u >= 0x80u32 {
+        out.push(u8.wrap(u & 0x7Fu32) | 0x80u8)
+        u >>= 7
+    }
+    out.push(u8.wrap(u))
+}
+
+@encode
+struct Move {
+    @varint
+    entity: i32
+    flags: u8
+    x: i32
+}
+
+@test
+fn the_attribute_writes_the_method() {
+    var out: List<u8> = []
+    Move { entity: 300, flags: 1, x: -2 }.encode(mut out)
+    assert(hex(out) == "ac0201fffffffe")
+}

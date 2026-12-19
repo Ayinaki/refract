@@ -1,0 +1,15 @@
+// expect: error: `try` passes the error up, but `run` can't fail; handle the error with `match`, or declare `! String` on `run`
+fn parse(n: i32) -> i32 ! String {
+    if n < 0 {
+        fail "negative"
+    }
+    return n
+}
+
+fn run() -> i32 {
+    return try parse(1)
+}
+
+fn main() {
+    println("{run()}")
+}

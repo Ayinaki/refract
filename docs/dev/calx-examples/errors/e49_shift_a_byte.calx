@@ -1,0 +1,5 @@
+// expect: error: shifts work on i32, i64, u32, u64 and usize; convert the `u8` first, as Java does
+fn main() {
+    let flags: u8 = 3
+    println("{flags << 1}")
+}

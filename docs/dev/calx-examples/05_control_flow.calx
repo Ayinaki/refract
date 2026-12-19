@@ -1,0 +1,151 @@
+// Section 5: control flow, match, patterns, closures and their limits.
+
+enum Event {
+    Join(str)
+    Move { dx: i32, dz: i32 }
+    Leave
+}
+
+fn describe(e: Event) -> str {
+    return match e {
+        Join(name) => name,
+        Move { dx: 0, dz: 0 } => "stand",
+        Move { dx, dz } if dx == dz => "diagonal",
+        Move { .. } => "move",
+        Leave => "leave",
+    }
+}
+
+@test
+fn match_with_guards() {
+    assert(describe(Event.Join("Alex")) == "Alex")
+    assert(describe(Event.Move { dx: 0, dz: 0 }) == "stand")
+    assert(describe(Event.Move { dx: 2, dz: 2 }) == "diagonal")
+    assert(describe(Event.Move { dx: 1, dz: 2 }) == "move")
+    assert(describe(Event.Leave) == "leave")
+}
+
+const SPAWN: i32 = 100
+
+fn size(n: i32) -> str {
+    return match n {
+        i32.MIN..=-1 => "negative",
+        0 => "zero",
+        1..10 => "small",
+        SPAWN => "spawn",
+        _ => "big",
+    }
+}
+
+// A protocol state machine matches on text, ranges and tuples.
+fn state_of(next: i32, was_login: bool) -> str {
+    return match (next, was_login) {
+        (1, _) => "status",
+        (2, true) => "login again",
+        (2, false) => "login",
+        (3, _) | (4, _) => "other",
+        _ => "bad",
+    }
+}
+
+@test
+fn patterns() {
+    assert(size(-3) == "negative" and size(0) == "zero" and size(9) == "small")
+    assert(size(100) == "spawn" and size(500) == "big")
+    assert(state_of(2, false) == "login" and state_of(4, true) == "other" and state_of(9, true) == "bad")
+}
+
+@test
+fn loops_and_values() {
+    var total = 0
+    for n in 0..10 {
+        match n {
+            3 => continue,
+            7 => break,
+            x if x % 2 == 0 => total += x * 10,
+            _ => total += n,
+        }
+    }
+    assert(total == 126)
+    var n = 1
+    let first = loop {
+        n *= 3
+        if n > 50 {
+            break n
+        }
+    }
+    assert(first == 81)
+    let parity = if first % 2 == 0 { "even" } else { "odd" }
+    assert(parity == "odd")
+}
+
+@test
+fn iteration_helpers() {
+    let xs: List<i32> = [10, 20, 30]
+    var seen: List<i32> = []
+    for (i, x) in xs.enumerate() {
+        seen.push(i32.wrap(i) * 100 + x)
+    }
+    assert(seen == [10, 120, 230])
+    var down: List<i32> = []
+    for i in (0..10).step_by(3).rev() {
+        down.push(i)
+    }
+    assert(down == [9, 6, 3, 0])
+    let names: List<String> = ["ann", "bob"]
+    var joined = String()
+    for (x, n) in xs.zip(names) {
+        joined.push_str("{n}{x};")
+    }
+    assert(joined == "ann10;bob20;")
+}
+
+// Closures read what they capture where it is. They can be passed, not stored.
+fn apply(f: Fn(i32) -> i32, x: i32) -> i32 {
+    return f(x)
+}
+
+fn each(xs: List<i32>, f: FnMut(i32)) {
+    for x in xs {
+        f(x)
+    }
+}
+
+@test
+fn closures() {
+    let step = 10
+    assert(apply(|x| x + step, 5) == 15)
+    let xs: List<i32> = [3, 1, 4, 1, 5]
+    assert(xs.map(|x| x * step) == [30, 10, 40, 10, 50])
+    assert(xs.filter(|x| x > 2) == [3, 4, 5])
+    // An FnMut parameter lets the closure change what it captures.
+    var total = 0
+    var big: List<i32> = []
+    each(xs, |x| {
+        if x > 2 {
+            big.push(x)
+        }
+        total += x
+    })
+    assert(total == 14 and big == [3, 4, 5])
+}
+
+// A closure that captures nothing is a plain function value, so it can be stored.
+struct Command {
+    name: str
+    run: fn(i32) -> i32
+}
+
+fn triple(x: i32) -> i32 {
+    return x * 3
+}
+
+@test
+fn function_values_can_be_stored() {
+    let table = [Command { name: "inc", run: |x| x + 1 }, Command { name: "triple", run: triple }]
+    var out: List<i32> = []
+    for c in table {
+        out.push((c.run)(5))          // a function in a field is called through parentheses
+    }
+    assert(out == [6, 15])
+}

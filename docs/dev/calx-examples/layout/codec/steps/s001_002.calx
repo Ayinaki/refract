@@ -1,0 +1,14 @@
+/// A module in a folder starts with a `module` line that matches its place under the package.
+module steps.s001_002
+
+import varint.{encode}
+
+/// Siblings are imported by their package-relative name, not `codec.varint`.
+pub fn length_prefix(n: i32) -> List<u8> {
+    return encode(n)
+}
+
+@test
+fn prefix_of_three() {
+    assert(length_prefix(3) == [3])
+}

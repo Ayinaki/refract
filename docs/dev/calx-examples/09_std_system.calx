@@ -1,0 +1,101 @@
+// std.fs, std.cli, std.thread, std.time, std.log. Threads, clocks and sleeping need `unsafe`,
+// so none of this runs in a `--safe-only` plugin.
+
+import std.cli.{cli, choices}
+import std.fs.{make_dir_all, list, read_text, remove_dir_all, rename, temp_dir, write}
+import std.log.{Level, config, info, logger}
+import std.thread.{Task}
+import std.time.{DateTime, Instant}
+
+@test
+fn files_are_written_atomically() {
+    let dir = temp_dir()!
+    make_dir_all("{dir}/world/region")!
+    write("{dir}/server.properties.tmp", "motd=A Calx server\n".to_bytes())!
+    rename("{dir}/server.properties.tmp", "{dir}/server.properties")!
+    assert(read_text("{dir}/server.properties")! == some("motd=A Calx server\n"))
+    assert(list(dir)!.len() == 2)
+    remove_dir_all(dir)!
+}
+
+@choices
+enum Mode {
+    Proxy
+    Plugin
+}
+
+/// Runs the translator.
+@cli(name: "refract")
+struct Args {
+    /// The TOML config to read.
+    @positional
+    config: String
+    /// Run as a verbose process.
+    @short("v")
+    verbose: bool
+    /// The port to listen on.
+    port: u16 = 25570
+    mode: Mode = Mode.Proxy
+}
+
+@test
+fn cli_options_become_a_struct() {
+    let a = Args.parse_from(["refract.toml", "-v", "--port", "25580", "--mode=plugin"])!
+    assert(a.config == "refract.toml" and a.verbose and a.port == 25580 and a.mode == Mode.Plugin)
+    assert(Args.help().contains("Usage: refract"))
+    match Args.parse_from(["refract.toml", "--port", "lots"]) {
+        ok(_) => panic("should fail"),
+        err(e) => assert("{e}".contains("`--port` takes an integer")),
+    }
+}
+
+struct Squarer {
+    jobs: Receiver<i32>
+    out: Sender<String>
+}
+
+impl Task for Squarer {
+    fn run(own self) {
+        while let n = self.jobs.wait() {
+            self.out.send("{n} squared is {n * n}")
+        }
+    }
+}
+
+@test
+fn a_worker_thread_with_queues() {
+    let jobs = Receiver<i32>()
+    var results = Receiver<String>()
+    var to_worker = jobs.sender()
+    let t = unsafe { Thread.spawn(Squarer { jobs: jobs, out: results.sender() }) }
+    for i in 1..=3 {
+        to_worker.send(i)
+    }
+    to_worker.close()
+    var lines: List<String> = []
+    while let s = results.wait() {
+        lines.push(s)
+    }
+    t.join()
+    assert(lines == ["1 squared is 1", "2 squared is 4", "3 squared is 9"])
+}
+
+@test
+fn clocks_and_dates() {
+    let start = unsafe { Instant.now() }
+    var x = 0i64
+    for i in 0..1000 {
+        x += i64(i)
+    }
+    let ns = unsafe { Instant.now() }.nanos_since(start)
+    assert(x == 499500 and ns >= 0)
+    let d = DateTime.new(2026, 1, 31, 9, 30)!
+    assert(d.add_months(1).iso() == "2026-02-28T09:30:00")
+}
+
+@test
+fn logging_goes_to_stderr() {
+    config(level: Level.Info, format: "%(levelname)-7s %(name)s: %(message)s")!
+    info("starting")
+    logger("net").warning("timed out after 5 s")
+}

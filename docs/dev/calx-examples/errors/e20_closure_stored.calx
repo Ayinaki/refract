@@ -1,0 +1,10 @@
+// expect: error: this closure reads `n`, so it can't be a `fn(...)`, which holds nothing; pass it straight to a parameter with a bound such as `Fn(i32) -> i32`, which can read what it captures where it is
+struct Table {
+    f: fn(i32) -> i32
+}
+
+fn main() {
+    let n = 3
+    let t = Table { f: |x| x + n }
+    println("{(t.f)(1)}")
+}

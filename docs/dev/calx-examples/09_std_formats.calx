@@ -1,0 +1,96 @@
+// std.json, std.toml, std.nbt, std.palette.
+
+import std.json.{Json, JsonError, json, parse, pretty}
+import std.nbt.{Compression, NbtFile, Tag, decode_any, encode_any, parse_snbt}
+import std.palette.{PalettedContainer, Strategy}
+import std.toml.{Toml, TomlError}
+import std.toml
+
+// `@json` writes a struct's reader and writer from its field types.
+@json
+struct Server {
+    name: String
+    @json_key("maxPlayers")
+    max_players: u32
+    motd: String?
+    port: u16 = 25565
+}
+
+@test
+fn json_struct_and_tree() ! JsonError {
+    let s = try Server.from_json_text(#"{"name": "lobby", "maxPlayers": 50}"#)
+    assert(s.name == "lobby" and s.max_players == 50 and s.motd == none and s.port == 25565)
+    assert(s.to_json_text() == #"{"name":"lobby","maxPlayers":50,"motd":null,"port":25565}"#)
+    let tree = try parse(#"{"id": 7, "pos": [1.5, -2]}"#)
+    assert(tree.get("id") == some(Json.Int(7)))
+    assert(tree.pointer("/pos/1") == some(Json.Int(-2)))
+    assert(pretty(tree, 2).starts_with("\{\n  \"id\": 7"))
+}
+
+@test
+fn json_reports_the_position_of_a_mistake() {
+    match parse(String("\{\"a\": \}")) {
+        ok(_) => panic("should fail"),
+        err(e) => assert("{e}".contains("line 1")),
+    }
+}
+
+@test
+fn toml_config() ! TomlError {
+    let config = try toml.parse(##"
+        name = "lobby"
+
+        [network]
+        port = 25_565
+        compression.threshold = 256
+        "##)
+    assert(config.get("name") == some(Toml.Str("lobby")))
+    let port = (config.path("network.port") ?? Toml.Int(25565)).as_i64() ?? 25565
+    assert(port == 25565)
+    match toml.parse(String("port = 1\nport = 2")) {
+        ok(_) => panic("should fail"),
+        err(e) => assert("{e}" == "line 2, column 1: `port` is in this table already"),
+    }
+}
+
+@test
+fn nbt_file_and_network_forms() {
+    // A file (level.dat): gzipped, root named.
+    var data = Tag.Compound(LinkedMap())
+    _ = data.insert(String("LevelName"), Tag.String("World"))
+    _ = data.insert(String("DayTime"), Tag.Long(6000))
+    var root = Tag.Compound(LinkedMap())
+    _ = root.insert(String("Data"), data)
+    let bytes = NbtFile.new(root).encode()
+    let file = NbtFile.decode(bytes)!
+    assert(file.compression == Compression.Gzip)
+    assert(file.root.get("Data")!.get("DayTime")!.as_int() == some(6000))
+
+    // A packet's NBT (1.20.2 and later): a kind byte, then the value, with no name.
+    var out: List<u8> = []
+    encode_any(Tag.String("hi"), mut out)
+    assert(out == [8, 0, 2, 104, 105])
+    var at = 0usize
+    let back = decode_any(out, mut at)!
+    assert(back == Tag.String("hi") and at == 5)
+
+    let t = parse_snbt("\{Count:1b,id:\"minecraft:stone\"\}")!
+    assert("{t}" == "\{Count:1b,id:\"minecraft:stone\"\}")
+}
+
+@test
+fn palette_as_a_chunk_section_sends_it() {
+    // 35,723 block states, as in the guide's source; air is 0.
+    let blocks = Strategy.block_states(35723)
+    var section = PalettedContainer.new(0, blocks)
+    for x in 0..16 {
+        for z in 0..16 {
+            section.set(x, 0, z, 88)
+            section.set(x, 1, z, 10)
+        }
+    }
+    assert(section.bits() == 4 and section.get(4, 1, 9) == 10)
+    var sent: List<u8> = []
+    section.write(mut sent)
+    assert(sent[0] == 4)                   // bits per entry, then the palette, then the longs
+}

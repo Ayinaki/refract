@@ -1,0 +1,6 @@
+// expect: error: expected `i32`, found `i64`; keep the low bits with `i32.wrap(...)`, as Java's cast does
+fn main() {
+    let a: i32 = 1
+    let b: i64 = 2
+    println("{a + b}")
+}

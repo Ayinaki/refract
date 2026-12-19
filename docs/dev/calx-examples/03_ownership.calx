@@ -1,0 +1,180 @@
+// Section 3: ownership as Calx does it. Each test is the fix for an error in errors/.
+
+struct Packet {
+    id: i32
+    body: List<u8>
+}
+
+// e05: use after move. Numbers are Copy, owning values move. Pass a view, or .copy().
+fn len_of(s: String) -> usize {
+    return s.len()
+}
+
+@test
+fn a_move_ends_the_old_name() {
+    let a = String("abc")
+    let n = len_of(a)            // a view: `a` is still ours
+    let b = a                    // now it moves
+    assert(n == 3 and b == "abc")
+    let c = b.copy()             // when both are needed
+    assert(b == c)
+}
+
+// e06: a parameter is a view; to keep or return a part of it, take it with `own`, or copy.
+fn body_of(p: own Packet) -> List<u8> {
+    return p.body
+}
+
+fn body_copy(p: Packet) -> List<u8> {
+    return p.body.copy()
+}
+
+@test
+fn keeping_what_a_view_points_at() {
+    let p = Packet { id: 1, body: [1, 2] }
+    assert(body_copy(p) == [1, 2])
+    assert(body_of(p) == [1, 2])     // `p` moves here and is gone afterwards
+}
+
+// e07: an element can't be moved out of a list by indexing.
+@test
+fn getting_an_element_out_of_a_list() {
+    var names: List<String> = ["a", "b", "c"]
+    let looked_at = names[0].copy()
+    let removed = names.remove(0)
+    let last = names.pop() ?? "none"
+    assert(looked_at == "a" and removed == "a" and last == "c" and names.len() == 1)
+}
+
+// e08: a move in a loop needs a new value before the next pass.
+fn consume(s: own String) -> usize {
+    return s.len()
+}
+
+@test
+fn moving_in_a_loop() {
+    let s = String("abc")
+    var total = 0usize
+    for _ in 0..2 {
+        total += consume(s.copy())
+    }
+    assert(total == 6)
+    var fresh = String("xy")
+    for _ in 0..2 {
+        total += consume(fresh)
+        fresh = String("xy")         // a new value before the loop comes around
+    }
+    assert(total == 10 and fresh == "xy")
+}
+
+// e09: the list a `for` goes over can't change. Index, or collect and apply afterwards.
+@test
+fn changing_a_list_while_going_over_it() {
+    var xs: List<i32> = [1, 2, 3]
+    var extra: List<i32> = []
+    for x in xs {
+        if x == 2 {
+            extra.push(4)
+        }
+    }
+    xs.extend(extra)
+    assert(xs == [1, 2, 3, 4])
+    // To change the elements in place:
+    for x in mut xs {
+        x *= 10
+    }
+    assert(xs == [10, 20, 30, 40])
+    // Or go over the indexes:
+    var i = 0usize
+    while i < xs.len() {
+        if xs[i] == 20 {
+            xs.push(99)              // fine: no `for` holds `xs`
+        }
+        i += 1
+    }
+    assert(xs.len() == 5)
+}
+
+// e11: `mut` means nothing else sees the value during the call.
+struct Pair {
+    a: i32
+    b: i32
+}
+
+fn copy_into(to: mut Pair, from: Pair) {
+    to.a = from.a
+    to.b = from.b
+}
+
+@test
+fn a_mut_argument_is_alone() {
+    var p = Pair { a: 1, b: 2 }
+    let snapshot = Pair { a: p.a, b: p.b }
+    copy_into(mut p, snapshot)
+    assert(p.a == 1)
+}
+
+// Optionals as a place that can give its value up, so a struct can lend it out and take it back.
+struct Conn {
+    key: List<u8>?
+}
+
+fn key_len(c: mut Conn) -> usize {
+    let k = c.key.take() else return 0
+    let n = k.len()
+    c.key = some(k)
+    return n
+}
+
+@test
+fn lending_out_an_optional_field() {
+    var c = Conn { key: some([1, 2, 3]) }
+    assert(key_len(mut c) == 3)
+    assert(key_len(mut c) == 3)      // it was put back
+    var none_yet = Conn { key: none }
+    assert(key_len(mut none_yet) == 0)
+}
+
+// Taking a value apart: a pattern that moves a part takes the whole apart.
+enum Msg {
+    Chat(String)
+    Kick { reason: String, ban: bool }
+}
+
+fn reason_of(m: own Msg) -> String {
+    return match m {
+        Chat(text) => text,
+        Kick { reason: r, .. } => r,
+    }
+}
+
+fn describe(m: Msg) -> String {
+    return match m {
+        Chat(text) => "chat {text}",       // only looks: `text` is a view
+        Kick { reason, ban } => "kick {reason} {ban}",
+    }
+}
+
+@test
+fn patterns_look_or_take_apart() {
+    let m = Msg.Kick { reason: "spam", ban: true }
+    assert(describe(m) == "kick spam true")
+    assert(reason_of(m) == "spam")
+    assert(reason_of(Msg.Chat("hi")) == "hi")
+}
+
+// Fields move out one at a time from a variable that owns its value.
+struct Player {
+    name: String
+    title: String
+}
+
+@test
+fn partial_moves() {
+    var p = Player { name: "Steve", title: "Builder" }
+    let name = p.name
+    assert(name == "Steve" and p.title == "Builder")
+    p.name = "Alex"                  // whole again
+    let q = p
+    assert(q.name == "Alex")
+}

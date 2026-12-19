@@ -1,0 +1,233 @@
+// Section 4: errors and optionals.
+
+enum ParseError {
+    Empty
+    TooLong(usize)
+}
+
+fn parse_name(raw: own String) -> String ! ParseError {
+    if raw.is_empty() {
+        fail ParseError.Empty
+    }
+    if raw.len() > 16 {
+        fail ParseError.TooLong(raw.len())
+    }
+    return raw
+}
+
+fn greet(raw: own String) -> String ! ParseError {
+    let name = try parse_name(raw)
+    return "hi {name}"
+}
+
+@test
+fn matching_ok_and_err() {
+    match greet(String("steve")) {
+        ok(text) => assert(text == "hi steve"),
+        err(_) => panic("should not fail"),
+    }
+    match greet(String("")) {
+        ok(_) => panic("should fail"),
+        err(ParseError.Empty) => {},
+        err(TooLong(_)) => panic("wrong error"),
+    }
+    match greet(String("a name far too long")) {
+        ok(_) => panic("should fail"),
+        err(e) => assert(e == ParseError.TooLong(19)),
+    }
+}
+
+// `!` on a failing call is a panic, so a test that wants to see the failure matches instead.
+@test
+fn if_let_on_a_result() {
+    if let err(e) = parse_name(String("")) {
+        assert(e == ParseError.Empty)
+    } else {
+        panic("expected an error")
+    }
+    let ok(name) = parse_name(String("ann")) else {
+        panic("expected a name")
+    }
+    assert(name == "ann")
+}
+
+// A reader that fails: `try` inside a call, in the order operands are written.
+struct Cursor {
+    bytes: List<u8>
+    at: usize
+}
+
+impl Cursor {
+    fn byte(mut self) -> u8 ! String {
+        if self.at >= self.bytes.len() {
+            fail "ran out at byte {self.at}"
+        }
+        let b = self.bytes[self.at]
+        self.at += 1
+        return b
+    }
+
+    fn varint(mut self) -> i32 ! String {
+        var value = 0
+        var shift = 0
+        loop {
+            let b = try self.byte()
+            value |= (i32(b) & 0x7f) << shift
+            if b & 0x80 == 0 {
+                return value
+            }
+            shift += 7
+            if shift >= 35 {
+                fail "VarInt too long"
+            }
+        }
+    }
+}
+
+@test
+fn varint_reads_and_fails() {
+    var c = Cursor { bytes: [0xac, 0x02, 0x05], at: 0 }
+    assert(c.varint()! == 300)
+    assert(c.varint()! == 5)
+    match c.varint() {
+        ok(_) => panic("should fail"),
+        err(e) => assert(e == "ran out at byte 3"),
+    }
+}
+
+// Converting errors with From, so `try` can pass them up.
+enum IoError {
+    Closed
+}
+
+enum CodecError {
+    TooLong(i32)
+}
+
+enum NetError {
+    Io(IoError)
+    Codec(CodecError)
+}
+
+impl From<IoError> for NetError {
+    fn from(value: own IoError) -> Self {
+        return NetError.Io(value)
+    }
+}
+
+impl From<CodecError> for NetError {
+    fn from(value: own CodecError) -> Self {
+        return NetError.Codec(value)
+    }
+}
+
+fn read(open: bool) -> i32 ! IoError {
+    if not open {
+        fail IoError.Closed
+    }
+    return 300
+}
+
+fn check(n: i32) -> i32 ! CodecError {
+    if n > 255 {
+        fail CodecError.TooLong(n)
+    }
+    return n
+}
+
+fn packet(open: bool) -> i32 ! NetError {
+    let n = try read(open)
+    return try check(n)
+}
+
+@test
+fn try_converts_with_from() {
+    match packet(false) {
+        ok(_) => panic("should fail"),
+        err(e) => assert(e == NetError.Io(IoError.Closed)),
+    }
+    match packet(true) {
+        ok(_) => panic("should fail"),
+        err(e) => assert(e == NetError.Codec(CodecError.TooLong(300))),
+    }
+}
+
+// `Error` is for code that only reports what went wrong; `.context` says what was being done.
+fn port(text: str) -> u16 ! Error {
+    let n = u16.parse(text) else {
+        fail "{text} isn't a port"
+    }
+    return n
+}
+
+fn listen(text: str) -> u16 ! Error {
+    return try port(text).context("the port in the config")
+}
+
+@test
+fn error_with_context() {
+    match listen("lots") {
+        ok(_) => panic("should fail"),
+        err(e) => assert("{e}" == "the port in the config: lots isn't a port"),
+    }
+    assert(listen("25565")! == 25565)
+}
+
+// A test may itself fail with an error: `calx test` reports it as a failure.
+@test
+fn a_test_that_uses_try() ! Error {
+    assert(try port("80") == 80)
+}
+
+// Optionals.
+fn half(n: i32) -> i32? {
+    if n % 2 == 0 {
+        return some(n / 2)
+    }
+    return none
+}
+
+fn quarter(n: i32) -> i32 {
+    let h = half(n) else return -1       // unwrap, or leave
+    return half(h) ?? -2                 // unwrap, or use a default
+}
+
+@test
+fn optionals() {
+    assert(quarter(8) == 2 and quarter(6) == -2 and quarter(5) == -1)
+    if let h = half(12) {
+        assert(h == 6)
+    }
+    assert(half(3) == none)
+    assert(half(4) == some(2))
+    assert((half(3) ?? 0) + 1 == 1)         // `??` next to another operator needs parentheses
+}
+
+struct Player {
+    name: String
+    target: i32? = none
+}
+
+@test
+fn optional_chaining() {
+    let p: Player? = some(Player { name: "Steve", target: some(3) })
+    let gone: Player? = none
+    assert((p?.target ?? 0) == 3)
+    assert((gone?.target ?? 0) == 0)
+    assert(p!.name == "Steve")
+    let word: String? = some(String("  hi  "))
+    assert(word?.trim() == some("hi"))
+    assert(word?.len() == some(6usize))
+}
+
+@test
+fn while_let_drains() {
+    var stack: List<i32> = [1, 2, 3]
+    var sum = 0
+    while let x = stack.pop() {
+        sum += x
+    }
+    assert(sum == 6)
+    let names: List<String> = ["a", "b"]
+    assert(names.position(|n| n == "b") == some(1usize))
+}

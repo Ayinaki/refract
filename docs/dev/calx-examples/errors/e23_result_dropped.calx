@@ -1,0 +1,12 @@
+// expect: error: `parse` can fail, so handle its error here: pass it up with `try`, match `ok` and `err` with `match`, or unwrap it with `!`
+fn parse(n: i32) -> i32 ! String {
+    if n < 0 {
+        fail "negative"
+    }
+    return n
+}
+
+fn main() {
+    let r = parse(3)
+    println("{r}")
+}

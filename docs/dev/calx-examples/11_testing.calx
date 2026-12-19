@@ -1,0 +1,77 @@
+// Section 11: testing. Run one file with `calx test 11_testing.calx`, tests whose names hold
+// a word with `calx test 11_testing.calx varint`. Each test runs in its own process.
+
+/// Reads a VarInt from `bytes` at `at`, which moves. Fails on a short or over-long number.
+fn read_varint(bytes: List<u8>, at: mut usize) -> i32 ! String {
+    var value = 0
+    var shift = 0
+    loop {
+        if at >= bytes.len() {
+            fail "ran out of bytes at {at}"
+        }
+        let b = bytes[at]
+        at += 1
+        value |= (i32(b) & 0x7F) << shift
+        if b & 0x80 == 0 {
+            return value
+        }
+        shift += 7
+        if shift >= 35 {
+            fail "VarInt is too big"
+        }
+    }
+}
+
+@test
+fn varint_reads_300() {
+    var at = 0usize
+    let n = read_varint([0xAC, 0x02], mut at)!
+    assert(n == 300, "300 expected, got {n}")
+    assert(at == 2)
+}
+
+// A function that fails is tested by matching its result. `!` would panic and fail the test.
+@test
+fn varint_fails_on_a_short_read() {
+    var at = 0usize
+    match read_varint([0x80], mut at) {
+        ok(_) => panic("a short VarInt must fail"),
+        err(e) => assert(e == "ran out of bytes at 1"),
+    }
+}
+
+@test
+fn varint_fails_when_over_long() {
+    var at = 0usize
+    // A result is not a value to keep in a variable: match it, or `if let` it.
+    if let err(e) = read_varint([0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x01], mut at) {
+        assert(e == "VarInt is too big")
+    } else {
+        panic("must fail")
+    }
+}
+
+// A test may fail with an error too: `try` inside it reports the error as the failure.
+@test
+fn varint_with_try() ! String {
+    var at = 0usize
+    assert(try read_varint([0x05], mut at) == 5)
+}
+
+// Tables of cases are a loop with the case in the message, since there is no `assert_eq`.
+@test
+fn several_cases() {
+    let cases: List<(List<u8>, i32)> = [([0x00], 0), ([0x7F], 127), ([0x80, 0x01], 128), ([0xFF, 0xFF, 0xFF, 0xFF, 0x07], i32.MAX)]
+    for (bytes, want) in cases {
+        var at = 0usize
+        let got = read_varint(bytes.copy(), mut at)!
+        assert(got == want, "{bytes} read as {got}, wanted {want}")
+    }
+}
+
+// Floats: compare with a margin, never with `==`.
+@test
+fn floats_with_a_margin() {
+    let v = 0.1 + 0.2
+    assert((v - 0.3).abs() < 1e-9, "{v}")
+}

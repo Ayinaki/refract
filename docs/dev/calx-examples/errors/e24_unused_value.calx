@@ -1,0 +1,8 @@
+// expect: error: this `i32` value is unused; discard it with `_ = ...` if that's intended
+fn three() -> i32 {
+    return 3
+}
+
+fn main() {
+    three()
+}

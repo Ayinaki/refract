@@ -1,0 +1,6 @@
+// expect: error: `../10_table.bin` is 16 bytes, so the array is `[u8; 16]`, not `[u8; 10]`
+const T: [u8; 10] = embed("../10_table.bin")
+
+fn main() {
+    println("{T.len()}")
+}

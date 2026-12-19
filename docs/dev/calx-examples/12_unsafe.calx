@@ -1,0 +1,49 @@
+// Section 12: unsafe and extern "C". `calx test` allows all of it. `--safe-only` and `--plugin`
+// refuse every line marked below (see errors/e39_unsafe_in_safe_only.calx).
+
+import std.time.{Instant}
+
+// A C function declared by its signature; it comes from the C runtime that every program links.
+extern "C" fn abs(x: i32) -> i32           // refused by --safe-only
+extern "C" fn memcpy(to: *u8, from: *const u8, n: usize) -> *u8   // refused too
+
+/// engine/wire.calx copies a range with memcpy this way: reserve, copy, then say how many
+/// elements the list now holds. Nothing here is checked: the length is the caller's promise.
+fn copy_range(src: List<u8>, at: usize, n: usize) -> List<u8> {
+    var out = List<u8>()
+    if n == 0 {
+        return out
+    }
+    out.reserve(n)
+    unsafe {                                // refused by --safe-only
+        _ = memcpy(out.as_mut_ptr(), src.as_ptr().add(at), n)
+        out.set_len(n)
+    }
+    return out
+}
+
+/// An `unsafe fn` can only be called from `unsafe`; the caller promises what the doc says.
+unsafe fn magnitude(x: i32) -> i32 {
+    return unsafe { abs(x) }
+}
+
+@test
+fn calling_c() {
+    assert(unsafe { abs(-5) } == 5)
+    assert(unsafe { magnitude(-7) } == 7)
+}
+
+@test
+fn copying_a_range_with_memcpy() {
+    let packet: List<u8> = [9, 8, 7, 6, 5]
+    assert(copy_range(packet, 1, 3) == [8, 7, 6])
+    assert(copy_range(packet, 0, 0) == [])
+}
+
+// Not unsafe in the language, but unsafe to a plugin: the clock and threads sit behind `unsafe`.
+@test
+fn the_clock_is_unsafe() {
+    let t0 = unsafe { Instant.now() }
+    let dt = unsafe { Instant.now() }.nanos_since(t0)
+    assert(dt >= 0)
+}

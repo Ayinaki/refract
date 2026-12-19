@@ -1,0 +1,12 @@
+// expect: error: `xs` is passed as `mut`, so it can't be used again in the same call
+fn swap2(a: mut i32, b: mut i32) {
+    let t = a
+    a = b
+    b = t
+}
+
+fn main() {
+    var xs: List<i32> = [1, 2]
+    swap2(mut xs[0], mut xs[1])
+    println("{xs}")
+}

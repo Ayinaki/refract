@@ -1,0 +1,5 @@
+// expect: error: `n` is declared with `var` but never changed; declare it with `let`
+fn main() {
+    var n = 1
+    println("{n}")
+}

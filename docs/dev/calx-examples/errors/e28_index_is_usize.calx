@@ -1,0 +1,6 @@
+// expect: error: expected `usize`, found `i32`; keep the low bits with `usize.wrap(...)`, as Java's cast does
+fn main() {
+    let xs: List<i32> = [1, 2, 3]
+    let i: i32 = 1
+    println("{xs[i]}")
+}

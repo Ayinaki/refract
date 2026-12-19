@@ -1,0 +1,120 @@
+// Things that cost earlier Refract workers time. Each test is the working form; the rejected
+// form is in errors/ or named in the guide.
+
+import std.bytes.{u16_be}
+
+struct Point {
+    x: i32
+}
+
+// `Display` is `fn show(self)`, and it prints. `{p}` in a string calls it.
+impl Display for Point {
+    fn show(self) {
+        print("P({self.x})")
+    }
+}
+
+// `Equal` is `fn eq(self, other: Self) -> bool`. Without it `==` on a struct is still derived
+// field by field; write it only to change what equal means.
+struct Id {
+    value: i32
+    note: String
+}
+
+impl Equal for Id {
+    fn eq(self, other: Self) -> bool {
+        return self.value == other.value
+    }
+}
+
+@test
+fn display_and_equal() {
+    assert("{Point { x: 3 }}" == "P(3)")
+    assert(Id { value: 1, note: "a" } == Id { value: 1, note: "b" })
+    assert(Id { value: 1, note: "a" } != Id { value: 2, note: "a" })
+}
+
+// `Shared(v)` is a value shared by several owners: `.value` reads it, `.copy()` shares it.
+@test
+fn shared_values() {
+    let s = Shared(List<u8>())
+    let t = s.copy()
+    assert(s.value.len() == 0 and t.value.len() == 0)
+}
+
+// `char` is a UTF-16 unit, `rune` a Unicode scalar. A literal is whichever the place wants.
+@test
+fn characters() {
+    var s = String()
+    s.push('a')                        // a rune here
+    s.push(rune(0xE9u8))               // only a u8 converts to a rune exactly
+    assert(s == "aé")
+    let table = "0123456789abcdef"
+    var hex = String()
+    let b = 0xABusize
+    hex.push_str(table[b >> 4..(b >> 4) + 1])    // one ASCII character from a table
+    hex.push_str(table[b & 15..(b & 15) + 1])
+    assert(hex == "ab")
+    // Slicing a str must land on rune boundaries; "é" is two bytes, so [0..1] would panic.
+    assert("é"[0..2] == "é")
+}
+
+// Shifts take i32, i64, u32, u64 and usize: widen a u8 or u16 first.
+@test
+fn shifts_need_a_wide_type() {
+    let hi: u8 = 0x12
+    let lo: u8 = 0x34
+    let v = (u32(hi) << 8) | u32(lo)
+    assert(v == 0x1234u32)
+    assert(u16_be([0x12, 0x34], 0) == 0x1234u16)
+}
+
+// A list's length at run time: `[x; n]`. There is no `resize`; `position` is `index_of`.
+@test
+fn lists_of_a_runtime_size() {
+    let n = 5usize
+    var zeros: List<u8> = [0; n]
+    assert(zeros.len() == 5)
+    zeros[2] = 9
+    assert(zeros.position(|b| b == 9) == some(2usize))
+}
+
+// No `assert_eq`; `assert(cond, message)` carries the values.
+@test
+fn assertion_with_a_message() {
+    let got = 2 + 2
+    assert(got == 4, "2 + 2 was {got}")
+}
+
+// A field and a method can't share a name, and a local can't take a function's name; the
+// usual cure is a prefix on the method.
+struct Buffer {
+    len: usize
+}
+
+impl Buffer {
+    fn get_len(self) -> usize {
+        return self.len
+    }
+}
+
+@test
+fn field_and_method_names() {
+    assert(Buffer { len: 3 }.get_len() == 3)
+}
+
+// Strings: no `+`; interpolate. Braces in a literal are `\{` and `\}`; `#"..."#` leaves them alone.
+@test
+fn strings_join_by_interpolation() {
+    let a = "x"
+    let b = "y"
+    assert("{a}{b}" == "xy")
+    assert("\{\"id\": 7\}" == #"{"id": 7}"#)
+}
+
+// `??` next to another operator takes parentheses.
+@test
+fn defaults_in_arithmetic() {
+    let missing: i32? = none
+    assert((missing ?? 4) * 2 == 8)
+}

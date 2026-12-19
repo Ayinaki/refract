@@ -1,0 +1,5 @@
+// expect: error: `+` needs numbers, not `str`
+fn main() {
+    let a = "a"
+    println(a + "b")
+}

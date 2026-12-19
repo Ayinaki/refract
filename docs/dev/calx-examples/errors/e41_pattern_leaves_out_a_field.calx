@@ -1,0 +1,16 @@
+// expect: error: the pattern leaves out field `h`; match it, or end with `..` to skip the rest
+enum Shape {
+    Circle(f64)
+    Rect { w: f64, h: f64 }
+}
+
+fn f(s: Shape) -> f64 {
+    return match s {
+        Circle(r) => r,
+        Rect { w } => w,
+    }
+}
+
+fn main() {
+    println("{f(Shape.Circle(1.0))}")
+}

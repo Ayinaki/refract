@@ -1,0 +1,23 @@
+// expect: error: `self` can't be changed while a `for` loop goes over `self.items`
+struct W {
+    items: List<String>
+    n: i32
+}
+
+impl W {
+    fn bump(mut self) {
+        self.n += 1
+    }
+
+    fn run(mut self) {
+        for it in self.items {
+            self.bump()
+            println(it)
+        }
+    }
+}
+
+fn main() {
+    var w = W { items: ["a"], n: 0 }
+    w.run()
+}

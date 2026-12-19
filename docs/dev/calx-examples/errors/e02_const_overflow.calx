@@ -1,0 +1,5 @@
+// expect: error: this constant expression overflows `u32`; use `wrapping_sub` if wrapping is intended
+fn main() {
+    let x = 0u32 - 1
+    println("{x}")
+}

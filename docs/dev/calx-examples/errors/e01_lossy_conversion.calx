@@ -1,0 +1,6 @@
+// expect: error: `i32` to `u8` can lose information; keep the low bits with `u8.wrap(...)`, as Java's cast does
+fn main() {
+    let n: i32 = 200
+    let b = u8(n)
+    println("{b}")
+}

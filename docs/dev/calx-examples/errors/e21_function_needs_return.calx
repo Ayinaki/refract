@@ -1,0 +1,8 @@
+// expect: error: a function gives back its value with `return`: write `return` before this
+fn double(x: i32) -> i32 {
+    x * 2
+}
+
+fn main() {
+    println("{double(2)}")
+}

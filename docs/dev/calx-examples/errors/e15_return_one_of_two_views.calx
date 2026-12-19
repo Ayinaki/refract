@@ -1,0 +1,11 @@
+// expect: error: `a` is a view of the caller's value, so it can't be moved; take it as `a: own String`, or move a copy with `a.copy()`
+fn longest(a: String, b: String) -> String {
+    if a.len() > b.len() {
+        return a
+    }
+    return b
+}
+
+fn main() {
+    println(longest("a", "bc"))
+}

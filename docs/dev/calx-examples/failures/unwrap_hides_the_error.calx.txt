@@ -1,0 +1,55 @@
+// expect: panic at: unwrapped an error with `!`
+// These tests fail on purpose: they show what a failing test prints. `check.sh` runs a copy
+// of this file and wants a failure with the text of the first line. It is not a .calx file so that
+// `calx fmt` and a loop over every file with tests leave it alone.
+
+fn parse(s: str) -> i32 ! String {
+    let n = i32.parse(s) else {
+        fail "{s} is not a number"
+    }
+    return n
+}
+
+/// `!` on an error panics without saying what the error was.
+@test
+fn bang_hides_the_error() {
+    let n = parse("x")!
+    assert(n == 1)
+}
+
+/// A match says it.
+@test
+fn match_shows_it() {
+    let n = match parse("x") {
+        ok(v) => v,
+        err(e) => panic("parse failed: {e}"),
+    }
+    assert(n == 1)
+}
+
+/// A test declared `! String` (or `! Error`) fails with the error's own text, and exit status 1.
+@test
+fn try_in_a_test() ! String {
+    let n = try parse("x")
+    assert(n == 1)
+}
+
+@test
+fn assertion_with_values() {
+    let a = 2
+    assert(a == 3, "a was {a}")
+}
+
+@test
+fn unwrapping_none() {
+    let n = u8.parse("x")
+    let v = n!
+    assert(v == 1)
+}
+
+@test
+fn index_out_of_range() {
+    let xs: List<i32> = [1]
+    let i = 5usize
+    assert(xs[i] == 1)
+}

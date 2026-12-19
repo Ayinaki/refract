@@ -1,0 +1,6 @@
+// expect: error: `a` was moved, so it can't be used here
+fn main() {
+    let a = String("x")
+    let b = a
+    println("{a} {b}")
+}

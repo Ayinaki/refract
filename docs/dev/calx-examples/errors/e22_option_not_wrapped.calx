@@ -1,0 +1,11 @@
+// expect: error: expected `i32?`, found `i32`; a value doesn't become an optional by itself: write `some(...)`
+fn half(n: i32) -> i32? {
+    if n % 2 == 0 {
+        return n / 2
+    }
+    return none
+}
+
+fn main() {
+    println("{half(4)}")
+}

@@ -1,0 +1,5 @@
+// expect: error: unclosed string literal
+fn main() {
+    let json = "{\"id\": 7}"
+    println(json)
+}

@@ -1,0 +1,16 @@
+// expect: error: can't move `p.name` out of `p`, a view of the caller's value; move a copy with `p.name.copy()`
+struct P {
+    name: String
+    n: i32
+}
+
+fn f(p: mut P) -> usize {
+    let name = p.name
+    p.n += 1
+    return name.len()
+}
+
+fn main() {
+    var p = P { name: "a", n: 1 }
+    println("{f(mut p)}")
+}
