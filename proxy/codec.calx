@@ -1,0 +1,264 @@
+/// One direction pair of a connection as the proxy sees it: bytes from the socket in, whole
+/// packets out, and packets in, bytes for the socket out. It owns the connection's encryption
+/// (AES-128-CFB8, one cipher each way) and compression; the framing itself is the engine's
+/// (`refract.frame`).
+///
+/// The order on the wire is: packet, then compression, then framing, then encryption. So
+/// reading decrypts every byte as it arrives, then cuts frames, then inflates each.
+///
+/// Nothing here grows without bound. A frame is at most `MAX_FRAME` bytes and a packet at most
+/// `MAX_UNCOMPRESSED` once inflated, and bytes that have been read are dropped from the buffer
+/// before more are added, so the buffer holds at most one partial frame and what one read gave.
+module codec
+
+import refract.frame.{MAX_FRAME, compress_packet, decompress_packet, next_frame, packet_id, put_frame, put_varint}
+import refract.wire.{WireError, from_hex}
+import std.crypto.{Cfb8}
+
+pub struct Codec {
+    // Bytes received and decrypted, from `start` on not yet cut into frames.
+    pending: List<u8>
+    start: usize
+    decrypt: Cfb8?
+    encrypt: Cfb8?
+    // The compression threshold, or -1 while compression is off.
+    threshold: i32
+    scratch: List<u8>
+    staged: List<u8>
+}
+
+impl Codec {
+    pub fn new() -> Codec {
+        return Codec { pending: [], start: 0, decrypt: none, encrypt: none, threshold: -1, scratch: [], staged: [] }
+    }
+
+    /// Turns compression on, both ways, at `threshold`. A negative threshold turns it off.
+    pub fn compress(mut self, threshold: i32) {
+        self.threshold = if threshold < 0 { -1 } else { threshold }
+    }
+
+    pub fn compression(self) -> i32 {
+        return self.threshold
+    }
+
+    /// Turns encryption on for what is sent from now on.
+    pub fn encrypt_out(mut self, key: List<u8>, iv: List<u8>) {
+        self.encrypt = some(Cfb8.new(key, iv))
+    }
+
+    /// Turns encryption on for what arrives after the packet `next` gave last. The peer encrypts
+    /// everything after the packet that switches it on, and that can arrive in the same read as
+    /// the switch, so the bytes already here and not yet cut into frames are decrypted too.
+    pub fn decrypt_in(mut self, key: List<u8>, iv: List<u8>) {
+        var cipher = Cfb8.new(key, iv)
+        if self.start < self.pending.len() {
+            var rest = self.pending[self.start..self.pending.len()]
+            cipher.decrypt(mut rest)
+            self.pending = rest
+        } else {
+            self.pending.clear()
+        }
+        self.start = 0
+        self.decrypt = some(cipher)
+    }
+
+    pub fn encrypted(self) -> bool {
+        return self.encrypt != none
+    }
+
+    /// How many received bytes have not made a whole packet yet.
+    pub fn pending_bytes(self) -> usize {
+        return self.pending.len() - self.start
+    }
+
+    /// Takes bytes as they came from the socket.
+    pub fn feed(mut self, bytes: own List<u8>) {
+        if self.start > 0 {
+            let left = self.pending[self.start..self.pending.len()]
+            self.pending = left
+            self.start = 0
+        }
+        var b = bytes
+        if let c = mut self.decrypt {
+            c.decrypt(mut b)
+        }
+        self.pending.extend(b)
+    }
+
+    /// The next whole packet, its ID and body, uncompressed, put in `packet` in place of what
+    /// was there. False if no whole frame has arrived yet. Fails if the bytes are not a valid
+    /// stream, after which the connection can't be read further.
+    pub fn next(mut self, packet: mut List<u8>) -> bool ! WireError {
+        let span = try next_frame(self.pending, self.start) else return false
+        packet.clear()
+        if self.threshold >= 0 {
+            try decompress_packet(mut packet, self.pending, span.start, span.end, self.threshold)
+        } else {
+            packet.extend(self.pending[span.start..span.end])
+        }
+        self.start = span.end
+        if packet.is_empty() {
+            fail WireError { message: "a packet with no ID" }
+        }
+        return true
+    }
+
+    /// Adds the packet with `id` and `body[from..to]` to `out`, as the wire carries it now.
+    pub fn send(mut self, id: i32, body: List<u8>, from: usize, to: usize, out: mut List<u8>) ! WireError {
+        self.staged.clear()
+        put_varint(mut self.staged, id)
+        self.staged.extend(body[from..to])
+        try self.send_packet(mut out)
+    }
+
+    /// Adds the packet in `packet` (its ID and body) to `out`, as the wire carries it now.
+    pub fn send_raw(mut self, packet: List<u8>, out: mut List<u8>) ! WireError {
+        self.staged.clear()
+        self.staged.extend(packet)
+        try self.send_packet(mut out)
+    }
+
+    fn send_packet(mut self, out: mut List<u8>) ! WireError {
+        self.scratch.clear()
+        if self.threshold >= 0 {
+            var content = List<u8>()
+            try compress_packet(mut content, self.staged, 0, self.staged.len(), self.threshold)
+            try put_frame(mut self.scratch, content, 0, content.len())
+        } else {
+            try put_frame(mut self.scratch, self.staged, 0, self.staged.len())
+        }
+        if let c = mut self.encrypt {
+            c.encrypt(mut self.scratch)
+        }
+        out.extend(self.scratch)
+    }
+}
+
+/// Splits a packet into its ID and the offset its body starts at.
+pub fn split(packet: List<u8>) -> (i32, usize) ! WireError {
+    return try packet_id(packet, 0, packet.len())
+}
+
+fn packets_of(c: mut Codec) -> List<List<u8>> {
+    var out = List<List<u8>>()
+    var p = List<u8>()
+    while c.next(mut p)! {
+        out.push(p.copy())
+    }
+    return out
+}
+
+@test
+fn plain_frames_come_out_whole_however_the_bytes_arrive() {
+    // keep_alive-like packets: ID 0x1F with one byte, then ID 0 with none.
+    let wire = from_hex("021f05 0100")
+    for cut in 0usize..wire.len() + 1 {
+        var c = Codec.new()
+        c.feed(wire[0..cut])
+        var got = packets_of(mut c)
+        c.feed(wire[cut..wire.len()])
+        got.extend(packets_of(mut c))
+        assert(got == [from_hex("1f05"), from_hex("00")], "cut at {cut}")
+        assert(c.pending_bytes() == 0)
+    }
+}
+
+@test
+fn a_zero_length_frame_breaks_the_stream() {
+    var c = Codec.new()
+    c.feed(from_hex("00"))
+    var p = List<u8>()
+    match c.next(mut p) {
+        ok(_) => panic("a zero-length frame was read"),
+        err(e) => assert(e.message == "Frame length cannot be zero"),
+    }
+}
+
+@test
+fn compressed_frames_round_trip_small_and_large() {
+    var writer = Codec.new()
+    var reader = Codec.new()
+    writer.compress(256)
+    reader.compress(256)
+    var big = List<u8>()
+    for i in 0usize..5000 {
+        big.push(u8.wrap(i % 7))
+    }
+    var wire = List<u8>()
+    writer.send(3, [1, 2, 3], 0, 3, mut wire)!
+    writer.send(0x27, big, 0, big.len(), mut wire)!
+    // Below the threshold: length, a zero data length, then the packet as it is.
+    assert(wire[0..6] == from_hex("05 00 03010203"))
+    reader.feed(wire)
+    let got = packets_of(mut reader)
+    assert(got.len() == 2)
+    assert(got[0] == from_hex("03010203"))
+    var want = from_hex("27")
+    want.extend(big)
+    assert(got[1] == want)
+}
+
+@test
+fn encryption_matches_on_both_ends_and_frames_survive_it() {
+    let key = from_hex("000102030405060708090a0b0c0d0e0f")
+    var writer = Codec.new()
+    var reader = Codec.new()
+    writer.encrypt_out(key, key)
+    reader.decrypt_in(key, key)
+    writer.compress(0)
+    reader.compress(0)
+    var wire = List<u8>()
+    writer.send(1, [9, 9], 0, 2, mut wire)!
+    writer.send(2, [], 0, 0, mut wire)!
+    // Encrypted, the frame's first byte isn't its length any more.
+    assert(wire[0] != 4u8 or wire[1] != 0u8)
+    for cut in 0usize..wire.len() + 1 {
+        var r = Codec.new()
+        r.decrypt_in(key, key)
+        r.compress(0)
+        r.feed(wire[0..cut])
+        var got = packets_of(mut r)
+        r.feed(wire[cut..wire.len()])
+        got.extend(packets_of(mut r))
+        assert(got == [from_hex("010909"), from_hex("02")], "cut at {cut}")
+    }
+    reader.feed(wire)
+    assert(packets_of(mut reader).len() == 2)
+}
+
+@test
+fn bytes_after_the_switch_in_the_same_read_are_decrypted() {
+    let key = from_hex("0f0e0d0c0b0a09080706050403020100")
+    var sender = Codec.new()
+    var wire = List<u8>()
+    // The packet that switches encryption on goes in the clear, the next one encrypted.
+    sender.send(1, [7], 0, 1, mut wire)!
+    sender.encrypt_out(key, key)
+    sender.send(2, [8], 0, 1, mut wire)!
+    var c = Codec.new()
+    c.feed(wire)
+    var p = List<u8>()
+    assert(c.next(mut p)! and p == from_hex("0107"))
+    c.decrypt_in(key, key)
+    assert(c.next(mut p)! and p == from_hex("0208"))
+    assert(not c.next(mut p)!)
+}
+
+@test
+fn a_frame_too_long_to_send_is_refused() {
+    var c = Codec.new()
+    var huge: List<u8> = [0; MAX_FRAME]
+    var out = List<u8>()
+    match c.send(1, huge, 0, huge.len(), mut out) {
+        ok => panic("a frame longer than MAX_FRAME was sent"),
+        err(e) => assert(e.message.contains("Packet too large"), e.message),
+    }
+    huge.clear()
+    assert(out.is_empty())
+}
+
+@test
+fn split_reads_the_id() {
+    let (id, at) = split(from_hex("ff0105"))!
+    assert(id == 255 and at == 2)
+}

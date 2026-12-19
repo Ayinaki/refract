@@ -1,0 +1,59 @@
+/// Which login a client protocol speaks, and the layouts that differ inside an era.
+///
+/// | Era | Protocols | Login |
+/// |---|---|---|
+/// | `Rsa` | 764 to 775 | RSA key exchange, AES-CFB8 keyed with the shared secret, `compress` takes effect at once, `success`, then `login_acknowledged` into configuration |
+/// | (none yet) | 776, 777 | the same flow, but Refract has no packet data for these versions yet |
+/// | `X25519` | 778, 779 | X25519 and HKDF, `apply_options` switches encryption on, `setup_compression` takes effect after `login_acknowledged`, `login_finished` carries a session ID and options |
+/// | (none yet) | 47 to 763 | no configuration state; not done (README.md says what each needs) |
+///
+/// Inside `Rsa`, minecraft-data shows two changes: from 766 (1.20.5) the encryption request
+/// ends with `shouldAuthenticate`, and in 766 and 767 only `success` ends with
+/// `strictErrorHandling`.
+module login.era
+
+pub enum Era {
+    Rsa
+    X25519
+}
+
+/// The era of `protocol`, or why the proxy can't log its clients in.
+pub fn era_of(protocol: i32) -> Era ! String {
+    if protocol >= 764 and protocol <= 775 {
+        return Era.Rsa
+    }
+    if protocol == 778 or protocol == 779 {
+        return Era.X25519
+    }
+    if protocol == 776 or protocol == 777 {
+        fail "the proxy has no packet data for this version's login yet"
+    }
+    if protocol < 764 {
+        fail "logins from versions before 1.20.2 are not done yet"
+    }
+    fail "the proxy doesn't know this version"
+}
+
+/// Whether the encryption request ends with `shouldAuthenticate`.
+pub fn request_has_authenticate(protocol: i32) -> bool {
+    return protocol >= 766
+}
+
+/// Whether `success` ends with `strictErrorHandling`.
+pub fn success_has_strict(protocol: i32) -> bool {
+    return protocol == 766 or protocol == 767
+}
+
+@test
+fn eras_split_where_the_login_changed() {
+    assert(era_of(764)! == Era.Rsa and era_of(775)! == Era.Rsa)
+    assert(era_of(778)! == Era.X25519 and era_of(779)! == Era.X25519)
+    for p in [47, 763, 776, 777, 780] {
+        match era_of(p) {
+            ok(_) => panic("{p} has an era"),
+            err(_) => {},
+        }
+    }
+    assert(not request_has_authenticate(765) and request_has_authenticate(766))
+    assert(success_has_strict(766) and success_has_strict(767) and not success_has_strict(768) and not success_has_strict(765))
+}

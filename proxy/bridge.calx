@@ -1,0 +1,149 @@
+/// What carries packets between the two sides once both are in configuration: the engine's
+/// `Translator` when the client's protocol differs from the server's, or a plain passthrough when
+/// they are the same.
+///
+/// The passthrough doesn't go through the engine at all. The engine builds a chain only through
+/// protocols it has packet names for, and today 776 to 779 have none, so a 779 client on a 779
+/// server can't get a translator (`docs/dev/requests/proxy.md`). A passthrough needs no names:
+/// every packet goes on as it came. It still follows which state the client reads in, from the
+/// two packets the client sends to switch it, so a kick goes out as the client can read it.
+module bridge
+
+import ids.{Known, id_of}
+import refract.pipeline.{Atlas, Mode, Output, Routed, Translator}
+import refract.refract.{atlas}
+import refract.state.{Bound, State}
+import text.{kick}
+
+/// Where a packet goes.
+pub enum Route {
+    /// On to the other side as it came.
+    Same
+    /// On to the other side, under this ID, with the body it came with.
+    Renumber(i32)
+    /// The engine handled it: what to send, to either side, is in `Bridge.output`.
+    Output
+}
+
+pub struct Bridge {
+    pub client_protocol: i32
+    pub server_protocol: i32
+    translator: Translator?
+    /// What the engine made of the last packet, when it said `Route.Output`.
+    pub output: Output
+    // The state the client reads in, for the passthrough.
+    client_reads: State
+}
+
+impl Bridge {
+    /// A bridge for a client of `client` on a server of `server`, both in configuration, or why
+    /// there is none.
+    pub fn new(catalog: mut Atlas, client: i32, server: i32) -> Bridge ! String {
+        var translator: Translator? = none
+        if client != server {
+            match Translator.new(mut catalog, client, server, Mode.Lenient) {
+                ok(t) => {
+                    var made = t
+                    made.set_state(State.Configuration)
+                    translator = some(made)
+                },
+                err(e) => fail "{e}",
+            }
+        }
+        return Bridge { client_protocol: client, server_protocol: server, translator: translator, output: Output.new(), client_reads: State.Configuration }
+    }
+
+    /// Whether packets pass untouched.
+    pub fn passthrough(self) -> bool {
+        return self.translator == none
+    }
+
+    /// The state the client reads in now.
+    pub fn client_state(self) -> State {
+        if let t = self.translator {
+            return t.client_state(Bound.Clientbound)
+        }
+        return self.client_reads
+    }
+
+    /// Routes a packet from the client, its ID and body.
+    pub fn serverbound(mut self, id: i32, body: List<u8>) -> Route {
+        if let t = mut self.translator {
+            return routed(t.serverbound(id, body, mut self.output))
+        }
+        let p = self.client_protocol
+        if self.client_reads == State.Configuration and id == id_of(p, Known.ConfigFinishServerbound) {
+            self.client_reads = State.Play
+        } else if self.client_reads == State.Play and id == id_of(p, Known.ConfigurationAcknowledged) {
+            self.client_reads = State.Configuration
+        }
+        return Route.Same
+    }
+
+    /// Routes a packet from the server, its ID and body.
+    pub fn clientbound(mut self, id: i32, body: List<u8>) -> Route {
+        if let t = mut self.translator {
+            return routed(t.clientbound(id, body, mut self.output))
+        }
+        return Route.Same
+    }
+
+    /// A kick with `text` the client can read in the state it is in: its ID and body, or none
+    /// if the proxy doesn't know the ID, in which case the connection just closes.
+    pub fn kick(self, text: String) -> (i32, List<u8>)? {
+        let state = self.client_state()
+        let known = if state == State.Play { Known.PlayDisconnect } else { Known.ConfigDisconnect }
+        let id = id_of(self.client_protocol, known)
+        if id < 0 {
+            return none
+        }
+        return some((id, kick(self.client_protocol, text)))
+    }
+}
+
+fn routed(r: Routed) -> Route {
+    return match r {
+        Routed.Forward(id) => Route.Renumber(id),
+        Routed.Translated => Route.Output,
+    }
+}
+
+@test
+fn equal_protocols_pass_through_without_packet_tables() {
+    var catalog = atlas()
+    var b = Bridge.new(mut catalog, 779, 779)!
+    assert(b.passthrough())
+    assert(b.clientbound(7, [1, 2, 3]) == Route.Same)
+    assert(b.client_state() == State.Configuration)
+    // A configuration kick (2) in NBT.
+    let (cid, _) = b.kick(String("bye"))!
+    assert(cid == 2)
+    // The client's finish_configuration (3) moves it to play, where a kick is 33.
+    assert(b.serverbound(3, []) == Route.Same)
+    assert(b.client_state() == State.Play)
+    let (pid, _) = b.kick(String("bye"))!
+    assert(pid == 33)
+    // configuration_acknowledged (16) moves it back.
+    _ = b.serverbound(16, [])
+    assert(b.client_state() == State.Configuration)
+}
+
+@test
+fn a_chain_into_a_protocol_without_tables_is_refused() {
+    var catalog = atlas()
+    match Bridge.new(mut catalog, 765, 779) {
+        ok(_) => panic("a chain into 779 was built"),
+        err(e) => assert(e.contains("no packet names"), e),
+    }
+}
+
+@test
+fn different_protocols_with_tables_go_through_the_engine() {
+    var catalog = atlas()
+    let b = Bridge.new(mut catalog, 774, 775)!
+    assert(not b.passthrough())
+    assert(b.client_state() == State.Configuration)
+    // A 774 client reads a configuration kick under its own ID.
+    let (id, _) = b.kick(String("bye"))!
+    assert(id == id_of(774, Known.ConfigDisconnect))
+}

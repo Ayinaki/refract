@@ -1,0 +1,87 @@
+/// The RSA login of protocols 764 to 777, from the server's side: a 1024-bit RSA key, a shared
+/// secret the client encrypts with it, AES-128-CFB8 keyed and seeded with that secret both
+/// ways, and the hash the client and the server both give Mojang's session server.
+module login.rsa
+
+import std.crypto.{RsaKey}
+import std.hash.{sha1}
+
+/// The server's hash for the session server: the SHA-1 of the server ID (empty since 1.7), the
+/// shared secret and the server's public key, written as Java's `new BigInteger(digest)
+/// .toString(16)` writes a signed number. Adapted from Calcite's `auth.session.server_hash`
+/// (MIT, Copyright (c) 2026 Aaen Studios).
+pub fn server_hash(secret: List<u8>, public_key: List<u8>) -> String {
+    var data = secret.copy()
+    data.extend(public_key)
+    var digest = sha1(data)
+    let negative = digest[0] >= 0x80
+    if negative {
+        var carry: u32 = 1
+        var i = digest.len()
+        while i > 0 {
+            i -= 1
+            let v = u32(digest[i] ^ 0xFF) + carry
+            digest[i] = u8.wrap(v)
+            carry = v >> 8
+        }
+    }
+    let digits = "0123456789abcdef"
+    var out = String()
+    if negative {
+        out.push('-')
+    }
+    var started = false
+    for b in digest {
+        for d in [b / 16, b % 16] {
+            if d != 0 or started {
+                out.push_str(digits[usize(d)..usize(d) + 1])
+                started = true
+            }
+        }
+    }
+    if not started {
+        out.push('0')
+    }
+    return out
+}
+
+/// What the client's encryption response gives, once it checks out: the shared secret, which is
+/// both the AES key and its IV, both ways.
+pub fn open_response(key: RsaKey, token: List<u8>, encrypted_secret: List<u8>, encrypted_token: List<u8>) -> List<u8> ! String {
+    let secret = key.decrypt(encrypted_secret) else fail "the shared secret doesn't decrypt"
+    let echoed = key.decrypt(encrypted_token) else fail "the verify token doesn't decrypt"
+    if echoed != token {
+        fail "the verify token doesn't match"
+    }
+    if secret.len() != 16 {
+        fail "the shared secret is {secret.len()} bytes, not 16"
+    }
+    return secret
+}
+
+@test
+fn server_hashes_match_the_well_known_examples() {
+    // The three examples every protocol write-up gives, checked with Python's hashlib.
+    assert(server_hash("Notch".to_bytes(), []) == "4ed1f46bbe04bc756bcb17c0c7ce3e4632f06a48")
+    assert(server_hash("jeb_".to_bytes(), []) == "-7c9d5b0044c130109a5d7b5fb5c317c02b4e28c1")
+    assert(server_hash("simon".to_bytes(), []) == "88e16a1019277b15d58faf0541e11910eb756f6")
+}
+
+@test
+fn a_response_encrypted_with_the_public_key_opens() {
+    let key = RsaKey.generate(1024)
+    let token: List<u8> = [1, 2, 3, 4]
+    let secret: List<u8> = [7; 16]
+    let es = key.encrypt(secret) ?? panic("encrypt")
+    let et = key.encrypt(token) ?? panic("encrypt")
+    assert(open_response(key, token, es, et)! == secret)
+    let other = key.encrypt([9, 9, 9, 9]) ?? panic("encrypt")
+    match open_response(key, token, es, other) {
+        ok(_) => panic("a wrong token was taken"),
+        err(e) => assert(e == "the verify token doesn't match"),
+    }
+    match open_response(key, token, [0; 128], et) {
+        ok(_) => panic("garbage was taken as a secret"),
+        err(e) => assert(e == "the shared secret doesn't decrypt"),
+    }
+}

@@ -1,0 +1,474 @@
+/// The client's login, with the proxy as the server: from the player's hello until they
+/// acknowledge the login and enter configuration.
+///
+/// ```
+/// hello ─┬─ offline ──────────────────────────────────────────────┐
+///        └─ online ─ challenge ─ response ─ session check ─(X25519: apply_options ─ options_applied)─┤
+///                                                                 Connect(profile)
+///        backend accepts ─ compression ─ success ─ login_acknowledged ─ Joined
+/// ```
+///
+/// What differs per era is in `login.era`, `login.rsa` and `login.x25519`. The machine does no
+/// I/O: it gives `Act`s (`act.calx`).
+module login.client
+
+import act.{Act}
+import config.{Config, parse_config}
+import ids.{Known, id_of}
+import login.era.{Era, era_of, request_has_authenticate, success_has_strict}
+import login.rsa.{open_response, server_hash}
+import login.x25519.{Keys, SERVER_NAME, derive, iv_pair, public_der, public_from_der, server_keys}
+import profile.{Profile, is_valid_name, offline_id}
+import refract.wire.{Reader, Uuid, WireError, Writer}
+import session.{Joined, has_joined_url}
+import std.crypto.{RsaKey, X25519Key, compare_digest, random_bytes}
+
+/// The keys the proxy logs players in with, made once when it starts.
+pub struct ServerKeys {
+    pub rsa: RsaKey
+    pub rsa_der: List<u8>
+    pub x25519: X25519Key
+    pub x25519_der: List<u8>
+}
+
+impl ServerKeys {
+    pub fn generate() -> ServerKeys {
+        let rsa = RsaKey.generate(1024)
+        let der = rsa.public_der()
+        let x = X25519Key.generate()
+        let xder = public_der(x.public_key())
+        return ServerKeys { rsa: rsa, rsa_der: der, x25519: x, x25519_der: xder }
+    }
+}
+
+/// The `apply_options` and `login_finished` flag for encryption.
+pub const FLAG_ENCRYPTION: u8 = 1
+/// The `apply_options` and `login_finished` flag for compression.
+pub const FLAG_COMPRESSION: u8 = 2
+
+enum Step {
+    Hello
+    Challenged
+    Checking
+    Applying
+    Backend
+    Acknowledging
+    Done
+}
+
+pub struct ClientLogin {
+    protocol: i32
+    era: Era
+    online: bool
+    threshold: i32
+    session_server: String
+    step: Step
+    name: String
+    token: List<u8>
+    salt: i64
+    keys: Keys?
+    profile: Profile?
+}
+
+fn kick(out: mut List<Act>, text: own String) {
+    out.push(Act.Kick(text))
+}
+
+fn translated(key: str) -> String {
+    return "\{\"translate\":\"{key}\"\}"
+}
+
+impl ClientLogin {
+    /// A login for a client of `protocol`, or why the proxy can't log it in.
+    pub fn new(protocol: i32, config: Config) -> ClientLogin ! String {
+        let era = try era_of(protocol)
+        return ClientLogin {
+            protocol: protocol,
+            era: era,
+            online: config.online_mode,
+            threshold: config.compression_threshold,
+            session_server: config.session_server.copy(),
+            step: Step.Hello,
+            name: String(),
+            token: [],
+            salt: 0,
+            keys: none,
+            profile: none,
+        }
+    }
+
+    /// The name the player gave in their hello, empty before it.
+    pub fn player_name(self) -> String {
+        return self.name.copy()
+    }
+
+    /// Whether the login is waiting for the backend to take the player.
+    pub fn waiting_for_backend(self) -> bool {
+        return self.step == Step.Backend
+    }
+
+    /// Whether the player has acknowledged the login.
+    pub fn done(self) -> bool {
+        return self.step == Step.Done
+    }
+
+    /// Takes a packet from the client.
+    pub fn packet(mut self, id: i32, body: List<u8>, keys: ServerKeys, out: mut List<Act>) {
+        var r = Reader.new(body.copy())
+        match self.read(id, mut r, keys, mut out) {
+            ok => {},
+            err(e) => kick(mut out, "Bad login packet: {e.message}"),
+        }
+    }
+
+    fn read(mut self, id: i32, r: mut Reader, keys: ServerKeys, out: mut List<Act>) ! WireError {
+        let p = self.protocol
+        if id == id_of(p, Known.Hello) and self.step == Step.Hello {
+            let name = try r.string(16)
+            _ = try r.uuid()
+            if not is_valid_name(name) {
+                out.push(Act.KickJson(translated("multiplayer.disconnect.invalid_player_data")))
+                return
+            }
+            self.name = name.copy()
+            if not self.online {
+                self.step = Step.Backend
+                out.push(Act.Connect(Profile.offline(name)))
+                return
+            }
+            self.step = Step.Challenged
+            match self.era {
+                Era.Rsa => {
+                    self.token = random_bytes(4)
+                    var w = Writer.new()
+                    w.string(String(""), 20)
+                    w.byte_array(keys.rsa_der)
+                    w.byte_array(self.token)
+                    if request_has_authenticate(p) {
+                        w.bool(true)
+                    }
+                    out.push(Act.Send(id_of(p, Known.EncryptionRequest), w.into_bytes()))
+                },
+                Era.X25519 => {
+                    let salt = random_bytes(8)
+                    var s: i64 = 0
+                    for b in salt {
+                        s = (s << 8) | i64(b)
+                    }
+                    self.salt = s
+                    var w = Writer.new()
+                    w.i64(s)
+                    w.string(String(SERVER_NAME), 20)
+                    w.byte_array(keys.x25519_der)
+                    w.bool(true)
+                    out.push(Act.Send(id_of(p, Known.ServerKey), w.into_bytes()))
+                },
+            }
+            return
+        }
+        if self.era == Era.Rsa and id == id_of(p, Known.EncryptionResponse) and self.step == Step.Challenged {
+            let secret = try r.byte_array(256)
+            let token = try r.byte_array(256)
+            match open_response(keys.rsa, self.token, secret, token) {
+                ok(shared) => {
+                    out.push(Act.DecryptIn(shared.copy(), shared.copy()))
+                    out.push(Act.EncryptOut(shared.copy(), shared.copy()))
+                    self.step = Step.Checking
+                    out.push(Act.CheckSession(has_joined_url(self.session_server, self.name, server_hash(shared, keys.rsa_der))))
+                },
+                err(e) => kick(mut out, "Encryption failed: {e}"),
+            }
+            return
+        }
+        if self.era == Era.X25519 and id == id_of(p, Known.ClientKey) and self.step == Step.Challenged {
+            let client_der = try r.byte_array(384)
+            let signature = try r.bytes(32)
+            let derived = server_keys(p, self.salt, true, keys.x25519, client_der, self.name) else {
+                kick(mut out, "Encryption failed: the client's key isn't an X25519 key")
+                return
+            }
+            if not compare_digest(derived.integrity_digest(), signature) {
+                kick(mut out, "Encryption failed: the key exchange's signature doesn't match")
+                return
+            }
+            let url = has_joined_url(self.session_server, self.name, derived.auth_digest())
+            self.keys = some(derived)
+            self.step = Step.Checking
+            out.push(Act.CheckSession(url))
+            return
+        }
+        if self.era == Era.X25519 and id == id_of(p, Known.OptionsApplied) and self.step == Step.Applying {
+            let k = self.keys.take() else {
+                kick(mut out, "Encryption failed: no keys")
+                return
+            }
+            let (s2c, c2s) = iv_pair(k.integrity_digest())
+            out.push(Act.DecryptIn(k.b_to_a.copy(), c2s))
+            out.push(Act.EncryptOut(k.a_to_b.copy(), s2c))
+            let profile = self.profile.take() else {
+                kick(mut out, "Encryption failed: no profile")
+                return
+            }
+            self.step = Step.Backend
+            out.push(Act.Connect(profile))
+            return
+        }
+        if id == id_of(p, Known.LoginAcknowledged) and self.step == Step.Acknowledging {
+            if self.era == Era.X25519 and self.threshold >= 0 {
+                out.push(Act.Compress(self.threshold))
+            }
+            self.step = Step.Done
+            out.push(Act.Joined)
+            return
+        }
+        kick(mut out, "Unexpected packet {id} during login")
+    }
+
+    /// Takes the session server's answer.
+    pub fn session(mut self, answer: own Joined, out: mut List<Act>) {
+        if self.step != Step.Checking {
+            return
+        }
+        match answer {
+            Joined.Yes(profile) => {
+                match self.era {
+                    Era.Rsa => {
+                        self.step = Step.Backend
+                        out.push(Act.Connect(profile))
+                    },
+                    Era.X25519 => {
+                        self.profile = some(profile)
+                        self.step = Step.Applying
+                        out.push(Act.Send(id_of(self.protocol, Known.ApplyOptions), [FLAG_ENCRYPTION]))
+                    },
+                }
+            },
+            Joined.No => out.push(Act.KickJson(translated("multiplayer.disconnect.unverified_username"))),
+            Joined.Unavailable => out.push(Act.KickJson(translated("multiplayer.disconnect.authservers_down"))),
+        }
+    }
+
+    /// The backend took the player with `profile`: the client gets compression, if the proxy
+    /// compresses, and the end of its login.
+    pub fn accepted(mut self, profile: Profile, session_id: Uuid?, out: mut List<Act>) {
+        if self.step != Step.Backend {
+            return
+        }
+        let p = self.protocol
+        var w = Writer.new()
+        match self.era {
+            Era.Rsa => {
+                if self.threshold >= 0 {
+                    var c = Writer.new()
+                    c.varint(self.threshold)
+                    out.push(Act.Send(id_of(p, Known.SetCompression), c.into_bytes()))
+                    out.push(Act.Compress(self.threshold))
+                }
+                profile.write(mut w)
+                if success_has_strict(p) {
+                    w.bool(false)
+                }
+            },
+            Era.X25519 => {
+                if self.threshold >= 0 {
+                    var c = Writer.new()
+                    c.varint(self.threshold)
+                    out.push(Act.Send(id_of(p, Known.SetCompression), c.into_bytes()))
+                }
+                profile.write(mut w)
+                w.uuid(session_id ?? Uuid { most: 0, least: 0 })
+                w.u8(if self.threshold >= 0 { FLAG_COMPRESSION } else { 0u8 })
+            },
+        }
+        self.step = Step.Acknowledging
+        out.push(Act.Send(id_of(p, Known.LoginSuccess), w.into_bytes()))
+    }
+}
+
+// Tests: a fake client drives the machine with real packet bytes.
+
+fn test_config(online: bool, threshold: i32) -> Config {
+    let text = "[proxy]\nonline-mode = {online}\ncompression-threshold = {threshold}\n[backend]\naddress = \"127.0.0.1:1\"\nsecret = \"x\"\n"
+    return parse_config(text)!
+}
+
+fn hello(name: str) -> List<u8> {
+    var w = Writer.new()
+    w.string(String(name), 16)
+    w.uuid(Uuid { most: 1, least: 2 })
+    return w.into_bytes()
+}
+
+fn sent(a: Act) -> (i32, List<u8>) {
+    match a {
+        Act.Send(id, body) => return (id, body.copy()),
+        _ => panic("not a send"),
+    }
+}
+
+@test
+fn offline_rsa_era_with_compression() {
+    let keys = ServerKeys.generate()
+    var login = ClientLogin.new(765, test_config(false, 256))!
+    var out = List<Act>()
+    login.packet(0, hello("Steve"), keys, mut out)
+    assert(out.len() == 1)
+    match out[0] {
+        Act.Connect(p) => assert(p.name == "Steve" and p.id == offline_id(String("Steve"))),
+        _ => panic("an offline hello didn't connect"),
+    }
+    assert(login.waiting_for_backend())
+    out.clear()
+    login.accepted(Profile.offline(String("Steve")), none, mut out)
+    // compress (0x03) with 256, compression on, then success (0x02).
+    assert(out.len() == 3)
+    let (cid, cbody) = sent(out[0])
+    assert(cid == 3 and cbody == [0x80u8, 0x02])
+    assert(out[1] == Act.Compress(256))
+    let (sid, sbody) = sent(out[2])
+    assert(sid == 2)
+    var r = Reader.new(sbody)
+    let p = Profile.read(mut r)!
+    assert(p.name == "Steve" and r.left() == 0)
+    out.clear()
+    login.packet(3, [], keys, mut out)
+    assert(out.len() == 1 and out[0] == Act.Joined and login.done())
+}
+
+@test
+fn success_carries_strict_error_handling_in_766_and_767_only() {
+    let keys = ServerKeys.generate()
+    for (p, extra) in [(766, 1usize), (767, 1usize), (768, 0usize)] {
+        var login = ClientLogin.new(p, test_config(false, -1))!
+        var out = List<Act>()
+        login.packet(0, hello("Alex"), keys, mut out)
+        out.clear()
+        login.accepted(Profile.offline(String("Alex")), none, mut out)
+        assert(out.len() == 1)
+        let (_, body) = sent(out[0])
+        var r = Reader.new(body)
+        _ = Profile.read(mut r)!
+        assert(r.left() == extra, "protocol {p}")
+    }
+}
+
+@test
+fn online_rsa_era_encrypts_and_asks_the_session_server() {
+    let keys = ServerKeys.generate()
+    var login = ClientLogin.new(767, test_config(true, -1))!
+    var out = List<Act>()
+    login.packet(0, hello("Steve"), keys, mut out)
+    let (rid, rbody) = sent(out[0])
+    assert(rid == 1)
+    var r = Reader.new(rbody)
+    assert(r.string(20)! == "")
+    let der = r.byte_array(1000)!
+    let token = r.byte_array(16)!
+    assert(r.bool()! and r.left() == 0)
+    assert(der == keys.rsa_der and token.len() == 4)
+    // The client: a shared secret, both encrypted with the server's key.
+    let secret: List<u8> = [5; 16]
+    var w = Writer.new()
+    w.byte_array(keys.rsa.encrypt(secret)!)
+    w.byte_array(keys.rsa.encrypt(token)!)
+    out.clear()
+    login.packet(1, w.into_bytes(), keys, mut out)
+    assert(out.len() == 3)
+    assert(out[0] == Act.DecryptIn(secret.copy(), secret.copy()))
+    assert(out[1] == Act.EncryptOut(secret.copy(), secret.copy()))
+    match out[2] {
+        Act.CheckSession(url) => assert(url.ends_with("?username=Steve&serverId={server_hash(secret, keys.rsa_der)}"), url),
+        _ => panic("no session check"),
+    }
+    out.clear()
+    login.session(Joined.No, mut out)
+    assert(out == [Act.KickJson(translated("multiplayer.disconnect.unverified_username"))])
+}
+
+@test
+fn online_x25519_era_runs_the_26_4_exchange() {
+    let keys = ServerKeys.generate()
+    var login = ClientLogin.new(779, test_config(true, 64))!
+    var out = List<Act>()
+    login.packet(0, hello("Steve"), keys, mut out)
+    let (kid, kbody) = sent(out[0])
+    assert(kid == 1)
+    var r = Reader.new(kbody)
+    let salt = r.i64()!
+    assert(r.string(20)! == "server")
+    let server_der = r.byte_array(384)!
+    assert(r.bool()! and r.left() == 0)
+    // The client derives the keys from its own side.
+    let client = X25519Key.generate()
+    let client_der = public_der(client.public_key())
+    let shared = client.exchange(public_from_der(server_der)!)!
+    let ck = derive(779, salt, true, String("server"), server_der, String("Steve"), client_der, shared)
+    var w = Writer.new()
+    w.byte_array(client_der)
+    w.raw(ck.integrity_digest())
+    out.clear()
+    login.packet(1, w.into_bytes(), keys, mut out)
+    assert(out.len() == 1)
+    match out[0] {
+        Act.CheckSession(url) => assert(url.ends_with("serverId={ck.auth_digest()}"), url),
+        _ => panic("no session check"),
+    }
+    out.clear()
+    login.session(Joined.Yes(Profile.offline(String("Steve"))), mut out)
+    assert(out == [Act.Send(6, [FLAG_ENCRYPTION])])
+    out.clear()
+    login.packet(5, [], keys, mut out)
+    let (s2c, c2s) = iv_pair(ck.integrity_digest())
+    assert(out.len() == 3)
+    assert(out[0] == Act.DecryptIn(ck.b_to_a.copy(), c2s))
+    assert(out[1] == Act.EncryptOut(ck.a_to_b.copy(), s2c))
+    out.clear()
+    login.accepted(Profile.offline(String("Steve")), some(Uuid { most: 7, least: 8 }), mut out)
+    // setup_compression (3) with 64, then login_finished (2) saying compression follows.
+    assert(out.len() == 2)
+    assert(out[0] == Act.Send(3, [64]))
+    let (fid, fbody) = sent(out[1])
+    assert(fid == 2)
+    var fr = Reader.new(fbody)
+    _ = Profile.read(mut fr)!
+    assert(fr.uuid()! == Uuid { most: 7, least: 8 })
+    assert(fr.u8()! == FLAG_COMPRESSION and fr.left() == 0)
+    out.clear()
+    login.packet(3, [], keys, mut out)
+    assert(out == [Act.Compress(64), Act.Joined])
+}
+
+@test
+fn a_forged_key_signature_is_kicked() {
+    let keys = ServerKeys.generate()
+    var login = ClientLogin.new(779, test_config(true, -1))!
+    var out = List<Act>()
+    login.packet(0, hello("Steve"), keys, mut out)
+    let client = X25519Key.generate()
+    var w = Writer.new()
+    w.byte_array(public_der(client.public_key()))
+    w.raw([0; 32])
+    out.clear()
+    login.packet(1, w.into_bytes(), keys, mut out)
+    assert(out == [Act.Kick(String("Encryption failed: the key exchange's signature doesn't match"))])
+}
+
+@test
+fn bad_names_and_unexpected_packets_are_kicked() {
+    let keys = ServerKeys.generate()
+    var login = ClientLogin.new(779, test_config(false, -1))!
+    var out = List<Act>()
+    login.packet(0, hello("no spaces"), keys, mut out)
+    assert(out == [Act.KickJson(translated("multiplayer.disconnect.invalid_player_data"))])
+    var other = ClientLogin.new(779, test_config(false, -1))!
+    out.clear()
+    other.packet(3, [], keys, mut out)
+    assert(out == [Act.Kick(String("Unexpected packet 3 during login"))])
+    out.clear()
+    other.packet(0, [0xFF], keys, mut out)
+    assert(out.len() == 1)
+    match ClientLogin.new(763, test_config(false, -1)) {
+        ok(_) => panic("a 1.20.1 login was started"),
+        err(e) => assert(e.contains("before 1.20.2"), e),
+    }
+}

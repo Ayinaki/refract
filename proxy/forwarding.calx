@@ -1,0 +1,91 @@
+/// Velocity's modern forwarding, as Calcite reads it (`src/auth/velocity.calx` in Calcite): after
+/// the player's hello, the server asks on `velocity:player_info` with the newest version of the
+/// data it reads, and the proxy answers with the player's address and profile, signed with
+/// HMAC-SHA256 and the secret the two share.
+///
+/// The answer's payload, after the transaction ID:
+///
+/// | Bytes | What |
+/// |---|---|
+/// | 1 | `1`: vanilla's flag that an answer follows |
+/// | 32 | HMAC-SHA256 of the rest, keyed with the secret |
+/// | VarInt | the version of the data |
+/// | String | the player's address, as Java's `getHostAddress` writes it |
+/// | UUID | the player's UUID |
+/// | String | the player's name |
+/// | properties | a count, then each name, value and optional signature |
+///
+/// Versions 1 and 4 have exactly these fields; 2 and 3 add a chat key after them, which the
+/// proxy doesn't have, so it never sends those.
+module forwarding
+
+import profile.{Profile, Property}
+import refract.wire.{Reader, Writer, from_hex, to_hex}
+import std.hash.{hmac_sha256}
+
+/// The channel the server asks on.
+pub const CHANNEL: str = "velocity:player_info"
+
+/// The newest version the proxy sends: Velocity's `MODERN_LAZY_SESSION`.
+pub const NEWEST: i32 = 4
+
+/// The version to answer a query whose payload is `request` with: the newest both sides read.
+/// An empty request asks for version 1, as Velocity reads it.
+pub fn version_for(request: List<u8>) -> i32 {
+    if request.is_empty() {
+        return 1
+    }
+    let asked = i32(request[0])
+    return if asked >= NEWEST { NEWEST } else { 1 }
+}
+
+/// The payload of the answer: the flag, the signature and the signed data.
+pub fn answer(secret: String, version: i32, address: String, profile: Profile) -> List<u8> {
+    var w = Writer.new()
+    w.varint(version)
+    w.string(address, 32767)
+    w.uuid(profile.id)
+    w.string(profile.name, 16)
+    profile.write_properties(mut w)
+    let data = w.into_bytes()
+    var out: List<u8> = [1]
+    out.extend(hmac_sha256(secret.to_bytes(), data))
+    out.extend(data)
+    return out
+}
+
+@test
+fn the_answer_matches_one_built_independently() {
+    // Built with Python's hmac and hashlib from the table above.
+    let p = Profile.offline(String("Notch"))
+    let got = answer(String("secret"), 4, String("127.0.0.1"), p)
+    let want = from_hex("017cf90993c69aa89fa26d065390d0586d67c7a6f4106838d09a7bea0c09ee648f04093132372e302e302e31b50ad385829d3141a2167e7d7539ba7f054e6f74636800")
+    assert(to_hex(got) == to_hex(want))
+}
+
+@test
+fn the_answer_reads_back_as_calcite_reads_it() {
+    // The checks of Calcite's `auth.velocity.read`, in order.
+    var p = Profile.offline(String("Alex"))
+    p.properties.push(Property { name: String("textures"), value: String("v"), signature: some(String("s")) })
+    let payload = answer(String("k"), 4, String("::1"), p)
+    assert(payload[0] == 1u8)
+    let data = payload[33..payload.len()]
+    assert(hmac_sha256(String("k").to_bytes(), data) == payload[1..33])
+    var r = Reader.new(data)
+    assert(r.varint()! == 4)
+    assert(r.string(32767)! == "::1")
+    assert(r.uuid()! == p.id)
+    assert(r.string(16)! == "Alex")
+    assert(r.count(16)! == 1)
+    assert(r.string(64)! == "textures" and r.string(32767)! == "v" and r.bool()! and r.string(1024)! == "s")
+    assert(r.left() == 0)
+}
+
+@test
+fn the_version_is_the_newest_both_read() {
+    assert(version_for([4]) == 4)
+    assert(version_for([7]) == 4)
+    assert(version_for([3]) == 1)
+    assert(version_for([]) == 1)
+}

@@ -1,0 +1,168 @@
+/// A player's profile: UUID, name and signed properties (the skin), as login carries it and the
+/// session server gives it.
+module profile
+
+import refract.wire.{Reader, Uuid, WireError, Writer}
+import std.hash.{md5}
+import std.json.{Json, parse}
+
+pub struct Property {
+    pub name: String
+    pub value: String
+    pub signature: String?
+}
+
+pub struct Profile {
+    pub id: Uuid
+    pub name: String
+    pub properties: List<Property>
+}
+
+/// The UUID vanilla gives a player it doesn't authenticate, `UUIDUtil.createOfflinePlayerUUID`:
+/// the MD5 of `OfflinePlayer:` and the name, as a version 3 UUID (Java's
+/// `UUID.nameUUIDFromBytes`).
+pub fn offline_id(name: String) -> Uuid {
+    var h = md5("OfflinePlayer:{name}".to_bytes())
+    h[6] = (h[6] & 0x0F) | 0x30
+    h[8] = (h[8] & 0x3F) | 0x80
+    var most: i64 = 0
+    var least: i64 = 0
+    for i in 0usize..8 {
+        most = (most << 8) | i64(h[i])
+        least = (least << 8) | i64(h[i + 8])
+    }
+    return Uuid { most: most, least: least }
+}
+
+impl Profile {
+    pub fn offline(name: String) -> Profile {
+        return Profile { id: offline_id(name), name: name.copy(), properties: [] }
+    }
+
+    /// The properties as the login's last packet and Velocity's forwarding write them: a count,
+    /// then each name, value and optional signature.
+    pub fn write_properties(self, w: mut Writer) {
+        w.varint(i32.wrap(self.properties.len()))
+        for p in self.properties {
+            w.string(p.name, 32767)
+            w.string(p.value, 32767)
+            if let s = p.signature {
+                w.bool(true)
+                w.string(s, 32767)
+            } else {
+                w.bool(false)
+            }
+        }
+    }
+
+    /// The profile as `success` (764 to 775) and `login_finished` (778 on) start: UUID, name,
+    /// properties.
+    pub fn write(self, w: mut Writer) {
+        w.uuid(self.id)
+        w.string(self.name, 16)
+        self.write_properties(mut w)
+    }
+
+    /// Reads what `write` writes.
+    pub fn read(r: mut Reader) -> Profile ! WireError {
+        let id = try r.uuid()
+        let name = try r.string(16)
+        let n = try r.count(16)
+        var properties = List<Property>()
+        for _ in 0usize..n {
+            let pname = try r.string(64)
+            let value = try r.string(32767)
+            var signature: String? = none
+            if try r.bool() {
+                signature = some(try r.string(1024))
+            }
+            properties.push(Property { name: pname, value: value, signature: signature })
+        }
+        return Profile { id: id, name: name, properties: properties }
+    }
+
+    pub fn copy(self) -> Profile {
+        var props = List<Property>()
+        for p in self.properties {
+            props.push(Property { name: p.name.copy(), value: p.value.copy(), signature: p.signature.copy() })
+        }
+        return Profile { id: self.id, name: self.name.copy(), properties: props }
+    }
+}
+
+/// Whether vanilla takes `name` as a player's name (`StringUtil.isValidPlayerName`): 1 to 16
+/// printable ASCII characters other than a space.
+pub fn is_valid_name(name: String) -> bool {
+    if name.is_empty() or name.len() > 16 {
+        return false
+    }
+    for i in 0usize..name.len() {
+        let b = name.byte_at(i)
+        if b <= 32 or b >= 127 {
+            return false
+        }
+    }
+    return true
+}
+
+/// The profile in the session server's answer to `hasJoined`, for the player who logged in as
+/// `name`, or none if the answer says they didn't join or can't be read. The session server
+/// writes the UUID without hyphens.
+pub fn from_session_json(text: String, name: String) -> Profile? {
+    let doc = match parse(text) {
+        ok(d) => d,
+        err(_) => return none,
+    }
+    let id_text = doc.get(String("id"))?.as_str() else return none
+    let id = Uuid.parse(id_text) else return none
+    var properties = List<Property>()
+    if let Json.Array(items) = doc.get(String("properties")) ?? Json.Null {
+        for item in items {
+            let pname = item.get(String("name"))?.as_str() else return none
+            let value = item.get(String("value"))?.as_str() else return none
+            let signature = item.get(String("signature"))?.as_str()
+            properties.push(Property { name: pname, value: value, signature: signature })
+        }
+    }
+    return some(Profile { id: id, name: name.copy(), properties: properties })
+}
+
+@test
+fn offline_ids_match_vanilla() {
+    // Worked out with Python's hashlib the way Java's nameUUIDFromBytes works.
+    assert(offline_id(String("Notch")).hyphenated() == "b50ad385-829d-3141-a216-7e7d7539ba7f")
+    assert(offline_id(String("Steve")).hyphenated() == "5627dd98-e6be-3c21-b8a8-e92344183641")
+}
+
+@test
+fn a_profile_round_trips() {
+    var p = Profile.offline(String("Alex"))
+    p.properties.push(Property { name: String("textures"), value: String("e30="), signature: some(String("c2ln")) })
+    p.properties.push(Property { name: String("x"), value: String("y"), signature: none })
+    var w = Writer.new()
+    p.write(mut w)
+    var r = Reader.new(w.into_bytes())
+    let q = Profile.read(mut r)!
+    assert(r.left() == 0)
+    assert(q.id == p.id and q.name == "Alex" and q.properties.len() == 2)
+    assert(q.properties[0].signature == some(String("c2ln")) and q.properties[1].signature == none)
+}
+
+@test
+fn names_are_checked_as_vanilla_checks_them() {
+    assert(is_valid_name(String("Steve_01")))
+    assert(not is_valid_name(String("")))
+    assert(not is_valid_name(String("has space")))
+    assert(not is_valid_name(String("seventeen_letters")))
+    assert(not is_valid_name(String("é")))
+}
+
+@test
+fn a_session_answer_gives_the_profile() {
+    let text = String("\{\"id\":\"069a79f444e94726a5befca90e38aaf5\",\"name\":\"Notch\",\"properties\":[\{\"name\":\"textures\",\"value\":\"abc\",\"signature\":\"sig\"\}]\}")
+    let p = from_session_json(text, String("Notch")) ?? panic("the answer wasn't read")
+    assert(p.id.hyphenated() == "069a79f4-44e9-4726-a5be-fca90e38aaf5")
+    assert(p.properties.len() == 1 and p.properties[0].signature == some(String("sig")))
+    assert(from_session_json(String("\{\}"), String("Notch")) == none)
+    assert(from_session_json(String("not json"), String("Notch")) == none)
+}
