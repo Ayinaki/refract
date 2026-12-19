@@ -1,0 +1,35 @@
+{
+  "name": "refract-test-harness",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Test harness for Refract: packet validation, fixtures, backend control, bot clients and end-to-end runs.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "selftest": "node bin/selftest.js --task harness-selftest",
+    "validate": "node bin/validate.js",
+    "fixtures": "node bin/fixtures.js",
+    "backend": "node bin/backend.js",
+    "bot": "node bin/bot.js",
+    "e2e": "node bin/e2e.js",
+    "capture": "node bin/capture.js",
+    "ports": "node bin/ports.js"
+  },
+  "dependencies": {
+    "flying-squid": "1.12.0",
+    "minecraft-data": "3.120.0",
+    "minecraft-protocol": "1.68.0",
+    "mineflayer": "4.39.1",
+    "prismarine-block": "1.23.0",
+    "prismarine-chunk": "1.41.0",
+    "prismarine-item": "1.18.0",
+    "prismarine-nbt": "2.8.0",
+    "prismarine-registry": "1.12.0",
+    "protodef": "1.19.0",
+    "vec3": "0.1.10"
+  }
+}

@@ -1,0 +1,134 @@
+// Child processes that never outlive the harness: each one is killed, with its children, when
+// the harness exits, is interrupted, or throws.
+
+import { spawn, spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+
+const live = new Set()
+const cleanups = new Set()
+let hooked = false
+
+/**
+ * Registers an async cleanup (stop a server, remove its folder) to run if the harness is
+ * interrupted. Returns a function that unregisters it.
+ */
+export function onCleanup (fn) {
+  hook()
+  cleanups.add(fn)
+  return () => cleanups.delete(fn)
+}
+
+function killTree (child) {
+  if (child.exitCode !== null || child.signalCode !== null) return
+  if (process.platform === 'win32') {
+    spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
+  } else {
+    try { process.kill(-child.pid, 'SIGKILL') } catch { try { child.kill('SIGKILL') } catch {} }
+  }
+}
+
+function hook () {
+  if (hooked) return
+  hooked = true
+  process.on('exit', () => { for (const c of live) killTree(c) })
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+    process.on(sig, async () => {
+      process.stderr.write(`[harness] ${sig}: cleaning up\n`)
+      const all = Promise.allSettled([...cleanups].map(f => f()))
+      await Promise.race([all, new Promise(resolve => setTimeout(resolve, 20000))])
+      for (const c of live) killTree(c)
+      process.exit(130)
+    })
+  }
+}
+
+/**
+ * Starts a process with its output captured line by line to `logFile` (and to `onLine`).
+ * Returns `{ child, exited, lines, kill(), stop(graceMs, gentle) }`. `exited` resolves to
+ * `{ code, signal }`.
+ */
+export function startProcess (cmd, args, { cwd, env, logFile, onLine, label = cmd } = {}) {
+  hook()
+  const log = logFile ? fs.createWriteStream(logFile, { flags: 'a' }) : null
+  const child = spawn(cmd, args, {
+    cwd,
+    env: { ...process.env, ...env },
+    stdio: ['pipe', 'pipe', 'pipe'],
+    detached: process.platform !== 'win32',
+    windowsHide: true
+  })
+  live.add(child)
+  const lines = []
+  const feed = (stream, tag) => {
+    let buf = ''
+    stream.setEncoding('utf8')
+    stream.on('data', (d) => {
+      buf += d
+      let i
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i).replace(/\r$/, '')
+        buf = buf.slice(i + 1)
+        lines.push(line)
+        if (log) log.write(`${tag}${line}\n`)
+        if (onLine) onLine(line, tag)
+      }
+    })
+    stream.on('end', () => {
+      if (buf) {
+        lines.push(buf)
+        if (log) log.write(`${tag}${buf}\n`)
+        if (onLine) onLine(buf, tag)
+      }
+    })
+  }
+  feed(child.stdout, '')
+  feed(child.stderr, '[stderr] ')
+  const exited = new Promise((resolve) => {
+    child.once('error', (e) => {
+      live.delete(child)
+      if (log) log.write(`[harness] ${label} failed to start: ${e.message}\n`)
+      resolve({ code: null, signal: null, error: e.message })
+    })
+    child.once('exit', (code, signal) => {
+      live.delete(child)
+      if (log) { log.write(`[harness] ${label} exited with ${code ?? signal}\n`); log.end() }
+      resolve({ code, signal })
+    })
+  })
+  const alive = () => child.exitCode === null && child.signalCode === null && live.has(child)
+  return {
+    child,
+    exited,
+    lines,
+    alive,
+    kill: () => killTree(child),
+    /**
+     * Calls `gentle()` (such as writing "stop"), waits up to `graceMs`, then kills. With no
+     * `gentle`, sends SIGTERM on Linux and macOS; Windows has no such signal, so the process is
+     * killed at once there.
+     */
+    async stop (graceMs = 15000, gentle = null) {
+      if (!alive()) return exited
+      if (gentle) { try { gentle(child) } catch {} } else if (process.platform === 'win32') { killTree(child); return exited } else { try { child.kill('SIGTERM') } catch {} }
+      const timer = new Promise(resolve => setTimeout(() => resolve('timeout'), graceMs))
+      if (await Promise.race([exited, timer]) === 'timeout') killTree(child)
+      return exited
+    }
+  }
+}
+
+/** Resolves with the first line matching `re`, or rejects on timeout or exit. */
+export function waitForLine (proc, re, timeoutMs, what = String(re)) {
+  return new Promise((resolve, reject) => {
+    const hit = proc.lines.find(l => re.test(l))
+    if (hit) return resolve(hit)
+    let done = false
+    const finish = (f, v) => { if (!done) { done = true; clearInterval(iv); clearTimeout(t); f(v) } }
+    let seen = 0
+    const iv = setInterval(() => {
+      for (; seen < proc.lines.length; seen++) if (re.test(proc.lines[seen])) return finish(resolve, proc.lines[seen])
+      if (!proc.alive()) finish(reject, new Error(`process exited before ${what}`))
+    }, 50)
+    const t = setTimeout(() => finish(reject, new Error(`no ${what} within ${timeoutMs} ms`)), timeoutMs)
+  })
+}

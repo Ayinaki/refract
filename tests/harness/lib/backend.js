@@ -1,0 +1,168 @@
+// A Calcite 26.4.1 server for tests, in a throwaway folder. See docs/dev/TESTING.md, "backend".
+//
+// Settings follow Calcite's guide ($REF/calcite/docs/guide/start.md, configuration.md and
+// proxies.md): server.properties as vanilla reads it, Calcite's own settings in
+// calcite.properties, Velocity modern forwarding with `velocity-forwarding` and `velocity-secret`.
+
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import crypto from 'node:crypto'
+import { onCleanup, startProcess, waitForLine } from './proc.js'
+import { assertFree, waitForPort } from './ports.js'
+import { cacheRoot, refRoot } from './paths.js'
+
+/** A flat world, four blocks deep, the same every time: bedrock, two dirt, grass; plains. */
+export const FLAT_LAYERS = '{"layers":[{"block":"minecraft:bedrock","height":1},{"block":"minecraft:dirt","height":2},{"block":"minecraft:grass_block","height":1}],"biome":"minecraft:plains"}'
+
+/** The block the bot stands on at spawn in that world is at y = -61; its feet are at -60. */
+export const FLAT_SURFACE_Y = -60
+
+export function defaultCalcite () {
+  if (process.env.REFRACT_CALCITE) return process.env.REFRACT_CALCITE
+  const ref = refRoot()
+  if (!ref) return null
+  return path.join(ref, 'calcite-server', 'calcite', process.platform === 'win32' ? 'calcite.exe' : 'calcite')
+}
+
+// Java properties escaping for values: backslash, colon, equals, and leading spaces.
+function propValue (v) {
+  return String(v).replace(/\\/g, '\\\\').replace(/:/g, '\\:').replace(/=/g, '\\=').replace(/^ /, '\\ ')
+}
+
+function writeProps (file, props) {
+  const lines = ['# Written by the Refract test harness']
+  for (const [k, v] of Object.entries(props)) lines.push(`${k}=${propValue(v)}`)
+  fs.writeFileSync(file, lines.join('\n') + '\n')
+}
+
+function sharedCacheDir () {
+  return path.join(cacheRoot(), 'calcite-cache')
+}
+
+/**
+ * Starts Calcite. Options:
+ * - `port` (required): where it listens, on 127.0.0.1;
+ * - `calcite`: the executable (default `$REF/calcite-server/calcite/calcite[.exe]`, or
+ *   REFRACT_CALCITE);
+ * - `forwardingSecret`: turns on Velocity modern forwarding with this secret; `true` makes one;
+ * - `gamemode` (default survival), `viewDistance` (default 4), `compressionThreshold`
+ *   (default 256; -1 turns compression off), `properties` and `calciteProperties`: more settings;
+ * - `dir`: use this folder instead of a fresh one under the system's temp folder;
+ * - `keep`: leave the folder after stop;
+ * - `readyTimeoutMs` (default 120000: the first start downloads 5.7 MB of vanilla data).
+ *
+ * Returns `{ port, dir, logFile, secret, proc, command(line), stop() }`. The process is killed if
+ * the harness exits, and `stop()` always ends it and removes the folder unless `keep` is set.
+ */
+export async function startCalcite (opts) {
+  const exe = opts.calcite || defaultCalcite()
+  if (!exe || !fs.existsSync(exe)) {
+    throw new Error(`no Calcite executable at ${exe ?? '(unset)'}: pass --calcite, or set REF or REFRACT_CALCITE`)
+  }
+  if (!opts.port) throw new Error('startCalcite needs a port')
+  await assertFree([opts.port])
+  const dir = opts.dir || fs.mkdtempSync(path.join(os.tmpdir(), 'refract-calcite-'))
+  fs.mkdirSync(dir, { recursive: true })
+  const secret = opts.forwardingSecret === true ? crypto.randomBytes(16).toString('hex') : (opts.forwardingSecret || null)
+
+  // Running this tool accepts Minecraft's EULA for this throwaway server only, as Calcite's own
+  // test rig does for its scratch servers.
+  fs.writeFileSync(path.join(dir, 'eula.txt'), 'eula=true\n')
+  writeProps(path.join(dir, 'server.properties'), {
+    'server-ip': '127.0.0.1',
+    'server-port': opts.port,
+    'online-mode': false,
+    'enforce-secure-profile': false,
+    'level-name': 'world',
+    'level-seed': 'refract',
+    'level-type': 'minecraft:flat',
+    'generator-settings': FLAT_LAYERS,
+    'generate-structures': false,
+    gamemode: opts.gamemode || 'survival',
+    difficulty: 'peaceful',
+    'spawn-protection': 0,
+    'view-distance': opts.viewDistance ?? 4,
+    'simulation-distance': opts.viewDistance ?? 4,
+    'max-players': 10,
+    'white-list': false,
+    'enable-status': true,
+    motd: 'Refract test backend',
+    'network-compression-threshold': opts.compressionThreshold ?? 256,
+    'rate-limit': 0,
+    'allow-flight': true,
+    'sync-chunk-writes': false,
+    ...opts.properties
+  })
+  writeProps(path.join(dir, 'calcite.properties'), {
+    heartbeat: false,
+    'auto-update': 'off',
+    'auto-upgrade': false,
+    language: 'en',
+    ...(secret ? { 'velocity-forwarding': true, 'velocity-secret': secret } : {}),
+    ...opts.calciteProperties
+  })
+
+  // Vanilla's data, downloaded once and kept in the harness cache, so each throwaway server
+  // doesn't fetch it again.
+  const shared = sharedCacheDir()
+  if (fs.existsSync(shared)) {
+    fs.mkdirSync(path.join(dir, 'cache'), { recursive: true })
+    for (const f of fs.readdirSync(shared)) fs.copyFileSync(path.join(shared, f), path.join(dir, 'cache', f))
+  }
+
+  const logFile = path.join(dir, 'harness-backend.log')
+  const proc = startProcess(exe, [], { cwd: dir, logFile, label: 'calcite', onLine: opts.onLine })
+  const handle = {
+    port: opts.port,
+    dir,
+    logFile,
+    secret,
+    proc,
+    command: (line) => { if (proc.alive()) proc.child.stdin.write(`${line}\n`) },
+    async stop () {
+      if (stopping) return stopping
+      stopping = doStop()
+      return stopping
+    }
+  }
+  let stopping = null
+  const unregister = onCleanup(() => handle.stop())
+  async function doStop () {
+    unregister()
+    await proc.stop(30000, (c) => c.stdin.write('stop\n'))
+    saveSharedCache(dir)
+    if (opts.copyLogTo) {
+      try { fs.copyFileSync(logFile, opts.copyLogTo) } catch {}
+    }
+    if (!opts.keep) await removeDir(dir)
+  }
+  try {
+    await waitForLine(proc, /Done \([\d.]+s\)!/, opts.readyTimeoutMs ?? 120000, 'Calcite\'s "Done" line')
+    await waitForPort(opts.port, { timeoutMs: 10000, isAlive: proc.alive })
+  } catch (e) {
+    const tail = proc.lines.slice(-20).join('\n')
+    await handle.stop()
+    throw new Error(`Calcite did not become ready: ${e.message}\nlast lines:\n${tail}`)
+  }
+  return handle
+}
+
+function saveSharedCache (dir) {
+  const shared = sharedCacheDir()
+  const src = path.join(dir, 'cache')
+  if (!fs.existsSync(src)) return
+  fs.mkdirSync(shared, { recursive: true })
+  for (const f of fs.readdirSync(src)) {
+    if (!/^vanilla-.*\.data$/.test(f)) continue
+    const dst = path.join(shared, f)
+    if (!fs.existsSync(dst)) fs.copyFileSync(path.join(src, f), dst)
+  }
+}
+
+/** Removes a folder, retrying while Windows still holds files the process had open. */
+export async function removeDir (dir) {
+  for (let i = 0; i < 20; i++) {
+    try { fs.rmSync(dir, { recursive: true, force: true }); return } catch { await new Promise(resolve => setTimeout(resolve, 250)) }
+  }
+}
