@@ -162,11 +162,16 @@ fn composed_equals_stepping() {
     assert(m.compose([763], Registry.Item) == none)
 }
 
-/// Chains that cross a protocol with no data (485, 776 to 779) have no composed table.
+/// A chain that crosses a protocol with no data for a registry has no composed table for it,
+/// even when both ends have tables: 760 and 764 have sounds, 761 and 762 don't.
 @test
 fn chains_through_missing_data_have_no_table() {
     let m = load()
-    assert(m.compose(walk(m, 775, 779), Registry.BlockState) == none)
+    assert(m.table(759, 760, Registry.Sound) != none and m.table(763, 764, Registry.Sound) != none)
+    assert(m.table(760, 761, Registry.Sound) == none)
+    assert(m.compose(walk(m, 760, 764), Registry.Sound) == none)
+    // 776 to 779 have data now, so the newest chain composes.
+    assert(m.compose(walk(m, 775, 779), Registry.BlockState) != none)
 }
 
 // IDs read by hand from minecraft-data. 1.12.2 is numeric: `id * 16 + meta`.

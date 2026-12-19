@@ -4,10 +4,11 @@ The standalone proxy: clients connect to it, it logs them in in their own versio
 Calcite in the server's version with Velocity modern forwarding, and carries packets between the
 two through the engine.
 
-Today no chain of the engine reaches Calcite's protocol (779): 776 to 779 have no packet tables
-(`docs/dev/requests/proxy.md`). So the only clients that can play through the proxy are 26.4.1
-(779) clients, through its passthrough. Every other version is refused at login with a message
-that says why, and its server list shows Calcite's version.
+Every client goes through the engine, a 26.4.1 (779) client on Calcite's own protocol too: its
+chain is one protocol long and forwards every packet as it came. Clients of 1.20.2 to 26.1 (764 to
+775) and 26.4 (778) log in and are carried through the steps to 779, but the steps are stubs, so
+today only a 26.4.1 client can play. Every other version is refused at login with a message that
+says why, and its server list shows Calcite's version.
 
 ## Build and run
 
@@ -37,8 +38,8 @@ output, and flushes each line.
 | `login/client.calx` | The client's login, with the proxy as the server. No I/O: it gives `Act`s (`act.calx`) that the host carries out in order. |
 | `login/era.calx`, `login/rsa.calx`, `login/x25519.calx` | What differs per login era, below. |
 | `backend.calx` | The backend's login, with the proxy as the client: the handshake, the hello, the answer to Calcite's `velocity:player_info` query (`forwarding.calx`), compression, `login_acknowledged`. Also `forwarding = "none"`. |
-| `bridge.calx` | Configuration and play: the engine's `Translator` when the protocols differ, a passthrough when they are the same. |
-| `ids.calx` | The IDs of the few packets the proxy reads or writes, by name, from the engine's tables, and for 778 and 779 from Calcite's. |
+| `bridge.calx` | Configuration and play: the engine's `Translator`, for every client. |
+| `ids.calx` | The IDs of the few packets the proxy reads or writes, by name, from the engine's tables. |
 | `profile.calx`, `session.calx`, `text.calx` | Game profiles and offline UUIDs, the session server's `hasJoined`, kick messages in each version's form. |
 
 Buffers are bounded: a frame is at most the engine's `MAX_FRAME`, a codec holds at most one
@@ -51,8 +52,8 @@ side is closed.
 | Era | Protocols | Login toward the client | State |
 |---|---|---|---|
 | X25519 | 778, 779 | `key` with a salt and the proxy's X25519 key; the client's `key` and signature; HKDF keys (adapted from Calcite's `src/auth/session.calx`); `apply_options` switches encryption on at `options_applied`; `setup_compression` takes effect after `login_acknowledged`; `login_finished` carries a session ID and options | offline: run with Calcite's 26.4.1 bot; online: unit-tested |
-| RSA | 764 to 775 | RSA-1024 `encryption_begin`, AES-CFB8 keyed with the shared secret, the server hash for `hasJoined`, `compress` takes effect at once, `success`, then `login_acknowledged` into configuration. From 766 the request ends with `shouldAuthenticate`; in 766 and 767 only, `success` ends with `strictErrorHandling` | unit-tested; refused at login today, since no chain reaches 779 |
-| none yet | 776, 777 | the RSA flow, but Refract has no packet data for these versions | refused at login |
+| RSA | 764 to 775 | RSA-1024 `encryption_begin`, AES-CFB8 keyed with the shared secret, the server hash for `hasJoined`, `compress` takes effect at once, `success`, then `login_acknowledged` into configuration. From 766 the request ends with `shouldAuthenticate`; in 766 and 767 only, `success` ends with `strictErrorHandling` | offline: a 1.21.4 bot logs in and configures, then fails in play on the stub steps (below); online: unit-tested |
+| none yet | 776, 777 | the RSA flow, with `success` ending in a session UUID (26.2) | refused at login |
 | none yet | 47 to 763 | not done, see below | refused at login |
 
 Kicks: a login disconnect carries a JSON text component in every version; a configuration or play
@@ -82,29 +83,30 @@ Words as in `docs/dev/AGENT_GUIDE.md`, "Reporting".
   UUIDs, `hasJoined` URLs and answers, the Velocity answer (against one built with Python's
   `hmac`), both login machines in both eras with real packet bytes, the backend login, the status
   rewrite, the bridge and the handshake.
-- **Run against Calcite 26.4.1**, the harness's `backend` with forwarding, the proxy in front:
-  - status pings at protocols 779, 765 and 47 through the proxy: each answered, 779's with its own
-    protocol, 765 and 47 with the server's 779; pings echoed (a Python script);
-  - an offline 779 login, scripted in Python: `setup_compression`, `login_finished` with the
-    offline UUID, then Calcite's first configuration packets, compressed, through the
-    passthrough. Calcite logged `UUID of player Probe is ...`, which it writes only for a profile
-    a proxy forwarded and signed;
+- **Run against Calcite 26.4.1**, the harness's `backend` with forwarding, the proxy in front,
+  with every client going through the engine:
   - Calcite's own 26.4.1 protocol bot (`src/rig/session.calx`, the harness builds it), scenario
-    `join`, through the proxy: login, configuration with the core pack, 128 chunks, a walk, chat
-    (`<Bot> hello` in Calcite's log), an unknown command, leave, exit 0. This bot is not a real
+    `join`: login, configuration with the core pack, 128 chunks, a walk, chat (`<Bot> hello` in
+    Calcite's log), an unknown command, leave, exit 0; Calcite logged `UUID of player Bot is ...`,
+    which it writes only for a profile a proxy forwarded and signed. This bot is not a real
     client, so this is not "verified end to end";
-  - a 765 login, and the harness's `e2e` with a 1.21.4 mineflayer bot: refused with a login
-    disconnect that names the missing data, which the bot read. `e2e` started the proxy with its
-    own config file and flags;
-  - no backend: status answers that the server can't be reached, and a login is kicked with
-    "Lost connection to the server".
-- **written, untested**: the engine path of the bridge with a real stream (no chain reaches 779),
-  online mode against a session server, the login timeout, closing a side that falls behind,
-  kicks in configuration and play when the backend goes away, the shutdown on a signal.
+  - the harness's `e2e` with a 1.21.4 (769) mineflayer bot: it logs in, gets through
+    configuration (the chain drops one unhandled packet there, 26.3's `post_effects`), and fails
+    at play's first packet, `login`, which arrives in 26.4.1's layout: the steps that change it
+    (`s777_778`, `s776_777`, `s775_776`) are stubs. Every play packet whose layout changed after
+    1.21.4 fails the same way;
+  - before the engine had tables for 776 to 779, with the proxy's own passthrough for 779: status
+    pings at protocols 779, 765 and 47, each answered, pings echoed; an offline 779 login scripted
+    in Python; and no backend: status answers that the server can't be reached, and a login is
+    kicked with "Lost connection to the server".
+- **written, untested**: online mode against a session server, the login timeout, closing a side
+  that falls behind, kicks in configuration and play when the backend goes away, the shutdown on
+  a signal.
 
 ## Not done
 
 - Logins before 1.20.2 (above), and 776 and 777.
+- Play for any client but 26.4.1: the steps are stubs, and `s775_776` to `s778_779` come first.
 - Online mode has never run against a session server.
 - Transfers (intent 3) are treated as logins; cookies are not kept, and a backend's cookie
   request is answered with none.

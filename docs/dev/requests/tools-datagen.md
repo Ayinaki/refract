@@ -3,15 +3,11 @@
 ## For tools/supplement: version data minecraft-data lacks
 
 The generator skips these protocols, so their packet tables are empty and the steps next to them
-have no diff (`s480_485`, `s485_490`, `s775_776` to `s778_779`):
+have no diff (`s480_485`, `s485_490`):
 
 | Protocol | Game version | Why |
 |---|---|---|
 | 485 | 1.14.2 | minecraft-data has no `protocol.json` for any version of this protocol. |
-| 776 | 26.2 | Not in minecraft-data. |
-| 777 | 26.3 | Not in minecraft-data. |
-| 778 | 26.4 | Not in minecraft-data. |
-| 779 | 26.4.1 | Not in minecraft-data. |
 
 These have data, but not their own, so any difference is invisible:
 

@@ -111,13 +111,6 @@ impl Codec {
         try self.send_packet(mut out)
     }
 
-    /// Adds the packet in `packet` (its ID and body) to `out`, as the wire carries it now.
-    pub fn send_raw(mut self, packet: List<u8>, out: mut List<u8>) ! WireError {
-        self.staged.clear()
-        self.staged.extend(packet)
-        try self.send_packet(mut out)
-    }
-
     fn send_packet(mut self, out: mut List<u8>) ! WireError {
         self.scratch.clear()
         if self.threshold >= 0 {

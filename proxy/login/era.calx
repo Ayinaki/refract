@@ -3,7 +3,7 @@
 /// | Era | Protocols | Login |
 /// |---|---|---|
 /// | `Rsa` | 764 to 775 | RSA key exchange, AES-CFB8 keyed with the shared secret, `compress` takes effect at once, `success`, then `login_acknowledged` into configuration |
-/// | (none yet) | 776, 777 | the same flow, but Refract has no packet data for these versions yet |
+/// | (none yet) | 776, 777 | the same flow as `Rsa`, except that `success` ends with a session UUID (26.2); not written yet |
 /// | `X25519` | 778, 779 | X25519 and HKDF, `apply_options` switches encryption on, `setup_compression` takes effect after `login_acknowledged`, `login_finished` carries a session ID and options |
 /// | (none yet) | 47 to 763 | no configuration state; not done (README.md says what each needs) |
 ///
@@ -26,7 +26,7 @@ pub fn era_of(protocol: i32) -> Era ! String {
         return Era.X25519
     }
     if protocol == 776 or protocol == 777 {
-        fail "the proxy has no packet data for this version's login yet"
+        fail "the proxy's login for this version is not written yet"
     }
     if protocol < 764 {
         fail "logins from versions before 1.20.2 are not done yet"

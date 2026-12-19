@@ -1,14 +1,12 @@
 /// The IDs of the few packets the proxy reads or writes itself, by name, in any protocol.
 ///
-/// The names come from the engine's tables (`refract.gen.packets`), which use minecraft-data's
-/// names. Those tables have nothing yet for 776 to 779. Until they do, the proxy carries the IDs
-/// it needs for 778 and 779 itself, taken from Calcite's generated `src/protocol/ids.calx`
-/// (MIT, Copyright (c) 2026 Aaen Studios), which lists vanilla's packets in ID order: commit
-/// 29d55d1 for 779 and the parent of e2ec8b6 for 778, whose lists are the same. Their names are
-/// vanilla's, so each packet below is looked up under both spellings. Once the engine has those
-/// protocols, `FALLBACK` goes (docs/dev/requests/proxy.md).
+/// The names are the engine's (`refract.gen.packets`): minecraft-data's, and for 776 to 779
+/// those `data/supplement/pc` continues from minecraft-data through vanilla's registry names.
+/// That continuation can differ from vanilla's own name: the 26.4 client's X25519 key is vanilla
+/// `minecraft:key` in every era, and keeps minecraft-data's name `encryption_begin`.
 module ids
 
+import login.era.{Era, era_of}
 import refract.gen.packets.{packet_names}
 import refract.gen.versions.{protocols}
 import refract.state.{Bound, State}
@@ -25,6 +23,8 @@ pub enum Known {
     ApplyOptions
     Hello
     EncryptionResponse
+    /// The X25519 era's answer to `ServerKey`. The same packet as `EncryptionResponse`, with
+    /// 26.4's layout.
     ClientKey
     LoginQueryAnswer
     LoginAcknowledged
@@ -38,96 +38,45 @@ pub enum Known {
     ConfigurationAcknowledged
 }
 
-// Where a packet is, and every name it goes by.
+// Where a packet is, and every name it goes by in the engine's tables.
 fn place(k: Known) -> (State, Bound, List<str>) {
     return match k {
-        Known.LoginDisconnect => (State.Login, Bound.Clientbound, ["disconnect", "login_disconnect"]),
+        Known.LoginDisconnect => (State.Login, Bound.Clientbound, ["disconnect"]),
         Known.EncryptionRequest => (State.Login, Bound.Clientbound, ["encryption_begin"]),
-        Known.LoginSuccess => (State.Login, Bound.Clientbound, ["success", "login_finished"]),
-        Known.SetCompression => (State.Login, Bound.Clientbound, ["compress", "login_compression", "setup_compression"]),
-        Known.LoginQuery => (State.Login, Bound.Clientbound, ["login_plugin_request", "custom_query"]),
+        Known.LoginSuccess => (State.Login, Bound.Clientbound, ["success"]),
+        Known.SetCompression => (State.Login, Bound.Clientbound, ["compress", "setup_compression"]),
+        Known.LoginQuery => (State.Login, Bound.Clientbound, ["login_plugin_request"]),
         Known.LoginCookieRequest => (State.Login, Bound.Clientbound, ["cookie_request"]),
         Known.ServerKey => (State.Login, Bound.Clientbound, ["key"]),
         Known.ApplyOptions => (State.Login, Bound.Clientbound, ["apply_options"]),
-        Known.Hello => (State.Login, Bound.Serverbound, ["login_start", "hello"]),
+        Known.Hello => (State.Login, Bound.Serverbound, ["login_start"]),
         Known.EncryptionResponse => (State.Login, Bound.Serverbound, ["encryption_begin"]),
-        Known.ClientKey => (State.Login, Bound.Serverbound, ["key"]),
-        Known.LoginQueryAnswer => (State.Login, Bound.Serverbound, ["login_plugin_response", "custom_query_answer"]),
+        Known.ClientKey => (State.Login, Bound.Serverbound, ["encryption_begin"]),
+        Known.LoginQueryAnswer => (State.Login, Bound.Serverbound, ["login_plugin_response"]),
         Known.LoginAcknowledged => (State.Login, Bound.Serverbound, ["login_acknowledged"]),
         Known.LoginCookieResponse => (State.Login, Bound.Serverbound, ["cookie_response"]),
         Known.OptionsApplied => (State.Login, Bound.Serverbound, ["options_applied"]),
         Known.ConfigDisconnect => (State.Configuration, Bound.Clientbound, ["disconnect"]),
         Known.ConfigFinishClientbound => (State.Configuration, Bound.Clientbound, ["finish_configuration"]),
         Known.ConfigFinishServerbound => (State.Configuration, Bound.Serverbound, ["finish_configuration"]),
-        Known.PlayDisconnect => (State.Play, Bound.Clientbound, ["kick_disconnect", "disconnect"]),
+        Known.PlayDisconnect => (State.Play, Bound.Clientbound, ["kick_disconnect"]),
         Known.StartConfiguration => (State.Play, Bound.Clientbound, ["start_configuration"]),
         Known.ConfigurationAcknowledged => (State.Play, Bound.Serverbound, ["configuration_acknowledged"]),
     }
 }
 
-// The IDs of 778 and 779 (see the module's comment), as (state, bound, name, id).
-fn fallback() -> List<(State, Bound, str, i32)> {
-    return [
-        (State.Login, Bound.Serverbound, "hello", 0),
-        (State.Login, Bound.Serverbound, "key", 1),
-        (State.Login, Bound.Serverbound, "custom_query_answer", 2),
-        (State.Login, Bound.Serverbound, "login_acknowledged", 3),
-        (State.Login, Bound.Serverbound, "cookie_response", 4),
-        (State.Login, Bound.Serverbound, "options_applied", 5),
-        (State.Login, Bound.Clientbound, "login_disconnect", 0),
-        (State.Login, Bound.Clientbound, "key", 1),
-        (State.Login, Bound.Clientbound, "login_finished", 2),
-        (State.Login, Bound.Clientbound, "setup_compression", 3),
-        (State.Login, Bound.Clientbound, "custom_query", 4),
-        (State.Login, Bound.Clientbound, "cookie_request", 5),
-        (State.Login, Bound.Clientbound, "apply_options", 6),
-        (State.Configuration, Bound.Serverbound, "finish_configuration", 3),
-        (State.Configuration, Bound.Clientbound, "disconnect", 2),
-        (State.Configuration, Bound.Clientbound, "finish_configuration", 3),
-        (State.Play, Bound.Serverbound, "configuration_acknowledged", 16),
-        (State.Play, Bound.Clientbound, "disconnect", 33),
-        (State.Play, Bound.Clientbound, "start_configuration", 121),
-    ]
-}
-
-/// Whether the proxy carries IDs of its own for `protocol` (see the module's comment).
-pub fn has_fallback(protocol: i32) -> bool {
-    return protocol == 778 or protocol == 779
-}
-
-/// The ID of `k` in `protocol`, or -1 if that protocol has no such packet or the proxy doesn't
-/// know the protocol's IDs.
+/// The ID of `k` in `protocol`, or -1 if that protocol has no such packet or the engine has no
+/// packet names for it.
 pub fn id_of(protocol: i32, k: Known) -> i32 {
     let (state, bound, spellings) = place(k)
-    let names = packet_names(protocol, state, bound)
-    if not names.is_empty() {
-        for (i, n) in names.enumerate() {
-            for s in spellings {
-                if n == s {
-                    return i32.wrap(i)
-                }
-            }
-        }
-        return -1
-    }
-    if has_fallback(protocol) {
-        for (st, b, n, id) in fallback() {
-            if st == state and b == bound {
-                for s in spellings {
-                    if n == s {
-                        return id
-                    }
-                }
+    for (i, n) in packet_names(protocol, state, bound).enumerate() {
+        for s in spellings {
+            if n == s {
+                return i32.wrap(i)
             }
         }
     }
     return -1
-}
-
-/// Whether the proxy knows `protocol`'s login packets: the engine has its tables, or the
-/// proxy carries them.
-pub fn knows_login(protocol: i32) -> bool {
-    return not packet_names(protocol, State.Login, Bound.Serverbound).is_empty() or has_fallback(protocol)
 }
 
 @test
@@ -172,16 +121,69 @@ fn the_rsa_era_ids_match_minecraft_data() {
 }
 
 @test
-fn the_26_4_ids_come_from_the_fallback() {
+fn the_26_4_ids_match_calcite() {
+    // Calcite's generated `src/protocol/ids.calx` lists vanilla's packets in ID order (commit
+    // 29d55d1 for 779, the parent of e2ec8b6 for 778): login serverbound hello, key,
+    // custom_query_answer, login_acknowledged, cookie_response, options_applied; clientbound
+    // login_disconnect, key, login_finished, setup_compression, custom_query, cookie_request,
+    // apply_options; configuration's disconnect 2 and finish_configuration 3 both ways; play's
+    // configuration_acknowledged 16, disconnect 33 and start_configuration 121.
     for p in [778, 779] {
-        assert(knows_login(p))
+        assert(id_of(p, Known.Hello) == 0)
+        assert(id_of(p, Known.ClientKey) == 1)
+        assert(id_of(p, Known.LoginQueryAnswer) == 2)
+        assert(id_of(p, Known.LoginAcknowledged) == 3)
+        assert(id_of(p, Known.LoginCookieResponse) == 4)
+        assert(id_of(p, Known.OptionsApplied) == 5)
+        assert(id_of(p, Known.LoginDisconnect) == 0)
         assert(id_of(p, Known.ServerKey) == 1)
         assert(id_of(p, Known.LoginSuccess) == 2)
         assert(id_of(p, Known.SetCompression) == 3)
+        assert(id_of(p, Known.LoginQuery) == 4)
+        assert(id_of(p, Known.LoginCookieRequest) == 5)
         assert(id_of(p, Known.ApplyOptions) == 6)
-        assert(id_of(p, Known.OptionsApplied) == 5)
+        assert(id_of(p, Known.ConfigDisconnect) == 2)
+        assert(id_of(p, Known.ConfigFinishClientbound) == 3)
+        assert(id_of(p, Known.ConfigFinishServerbound) == 3)
+        assert(id_of(p, Known.ConfigurationAcknowledged) == 16)
         assert(id_of(p, Known.PlayDisconnect) == 33)
+        assert(id_of(p, Known.StartConfiguration) == 121)
         assert(id_of(p, Known.EncryptionRequest) == -1)
     }
-    assert(not knows_login(776) and not knows_login(777))
+}
+
+/// Every packet a login era's machine uses has an ID in every protocol of that era, so a name
+/// the tables spell differently from what the proxy expects is caught here and not at login.
+@test
+fn every_era_finds_the_packets_it_uses() {
+    let common = [Known.LoginDisconnect, Known.LoginSuccess, Known.SetCompression, Known.LoginQuery, Known.Hello, Known.LoginQueryAnswer, Known.LoginAcknowledged, Known.ConfigDisconnect, Known.ConfigFinishClientbound, Known.ConfigFinishServerbound, Known.PlayDisconnect, Known.StartConfiguration, Known.ConfigurationAcknowledged]
+    var eras = 0
+    for p in protocols() {
+        let only: List<Known> = match era_of(p) {
+            ok(Era.Rsa) => [Known.EncryptionRequest, Known.EncryptionResponse],
+            ok(Era.X25519) => [Known.ServerKey, Known.ClientKey, Known.ApplyOptions, Known.OptionsApplied],
+            err(_) => continue,
+        }
+        eras += 1
+        for k in common {
+            assert(id_of(p, k) >= 0, "protocol {p}")
+        }
+        for k in only {
+            assert(id_of(p, k) >= 0, "protocol {p}")
+        }
+        // Cookies came in 1.20.5 (766).
+        for k in [Known.LoginCookieRequest, Known.LoginCookieResponse] {
+            assert((id_of(p, k) >= 0) == (p >= 766), "protocol {p}")
+        }
+    }
+    assert(eras == 14)
+}
+
+@test
+fn a_protocol_without_tables_has_no_ids() {
+    // The engine has no packet names for 1.14.2 (485).
+    assert(packet_names(485, State.Login, Bound.Serverbound).is_empty())
+    for k in [Known.Hello, Known.LoginDisconnect, Known.ConfigDisconnect, Known.PlayDisconnect] {
+        assert(id_of(485, k) == -1)
+    }
 }

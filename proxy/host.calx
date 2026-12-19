@@ -572,24 +572,14 @@ impl Proxy {
 
     fn serverbound(mut self, link: mut Link, packet: List<u8>, id: i32, at: usize) {
         var bridge = link.bridge.take() else return
-        var route = Route.Same
-        if bridge.passthrough() {
-            route = bridge.serverbound(id, [])
-        } else {
-            route = bridge.serverbound(id, packet[at..packet.len()])
-        }
+        let route = bridge.serverbound(id, packet[at..packet.len()])
         self.carry(mut link, bridge, route, packet, at, true)
         link.bridge = some(bridge)
     }
 
     fn clientbound(mut self, link: mut Link, packet: List<u8>, id: i32, at: usize) {
         var bridge = link.bridge.take() else return
-        var route = Route.Same
-        if bridge.passthrough() {
-            route = bridge.clientbound(id, [])
-        } else {
-            route = bridge.clientbound(id, packet[at..packet.len()])
-        }
+        let route = bridge.clientbound(id, packet[at..packet.len()])
         self.carry(mut link, bridge, route, packet, at, false)
         link.bridge = some(bridge)
     }
@@ -788,13 +778,6 @@ impl Proxy {
 // Frames what the bridge made of a packet into the bytes for each side.
 fn fill(server: mut Codec, client: mut Codec, bridge: Bridge, route: Route, packet: List<u8>, at: usize, to_server: bool, server_bytes: mut List<u8>, client_bytes: mut List<u8>) ! WireError {
     match route {
-        Route.Same => {
-            if to_server {
-                try server.send_raw(packet, mut server_bytes)
-            } else {
-                try client.send_raw(packet, mut client_bytes)
-            }
-        },
         Route.Renumber(id) => {
             if to_server {
                 try server.send(id, packet, at, packet.len(), mut server_bytes)

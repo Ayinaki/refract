@@ -192,7 +192,11 @@ other types), which bites in byte code: `i64.wrap(buf.len())`. Indexes must be `
   `\}` (e45), or use a raw string `#"{"id": 7}"#`. Slices are byte ranges and must land on rune
   boundaries (`"é"[0..1]` panics; checked at compile time for literals).
 - **Arrays** `[T; N]` have a constant length; **lists** `List<T>` grow. `[0; n]` with a run-time
-  `n` needs a `List` type around it: `var zeros: List<u8> = [0; n]`.
+  `n` needs a `List` type around it: `var zeros: List<u8> = [0; n]`. The same goes for a `match`
+  whose arms give list literals of different lengths: without `let xs: List<T> = match ...` the
+  first arm fixes the type as `[T; N]` and the others are refused (`expected [T; 2], found
+  [T; 4]`).
+- `own` is a reserved word, so it can't name a local.
 
 ```calx
 // file: 02_types.calx
