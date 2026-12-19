@@ -1,7 +1,8 @@
-/// Where a connection is in the protocol, and which way a packet goes. A packet's ID means
-/// something only for one protocol version, one state and one direction.
+/// The words every other module uses: where a connection is in the protocol, which way a
+/// packet goes, which way a chain translates and which side of a step is meant. A packet's ID
+/// means something only for one protocol version, one state and one direction.
 ///
-/// Adapted from Calcite's `src/protocol/state.calx` (MIT).
+/// `State` and `Bound` are adapted from Calcite's `src/protocol/state.calx` (MIT).
 module state
 
 /// A connection's protocol state. Each starts in `Handshake`, whose one packet says whether it
@@ -20,4 +21,166 @@ pub enum State {
 pub enum Bound {
     Serverbound
     Clientbound
+}
+
+/// Which way a chain translates.
+pub enum Dir {
+    /// The server is newer than the client. Clientbound packets go from `hi` format to `lo`
+    /// format, serverbound packets from `lo` to `hi`.
+    Down
+    /// The server is older than the client. Clientbound packets go from `lo` format to `hi`
+    /// format, serverbound packets from `hi` to `lo`.
+    Up
+}
+
+/// One of the two protocols a step joins.
+pub enum Side {
+    /// The older protocol.
+    Lo
+    /// The newer protocol.
+    Hi
+}
+
+/// Every state, in the order `state_index` numbers them.
+pub fn states() -> List<State> {
+    return [State.Handshake, State.Status, State.Login, State.Configuration, State.Play]
+}
+
+/// A state's number, 0 to 4.
+pub fn state_index(state: State) -> usize {
+    match state {
+        State.Handshake => return 0usize,
+        State.Status => return 1usize,
+        State.Login => return 2usize,
+        State.Configuration => return 3usize,
+        State.Play => return 4usize,
+    }
+}
+
+/// A state's name in lower case: `handshake`, `status`, `login`, `configuration`, `play`.
+pub fn state_name(state: State) -> str {
+    match state {
+        State.Handshake => return "handshake",
+        State.Status => return "status",
+        State.Login => return "login",
+        State.Configuration => return "configuration",
+        State.Play => return "play",
+    }
+}
+
+/// The state `state_name` names, or none.
+pub fn parse_state(name: String) -> State? {
+    for s in states() {
+        if name == state_name(s) {
+            return some(s)
+        }
+    }
+    return none
+}
+
+/// A bound's name in lower case: `serverbound` or `clientbound`.
+pub fn bound_name(bound: Bound) -> str {
+    match bound {
+        Bound.Serverbound => return "serverbound",
+        Bound.Clientbound => return "clientbound",
+    }
+}
+
+/// The bound `bound_name` names, or none.
+pub fn parse_bound(name: String) -> Bound? {
+    if name == "serverbound" {
+        return some(Bound.Serverbound)
+    }
+    if name == "clientbound" {
+        return some(Bound.Clientbound)
+    }
+    return none
+}
+
+/// A direction's name in lower case: `down` or `up`.
+pub fn dir_name(dir: Dir) -> str {
+    match dir {
+        Dir.Down => return "down",
+        Dir.Up => return "up",
+    }
+}
+
+/// The number of tables a protocol has: one for each state and bound.
+pub const TABLES: usize = 10
+
+/// The number of the table for `state` and `bound`, 0 to 9.
+pub fn table_index(state: State, bound: Bound) -> usize {
+    match bound {
+        Bound.Serverbound => return state_index(state) * 2usize,
+        Bound.Clientbound => return (state_index(state) * 2usize) + 1usize,
+    }
+}
+
+/// Which of a step's two protocols a packet is in before the step handles it. Going down,
+/// the server speaks `hi`, so clientbound packets start in `hi` and serverbound ones in `lo`.
+/// Going up it is the other way round.
+pub fn source_side(dir: Dir, bound: Bound) -> Side {
+    match dir {
+        Dir.Down => match bound {
+            Bound.Clientbound => return Side.Hi,
+            Bound.Serverbound => return Side.Lo,
+        },
+        Dir.Up => match bound {
+            Bound.Clientbound => return Side.Lo,
+            Bound.Serverbound => return Side.Hi,
+        },
+    }
+}
+
+/// The other side.
+pub fn other_side(side: Side) -> Side {
+    match side {
+        Side.Lo => return Side.Hi,
+        Side.Hi => return Side.Lo,
+    }
+}
+
+/// Which of a step's two protocols is nearer the client. Going down the client speaks the
+/// older one.
+pub fn client_side(dir: Dir) -> Side {
+    match dir {
+        Dir.Down => return Side.Lo,
+        Dir.Up => return Side.Hi,
+    }
+}
+
+@test
+fn names_round_trip() {
+    for s in states() {
+        assert(parse_state(state_name(s)) == some(s))
+    }
+    assert(parse_state("playing") == none)
+    assert(parse_bound("clientbound") == some(Bound.Clientbound))
+    assert(parse_bound("serverbound") == some(Bound.Serverbound))
+    assert(parse_bound("up") == none)
+}
+
+@test
+fn every_state_and_bound_has_its_own_table() {
+    var seen = List<usize>()
+    for s in states() {
+        for b in [Bound.Serverbound, Bound.Clientbound] {
+            let t = table_index(s, b)
+            assert(t < TABLES)
+            assert(not seen.contains(t))
+            seen.push(t)
+        }
+    }
+    assert(seen.len() == TABLES)
+}
+
+@test
+fn sides_follow_the_direction() {
+    assert(source_side(Dir.Down, Bound.Clientbound) == Side.Hi)
+    assert(source_side(Dir.Down, Bound.Serverbound) == Side.Lo)
+    assert(source_side(Dir.Up, Bound.Clientbound) == Side.Lo)
+    assert(source_side(Dir.Up, Bound.Serverbound) == Side.Hi)
+    assert(client_side(Dir.Down) == Side.Lo)
+    assert(client_side(Dir.Up) == Side.Hi)
+    assert(other_side(Side.Lo) == Side.Hi)
 }

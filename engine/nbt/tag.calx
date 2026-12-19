@@ -1,0 +1,638 @@
+/// NBT as packets carry it, in every era from protocol 47 to 779.
+///
+/// | Form | Protocols | Bytes |
+/// |---|---|---|
+/// | `Form.Named` | before 764 | type, name (a Java string, in practice empty), payload |
+/// | `Form.Nameless` | from 764 | type, payload |
+///
+/// In both forms a single zero byte, the end tag's type, means "no tag". minecraft-data calls a
+/// field that may be that byte `optionalNbt` in older versions and `anonOptionalNbt` in newer
+/// ones. `read` gives `none` for it and `write` writes it for `none`, so the same two functions
+/// cover the plain and the optional field.
+///
+/// A third form, a gzip stream behind a signed 16-bit length where -1 means "no tag"
+/// (`read_gzip`, `write_gzip`), is what minecraft-data's `compressedNbt` type describes. Its
+/// `protocol.json` files use that type in 1.7 only, so no step between 47 and 779 should meet
+/// it, and it is here for data that still carries it.
+///
+/// The tree type is `std.nbt.Tag`. This module does not use `std.nbt`'s own decoder, for two
+/// reasons: a translator has to keep what it reads exactly as it was, lists of single-entry
+/// compounds included, and it reads bytes from strangers, so every read is charged against a
+/// budget and a depth limit.
+///
+/// A handler that only moves a tag from one packet to another should not build the tree at all:
+/// `copy` moves it as bytes and converts between the two forms on the way, and `skip` passes
+/// over it.
+module nbt.tag
+
+import std.nbt.{Tag}
+import std.zlib
+import wire.{Reader, WireError, Writer, from_hex, to_hex}
+
+/// How the root tag is laid out.
+pub enum Form {
+    /// Type, name, payload. Protocols before 764.
+    Named
+    /// Type, payload. Protocols from 764.
+    Nameless
+}
+
+/// The first protocol (1.20.2) that sends NBT with no root name.
+pub const NAMELESS_FROM: i32 = 764
+
+/// The form `protocol` uses.
+pub fn form_of(protocol: i32) -> Form {
+    if protocol >= NAMELESS_FROM {
+        return Form.Nameless
+    }
+    return Form.Named
+}
+
+/// How deeply lists and compounds may nest, as vanilla allows.
+pub const MAX_DEPTH: i32 = 512
+
+/// The default budget of `read`, the size of vanilla's default quota for a packet's NBT. The
+/// two don't count alike: this one charges eight units a tag plus the bytes of its payload and
+/// name, where vanilla charges the size of its Java objects.
+pub const DEFAULT_BUDGET: i64 = 2097152
+
+const END: u8 = 0
+const BYTE: u8 = 1
+const SHORT: u8 = 2
+const INT: u8 = 3
+const LONG: u8 = 4
+const FLOAT: u8 = 5
+const DOUBLE: u8 = 6
+const BYTE_ARRAY: u8 = 7
+const STRING: u8 = 8
+const LIST: u8 = 9
+const COMPOUND: u8 = 10
+const INT_ARRAY: u8 = 11
+const LONG_ARRAY: u8 = 12
+
+// What one tag costs before its payload.
+const TAG_COST: i64 = 8
+
+struct Meter {
+    left: i64
+}
+
+impl Meter {
+    fn charge(mut self, units: i64) ! WireError {
+        self.left -= units
+        if self.left < 0 {
+            fail bad("NBT tag is too big for its budget")
+        }
+    }
+}
+
+fn bad(message: own String) -> WireError {
+    return WireError { message: message }
+}
+
+fn check_kind(kind: u8) ! WireError {
+    if kind > LONG_ARRAY {
+        fail bad("unknown NBT tag type {kind}")
+    }
+}
+
+fn check_depth(depth: i32) ! WireError {
+    if depth >= MAX_DEPTH {
+        fail bad("NBT tag nested too deeply, depth > {MAX_DEPTH}")
+    }
+}
+
+/// Reads one tag in `form`, or `none` where a single zero byte says there is no tag. The
+/// root's name is passed over. Fails on malformed bytes, on nesting deeper than `MAX_DEPTH`
+/// and on a tree that costs more than `DEFAULT_BUDGET`.
+pub fn read(r: mut Reader, form: Form) -> Tag? ! WireError {
+    return try read_within(mut r, form, DEFAULT_BUDGET)
+}
+
+/// `read` with a budget of the caller's choosing.
+pub fn read_within(r: mut Reader, form: Form, budget: i64) -> Tag? ! WireError {
+    let kind = try r.u8()
+    if kind == END {
+        return none
+    }
+    try check_kind(kind)
+    if form == Form.Named {
+        let name = usize(try r.u16())
+        try r.skip(name)
+    }
+    var meter = Meter { left: budget }
+    return some(try read_payload(mut r, kind, 0, mut meter))
+}
+
+// The length of an array or a list. Vanilla reads a negative one as an error for arrays; a
+// translator has no use for telling the two apart.
+fn read_length(r: mut Reader, unit: usize) -> usize ! WireError {
+    let n = try r.i32()
+    if n < 0 {
+        fail bad("NBT array length {n} is negative")
+    }
+    let len = usize(u32.wrap(n))
+    if len * unit > r.left() {
+        fail bad("NBT array of {n} elements, but only {r.left()} bytes left")
+    }
+    return len
+}
+
+fn read_payload(r: mut Reader, kind: u8, depth: i32, meter: mut Meter) -> Tag ! WireError {
+    try meter.charge(TAG_COST)
+    match kind {
+        BYTE => return Tag.Byte(try r.i8()),
+        SHORT => return Tag.Short(try r.i16()),
+        INT => return Tag.Int(try r.i32()),
+        LONG => return Tag.Long(try r.i64()),
+        FLOAT => return Tag.Float(try r.f32()),
+        DOUBLE => return Tag.Double(try r.f64()),
+        BYTE_ARRAY => {
+            let len = try read_length(mut r, 1usize)
+            try meter.charge(i64.wrap(len))
+            let raw = try r.bytes(len)
+            var out = List<i8>()
+            out.reserve(len)
+            for b in raw {
+                out.push(i8.wrap(b))
+            }
+            return Tag.ByteArray(out)
+        },
+        STRING => {
+            let s = try r.java_string()
+            try meter.charge(i64.wrap(s.len()))
+            return Tag.String(s)
+        },
+        LIST => {
+            try check_depth(depth)
+            let elem = try r.u8()
+            let n = try r.i32()
+            var items = List<Tag>()
+            // As vanilla: a count of zero or less is an empty list whatever the type says.
+            if n <= 0 {
+                return Tag.List(items)
+            }
+            if elem == END {
+                fail bad("Missing type on ListTag")
+            }
+            try check_kind(elem)
+            let count = usize(u32.wrap(n))
+            if count > r.left() {
+                fail bad("NBT list of {n} tags, but only {r.left()} bytes left")
+            }
+            for _ in 0usize..count {
+                items.push(try read_payload(mut r, elem, depth + 1, mut meter))
+            }
+            return Tag.List(items)
+        },
+        COMPOUND => {
+            try check_depth(depth)
+            var m = LinkedMap<String, Tag>()
+            loop {
+                let k = try r.u8()
+                if k == END {
+                    break
+                }
+                try check_kind(k)
+                let name = try r.java_string()
+                try meter.charge(i64.wrap(name.len()))
+                m.insert(name, try read_payload(mut r, k, depth + 1, mut meter))
+            }
+            return Tag.Compound(m)
+        },
+        INT_ARRAY => {
+            let len = try read_length(mut r, 4usize)
+            try meter.charge(i64.wrap(len * 4usize))
+            var out = List<i32>()
+            out.reserve(len)
+            for _ in 0usize..len {
+                out.push(try r.i32())
+            }
+            return Tag.IntArray(out)
+        },
+        LONG_ARRAY => {
+            let len = try read_length(mut r, 8usize)
+            try meter.charge(i64.wrap(len * 8usize))
+            var out = List<i64>()
+            out.reserve(len)
+            for _ in 0usize..len {
+                out.push(try r.i64())
+            }
+            return Tag.LongArray(out)
+        },
+        _ => fail bad("unknown NBT tag type {kind}"),
+    }
+}
+
+/// Passes over one tag in `form` without building it. Checks the same structure and depth as
+/// `read`, and costs no memory.
+pub fn skip(r: mut Reader, form: Form) ! WireError {
+    let kind = try r.u8()
+    if kind == END {
+        return
+    }
+    try check_kind(kind)
+    if form == Form.Named {
+        let name = usize(try r.u16())
+        try r.skip(name)
+    }
+    try skip_payload(mut r, kind, 0)
+}
+
+/// Copies one tag from `r` to `w` as bytes, without building it, and changes the root from
+/// form `from` to form `to` on the way. A root name is kept when both forms have one, dropped
+/// when only `from` has one and written empty when only `to` has one. "No tag" stays "no tag".
+pub fn copy(r: mut Reader, w: mut Writer, from: Form, to: Form) ! WireError {
+    let kind = try r.u8()
+    if kind == END {
+        w.u8(END)
+        return
+    }
+    try check_kind(kind)
+    w.u8(kind)
+    if from == Form.Named {
+        let name = try r.u16()
+        if to == Form.Named {
+            w.u16(name)
+            try r.copy_to(mut w, usize(name))
+        } else {
+            try r.skip(usize(name))
+        }
+    } else if to == Form.Named {
+        w.u16(0)
+    }
+    let start = r.mark()
+    try skip_payload(mut r, kind, 0)
+    r.copy_since(start, mut w)
+}
+
+fn skip_array(r: mut Reader, unit: usize) ! WireError {
+    let len = try read_length(mut r, unit)
+    try r.skip(len * unit)
+}
+
+fn skip_payload(r: mut Reader, kind: u8, depth: i32) ! WireError {
+    match kind {
+        BYTE => try r.skip(1usize),
+        SHORT => try r.skip(2usize),
+        INT => try r.skip(4usize),
+        LONG => try r.skip(8usize),
+        FLOAT => try r.skip(4usize),
+        DOUBLE => try r.skip(8usize),
+        BYTE_ARRAY => try skip_array(mut r, 1usize),
+        STRING => {
+            let n = usize(try r.u16())
+            try r.skip(n)
+        },
+        LIST => {
+            try check_depth(depth)
+            let elem = try r.u8()
+            let n = try r.i32()
+            if n <= 0 {
+                return
+            }
+            if elem == END {
+                fail bad("Missing type on ListTag")
+            }
+            try check_kind(elem)
+            let count = usize(u32.wrap(n))
+            if count > r.left() {
+                fail bad("NBT list of {n} tags, but only {r.left()} bytes left")
+            }
+            for _ in 0usize..count {
+                try skip_payload(mut r, elem, depth + 1)
+            }
+        },
+        COMPOUND => {
+            try check_depth(depth)
+            loop {
+                let k = try r.u8()
+                if k == END {
+                    break
+                }
+                try check_kind(k)
+                let name = usize(try r.u16())
+                try r.skip(name)
+                try skip_payload(mut r, k, depth + 1)
+            }
+        },
+        INT_ARRAY => try skip_array(mut r, 4usize),
+        LONG_ARRAY => try skip_array(mut r, 8usize),
+        _ => fail bad("unknown NBT tag type {kind}"),
+    }
+}
+
+/// Writes `tag` in `form`, with an empty root name where the form has one. `none`, and an end
+/// tag, are written as the single zero byte that means "no tag". A tree the format can't hold
+/// (a list of mixed types, an end tag inside a list or compound) is refused through the
+/// writer's `problem`.
+pub fn write(w: mut Writer, form: Form, tag: Tag?) {
+    if let t = tag {
+        let kind = t.id()
+        w.u8(kind)
+        if kind == END {
+            return
+        }
+        if form == Form.Named {
+            w.u16(0)
+        }
+        write_payload(mut w, t)
+    } else {
+        w.u8(END)
+    }
+}
+
+fn write_payload(w: mut Writer, tag: Tag) {
+    match tag {
+        Tag.End => w.refuse("an end tag can't be inside a list or a compound"),
+        Tag.Byte(v) => w.i8(v),
+        Tag.Short(v) => w.i16(v),
+        Tag.Int(v) => w.i32(v),
+        Tag.Long(v) => w.i64(v),
+        Tag.Float(v) => w.f32(v),
+        Tag.Double(v) => w.f64(v),
+        Tag.ByteArray(v) => {
+            w.i32(i32.wrap(v.len()))
+            for x in v {
+                w.i8(x)
+            }
+        },
+        Tag.String(s) => w.java_string(s),
+        Tag.List(items) => {
+            if items.len() == 0usize {
+                w.u8(END)
+                w.i32(0)
+                return
+            }
+            let kind = items[0].id()
+            w.u8(kind)
+            w.i32(i32.wrap(items.len()))
+            for item in items {
+                if item.id() != kind {
+                    w.refuse("an NBT list holds tags of more than one type")
+                    return
+                }
+                write_payload(mut w, item)
+            }
+        },
+        Tag.Compound(m) => {
+            for (k, v) in m {
+                w.u8(v.id())
+                w.java_string(k)
+                write_payload(mut w, v)
+            }
+            w.u8(END)
+        },
+        Tag.IntArray(v) => {
+            w.i32(i32.wrap(v.len()))
+            for x in v {
+                w.i32(x)
+            }
+        },
+        Tag.LongArray(v) => {
+            w.i32(i32.wrap(v.len()))
+            for x in v {
+                w.i64(x)
+            }
+        },
+    }
+}
+
+/// Reads the gzip form: a signed 16-bit length, -1 for "no tag", then that many bytes of gzip
+/// holding one named tag. The inflated tag may take at most `DEFAULT_BUDGET` bytes.
+pub fn read_gzip(r: mut Reader) -> Tag? ! WireError {
+    let n = try r.i16()
+    if n < 0 {
+        return none
+    }
+    let packed = try r.bytes(usize(u16.wrap(n)))
+    let raw = match zlib.decompress(packed, zlib.Format.Gzip, usize.wrap(DEFAULT_BUDGET)) {
+        ok(bytes) => bytes,
+        err(_) => fail bad("NBT gzip stream is corrupt or too big"),
+    }
+    var inner = Reader.new(raw)
+    return try read(mut inner, Form.Named)
+}
+
+/// Writes the gzip form. A tag whose gzip is over 32767 bytes doesn't fit the length and is
+/// refused.
+pub fn write_gzip(w: mut Writer, tag: Tag?) {
+    if let t = tag {
+        if t.id() != END {
+            var plain = Writer.new()
+            write(mut plain, Form.Named, tag)
+            if let problem = plain.problem() {
+                w.refuse(problem)
+                return
+            }
+            w.short_byte_array(zlib.compress(plain.into_bytes(), zlib.Format.Gzip, 6))
+            return
+        }
+    }
+    w.i16(-1)
+}
+
+// The best-known NBT sample, "hello world": a compound named `hello world` that holds the
+// string `name` = `Bananrama`. Its bytes are from the format's original description, which
+// the Minecraft Wiki's NBT page reproduces.
+const HELLO_NAMED: str = "0a000b68656c6c6f20776f726c640800046e616d65000942616e616e72616d6100"
+const HELLO_NAMELESS: str = "0a0800046e616d65000942616e616e72616d6100"
+const HELLO_EMPTY_NAME: str = "0a00000800046e616d65000942616e616e72616d6100"
+
+@test
+fn reads_the_named_form() ! Error {
+    var r = Reader.new(from_hex(HELLO_NAMED))
+    let tag = (try read(mut r, Form.Named)) else panic("the tag was read as absent")
+    assert(r.left() == 0usize)
+    assert(tag.to_snbt() == "\{name:\"Bananrama\"\}", tag.to_snbt())
+}
+
+@test
+fn reads_the_nameless_form() ! Error {
+    var r = Reader.new(from_hex(HELLO_NAMELESS))
+    let tag = (try read(mut r, Form.Nameless)) else panic("the tag was read as absent")
+    assert(r.left() == 0usize)
+    assert(tag.to_snbt() == "\{name:\"Bananrama\"\}", tag.to_snbt())
+}
+
+@test
+fn writes_both_forms() ! Error {
+    var r = Reader.new(from_hex(HELLO_NAMED))
+    let tag = try read(mut r, Form.Named)
+    var named = Writer.new()
+    write(mut named, Form.Named, tag)
+    assert(to_hex(named.into_bytes()) == HELLO_EMPTY_NAME)
+    var nameless = Writer.new()
+    write(mut nameless, Form.Nameless, tag)
+    assert(to_hex(nameless.into_bytes()) == HELLO_NAMELESS)
+}
+
+@test
+fn a_zero_byte_is_no_tag() ! Error {
+    var r = Reader.new(from_hex("0007"))
+    assert((try read(mut r, Form.Named)) == none)
+    assert(r.left() == 1usize)
+    var w = Writer.new()
+    write(mut w, Form.Named, none)
+    write(mut w, Form.Nameless, some(Tag.End))
+    assert(to_hex(w.into_bytes()) == "0000")
+
+    var skipped = Reader.new(from_hex("0007"))
+    try skip(mut skipped, Form.Nameless)
+    assert(skipped.left() == 1usize)
+    var copied = Writer.new()
+    var source = Reader.new(from_hex("0007"))
+    try copy(mut source, mut copied, Form.Named, Form.Nameless)
+    assert(to_hex(copied.into_bytes()) == "00")
+}
+
+@test
+fn copies_between_forms_without_decoding() ! Error {
+    var to_nameless = Writer.new()
+    var named = Reader.new(from_hex("{HELLO_NAMED}ff"))
+    try copy(mut named, mut to_nameless, Form.Named, Form.Nameless)
+    assert(named.left() == 1usize)
+    assert(to_hex(to_nameless.into_bytes()) == HELLO_NAMELESS)
+
+    var to_named = Writer.new()
+    var nameless = Reader.new(from_hex(HELLO_NAMELESS))
+    try copy(mut nameless, mut to_named, Form.Nameless, Form.Named)
+    assert(to_hex(to_named.into_bytes()) == HELLO_EMPTY_NAME)
+
+    var kept = Writer.new()
+    var again = Reader.new(from_hex(HELLO_NAMED))
+    try copy(mut again, mut kept, Form.Named, Form.Named)
+    assert(to_hex(kept.into_bytes()) == HELLO_NAMED)
+}
+
+@test
+fn skips_every_tag_type() ! Error {
+    var m = LinkedMap<String, Tag>()
+    m.insert(String("b"), Tag.Byte(-1))
+    m.insert(String("s"), Tag.Short(300))
+    m.insert(String("i"), Tag.Int(-70000))
+    m.insert(String("l"), Tag.Long(5000000000))
+    m.insert(String("f"), Tag.Float(1.5))
+    m.insert(String("d"), Tag.Double(-2.25))
+    m.insert(String("ba"), Tag.ByteArray([1, -2, 3]))
+    m.insert(String("st"), Tag.String(String("text")))
+    m.insert(String("li"), Tag.List([Tag.Int(1), Tag.Int(2)]))
+    m.insert(String("empty"), Tag.List([]))
+    var inner = LinkedMap<String, Tag>()
+    inner.insert(String("x"), Tag.List([Tag.String(String("a"))]))
+    m.insert(String("c"), Tag.Compound(inner))
+    m.insert(String("ia"), Tag.IntArray([1, 2, 3]))
+    m.insert(String("la"), Tag.LongArray([-1, 7]))
+    let tag = Tag.Compound(m)
+    let snbt = tag.to_snbt()
+
+    var w = Writer.new()
+    write(mut w, Form.Nameless, some(tag))
+    assert(w.problem() == none)
+    w.u8(0x7E)
+    let bytes = w.into_bytes()
+
+    var skipper = Reader.new(bytes.copy())
+    try skip(mut skipper, Form.Nameless)
+    assert((try skipper.u8()) == 0x7E)
+
+    var r = Reader.new(bytes)
+    let back = (try read(mut r, Form.Nameless)) else panic("the tag was read as absent")
+    assert(back.to_snbt() == snbt, back.to_snbt())
+    assert((try r.u8()) == 0x7E)
+}
+
+@test
+fn keeps_a_list_of_single_entry_compounds() ! Error {
+    // `std.nbt` unwraps such a list as 1.21.5 does. A translator must not.
+    let hex = "090a00000002030000000000010008000000016100"
+    var r = Reader.new(from_hex(hex))
+    let tag = (try read(mut r, Form.Nameless)) else panic("the tag was read as absent")
+    var w = Writer.new()
+    write(mut w, Form.Nameless, some(tag))
+    assert(to_hex(w.into_bytes()) == hex)
+}
+
+@test
+fn refuses_what_the_format_cannot_hold() {
+    var w = Writer.new()
+    write(mut w, Form.Nameless, some(Tag.List([Tag.Int(1), Tag.Byte(2)])))
+    assert((w.problem() ?? String("")) == "an NBT list holds tags of more than one type")
+}
+
+fn expect_failure(hex: String, form: Form, message: str) {
+    var r = Reader.new(from_hex(hex))
+    match read(mut r, form) {
+        ok(_) => panic("malformed NBT was read: {hex}"),
+        err(e) => assert(e.message == message, e.message),
+    }
+    var s = Reader.new(from_hex(hex))
+    match skip(mut s, form) {
+        ok => panic("malformed NBT was skipped: {hex}"),
+        err(e) => assert(e.message == message, e.message),
+    }
+}
+
+@test
+fn malformed_input_fails_instead_of_hanging() {
+    expect_failure("0d", Form.Nameless, "unknown NBT tag type 13")
+    expect_failure("0a0300", Form.Nameless, "not enough bytes: 2 wanted, 1 left")
+    // A list that claims two billion ints in a nine-byte packet.
+    expect_failure("09037fffffff00000000", Form.Nameless, "NBT list of 2147483647 tags, but only 4 bytes left")
+    // A list of end tags can't have a length.
+    expect_failure("090000000005", Form.Nameless, "Missing type on ListTag")
+    expect_failure("0b7fffffff", Form.Nameless, "NBT array of 2147483647 elements, but only 0 bytes left")
+    expect_failure("07ffffffff", Form.Nameless, "NBT array length -1 is negative")
+    expect_failure("0a0005", Form.Named, "not enough bytes: 5 wanted, 0 left")
+}
+
+@test
+fn nesting_is_limited() {
+    // 600 lists, each holding one list.
+    var deep = String("09")
+    for _ in 0..600 {
+        deep.push_str("0900000001")
+    }
+    deep.push_str("0000000000")
+    expect_failure(deep, Form.Nameless, "NBT tag nested too deeply, depth > 512")
+}
+
+@test
+fn the_budget_limits_what_a_tree_may_cost() {
+    // A list of 1000 bytes costs 8 for the list and 8 for each byte.
+    var hex = String("0901000003e8")
+    for _ in 0..1000 {
+        hex.push_str("00")
+    }
+    var small = Reader.new(from_hex(hex))
+    match read_within(mut small, Form.Nameless, 8000) {
+        ok(_) => panic("a tree over its budget was read"),
+        err(e) => assert(e.message == "NBT tag is too big for its budget", e.message),
+    }
+    var enough = Reader.new(from_hex(hex))
+    match read_within(mut enough, Form.Nameless, 8008) {
+        ok(_) => {},
+        err(e) => panic("a tree within its budget was refused: {e.message}"),
+    }
+}
+
+@test
+fn gzip_form_round_trips() ! Error {
+    var m = LinkedMap<String, Tag>()
+    m.insert(String("id"), Tag.Short(276))
+    var w = Writer.new()
+    write_gzip(mut w, some(Tag.Compound(m)))
+    write_gzip(mut w, none)
+    assert(w.problem() == none)
+    var r = Reader.new(w.into_bytes())
+    let tag = (try read_gzip(mut r)) else panic("the tag was read as absent")
+    assert(tag.to_snbt() == "\{id:276s\}", tag.to_snbt())
+    assert(r.left() == 2usize)
+    assert((try read_gzip(mut r)) == none)
+
+    var broken = Reader.new(from_hex("0003010203"))
+    match read_gzip(mut broken) {
+        ok(_) => panic("a corrupt gzip stream was read"),
+        err(e) => assert(e.message == "NBT gzip stream is corrupt or too big", e.message),
+    }
+}

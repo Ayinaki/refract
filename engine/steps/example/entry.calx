@@ -1,0 +1,331 @@
+/// The worked example of `docs/dev/STEPS.md`: a complete step between two made-up protocols,
+/// 1001 and 1002, with one of every action. STEPS.md quotes this file, and `calx test` runs it,
+/// so what the guide shows is code that compiles and passes.
+///
+/// It is not a real step and `engine/steps/all.calx` doesn't list it. The protocols and their
+/// packets are invented, so that nothing here can be mistaken for a fact about Minecraft.
+///
+/// What changed from 1001 to 1002, in this made-up history:
+///
+/// 1. Clientbound `chat` was renamed `system_chat`. Its body didn't change.
+/// 2. Clientbound `set_health` sends health as a float. It was a VarInt.
+/// 3. Clientbound `spawn_mob` was split in two: `spawn_entity` (ID, type, position as doubles)
+///    and `entity_data` (ID, flags). 1001 sent both together, with the position in fixed point.
+/// 4. Clientbound `ping` is new, and the server expects the new serverbound `pong` in reply.
+/// 5. Clientbound `debug_marker` is new and only draws something. 1001 has nothing like it.
+module steps.example.entry
+
+// docs:imports
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, Dir, State}
+import step.{Ctx, Handler, Step, Table, expect_complete}
+import wire.{Reader, Writer, to_hex}
+// docs:end
+
+// Only for the test at the end, which reads the guide.
+import std.fs
+
+// docs:names
+fn names(protocol: i32, state: State, bound: Bound) -> List<String> {
+    if protocol != 1001 and protocol != 1002 {
+        return []
+    }
+    if state == State.Login and bound == Bound.Serverbound {
+        return [String("login_start")]
+    }
+    if state != State.Play {
+        return []
+    }
+    if bound == Bound.Serverbound {
+        if protocol == 1001 {
+            return "keep_alive chat".split(" ")
+        }
+        return "keep_alive chat pong".split(" ")
+    }
+    if protocol == 1001 {
+        return "keep_alive chat set_health spawn_mob".split(" ")
+    }
+    return "keep_alive system_chat set_health spawn_entity entity_data ping debug_marker".split(" ")
+}
+// docs:end
+
+// docs:store
+/// What this step remembers for one connection: the spawn it is holding back.
+struct Store {
+    pending: Spawn?
+}
+
+struct Spawn {
+    entity: i32
+    kind: i32
+    x: f64
+    y: f64
+    z: f64
+}
+
+fn new_store() -> Store {
+    return Store { pending: none }
+}
+// docs:end
+
+// docs:rewrite
+/// 1002 sends health as a float, 1001 as a VarInt.
+struct SetHealth {}
+
+impl Handler<Store> for SetHealth {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let health = try ctx.r.f32()
+        ctx.w.varint(i32.saturate(health.ceil()))
+    }
+}
+// docs:end
+
+// docs:custom
+/// 1001 wants the spawn and the flags in one packet, so the spawn waits for its flags.
+struct SpawnEntity {}
+
+impl Handler<Store> for SpawnEntity {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let entity = try ctx.r.varint()
+        let kind = try ctx.r.varint()
+        if kind < 0 or kind > 255 {
+            fail "entity type {kind} doesn't fit the byte 1001 has for it"
+        }
+        let x = try ctx.r.f64()
+        let y = try ctx.r.f64()
+        let z = try ctx.r.f64()
+        ctx.store.pending = some(Spawn { entity: entity, kind: kind, x: x, y: y, z: z })
+    }
+}
+
+struct EntityData {}
+
+impl Handler<Store> for EntityData {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let entity = try ctx.r.varint()
+        let flags = try ctx.r.u8()
+        // Flags for anything but the spawn being held have no packet in 1001.
+        let spawn = ctx.store.pending.take() else return
+        if spawn.entity != entity {
+            ctx.store.pending = some(spawn)
+            return
+        }
+        var mob = Writer.new()
+        mob.varint(spawn.entity)
+        mob.u8(u8.wrap(spawn.kind))
+        mob.fixed_i32(spawn.x)
+        mob.fixed_i32(spawn.y)
+        mob.fixed_i32(spawn.z)
+        mob.u8(flags)
+        ctx.to_client("spawn_mob", mob)
+    }
+}
+
+/// The server expects an answer the 1001 client can't give, so the step gives it.
+struct Ping {}
+
+impl Handler<Store> for Ping {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        var pong = Writer.new()
+        pong.i32(try ctx.r.i32())
+        ctx.to_server("pong", pong)
+    }
+}
+// docs:end
+
+// docs:table
+pub fn step() -> Step {
+    var t = Table<Store>.new(1001, 1002)
+    t.rename(State.Play, Bound.Clientbound, "chat", "system_chat")
+    t.rewrite<SetHealth>(Dir.Down, State.Play, Bound.Clientbound, "set_health")
+    t.custom<SpawnEntity>(Dir.Down, State.Play, Bound.Clientbound, "spawn_entity")
+    t.custom<EntityData>(Dir.Down, State.Play, Bound.Clientbound, "entity_data")
+    t.custom<Ping>(Dir.Down, State.Play, Bound.Clientbound, "ping")
+    t.discard(Dir.Down, State.Play, Bound.Clientbound, "debug_marker")
+    return t.build(new_store)
+}
+// docs:end
+
+// docs:test-complete
+@test
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), names)
+}
+// docs:end
+
+// docs:test-harness
+fn only_this_step(lo: i32, hi: i32) -> Step? {
+    if lo == 1001 and hi == 1002 {
+        return some(step())
+    }
+    return none
+}
+
+/// A translator for a 1001 client on a 1002 server, in Play.
+fn translator() -> Translator {
+    var atlas = Atlas.new([1001, 1002], names, only_this_step)
+    var t = match Translator.new(mut atlas, 1001, 1002, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(State.Play)
+    return t
+}
+
+/// Sends the server's packet `name` through `t` and expects the engine to have handled it
+/// rather than forwarded it.
+fn from_server(t: mut Translator, out: mut Output, name: str, body: own Writer) {
+    var id = -1
+    for (i, n) in names(1002, State.Play, Bound.Clientbound).enumerate() {
+        if n == name {
+            id = i32.wrap(i)
+        }
+    }
+    assert(id >= 0, "1002 has no clientbound {name}")
+    match t.clientbound(id, body.into_bytes(), mut out) {
+        Routed.Forward(_) => panic("{name} was forwarded untouched"),
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+}
+// docs:end
+
+// docs:test-handlers
+@test
+fn health_becomes_a_varint() {
+    var t = translator()
+    var out = Output.new()
+    var body = Writer.new()
+    body.f32(19.5)
+    from_server(mut t, mut out, "set_health", body)
+    assert(out.to_client.len() == 1usize)
+    // `set_health` is ID 2 in both protocols, and 20 is 0x14.
+    assert(out.to_client[0].id == 2)
+    assert(to_hex(out.body(out.to_client[0])) == "14")
+}
+
+@test
+fn a_spawn_waits_for_its_flags() ! Error {
+    var t = translator()
+    var out = Output.new()
+
+    var spawn = Writer.new()
+    spawn.varint(300)
+    spawn.varint(54)
+    spawn.f64(1.5)
+    spawn.f64(64.0)
+    spawn.f64(-2.25)
+    from_server(mut t, mut out, "spawn_entity", spawn)
+    assert(out.to_client.len() == 0usize)
+
+    var data = Writer.new()
+    data.varint(300)
+    data.u8(0x20)
+    from_server(mut t, mut out, "entity_data", data)
+    assert(out.to_client.len() == 1usize and out.to_server.len() == 0usize)
+    // `spawn_mob` is ID 3 in 1001.
+    assert(out.to_client[0].id == 3)
+    var mob = Reader.new(out.body(out.to_client[0]))
+    assert((try mob.varint()) == 300)
+    assert((try mob.u8()) == 54)
+    assert((try mob.fixed_i32()) == 1.5)
+    assert((try mob.fixed_i32()) == 64.0)
+    assert((try mob.fixed_i32()) == -2.25)
+    assert((try mob.u8()) == 0x20)
+    assert(mob.left() == 0usize)
+
+    // Flags with no spawn waiting are dropped.
+    var late = Writer.new()
+    late.varint(300)
+    late.u8(0)
+    from_server(mut t, mut out, "entity_data", late)
+    assert(out.to_client.len() == 0usize)
+}
+
+@test
+fn a_ping_is_answered_for_the_client() {
+    var t = translator()
+    var out = Output.new()
+    var ping = Writer.new()
+    ping.i32(77)
+    from_server(mut t, mut out, "ping", ping)
+    assert(out.to_client.len() == 0usize)
+    assert(out.to_server.len() == 1usize)
+    // `pong` is ID 2 in 1002.
+    assert(out.to_server[0].id == 2)
+    assert(to_hex(out.body(out.to_server[0])) == "0000004d")
+}
+
+@test
+fn a_bad_packet_is_reported_and_dropped() {
+    var t = translator()
+    var out = Output.new()
+    // An entity type 1001 has no room for.
+    var spawn = Writer.new()
+    spawn.varint(1)
+    spawn.varint(4000)
+    spawn.f64(0.0)
+    spawn.f64(0.0)
+    spawn.f64(0.0)
+    _ = t.clientbound(3, spawn.into_bytes(), mut out)
+    assert(out.to_client.len() == 0usize)
+    assert(out.problems.len() == 1usize)
+    assert(out.problems[0].message == "entity type 4000 doesn't fit the byte 1001 has for it")
+}
+
+@test
+fn the_rest_is_forwarded_untouched() {
+    var t = translator()
+    var out = Output.new()
+    // `keep_alive` is the same packet with the same ID, and `system_chat` (ID 1) is `chat`
+    // (ID 1): neither body is looked at.
+    match t.clientbound(0, [0xFF], mut out) {
+        Routed.Forward(id) => assert(id == 0),
+        Routed.Translated => panic("keep_alive wasn't forwarded"),
+    }
+    match t.clientbound(1, [0xFF], mut out) {
+        Routed.Forward(id) => assert(id == 1),
+        Routed.Translated => panic("system_chat wasn't forwarded"),
+    }
+    // `debug_marker` (ID 6) is dropped.
+    match t.clientbound(6, [], mut out) {
+        Routed.Forward(_) => panic("debug_marker was forwarded"),
+        Routed.Translated => assert(out.to_client.len() == 0usize and out.problems.len() == 0usize),
+    }
+}
+// docs:end
+
+// The first of `paths` that can be read, so that the test below works from the repository's
+// root, from `engine/` and from this folder.
+fn read_first(paths: List<String>) -> String {
+    for path in paths {
+        if let ok(found) = fs.read_text(path) {
+            if let text = found {
+                return text
+            }
+        }
+    }
+    panic("none of {paths} could be read; run this test from the repository's root")
+}
+
+/// The guide quotes the parts of this file between `docs:` markers. This fails when one of
+/// them was changed here and not there.
+@test
+fn the_guide_quotes_this_file_as_it_is() {
+    let this_file = read_first([String("engine/steps/example/entry.calx"), String("steps/example/entry.calx"), String("entry.calx")])
+    let guide = read_first([String("docs/dev/STEPS.md"), String("../docs/dev/STEPS.md"), String("../../../docs/dev/STEPS.md")])
+    var quoted = 0
+    for part in this_file.split("// docs\u{3A}") {
+        if part.starts_with("end") or part.starts_with("///") {
+            continue
+        }
+        let newline = part.find("\n") else panic("a docs marker with nothing after it")
+        let name = part[0usize..newline]
+        let code = part[newline + 1usize..part.len()].trim_end()
+        assert(guide.contains(code), "docs/dev/STEPS.md doesn't quote the `{name}` part of this file as it is now")
+        quoted += 1
+    }
+    assert(quoted == 9, "{quoted} quoted parts were found, not 9")
+}

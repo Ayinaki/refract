@@ -1,0 +1,769 @@
+/// The Step contract: how a step says what happens to each packet between two adjacent
+/// protocols, and what a handler may do. `docs/dev/STEPS.md` is the guide, with a worked
+/// example. This is the reference.
+///
+/// A step is a table plus a few handlers. For each direction (`Dir.Down`, `Dir.Up`), state,
+/// bound and packet name **on the side the packet comes from**, the table holds one action:
+///
+/// | Action | Declared with | What the engine does |
+/// |---|---|---|
+/// | same | nothing: the default for a name both sides have | forwards the body untouched |
+/// | rename | `rename` | forwards the body untouched under the other name |
+/// | rewrite | `rewrite`, `rewrite_as` | runs a handler that reads `ctx.r` and writes `ctx.w`, sends `ctx.w` |
+/// | drop | `discard` | nothing |
+/// | custom | `custom` | runs a handler and sends only what it asks for |
+///
+/// A packet that exists only on the source side and has no action is **unhandled**. A step is
+/// complete when it has none (`expect_complete`).
+///
+/// Handlers are types, not function values, because Calx doesn't let a function that can fail
+/// be passed across modules as a value:
+///
+/// ```calx
+/// struct KeepAlive {}
+///
+/// impl Handler<Nothing> for KeepAlive {
+///     fn run(ctx: mut Ctx<Nothing>) ! Error {
+///         ctx.w.i64(i64(try ctx.r.varint()))
+///     }
+/// }
+/// ```
+module step
+
+import session.{Call, Effect, Factory, Instance, Io, Nothing, nothing}
+import state.{Bound, Dir, Side, State, bound_name, dir_name, source_side, state_name, states}
+import version.{step_name}
+import wire.{Reader, Writer, to_hex}
+
+/// A function that gives the packet names of a protocol in ID order, as
+/// `gen.packets.packet_names` does.
+pub type Names = fn(i32, State, Bound) -> List<String>
+
+/// What happens to a packet at a step.
+pub enum Action {
+    Same
+    Rename
+    Rewrite
+    Drop
+    Custom
+    /// The packet exists only on the source side and the step says nothing about it.
+    Unhandled
+}
+
+/// What a handler works with. Its public fields are the whole of what a handler may read and
+/// write directly.
+pub struct Ctx<S> {
+    /// The body of the packet being handled, in the format of protocol `from`.
+    pub r: Reader
+    /// For a rewrite: where the body goes in the format of protocol `to`. The engine sends it
+    /// when the handler returns. A custom handler must leave it empty.
+    pub w: Writer
+    /// This step's storage for this connection.
+    pub store: S
+    /// The step's older protocol.
+    pub lo: i32
+    /// The step's newer protocol.
+    pub hi: i32
+    /// The protocol the packet is in.
+    pub from: i32
+    /// The protocol on the other side of the step.
+    pub to: i32
+    pub dir: Dir
+    pub bound: Bound
+    /// The state the packet was sent in on the side it comes from.
+    pub state: State
+    call: Call
+    effects: List<Effect>
+    bytes: List<u8>
+    fault: String?
+}
+
+impl<S> Ctx<S> {
+    /// Sends a packet toward the client. `name` is the packet's name in the protocol of this
+    /// step's client side (`lo` going down, `hi` going up), in the state that side is in for
+    /// clientbound packets when the packet is sent. `body` is copied, so the writer can be
+    /// cleared and used again. The packet still passes through the steps between this one and
+    /// the client.
+    pub fn to_client(mut self, name: str, body: Writer) {
+        if self.refused(body) {
+            return
+        }
+        let start = self.bytes.len()
+        body.append_to(mut self.bytes)
+        self.effects.push(Effect.ToClient { name: name, start: start, end: self.bytes.len() })
+    }
+
+    /// Sends a packet toward the server. `name` is the packet's name in the protocol of this
+    /// step's server side (`hi` going down, `lo` going up), in the state that side is in for
+    /// serverbound packets when the packet is sent. The packet still passes through the steps
+    /// between this one and the server.
+    pub fn to_server(mut self, name: str, body: Writer) {
+        if self.refused(body) {
+            return
+        }
+        let start = self.bytes.len()
+        body.append_to(mut self.bytes)
+        self.effects.push(Effect.ToServer { name: name, start: start, end: self.bytes.len() })
+    }
+
+    /// Sends a packet on the way the handled packet was going: `to_client` for a clientbound
+    /// packet, `to_server` for a serverbound one. `name` is a name in protocol `to`.
+    pub fn forward(mut self, name: str, body: Writer) {
+        match self.bound {
+            Bound.Clientbound => self.to_client(name, body),
+            Bound.Serverbound => self.to_server(name, body),
+        }
+    }
+
+    /// Sends the handled packet on with its body untouched, under the name the table gives it
+    /// on the other side (its own name, or the one `rename` declared). For a custom handler
+    /// that only watches a packet.
+    pub fn pass(mut self) {
+        self.effects.push(Effect.Pass)
+    }
+
+    /// Overrides the engine's state tracking: puts `side` of this step in `state` for packets
+    /// going `bound`. The engine already follows the packets that change state in vanilla
+    /// (`pipeline.calx` lists them), so this is only for a step that makes one side's state
+    /// differ from what its packets say.
+    pub fn set_state(mut self, side: Side, bound: Bound, state: State) {
+        self.effects.push(Effect.SetState { side: side, bound: bound, state: state })
+    }
+
+    /// Asks the host to close the connection. Packets sent before and after this call in the
+    /// same handler are still delivered.
+    pub fn close(mut self, reason: String) {
+        self.effects.push(Effect.Close(reason.copy()))
+    }
+
+    /// The state `side` of this step was in for packets going `bound` when the handler started.
+    pub fn state_at(self, side: Side, bound: Bound) -> State {
+        match side {
+            Side.Lo => match bound {
+                Bound.Serverbound => return self.call.lo_serverbound,
+                Bound.Clientbound => return self.call.lo_clientbound,
+            },
+            Side.Hi => match bound {
+                Bound.Serverbound => return self.call.hi_serverbound,
+                Bound.Clientbound => return self.call.hi_clientbound,
+            },
+        }
+    }
+
+    // A body whose writer refused a value is not a packet, so the handler has failed.
+    fn refused(mut self, body: Writer) -> bool {
+        if let problem = body.problem() {
+            if self.fault == none {
+                self.fault = some(problem)
+            }
+            return true
+        }
+        return false
+    }
+}
+
+/// A rewrite or custom handler for a step whose storage is `S`. A handler that fails (`fail`,
+/// or a `try` on a read that fails) drops its packet: nothing it wrote or asked for is sent,
+/// and the host is told. Changes it made to `ctx.store` before failing stay.
+pub interface Handler<S> {
+    fn run(ctx: mut Ctx<S>) ! Error
+}
+
+/// One declared action.
+pub struct Row {
+    pub dir: Dir
+    pub state: State
+    pub bound: Bound
+    /// The packet's name on the side it comes from.
+    pub source: String
+    pub action: Action
+    /// Its name on the other side. Empty means the same name.
+    pub dest: String
+    /// Which handler runs, for a rewrite or custom.
+    pub handler: usize
+}
+
+/// A step being written. `S` is the step's storage type: one value of it exists per
+/// connection. Use `session.Nothing` for a step that keeps nothing.
+pub struct Table<S> {
+    lo: i32
+    hi: i32
+    two_way: bool
+    rows: List<Row>
+    handlers: List<fn(mut Ctx<S>) ! Error>
+    problems: List<String>
+}
+
+impl<S> Table<S> {
+    /// A step that translates down only: `hi` server, `lo` client.
+    pub fn new(lo: i32, hi: i32) -> Table<S> {
+        return Table { lo: lo, hi: hi, two_way: false, rows: [], handlers: [], problems: [] }
+    }
+
+    /// A step that translates both down and up. Required for steps from 777 on.
+    pub fn both_ways(lo: i32, hi: i32) -> Table<S> {
+        return Table { lo: lo, hi: hi, two_way: true, rows: [], handlers: [], problems: [] }
+    }
+
+    /// The packet called `lo_name` in `lo` and `hi_name` in `hi` is the same packet with the
+    /// same body. Covers down, and up too if the step translates both ways. A later `rewrite`
+    /// or `custom` of the same packet keeps the new name.
+    pub fn rename(mut self, state: State, bound: Bound, lo_name: str, hi_name: str) {
+        match source_side(Dir.Down, bound) {
+            Side.Hi => self.put(Dir.Down, state, bound, hi_name, Action.Rename, lo_name, 0usize),
+            Side.Lo => self.put(Dir.Down, state, bound, lo_name, Action.Rename, hi_name, 0usize),
+        }
+        if not self.two_way {
+            return
+        }
+        match source_side(Dir.Up, bound) {
+            Side.Hi => self.put(Dir.Up, state, bound, hi_name, Action.Rename, lo_name, 0usize),
+            Side.Lo => self.put(Dir.Up, state, bound, lo_name, Action.Rename, hi_name, 0usize),
+        }
+    }
+
+    /// The packet `source` needs its body rewritten by `H`. It goes out under the same name,
+    /// or the one `rename` declared for it.
+    pub fn rewrite<H: Handler<S>>(mut self, dir: Dir, state: State, bound: Bound, source: str) {
+        let handler = self.handlers.len()
+        self.handlers.push(H.run)
+        self.put(dir, state, bound, source, Action.Rewrite, "", handler)
+    }
+
+    /// The packet `source` is rewritten by `H` and goes out as the packet `dest`.
+    pub fn rewrite_as<H: Handler<S>>(mut self, dir: Dir, state: State, bound: Bound, source: str, dest: str) {
+        let handler = self.handlers.len()
+        self.handlers.push(H.run)
+        self.put(dir, state, bound, source, Action.Rewrite, dest, handler)
+    }
+
+    /// The packet `source` is handled by `H`, which sends what should be sent, if anything.
+    pub fn custom<H: Handler<S>>(mut self, dir: Dir, state: State, bound: Bound, source: str) {
+        let handler = self.handlers.len()
+        self.handlers.push(H.run)
+        self.put(dir, state, bound, source, Action.Custom, "", handler)
+    }
+
+    /// The packet `source` has no counterpart on the other side and needs nothing in its place.
+    pub fn discard(mut self, dir: Dir, state: State, bound: Bound, source: str) {
+        self.put(dir, state, bound, source, Action.Drop, "", 0usize)
+    }
+
+    /// Finishes the step. `make` makes the storage of a new connection.
+    pub fn build(own self, make: fn() -> S) -> Step {
+        return Step { lo: self.lo, hi: self.hi, both_ways: self.two_way, written: true, rows: self.rows, problems: self.problems, factory: Maker<S> { handlers: Shared(self.handlers), make: make } }
+    }
+
+    fn put(mut self, dir: Dir, state: State, bound: Bound, source: str, action: Action, dest: str, handler: usize) {
+        let what = "{dir_name(dir)} {state_name(state)} {bound_name(bound)} `{source}`"
+        if dir == Dir.Up and not self.two_way {
+            self.problems.push("{what}: the step was made with `Table.new`, which translates down only; use `Table.both_ways`")
+            return
+        }
+        if let i = find_row(self.rows, dir, state, bound, source) {
+            let renamed = self.rows[i].action == Action.Rename
+            let takes_over = action == Action.Rewrite or action == Action.Custom
+            if renamed and takes_over and dest.len() == 0usize {
+                self.rows[i].action = action
+                self.rows[i].handler = handler
+                return
+            }
+            self.problems.push("{what}: the packet already has an action")
+            return
+        }
+        self.rows.push(Row { dir: dir, state: state, bound: bound, source: String(source), action: action, dest: String(dest), handler: handler })
+    }
+}
+
+fn find_row(rows: List<Row>, dir: Dir, state: State, bound: Bound, source: String) -> usize? {
+    for (i, row) in rows.enumerate() {
+        if row.dir == dir and row.state == state and row.bound == bound and row.source == source {
+            return some(i)
+        }
+    }
+    return none
+}
+
+// A step's handlers and how to make its storage: what a new connection needs from it.
+struct Maker<S> {
+    handlers: Shared<List<fn(mut Ctx<S>) ! Error>>
+    make: fn() -> S
+}
+
+impl<S> Factory for Maker<S> {
+    fn instance(self) -> dyn Instance {
+        let make = self.make
+        return Live<S> { handlers: self.handlers.copy(), store: some(make()) }
+    }
+}
+
+// A step's handlers and its storage for one connection.
+struct Live<S> {
+    handlers: Shared<List<fn(mut Ctx<S>) ! Error>>
+    // Only empty while a handler has it.
+    store: S?
+}
+
+impl<S> Instance for Live<S> {
+    fn run(mut self, io: own Io) -> Io {
+        var back = io
+        if back.call.handler >= self.handlers.value.len() {
+            back.fault = some("the step has no handler number {back.call.handler}")
+            return back
+        }
+        let store = self.store.take() else {
+            back.fault = some(String("the step's storage is already in use"))
+            return back
+        }
+        let run = self.handlers.value[back.call.handler]
+        let call = back.call
+        var from = call.hi
+        var to = call.lo
+        if source_side(call.dir, call.bound) == Side.Lo {
+            from = call.lo
+            to = call.hi
+        }
+        var ctx = Ctx<S> { r: back.r, w: back.w, store: store, lo: call.lo, hi: call.hi, from: from, to: to, dir: call.dir, bound: call.bound, state: call.state, call: call, effects: back.effects, bytes: back.bytes, fault: none }
+        var fault: String? = none
+        match run(mut ctx) {
+            ok => {},
+            err(e) => fault = some("{e}"),
+        }
+        if fault == none {
+            fault = ctx.fault.take()
+        }
+        if fault == none {
+            fault = ctx.w.problem()
+        }
+        self.store = some(ctx.store)
+        return Io { call: ctx.call, r: ctx.r, w: ctx.w, effects: ctx.effects, bytes: ctx.bytes, fault: fault }
+    }
+}
+
+/// A finished step: what `engine/steps/sLLL_HHH/step.calx` gives the engine.
+pub struct Step {
+    pub lo: i32
+    pub hi: i32
+    /// Whether it translates up as well as down.
+    pub both_ways: bool
+    /// False for a stub, which has no rows: packets with the same name on both sides pass as
+    /// "same" and every other packet is unhandled.
+    pub written: bool
+    pub rows: List<Row>
+    /// Mistakes made while declaring the table, such as two actions for one packet.
+    pub problems: List<String>
+    pub factory: dyn Factory
+}
+
+impl Step {
+    /// The step nobody has written yet.
+    pub fn stub(lo: i32, hi: i32) -> Step {
+        let table = Table<Nothing>.both_ways(lo, hi)
+        var step = table.build(nothing)
+        step.written = false
+        return step
+    }
+
+    /// `s047_107`.
+    pub fn name(self) -> String {
+        return step_name(self.lo, self.hi)
+    }
+
+    /// Whether the step claims to translate in direction `dir`.
+    pub fn translates(self, dir: Dir) -> bool {
+        return dir == Dir.Down or self.both_ways
+    }
+}
+
+/// What a step does with one packet, with names turned into IDs.
+pub struct Hop {
+    pub action: Action
+    /// The packet's name on the side it comes from.
+    pub name: String
+    /// Its name on the other side. Empty for a drop and for an unhandled packet.
+    pub dest: String
+    /// The ID of `dest` on the other side **in the same state**, or -1 if that state has no
+    /// packet of that name there.
+    pub dest_id: i32
+    pub handler: usize
+}
+
+/// The protocol a packet going `bound` is in before `step` handles it in direction `dir`, and
+/// the protocol it is in after.
+pub fn ends(step: Step, dir: Dir, bound: Bound) -> (i32, i32) {
+    match source_side(dir, bound) {
+        Side.Lo => return (step.lo, step.hi),
+        Side.Hi => return (step.hi, step.lo),
+    }
+}
+
+fn index_of(names: List<String>, name: String) -> i32 {
+    for (i, n) in names.enumerate() {
+        if n == name {
+            return i32.wrap(i)
+        }
+    }
+    return -1
+}
+
+/// What `step` does in direction `dir` with each packet of `state` going `bound`, in the ID
+/// order of the side the packets come from. The engine's tables are built from this, and so is
+/// `unhandled`, so the two can't disagree.
+pub fn resolve(step: Step, dir: Dir, state: State, bound: Bound, names: Names) -> List<Hop> {
+    let (from, to) = ends(step, dir, bound)
+    let source = names(from, state, bound)
+    let dest = names(to, state, bound)
+    var hops = List<Hop>()
+    for name in source {
+        var hop = Hop { action: Action.Unhandled, name: name.copy(), dest: String(""), dest_id: -1, handler: 0usize }
+        if let i = find_row(step.rows, dir, state, bound, name) {
+            hop.action = step.rows[i].action
+            hop.handler = step.rows[i].handler
+            if hop.action != Action.Drop {
+                hop.dest = if step.rows[i].dest.len() == 0usize { name.copy() } else { step.rows[i].dest.copy() }
+                hop.dest_id = index_of(dest, hop.dest)
+            }
+        } else {
+            let id = index_of(dest, name)
+            if id >= 0 {
+                hop.action = Action.Same
+                hop.dest = name.copy()
+                hop.dest_id = id
+            }
+        }
+        hops.push(hop)
+    }
+    return hops
+}
+
+/// A packet a step doesn't handle.
+pub struct Unhandled {
+    pub lo: i32
+    pub hi: i32
+    pub dir: Dir
+    pub state: State
+    pub bound: Bound
+    pub name: String
+}
+
+impl Display for Unhandled {
+    fn show(self) {
+        print("{step_name(self.lo, self.hi)} {dir_name(self.dir)} {state_name(self.state)} {bound_name(self.bound)} {self.name}")
+    }
+}
+
+/// Every packet `step` doesn't handle in direction `dir`: the packets that exist on the side
+/// they come from, have no counterpart of the same name on the other side and have no action.
+pub fn unhandled(step: Step, dir: Dir, names: Names) -> List<Unhandled> {
+    var out = List<Unhandled>()
+    for state in states() {
+        for bound in [Bound.Serverbound, Bound.Clientbound] {
+            for hop in resolve(step, dir, state, bound, names) {
+                if hop.action == Action.Unhandled {
+                    out.push(Unhandled { lo: step.lo, hi: step.hi, dir: dir, state: state, bound: bound, name: hop.name.copy() })
+                }
+            }
+        }
+    }
+    return out
+}
+
+fn exists_in_any_state(names: Names, protocol: i32, bound: Bound, name: String) -> bool {
+    for state in states() {
+        if index_of(names(protocol, state, bound), name) >= 0 {
+            return true
+        }
+    }
+    return false
+}
+
+fn has_packets(names: Names, protocol: i32) -> bool {
+    return names(protocol, State.Login, Bound.Serverbound).len() > 0usize
+}
+
+/// What is wrong with the table of `step` itself, whether or not it is complete: mistakes made
+/// while declaring it, actions for packets the source side doesn't have, and new names the
+/// other side doesn't have. Empty if nothing is.
+pub fn mistakes(step: Step, names: Names) -> List<String> {
+    var out = List<String>()
+    for p in step.problems {
+        out.push(p.copy())
+    }
+    if not has_packets(names, step.lo) {
+        out.push("there are no packet names for protocol {step.lo}")
+        return out
+    }
+    if not has_packets(names, step.hi) {
+        out.push("there are no packet names for protocol {step.hi}")
+        return out
+    }
+    for row in step.rows {
+        let (from, to) = ends(step, row.dir, row.bound)
+        let what = "{dir_name(row.dir)} {state_name(row.state)} {bound_name(row.bound)} `{row.source}`"
+        if index_of(names(from, row.state, row.bound), row.source) < 0 {
+            out.push("{what}: protocol {from} has no such packet in that state")
+            continue
+        }
+        if row.action == Action.Drop or row.action == Action.Custom {
+            continue
+        }
+        // The other side may be in another state when the packet arrives (Configuration and
+        // Play across 763 and 764), so the new name only has to exist in some state.
+        let dest = if row.dest.len() == 0usize { row.source.copy() } else { row.dest.copy() }
+        if not exists_in_any_state(names, to, row.bound, dest) {
+            out.push("{what}: protocol {to} has no {bound_name(row.bound)} packet `{dest}` to send it as")
+        }
+    }
+    return out
+}
+
+/// Fails if the table of `step` has mistakes. The test every step folder has from the start.
+pub fn expect_consistent(step: Step, names: Names) ! Error {
+    let wrong = mistakes(step, names)
+    if wrong.len() > 0usize {
+        fail "{step.name()} has {wrong.len()} mistakes:\n  {wrong.join("\n  ")}"
+    }
+}
+
+/// Fails if `step` has mistakes or leaves a packet unhandled, going down, and going up too if
+/// the step translates both ways. The message lists every one. The test a written step has.
+pub fn expect_complete(step: Step, names: Names) ! Error {
+    try expect_consistent(step, names)
+    var missing = unhandled(step, Dir.Down, names)
+    if step.both_ways {
+        missing.extend(unhandled(step, Dir.Up, names))
+    }
+    if missing.len() > 0usize {
+        var lines = List<String>()
+        for m in missing {
+            lines.push("{m}")
+        }
+        fail "{step.name()} leaves {missing.len()} packets unhandled:\n  {lines.join("\n  ")}"
+    }
+}
+
+// Two made-up protocols, 1 and 2, for the tests below. Protocol 2 renames `chat` to
+// `chat_message`, has `extra` that 1 lacks and lacks `old` that 1 has.
+fn toy_names(protocol: i32, state: State, bound: Bound) -> List<String> {
+    if protocol != 1 and protocol != 2 {
+        return []
+    }
+    if state == State.Login and bound == Bound.Serverbound {
+        return [String("login_start")]
+    }
+    if state != State.Play {
+        return []
+    }
+    if bound == Bound.Clientbound {
+        if protocol == 1 {
+            return [String("keep_alive"), String("chat"), String("old")]
+        }
+        return [String("extra"), String("keep_alive"), String("chat_message")]
+    }
+    return [String("keep_alive"), String("position")]
+}
+
+struct Counter {
+    seen: i32
+}
+
+fn new_counter() -> Counter {
+    return Counter { seen: 0 }
+}
+
+struct WidenKeepAlive {}
+
+impl Handler<Counter> for WidenKeepAlive {
+    fn run(ctx: mut Ctx<Counter>) ! Error {
+        ctx.store.seen += 1
+        let id = try ctx.r.i64()
+        ctx.w.varint(i32.wrap(id))
+        ctx.w.varint(ctx.store.seen)
+    }
+}
+
+struct AnnounceExtra {}
+
+impl Handler<Counter> for AnnounceExtra {
+    fn run(ctx: mut Ctx<Counter>) ! Error {
+        var p = Writer.new()
+        p.varint(ctx.from)
+        ctx.to_client("chat", p)
+        p.clear()
+        p.varint(ctx.to)
+        ctx.to_server("position", p)
+        ctx.set_state(Side.Lo, Bound.Clientbound, State.Configuration)
+        ctx.close("bye")
+    }
+}
+
+fn toy_step() -> Step {
+    var t = Table<Counter>.both_ways(1, 2)
+    t.rename(State.Play, Bound.Clientbound, "chat", "chat_message")
+    t.rewrite<WidenKeepAlive>(Dir.Down, State.Play, Bound.Clientbound, "keep_alive")
+    t.custom<AnnounceExtra>(Dir.Down, State.Play, Bound.Clientbound, "extra")
+    t.discard(Dir.Up, State.Play, Bound.Clientbound, "old")
+    return t.build(new_counter)
+}
+
+fn toy_call(handler: usize) -> Call {
+    return Call { handler: handler, lo: 1, hi: 2, dir: Dir.Down, bound: Bound.Clientbound, state: State.Play, lo_serverbound: State.Play, lo_clientbound: State.Play, hi_serverbound: State.Login, hi_clientbound: State.Play }
+}
+
+fn run_toy(instance: mut dyn Instance, handler: usize, body: own List<u8>) -> Io {
+    return instance.run(Io { call: toy_call(handler), r: Reader.new(body), w: Writer.new(), effects: [], bytes: [], fault: none })
+}
+
+@test
+fn a_rename_covers_both_directions() {
+    let step = toy_step()
+    let down = resolve(step, Dir.Down, State.Play, Bound.Clientbound, toy_names)
+    assert(down.len() == 3usize)
+    assert(down[2].name == "chat_message" and down[2].action == Action.Rename)
+    assert(down[2].dest == "chat" and down[2].dest_id == 1)
+    let up = resolve(step, Dir.Up, State.Play, Bound.Clientbound, toy_names)
+    assert(up[1].name == "chat" and up[1].action == Action.Rename)
+    assert(up[1].dest == "chat_message" and up[1].dest_id == 2)
+}
+
+@test
+fn unmentioned_packets_are_same_or_unhandled() {
+    let step = toy_step()
+    let serverbound = resolve(step, Dir.Down, State.Play, Bound.Serverbound, toy_names)
+    assert(serverbound[0].action == Action.Same and serverbound[0].dest_id == 0)
+    assert(serverbound[1].action == Action.Same and serverbound[1].dest_id == 1)
+    let up = resolve(step, Dir.Up, State.Play, Bound.Clientbound, toy_names)
+    assert(up[0].name == "keep_alive" and up[0].action == Action.Same and up[0].dest_id == 1)
+    assert(up[2].name == "old" and up[2].action == Action.Drop and up[2].dest_id == -1)
+}
+
+@test
+fn a_stub_leaves_one_sided_packets_unhandled() {
+    let stub = Step.stub(1, 2)
+    assert(not stub.written)
+    assert(mistakes(stub, toy_names).len() == 0usize)
+    let down = unhandled(stub, Dir.Down, toy_names)
+    assert(down.len() == 2usize)
+    assert("{down[0]}" == "s001_002 down play clientbound extra", "{down[0]}")
+    assert("{down[1]}" == "s001_002 down play clientbound chat_message", "{down[1]}")
+    let up = unhandled(stub, Dir.Up, toy_names)
+    assert(up.len() == 2usize)
+    assert(up[0].name == "chat" and up[1].name == "old")
+    match expect_complete(stub, toy_names) {
+        ok => panic("a stub passed as complete"),
+        err(e) => assert("{e}".contains("leaves 4 packets unhandled"), "{e}"),
+    }
+}
+
+@test
+fn a_written_step_is_complete() ! Error {
+    try expect_complete(toy_step(), toy_names)
+}
+
+@test
+fn mistakes_in_a_table_are_found() {
+    var t = Table<Nothing>.new(1, 2)
+    t.discard(Dir.Down, State.Play, Bound.Clientbound, "extra")
+    t.discard(Dir.Down, State.Play, Bound.Clientbound, "extra")
+    t.discard(Dir.Up, State.Play, Bound.Clientbound, "old")
+    t.discard(Dir.Down, State.Play, Bound.Clientbound, "no_such_packet")
+    t.rename(State.Play, Bound.Clientbound, "nowhere", "chat_message")
+    let wrong = mistakes(t.build(nothing), toy_names)
+    assert(wrong.len() == 4usize, "{wrong}")
+    assert(wrong[0] == "down play clientbound `extra`: the packet already has an action", wrong[0])
+    assert(wrong[1].contains("translates down only"), wrong[1])
+    assert(wrong[2] == "down play clientbound `no_such_packet`: protocol 2 has no such packet in that state", wrong[2])
+    assert(wrong[3] == "down play clientbound `chat_message`: protocol 1 has no clientbound packet `nowhere` to send it as", wrong[3])
+
+    let unknown = mistakes(Step.stub(1, 3), toy_names)
+    assert(unknown.len() == 1usize and unknown[0] == "there are no packet names for protocol 3", "{unknown}")
+}
+
+@test
+fn a_rewrite_reads_writes_and_keeps_storage() ! Error {
+    let step = toy_step()
+    var instance = step.factory.instance()
+    var w = Writer.new()
+    w.i64(77)
+    let first = run_toy(mut instance, 0usize, w.into_bytes())
+    assert(first.fault == none)
+    assert(to_hex(first.w.into_bytes()) == "4d01")
+
+    var again = Writer.new()
+    again.i64(5)
+    let second = run_toy(mut instance, 0usize, again.into_bytes())
+    assert(to_hex(second.w.into_bytes()) == "0502")
+
+    // Another connection starts with fresh storage.
+    var other = step.factory.instance()
+    var third = Writer.new()
+    third.i64(9)
+    let fresh = run_toy(mut other, 0usize, third.into_bytes())
+    assert(to_hex(fresh.w.into_bytes()) == "0901")
+}
+
+@test
+fn a_failing_handler_reports_and_keeps_the_instance_usable() {
+    let step = toy_step()
+    var instance = step.factory.instance()
+    let short = run_toy(mut instance, 0usize, [1, 2, 3])
+    assert((short.fault ?? String("")) == "not enough bytes: 8 wanted, 3 left")
+    var w = Writer.new()
+    w.i64(1)
+    let fine = run_toy(mut instance, 0usize, w.into_bytes())
+    assert(fine.fault == none)
+    // The failed run counted too: storage changes made before a failure stay.
+    assert(to_hex(fine.w.into_bytes()) == "0102")
+    let missing = run_toy(mut instance, 9usize, [])
+    assert((missing.fault ?? String("")) == "the step has no handler number 9")
+}
+
+@test
+fn a_custom_handler_asks_for_effects_in_order() {
+    let step = toy_step()
+    var instance = step.factory.instance()
+    let io = run_toy(mut instance, 1usize, [])
+    assert(io.fault == none)
+    assert(io.w.len() == 0usize)
+    assert(io.effects.len() == 4usize)
+    assert(to_hex(io.bytes) == "0201")
+    match io.effects[0] {
+        Effect.ToClient { name, start, end } => assert(name == "chat" and start == 0usize and end == 1usize),
+        _ => panic("the first effect isn't the packet to the client"),
+    }
+    match io.effects[1] {
+        Effect.ToServer { name, start, end } => assert(name == "position" and start == 1usize and end == 2usize),
+        _ => panic("the second effect isn't the packet to the server"),
+    }
+    match io.effects[2] {
+        Effect.SetState { side, bound, state } => assert(side == Side.Lo and bound == Bound.Clientbound and state == State.Configuration),
+        _ => panic("the third effect isn't the state change"),
+    }
+    match io.effects[3] {
+        Effect.Close(reason) => assert(reason == "bye"),
+        _ => panic("the fourth effect isn't the close"),
+    }
+}
+
+struct TooLong {}
+
+impl Handler<Nothing> for TooLong {
+    fn run(ctx: mut Ctx<Nothing>) ! Error {
+        var p = Writer.new()
+        p.string("abcdef", 3)
+        ctx.to_client("chat", p)
+        assert(ctx.state_at(Side.Hi, Bound.Serverbound) == State.Login)
+        assert(ctx.state_at(Side.Lo, Bound.Clientbound) == State.Play)
+    }
+}
+
+@test
+fn a_refused_value_fails_the_handler() {
+    var t = Table<Nothing>.new(1, 2)
+    t.custom<TooLong>(Dir.Down, State.Play, Bound.Clientbound, "extra")
+    let step = t.build(nothing)
+    var instance = step.factory.instance()
+    let io = run_toy(mut instance, 0usize, [])
+    assert((io.fault ?? String("")) == "String too big (was 6 characters, max 3)")
+    assert(io.effects.len() == 0usize)
+}

@@ -1,0 +1,313 @@
+/// xlate: the engine on the command line, for tests.
+///
+/// ```
+/// xlate --server <protocol> --client <protocol> --state <state> --bound <bound>
+///       [--reverse-out <file>] [--strict]
+/// ```
+///
+/// Standard input is a stream of packets going `bound`, in the format of the side they come
+/// from: the server's protocol for `clientbound`, the client's for `serverbound`. Each packet
+/// is a VarInt length, a VarInt packet ID and the body, with no compression and no encryption.
+/// Standard output is the translated packets going the same way, framed the same. Packets the
+/// engine sent the other way go to the `--reverse-out` file, framed the same, or nowhere if
+/// that option is left out.
+///
+/// The whole stream goes through one translator, in order, so handlers that keep state work.
+/// The translator starts with both sides in `state`. For `handshake` that is where a real
+/// connection starts, and the handshake packet in the stream moves it on.
+///
+/// Standard error gets one JSON object per line for each problem (README.md has the fields).
+///
+/// Exit status: 0 if no handler failed, 1 if a handler failed or the input wasn't a stream of
+/// frames, 2 if the arguments were wrong or the chain couldn't be built.
+module xlate
+
+import refract.{atlas}
+import refract.frame.{next_frame, packet_id, put_packet}
+import refract.pipeline.{Mode, Output, Problem, ProblemKind, Routed, Translator, kind_name}
+import refract.state.{Bound, State, bound_name, parse_bound, parse_state, state_name}
+import refract.wire.{from_hex}
+import std.cli.{cli}
+import std.fs
+import std.io.{flush, read, write}
+import std.process.{exit}
+
+/// Translates a stream of Minecraft packets between two protocol versions.
+@cli(name: "xlate")
+struct Args {
+    /// The protocol the server speaks, such as 774.
+    server: i32
+    /// The protocol the client speaks, such as 47.
+    client: i32
+    /// The state both sides start in: handshake, status, login, configuration or play.
+    state: String
+    /// Which way the packets on standard input go: clientbound or serverbound.
+    bound: String
+    /// A file for the packets the engine sends the other way.
+    reverse_out: String?
+    /// Refuse to start if any step of the chain leaves a packet unhandled.
+    strict: bool
+}
+
+// What translating a stream came to.
+struct Tally {
+    packets: i64
+    failed: i64
+    // Where the first byte that wasn't part of a whole frame is.
+    consumed: usize
+    // Why the stream can't be read further, if it can't.
+    broken: String?
+}
+
+// `text` as a JSON string. It is built as bytes because the text is UTF-8 and only single
+// bytes below 0x80 are ever replaced, which leaves it UTF-8.
+fn json_string(text: String) -> String {
+    var out = List<u8>()
+    out.push(0x22)
+    for i in 0usize..text.len() {
+        let c = text.byte_at(i)
+        if c == 0x22 or c == 0x5C {
+            out.push(0x5C)
+            out.push(c)
+        } else if c == 0x0A {
+            out.extend("\\n".to_bytes())
+        } else if c == 0x0D {
+            out.extend("\\r".to_bytes())
+        } else if c == 0x09 {
+            out.extend("\\t".to_bytes())
+        } else if c < 0x20 {
+            out.extend("\\u00".to_bytes())
+            out.push(hex_digit(c / 16))
+            out.push(hex_digit(c % 16))
+        } else {
+            out.push(c)
+        }
+    }
+    out.push(0x22)
+    return String.from_utf8(out) ?? String("\"\"")
+}
+
+fn hex_digit(v: u8) -> u8 {
+    if v < 10 {
+        return 0x30 + v
+    }
+    return 0x57 + v
+}
+
+// One problem as a line of JSON. `packet` is the number of the input packet it came from,
+// counted from 0.
+fn problem_line(packet: i64, p: Problem) -> String {
+    return "\{\"kind\":{json_string(String(kind_name(p.kind)))},\"packet\":{packet},\"step\":{json_string(p.step)},\"protocol\":{p.protocol},\"state\":{json_string(String(state_name(p.state)))},\"bound\":{json_string(String(bound_name(p.bound)))},\"id\":{p.id},\"name\":{json_string(p.name)},\"message\":{json_string(p.message)}\}"
+}
+
+fn note_line(kind: str, packet: i64, message: String) -> String {
+    return "\{\"kind\":{json_string(String(kind))},\"packet\":{packet},\"message\":{json_string(message)}\}"
+}
+
+// Translates every whole frame in `input`. Translated packets going `bound` are added to
+// `same`, packets sent the other way to `reverse`, and one line per problem to `lines`.
+// `first_packet` is the number of the first packet in `input`.
+fn translate(t: mut Translator, bound: Bound, input: List<u8>, first_packet: i64, same: mut List<u8>, reverse: mut List<u8>, lines: mut List<String>) -> Tally {
+    var tally = Tally { packets: 0, failed: 0, consumed: 0usize, broken: none }
+    var out = Output.new()
+    loop {
+        let number = first_packet + tally.packets
+        var span_start = 0usize
+        var span_end = 0usize
+        match next_frame(input, tally.consumed) {
+            ok(found) => {
+                if let span = found {
+                    span_start = span.start
+                    span_end = span.end
+                } else {
+                    return tally
+                }
+            },
+            err(e) => {
+                tally.broken = some(e.message.copy())
+                return tally
+            },
+        }
+        var id = 0
+        var body_start = span_start
+        match packet_id(input, span_start, span_end) {
+            ok(found) => {
+                id = found.0
+                body_start = found.1
+            },
+            err(e) => {
+                tally.broken = some("packet {number} has no packet ID: {e.message}")
+                return tally
+            },
+        }
+        let body = input[body_start..span_end]
+        let routed = if bound == Bound.Clientbound { t.clientbound(id, body, mut out) } else { t.serverbound(id, body, mut out) }
+        match routed {
+            Routed.Forward(new_id) => {
+                if let err(e) = put_packet(mut same, new_id, body, 0usize, body.len()) {
+                    lines.push(note_line("unframeable", number, e.message))
+                }
+            },
+            Routed.Translated => {
+                var to_client = List<u8>()
+                var to_server = List<u8>()
+                for p in out.to_client {
+                    if let err(e) = out.frame(p, mut to_client) {
+                        lines.push(note_line("unframeable", number, e.message))
+                    }
+                }
+                for p in out.to_server {
+                    if let err(e) = out.frame(p, mut to_server) {
+                        lines.push(note_line("unframeable", number, e.message))
+                    }
+                }
+                if bound == Bound.Clientbound {
+                    same.extend(to_client)
+                    reverse.extend(to_server)
+                } else {
+                    same.extend(to_server)
+                    reverse.extend(to_client)
+                }
+                for p in out.problems {
+                    if p.kind == ProblemKind.HandlerFailed {
+                        tally.failed += 1
+                    }
+                    lines.push(problem_line(number, p))
+                }
+                if let reason = out.close {
+                    lines.push(note_line("close", number, reason))
+                }
+            },
+        }
+        tally.packets += 1
+        tally.consumed = span_end
+    }
+}
+
+fn usage_error(message: String) -> never {
+    eprintln(note_line("usage", -1, message))
+    exit(2)
+}
+
+fn main() {
+    let args = Args.parse()
+    let state = parse_state(args.state) else usage_error("--state must be handshake, status, login, configuration or play, not `{args.state}`")
+    let bound = parse_bound(args.bound) else usage_error("--bound must be clientbound or serverbound, not `{args.bound}`")
+    var catalog = atlas()
+    var translator = match Translator.new(mut catalog, args.client, args.server, if args.strict { Mode.Strict } else { Mode.Lenient }) {
+        ok(made) => made,
+        err(e) => {
+            eprintln(note_line("chain", -1, e.message))
+            exit(2)
+        },
+    }
+    if state != State.Handshake {
+        translator.set_state(state)
+    }
+
+    var input = List<u8>()
+    var reverse = List<u8>()
+    var packets: i64 = 0
+    var failed: i64 = 0
+    var broken: String? = none
+    loop {
+        let got = read(mut input, 65536usize)
+        var same = List<u8>()
+        var lines = List<String>()
+        let tally = translate(mut translator, bound, input, packets, mut same, mut reverse, mut lines)
+        packets += tally.packets
+        failed += tally.failed
+        write(same)
+        for line in lines {
+            eprintln(line)
+        }
+        if let why = tally.broken {
+            broken = some(why.copy())
+            break
+        }
+        input = input[tally.consumed..input.len()]
+        if got == 0usize {
+            if input.len() > 0usize {
+                broken = some("the input ends inside packet {packets}: {input.len()} bytes are left over")
+            }
+            break
+        }
+    }
+    flush()
+    if let path = args.reverse_out {
+        if let err(e) = fs.write(path, reverse) {
+            eprintln(note_line("reverse_out", -1, "couldn't write `{path}`: {e}"))
+            exit(2)
+        }
+    }
+    if let why = broken {
+        eprintln(note_line("bad_input", packets, why))
+        exit(1)
+    }
+    if failed > 0 {
+        exit(1)
+    }
+}
+
+fn real_translator(client: i32, server: i32, state: State) -> Translator {
+    var catalog = atlas()
+    var t = match Translator.new(mut catalog, client, server, Mode.Lenient) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(state)
+    return t
+}
+
+@test
+fn translates_a_stream_and_reports_what_it_dropped() {
+    var t = real_translator(47, 107, State.Play)
+    // Three 1.9 clientbound packets: keep_alive (0x1F) with VarInt 5, boss_bar (0x0C), which
+    // 1.8 doesn't have, and keep_alive again. Then the first byte of a fourth.
+    let input = from_hex("021f05 030c0102 021f07 05")
+    var same = List<u8>()
+    var reverse = List<u8>()
+    var lines = List<String>()
+    let tally = translate(mut t, Bound.Clientbound, input, 0, mut same, mut reverse, mut lines)
+    assert(tally.packets == 3 and tally.failed == 0 and tally.broken == none)
+    assert(tally.consumed == 10usize)
+    // keep_alive is ID 0x00 in 1.8.
+    assert(same == from_hex("020005 020007"))
+    assert(reverse.len() == 0usize)
+    assert(lines.len() == 1usize)
+    assert(lines[0] == "\{\"kind\":\"unhandled\",\"packet\":1,\"step\":\"s047_107\",\"protocol\":107,\"state\":\"play\",\"bound\":\"clientbound\",\"id\":12,\"name\":\"boss_bar\",\"message\":\"no step handles this packet; it was dropped\"\}", lines[0])
+}
+
+@test
+fn the_handshake_goes_out_with_the_servers_protocol() {
+    var t = real_translator(47, 107, State.Handshake)
+    // A 1.8 client's handshake for localhost:25565 asking for status, then its status request.
+    let input = from_hex("0f002f096c6f63616c686f737463dd01 0100")
+    var same = List<u8>()
+    var reverse = List<u8>()
+    var lines = List<String>()
+    let tally = translate(mut t, Bound.Serverbound, input, 0, mut same, mut reverse, mut lines)
+    assert(tally.packets == 2 and lines.len() == 0usize)
+    // 107 is 0x6B.
+    assert(same == from_hex("0f006b096c6f63616c686f737463dd01 0100"))
+    assert(t.client_state(Bound.Serverbound) == State.Status)
+}
+
+@test
+fn a_stream_that_is_not_frames_stops() {
+    var t = real_translator(47, 107, State.Play)
+    var same = List<u8>()
+    var reverse = List<u8>()
+    var lines = List<String>()
+    let tally = translate(mut t, Bound.Clientbound, from_hex("021f05 00 021f05"), 0, mut same, mut reverse, mut lines)
+    assert(tally.packets == 1)
+    assert((tally.broken ?? String("")) == "Frame length cannot be zero")
+    assert(same == from_hex("020005"))
+}
+
+@test
+fn json_strings_are_escaped() {
+    assert(json_string("a\"b\\c\nd\te") == "\"a\\\"b\\\\c\\nd\\te\"")
+    assert(json_string("\u{1}") == "\"\\u0001\"")
+    assert(json_string("héllo") == "\"héllo\"")
+}

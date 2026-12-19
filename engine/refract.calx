@@ -1,15 +1,163 @@
-/// Refract's translation engine: Minecraft protocol packets of one version in, packets of
-/// another version out. It does no I/O and knows nothing about the host it runs in. The proxy,
-/// the Calcite plugin and the test tools feed it packets and send on what it gives back.
+/// Refract's translation engine: the package root. A host needs this module for the catalog
+/// and `pipeline` for the translator:
+///
+/// ```calx
+/// import refract.pipeline.{Mode, Output, Routed, Translator}
+/// import refract.refract.{atlas}
+///
+/// var catalog = atlas()
+/// var translator = try Translator.new(mut catalog, client_protocol, server_protocol, Mode.Lenient)
+/// ```
 module refract
 
+import gen.packets.{packet_names}
+import gen.versions.{protocols}
+import pipeline.{Atlas, Mode, Output, ProblemKind, Routed, Translator}
 import state.{Bound, State}
+import steps.all.{step_between}
 
-/// The engine's version.
 pub const VERSION: str = "0.1.0"
 
+/// The catalog of everything Refract knows: the release protocols, their packet names and the
+/// steps between them. Make one and keep it, one per thread: it caches every table it builds
+/// and shares them between the translators made from it.
+pub fn atlas() -> Atlas {
+    return Atlas.new(protocols(), packet_names, step_between)
+}
+
 @test
-fn states_are_distinct() {
-    assert(State.Login != State.Play)
-    assert(Bound.Serverbound != Bound.Clientbound)
+fn a_stub_chain_translates_what_has_the_same_name() {
+    var catalog = atlas()
+    var t = match Translator.new(mut catalog, 47, 107, Mode.Lenient) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    assert(t.chain() == [47, 107])
+    assert(t.stubs() == [String("s047_107")])
+    assert(t.unhandled_packets() > 0usize)
+    t.set_state(State.Play)
+    var out = Output.new()
+
+    // `keep_alive` is clientbound ID 0x1F in 107 (1.9) and 0x00 in 47 (1.8).
+    match t.clientbound(0x1F, [1], mut out) {
+        Routed.Forward(id) => assert(id == 0),
+        Routed.Translated => panic("keep_alive wasn't forwarded"),
+    }
+    // `boss_bar`, clientbound ID 0x0C in 107, doesn't exist in 47. The stub can't know what to
+    // do with it, so it is dropped and reported.
+    match t.clientbound(0x0C, [1], mut out) {
+        Routed.Forward(_) => panic("a packet 1.8 doesn't have was forwarded"),
+        Routed.Translated => {
+            assert(out.to_client.len() == 0usize)
+            assert(out.problems.len() == 1usize and out.problems[0].kind == ProblemKind.Unhandled)
+            assert(out.problems[0].name == "boss_bar" and out.problems[0].step == "s047_107")
+        },
+    }
+    assert(t.client_state(Bound.Clientbound) == State.Play)
+}
+
+@test
+fn strict_mode_refuses_a_chain_of_stubs() {
+    var catalog = atlas()
+    match Translator.new(mut catalog, 47, 107, Mode.Strict) {
+        ok(_) => panic("a stub passed strict mode"),
+        err(e) => {
+            assert(e.unhandled.len() > 0usize)
+            assert(e.message.contains("s047_107 down play clientbound boss_bar"), e.message)
+        },
+    }
+}
+
+@test
+fn long_chains_of_stubs_forward_what_keeps_its_name() {
+    var catalog = atlas()
+    // Down across 14 and across 29 steps, and up across 29.
+    for (client, server) in [(47, 480), (490, 775), (775, 490)] {
+        var t = match Translator.new(mut catalog, client, server, Mode.Lenient) {
+            ok(made) => made,
+            err(e) => panic(e.message),
+        }
+        t.set_state(State.Play)
+        var out = Output.new()
+        let from = id_of(server, "keep_alive")
+        let to = id_of(client, "keep_alive")
+        match t.clientbound(from, [1, 2, 3], mut out) {
+            Routed.Forward(id) => assert(id == to, "{server} to {client}: keep_alive left as {id}, not {to}"),
+            Routed.Translated => panic("{server} to {client}: keep_alive wasn't forwarded"),
+        }
+    }
+}
+
+fn id_of(protocol: i32, name: str) -> i32 {
+    for (i, n) in packet_names(protocol, State.Play, Bound.Clientbound).enumerate() {
+        if n == name {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no clientbound {name}")
+}
+
+@test
+fn a_chain_through_a_protocol_without_packet_names_names_it() {
+    // A catalog with one protocol more than there are packet names for.
+    var all = protocols()
+    all.push(100000)
+    var catalog = Atlas.new(all, packet_names, step_between)
+    match Translator.new(mut catalog, 775, 100000, Mode.Lenient) {
+        ok(_) => panic("a chain was built to a protocol that has no packet names"),
+        err(e) => assert(e.message.contains("there are no packet names for protocol"), e.message),
+    }
+}
+
+@test
+fn the_real_login_puts_the_two_sides_in_different_states() {
+    var catalog = atlas()
+    var t = match Translator.new(mut catalog, 763, 764, Mode.Lenient) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    var out = Output.new()
+    // A 1.20.1 client's handshake for `localhost:25565`, asking to log in.
+    _ = t.serverbound(0, [0xFB, 0x05, 0x09, 0x6C, 0x6F, 0x63, 0x61, 0x6C, 0x68, 0x6F, 0x73, 0x74, 0x63, 0xDD, 0x02], mut out)
+    assert(out.to_server.len() == 1usize)
+    assert(out.body(out.to_server[0])[0] == 0xFC and out.body(out.to_server[0])[1] == 0x05)
+    assert(t.server_state(Bound.Clientbound) == State.Login)
+
+    // The server's login `success`, ID 2 on both sides. The body doesn't matter to a stub.
+    _ = t.clientbound(2, [], mut out)
+    assert(out.to_client.len() == 1usize and out.to_client[0].id == 2)
+    // 763 goes straight to Play. 764 waits in Configuration for an acknowledgement that the
+    // written step will have to send.
+    assert(t.client_state(Bound.Clientbound) == State.Play)
+    assert(t.client_state(Bound.Serverbound) == State.Play)
+    assert(t.server_state(Bound.Clientbound) == State.Configuration)
+    assert(t.server_state(Bound.Serverbound) == State.Login)
+}
+
+@test
+fn the_packets_that_change_state_have_the_names_the_engine_follows() {
+    // The engine follows these by name (engine/pipeline.calx). If the generated tables ever
+    // spell one differently, states stop being followed, so say so here.
+    let wanted = [
+        (State.Login, Bound.Clientbound, "success"),
+        (State.Login, Bound.Serverbound, "login_acknowledged"),
+        (State.Configuration, Bound.Clientbound, "finish_configuration"),
+        (State.Configuration, Bound.Serverbound, "finish_configuration"),
+        (State.Play, Bound.Clientbound, "start_configuration"),
+        (State.Play, Bound.Serverbound, "configuration_acknowledged"),
+    ]
+    for protocol in protocols() {
+        if protocol < 764 or packet_names(protocol, State.Play, Bound.Clientbound).is_empty() {
+            continue
+        }
+        for (state, bound, name) in wanted {
+            var found = false
+            for n in packet_names(protocol, state, bound) {
+                if n == name {
+                    found = true
+                }
+            }
+            assert(found, "protocol {protocol} has no {name}")
+        }
+    }
 }

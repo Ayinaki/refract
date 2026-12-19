@@ -1,0 +1,126 @@
+/// Version lookups on top of `gen.versions`: which protocols exist, which are next to each
+/// other, what a step between two of them is called and which protocols lie between a client
+/// and a server.
+module version
+
+import gen.versions.{game_version, protocols}
+
+/// The first protocol (1.20.2) that has the Configuration state.
+pub const CONFIGURATION_FROM: i32 = 764
+
+/// Whether `protocol` is a release protocol Refract knows.
+pub fn is_known(protocol: i32) -> bool {
+    return index_in(protocols(), protocol) != none
+}
+
+/// Where `protocol` is in `all`, an ascending list of protocols.
+pub fn index_in(all: List<i32>, protocol: i32) -> usize? {
+    for (i, p) in all.enumerate() {
+        if p == protocol {
+            return some(i)
+        }
+    }
+    return none
+}
+
+/// The oldest protocol Refract knows.
+pub fn oldest() -> i32 {
+    let all = protocols()
+    return all[0]
+}
+
+/// The newest protocol Refract knows.
+pub fn newest() -> i32 {
+    let all = protocols()
+    return all[all.len() - 1usize]
+}
+
+/// The protocol of a game version such as "1.8.9" or "1.20.1". Only the newest game version of
+/// each protocol is known here, so "1.20" gives none.
+pub fn protocol_of(game: String) -> i32? {
+    for p in protocols() {
+        if let v = game_version(p) {
+            if v == game {
+                return some(p)
+            }
+        }
+    }
+    return none
+}
+
+/// What to call `protocol` for a person: `763 (1.20.1)`, or just the number if it isn't known.
+pub fn describe(protocol: i32) -> String {
+    if let v = game_version(protocol) {
+        return "{protocol} ({v})"
+    }
+    return "{protocol}"
+}
+
+/// The name of the step between two adjacent protocols: `s047_107`.
+pub fn step_name(lo: i32, hi: i32) -> String {
+    return "s{pad3(lo)}_{pad3(hi)}"
+}
+
+fn pad3(n: i32) -> String {
+    if n < 10 {
+        return "00{n}"
+    }
+    if n < 100 {
+        return "0{n}"
+    }
+    return "{n}"
+}
+
+/// The protocols from `client` to `server` among `all`, both ends included, in the order a
+/// serverbound packet meets them: the first is `client`, the last is `server`. One protocol if
+/// they are the same. None if either isn't in `all`.
+pub fn path(all: List<i32>, client: i32, server: i32) -> List<i32>? {
+    let c = index_in(all, client) else return none
+    let s = index_in(all, server) else return none
+    var out = List<i32>()
+    if c <= s {
+        for i in c..=s {
+            out.push(all[i])
+        }
+    } else {
+        for i in (s..=c).rev() {
+            out.push(all[i])
+        }
+    }
+    return some(out)
+}
+
+@test
+fn knows_the_ends_of_the_range() {
+    assert(oldest() == 47)
+    assert(newest() == 779)
+    assert(is_known(764))
+    assert(not is_known(48))
+}
+
+@test
+fn names_steps_with_three_digits() {
+    assert(step_name(47, 107) == "s047_107")
+    assert(step_name(778, 779) == "s778_779")
+}
+
+@test
+fn finds_protocols_by_game_version() {
+    assert(protocol_of("1.8.9") == some(47))
+    assert(protocol_of("26.4.1") == some(779))
+    assert(protocol_of("1.20") == none)
+    assert(describe(763) == "763 (1.20.1)")
+    assert(describe(5) == "5")
+}
+
+@test
+fn paths_run_from_client_to_server() {
+    let all = protocols()
+    assert(path(all, 47, 109) == some([47, 107, 108, 109]))
+    assert(path(all, 109, 47) == some([109, 108, 107, 47]))
+    assert(path(all, 764, 764) == some([764]))
+    assert(path(all, 48, 764) == none)
+    assert(path(all, 764, 9999) == none)
+    let whole = path(all, 47, 779) else panic("the whole range has no path")
+    assert(whole.len() == 52usize)
+}

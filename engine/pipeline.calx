@@ -1,0 +1,1015 @@
+/// Chain building, dispatch and the passthrough table: what a host uses.
+///
+/// ```calx
+/// var atlas = refract.atlas()                       // once per thread
+/// var t = try Translator.new(mut atlas, client_protocol, server_protocol, Mode.Lenient)
+/// var out = Output.new()                            // once per connection
+///
+/// match t.clientbound(id, body, mut out) {
+///     Routed.Forward(new_id) => send_to_client(new_id, body),    // body untouched
+///     Routed.Translated => send_everything_in(out),
+/// }
+/// ```
+///
+/// **The chain.** Between client protocol C and server protocol S lie the release protocols
+/// from one to the other. Each is a *node*: node 0 is C, the last node is S. Each adjacent
+/// pair is joined by one step. A serverbound packet enters at node 0 and travels up the node
+/// numbers; a clientbound packet enters at the last node and travels down them.
+///
+/// **States.** Every node has its own protocol state for each bound (`session.calx` says
+/// why). The engine follows the packets that change state in vanilla, by name, as they pass a
+/// node:
+///
+/// | Packet | Effect on the node it passes |
+/// |---|---|
+/// | Handshake `set_protocol` (serverbound) | both bounds go to Status or Login, on every node |
+/// | Login `success` or `login_finished` (clientbound) | before 764: both bounds go to Play. From 764: clientbound goes to Configuration |
+/// | Login `login_acknowledged` (serverbound) | serverbound goes to Configuration |
+/// | Configuration `finish_configuration` | the bound it travels in goes to Play |
+/// | Play `start_configuration` (clientbound) | clientbound goes to Configuration |
+/// | Play `configuration_acknowledged` (serverbound) | serverbound goes to Configuration |
+///
+/// A step overrides this with `ctx.set_state`. A packet's ID is read in the state its node was
+/// in when the packet arrived, and the change applies to the packets after it.
+///
+/// **The handshake** has the same layout in every protocol and tells the server which protocol
+/// the client speaks, so the engine handles it itself: steps never see it, and the copy sent
+/// to the server carries the server's protocol number.
+///
+/// **Passthrough.** For each state and bound the chain has a table from a packet's ID where it
+/// enters to its ID where it leaves, or -1. An ID is in the table when every step forwards the
+/// packet untouched (same or rename) and no node changes state on it. While every node is in
+/// the same state, such a packet costs two bounds checks and one load: nothing is decoded,
+/// copied or allocated, and the host forwards the bytes it already holds. The tables are built
+/// once per (C, S) and shared by every translator made from the same `Atlas`.
+///
+/// **Failures.** Nothing a client or a server sends makes the engine panic or loop: IDs are
+/// checked against the tables, a handler that fails drops its packet and is reported in
+/// `Output.problems`, and a chain of handlers that keep answering each other is cut off after
+/// `MAX_HOPS` hops.
+module pipeline
+
+import frame.{put_packet}
+import gen.packets.{packet_names}
+import session.{Call, Effect, Instance, Io, Session}
+import state.{Bound, Dir, Side, State, bound_name, client_side, state_name, states, table_index}
+import step.{Action, Hop, Names, Step, Unhandled, mistakes, resolve}
+import version.{CONFIGURATION_FROM, describe, index_in, path, step_name}
+import wire.{Reader, WireError, Writer}
+
+/// What a translator does about packets its chain doesn't handle.
+pub enum Mode {
+    /// `Translator.new` fails and lists every unhandled packet in the chain. For tests and for
+    /// hosts that would rather refuse a version than serve it badly.
+    Strict
+    /// The translator is made anyway. An unhandled packet is dropped, counted in
+    /// `Stats.unhandled` and reported in `Output.problems`.
+    Lenient
+}
+
+/// The most step visits one call to `clientbound` or `serverbound` may cause, the packets its
+/// handlers send included.
+pub const MAX_HOPS: i32 = 4096
+
+/// How deeply packets sent by handlers may cause further handlers to send packets.
+pub const MAX_DEPTH: i32 = 64
+
+// A packet that changes its node's state as it passes.
+enum Trigger {
+    None
+    LoginSuccess
+    LoginAcknowledged
+    FinishConfiguration
+    StartConfiguration
+    ConfigurationAcknowledged
+}
+
+// The names are minecraft-data's. `login_finished` is vanilla's own name for `success`, kept
+// here in case a supplement file uses it.
+fn trigger_of(state: State, bound: Bound, name: String) -> Trigger {
+    match state {
+        State.Login => match bound {
+            Bound.Clientbound => {
+                if name == "success" or name == "login_finished" {
+                    return Trigger.LoginSuccess
+                }
+            },
+            Bound.Serverbound => {
+                if name == "login_acknowledged" {
+                    return Trigger.LoginAcknowledged
+                }
+            },
+        },
+        State.Configuration => {
+            if name == "finish_configuration" {
+                return Trigger.FinishConfiguration
+            }
+        },
+        State.Play => match bound {
+            Bound.Clientbound => {
+                if name == "start_configuration" {
+                    return Trigger.StartConfiguration
+                }
+            },
+            Bound.Serverbound => {
+                if name == "configuration_acknowledged" {
+                    return Trigger.ConfigurationAcknowledged
+                }
+            },
+        },
+        _ => {},
+    }
+    return Trigger.None
+}
+
+// One protocol's packets: for each table, the names in ID order and what each triggers.
+struct Node {
+    protocol: i32
+    names: List<List<String>>
+    triggers: List<List<Trigger>>
+}
+
+fn build_node(protocol: i32, names: Names) -> Node {
+    var all = List<List<String>>()
+    var triggers = List<List<Trigger>>()
+    for state in states() {
+        for bound in [Bound.Serverbound, Bound.Clientbound] {
+            let list = names(protocol, state, bound)
+            var row = List<Trigger>()
+            for name in list {
+                row.push(trigger_of(state, bound, name))
+            }
+            all.push(list)
+            triggers.push(row)
+        }
+    }
+    return Node { protocol: protocol, names: all, triggers: triggers }
+}
+
+// One step in one direction: for each table, what happens to each packet by source ID.
+struct StepHops {
+    lo: i32
+    hi: i32
+    tables: List<List<Hop>>
+}
+
+fn compile(step: Step, dir: Dir, names: Names) -> StepHops {
+    var tables = List<List<Hop>>()
+    for state in states() {
+        for bound in [Bound.Serverbound, Bound.Clientbound] {
+            tables.push(resolve(step, dir, state, bound, names))
+        }
+    }
+    return StepHops { lo: step.lo, hi: step.hi, tables: tables }
+}
+
+// Everything about a (client, server) pair that doesn't change with the connection.
+struct Routes {
+    dir: Dir
+    // Node 0 is the client's protocol, the last node the server's.
+    nodes: List<Shared<Node>>
+    // Step k joins node k and node k + 1.
+    steps: List<Shared<StepHops>>
+    // For each table, by the ID a packet enters with: the ID it leaves with, or -1 if it can't
+    // just be forwarded.
+    fast: List<List<i32>>
+    unhandled: List<Unhandled>
+    stubs: List<String>
+}
+
+fn is_forward(action: Action) -> bool {
+    return action == Action.Same or action == Action.Rename
+}
+
+fn build_fast(nodes: List<Shared<Node>>, steps: List<Shared<StepHops>>) -> List<List<i32>> {
+    let last_node = nodes.len() - 1usize
+    var fast = List<List<i32>>()
+    for state in states() {
+        for bound in [Bound.Serverbound, Bound.Clientbound] {
+            var table = List<i32>()
+            // The engine handles the handshake itself.
+            if state == State.Handshake {
+                fast.push(table)
+                continue
+            }
+            let t = table_index(state, bound)
+            let clientbound = bound == Bound.Clientbound
+            let entry = if clientbound { last_node } else { 0usize }
+            let exit = if clientbound { 0usize } else { last_node }
+            for id in 0usize..nodes[entry].value.names[t].len() {
+                var node = entry
+                var at = id
+                var far: i32 = -1
+                loop {
+                    if nodes[node].value.triggers[t][at] != Trigger.None {
+                        break
+                    }
+                    if node == exit {
+                        far = i32.wrap(at)
+                        break
+                    }
+                    let k = if clientbound { node - 1usize } else { node }
+                    let dest_id = steps[k].value.tables[t][at].dest_id
+                    if not is_forward(steps[k].value.tables[t][at].action) or dest_id < 0 {
+                        break
+                    }
+                    at = usize.wrap(dest_id)
+                    node = if clientbound { node - 1usize } else { node + 1usize }
+                }
+                table.push(far)
+            }
+            fast.push(table)
+        }
+    }
+    return fast
+}
+
+/// Why a translator couldn't be made.
+pub struct ChainError {
+    pub message: String
+    /// In strict mode: every packet the chain doesn't handle.
+    pub unhandled: List<Unhandled>
+}
+
+impl Display for ChainError {
+    fn show(self) {
+        print(self.message)
+    }
+}
+
+fn chain_error(message: own String) -> ChainError {
+    return ChainError { message: message, unhandled: [] }
+}
+
+// A step as its folder gave it, with what was built from it so far.
+struct Loaded {
+    step: Step
+    down: Shared<StepHops>?
+    up: Shared<StepHops>?
+}
+
+fn pair_key(a: i32, b: i32) -> i64 {
+    return (i64(a) << 32) | i64(b)
+}
+
+/// The catalog a translator is built from: which protocols exist, what their packets are
+/// called and where the steps are. It caches everything it builds, so make one and keep it:
+/// `refract.atlas()` gives the real one. It is not `Send`: a host with several threads makes
+/// one per thread.
+///
+/// Tests make their own with made-up protocols, names and steps.
+pub struct Atlas {
+    protocols: List<i32>
+    names: Names
+    source: fn(i32, i32) -> Step?
+    node_protocols: List<i32>
+    nodes: List<Shared<Node>>
+    loaded_keys: List<i64>
+    loaded: List<Loaded>
+    route_keys: List<i64>
+    routes: List<Shared<Routes>>
+}
+
+impl Atlas {
+    /// `protocols` ascending, `names` as `packet_names`, and `source` giving the
+    /// step between two adjacent protocols `lo < hi`, or none if there is none.
+    pub fn new(protocols: own List<i32>, names: Names, source: fn(i32, i32) -> Step?) -> Atlas {
+        return Atlas { protocols: protocols, names: names, source: source, node_protocols: [], nodes: [], loaded_keys: [], loaded: [], route_keys: [], routes: [] }
+    }
+
+    /// How many (client, server) pairs have had their tables built. Translators for a pair
+    /// that was built before share its tables.
+    pub fn pairs_built(self) -> usize {
+        return self.routes.len()
+    }
+
+    fn node(mut self, protocol: i32) -> Shared<Node> ! ChainError {
+        for (i, p) in self.node_protocols.enumerate() {
+            if p == protocol {
+                return self.nodes[i].copy()
+            }
+        }
+        let node = build_node(protocol, self.names)
+        if node.names[table_index(State.Login, Bound.Serverbound)].len() == 0usize {
+            fail chain_error("there are no packet names for protocol {describe(protocol)}")
+        }
+        let shared = Shared(node)
+        self.node_protocols.push(protocol)
+        self.nodes.push(shared.copy())
+        return shared
+    }
+
+    // Where the step between `lo` and `hi` is in `loaded`, loading it first if need be.
+    fn load(mut self, lo: i32, hi: i32) -> usize ! ChainError {
+        let key = pair_key(lo, hi)
+        for (i, k) in self.loaded_keys.enumerate() {
+            if k == key {
+                return i
+            }
+        }
+        let source = self.source
+        let step = source(lo, hi) else fail chain_error("there is no step {step_name(lo, hi)}")
+        if step.lo != lo or step.hi != hi {
+            fail chain_error("the step given for {step_name(lo, hi)} says it is {step.name()}")
+        }
+        let wrong = mistakes(step, self.names)
+        if wrong.len() > 0usize {
+            fail chain_error("{step.name()} has {wrong.len()} mistakes:\n  {wrong.join("\n  ")}")
+        }
+        self.loaded_keys.push(key)
+        self.loaded.push(Loaded { step: step, down: none, up: none })
+        return self.loaded.len() - 1usize
+    }
+
+    fn hops(mut self, at: usize, dir: Dir) -> Shared<StepHops> {
+        match dir {
+            Dir.Down => {
+                if let built = self.loaded[at].down {
+                    return built.copy()
+                }
+                let built = Shared(compile(self.loaded[at].step, dir, self.names))
+                self.loaded[at].down = some(built.copy())
+                return built
+            },
+            Dir.Up => {
+                if let built = self.loaded[at].up {
+                    return built.copy()
+                }
+                let built = Shared(compile(self.loaded[at].step, dir, self.names))
+                self.loaded[at].up = some(built.copy())
+                return built
+            },
+        }
+    }
+
+    fn chain(self, client: i32, server: i32) -> List<i32> ! ChainError {
+        if let chain = path(self.protocols, client, server) {
+            return chain
+        }
+        for p in [client, server] {
+            if index_in(self.protocols, p) == none {
+                fail chain_error("protocol {p} is not a release protocol Refract knows")
+            }
+        }
+        fail chain_error("there is no chain from {client} to {server}")
+    }
+
+    fn routes_for(mut self, client: i32, server: i32) -> Shared<Routes> ! ChainError {
+        let key = pair_key(client, server)
+        for (i, k) in self.route_keys.enumerate() {
+            if k == key {
+                return self.routes[i].copy()
+            }
+        }
+        let chain = try self.chain(client, server)
+        let dir = if client <= server { Dir.Down } else { Dir.Up }
+        var nodes = List<Shared<Node>>()
+        for p in chain {
+            nodes.push(try self.node(p))
+        }
+        var steps = List<Shared<StepHops>>()
+        var missing = List<Unhandled>()
+        var stubs = List<String>()
+        for k in 0usize..chain.len() - 1usize {
+            let a = chain[k]
+            let b = chain[k + 1usize]
+            let lo = if a < b { a } else { b }
+            let hi = if a < b { b } else { a }
+            let at = try self.load(lo, hi)
+            if not self.loaded[at].step.translates(dir) {
+                fail chain_error("{step_name(lo, hi)} translates down only, and a {client} client on a {server} server needs it to translate up")
+            }
+            if not self.loaded[at].step.written {
+                stubs.push(step_name(lo, hi))
+            }
+            let hops = self.hops(at, dir)
+            for (t, table) in hops.value.tables.enumerate() {
+                for hop in table {
+                    if hop.action == Action.Unhandled {
+                        let state = states()[t / 2usize]
+                        let bound = if t % 2usize == 0usize { Bound.Serverbound } else { Bound.Clientbound }
+                        missing.push(Unhandled { lo: lo, hi: hi, dir: dir, state: state, bound: bound, name: hop.name.copy() })
+                    }
+                }
+            }
+            steps.push(hops)
+        }
+        let fast = build_fast(nodes, steps)
+        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, unhandled: missing, stubs: stubs })
+        self.route_keys.push(key)
+        self.routes.push(routes.copy())
+        return routes
+    }
+
+    fn instances(mut self, routes: Routes) -> List<dyn Instance> ! ChainError {
+        var out = List<dyn Instance>()
+        for hops in routes.steps {
+            let at = try self.load(hops.value.lo, hops.value.hi)
+            out.push(self.loaded[at].step.factory.instance())
+        }
+        return out
+    }
+}
+
+/// What kind of problem a call ran into.
+pub enum ProblemKind {
+    /// A handler failed. Its packet was dropped and nothing it asked for was sent.
+    HandlerFailed
+    /// A packet the chain doesn't handle was dropped (lenient mode).
+    Unhandled
+    /// The ID is not a packet of that protocol in that state.
+    UnknownPacket
+    /// A packet was to be sent under a name the protocol on that side doesn't have in the
+    /// state that side is in.
+    UnknownName
+    /// The handshake couldn't be read.
+    Malformed
+    /// The handlers kept sending packets past `MAX_HOPS` or `MAX_DEPTH`.
+    Runaway
+}
+
+/// The kind's name as `xlate` prints it.
+pub fn kind_name(kind: ProblemKind) -> str {
+    match kind {
+        ProblemKind.HandlerFailed => return "handler_failed",
+        ProblemKind.Unhandled => return "unhandled",
+        ProblemKind.UnknownPacket => return "unknown_packet",
+        ProblemKind.UnknownName => return "unknown_name",
+        ProblemKind.Malformed => return "malformed",
+        ProblemKind.Runaway => return "runaway",
+    }
+}
+
+/// One thing that went wrong with one packet. The connection goes on: what to do about it is
+/// the host's decision.
+pub struct Problem {
+    pub kind: ProblemKind
+    /// The step it happened in, such as `s047_107`, or empty if it wasn't in a step.
+    pub step: String
+    /// The protocol the packet was in.
+    pub protocol: i32
+    pub state: State
+    pub bound: Bound
+    pub id: i32
+    /// The packet's name, or empty if it has none.
+    pub name: String
+    pub message: String
+}
+
+/// A packet in an `Output`: its ID, and its body as `bytes[start..end]` of the output.
+pub struct Packet {
+    pub id: i32
+    pub start: usize
+    pub end: usize
+}
+
+/// What a call produced when it didn't just forward the packet. Make one per connection and
+/// pass it to every call: each call clears it first, and its buffers are used again.
+pub struct Output {
+    /// The bodies of all the packets, one after another.
+    pub bytes: List<u8>
+    /// The packets to send to the client, in order.
+    pub to_client: List<Packet>
+    /// The packets to send to the server, in order.
+    pub to_server: List<Packet>
+    /// If set, a handler asked for the connection to be closed, for this reason. Send the
+    /// packets first.
+    pub close: String?
+    pub problems: List<Problem>
+}
+
+impl Output {
+    pub fn new() -> Output {
+        return Output { bytes: [], to_client: [], to_server: [], close: none, problems: [] }
+    }
+
+    /// Empties it and keeps its buffers.
+    pub fn clear(mut self) {
+        self.bytes.clear()
+        self.to_client.clear()
+        self.to_server.clear()
+        self.close = none
+        self.problems.clear()
+    }
+
+    /// A copy of a packet's body.
+    pub fn body(self, packet: Packet) -> List<u8> {
+        return self.bytes[packet.start..packet.end]
+    }
+
+    /// Adds a packet to the end of `out` as an uncompressed frame: length, ID, body.
+    pub fn frame(self, packet: Packet, out: mut List<u8>) ! WireError {
+        try put_packet(mut out, packet.id, self.bytes, packet.start, packet.end)
+    }
+
+    fn push(mut self, bound: Bound, id: i32, body: List<u8>) {
+        let start = self.bytes.len()
+        self.bytes.extend(body)
+        let packet = Packet { id: id, start: start, end: self.bytes.len() }
+        match bound {
+            Bound.Clientbound => self.to_client.push(packet),
+            Bound.Serverbound => self.to_server.push(packet),
+        }
+    }
+}
+
+/// What a call did with a packet.
+pub enum Routed {
+    /// Send the packet on with this ID and the body it came with. The `Output` is empty.
+    Forward(i32)
+    /// The packet was handled. Everything to send, and everything that went wrong, is in the
+    /// `Output`; if it is empty the packet was dropped.
+    Translated
+}
+
+/// Counters since the translator was made.
+pub struct Stats {
+    /// Packets forwarded untouched.
+    pub forwarded: u64
+    /// Packets that took the slow path.
+    pub translated: u64
+    /// Handlers run.
+    pub handlers: u64
+    /// Packets a step dropped on purpose.
+    pub dropped: u64
+    /// Packets dropped because no step handles them.
+    pub unhandled: u64
+    /// Handlers that failed.
+    pub failed: u64
+}
+
+// What the dispatcher needs to know about one hop, copied out of the shared tables so that
+// nothing borrowed from them is held while handlers run.
+struct HopInfo {
+    action: Action
+    dest_id: i32
+    handler: usize
+}
+
+fn hop_info(routes: Routes, k: usize, t: usize, at: usize) -> HopInfo {
+    return HopInfo { action: routes.steps[k].value.tables[t][at].action, dest_id: routes.steps[k].value.tables[t][at].dest_id, handler: routes.steps[k].value.tables[t][at].handler }
+}
+
+fn id_of(routes: Routes, node: usize, t: usize, name: String) -> i32 {
+    for (i, n) in routes.nodes[node].value.names[t].enumerate() {
+        if n == name {
+            return i32.wrap(i)
+        }
+    }
+    return -1
+}
+
+// The ID of hop `at`'s destination name at node `next` in table `next_t`, or -1.
+fn dest_id_in(routes: Routes, k: usize, t: usize, at: usize, next: usize, next_t: usize) -> i32 {
+    return id_of(routes, next, next_t, routes.steps[k].value.tables[t][at].dest)
+}
+
+fn read_handshake(r: mut Reader) -> (usize, i32) ! WireError {
+    _ = try r.varint()
+    let after_protocol = r.mark()
+    let address = try r.varint()
+    if address < 0 {
+        fail WireError { message: "The received encoded string buffer length is less than zero! Weird string!" }
+    }
+    try r.skip(usize.wrap(address))
+    _ = try r.u16()
+    let next = try r.varint()
+    return (after_protocol, next)
+}
+
+/// Translates one connection's packets between its client's protocol and its server's.
+pub struct Translator {
+    routes: Shared<Routes>
+    session: Session
+    pool: List<List<u8>>
+    hops_left: i32
+    pub stats: Stats
+}
+
+impl Translator {
+    /// A translator for a client speaking `client` on a server speaking `server`, starting in
+    /// the Handshake state. Fails, naming the gap, if either protocol is unknown, if a protocol
+    /// between them has no packet names, if a step between them is missing, has mistakes in its
+    /// table or doesn't translate in the direction needed, and in strict mode if any step
+    /// leaves a packet unhandled.
+    pub fn new(atlas: mut Atlas, client: i32, server: i32, mode: Mode) -> Translator ! ChainError {
+        let routes = try atlas.routes_for(client, server)
+        if mode == Mode.Strict and routes.value.unhandled.len() > 0usize {
+            var lines = List<String>()
+            var missing = List<Unhandled>()
+            for u in routes.value.unhandled {
+                lines.push("{u}")
+                missing.push(Unhandled { lo: u.lo, hi: u.hi, dir: u.dir, state: u.state, bound: u.bound, name: u.name.copy() })
+            }
+            fail ChainError { message: "a {client} client on a {server} server has {lines.len()} unhandled packets:\n  {lines.join("\n  ")}", unhandled: missing }
+        }
+        let instances = try atlas.instances(routes.value)
+        return Translator { routes: routes, session: Session.new(instances), pool: [], hops_left: 0, stats: Stats { forwarded: 0, translated: 0, handlers: 0, dropped: 0, unhandled: 0, failed: 0 } }
+    }
+
+    /// The protocols of the chain, the client's first and the server's last.
+    pub fn chain(self) -> List<i32> {
+        var out = List<i32>()
+        for node in self.routes.value.nodes {
+            out.push(node.value.protocol)
+        }
+        return out
+    }
+
+    /// The steps of the chain that nobody has written yet.
+    pub fn stubs(self) -> List<String> {
+        var out = List<String>()
+        for s in self.routes.value.stubs {
+            out.push(s.copy())
+        }
+        return out
+    }
+
+    /// How many packets the chain leaves unhandled. Always zero for a strict translator.
+    pub fn unhandled_packets(self) -> usize {
+        return self.routes.value.unhandled.len()
+    }
+
+    /// The state the client's end is in for packets going `bound`: the state to read the
+    /// client's next packet in, or to write the next packet to the client in.
+    pub fn client_state(self, bound: Bound) -> State {
+        return self.session.state(0usize, bound)
+    }
+
+    /// The state the server's end is in for packets going `bound`.
+    pub fn server_state(self, bound: Bound) -> State {
+        return self.session.state(self.session.nodes() - 1usize, bound)
+    }
+
+    /// The state node `node` of the chain is in for packets going `bound`. Node 0 is the
+    /// client's protocol.
+    pub fn node_state(self, node: usize, bound: Bound) -> State {
+        return self.session.state(node, bound)
+    }
+
+    /// Puts every node of the chain in `state`, both ways. For a host that handles the
+    /// handshake and login itself and starts translating later, and for tools.
+    pub fn set_state(mut self, state: State) {
+        self.session.set_all(state)
+    }
+
+    /// Translates a packet from the server. `id` and `body` are in the server's protocol.
+    pub fn clientbound(mut self, id: i32, body: List<u8>, out: mut Output) -> Routed {
+        return self.route(Bound.Clientbound, id, body, mut out)
+    }
+
+    /// Translates a packet from the client. `id` and `body` are in the client's protocol.
+    pub fn serverbound(mut self, id: i32, body: List<u8>, out: mut Output) -> Routed {
+        return self.route(Bound.Serverbound, id, body, mut out)
+    }
+
+    fn route(mut self, way: Bound, id: i32, body: List<u8>, out: mut Output) -> Routed {
+        out.clear()
+        let entry = self.entry(way)
+        if id >= 0 and self.session.aligned(way) {
+            let t = table_index(self.session.state(entry, way), way)
+            let at = usize.wrap(id)
+            if at < self.routes.value.fast[t].len() {
+                let far = self.routes.value.fast[t][at]
+                if far >= 0 {
+                    self.stats.forwarded += 1
+                    return Routed.Forward(far)
+                }
+            }
+        }
+        self.stats.translated += 1
+        self.hops_left = MAX_HOPS
+        var copy = self.buffer()
+        copy.extend(body)
+        if way == Bound.Serverbound and self.session.state(0usize, way) == State.Handshake {
+            self.handshake(id, copy, mut out)
+        } else {
+            self.deliver(entry, way, id, copy, 0, mut out)
+        }
+        return Routed.Translated
+    }
+
+    fn entry(self, way: Bound) -> usize {
+        match way {
+            Bound.Clientbound => return self.session.nodes() - 1usize,
+            Bound.Serverbound => return 0usize,
+        }
+    }
+
+    fn buffer(mut self) -> List<u8> {
+        if let b = self.pool.pop() {
+            return b
+        }
+        return List<u8>()
+    }
+
+    fn recycle(mut self, buffer: own List<u8>) {
+        if self.pool.len() < 16usize {
+            var b = buffer
+            b.clear()
+            self.pool.push(b)
+        }
+    }
+
+    fn problem(self, out: mut Output, kind: ProblemKind, step: own String, node: usize, way: Bound, state: State, id: i32, message: own String) {
+        let t = table_index(state, way)
+        var name = String("")
+        if id >= 0 and usize.wrap(id) < self.routes.value.nodes[node].value.names[t].len() {
+            name = self.routes.value.nodes[node].value.names[t][usize.wrap(id)].copy()
+        }
+        out.problems.push(Problem { kind: kind, step: step, protocol: self.routes.value.nodes[node].value.protocol, state: state, bound: way, id: id, name: name, message: message })
+    }
+
+    fn step_name_at(self, k: usize) -> String {
+        return step_name(self.routes.value.steps[k].value.lo, self.routes.value.steps[k].value.hi)
+    }
+
+    // The handshake: read what the client wants next, switch every node to it and send the
+    // server a copy that names the server's own protocol.
+    fn handshake(mut self, id: i32, body: own List<u8>, out: mut Output) {
+        if id != 0 {
+            self.problem(mut out, ProblemKind.UnknownPacket, String(""), 0usize, Bound.Serverbound, State.Handshake, id, String("the only handshake packet is set_protocol, ID 0"))
+            self.recycle(body)
+            return
+        }
+        var r = Reader.new(body)
+        var after_protocol = 0usize
+        var next = 0
+        var failure: String? = none
+        match read_handshake(mut r) {
+            ok(found) => {
+                after_protocol = found.0
+                next = found.1
+            },
+            err(e) => failure = some(e.message.copy()),
+        }
+        let data = r.into_bytes()
+        if failure == none and (next < 1 or next > 3) {
+            failure = some("the handshake asks for next state {next}, which isn't status (1), login (2) or transfer (3)")
+        }
+        if let message = failure {
+            self.problem(mut out, ProblemKind.Malformed, String(""), 0usize, Bound.Serverbound, State.Handshake, id, message)
+            self.recycle(data)
+            return
+        }
+        let last = self.session.nodes() - 1usize
+        var w = Writer.on(self.buffer())
+        w.varint(self.routes.value.nodes[last].value.protocol)
+        w.raw_range(data, after_protocol, data.len())
+        self.session.set_all(if next == 1 { State.Status } else { State.Login })
+        let sent = w.into_bytes()
+        out.push(Bound.Serverbound, 0, sent)
+        self.recycle(sent)
+        self.recycle(data)
+    }
+
+    fn apply(mut self, node: usize, way: Bound, trigger: Trigger) {
+        match trigger {
+            Trigger.None => {},
+            Trigger.LoginSuccess => {
+                if self.routes.value.nodes[node].value.protocol < CONFIGURATION_FROM {
+                    self.session.set(node, Bound.Clientbound, State.Play)
+                    self.session.set(node, Bound.Serverbound, State.Play)
+                } else {
+                    self.session.set(node, Bound.Clientbound, State.Configuration)
+                }
+            },
+            Trigger.LoginAcknowledged => self.session.set(node, Bound.Serverbound, State.Configuration),
+            Trigger.FinishConfiguration => self.session.set(node, way, State.Play),
+            Trigger.StartConfiguration => self.session.set(node, Bound.Clientbound, State.Configuration),
+            Trigger.ConfigurationAcknowledged => self.session.set(node, Bound.Serverbound, State.Configuration),
+        }
+    }
+
+    // Carries a packet that is at node `from` with ID `first_id` to the end of the chain, or
+    // to the step that keeps it.
+    fn deliver(mut self, from: usize, way: Bound, first_id: i32, body: own List<u8>, depth: i32, out: mut Output) {
+        let clientbound = way == Bound.Clientbound
+        let exit = if clientbound { 0usize } else { self.session.nodes() - 1usize }
+        var node = from
+        var id = first_id
+        loop {
+            let state = self.session.state(node, way)
+            let t = table_index(state, way)
+            if id < 0 or usize.wrap(id) >= self.routes.value.nodes[node].value.names[t].len() {
+                let protocol = self.routes.value.nodes[node].value.protocol
+                self.problem(mut out, ProblemKind.UnknownPacket, String(""), node, way, state, id, "protocol {protocol} has no {bound_name(way)} packet with ID {id} in state {state_name(state)}")
+                self.recycle(body)
+                return
+            }
+            let at = usize.wrap(id)
+            self.hops_left -= 1
+            if self.hops_left < 0 {
+                self.problem(mut out, ProblemKind.Runaway, String(""), node, way, state, id, "more than {MAX_HOPS} step visits for one packet; the handlers keep answering each other")
+                self.recycle(body)
+                return
+            }
+            let trigger = self.routes.value.nodes[node].value.triggers[t][at]
+            self.apply(node, way, trigger)
+            if node == exit {
+                out.push(way, id, body)
+                self.recycle(body)
+                return
+            }
+            let k = if clientbound { node - 1usize } else { node }
+            let next = if clientbound { node - 1usize } else { node + 1usize }
+            let hop = hop_info(self.routes.value, k, t, at)
+            match hop.action {
+                Action.Same => {},
+                Action.Rename => {},
+                Action.Drop => {
+                    self.stats.dropped += 1
+                    self.recycle(body)
+                    return
+                },
+                Action.Unhandled => {
+                    self.stats.unhandled += 1
+                    self.problem(mut out, ProblemKind.Unhandled, self.step_name_at(k), node, way, state, id, String("no step handles this packet; it was dropped"))
+                    self.recycle(body)
+                    return
+                },
+                Action.Rewrite => {
+                    self.handle(k, node, next, way, state, id, hop, body, depth, mut out)
+                    return
+                },
+                Action.Custom => {
+                    self.handle(k, node, next, way, state, id, hop, body, depth, mut out)
+                    return
+                },
+            }
+            let far = self.far_id(k, t, at, hop.dest_id, next, way, state)
+            if far < 0 {
+                self.unknown_name(mut out, k, node, next, way, state, id)
+                self.recycle(body)
+                return
+            }
+            id = far
+            node = next
+        }
+    }
+
+    // The ID a forwarded packet has at node `next`: the one the table has if that node is in
+    // the same state, else the ID its name has in the state that node is in.
+    fn far_id(self, k: usize, t: usize, at: usize, same_state_id: i32, next: usize, way: Bound, state: State) -> i32 {
+        let next_state = self.session.state(next, way)
+        if next_state == state {
+            return same_state_id
+        }
+        return dest_id_in(self.routes.value, k, t, at, next, table_index(next_state, way))
+    }
+
+    fn unknown_name(self, out: mut Output, k: usize, node: usize, next: usize, way: Bound, state: State, id: i32) {
+        let protocol = self.routes.value.nodes[next].value.protocol
+        let next_state = self.session.state(next, way)
+        let dest = self.routes.value.steps[k].value.tables[table_index(state, way)][usize.wrap(id)].dest.copy()
+        self.problem(mut out, ProblemKind.UnknownName, self.step_name_at(k), node, way, state, id, "protocol {protocol} has no {bound_name(way)} packet `{dest}` in state {state_name(next_state)}, which that side is in")
+    }
+
+    // Runs the handler of step `k` for a packet at node `node` and carries out what it asks.
+    fn handle(mut self, k: usize, node: usize, next: usize, way: Bound, state: State, id: i32, hop: HopInfo, body: own List<u8>, depth: i32, out: mut Output) {
+        let step = self.step_name_at(k)
+        if depth >= MAX_DEPTH {
+            self.problem(mut out, ProblemKind.Runaway, step, node, way, state, id, "handlers sent packets more than {MAX_DEPTH} deep; the handlers keep answering each other")
+            self.recycle(body)
+            return
+        }
+        let dir = self.routes.value.dir
+        // Node k is the step's client side, node k + 1 its server side.
+        let lo_node = if client_side(dir) == Side.Lo { k } else { k + 1usize }
+        let hi_node = if client_side(dir) == Side.Lo { k + 1usize } else { k }
+        let call = Call { handler: hop.handler, lo: self.routes.value.steps[k].value.lo, hi: self.routes.value.steps[k].value.hi, dir: dir, bound: way, state: state, lo_serverbound: self.session.state(lo_node, Bound.Serverbound), lo_clientbound: self.session.state(lo_node, Bound.Clientbound), hi_serverbound: self.session.state(hi_node, Bound.Serverbound), hi_clientbound: self.session.state(hi_node, Bound.Clientbound) }
+        let io = self.session.run(k, Io { call: call, r: Reader.new(body), w: Writer.on(self.buffer()), effects: [], bytes: self.buffer(), fault: none })
+        self.stats.handlers += 1
+        let original = io.r.into_bytes()
+        let written = io.w.into_bytes()
+        let effects = io.effects
+        let bytes = io.bytes
+        var fault = io.fault
+        if fault == none and hop.action == Action.Custom and written.len() > 0usize {
+            fault = some(String("a custom handler wrote to ctx.w, which only a rewrite sends; give a Writer of its own to ctx.to_client, ctx.to_server or ctx.forward"))
+        }
+        if let message = fault {
+            self.stats.failed += 1
+            self.problem(mut out, ProblemKind.HandlerFailed, step, node, way, state, id, message)
+            self.recycle(original)
+            self.recycle(written)
+            self.recycle(bytes)
+            return
+        }
+        let t = table_index(state, way)
+        let at = usize.wrap(id)
+        if hop.action == Action.Rewrite {
+            let far = self.far_id(k, t, at, hop.dest_id, next, way, state)
+            if far < 0 {
+                self.unknown_name(mut out, k, node, next, way, state, id)
+                self.recycle(written)
+            } else {
+                self.deliver(next, way, far, written, depth + 1, mut out)
+            }
+        } else {
+            self.recycle(written)
+        }
+        for effect in effects {
+            match effect {
+                Effect.ToClient { name, start, end } => self.send(k, Bound.Clientbound, name, bytes, start, end, depth, mut out),
+                Effect.ToServer { name, start, end } => self.send(k + 1usize, Bound.Serverbound, name, bytes, start, end, depth, mut out),
+                Effect.Pass => {
+                    let far = self.far_id(k, t, at, hop.dest_id, next, way, state)
+                    if far < 0 {
+                        self.unknown_name(mut out, k, node, next, way, state, id)
+                    } else {
+                        var copy = self.buffer()
+                        copy.extend(original)
+                        self.deliver(next, way, far, copy, depth + 1, mut out)
+                    }
+                },
+                Effect.SetState { side, bound, state: wanted } => {
+                    let target = if side == Side.Lo { lo_node } else { hi_node }
+                    self.session.set(target, bound, wanted)
+                },
+                Effect.Close(reason) => {
+                    if out.close == none {
+                        out.close = some(reason.copy())
+                    }
+                },
+            }
+        }
+        self.recycle(original)
+        self.recycle(bytes)
+    }
+
+    // Sends a packet a handler asked for, starting at node `node`, which is the side of the
+    // handler's step the packet is headed for.
+    fn send(mut self, node: usize, way: Bound, name: str, bytes: List<u8>, start: usize, end: usize, depth: i32, out: mut Output) {
+        let state = self.session.state(node, way)
+        let id = id_of(self.routes.value, node, table_index(state, way), name)
+        if id < 0 {
+            let protocol = self.routes.value.nodes[node].value.protocol
+            out.problems.push(Problem { kind: ProblemKind.UnknownName, step: String(""), protocol: protocol, state: state, bound: way, id: -1, name: String(name), message: "a handler sent `{name}`, but protocol {protocol} has no {bound_name(way)} packet of that name in state {state_name(state)}, which that side is in" })
+            return
+        }
+        var copy = self.buffer()
+        for i in start..end {
+            copy.push(bytes[i])
+        }
+        self.deliver(node, way, id, copy, depth + 1, mut out)
+    }
+}
+
+// The engine as a whole is tested in `pipeline_test.calx`, through the public API. The tests
+// here cover what that file can't reach.
+
+@test
+fn state_changing_packets_are_recognised_by_name() {
+    assert(trigger_of(State.Login, Bound.Clientbound, "success") == Trigger.LoginSuccess)
+    assert(trigger_of(State.Login, Bound.Clientbound, "login_finished") == Trigger.LoginSuccess)
+    assert(trigger_of(State.Login, Bound.Serverbound, "login_acknowledged") == Trigger.LoginAcknowledged)
+    assert(trigger_of(State.Configuration, Bound.Clientbound, "finish_configuration") == Trigger.FinishConfiguration)
+    assert(trigger_of(State.Configuration, Bound.Serverbound, "finish_configuration") == Trigger.FinishConfiguration)
+    assert(trigger_of(State.Play, Bound.Clientbound, "start_configuration") == Trigger.StartConfiguration)
+    assert(trigger_of(State.Play, Bound.Serverbound, "configuration_acknowledged") == Trigger.ConfigurationAcknowledged)
+    // The same names in another state or going the other way change nothing.
+    assert(trigger_of(State.Play, Bound.Clientbound, "success") == Trigger.None)
+    assert(trigger_of(State.Login, Bound.Serverbound, "success") == Trigger.None)
+    assert(trigger_of(State.Play, Bound.Serverbound, "start_configuration") == Trigger.None)
+    assert(trigger_of(State.Status, Bound.Clientbound, "finish_configuration") == Trigger.None)
+}
+
+@test
+fn an_output_keeps_packets_in_order_and_clears() {
+    var out = Output.new()
+    out.push(Bound.Clientbound, 5, [1, 2])
+    out.push(Bound.Serverbound, 6, [3])
+    out.push(Bound.Clientbound, 7, [])
+    assert(out.to_client.len() == 2usize and out.to_server.len() == 1usize)
+    assert(out.to_client[0].id == 5 and out.body(out.to_client[0]) == [1, 2])
+    assert(out.to_client[1].id == 7 and out.body(out.to_client[1]).len() == 0usize)
+    assert(out.to_server[0].id == 6 and out.body(out.to_server[0]) == [3])
+    out.close = some(String("bye"))
+    out.clear()
+    assert(out.bytes.len() == 0usize and out.to_client.len() == 0usize and out.to_server.len() == 0usize)
+    assert(out.close == none and out.problems.len() == 0usize)
+}
+
+@test
+fn the_real_tables_know_where_login_ends() {
+    // With the real packet names: before 764 the login's `success` is the last login packet,
+    // from 764 on the client acknowledges it.
+    let old = build_node(763, packet_names)
+    let login_in = table_index(State.Login, Bound.Clientbound)
+    assert(old.names[login_in][2] == "success" and old.triggers[login_in][2] == Trigger.LoginSuccess)
+    let new = build_node(764, packet_names)
+    let login_out = table_index(State.Login, Bound.Serverbound)
+    assert(new.names[login_out][3] == "login_acknowledged" and new.triggers[login_out][3] == Trigger.LoginAcknowledged)
+    let config_in = table_index(State.Configuration, Bound.Clientbound)
+    assert(new.names[config_in][2] == "finish_configuration" and new.triggers[config_in][2] == Trigger.FinishConfiguration)
+    let newest = build_node(774, packet_names)
+    let play_in = table_index(State.Play, Bound.Clientbound)
+    var found = false
+    for (i, name) in newest.names[play_in].enumerate() {
+        if name == "start_configuration" {
+            found = newest.triggers[play_in][i] == Trigger.StartConfiguration
+        }
+    }
+    assert(found, "774 has no start_configuration")
+}

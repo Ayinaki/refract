@@ -1,0 +1,362 @@
+/// Packet framing, as pure functions over byte buffers. No sockets: the host owns those.
+///
+/// On the wire a packet is a **frame**: its length as a VarInt of at most three bytes, then that
+/// many bytes. Without compression those bytes are the packet: its ID as a VarInt, then its
+/// body. Once login has turned compression on they are a VarInt "data length" and then either
+/// the packet as it is (data length 0, for a packet shorter than the threshold) or the packet
+/// deflated with zlib (data length is the packet's size before deflating).
+///
+/// The rules and messages follow vanilla's `Varint21FrameDecoder`, `CompressionDecoder` and
+/// `CompressionEncoder`. Adapted from Calcite's `src/protocol/frame.calx` and
+/// `src/protocol/compression.calx` (MIT, Copyright (c) 2026 Aaen Studios).
+///
+/// Every function appends to a buffer the caller owns, so one buffer serves a whole connection.
+module frame
+
+import std.zlib.{Error as ZlibError, Format, compress_into, decompress_into}
+import wire.{WireError, from_hex, to_hex}
+
+/// The longest frame: what a three-byte VarInt holds.
+pub const MAX_FRAME: usize = 2097151
+
+/// The longest a packet may be before compression, in either direction.
+pub const MAX_UNCOMPRESSED: usize = 8388608
+
+/// Where a frame's content is in a buffer: `bytes[start..end]`. The next frame starts at `end`.
+pub struct Span {
+    pub start: usize
+    pub end: usize
+}
+
+fn bad(message: own String) -> WireError {
+    return WireError { message: message }
+}
+
+/// How many bytes `v` takes as a VarInt.
+pub fn varint_len(v: i32) -> usize {
+    var left = u32.wrap(v)
+    var n = 1usize
+    while left >= 0x80 {
+        left = left >> 7
+        n += 1usize
+    }
+    return n
+}
+
+/// Adds `v` to the end of `out` as a VarInt.
+pub fn put_varint(out: mut List<u8>, v: i32) {
+    var left = u32.wrap(v)
+    while left >= 0x80 {
+        out.push(u8.wrap(left) | 0x80)
+        left = left >> 7
+    }
+    out.push(u8.wrap(left))
+}
+
+// A VarInt of at most five bytes inside `bytes[from..to]`: its value and where it ends.
+fn varint_at(bytes: List<u8>, from: usize, to: usize) -> (i32, usize) ! WireError {
+    var value: i32 = 0
+    var shift: i32 = 0
+    var at = from
+    loop {
+        if at >= to {
+            fail bad("not enough bytes: 1 wanted, 0 left")
+        }
+        let b = bytes[at]
+        at += 1usize
+        value = value | ((i32(b) & 0x7F) << shift)
+        if b < 0x80 {
+            return (value, at)
+        }
+        shift += 7
+        if shift >= 35 {
+            fail bad("VarInt too big")
+        }
+    }
+}
+
+/// The next frame in `bytes`, starting at `from`: where its content is, or `none` if the frame
+/// isn't all there yet and more bytes must arrive first. Fails for a length of zero and for a
+/// length that takes more than three bytes, after which the connection can't be read further.
+pub fn next_frame(bytes: List<u8>, from: usize) -> Span? ! WireError {
+    var length: usize = 0
+    var at = from
+    var shift: usize = 0
+    loop {
+        if at >= bytes.len() {
+            return none
+        }
+        let b = bytes[at]
+        at += 1usize
+        length = length | ((usize(b) & 0x7F) << shift)
+        if b < 0x80 {
+            break
+        }
+        shift += 7usize
+        if shift >= 21usize {
+            fail bad("length wider than 21-bit")
+        }
+    }
+    if length == 0usize {
+        fail bad("Frame length cannot be zero")
+    }
+    if bytes.len() - at < length {
+        return none
+    }
+    return some(Span { start: at, end: at + length })
+}
+
+/// Reads the packet ID at the start of an uncompressed packet in `bytes[from..to]`: the ID and
+/// where the body starts.
+pub fn packet_id(bytes: List<u8>, from: usize, to: usize) -> (i32, usize) ! WireError {
+    return try varint_at(bytes, from, to)
+}
+
+fn check_frame_length(n: usize) ! WireError {
+    if n > MAX_FRAME {
+        fail bad("Packet too large: size {n} is over {MAX_FRAME}")
+    }
+}
+
+/// Adds a frame to the end of `out`: the length of `content[from..to]`, then those bytes.
+pub fn put_frame(out: mut List<u8>, content: List<u8>, from: usize, to: usize) ! WireError {
+    assert(from <= to and to <= content.len(), "the frame's range isn't inside its buffer")
+    let n = to - from
+    try check_frame_length(n)
+    put_varint(mut out, i32.wrap(n))
+    out.reserve(n)
+    for i in from..to {
+        out.push(content[i])
+    }
+}
+
+/// Adds an uncompressed packet to the end of `out` as one frame: the length, the ID, then
+/// `body[from..to]`.
+pub fn put_packet(out: mut List<u8>, id: i32, body: List<u8>, from: usize, to: usize) ! WireError {
+    assert(from <= to and to <= body.len(), "the body's range isn't inside its buffer")
+    let n = varint_len(id) + (to - from)
+    try check_frame_length(n)
+    put_varint(mut out, i32.wrap(n))
+    put_varint(mut out, id)
+    out.reserve(to - from)
+    for i in from..to {
+        out.push(body[i])
+    }
+}
+
+/// Adds the compressed form of the packet `packet[from..to]` (ID and body) to the end of `out`.
+/// What it adds is a frame's content, to be framed with `put_frame`. A packet shorter than
+/// `threshold` goes as it is behind a zero. Anything else is deflated at level 6, Java's
+/// default.
+pub fn compress_packet(out: mut List<u8>, packet: List<u8>, from: usize, to: usize, threshold: i32) ! WireError {
+    assert(from <= to and to <= packet.len(), "the packet's range isn't inside its buffer")
+    let n = to - from
+    if n > MAX_UNCOMPRESSED {
+        fail bad("Packet too big (is {n}, should be less than {MAX_UNCOMPRESSED})")
+    }
+    if threshold > 0 and n < usize.wrap(threshold) {
+        out.push(0)
+        out.reserve(n)
+        for i in from..to {
+            out.push(packet[i])
+        }
+        return
+    }
+    put_varint(mut out, i32.wrap(n))
+    compress_into(packet, from, to, Format.Zlib, 6, mut out)
+}
+
+/// Adds the packet (ID and body) held by the compressed frame content `content[from..to]` to
+/// the end of `out`. Fails as vanilla's decoder does: a packet sent deflated must be at least
+/// `threshold` long and at most `MAX_UNCOMPRESSED`, and must inflate to exactly the length it
+/// declares. Nothing more than the declared length is ever inflated.
+pub fn decompress_packet(out: mut List<u8>, content: List<u8>, from: usize, to: usize, threshold: i32) ! WireError {
+    assert(from <= to and to <= content.len(), "the content's range isn't inside its buffer")
+    let (declared, data) = try varint_at(content, from, to)
+    if declared == 0 {
+        out.reserve(to - data)
+        for i in data..to {
+            out.push(content[i])
+        }
+        return
+    }
+    if declared < threshold {
+        fail bad("Badly compressed packet - size of {declared} is below server threshold of {threshold}")
+    }
+    if declared < 0 or usize.wrap(declared) > MAX_UNCOMPRESSED {
+        fail bad("Badly compressed packet - size of {declared} is larger than protocol maximum of {MAX_UNCOMPRESSED}")
+    }
+    let want = usize.wrap(declared)
+    let before = out.len()
+    match decompress_into(content, data, to, Format.Zlib, want, mut out) {
+        ok(_) => {},
+        // Java's `Inflater` gives what it has for a stream that stops short, so the length
+        // check below is what reports it.
+        err(ZlibError.Truncated) => {},
+        err(_) => {
+            out.truncate(before)
+            fail bad("Badly compressed packet - the data doesn't inflate")
+        },
+    }
+    let got = out.len() - before
+    if got != want {
+        out.truncate(before)
+        fail bad("Badly compressed packet - actual length of uncompressed payload {got} is does not match declared size {declared}")
+    }
+}
+
+// A 1.8 client's handshake for `localhost:25565`, asking for status: length 15, ID 0, protocol
+// 47, the address, the port, next state 1.
+const HANDSHAKE: str = "0f002f096c6f63616c686f737463dd01"
+
+fn zeros(n: usize) -> List<u8> {
+    var out = List<u8>()
+    out.reserve(n)
+    for _ in 0usize..n {
+        out.push(0)
+    }
+    return out
+}
+
+@test
+fn finds_frames_in_a_stream() ! Error {
+    let stream = from_hex("{HANDSHAKE}0100{HANDSHAKE}")
+    let first = (try next_frame(stream, 0usize)) else panic("the first frame wasn't found")
+    assert(first.start == 1usize and first.end == 16usize)
+    let (id, body) = try packet_id(stream, first.start, first.end)
+    assert(id == 0 and body == 2usize)
+    let second = (try next_frame(stream, first.end)) else panic("the second frame wasn't found")
+    assert(second.start == 17usize and second.end == 18usize)
+    let third = (try next_frame(stream, second.end)) else panic("the third frame wasn't found")
+    assert(third.end == stream.len())
+    assert((try next_frame(stream, third.end)) == none)
+}
+
+@test
+fn waits_for_a_frame_that_is_not_all_there() ! Error {
+    let whole = from_hex(HANDSHAKE)
+    for cut in 0usize..whole.len() {
+        let part = whole[0usize..cut]
+        assert((try next_frame(part, 0usize)) == none)
+    }
+    // Two length bytes that promise a third.
+    assert((try next_frame(from_hex("8080"), 0usize)) == none)
+}
+
+@test
+fn refuses_bad_lengths() {
+    match next_frame(from_hex("00"), 0usize) {
+        ok(_) => panic("a frame of length zero was read"),
+        err(e) => assert(e.message == "Frame length cannot be zero"),
+    }
+    match next_frame(from_hex("80808001"), 0usize) {
+        ok(_) => panic("a four-byte frame length was read"),
+        err(e) => assert(e.message == "length wider than 21-bit"),
+    }
+    match next_frame(from_hex("808000"), 0usize) {
+        ok(_) => panic("a frame of length zero in three bytes was read"),
+        err(e) => assert(e.message == "Frame length cannot be zero"),
+    }
+}
+
+@test
+fn writes_frames() ! Error {
+    var out = List<u8>()
+    let body = from_hex("2f096c6f63616c686f737463dd01")
+    try put_packet(mut out, 0, body, 0usize, body.len())
+    assert(to_hex(out) == HANDSHAKE)
+
+    var long = List<u8>()
+    var content = List<u8>()
+    for i in 0..300 {
+        content.push(u8.wrap(i))
+    }
+    try put_frame(mut long, content, 0usize, content.len())
+    assert(long.len() == 302usize and long[0] == 0xAC and long[1] == 0x02)
+    let span = (try next_frame(long, 0usize)) else panic("the frame wasn't found")
+    assert(span.start == 2usize and span.end == 302usize)
+
+    let huge = zeros(MAX_FRAME + 1usize)
+    var refused = List<u8>()
+    match put_frame(mut refused, huge, 0usize, huge.len()) {
+        ok => panic("a frame over the limit was written"),
+        err(e) => assert(e.message == "Packet too large: size 2097152 is over 2097151"),
+    }
+}
+
+@test
+fn short_packets_are_stored_not_deflated() ! Error {
+    let packet = from_hex("002f096c6f63616c686f737463dd01")
+    var content = List<u8>()
+    try compress_packet(mut content, packet, 0usize, packet.len(), 256)
+    assert(to_hex(content) == "00002f096c6f63616c686f737463dd01")
+    var back = List<u8>()
+    try decompress_packet(mut back, content, 0usize, content.len(), 256)
+    assert(back == packet)
+}
+
+@test
+fn inflates_a_known_zlib_stream() ! Error {
+    // "hello" deflated by zlib at its default level, behind its length.
+    let content = from_hex("05789ccb48cdc9c90700062c0215")
+    var out = List<u8>()
+    try decompress_packet(mut out, content, 0usize, content.len(), 5)
+    assert(String.from_utf8(out) == some(String("hello")))
+}
+
+@test
+fn long_packets_round_trip_through_zlib() ! Error {
+    var packet = List<u8>()
+    for i in 0..5000 {
+        packet.push(u8.wrap(i % 7))
+    }
+    var content = List<u8>()
+    content.push(0xEE)
+    try compress_packet(mut content, packet, 0usize, packet.len(), 256)
+    assert(content.len() < 200usize)
+    var back = List<u8>()
+    try decompress_packet(mut back, content, 1usize, content.len(), 256)
+    assert(back == packet)
+}
+
+fn expect_refused(hex: str, threshold: i32, message: str) {
+    let content = from_hex(hex)
+    var out: List<u8> = [7]
+    match decompress_packet(mut out, content, 0usize, content.len(), threshold) {
+        ok => panic("bad compressed content was accepted: {hex}"),
+        err(e) => assert(e.message == message, e.message),
+    }
+    assert(out.len() == 1usize, "a refused packet left bytes behind")
+}
+
+@test
+fn refuses_bad_compressed_content() {
+    expect_refused("05789ccb48cdc9c90700062c0215", 256, "Badly compressed packet - size of 5 is below server threshold of 256")
+    expect_refused("8180800478", 256, "Badly compressed packet - size of 8388609 is larger than protocol maximum of 8388608")
+    // A negative length is below any threshold, which is what vanilla says of it. With a
+    // threshold that is itself negative the size check still refuses it.
+    expect_refused("ffffffff0f78", 0, "Badly compressed packet - size of -1 is below server threshold of 0")
+    expect_refused("ffffffff0f78", -5, "Badly compressed packet - size of -1 is larger than protocol maximum of 8388608")
+    // Declares six bytes, holds five.
+    expect_refused("06789ccb48cdc9c90700062c0215", 5, "Badly compressed packet - actual length of uncompressed payload 5 is does not match declared size 6")
+    // Declares four bytes, holds five: only four are inflated, and the stream hasn't ended.
+    expect_refused("0501020304", 5, "Badly compressed packet - the data doesn't inflate")
+    expect_refused("", 5, "not enough bytes: 1 wanted, 0 left")
+}
+
+@test
+fn a_declared_length_never_inflates_past_itself() ! Error {
+    let packet = zeros(100000usize)
+    var content = List<u8>()
+    try compress_packet(mut content, packet, 0usize, packet.len(), 256)
+    // The same stream behind a smaller declared length: a bomb that says it is small.
+    var lying = List<u8>()
+    put_varint(mut lying, 300)
+    let (_, data) = try packet_id(content, 0usize, content.len())
+    for i in data..content.len() {
+        lying.push(content[i])
+    }
+    var out = List<u8>()
+    try decompress_packet(mut out, lying, 0usize, lying.len(), 256)
+    assert(out.len() == 300usize)
+}

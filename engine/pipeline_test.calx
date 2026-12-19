@@ -1,0 +1,672 @@
+/// The engine tested through its public API alone, on a made-up chain of three protocols.
+///
+/// The protocols are numbered 763, 764 and 765 so that the engine's own state tracking treats
+/// them as the real ones (763 has no Configuration state, 764 and 765 do), but their packets
+/// are invented and far fewer. Two steps join them:
+///
+/// - `s763_764` translates down only. It joins a 763 client to a server that configures, the
+///   way the real step will have to: it answers the configuration on the client's behalf while
+///   the client is already in Play.
+/// - `s764_765` translates both ways and has one of each action.
+module pipeline_test
+
+import pipeline.{Atlas, Mode, Output, Packet, ProblemKind, Routed, Translator}
+import session.{Nothing, nothing}
+import state.{Bound, Dir, Side, State}
+import step.{Ctx, Handler, Step, Table, expect_complete}
+import wire.{Writer, from_hex, to_hex}
+
+fn names(protocol: i32, state: State, bound: Bound) -> List<String> {
+    let text = joined(protocol, state, bound)
+    if text.len() == 0usize {
+        return []
+    }
+    return text.split(" ")
+}
+
+fn joined(protocol: i32, state: State, bound: Bound) -> str {
+    if protocol < 763 or protocol > 765 {
+        return ""
+    }
+    let clientbound = bound == Bound.Clientbound
+    match state {
+        State.Handshake => return if clientbound { "" } else { "set_protocol" },
+        State.Status => return if clientbound { "server_info ping" } else { "ping_start ping" },
+        State.Login => {
+            if clientbound {
+                return "disconnect success"
+            }
+            return if protocol == 763 { "login_start" } else { "login_start login_acknowledged" }
+        },
+        State.Configuration => {
+            if protocol == 763 {
+                return ""
+            }
+            if not clientbound {
+                return "finish_configuration config_pong"
+            }
+            return if protocol == 764 { "registry_data finish_configuration config_ping" } else { "registry_data finish_configuration config_keep_alive" }
+        },
+        State.Play => {
+            if clientbound {
+                match protocol {
+                    763 => return "keep_alive chat health old_title",
+                    764 => return "keep_alive chat health start_configuration title reset echo",
+                    _ => return "bundle keep_alive system_chat health start_configuration title particles reset echo sloppy",
+                }
+            }
+            match protocol {
+                763 => return "keep_alive chat move",
+                764 => return "keep_alive chat move configuration_acknowledged echo_back",
+                _ => return "keep_alive chat move_precise configuration_acknowledged ack echo_back",
+            }
+        },
+    }
+}
+
+// --- s763_764 -------------------------------------------------------------------------------
+
+struct Joined {
+    registry: List<u8>
+}
+
+fn new_joined() -> Joined {
+    return Joined { registry: [] }
+}
+
+// The client goes to Play on `success`. The server wants an acknowledgement and then
+// configures, so the step answers for the client.
+struct LoginSuccess {}
+
+impl Handler<Joined> for LoginSuccess {
+    fn run(ctx: mut Ctx<Joined>) ! Error {
+        ctx.pass()
+        ctx.to_server("login_acknowledged", Writer.new())
+    }
+}
+
+struct RegistryData {}
+
+impl Handler<Joined> for RegistryData {
+    fn run(ctx: mut Ctx<Joined>) ! Error {
+        ctx.store.registry = ctx.r.rest()
+    }
+}
+
+struct ConfigPing {}
+
+impl Handler<Joined> for ConfigPing {
+    fn run(ctx: mut Ctx<Joined>) ! Error {
+        var pong = Writer.new()
+        ctx.r.copy_rest_to(mut pong)
+        ctx.to_server("config_pong", pong)
+    }
+}
+
+struct FinishConfiguration {}
+
+impl Handler<Joined> for FinishConfiguration {
+    fn run(ctx: mut Ctx<Joined>) ! Error {
+        ctx.to_server("finish_configuration", Writer.new())
+        var chat = Writer.new()
+        chat.byte_array(ctx.store.registry)
+        ctx.to_client("chat", chat)
+    }
+}
+
+struct StartConfiguration {}
+
+impl Handler<Joined> for StartConfiguration {
+    fn run(ctx: mut Ctx<Joined>) ! Error {
+        ctx.to_server("configuration_acknowledged", Writer.new())
+    }
+}
+
+struct Reset {}
+
+impl Handler<Joined> for Reset {
+    fn run(ctx: mut Ctx<Joined>) ! Error {
+        ctx.set_state(Side.Hi, Bound.Serverbound, State.Login)
+    }
+}
+
+struct Echo {}
+
+impl Handler<Joined> for Echo {
+    fn run(ctx: mut Ctx<Joined>) ! Error {
+        ctx.to_server("echo_back", Writer.new())
+    }
+}
+
+// 764 sends health as a float, 763 as a VarInt.
+struct Health {}
+
+impl Handler<Joined> for Health {
+    fn run(ctx: mut Ctx<Joined>) ! Error {
+        ctx.w.varint(i32.saturate(try ctx.r.f32()))
+    }
+}
+
+fn s763_764() -> Step {
+    var t = Table<Joined>.new(763, 764)
+    t.custom<LoginSuccess>(Dir.Down, State.Login, Bound.Clientbound, "success")
+    t.custom<RegistryData>(Dir.Down, State.Configuration, Bound.Clientbound, "registry_data")
+    t.custom<ConfigPing>(Dir.Down, State.Configuration, Bound.Clientbound, "config_ping")
+    t.custom<FinishConfiguration>(Dir.Down, State.Configuration, Bound.Clientbound, "finish_configuration")
+    t.custom<StartConfiguration>(Dir.Down, State.Play, Bound.Clientbound, "start_configuration")
+    t.custom<Reset>(Dir.Down, State.Play, Bound.Clientbound, "reset")
+    t.custom<Echo>(Dir.Down, State.Play, Bound.Clientbound, "echo")
+    t.rename(State.Play, Bound.Clientbound, "old_title", "title")
+    t.rewrite<Health>(Dir.Down, State.Play, Bound.Clientbound, "health")
+    return t.build(new_joined)
+}
+
+// --- s764_765 -------------------------------------------------------------------------------
+
+// One packet in, two toward the client and one toward the server.
+struct Particles {}
+
+impl Handler<Nothing> for Particles {
+    fn run(ctx: mut Ctx<Nothing>) ! Error {
+        var p = Writer.new()
+        p.varint(1)
+        ctx.to_client("title", p)
+        p.clear()
+        p.varint(2)
+        ctx.to_client("chat", p)
+        p.clear()
+        p.varint(3)
+        ctx.to_server("ack", p)
+    }
+}
+
+// 764 sends a move as an integer, 765 as a double.
+struct MoveDown {}
+
+impl Handler<Nothing> for MoveDown {
+    fn run(ctx: mut Ctx<Nothing>) ! Error {
+        ctx.w.f64(f64(try ctx.r.i32()))
+    }
+}
+
+struct MoveUp {}
+
+impl Handler<Nothing> for MoveUp {
+    fn run(ctx: mut Ctx<Nothing>) ! Error {
+        ctx.w.i32(i32.saturate(try ctx.r.f64()))
+    }
+}
+
+struct EchoBack {}
+
+impl Handler<Nothing> for EchoBack {
+    fn run(ctx: mut Ctx<Nothing>) ! Error {
+        ctx.to_client("echo", Writer.new())
+    }
+}
+
+// The mistake the engine has to catch: a custom handler that writes to `ctx.w`.
+struct Sloppy {}
+
+impl Handler<Nothing> for Sloppy {
+    fn run(ctx: mut Ctx<Nothing>) ! Error {
+        ctx.w.varint(1)
+    }
+}
+
+fn s764_765() -> Step {
+    var t = Table<Nothing>.both_ways(764, 765)
+    t.rename(State.Play, Bound.Clientbound, "chat", "system_chat")
+    t.rename(State.Configuration, Bound.Clientbound, "config_ping", "config_keep_alive")
+    t.discard(Dir.Down, State.Play, Bound.Clientbound, "bundle")
+    t.custom<Particles>(Dir.Down, State.Play, Bound.Clientbound, "particles")
+    t.custom<Sloppy>(Dir.Down, State.Play, Bound.Clientbound, "sloppy")
+    t.rewrite_as<MoveDown>(Dir.Down, State.Play, Bound.Serverbound, "move", "move_precise")
+    t.custom<EchoBack>(Dir.Down, State.Play, Bound.Serverbound, "echo_back")
+    t.rewrite_as<MoveUp>(Dir.Up, State.Play, Bound.Serverbound, "move_precise", "move")
+    t.discard(Dir.Up, State.Play, Bound.Serverbound, "ack")
+    return t.build(nothing)
+}
+
+// --- catalogs -------------------------------------------------------------------------------
+
+fn steps(lo: i32, hi: i32) -> Step? {
+    if lo == 763 and hi == 764 {
+        return some(s763_764())
+    }
+    if lo == 764 and hi == 765 {
+        return some(s764_765())
+    }
+    return none
+}
+
+fn stubs(lo: i32, hi: i32) -> Step? {
+    return some(Step.stub(lo, hi))
+}
+
+fn no_steps(lo: i32, hi: i32) -> Step? {
+    if lo > hi {
+        return some(Step.stub(lo, hi))
+    }
+    return none
+}
+
+fn toy_atlas() -> Atlas {
+    return Atlas.new([763, 764, 765], names, steps)
+}
+
+fn translator(atlas: mut Atlas, client: i32, server: i32) -> Translator {
+    match Translator.new(mut atlas, client, server, Mode.Strict) {
+        ok(t) => return t,
+        err(e) => panic(e.message),
+    }
+}
+
+fn in_play(atlas: mut Atlas, client: i32, server: i32) -> Translator {
+    var t = translator(mut atlas, client, server)
+    t.set_state(State.Play)
+    return t
+}
+
+// The handshake, then the server's `success`: the client side is in Play and the server side
+// is configuring.
+fn join(t: mut Translator, out: mut Output) {
+    assert(forwarded(t.serverbound(0, from_hex("fb05096c6f63616c686f737463dd02"), mut out)) == -1)
+    assert(forwarded(t.clientbound(1, [], mut out)) == -1)
+    assert(t.server_state(Bound.Clientbound) == State.Configuration)
+}
+
+fn forwarded(routed: Routed) -> i32 {
+    match routed {
+        Routed.Forward(id) => return id,
+        Routed.Translated => return -1,
+    }
+}
+
+fn body_hex(out: Output, packet: Packet) -> String {
+    return to_hex(out.body(packet))
+}
+
+fn chain_failure(atlas: mut Atlas, client: i32, server: i32, mode: Mode) -> String {
+    match Translator.new(mut atlas, client, server, mode) {
+        ok(_) => panic("a translator was made for {client} on {server}"),
+        err(e) => return e.message.copy(),
+    }
+}
+
+// --- tests ----------------------------------------------------------------------------------
+
+@test
+fn both_steps_are_complete() ! Error {
+    try expect_complete(s763_764(), names)
+    try expect_complete(s764_765(), names)
+}
+
+@test
+fn strict_mode_accepts_a_complete_chain() {
+    var a = toy_atlas()
+    let t = translator(mut a, 763, 765)
+    assert(t.chain() == [763, 764, 765])
+    assert(t.stubs().len() == 0usize)
+    assert(t.unhandled_packets() == 0usize)
+    assert(t.client_state(Bound.Serverbound) == State.Handshake)
+}
+
+@test
+fn strict_mode_lists_every_unhandled_packet() {
+    var a = Atlas.new([763, 764, 765], names, stubs)
+    match Translator.new(mut a, 763, 765, Mode.Strict) {
+        ok(_) => panic("a chain of stubs passed strict mode"),
+        err(e) => {
+            assert(e.unhandled.len() == 13usize, e.message)
+            assert(e.message.contains("a 763 client on a 765 server has 13 unhandled packets"), e.message)
+            assert(e.message.contains("s763_764 down configuration clientbound registry_data"), e.message)
+            assert(e.message.contains("s764_765 down play clientbound particles"), e.message)
+            assert(e.message.contains("s764_765 down play serverbound move"), e.message)
+        },
+    }
+}
+
+@test
+fn lenient_mode_drops_and_counts() {
+    var a = Atlas.new([763, 764, 765], names, stubs)
+    var t = match Translator.new(mut a, 763, 765, Mode.Lenient) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    assert(t.unhandled_packets() == 13usize)
+    assert(t.stubs() == [String("s763_764"), String("s764_765")])
+    t.set_state(State.Play)
+    var out = Output.new()
+
+    // `particles` exists in 765 only, and a stub says nothing about it.
+    assert(forwarded(t.clientbound(6, [1, 2], mut out)) == -1)
+    assert(out.to_client.len() == 0usize and out.to_server.len() == 0usize)
+    assert(out.problems.len() == 1usize)
+    assert(out.problems[0].kind == ProblemKind.Unhandled)
+    assert(out.problems[0].step == "s764_765" and out.problems[0].name == "particles")
+    assert(out.problems[0].protocol == 765 and out.problems[0].id == 6)
+    assert(t.stats.unhandled == 1)
+
+    // A packet with the same name everywhere passes a stub as "same".
+    assert(forwarded(t.clientbound(1, [1, 2], mut out)) == 0)
+    assert(out.problems.len() == 0usize)
+}
+
+@test
+fn chain_errors_name_the_gap() {
+    var a = toy_atlas()
+    assert(chain_failure(mut a, 700, 765, Mode.Lenient) == "protocol 700 is not a release protocol Refract knows")
+    assert(chain_failure(mut a, 763, 9000, Mode.Lenient) == "protocol 9000 is not a release protocol Refract knows")
+    assert(chain_failure(mut a, 764, 763, Mode.Lenient) == "s763_764 translates down only, and a 764 client on a 763 server needs it to translate up")
+
+    var wider = Atlas.new([763, 764, 765, 766], names, stubs)
+    assert(chain_failure(mut wider, 763, 766, Mode.Lenient) == "there are no packet names for protocol 766 (1.20.6)")
+
+    var empty = Atlas.new([763, 764, 765], names, no_steps)
+    assert(chain_failure(mut empty, 763, 764, Mode.Lenient) == "there is no step s763_764")
+}
+
+@test
+fn the_handshake_names_the_servers_protocol() {
+    var a = toy_atlas()
+    var t = translator(mut a, 763, 765)
+    var out = Output.new()
+    // Protocol 763, `localhost`, port 25565, next state 2 (login).
+    let handshake = from_hex("fb05096c6f63616c686f737463dd02")
+    assert(forwarded(t.serverbound(0, handshake, mut out)) == -1)
+    assert(out.problems.len() == 0usize)
+    assert(out.to_server.len() == 1usize and out.to_client.len() == 0usize)
+    assert(out.to_server[0].id == 0)
+    assert(body_hex(out, out.to_server[0]) == "fd05096c6f63616c686f737463dd02")
+    for bound in [Bound.Serverbound, Bound.Clientbound] {
+        assert(t.client_state(bound) == State.Login)
+        assert(t.server_state(bound) == State.Login)
+    }
+
+    var status = translator(mut a, 763, 765)
+    assert(forwarded(status.serverbound(0, from_hex("fb05096c6f63616c686f737463dd01"), mut out)) == -1)
+    assert(status.client_state(Bound.Clientbound) == State.Status)
+    // In Status every packet is the same everywhere, so it is forwarded.
+    assert(forwarded(status.clientbound(0, [0x7B, 0x7D], mut out)) == 0)
+}
+
+@test
+fn a_bad_handshake_is_reported_and_changes_nothing() {
+    var a = toy_atlas()
+    var t = translator(mut a, 763, 765)
+    var out = Output.new()
+    let cases: List<(str, str)> = [("fb05096c6f63", "not enough bytes: 9 wanted, 3 left"), ("fb05096c6f63616c686f737463dd07", "the handshake asks for next state 7, which isn't status (1), login (2) or transfer (3)"), ("fb05ffffffff0f", "The received encoded string buffer length is less than zero! Weird string!"), ("", "not enough bytes: 1 wanted, 0 left")]
+    for (hex, message) in cases {
+        assert(forwarded(t.serverbound(0, from_hex(hex), mut out)) == -1)
+        assert(out.to_server.len() == 0usize)
+        assert(out.problems.len() == 1usize and out.problems[0].kind == ProblemKind.Malformed)
+        assert(out.problems[0].message == message, out.problems[0].message)
+        assert(t.client_state(Bound.Serverbound) == State.Handshake)
+    }
+    assert(forwarded(t.serverbound(5, [], mut out)) == -1)
+    assert(out.problems[0].kind == ProblemKind.UnknownPacket)
+    assert(forwarded(t.clientbound(0, [], mut out)) == -1)
+    assert(out.problems[0].kind == ProblemKind.UnknownPacket)
+}
+
+@test
+fn passthrough_forwards_without_decoding() {
+    var a = toy_atlas()
+    var t = in_play(mut a, 763, 765)
+    var out = Output.new()
+    // Bodies that no decoder would accept: nothing looks at them.
+    let garbage: List<u8> = [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]
+
+    // `keep_alive` is ID 1 in 765 and ID 0 in 763.
+    assert(forwarded(t.clientbound(1, garbage, mut out)) == 0)
+    // `title` is renamed to `old_title` by s763_764: still no decoding.
+    assert(forwarded(t.clientbound(5, garbage, mut out)) == 3)
+    // `system_chat` is renamed to `chat` by s764_765.
+    assert(forwarded(t.clientbound(2, garbage, mut out)) == 1)
+    assert(forwarded(t.serverbound(0, garbage, mut out)) == 0)
+    assert(forwarded(t.serverbound(1, garbage, mut out)) == 1)
+
+    assert(out.bytes.len() == 0usize and out.to_client.len() == 0usize and out.to_server.len() == 0usize)
+    assert(out.problems.len() == 0usize)
+    assert(t.stats.forwarded == 5)
+    assert(t.stats.translated == 0)
+    assert(t.stats.handlers == 0)
+}
+
+@test
+fn a_rewrite_passes_through_the_other_steps() {
+    var a = toy_atlas()
+    var t = in_play(mut a, 763, 765)
+    var out = Output.new()
+
+    // `health`: same across s764_765, rewritten by s763_764. ID 3 in 765, ID 2 in 763.
+    var health = Writer.new()
+    health.f32(20.0)
+    assert(forwarded(t.clientbound(3, health.into_bytes(), mut out)) == -1)
+    assert(out.problems.len() == 0usize)
+    assert(out.to_client.len() == 1usize and out.to_server.len() == 0usize)
+    assert(out.to_client[0].id == 2)
+    assert(body_hex(out, out.to_client[0]) == "14")
+
+    // `move`: same across s763_764, rewritten into `move_precise` by s764_765.
+    var moved = Writer.new()
+    moved.i32(7)
+    assert(forwarded(t.serverbound(2, moved.into_bytes(), mut out)) == -1)
+    assert(out.to_server.len() == 1usize and out.to_client.len() == 0usize)
+    assert(out.to_server[0].id == 2)
+    assert(body_hex(out, out.to_server[0]) == "401c000000000000")
+    assert(t.stats.handlers == 2 and t.stats.translated == 2)
+
+    var framed = List<u8>()
+    match out.frame(out.to_server[0], mut framed) {
+        ok => assert(to_hex(framed) == "0902401c000000000000"),
+        err(e) => panic(e.message),
+    }
+}
+
+@test
+fn a_custom_handler_sends_several_packets_both_ways() {
+    var a = toy_atlas()
+    var t = in_play(mut a, 763, 765)
+    var out = Output.new()
+
+    // `particles` exists in 765 only. s764_765 turns it into `title` and `chat` for the client,
+    // in 764's names, and `ack` for the server. On their way to the client the two pass
+    // s763_764, which renames `title` to `old_title`.
+    assert(forwarded(t.clientbound(6, [], mut out)) == -1)
+    assert(out.problems.len() == 0usize)
+    assert(out.to_client.len() == 2usize)
+    assert(out.to_client[0].id == 3 and body_hex(out, out.to_client[0]) == "01")
+    assert(out.to_client[1].id == 1 and body_hex(out, out.to_client[1]) == "02")
+    assert(out.to_server.len() == 1usize)
+    assert(out.to_server[0].id == 4 and body_hex(out, out.to_server[0]) == "03")
+
+    // `bundle` is dropped on purpose: nothing goes out and nothing is wrong.
+    assert(forwarded(t.clientbound(0, [], mut out)) == -1)
+    assert(out.to_client.len() == 0usize and out.to_server.len() == 0usize and out.problems.len() == 0usize)
+    assert(t.stats.dropped == 1)
+}
+
+@test
+fn login_and_configuration_leave_the_two_sides_in_different_states() {
+    var a = toy_atlas()
+    var t = translator(mut a, 763, 765)
+    var out = Output.new()
+    assert(forwarded(t.serverbound(0, from_hex("fb05096c6f63616c686f737463dd02"), mut out)) == -1)
+
+    // The server's `success`. The client gets it and goes to Play. The server gets the
+    // acknowledgement a 763 client never sends, and goes to Configuration.
+    assert(forwarded(t.clientbound(1, [9, 9], mut out)) == -1)
+    assert(out.problems.len() == 0usize)
+    assert(out.to_client.len() == 1usize and out.to_client[0].id == 1)
+    assert(body_hex(out, out.to_client[0]) == "0909")
+    assert(out.to_server.len() == 1usize and out.to_server[0].id == 1)
+    assert(t.client_state(Bound.Clientbound) == State.Play)
+    assert(t.client_state(Bound.Serverbound) == State.Play)
+    assert(t.server_state(Bound.Clientbound) == State.Configuration)
+    assert(t.server_state(Bound.Serverbound) == State.Configuration)
+    assert(t.node_state(1usize, Bound.Clientbound) == State.Configuration)
+
+    // Configuration packets are read in the server side's state. The step keeps the registry.
+    assert(forwarded(t.clientbound(0, [1, 2, 3], mut out)) == -1)
+    assert(out.to_client.len() == 0usize and out.to_server.len() == 0usize and out.problems.len() == 0usize)
+
+    // `config_keep_alive` is renamed by s764_765 and answered by s763_764, toward the server.
+    assert(forwarded(t.clientbound(2, [0x2A], mut out)) == -1)
+    assert(out.to_client.len() == 0usize)
+    assert(out.to_server.len() == 1usize and out.to_server[0].id == 1)
+    assert(body_hex(out, out.to_server[0]) == "2a")
+
+    // The client is in Play and sends a Play packet the configuring server has no place for.
+    assert(forwarded(t.serverbound(0, [5], mut out)) == -1)
+    assert(out.to_server.len() == 0usize)
+    assert(out.problems.len() == 1usize and out.problems[0].kind == ProblemKind.UnknownName)
+    assert(out.problems[0].step == "s763_764" and out.problems[0].name == "keep_alive")
+    assert(out.problems[0].message == "protocol 764 has no serverbound packet `keep_alive` in state configuration, which that side is in", out.problems[0].message)
+
+    // The end of configuration: the step answers the server, and the client, which was in Play
+    // all along, gets a Play packet built from what the step kept.
+    assert(forwarded(t.clientbound(1, [], mut out)) == -1)
+    assert(out.problems.len() == 0usize)
+    assert(out.to_server.len() == 1usize and out.to_server[0].id == 0)
+    assert(out.to_client.len() == 1usize and out.to_client[0].id == 1)
+    assert(body_hex(out, out.to_client[0]) == "03010203")
+    for bound in [Bound.Serverbound, Bound.Clientbound] {
+        assert(t.client_state(bound) == State.Play)
+        assert(t.server_state(bound) == State.Play)
+    }
+    // Both sides agree again, so plain packets are forwarded again.
+    assert(forwarded(t.clientbound(1, [], mut out)) == 0)
+
+    // The server goes back to Configuration. The client can't, and stays in Play.
+    assert(forwarded(t.clientbound(4, [], mut out)) == -1)
+    assert(out.to_client.len() == 0usize)
+    assert(out.to_server.len() == 1usize and out.to_server[0].id == 3)
+    assert(t.server_state(Bound.Clientbound) == State.Configuration)
+    assert(t.server_state(Bound.Serverbound) == State.Configuration)
+    assert(t.client_state(Bound.Clientbound) == State.Play)
+    assert(t.client_state(Bound.Serverbound) == State.Play)
+}
+
+@test
+fn a_step_can_override_state_tracking() {
+    var a = toy_atlas()
+    var t = in_play(mut a, 763, 765)
+    var out = Output.new()
+    assert(forwarded(t.clientbound(7, [], mut out)) == -1)
+    assert(out.problems.len() == 0usize)
+    // s763_764 put its `hi` side, node 1, in Login for serverbound packets, and nothing else.
+    assert(t.node_state(1usize, Bound.Serverbound) == State.Login)
+    assert(t.node_state(1usize, Bound.Clientbound) == State.Play)
+    assert(t.node_state(0usize, Bound.Serverbound) == State.Play)
+    assert(t.node_state(2usize, Bound.Serverbound) == State.Play)
+}
+
+@test
+fn a_failing_handler_drops_its_packet_and_the_connection_goes_on() {
+    var a = toy_atlas()
+    var t = in_play(mut a, 763, 765)
+    var out = Output.new()
+
+    // `health` needs four bytes.
+    assert(forwarded(t.clientbound(3, [1, 2], mut out)) == -1)
+    assert(out.to_client.len() == 0usize and out.to_server.len() == 0usize)
+    assert(out.problems.len() == 1usize)
+    assert(out.problems[0].kind == ProblemKind.HandlerFailed)
+    assert(out.problems[0].step == "s763_764" and out.problems[0].name == "health")
+    assert(out.problems[0].protocol == 764 and out.problems[0].id == 2)
+    assert(out.problems[0].message == "not enough bytes: 4 wanted, 2 left", out.problems[0].message)
+    assert(t.stats.failed == 1)
+
+    // A custom handler that writes to `ctx.w` fails rather than losing what it wrote.
+    assert(forwarded(t.clientbound(9, [], mut out)) == -1)
+    assert(out.problems.len() == 1usize and out.problems[0].kind == ProblemKind.HandlerFailed)
+    assert(out.problems[0].message.contains("a custom handler wrote to ctx.w"), out.problems[0].message)
+
+    // IDs no table has.
+    for id in [10, 99, -1, 2147483647] {
+        assert(forwarded(t.clientbound(id, [], mut out)) == -1)
+        assert(out.problems.len() == 1usize and out.problems[0].kind == ProblemKind.UnknownPacket)
+        assert(out.to_client.len() == 0usize)
+    }
+    assert(out.problems[0].message == "protocol 765 has no clientbound packet with ID 2147483647 in state play", out.problems[0].message)
+
+    var health = Writer.new()
+    health.f32(3.0)
+    assert(forwarded(t.clientbound(3, health.into_bytes(), mut out)) == -1)
+    assert(out.problems.len() == 0usize and out.to_client.len() == 1usize)
+}
+
+@test
+fn handlers_that_keep_answering_each_other_are_cut_off() {
+    var a = toy_atlas()
+    var t = in_play(mut a, 763, 765)
+    var out = Output.new()
+    // s763_764 answers `echo` with `echo_back` toward the server, and s764_765 answers that
+    // with `echo` toward the client, forever.
+    assert(forwarded(t.clientbound(8, [], mut out)) == -1)
+    assert(out.problems.len() == 1usize)
+    assert(out.problems[0].kind == ProblemKind.Runaway)
+    assert(out.to_client.len() == 0usize and out.to_server.len() == 0usize)
+    // The translator still works.
+    assert(forwarded(t.clientbound(1, [], mut out)) == 0)
+}
+
+@test
+fn up_translates_the_other_way() {
+    var a = toy_atlas()
+    var t = in_play(mut a, 765, 764)
+    var out = Output.new()
+    assert(t.chain() == [765, 764])
+
+    // The server's `chat` (ID 1 in 764) is the client's `system_chat` (ID 2 in 765).
+    assert(forwarded(t.clientbound(1, [], mut out)) == 2)
+    // `keep_alive` is ID 0 in 764 and ID 1 in 765.
+    assert(forwarded(t.clientbound(0, [], mut out)) == 1)
+
+    var moved = Writer.new()
+    moved.f64(3.0)
+    assert(forwarded(t.serverbound(2, moved.into_bytes(), mut out)) == -1)
+    assert(out.to_server.len() == 1usize and out.to_server[0].id == 2)
+    assert(body_hex(out, out.to_server[0]) == "00000003")
+
+    // `ack` exists in 765 only.
+    assert(forwarded(t.serverbound(4, [], mut out)) == -1)
+    assert(out.to_server.len() == 0usize and out.problems.len() == 0usize)
+}
+
+@test
+fn a_chain_of_one_protocol_forwards_everything() {
+    var a = toy_atlas()
+    var t = in_play(mut a, 764, 764)
+    var out = Output.new()
+    assert(t.chain() == [764])
+    assert(forwarded(t.clientbound(2, [1], mut out)) == 2)
+    assert(forwarded(t.serverbound(4, [1], mut out)) == 4)
+    // State changes are still followed.
+    assert(forwarded(t.clientbound(3, [], mut out)) == -1)
+    assert(out.to_client.len() == 1usize and out.to_client[0].id == 3)
+    assert(t.client_state(Bound.Clientbound) == State.Configuration)
+}
+
+@test
+fn tables_are_shared_and_storage_is_not() {
+    var a = toy_atlas()
+    var first = translator(mut a, 763, 765)
+    var second = translator(mut a, 763, 765)
+    assert(a.pairs_built() == 1usize)
+    let other = translator(mut a, 765, 764)
+    assert(a.pairs_built() == 2usize)
+    assert(other.chain().len() == 2usize)
+
+    var out = Output.new()
+    join(mut first, mut out)
+    join(mut second, mut out)
+    assert(forwarded(first.clientbound(0, [7, 7, 7], mut out)) == -1)
+    // The second connection never got registry data, so its step has none to send.
+    assert(forwarded(second.clientbound(1, [], mut out)) == -1)
+    assert(body_hex(out, out.to_client[0]) == "00")
+    assert(forwarded(first.clientbound(1, [], mut out)) == -1)
+    assert(body_hex(out, out.to_client[0]) == "03070707")
+}

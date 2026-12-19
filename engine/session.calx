@@ -1,0 +1,231 @@
+/// What one connection keeps: each step's own storage, and the protocol state of every
+/// protocol between the client and the server.
+///
+/// **Storage.** A step declares a storage type and a function that makes a fresh one
+/// (`step.Table.build`). Every connection gets its own value of that type for each step in its
+/// chain, made when the connection's translator is made and dropped with it. A handler reaches
+/// it as `ctx.store`, already typed, and no step can see another step's storage. The engine
+/// holds the values behind the `Instance` interface, so that steps with different storage
+/// types fit in one list.
+///
+/// **States.** The client and the server need not be in the same protocol state: protocols
+/// before 764 have no Configuration state, so while a 764 server configures a 763 client, the
+/// server side is in Configuration and the client side is in Play. The session therefore keeps
+/// a state for every *node* of the chain (node 0 is the client's protocol, the last node is the
+/// server's, the nodes between are the protocols the chain passes through), and for each node
+/// one state per bound, because a real connection switches its two directions at different
+/// moments.
+///
+/// Step authors don't use this module. They use `step.Ctx`.
+module session
+
+import state.{Bound, Dir, Side, State}
+import wire.{Reader, Writer}
+
+/// Something a handler asked for. The pipeline carries them out in the order they were asked,
+/// after the handler has returned without failing.
+pub enum Effect {
+    /// Send the packet called `name`, whose body is `bytes[start..end]` of the `Io`, toward the
+    /// client.
+    ToClient { name: str, start: usize, end: usize }
+    /// The same toward the server.
+    ToServer { name: str, start: usize, end: usize }
+    /// Send the packet being handled on unchanged.
+    Pass
+    /// Put one side of the step in another state.
+    SetState { side: Side, bound: Bound, state: State }
+    /// Close the connection, with a reason.
+    Close(String)
+}
+
+/// What a handler is told about the packet it handles.
+pub struct Call {
+    /// Which of the step's handlers to run.
+    pub handler: usize
+    pub lo: i32
+    pub hi: i32
+    pub dir: Dir
+    pub bound: Bound
+    /// The state the packet was sent in, on the side it comes from.
+    pub state: State
+    pub lo_serverbound: State
+    pub lo_clientbound: State
+    pub hi_serverbound: State
+    pub hi_clientbound: State
+}
+
+/// Everything that goes into a handler and comes back out. It is moved in and out whole, so
+/// that the buffers in it are not copied.
+pub struct Io {
+    pub call: Call
+    /// The body of the packet being handled.
+    pub r: Reader
+    /// Where a rewrite puts the new body.
+    pub w: Writer
+    pub effects: List<Effect>
+    /// The bodies of the packets the effects send, one after another.
+    pub bytes: List<u8>
+    /// Why the handler failed, if it did.
+    pub fault: String?
+}
+
+/// One step's handlers together with its storage for one connection.
+pub interface Instance {
+    /// Runs the handler `io.call.handler` and gives `io` back with what the handler did.
+    fn run(mut self, io: own Io) -> Io
+}
+
+/// Makes a step's `Instance` for a new connection.
+pub interface Factory {
+    fn instance(self) -> dyn Instance
+}
+
+/// The storage of a step that keeps nothing.
+pub struct Nothing {}
+
+/// Makes a `Nothing`. Pass it to `Table.build` for a step that keeps nothing.
+pub fn nothing() -> Nothing {
+    return Nothing {}
+}
+
+/// One connection's storage and states.
+pub struct Session {
+    instances: List<dyn Instance>
+    serverbound: List<State>
+    clientbound: List<State>
+    serverbound_aligned: bool
+    clientbound_aligned: bool
+}
+
+impl Session {
+    /// A session for a chain with one instance per step and `instances.len() + 1` nodes, every
+    /// node in `Handshake`.
+    pub fn new(instances: own List<dyn Instance>) -> Session {
+        var serverbound = List<State>()
+        var clientbound = List<State>()
+        for _ in 0usize..=instances.len() {
+            serverbound.push(State.Handshake)
+            clientbound.push(State.Handshake)
+        }
+        return Session { instances: instances, serverbound: serverbound, clientbound: clientbound, serverbound_aligned: true, clientbound_aligned: true }
+    }
+
+    /// How many nodes the chain has.
+    pub fn nodes(self) -> usize {
+        return self.serverbound.len()
+    }
+
+    /// The state node `node` is in for packets going `bound`.
+    pub fn state(self, node: usize, bound: Bound) -> State {
+        match bound {
+            Bound.Serverbound => return self.serverbound[node],
+            Bound.Clientbound => return self.clientbound[node],
+        }
+    }
+
+    /// Puts node `node` in `state` for packets going `bound`.
+    pub fn set(mut self, node: usize, bound: Bound, state: State) {
+        match bound {
+            Bound.Serverbound => {
+                self.serverbound[node] = state
+                self.serverbound_aligned = all_equal(self.serverbound)
+            },
+            Bound.Clientbound => {
+                self.clientbound[node] = state
+                self.clientbound_aligned = all_equal(self.clientbound)
+            },
+        }
+    }
+
+    /// Puts every node in `state`, both ways.
+    pub fn set_all(mut self, state: State) {
+        for i in 0usize..self.serverbound.len() {
+            self.serverbound[i] = state
+            self.clientbound[i] = state
+        }
+        self.serverbound_aligned = true
+        self.clientbound_aligned = true
+    }
+
+    /// Whether every node is in the same state for packets going `bound`. Only then is a
+    /// packet's ID at one end of the chain enough to know its ID at the other.
+    pub fn aligned(self, bound: Bound) -> bool {
+        match bound {
+            Bound.Serverbound => return self.serverbound_aligned,
+            Bound.Clientbound => return self.clientbound_aligned,
+        }
+    }
+
+    /// Runs a handler of step number `step`, with that step's storage.
+    pub fn run(mut self, step: usize, io: own Io) -> Io {
+        return self.instances[step].run(io)
+    }
+}
+
+fn all_equal(states: List<State>) -> bool {
+    for s in states {
+        if s != states[0] {
+            return false
+        }
+    }
+    return true
+}
+
+struct Echo {
+    runs: i32
+}
+
+impl Instance for Echo {
+    fn run(mut self, io: own Io) -> Io {
+        self.runs += 1
+        var out = io
+        out.w.i32(self.runs)
+        return out
+    }
+}
+
+fn test_call() -> Call {
+    return Call { handler: 0usize, lo: 1, hi: 2, dir: Dir.Down, bound: Bound.Clientbound, state: State.Play, lo_serverbound: State.Play, lo_clientbound: State.Play, hi_serverbound: State.Play, hi_clientbound: State.Play }
+}
+
+@test
+fn states_are_kept_per_node_and_bound() {
+    var s = Session.new([Echo { runs: 0 }, Echo { runs: 0 }])
+    assert(s.nodes() == 3usize)
+    assert(s.state(2usize, Bound.Clientbound) == State.Handshake)
+    assert(s.aligned(Bound.Clientbound) and s.aligned(Bound.Serverbound))
+
+    s.set(2usize, Bound.Clientbound, State.Configuration)
+    assert(s.state(2usize, Bound.Clientbound) == State.Configuration)
+    assert(s.state(2usize, Bound.Serverbound) == State.Handshake)
+    assert(s.state(1usize, Bound.Clientbound) == State.Handshake)
+    assert(not s.aligned(Bound.Clientbound))
+    assert(s.aligned(Bound.Serverbound))
+
+    s.set(0usize, Bound.Clientbound, State.Configuration)
+    s.set(1usize, Bound.Clientbound, State.Configuration)
+    assert(s.aligned(Bound.Clientbound))
+
+    s.set_all(State.Play)
+    assert(s.state(0usize, Bound.Serverbound) == State.Play)
+    assert(s.aligned(Bound.Serverbound))
+}
+
+@test
+fn each_step_keeps_its_own_storage() {
+    var s = Session.new([Echo { runs: 0 }, Echo { runs: 10 }])
+    var last = 0
+    for step in [0usize, 1usize, 1usize, 0usize] {
+        let io = Io { call: test_call(), r: Reader.new([]), w: Writer.new(), effects: [], bytes: [], fault: none }
+        let back = s.run(step, io)
+        var r = Reader.new(back.w.into_bytes())
+        match r.i32() {
+            ok(v) => last = v,
+            err(e) => panic(e.message),
+        }
+        if step == 1usize {
+            assert(last > 10)
+        }
+    }
+    assert(last == 2)
+}

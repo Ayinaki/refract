@@ -1,0 +1,19 @@
+/// The step between protocol 771 (1.21.6) and protocol 772 (1.21.8).
+///
+/// Not written yet. This is the stub every step starts as: packets with the same name on both
+/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
+/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
+/// calls `step()`, and nothing else.
+module steps.s771_772.entry
+
+import step.{Step}
+
+pub fn step() -> Step {
+    return Step.stub(771, 772)
+}
+
+@test
+fn joins_its_two_protocols() {
+    let made = step()
+    assert(made.lo == 771 and made.hi == 772)
+}

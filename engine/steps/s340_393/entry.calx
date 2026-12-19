@@ -1,0 +1,19 @@
+/// The step between protocol 340 (1.12.2) and protocol 393 (1.13).
+///
+/// Not written yet. This is the stub every step starts as: packets with the same name on both
+/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
+/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
+/// calls `step()`, and nothing else.
+module steps.s340_393.entry
+
+import step.{Step}
+
+pub fn step() -> Step {
+    return Step.stub(340, 393)
+}
+
+@test
+fn joins_its_two_protocols() {
+    let made = step()
+    assert(made.lo == 340 and made.hi == 393)
+}

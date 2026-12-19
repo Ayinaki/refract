@@ -1,0 +1,19 @@
+/// The step between protocol 498 (1.14.4) and protocol 573 (1.15).
+///
+/// Not written yet. This is the stub every step starts as: packets with the same name on both
+/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
+/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
+/// calls `step()`, and nothing else.
+module steps.s498_573.entry
+
+import step.{Step}
+
+pub fn step() -> Step {
+    return Step.stub(498, 573)
+}
+
+@test
+fn joins_its_two_protocols() {
+    let made = step()
+    assert(made.lo == 498 and made.hi == 573)
+}

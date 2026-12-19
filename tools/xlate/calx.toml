@@ -1,0 +1,7 @@
+[package]
+name = "refract_xlate"
+version = "0.1.0"
+description = "xlate: translates a stream of packets with Refract's engine, for tests"
+
+[dependencies]
+refract = { path = "../../engine" }
