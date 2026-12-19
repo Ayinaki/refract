@@ -12,11 +12,11 @@ unit-tested, written untested. Nothing is "supported" until it is verified end t
 | Engine core: wire, NBT, version, step contract, pipeline, session, `xlate` | `engine/`, `tools/xlate/` | unit-tested (#3). All 51 steps are stubs |
 | Packet tables and structural step diffs | `tools/datagen/`, `engine/gen/`, `docs/steps/diff/` | unit-tested (#1). No data yet for 485, 776, 777, 778, 779 |
 | Registry tables and mappings | `tools/datagen/`, `engine/mappings/` | unit-tested (#9). Every step to 26.1; none for 26.2 to 26.4.1. Sounds for 19 of 51 steps; no menu or block entity types |
-| Version data for 26.2 to 26.4.1 | `data/supplement/pc/` | in progress |
+| Version data for 26.2 to 26.4.1 | `data/supplement/pc/` | done (#13). Checked against Mojang's reports and live captures. 26.4 online-mode login and three configuration packets are read from the jar only |
 | Node harness: validator, bots, backend control | `tests/harness/` | unit-tested (#5). Run on Windows only. No schema data for 485 and 776 to 779 |
 | Calcite upstream proposal and patches | `upstream/` | paused, partly written |
 | Calx field guide | `docs/dev/CALX.md` | in progress |
-| Step notes, ten eras | `docs/steps/notes/` | 1.21.11 to 26.4.1 and 1.21.1 to 1.21.11 in progress; the other eight paused, partly written |
+| Step notes, ten eras | `docs/steps/notes/` | 1.21.11 to 26.4.1 written (#14); 1.21.1 to 1.21.11 in progress; the other eight paused, partly written |
 
 ### Wave B: shared machinery
 
@@ -44,25 +44,23 @@ breaks. Then review, performance work and the first release.
 At most four tasks run at a time. When one finishes, its result is checked and the next task in
 this list starts. A task waits if what it depends on has not merged.
 
-Running now: version data for 26.2 to 26.4.1, the step notes for 1.21.11 to 26.4.1, the step
-notes for 1.21.1 to 1.21.11, and the Calx field guide.
+Running now: the regenerated tables for 26.2 to 26.4.1 with the proxy moved onto them, step
+`s774_775`, the step notes for 1.21.1 to 1.21.11, and the Calx field guide.
 
 Next, in this order:
 
-1. Re-run `tools/datagen` once `data/supplement/pc` has 26.2 to 26.4.1, for packet tables and
-   for registry mappings. Needs the 26.x version data. Until this lands no translation chain
-   reaches 779, so the proxy refuses every client that is not on 779. With it, drop the proxy's
-   own passthrough and fallback packet IDs (`docs/dev/requests/proxy.md`).
-2. Step `s778_779` and the plugin for 778 and 779. Needs item 1 and the notes for that era.
-3. Steps `s777_778`, `s776_777`, `s775_776`, `s774_775`, and the proxy logins for 776 and 777.
-   With these a 1.21.11 client can be tried against Calcite 26.4.1.
-4. Step notes, newest era first, each era followed by its shared codecs and steps. The harness
+1. Step `s778_779` and the plugin for 778 and 779. Needs the regenerated tables.
+2. Steps `s777_778`, `s776_777`, `s775_776`, and the proxy logins for 776 and 777. With these
+   and `s774_775` a 1.21.11 client can be tried against Calcite 26.4.1.
+3. Steps for 1.21.1 to 1.21.11, once their notes have merged, each with the shared codecs it
+   needs.
+4. Step notes for the older eras, newest first, each era followed by its steps. The harness
    already shows open work in `s047_107` (16 of 69 recorded packets fail), `s340_393` (9 of 80)
    and `s754_755` (7 of 86).
 5. Proxy logins for 47 to 763 (`proxy/README.md` lists what each era needs), and an online-mode
    test client or test session server for the harness.
 6. Supplement data the mappings still lack: menu types, block entity types, and the missing
-   sound and enchantment lists (`docs/dev/requests/engine-mappings.md`).
+   sound and enchantment lists (`docs/dev/requests/engine-mappings.md`). Data for 1.14.2 (485).
 7. Calcite upstream proposal. It is written into `upstream/` only; sending anything to the
    Calcite project is the repository owner's decision.
 
