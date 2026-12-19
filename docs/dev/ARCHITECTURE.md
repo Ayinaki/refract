@@ -94,13 +94,19 @@ engine/                 Calx package `refract`. The translation engine. No I/O, 
   mappings/             Registry ID mapping: loader, lookup API and GENERATED data.
   types/                Shared codecs for types whose wire form changes by era:
                         items, chunks, entity metadata, particles, recipes, tags, commands.
-  steps/sLLL_HHH/       One folder per step.
+  steps/sLLL_HHH/       One folder per step. All 51 exist from the start; an unwritten step
+                        is a stub that only does the default.
+  steps/all.calx        The list of steps. Never edited by a step's own pull request.
 proxy/                  Calx package `refract_proxy`. The standalone proxy.
 plugin/                 The Calcite plugin, ID `refract`.
 tools/datagen/          Calx package `refract_datagen`. Reads minecraft-data and data/supplement,
-                        writes engine/gen, engine/mappings data and docs/steps/diff.
+                        writes engine/gen and docs/steps/diff.
+tools/mapgen/           Calx package `refract_mapgen`. Reads the same data, writes the registry
+                        mapping data under engine/mappings and its review reports.
+tools/supplement/       Scripts that build data/supplement from Mojang's data reports.
 tools/xlate/            Calx package `refract_xlate`. Command-line translator for tests.
 tests/harness/          Node harness: bot clients, packet validation, backend control.
+tests/fixtures/         Recorded and generated packets used by tests.
 data/supplement/pc/     Version data in minecraft-data's format for versions it lacks.
 docs/dev/               This document and the other developer docs.
 docs/steps/diff/        GENERATED structural diff per step.
