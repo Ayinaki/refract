@@ -47,22 +47,3 @@ The sentence was not changed here, since part of it may hold. Once the `dispense
 question is settled, it can say which. The matching sentence in `s778_779.md` was stale (the
 generated diff shows one changed packet, serverbound `set_game_rule`) and is corrected in this
 pull request.
-
-## For the harness owner
-
-`docs/dev/TESTING.md` still says that 776 to 779 have no data and that `validate` refuses them.
-It reads them from `data/supplement/pc` now: synthesized packets of every state and bound of 776
-to 779 pass `xlate` unchanged and then `validate`, and the 26.4.1 capture passes `xlate` 779 to
-779 byte for byte.
-
-## For the roadmap owner
-
-Work queue item 1 is done with this pull request: the packet tables and registry mappings cover
-26.2 to 26.4.1, and the proxy carries a 26.4.1 client through the engine. In the waves:
-
-- "Packet tables and structural step diffs": no data now only for 485.
-- "Registry tables and mappings": every step to 26.4.1.
-- "Version data for 26.2 to 26.4.1": done (#13).
-- "Proxy": Calcite's 26.4.1 bot plays through it, through the engine; a 1.21.4 bot logs in and
-  configures, and fails at play's `login` packet in the stub steps `s777_778`, `s776_777` and
-  `s775_776`.

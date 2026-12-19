@@ -117,9 +117,9 @@ its name as a game version. `--prefer-supplement` reads the supplement even wher
 has the version. `node bin/fixtures.js --list` shows where each protocol's data comes from.
 
 Today minecraft-data covers 47 of the 52 release protocols. 108 (1.9.1) is read from
-minecraft-data's `1.9.1-pre2` folder, which carries protocol 108. **485 (1.14.2), 776 (26.2),
-777 (26.3), 778 (26.4) and 779 (26.4.1) have no data** until `data/supplement/pc` has them, so
-`validate` refuses those versions, with a message saying so.
+minecraft-data's `1.9.1-pre2` folder, which carries protocol 108. 776 (26.2), 777 (26.3),
+778 (26.4) and 779 (26.4.1) are read from `data/supplement/pc`. **485 (1.14.2) has no data**, so
+`validate` refuses that version, with a message saying so.
 
 **What it proves:** that a packet has exactly the layout minecraft-data gives for that packet
 name, version, state and bound. It doesn't prove that field values make sense: an out-of-range
@@ -210,7 +210,7 @@ and more: 835 packets across 56 names. Names in `capture.json` are vanilla's reg
 (from Calcite's `src/protocol/ids.calx`), not minecraft-data's. Only clientbound packets are
 recorded. The bot's record is the server's packets as sent, decompressed.
 
-A capture can't be schema-checked by `validate` until `data/supplement/pc` has 26.4.1.
+The 26.4.1 capture is schema-checked by `validate` against `data/supplement/pc/26.4.1`.
 
 ## backend
 
@@ -390,9 +390,9 @@ but it runs Calcite's own scenarios, not this one.
 
 ## What can't be tested automatically
 
-- **Clients 26.2 to 26.4.1** end to end, and 485 (1.14.2) anywhere: no client library, and no
-  schema data for `validate` until `data/supplement/pc` has them. For 776 to 779 that also means
-  synthesized fixtures can't be made, so the committed capture is the only 26.4.1 input.
+- **Clients 26.2 to 26.4.1** end to end: no client library speaks them. Their packets can be
+  schema-checked and synthesized from `data/supplement/pc`. 485 (1.14.2) can't be tested
+  anywhere: it has neither a client library nor schema data.
 - **Online mode.** Bots log in offline, so the proxy's encryption (the legacy RSA and AES-CFB8
   exchange and later variants) and the Mojang session check are never exercised. Only the Velocity
   forwarding toward Calcite is.
