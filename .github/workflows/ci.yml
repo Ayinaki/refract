@@ -1,0 +1,113 @@
+# Runs on every pull request and every push to main:
+#   calx    check, fmt --check and test for engine/, proxy/ and tools/ (xlate and datagen included)
+#   harness the Node harness's unit tests (not `npm run selftest`, which starts Calcite)
+#
+# Nothing here uses a secret or deploys anything.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A new push to a pull request replaces the run in progress; runs on main always finish.
+concurrency:
+  group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  # The Calx release every job builds with. Change it here, in one place, and nowhere else. It is
+  # the one docs/dev/AGENT_GUIDE.md names, and a release stays installable by its tag.
+  CALX_RELEASE: v0.1.0-nightly.202612171854
+  # No daily "newer release" request from a CI run.
+  CALX_NO_UPDATE_CHECK: "1"
+
+jobs:
+  calx:
+    name: Calx (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      # The compiler and its clang/lld toolchain, 100 MB or so, which only a new release changes.
+      - name: Cache Calx
+        id: calx-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.calx
+          key: calx-${{ runner.os }}-${{ env.CALX_RELEASE }}
+
+      - name: Install Calx
+        run: |
+          bash .github/scripts/install-calx.sh
+          # GITHUB_PATH takes a path the next steps' shells understand; on Windows that is C:\...
+          if command -v cygpath > /dev/null; then cygpath -w "$HOME/.calx/bin" >> "$GITHUB_PATH"; else echo "$HOME/.calx/bin" >> "$GITHUB_PATH"; fi
+
+      # What calx compiled: its runtime, and a test program for each file, so a pull request that
+      # changes one file builds that file's test again and takes the others from here.
+      - name: Cache Calx's builds
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/calx-cache
+          key: calx-build-${{ runner.os }}-${{ env.CALX_RELEASE }}-${{ hashFiles('engine/**/*.calx', 'proxy/**/*.calx', 'tools/**/*.calx') }}
+          restore-keys: |
+            calx-build-${{ runner.os }}-${{ env.CALX_RELEASE }}-
+
+      - name: Point Calx at that cache
+        run: echo "CALX_CACHE=$RUNNER_TEMP/calx-cache" >> "$GITHUB_ENV"
+
+      - name: Calx doctor
+        run: calx doctor
+
+      # The three steps below run even when an earlier one failed, so one run shows every kind of
+      # failure at once.
+      - name: calx check
+        run: bash .github/scripts/calx-ci.sh check
+
+      - name: calx fmt --check
+        if: ${{ !cancelled() }}
+        run: bash .github/scripts/calx-ci.sh fmt
+
+      # Each file with @test functions, from the repository's root, which is where the tests that
+      # read a file expect to be run.
+      - name: calx test
+        if: ${{ !cancelled() }}
+        run: bash .github/scripts/calx-ci.sh test
+
+  harness:
+    name: Harness unit tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        working-directory: tests/harness
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          # package.json asks for 22 or newer; docs/dev/TESTING.md says 24, which is what we run.
+          node-version: 24
+          cache: npm
+          cache-dependency-path: tests/harness/package-lock.json
+
+      - name: npm ci
+        run: npm ci --no-audit --no-fund
+
+      - name: npm test
+        run: npm test

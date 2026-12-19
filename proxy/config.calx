@@ -278,9 +278,22 @@ fn mistakes_name_the_key() {
     }
 }
 
+// The example file is found from the repository's root and from `proxy/`, because `calx test`
+// starts in the folder it was run from and CI runs it from the root.
+fn read_example() -> String {
+    for path in [String("proxy/example.toml"), String("example.toml")] {
+        if let ok(found) = read_text(path) {
+            if let text = found {
+                return text
+            }
+        }
+    }
+    panic("proxy/example.toml could be read neither from the repository's root nor from proxy/")
+}
+
 @test
 fn the_example_file_reads_once_its_placeholder_is_replaced() {
-    let text = read_text(String("example.toml"))! ?? panic("example.toml isn't UTF-8")
+    let text = read_example()
     match parse_config(text.copy()) {
         ok(_) => panic("the example's placeholder secret was taken"),
         err(e) => assert(e.contains("placeholder"), e),
