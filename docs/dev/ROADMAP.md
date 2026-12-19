@@ -12,11 +12,11 @@ unit-tested, written untested. Nothing is "supported" until it is verified end t
 | Engine core: wire, NBT, version, step contract, pipeline, session, `xlate` | `engine/`, `tools/xlate/` | unit-tested (#3). All 51 steps are stubs |
 | Packet tables and structural step diffs | `tools/datagen/`, `engine/gen/`, `docs/steps/diff/` | unit-tested (#1, #18). No data for 485 |
 | Registry tables and mappings | `tools/datagen/`, `engine/mappings/` | unit-tested (#9, #18). Every step to 26.4.1. Sounds for part of the steps only; no menu or block entity types |
-| Version data for 26.2 to 26.4.1 | `data/supplement/pc/` | done (#13). Checked against Mojang's reports and live captures. 26.4 online-mode login and three configuration packets are read from the jar only |
+| Version data for 26.2 to 26.4.1 | `data/supplement/pc/` | done (#13, #21). Checked against Mojang's reports and live captures. The 26.4 online-mode login flow has never been captured |
 | Node harness: validator, bots, backend control | `tests/harness/` | unit-tested (#5). Run on Windows only. No schema data for 485 and 776 to 779 |
 | Calcite upstream proposal and patches | `upstream/` | paused, partly written |
 | Calx field guide | `docs/dev/CALX.md` | done (#15). Every quoted example compiles or fails as shown (`docs/dev/calx-examples/check.sh`) |
-| Step notes, ten eras | `docs/steps/notes/` | 1.21.11 to 26.4.1 written (#14); 1.21.1 to 1.21.11 and 1.20.1 to 1.21.1 in progress; the other seven paused, partly written |
+| Step notes, ten eras | `docs/steps/notes/` | 1.21.1 to 26.4.1 written (#14, #20), untested; 1.20.1 to 1.21.1 and 1.18.2 to 1.20.1 in progress; the other six paused, partly written |
 
 ### Wave B: shared machinery
 
@@ -45,8 +45,8 @@ At most four tasks run at a time. When one finishes, its result is checked and t
 this list starts. A task waits if what it depends on has not merged.
 
 Running now: step `s774_775`, step `s778_779` with the plugin for 778 and 779 (including the
-safe-only build of the engine), and the step notes for 1.21.1 to 1.21.11 and for 1.20.1 to
-1.21.1.
+safe-only build of the engine), and the step notes for 1.20.1 to 1.21.1 and for 1.18.2 to
+1.20.1.
 
 Next, in this order:
 
@@ -54,13 +54,14 @@ Next, in this order:
    once `s774_775` has merged, because it sets the shared codecs (item stacks and components,
    entity metadata, particles) these steps also need. With them a 1.21.11 client can be tried
    against Calcite 26.4.1.
-2. The `dispense_behavior` item component in the 26.4 and 26.4.1 supplement data, which is
-   probably wrong (`docs/dev/requests/gen-tables-26x.md`). `s777_778` needs it settled.
-3. Steps for 1.21.1 to 1.21.11, once their notes have merged. With these the harness's 1.21.4
-   bot, a real client library, can join: the first "verified end to end" row.
-4. Step notes for the older eras, newest first, each era followed by its steps. The harness
-   already shows open work in `s047_107` (16 of 69 recorded packets fail), `s340_393` (9 of 80)
-   and `s754_755` (7 of 86).
+2. Steps `s769_770` to `s773_774`, after item 1 for the same reason. With these the harness's
+   1.21.4 bot, a real client library, can join: the first "verified end to end" row. Their
+   notes warn that minecraft-data lists two clientbound configuration packets
+   (`custom_report_details`, `server_links`) as serverbound up to 1.21.5; check the generated
+   tables for that before building on them.
+3. Steps `s767_768` and `s768_769`, then the steps of each older era as its notes merge.
+4. Step notes for the older eras, newest first. The harness already shows open work in
+   `s047_107` (16 of 69 recorded packets fail), `s340_393` (9 of 80) and `s754_755` (7 of 86).
 5. Proxy logins for 47 to 763 (`proxy/README.md` lists what each era needs), and an online-mode
    test client or test session server for the harness.
 6. Supplement data the mappings still lack: menu types, block entity types, and the missing
