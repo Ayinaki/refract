@@ -1,0 +1,602 @@
+/// minecraft-data's `protocol.json`, read into trees of nodes.
+///
+/// The file is protodef. Types are named at the top level (`types`) and per state and direction
+/// (`play.toClient.types`). Each direction has a `packet` container whose `name` field is a
+/// `mapper` from packet ID to packet name, and whose `params` field is a `switch` from that name
+/// to the type of the packet's body. This module reads all of it into `Node` trees with names
+/// qualified by where they were defined, so that later passes never have to know protodef's
+/// scoping rules.
+
+import std.json.{Json, parse}
+
+/// What a node is.
+pub enum Kind {
+    /// A type the protocol library implements itself and that takes no arguments, such as
+    /// `varint`, `UUID`, `void` or `restBuffer`.
+    Native
+    /// A use of a named type. `name` is the qualified name: `slot` for a top-level type,
+    /// `play.toClient.SpawnInfo` for one defined in a state and direction. `attrs` are the
+    /// arguments of a parameterised type, such as `compareTo`.
+    Ref
+    /// A protodef constructor such as `container`, `switch`, `array` or `mapper`, with its
+    /// scalar arguments in `attrs` and the types it holds in `kids`.
+    Ctor
+}
+
+/// One node of a type tree.
+pub struct Node {
+    pub kind: Kind
+    pub name: String
+    pub attrs: List<(String, String)>
+    pub kids: List<Kid>
+}
+
+/// A type inside a constructor, with the label that says what it is to its parent: a field's
+/// name (empty for an anonymous field), `case:<value>` or `default` in a switch, `type` for an
+/// array's elements, `countType` for a length prefix.
+pub struct Kid {
+    pub label: String
+    pub node: Node
+}
+
+/// One packet of a state and direction.
+pub struct Packet {
+    pub id: i32
+    pub name: String
+    /// The named type its body was read from, such as `play.toClient.packet_login`, or empty when
+    /// the body was written inline.
+    pub type_key: String
+    /// The body, with references to other packet types followed.
+    pub body: Node
+}
+
+/// The packets one state sends one way, in ID order.
+pub struct Section {
+    /// The state as `protocol.json` names it: `handshaking`, `status`, `login`, `configuration`
+    /// or `play`.
+    pub state: String
+    /// `toServer` or `toClient`.
+    pub bound: String
+    pub packets: List<Packet>
+}
+
+/// One version's protocol.
+pub struct Proto {
+    /// Every named type, by qualified name.
+    pub types: SortedMap<String, Node>
+    pub sections: List<Section>
+    /// What looked wrong or was left out while reading, for the report.
+    pub notes: List<String>
+}
+
+/// Constructors protodef has built in that minecraft-data does not declare as `native`.
+const BUILTINS: [str; 1] = ["mapper"]
+
+/// The states in the order a connection goes through them.
+pub const STATES: [str; 5] = ["handshaking", "status", "login", "configuration", "play"]
+
+/// What a name means where a type is written.
+struct Scope {
+    natives: Set<String>
+    global: Set<String>
+    local: Set<String>
+    /// Put before a local name to qualify it: `play.toClient.`.
+    prefix: String
+}
+
+impl Scope {
+    fn is_native(self, s: String) -> bool {
+        if self.natives.contains(s) {
+            return true
+        }
+        for b in BUILTINS {
+            if b == s {
+                return true
+            }
+        }
+        return false
+    }
+
+    fn is_user(self, s: String) -> bool {
+        return self.local.contains(s) or self.global.contains(s)
+    }
+
+    fn qualify(self, s: String) -> String {
+        if self.local.contains(s) {
+            return "{self.prefix}{s}"
+        }
+        return s.copy()
+    }
+
+    /// Whether `v` reads as a type here, for constructors this module has no rule for.
+    fn looks_like_type(self, v: Json) -> bool {
+        return match v {
+            Json.Str(s) => self.is_native(s) or self.is_user(s),
+            // `["x", "y"]`, a list of flag names, is not a type; `["container", ...]` is.
+            Json.Array(xs) => {
+                if xs.is_empty() {
+                    false
+                } else {
+                    let head = xs[0].as_str() ?? String()
+                    self.is_native(head) or self.is_user(head)
+                }
+            }
+            _ => false,
+        }
+    }
+}
+
+fn leaf(kind: Kind, name: own String) -> Node {
+    return Node { kind, name, attrs: [], kids: [] }
+}
+
+/// A JSON value as the text an attribute holds: a string as itself, anything else as JSON.
+fn scalar(v: Json) -> String {
+    return match v {
+        Json.Str(s) => s.copy(),
+        _ => "{v}",
+    }
+}
+
+/// A mapper key or switch case as a number in decimal, so `0x0a` and `10` compare equal, or the
+/// text as it is when it isn't a number.
+pub fn norm_key(k: String) -> String {
+    if let n = parse_int(k) {
+        return "{n}"
+    }
+    return k.copy()
+}
+
+/// An integer written in decimal or as `0x` hex, with an optional `-`.
+pub fn parse_int(k: String) -> i64? {
+    let t = k.trim()
+    if t.starts_with("-") {
+        let n = parse_int(t[1..]) else return none
+        return some(-n)
+    }
+    if t.starts_with("0x") or t.starts_with("0X") {
+        return i64.parse_radix(t[2..], 16)
+    }
+    return i64.parse(t)
+}
+
+/// A member of a JSON object, copied, or `none`.
+fn member(o: Json, key: String) -> Json? {
+    return o.get(key.copy())
+}
+
+/// The type held by an argument that may be written as a field, `{"name": ..., "type": ...}`, as
+/// `registryEntryHolder` writes its `otherwise`: the label and the type.
+fn field_like(v: Json) -> (String, Json) {
+    if let Json.Object(m) = v {
+        if let t = m.find("type") {
+            let name = (m.find("name")?.as_str()) ?? String()
+            return (name, t.copy())
+        }
+    }
+    return (String(), v.copy())
+}
+
+fn parse_type(j: Json, sc: Scope) -> Node ! String {
+    match j {
+        Json.Str(s) => {
+            if sc.is_native(s) {
+                return leaf(Kind.Native, s.copy())
+            }
+            return leaf(Kind.Ref, sc.qualify(s))
+        }
+        Json.Array(xs) => {
+            if xs.is_empty() {
+                fail "an empty array where a type should be"
+            }
+            let head = xs[0].as_str() else {
+                fail "a type whose first element isn't a name: {j}"
+            }
+            let arg = if xs.len() > 1 { xs[1].copy() } else { Json.Null }
+            if not sc.is_native(head) {
+                // A named type with arguments, such as `["entityMetadataItem", {"compareTo": "type"}]`.
+                var attrs: List<(String, String)> = []
+                if let Json.Object(m) = arg {
+                    for (k, v) in m {
+                        attrs.push((k.copy(), scalar(v)))
+                    }
+                }
+                attrs.sort()
+                return Node { kind: Kind.Ref, name: sc.qualify(head), attrs, kids: [] }
+            }
+            return try parse_ctor(head, arg, sc)
+        }
+        _ => fail "{j.kind()} where a type should be",
+    }
+}
+
+fn parse_ctor(c: String, arg: Json, sc: Scope) -> Node ! String {
+    var attrs: List<(String, String)> = []
+    var kids: List<Kid> = []
+    match c {
+        "container" => {
+            let Json.Array(fields) = arg else {
+                fail "a container whose fields aren't a list: {arg}"
+            }
+            for f in fields {
+                let t = member(f, "type") else {
+                    fail "a container field without a type: {f}"
+                }
+                let anon = member(f, "anon") == some(Json.Bool(true))
+                let name = (member(f, "name")?.as_str()) ?? String()
+                let label = if anon { String() } else { name }
+                kids.push(Kid { label, node: try parse_type(t, sc) })
+            }
+        }
+        "switch" => {
+            for key in ["compareTo", "compareToValue"] {
+                if let v = member(arg, key) {
+                    attrs.push((String(key), scalar(v)))
+                }
+            }
+            var cases: List<(String, Kid)> = []
+            if let fs = member(arg, "fields") {
+                if let Json.Object(m) = fs {
+                    for (k, v) in m {
+                        cases.push((norm_key(k), Kid { label: "case:{k}", node: try parse_type(v, sc) }))
+                    }
+                }
+            }
+            cases.sort_by(|a, b| case_order(a.0, b.0))
+            for (_, kid) in cases {
+                kids.push(kid.copy())
+            }
+            if let d = member(arg, "default") {
+                kids.push(Kid { label: "default", node: try parse_type(d, sc) })
+            }
+        }
+        "option" => {
+            kids.push(Kid { label: "type", node: try parse_type(arg, sc) })
+        }
+        "mapper" => {
+            if let t = member(arg, "type") {
+                kids.push(Kid { label: "type", node: try parse_type(t, sc) })
+            }
+            var maps: List<(String, String)> = []
+            if let ms = member(arg, "mappings") {
+                if let Json.Object(m) = ms {
+                    for (k, v) in m {
+                        maps.push((norm_key(k), scalar(v)))
+                    }
+                }
+            }
+            maps.sort_by(|a, b| case_order(a.0, b.0))
+            for (k, v) in maps {
+                attrs.push(("map:{k}", v.copy()))
+            }
+        }
+        "bitfield" => {
+            if let Json.Array(fs) = arg {
+                for f in fs {
+                    let name = (member(f, "name")?.as_str()) ?? String()
+                    let size = (member(f, "size")?.as_i64()) ?? 0
+                    let signed = (member(f, "signed")?.as_bool()) ?? false
+                    let sign = if signed { "i" } else { "u" }
+                    attrs.push(("bits:{name}", "{sign}{size}"))
+                }
+            }
+        }
+        _ => {
+            // `array`, `buffer`, `pstring`, `bitflags`, `entityMetadataLoop`,
+            // `topBitSetTerminatedArray`, `registryEntryHolder`, `registryEntryHolderSet` and
+            // anything newer: each argument that reads as a type is a kid, anything else an
+            // attribute.
+            match arg {
+                Json.Object(m) => {
+                    for (k, v) in m {
+                        let (fname, t) = field_like(v)
+                        if sc.looks_like_type(t) {
+                            let label = if fname.is_empty() { k.copy() } else { "{k}:{fname}" }
+                            kids.push(Kid { label, node: try parse_type(t, sc) })
+                        } else {
+                            attrs.push((k.copy(), scalar(v)))
+                        }
+                    }
+                }
+                Json.Null => {}
+                _ => {
+                    if sc.looks_like_type(arg) {
+                        kids.push(Kid { label: "type", node: try parse_type(arg, sc) })
+                    } else {
+                        attrs.push(("arg", scalar(arg)))
+                    }
+                }
+            }
+        }
+    }
+    return Node { kind: Kind.Ctor, name: c.copy(), attrs, kids }
+}
+
+/// Switch cases and mapper keys in numeric order where both are numbers, else by text.
+fn case_order(a: String, b: String) -> Ordering {
+    if let x = parse_int(a) {
+        if let y = parse_int(b) {
+            return x.cmp(y)
+        }
+        return Ordering.Less
+    }
+    if parse_int(b) != none {
+        return Ordering.Greater
+    }
+    return a.cmp(b)
+}
+
+fn object_keys(j: Json) -> List<String> {
+    return j.keys()
+}
+
+/// Reads a whole `protocol.json`.
+pub fn read_proto(root: Json) -> Proto ! Error {
+    var notes: List<String> = []
+    let globals = member(root, "types") else {
+        fail "no top-level `types`"
+    }
+    var natives = Set<String>()
+    var global = Set<String>()
+    for k in object_keys(globals) {
+        let v = member(globals, k) ?? Json.Null
+        if v == Json.Str("native") {
+            natives.insert(k.copy())
+        } else {
+            global.insert(k.copy())
+        }
+    }
+    var types = SortedMap<String, Node>()
+    let gscope = Scope { natives: natives.copy(), global: global.copy(), local: Set<String>(), prefix: String() }
+    for k in object_keys(globals) {
+        if global.contains(k) {
+            let v = member(globals, k) ?? Json.Null
+            let node = try parse_type(v, gscope).context("type `{k}`")
+            types.insert(k.copy(), node)
+        }
+    }
+    var states: List<String> = []
+    for s in STATES {
+        if member(root, s) != none {
+            states.push(String(s))
+        }
+    }
+    for k in object_keys(root) {
+        if k != "types" and not states.contains(k) {
+            notes.push("unknown top-level key `{k}` left out")
+        }
+    }
+    var sections: List<Section> = []
+    for s in states {
+        let sj = member(root, s) ?? Json.Null
+        for b in ["toServer", "toClient"] {
+            let bj = member(sj, b) else {
+                notes.push("`{s}` has no `{b}`")
+                continue
+            }
+            let tj = member(bj, "types") else {
+                notes.push("`{s}.{b}` has no `types`")
+                continue
+            }
+            var local = Set<String>()
+            for k in object_keys(tj) {
+                local.insert(k.copy())
+            }
+            let sc = Scope { natives: natives.copy(), global: global.copy(), local, prefix: "{s}.{b}." }
+            for k in object_keys(tj) {
+                if k != "packet" {
+                    let v = member(tj, k) ?? Json.Null
+                    let node = try parse_type(v, sc).context("type `{s}.{b}.{k}`")
+                    types.insert("{s}.{b}.{k}", node)
+                }
+            }
+            let dispatch = member(tj, "packet") else {
+                notes.push("`{s}.{b}` has no `packet` type")
+                continue
+            }
+            let packets = try read_packets(dispatch, sc, types, s, b, mut notes).context("`{s}.{b}.packet`")
+            sections.push(Section { state: s.copy(), bound: String(b), packets })
+        }
+    }
+    return Proto { types, sections, notes }
+}
+
+/// The packets a direction's `packet` container lists: IDs and names from its `mapper`, bodies
+/// from its `switch`.
+fn read_packets(dispatch: Json, sc: Scope, types: SortedMap<String, Node>, state: String, bound: String, notes: mut List<String>) -> List<Packet> ! Error {
+    let Json.Array(parts) = dispatch else {
+        fail "not a container"
+    }
+    if parts.len() < 2 or parts[0] != Json.Str("container") {
+        fail "not a container"
+    }
+    let Json.Array(fields) = parts[1] else {
+        fail "a container without fields"
+    }
+    var ids = SortedMap<i64, String>()
+    var bodies = Map<String, Json>()
+    for f in fields {
+        let fname = (member(f, "name")?.as_str()) ?? String()
+        let t = member(f, "type") ?? Json.Null
+        let Json.Array(tx) = t else {
+            continue
+        }
+        if tx.len() < 2 {
+            continue
+        }
+        let arg = tx[1].copy()
+        if fname == "name" and tx[0] == Json.Str("mapper") {
+            if let m = member(arg, "mappings") {
+                for k in object_keys(m) {
+                    let id = parse_int(k) else {
+                        fail "packet ID `{k}` isn't a number"
+                    }
+                    let name = (member(m, k)?.as_str()) ?? String()
+                    if ids.contains(id) {
+                        notes.push("{state}.{bound}: ID {k} is listed twice")
+                    }
+                    ids.insert(id, name)
+                }
+            }
+        } else if fname == "params" and tx[0] == Json.Str("switch") {
+            if let m = member(arg, "fields") {
+                for k in object_keys(m) {
+                    bodies.insert(k.copy(), member(m, k) ?? Json.Null)
+                }
+            }
+        }
+    }
+    var packets: List<Packet> = []
+    for (id, name) in ids {
+        if name == "legacy_server_list_ping" {
+            notes.push("{state}.{bound}: `legacy_server_list_ping` (ID {id}) is the pre-Netty ping, not a framed packet; left out")
+            continue
+        }
+        if id < 0 or id > 0xffff {
+            notes.push("{state}.{bound}: packet `{name}` has ID {id}, which no packet table can index; left out")
+            continue
+        }
+        var type_key = String()
+        var body = Node { kind: Kind.Ctor, name: "container", attrs: [], kids: [] }
+        if let bj = bodies.find(name) {
+            let node = try parse_type(bj, sc).context("packet `{name}`")
+            if node.kind == Kind.Ref {
+                type_key = node.name.copy()
+            }
+            body = deref(types, node)
+            if body.kind == Kind.Ref and not types.contains(body.name) {
+                notes.push("{state}.{bound}: packet `{name}` uses `{body.name}`, which is not defined")
+            }
+        } else {
+            notes.push("{state}.{bound}: packet `{name}` has no body in the switch; read as empty")
+        }
+        packets.push(Packet { id: i32.wrap(id), name: name.copy(), type_key, body })
+    }
+    var seen = Set<String>()
+    for p in packets {
+        if seen.contains(p.name) {
+            notes.push("{state}.{bound}: packet name `{p.name}` is used by more than one ID")
+        }
+        seen.insert(p.name.copy())
+    }
+    return packets
+}
+
+/// `node`, or the definition it names when it is a plain reference, followed through further
+/// plain references.
+pub fn deref(types: SortedMap<String, Node>, node: own Node) -> Node {
+    var n = node
+    for _ in 0..32 {
+        if n.kind != Kind.Ref or not n.attrs.is_empty() {
+            return n
+        }
+        let def = types.find(n.name) else return n
+        let next = def.copy()
+        n = next
+    }
+    return n
+}
+
+/// The `Section` for a state and direction, if the version has it.
+pub fn section(p: Proto, state: String, bound: String) -> Section? {
+    for s in p.sections {
+        if s.state == state and s.bound == bound {
+            return some(s.copy())
+        }
+    }
+    return none
+}
+
+/// The part of a qualified name after its scope: `SpawnInfo` for `play.toClient.SpawnInfo`.
+pub fn simple_name(key: String) -> String {
+    if let at = key.find_last(".") {
+        return key[at + 1..]
+    }
+    return key.copy()
+}
+
+@test
+fn reads_ids_names_and_bodies() ! Error {
+    let text = #"
+    {
+      "types": {"varint": "native", "container": "native", "switch": "native", "pstring": "native",
+                "string": ["pstring", {"countType": "varint"}]},
+      "play": {
+        "toClient": {"types": {
+          "packet_keep_alive": ["container", [{"name": "keepAliveId", "type": "varint"}]],
+          "packet_chat": ["container", [{"name": "message", "type": "string"}]],
+          "packet": ["container", [
+            {"name": "name", "type": ["mapper", {"type": "varint", "mappings": {"0x02": "chat", "0x00": "keep_alive"}}]},
+            {"name": "params", "type": ["switch", {"compareTo": "name", "fields": {"keep_alive": "packet_keep_alive", "chat": "packet_chat"}}]}]]}},
+        "toServer": {"types": {"packet": ["container", [
+            {"name": "name", "type": ["mapper", {"type": "varint", "mappings": {}}]},
+            {"name": "params", "type": ["switch", {"compareTo": "name", "fields": {}}]}]]}}
+      }
+    }
+    "#
+    let p = try read_proto(try parse(String(text)))
+    assert(p.sections.len() == 2)
+    let c = section(p, "play", "toClient")!
+    assert(c.packets.len() == 2)
+    assert(c.packets[0].id == 0 and c.packets[0].name == "keep_alive")
+    assert(c.packets[1].id == 2 and c.packets[1].name == "chat")
+    assert(c.packets[1].type_key == "play.toClient.packet_chat")
+    let body = c.packets[1].body.copy()
+    assert(body.kind == Kind.Ctor and body.name == "container")
+    assert(body.kids[0].label == "message")
+    assert(body.kids[0].node.kind == Kind.Ref and body.kids[0].node.name == "string")
+    assert(p.types.contains("string"))
+}
+
+@test
+fn reads_switches_mappers_and_anonymous_fields() ! Error {
+    let text = #"
+    {
+      "types": {"i16": "native", "i8": "native", "void": "native", "container": "native", "switch": "native",
+        "slot": ["container", [{"name": "blockId", "type": "i16"},
+          {"anon": true, "type": ["switch", {"compareTo": "blockId", "fields": {"-1": "void"},
+             "default": ["container", [{"name": "itemCount", "type": "i8"}]]}]}]],
+        "kind": ["mapper", {"type": "i8", "mappings": {"0x0a": "b", "2": "a"}}]}
+    }
+    "#
+    let p = try read_proto(try parse(String(text)))
+    let slot = p.types.find("slot") else {
+        fail "no slot"
+    }
+    assert(slot.kids.len() == 2)
+    assert(slot.kids[1].label.is_empty(), "the anonymous field keeps an empty label")
+    let sw = slot.kids[1].node.copy()
+    assert(sw.name == "switch" and sw.attrs[0] == (String("compareTo"), String("blockId")))
+    assert(sw.kids[0].label == "case:-1" and sw.kids[1].label == "default")
+    let kind = p.types.find("kind") else {
+        fail "no kind"
+    }
+    assert(kind.attrs[0] == (String("map:2"), String("a")), "mapper keys are numbers in order: {kind.attrs}")
+    assert(kind.attrs[1] == (String("map:10"), String("b")))
+}
+
+@test
+fn parses_hex_and_decimal() {
+    assert(parse_int("0x1a") == some(26i64))
+    assert(parse_int("-1") == some(-1i64))
+    assert(parse_int("abc") == none)
+    assert(norm_key("0x0A") == "10")
+}
+
+@test
+fn flag_names_are_not_types() ! Error {
+    let text = #"
+    {"types": {"varint": "native", "u8": "native", "container": "native", "bitflags": "native"},
+     "play": {"toServer": {"types": {
+         "packet_input": ["container", [{"name": "flags", "type": ["bitflags", {"type": "u8", "flags": ["forward", "jump"]}]}]],
+         "packet": ["container", [
+           {"name": "name", "type": ["mapper", {"type": "varint", "mappings": {"0x00": "input"}}]},
+           {"name": "params", "type": ["switch", {"compareTo": "name", "fields": {"input": "packet_input"}}]}]]}}}}
+    "#
+    let p = try read_proto(try parse(String(text)))
+    let c = section(p, "play", "toServer")!
+    let flags = c.packets[0].body.kids[0].node.copy()
+    assert(flags.name == "bitflags" and flags.kids.len() == 1, "{flags.kids.len()} kids")
+    assert(flags.kids[0].node.kind == Kind.Native and flags.kids[0].node.name == "u8")
+    assert(flags.attrs.contains(("flags", "[\"forward\",\"jump\"]")), "{flags.attrs}")
+}

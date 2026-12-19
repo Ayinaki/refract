@@ -1,0 +1,1063 @@
+{
+  "step": "s759_760",
+  "lo": {
+    "protocol": 759,
+    "game_version": "1.19",
+    "origin": "minecraft-data",
+    "folder": "pc/1.19",
+    "data_version": "1.19",
+    "notes": [
+      "handshaking.toServer: `legacy_server_list_ping` (ID 254) is the pre-Netty ping, not a framed packet; left out"
+    ]
+  },
+  "hi": {
+    "protocol": 760,
+    "game_version": "1.19.2",
+    "origin": "minecraft-data",
+    "folder": "pc/1.19.2",
+    "data_version": "1.19.2",
+    "notes": [
+      "handshaking.toServer: `legacy_server_list_ping` (ID 254) is the pre-Netty ping, not a framed packet; left out"
+    ]
+  },
+  "status": "ok",
+  "sections": [
+    {
+      "state": "Handshake",
+      "bound": "Serverbound",
+      "lo_count": 1,
+      "hi_count": 1,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 1,
+      "moves": []
+    },
+    {
+      "state": "Handshake",
+      "bound": "Clientbound",
+      "lo_count": 0,
+      "hi_count": 0,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 0,
+      "moves": []
+    },
+    {
+      "state": "Status",
+      "bound": "Serverbound",
+      "lo_count": 2,
+      "hi_count": 2,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 2,
+      "moves": []
+    },
+    {
+      "state": "Status",
+      "bound": "Clientbound",
+      "lo_count": 2,
+      "hi_count": 2,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 2,
+      "moves": []
+    },
+    {
+      "state": "Login",
+      "bound": "Serverbound",
+      "lo_count": 3,
+      "hi_count": 3,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [
+        {
+          "name": "login_start",
+          "lo_id": 0,
+          "hi_id": 0,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            " username: string",
+            " signature: option",
+            " signature?.timestamp: i64",
+            " signature?.publicKey: buffer[varint]",
+            " signature?.signature: buffer[varint]",
+            "+playerUUID: option of UUID"
+          ]
+        }
+      ],
+      "unchanged": 2,
+      "moves": []
+    },
+    {
+      "state": "Login",
+      "bound": "Clientbound",
+      "lo_count": 5,
+      "hi_count": 5,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 5,
+      "moves": []
+    },
+    {
+      "state": "Play",
+      "bound": "Serverbound",
+      "lo_count": 50,
+      "hi_count": 51,
+      "added": [
+        {
+          "name": "message_acknowledgement",
+          "id": 3
+        }
+      ],
+      "removed": [],
+      "renames": [],
+      "id_changes": [
+        {
+          "name": "chat_command",
+          "lo_id": 3,
+          "hi_id": 4
+        },
+        {
+          "name": "chat_message",
+          "lo_id": 4,
+          "hi_id": 5
+        },
+        {
+          "name": "chat_preview",
+          "lo_id": 5,
+          "hi_id": 6
+        },
+        {
+          "name": "client_command",
+          "lo_id": 6,
+          "hi_id": 7
+        },
+        {
+          "name": "settings",
+          "lo_id": 7,
+          "hi_id": 8
+        },
+        {
+          "name": "tab_complete",
+          "lo_id": 8,
+          "hi_id": 9
+        },
+        {
+          "name": "enchant_item",
+          "lo_id": 9,
+          "hi_id": 10
+        },
+        {
+          "name": "window_click",
+          "lo_id": 10,
+          "hi_id": 11
+        },
+        {
+          "name": "close_window",
+          "lo_id": 11,
+          "hi_id": 12
+        },
+        {
+          "name": "custom_payload",
+          "lo_id": 12,
+          "hi_id": 13
+        },
+        {
+          "name": "edit_book",
+          "lo_id": 13,
+          "hi_id": 14
+        },
+        {
+          "name": "query_entity_nbt",
+          "lo_id": 14,
+          "hi_id": 15
+        },
+        {
+          "name": "use_entity",
+          "lo_id": 15,
+          "hi_id": 16
+        },
+        {
+          "name": "generate_structure",
+          "lo_id": 16,
+          "hi_id": 17
+        },
+        {
+          "name": "keep_alive",
+          "lo_id": 17,
+          "hi_id": 18
+        },
+        {
+          "name": "lock_difficulty",
+          "lo_id": 18,
+          "hi_id": 19
+        },
+        {
+          "name": "position",
+          "lo_id": 19,
+          "hi_id": 20
+        },
+        {
+          "name": "position_look",
+          "lo_id": 20,
+          "hi_id": 21
+        },
+        {
+          "name": "look",
+          "lo_id": 21,
+          "hi_id": 22
+        },
+        {
+          "name": "flying",
+          "lo_id": 22,
+          "hi_id": 23
+        },
+        {
+          "name": "vehicle_move",
+          "lo_id": 23,
+          "hi_id": 24
+        },
+        {
+          "name": "steer_boat",
+          "lo_id": 24,
+          "hi_id": 25
+        },
+        {
+          "name": "pick_item",
+          "lo_id": 25,
+          "hi_id": 26
+        },
+        {
+          "name": "craft_recipe_request",
+          "lo_id": 26,
+          "hi_id": 27
+        },
+        {
+          "name": "abilities",
+          "lo_id": 27,
+          "hi_id": 28
+        },
+        {
+          "name": "block_dig",
+          "lo_id": 28,
+          "hi_id": 29
+        },
+        {
+          "name": "entity_action",
+          "lo_id": 29,
+          "hi_id": 30
+        },
+        {
+          "name": "steer_vehicle",
+          "lo_id": 30,
+          "hi_id": 31
+        },
+        {
+          "name": "pong",
+          "lo_id": 31,
+          "hi_id": 32
+        },
+        {
+          "name": "recipe_book",
+          "lo_id": 32,
+          "hi_id": 33
+        },
+        {
+          "name": "displayed_recipe",
+          "lo_id": 33,
+          "hi_id": 34
+        },
+        {
+          "name": "name_item",
+          "lo_id": 34,
+          "hi_id": 35
+        },
+        {
+          "name": "resource_pack_receive",
+          "lo_id": 35,
+          "hi_id": 36
+        },
+        {
+          "name": "advancement_tab",
+          "lo_id": 36,
+          "hi_id": 37
+        },
+        {
+          "name": "select_trade",
+          "lo_id": 37,
+          "hi_id": 38
+        },
+        {
+          "name": "set_beacon_effect",
+          "lo_id": 38,
+          "hi_id": 39
+        },
+        {
+          "name": "held_item_slot",
+          "lo_id": 39,
+          "hi_id": 40
+        },
+        {
+          "name": "update_command_block",
+          "lo_id": 40,
+          "hi_id": 41
+        },
+        {
+          "name": "update_command_block_minecart",
+          "lo_id": 41,
+          "hi_id": 42
+        },
+        {
+          "name": "set_creative_slot",
+          "lo_id": 42,
+          "hi_id": 43
+        },
+        {
+          "name": "update_jigsaw_block",
+          "lo_id": 43,
+          "hi_id": 44
+        },
+        {
+          "name": "update_structure_block",
+          "lo_id": 44,
+          "hi_id": 45
+        },
+        {
+          "name": "update_sign",
+          "lo_id": 45,
+          "hi_id": 46
+        },
+        {
+          "name": "arm_animation",
+          "lo_id": 46,
+          "hi_id": 47
+        },
+        {
+          "name": "spectate",
+          "lo_id": 47,
+          "hi_id": 48
+        },
+        {
+          "name": "block_place",
+          "lo_id": 48,
+          "hi_id": 49
+        },
+        {
+          "name": "use_item",
+          "lo_id": 49,
+          "hi_id": 50
+        }
+      ],
+      "changed": [
+        {
+          "name": "chat_command",
+          "lo_id": 3,
+          "hi_id": 4,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            " command: string",
+            " timestamp: i64",
+            " salt: i64",
+            " argumentSignatures: array[varint]",
+            " argumentSignatures[].argumentName: string",
+            " argumentSignatures[].signature: buffer[varint]",
+            " signedPreview: bool",
+            "+previousMessages: previousMessages",
+            "+lastRejectedMessage: option",
+            "+lastRejectedMessage?.sender: UUID",
+            "+lastRejectedMessage?.signature: buffer[varint]"
+          ]
+        },
+        {
+          "name": "chat_message",
+          "lo_id": 4,
+          "hi_id": 5,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            " message: string",
+            " timestamp: i64",
+            " salt: i64",
+            " signature: buffer[varint]",
+            " signedPreview: bool",
+            "+previousMessages: previousMessages",
+            "+lastRejectedMessage: option",
+            "+lastRejectedMessage?.sender: UUID",
+            "+lastRejectedMessage?.signature: buffer[varint]"
+          ]
+        }
+      ],
+      "unchanged": 48,
+      "moves": []
+    },
+    {
+      "state": "Play",
+      "bound": "Clientbound",
+      "lo_count": 105,
+      "hi_count": 108,
+      "added": [
+        {
+          "name": "chat_suggestions",
+          "id": 21
+        },
+        {
+          "name": "hide_message",
+          "id": 24
+        },
+        {
+          "name": "message_header",
+          "id": 50
+        }
+      ],
+      "removed": [],
+      "renames": [],
+      "id_changes": [
+        {
+          "name": "custom_payload",
+          "lo_id": 21,
+          "hi_id": 22
+        },
+        {
+          "name": "named_sound_effect",
+          "lo_id": 22,
+          "hi_id": 23
+        },
+        {
+          "name": "kick_disconnect",
+          "lo_id": 23,
+          "hi_id": 25
+        },
+        {
+          "name": "entity_status",
+          "lo_id": 24,
+          "hi_id": 26
+        },
+        {
+          "name": "explosion",
+          "lo_id": 25,
+          "hi_id": 27
+        },
+        {
+          "name": "unload_chunk",
+          "lo_id": 26,
+          "hi_id": 28
+        },
+        {
+          "name": "game_state_change",
+          "lo_id": 27,
+          "hi_id": 29
+        },
+        {
+          "name": "open_horse_window",
+          "lo_id": 28,
+          "hi_id": 30
+        },
+        {
+          "name": "initialize_world_border",
+          "lo_id": 29,
+          "hi_id": 31
+        },
+        {
+          "name": "keep_alive",
+          "lo_id": 30,
+          "hi_id": 32
+        },
+        {
+          "name": "map_chunk",
+          "lo_id": 31,
+          "hi_id": 33
+        },
+        {
+          "name": "world_event",
+          "lo_id": 32,
+          "hi_id": 34
+        },
+        {
+          "name": "world_particles",
+          "lo_id": 33,
+          "hi_id": 35
+        },
+        {
+          "name": "update_light",
+          "lo_id": 34,
+          "hi_id": 36
+        },
+        {
+          "name": "login",
+          "lo_id": 35,
+          "hi_id": 37
+        },
+        {
+          "name": "map",
+          "lo_id": 36,
+          "hi_id": 38
+        },
+        {
+          "name": "trade_list",
+          "lo_id": 37,
+          "hi_id": 39
+        },
+        {
+          "name": "rel_entity_move",
+          "lo_id": 38,
+          "hi_id": 40
+        },
+        {
+          "name": "entity_move_look",
+          "lo_id": 39,
+          "hi_id": 41
+        },
+        {
+          "name": "entity_look",
+          "lo_id": 40,
+          "hi_id": 42
+        },
+        {
+          "name": "vehicle_move",
+          "lo_id": 41,
+          "hi_id": 43
+        },
+        {
+          "name": "open_book",
+          "lo_id": 42,
+          "hi_id": 44
+        },
+        {
+          "name": "open_window",
+          "lo_id": 43,
+          "hi_id": 45
+        },
+        {
+          "name": "open_sign_entity",
+          "lo_id": 44,
+          "hi_id": 46
+        },
+        {
+          "name": "ping",
+          "lo_id": 45,
+          "hi_id": 47
+        },
+        {
+          "name": "craft_recipe_response",
+          "lo_id": 46,
+          "hi_id": 48
+        },
+        {
+          "name": "abilities",
+          "lo_id": 47,
+          "hi_id": 49
+        },
+        {
+          "name": "player_chat",
+          "lo_id": 48,
+          "hi_id": 51
+        },
+        {
+          "name": "end_combat_event",
+          "lo_id": 49,
+          "hi_id": 52
+        },
+        {
+          "name": "enter_combat_event",
+          "lo_id": 50,
+          "hi_id": 53
+        },
+        {
+          "name": "death_combat_event",
+          "lo_id": 51,
+          "hi_id": 54
+        },
+        {
+          "name": "player_info",
+          "lo_id": 52,
+          "hi_id": 55
+        },
+        {
+          "name": "face_player",
+          "lo_id": 53,
+          "hi_id": 56
+        },
+        {
+          "name": "position",
+          "lo_id": 54,
+          "hi_id": 57
+        },
+        {
+          "name": "unlock_recipes",
+          "lo_id": 55,
+          "hi_id": 58
+        },
+        {
+          "name": "entity_destroy",
+          "lo_id": 56,
+          "hi_id": 59
+        },
+        {
+          "name": "remove_entity_effect",
+          "lo_id": 57,
+          "hi_id": 60
+        },
+        {
+          "name": "resource_pack_send",
+          "lo_id": 58,
+          "hi_id": 61
+        },
+        {
+          "name": "respawn",
+          "lo_id": 59,
+          "hi_id": 62
+        },
+        {
+          "name": "entity_head_rotation",
+          "lo_id": 60,
+          "hi_id": 63
+        },
+        {
+          "name": "multi_block_change",
+          "lo_id": 61,
+          "hi_id": 64
+        },
+        {
+          "name": "select_advancement_tab",
+          "lo_id": 62,
+          "hi_id": 65
+        },
+        {
+          "name": "server_data",
+          "lo_id": 63,
+          "hi_id": 66
+        },
+        {
+          "name": "action_bar",
+          "lo_id": 64,
+          "hi_id": 67
+        },
+        {
+          "name": "world_border_center",
+          "lo_id": 65,
+          "hi_id": 68
+        },
+        {
+          "name": "world_border_lerp_size",
+          "lo_id": 66,
+          "hi_id": 69
+        },
+        {
+          "name": "world_border_size",
+          "lo_id": 67,
+          "hi_id": 70
+        },
+        {
+          "name": "world_border_warning_delay",
+          "lo_id": 68,
+          "hi_id": 71
+        },
+        {
+          "name": "world_border_warning_reach",
+          "lo_id": 69,
+          "hi_id": 72
+        },
+        {
+          "name": "camera",
+          "lo_id": 70,
+          "hi_id": 73
+        },
+        {
+          "name": "held_item_slot",
+          "lo_id": 71,
+          "hi_id": 74
+        },
+        {
+          "name": "update_view_position",
+          "lo_id": 72,
+          "hi_id": 75
+        },
+        {
+          "name": "update_view_distance",
+          "lo_id": 73,
+          "hi_id": 76
+        },
+        {
+          "name": "spawn_position",
+          "lo_id": 74,
+          "hi_id": 77
+        },
+        {
+          "name": "should_display_chat_preview",
+          "lo_id": 75,
+          "hi_id": 78
+        },
+        {
+          "name": "scoreboard_display_objective",
+          "lo_id": 76,
+          "hi_id": 79
+        },
+        {
+          "name": "entity_metadata",
+          "lo_id": 77,
+          "hi_id": 80
+        },
+        {
+          "name": "attach_entity",
+          "lo_id": 78,
+          "hi_id": 81
+        },
+        {
+          "name": "entity_velocity",
+          "lo_id": 79,
+          "hi_id": 82
+        },
+        {
+          "name": "entity_equipment",
+          "lo_id": 80,
+          "hi_id": 83
+        },
+        {
+          "name": "experience",
+          "lo_id": 81,
+          "hi_id": 84
+        },
+        {
+          "name": "update_health",
+          "lo_id": 82,
+          "hi_id": 85
+        },
+        {
+          "name": "scoreboard_objective",
+          "lo_id": 83,
+          "hi_id": 86
+        },
+        {
+          "name": "set_passengers",
+          "lo_id": 84,
+          "hi_id": 87
+        },
+        {
+          "name": "teams",
+          "lo_id": 85,
+          "hi_id": 88
+        },
+        {
+          "name": "scoreboard_score",
+          "lo_id": 86,
+          "hi_id": 89
+        },
+        {
+          "name": "simulation_distance",
+          "lo_id": 87,
+          "hi_id": 90
+        },
+        {
+          "name": "set_title_subtitle",
+          "lo_id": 88,
+          "hi_id": 91
+        },
+        {
+          "name": "update_time",
+          "lo_id": 89,
+          "hi_id": 92
+        },
+        {
+          "name": "set_title_text",
+          "lo_id": 90,
+          "hi_id": 93
+        },
+        {
+          "name": "set_title_time",
+          "lo_id": 91,
+          "hi_id": 94
+        },
+        {
+          "name": "entity_sound_effect",
+          "lo_id": 92,
+          "hi_id": 95
+        },
+        {
+          "name": "sound_effect",
+          "lo_id": 93,
+          "hi_id": 96
+        },
+        {
+          "name": "stop_sound",
+          "lo_id": 94,
+          "hi_id": 97
+        },
+        {
+          "name": "system_chat",
+          "lo_id": 95,
+          "hi_id": 98
+        },
+        {
+          "name": "playerlist_header",
+          "lo_id": 96,
+          "hi_id": 99
+        },
+        {
+          "name": "nbt_query_response",
+          "lo_id": 97,
+          "hi_id": 100
+        },
+        {
+          "name": "collect",
+          "lo_id": 98,
+          "hi_id": 101
+        },
+        {
+          "name": "entity_teleport",
+          "lo_id": 99,
+          "hi_id": 102
+        },
+        {
+          "name": "advancements",
+          "lo_id": 100,
+          "hi_id": 103
+        },
+        {
+          "name": "entity_update_attributes",
+          "lo_id": 101,
+          "hi_id": 104
+        },
+        {
+          "name": "entity_effect",
+          "lo_id": 102,
+          "hi_id": 105
+        },
+        {
+          "name": "declare_recipes",
+          "lo_id": 103,
+          "hi_id": 106
+        },
+        {
+          "name": "tags",
+          "lo_id": 104,
+          "hi_id": 107
+        }
+      ],
+      "changed": [
+        {
+          "name": "trade_list",
+          "lo_id": 37,
+          "hi_id": 39,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            " windowId: varint",
+            "-trades: array[u8]",
+            "+trades: array[varint]",
+            " trades[].inputItem1: slot",
+            " trades[].outputItem: slot",
+            " trades[].inputItem2: slot",
+            " trades[].tradeDisabled: bool",
+            " trades[].nbTradeUses: i32",
+            " trades[].maximumNbTradeUses: i32",
+            " trades[].xp: i32",
+            " trades[].specialPrice: i32",
+            " trades[].priceMultiplier: f32",
+            " trades[].demand: i32",
+            " villagerLevel: varint",
+            " experience: varint",
+            " isRegularVillager: bool",
+            " canRestock: bool"
+          ]
+        },
+        {
+          "name": "player_chat",
+          "lo_id": 48,
+          "hi_id": 51,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            "-signedChatContent: string",
+            "-unsignedChatContent: option of string",
+            "-type: varint",
+            "+previousSignature: option",
+            "+previousSignature?: buffer[varint]",
+            " senderUuid: UUID",
+            "-senderName: string",
+            "-senderTeam: option of string",
+            "+signature: buffer[varint]",
+            "+plainMessage: string",
+            "+formattedMessage: option of string",
+            " timestamp: i64",
+            " salt: i64",
+            "-signature: buffer[varint]",
+            "+previousMessages: previousMessages",
+            "+unsignedChatContent: option of string",
+            "+filterType: varint",
+            "+filterTypeMask: switch on filterType",
+            "+filterTypeMask<2>: array[varint] of i64",
+            "+filterTypeMask<default>: void",
+            "+type: varint",
+            "+networkName: string",
+            "+networkTargetName: option of string"
+          ]
+        },
+        {
+          "name": "respawn",
+          "lo_id": 59,
+          "hi_id": 62,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            " dimension: string",
+            " worldName: string",
+            " hashedSeed: i64",
+            "-gamemode: u8",
+            "+gamemode: i8",
+            " previousGamemode: u8",
+            " isDebug: bool",
+            " isFlat: bool",
+            " copyMetadata: bool",
+            " death: option",
+            " death?.dimensionName: string",
+            " death?.location: position"
+          ]
+        },
+        {
+          "name": "multi_block_change",
+          "lo_id": 61,
+          "hi_id": 64,
+          "kind": "names_only",
+          "via": [],
+          "diff": [
+            " chunkCoordinates: bitfield",
+            " chunkCoordinates.x: i22 bits",
+            " chunkCoordinates.z: i22 bits",
+            " chunkCoordinates.y: i20 bits",
+            "-notTrustEdges: bool",
+            "+suppressLightUpdates: bool",
+            " records: array[varint] of varint"
+          ]
+        },
+        {
+          "name": "server_data",
+          "lo_id": 63,
+          "hi_id": 66,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            " motd: option of string",
+            " icon: option of string",
+            " previewsChat: bool",
+            "+enforcesSecureChat: bool"
+          ]
+        },
+        {
+          "name": "entity_metadata",
+          "lo_id": 77,
+          "hi_id": 80,
+          "kind": "shared_types",
+          "via": [
+            "entityMetadata"
+          ],
+          "diff": [
+            " entityId: varint",
+            "!metadata: entityMetadata    (entityMetadata changed)"
+          ]
+        },
+        {
+          "name": "system_chat",
+          "lo_id": 95,
+          "hi_id": 98,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            " content: string",
+            "-type: varint",
+            "+isActionBar: bool"
+          ]
+        }
+      ],
+      "unchanged": 98,
+      "moves": []
+    }
+  ],
+  "types": [
+    {
+      "name": "entityMetadata",
+      "status": "changed",
+      "kind": "shared_types",
+      "via": [
+        "entityMetadataItem"
+      ],
+      "diff": [
+        " (value): entityMetadataLoop(endVal: 255)",
+        " (value)[].key: u8",
+        " (value)[].type: varint",
+        "!(value)[].value: entityMetadataItem(compareTo: type)    (entityMetadataItem changed)"
+      ],
+      "affected": [
+        "play.toClient.entity_metadata"
+      ]
+    },
+    {
+      "name": "entityMetadataItem",
+      "status": "changed",
+      "kind": "fields",
+      "via": [],
+      "diff": [
+        " (value): switch on $compareTo",
+        " (value)<0>: i8",
+        " (value)<1>: varint",
+        " (value)<2>: f32",
+        " (value)<3>: string",
+        " (value)<4>: string",
+        " (value)<5>: option of string",
+        " (value)<6>: slot",
+        " (value)<7>: bool",
+        " (value)<8>.pitch: f32",
+        " (value)<8>.yaw: f32",
+        " (value)<8>.roll: f32",
+        " (value)<9>: position",
+        " (value)<10>: option of position",
+        " (value)<11>: varint",
+        " (value)<12>: option of UUID",
+        " (value)<13>: varint",
+        " (value)<14>: nbt",
+        " (value)<15>: particle",
+        " (value)<16>.villagerType: varint",
+        " (value)<16>.villagerProfession: varint",
+        " (value)<16>.level: varint",
+        " (value)<17>: optvarint",
+        " (value)<18>: varint",
+        "+(value)<19>: varint",
+        "+(value)<20>: varint",
+        "+(value)<21>: option of string",
+        "+(value)<22>: varint"
+      ],
+      "affected": [
+        "play.toClient.entity_metadata"
+      ]
+    },
+    {
+      "name": "previousMessages",
+      "status": "added",
+      "same_wire_as": [],
+      "affected": [
+        "play.toServer.message_acknowledgement",
+        "play.toServer.chat_command",
+        "play.toServer.chat_message",
+        "play.toClient.player_chat"
+      ]
+    }
+  ]
+}

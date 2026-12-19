@@ -1,0 +1,134 @@
+{
+  "step": "s751_753",
+  "lo": {
+    "protocol": 751,
+    "game_version": "1.16.2",
+    "origin": "minecraft-data",
+    "folder": "pc/1.16.2",
+    "data_version": "1.16.2",
+    "notes": [
+      "minecraft-data has no protocol.json of its own for this protocol: `pc/1.16.2` is shared with protocol 753, 754, so any difference between them is invisible here",
+      "handshaking.toServer: `legacy_server_list_ping` (ID 254) is the pre-Netty ping, not a framed packet; left out"
+    ]
+  },
+  "hi": {
+    "protocol": 753,
+    "game_version": "1.16.3",
+    "origin": "minecraft-data",
+    "folder": "pc/1.16.2",
+    "data_version": "1.16.3",
+    "notes": [
+      "the data folder `pc/1.16.2`, which `dataPaths.json` gives for `1.16.3`, says in its version.json that it is protocol 751, not 753",
+      "minecraft-data has no protocol.json of its own for this protocol: `pc/1.16.2` is shared with protocol 751, 754, so any difference between them is invisible here",
+      "handshaking.toServer: `legacy_server_list_ping` (ID 254) is the pre-Netty ping, not a framed packet; left out"
+    ]
+  },
+  "status": "ok",
+  "sections": [
+    {
+      "state": "Handshake",
+      "bound": "Serverbound",
+      "lo_count": 1,
+      "hi_count": 1,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 1,
+      "moves": []
+    },
+    {
+      "state": "Handshake",
+      "bound": "Clientbound",
+      "lo_count": 0,
+      "hi_count": 0,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 0,
+      "moves": []
+    },
+    {
+      "state": "Status",
+      "bound": "Serverbound",
+      "lo_count": 2,
+      "hi_count": 2,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 2,
+      "moves": []
+    },
+    {
+      "state": "Status",
+      "bound": "Clientbound",
+      "lo_count": 2,
+      "hi_count": 2,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 2,
+      "moves": []
+    },
+    {
+      "state": "Login",
+      "bound": "Serverbound",
+      "lo_count": 3,
+      "hi_count": 3,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 3,
+      "moves": []
+    },
+    {
+      "state": "Login",
+      "bound": "Clientbound",
+      "lo_count": 5,
+      "hi_count": 5,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 5,
+      "moves": []
+    },
+    {
+      "state": "Play",
+      "bound": "Serverbound",
+      "lo_count": 48,
+      "hi_count": 48,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 48,
+      "moves": []
+    },
+    {
+      "state": "Play",
+      "bound": "Clientbound",
+      "lo_count": 92,
+      "hi_count": 92,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 92,
+      "moves": []
+    }
+  ],
+  "types": []
+}

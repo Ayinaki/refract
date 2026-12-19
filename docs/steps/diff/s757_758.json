@@ -1,0 +1,159 @@
+{
+  "step": "s757_758",
+  "lo": {
+    "protocol": 757,
+    "game_version": "1.18.1",
+    "origin": "minecraft-data",
+    "folder": "pc/1.18",
+    "data_version": "1.18.1",
+    "notes": [
+      "handshaking.toServer: `legacy_server_list_ping` (ID 254) is the pre-Netty ping, not a framed packet; left out"
+    ]
+  },
+  "hi": {
+    "protocol": 758,
+    "game_version": "1.18.2",
+    "origin": "minecraft-data",
+    "folder": "pc/1.18.2",
+    "data_version": "1.18.2",
+    "notes": [
+      "handshaking.toServer: `legacy_server_list_ping` (ID 254) is the pre-Netty ping, not a framed packet; left out"
+    ]
+  },
+  "status": "ok",
+  "sections": [
+    {
+      "state": "Handshake",
+      "bound": "Serverbound",
+      "lo_count": 1,
+      "hi_count": 1,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 1,
+      "moves": []
+    },
+    {
+      "state": "Handshake",
+      "bound": "Clientbound",
+      "lo_count": 0,
+      "hi_count": 0,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 0,
+      "moves": []
+    },
+    {
+      "state": "Status",
+      "bound": "Serverbound",
+      "lo_count": 2,
+      "hi_count": 2,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 2,
+      "moves": []
+    },
+    {
+      "state": "Status",
+      "bound": "Clientbound",
+      "lo_count": 2,
+      "hi_count": 2,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 2,
+      "moves": []
+    },
+    {
+      "state": "Login",
+      "bound": "Serverbound",
+      "lo_count": 3,
+      "hi_count": 3,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 3,
+      "moves": []
+    },
+    {
+      "state": "Login",
+      "bound": "Clientbound",
+      "lo_count": 5,
+      "hi_count": 5,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 5,
+      "moves": []
+    },
+    {
+      "state": "Play",
+      "bound": "Serverbound",
+      "lo_count": 48,
+      "hi_count": 48,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 48,
+      "moves": []
+    },
+    {
+      "state": "Play",
+      "bound": "Clientbound",
+      "lo_count": 104,
+      "hi_count": 104,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [
+        {
+          "name": "remove_entity_effect",
+          "lo_id": 59,
+          "hi_id": 59,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            " entityId: varint",
+            "-effectId: i8",
+            "+effectId: varint"
+          ]
+        },
+        {
+          "name": "entity_effect",
+          "lo_id": 101,
+          "hi_id": 101,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            " entityId: varint",
+            "-effectId: i8",
+            "+effectId: varint",
+            " amplifier: i8",
+            " duration: varint",
+            " hideParticles: i8"
+          ]
+        }
+      ],
+      "unchanged": 102,
+      "moves": []
+    }
+  ],
+  "types": []
+}

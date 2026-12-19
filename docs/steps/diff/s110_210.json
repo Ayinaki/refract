@@ -1,0 +1,178 @@
+{
+  "step": "s110_210",
+  "lo": {
+    "protocol": 110,
+    "game_version": "1.9.4",
+    "origin": "minecraft-data",
+    "folder": "pc/1.9.4",
+    "data_version": "1.9.4",
+    "notes": [
+      "handshaking.toServer: `legacy_server_list_ping` (ID 254) is the pre-Netty ping, not a framed packet; left out"
+    ]
+  },
+  "hi": {
+    "protocol": 210,
+    "game_version": "1.10.2",
+    "origin": "minecraft-data",
+    "folder": "pc/1.10",
+    "data_version": "1.10.2",
+    "notes": [
+      "handshaking.toServer: `legacy_server_list_ping` (ID 254) is the pre-Netty ping, not a framed packet; left out"
+    ]
+  },
+  "status": "ok",
+  "sections": [
+    {
+      "state": "Handshake",
+      "bound": "Serverbound",
+      "lo_count": 1,
+      "hi_count": 1,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 1,
+      "moves": []
+    },
+    {
+      "state": "Handshake",
+      "bound": "Clientbound",
+      "lo_count": 0,
+      "hi_count": 0,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 0,
+      "moves": []
+    },
+    {
+      "state": "Status",
+      "bound": "Serverbound",
+      "lo_count": 2,
+      "hi_count": 2,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 2,
+      "moves": []
+    },
+    {
+      "state": "Status",
+      "bound": "Clientbound",
+      "lo_count": 2,
+      "hi_count": 2,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 2,
+      "moves": []
+    },
+    {
+      "state": "Login",
+      "bound": "Serverbound",
+      "lo_count": 2,
+      "hi_count": 2,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 2,
+      "moves": []
+    },
+    {
+      "state": "Login",
+      "bound": "Clientbound",
+      "lo_count": 4,
+      "hi_count": 4,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 4,
+      "moves": []
+    },
+    {
+      "state": "Play",
+      "bound": "Serverbound",
+      "lo_count": 30,
+      "hi_count": 30,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [
+        {
+          "name": "resource_pack_receive",
+          "lo_id": 22,
+          "hi_id": 22,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            "-hash: string",
+            " result: varint"
+          ]
+        }
+      ],
+      "unchanged": 29,
+      "moves": []
+    },
+    {
+      "state": "Play",
+      "bound": "Clientbound",
+      "lo_count": 76,
+      "hi_count": 76,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [
+        {
+          "name": "named_sound_effect",
+          "lo_id": 25,
+          "hi_id": 25,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            " soundName: string",
+            " soundCategory: varint",
+            " x: i32",
+            " y: i32",
+            " z: i32",
+            " volume: f32",
+            "-pitch: u8",
+            "+pitch: f32"
+          ]
+        },
+        {
+          "name": "sound_effect",
+          "lo_id": 70,
+          "hi_id": 70,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            " soundId: varint",
+            " soundCategory: varint",
+            " x: i32",
+            " y: i32",
+            " z: i32",
+            " volume: f32",
+            "-pitch: u8",
+            "+pitch: f32"
+          ]
+        }
+      ],
+      "unchanged": 74,
+      "moves": []
+    }
+  ],
+  "types": []
+}

@@ -1,0 +1,537 @@
+{
+  "step": "s762_763",
+  "lo": {
+    "protocol": 762,
+    "game_version": "1.19.4",
+    "origin": "minecraft-data",
+    "folder": "pc/1.19.4",
+    "data_version": "1.19.4",
+    "notes": [
+      "handshaking.toServer: `legacy_server_list_ping` (ID 254) is the pre-Netty ping, not a framed packet; left out"
+    ]
+  },
+  "hi": {
+    "protocol": 763,
+    "game_version": "1.20.1",
+    "origin": "minecraft-data",
+    "folder": "pc/1.20",
+    "data_version": "1.20.1",
+    "notes": [
+      "handshaking.toServer: `legacy_server_list_ping` (ID 254) is the pre-Netty ping, not a framed packet; left out"
+    ]
+  },
+  "status": "ok",
+  "sections": [
+    {
+      "state": "Handshake",
+      "bound": "Serverbound",
+      "lo_count": 1,
+      "hi_count": 1,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 1,
+      "moves": []
+    },
+    {
+      "state": "Handshake",
+      "bound": "Clientbound",
+      "lo_count": 0,
+      "hi_count": 0,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 0,
+      "moves": []
+    },
+    {
+      "state": "Status",
+      "bound": "Serverbound",
+      "lo_count": 2,
+      "hi_count": 2,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 2,
+      "moves": []
+    },
+    {
+      "state": "Status",
+      "bound": "Clientbound",
+      "lo_count": 2,
+      "hi_count": 2,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 2,
+      "moves": []
+    },
+    {
+      "state": "Login",
+      "bound": "Serverbound",
+      "lo_count": 3,
+      "hi_count": 3,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 3,
+      "moves": []
+    },
+    {
+      "state": "Login",
+      "bound": "Clientbound",
+      "lo_count": 5,
+      "hi_count": 5,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 5,
+      "moves": []
+    },
+    {
+      "state": "Play",
+      "bound": "Serverbound",
+      "lo_count": 51,
+      "hi_count": 51,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [
+        {
+          "name": "update_sign",
+          "lo_id": 46,
+          "hi_id": 46,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            " location: position",
+            "+isFrontText: bool",
+            " text1: string",
+            " text2: string",
+            " text3: string",
+            " text4: string"
+          ]
+        }
+      ],
+      "unchanged": 50,
+      "moves": []
+    },
+    {
+      "state": "Play",
+      "bound": "Clientbound",
+      "lo_count": 111,
+      "hi_count": 111,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [
+        {
+          "name": "map_chunk",
+          "lo_id": 36,
+          "hi_id": 36,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            " x: i32",
+            " z: i32",
+            " heightmaps: nbt",
+            " chunkData: buffer[varint]",
+            " blockEntities: array[varint] of chunkBlockEntity",
+            "-trustEdges: bool",
+            " skyLightMask: array[varint] of i64",
+            " blockLightMask: array[varint] of i64",
+            " emptySkyLightMask: array[varint] of i64",
+            " emptyBlockLightMask: array[varint] of i64",
+            " skyLight: array[varint]",
+            " skyLight[]: array[varint] of u8",
+            " blockLight: array[varint]",
+            " blockLight[]: array[varint] of u8"
+          ]
+        },
+        {
+          "name": "world_particles",
+          "lo_id": 38,
+          "hi_id": 38,
+          "kind": "shared_types",
+          "via": [
+            "particleData"
+          ],
+          "diff": [
+            " particleId: varint",
+            " longDistance: bool",
+            " x: f64",
+            " y: f64",
+            " z: f64",
+            " offsetX: f32",
+            " offsetY: f32",
+            " offsetZ: f32",
+            " particleData: f32",
+            " particles: i32",
+            "!data: particleData(compareTo: particleId)    (particleData changed)"
+          ]
+        },
+        {
+          "name": "update_light",
+          "lo_id": 39,
+          "hi_id": 39,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            " chunkX: varint",
+            " chunkZ: varint",
+            "-trustEdges: bool",
+            " skyLightMask: array[varint] of i64",
+            " blockLightMask: array[varint] of i64",
+            " emptySkyLightMask: array[varint] of i64",
+            " emptyBlockLightMask: array[varint] of i64",
+            " skyLight: array[varint]",
+            " skyLight[]: array[varint] of u8",
+            " blockLight: array[varint]",
+            " blockLight[]: array[varint] of u8"
+          ]
+        },
+        {
+          "name": "login",
+          "lo_id": 40,
+          "hi_id": 40,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            " entityId: i32",
+            " isHardcore: bool",
+            " gameMode: u8",
+            " previousGameMode: i8",
+            " worldNames: array[varint] of string",
+            " dimensionCodec: nbt",
+            " worldType: string",
+            " worldName: string",
+            " hashedSeed: i64",
+            " maxPlayers: varint",
+            " viewDistance: varint",
+            " simulationDistance: varint",
+            " reducedDebugInfo: bool",
+            " enableRespawnScreen: bool",
+            " isDebug: bool",
+            " isFlat: bool",
+            " death: option",
+            " death?.dimensionName: string",
+            " death?.location: position",
+            "+portalCooldown: varint"
+          ]
+        },
+        {
+          "name": "open_sign_entity",
+          "lo_id": 49,
+          "hi_id": 49,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            " location: position",
+            "+isFrontText: bool"
+          ]
+        },
+        {
+          "name": "end_combat_event",
+          "lo_id": 54,
+          "hi_id": 54,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            " duration: varint",
+            "-entityId: i32"
+          ]
+        },
+        {
+          "name": "death_combat_event",
+          "lo_id": 56,
+          "hi_id": 56,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            " playerId: varint",
+            "-entityId: i32",
+            " message: string"
+          ]
+        },
+        {
+          "name": "respawn",
+          "lo_id": 65,
+          "hi_id": 65,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            " dimension: string",
+            " worldName: string",
+            " hashedSeed: i64",
+            " gamemode: i8",
+            " previousGamemode: u8",
+            " isDebug: bool",
+            " isFlat: bool",
+            " copyMetadata: bool",
+            " death: option",
+            " death?.dimensionName: string",
+            " death?.location: position",
+            "+portalCooldown: varint"
+          ]
+        },
+        {
+          "name": "multi_block_change",
+          "lo_id": 67,
+          "hi_id": 67,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            " chunkCoordinates: bitfield",
+            " chunkCoordinates.x: i22 bits",
+            " chunkCoordinates.z: i22 bits",
+            " chunkCoordinates.y: i20 bits",
+            "-suppressLightUpdates: bool",
+            " records: array[varint] of varint"
+          ]
+        },
+        {
+          "name": "entity_metadata",
+          "lo_id": 82,
+          "hi_id": 82,
+          "kind": "shared_types",
+          "via": [
+            "entityMetadata"
+          ],
+          "diff": [
+            " entityId: varint",
+            "!metadata: entityMetadata    (entityMetadata changed)"
+          ]
+        },
+        {
+          "name": "advancements",
+          "lo_id": 105,
+          "hi_id": 105,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            " reset: bool",
+            " advancementMapping: array[varint]",
+            " advancementMapping[].key: string",
+            " advancementMapping[].value.parentId: option of string",
+            " advancementMapping[].value.displayData: option",
+            " advancementMapping[].value.displayData?.title: string",
+            " advancementMapping[].value.displayData?.description: string",
+            " advancementMapping[].value.displayData?.icon: slot",
+            " advancementMapping[].value.displayData?.frameType: varint",
+            " advancementMapping[].value.displayData?.flags: bitfield",
+            " advancementMapping[].value.displayData?.flags._unused: u29 bits",
+            " advancementMapping[].value.displayData?.flags.hidden: u1 bits",
+            " advancementMapping[].value.displayData?.flags.show_toast: u1 bits",
+            " advancementMapping[].value.displayData?.flags.has_background_texture: u1 bits",
+            " advancementMapping[].value.displayData?.backgroundTexture: switch on flags/has_background_texture",
+            " advancementMapping[].value.displayData?.backgroundTexture<1>: string",
+            " advancementMapping[].value.displayData?.backgroundTexture<default>: void",
+            " advancementMapping[].value.displayData?.xCord: f32",
+            " advancementMapping[].value.displayData?.yCord: f32",
+            " advancementMapping[].value.criteria: array[varint]",
+            " advancementMapping[].value.criteria[].key: string",
+            " advancementMapping[].value.criteria[].value: void",
+            " advancementMapping[].value.requirements: array[varint]",
+            " advancementMapping[].value.requirements[]: array[varint] of string",
+            "+advancementMapping[].value.sendsTelemtryData: bool",
+            " identifiers: array[varint] of string",
+            " progressMapping: array[varint]",
+            " progressMapping[].key: string",
+            " progressMapping[].value: array[varint]",
+            " progressMapping[].value[].criterionIdentifier: string",
+            " progressMapping[].value[].criterionProgress: option of i64"
+          ]
+        },
+        {
+          "name": "declare_recipes",
+          "lo_id": 109,
+          "hi_id": 109,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            "@@ 31 unchanged lines @@",
+            " recipes[].data<minecraft:crafting_special_suspiciousstew>: minecraft_simple_recipe_format",
+            " recipes[].data<minecraft:crafting_special_tippedarrow>: minecraft_simple_recipe_format",
+            " recipes[].data<minecraft:smelting>: minecraft_smelting_format",
+            "-recipes[].data<minecraft:smithing>.base: ingredient",
+            "-recipes[].data<minecraft:smithing>.addition: ingredient",
+            "-recipes[].data<minecraft:smithing>.result: slot",
+            " recipes[].data<minecraft:smithing_transform>.template: ingredient",
+            " recipes[].data<minecraft:smithing_transform>.base: ingredient",
+            " recipes[].data<minecraft:smithing_transform>.addition: ingredient",
+            "@@ 8 unchanged lines @@"
+          ]
+        }
+      ],
+      "unchanged": 99,
+      "moves": []
+    }
+  ],
+  "types": [
+    {
+      "name": "entityMetadata",
+      "status": "changed",
+      "kind": "shared_types",
+      "via": [
+        "entityMetadataItem"
+      ],
+      "diff": [
+        " (value): entityMetadataLoop(endVal: 255)",
+        " (value)[].key: u8",
+        " (value)[].type: mapper of varint",
+        " (value)[].type#0: = byte",
+        " (value)[].type#1: = int",
+        " (value)[].type#2: = long",
+        " (value)[].type#3: = float",
+        " (value)[].type#4: = string",
+        " (value)[].type#5: = component",
+        " (value)[].type#6: = optional_component",
+        " (value)[].type#7: = item_stack",
+        " (value)[].type#8: = boolean",
+        " (value)[].type#9: = rotations",
+        " (value)[].type#10: = block_pos",
+        " (value)[].type#11: = optional_block_pos",
+        " (value)[].type#12: = direction",
+        " (value)[].type#13: = optional_uuid",
+        " (value)[].type#14: = block_state",
+        " (value)[].type#15: = optional_block_state",
+        " (value)[].type#16: = compound_tag",
+        " (value)[].type#17: = particle",
+        " (value)[].type#18: = villager_data",
+        " (value)[].type#19: = optional_unsigned_int",
+        " (value)[].type#20: = pose",
+        " (value)[].type#21: = cat_variant",
+        " (value)[].type#22: = frog_variant",
+        " (value)[].type#23: = optional_global_pos",
+        " (value)[].type#24: = painting_variant",
+        " (value)[].type#25: = sniffer_state",
+        " (value)[].type#26: = vector3",
+        " (value)[].type#27: = quaternion",
+        "!(value)[].value: entityMetadataItem(compareTo: type)    (entityMetadataItem changed)"
+      ],
+      "affected": [
+        "play.toClient.entity_metadata"
+      ]
+    },
+    {
+      "name": "entityMetadataItem",
+      "status": "changed",
+      "kind": "shared_types",
+      "via": [
+        "particle"
+      ],
+      "diff": [
+        " (value): switch on $compareTo",
+        " (value)<block_pos>: position",
+        " (value)<block_state>: varint",
+        " (value)<boolean>: bool",
+        " (value)<byte>: i8",
+        " (value)<cat_variant>: varint",
+        " (value)<component>: string",
+        " (value)<compound_tag>: nbt",
+        " (value)<direction>: varint",
+        " (value)<float>: f32",
+        " (value)<frog_variant>: varint",
+        " (value)<int>: varint",
+        " (value)<item_stack>: slot",
+        " (value)<long>: varlong",
+        " (value)<optional_block_pos>: option of position",
+        " (value)<optional_block_state>: optvarint",
+        " (value)<optional_component>: option of string",
+        " (value)<optional_global_pos>: option of string",
+        " (value)<optional_unsigned_int>: optvarint",
+        " (value)<optional_uuid>: option of UUID",
+        " (value)<painting_variant>: varint",
+        "!(value)<particle>: particle    (particle changed)",
+        " (value)<pose>: varint",
+        " (value)<quaternion>: vec4f",
+        " (value)<rotations>.pitch: f32",
+        " (value)<rotations>.yaw: f32",
+        " (value)<rotations>.roll: f32",
+        " (value)<sniffer_state>: varint",
+        " (value)<string>: string",
+        " (value)<vector3>: vec3f",
+        " (value)<villager_data>.villagerType: varint",
+        " (value)<villager_data>.villagerProfession: varint",
+        " (value)<villager_data>.level: varint"
+      ],
+      "affected": [
+        "play.toClient.entity_metadata"
+      ]
+    },
+    {
+      "name": "particle",
+      "status": "changed",
+      "kind": "shared_types",
+      "via": [
+        "particleData"
+      ],
+      "diff": [
+        " particleId: varint",
+        "!data: particleData(compareTo: particleId)    (particleData changed)"
+      ],
+      "affected": [
+        "play.toClient.entity_metadata"
+      ]
+    },
+    {
+      "name": "particleData",
+      "status": "changed",
+      "kind": "fields",
+      "via": [],
+      "diff": [
+        "@@ 12 unchanged lines @@",
+        " (value)<15>.toGreen: f32",
+        " (value)<15>.toBlue: f32",
+        " (value)<25>.blockState: varint",
+        "-(value)<33>.rotation: f32",
+        "+(value)<31>.rotation: f32",
+        "-(value)<42>.item: slot",
+        "+(value)<40>.item: slot",
+        "-(value)<43>.positionType: string",
+        "+(value)<41>.positionType: string",
+        "-(value)<43>.entityId: switch on positionType",
+        "+(value)<41>.entityId: switch on positionType",
+        "-(value)<43>.entityId<minecraft:entity>: varint",
+        "+(value)<41>.entityId<minecraft:entity>: varint",
+        "-(value)<43>.entityId<default>: void",
+        "+(value)<41>.entityId<default>: void",
+        "-(value)<43>.entityEyeHeight: switch on positionType",
+        "+(value)<41>.entityEyeHeight: switch on positionType",
+        "-(value)<43>.entityEyeHeight<minecraft:entity>: varint",
+        "+(value)<41>.entityEyeHeight<minecraft:entity>: varint",
+        "-(value)<43>.entityEyeHeight<default>: void",
+        "+(value)<41>.entityEyeHeight<default>: void",
+        "-(value)<43>.destination: switch on positionType",
+        "+(value)<41>.destination: switch on positionType",
+        "-(value)<43>.destination<minecraft:block>: position",
+        "+(value)<41>.destination<minecraft:block>: position",
+        "-(value)<43>.destination<minecraft:entity>: varint",
+        "+(value)<41>.destination<minecraft:entity>: varint",
+        "-(value)<43>.ticks: varint",
+        "+(value)<41>.ticks: varint",
+        "-(value)<95>.delayInTicksBeforeShown: varint",
+        "+(value)<93>.delayInTicksBeforeShown: varint",
+        " (value)<default>: void"
+      ],
+      "affected": [
+        "play.toClient.entity_metadata",
+        "play.toClient.world_particles"
+      ]
+    }
+  ]
+}

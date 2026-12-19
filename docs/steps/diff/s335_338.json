@@ -1,0 +1,413 @@
+{
+  "step": "s335_338",
+  "lo": {
+    "protocol": 335,
+    "game_version": "1.12",
+    "origin": "minecraft-data",
+    "folder": "pc/1.12",
+    "data_version": "1.12",
+    "notes": [
+      "handshaking.toServer: `legacy_server_list_ping` (ID 254) is the pre-Netty ping, not a framed packet; left out"
+    ]
+  },
+  "hi": {
+    "protocol": 338,
+    "game_version": "1.12.1",
+    "origin": "minecraft-data",
+    "folder": "pc/1.12.1",
+    "data_version": "1.12.1",
+    "notes": [
+      "handshaking.toServer: `legacy_server_list_ping` (ID 254) is the pre-Netty ping, not a framed packet; left out"
+    ]
+  },
+  "status": "ok",
+  "sections": [
+    {
+      "state": "Handshake",
+      "bound": "Serverbound",
+      "lo_count": 1,
+      "hi_count": 1,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 1,
+      "moves": []
+    },
+    {
+      "state": "Handshake",
+      "bound": "Clientbound",
+      "lo_count": 0,
+      "hi_count": 0,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 0,
+      "moves": []
+    },
+    {
+      "state": "Status",
+      "bound": "Serverbound",
+      "lo_count": 2,
+      "hi_count": 2,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 2,
+      "moves": []
+    },
+    {
+      "state": "Status",
+      "bound": "Clientbound",
+      "lo_count": 2,
+      "hi_count": 2,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 2,
+      "moves": []
+    },
+    {
+      "state": "Login",
+      "bound": "Serverbound",
+      "lo_count": 2,
+      "hi_count": 2,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 2,
+      "moves": []
+    },
+    {
+      "state": "Login",
+      "bound": "Clientbound",
+      "lo_count": 4,
+      "hi_count": 4,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 4,
+      "moves": []
+    },
+    {
+      "state": "Play",
+      "bound": "Serverbound",
+      "lo_count": 33,
+      "hi_count": 33,
+      "added": [
+        {
+          "name": "craft_recipe_request",
+          "id": 18
+        }
+      ],
+      "removed": [
+        {
+          "name": "prepare_crafting_grid",
+          "id": 1
+        }
+      ],
+      "renames": [],
+      "id_changes": [
+        {
+          "name": "tab_complete",
+          "lo_id": 2,
+          "hi_id": 1
+        },
+        {
+          "name": "chat",
+          "lo_id": 3,
+          "hi_id": 2
+        },
+        {
+          "name": "client_command",
+          "lo_id": 4,
+          "hi_id": 3
+        },
+        {
+          "name": "settings",
+          "lo_id": 5,
+          "hi_id": 4
+        },
+        {
+          "name": "transaction",
+          "lo_id": 6,
+          "hi_id": 5
+        },
+        {
+          "name": "enchant_item",
+          "lo_id": 7,
+          "hi_id": 6
+        },
+        {
+          "name": "window_click",
+          "lo_id": 8,
+          "hi_id": 7
+        },
+        {
+          "name": "close_window",
+          "lo_id": 9,
+          "hi_id": 8
+        },
+        {
+          "name": "custom_payload",
+          "lo_id": 10,
+          "hi_id": 9
+        },
+        {
+          "name": "use_entity",
+          "lo_id": 11,
+          "hi_id": 10
+        },
+        {
+          "name": "keep_alive",
+          "lo_id": 12,
+          "hi_id": 11
+        },
+        {
+          "name": "flying",
+          "lo_id": 13,
+          "hi_id": 12
+        },
+        {
+          "name": "position",
+          "lo_id": 14,
+          "hi_id": 13
+        },
+        {
+          "name": "position_look",
+          "lo_id": 15,
+          "hi_id": 14
+        },
+        {
+          "name": "look",
+          "lo_id": 16,
+          "hi_id": 15
+        },
+        {
+          "name": "vehicle_move",
+          "lo_id": 17,
+          "hi_id": 16
+        },
+        {
+          "name": "steer_boat",
+          "lo_id": 18,
+          "hi_id": 17
+        }
+      ],
+      "changed": [],
+      "unchanged": 32,
+      "moves": []
+    },
+    {
+      "state": "Play",
+      "bound": "Clientbound",
+      "lo_count": 79,
+      "hi_count": 80,
+      "added": [
+        {
+          "name": "craft_recipe_response",
+          "id": 43
+        }
+      ],
+      "removed": [],
+      "renames": [],
+      "id_changes": [
+        {
+          "name": "abilities",
+          "lo_id": 43,
+          "hi_id": 44
+        },
+        {
+          "name": "combat_event",
+          "lo_id": 44,
+          "hi_id": 45
+        },
+        {
+          "name": "player_info",
+          "lo_id": 45,
+          "hi_id": 46
+        },
+        {
+          "name": "position",
+          "lo_id": 46,
+          "hi_id": 47
+        },
+        {
+          "name": "bed",
+          "lo_id": 47,
+          "hi_id": 48
+        },
+        {
+          "name": "unlock_recipes",
+          "lo_id": 48,
+          "hi_id": 49
+        },
+        {
+          "name": "entity_destroy",
+          "lo_id": 49,
+          "hi_id": 50
+        },
+        {
+          "name": "remove_entity_effect",
+          "lo_id": 50,
+          "hi_id": 51
+        },
+        {
+          "name": "resource_pack_send",
+          "lo_id": 51,
+          "hi_id": 52
+        },
+        {
+          "name": "respawn",
+          "lo_id": 52,
+          "hi_id": 53
+        },
+        {
+          "name": "entity_head_rotation",
+          "lo_id": 53,
+          "hi_id": 54
+        },
+        {
+          "name": "select_advancement_tab",
+          "lo_id": 54,
+          "hi_id": 55
+        },
+        {
+          "name": "world_border",
+          "lo_id": 55,
+          "hi_id": 56
+        },
+        {
+          "name": "camera",
+          "lo_id": 56,
+          "hi_id": 57
+        },
+        {
+          "name": "held_item_slot",
+          "lo_id": 57,
+          "hi_id": 58
+        },
+        {
+          "name": "scoreboard_display_objective",
+          "lo_id": 58,
+          "hi_id": 59
+        },
+        {
+          "name": "entity_metadata",
+          "lo_id": 59,
+          "hi_id": 60
+        },
+        {
+          "name": "attach_entity",
+          "lo_id": 60,
+          "hi_id": 61
+        },
+        {
+          "name": "entity_velocity",
+          "lo_id": 61,
+          "hi_id": 62
+        },
+        {
+          "name": "entity_equipment",
+          "lo_id": 62,
+          "hi_id": 63
+        },
+        {
+          "name": "experience",
+          "lo_id": 63,
+          "hi_id": 64
+        },
+        {
+          "name": "update_health",
+          "lo_id": 64,
+          "hi_id": 65
+        },
+        {
+          "name": "scoreboard_objective",
+          "lo_id": 65,
+          "hi_id": 66
+        },
+        {
+          "name": "set_passengers",
+          "lo_id": 66,
+          "hi_id": 67
+        },
+        {
+          "name": "teams",
+          "lo_id": 67,
+          "hi_id": 68
+        },
+        {
+          "name": "scoreboard_score",
+          "lo_id": 68,
+          "hi_id": 69
+        },
+        {
+          "name": "spawn_position",
+          "lo_id": 69,
+          "hi_id": 70
+        },
+        {
+          "name": "update_time",
+          "lo_id": 70,
+          "hi_id": 71
+        },
+        {
+          "name": "title",
+          "lo_id": 71,
+          "hi_id": 72
+        },
+        {
+          "name": "sound_effect",
+          "lo_id": 72,
+          "hi_id": 73
+        },
+        {
+          "name": "playerlist_header",
+          "lo_id": 73,
+          "hi_id": 74
+        },
+        {
+          "name": "collect",
+          "lo_id": 74,
+          "hi_id": 75
+        },
+        {
+          "name": "entity_teleport",
+          "lo_id": 75,
+          "hi_id": 76
+        },
+        {
+          "name": "advancements",
+          "lo_id": 76,
+          "hi_id": 77
+        },
+        {
+          "name": "entity_update_attributes",
+          "lo_id": 77,
+          "hi_id": 78
+        },
+        {
+          "name": "entity_effect",
+          "lo_id": 78,
+          "hi_id": 79
+        }
+      ],
+      "changed": [],
+      "unchanged": 79,
+      "moves": []
+    }
+  ],
+  "types": []
+}

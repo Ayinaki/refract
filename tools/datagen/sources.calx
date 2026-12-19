@@ -1,0 +1,253 @@
+/// Where each release protocol's `protocol.json` comes from.
+///
+/// A protocol is spoken by one or more game versions, which `protocolVersions.json` lists newest
+/// first. The data for a protocol is the `protocol.json` of the newest of those versions that has
+/// one: in `data/supplement/pc/<version>/` if the supplement has that version, else in the folder
+/// minecraft-data's `dataPaths.json` gives for it.
+import std.fs.{exists, is_dir, list, read_text}
+import std.json.{Json, parse}
+
+/// Every release protocol Refract translates between, ascending. ARCHITECTURE.md lists them.
+pub const PROTOCOLS: [i32; 52] = [47, 107, 108, 109, 110, 210, 315, 316, 335, 338, 340, 393, 401, 404, 477, 480, 485, 490, 498, 573, 575, 578, 735, 736, 751, 753, 754, 755, 756, 757, 758, 759, 760, 761, 762, 763, 764, 765, 766, 767, 768, 769, 770, 771, 772, 773, 774, 775, 776, 777, 778, 779]
+
+/// The newest game version of each protocol as ARCHITECTURE.md's table gives it, to check the data
+/// against and to fall back on where `protocolVersions.json` lacks a protocol.
+const EXPECTED: [str; 52] = ["1.8.9", "1.9", "1.9.1", "1.9.2", "1.9.4", "1.10.2", "1.11", "1.11.2", "1.12", "1.12.1", "1.12.2", "1.13", "1.13.1", "1.13.2", "1.14", "1.14.1", "1.14.2", "1.14.3", "1.14.4", "1.15", "1.15.1", "1.15.2", "1.16", "1.16.1", "1.16.2", "1.16.3", "1.16.5", "1.17", "1.17.1", "1.18.1", "1.18.2", "1.19", "1.19.2", "1.19.3", "1.19.4", "1.20.1", "1.20.2", "1.20.4", "1.20.6", "1.21.1", "1.21.3", "1.21.4", "1.21.5", "1.21.6", "1.21.8", "1.21.10", "1.21.11", "26.1.2", "26.2", "26.3", "26.4", "26.4.1"]
+
+/// One entry of `protocolVersions.json`.
+struct Entry {
+    name: String
+    protocol: i64
+    release: bool
+}
+
+/// Where one protocol's data is.
+pub struct Source {
+    pub protocol: i32
+    /// The newest release game version that speaks it, such as `1.8.9`.
+    pub game_version: String
+    /// The game version whose `protocol.json` is used, or empty when there is none.
+    pub data_version: String
+    /// `minecraft-data` or `supplement`, or empty when there is no data.
+    pub origin: String
+    /// The data folder as people know it: `pc/1.8`.
+    pub folder: String
+    /// The `protocol.json` to read.
+    pub file: String
+    /// What a reader of the output should know about this data.
+    pub notes: List<String>
+}
+
+impl Source {
+    pub fn has_data(self) -> bool {
+        return not self.file.is_empty()
+    }
+
+    /// `minecraft-data pc/1.8` or `supplement 26.2`.
+    pub fn describe(self) -> String {
+        if not self.has_data() {
+            return "no data"
+        }
+        return "{self.origin} `{self.folder}`"
+    }
+}
+
+fn is_release_name(name: String) -> bool {
+    let parts = name.split(".")
+    if parts.len() < 2 or parts.len() > 3 {
+        return false
+    }
+    for p in parts {
+        if p.is_empty() or u32.parse(p) == none {
+            return false
+        }
+    }
+    return true
+}
+
+fn read_json(path: String) -> Json ! Error {
+    let text = try read_text(path).context("reading {path}") ?? String()
+    return try parse(text).context("parsing {path}")
+}
+
+fn read_entries(path: String) -> List<Entry> ! Error {
+    let j = try read_json(path)
+    var out: List<Entry> = []
+    let Json.Array(items) = j else {
+        fail "{path} isn't a list"
+    }
+    for e in items {
+        let name = (e.get("minecraftVersion")?.as_str()) ?? String()
+        let protocol = (e.get("version")?.as_i64()) ?? -1
+        let netty = (e.get("usesNetty")?.as_bool()) ?? true
+        let kind = (e.get("releaseType")?.as_str()) ?? String()
+        let release = netty and (kind == "release" or (kind.is_empty() and is_release_name(name)))
+        out.push(Entry { name, protocol, release })
+    }
+    return out
+}
+
+/// The protocol a data folder's `version.json` says it is for, if it has one.
+fn folder_protocol(dir: String) -> i64? {
+    let path = "{dir}/version.json"
+    if not exists(path) {
+        return none
+    }
+    let ok(j) = read_json(path) else return none
+    return j.get("version")?.as_i64()
+}
+
+/// Finds the data for every protocol in `PROTOCOLS`. `mcdata` is minecraft-data's checkout, with
+/// `data/` in it; `supplement` is the folder laid out as minecraft-data's `data/pc`, which may be
+/// missing or empty.
+pub fn locate(mcdata: String, supplement: String) -> List<Source> ! Error {
+    let data = "{mcdata}/data"
+    var entries: List<Entry> = []
+    let sup_versions = "{supplement}/common/protocolVersions.json"
+    if exists(sup_versions) {
+        for e in try read_entries(sup_versions) {
+            entries.push(e.copy())
+        }
+    }
+    for e in try read_entries("{data}/pc/common/protocolVersions.json") {
+        entries.push(e.copy())
+    }
+    let paths = try read_json("{data}/dataPaths.json")
+    let pc = paths.get("pc") ?? Json.Null
+
+    // The supplement's version folders that hold a protocol.json, and the protocol each is for.
+    var sup = SortedMap<String, i64>()
+    if is_dir(supplement) {
+        for name in try list(supplement).context("listing {supplement}") {
+            let dir = "{supplement}/{name}"
+            if name == "common" or not exists("{dir}/protocol.json") {
+                continue
+            }
+            var protocol = folder_protocol(dir) ?? -1
+            if protocol < 0 {
+                for e in entries {
+                    if e.name == name {
+                        protocol = e.protocol
+                        break
+                    }
+                }
+            }
+            sup.insert(name.copy(), protocol)
+        }
+    }
+
+    var out: List<Source> = []
+    for i in 0usize..PROTOCOLS.len() {
+        let p = PROTOCOLS[i]
+        var notes: List<String> = []
+        var candidates: List<String> = []
+        for (name, sp) in sup {
+            if sp == i64(p) and not candidates.contains(name) {
+                candidates.push(name.copy())
+            }
+        }
+        var game = String()
+        for e in entries {
+            if e.protocol == i64(p) {
+                if e.release and game.is_empty() {
+                    game = e.name.copy()
+                }
+                if not candidates.contains(e.name) {
+                    candidates.push(e.name.copy())
+                }
+            }
+        }
+        let expected = String(EXPECTED[i])
+        if game.is_empty() {
+            notes.push("`protocolVersions.json` lists no release for protocol {p}; the game version `{expected}` comes from ARCHITECTURE.md")
+            game = expected.copy()
+        } else if game != expected {
+            notes.push("`protocolVersions.json` gives `{game}` as the newest release of protocol {p}, ARCHITECTURE.md `{expected}`")
+        }
+        var src = Source { protocol: p, game_version: game, data_version: String(), origin: String(), folder: String(), file: String(), notes: [] }
+        for v in candidates {
+            let sdir = "{supplement}/{v}"
+            if sup.contains(v) {
+                src.data_version = v.copy()
+                src.origin = "supplement"
+                src.folder = v.copy()
+                src.file = "{sdir}/protocol.json"
+                break
+            }
+            let entry = pc.get(v.copy()) ?? Json.Null
+            let rel = (entry.get("protocol")?.as_str()) ?? String()
+            if rel.is_empty() {
+                continue
+            }
+            let file = "{data}/{rel}/protocol.json"
+            if exists(file) {
+                src.data_version = v.copy()
+                src.origin = "minecraft-data"
+                src.folder = rel.copy()
+                src.file = file
+                if let fp = folder_protocol("{data}/{rel}") {
+                    if fp != i64(p) {
+                        notes.push("the data folder `{rel}`, which `dataPaths.json` gives for `{v}`, says in its version.json that it is protocol {fp}, not {p}")
+                    }
+                }
+                break
+            }
+        }
+        if src.has_data() {
+            var is_release = false
+            for e in entries {
+                if e.name == src.data_version and e.release {
+                    is_release = true
+                }
+            }
+            if not is_release and src.origin == "minecraft-data" {
+                notes.push("the only data for protocol {p} is that of `{src.data_version}`, which is not a release but has the same protocol number")
+            }
+        }
+        src.notes = notes
+        out.push(src)
+    }
+
+    // Data folders that more than one protocol reads.
+    var users = SortedMap<String, List<i32>>()
+    for s in out {
+        if s.has_data() {
+            if let u = mut users.find(s.file) {
+                u.push(s.protocol)
+            } else {
+                users.insert(s.file.copy(), [s.protocol])
+            }
+        }
+    }
+    for s in mut out {
+        if let u = users.find(s.file) {
+            if u.len() > 1 {
+                var others: List<String> = []
+                for q in u {
+                    if q != s.protocol {
+                        others.push("{q}")
+                    }
+                }
+                s.notes.push("minecraft-data has no protocol.json of its own for this protocol: `{s.folder}` is shared with protocol {others.join(", ")}, so any difference between them is invisible here")
+            }
+        }
+    }
+    return out
+}
+
+@test
+fn tells_releases_from_snapshots() {
+    assert(is_release_name("1.8.9"))
+    assert(is_release_name("26.4.1"))
+    assert(is_release_name("1.10"))
+    assert(not is_release_name("1.9.1-pre2"))
+    assert(not is_release_name("16w15b"))
+}
+
+@test
+fn lists_match() {
+    assert(PROTOCOLS.len() == EXPECTED.len())
+    for i in 1usize..PROTOCOLS.len() {
+        assert(PROTOCOLS[i - 1] < PROTOCOLS[i])
+    }
+}

@@ -1,0 +1,551 @@
+/// The structural diff of one step: what changed in the packets between two adjacent protocols.
+///
+/// Packets are matched by name within a state and direction, as ARCHITECTURE.md's "Packet
+/// identity" says. Bodies are compared by their fingerprints (`shape.calx`), with every named
+/// type resolved, so a change deep inside `slot` shows up in every packet that carries an item.
+/// Each changed packet gets a field-level diff of its printed lines, and each changed named type a
+/// diff of its own definition and the list of packets it reaches.
+import protodef.{Packet, Proto, STATES, read_proto, simple_name}
+import std.json.{parse}
+import shape.{Line, Shapes, lines, reach}
+import std.diff
+
+/// One line of a printed diff.
+pub struct DLine {
+    /// ` ` for a line both sides have, `-` for one only the lower version has, `+` for one only
+    /// the higher has, `!` for a line both have whose named type changed underneath, `…` for lines
+    /// left out.
+    pub op: String
+    pub text: String
+}
+
+/// A packet on one side.
+pub struct Side {
+    pub name: String
+    pub id: i32
+}
+
+/// A proposed rename: a packet only the lower version has and one only the higher has, alike
+/// enough to be the same packet. Always a proposal for a person to check.
+pub struct Rename {
+    pub from: String
+    pub from_id: i32
+    pub to: String
+    pub to_id: i32
+    /// How alike the two bodies are, in percent.
+    pub score: i32
+    /// Whether the bodies read and write the same bytes.
+    pub same_wire: bool
+    /// Whether the bodies are so small that being alike says little.
+    pub weak: bool
+}
+
+/// A packet both versions have, whose body changed.
+pub struct Change {
+    pub name: String
+    pub lo_id: i32
+    pub hi_id: i32
+    /// The bytes are the same; only minecraft-data's field names changed.
+    pub wire_same: bool
+    /// The packet's own fields changed, not only named types it uses.
+    pub direct: bool
+    /// Named types it uses whose structure changed, by name.
+    pub via: List<String>
+    pub diff: List<DLine>
+}
+
+/// A packet both versions have under the same name, with a different ID.
+pub struct IdChange {
+    pub name: String
+    pub lo_id: i32
+    pub hi_id: i32
+}
+
+/// The diff of one state and direction.
+pub struct SectionDiff {
+    /// As `protocol.json` names them: `play`, `toClient`.
+    pub state: String
+    pub bound: String
+    /// How many packets each side has, or -1 when the side lacks the state.
+    pub lo_count: i32
+    pub hi_count: i32
+    pub added: List<Side>
+    pub removed: List<Side>
+    pub renames: List<Rename>
+    pub changed: List<Change>
+    pub id_changes: List<IdChange>
+    pub unchanged: i32
+    /// Packets that left this state for another, or came from one.
+    pub moves: List<String>
+}
+
+/// A named type that changed, appeared or went away.
+pub struct TypeDiff {
+    /// The qualified name: `slot`, `play.toClient.SpawnInfo`.
+    pub key: String
+    /// `changed`, `added` or `removed`.
+    pub status: String
+    pub wire_same: bool
+    pub direct: bool
+    pub via: List<String>
+    pub diff: List<DLine>
+    /// For an added or removed type: types on the other side with the same wire layout.
+    pub same_as: List<String>
+    /// The packets that use it, directly or not, as `play.toClient.set_slot`.
+    pub affected: List<String>
+}
+
+pub struct StepDiff {
+    pub sections: List<SectionDiff>
+    pub types: List<TypeDiff>
+}
+
+/// Lines of context kept around a change, when a diff is long.
+const CONTEXT: usize = 3
+/// A diff with at most this many lines is shown whole.
+const SHOW_WHOLE: usize = 40
+/// How alike two bodies must be, in percent, for a rename to be proposed.
+const RENAME_SCORE: i32 = 70
+
+fn line_text(l: Line) -> String {
+    return "{l.path}: {l.text}"
+}
+
+fn keys(ls: List<Line>) -> List<String> {
+    var out: List<String> = []
+    for l in ls {
+        out.push(l.key.copy())
+    }
+    return out
+}
+
+/// A field-level diff of two printed trees, and the named types whose change shows on lines both
+/// have.
+fn diff_lines(a: List<Line>, b: List<Line>, lo: Proto, hi: Proto, sl: mut Shapes, sh: mut Shapes, via: mut SortedSet<String>) -> List<DLine> {
+    var all: List<DLine> = []
+    for e in diff.edits(keys(a), keys(b)) {
+        let na = e.a_end - e.a_start
+        let nb = e.b_end - e.b_start
+        match e.kind {
+            diff.EditKind.Keep => {
+                for i in e.a_start..e.a_end {
+                    all.push(DLine { op: " ", text: line_text(a[i]) })
+                }
+            }
+            diff.EditKind.Delete => {
+                for i in e.a_start..e.a_end {
+                    all.push(DLine { op: "-", text: line_text(a[i]) })
+                }
+            }
+            diff.EditKind.Insert => {
+                for j in e.b_start..e.b_end {
+                    all.push(DLine { op: "+", text: line_text(b[j]) })
+                }
+            }
+            diff.EditKind.Replace => {
+                if na == nb {
+                    for k in 0usize..na {
+                        let x = a[e.a_start + k].copy()
+                        let y = b[e.b_start + k].copy()
+                        if x.path == y.path and x.text == y.text {
+                            var changed: List<String> = []
+                            for r in 0usize..x.refs.len().min(y.refs.len()) {
+                                if sl.of_type(lo, x.refs[r]).full != sh.of_type(hi, y.refs[r]).full {
+                                    let n = simple_name(y.refs[r])
+                                    changed.push(n.copy())
+                                    via.insert(n)
+                                }
+                            }
+                            all.push(DLine { op: "!", text: "{line_text(y)}    ({changed.join(", ")} changed)" })
+                        } else {
+                            all.push(DLine { op: "-", text: line_text(x) })
+                            all.push(DLine { op: "+", text: line_text(y) })
+                        }
+                    }
+                } else {
+                    for i in e.a_start..e.a_end {
+                        all.push(DLine { op: "-", text: line_text(a[i]) })
+                    }
+                    for j in e.b_start..e.b_end {
+                        all.push(DLine { op: "+", text: line_text(b[j]) })
+                    }
+                }
+            }
+        }
+    }
+    if all.len() <= SHOW_WHOLE {
+        return all
+    }
+    // Keep CONTEXT lines around each change and say how many were left out between.
+    var keep: List<bool> = [false; all.len()]
+    for i in 0usize..all.len() {
+        if all[i].op != " " {
+            let from = if i >= CONTEXT { i - CONTEXT } else { 0 }
+            let to = (i + CONTEXT + 1).min(all.len())
+            for k in from..to {
+                keep[k] = true
+            }
+        }
+    }
+    var out: List<DLine> = []
+    var skipped: usize = 0
+    for i in 0usize..all.len() {
+        if keep[i] {
+            if skipped > 0 {
+                out.push(DLine { op: "…", text: "{skipped} unchanged lines" })
+                skipped = 0
+            }
+            out.push(all[i].copy())
+        } else {
+            skipped += 1
+        }
+    }
+    if skipped > 0 {
+        out.push(DLine { op: "…", text: "{skipped} unchanged lines" })
+    }
+    return out
+}
+
+fn has_direct(d: List<DLine>) -> bool {
+    for l in d {
+        if l.op == "-" or l.op == "+" {
+            return true
+        }
+    }
+    return false
+}
+
+/// The words of a packet name, for judging how alike two names are.
+fn name_score(a: String, b: String) -> i32 {
+    var shared = 0
+    let wb = b.split("_")
+    for w in a.split("_") {
+        if wb.contains(w) {
+            shared += 1
+        }
+    }
+    return shared
+}
+
+/// How alike two printed bodies are: twice the lines they share over the lines they have, in
+/// percent, comparing the lines without their paths.
+fn alike(a: List<Line>, b: List<Line>) -> i32 {
+    if a.is_empty() and b.is_empty() {
+        return 100
+    }
+    var xs: List<String> = []
+    for l in a {
+        xs.push(l.wire.copy())
+    }
+    var ys: List<String> = []
+    for l in b {
+        ys.push(l.wire.copy())
+    }
+    xs.sort()
+    ys.sort()
+    var i: usize = 0
+    var j: usize = 0
+    var common: usize = 0
+    while i < xs.len() and j < ys.len() {
+        if xs[i] == ys[j] {
+            common += 1
+            i += 1
+            j += 1
+        } else if xs[i] < ys[j] {
+            i += 1
+        } else {
+            j += 1
+        }
+    }
+    return i32.wrap((common * 200) / (xs.len() + ys.len()))
+}
+
+fn find_packet(ps: List<Packet>, name: String) -> Packet? {
+    for p in ps {
+        if p.name == name {
+            return some(p.copy())
+        }
+    }
+    return none
+}
+
+fn packets_of(p: Proto, state: String, bound: String) -> List<Packet>? {
+    for s in p.sections {
+        if s.state == state and s.bound == bound {
+            return some(s.packets.copy())
+        }
+    }
+    return none
+}
+
+/// The other sections of a version that have a packet of this name.
+fn elsewhere(p: Proto, state: String, bound: String, name: String) -> List<String> {
+    var out: List<String> = []
+    for s in p.sections {
+        if s.state == state and s.bound == bound {
+            continue
+        }
+        for pk in s.packets {
+            if pk.name == name {
+                out.push("{s.state}.{s.bound}")
+            }
+        }
+    }
+    return out
+}
+
+fn diff_section(lo: Proto, hi: Proto, state: String, bound: String, sl: mut Shapes, sh: mut Shapes) -> SectionDiff? {
+    let a_opt = packets_of(lo, state, bound)
+    let b_opt = packets_of(hi, state, bound)
+    if a_opt == none and b_opt == none {
+        return none
+    }
+    let a = a_opt.copy() ?? List<Packet>()
+    let b = b_opt.copy() ?? List<Packet>()
+    var d = SectionDiff {
+        state: state.copy(), bound: bound.copy(),
+        lo_count: if a_opt == none { -1 } else { i32.wrap(a.len()) },
+        hi_count: if b_opt == none { -1 } else { i32.wrap(b.len()) },
+        added: [], removed: [], renames: [], changed: [], id_changes: [], unchanged: 0, moves: [],
+    }
+    for pa in a {
+        let pb = find_packet(b, pa.name) else {
+            d.removed.push(Side { name: pa.name.copy(), id: pa.id })
+            for w in elsewhere(hi, state, bound, pa.name) {
+                d.moves.push("`{pa.name}` is in {w} in the higher version")
+            }
+            continue
+        }
+        if pa.id != pb.id {
+            d.id_changes.push(IdChange { name: pa.name.copy(), lo_id: pa.id, hi_id: pb.id })
+        }
+        let fa = sl.of_node(lo, pa.body)
+        let fb = sh.of_node(hi, pb.body)
+        if fa.full == fb.full {
+            d.unchanged += 1
+            continue
+        }
+        var via = SortedSet<String>()
+        let la = lines(lo, pa.body, mut sl)
+        let lb = lines(hi, pb.body, mut sh)
+        let dl = diff_lines(la, lb, lo, hi, mut sl, mut sh, mut via)
+        var vias: List<String> = []
+        for v in via {
+            vias.push(v.copy())
+        }
+        d.changed.push(Change { name: pa.name.copy(), lo_id: pa.id, hi_id: pb.id, wire_same: fa.wire == fb.wire, direct: has_direct(dl), via: vias, diff: dl })
+    }
+    for pb in b {
+        if find_packet(a, pb.name) == none {
+            d.added.push(Side { name: pb.name.copy(), id: pb.id })
+            for w in elsewhere(lo, state, bound, pb.name) {
+                d.moves.push("`{pb.name}` was in {w} in the lower version")
+            }
+        }
+    }
+    d.renames = propose_renames(lo, hi, a, b, d.removed, d.added, mut sl, mut sh)
+    return some(d)
+}
+
+fn propose_renames(lo: Proto, hi: Proto, a: List<Packet>, b: List<Packet>, removed: List<Side>, added: List<Side>, sl: mut Shapes, sh: mut Shapes) -> List<Rename> {
+    var cands: List<(i32, i32, Rename)> = []
+    for r in removed {
+        let pa = find_packet(a, r.name) else continue
+        let la = lines(lo, pa.body, mut sl)
+        let wa = sl.of_node(lo, pa.body).wire
+        for ad in added {
+            let pb = find_packet(b, ad.name) else continue
+            let lb = lines(hi, pb.body, mut sh)
+            let same_wire = wa == sh.of_node(hi, pb.body).wire
+            let score = if same_wire { 100 } else { alike(la, lb) }
+            let ns = name_score(r.name, ad.name)
+            let weak = la.len() < 2 and lb.len() < 2
+            if score < RENAME_SCORE or (weak and ns == 0) {
+                continue
+            }
+            cands.push((score, ns, Rename { from: r.name.copy(), from_id: r.id, to: ad.name.copy(), to_id: ad.id, score, same_wire, weak }))
+        }
+    }
+    cands.sort_by(|x, y| {
+        if x.0 != y.0 {
+            y.0.cmp(x.0)
+        } else if x.1 != y.1 {
+            y.1.cmp(x.1)
+        } else if x.2.from != y.2.from {
+            x.2.from.cmp(y.2.from)
+        } else {
+            x.2.to.cmp(y.2.to)
+        }
+    })
+    var used_from = Set<String>()
+    var used_to = Set<String>()
+    var out: List<Rename> = []
+    for (_, _, c) in cands {
+        if used_from.contains(c.from) or used_to.contains(c.to) {
+            continue
+        }
+        used_from.insert(c.from.copy())
+        used_to.insert(c.to.copy())
+        out.push(c.copy())
+    }
+    out.sort_by(|x, y| x.from.cmp(y.from))
+    return out
+}
+
+/// Whether a named type is a packet's body rather than a type packets share.
+fn is_packet_type(key: String) -> bool {
+    return simple_name(key).starts_with("packet")
+}
+
+/// Every packet of a version with the named types it reaches, as `play.toClient.set_slot`.
+fn reaches(p: Proto) -> List<(String, SortedSet<String>)> {
+    var out: List<(String, SortedSet<String>)> = []
+    for s in p.sections {
+        for pk in s.packets {
+            out.push(("{s.state}.{s.bound}.{pk.name}", reach(p, pk.body)))
+        }
+    }
+    return out
+}
+
+fn affected_by(rs: List<(String, SortedSet<String>)>, key: String) -> List<String> {
+    var out: List<String> = []
+    for (name, set) in rs {
+        if set.contains(key) {
+            out.push(name.copy())
+        }
+    }
+    return out
+}
+
+/// Diffs two versions.
+pub fn diff_protos(lo: Proto, hi: Proto) -> StepDiff {
+    var sl = Shapes.new()
+    var sh = Shapes.new()
+    var sections: List<SectionDiff> = []
+    var states: List<String> = []
+    for s in STATES {
+        states.push(String(s))
+    }
+    for p in [lo.copy(), hi.copy()] {
+        for s in p.sections {
+            if not states.contains(s.state) {
+                states.push(s.state.copy())
+            }
+        }
+    }
+    for state in states {
+        for bound in ["toServer", "toClient"] {
+            if let d = diff_section(lo, hi, state, String(bound), mut sl, mut sh) {
+                sections.push(d)
+            }
+        }
+    }
+
+    let ra = reaches(lo)
+    let rb = reaches(hi)
+    var types: List<TypeDiff> = []
+    var keys_all = SortedSet<String>()
+    for (k, _) in lo.types {
+        keys_all.insert(k.copy())
+    }
+    for (k, _) in hi.types {
+        keys_all.insert(k.copy())
+    }
+    for k in keys_all {
+        if is_packet_type(k) {
+            continue
+        }
+        let in_lo = lo.types.contains(k)
+        let in_hi = hi.types.contains(k)
+        if in_lo and in_hi {
+            let fa = sl.of_type(lo, k)
+            let fb = sh.of_type(hi, k)
+            if fa.full == fb.full {
+                continue
+            }
+            var via = SortedSet<String>()
+            let la = lines(lo, lo.types[k], mut sl)
+            let lb = lines(hi, hi.types[k], mut sh)
+            let dl = diff_lines(la, lb, lo, hi, mut sl, mut sh, mut via)
+            var vias: List<String> = []
+            for v in via {
+                vias.push(v.copy())
+            }
+            var affected = affected_by(rb, k)
+            for x in affected_by(ra, k) {
+                if not affected.contains(x) {
+                    affected.push(x.copy())
+                }
+            }
+            affected.sort()
+            types.push(TypeDiff { key: k.copy(), status: "changed", wire_same: fa.wire == fb.wire, direct: has_direct(dl), via: vias, diff: dl, same_as: [], affected })
+        } else {
+            let (side, other) = if in_lo { (lo.copy(), hi.copy()) } else { (hi.copy(), lo.copy()) }
+            var s_side = Shapes.new()
+            var s_other = Shapes.new()
+            let w = s_side.of_type(side, k).wire
+            var same: List<String> = []
+            for (okey, _) in other.types {
+                if not is_packet_type(okey) and not side.types.contains(okey) and s_other.of_type(other, okey).wire == w {
+                    same.push(okey.copy())
+                }
+            }
+            let affected = if in_lo { affected_by(ra, k) } else { affected_by(rb, k) }
+            let status = if in_lo { "removed" } else { "added" }
+            types.push(TypeDiff { key: k.copy(), status: String(status), wire_same: false, direct: false, via: [], diff: [], same_as: same, affected })
+        }
+    }
+    return StepDiff { sections, types }
+}
+
+@test
+fn finds_added_removed_renamed_and_changed() ! Error {
+    let lo_text = #"
+    {"types": {"varint": "native", "i16": "native", "i32": "native", "container": "native", "bool": "native",
+       "slot": ["container", [{"name": "id", "type": "i16"}]]},
+     "play": {"toClient": {"types": {
+         "packet_keep_alive": ["container", [{"name": "id", "type": "i32"}]],
+         "packet_set_slot": ["container", [{"name": "window", "type": "i16"}, {"name": "item", "type": "slot"}]],
+         "packet_old_name": ["container", [{"name": "a", "type": "i32"}, {"name": "b", "type": "bool"}]],
+         "packet_gone": ["container", [{"name": "x", "type": "bool"}, {"name": "y", "type": "i16"}, {"name": "z", "type": "i16"}]],
+         "packet": ["container", [
+           {"name": "name", "type": ["mapper", {"type": "varint", "mappings": {"0x00": "keep_alive", "0x01": "set_slot", "0x02": "old_name", "0x03": "gone"}}]},
+           {"name": "params", "type": ["switch", {"compareTo": "name", "fields": {"keep_alive": "packet_keep_alive", "set_slot": "packet_set_slot", "old_name": "packet_old_name", "gone": "packet_gone"}}]}]]}}}}
+    "#
+    let hi_text = #"
+    {"types": {"varint": "native", "i16": "native", "i32": "native", "container": "native", "bool": "native",
+       "slot": ["container", [{"name": "id", "type": "varint"}]]},
+     "play": {"toClient": {"types": {
+         "packet_set_slot": ["container", [{"name": "window", "type": "i16"}, {"name": "item", "type": "slot"}]],
+         "packet_keep_alive": ["container", [{"name": "keepAliveId", "type": "i32"}]],
+         "packet_new_name": ["container", [{"name": "a", "type": "i32"}, {"name": "b", "type": "bool"}]],
+         "packet_fresh": ["container", [{"name": "q", "type": "varint"}]],
+         "packet": ["container", [
+           {"name": "name", "type": ["mapper", {"type": "varint", "mappings": {"0x00": "set_slot", "0x01": "keep_alive", "0x02": "new_name", "0x03": "fresh"}}]},
+           {"name": "params", "type": ["switch", {"compareTo": "name", "fields": {"keep_alive": "packet_keep_alive", "set_slot": "packet_set_slot", "new_name": "packet_new_name", "fresh": "packet_fresh"}}]}]]}}}}
+    "#
+    let lo = try read_proto(try parse(String(lo_text)))
+    let hi = try read_proto(try parse(String(hi_text)))
+    let d = diff_protos(lo, hi)
+    assert(d.sections.len() == 1)
+    let s = d.sections[0].copy()
+    assert(s.removed.len() == 2 and s.added.len() == 2)
+    assert(s.renames.len() == 1, "{s.renames.len()} renames")
+    assert(s.renames[0].from == "old_name" and s.renames[0].to == "new_name" and s.renames[0].same_wire)
+    assert(s.id_changes.len() == 2)
+    assert(s.changed.len() == 2)
+    for c in s.changed {
+        if c.name == "keep_alive" {
+            assert(c.wire_same and c.direct, "a renamed field keeps the bytes")
+        } else {
+            assert(c.name == "set_slot")
+            assert(not c.direct and c.via == ["slot"], "set_slot changed only through slot: {c.via}")
+            assert(c.diff.len() == 2 and c.diff[1].op == "!")
+        }
+    }
+    assert(d.types.len() == 1 and d.types[0].key == "slot")
+    assert(d.types[0].affected == ["play.toClient.set_slot"], "{d.types[0].affected}")
+    assert(d.types[0].diff[0].op == "-" and d.types[0].diff[0].text == "id: i16")
+    assert(d.types[0].diff[1].op == "+" and d.types[0].diff[1].text == "id: varint")
+}

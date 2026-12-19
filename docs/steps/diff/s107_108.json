@@ -1,0 +1,150 @@
+{
+  "step": "s107_108",
+  "lo": {
+    "protocol": 107,
+    "game_version": "1.9",
+    "origin": "minecraft-data",
+    "folder": "pc/1.9",
+    "data_version": "1.9",
+    "notes": [
+      "handshaking.toServer: `legacy_server_list_ping` (ID 254) is the pre-Netty ping, not a framed packet; left out"
+    ]
+  },
+  "hi": {
+    "protocol": 108,
+    "game_version": "1.9.1",
+    "origin": "minecraft-data",
+    "folder": "pc/1.9.1-pre2",
+    "data_version": "1.9.1-pre2",
+    "notes": [
+      "the only data for protocol 108 is that of `1.9.1-pre2`, which is not a release but has the same protocol number",
+      "handshaking.toServer: `legacy_server_list_ping` (ID 254) is the pre-Netty ping, not a framed packet; left out"
+    ]
+  },
+  "status": "ok",
+  "sections": [
+    {
+      "state": "Handshake",
+      "bound": "Serverbound",
+      "lo_count": 1,
+      "hi_count": 1,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 1,
+      "moves": []
+    },
+    {
+      "state": "Handshake",
+      "bound": "Clientbound",
+      "lo_count": 0,
+      "hi_count": 0,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 0,
+      "moves": []
+    },
+    {
+      "state": "Status",
+      "bound": "Serverbound",
+      "lo_count": 2,
+      "hi_count": 2,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 2,
+      "moves": []
+    },
+    {
+      "state": "Status",
+      "bound": "Clientbound",
+      "lo_count": 2,
+      "hi_count": 2,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 2,
+      "moves": []
+    },
+    {
+      "state": "Login",
+      "bound": "Serverbound",
+      "lo_count": 2,
+      "hi_count": 2,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 2,
+      "moves": []
+    },
+    {
+      "state": "Login",
+      "bound": "Clientbound",
+      "lo_count": 4,
+      "hi_count": 4,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 4,
+      "moves": []
+    },
+    {
+      "state": "Play",
+      "bound": "Serverbound",
+      "lo_count": 30,
+      "hi_count": 30,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 30,
+      "moves": []
+    },
+    {
+      "state": "Play",
+      "bound": "Clientbound",
+      "lo_count": 77,
+      "hi_count": 77,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [
+        {
+          "name": "login",
+          "lo_id": 35,
+          "hi_id": 35,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            " entityId: i32",
+            " gameMode: u8",
+            "-dimension: i8",
+            "+dimension: i32",
+            " difficulty: u8",
+            " maxPlayers: u8",
+            " levelType: string",
+            " reducedDebugInfo: bool"
+          ]
+        }
+      ],
+      "unchanged": 76,
+      "moves": []
+    }
+  ],
+  "types": []
+}

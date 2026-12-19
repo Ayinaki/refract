@@ -1,0 +1,493 @@
+/// Fingerprints and printable lines for protodef type trees.
+///
+/// Two fingerprints are taken of every type, with every named type it uses resolved all the way
+/// down:
+///
+/// - `full` sees everything, field names included.
+/// - `wire` sees only what decides the bytes: it leaves out container field names and the field
+///   a switch or a counted array refers to by name. Two packets with the same `wire` print read
+///   and write the same bytes, even if minecraft-data named their fields differently.
+///
+/// Names of types never count, so a type that was only renamed prints the same. A type that uses
+/// itself, as an item's components hold items, prints the use as its distance up the chain of
+/// types being resolved, which is the same in every version that has the same shape.
+import protodef.{Kid, Kind, Node, Proto, read_proto, simple_name}
+import std.json.{parse}
+
+const OFFSET: u64 = 14695981039346656037
+const PRIME: u64 = 1099511628211
+const NO_LOW: usize = 4294967295
+
+/// A type's two fingerprints.
+pub struct Print {
+    pub full: u64
+    pub wire: u64
+}
+
+/// Fingerprints of one version's named types, worked out once each.
+pub struct Shapes {
+    full: Map<String, u64>
+    wire: Map<String, u64>
+}
+
+struct Out {
+    full: u64
+    wire: u64
+    /// The lowest place in the chain of named types being resolved that this tree points back to,
+    /// or `NO_LOW` when it points back to none. A tree that points back above where it started
+    /// depends on where it is used, so it isn't kept.
+    low: usize
+}
+
+fn mix(h: u64, s: String) -> u64 {
+    var x = h
+    for b in s.to_bytes() {
+        x = (x ^ u64(b)) * PRIME
+    }
+    return (x ^ 0xff) * PRIME
+}
+
+fn mix_n(h: u64, v: u64) -> u64 {
+    var x = h
+    for i in 0u64..8 {
+        x = (x ^ ((v >> (i * 8)) & 0xff)) * PRIME
+    }
+    return x
+}
+
+/// Whether an attribute names a field rather than saying something about the bytes.
+fn names_a_field(ctor: String, key: String, value: String) -> bool {
+    if key == "compareTo" {
+        return true
+    }
+    if key == "count" and (ctor == "array" or ctor == "buffer") {
+        return i64.parse(value) == none
+    }
+    return false
+}
+
+impl Shapes {
+    pub fn new() -> Shapes {
+        return Shapes { full: Map<String, u64>(), wire: Map<String, u64>() }
+    }
+
+    /// The fingerprints of the named type `key`.
+    pub fn of_type(mut self, p: Proto, key: String) -> Print {
+        let n = Node { kind: Kind.Ref, name: key.copy(), attrs: [], kids: [] }
+        return self.of_node(p, n)
+    }
+
+    /// The fingerprints of a tree.
+    pub fn of_node(mut self, p: Proto, n: Node) -> Print {
+        var stack: List<String> = []
+        let o = hash(p, n, mut self, mut stack)
+        return Print { full: o.full, wire: o.wire }
+    }
+}
+
+fn hash(p: Proto, n: Node, memo: mut Shapes, stack: mut List<String>) -> Out {
+    match n.kind {
+        Kind.Native => {
+            let h = mix(mix(OFFSET, "native"), n.name)
+            return Out { full: h, wire: h, low: NO_LOW }
+        }
+        Kind.Ref => {
+            var o = Out { full: 0, wire: 0, low: NO_LOW }
+            var at = stack.len()
+            for i in 0usize..stack.len() {
+                if stack[i] == n.name {
+                    at = i
+                }
+            }
+            if at < stack.len() {
+                let h = mix_n(mix(OFFSET, "back"), u64(stack.len() - at))
+                o = Out { full: h, wire: h, low: at }
+            } else if let f = memo.full.get(n.name) {
+                o = Out { full: f, wire: memo.wire.get(n.name) ?? 0, low: NO_LOW }
+            } else if let def = p.types.find(n.name) {
+                let depth = stack.len()
+                stack.push(n.name.copy())
+                let inner = hash(p, def, mut memo, mut stack)
+                _ = stack.pop()
+                if inner.low >= depth {
+                    memo.full.insert(n.name.copy(), inner.full)
+                    memo.wire.insert(n.name.copy(), inner.wire)
+                    o = Out { full: inner.full, wire: inner.wire, low: NO_LOW }
+                } else {
+                    o = inner
+                }
+            } else {
+                let h = mix(mix(OFFSET, "undefined"), n.name)
+                o = Out { full: h, wire: h, low: NO_LOW }
+            }
+            if not n.attrs.is_empty() {
+                var f = mix(o.full, "args")
+                for (k, v) in n.attrs {
+                    f = mix(mix(f, k), v)
+                }
+                o.full = f
+            }
+            return o
+        }
+        Kind.Ctor => {
+            var f = mix(mix(OFFSET, "ctor"), n.name)
+            var w = f
+            var low = NO_LOW
+            for (k, v) in n.attrs {
+                f = mix(mix(f, k), v)
+                if not names_a_field(n.name, k, v) {
+                    w = mix(mix(w, k), v)
+                }
+            }
+            for kid in n.kids {
+                let o = hash(p, kid.node, mut memo, mut stack)
+                f = mix_n(mix(f, kid.label), o.full)
+                if n.name == "container" {
+                    w = mix_n(mix(w, if kid.label.is_empty() { "anon" } else { "field" }), o.wire)
+                } else {
+                    w = mix_n(mix(w, kid.label), o.wire)
+                }
+                low = low.min(o.low)
+            }
+            return Out { full: f, wire: w, low }
+        }
+    }
+}
+
+/// One printed line of a type: where it is and what it is.
+pub struct Line {
+    /// Where in the packet or type: `entityId`, `records[].blockId`, `data<2>.name`.
+    pub path: String
+    /// What is there: `varint`, `slot`, `array[varint] of i32`.
+    pub text: String
+    /// What a diff compares: the path, the text and the full fingerprint of every named type the
+    /// line shows, so a line whose named type changed underneath counts as changed.
+    pub key: String
+    /// The text with named types as their wire fingerprints, for judging how alike two packets
+    /// are.
+    pub wire: String
+    /// The named types the line shows, qualified.
+    pub refs: List<String>
+}
+
+fn join(path: String, name: String) -> String {
+    if path.is_empty() {
+        return name.copy()
+    }
+    if name.is_empty() {
+        return path.copy()
+    }
+    return "{path}.{name}"
+}
+
+fn hex16(v: u64) -> String {
+    return "{v:016x}"
+}
+
+fn push_line(out: mut List<Line>, path: String, text: String, refs: own List<String>, p: Proto, sh: mut Shapes) {
+    var key = "{path}|{text}"
+    var wire = text.copy()
+    for r in refs {
+        let pr = sh.of_type(p, r)
+        key.push_str("|{hex16(pr.full)}")
+        wire.push_str("|{hex16(pr.wire)}")
+    }
+    out.push(Line { path: path.copy(), text: text.copy(), key, wire, refs })
+}
+
+/// How a named type is shown: its name without its scope, and its arguments.
+fn ref_text(n: Node) -> String {
+    var t = simple_name(n.name)
+    if not n.attrs.is_empty() {
+        var parts: List<String> = []
+        for (k, v) in n.attrs {
+            parts.push("{k}: {v}")
+        }
+        t.push_str("({parts.join(", ")})")
+    }
+    return t
+}
+
+/// A node short enough to show on its parent's line, as `array[varint] of i32`.
+fn is_simple(n: Node) -> bool {
+    return n.kind != Kind.Ctor or (n.kids.is_empty() and n.attrs.is_empty())
+}
+
+fn simple_text(n: Node) -> String {
+    if n.kind == Kind.Ref {
+        return ref_text(n)
+    }
+    return n.name.copy()
+}
+
+fn simple_refs(n: Node) -> List<String> {
+    if n.kind == Kind.Ref {
+        return [n.name.copy()]
+    }
+    return []
+}
+
+fn attr(n: Node, key: String) -> String? {
+    for (k, v) in n.attrs {
+        if k == key {
+            return some(v.copy())
+        }
+    }
+    return none
+}
+
+fn kid_of(n: Node, label: String) -> Node? {
+    for k in n.kids {
+        if k.label == label {
+            return some(k.node.copy())
+        }
+    }
+    return none
+}
+
+/// How long an array, buffer or string is: `[varint]` for a length prefix, `[256]` for a fixed
+/// length, `[=count]` for a length another field gives, `[]` when it runs to the end.
+fn count_text(n: Node) -> String {
+    if let c = kid_of(n, "countType") {
+        return "[{simple_text(c)}]"
+    }
+    if let c = attr(n, "count") {
+        if i64.parse(c) != none {
+            return "[{c}]"
+        }
+        return "[={c}]"
+    }
+    return "[]"
+}
+
+/// Prints a tree as lines, one per field or part, depth first.
+pub fn lines(p: Proto, n: Node, sh: mut Shapes) -> List<Line> {
+    var out: List<Line> = []
+    render(p, n, String(), mut sh, mut out)
+    return out
+}
+
+fn render(p: Proto, n: Node, path: String, sh: mut Shapes, out: mut List<Line>) {
+    let at: String = if path.is_empty() { "(value)" } else { path.copy() }
+    match n.kind {
+        Kind.Native => push_line(mut out, at, n.name, [], p, mut sh),
+        Kind.Ref => push_line(mut out, at, ref_text(n), [n.name.copy()], p, mut sh),
+        Kind.Ctor => render_ctor(p, n, path, mut sh, mut out),
+    }
+}
+
+fn render_ctor(p: Proto, n: Node, path: String, sh: mut Shapes, out: mut List<Line>) {
+    let at: String = if path.is_empty() { "(value)" } else { path.copy() }
+    match n.name {
+        "container" => {
+            if n.kids.is_empty() {
+                if not path.is_empty() {
+                    push_line(mut out, at, "container \{\}", [], p, mut sh)
+                }
+                return
+            }
+            for kid in n.kids {
+                if kid.label.is_empty() {
+                    if kid.node.kind == Kind.Ctor and kid.node.name == "container" {
+                        render(p, kid.node, path, mut sh, mut out)
+                    } else {
+                        render(p, kid.node, join(path, "(anon)"), mut sh, mut out)
+                    }
+                } else {
+                    render(p, kid.node, join(path, kid.label), mut sh, mut out)
+                }
+            }
+        }
+        "array" | "topBitSetTerminatedArray" | "entityMetadataLoop" | "option" => {
+            var head = n.name.copy()
+            if n.name == "array" {
+                head = "array{count_text(n)}"
+            } else if n.name == "entityMetadataLoop" {
+                head = "entityMetadataLoop(endVal: {attr(n, "endVal") ?? String()})"
+            }
+            let suffix = if n.name == "option" { "?" } else { "[]" }
+            if let elem = kid_of(n, "type") {
+                if is_simple(elem) {
+                    push_line(mut out, at, "{head} of {simple_text(elem)}", simple_refs(elem), p, mut sh)
+                } else {
+                    push_line(mut out, at, head, [], p, mut sh)
+                    render(p, elem, "{at}{suffix}", mut sh, mut out)
+                }
+            } else {
+                push_line(mut out, at, head, [], p, mut sh)
+            }
+        }
+        "switch" => {
+            var on = attr(n, "compareTo") ?? String("?")
+            if let v = attr(n, "compareToValue") {
+                on = "value {v}"
+            }
+            push_line(mut out, at, "switch on {on}", [], p, mut sh)
+            for kid in n.kids {
+                let case = if kid.label.starts_with("case:") { kid.label[5..] } else { kid.label.copy() }
+                render(p, kid.node, "{at}<{case}>", mut sh, mut out)
+            }
+        }
+        "mapper" => {
+            let base = kid_of(n, "type") ?? Node { kind: Kind.Native, name: "?", attrs: [], kids: [] }
+            push_line(mut out, at, "mapper of {simple_text(base)}", simple_refs(base), p, mut sh)
+            for (k, v) in n.attrs {
+                if k.starts_with("map:") {
+                    push_line(mut out, "{at}#{k[4..]}", "= {v}", [], p, mut sh)
+                }
+            }
+        }
+        "bitfield" => {
+            push_line(mut out, at, "bitfield", [], p, mut sh)
+            for (k, v) in n.attrs {
+                if k.starts_with("bits:") {
+                    push_line(mut out, join(at, k[5..]), "{v} bits", [], p, mut sh)
+                }
+            }
+        }
+        "buffer" | "pstring" => {
+            push_line(mut out, at, "{n.name}{count_text(n)}", [], p, mut sh)
+        }
+        _ => {
+            var parts: List<String> = []
+            for (k, v) in n.attrs {
+                parts.push("{k}: {v}")
+            }
+            var refs: List<String> = []
+            var complex: List<(String, Node)> = []
+            for kid in n.kids {
+                if is_simple(kid.node) {
+                    parts.push("{kid.label}: {simple_text(kid.node)}")
+                    if kid.node.kind == Kind.Ref {
+                        refs.push(kid.node.name.copy())
+                    }
+                } else {
+                    complex.push((kid.label.copy(), kid.node.copy()))
+                }
+            }
+            let text = if parts.is_empty() { n.name.copy() } else { "{n.name}({parts.join(", ")})" }
+            push_line(mut out, at, text, refs, p, mut sh)
+            for (label, kid) in complex {
+                render(p, kid, "{at}<{label}>", mut sh, mut out)
+            }
+        }
+    }
+}
+
+/// The named types a tree uses directly, without looking inside them.
+pub fn direct_refs(n: Node, out: mut SortedSet<String>) {
+    if n.kind == Kind.Ref {
+        out.insert(n.name.copy())
+    }
+    for k in n.kids {
+        direct_refs(k.node, mut out)
+    }
+}
+
+/// Every named type a tree uses, directly or through other named types.
+pub fn reach(p: Proto, n: Node) -> SortedSet<String> {
+    var seen = SortedSet<String>()
+    var todo: List<String> = []
+    var first = SortedSet<String>()
+    direct_refs(n, mut first)
+    for r in first {
+        todo.push(r.copy())
+    }
+    while let r = todo.pop() {
+        if seen.contains(r) {
+            continue
+        }
+        seen.insert(r.copy())
+        if let def = p.types.find(r) {
+            var more = SortedSet<String>()
+            direct_refs(def, mut more)
+            for m in more {
+                if not seen.contains(m) {
+                    todo.push(m.copy())
+                }
+            }
+        }
+    }
+    return seen
+}
+
+@test
+fn renamed_types_and_fields_print_alike() ! Error {
+    let a = try read_proto(try parse(String(#"
+    {"types": {"varint": "native", "container": "native",
+      "pos": ["container", [{"name": "x", "type": "varint"}]],
+      "t": ["container", [{"name": "where", "type": "pos"}]]}}
+    "#)))
+    let b = try read_proto(try parse(String(#"
+    {"types": {"varint": "native", "container": "native",
+      "Position": ["container", [{"name": "x", "type": "varint"}]],
+      "t": ["container", [{"name": "location", "type": "Position"}]]}}
+    "#)))
+    var sa = Shapes.new()
+    var sb = Shapes.new()
+    let pa = sa.of_type(a, "t")
+    let pb = sb.of_type(b, "t")
+    assert(pa.wire == pb.wire, "renaming a field and a type keeps the wire print")
+    assert(pa.full != pb.full, "renaming a field changes the full print")
+    assert(sa.of_type(a, "pos").full == sb.of_type(b, "Position").full, "a type's own name doesn't count")
+}
+
+@test
+fn a_change_deep_down_changes_every_user() ! Error {
+    let a = try read_proto(try parse(String(#"
+    {"types": {"i16": "native", "i32": "native", "container": "native",
+      "inner": ["container", [{"name": "v", "type": "i16"}]],
+      "mid": ["container", [{"name": "i", "type": "inner"}]],
+      "top": ["container", [{"name": "m", "type": "mid"}]]}}
+    "#)))
+    let b = try read_proto(try parse(String(#"
+    {"types": {"i16": "native", "i32": "native", "container": "native",
+      "inner": ["container", [{"name": "v", "type": "i32"}]],
+      "mid": ["container", [{"name": "i", "type": "inner"}]],
+      "top": ["container", [{"name": "m", "type": "mid"}]]}}
+    "#)))
+    var sa = Shapes.new()
+    var sb = Shapes.new()
+    assert(sa.of_type(a, "top").wire != sb.of_type(b, "top").wire)
+    let la = lines(a, a.types["top"], mut sa)
+    let lb = lines(b, b.types["top"], mut sb)
+    assert(la.len() == 1 and la[0].text == "mid" and lb[0].text == "mid")
+    assert(la[0].key != lb[0].key, "the line that shows `mid` changes with what `mid` holds")
+    assert(reach(a, a.types["top"]).contains("inner"))
+}
+
+@test
+fn types_that_hold_themselves_print_the_same_each_time() ! Error {
+    let text = #"
+    {"types": {"varint": "native", "container": "native", "array": "native",
+      "item": ["container", [{"name": "id", "type": "varint"},
+        {"name": "contents", "type": ["array", {"countType": "varint", "type": "item"}]}]]}}
+    "#
+    let a = try read_proto(try parse(String(text)))
+    var s1 = Shapes.new()
+    var s2 = Shapes.new()
+    let one = s1.of_type(a, "item")
+    let n = Node { kind: Kind.Ctor, name: "container", attrs: [], kids: [Kid { label: "x", node: Node { kind: Kind.Ref, name: "item", attrs: [], kids: [] } }] }
+    _ = s2.of_node(a, n)
+    assert(s2.of_type(a, "item").full == one.full, "memoised from inside another tree or not, the print is the same")
+}
+
+@test
+fn prints_lines_with_paths() ! Error {
+    let text = #"
+    {"types": {"varint": "native", "i8": "native", "i16": "native", "void": "native", "container": "native",
+      "switch": "native", "array": "native", "option": "native",
+      "t": ["container", [{"name": "id", "type": "varint"},
+        {"name": "records", "type": ["array", {"countType": "varint", "type": ["container", [{"name": "b", "type": "i16"}]]}]},
+        {"name": "maybe", "type": ["option", "i8"]},
+        {"name": "data", "type": ["switch", {"compareTo": "id", "fields": {"1": "i8"}, "default": "void"}]}]]}}
+    "#
+    let a = try read_proto(try parse(String(text)))
+    var sh = Shapes.new()
+    var got: List<String> = []
+    for l in lines(a, a.types["t"], mut sh) {
+        got.push("{l.path}: {l.text}")
+    }
+    let want: List<String> = ["id: varint", "records: array[varint]", "records[].b: i16", "maybe: option of i8", "data: switch on id", "data<1>: i8", "data<default>: void"]
+    assert(got == want, "{got}")
+}

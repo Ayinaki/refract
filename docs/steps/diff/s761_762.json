@@ -1,0 +1,1190 @@
+{
+  "step": "s761_762",
+  "lo": {
+    "protocol": 761,
+    "game_version": "1.19.3",
+    "origin": "minecraft-data",
+    "folder": "pc/1.19.3",
+    "data_version": "1.19.3",
+    "notes": [
+      "handshaking.toServer: `legacy_server_list_ping` (ID 254) is the pre-Netty ping, not a framed packet; left out"
+    ]
+  },
+  "hi": {
+    "protocol": 762,
+    "game_version": "1.19.4",
+    "origin": "minecraft-data",
+    "folder": "pc/1.19.4",
+    "data_version": "1.19.4",
+    "notes": [
+      "handshaking.toServer: `legacy_server_list_ping` (ID 254) is the pre-Netty ping, not a framed packet; left out"
+    ]
+  },
+  "status": "ok",
+  "sections": [
+    {
+      "state": "Handshake",
+      "bound": "Serverbound",
+      "lo_count": 1,
+      "hi_count": 1,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 1,
+      "moves": []
+    },
+    {
+      "state": "Handshake",
+      "bound": "Clientbound",
+      "lo_count": 0,
+      "hi_count": 0,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 0,
+      "moves": []
+    },
+    {
+      "state": "Status",
+      "bound": "Serverbound",
+      "lo_count": 2,
+      "hi_count": 2,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 2,
+      "moves": []
+    },
+    {
+      "state": "Status",
+      "bound": "Clientbound",
+      "lo_count": 2,
+      "hi_count": 2,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 2,
+      "moves": []
+    },
+    {
+      "state": "Login",
+      "bound": "Serverbound",
+      "lo_count": 3,
+      "hi_count": 3,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 3,
+      "moves": []
+    },
+    {
+      "state": "Login",
+      "bound": "Clientbound",
+      "lo_count": 5,
+      "hi_count": 5,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 5,
+      "moves": []
+    },
+    {
+      "state": "Play",
+      "bound": "Serverbound",
+      "lo_count": 51,
+      "hi_count": 51,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [
+        {
+          "name": "client_command",
+          "lo_id": 6,
+          "hi_id": 7
+        },
+        {
+          "name": "settings",
+          "lo_id": 7,
+          "hi_id": 8
+        },
+        {
+          "name": "tab_complete",
+          "lo_id": 8,
+          "hi_id": 9
+        },
+        {
+          "name": "enchant_item",
+          "lo_id": 9,
+          "hi_id": 10
+        },
+        {
+          "name": "window_click",
+          "lo_id": 10,
+          "hi_id": 11
+        },
+        {
+          "name": "close_window",
+          "lo_id": 11,
+          "hi_id": 12
+        },
+        {
+          "name": "custom_payload",
+          "lo_id": 12,
+          "hi_id": 13
+        },
+        {
+          "name": "edit_book",
+          "lo_id": 13,
+          "hi_id": 14
+        },
+        {
+          "name": "query_entity_nbt",
+          "lo_id": 14,
+          "hi_id": 15
+        },
+        {
+          "name": "use_entity",
+          "lo_id": 15,
+          "hi_id": 16
+        },
+        {
+          "name": "generate_structure",
+          "lo_id": 16,
+          "hi_id": 17
+        },
+        {
+          "name": "keep_alive",
+          "lo_id": 17,
+          "hi_id": 18
+        },
+        {
+          "name": "lock_difficulty",
+          "lo_id": 18,
+          "hi_id": 19
+        },
+        {
+          "name": "position",
+          "lo_id": 19,
+          "hi_id": 20
+        },
+        {
+          "name": "position_look",
+          "lo_id": 20,
+          "hi_id": 21
+        },
+        {
+          "name": "look",
+          "lo_id": 21,
+          "hi_id": 22
+        },
+        {
+          "name": "flying",
+          "lo_id": 22,
+          "hi_id": 23
+        },
+        {
+          "name": "vehicle_move",
+          "lo_id": 23,
+          "hi_id": 24
+        },
+        {
+          "name": "steer_boat",
+          "lo_id": 24,
+          "hi_id": 25
+        },
+        {
+          "name": "pick_item",
+          "lo_id": 25,
+          "hi_id": 26
+        },
+        {
+          "name": "craft_recipe_request",
+          "lo_id": 26,
+          "hi_id": 27
+        },
+        {
+          "name": "abilities",
+          "lo_id": 27,
+          "hi_id": 28
+        },
+        {
+          "name": "block_dig",
+          "lo_id": 28,
+          "hi_id": 29
+        },
+        {
+          "name": "entity_action",
+          "lo_id": 29,
+          "hi_id": 30
+        },
+        {
+          "name": "steer_vehicle",
+          "lo_id": 30,
+          "hi_id": 31
+        },
+        {
+          "name": "pong",
+          "lo_id": 31,
+          "hi_id": 32
+        },
+        {
+          "name": "chat_session_update",
+          "lo_id": 32,
+          "hi_id": 6
+        }
+      ],
+      "changed": [],
+      "unchanged": 51,
+      "moves": []
+    },
+    {
+      "state": "Play",
+      "bound": "Clientbound",
+      "lo_count": 107,
+      "hi_count": 111,
+      "added": [
+        {
+          "name": "bundle_delimiter",
+          "id": 0
+        },
+        {
+          "name": "chunk_biomes",
+          "id": 13
+        },
+        {
+          "name": "damage_event",
+          "id": 24
+        },
+        {
+          "name": "hurt_animation",
+          "id": 33
+        }
+      ],
+      "removed": [],
+      "renames": [],
+      "id_changes": [
+        {
+          "name": "spawn_entity",
+          "lo_id": 0,
+          "hi_id": 1
+        },
+        {
+          "name": "spawn_entity_experience_orb",
+          "lo_id": 1,
+          "hi_id": 2
+        },
+        {
+          "name": "named_entity_spawn",
+          "lo_id": 2,
+          "hi_id": 3
+        },
+        {
+          "name": "animation",
+          "lo_id": 3,
+          "hi_id": 4
+        },
+        {
+          "name": "statistics",
+          "lo_id": 4,
+          "hi_id": 5
+        },
+        {
+          "name": "acknowledge_player_digging",
+          "lo_id": 5,
+          "hi_id": 6
+        },
+        {
+          "name": "block_break_animation",
+          "lo_id": 6,
+          "hi_id": 7
+        },
+        {
+          "name": "tile_entity_data",
+          "lo_id": 7,
+          "hi_id": 8
+        },
+        {
+          "name": "block_action",
+          "lo_id": 8,
+          "hi_id": 9
+        },
+        {
+          "name": "block_change",
+          "lo_id": 9,
+          "hi_id": 10
+        },
+        {
+          "name": "boss_bar",
+          "lo_id": 10,
+          "hi_id": 11
+        },
+        {
+          "name": "difficulty",
+          "lo_id": 11,
+          "hi_id": 12
+        },
+        {
+          "name": "clear_titles",
+          "lo_id": 12,
+          "hi_id": 14
+        },
+        {
+          "name": "tab_complete",
+          "lo_id": 13,
+          "hi_id": 15
+        },
+        {
+          "name": "declare_commands",
+          "lo_id": 14,
+          "hi_id": 16
+        },
+        {
+          "name": "close_window",
+          "lo_id": 15,
+          "hi_id": 17
+        },
+        {
+          "name": "window_items",
+          "lo_id": 16,
+          "hi_id": 18
+        },
+        {
+          "name": "craft_progress_bar",
+          "lo_id": 17,
+          "hi_id": 19
+        },
+        {
+          "name": "set_slot",
+          "lo_id": 18,
+          "hi_id": 20
+        },
+        {
+          "name": "set_cooldown",
+          "lo_id": 19,
+          "hi_id": 21
+        },
+        {
+          "name": "chat_suggestions",
+          "lo_id": 20,
+          "hi_id": 22
+        },
+        {
+          "name": "custom_payload",
+          "lo_id": 21,
+          "hi_id": 23
+        },
+        {
+          "name": "hide_message",
+          "lo_id": 22,
+          "hi_id": 25
+        },
+        {
+          "name": "kick_disconnect",
+          "lo_id": 23,
+          "hi_id": 26
+        },
+        {
+          "name": "profileless_chat",
+          "lo_id": 24,
+          "hi_id": 27
+        },
+        {
+          "name": "entity_status",
+          "lo_id": 25,
+          "hi_id": 28
+        },
+        {
+          "name": "explosion",
+          "lo_id": 26,
+          "hi_id": 29
+        },
+        {
+          "name": "unload_chunk",
+          "lo_id": 27,
+          "hi_id": 30
+        },
+        {
+          "name": "game_state_change",
+          "lo_id": 28,
+          "hi_id": 31
+        },
+        {
+          "name": "open_horse_window",
+          "lo_id": 29,
+          "hi_id": 32
+        },
+        {
+          "name": "initialize_world_border",
+          "lo_id": 30,
+          "hi_id": 34
+        },
+        {
+          "name": "keep_alive",
+          "lo_id": 31,
+          "hi_id": 35
+        },
+        {
+          "name": "map_chunk",
+          "lo_id": 32,
+          "hi_id": 36
+        },
+        {
+          "name": "world_event",
+          "lo_id": 33,
+          "hi_id": 37
+        },
+        {
+          "name": "world_particles",
+          "lo_id": 34,
+          "hi_id": 38
+        },
+        {
+          "name": "update_light",
+          "lo_id": 35,
+          "hi_id": 39
+        },
+        {
+          "name": "login",
+          "lo_id": 36,
+          "hi_id": 40
+        },
+        {
+          "name": "map",
+          "lo_id": 37,
+          "hi_id": 41
+        },
+        {
+          "name": "trade_list",
+          "lo_id": 38,
+          "hi_id": 42
+        },
+        {
+          "name": "rel_entity_move",
+          "lo_id": 39,
+          "hi_id": 43
+        },
+        {
+          "name": "entity_move_look",
+          "lo_id": 40,
+          "hi_id": 44
+        },
+        {
+          "name": "entity_look",
+          "lo_id": 41,
+          "hi_id": 45
+        },
+        {
+          "name": "vehicle_move",
+          "lo_id": 42,
+          "hi_id": 46
+        },
+        {
+          "name": "open_book",
+          "lo_id": 43,
+          "hi_id": 47
+        },
+        {
+          "name": "open_window",
+          "lo_id": 44,
+          "hi_id": 48
+        },
+        {
+          "name": "open_sign_entity",
+          "lo_id": 45,
+          "hi_id": 49
+        },
+        {
+          "name": "ping",
+          "lo_id": 46,
+          "hi_id": 50
+        },
+        {
+          "name": "craft_recipe_response",
+          "lo_id": 47,
+          "hi_id": 51
+        },
+        {
+          "name": "abilities",
+          "lo_id": 48,
+          "hi_id": 52
+        },
+        {
+          "name": "player_chat",
+          "lo_id": 49,
+          "hi_id": 53
+        },
+        {
+          "name": "end_combat_event",
+          "lo_id": 50,
+          "hi_id": 54
+        },
+        {
+          "name": "enter_combat_event",
+          "lo_id": 51,
+          "hi_id": 55
+        },
+        {
+          "name": "death_combat_event",
+          "lo_id": 52,
+          "hi_id": 56
+        },
+        {
+          "name": "player_remove",
+          "lo_id": 53,
+          "hi_id": 57
+        },
+        {
+          "name": "player_info",
+          "lo_id": 54,
+          "hi_id": 58
+        },
+        {
+          "name": "face_player",
+          "lo_id": 55,
+          "hi_id": 59
+        },
+        {
+          "name": "position",
+          "lo_id": 56,
+          "hi_id": 60
+        },
+        {
+          "name": "unlock_recipes",
+          "lo_id": 57,
+          "hi_id": 61
+        },
+        {
+          "name": "entity_destroy",
+          "lo_id": 58,
+          "hi_id": 62
+        },
+        {
+          "name": "remove_entity_effect",
+          "lo_id": 59,
+          "hi_id": 63
+        },
+        {
+          "name": "resource_pack_send",
+          "lo_id": 60,
+          "hi_id": 64
+        },
+        {
+          "name": "respawn",
+          "lo_id": 61,
+          "hi_id": 65
+        },
+        {
+          "name": "entity_head_rotation",
+          "lo_id": 62,
+          "hi_id": 66
+        },
+        {
+          "name": "multi_block_change",
+          "lo_id": 63,
+          "hi_id": 67
+        },
+        {
+          "name": "select_advancement_tab",
+          "lo_id": 64,
+          "hi_id": 68
+        },
+        {
+          "name": "server_data",
+          "lo_id": 65,
+          "hi_id": 69
+        },
+        {
+          "name": "action_bar",
+          "lo_id": 66,
+          "hi_id": 70
+        },
+        {
+          "name": "world_border_center",
+          "lo_id": 67,
+          "hi_id": 71
+        },
+        {
+          "name": "world_border_lerp_size",
+          "lo_id": 68,
+          "hi_id": 72
+        },
+        {
+          "name": "world_border_size",
+          "lo_id": 69,
+          "hi_id": 73
+        },
+        {
+          "name": "world_border_warning_delay",
+          "lo_id": 70,
+          "hi_id": 74
+        },
+        {
+          "name": "world_border_warning_reach",
+          "lo_id": 71,
+          "hi_id": 75
+        },
+        {
+          "name": "camera",
+          "lo_id": 72,
+          "hi_id": 76
+        },
+        {
+          "name": "held_item_slot",
+          "lo_id": 73,
+          "hi_id": 77
+        },
+        {
+          "name": "update_view_position",
+          "lo_id": 74,
+          "hi_id": 78
+        },
+        {
+          "name": "update_view_distance",
+          "lo_id": 75,
+          "hi_id": 79
+        },
+        {
+          "name": "spawn_position",
+          "lo_id": 76,
+          "hi_id": 80
+        },
+        {
+          "name": "scoreboard_display_objective",
+          "lo_id": 77,
+          "hi_id": 81
+        },
+        {
+          "name": "entity_metadata",
+          "lo_id": 78,
+          "hi_id": 82
+        },
+        {
+          "name": "attach_entity",
+          "lo_id": 79,
+          "hi_id": 83
+        },
+        {
+          "name": "entity_velocity",
+          "lo_id": 80,
+          "hi_id": 84
+        },
+        {
+          "name": "entity_equipment",
+          "lo_id": 81,
+          "hi_id": 85
+        },
+        {
+          "name": "experience",
+          "lo_id": 82,
+          "hi_id": 86
+        },
+        {
+          "name": "update_health",
+          "lo_id": 83,
+          "hi_id": 87
+        },
+        {
+          "name": "scoreboard_objective",
+          "lo_id": 84,
+          "hi_id": 88
+        },
+        {
+          "name": "set_passengers",
+          "lo_id": 85,
+          "hi_id": 89
+        },
+        {
+          "name": "teams",
+          "lo_id": 86,
+          "hi_id": 90
+        },
+        {
+          "name": "scoreboard_score",
+          "lo_id": 87,
+          "hi_id": 91
+        },
+        {
+          "name": "simulation_distance",
+          "lo_id": 88,
+          "hi_id": 92
+        },
+        {
+          "name": "set_title_subtitle",
+          "lo_id": 89,
+          "hi_id": 93
+        },
+        {
+          "name": "update_time",
+          "lo_id": 90,
+          "hi_id": 94
+        },
+        {
+          "name": "set_title_text",
+          "lo_id": 91,
+          "hi_id": 95
+        },
+        {
+          "name": "set_title_time",
+          "lo_id": 92,
+          "hi_id": 96
+        },
+        {
+          "name": "entity_sound_effect",
+          "lo_id": 93,
+          "hi_id": 97
+        },
+        {
+          "name": "sound_effect",
+          "lo_id": 94,
+          "hi_id": 98
+        },
+        {
+          "name": "stop_sound",
+          "lo_id": 95,
+          "hi_id": 99
+        },
+        {
+          "name": "system_chat",
+          "lo_id": 96,
+          "hi_id": 100
+        },
+        {
+          "name": "playerlist_header",
+          "lo_id": 97,
+          "hi_id": 101
+        },
+        {
+          "name": "nbt_query_response",
+          "lo_id": 98,
+          "hi_id": 102
+        },
+        {
+          "name": "collect",
+          "lo_id": 99,
+          "hi_id": 103
+        },
+        {
+          "name": "entity_teleport",
+          "lo_id": 100,
+          "hi_id": 104
+        },
+        {
+          "name": "advancements",
+          "lo_id": 101,
+          "hi_id": 105
+        },
+        {
+          "name": "entity_update_attributes",
+          "lo_id": 102,
+          "hi_id": 106
+        },
+        {
+          "name": "feature_flags",
+          "lo_id": 103,
+          "hi_id": 107
+        },
+        {
+          "name": "entity_effect",
+          "lo_id": 104,
+          "hi_id": 108
+        },
+        {
+          "name": "declare_recipes",
+          "lo_id": 105,
+          "hi_id": 109
+        },
+        {
+          "name": "tags",
+          "lo_id": 106,
+          "hi_id": 110
+        }
+      ],
+      "changed": [
+        {
+          "name": "declare_commands",
+          "lo_id": 14,
+          "hi_id": 16,
+          "kind": "shared_types",
+          "via": [
+            "command_node"
+          ],
+          "diff": [
+            "!nodes: array[varint] of command_node    (command_node changed)",
+            " rootIndex: varint"
+          ]
+        },
+        {
+          "name": "world_particles",
+          "lo_id": 34,
+          "hi_id": 38,
+          "kind": "shared_types",
+          "via": [
+            "particleData"
+          ],
+          "diff": [
+            " particleId: varint",
+            " longDistance: bool",
+            " x: f64",
+            " y: f64",
+            " z: f64",
+            " offsetX: f32",
+            " offsetY: f32",
+            " offsetZ: f32",
+            " particleData: f32",
+            " particles: i32",
+            "!data: particleData(compareTo: particleId)    (particleData changed)"
+          ]
+        },
+        {
+          "name": "position",
+          "lo_id": 56,
+          "hi_id": 60,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            " x: f64",
+            " y: f64",
+            " z: f64",
+            " yaw: f32",
+            " pitch: f32",
+            " flags: i8",
+            " teleportId: varint",
+            "-dismountVehicle: bool"
+          ]
+        },
+        {
+          "name": "server_data",
+          "lo_id": 65,
+          "hi_id": 69,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            "-motd: option of string",
+            "-icon: option of string",
+            "+motd: string",
+            "+iconBytes: option",
+            "+iconBytes?: buffer[varint]",
+            " enforcesSecureChat: bool"
+          ]
+        },
+        {
+          "name": "entity_metadata",
+          "lo_id": 78,
+          "hi_id": 82,
+          "kind": "shared_types",
+          "via": [
+            "entityMetadata"
+          ],
+          "diff": [
+            " entityId: varint",
+            "!metadata: entityMetadata    (entityMetadata changed)"
+          ]
+        },
+        {
+          "name": "declare_recipes",
+          "lo_id": 105,
+          "hi_id": 109,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            "@@ 3 unchanged lines @@",
+            " recipes[].data: switch on type",
+            " recipes[].data<minecraft:blasting>: minecraft_smelting_format",
+            " recipes[].data<minecraft:campfire_cooking>: minecraft_smelting_format",
+            "+recipes[].data<minecraft:crafting_decorated_pot>: minecraft_simple_recipe_format",
+            " recipes[].data<minecraft:crafting_shaped>.width: varint",
+            " recipes[].data<minecraft:crafting_shaped>.height: varint",
+            " recipes[].data<minecraft:crafting_shaped>.group: string",
+            "@@ 1 unchanged lines @@",
+            " recipes[].data<minecraft:crafting_shaped>.ingredients: array[=width]",
+            " recipes[].data<minecraft:crafting_shaped>.ingredients[]: array[=height] of ingredient",
+            " recipes[].data<minecraft:crafting_shaped>.result: slot",
+            "+recipes[].data<minecraft:crafting_shaped>.showNotification: bool",
+            " recipes[].data<minecraft:crafting_shapeless>.group: string",
+            " recipes[].data<minecraft:crafting_shapeless>.category: varint",
+            " recipes[].data<minecraft:crafting_shapeless>.ingredients: array[varint] of ingredient",
+            "@@ 16 unchanged lines @@",
+            " recipes[].data<minecraft:smithing>.base: ingredient",
+            " recipes[].data<minecraft:smithing>.addition: ingredient",
+            " recipes[].data<minecraft:smithing>.result: slot",
+            "+recipes[].data<minecraft:smithing_transform>.template: ingredient",
+            "+recipes[].data<minecraft:smithing_transform>.base: ingredient",
+            "+recipes[].data<minecraft:smithing_transform>.addition: ingredient",
+            "+recipes[].data<minecraft:smithing_transform>.result: slot",
+            "+recipes[].data<minecraft:smithing_trim>.template: ingredient",
+            "+recipes[].data<minecraft:smithing_trim>.base: ingredient",
+            "+recipes[].data<minecraft:smithing_trim>.addition: ingredient",
+            " recipes[].data<minecraft:smoking>: minecraft_smelting_format",
+            " recipes[].data<minecraft:stonecutting>.group: string",
+            " recipes[].data<minecraft:stonecutting>.ingredient: ingredient",
+            "@@ 1 unchanged lines @@"
+          ]
+        }
+      ],
+      "unchanged": 101,
+      "moves": []
+    }
+  ],
+  "types": [
+    {
+      "name": "command_node",
+      "status": "changed",
+      "kind": "fields",
+      "via": [],
+      "diff": [
+        "@@ 59 unchanged lines @@",
+        " extraNodeData<2>.parser#44: = minecraft:resource_key",
+        " extraNodeData<2>.parser#45: = minecraft:template_mirror",
+        " extraNodeData<2>.parser#46: = minecraft:template_rotation",
+        "-extraNodeData<2>.parser#47: = minecraft:uuid",
+        "+extraNodeData<2>.parser#47: = minecraft:heightmap",
+        "+extraNodeData<2>.parser#48: = minecraft:uuid",
+        " extraNodeData<2>.properties: switch on parser",
+        " extraNodeData<2>.properties<brigadier:bool>: void",
+        " extraNodeData<2>.properties<brigadier:double>.flags: bitfield",
+        "@@ 57 unchanged lines @@",
+        " extraNodeData<2>.properties<minecraft:function>: void",
+        " extraNodeData<2>.properties<minecraft:game_profile>: void",
+        " extraNodeData<2>.properties<minecraft:gamemode>: void",
+        "+extraNodeData<2>.properties<minecraft:heightmap>: void",
+        " extraNodeData<2>.properties<minecraft:int_range>: void",
+        " extraNodeData<2>.properties<minecraft:item_predicate>: void",
+        " extraNodeData<2>.properties<minecraft:item_slot>: void",
+        "@@ 19 unchanged lines @@",
+        " extraNodeData<2>.properties<minecraft:team>: void",
+        " extraNodeData<2>.properties<minecraft:template_mirror>: void",
+        " extraNodeData<2>.properties<minecraft:template_rotation>: void",
+        "-extraNodeData<2>.properties<minecraft:time>: void",
+        "+extraNodeData<2>.properties<minecraft:time>.min: i32",
+        " extraNodeData<2>.properties<minecraft:uuid>: void",
+        " extraNodeData<2>.properties<minecraft:vec2>: void",
+        " extraNodeData<2>.properties<minecraft:vec3>: void",
+        "@@ 3 unchanged lines @@"
+      ],
+      "affected": [
+        "play.toClient.declare_commands"
+      ]
+    },
+    {
+      "name": "entityMetadata",
+      "status": "changed",
+      "kind": "fields",
+      "via": [],
+      "diff": [
+        " (value): entityMetadataLoop(endVal: 255)",
+        " (value)[].key: u8",
+        "-(value)[].type: varint",
+        "-(value)[].value: entityMetadataItem(compareTo: type)",
+        "+(value)[].type: mapper of varint",
+        "+(value)[].type#0: = byte",
+        "+(value)[].type#1: = int",
+        "+(value)[].type#2: = long",
+        "+(value)[].type#3: = float",
+        "+(value)[].type#4: = string",
+        "+(value)[].type#5: = component",
+        "+(value)[].type#6: = optional_component",
+        "+(value)[].type#7: = item_stack",
+        "+(value)[].type#8: = boolean",
+        "+(value)[].type#9: = rotations",
+        "+(value)[].type#10: = block_pos",
+        "+(value)[].type#11: = optional_block_pos",
+        "+(value)[].type#12: = direction",
+        "+(value)[].type#13: = optional_uuid",
+        "+(value)[].type#14: = block_state",
+        "+(value)[].type#15: = optional_block_state",
+        "+(value)[].type#16: = compound_tag",
+        "+(value)[].type#17: = particle",
+        "+(value)[].type#18: = villager_data",
+        "+(value)[].type#19: = optional_unsigned_int",
+        "+(value)[].type#20: = pose",
+        "+(value)[].type#21: = cat_variant",
+        "+(value)[].type#22: = frog_variant",
+        "+(value)[].type#23: = optional_global_pos",
+        "+(value)[].type#24: = painting_variant",
+        "+(value)[].type#25: = sniffer_state",
+        "+(value)[].type#26: = vector3",
+        "+(value)[].type#27: = quaternion",
+        "+(value)[].value: entityMetadataItem(compareTo: type)"
+      ],
+      "affected": [
+        "play.toClient.entity_metadata"
+      ]
+    },
+    {
+      "name": "entityMetadataItem",
+      "status": "changed",
+      "kind": "fields",
+      "via": [],
+      "diff": [
+        " (value): switch on $compareTo",
+        "-(value)<0>: i8",
+        "-(value)<1>: varint",
+        "-(value)<2>: varlong",
+        "-(value)<3>: f32",
+        "-(value)<4>: string",
+        "-(value)<5>: string",
+        "-(value)<6>: option of string",
+        "-(value)<7>: slot",
+        "-(value)<8>: bool",
+        "-(value)<9>.pitch: f32",
+        "-(value)<9>.yaw: f32",
+        "-(value)<9>.roll: f32",
+        "-(value)<10>: position",
+        "-(value)<11>: option of position",
+        "-(value)<12>: varint",
+        "-(value)<13>: option of UUID",
+        "-(value)<14>: varint",
+        "-(value)<15>: nbt",
+        "-(value)<16>: particle",
+        "-(value)<17>.villagerType: varint",
+        "-(value)<17>.villagerProfession: varint",
+        "-(value)<17>.level: varint",
+        "-(value)<18>: optvarint",
+        "-(value)<19>: varint",
+        "-(value)<20>: varint",
+        "-(value)<21>: varint",
+        "-(value)<22>: option of string",
+        "-(value)<23>: varint",
+        "+(value)<block_pos>: position",
+        "+(value)<block_state>: varint",
+        "+(value)<boolean>: bool",
+        "+(value)<byte>: i8",
+        "+(value)<cat_variant>: varint",
+        "+(value)<component>: string",
+        "+(value)<compound_tag>: nbt",
+        "+(value)<direction>: varint",
+        "+(value)<float>: f32",
+        "+(value)<frog_variant>: varint",
+        "+(value)<int>: varint",
+        "+(value)<item_stack>: slot",
+        "+(value)<long>: varlong",
+        "+(value)<optional_block_pos>: option of position",
+        "+(value)<optional_block_state>: optvarint",
+        "+(value)<optional_component>: option of string",
+        "+(value)<optional_global_pos>: option of string",
+        "+(value)<optional_unsigned_int>: optvarint",
+        "+(value)<optional_uuid>: option of UUID",
+        "+(value)<painting_variant>: varint",
+        "+(value)<particle>: particle",
+        "+(value)<pose>: varint",
+        "+(value)<quaternion>: vec4f",
+        "+(value)<rotations>.pitch: f32",
+        "+(value)<rotations>.yaw: f32",
+        "+(value)<rotations>.roll: f32",
+        "+(value)<sniffer_state>: varint",
+        "+(value)<string>: string",
+        "+(value)<vector3>: vec3f",
+        "+(value)<villager_data>.villagerType: varint",
+        "+(value)<villager_data>.villagerProfession: varint",
+        "+(value)<villager_data>.level: varint"
+      ],
+      "affected": [
+        "play.toClient.entity_metadata"
+      ]
+    },
+    {
+      "name": "packedChunkPos",
+      "status": "added",
+      "same_wire_as": [],
+      "affected": [
+        "play.toClient.chunk_biomes"
+      ]
+    },
+    {
+      "name": "particle",
+      "status": "changed",
+      "kind": "shared_types",
+      "via": [
+        "particleData"
+      ],
+      "diff": [
+        " particleId: varint",
+        "!data: particleData(compareTo: particleId)    (particleData changed)"
+      ],
+      "affected": [
+        "play.toClient.entity_metadata"
+      ]
+    },
+    {
+      "name": "particleData",
+      "status": "changed",
+      "kind": "fields",
+      "via": [],
+      "diff": [
+        "@@ 12 unchanged lines @@",
+        " (value)<15>.toGreen: f32",
+        " (value)<15>.toBlue: f32",
+        " (value)<25>.blockState: varint",
+        "-(value)<30>.rotation: f32",
+        "+(value)<33>.rotation: f32",
+        "-(value)<39>.item: slot",
+        "+(value)<42>.item: slot",
+        "-(value)<40>.positionType: string",
+        "+(value)<43>.positionType: string",
+        "-(value)<40>.entityId: switch on positionType",
+        "+(value)<43>.entityId: switch on positionType",
+        "-(value)<40>.entityId<minecraft:entity>: varint",
+        "+(value)<43>.entityId<minecraft:entity>: varint",
+        "-(value)<40>.entityId<default>: void",
+        "+(value)<43>.entityId<default>: void",
+        "-(value)<40>.entityEyeHeight: switch on positionType",
+        "+(value)<43>.entityEyeHeight: switch on positionType",
+        "-(value)<40>.entityEyeHeight<minecraft:entity>: varint",
+        "+(value)<43>.entityEyeHeight<minecraft:entity>: varint",
+        "-(value)<40>.entityEyeHeight<default>: void",
+        "+(value)<43>.entityEyeHeight<default>: void",
+        "-(value)<40>.destination: switch on positionType",
+        "+(value)<43>.destination: switch on positionType",
+        "-(value)<40>.destination<minecraft:block>: position",
+        "+(value)<43>.destination<minecraft:block>: position",
+        "-(value)<40>.destination<minecraft:entity>: varint",
+        "+(value)<43>.destination<minecraft:entity>: varint",
+        "-(value)<40>.ticks: varint",
+        "+(value)<43>.ticks: varint",
+        "-(value)<92>.delayInTicksBeforeShown: varint",
+        "+(value)<95>.delayInTicksBeforeShown: varint",
+        " (value)<default>: void"
+      ],
+      "affected": [
+        "play.toClient.entity_metadata",
+        "play.toClient.world_particles"
+      ]
+    },
+    {
+      "name": "vec3f",
+      "status": "added",
+      "same_wire_as": [],
+      "affected": [
+        "play.toClient.entity_metadata"
+      ]
+    },
+    {
+      "name": "vec3f64",
+      "status": "added",
+      "same_wire_as": [],
+      "affected": [
+        "play.toClient.damage_event"
+      ]
+    },
+    {
+      "name": "vec4f",
+      "status": "added",
+      "same_wire_as": [],
+      "affected": [
+        "play.toClient.entity_metadata"
+      ]
+    }
+  ]
+}

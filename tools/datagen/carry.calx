@@ -1,0 +1,403 @@
+/// Which packets carry values that registry mappings must rewrite.
+///
+/// minecraft-data types most registry IDs as a bare `varint`, so the type tree alone can't say
+/// which field is a block state. The classification is therefore a list of rules, each one of:
+///
+/// - a named type (`slot`, `entityMetadata`, `command_node`): every packet that uses it anywhere,
+///   directly or through other named types, carries what it holds;
+/// - a native type (`nbt`, `anonymousNbt`);
+/// - a field name or a switch case or mapper value that means the same wherever it appears
+///   (`blockState`, `block_state`);
+/// - a field of one packet (`block_change.type`), found anywhere in that packet's tree;
+/// - a whole packet (`map_chunk`).
+///
+/// A packet's mask is every rule that matches it. `all_rules` below is the whole list, and the
+/// generated `engine/gen/carriers.calx` repeats it in its documentation.
+import protodef.{Kind, Node, Proto, read_proto, simple_name}
+import std.json.{parse}
+
+/// What a packet can carry. The order is the bit order of the masks.
+pub enum Carry: u8 {
+    Item = 0
+    BlockState
+    BlockId
+    EntityType
+    EntityMetadata
+    Particle
+    Sound
+    Effect
+    Nbt
+    Chat
+    Chunk
+    Recipe
+    Tag
+    CommandTree
+}
+
+pub const COUNT: usize = 14
+
+/// The variants' names, in bit order.
+pub const NAMES: [str; 14] = ["Item", "BlockState", "BlockId", "EntityType", "EntityMetadata", "Particle", "Sound", "Effect", "Nbt", "Chat", "Chunk", "Recipe", "Tag", "CommandTree"]
+
+/// What each variant means, in bit order.
+pub const DOCS: [str; 14] = [
+    "Item stacks (`slot` and its successors `Slot`, `UntrustedSlot`, `HashedSlot`, `ItemStackTemplate`) and bare item IDs.",
+    "Block state IDs.",
+    "Block IDs (the block registry, not states).",
+    "Entity type IDs, including the object types that 1.8 to 1.13 spawned with a separate table.",
+    "Entity metadata (`entityMetadata`).",
+    "Particles (`particle`, `particleData`, `Particle`), and particle IDs before 1.13.",
+    "Sound events, by registry ID or by name.",
+    "Mob effect IDs.",
+    "NBT of any kind (`nbt`, `optionalNbt`, `anonymousNbt`, `anonOptionalNbt`).",
+    "Chat components, as JSON text or, from 1.20.3, NBT.",
+    "Chunk data: block and biome palettes.",
+    "Recipes and recipe IDs.",
+    "Tags.",
+    "Command trees (`command_node`).",
+]
+
+/// How a rule finds what it matches.
+enum How {
+    /// A named type, by its name without its scope.
+    TypeName
+    /// A native type.
+    Native
+    /// A container field of this name anywhere.
+    Field
+    /// A switch case or mapper value anywhere.
+    Case
+    /// A field of this name anywhere in packet `name`.
+    PacketField
+    /// The whole of packet `name`.
+    Packet
+}
+
+struct Rule {
+    carry: Carry
+    how: How
+    name: str
+    field: str = ""
+    /// `toClient`, `toServer`, or empty for either.
+    bound: str = ""
+    min: i32 = 0
+    max: i32 = 2147483647
+    /// Why the rule holds, where its name doesn't say.
+    why: str = ""
+}
+
+/// Every rule, in the order the documentation lists them.
+fn all_rules() -> List<Rule> {
+    return [
+        Rule { carry: Carry.Item, how: How.TypeName, name: "slot" },
+        Rule { carry: Carry.Item, how: How.TypeName, name: "Slot" },
+        Rule { carry: Carry.Item, how: How.TypeName, name: "UntrustedSlot" },
+        Rule { carry: Carry.Item, how: How.TypeName, name: "HashedSlot" },
+        Rule { carry: Carry.Item, how: How.TypeName, name: "ItemStackTemplate" },
+        Rule { carry: Carry.Item, how: How.PacketField, name: "set_cooldown", field: "itemID", why: "the item registry ID a cooldown applies to" },
+        Rule { carry: Carry.BlockState, how: How.Field, name: "blockState", why: "the block particle's state" },
+        Rule { carry: Carry.BlockState, how: How.Case, name: "block_state", why: "entity metadata and particle variants named so" },
+        Rule { carry: Carry.BlockState, how: How.Case, name: "optional_block_state" },
+        Rule { carry: Carry.BlockState, how: How.PacketField, name: "block_change", field: "type", bound: "toClient" },
+        Rule { carry: Carry.BlockState, how: How.PacketField, name: "multi_block_change", field: "records", bound: "toClient" },
+        Rule { carry: Carry.BlockState, how: How.PacketField, name: "acknowledge_player_digging", field: "block", bound: "toClient" },
+        Rule { carry: Carry.BlockState, how: How.PacketField, name: "world_event", field: "data", bound: "toClient", why: "only for the block break event (2001), whose data is a block state" },
+        Rule { carry: Carry.BlockState, how: How.PacketField, name: "spawn_entity", field: "objectData", bound: "toClient", why: "only for a falling block, whose data is its block state" },
+        Rule { carry: Carry.BlockId, how: How.PacketField, name: "block_action", field: "blockId", bound: "toClient" },
+        Rule { carry: Carry.EntityType, how: How.PacketField, name: "spawn_entity", field: "type", bound: "toClient" },
+        Rule { carry: Carry.EntityType, how: How.PacketField, name: "spawn_entity_living", field: "type", bound: "toClient" },
+        Rule { carry: Carry.EntityMetadata, how: How.TypeName, name: "entityMetadata" },
+        Rule { carry: Carry.Particle, how: How.TypeName, name: "particle" },
+        Rule { carry: Carry.Particle, how: How.TypeName, name: "particleData" },
+        Rule { carry: Carry.Particle, how: How.TypeName, name: "Particle" },
+        Rule { carry: Carry.Particle, how: How.PacketField, name: "world_particles", field: "particleId", bound: "toClient" },
+        Rule { carry: Carry.Sound, how: How.TypeName, name: "ItemSoundHolder" },
+        Rule { carry: Carry.Sound, how: How.PacketField, name: "sound_effect", field: "soundId", bound: "toClient" },
+        Rule { carry: Carry.Sound, how: How.PacketField, name: "entity_sound_effect", field: "soundId", bound: "toClient" },
+        Rule { carry: Carry.Sound, how: How.PacketField, name: "named_sound_effect", field: "soundName", bound: "toClient" },
+        Rule { carry: Carry.Sound, how: How.PacketField, name: "stop_sound", field: "sound", bound: "toClient" },
+        Rule { carry: Carry.Effect, how: How.TypeName, name: "ItemPotionEffect" },
+        Rule { carry: Carry.Effect, how: How.PacketField, name: "entity_effect", field: "effectId", bound: "toClient" },
+        Rule { carry: Carry.Effect, how: How.PacketField, name: "remove_entity_effect", field: "effectId", bound: "toClient" },
+        Rule { carry: Carry.Effect, how: How.PacketField, name: "set_beacon_effect", field: "primary_effect", bound: "toServer" },
+        Rule { carry: Carry.Effect, how: How.PacketField, name: "set_beacon_effect", field: "secondary_effect", bound: "toServer" },
+        Rule { carry: Carry.Nbt, how: How.Native, name: "nbt" },
+        Rule { carry: Carry.Nbt, how: How.Native, name: "optionalNbt" },
+        Rule { carry: Carry.Nbt, how: How.Native, name: "anonymousNbt" },
+        Rule { carry: Carry.Nbt, how: How.Native, name: "anonOptionalNbt" },
+        Rule { carry: Carry.Chat, how: How.Case, name: "component", why: "entity metadata's text variant" },
+        Rule { carry: Carry.Chat, how: How.Case, name: "optional_component" },
+        Rule { carry: Carry.Chat, how: How.PacketField, name: "chat", field: "message", bound: "toClient" },
+        Rule { carry: Carry.Chat, how: How.PacketField, name: "system_chat", field: "content", bound: "toClient" },
+        Rule { carry: Carry.Chat, how: How.PacketField, name: "player_chat", field: "signedChatContent", bound: "toClient" },
+        Rule { carry: Carry.Chat, how: How.PacketField, name: "player_chat", field: "unsignedChatContent", bound: "toClient" },
+        Rule { carry: Carry.Chat, how: How.PacketField, name: "player_chat", field: "networkName", bound: "toClient" },
+        Rule { carry: Carry.Chat, how: How.PacketField, name: "player_chat", field: "networkTargetName", bound: "toClient" },
+        Rule { carry: Carry.Chat, how: How.PacketField, name: "profileless_chat", field: "message", bound: "toClient" },
+        Rule { carry: Carry.Chat, how: How.PacketField, name: "profileless_chat", field: "name", bound: "toClient" },
+        Rule { carry: Carry.Chat, how: How.PacketField, name: "kick_disconnect", field: "reason", bound: "toClient" },
+        Rule { carry: Carry.Chat, how: How.PacketField, name: "disconnect", field: "reason", bound: "toClient" },
+        Rule { carry: Carry.Chat, how: How.PacketField, name: "title", field: "text", bound: "toClient" },
+        Rule { carry: Carry.Chat, how: How.PacketField, name: "set_title_text", field: "text", bound: "toClient" },
+        Rule { carry: Carry.Chat, how: How.PacketField, name: "set_title_subtitle", field: "text", bound: "toClient" },
+        Rule { carry: Carry.Chat, how: How.PacketField, name: "action_bar", field: "text", bound: "toClient" },
+        Rule { carry: Carry.Chat, how: How.PacketField, name: "boss_bar", field: "title", bound: "toClient" },
+        Rule { carry: Carry.Chat, how: How.PacketField, name: "open_window", field: "windowTitle", bound: "toClient" },
+        Rule { carry: Carry.Chat, how: How.PacketField, name: "player_info", field: "displayName", bound: "toClient" },
+        Rule { carry: Carry.Chat, how: How.PacketField, name: "playerlist_header", field: "header", bound: "toClient" },
+        Rule { carry: Carry.Chat, how: How.PacketField, name: "playerlist_header", field: "footer", bound: "toClient" },
+        Rule { carry: Carry.Chat, how: How.PacketField, name: "scoreboard_objective", field: "displayText", bound: "toClient", min: 393, why: "a plain string before 1.13" },
+        Rule { carry: Carry.Chat, how: How.PacketField, name: "teams", field: "name", bound: "toClient", min: 393, why: "the display name; a plain string before 1.13" },
+        Rule { carry: Carry.Chat, how: How.PacketField, name: "teams", field: "prefix", bound: "toClient", min: 393 },
+        Rule { carry: Carry.Chat, how: How.PacketField, name: "teams", field: "suffix", bound: "toClient", min: 393 },
+        Rule { carry: Carry.Chat, how: How.PacketField, name: "update_sign", field: "text1", bound: "toClient" },
+        Rule { carry: Carry.Chat, how: How.PacketField, name: "tab_complete", field: "tooltip", bound: "toClient" },
+        Rule { carry: Carry.Chat, how: How.PacketField, name: "combat_event", field: "message", bound: "toClient", min: 107, why: "a plain string in 1.8" },
+        Rule { carry: Carry.Chat, how: How.PacketField, name: "death_combat_event", field: "message", bound: "toClient" },
+        Rule { carry: Carry.Chat, how: How.PacketField, name: "map", field: "displayName", bound: "toClient" },
+        Rule { carry: Carry.Chat, how: How.PacketField, name: "advancements", field: "title", bound: "toClient" },
+        Rule { carry: Carry.Chat, how: How.PacketField, name: "server_data", field: "motd", bound: "toClient" },
+        Rule { carry: Carry.Chat, how: How.PacketField, name: "server_info", field: "response", bound: "toClient", why: "the status JSON, whose description is a component" },
+        Rule { carry: Carry.Chat, how: How.PacketField, name: "add_resource_pack", field: "promptMessage", bound: "toClient" },
+        Rule { carry: Carry.Chat, how: How.PacketField, name: "resource_pack_send", field: "promptMessage", bound: "toClient" },
+        Rule { carry: Carry.Chunk, how: How.Packet, name: "map_chunk", bound: "toClient" },
+        Rule { carry: Carry.Chunk, how: How.Packet, name: "map_chunk_bulk", bound: "toClient" },
+        Rule { carry: Carry.Chunk, how: How.Packet, name: "chunk_biomes", bound: "toClient" },
+        Rule { carry: Carry.Recipe, how: How.TypeName, name: "ingredient" },
+        Rule { carry: Carry.Recipe, how: How.TypeName, name: "RecipeDisplay" },
+        Rule { carry: Carry.Recipe, how: How.Packet, name: "declare_recipes" },
+        Rule { carry: Carry.Recipe, how: How.Packet, name: "unlock_recipes" },
+        Rule { carry: Carry.Tag, how: How.TypeName, name: "tags" },
+        Rule { carry: Carry.Tag, how: How.Packet, name: "tags" },
+        Rule { carry: Carry.CommandTree, how: How.TypeName, name: "command_node" },
+    ]
+}
+
+/// What a tree holds without looking inside the named types it uses.
+struct Facts {
+    natives: SortedSet<String>
+    fields: SortedSet<String>
+    cases: SortedSet<String>
+    refs: SortedSet<String>
+}
+
+fn new_facts() -> Facts {
+    return Facts { natives: SortedSet<String>(), fields: SortedSet<String>(), cases: SortedSet<String>(), refs: SortedSet<String>() }
+}
+
+fn gather(n: Node, f: mut Facts) {
+    match n.kind {
+        Kind.Native => f.natives.insert(n.name.copy()),
+        Kind.Ref => f.refs.insert(n.name.copy()),
+        Kind.Ctor => {
+            for (k, v) in n.attrs {
+                if k.starts_with("map:") {
+                    f.cases.insert(v.copy())
+                }
+            }
+            for kid in n.kids {
+                if n.name == "container" and not kid.label.is_empty() {
+                    f.fields.insert(kid.label.copy())
+                } else if kid.label.starts_with("case:") {
+                    f.cases.insert(kid.label[5..])
+                }
+                gather(kid.node, mut f)
+            }
+        }
+    }
+}
+
+fn bit(c: Carry) -> u16 {
+    return u16.wrap(1u32 << u32(u8(c)))
+}
+
+/// The rules that match a tree's own facts wherever it is: native types, field names and case
+/// labels. Counts each rule that matches in `hits`.
+fn anywhere(f: Facts, protocol: i32, hits: mut List<u32>) -> u16 {
+    let rs = all_rules()
+    var mask: u16 = 0
+    for i in 0usize..rs.len() {
+        let r = rs[i]
+        if protocol < r.min or protocol > r.max {
+            continue
+        }
+        let name = String(r.name)
+        let matched = match r.how {
+            How.Native => f.natives.contains(name),
+            How.Field => f.fields.contains(name),
+            How.Case => f.cases.contains(name),
+            _ => false,
+        }
+        if matched {
+            mask |= bit(r.carry)
+            hits[i] += 1
+        }
+    }
+    return mask
+}
+
+/// The masks of one state and direction: the packet IDs and their masks, in ID order.
+pub struct SectionMasks {
+    pub state: String
+    pub bound: String
+    pub masks: List<(i32, u16)>
+}
+
+/// Classifies every packet of one version. `hits` has an entry per rule, which this adds to.
+pub fn classify(p: Proto, protocol: i32, hits: mut List<u32>) -> List<SectionMasks> {
+    let rs = all_rules()
+    // Each named type's own facts and mask, then the masks and field names of everything it
+    // reaches, to a fixed point.
+    var facts = SortedMap<String, Facts>()
+    var masks = SortedMap<String, u16>()
+    var fields = SortedMap<String, SortedSet<String>>()
+    for (key, def) in p.types {
+        var f = new_facts()
+        gather(def, mut f)
+        var m = anywhere(f, protocol, mut hits)
+        let simple = simple_name(key)
+        for i in 0usize..rs.len() {
+            let r = rs[i]
+            if r.how == How.TypeName and simple == r.name and protocol >= r.min and protocol <= r.max {
+                m |= bit(r.carry)
+                hits[i] += 1
+            }
+        }
+        masks.insert(key.copy(), m)
+        fields.insert(key.copy(), f.fields.copy())
+        facts.insert(key.copy(), f)
+    }
+    var changed = true
+    while changed {
+        changed = false
+        for (key, f) in facts {
+            var m = masks.get(key) ?? 0
+            var fs = fields[key].copy()
+            let before = fs.len()
+            for r in f.refs {
+                m |= masks.get(r) ?? 0
+                if let more = fields.find(r) {
+                    for x in more {
+                        fs.insert(x.copy())
+                    }
+                }
+            }
+            if m != (masks.get(key) ?? 0) or fs.len() != before {
+                masks.insert(key.copy(), m)
+                fields.insert(key.copy(), fs)
+                changed = true
+            }
+        }
+    }
+
+    var out: List<SectionMasks> = []
+    for s in p.sections {
+        var list: List<(i32, u16)> = []
+        for pk in s.packets {
+            var f = new_facts()
+            gather(pk.body, mut f)
+            var m = anywhere(f, protocol, mut hits)
+            var all_fields = f.fields.copy()
+            for r in f.refs {
+                m |= masks.get(r) ?? 0
+                if let more = fields.find(r) {
+                    for x in more {
+                        all_fields.insert(x.copy())
+                    }
+                }
+            }
+            for i in 0usize..rs.len() {
+                let r = rs[i]
+                if protocol < r.min or protocol > r.max or pk.name != r.name {
+                    continue
+                }
+                if not r.bound.is_empty() and s.bound != r.bound {
+                    continue
+                }
+                let matched = match r.how {
+                    How.Packet => true,
+                    How.PacketField => all_fields.contains(String(r.field)),
+                    _ => false,
+                }
+                if matched {
+                    m |= bit(r.carry)
+                    hits[i] += 1
+                }
+            }
+            list.push((pk.id, m))
+        }
+        out.push(SectionMasks { state: s.state.copy(), bound: s.bound.copy(), masks: list })
+    }
+    return out
+}
+
+/// How many rules there are, for sizing `hits`.
+pub fn rule_count() -> usize {
+    return all_rules().len()
+}
+
+/// A rule in words, for the report and the generated documentation.
+pub fn describe_rule(i: usize) -> String {
+    let rs = all_rules()
+    let r = rs[i]
+    let what: String = match r.how {
+        How.TypeName => "named type `{r.name}`",
+        How.Native => "native type `{r.name}`",
+        How.Field => "a field named `{r.name}` anywhere",
+        How.Case => "a switch case or mapper value `{r.name}` anywhere",
+        How.PacketField => "`{r.name}.{r.field}`",
+        How.Packet => "packet `{r.name}`",
+    }
+    var t = "{NAMES[usize(u8(r.carry))]}: {what}"
+    if r.bound == "toClient" {
+        t.push_str(", clientbound")
+    } else if r.bound == "toServer" {
+        t.push_str(", serverbound")
+    }
+    if r.min > 0 {
+        t.push_str(", from protocol {r.min}")
+    }
+    if not r.why.is_empty() {
+        t.push_str(" ({r.why})")
+    }
+    return t
+}
+
+@test
+fn classifies_by_type_field_and_packet() ! Error {
+    let text = #"
+    {"types": {"varint": "native", "i16": "native", "i32": "native", "container": "native", "nbt": "native",
+       "position": "native", "array": "native",
+       "slot": ["container", [{"name": "blockId", "type": "i16"}, {"name": "tag", "type": "nbt"}]],
+       "wrapper": ["container", [{"name": "s", "type": "slot"}]]},
+     "play": {
+       "toClient": {"types": {
+         "packet_set_slot": ["container", [{"name": "item", "type": "wrapper"}]],
+         "packet_block_change": ["container", [{"name": "location", "type": "position"}, {"name": "type", "type": "varint"}]],
+         "packet_map_chunk": ["container", [{"name": "x", "type": "i32"}]],
+         "packet": ["container", [
+           {"name": "name", "type": ["mapper", {"type": "varint", "mappings": {"0x00": "set_slot", "0x01": "block_change", "0x02": "map_chunk"}}]},
+           {"name": "params", "type": ["switch", {"compareTo": "name", "fields": {"set_slot": "packet_set_slot", "block_change": "packet_block_change", "map_chunk": "packet_map_chunk"}}]}]]}},
+       "toServer": {"types": {
+         "packet_block_change": ["container", [{"name": "type", "type": "varint"}]],
+         "packet": ["container", [
+           {"name": "name", "type": ["mapper", {"type": "varint", "mappings": {"0x00": "block_change"}}]},
+           {"name": "params", "type": ["switch", {"compareTo": "name", "fields": {"block_change": "packet_block_change"}}]}]]}}}}
+    "#
+    let p = try read_proto(try parse(String(text)))
+    var hits: List<u32> = [0; rule_count()]
+    let out = classify(p, 47, mut hits)
+    var client = List<(i32, u16)>()
+    var server = List<(i32, u16)>()
+    for s in out {
+        if s.bound == "toClient" {
+            client = s.masks.copy()
+        } else {
+            server = s.masks.copy()
+        }
+    }
+    assert(client[0].1 == bit(Carry.Item) | bit(Carry.Nbt), "set_slot carries an item and its NBT through two named types: {client[0].1}")
+    assert(client[1].1 == bit(Carry.BlockState))
+    assert(client[2].1 == bit(Carry.Chunk))
+    assert(server[0].1 == 0, "the block_change rule is for clientbound only")
+}

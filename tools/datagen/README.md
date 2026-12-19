@@ -1,0 +1,97 @@
+# tools/datagen
+
+Calx package `refract_datagen`. Reads each release protocol's `protocol.json` and writes:
+
+| Output | What it holds |
+|---|---|
+| `engine/gen/versions.calx` | `protocols()` and `game_version(protocol)`. |
+| `engine/gen/packets.calx` | `packet_names(protocol, state, bound)`: names in ID order. |
+| `engine/gen/carriers.calx` | Which packets carry items, block states, block IDs, entity types, entity metadata, particles, sounds, effects, NBT, chat, chunks, recipes, tags and command trees: `carries`, `carrying`, `mask`, `masks`. |
+| `docs/steps/diff/sLLL_HHH.md` | Per step: a summary, then shared types that changed with the packets they affect, then per state and direction the added, removed, proposed renames, ID changes and a field-level diff of each changed packet. |
+| `docs/steps/diff/sLLL_HHH.json` | The same, for tools. |
+| `docs/steps/diff/README.md` | One line per step. |
+
+Never edit these files by hand. Change the generator or its input and run it again.
+
+## Running it
+
+From the repository root, with a minecraft-data checkout:
+
+```sh
+calx run tools/datagen/refract_datagen.calx -- --minecraft-data ../refract-ref/minecraft-data
+```
+
+Options:
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--minecraft-data <path>` | required | The folder that holds `data/dataPaths.json`. |
+| `--supplement <path>` | `<out>/data/supplement/pc` | Version folders in minecraft-data's `data/pc` layout, with `protocol.json` and `version.json`, and optionally `common/protocolVersions.json`. A folder here wins over minecraft-data for the same game version. It may be missing. |
+| `--out <path>` | `.` | The repository root to write into. |
+| `--check` | off | Write nothing. Exit 1 if a generated file is out of date or missing, or `docs/steps/diff` holds a file that is no longer generated. |
+
+The output is deterministic: sorted, no timestamps, no paths from the machine it ran on. Run with
+`--check` in CI to catch hand edits and forgotten regenerations.
+
+On Windows, run `calx run` and `calx build` from PowerShell or cmd. From Git Bash they can exit
+with 127 and print nothing.
+
+## Where the data comes from
+
+For each protocol in ARCHITECTURE.md's list, `protocolVersions.json` (the supplement's, then
+minecraft-data's) gives the game versions that speak it, newest first. The first of those that has
+a `protocol.json`, in the supplement or through minecraft-data's `dataPaths.json`, is used. A
+protocol with no data is reported and skipped: its tables are empty and its steps say "no data".
+
+Everything else worth knowing is printed at the end of a run and written into the notes of the
+step files it concerns: data borrowed from a pre-release, a data folder shared by several
+protocols (so differences between them are invisible), a `version.json` that names another
+protocol, IDs without a packet, types used but never defined, and carrier rules that matched
+nothing.
+
+The handshake's `legacy_server_list_ping` (ID 0xfe) is left out: it is the pre-Netty ping, not a
+framed packet.
+
+## How it works
+
+| File | Role |
+|---|---|
+| `sources.calx` | Finds each protocol's `protocol.json`. |
+| `protodef.calx` | Reads protodef JSON into trees: global and per-state types, the `packet` mapper and switch. |
+| `shape.calx` | Fingerprints a tree with every named type resolved, and prints it as one line per field. |
+| `carry.calx` | The carrier rules and the classifier. |
+| `stepdiff.calx` | Diffs two versions: packets by name, then bodies by fingerprint, then line by line. |
+| `report.calx` | Markdown and JSON per step. |
+| `emit.calx` | The Calx source of `engine/gen`. |
+| `refract_datagen.calx` | The command line. |
+
+Two fingerprints are kept for every tree. The full one includes field names; the wire one leaves
+them out, so a change that only renames fields in minecraft-data shows as `names only`. A named
+type counts by its structure, not its name, so a change inside `slot` shows on every packet that
+carries an item, marked `!` on the line that names it, and the type itself gets its own diff with
+the list of packets it reaches.
+
+A rename is only ever a proposal: a packet only the lower side has and one only the higher side
+has, whose bodies share at least 70% of their wire lines. Very small bodies also need a word of
+the name in common; those are marked.
+
+The carrier rules are in `carry.calx`, `all_rules()`. A rule names a type, a native, a field, a
+switch case, a packet's field or a whole packet, optionally bounded by protocol range and
+direction. A packet carries what any type it reaches carries. The generated `carriers.calx` lists
+every rule in its module doc.
+
+## Tests
+
+```sh
+cd tools/datagen
+calx test protodef.calx
+calx test shape.calx
+calx test sources.calx
+calx test carry.calx
+calx test stepdiff.calx
+calx test report.calx
+calx test emit.calx
+```
+
+The generated modules carry their own tests: `calx test gen/packets.calx` (and the others) from
+`engine/`.

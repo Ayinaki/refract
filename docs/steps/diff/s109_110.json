@@ -1,0 +1,185 @@
+{
+  "step": "s109_110",
+  "lo": {
+    "protocol": 109,
+    "game_version": "1.9.2",
+    "origin": "minecraft-data",
+    "folder": "pc/1.9.2",
+    "data_version": "1.9.2",
+    "notes": [
+      "handshaking.toServer: `legacy_server_list_ping` (ID 254) is the pre-Netty ping, not a framed packet; left out"
+    ]
+  },
+  "hi": {
+    "protocol": 110,
+    "game_version": "1.9.4",
+    "origin": "minecraft-data",
+    "folder": "pc/1.9.4",
+    "data_version": "1.9.4",
+    "notes": [
+      "handshaking.toServer: `legacy_server_list_ping` (ID 254) is the pre-Netty ping, not a framed packet; left out"
+    ]
+  },
+  "status": "ok",
+  "sections": [
+    {
+      "state": "Handshake",
+      "bound": "Serverbound",
+      "lo_count": 1,
+      "hi_count": 1,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 1,
+      "moves": []
+    },
+    {
+      "state": "Handshake",
+      "bound": "Clientbound",
+      "lo_count": 0,
+      "hi_count": 0,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 0,
+      "moves": []
+    },
+    {
+      "state": "Status",
+      "bound": "Serverbound",
+      "lo_count": 2,
+      "hi_count": 2,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 2,
+      "moves": []
+    },
+    {
+      "state": "Status",
+      "bound": "Clientbound",
+      "lo_count": 2,
+      "hi_count": 2,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 2,
+      "moves": []
+    },
+    {
+      "state": "Login",
+      "bound": "Serverbound",
+      "lo_count": 2,
+      "hi_count": 2,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 2,
+      "moves": []
+    },
+    {
+      "state": "Login",
+      "bound": "Clientbound",
+      "lo_count": 4,
+      "hi_count": 4,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 4,
+      "moves": []
+    },
+    {
+      "state": "Play",
+      "bound": "Serverbound",
+      "lo_count": 30,
+      "hi_count": 30,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 30,
+      "moves": []
+    },
+    {
+      "state": "Play",
+      "bound": "Clientbound",
+      "lo_count": 77,
+      "hi_count": 76,
+      "added": [],
+      "removed": [
+        {
+          "name": "update_sign",
+          "id": 70
+        }
+      ],
+      "renames": [],
+      "id_changes": [
+        {
+          "name": "sound_effect",
+          "lo_id": 71,
+          "hi_id": 70
+        },
+        {
+          "name": "playerlist_header",
+          "lo_id": 72,
+          "hi_id": 71
+        },
+        {
+          "name": "collect",
+          "lo_id": 73,
+          "hi_id": 72
+        },
+        {
+          "name": "entity_teleport",
+          "lo_id": 74,
+          "hi_id": 73
+        },
+        {
+          "name": "entity_update_attributes",
+          "lo_id": 75,
+          "hi_id": 74
+        },
+        {
+          "name": "entity_effect",
+          "lo_id": 76,
+          "hi_id": 75
+        }
+      ],
+      "changed": [
+        {
+          "name": "map_chunk",
+          "lo_id": 32,
+          "hi_id": 32,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            " x: i32",
+            " z: i32",
+            " groundUp: bool",
+            " bitMap: varint",
+            " chunkData: buffer[varint]",
+            "+blockEntities: array[varint] of nbt"
+          ]
+        }
+      ],
+      "unchanged": 75,
+      "moves": [
+        "`update_sign` is in play.toServer in the higher version"
+      ]
+    }
+  ],
+  "types": []
+}

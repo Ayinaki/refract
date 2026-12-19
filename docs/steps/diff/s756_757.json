@@ -1,0 +1,484 @@
+{
+  "step": "s756_757",
+  "lo": {
+    "protocol": 756,
+    "game_version": "1.17.1",
+    "origin": "minecraft-data",
+    "folder": "pc/1.17.1",
+    "data_version": "1.17.1",
+    "notes": [
+      "handshaking.toServer: `legacy_server_list_ping` (ID 254) is the pre-Netty ping, not a framed packet; left out"
+    ]
+  },
+  "hi": {
+    "protocol": 757,
+    "game_version": "1.18.1",
+    "origin": "minecraft-data",
+    "folder": "pc/1.18",
+    "data_version": "1.18.1",
+    "notes": [
+      "handshaking.toServer: `legacy_server_list_ping` (ID 254) is the pre-Netty ping, not a framed packet; left out"
+    ]
+  },
+  "status": "ok",
+  "sections": [
+    {
+      "state": "Handshake",
+      "bound": "Serverbound",
+      "lo_count": 1,
+      "hi_count": 1,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 1,
+      "moves": []
+    },
+    {
+      "state": "Handshake",
+      "bound": "Clientbound",
+      "lo_count": 0,
+      "hi_count": 0,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 0,
+      "moves": []
+    },
+    {
+      "state": "Status",
+      "bound": "Serverbound",
+      "lo_count": 2,
+      "hi_count": 2,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 2,
+      "moves": []
+    },
+    {
+      "state": "Status",
+      "bound": "Clientbound",
+      "lo_count": 2,
+      "hi_count": 2,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 2,
+      "moves": []
+    },
+    {
+      "state": "Login",
+      "bound": "Serverbound",
+      "lo_count": 3,
+      "hi_count": 3,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 3,
+      "moves": []
+    },
+    {
+      "state": "Login",
+      "bound": "Clientbound",
+      "lo_count": 5,
+      "hi_count": 5,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 5,
+      "moves": []
+    },
+    {
+      "state": "Play",
+      "bound": "Serverbound",
+      "lo_count": 48,
+      "hi_count": 48,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [
+        {
+          "name": "settings",
+          "lo_id": 5,
+          "hi_id": 5,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            " locale: string",
+            " viewDistance: i8",
+            " chatFlags: varint",
+            " chatColors: bool",
+            " skinParts: u8",
+            " mainHand: varint",
+            "-disableTextFiltering: bool",
+            "+enableTextFiltering: bool",
+            "+enableServerListing: bool"
+          ]
+        }
+      ],
+      "unchanged": 47,
+      "moves": []
+    },
+    {
+      "state": "Play",
+      "bound": "Clientbound",
+      "lo_count": 103,
+      "hi_count": 104,
+      "added": [
+        {
+          "name": "simulation_distance",
+          "id": 87
+        }
+      ],
+      "removed": [],
+      "renames": [],
+      "id_changes": [
+        {
+          "name": "set_title_subtitle",
+          "lo_id": 87,
+          "hi_id": 88
+        },
+        {
+          "name": "update_time",
+          "lo_id": 88,
+          "hi_id": 89
+        },
+        {
+          "name": "set_title_text",
+          "lo_id": 89,
+          "hi_id": 90
+        },
+        {
+          "name": "set_title_time",
+          "lo_id": 90,
+          "hi_id": 91
+        },
+        {
+          "name": "entity_sound_effect",
+          "lo_id": 91,
+          "hi_id": 92
+        },
+        {
+          "name": "sound_effect",
+          "lo_id": 92,
+          "hi_id": 93
+        },
+        {
+          "name": "stop_sound",
+          "lo_id": 93,
+          "hi_id": 94
+        },
+        {
+          "name": "playerlist_header",
+          "lo_id": 94,
+          "hi_id": 95
+        },
+        {
+          "name": "nbt_query_response",
+          "lo_id": 95,
+          "hi_id": 96
+        },
+        {
+          "name": "collect",
+          "lo_id": 96,
+          "hi_id": 97
+        },
+        {
+          "name": "entity_teleport",
+          "lo_id": 97,
+          "hi_id": 98
+        },
+        {
+          "name": "advancements",
+          "lo_id": 98,
+          "hi_id": 99
+        },
+        {
+          "name": "entity_update_attributes",
+          "lo_id": 99,
+          "hi_id": 100
+        },
+        {
+          "name": "entity_effect",
+          "lo_id": 100,
+          "hi_id": 101
+        },
+        {
+          "name": "declare_recipes",
+          "lo_id": 101,
+          "hi_id": 102
+        },
+        {
+          "name": "tags",
+          "lo_id": 102,
+          "hi_id": 103
+        }
+      ],
+      "changed": [
+        {
+          "name": "tile_entity_data",
+          "lo_id": 10,
+          "hi_id": 10,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            " location: position",
+            "-action: u8",
+            "+action: varint",
+            " nbtData: optionalNbt"
+          ]
+        },
+        {
+          "name": "map_chunk",
+          "lo_id": 34,
+          "hi_id": 34,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            " x: i32",
+            " z: i32",
+            "-bitMap: array[varint] of i64",
+            " heightmaps: nbt",
+            "-biomes: array[varint] of varint",
+            " chunkData: buffer[varint]",
+            "-blockEntities: array[varint] of nbt",
+            "+blockEntities: array[varint] of chunkBlockEntity",
+            "+trustEdges: bool",
+            "+skyLightMask: array[varint] of i64",
+            "+blockLightMask: array[varint] of i64",
+            "+emptySkyLightMask: array[varint] of i64",
+            "+emptyBlockLightMask: array[varint] of i64",
+            "+skyLight: array[varint]",
+            "+skyLight[]: array[varint] of u8",
+            "+blockLight: array[varint]",
+            "+blockLight[]: array[varint] of u8"
+          ]
+        },
+        {
+          "name": "world_particles",
+          "lo_id": 36,
+          "hi_id": 36,
+          "kind": "shared_types",
+          "via": [
+            "particleData"
+          ],
+          "diff": [
+            " particleId: i32",
+            " longDistance: bool",
+            " x: f64",
+            " y: f64",
+            " z: f64",
+            " offsetX: f32",
+            " offsetY: f32",
+            " offsetZ: f32",
+            " particleData: f32",
+            " particles: i32",
+            "!data: particleData(compareTo: particleId)    (particleData changed)"
+          ]
+        },
+        {
+          "name": "login",
+          "lo_id": 38,
+          "hi_id": 38,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            " entityId: i32",
+            " isHardcore: bool",
+            " gameMode: u8",
+            " previousGameMode: i8",
+            " worldNames: array[varint] of string",
+            " dimensionCodec: nbt",
+            " dimension: nbt",
+            " worldName: string",
+            " hashedSeed: i64",
+            " maxPlayers: varint",
+            " viewDistance: varint",
+            "+simulationDistance: varint",
+            " reducedDebugInfo: bool",
+            " enableRespawnScreen: bool",
+            " isDebug: bool",
+            " isFlat: bool"
+          ]
+        },
+        {
+          "name": "multi_block_change",
+          "lo_id": 63,
+          "hi_id": 63,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            " chunkCoordinates: bitfield",
+            " chunkCoordinates.x: i22 bits",
+            " chunkCoordinates.z: i22 bits",
+            "-chunkCoordinates.y: u20 bits",
+            "+chunkCoordinates.y: i20 bits",
+            " notTrustEdges: bool",
+            " records: array[varint] of varlong"
+          ]
+        },
+        {
+          "name": "entity_metadata",
+          "lo_id": 77,
+          "hi_id": 77,
+          "kind": "shared_types",
+          "via": [
+            "entityMetadata"
+          ],
+          "diff": [
+            " entityId: varint",
+            "!metadata: entityMetadata    (entityMetadata changed)"
+          ]
+        }
+      ],
+      "unchanged": 97,
+      "moves": []
+    }
+  ],
+  "types": [
+    {
+      "name": "chunkBlockEntity",
+      "status": "added",
+      "same_wire_as": [],
+      "affected": [
+        "play.toClient.map_chunk"
+      ]
+    },
+    {
+      "name": "entityMetadata",
+      "status": "changed",
+      "kind": "shared_types",
+      "via": [
+        "entityMetadataItem"
+      ],
+      "diff": [
+        " (value): entityMetadataLoop(endVal: 255)",
+        " (value)[].key: u8",
+        " (value)[].type: varint",
+        "!(value)[].value: entityMetadataItem(compareTo: type)    (entityMetadataItem changed)"
+      ],
+      "affected": [
+        "play.toClient.entity_metadata"
+      ]
+    },
+    {
+      "name": "entityMetadataItem",
+      "status": "changed",
+      "kind": "shared_types",
+      "via": [
+        "particle"
+      ],
+      "diff": [
+        " (value): switch on $compareTo",
+        " (value)<0>: i8",
+        " (value)<1>: varint",
+        " (value)<2>: f32",
+        " (value)<3>: string",
+        " (value)<4>: string",
+        " (value)<5>: option of string",
+        " (value)<6>: slot",
+        " (value)<7>: bool",
+        " (value)<8>.pitch: f32",
+        " (value)<8>.yaw: f32",
+        " (value)<8>.roll: f32",
+        " (value)<9>: position",
+        " (value)<10>: option of position",
+        " (value)<11>: varint",
+        " (value)<12>: option of UUID",
+        " (value)<13>: varint",
+        " (value)<14>: nbt",
+        "!(value)<15>: particle    (particle changed)",
+        " (value)<16>.villagerType: varint",
+        " (value)<16>.villagerProfession: varint",
+        " (value)<16>.level: varint",
+        " (value)<17>: optvarint",
+        " (value)<18>: varint"
+      ],
+      "affected": [
+        "play.toClient.entity_metadata"
+      ]
+    },
+    {
+      "name": "particle",
+      "status": "changed",
+      "kind": "shared_types",
+      "via": [
+        "particleData"
+      ],
+      "diff": [
+        " particleId: varint",
+        "!data: particleData(compareTo: particleId)    (particleData changed)"
+      ],
+      "affected": [
+        "play.toClient.entity_metadata"
+      ]
+    },
+    {
+      "name": "particleData",
+      "status": "changed",
+      "kind": "fields",
+      "via": [],
+      "diff": [
+        " (value): switch on $compareTo",
+        "-(value)<4>.blockState: varint",
+        "-(value)<15>.red: f32",
+        "-(value)<15>.green: f32",
+        "-(value)<15>.blue: f32",
+        "+(value)<2>.blockState: varint",
+        "+(value)<3>.blockState: varint",
+        "+(value)<14>.red: f32",
+        "+(value)<14>.green: f32",
+        "+(value)<14>.blue: f32",
+        "+(value)<14>.scale: f32",
+        "+(value)<15>.fromRed: f32",
+        "+(value)<15>.fromGreen: f32",
+        "+(value)<15>.fromBlue: f32",
+        " (value)<15>.scale: f32",
+        "-(value)<16>.fromRed: f32",
+        "-(value)<16>.fromGreen: f32",
+        "-(value)<16>.fromBlue: f32",
+        "-(value)<16>.scale: f32",
+        "-(value)<16>.toRed: f32",
+        "-(value)<16>.toGreen: f32",
+        "-(value)<16>.toBlue: f32",
+        "-(value)<25>.blockState: varint",
+        "-(value)<36>.item: slot",
+        "-(value)<37>.origin: position",
+        "-(value)<37>.positionType: string",
+        "-(value)<37>.destination: switch on positionType",
+        "-(value)<37>.destination<minecraft:block>: position",
+        "-(value)<37>.destination<minecraft:entity>: varint",
+        "-(value)<37>.ticks: varint",
+        "+(value)<15>.toRed: f32",
+        "+(value)<15>.toGreen: f32",
+        "+(value)<15>.toBlue: f32",
+        "+(value)<24>.blockState: varint",
+        "+(value)<35>.item: slot",
+        "+(value)<36>.origin: position",
+        "+(value)<36>.positionType: string",
+        "+(value)<36>.destination: switch on positionType",
+        "+(value)<36>.destination<minecraft:block>: position",
+        "+(value)<36>.destination<minecraft:entity>: varint",
+        "+(value)<36>.ticks: varint",
+        " (value)<default>: void"
+      ],
+      "affected": [
+        "play.toClient.entity_metadata",
+        "play.toClient.world_particles"
+      ]
+    }
+  ]
+}

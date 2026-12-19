@@ -1,0 +1,4 @@
+[package]
+name = "refract_datagen"
+version = "0.1.0"
+description = "Refract datagen: packet tables, carriers and step diffs from protocol data"

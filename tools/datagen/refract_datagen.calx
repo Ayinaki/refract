@@ -1,0 +1,267 @@
+/// Refract's data generator. Reads each release protocol's `protocol.json` from minecraft-data, or
+/// from `data/supplement/pc` where that has the version, and writes:
+///
+/// - `engine/gen/versions.calx`, `packets.calx` and `carriers.calx`, the packet tables;
+/// - `docs/steps/diff/sLLL_HHH.md` and `.json` for each step, and their index `README.md`.
+///
+/// `--check` writes nothing and fails when a generated file differs from what is on disk. Either
+/// way it prints what the data lacks and anything odd it found. See README.md.
+import std.cli.{cli}
+import std.fs.{exists, is_dir, list, make_dir_all, read_text, remove_file, write_text}
+import std.json.{parse}
+import std.process.{exit}
+import carry.{classify, describe_rule, rule_count}
+import emit.{BOUND_KEYS, STATE_KEYS, Slot, Tables, carriers_source, packets_source, versions_source}
+import protodef.{Proto, read_proto, section}
+import report.{Step, index_markdown, step_json, step_markdown, step_name}
+import shape.{direct_refs}
+import sources.{Source, locate}
+import stepdiff.{StepDiff, diff_protos}
+
+/// Writes Refract's packet tables and per-step structural diffs from protocol data.
+@cli(name: "refract_datagen")
+struct Args {
+    /// The minecraft-data checkout: the folder that holds `data/dataPaths.json`.
+    minecraft_data: String
+    /// Version data in minecraft-data's layout for versions it lacks; it wins over minecraft-data
+    /// for the same version. `<out>/data/supplement/pc` if not given.
+    supplement: String?
+    /// The repository root to write into.
+    out: String = "."
+    /// Write nothing; fail if a generated file differs from the one on disk, or is missing, or a
+    /// file in `docs/steps/diff` is no longer generated.
+    check: bool
+}
+
+const DIFF_DIR: str = "docs/steps/diff"
+
+/// The packet tables of one version.
+fn tables_of(p: Proto, protocol: i32, hits: mut List<u32>, notes: mut List<String>) -> Tables {
+    let classified = classify(p, protocol, mut hits)
+    var slots: List<Slot?> = []
+    for k in 0usize..10 {
+        let state = String(STATE_KEYS[k / 2])
+        let bound = String(BOUND_KEYS[k % 2])
+        let sec = section(p, state, bound) else {
+            slots.push(none)
+            continue
+        }
+        var top: i32 = -1
+        for pk in sec.packets {
+            top = top.max(pk.id)
+        }
+        let n = usize.wrap(top + 1)
+        var names: List<String> = []
+        for _ in 0usize..n {
+            names.push(String())
+        }
+        var masks: List<u16> = [0u16; n]
+        for pk in sec.packets {
+            names[usize.wrap(pk.id)] = pk.name.copy()
+        }
+        for c in classified {
+            if c.state == state and c.bound == bound {
+                for (id, m) in c.masks {
+                    masks[usize.wrap(id)] = m
+                }
+            }
+        }
+        for i in 0usize..n {
+            if names[i].is_empty() {
+                notes.push("{state}.{bound}: no packet has ID {i}")
+            }
+        }
+        slots.push(some(Slot { names, masks }))
+    }
+    return Tables { protocol, slots }
+}
+
+/// Named types that are used but defined nowhere.
+fn undefined_refs(p: Proto) -> List<String> {
+    var refs = SortedSet<String>()
+    for (_, def) in p.types {
+        direct_refs(def, mut refs)
+    }
+    for s in p.sections {
+        for pk in s.packets {
+            direct_refs(pk.body, mut refs)
+        }
+    }
+    var out: List<String> = []
+    for r in refs {
+        if not p.types.contains(r) {
+            out.push(r.copy())
+        }
+    }
+    return out
+}
+
+fn load(s: Source) -> Proto ! Error {
+    let text = try read_text(s.file).context("reading {s.file}") ?? String()
+    let j = try parse(text).context("parsing {s.file}")
+    return try read_proto(j).context("reading {s.file}")
+}
+
+/// Every generated file, by its path from the repository root.
+fn generate(srcs: List<Source>, protos: List<Proto?>, read_notes: List<List<String>>, tables: List<Tables>) -> SortedMap<String, String> {
+    var files = SortedMap<String, String>()
+    files.insert(String("engine/gen/versions.calx"), versions_source(srcs))
+    files.insert(String("engine/gen/packets.calx"), packets_source(tables))
+    files.insert(String("engine/gen/carriers.calx"), carriers_source(tables))
+    var steps: List<Step> = []
+    for i in 1usize..srcs.len() {
+        var d: StepDiff? = none
+        if let lo = protos[i - 1] {
+            if let hi = protos[i] {
+                d = some(diff_protos(lo, hi))
+            }
+        }
+        let st = Step { lo: srcs[i - 1].copy(), hi: srcs[i].copy(), lo_notes: read_notes[i - 1].copy(), hi_notes: read_notes[i].copy(), diff: d }
+        let name = step_name(st.lo.protocol, st.hi.protocol)
+        files.insert("{DIFF_DIR}/{name}.md", step_markdown(st))
+        files.insert("{DIFF_DIR}/{name}.json", step_json(st))
+        steps.push(st)
+    }
+    files.insert("{DIFF_DIR}/README.md", index_markdown(steps))
+    return files
+}
+
+/// Files in `docs/steps/diff` that are no longer generated.
+fn stale(root: String, files: SortedMap<String, String>) -> List<String> ! Error {
+    var out: List<String> = []
+    let dir = "{root}/{DIFF_DIR}"
+    if not is_dir(dir) {
+        return out
+    }
+    var names = try list(dir).context("listing {dir}")
+    names.sort()
+    for n in names {
+        let rel = "{DIFF_DIR}/{n}"
+        if not files.contains(rel) {
+            out.push(rel)
+        }
+    }
+    return out
+}
+
+fn parent(path: String) -> String {
+    var cut: usize = 0
+    for i in 0usize..path.len() {
+        if path.byte_at(i) == 47 {
+            cut = i
+        }
+    }
+    return path[0..cut].copy()
+}
+
+fn main() ! Error {
+    let args = Args.parse()
+    let root = args.out.copy()
+    let supplement = args.supplement ?? "{root}/data/supplement/pc"
+    if not is_dir(args.minecraft_data) {
+        fail "--minecraft-data `{args.minecraft_data}` isn't a folder"
+    }
+    if not is_dir(supplement) {
+        println("note: the supplement folder `{supplement}` does not exist; using minecraft-data alone")
+    }
+    let srcs = try locate(args.minecraft_data, supplement)
+
+    var protos: List<Proto?> = []
+    var read_notes: List<List<String>> = []
+    var tables: List<Tables> = []
+    var hits: List<u32> = [0u32; rule_count()]
+    var missing: List<String> = []
+    var anomalies: List<String> = []
+    for s in srcs {
+        if not s.has_data() {
+            missing.push("{s.protocol} ({s.game_version})")
+            protos.push(none)
+            read_notes.push([])
+            tables.push(Tables { protocol: s.protocol, slots: [] })
+            for n in s.notes {
+                anomalies.push("{s.protocol} ({s.game_version}): {n}")
+            }
+            continue
+        }
+        let p = try load(s)
+        var notes = p.notes.copy()
+        for r in undefined_refs(p) {
+            notes.push("the type `{r}` is used but defined nowhere")
+        }
+        let t = tables_of(p, s.protocol, mut hits, mut notes)
+        for n in s.notes {
+            anomalies.push("{s.protocol} ({s.game_version}): {n}")
+        }
+        for n in notes {
+            anomalies.push("{s.protocol} ({s.game_version}): {n}")
+        }
+        tables.push(t)
+        protos.push(some(p))
+        read_notes.push(notes)
+    }
+
+    let files = generate(srcs, protos, read_notes, tables)
+    let old = try stale(root, files)
+
+    var differ: List<String> = []
+    for (rel, text) in files {
+        let path = "{root}/{rel}"
+        let current = if exists(path) { try read_text(path).context("reading {path}") ?? String() } else { String() }
+        if exists(path) and current == text {
+            continue
+        }
+        differ.push(rel.copy())
+        if not args.check {
+            try make_dir_all(parent(path)).context("making the folder of {path}")
+            try write_text(path, text).context("writing {path}")
+        }
+    }
+    if not args.check {
+        for rel in old {
+            try remove_file("{root}/{rel}").context("removing {rel}")
+        }
+    }
+
+    println("protocols: {srcs.len()}, with data: {srcs.len() - missing.len()}, steps: {srcs.len() - 1}")
+    for s in srcs {
+        println("  {s.protocol} {s.game_version}: {s.describe()}")
+    }
+    if missing.is_empty() {
+        println("every protocol has data")
+    } else {
+        println("no data, skipped: {missing.join(", ")}")
+    }
+    if not anomalies.is_empty() {
+        println("data notes:")
+        for a in anomalies {
+            println("  {a}")
+        }
+    }
+    var unused: List<String> = []
+    for i in 0usize..hits.len() {
+        if hits[i] == 0 {
+            unused.push(describe_rule(i))
+        }
+    }
+    if not unused.is_empty() {
+        println("carrier rules that matched nothing:")
+        for u in unused {
+            println("  {u}")
+        }
+    }
+    if args.check {
+        if differ.is_empty() and old.is_empty() {
+            println("check: all {files.len()} generated files are up to date")
+            return
+        }
+        for d in differ {
+            println("check: out of date: {d}")
+        }
+        for o in old {
+            println("check: no longer generated: {o}")
+        }
+        println("check: run tools/datagen without --check and commit the result")
+        exit(1)
+    }
+    println("wrote {differ.len()} of {files.len()} files, removed {old.len()}")
+}

@@ -1,0 +1,906 @@
+{
+  "step": "s766_767",
+  "lo": {
+    "protocol": 766,
+    "game_version": "1.20.6",
+    "origin": "minecraft-data",
+    "folder": "pc/1.20.5",
+    "data_version": "1.20.6",
+    "notes": [
+      "handshaking.toServer: `legacy_server_list_ping` (ID 254) is the pre-Netty ping, not a framed packet; left out"
+    ]
+  },
+  "hi": {
+    "protocol": 767,
+    "game_version": "1.21.1",
+    "origin": "minecraft-data",
+    "folder": "pc/1.21.1",
+    "data_version": "1.21.1",
+    "notes": [
+      "handshaking.toServer: `legacy_server_list_ping` (ID 254) is the pre-Netty ping, not a framed packet; left out"
+    ]
+  },
+  "status": "ok",
+  "sections": [
+    {
+      "state": "Handshake",
+      "bound": "Serverbound",
+      "lo_count": 1,
+      "hi_count": 1,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 1,
+      "moves": []
+    },
+    {
+      "state": "Handshake",
+      "bound": "Clientbound",
+      "lo_count": 0,
+      "hi_count": 0,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 0,
+      "moves": []
+    },
+    {
+      "state": "Status",
+      "bound": "Serverbound",
+      "lo_count": 2,
+      "hi_count": 2,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 2,
+      "moves": []
+    },
+    {
+      "state": "Status",
+      "bound": "Clientbound",
+      "lo_count": 2,
+      "hi_count": 2,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 2,
+      "moves": []
+    },
+    {
+      "state": "Login",
+      "bound": "Serverbound",
+      "lo_count": 5,
+      "hi_count": 5,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 5,
+      "moves": []
+    },
+    {
+      "state": "Login",
+      "bound": "Clientbound",
+      "lo_count": 6,
+      "hi_count": 6,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 6,
+      "moves": []
+    },
+    {
+      "state": "Configuration",
+      "bound": "Serverbound",
+      "lo_count": 8,
+      "hi_count": 10,
+      "added": [
+        {
+          "name": "custom_report_details",
+          "id": 8
+        },
+        {
+          "name": "server_links",
+          "id": 9
+        }
+      ],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 8,
+      "moves": []
+    },
+    {
+      "state": "Configuration",
+      "bound": "Clientbound",
+      "lo_count": 15,
+      "hi_count": 17,
+      "added": [
+        {
+          "name": "custom_report_details",
+          "id": 15
+        },
+        {
+          "name": "server_links",
+          "id": 16
+        }
+      ],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 15,
+      "moves": []
+    },
+    {
+      "state": "Play",
+      "bound": "Serverbound",
+      "lo_count": 58,
+      "hi_count": 58,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [
+        {
+          "name": "enchant_item",
+          "lo_id": 13,
+          "hi_id": 13,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            "-windowId: i8",
+            "+windowId: ContainerID",
+            "-enchantment: i8",
+            "+enchantment: varint"
+          ]
+        },
+        {
+          "name": "window_click",
+          "lo_id": 14,
+          "hi_id": 14,
+          "kind": "shared_types",
+          "via": [
+            "Slot"
+          ],
+          "diff": [
+            " windowId: ContainerID",
+            " stateId: varint",
+            " slot: i16",
+            " mouseButton: i8",
+            " mode: varint",
+            " changedSlots: array[varint]",
+            " changedSlots[].location: i16",
+            "!changedSlots[].item: Slot    (Slot changed)",
+            "!cursorItem: Slot    (Slot changed)"
+          ]
+        },
+        {
+          "name": "craft_recipe_request",
+          "lo_id": 34,
+          "hi_id": 34,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            "-windowId: i8",
+            "+windowId: ContainerID",
+            " recipe: string",
+            " makeAll: bool"
+          ]
+        },
+        {
+          "name": "set_creative_slot",
+          "lo_id": 50,
+          "hi_id": 50,
+          "kind": "shared_types",
+          "via": [
+            "Slot"
+          ],
+          "diff": [
+            " slot: i16",
+            "!item: Slot    (Slot changed)"
+          ]
+        },
+        {
+          "name": "use_item",
+          "lo_id": 57,
+          "hi_id": 57,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            " hand: varint",
+            " sequence: varint",
+            "+rotation: vec2f"
+          ]
+        }
+      ],
+      "unchanged": 53,
+      "moves": []
+    },
+    {
+      "state": "Play",
+      "bound": "Clientbound",
+      "lo_count": 122,
+      "hi_count": 124,
+      "added": [
+        {
+          "name": "custom_report_details",
+          "id": 122
+        },
+        {
+          "name": "server_links",
+          "id": 123
+        }
+      ],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [
+        {
+          "name": "window_items",
+          "lo_id": 19,
+          "hi_id": 19,
+          "kind": "shared_types",
+          "via": [
+            "Slot"
+          ],
+          "diff": [
+            " windowId: ContainerID",
+            " stateId: varint",
+            "!items: array[varint] of Slot    (Slot changed)",
+            "!carriedItem: Slot    (Slot changed)"
+          ]
+        },
+        {
+          "name": "set_slot",
+          "lo_id": 21,
+          "hi_id": 21,
+          "kind": "shared_types",
+          "via": [
+            "Slot"
+          ],
+          "diff": [
+            " windowId: ContainerID",
+            " stateId: varint",
+            " slot: i16",
+            "!item: Slot    (Slot changed)"
+          ]
+        },
+        {
+          "name": "profileless_chat",
+          "lo_id": 30,
+          "hi_id": 30,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            " message: anonymousNbt",
+            "-type: varint",
+            "+type: ChatTypesHolder",
+            " name: anonymousNbt",
+            " target: option of anonymousNbt"
+          ]
+        },
+        {
+          "name": "explosion",
+          "lo_id": 32,
+          "hi_id": 32,
+          "kind": "shared_types",
+          "via": [
+            "Particle"
+          ],
+          "diff": [
+            " x: f64",
+            " y: f64",
+            " z: f64",
+            " radius: f32",
+            " affectedBlockOffsets: array[varint]",
+            " affectedBlockOffsets[].x: i8",
+            " affectedBlockOffsets[].y: i8",
+            " affectedBlockOffsets[].z: i8",
+            " playerMotionX: f32",
+            " playerMotionY: f32",
+            " playerMotionZ: f32",
+            " block_interaction_type: varint",
+            "!small_explosion_particle: Particle    (Particle changed)",
+            "!large_explosion_particle: Particle    (Particle changed)",
+            " sound: ItemSoundHolder"
+          ]
+        },
+        {
+          "name": "world_particles",
+          "lo_id": 41,
+          "hi_id": 41,
+          "kind": "shared_types",
+          "via": [
+            "Particle"
+          ],
+          "diff": [
+            " longDistance: bool",
+            " x: f64",
+            " y: f64",
+            " z: f64",
+            " offsetX: f32",
+            " offsetY: f32",
+            " offsetZ: f32",
+            " velocityOffset: f32",
+            " amount: i32",
+            "!particle: Particle    (Particle changed)"
+          ]
+        },
+        {
+          "name": "trade_list",
+          "lo_id": 45,
+          "hi_id": 45,
+          "kind": "shared_types",
+          "via": [
+            "Slot",
+            "SlotComponent"
+          ],
+          "diff": [
+            " windowId: ContainerID",
+            " trades: array[varint]",
+            " trades[].inputItem1.itemId: varint",
+            " trades[].inputItem1.itemCount: varint",
+            " trades[].inputItem1.addedComponentCount: varint",
+            "!trades[].inputItem1.components: array[=addedComponentCount] of SlotComponent    (SlotComponent changed)",
+            "!trades[].outputItem: Slot    (Slot changed)",
+            " trades[].inputItem2: option",
+            " trades[].inputItem2?.itemId: varint",
+            " trades[].inputItem2?.itemCount: varint",
+            " trades[].inputItem2?.addedComponentCount: varint",
+            "!trades[].inputItem2?.components: array[=addedComponentCount] of SlotComponent    (SlotComponent changed)",
+            " trades[].tradeDisabled: bool",
+            " trades[].nbTradeUses: i32",
+            " trades[].maximumNbTradeUses: i32",
+            " trades[].xp: i32",
+            " trades[].specialPrice: i32",
+            " trades[].priceMultiplier: f32",
+            " trades[].demand: i32",
+            " villagerLevel: varint",
+            " experience: varint",
+            " isRegularVillager: bool",
+            " canRestock: bool"
+          ]
+        },
+        {
+          "name": "player_chat",
+          "lo_id": 57,
+          "hi_id": 57,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            " senderUuid: UUID",
+            " index: varint",
+            " signature: option",
+            " signature?: buffer[256]",
+            " plainMessage: string",
+            " timestamp: i64",
+            " salt: i64",
+            " previousMessages: previousMessages",
+            " unsignedChatContent: option of anonymousNbt",
+            " filterType: varint",
+            " filterTypeMask: switch on filterType",
+            " filterTypeMask<2>: array[varint] of i64",
+            " filterTypeMask<default>: void",
+            "-type: varint",
+            "+type: ChatTypesHolder",
+            " networkName: anonymousNbt",
+            " networkTargetName: option of anonymousNbt"
+          ]
+        },
+        {
+          "name": "entity_metadata",
+          "lo_id": 88,
+          "hi_id": 88,
+          "kind": "shared_types",
+          "via": [
+            "entityMetadata"
+          ],
+          "diff": [
+            " entityId: varint",
+            "!metadata: entityMetadata    (entityMetadata changed)"
+          ]
+        },
+        {
+          "name": "entity_equipment",
+          "lo_id": 91,
+          "hi_id": 91,
+          "kind": "shared_types",
+          "via": [
+            "Slot"
+          ],
+          "diff": [
+            " entityId: varint",
+            " equipments: topBitSetTerminatedArray",
+            " equipments[].slot: i8",
+            "!equipments[].item: Slot    (Slot changed)"
+          ]
+        },
+        {
+          "name": "advancements",
+          "lo_id": 116,
+          "hi_id": 116,
+          "kind": "shared_types",
+          "via": [
+            "Slot"
+          ],
+          "diff": [
+            " reset: bool",
+            " advancementMapping: array[varint]",
+            " advancementMapping[].key: string",
+            " advancementMapping[].value.parentId: option of string",
+            " advancementMapping[].value.displayData: option",
+            " advancementMapping[].value.displayData?.title: anonymousNbt",
+            " advancementMapping[].value.displayData?.description: anonymousNbt",
+            "!advancementMapping[].value.displayData?.icon: Slot    (Slot changed)",
+            " advancementMapping[].value.displayData?.frameType: varint",
+            " advancementMapping[].value.displayData?.flags: bitfield",
+            " advancementMapping[].value.displayData?.flags.unused: u29 bits",
+            " advancementMapping[].value.displayData?.flags.hidden: u1 bits",
+            " advancementMapping[].value.displayData?.flags.show_toast: u1 bits",
+            " advancementMapping[].value.displayData?.flags.has_background_texture: u1 bits",
+            " advancementMapping[].value.displayData?.backgroundTexture: switch on flags/has_background_texture",
+            " advancementMapping[].value.displayData?.backgroundTexture<1>: string",
+            " advancementMapping[].value.displayData?.backgroundTexture<default>: void",
+            " advancementMapping[].value.displayData?.xCord: f32",
+            " advancementMapping[].value.displayData?.yCord: f32",
+            " advancementMapping[].value.requirements: array[varint]",
+            " advancementMapping[].value.requirements[]: array[varint] of string",
+            " advancementMapping[].value.sendsTelemtryData: bool",
+            " identifiers: array[varint] of string",
+            " progressMapping: array[varint]",
+            " progressMapping[].key: string",
+            " progressMapping[].value: array[varint]",
+            " progressMapping[].value[].criterionIdentifier: string",
+            " progressMapping[].value[].criterionProgress: option of i64"
+          ]
+        },
+        {
+          "name": "entity_update_attributes",
+          "lo_id": 117,
+          "hi_id": 117,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            "@@ 7 unchanged lines @@",
+            " properties[].key#4: = generic.attack_speed",
+            " properties[].key#5: = player.block_break_speed",
+            " properties[].key#6: = player.block_interaction_range",
+            "-properties[].key#7: = player.entity_interaction_range",
+            "-properties[].key#8: = generic.fall_damage_multiplier",
+            "-properties[].key#9: = generic.flying_speed",
+            "-properties[].key#10: = generic.follow_range",
+            "-properties[].key#11: = generic.gravity",
+            "-properties[].key#12: = generic.jump_strength",
+            "-properties[].key#13: = generic.knockback_resistance",
+            "-properties[].key#14: = generic.luck",
+            "-properties[].key#15: = generic.max_absorption",
+            "-properties[].key#16: = generic.max_health",
+            "-properties[].key#17: = generic.movement_speed",
+            "-properties[].key#18: = generic.safe_fall_distance",
+            "-properties[].key#19: = generic.scale",
+            "-properties[].key#20: = zombie.spawn_reinforcements",
+            "-properties[].key#21: = generic.step_height",
+            "+properties[].key#7: = generic.burning_time",
+            "+properties[].key#8: = generic.explosion_knockback_resistance",
+            "+properties[].key#9: = player.entity_interaction_range",
+            "+properties[].key#10: = generic.fall_damage_multiplier",
+            "+properties[].key#11: = generic.flying_speed",
+            "+properties[].key#12: = generic.follow_range",
+            "+properties[].key#13: = generic.gravity",
+            "+properties[].key#14: = generic.jump_strength",
+            "+properties[].key#15: = generic.knockback_resistance",
+            "+properties[].key#16: = generic.luck",
+            "+properties[].key#17: = generic.max_absorption",
+            "+properties[].key#18: = generic.max_health",
+            "+properties[].key#19: = player.mining_efficiency",
+            "+properties[].key#20: = generic.movement_efficiency",
+            "+properties[].key#21: = generic.movement_speed",
+            "+properties[].key#22: = generic.oxygen_bonus",
+            "+properties[].key#23: = generic.safe_fall_distance",
+            "+properties[].key#24: = generic.scale",
+            "+properties[].key#25: = player.sneaking_speed",
+            "+properties[].key#26: = zombie.spawn_reinforcements",
+            "+properties[].key#27: = generic.step_height",
+            "+properties[].key#28: = player.submerged_mining_speed",
+            "+properties[].key#29: = player.sweeping_damage_ratio",
+            "+properties[].key#30: = generic.water_movement_efficiency",
+            " properties[].value: f64",
+            " properties[].modifiers: array[varint]",
+            "-properties[].modifiers[].uuid: UUID",
+            "+properties[].modifiers[].uuid: string",
+            " properties[].modifiers[].amount: f64",
+            " properties[].modifiers[].operation: i8"
+          ]
+        },
+        {
+          "name": "declare_recipes",
+          "lo_id": 119,
+          "hi_id": 119,
+          "kind": "shared_types",
+          "via": [
+            "Slot",
+            "ingredient",
+            "minecraft_smelting_format"
+          ],
+          "diff": [
+            "@@ 25 unchanged lines @@",
+            " recipes[].type#22: = minecraft:smithing_trim",
+            " recipes[].type#23: = minecraft:crafting_decorated_pot",
+            " recipes[].data: switch on type",
+            "!recipes[].data<minecraft:blasting>: minecraft_smelting_format    (minecraft_smelting_format changed)",
+            "!recipes[].data<minecraft:campfire_cooking>: minecraft_smelting_format    (minecraft_smelting_format changed)",
+            " recipes[].data<minecraft:crafting_decorated_pot>: minecraft_simple_recipe_format",
+            " recipes[].data<minecraft:crafting_shaped>.group: string",
+            " recipes[].data<minecraft:crafting_shaped>.category: varint",
+            " recipes[].data<minecraft:crafting_shaped>.gridWidth: varint",
+            " recipes[].data<minecraft:crafting_shaped>.gridHeight: varint",
+            " recipes[].data<minecraft:crafting_shaped>.ingredients: array[=gridWidth]",
+            "!recipes[].data<minecraft:crafting_shaped>.ingredients[]: array[=gridHeight] of ingredient    (ingredient changed)",
+            "!recipes[].data<minecraft:crafting_shaped>.result: Slot    (Slot changed)",
+            " recipes[].data<minecraft:crafting_shaped>.showNotification: bool",
+            " recipes[].data<minecraft:crafting_shapeless>.group: string",
+            " recipes[].data<minecraft:crafting_shapeless>.category: varint",
+            "!recipes[].data<minecraft:crafting_shapeless>.ingredients: array[varint] of ingredient    (ingredient changed)",
+            "!recipes[].data<minecraft:crafting_shapeless>.result: Slot    (Slot changed)",
+            " recipes[].data<minecraft:crafting_special_armordye>: minecraft_simple_recipe_format",
+            " recipes[].data<minecraft:crafting_special_banneraddpattern>: minecraft_simple_recipe_format",
+            " recipes[].data<minecraft:crafting_special_bannerduplicate>: minecraft_simple_recipe_format",
+            "@@ 8 unchanged lines @@",
+            " recipes[].data<minecraft:crafting_special_shulkerboxcoloring>: minecraft_simple_recipe_format",
+            " recipes[].data<minecraft:crafting_special_suspiciousstew>: minecraft_simple_recipe_format",
+            " recipes[].data<minecraft:crafting_special_tippedarrow>: minecraft_simple_recipe_format",
+            "!recipes[].data<minecraft:smelting>: minecraft_smelting_format    (minecraft_smelting_format changed)",
+            "!recipes[].data<minecraft:smithing_transform>.template: ingredient    (ingredient changed)",
+            "!recipes[].data<minecraft:smithing_transform>.base: ingredient    (ingredient changed)",
+            "!recipes[].data<minecraft:smithing_transform>.addition: ingredient    (ingredient changed)",
+            "!recipes[].data<minecraft:smithing_transform>.result: Slot    (Slot changed)",
+            "!recipes[].data<minecraft:smithing_trim>.template: ingredient    (ingredient changed)",
+            "!recipes[].data<minecraft:smithing_trim>.base: ingredient    (ingredient changed)",
+            "!recipes[].data<minecraft:smithing_trim>.addition: ingredient    (ingredient changed)",
+            "!recipes[].data<minecraft:smoking>: minecraft_smelting_format    (minecraft_smelting_format changed)",
+            " recipes[].data<minecraft:stonecutting>.group: string",
+            "!recipes[].data<minecraft:stonecutting>.ingredient: ingredient    (ingredient changed)",
+            "!recipes[].data<minecraft:stonecutting>.result: Slot    (Slot changed)"
+          ]
+        },
+        {
+          "name": "set_projectile_power",
+          "lo_id": 121,
+          "hi_id": 121,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            " id: varint",
+            "-power: vec3f64",
+            "+accelerationPower: f64"
+          ]
+        }
+      ],
+      "unchanged": 109,
+      "moves": []
+    }
+  ],
+  "types": [
+    {
+      "name": "JukeboxSongData",
+      "status": "added",
+      "same_wire_as": [],
+      "affected": [
+        "play.toServer.window_click",
+        "play.toServer.set_creative_slot",
+        "play.toClient.window_items",
+        "play.toClient.set_slot",
+        "play.toClient.explosion",
+        "play.toClient.world_particles",
+        "play.toClient.trade_list",
+        "play.toClient.entity_metadata",
+        "play.toClient.entity_equipment",
+        "play.toClient.advancements",
+        "play.toClient.declare_recipes"
+      ]
+    },
+    {
+      "name": "Particle",
+      "status": "changed",
+      "kind": "shared_types",
+      "via": [
+        "Slot"
+      ],
+      "diff": [
+        "@@ 124 unchanged lines @@",
+        " data<dust_pillar>: varint",
+        " data<entity_effect>: i32",
+        " data<falling_dust>: varint",
+        "!data<item>: Slot    (Slot changed)",
+        " data<sculk_charge>: f32",
+        " data<shriek>: varint",
+        " data<vibration>.positionType: mapper of varint",
+        "@@ 7 unchanged lines @@"
+      ],
+      "affected": [
+        "play.toClient.entity_metadata",
+        "play.toClient.explosion",
+        "play.toClient.world_particles"
+      ]
+    },
+    {
+      "name": "ServerLinkType",
+      "status": "added",
+      "same_wire_as": [],
+      "affected": [
+        "configuration.toServer.server_links",
+        "configuration.toClient.server_links",
+        "play.toClient.server_links"
+      ]
+    },
+    {
+      "name": "Slot",
+      "status": "changed",
+      "kind": "fields",
+      "via": [
+        "SlotComponent",
+        "SlotComponentType"
+      ],
+      "diff": [
+        "-itemCount: i8",
+        "+itemCount: varint",
+        " (anon): switch on itemCount",
+        " (anon)<0>: void",
+        " (anon)<default>.itemId: varint",
+        " (anon)<default>.addedComponentCount: varint",
+        " (anon)<default>.removedComponentCount: varint",
+        "!(anon)<default>.components: array[=addedComponentCount] of SlotComponent    (SlotComponent changed)",
+        " (anon)<default>.removeComponents: array[=removedComponentCount]",
+        "!(anon)<default>.removeComponents[].type: SlotComponentType    (SlotComponentType changed)"
+      ],
+      "affected": [
+        "play.toClient.advancements",
+        "play.toClient.declare_recipes",
+        "play.toClient.entity_equipment",
+        "play.toClient.entity_metadata",
+        "play.toClient.explosion",
+        "play.toClient.set_slot",
+        "play.toClient.trade_list",
+        "play.toClient.window_items",
+        "play.toClient.world_particles",
+        "play.toServer.set_creative_slot",
+        "play.toServer.window_click"
+      ]
+    },
+    {
+      "name": "SlotComponent",
+      "status": "changed",
+      "kind": "fields",
+      "via": [
+        "Slot",
+        "SlotComponentType"
+      ],
+      "diff": [
+        "!type: SlotComponentType    (SlotComponentType changed)",
+        " data: switch on type",
+        " data<attribute_modifiers>.attributes: array[varint]",
+        " data<attribute_modifiers>.attributes[].typeId: varint",
+        "-data<attribute_modifiers>.attributes[].uuid: UUID",
+        " data<attribute_modifiers>.attributes[].name: string",
+        " data<attribute_modifiers>.attributes[].value: f64",
+        " data<attribute_modifiers>.attributes[].operation: mapper of varint",
+        "@@ 20 unchanged lines @@",
+        " data<bees>.bees[].minTicksInHive: varint",
+        " data<block_entity_data>: anonymousNbt",
+        " data<block_state>.properties: array[varint]",
+        "-data<block_state>.properties[].name: string",
+        "+data<block_state>.properties[].property: string",
+        " data<block_state>.properties[].value: string",
+        " data<bucket_entity_data>: anonymousNbt",
+        "!data<bundle_contents>.contents: array[varint] of Slot    (Slot changed)",
+        " data<can_break>.predicates: array[varint] of ItemBlockPredicate",
+        " data<can_break>.showTooltip: bool",
+        " data<can_place_on>.predicates: array[varint] of ItemBlockPredicate",
+        " data<can_place_on>.showTooltip: bool",
+        "!data<charged_projectiles>.projectiles: array[varint] of Slot    (Slot changed)",
+        "!data<container>.contents: array[varint] of Slot    (Slot changed)",
+        " data<container_loot>: anonymousNbt",
+        " data<creative_slot_lock>: void",
+        " data<custom_data>: anonymousNbt",
+        "@@ 17 unchanged lines @@",
+        " data<food>.saturationModifier: f32",
+        " data<food>.canAlwaysEat: bool",
+        " data<food>.secondsToEat: f32",
+        "!data<food>.usingConvertsTo: Slot    (Slot changed)",
+        " data<food>.effects: array[varint]",
+        " data<food>.effects[].effect: varint",
+        " data<food>.effects[].probability: f32",
+        "@@ 2 unchanged lines @@",
+        " data<instrument>: registryEntryHolder(baseName: instrumentId, otherwise:data: InstrumentData)",
+        " data<intangible_projectile>: anonymousNbt",
+        " data<item_name>: anonymousNbt",
+        "+data<jukebox_playable>.hasHolder: bool",
+        "+data<jukebox_playable>.song: switch on hasHolder",
+        "+data<jukebox_playable>.song<false>: string",
+        "+data<jukebox_playable>.song<true>: registryEntryHolder(baseName: songId, otherwise:data: JukeboxSongData)",
+        "+data<jukebox_playable>.showInTooltip: bool",
+        " data<lock>: anonymousNbt",
+        " data<lodestone_tracker>.globalPosition: option",
+        " data<lodestone_tracker>.globalPosition?.dimension: string",
+        "@@ 53 unchanged lines @@"
+      ],
+      "affected": [
+        "play.toClient.advancements",
+        "play.toClient.declare_recipes",
+        "play.toClient.entity_equipment",
+        "play.toClient.entity_metadata",
+        "play.toClient.explosion",
+        "play.toClient.set_slot",
+        "play.toClient.trade_list",
+        "play.toClient.window_items",
+        "play.toClient.world_particles",
+        "play.toServer.set_creative_slot",
+        "play.toServer.window_click"
+      ]
+    },
+    {
+      "name": "SlotComponentType",
+      "status": "changed",
+      "kind": "fields",
+      "via": [],
+      "diff": [
+        "@@ 40 unchanged lines @@",
+        " (value)#39: = block_entity_data",
+        " (value)#40: = instrument",
+        " (value)#41: = ominous_bottle_amplifier",
+        "-(value)#42: = recipes",
+        "-(value)#43: = lodestone_tracker",
+        "-(value)#44: = firework_explosion",
+        "-(value)#45: = fireworks",
+        "-(value)#46: = profile",
+        "-(value)#47: = note_block_sound",
+        "-(value)#48: = banner_patterns",
+        "-(value)#49: = base_color",
+        "-(value)#50: = pot_decorations",
+        "-(value)#51: = container",
+        "-(value)#52: = block_state",
+        "-(value)#53: = bees",
+        "-(value)#54: = lock",
+        "-(value)#55: = container_loot",
+        "+(value)#42: = jukebox_playable",
+        "+(value)#43: = recipes",
+        "+(value)#44: = lodestone_tracker",
+        "+(value)#45: = firework_explosion",
+        "+(value)#46: = fireworks",
+        "+(value)#47: = profile",
+        "+(value)#48: = note_block_sound",
+        "+(value)#49: = banner_patterns",
+        "+(value)#50: = base_color",
+        "+(value)#51: = pot_decorations",
+        "+(value)#52: = container",
+        "+(value)#53: = block_state",
+        "+(value)#54: = bees",
+        "+(value)#55: = lock",
+        "+(value)#56: = container_loot"
+      ],
+      "affected": [
+        "play.toClient.advancements",
+        "play.toClient.declare_recipes",
+        "play.toClient.entity_equipment",
+        "play.toClient.entity_metadata",
+        "play.toClient.explosion",
+        "play.toClient.set_slot",
+        "play.toClient.trade_list",
+        "play.toClient.window_items",
+        "play.toClient.world_particles",
+        "play.toServer.set_creative_slot",
+        "play.toServer.window_click"
+      ]
+    },
+    {
+      "name": "entityMetadata",
+      "status": "changed",
+      "kind": "shared_types",
+      "via": [
+        "entityMetadataEntry"
+      ],
+      "diff": [
+        "!(value): entityMetadataLoop(endVal: 255) of entityMetadataEntry    (entityMetadataEntry changed)"
+      ],
+      "affected": [
+        "play.toClient.entity_metadata"
+      ]
+    },
+    {
+      "name": "entityMetadataEntry",
+      "status": "changed",
+      "kind": "shared_types",
+      "via": [
+        "Particle",
+        "Slot"
+      ],
+      "diff": [
+        "@@ 43 unchanged lines @@",
+        " value<float>: f32",
+        " value<frog_variant>: varint",
+        " value<int>: varint",
+        "!value<item_stack>: Slot    (Slot changed)",
+        " value<long>: varlong",
+        " value<optional_block_pos>: option of position",
+        " value<optional_block_state>: optvarint",
+        "@@ 2 unchanged lines @@",
+        " value<optional_unsigned_int>: optvarint",
+        " value<optional_uuid>: option of UUID",
+        " value<painting_variant>: registryEntryHolder(baseName: variantId, otherwise:variantData: EntityMetadataPaintingVariant)",
+        "!value<particle>: Particle    (Particle changed)",
+        "!value<particles>: array[varint] of Particle    (Particle changed)",
+        " value<pose>: varint",
+        " value<quaternion>: vec4f",
+        " value<rotations>.pitch: f32",
+        "@@ 9 unchanged lines @@"
+      ],
+      "affected": [
+        "play.toClient.entity_metadata"
+      ]
+    },
+    {
+      "name": "ingredient",
+      "status": "changed",
+      "kind": "shared_types",
+      "via": [
+        "Slot"
+      ],
+      "diff": [
+        "!(value): array[varint] of Slot    (Slot changed)"
+      ],
+      "affected": [
+        "play.toClient.declare_recipes"
+      ]
+    },
+    {
+      "name": "minecraft_smelting_format",
+      "status": "changed",
+      "kind": "shared_types",
+      "via": [
+        "Slot",
+        "ingredient"
+      ],
+      "diff": [
+        " group: string",
+        " category: varint",
+        "!ingredient: ingredient    (ingredient changed)",
+        "!result: Slot    (Slot changed)",
+        " experience: f32",
+        " cookTime: varint"
+      ],
+      "affected": [
+        "play.toClient.declare_recipes"
+      ]
+    },
+    {
+      "name": "play.toClient.ChatTypesHolder",
+      "status": "added",
+      "same_wire_as": [],
+      "affected": [
+        "play.toClient.profileless_chat",
+        "play.toClient.player_chat"
+      ]
+    },
+    {
+      "name": "vec2f",
+      "status": "added",
+      "same_wire_as": [],
+      "affected": [
+        "play.toServer.use_item"
+      ]
+    }
+  ]
+}

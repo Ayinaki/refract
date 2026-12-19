@@ -1,0 +1,16 @@
+{
+  "step": "s778_779",
+  "lo": {
+    "protocol": 778,
+    "game_version": "26.4",
+    "origin": null,
+    "notes": []
+  },
+  "hi": {
+    "protocol": 779,
+    "game_version": "26.4.1",
+    "origin": null,
+    "notes": []
+  },
+  "status": "missing_data"
+}

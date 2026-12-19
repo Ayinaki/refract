@@ -1,0 +1,20 @@
+{
+  "step": "s775_776",
+  "lo": {
+    "protocol": 775,
+    "game_version": "26.1.2",
+    "origin": "minecraft-data",
+    "folder": "pc/26.1",
+    "data_version": "26.1",
+    "notes": [
+      "handshaking.toServer: `legacy_server_list_ping` (ID 254) is the pre-Netty ping, not a framed packet; left out"
+    ]
+  },
+  "hi": {
+    "protocol": 776,
+    "game_version": "26.2",
+    "origin": null,
+    "notes": []
+  },
+  "status": "missing_data"
+}

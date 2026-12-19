@@ -1,0 +1,522 @@
+{
+  "step": "s401_404",
+  "lo": {
+    "protocol": 401,
+    "game_version": "1.13.1",
+    "origin": "minecraft-data",
+    "folder": "pc/1.13.1",
+    "data_version": "1.13.1",
+    "notes": [
+      "handshaking.toServer: `legacy_server_list_ping` (ID 254) is the pre-Netty ping, not a framed packet; left out"
+    ]
+  },
+  "hi": {
+    "protocol": 404,
+    "game_version": "1.13.2",
+    "origin": "minecraft-data",
+    "folder": "pc/1.13.2",
+    "data_version": "1.13.2",
+    "notes": [
+      "handshaking.toServer: `legacy_server_list_ping` (ID 254) is the pre-Netty ping, not a framed packet; left out"
+    ]
+  },
+  "status": "ok",
+  "sections": [
+    {
+      "state": "Handshake",
+      "bound": "Serverbound",
+      "lo_count": 1,
+      "hi_count": 1,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 1,
+      "moves": []
+    },
+    {
+      "state": "Handshake",
+      "bound": "Clientbound",
+      "lo_count": 0,
+      "hi_count": 0,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 0,
+      "moves": []
+    },
+    {
+      "state": "Status",
+      "bound": "Serverbound",
+      "lo_count": 2,
+      "hi_count": 2,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 2,
+      "moves": []
+    },
+    {
+      "state": "Status",
+      "bound": "Clientbound",
+      "lo_count": 2,
+      "hi_count": 2,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 2,
+      "moves": []
+    },
+    {
+      "state": "Login",
+      "bound": "Serverbound",
+      "lo_count": 3,
+      "hi_count": 3,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 3,
+      "moves": []
+    },
+    {
+      "state": "Login",
+      "bound": "Clientbound",
+      "lo_count": 5,
+      "hi_count": 5,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 5,
+      "moves": []
+    },
+    {
+      "state": "Play",
+      "bound": "Serverbound",
+      "lo_count": 43,
+      "hi_count": 43,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [
+        {
+          "name": "window_click",
+          "lo_id": 8,
+          "hi_id": 8,
+          "kind": "shared_types",
+          "via": [
+            "slot"
+          ],
+          "diff": [
+            " windowId: u8",
+            " slot: i16",
+            " mouseButton: i8",
+            " action: i16",
+            " mode: i8",
+            "!item: slot    (slot changed)"
+          ]
+        },
+        {
+          "name": "edit_book",
+          "lo_id": 11,
+          "hi_id": 11,
+          "kind": "shared_types",
+          "via": [
+            "slot"
+          ],
+          "diff": [
+            "!new_book: slot    (slot changed)",
+            " signing: bool",
+            " hand: varint"
+          ]
+        },
+        {
+          "name": "set_creative_slot",
+          "lo_id": 36,
+          "hi_id": 36,
+          "kind": "shared_types",
+          "via": [
+            "slot"
+          ],
+          "diff": [
+            " slot: i16",
+            "!item: slot    (slot changed)"
+          ]
+        }
+      ],
+      "unchanged": 40,
+      "moves": []
+    },
+    {
+      "state": "Play",
+      "bound": "Clientbound",
+      "lo_count": 86,
+      "hi_count": 86,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [
+        {
+          "name": "spawn_entity_living",
+          "lo_id": 3,
+          "hi_id": 3,
+          "kind": "shared_types",
+          "via": [
+            "entityMetadata"
+          ],
+          "diff": [
+            " entityId: varint",
+            " entityUUID: UUID",
+            " type: varint",
+            " x: f64",
+            " y: f64",
+            " z: f64",
+            " yaw: i8",
+            " pitch: i8",
+            " headPitch: i8",
+            " velocity: vec3i16",
+            "!metadata: entityMetadata    (entityMetadata changed)"
+          ]
+        },
+        {
+          "name": "named_entity_spawn",
+          "lo_id": 5,
+          "hi_id": 5,
+          "kind": "shared_types",
+          "via": [
+            "entityMetadata"
+          ],
+          "diff": [
+            " entityId: varint",
+            " playerUUID: UUID",
+            " x: f64",
+            " y: f64",
+            " z: f64",
+            " yaw: i8",
+            " pitch: i8",
+            "!metadata: entityMetadata    (entityMetadata changed)"
+          ]
+        },
+        {
+          "name": "window_items",
+          "lo_id": 21,
+          "hi_id": 21,
+          "kind": "shared_types",
+          "via": [
+            "slot"
+          ],
+          "diff": [
+            " windowId: u8",
+            "!items: array[i16] of slot    (slot changed)"
+          ]
+        },
+        {
+          "name": "set_slot",
+          "lo_id": 23,
+          "hi_id": 23,
+          "kind": "shared_types",
+          "via": [
+            "slot"
+          ],
+          "diff": [
+            " windowId: i8",
+            " slot: i16",
+            "!item: slot    (slot changed)"
+          ]
+        },
+        {
+          "name": "world_particles",
+          "lo_id": 36,
+          "hi_id": 36,
+          "kind": "shared_types",
+          "via": [
+            "particleData"
+          ],
+          "diff": [
+            " particleId: i32",
+            " longDistance: bool",
+            " x: f32",
+            " y: f32",
+            " z: f32",
+            " offsetX: f32",
+            " offsetY: f32",
+            " offsetZ: f32",
+            " particleData: f32",
+            " particles: i32",
+            "!data: particleData(compareTo: particleId)    (particleData changed)"
+          ]
+        },
+        {
+          "name": "entity_metadata",
+          "lo_id": 63,
+          "hi_id": 63,
+          "kind": "shared_types",
+          "via": [
+            "entityMetadata"
+          ],
+          "diff": [
+            " entityId: varint",
+            "!metadata: entityMetadata    (entityMetadata changed)"
+          ]
+        },
+        {
+          "name": "entity_equipment",
+          "lo_id": 66,
+          "hi_id": 66,
+          "kind": "shared_types",
+          "via": [
+            "slot"
+          ],
+          "diff": [
+            " entityId: varint",
+            " slot: varint",
+            "!item: slot    (slot changed)"
+          ]
+        },
+        {
+          "name": "advancements",
+          "lo_id": 81,
+          "hi_id": 81,
+          "kind": "shared_types",
+          "via": [
+            "slot"
+          ],
+          "diff": [
+            " reset: bool",
+            " advancementMapping: array[varint]",
+            " advancementMapping[].key: string",
+            " advancementMapping[].value.parentId: option of string",
+            " advancementMapping[].value.displayData: option",
+            " advancementMapping[].value.displayData?.title: string",
+            " advancementMapping[].value.displayData?.description: string",
+            "!advancementMapping[].value.displayData?.icon: slot    (slot changed)",
+            " advancementMapping[].value.displayData?.frameType: varint",
+            " advancementMapping[].value.displayData?.flags: bitfield",
+            " advancementMapping[].value.displayData?.flags._unused: u29 bits",
+            " advancementMapping[].value.displayData?.flags.hidden: u1 bits",
+            " advancementMapping[].value.displayData?.flags.show_toast: u1 bits",
+            " advancementMapping[].value.displayData?.flags.has_background_texture: u1 bits",
+            " advancementMapping[].value.displayData?.backgroundTexture: switch on flags/has_background_texture",
+            " advancementMapping[].value.displayData?.backgroundTexture<1>: string",
+            " advancementMapping[].value.displayData?.backgroundTexture<default>: void",
+            " advancementMapping[].value.displayData?.xCord: f32",
+            " advancementMapping[].value.displayData?.yCord: f32",
+            " advancementMapping[].value.criteria: array[varint]",
+            " advancementMapping[].value.criteria[].key: string",
+            " advancementMapping[].value.criteria[].value: void",
+            " advancementMapping[].value.requirements: array[varint]",
+            " advancementMapping[].value.requirements[]: array[varint] of string",
+            " identifiers: array[varint] of string",
+            " progressMapping: array[varint]",
+            " progressMapping[].key: string",
+            " progressMapping[].value: array[varint]",
+            " progressMapping[].value[].criterionIdentifier: string",
+            " progressMapping[].value[].criterionProgress: option of i64"
+          ]
+        },
+        {
+          "name": "declare_recipes",
+          "lo_id": 84,
+          "hi_id": 84,
+          "kind": "shared_types",
+          "via": [
+            "ingredient",
+            "slot"
+          ],
+          "diff": [
+            " recipes: array[varint]",
+            " recipes[].recipeId: string",
+            " recipes[].type: string",
+            " recipes[].data: switch on type",
+            " recipes[].data<crafting_shaped>.width: varint",
+            " recipes[].data<crafting_shaped>.height: varint",
+            " recipes[].data<crafting_shaped>.group: string",
+            " recipes[].data<crafting_shaped>.ingredients: array[=width]",
+            "!recipes[].data<crafting_shaped>.ingredients[]: array[=height] of ingredient    (ingredient changed)",
+            "!recipes[].data<crafting_shaped>.result: slot    (slot changed)",
+            " recipes[].data<crafting_shapeless>.group: string",
+            "!recipes[].data<crafting_shapeless>.ingredients: array[varint] of ingredient    (ingredient changed)",
+            "!recipes[].data<crafting_shapeless>.result: slot    (slot changed)",
+            " recipes[].data<crafting_special_armordye>: void",
+            " recipes[].data<crafting_special_banneraddpattern>: void",
+            " recipes[].data<crafting_special_bannerduplicate>: void",
+            " recipes[].data<crafting_special_bookcloning>: void",
+            " recipes[].data<crafting_special_firework_rocket>: void",
+            " recipes[].data<crafting_special_firework_star>: void",
+            " recipes[].data<crafting_special_firework_star_fade>: void",
+            " recipes[].data<crafting_special_mapcloning>: void",
+            " recipes[].data<crafting_special_mapextending>: void",
+            " recipes[].data<crafting_special_repairitem>: void",
+            " recipes[].data<crafting_special_shielddecoration>: void",
+            " recipes[].data<crafting_special_shulkerboxcoloring>: void",
+            " recipes[].data<crafting_special_tippedarrow>: void",
+            " recipes[].data<smelting>.group: string",
+            "!recipes[].data<smelting>.ingredient: ingredient    (ingredient changed)",
+            "!recipes[].data<smelting>.result: slot    (slot changed)",
+            " recipes[].data<smelting>.experience: f32",
+            " recipes[].data<smelting>.cookTime: varint"
+          ]
+        }
+      ],
+      "unchanged": 77,
+      "moves": []
+    }
+  ],
+  "types": [
+    {
+      "name": "entityMetadata",
+      "status": "changed",
+      "kind": "shared_types",
+      "via": [
+        "entityMetadataItem"
+      ],
+      "diff": [
+        " (value): entityMetadataLoop(endVal: 255)",
+        " (value)[].key: u8",
+        " (value)[].type: varint",
+        "!(value)[].value: entityMetadataItem(compareTo: type)    (entityMetadataItem changed)"
+      ],
+      "affected": [
+        "play.toClient.entity_metadata",
+        "play.toClient.named_entity_spawn",
+        "play.toClient.spawn_entity_living"
+      ]
+    },
+    {
+      "name": "entityMetadataItem",
+      "status": "changed",
+      "kind": "shared_types",
+      "via": [
+        "particle",
+        "slot"
+      ],
+      "diff": [
+        " (value): switch on $compareTo",
+        " (value)<0>: i8",
+        " (value)<1>: varint",
+        " (value)<2>: f32",
+        " (value)<3>: string",
+        " (value)<4>: string",
+        " (value)<5>: option of string",
+        "!(value)<6>: slot    (slot changed)",
+        " (value)<7>: bool",
+        " (value)<8>.pitch: f32",
+        " (value)<8>.yaw: f32",
+        " (value)<8>.roll: f32",
+        " (value)<9>: position",
+        " (value)<10>: option of position",
+        " (value)<11>: varint",
+        " (value)<12>: option of UUID",
+        " (value)<13>: varint",
+        " (value)<14>: nbt",
+        "!(value)<15>: particle    (particle changed)"
+      ],
+      "affected": [
+        "play.toClient.entity_metadata",
+        "play.toClient.named_entity_spawn",
+        "play.toClient.spawn_entity_living"
+      ]
+    },
+    {
+      "name": "ingredient",
+      "status": "changed",
+      "kind": "shared_types",
+      "via": [
+        "slot"
+      ],
+      "diff": [
+        "!(value): array[varint] of slot    (slot changed)"
+      ],
+      "affected": [
+        "play.toClient.declare_recipes"
+      ]
+    },
+    {
+      "name": "particle",
+      "status": "changed",
+      "kind": "shared_types",
+      "via": [
+        "particleData"
+      ],
+      "diff": [
+        " particleId: varint",
+        "!data: particleData(compareTo: particleId)    (particleData changed)"
+      ],
+      "affected": [
+        "play.toClient.entity_metadata",
+        "play.toClient.named_entity_spawn",
+        "play.toClient.spawn_entity_living"
+      ]
+    },
+    {
+      "name": "particleData",
+      "status": "changed",
+      "kind": "shared_types",
+      "via": [
+        "slot"
+      ],
+      "diff": [
+        " (value): switch on $compareTo",
+        " (value)<3>.blockState: varint",
+        " (value)<11>.red: f32",
+        " (value)<11>.green: f32",
+        " (value)<11>.blue: f32",
+        " (value)<11>.scale: f32",
+        " (value)<20>.blockState: varint",
+        "!(value)<27>.item: slot    (slot changed)",
+        " (value)<default>: void"
+      ],
+      "affected": [
+        "play.toClient.entity_metadata",
+        "play.toClient.named_entity_spawn",
+        "play.toClient.spawn_entity_living",
+        "play.toClient.world_particles"
+      ]
+    },
+    {
+      "name": "slot",
+      "status": "changed",
+      "kind": "fields",
+      "via": [],
+      "diff": [
+        "-itemId: i16",
+        "-(anon): switch on itemId",
+        "-(anon)<-1>: void",
+        "-(anon)<default>.itemCount: i8",
+        "-(anon)<default>.nbtData: optionalNbt",
+        "+present: bool",
+        "+(anon): switch on present",
+        "+(anon)<false>: void",
+        "+(anon)<true>.itemId: varint",
+        "+(anon)<true>.itemCount: i8",
+        "+(anon)<true>.nbtData: optionalNbt"
+      ],
+      "affected": [
+        "play.toClient.advancements",
+        "play.toClient.declare_recipes",
+        "play.toClient.entity_equipment",
+        "play.toClient.entity_metadata",
+        "play.toClient.named_entity_spawn",
+        "play.toClient.set_slot",
+        "play.toClient.spawn_entity_living",
+        "play.toClient.window_items",
+        "play.toClient.world_particles",
+        "play.toServer.edit_book",
+        "play.toServer.set_creative_slot",
+        "play.toServer.window_click"
+      ]
+    }
+  ]
+}

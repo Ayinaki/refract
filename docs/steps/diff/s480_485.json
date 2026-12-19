@@ -1,0 +1,20 @@
+{
+  "step": "s480_485",
+  "lo": {
+    "protocol": 480,
+    "game_version": "1.14.1",
+    "origin": "minecraft-data",
+    "folder": "pc/1.14.1",
+    "data_version": "1.14.1",
+    "notes": [
+      "handshaking.toServer: `legacy_server_list_ping` (ID 254) is the pre-Netty ping, not a framed packet; left out"
+    ]
+  },
+  "hi": {
+    "protocol": 485,
+    "game_version": "1.14.2",
+    "origin": null,
+    "notes": []
+  },
+  "status": "missing_data"
+}
