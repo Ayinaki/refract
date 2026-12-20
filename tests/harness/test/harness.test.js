@@ -12,6 +12,8 @@ import { portsFor, slotFor, assertFree, PortInUseError, BASE, SIZE, SLOTS } from
 import { parseSessionRecord, convertRecord } from '../lib/capture.js'
 import { buildFixture } from '../lib/fixtures.js'
 import { fixturesRoot } from '../lib/paths.js'
+import { startTap } from '../lib/tap.js'
+import { proxyProblems, leftCleanly } from '../lib/e2e.js'
 
 test('VarInt round trip and limits', () => {
   for (const v of [0, 1, 127, 128, 255, 2097151, 2147483647, -1, -2147483648]) {
@@ -131,4 +133,64 @@ test('synthesized fixtures put state-changing packets last', () => {
   assert.equal(splitFrames(stream).length, names.length)
   const login = buildFixture({ version: 47, state: 'login', bound: 'clientbound', source: 'synth' })
   assert.equal(login.manifest.packets.at(-1).name, 'success')
+})
+
+test('the tap follows a 26.4.1 login into compressed configuration and names packets that do not parse', async () => {
+  const v = loadVersion(779, { prefer: 'supplement' })
+  const pkt = (state, dir, name, params) => serializePacket(v, state, dir, name, params)
+  const backend = net.createServer()
+  const got = []
+  let toProxy = null
+  backend.on('connection', (s) => { toProxy = s; s.on('data', (d) => got.push(d)) })
+  await new Promise(resolve => backend.listen(0, '127.0.0.1', resolve))
+  const tap = await startTap({ listenPort: 0, backendPort: backend.address().port, version: 779 })
+  const client = net.connect(tap.port, '127.0.0.1')
+  await new Promise(resolve => client.once('connect', resolve))
+  const settle = () => new Promise(resolve => setTimeout(resolve, 100))
+  // Compressed framing with nothing compressed: length, data length 0, payload.
+  const small = (payload) => frame(Buffer.concat([encodeVarInt(0), payload]))
+  const uuid = '00000000-0000-0000-0000-000000000001'
+  client.write(Buffer.concat([
+    frame(pkt('handshaking', 'toServer', 'set_protocol', { protocolVersion: 779, serverHost: 'x', serverPort: 1, nextState: 2 })),
+    frame(pkt('login', 'toServer', 'login_start', { username: 'Bot', playerUUID: uuid }))
+  ]))
+  await settle()
+  toProxy.write(Buffer.concat([
+    frame(pkt('login', 'toClient', 'setup_compression', { threshold: 256 })),
+    frame(pkt('login', 'toClient', 'success', { uuid, username: 'Bot', properties: [], sessionId: uuid, options: 0 }))
+  ]))
+  await settle()
+  // Compression starts after the acknowledgement, both ways.
+  client.write(Buffer.concat([
+    frame(pkt('login', 'toServer', 'login_acknowledged', {})),
+    small(pkt('configuration', 'toServer', 'keep_alive', { keepAliveId: 7n })),
+    // A keep-alive one byte short.
+    small(pkt('configuration', 'toServer', 'keep_alive', { keepAliveId: 7n }).subarray(0, 8))
+  ]))
+  await settle()
+  toProxy.write(small(pkt('configuration', 'toClient', 'keep_alive', { keepAliveId: 7n })))
+  await settle()
+  client.destroy()
+  const r = tap.report()
+  await tap.close()
+  await new Promise(resolve => backend.close(resolve))
+  // Every byte went through untouched.
+  assert.equal(Buffer.concat(got).length > 0, true)
+  assert.equal(r.serverbound.total, 5)
+  assert.equal(r.clientbound.total, 3)
+  assert.equal(r.serverbound.byName['configuration/keep_alive'], 2)
+  assert.equal(r.clientbound.byName['configuration/keep_alive'], 1)
+  assert.equal(r.ok, false)
+  assert.deepEqual(r.failures.map(f => [f.bound, f.state, f.name]), [['serverbound', 'configuration', 'keep_alive']])
+})
+
+test('e2e reads engine problems from the proxy log and a clean leave from the backend log', () => {
+  const proxyLog = [
+    '[refract] 127.0.0.1 (protocol 775): joined',
+    '[refract] 127.0.0.1 (protocol 775): s776_777: post_effects (10) in 777: no step handles this packet',
+    '[refract] 127.0.0.1 (protocol 775): left'
+  ].join('\n')
+  assert.deepEqual(proxyProblems(proxyLog), [proxyLog.split('\n')[1]])
+  assert.equal(leftCleanly('[10:10:34] [Server thread/INFO]: RefractBot lost connection: Disconnected\n', 'RefractBot'), true)
+  assert.equal(leftCleanly('[10:05:36] [Server thread/INFO]: RefractBot lost connection: Invalid move player packet received\n', 'RefractBot'), false)
 })

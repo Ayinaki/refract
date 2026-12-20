@@ -252,8 +252,42 @@ fn accepting_a_teleport_reports_where_it_put_the_client() {
     // Teleport 1 to (10, 64, 0), yaw 90, pitch 0, nothing relative.
     let to = "40240000000000004050000000000000{zeros(8)}"
     _ = down(mut t, State.Play, "position", "01{to}{zeros(24)}42b40000{zeros(8)}")
-    let sent = up(mut t, "teleport_confirm", String("01"))
-    assert(sent == ["{sb("teleport_confirm")}:01{to}42b40000{zeros(4)}"], "{sent}")
+    // The accept waits for the client's next packet; without a move it goes with the teleport's
+    // position, before that packet.
+    assert(up(mut t, "teleport_confirm", String("01")).len() == 0usize)
+    let sent = up(mut t, "tick_end", String(""))
+    assert(sent == ["{sb("teleport_confirm")}:01{to}42b40000{zeros(4)}", "{sb("tick_end")}:"], "{sent}")
+}
+
+@test
+fn the_move_a_26_2_client_sends_with_its_accept_goes_into_the_accept() {
+    var t = translator(State.Play)
+    let to = "40240000000000004050000000000000{zeros(8)}"
+    _ = down(mut t, State.Play, "position", "01{to}{zeros(24)}42b40000{zeros(8)}")
+    assert(up(mut t, "teleport_confirm", String("01")).len() == 0usize)
+    // The client's move to (10, 64, 0.5), yaw 90, pitch 0, off the ground: one packet, the
+    // accept, with the move's position, so a 26.3 server sees one position in this tick.
+    let at = "402400000000000040500000000000003fe0000000000000"
+    let sent = up(mut t, "position_look", "{at}42b40000{zeros(4)}00")
+    assert(sent == ["{sb("teleport_confirm")}:01{at}42b40000{zeros(4)}"], "{sent}")
+    // The client's own move in the same tick, and later ones, go on as they are.
+    let next = "{at}42b40000{zeros(4)}01"
+    assert(up(mut t, "position_look", next.copy()) == ["{sb("position_look")}:{next}"])
+    assert(up(mut t, "tick_end", String("")) == ["{sb("tick_end")}:"])
+}
+
+@test
+fn a_second_accept_sends_the_held_one_first() {
+    var t = translator(State.Play)
+    let one = "40240000000000004050000000000000{zeros(8)}"
+    let two = "40340000000000004050000000000000{zeros(8)}"
+    _ = down(mut t, State.Play, "position", "01{one}{zeros(24)}{zeros(8)}{zeros(4)}")
+    _ = down(mut t, State.Play, "position", "02{two}{zeros(24)}{zeros(8)}{zeros(4)}")
+    assert(up(mut t, "teleport_confirm", String("01")).len() == 0usize)
+    let sent = up(mut t, "teleport_confirm", String("02"))
+    assert(sent == ["{sb("teleport_confirm")}:01{one}{zeros(8)}"], "{sent}")
+    let rest = up(mut t, "look", "{zeros(8)}01")
+    assert(rest == ["{sb("teleport_confirm")}:02{two}{zeros(8)}", "{sb("look")}:{zeros(8)}01"], "{rest}")
 }
 
 @test

@@ -13,6 +13,8 @@ The blocks and inventory stages expect creative mode.
   --host <h>          default 127.0.0.1
   --username <name>   default RefractBot
   --timeout <ms>      per stage, default 20000
+  --stay <ms>         how long the stay stage idles, default 20000
+  --trace <file>      one line per packet sent or received
   --stages <a,b,...>  run only these stages (default all)
   --out <file>        where the report goes (default standard output)
   --quiet             no progress lines on standard error`
@@ -24,6 +26,8 @@ run(async () => {
     version: { type: 'string' },
     username: { type: 'string', default: 'RefractBot' },
     timeout: { type: 'string', default: '20000' },
+    stay: { type: 'string', default: '20000' },
+    trace: { type: 'string' },
     stages: { type: 'string' },
     out: { type: 'string' },
     quiet: { type: 'boolean' }
@@ -36,6 +40,8 @@ run(async () => {
     username: values.username,
     timeoutMs: Number(values.timeout),
     stages: values.stages ? values.stages.split(',') : STAGES,
+    stayMs: Number(values.stay),
+    trace: values.trace ?? null,
     log: values.quiet ? () => {} : (m) => process.stderr.write(`[bot] ${m}\n`)
   })
   writeJson(values.out, report)

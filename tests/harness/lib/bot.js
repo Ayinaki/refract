@@ -1,6 +1,7 @@
 // A mineflayer bot that joins a server as a given Minecraft version and runs a fixed scenario,
 // stage by stage, each with a timeout. See docs/dev/TESTING.md, "bot".
 
+import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import { gameVersionOf, toProtocol, loadVersion } from './versions.js'
 import { packetTable } from './protocol.js'
@@ -11,7 +12,11 @@ const { Vec3 } = require('vec3')
 // The protodef minecraft-protocol itself loads, so the patch below reaches its parsers.
 const protodef = createRequire(require.resolve('minecraft-protocol'))('protodef')
 
-export const STAGES = ['login', 'spawn', 'chunks', 'move', 'chat', 'blocks', 'inventory']
+export const STAGES = ['login', 'spawn', 'chunks', 'move', 'chat', 'blocks', 'inventory', 'stay', 'leave']
+
+// Servers send a keep-alive every 15 s (vanilla and Calcite), so a stay this long or longer must
+// see one answered.
+const KEEP_ALIVE_MS = 16000
 
 // Every parse problem in this process, whatever client it comes from: minecraft-protocol only logs
 // trailing bytes and partial reads to the console, so its parser is wrapped to record them.
@@ -73,14 +78,47 @@ function once (emitter, event, ms, what, filter = () => true) {
   }), ms, what)
 }
 
+// Packets whose fields are too big or too many to be worth a line in a trace.
+const TRACE_BRIEF = new Set(['map_chunk', 'registry_data', 'tags', 'declare_commands', 'declare_recipes', 'unlock_recipes', 'advancements', 'update_light', 'player_info', 'chunk_batch_start', 'chunk_batch_finished', 'recipe_book_add'])
+
+function traceValue (data) {
+  try {
+    const text = JSON.stringify(data, (_k, v) => typeof v === 'bigint' ? v.toString() : (v && v.type === 'Buffer' ? `<${v.data.length} bytes>` : v))
+    return text.length > 400 ? text.slice(0, 400) + '...' : text
+  } catch (e) {
+    return `<${e.message}>`
+  }
+}
+
+/**
+ * Writes one line per packet the client sends or receives to `file`: milliseconds since the
+ * start, direction (`C>S` sent, `S>C` received), state, name and fields (shortened).
+ */
+function traceClient (client, file) {
+  const t0 = Date.now()
+  const fd = fs.openSync(file, 'w')
+  const line = (dir, state, name, data) => {
+    const fields = TRACE_BRIEF.has(name) ? '' : ' ' + traceValue(data)
+    fs.writeSync(fd, `${String(Date.now() - t0).padStart(6)} ${dir} ${state} ${name}${fields}\n`)
+  }
+  client.on('packet', (data, meta) => line('S>C', meta.state, meta.name, data))
+  const write = client.write
+  client.write = function (name, params) {
+    line('C>S', client.state, name, params)
+    return write.call(this, name, params)
+  }
+  client.once('end', () => { try { fs.closeSync(fd) } catch {} })
+}
+
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms))
 
 /**
  * Runs the scenario. Options: `host`, `port`, `version` (protocol or game version), `username`,
- * `timeoutMs` per stage (default 20000), `stages` (default all), `log` (a function).
+ * `timeoutMs` per stage (default 20000), `stages` (default all), `stayMs` (how long the `stay`
+ * stage idles, default 20000), `log` (a function), `trace` (a file for one line per packet).
  * Never throws: returns the report.
  */
-export async function runBot ({ host = '127.0.0.1', port, version, username = 'RefractBot', timeoutMs = 20000, stages = STAGES, log = () => {} }) {
+export async function runBot ({ host = '127.0.0.1', port, version, username = 'RefractBot', timeoutMs = 20000, stages = STAGES, stayMs = 20000, log = () => {}, trace = null }) {
   patchParser()
   parseProblems.length = 0
   const protocol = toProtocol(version)
@@ -103,6 +141,7 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
   const bot = mineflayer.createBot({ host, port, username, version: gameVersion, auth: 'offline', hideErrors: true, checkTimeoutInterval: 60000, physicsEnabled: true })
   const client = bot._client
   client.on('state', (s) => { tracked.state = s })
+  if (trace) traceClient(client, trace)
   // A listener that throws (mineflayer decoding a chunk, say) would otherwise take the process
   // down: record it against the packet's name and carry on.
   const emit = client.emit
@@ -119,9 +158,12 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
   bot.on('error', (e) => log(`bot error: ${e.message}`))
   bot.on('kicked', (reason) => { report.kicked = typeof reason === 'string' ? reason : JSON.stringify(reason) })
   bot.on('end', (reason) => { report.ended = String(reason) })
+  // Listened for from the start: the server's first health update can come before the login
+  // stage has finished, and mineflayer emits 'spawn' only once.
+  const spawned = new Promise(resolve => bot.once('spawn', resolve))
 
   let failed = false
-  const stage = async (name, fn) => {
+  const stage = async (name, fn, ms = timeoutMs) => {
     if (!stages.includes(name)) return
     const s = { name, ok: false, ms: 0, error: null, detail: null }
     report.stages.push(s)
@@ -129,7 +171,7 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
     const t0 = Date.now()
     const errsBefore = parseProblems.length + report.handlerErrors.length
     try {
-      s.detail = await withTimeout(Promise.resolve().then(fn), timeoutMs, name) ?? null
+      s.detail = await withTimeout(Promise.resolve().then(fn), ms, name) ?? null
       const errsNow = parseProblems.length + report.handlerErrors.length
       if (errsNow > errsBefore) throw new Error(`${errsNow - errsBefore} packet parse or handler errors during this stage`)
       if (report.kicked) throw new Error(`kicked: ${report.kicked}`)
@@ -148,7 +190,7 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
 
   await stage('login', () => orDead(once(bot, 'login', timeoutMs, 'login')).then(() => ({ entityId: bot.entity?.id, gameMode: bot.game?.gameMode })))
   await stage('spawn', async () => {
-    if (!bot.entity?.position || !bot._spawned) await orDead(once(bot, 'spawn', timeoutMs, 'spawn'))
+    await orDead(withTimeout(spawned, timeoutMs, 'spawn'))
     const p = bot.entity.position
     return { position: { x: p.x, y: p.y, z: p.z }, dimension: bot.game.dimension, gameMode: bot.game.gameMode }
   })
@@ -224,10 +266,36 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
     return { from, to, item: now.name }
   })
 
+  await stage('stay', async () => {
+    // Idle, as a player who stops to look around: the server's keep-alives must be answered and
+    // nothing may end the connection.
+    let keepAlives = 0
+    const onKeepAlive = () => { keepAlives++ }
+    client.on('keep_alive', onKeepAlive)
+    try {
+      await orDead(sleep(stayMs))
+    } finally {
+      client.off('keep_alive', onKeepAlive)
+    }
+    if (stayMs >= KEEP_ALIVE_MS && keepAlives === 0) throw new Error(`no keep-alive in ${stayMs} ms`)
+    const p = bot.entity.position
+    return { ms: stayMs, keepAlives, position: { x: p.x, y: p.y, z: p.z }, health: bot.health }
+  }, stayMs + timeoutMs)
+  let left = false
+  await stage('leave', async () => {
+    bot.quit('done')
+    await withTimeout(ended, timeoutMs, 'the connection to close')
+    left = true
+    if (report.kicked) throw new Error(`kicked: ${report.kicked}`)
+    return { ended: report.ended }
+  })
+
   report.parseErrors = parseProblems.slice()
   report.ok = !failed && report.stages.length > 0 && report.stages.every(s => s.ok) && report.parseErrors.length === 0 && report.handlerErrors.length === 0
-  try { bot.quit('done') } catch {}
-  await Promise.race([ended, sleep(2000)])
+  if (!left) {
+    try { bot.quit('done') } catch {}
+    await Promise.race([ended, sleep(2000)])
+  }
   tracked = null
   return report
 }

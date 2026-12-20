@@ -9,6 +9,7 @@ import { startCalcite } from './backend.js'
 import { assertFree, portsFor, waitForPort } from './ports.js'
 import { onCleanup, startProcess, waitForLine } from './proc.js'
 import { runBot } from './bot.js'
+import { startTap } from './tap.js'
 import { cacheRoot, harnessRoot } from './paths.js'
 import { toProtocol, gameVersionOf } from './versions.js'
 
@@ -55,9 +56,27 @@ async function startSquid ({ port, version, logFile }) {
 }
 
 /**
+ * What the proxy's log says went wrong in the engine: its lines for a packet a step couldn't
+ * handle or that no step handled (`proxy/host.calx`, `carry`: "<step>: <name> (<id>) in
+ * <protocol>: <message>").
+ */
+export function proxyProblems (logText) {
+  return logText.split(/\r?\n/).filter(l => /\(-?\d+\) in \d+: /.test(l))
+}
+
+/**
+ * Whether the backend's log shows `username` leaving because the client disconnected, as
+ * vanilla logs it: "<name> lost connection: Disconnected".
+ */
+export function leftCleanly (logText, username) {
+  return logText.split(/\r?\n/).some(l => l.includes(`${username} lost connection: Disconnected`))
+}
+
+/**
  * Options: `client` (version), `proxy` (path), `task` or `slot`, `backend` ('calcite' or
  * 'squid'), `backendVersion` (for squid), `calcite` (exe), `logDir`, `stageTimeoutMs`,
- * `proxyReadyMs`, `log`. Never throws for a test failure: returns the report.
+ * `stayMs`, `tap` (default true for Calcite: check what reaches the backend), `proxyReadyMs`,
+ * `log`. Never throws for a test failure: returns the report.
  */
 export async function runE2E (opts) {
   const log = opts.log || (() => {})
@@ -69,15 +88,19 @@ export async function runE2E (opts) {
     ok: false,
     client: { protocol: clientProtocol, gameVersion: gameVersionOf(clientProtocol) },
     backend: { kind: opts.backend || 'calcite', port: ports.backend },
-    proxy: { path: opts.proxy, port: ports.proxy, exit: null },
+    proxy: { path: opts.proxy, port: ports.proxy, exit: null, problems: [] },
+    tap: null,
     logDir,
     error: null,
     bot: null
   }
   let backend = null
   let proxy = null
+  let tap = null
+  const useTap = opts.tap ?? (report.backend.kind === 'calcite')
+  const tapPort = ports.spare[0]
   try {
-    await assertFree([ports.backend, ports.proxy])
+    await assertFree(useTap ? [ports.backend, ports.proxy, tapPort] : [ports.backend, ports.proxy])
     if (report.backend.kind === 'squid') {
       if (!opts.backendVersion) throw new Error('--backend squid needs --backend-version')
       log(`starting flying-squid ${opts.backendVersion} on ${ports.backend}`)
@@ -94,9 +117,16 @@ export async function runE2E (opts) {
       backend.protocol = 779
     }
     report.backend.protocol = backend.protocol
+    // The proxy talks to the backend through the tap, which checks every packet either way.
+    let backendPort = ports.backend
+    if (useTap) {
+      tap = await startTap({ listenPort: tapPort, backendPort: ports.backend, version: backend.protocol, traceFile: path.join(logDir, 'backend-trace.txt') })
+      backendPort = tapPort
+      log(`checking the backend's packets on ${tapPort}`)
+    }
     const configFile = path.join(logDir, 'proxy.toml')
-    fs.writeFileSync(configFile, proxyConfig({ listenPort: ports.proxy, backendPort: ports.backend, backendProtocol: backend.protocol, secret: backend.secret }))
-    const args = ['--listen', `127.0.0.1:${ports.proxy}`, '--backend', `127.0.0.1:${ports.backend}`, '--config', configFile]
+    fs.writeFileSync(configFile, proxyConfig({ listenPort: ports.proxy, backendPort, backendProtocol: backend.protocol, secret: backend.secret }))
+    const args = ['--listen', `127.0.0.1:${ports.proxy}`, '--backend', `127.0.0.1:${backendPort}`, '--config', configFile]
     const [cmd, argv] = proxyCommand(opts.proxy, args)
     report.proxy.command = [cmd, ...argv]
     if (!fs.existsSync(opts.proxy)) throw new Error(`no proxy at ${opts.proxy}`)
@@ -106,9 +136,8 @@ export async function runE2E (opts) {
     proxy.unregister = unregisterProxy
     await waitForPort(ports.proxy, { timeoutMs: opts.proxyReadyMs ?? 30000, isAlive: proxy.alive })
     log(`the proxy listens on ${ports.proxy}; running the bot as ${report.client.gameVersion}`)
-    report.bot = await runBot({ port: ports.proxy, version: clientProtocol, timeoutMs: opts.stageTimeoutMs ?? 20000, log: (m) => log(`[bot] ${m}`) })
+    report.bot = await runBot({ port: ports.proxy, version: clientProtocol, timeoutMs: opts.stageTimeoutMs ?? 20000, stayMs: opts.stayMs ?? 20000, log: (m) => log(`[bot] ${m}`), trace: path.join(logDir, 'bot-trace.txt') })
     if (!proxy.alive()) report.error = 'the proxy exited during the run'
-    report.ok = report.bot.ok && !report.error
   } catch (e) {
     report.error = e.message
   } finally {
@@ -117,8 +146,24 @@ export async function runE2E (opts) {
       proxy.unregister?.()
       report.proxy.exit = r.code ?? r.signal ?? null
     }
+    if (tap) {
+      report.tap = tap.report()
+      await tap.close()
+    }
     if (backend) await backend.stop()
   }
+  try { report.proxy.problems = proxyProblems(fs.readFileSync(path.join(logDir, 'proxy.log'), 'utf8')) } catch {}
+  if (report.bot && report.backend.kind === 'calcite' && report.bot.stages.some(s => s.name === 'leave' && s.ok)) {
+    let backendLog = ''
+    try { backendLog = fs.readFileSync(path.join(logDir, 'backend.log'), 'utf8') } catch {}
+    report.backend.leftCleanly = leftCleanly(backendLog, report.bot.username)
+  }
+  if (!report.error && report.bot) {
+    if (report.tap && !report.tap.ok) report.error = `${report.tap.serverbound.failed} serverbound and ${report.tap.clientbound.failed} clientbound packets at the backend don't parse as ${report.tap.version}'s${report.tap.streamErrors.length ? `; ${report.tap.streamErrors[0]}` : ''}`
+    else if (report.proxy.problems.length) report.error = `the proxy reported ${report.proxy.problems.length} engine problems, the first: ${report.proxy.problems[0]}`
+    else if (report.backend.leftCleanly === false) report.error = "the backend's log doesn't show the bot leaving with \"lost connection: Disconnected\""
+  }
+  report.ok = Boolean(report.bot?.ok) && !report.error
   fs.writeFileSync(path.join(logDir, 'report.json'), JSON.stringify(report, null, 2) + '\n')
   return report
 }

@@ -6,8 +6,9 @@ two through the engine.
 
 Every client goes through the engine, a 26.4.1 (779) client on Calcite's own protocol too: its
 chain is one protocol long and forwards every packet as it came. Clients of 1.20.2 to 26.4 (764 to
-778) log in and are carried through the steps to 779, but some steps are still stubs, so today
-only a 26.4.1 client is known to play. Every other version is refused at login with a message that
+778) log in and are carried through the steps to 779. The steps from 774 up are written, and
+mineflayer clients of 1.21.11 (774) and 26.1 (775) play through the proxy (below); the steps below
+774 are still stubs. Every other version is refused at login with a message that
 says why, and its server list shows Calcite's version.
 
 ## Build and run
@@ -82,6 +83,11 @@ Words as in `docs/dev/AGENT_GUIDE.md`, "Reporting".
   UUIDs, `hasJoined` URLs and answers, the Velocity answer (against one built with Python's
   `hmac`), both login machines in both eras with real packet bytes, the backend login, the status
   rewrite, the bridge and the handshake.
+- **verified end to end**: mineflayer 4.39.1 clients of 1.21.11 (774) and 26.1 (775), with the
+  harness's `refract-e2e` (`docs/dev/TESTING.md`): offline login, configuration, chunks, a walk,
+  chat, a block broken and one placed, an inventory click, 20 s idle with keep-alives, leaving;
+  every packet between the proxy and Calcite parsed as 26.4.1's. The session is in
+  `docs/dev/ROADMAP.md`, "End-to-end matrix".
 - **Run against Calcite 26.4.1**, the harness's `backend` with forwarding, the proxy in front,
   with every client going through the engine:
   - Calcite's own 26.4.1 protocol bot (`src/rig/session.calx`, the harness builds it), scenario
@@ -117,7 +123,7 @@ Words as in `docs/dev/AGENT_GUIDE.md`, "Reporting".
   forwarding a 26.2 or later client is told `false` even when the proxy checks players. What the
   client does with it is not known (the reference has the server jar only);
   `docs/dev/requests/steps-s775_777.md` asks the bridge for it.
-- Play for any client but 26.4.1: the steps are stubs, and `s775_776` to `s778_779` come first.
+- Play for clients below 1.21.11 (774): the steps below 774 are stubs.
 - Online mode has never run against a session server.
 - Transfers (intent 3) are treated as logins; cookies are not kept, and a backend's cookie
   request is answered with none.

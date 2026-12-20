@@ -18,6 +18,8 @@ passed, no packet failed to parse and the proxy stayed up.
   --calcite <exe>          default $REF/calcite-server/calcite/calcite[.exe]
   --log-dir <dir>          default tests/harness/.cache/e2e/<task>-<time>
   --timeout <ms>           per bot stage, default 20000
+  --stay <ms>              how long the bot's stay stage idles, default 20000
+  --no-tap                 don't check the packets between the proxy and Calcite
   --out <file>             where the report goes (default standard output)`
 
 run(async () => {
@@ -31,6 +33,8 @@ run(async () => {
     calcite: { type: 'string' },
     'log-dir': { type: 'string' },
     timeout: { type: 'string', default: '20000' },
+    stay: { type: 'string', default: '20000' },
+    'no-tap': { type: 'boolean' },
     out: { type: 'string' }
   })
   need(values, ['client', 'proxy'], USAGE)
@@ -43,6 +47,8 @@ run(async () => {
     calcite: values.calcite,
     logDir: values['log-dir'],
     stageTimeoutMs: Number(values.timeout),
+    stayMs: Number(values.stay),
+    tap: values['no-tap'] ? false : undefined,
     log: (m) => process.stderr.write(`[e2e] ${m}\n`)
   })
   writeJson(values.out, report)

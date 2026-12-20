@@ -110,7 +110,8 @@ run(async () => {
     const unregister = onCleanup(() => proc.stop(3000))
     try {
       await waitForLine(proc, /^ready/, 60000, 'flying-squid ready')
-      const report = await runBot({ port: ports.backend, version: squidVersion, log: (m) => log(`[bot] ${m}`) })
+      // A short stay: flying-squid's keep-alives are not vanilla's 15 s.
+      const report = await runBot({ port: ports.backend, version: squidVersion, stayMs: 3000, log: (m) => log(`[bot] ${m}`) })
       return { ok: report.ok, stages: report.stages.map(s => `${s.name}:${s.ok ? 'pass' : s.error}`), parseErrors: report.parseErrors }
     } finally {
       await proc.stop(3000, (c) => c.stdin.end())
@@ -119,7 +120,7 @@ run(async () => {
   })
 
   await step('e2e-passthrough', async () => {
-    const r = await runE2E({ client: squidVersion, proxy: path.join(harnessRoot(), 'bin', 'passthrough-proxy.js'), task, backend: 'squid', backendVersion: squidVersion, log })
+    const r = await runE2E({ client: squidVersion, proxy: path.join(harnessRoot(), 'bin', 'passthrough-proxy.js'), task, backend: 'squid', backendVersion: squidVersion, stayMs: 3000, log })
     return { ok: r.ok, error: r.error, logDir: r.logDir, stages: r.bot?.stages.map(s => `${s.name}:${s.ok ? 'pass' : s.error}`) }
   })
 

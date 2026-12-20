@@ -4,7 +4,7 @@
 module steps.s776_777.serverbound
 
 import step.{Ctx, Handler}
-import steps.s776_777.store.{Store}
+import steps.s776_777.store.{Store, Teleport}
 import wire.{Writer}
 
 const MAX_LIST: usize = 65536
@@ -13,24 +13,44 @@ const MAX_LIST: usize = 65536
 const MAX_LINE: i32 = 384
 
 /// `teleport_confirm` (vanilla `accept_teleportation`): 26.3 adds the position and rotation the
-/// client ended up at (26.3 jar). They are the teleport's, resolved against where the client was
-/// when the server sent it (`Store.teleported`; inferred: what a 26.3 client reports).
+/// client ended up at (26.3 jar), and its client no longer follows the accept with a move to the
+/// same place, which a 26.2 client does (`position_look`, sent with the accept). A 26.3 server
+/// takes at most one position per client tick and disconnects a client that sends a second
+/// (`receivedPositionThisTick` in the 26.3 jar's `handleMovePlayer`, reset by
+/// `handleClientTickEnd`; 26.2 has no such check), so the accept and that move must reach it as
+/// one packet: the accept is held (`Store.held`) until the client's next packet the step watches.
+/// A `position_look` then gives the accept its position and goes no further; anything else sends
+/// the accept first with the teleport's position, resolved against where the client was when the
+/// server sent it (`Store.teleported`). Packets the step doesn't watch (keep-alives, chat) may
+/// overtake a held accept.
 pub struct TeleportConfirm {}
 
 impl Handler<Store> for TeleportConfirm {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let id = try ctx.r.varint()
-        let at = ctx.store.accepted(id)
-        ctx.w.varint(id)
-        ctx.w.f64(at.x)
-        ctx.w.f64(at.y)
-        ctx.w.f64(at.z)
-        ctx.w.f32(at.yaw)
-        ctx.w.f32(at.pitch)
+        send_held(mut ctx)
+        ctx.store.held = some(ctx.store.accepted(id))
     }
 }
 
-/// `position`: only watched, for where the client is.
+/// Sends a held accept, if there is one, with the position it was resolved to.
+fn send_held(ctx: mut Ctx<Store>) {
+    let t = ctx.store.held.take() else return
+    send_accept(mut ctx, t)
+}
+
+fn send_accept(ctx: mut Ctx<Store>, t: Teleport) {
+    var w = Writer.new()
+    w.varint(t.id)
+    w.f64(t.x)
+    w.f64(t.y)
+    w.f64(t.z)
+    w.f32(t.yaw)
+    w.f32(t.pitch)
+    ctx.to_server("teleport_confirm", w)
+}
+
+/// `position`: watched, for where the client is.
 pub struct Position {}
 
 impl Handler<Store> for Position {
@@ -38,31 +58,43 @@ impl Handler<Store> for Position {
         ctx.store.x = try ctx.r.f64()
         ctx.store.y = try ctx.r.f64()
         ctx.store.z = try ctx.r.f64()
+        send_held(mut ctx)
         ctx.pass()
     }
 }
 
-/// `position_look`: only watched.
+/// `position_look`: watched. Right after an accept it is the client's move to where the
+/// teleport put it, which goes in the accept (see `TeleportConfirm`).
 pub struct PositionLook {}
 
 impl Handler<Store> for PositionLook {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.store.x = try ctx.r.f64()
-        ctx.store.y = try ctx.r.f64()
-        ctx.store.z = try ctx.r.f64()
-        ctx.store.yaw = try ctx.r.f32()
-        ctx.store.pitch = try ctx.r.f32()
+        let x = try ctx.r.f64()
+        let y = try ctx.r.f64()
+        let z = try ctx.r.f64()
+        let yaw = try ctx.r.f32()
+        let pitch = try ctx.r.f32()
+        ctx.store.x = x
+        ctx.store.y = y
+        ctx.store.z = z
+        ctx.store.yaw = yaw
+        ctx.store.pitch = pitch
+        if let held = ctx.store.held.take() {
+            send_accept(mut ctx, Teleport { id: held.id, x: x, y: y, z: z, yaw: yaw, pitch: pitch })
+            return
+        }
         ctx.pass()
     }
 }
 
-/// `look`: only watched.
+/// `look`: watched.
 pub struct Look {}
 
 impl Handler<Store> for Look {
     fn run(ctx: mut Ctx<Store>) ! Error {
         ctx.store.yaw = try ctx.r.f32()
         ctx.store.pitch = try ctx.r.f32()
+        send_held(mut ctx)
         ctx.pass()
     }
 }
@@ -74,6 +106,7 @@ pub struct Acted {}
 impl Handler<Store> for Acted {
     fn run(ctx: mut Ctx<Store>) ! Error {
         ctx.store.acted = true
+        send_held(mut ctx)
         ctx.pass()
     }
 }
@@ -89,6 +122,7 @@ impl Handler<Store> for Dig {
             ctx.store.acted = true
             ctx.store.digging = status == 0
         }
+        send_held(mut ctx)
         ctx.pass()
     }
 }
@@ -104,6 +138,7 @@ impl Handler<Store> for TickEnd {
         }
         ctx.store.acted = false
         ctx.store.swung = false
+        send_held(mut ctx)
         ctx.pass()
     }
 }
@@ -121,6 +156,7 @@ impl Handler<Store> for Swing {
         let hand = try ctx.r.varint()
         let alone = not ctx.store.acted and not ctx.store.digging
         ctx.store.swung = true
+        send_held(mut ctx)
         if hand == 0 and alone {
             ctx.to_server("punch", Writer.new())
         }

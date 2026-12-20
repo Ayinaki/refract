@@ -16,6 +16,7 @@
     "backend": "node bin/backend.js",
     "bot": "node bin/bot.js",
     "e2e": "node bin/e2e.js",
+    "e2e:refract": "node bin/refract-e2e.js",
     "capture": "node bin/capture.js",
     "ports": "node bin/ports.js"
   },

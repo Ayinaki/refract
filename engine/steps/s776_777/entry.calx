@@ -78,7 +78,7 @@ pub fn step() -> Step {
     t.rewrite<PlaceGhostRecipe>(down, play, cb, "craft_recipe_response")
 
     // Serverbound play.
-    t.rewrite<TeleportConfirm>(down, play, sb, "teleport_confirm")
+    t.custom<TeleportConfirm>(down, play, sb, "teleport_confirm")
     t.custom<Position>(down, play, sb, "position")
     t.custom<PositionLook>(down, play, sb, "position_look")
     t.custom<Look>(down, play, sb, "look")

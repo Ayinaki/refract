@@ -7,10 +7,11 @@ The Node harness in `tests/harness/` answers two questions without a human:
    doesn't parse or leaves bytes over.
 2. **Can a real client of version X join Calcite 26.4.1 through the proxy and play?** `e2e`
    starts Calcite, starts the proxy in front of it and runs a mineflayer bot of version X through
-   it.
+   it. `refract-e2e` builds Refract's proxy and does that for each client version Refract can
+   carry today: the repeatable end-to-end run.
 
-`fixtures` and `capture` make the packet streams the first question needs. `backend`, `bot` and
-the port allocator are the parts `e2e` is built from, and work on their own too.
+`fixtures` and `capture` make the packet streams the first question needs. `backend`, `bot`, the
+tap and the port allocator are the parts `e2e` is built from, and work on their own too.
 
 Everything is Node (24 or newer), and runs on Windows and Linux.
 
@@ -68,7 +69,8 @@ out ephemeral ports, and never touches 25565.
 |---|---|
 | base | The backend server |
 | base + 1 | The proxy |
-| base + 2 to base + 9 | Spare, for anything else a test starts |
+| base + 2 | `e2e`'s tap between the proxy and Calcite |
+| base + 3 to base + 9 | Spare, for anything else a test starts |
 
 ```sh
 node bin/ports.js --task steps/s047-107 --check
@@ -265,8 +267,17 @@ skipped.
 | chat | A message with a random token is sent and comes back from the server |
 | blocks | The bot breaks the block 2 east of its feet and sees the block update, then puts dirt in its hotbar the way the creative menu does, places it there and sees the block update |
 | inventory | The bot moves the item from its hotbar to slot 9 with a window click, and after 1 s the slot still holds it and the old slot is empty |
+| stay | The bot idles for `--stay` ms (default 20 s) and stays connected; a stay of 16 s or more must see at least one keep-alive (vanilla and Calcite send one every 15 s), which mineflayer answers |
+| leave | The bot quits and its connection closes without a kick |
 
-`blocks` and `inventory` need **creative mode**, which `e2e` sets on the backend.
+`blocks` and `inventory` need **creative mode**, which `e2e` sets on the backend. The bot listens
+for `spawn` from the moment it connects: the server's first health update, which makes mineflayer
+emit it, may come before the `login` stage has finished.
+
+`--trace <file>` writes one line per packet the bot sends (`C>S`) or receives (`S>C`): time in
+ms, state, minecraft-protocol's name and the fields, shortened (chunks, registries, tags,
+commands, recipes and light without fields). It shows the client's side of a failure: which
+packet came last before a kick, or what the bot sent twice.
 
 **Parse errors.** minecraft-protocol only prints trailing bytes and partial reads to the console,
 so the bot wraps its parser and records every one: kind, state, packet ID and name, size, bytes
@@ -283,16 +294,32 @@ node bin/e2e.js --client 1.12.2 --proxy ../../build/refract-proxy.exe --task pro
 
 1. Takes the task's ports and checks they're free.
 2. Starts Calcite (as `backend`, creative, Velocity forwarding with a fresh secret).
-3. Writes the proxy's config file and starts the proxy with the command line below, its output in
-   `proxy.log`. The proxy is ready when it accepts TCP connections on its listen port, within
-   30 s. A proxy that exits first fails the run.
-4. Runs the bot through the proxy as `--client`.
-5. Stops the proxy and Calcite, whatever happened.
+3. Starts the **tap** on base + 2: a relay between the proxy and Calcite that parses every packet
+   either way with 26.4.1's schema (`data/supplement/pc/26.4.1`, as `validate` does) and copies
+   the bytes on untouched. It follows the connection's states and compression as vanilla does
+   (from 26.4, `setup_compression` takes effect after `login_acknowledged`). It shows what the
+   proxy really sends the server after translation, which the bot can't see. `--no-tap` leaves
+   it out; it is off for flying-squid.
+4. Writes the proxy's config file, pointing its backend at the tap, and starts the proxy with the
+   command line below, its output in `proxy.log`. The proxy is ready when it accepts TCP
+   connections on its listen port, within 30 s. A proxy that exits first fails the run.
+5. Runs the bot through the proxy as `--client`, with its trace.
+6. Stops the proxy, the tap and Calcite, whatever happened.
 
-It prints the report (`client`, `backend`, `proxy` with its command and exit status, `bot`,
-`error`) and exits 0 only if every bot stage passed, no packet failed to parse and the proxy
-stayed up. Logs (`backend.log`, `proxy.log`, `proxy.toml`, `report.json`) go to
-`tests/harness/.cache/e2e/<task>-<time>/`, or `--log-dir`.
+It prints the report (`client`, `backend`, `proxy` with its command, exit status and engine
+problems, `tap`, `bot`, `error`) and exits 0 only if:
+
+- every bot stage passed and no packet failed to parse in the bot;
+- the proxy stayed up;
+- every packet the tap saw parsed completely as a 26.4.1 packet, both ways;
+- the proxy's log names no engine problem: no packet that a step failed on or that no step
+  handled (its lines `<step>: <name> (<id>) in <protocol>: <message>`);
+- after a `leave` that passed, Calcite's log says `<name> lost connection: Disconnected`.
+
+Logs go to `tests/harness/.cache/e2e/<task>-<time>/`, or `--log-dir`: `backend.log`,
+`proxy.log`, `proxy.toml`, `bot-trace.txt` (the bot's packets), `backend-trace.txt` (the tap's:
+time, direction, state, 26.4.1 name, size, and the error of one that doesn't parse) and
+`report.json`. The report's `tap` counts the packets by state and name each way.
 
 `--backend squid --backend-version <v>` puts flying-squid (a small Minecraft server in Node,
 PrismarineJS, MIT) behind the proxy instead of Calcite. That's for testing the harness itself;
@@ -337,6 +364,27 @@ What `e2e` expects of the process:
 It's a stand-in for testing `e2e`; it ignores forwarding, so it can only reach a backend that
 already speaks the client's version, without forwarding.
 
+## refract-e2e: the repeatable run
+
+```sh
+REF=/path/to/refract-ref npm run e2e:refract -- --task e2e/774-779
+node bin/refract-e2e.js --task e2e/774-779 --clients 26.1 --stay 30000
+```
+
+One command for the whole end-to-end check of Refract:
+
+1. builds the proxy: `calx build --release proxy/refract_proxy.calx -o build/refract-proxy[.exe]`
+   from the repository root (`--proxy <path>` uses a built one instead);
+2. for each client in `--clients` (default `26.1,1.21.11`), one after another, runs `e2e`:
+   Calcite 26.4.1, the tap, the proxy and the bot's whole session (login, spawn, chunks, move,
+   chat, blocks, inventory, stay, leave), with every check above, and stops everything;
+3. prints a JSON summary (each client's stages, its error, the tap's packet counts and its log
+   folder, under `tests/harness/.cache/refract-e2e/<time>/<protocol>/`) and exits 0 only if
+   every client passed.
+
+It takes about 50 s for the two default clients, most of it the two 20 s stays. The clients are
+the versions whose whole chain to 779 is written; add one to the default when its steps merge.
+
 ## Proving the harness
 
 `npm run selftest` (or `node bin/selftest.js --task <name>`) runs, in order:
@@ -346,8 +394,8 @@ already speaks the client's version, without forwarding.
 | recorded-fixtures | All 16 minecraft-packets versions' recordings pass `validate` (3,358 packets) |
 | synth-reproducible | The same seed gives the same synthesized stream, another seed another |
 | calcite-backend | Calcite starts with forwarding, holds a direct 26.4.1 client (Calcite's protocol bot) at the `velocity:player_info` query, stops, its process is gone and its folder removed |
-| bot-vs-squid | The bot passes every stage against flying-squid 1.18.2 |
-| e2e-passthrough | `e2e` passes: flying-squid 1.18.2 behind the passthrough proxy, bot 1.18.2 |
+| bot-vs-squid | The bot passes every stage against flying-squid 1.18.2, with a 3 s stay (flying-squid's keep-alives aren't vanilla's) |
+| e2e-passthrough | `e2e` passes: flying-squid 1.18.2 behind the passthrough proxy, bot 1.18.2, 3 s stay |
 | e2e-reports-failure | `e2e` fails, and tears down, when the client can't join: a 26.1 bot through the passthrough proxy to Calcite 26.4.1 |
 
 Steps that need `$REF` are skipped without it. On the build machine every step passes, in about
