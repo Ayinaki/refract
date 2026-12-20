@@ -1,19 +1,126 @@
-/// The step between protocol 754 (1.16.5) and protocol 755 (1.17).
+/// Step s754_755: 1.16.4 and 1.16.5 (protocol 754) and 1.17 (protocol 755), down only: a 1.16.5
+/// client on a 1.17 server. `docs/steps/notes/s754_755.md` has the facts and their sources, and
+/// lists what this step doesn't handle.
 ///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// The largest change of the era (every packet class of the two jars compared, field by field,
+/// and the registry reports):
+///
+/// - Titles, the world border and combat, one packet each with an action in 1.16.5, are split
+///   into one packet per action in 1.17, and the removal of entities lists one entity
+///   (`split`). 1.17 has a `ping` 1.16.5 doesn't; the step asks a 1.16.5 client for the answer
+///   with a `transaction`.
+/// - A dimension's height is data in 1.17 (`world`): chunks list their sections in a bit set,
+///   light lists its arrays, heightmaps are counted from the bottom, and the registry codec has
+///   two keys and a biome category 1.16.5 can't read. A world that starts below y 0 is moved up
+///   for the client, so every Y both ways moves with it (`world.lift`).
+/// - Entity metadata: 1.17 put an entry into every entity (`store.old_index`).
+/// - Registries: block states, blocks, items, entity types, particles, sound events and custom
+///   statistics moved (the mapping data, and `store` for sounds and statistics).
+/// - Smaller changes in `explosion`, `entity_update_attributes`, `position`,
+///   `resource_pack_send`, `spawn_position`, `map` and `tags` (`clientbound`), and in what the
+///   client sends: `settings` and `window_click` (`serverbound`).
 module steps.s754_755.entry
 
-import step.{Step}
+import state.{Bound, Dir, State}
+import step.{Step, Table}
+import steps.s754_755.clientbound.{Advancements, Attributes, BlockAction, BlockChange, BlockEntityData, BreakAnimation, Chunk, ContainerContent, ContainerSetSlot, Cooldown, DiggingAck, EntityMetadata, EntitySound, Explosion, LevelEvent, LevelParticles, Light, Login, MapData, MerchantOffers, MultiBlockChange, NamedSound, OpenSign, PlayerPosition, PositionAfterId, ResourcePack, Respawn, SetEquipment, Sound, SpawnEntity, SpawnLiving, SpawnPainting, SpawnPlayer, SpawnPosition, Statistics, UpdateRecipes, UpdateTags, VehicleMove}
+import steps.s754_755.serverbound.{BlockFirst, BlockSecond, CreativeSlot, EditBook, MovePlayer, Settings, Transaction, WindowClick}
+import steps.s754_755.split.{ActionBar, BorderCenter, BorderInitialize, BorderLerpSize, BorderSize, BorderWarningDelay, BorderWarningReach, ClearTitles, CombatDeath, CombatEnd, CombatEnter, DestroyEntity, Ping, TitleSubtitle, TitleText, TitleTimes}
+import steps.s754_755.store.{Store, new_store}
 
 pub fn step() -> Step {
-    return Step.stub(754, 755)
-}
+    var t = Table<Store>.new(754, 755)
+    let down = Dir.Down
+    let play = State.Play
+    let cb = Bound.Clientbound
+    let sb = Bound.Serverbound
 
-@test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 754 and made.hi == 755)
+    // Clientbound play: 1.17's split packets, as 1.16.5's.
+    t.custom<TitleText>(down, play, cb, "set_title_text")
+    t.custom<TitleSubtitle>(down, play, cb, "set_title_subtitle")
+    t.custom<ActionBar>(down, play, cb, "action_bar")
+    t.custom<TitleTimes>(down, play, cb, "set_title_time")
+    t.custom<ClearTitles>(down, play, cb, "clear_titles")
+    t.custom<BorderSize>(down, play, cb, "world_border_size")
+    t.custom<BorderLerpSize>(down, play, cb, "world_border_lerp_size")
+    t.custom<BorderCenter>(down, play, cb, "world_border_center")
+    t.custom<BorderInitialize>(down, play, cb, "initialize_world_border")
+    t.custom<BorderWarningDelay>(down, play, cb, "world_border_warning_delay")
+    t.custom<BorderWarningReach>(down, play, cb, "world_border_warning_reach")
+    t.custom<CombatEnter>(down, play, cb, "enter_combat_event")
+    t.custom<CombatEnd>(down, play, cb, "end_combat_event")
+    t.custom<CombatDeath>(down, play, cb, "death_combat_event")
+    t.custom<DestroyEntity>(down, play, cb, "destroy_entity")
+    t.custom<Ping>(down, play, cb, "ping")
+    // The vibration a sculk sensor shows: 1.16.5 has no sculk sensor and no such particle.
+    t.discard(down, play, cb, "sculk_vibration_signal")
+
+    // Clientbound play: the world's shape.
+    t.rewrite<Login>(down, play, cb, "login")
+    t.rewrite<Respawn>(down, play, cb, "respawn")
+    t.rewrite<Chunk>(down, play, cb, "map_chunk")
+    t.rewrite<Light>(down, play, cb, "update_light")
+    t.custom<BlockChange>(down, play, cb, "block_change")
+    t.custom<MultiBlockChange>(down, play, cb, "multi_block_change")
+    t.custom<BlockEntityData>(down, play, cb, "tile_entity_data")
+
+    // Clientbound play: positions, moved with the world (`world.lift`).
+    t.rewrite<PositionAfterId>(down, play, cb, "spawn_entity_experience_orb")
+    t.rewrite<PositionAfterId>(down, play, cb, "entity_teleport")
+    t.rewrite<PositionAfterId>(down, play, cb, "face_player")
+    t.rewrite<SpawnPlayer>(down, play, cb, "named_entity_spawn")
+    t.rewrite<SpawnPainting>(down, play, cb, "spawn_entity_painting")
+    t.rewrite<VehicleMove>(down, play, cb, "vehicle_move")
+    t.rewrite<BreakAnimation>(down, play, cb, "block_break_animation")
+    t.rewrite<OpenSign>(down, play, cb, "open_sign_entity")
+    t.rewrite<NamedSound>(down, play, cb, "named_sound_effect")
+
+    // Clientbound play: changed bodies.
+    t.rewrite<Explosion>(down, play, cb, "explosion")
+    t.rewrite<Attributes>(down, play, cb, "entity_update_attributes")
+    t.rewrite<PlayerPosition>(down, play, cb, "position")
+    t.rewrite<ResourcePack>(down, play, cb, "resource_pack_send")
+    t.rewrite<SpawnPosition>(down, play, cb, "spawn_position")
+    t.rewrite<MapData>(down, play, cb, "map")
+    t.rewrite<UpdateTags>(down, play, cb, "tags")
+
+    // Clientbound play: entities.
+    t.rewrite<SpawnEntity>(down, play, cb, "spawn_entity")
+    t.custom<SpawnLiving>(down, play, cb, "spawn_entity_living")
+    t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")
+
+    // Clientbound play: registry IDs.
+    t.rewrite<DiggingAck>(down, play, cb, "acknowledge_player_digging")
+    t.rewrite<LevelEvent>(down, play, cb, "world_event")
+    t.rewrite<LevelParticles>(down, play, cb, "world_particles")
+    t.custom<Sound>(down, play, cb, "sound_effect")
+    t.custom<EntitySound>(down, play, cb, "entity_sound_effect")
+    t.rewrite<BlockAction>(down, play, cb, "block_action")
+    t.rewrite<Statistics>(down, play, cb, "statistics")
+    t.rewrite<ContainerContent>(down, play, cb, "window_items")
+    t.rewrite<ContainerSetSlot>(down, play, cb, "set_slot")
+    t.rewrite<Cooldown>(down, play, cb, "set_cooldown")
+    t.rewrite<SetEquipment>(down, play, cb, "entity_equipment")
+    t.rewrite<MerchantOffers>(down, play, cb, "trade_list")
+    t.rewrite<UpdateRecipes>(down, play, cb, "declare_recipes")
+    t.rewrite<Advancements>(down, play, cb, "advancements")
+
+    // Serverbound play.
+    t.rewrite<Settings>(down, play, sb, "settings")
+    t.custom<WindowClick>(down, play, sb, "window_click")
+    t.custom<Transaction>(down, play, sb, "transaction")
+    t.rewrite<CreativeSlot>(down, play, sb, "set_creative_slot")
+    t.rewrite<EditBook>(down, play, sb, "edit_book")
+    t.rewrite<MovePlayer>(down, play, sb, "position")
+    t.rewrite<MovePlayer>(down, play, sb, "position_look")
+    t.rewrite<MovePlayer>(down, play, sb, "vehicle_move")
+    t.rewrite<BlockSecond>(down, play, sb, "block_dig")
+    t.rewrite<BlockSecond>(down, play, sb, "block_place")
+    t.rewrite<BlockSecond>(down, play, sb, "query_block_nbt")
+    t.rewrite<BlockFirst>(down, play, sb, "update_sign")
+    t.rewrite<BlockFirst>(down, play, sb, "update_command_block")
+    t.rewrite<BlockFirst>(down, play, sb, "update_structure_block")
+    t.rewrite<BlockFirst>(down, play, sb, "update_jigsaw_block")
+    t.rewrite<BlockFirst>(down, play, sb, "generate_structure")
+    return t.build(new_store)
 }

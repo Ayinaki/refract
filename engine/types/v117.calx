@@ -123,7 +123,9 @@ pub fn slot(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
 }
 
 fn check(ids: Ids) ! Error {
-    let known = (ids.from == 757 and ids.to == 756) or (ids.from == 756 and ids.to == 757) or (ids.from == 756 and ids.to == 755) or (ids.from == 755 and ids.to == 756)
+    // 1.16.4 and 1.16.5 (754) write a stack as 1.17 does (`FriendlyByteBuf.writeItem`, 1.16.5
+    // jar), so the step down from 1.17 uses this too.
+    let known = (ids.from == 757 and ids.to == 756) or (ids.from == 756 and ids.to == 757) or (ids.from == 756 and ids.to == 755) or (ids.from == 755 and ids.to == 756) or (ids.from == 755 and ids.to == 754) or (ids.from == 754 and ids.to == 755)
     if not known {
         fail "the 1.17 forms are not handled from protocol {ids.from} to {ids.to}"
     }

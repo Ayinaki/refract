@@ -1,0 +1,207 @@
+/// The packets 1.17 split out of one 1.16.5 packet, put back: titles, the world border and combat
+/// each one packet with an action enum (VarInt) in 1.16.5, and the removal of entities a list.
+/// The fields after the action are the same, in the same order, in both (each packet's `write`,
+/// 1.16.5 and 1.17 jars), the border's warnings included: 1.16.5's `INITIALIZE` writes the
+/// warning blocks before the warning time, as 1.17's `initialize_world_border` does.
+module steps.s754_755.split
+
+import step.{Ctx, Handler}
+import steps.s754_755.store.{MAX_PINGS, Store}
+import wire.{Writer}
+
+// `ClientboundSetTitlesPacket$Type`, 1.16.5 jar.
+const TITLE: i32 = 0
+const SUBTITLE: i32 = 1
+const ACTION_BAR: i32 = 2
+const TIMES: i32 = 3
+const CLEAR: i32 = 4
+const RESET: i32 = 5
+
+// `ClientboundSetBorderPacket$Type`, 1.16.5 jar.
+const SET_SIZE: i32 = 0
+const LERP_SIZE: i32 = 1
+const SET_CENTER: i32 = 2
+const INITIALIZE: i32 = 3
+const SET_WARNING_TIME: i32 = 4
+const SET_WARNING_BLOCKS: i32 = 5
+
+// `ClientboundPlayerCombatPacket$Event`, 1.16.5 jar.
+const ENTER_COMBAT: i32 = 0
+const END_COMBAT: i32 = 1
+const ENTITY_DIED: i32 = 2
+
+// Sends the body of the handled packet after `action` as 1.16.5's `name`.
+fn with_action(ctx: mut Ctx<Store>, name: str, action: i32) {
+    var w = Writer.new()
+    w.varint(action)
+    ctx.r.copy_rest_to(mut w)
+    ctx.to_client(name, w)
+}
+
+/// `set_title_text` (vanilla `set_title_text`).
+pub struct TitleText {}
+
+impl Handler<Store> for TitleText {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        with_action(mut ctx, "title", TITLE)
+    }
+}
+
+/// `set_title_subtitle`.
+pub struct TitleSubtitle {}
+
+impl Handler<Store> for TitleSubtitle {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        with_action(mut ctx, "title", SUBTITLE)
+    }
+}
+
+/// `action_bar` (vanilla `set_action_bar_text`).
+pub struct ActionBar {}
+
+impl Handler<Store> for ActionBar {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        with_action(mut ctx, "title", ACTION_BAR)
+    }
+}
+
+/// `set_title_time` (vanilla `set_titles_animation`): fade in, stay, fade out.
+pub struct TitleTimes {}
+
+impl Handler<Store> for TitleTimes {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        with_action(mut ctx, "title", TIMES)
+    }
+}
+
+/// `clear_titles`: whether to reset the times too. 1.16.5's `CLEAR` hides the title, `RESET`
+/// also forgets its times (`Gui.setTitles`, 1.16.5 client), what 1.17's flag chooses
+/// (`ClientPacketListener.handleTitlesClear`, 1.17 client).
+pub struct ClearTitles {}
+
+impl Handler<Store> for ClearTitles {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let reset = try ctx.r.bool()
+        var w = Writer.new()
+        w.varint(if reset { RESET } else { CLEAR })
+        ctx.to_client("title", w)
+    }
+}
+
+/// `world_border_size` (vanilla `set_border_size`): the diameter.
+pub struct BorderSize {}
+
+impl Handler<Store> for BorderSize {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        with_action(mut ctx, "world_border", SET_SIZE)
+    }
+}
+
+/// `world_border_lerp_size`: old and new diameter, the time.
+pub struct BorderLerpSize {}
+
+impl Handler<Store> for BorderLerpSize {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        with_action(mut ctx, "world_border", LERP_SIZE)
+    }
+}
+
+/// `world_border_center`.
+pub struct BorderCenter {}
+
+impl Handler<Store> for BorderCenter {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        with_action(mut ctx, "world_border", SET_CENTER)
+    }
+}
+
+/// `initialize_world_border`: centre, sizes, time, portal limit, warning blocks, warning time.
+pub struct BorderInitialize {}
+
+impl Handler<Store> for BorderInitialize {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        with_action(mut ctx, "world_border", INITIALIZE)
+    }
+}
+
+/// `world_border_warning_delay` (vanilla `set_border_warning_delay`): the warning time.
+pub struct BorderWarningDelay {}
+
+impl Handler<Store> for BorderWarningDelay {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        with_action(mut ctx, "world_border", SET_WARNING_TIME)
+    }
+}
+
+/// `world_border_warning_reach` (vanilla `set_border_warning_distance`): the warning blocks.
+pub struct BorderWarningReach {}
+
+impl Handler<Store> for BorderWarningReach {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        with_action(mut ctx, "world_border", SET_WARNING_BLOCKS)
+    }
+}
+
+/// `enter_combat_event` (vanilla `player_combat_enter`): no fields.
+pub struct CombatEnter {}
+
+impl Handler<Store> for CombatEnter {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        with_action(mut ctx, "combat_event", ENTER_COMBAT)
+    }
+}
+
+/// `end_combat_event`: the duration and the killer.
+pub struct CombatEnd {}
+
+impl Handler<Store> for CombatEnd {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        with_action(mut ctx, "combat_event", END_COMBAT)
+    }
+}
+
+/// `death_combat_event` (vanilla `player_combat_kill`): the player, the killer, the message.
+pub struct CombatDeath {}
+
+impl Handler<Store> for CombatDeath {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        with_action(mut ctx, "combat_event", ENTITY_DIED)
+    }
+}
+
+/// `destroy_entity` (vanilla `remove_entity`): one entity, a list of one in 1.16.5's
+/// `entity_destroy`. The step forgets the entity's type.
+pub struct DestroyEntity {}
+
+impl Handler<Store> for DestroyEntity {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let entity = try ctx.r.varint()
+        _ = ctx.store.kinds.remove(entity)
+        var w = Writer.new()
+        w.varint(1)
+        w.varint(entity)
+        ctx.to_client("entity_destroy", w)
+    }
+}
+
+/// `ping` (vanilla `ping`), which a 1.17 client answers with `pong` and the same ID. 1.16.5
+/// has no ping, but answers a `transaction` (vanilla `container_ack`) of window 0 that isn't
+/// accepted with a `transaction` of the same window and number (`handleContainerAck`, 1.16.5
+/// client); the step sends one with the ID's low 16 bits and remembers the ID for the answer
+/// (`serverbound.Transaction`). Vanilla 1.17 never sends a ping; a plugin may.
+pub struct Ping {}
+
+impl Handler<Store> for Ping {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.i32()
+        if ctx.store.pings.len() >= MAX_PINGS {
+            _ = ctx.store.pings.remove(0usize)
+        }
+        ctx.store.pings.push(id)
+        var w = Writer.new()
+        w.i8(0)
+        w.i16(i16.wrap(id))
+        w.bool(false)
+        ctx.to_client("transaction", w)
+    }
+}

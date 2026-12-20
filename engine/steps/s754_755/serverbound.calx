@@ -1,0 +1,144 @@
+/// Serverbound play packets of step s754_755: what a 1.16.5 client sends that a 1.17 server reads
+/// differently (each packet's `write`, 1.16.5 and 1.17 jars), and the stacks it sends.
+module steps.s754_755.serverbound
+
+import step.{Ctx, Handler}
+import steps.s754_755.store.{Store}
+import steps.s754_755.world
+import types.v117.{copy_slot, slot}
+import wire.{Writer}
+
+/// `position`, `position_look` and `vehicle_move`: a position of `f64`s first, whose y moves
+/// down by the world's lift (`world.lift`), as the client's world is that much higher.
+pub struct MovePlayer {}
+
+impl Handler<Store> for MovePlayer {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        ctx.w.f64(try ctx.r.f64() - f64(world.lift(ctx.store)))
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `update_sign`, `update_command_block`, `update_structure_block`, `update_jigsaw_block` and
+/// `generate_structure`: a block position first, moved down by the lift.
+pub struct BlockFirst {}
+
+impl Handler<Store> for BlockFirst {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.i64(world.moved(try ctx.r.i64(), -world.lift(ctx.store)))
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `block_dig`, `block_place` and `query_block_nbt`: a VarInt, then a block position moved down
+/// by the lift.
+pub struct BlockSecond {}
+
+impl Handler<Store> for BlockSecond {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.i64(world.moved(try ctx.r.i64(), -world.lift(ctx.store)))
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `settings` (vanilla `client_information`): 1.17 added whether the client filters text, last.
+/// The 1.17 client always sends false (`Minecraft.isTextFilteringEnabled` returns false in the
+/// 1.17 client jar), and so does the step; minecraft-data's name for the field,
+/// `disableTextFiltering`, says the opposite of what it holds.
+pub struct Settings {}
+
+impl Handler<Store> for Settings {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.r.copy_rest_to(mut ctx.w)
+        ctx.w.bool(false)
+    }
+}
+
+/// `window_click` (vanilla `container_click`): 1.16.5 sends a number for the click and the stack
+/// it thinks is in the slot; 1.17 sends the slots the click changed on the client, and the stack
+/// on the cursor. The step sends no changed slots and an empty cursor: a 1.17 server takes the
+/// click as it would take any, compares what the client reported with its own result and sends
+/// every slot that differs (`ServerGamePacketListenerImpl.handleContainerClick`,
+/// `AbstractContainerMenu.broadcastChanges`, 1.17 jar), so the client gets the right contents
+/// after each click.
+///
+/// A 1.16.5 server answers every click with a `transaction` (vanilla `container_ack`) of the
+/// window and the click's number before its slot updates: accepted if the stack the client
+/// reported matches its result, otherwise not, and then the whole window (`handleContainerClick`,
+/// 1.16.5 jar). The step can't know what the 1.17 server makes of the click, so it accepts each
+/// one and leaves the corrections to the 1.17 server's slot updates. The vanilla 1.16.5 client
+/// does nothing with an accepted `transaction`; other clients wait for one.
+pub struct WindowClick {}
+
+impl Handler<Store> for WindowClick {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        var w = Writer.new()
+        let window = try ctx.r.u8()
+        w.u8(window)
+        // Slot, button.
+        try ctx.r.copy_to(mut w, 3usize)
+        let number = try ctx.r.i16()
+        // The mode, a VarInt enum in both.
+        w.varint(try ctx.r.varint())
+        var gone = Writer.new()
+        try copy_slot(mut ctx.r, mut gone)
+        w.varint(0)
+        w.present(false)
+        ctx.to_server("window_click", w)
+        var ack = Writer.new()
+        ack.u8(window)
+        ack.i16(number)
+        ack.bool(true)
+        ctx.to_client("transaction", ack)
+    }
+}
+
+/// `transaction` (vanilla `container_ack`): the client's answer to a `ping` the step sent as a
+/// `transaction` (`split.Ping`) becomes the `pong` with that ping's ID. Any other goes: a 1.17
+/// server has no such packet and sends no `transaction` to answer.
+pub struct Transaction {}
+
+impl Handler<Store> for Transaction {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = try ctx.r.i8()
+        let number = try ctx.r.i16()
+        if window != 0 {
+            return
+        }
+        var found: usize? = none
+        for (i, id) in ctx.store.pings.enumerate() {
+            if i16.wrap(id) == number {
+                found = some(i)
+                break
+            }
+        }
+        let i = found else return
+        let id = ctx.store.pings.remove(i)
+        var w = Writer.new()
+        w.i32(id)
+        ctx.to_server("pong", w)
+    }
+}
+
+/// `set_creative_slot` (vanilla `set_creative_mode_slot`): the stack, up to 1.17's IDs.
+pub struct CreativeSlot {}
+
+impl Handler<Store> for CreativeSlot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        try slot(ctx.store.up, mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `edit_book`: the book stack, up to 1.17's IDs; whether it is signed and the slot are the
+/// same.
+pub struct EditBook {}
+
+impl Handler<Store> for EditBook {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try slot(ctx.store.up, mut ctx.r, mut ctx.w)
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}

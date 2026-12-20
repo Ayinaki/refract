@@ -1,0 +1,597 @@
+/// Step s754_755 tested through the engine (`docs/steps/notes/s754_755.md`, "Verification").
+/// Where a packet is marked "captured", its bytes are from the 1.17 capture, and the expected
+/// 1.16.5 bytes match what a vanilla 1.16.5 server sent in the same session where the session
+/// had the same packet.
+module steps.s754_755.entry_test
+
+import gen.packets.{packet_names}
+import nbt.tag.{Form, write}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import std.nbt.{Tag}
+import step.{Step, expect_complete}
+import steps.s754_755.entry.{step}
+import wire.{MAX_STRING, Position, Writer, from_hex, to_hex}
+
+@test
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
+}
+
+fn only_this_step(lo: i32, hi: i32) -> Step? {
+    if lo == 754 and hi == 755 {
+        return some(step())
+    }
+    return none
+}
+
+fn translator() -> Translator {
+    var atlas = Atlas.new([754, 755], packet_names, only_this_step)
+    var t = match Translator.new(mut atlas, 754, 755, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(State.Play)
+    return t
+}
+
+fn id_of(protocol: i32, bound: Bound, name: str) -> i32 {
+    for (i, n) in packet_names(protocol, State.Play, bound).enumerate() {
+        if n == name {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no {name}")
+}
+
+// What `out` holds for one side as "id:hex", and the problems.
+fn sent(out: Output, to_client: bool) -> List<String> {
+    var got = List<String>()
+    for p in out.problems {
+        got.push("problem: {p.message}")
+    }
+    if to_client {
+        for p in out.to_client {
+            got.push("{p.id}:{to_hex(out.body(p))}")
+        }
+    } else {
+        for p in out.to_server {
+            got.push("{p.id}:{to_hex(out.body(p))}")
+        }
+    }
+    return got
+}
+
+fn down(t: mut Translator, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    match t.clientbound(id_of(755, Bound.Clientbound, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return ["forwarded {id}"],
+        Routed.Translated => {},
+    }
+    return sent(out, true)
+}
+
+fn up(t: mut Translator, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    match t.serverbound(id_of(754, Bound.Serverbound, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return ["forwarded {id}"],
+        Routed.Translated => {},
+    }
+    return sent(out, false)
+}
+
+fn cb(name: str) -> i32 {
+    return id_of(754, Bound.Clientbound, name)
+}
+
+fn sb(name: str) -> i32 {
+    return id_of(755, Bound.Serverbound, name)
+}
+
+fn v(n: i32) -> String {
+    var w = Writer.new()
+    w.varint(n)
+    return to_hex(w.into_bytes())
+}
+
+fn s(text: str) -> String {
+    var w = Writer.new()
+    w.string(String(text), MAX_STRING)
+    return to_hex(w.into_bytes())
+}
+
+@test
+fn titles_go_back_into_one_packet() {
+    var t = translator()
+    let title = cb("title")
+    // Captured: fade in 10, stay 40, fade out 10; then "T", bold and red.
+    assert(down(mut t, "set_title_time", String("0000000a000000280000000a")) == ["{title}:030000000a000000280000000a"])
+    let text = "267b22626f6c64223a747275652c22636f6c6f72223a22726564222c2274657874223a2254227d"
+    assert(down(mut t, "set_title_text", String(text)) == ["{title}:00{text}"])
+    let sub = "0e7b2274657874223a22737562227d"
+    assert(down(mut t, "set_title_subtitle", String(sub)) == ["{title}:01{sub}"])
+    let bar = "2f7b227472616e736c617465223a22636861742e747970652e74657874222c2277697468223a5b2261222c2262225d7d"
+    assert(down(mut t, "action_bar", String(bar)) == ["{title}:02{bar}"])
+    // Clearing hides the title; with the flag it also resets the times.
+    assert(down(mut t, "clear_titles", String("00")) == ["{title}:04"])
+    assert(down(mut t, "clear_titles", String("01")) == ["{title}:05"])
+}
+
+@test
+fn the_border_goes_back_into_one_packet() {
+    var t = translator()
+    let border = cb("world_border")
+    // Captured: centre 0.5, 0.5; sizes 1000; no time; portal limit 29999984; warnings 5 blocks,
+    // then 10 seconds. A 1.16.5 server writes the same fields after its action 3, in that order.
+    let init = "3fe00000000000003fe0000000000000408f5fae147ae148408f5fae147ae14800f086a70e0a05"
+    assert(down(mut t, "initialize_world_border", String(init)) == ["{border}:03{init}"])
+    assert(down(mut t, "world_border_center", String("3fe00000000000003fe0000000000000")) == ["{border}:023fe00000000000003fe0000000000000"])
+    assert(down(mut t, "world_border_size", String("408f400000000000")) == ["{border}:00408f400000000000"])
+    let lerp = "408f400000000000408c2000000000008827"
+    assert(down(mut t, "world_border_lerp_size", String(lerp)) == ["{border}:01{lerp}"])
+    assert(down(mut t, "world_border_warning_delay", String("05")) == ["{border}:0405"])
+    assert(down(mut t, "world_border_warning_reach", String("0a")) == ["{border}:050a"])
+}
+
+@test
+fn combat_goes_back_into_one_packet() {
+    var t = translator()
+    let combat = cb("combat_event")
+    assert(down(mut t, "enter_combat_event", String("")) == ["{combat}:00"])
+    // 20 ticks, killer 5.
+    assert(down(mut t, "end_combat_event", String("1400000005")) == ["{combat}:011400000005"])
+    // Player 284, no killer, a message ("hi", for short).
+    let death = "9c02ffffffff{s("hi")}"
+    assert(down(mut t, "death_combat_event", death.copy()) == ["{combat}:02{death}"])
+}
+
+@test
+fn an_entity_is_destroyed_as_a_list_of_one() {
+    var t = translator()
+    // Captured: entity 510.
+    assert(down(mut t, "destroy_entity", String("fe03")) == ["{cb("entity_destroy")}:01fe03"])
+}
+
+@test
+fn a_ping_is_answered_through_a_transaction() {
+    var t = translator()
+    // A ping of ID 0x00012345: a transaction of window 0, number 0x2345, not accepted.
+    assert(down(mut t, "ping", String("00012345")) == ["{cb("transaction")}:00234500"])
+    // The client accepts it, and the server gets the pong with the whole ID, once.
+    assert(up(mut t, "transaction", String("00234501")) == ["{sb("pong")}:00012345"])
+    assert(up(mut t, "transaction", String("00234501")) == [])
+    // A transaction of another window answers no ping.
+    _ = down(mut t, "ping", String("00000007"))
+    assert(up(mut t, "transaction", String("02000701")) == [])
+    assert(up(mut t, "transaction", String("00000701")) == ["{sb("pong")}:00000007"])
+}
+
+@test
+fn bodies_1_17_extended_lose_their_new_fields() {
+    var t = translator()
+    // Captured: the position with teleport 1 and "don't dismount", the spawn with its angle,
+    // a resource pack with its required flag and prompt.
+    let at = "c063b000000000004052800000000000c04bc0000000000000000000000000000001"
+    assert(down(mut t, "position", "{at}00") == ["{cb("position")}:{at}"])
+    assert(down(mut t, "spawn_position", String("ffffd83ffffc004200000000")) == ["{cb("spawn_position")}:ffffd83ffffc0042"])
+    let url = "1b687474703a2f2f3132372e302e302e313a392f7061636b2e7a6970"
+    assert(down(mut t, "resource_pack_send", "{url}000001117b2274657874223a2270726f6d7074227d") == ["{cb("resource_pack_send")}:{url}00"])
+}
+
+@test
+fn counts_1_17_writes_as_varints_are_ints_again() {
+    var t = translator()
+    // Captured: entity 40, one attribute.
+    let speed = "206d696e6563726166743a67656e657269632e6d6f76656d656e745f73706565643fc99999a000000000"
+    assert(down(mut t, "entity_update_attributes", "2801{speed}") == ["{cb("entity_update_attributes")}:2800000001{speed}"])
+    // An explosion of power 4 that blew up two blocks, then the knockback.
+    let head = "c31a800042950ae1c252000040800000"
+    let tail = "010101fefefe000000000000000000000000"
+    assert(down(mut t, "explosion", "{head}02{tail}") == ["{cb("explosion")}:{head}00000002{tail}"])
+}
+
+@test
+fn a_map_keeps_its_decorations() {
+    var t = translator()
+    let map = cb("map")
+    // Map 0 at scale 3, not locked: one decoration (the player, x 16, z 32, facing 8), no colours.
+    // 1.16.5 has `trackingPosition` after the scale.
+    assert(down(mut t, "map", String("0003000101001020080000")) == ["{map}:0003010001001020080000"])
+    // 1.17 leaves unchanged decorations out; 1.16.5 would clear them, so they are sent again.
+    assert(down(mut t, "map", String("0003000000")) == ["{map}:0003010001001020080000"])
+    // A map whose decorations the step hasn't seen has none.
+    assert(down(mut t, "map", String("0103000000")) == ["{map}:010301000000"])
+}
+
+@test
+fn sounds_1_16_5_lacks_are_not_played() {
+    var t = translator()
+    // Category 0, at 8, 64, 8 (times 8), volume 1, pitch 1.
+    let rest = "000000004000000200000000403f8000003f800000"
+    // 1.17's `block.amethyst_block.break` (22) is new; `entity.generic.explode` is 399 in 1.17
+    // and 297 in 1.16.5 (registry reports).
+    assert(down(mut t, "sound_effect", "16{rest}") == [])
+    assert(down(mut t, "sound_effect", "{v(399)}{rest}") == ["{cb("sound_effect")}:{v(297)}{rest}"])
+    assert(down(mut t, "entity_sound_effect", String("160005013f8000003f800000")) == [])
+}
+
+@test
+fn statistics_are_1_16_5s() {
+    var t = translator()
+    // Captured: custom stats 4 (time since death), 1 (play time), 3 (time since rest) and 2
+    // (total world time). A 1.16.5 server sent 3, 1 and 2 for the same session: it has no total
+    // world time.
+    assert(down(mut t, "statistics", String("0408043e08013e08033e08023e")) == ["{cb("statistics")}:0308033e08013e08023e"])
+    // A chest mined (block 153 in 1.17, 147 in 1.16.5); an amethyst shard crafted (1.17's item
+    // 690, which 1.16.5 doesn't have).
+    assert(down(mut t, "statistics", "0200{v(153)}0501{v(690)}01") == ["{cb("statistics")}:0100{v(147)}05"])
+}
+
+@test
+fn a_skeleton_loses_the_frozen_ticks_and_its_stray_conversion() {
+    var t = translator()
+    // Entity 5, a skeleton (78 in 1.17, 73 in 1.16.5), at 0, 64, 0.
+    let pos = "000000000000000040500000000000000000000000000000"
+    let tail = "000000000000000000"
+    let uuid = "00000000000000000000000000000001"
+    assert(down(mut t, "spawn_entity_living", "05{uuid}{v(78)}{pos}{tail}") == ["{cb("spawn_entity_living")}:05{uuid}{v(73)}{pos}{tail}"])
+    // Flags (0, byte), frozen ticks (7, VarInt), hand states (8, byte), mob flags (15, byte),
+    // stray conversion (16, boolean).
+    let got = down(mut t, "entity_metadata", String("050000000701050800000f0001100701ff"))
+    assert(got == ["{cb("entity_metadata")}:050000000700000e0001ff"], "{got}")
+    // Another entity has no stray conversion to lose: its 16 is 15.
+    let other = down(mut t, "entity_metadata", String("06100701ff"))
+    assert(other == ["{cb("entity_metadata")}:060f0701ff"], "{other}")
+}
+
+@test
+fn a_shulker_gets_its_attach_position() {
+    var t = translator()
+    // Entity 9, a shulker (75 in 1.17, 70 in 1.16.5), at 10.5, 64, -3.5.
+    let pos = "40250000000000004050000000000000c00c000000000000"
+    let tail = "000000000000000000"
+    let uuid = "00000000000000000000000000000002"
+    let at = Position { x: 10, y: 64, z: -4 }
+    var attach = Writer.new()
+    attach.i64(at.pack_xzy())
+    let got = down(mut t, "spawn_entity_living", "09{uuid}{v(75)}{pos}{tail}")
+    assert(got == ["{cb("spawn_entity_living")}:09{uuid}{v(70)}{pos}{tail}", "{cb("entity_metadata")}:09100a01{to_hex(attach.into_bytes())}ff"], "{got}")
+    // Its face (16, direction) is 15; its peek and colour (17 and 18) stay.
+    let meta = down(mut t, "entity_metadata", String("09100b01110000120010ff"))
+    assert(meta == ["{cb("entity_metadata")}:090f0b01110000120010ff"], "{meta}")
+}
+
+@test
+fn a_falling_block_keeps_its_block() {
+    var t = translator()
+    // Entity 3, a falling block (27 in 1.17, 26 in 1.16.5) of a chest (state 2091, 2035).
+    let uuid = "00000000000000000000000000000003"
+    let pos = "0000000000000000405000000000000000000000000000000000"
+    var data = Writer.new()
+    data.i32(2091)
+    var old = Writer.new()
+    old.i32(2035)
+    let got = down(mut t, "spawn_entity", "03{uuid}{v(27)}{pos}{to_hex(data.into_bytes())}000000000000")
+    assert(got == ["{cb("spawn_entity")}:03{uuid}{v(26)}{pos}{to_hex(old.into_bytes())}000000000000"], "{got}")
+}
+
+@test
+fn block_states_are_1_16_5s() {
+    var t = translator()
+    var at = Writer.new()
+    at.i64(Position { x: 1, y: 64, z: 2 }.pack_xzy())
+    let pos = to_hex(at.into_bytes())
+    assert(down(mut t, "block_change", "{pos}{v(2091)}") == ["{cb("block_change")}:{pos}{v(2035)}"])
+    // Below y 0 the block isn't in a 1.16.5 world.
+    var below = Writer.new()
+    below.i64(Position { x: 1, y: -10, z: 2 }.pack_xzy())
+    assert(down(mut t, "block_change", "{to_hex(below.into_bytes())}{v(2091)}") == [])
+    // Section 0, 4, 0 with one chest at 1, 2, 3; section y -1 goes.
+    var rec = Writer.new()
+    rec.varlong((2091i64 << 12) | 0x123i64)
+    var old = Writer.new()
+    old.varlong((2035i64 << 12) | 0x123i64)
+    let changes = down(mut t, "multi_block_change", "00000000000000040001{to_hex(rec.into_bytes())}")
+    assert(changes == ["{cb("multi_block_change")}:00000000000000040001{to_hex(old.into_bytes())}"], "{changes}")
+    assert(down(mut t, "multi_block_change", String("00000000000fffff0000")) == [])
+}
+
+@test
+fn tags_are_the_four_lists_of_1_16_5() {
+    var t = translator()
+    // Items first, then game events, then blocks; no fluids or entity types.
+    let items = "{s("minecraft:item")}01{s("minecraft:gems")}02{v(690)}{v(686)}"
+    let events = "{s("minecraft:game_event")}01{s("minecraft:vibrations")}0100"
+    let blocks = "{s("minecraft:block")}01{s("minecraft:boxes")}01{v(153)}"
+    let got = down(mut t, "tags", "03{items}{events}{blocks}")
+    // Blocks, items (the amethyst shard 1.16.5 doesn't have is left out, the diamond is 578),
+    // fluids, entity types.
+    let want = "01{s("minecraft:boxes")}01{v(147)}01{s("minecraft:gems")}01{v(578)}0000"
+    assert(got == ["{cb("tags")}:{want}"], "{got}")
+}
+
+@test
+fn settings_say_text_isnt_filtered() {
+    var t = translator()
+    // en_us, view distance 10, chat on, colours, all skin parts, right hand.
+    let body = "05656e5f75730a00017f01"
+    assert(up(mut t, "settings", String(body)) == ["{sb("settings")}:{body}00"])
+}
+
+@test
+fn a_click_reports_no_changed_slots_and_is_accepted() {
+    var t = translator()
+    // Window 0, slot 36, left button, click number 1, pick up, the stone the client saw there.
+    var out = Output.new()
+    match t.serverbound(id_of(754, Bound.Serverbound, "window_click"), from_hex(String("0000240000010001010100")), mut out) {
+        Routed.Forward(_) => panic("forwarded"),
+        Routed.Translated => {},
+    }
+    let server = sent(out, false)
+    assert(server == ["{sb("window_click")}:00002400000000"], "{server}")
+    // The client hears that click 1 of window 0 was accepted, as a 1.16.5 server would say.
+    let client = sent(out, true)
+    assert(client == ["{cb("transaction")}:00000101"], "{client}")
+}
+
+@test
+fn stacks_the_client_sends_go_up() {
+    var t = translator()
+    // Slot 36, a writable book (825 in 1.16.5, 942 in 1.17) with no NBT.
+    assert(up(mut t, "set_creative_slot", "002401{v(825)}0100") == ["{sb("set_creative_slot")}:002401{v(942)}0100"])
+    assert(up(mut t, "edit_book", "01{v(825)}01000024") == ["{sb("edit_book")}:01{v(942)}01000024"])
+}
+
+// A `respawn` into a dimension of `min_y` and `height`, and what 1.16.5 gets.
+fn respawn(min_y: i32, height: i32) -> (String, String) {
+    var element = LinkedMap<String, Tag>()
+    element.insert(String("min_y"), Tag.Int(min_y))
+    element.insert(String("height"), Tag.Int(height))
+    element.insert(String("logical_height"), Tag.Int(height))
+    var old = LinkedMap<String, Tag>()
+    old.insert(String("logical_height"), Tag.Int(if height > 256 { 256 } else { height }))
+    var w = Writer.new()
+    write(mut w, Form.Named, some(Tag.Compound(element)))
+    var o = Writer.new()
+    write(mut o, Form.Named, some(Tag.Compound(old)))
+    // The world, the seed, the game modes, debug, flat, keep the data.
+    let rest = "{s("minecraft:overworld")}000000000000000000ff000000"
+    return ("{to_hex(w.into_bytes())}{rest}", "{to_hex(o.into_bytes())}{rest}")
+}
+
+// One section of 4,096 blocks of one state, 4 bits a block.
+fn one_state_section(state: i32) -> String {
+    var w = Writer.new()
+    w.i16(4096)
+    w.u8(4)
+    w.varint(1)
+    w.varint(state)
+    w.varint(256)
+    for _ in 0..256 {
+        w.i64(0)
+    }
+    return to_hex(w.into_bytes())
+}
+
+fn block_entity(y: i32) -> String {
+    var e = LinkedMap<String, Tag>()
+    e.insert(String("id"), Tag.String(String("minecraft:chest")))
+    e.insert(String("x"), Tag.Int(0))
+    e.insert(String("y"), Tag.Int(y))
+    e.insert(String("z"), Tag.Int(0))
+    var w = Writer.new()
+    write(mut w, Form.Named, some(Tag.Compound(e)))
+    return to_hex(w.into_bytes())
+}
+
+fn heightmaps(longs: List<i64>) -> String {
+    var maps = LinkedMap<String, Tag>()
+    maps.insert(String("MOTION_BLOCKING"), Tag.LongArray(longs.copy()))
+    var w = Writer.new()
+    write(mut w, Form.Named, some(Tag.Compound(maps)))
+    return to_hex(w.into_bytes())
+}
+
+@test
+fn a_chunk_of_a_1_16_5_world_keeps_its_bytes_but_its_ids() {
+    var t = translator()
+    // A chunk at 0, 0: sections 0 and 1, chest and stone; plain biomes; no block entities.
+    let hm = heightmaps([0i64])
+    var biomes = Writer.new()
+    biomes.varint(1024)
+    for i in 0..1024 {
+        biomes.varint(i % 3)
+    }
+    let b = to_hex(biomes.into_bytes())
+    let data = "{one_state_section(2091)}{one_state_section(1)}"
+    let old = "{one_state_section(2035)}{one_state_section(1)}"
+    let got = down(mut t, "map_chunk", "0000000000000000010000000000000003{hm}{b}{v(i32.wrap(data.len() / 2usize))}{data}00")
+    let want = "00000000000000000103{hm}{b}{v(i32.wrap(old.len() / 2usize))}{old}00"
+    assert(got == ["{cb("map_chunk")}:{want}"], "{got[0].len()}")
+}
+
+@test
+fn a_chunk_without_blocks_gets_one_empty_section() {
+    var t = translator()
+    // The End's void: no section in the bit set (no longs), no block entities.
+    let hm = heightmaps([0i64])
+    var biomes = Writer.new()
+    biomes.varint(1024)
+    for _ in 0..1024 {
+        biomes.varint(9)
+    }
+    let b = to_hex(biomes.into_bytes())
+    let got = down(mut t, "map_chunk", "000000070000000000{hm}{b}0000")
+    var air = Writer.new()
+    air.i16(0i16)
+    air.u8(4u8)
+    air.varint(1)
+    air.varint(0)
+    air.varint(256)
+    for _ in 0..256 {
+        air.i64(0i64)
+    }
+    let section = to_hex(air.into_bytes())
+    let want = "00000007000000000101{hm}{b}{v(i32.wrap(section.len() / 2usize))}{section}00"
+    assert(got == ["{cb("map_chunk")}:{want}"], "{got[0].len()} {want.len()}")
+}
+
+@test
+fn a_taller_world_shows_its_lowest_256_blocks_from_y_0() {
+    var t = translator()
+    // A world from y -64, 384 high: 24 sections; 1.16.5's dimension has neither key and is 256
+    // high.
+    let (r, old_r) = respawn(-64, 384)
+    assert(down(mut t, "respawn", r) == ["{cb("respawn")}:{old_r}"])
+
+    // Sections 0 (y -64 to -49) and 16 (y 192 to 207) of 24: the client's y 0 is -64, so the
+    // first is its section 0 and the second is above its world.
+    var mask = Writer.new()
+    mask.varint(1)
+    mask.i64(1i64 | (1i64 << 16))
+    // A heightmap whose first column is at 70 above y -64: 70 for the client too.
+    let hm = heightmaps([70i64])
+    var want_hm = List<i64>()
+    want_hm.push(70i64)
+    for _ in 1..37 {
+        want_hm.push(0i64)
+    }
+    // 1,536 biomes, 16 a row of 4 blocks: row r has biome r. The client gets the first 64 rows.
+    var biomes = Writer.new()
+    biomes.varint(1536)
+    for i in 0..1536 {
+        biomes.varint(i / 16)
+    }
+    var old_biomes = Writer.new()
+    old_biomes.varint(1024)
+    for i in 0..1024 {
+        old_biomes.varint(i / 16)
+    }
+    let data = "{one_state_section(2091)}{one_state_section(1)}"
+    let old = one_state_section(2035)
+    // Block entities at y -60, the client's 4, and at 200, above its world.
+    let body = "0000000000000000{to_hex(mask.into_bytes())}{hm}{to_hex(biomes.into_bytes())}{v(i32.wrap(data.len() / 2usize))}{data}02{block_entity(-60)}{block_entity(200)}"
+    let got = down(mut t, "map_chunk", body)
+    let want = "00000000000000000101{heightmaps(want_hm)}{to_hex(old_biomes.into_bytes())}{v(i32.wrap(old.len() / 2usize))}{old}01{block_entity(4)}"
+    assert(got == ["{cb("map_chunk")}:{want}"], "{got[0].len()} {want.len()}")
+}
+
+@test
+fn every_y_moves_with_a_taller_world() {
+    var t = translator()
+    let (r, _) = respawn(-64, 384)
+    _ = down(mut t, "respawn", r)
+    let at = Position { x: 1, y: -60, z: -2 }.pack_xzy()
+    let lifted = Position { x: 1, y: 4, z: -2 }.pack_xzy()
+    // A block: its position, the state mapped (stone is 1 in both).
+    var b = Writer.new()
+    b.i64(at)
+    b.varint(1)
+    var want_b = Writer.new()
+    want_b.i64(lifted)
+    want_b.varint(1)
+    assert(down(mut t, "block_change", to_hex(b.into_bytes())) == ["{cb("block_change")}:{to_hex(want_b.into_bytes())}"])
+    // A block above the client's world goes.
+    var high = Writer.new()
+    high.i64(Position { x: 1, y: 192, z: -2 }.pack_xzy())
+    high.varint(1)
+    assert(down(mut t, "block_change", to_hex(high.into_bytes())).len() == 0usize)
+    // The player's position: y -60 is 4; a relative y (flag 2) stays.
+    var p = Writer.new()
+    p.f64(0.5)
+    p.f64(-60.0)
+    p.f64(0.5)
+    p.f32(0.0)
+    p.f32(0.0)
+    p.i8(0i8)
+    p.varint(7)
+    p.bool(false)
+    var want_p = Writer.new()
+    want_p.f64(0.5)
+    want_p.f64(4.0)
+    want_p.f64(0.5)
+    want_p.f32(0.0)
+    want_p.f32(0.0)
+    want_p.i8(0i8)
+    want_p.varint(7)
+    assert(down(mut t, "position", to_hex(p.into_bytes())) == ["{cb("position")}:{to_hex(want_p.into_bytes())}"])
+    // Sections of a block update: section y -4 is the client's 0.
+    var m = Writer.new()
+    m.i64((5i64 << 42) | (0xFFFFCi64))
+    m.bool(false)
+    m.varint(1)
+    m.varlong((1i64 << 12) | 0x123i64)
+    let got_m = down(mut t, "multi_block_change", to_hex(m.into_bytes()))
+    var want_m = Writer.new()
+    want_m.i64(5i64 << 42)
+    want_m.bool(false)
+    want_m.varint(1)
+    want_m.varlong((1i64 << 12) | 0x123i64)
+    assert(got_m == ["{cb("multi_block_change")}:{to_hex(want_m.into_bytes())}"])
+    // What the client sends goes back down: it stands at its y 4, the server's -60, and digs
+    // its block at 4.
+    var c = Writer.new()
+    c.f64(0.5)
+    c.f64(4.0)
+    c.f64(0.5)
+    c.bool(true)
+    var want_c = Writer.new()
+    want_c.f64(0.5)
+    want_c.f64(-60.0)
+    want_c.f64(0.5)
+    want_c.bool(true)
+    assert(up(mut t, "position", to_hex(c.into_bytes())) == ["{sb("position")}:{to_hex(want_c.into_bytes())}"])
+    var d = Writer.new()
+    d.varint(0)
+    d.i64(lifted)
+    d.i8(1i8)
+    var want_d = Writer.new()
+    want_d.varint(0)
+    want_d.i64(at)
+    want_d.i8(1i8)
+    assert(up(mut t, "block_dig", to_hex(d.into_bytes())) == ["{sb("block_dig")}:{to_hex(want_d.into_bytes())}"])
+}
+
+// A light array of 2,048 bytes of `b`, with its length.
+fn light_array(b: u8) -> String {
+    var w = Writer.new()
+    w.varint(2048)
+    for _ in 0..2048 {
+        w.u8(b)
+    }
+    return to_hex(w.into_bytes())
+}
+
+@test
+fn light_of_a_taller_world_keeps_its_lowest_18_sections() {
+    var t = translator()
+    let (r, _) = respawn(-64, 384)
+    _ = down(mut t, "respawn", r)
+    // Bit j is the section j - 1 from the world's lowest in both: sky light for bits 0, 1, 17
+    // and 18, block light for bit 5. 1.16.5 has bits 0 to 17.
+    var w = Writer.new()
+    w.varint(0)
+    w.varint(0)
+    w.bool(true)
+    w.varint(1)
+    w.i64(1i64 | (1i64 << 1) | (1i64 << 17) | (1i64 << 18))
+    w.varint(1)
+    w.i64(1i64 << 5)
+    w.varint(0)
+    w.varint(0)
+    let head = to_hex(w.into_bytes())
+    let body = "{head}04{light_array(0)}{light_array(1)}{light_array(17)}{light_array(18)}01{light_array(5)}"
+    let got = down(mut t, "update_light", body)
+    let want = "000001{v(1 | 2 | (1 << 17))}{v(1 << 5)}0000{light_array(0)}{light_array(1)}{light_array(17)}{light_array(5)}"
+    assert(got == ["{cb("update_light")}:{want}"], "{got[0].len()} {want.len()}")
+}
+
+@test
+fn other_packets_pass_untouched() {
+    var t = translator()
+    var out = Output.new()
+    match t.clientbound(id_of(755, Bound.Clientbound, "keep_alive"), [0, 0, 0, 0, 0, 0, 0, 1], mut out) {
+        Routed.Forward(id) => assert(id == cb("keep_alive")),
+        Routed.Translated => panic("keep_alive was decoded"),
+    }
+}

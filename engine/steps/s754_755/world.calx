@@ -1,0 +1,497 @@
+/// The world's shape for step s754_755: the registry codec, the dimension type, chunks, light
+/// and heightmaps.
+///
+/// 1.17 made the height of a dimension data: its type has `min_y` and `height` (`DimensionType`,
+/// 1.17 jar), and chunks, light and heightmaps follow them. 1.16.5's world is always y 0 to 255:
+/// 16 sections, light for 18 (one below and one above), heightmaps of 9 bits. Vanilla 1.17's
+/// dimensions are all that shape, but a 1.17 server through newer steps may send a taller one
+/// (1.18's overworld is y -64 to 319). The step shows a 1.16.5 client the 256 lowest blocks of
+/// the dimension, moved so its lowest block is the client's y 0 (`lift`): the sections, light,
+/// biomes and block entities above go, and every Y the two sides send each other moves by the
+/// same blocks. A world from y 0 doesn't move; one from y -64 shows -64 to 191 as 0 to 255.
+module steps.s754_755.world
+
+import nbt.tag.{Form, copy, read, write}
+import std.nbt.{Tag}
+import steps.s754_755.store.{Store}
+import types.chunk.{bits_for}
+import types.v116
+import wire.{Position, Reader, Writer}
+
+const MAX_LIST: usize = 1048576
+
+/// 1.16.5's world: 16 sections from y 0; light for 18, from the section below.
+pub const OLD_SECTIONS: i32 = 16
+const OLD_LIGHT: i32 = 18
+
+/// 1.16.5 reads `logical_height` as `Codec.intRange(0, 256)` (`DimensionType`, 1.16.5 jar).
+const OLD_LOGICAL_HEIGHT: i32 = 256
+
+/// The biome categories 1.16.5 has (`Biome$BiomeCategory`, 1.16.5 jar); 1.17 added
+/// `underground` (its two cave biomes), and an unknown name fails the client's codec.
+const OLD_CATEGORIES: str = "none taiga extreme_hills jungle mesa plains savanna icy the_end beach forest ocean desert river swamp mushroom nether"
+
+/// The particle types of 1.16.5 (registry report), for a biome's ambient particle: the codec
+/// names it, and an unknown name fails the client's codec.
+const OLD_PARTICLES: str = "ambient_entity_effect angry_villager barrier block bubble cloud crit damage_indicator dragon_breath dripping_lava falling_lava landing_lava dripping_water falling_water dust effect elder_guardian enchanted_hit enchant end_rod entity_effect explosion_emitter explosion falling_dust firework fishing flame soul_fire_flame soul flash happy_villager composter heart instant_effect item item_slime item_snowball large_smoke lava mycelium note poof portal rain smoke sneeze spit squid_ink sweep_attack totem_of_undying underwater splash witch bubble_pop current_down bubble_column_up nautilus dolphin campfire_cosy_smoke campfire_signal_smoke dripping_honey falling_honey landing_honey falling_nectar ash crimson_spore warped_spore dripping_obsidian_tear falling_obsidian_tear landing_obsidian_tear reverse_portal white_ash"
+
+fn listed(names: str, name: String) -> bool {
+    for known in names.split(" ") {
+        if name == known {
+            return true
+        }
+    }
+    return false
+}
+
+/// A dimension type's shape: its lowest section and its count of sections.
+pub struct Shape {
+    pub bottom: i32
+    pub sections: i32
+}
+
+/// The shape of dimension type `element` (`min_y` and `height`; 0 and 256 if missing).
+pub fn shape_of(element: LinkedMap<String, Tag>) -> Shape {
+    var min_y = 0
+    var height = 256
+    if let Tag.Int(v) = element.find("min_y") {
+        min_y = v
+    }
+    if let Tag.Int(v) = element.find("height") {
+        height = v
+    }
+    return Shape { bottom: min_y >> 4, sections: height >> 4 }
+}
+
+/// A dimension type element as 1.16.5 reads it: without `min_y` and `height`, and with
+/// `logical_height` at most 256.
+pub fn old_dimension(element: own LinkedMap<String, Tag>) -> LinkedMap<String, Tag> {
+    var m = element
+    _ = m.remove("min_y")
+    _ = m.remove("height")
+    var clamped: i32? = none
+    if let Tag.Int(v) = m.find("logical_height") {
+        if v > OLD_LOGICAL_HEIGHT or v < 0 {
+            clamped = some(if v < 0 { 0 } else { OLD_LOGICAL_HEIGHT })
+        }
+    }
+    if let v = clamped {
+        m.insert(String("logical_height"), Tag.Int(v))
+    }
+    return m
+}
+
+/// A biome element as 1.16.5 reads it: a category it doesn't have becomes `none`, an ambient
+/// particle of a type it doesn't have goes. Every biome stays, with its ID, so the biomes of a
+/// chunk need no mapping: the codec names each entry's ID, and a 1.16.5 client takes biomes it
+/// doesn't know from it as it takes a datapack's (1.16.2 added both).
+pub fn old_biome(element: own LinkedMap<String, Tag>) -> LinkedMap<String, Tag> {
+    var m = element
+    var category: String? = none
+    if let Tag.String(c) = m.find("category") {
+        if not listed(OLD_CATEGORIES, c) {
+            category = some(String("none"))
+        }
+    }
+    if let c = category {
+        m.insert(String("category"), Tag.String(c))
+    }
+    var effects: LinkedMap<String, Tag>? = none
+    if let Tag.Compound(e) = m.find("effects") {
+        if let Tag.Compound(particle) = e.find("particle") {
+            if let Tag.Compound(options) = particle.find("options") {
+                if let Tag.String(kind) = options.find("type") {
+                    let name = if kind.starts_with("minecraft:") { kind[10usize..kind.len()] } else { kind.copy() }
+                    if not listed(OLD_PARTICLES, name) {
+                        var without = e.copy()
+                        _ = without.remove("particle")
+                        effects = some(without)
+                    }
+                }
+            }
+        }
+    }
+    if let e = effects {
+        m.insert(String("effects"), Tag.Compound(e))
+    }
+    return m
+}
+
+/// The registry codec as 1.16.5 reads it: dimension types through `old_dimension`, biomes
+/// through `old_biome`; everything keeps its place.
+pub fn old_codec(codec: own Tag) -> Tag {
+    let Tag.Compound(root) = codec else return Tag.Compound(LinkedMap<String, Tag>())
+    var out = LinkedMap<String, Tag>()
+    for (key, value) in root {
+        if key == "minecraft:dimension_type" {
+            out.insert(key.copy(), old_registry(value.copy(), true))
+        } else if key == "minecraft:worldgen/biome" {
+            out.insert(key.copy(), old_registry(value.copy(), false))
+        } else {
+            out.insert(key.copy(), value.copy())
+        }
+    }
+    return Tag.Compound(out)
+}
+
+fn old_registry(registry: own Tag, dimensions: bool) -> Tag {
+    let Tag.Compound(fields) = registry else return registry
+    var m = fields
+    if let Tag.List(entries) = m.remove("value") {
+        var out = List<Tag>()
+        var rest = entries
+        rest.reverse()
+        while let entry = rest.pop() {
+            if let Tag.Compound(e) = entry {
+                var entry_fields = e
+                // `element` is an entry's last key (name, id, element), so it goes back last.
+                if let Tag.Compound(element) = entry_fields.remove("element") {
+                    entry_fields.insert(String("element"), Tag.Compound(if dimensions { old_dimension(element) } else { old_biome(element) }))
+                }
+                out.push(Tag.Compound(entry_fields))
+            } else {
+                out.push(entry)
+            }
+        }
+        // `value` follows `type`, so it goes back last too.
+        m.insert(String("value"), Tag.List(out))
+    }
+    return Tag.Compound(m)
+}
+
+/// Reads the dimension type of `login` and `respawn`, remembers its shape and writes it as
+/// 1.16.5 reads it.
+pub fn dimension(store: mut Store, r: mut Reader, w: mut Writer) ! Error {
+    let tag = try read(mut r, Form.Named) else fail "no dimension type"
+    let Tag.Compound(element) = tag else fail "a dimension type that isn't a compound"
+    let shape = shape_of(element)
+    if shape.sections <= 0 {
+        fail "a dimension of {shape.sections} sections"
+    }
+    store.bottom = shape.bottom
+    store.sections = shape.sections
+    write(mut w, Form.Named, some(Tag.Compound(old_dimension(element))))
+}
+
+/// Whether the dimension is 1.16.5's shape, so chunks and light only need their IDs mapped.
+pub fn plain(store: Store) -> bool {
+    return store.bottom == 0 and store.sections == OLD_SECTIONS
+}
+
+/// How many blocks up the step moves the world for a 1.16.5 client: the dimension's lowest
+/// block becomes y 0. Add it to a Y the server sends, take it from one the client sends.
+pub fn lift(store: Store) -> i32 {
+    return -store.bottom * 16
+}
+
+/// A block position packed as both pack it (`BlockPos.asLong`: x, z, then y in the low 12
+/// bits), `by` blocks higher.
+pub fn moved(at: i64, by: i32) -> i64 {
+    if by == 0 {
+        return at
+    }
+    let p = Position.unpack_xzy(at)
+    return Position { x: p.x, y: p.y + by, z: p.z }.pack_xzy()
+}
+
+/// Whether the client's block y `y` is in 1.16.5's world.
+pub fn shown(y: i32) -> bool {
+    return y >= 0 and y < OLD_SECTIONS * 16
+}
+
+fn bit(words: List<i64>, i: i32) -> bool {
+    if i < 0 {
+        return false
+    }
+    let word = usize.wrap(i / 64)
+    if word >= words.len() {
+        return false
+    }
+    return ((words[word] >> i64(i % 64)) & 1i64) != 0i64
+}
+
+/// `map_chunk` (vanilla `level_chunk`): `groundUp` back in, always true (1.17 sends whole
+/// chunks only), the bit set of sections as a VarInt, the biomes always 1,024, the sections'
+/// block states mapped (`types.v116`).
+pub fn chunk(store: Store, r: mut Reader, w: mut Writer) ! Error {
+    try r.copy_to(mut w, 8usize)
+    w.bool(true)
+    let mask = try r.bitset(MAX_LIST)
+    let heightmaps = try read(mut r, Form.Named)
+    let n = try r.count(MAX_LIST)
+    var biomes = List<i32>()
+    biomes.reserve(n)
+    for _ in 0usize..n {
+        biomes.push(try r.varint())
+    }
+    let size = try r.count(MAX_LIST * 8usize)
+    var data = Reader.new(try r.bytes(size))
+    var out = Writer.new()
+    var kept = 0
+    var gone = Writer.new()
+    for k in 0..(store.sections) {
+        if not bit(mask, k) {
+            continue
+        }
+        // The client's section: the world's lowest is its 0.
+        let y = k
+        if y < OLD_SECTIONS {
+            try v116.section(store.down, mut data, mut out)
+            kept = kept | (1 << y)
+        } else {
+            gone.clear()
+            try v116.section(store.down, mut data, mut gone)
+        }
+    }
+    if kept == 0 {
+        empty_section(mut out)
+        kept = 1
+    }
+    w.varint(kept)
+    write(mut w, Form.Named, if plain(store) { heightmaps } else { old_heightmaps(store, heightmaps) })
+    try write_biomes(store, biomes, mut w)
+    let bytes = out.into_bytes()
+    w.varint(i32.wrap(bytes.len()))
+    w.raw(bytes)
+    let entities = try r.count(MAX_LIST)
+    if plain(store) {
+        w.varint(i32.wrap(entities))
+        for _ in 0usize..entities {
+            try copy(mut r, mut w, Form.Named, Form.Named)
+        }
+        return
+    }
+    let by = lift(store)
+    var shown_entities = Writer.new()
+    var count = 0
+    for _ in 0usize..entities {
+        let tag = try read(mut r, Form.Named)
+        let y = block_entity_y(tag) + by
+        if shown(y) {
+            write(mut shown_entities, Form.Named, with_y(tag, y))
+            count += 1
+        }
+    }
+    w.varint(count)
+    w.raw(shown_entities.into_bytes())
+}
+
+// A chunk without blocks gets one empty section, as its lowest: 1.16.5 reads a chunk with no
+// sections as an empty column (`ClientboundLevelChunkPacket`, `LevelChunk.replaceWithPacketData`,
+// 1.16.5 client jar), but clients that keep 1.8's rule, where a whole chunk without sections
+// unloads the column, would lose it (mineflayer 4.39.1's `addColumn` does). The section is
+// air: no blocks, the 4-bit palette of air (state 0 in both) and 256 longs of zeros.
+fn empty_section(w: mut Writer) {
+    w.i16(0i16)
+    w.u8(4u8)
+    w.varint(1)
+    w.varint(0)
+    w.varint(256)
+    for _ in 0..256 {
+        w.i64(0i64)
+    }
+}
+
+/// The `y` of a block entity's data (`BlockEntity.saveMetadata`: `id`, `x`, `y`, `z`), 0 if it
+/// has none.
+pub fn block_entity_y(tag: Tag?) -> i32 {
+    if let Tag.Compound(fields) = tag {
+        if let Tag.Int(v) = fields.find("y") {
+            return v
+        }
+    }
+    return 0
+}
+
+/// A block entity's data with its `y` set to `y`, if it has one.
+pub fn with_y(tag: own Tag?, y: i32) -> Tag? {
+    let t = tag else return none
+    let Tag.Compound(fields) = t else return some(t)
+    var out = LinkedMap<String, Tag>()
+    for (name, value) in fields {
+        if name == "y" {
+            out.insert(name.copy(), Tag.Int(y))
+        } else {
+            out.insert(name.copy(), value.copy())
+        }
+    }
+    return some(Tag.Compound(out))
+}
+
+// 1,024 biomes, 4 by 4 by 4 blocks each, x fastest, then z, then y, from the world's lowest
+// block; rows of 16 a 1.17 world doesn't have repeat its highest.
+fn write_biomes(store: Store, biomes: List<i32>, w: mut Writer) ! Error {
+    let rows = biomes.len() / 16usize
+    if rows == 0usize or biomes.len() % 16usize != 0usize {
+        fail "{biomes.len()} biomes"
+    }
+    w.varint(1024)
+    if plain(store) and rows == 64usize {
+        for b in biomes {
+            w.varint(b)
+        }
+        return
+    }
+    for row in 0..64 {
+        var from = row
+        if usize.wrap(from) >= rows {
+            from = i32.wrap(rows) - 1
+        }
+        for i in 0usize..16usize {
+            w.varint(biomes[usize.wrap(from) * 16usize + i])
+        }
+    }
+}
+
+/// Heightmaps of 9 bits an entry, as 1.16.5 has them (`Heightmap`, 1.16.5 jar:
+/// `BitStorage(9, 256)`), from 1.17's of `ceil(log2(height + 1))` bits (`Heightmap`, 1.17 jar).
+/// Both count from the world's lowest block, the client's y 0 (`lift`), so a height carries
+/// over, at most 256. Both put `64 / bits` entries in a long, none across two.
+pub fn old_heightmaps(store: Store, heightmaps: own Tag?) -> Tag? {
+    let tag = heightmaps else return none
+    let Tag.Compound(maps) = tag else return some(tag)
+    let bits = usize(bits_for(usize.wrap(store.sections * 16 + 1)))
+    var out = LinkedMap<String, Tag>()
+    for (name, value) in maps {
+        if let Tag.LongArray(longs) = value {
+            out.insert(name.copy(), Tag.LongArray(old_heightmap(longs, bits)))
+        } else {
+            out.insert(name.copy(), value.copy())
+        }
+    }
+    return some(Tag.Compound(out))
+}
+
+fn old_heightmap(longs: List<i64>, bits: usize) -> List<i64> {
+    let per = 64usize / bits
+    let mask = (1i64 << i64.wrap(bits)) - 1i64
+    var out = List<i64>()
+    var word = 0i64
+    var at = 0usize
+    for i in 0usize..256usize {
+        let l = i / per
+        var v = 0
+        if l < longs.len() {
+            v = i32.wrap((longs[l] >> i64.wrap((i % per) * bits)) & mask)
+        }
+        if v > OLD_SECTIONS * 16 {
+            v = OLD_SECTIONS * 16
+        }
+        word = word | (i64(v) << i64.wrap(at * 9usize))
+        at += 1usize
+        if at == 7usize {
+            out.push(word)
+            word = 0i64
+            at = 0usize
+        }
+    }
+    if at > 0usize {
+        out.push(word)
+    }
+    return out
+}
+
+/// `update_light` (vanilla `light_update`): the four bit sets become VarInts and the arrays lose
+/// their two counts (1.16.5 reads one array per set bit). Bit `j` is the section `j - 1` from
+/// the world's lowest in both, 1.16.5 having 18.
+pub fn light(r: mut Reader, w: mut Writer) ! Error {
+    // Chunk X and Z, trust edges.
+    w.varint(try r.varint())
+    w.varint(try r.varint())
+    try r.copy_to(mut w, 1usize)
+    let sky = try r.bitset(MAX_LIST)
+    let block = try r.bitset(MAX_LIST)
+    w.varint(old_mask(sky))
+    w.varint(old_mask(block))
+    w.varint(old_mask(try r.bitset(MAX_LIST)))
+    w.varint(old_mask(try r.bitset(MAX_LIST)))
+    try arrays(sky, mut r, mut w)
+    try arrays(block, mut r, mut w)
+}
+
+fn old_mask(words: List<i64>) -> i32 {
+    var mask = 0
+    for i in 0..OLD_LIGHT {
+        if bit(words, i) {
+            mask = mask | (1 << i)
+        }
+    }
+    return mask
+}
+
+// The arrays of the set bits of `mask`, in order; those 1.16.5's mask has, with their lengths.
+fn arrays(mask: List<i64>, r: mut Reader, w: mut Writer) ! Error {
+    let n = try r.count(MAX_LIST)
+    var j = -1
+    for _ in 0usize..n {
+        j += 1
+        while not bit(mask, j) {
+            j += 1
+            if j > i32.wrap(mask.len() * 64usize) {
+                fail "more light arrays than set bits"
+            }
+        }
+        let bytes = try r.byte_array(2048usize)
+        if j < OLD_LIGHT {
+            w.byte_array(bytes)
+        }
+    }
+}
+
+@test
+fn a_dimension_loses_its_height_and_keeps_its_place() {
+    var e = LinkedMap<String, Tag>()
+    e.insert(String("min_y"), Tag.Int(-64))
+    e.insert(String("height"), Tag.Int(384))
+    e.insert(String("logical_height"), Tag.Int(384))
+    e.insert(String("natural"), Tag.Byte(1))
+    let shape = shape_of(e)
+    assert(shape.bottom == -4 and shape.sections == 24)
+    let m = old_dimension(e)
+    assert(Tag.Compound(m.copy()).keys() == [String("logical_height"), String("natural")])
+    assert(m["logical_height"] == Tag.Int(256))
+}
+
+@test
+fn a_cave_biome_becomes_a_biome_1_16_5_can_read() {
+    // Lush caves as the 1.17 codec has it: category `underground`, the spore blossom air.
+    var options = LinkedMap<String, Tag>()
+    options.insert(String("type"), Tag.String(String("minecraft:spore_blossom_air")))
+    var particle = LinkedMap<String, Tag>()
+    particle.insert(String("probability"), Tag.Float(0.0085))
+    particle.insert(String("options"), Tag.Compound(options))
+    var effects = LinkedMap<String, Tag>()
+    effects.insert(String("sky_color"), Tag.Int(8103167))
+    effects.insert(String("particle"), Tag.Compound(particle))
+    var e = LinkedMap<String, Tag>()
+    e.insert(String("category"), Tag.String(String("underground")))
+    e.insert(String("effects"), Tag.Compound(effects))
+    let m = old_biome(e)
+    assert(m["category"] == Tag.String(String("none")))
+    let Tag.Compound(kept) = m["effects"] else panic("no effects")
+    assert(Tag.Compound(kept.copy()).keys() == [String("sky_color")])
+    // A nether biome's ash stays.
+    var ash = LinkedMap<String, Tag>()
+    ash.insert(String("type"), Tag.String(String("minecraft:white_ash")))
+    var p2 = LinkedMap<String, Tag>()
+    p2.insert(String("options"), Tag.Compound(ash))
+    var fx = LinkedMap<String, Tag>()
+    fx.insert(String("particle"), Tag.Compound(p2))
+    var basalt = LinkedMap<String, Tag>()
+    basalt.insert(String("category"), Tag.String(String("nether")))
+    basalt.insert(String("effects"), Tag.Compound(fx))
+    let b = old_biome(basalt)
+    assert(b["category"] == Tag.String(String("nether")))
+    let Tag.Compound(kept2) = b["effects"] else panic("no effects")
+    assert(Tag.Compound(kept2.copy()).keys() == [String("particle")])
+}
+
+@test
+fn heightmaps_are_counted_from_the_lowest_block() {
+    // A world from y -64, 384 high: 9 bits, 7 to a long. Columns at 70 and 10 above min_y
+    // stay, as the client's y 0 is min_y; one at 384, the top, is 256, 1.16.5's top.
+    let longs: List<i64> = [70i64 | (10i64 << 9) | (384i64 << 18)]
+    let out = old_heightmap(longs, 9usize)
+    assert(out.len() == 37usize, "{out.len()}")
+    assert((out[0] & 511i64) == 70i64 and ((out[0] >> 9) & 511i64) == 10i64 and ((out[0] >> 18) & 511i64) == 256i64)
+}

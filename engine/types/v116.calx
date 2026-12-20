@@ -1,0 +1,475 @@
+/// Particles, entity metadata, recipes and chunk sections as 1.16.4 and 1.16.5 (protocol 754) and
+/// 1.17 (protocol 755) send them, copied from one to the other with every registry ID in them
+/// mapped. Every function fails for a pair of protocols other than 755 to 754 and back, so a step
+/// can't use it on a form it doesn't know. Item stacks are `types.v117`'s: 1.16.5 writes them as
+/// 1.17 does.
+///
+/// The forms (1.16.5 and 1.17 jars):
+///
+/// - **Particle** (`ParticleOptions.writeToNetwork` behind the particle type's ID): 1.16.5 has 72
+///   types and 1.17 89 (registry reports), 1.17 inserting 17 without removing any. Data:
+///   `block` and `falling_dust` a block state VarInt, `dust` three colour floats and a scale,
+///   `item` an item stack, in both; new in 1.17 `dust_color_transition` (`dust`'s four floats,
+///   then the second colour's three: `DustColorTransitionOptions` writes its base first) and
+///   `vibration` (`VibrationPath.write`: the origin, a block position; the destination's type,
+///   `minecraft:block` or `minecraft:entity`, then a block position or an entity's VarInt ID; the
+///   ticks, a VarInt).
+/// - **Entity metadata** (`SynchedEntityData.DataItem`): index byte (0xFF ends the list),
+///   serializer VarInt, value. The 19 serializers are the same and in the same order in both
+///   (`EntityDataSerializers`). The `POSE` enum isn't: 1.17 inserted `LONG_JUMPING` at 6, before
+///   `DYING` (`Pose`). `BLOCK_STATE` is an optional state, 0 (air) for none.
+/// - **Recipes** (`ClientboundUpdateRecipesPacket`, each `RecipeSerializer.toNetwork`): the same
+///   serializers writing the same fields in both.
+/// - **Chunk sections** (`LevelChunkSection.write`, the data of `level_chunk`): the count of
+///   non-air blocks, i16; the bits per block, u8; for 8 bits or fewer the palette, a VarInt count
+///   and that many block state VarInts, for more none (global IDs); then the packed longs with
+///   their VarInt count, `64 / bits` entries to a long and none split across two. The same in
+///   both; only the block state IDs differ. 1.16.5's direct palette has `ceil(log2(17112))` = 15
+///   bits and 1.17's `ceil(log2(20342))` = 15 too.
+module types.v116
+
+import mappings.lookup.{IdMap, identity}
+import nbt.tag.{Form, copy}
+import types.chunk.{bits_for}
+import types.ids.{Ids}
+import types.v117.{slot}
+import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
+
+/// The end of an entity's metadata.
+pub const END: u8 = 0xFF
+
+/// The longest list a packet of this era is read with.
+pub const MAX_LIST: usize = 1048576
+
+// The kinds of particle data.
+const BLOCK: usize = 0
+const DUST: usize = 1
+const DUST_TRANSITION: usize = 2
+const FALLING_DUST: usize = 3
+const ITEM: usize = 4
+const VIBRATION: usize = 5
+
+/// The particle type of each kind of data in 1.16.5 (-1: it has none of that kind) and in 1.17
+/// (registry reports).
+const DATA_754: [i32; 6] = [3, 14, -1, 23, 34, -1]
+const DATA_755: [i32; 6] = [4, 15, 16, 25, 36, 37]
+
+// Entity data serializers, the same in both (`EntityDataSerializers`).
+pub const S_BYTE: i32 = 0
+pub const S_INT: i32 = 1
+pub const S_FLOAT: i32 = 2
+pub const S_STRING: i32 = 3
+pub const S_COMPONENT: i32 = 4
+pub const S_OPTIONAL_COMPONENT: i32 = 5
+pub const S_ITEM: i32 = 6
+pub const S_BOOLEAN: i32 = 7
+pub const S_ROTATIONS: i32 = 8
+pub const S_BLOCK_POS: i32 = 9
+pub const S_OPTIONAL_BLOCK_POS: i32 = 10
+pub const S_DIRECTION: i32 = 11
+pub const S_OPTIONAL_UUID: i32 = 12
+pub const S_BLOCK_STATE: i32 = 13
+pub const S_COMPOUND: i32 = 14
+pub const S_PARTICLE: i32 = 15
+pub const S_VILLAGER_DATA: i32 = 16
+pub const S_OPTIONAL_UNSIGNED_INT: i32 = 17
+pub const S_POSE: i32 = 18
+
+/// `Pose.LONG_JUMPING` and `Pose.DYING` of 1.17; 1.16.5 has `DYING` at 6 and no long jump.
+const POSE_LONG_JUMPING: i32 = 6
+const POSE_DYING_755: i32 = 7
+
+/// The longest chat component of this era (`FriendlyByteBuf.readComponent`).
+const MAX_COMPONENT: i32 = 262144
+
+fn check(ids: Ids) ! Error {
+    let known = (ids.from == 755 and ids.to == 754) or (ids.from == 754 and ids.to == 755)
+    if not known {
+        fail "the 1.16.5 and 1.17 forms are not handled from protocol {ids.from} to {ids.to}"
+    }
+}
+
+/// Which kind of data particle type `id` of `protocol` carries, or none.
+fn data_kind(protocol: i32, id: i32) -> usize? {
+    if id < 0 {
+        return none
+    }
+    let table = if protocol >= 755 { DATA_755 } else { DATA_754 }
+    for (i, v) in table.enumerate() {
+        if v == id {
+            return some(i)
+        }
+    }
+    return none
+}
+
+/// Copies the data of a particle of type `id` that maps to type `to` (the type was read and
+/// written already, mapped). The data goes where `to` carries none (a vibration shown as a
+/// sweep). A colour transition shown as dust keeps its first colour and its scale. Fails where
+/// `to` carries data of another kind, which the mapping data never gives.
+pub fn particle_data(ids: Ids, id: i32, to: i32, r: mut Reader, w: mut Writer) ! Error {
+    try check(ids)
+    let into = data_kind(ids.to, to)
+    let kind = data_kind(ids.from, id) else {
+        if into != none {
+            fail "particle {id} carries no data, but particle {to} does"
+        }
+        return
+    }
+    var gone = Writer.new()
+    match kind {
+        BLOCK | FALLING_DUST => {
+            let state = try ids.state(try r.varint())
+            if into == some(BLOCK) or into == some(FALLING_DUST) {
+                w.varint(state)
+                return
+            }
+        },
+        DUST => {
+            if into == some(DUST) {
+                try r.copy_to(mut w, 16usize)
+                return
+            }
+            try r.skip(16usize)
+        },
+        DUST_TRANSITION => {
+            if into == some(DUST_TRANSITION) {
+                try r.copy_to(mut w, 28usize)
+                return
+            }
+            if into == some(DUST) {
+                try r.copy_to(mut w, 16usize)
+                try r.skip(12usize)
+                return
+            }
+            try r.skip(28usize)
+        },
+        ITEM => {
+            if into == some(ITEM) {
+                try slot(ids, mut r, mut w)
+                return
+            }
+            try slot(ids, mut r, mut gone)
+        },
+        VIBRATION => {
+            var out = Writer.new()
+            try r.copy_to(mut out, 8usize)
+            let target = try r.string(MAX_STRING)
+            out.string(target.copy(), MAX_STRING)
+            if target == "minecraft:block" {
+                try r.copy_to(mut out, 8usize)
+            } else if target == "minecraft:entity" {
+                out.varint(try r.varint())
+            } else {
+                fail "vibration particle with destination {target}"
+            }
+            out.varint(try r.varint())
+            if into == some(VIBRATION) {
+                w.raw(out.into_bytes())
+                return
+            }
+        },
+        _ => fail "particle data kind {kind}",
+    }
+    if into != none {
+        fail "particle {id} maps to particle {to}, whose data differ"
+    }
+}
+
+/// Copies a particle written as its type (a VarInt) and then its data, as entity metadata
+/// holds one.
+pub fn particle(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+    let id = try r.varint()
+    let to = try ids.particle(id)
+    w.varint(to)
+    try particle_data(ids, id, to, mut r, mut w)
+}
+
+/// Pose `pose` of `ids.from` in `ids.to`: going down a long jump is standing (0) and dying moves
+/// back to 6; going up dying moves to 7.
+pub fn pose(ids: Ids, p: i32) -> i32 {
+    if ids.down() {
+        if p == POSE_LONG_JUMPING {
+            return 0
+        }
+        if p == POSE_DYING_755 {
+            return POSE_LONG_JUMPING
+        }
+        return p
+    }
+    if p == POSE_LONG_JUMPING {
+        return POSE_DYING_755
+    }
+    return p
+}
+
+/// One entry of an entity's metadata: its index and serializer; or none at the end.
+pub struct Entry {
+    pub index: u8
+    pub serializer: i32
+}
+
+/// Reads the next entry's index and serializer; the value follows (`value`).
+pub fn next(r: mut Reader) -> Entry? ! Error {
+    let index = try r.u8()
+    if index == END {
+        return none
+    }
+    return some(Entry { index: index, serializer: try r.varint() })
+}
+
+/// Copies one metadata value of serializer `serializer`, mapping what it holds.
+pub fn value(ids: Ids, serializer: i32, r: mut Reader, w: mut Writer) ! Error {
+    try check(ids)
+    match serializer {
+        S_BYTE | S_BOOLEAN => try r.copy_to(mut w, 1usize),
+        S_INT | S_DIRECTION | S_OPTIONAL_UNSIGNED_INT => w.varint(try r.varint()),
+        S_FLOAT => try r.copy_to(mut w, 4usize),
+        S_STRING => w.string(try r.string(MAX_STRING), MAX_STRING),
+        S_COMPONENT => w.string(try r.string(MAX_COMPONENT), MAX_COMPONENT),
+        S_OPTIONAL_COMPONENT => {
+            let has = try r.present()
+            w.present(has)
+            if has {
+                w.string(try r.string(MAX_COMPONENT), MAX_COMPONENT)
+            }
+        },
+        S_ITEM => try slot(ids, mut r, mut w),
+        S_ROTATIONS => try r.copy_to(mut w, 12usize),
+        S_BLOCK_POS => try r.copy_to(mut w, 8usize),
+        S_OPTIONAL_BLOCK_POS => {
+            let has = try r.present()
+            w.present(has)
+            if has {
+                try r.copy_to(mut w, 8usize)
+            }
+        },
+        S_OPTIONAL_UUID => {
+            let has = try r.present()
+            w.present(has)
+            if has {
+                try r.copy_to(mut w, 16usize)
+            }
+        },
+        S_BLOCK_STATE => {
+            // Air (0) stands for none; air maps to air.
+            let state = try r.varint()
+            w.varint(if state == 0 { 0 } else { try ids.state(state) })
+        },
+        S_COMPOUND => try copy(mut r, mut w, Form.Named, Form.Named),
+        S_PARTICLE => try particle(ids, mut r, mut w),
+        S_VILLAGER_DATA => {
+            w.varint(try r.varint())
+            w.varint(try r.varint())
+            w.varint(try r.varint())
+        },
+        S_POSE => w.varint(pose(ids, try r.varint())),
+        _ => fail "entity data serializer {serializer} doesn't exist in protocol {ids.from}",
+    }
+}
+
+/// Reads one metadata value and drops it.
+pub fn skip_value(ids: Ids, serializer: i32, r: mut Reader) ! Error {
+    var gone = Writer.new()
+    try value(ids, serializer, mut r, mut gone)
+}
+
+// An ingredient: the stacks it accepts.
+fn ingredient(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+    let n = try r.count(MAX_LIST)
+    w.varint(i32.wrap(n))
+    for _ in 0usize..n {
+        try slot(ids, mut r, mut w)
+    }
+}
+
+/// Copies the body of `declare_recipes` (vanilla `update_recipes`): each recipe's serializer, ID
+/// and data, with every stack mapped.
+pub fn recipes(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+    try check(ids)
+    let n = try r.count(MAX_LIST)
+    w.varint(i32.wrap(n))
+    for _ in 0usize..n {
+        let kind = try r.string(MAX_STRING)
+        w.string(kind.copy(), MAX_STRING)
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        try recipe(ids, kind, mut r, mut w)
+    }
+}
+
+fn recipe(ids: Ids, kind: String, r: mut Reader, w: mut Writer) ! Error {
+    if kind == "minecraft:crafting_shaped" {
+        let width = try r.varint()
+        let height = try r.varint()
+        if width < 0 or height < 0 or width * height > 9 {
+            fail "shaped recipe of {width} by {height}"
+        }
+        w.varint(width)
+        w.varint(height)
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        for _ in 0..(width * height) {
+            try ingredient(ids, mut r, mut w)
+        }
+        try slot(ids, mut r, mut w)
+    } else if kind == "minecraft:crafting_shapeless" {
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        let n = try r.count(MAX_LIST)
+        w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try ingredient(ids, mut r, mut w)
+        }
+        try slot(ids, mut r, mut w)
+    } else if kind == "minecraft:smelting" or kind == "minecraft:blasting" or kind == "minecraft:smoking" or kind == "minecraft:campfire_cooking" {
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        try ingredient(ids, mut r, mut w)
+        try slot(ids, mut r, mut w)
+        // Experience, cooking time.
+        try r.copy_to(mut w, 4usize)
+        w.varint(try r.varint())
+    } else if kind == "minecraft:stonecutting" {
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        try ingredient(ids, mut r, mut w)
+        try slot(ids, mut r, mut w)
+    } else if kind == "minecraft:smithing" {
+        // Base, addition, result.
+        try ingredient(ids, mut r, mut w)
+        try ingredient(ids, mut r, mut w)
+        try slot(ids, mut r, mut w)
+    } else if kind.starts_with("minecraft:crafting_special_") {
+        // No data.
+    } else {
+        fail "recipe serializer {kind} doesn't exist in protocol {ids.from}"
+    }
+}
+
+/// Copies the sections in `r` (a chunk's data, from its first byte to its last) with their block
+/// states mapped. A palette's entries are mapped where they are; packed global IDs are unpacked,
+/// mapped and packed again with the bits the destination's state count needs.
+pub fn sections(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+    while r.left() > 0usize {
+        try section(ids, mut r, mut w)
+    }
+}
+
+/// Copies the next section in `r` with its block states mapped, as `sections` does.
+pub fn section(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+    try check(ids)
+    let direct_bits = bits_for(ids.states.dst_len)
+    try r.copy_to(mut w, 2usize)
+    let bits = try r.u8()
+    if bits <= 8 {
+        w.u8(bits)
+        let n = try r.count(4096usize)
+        w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            w.varint(try ids.state(try r.varint()))
+        }
+        let longs = try r.count(4096usize)
+        w.varint(i32.wrap(longs))
+        try r.copy_to(mut w, longs * 8usize)
+        return
+    }
+    let longs = try r.count(4096usize)
+    let per = 64usize / usize(bits)
+    if longs * per < 4096usize {
+        fail "{longs} longs of {bits} bits can't hold a section"
+    }
+    let mask = (1i64 << i64(bits)) - 1i64
+    var states = List<i32>()
+    states.reserve(4096usize)
+    for _ in 0usize..longs {
+        let word = try r.i64()
+        for k in 0usize..per {
+            if states.len() < 4096usize {
+                states.push(i32.wrap((word >> i64.wrap(k * usize(bits))) & mask))
+            }
+        }
+    }
+    let to_per = 64usize / usize(direct_bits)
+    let to_longs = (4096usize + to_per - 1usize) / to_per
+    w.u8(direct_bits)
+    w.varint(i32.wrap(to_longs))
+    for l in 0usize..to_longs {
+        var word = 0i64
+        for k in 0usize..to_per {
+            let at = l * to_per + k
+            if at < 4096usize {
+                word = word | (i64(try ids.state(states[at])) << i64.wrap(k * usize(direct_bits)))
+            }
+        }
+        w.i64(word)
+    }
+}
+
+@test
+fn the_data_particles_are_the_registry_reports() {
+    assert(data_kind(754, 3) == some(BLOCK) and data_kind(754, 23) == some(FALLING_DUST) and data_kind(754, 34) == some(ITEM))
+    assert(data_kind(755, 4) == some(BLOCK) and data_kind(755, 16) == some(DUST_TRANSITION) and data_kind(755, 37) == some(VIBRATION))
+    assert(data_kind(754, 16) == none and data_kind(755, 3) == none and data_kind(754, -1) == none)
+}
+
+@test
+fn poses_go_around_the_long_jump() ! Error {
+    let down = try Ids.with_sounds(755, 754, identity_sounds())
+    let up = try Ids.with_sounds(754, 755, identity_sounds())
+    assert(pose(down, 5) == 5 and pose(down, 6) == 0 and pose(down, 7) == 6)
+    assert(pose(up, 5) == 5 and pose(up, 6) == 7)
+}
+
+fn identity_sounds() -> IdMap {
+    return identity(1usize)
+}
+
+@test
+fn a_colour_transition_shows_as_dust_and_a_vibration_loses_its_path() ! Error {
+    let ids = try Ids.with_sounds(755, 754, identity_sounds())
+    // dust_color_transition (16) falls back to dust (14 in 1.16.5).
+    let to = try ids.particle(16)
+    assert(to == 14)
+    var r = Reader.new(from_hex("3f8000003f0000000000000040000000000000003f80000000000000"))
+    var w = Writer.new()
+    try particle_data(ids, 16, to, mut r, mut w)
+    assert(r.left() == 0usize and to_hex(w.into_bytes()) == "3f8000003f0000000000000040000000")
+    // vibration (37) to sweep_attack, which carries nothing: an entity destination.
+    var v = Writer.new()
+    v.i64(0x0102i64)
+    v.string(String("minecraft:entity"), MAX_STRING)
+    v.varint(5)
+    v.varint(20)
+    var r2 = Reader.new(v.into_bytes())
+    var w2 = Writer.new()
+    try particle_data(ids, 37, try ids.particle(37), mut r2, mut w2)
+    assert(r2.left() == 0usize and w2.into_bytes().len() == 0usize)
+}
+
+@test
+fn a_direct_section_is_unpacked_mapped_and_packed() ! Error {
+    let ids = try Ids.with_sounds(755, 754, identity_sounds())
+    // 15 bits: stone (1 in both) in every block.
+    var w = Writer.new()
+    w.i16(4096)
+    w.u8(15)
+    w.varint(1024)
+    var word = 0i64
+    for k in 0..4 {
+        word = word | (1i64 << i64(k * 15))
+    }
+    for _ in 0..1024 {
+        w.i64(word)
+    }
+    let bytes = w.into_bytes()
+    var r = Reader.new(bytes.copy())
+    var out = Writer.new()
+    try sections(ids, mut r, mut out)
+    assert(r.left() == 0usize and to_hex(out.into_bytes()) == to_hex(bytes))
+}
+
+@test
+fn other_protocols_are_refused() {
+    var r = Reader.new(from_hex("00"))
+    var w = Writer.new()
+    match value(Ids.with_sounds(756, 755, identity_sounds())!, S_BYTE, mut r, mut w) {
+        ok => panic("756 was taken"),
+        err(e) => assert("{e}".contains("not handled"), "{e}"),
+    }
+}
