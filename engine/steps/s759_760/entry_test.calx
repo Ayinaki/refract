@@ -1,0 +1,235 @@
+/// Step s759_760 tested through the engine: its table, and its handlers on bytes in the form the
+/// 1.19.2 server sends them and the 1.19 client expects (`docs/steps/notes/s759_760.md`).
+module steps.s759_760.entry_test
+
+import gen.packets.{packet_names}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import step.{Step, expect_complete}
+import steps.s759_760.entry.{step}
+import nbt.tag.{Form, write}
+import std.nbt.{Tag}
+import steps.s759_760.store.{chat_types_759}
+import wire.{Writer, from_hex, to_hex}
+
+@test
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
+}
+
+fn only_this_step(lo: i32, hi: i32) -> Step? {
+    if lo == 759 and hi == 760 {
+        return some(step())
+    }
+    return none
+}
+
+fn translator(state: State) -> Translator {
+    var atlas = Atlas.new([759, 760], packet_names, only_this_step)
+    var t = match Translator.new(mut atlas, 759, 760, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(state)
+    return t
+}
+
+fn id_of(protocol: i32, state: State, bound: Bound, name: str) -> i32 {
+    for (i, n) in packet_names(protocol, state, bound).enumerate() {
+        if n == name {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no {name}")
+}
+
+// Sends the server's packet `name` and returns what the client gets, as "id:hex" per packet.
+fn down(t: mut Translator, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    match t.clientbound(id_of(760, State.Play, Bound.Clientbound, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return ["{id}:{hex}"],
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var sent = List<String>()
+    for p in out.to_client {
+        sent.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return sent
+}
+
+// Sends the client's packet `name`; returns what the server gets.
+fn up(t: mut Translator, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    match t.serverbound(id_of(759, State.Play, Bound.Serverbound, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return ["{id}:{hex}"],
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var sent = List<String>()
+    for p in out.to_server {
+        sent.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return sent
+}
+
+fn cb(name: str) -> i32 {
+    return id_of(759, State.Play, Bound.Clientbound, name)
+}
+
+fn sb(name: str) -> i32 {
+    return id_of(760, State.Play, Bound.Serverbound, name)
+}
+
+fn text(s: str) -> String {
+    var w = Writer.new()
+    w.string(String(s), 262144)
+    return to_hex(w.into_bytes())
+}
+
+fn zeros(n: i32) -> String {
+    var s = String("")
+    for _ in 0..n {
+        s.push_str("00")
+    }
+    return s
+}
+
+const UUID: str = "11111111111111111111111111111111"
+const TIME_SALT: str = "00000184000000010000000000000002"
+
+// A 1.19.2 `login` whose codec has the chat types of a vanilla 1.19.2 server, in their order.
+fn login_hex() -> String {
+    let names = ["chat", "say_command", "msg_command_incoming", "msg_command_outgoing", "team_msg_command_incoming", "team_msg_command_outgoing", "emote_command"]
+    var entries = List<Tag>()
+    for (i, n) in names.enumerate() {
+        var e = LinkedMap<String, Tag>()
+        e.insert(String("name"), Tag.String("minecraft:{n}"))
+        e.insert(String("id"), Tag.Int(i32.wrap(i)))
+        e.insert(String("element"), Tag.Compound(LinkedMap<String, Tag>()))
+        entries.push(Tag.Compound(e))
+    }
+    var registry = LinkedMap<String, Tag>()
+    registry.insert(String("type"), Tag.String(String("minecraft:chat_type")))
+    registry.insert(String("value"), Tag.List(entries))
+    var all = LinkedMap<String, Tag>()
+    all.insert(String("minecraft:chat_type"), Tag.Compound(registry))
+    var w = Writer.new()
+    w.raw(from_hex("00000001000000"))
+    w.varint(0)
+    write(mut w, Form.Named, some(Tag.Compound(all)))
+    w.raw(from_hex("abcd"))
+    return to_hex(w.into_bytes())
+}
+
+// A 1.19.2 `player_chat` from UUID, unsigned, with the plain text `plain`, of chat type `kind`,
+// from "A", with the target `target` (hex of an optional string).
+fn chat_760(plain: str, kind: i32, target: String, filter: str) -> String {
+    var w = Writer.new()
+    w.varint(kind)
+    let k = to_hex(w.into_bytes())
+    return "00{UUID}00{text(plain)}00{TIME_SALT}0000{filter}{k}{text("A")}{target}"
+}
+
+@test
+fn the_codec_carries_the_old_chat_types() {
+    var t = translator(State.Play)
+    let got = down(mut t, "login", login_hex())
+    var w = Writer.new()
+    w.raw(from_hex("00000001000000"))
+    w.varint(0)
+    var all = LinkedMap<String, Tag>()
+    all.insert(String("minecraft:chat_type"), chat_types_759())
+    write(mut w, Form.Named, some(Tag.Compound(all)))
+    w.raw(from_hex("abcd"))
+    assert(got == ["{cb("login")}:{to_hex(w.into_bytes())}"])
+}
+
+@test
+fn player_chat_arrives_unsigned_with_the_old_type() {
+    var t = translator(State.Play)
+    _ = down(mut t, "login", login_hex())
+    // say_command (1 in 1.19.2) is 3 in 1.19; the content is the plain text as a component.
+    let got = down(mut t, "player_chat", chat_760("hi", 1, String("00"), "00"))
+    assert(got == ["{cb("player_chat")}:{text("\{\"text\":\"hi\"\}")}0003{UUID}{text("A")}00{TIME_SALT}00"])
+}
+
+@test
+fn a_team_message_names_its_team() {
+    var t = translator(State.Play)
+    _ = down(mut t, "login", login_hex())
+    let got = down(mut t, "player_chat", chat_760("hi", 4, "01{text("T")}", "00"))
+    assert(got == ["{cb("player_chat")}:{text("\{\"text\":\"hi\"\}")}0005{UUID}{text("A")}01{text("T")}{TIME_SALT}00"])
+}
+
+@test
+fn an_outgoing_whisper_is_a_system_message() {
+    var t = translator(State.Play)
+    _ = down(mut t, "login", login_hex())
+    let got = down(mut t, "player_chat", chat_760("hi", 3, "01{text("\"B\"")}", "00"))
+    let shown = "\{\"translate\":\"commands.message.display.outgoing\",\"with\":[\"B\",\{\"text\":\"hi\"\}],\"color\":\"gray\",\"italic\":true\}"
+    assert(got == ["{cb("system_chat")}:{text(shown)}01"])
+}
+
+@test
+fn a_filtered_message_is_left_out() {
+    var t = translator(State.Play)
+    let got = down(mut t, "player_chat", chat_760("hi", 0, String("00"), "01"))
+    assert(got.is_empty())
+}
+
+@test
+fn the_action_bar_is_game_info() {
+    var t = translator(State.Play)
+    assert(down(mut t, "system_chat", "{text("x")}01") == ["{cb("system_chat")}:{text("x")}02"])
+    assert(down(mut t, "system_chat", "{text("x")}00") == ["{cb("system_chat")}:{text("x")}01"])
+}
+
+@test
+fn secure_chat_is_not_mentioned() {
+    var t = translator(State.Play)
+    // No MOTD, no icon, chat preview off, then `enforcesSecureChat`.
+    assert(down(mut t, "server_data", "00000000") == ["{cb("server_data")}:000000"])
+    assert(down(mut t, "server_data", "00000001") == ["{cb("server_data")}:000000"])
+    assert(down(mut t, "server_data", "00000101") == ["{cb("server_data")}:000001"])
+}
+
+@test
+fn players_come_without_keys() {
+    var t = translator(State.Play)
+    // One added player "P", no properties, survival, 5 ms, no display name, then a key.
+    let key = "01{zeros(8)}02aaaa03bbbbbb"
+    let got = down(mut t, "player_info", "0001{UUID}{text("P")}00000500{key}")
+    assert(got == ["{cb("player_info")}:0001{UUID}{text("P")}0000050000"])
+}
+
+@test
+fn game_event_tags_lose_the_jukebox() {
+    var t = translator(State.Play)
+    // One registry, game_event, one tag "v" with 29, 30, 31 and 32.
+    let body = "01{text("minecraft:game_event")}01{text("v")}041d1e1f20"
+    let got = down(mut t, "tags", body)
+    assert(got == ["{cb("tags")}:01{text("minecraft:game_event")}01{text("v")}021d1e"])
+}
+
+@test
+fn chat_headers_and_deletions_go() {
+    var t = translator(State.Play)
+    assert(down(mut t, "message_header", "00{UUID}0000").is_empty())
+    assert(down(mut t, "hide_message", "0100").is_empty())
+}
+
+@test
+fn the_clients_chat_goes_up_unsigned() {
+    var t = translator(State.Play)
+    // A signed 1.19 message: three signature bytes, previewed.
+    let got = up(mut t, "chat_message", "{text("hi")}{TIME_SALT}03aabbcc01")
+    assert(got == ["{sb("chat_message")}:{text("hi")}{TIME_SALT}00000000"])
+    // A command with one signed argument.
+    let cmd = up(mut t, "chat_command", "{text("say hi")}{TIME_SALT}01{text("message")}02aabb00")
+    assert(cmd == ["{sb("chat_command")}:{text("say hi")}{TIME_SALT}00000000"])
+}

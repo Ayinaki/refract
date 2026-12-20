@@ -1,0 +1,121 @@
+/// Clientbound play handlers of step s759_760 besides chat, going down: 1.19.2 (760) bodies for a
+/// 1.19 (759) client. `docs/steps/notes/s759_760.md` has the facts; chat is in `chat`.
+module steps.s759_760.clientbound
+
+import nbt.tag.{Form, read, write}
+import std.nbt.{Tag}
+import step.{Ctx, Handler}
+import steps.s759_760.store.{Store, chat_types_759, old_game_event}
+import wire.{MAX_STRING}
+
+const MAX_LIST: usize = 1048576
+const CHAT_TYPE: str = "minecraft:chat_type"
+
+/// `login`: the registry codec's `chat_type` is 1.19's (`chat_types_759`), as 1.19.1 rebuilt
+/// it; the step remembers which name each of the server's chat type IDs has, for `player_chat`.
+/// The other registries, `dimension_type` and `worldgen/biome`, read the same in both (the
+/// elements of the two captures' codecs compared), and the rest of the packet is the same.
+pub struct Login {}
+
+impl Handler<Store> for Login {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        // Entity ID, hardcore, game mode, previous game mode.
+        try ctx.r.copy_to(mut ctx.w, 7usize)
+        let worlds = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(worlds))
+        for _ in 0usize..worlds {
+            ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        }
+        let codec = try read(mut ctx.r, Form.Named) else {
+            fail "a login without its registry codec"
+        }
+        ctx.store.chat_types = chat_type_names(codec)
+        write(mut ctx.w, Form.Named, some(old_codec(codec)))
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// The name of each ID in the codec's `chat_type` registry.
+pub fn chat_type_names(all: Tag) -> Map<i32, String> {
+    var out = Map<i32, String>()
+    let registry = all.get(String(CHAT_TYPE)) else return out
+    let value = registry.get(String("value")) else return out
+    let Tag.List(items) = value else return out
+    for e in items {
+        let name = (e.get(String("name")) ?? Tag.End).as_str() else continue
+        let id = (e.get(String("id")) ?? Tag.End).as_int() else continue
+        out.insert(i32.wrap(id), name)
+    }
+    return out
+}
+
+/// The codec `all` with 1.19's `chat_type` in place of its own.
+pub fn old_codec(all: Tag) -> Tag {
+    let Tag.Compound(members) = all else return all.copy()
+    var out = LinkedMap<String, Tag>()
+    for (k, v) in members {
+        if k == CHAT_TYPE {
+            out.insert(k.copy(), chat_types_759())
+        } else {
+            out.insert(k.copy(), v.copy())
+        }
+    }
+    return Tag.Compound(out)
+}
+
+/// `tags`: the game event tags hold game event IDs, which 1.19.1 moved (`old_game_event`); the
+/// two jukebox events go. Every other registry is the same in both.
+pub struct UpdateTags {}
+
+impl Handler<Store> for UpdateTags {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            let registry = try ctx.r.string(MAX_STRING)
+            let events = registry == "minecraft:game_event"
+            ctx.w.string(registry, MAX_STRING)
+            let tags = try ctx.r.count(MAX_LIST)
+            ctx.w.varint(i32.wrap(tags))
+            for _ in 0usize..tags {
+                ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                let ids = try ctx.r.count(MAX_LIST)
+                var kept = List<i32>()
+                for _ in 0usize..ids {
+                    let id = try ctx.r.varint()
+                    if not events {
+                        kept.push(id)
+                    } else if let old = old_game_event(id) {
+                        kept.push(old)
+                    }
+                }
+                ctx.w.varint(i32.wrap(kept.len()))
+                for id in kept {
+                    ctx.w.varint(id)
+                }
+            }
+        }
+    }
+}
+
+@test
+fn the_codec_gets_the_old_chat_types() {
+    var entry = LinkedMap<String, Tag>()
+    entry.insert(String("name"), Tag.String(String("minecraft:msg_command_outgoing")))
+    entry.insert(String("id"), Tag.Int(3))
+    var registry = LinkedMap<String, Tag>()
+    registry.insert(String("type"), Tag.String(String(CHAT_TYPE)))
+    registry.insert(String("value"), Tag.List([Tag.Compound(entry)]))
+    var all = LinkedMap<String, Tag>()
+    all.insert(String(CHAT_TYPE), Tag.Compound(registry))
+    all.insert(String("minecraft:dimension_type"), Tag.Int(7))
+    let codec = Tag.Compound(all)
+    let names = chat_type_names(codec)
+    let third = names.find(3) else {
+        panic("no type 3")
+    }
+    assert(third == "minecraft:msg_command_outgoing")
+    let old = old_codec(codec)
+    assert(old.get(String(CHAT_TYPE)) == some(chat_types_759()))
+    assert(old.get(String("minecraft:dimension_type")) == some(Tag.Int(7)))
+}

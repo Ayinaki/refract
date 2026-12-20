@@ -1,0 +1,26 @@
+/// Serverbound handlers of step s759_760 besides chat, going down: what a 1.19 (759) client
+/// sends, in the form a 1.19.2 (760) server reads. Chat is in `chat`.
+module steps.s759_760.serverbound
+
+import step.{Ctx, Handler}
+import steps.s759_760.store.{Store}
+
+/// `login_start` (vanilla `hello`), for a host that feeds login through the engine: 1.19.2 adds
+/// an optional UUID after the profile key, and this step sends none. The key goes too: the
+/// step forwards nothing signed, and a server with no key for the player takes its chat as
+/// unsigned.
+pub struct LoginStart {}
+
+impl Handler<Store> for LoginStart {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.string(try ctx.r.string(16), 16)
+        if try ctx.r.present() {
+            // Expiry, key, signature.
+            try ctx.r.skip(8usize)
+            _ = try ctx.r.byte_array(512usize)
+            _ = try ctx.r.byte_array(4096usize)
+        }
+        ctx.w.present(false)
+        ctx.w.present(false)
+    }
+}

@@ -1,0 +1,162 @@
+/// What step s759_760 remembers for one connection, and the registry facts it needs.
+///
+/// Every registry the two versions share on the wire is the same, ID for ID, in 1.19 and 1.19.2
+/// (the registry reports of both server jars), but `game_event`: 1.19.1 inserted
+/// `jukebox_play` and `jukebox_stop_play` at 30 and 31. So no block, item, entity, sound or
+/// particle ID needs mapping, and only the game event tags do.
+module steps.s759_760.store
+
+import std.nbt.{Tag}
+
+/// 1.19.2's first new game event (`jukebox_play`), and how many 1.19.1 inserted there.
+pub const JUKEBOX_PLAY: i32 = 30
+pub const JUKEBOX_EVENTS: i32 = 2
+
+/// 1.19.2's game event `id` as 1.19's, or none for the two jukebox events.
+pub fn old_game_event(id: i32) -> i32? {
+    if id < JUKEBOX_PLAY {
+        return some(id)
+    }
+    if id < JUKEBOX_PLAY + JUKEBOX_EVENTS {
+        return none
+    }
+    return some(id - JUKEBOX_EVENTS)
+}
+
+/// 1.19's chat types, as the step writes them into the codec (the 1.19 capture's `login`).
+pub const CHAT: i32 = 0
+pub const SYSTEM: i32 = 1
+pub const GAME_INFO: i32 = 2
+pub const SAY_COMMAND: i32 = 3
+pub const MSG_COMMAND: i32 = 4
+pub const TEAM_MSG_COMMAND: i32 = 5
+pub const EMOTE_COMMAND: i32 = 6
+pub const TELLRAW_COMMAND: i32 = 7
+
+pub struct Store {
+    /// The name of each chat type ID of the last `login`'s codec.
+    pub chat_types: Map<i32, String>
+}
+
+pub fn new_store() -> Store {
+    return Store { chat_types: Map<i32, String>() }
+}
+
+fn s(text: str) -> Tag {
+    return Tag.String(String(text))
+}
+
+fn compound(members: own List<(str, Tag)>) -> Tag {
+    var m = LinkedMap<String, Tag>()
+    for (k, v) in members {
+        m.insert(String(k), v.copy())
+    }
+    return Tag.Compound(m)
+}
+
+fn strings(items: List<str>) -> Tag {
+    var out = List<Tag>()
+    for i in items {
+        out.push(s(i))
+    }
+    return Tag.List(out)
+}
+
+/// A chat type's decoration: its translation key, style and parameters.
+fn decoration(key: str, style: own Tag, parameters: List<str>) -> Tag {
+    return compound([("translation_key", s(key)), ("style", style), ("parameters", strings(parameters))])
+}
+
+fn plain() -> Tag {
+    return compound([])
+}
+
+/// A chat type shown in chat with `chat`'s decoration, and narrated as a player's chat line.
+fn chat_kind(chat: own Tag, narrated: str) -> Tag {
+    let narration = compound([("priority", s("chat")), ("decoration", decoration(narrated, plain(), ["sender", "content"]))])
+    return compound([("chat", compound([("decoration", chat)])), ("narration", narration)])
+}
+
+fn entry(name: str, id: i32, element: own Tag) -> Tag {
+    return compound([("name", s(name)), ("id", Tag.Int(id)), ("element", element)])
+}
+
+/// 1.19's `chat_type` registry, as a vanilla 1.19 server sends it in the `login` codec (the
+/// 1.19 capture): eight types, with `system`, `game_info` and `tellraw_command`, which
+/// `system_chat` names, and no outgoing `/msg` types. 1.19.1 rebuilt the registry (seven types,
+/// another element form), so a 1.19 client can't read 1.19.2's.
+pub fn chat_types_759() -> Tag {
+    let gray = compound([("color", s("gray")), ("italic", Tag.Byte(1i8))])
+    let entries: List<Tag> = [
+        entry("minecraft:chat", CHAT, chat_kind(decoration("chat.type.text", plain(), ["sender", "content"]), "chat.type.text.narrate")),
+        entry("minecraft:system", SYSTEM, compound([("chat", plain()), ("narration", compound([("priority", s("system"))]))])),
+        entry("minecraft:game_info", GAME_INFO, compound([("overlay", plain())])),
+        entry("minecraft:say_command", SAY_COMMAND, chat_kind(decoration("chat.type.announcement", plain(), ["sender", "content"]), "chat.type.text.narrate")),
+        entry("minecraft:msg_command", MSG_COMMAND, chat_kind(decoration("commands.message.display.incoming", gray, ["sender", "content"]), "chat.type.text.narrate")),
+        entry("minecraft:team_msg_command", TEAM_MSG_COMMAND, chat_kind(decoration("chat.type.team.text", plain(), ["team_name", "sender", "content"]), "chat.type.text.narrate")),
+        entry("minecraft:emote_command", EMOTE_COMMAND, chat_kind(decoration("chat.type.emote", plain(), ["sender", "content"]), "chat.type.emote")),
+        entry("minecraft:tellraw_command", TELLRAW_COMMAND, compound([("chat", plain()), ("narration", compound([("priority", s("chat"))]))])),
+    ]
+    return compound([("type", s("minecraft:chat_type")), ("value", Tag.List(entries))])
+}
+
+/// How a 1.19.2 chat type reaches a 1.19 client.
+pub enum Shown {
+    /// As a 1.19 `player_chat` of this type.
+    Player(i32)
+    /// As a 1.19 `system_chat`, decorated by the step with this translation key and the
+    /// parameters it names, as 1.19's decoration of the same message (vanilla 1.19 told the sender
+    /// of a `/msg` with a system message).
+    Outgoing(str, bool)
+}
+
+/// The 1.19 form of the 1.19.2 chat type `name`. The incoming `/msg` and team message types are
+/// 1.19's `msg_command` and `team_msg_command`; the outgoing ones have no 1.19 type and become
+/// system messages (`commands.message.display.outgoing` with the target and the content, gray
+/// and italic; `chat.type.team.sent` with the team, the sender and the content). A type 1.19
+/// doesn't know is shown as plain chat.
+pub fn shown(name: String) -> Shown {
+    if name == "minecraft:say_command" {
+        return Shown.Player(SAY_COMMAND)
+    }
+    if name == "minecraft:msg_command_incoming" {
+        return Shown.Player(MSG_COMMAND)
+    }
+    if name == "minecraft:team_msg_command_incoming" {
+        return Shown.Player(TEAM_MSG_COMMAND)
+    }
+    if name == "minecraft:emote_command" {
+        return Shown.Player(EMOTE_COMMAND)
+    }
+    if name == "minecraft:msg_command_outgoing" {
+        return Shown.Outgoing("commands.message.display.outgoing", false)
+    }
+    if name == "minecraft:team_msg_command_outgoing" {
+        return Shown.Outgoing("chat.type.team.sent", true)
+    }
+    return Shown.Player(CHAT)
+}
+
+@test
+fn game_events_after_the_jukebox_move_down() {
+    assert(old_game_event(29) == some(29))
+    assert(old_game_event(30) == none and old_game_event(31) == none)
+    assert(old_game_event(32) == some(30) and old_game_event(45) == some(43))
+}
+
+@test
+fn the_old_registry_has_eight_types() {
+    let reg = chat_types_759()
+    let Tag.List(items) = reg.get(String("value")) ?? Tag.End else {
+        panic("no list")
+    }
+    assert(items.len() == 8usize)
+    assert((items[4].get(String("name")) ?? Tag.End).as_str() == some(String("minecraft:msg_command")))
+}
+
+@test
+fn outgoing_messages_become_system_messages() {
+    assert(shown(String("minecraft:msg_command_incoming")) == Shown.Player(MSG_COMMAND))
+    assert(shown(String("minecraft:team_msg_command_outgoing")) == Shown.Outgoing("chat.type.team.sent", true))
+    assert(shown(String("example:custom")) == Shown.Player(CHAT))
+}

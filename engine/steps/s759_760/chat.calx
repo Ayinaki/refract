@@ -1,0 +1,272 @@
+/// Chat and the player list of step s759_760, going down: a 1.19.2 (760) server, a 1.19 (759)
+/// client. `docs/steps/notes/s759_760.md` ("Chat signing: the choice") has the choice and its
+/// cost; in short, nothing signed crosses this step, as at `s760_761`:
+///
+/// - 1.19.1 chains each signature to the sender's previous one and to the messages it saw; 1.19
+///   signs a message alone. No signature of one checks in the other, and the proxy has no key.
+/// - The 1.19 client gets every `player_chat` with an empty signature, as a vanilla 1.19 offline
+///   server sends it (1.19 capture), and player list entries without profile keys, so it has
+///   nothing to check a signature against. 1.19 has no `enforcesSecureChat` to tell it.
+/// - The 1.19.2 server gets each message with an empty signature, no previous messages and no
+///   rejected one: Calcite offline doesn't enforce secure chat (see `s760_761`).
+module steps.s759_760.chat
+
+import std.json.{Json, parse}
+import step.{Ctx, Handler}
+import steps.s759_760.store.{GAME_INFO, SYSTEM, Shown, Store, TEAM_MSG_COMMAND, shown}
+import wire.{MAX_STRING, Writer}
+
+const MAX_LIST: usize = 1048576
+
+/// The longest JSON text a component may be (`FriendlyByteBuf.writeComponent`).
+const MAX_JSON: i32 = 262144
+
+/// The longest signature or key the step reads (1.19.2 jar: `ProfilePublicKey.Data`, 512 for a
+/// key and 4096 for its signature; a message signature is 256 bytes).
+const MAX_KEY: usize = 4096
+
+/// 1.19.2's `filterType`s (`FilterMask.Type`): pass through, fully filtered, partly filtered
+/// (with a bit set of longs).
+const FULLY_FILTERED: i32 = 1
+const PARTLY_FILTERED: i32 = 2
+
+/// `add_player`, the only `player_info` action with a profile key.
+const ACTION_ADD: i32 = 0
+
+/// A JSON text component of plain text.
+pub fn text_json(text: String) -> String {
+    var m = LinkedMap<String, Json>()
+    m.insert(String("text"), Json.Str(text.copy()))
+    return "{Json.Object(m)}"
+}
+
+/// The JSON text `json` as a tree; a text that isn't JSON is taken as plain text.
+fn tree(json: String) -> Json {
+    match parse(json.copy()) {
+        ok(t) => return t,
+        err(_) => return Json.Str(json.copy()),
+    }
+}
+
+/// `player_chat`: 1.19.2's message (a chain link) becomes 1.19's, unsigned. The signed content
+/// is the decorated message where the server sent one, else the plain text; the unsigned
+/// content stays; the sender's name is the network name; the type is 1.19's of the same name
+/// (`Store.chat_types`, `shown`); an outgoing `/msg` or team message, which 1.19 has no type
+/// for, becomes a system message decorated as 1.19.2's decoration of it. A message filtered
+/// whole for this player is left out; one filtered in part is shown whole (1.19 has no mask).
+pub struct PlayerChat {}
+
+impl Handler<Store> for PlayerChat {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        if try ctx.r.present() {
+            _ = try ctx.r.byte_array(MAX_KEY)
+        }
+        let sender = try ctx.r.bytes(16usize)
+        _ = try ctx.r.byte_array(MAX_KEY)
+        let plain = try ctx.r.string(256)
+        var formatted: String? = none
+        if try ctx.r.present() {
+            formatted = some(try ctx.r.string(MAX_JSON))
+        }
+        let time_and_salt = try ctx.r.bytes(16usize)
+        let seen = try ctx.r.count(MAX_LIST)
+        for _ in 0usize..seen {
+            try ctx.r.skip(16usize)
+            _ = try ctx.r.byte_array(MAX_KEY)
+        }
+        var unsigned: String? = none
+        if try ctx.r.present() {
+            unsigned = some(try ctx.r.string(MAX_JSON))
+        }
+        let filter = try ctx.r.varint()
+        if filter == PARTLY_FILTERED {
+            let longs = try ctx.r.count(MAX_LIST)
+            try ctx.r.skip(longs * 8usize)
+        }
+        let kind = try ctx.r.varint()
+        let name = try ctx.r.string(MAX_JSON)
+        var target: String? = none
+        if try ctx.r.present() {
+            target = some(try ctx.r.string(MAX_JSON))
+        }
+        if filter == FULLY_FILTERED {
+            return
+        }
+        let content = formatted ?? text_json(plain)
+        var type_name = String("")
+        if let n = ctx.store.chat_types.find(kind) {
+            type_name = n.copy()
+        }
+        match shown(type_name) {
+            Shown.Player(old) => {
+                var w = Writer.new()
+                w.string(content, MAX_JSON)
+                match unsigned {
+                    some(u) => {
+                        w.present(true)
+                        w.string(u, MAX_JSON)
+                    },
+                    none => w.present(false),
+                }
+                w.varint(old)
+                w.raw(sender)
+                w.string(name, MAX_JSON)
+                match target {
+                    some(team) if old == TEAM_MSG_COMMAND => {
+                        w.present(true)
+                        w.string(team, MAX_JSON)
+                    },
+                    _ => w.present(false),
+                }
+                w.raw(time_and_salt)
+                // No signature.
+                w.varint(0)
+                ctx.to_client("player_chat", w)
+            },
+            Shown.Outgoing(key, team) => {
+                // What 1.19.2 shows its own player: the unsigned content where there is one.
+                let body = unsigned ?? content
+                let to = target ?? text_json(String(""))
+                var with = List<Json>()
+                with.push(tree(to))
+                if team {
+                    with.push(tree(name))
+                }
+                with.push(tree(body))
+                var m = LinkedMap<String, Json>()
+                m.insert(String("translate"), Json.Str(String(key)))
+                m.insert(String("with"), Json.Array(with))
+                if not team {
+                    m.insert(String("color"), Json.Str(String("gray")))
+                    m.insert(String("italic"), Json.Bool(true))
+                }
+                var w = Writer.new()
+                w.string("{Json.Object(m)}", MAX_JSON)
+                w.varint(SYSTEM)
+                ctx.to_client("system_chat", w)
+            },
+        }
+    }
+}
+
+/// `system_chat`: 1.19.2's action bar flag becomes the chat type 1.19 names it by, `game_info`
+/// for the action bar and `system` for chat (the registry the step writes, `chat_types_759`).
+pub struct SystemChat {}
+
+impl Handler<Store> for SystemChat {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.string(try ctx.r.string(MAX_JSON), MAX_JSON)
+        ctx.w.varint(if try ctx.r.bool() { GAME_INFO } else { SYSTEM })
+    }
+}
+
+/// `server_data`: 1.19 has no `enforcesSecureChat`.
+pub struct ServerData {}
+
+impl Handler<Store> for ServerData {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        for _ in 0..2 {
+            let has = try ctx.r.present()
+            ctx.w.present(has)
+            if has {
+                ctx.w.string(try ctx.r.string(MAX_JSON), MAX_JSON)
+            }
+        }
+        ctx.w.bool(try ctx.r.bool())
+        _ = try ctx.r.bool()
+    }
+}
+
+/// `player_info`: the same in both, but an added player goes without a profile key, so the 1.19
+/// client has no key to check the unsigned messages against (the module's comment).
+pub struct PlayerInfo {}
+
+impl Handler<Store> for PlayerInfo {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let action = try ctx.r.varint()
+        ctx.w.varint(action)
+        if action != ACTION_ADD {
+            ctx.r.copy_rest_to(mut ctx.w)
+            return
+        }
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try ctx.r.copy_to(mut ctx.w, 16usize)
+            ctx.w.string(try ctx.r.string(16), 16)
+            let properties = try ctx.r.count(MAX_LIST)
+            ctx.w.varint(i32.wrap(properties))
+            for _ in 0usize..properties {
+                ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                let signed = try ctx.r.present()
+                ctx.w.present(signed)
+                if signed {
+                    ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                }
+            }
+            // Game mode, latency.
+            ctx.w.varint(try ctx.r.varint())
+            ctx.w.varint(try ctx.r.varint())
+            let named = try ctx.r.present()
+            ctx.w.present(named)
+            if named {
+                ctx.w.string(try ctx.r.string(MAX_JSON), MAX_JSON)
+            }
+            if try ctx.r.present() {
+                // Expiry, key, Mojang's signature over it.
+                try ctx.r.skip(8usize)
+                _ = try ctx.r.byte_array(MAX_KEY)
+                _ = try ctx.r.byte_array(MAX_KEY)
+            }
+            ctx.w.present(false)
+        }
+    }
+}
+
+/// `chat_message`, serverbound: 1.19.2 adds the messages the client saw last and the last one it
+/// rejected. The message goes unsigned, with neither: the proxy forwarded no signed message.
+pub struct ChatMessage {}
+
+impl Handler<Store> for ChatMessage {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.string(try ctx.r.string(256), 256)
+        // Timestamp, salt.
+        try ctx.r.copy_to(mut ctx.w, 16usize)
+        _ = try ctx.r.byte_array(MAX_KEY)
+        _ = try ctx.r.bool()
+        ctx.w.varint(0)
+        ctx.w.bool(false)
+        unsigned_tail(mut ctx.w)
+    }
+}
+
+/// `chat_command`, serverbound: as `chat_message`, the argument signatures going too.
+pub struct ChatCommand {}
+
+impl Handler<Store> for ChatCommand {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.string(try ctx.r.string(256), 256)
+        try ctx.r.copy_to(mut ctx.w, 16usize)
+        let n = try ctx.r.count(MAX_LIST)
+        for _ in 0usize..n {
+            _ = try ctx.r.string(MAX_STRING)
+            _ = try ctx.r.byte_array(MAX_KEY)
+        }
+        _ = try ctx.r.bool()
+        ctx.w.varint(0)
+        ctx.w.bool(false)
+        unsigned_tail(mut ctx.w)
+    }
+}
+
+/// No previous messages, no rejected message.
+fn unsigned_tail(w: mut Writer) {
+    w.varint(0)
+    w.present(false)
+}
+
+@test
+fn plain_text_becomes_a_text_component() {
+    assert(text_json(String("hi \"you\"")) == "\{\"text\":\"hi \\\"you\\\"\"\}")
+}

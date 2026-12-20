@@ -1,19 +1,43 @@
-/// The step between protocol 759 (1.19) and protocol 760 (1.19.2).
+/// Step s759_760: 1.19 (protocol 759) and 1.19.2 (protocol 760), down only: a 1.19 client on a
+/// 1.19.2 server. `docs/steps/notes/s759_760.md` has the facts and their sources, and lists
+/// what this step doesn't handle yet.
 ///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// 1.19.1 changed chat and nothing else on the wire but the game event registry (both jars):
+/// chat crosses unsigned both ways (`chat` has the choice and its cost), the `login` codec gets
+/// 1.19's chat types, and the game event tags lose the two jukebox events. Every other packet
+/// only moves to its 1.19 ID.
 module steps.s759_760.entry
 
-import step.{Step}
+import state.{Bound, Dir, State}
+import step.{Step, Table}
+import steps.s759_760.chat.{ChatCommand, ChatMessage, PlayerChat, PlayerInfo, ServerData, SystemChat}
+import steps.s759_760.clientbound.{Login, UpdateTags}
+import steps.s759_760.serverbound.{LoginStart}
+import steps.s759_760.store.{Store, new_store}
 
 pub fn step() -> Step {
-    return Step.stub(759, 760)
-}
+    var t = Table<Store>.new(759, 760)
+    let down = Dir.Down
+    let play = State.Play
+    let cb = Bound.Clientbound
+    let sb = Bound.Serverbound
 
-@test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 759 and made.hi == 760)
+    // Login, for a host that feeds it through the engine.
+    t.rewrite<LoginStart>(down, State.Login, sb, "login_start")
+
+    // Clientbound play.
+    t.rewrite<Login>(down, play, cb, "login")
+    t.custom<PlayerChat>(down, play, cb, "player_chat")
+    t.rewrite<SystemChat>(down, play, cb, "system_chat")
+    t.rewrite<ServerData>(down, play, cb, "server_data")
+    t.rewrite<PlayerInfo>(down, play, cb, "player_info")
+    t.rewrite<UpdateTags>(down, play, cb, "tags")
+    t.discard(down, play, cb, "message_header")
+    t.discard(down, play, cb, "hide_message")
+    t.discard(down, play, cb, "chat_suggestions")
+
+    // Serverbound play.
+    t.rewrite<ChatMessage>(down, play, sb, "chat_message")
+    t.rewrite<ChatCommand>(down, play, sb, "chat_command")
+    return t.build(new_store)
 }
