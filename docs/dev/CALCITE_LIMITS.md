@@ -3,14 +3,21 @@
 Checked against Calcite `main` at commit `29d55d1` (2026-12-19), protocol 779, Minecraft 26.4.1.
 Sources: `docs/plugins/raw-packets.md`, `src/plugin/net_hooks.calx` (`interceptable`,
 `intercept_next`, `sendable`, `out_denied`, `out_observed`, `out_rule`), `src/server/network.calx`
-(`handshake`, `intention`, `begin_login`, `hello`) and `src/protocol/login.calx`.
+(`handshake`, `intention`, `begin_login`, `hello`), `src/protocol/login.calx`,
+`src/auth/session.calx`, `src/plugin/loader.calx` and `src/plugin/native.calx`.
+
+Rechecked for the plugin (`plugin/`) against the same commit, and against the server binary in
+`$REF/calcite-server/` with the plugin loaded (`plugin/check.mjs`). The table and the
+observe-only list hold. What changed in this file: the plugin needs offline mode or Velocity
+forwarding (below), the status response can be changed per connection, a plugin keeps no state
+between calls in the net scope, and how a plugin gets loaded.
 
 ## Summary
 
 | Part of the protocol | What a plugin can do | What that means for translation |
 |---|---|---|
 | Handshake | Read and replace the body (`handshake_read`, `handshake_replace`) | A client that announces another protocol version can be let past `begin_login`'s version check by rewriting the version to the server's. |
-| Status | Intercept and replace `status_response` | The server list can show the versions Refract accepts. |
+| Status | Intercept and replace `status_response`, and turn the interception on for one connection from its handshake call (`packet_intercept_for`) | The server list can show the versions Refract accepts, with a different answer per client version. The `status_ping` event can't change the protocol number. |
 | Login | Nothing. `packet_intercept` and `packet_send` return `unsupported` in login | The client's login must already be wire-compatible with the server's. |
 | Serverbound configuration and play | Intercept by the packet's ID **in the server's version**. Replace the body only with one that reads as the **same** packet type. Cancel. No call injects a serverbound packet | A client whose packet IDs differ from the server's cannot be remapped. |
 | Clientbound configuration and play | Replace or cancel most packets, send new ones with `packet_send` | Most clientbound translation is possible. |
@@ -29,18 +36,69 @@ Sources: `docs/plugins/raw-packets.md`, `src/plugin/net_hooks.calx` (`intercepta
 | `login_finished` | profile, session ID | profile plus an options byte (deferred compression) |
 
 So a client older than 26.4 cannot get through login on Calcite, in online or offline mode,
-whatever a plugin does. As a plugin, Refract can reach 26.4 (778) and 26.4.1 (779) today.
+whatever a plugin does. As a plugin, Refract can reach 26.4 (778) and 26.4.1 (779) today, but
+only with `online-mode=false` or behind a Velocity proxy (`velocity-forwarding`):
+
+- In online mode, Calcite derives the session keys from its own `PROTOCOL_VERSION`
+  (`SessionKeys.derive(PROTOCOL_VERSION, ...)` in `src/server/network.calx`), which binds the
+  version into the HKDF info and the integrity digest. A 26.4 client derives them from 778, so
+  the two sides end up with different keys even after the plugin rewrites the handshake, and the
+  login fails. The plugin can't reach login to change this. (Read from the source; no
+  online-mode login was tried.)
+- In offline mode there is no key exchange. Behind Velocity, Calcite asks the proxy who the
+  player is (`hello`, `LoginState.Forwarding`) instead of exchanging keys, and the proxy's own
+  login with the client is the encrypted one. Neither needs the version to match.
+
+Calcite's refusal of other versions (`multiplayer.disconnect.incompatible`) comes from
+`begin_login`, in login, so a plugin can't change its text. The server list is the only place a
+plugin can tell such a player which versions can join.
 
 ## What 778 to 779 changed
 
-From Calcite commit `e2ec8b6` ("Update to Minecraft 26.4.1"):
+From Calcite commit `e2ec8b6` ("Update to Minecraft 26.4.1"), re-derived for the plugin from
+`docs/steps/diff/s778_779.md` and `docs/steps/mappings/s778_779.md`:
 
-- `set_game_rule` (serverbound play): a rule entry is now a registry ID (VarInt) and its value,
-  where 778 sent the rule's identifier as a string.
-- `minecraft:mod_list` custom payload: identifier and string length limits changed.
-- Registry and data changes (data version 5136 to 5141).
+- `set_game_rule` (serverbound play) is the only packet whose layout changed: a rule entry is now
+  an ID in the built-in game rule table (VarInt) and a value of at most 64 characters, where 778
+  sent the rule's identifier and its value as strings. Calcite reads the ID against a fixed
+  table (`builtin_entries(66)`, 59 rules), not one a data pack can grow.
+- `minecraft:mod_list` custom payload: the layout is the same, but 779 caps a mod's identifier at
+  256 characters and a property's at 64, where 778 allowed 32767.
+- Every packet keeps its ID in every state and both directions
+  (`plugin/translate.calx`, `both_versions_number_their_packets_alike`), and every registry the
+  mappings cover keeps every ID. So the serverbound rule above (replace only with the same
+  packet type) costs nothing here: step s778_779 needs no new IDs.
 
-The plugin agent must re-derive this list from the diff before relying on it.
+## What a plugin has between calls
+
+- The host resets a plugin's heap after every call, so nothing a call builds outlives it.
+- `data_read` and `data_write` (and the SDK's `remember` and `recall`) are not in the net scope,
+  and `config_read` works only in region and global scope.
+- The registration slots (`std.registration`, 256 `i64`s) are written only during load and read
+  in every call. They hold the plugin's subscriptions.
+
+So a packet call can't know which connections are 26.4 clients. A packet whose two forms differ
+is told apart by its shape, and a handshake call can only act on that connection then, such as
+turning a status interception on for it.
+
+## How a plugin gets loaded
+
+- A source plugin is built `--safe-only`, with only `calcite.abi` (the SDK's glue) allowed to use
+  `unsafe` and `extern`. A library built with `--allow-unsafe` is stamped `trusted_required`, and
+  Calcite refuses it unless the operator lists it in `trusted-plugins`. So the engine and the
+  plugin are safe-only.
+- At `29d55d1`, an unlisted prebuilt native plugin loads by default (#1189,
+  "Load prebuilt plugins without a trusted-plugins entry by default"), unless the operator sets
+  `require-trusted-plugins=true`. The binary in `$REF/calcite-server/` predates that change and
+  refuses it ("opening a prebuilt native library can run code; add its ID to trusted-plugins"),
+  so `plugin/check.mjs --trusted` lists it there.
+- `raw_packets` is never granted on request: the operator grants it in
+  `plugins/capabilities.toml` (`[plugins.refract]`, `grant = ["raw_packets"]`), or lists the
+  plugin in `trusted-plugins`.
+- `plugin.toml` must list the server's protocol (`protocol = [779]`), or the raw packet calls
+  fail with `unsupported`. Calcite's `docs/plugins/raw-packets.md` still says "Calcite speaks
+  protocol 778" and shows `protocol = [778]`; the source has `PROTOCOL_VERSION = 779`, and a
+  plugin listing only 778 is refused.
 
 ## What a full in-process translator would need from Calcite
 

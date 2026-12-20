@@ -1,0 +1,12 @@
+[package]
+name = "refract_plugin"
+version = "0.1.0"
+description = "Refract as a Calcite plugin: 26.4 clients on a 26.4.1 Calcite server"
+# Calcite's SDK glue, the one module with `unsafe` and `extern`. Calcite's own source builds force
+# exactly this list, and nothing of Refract's is on it.
+allow_unsafe_modules = ["calcite.abi"]
+
+[dependencies]
+# Not committed: `sh plugin/get-sdk.sh` puts it here (see plugin/README.md).
+calcite = { path = "sdk" }
+refract = { path = "../engine" }

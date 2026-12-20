@@ -757,8 +757,8 @@ fn length_prefix_patched_in_place() {
 - **Forwarding a range without copying**: hand out offsets (`for i in from..p.len()`), or keep the
   whole packet and the ID separately. Section 14 measures it: the copy is cheap for packet-sized
   data, so do not contort the code for it.
-- `engine/wire.calx` copies a range with `memcpy` + `set_len` (section 12) for speed; that is the
-  one place it needs `unsafe`.
+- `xs.extend(ys[a..b])` copies a range of `Copy` elements as one block with no list made in between,
+  and is as fast as `memcpy` (section 14). `engine/wire.calx` copies ranges this way and needs no `unsafe`.
 - Binary stdin/stdout: `std.io.read(mut buf, n)` and `std.io.write(bytes)` are byte-exact on Windows
   (`0x0A 0x0D 0x1A 0x00` all survive; measured).
 
@@ -1064,11 +1064,13 @@ fn copy_range(src: List<u8>, at: usize, n: usize) -> List<u8> {
   budget) and writes `calx_plugin_info` (documented); it requires at least one `@export_c` function
   (`a plugin exports at least one function to C: mark it @export_c`, seen). A trusted plugin can opt out
   with `--allow-unsafe` (documented).
-- **Consequence for the engine**: `calx check --safe-only engine/refract.calx` **fails** today: three
-  `unsafe` blocks and one `extern` in `engine/wire.calx` (the `memcpy` copy). It passes with
-  `--allow-unsafe-module wire` (checked here). A plugin build of the engine must either bless
-  `wire` or replace the three `memcpy` blocks (`Reader.bytes`, `Writer.append_to`, and the range
-  copy near line 740) with a loop. The proxy is not safe-only either (`host.calx` reads the clock).
+- **The engine is safe-only.** `engine/wire.calx` used `memcpy` in three `unsafe` blocks until
+  the plugin work replaced them with `extend` on a slice: same speed (section 14), and
+  `calx check --safe-only engine/refract.calx` passes; CI checks it. Blessing a module with
+  `--allow-unsafe-module` does not help a Calcite plugin: Calcite's source compiler forces
+  `allow_unsafe_modules = ["calcite.abi"]`, and `--allow-unsafe` stamps `trusted_required`, which
+  Calcite refuses unless the operator lists the plugin in `trusted-plugins`
+  (`docs/dev/CALCITE_LIMITS.md`). The proxy is not safe-only (`host.calx` reads the clock).
 
 ---
 
@@ -1191,6 +1193,14 @@ the same numbers):
   so **do not contort code to avoid a slice copy of packet size**; measure first. The reused buffer
   is the one clear win.
 - `Instant.now()` needs `unsafe`, so a benchmark is a `main`, not a plugin.
+- **`memcpy` buys nothing over `extend` on a slice.** `engine/wire.calx` before and after it dropped
+  `memcpy`, release, 835 packets of the 26.4.1 capture (160 KB) 2,000 times, three runs each:
+  `Reader.bytes` 33/33/33 ms with `memcpy`, 30/32/30 ms with `out = data[a..b]`; `copy_rest_to`
+  19/22/19 against 19/21/19; `append_to` 19/19/19 against 19/20/19; 8-byte `copy_to` calls
+  128/129/123 against 130/118/118.
+- A `--release` build of a `main` in a package **outside the repository** that depends on `engine`
+  by an absolute `path` failed to link (`ld.lld: error: undefined symbol: wire__Writer__new`); the
+  debug build of the same file linked. Put a benchmark inside a copy of the package instead.
 
 ---
 
@@ -1313,7 +1323,7 @@ Name files by a path with a folder in it (CI runs from the repository root). No 
 | `fn(..) ! E` in a `pub` signature | not allowed (`Result isn't pub`) |
 | constant data | `embed("f.bin")` into `[u8; size]`; never a statement per element |
 | scratch memory | `Arena`, `a.list<T>()`, `a.reset()` |
-| plugin-safe code | no `unsafe`, `extern`, clock, thread; engine/wire.calx needs `--allow-unsafe-module wire` |
+| plugin-safe code | no `unsafe`, `extern`, clock, thread; copy ranges with `xs.extend(ys[a..b])` |
 | custom attribute | `@attribute pub fn x(decl: StructDecl) -> Generated ! String` |
 | read a file | relative to the *current folder*; `embed` is relative to the *module* |
 | big-endian | `u32_be(data, at)`, `put_u32_be(mut out, v)`, `set_u32_be(mut out, at, v)` |

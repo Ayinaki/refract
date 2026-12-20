@@ -1,0 +1,213 @@
+// Checks the packed plugin against a real Calcite server, with and without it installed:
+//
+// - the plugin loads and logs its line;
+// - by hand: a status request and a login start as 26.4 (778), 26.4.1 (779) and 26.3 (777);
+// - with --bot: Calcite's own protocol bot (src/rig/session.calx, MIT), built from $REF/calcite
+//   with its protocol set to 778 and its `set_game_rule` written as 26.4 writes it, runs the
+//   `join` and `rule-quoted` scenarios. This is the closest thing to a 26.4 client the harness
+//   has: mineflayer stops at 26.1, and no vanilla 26.4 client runs here.
+//
+//   node plugin/check.mjs [--bundle build/plugin/refract.calcite] [--trusted] [--bot]
+//
+// Run `npm ci` in tests/harness first, and set REF (AGENT_GUIDE.md). --trusted lists the plugin
+// in `trusted-plugins`, which Calcite builds before #1189 need for any prebuilt native plugin.
+// Every server and bot it starts is stopped before it exits. Exits 0 only if every check passed.
+
+import fs from 'node:fs'
+import net from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { startCalcite } from '../tests/harness/lib/backend.js'
+import { parseSessionRecord, runSessionBot } from '../tests/harness/lib/capture.js'
+import { encodeVarInt, framePacket, readVarInt } from '../tests/harness/lib/framing.js'
+import { cacheRoot, refRoot } from '../tests/harness/lib/paths.js'
+import { portsFor } from '../tests/harness/lib/ports.js'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const args = process.argv.slice(2)
+const flag = (name) => args.includes(name)
+const bundle = path.resolve(args.includes('--bundle') ? args[args.indexOf('--bundle') + 1] : path.join(here, '..', 'build', 'plugin', 'refract.calcite'))
+const port = portsFor('plugin-check').backend
+const results = []
+
+function check (what, ok, detail = '') {
+  results.push(ok)
+  console.log(`${ok ? 'pass' : 'FAIL'}  ${what}${detail ? `: ${detail}` : ''}`)
+}
+
+function string (s) {
+  const b = Buffer.from(s, 'utf8')
+  return Buffer.concat([encodeVarInt(b.length), b])
+}
+
+function handshake (protocol, intention) {
+  const p = Buffer.alloc(2)
+  p.writeUInt16BE(port)
+  return framePacket(0, Buffer.concat([encodeVarInt(protocol), string('localhost'), p, encodeVarInt(intention)]))
+}
+
+/** Sends `packets` and collects packet bodies (ID first) until `want` arrive or the server closes. */
+function talk (packets, want) {
+  return new Promise((resolve) => {
+    const socket = net.connect(port, '127.0.0.1')
+    let buf = Buffer.alloc(0)
+    const got = []
+    let finished = false
+    const done = () => {
+      if (finished) return
+      finished = true
+      socket.destroy()
+      resolve(got)
+    }
+    socket.on('connect', () => { for (const p of packets) socket.write(p) })
+    socket.on('data', (d) => {
+      buf = Buffer.concat([buf, d])
+      for (;;) {
+        const len = readVarInt(buf, 0)
+        if (!len || buf.length < len.size + len.value) break
+        got.push(Buffer.from(buf.subarray(len.size, len.size + len.value)))
+        buf = buf.subarray(len.size + len.value)
+        if (got.length >= want) return done()
+      }
+    })
+    socket.on('close', done)
+    socket.on('error', done)
+    setTimeout(done, 8000)
+  })
+}
+
+/** The first string in a packet body after its ID: the status JSON, or a disconnect reason. */
+function firstString (body) {
+  const id = readVarInt(body, 0)
+  const len = readVarInt(body, id.size)
+  return body.subarray(id.size + len.size, id.size + len.size + len.value).toString('utf8')
+}
+
+/** The `version` object of the status a client of `protocol` is sent, as "name/protocol". */
+async function status (protocol) {
+  const got = await talk([handshake(protocol, 1), framePacket(0, Buffer.alloc(0))], 1)
+  if (!got[0]) return null
+  const v = JSON.parse(firstString(got[0])).version
+  return `${v?.name}/${v?.protocol}`
+}
+
+/** 'in' if login got past the version check (two login packets, no disconnect), else the reason. */
+async function login (protocol) {
+  const got = await talk([handshake(protocol, 2), framePacket(0, Buffer.concat([string(`Hand${protocol}`), Buffer.alloc(16)]))], 2)
+  if (got.length === 0) return 'nothing'
+  if (readVarInt(got[0], 0).value === 0) return firstString(got[0])
+  return got.length === 2 ? 'in' : 'cut off'
+}
+
+/** Calcite's session bot, built once from $REF/calcite and patched to speak as 26.4. */
+function bot778 () {
+  const exe = path.join(cacheRoot(), 'calcite-session-778', process.platform === 'win32' ? 'session.exe' : 'session')
+  if (fs.existsSync(exe)) return exe
+  const ref = refRoot()
+  if (!ref) throw new Error('--bot needs REF, the reference folder with the Calcite checkout')
+  const src = path.join(cacheRoot(), 'calcite-src-778')
+  fs.rmSync(src, { recursive: true, force: true })
+  fs.mkdirSync(path.join(src, 'bench'), { recursive: true })
+  fs.cpSync(path.join(ref, 'calcite', 'src'), path.join(src, 'src'), { recursive: true })
+  fs.cpSync(path.join(ref, 'calcite', 'bench', 'properties'), path.join(src, 'bench', 'properties'), { recursive: true })
+  fs.copyFileSync(path.join(ref, 'calcite', 'calx.toml'), path.join(src, 'calx.toml'))
+  patch(path.join(src, 'src', 'protocol', 'ids.calx'), 'pub const PROTOCOL_VERSION: i32 = 779', 'pub const PROTOCOL_VERSION: i32 = 778')
+  // 26.4 names a game rule by its identifier, where 26.4.1 sends its ID (docs/steps/diff/s778_779.md).
+  patch(path.join(src, 'src', 'protocol', 'play.calx'),
+    /( {4}fn write\(self, w: mut Writer\) \{\n {8}let rules = builtin_entries\(66\)\n[\s\S]*?w\.refuse\("Game rule \{self\.rule\.to_string\(\)\} isn't registered"\)\n {4}\})/,
+    '    fn write(self, w: mut Writer) {\n        w.string(self.rule.to_string(), 32767)\n        w.string(self.value, 32767)\n    }')
+  fs.mkdirSync(path.dirname(exe), { recursive: true })
+  console.log(`building Calcite's session bot as 26.4 into ${exe}`)
+  execFileSync('calx', ['build', '--release', 'src/rig/session.calx', '-o', exe], { cwd: src, stdio: 'inherit' })
+  return exe
+}
+
+function patch (file, from, to) {
+  const text = fs.readFileSync(file, 'utf8')
+  const next = text.replace(from, to)
+  if (next === text) throw new Error(`can't patch ${file}: Calcite's source has changed; update plugin/check.mjs`)
+  fs.writeFileSync(file, next)
+}
+
+/** The text of every system chat message in a session record, as the record holds it. */
+function recordText (file) {
+  if (!fs.existsSync(file)) return ''
+  return parseSessionRecord(fs.readFileSync(file))
+    .filter(e => e.state === 'play')
+    .map(e => e.payload.toString('latin1').replace(/[^\x20-\x7e]+/g, ' '))
+    .join('\n')
+}
+
+async function withServer (plugin, run) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rf-'))
+  if (plugin) {
+    fs.mkdirSync(path.join(dir, 'plugins'))
+    fs.copyFileSync(bundle, path.join(dir, 'plugins', 'refract.calcite'))
+    fs.writeFileSync(path.join(dir, 'plugins', 'capabilities.toml'), '[plugins.refract]\ngrant = ["raw_packets"]\n')
+  }
+  const lines = []
+  const server = await startCalcite({
+    port,
+    dir,
+    calciteProperties: plugin && flag('--trusted') ? { 'trusted-plugins': 'refract' } : {},
+    onLine: (l) => lines.push(l)
+  })
+  try {
+    await run(server, lines, dir)
+  } finally {
+    await server.stop()
+  }
+}
+
+async function runBot (server, lines, dir, exe, scenario) {
+  server.command('op Bot')
+  const r = await runSessionBot({ exe, port, scenario, recordFile: path.join(dir, `${scenario}.rec`), logFile: path.join(dir, `${scenario}.log`) })
+  const chunks = Number(/(\d+) chunks/.exec(r.lines.join('\n'))?.[1] ?? 0)
+  return { code: r.code, chunks, text: recordText(path.join(dir, `${scenario}.rec`)), log: lines.join('\n') }
+}
+
+if (!fs.existsSync(bundle)) throw new Error(`no bundle at ${bundle}: run plugin/build.sh first`)
+const exe = flag('--bot') ? bot778() : null
+const incompatible = 'multiplayer.disconnect.incompatible'
+
+console.log('# Calcite without the plugin')
+await withServer(false, async (server, lines, dir) => {
+  check('status as 778 is 26.4.1/779', await status(778) === '26.4.1/779')
+  const old = await login(778)
+  check('login as 778 is refused', old.includes(incompatible), old)
+  check('login as 779 gets in', await login(779) === 'in')
+  if (exe) {
+    const r = await runBot(server, lines, dir, exe, 'join')
+    check('the 26.4 bot does not join', !/Bot\[[^\]]*\] logged in/.test(lines.join('\n')) && r.text === '', `exit ${r.code}`)
+  }
+})
+
+console.log('# Calcite with the plugin')
+await withServer(true, async (server, lines, dir) => {
+  const log = lines.join('\n')
+  check('the plugin loads', /Loaded plugin refract /.test(log))
+  check('the plugin logs its line', /\[refract\] Refract lets 26\.4 clients \(protocol 778\) join as 26\.4\.1 \(779\)/.test(log))
+  check('status as 778 is 26.4.1/778', await status(778) === '26.4.1/778')
+  check('status as 779 is 26.4.1/779', await status(779) === '26.4.1/779')
+  check('status as 777 is "26.4 or 26.4.1"/779', await status(777) === '26.4 or 26.4.1/779')
+  check('login as 778 gets in', await login(778) === 'in')
+  check('login as 779 gets in', await login(779) === 'in')
+  const other = await login(777)
+  check('login as 777 is refused', other.includes(incompatible), other)
+  if (exe) {
+    const join = await runBot(server, lines, dir, exe, 'join')
+    check('the 26.4 bot joins, gets its chunks and chats', join.code === 0 && join.chunks > 0 && /Bot\[[^\]]*\] logged in/.test(join.log) && /<Bot> hello/.test(join.log), `exit ${join.code}, ${join.chunks} chunks`)
+    const rules = await runBot(server, lines, dir, exe, 'rule-quoted')
+    const set = (rule, value) => new RegExp(`with ${rule} ${value} translate commands\\.gamerule\\.set`).test(rules.text)
+    check('its set_game_rule sets keep_inventory to true', set('keep_inventory', 'true'))
+    check('then to false', set('keep_inventory', 'false'))
+    check('and max_minecart_speed to 20', set('max_minecart_speed', '20'))
+    check('the plugin logged no problem', !/\[refract\] Refract: (?!a 26\.4 client is logging in)/.test(rules.log))
+  }
+})
+
+const failed = results.filter(ok => !ok).length
+console.log(`${results.length - failed} passed, ${failed} failed`)
+process.exit(failed === 0 ? 0 : 1)

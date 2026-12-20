@@ -287,8 +287,10 @@ Configuration is one TOML file. The proxy is one binary with no runtime dependen
 
 The plugin loads in Calcite, lists the server's protocol in `plugin.toml`, needs the `raw_packets`
 capability and uses the same engine. It can only cover the versions
-[CALCITE_LIMITS.md](CALCITE_LIMITS.md) allows. It must refuse cleanly, with a message telling the
-player which versions work and that the proxy covers the rest.
+[CALCITE_LIMITS.md](CALCITE_LIMITS.md) allows: today 26.4, in offline mode or behind Velocity.
+Calcite's own login refusal of other versions can't be changed by a plugin, so the plugin tells
+those players which versions work in the server list instead. What it does and how it was
+checked is in [plugin/README.md](../../plugin/README.md).
 
 ## `xlate`: the test seam
 

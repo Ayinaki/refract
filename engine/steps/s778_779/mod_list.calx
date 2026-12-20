@@ -1,0 +1,79 @@
+/// Serverbound `custom_payload` on the `minecraft:mod_list` channel, going down (a 778 client on
+/// a 779 server).
+///
+/// The layout is the same in both versions: a VarInt count (at most 8192) of mods, each an
+/// identifier and a VarInt count (at most 32) of properties, each an identifier and a string of
+/// at most 128 characters. 779 caps a mod's identifier at 256 characters and a property's at 64,
+/// where 778 allowed 32767. A 779 server that meets a longer one fails to decode the packet and
+/// closes the connection (Calcite: `ModListPayload`, `read_identifier`), so a payload that
+/// breaks the new caps is dropped here. Every other payload, and a mod list that fits, goes on
+/// untouched.
+module steps.s778_779.mod_list
+
+import session.{Nothing}
+import step.{Ctx, Handler}
+import wire.{MAX_STRING, Reader, WireError}
+
+/// 779's cap on a mod's identifier, in UTF-16 units.
+pub const MAX_MOD_ID: usize = 256
+
+/// 779's cap on a property's identifier, in UTF-16 units.
+pub const MAX_PROPERTY_ID: usize = 64
+
+/// Whether the channel identifier `channel` is `minecraft:mod_list`, as `Identifier.parse`
+/// reads it.
+pub fn is_mod_list(channel: String) -> bool {
+    return channel == "minecraft:mod_list" or channel == ":mod_list" or channel == "mod_list"
+}
+
+/// Why the mod list in `r` (the payload after the channel) can't go to a 779 server, or none if
+/// it can. A payload that isn't a well-formed mod list at all is no business of this step: both
+/// versions refuse it alike, so it is not reported here.
+pub fn too_long_for_779(r: mut Reader) -> String? {
+    match first_overlong(mut r) {
+        ok(why) => return why,
+        err(_) => return none,
+    }
+}
+
+fn first_overlong(r: mut Reader) -> String? ! WireError {
+    let mods = try r.count(8192usize)
+    for _ in 0usize..mods {
+        let id = try r.string(MAX_STRING)
+        if id.utf16_len() > MAX_MOD_ID {
+            return some("mod_list: mod identifier of {id.utf16_len()} characters, over 26.4.1's {MAX_MOD_ID}")
+        }
+        let properties = try r.count(32usize)
+        for _ in 0usize..properties {
+            let key = try r.string(MAX_STRING)
+            if key.utf16_len() > MAX_PROPERTY_ID {
+                return some("mod_list: property identifier of {key.utf16_len()} characters, over 26.4.1's {MAX_PROPERTY_ID}")
+            }
+            _ = try r.string(128)
+        }
+    }
+    return none
+}
+
+/// Passes every custom payload on untouched, except a mod list 779 would refuse, which it drops
+/// and reports.
+pub struct ModListDown {}
+
+impl Handler<Nothing> for ModListDown {
+    fn run(ctx: mut Ctx<Nothing>) ! Error {
+        let channel = try ctx.r.string(MAX_STRING)
+        if is_mod_list(channel) {
+            if let why = too_long_for_779(mut ctx.r) {
+                fail "{why}; dropped, since a 26.4.1 server would close the connection over it"
+            }
+        }
+        ctx.pass()
+    }
+}
+
+@test
+fn the_channel_is_read_as_identifier_parse_reads_it() {
+    assert(is_mod_list(String("minecraft:mod_list")))
+    assert(is_mod_list(String("mod_list")) and is_mod_list(String(":mod_list")))
+    assert(not is_mod_list(String("minecraft:brand")) and not is_mod_list(String("other:mod_list")))
+}

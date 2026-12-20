@@ -1,0 +1,152 @@
+/// Serverbound play `set_game_rule` between 26.4 (778) and 26.4.1 (779).
+///
+/// 778 names each rule by its identifier, a string such as `minecraft:keep_inventory`, with no
+/// cap on the list and 32767 characters for the value. 779 names it by its ID in the
+/// `minecraft:game_rule` registry, a VarInt, and caps the list at 256 entries and the value at
+/// 64 characters (`docs/steps/notes/s778_779.md`).
+///
+/// The registry is the same in both versions and is not synced to the client, so its IDs are
+/// fixed per version: Calcite decodes the 779 packet against its built-in table
+/// (`RuleEntry.read`, `builtin_entries`), and a datapack can't add a rule to it there. `RULES`
+/// is that table, and a test checks it against `data/supplement/pc/26.4.1/protocol.json`.
+module steps.s778_779.game_rules
+
+import step.{Ctx, Handler}
+import session.{Nothing}
+import wire.{MAX_STRING, Writer}
+
+/// `minecraft:game_rule` in 26.4 and 26.4.1, in ID order (59 entries, the same in both).
+pub const RULES: [str; 59] = [
+    "advance_time", "advance_weather", "allow_entering_nether_using_portals", "block_drops",
+    "block_explosion_drop_decay", "command_blocks_work", "command_block_output", "drowning_damage",
+    "elytra_movement_check", "ender_pearls_vanish_on_death", "entity_drops", "fall_damage",
+    "fire_damage", "fire_spread_radius_around_player", "forgive_dead_players", "freeze_damage",
+    "global_sound_events", "immediate_respawn", "keep_inventory", "lava_source_conversion",
+    "limited_crafting", "locator_bar", "log_admin_commands", "max_block_modifications",
+    "max_command_forks", "max_command_sequence_length", "max_entity_cramming", "max_minecart_speed",
+    "max_snow_accumulation_height", "mob_drops", "mob_explosion_drop_decay", "mob_griefing",
+    "natural_health_regeneration", "player_movement_check", "players_nether_portal_creative_delay",
+    "players_nether_portal_default_delay", "players_sleeping_percentage",
+    "projectiles_can_break_blocks", "pvp", "raids", "random_tick_speed", "reduced_debug_info",
+    "respawn_radius", "send_command_feedback", "show_advancement_messages", "show_death_messages",
+    "spawner_blocks_work", "spawn_mobs", "spawn_monsters", "spawn_patrols", "spawn_phantoms",
+    "spawn_wandering_traders", "spawn_wardens", "spectators_generate_chunks", "spread_vines",
+    "tnt_explodes", "tnt_explosion_drop_decay", "universal_anger", "water_source_conversion",
+]
+
+/// 779's cap on the entries of one packet (`ByteBufCodecs.list(256)`).
+pub const MAX_ENTRIES: usize = 256
+
+/// 779's cap on a rule's value, in UTF-16 units.
+pub const MAX_VALUE: i32 = 64
+
+/// The ID of the rule `identifier` names, read as vanilla's `Identifier.parse` reads it
+/// (`minecraft` where the namespace is missing or empty), or none for anything that isn't a
+/// rule of `RULES`.
+pub fn rule_id(identifier: String) -> i32? {
+    var path = identifier.copy()
+    if let c = identifier.find(":") {
+        let namespace = identifier[..c]
+        if c != 0usize and namespace != "minecraft" {
+            return none
+        }
+        path = identifier[c + 1usize..]
+    }
+    for (i, rule) in RULES.enumerate() {
+        if path == rule {
+            return some(i32.wrap(i))
+        }
+    }
+    return none
+}
+
+/// The identifier 778 sends for rule `id`, as `ResourceKey`'s stream codec writes it, or none
+/// for an ID the registry doesn't have.
+pub fn rule_identifier(id: i32) -> String? {
+    if id < 0 or id >= i32.wrap(RULES.len()) {
+        return none
+    }
+    return some("minecraft:{RULES[usize.wrap(id)]}")
+}
+
+/// Down, a 778 client on a 779 server: identifiers become IDs. An entry 779 can't carry is
+/// left out: a rule that isn't in the registry (a 26.4 server logs it as unknown and skips it),
+/// or a value over 64 characters (no rule's value is that long, so a 26.4 server could not
+/// have read it as one either). More than 256 entries go out as several packets. A list with
+/// nothing left in it is not sent.
+pub struct GameRulesDown {}
+
+impl Handler<Nothing> for GameRulesDown {
+    fn run(ctx: mut Ctx<Nothing>) ! Error {
+        // Each entry is two strings of at least one byte each, which `count` checks.
+        let left = ctx.r.left()
+        let n = try ctx.r.count(left)
+        var kept = List<(i32, String)>()
+        for _ in 0usize..n {
+            let rule = try ctx.r.string(MAX_STRING)
+            let value = try ctx.r.string(MAX_STRING)
+            let id = rule_id(rule) else continue
+            if value.utf16_len() > usize.wrap(MAX_VALUE) {
+                continue
+            }
+            kept.push((id, value))
+        }
+        if ctx.r.left() != 0usize {
+            fail "set_game_rule has {ctx.r.left()} bytes after its entries"
+        }
+        var at = 0usize
+        while at < kept.len() {
+            let end = if kept.len() - at > MAX_ENTRIES { at + MAX_ENTRIES } else { kept.len() }
+            var p = Writer.new()
+            p.count(end - at)
+            for i in at..end {
+                p.varint(kept[i].0)
+                p.string(kept[i].1, MAX_VALUE)
+            }
+            ctx.to_server("set_game_rule", p)
+            at = end
+        }
+    }
+}
+
+/// Up, a 779 client on a 778 server: IDs become identifiers. The list and the values already
+/// fit 778's limits. An ID outside the registry is left out: a 779 server fails to decode it,
+/// and 778 has no name for it.
+pub struct GameRulesUp {}
+
+impl Handler<Nothing> for GameRulesUp {
+    fn run(ctx: mut Ctx<Nothing>) ! Error {
+        let n = try ctx.r.count(MAX_ENTRIES)
+        var kept = List<(String, String)>()
+        for _ in 0usize..n {
+            let id = try ctx.r.varint()
+            let value = try ctx.r.string(MAX_VALUE)
+            let identifier = rule_identifier(id) else continue
+            kept.push((identifier, value))
+        }
+        if ctx.r.left() != 0usize {
+            fail "set_game_rule has {ctx.r.left()} bytes after its entries"
+        }
+        ctx.w.count(kept.len())
+        for (identifier, value) in kept {
+            ctx.w.string(identifier, MAX_STRING)
+            ctx.w.string(value, MAX_STRING)
+        }
+    }
+}
+
+@test
+fn identifiers_and_ids_match_both_ways() {
+    assert(rule_id("minecraft:advance_time") == some(0))
+    assert(rule_id("keep_inventory") == some(18))
+    assert(rule_id(":keep_inventory") == some(18))
+    assert(rule_id("minecraft:water_source_conversion") == some(58))
+    assert(rule_id("mymod:keep_inventory") == none)
+    assert(rule_id("minecraft:no_such_rule") == none)
+    assert(rule_identifier(18) == some(String("minecraft:keep_inventory")))
+    assert(rule_identifier(59) == none and rule_identifier(-1) == none)
+    for i in 0..59 {
+        let name = rule_identifier(i) ?? panic("no rule {i}")
+        assert(rule_id(name) == some(i), "rule {i}")
+    }
+}

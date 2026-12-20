@@ -1,0 +1,9 @@
+id = "refract"
+name = "Refract"
+version = "0.1.0"
+api_version = "1.0"
+# Raw packet calls name packets by their IDs in these protocols. 779 is Minecraft 26.4.1, the
+# protocol Calcite speaks.
+protocol = [779]
+# Never granted on request: the operator grants it in plugins/capabilities.toml (plugin/README.md).
+capabilities = ["raw_packets"]

@@ -14,8 +14,6 @@ module wire
 import std.text.mutf8
 import std.text.utf8.{decode_lossy}
 
-extern "C" fn memcpy(to: *u8, from: *const u8, n: usize) -> *u8
-
 /// Why bytes couldn't be read. Where vanilla reports the same problem, the message is its.
 pub struct WireError {
     pub message: String
@@ -414,15 +412,7 @@ impl Reader {
         if n > self.left() {
             fail bad("Not enough bytes in buffer, expected {n}, but got {self.left()}")
         }
-        var out = List<u8>()
-        if n == 0usize {
-            return out
-        }
-        out.reserve(n)
-        unsafe {
-            _ = memcpy(out.as_mut_ptr(), self.data.as_ptr().add(self.at), n)
-            out.set_len(n)
-        }
+        let out = self.data[self.at..self.at + n]
         self.at += n
         return out
     }
@@ -539,16 +529,7 @@ impl Writer {
 
     /// Adds the bytes written so far to the end of `out`.
     pub fn append_to(self, out: mut List<u8>) {
-        let n = self.data.len()
-        if n == 0usize {
-            return
-        }
-        let start = out.len()
-        out.reserve(n)
-        unsafe {
-            _ = memcpy(out.as_mut_ptr().add(start), self.data.as_ptr(), n)
-            out.set_len(start + n)
-        }
+        out.extend(self.data)
     }
 
     pub fn u8(mut self, v: u8) {
@@ -734,13 +715,7 @@ impl Writer {
         if from >= end {
             return
         }
-        let n = end - from
-        let start = self.data.len()
-        self.data.reserve(n)
-        unsafe {
-            _ = memcpy(self.data.as_mut_ptr().add(start), bytes.as_ptr().add(from), n)
-            self.data.set_len(start + n)
-        }
+        self.data.extend(bytes[from..end])
     }
 
     /// Records that a value couldn't be written. Only the first problem is kept.

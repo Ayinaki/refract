@@ -1,19 +1,43 @@
-/// The step between protocol 778 (26.4) and protocol 779 (26.4.1).
+/// The step between protocol 778 (26.4) and protocol 779 (26.4.1). It translates **both ways**:
 ///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// - **Down** (server 779, client 778): a 26.4 client on a 26.4.1 server such as Calcite. This
+///   is the direction the plugin and every older client's chain to Calcite end on.
+///   `docs/steps/notes/s778_779.md` calls it "up" in its checklists; in the contract's words
+///   (`docs/dev/ARCHITECTURE.md`, "Vocabulary") a server newer than the client is down.
+/// - **Up** (server 778, client 779): a 26.4.1 client on a 26.4 server.
+///
+/// Only serverbound packets differ; every clientbound packet is the same in both versions.
+///
+/// | Packet | Down | Up |
+/// |---|---|---|
+/// | play `set_game_rule` | identifiers to registry IDs, split past 256 (`game_rules`) | IDs to identifiers |
+/// | configuration and play `custom_payload` | a `minecraft:mod_list` over 779's caps is dropped (`mod_list`) | same |
+/// | everything else | same | same |
 module steps.s778_779.entry
 
-import step.{Step}
+import gen.packets.{packet_names}
+import session.{Nothing, nothing}
+import state.{Bound, Dir, State}
+import step.{Step, Table, expect_complete}
+import steps.s778_779.game_rules.{GameRulesDown, GameRulesUp}
+import steps.s778_779.mod_list.{ModListDown}
 
 pub fn step() -> Step {
-    return Step.stub(778, 779)
+    var t = Table<Nothing>.both_ways(778, 779)
+    t.custom<GameRulesDown>(Dir.Down, State.Play, Bound.Serverbound, "set_game_rule")
+    t.rewrite<GameRulesUp>(Dir.Up, State.Play, Bound.Serverbound, "set_game_rule")
+    t.custom<ModListDown>(Dir.Down, State.Configuration, Bound.Serverbound, "custom_payload")
+    t.custom<ModListDown>(Dir.Down, State.Play, Bound.Serverbound, "custom_payload")
+    return t.build(nothing)
 }
 
 @test
-fn joins_its_two_protocols() {
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
+}
+
+@test
+fn translates_both_ways() {
     let made = step()
-    assert(made.lo == 778 and made.hi == 779)
+    assert(made.lo == 778 and made.hi == 779 and made.both_ways and made.written)
 }

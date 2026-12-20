@@ -1,0 +1,278 @@
+/// Tests of `s778_779` through a real `Translator` whose catalog holds only this step, so IDs,
+/// states and dispatch are exactly what a host gets.
+module steps.s778_779.step_test
+
+import gen.packets.{packet_names}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import step.{Step}
+import steps.s778_779.entry.{step}
+import steps.s778_779.game_rules.{RULES}
+import std.fs.{read_text}
+import std.json.{Json, parse}
+import wire.{Reader, Writer, to_hex}
+
+fn only_this_step(lo: i32, hi: i32) -> Step? {
+    if lo == 778 and hi == 779 {
+        return some(step())
+    }
+    return none
+}
+
+fn translator(client: i32, server: i32, state: State) -> Translator {
+    var atlas = Atlas.new([778, 779], packet_names, only_this_step)
+    var t = match Translator.new(mut atlas, client, server, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(state)
+    return t
+}
+
+fn id_of(protocol: i32, state: State, bound: Bound, name: str) -> i32 {
+    for (i, n) in packet_names(protocol, state, bound).enumerate() {
+        if n == name {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no {name}")
+}
+
+/// Sends a client's packet through `t` and expects the step to have handled it.
+fn from_client(t: mut Translator, out: mut Output, protocol: i32, state: State, name: str, body: own Writer) {
+    out.clear()
+    let id = id_of(protocol, state, Bound.Serverbound, name)
+    match t.serverbound(id, body.into_bytes(), mut out) {
+        Routed.Forward(_) => panic("{name} was forwarded untouched"),
+        Routed.Translated => {},
+    }
+}
+
+fn rules_778(entries: List<(str, str)>) -> Writer {
+    var w = Writer.new()
+    w.count(entries.len())
+    for (rule, value) in entries {
+        w.string(String(rule), 32767)
+        w.string(String(value), 32767)
+    }
+    return w
+}
+
+@test
+fn down_turns_identifiers_into_registry_ids() ! Error {
+    var t = translator(778, 779, State.Play)
+    var out = Output.new()
+    from_client(mut t, mut out, 778, State.Play, "set_game_rule", rules_778([("minecraft:pvp", "true"), ("keep_inventory", "false")]))
+    assert(out.problems.is_empty() and out.to_client.is_empty())
+    assert(out.to_server.len() == 1usize)
+    assert(out.to_server[0].id == 0x3a)
+    // Calcite's own test reads [38, 4, "true"] as `minecraft:pvp` = "true" (src/test/packets.calx).
+    assert(to_hex(out.body(out.to_server[0])) == "02260474727565120566616c7365", to_hex(out.body(out.to_server[0])))
+}
+
+@test
+fn down_leaves_out_what_779_cannot_carry() ! Error {
+    var t = translator(778, 779, State.Play)
+    var out = Output.new()
+    var long = String()
+    for _ in 0..65 {
+        long.push_str("1")
+    }
+    var w = Writer.new()
+    w.count(4usize)
+    for (rule, value) in [("mymod:keep_inventory", String("true")), ("minecraft:no_such_rule", String("1")), ("minecraft:random_tick_speed", long.copy()), ("minecraft:raids", String("false"))] {
+        w.string(String(rule), 32767)
+        w.string(value, 32767)
+    }
+    from_client(mut t, mut out, 778, State.Play, "set_game_rule", w)
+    assert(out.problems.is_empty())
+    assert(out.to_server.len() == 1usize)
+    var r = Reader.new(out.body(out.to_server[0]))
+    assert((try r.varint()) == 1)
+    assert((try r.varint()) == 39)
+    assert((try r.string(64)) == "false")
+    assert(r.left() == 0usize)
+
+    // Nothing left: nothing is sent.
+    from_client(mut t, mut out, 778, State.Play, "set_game_rule", rules_778([("minecraft:nope", "1")]))
+    assert(out.to_server.is_empty() and out.problems.is_empty())
+}
+
+@test
+fn down_splits_a_list_longer_than_256() ! Error {
+    var t = translator(778, 779, State.Play)
+    var out = Output.new()
+    var w = Writer.new()
+    w.count(300usize)
+    for i in 0..300 {
+        w.string("minecraft:{RULES[usize.wrap(i % 59)]}", 32767)
+        w.string("{i}", 32767)
+    }
+    from_client(mut t, mut out, 778, State.Play, "set_game_rule", w)
+    assert(out.problems.is_empty())
+    assert(out.to_server.len() == 2usize)
+    var first = Reader.new(out.body(out.to_server[0]))
+    var second = Reader.new(out.body(out.to_server[1]))
+    assert((try first.varint()) == 256 and (try second.varint()) == 44)
+    // The order is kept: the 257th entry (index 256) leads the second packet.
+    assert((try second.varint()) == 256 % 59)
+    assert((try second.string(64)) == "256")
+}
+
+@test
+fn down_fails_a_malformed_list_and_drops_it() {
+    var t = translator(778, 779, State.Play)
+    var out = Output.new()
+    var w = Writer.new()
+    w.count(2usize)
+    w.string(String("minecraft:pvp"), 32767)
+    from_client(mut t, mut out, 778, State.Play, "set_game_rule", w)
+    assert(out.to_server.is_empty())
+    assert(out.problems.len() == 1usize)
+}
+
+@test
+fn up_turns_registry_ids_into_identifiers() ! Error {
+    var t = translator(779, 778, State.Play)
+    var out = Output.new()
+    var w = Writer.new()
+    w.count(3usize)
+    w.varint(38)
+    w.string(String("true"), 64)
+    w.varint(59)
+    w.string(String("1"), 64)
+    w.varint(0)
+    w.string(String("false"), 64)
+    from_client(mut t, mut out, 779, State.Play, "set_game_rule", w)
+    assert(out.problems.is_empty())
+    assert(out.to_server.len() == 1usize and out.to_server[0].id == 0x3a)
+    var r = Reader.new(out.body(out.to_server[0]))
+    assert((try r.varint()) == 2)
+    assert((try r.string(32767)) == "minecraft:pvp")
+    assert((try r.string(32767)) == "true")
+    assert((try r.string(32767)) == "minecraft:advance_time")
+    assert((try r.string(32767)) == "false")
+    assert(r.left() == 0usize)
+}
+
+@test
+fn up_refuses_more_than_256_entries() {
+    var t = translator(779, 778, State.Play)
+    var out = Output.new()
+    var w = Writer.new()
+    w.count(257usize)
+    for _ in 0..257 {
+        w.varint(38)
+        w.string(String("true"), 64)
+    }
+    from_client(mut t, mut out, 779, State.Play, "set_game_rule", w)
+    assert(out.to_server.is_empty() and out.problems.len() == 1usize)
+}
+
+fn mod_list(mod_id: String, key: String) -> Writer {
+    var w = Writer.new()
+    w.string(String("minecraft:mod_list"), 32767)
+    w.count(1usize)
+    w.string(mod_id, 32767)
+    w.count(1usize)
+    w.string(key, 32767)
+    w.string(String("1.0"), 128)
+    return w
+}
+
+fn repeated(n: i32) -> String {
+    var s = String()
+    for _ in 0..n {
+        s.push_str("a")
+    }
+    return s
+}
+
+@test
+fn down_passes_a_mod_list_that_fits_and_drops_one_that_does_not() {
+    for state in [State.Configuration, State.Play] {
+        var t = translator(778, 779, state)
+        var out = Output.new()
+        let fits = mod_list(repeated(256), repeated(64))
+        let bytes = fits.copy().into_bytes()
+        from_client(mut t, mut out, 778, state, "custom_payload", fits)
+        assert(out.problems.is_empty() and out.to_server.len() == 1usize)
+        assert(out.body(out.to_server[0]) == bytes)
+
+        from_client(mut t, mut out, 778, state, "custom_payload", mod_list(repeated(257), String("v")))
+        assert(out.to_server.is_empty() and out.problems.len() == 1usize)
+        assert(out.problems[0].message.contains("mod identifier of 257 characters"), out.problems[0].message)
+
+        from_client(mut t, mut out, 778, state, "custom_payload", mod_list(String("minecraft"), repeated(65)))
+        assert(out.to_server.is_empty() and out.problems.len() == 1usize)
+    }
+}
+
+@test
+fn down_passes_other_custom_payloads_untouched() {
+    var t = translator(778, 779, State.Play)
+    var out = Output.new()
+    var brand = Writer.new()
+    brand.string(String("minecraft:brand"), 32767)
+    brand.string(String("vanilla"), 32767)
+    let bytes = brand.copy().into_bytes()
+    from_client(mut t, mut out, 778, State.Play, "custom_payload", brand)
+    assert(out.problems.is_empty() and out.to_server.len() == 1usize)
+    assert(out.body(out.to_server[0]) == bytes)
+}
+
+@test
+fn the_rest_is_forwarded_untouched_both_ways() {
+    for (client, server) in [(778, 779), (779, 778)] {
+        var t = translator(client, server, State.Play)
+        var out = Output.new()
+        let keep_alive = id_of(client, State.Play, Bound.Serverbound, "keep_alive")
+        match t.serverbound(keep_alive, [1], mut out) {
+            Routed.Forward(id) => assert(id == keep_alive),
+            Routed.Translated => panic("keep_alive wasn't forwarded"),
+        }
+        let chunk = id_of(server, State.Play, Bound.Clientbound, "map_chunk")
+        match t.clientbound(chunk, [1], mut out) {
+            Routed.Forward(id) => assert(id == chunk),
+            Routed.Translated => panic("map_chunk wasn't forwarded"),
+        }
+    }
+    // Up, the 779 client's custom payloads need nothing.
+    var up = translator(779, 778, State.Play)
+    var out = Output.new()
+    let payload = id_of(779, State.Play, Bound.Serverbound, "custom_payload")
+    match up.serverbound(payload, [1], mut out) {
+        Routed.Forward(id) => assert(id == payload),
+        Routed.Translated => panic("custom_payload wasn't forwarded going up"),
+    }
+}
+
+// CI runs tests from the repository root, people often from `engine/`.
+fn supplement(path: str) -> String ! Error {
+    for prefix in ["", "../"] {
+        match read_text("{prefix}data/supplement/pc/{path}") {
+            ok(found) => {
+                if let text = found {
+                    return text
+                }
+            },
+            err(_) => {},
+        }
+    }
+    fail "data/supplement/pc/{path} not found from here"
+}
+
+@test
+fn the_rule_table_is_the_one_in_the_26_4_1_data() ! Error {
+    let text = try supplement("26.4.1/protocol.json")
+    let tree = match parse(text) {
+        ok(t) => t,
+        err(e) => fail "protocol.json: {e.message}",
+    }
+    let mappings = tree.pointer("/play/toServer/types/packet_set_game_rule/1/0/type/1/type/1/0/type/1/mappings") else fail "no game rule mapper in 26.4.1"
+    for (i, rule) in RULES.enumerate() {
+        let named = mappings.get("{i}") else fail "26.4.1 has no game rule {i}"
+        assert(named == Json.Str(String(rule)), "rule {i} is {rule} here")
+    }
+    assert(mappings.get("{RULES.len()}") == none, "26.4.1 has more than {RULES.len()} rules")
+}
