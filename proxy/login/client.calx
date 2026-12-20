@@ -17,13 +17,14 @@ module login.client
 import act.{Act}
 import config.{Config, parse_config}
 import ids.{Known, id_of}
-import login.era.{Era, HelloUuid, era_of, hello_uuid, request_has_authenticate, success_has_properties, success_has_session, success_has_strict}
+import login.era.{Era, HelloUuid, era_of, hello_uuid, request_has_authenticate, success_has_properties, success_has_session, success_has_strict, success_uuid_is_text}
 import login.rsa.{open_response, server_hash}
 import login.x25519.{Keys, SERVER_NAME, derive, iv_pair, public_der, public_from_der, server_keys}
 import profile.{Profile, Property, is_valid_name, offline_id}
 import refract.wire.{Reader, Uuid, WireError, Writer, from_hex}
 import session.{Joined, has_joined_url}
 import std.crypto.{RsaKey, X25519Key, compare_digest, random_bytes}
+import text.{json_component}
 
 /// The keys the proxy logs players in with, made once when it starts.
 pub struct ServerKeys {
@@ -78,6 +79,21 @@ fn kick(out: mut List<Act>, text: own String) {
 
 fn translated(key: str) -> String {
     return "\{\"translate\":\"{key}\"\}"
+}
+
+// A login kick in vanilla's words, by translation key where the client's language file has it
+// (minecraft-data's `language.json`: `unverified_username` and `authservers_down` from 1.12,
+// `invalid_player_data` from 1.17), else as plain text.
+fn vanilla_kick(protocol: i32, key: str) -> String {
+    let (from, plain) = match key {
+        "multiplayer.disconnect.invalid_player_data" => (755, "Invalid player data"),
+        "multiplayer.disconnect.unverified_username" => (335, "Failed to verify username"),
+        _ => (335, "Authentication servers are down, try again later"),
+    }
+    if protocol >= from {
+        return translated(key)
+    }
+    return json_component(String(plain))
 }
 
 impl ClientLogin {
@@ -137,7 +153,7 @@ impl ClientLogin {
                 HelloUuid.Present => _ = try r.uuid(),
             }
             if not is_valid_name(name) {
-                out.push(Act.KickJson(translated("multiplayer.disconnect.invalid_player_data")))
+                out.push(Act.KickJson(vanilla_kick(p, "multiplayer.disconnect.invalid_player_data")))
                 return
             }
             self.name = name.copy()
@@ -253,8 +269,8 @@ impl ClientLogin {
                     },
                 }
             },
-            Joined.No => out.push(Act.KickJson(translated("multiplayer.disconnect.unverified_username"))),
-            Joined.Unavailable => out.push(Act.KickJson(translated("multiplayer.disconnect.authservers_down"))),
+            Joined.No => out.push(Act.KickJson(vanilla_kick(self.protocol, "multiplayer.disconnect.unverified_username"))),
+            Joined.Unavailable => out.push(Act.KickJson(vanilla_kick(self.protocol, "multiplayer.disconnect.authservers_down"))),
         }
     }
 
@@ -312,9 +328,14 @@ impl ClientLogin {
     }
 }
 
-/// `success` before 1.20.2, for `protocol`: the UUID, the name and, from 1.19, the properties.
+/// `success` before 1.20.2, for `protocol`: the UUID (before 1.16 as text, hyphenated, as
+/// vanilla writes it with `UUID.toString()`), the name and, from 1.19, the properties.
 pub fn write_legacy_success(protocol: i32, profile: Profile, w: mut Writer) {
-    w.uuid(profile.id)
+    if success_uuid_is_text(protocol) {
+        w.string(profile.id.hyphenated(), 36)
+    } else {
+        w.uuid(profile.id)
+    }
     w.string(profile.name, 16)
     if success_has_properties(protocol) {
         profile.write_properties(mut w)
@@ -576,7 +597,7 @@ fn bad_names_and_unexpected_packets_are_kicked() {
     assert(out.len() == 1)
     match ClientLogin.new(760, test_config(false, -1)) {
         ok(_) => panic("a 1.19.2 login was started"),
-        err(e) => assert(e.contains("before 1.19.3"), e),
+        err(e) => assert(e.contains("1.19 to 1.19.2"), e),
     }
 }
 
@@ -665,4 +686,112 @@ fn a_legacy_login_acknowledged_is_not_a_packet() {
     out.clear()
     login.packet(3, [], keys, mut out)
     assert(out == [Act.Kick(String("Unexpected packet 3 during login"))])
+}
+
+// A 1024-bit RSA key made for these tests (PKCS#8 DER), so that real clients' encryption
+// responses can be replayed: the responses are what minecraft-protocol 1.68.0 sent, as 1.8.8 and
+// as 1.16.5, to a bare server that asked with this key and the verify token 01 02 03 04.
+const TEST_RSA_KEY: str = "30820276020100300d06092a864886f70d0101010500048202603082025c02010002818100cd7f3ffdbede9c56ca91f79064f40c7919f2d85e132f430b6eba15fd303bad2afc4badae684ab7218e7da221b96b4fcf13b0d118ae7e955fa85dcd25d97b56c303c26baf64acd69bee4467bae486daad253f52cc812904606bd83030b3ebd0289745ee7c2a1fec3024b63183cbbfd6d91266b8e585fc1486849b9a63fbebe091020301000102818020f079c869b4f32872560d71c6ccdbc6f9a2d48dd7d36692c98fe8806a1fd6b52235db442e9173635c9cc4c5551c5f7198fd69b6e41984460e0de3196310032afbbe066eb752fbd28f2c3451bfef89ea9e7a90efeb8d514708ebb3a960057a5f50f6f25b6a2b8d920cf662ed379bc6a547a5cfc55317f29cd9338642c5780ed5024100ea5f1ab5b78ff1891a8e45376ca24109a9c73fc4db3fb68f0f06071f857f3bb0489e3338482b2b0d6be4ae8997a955fc0cd5009c7a5a3139bf4d3ac51a6a130b024100e07600daed93bd94fbda819a96b054dd4d16f3cd0723a5fa3fe066fcdd72c8d83dbc88fb7e2a14b5316f9f66d43814010e8f2cdd6f073f46577d20856be79c53024015b34091dab12538009173af320bc3e1d52a71a91473cdbf6930b1b02578265aa81e9db774572ae14f401938fc25dda43cbbec1690ed90e93be136b3d142490902401c968af75748f8dd6fd25dad6dc1d99d3203595be4abe2a8e3d7d5e620e24cb855ec9c59c3b0e2604d8294ffc8c9b7aa86cb2f80a87278d9a1acfb26631ee5a7024100b0a198b64e1a8f201d7f807b8e87d00afbe5ba77beeaf4bedc09b546d4eb1827b844965ea524d96e9ddbde6d0a67c1007ff59ddfbaec2ce922e3ce3dd8805552"
+const RESPONSE_1_8_8: str = "800111a8b1dc5d8cfd2b72385c265b3de620613cf5b2dee21a33e0f09dd43a304acb98b157c91b2ef59788cc5fe29189df75996107b7cf1a7c526aa3fd42652301794cdea2a645ac2b5a8065470d23f9245a2b505e5d31fa73f3a54bcddab47a58cdfeae0a8f25827bddfae91fea34598b507ba4ac147ee4162b0f8b5abb1e45985d800154732c0f1d1e6f23efd9aa3bdd69cee1ce1dbcc638e5f1ac38cf17d34631eb2d3a3c0210fa66d4354025ecd246a4bf2cb528fdcae5013c19058e26c6a940673ac9211417a373c4057cb966337c989a8cc25dfdf1c3c84db4365e5daee98b045c8067862cf9dc25be7b60b451847ff7b8e0fa0ebeca1c0e4eae0bac6b3a557b17"
+const RESPONSE_1_16_5: str = "8001449158aeddce24ebb7f636659a70c1f2b00d047794f3ce58137b1f430c1cae1b0f68cd3a40ba7b82042cfe6c257e0501db18c7538e3217fe4b26429bae29bada2c8785f4dc16c399ea7b4c3e06323e93fc4b3c1cd11c37410b634359a52c33eff19012c870d53aea3edc6d20475a1cca9f5a0caccccb84824794aaa6b6e9ae8580011333e798c36749c1dae2c553d9c4e37dd8d77ce3d32d75847d10ba7e1daaa6130af8580dd7d91231629f67488eeb0b39aa08caebce603b928ecd39600fedef073edcd176e7efd2a96a23eb118926add2a80e75c2e8e273f5eab645ec33e9c21bfa8901ffca960e10d8fab7cc77733d6e48afbd6f453e45989966f50ea5dd7522"
+// The hello as minecraft-protocol 1.68.0 writes it for 1.8.8 to 1.18.2 (the name alone), and
+// `success` for Steve: the UUID as text before 1.16, as 16 bytes and without properties from 1.16
+// to 1.18.2.
+const HELLO_NAME_ONLY: str = "055374657665"
+const SUCCESS_1_8_8: str = "2435363237646439382d653662652d336332312d623861382d653932333434313833363431055374657665"
+const SUCCESS_1_16_5: str = "5627dd98e6be3c21b8a8e92344183641055374657665"
+
+fn test_keys() -> ServerKeys {
+    let rsa = RsaKey.from_der(from_hex(TEST_RSA_KEY)) ?? panic("the test key reads")
+    let der = rsa.public_der()
+    let x = X25519Key.generate()
+    let xder = public_der(x.public_key())
+    return ServerKeys { rsa: rsa, rsa_der: der, x25519: x, x25519_der: xder }
+}
+
+@test
+fn offline_logins_of_1_8_to_1_18_2_lay_out_success_by_version() {
+    let keys = ServerKeys.generate()
+    for (p, success) in [(47, SUCCESS_1_8_8), (340, SUCCESS_1_8_8), (578, SUCCESS_1_8_8), (735, SUCCESS_1_16_5), (754, SUCCESS_1_16_5), (758, SUCCESS_1_16_5)] {
+        var login = ClientLogin.new(p, test_config(false, 256))!
+        var out = List<Act>()
+        login.packet(0, from_hex(HELLO_NAME_ONLY), keys, mut out)
+        assert(out.len() == 1, "protocol {p}")
+        out.clear()
+        // The properties are left out before 1.19, whatever the profile has.
+        login.accepted(steve_with_skin(), none, mut out)
+        assert(out.len() == 4, "protocol {p}")
+        assert(out[0] == Act.Send(3, from_hex(COMPRESS_256)) and out[1] == Act.Compress(256))
+        assert(out[2] == Act.Send(2, from_hex(success)), "protocol {p}")
+        assert(out[3] == Act.Joined and login.done())
+    }
+}
+
+@test
+fn a_hello_with_more_than_the_name_is_read_as_its_version_writes_it() {
+    // A 1.18.2 hello is the name alone; the bytes of a 1.20.1 hello leave a UUID unread, which
+    // the machine doesn't mind, but the name is what counts.
+    let keys = ServerKeys.generate()
+    var login = ClientLogin.new(758, test_config(false, -1))!
+    var out = List<Act>()
+    login.packet(0, from_hex(HELLO_1_20_1_UUID), keys, mut out)
+    assert(login.player_name() == "Steve")
+}
+
+@test
+fn real_1_8_and_1_16_5_encryption_responses_open() {
+    let keys = test_keys()
+    for (p, response, success) in [(47, RESPONSE_1_8_8, SUCCESS_1_8_8), (754, RESPONSE_1_16_5, SUCCESS_1_16_5)] {
+        var login = ClientLogin.new(p, test_config(true, -1))!
+        var out = List<Act>()
+        login.packet(0, from_hex(HELLO_NAME_ONLY), keys, mut out)
+        let (rid, rbody) = sent(out[0])
+        assert(rid == 1)
+        var r = Reader.new(rbody)
+        // Before 1.20.5 the request is the server ID, the key and the token: nothing after.
+        assert(r.string(20)! == "" and r.byte_array(1000)! == keys.rsa_der and r.byte_array(16)!.len() == 4 and r.left() == 0)
+        // The client answered a request with this token.
+        login.token = [1, 2, 3, 4]
+        out.clear()
+        login.packet(1, from_hex(response), keys, mut out)
+        assert(out.len() == 3, "protocol {p}")
+        var sr = Reader.new(from_hex(response))
+        let secret = keys.rsa.decrypt(sr.byte_array(256)!)!
+        assert(secret.len() == 16)
+        assert(out[0] == Act.DecryptIn(secret.copy(), secret.copy()))
+        assert(out[1] == Act.EncryptOut(secret.copy(), secret.copy()))
+        match out[2] {
+            Act.CheckSession(url) => assert(url.ends_with("?username=Steve&serverId={server_hash(secret, keys.rsa_der)}"), url),
+            _ => panic("no session check"),
+        }
+        out.clear()
+        login.session(Joined.Yes(Profile.offline(String("Steve"))), mut out)
+        out.clear()
+        login.accepted(Profile.offline(String("Steve")), none, mut out)
+        assert(out == [Act.Send(2, from_hex(success)), Act.Joined], "protocol {p}")
+        // A response to another token is refused.
+        var other = ClientLogin.new(p, test_config(true, -1))!
+        out.clear()
+        other.packet(0, from_hex(HELLO_NAME_ONLY), keys, mut out)
+        out.clear()
+        other.packet(1, from_hex(response), keys, mut out)
+        assert(out == [Act.Kick(String("Encryption failed: the verify token doesn't match"))])
+    }
+}
+
+@test
+fn kicks_use_translation_keys_only_where_the_client_has_them() {
+    // 1.11.2 (316) has none of the keys, 1.12 (335) has two, 1.17 (755) all three.
+    assert(vanilla_kick(316, "multiplayer.disconnect.unverified_username") == json_component(String("Failed to verify username")))
+    assert(vanilla_kick(335, "multiplayer.disconnect.unverified_username") == translated("multiplayer.disconnect.unverified_username"))
+    assert(vanilla_kick(754, "multiplayer.disconnect.invalid_player_data") == json_component(String("Invalid player data")))
+    assert(vanilla_kick(755, "multiplayer.disconnect.invalid_player_data") == translated("multiplayer.disconnect.invalid_player_data"))
+    let keys = ServerKeys.generate()
+    var login = ClientLogin.new(47, test_config(true, -1))!
+    var out = List<Act>()
+    login.packet(0, from_hex(HELLO_NAME_ONLY), keys, mut out)
+    login.step = Step.Checking
+    out.clear()
+    login.session(Joined.Unavailable, mut out)
+    assert(out == [Act.KickJson(json_component(String("Authentication servers are down, try again later")))])
 }

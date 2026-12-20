@@ -73,7 +73,8 @@ export function loginAt ({ port, version, username = 'RefractBot', timeoutMs = 1
       if (meta.name === 'disconnect') result.kicked = data.reason
     })
     client.on('kick_disconnect', (p) => { result.kicked = p.reason })
-    client.on('error', (e) => { result.error = e.message })
+    // Once the probe is done with the client, a reset from stopping the proxy is not the login's.
+    client.on('error', (e) => { if (!finished) result.error = e.message })
     client.on('end', () => {
       result.ended = true
       finish()

@@ -160,7 +160,7 @@ fn every_era_finds_the_packets_it_uses() {
     let login = [Known.LoginDisconnect, Known.LoginSuccess, Known.SetCompression, Known.Hello, Known.PlayDisconnect]
     // From 764 the end of the backend's login and the client's configuration.
     let configuring = [Known.LoginAcknowledged, Known.ConfigDisconnect, Known.ConfigFinishClientbound, Known.ConfigFinishServerbound, Known.StartConfiguration, Known.ConfigurationAcknowledged]
-    var eras = 0
+    var eras: usize = 0
     for p in protocols() {
         let only: List<Known> = match era_of(p) {
             ok(Era.Legacy) => [Known.EncryptionRequest, Known.EncryptionResponse],
@@ -187,7 +187,9 @@ fn every_era_finds_the_packets_it_uses() {
             assert((id_of(p, k) >= 0) == (p >= 766), "protocol {p}")
         }
     }
-    assert(eras == 19)
+    // Every protocol with tables but 1.14.2 (485), which has no packet names, and 1.19 to 1.19.2
+    // (759, 760), whose logins are not done.
+    assert(eras == protocols().len() - 3 and protocols()[0] == 47, "{eras} eras")
 }
 
 @test

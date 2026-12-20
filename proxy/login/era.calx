@@ -2,13 +2,15 @@
 ///
 /// | Era | Protocols | Login |
 /// |---|---|---|
-/// | `Legacy` | 47 to 763 | RSA key exchange, AES-CFB8 keyed with the shared secret, `compress` takes effect at once, `success`, and the client is in play: there is no configuration state |
+/// | `Legacy` | 47 to 763, but 485 and, not done yet, 759 and 760 | RSA key exchange, AES-CFB8 keyed with the shared secret, `compress` takes effect at once, `success`, and the client is in play: there is no configuration state |
 /// | `Rsa` | 764 to 777 | the same exchange, then `success`, then `login_acknowledged` into configuration |
 /// | `X25519` | 778, 779 | X25519 and HKDF, `apply_options` switches encryption on, `setup_compression` takes effect after `login_acknowledged`, `login_finished` carries a session ID and options |
 ///
 /// Inside `Legacy`, minecraft-data (`login` in each version's `protocol.json`) shows these
 /// changes, and nothing else: every packet keeps its ID from 47 to 763, and `compress` is there
-/// from 47 on.
+/// from 47 on. The server jars (read with `javap`) agree for 1.8.9, 1.12.2, 1.15.2, 1.16.5,
+/// 1.19, 1.19.2, 1.19.3 and 1.20.1; minecraft-data has 1.14.2 (485) by packet ID only, so it has
+/// no era here.
 ///
 /// | From | Change |
 /// |---|---|
@@ -34,14 +36,21 @@ pub enum Era {
     X25519
 }
 
-/// The oldest protocol whose login the proxy speaks so far: 1.19.3.
-pub const OLDEST: i32 = 761
+/// The oldest protocol Refract knows: 1.8.
+pub const OLDEST: i32 = 47
 
 /// The first protocol with a configuration state: 1.20.2.
 pub const CONFIGURATION_FROM: i32 = 764
 
 /// The era of `protocol`, or why the proxy can't log its clients in.
 pub fn era_of(protocol: i32) -> Era ! String {
+    if protocol == 759 or protocol == 760 {
+        fail "logins from 1.19 to 1.19.2 are not done yet"
+    }
+    if protocol == 485 {
+        // minecraft-data has 1.14.2's packets by ID only, so neither a login nor a chain finds them.
+        fail "minecraft-data has no packet names for 1.14.2"
+    }
     if protocol >= OLDEST and protocol < CONFIGURATION_FROM {
         return Era.Legacy
     }
@@ -50,9 +59,6 @@ pub fn era_of(protocol: i32) -> Era ! String {
     }
     if protocol == 778 or protocol == 779 {
         return Era.X25519
-    }
-    if protocol >= 47 and protocol < OLDEST {
-        fail "logins from versions before 1.19.3 are not done yet"
     }
     fail "the proxy doesn't know this version"
 }
@@ -78,6 +84,11 @@ pub fn hello_uuid(protocol: i32) -> HelloUuid {
     return HelloUuid.Present
 }
 
+/// Whether `success` writes the UUID as a hyphenated string (before 1.16).
+pub fn success_uuid_is_text(protocol: i32) -> bool {
+    return protocol < 735
+}
+
 /// Whether `success` ends with the profile's properties (from 1.19).
 pub fn success_has_properties(protocol: i32) -> bool {
     return protocol >= 759
@@ -100,11 +111,12 @@ pub fn success_has_session(protocol: i32) -> bool {
 
 @test
 fn eras_split_where_the_login_changed() {
+    assert(era_of(47)! == Era.Legacy and era_of(340)! == Era.Legacy and era_of(758)! == Era.Legacy)
     assert(era_of(761)! == Era.Legacy and era_of(762)! == Era.Legacy and era_of(763)! == Era.Legacy)
     assert(era_of(764)! == Era.Rsa and era_of(775)! == Era.Rsa)
     assert(era_of(776)! == Era.Rsa and era_of(777)! == Era.Rsa)
     assert(era_of(778)! == Era.X25519 and era_of(779)! == Era.X25519)
-    for p in [5, 46, 47, 760, 780] {
+    for p in [5, 46, 485, 759, 760, 780] {
         match era_of(p) {
             ok(_) => panic("{p} has an era"),
             err(_) => {},
@@ -117,6 +129,8 @@ fn eras_split_where_the_login_changed() {
 
 @test
 fn the_legacy_layouts_change_where_minecraft_data_says() {
-    assert(success_has_properties(761) and success_has_properties(763))
+    assert(success_uuid_is_text(47) and success_uuid_is_text(578) and not success_uuid_is_text(735))
+    assert(not success_has_properties(758) and success_has_properties(761) and success_has_properties(763))
+    assert(hello_uuid(47) == HelloUuid.Absent and hello_uuid(758) == HelloUuid.Absent)
     assert(hello_uuid(763) == HelloUuid.Optional and hello_uuid(764) == HelloUuid.Present)
 }
