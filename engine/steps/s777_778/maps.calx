@@ -1,0 +1,314 @@
+/// Registry ID maps of step s777_778, for one direction between 26.3 (protocol 777) and 26.4
+/// (protocol 778).
+///
+/// Block states, blocks, items, particles and sounds come from `engine/mappings` through
+/// `types.ids.Ids`; entity types from the same data. The small built-in registries that changed
+/// are written out here from the vanilla registry reports of both versions:
+///
+/// | Registry | 26.3 → 26.4 |
+/// |---|---|
+/// | `data_component_type` | `dispense_behavior` inserted at 45 (122 → 123) |
+/// | `mob_effect` | `freezing` appended at 40 |
+/// | `potion` | `freezing` 46 and `long_freezing` 47 appended |
+/// | `menu` | `jukebox` inserted at 8 |
+/// | `fluid` | `flowing_water` and `flowing_lava` removed: 0 empty, 1 water, 2 lava |
+/// | `point_of_interest_type` | `lightning_rod` and `test_instance` swapped (19, 20) |
+///
+/// Where the mapping data has no counterpart going down it falls back (`docs/steps/mappings/
+/// s777_778.md`). Four of its fallbacks are replaced here by closer ones, because they decide
+/// how a 26.3 client draws an entity and reads its metadata: the `frostbite` entity becomes a
+/// `zombie` (it extends `Zombie`) and `ice_ball` a `snowball` (both a thrown ball with an item at
+/// metadata index 8), and their items follow (`ice_ball` → `snowball`, `frostbite_spawn_egg` →
+/// `zombie_spawn_egg`; the data gives `pig`, `stone` and `pig_spawn_egg`).
+module steps.s777_778.maps
+
+import mappings.lookup.{IdMap, Registry, load}
+import types.ids.{Ids}
+
+/// The 26.4 data component type `dispense_behavior`, which 26.3 lacks.
+pub const DISPENSE_BEHAVIOR: i32 = 45
+const COMPONENTS_777: i32 = 122
+const COMPONENTS_778: i32 = 123
+
+/// `ui.button.click`, where the mapping data sends every 26.4 sound event 26.3 lacks.
+pub const CLICK_777: i32 = 1672
+pub const CLICK_778: i32 = 1145
+/// `intentionally_empty`, a 26.3 sound event that plays nothing. 26.4 removed it: a sound that
+/// may be absent is optional there instead.
+pub const SILENT_777: i32 = 1119
+
+/// Entity types (registry reports).
+pub const FALLING_BLOCK: i32 = 52
+pub const PLAYER_778: i32 = 161
+pub const PLAYER_777: i32 = 159
+pub const ZOMBIE_778: i32 = 156
+pub const HUSK_778: i32 = 69
+pub const DROWNED_778: i32 = 39
+pub const ZOMBIFIED_PIGLIN_778: i32 = 160
+pub const ZOMBIE_VILLAGER_778: i32 = 159
+pub const FROSTBITE_778: i32 = 57
+pub const ZOMBIE_VILLAGER_777: i32 = 157
+const ICE_BALL_778: i32 = 70
+const ZOMBIE_777: i32 = 154
+const SNOWBALL_777: i32 = 123
+
+const ICE_BALL_ITEM_778: i32 = 1156
+const FROSTBITE_EGG_778: i32 = 1350
+const SNOWBALL_ITEM_777: i32 = 1132
+const ZOMBIE_EGG_777: i32 = 1333
+
+const EFFECTS_777: i32 = 40
+const SLOWNESS: i32 = 1
+const POTIONS_777: i32 = 46
+const POTION_SLOWNESS: i32 = 16
+const POTION_LONG_SLOWNESS: i32 = 17
+const MENU_JUKEBOX: i32 = 8
+const MENUS_777: i32 = 25
+
+/// The ID maps for one direction.
+pub struct Maps {
+    pub ids: Ids
+    entities: IdMap
+}
+
+impl Maps {
+    /// The maps from `from` to `to`, which are 777 and 778 in either order.
+    pub fn between(from: i32, to: i32) -> Maps ! Error {
+        if not ((from == 777 and to == 778) or (from == 778 and to == 777)) {
+            fail "step s777_778 maps only between 777 and 778, not {from} to {to}"
+        }
+        let ids = try Ids.between(from, to)
+        let entities = load().table(from, to, Registry.EntityType) else {
+            fail "no entity type map from {from} to {to}"
+        }
+        return Maps { ids: ids, entities: entities }
+    }
+
+    /// Whether these maps go from 26.4 to 26.3.
+    pub fn down(self) -> bool {
+        return self.ids.from == 778
+    }
+
+    pub fn state(self, id: i32) -> i32 ! Error {
+        return try self.ids.state(id)
+    }
+
+    pub fn block(self, id: i32) -> i32 ! Error {
+        return try self.ids.block(id)
+    }
+
+    pub fn item(self, id: i32) -> i32 ! Error {
+        if self.down() {
+            if id == ICE_BALL_ITEM_778 {
+                return SNOWBALL_ITEM_777
+            }
+            if id == FROSTBITE_EGG_778 {
+                return ZOMBIE_EGG_777
+            }
+        }
+        return try self.ids.item(id)
+    }
+
+    pub fn particle(self, id: i32) -> i32 ! Error {
+        return try self.ids.particle(id)
+    }
+
+    /// A sound event ID. Going down, one 26.3 lacks becomes `intentionally_empty`, which plays
+    /// nothing, rather than the click the mapping data gives it.
+    pub fn sound(self, id: i32) -> i32 ! Error {
+        let to = try self.ids.sound(id)
+        if self.down() and to == CLICK_777 and id != CLICK_778 {
+            return SILENT_777
+        }
+        return to
+    }
+
+    pub fn entity(self, id: i32) -> i32 ! Error {
+        if self.down() {
+            if id == FROSTBITE_778 {
+                return ZOMBIE_777
+            }
+            if id == ICE_BALL_778 {
+                return SNOWBALL_777
+            }
+        }
+        let v = self.entities.get(id) else {
+            fail "entity type {id} doesn't exist in protocol {self.ids.from}"
+        }
+        return v
+    }
+
+    /// A data component type, or none if `to` has no such type.
+    pub fn component(self, id: i32) -> i32? ! Error {
+        if self.down() {
+            if id < 0 or id >= COMPONENTS_778 {
+                fail "data component type {id} doesn't exist in protocol 778"
+            }
+            if id == DISPENSE_BEHAVIOR {
+                return none
+            }
+            return some(if id > DISPENSE_BEHAVIOR { id - 1 } else { id })
+        }
+        if id < 0 or id >= COMPONENTS_777 {
+            fail "data component type {id} doesn't exist in protocol 777"
+        }
+        return some(if id >= DISPENSE_BEHAVIOR { id + 1 } else { id })
+    }
+
+    /// A data component type of `from` in 26.4's numbering, which `items.calx` matches on.
+    pub fn canon(self, id: i32) -> i32 ! Error {
+        if self.down() {
+            if id < 0 or id >= COMPONENTS_778 {
+                fail "data component type {id} doesn't exist in protocol 778"
+            }
+            return id
+        }
+        if id < 0 or id >= COMPONENTS_777 {
+            fail "data component type {id} doesn't exist in protocol 777"
+        }
+        return if id >= DISPENSE_BEHAVIOR { id + 1 } else { id }
+    }
+
+    /// A mob effect. Going down `freezing` becomes `slowness` (inferred: the nearest effect).
+    pub fn effect(self, id: i32) -> i32 ! Error {
+        let count = if self.down() { EFFECTS_777 + 1 } else { EFFECTS_777 }
+        if id < 0 or id >= count {
+            fail "mob effect {id} doesn't exist in protocol {self.ids.from}"
+        }
+        return if id == EFFECTS_777 { SLOWNESS } else { id }
+    }
+
+    /// A potion. Going down `freezing` and `long_freezing` become `slowness` and
+    /// `long_slowness` (inferred).
+    pub fn potion(self, id: i32) -> i32 ! Error {
+        let count = if self.down() { POTIONS_777 + 2 } else { POTIONS_777 }
+        if id < 0 or id >= count {
+            fail "potion {id} doesn't exist in protocol {self.ids.from}"
+        }
+        if id == POTIONS_777 {
+            return POTION_SLOWNESS
+        }
+        if id == POTIONS_777 + 1 {
+            return POTION_LONG_SLOWNESS
+        }
+        return id
+    }
+
+    /// A menu type, or none going down for `jukebox`, which 26.3 lacks.
+    pub fn menu(self, id: i32) -> i32? ! Error {
+        let count = if self.down() { MENUS_777 + 1 } else { MENUS_777 }
+        if id < 0 or id >= count {
+            fail "menu type {id} doesn't exist in protocol {self.ids.from}"
+        }
+        if not self.down() {
+            return some(if id >= MENU_JUKEBOX { id + 1 } else { id })
+        }
+        if id == MENU_JUKEBOX {
+            return none
+        }
+        return some(if id > MENU_JUKEBOX { id - 1 } else { id })
+    }
+
+    /// The fluids one fluid ID stands for in `to`. Going down 26.4's water and lava are 26.3's
+    /// flowing and still forms; going up both forms are one fluid.
+    pub fn fluids(self, id: i32) -> List<i32> ! Error {
+        if self.down() {
+            return match id {
+                0 => [0],
+                1 => [1, 2],
+                2 => [3, 4],
+                _ => fail "fluid {id} doesn't exist in protocol 778",
+            }
+        }
+        return match id {
+            0 => [0],
+            1 | 2 => [1],
+            3 | 4 => [2],
+            _ => fail "fluid {id} doesn't exist in protocol 777",
+        }
+    }
+}
+
+/// A point of interest type, either way: `lightning_rod` and `test_instance` trade places.
+pub fn poi(id: i32) -> i32 {
+    return if id == 19 { 20 } else if id == 20 { 19 } else { id }
+}
+
+fn down() -> Maps {
+    return Maps.between(778, 777)!
+}
+
+fn up() -> Maps {
+    return Maps.between(777, 778)!
+}
+
+@test
+fn component_types_skip_dispense_behavior() ! Error {
+    let d = down()
+    assert((try d.component(44)) == some(44) and (try d.component(45)) == none and (try d.component(46)) == some(45))
+    assert((try d.component(122)) == some(121))
+    let u = up()
+    assert((try u.component(44)) == some(44) and (try u.component(45)) == some(46) and (try u.component(121)) == some(122))
+    assert((try u.canon(45)) == 46 and (try d.canon(46)) == 46)
+    if let ok(_) = d.component(123) {
+        panic("component type 123 was accepted going down")
+    }
+    if let ok(_) = u.component(122) {
+        panic("component type 122 was accepted going up")
+    }
+}
+
+@test
+fn new_entities_take_their_closest_old_form() ! Error {
+    let d = down()
+    assert((try d.entity(FROSTBITE_778)) == ZOMBIE_777 and (try d.entity(ICE_BALL_778)) == SNOWBALL_777)
+    assert((try d.entity(ZOMBIE_778)) == ZOMBIE_777 and (try d.entity(PLAYER_778)) == PLAYER_777)
+    assert((try d.entity(FALLING_BLOCK)) == FALLING_BLOCK)
+    assert((try up().entity(ZOMBIE_VILLAGER_777)) == ZOMBIE_VILLAGER_778)
+    assert((try d.item(ICE_BALL_ITEM_778)) == SNOWBALL_ITEM_777 and (try d.item(FROSTBITE_EGG_778)) == ZOMBIE_EGG_777)
+    assert((try d.item(1155)) == SNOWBALL_ITEM_777)
+}
+
+@test
+fn sounds_26_3_lacks_are_silent() ! Error {
+    let d = down()
+    assert((try d.sound(CLICK_778)) == CLICK_777)
+    // 26.4's `entity.generic.explode` is 501, 26.3's 703 (registry reports).
+    assert((try d.sound(501)) == 703)
+    var silent = 0
+    for id in 0..2049 {
+        if (try d.sound(id)) == SILENT_777 {
+            silent += 1
+        }
+    }
+    // Of the 59 sound events 26.4 added, the 13 the mapping data sends to the click
+    // (`docs/steps/mappings/s777_778.md`); the others fall back to a sound of the same kind.
+    assert(silent == 13, "{silent}")
+}
+
+@test
+fn small_registries_map_both_ways() ! Error {
+    let d = down()
+    let u = up()
+    assert((try d.effect(40)) == SLOWNESS and (try d.effect(39)) == 39)
+    if let ok(_) = u.effect(40) {
+        panic("mob effect 40 was accepted going up")
+    }
+    assert((try d.potion(46)) == 16 and (try d.potion(47)) == 17 and (try d.potion(45)) == 45)
+    assert((try d.menu(8)) == none and (try d.menu(9)) == some(8) and (try d.menu(7)) == some(7))
+    assert((try u.menu(8)) == some(9) and (try d.menu(25)) == some(24))
+    assert(poi(19) == 20 and poi(20) == 19 and poi(3) == 3)
+    assert((try d.fluids(1)) == [1, 2] and (try u.fluids(4)) == [2])
+}
+
+@test
+fn every_new_block_and_state_has_an_old_form() ! Error {
+    let d = down()
+    for id in 0..1311 {
+        _ = try d.block(id)
+    }
+    for id in 0..37840 {
+        _ = try d.state(id)
+    }
+    assert(d.ids.states.dst_len == 35723usize)
+}

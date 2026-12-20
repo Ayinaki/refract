@@ -1,0 +1,835 @@
+/// Clientbound handlers of step s777_778, going down: 26.4 (778) bodies rewritten for a 26.3
+/// (777) client. Names are minecraft-data's. `docs/steps/notes/s777_778.md` has the facts and
+/// their sources; where a layout comes from somewhere else, the handler says so.
+module steps.s777_778.clientbound
+
+import nbt.tag.{Form, copy}
+import step.{Ctx, Handler}
+import steps.s777_778.chunk.{biome_sections, sections}
+import steps.s777_778.items.{SetOf}
+import steps.s777_778.maps.{FALLING_BLOCK, Maps, PLAYER_778, SILENT_777, poi}
+import steps.s777_778.store.{Store}
+import steps.s777_778.values.{END, next, particle, recipe_display, slot_display, value}
+import types.lpvec
+import wire.{MAX_STRING, Reader, Writer}
+
+const MAX_LIST: usize = 1048576
+
+/// `level_event` types whose data is a block state: 2001 (block broken) and 3008 (brushing
+/// finished), as in 26.1 (every server call of `levelEvent` with `Block.getId`).
+const EVENT_BREAK: i32 = 2001
+const EVENT_BRUSHED: i32 = 3008
+
+/// 26.3's `explosion` particle, for an explosion whose 26.4 packet has none (registry report).
+const EXPLOSION_777: i32 = 30
+
+/// Whether `id` (of `a.ids.from`) comes back as itself through `b` after `a`: false for an ID
+/// that `a` sends to a fallback. A tag or a statistic must not claim a fallback block, item or
+/// entity is the thing it stands in for.
+pub fn round_trips(id: i32, there: i32, back: i32) -> bool {
+    return there >= 0 and back == id
+}
+
+// `CommonPlayerSpawnInfo`: 26.4 dropped `hashed_seed` after the dimension name and `is_debug`
+// after the previous game mode (jar; minecraft-data `SpawnInfo`). 26.3 gets 0 and false: the
+// seed only feeds biome colour blending, and the server's isn't known (inferred).
+fn spawn_info(r: mut Reader, w: mut Writer) ! Error {
+    w.varint(try r.varint())
+    w.string(try r.string(MAX_STRING), MAX_STRING)
+    w.i64(0)
+    w.varint(try r.varint())
+    w.varint(try r.varint())
+    w.bool(false)
+    try r.copy_to(mut w, 1usize)
+    let death = try r.present()
+    w.present(death)
+    if death {
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        try r.copy_to(mut w, 8usize)
+    }
+    w.varint(try r.varint())
+    w.varint(try r.varint())
+}
+
+/// `login`: the spawn info, and the player's entity ID kept.
+pub struct Login {}
+
+impl Handler<Store> for Login {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let me = try ctx.r.i32()
+        ctx.w.i32(me)
+        ctx.store.me = me
+        ctx.store.entities.clear()
+        ctx.store.entities.insert(me, PLAYER_778)
+        try ctx.r.copy_to(mut ctx.w, 1usize)
+        let worlds = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(worlds))
+        for _ in 0usize..worlds {
+            ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        }
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.varint(try ctx.r.varint())
+        try ctx.r.copy_to(mut ctx.w, 3usize)
+        try spawn_info(mut ctx.r, mut ctx.w)
+        // Online mode, enforces secure chat.
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+    }
+}
+
+/// `respawn`: the spawn info.
+pub struct Respawn {}
+
+impl Handler<Store> for Respawn {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try spawn_info(mut ctx.r, mut ctx.w)
+        try ctx.r.copy_to(mut ctx.w, 1usize)
+    }
+}
+
+/// `transfer` (configuration and play): 26.4 appended a map of properties for the next
+/// handshake; 26.3 has none, so they are dropped.
+pub struct Transfer {}
+
+impl Handler<Store> for Transfer {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        ctx.w.varint(try ctx.r.varint())
+        _ = ctx.r.rest()
+    }
+}
+
+/// `spawn_entity`: the entity type, remembered, and a falling block's state.
+pub struct SpawnEntity {}
+
+impl Handler<Store> for SpawnEntity {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.varint()
+        ctx.w.varint(id)
+        try ctx.r.copy_to(mut ctx.w, 16usize)
+        let kind = try ctx.r.varint()
+        ctx.w.varint(try ctx.store.down.maps.entity(kind))
+        ctx.store.entities.insert(id, kind)
+        try ctx.r.copy_to(mut ctx.w, 24usize)
+        try lpvec.copy(mut ctx.r, mut ctx.w)
+        try ctx.r.copy_to(mut ctx.w, 3usize)
+        let data = try ctx.r.varint()
+        ctx.w.varint(if kind == FALLING_BLOCK { try ctx.store.down.maps.state(data) } else { data })
+    }
+}
+
+/// `entity_destroy` (vanilla `remove_entities`): only watched, to forget the entities.
+pub struct RemoveEntities {}
+
+impl Handler<Store> for RemoveEntities {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(MAX_LIST)
+        for _ in 0usize..n {
+            _ = ctx.store.entities.remove(try ctx.r.varint())
+        }
+        ctx.pass()
+    }
+}
+
+/// `entity_metadata`: the zombie family's `frostbite_conversion` left out, IDs in values
+/// mapped.
+pub struct EntityMetadata {}
+
+impl Handler<Store> for EntityMetadata {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let entity = try ctx.r.varint()
+        ctx.w.varint(entity)
+        loop {
+            let entry = try next(mut ctx.r) else break
+            let index = ctx.store.metadata_index(entity, entry.index)
+            if index < 0 {
+                var scrap = Writer.new()
+                try value(ctx.store.down, entry.serializer, mut ctx.r, mut scrap)
+                continue
+            }
+            ctx.w.u8(u8.wrap(index))
+            ctx.w.varint(entry.serializer)
+            try value(ctx.store.down, entry.serializer, mut ctx.r, mut ctx.w)
+        }
+        ctx.w.u8(END)
+    }
+}
+
+/// `add_entity_motion` (26.4 only; minecraft-data has it unnamed in 26.3's tables): an impulse
+/// added to an entity's velocity. 26.4 sends it for the player's knockback from damage and
+/// explosions (the capture has it right after `damage_event`), where 26.3 sent the velocity
+/// with `entity_velocity` (vanilla `set_entity_motion`) or the explosion's
+/// `player_knockback`. For the player's own entity the impulse goes out as `entity_velocity`
+/// (inferred: it replaces the velocity where 26.3's server added the impulse to its own copy of
+/// it first, so a player already moving is pushed a little differently). Other entities'
+/// velocities a 26.3 client doesn't simulate from this (the server moves them), so they are
+/// dropped (inferred), as is an impulse of zero.
+pub struct AddEntityMotion {}
+
+impl Handler<Store> for AddEntityMotion {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let entity = try ctx.r.varint()
+        if entity != ctx.store.me {
+            return
+        }
+        var impulse = Writer.new()
+        try lpvec.copy(mut ctx.r, mut impulse)
+        let bytes = impulse.into_bytes()
+        if bytes.len() == 1usize and bytes[0] == 0 {
+            return
+        }
+        var out = Writer.new()
+        out.varint(entity)
+        out.raw(bytes)
+        ctx.to_client("entity_velocity", out)
+    }
+}
+
+// The movement `properties` VarInt (`on_ground | steps << 1`; jar `ClientboundMoveEntityPacket`
+// reads it with `readVarInt`, where minecraft-data has a one-byte bitfield), then 26.4's
+// `start_immediately` when there are steps, which 26.3 doesn't have (jar `VecDelta.read`).
+fn movement(r: mut Reader, w: mut Writer) ! Error {
+    w.varint(try r.varint())
+    let properties = try r.varint()
+    w.varint(properties)
+    if (properties >> 1) > 0 {
+        _ = try r.bool()
+    }
+    r.copy_rest_to(mut w)
+}
+
+/// `rel_entity_move` (vanilla `move_entity_pos`): `start_immediately` dropped.
+pub struct MoveEntityPos {}
+
+impl Handler<Store> for MoveEntityPos {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try movement(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `entity_move_look` (vanilla `move_entity_pos_rot`): the same.
+pub struct MoveEntityPosRot {}
+
+impl Handler<Store> for MoveEntityPosRot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try movement(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `sync_entity_position` (vanilla `entity_position_sync`): a stepped path loses
+/// `start_immediately`, and the head yaw after the pitch goes. A 26.3 client turns the head with
+/// `entity_head_rotation`, which the server sends as well (the capture has one after each
+/// sync it sends for a mob).
+pub struct SyncEntityPosition {}
+
+impl Handler<Store> for SyncEntityPosition {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        let kind = try ctx.r.varint()
+        ctx.w.varint(kind)
+        match kind {
+            0 => try ctx.r.copy_to(mut ctx.w, 24usize),
+            1 => {
+                let n = try ctx.r.count(MAX_LIST)
+                ctx.w.varint(i32.wrap(n))
+                for _ in 0usize..n {
+                    try ctx.r.copy_to(mut ctx.w, 24usize)
+                    ctx.w.varint(try ctx.r.varint())
+                }
+                _ = try ctx.r.bool()
+            },
+            _ => fail "unknown position path type {kind}",
+        }
+        // Yaw, pitch; head yaw dropped; on ground.
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        _ = try ctx.r.f32()
+        try ctx.r.copy_to(mut ctx.w, 1usize)
+    }
+}
+
+/// `block_change`: the block state.
+pub struct BlockChange {}
+
+impl Handler<Store> for BlockChange {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        ctx.w.varint(try ctx.store.down.maps.state(try ctx.r.varint()))
+    }
+}
+
+/// `add_transient_block`: a position and a block state.
+pub struct AddTransientBlock {}
+
+impl Handler<Store> for AddTransientBlock {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        ctx.w.varint(try ctx.store.down.maps.state(try ctx.r.varint()))
+    }
+}
+
+/// `multi_block_change` (vanilla `section_blocks_update`): each record is a block state shifted
+/// left 12 bits over the position in the section.
+pub struct MultiBlockChange {}
+
+impl Handler<Store> for MultiBlockChange {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            let record = try ctx.r.varlong()
+            let state = try ctx.store.down.maps.state(i32.wrap(record >> 12))
+            ctx.w.varlong((i64(state) << 12) | (record & 0xFFF))
+        }
+    }
+}
+
+/// `map_chunk` (vanilla `level_chunk_with_light`): the sections' block states (`chunk.calx`).
+/// Heightmaps, block entities and light are the same.
+pub struct Chunk {}
+
+impl Handler<Store> for Chunk {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        let maps = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(maps))
+        for _ in 0usize..maps {
+            ctx.w.varint(try ctx.r.varint())
+            let longs = try ctx.r.count(MAX_LIST)
+            ctx.w.varint(i32.wrap(longs))
+            try ctx.r.copy_to(mut ctx.w, longs * 8usize)
+        }
+        let size = try ctx.r.count(MAX_LIST * 8usize)
+        var data = Reader.new(try ctx.r.bytes(size))
+        var out = Writer.new()
+        try sections(ctx.store.down.maps.ids, mut data, mut out)
+        let bytes = out.into_bytes()
+        ctx.w.varint(i32.wrap(bytes.len()))
+        ctx.w.raw(bytes)
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `chunk_biomes` (vanilla `chunks_biomes`): each chunk's biome containers, a biome per block in
+/// 26.4, sampled down to 26.3's biome per 4×4×4 cell (`chunk.calx`).
+pub struct ChunkBiomes {}
+
+impl Handler<Store> for ChunkBiomes {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try ctx.r.copy_to(mut ctx.w, 8usize)
+            let size = try ctx.r.count(MAX_LIST * 8usize)
+            var data = Reader.new(try ctx.r.bytes(size))
+            var out = Writer.new()
+            try biome_sections(mut data, mut out)
+            let bytes = out.into_bytes()
+            ctx.w.varint(i32.wrap(bytes.len()))
+            ctx.w.raw(bytes)
+        }
+    }
+}
+
+/// `world_event` (vanilla `level_event`): the block state of the events that carry one.
+pub struct LevelEvent {}
+
+impl Handler<Store> for LevelEvent {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let event = try ctx.r.i32()
+        ctx.w.i32(event)
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        let data = try ctx.r.i32()
+        ctx.w.i32(if event == EVENT_BREAK or event == EVENT_BRUSHED { try ctx.store.down.maps.state(data) } else { data })
+        try ctx.r.copy_to(mut ctx.w, 1usize)
+    }
+}
+
+/// `block_action` (vanilla `block_event`): the block ID.
+pub struct BlockAction {}
+
+impl Handler<Store> for BlockAction {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 10usize)
+        ctx.w.varint(try ctx.store.down.maps.block(try ctx.r.varint()))
+    }
+}
+
+/// `world_particles` (vanilla `level_particles`): the particle, which comes first in 26.3 and
+/// 26.4.
+pub struct LevelParticles {}
+
+impl Handler<Store> for LevelParticles {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try particle(ctx.store.down, mut ctx.r, mut ctx.w)
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `explosion` (vanilla `explode`). 26.4 dropped `player_knockback` (now `add_entity_motion`)
+/// and `play_sound`, and made the particle and the sound optional (jar `ClientboundExplodePacket`).
+/// Going down the knockback is absent, a missing particle is `explosion`, and a missing sound
+/// is `intentionally_empty` with `play_sound` false.
+pub struct Explode {}
+
+impl Handler<Store> for Explode {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        // Centre, radius, block count.
+        try ctx.r.copy_to(mut ctx.w, 32usize)
+        ctx.w.present(false)
+        if try ctx.r.present() {
+            try particle(ctx.store.down, mut ctx.r, mut ctx.w)
+        } else {
+            ctx.w.varint(EXPLOSION_777)
+        }
+        let sound = try ctx.r.present()
+        if sound {
+            try ctx.store.down.sound(mut ctx.r, mut ctx.w)
+        } else {
+            ctx.w.varint(SILENT_777 + 1)
+        }
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try particle(ctx.store.down, mut ctx.r, mut ctx.w)
+            try ctx.r.copy_to(mut ctx.w, 8usize)
+            ctx.w.varint(try ctx.r.varint())
+        }
+        ctx.w.bool(sound)
+    }
+}
+
+// A sound event holder for a sound packet. False if the event is one 26.3 lacks, which would
+// be `intentionally_empty`: the packet is then dropped.
+fn played_sound(m: Maps, r: mut Reader, w: mut Writer) -> bool ! Error {
+    let v = try r.varint()
+    if v == 0 {
+        w.varint(0)
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        let ranged = try r.present()
+        w.present(ranged)
+        if ranged {
+            try r.copy_to(mut w, 4usize)
+        }
+        return true
+    }
+    let to = try m.sound(v - 1)
+    if to == SILENT_777 {
+        return false
+    }
+    w.varint(to + 1)
+    return true
+}
+
+/// `sound_effect` (vanilla `sound`): the sound event; one 26.3 lacks is dropped.
+pub struct Sound {}
+
+impl Handler<Store> for Sound {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        var out = Writer.new()
+        if not (try played_sound(ctx.store.down.maps, mut ctx.r, mut out)) {
+            return
+        }
+        ctx.r.copy_rest_to(mut out)
+        ctx.to_client("sound_effect", out)
+    }
+}
+
+/// `entity_sound_effect` (vanilla `sound_entity`): the same.
+pub struct SoundEntity {}
+
+impl Handler<Store> for SoundEntity {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        var out = Writer.new()
+        if not (try played_sound(ctx.store.down.maps, mut ctx.r, mut out)) {
+            return
+        }
+        ctx.r.copy_rest_to(mut out)
+        ctx.to_client("entity_sound_effect", out)
+    }
+}
+
+/// `window_items` (vanilla `container_set_content`).
+pub struct ContainerContent {}
+
+impl Handler<Store> for ContainerContent {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.varint(try ctx.r.varint())
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try ctx.store.down.slot(mut ctx.r, mut ctx.w)
+        }
+        try ctx.store.down.slot(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `set_slot` (vanilla `container_set_slot`).
+pub struct ContainerSetSlot {}
+
+impl Handler<Store> for ContainerSetSlot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.varint(try ctx.r.varint())
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        try ctx.store.down.slot(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `set_cursor_item`.
+pub struct SetCursorItem {}
+
+impl Handler<Store> for SetCursorItem {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.store.down.slot(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `set_player_inventory`.
+pub struct SetPlayerInventory {}
+
+impl Handler<Store> for SetPlayerInventory {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        try ctx.store.down.slot(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `entity_equipment` (vanilla `set_equipment`): slots whose byte has the top bit set while more
+/// follow.
+pub struct SetEquipment {}
+
+impl Handler<Store> for SetEquipment {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        loop {
+            let slot = try ctx.r.u8()
+            ctx.w.u8(slot)
+            try ctx.store.down.slot(mut ctx.r, mut ctx.w)
+            if (slot & 0x80) == 0 {
+                break
+            }
+        }
+    }
+}
+
+// An `ItemCost`: item, count, exact component matcher.
+fn item_cost(s: Store, r: mut Reader, w: mut Writer) ! Error {
+    w.varint(try s.down.maps.item(try r.varint()))
+    w.varint(try r.varint())
+    try s.down.exact(mut r, mut w)
+}
+
+/// `trade_list` (vanilla `merchant_offers`).
+pub struct MerchantOffers {}
+
+impl Handler<Store> for MerchantOffers {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try item_cost(ctx.store, mut ctx.r, mut ctx.w)
+            try ctx.store.down.slot(mut ctx.r, mut ctx.w)
+            let second = try ctx.r.present()
+            ctx.w.present(second)
+            if second {
+                try item_cost(ctx.store, mut ctx.r, mut ctx.w)
+            }
+            // Disabled flag, uses, max uses, experience, special price, price multiplier, demand.
+            try ctx.r.copy_to(mut ctx.w, 25usize)
+        }
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `advancements` (vanilla `update_advancements`): a display's icon is a template.
+pub struct Advancements {}
+
+impl Handler<Store> for Advancements {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 1usize)
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            let parent = try ctx.r.present()
+            ctx.w.present(parent)
+            if parent {
+                ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            }
+            let display = try ctx.r.present()
+            ctx.w.present(display)
+            if display {
+                try copy_nbt(mut ctx.r, mut ctx.w)
+                try copy_nbt(mut ctx.r, mut ctx.w)
+                try ctx.store.down.template(mut ctx.r, mut ctx.w)
+                ctx.w.varint(try ctx.r.varint())
+                let flags = try ctx.r.i32()
+                ctx.w.i32(flags)
+                if (flags & 1) != 0 {
+                    ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                }
+            }
+            let groups = try ctx.r.count(MAX_LIST)
+            ctx.w.varint(i32.wrap(groups))
+            for _ in 0usize..groups {
+                let names = try ctx.r.count(MAX_LIST)
+                ctx.w.varint(i32.wrap(names))
+                for _ in 0usize..names {
+                    ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                }
+            }
+            // The telemetry flag, then the advancement's x and y: `PositionedAdvancement` in both
+            // jars puts them after the advancement for every entry, not in its display.
+            try ctx.r.copy_to(mut ctx.w, 9usize)
+        }
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+fn copy_nbt(r: mut Reader, w: mut Writer) ! Error {
+    try copy(mut r, mut w, Form.Nameless, Form.Nameless)
+}
+
+/// `declare_recipes` (vanilla `update_recipes`): item property sets and stonecutter recipes.
+pub struct UpdateRecipes {}
+
+impl Handler<Store> for UpdateRecipes {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let sets = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(sets))
+        for _ in 0usize..sets {
+            ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            let n = try ctx.r.count(MAX_LIST)
+            ctx.w.varint(i32.wrap(n))
+            for _ in 0usize..n {
+                ctx.w.varint(try ctx.store.down.maps.item(try ctx.r.varint()))
+            }
+        }
+        let cutting = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(cutting))
+        for _ in 0usize..cutting {
+            try ctx.store.down.id_set(mut ctx.r, mut ctx.w, SetOf.Items)
+            try slot_display(ctx.store.down, mut ctx.r, mut ctx.w)
+        }
+    }
+}
+
+/// `recipe_book_add`: each entry's display and its ingredient sets.
+pub struct RecipeBookAdd {}
+
+impl Handler<Store> for RecipeBookAdd {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            ctx.w.varint(try ctx.r.varint())
+            try recipe_display(ctx.store.down, mut ctx.r, mut ctx.w)
+            // Group (optional VarInt: 0 for none, else the group plus one), category.
+            ctx.w.varint(try ctx.r.varint())
+            ctx.w.varint(try ctx.r.varint())
+            let needs = try ctx.r.present()
+            ctx.w.present(needs)
+            if needs {
+                let sets = try ctx.r.count(MAX_LIST)
+                ctx.w.varint(i32.wrap(sets))
+                for _ in 0usize..sets {
+                    try ctx.store.down.id_set(mut ctx.r, mut ctx.w, SetOf.Items)
+                }
+            }
+            try ctx.r.copy_to(mut ctx.w, 1usize)
+        }
+        try ctx.r.copy_to(mut ctx.w, 1usize)
+    }
+}
+
+/// `craft_recipe_response` (vanilla `place_ghost_recipe`).
+pub struct PlaceGhostRecipe {}
+
+impl Handler<Store> for PlaceGhostRecipe {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        try recipe_display(ctx.store.down, mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `open_window` (vanilla `open_screen`): the menu type. 26.3 has no `jukebox` menu: the client
+/// isn't told, and the server is told the menu closed, as if the player had closed it
+/// (inferred), so neither side waits on a screen the other doesn't have.
+pub struct OpenScreen {}
+
+impl Handler<Store> for OpenScreen {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = try ctx.r.varint()
+        let menu = try ctx.store.down.maps.menu(try ctx.r.varint())
+        if menu == none {
+            var close = Writer.new()
+            close.varint(window)
+            ctx.to_server("close_window", close)
+            return
+        }
+        var out = Writer.new()
+        out.varint(window)
+        out.varint(menu ?? 0)
+        ctx.r.copy_rest_to(mut out)
+        ctx.to_client("open_window", out)
+    }
+}
+
+/// `statistics` (vanilla `award_stats`): each entry's stat is a registry ID by category
+/// (`stat_type`, unchanged: 0 mined is a block; 1 crafted, 2 used, 3 broken, 4 picked up and
+/// 5 dropped an item; 6 killed and 7 killed by an entity type; 8 custom). An entry for a block,
+/// item or entity type 26.3 lacks is left out, so its count isn't shown under its fallback.
+pub struct AwardStats {}
+
+impl Handler<Store> for AwardStats {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(MAX_LIST)
+        var body = Writer.new()
+        var kept = 0
+        for _ in 0usize..n {
+            let category = try ctx.r.varint()
+            let stat = try ctx.r.varint()
+            let amount = try ctx.r.varint()
+            var to = stat
+            var keep = true
+            if category == 0 {
+                to = try ctx.store.down.maps.block(stat)
+                keep = round_trips(stat, to, try ctx.store.up.maps.block(to))
+            } else if category >= 1 and category <= 5 {
+                to = try ctx.store.down.maps.item(stat)
+                keep = round_trips(stat, to, try ctx.store.up.maps.item(to))
+            } else if category == 6 or category == 7 {
+                to = try ctx.store.down.maps.entity(stat)
+                keep = round_trips(stat, to, try ctx.store.up.maps.entity(to))
+            } else if category != 8 {
+                fail "unknown statistic category {category}"
+            }
+            if keep {
+                body.varint(category)
+                body.varint(to)
+                body.varint(amount)
+                kept += 1
+            }
+        }
+        ctx.w.varint(kept)
+        ctx.w.raw(body.into_bytes())
+    }
+}
+
+/// `entity_effect` (vanilla `update_mob_effect`): the effect.
+pub struct UpdateMobEffect {}
+
+impl Handler<Store> for UpdateMobEffect {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.varint(try ctx.store.down.maps.effect(try ctx.r.varint()))
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `remove_entity_effect` (vanilla `remove_mob_effect`): the effect.
+pub struct RemoveMobEffect {}
+
+impl Handler<Store> for RemoveMobEffect {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.varint(try ctx.store.down.maps.effect(try ctx.r.varint()))
+    }
+}
+
+// Debug subscription types (`debug_subscription` registry, unchanged).
+const DEBUG_SERVER_TICK_TIME: i32 = 0
+const DEBUG_ENTITY_PATHS: i32 = 5
+const DEBUG_BEE_HIVES: i32 = 7
+const DEBUG_POIS: i32 = 8
+
+// A debug value of subscription `kind`, at the end of its packet. False if 26.3 can't take it:
+// `entity_paths` gained a trailing `stuck_countdown` VarInt in 26.4 that can't be found from
+// the end of the packet without parsing the whole path, which only debug renderers read.
+fn debug_value(m: Maps, kind: i32, r: mut Reader, w: mut Writer) -> bool ! Error {
+    if kind == DEBUG_ENTITY_PATHS {
+        return false
+    }
+    if kind == DEBUG_BEE_HIVES {
+        // The hive's block, then the bee count, honey level and sedated flag.
+        w.varint(try m.block(try r.varint()))
+    } else if kind == DEBUG_POIS {
+        try r.copy_to(mut w, 8usize)
+        w.varint(poi(try r.varint()))
+    }
+    r.copy_rest_to(mut w)
+    return true
+}
+
+// A `DebugSubscriptionUpdate`: the type, then (except for the server tick time) an optional
+// value.
+fn debug_update(m: Maps, r: mut Reader, w: mut Writer) -> bool ! Error {
+    let kind = try r.varint()
+    w.varint(kind)
+    if kind == DEBUG_SERVER_TICK_TIME {
+        r.copy_rest_to(mut w)
+        return true
+    }
+    let has = try r.present()
+    w.present(has)
+    if not has {
+        return true
+    }
+    return try debug_value(m, kind, mut r, mut w)
+}
+
+/// `debug_block_value`, `debug_chunk_value`, `debug_entity_value`: the subject (a position, a
+/// chunk position, an entity), then an update. The POI type and the bee hive's block are
+/// mapped; an entity path is dropped.
+pub struct DebugBlockValue {}
+
+impl Handler<Store> for DebugBlockValue {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        var out = Writer.new()
+        try ctx.r.copy_to(mut out, 8usize)
+        if try debug_update(ctx.store.down.maps, mut ctx.r, mut out) {
+            ctx.to_client("debug_block_value", out)
+        }
+    }
+}
+
+pub struct DebugChunkValue {}
+
+impl Handler<Store> for DebugChunkValue {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        var out = Writer.new()
+        try ctx.r.copy_to(mut out, 8usize)
+        if try debug_update(ctx.store.down.maps, mut ctx.r, mut out) {
+            ctx.to_client("debug_chunk_value", out)
+        }
+    }
+}
+
+pub struct DebugEntityValue {}
+
+impl Handler<Store> for DebugEntityValue {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        var out = Writer.new()
+        out.varint(try ctx.r.varint())
+        if try debug_update(ctx.store.down.maps, mut ctx.r, mut out) {
+            ctx.to_client("debug_entity_value", out)
+        }
+    }
+}
+
+/// `debug_event`: a type and a value, not optional.
+pub struct DebugEvent {}
+
+impl Handler<Store> for DebugEvent {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        var out = Writer.new()
+        let kind = try ctx.r.varint()
+        out.varint(kind)
+        if try debug_value(ctx.store.down.maps, kind, mut ctx.r, mut out) {
+            ctx.to_client("debug_event", out)
+        }
+    }
+}

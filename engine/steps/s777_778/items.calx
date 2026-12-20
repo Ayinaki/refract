@@ -1,0 +1,1043 @@
+/// Item stacks and their data components as 26.3 (protocol 777) and 26.4 (protocol 778) send
+/// them, copied from one to the other with every registry ID in them mapped (`maps.calx`).
+///
+/// `types.item` holds the 1.21.11 and 26.1 forms; the component list and several bodies changed
+/// again by 26.3, so this step has its own codec. The forms (26.4 jar, and minecraft-data
+/// `SlotComponent` for 26.3 and 26.4 where the jar agrees):
+///
+/// - **Slot**: count VarInt, 0 for an empty slot; then item VarInt and a component patch.
+/// - **Template** (`ItemStackTemplate`): item VarInt, count VarInt, component patch. Particles,
+///   advancement icons, slot displays and the components `use_remainder`, `charged_projectiles`,
+///   `bundle_contents`, `container` (optional templates), `pot_decorations` (four optional
+///   templates) and `sulfur_cube_content` carry it.
+/// - **Component patch**: added count, removed count, the added components (type VarInt, body),
+///   the removed types.
+///
+/// Bodies are the same in both versions except four (jar class diff, both supplements):
+///
+/// | Component | 26.3 | 26.4 |
+/// |---|---|---|
+/// | `dispense_behavior` (45) | none | network NBT (`DataComponents`: persistent only) |
+/// | `tooltip_display` | hide bool, hidden types | `split_lines` bool first (default true) |
+/// | `consumable.sound` | a sound holder | an optional sound holder |
+/// | `equippable.sound`, `equippable.shearing_sound` | a sound holder | optional |
+///
+/// Going down `dispense_behavior` is left out of the patch, `split_lines` is dropped, and an
+/// absent sound becomes `intentionally_empty`, the 26.3 sound that plays nothing. Going up
+/// `split_lines` is true, as 26.4's default, and `intentionally_empty` becomes absent.
+///
+/// Where minecraft-data's 26.4 types disagree with the 26.4 jar, the jar wins: `damage_resistant`
+/// and `blocks_attacks.bypassed_by` are holder sets (not strings), `chicken/variant`,
+/// `chicken/sound_variant` and `zombie_nautilus/variant` are plain registry IDs (not holders), a
+/// painting's inline width and height are VarInts, and partial component matchers are (bool,
+/// VarInt, NBT) entries.
+///
+/// A body is read whole even when it is dropped, because nothing in the patch says how long it
+/// is.
+module steps.s777_778.items
+
+import nbt.tag.{Form, copy}
+import steps.s777_778.maps.{DISPENSE_BEHAVIOR, Maps, SILENT_777}
+import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
+
+/// How deeply stacks may nest inside stacks. Vanilla sets no limit of its own; this one keeps a
+/// hostile packet from exhausting the stack.
+pub const MAX_DEPTH: i32 = 64
+const MAX_LIST: usize = 1048576
+
+// Data component types in 26.4's numbering (registry report).
+const TOOLTIP_DISPLAY: i32 = 18
+const CONSUMABLE: i32 = 24
+const EQUIPPABLE: i32 = 32
+
+/// What an ID set (`HolderSet` on the wire) holds, which says which map its IDs go through.
+pub enum SetOf {
+    Items
+    Blocks
+    Entities
+    Effects
+    /// A registry whose IDs are the same on both sides: damage types.
+    Same
+}
+
+// A registry entry that may be sent inline instead of by ID (`ByteBufCodecs.holder`).
+enum Inline {
+    Sound
+    Instrument
+    Song
+    TrimMaterial
+    TrimPattern
+    BannerPattern
+    Painting
+}
+
+/// Copies item stacks from protocol `maps.ids.from` to `maps.ids.to`.
+pub struct Items {
+    pub maps: Maps
+}
+
+impl Items {
+    pub fn new(maps: own Maps) -> Items {
+        return Items { maps: maps }
+    }
+
+    /// A `Slot`: an item stack that may be empty.
+    pub fn slot(self, r: mut Reader, w: mut Writer) ! Error {
+        try self.slot_at(mut r, mut w, 0)
+    }
+
+    fn slot_at(self, r: mut Reader, w: mut Writer, depth: i32) ! Error {
+        let count = try r.varint()
+        if count <= 0 {
+            w.varint(0)
+            return
+        }
+        w.varint(count)
+        w.varint(try self.maps.item(try r.varint()))
+        try self.patch(mut r, mut w, depth)
+    }
+
+    /// An `ItemStackTemplate`.
+    pub fn template(self, r: mut Reader, w: mut Writer) ! Error {
+        try self.template_at(mut r, mut w, 0)
+    }
+
+    fn template_at(self, r: mut Reader, w: mut Writer, depth: i32) ! Error {
+        if depth > MAX_DEPTH {
+            fail "item stacks nested more than {MAX_DEPTH} deep"
+        }
+        w.varint(try self.maps.item(try r.varint()))
+        w.varint(try r.varint())
+        try self.patch(mut r, mut w, depth)
+    }
+
+    // An optional template: a bool, then the template if true.
+    fn optional_template(self, r: mut Reader, w: mut Writer, depth: i32) ! Error {
+        if try present(mut r, mut w) {
+            try self.template_at(mut r, mut w, depth + 1)
+        }
+    }
+
+    /// `HashedSlot` from `container_click`: item, count, then component types with the hash of
+    /// each value, and removed types. The hashes are passed on as they are; a hash over a
+    /// component whose persistent form changed (the four above) won't match what the server
+    /// computes, and the server then sends the slot again, as it does for any mismatch.
+    pub fn hashed(self, r: mut Reader, w: mut Writer) ! Error {
+        w.varint(try self.maps.item(try r.varint()))
+        w.varint(try r.varint())
+        let added = try r.count(MAX_LIST)
+        var body = Writer.new()
+        var kept = 0
+        for _ in 0usize..added {
+            let kind = try r.varint()
+            let hash = try r.i32()
+            if let k = try self.maps.component(kind) {
+                body.varint(k)
+                body.i32(hash)
+                kept += 1
+            }
+        }
+        w.varint(kept)
+        w.raw(body.into_bytes())
+        try self.removed(mut r, mut w)
+    }
+
+    /// `UntrustedSlot` from `set_creative_mode_slot`: a `Slot` whose component bodies each have a
+    /// VarInt length in front.
+    pub fn untrusted_slot(self, r: mut Reader, w: mut Writer) ! Error {
+        let count = try r.varint()
+        if count <= 0 {
+            w.varint(0)
+            return
+        }
+        w.varint(count)
+        w.varint(try self.maps.item(try r.varint()))
+        let added = try r.count(MAX_LIST)
+        let removed = try r.count(MAX_LIST)
+        var body = Writer.new()
+        var kept = 0
+        for _ in 0usize..added {
+            let kind = try r.varint()
+            let len = try r.count(MAX_LIST)
+            var inner = Reader.new(try r.bytes(len))
+            let c = try self.maps.canon(kind)
+            var one = Writer.new()
+            try self.component(c, mut inner, mut one, 0)
+            if inner.left() != 0usize {
+                fail "component {kind} has {inner.left()} bytes after its value"
+            }
+            if let to = try self.maps.component(kind) {
+                body.varint(to)
+                let bytes = one.into_bytes()
+                body.varint(i32.wrap(bytes.len()))
+                body.raw(bytes)
+                kept += 1
+            }
+        }
+        var gone = Writer.new()
+        var gone_kept = 0
+        for _ in 0usize..removed {
+            if let k = try self.maps.component(try r.varint()) {
+                gone.varint(k)
+                gone_kept += 1
+            }
+        }
+        w.varint(kept)
+        w.varint(gone_kept)
+        w.raw(body.into_bytes())
+        w.raw(gone.into_bytes())
+    }
+
+    /// An exact component matcher (`DataComponentExactPredicate`): a count, then components as a
+    /// patch carries them. Trade costs use it.
+    pub fn exact(self, r: mut Reader, w: mut Writer) ! Error {
+        try self.exact_at(mut r, mut w, 0)
+    }
+
+    fn exact_at(self, r: mut Reader, w: mut Writer, depth: i32) ! Error {
+        let n = try r.count(MAX_LIST)
+        var body = Writer.new()
+        var kept = 0
+        for _ in 0usize..n {
+            if try self.one_component(mut r, mut body, depth) {
+                kept += 1
+            }
+        }
+        w.varint(kept)
+        w.raw(body.into_bytes())
+    }
+
+    fn patch(self, r: mut Reader, w: mut Writer, depth: i32) ! Error {
+        let added = try r.count(MAX_LIST)
+        let removed = try r.count(MAX_LIST)
+        var body = Writer.new()
+        var kept = 0
+        for _ in 0usize..added {
+            if try self.one_component(mut r, mut body, depth) {
+                kept += 1
+            }
+        }
+        var gone = Writer.new()
+        var gone_kept = 0
+        for _ in 0usize..removed {
+            if let k = try self.maps.component(try r.varint()) {
+                gone.varint(k)
+                gone_kept += 1
+            }
+        }
+        w.varint(kept)
+        w.varint(gone_kept)
+        w.raw(body.into_bytes())
+        w.raw(gone.into_bytes())
+    }
+
+    fn removed(self, r: mut Reader, w: mut Writer) ! Error {
+        let n = try r.count(MAX_LIST)
+        var gone = Writer.new()
+        var kept = 0
+        for _ in 0usize..n {
+            if let k = try self.maps.component(try r.varint()) {
+                gone.varint(k)
+                kept += 1
+            }
+        }
+        w.varint(kept)
+        w.raw(gone.into_bytes())
+    }
+
+    // Type and body of one component. Writes them and returns true, or reads past them and
+    // returns false if `to` has no such component.
+    fn one_component(self, r: mut Reader, w: mut Writer, depth: i32) -> bool ! Error {
+        let kind = try r.varint()
+        let c = try self.maps.canon(kind)
+        let to = try self.maps.component(kind)
+        if to == none {
+            var scrap = Writer.new()
+            try self.component(c, mut r, mut scrap, depth)
+            return false
+        }
+        w.varint(to ?? 0)
+        try self.component(c, mut r, mut w, depth)
+        return true
+    }
+
+    // The body of the component whose 26.4 ID is `c`.
+    fn component(self, c: i32, r: mut Reader, w: mut Writer, depth: i32) ! Error {
+        match c {
+            // custom_data, custom_name, item_name, intangible_projectile, dispense_behavior,
+            // map_decorations, debug_stick_state, bucket_entity_data, recipes, lock,
+            // container_loot
+            0 | 6 | 9 | 22 | DISPENSE_BEHAVIOR | 50 | 60 | 62 | 69 | 82 | 83 => try nbt(mut r, mut w),
+            // Numbers and IDs of registries that are the same on both sides (damage types,
+            // enchantable, repair cost, rarity, dyes, map IDs, variants, block transformers,
+            // pottery patterns...)
+            1 | 2 | 3 | 8 | 12 | 19 | 31 | 42 | 43 | 44 | 47 | 49 | 51 | 66 | 76 => _ = try varint(mut r, mut w),
+            89..=109 | 111..=118 | 122 => _ = try varint(mut r, mut w),
+            // unbreakable, creative_slot_lock, glider, waxed
+            4 | 20 | 34 | 121 => {},
+            // use_effects: two bools and a float
+            5 => try r.copy_to(mut w, 6usize),
+            // minimum_attack_charge, dyed_color, potion_duration_scale
+            7 | 48 | 55 => try r.copy_to(mut w, 4usize),
+            // enchantment_glint_override
+            21 => try r.copy_to(mut w, 1usize),
+            // item_model, tooltip_style, provides_banner_patterns (a tag), note_block_sound
+            10 | 35 | 68 | 74 => try string(mut r, mut w),
+            // lore
+            11 => {
+                let n = try list(mut r, mut w)
+                for _ in 0usize..n {
+                    try nbt(mut r, mut w)
+                }
+            },
+            // enchantments, stored_enchantments
+            13 | 46 => {
+                let n = try list(mut r, mut w)
+                for _ in 0usize..n {
+                    _ = try varint(mut r, mut w)
+                    _ = try varint(mut r, mut w)
+                }
+            },
+            // can_place_on, can_break
+            14 | 15 => {
+                let n = try list(mut r, mut w)
+                for _ in 0usize..n {
+                    try self.block_predicate(mut r, mut w, depth)
+                }
+            },
+            // attribute_modifiers
+            16 => {
+                let n = try list(mut r, mut w)
+                for _ in 0usize..n {
+                    _ = try varint(mut r, mut w)
+                    try string(mut r, mut w)
+                    try r.copy_to(mut w, 8usize)
+                    _ = try varint(mut r, mut w)
+                    _ = try varint(mut r, mut w)
+                    // Display: 0 default, 1 hidden, 2 override with a text component.
+                    if (try varint(mut r, mut w)) == 2 {
+                        try nbt(mut r, mut w)
+                    }
+                }
+            },
+            // custom_model_data
+            17 => {
+                let floats = try list(mut r, mut w)
+                try r.copy_to(mut w, floats * 4usize)
+                let flags = try list(mut r, mut w)
+                try r.copy_to(mut w, flags)
+                let strings = try list(mut r, mut w)
+                for _ in 0usize..strings {
+                    try string(mut r, mut w)
+                }
+                let colors = try list(mut r, mut w)
+                try r.copy_to(mut w, colors * 4usize)
+            },
+            TOOLTIP_DISPLAY => {
+                if self.maps.down() {
+                    _ = try r.bool()
+                } else {
+                    w.bool(true)
+                }
+                try r.copy_to(mut w, 1usize)
+                let n = try r.count(MAX_LIST)
+                var kinds = Writer.new()
+                var kept = 0
+                for _ in 0usize..n {
+                    if let k = try self.maps.component(try r.varint()) {
+                        kinds.varint(k)
+                        kept += 1
+                    }
+                }
+                w.varint(kept)
+                w.raw(kinds.into_bytes())
+            },
+            // food
+            23 => {
+                _ = try varint(mut r, mut w)
+                try r.copy_to(mut w, 5usize)
+            },
+            CONSUMABLE => {
+                try r.copy_to(mut w, 4usize)
+                _ = try varint(mut r, mut w)
+                try self.optional_sound(mut r, mut w)
+                try r.copy_to(mut w, 1usize)
+                try self.consume_effects(mut r, mut w)
+            },
+            // use_remainder, sulfur_cube_content
+            25 | 81 => try self.template_at(mut r, mut w, depth + 1),
+            // use_cooldown
+            26 => {
+                try r.copy_to(mut w, 4usize)
+                if try present(mut r, mut w) {
+                    try string(mut r, mut w)
+                }
+            },
+            // damage_resistant
+            27 => try self.id_set(mut r, mut w, SetOf.Same),
+            // tool
+            28 => {
+                let n = try list(mut r, mut w)
+                for _ in 0usize..n {
+                    try self.id_set(mut r, mut w, SetOf.Blocks)
+                    if try present(mut r, mut w) {
+                        try r.copy_to(mut w, 4usize)
+                    }
+                    if try present(mut r, mut w) {
+                        try r.copy_to(mut w, 1usize)
+                    }
+                }
+                try r.copy_to(mut w, 4usize)
+                _ = try varint(mut r, mut w)
+                try r.copy_to(mut w, 1usize)
+            },
+            // weapon
+            29 => {
+                _ = try varint(mut r, mut w)
+                try r.copy_to(mut w, 4usize)
+            },
+            // attack_range
+            30 => try r.copy_to(mut w, 24usize),
+            EQUIPPABLE => {
+                _ = try varint(mut r, mut w)
+                try self.optional_sound(mut r, mut w)
+                if try present(mut r, mut w) {
+                    try string(mut r, mut w)
+                }
+                if try present(mut r, mut w) {
+                    try string(mut r, mut w)
+                }
+                if try present(mut r, mut w) {
+                    try self.id_set(mut r, mut w, SetOf.Entities)
+                }
+                try r.copy_to(mut w, 5usize)
+                try self.optional_sound(mut r, mut w)
+            },
+            // repairable
+            33 => try self.id_set(mut r, mut w, SetOf.Items),
+            // death_protection
+            36 => try self.consume_effects(mut r, mut w),
+            // blocks_attacks
+            37 => {
+                try r.copy_to(mut w, 8usize)
+                let n = try list(mut r, mut w)
+                for _ in 0usize..n {
+                    try r.copy_to(mut w, 4usize)
+                    if try present(mut r, mut w) {
+                        try self.id_set(mut r, mut w, SetOf.Same)
+                    }
+                    try r.copy_to(mut w, 8usize)
+                }
+                try r.copy_to(mut w, 12usize)
+                if try present(mut r, mut w) {
+                    try self.id_set(mut r, mut w, SetOf.Same)
+                }
+                if try present(mut r, mut w) {
+                    try self.sound(mut r, mut w)
+                }
+                if try present(mut r, mut w) {
+                    try self.sound(mut r, mut w)
+                }
+            },
+            // piercing_weapon
+            38 => {
+                try r.copy_to(mut w, 2usize)
+                if try present(mut r, mut w) {
+                    try self.sound(mut r, mut w)
+                }
+                if try present(mut r, mut w) {
+                    try self.sound(mut r, mut w)
+                }
+            },
+            // kinetic_weapon
+            39 => {
+                _ = try varint(mut r, mut w)
+                _ = try varint(mut r, mut w)
+                for _ in 0..3 {
+                    if try present(mut r, mut w) {
+                        _ = try varint(mut r, mut w)
+                        try r.copy_to(mut w, 8usize)
+                    }
+                }
+                try r.copy_to(mut w, 8usize)
+                if try present(mut r, mut w) {
+                    try self.sound(mut r, mut w)
+                }
+                if try present(mut r, mut w) {
+                    try self.sound(mut r, mut w)
+                }
+            },
+            // attack_animation, interact_animation: type and duration
+            40 | 41 => {
+                _ = try varint(mut r, mut w)
+                _ = try varint(mut r, mut w)
+            },
+            // charged_projectiles, bundle_contents
+            52 | 53 => {
+                let n = try list(mut r, mut w)
+                for _ in 0usize..n {
+                    try self.template_at(mut r, mut w, depth + 1)
+                }
+            },
+            // potion_contents
+            54 => {
+                if try present(mut r, mut w) {
+                    w.varint(try self.maps.potion(try r.varint()))
+                }
+                if try present(mut r, mut w) {
+                    try r.copy_to(mut w, 4usize)
+                }
+                let n = try list(mut r, mut w)
+                for _ in 0usize..n {
+                    try self.potion_effect(mut r, mut w)
+                }
+                if try present(mut r, mut w) {
+                    try string(mut r, mut w)
+                }
+            },
+            // suspicious_stew_effects
+            56 => {
+                let n = try list(mut r, mut w)
+                for _ in 0usize..n {
+                    w.varint(try self.maps.effect(try r.varint()))
+                    _ = try varint(mut r, mut w)
+                }
+            },
+            // writable_book_content
+            57 => {
+                let n = try list(mut r, mut w)
+                for _ in 0usize..n {
+                    try string(mut r, mut w)
+                    if try present(mut r, mut w) {
+                        try string(mut r, mut w)
+                    }
+                }
+            },
+            // written_book_content
+            58 => {
+                try string(mut r, mut w)
+                if try present(mut r, mut w) {
+                    try string(mut r, mut w)
+                }
+                try string(mut r, mut w)
+                _ = try varint(mut r, mut w)
+                let n = try list(mut r, mut w)
+                for _ in 0usize..n {
+                    try nbt(mut r, mut w)
+                    if try present(mut r, mut w) {
+                        try nbt(mut r, mut w)
+                    }
+                }
+                try r.copy_to(mut w, 1usize)
+            },
+            // trim
+            59 => {
+                try self.holder(mut r, mut w, Inline.TrimMaterial)
+                try self.holder(mut r, mut w, Inline.TrimPattern)
+            },
+            // entity_data: an entity type, then its data
+            61 => {
+                w.varint(try self.maps.entity(try r.varint()))
+                try nbt(mut r, mut w)
+            },
+            // block_entity_data: a block entity type (the same on both sides), then its data
+            63 => {
+                _ = try varint(mut r, mut w)
+                try nbt(mut r, mut w)
+            },
+            64 => try self.holder(mut r, mut w, Inline.Instrument),
+            65 => try self.holder(mut r, mut w, Inline.TrimMaterial),
+            67 => try self.holder(mut r, mut w, Inline.Song),
+            // lodestone_tracker
+            70 => {
+                if try present(mut r, mut w) {
+                    try string(mut r, mut w)
+                    try r.copy_to(mut w, 8usize)
+                }
+                try r.copy_to(mut w, 1usize)
+            },
+            71 => try firework_explosion(mut r, mut w),
+            // fireworks
+            72 => {
+                _ = try varint(mut r, mut w)
+                let n = try list(mut r, mut w)
+                for _ in 0usize..n {
+                    try firework_explosion(mut r, mut w)
+                }
+            },
+            73 => try profile(mut r, mut w),
+            // banner_patterns
+            75 => {
+                let n = try list(mut r, mut w)
+                for _ in 0usize..n {
+                    try self.holder(mut r, mut w, Inline.BannerPattern)
+                    _ = try varint(mut r, mut w)
+                }
+            },
+            // pot_decorations: back, left, right, front
+            77 => {
+                for _ in 0..4 {
+                    try self.optional_template(mut r, mut w, depth)
+                }
+            },
+            // container
+            78 => {
+                let n = try list(mut r, mut w)
+                for _ in 0usize..n {
+                    try self.optional_template(mut r, mut w, depth)
+                }
+            },
+            // block_state
+            79 => {
+                let n = try list(mut r, mut w)
+                for _ in 0usize..n {
+                    try string(mut r, mut w)
+                    try string(mut r, mut w)
+                }
+            },
+            // bees
+            80 => {
+                let n = try list(mut r, mut w)
+                for _ in 0usize..n {
+                    try nbt(mut r, mut w)
+                    _ = try varint(mut r, mut w)
+                    _ = try varint(mut r, mut w)
+                }
+            },
+            84 => try self.sound(mut r, mut w),
+            // compostable: a resolvable int
+            85 => try resolvable(mut r, mut w),
+            // cooking_fuel, brewing_fuel: a resolvable int and a resolvable float
+            86 | 87 => {
+                try resolvable(mut r, mut w)
+                try resolvable(mut r, mut w)
+            },
+            // mob_visibility: entity types and a float
+            88 => {
+                try self.id_set(mut r, mut w, SetOf.Entities)
+                try r.copy_to(mut w, 4usize)
+            },
+            110 => try self.holder(mut r, mut w, Inline.Painting),
+            // sign_text_front, sign_text_back: four messages, four optional filtered ones, the
+            // colour, the glow flag
+            119 | 120 => {
+                for _ in 0..4 {
+                    try nbt(mut r, mut w)
+                }
+                if try present(mut r, mut w) {
+                    for _ in 0..4 {
+                        try nbt(mut r, mut w)
+                    }
+                }
+                _ = try varint(mut r, mut w)
+                try r.copy_to(mut w, 1usize)
+            },
+            _ => fail "data component {c} is not handled",
+        }
+    }
+
+    /// An ID set (`ByteBufCodecs.holderSet`): VarInt 0 and a tag name, or the entry count plus one
+    /// and the entries' IDs.
+    pub fn id_set(self, r: mut Reader, w: mut Writer, of: SetOf) ! Error {
+        let n = try r.varint()
+        w.varint(n)
+        if n == 0 {
+            try string(mut r, mut w)
+            return
+        }
+        if n < 0 or usize.wrap(n - 1) > r.left() {
+            fail "a set of {n - 1} entries with {r.left()} bytes left"
+        }
+        for _ in 0..n - 1 {
+            let id = try r.varint()
+            w.varint(match of {
+                SetOf.Items => try self.maps.item(id),
+                SetOf.Blocks => try self.maps.block(id),
+                SetOf.Entities => try self.maps.entity(id),
+                SetOf.Effects => try self.maps.effect(id),
+                SetOf.Same => id,
+            })
+        }
+    }
+
+    /// A painting variant holder: the registry ID plus one, or VarInt 0 and the variant inline.
+    pub fn painting(self, r: mut Reader, w: mut Writer) ! Error {
+        try self.holder(mut r, mut w, Inline.Painting)
+    }
+
+    /// A trim pattern holder, as slot displays carry it.
+    pub fn trim_pattern(self, r: mut Reader, w: mut Writer) ! Error {
+        try self.holder(mut r, mut w, Inline.TrimPattern)
+    }
+
+    /// A sound event holder (`SoundEvent.STREAM_CODEC`): VarInt 0 and the event inline (name,
+    /// optional fixed range), or the registry ID plus one.
+    pub fn sound(self, r: mut Reader, w: mut Writer) ! Error {
+        try self.holder(mut r, mut w, Inline.Sound)
+    }
+
+    // A sound that is optional in 26.4 and always there in 26.3, where `intentionally_empty`
+    // says "none".
+    fn optional_sound(self, r: mut Reader, w: mut Writer) ! Error {
+        if self.maps.down() {
+            if try r.present() {
+                try self.sound(mut r, mut w)
+            } else {
+                w.varint(SILENT_777 + 1)
+            }
+            return
+        }
+        let v = try r.varint()
+        if v == SILENT_777 + 1 {
+            w.present(false)
+            return
+        }
+        w.present(true)
+        if v != 0 {
+            w.varint(1 + (try self.maps.sound(v - 1)))
+            return
+        }
+        w.varint(0)
+        try string(mut r, mut w)
+        if try present(mut r, mut w) {
+            try r.copy_to(mut w, 4usize)
+        }
+    }
+
+    fn holder(self, r: mut Reader, w: mut Writer, what: Inline) ! Error {
+        let v = try r.varint()
+        if v != 0 {
+            if what == Inline.Sound {
+                w.varint(1 + (try self.maps.sound(v - 1)))
+            } else {
+                w.varint(v)
+            }
+            return
+        }
+        w.varint(0)
+        match what {
+            Inline.Sound => {
+                try string(mut r, mut w)
+                if try present(mut r, mut w) {
+                    try r.copy_to(mut w, 4usize)
+                }
+            },
+            Inline.Instrument => {
+                // Sound, use duration, range, durability damage, description.
+                try self.sound(mut r, mut w)
+                try r.copy_to(mut w, 8usize)
+                _ = try varint(mut r, mut w)
+                try nbt(mut r, mut w)
+            },
+            Inline.Song => {
+                try self.sound(mut r, mut w)
+                try nbt(mut r, mut w)
+                try r.copy_to(mut w, 4usize)
+                _ = try varint(mut r, mut w)
+            },
+            Inline.TrimMaterial => {
+                // Palette ID and description (`TrimMaterial.DIRECT_STREAM_CODEC`, 26.4 jar).
+                try string(mut r, mut w)
+                try nbt(mut r, mut w)
+            },
+            Inline.TrimPattern => {
+                try string(mut r, mut w)
+                try nbt(mut r, mut w)
+                try r.copy_to(mut w, 1usize)
+            },
+            Inline.BannerPattern => {
+                try string(mut r, mut w)
+                try string(mut r, mut w)
+            },
+            Inline.Painting => {
+                _ = try varint(mut r, mut w)
+                _ = try varint(mut r, mut w)
+                try string(mut r, mut w)
+                if try present(mut r, mut w) {
+                    try nbt(mut r, mut w)
+                }
+                if try present(mut r, mut w) {
+                    try nbt(mut r, mut w)
+                }
+            },
+        }
+    }
+
+    fn consume_effects(self, r: mut Reader, w: mut Writer) ! Error {
+        let n = try list(mut r, mut w)
+        for _ in 0usize..n {
+            // `consume_effect_type`, the same in both protocols.
+            match try varint(mut r, mut w) {
+                0 => {
+                    let effects = try list(mut r, mut w)
+                    for _ in 0usize..effects {
+                        try self.potion_effect(mut r, mut w)
+                    }
+                    try r.copy_to(mut w, 4usize)
+                },
+                1 => try self.id_set(mut r, mut w, SetOf.Effects),
+                2 => {},
+                3 => try r.copy_to(mut w, 4usize),
+                4 => try self.sound(mut r, mut w),
+                other => fail "unknown consume effect type {other}",
+            }
+        }
+    }
+
+    // `MobEffectInstance`: the effect, then its details (amplifier, duration, three flags, and
+    // optionally the details of a hidden effect, which nest).
+    fn potion_effect(self, r: mut Reader, w: mut Writer) ! Error {
+        w.varint(try self.maps.effect(try r.varint()))
+        var depth = 0
+        loop {
+            _ = try varint(mut r, mut w)
+            _ = try varint(mut r, mut w)
+            try r.copy_to(mut w, 3usize)
+            if not (try present(mut r, mut w)) {
+                break
+            }
+            depth += 1
+            if depth > MAX_DEPTH {
+                fail "hidden mob effects nested more than {MAX_DEPTH} deep"
+            }
+        }
+    }
+
+    // `BlockPredicate` of `can_place_on` and `can_break`: optional block set, optional state
+    // properties, optional NBT, then component matchers.
+    fn block_predicate(self, r: mut Reader, w: mut Writer, depth: i32) ! Error {
+        if try present(mut r, mut w) {
+            try self.id_set(mut r, mut w, SetOf.Blocks)
+        }
+        if try present(mut r, mut w) {
+            let n = try list(mut r, mut w)
+            for _ in 0usize..n {
+                try string(mut r, mut w)
+                // Exact value, or a range whose two ends are optional.
+                if try r.bool() {
+                    w.bool(true)
+                    try string(mut r, mut w)
+                } else {
+                    w.bool(false)
+                    if try present(mut r, mut w) {
+                        try string(mut r, mut w)
+                    }
+                    if try present(mut r, mut w) {
+                        try string(mut r, mut w)
+                    }
+                }
+            }
+        }
+        // `anonOptionalNbt`: an end tag for none, which `nbt.tag.copy` copies as it is.
+        try nbt(mut r, mut w)
+        try self.exact_at(mut r, mut w, depth + 1)
+        try self.partial(mut r, mut w)
+    }
+
+    // Partial component matchers (`DataComponentMatchers`, jar): a list of a bool (true: a
+    // `data_component_predicate_type` ID follows, the same registry on both sides; false: a
+    // `data_component_type` ID), the ID and the predicate as NBT.
+    fn partial(self, r: mut Reader, w: mut Writer) ! Error {
+        let n = try r.count(MAX_LIST)
+        var body = Writer.new()
+        var kept = 0
+        for _ in 0usize..n {
+            let is_predicate = try r.bool()
+            let id = try r.varint()
+            var value = Writer.new()
+            try nbt(mut r, mut value)
+            if is_predicate {
+                body.bool(true)
+                body.varint(id)
+            } else {
+                let k = try self.maps.component(id) else continue
+                body.bool(false)
+                body.varint(k)
+            }
+            body.raw(value.into_bytes())
+            kept += 1
+        }
+        w.varint(kept)
+        w.raw(body.into_bytes())
+    }
+}
+
+fn varint(r: mut Reader, w: mut Writer) -> i32 ! Error {
+    let v = try r.varint()
+    w.varint(v)
+    return v
+}
+
+fn present(r: mut Reader, w: mut Writer) -> bool ! Error {
+    let v = try r.present()
+    w.present(v)
+    return v
+}
+
+fn list(r: mut Reader, w: mut Writer) -> usize ! Error {
+    let n = try r.count(MAX_LIST)
+    w.varint(i32.wrap(n))
+    return n
+}
+
+fn string(r: mut Reader, w: mut Writer) ! Error {
+    let s = try r.string(MAX_STRING)
+    w.string(s, MAX_STRING)
+}
+
+fn nbt(r: mut Reader, w: mut Writer) ! Error {
+    try copy(mut r, mut w, Form.Nameless, Form.Nameless)
+}
+
+// `ResolvableInt` and `ResolvableFloat` (`ByteBufCodecs.either`, jar): true and a constant (i32
+// or f32), or false and a registry key's identifier.
+fn resolvable(r: mut Reader, w: mut Writer) ! Error {
+    if try present(mut r, mut w) {
+        try r.copy_to(mut w, 4usize)
+    } else {
+        try string(mut r, mut w)
+    }
+}
+
+fn firework_explosion(r: mut Reader, w: mut Writer) ! Error {
+    _ = try varint(mut r, mut w)
+    let colors = try list(mut r, mut w)
+    try r.copy_to(mut w, colors * 4usize)
+    let fades = try list(mut r, mut w)
+    try r.copy_to(mut w, fades * 4usize)
+    try r.copy_to(mut w, 2usize)
+}
+
+/// A `ResolvableProfile`: either a whole profile (true) or a partial one (false), then the skin
+/// patch. The `profile` component and the profile entity metadata carry it.
+pub fn profile(r: mut Reader, w: mut Writer) ! Error {
+    if try present(mut r, mut w) {
+        try r.copy_to(mut w, 16usize)
+        try string(mut r, mut w)
+    } else {
+        if try present(mut r, mut w) {
+            try string(mut r, mut w)
+        }
+        if try present(mut r, mut w) {
+            try r.copy_to(mut w, 16usize)
+        }
+    }
+    let n = try list(mut r, mut w)
+    for _ in 0usize..n {
+        try string(mut r, mut w)
+        try string(mut r, mut w)
+        if try present(mut r, mut w) {
+            try string(mut r, mut w)
+        }
+    }
+    for _ in 0..3 {
+        if try present(mut r, mut w) {
+            try string(mut r, mut w)
+        }
+    }
+    if try present(mut r, mut w) {
+        _ = try varint(mut r, mut w)
+    }
+}
+
+// Tests. Items: stone is 1 on both sides; snowball 1155 in 26.4, 1132 in 26.3 (registry reports).
+// Component IDs in the 26.4 numbering as listed in `maps.calx`.
+
+fn down() -> Items {
+    return Items.new(Maps.between(778, 777)!)
+}
+
+fn up() -> Items {
+    return Items.new(Maps.between(777, 778)!)
+}
+
+fn run(items: Items, text: String, how: i32) -> String ! Error {
+    var r = Reader.new(from_hex(text.replace(" ", "")))
+    var w = Writer.new()
+    match how {
+        0 => try items.slot(mut r, mut w),
+        1 => try items.template(mut r, mut w),
+        2 => try items.hashed(mut r, mut w),
+        _ => try items.untrusted_slot(mut r, mut w),
+    }
+    if r.left() != 0usize {
+        fail "{r.left()} bytes left"
+    }
+    return to_hex(w.into_bytes())
+}
+
+@test
+fn a_slot_gets_its_item_mapped() ! Error {
+    // 3 snowballs, no components.
+    assert((try run(down(), "0383090000", 0)) == "03ec080000")
+    assert((try run(up(), "03ec080000", 0)) == "0383090000")
+    assert((try run(down(), "00", 0)) == "00")
+}
+
+@test
+fn dispense_behavior_is_left_out_and_later_components_move_down() ! Error {
+    // Stone with dispense_behavior (45, an empty compound) and stored_enchantments (46, none).
+    let hi = "0101 0200 2d0a00 2e00"
+    assert((try run(down(), hi.replace(" ", ""), 0)) == "010101002d00", try run(down(), hi.replace(" ", ""), 0))
+    // Removed types: dispense_behavior goes, map_id (49) becomes 48.
+    assert((try run(down(), "0101000 22d31".replace(" ", ""), 0)) == "0101000130")
+    assert((try run(up(), "010101002d00", 0)) == "010101002e00")
+}
+
+@test
+fn tooltip_display_loses_and_gains_split_lines() ! Error {
+    // split_lines true, hide false, hidden: lore (11), stored_enchantments (46).
+    let hi = "01010100 12 01 00 02 0b 2e".replace(" ", "")
+    assert((try run(down(), hi, 0)) == "0101010012000 20b2d".replace(" ", ""))
+    assert((try run(up(), "01010100120002 0b2d".replace(" ", ""), 0)) == hi)
+}
+
+@test
+fn an_absent_sound_is_intentionally_empty_in_26_3() ! Error {
+    // consumable: 1.6 s, eat, no sound, particles, no effects.
+    let hi = "01010100 18 3fcccccd 01 00 01 00".replace(" ", "")
+    // intentionally_empty is 1119, so its holder is 1120 (e0 08).
+    let lo = "01010100 18 3fcccccd 01 e008 01 00".replace(" ", "")
+    assert((try run(down(), hi, 0)) == lo, try run(down(), hi, 0))
+    assert((try run(up(), lo, 0)) == hi)
+    // A present sound is mapped: 26.4's entity.generic.explode (501) is 26.3's 703.
+    let with = "01010100 18 3fcccccd 01 01 f603 01 00".replace(" ", "")
+    assert((try run(down(), with, 0)) == "01010100 18 3fcccccd 01 c005 01 00".replace(" ", ""))
+}
+
+@test
+fn templates_inside_components_are_mapped() ! Error {
+    // bundle_contents (53) with one snowball template; down it is component 52.
+    let hi = "01010100 35 01 8309 01 0000".replace(" ", "")
+    assert((try run(down(), hi, 0)) == "01010100 34 01 ec08 01 0000".replace(" ", ""))
+    // pot_decorations (77): back none, left a snowball, right and front none.
+    let pots = "01010100 4d 00 01 8309 01 0000 00 00".replace(" ", "")
+    assert((try run(down(), pots, 0)) == "01010100 4c 00 01 ec08 01 0000 00 00".replace(" ", ""))
+}
+
+@test
+fn hashed_and_untrusted_slots_go_up() ! Error {
+    // A hashed snowball with stored_enchantments (45 in 26.3) hashed, removing map_id (48).
+    assert((try run(up(), "ec08 01 01 2d 01020304 01 30".replace(" ", ""), 2)) == "8309 01 01 2e 01020304 01 31".replace(" ", ""))
+    // A creative stack: tooltip_display (18) gains split_lines, and its length grows by one.
+    let lo = "01 ec08 01 00 12 03 00 01 0b".replace(" ", "")
+    assert((try run(up(), lo, 3)) == "01 8309 01 00 12 04 01 00 01 0b".replace(" ", ""), try run(up(), lo, 3))
+}
+
+@test
+fn entity_types_and_effects_inside_components_are_mapped() ! Error {
+    // entity_data (61): a frostbite (57) becomes a zombie (154); down it is component 60.
+    assert((try run(down(), "01010100 3d 39 00".replace(" ", ""), 0)) == "01010100 3c 9a01 00".replace(" ", ""))
+    // potion_contents (54): freezing (46) becomes slowness (16), with a freezing effect (40)
+    // that becomes slowness (1).
+    let hi = "01010100 36 01 2e 00 01 28 00 c801 000000 00 00".replace(" ", "")
+    assert((try run(down(), hi, 0)) == "01010100 35 01 10 00 01 01 00 c801 000000 00 00".replace(" ", ""), try run(down(), hi, 0))
+}
+
+@test
+fn a_bad_component_type_fails() {
+    match run(down(), "0101010080 01".replace(" ", ""), 0) {
+        ok(_) => panic("component type 128 was accepted"),
+        err(e) => assert("{e}" == "data component type 128 doesn't exist in protocol 778", "{e}"),
+    }
+}

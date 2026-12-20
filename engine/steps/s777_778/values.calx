@@ -1,0 +1,343 @@
+/// Particles, entity metadata values, slot displays and recipe displays as 26.3 (protocol 777)
+/// and 26.4 (protocol 778) send them, with the registry IDs in them mapped (`maps.calx`).
+///
+/// - **Particles** (`particle_type` registry, both reports; options from the jar): 26.4 inserted
+///   `freezing` at 31 and removed `item_snowball` (26.3's 64), so 26.3's 31 to 63 are 26.4's 32
+///   to 64. `bubble_column_up` (84) and `current_down` (83) carry an f32 in 26.4 (`pop_chance`,
+///   `radius`; jar `BubbleColumnUpParticleOptions`, `WaterCurrentDownParticleOptions`) and
+///   nothing in 26.3. Going down `freezing` becomes `poof` (mapping data) and the two floats are
+///   dropped. Going up is not handled yet: `item_snowball` and the two floats need values 26.3
+///   doesn't send.
+/// - **Entity metadata serializers** are the same 44 in both (registry reports), so only the
+///   values with registry IDs change: item stacks, block states, particles.
+/// - **Slot displays** (`slot_display` registry, unchanged): `tag` is a holder set of items
+///   (`SlotDisplay$TagSlotDisplay`, 26.4 jar), `only_with_component` names a component type,
+///   which going down may be `dispense_behavior`; that display then stands in for its source.
+module steps.s777_778.values
+
+import nbt.tag.{Form, copy}
+import steps.s777_778.items.{Items, SetOf, profile}
+import steps.s777_778.maps.{Maps}
+import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
+
+const MAX_DEPTH: i32 = 64
+const MAX_LIST: usize = 65536
+
+/// The end of an entity's metadata.
+pub const END: u8 = 0xFF
+
+// Particle types in 26.4's numbering.
+const PARTICLES_778: i32 = 128
+const CURRENT_DOWN: i32 = 83
+const BUBBLE_COLUMN_UP: i32 = 84
+
+// Particle `id` of 26.4 in 26.4's numbering, checked.
+fn particle_778(id: i32) -> i32 ! Error {
+    if id < 0 or id >= PARTICLES_778 {
+        fail "particle type {id} doesn't exist in protocol 778"
+    }
+    return id
+}
+
+/// Copies a particle from 26.4 to 26.3, mapping its type and the block state or item in its
+/// options.
+pub fn particle(items: Items, r: mut Reader, w: mut Writer) ! Error {
+    if not items.maps.down() {
+        fail "particles from protocol 777 to 778 are not handled yet"
+    }
+    let id = try particle_778(try r.varint())
+    w.varint(try items.maps.particle(id))
+    match id {
+        // block, block_marker, falling_dust, dust_pillar, block_crumble
+        1 | 2 | 37 | 121 | 125 => w.varint(try items.maps.state(try r.varint())),
+        // geyser_base, geyser_poof, dust, effect, instant_effect: two 4-byte values
+        8 | 9 | 21 | 23 | 57 => try r.copy_to(mut w, 8usize),
+        // dust_color_transition
+        22 => try r.copy_to(mut w, 12usize),
+        // geyser, geyser_plume, dragon_breath, entity_effect, tinted_leaves, sculk_charge, flash
+        7 | 10 | 15 | 28 | 47 | 49 | 53 => try r.copy_to(mut w, 4usize),
+        // item
+        58 => try items.template(mut r, mut w),
+        // vibration: a block position, or an entity and its eye height; then the ticks
+        59 => {
+            let at = try r.varint()
+            w.varint(at)
+            match at {
+                0 => try r.copy_to(mut w, 8usize),
+                1 => {
+                    w.varint(try r.varint())
+                    try r.copy_to(mut w, 4usize)
+                },
+                _ => fail "unknown vibration position source {at}",
+            }
+            w.varint(try r.varint())
+        },
+        // trail: target, colour, duration
+        60 => {
+            try r.copy_to(mut w, 28usize)
+            w.varint(try r.varint())
+        },
+        // shriek
+        115 => w.varint(try r.varint()),
+        CURRENT_DOWN | BUBBLE_COLUMN_UP => _ = try r.f32(),
+        _ => {},
+    }
+}
+
+/// The head of one metadata entry.
+pub struct Entry {
+    pub index: u8
+    pub serializer: i32
+}
+
+/// Reads the head of the next entry, or none at the end marker.
+pub fn next(r: mut Reader) -> Entry? ! Error {
+    let index = try r.u8()
+    if index == END {
+        return none
+    }
+    return some(Entry { index: index, serializer: try r.varint() })
+}
+
+/// Copies the value of a metadata entry whose serializer is `id` (the same in both versions),
+/// mapping the item stacks, block states and particles in it.
+pub fn value(items: Items, id: i32, r: mut Reader, w: mut Writer) ! Error {
+    match id {
+        // byte, boolean
+        0 | 8 => try r.copy_to(mut w, 1usize),
+        // int, direction, optional unsigned int, pose, the variants, the mob states,
+        // humanoid arm, dye colour
+        1 | 12 | 19 | 20 | 21..=32 | 35..=38 | 42 | 43 => w.varint(try r.varint()),
+        2 => w.varlong(try r.varlong()),
+        3 => try r.copy_to(mut w, 4usize),
+        4 => w.string(try r.string(MAX_STRING), MAX_STRING),
+        5 => try copy(mut r, mut w, Form.Nameless, Form.Nameless),
+        6 => {
+            let has = try r.present()
+            w.present(has)
+            if has {
+                try copy(mut r, mut w, Form.Nameless, Form.Nameless)
+            }
+        },
+        7 => try items.slot(mut r, mut w),
+        // rotations, vector
+        9 | 39 => try r.copy_to(mut w, 12usize),
+        10 => try r.copy_to(mut w, 8usize),
+        11 => {
+            let has = try r.present()
+            w.present(has)
+            if has {
+                try r.copy_to(mut w, 8usize)
+            }
+        },
+        // optional living entity reference: a UUID
+        13 => {
+            let has = try r.present()
+            w.present(has)
+            if has {
+                try r.copy_to(mut w, 16usize)
+            }
+        },
+        14 => w.varint(try items.maps.state(try r.varint())),
+        // optional block state: 0 for none, else the state plus one
+        15 => {
+            let v = try r.varint()
+            w.varint(if v == 0 { 0 } else { 1 + (try items.maps.state(v - 1)) })
+        },
+        16 => try particle(items, mut r, mut w),
+        17 => {
+            let n = try r.count(MAX_LIST)
+            w.varint(i32.wrap(n))
+            for _ in 0usize..n {
+                try particle(items, mut r, mut w)
+            }
+        },
+        // villager data: type, profession, level
+        18 => {
+            w.varint(try r.varint())
+            w.varint(try r.varint())
+            w.varint(try r.varint())
+        },
+        // optional global position: dimension and position
+        33 => {
+            let has = try r.present()
+            w.present(has)
+            if has {
+                w.string(try r.string(MAX_STRING), MAX_STRING)
+                try r.copy_to(mut w, 8usize)
+            }
+        },
+        34 => try items.painting(mut r, mut w),
+        40 => try r.copy_to(mut w, 16usize),
+        41 => try profile(mut r, mut w),
+        _ => fail "entity data serializer {id} doesn't exist",
+    }
+}
+
+/// Copies a slot display.
+pub fn slot_display(items: Items, r: mut Reader, w: mut Writer) ! Error {
+    try display_at(items, mut r, mut w, 0)
+}
+
+fn display_at(items: Items, r: mut Reader, w: mut Writer, depth: i32) ! Error {
+    if depth > MAX_DEPTH {
+        fail "slot displays nested more than {MAX_DEPTH} deep"
+    }
+    let kind = try r.varint()
+    if kind == 3 {
+        // only_with_component: the source display and a component type. One the other side
+        // lacks leaves the source alone (inferred: the component only narrows what is shown).
+        var source = Writer.new()
+        try display_at(items, mut r, mut source, depth + 1)
+        let k = try items.maps.component(try r.varint()) else {
+            w.raw(source.into_bytes())
+            return
+        }
+        w.varint(kind)
+        w.raw(source.into_bytes())
+        w.varint(k)
+        return
+    }
+    w.varint(kind)
+    match kind {
+        // empty, any_fuel
+        0 | 1 => {},
+        // with_any_potion
+        2 => try display_at(items, mut r, mut w, depth + 1),
+        4 => w.varint(try items.maps.item(try r.varint())),
+        5 => try items.template(mut r, mut w),
+        6 => try items.id_set(mut r, mut w, SetOf.Items),
+        // dyed_slot_demo, with_remainder
+        7 | 9 => {
+            try display_at(items, mut r, mut w, depth + 1)
+            try display_at(items, mut r, mut w, depth + 1)
+        },
+        8 => {
+            try display_at(items, mut r, mut w, depth + 1)
+            try display_at(items, mut r, mut w, depth + 1)
+            try items.trim_pattern(mut r, mut w)
+        },
+        10 => {
+            let n = try r.count(MAX_LIST)
+            w.varint(i32.wrap(n))
+            for _ in 0usize..n {
+                try display_at(items, mut r, mut w, depth + 1)
+            }
+        },
+        _ => fail "slot display type {kind} doesn't exist",
+    }
+}
+
+/// Copies a recipe display: a type (0 crafting_shapeless, 1 crafting_shaped, 2 furnace,
+/// 3 stonecutter, 4 smithing; unchanged) and its slot displays.
+pub fn recipe_display(items: Items, r: mut Reader, w: mut Writer) ! Error {
+    let kind = try r.varint()
+    w.varint(kind)
+    match kind {
+        0 => {
+            try displays(items, mut r, mut w)
+            try slot_display(items, mut r, mut w)
+            try slot_display(items, mut r, mut w)
+        },
+        1 => {
+            w.varint(try r.varint())
+            w.varint(try r.varint())
+            try displays(items, mut r, mut w)
+            try slot_display(items, mut r, mut w)
+            try slot_display(items, mut r, mut w)
+        },
+        2 => {
+            for _ in 0..4 {
+                try slot_display(items, mut r, mut w)
+            }
+            w.varint(try r.varint())
+            try r.copy_to(mut w, 4usize)
+        },
+        3 => {
+            for _ in 0..3 {
+                try slot_display(items, mut r, mut w)
+            }
+        },
+        4 => {
+            for _ in 0..5 {
+                try slot_display(items, mut r, mut w)
+            }
+        },
+        _ => fail "recipe display type {kind} doesn't exist",
+    }
+}
+
+fn displays(items: Items, r: mut Reader, w: mut Writer) ! Error {
+    let n = try r.count(MAX_LIST)
+    w.varint(i32.wrap(n))
+    for _ in 0usize..n {
+        try slot_display(items, mut r, mut w)
+    }
+}
+
+// Tests.
+
+fn down() -> Items {
+    return Items.new(Maps.between(778, 777)!)
+}
+
+fn run(text: String, how: i32) -> String ! Error {
+    let items = down()
+    var r = Reader.new(from_hex(text.replace(" ", "")))
+    var w = Writer.new()
+    match how {
+        0 => try particle(items, mut r, mut w),
+        1 => try slot_display(items, mut r, mut w),
+        _ => try value(items, how - 2, mut r, mut w),
+    }
+    if r.left() != 0usize {
+        fail "{r.left()} bytes left"
+    }
+    return to_hex(w.into_bytes())
+}
+
+@test
+fn particles_after_freezing_move_down_and_freezing_is_poof() ! Error {
+    // freezing (31) → poof (69); gust (32) → 31; item_slime (63) → 62; large_smoke (65) stays.
+    assert((try run("1f", 0)) == "45")
+    assert((try run("20", 0)) == "1f")
+    assert((try run("3f", 0)) == "3e")
+    assert((try run("41", 0)) == "41")
+}
+
+@test
+fn the_new_particle_options_are_dropped() ! Error {
+    // bubble_column_up (84) with pop chance 0.5, current_down (83) with radius 2.
+    assert((try run("54 3f000000", 0)) == "54")
+    assert((try run("53 40000000", 0)) == "53")
+}
+
+@test
+fn block_and_item_particles_map_what_they_carry() ! Error {
+    // block (1) with state 1 (stone, the same on both sides); item (58 → 57) with a snowball.
+    assert((try run("01 01", 0)) == "0101")
+    assert((try run("3a 8309 01 00 00", 0)) == "39ec08010000")
+    // falling_dust (37 → 36) with state 1.
+    assert((try run("25 01", 0)) == "2401")
+}
+
+@test
+fn displays_of_a_dropped_component_give_way_to_their_source() ! Error {
+    // only_with_component(item snowball, dispense_behavior) → item snowball.
+    assert((try run("03 04 8309 2d", 1)) == "04ec08")
+    // only_with_component(item snowball, stored_enchantments 46 → 45).
+    assert((try run("03 04 8309 2e", 1)) == "0304ec082d")
+    // tag: a set of one snowball.
+    assert((try run("06 02 8309", 1)) == "0602ec08")
+}
+
+@test
+fn metadata_values_map_states_and_stacks() ! Error {
+    // block_state (14) and optional_block_state (15) of stone; item_stack (7) of a snowball.
+    assert((try run("01", 2 + 14)) == "01")
+    assert((try run("02", 2 + 15)) == "02")
+    assert((try run("00", 2 + 15)) == "00")
+    assert((try run("01 8309 00 00", 2 + 7)) == "01ec080000")
+    // dye_color (43), new in 26.3, is a VarInt.
+    assert((try run("0e", 2 + 43)) == "0e")
+}

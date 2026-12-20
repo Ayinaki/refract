@@ -1,0 +1,151 @@
+/// Step s777_778 tested through the engine: its table, and its handlers on the 26.4 layouts the
+/// capture in `docs/steps/notes/s777_778.md` showed.
+module steps.s777_778.entry_test
+
+import gen.packets.{packet_names}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import step.{Step, expect_complete}
+import steps.s777_778.entry.{step}
+import steps.s777_778.maps.{Maps, SILENT_777}
+import wire.{Writer, from_hex, to_hex}
+
+@test
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
+}
+
+fn only_this_step(lo: i32, hi: i32) -> Step? {
+    if lo == 777 and hi == 778 {
+        return some(step())
+    }
+    return none
+}
+
+fn translator(state: State) -> Translator {
+    var atlas = Atlas.new([777, 778], packet_names, only_this_step)
+    var t = match Translator.new(mut atlas, 777, 778, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(state)
+    return t
+}
+
+fn id_of(protocol: i32, state: State, bound: Bound, name: str) -> i32 {
+    for (i, n) in packet_names(protocol, state, bound).enumerate() {
+        if n == name {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no {name}")
+}
+
+// Sends the server's packet `name` and returns what the client gets, as "id:hex" per packet,
+// then what the server gets back, as ">id:hex".
+fn down(t: mut Translator, state: State, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    match t.clientbound(id_of(778, state, Bound.Clientbound, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return ["{id}:{hex}"],
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var sent = List<String>()
+    for p in out.to_client {
+        sent.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    for p in out.to_server {
+        sent.push(">{p.id}:{to_hex(out.body(p))}")
+    }
+    return sent
+}
+
+fn cb(name: str) -> i32 {
+    return id_of(777, State.Play, Bound.Clientbound, name)
+}
+
+fn sb(name: str) -> i32 {
+    return id_of(778, State.Play, Bound.Serverbound, name)
+}
+
+fn hex_of(w: own Writer) -> String {
+    return to_hex(w.into_bytes())
+}
+
+@test
+fn a_stepped_move_loses_start_immediately() {
+    var t = translator(State.Play)
+    // Entity 5, properties 5 (on ground, 2 steps), start_immediately true, then the deltas.
+    let stepped = down(mut t, State.Play, "rel_entity_move", String("050501aabbcc"))
+    assert(stepped == ["{cb("rel_entity_move")}:0505aabbcc"], "{stepped}")
+    // Without steps there is no start_immediately.
+    let still = down(mut t, State.Play, "entity_move_look", String("0501aabb"))
+    assert(still == ["{cb("entity_move_look")}:0501aabb"], "{still}")
+}
+
+@test
+fn a_block_change_gets_its_state_mapped() {
+    var t = translator(State.Play)
+    let maps = Maps.between(778, 777)!
+    var w = Writer.new()
+    w.u64(0x0102030405060708)
+    w.varint(30000)
+    var want = Writer.new()
+    want.u64(0x0102030405060708)
+    want.varint(maps.state(30000)!)
+    let sent = down(mut t, State.Play, "block_change", hex_of(w))
+    assert(sent == ["{cb("block_change")}:{hex_of(want)}"], "{sent}")
+}
+
+@test
+fn the_jukebox_screen_is_closed_on_the_server() {
+    var t = translator(State.Play)
+    // Window 3, menu 8 (26.4's new jukebox), title "" as a string tag.
+    let sent = down(mut t, State.Play, "open_window", String("0308080000"))
+    assert(sent == [">{sb("close_window")}:03"], "{sent}")
+    // Menu 9 (26.3's 8) is renumbered.
+    let other = down(mut t, State.Play, "open_window", String("0309080000"))
+    assert(other == ["{cb("open_window")}:0308080000"], "{other}")
+}
+
+@test
+fn a_sound_26_3_lacks_is_not_played() {
+    var t = translator(State.Play)
+    let maps = Maps.between(778, 777)!
+    var silent = -1
+    var i = 0
+    while silent < 0 {
+        if maps.sound(i)! == SILENT_777 {
+            silent = i
+        }
+        i += 1
+    }
+    var w = Writer.new()
+    w.varint(silent + 1)
+    w.varint(0)
+    let sent = down(mut t, State.Play, "sound_effect", hex_of(w))
+    assert(sent.len() == 0usize, "{sent}")
+}
+
+@test
+fn motion_for_another_entity_is_dropped() {
+    var t = translator(State.Play)
+    assert(down(mut t, State.Play, "add_entity_motion", String("2100")).len() == 0usize)
+}
+
+@test
+fn the_configuration_command_tree_is_dropped() {
+    var t = translator(State.Configuration)
+    assert(down(mut t, State.Configuration, "declare_commands", String("010000")).len() == 0usize)
+}
+
+@test
+fn the_new_registries_are_not_sent() {
+    var t = translator(State.Configuration)
+    var w = Writer.new()
+    w.string("minecraft:dispense_behavior", 32767)
+    w.varint(0)
+    assert(down(mut t, State.Configuration, "registry_data", hex_of(w)).len() == 0usize)
+}

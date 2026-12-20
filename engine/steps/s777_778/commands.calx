@@ -1,0 +1,293 @@
+/// `declare_commands` (vanilla `commands`), going down: a 26.4 command tree rewritten so a 26.3
+/// client can parse it.
+///
+/// The node framing is unchanged: a flags byte (type in bits 0-1: 0 root, 1 literal,
+/// 2 argument; 0x04 executable, 0x08 redirect, 0x10 custom suggestions, 0x20 restricted), the
+/// children as VarInts, the redirect target, the name for literal and argument nodes; then for
+/// an argument node the parser, its properties and the suggestion. The packet ends with the root
+/// node's index. Inside argument nodes three things changed (jar
+/// `ClientboundCommandsPacket`, `ArgumentTypeInfos`; registry reports; minecraft-data):
+///
+/// - **Parser IDs.** `command_argument_type` is sorted by name in 26.4 and has other members.
+///   Each parser goes to the 26.3 parser of the same name, except: `bool`, `float`, `double`,
+///   `integer`, `long` → `brigadier:*`; `word`, `quoted_string`, `greedy_string` →
+///   `brigadier:string` with its kind 0, 1, 2 as the property; `pattern` (new) →
+///   `brigadier:string`, a word where the node has children and the greedy rest of the line
+///   where it is a leaf, with the server asked for suggestions (inferred: the client then
+///   accepts any text and the server, which still validates the pattern, answers).
+/// - **Properties.** The number bounds (`MinMaxBounds`: a flags byte, 0x01 min and 0x02 max,
+///   then the bounds present) are brigadier's own layout, so they are copied (26.4 jar
+///   `ArgumentTypeInfos` number infos write the same flags; this settles the note's open
+///   question). `time` had a minimum i32 and now has bounds: the minimum, or 0. `vec2` and
+///   `vec3` gained a `center_correct` bool, `context_float_provider`, `context_int_provider`,
+///   `loot_modifier`, `loot_predicate`, `loot_table` and `slot_source` a `context_key_set`
+///   VarInt; 26.3 has neither, so they go.
+/// - **Suggestions.** 26.4 sends a `command_suggestion_type` VarInt (0 ask_server,
+///   1 available_sounds, 2 summonable_entities, 3 post_effects, 4 literal with a list of
+///   strings); 26.3 the identifier. A `literal` list becomes `minecraft:ask_server`: 26.3 has no
+///   way to carry the list, and the server answers from it (inferred).
+///
+/// The configuration `commands` packet, new in 26.4, is dropped by the table: 26.3 only takes
+/// the tree in play.
+module steps.s777_778.commands
+
+import nbt.tag.{Form, copy}
+import step.{Ctx, Handler}
+import steps.s777_778.store.{Store}
+import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
+
+const MAX_NODES: usize = 1048576
+const MAX_CHILDREN: usize = 65536
+
+const SUGGESTS: u8 = 0x10
+
+const PARSERS_777: str = "brigadier:bool brigadier:float brigadier:double brigadier:integer brigadier:long brigadier:string entity game_profile block_pos column_pos vec3 vec2 block_state block_predicate item_stack item_predicate team_color hex_color component style message nbt nbt_tag nbt_path objective objective_criteria operation particle angle rotation scoreboard_slot score_holder swizzle team item_slot item_slots resource_location function entity_anchor int_range float_range dimension gamemode time resource_or_tag resource_or_tag_key resource resource_key resource_selector template_mirror template_rotation heightmap loot_table loot_predicate loot_modifier context_float_provider context_int_provider slot_source dialog feature swing_animation uuid"
+
+const PARSERS_778: str = "angle block_pos block_predicate block_state bool column_pos component context_float_provider context_int_provider dialog dimension double entity entity_anchor feature float float_range function game_profile gamemode greedy_string heightmap hex_color int_range integer item_predicate item_slot item_slots item_stack long loot_modifier loot_predicate loot_table message nbt nbt_path nbt_tag objective objective_criteria operation particle pattern quoted_string resource resource_location resource_or_tag resource_selector rotation score_holder scoreboard_slot slot_source style swing_animation swizzle team team_color template_mirror template_rotation time uuid vec2 vec3 word"
+
+const SUGGESTIONS_778: [str; 4] = ["minecraft:ask_server", "minecraft:available_sounds", "minecraft:summonable_entities", "minecraft:post_effects"]
+const LITERAL: i32 = 4
+
+/// 26.4 parser ID → 26.3 parser ID, built once per connection.
+pub struct Parsers {
+    names: List<String>
+    to: List<i32>
+}
+
+impl Parsers {
+    pub fn new() -> Parsers {
+        let old = PARSERS_777.split(" ")
+        let names = PARSERS_778.split(" ")
+        var to = List<i32>()
+        for name in names {
+            var lo = name.copy()
+            if name == "bool" or name == "float" or name == "double" or name == "integer" or name == "long" {
+                lo = "brigadier:{name}"
+            } else if name == "word" or name == "quoted_string" or name == "greedy_string" or name == "pattern" {
+                lo = String("brigadier:string")
+            }
+            to.push(match old.position(|n| n == lo) {
+                some(i) => i32.wrap(i),
+                none => -1,
+            })
+        }
+        return Parsers { names: names, to: to }
+    }
+}
+
+// 26.4 parser IDs whose properties change or that need them (registry report).
+const FLOAT: i32 = 15
+const INTEGER: i32 = 24
+const DOUBLE: i32 = 11
+const LONG: i32 = 29
+const WORD: i32 = 62
+const QUOTED_STRING: i32 = 42
+const GREEDY_STRING: i32 = 20
+const PATTERN: i32 = 41
+const ENTITY: i32 = 12
+const SCORE_HOLDER: i32 = 48
+const VEC2: i32 = 60
+const VEC3: i32 = 61
+const TIME: i32 = 58
+const RESOURCE: i32 = 43
+const RESOURCE_OR_TAG: i32 = 45
+const RESOURCE_SELECTOR: i32 = 46
+const CONTEXT_FLOAT_PROVIDER: i32 = 7
+const CONTEXT_INT_PROVIDER: i32 = 8
+const LOOT_MODIFIER: i32 = 30
+const LOOT_PREDICATE: i32 = 31
+const LOOT_TABLE: i32 = 32
+const SLOT_SOURCE: i32 = 50
+
+// The properties of 26.4 parser `id`, from 26.4's form to 26.3's. `leaf` says the node has no
+// children.
+fn properties(id: i32, leaf: bool, r: mut Reader, w: mut Writer) ! Error {
+    match id {
+        FLOAT | INTEGER => try bounds(4usize, mut r, mut w),
+        DOUBLE | LONG => try bounds(8usize, mut r, mut w),
+        WORD => w.varint(0),
+        QUOTED_STRING => w.varint(1),
+        GREEDY_STRING => w.varint(2),
+        PATTERN => {
+            _ = try r.string(MAX_STRING)
+            if try r.present() {
+                var scrap = Writer.new()
+                try copy(mut r, mut scrap, Form.Nameless, Form.Nameless)
+            }
+            w.varint(if leaf { 2 } else { 0 })
+        },
+        // Entity and score holder flags.
+        ENTITY | SCORE_HOLDER => try r.copy_to(mut w, 1usize),
+        VEC2 | VEC3 => _ = try r.bool(),
+        TIME => {
+            let flags = try r.u8()
+            var min = 0
+            if (flags & 1) != 0 {
+                min = try r.i32()
+            }
+            if (flags & 2) != 0 {
+                _ = try r.i32()
+            }
+            w.i32(min)
+        },
+        RESOURCE | RESOURCE_OR_TAG | RESOURCE_SELECTOR => w.string(try r.string(MAX_STRING), MAX_STRING),
+        CONTEXT_FLOAT_PROVIDER | CONTEXT_INT_PROVIDER | LOOT_MODIFIER | LOOT_PREDICATE | LOOT_TABLE | SLOT_SOURCE => _ = try r.varint(),
+        _ => {},
+    }
+}
+
+// `MinMaxBounds` of `size`-byte numbers: copied as brigadier's flags and bounds.
+fn bounds(size: usize, r: mut Reader, w: mut Writer) ! Error {
+    let flags = try r.u8()
+    w.u8(flags)
+    if (flags & 1) != 0 {
+        try r.copy_to(mut w, size)
+    }
+    if (flags & 2) != 0 {
+        try r.copy_to(mut w, size)
+    }
+}
+
+/// Copies a 26.4 command tree to 26.3's form.
+pub fn tree(p: Parsers, r: mut Reader, w: mut Writer) ! Error {
+    let n = try r.count(MAX_NODES)
+    w.varint(i32.wrap(n))
+    for _ in 0usize..n {
+        try node(p, mut r, mut w)
+    }
+    w.varint(try r.varint())
+}
+
+fn node(p: Parsers, r: mut Reader, w: mut Writer) ! Error {
+    var flags = try r.u8()
+    var body = Writer.new()
+    let children = try r.count(MAX_CHILDREN)
+    body.varint(i32.wrap(children))
+    for _ in 0usize..children {
+        body.varint(try r.varint())
+    }
+    if (flags & 0x08) != 0 {
+        body.varint(try r.varint())
+    }
+    let kind = flags & 0x03
+    if kind == 1 or kind == 2 {
+        body.string(try r.string(MAX_STRING), MAX_STRING)
+    }
+    if kind == 2 {
+        let id = try r.varint()
+        if id < 0 or usize.wrap(id) >= p.names.len() {
+            fail "command argument type {id} doesn't exist in protocol 778"
+        }
+        let to = p.to[usize.wrap(id)]
+        if to < 0 {
+            fail "command argument type {p.names[usize.wrap(id)]} has no 26.3 parser"
+        }
+        body.varint(to)
+        try properties(id, children == 0usize, mut r, mut body)
+        if (flags & SUGGESTS) != 0 {
+            let suggestion = try r.varint()
+            if suggestion == LITERAL {
+                let values = try r.count(MAX_CHILDREN)
+                for _ in 0usize..values {
+                    _ = try r.string(MAX_STRING)
+                }
+                body.string(SUGGESTIONS_778[0], MAX_STRING)
+            } else if suggestion >= 0 and suggestion < LITERAL {
+                body.string(SUGGESTIONS_778[usize.wrap(suggestion)], MAX_STRING)
+            } else {
+                fail "command suggestion type {suggestion} doesn't exist in protocol 778"
+            }
+        } else if id == PATTERN {
+            flags = flags | SUGGESTS
+            body.string(SUGGESTIONS_778[0], MAX_STRING)
+        }
+    }
+    w.u8(flags)
+    w.raw(body.into_bytes())
+}
+
+/// `declare_commands` in play.
+pub struct Commands {}
+
+impl Handler<Store> for Commands {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try tree(Parsers.new(), mut ctx.r, mut ctx.w)
+    }
+}
+
+// Tests. 26.3 parser IDs: brigadier:integer 3, brigadier:string 5, vec3 10, time 43,
+// resource 46, loot_table 52. 26.4: integer 24, word 62, greedy_string 20, pattern 41,
+// vec3 61, time 58, resource 43, loot_table 32.
+
+fn run(hex: String) -> String ! Error {
+    var r = Reader.new(from_hex(hex.replace(" ", "")))
+    var w = Writer.new()
+    try tree(Parsers.new(), mut r, mut w)
+    if r.left() != 0usize {
+        fail "{r.left()} bytes left"
+    }
+    return to_hex(w.into_bytes())
+}
+
+// A string as the wire carries it, in hex.
+fn text(s: str) -> String {
+    var w = Writer.new()
+    w.string(String(s), MAX_STRING)
+    return to_hex(w.into_bytes())
+}
+
+// An argument node named "a" with no children, then the root index 0.
+fn arg(flags: str, rest: String) -> String {
+    let all = "01 {flags} 00 0161 {rest} 00"
+    return all.replace(" ", "")
+}
+
+@test
+fn every_26_4_parser_has_a_26_3_form() {
+    let p = Parsers.new()
+    assert(p.names.len() == 63usize)
+    var missing = 0
+    for t in p.to {
+        if t < 0 {
+            missing += 1
+        }
+    }
+    assert(missing == 0, "{missing}")
+}
+
+@test
+fn numbers_keep_their_bounds_and_strings_get_their_kind() ! Error {
+    // integer, min 1 max 10.
+    assert((try run(arg("02", "18 03 00000001 0000000a"))) == arg("02", "03 03 00000001 0000000a").replace(" ", ""))
+    // word, greedy_string.
+    assert((try run(arg("02", "3e"))) == arg("02", "05 00").replace(" ", ""))
+    assert((try run(arg("02", "14"))) == arg("02", "05 02").replace(" ", ""))
+}
+
+@test
+fn properties_26_3_lacks_are_dropped() ! Error {
+    // vec3 with center_correct; loot_table with a context key set; time with only a maximum.
+    assert((try run(arg("02", "3d 01"))) == arg("02", "0a").replace(" ", ""))
+    assert((try run(arg("02", "20 07"))) == arg("02", "34").replace(" ", ""))
+    assert((try run(arg("02", "3a 02 00000064"))) == arg("02", "2b 00000000").replace(" ", ""))
+    assert((try run(arg("02", "3a 01 00000014"))) == arg("02", "2b 00000014").replace(" ", ""))
+    // resource keeps its registry.
+    assert((try run(arg("02", "2b 0161"))) == arg("02", "2e 0161").replace(" ", ""))
+}
+
+@test
+fn suggestions_become_names_and_a_literal_list_asks_the_server() ! Error {
+    // greedy_string suggesting summonable entities (2).
+    let names = text("minecraft:summonable_entities")
+    assert((try run(arg("12", "14 02"))) == arg("12", "05 02 {names}"))
+    // A literal list of two values.
+    let ask = text("minecraft:ask_server")
+    assert((try run(arg("12", "14 04 02 0178 0179"))) == arg("12", "05 02 {ask}"))
+}
+
+@test
+fn a_pattern_is_a_string_the_server_checks() ! Error {
+    // pattern "[a-z]+" with no error message, a leaf: greedy, asking the server.
+    let ask = text("minecraft:ask_server")
+    assert((try run(arg("02", "29 065b612d7a5d2b 00"))) == arg("12", "05 02 {ask}"))
+}

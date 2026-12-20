@@ -1,0 +1,227 @@
+/// Handlers of step s777_778 for synchronized registries and tags, going down.
+module steps.s777_778.registries
+
+import nbt.tag.{Form, read, write}
+import std.nbt.{Tag}
+import step.{Ctx, Handler}
+import steps.s777_778.clientbound.{round_trips}
+import steps.s777_778.maps.{poi}
+import steps.s777_778.store.{Store}
+import wire.{MAX_STRING, Reader, Writer}
+
+const MAX_LIST: usize = 1048576
+
+/// The synchronized registries 26.4 added (jar `RegistryDataLoader.SYNCHRONIZED_REGISTRIES`,
+/// after `worldgen/block_state_provider`). A 26.3 client gets neither their entries nor their
+/// tags.
+const NEW_REGISTRIES: [str; 2] = ["minecraft:block_sound_set", "minecraft:dispense_behavior"]
+
+/// The environment attribute 26.4 added (registry reports: 51 → 52). 26.4's dimension types use
+/// it (the capture's `dimension_type` entries). A 26.3 client reads an attribute map with its own
+/// registry of attributes, which doesn't have it (inferred: an unknown key fails the entry).
+const NEW_ATTRIBUTE: str = "minecraft:visual/has_sky_occluder"
+
+fn is_new(registry: String) -> bool {
+    for r in NEW_REGISTRIES {
+        if registry == r {
+            return true
+        }
+    }
+    return false
+}
+
+/// `registry_data`: the two new registries are dropped, and the new environment attribute is
+/// taken out of dimension types and biomes, the two registries whose entries carry attributes.
+pub struct RegistryData {}
+
+impl Handler<Store> for RegistryData {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let registry = try ctx.r.string(MAX_STRING)
+        if is_new(registry.copy()) {
+            return
+        }
+        if registry != "minecraft:dimension_type" and registry != "minecraft:worldgen/biome" {
+            ctx.pass()
+            return
+        }
+        let n = try ctx.r.count(MAX_LIST)
+        var out = Writer.new()
+        out.string(registry, MAX_STRING)
+        out.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            out.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            let has = try ctx.r.present()
+            out.present(has)
+            if not has {
+                continue
+            }
+            var tag = try read(mut ctx.r, Form.Nameless)
+            strip_attribute(mut tag)
+            write(mut out, Form.Nameless, tag)
+        }
+        ctx.to_client("registry_data", out)
+    }
+}
+
+fn strip_attribute(tag: mut Tag?) {
+    let whole = tag.take() else return
+    tag = some(without_new_attribute(whole))
+}
+
+fn without_new_attribute(tag: own Tag) -> Tag {
+    match tag {
+        Tag.Compound(m) => {
+            var top = m
+            if let attributes = top.remove("attributes") {
+                match attributes {
+                    Tag.Compound(a) => {
+                        var kept = a
+                        _ = kept.remove(NEW_ATTRIBUTE)
+                        top.insert(String("attributes"), Tag.Compound(kept))
+                    },
+                    other => top.insert(String("attributes"), other),
+                }
+            }
+            return Tag.Compound(top)
+        },
+        other => return other,
+    }
+}
+
+// How the IDs of one registry's tags go down.
+enum Kind {
+    Blocks
+    Items
+    Entities
+    Fluids
+    Potions
+    Effects
+    Pois
+    /// A registry whose IDs reach the client as they are: the data-driven ones, which the server
+    /// sends, and the built-in ones that didn't change.
+    Same
+}
+
+fn kind_of(registry: String) -> Kind {
+    if registry == "minecraft:block" {
+        return Kind.Blocks
+    }
+    if registry == "minecraft:item" {
+        return Kind.Items
+    }
+    if registry == "minecraft:entity_type" {
+        return Kind.Entities
+    }
+    if registry == "minecraft:fluid" {
+        return Kind.Fluids
+    }
+    if registry == "minecraft:potion" {
+        return Kind.Potions
+    }
+    if registry == "minecraft:mob_effect" {
+        return Kind.Effects
+    }
+    if registry == "minecraft:point_of_interest_type" {
+        return Kind.Pois
+    }
+    return Kind.Same
+}
+
+// The 26.3 IDs one 26.4 ID of a tag stands for. None for an ID that only reaches 26.3 as a
+// fallback: a tag must not claim that the block standing in for a new one (stone for
+// `snow_bricks`) is, say, mineable with an axe or slippery.
+fn tag_ids(s: Store, kind: Kind, id: i32) -> List<i32> ! Error {
+    var to = id
+    var back = id
+    match kind {
+        Kind.Blocks => {
+            to = try s.down.maps.block(id)
+            back = try s.up.maps.block(to)
+        },
+        Kind.Items => {
+            to = try s.down.maps.item(id)
+            back = try s.up.maps.item(to)
+        },
+        Kind.Entities => {
+            to = try s.down.maps.entity(id)
+            back = try s.up.maps.entity(to)
+        },
+        Kind.Potions => {
+            to = try s.down.maps.potion(id)
+            back = try s.up.maps.potion(to)
+        },
+        Kind.Effects => {
+            to = try s.down.maps.effect(id)
+            back = try s.up.maps.effect(to)
+        },
+        Kind.Fluids => return try s.down.maps.fluids(id),
+        Kind.Pois => return [poi(id)],
+        Kind.Same => return [id],
+    }
+    if not round_trips(id, to, back) {
+        return []
+    }
+    return [to]
+}
+
+/// `tags` (configuration and play, vanilla `update_tags`): IDs of the registries that changed
+/// mapped, fallbacks left out, the tags of the new registries dropped.
+pub struct UpdateTags {}
+
+impl Handler<Store> for UpdateTags {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(MAX_LIST)
+        var body = Writer.new()
+        var kept = 0
+        for _ in 0usize..n {
+            let registry = try ctx.r.string(MAX_STRING)
+            let kind = kind_of(registry.copy())
+            let drop = is_new(registry.copy())
+            var one = Writer.new()
+            one.string(registry, MAX_STRING)
+            let tags = try ctx.r.count(MAX_LIST)
+            one.varint(i32.wrap(tags))
+            for _ in 0usize..tags {
+                one.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                let ids = try ctx.r.count(MAX_LIST)
+                var entries = Writer.new()
+                var count = 0
+                for _ in 0usize..ids {
+                    let id = try ctx.r.varint()
+                    if drop {
+                        continue
+                    }
+                    for to in try tag_ids(ctx.store, kind, id) {
+                        entries.varint(to)
+                        count += 1
+                    }
+                }
+                one.varint(count)
+                one.raw(entries.into_bytes())
+            }
+            if not drop {
+                body.raw(one.into_bytes())
+                kept += 1
+            }
+        }
+        ctx.w.varint(kept)
+        ctx.w.raw(body.into_bytes())
+    }
+}
+
+@test
+fn the_new_attribute_leaves_a_dimension_type() {
+    var attributes = LinkedMap<String, Tag>()
+    attributes.insert(String("minecraft:visual/sky_color"), Tag.String(String("#78a7ff")))
+    attributes.insert(String(NEW_ATTRIBUTE), Tag.Byte(1))
+    var m = LinkedMap<String, Tag>()
+    m.insert(String("attributes"), Tag.Compound(attributes))
+    var tag: Tag? = some(Tag.Compound(m))
+    strip_attribute(mut tag)
+    var w = Writer.new()
+    write(mut w, Form.Nameless, tag)
+    var r = Reader.new(w.into_bytes())
+    let back = read(mut r, Form.Nameless)!
+    let text = "{back}"
+    assert(text.contains("sky_color") and not text.contains("has_sky_occluder"), text)
+}

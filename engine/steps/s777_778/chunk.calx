@@ -1,0 +1,338 @@
+/// Chunk sections as 26.3 (protocol 777) and 26.4 (protocol 778) send them in the data of
+/// `level_chunk_with_light` (minecraft-data `map_chunk.chunkData`), going down.
+///
+/// A section is the non-air block count i16, the fluid block count i16, the block states as a
+/// paletted container of 4096 entries, then the biomes (`LevelChunkSection.write`, both jars). A
+/// container is the bits per entry (u8); a single value, a VarInt count and that many VarInts
+/// (indirect), or nothing (direct); then the packed longs with no length in front.
+///
+/// 26.4 changed the biomes: a biome per block, 4096 entries indirect up to 8 bits
+/// (`PalettedContainerFactory.createForBiomes`, `Strategy.createForBiomes` size 4, `Strategy$3`),
+/// where 26.3 has a biome per 4×4×4 cell, 64 entries indirect up to 3 bits (size 2,
+/// `Strategy$2`). The capture showed it: a chunk with a biome border doesn't walk as 64 entries.
+/// So biomes are sampled down (`biomes`).
+///
+/// Block state IDs are mapped. Both counts are copied: a new 26.4 block falls back to a 26.3
+/// block that is solid exactly when it is (`docs/steps/mappings/s777_778.md`: stone, slabs,
+/// stairs, walls, packed ice), and fluid states are the same blocks with the same states.
+///
+/// For speed the indirect palette, which nearly every section uses, is mapped entry by entry and
+/// its longs are copied as one block; only a direct palette is unpacked, mapped and packed
+/// again. Both versions need 16 bits for a direct palette (35,723 and 37,840 states).
+///
+/// `types.chunk` has the same walk for 26.1 to 1.21.11, where the fluid count is dropped; the
+/// threads writing the 26.1 to 26.3 steps are changing it, so this step keeps its own copy
+/// rather than add to the shared file at the same lines.
+module steps.s777_778.chunk
+
+import types.chunk.{bits_for}
+import types.ids.{Ids}
+import wire.{Reader, Writer, from_hex, to_hex}
+
+const BLOCKS: usize = 4096
+const BLOCK_BIOMES: usize = 4096
+const BLOCK_INDIRECT_MAX: u8 = 8
+const BIOME_INDIRECT_MAX_777: u8 = 3
+const BIOME_INDIRECT_MAX_778: u8 = 8
+
+/// Copies the sections in `r` (the chunk data, from its first byte to its last) from 26.4 to
+/// 26.3, mapping block states.
+pub fn sections(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+    if ids.from != 778 or ids.to != 777 {
+        fail "chunk sections from protocol {ids.from} to {ids.to} are not handled by step s777_778"
+    }
+    while r.left() > 0usize {
+        // Non-air and fluid counts.
+        try r.copy_to(mut w, 4usize)
+        try states(ids, mut r, mut w)
+        try biomes(mut r, mut w)
+    }
+}
+
+fn longs(entries: usize, bits: u8) -> usize {
+    let per = 64usize / usize(bits)
+    return (entries + per - 1usize) / per
+}
+
+fn states(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+    let bits = try r.u8()
+    w.u8(bits)
+    if bits == 0 {
+        w.varint(try ids.state(try r.varint()))
+        return
+    }
+    if bits <= BLOCK_INDIRECT_MAX {
+        let n = try r.count(BLOCKS)
+        w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            w.varint(try ids.state(try r.varint()))
+        }
+        try r.copy_to(mut w, longs(BLOCKS, bits) * 8usize)
+        return
+    }
+    if bits != bits_for(ids.states.len()) or bits != bits_for(ids.states.dst_len) {
+        fail "a direct block palette of {bits} bits, where protocol {ids.from} has {ids.states.len()} states and {ids.to} has {ids.states.dst_len}"
+    }
+    let per = 64usize / usize(bits)
+    let mask = (1i64 << i64(bits)) - 1
+    var left = BLOCKS
+    for _ in 0usize..longs(BLOCKS, bits) {
+        let packed = try r.i64()
+        var out = 0i64
+        for j in 0usize..per {
+            if left == 0usize {
+                break
+            }
+            left -= 1usize
+            let shift = i64.wrap(j * usize(bits))
+            let id = i32.wrap((packed >> shift) & mask)
+            out = out | (i64(try ids.state(id)) << shift)
+        }
+        w.i64(out)
+    }
+}
+
+/// Copies the biome containers of `chunk_biomes` (one per section, back to back) from 26.4 to
+/// 26.3.
+pub fn biome_sections(r: mut Reader, w: mut Writer) ! Error {
+    while r.left() > 0usize {
+        try biomes(mut r, mut w)
+    }
+}
+
+// One 26.4 biome container (4096 entries, a biome per block) as a 26.3 one (64 entries, a biome
+// per 4×4×4 cell). Each cell takes the biome of the block at its middle, (2, 2, 2) inside it:
+// under the 26.3 client's own smoothing (`BiomeManager`'s fuzzy offsets) a block draws on the
+// cell it lies in or a neighbour, so the middle is the block most surely of its cell (inferred;
+// the 26.4 server derives its block biomes from the same 4×4×4 noise biomes). Biome IDs are the
+// same on both sides: the server sends `worldgen/biome`, and it reaches the client as it is.
+fn biomes(r: mut Reader, w: mut Writer) ! Error {
+    let bits = try r.u8()
+    if bits == 0 {
+        w.u8(0)
+        w.varint(try r.varint())
+        return
+    }
+    var palette = List<i32>()
+    if bits <= BIOME_INDIRECT_MAX_778 {
+        let n = try r.count(BLOCK_BIOMES)
+        for _ in 0usize..n {
+            palette.push(try r.varint())
+        }
+    } else if bits > 32 {
+        fail "a biome container of {bits} bits"
+    }
+    var data = List<i64>()
+    for _ in 0usize..longs(BLOCK_BIOMES, bits) {
+        data.push(try r.i64())
+    }
+    let per = 64usize / usize(bits)
+    let mask = (1i64 << i64(bits)) - 1
+    var cells = List<i32>()
+    for qy in 0usize..4usize {
+        for qz in 0usize..4usize {
+            for qx in 0usize..4usize {
+                let i = ((qy * 4usize + 2usize) * 16usize + qz * 4usize + 2usize) * 16usize + qx * 4usize + 2usize
+                let v = i32.wrap((data[i / per] >> i64.wrap((i % per) * usize(bits))) & mask)
+                if palette.len() == 0usize {
+                    cells.push(v)
+                } else if usize.wrap(v) < palette.len() {
+                    cells.push(palette[usize.wrap(v)])
+                } else {
+                    fail "biome palette index {v} of {palette.len()}"
+                }
+            }
+        }
+    }
+    write_biomes(cells, mut w)
+}
+
+// 64 biome IDs as a 26.3 container: one value, an indirect palette of up to 3 bits, or direct
+// with as many bits as the highest ID needs (26.3 takes the bits byte as the storage width of a
+// direct biome container: `Strategy$2` and `Configuration$Global`).
+fn write_biomes(cells: List<i32>, w: mut Writer) {
+    var used = List<i32>()
+    var index = List<i32>()
+    var top = 0
+    for id in cells {
+        var at = -1
+        for (j, u) in used.enumerate() {
+            if u == id {
+                at = i32.wrap(j)
+            }
+        }
+        if at < 0 {
+            at = i32.wrap(used.len())
+            used.push(id)
+        }
+        index.push(at)
+        if id > top {
+            top = id
+        }
+    }
+    if used.len() == 1usize {
+        w.u8(0)
+        w.varint(used[0])
+        return
+    }
+    if used.len() <= (1usize << usize(BIOME_INDIRECT_MAX_777)) {
+        let bits = bits_for(used.len())
+        w.u8(bits)
+        w.varint(i32.wrap(used.len()))
+        for u in used {
+            w.varint(u)
+        }
+        pack(index, bits, mut w)
+        return
+    }
+    var bits = bits_for(usize.wrap(top) + 1usize)
+    if bits <= BIOME_INDIRECT_MAX_777 {
+        bits = BIOME_INDIRECT_MAX_777 + 1
+    }
+    w.u8(bits)
+    pack(cells, bits, mut w)
+}
+
+fn pack(values: List<i32>, bits: u8, w: mut Writer) {
+    let per = 64usize / usize(bits)
+    var out = 0i64
+    var j = 0usize
+    for v in values {
+        out = out | (i64(v) << i64.wrap(j * usize(bits)))
+        j += 1usize
+        if j == per {
+            w.i64(out)
+            out = 0i64
+            j = 0usize
+        }
+    }
+    if j > 0usize {
+        w.i64(out)
+    }
+}
+
+// Tests. Block state 1 (stone) is the same on both sides; most other states move.
+
+fn run(hex: String) -> String ! Error {
+    let ids = Ids.between(778, 777)!
+    var r = Reader.new(from_hex(hex.replace(" ", "")))
+    var w = Writer.new()
+    try sections(ids, mut r, mut w)
+    return to_hex(w.into_bytes())
+}
+
+@test
+fn both_counts_stay_and_a_single_state_is_mapped() ! Error {
+    // 4096 non-air, 0 fluids, all stone; biomes all 0.
+    assert((try run("1000 0000 00 01 00 00")) == "100000000001 0000".replace(" ", ""))
+}
+
+@test
+fn an_indirect_palette_is_mapped_and_its_longs_kept() ! Error {
+    let ids = Ids.between(778, 777)!
+    // A 4-bit palette of air (0) and the last 26.4 state, then 256 longs of a pattern.
+    var hi = Writer.new()
+    hi.i16(10)
+    hi.i16(3)
+    hi.u8(4)
+    hi.varint(2)
+    hi.varint(0)
+    hi.varint(37839)
+    for i in 0..256 {
+        hi.i64(i64(i) * 0x0101010101)
+    }
+    hi.u8(0)
+    hi.varint(5)
+    var r = Reader.new(hi.into_bytes())
+    var w = Writer.new()
+    try sections(ids, mut r, mut w)
+    var lo = Writer.new()
+    lo.i16(10)
+    lo.i16(3)
+    lo.u8(4)
+    lo.varint(2)
+    lo.varint(0)
+    lo.varint(try ids.state(37839))
+    for i in 0..256 {
+        lo.i64(i64(i) * 0x0101010101)
+    }
+    lo.u8(0)
+    lo.varint(5)
+    assert(to_hex(w.into_bytes()) == to_hex(lo.into_bytes()))
+}
+
+@test
+fn a_direct_palette_is_unpacked_mapped_and_packed() ! Error {
+    let ids = Ids.between(778, 777)!
+    let a = 37839
+    let b = 2000
+    var hi = Writer.new()
+    hi.i16(4096)
+    hi.i16(0)
+    hi.u8(16)
+    for _ in 0..1024 {
+        hi.i64((i64(b) << 16) | i64(a))
+    }
+    hi.u8(0)
+    hi.varint(0)
+    var r = Reader.new(hi.into_bytes())
+    var w = Writer.new()
+    try sections(ids, mut r, mut w)
+    let out = w.into_bytes()
+    var back = Reader.new(out)
+    _ = try back.i16()
+    _ = try back.i16()
+    assert((try back.u8()) == 16)
+    let first = try back.i64()
+    assert(first == ((i64(try ids.state(b)) << 16) | i64(try ids.state(a))))
+}
+
+@test
+fn going_up_is_refused() {
+    let ids = Ids.between(777, 778)!
+    var r = Reader.new(from_hex("00"))
+    var w = Writer.new()
+    match sections(ids, mut r, mut w) {
+        ok => panic("going up was accepted"),
+        err(e) => assert("{e}".contains("not handled"), "{e}"),
+    }
+}
+
+@test
+fn block_biomes_are_sampled_at_each_cells_middle() ! Error {
+    // A 1-bit palette of biomes 21 and 37; the blocks with x = 2 (the middle of the first column
+    // of cells) are 37, all others 21.
+    var hi = Writer.new()
+    hi.u8(1)
+    hi.varint(2)
+    hi.varint(21)
+    hi.varint(37)
+    for _ in 0..64 {
+        hi.i64(0x0004000400040004)
+    }
+    var r = Reader.new(hi.into_bytes())
+    var w = Writer.new()
+    try biome_sections(mut r, mut w)
+    let out = to_hex(w.into_bytes())
+    // Cells (qx, qz, qy) = (0, *, *) are index 0 (37), the rest 1 (21): bits x = 1, 2, 3 of each
+    // run of four set, so 0xe per nibble.
+    assert(out == "01022515eeeeeeeeeeeeeeee", out)
+}
+
+@test
+fn one_biome_left_becomes_a_single_value() ! Error {
+    // Direct 26.4 storage (9 bits) where every block is biome 40.
+    var hi = Writer.new()
+    hi.u8(9)
+    for _ in 0..586 {
+        var long = 0i64
+        for j in 0..7 {
+            long = long | (40i64 << (i64(j) * 9))
+        }
+        hi.i64(long)
+    }
+    var r = Reader.new(hi.into_bytes())
+    var w = Writer.new()
+    try biome_sections(mut r, mut w)
+    assert(to_hex(w.into_bytes()) == "0028")
+}

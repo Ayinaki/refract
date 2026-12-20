@@ -1,0 +1,38 @@
+/// Login packets of step s777_778, going down.
+///
+/// The proxy ends the login with each side itself and starts the engine in configuration
+/// (`proxy/bridge.calx`), so this step never sees a login packet on a real connection. 26.4
+/// changed the login (`docs/steps/notes/s777_778.md`, "The two login flows"): an X25519 key
+/// exchange in `key` both ways, encryption and compression switched on by `apply_options` and
+/// `options_applied`, and an `options` byte at the end of `login_finished`. A login can't be
+/// translated packet by packet: the two sides derive different keys. The proxy needs a 777
+/// login era (`docs/dev/requests/steps-s777_778.md`), so the new packets are refused here,
+/// loudly, rather than passed on as something a 26.3 client would take for its own login.
+module steps.s777_778.login
+
+import step.{Ctx, Handler}
+import steps.s777_778.store.{Store}
+
+/// `key`, `setup_compression` and `apply_options` from a 26.4 server, and `encryption_begin`
+/// (vanilla `key`) from a 26.3 client: refused.
+pub struct ProxyLogin {}
+
+impl Handler<Store> for ProxyLogin {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        fail "the 26.4 login can't be translated packet by packet; the proxy must end it on each side (a 777 login era)"
+    }
+}
+
+/// `success` (vanilla `login_finished`): 26.4 appended an `options` byte (0x02 when compression
+/// starts after `login_acknowledged`), which 26.3 doesn't have.
+pub struct LoginFinished {}
+
+impl Handler<Store> for LoginFinished {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let body = ctx.r.rest()
+        if body.len() == 0usize {
+            fail "an empty login_finished"
+        }
+        ctx.w.raw_range(body, 0usize, body.len() - 1usize)
+    }
+}

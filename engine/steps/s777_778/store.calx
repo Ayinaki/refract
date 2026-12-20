@@ -1,0 +1,63 @@
+/// What step s777_778 remembers for one connection.
+module steps.s777_778.store
+
+import steps.s777_778.items.{Items}
+import steps.s777_778.maps.{DROWNED_778, FROSTBITE_778, HUSK_778, Maps, ZOMBIE_778, ZOMBIE_VILLAGER_778, ZOMBIFIED_PIGLIN_778}
+
+/// `Zombie`'s `DATA_FROSTBITE_CONVERSION_ID`, new in 26.4 at 19 after its three other fields
+/// (both jars; `docs/steps/notes/s777_778.md`).
+const FROSTBITE_CONVERSION: i32 = 19
+
+pub struct Store {
+    /// Item stacks, particles and every other registry ID from 26.4 to 26.3.
+    pub down: Items
+    /// The same from 26.3 to 26.4, for the creative and container packets and for tags.
+    pub up: Items
+    /// Entity ID → 26.4 entity type, from `spawn_entity` and, for the player, `login`.
+    pub entities: Map<i32, i32>
+    /// The player's entity ID, from `login`; -1 until known.
+    pub me: i32
+}
+
+pub fn new_store() -> Store {
+    // The mapping data is generated and checked by its own tests, so a missing table is a
+    // build fault.
+    let down = Items.new(Maps.between(778, 777)!)
+    let up = Items.new(Maps.between(777, 778)!)
+    return Store { down: down, up: up, entities: Map<i32, i32>(), me: -1 }
+}
+
+impl Store {
+    /// Where metadata index `index` of entity `entity` goes in 26.3, or -1 to leave it out.
+    pub fn metadata_index(self, entity: i32, index: u8) -> i32 {
+        let i = i32(index)
+        let kind = self.entities.get(entity) ?? -1
+        if kind == ZOMBIE_VILLAGER_778 {
+            if i == FROSTBITE_CONVERSION {
+                return -1
+            }
+            return if i > FROSTBITE_CONVERSION { i - 1 } else { i }
+        }
+        if kind == ZOMBIE_778 or kind == HUSK_778 or kind == DROWNED_778 or kind == ZOMBIFIED_PIGLIN_778 or kind == FROSTBITE_778 {
+            return if i == FROSTBITE_CONVERSION { -1 } else { i }
+        }
+        // Every other entity has the same indexes in both versions. One this step didn't see
+        // spawn keeps them too: below 16 every entity agrees, and a zombie spawned before this
+        // step saw it can't be.
+        return i
+    }
+}
+
+@test
+fn the_zombie_family_loses_frostbite_conversion() {
+    var s = new_store()
+    s.entities.insert(1, ZOMBIE_778)
+    s.entities.insert(2, ZOMBIE_VILLAGER_778)
+    s.entities.insert(3, FROSTBITE_778)
+    s.entities.insert(4, 103)
+    assert(s.metadata_index(1, 18) == 18 and s.metadata_index(1, 19) == -1)
+    assert(s.metadata_index(2, 19) == -1 and s.metadata_index(2, 20) == 19 and s.metadata_index(2, 22) == 21)
+    assert(s.metadata_index(3, 16) == 16 and s.metadata_index(3, 19) == -1)
+    // A pig (103) keeps its indexes.
+    assert(s.metadata_index(4, 19) == 19 and s.metadata_index(99, 19) == 19)
+}
