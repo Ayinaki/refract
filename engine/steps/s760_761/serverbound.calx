@@ -1,0 +1,58 @@
+/// Serverbound play handlers of step s760_761, going down: what a 1.19.2 (760) client sends, in
+/// the form a 1.19.3 (761) server reads. The item stacks carry 1.19.2 item IDs, which 1.19.3
+/// moved (registry reports). Chat is in `chat`.
+module steps.s760_761.serverbound
+
+import step.{Ctx, Handler}
+import steps.s760_761.store.{Store}
+import types.v119
+
+const MAX_LIST: usize = 128
+
+/// `set_creative_slot` (vanilla `set_creative_mode_slot`): slot, stack.
+pub struct SetCreativeModeSlot {}
+
+impl Handler<Store> for SetCreativeModeSlot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        try v119.slot(ctx.store.up, mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `window_click` (vanilla `container_click`): the changed slots' stacks and the carried one.
+pub struct ContainerClick {}
+
+impl Handler<Store> for ContainerClick {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 1usize)
+        ctx.w.varint(try ctx.r.varint())
+        // Slot, button.
+        try ctx.r.copy_to(mut ctx.w, 3usize)
+        ctx.w.varint(try ctx.r.varint())
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try ctx.r.copy_to(mut ctx.w, 2usize)
+            try v119.slot(ctx.store.up, mut ctx.r, mut ctx.w)
+        }
+        try v119.slot(ctx.store.up, mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `login_start` (vanilla `hello`), for a host that feeds login through the engine: 1.19.2's
+/// profile key goes (1.19.3 sends the key in play, as `chat_session_update`, which this step
+/// never sends); the UUID stays as it is, optional in both.
+pub struct LoginStart {}
+
+impl Handler<Store> for LoginStart {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.string(try ctx.r.string(16), 16)
+        if try ctx.r.present() {
+            // Expiry, key, signature.
+            try ctx.r.skip(8usize)
+            _ = try ctx.r.byte_array(512usize)
+            _ = try ctx.r.byte_array(4096usize)
+        }
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}

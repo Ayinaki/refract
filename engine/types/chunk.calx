@@ -84,6 +84,10 @@ fn walk(ids: Ids, r: mut Reader, w: mut Writer, marked: List<bool>, count: i32) 
         (true, false)
     } else if (ids.from == 771 and ids.to == 770) or (ids.from == 773 and ids.to == 772) or (ids.from == 770 and ids.to == 769) or (ids.from == 769 and ids.to == 768) or (ids.from == 768 and ids.to == 767) or (ids.from == 765 and ids.to == 764) or (ids.from == 764 and ids.to == 763) or (ids.from == 763 and ids.to == 762) or (ids.from == 762 and ids.to == 761) {
         (false, false)
+    } else if (ids.from == 761 and ids.to == 760) or (ids.from == 760 and ids.to == 759) {
+        // 1.19.3 (761), 1.19.2 (760) and 1.19 (759) write a section as 1.20.1 does
+        // (`LevelChunkSection.write`, `PalettedContainer.write`, 1.19, 1.19.2 and 1.19.3 jars).
+        (false, false)
     } else {
         // Going up needs the fluid count of each section, which means knowing which block
         // states hold a fluid.

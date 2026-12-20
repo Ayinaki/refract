@@ -1,0 +1,139 @@
+/// What step s760_761 remembers for one connection, and the registry facts it needs that the
+/// mapping data doesn't have.
+module steps.s760_761.store
+
+import mappings.lookup.{IdMap}
+import types.ids.{Ids}
+
+/// `camel`, entity type 11 in 1.19.3 (registry report). The mapping data shows it as a llama.
+pub const CAMEL: i32 = 11
+
+/// A camel's own metadata entries after `AbstractHorse`'s (17 flags, 18 owner): 19 `DASH`, a
+/// boolean, and 20 `LAST_POSE_CHANGE_TICK`, a long (`Camel`, 1.19.3 jar; the 1.19.3 capture's
+/// camels send 20 as a long). A llama reads 19 as its chest and has no 20, so both go.
+pub const CAMEL_FIRST: u8 = 19
+
+/// `falling_block`, entity type 30 in 1.19.3 and 29 in 1.19.2 (registry reports): its spawn
+/// data is a block state.
+pub const FALLING_BLOCK: i32 = 30
+
+/// The block entity types: 1.19.3 inserted `hanging_sign` at 8 and appended
+/// `chiseled_bookshelf` (37), so its 9 to 36 are 1.19.2's 8 to 35 (registry reports). The
+/// mapping data shows hanging signs as oak signs and a chiseled bookshelf as a bookshelf, which
+/// has no block entity.
+pub const HANGING_SIGN: i32 = 8
+pub const SIGN: i32 = 7
+pub const CHISELED_BOOKSHELF: i32 = 37
+
+/// A 1.19.3 block entity type as 1.19.2 has it: a hanging sign is a sign; none for the
+/// chiseled bookshelf.
+pub fn old_block_entity(id: i32) -> i32? {
+    if id == HANGING_SIGN {
+        return some(SIGN)
+    }
+    if id == CHISELED_BOOKSHELF {
+        return none
+    }
+    return some(if id > HANGING_SIGN { id - 1 } else { id })
+}
+
+/// The sound events 1.19.3 added to 1.19.2's list, as runs of (first ID, count) in 1.19.3; it
+/// removed none and kept the order of the rest (registry reports of both: 1,321 and 1,392
+/// events). minecraft-data has no 1.19.3 sound list, so the mapping data has no table for this
+/// step (MAPPINGS.md, "Coverage").
+const ADDED: [i32; 12] = [97, 15, 192, 11, 239, 9, 542, 15, 773, 15, 849, 6]
+
+/// For each added event in order, the 1.19.2 event played instead, or -1 for none (the eleven
+/// camel sounds). Bamboo and nether wood, hanging signs and the chiseled bookshelf's own block
+/// sounds fall back to the wooden ones (`block.wood.*`, `block.wooden_door.*`, ...), putting a
+/// book in a chiseled bookshelf to `item.book.put`, taking one out to `item.book.page_turn`, and
+/// a note block imitating a mob to that mob's ambient sound (the creeper's: `primed`).
+const FALLBACKS: [i32; 71] = [1278, 1281, 1282, 1283, 1286, 1274, 1275, 1276, 1277, 1279, 1280, 1284, 1285, 366, 367, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 1278, 1281, 1282, 145, 145, 1286, 144, 144, 1283, 1286, 1278, 1281, 1282, 1283, 1286, 1278, 1281, 1282, 1283, 1286, 1278, 1281, 1282, 1283, 1278, 1281, 1282, 1283, 1286, 1274, 1275, 1276, 1277, 1279, 1280, 1284, 1285, 366, 367, 1298, 1027, 247, 332, 1260, 851]
+
+const SOUNDS_760: usize = 1321
+const SOUNDS_761: usize = 1392
+
+/// The sound event map from 1.19.3 to 1.19.2: -1 for an event with no fallback.
+pub fn sounds_down() -> IdMap {
+    var map = List<i32>()
+    var added = 0
+    var run = 0usize
+    for id in 0..i32.wrap(SOUNDS_761) {
+        if run < 6usize and id >= ADDED[run * 2usize] + ADDED[run * 2usize + 1usize] {
+            run += 1usize
+        }
+        if run < 6usize and id >= ADDED[run * 2usize] {
+            map.push(FALLBACKS[usize.wrap(added)])
+            added += 1
+        } else {
+            map.push(id - added)
+        }
+    }
+    return IdMap { map: map, dst_len: SOUNDS_760 }
+}
+
+/// The sound event map from 1.19.2 to 1.19.3.
+pub fn sounds_up() -> IdMap {
+    var map = List<i32>()
+    var shift = 0
+    var run = 0usize
+    for id in 0..i32.wrap(SOUNDS_760) {
+        while run < 6usize and id + shift >= ADDED[run * 2usize] {
+            shift += ADDED[run * 2usize + 1usize]
+            run += 1usize
+        }
+        map.push(id + shift)
+    }
+    return IdMap { map: map, dst_len: SOUNDS_761 }
+}
+
+pub struct Store {
+    /// Registry IDs from 1.19.3 to 1.19.2.
+    pub down: Ids
+    /// Registry IDs from 1.19.2 to 1.19.3, for the stacks the client sends.
+    pub up: Ids
+    /// The entity IDs of the camels the client was told about (`spawn_entity`).
+    pub camels: Map<i32, bool>
+    /// The section count of each dimension type of the last `login` (its `height` over 16).
+    pub dimensions: Map<String, i32>
+    /// The section count of the player's dimension, or -1 before the `login`.
+    pub sections: i32
+}
+
+impl Store {
+    /// Takes the player into the dimension of type `name`.
+    pub fn enter(mut self, name: String) {
+        self.sections = self.dimensions.get(name.copy()) ?? -1
+    }
+}
+
+pub fn new_store() -> Store {
+    // The mapping data is generated and checked by its own tests, so a missing table is a
+    // build fault.
+    return Store { down: Ids.with_sounds(761, 760, sounds_down())!, up: Ids.with_sounds(760, 761, sounds_up())!, camels: Map<i32, bool>(), dimensions: Map<String, i32>(), sections: -1 }
+}
+
+@test
+fn sounds_move_past_the_added_runs() ! Error {
+    let s = new_store()
+    // `entity.generic.explode` is 465 in 1.19.3 and 430 in 1.19.2; `ui.button.click` 1239 and
+    // 1168; `block.wood.break` 1349 and 1278 (registry reports).
+    assert((try s.down.sound(465)) == 430 and (try s.up.sound(430)) == 465)
+    assert((try s.down.sound(1239)) == 1168 and (try s.up.sound(1168)) == 1239)
+    assert((try s.down.sound(1349)) == 1278 and (try s.up.sound(1278)) == 1349)
+    // The first event (0) and the last of each side.
+    assert((try s.down.sound(0)) == 0 and (try s.down.sound(1391)) == 1320 and (try s.up.sound(1320)) == 1391)
+    // `block.bamboo_wood.break` (97) is `block.wood.break`; `entity.camel.ambient` (192) has
+    // none; `block.note_block.imitate.piglin` (854) is `entity.piglin.ambient` (851).
+    assert((try s.down.sound(97)) == 1278 and (try s.down.sound(192)) == -1 and (try s.down.sound(854)) == 851)
+    // Up and down again is the identity on 1.19.2's events.
+    for id in 0..1321 {
+        assert((try s.down.sound(try s.up.sound(id))) == id, "{id}")
+    }
+}
+
+@test
+fn block_entities_after_the_hanging_sign_move_down() {
+    assert(old_block_entity(7) == some(7) and old_block_entity(8) == some(7) and old_block_entity(9) == some(8))
+    assert(old_block_entity(36) == some(35) and old_block_entity(37) == none)
+}

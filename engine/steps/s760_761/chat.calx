@@ -1,0 +1,395 @@
+/// Chat and the player list of step s760_761, going down: a 1.19.3 (761) server, a 1.19.2 (760)
+/// client. `docs/steps/notes/s760_761.md` ("Chat signing") has the choice and its cost; in
+/// short, nothing signed crosses this step:
+///
+/// - The two sign different things (1.19.2 chains each message to the sender's previous one and
+///   to the headers it saw; 1.19.3 signs a session, an index and a last-seen set), so no
+///   signature of one checks in the other, and the proxy has no key to sign with.
+/// - A 1.19.2 client checks the chain of every player message whose sender's list entry has a
+///   profile key, and with `enforcesSecureChat` also of one without: a message that fails ends
+///   the connection with "Chat message validation failure" (`ChatListener.onChatChainBroken`,
+///   `SignedMessageValidator`, 1.19.2 client jar). So the client gets no keys (`player_info`
+///   without `crypto`), every player message unsigned, and `enforcesSecureChat` false, which
+///   makes an unsigned message "not secure" instead of broken.
+/// - The 1.19.3 server gets every message unsigned (no signature, no acknowledgements) and never
+///   a `chat_session_update`: an unsigned message is refused only where the server enforces
+///   secure chat, and Calcite offline doesn't.
+module steps.s760_761.chat
+
+import std.json.{Json, parse}
+import step.{Ctx, Handler}
+import steps.s760_761.store.{Store}
+import wire.{MAX_STRING, Writer}
+
+const MAX_LIST: usize = 1048576
+
+/// The longest JSON text a component may be (`FriendlyByteBuf.writeComponent`).
+const MAX_JSON: i32 = 262144
+
+/// Signatures of 1.19.3 messages are 256 bytes, sent without a length (`MessageSignature`).
+const SIGNATURE: usize = 256
+
+/// How many messages a last-seen list holds at most (`LastSeenMessages.LAST_SEEN_MESSAGES_MAX`,
+/// 1.19.3: 20).
+const LAST_SEEN: usize = 20
+
+/// The bits of 1.19.3's `player_info` actions (`ClientboundPlayerInfoUpdatePacket.Action`, in
+/// order: add_player, initialize_chat, update_game_mode, update_listed, update_latency,
+/// update_display_name).
+const ADD_PLAYER: u8 = 0x01
+const INITIALIZE_CHAT: u8 = 0x02
+const UPDATE_GAME_MODE: u8 = 0x04
+const UPDATE_LISTED: u8 = 0x08
+const UPDATE_LATENCY: u8 = 0x10
+const UPDATE_DISPLAY_NAME: u8 = 0x20
+
+/// 1.19.2's `player_info` actions (`ClientboundPlayerInfoPacket.Action`).
+const ACTION_ADD: i32 = 0
+const ACTION_GAME_MODE: i32 = 1
+const ACTION_LATENCY: i32 = 2
+const ACTION_DISPLAY_NAME: i32 = 3
+const ACTION_REMOVE: i32 = 4
+
+/// `player_chat` (vanilla `player_chat`): an unsigned 1.19.2 message, as a vanilla 1.19.2
+/// offline server sends one (captured): no previous signature, an empty signature, no
+/// decorated content, no previous messages. The 1.19.3 index, signature and last-seen list go.
+/// The chat type keeps its ID: the 1.19.3 `login` codec goes to the client with its IDs
+/// (`Login`), so they name the same types.
+pub struct PlayerChat {}
+
+impl Handler<Store> for PlayerChat {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let sender = try ctx.r.bytes(16usize)
+        _ = try ctx.r.varint()
+        if try ctx.r.present() {
+            try ctx.r.skip(SIGNATURE)
+        }
+        let plain = try ctx.r.string(MAX_STRING)
+        let time_and_salt = try ctx.r.bytes(16usize)
+        let seen = try ctx.r.count(LAST_SEEN)
+        for _ in 0usize..seen {
+            if (try ctx.r.varint()) == 0 {
+                try ctx.r.skip(SIGNATURE)
+            }
+        }
+        ctx.w.present(false)
+        ctx.w.raw(sender)
+        ctx.w.varint(0)
+        ctx.w.string(plain, MAX_STRING)
+        ctx.w.present(false)
+        ctx.w.raw(time_and_salt)
+        ctx.w.varint(0)
+        // Unsigned content, filter, chat type, name, target: the same.
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `profileless_chat` (vanilla `disguised_chat`), which 1.19.2 doesn't have: a 1.19.2
+/// `player_chat` from the nil UUID, which is how a vanilla 1.19.2 server sends the console's
+/// `/say` and `/msg` (captured). The client shows a message from the nil UUID as a system
+/// message decorated by its chat type, without checking it or hiding it (`ChatListener`,
+/// 1.19.2 client jar: `MessageSigner.isSystem`), which is what 1.19.3 does with disguised chat.
+/// The text goes as the plain message when it is only text, else flattened there and whole as
+/// the decorated content, which a client that shows only secure chat still shows.
+pub struct ProfilelessChat {}
+
+impl Handler<Store> for ProfilelessChat {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let message = try ctx.r.string(MAX_JSON)
+        let kind = try ctx.r.varint()
+        var w = Writer.new()
+        w.present(false)
+        w.raw(zeros(16usize))
+        w.varint(0)
+        match only_text(message) {
+            some(text) => {
+                w.string(text, MAX_STRING)
+                w.present(false)
+            },
+            none => {
+                w.string(flatten(message), MAX_STRING)
+                w.present(true)
+                w.string(message, MAX_JSON)
+            },
+        }
+        // Timestamp and salt: none to keep.
+        w.raw(zeros(16usize))
+        // Previous messages, unsigned content, the filter (pass through).
+        w.varint(0)
+        w.present(false)
+        w.varint(0)
+        w.varint(kind)
+        // Name, target.
+        ctx.r.copy_rest_to(mut w)
+        ctx.to_client("player_chat", w)
+    }
+}
+
+fn zeros(n: usize) -> List<u8> {
+    var out = List<u8>()
+    for _ in 0usize..n {
+        out.push(0u8)
+    }
+    return out
+}
+
+/// The text of a component that is only text: a JSON string, or an object whose one member
+/// is `text`.
+fn only_text(json: String) -> String? {
+    let tree = match parse(json) {
+        ok(t) => t,
+        err(_) => return none,
+    }
+    match tree {
+        Json.Str(s) => return some(s.copy()),
+        Json.Object(members) => {
+            if members.len() == 1usize {
+                if let t = members.find(String("text")) {
+                    return t.as_str()
+                }
+            }
+            return none
+        },
+        _ => return none,
+    }
+}
+
+/// A component's text with its styles left out: each part's `text` (a translation's key where
+/// it has no text), then its `extra`, in order. At most 256 characters, the most a 1.19.2
+/// message's plain text may have (`SignedMessageBody`, 1.19.2 jar: `readUtf(256)`).
+pub fn flatten(json: String) -> String {
+    var out = String("")
+    let tree = match parse(json) {
+        ok(t) => t,
+        err(_) => return json.copy(),
+    }
+    add_text(tree, mut out)
+    // Java counts UTF-16 units: two for a rune past the basic plane.
+    var cut = String("")
+    var units = 0usize
+    for ch in out.runes() {
+        units += if u32(ch) > 0xFFFF { 2usize } else { 1usize }
+        if units > 256usize {
+            break
+        }
+        cut.push(ch)
+    }
+    return cut
+}
+
+fn add_text(tree: Json, out: mut String) {
+    match tree {
+        Json.Str(s) => out.push_str(s),
+        Json.Array(items) => {
+            for item in items {
+                add_text(item, mut out)
+            }
+        },
+        Json.Object(members) => {
+            if let t = members.find(String("text")) {
+                if let s = t.as_str() {
+                    out.push_str(s)
+                }
+            } else if let k = members.find(String("translate")) {
+                if let s = k.as_str() {
+                    out.push_str(s)
+                }
+            }
+            if let extra = members.find(String("extra")) {
+                add_text(extra.copy(), mut out)
+            }
+        },
+        _ => {},
+    }
+}
+
+/// `server_data`: 1.19.2 has `previewsChat` before `enforcesSecureChat`. Chat preview is off,
+/// and so is secure chat, whatever the server says: with it on, a 1.19.2 client ends the
+/// connection on the first unsigned player message (see the module's comment). The cost: the
+/// client shows the "Chat messages can't be verified" toast when it joins
+/// (`multiplayer.unsecureserver.toast`) and marks player messages "Not Secure".
+pub struct ServerData {}
+
+impl Handler<Store> for ServerData {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        for _ in 0..2 {
+            let has = try ctx.r.present()
+            ctx.w.present(has)
+            if has {
+                ctx.w.string(try ctx.r.string(MAX_JSON), MAX_JSON)
+            }
+        }
+        _ = try ctx.r.bool()
+        ctx.w.bool(false)
+        ctx.w.bool(false)
+    }
+}
+
+/// `player_info` (vanilla `player_info_update`): 1.19.3's set of actions on each entry becomes
+/// 1.19.2's one action per packet. An added player is one `add_player` entry carrying the game
+/// mode, latency and display name the same packet sets (0, 0 and none where it doesn't: the
+/// values a 1.19.3 client starts from), with no profile key. Without an added player, the game
+/// mode, latency and display name updates are a packet each. `initialize_chat` (a chat session)
+/// and `update_listed` have no 1.19.2 form: 1.19.2 lists every player it knows.
+pub struct PlayerInfo {}
+
+impl Handler<Store> for PlayerInfo {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let actions = try ctx.r.u8()
+        let n = try ctx.r.count(MAX_LIST)
+        var add = Writer.new()
+        var game_mode = Writer.new()
+        var latency = Writer.new()
+        var display = Writer.new()
+        for _ in 0usize..n {
+            let uuid = try ctx.r.bytes(16usize)
+            var entry = Writer.new()
+            if (actions & ADD_PLAYER) != 0 {
+                entry.string(try ctx.r.string(16), 16)
+                let properties = try ctx.r.count(MAX_LIST)
+                entry.varint(i32.wrap(properties))
+                for _ in 0usize..properties {
+                    entry.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                    entry.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                    let signed = try ctx.r.present()
+                    entry.present(signed)
+                    if signed {
+                        entry.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                    }
+                }
+            }
+            if (actions & INITIALIZE_CHAT) != 0 {
+                if try ctx.r.present() {
+                    // Session UUID, expiry, the key and Mojang's signature over it.
+                    try ctx.r.skip(24usize)
+                    _ = try ctx.r.byte_array(512usize)
+                    _ = try ctx.r.byte_array(4096usize)
+                }
+            }
+            var mode = 0
+            if (actions & UPDATE_GAME_MODE) != 0 {
+                mode = try ctx.r.varint()
+                game_mode.raw(uuid)
+                game_mode.varint(mode)
+            }
+            if (actions & UPDATE_LISTED) != 0 {
+                _ = try ctx.r.bool()
+            }
+            var ping = 0
+            if (actions & UPDATE_LATENCY) != 0 {
+                ping = try ctx.r.varint()
+                latency.raw(uuid)
+                latency.varint(ping)
+            }
+            var name: String? = none
+            if (actions & UPDATE_DISPLAY_NAME) != 0 {
+                if try ctx.r.present() {
+                    name = some(try ctx.r.string(MAX_JSON))
+                }
+                display.raw(uuid)
+                write_name(mut display, name)
+            }
+            if (actions & ADD_PLAYER) != 0 {
+                add.raw(uuid)
+                add.raw(entry.into_bytes())
+                add.varint(mode)
+                add.varint(ping)
+                write_name(mut add, name)
+                // No profile key.
+                add.present(false)
+            }
+        }
+        if (actions & ADD_PLAYER) != 0 {
+            send(mut ctx, ACTION_ADD, n, add)
+            return
+        }
+        if (actions & UPDATE_GAME_MODE) != 0 {
+            send(mut ctx, ACTION_GAME_MODE, n, game_mode)
+        }
+        if (actions & UPDATE_LATENCY) != 0 {
+            send(mut ctx, ACTION_LATENCY, n, latency)
+        }
+        if (actions & UPDATE_DISPLAY_NAME) != 0 {
+            send(mut ctx, ACTION_DISPLAY_NAME, n, display)
+        }
+    }
+}
+
+fn write_name(w: mut Writer, name: String?) {
+    match name {
+        some(text) => {
+            w.present(true)
+            w.string(text, MAX_JSON)
+        },
+        none => w.present(false),
+    }
+}
+
+fn send(ctx: mut Ctx<Store>, action: i32, n: usize, entries: own Writer) {
+    if n == 0usize {
+        return
+    }
+    var w = Writer.new()
+    w.varint(action)
+    w.varint(i32.wrap(n))
+    w.raw(entries.into_bytes())
+    ctx.to_client("player_info", w)
+}
+
+/// `player_remove` (vanilla `player_info_remove`), which 1.19.2 doesn't have: `player_info`
+/// with `remove_player` and the same UUIDs.
+pub struct PlayerRemove {}
+
+impl Handler<Store> for PlayerRemove {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(MAX_LIST)
+        var w = Writer.new()
+        w.varint(ACTION_REMOVE)
+        w.varint(i32.wrap(n))
+        try ctx.r.copy_to(mut w, n * 16usize)
+        ctx.to_client("player_info", w)
+    }
+}
+
+/// `chat_message` (vanilla `chat`), serverbound: 1.19.2's signature, preview flag, last-seen
+/// list and last rejected message go; 1.19.3 gets no signature and nothing acknowledged
+/// (offset 0, an empty 20-bit set). The proxy forwarded no signed message, so the client has
+/// nothing to acknowledge.
+pub struct ChatMessage {}
+
+impl Handler<Store> for ChatMessage {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.string(try ctx.r.string(256), 256)
+        // Timestamp, salt.
+        try ctx.r.copy_to(mut ctx.w, 16usize)
+        ctx.w.present(false)
+        ctx.w.varint(0)
+        ctx.w.raw(zeros(3usize))
+    }
+}
+
+/// `chat_command` (vanilla `chat_command`), serverbound: the argument signatures go too.
+pub struct ChatCommand {}
+
+impl Handler<Store> for ChatCommand {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.string(try ctx.r.string(256), 256)
+        try ctx.r.copy_to(mut ctx.w, 16usize)
+        ctx.w.varint(0)
+        ctx.w.varint(0)
+        ctx.w.raw(zeros(3usize))
+    }
+}
+
+@test
+fn a_component_that_is_only_text_is_its_text() {
+    assert(only_text(String("\{\"text\":\"capture\"\}")) == some(String("capture")))
+    assert(only_text(String("\"hi\"")) == some(String("hi")))
+    assert(only_text(String("\{\"text\":\"a\",\"color\":\"red\"\}")) == none)
+}
+
+@test
+fn a_styled_component_flattens_to_its_text() {
+    assert(flatten(String("\{\"text\":\"a\",\"color\":\"red\",\"extra\":[\"b\",\{\"text\":\"c\"\}]\}")) == "abc")
+    assert(flatten(String("\{\"translate\":\"chat.type.text\"\}")) == "chat.type.text")
+}

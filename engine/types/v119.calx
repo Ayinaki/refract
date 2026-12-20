@@ -1,0 +1,376 @@
+/// Item stacks, particles, entity metadata and recipes as 1.19 (protocol 759), 1.19.1 and 1.19.2
+/// (760) and 1.19.3 (761) send them, copied from one adjacent protocol to the other with every
+/// registry ID in them mapped. Every function fails for a pair of protocols outside 759 to 761,
+/// so a step can't use it on a form it doesn't know.
+///
+/// The forms (1.19, 1.19.2 and 1.19.3 jars):
+///
+/// - **Item stack** (`FriendlyByteBuf.writeItem`): present bool; then item VarInt, count byte
+///   and the stack's NBT with its (empty) root name, or the single byte 0 for none. The NBT
+///   holds no registry IDs (names only).
+/// - **Particle** (`ParticleOptions.writeToNetwork` behind the particle type's VarInt): the same
+///   93 types in the same order in all three (registry reports), nine of which carry data
+///   (`DATA` below), in the same forms.
+/// - **Entity metadata** (`SynchedEntityData.DataItem.write` and, in 1.19.3, `DataValue.write`):
+///   index byte (0xFF ends the list), serializer VarInt, value. 1.19.3 inserted `LONG` at 2 in
+///   `EntityDataSerializers`, so its 3 and up are 1.19 and 1.19.2's 2 and up; the other 23 are
+///   the same and in the same order in all three (the static initializers of each jar). The
+///   serializers below are numbered as 1.19.3 numbers them. `BLOCK_STATE` is an optional state:
+///   0 (air) stands for none (`EntityDataSerializers.BLOCK_STATE`, all three jars; 1.19.4 split
+///   it in two).
+/// - **Recipes** (`ClientboundUpdateRecipesPacket`, each `RecipeSerializer.toNetwork`): 1.19.3
+///   gave the crafting and cooking recipes a category (`CraftingBookCategory`,
+///   `CookingBookCategory`, written as a VarInt enum) and the special crafting recipes a body
+///   holding only it (`SimpleCraftingRecipeSerializer`, where 1.19.2's `SimpleRecipeSerializer`
+///   wrote nothing).
+module types.v119
+
+import nbt.tag.{Form, copy}
+import types.ids.{Ids}
+import wire.{MAX_STRING, Reader, Writer}
+
+/// The end of an entity's metadata.
+pub const END: u8 = 0xFF
+
+/// The longest list a packet of this era is read with.
+pub const MAX_LIST: usize = 1048576
+
+/// Particle types that carry data: block, block_marker, dust, dust_color_transition,
+/// falling_dust, sculk_charge, item, vibration and shriek (registry reports of 1.19, 1.19.2 and
+/// 1.19.3).
+const DATA: [i32; 9] = [2, 3, 14, 15, 25, 30, 39, 40, 92]
+
+// The kinds of particle data, in the order of `DATA`.
+const BLOCK: usize = 0
+const BLOCK_MARKER: usize = 1
+const DUST: usize = 2
+const DUST_TRANSITION: usize = 3
+const FALLING_DUST: usize = 4
+const SCULK_CHARGE: usize = 5
+const ITEM: usize = 6
+const VIBRATION: usize = 7
+const SHRIEK: usize = 8
+
+// Entity data serializers, as 1.19.3 numbers them (`EntityDataSerializers`).
+pub const S_BYTE: i32 = 0
+pub const S_INT: i32 = 1
+pub const S_LONG: i32 = 2
+pub const S_FLOAT: i32 = 3
+pub const S_STRING: i32 = 4
+pub const S_COMPONENT: i32 = 5
+pub const S_OPTIONAL_COMPONENT: i32 = 6
+pub const S_ITEM: i32 = 7
+pub const S_BOOLEAN: i32 = 8
+pub const S_ROTATIONS: i32 = 9
+pub const S_BLOCK_POS: i32 = 10
+pub const S_OPTIONAL_BLOCK_POS: i32 = 11
+pub const S_DIRECTION: i32 = 12
+pub const S_OPTIONAL_UUID: i32 = 13
+pub const S_BLOCK_STATE: i32 = 14
+pub const S_COMPOUND: i32 = 15
+pub const S_PARTICLE: i32 = 16
+pub const S_VILLAGER_DATA: i32 = 17
+pub const S_OPTIONAL_UNSIGNED_INT: i32 = 18
+pub const S_POSE: i32 = 19
+pub const S_CAT_VARIANT: i32 = 20
+pub const S_FROG_VARIANT: i32 = 21
+pub const S_OPTIONAL_GLOBAL_POS: i32 = 22
+pub const S_PAINTING_VARIANT: i32 = 23
+
+fn check(ids: Ids) ! Error {
+    let known = (ids.from == 761 and ids.to == 760) or (ids.from == 760 and ids.to == 761) or (ids.from == 760 and ids.to == 759) or (ids.from == 759 and ids.to == 760)
+    if not known {
+        fail "the 1.19 forms are not handled from protocol {ids.from} to {ids.to}"
+    }
+}
+
+/// Copies an item stack.
+pub fn slot(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+    try check(ids)
+    let present = try r.present()
+    w.present(present)
+    if not present {
+        return
+    }
+    w.varint(try ids.item(try r.varint()))
+    try r.copy_to(mut w, 1usize)
+    try copy(mut r, mut w, Form.Named, Form.Named)
+}
+
+/// Which kind of data particle type `id` carries, or none.
+fn data_kind(id: i32) -> usize? {
+    for (i, v) in DATA.enumerate() {
+        if v == id {
+            return some(i)
+        }
+    }
+    return none
+}
+
+/// Whether particle `id` keeps its data as particle `to`, the type it maps to (see
+/// `types.v120.particle_fits`). The particle types are the same in 759 to 761, so this only
+/// fails on a mapping the data doesn't have.
+pub fn particle_fits(id: i32, to: i32) -> bool {
+    let kind = data_kind(id)
+    let into = data_kind(to)
+    return into == none or into == kind
+}
+
+/// Copies the data of a particle of type `id` that maps to type `to` (the type was read and
+/// written already, mapped). Fails if the two don't fit (`particle_fits`).
+pub fn particle_data(ids: Ids, id: i32, to: i32, r: mut Reader, w: mut Writer) ! Error {
+    try check(ids)
+    if not particle_fits(id, to) {
+        fail "particle {id} maps to particle {to}, whose data differ"
+    }
+    if data_kind(to) == none {
+        var gone = Writer.new()
+        try data_of(ids, id, mut r, mut gone)
+        return
+    }
+    try data_of(ids, id, mut r, mut w)
+}
+
+fn data_of(ids: Ids, id: i32, r: mut Reader, w: mut Writer) ! Error {
+    let kind = data_kind(id) else return
+    match kind {
+        BLOCK | BLOCK_MARKER | FALLING_DUST => w.varint(try ids.state(try r.varint())),
+        DUST => try r.copy_to(mut w, 16usize),
+        DUST_TRANSITION => try r.copy_to(mut w, 28usize),
+        SCULK_CHARGE => try r.copy_to(mut w, 4usize),
+        ITEM => try slot(ids, mut r, mut w),
+        VIBRATION => {
+            // `VibrationParticleOption`: the position source's type, its data, then the ticks.
+            // A block source is its position; an entity source the entity's ID and a float Y
+            // offset (`BlockPositionSource.Type`, `EntityPositionSource.Type`, 1.19 and 1.19.3
+            // jars).
+            let source = try r.string(MAX_STRING)
+            w.string(source, MAX_STRING)
+            if source == "minecraft:block" {
+                try r.copy_to(mut w, 8usize)
+            } else if source == "minecraft:entity" {
+                w.varint(try r.varint())
+                try r.copy_to(mut w, 4usize)
+            } else {
+                fail "vibration particle with position source {source}"
+            }
+            w.varint(try r.varint())
+        },
+        SHRIEK => w.varint(try r.varint()),
+        _ => fail "particle data kind {kind}",
+    }
+}
+
+/// Copies a particle written as its type and then its data.
+pub fn particle(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+    let id = try r.varint()
+    let to = try ids.particle(id)
+    w.varint(to)
+    try particle_data(ids, id, to, mut r, mut w)
+}
+
+/// Serializer `id` of `protocol`, numbered as 1.19.3 numbers them.
+pub fn serializer_of(protocol: i32, id: i32) -> i32 {
+    if protocol <= 760 and id >= S_LONG {
+        return id + 1
+    }
+    return id
+}
+
+/// The ID `protocol` gives serializer `serializer` (numbered as 1.19.3 numbers them), or none
+/// if it doesn't have it: 1.19 and 1.19.2 have no `LONG`.
+pub fn serializer_in(protocol: i32, serializer: i32) -> i32? {
+    if protocol >= 761 or serializer < S_LONG {
+        return some(serializer)
+    }
+    if serializer == S_LONG {
+        return none
+    }
+    return some(serializer - 1)
+}
+
+/// One entry of an entity's metadata: its index and serializer, the serializer numbered as
+/// 1.19.3 numbers them; or none at the end.
+pub struct Entry {
+    pub index: u8
+    pub serializer: i32
+}
+
+/// Reads the next entry's index and serializer, as protocol `protocol` writes them; the value
+/// follows (`value`).
+pub fn next(protocol: i32, r: mut Reader) -> Entry? ! Error {
+    let index = try r.u8()
+    if index == END {
+        return none
+    }
+    return some(Entry { index: index, serializer: serializer_of(protocol, try r.varint()) })
+}
+
+/// Copies one metadata value of serializer `serializer` (numbered as 1.19.3 numbers them),
+/// mapping what it holds.
+pub fn value(ids: Ids, serializer: i32, r: mut Reader, w: mut Writer) ! Error {
+    try check(ids)
+    match serializer {
+        S_BYTE | S_BOOLEAN => try r.copy_to(mut w, 1usize),
+        S_INT | S_DIRECTION | S_OPTIONAL_UNSIGNED_INT | S_POSE | S_CAT_VARIANT | S_FROG_VARIANT | S_PAINTING_VARIANT => w.varint(try r.varint()),
+        S_LONG => w.varlong(try r.varlong()),
+        S_FLOAT => try r.copy_to(mut w, 4usize),
+        S_STRING => w.string(try r.string(MAX_STRING), MAX_STRING),
+        S_COMPONENT => w.string(try r.string(262144), 262144),
+        S_OPTIONAL_COMPONENT => {
+            let has = try r.present()
+            w.present(has)
+            if has {
+                w.string(try r.string(262144), 262144)
+            }
+        },
+        S_ITEM => try slot(ids, mut r, mut w),
+        S_ROTATIONS => try r.copy_to(mut w, 12usize),
+        S_BLOCK_POS => try r.copy_to(mut w, 8usize),
+        S_OPTIONAL_BLOCK_POS => {
+            let has = try r.present()
+            w.present(has)
+            if has {
+                try r.copy_to(mut w, 8usize)
+            }
+        },
+        S_OPTIONAL_UUID => {
+            let has = try r.present()
+            w.present(has)
+            if has {
+                try r.copy_to(mut w, 16usize)
+            }
+        },
+        S_BLOCK_STATE => {
+            // Air (0) stands for none; air maps to air.
+            let state = try r.varint()
+            w.varint(if state == 0 { 0 } else { try ids.state(state) })
+        },
+        S_COMPOUND => try copy(mut r, mut w, Form.Named, Form.Named),
+        S_PARTICLE => try particle(ids, mut r, mut w),
+        S_VILLAGER_DATA => {
+            w.varint(try r.varint())
+            w.varint(try r.varint())
+            w.varint(try r.varint())
+        },
+        S_OPTIONAL_GLOBAL_POS => {
+            // `GlobalPos`: the dimension's name and a block position.
+            let has = try r.present()
+            w.present(has)
+            if has {
+                w.string(try r.string(MAX_STRING), MAX_STRING)
+                try r.copy_to(mut w, 8usize)
+            }
+        },
+        _ => fail "entity data serializer {serializer} doesn't exist in protocol {ids.from}",
+    }
+}
+
+/// Reads one metadata value and drops it.
+pub fn skip_value(ids: Ids, serializer: i32, r: mut Reader) ! Error {
+    var gone = Writer.new()
+    try value(ids, serializer, mut r, mut gone)
+}
+
+// An ingredient: the stacks it accepts.
+fn ingredient(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+    let n = try r.count(MAX_LIST)
+    w.varint(i32.wrap(n))
+    for _ in 0usize..n {
+        try slot(ids, mut r, mut w)
+    }
+}
+
+/// The category 1.19.3 gives a recipe sent from a version without categories: `misc`, the last
+/// of `CraftingBookCategory` (building, redstone, equipment, misc) and of `CookingBookCategory`
+/// (food, blocks, misc) (1.19.3 jar).
+const MISC_CRAFTING: i32 = 3
+const MISC_COOKING: i32 = 2
+
+/// Copies the body of `declare_recipes` (vanilla `update_recipes`): each recipe's serializer,
+/// ID and data, with every stack mapped, and the categories dropped going below 1.19.3 or set
+/// to `misc` going up to it.
+pub fn recipes(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+    try check(ids)
+    let n = try r.count(MAX_LIST)
+    w.varint(i32.wrap(n))
+    for _ in 0usize..n {
+        let kind = try r.string(MAX_STRING)
+        w.string(kind, MAX_STRING)
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        try recipe(ids, kind, mut r, mut w)
+    }
+}
+
+// The category of a recipe: read where the source has one, written where the destination has.
+fn category(ids: Ids, misc: i32, r: mut Reader, w: mut Writer) ! Error {
+    var chosen = misc
+    if ids.from >= 761 {
+        chosen = try r.varint()
+    }
+    if ids.to >= 761 {
+        w.varint(chosen)
+    }
+}
+
+fn recipe(ids: Ids, kind: String, r: mut Reader, w: mut Writer) ! Error {
+    if kind == "minecraft:crafting_shaped" {
+        let width = try r.varint()
+        let height = try r.varint()
+        if width < 0 or height < 0 or width * height > 9 {
+            fail "shaped recipe of {width} by {height}"
+        }
+        w.varint(width)
+        w.varint(height)
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        try category(ids, MISC_CRAFTING, mut r, mut w)
+        for _ in 0..(width * height) {
+            try ingredient(ids, mut r, mut w)
+        }
+        try slot(ids, mut r, mut w)
+    } else if kind == "minecraft:crafting_shapeless" {
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        try category(ids, MISC_CRAFTING, mut r, mut w)
+        let n = try r.count(MAX_LIST)
+        w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try ingredient(ids, mut r, mut w)
+        }
+        try slot(ids, mut r, mut w)
+    } else if kind == "minecraft:smelting" or kind == "minecraft:blasting" or kind == "minecraft:smoking" or kind == "minecraft:campfire_cooking" {
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        try category(ids, MISC_COOKING, mut r, mut w)
+        try ingredient(ids, mut r, mut w)
+        try slot(ids, mut r, mut w)
+        // Experience, cooking time.
+        try r.copy_to(mut w, 4usize)
+        w.varint(try r.varint())
+    } else if kind == "minecraft:stonecutting" {
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        try ingredient(ids, mut r, mut w)
+        try slot(ids, mut r, mut w)
+    } else if kind == "minecraft:smithing" {
+        // Base, addition, result (`LegacyUpgradeRecipe`'s `UpgradeRecipe.Serializer`).
+        try ingredient(ids, mut r, mut w)
+        try ingredient(ids, mut r, mut w)
+        try slot(ids, mut r, mut w)
+    } else if kind.starts_with("minecraft:crafting_special_") {
+        try category(ids, MISC_CRAFTING, mut r, mut w)
+    } else {
+        fail "recipe serializer {kind} doesn't exist in protocol {ids.from}"
+    }
+}
+
+@test
+fn serializers_after_int_move_up_in_1_19_3() {
+    assert(serializer_of(760, 1) == S_INT and serializer_of(760, 2) == S_FLOAT and serializer_of(760, 22) == S_PAINTING_VARIANT)
+    assert(serializer_of(761, 2) == S_LONG and serializer_of(759, 13) == S_BLOCK_STATE)
+    assert(serializer_in(760, S_LONG) == none and serializer_in(760, S_FLOAT) == some(2) and serializer_in(760, S_INT) == some(1))
+    assert(serializer_in(761, S_FLOAT) == some(3) and serializer_in(759, S_PAINTING_VARIANT) == some(22))
+}
+
+@test
+fn the_data_particles_are_the_registry_reports() {
+    assert(data_kind(2) == some(BLOCK) and data_kind(25) == some(FALLING_DUST) and data_kind(39) == some(ITEM))
+    assert(data_kind(92) == some(SHRIEK) and data_kind(1) == none)
+}

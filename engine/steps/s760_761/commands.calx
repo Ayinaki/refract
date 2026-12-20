@@ -1,0 +1,192 @@
+/// `declare_commands` (vanilla `commands`), going down: a 1.19.3 command tree rewritten so a
+/// 1.19.2 client can parse it. The node framing is the same in both (minecraft-data
+/// `command_node`, and `ClientboundCommandsPacket` in both jars); the parsers changed
+/// (`command_argument_type`, registry reports of both):
+///
+/// - 1.19.2's `mob_effect`, `item_enchantment` and `entity_summon` went, replaced by
+///   `resource` with a registry; `gamemode`, `resource_or_tag_key` and `resource_key` came.
+/// - 1.19.2's `resource` is `ResourceKeyArgument` and its `resource_or_tag`
+///   `ResourceOrTagLocationArgument` (mappings, 1.19.2 jar): both parse a resource location
+///   (with `#` for a tag) without looking it up, and carry the registry's name as 1.19.3's four
+///   resource parsers do. So 1.19.3's `resource` and `resource_key` become 1.19.2's `resource`,
+///   and `resource_or_tag` and `resource_or_tag_key` its `resource_or_tag`, keeping the registry.
+/// - `gamemode` (1.19.2 has the game modes as literals) becomes `brigadier:string`, a word (a
+///   game mode's name is one), with the server asked for suggestions.
+///
+/// Every other parser keeps its properties (`time` has none in either: 1.19.3 has no
+/// `TimeArgument$Info`).
+module steps.s760_761.commands
+
+import step.{Ctx, Handler}
+import steps.s760_761.store.{Store}
+import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
+
+const MAX_NODES: usize = 1048576
+const MAX_CHILDREN: usize = 65536
+
+const SUGGESTS: u8 = 0x10
+const ASK_SERVER: str = "minecraft:ask_server"
+
+/// 1.19.3's `command_argument_type` registry, in ID order (registry report).
+const PARSERS_761: str = "brigadier:bool brigadier:float brigadier:double brigadier:integer brigadier:long brigadier:string entity game_profile block_pos column_pos vec3 vec2 block_state block_predicate item_stack item_predicate color component message nbt_compound_tag nbt_tag nbt_path objective objective_criteria operation particle angle rotation scoreboard_slot score_holder swizzle team item_slot resource_location function entity_anchor int_range float_range dimension gamemode time resource_or_tag resource_or_tag_key resource resource_key template_mirror template_rotation uuid"
+
+/// 1.19.2's IDs of 1.19.3's parsers from `function` (34) on (registry reports); -1 for
+/// `gamemode`, which becomes a string.
+const FROM_FUNCTION: [i32; 14] = [35, 36, 37, 38, 41, -1, 42, 43, 43, 44, 44, 45, 46, 47]
+
+const FUNCTION: i32 = 34
+const UUID: i32 = 47
+const STRING_760: i32 = 5
+
+// 1.19.3 parser `id` in 1.19.2, or -1 for the one that becomes a string.
+fn parser(id: i32) -> i32 ! Error {
+    if id < 0 or id > UUID {
+        fail "command argument type {id} doesn't exist in protocol 761"
+    }
+    if id < FUNCTION {
+        return id
+    }
+    return FROM_FUNCTION[usize.wrap(id - FUNCTION)]
+}
+
+// Copies the properties of parser `name`, the same in both versions.
+fn properties(name: String, r: mut Reader, w: mut Writer) ! Error {
+    if name == "brigadier:float" or name == "brigadier:integer" {
+        try bounds(4usize, mut r, mut w)
+    } else if name == "brigadier:double" or name == "brigadier:long" {
+        try bounds(8usize, mut r, mut w)
+    } else if name == "brigadier:string" {
+        w.varint(try r.varint())
+    } else if name == "entity" or name == "score_holder" {
+        try r.copy_to(mut w, 1usize)
+    } else if name == "resource_or_tag" or name == "resource_or_tag_key" or name == "resource" or name == "resource_key" {
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+    }
+}
+
+// Brigadier's number bounds: a flags byte (0x01 min, 0x02 max), then the bounds present.
+fn bounds(size: usize, r: mut Reader, w: mut Writer) ! Error {
+    let flags = try r.u8()
+    w.u8(flags)
+    if (flags & 1) != 0 {
+        try r.copy_to(mut w, size)
+    }
+    if (flags & 2) != 0 {
+        try r.copy_to(mut w, size)
+    }
+}
+
+/// Copies a 1.19.3 command tree to 1.19.2's form.
+pub fn tree(names: List<String>, r: mut Reader, w: mut Writer) ! Error {
+    let n = try r.count(MAX_NODES)
+    w.varint(i32.wrap(n))
+    for _ in 0usize..n {
+        try node(names, mut r, mut w)
+    }
+    w.varint(try r.varint())
+}
+
+fn node(names: List<String>, r: mut Reader, w: mut Writer) ! Error {
+    var flags = try r.u8()
+    var body = Writer.new()
+    let children = try r.count(MAX_CHILDREN)
+    body.varint(i32.wrap(children))
+    for _ in 0usize..children {
+        body.varint(try r.varint())
+    }
+    if (flags & 0x08) != 0 {
+        body.varint(try r.varint())
+    }
+    let kind = flags & 0x03
+    if kind == 1 or kind == 2 {
+        body.string(try r.string(MAX_STRING), MAX_STRING)
+    }
+    if kind == 2 {
+        let id = try r.varint()
+        let to = try parser(id)
+        if to < 0 {
+            body.varint(STRING_760)
+            body.varint(0)
+            if (flags & SUGGESTS) != 0 {
+                body.string(try r.string(MAX_STRING), MAX_STRING)
+            } else {
+                flags = flags | SUGGESTS
+                body.string(ASK_SERVER, MAX_STRING)
+            }
+        } else {
+            body.varint(to)
+            try properties(names[usize.wrap(id)].copy(), mut r, mut body)
+            if (flags & SUGGESTS) != 0 {
+                body.string(try r.string(MAX_STRING), MAX_STRING)
+            }
+        }
+    }
+    w.u8(flags)
+    w.raw(body.into_bytes())
+}
+
+/// `declare_commands` in play.
+pub struct Commands {}
+
+impl Handler<Store> for Commands {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try tree(PARSERS_761.split(" "), mut ctx.r, mut ctx.w)
+    }
+}
+
+fn run(hex: String) -> String ! Error {
+    var r = Reader.new(from_hex(hex.replace(" ", "")))
+    var w = Writer.new()
+    try tree(PARSERS_761.split(" "), mut r, mut w)
+    if r.left() != 0usize {
+        fail "{r.left()} bytes left"
+    }
+    return to_hex(w.into_bytes())
+}
+
+// One node of `flags` with `children` children (index 0), named "a", then `rest`; root index 0.
+fn arg(flags: str, children: str, rest: String) -> String {
+    let all = "01 {flags} {children} 0161 {rest} 00"
+    return all.replace(" ", "")
+}
+
+fn text(s: str) -> String {
+    var w = Writer.new()
+    w.string(String(s), MAX_STRING)
+    return to_hex(w.into_bytes())
+}
+
+@test
+fn the_parser_list_is_1_19_3s() {
+    let names = PARSERS_761.split(" ")
+    assert(names.len() == 48usize)
+    assert(names[34usize] == "function" and names[39usize] == "gamemode" and names[47usize] == "uuid")
+}
+
+@test
+fn resource_parsers_keep_their_registry() ! Error {
+    let reg = text("minecraft:mob_effect")
+    // resource (43) and resource_key (44) are 1.19.2's resource (44); resource_or_tag (41) and
+    // resource_or_tag_key (42) its resource_or_tag (43).
+    assert((try run(arg("02", "00", "2b {reg}"))) == arg("02", "00", "2c {reg}"))
+    assert((try run(arg("02", "00", "2c {reg}"))) == arg("02", "00", "2c {reg}"))
+    assert((try run(arg("02", "00", "29 {reg}"))) == arg("02", "00", "2b {reg}"))
+    assert((try run(arg("02", "00", "2a {reg}"))) == arg("02", "00", "2b {reg}"))
+}
+
+@test
+fn parsers_after_resource_location_move_up() ! Error {
+    // integer (3) with bounds stays; function (34) is 35, dimension (38) 41, time (40) 42,
+    // uuid (47) 47.
+    assert((try run(arg("02", "00", String("03 03 00000001 0000000a")))) == arg("02", "00", String("03 03 00000001 0000000a")))
+    assert((try run(arg("02", "00", String("22")))) == arg("02", "00", String("23")))
+    assert((try run(arg("02", "00", String("26")))) == arg("02", "00", String("29")))
+    assert((try run(arg("02", "00", String("28")))) == arg("02", "00", String("2a")))
+    assert((try run(arg("02", "00", String("2f")))) == arg("02", "00", String("2f")))
+}
+
+@test
+fn gamemode_becomes_a_word_the_server_checks() ! Error {
+    let ask = text(ASK_SERVER)
+    assert((try run(arg("06", "00", String("27")))) == arg("16", "00", "05 00 {ask}"))
+}

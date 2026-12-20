@@ -1,0 +1,240 @@
+/// Step s760_761 tested through the engine: its table, and its handlers on bytes in the form the
+/// 1.19.3 server sends them and the 1.19.2 client expects (`docs/steps/notes/s760_761.md`).
+module steps.s760_761.entry_test
+
+import gen.packets.{packet_names}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import step.{Step, expect_complete}
+import steps.s760_761.entry.{step}
+import wire.{Writer, from_hex, to_hex}
+
+@test
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
+}
+
+fn only_this_step(lo: i32, hi: i32) -> Step? {
+    if lo == 760 and hi == 761 {
+        return some(step())
+    }
+    return none
+}
+
+fn translator(state: State) -> Translator {
+    var atlas = Atlas.new([760, 761], packet_names, only_this_step)
+    var t = match Translator.new(mut atlas, 760, 761, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(state)
+    return t
+}
+
+fn id_of(protocol: i32, state: State, bound: Bound, name: str) -> i32 {
+    for (i, n) in packet_names(protocol, state, bound).enumerate() {
+        if n == name {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no {name}")
+}
+
+// Sends the server's packet `name` and returns what the client gets, as "id:hex" per packet.
+fn down(t: mut Translator, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    match t.clientbound(id_of(761, State.Play, Bound.Clientbound, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return ["{id}:{hex}"],
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var sent = List<String>()
+    for p in out.to_client {
+        sent.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return sent
+}
+
+// Sends the client's packet `name`; returns what the server gets.
+fn up(t: mut Translator, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    match t.serverbound(id_of(760, State.Play, Bound.Serverbound, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return ["{id}:{hex}"],
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var sent = List<String>()
+    for p in out.to_server {
+        sent.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return sent
+}
+
+fn cb(name: str) -> i32 {
+    return id_of(760, State.Play, Bound.Clientbound, name)
+}
+
+fn sb(name: str) -> i32 {
+    return id_of(761, State.Play, Bound.Serverbound, name)
+}
+
+fn text(s: str) -> String {
+    var w = Writer.new()
+    w.string(String(s), 262144)
+    return to_hex(w.into_bytes())
+}
+
+fn zeros(n: i32) -> String {
+    var s = String("")
+    for _ in 0..n {
+        s.push_str("00")
+    }
+    return s
+}
+
+const UUID: str = "11111111111111111111111111111111"
+
+@test
+fn player_chat_arrives_unsigned() {
+    var t = translator(State.Play)
+    // Index 0, a signature, "a", time and salt, one last-seen signature, no unsigned content,
+    // not filtered, chat type 0, sender "n", no target.
+    let sig = zeros(256)
+    let tail = "000000{text("n")}00"
+    let chat = down(mut t, "player_chat", "{UUID}0001{sig}0161{zeros(16)}0100{sig}{tail}")
+    assert(chat == ["{cb("player_chat")}:00{UUID}00016100{zeros(16)}00{tail}"], "{chat}")
+}
+
+@test
+fn profileless_chat_is_player_chat_from_nobody() {
+    var t = translator(State.Play)
+    // The console's /say: text only, chat type 4 (say_command in 1.19.3's codec), "Server".
+    let name = text("\{\"text\":\"Server\"\}")
+    let say = down(mut t, "profileless_chat", "{text("\{\"text\":\"capture\"\}")}04{name}00")
+    let body = "00{zeros(16)}00{text("capture")}00{zeros(16)}00000004{name}00"
+    assert(say == ["{cb("player_chat")}:{body}"], "{say}")
+    // A styled message: flattened as the plain text, and whole as the decorated content.
+    let styled = text("\{\"text\":\"hi\",\"color\":\"red\"\}")
+    let red = down(mut t, "profileless_chat", "{styled}00{name}00")
+    let decorated = "00{zeros(16)}00{text("hi")}01{styled}{zeros(16)}00000000{name}00"
+    assert(red == ["{cb("player_chat")}:{decorated}"], "{red}")
+}
+
+@test
+fn secure_chat_is_never_enforced() {
+    var t = translator(State.Play)
+    // A MOTD, no icon, secure chat enforced: no preview, not enforced.
+    let motd = text("m")
+    let data = down(mut t, "server_data", "01{motd}0001")
+    assert(data == ["{cb("server_data")}:01{motd}000000"], "{data}")
+}
+
+@test
+fn the_player_list_takes_one_action_a_packet() {
+    var t = translator(State.Play)
+    // Every action: "a", no properties, no chat session, creative, listed, 5 ms, no display
+    // name → one add without a profile key.
+    let all = down(mut t, "player_info", "3f01{UUID}0161000001010500")
+    assert(all == ["{cb("player_info")}:0001{UUID}01610001050000"], "{all}")
+    // Game mode and latency of one player: a packet each.
+    let both = down(mut t, "player_info", "1401{UUID}0207")
+    assert(both == ["{cb("player_info")}:0101{UUID}02", "{cb("player_info")}:0201{UUID}07"], "{both}")
+    // A chat session alone has nothing to say.
+    assert(down(mut t, "player_info", "0201{UUID}00").len() == 0usize)
+    let gone = down(mut t, "player_remove", "01{UUID}")
+    assert(gone == ["{cb("player_info")}:0401{UUID}"], "{gone}")
+    assert(down(mut t, "hide_message", "01").len() == 0usize)
+}
+
+@test
+fn the_clients_chat_goes_up_unsigned() {
+    var t = translator(State.Play)
+    // "a", time and salt, an empty signature, no preview, nothing seen, nothing rejected.
+    let chat = up(mut t, "chat_message", "0161{zeros(16)}00000000")
+    assert(chat == ["{sb("chat_message")}:0161{zeros(16)}0000000000"], "{chat}")
+    // "me waves" with one argument signature.
+    let me = up(mut t, "chat_command", "{text("me waves")}{zeros(16)}01{text("action")}02abcd000000")
+    assert(me == ["{sb("chat_command")}:{text("me waves")}{zeros(16)}0000000000"], "{me}")
+    assert(up(mut t, "chat_preview", "00000001{text("a")}").len() == 0usize)
+}
+
+@test
+fn a_camel_is_a_llama_without_its_own_data() {
+    var t = translator(State.Play)
+    // A camel (11) is a llama (49 in 1.19.2); a falling block (30 → 29) of chest (state
+    // 2954 in 1.19.3) keeps a state ID 1.19.2 has.
+    let tail = "{zeros(27)}00{zeros(6)}"
+    let camel = down(mut t, "spawn_entity", "09{zeros(16)}0b{tail}")
+    assert(camel == ["{cb("spawn_entity")}:09{zeros(16)}31{tail}"], "{camel}")
+    // Its flags (0, byte), dashing (19, boolean) and last pose change (20, long) → the flags.
+    let meta = down(mut t, "entity_metadata", String("09000000130801140205ff"))
+    assert(meta == ["{cb("entity_metadata")}:09000000ff"], "{meta}")
+    // A pig's saddle (17, boolean: 8 → 7).
+    _ = down(mut t, "spawn_entity", "0a{zeros(16)}44{tail}")
+    let pig = down(mut t, "entity_metadata", String("0a110801ff"))
+    assert(pig == ["{cb("entity_metadata")}:0a110701ff"], "{pig}")
+    // Once the camel is gone, entity 9 is anything else.
+    _ = down(mut t, "entity_destroy", String("0109"))
+    let other = down(mut t, "entity_metadata", String("09130801ff"))
+    assert(other == ["{cb("entity_metadata")}:09130701ff"], "{other}")
+}
+
+@test
+fn sounds_move_down_and_new_ones_go() {
+    var t = translator(State.Play)
+    // ui.button.click (1239 + 1 → 1168), master, at 0, volume and pitch 1, seed.
+    let rest = "00{zeros(12)}3f8000003f800000{zeros(8)}"
+    let click = down(mut t, "sound_effect", "d809{rest}")
+    assert(click == ["{cb("sound_effect")}:9009{rest}"], "{click}")
+    // entity.camel.ambient (192 + 1) has nothing like it.
+    assert(down(mut t, "sound_effect", "c101{rest}").len() == 0usize)
+    // A sound by name, with a fixed range: named_sound_effect, without the range.
+    let named = down(mut t, "sound_effect", "00{text("x:y")}0142000000{rest}")
+    assert(named == ["{cb("named_sound_effect")}:{text("x:y")}{rest}"], "{named}")
+    // An entity's sound: entity.generic.explode (465 + 1 → 430), entity 5.
+    let boom = down(mut t, "entity_sound_effect", "d20300053f8000003f800000{zeros(8)}")
+    assert(boom == ["{cb("entity_sound_effect")}:ae0300053f8000003f800000{zeros(8)}"], "{boom}")
+}
+
+@test
+fn block_entities_of_new_types_move_or_go() {
+    var t = translator(State.Play)
+    // A hanging sign (8) is a sign (7); a chiseled bookshelf (37) has no 1.19.2 type.
+    let sign = down(mut t, "tile_entity_data", "{zeros(8)}080a000000")
+    assert(sign == ["{cb("tile_entity_data")}:{zeros(8)}070a000000"], "{sign}")
+    assert(down(mut t, "tile_entity_data", "{zeros(8)}250a000000").len() == 0usize)
+    // A chest block's action (167 → 162).
+    let chest = down(mut t, "block_action", "{zeros(8)}0101a701")
+    assert(chest == ["{cb("block_action")}:{zeros(8)}0101a201"], "{chest}")
+}
+
+@test
+fn stacks_move_both_ways() {
+    var t = translator(State.Play)
+    // A diamond (739 → 722) in slot 0 of window 1.
+    let slot = down(mut t, "set_slot", String("0101000001e3050100"))
+    assert(slot == ["{cb("set_slot")}:0101000001d2050100"], "{slot}")
+    let creative = up(mut t, "set_creative_slot", String("002401d2050100"))
+    assert(creative == ["{sb("set_creative_slot")}:002401e3050100"], "{creative}")
+}
+
+@test
+fn explosions_are_centred_in_floats() {
+    var t = translator(State.Play)
+    let one = "3ff0000000000000"
+    let boom = down(mut t, "explosion", "{one}{one}{one}4080000000{zeros(12)}")
+    assert(boom == ["{cb("explosion")}:3f8000003f8000003f8000004080000000{zeros(12)}"], "{boom}")
+}
+
+@test
+fn shaped_recipes_lose_their_category() {
+    var t = translator(State.Play)
+    // One shaped 1x1 recipe of a diamond (739 → 722) giving one, category misc (3).
+    let head = "01{text("minecraft:crafting_shaped")}{text("minecraft:x")}"
+    let sent = down(mut t, "declare_recipes", "{head}010100030101e305010001e3050100")
+    assert(sent == ["{cb("declare_recipes")}:{head}01010001 01d2050100 01d2050100".replace(" ", "")], "{sent}")
+}

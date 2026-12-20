@@ -1,19 +1,75 @@
-/// The step between protocol 760 (1.19.2) and protocol 761 (1.19.3).
+/// Step s760_761: 1.19.2 (protocol 760) and 1.19.3 (protocol 761), down only: a 1.19.2 client
+/// on a 1.19.3 server. `docs/steps/notes/s760_761.md` has the facts and their sources, and
+/// lists what this step doesn't handle yet.
 ///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// Chat crosses unsigned both ways (`chat` has the choice and its cost); the player list goes
+/// back to one action per packet; 1.19.3's registry codec loses its sound compounds; entity
+/// metadata loses the `LONG` serializer and the camel; registry IDs are mapped in every packet
+/// that carries them: block states, blocks, items, sounds, entity types and block entity types.
 module steps.s760_761.entry
 
-import step.{Step}
+import state.{Bound, Dir, State}
+import step.{Step, Table}
+import steps.s760_761.chat.{ChatCommand, ChatMessage, PlayerChat, PlayerInfo, PlayerRemove, ProfilelessChat, ServerData}
+import steps.s760_761.clientbound.{Advancements, BlockAction, BlockChange, BlockEntityData, Chunk, ContainerContent, ContainerSetSlot, Cooldown, EntityMetadata, EntitySound, Explosion, LevelEvent, LevelParticles, Login, MerchantOffers, MultiBlockChange, RemoveEntities, Respawn, SetEquipment, Sound, SpawnEntity, Statistics, UpdateRecipes, UpdateTags}
+import steps.s760_761.commands.{Commands}
+import steps.s760_761.serverbound.{ContainerClick, LoginStart, SetCreativeModeSlot}
+import steps.s760_761.store.{Store, new_store}
 
 pub fn step() -> Step {
-    return Step.stub(760, 761)
-}
+    var t = Table<Store>.new(760, 761)
+    let down = Dir.Down
+    let play = State.Play
+    let cb = Bound.Clientbound
+    let sb = Bound.Serverbound
 
-@test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 760 and made.hi == 761)
+    // Login, for a host that feeds it through the engine.
+    t.rewrite<LoginStart>(down, State.Login, sb, "login_start")
+
+    // Clientbound play: chat and the player list.
+    t.rewrite<PlayerChat>(down, play, cb, "player_chat")
+    t.custom<ProfilelessChat>(down, play, cb, "profileless_chat")
+    t.rewrite<ServerData>(down, play, cb, "server_data")
+    t.custom<PlayerInfo>(down, play, cb, "player_info")
+    t.custom<PlayerRemove>(down, play, cb, "player_remove")
+    t.discard(down, play, cb, "hide_message")
+    t.discard(down, play, cb, "feature_flags")
+
+    // Clientbound play: changed bodies, and state this step keeps.
+    t.rewrite<Login>(down, play, cb, "login")
+    t.rewrite<Respawn>(down, play, cb, "respawn")
+    t.rewrite<SpawnEntity>(down, play, cb, "spawn_entity")
+    t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
+    t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")
+    t.rewrite<Explosion>(down, play, cb, "explosion")
+    t.rewrite<Commands>(down, play, cb, "declare_commands")
+    t.rewrite<UpdateRecipes>(down, play, cb, "declare_recipes")
+    t.rewrite<UpdateTags>(down, play, cb, "tags")
+    t.rewrite<Advancements>(down, play, cb, "advancements")
+    t.custom<Sound>(down, play, cb, "sound_effect")
+    t.custom<EntitySound>(down, play, cb, "entity_sound_effect")
+
+    // Clientbound play: registry IDs.
+    t.custom<BlockEntityData>(down, play, cb, "tile_entity_data")
+    t.rewrite<BlockChange>(down, play, cb, "block_change")
+    t.rewrite<MultiBlockChange>(down, play, cb, "multi_block_change")
+    t.rewrite<Chunk>(down, play, cb, "map_chunk")
+    t.rewrite<LevelEvent>(down, play, cb, "world_event")
+    t.rewrite<LevelParticles>(down, play, cb, "world_particles")
+    t.rewrite<BlockAction>(down, play, cb, "block_action")
+    t.rewrite<Statistics>(down, play, cb, "statistics")
+    t.rewrite<ContainerContent>(down, play, cb, "window_items")
+    t.rewrite<ContainerSetSlot>(down, play, cb, "set_slot")
+    t.rewrite<Cooldown>(down, play, cb, "set_cooldown")
+    t.rewrite<SetEquipment>(down, play, cb, "entity_equipment")
+    t.rewrite<MerchantOffers>(down, play, cb, "trade_list")
+
+    // Serverbound play.
+    t.rewrite<ChatMessage>(down, play, sb, "chat_message")
+    t.rewrite<ChatCommand>(down, play, sb, "chat_command")
+    t.discard(down, play, sb, "message_acknowledgement")
+    t.discard(down, play, sb, "chat_preview")
+    t.rewrite<SetCreativeModeSlot>(down, play, sb, "set_creative_slot")
+    t.rewrite<ContainerClick>(down, play, sb, "window_click")
+    return t.build(new_store)
 }
