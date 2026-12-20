@@ -1,4 +1,5 @@
-/// Particles as 1.21.11 (protocol 774), 26.1 (protocol 775) and 26.2 (protocol 776) send them
+/// Particles as 1.21.11 (protocol 774), 26.1 (protocol 775), 26.2 (protocol 776) and 26.3
+/// (protocol 777) send them
 /// (`ParticleTypes.STREAM_CODEC`): the particle type's registry ID, then options that depend on
 /// the type. Used by `level_particles`, `explode` and entity metadata.
 ///
@@ -12,6 +13,10 @@
 /// `GeyserParticleOptions` (an i32), `geyser_base` (8) and `geyser_poof` (9)
 /// `GeyserBaseParticleOptions` (an i32 and an f32); the others have none (`ParticleTypes`, 26.2).
 /// A particle that maps to one without options loses its own.
+///
+/// 26.3 (protocol 777) inserted `red_poplar_leaves`, `orange_poplar_leaves` and
+/// `yellow_poplar_leaves` at 43 to 45, without options, so 26.2's types from 43 up are 3 higher
+/// (both registry reports, `ParticleTypes` of 26.3). No option type changed.
 module types.particle
 
 import types.ids.{Ids}
@@ -46,6 +51,15 @@ enum Options {
 
 // The options of particle type `id` of `protocol`.
 fn options(protocol: i32, id: i32) -> Options ! Error {
+    if protocol == 777 {
+        if id < 0 or id >= 128 {
+            fail "particle type {id} doesn't exist in protocol 777"
+        }
+        return match id {
+            43 | 44 | 45 => Options.Nothing,
+            _ => try options(776, if id < 43 { id } else { id - 3 }),
+        }
+    }
     if protocol == 776 {
         if id < 0 or id >= 125 {
             fail "particle type {id} doesn't exist in protocol 776"
@@ -216,4 +230,19 @@ fn every_26_2_particle_has_a_26_1_form() ! Error {
         let into = try options(775, try ids.particle(id))
         assert(into == kind or into == Options.Nothing, "{id}")
     }
+}
+
+@test
+fn every_26_3_particle_has_a_26_2_form() ! Error {
+    let ids = try Ids.between(777, 776)
+    for id in 0..128 {
+        let kind = try options(777, id)
+        let into = try options(776, try ids.particle(id))
+        assert(into == kind or into == Options.Nothing, "{id}")
+    }
+    let items = Items.new(ids)!
+    // dust (21) is below the inserted types; a poplar leaf (43) falls back without options.
+    assert((try run_with(items, "1500ff00003f800000")) == "1500ff00003f800000")
+    let leaf = try run_with(items, "2b")
+    assert(leaf.len() == 2usize, leaf)
 }

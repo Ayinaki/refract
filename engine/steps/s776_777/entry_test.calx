@@ -1,0 +1,288 @@
+/// Step s776_777 tested through the engine: its table, and its handlers on 26.3 bytes. The
+/// real 26.3 capture's run through this step is in `docs/steps/notes/s776_777.md`.
+module steps.s776_777.entry_test
+
+import gen.packets.{packet_names}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import step.{Step, expect_complete}
+import steps.s776_777.entry.{step}
+import wire.{Writer, from_hex, to_hex}
+
+@test
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
+}
+
+@test
+fn joins_its_two_protocols() {
+    let made = step()
+    assert(made.lo == 776 and made.hi == 777)
+}
+
+fn only_this_step(lo: i32, hi: i32) -> Step? {
+    if lo == 776 and hi == 777 {
+        return some(step())
+    }
+    return none
+}
+
+fn translator(state: State) -> Translator {
+    var atlas = Atlas.new([776, 777], packet_names, only_this_step)
+    var t = match Translator.new(mut atlas, 776, 777, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(state)
+    return t
+}
+
+fn id_of(protocol: i32, state: State, bound: Bound, name: str) -> i32 {
+    for (i, n) in packet_names(protocol, state, bound).enumerate() {
+        if n == name {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no {name}")
+}
+
+// Sends the server's packet `name` and returns what the client gets, as "id:hex" per packet.
+fn down(t: mut Translator, state: State, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    match t.clientbound(id_of(777, state, Bound.Clientbound, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return ["{id}:{hex}"],
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var sent = List<String>()
+    for p in out.to_client {
+        sent.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return sent
+}
+
+// Sends the client's packet `name` and returns what the server gets.
+fn up(t: mut Translator, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    match t.serverbound(id_of(776, State.Play, Bound.Serverbound, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return ["{id}:{hex}"],
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var sent = List<String>()
+    for p in out.to_server {
+        sent.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return sent
+}
+
+fn cb(name: str) -> i32 {
+    return id_of(776, State.Play, Bound.Clientbound, name)
+}
+
+fn sb(name: str) -> i32 {
+    return id_of(777, State.Play, Bound.Serverbound, name)
+}
+
+fn zeros(n: i32) -> String {
+    var w = Writer.new()
+    for _ in 0..n {
+        w.u8(0)
+    }
+    return to_hex(w.into_bytes())
+}
+
+fn play(name: str, hex: String) -> List<String> {
+    var t = translator(State.Play)
+    return down(mut t, State.Play, name, hex)
+}
+
+@test
+fn spawn_info_game_modes_become_bytes() {
+    // Entity 1, not hardcore, no worlds, 20 players, view and simulation distance 10, three
+    // flags; spawn info: dimension type 0, "a", seed 0, survival (VarInt 0), previous mode none
+    // (0) or creative (2), not debug, not flat, no death location, portal cooldown 0, sea level
+    // 63; online mode, no secure chat.
+    let head = "000000010000140a0a000000000161{zeros(8)}00"
+    let unset = play("login", "{head}00000000003f0100")
+    assert(unset == ["{cb("login")}:{head}ff000000003f0100"], "{unset}")
+    let creative = play("respawn", "000161{zeros(8)}0102000000003f03")
+    assert(creative == ["{cb("respawn")}:000161{zeros(8)}0101000000003f03"], "{creative}")
+}
+
+@test
+fn swings_move_back_into_animate() {
+    // Critical hit: 1 in 26.3, 4 in 26.2.
+    assert(play("animation", String("0501")) == ["{cb("animation")}:0504"])
+    // Off hand, whack, 6 ticks → swing off hand (3); type none shows nothing.
+    assert(play("swing_animation", String("05010106")) == ["{cb("animation")}:0503"])
+    assert(play("swing_animation", String("05000006")).len() == 0usize)
+}
+
+@test
+fn a_position_path_ends_where_its_last_step_is() {
+    let a = "3ff0000000000000{zeros(16)}"
+    let b = "4000000000000000{zeros(16)}"
+    // Entity 7, stepped: a after 1 tick, b after 2; yaw, pitch, on ground.
+    let sent = play("sync_entity_position", "070102{a}01{b}02{zeros(8)}01")
+    assert(sent == ["{cb("sync_entity_position")}:07{b}{zeros(24)}{zeros(8)}01"], "{sent}")
+    let linear = play("sync_entity_position", "0700{a}{zeros(8)}00")
+    assert(linear == ["{cb("sync_entity_position")}:07{a}{zeros(24)}{zeros(8)}00"], "{linear}")
+}
+
+@test
+fn stepped_moves_become_one_move_per_step() {
+    // Two steps, on ground: (1, 2, 3) after 1 tick, (4, 5, 6) after 1 more.
+    let sent = play("rel_entity_move", String("07050100010002000301000400050006"))
+    let a = "{cb("rel_entity_move")}:0700010002000301"
+    let b = "{cb("rel_entity_move")}:0700040005000601"
+    assert(sent == [a, b], "{sent}")
+    // No steps, not on ground, with a rotation.
+    let look = play("entity_move_look", String("07000001000200031020"))
+    assert(look == ["{cb("entity_move_look")}:07000100020003102000"], "{look}")
+    // Two steps with a rotation: the first a plain move.
+    let two = play("entity_move_look", String("070401000100020003010004000500061020"))
+    assert(two == ["{cb("rel_entity_move")}:0700010002000300", "{cb("entity_move_look")}:07000400050006102000"], "{two}")
+    assert(play("entity_look", String("07011020")) == ["{cb("entity_look")}:07102001"])
+}
+
+@test
+fn particles_go_last_with_one_speed() {
+    // Particle 0, long distance, position and offset 0, speeds 1, 2, 0.5, count 5, mode 1.
+    let out = play("world_particles", "000100{zeros(36)}3f800000400000003f0000000501")
+    assert(out == ["{cb("world_particles")}:0100{zeros(36)}400000000000000500"], "{out}")
+}
+
+@test
+fn light_masks_become_longs() {
+    // Chunk (1, 2): sky mask [5]; block mask empty; empty sky mask of 9 bytes, bits 0 and 64;
+    // empty block mask empty; no light arrays.
+    let sent = play("update_light", String("010201050009010000000000000001000000"))
+    let want = "{cb("update_light")}:0102010000000000000005000200000000000000010000000000000001000000"
+    assert(sent == [want], "{sent}")
+}
+
+@test
+fn an_advancement_position_moves_into_its_display() {
+    // Not a reset; advancement "a": no parent; display: title and description the string tag
+    // "x", icon 1 stone, frame 0, no flags; requirements [["b"]]; no telemetry; at (1, 2); no
+    // removals, no progress, shown.
+    let display = "0108000178080001780101000000{zeros(4)}"
+    let rest = "0101016200"
+    let at = "3f80000040000000"
+    let sent = play("advancements", "0001016100{display}{rest}{at}000001")
+    assert(sent == ["{cb("advancements")}:0001016100{display}{at}{rest}000001"], "{sent}")
+    // Without a display the position goes.
+    let bare = play("advancements", "000101610000{rest}{at}000001")
+    assert(bare == ["{cb("advancements")}:000101610000{rest}000001"], "{bare}")
+}
+
+@test
+fn command_parsers_are_renumbered_or_become_strings() {
+    // Root → literal "t" → argument "v" (executable) of parser `swing_animation` (60), which 26.2
+    // lacks: a greedy string (5, 2).
+    let sent = play("declare_commands", String("030001010101020174060001763c00"))
+    assert(sent == ["{cb("declare_commands")}:03000101010102017406000176050200"], "{sent}")
+    // Root → an integer argument "v" (3) from 0 to 10 (flags 3), and a `uuid` argument "w"
+    // (61 → 56).
+    let root = "00020102"
+    let int = "020001760303{zeros(4)}0000000a"
+    let uuid = "02000177"
+    let kept = play("declare_commands", "03{root}{int}{uuid}3d00")
+    assert(kept == ["{cb("declare_commands")}:03{root}{int}{uuid}3800"], "{kept}")
+}
+
+@test
+fn custom_statistics_move_down_past_the_straw_bed() {
+    // sleep_in_straw_bed (61) goes; 62 becomes 61; 5 stays.
+    let out = play("statistics", String("03083d01083e02080503"))
+    assert(out == ["{cb("statistics")}:02083d02080503"], "{out}")
+}
+
+@test
+fn new_map_decorations_are_left_out() {
+    // Map 1, scale 0, unlocked: an abandoned camp (35) and a frame (1), no colours.
+    let camp = "2300000000"
+    let frame = "0100000000"
+    let out = play("map", "0100000102{camp}{frame}00")
+    assert(out == ["{cb("map")}:0100000101{frame}00"], "{out}")
+}
+
+@test
+fn a_cushion_is_not_spawned_and_dye_colours_go() {
+    var t = translator(State.Play)
+    // Entity 9, a cushion (33).
+    let spawn = "09{zeros(16)}21{zeros(28)}00"
+    assert(down(mut t, State.Play, "spawn_entity", spawn).len() == 0usize)
+    assert(down(mut t, State.Play, "entity_metadata", String("09082b03ff")).len() == 0usize)
+    // Any other entity: a dye colour entry (serializer 43) goes, the rest stays.
+    let sent = down(mut t, State.Play, "entity_metadata", String("0a082b03000001ff"))
+    assert(sent == ["{cb("entity_metadata")}:0a000001ff"], "{sent}")
+}
+
+@test
+fn a_silent_explosion_plays_nothing() {
+    // Centre, radius, block count 0; no knockback; particle 0; sound 5 + 1; no block particles;
+    // play_sound false, then true.
+    let head = "{zeros(32)}0000"
+    let silent = play("explosion", "{head}060000")
+    assert(silent == ["{cb("explosion")}:{head}dc0800"], "{silent}")
+    let loud = play("explosion", "{head}060001")
+    assert(loud == ["{cb("explosion")}:{head}0600"], "{loud}")
+}
+
+@test
+fn new_registries_and_post_effects_are_not_sent() {
+    var t = translator(State.Configuration)
+    // "minecraft:block_transformer" with no entries.
+    let body = "1b6d696e6563726166743a626c6f636b5f7472616e73666f726d657200"
+    assert(down(mut t, State.Configuration, "registry_data", String(body)).len() == 0usize)
+    assert(down(mut t, State.Configuration, "post_effects", String("00")).len() == 0usize)
+    var p = translator(State.Play)
+    assert(down(mut p, State.Play, "add_transient_block", String("000000000000000001")).len() == 0usize)
+}
+
+@test
+fn accepting_a_teleport_reports_where_it_put_the_client() {
+    var t = translator(State.Play)
+    // Teleport 1 to (10, 64, 0), yaw 90, pitch 0, nothing relative.
+    let to = "40240000000000004050000000000000{zeros(8)}"
+    _ = down(mut t, State.Play, "position", "01{to}{zeros(24)}42b40000{zeros(8)}")
+    let sent = up(mut t, "teleport_confirm", String("01"))
+    assert(sent == ["{sb("teleport_confirm")}:01{to}42b40000{zeros(4)}"], "{sent}")
+}
+
+@test
+fn a_lone_main_hand_swing_is_a_punch() {
+    var t = translator(State.Play)
+    let punch = "{sb("punch")}:"
+    assert(up(mut t, "arm_animation", String("00")) == [punch.copy()])
+    // Off hand: nothing.
+    assert(up(mut t, "arm_animation", String("01")).len() == 0usize)
+    _ = up(mut t, "tick_end", String(""))
+    // With an attack in the same tick: the attack only.
+    assert(up(mut t, "attack", String("05")) == ["{sb("attack")}:05"])
+    assert(up(mut t, "arm_animation", String("00")).len() == 0usize)
+    _ = up(mut t, "tick_end", String(""))
+    // Digging, swinging every tick: no punches until a tick passes without a swing.
+    _ = up(mut t, "block_dig", "00{zeros(8)}0001")
+    assert(up(mut t, "arm_animation", String("00")).len() == 0usize)
+    _ = up(mut t, "tick_end", String(""))
+    assert(up(mut t, "arm_animation", String("00")).len() == 0usize)
+    _ = up(mut t, "tick_end", String(""))
+    _ = up(mut t, "tick_end", String(""))
+    assert(up(mut t, "arm_animation", String("00")) == [punch])
+}
+
+@test
+fn a_sign_side_moves_after_the_lines() {
+    var t = translator(State.Play)
+    // Front, lines "a" to "d".
+    let lines = "0161016201630164"
+    let out = up(mut t, "update_sign", "{zeros(8)}01{lines}")
+    assert(out == ["{sb("update_sign")}:{zeros(8)}{lines}01"], "{out}")
+}

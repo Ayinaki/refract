@@ -1,6 +1,12 @@
-/// Recipe displays and slot displays as 1.21.11 (protocol 774), 26.1 (protocol 775) and 26.2
-/// (protocol 776) send them in `recipe_book_add`, `place_ghost_recipe` and `update_recipes`. 26.2's
-/// are 26.1's (`slot_display` and `recipe_display` registries, both reports).
+/// Recipe displays and slot displays as 1.21.11 (protocol 774), 26.1 (protocol 775), 26.2
+/// (protocol 776) and 26.3 (protocol 777) send them in `recipe_book_add`, `place_ghost_recipe` and
+/// `update_recipes`. 26.2's and 26.3's types are 26.1's (`slot_display` and `recipe_display`
+/// registries, all reports).
+///
+/// 26.3 made the `tag` display a holder set of items (`ByteBufCodecs.holderSet`, 26.3's
+/// `SlotDisplay$TagSlotDisplay`): a VarInt 0 then the tag identifier, or n + 1 then n item IDs.
+/// Going down a tag becomes its identifier and an inline list a `composite` of `item` displays
+/// (inferred: the client draws a composite as the items in turn, as it draws a tag).
 ///
 /// `RecipeDisplay` (both jars; the same in both): a type VarInt (0 crafting_shapeless,
 /// 1 crafting_shaped, 2 furnace, 3 stonecutter, 4 smithing) and slot displays by type.
@@ -28,7 +34,7 @@ const MAX_DEPTH: i32 = 64
 const MAX_LIST: usize = 65536
 
 fn display_names(protocol: i32) -> List<String> ! Error {
-    if protocol == 775 or protocol == 776 {
+    if protocol == 775 or protocol == 776 or protocol == 777 {
         return "empty any_fuel with_any_potion only_with_component item item_stack tag dyed smithing_trim with_remainder composite".split(" ")
     }
     if protocol == 774 {
@@ -71,6 +77,10 @@ fn display_at(items: Items, r: mut Reader, w: mut Writer, depth: i32) ! Error {
         return
     }
     let at = i32.wrap(out ?? 0usize)
+    if name == "tag" {
+        try tag(items, mut r, mut w, at, try display_names(items.ids.to))
+        return
+    }
     if name == "only_with_component" {
         // The component may be one the destination lacks: then the source display stands alone.
         var source = Writer.new()
@@ -97,8 +107,6 @@ fn display_at(items: Items, r: mut Reader, w: mut Writer, depth: i32) ! Error {
         if not (try items.stack(mut r, mut w)) {
             fail "an empty item stack display has no form in protocol {items.ids.to}"
         }
-    } else if name == "tag" {
-        w.string(try r.string(MAX_STRING), MAX_STRING)
     } else if name == "smithing_trim" {
         try display_at(items, mut r, mut w, depth + 1)
         try display_at(items, mut r, mut w, depth + 1)
@@ -112,6 +120,48 @@ fn display_at(items: Items, r: mut Reader, w: mut Writer, depth: i32) ! Error {
         for _ in 0usize..n {
             try display_at(items, mut r, mut w, depth + 1)
         }
+    }
+}
+
+// Copies the body of a `tag` display, writing `at`, its type in the destination, first.
+fn tag(items: Items, r: mut Reader, w: mut Writer, at: i32, to: List<String>) ! Error {
+    let from_set = items.ids.from >= 777
+    let to_set = items.ids.to >= 777
+    if not from_set {
+        w.varint(at)
+        if to_set {
+            w.varint(0)
+        }
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        return
+    }
+    let n = try r.varint()
+    if n == 0 {
+        w.varint(at)
+        if to_set {
+            w.varint(0)
+        }
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        return
+    }
+    if n < 0 or n - 1 > i32.wrap(MAX_LIST) {
+        fail "a tag display of {n - 1} items is too long"
+    }
+    if to_set {
+        w.varint(at)
+        w.varint(n)
+        for _ in 0..(n - 1) {
+            w.varint(try items.ids.item(try r.varint()))
+        }
+        return
+    }
+    let composite = i32.wrap(to.position(|t| t == "composite") ?? 0usize)
+    let item = i32.wrap(to.position(|t| t == "item") ?? 0usize)
+    w.varint(composite)
+    w.varint(n - 1)
+    for _ in 0..(n - 1) {
+        w.varint(item)
+        w.varint(try items.ids.item(try r.varint()))
     }
 }
 
@@ -201,4 +251,15 @@ fn displays_of_26_2_keep_their_decorations_in_26_1() ! Error {
     assert((try run(down, "030051")) == "030050")
     // only_with_component(empty, sulfur_cube_content 78) → empty.
     assert((try run(down, "03004e")) == "00")
+}
+
+@test
+fn a_tag_display_of_26_3_becomes_a_tag_or_a_composite_in_26_2() ! Error {
+    let down = Items.new(try Ids.between(777, 776))!
+    // tag(#a:b) → tag "a:b"
+    assert((try run(down, "060003613a62")) == "0603613a62")
+    // tag([stone 1, stone 1]) → composite[item 1, item 1]
+    assert((try run(down, "06030101")) == "0a0204010401")
+    // composite[tag(#a:b)] keeps the composite.
+    assert((try run(down, "0a01060003613a62")) == "0a010603613a62")
 }

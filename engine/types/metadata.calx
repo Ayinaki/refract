@@ -38,6 +38,13 @@ pub fn next(r: mut Reader) -> Entry? ! Error {
 
 // The serializer `id` of `protocol` in 26.1's numbering.
 fn canon(protocol: i32, id: i32) -> i32 ! Error {
+    if protocol == 777 {
+        // 26.3 appends dye color (a varint), which 26.1 and 26.2 don't have
+        if id < 0 or id > 43 {
+            fail "entity data serializer {id} doesn't exist in protocol {protocol}"
+        }
+        return id
+    }
     if protocol == 775 or protocol == 776 {
         if id < 0 or id > 42 {
             fail "entity data serializer {id} doesn't exist in protocol {protocol}"
@@ -60,8 +67,11 @@ fn canon(protocol: i32, id: i32) -> i32 ! Error {
 /// Serializer `id` of protocol `from` in protocol `to`, or none if `to` has no such serializer.
 pub fn serializer(from: i32, to: i32, id: i32) -> i32? ! Error {
     let c = try canon(from, id)
-    if to == 775 or to == 776 {
+    if to == 777 {
         return some(c)
+    }
+    if to == 775 or to == 776 {
+        return if c == 43 { none } else { some(c) }
     }
     if to != 774 {
         fail "entity metadata of protocol {to} is not handled yet"
@@ -84,8 +94,9 @@ pub fn value(items: Items, id: i32, r: mut Reader, w: mut Writer) ! Error {
     match c {
         // byte, boolean
         0 | 8 => try r.copy_to(mut w, 1usize),
-        // int, direction, optional unsigned int, pose, the variants and states, humanoid arm
-        1 | 12 | 19 | 20 | 21..=32 | 35..=38 | 42 => w.varint(try r.varint()),
+        // int, direction, optional unsigned int, pose, the variants and states, humanoid arm, dye
+        // color
+        1 | 12 | 19 | 20 | 21..=32 | 35..=38 | 42 | 43 => w.varint(try r.varint()),
         2 => w.varlong(try r.varlong()),
         3 => try r.copy_to(mut w, 4usize),
         4 => w.string(try r.string(MAX_STRING), MAX_STRING),
@@ -164,6 +175,15 @@ fn serializers_map_both_ways() ! Error {
         let up = (try serializer(774, 775, id)) ?? -1
         assert((try serializer(775, 774, up)) == some(id), "{id}")
     }
+}
+
+@test
+fn dye_color_of_26_3_has_no_26_2_form() ! Error {
+    for id in 0..43 {
+        assert((try serializer(777, 776, id)) == some(id), "{id}")
+    }
+    assert((try serializer(777, 776, 43)) == none)
+    assert((try serializer(776, 777, 42)) == some(42))
 }
 
 @test

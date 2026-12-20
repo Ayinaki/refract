@@ -1,8 +1,8 @@
-/// Item stacks and their data components, as 1.21.11 (protocol 774), 26.1 (775) and 26.2 (776)
-/// send them, copied from one adjacent protocol to the other with every registry ID in them
-/// mapped.
+/// Item stacks and their data components, as 1.21.11 (protocol 774), 26.1 (775), 26.2 (776) and
+/// 26.3 (777) send them, copied from one adjacent protocol to the other with every registry ID in
+/// them mapped.
 ///
-/// Before 774 and after 776 the component list and several bodies differ again; every function
+/// Before 774 and after 777 the component list and several bodies differ again; every function
 /// here fails for any other protocol, so that a step can't use it on a form it doesn't know.
 ///
 /// The forms (both from the 1.21.11 and 26.1 jars):
@@ -36,9 +36,18 @@ const COMPONENTS_775: str = "custom_data max_stack_size max_damage damage unbrea
 
 /// The components later protocols added, in the order they were added. With `COMPONENTS_775`
 /// they make the canonical list every protocol's components are numbered by here, so the IDs
-/// of 26.1's components stay what the constants below say. 26.2 added `sulfur_cube_content`
-/// (26.2 registry report).
-const LATER: str = "sulfur_cube_content"
+/// of 26.1's components stay what the constants below say. 26.2 added `sulfur_cube_content`,
+/// 26.3 the rest (registry reports).
+const LATER: str = "sulfur_cube_content interact_animation block_transformer villager_food compostable cooking_fuel brewing_fuel mob_visibility provides_pottery_pattern sign_text_front sign_text_back waxed cushion/color"
+
+/// The data component types of 26.3 in ID order (registry report), except that 26.3's
+/// `attack_animation` is named `swing_animation` here: 26.3 renamed it, with the same body
+/// (`SwingAnimation`), and added `interact_animation` beside it. `map_color` is gone.
+const COMPONENTS_777: str = "custom_data max_stack_size max_damage damage unbreakable use_effects custom_name minimum_attack_charge damage_type item_name item_model lore rarity enchantments can_place_on can_break attribute_modifiers custom_model_data tooltip_display repair_cost creative_slot_lock enchantment_glint_override intangible_projectile food consumable use_remainder use_cooldown damage_resistant tool weapon attack_range enchantable equippable repairable glider tooltip_style death_protection blocks_attacks piercing_weapon kinetic_weapon swing_animation interact_animation additional_trade_cost block_transformer villager_food stored_enchantments dye dyed_color map_id map_decorations map_post_processing charged_projectiles bundle_contents potion_contents potion_duration_scale suspicious_stew_effects writable_book_content written_book_content trim debug_stick_state entity_data bucket_entity_data block_entity_data instrument provides_trim_material ominous_bottle_amplifier jukebox_playable provides_banner_patterns recipes lodestone_tracker firework_explosion fireworks profile note_block_sound banner_patterns base_color pot_decorations container block_state bees sulfur_cube_content lock container_loot break_sound compostable cooking_fuel brewing_fuel mob_visibility villager/variant wolf/variant wolf/sound_variant wolf/collar fox/variant salmon/size parrot/variant tropical_fish/pattern tropical_fish/base_color tropical_fish/pattern_color mooshroom/variant rabbit/variant pig/variant pig/sound_variant cow/variant cow/sound_variant chicken/variant chicken/sound_variant zombie_nautilus/variant frog/variant horse/variant painting/variant llama/variant axolotl/variant cat/variant cat/sound_variant cat/collar sheep/color shulker/color provides_pottery_pattern sign_text_front sign_text_back waxed cushion/color"
+
+/// `brick`'s item ID, the face a decorated pot shows where it has no sherd: 1054 in 26.2, 1142 in
+/// 26.3 (registry reports).
+const BRICK_776: i32 = 1054
 
 /// The six that 1.21.11 doesn't have. 1.21.11's list is 26.1's without them, in the same order
 /// (1.21.11 registry report).
@@ -102,6 +111,14 @@ const CHICKEN_VARIANT: i32 = 97
 const ZOMBIE_NAUTILUS_VARIANT: i32 = 99
 const PAINTING_VARIANT: i32 = 102
 const SULFUR_CUBE_CONTENT: i32 = 110
+const INTERACT_ANIMATION: i32 = 111
+const COMPOSTABLE: i32 = 114
+const COOKING_FUEL: i32 = 115
+const BREWING_FUEL: i32 = 116
+const MOB_VISIBILITY: i32 = 117
+const SIGN_TEXT_FRONT: i32 = 119
+const SIGN_TEXT_BACK: i32 = 120
+const WAXED: i32 = 121
 
 /// How deeply stacks may nest inside stacks (a bundle in a shulker box in a bundle...). Vanilla
 /// sets no limit of its own here; this one only keeps a hostile packet from exhausting the stack.
@@ -132,7 +149,7 @@ enum Inline {
     Painting
 }
 
-/// Copies item stacks from protocol `ids.from` to `ids.to`, adjacent protocols from 774 to 776.
+/// Copies item stacks from protocol `ids.from` to `ids.to`, adjacent protocols from 774 to 777.
 pub struct Items {
     pub ids: Ids
     // Component type ID in `from` → its canonical ID.
@@ -149,6 +166,9 @@ fn canonical() -> List<String> {
 }
 
 fn component_names(protocol: i32) -> List<String> ! Error {
+    if protocol == 777 {
+        return COMPONENTS_777.split(" ")
+    }
     let all = COMPONENTS_775.split(" ")
     if protocol == 775 {
         return all
@@ -741,6 +761,37 @@ impl Items {
             },
             // `SulfurCubeContent` (26.2 jar): one template.
             SULFUR_CUBE_CONTENT => return try self.stack_at(mut r, mut w, depth + 1),
+            // The 26.3 components (26.3 jar; the supplement agrees). `interact_animation` is a
+            // `SwingAnimation`; `block_transformer`, `villager_food`, `provides_pottery_pattern`
+            // and `cushion/color` one VarInt each.
+            INTERACT_ANIMATION => {
+                _ = try varint(mut r, mut w)
+                _ = try varint(mut r, mut w)
+            },
+            112 | 113 | 118 | 122 => _ = try varint(mut r, mut w),
+            COMPOSTABLE => try resolvable(mut r, mut w),
+            COOKING_FUEL | BREWING_FUEL => {
+                try resolvable(mut r, mut w)
+                try resolvable(mut r, mut w)
+            },
+            MOB_VISIBILITY => {
+                try self.id_set(mut r, mut w, SetOf.Entities)
+                try r.copy_to(mut w, 4usize)
+            },
+            // `SignText`: four messages, optionally four filtered ones, colour, glowing.
+            SIGN_TEXT_FRONT | SIGN_TEXT_BACK => {
+                for _ in 0..4 {
+                    try nbt(mut r, mut w)
+                }
+                if try present(mut r, mut w) {
+                    for _ in 0..4 {
+                        try nbt(mut r, mut w)
+                    }
+                }
+                _ = try varint(mut r, mut w)
+                try r.copy_to(mut w, 1usize)
+            },
+            WAXED => {},
             INSTRUMENT => return try self.holder_or_name(mut r, mut w, Inline.Instrument),
             PROVIDES_TRIM_MATERIAL => return try self.holder_or_name(mut r, mut w, Inline.TrimMaterial),
             JUKEBOX_PLAYABLE => return try self.holder_or_name(mut r, mut w, Inline.Song),
@@ -767,12 +818,7 @@ impl Items {
                     _ = try varint(mut r, mut w)
                 }
             },
-            POT_DECORATIONS => {
-                let n = try list(mut r, mut w)
-                for _ in 0usize..n {
-                    w.varint(try self.ids.item(try r.varint()))
-                }
-            },
+            POT_DECORATIONS => try self.pot_decorations(mut r, mut w, depth),
             CONTAINER => {
                 let n = try list(mut r, mut w)
                 for _ in 0usize..n {
@@ -951,6 +997,15 @@ impl Items {
             Inline.Instrument => {
                 try self.sound(mut r, mut w)
                 try r.copy_to(mut w, 8usize)
+                // 26.3 adds `durability_damage` after the range (26.3 jar).
+                if self.ids.from >= 777 {
+                    let damage = try r.varint()
+                    if self.ids.to >= 777 {
+                        w.varint(damage)
+                    }
+                } else if self.ids.to >= 777 {
+                    fail "an inline instrument has no durability damage for protocol {self.ids.to}"
+                }
                 try nbt(mut r, mut w)
             },
             Inline.Song => {
@@ -960,13 +1015,33 @@ impl Items {
                 _ = try varint(mut r, mut w)
             },
             Inline.TrimMaterial => {
-                // `MaterialAssetGroup`: a base asset suffix and a map of overrides, then the
-                // description.
-                try string(mut r, mut w)
-                let n = try list(mut r, mut w)
-                for _ in 0usize..n {
-                    try string(mut r, mut w)
-                    try string(mut r, mut w)
+                // Up to 26.2 a `MaterialAssetGroup`: a base asset suffix and a map of overrides;
+                // in 26.3 one palette ID (26.3 jar). Between them the palette ID's last path
+                // part is the suffix and the overrides are lost (vanilla's palette IDs are
+                // `minecraft:trim/<suffix>`, both data packs).
+                if self.ids.from >= 777 {
+                    let palette = try r.string(MAX_STRING)
+                    if self.ids.to >= 777 {
+                        w.string(palette, MAX_STRING)
+                    } else {
+                        w.string(suffix_of(palette), MAX_STRING)
+                        w.varint(0)
+                    }
+                } else {
+                    let base = try r.string(MAX_STRING)
+                    let n = try r.count(MAX_LIST)
+                    var overrides = Writer.new()
+                    for _ in 0usize..n {
+                        try string(mut r, mut overrides)
+                        try string(mut r, mut overrides)
+                    }
+                    if self.ids.to >= 777 {
+                        w.string("minecraft:trim/{base}", MAX_STRING)
+                    } else {
+                        w.string(base, MAX_STRING)
+                        w.varint(i32.wrap(n))
+                        w.raw(overrides.into_bytes())
+                    }
                 }
                 try nbt(mut r, mut w)
             },
@@ -995,6 +1070,58 @@ impl Items {
         }
     }
 
+    // `pot_decorations`: up to 26.2 a list of item IDs (back, left, right, front; `brick` for a
+    // plain face); in 26.3 four optional templates in that order (both jars).
+    fn pot_decorations(self, r: mut Reader, w: mut Writer, depth: i32) ! Error {
+        if self.ids.from < 777 and self.ids.to < 777 {
+            let n = try list(mut r, mut w)
+            for _ in 0usize..n {
+                w.varint(try self.ids.item(try r.varint()))
+            }
+            return
+        }
+        if self.ids.from < 777 {
+            // Up to 26.3: each face's item as a template of one, `brick` (a plain face) as none.
+            let n = try r.count(MAX_LIST)
+            var faces = List<i32>()
+            for _ in 0usize..n {
+                faces.push(try r.varint())
+            }
+            for i in 0usize..4usize {
+                let face = if i < n { faces[i] } else { BRICK_776 }
+                w.present(face != BRICK_776)
+                if face != BRICK_776 {
+                    w.varint(try self.ids.item(face))
+                    w.varint(1)
+                    w.varint(0)
+                    w.varint(0)
+                }
+            }
+            return
+        }
+        if self.ids.to >= 777 {
+            for _ in 0..4 {
+                if try present(mut r, mut w) {
+                    _ = try self.stack_at(mut r, mut w, depth + 1)
+                }
+            }
+            return
+        }
+        // Down to 26.2: each face's item; an absent face is brick.
+        w.varint(4)
+        for _ in 0..4 {
+            if not (try r.present()) {
+                w.varint(BRICK_776)
+                continue
+            }
+            let item = try r.varint()
+            _ = try r.varint()
+            var scrap = Writer.new()
+            try self.patch(mut r, mut scrap, depth + 1)
+            w.varint(try self.ids.item(item))
+        }
+    }
+
     fn consume_effects(self, r: mut Reader, w: mut Writer) ! Error {
         let n = try list(mut r, mut w)
         for _ in 0usize..n {
@@ -1009,7 +1136,15 @@ impl Items {
                 },
                 1 => try self.id_set(mut r, mut w, SetOf.Same),
                 2 => {},
-                3 => try r.copy_to(mut w, 4usize),
+                // `teleport_randomly`: the diameter, and in 26.3 `directional_particles` (26.3
+                // jar; the supplement misses it). Going up it is false (inferred default).
+                3 => {
+                    try r.copy_to(mut w, 4usize)
+                    let directional = if self.ids.from >= 777 { try r.bool() } else { false }
+                    if self.ids.to >= 777 {
+                        w.bool(directional)
+                    }
+                },
                 4 => try self.sound(mut r, mut w),
                 other => fail "unknown consume effect type {other}",
             }
@@ -1080,6 +1215,24 @@ impl Items {
         w.varint(kept)
         w.raw(body.into_bytes())
     }
+}
+
+// `ResolvableInt` and `ResolvableFloat` (26.3 jar, `ByteBufCodecs.either`): a bool, then the
+// constant (four bytes) if true or a reference identifier if false.
+fn resolvable(r: mut Reader, w: mut Writer) ! Error {
+    if try present(mut r, mut w) {
+        try r.copy_to(mut w, 4usize)
+    } else {
+        try string(mut r, mut w)
+    }
+}
+
+// The part of an identifier after its last `/` (or `:`).
+fn suffix_of(id: String) -> String {
+    let parts = id.split("/")
+    let last = parts[parts.len() - 1usize].copy()
+    let names = last.split(":")
+    return names[names.len() - 1usize].copy()
 }
 
 fn varint(r: mut Reader, w: mut Writer) -> i32 ! Error {
@@ -1315,4 +1468,44 @@ fn block_entity_data_of_a_type_the_client_lacks_is_left_out() ! Error {
     // block_entity_data (60): type 1, empty compound.
     assert((try run(items, "010101003c010a00", 0)) == "01010000")
     assert((try run(items, "010101003c000a00", 0)) == "010101003c000a00")
+}
+
+@test
+fn components_new_in_26_3_are_left_out() ! Error {
+    let items = Items.new(try Ids.between(777, 776))!
+    // Stone (1 in both) with compostable (84) = the constant 3, waxed (120) and break_sound (83;
+    // 26.2's 81) = sound event 5 + 1.
+    assert((try run(items, "01010300540100000003785306", 0)) == "010101005106")
+}
+
+@test
+fn pot_decorations_of_26_3_become_four_item_ids() ! Error {
+    let items = Items.new(try Ids.between(777, 776))!
+    // pot_decorations (76; 26.2's 74): [none, angler_pottery_sherd (1598; 26.2's 1477) x1,
+    // none, none] → [brick, angler_pottery_sherd, brick, brick] with brick 1054.
+    assert((try run(items, "010101004c0001be0c0100000000", 0)) == "010101004a049e08c50b9e089e08")
+    // And back up: the bricks are none again.
+    let back = Items.new(try Ids.between(776, 777))!
+    assert((try run(back, "010101004a049e08c50b9e089e08", 0)) == "010101004c0001be0c0100000000")
+}
+
+@test
+fn teleport_randomly_loses_its_particle_flag() ! Error {
+    let items = Items.new(try Ids.between(777, 776))!
+    var r = Reader.new(from_hex("01034100000001"))
+    var w = Writer.new()
+    try items.consume_effects(mut r, mut w)
+    assert(r.left() == 0usize and to_hex(w.into_bytes()) == "010341000000")
+}
+
+@test
+fn an_inline_trim_material_turns_its_palette_into_an_asset_suffix() ! Error {
+    let items = Items.new(try Ids.between(777, 776))!
+    // Inline (0): palette "minecraft:trim/copper", description the string tag "a".
+    var r = Reader.new(from_hex("00156d696e6563726166743a7472696d2f636f7070657208000161"))
+    var w = Writer.new()
+    try items.holder(mut r, mut w, Inline.TrimMaterial)
+    assert(r.left() == 0usize)
+    assert(to_hex(w.into_bytes()) == "0006636f707065720008000161")
+    assert(suffix_of("minecraft:trim/copper") == "copper" and suffix_of("a:b") == "b")
 }

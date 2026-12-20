@@ -1,19 +1,96 @@
-/// The step between protocol 776 (26.2) and protocol 777 (26.3).
+/// Step s776_777: 26.2 (protocol 776) and 26.3 (protocol 777), down only: a 26.2 client on a
+/// 26.3 server. `docs/steps/notes/s776_777.md` has the facts and their sources, and lists what
+/// this step doesn't handle yet.
 ///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// Unknown packets: a packet the step doesn't name is forwarded as it is when both sides have a
+/// packet of that name (the engine's default), and unhandled otherwise. 26.3 added
+/// `post_effects` (configuration and play), `add_transient_block` and `swing_animation`, and
+/// replaced serverbound `swing` (`arm_animation`) with `punch`.
+///
+/// Registry IDs are mapped in every packet that carries them: block states, blocks, items,
+/// particles, sounds and data component types through the shared codecs in `engine/types/`, and
+/// entity types, custom statistics, map decorations and command argument types here.
 module steps.s776_777.entry
 
-import step.{Step}
+import state.{Bound, Dir, State}
+import step.{Step, Table}
+import steps.s776_777.clientbound.{Advancements, Animate, AwardStats, BlockAction, BlockChange, Chunk, Commands, ContainerContent, ContainerSetSlot, EntityLook, EntityMetadata, Explode, LevelEvent, LevelParticles, Login, MapData, MerchantOffers, MoveEntityPos, MoveEntityPosRot, MultiBlockChange, PlaceGhostRecipe, PlayerChat, PlayerPosition, RecipeBookAdd, RemoveEntities, Respawn, SetCursorItem, SetEquipment, SetPlayerInventory, Sound, SoundEntity, SpawnEntity, SwingAnimation, SyncEntityPosition, UpdateLight, UpdateRecipes}
+import steps.s776_777.registries.{RegistryData, UpdateTags}
+import steps.s776_777.serverbound.{Acted, ContainerClick, Dig, Look, Position, PositionLook, SetCreativeModeSlot, Swing, TeleportConfirm, TickEnd, UpdateSign}
+import steps.s776_777.store.{Store, new_store}
 
 pub fn step() -> Step {
-    return Step.stub(776, 777)
-}
+    var t = Table<Store>.new(776, 777)
+    let down = Dir.Down
+    let config = State.Configuration
+    let play = State.Play
+    let cb = Bound.Clientbound
+    let sb = Bound.Serverbound
 
-@test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 776 and made.hi == 777)
+    // Configuration.
+    t.custom<RegistryData>(down, config, cb, "registry_data")
+    t.rewrite<UpdateTags>(down, config, cb, "tags")
+    t.discard(down, config, cb, "post_effects")
+
+    // Clientbound play: packets 26.2 doesn't have.
+    t.discard(down, play, cb, "post_effects")
+    t.discard(down, play, cb, "add_transient_block")
+    t.custom<SwingAnimation>(down, play, cb, "swing_animation")
+
+    // Clientbound play: changed bodies, and state this step keeps.
+    t.rewrite<Login>(down, play, cb, "login")
+    t.rewrite<Respawn>(down, play, cb, "respawn")
+    t.custom<PlayerPosition>(down, play, cb, "position")
+    t.custom<SpawnEntity>(down, play, cb, "spawn_entity")
+    t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
+    t.custom<EntityMetadata>(down, play, cb, "entity_metadata")
+    t.rewrite<Animate>(down, play, cb, "animation")
+    t.custom<SyncEntityPosition>(down, play, cb, "sync_entity_position")
+    t.custom<MoveEntityPos>(down, play, cb, "rel_entity_move")
+    t.custom<MoveEntityPosRot>(down, play, cb, "entity_move_look")
+    t.rewrite<EntityLook>(down, play, cb, "entity_look")
+    t.rewrite<Explode>(down, play, cb, "explosion")
+    t.rewrite<LevelParticles>(down, play, cb, "world_particles")
+    t.rewrite<Chunk>(down, play, cb, "map_chunk")
+    t.rewrite<UpdateLight>(down, play, cb, "update_light")
+    t.rewrite<PlayerChat>(down, play, cb, "player_chat")
+    t.rewrite<Advancements>(down, play, cb, "advancements")
+    t.rewrite<Commands>(down, play, cb, "declare_commands")
+    t.rewrite<UpdateTags>(down, play, cb, "tags")
+
+    // Clientbound play: registry IDs.
+    t.rewrite<AwardStats>(down, play, cb, "statistics")
+    t.rewrite<MapData>(down, play, cb, "map")
+    t.rewrite<BlockChange>(down, play, cb, "block_change")
+    t.rewrite<MultiBlockChange>(down, play, cb, "multi_block_change")
+    t.rewrite<LevelEvent>(down, play, cb, "world_event")
+    t.rewrite<BlockAction>(down, play, cb, "block_action")
+    t.custom<Sound>(down, play, cb, "sound_effect")
+    t.custom<SoundEntity>(down, play, cb, "entity_sound_effect")
+    t.rewrite<ContainerContent>(down, play, cb, "window_items")
+    t.rewrite<ContainerSetSlot>(down, play, cb, "set_slot")
+    t.rewrite<SetCursorItem>(down, play, cb, "set_cursor_item")
+    t.rewrite<SetPlayerInventory>(down, play, cb, "set_player_inventory")
+    t.rewrite<SetEquipment>(down, play, cb, "entity_equipment")
+    t.rewrite<MerchantOffers>(down, play, cb, "trade_list")
+    t.rewrite<UpdateRecipes>(down, play, cb, "declare_recipes")
+    t.rewrite<RecipeBookAdd>(down, play, cb, "recipe_book_add")
+    t.rewrite<PlaceGhostRecipe>(down, play, cb, "craft_recipe_response")
+
+    // Serverbound play.
+    t.rewrite<TeleportConfirm>(down, play, sb, "teleport_confirm")
+    t.custom<Position>(down, play, sb, "position")
+    t.custom<PositionLook>(down, play, sb, "position_look")
+    t.custom<Look>(down, play, sb, "look")
+    t.custom<Acted>(down, play, sb, "attack")
+    t.custom<Acted>(down, play, sb, "use_entity")
+    t.custom<Acted>(down, play, sb, "block_place")
+    t.custom<Acted>(down, play, sb, "use_item")
+    t.custom<Dig>(down, play, sb, "block_dig")
+    t.custom<TickEnd>(down, play, sb, "tick_end")
+    t.custom<Swing>(down, play, sb, "arm_animation")
+    t.rewrite<UpdateSign>(down, play, sb, "update_sign")
+    t.rewrite<SetCreativeModeSlot>(down, play, sb, "set_creative_slot")
+    t.rewrite<ContainerClick>(down, play, sb, "window_click")
+    return t.build(new_store)
 }

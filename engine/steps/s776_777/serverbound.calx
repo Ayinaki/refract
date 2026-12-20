@@ -1,0 +1,181 @@
+/// Serverbound play handlers of step s776_777, going down: a 26.2 (776) client's packets
+/// rewritten for a 26.3 (777) server. Names are minecraft-data's (the supplement's on both
+/// sides).
+module steps.s776_777.serverbound
+
+import step.{Ctx, Handler}
+import steps.s776_777.store.{Store}
+import wire.{Writer}
+
+const MAX_LIST: usize = 65536
+
+/// Sign lines: at most 384 characters each (`sign_update`, both jars).
+const MAX_LINE: i32 = 384
+
+/// `teleport_confirm` (vanilla `accept_teleportation`): 26.3 adds the position and rotation the
+/// client ended up at (26.3 jar). They are the teleport's, resolved against where the client was
+/// when the server sent it (`Store.teleported`; inferred: what a 26.3 client reports).
+pub struct TeleportConfirm {}
+
+impl Handler<Store> for TeleportConfirm {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.varint()
+        let at = ctx.store.accepted(id)
+        ctx.w.varint(id)
+        ctx.w.f64(at.x)
+        ctx.w.f64(at.y)
+        ctx.w.f64(at.z)
+        ctx.w.f32(at.yaw)
+        ctx.w.f32(at.pitch)
+    }
+}
+
+/// `position`: only watched, for where the client is.
+pub struct Position {}
+
+impl Handler<Store> for Position {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.store.x = try ctx.r.f64()
+        ctx.store.y = try ctx.r.f64()
+        ctx.store.z = try ctx.r.f64()
+        ctx.pass()
+    }
+}
+
+/// `position_look`: only watched.
+pub struct PositionLook {}
+
+impl Handler<Store> for PositionLook {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.store.x = try ctx.r.f64()
+        ctx.store.y = try ctx.r.f64()
+        ctx.store.z = try ctx.r.f64()
+        ctx.store.yaw = try ctx.r.f32()
+        ctx.store.pitch = try ctx.r.f32()
+        ctx.pass()
+    }
+}
+
+/// `look`: only watched.
+pub struct Look {}
+
+impl Handler<Store> for Look {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.store.yaw = try ctx.r.f32()
+        ctx.store.pitch = try ctx.r.f32()
+        ctx.pass()
+    }
+}
+
+/// `attack`, `use_entity`, `block_place` (vanilla `use_item_on`) and `use_item`: only watched; a
+/// swing in the same tick goes with them (see `Swing`).
+pub struct Acted {}
+
+impl Handler<Store> for Acted {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.store.acted = true
+        ctx.pass()
+    }
+}
+
+/// `block_dig` (vanilla `player_action`): only watched. Starting to dig (0) begins digging;
+/// aborting (1) or finishing (2) ends it.
+pub struct Dig {}
+
+impl Handler<Store> for Dig {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let status = try ctx.r.varint()
+        if status >= 0 and status <= 2 {
+            ctx.store.acted = true
+            ctx.store.digging = status == 0
+        }
+        ctx.pass()
+    }
+}
+
+/// `tick_end` (vanilla `client_tick_end`): only watched, to start a new tick. A tick without a
+/// swing ends any digging: a 26.2 client swings every tick it digs.
+pub struct TickEnd {}
+
+impl Handler<Store> for TickEnd {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        if not ctx.store.swung {
+            ctx.store.digging = false
+        }
+        ctx.store.acted = false
+        ctx.store.swung = false
+        ctx.pass()
+    }
+}
+
+/// `arm_animation` (vanilla `swing`) → `punch`, or nothing. A 26.2 client sends a swing with every
+/// attack, use and block hit, and alone when it attacks the air; 26.3 has the server swing for
+/// the actions and sends `punch` (no fields) only for the last, which also resets the attack
+/// strength (26.3 jar `handlePunch`). So a main-hand swing becomes `punch` when nothing was
+/// attacked, used or dug in its tick and no digging is going on, and any other swing is dropped
+/// (inferred heuristic; the note's open question).
+pub struct Swing {}
+
+impl Handler<Store> for Swing {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let hand = try ctx.r.varint()
+        let alone = not ctx.store.acted and not ctx.store.digging
+        ctx.store.swung = true
+        if hand == 0 and alone {
+            ctx.to_server("punch", Writer.new())
+        }
+    }
+}
+
+/// `update_sign` (vanilla `sign_update`): 26.2 sends the side as a bool before the lines, 26.3 as
+/// a `SignTextSlot` (0 back, 1 front) after them (both jars).
+pub struct UpdateSign {}
+
+impl Handler<Store> for UpdateSign {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        let front = try ctx.r.bool()
+        for _ in 0..4 {
+            ctx.w.string(try ctx.r.string(MAX_LINE), MAX_LINE)
+        }
+        ctx.w.varint(if front { 1 } else { 0 })
+    }
+}
+
+/// `set_creative_slot` (vanilla `set_creative_mode_slot`): the stack's item and component IDs.
+pub struct SetCreativeModeSlot {}
+
+impl Handler<Store> for SetCreativeModeSlot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        try ctx.store.up.untrusted_slot(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `window_click` (vanilla `container_click`): the hashed stacks' item and component IDs.
+pub struct ContainerClick {}
+
+impl Handler<Store> for ContainerClick {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.varint(try ctx.r.varint())
+        // Slot, button.
+        try ctx.r.copy_to(mut ctx.w, 3usize)
+        ctx.w.varint(try ctx.r.varint())
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try ctx.r.copy_to(mut ctx.w, 2usize)
+            let has = try ctx.r.present()
+            ctx.w.present(has)
+            if has {
+                try ctx.store.up.hashed(mut ctx.r, mut ctx.w)
+            }
+        }
+        let carried = try ctx.r.present()
+        ctx.w.present(carried)
+        if carried {
+            try ctx.store.up.hashed(mut ctx.r, mut ctx.w)
+        }
+    }
+}

@@ -1,0 +1,156 @@
+/// What step s776_777 remembers for one connection, and the registry facts it needs that the
+/// mapping data doesn't have.
+module steps.s776_777.store
+
+import types.ids.{Ids}
+import types.item.{Items}
+
+/// Entity type IDs of 26.3 (registry report). `cushion` is new and has no 26.2 counterpart.
+pub const CUSHION: i32 = 33
+pub const FALLING_BLOCK: i32 = 52
+pub const PLAYER: i32 = 159
+
+/// `custom_stat`: 26.3 inserted `sleep_in_straw_bed` at 61 (registry reports, 77 → 78 stats).
+pub const SLEEP_IN_STRAW_BED: i32 = 61
+
+/// `map_decoration_type`: 26.3 appended five types at 35 to 39 (registry reports, 35 → 40).
+pub const MAP_DECORATIONS_776: i32 = 35
+
+/// A teleport the server asked for, resolved against where the client was: what a 26.3 client
+/// reports in `accept_teleportation`.
+pub struct Teleport {
+    pub id: i32
+    pub x: f64
+    pub y: f64
+    pub z: f64
+    pub yaw: f32
+    pub pitch: f32
+}
+
+/// `Relative` flags of `player_position` (jar): X, Y, Z, Y_ROT (yaw), X_ROT (pitch).
+const REL_X: i32 = 1
+const REL_Y: i32 = 2
+const REL_Z: i32 = 4
+const REL_YAW: i32 = 8
+const REL_PITCH: i32 = 16
+
+pub struct Store {
+    /// Item stacks, particles, block states and the rest from 26.3 to 26.2.
+    pub down: Items
+    /// From 26.2 to 26.3, for the creative and container packets.
+    pub up: Items
+    /// Entity ID → entity type (26.3's), from `spawn_entity` and, for the player, `login`.
+    pub entities: Map<i32, i32>
+    /// The player's position and rotation as last known: from the client's movement packets,
+    /// and from the teleports the server sends.
+    pub x: f64
+    pub y: f64
+    pub z: f64
+    pub yaw: f32
+    pub pitch: f32
+    /// Teleports not yet accepted, oldest first.
+    pub teleports: List<Teleport>
+    /// The swing heuristic (see `serverbound.Swing`): whether the client attacked, used or dug
+    /// in the current tick, whether it is digging, and whether it swung this tick.
+    pub acted: bool
+    pub digging: bool
+    pub swung: bool
+}
+
+pub fn new_store() -> Store {
+    // The mapping data is generated and checked by its own tests, so a missing table is a
+    // build fault.
+    let down = Items.new(Ids.between(777, 776)!)!
+    let up = Items.new(Ids.between(776, 777)!)!
+    return Store {
+        down: down,
+        up: up,
+        entities: Map<i32, i32>(),
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+        yaw: 0.0f32,
+        pitch: 0.0f32,
+        teleports: [],
+        acted: false,
+        digging: false,
+        swung: false,
+    }
+}
+
+impl Store {
+    /// Whether 26.3's block `id` is one 26.2 has (it maps there and back to itself).
+    pub fn has_block(self, id: i32) -> bool ! Error {
+        return (try self.up.ids.block(try self.down.ids.block(id))) == id
+    }
+
+    pub fn has_item(self, id: i32) -> bool ! Error {
+        return (try self.up.ids.item(try self.down.ids.item(id))) == id
+    }
+
+    pub fn has_entity(self, id: i32) -> bool ! Error {
+        return id != CUSHION and (try self.up.ids.entity(try self.down.ids.entity(id))) == id
+    }
+
+    /// Takes in a teleport the server sent, its coordinates relative where `flags` says: resolves
+    /// it against where the client was, which is where the client will be, and keeps it for
+    /// `accept_teleportation`.
+    pub fn teleported(mut self, t: Teleport, flags: i32) {
+        self.x = if (flags & REL_X) != 0 { self.x + t.x } else { t.x }
+        self.y = if (flags & REL_Y) != 0 { self.y + t.y } else { t.y }
+        self.z = if (flags & REL_Z) != 0 { self.z + t.z } else { t.z }
+        self.yaw = if (flags & REL_YAW) != 0 { self.yaw + t.yaw } else { t.yaw }
+        self.pitch = if (flags & REL_PITCH) != 0 { self.pitch + t.pitch } else { t.pitch }
+        self.teleports.push(Teleport { id: t.id, x: self.x, y: self.y, z: self.z, yaw: self.yaw, pitch: self.pitch })
+        // A client that never answers would otherwise make the list grow.
+        if self.teleports.len() > 64usize {
+            _ = self.teleports.remove(0usize)
+        }
+    }
+
+    /// The teleport with `id`, resolved, forgetting it and every older one; where the client
+    /// was last seen if the step never saw it.
+    pub fn accepted(mut self, id: i32) -> Teleport {
+        var found = Teleport { id: id, x: self.x, y: self.y, z: self.z, yaw: self.yaw, pitch: self.pitch }
+        var at = -1
+        for (i, t) in self.teleports.enumerate() {
+            if t.id == id {
+                found = Teleport { id: id, x: t.x, y: t.y, z: t.z, yaw: t.yaw, pitch: t.pitch }
+                at = i32.wrap(i)
+            }
+        }
+        if at >= 0 {
+            for _ in 0..(at + 1) {
+                _ = self.teleports.remove(0usize)
+            }
+        }
+        return found
+    }
+
+    /// Whether entity `id` is one the client was never shown.
+    pub fn hidden(self, id: i32) -> bool {
+        return (self.entities.get(id) ?? -1) == CUSHION
+    }
+}
+
+@test
+fn new_entities_and_ids_are_known() ! Error {
+    var s = new_store()
+    assert(not (try s.has_entity(CUSHION)) and (try s.has_entity(PLAYER)))
+    assert((try s.down.ids.entity(PLAYER)) == 156)
+    s.entities.insert(5, CUSHION)
+    assert(s.hidden(5) and not s.hidden(6))
+}
+
+@test
+fn teleports_resolve_against_the_last_position() {
+    var s = new_store()
+    s.teleported(Teleport { id: 1, x: 10.0, y: 64.0, z: -5.0, yaw: 90.0f32, pitch: 0.0f32 }, 0)
+    // Relative x and yaw.
+    s.teleported(Teleport { id: 2, x: 1.5, y: 70.0, z: 0.0, yaw: 10.0f32, pitch: 5.0f32 }, REL_X | REL_YAW)
+    let two = s.accepted(2)
+    assert(two.x == 11.5 and two.y == 70.0 and two.z == 0.0 and two.yaw == 100.0f32 and two.pitch == 5.0f32)
+    // Accepting 2 forgot 1 too: an unknown ID gives where the client is.
+    let one = s.accepted(1)
+    assert(one.x == 11.5 and s.teleports.len() == 0usize)
+}

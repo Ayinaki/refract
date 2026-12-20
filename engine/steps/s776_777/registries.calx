@@ -1,0 +1,345 @@
+/// Handlers of step s776_777 for synchronized registries and tags, going down: 26.3 (777)
+/// configuration data rewritten for a 26.2 (776) client.
+module steps.s776_777.registries
+
+import nbt.tag.{Form, read, write}
+import std.nbt.{Tag}
+import step.{Ctx, Handler}
+import steps.s776_777.store.{Store}
+import wire.{MAX_STRING, Writer}
+
+const MAX_LIST: usize = 1048576
+
+/// The synchronized registries 26.3 added, at the end of `RegistryDataLoader
+/// .SYNCHRONIZED_REGISTRIES` (26.3 jar). A 26.2 client gets neither their entries nor their tags.
+const NEW_REGISTRIES: str = "minecraft:decorated_pot_pattern minecraft:block_transformer minecraft:worldgen/block_state_provider"
+
+/// The vanilla trim materials whose 26.2 entry has `override_armor_assets` sending armor of the
+/// same material to `<name>_darker` (26.2 data). 26.3 has a palette instead.
+const DARKER: str = "copper diamond gold iron netherite"
+
+fn listed(list: str, name: String) -> bool {
+    for n in list.split(" ") {
+        if n == name {
+            return true
+        }
+    }
+    return false
+}
+
+/// `registry_data`. The three new registries are dropped; in the rest, what 26.3 changed in the
+/// entries' network form is put back the way 26.2 reads it. Each change was found by comparing
+/// the 26.3 capture's entries with the 26.2 capture's, and the rewrite gives the 26.2 entries
+/// back for every entry both have:
+///
+/// - `worldgen/biome` and `dimension_type` attributes: 26.3 adds the list modifier `append`,
+///   written `{argument: X, modifier: "append"}`; 26.2 has no such modifier, and the vanilla
+///   entries have the plain value X there in 26.2;
+/// - `trim_material`: 26.3's `palette_id` (`minecraft:trim/<name>`) was 26.2's `asset_name`
+///   (`<name>`), with `override_armor_assets` for the five materials with a darker variant;
+/// - `enchantment`: loot conditions under `requirements` (and their `terms` and `term`) name
+///   their type `type` in 26.3 and `condition` in 26.2; tag IDs in a condition's
+///   `predicate.tags` lose 26.3's leading `#`; a `block_state` written `{id, properties}` in 26.3
+///   is a `minecraft:simple_state_provider` with `state: {Name, Properties}` in 26.2.
+pub struct RegistryData {}
+
+impl Handler<Store> for RegistryData {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let registry = try ctx.r.string(MAX_STRING)
+        if listed(NEW_REGISTRIES, registry.copy()) {
+            return
+        }
+        let changed = registry == "minecraft:worldgen/biome" or registry == "minecraft:dimension_type" or registry == "minecraft:trim_material" or registry == "minecraft:enchantment"
+        if not changed {
+            ctx.pass()
+            return
+        }
+        let n = try ctx.r.count(MAX_LIST)
+        var out = Writer.new()
+        out.string(registry, MAX_STRING)
+        out.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            out.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            let has = try ctx.r.present()
+            out.present(has)
+            if not has {
+                continue
+            }
+            let tag = try read(mut ctx.r, Form.Nameless)
+            let fixed = if let t = tag { some(entry(registry.copy(), t)) } else { none }
+            write(mut out, Form.Nameless, fixed)
+        }
+        ctx.to_client("registry_data", out)
+    }
+}
+
+/// An entry of `registry` in 26.2's form.
+pub fn entry(registry: String, tag: own Tag) -> Tag {
+    if registry == "minecraft:worldgen/biome" or registry == "minecraft:dimension_type" {
+        return map_key(tag, "attributes", unappend)
+    }
+    if registry == "minecraft:trim_material" {
+        return trim_material(tag)
+    }
+    if registry == "minecraft:enchantment" {
+        return walk(tag, String(""))
+    }
+    return tag
+}
+
+// `tag` with the value at `key` passed through `f`, if `tag` is a compound that has one.
+fn map_key(tag: own Tag, key: str, f: fn(Tag) -> Tag) -> Tag {
+    match tag {
+        Tag.Compound(m) => {
+            var out = LinkedMap<String, Tag>()
+            for (k, v) in m {
+                out.insert(k.copy(), if k == key { f(v.copy()) } else { v.copy() })
+            }
+            return Tag.Compound(out)
+        },
+        other => return other,
+    }
+}
+
+// Attributes with each `{argument: X, modifier: "append"}` replaced by X.
+fn unappend(attributes: Tag) -> Tag {
+    match attributes {
+        Tag.Compound(m) => {
+            var out = LinkedMap<String, Tag>()
+            for (k, v) in m {
+                var value = v.copy()
+                if let modifier = v.get(String("modifier")) {
+                    if modifier.as_str() == some(String("append")) {
+                        if let argument = v.get(String("argument")) {
+                            value = argument
+                        }
+                    }
+                }
+                out.insert(k.copy(), value)
+            }
+            return Tag.Compound(out)
+        },
+        other => return other.copy(),
+    }
+}
+
+fn trim_material(tag: own Tag) -> Tag {
+    var t = tag
+    let palette = t.remove(String("palette_id")) else return t
+    let id = palette.as_str() else return t
+    let parts = id.split("/")
+    let name = parts[parts.len() - 1usize].copy()
+    _ = t.insert(String("asset_name"), Tag.String(name.copy()))
+    if listed(DARKER, name.copy()) {
+        var overrides = LinkedMap<String, Tag>()
+        overrides.insert("minecraft:{name}", Tag.String("{name}_darker"))
+        _ = t.insert(String("override_armor_assets"), Tag.Compound(overrides))
+    }
+    return t
+}
+
+// An enchantment's tag, children first; `key` is the key `tag` is under.
+fn walk(tag: own Tag, key: String) -> Tag {
+    match tag {
+        Tag.List(items) => {
+            var out = List<Tag>()
+            for v in items {
+                out.push(walk(v.copy(), key.copy()))
+            }
+            return Tag.List(out)
+        },
+        Tag.Compound(m) => {
+            var out = LinkedMap<String, Tag>()
+            for (k, v) in m {
+                out.insert(k.copy(), walk(v.copy(), k.copy()))
+            }
+            var t = Tag.Compound(out)
+            if key == "requirements" {
+                t = condition(t)
+            }
+            if key == "block_state" and t.get(String("id")) != none and t.get(String("type")) == none {
+                t = state_provider(t)
+            }
+            return t
+        },
+        other => return other,
+    }
+}
+
+// A loot condition, with its `terms` and `term`, in 26.2's form.
+fn condition(tag: own Tag) -> Tag {
+    var t = tag
+    if t.get(String("condition")) == none {
+        if let kind = t.remove(String("type")) {
+            _ = t.insert(String("condition"), kind)
+        }
+    }
+    if let terms = t.remove(String("terms")) {
+        _ = t.insert(String("terms"), conditions(terms))
+    }
+    if let term = t.remove(String("term")) {
+        _ = t.insert(String("term"), condition(term))
+    }
+    if let predicate = t.remove(String("predicate")) {
+        _ = t.insert(String("predicate"), map_key(predicate, "tags", untag))
+    }
+    return t
+}
+
+fn conditions(terms: own Tag) -> Tag {
+    match terms {
+        Tag.List(items) => {
+            var out = List<Tag>()
+            for v in items {
+                out.push(condition(v.copy()))
+            }
+            return Tag.List(out)
+        },
+        other => return other,
+    }
+}
+
+// A list of `{id: "#tag", ...}` with the `#` taken off each ID.
+fn untag(tags: Tag) -> Tag {
+    match tags {
+        Tag.List(items) => {
+            var out = List<Tag>()
+            for v in items {
+                var one = v.copy()
+                if let id = v.get(String("id")) {
+                    if let s = id.as_str() {
+                        if s.starts_with("#") {
+                            _ = one.insert(String("id"), Tag.String(s[1usize..s.len()]))
+                        }
+                    }
+                }
+                out.push(one)
+            }
+            return Tag.List(out)
+        },
+        other => return other.copy(),
+    }
+}
+
+// `{id, properties}` → `{type: "minecraft:simple_state_provider", state: {Name, Properties}}`.
+fn state_provider(tag: own Tag) -> Tag {
+    var t = tag
+    var state = LinkedMap<String, Tag>()
+    if let id = t.remove(String("id")) {
+        state.insert(String("Name"), id)
+    }
+    if let properties = t.remove(String("properties")) {
+        state.insert(String("Properties"), properties)
+    }
+    var out = LinkedMap<String, Tag>()
+    out.insert(String("type"), Tag.String(String("minecraft:simple_state_provider")))
+    out.insert(String("state"), Tag.Compound(state))
+    return Tag.Compound(out)
+}
+
+/// `tags` (configuration and play): block, item and entity type IDs mapped, with the entries
+/// 26.2 lacks left out (they would otherwise stand for their fallbacks); the tags of the three new
+/// registries dropped. Game events, the other registry 26.2 sends tags for by built-in ID, are
+/// the same in both (registry reports).
+pub struct UpdateTags {}
+
+impl Handler<Store> for UpdateTags {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(MAX_LIST)
+        var body = Writer.new()
+        var kept = 0
+        for _ in 0usize..n {
+            let registry = try ctx.r.string(MAX_STRING)
+            let drop = listed(NEW_REGISTRIES, registry.copy())
+            let kind = if registry == "minecraft:block" {
+                1
+            } else if registry == "minecraft:item" {
+                2
+            } else if registry == "minecraft:entity_type" {
+                3
+            } else {
+                0
+            }
+            var one = Writer.new()
+            one.string(registry, MAX_STRING)
+            let tags = try ctx.r.count(MAX_LIST)
+            one.varint(i32.wrap(tags))
+            for _ in 0usize..tags {
+                one.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                let count = try ctx.r.count(MAX_LIST)
+                var ids = List<i32>()
+                for _ in 0usize..count {
+                    let id = try ctx.r.varint()
+                    if let to = try tag_entry(ctx.store, kind, id) {
+                        ids.push(to)
+                    }
+                }
+                one.varint(i32.wrap(ids.len()))
+                for id in ids {
+                    one.varint(id)
+                }
+            }
+            if not drop {
+                body.raw(one.into_bytes())
+                kept += 1
+            }
+        }
+        ctx.w.varint(kept)
+        ctx.w.raw(body.into_bytes())
+    }
+}
+
+// Tag entry `id` of a registry of `kind` (see `UpdateTags`) in 26.2, or none to leave it out.
+fn tag_entry(s: Store, kind: i32, id: i32) -> i32? ! Error {
+    return match kind {
+        1 => if try s.has_block(id) { some(try s.down.ids.block(id)) } else { none },
+        2 => if try s.has_item(id) { some(try s.down.ids.item(id)) } else { none },
+        3 => if try s.has_entity(id) { some(try s.down.ids.entity(id)) } else { none },
+        _ => some(id),
+    }
+}
+
+fn compound(pairs: List<(String, Tag)>) -> Tag {
+    var m = LinkedMap<String, Tag>()
+    for (k, v) in pairs {
+        m.insert(k.copy(), v.copy())
+    }
+    return Tag.Compound(m)
+}
+
+fn text(s: str) -> Tag {
+    return Tag.String(String(s))
+}
+
+@test
+fn an_appended_attribute_becomes_its_argument() {
+    let append = compound([(String("argument"), text("x")), (String("modifier"), text("append"))])
+    let other = compound([(String("argument"), text("y")), (String("modifier"), text("add"))])
+    let attributes = compound([(String("a"), append), (String("b"), other)])
+    let biome = compound([(String("attributes"), attributes)])
+    let out = entry(String("minecraft:worldgen/biome"), biome)
+    let snbt = out.to_snbt()
+    assert(snbt == "\{attributes:\{a:\"x\",b:\{argument:\"y\",modifier:\"add\"\}\}\}", snbt)
+}
+
+@test
+fn a_trim_palette_becomes_an_asset_name() {
+    let gold = compound([(String("palette_id"), text("minecraft:trim/gold"))])
+    let out = entry(String("minecraft:trim_material"), gold).to_snbt()
+    assert(out == "\{asset_name:\"gold\",override_armor_assets:\{\"minecraft:gold\":\"gold_darker\"\}\}", out)
+    let quartz = compound([(String("palette_id"), text("minecraft:trim/quartz"))])
+    assert(entry(String("minecraft:trim_material"), quartz).to_snbt() == "\{asset_name:\"quartz\"\}")
+}
+
+@test
+fn enchantment_conditions_and_block_states_go_back() {
+    let tags = Tag.List([compound([(String("id"), text("#minecraft:a"))])])
+    let predicate = compound([(String("tags"), tags)])
+    let term = compound([(String("type"), text("minecraft:inverted")), (String("predicate"), predicate)])
+    let requirements = compound([(String("type"), text("minecraft:all_of")), (String("terms"), Tag.List([term]))])
+    let state = compound([(String("id"), text("minecraft:stone"))])
+    let effect = compound([(String("requirements"), requirements), (String("block_state"), state)])
+    let out = entry(String("minecraft:enchantment"), effect).to_snbt()
+    let want = "\{block_state:\{state:\{Name:\"minecraft:stone\"\},type:\"minecraft:simple_state_provider\"\},requirements:\{condition:\"minecraft:all_of\",terms:[\{condition:\"minecraft:inverted\",predicate:\{tags:[\{id:\"minecraft:a\"\}]\}\}]\}\}"
+    assert(out == want, out)
+}

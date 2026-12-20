@@ -1,7 +1,7 @@
-/// Chunk sections as 1.21.11 (protocol 774), 26.1 (protocol 775) and 26.2 (protocol 776) send
-/// them in the data of `level_chunk_with_light` (minecraft-data `map_chunk.chunkData`), going down
-/// from 775 to 774 and from 776 to 775. 26.2 writes a section as 26.1 does
-/// (`LevelChunkSection.write`, 26.2 jar).
+/// Chunk sections as 1.21.11 (protocol 774), 26.1 (protocol 775), 26.2 (protocol 776) and 26.3
+/// (protocol 777) send them in the data of `level_chunk_with_light` (minecraft-data
+/// `map_chunk.chunkData`), going down from 775 to 774, 776 to 775 and 777 to 776. 26.2 and 26.3
+/// write a section as 26.1 does (`LevelChunkSection.write`, 26.2 and 26.3 jars).
 ///
 /// A section (`LevelChunkSection.write`, both jars) is:
 ///
@@ -48,7 +48,7 @@ pub fn sections(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
 /// state past its end is not flagged): each as `section * 4096 + index`, the index in the
 /// section's order (`(y * 16 + z) * 16 + x`), sections counted from the bottom.
 pub fn sections_marking(ids: Ids, r: mut Reader, w: mut Writer, marked: List<bool>) -> List<i32> ! Error {
-    let fluids = if ids.from == 776 and ids.to == 775 {
+    let fluids = if (ids.from == 776 and ids.to == 775) or (ids.from == 777 and ids.to == 776) {
         true
     } else if ids.from == 775 and ids.to == 774 {
         false
@@ -257,6 +257,15 @@ fn sections_of_26_2_keep_their_fluid_count() ! Error {
     let ids = try Ids.between(776, 775)
     assert(bits_for(ids.states.len()) == bits_for(ids.states.dst_len))
     // One section: 4096 blocks, 5 fluids, all air, plains.
+    var r = Reader.new(from_hex("1000000500000001"))
+    var w = Writer.new()
+    try sections(ids, mut r, mut w)
+    assert(to_hex(w.into_bytes()) == "1000000500000001")
+}
+
+@test
+fn sections_of_26_3_keep_their_fluid_count() ! Error {
+    let ids = try Ids.between(777, 776)
     var r = Reader.new(from_hex("1000000500000001"))
     var w = Writer.new()
     try sections(ids, mut r, mut w)
