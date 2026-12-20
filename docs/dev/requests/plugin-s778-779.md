@@ -1,7 +1,10 @@
 # Requests from the plugin
 
-Things the Calcite plugin (`plugin/`) found that Calcite could change. Nothing here has been sent
-to the Calcite project. Checked against Calcite `29d55d1`.
+Things the Calcite plugin (`plugin/`) found that Calcite could change. Written against Calcite
+`29d55d1`. None of the three was sent to the Calcite project: Calcite's plugin API 1.3 (#1263,
+merged 2026-12-20) answered all of them first. Each one below says where it stands on Calcite
+`main` at `05aaf2bd`. What was checked, and the one pull request that was opened, is in
+`upstream/README.md`.
 
 ## For Calcite
 
@@ -15,6 +18,12 @@ derivation, would let 26.4 clients join in online mode too. It would also give l
 per-connection fact to read, which the net scope has no way to keep today: the heap is reset
 after every call, and `data_read`, `data_write` and `config_read` are not in the net scope.
 
+**On `main`: done.** The keys are derived from the protocol the client announced, with no call
+needed, and `connection_translate` or `connection_protocol_set` can set it. A plugin keeps state
+per connection with `connection_state_read` and `connection_state_write`, and `config_read`
+works in a net call. Checked: the plugin as it is, built against `main`'s SDK, lets a 26.4 bot
+join in online mode (`node upstream/check-online.mjs`). No pull request was needed.
+
 ### Let a plugin word the version refusal
 
 A client of an unsupported version gets `multiplayer.disconnect.incompatible` from
@@ -22,11 +31,24 @@ A client of an unsupported version gets `multiplayer.disconnect.incompatible` fr
 should be able to name the versions that can join, and point to a proxy for the rest. A
 `login_refused` hook, or a refusal text set from the handshake call, would do.
 
+**On `main`: done.** `connection_disconnect` in the handshake call refuses the client with the
+plugin's own text. Checked with the probe (`upstream/probe/`): a 777 login gets the probe's
+text. No pull request was needed.
+
 ### Fix the protocol number in the raw packet docs
 
 `docs/plugins/raw-packets.md` says "Calcite speaks protocol 778, Minecraft 26.4" and shows
 `protocol = [778]`. The source has `PROTOCOL_VERSION = 779`, and the loader refuses a plugin
 whose list leaves 779 out.
+
+**On `main`: done.** The page says 779.
+
+### Upstream pull requests
+
+None of the requests above needed one. Checking API 1.3 found one bug in it, which has a pull
+request: a login the plugin speaks itself hangs when Calcite's login checks wait
+([ellipog/calcite#1296](https://github.com/ellipog/calcite/pull/1296), `upstream/README.md`
+item 1). The plugin does not use that call yet.
 
 ## For the harness owner
 

@@ -12,6 +12,31 @@ observe-only list hold. What changed in this file: the plugin needs offline mode
 forwarding (below), the status response can be changed per connection, a plugin keeps no state
 between calls in the net scope, and how a plugin gets loaded.
 
+## Calcite `main` has moved past this file
+
+Everything below describes Calcite at `29d55d1`, which is the commit the plugin is built and
+tested against (`plugin/get-sdk.sh`) and the build in `$REF/calcite-server/`. It is still true
+for Refract's `main`.
+
+It is no longer true for Calcite's `main`. Plugin API 1.3 (Calcite #1263, merged 2026-12-20)
+lifts every limit in the summary table. Checked at `05aaf2bd`, with a probe plugin and a 26.4
+bot against a real server (`upstream/README.md` says what was run):
+
+| Limit below | On Calcite `main` |
+|---|---|
+| Login: nothing | A plugin claims a connection at the handshake (`connection_translate`) and, with `TRANSLATE_FLAG_OWN_LOGIN`, speaks the login itself: `connection_set_encryption`, `connection_set_compression`, `connection_login_complete`. One bug, with a pull request open: `upstream/README.md`, item 1 |
+| Online mode: keys from Calcite's own protocol number | The keys are derived from the protocol the client announced. A 26.4 client joins in online mode through the plugin as it is |
+| Serverbound: the server's ID, same packet type, no injection | A claimed connection's frames come as `CALL_KIND_FRAME` calls before Calcite reads them. `frame_replace` changes ID and body, `frame_emit` adds frames in either direction |
+| Clientbound observe-only packets | A claimed connection's translator is handed every frame Calcite sends, after encoding, and may replace or drop any of them |
+| `registry_remap` one-to-one | `registry_remap_fallback` maps many server IDs to one client ID. Not tried here |
+| The version refusal can't be worded | `connection_disconnect` in the handshake call refuses with the plugin's own text |
+| Nothing kept between calls in the net scope | `connection_state_read` and `connection_state_write` keep up to 256 KiB per connection, and `config_read` works in a net call. The heap is still reset after every call |
+| The raw packet docs say 778 | They say 779 |
+
+What is still missing on `main` is in `upstream/README.md` ("What is left") and
+`upstream/PROPOSAL.md`. When the plugin moves to API 1.3, change the pinned commit and rewrite
+this file against it.
+
 ## Summary
 
 | Part of the protocol | What a plugin can do | What that means for translation |

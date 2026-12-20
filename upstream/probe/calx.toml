@@ -1,0 +1,9 @@
+[package]
+name = "refract_probe"
+version = "0.1.0"
+description = "A probe of Calcite's protocol translation calls (plugin API 1.3), for upstream/README.md"
+allow_unsafe_modules = ["calcite.abi"]
+
+[dependencies]
+# Calcite's plugin SDK at the commit under test: check-frames.mjs copies it here.
+calcite = { path = "sdk" }

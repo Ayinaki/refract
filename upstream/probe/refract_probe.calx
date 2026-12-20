@@ -1,0 +1,373 @@
+/// A probe of the protocol translation calls Calcite added in plugin API 1.3
+/// (`connection_translate`, `CALL_KIND_FRAME`, `frame_replace`, `frame_emit`,
+/// `connection_state_read` and `_write`, `connection_disconnect`, `connection_login_complete`,
+/// `connection_set_compression`, `config_read` in the net scope), run against a real server by
+/// `check-frames.mjs`. It is not part of Refract's plugin: it shows what the calls do, so
+/// `upstream/README.md` can say what was seen.
+///
+/// - A client that announces protocol 778 is let in as 779 and claimed with
+///   `connection_translate`. Every frame call for it is then counted and hashed, by state and
+///   direction, in the connection's private state, and the totals are logged when it closes.
+///   `check-frames.mjs` compares them with what the client was sent.
+/// - What the probe does with each frame is the `mode` in its `config.toml`, read in the
+///   handshake call: see `MODE_HASH` and the constants after it.
+/// - A client that announces protocol 777 and logs in is refused with a text of the plugin's own.
+import calcite.{AbiError, CALL_KIND_FRAME, CALL_KIND_PACKET, Connection, DIRECTION_CLIENTBOUND, DIRECTION_SERVERBOUND, FRAME_DIRECTION_CLOSED, GlobalCtx, LOG_LEVEL_INFO, NetCtx, PRIORITY_NORMAL, PROTOCOL_STATE_CONFIGURATION, PROTOCOL_STATE_HANDSHAKE, PROTOCOL_STATE_LOGIN, PROTOCOL_STATE_PLAY, STATUS_OK, TRANSLATE_FLAG_OWN_LOGIN}
+import std.bytes.{put_u32_le, put_u64_le, set_u32_le, set_u64_le, u32_le, u64_le}
+
+/// The connection a net call is for.
+const CURRENT: Connection = Connection { raw: 0x0900000000000000 }
+
+/// Every frame is left as it is.
+const MODE_HASH: u8 = 0
+/// Every frame is replaced with itself, with `frame_replace`.
+const MODE_REPLACE: u8 = 1
+/// Every frame is cancelled and sent again with `frame_emit`.
+const MODE_EMIT: u8 = 2
+/// Every clientbound configuration and play frame is replaced with a marker packet (a custom
+/// payload on `refract:probe`) and sent after it with `frame_emit`, which is how a translator
+/// turns one packet into several.
+const MODE_MARKER: u8 = 3
+/// The probe speaks the login itself (`TRANSLATE_FLAG_OWN_LOGIN`), offline: it answers `hello`
+/// with `connection_login_complete` and its own `setup_compression` and `login_finished`, and
+/// turns compression on when the client acknowledges.
+const MODE_OWN_LOGIN: u8 = 4
+/// As `MODE_HASH`, with a spell of work in every frame call, to see what a busy translator costs.
+const MODE_SLOW: u8 = 5
+/// As `MODE_OWN_LOGIN`, with Calcite going straight on to configuration (`enter_configuration`
+/// 1, the default), as it must for a client whose login has no acknowledgement: the probe sends
+/// `login_finished` before the first configuration packet, and drops the client's
+/// acknowledgement, which Calcite isn't waiting for. Without compression.
+const MODE_OWN_LOGIN_CONFIG: u8 = 6
+
+/// 26.4.1's packet IDs the probe writes itself.
+const LOGIN_OUT_LOGIN_FINISHED: u32 = 2
+const LOGIN_OUT_SETUP_COMPRESSION: u32 = 3
+const LOGIN_IN_HELLO: u32 = 0
+const LOGIN_IN_LOGIN_ACKNOWLEDGED: u32 = 3
+const CONFIGURATION_OUT_CUSTOM_PAYLOAD: u32 = 1
+const PLAY_OUT_CUSTOM_PAYLOAD: u32 = 25
+const COMPRESSION_THRESHOLD: i32 = 256
+
+/// The kept state: the mode, then one slot per protocol state (0 to 4) and direction
+/// (0 serverbound, 1 clientbound): a count of frames, then an FNV-1a hash of each frame's ID and
+/// body in the order they came.
+const SLOTS_AT: usize = 1
+const SLOT: usize = 12
+const SLOTS: usize = 10
+/// After the slots, the hash as it stood after each of the last `RING` clientbound play frames, so
+/// a client that hung up while the server was still sending can be compared at its own count.
+const RING: usize = 1024
+const RING_AT: usize = SLOTS_AT + SLOT * SLOTS
+/// Last, for `MODE_OWN_LOGIN_CONFIG`: where its login stands (`STEP_HELLO` and after), the
+/// client's UUID, and its name's length and bytes, padded to 16.
+const LOGIN_AT: usize = RING_AT + RING * 8
+const KEPT: usize = LOGIN_AT + 34
+const STEP_HELLO: u8 = 0
+const STEP_COMPLETED: u8 = 1
+const STEP_FINISHED: u8 = 2
+const STEP_ACKNOWLEDGED: u8 = 3
+const FNV_OFFSET: u64 = 0xCBF29CE484222325
+const FNV_PRIME: u64 = 0x100000001B3
+
+@export_c("calcite_v1_on_load")
+fn load(ctx: u64) -> i32 {
+    let g = GlobalCtx { token: ctx }
+    match g.packet_intercept(PROTOCOL_STATE_HANDSHAKE, DIRECTION_SERVERBOUND, 0u32, PRIORITY_NORMAL) {
+        ok(_) => return STATUS_OK,
+        err(e) => return e.code,
+    }
+}
+
+@export_c("calcite_v1_on_call")
+fn call(ctx: u64, kind: u32, target: u64, _input_len: u32) -> i32 {
+    match route(NetCtx { token: ctx }, kind, target) {
+        ok => return STATUS_OK,
+        err(e) => return e.code,
+    }
+}
+
+fn route(net: NetCtx, kind: u32, target: u64) ! AbiError {
+    if kind == CALL_KIND_PACKET {
+        try handshake(net)
+    } else if kind == CALL_KIND_FRAME {
+        try frame(net, target)
+    }
+}
+
+fn varint(data: List<u8>, at: mut usize) -> i32 {
+    var v: u32 = 0
+    var shift: u32 = 0
+    while at < data.len() and shift < 35 {
+        let b = data[at]
+        at += 1
+        v = v | (u32(b & 0x7Fu8) << shift)
+        if (b & 0x80u8) == 0u8 {
+            return i32.wrap(v)
+        }
+        shift += 7
+    }
+    return -1
+}
+
+fn put_varint(out: mut List<u8>, value: u32) {
+    var u = value
+    loop {
+        if (u & 0xFFFFFF80u32) == 0u32 {
+            out.push(u8.wrap(u))
+            return
+        }
+        out.push(u8.wrap((u & 0x7Fu32) | 0x80u32))
+        u >>= 7
+    }
+}
+
+/// An NBT string's payload: its length in two bytes, then its bytes.
+fn put_nbt_string(out: mut List<u8>, s: str) {
+    let bytes = s.to_bytes()
+    out.push(u8.wrap(bytes.len() >> 8))
+    out.push(u8.wrap(bytes.len()))
+    out.extend(bytes)
+}
+
+/// A text component as unnamed NBT: a string tag.
+fn text(s: str) -> List<u8> {
+    var out: List<u8> = [8u8]
+    put_nbt_string(mut out, s)
+    return out
+}
+
+/// The mode named in the plugin's `config.toml`, as `mode = "emit"`.
+fn mode_of(config: String) -> u8 {
+    if config.contains("\"replace\"") {
+        return MODE_REPLACE
+    }
+    if config.contains("\"emit\"") {
+        return MODE_EMIT
+    }
+    if config.contains("\"marker\"") {
+        return MODE_MARKER
+    }
+    if config.contains("\"own-login\"") {
+        return MODE_OWN_LOGIN
+    }
+    if config.contains("\"own-login-config\"") {
+        return MODE_OWN_LOGIN_CONFIG
+    }
+    if config.contains("\"slow\"") {
+        return MODE_SLOW
+    }
+    return MODE_HASH
+}
+
+fn handshake(net: NetCtx) ! AbiError {
+    let body = try net.handshake_read()
+    if body.is_empty() {
+        return
+    }
+    let intent = body[body.len() - 1]
+    var at: usize = 0
+    let protocol = varint(body, mut at)
+    if protocol == 777 and intent == 2u8 {
+        try net.connection_disconnect(CURRENT, text("Refract probe: this server takes 26.4 and 26.4.1"))
+        return
+    }
+    if protocol != 778 or (intent != 1u8 and intent != 2u8) {
+        return
+    }
+    let mode = mode_of(try net.config_read())
+    var as_new = List<u8>()
+    put_varint(mut as_new, 779u32)
+    as_new.extend(body[at..])
+    try net.handshake_replace(as_new)
+    let speaks = (mode == MODE_OWN_LOGIN or mode == MODE_OWN_LOGIN_CONFIG) and intent == 2u8
+    try net.connection_translate(CURRENT, 778, if speaks { TRANSLATE_FLAG_OWN_LOGIN } else { 0u32 })
+    var state: List<u8> = [mode]
+    for _ in 0..SLOTS {
+        put_u32_le(mut state, 0u32)
+        put_u64_le(mut state, FNV_OFFSET)
+    }
+    for _ in 0..RING {
+        put_u64_le(mut state, 0u64)
+    }
+    for _ in 0..34 {
+        state.push(0u8)
+    }
+    try net.connection_state_write(CURRENT, state)
+    try net.log(LOG_LEVEL_INFO, "probe: claimed a 778 connection, mode {mode}, intent {intent}")
+}
+
+fn frame(net: NetCtx, target: u64) ! AbiError {
+    let state = usize.wrap(target & 0xFFu64)
+    let direction = u32.wrap((target >> 8) & 0xFFu64)
+    let packet = u32.wrap(target >> 16)
+    var kept = try net.connection_state_read(CURRENT)
+    if direction == FRAME_DIRECTION_CLOSED {
+        try net.log(LOG_LEVEL_INFO, "probe: closed in state {state}, kept {kept.len()} bytes: {totals(kept)}")
+        return
+    }
+    if kept.len() != KEPT or state > 4 or (direction != DIRECTION_SERVERBOUND and direction != DIRECTION_CLIENTBOUND) {
+        try net.log(LOG_LEVEL_INFO, "probe: unexpected frame call, state {state}, direction {direction}, kept {kept.len()} bytes")
+        return
+    }
+    let mode = kept[0]
+    let body = try net.packet_read()
+    let at = SLOTS_AT + (state * 2 + usize(direction)) * SLOT
+    var id = List<u8>()
+    put_varint(mut id, packet)
+    var hash = u64_le(kept, at + 4)
+    let rounds = if mode == MODE_SLOW { 400 } else { 1 }
+    for round in 0..rounds {
+        if round > 0 {
+            hash = u64_le(kept, at + 4)
+        }
+        for b in id {
+            hash = (hash ^ u64(b)) * FNV_PRIME
+        }
+        for b in body {
+            hash = (hash ^ u64(b)) * FNV_PRIME
+        }
+    }
+    let count = u32_le(kept, at) + 1
+    set_u32_le(mut kept, at, count)
+    set_u64_le(mut kept, at + 4, hash)
+    if state == 4 and direction == DIRECTION_CLIENTBOUND {
+        set_u64_le(mut kept, RING_AT + (usize(count) % RING) * 8, hash)
+    }
+    let s = u32.wrap(state)
+    if mode == MODE_OWN_LOGIN_CONFIG {
+        try own_login_config(net, mut kept, s, direction, packet, body)
+    }
+    try net.connection_state_write(CURRENT, kept)
+
+    if mode == MODE_REPLACE {
+        try net.frame_replace(packet, body)
+    } else if mode == MODE_EMIT {
+        try net.packet_cancel()
+        try net.frame_emit(CURRENT, direction, packet, body)
+    } else if mode == MODE_MARKER and direction == DIRECTION_CLIENTBOUND and (s == PROTOCOL_STATE_CONFIGURATION or s == PROTOCOL_STATE_PLAY) {
+        try net.frame_replace(if s == PROTOCOL_STATE_PLAY { PLAY_OUT_CUSTOM_PAYLOAD } else { CONFIGURATION_OUT_CUSTOM_PAYLOAD }, marker(count))
+        try net.frame_emit(CURRENT, DIRECTION_CLIENTBOUND, packet, body)
+    } else if mode == MODE_OWN_LOGIN and s == PROTOCOL_STATE_LOGIN and direction == DIRECTION_SERVERBOUND {
+        try own_login(net, packet, body)
+    }
+}
+
+/// The marker packet's body: the channel `refract:probe`, then the count of the frame it's for.
+fn marker(count: u32) -> List<u8> {
+    let channel = "refract:probe".to_bytes()
+    var out = List<u8>()
+    put_varint(mut out, u32.wrap(channel.len()))
+    out.extend(channel)
+    put_u32_le(mut out, count)
+    return out
+}
+
+/// The login a translator speaks itself, here 26.4.1's own, offline. `hello` is answered with the
+/// profile for Calcite, which is to wait for the client's `login_acknowledged`
+/// (`enter_configuration` 0), and with `setup_compression` and `login_finished` for the client.
+/// The acknowledgement is the last packet the client sends uncompressed, so compression starts in
+/// its call, before Calcite reads it and answers.
+fn own_login(net: NetCtx, packet: u32, body: List<u8>) ! AbiError {
+    if packet == LOGIN_IN_HELLO {
+        var at: usize = 0
+        let len = usize.wrap(varint(body, mut at))
+        if at + len + 16 > body.len() {
+            return
+        }
+        let name = body[at..at + len]
+        let uuid = body[at + len..at + len + 16]
+        // The profile for Calcite: { name: <name>, enter_configuration: 0b }.
+        var profile: List<u8> = [10u8, 8u8, 0u8, 4u8]
+        profile.extend("name".to_bytes())
+        profile.push(u8.wrap(name.len() >> 8))
+        profile.push(u8.wrap(name.len()))
+        profile.extend(name)
+        profile.extend([1u8, 0u8, 19u8])
+        profile.extend("enter_configuration".to_bytes())
+        profile.extend([0u8, 0u8])
+        try net.connection_login_complete(CURRENT, profile)
+        var threshold = List<u8>()
+        put_varint(mut threshold, u32.wrap(COMPRESSION_THRESHOLD))
+        try net.frame_emit(CURRENT, DIRECTION_CLIENTBOUND, LOGIN_OUT_SETUP_COMPRESSION, threshold)
+        // The profile (the client's own UUID, its name, no properties), a session ID, and the
+        // options: 2 for the compression set up above.
+        var finished = List<u8>()
+        finished.extend(uuid)
+        put_varint(mut finished, u32.wrap(name.len()))
+        finished.extend(name)
+        finished.push(0u8)
+        finished.extend(uuid)
+        finished.push(2u8)
+        try net.frame_emit(CURRENT, DIRECTION_CLIENTBOUND, LOGIN_OUT_LOGIN_FINISHED, finished)
+        try net.log(LOG_LEVEL_INFO, "probe: completed the login itself")
+    } else if packet == LOGIN_IN_LOGIN_ACKNOWLEDGED {
+        try net.connection_set_compression(CURRENT, COMPRESSION_THRESHOLD)
+    }
+}
+
+/// The login a translator speaks itself where Calcite goes straight on to configuration. `hello`
+/// is answered with the profile for Calcite alone. The first configuration packet Calcite sends
+/// says the login was let through, so `login_finished` goes out in its place and it after. The
+/// client's `login_acknowledged` then comes as a configuration packet, to drop.
+fn own_login_config(net: NetCtx, kept: mut List<u8>, state: u32, direction: u32, packet: u32, body: List<u8>) ! AbiError {
+    let step = kept[LOGIN_AT]
+    if step == STEP_HELLO and state == PROTOCOL_STATE_LOGIN and direction == DIRECTION_SERVERBOUND and packet == LOGIN_IN_HELLO {
+        var at: usize = 0
+        let len = usize.wrap(varint(body, mut at))
+        if len > 16 or at + len + 16 > body.len() {
+            return
+        }
+        var profile: List<u8> = [10u8, 8u8, 0u8, 4u8]
+        profile.extend("name".to_bytes())
+        profile.extend([0u8, u8.wrap(len)])
+        profile.extend(body[at..at + len])
+        profile.push(0u8)
+        try net.connection_login_complete(CURRENT, profile)
+        kept[LOGIN_AT] = STEP_COMPLETED
+        for i in 0usize..16 {
+            kept[LOGIN_AT + 1 + i] = body[at + len + i]
+        }
+        kept[LOGIN_AT + 17] = u8.wrap(len)
+        for i in 0..len {
+            kept[LOGIN_AT + 18 + i] = body[at + i]
+        }
+    } else if step == STEP_COMPLETED and state == PROTOCOL_STATE_CONFIGURATION and direction == DIRECTION_CLIENTBOUND {
+        let len = usize(kept[LOGIN_AT + 17])
+        var finished = List<u8>()
+        finished.extend(kept[LOGIN_AT + 1..LOGIN_AT + 17])
+        finished.push(u8.wrap(len))
+        finished.extend(kept[LOGIN_AT + 18..LOGIN_AT + 18 + len])
+        finished.push(0u8)
+        finished.extend(kept[LOGIN_AT + 1..LOGIN_AT + 17])
+        finished.push(0u8)
+        try net.frame_replace(LOGIN_OUT_LOGIN_FINISHED, finished)
+        try net.frame_emit(CURRENT, DIRECTION_CLIENTBOUND, packet, body)
+        kept[LOGIN_AT] = STEP_FINISHED
+        try net.log(LOG_LEVEL_INFO, "probe: completed the login itself")
+    } else if step == STEP_FINISHED and state == PROTOCOL_STATE_CONFIGURATION and direction == DIRECTION_SERVERBOUND and packet == LOGIN_IN_LOGIN_ACKNOWLEDGED {
+        try net.packet_cancel()
+        kept[LOGIN_AT] = STEP_ACKNOWLEDGED
+    }
+}
+
+/// The totals as `state/direction=count:hash`, one for each slot that saw a frame.
+fn totals(kept: List<u8>) -> String {
+    var out = String()
+    if kept.len() != KEPT {
+        return out
+    }
+    out.push_str("mode {kept[0]} ")
+    for slot in 0..SLOTS {
+        let count = u32_le(kept, SLOTS_AT + slot * SLOT)
+        if count == 0 {
+            continue
+        }
+        out.push_str("{slot / 2}/{slot % 2}={count}:{u64_le(kept, SLOTS_AT + slot * SLOT + 4)} ")
+    }
+    out.push_str("ring")
+    for i in 0..RING {
+        out.push_str(" {u64_le(kept, RING_AT + i * 8)}")
+    }
+    return out
+}

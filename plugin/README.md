@@ -24,9 +24,12 @@ A 26.4.1 client's mod list over the caps is dropped too, where Calcite would hav
 
 ## Limits
 
-- **Offline mode or Velocity forwarding only.** In online mode Calcite binds its own protocol
-  version into the session keys, so a 26.4 client can't finish login. A plugin can't reach
-  login to change that.
+- **Offline mode or Velocity forwarding only, on Calcite builds before #1263** (merged
+  2026-12-20), such as the one this plugin is built and tested against. There Calcite binds its
+  own protocol version into the session keys in online mode, so a 26.4 client can't finish
+  login, and a plugin can't reach login to change that. Later builds derive the keys from the
+  version the client announced, and this plugin, unchanged, lets a 26.4 client join in online
+  mode (`upstream/README.md`, checked with `node upstream/check-online.mjs`).
 - A client of another version still gets Calcite's own "incompatible" message at login; no
   plugin call can change it.
 - A 26.4 `set_game_rule` with more rules than 26.4.1 takes in one packet (256 after the unknown

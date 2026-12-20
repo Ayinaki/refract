@@ -1,0 +1,6 @@
+id = "refract_probe"
+name = "Refract probe"
+version = "0.1.0"
+api_version = "1.3"
+protocol = [779]
+capabilities = ["raw_packets"]
