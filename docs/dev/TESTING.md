@@ -270,15 +270,21 @@ skipped.
 | entities | The server's console summons a cow, a sheep (orange, no AI), an armor stand with a name and a dropped stack of 3 diamonds around the bot; each reaches it as an entity of its own type within 12 blocks, and the item's metadata shows 3 diamond |
 | container | The console puts a chest holding 5 emeralds in slot 0 two blocks north of the bot; the bot sees the block update, opens the chest, finds a 27-slot window with 5 emerald in slot 0 and closes it; the console then removes the chest |
 | weather | The console starts rain and sets the time to 13000: the bot sees the rain start and its time of day reach 13000 |
+| sign | The console sets an oak sign reading `refract` / `sign test` two blocks south-east of the bot; its block entity data reaches the bot and the sign's front reads those two lines; the console then removes it |
+| tablist | The tab list has an entry for the bot, in creative; the console sets the bot to survival, and both the tab list entry and the bot's own game mode change |
+| damage | The console deals the bot 10 `generic` damage: its health falls by at least 8 (peaceful may heal one point before the update) and the server's hurt reaches it as its own entity hurt |
+| death | The console kills the bot: it sees its death, asks to respawn (mineflayer does that by itself), gets the respawn and is alive with 20 health on loaded ground; the console then sets it back to creative |
+| dimension | `calcite dimension` takes the bot to the End and back, as a portal would: each trip comes as a respawn into the right dimension, then a position, and the block under the bot is loaded and solid (the End's obsidian platform, then the overworld's grass at spawn) |
 | explore | The bot sprints at least 32 blocks north, out of the chunks it joined in; the server moves its view at least once (`update_view_position`), and at the end the block under the bot is loaded and solid |
 | stay | The bot idles for `--stay` ms (default 20 s) and stays connected; a stay of 16 s or more must see at least one keep-alive (vanilla and Calcite send one every 15 s), which mineflayer answers |
 | leave | The bot quits and its connection closes without a kick |
 
 `blocks` and `inventory` need **creative mode**, which `e2e` sets on the backend. `entities`,
-`container` and `weather` need the server's console (`runBot`'s `console` option, which `e2e`
-gives it for Calcite); without one they're left out, so against flying-squid the bot runs the
-other stages. The bot listens
-for `spawn` from the moment it connects: the server's first health update, which makes mineflayer
+`container`, `weather`, `sign`, `tablist`, `damage`, `death` and `dimension` need the server's
+console (`runBot`'s `console` option, which `e2e` gives it for Calcite; `dimension` uses Calcite's
+own `calcite dimension`); without one they're left out, so against flying-squid the bot runs the
+other stages. `tablist` leaves the bot in survival for `damage` and `death`, and `death` sets it
+back to creative. The bot listens for `spawn` from the moment it connects: the server's first health update, which makes mineflayer
 emit it, may come before the `login` stage has finished.
 
 `--trace <file>` writes one line per packet the bot sends (`C>S`) or receives (`S>C`): time in
@@ -384,13 +390,14 @@ One command for the whole end-to-end check of Refract:
    from the repository root (`--proxy <path>` uses a built one instead);
 2. for each client in `--clients` (default `26.1,1.21.11,1.21.10,1.21.8,1.21.6,1.21.5`), one after another, runs `e2e`:
    Calcite 26.4.1, the tap, the proxy and the bot's whole session (login, spawn, chunks, move,
-   chat, blocks, inventory, entities, container, weather, explore, stay, leave), with every check
+   chat, blocks, inventory, entities, container, weather, sign, tablist, damage, death, dimension,
+   explore, stay, leave), with every check
    above, and stops everything;
 3. prints a JSON summary (each client's stages, its error, the tap's packet counts and its log
    folder, under `tests/harness/.cache/refract-e2e/<time>/<protocol>/`) and exits 0 only if
    every client passed.
 
-It takes about 3 minutes for the six default clients, most of it the 20 s stays. The clients are
+It takes about 4 minutes for the six default clients, most of it the 20 s stays. The clients are
 the versions whose whole chain to 779 is written, newest first; add one to the default when its
 steps merge. A client is named by the newest game version of its protocol (1.21.10 for 773), and
 the bot runs as that version: minecraft-data gives 1.21.10 the same data as 1.21.9, the version
@@ -459,8 +466,8 @@ but it runs Calcite's own scenarios, not this one.
   mineflayer understands. Neither renders the world, plays sounds, runs the client's own
   prediction or checks that a translated block looks right. Rendering, particles, sounds,
   animations, the tab list's looks and the like need a person with the real client.
-- **Packets the scenario never causes**: combat, vehicles, villagers, books, signs being edited,
-  boss bars, scoreboards, dimension changes, respawn and most of the rest. They're covered by
+- **Packets the scenario never causes**: combat with mobs, vehicles, villagers, books, signs being
+  edited, scoreboards, other players, portals walked through and most of the rest. They're covered by
   `validate` on fixtures only.
 - **Semantics of synthesized packets.** They're structurally valid and semantically random.
 - **mineflayer's own limits.** Its physics and movement are close to vanilla's, not identical; a

@@ -12,10 +12,10 @@ const { Vec3 } = require('vec3')
 // The protodef minecraft-protocol itself loads, so the patch below reaches its parsers.
 const protodef = createRequire(require.resolve('minecraft-protocol'))('protodef')
 
-export const STAGES = ['login', 'spawn', 'chunks', 'move', 'chat', 'blocks', 'inventory', 'entities', 'container', 'weather', 'explore', 'stay', 'leave']
+export const STAGES = ['login', 'spawn', 'chunks', 'move', 'chat', 'blocks', 'inventory', 'entities', 'container', 'weather', 'sign', 'tablist', 'damage', 'death', 'dimension', 'explore', 'stay', 'leave']
 
 // Stages that have the server run commands, through `console`: left out without one.
-export const CONSOLE_STAGES = ['entities', 'container', 'weather']
+export const CONSOLE_STAGES = ['entities', 'container', 'weather', 'sign', 'tablist', 'damage', 'death', 'dimension']
 
 // Servers send a keep-alive every 15 s (vanilla and Calcite), so a stay this long or longer must
 // see one answered.
@@ -327,6 +327,106 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
     if (!(bot.time.timeOfDay >= 13000 && bot.time.timeOfDay < 13100)) throw new Error(`the time of day is ${bot.time.timeOfDay}, not about 13000 (it was ${before})`)
     serverConsole('weather clear')
     return { raining: true, timeOfDay: bot.time.timeOfDay }
+  })
+  await stage('sign', async () => {
+    // A sign with text on its front, set from the console: the block and its text, which travels
+    // as block entity data, must both reach the bot.
+    const p = bot.entity.position.floored().offset(2, 0, 2)
+    const lines = ['refract', 'sign test']
+    const text = once(bot, 'blockEntityData', timeoutMs, 'the sign text', (b) => b && b.position.equals(p))
+    serverConsole(`setblock ${p.x} ${p.y} ${p.z} minecraft:oak_sign[rotation=0]{front_text:{messages:["${lines[0]}","${lines[1]}","",""]}}`)
+    await orDead(text)
+    const block = bot.blockAt(p)
+    try {
+      if (!block || block.name !== 'oak_sign') throw new Error(`the block at ${p} is ${block ? block.name : 'not loaded'}, not oak_sign`)
+      const [front] = block.getSignText()
+      const got = String(front).split('\n').map(s => s.trim())
+      if (got[0] !== lines[0] || got[1] !== lines[1]) throw new Error(`the sign reads ${JSON.stringify(front)}, not ${JSON.stringify(lines.join('\n'))}`)
+      return { at: p.toString(), front: got.filter(Boolean) }
+    } finally {
+      serverConsole(`setblock ${p.x} ${p.y} ${p.z} minecraft:air`)
+    }
+  })
+  await stage('tablist', async () => {
+    // The bot is in the tab list from its join; a game mode change from the console must reach
+    // both the tab list entry and the bot's own game mode. It leaves the bot in survival, for
+    // `damage`.
+    const me = () => bot.players[bot.username]
+    if (!me()) throw new Error(`the tab list has no entry for ${bot.username}; it has ${Object.keys(bot.players).join(', ') || 'nobody'}`)
+    if (me().gamemode !== 1) throw new Error(`the tab list shows game mode ${me().gamemode} for the bot, not 1 (creative)`)
+    serverConsole(`gamemode survival ${bot.username}`)
+    const deadline = Date.now() + timeoutMs - 2000
+    while (!(me()?.gamemode === 0 && bot.game.gameMode === 'survival') && Date.now() < deadline) await orDead(sleep(100))
+    if (me()?.gamemode !== 0) throw new Error(`the tab list still shows game mode ${me()?.gamemode} after the change to survival`)
+    if (bot.game.gameMode !== 'survival') throw new Error(`the bot's game mode is ${bot.game.gameMode}, not survival`)
+    return { players: Object.keys(bot.players), gamemode: me().gamemode, ping: me().ping }
+  })
+  await stage('damage', async () => {
+    // Damage from the console: the health update must show the loss, and the hurt the server
+    // announces must reach the bot as its own entity hurt.
+    // Peaceful heals the bot by one now and then, even between the damage and the health update
+    // that shows it, so the lowest health seen counts, and one point less is allowed.
+    const before = bot.health
+    let lowest = before
+    let hurt = 0
+    const onHurt = (e) => { if (e === bot.entity) hurt++ }
+    const onHealth = () => { lowest = Math.min(lowest, bot.health) }
+    bot.on('entityHurt', onHurt)
+    bot.on('health', onHealth)
+    try {
+      const lost = once(bot, 'health', timeoutMs, 'the health update', () => bot.health < before)
+      serverConsole(`damage ${bot.username} 10 minecraft:generic`)
+      await orDead(lost)
+      await orDead(sleep(500))
+    } finally {
+      bot.off('entityHurt', onHurt)
+      bot.off('health', onHealth)
+    }
+    if (before - lowest < 8) throw new Error(`health went from ${before} down to ${lowest}, not down by at least 8 of the 10`)
+    if (hurt === 0) throw new Error('no hurt event for the bot')
+    return { before, lowest, now: bot.health, hurtEvents: hurt }
+  })
+  await stage('death', async () => {
+    // Killed from the console: the bot must see its death, ask to respawn (mineflayer does that
+    // itself) and come back alive in the overworld with full health. It ends back in creative.
+    const died = once(bot, 'death', timeoutMs, 'death')
+    const respawned = once(bot, 'respawn', timeoutMs, 'the respawn packet')
+    serverConsole(`kill ${bot.username}`)
+    await orDead(died)
+    await orDead(respawned)
+    const deadline = Date.now() + timeoutMs - 3000
+    while (!(bot.isAlive && bot.health === 20) && Date.now() < deadline) await orDead(sleep(100))
+    if (!bot.isAlive || bot.health !== 20) throw new Error(`after the respawn the bot is ${bot.isAlive ? 'alive' : 'dead'} with health ${bot.health}`)
+    await orDead(bot.waitForChunksToLoad())
+    const p = bot.entity.position
+    const below = bot.blockAt(p.offset(0, -1, 0))
+    if (!below) throw new Error('the block under the respawned bot is not loaded')
+    serverConsole(`gamemode creative ${bot.username}`)
+    const until = Date.now() + timeoutMs - 3000
+    while (bot.game.gameMode !== 'creative' && Date.now() < until) await orDead(sleep(100))
+    if (bot.game.gameMode !== 'creative') throw new Error(`the bot's game mode is ${bot.game.gameMode} after the change back to creative`)
+    return { health: bot.health, dimension: bot.game.dimension, at: p.floored().toString(), blockBelow: below.name }
+  })
+  await stage('dimension', async () => {
+    // To the End and back with Calcite's `calcite dimension`, as a portal takes a player: each
+    // trip must reach the bot as a respawn into the right dimension, with the ground under it
+    // loaded where it lands.
+    const trip = async (dimension) => {
+      const arrived = once(bot, 'respawn', timeoutMs, `the respawn into ${dimension}`)
+      serverConsole(`calcite dimension minecraft:${dimension} ${bot.username}`)
+      await orDead(arrived)
+      if (bot.game.dimension !== dimension) throw new Error(`the bot is in ${bot.game.dimension}, not ${dimension}`)
+      await orDead(once(bot, 'forcedMove', timeoutMs, `a position in ${dimension}`))
+      await orDead(bot.waitForChunksToLoad())
+      await orDead(sleep(1000))
+      const p = bot.entity.position
+      const below = bot.blockAt(p.offset(0, -1, 0))
+      if (!below || below.name === 'air') throw new Error(`the block under the bot at ${p.floored()} in ${dimension} is ${below ? below.name : 'not loaded'}`)
+      return { dimension, at: p.floored().toString(), blockBelow: below.name, columns: bot.world.getColumns().length }
+    }
+    const there = await trip('the_end')
+    const back = await trip('overworld')
+    return { there, back }
   })
   await stage('explore', async () => {
     // A sprint far enough north to leave the chunks the bot joined in: the server must move its

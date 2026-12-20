@@ -19,8 +19,8 @@ const USAGE = `usage: node bin/refract-e2e.js (--task <name> | --slot <n>) [opti
 Builds the proxy (calx build --release proxy/refract_proxy.calx), then for each client version,
 one after another: starts Calcite 26.4.1, the proxy in front of it and the tap that checks every
 packet between them, runs the bot's whole session through the proxy (login, spawn, chunks, move,
-chat, blocks, inventory, entities, container, weather, explore, stay, leave), and stops
-everything. Prints a JSON summary. Exit status 0
+chat, blocks, inventory, entities, container, weather, sign, tablist, damage, death, dimension,
+explore, stay, leave), and stops everything. Prints a JSON summary. Exit status 0
 only if every client passed.
 
   --clients <a,b,...>  client versions, default ${DEFAULT_CLIENTS}

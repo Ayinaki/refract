@@ -135,12 +135,18 @@ a block update; a window click moving the dirt from the hotbar into the inventor
 there; a cow, a sheep, an armor stand and a dropped stack of 3 diamonds summoned from Calcite's
 console, each seen as an entity of its type and the item as 3 diamond; a chest set from the
 console with 5 emeralds in it, opened as a 27-slot window showing them, and closed; rain and the
-time set from the console, both seen; a sprint of 40 blocks north into new chunks, with the
+time set from the console, both seen; an oak sign with two lines set from the console, its text
+read from its block entity data; the bot's own entry in the tab list, and a change to survival
+seen there and in the bot's game mode; 10 damage from the console, seen as lost health and a hurt;
+a kill from the console, the death seen, the respawn asked for and the bot back alive on loaded
+ground, then back in creative; a trip to the End and back with `calcite dimension`, each a
+respawn into the right dimension with the ground under the bot loaded (the obsidian platform,
+then spawn); a sprint of 40 blocks north into new chunks, with the
 server moving the view and the ground under the bot loaded at the end; 20 s idle with a
 keep-alive answered; leaving, which Calcite logs as `lost connection:
 Disconnected`. Throughout: no packet the bot fails to parse, no engine problem in the proxy's log,
-and every packet between the proxy and Calcite parsing as 26.4.1's, both ways (about 940
-serverbound and 800 to 1,550 clientbound per run, of about 46 clientbound and 18 serverbound play
+and every packet between the proxy and Calcite parsing as 26.4.1's, both ways (about 1,090
+serverbound and 1,750 to 2,400 clientbound per run, of 53 to 55 clientbound and 19 serverbound play
 packet types).
 
 | Client | Protocol | Chain | Status | Client library |
@@ -152,7 +158,8 @@ packet types).
 | 1.21.6 | 771 | `s771_772` to `s778_779` | verified end to end: the whole session above, with no change to any step | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
 | 1.21.5 | 770 | `s770_771` to `s778_779` | verified end to end: the whole session above, with no change to any step | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
 
-The 1.21.5 to 1.21.10 rows passed on their first run, with the steps as merged. What their steps
+The 1.21.5 to 1.21.10 rows passed on their first run, with the steps as merged, and again once the
+session took in the sign, tab list, damage, death and dimension stages. What their steps
 handle but the session never caused, so is not verified: the code of conduct (`s772_773` accepts
 it for the client; Calcite sends none), debug subscriptions, the two configuration packets
 minecraft-data lists as serverbound up to 1.21.5 (`custom_report_details`, `server_links`;
@@ -161,8 +168,9 @@ Calcite sends neither), and item hashes in window clicks for items with converte
 Calcite logs `Mismatch in destroy block pos` once per run for every client, 1.21.11 and 26.1 too:
 mineflayer in creative sends a finished dig after the start that already broke the block.
 
-Not covered by the session, so not verified for any client: mobs that fight, combat, damage and
-death, other container types (furnaces, crafting, villagers), dimension changes, respawn, signs,
-books, boss bars, scoreboards, the tab list's changes, other players, online mode and everything a
+Not covered by the session, so not verified for any client: mobs that fight and combat with
+them, other container types (furnaces, crafting, villagers), the Nether, walking through a
+portal, signs being edited, books, boss bars beyond the End's dragon bar, scoreboards, the tab
+list's header, footer and display names, other players, online mode and everything a
 person sees but mineflayer doesn't check (rendering, sounds, particles). The session runs on
 Windows only; CI doesn't run it.
