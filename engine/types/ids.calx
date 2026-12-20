@@ -1,0 +1,102 @@
+/// The registry ID maps the shared codecs in `engine/types/` apply, for one direction between
+/// two adjacent protocols.
+///
+/// A codec that copies an item stack, a particle or a chunk from protocol `from` to protocol `to`
+/// takes an `Ids` and looks every registry ID it meets up in it. The maps come from
+/// `engine/mappings` (docs/dev/MAPPINGS.md) and are decoded once, when `Ids.between` is called.
+module types.ids
+
+import mappings.lookup.{IdMap, Registry, load}
+
+/// The registry ID maps from protocol `from` to protocol `to`, which are adjacent.
+pub struct Ids {
+    pub from: i32
+    pub to: i32
+    /// Block state IDs: chunks, block updates, block particles.
+    pub states: IdMap
+    /// Block IDs: block sets in item components, block actions.
+    pub blocks: IdMap
+    pub items: IdMap
+    pub particles: IdMap
+    pub sounds: IdMap
+}
+
+impl Ids {
+    /// The maps from `from` to `to`. Fails if the mapping data lacks one, which only happens for
+    /// protocols that are not adjacent.
+    pub fn between(from: i32, to: i32) -> Ids ! Error {
+        let maps = load()
+        let states = maps.table(from, to, Registry.BlockState) else {
+            fail "no block state map from {from} to {to}"
+        }
+        let blocks = maps.table(from, to, Registry.Block) else {
+            fail "no block map from {from} to {to}"
+        }
+        let items = maps.table(from, to, Registry.Item) else {
+            fail "no item map from {from} to {to}"
+        }
+        let particles = maps.table(from, to, Registry.Particle) else {
+            fail "no particle map from {from} to {to}"
+        }
+        let sounds = maps.table(from, to, Registry.Sound) else {
+            fail "no sound map from {from} to {to}"
+        }
+        return Ids { from: from, to: to, states: states, blocks: blocks, items: items, particles: particles, sounds: sounds }
+    }
+
+    /// Whether the maps go from the newer protocol to the older one.
+    pub fn down(self) -> bool {
+        return self.from > self.to
+    }
+
+    pub fn state(self, id: i32) -> i32 ! Error {
+        let v = self.states.get(id) else {
+            fail "block state {id} doesn't exist in protocol {self.from}"
+        }
+        return v
+    }
+
+    pub fn block(self, id: i32) -> i32 ! Error {
+        let v = self.blocks.get(id) else {
+            fail "block {id} doesn't exist in protocol {self.from}"
+        }
+        return v
+    }
+
+    pub fn item(self, id: i32) -> i32 ! Error {
+        let v = self.items.get(id) else {
+            fail "item {id} doesn't exist in protocol {self.from}"
+        }
+        return v
+    }
+
+    pub fn particle(self, id: i32) -> i32 ! Error {
+        let v = self.particles.get(id) else {
+            fail "particle {id} doesn't exist in protocol {self.from}"
+        }
+        return v
+    }
+
+    pub fn sound(self, id: i32) -> i32 ! Error {
+        let v = self.sounds.get(id) else {
+            fail "sound event {id} doesn't exist in protocol {self.from}"
+        }
+        return v
+    }
+}
+
+@test
+fn the_maps_between_1_21_11_and_26_1_load_both_ways() ! Error {
+    let down = try Ids.between(775, 774)
+    assert(down.down())
+    // 26.1 inserted golden_dandelion (item 230) after dandelion (229); it falls back to it.
+    assert((try down.item(230)) == 229)
+    assert((try down.item(231)) == 230)
+    let up = try Ids.between(774, 775)
+    assert(not up.down())
+    assert((try up.item(230)) == 231)
+    match down.item(-1) {
+        ok(_) => panic("a negative item ID was mapped"),
+        err(e) => assert("{e}" == "item -1 doesn't exist in protocol 775", "{e}"),
+    }
+}

@@ -1,0 +1,171 @@
+/// Handlers of step s774_775 for synchronized registries and tags, going down.
+module steps.s774_775.registries
+
+import nbt.tag.{Form, read, write}
+import std.nbt.{Tag}
+import step.{Ctx, Handler}
+import steps.s774_775.store.{Store}
+import wire.{MAX_STRING, Reader, Writer}
+
+const MAX_LIST: usize = 1048576
+
+/// The synchronized registries 26.1 added (jar `RegistryDataLoader.SYNCHRONIZED_REGISTRIES`;
+/// the 1.21.11 list is minecraft-data's `loginPacket.json`). A 1.21.11 client gets neither
+/// their entries nor their tags.
+const NEW_REGISTRIES: [str; 5] = ["minecraft:pig_sound_variant", "minecraft:cat_sound_variant", "minecraft:cow_sound_variant", "minecraft:chicken_sound_variant", "minecraft:world_clock"]
+
+/// The environment attributes 26.1 added (registry reports). 26.1's dimension types use
+/// `visual/ambient_light_color` (26.1 data pack). A 1.21.11 client reads the attribute map
+/// with its own registry of attributes, which doesn't have them (inferred: an unknown key fails
+/// the whole entry).
+const NEW_ATTRIBUTES: [str; 3] = ["minecraft:visual/ambient_light_color", "minecraft:visual/block_light_tint", "minecraft:visual/night_vision_color"]
+
+fn is_new(registry: String) -> bool {
+    for r in NEW_REGISTRIES {
+        if registry == r {
+            return true
+        }
+    }
+    return false
+}
+
+/// `registry_data`: the five new registries are dropped, the names of `world_clock` and each
+/// dimension type's `default_clock` are kept for `set_time`, and the new environment attributes
+/// are taken out of the dimension types.
+pub struct RegistryData {}
+
+impl Handler<Store> for RegistryData {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let registry = try ctx.r.string(MAX_STRING)
+        let n = try ctx.r.count(MAX_LIST)
+        if registry == "minecraft:world_clock" {
+            ctx.store.clock_names.clear()
+            for _ in 0usize..n {
+                ctx.store.clock_names.push(try ctx.r.string(MAX_STRING))
+                if try ctx.r.present() {
+                    _ = try read(mut ctx.r, Form.Nameless)
+                }
+            }
+            return
+        }
+        if is_new(registry.copy()) {
+            return
+        }
+        if registry != "minecraft:dimension_type" {
+            ctx.pass()
+            return
+        }
+        ctx.store.dimension_clocks.clear()
+        var out = Writer.new()
+        out.string(registry, MAX_STRING)
+        out.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            out.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            let has = try ctx.r.present()
+            out.present(has)
+            if not has {
+                ctx.store.dimension_clocks.push(String(""))
+                continue
+            }
+            var tag = try read(mut ctx.r, Form.Nameless)
+            ctx.store.dimension_clocks.push(default_clock(tag))
+            strip_attributes(mut tag)
+            write(mut out, Form.Nameless, tag)
+        }
+        ctx.to_client("registry_data", out)
+    }
+}
+
+fn default_clock(tag: Tag?) -> String {
+    if let Tag.Compound(m) = tag {
+        if let v = m.find("default_clock") {
+            if let Tag.String(s) = v {
+                return s.copy()
+            }
+        }
+    }
+    return String("")
+}
+
+fn strip_attributes(tag: mut Tag?) {
+    let whole = tag.take() else return
+    tag = some(without_new_attributes(whole))
+}
+
+fn without_new_attributes(tag: own Tag) -> Tag {
+    match tag {
+        Tag.Compound(m) => {
+            var top = m
+            if let attributes = top.remove("attributes") {
+                match attributes {
+                    Tag.Compound(a) => {
+                        var kept = a
+                        for name in NEW_ATTRIBUTES {
+                            _ = kept.remove(name)
+                        }
+                        top.insert(String("attributes"), Tag.Compound(kept))
+                    },
+                    other => top.insert(String("attributes"), other),
+                }
+            }
+            return Tag.Compound(top)
+        },
+        other => return other,
+    }
+}
+
+/// `tags` (configuration and play, vanilla `update_tags`): block and item IDs mapped, the tags
+/// of the new registries dropped.
+pub struct UpdateTags {}
+
+impl Handler<Store> for UpdateTags {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(MAX_LIST)
+        var body = Writer.new()
+        var kept = 0
+        for _ in 0usize..n {
+            let registry = try ctx.r.string(MAX_STRING)
+            let block = registry == "minecraft:block"
+            let item = registry == "minecraft:item"
+            let drop = is_new(registry.copy())
+            var one = Writer.new()
+            one.string(registry, MAX_STRING)
+            let tags = try ctx.r.count(MAX_LIST)
+            one.varint(i32.wrap(tags))
+            for _ in 0usize..tags {
+                one.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                let ids = try ctx.r.count(MAX_LIST)
+                one.varint(i32.wrap(ids))
+                for _ in 0usize..ids {
+                    let id = try ctx.r.varint()
+                    one.varint(if block { try ctx.store.down.ids.block(id) } else if item { try ctx.store.down.ids.item(id) } else { id })
+                }
+            }
+            if not drop {
+                body.raw(one.into_bytes())
+                kept += 1
+            }
+        }
+        ctx.w.varint(kept)
+        ctx.w.raw(body.into_bytes())
+    }
+}
+
+@test
+fn the_new_attributes_leave_a_dimension_type() {
+    var attributes = LinkedMap<String, Tag>()
+    attributes.insert(String("minecraft:visual/sky_color"), Tag.String(String("#78a7ff")))
+    attributes.insert(String("minecraft:visual/ambient_light_color"), Tag.String(String("#0a0a0a")))
+    var m = LinkedMap<String, Tag>()
+    m.insert(String("default_clock"), Tag.String(String("minecraft:overworld")))
+    m.insert(String("attributes"), Tag.Compound(attributes))
+    var tag: Tag? = some(Tag.Compound(m))
+    assert(default_clock(tag) == "minecraft:overworld")
+    strip_attributes(mut tag)
+    var w = Writer.new()
+    write(mut w, Form.Nameless, tag)
+    var r = Reader.new(w.into_bytes())
+    let back = read(mut r, Form.Nameless)!
+    let text = "{back}"
+    assert(text.contains("sky_color") and not text.contains("ambient_light_color"), text)
+}

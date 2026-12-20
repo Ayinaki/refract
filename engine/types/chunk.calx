@@ -1,0 +1,196 @@
+/// Chunk sections as 1.21.11 (protocol 774) and 26.1 (protocol 775) send them in the data of
+/// `level_chunk_with_light` (minecraft-data `map_chunk.chunkData`), going down from 775 to 774.
+///
+/// A section (`LevelChunkSection.write`, both jars) is:
+///
+/// - the count of non-air blocks, i16;
+/// - **26.1 only**: the count of fluid blocks, i16 (`fluidCount`, new in 26.1; minecraft-data
+///   keeps the chunk data as bytes, so its structural diff doesn't show this);
+/// - the block states, a paletted container of 4096 entries;
+/// - the biomes, a paletted container of 64 entries.
+///
+/// A paletted container (`PalettedContainer.Data.write`) is the bits per entry, u8; the palette:
+/// nothing for a direct (global) palette, one VarInt for a single value, or a VarInt count and
+/// that many VarInts; then the packed entries as big-endian longs with no length in front (since
+/// 1.21.5), `64 / bits` entries to a long and none split across two. The sections run to the end
+/// of the data; their number depends on the dimension's height, which this module doesn't need.
+module types.chunk
+
+import types.ids.{Ids}
+import wire.{Reader, Writer, from_hex, to_hex}
+
+const BLOCKS: usize = 4096
+const BIOMES: usize = 64
+
+// The most bits an indirect palette uses: blocks go direct above 8, biomes above 3
+// (`Strategy.createForBlockStates`, `createForBiomes`).
+const BLOCK_INDIRECT_MAX: u8 = 8
+const BIOME_INDIRECT_MAX: u8 = 3
+
+/// Bits needed to hold every ID below `n`: the size of a direct palette's entries.
+pub fn bits_for(n: usize) -> u8 {
+    var bits = 0u8
+    while (1usize << usize(bits)) < n {
+        bits += 1
+    }
+    return bits
+}
+
+/// Copies the sections in `r` (the chunk data, from its first byte to its last) from protocol
+/// `ids.from` to `ids.to`, mapping block states and dropping or adding the fluid count.
+pub fn sections(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+    if ids.from != 775 or ids.to != 774 {
+        // Going up needs the fluid count of each section, which means knowing which block
+        // states hold a fluid.
+        fail "chunk sections from protocol {ids.from} to {ids.to} are not handled yet"
+    }
+    while r.left() > 0usize {
+        try r.copy_to(mut w, 2usize)
+        _ = try r.i16()
+        try states(ids, mut r, mut w)
+        try container(mut r, mut w, BIOMES, BIOME_INDIRECT_MAX)
+    }
+}
+
+fn longs(entries: usize, bits: u8) -> usize {
+    let per = 64usize / usize(bits)
+    return (entries + per - 1usize) / per
+}
+
+fn states(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+    let bits = try r.u8()
+    w.u8(bits)
+    if bits == 0 {
+        w.varint(try ids.state(try r.varint()))
+        return
+    }
+    if bits <= BLOCK_INDIRECT_MAX {
+        let n = try r.count(BLOCKS)
+        w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            w.varint(try ids.state(try r.varint()))
+        }
+        try r.copy_to(mut w, longs(BLOCKS, bits) * 8usize)
+        return
+    }
+    // Direct: each entry is a global ID, so each one is mapped and packed again.
+    if bits != bits_for(ids.states.len()) or bits != bits_for(ids.states.dst_len) {
+        fail "a direct block palette of {bits} bits, where protocol {ids.from} has {ids.states.len()} states and {ids.to} has {ids.states.dst_len}"
+    }
+    let per = 64usize / usize(bits)
+    let mask = (1i64 << i64(bits)) - 1
+    var left = BLOCKS
+    for _ in 0usize..longs(BLOCKS, bits) {
+        let packed = try r.i64()
+        var out = 0i64
+        for j in 0usize..per {
+            if left == 0usize {
+                break
+            }
+            left -= 1usize
+            let shift = i64.wrap(j * usize(bits))
+            let id = i32.wrap((packed >> shift) & mask)
+            out = out | (i64(try ids.state(id)) << shift)
+        }
+        w.i64(out)
+    }
+}
+
+// A container whose IDs are the same on both sides: copied as it is.
+fn container(r: mut Reader, w: mut Writer, entries: usize, indirect_max: u8) ! Error {
+    let bits = try r.u8()
+    w.u8(bits)
+    if bits == 0 {
+        w.varint(try r.varint())
+        return
+    }
+    if bits <= indirect_max {
+        let n = try r.count(entries)
+        w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            w.varint(try r.varint())
+        }
+    }
+    try r.copy_to(mut w, longs(entries, bits) * 8usize)
+}
+
+fn run(hex: str) -> String ! Error {
+    var r = Reader.new(from_hex(hex))
+    var w = Writer.new()
+    try sections(try Ids.between(775, 774), mut r, mut w)
+    return to_hex(w.into_bytes())
+}
+
+@test
+fn the_fluid_count_is_dropped_and_single_values_mapped() ! Error {
+    // Two sections: one of air (state 0) and plains (biome 1); one all block state 10000 (above
+    // note_block, which gained 200 states in 26.1, and golden_dandelion: 1.21.11 numbers it 9799).
+    let hi = "00000000000000011000000000904e0001"
+    assert((try run(hi)) == "000000000001100000c74c0001")
+}
+
+@test
+fn an_indirect_palette_is_mapped_and_its_longs_kept() ! Error {
+    var hi = Writer.new()
+    hi.i16(4096)
+    hi.i16(0)
+    hi.u8(4)
+    hi.varint(2)
+    hi.varint(1)
+    hi.varint(10000)
+    for i in 0..256 {
+        hi.i64(i64(i) * 0x0101010101010101)
+    }
+    hi.u8(0)
+    hi.varint(1)
+    var lo = Writer.new()
+    lo.i16(4096)
+    lo.u8(4)
+    lo.varint(2)
+    lo.varint(1)
+    lo.varint(9799)
+    for i in 0..256 {
+        lo.i64(i64(i) * 0x0101010101010101)
+    }
+    lo.u8(0)
+    lo.varint(1)
+    var r = Reader.new(hi.into_bytes())
+    var w = Writer.new()
+    try sections(try Ids.between(775, 774), mut r, mut w)
+    assert(to_hex(w.into_bytes()) == to_hex(lo.into_bytes()))
+}
+
+@test
+fn a_direct_palette_is_unpacked_mapped_and_packed() ! Error {
+    let ids = try Ids.between(775, 774)
+    assert(bits_for(ids.states.len()) == 15 and bits_for(ids.states.dst_len) == 15)
+    var hi = Writer.new()
+    hi.i16(4096)
+    hi.i16(0)
+    hi.u8(15)
+    // Four entries a long: 1, 10000, 2, 10001, then zeros.
+    hi.i64(1i64 | (10000i64 << 15) | (2i64 << 30) | (10001i64 << 45))
+    for _ in 1..1024 {
+        hi.i64(0)
+    }
+    hi.u8(0)
+    hi.varint(1)
+    var r = Reader.new(hi.into_bytes())
+    var w = Writer.new()
+    try sections(ids, mut r, mut w)
+    var out = Reader.new(w.into_bytes())
+    assert((try out.i16()) == 4096)
+    assert((try out.u8()) == 15)
+    assert((try out.i64()) == (1i64 | (9799i64 << 15) | (2i64 << 30) | (9800i64 << 45)))
+    assert(out.left() == 1023usize * 8usize + 2usize)
+}
+
+@test
+fn going_up_is_refused() {
+    var r = Reader.new([])
+    var w = Writer.new()
+    match sections(Ids.between(774, 775)!, mut r, mut w) {
+        ok => panic("sections went up"),
+        err(e) => assert("{e}".contains("not handled yet"), "{e}"),
+    }
+}

@@ -1,0 +1,201 @@
+/// Step s774_775 tested through the engine: its table, and its handlers on real 26.1 bytes where
+/// the capture in `docs/steps/notes/s774_775.md` has them.
+module steps.s774_775.entry_test
+
+import gen.packets.{packet_names}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import step.{Step, expect_complete}
+import steps.s774_775.entry.{step}
+import wire.{Writer, from_hex, to_hex}
+
+@test
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
+}
+
+fn only_this_step(lo: i32, hi: i32) -> Step? {
+    if lo == 774 and hi == 775 {
+        return some(step())
+    }
+    return none
+}
+
+fn translator(state: State) -> Translator {
+    var atlas = Atlas.new([774, 775], packet_names, only_this_step)
+    var t = match Translator.new(mut atlas, 774, 775, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(state)
+    return t
+}
+
+fn id_of(protocol: i32, state: State, bound: Bound, name: str) -> i32 {
+    for (i, n) in packet_names(protocol, state, bound).enumerate() {
+        if n == name {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no {name}")
+}
+
+// Sends the server's packet `name` and returns what the client gets, as "id:hex" per packet.
+fn down(t: mut Translator, state: State, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    match t.clientbound(id_of(775, state, Bound.Clientbound, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return ["{id}:{hex}"],
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var sent = List<String>()
+    for p in out.to_client {
+        sent.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return sent
+}
+
+// Sends the client's packet `name` and returns what the server gets.
+fn up(t: mut Translator, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    match t.serverbound(id_of(774, State.Play, Bound.Serverbound, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return ["{id}:{hex}"],
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var sent = List<String>()
+    for p in out.to_server {
+        sent.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return sent
+}
+
+fn cb(name: str) -> i32 {
+    return id_of(774, State.Play, Bound.Clientbound, name)
+}
+
+fn sb(name: str) -> i32 {
+    return id_of(775, State.Play, Bound.Serverbound, name)
+}
+
+@test
+fn set_time_gives_the_overworld_clock_as_day_time() {
+    var t = translator(State.Play)
+    // The first set_time of the 26.1 capture: game time 35, clocks 0 and 1 at 35 ticks, rate 1.
+    let first = down(mut t, State.Play, "update_time", String("0000000000000023020023000000003f8000000123000000003f800000"))
+    assert(first == ["{cb("update_time")}:0000000000000023000000000000002301"], "{first}")
+    // A later one with no clock changes: the day time moves on at the clock's rate.
+    let later = down(mut t, State.Play, "update_time", String("000000000000006400"))
+    assert(later == ["{cb("update_time")}:0000000000000064000000000000006401"], "{later}")
+}
+
+@test
+fn set_time_without_a_known_clock_sends_nothing() {
+    var t = translator(State.Play)
+    assert(down(mut t, State.Play, "update_time", String("000000000000006400")).len() == 0usize)
+}
+
+@test
+fn the_new_informational_packets_are_dropped() {
+    var t = translator(State.Play)
+    assert(down(mut t, State.Play, "low_disk_space_warning", String("")).len() == 0usize)
+    assert(down(mut t, State.Play, "game_rule_values", String("00")).len() == 0usize)
+}
+
+@test
+fn an_attack_becomes_attack_or_spectate() {
+    var t = translator(State.Play)
+    // use_entity: entity 5, attack (1), not sneaking.
+    assert(up(mut t, "use_entity", String("050100")) == ["{sb("attack")}:05"])
+    // In spectator mode (login's game mode, here through game_state_change 3).
+    _ = down(mut t, State.Play, "game_state_change", String("0340400000"))
+    assert(up(mut t, "use_entity", String("050100")) == ["{sb("spectate_entity")}:05"])
+}
+
+@test
+fn interact_at_and_interact_become_one_interaction() {
+    var t = translator(State.Play)
+    // Interact at entity 5 with (0.5, 1.0, 0.25), main hand, then interact with the main hand.
+    let at = up(mut t, "use_entity", String("05023f0000003f8000003e8000000000"))
+    assert(at.len() == 1usize and at[0].starts_with("{sb("use_entity")}:0500"), "{at}")
+    assert(up(mut t, "use_entity", String("05000000")).len() == 0usize)
+    // A plain interact with nothing before it goes out at the entity's origin.
+    assert(up(mut t, "use_entity", String("05000101")) == ["{sb("use_entity")}:05010001"])
+}
+
+@test
+fn the_button_widens_to_a_varint() {
+    var t = translator(State.Play)
+    assert(up(mut t, "enchant_item", String("03ff")) == ["{sb("enchant_item")}:03ffffffff0f"])
+}
+
+@test
+fn a_falling_block_gets_its_state_mapped() {
+    var t = translator(State.Play)
+    var w = Writer.new()
+    w.varint(7)
+    for _ in 0..16 {
+        w.u8(0)
+    }
+    // falling_block (51), position, no velocity, angles, state 10000.
+    w.varint(51)
+    w.f64(1.0)
+    w.f64(2.0)
+    w.f64(3.0)
+    w.u8(0)
+    w.u8(0)
+    w.u8(0)
+    w.u8(0)
+    w.varint(10000)
+    let sent = down(mut t, State.Play, "spawn_entity", to_hex(w.into_bytes()))
+    assert(sent.len() == 1usize and sent[0].ends_with("000000c74c"), "{sent}")
+}
+
+@test
+fn a_pigs_metadata_loses_age_locked_and_its_sound_variant() {
+    var t = translator(State.Play)
+    var spawn = Writer.new()
+    spawn.varint(9)
+    for _ in 0..16 {
+        spawn.u8(0)
+    }
+    spawn.varint(100)
+    for _ in 0..28 {
+        spawn.u8(0)
+    }
+    spawn.varint(0)
+    _ = down(mut t, State.Play, "spawn_entity", to_hex(spawn.into_bytes()))
+    // 16 baby (boolean 8) true, 17 age_locked (8) false, 19 variant (pig_variant 28) 2,
+    // 20 sound variant (pig_sound_variant 29) 1.
+    let sent = down(mut t, State.Play, "entity_metadata", String("09100801110800131c02141d01ff"))
+    // 1.21.11: 16 baby, 18 variant (pig_variant 26).
+    assert(sent == ["{cb("entity_metadata")}:09100801121a02ff"], "{sent}")
+}
+
+@test
+fn the_new_registries_are_not_sent() {
+    var t = translator(State.Configuration)
+    // registry_data of world_clock from the 26.1 capture: overworld and the_end, each with an
+    // empty compound.
+    let clocks = "156d696e6563726166743a776f726c645f636c6f636b02136d696e6563726166743a6f766572776f726c64010a00116d696e6563726166743a7468655f656e64010a00"
+    assert(down(mut t, State.Configuration, "registry_data", String(clocks)).len() == 0usize)
+}
+
+@test
+fn tags_get_item_ids_mapped() {
+    var t = translator(State.Play)
+    // One registry, minecraft:item, one tag "a" with item 231.
+    var w = Writer.new()
+    w.varint(1)
+    w.string("minecraft:item", 32767)
+    w.varint(1)
+    w.string("a", 32767)
+    w.varint(1)
+    w.varint(231)
+    let sent = down(mut t, State.Play, "tags", to_hex(w.into_bytes()))
+    assert(sent[0].ends_with("01016101e601"), "{sent}")
+}

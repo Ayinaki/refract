@@ -1,0 +1,151 @@
+/// The packed vector `LpVec3` (`net.minecraft.network.LpVec3`, 1.21.9 and later; this reading is
+/// from the 26.1 jar): a velocity or offset in 1 to 6 bytes, plus a VarInt for large values.
+///
+/// - A vector whose largest component is below 3.051944088384301E-5 is the single byte 0.
+/// - Otherwise `scale` is that component rounded up. Each component is divided by it and
+///   quantised to 15 bits as `round((v / scale * 0.5 + 0.5) * 32766)`. The low 3 bits hold the
+///   scale if it fits in 2 bits; otherwise its low 2 bits and the flag 4, with the rest of the
+///   scale in a VarInt after the packed value.
+/// - The packed value, `flags | x << 3 | y << 18 | z << 33`, goes out as its low byte, its next
+///   byte, then the remaining 32 bits as a big-endian int.
+module types.lpvec
+
+import wire.{Reader, Writer, from_hex, to_hex}
+
+const LIMIT: f64 = 17179869183.0
+const SMALLEST: f64 = 3.051944088384301E-5
+const STEPS: f64 = 32766.0
+
+fn sane(v: f64) -> f64 {
+    if v.is_nan() {
+        return 0.0
+    }
+    if v > LIMIT {
+        return LIMIT
+    }
+    if v < -LIMIT {
+        return -LIMIT
+    }
+    return v
+}
+
+fn pack(v: f64) -> i64 {
+    return i64.round((v * 0.5 + 0.5) * STEPS)
+}
+
+fn unpack(v: i64) -> f64 {
+    let q = v & 32767
+    let c = if q > 32766 { 32766i64 } else { q }
+    return f64.nearest(c) * 2.0 / STEPS - 1.0
+}
+
+/// Writes `(x, y, z)` packed.
+pub fn write(w: mut Writer, x: f64, y: f64, z: f64) {
+    let a = sane(x)
+    let b = sane(y)
+    let c = sane(z)
+    var m = a.abs()
+    if b.abs() > m {
+        m = b.abs()
+    }
+    if c.abs() > m {
+        m = c.abs()
+    }
+    if m < SMALLEST {
+        w.u8(0)
+        return
+    }
+    let scale = i64.round(m.ceil())
+    let more = (scale & 3) != scale
+    let flags = if more { (scale & 3) | 4 } else { scale }
+    let s = f64.nearest(scale)
+    let packed = flags | (pack(a / s) << 3) | (pack(b / s) << 18) | (pack(c / s) << 33)
+    w.u8(u8.wrap(packed))
+    w.u8(u8.wrap(packed >> 8))
+    w.i32(i32.wrap(packed >> 16))
+    if more {
+        w.varint(i32.wrap(scale >> 2))
+    }
+}
+
+/// Reads a packed vector.
+pub fn read(r: mut Reader) -> (f64, f64, f64) ! Error {
+    let a = try r.u8()
+    if a == 0 {
+        return (0.0, 0.0, 0.0)
+    }
+    let b = try r.u8()
+    let c = try r.u32()
+    let packed = (i64(c) << 16) | (i64(b) << 8) | i64(a)
+    var scale = i64(a) & 3
+    if (a & 4) != 0 {
+        scale = scale | ((i64(try r.varint()) & 0xFFFFFFFF) << 2)
+    }
+    let s = f64.nearest(scale)
+    return (unpack(packed >> 3) * s, unpack(packed >> 18) * s, unpack(packed >> 33) * s)
+}
+
+/// Copies a packed vector as it is.
+pub fn copy(r: mut Reader, w: mut Writer) ! Error {
+    let a = try r.u8()
+    w.u8(a)
+    if a == 0 {
+        return
+    }
+    try r.copy_to(mut w, 5usize)
+    if (a & 4) != 0 {
+        w.varint(try r.varint())
+    }
+}
+
+fn round_trip(x: f64, y: f64, z: f64) -> (f64, f64, f64) ! Error {
+    var w = Writer.new()
+    write(mut w, x, y, z)
+    var r = Reader.new(w.into_bytes())
+    let v = try read(mut r)
+    if r.left() != 0usize {
+        fail "{r.left()} bytes left"
+    }
+    return v
+}
+
+@test
+fn zero_is_one_byte() ! Error {
+    var w = Writer.new()
+    write(mut w, 0.0, 0.00001, -0.00001)
+    assert(to_hex(w.into_bytes()) == "00")
+    var r = Reader.new(from_hex("00"))
+    let (x, y, z) = try read(mut r)
+    assert(x == 0.0 and y == 0.0 and z == 0.0)
+}
+
+@test
+fn small_and_large_vectors_survive_within_their_precision() ! Error {
+    let cases: List<(f64, f64, f64)> = [(0.5, -0.25, 0.125), (1.0, 0.0, -1.0), (3.5, 2.0, -0.75), (-120.0, 64.25, 7.0), (100000.0, -3.0, 0.5)]
+    for (x, y, z) in cases {
+        let (a, b, c) = try round_trip(x, y, z)
+        var m = x.abs()
+        if y.abs() > m {
+            m = y.abs()
+        }
+        if z.abs() > m {
+            m = z.abs()
+        }
+        // One quantisation step of the scaled range.
+        let step = m.ceil() * 2.0 / 32766.0
+        assert((a - x).abs() <= step and (b - y).abs() <= step and (c - z).abs() <= step, "{x} {y} {z} came back as {a} {b} {c}")
+    }
+}
+
+@test
+fn a_scale_of_four_needs_the_varint() ! Error {
+    var w = Writer.new()
+    write(mut w, 4.0, 0.0, 0.0)
+    let bytes = w.into_bytes()
+    // Scale 4: low bits 0 with the flag, then 4 >> 2 = 1 as a VarInt.
+    assert(bytes.len() == 7usize and (bytes[0] & 7) == 4 and bytes[6] == 1, to_hex(bytes))
+    var r = Reader.new(bytes.copy())
+    var out = Writer.new()
+    try copy(mut r, mut out)
+    assert(r.left() == 0usize and to_hex(out.into_bytes()) == to_hex(bytes))
+}

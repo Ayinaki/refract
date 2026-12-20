@@ -1,0 +1,156 @@
+/// Particles as 1.21.11 (protocol 774) and 26.1 (protocol 775) send them
+/// (`ParticleTypes.STREAM_CODEC`): the particle type's registry ID, then options that depend on
+/// the type. Used by `level_particles`, `explode` and entity metadata.
+///
+/// The option types are the same in both protocols. 26.1 inserted `pause_mob_growth` (50) and
+/// `reset_mob_growth` (51), without options, so the types from 50 up in 1.21.11 are 52 up in 26.1
+/// (both registry reports). The `item` particle carries a template in 26.1 and a `Slot` in
+/// 1.21.11 (`types.item`).
+module types.particle
+
+import types.ids.{Ids}
+import types.item.{Items}
+import wire.{Reader, Writer, from_hex, to_hex}
+
+// The options a particle type has.
+enum Options {
+    Nothing
+    /// A block state ID.
+    State
+    /// `DustParticleOptions`: colour i32, scale f32.
+    Dust
+    /// `DustColorTransitionOptions`: two colours and a scale.
+    DustTransition
+    /// `PowerParticleOption` and `SpellParticleOption`: colour i32 and power f32.
+    ColourPower
+    /// `ColorParticleOption`: a colour i32.
+    Colour
+    /// One f32: `dragon_breath`'s power, `sculk_charge`'s roll.
+    Float
+    Item
+    Vibration
+    Trail
+    /// `shriek`'s delay, a VarInt.
+    Shriek
+}
+
+// The options of particle type `id` of `protocol`.
+fn options(protocol: i32, id: i32) -> Options ! Error {
+    if protocol != 774 and protocol != 775 {
+        fail "particles of protocol {protocol} are not handled yet"
+    }
+    let count = if protocol == 775 { 117 } else { 115 }
+    if id < 0 or id >= count {
+        fail "particle type {id} doesn't exist in protocol {protocol}"
+    }
+    // In 26.1's numbering.
+    let c = if protocol == 774 and id >= 50 { id + 2 } else { id }
+    return match c {
+        // block, block_marker, falling_dust, dust_pillar, block_crumble
+        1 | 2 | 29 | 111 | 115 => Options.State,
+        14 => Options.Dust,
+        15 => Options.DustTransition,
+        // effect, instant_effect
+        16 | 46 => Options.ColourPower,
+        // entity_effect, tinted_leaves, flash
+        21 | 36 | 42 => Options.Colour,
+        // dragon_breath, sculk_charge
+        8 | 38 => Options.Float,
+        47 => Options.Item,
+        48 => Options.Vibration,
+        49 => Options.Trail,
+        105 => Options.Shriek,
+        _ => Options.Nothing,
+    }
+}
+
+/// Copies a particle from protocol `items.ids.from` to `items.ids.to`, mapping its type and the
+/// block state or item in its options.
+pub fn particle(items: Items, r: mut Reader, w: mut Writer) ! Error {
+    let id = try r.varint()
+    let to = try items.ids.particle(id)
+    let kind = try options(items.ids.from, id)
+    if (try options(items.ids.to, to)) != kind {
+        fail "particle {id} maps to particle {to}, whose options differ"
+    }
+    w.varint(to)
+    try options_of(items, kind, mut r, mut w)
+}
+
+fn options_of(items: Items, kind: Options, r: mut Reader, w: mut Writer) ! Error {
+    match kind {
+        Options.Nothing => {},
+        Options.State => w.varint(try items.ids.state(try r.varint())),
+        Options.Dust => try r.copy_to(mut w, 8usize),
+        Options.DustTransition => try r.copy_to(mut w, 12usize),
+        Options.ColourPower => try r.copy_to(mut w, 8usize),
+        Options.Colour => try r.copy_to(mut w, 4usize),
+        Options.Float => try r.copy_to(mut w, 4usize),
+        Options.Item => {
+            if not (try items.stack(mut r, mut w)) {
+                fail "an item particle of an empty stack has no form in protocol {items.ids.to}"
+            }
+        },
+        Options.Vibration => {
+            let at = try r.varint()
+            w.varint(at)
+            match at {
+                0 => try r.copy_to(mut w, 8usize),
+                1 => {
+                    w.varint(try r.varint())
+                    try r.copy_to(mut w, 4usize)
+                },
+                _ => fail "unknown vibration position source {at}",
+            }
+            w.varint(try r.varint())
+        },
+        Options.Trail => {
+            try r.copy_to(mut w, 28usize)
+            w.varint(try r.varint())
+        },
+        Options.Shriek => w.varint(try r.varint()),
+    }
+}
+
+fn down() -> Items {
+    return Items.new(Ids.between(775, 774)!)!
+}
+
+fn run(hex: str) -> String ! Error {
+    var r = Reader.new(from_hex(hex))
+    var w = Writer.new()
+    try particle(down(), mut r, mut w)
+    if r.left() != 0usize {
+        fail "{r.left()} bytes left"
+    }
+    return to_hex(w.into_bytes())
+}
+
+@test
+fn new_particles_fall_back_and_later_ones_move_down() ! Error {
+    // pause_mob_growth (50) → happy_villager (43); item_slime (52) → 50.
+    assert((try run("32")) == "2b")
+    assert((try run("34")) == "32")
+    // shriek (105 → 103) keeps its delay.
+    assert((try run("6905")) == "6705")
+}
+
+@test
+fn a_block_particle_gets_its_state_mapped() ! Error {
+    // block (1) with state 1 (stone), which is below the new blocks and doesn't move.
+    assert((try run("0101")) == "0101")
+}
+
+@test
+fn an_item_particle_turns_its_template_into_a_slot() ! Error {
+    // item (47): template of item 231 x1 → slot 1 x item 230.
+    assert((try run("2fe701010000")) == "2f01e6010000")
+}
+
+@test
+fn an_unknown_particle_fails() {
+    match run("7f") {
+        ok(_) => panic("particle 127 was accepted"),
+        err(e) => assert("{e}".contains("127"), "{e}"),
+    }
+}
