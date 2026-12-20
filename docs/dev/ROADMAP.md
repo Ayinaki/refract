@@ -44,8 +44,7 @@ breaks. Then review, performance work and the first release.
 At most four tasks run at a time. When one finishes, its result is checked and the next task in
 this list starts. A task waits if what it depends on has not merged.
 
-Running now: step `s767_768`, steps `s766_767` and `s765_766`, and steps `s764_765` and
-`s763_764`.
+Running now: steps `s766_767` and `s765_766`, and steps `s764_765` and `s763_764`.
 
 Next, in this order:
 
@@ -158,6 +157,8 @@ packet types).
 | 1.21.6 | 771 | `s771_772` to `s778_779` | verified end to end: the whole session above, with no change to any step | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
 | 1.21.5 | 770 | `s770_771` to `s778_779` | verified end to end: the whole session above, with no change to any step | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
 | 1.21.4 | 769 | `s769_770` to `s778_779` | verified end to end: the whole session above, after `s769_770` converted text components (the first run failed at the sign) | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
+| 1.21.3 | 768 | `s768_769` to `s778_779` | verified end to end: the whole session above | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
+| 1.21.1 | 767 | `s767_768` to `s778_779` | verified end to end: the whole session above | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
 
 The 1.21.5 to 1.21.10 rows passed on their first run, with the steps as merged, and again once the
 session took in the sign, tab list, damage, death and dimension stages. What their steps
@@ -172,8 +173,6 @@ mineflayer in creative sends a finished dig after the start that already broke t
 The 1.21.4 row failed its first run at the sign: 1.21.5 changed how text components are written
 (click and hover events, and text stored in NBT), which the first version of `s769_770` missed.
 With the conversion it passed every stage, and the six rows above passed again in the same run.
-A later run on top of `s767_768` passed the whole session for 1.21.4, 1.21.3 and 1.21.1 clients
-(they have no rows here yet).
 Of the text carriers, the session causes chat and system messages with click and hover events,
 a sign, the tab list and death messages; the rest (titles, boss bars beyond the dragon's,
 scoreboards, books, named items, maps, server links) are unit-tested only.
