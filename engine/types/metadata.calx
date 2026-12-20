@@ -15,6 +15,10 @@
 /// nautilus variant, the two copper golem states, resolvable profile, humanoid arm), and with
 /// `compound_tag` (16, NBT), which 1.21.9 removed. Here `compound_tag` is serializer 44, past
 /// every later list.
+///
+/// 1.21.9 and 1.21.10 (protocol 773) have 37: 1.21.11's without `zombie_nautilus_variant` (774's
+/// 28) and `humanoid_arm` (774's 38, the last) (minecraft-data `entityMetadataEntry` of both; the
+/// captures in `docs/steps/notes/s773_774.md` agree).
 module types.metadata
 
 import nbt.tag.{Form, copy}
@@ -73,6 +77,16 @@ fn canon(protocol: i32, id: i32) -> i32 ! Error {
         }
         return id
     }
+    if protocol == 773 {
+        return match id {
+            0..=21 => id,
+            22 => 23,
+            23..=26 => id + 2,
+            27 => 30,
+            28..=36 => id + 5,
+            _ => fail "entity data serializer {id} doesn't exist in protocol 773",
+        }
+    }
     if protocol != 774 {
         fail "entity metadata of protocol {protocol} is not handled yet"
     }
@@ -100,6 +114,16 @@ pub fn serializer(from: i32, to: i32, id: i32) -> i32? ! Error {
     }
     if to == 775 or to == 776 {
         return if c >= 43 { none } else { some(c) }
+    }
+    if to == 773 {
+        return match c {
+            0..=21 => some(c),
+            23 => some(22),
+            25..=28 => some(c - 2),
+            30 => some(27),
+            33..=41 => some(c - 5),
+            _ => none,
+        }
     }
     if to != 774 {
         fail "entity metadata of protocol {to} is not handled yet"
@@ -212,6 +236,27 @@ fn dye_color_of_26_3_has_no_26_2_form() ! Error {
     }
     assert((try serializer(777, 776, 43)) == none)
     assert((try serializer(776, 777, 42)) == some(42))
+}
+
+@test
+fn serializers_of_1_21_10_lack_the_zombie_nautilus_variant_and_the_arm() ! Error {
+    for id in 0..28 {
+        assert((try serializer(774, 773, id)) == some(id), "{id}")
+    }
+    assert((try serializer(774, 773, 28)) == none)
+    // optional_global_pos .. resolvable_profile move down one.
+    for id in 29..38 {
+        assert((try serializer(774, 773, id)) == some(id - 1), "{id}")
+    }
+    assert((try serializer(774, 773, 38)) == none)
+    for id in 0..37 {
+        let up = (try serializer(773, 774, id)) ?? -1
+        assert((try serializer(774, 773, up)) == some(id), "{id}")
+    }
+    match serializer(773, 774, 37) {
+        ok(_) => panic("serializer 37 of 773 was mapped"),
+        err(e) => assert("{e}" == "entity data serializer 37 doesn't exist in protocol 773", "{e}"),
+    }
 }
 
 @test

@@ -33,6 +33,13 @@ pub struct Ids {
     pub paintings: IdMap?
     /// Jukebox song IDs (the `jukebox_playable` component), the same way.
     pub songs: IdMap?
+    /// Mob effect IDs (item components), where a step sets them, as a whole map with no -1:
+    /// the mapping data's effect table. None means unchanged.
+    pub effects: IdMap?
+    /// Enchantment IDs (item components). The enchantment registry is synchronized, so a step
+    /// that changes it builds this from the entries it sent: -1 for one the destination doesn't
+    /// get. None means unchanged.
+    pub enchantments: IdMap?
 }
 
 impl Ids {
@@ -58,7 +65,7 @@ impl Ids {
         let entities = maps.table(from, to, Registry.EntityType) else {
             fail "no entity type map from {from} to {to}"
         }
-        return Ids { from: from, to: to, states: states, blocks: blocks, items: items, particles: particles, sounds: sounds, entities: entities, attributes: none, block_entities: none, paintings: none, songs: none }
+        return Ids { from: from, to: to, states: states, blocks: blocks, items: items, particles: particles, sounds: sounds, entities: entities, attributes: none, block_entities: none, paintings: none, songs: none, effects: none, enchantments: none }
     }
 
     /// Whether the maps go from the newer protocol to the older one.
@@ -126,6 +133,20 @@ impl Ids {
     /// Jukebox song `id` in the destination, or none if the destination doesn't have it.
     pub fn song(self, id: i32) -> i32? ! Error {
         return try optional_map(self.songs, id, "jukebox song", self.from)
+    }
+
+    /// Mob effect `id` in the destination. Fails for one the destination lacks, which the
+    /// mapping data's tables never give.
+    pub fn effect(self, id: i32) -> i32 ! Error {
+        let v = try optional_map(self.effects, id, "mob effect", self.from) else {
+            fail "mob effect {id} has no counterpart in protocol {self.to}"
+        }
+        return v
+    }
+
+    /// Enchantment `id` in the destination, or none if the destination doesn't get it.
+    pub fn enchantment(self, id: i32) -> i32? ! Error {
+        return try optional_map(self.enchantments, id, "enchantment", self.from)
     }
 }
 

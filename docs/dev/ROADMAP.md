@@ -117,7 +117,7 @@ Next, in this order:
 | s770_771 | 1.21.5 to 1.21.6 | schema-checked: a 1.21.6 capture translates with 42,923 of 42,923 play packets valid in 1.21.5, every item, block state, entity type, attribute and sound naming the same entry or the mapping data's fallback, and configuration equal to a 1.21.5 server's apart from new tags (down only) | not written |
 | s771_772 | 1.21.6 to 1.21.8 | schema-checked: a 1.21.8 capture translates with 38,350 of 38,350 play packets valid in 1.21.6, every item and sound naming the same entry, and configuration equal to a 1.21.6 server's (down only) | not written |
 | s772_773 | 1.21.8 to 1.21.10 | in progress | |
-| s773_774 | 1.21.10 to 1.21.11 | in progress | |
+| s773_774 | 1.21.10 to 1.21.11 | schema-checked: a 1.21.11 capture translates with 39,863 of 39,863 play packets valid in 1.21.10, and its biomes and dimension types come out as the 1.21.10 server sends them | not written |
 | s774_775 | 1.21.11 to 26.1 | verified end to end in a 1.21.11 client's chain (End-to-end matrix); schema-checked (#24): a 26.1 capture translates with 42,880 of 42,880 play packets valid | not needed |
 | s775_776 | 26.1 to 26.2 | verified end to end in the chains of 1.21.11 and 26.1 clients (End-to-end matrix); schema-checked: a 26.2 capture translates with 49,457 of 49,468 play packets valid (the other 11 fail minecraft-data 26.1 in vanilla 26.1 bytes too) | not needed |
 | s776_777 | 26.2 to 26.3 | verified end to end in the chains of 1.21.11 and 26.1 clients (End-to-end matrix), after folding the client's move after a teleport accept into the accept; schema-checked: a 26.3 capture translates with all 47,722 play packets valid in 26.2 (down only) | not needed |

@@ -1,7 +1,7 @@
 /// Recipe displays and slot displays as 1.21.11 (protocol 774), 26.1 (protocol 775), 26.2
 /// (protocol 776) and 26.3 (protocol 777) send them in `recipe_book_add`, `place_ghost_recipe` and
 /// `update_recipes`. 26.2's and 26.3's types are 26.1's (`slot_display` and `recipe_display`
-/// registries, all reports).
+/// registries, all reports). 1.21.9 and 1.21.10 (protocol 773) have 1.21.11's (both reports).
 ///
 /// 26.3 made the `tag` display a holder set of items (`ByteBufCodecs.holderSet`, 26.3's
 /// `SlotDisplay$TagSlotDisplay`): a VarInt 0 then the tag identifier, or n + 1 then n item IDs.
@@ -37,8 +37,8 @@ fn display_names(protocol: i32) -> List<String> ! Error {
     if protocol == 775 or protocol == 776 or protocol == 777 {
         return "empty any_fuel with_any_potion only_with_component item item_stack tag dyed smithing_trim with_remainder composite".split(" ")
     }
-    // 1.21.5 to 1.21.8 have 1.21.11's types (`slot_display` registry, all four reports).
-    if protocol == 774 or (protocol >= 770 and protocol <= 772) {
+    // 1.21.5 to 1.21.10 have 1.21.11's types (`slot_display` registry, every report).
+    if protocol >= 770 and protocol <= 774 {
         return "empty any_fuel item item_stack tag smithing_trim with_remainder composite".split(" ")
     }
     fail "slot displays of protocol {protocol} are not handled yet"

@@ -22,6 +22,9 @@
 /// `copper_fire_flame` at 5 and gave `dragon_breath`, `effect`, `instant_effect` and `flash` the
 /// options they have in 1.21.11; before, those four have none (minecraft-data `Particle` of
 /// 1.21.8 and 1.21.11).
+///
+/// 1.21.9 and 1.21.10 (protocol 773) have 1.21.11's types and options (registry reports of both;
+/// the 773 to 774 structural diff).
 module types.particle
 
 import types.ids.{Ids}
@@ -88,7 +91,7 @@ fn options(protocol: i32, id: i32) -> Options ! Error {
             _ => try options(774, c),
         }
     }
-    if protocol != 774 and protocol != 775 {
+    if protocol != 773 and protocol != 774 and protocol != 775 {
         fail "particles of protocol {protocol} are not handled yet"
     }
     let count = if protocol == 775 { 117 } else { 115 }
@@ -96,7 +99,7 @@ fn options(protocol: i32, id: i32) -> Options ! Error {
         fail "particle type {id} doesn't exist in protocol {protocol}"
     }
     // In 26.1's numbering.
-    let c = if protocol == 774 and id >= 50 { id + 2 } else { id }
+    let c = if protocol != 775 and id >= 50 { id + 2 } else { id }
     return match c {
         // block, block_marker, falling_dust, dust_pillar, block_crumble
         1 | 2 | 29 | 111 | 115 => Options.State,

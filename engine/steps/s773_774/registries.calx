@@ -1,0 +1,515 @@
+/// Handlers of step s773_774 for synchronized registries and tags, going down: 1.21.11 (774)
+/// registry data rewritten for a 1.21.10 (773) client.
+///
+/// 1.21.11 moved most of a dimension type's and a biome's client-side settings into a map of
+/// environment attributes (`attributes`), drives some of them from the new `timeline` registry,
+/// and writes colours as `#rrggbb` strings. 1.21.10 has the old fields. The rules below rebuild
+/// them from the attributes; checked against the vanilla registries of both versions (the
+/// captures in `docs/steps/notes/s773_774.md`): every one of the 65 biomes and 4 dimension types
+/// the 1.21.11 server sent comes out equal to what the 1.21.10 server sent, key order aside.
+module steps.s773_774.registries
+
+import nbt.tag.{Form, copy, read, write}
+import std.nbt.{Tag}
+import step.{Ctx, Handler}
+import steps.s773_774.store.{Store, sent_down}
+import wire.{MAX_STRING, Reader, Writer}
+
+const MAX_LIST: usize = 1048576
+
+/// The synchronized registries 1.21.11 added (minecraft-data `loginPacket.json` of 1.21.11; the
+/// registries the 1.21.10 server sent in its capture). A 1.21.10 client gets neither their
+/// entries nor their tags.
+const NEW_REGISTRIES: [str; 2] = ["minecraft:zombie_nautilus_variant", "minecraft:timeline"]
+
+/// The End's biomes (1.21.11 data pack: the biomes of the end's biome source). 1.21.11 gives
+/// them no sky or fog colour of their own; the End dimension type's attributes do.
+const END_BIOMES: [str; 5] = ["minecraft:the_end", "minecraft:small_end_islands", "minecraft:end_midlands", "minecraft:end_highlands", "minecraft:end_barrens"]
+
+// Defaults where a 1.21.11 biome has no attribute, as the 1.21.10 biomes have them (the 1.21.10
+// capture): the overworld's and the nether's biomes share one sky and fog colour, the End's
+// another.
+const SKY: i32 = 7254527
+const SKY_END: i32 = 0
+const FOG: i32 = 12638463
+const FOG_END: i32 = 10518688
+const WATER_FOG: i32 = 329011
+
+/// The music sound a 1.21.10 biome leaves out: biomes without their own music play it.
+const GAME_MUSIC: str = "minecraft:music.game"
+
+fn is_new(registry: String) -> bool {
+    for r in NEW_REGISTRIES {
+        if registry == r {
+            return true
+        }
+    }
+    return false
+}
+
+fn is_end(name: String) -> bool {
+    for b in END_BIOMES {
+        if name == b {
+            return true
+        }
+    }
+    return false
+}
+
+/// `registry_data`: the two new registries are dropped, `lunge` leaves the enchantments (whose
+/// order the step keeps for the item codec), and dimension types and biomes get their 1.21.10
+/// form.
+pub struct RegistryData {}
+
+impl Handler<Store> for RegistryData {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let registry = try ctx.r.string(MAX_STRING)
+        let n = try ctx.r.count(MAX_LIST)
+        if is_new(registry.copy()) {
+            return
+        }
+        let dimensions = registry == "minecraft:dimension_type"
+        let biomes = registry == "minecraft:worldgen/biome"
+        let enchantments = registry == "minecraft:enchantment"
+        if not dimensions and not biomes and not enchantments {
+            ctx.pass()
+            return
+        }
+        if biomes {
+            ctx.store.underwater_music.clear()
+            ctx.store.closer_water_fog.clear()
+        }
+        var names = List<String>()
+        var body = Writer.new()
+        var kept = 0
+        for _ in 0usize..n {
+            let name = try ctx.r.string(MAX_STRING)
+            names.push(name.copy())
+            let has = try ctx.r.present()
+            var one = Writer.new()
+            one.string(name.copy(), MAX_STRING)
+            one.present(has)
+            if has {
+                if enchantments {
+                    try copy(mut ctx.r, mut one, Form.Nameless, Form.Nameless)
+                } else {
+                    let tag = try read(mut ctx.r, Form.Nameless)
+                    let entry = tag else {
+                        fail "registry entry {name} has no data"
+                    }
+                    if biomes {
+                        let (music, fog) = biome_flags(entry)
+                        let at = i32.wrap(names.len() - 1usize)
+                        if music {
+                            ctx.store.underwater_music.push(at)
+                        }
+                        if fog {
+                            ctx.store.closer_water_fog.push(at)
+                        }
+                    }
+                    write(mut one, Form.Nameless, some(if dimensions { dimension(entry) } else { biome(name.copy(), entry) }))
+                }
+            }
+            if not enchantments or sent_down(name) {
+                body.raw(one.into_bytes())
+                kept += 1
+            }
+        }
+        if enchantments {
+            ctx.store.enchantments(names)
+        }
+        var out = Writer.new()
+        out.string(registry, MAX_STRING)
+        out.varint(kept)
+        out.raw(body.into_bytes())
+        ctx.to_client("registry_data", out)
+    }
+}
+
+// A copy of `key`'s value in `m`.
+fn field(m: LinkedMap<String, Tag>, key: str) -> Tag? {
+    if let v = m.find(key) {
+        return some(v.copy())
+    }
+    return none
+}
+
+// Whether a 1.21.11 biome plays underwater music and has the closer water fog (`UNDERWATER_MUSIC`).
+fn biome_flags(tag: Tag) -> (bool, bool) {
+    if let Tag.Compound(m) = tag {
+        if let Tag.Compound(a) = m.find("attributes") {
+            var music = false
+            if let Tag.Compound(b) = a.find("minecraft:audio/background_music") {
+                music = b.contains("underwater")
+            }
+            return (music, a.contains("minecraft:visual/water_fog_end_distance"))
+        }
+    }
+    return (false, false)
+}
+
+fn take(m: mut LinkedMap<String, Tag>, key: str) -> Tag? {
+    return m.remove(key)
+}
+
+fn take_compound(m: mut LinkedMap<String, Tag>, key: str) -> LinkedMap<String, Tag> {
+    if let Tag.Compound(c) = m.remove(key) {
+        return c
+    }
+    return LinkedMap<String, Tag>()
+}
+
+fn take_string(m: mut LinkedMap<String, Tag>, key: str, default: str) -> String {
+    if let Tag.String(s) = m.remove(key) {
+        return s
+    }
+    return String(default)
+}
+
+// A number or a byte as a flag: true unless zero. `default` for anything else or nothing.
+fn flag(tag: Tag?, default: bool) -> bool {
+    return match tag {
+        some(Tag.Byte(b)) => b != 0,
+        some(Tag.Short(s)) => s != 0,
+        some(Tag.Int(i)) => i != 0,
+        _ => default,
+    }
+}
+
+fn byte(on: bool) -> Tag {
+    return Tag.Byte(if on { 1 } else { 0 })
+}
+
+/// A 1.21.11 dimension type in 1.21.10's form (inferred from the vanilla entries of both, which
+/// these rules reproduce exactly):
+///
+/// - `effects`: `the_end` for the `end` skybox, `the_nether` for no skybox or the nether's
+///   cardinal light, else `overworld`;
+/// - `natural` and `bed_works`: the overworld skybox (the default);
+/// - `ultrawarm` and `respawn_anchor_works`: the `gameplay/water_evaporates` attribute;
+///   `has_raids` its opposite;
+/// - `piglin_safe`: `gameplay/piglins_zombify` false (it defaults to true);
+/// - `fixed_time`: with `has_fixed_time`, 6000 for the end skybox, else 18000 (the End's and the
+///   nether's times);
+/// - `cloud_height`: `visual/cloud_height`, without its fraction.
+///
+/// `attributes`, `timelines`, `skybox`, `cardinal_light` and `has_fixed_time` go.
+fn dimension(tag: own Tag) -> Tag {
+    let Tag.Compound(m) = tag else return tag
+    var top = m
+    var attributes = take_compound(mut top, "attributes")
+    let skybox = take_string(mut top, "skybox", "overworld")
+    let cardinal = take_string(mut top, "cardinal_light", "default")
+    let fixed = flag(take(mut top, "has_fixed_time"), false)
+    _ = top.remove("timelines")
+    let ultrawarm = flag(attributes.remove("minecraft:gameplay/water_evaporates"), false)
+    let zombify = flag(attributes.remove("minecraft:gameplay/piglins_zombify"), true)
+    let natural = skybox == "overworld"
+    top.insert(String("piglin_safe"), byte(not zombify))
+    top.insert(String("natural"), byte(natural))
+    top.insert(String("ultrawarm"), byte(ultrawarm))
+    top.insert(String("bed_works"), byte(natural))
+    top.insert(String("respawn_anchor_works"), byte(ultrawarm))
+    top.insert(String("has_raids"), byte(not ultrawarm))
+    let effects = if skybox == "end" { "minecraft:the_end" } else if skybox == "none" or cardinal == "nether" { "minecraft:the_nether" } else { "minecraft:overworld" }
+    top.insert(String("effects"), Tag.String(String(effects)))
+    if fixed {
+        top.insert(String("fixed_time"), Tag.Long(if skybox == "end" { 6000 } else { 18000 }))
+    }
+    if let Tag.Float(h) = attributes.remove("minecraft:visual/cloud_height") {
+        top.insert(String("cloud_height"), Tag.Int(i32.saturate(h)))
+    }
+    return Tag.Compound(top)
+}
+
+// The value of one hex digit, or none.
+fn hex_digit(c: u8) -> i64? {
+    if c >= 0x30 and c <= 0x39 {
+        return some(i64(c - 0x30))
+    }
+    if c >= 0x61 and c <= 0x66 {
+        return some(i64(c - 0x61) + 10)
+    }
+    if c >= 0x41 and c <= 0x46 {
+        return some(i64(c - 0x41) + 10)
+    }
+    return none
+}
+
+/// A colour as 1.21.10 writes it, an int, from a 1.21.11 value: a `#rrggbb` (or `#aarrggbb`)
+/// string, or an int already. None for any other form (a float list, which vanilla's network
+/// data doesn't use).
+fn colour(tag: Tag?) -> i32? {
+    match tag {
+        some(Tag.Int(i)) => return some(i),
+        some(Tag.String(s)) => {
+            if (s.len() != 7usize and s.len() != 9usize) or s.byte_at(0usize) != 0x23 {
+                return none
+            }
+            var v = 0i64
+            for i in 1usize..s.len() {
+                let d = hex_digit(s.byte_at(i)) else return none
+                v = v * 16 + d
+            }
+            return some(i32.wrap(v))
+        },
+        _ => return none,
+    }
+}
+
+// The cave mood every 1.21.10 biome without its own has (1.21.10 capture).
+fn cave_mood() -> Tag {
+    var m = LinkedMap<String, Tag>()
+    m.insert(String("tick_delay"), Tag.Int(6000))
+    m.insert(String("offset"), Tag.Double(2.0))
+    m.insert(String("sound"), Tag.String(String("minecraft:ambient.cave")))
+    m.insert(String("block_search_extent"), Tag.Int(8))
+    return Tag.Compound(m)
+}
+
+/// A 1.21.11 biome in 1.21.10's form. Its `effects` keep their colours as ints and get back what
+/// moved to `attributes`:
+///
+/// - `sky_color`, `fog_color`, `water_fog_color` from `visual/…`, else the defaults above (the
+///   1.21.11 dimension types carry those);
+/// - `particle` from the first of `visual/ambient_particles`;
+/// - `ambient_sound`, `mood_sound` (else the cave mood), `additions_sound` from
+///   `audio/ambient_sounds`' `loop`, `mood` and `additions`;
+/// - `music` from `audio/background_music`'s `default`, as a one-entry weighted list; left out
+///   when that is the game music (the default) or there is no `default`, and empty when the map
+///   is (no music at all, as in the pale garden);
+/// - `music_volume` from `audio/music_volume`, else 1.
+///
+/// Attributes 1.21.10 has no field for (`visual/water_fog_end_distance` and the rest) go.
+fn biome(name: String, tag: own Tag) -> Tag {
+    let Tag.Compound(m) = tag else return tag
+    var top = m
+    var attributes = take_compound(mut top, "attributes")
+    let old = take_compound(mut top, "effects")
+    var effects = LinkedMap<String, Tag>()
+    for (k, v) in old {
+        if k.ends_with("_color") {
+            if let c = colour(some(v.copy())) {
+                effects.insert(k.copy(), Tag.Int(c))
+                continue
+            }
+        }
+        effects.insert(k.copy(), v.copy())
+    }
+    let end = is_end(name)
+    effects.insert(String("sky_color"), Tag.Int(colour(attributes.remove("minecraft:visual/sky_color")) ?? (if end { SKY_END } else { SKY })))
+    effects.insert(String("fog_color"), Tag.Int(colour(attributes.remove("minecraft:visual/fog_color")) ?? (if end { FOG_END } else { FOG })))
+    effects.insert(String("water_fog_color"), Tag.Int(colour(attributes.remove("minecraft:visual/water_fog_color")) ?? WATER_FOG))
+    var sounds = take_compound(mut attributes, "minecraft:audio/ambient_sounds")
+    effects.insert(String("mood_sound"), sounds.remove("mood") ?? cave_mood())
+    if let additions = sounds.remove("additions") {
+        effects.insert(String("additions_sound"), additions)
+    }
+    if let ambient = sounds.remove("loop") {
+        effects.insert(String("ambient_sound"), ambient)
+    }
+    if let Tag.List(particles) = attributes.remove("minecraft:visual/ambient_particles") {
+        if particles.len() > 0usize {
+            if let Tag.Compound(p) = particles[0usize].copy() {
+                var first = p
+                var particle = LinkedMap<String, Tag>()
+                if let options = first.remove("particle") {
+                    particle.insert(String("options"), options)
+                }
+                if let probability = first.remove("probability") {
+                    particle.insert(String("probability"), probability)
+                }
+                effects.insert(String("particle"), Tag.Compound(particle))
+            }
+        }
+    }
+    if let Tag.Compound(music) = attributes.remove("minecraft:audio/background_music") {
+        var all = music
+        if all.len() == 0usize {
+            effects.insert(String("music"), Tag.List([]))
+        } else if let Tag.Compound(d) = all.remove("default") {
+            var data = d
+            var game = false
+            if let Tag.String(s) = data.find("sound") {
+                game = s == GAME_MUSIC
+            }
+            if not game {
+                if field(data, "replace_current_music") == none {
+                    data.insert(String("replace_current_music"), Tag.Byte(0))
+                }
+                var entry = LinkedMap<String, Tag>()
+                entry.insert(String("data"), Tag.Compound(data))
+                entry.insert(String("weight"), Tag.Int(1))
+                effects.insert(String("music"), Tag.List([Tag.Compound(entry)]))
+            }
+        }
+    }
+    effects.insert(String("music_volume"), attributes.remove("minecraft:audio/music_volume") ?? Tag.Float(1.0))
+    top.insert(String("effects"), Tag.Compound(effects))
+    return Tag.Compound(top)
+}
+
+/// The biome tags 1.21.11 dropped that 1.21.10's client reads (inferred from vanilla behaviour:
+/// they choose underwater music and the shorter water fog), and the 1.21.11 attribute each comes
+/// from: `audio/background_music` with an `underwater` entry, `visual/water_fog_end_distance`.
+/// Built from the 1.21.11 biomes, they hold what a 1.21.11 client does: two frozen oceans that
+/// 1.21.10 counted as playing underwater music no longer do.
+const UNDERWATER_MUSIC: str = "minecraft:plays_underwater_music"
+const CLOSER_WATER_FOG: str = "minecraft:has_closer_water_fog"
+
+// Writes tag `name` with `ids`.
+fn tag_of(w: mut Writer, name: str, ids: List<i32>) {
+    w.string(String(name), MAX_STRING)
+    w.varint(i32.wrap(ids.len()))
+    for id in ids {
+        w.varint(id)
+    }
+}
+
+// Where a tag entry of `registry` goes, or none if 1.21.10 gets no entry for it: an entry 1.21.10
+// doesn't have at all (which the mapping data sends to a stand-in, and the stand-in would then be
+// in a tag it doesn't belong to: a camel husk's llama among the undead), or an enchantment it
+// isn't sent.
+fn tag_entry(s: Store, registry: String, id: i32) -> i32? ! Error {
+    if registry == "minecraft:block" {
+        let to = try s.down.ids.block(id)
+        return if (try s.up.ids.block(to)) == id { some(to) } else { none }
+    }
+    if registry == "minecraft:item" {
+        let to = try s.down.ids.item(id)
+        return if (try s.up.ids.item(to)) == id { some(to) } else { none }
+    }
+    if registry == "minecraft:entity_type" {
+        let to = try s.down.ids.entity(id)
+        return if (try s.up.ids.entity(to)) == id { some(to) } else { none }
+    }
+    if registry == "minecraft:enchantment" {
+        return try s.down.ids.enchantment(id)
+    }
+    return some(id)
+}
+
+/// `tags` (configuration and play, vanilla `update_tags`): block, item, entity type and
+/// enchantment IDs mapped, leaving out entries 1.21.10 has no counterpart for; the tags of the
+/// new registries dropped; the two biome tags above added when the server doesn't send them.
+pub struct UpdateTags {}
+
+impl Handler<Store> for UpdateTags {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(MAX_LIST)
+        var body = Writer.new()
+        var kept = 0
+        for _ in 0usize..n {
+            let registry = try ctx.r.string(MAX_STRING)
+            let biomes = registry == "minecraft:worldgen/biome"
+            let tags = try ctx.r.count(MAX_LIST)
+            var list = Writer.new()
+            var written = 0
+            var music = false
+            var fog = false
+            for _ in 0usize..tags {
+                let name = try ctx.r.string(MAX_STRING)
+                music = music or name == UNDERWATER_MUSIC
+                fog = fog or name == CLOSER_WATER_FOG
+                list.string(name, MAX_STRING)
+                let count = try ctx.r.count(MAX_LIST)
+                var entries = Writer.new()
+                var left = 0
+                for _ in 0usize..count {
+                    if let t = try tag_entry(ctx.store, registry.copy(), try ctx.r.varint()) {
+                        entries.varint(t)
+                        left += 1
+                    }
+                }
+                list.varint(left)
+                list.raw(entries.into_bytes())
+                written += 1
+            }
+            if biomes and not music {
+                tag_of(mut list, UNDERWATER_MUSIC, ctx.store.underwater_music.copy())
+                written += 1
+            }
+            if biomes and not fog {
+                tag_of(mut list, CLOSER_WATER_FOG, ctx.store.closer_water_fog.copy())
+                written += 1
+            }
+            if not is_new(registry.copy()) {
+                body.string(registry, MAX_STRING)
+                body.varint(written)
+                body.raw(list.into_bytes())
+                kept += 1
+            }
+        }
+        ctx.w.varint(kept)
+        ctx.w.raw(body.into_bytes())
+    }
+}
+
+@test
+fn colours_become_ints() {
+    assert(colour(some(Tag.String(String("#c0d8ff")))) == some(12638463))
+    assert(colour(some(Tag.String(String("#000000")))) == some(0))
+    assert(colour(some(Tag.Int(5))) == some(5))
+    assert(colour(some(Tag.String(String("c0d8ff")))) == none)
+    assert(colour(none) == none)
+}
+
+fn compound(pairs: List<(str, Tag)>) -> Tag {
+    var m = LinkedMap<String, Tag>()
+    for (k, v) in pairs {
+        m.insert(String(k), v.copy())
+    }
+    return Tag.Compound(m)
+}
+
+fn text(tag: own Tag) -> String {
+    var w = Writer.new()
+    write(mut w, Form.Nameless, some(tag))
+    var r = Reader.new(w.into_bytes())
+    let back = read(mut r, Form.Nameless)!
+    return "{back}"
+}
+
+@test
+fn the_nether_gets_its_old_flags() {
+    let attributes = compound([("minecraft:gameplay/piglins_zombify", Tag.Byte(0)), ("minecraft:gameplay/water_evaporates", Tag.Byte(1)), ("minecraft:gameplay/fast_lava", Tag.Byte(1))])
+    let nether = compound([("cardinal_light", Tag.String(String("nether"))), ("has_fixed_time", Tag.Byte(1)), ("skybox", Tag.String(String("none"))), ("timelines", Tag.String(String("#minecraft:in_nether"))), ("height", Tag.Int(256)), ("attributes", attributes)])
+    let out = dimension(nether)
+    let Tag.Compound(m) = out else panic("not a compound")
+    assert(field(m, "piglin_safe") == some(Tag.Byte(1)) and field(m, "ultrawarm") == some(Tag.Byte(1)))
+    assert(field(m, "natural") == some(Tag.Byte(0)) and field(m, "has_raids") == some(Tag.Byte(0)))
+    assert(field(m, "respawn_anchor_works") == some(Tag.Byte(1)) and field(m, "bed_works") == some(Tag.Byte(0)))
+    assert(field(m, "effects") == some(Tag.String(String("minecraft:the_nether"))))
+    assert(field(m, "fixed_time") == some(Tag.Long(18000)) and field(m, "height") == some(Tag.Int(256)))
+    assert(field(m, "attributes") == none and field(m, "skybox") == none and field(m, "timelines") == none)
+}
+
+@test
+fn the_overworld_keeps_its_clouds() {
+    let attributes = compound([("minecraft:visual/cloud_height", Tag.Float(192.33)), ("minecraft:visual/sky_color", Tag.String(String("#78a7ff")))])
+    let out = dimension(compound([("timelines", Tag.String(String("#minecraft:in_overworld"))), ("attributes", attributes)]))
+    let Tag.Compound(m) = out else panic("not a compound")
+    assert(field(m, "cloud_height") == some(Tag.Int(192)) and field(m, "fixed_time") == none)
+    assert(field(m, "natural") == some(Tag.Byte(1)) and field(m, "piglin_safe") == some(Tag.Byte(0)))
+    assert(field(m, "effects") == some(Tag.String(String("minecraft:overworld"))))
+}
+
+@test
+fn a_biome_gets_its_effects_back() {
+    let music = compound([("default", compound([("max_delay", Tag.Int(24000)), ("sound", Tag.String(String("minecraft:music.nether.basalt_deltas"))), ("min_delay", Tag.Int(12000))]))])
+    let particle = compound([("probability", Tag.Float(0.5)), ("particle", compound([("type", Tag.String(String("minecraft:white_ash")))]))])
+    let sounds = compound([("loop", Tag.String(String("minecraft:ambient.basalt_deltas.loop")))])
+    let attributes = compound([("minecraft:audio/background_music", music), ("minecraft:visual/fog_color", Tag.String(String("#685f70"))), ("minecraft:audio/ambient_sounds", sounds), ("minecraft:visual/ambient_particles", Tag.List([particle]))])
+    let deltas = compound([("effects", compound([("water_color", Tag.String(String("#3f76e4")))])), ("temperature", Tag.Float(2.0)), ("attributes", attributes)])
+    let s = text(biome(String("minecraft:basalt_deltas"), deltas))
+    assert(s.contains("water_color:4159204") and s.contains("fog_color:6840176") and s.contains("sky_color:7254527"), s)
+    assert(s.contains("water_fog_color:329011") and s.contains("ambient.cave") and s.contains("ambient_sound:\"minecraft:ambient.basalt_deltas.loop\""), s)
+    assert(s.contains("white_ash") and s.contains("replace_current_music:0b") and s.contains("weight:1") and s.contains("music_volume:1.0f"), s)
+    assert(not s.contains("attributes"), s)
+    // The End's own sky; no music map means no music field, an empty one an empty list.
+    let end = text(biome(String("minecraft:the_end"), compound([("effects", compound([]))])))
+    assert(end.contains("sky_color:0") and end.contains("fog_color:10518688") and not end.contains("music:"), end)
+    let quiet = compound([("minecraft:audio/background_music", compound([]))])
+    let pale = text(biome(String("minecraft:pale_garden"), compound([("effects", compound([])), ("attributes", quiet)])))
+    assert(pale.contains("music:[]"), pale)
+}

@@ -1,0 +1,130 @@
+/// What step s773_774 remembers for one connection.
+module steps.s773_774.store
+
+import mappings.lookup.{Registry, load}
+import types.ids.{Ids, by_name}
+import types.item.{Items}
+
+/// Entity type IDs in 1.21.11 (registry report). The four new types sit among the others, so
+/// most IDs above 20 are a few higher than in 1.21.10.
+pub const BEE: i32 = 11
+pub const CAMEL_HUSK: i32 = 20
+pub const NAUTILUS: i32 = 88
+pub const PARCHED: i32 = 97
+pub const WOLF: i32 = 148
+pub const ZOMBIE_NAUTILUS: i32 = 152
+pub const PLAYER: i32 = 155
+
+/// The enchantments 1.21.11 added (registry reports, and the server's own `enchantment`
+/// registry in the 1.21.11 capture). `lunge` uses enchantment effect types 1.21.10 doesn't have
+/// (`post_piercing_attack`, `apply_impulse`, `apply_exhaustion`), so a 1.21.10 client couldn't
+/// read its entry; it isn't sent down.
+const NEW_ENCHANTMENTS: [str; 1] = ["minecraft:lunge"]
+
+/// An anger end the client was told about as a remaining time, to say "no longer angry" when the
+/// game time passes it.
+pub struct Anger {
+    pub index: u8
+    pub end: i64
+}
+
+pub struct Store {
+    /// Item stacks and particles from 1.21.11 to 1.21.10.
+    pub down: Items
+    /// Item stacks from 1.21.10 to 1.21.11, for the creative and container packets.
+    pub up: Items
+    /// Entity ID → its 1.21.11 entity type, from `spawn_entity` and, for the player, `login`.
+    pub entities: Map<i32, i32>
+    /// The game time of the last `update_time`, or none before the first.
+    pub game_time: i64?
+    /// Entity ID → the anger end its last metadata gave, while it is in the future.
+    pub anger: Map<i32, Anger>
+    /// The biomes (by ID) whose 1.21.11 attributes give them underwater music, and those with the
+    /// closer water fog, from `registry_data`, for the biome tags 1.21.10 reads.
+    pub underwater_music: List<i32>
+    pub closer_water_fog: List<i32>
+}
+
+pub fn new_store() -> Store {
+    // The mapping data is generated and checked by its own tests, so a missing table is a
+    // build fault.
+    let maps = load()
+    var down_ids = Ids.between(774, 773)!
+    down_ids.effects = maps.table(774, 773, Registry.Effect)
+    var up_ids = Ids.between(773, 774)!
+    up_ids.effects = maps.table(773, 774, Registry.Effect)
+    return Store { down: Items.new(down_ids)!, up: Items.new(up_ids)!, entities: Map<i32, i32>(), game_time: none, anger: Map<i32, Anger>(), underwater_music: [], closer_water_fog: [] }
+}
+
+/// Whether 1.21.10 gets enchantment `name`.
+pub fn sent_down(name: String) -> bool {
+    for e in NEW_ENCHANTMENTS {
+        if name == e {
+            return false
+        }
+    }
+    return true
+}
+
+impl Store {
+    /// Sets the enchantment maps both ways from the server's `enchantment` registry, in its
+    /// order.
+    pub fn enchantments(mut self, names: List<String>) {
+        var kept = List<String>()
+        for n in names {
+            if sent_down(n.copy()) {
+                kept.push(n.copy())
+            }
+        }
+        self.down.ids.enchantments = some(by_name(names, kept))
+        self.up.ids.enchantments = some(by_name(kept, names))
+    }
+}
+
+/// Whether metadata index `index` of an entity of 1.21.11 type `kind` (-1 if unknown) goes to the
+/// client. The four new types show as a fallback type (the mapping data: camel husk as a llama,
+/// nautilus and zombie nautilus as a squid, parched as a skeleton), which gets only the entries
+/// the two types share (minecraft-data `metadataKeys` of both versions): the base and living
+/// entries, `mob_flags` (15), and `baby` (16) and the horse flags (17) where the fallback has them
+/// at the same index. Every other entity has the same indexes on both sides.
+pub fn keeps(kind: i32, index: u8) -> bool {
+    let i = i32(index)
+    if kind == CAMEL_HUSK {
+        return i < 18
+    }
+    if kind == NAUTILUS or kind == ZOMBIE_NAUTILUS {
+        return i < 17
+    }
+    if kind == PARCHED {
+        return i < 16
+    }
+    return true
+}
+
+/// Whether metadata index `index` of an entity of 1.21.11 type `kind` is its anger end time
+/// (minecraft-data `metadataKeys`: the wolf's 21 and the bee's 18; in 1.21.10 the remaining anger
+/// time at the same index).
+pub fn is_anger(kind: i32, index: u8) -> bool {
+    return (kind == WOLF and index == 21u8) or (kind == BEE and index == 18u8)
+}
+
+@test
+fn new_entities_keep_only_what_their_fallback_shares() {
+    assert(keeps(CAMEL_HUSK, 17) and not keeps(CAMEL_HUSK, 18))
+    assert(keeps(NAUTILUS, 16) and not keeps(ZOMBIE_NAUTILUS, 20))
+    assert(keeps(PARCHED, 15) and not keeps(PARCHED, 16))
+    assert(keeps(WOLF, 23) and keeps(-1, 30))
+    assert(is_anger(WOLF, 21) and is_anger(BEE, 18) and not is_anger(WOLF, 18))
+}
+
+@test
+fn lunge_is_left_out_of_the_enchantment_maps() ! Error {
+    var s = new_store()
+    s.enchantments("minecraft:knockback minecraft:lunge minecraft:looting".split(" "))
+    assert((try s.down.ids.enchantment(0)) == some(0))
+    assert((try s.down.ids.enchantment(1)) == none)
+    assert((try s.down.ids.enchantment(2)) == some(1))
+    assert((try s.up.ids.enchantment(1)) == some(2))
+    // Breath of the nautilus (39) shows as water breathing (12).
+    assert((try s.down.ids.effect(39)) == 12 and (try s.down.ids.effect(5)) == 5)
+}

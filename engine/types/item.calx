@@ -1,10 +1,12 @@
-/// Item stacks and their data components, as 1.21.11 (protocol 774), 26.1 (775), 26.2 (776) and
-/// 26.3 (777) send them, copied from one adjacent protocol to the other with every registry ID in
-/// them mapped. 1.21.5 (770), 1.21.6 (771) and 1.21.7/1.21.8 (772) are handled among
-/// themselves: their component lists are equal, and so is every body but two that 1.21.6
-/// extended (`attribute_modifiers`, `equippable`; see `extended`).
+/// Item stacks and their data components, as 1.21.9 and 1.21.10 (protocol 773), 1.21.11 (774),
+/// 26.1 (775), 26.2 (776) and 26.3 (777) send them, copied from one adjacent protocol to the other
+/// with every registry ID in them mapped. 773's bodies are 774's (the 773 to 774 structural diff
+/// changes none); it lacks the eight components `NEW_AFTER_772` names. 1.21.5 (770), 1.21.6 (771)
+/// and 1.21.7/1.21.8 (772) are handled among themselves: their component lists are equal, and so
+/// is every body but two that 1.21.6 extended (`attribute_modifiers`, `equippable`; see
+/// `extended`).
 ///
-/// Before 770, between 772 and 774 and after 777 the component list and several bodies differ
+/// Before 770, between 772 and 773 and after 777 the component list and several bodies differ
 /// again; every function here fails for a protocol it doesn't know, so that a step can't use it
 /// on a form it doesn't know.
 ///
@@ -161,7 +163,9 @@ pub enum SetOf {
     Blocks
     /// Entity types: `equippable`'s allowed entities.
     Entities
-    /// A registry whose IDs are the same on both sides: damage types, mob effects.
+    /// Mob effects: `remove_effects` of a consume effect.
+    Effects
+    /// A registry whose IDs are the same on both sides: damage types.
     Same
 }
 
@@ -211,7 +215,7 @@ fn component_names(protocol: i32) -> List<String> ! Error {
         }
         return out
     }
-    if protocol != 774 and (protocol < 770 or protocol > 772) {
+    if protocol < 770 or protocol > 774 {
         fail "item components of protocol {protocol} are not handled yet"
     }
     var new = NEW_IN_775.split(" ")
@@ -539,10 +543,28 @@ impl Items {
                     try nbt(mut r, mut w)
                 }
             },
-            ENCHANTMENTS | STORED_ENCHANTMENTS | SUSPICIOUS_STEW_EFFECTS => {
+            ENCHANTMENTS | STORED_ENCHANTMENTS => {
+                // Enchantment and level; one the destination doesn't get is left out.
+                let n = try r.count(MAX_LIST)
+                var body = Writer.new()
+                var kept = 0
+                for _ in 0usize..n {
+                    let enchantment = try self.ids.enchantment(try r.varint())
+                    let level = try r.varint()
+                    if let e = enchantment {
+                        body.varint(e)
+                        body.varint(level)
+                        kept += 1
+                    }
+                }
+                w.varint(kept)
+                w.raw(body.into_bytes())
+            },
+            SUSPICIOUS_STEW_EFFECTS => {
+                // Mob effect and duration.
                 let n = try list(mut r, mut w)
                 for _ in 0usize..n {
-                    _ = try varint(mut r, mut w)
+                    w.varint(try self.ids.effect(try r.varint()))
                     _ = try varint(mut r, mut w)
                 }
             },
@@ -764,7 +786,7 @@ impl Items {
                 }
                 let n = try list(mut r, mut w)
                 for _ in 0usize..n {
-                    try potion_effect(mut r, mut w)
+                    try potion_effect(self.ids, mut r, mut w)
                 }
                 if try present(mut r, mut w) {
                     try string(mut r, mut w)
@@ -1031,6 +1053,7 @@ impl Items {
                 SetOf.Items => try self.ids.item(id),
                 SetOf.Blocks => try self.ids.block(id),
                 SetOf.Entities => try self.ids.entity(id),
+                SetOf.Effects => try self.ids.effect(id),
                 SetOf.Same => id,
             })
         }
@@ -1215,11 +1238,11 @@ impl Items {
                 0 => {
                     let effects = try list(mut r, mut w)
                     for _ in 0usize..effects {
-                        try potion_effect(mut r, mut w)
+                        try potion_effect(self.ids, mut r, mut w)
                     }
                     try r.copy_to(mut w, 4usize)
                 },
-                1 => try self.id_set(mut r, mut w, SetOf.Same),
+                1 => try self.id_set(mut r, mut w, SetOf.Effects),
                 2 => {},
                 // `teleport_randomly`: the diameter, and in 26.3 `directional_particles` (26.3
                 // jar; the supplement misses it). Going up it is false (inferred default).
@@ -1347,10 +1370,10 @@ fn nbt(r: mut Reader, w: mut Writer) ! Error {
     try copy(mut r, mut w, Form.Nameless, Form.Nameless)
 }
 
-// `MobEffectInstance.Details`: amplifier, duration, three flags, and optionally the details of a
-// hidden effect, which nest.
-fn potion_effect(r: mut Reader, w: mut Writer) ! Error {
-    _ = try varint(mut r, mut w)
+// A `MobEffectInstance`: the mob effect, then `Details`: amplifier, duration, three flags, and
+// optionally the details of a hidden effect, which nest.
+fn potion_effect(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+    w.varint(try ids.effect(try r.varint()))
     var depth = 0
     loop {
         _ = try varint(mut r, mut w)
@@ -1653,11 +1676,39 @@ fn paintings_and_songs_follow_the_maps_a_step_sets() ! Error {
 fn item_data_across_1_21_9_is_refused() {
     let items = Items.new(Ids.between(775, 774)!)!
     assert(not typed_data(772) and typed_data(773))
-    match component_names(773) {
-        ok(_) => panic("protocol 773 was accepted"),
-        err(e) => assert("{e}" == "item components of protocol 773 are not handled yet", "{e}"),
+    match component_names(769) {
+        ok(_) => panic("protocol 769 was accepted"),
+        err(e) => assert("{e}" == "item components of protocol 769 are not handled yet", "{e}"),
     }
     assert(not items.untyped()!)
+    match Items.new(Ids.between(773, 772)!)!.untyped() {
+        ok(_) => panic("item data across 1.21.9 was accepted"),
+        err(e) => assert("{e}" == "item data between protocol 773 and 772 is not handled yet", "{e}"),
+    }
+}
+
+@test
+fn components_of_1_21_11_go_down_to_1_21_10() ! Error {
+    var ids = try Ids.between(774, 773)
+    // Enchantments 0..22 of which 21 (1.21.11's lunge) is not sent down; mob effect 39 (breath
+    // of the nautilus) becomes 12 (water breathing), as the mapping data's table has it.
+    var enchantments = List<i32>()
+    for i in 0..23 {
+        enchantments.push(if i < 21 { i } else if i == 21 { -1 } else { i - 1 })
+    }
+    ids.enchantments = some(IdMap { map: enchantments, dst_len: 22usize })
+    var effects = List<i32>()
+    for i in 0..40 {
+        effects.push(if i == 39 { 12 } else { i })
+    }
+    ids.effects = some(IdMap { map: effects, dst_len: 39usize })
+    let items = try Items.new(ids)
+    // Stone: enchantments (13 → 10) lunge I and 22 II, use_effects (5) dropped.
+    assert((try run(items, "010102000d02150116020501013e4ccccd", 0)) == "010101000a011502")
+    // potion_contents (49 → 42) with one custom effect, 39 for 16 ticks.
+    assert((try run(items, "01010100310000012700100000000000", 0)) == "010101002a0000010c00100000000000")
+    // custom_name (6 → 5) and the removed damage_type (8) and swing_animation (40).
+    assert((try run(items, "01010102060800000828", 0)) == "0101010005080000")
 }
 
 @test
