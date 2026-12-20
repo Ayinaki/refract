@@ -102,7 +102,7 @@ Next, in this order:
 | s759_760 | 1.19 to 1.19.2 | | |
 | s760_761 | 1.19.2 to 1.19.3 | | |
 | s761_762 | 1.19.3 to 1.19.4 | | |
-| s762_763 | 1.19.4 to 1.20 | | |
+| s762_763 | 1.19.4 to 1.20 | schema-checked: a vanilla 1.20.1 capture translates with 55,482 of 55,482 packets valid in 1.19.4, chunks read by the dimension's section count (1.20.1 pads them); a mineflayer 1.19.4 client through the proxy on vanilla 1.20.2 (with `s763_764`) passed the bot session, not yet Calcite (`s765_766` is a stub). Signs and pots in the old form, `update_1_20` flag added | not written (only `update_sign`, `set_creative_slot` and `window_click` converted from the client) |
 | s763_764 | 1.20.1 to 1.20.2 | verified end to end against vanilla servers, not yet Calcite (`s765_766` and `s766_767` are stubs): a mineflayer 1.20.1 client through the proxy on vanilla 1.20.2, and on vanilla 1.20.4 through `s764_765` too, passed the bot session without the stages that need Calcite's console. Configuration folded into play. Schema-checked: a 1.20.2 capture translates with 34,013 of 34,013 play packets valid in 1.20.1, and a 1.20.4 capture through both steps with 25,977 of 25,977 (down only) | not written |
 | s764_765 | 1.20.2 to 1.20.4 | verified end to end against vanilla 1.20.4 (a mineflayer 1.20.2 client through the proxy, the bot session without the console stages), not yet Calcite; schema-checked: a 1.20.4 capture translates with its login, 6 configuration and 25,986 of 25,986 play packets valid in 1.20.2 (down only) | not written |
 | s765_766 | 1.20.4 to 1.20.6 | | |

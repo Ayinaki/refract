@@ -1,0 +1,510 @@
+/// Clientbound play handlers of step s762_763, going down: 1.20.1 (763) bodies rewritten for a
+/// 1.19.4 (762) client. Names are minecraft-data's; `docs/steps/notes/s762_763.md` has the facts.
+/// Both write NBT with a root name, so NBT is copied as it is apart from the block entities whose
+/// data 1.20 changed (`blocks`).
+module steps.s762_763.clientbound
+
+import nbt.tag.{Form, copy}
+import step.{Ctx, Handler}
+import steps.s762_763.blocks.{block_entity_nbt}
+import steps.s762_763.store.{Store, old_menu}
+import types.chunk.{sections_counted}
+import types.v120
+import wire.{MAX_STRING, Reader, Writer}
+
+const MAX_LIST: usize = 1048576
+
+/// `falling_block`, the same entity type in both (registry reports): its spawn data is a block
+/// state.
+const FALLING_BLOCK: i32 = 36
+
+/// `world_event` types (`LevelEvent`, both jars): 2001 (block broken) and 3008 (brushing
+/// finished) carry a block state, 1010 (a record starts) an item. 3009 (`PARTICLES_EGG_CRACK`)
+/// is new in 1.20.1, and a 1.19.4 client has no such event.
+const EVENT_BREAK: i32 = 2001
+const EVENT_BRUSHED: i32 = 3008
+const EVENT_RECORD: i32 = 1010
+const EVENT_EGG_CRACK: i32 = 3009
+
+/// The feature flag 1.19.4 keeps the 1.20 blocks and items behind (`FeatureFlags.UPDATE_1_20`,
+/// 1.19.4 jar); 1.20.1 made them vanilla and has no such flag.
+const UPDATE_1_20: str = "minecraft:update_1_20"
+const VANILLA: str = "minecraft:vanilla"
+
+/// The `stat_type` registry, the same nine in both (registry reports): `mined` counts blocks,
+/// `crafted` to `dropped` items, `killed` and `killed_by` entity types, `custom` its own.
+const STAT_MINED: i32 = 0
+const STAT_DROPPED: i32 = 5
+
+/// `respawn`: 1.20.1 appended the portal cooldown (`ClientboundRespawnPacket`, both jars).
+pub struct Respawn {}
+
+impl Handler<Store> for Respawn {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let dimension = try ctx.r.string(MAX_STRING)
+        ctx.store.enter(dimension.copy())
+        ctx.w.string(dimension, MAX_STRING)
+        ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        // Seed, game mode, previous game mode, debug, flat, data to keep.
+        try ctx.r.copy_to(mut ctx.w, 13usize)
+        try death_location(mut ctx.r, mut ctx.w)
+        _ = try ctx.r.varint()
+    }
+}
+
+/// The optional place of the player's last death: dimension and position.
+pub fn death_location(r: mut Reader, w: mut Writer) ! Error {
+    let died = try r.present()
+    w.present(died)
+    if died {
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        try r.copy_to(mut w, 8usize)
+    }
+}
+
+/// `end_combat_event` (vanilla `player_combat_end`): 1.20.1 dropped the killer's entity ID after
+/// the duration (`ClientboundPlayerCombatEndPacket`, both jars). -1 is what 1.19.4 sent for none,
+/// and the client doesn't use it.
+pub struct EndCombat {}
+
+impl Handler<Store> for EndCombat {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.i32(-1)
+    }
+}
+
+/// `death_combat_event` (vanilla `player_combat_kill`): the killer's entity ID went from between
+/// the player and the message (`ClientboundPlayerCombatKillPacket`, both jars).
+pub struct DeathCombat {}
+
+impl Handler<Store> for DeathCombat {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.i32(-1)
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `map_chunk` (vanilla `level_chunk_with_light`): block states (`types.chunk`), block entity
+/// types and data (`blocks`), and the light data's `trustEdges`, which 1.20.1 dropped
+/// (`ClientboundLightUpdatePacketData`, both jars). 1.19.4's server sent it as true for chunks.
+///
+/// A vanilla 1.20.1 server sizes the section data one byte too large for every section whose
+/// blocks are a single value (`PalettedContainer.Data.getSerializedSize` counts the VarInt of the
+/// entry count, 4096, where `write` puts the count of longs, 0; 1.20.1 jar), and pads it with
+/// zero bytes (the capture's chunks end so). Data a step makes from 1.20.2's has none. So the
+/// sections are read by the dimension's count (`Store.sections`, from `login` and `respawn`),
+/// and the padding left out.
+pub struct Chunk {}
+
+impl Handler<Store> for Chunk {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        try copy(mut ctx.r, mut ctx.w, Form.Named, Form.Named)
+        let size = try ctx.r.count(MAX_LIST * 8usize)
+        var data = Reader.new(try ctx.r.bytes(size))
+        var out = Writer.new()
+        try sections_counted(ctx.store.down, mut data, mut out, ctx.store.sections)
+        let bytes = out.into_bytes()
+        ctx.w.varint(i32.wrap(bytes.len()))
+        ctx.w.raw(bytes)
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            // Packed X and Z, Y.
+            try ctx.r.copy_to(mut ctx.w, 3usize)
+            let kind = try ctx.r.varint()
+            let old = (try ctx.store.down.block_entity(kind)) else {
+                fail "block entity type {kind} has no 1.19.4 counterpart"
+            }
+            ctx.w.varint(old)
+            try block_entity_nbt(kind, mut ctx.r, mut ctx.w)
+        }
+        ctx.w.bool(true)
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `update_light` (vanilla `light_update`): the chunk, then `trustEdges` back (as for chunks).
+pub struct UpdateLight {}
+
+impl Handler<Store> for UpdateLight {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.bool(true)
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `multi_block_change` (vanilla `section_blocks_update`): 1.20.1 dropped
+/// `suppressLightUpdates` after the section (`ClientboundSectionBlocksUpdatePacket`, both jars),
+/// which 1.19.4's server only set for blocks changed by its own light-less paths (false is what
+/// it sent for every other change). Each record's block state is mapped.
+pub struct MultiBlockChange {}
+
+impl Handler<Store> for MultiBlockChange {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        ctx.w.bool(false)
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            let record = try ctx.r.varlong()
+            let state = try ctx.store.down.state(i32.wrap(record >> 12))
+            ctx.w.varlong((i64(state) << 12) | (record & 0xFFF))
+        }
+    }
+}
+
+/// `block_change` (vanilla `block_update`): the block state.
+pub struct BlockChange {}
+
+impl Handler<Store> for BlockChange {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        ctx.w.varint(try ctx.store.down.state(try ctx.r.varint()))
+    }
+}
+
+/// `block_action` (vanilla `block_event`): the block, by block ID.
+pub struct BlockAction {}
+
+impl Handler<Store> for BlockAction {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        // Position, action, parameter.
+        try ctx.r.copy_to(mut ctx.w, 10usize)
+        ctx.w.varint(try ctx.store.down.block(try ctx.r.varint()))
+    }
+}
+
+/// `tile_entity_data` (vanilla `block_entity_data`): position, type, data (`blocks`).
+pub struct BlockEntityData {}
+
+impl Handler<Store> for BlockEntityData {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        let kind = try ctx.r.varint()
+        let old = (try ctx.store.down.block_entity(kind)) else {
+            fail "block entity type {kind} has no 1.19.4 counterpart"
+        }
+        ctx.w.varint(old)
+        try block_entity_nbt(kind, mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `open_sign_entity` (vanilla `open_sign_editor`): 1.20.1 added which side to edit
+/// (`ClientboundOpenSignEditorPacket`, both jars). 1.19.4 signs have only a front, so an editor
+/// for the back isn't opened.
+pub struct OpenSign {}
+
+impl Handler<Store> for OpenSign {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let position = try ctx.r.bytes(8usize)
+        if not (try ctx.r.bool()) {
+            return
+        }
+        var w = Writer.new()
+        w.raw(position)
+        ctx.to_client("open_sign_entity", w)
+    }
+}
+
+/// `open_window` (vanilla `open_screen`): the menu type (`store.old_menu`).
+pub struct OpenWindow {}
+
+impl Handler<Store> for OpenWindow {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.varint(old_menu(try ctx.r.varint()))
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `spawn_entity` (vanilla `add_entity`): a falling block's state.
+pub struct SpawnEntity {}
+
+impl Handler<Store> for SpawnEntity {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        try ctx.r.copy_to(mut ctx.w, 16usize)
+        let kind = try ctx.r.varint()
+        ctx.w.varint(kind)
+        // Position, pitch, yaw, head yaw.
+        try ctx.r.copy_to(mut ctx.w, 27usize)
+        let data = try ctx.r.varint()
+        ctx.w.varint(if kind == FALLING_BLOCK { try ctx.store.down.state(data) } else { data })
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `entity_metadata` (vanilla `set_entity_data`): block states, items and particles. The
+/// entries of every entity are the same in both (every `EntityDataAccessor` of both jars).
+pub struct EntityMetadata {}
+
+impl Handler<Store> for EntityMetadata {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        loop {
+            let entry = try v120.next(mut ctx.r) else break
+            ctx.w.u8(entry.index)
+            ctx.w.varint(entry.serializer)
+            try v120.value(ctx.store.down, entry.serializer, mut ctx.r, mut ctx.w)
+        }
+        ctx.w.u8(v120.END)
+    }
+}
+
+/// `world_event` (vanilla `level_event`): the block state or item of the events that carry one;
+/// the egg cracking 1.19.4 lacks is left out.
+pub struct LevelEvent {}
+
+impl Handler<Store> for LevelEvent {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let event = try ctx.r.i32()
+        if event == EVENT_EGG_CRACK {
+            return
+        }
+        var w = Writer.new()
+        w.i32(event)
+        try ctx.r.copy_to(mut w, 8usize)
+        let data = try ctx.r.i32()
+        w.i32(if event == EVENT_BREAK or event == EVENT_BRUSHED { try ctx.store.down.state(data) } else if event == EVENT_RECORD { try ctx.store.down.item(data) } else { data })
+        try ctx.r.copy_to(mut w, 1usize)
+        ctx.to_client("world_event", w)
+    }
+}
+
+/// `world_particles` (vanilla `level_particles`): the type and its data, last.
+pub struct LevelParticles {}
+
+impl Handler<Store> for LevelParticles {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.varint()
+        let to = try ctx.store.down.particle(id)
+        if not v120.particle_fits(ctx.store.down, id, to) {
+            // A fallback that needs data the source has none of: the particle is left out.
+            return
+        }
+        var w = Writer.new()
+        w.varint(to)
+        // Long distance, position, offset, speed and count.
+        try ctx.r.copy_to(mut w, 45usize)
+        try v120.particle_data(ctx.store.down, id, to, mut ctx.r, mut w)
+        ctx.to_client("world_particles", w)
+    }
+}
+
+/// `sound_effect` (vanilla `sound`) and `entity_sound_effect` (vanilla `sound_entity`): the
+/// sound event (`store.sounds_down`).
+pub struct Sound {}
+
+impl Handler<Store> for Sound {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try v120.sound(ctx.store.down, mut ctx.r, mut ctx.w)
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `window_items` (vanilla `container_set_content`).
+pub struct ContainerContent {}
+
+impl Handler<Store> for ContainerContent {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 1usize)
+        ctx.w.varint(try ctx.r.varint())
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try v120.slot(ctx.store.down, mut ctx.r, mut ctx.w)
+        }
+        try v120.slot(ctx.store.down, mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `set_slot` (vanilla `container_set_slot`).
+pub struct ContainerSetSlot {}
+
+impl Handler<Store> for ContainerSetSlot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 1usize)
+        ctx.w.varint(try ctx.r.varint())
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        try v120.slot(ctx.store.down, mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `entity_equipment` (vanilla `set_equipment`): slots whose byte has the top bit set while more
+/// follow.
+pub struct SetEquipment {}
+
+impl Handler<Store> for SetEquipment {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        loop {
+            let slot = try ctx.r.u8()
+            ctx.w.u8(slot)
+            try v120.slot(ctx.store.down, mut ctx.r, mut ctx.w)
+            if (slot & 0x80) == 0 {
+                break
+            }
+        }
+    }
+}
+
+/// `trade_list` (vanilla `merchant_offers`): the three stacks of each offer.
+pub struct MerchantOffers {}
+
+impl Handler<Store> for MerchantOffers {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            for _ in 0..3 {
+                try v120.slot(ctx.store.down, mut ctx.r, mut ctx.w)
+            }
+            // Disabled flag, uses, max uses, experience, special price, price multiplier, demand.
+            try ctx.r.copy_to(mut ctx.w, 25usize)
+        }
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `set_cooldown` (vanilla `cooldown`): the item. An item 1.19.4 lacks has its cooldown left
+/// out rather than put on the item it falls back to.
+pub struct Cooldown {}
+
+impl Handler<Store> for Cooldown {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let item = try ctx.r.varint()
+        let old = try ctx.store.down.item(item)
+        if (try ctx.store.up.item(old)) != item {
+            return
+        }
+        var w = Writer.new()
+        w.varint(old)
+        ctx.r.copy_rest_to(mut w)
+        ctx.to_client("set_cooldown", w)
+    }
+}
+
+/// `declare_recipes` (vanilla `update_recipes`): every stack (`types.v120.recipes`). The
+/// serializers 1.20.1 sends are all in 1.19.4, with the same data (registry reports;
+/// `SmithingTransformRecipe` and `SmithingTrimRecipe` serializers, both jars).
+pub struct UpdateRecipes {}
+
+impl Handler<Store> for UpdateRecipes {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try v120.recipes(ctx.store.down, mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `advancements` (vanilla `update_advancements`): each display's icon, and the
+/// `sendsTelemetryEvent` flag 1.20.1 appended to each advancement
+/// (`Advancement.Builder.serializeToNetwork`, both jars) goes.
+pub struct Advancements {}
+
+impl Handler<Store> for Advancements {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 1usize)
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            let parent = try ctx.r.present()
+            ctx.w.present(parent)
+            if parent {
+                ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            }
+            let display = try ctx.r.present()
+            ctx.w.present(display)
+            if display {
+                ctx.w.string(try ctx.r.string(262144), 262144)
+                ctx.w.string(try ctx.r.string(262144), 262144)
+                try v120.slot(ctx.store.down, mut ctx.r, mut ctx.w)
+                ctx.w.varint(try ctx.r.varint())
+                let flags = try ctx.r.i32()
+                ctx.w.i32(flags)
+                if (flags & 1) != 0 {
+                    ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                }
+                try ctx.r.copy_to(mut ctx.w, 8usize)
+            }
+            let criteria = try ctx.r.count(MAX_LIST)
+            ctx.w.varint(i32.wrap(criteria))
+            for _ in 0usize..criteria {
+                ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            }
+            let groups = try ctx.r.count(MAX_LIST)
+            ctx.w.varint(i32.wrap(groups))
+            for _ in 0usize..groups {
+                let names = try ctx.r.count(MAX_LIST)
+                ctx.w.varint(i32.wrap(names))
+                for _ in 0usize..names {
+                    ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                }
+            }
+            _ = try ctx.r.bool()
+        }
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `feature_flags` (vanilla `update_enabled_features`): with the vanilla flag, 1.19.4's
+/// `update_1_20` too, so the client has the 1.20 blocks and items the server uses (inferred: a
+/// 1.19.4 client without it hides them from its creative menu and its recipe book).
+pub struct FeatureFlags {}
+
+impl Handler<Store> for FeatureFlags {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(MAX_LIST)
+        var flags = List<String>()
+        for _ in 0usize..n {
+            flags.push(try ctx.r.string(MAX_STRING))
+        }
+        if flags.contains(String(VANILLA)) and not flags.contains(String(UPDATE_1_20)) {
+            flags.push(String(UPDATE_1_20))
+        }
+        ctx.w.varint(i32.wrap(flags.len()))
+        for f in flags {
+            ctx.w.string(f, MAX_STRING)
+        }
+    }
+}
+
+/// `statistics` (vanilla `award_stats`): blocks and items mapped; a block or item 1.19.4 lacks
+/// is left out rather than counted as its fallback.
+pub struct Statistics {}
+
+impl Handler<Store> for Statistics {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(MAX_LIST)
+        var out = Writer.new()
+        var kept = 0
+        for _ in 0usize..n {
+            let category = try ctx.r.varint()
+            let stat = try ctx.r.varint()
+            let value = try ctx.r.varint()
+            var old = stat
+            if category == STAT_MINED {
+                old = try ctx.store.down.block(stat)
+                if (try ctx.store.up.block(old)) != stat {
+                    continue
+                }
+            } else if category > STAT_MINED and category <= STAT_DROPPED {
+                old = try ctx.store.down.item(stat)
+                if (try ctx.store.up.item(old)) != stat {
+                    continue
+                }
+            }
+            out.varint(category)
+            out.varint(old)
+            out.varint(value)
+            kept += 1
+        }
+        ctx.w.varint(kept)
+        ctx.w.raw(out.into_bytes())
+    }
+}

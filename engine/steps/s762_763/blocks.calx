@@ -1,0 +1,143 @@
+/// Block entity data of step s762_763, going down: the signs and the decorated pot, whose data
+/// 1.20 changed. Every other block entity's data is copied as it is.
+module steps.s762_763.blocks
+
+import nbt.tag.{Form, copy, read, write}
+import std.nbt.{Tag}
+import steps.s762_763.names.{SHARDS_762, SHERDS_763}
+import steps.s762_763.store.{DECORATED_POT, HANGING_SIGN, SIGN}
+import wire.{Reader, Writer}
+
+/// A sign line with no text, as JSON.
+const EMPTY_LINE: str = "\"\""
+
+/// What an unpatterned side of a pot holds, and what a sherd 1.19.4 lacks becomes.
+const BRICK: str = "minecraft:brick"
+
+/// Copies the data of a block entity of type `kind` (a 1.20.1 type ID), converting the signs'
+/// and the decorated pot's.
+pub fn block_entity_nbt(kind: i32, r: mut Reader, w: mut Writer) ! Error {
+    if kind != SIGN and kind != HANGING_SIGN and kind != DECORATED_POT {
+        try copy(mut r, mut w, Form.Named, Form.Named)
+        return
+    }
+    let tag = try read(mut r, Form.Named)
+    let changed = match tag {
+        some(t) => some(if kind == DECORATED_POT { old_pot(t) } else { old_sign(t) }),
+        none => none,
+    }
+    write(mut w, Form.Named, changed)
+}
+
+/// A sign's data as 1.19.4 has it. 1.20.1 writes `front_text` and `back_text`, each
+/// `{messages, filtered_messages?, color, has_glowing_text}`, and `is_waxed`
+/// (`SignBlockEntity.saveAdditional` and `SignText.DIRECT_CODEC`, 1.20.1 jar); 1.19.4 reads the
+/// front's lines as `Text1` to `Text4`, a filtered line that differs as `FilteredText1` to
+/// `FilteredText4`, `Color` and `GlowingText` (`SignBlockEntity.load`, 1.19.4 jar). The back
+/// and the wax have nowhere to go.
+pub fn old_sign(tag: Tag) -> Tag {
+    let Tag.Compound(m) = tag else return tag.copy()
+    var out = LinkedMap<String, Tag>()
+    for (k, v) in m {
+        if k == "front_text" {
+            front_lines(v, mut out)
+        } else if k != "back_text" and k != "is_waxed" {
+            out.insert(k.copy(), v.copy())
+        }
+    }
+    return Tag.Compound(out)
+}
+
+fn front_lines(text: Tag, out: mut LinkedMap<String, Tag>) {
+    let messages = text.get(String("messages"))
+    let filtered = text.get(String("filtered_messages"))
+    for i in 0usize..4usize {
+        let line = line_of(messages, i)
+        if let f = filtered.copy() {
+            let shown = line_of(some(f), i)
+            if shown != line {
+                out.insert("FilteredText{i + 1usize}", Tag.String(shown))
+            }
+        }
+        out.insert("Text{i + 1usize}", Tag.String(line))
+    }
+    out.insert(String("Color"), text.get(String("color")) ?? Tag.String(String("black")))
+    let glowing = (text.get(String("has_glowing_text")) ?? Tag.Byte(0i8)).as_bool() ?? false
+    out.insert(String("GlowingText"), Tag.Byte(if glowing { 1i8 } else { 0i8 }))
+}
+
+fn line_of(lines: Tag?, i: usize) -> String {
+    let all = lines else return String(EMPTY_LINE)
+    let one = all.at(i) else return String(EMPTY_LINE)
+    return one.as_str() ?? String(EMPTY_LINE)
+}
+
+/// A decorated pot's data as 1.19.4 has it: 1.20.1's `sherds` is 1.19.4's `shards`
+/// (`DecoratedPotBlockEntity.Decorations.save`, 1.20.1 jar; `DecoratedPotBlockEntity.load`,
+/// 1.19.4 jar), with the four sherds 1.19.4 has under their old names and the rest as brick, the
+/// plain side (1.19.4 shows an item it doesn't know as air).
+pub fn old_pot(tag: Tag) -> Tag {
+    let Tag.Compound(m) = tag else return tag.copy()
+    var out = LinkedMap<String, Tag>()
+    for (k, v) in m {
+        if k == "sherds" {
+            var names = List<Tag>()
+            if let Tag.List(items) = v {
+                for s in items {
+                    names.push(Tag.String(old_sherd(s.as_str() ?? String(BRICK))))
+                }
+            }
+            out.insert(String("shards"), Tag.List(names))
+        } else {
+            out.insert(k.copy(), v.copy())
+        }
+    }
+    return Tag.Compound(out)
+}
+
+fn old_sherd(name: own String) -> String {
+    let sherds = SHERDS_763.split(" ")
+    if let i = sherds.position(|s| s == name) {
+        return SHARDS_762.split(" ")[i].copy()
+    }
+    if name.ends_with("_pottery_sherd") {
+        return String(BRICK)
+    }
+    return name
+}
+
+@test
+fn a_sign_keeps_its_front() {
+    var front = LinkedMap<String, Tag>()
+    front.insert(String("messages"), Tag.List([Tag.String(String("\"a\"")), Tag.String(String("\"b\"")), Tag.String(String("\"\"")), Tag.String(String("\"\""))]))
+    front.insert(String("filtered_messages"), Tag.List([Tag.String(String("\"a\"")), Tag.String(String("\"*\"")), Tag.String(String("\"\"")), Tag.String(String("\"\""))]))
+    front.insert(String("color"), Tag.String(String("red")))
+    front.insert(String("has_glowing_text"), Tag.Byte(1i8))
+    var back = LinkedMap<String, Tag>()
+    back.insert(String("color"), Tag.String(String("black")))
+    var sign = LinkedMap<String, Tag>()
+    sign.insert(String("front_text"), Tag.Compound(front))
+    sign.insert(String("back_text"), Tag.Compound(back))
+    sign.insert(String("is_waxed"), Tag.Byte(0i8))
+    let old = old_sign(Tag.Compound(sign))
+    assert(old.get(String("Text1")) == some(Tag.String(String("\"a\""))))
+    assert(old.get(String("Text2")) == some(Tag.String(String("\"b\""))))
+    assert(old.get(String("FilteredText2")) == some(Tag.String(String("\"*\""))))
+    assert(old.get(String("FilteredText1")) == none)
+    assert(old.get(String("Color")) == some(Tag.String(String("red"))))
+    assert(old.get(String("GlowingText")) == some(Tag.Byte(1i8)))
+    assert(old.get(String("back_text")) == none and old.get(String("is_waxed")) == none)
+}
+
+@test
+fn a_pot_takes_the_old_shard_names() {
+    var pot = LinkedMap<String, Tag>()
+    pot.insert(String("sherds"), Tag.List([Tag.String(String("minecraft:archer_pottery_sherd")), Tag.String(String("minecraft:brick")), Tag.String(String("minecraft:heart_pottery_sherd")), Tag.String(String("minecraft:skull_pottery_sherd"))]))
+    let old = old_pot(Tag.Compound(pot))
+    assert(old.get(String("sherds")) == none)
+    let shards = old.get(String("shards")) else panic("no shards")
+    assert(shards.at(0usize) == some(Tag.String(String("minecraft:pottery_shard_archer"))))
+    assert(shards.at(1usize) == some(Tag.String(String("minecraft:brick"))))
+    assert(shards.at(2usize) == some(Tag.String(String("minecraft:brick"))))
+    assert(shards.at(3usize) == some(Tag.String(String("minecraft:pottery_shard_skull"))))
+}

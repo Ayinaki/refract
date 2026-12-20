@@ -1,19 +1,65 @@
-/// The step between protocol 762 (1.19.4) and protocol 763 (1.20.1).
+/// Step s762_763: 1.19.4 (protocol 762) and 1.20 and 1.20.1 (protocol 763), down only: a 1.19.4
+/// client on a 1.20.1 server. `docs/steps/notes/s762_763.md` has the facts and their sources,
+/// and lists what this step doesn't handle yet.
 ///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// Both sides are in play from the login on and write NBT alike. The step gives 1.19.4 the
+/// fields 1.20 removed and takes away the ones it added, maps registry IDs (blocks, items,
+/// particles, sounds, block entity types, menus, game events), turns signs and decorated pots
+/// back into 1.19.4's data, and switches on the client's `update_1_20` feature flag, the 1.20
+/// content 1.19.4 has behind it.
 module steps.s762_763.entry
 
-import step.{Step}
+import state.{Bound, Dir, State}
+import step.{Step, Table}
+import steps.s762_763.clientbound.{Advancements, BlockAction, BlockChange, BlockEntityData, Chunk, ContainerContent, ContainerSetSlot, Cooldown, DeathCombat, EndCombat, EntityMetadata, FeatureFlags, LevelEvent, LevelParticles, MerchantOffers, MultiBlockChange, OpenSign, OpenWindow, Respawn, SetEquipment, Sound, SpawnEntity, Statistics, UpdateLight, UpdateRecipes}
+import steps.s762_763.registries.{Login, UpdateTags}
+import steps.s762_763.serverbound.{ContainerClick, SetCreativeModeSlot, UpdateSign}
+import steps.s762_763.store.{Store, new_store}
 
 pub fn step() -> Step {
-    return Step.stub(762, 763)
-}
+    var t = Table<Store>.new(762, 763)
+    let down = Dir.Down
+    let play = State.Play
+    let cb = Bound.Clientbound
+    let sb = Bound.Serverbound
 
-@test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 762 and made.hi == 763)
+    // Fields 1.20 added or removed.
+    t.rewrite<Login>(down, play, cb, "login")
+    t.rewrite<Respawn>(down, play, cb, "respawn")
+    t.rewrite<EndCombat>(down, play, cb, "end_combat_event")
+    t.rewrite<DeathCombat>(down, play, cb, "death_combat_event")
+    t.rewrite<UpdateLight>(down, play, cb, "update_light")
+    t.custom<OpenSign>(down, play, cb, "open_sign_entity")
+    t.rewrite<Advancements>(down, play, cb, "advancements")
+    t.rewrite<FeatureFlags>(down, play, cb, "feature_flags")
+
+    // Blocks and block entities.
+    t.rewrite<Chunk>(down, play, cb, "map_chunk")
+    t.rewrite<MultiBlockChange>(down, play, cb, "multi_block_change")
+    t.rewrite<BlockChange>(down, play, cb, "block_change")
+    t.rewrite<BlockAction>(down, play, cb, "block_action")
+    t.rewrite<BlockEntityData>(down, play, cb, "tile_entity_data")
+    t.custom<LevelEvent>(down, play, cb, "world_event")
+
+    // Registry IDs.
+    t.rewrite<SpawnEntity>(down, play, cb, "spawn_entity")
+    t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")
+    t.custom<LevelParticles>(down, play, cb, "world_particles")
+    t.rewrite<Sound>(down, play, cb, "sound_effect")
+    t.rewrite<Sound>(down, play, cb, "entity_sound_effect")
+    t.rewrite<OpenWindow>(down, play, cb, "open_window")
+    t.rewrite<ContainerContent>(down, play, cb, "window_items")
+    t.rewrite<ContainerSetSlot>(down, play, cb, "set_slot")
+    t.rewrite<SetEquipment>(down, play, cb, "entity_equipment")
+    t.rewrite<MerchantOffers>(down, play, cb, "trade_list")
+    t.custom<Cooldown>(down, play, cb, "set_cooldown")
+    t.rewrite<UpdateRecipes>(down, play, cb, "declare_recipes")
+    t.rewrite<Statistics>(down, play, cb, "statistics")
+    t.rewrite<UpdateTags>(down, play, cb, "tags")
+
+    // Serverbound play.
+    t.rewrite<UpdateSign>(down, play, sb, "update_sign")
+    t.rewrite<SetCreativeModeSlot>(down, play, sb, "set_creative_slot")
+    t.rewrite<ContainerClick>(down, play, sb, "window_click")
+    return t.build(new_store)
 }

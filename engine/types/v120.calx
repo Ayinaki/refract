@@ -1,7 +1,11 @@
 /// Item stacks, particles, sound events and entity metadata as 1.20 and 1.20.1 (protocol 763),
 /// 1.20.2 (764) and 1.20.3 and 1.20.4 (765) send them, copied from one adjacent protocol to the
 /// other with every registry ID in them mapped. Every function fails for a pair of protocols
-/// outside 763 to 765, so a step can't use it on a form it doesn't know.
+/// outside 761 to 765, so a step can't use it on a form it doesn't know.
+///
+/// 1.19.3 (761) and 1.19.4 (762) write all of these as 1.20.1 does (`FriendlyByteBuf`,
+/// `ParticleOptions` and `EntityDataSerializers` of the 1.19.3, 1.19.4 and 1.20.1 jars), with
+/// other particle IDs and two recipe differences (`recipes`).
 ///
 /// The forms (1.20.1, 1.20.2 and 1.20.4 jars):
 ///
@@ -33,6 +37,10 @@ pub const END: u8 = 0xFF
 // `falling_dust` and `white_smoke` before `item`... `shriek`.
 const DATA_763: [i32; 9] = [2, 3, 14, 15, 25, 31, 40, 41, 93]
 const DATA_765: [i32; 9] = [2, 3, 14, 15, 27, 33, 42, 43, 96]
+// 1.19.4 has three cherry leaves particles from 29 where 1.20.1 has one, and no `egg_crack`;
+// 1.19.3 has no cherry leaves (registry reports of 1.19.3 and 1.19.4).
+const DATA_762: [i32; 9] = [2, 3, 14, 15, 25, 33, 42, 43, 95]
+const DATA_761: [i32; 9] = [2, 3, 14, 15, 25, 30, 39, 40, 92]
 
 // The kinds of particle data, in the order of the lists above.
 const BLOCK: usize = 0
@@ -76,7 +84,7 @@ const S_VECTOR3: i32 = 26
 const S_QUATERNION: i32 = 27
 
 fn check(ids: Ids) ! Error {
-    let known = (ids.from == 765 and ids.to == 764) or (ids.from == 764 and ids.to == 765) or (ids.from == 764 and ids.to == 763) or (ids.from == 763 and ids.to == 764)
+    let known = (ids.from == 765 and ids.to == 764) or (ids.from == 764 and ids.to == 765) or (ids.from == 764 and ids.to == 763) or (ids.from == 763 and ids.to == 764) or (ids.from == 763 and ids.to == 762) or (ids.from == 762 and ids.to == 763) or (ids.from == 762 and ids.to == 761) or (ids.from == 761 and ids.to == 762)
     if not known {
         fail "the 1.20 forms are not handled from protocol {ids.from} to {ids.to}"
     }
@@ -97,7 +105,7 @@ pub fn slot(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
 
 /// Which kind of data particle type `id` of `protocol` carries, or none.
 fn data_kind(protocol: i32, id: i32) -> usize? {
-    let list = if protocol >= 765 { DATA_765 } else { DATA_763 }
+    let list = if protocol >= 765 { DATA_765 } else if protocol >= 763 { DATA_763 } else if protocol == 762 { DATA_762 } else { DATA_761 }
     for (i, v) in list.enumerate() {
         if v == id {
             return some(i)
@@ -346,7 +354,12 @@ fn recipe(ids: Ids, kind: String, r: mut Reader, w: mut Writer) ! Error {
             try ingredient(ids, mut r, mut w)
         }
         try slot(ids, mut r, mut w)
-        try r.copy_to(mut w, 1usize)
+        // Whether unlocking it shows a toast: from 1.19.4 on; 1.19.3 always shows one
+        // (`ShapedRecipe.Serializer.toNetwork`, 1.19.3 and 1.19.4 jars).
+        let notify = if ids.from >= 762 { try r.u8() } else { 1u8 }
+        if ids.to >= 762 {
+            w.u8(notify)
+        }
     } else if kind == "minecraft:crafting_shapeless" {
         w.string(try r.string(MAX_STRING), MAX_STRING)
         w.varint(try r.varint())
@@ -370,6 +383,13 @@ fn recipe(ids: Ids, kind: String, r: mut Reader, w: mut Writer) ! Error {
         try slot(ids, mut r, mut w)
     } else if kind == "minecraft:smithing_transform" {
         for _ in 0..3 {
+            try ingredient(ids, mut r, mut w)
+        }
+        try slot(ids, mut r, mut w)
+    } else if kind == "minecraft:smithing" and ids.from <= 762 {
+        // The smithing recipe before templates, gone in 1.20: base, addition, result
+        // (`LegacyUpgradeRecipe.Serializer`, 1.19.4 jar; `UpgradeRecipe.Serializer`, 1.19.3).
+        for _ in 0..2 {
             try ingredient(ids, mut r, mut w)
         }
         try slot(ids, mut r, mut w)

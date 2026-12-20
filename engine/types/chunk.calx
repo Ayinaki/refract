@@ -12,7 +12,8 @@
 /// minecraft-data's 1.21.4 chunk notes; both captures parse that way).
 /// And 1.20.4 (765) down to 1.20.2 (764) and 1.20.2 down to 1.20.1 (763): they write a section as
 /// 1.21.4 does, with the counts of longs (`LevelChunkSection.write`, `PalettedContainer.write`
-/// with `writeLongArray`, 1.20.1, 1.20.2 and 1.20.4 jars).
+/// with `writeLongArray`, 1.20.1, 1.20.2 and 1.20.4 jars). So do 1.19.4 (762) and 1.19.3 (761),
+/// going down from 763 to 762 and from 762 to 761 (the same methods, 1.19.3 and 1.19.4 jars).
 ///
 /// A section (`LevelChunkSection.write`, both jars) is:
 ///
@@ -81,7 +82,7 @@ fn walk(ids: Ids, r: mut Reader, w: mut Writer, marked: List<bool>, count: i32) 
         (true, true)
     } else if ids.from == 775 and ids.to == 774 {
         (true, false)
-    } else if (ids.from == 771 and ids.to == 770) or (ids.from == 773 and ids.to == 772) or (ids.from == 770 and ids.to == 769) or (ids.from == 769 and ids.to == 768) or (ids.from == 768 and ids.to == 767) or (ids.from == 765 and ids.to == 764) or (ids.from == 764 and ids.to == 763) {
+    } else if (ids.from == 771 and ids.to == 770) or (ids.from == 773 and ids.to == 772) or (ids.from == 770 and ids.to == 769) or (ids.from == 769 and ids.to == 768) or (ids.from == 768 and ids.to == 767) or (ids.from == 765 and ids.to == 764) or (ids.from == 764 and ids.to == 763) or (ids.from == 763 and ids.to == 762) or (ids.from == 762 and ids.to == 761) {
         (false, false)
     } else {
         // Going up needs the fluid count of each section, which means knowing which block

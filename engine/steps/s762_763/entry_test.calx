@@ -1,0 +1,480 @@
+/// Step s762_763 tested through the engine: its table, and its handlers on bodies in the form a
+/// 1.20.1 server sends them and a 1.19.4 client expects (`docs/steps/notes/s762_763.md`). IDs are
+/// from the registry and block reports of both jars.
+module steps.s762_763.entry_test
+
+import gen.packets.{packet_names}
+import nbt.tag.{Form, write}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import std.nbt.{Tag}
+import step.{Step, expect_complete}
+import steps.s762_763.entry.{step}
+import wire.{MAX_STRING, Writer, from_hex, to_hex}
+
+@test
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
+}
+
+@test
+fn joins_its_two_protocols() {
+    let made = step()
+    assert(made.lo == 762 and made.hi == 763)
+}
+
+fn only_this_step(lo: i32, hi: i32) -> Step? {
+    if lo == 762 and hi == 763 {
+        return some(step())
+    }
+    return none
+}
+
+fn translator() -> Translator {
+    var atlas = Atlas.new([762, 763], packet_names, only_this_step)
+    var t = match Translator.new(mut atlas, 762, 763, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(State.Play)
+    return t
+}
+
+fn id_of(protocol: i32, bound: Bound, name: str) -> i32 {
+    for (i, n) in packet_names(protocol, State.Play, bound).enumerate() {
+        if n == name {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no {name}")
+}
+
+// Sends the server's packet `name`; returns what goes out, as "c id:hex" for the client.
+fn down(t: mut Translator, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    match t.clientbound(id_of(763, Bound.Clientbound, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return ["c {id}:{hex}"],
+        Routed.Translated => {},
+    }
+    return sent(name, out)
+}
+
+// Sends the client's packet `name`; returns what goes out, as "s id:hex" for the server.
+fn up(t: mut Translator, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    match t.serverbound(id_of(762, Bound.Serverbound, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return ["s {id}:{hex}"],
+        Routed.Translated => {},
+    }
+    return sent(name, out)
+}
+
+fn sent(name: str, out: Output) -> List<String> {
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var all = List<String>()
+    for p in out.to_client {
+        all.push("c {p.id}:{to_hex(out.body(p))}")
+    }
+    for p in out.to_server {
+        all.push("s {p.id}:{to_hex(out.body(p))}")
+    }
+    return all
+}
+
+// The packet `name` as the 1.19.4 client gets it.
+fn cb(name: str, w: own Writer) -> String {
+    return "c {id_of(762, Bound.Clientbound, name)}:{to_hex(w.into_bytes())}"
+}
+
+fn sb(name: str, w: own Writer) -> String {
+    return "s {id_of(763, Bound.Serverbound, name)}:{to_hex(w.into_bytes())}"
+}
+
+fn hex_of(w: own Writer) -> String {
+    return to_hex(w.into_bytes())
+}
+
+fn zeros(n: i32) -> String {
+    var s = String("")
+    for _ in 0..n {
+        s.push_str("00")
+    }
+    return s
+}
+
+const OVERWORLD: str = "136d696e6563726166743a6f766572776f726c64"
+const SEED: str = "96460dec9a923d24"
+
+// Block states (block reports): `cherry_log[axis=y]` is 146 in 1.20.1 and 142 in 1.19.4;
+// `sniffer_egg[hatch=0]` (12659) is new and falls back to air.
+const CHERRY_LOG_763: i32 = 146
+const CHERRY_LOG_762: i32 = 142
+const SNIFFER_EGG_763: i32 = 12659
+
+fn compound(entries: own List<(String, Tag)>) -> Tag {
+    var m = LinkedMap<String, Tag>()
+    for (k, v) in entries {
+        m.insert(k.copy(), v.copy())
+    }
+    return Tag.Compound(m)
+}
+
+fn st(text: str) -> Tag {
+    return Tag.String(String(text))
+}
+
+fn nbt(w: mut Writer, tag: own Tag) {
+    write(mut w, Form.Named, some(tag))
+}
+
+fn pattern(name: str, id: i32, template: str) -> Tag {
+    return compound([(String("name"), st(name)), (String("id"), Tag.Int(id)), (String("element"), compound([(String("template_item"), st(template))]))])
+}
+
+fn codec(patterns: own List<Tag>) -> Tag {
+    let reg = compound([(String("type"), st("minecraft:trim_pattern")), (String("value"), Tag.List(patterns))])
+    return compound([(String("minecraft:trim_pattern"), reg)])
+}
+
+@test
+fn the_login_loses_new_trim_patterns_and_the_portal_cooldown() {
+    var t = translator()
+    let host = pattern("minecraft:host", 0, "minecraft:host_armor_trim_smithing_template")
+    let coast = pattern("minecraft:coast", 1, "minecraft:coast_armor_trim_smithing_template")
+    let coast_old = pattern("minecraft:coast", 0, "minecraft:coast_armor_trim_smithing_template")
+    // Entity 143, survival, no previous mode, the overworld, view and simulation distance 3, no
+    // death location; 1.20.1 adds a portal cooldown of 0.
+    let head = "0000008f0000ff01{OVERWORLD}"
+    let tail = "{OVERWORLD}{OVERWORLD}{SEED}0203030001000000"
+    var a = Writer.new()
+    nbt(mut a, codec([host, coast]))
+    var b = Writer.new()
+    nbt(mut b, codec([coast_old]))
+    let got = down(mut t, "login", "{head}{hex_of(a)}{tail}00")
+    assert(got == ["c {id_of(762, Bound.Clientbound, "login")}:{head}{hex_of(b)}{tail}"], "{got}")
+}
+
+@test
+fn removed_and_added_fields_take_their_1_19_4_form() {
+    var t = translator()
+    // A respawn with no death location: the portal cooldown goes.
+    let head = "{OVERWORLD}{OVERWORLD}{SEED}00ff000000"
+    let respawn = down(mut t, "respawn", "{head}0005")
+    assert(respawn == ["c {id_of(762, Bound.Clientbound, "respawn")}:{head}00"], "{respawn}")
+    // The killer's entity ID comes back as -1: after the duration (5), and between the player
+    // (5) and the message ("x").
+    let end = down(mut t, "end_combat_event", String("05"))
+    assert(end == ["c {id_of(762, Bound.Clientbound, "end_combat_event")}:05ffffffff"], "{end}")
+    let death = down(mut t, "death_combat_event", String("0503227822"))
+    assert(death == ["c {id_of(762, Bound.Clientbound, "death_combat_event")}:05ffffffff03227822"], "{death}")
+    // Light for chunk (1, 2) with no sections: `trustEdges` (true) comes back.
+    let light = down(mut t, "update_light", String("0102000000000000"))
+    assert(light == ["c {id_of(762, Bound.Clientbound, "update_light")}:010201000000000000"], "{light}")
+    // Reset, one advancement "x" with no parent or display, criteria a and b, requirements
+    // [[a, b], [a]], sending telemetry; nothing removed, no progress. The telemetry flag goes.
+    let advancements = down(mut t, "advancements", String("0001017800000201610162020201610162010161010000"))
+    assert(advancements == ["c {id_of(762, Bound.Clientbound, "advancements")}:00010178000002016101620202016101620101610000"], "{advancements}")
+}
+
+@test
+fn signs_open_only_at_the_front() {
+    var t = translator()
+    let at = zeros(8)
+    assert(down(mut t, "open_sign_entity", "{at}00").len() == 0usize)
+    let front = down(mut t, "open_sign_entity", "{at}01")
+    assert(front == ["c {id_of(762, Bound.Clientbound, "open_sign_entity")}:{at}"], "{front}")
+    // The client's lines are the front's.
+    let lines = up(mut t, "update_sign", "{at}00000000")
+    var w = Writer.new()
+    w.raw(from_hex(at))
+    w.bool(true)
+    w.raw(from_hex("00000000"))
+    assert(lines == [sb("update_sign", w)], "{lines}")
+}
+
+@test
+fn blocks_take_their_1_19_4_states() {
+    var t = translator()
+    var a = Writer.new()
+    a.raw(from_hex(zeros(8)))
+    a.varint(CHERRY_LOG_763)
+    var b = Writer.new()
+    b.raw(from_hex(zeros(8)))
+    b.varint(CHERRY_LOG_762)
+    assert(down(mut t, "block_change", hex_of(a)) == [cb("block_change", b)])
+    // A sniffer egg is air.
+    var egg = Writer.new()
+    egg.raw(from_hex(zeros(8)))
+    egg.varint(SNIFFER_EGG_763)
+    var air = Writer.new()
+    air.raw(from_hex(zeros(8)))
+    air.varint(0)
+    assert(down(mut t, "block_change", hex_of(egg)) == [cb("block_change", air)])
+    // A section update gains `suppressLightUpdates` (false) after the section; a cherry log at
+    // index 5.
+    var c = Writer.new()
+    c.raw(from_hex(zeros(8)))
+    c.varint(1)
+    c.varlong((i64(CHERRY_LOG_763) << 12) | 5)
+    var d = Writer.new()
+    d.raw(from_hex(zeros(8)))
+    d.bool(false)
+    d.varint(1)
+    d.varlong((i64(CHERRY_LOG_762) << 12) | 5)
+    assert(down(mut t, "multi_block_change", hex_of(c)) == [cb("multi_block_change", d)])
+    // A chest (block 177, 1.19.4's 176) opening: action 1, one viewer.
+    let action = down(mut t, "block_action", "{zeros(8)}0101b101")
+    assert(action == ["c {id_of(762, Bound.Clientbound, "block_action")}:{zeros(8)}0101b001"], "{action}")
+    // A cherry log broken (2001), and a record (1010) of `music_disc_cat`: item 1123, 1118 in
+    // 1.19.4. A cracking sniffer egg (3009) isn't sent.
+    var broken = Writer.new()
+    broken.i32(2001)
+    broken.raw(from_hex(zeros(8)))
+    broken.i32(CHERRY_LOG_763)
+    broken.bool(false)
+    var broken_old = Writer.new()
+    broken_old.i32(2001)
+    broken_old.raw(from_hex(zeros(8)))
+    broken_old.i32(CHERRY_LOG_762)
+    broken_old.bool(false)
+    assert(down(mut t, "world_event", hex_of(broken)) == [cb("world_event", broken_old)])
+    let record = down(mut t, "world_event", "000003f2{zeros(8)}0000046300")
+    assert(record == ["c {id_of(762, Bound.Clientbound, "world_event")}:000003f2{zeros(8)}0000045e00"], "{record}")
+    assert(down(mut t, "world_event", "00000bc1{zeros(8)}0000000000").len() == 0usize)
+}
+
+// A chunk at (0, 0) with one section of `state` everywhere in biome 0, one block entity at its
+// corner of type `kind` with data `data`, and no light.
+fn chunk(state: i32, kind: i32, data: own Tag, trust: bool) -> Writer {
+    var w = Writer.new()
+    w.raw(from_hex(zeros(8)))
+    nbt(mut w, compound([]))
+    var section = Writer.new()
+    section.i16(4096)
+    section.u8(0)
+    section.varint(state)
+    section.varint(0)
+    section.u8(0)
+    section.varint(0)
+    section.varint(0)
+    let bytes = section.into_bytes()
+    w.varint(i32.wrap(bytes.len()))
+    w.raw(bytes)
+    w.varint(1)
+    w.raw(from_hex("000000"))
+    w.varint(kind)
+    nbt(mut w, data)
+    if trust {
+        w.bool(true)
+    }
+    w.raw(from_hex("000000000000"))
+    return w
+}
+
+fn sign(texts: own List<Tag>) -> Tag {
+    let front = compound([(String("messages"), Tag.List(texts)), (String("color"), st("black")), (String("has_glowing_text"), Tag.Byte(0i8))])
+    let back = compound([(String("messages"), Tag.List([st("\"b\""), st("\"\""), st("\"\""), st("\"\"")])), (String("color"), st("black")), (String("has_glowing_text"), Tag.Byte(0i8))])
+    return compound([(String("is_waxed"), Tag.Byte(0i8)), (String("front_text"), front), (String("back_text"), back)])
+}
+
+fn old_sign(texts: own List<String>) -> Tag {
+    var all = List<(String, Tag)>()
+    for (i, line) in texts.enumerate() {
+        all.push(("Text{i + 1usize}", Tag.String(line.copy())))
+    }
+    all.push((String("Color"), st("black")))
+    all.push((String("GlowingText"), Tag.Byte(0i8)))
+    return compound(all)
+}
+
+@test
+fn chunks_map_states_and_block_entities() {
+    var t = translator()
+    // An oak sign (type 7 in both) reading "a" on the front and "b" on the back.
+    let lines: List<Tag> = [st("\"a\""), st("\"\""), st("\"\""), st("\"\"")]
+    let old_lines: List<String> = [String("\"a\""), String("\"\""), String("\"\""), String("\"\"")]
+    let got = down(mut t, "map_chunk", hex_of(chunk(CHERRY_LOG_763, 7, sign(lines), false)))
+    assert(got == [cb("map_chunk", chunk(CHERRY_LOG_762, 7, old_sign(old_lines), true))], "{got}")
+    // A calibrated sculk sensor (35) is a daylight detector (16) to 1.19.4; a decorated pot (40)
+    // is 39 and keeps its other data.
+    let sensor = compound([(String("last_vibration_frequency"), Tag.Int(0))])
+    let sensed = down(mut t, "map_chunk", hex_of(chunk(1, 35, sensor.copy(), false)))
+    assert(sensed == [cb("map_chunk", chunk(1, 16, sensor, true))], "{sensed}")
+    let pot = compound([(String("sherds"), Tag.List([st("minecraft:brick"), st("minecraft:prize_pottery_sherd"), st("minecraft:snort_pottery_sherd"), st("minecraft:brick")]))])
+    let old_pot = compound([(String("shards"), Tag.List([st("minecraft:brick"), st("minecraft:pottery_shard_prize"), st("minecraft:brick"), st("minecraft:brick")]))])
+    let potted = down(mut t, "map_chunk", hex_of(chunk(1, 40, pot, false)))
+    assert(potted == [cb("map_chunk", chunk(1, 39, old_pot, true))], "{potted}")
+}
+
+@test
+fn a_sign_update_takes_the_old_lines() {
+    var t = translator()
+    var a = Writer.new()
+    a.raw(from_hex(zeros(8)))
+    a.varint(7)
+    nbt(mut a, sign([st("\"x\""), st("\"\""), st("\"\""), st("\"y\"")]))
+    var b = Writer.new()
+    b.raw(from_hex(zeros(8)))
+    b.varint(7)
+    nbt(mut b, old_sign([String("\"x\""), String("\"\""), String("\"\""), String("\"y\"")]))
+    assert(down(mut t, "tile_entity_data", hex_of(a)) == [cb("tile_entity_data", b)])
+}
+
+@test
+fn registry_ids_take_their_1_19_4_values() {
+    var t = translator()
+    // The smithing table's menu (20) is 1.19.4's smithing with a template slot (21); window 1,
+    // title "x".
+    let menu = down(mut t, "open_window", String("011403227822"))
+    assert(menu == ["c {id_of(762, Bound.Clientbound, "open_window")}:011503227822"], "{menu}")
+    // `item.spyglass.use`: 1258 in 1.20.1, 1239 in 1.19.4, sent plus one; a new sound,
+    // `block.sniffer_egg.crack` (1239), plays as `entity.turtle.egg_crack` (1293).
+    let tail = "00{zeros(12)}3f8000003f800000{zeros(8)}"
+    let sound = down(mut t, "sound_effect", "eb09{tail}")
+    assert(sound == ["c {id_of(762, Bound.Clientbound, "sound_effect")}:d809{tail}"], "{sound}")
+    let egg = down(mut t, "sound_effect", "d809{tail}")
+    assert(egg == ["c {id_of(762, Bound.Clientbound, "sound_effect")}:8e0a{tail}"], "{egg}")
+    // Ender pearl cooldown: item 952, 948 in 1.19.4; a sniffer egg's (566) isn't sent.
+    let pearl = down(mut t, "set_cooldown", String("b80714"))
+    assert(pearl == ["c {id_of(762, Bound.Clientbound, "set_cooldown")}:b40714"], "{pearl}")
+    assert(down(mut t, "set_cooldown", String("b60414")).len() == 0usize)
+    // A falling cherry log (entity type 36, data its state).
+    var fall = Writer.new()
+    fall.varint(5)
+    fall.raw(from_hex(zeros(16)))
+    fall.varint(36)
+    fall.raw(from_hex(zeros(27)))
+    fall.varint(CHERRY_LOG_763)
+    fall.raw(from_hex(zeros(6)))
+    var fall_old = Writer.new()
+    fall_old.varint(5)
+    fall_old.raw(from_hex(zeros(16)))
+    fall_old.varint(36)
+    fall_old.raw(from_hex(zeros(27)))
+    fall_old.varint(CHERRY_LOG_762)
+    fall_old.raw(from_hex(zeros(6)))
+    assert(down(mut t, "spawn_entity", hex_of(fall)) == [cb("spawn_entity", fall_old)])
+    // A block display's state (entry 23, serializer 14).
+    var meta = Writer.new()
+    meta.varint(5)
+    meta.u8(23)
+    meta.varint(14)
+    meta.varint(CHERRY_LOG_763)
+    meta.u8(0xFF)
+    var meta_old = Writer.new()
+    meta_old.varint(5)
+    meta_old.u8(23)
+    meta_old.varint(14)
+    meta_old.varint(CHERRY_LOG_762)
+    meta_old.u8(0xFF)
+    assert(down(mut t, "entity_metadata", hex_of(meta)) == [cb("entity_metadata", meta_old)])
+    // A slot of one diamond sword (797, 793 in 1.19.4) in window 0, state 1, slot 36.
+    let slot = down(mut t, "set_slot", String("00010024019d060100"))
+    assert(slot == ["c {id_of(762, Bound.Clientbound, "set_slot")}:000100240199060100"], "{slot}")
+}
+
+@test
+fn feature_flags_switch_on_update_1_20() {
+    var t = translator()
+    var a = Writer.new()
+    a.varint(1)
+    a.string(String("minecraft:vanilla"), MAX_STRING)
+    var b = Writer.new()
+    b.varint(2)
+    b.string(String("minecraft:vanilla"), MAX_STRING)
+    b.string(String("minecraft:update_1_20"), MAX_STRING)
+    assert(down(mut t, "feature_flags", hex_of(a)) == [cb("feature_flags", b)])
+}
+
+@test
+fn tags_and_statistics_leave_out_what_1_19_4_lacks() {
+    var t = translator()
+    var a = Writer.new()
+    a.varint(2)
+    a.string(String("minecraft:block"), MAX_STRING)
+    a.varint(1)
+    a.string(String("minecraft:x"), MAX_STRING)
+    // Chest (177), sniffer egg (682), note block (102).
+    a.varint(3)
+    a.varint(177)
+    a.varint(682)
+    a.varint(102)
+    a.string(String("minecraft:game_event"), MAX_STRING)
+    a.varint(1)
+    a.string(String("minecraft:vibrations"), MAX_STRING)
+    // drink (11, 1.19.4's 12) and resonate_1 (45, new).
+    a.varint(2)
+    a.varint(11)
+    a.varint(45)
+    var b = Writer.new()
+    b.varint(2)
+    b.string(String("minecraft:block"), MAX_STRING)
+    b.varint(1)
+    b.string(String("minecraft:x"), MAX_STRING)
+    b.varint(2)
+    b.varint(176)
+    b.varint(101)
+    b.string(String("minecraft:game_event"), MAX_STRING)
+    b.varint(1)
+    b.string(String("minecraft:vibrations"), MAX_STRING)
+    b.varint(1)
+    b.varint(12)
+    assert(down(mut t, "tags", hex_of(a)) == [cb("tags", b)])
+    // Sniffer eggs mined (block 682) go; diamond swords crafted (item 797) are 793.
+    var c = Writer.new()
+    c.varint(2)
+    for (category, stat, value) in [(0, 682, 3), (1, 797, 4)] {
+        c.varint(category)
+        c.varint(stat)
+        c.varint(value)
+    }
+    var d = Writer.new()
+    d.varint(1)
+    d.varint(1)
+    d.varint(793)
+    d.varint(4)
+    assert(down(mut t, "statistics", hex_of(c)) == [cb("statistics", d)])
+}
+
+@test
+fn stacks_the_client_sends_take_1_20_1_ids() {
+    var t = translator()
+    // `pottery_shard_archer` (1224) is 1.20.1's `archer_pottery_sherd` (1236), in slot 36.
+    let creative = up(mut t, "set_creative_slot", String("002401c8090100"))
+    assert(creative == ["s {id_of(763, Bound.Serverbound, "set_creative_slot")}:002401d4090100"], "{creative}")
+}
+
+// A chunk at (0, 0) of `n` sections of air in biome 0, then `pad` zero bytes, with no block
+// entities and no light.
+fn padded_chunk(n: i32, pad: i32, trust: bool) -> Writer {
+    var w = Writer.new()
+    w.raw(from_hex(zeros(8)))
+    nbt(mut w, compound([]))
+    w.varint(n * 8 + pad)
+    w.raw(from_hex(zeros(n * 8 + pad)))
+    w.varint(0)
+    if trust {
+        w.bool(true)
+    }
+    w.raw(from_hex("000000000000"))
+    return w
+}
+
+@test
+fn chunks_lose_the_padding_of_a_1_20_1_server() {
+    var t = translator()
+    // A world 32 blocks high: two sections. Each single-valued section is padded with a byte.
+    let dimension = compound([(String("name"), st("minecraft:overworld")), (String("id"), Tag.Int(0)), (String("element"), compound([(String("min_y"), Tag.Int(0)), (String("height"), Tag.Int(32))]))])
+    let types = compound([(String("type"), st("minecraft:dimension_type")), (String("value"), Tag.List([dimension]))])
+    var a = Writer.new()
+    nbt(mut a, compound([(String("minecraft:dimension_type"), types)]))
+    let login = down(mut t, "login", "0000008f0000ff01{OVERWORLD}{hex_of(a)}{OVERWORLD}{OVERWORLD}{SEED}020303000100000000")
+    assert(login.len() == 1usize, "{login}")
+    let got = down(mut t, "map_chunk", hex_of(padded_chunk(2, 2, false)))
+    assert(got == [cb("map_chunk", padded_chunk(2, 0, true))], "{got}")
+    // Two sections of air in biome 0 and no padding, as a step from 1.20.2 writes them: the same.
+    let unpadded = down(mut t, "map_chunk", hex_of(padded_chunk(2, 0, false)))
+    assert(unpadded == [cb("map_chunk", padded_chunk(2, 0, true))], "{unpadded}")
+}
