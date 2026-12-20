@@ -44,9 +44,9 @@ breaks. Then review, performance work and the first release.
 At most four tasks run at a time. When one finishes, its result is checked and the next task in
 this list starts. A task waits if what it depends on has not merged.
 
-Running now: step `s756_757`; step `s754_755`; steps `s736_751`, `s735_736` and `s578_735`; and
-the Calcite plugin API pull requests (item 1 below). The chain is whole from 26.4.1 down to 1.18,
-and every client version from 1.18 up passes the end-to-end session.
+Running now: step `s754_755`; steps `s736_751` and `s578_735`; steps `s575_578`, `s573_575` and
+`s498_573`; and the Calcite plugin API pull requests (item 1 below). The chain is whole from
+26.4.1 down to 1.17, and every client version from 1.17 up passes the end-to-end session.
 
 Next, in this order:
 
