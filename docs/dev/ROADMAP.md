@@ -118,7 +118,7 @@ Next, in this order:
 | s772_773 | 1.21.8 to 1.21.10 | | |
 | s773_774 | 1.21.10 to 1.21.11 | | |
 | s774_775 | 1.21.11 to 26.1 | schema-checked (#24): a 26.1 capture translates with 42,880 of 42,880 play packets valid | not needed |
-| s775_776 | 26.1 to 26.2 | in progress | not needed |
+| s775_776 | 26.1 to 26.2 | schema-checked: a 26.2 capture translates with 49,457 of 49,468 play packets valid (the other 11 fail minecraft-data 26.1 in vanilla 26.1 bytes too) | not needed |
 | s776_777 | 26.2 to 26.3 | in progress | not needed |
 | s777_778 | 26.3 to 26.4 | in progress | |
 | s778_779 | 26.4 to 26.4.1 | in progress | in progress |

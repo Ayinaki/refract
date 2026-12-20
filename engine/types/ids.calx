@@ -19,6 +19,14 @@ pub struct Ids {
     pub items: IdMap
     pub particles: IdMap
     pub sounds: IdMap
+    pub entities: IdMap
+    /// Attribute IDs (`update_attributes`, the `attribute_modifiers` component), where they
+    /// changed. The mapping data has no attribute table, so a step whose attributes moved sets
+    /// this itself: -1 for an attribute the destination doesn't have. None means unchanged.
+    pub attributes: IdMap?
+    /// Block entity type IDs (chunk data, `block_entity_data`), the same way: the mapping data
+    /// has no table, -1 means the destination has no such type, and none means unchanged.
+    pub block_entities: IdMap?
 }
 
 impl Ids {
@@ -41,7 +49,10 @@ impl Ids {
         let sounds = maps.table(from, to, Registry.Sound) else {
             fail "no sound map from {from} to {to}"
         }
-        return Ids { from: from, to: to, states: states, blocks: blocks, items: items, particles: particles, sounds: sounds }
+        let entities = maps.table(from, to, Registry.EntityType) else {
+            fail "no entity type map from {from} to {to}"
+        }
+        return Ids { from: from, to: to, states: states, blocks: blocks, items: items, particles: particles, sounds: sounds, entities: entities, attributes: none, block_entities: none }
     }
 
     /// Whether the maps go from the newer protocol to the older one.
@@ -83,6 +94,50 @@ impl Ids {
         }
         return v
     }
+
+    pub fn entity(self, id: i32) -> i32 ! Error {
+        let v = self.entities.get(id) else {
+            fail "entity type {id} doesn't exist in protocol {self.from}"
+        }
+        return v
+    }
+
+    /// Attribute `id` in the destination, or none if the destination doesn't have it.
+    pub fn attribute(self, id: i32) -> i32? ! Error {
+        return try optional_map(self.attributes, id, "attribute", self.from)
+    }
+
+    /// Block entity type `id` in the destination, or none if the destination doesn't have it.
+    pub fn block_entity(self, id: i32) -> i32? ! Error {
+        return try optional_map(self.block_entities, id, "block entity type", self.from)
+    }
+}
+
+/// Builds a map between two lists of registry names: each name of `from` goes to its index in
+/// `to`, or -1. For the registries the mapping data has no table for.
+pub fn by_name(from: List<String>, to: List<String>) -> IdMap {
+    var map = List<i32>()
+    for name in from {
+        map.push(match to.position(|n| n == name) {
+            some(i) => i32.wrap(i),
+            none => -1,
+        })
+    }
+    return IdMap { map: map, dst_len: to.len() }
+}
+
+fn optional_map(map: IdMap?, id: i32, what: str, protocol: i32) -> i32? ! Error {
+    if id < 0 {
+        fail "{what} {id} doesn't exist in protocol {protocol}"
+    }
+    let m = map else return some(id)
+    let v = m.get(id) else {
+        fail "{what} {id} doesn't exist in protocol {protocol}"
+    }
+    if v < 0 {
+        return none
+    }
+    return some(v)
 }
 
 @test
@@ -95,8 +150,22 @@ fn the_maps_between_1_21_11_and_26_1_load_both_ways() ! Error {
     let up = try Ids.between(774, 775)
     assert(not up.down())
     assert((try up.item(230)) == 231)
+    // Entity types are the same in both.
+    assert((try down.entity(100)) == 100)
+    assert((try down.attribute(7)) == some(7) and (try down.block_entity(3)) == some(3))
     match down.item(-1) {
         ok(_) => panic("a negative item ID was mapped"),
         err(e) => assert("{e}" == "item -1 doesn't exist in protocol 775", "{e}"),
+    }
+}
+
+@test
+fn a_map_by_name_leaves_out_what_the_destination_lacks() ! Error {
+    var ids = try Ids.between(776, 775)
+    ids.attributes = some(by_name("a b c".split(" "), "b c".split(" ")))
+    assert((try ids.attribute(0)) == none and (try ids.attribute(2)) == some(1))
+    match ids.attribute(3) {
+        ok(_) => panic("attribute 3 was mapped"),
+        err(e) => assert("{e}" == "attribute 3 doesn't exist in protocol 776", "{e}"),
     }
 }

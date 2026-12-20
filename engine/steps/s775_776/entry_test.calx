@@ -1,0 +1,269 @@
+/// Step s775_776 tested through the engine: its table, and its handlers on 26.2 bytes. The
+/// real 26.2 capture's run through this step is in `docs/steps/notes/s775_776.md`.
+module steps.s775_776.entry_test
+
+import gen.packets.{packet_names}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import step.{Step, expect_complete}
+import steps.s775_776.entry.{step}
+import wire.{Writer, from_hex, to_hex}
+
+@test
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
+}
+
+fn only_this_step(lo: i32, hi: i32) -> Step? {
+    if lo == 775 and hi == 776 {
+        return some(step())
+    }
+    return none
+}
+
+fn translator(state: State) -> Translator {
+    var atlas = Atlas.new([775, 776], packet_names, only_this_step)
+    var t = match Translator.new(mut atlas, 775, 776, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(state)
+    return t
+}
+
+fn id_of(protocol: i32, state: State, bound: Bound, name: str) -> i32 {
+    for (i, n) in packet_names(protocol, state, bound).enumerate() {
+        if n == name {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no {name}")
+}
+
+// Sends the server's packet `name` and returns what the client gets, as "id:hex" per packet.
+fn down(t: mut Translator, state: State, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    match t.clientbound(id_of(776, state, Bound.Clientbound, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return ["{id}:{hex}"],
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var sent = List<String>()
+    for p in out.to_client {
+        sent.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return sent
+}
+
+// Sends the client's packet `name` and returns what the server gets.
+fn up(t: mut Translator, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    match t.serverbound(id_of(775, State.Play, Bound.Serverbound, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return ["{id}:{hex}"],
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var sent = List<String>()
+    for p in out.to_server {
+        sent.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return sent
+}
+
+fn cb(name: str) -> i32 {
+    return id_of(775, State.Play, Bound.Clientbound, name)
+}
+
+fn sb(name: str) -> i32 {
+    return id_of(776, State.Play, Bound.Serverbound, name)
+}
+
+fn zeros(w: mut Writer, n: i32) {
+    for _ in 0..n {
+        w.u8(0)
+    }
+}
+
+@test
+fn login_finished_loses_its_session_id() {
+    var t = translator(State.Login)
+    // UUID 0…01, name "a", no properties, session UUID 0…02.
+    let with_session = down(mut t, State.Login, "success", String("0000000000000000000000000000000101610000000000000000000000000000000002"))
+    let lo = id_of(775, State.Login, Bound.Clientbound, "success")
+    assert(with_session == ["{lo}:00000000000000000000000000000001016100"], "{with_session}")
+}
+
+@test
+fn login_loses_online_mode() {
+    var t = translator(State.Play)
+    // Entity 1, not hardcore, no worlds, 20 players, view and simulation distance 10, three
+    // flags; spawn info: dimension type 0, "a", seed 0, survival, no previous mode, not debug,
+    // not flat, no death location, portal cooldown 0, sea level 63; online mode, no secure chat.
+    let body = "000000010000140a0a000000000161000000000000000000ff000000003f0100"
+    let sent = down(mut t, State.Play, "login", String(body))
+    assert(sent == ["{cb("login")}:000000010000140a0a000000000161000000000000000000ff000000003f00"], "{sent}")
+}
+
+@test
+fn team_parameters_are_reordered() {
+    var t = translator(State.Play)
+    // Team "t", add: display "a", prefix and suffix "", visibility 1, collision 2, colour 12,
+    // options 3; player "p".
+    let coloured = down(mut t, State.Play, "teams", String("017400080001610800000800000102010c03010170"))
+    assert(coloured == ["{cb("teams")}:017400080001610301020c080000080000010170"], "{coloured}")
+    // Change without a colour: reset (21).
+    let plain = down(mut t, State.Play, "teams", String("0174020800016108000008000001020000"))
+    assert(plain == ["{cb("teams")}:0174020800016100010215080000080000"], "{plain}")
+    // Remove: as it is.
+    assert(down(mut t, State.Play, "teams", String("017401")) == ["{cb("teams")}:017401"])
+}
+
+@test
+fn new_attributes_are_left_out() {
+    var t = translator(State.Play)
+    // Entity 5: air_drag_modifier (0, new) and armor (1 → 0), each 1.0 with no modifiers.
+    let sent = down(mut t, State.Play, "entity_update_attributes", String("0502003ff000000000000000013ff000000000000000"))
+    assert(sent == ["{cb("entity_update_attributes")}:0501003ff000000000000000"], "{sent}")
+}
+
+@test
+fn block_entity_data_maps_its_type_or_goes() {
+    var t = translator(State.Play)
+    // conduit (25 → 26), then potent_sulfur (48), which 26.1 lacks.
+    assert(down(mut t, State.Play, "tile_entity_data", String("0000000000000000190a00")) == ["{cb("tile_entity_data")}:00000000000000001a0a00"])
+    assert(down(mut t, State.Play, "tile_entity_data", String("0000000000000000300a00")).len() == 0usize)
+}
+
+@test
+fn statistics_of_new_things_are_left_out() {
+    var t = translator(State.Play)
+    // Mined sulfur (block 998, new), killed by a sulfur cube (130, new), custom stat 5 = 1.
+    let sent = down(mut t, State.Play, "statistics", String("0300e6070107820101080501"))
+    assert(sent == ["{cb("statistics")}:01080501"], "{sent}")
+}
+
+@test
+fn a_sulfur_cube_is_a_slime_with_its_size_at_16() {
+    var t = translator(State.Play)
+    var spawn = Writer.new()
+    spawn.varint(9)
+    zeros(mut spawn, 16)
+    spawn.varint(130)
+    zeros(mut spawn, 28)
+    spawn.varint(0)
+    var slime = Writer.new()
+    slime.varint(9)
+    zeros(mut slime, 16)
+    slime.varint(117)
+    zeros(mut slime, 28)
+    slime.varint(0)
+    let sent = down(mut t, State.Play, "spawn_entity", to_hex(spawn.into_bytes()))
+    assert(sent == ["{cb("spawn_entity")}:{to_hex(slime.into_bytes())}"], "{sent}")
+    // 16 baby, 17 age locked, 18 size 3, 19 from bucket, 20 max fuse -1.
+    let data = down(mut t, State.Play, "entity_metadata", String("091008011108001201031308001401ffffffff0fff"))
+    assert(data == ["{cb("entity_metadata")}:09100103ff"], "{data}")
+}
+
+@test
+fn a_bed_in_chunk_data_gets_a_block_entity() {
+    var t = translator(State.Configuration)
+    // dimension_type: overworld with min_y -64.
+    let types = "186d696e6563726166743a64696d656e73696f6e5f7479706501136d696e6563726166743a6f766572776f726c64010a0300056d696e5f79ffffffc000"
+    _ = down(mut t, State.Configuration, "registry_data", String(types))
+    t.set_state(State.Play)
+    _ = down(mut t, State.Play, "login", String("0000000100000a0a0a000000000161000000000000000000ff000000003f0100"))
+    var chunk = Writer.new()
+    chunk.i32(0)
+    chunk.i32(0)
+    chunk.varint(0)
+    var data = Writer.new()
+    data.i16(1)
+    data.i16(0)
+    // Four bits, palette [air, white_bed head (1931)], entry 0x123 (x 3, z 2, y 1) the bed.
+    data.u8(4)
+    data.varint(2)
+    data.varint(0)
+    data.varint(1931)
+    for k in 0..256 {
+        data.i64(if k == 18 { 1i64 << 12 } else { 0 })
+    }
+    data.u8(0)
+    data.varint(1)
+    let bytes = data.into_bytes()
+    chunk.varint(i32.wrap(bytes.len()))
+    chunk.raw(bytes)
+    // One block entity, potent_sulfur (48), which goes.
+    chunk.varint(1)
+    chunk.u8(0)
+    chunk.i16(-64)
+    chunk.varint(48)
+    chunk.u8(0)
+    let sent = down(mut t, State.Play, "map_chunk", to_hex(chunk.into_bytes()))
+    // The bed: x 3, z 2 (0x32), y -63, type bed (25), no data.
+    assert(sent.len() == 1usize and sent[0].ends_with("00010132ffc11900"), "{sent}")
+}
+
+@test
+fn tags_leave_out_what_26_1_lacks() {
+    var t = translator(State.Play)
+    var w = Writer.new()
+    w.varint(3)
+    // game_event: bounce (9) goes, container_close (10) becomes 9.
+    w.string("minecraft:game_event", 32767)
+    w.varint(1)
+    w.string("a", 32767)
+    w.varint(3)
+    w.varint(9)
+    w.varint(10)
+    w.varint(3)
+    // entity_type: sulfur_cube (130) goes, slime stays.
+    w.string("minecraft:entity_type", 32767)
+    w.varint(1)
+    w.string("b", 32767)
+    w.varint(2)
+    w.varint(130)
+    w.varint(117)
+    w.string("minecraft:sulfur_cube_archetype", 32767)
+    w.varint(0)
+    var lo = Writer.new()
+    lo.varint(2)
+    lo.string("minecraft:game_event", 32767)
+    lo.varint(1)
+    lo.string("a", 32767)
+    lo.varint(2)
+    lo.varint(9)
+    lo.varint(3)
+    lo.string("minecraft:entity_type", 32767)
+    lo.varint(1)
+    lo.string("b", 32767)
+    lo.varint(1)
+    lo.varint(117)
+    let sent = down(mut t, State.Play, "tags", to_hex(w.into_bytes()))
+    assert(sent == ["{cb("tags")}:{to_hex(lo.into_bytes())}"], "{sent}")
+}
+
+@test
+fn new_sounds_are_not_played_and_old_ones_are_mapped() {
+    var t = translator(State.Play)
+    // item.bucket.empty_sulfur_cube (228), then entity.slime.jump (1496 → 1492), each + 1.
+    assert(down(mut t, State.Play, "sound_effect", String("e5010000000000000000000000003f8000003f8000000000000000000000")).len() == 0usize)
+    let sent = down(mut t, State.Play, "sound_effect", String("d90b0000000000000000000000003f8000003f8000000000000000000000"))
+    assert(sent == ["{cb("sound_effect")}:d50b0000000000000000000000003f8000003f8000000000000000000000"], "{sent}")
+}
+
+@test
+fn the_new_registry_is_not_sent() {
+    var t = translator(State.Configuration)
+    let body = "1f6d696e6563726166743a73756c6675725f637562655f61726368657479706500"
+    assert(down(mut t, State.Configuration, "registry_data", String(body)).len() == 0usize)
+}
+
+@test
+fn spectating_names_the_entity_plus_one() {
+    var t = translator(State.Play)
+    assert(up(mut t, "spectate_entity", String("05")) == ["{sb("spectator_action")}:06"])
+}

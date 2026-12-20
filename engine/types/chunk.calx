@@ -1,5 +1,7 @@
-/// Chunk sections as 1.21.11 (protocol 774) and 26.1 (protocol 775) send them in the data of
-/// `level_chunk_with_light` (minecraft-data `map_chunk.chunkData`), going down from 775 to 774.
+/// Chunk sections as 1.21.11 (protocol 774), 26.1 (protocol 775) and 26.2 (protocol 776) send
+/// them in the data of `level_chunk_with_light` (minecraft-data `map_chunk.chunkData`), going down
+/// from 775 to 774 and from 776 to 775. 26.2 writes a section as 26.1 does
+/// (`LevelChunkSection.write`, 26.2 jar).
 ///
 /// A section (`LevelChunkSection.write`, both jars) is:
 ///
@@ -37,18 +39,56 @@ pub fn bits_for(n: usize) -> u8 {
 }
 
 /// Copies the sections in `r` (the chunk data, from its first byte to its last) from protocol
-/// `ids.from` to `ids.to`, mapping block states and dropping or adding the fluid count.
+/// `ids.from` to `ids.to`, mapping block states and dropping the fluid count where `to` has none.
 pub fn sections(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
-    if ids.from != 775 or ids.to != 774 {
+    _ = try sections_marking(ids, mut r, mut w, [])
+}
+
+/// `sections`, and where the blocks are whose source state `marked` flags (`marked[state]`; a
+/// state past its end is not flagged): each as `section * 4096 + index`, the index in the
+/// section's order (`(y * 16 + z) * 16 + x`), sections counted from the bottom.
+pub fn sections_marking(ids: Ids, r: mut Reader, w: mut Writer, marked: List<bool>) -> List<i32> ! Error {
+    let fluids = if ids.from == 776 and ids.to == 775 {
+        true
+    } else if ids.from == 775 and ids.to == 774 {
+        false
+    } else {
         // Going up needs the fluid count of each section, which means knowing which block
         // states hold a fluid.
         fail "chunk sections from protocol {ids.from} to {ids.to} are not handled yet"
     }
+    var found = List<i32>()
+    var section = 0
     while r.left() > 0usize {
         try r.copy_to(mut w, 2usize)
-        _ = try r.i16()
-        try states(ids, mut r, mut w)
+        if fluids {
+            // New blocks that fall back to blocks without a fluid leave this count a little high;
+            // the client only uses it to skip sections without fluids.
+            try r.copy_to(mut w, 2usize)
+        } else {
+            _ = try r.i16()
+        }
+        try states(ids, mut r, mut w, marked, section, mut found)
         try container(mut r, mut w, BIOMES, BIOME_INDIRECT_MAX)
+        section += 1
+    }
+    return found
+}
+
+fn is_marked(marked: List<bool>, state: i32) -> bool {
+    return state >= 0 and usize.wrap(state) < marked.len() and marked[usize.wrap(state)]
+}
+
+// Adds the indexes of the entries in `packed` (`entries` of `bits` each) whose value `hit` flags.
+fn mark_packed(packed: List<i64>, bits: u8, hit: List<bool>, section: i32, found: mut List<i32>) {
+    let per = 64usize / usize(bits)
+    let mask = (1i64 << i64(bits)) - 1
+    for i in 0usize..BLOCKS {
+        let word = packed[i / per]
+        let v = i32.wrap((word >> i64.wrap((i % per) * usize(bits))) & mask)
+        if is_marked(hit, v) {
+            found.push(section * 4096 + i32.wrap(i))
+        }
     }
 }
 
@@ -57,20 +97,42 @@ fn longs(entries: usize, bits: u8) -> usize {
     return (entries + per - 1usize) / per
 }
 
-fn states(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+fn states(ids: Ids, r: mut Reader, w: mut Writer, marked: List<bool>, section: i32, found: mut List<i32>) ! Error {
     let bits = try r.u8()
     w.u8(bits)
     if bits == 0 {
-        w.varint(try ids.state(try r.varint()))
+        let state = try r.varint()
+        if is_marked(marked, state) {
+            for i in 0..4096 {
+                found.push(section * 4096 + i)
+            }
+        }
+        w.varint(try ids.state(state))
         return
     }
     if bits <= BLOCK_INDIRECT_MAX {
         let n = try r.count(BLOCKS)
         w.varint(i32.wrap(n))
+        var hit = List<bool>()
+        var any = false
         for _ in 0usize..n {
-            w.varint(try ids.state(try r.varint()))
+            let state = try r.varint()
+            let m = is_marked(marked, state)
+            hit.push(m)
+            any = any or m
+            w.varint(try ids.state(state))
         }
-        try r.copy_to(mut w, longs(BLOCKS, bits) * 8usize)
+        if not any {
+            try r.copy_to(mut w, longs(BLOCKS, bits) * 8usize)
+            return
+        }
+        var packed = List<i64>()
+        for _ in 0usize..longs(BLOCKS, bits) {
+            let word = try r.i64()
+            packed.push(word)
+            w.i64(word)
+        }
+        mark_packed(packed, bits, hit, section, mut found)
         return
     }
     // Direct: each entry is a global ID, so each one is mapped and packed again.
@@ -80,6 +142,7 @@ fn states(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
     let per = 64usize / usize(bits)
     let mask = (1i64 << i64(bits)) - 1
     var left = BLOCKS
+    var i = 0
     for _ in 0usize..longs(BLOCKS, bits) {
         let packed = try r.i64()
         var out = 0i64
@@ -90,6 +153,10 @@ fn states(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
             left -= 1usize
             let shift = i64.wrap(j * usize(bits))
             let id = i32.wrap((packed >> shift) & mask)
+            if is_marked(marked, id) {
+                found.push(section * 4096 + i)
+            }
+            i += 1
             out = out | (i64(try ids.state(id)) << shift)
         }
         w.i64(out)
@@ -183,6 +250,60 @@ fn a_direct_palette_is_unpacked_mapped_and_packed() ! Error {
     assert((try out.u8()) == 15)
     assert((try out.i64()) == (1i64 | (9799i64 << 15) | (2i64 << 30) | (9800i64 << 45)))
     assert(out.left() == 1023usize * 8usize + 2usize)
+}
+
+@test
+fn sections_of_26_2_keep_their_fluid_count() ! Error {
+    let ids = try Ids.between(776, 775)
+    assert(bits_for(ids.states.len()) == bits_for(ids.states.dst_len))
+    // One section: 4096 blocks, 5 fluids, all air, plains.
+    var r = Reader.new(from_hex("1000000500000001"))
+    var w = Writer.new()
+    try sections(ids, mut r, mut w)
+    assert(to_hex(w.into_bytes()) == "1000000500000001")
+}
+
+@test
+fn marked_states_are_found_where_they_are() ! Error {
+    let ids = try Ids.between(776, 775)
+    var marked = List<bool>()
+    for _ in 0..3 {
+        marked.push(false)
+    }
+    marked.push(true)
+    // Section 0 all state 1, section 1 a palette of [1, 3] with only entry 0x111 (x 1, z 1, y 1)
+    // and entry 4095 being 3.
+    var hi = Writer.new()
+    hi.i16(4096)
+    hi.i16(0)
+    hi.u8(0)
+    hi.varint(1)
+    hi.u8(0)
+    hi.varint(1)
+    hi.i16(4096)
+    hi.i16(0)
+    hi.u8(1)
+    hi.varint(2)
+    hi.varint(1)
+    hi.varint(3)
+    for k in 0..64 {
+        var word = 0i64
+        if k == 4 {
+            word = 1i64 << 17
+        }
+        if k == 63 {
+            word = 1i64 << 63
+        }
+        hi.i64(word)
+    }
+    hi.u8(0)
+    hi.varint(1)
+    var r = Reader.new(hi.into_bytes())
+    var w = Writer.new()
+    let found = try sections_marking(ids, mut r, mut w, marked)
+    assert(found.len() == 2usize, "{found.len()}")
+    assert(found[0] == 4096 + 0x111)
+    assert(found[1] == 4096 + 4095)
 }
 
 @test

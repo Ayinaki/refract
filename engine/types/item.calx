@@ -1,7 +1,8 @@
-/// Item stacks and their data components, as 1.21.11 (protocol 774) and 26.1 (protocol 775) send
-/// them, copied from one of the two to the other with every registry ID in them mapped.
+/// Item stacks and their data components, as 1.21.11 (protocol 774), 26.1 (775) and 26.2 (776)
+/// send them, copied from one adjacent protocol to the other with every registry ID in them
+/// mapped.
 ///
-/// Before 774 and after 775 the component list and several bodies differ again; every function
+/// Before 774 and after 776 the component list and several bodies differ again; every function
 /// here fails for any other protocol, so that a step can't use it on a form it doesn't know.
 ///
 /// The forms (both from the 1.21.11 and 26.1 jars):
@@ -26,11 +27,18 @@
 module types.item
 
 import nbt.tag.{Form, copy}
+import mappings.lookup.{IdMap}
 import types.ids.{Ids}
 import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
 
 /// The data component types of 26.1 in ID order (vanilla registry report).
 const COMPONENTS_775: str = "custom_data max_stack_size max_damage damage unbreakable use_effects custom_name minimum_attack_charge damage_type item_name item_model lore rarity enchantments can_place_on can_break attribute_modifiers custom_model_data tooltip_display repair_cost creative_slot_lock enchantment_glint_override intangible_projectile food consumable use_remainder use_cooldown damage_resistant tool weapon attack_range enchantable equippable repairable glider tooltip_style death_protection blocks_attacks piercing_weapon kinetic_weapon swing_animation additional_trade_cost stored_enchantments dye dyed_color map_color map_id map_decorations map_post_processing charged_projectiles bundle_contents potion_contents potion_duration_scale suspicious_stew_effects writable_book_content written_book_content trim debug_stick_state entity_data bucket_entity_data block_entity_data instrument provides_trim_material ominous_bottle_amplifier jukebox_playable provides_banner_patterns recipes lodestone_tracker firework_explosion fireworks profile note_block_sound banner_patterns base_color pot_decorations container block_state bees lock container_loot break_sound villager/variant wolf/variant wolf/sound_variant wolf/collar fox/variant salmon/size parrot/variant tropical_fish/pattern tropical_fish/base_color tropical_fish/pattern_color mooshroom/variant rabbit/variant pig/variant pig/sound_variant cow/variant cow/sound_variant chicken/variant chicken/sound_variant zombie_nautilus/variant frog/variant horse/variant painting/variant llama/variant axolotl/variant cat/variant cat/sound_variant cat/collar sheep/color shulker/color"
+
+/// The components later protocols added, in the order they were added. With `COMPONENTS_775`
+/// they make the canonical list every protocol's components are numbered by here, so the IDs
+/// of 26.1's components stay what the constants below say. 26.2 added `sulfur_cube_content`
+/// (26.2 registry report).
+const LATER: str = "sulfur_cube_content"
 
 /// The six that 1.21.11 doesn't have. 1.21.11's list is 26.1's without them, in the same order
 /// (1.21.11 registry report).
@@ -42,7 +50,8 @@ fn predicate_types(protocol: i32) -> i32 {
     return if protocol >= 775 { 15 } else { 14 }
 }
 
-// Components are numbered here by their 26.1 ID, whatever the protocol they come from.
+// Components are numbered here by their canonical ID (their 26.1 ID, then `LATER`), whatever
+// the protocol they come from.
 const DAMAGE_TYPE: i32 = 8
 const LORE: i32 = 11
 const ENCHANTMENTS: i32 = 13
@@ -92,6 +101,7 @@ const BREAK_SOUND: i32 = 80
 const CHICKEN_VARIANT: i32 = 97
 const ZOMBIE_NAUTILUS_VARIANT: i32 = 99
 const PAINTING_VARIANT: i32 = 102
+const SULFUR_CUBE_CONTENT: i32 = 110
 
 /// How deeply stacks may nest inside stacks (a bundle in a shulker box in a bundle...). Vanilla
 /// sets no limit of its own here; this one only keeps a hostile packet from exhausting the stack.
@@ -105,7 +115,9 @@ const MAX_LIST: usize = 1048576
 pub enum SetOf {
     Items
     Blocks
-    /// A registry whose IDs are the same on both sides: entity types, damage types, mob effects.
+    /// Entity types: `equippable`'s allowed entities.
+    Entities
+    /// A registry whose IDs are the same on both sides: damage types, mob effects.
     Same
 }
 
@@ -120,19 +132,37 @@ enum Inline {
     Painting
 }
 
-/// Copies item stacks from protocol `ids.from` to `ids.to`, where both are 774 or 775.
+/// Copies item stacks from protocol `ids.from` to `ids.to`, adjacent protocols from 774 to 776.
 pub struct Items {
     pub ids: Ids
-    // Component type ID in `from` → its 26.1 ID.
+    // Component type ID in `from` → its canonical ID.
     kinds_in: List<i32>
-    // 26.1 component type ID → its ID in `to`, or -1.
+    // Canonical component type ID → its ID in `to`, or -1.
     kinds_out: List<i32>
+}
+
+// Every component name any protocol here has, in canonical order.
+fn canonical() -> List<String> {
+    var all = COMPONENTS_775.split(" ")
+    all.extend(LATER.split(" "))
+    return all
 }
 
 fn component_names(protocol: i32) -> List<String> ! Error {
     let all = COMPONENTS_775.split(" ")
     if protocol == 775 {
         return all
+    }
+    if protocol == 776 {
+        // 26.2 inserted `sulfur_cube_content` after `bees` (registry reports).
+        var out = List<String>()
+        for name in all {
+            out.push(name.copy())
+            if name == "bees" {
+                out.push(String("sulfur_cube_content"))
+            }
+        }
+        return out
     }
     if protocol != 774 {
         fail "item components of protocol {protocol} are not handled yet"
@@ -149,7 +179,7 @@ fn component_names(protocol: i32) -> List<String> ! Error {
 
 impl Items {
     pub fn new(ids: own Ids) -> Items ! Error {
-        let canon = component_names(775)!
+        let canon = canonical()
         let from = try component_names(ids.from)
         let to = try component_names(ids.to)
         var kinds_in = List<i32>()
@@ -172,7 +202,7 @@ impl Items {
         return protocol >= 775
     }
 
-    /// The 26.1 ID of component type `id` of protocol `from`.
+    /// The canonical ID of component type `id` of protocol `from`.
     fn canon(self, id: i32) -> i32 ! Error {
         if id < 0 or usize.wrap(id) >= self.kinds_in.len() {
             fail "data component type {id} doesn't exist in protocol {self.ids.from}"
@@ -431,7 +461,7 @@ impl Items {
         return true
     }
 
-    // The body of the component whose 26.1 ID is `c`. False if it can't be written in `to`.
+    // The body of the component whose canonical ID is `c`. False if it can't be written in `to`.
     fn component(self, c: i32, r: mut Reader, w: mut Writer, depth: i32) -> bool ! Error {
         match c {
             // custom_data, custom_name, item_name, intangible_projectile, map_decorations,
@@ -473,18 +503,29 @@ impl Items {
                 }
             },
             ATTRIBUTE_MODIFIERS => {
-                let n = try list(mut r, mut w)
+                // A modifier of an attribute the destination lacks is left out.
+                let n = try r.count(MAX_LIST)
+                var body = Writer.new()
+                var kept = 0
                 for _ in 0usize..n {
-                    _ = try varint(mut r, mut w)
-                    try string(mut r, mut w)
-                    try r.copy_to(mut w, 8usize)
-                    _ = try varint(mut r, mut w)
-                    _ = try varint(mut r, mut w)
+                    let attribute = try self.ids.attribute(try r.varint())
+                    var one = Writer.new()
+                    try string(mut r, mut one)
+                    try r.copy_to(mut one, 8usize)
+                    _ = try varint(mut r, mut one)
+                    _ = try varint(mut r, mut one)
                     // Display: 0 default, 1 hidden, 2 override with a text component.
-                    if (try varint(mut r, mut w)) == 2 {
-                        try nbt(mut r, mut w)
+                    if (try varint(mut r, mut one)) == 2 {
+                        try nbt(mut r, mut one)
+                    }
+                    if let a = attribute {
+                        body.varint(a)
+                        body.raw(one.into_bytes())
+                        kept += 1
                     }
                 }
+                w.varint(kept)
+                w.raw(body.into_bytes())
             },
             CUSTOM_MODEL_DATA => {
                 let floats = try list(mut r, mut w)
@@ -530,7 +571,7 @@ impl Items {
                     try string(mut r, mut w)
                 }
             },
-            DAMAGE_RESISTANT => return try self.tag_or_set(mut r, mut w, false),
+            DAMAGE_RESISTANT => return try self.tag_or_set(mut r, mut w),
             TOOL => {
                 let n = try list(mut r, mut w)
                 for _ in 0usize..n {
@@ -561,7 +602,7 @@ impl Items {
                     try string(mut r, mut w)
                 }
                 if try present(mut r, mut w) {
-                    try self.id_set(mut r, mut w, SetOf.Same)
+                    try self.id_set(mut r, mut w, SetOf.Entities)
                 }
                 try r.copy_to(mut w, 5usize)
                 try self.sound(mut r, mut w)
@@ -585,7 +626,7 @@ impl Items {
                     w.present(false)
                 } else {
                     var set = Writer.new()
-                    if try self.tag_or_set(mut r, mut set, true) {
+                    if try self.tag_or_set(mut r, mut set) {
                         w.present(true)
                         w.raw(set.into_bytes())
                     } else {
@@ -685,10 +726,21 @@ impl Items {
                 try self.holder(mut r, mut w, Inline.TrimMaterial)
                 try self.holder(mut r, mut w, Inline.TrimPattern)
             },
-            ENTITY_DATA | BLOCK_ENTITY_DATA => {
-                _ = try varint(mut r, mut w)
+            // `TypedEntityData`: the type's registry ID, then the data.
+            ENTITY_DATA => {
+                w.varint(try self.ids.entity(try r.varint()))
                 try nbt(mut r, mut w)
             },
+            BLOCK_ENTITY_DATA => {
+                let kind = try self.ids.block_entity(try r.varint())
+                var data = Writer.new()
+                try nbt(mut r, mut data)
+                let k = kind else return false
+                w.varint(k)
+                w.raw(data.into_bytes())
+            },
+            // `SulfurCubeContent` (26.2 jar): one template.
+            SULFUR_CUBE_CONTENT => return try self.stack_at(mut r, mut w, depth + 1),
             INSTRUMENT => return try self.holder_or_name(mut r, mut w, Inline.Instrument),
             PROVIDES_TRIM_MATERIAL => return try self.holder_or_name(mut r, mut w, Inline.TrimMaterial),
             JUKEBOX_PLAYABLE => return try self.holder_or_name(mut r, mut w, Inline.Song),
@@ -802,7 +854,7 @@ impl Items {
 
     // `damage_resistant` and `blocks_attacks.bypassed_by`: a damage type tag in 1.21.11, a set of
     // damage types in 26.1 (both jars). A set going down survives only if it is a tag.
-    fn tag_or_set(self, r: mut Reader, w: mut Writer, optional_inside: bool) -> bool ! Error {
+    fn tag_or_set(self, r: mut Reader, w: mut Writer) -> bool ! Error {
         if Items.templates(self.ids.from) {
             let n = try r.varint()
             if n == 0 {
@@ -813,17 +865,23 @@ impl Items {
                 w.string(tag, MAX_STRING)
                 return true
             }
-            if n < 0 {
-                fail "a set of {n} entries"
+            if n < 0 or usize.wrap(n - 1) > r.left() {
+                fail "a set of {n - 1} entries with {r.left()} bytes left"
+            }
+            if Items.templates(self.ids.to) {
+                // The same form on both sides: damage type IDs come from the synchronized
+                // registry, so they are copied.
+                w.varint(n)
+                for _ in 0..n - 1 {
+                    w.varint(try r.varint())
+                }
+                return true
             }
             for _ in 0..n - 1 {
                 _ = try r.varint()
             }
-            if optional_inside or not Items.templates(self.ids.to) {
-                // A list of damage types has no 1.21.11 form.
-                return false
-            }
-            fail "unreachable: a set copied to the same form"
+            // A list of damage types has no 1.21.11 form.
+            return false
         }
         let tag = try r.string(MAX_STRING)
         if Items.templates(self.ids.to) {
@@ -850,6 +908,7 @@ impl Items {
             w.varint(match of {
                 SetOf.Items => try self.ids.item(id),
                 SetOf.Blocks => try self.ids.block(id),
+                SetOf.Entities => try self.ids.entity(id),
                 SetOf.Same => id,
             })
         }
@@ -1226,4 +1285,34 @@ fn a_bad_component_type_fails() {
         ok(_) => panic("component type 112 was accepted"),
         err(e) => assert("{e}" == "data component type 112 doesn't exist in protocol 775", "{e}"),
     }
+}
+
+@test
+fn sulfur_cube_content_goes_and_later_components_move_down() ! Error {
+    let items = Items.new(try Ids.between(776, 775))!
+    // Stone (1, below every item 26.2 inserted), with sulfur_cube_content (78, new in 26.2)
+    // holding a template of stone, and break_sound (81; 26.1's 80) = sound event 5 + 1.
+    assert((try run(items, "010102004e010100005106", 0)) == "010101005006")
+}
+
+@test
+fn modifiers_of_attributes_the_client_lacks_are_left_out() ! Error {
+    var ids = try Ids.between(776, 775)
+    // Attribute 0 goes nowhere, 1 becomes 0.
+    ids.attributes = some(IdMap { map: [-1, 0], dst_len: 1usize })
+    let items = Items.new(ids)!
+    // attribute_modifiers (16): [attribute 0, "a:b", 1.0, add value, any slot, default display;
+    // attribute 1, the same].
+    let hi = "0101010010020003613a623ff00000000000000000000103613a623ff0000000000000000000"
+    assert((try run(items, hi, 0)) == "0101010010010003613a623ff0000000000000000000")
+}
+
+@test
+fn block_entity_data_of_a_type_the_client_lacks_is_left_out() ! Error {
+    var ids = try Ids.between(776, 775)
+    ids.block_entities = some(IdMap { map: [0, -1], dst_len: 1usize })
+    let items = Items.new(ids)!
+    // block_entity_data (60): type 1, empty compound.
+    assert((try run(items, "010101003c010a00", 0)) == "01010000")
+    assert((try run(items, "010101003c000a00", 0)) == "010101003c000a00")
 }

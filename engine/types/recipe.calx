@@ -1,5 +1,6 @@
-/// Recipe displays and slot displays as 1.21.11 (protocol 774) and 26.1 (protocol 775) send them
-/// in `recipe_book_add`, `place_ghost_recipe` and `update_recipes`.
+/// Recipe displays and slot displays as 1.21.11 (protocol 774), 26.1 (protocol 775) and 26.2
+/// (protocol 776) send them in `recipe_book_add`, `place_ghost_recipe` and `update_recipes`. 26.2's
+/// are 26.1's (`slot_display` and `recipe_display` registries, both reports).
 ///
 /// `RecipeDisplay` (both jars; the same in both): a type VarInt (0 crafting_shapeless,
 /// 1 crafting_shaped, 2 furnace, 3 stonecutter, 4 smithing) and slot displays by type.
@@ -27,7 +28,7 @@ const MAX_DEPTH: i32 = 64
 const MAX_LIST: usize = 65536
 
 fn display_names(protocol: i32) -> List<String> ! Error {
-    if protocol == 775 {
+    if protocol == 775 or protocol == 776 {
         return "empty any_fuel with_any_potion only_with_component item item_stack tag dyed smithing_trim with_remainder composite".split(" ")
     }
     if protocol == 774 {
@@ -69,8 +70,28 @@ fn display_at(items: Items, r: mut Reader, w: mut Writer, depth: i32) ! Error {
         }
         return
     }
-    w.varint(i32.wrap(out ?? 0usize))
-    if name == "item" {
+    let at = i32.wrap(out ?? 0usize)
+    if name == "only_with_component" {
+        // The component may be one the destination lacks: then the source display stands alone.
+        var source = Writer.new()
+        try display_at(items, mut r, mut source, depth + 1)
+        let kind_out = try items.kind(try r.varint())
+        if kind_out != none {
+            w.varint(at)
+        }
+        w.raw(source.into_bytes())
+        if kind_out != none {
+            w.varint(kind_out ?? 0)
+        }
+        return
+    }
+    w.varint(at)
+    if name == "with_any_potion" {
+        try display_at(items, mut r, mut w, depth + 1)
+    } else if name == "dyed" {
+        try display_at(items, mut r, mut w, depth + 1)
+        try display_at(items, mut r, mut w, depth + 1)
+    } else if name == "item" {
         w.varint(try items.ids.item(try r.varint()))
     } else if name == "item_stack" {
         if not (try items.stack(mut r, mut w)) {
@@ -168,4 +189,16 @@ fn old_displays_go_up_renumbered() ! Error {
     let up = Items.new(try Ids.between(774, 775))!
     assert((try run(up, "02e601")) == "04e701")
     assert((try run(up, "07010301e5010000")) == "0a0105e501010000")
+}
+
+@test
+fn displays_of_26_2_keep_their_decorations_in_26_1() ! Error {
+    let down = Items.new(try Ids.between(776, 775))!
+    // with_any_potion(empty), dyed(any_fuel, empty) and only_with_component(empty, break_sound:
+    // 81 in 26.2, 80 in 26.1) keep their form.
+    assert((try run(down, "0200")) == "0200")
+    assert((try run(down, "070100")) == "070100")
+    assert((try run(down, "030051")) == "030050")
+    // only_with_component(empty, sulfur_cube_content 78) → empty.
+    assert((try run(down, "03004e")) == "00")
 }

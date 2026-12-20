@@ -1,4 +1,4 @@
-/// Particles as 1.21.11 (protocol 774) and 26.1 (protocol 775) send them
+/// Particles as 1.21.11 (protocol 774), 26.1 (protocol 775) and 26.2 (protocol 776) send them
 /// (`ParticleTypes.STREAM_CODEC`): the particle type's registry ID, then options that depend on
 /// the type. Used by `level_particles`, `explode` and entity metadata.
 ///
@@ -6,6 +6,12 @@
 /// `reset_mob_growth` (51), without options, so the types from 50 up in 1.21.11 are 52 up in 26.1
 /// (both registry reports). The `item` particle carries a template in 26.1 and a `Slot` in
 /// 1.21.11 (`types.item`).
+///
+/// 26.2 inserted seven types at 4 to 10 and appended `sulfur_cube_goo` (124), so 26.1's types from
+/// 4 up are 7 higher (both registry reports). `geyser` (7) and `geyser_plume` (10) carry
+/// `GeyserParticleOptions` (an i32), `geyser_base` (8) and `geyser_poof` (9)
+/// `GeyserBaseParticleOptions` (an i32 and an f32); the others have none (`ParticleTypes`, 26.2).
+/// A particle that maps to one without options loses its own.
 module types.particle
 
 import types.ids.{Ids}
@@ -32,10 +38,25 @@ enum Options {
     Trail
     /// `shriek`'s delay, a VarInt.
     Shriek
+    /// `GeyserParticleOptions`: water blocks, an i32.
+    Geyser
+    /// `GeyserBaseParticleOptions`: water blocks i32, burst impulse f32.
+    GeyserBase
 }
 
 // The options of particle type `id` of `protocol`.
 fn options(protocol: i32, id: i32) -> Options ! Error {
+    if protocol == 776 {
+        if id < 0 or id >= 125 {
+            fail "particle type {id} doesn't exist in protocol 776"
+        }
+        return match id {
+            7 | 10 => Options.Geyser,
+            8 | 9 => Options.GeyserBase,
+            4 | 5 | 6 | 124 => Options.Nothing,
+            _ => try options(775, if id < 4 { id } else { id - 7 }),
+        }
+    }
     if protocol != 774 and protocol != 775 {
         fail "particles of protocol {protocol} are not handled yet"
     }
@@ -70,11 +91,17 @@ pub fn particle(items: Items, r: mut Reader, w: mut Writer) ! Error {
     let id = try r.varint()
     let to = try items.ids.particle(id)
     let kind = try options(items.ids.from, id)
-    if (try options(items.ids.to, to)) != kind {
+    let into = try options(items.ids.to, to)
+    w.varint(to)
+    if into == kind {
+        try options_of(items, kind, mut r, mut w)
+    } else if into == Options.Nothing {
+        // A fallback without options: read the source's and leave them out.
+        var gone = Writer.new()
+        try options_of(items, kind, mut r, mut gone)
+    } else {
         fail "particle {id} maps to particle {to}, whose options differ"
     }
-    w.varint(to)
-    try options_of(items, kind, mut r, mut w)
 }
 
 fn options_of(items: Items, kind: Options, r: mut Reader, w: mut Writer) ! Error {
@@ -109,6 +136,8 @@ fn options_of(items: Items, kind: Options, r: mut Reader, w: mut Writer) ! Error
             w.varint(try r.varint())
         },
         Options.Shriek => w.varint(try r.varint()),
+        Options.Geyser => try r.copy_to(mut w, 4usize),
+        Options.GeyserBase => try r.copy_to(mut w, 8usize),
     }
 }
 
@@ -117,9 +146,13 @@ fn down() -> Items {
 }
 
 fn run(hex: str) -> String ! Error {
+    return try run_with(down(), hex)
+}
+
+fn run_with(items: Items, hex: str) -> String ! Error {
     var r = Reader.new(from_hex(hex))
     var w = Writer.new()
-    try particle(down(), mut r, mut w)
+    try particle(items, mut r, mut w)
     if r.left() != 0usize {
         fail "{r.left()} bytes left"
     }
@@ -152,5 +185,35 @@ fn an_unknown_particle_fails() {
     match run("7f") {
         ok(_) => panic("particle 127 was accepted"),
         err(e) => assert("{e}".contains("127"), "{e}"),
+    }
+}
+
+@test
+fn particles_of_26_2_move_down_to_26_1() ! Error {
+    let items = Items.new(try Ids.between(776, 775))!
+    // dust (21 → 14) keeps colour and scale; shriek (112 → 105) keeps its delay.
+    assert((try run_with(items, "1500ff00003f800000")) == "0e00ff00003f800000")
+    assert((try run_with(items, "7005")) == "6905")
+    // block (1) is below the inserted types.
+    assert((try run_with(items, "0101")) == "0101")
+}
+
+@test
+fn a_geyser_particle_loses_its_options_in_its_fallback() ! Error {
+    let items = Items.new(try Ids.between(776, 775))!
+    let geyser = try run_with(items, "0700000003")
+    let base = try run_with(items, "080000000340000000")
+    // One byte each: a type of 26.1 without options.
+    assert(geyser.len() == 2usize, geyser)
+    assert(base.len() == 2usize, base)
+}
+
+@test
+fn every_26_2_particle_has_a_26_1_form() ! Error {
+    let ids = try Ids.between(776, 775)
+    for id in 0..125 {
+        let kind = try options(776, id)
+        let into = try options(775, try ids.particle(id))
+        assert(into == kind or into == Options.Nothing, "{id}")
     }
 }

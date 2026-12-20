@@ -1,4 +1,4 @@
-/// Entity metadata as 1.21.11 (protocol 774) and 26.1 (protocol 775) send it in
+/// Entity metadata as 1.21.11 (protocol 774), 26.1 (protocol 775) and 26.2 (protocol 776) send it in
 /// `set_entity_data`: entries of an index byte, a serializer VarInt and a value, ended by the
 /// byte 0xFF (`SynchedEntityData.DataValue`).
 ///
@@ -7,7 +7,8 @@
 ///
 /// Serializers (`EntityDataSerializers`, 26.1 jar): 26.1 inserted `cat_sound_variant` (22),
 /// `cow_sound_variant` (24), `pig_sound_variant` (29) and `chicken_sound_variant` (31), all
-/// VarInt registry IDs, into 1.21.11's list of 39.
+/// VarInt registry IDs, into 1.21.11's list of 39. 26.2's list is 26.1's (`EntityDataSerializers`,
+/// 26.2 jar).
 module types.metadata
 
 import nbt.tag.{Form, copy}
@@ -37,9 +38,9 @@ pub fn next(r: mut Reader) -> Entry? ! Error {
 
 // The serializer `id` of `protocol` in 26.1's numbering.
 fn canon(protocol: i32, id: i32) -> i32 ! Error {
-    if protocol == 775 {
+    if protocol == 775 or protocol == 776 {
         if id < 0 or id > 42 {
-            fail "entity data serializer {id} doesn't exist in protocol 775"
+            fail "entity data serializer {id} doesn't exist in protocol {protocol}"
         }
         return id
     }
@@ -59,7 +60,7 @@ fn canon(protocol: i32, id: i32) -> i32 ! Error {
 /// Serializer `id` of protocol `from` in protocol `to`, or none if `to` has no such serializer.
 pub fn serializer(from: i32, to: i32, id: i32) -> i32? ! Error {
     let c = try canon(from, id)
-    if to == 775 {
+    if to == 775 or to == 776 {
         return some(c)
     }
     if to != 774 {

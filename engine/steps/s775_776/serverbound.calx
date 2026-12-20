@@ -1,0 +1,62 @@
+/// Serverbound play handlers of step s775_776, going down: a 26.1 (775) client's packets
+/// rewritten for a 26.2 (776) server. Names are minecraft-data's (the supplement's on the 26.2
+/// side).
+module steps.s775_776.serverbound
+
+import step.{Ctx, Handler}
+import steps.s775_776.store.{Store}
+
+const MAX_LIST: usize = 65536
+
+/// `spectate_entity` → `spectator_action` (same ID): 26.2 sends an optional VarInt, 0 for none and
+/// otherwise the entity ID plus one (`ByteBufCodecs.OPTIONAL_VAR_INT`, 26.2 jar). A 26.1 client
+/// always names an entity.
+pub struct SpectateEntity {}
+
+impl Handler<Store> for SpectateEntity {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let entity = try ctx.r.varint()
+        if entity < 0 or entity == 2147483647 {
+            fail "entity ID {entity} has no form in an optional VarInt"
+        }
+        ctx.w.varint(entity + 1)
+    }
+}
+
+/// `set_creative_slot` (vanilla `set_creative_mode_slot`): the stack's item and component IDs.
+pub struct SetCreativeModeSlot {}
+
+impl Handler<Store> for SetCreativeModeSlot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        try ctx.store.up.untrusted_slot(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `window_click` (vanilla `container_click`): the hashed stacks' item and component IDs.
+pub struct ContainerClick {}
+
+impl Handler<Store> for ContainerClick {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.varint(try ctx.r.varint())
+        // Slot, button.
+        try ctx.r.copy_to(mut ctx.w, 3usize)
+        ctx.w.varint(try ctx.r.varint())
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try ctx.r.copy_to(mut ctx.w, 2usize)
+            let has = try ctx.r.present()
+            ctx.w.present(has)
+            if has {
+                try ctx.store.up.hashed(mut ctx.r, mut ctx.w)
+            }
+        }
+        let carried = try ctx.r.present()
+        ctx.w.present(carried)
+        if carried {
+            try ctx.store.up.hashed(mut ctx.r, mut ctx.w)
+        }
+    }
+}

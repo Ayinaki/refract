@@ -1,0 +1,164 @@
+/// What step s775_776 remembers for one connection, and the registry facts it needs that the
+/// mapping data doesn't have.
+module steps.s775_776.store
+
+import types.ids.{Ids, by_name}
+import types.item.{Items}
+
+/// Entity type IDs in 26.2 (registry report). `slime` and `magma_cube` have the same IDs in 26.1;
+/// `sulfur_cube` is new, and 26.1's `player` (155) is 26.2's 156.
+pub const FALLING_BLOCK: i32 = 51
+pub const MAGMA_CUBE: i32 = 80
+pub const SLIME: i32 = 117
+pub const SULFUR_CUBE: i32 = 130
+pub const PLAYER: i32 = 156
+
+/// The bed block states of 26.2, `white_bed` to `black_bed`: one run of 16 blocks of 16 states
+/// (`blocks.json`, 26.2 report).
+pub const BED_FIRST: i32 = 1931
+pub const BED_LAST: i32 = 2186
+
+/// 26.1's `bed` block entity type (registry report), which 26.2 removed.
+pub const BED_BLOCK_ENTITY: i32 = 25
+
+/// `attribute` registry of 26.1 and 26.2 (registry reports). 26.2 added `air_drag_modifier`,
+/// `below_name_distance`, `bounciness`, `friction_modifier` and `name_tag_distance`.
+const ATTRIBUTES_775: str = "armor armor_toughness attack_damage attack_knockback attack_speed block_break_speed block_interaction_range burning_time camera_distance explosion_knockback_resistance entity_interaction_range fall_damage_multiplier flying_speed follow_range gravity jump_strength knockback_resistance luck max_absorption max_health mining_efficiency movement_efficiency movement_speed oxygen_bonus safe_fall_distance scale sneaking_speed spawn_reinforcements step_height submerged_mining_speed sweeping_damage_ratio tempt_range water_movement_efficiency waypoint_transmit_range waypoint_receive_range"
+const ATTRIBUTES_776: str = "air_drag_modifier armor armor_toughness attack_damage attack_knockback attack_speed below_name_distance block_break_speed block_interaction_range bounciness burning_time camera_distance explosion_knockback_resistance entity_interaction_range fall_damage_multiplier flying_speed follow_range friction_modifier gravity jump_strength knockback_resistance luck max_absorption max_health mining_efficiency movement_efficiency movement_speed name_tag_distance oxygen_bonus safe_fall_distance scale sneaking_speed spawn_reinforcements step_height submerged_mining_speed sweeping_damage_ratio tempt_range water_movement_efficiency waypoint_transmit_range waypoint_receive_range"
+
+/// `block_entity_type` registry of 26.1 and 26.2 (registry reports): 26.2 removed `bed` and added
+/// `potent_sulfur`.
+const BLOCK_ENTITIES_775: str = "furnace chest trapped_chest ender_chest jukebox dispenser dropper sign hanging_sign mob_spawner creaking_heart piston brewing_stand enchanting_table end_portal beacon skull daylight_detector hopper comparator banner structure_block end_gateway command_block shulker_box bed conduit barrel smoker blast_furnace lectern bell jigsaw campfire beehive sculk_sensor calibrated_sculk_sensor sculk_catalyst sculk_shrieker chiseled_bookshelf shelf brushable_block decorated_pot crafter trial_spawner vault test_block test_instance_block copper_golem_statue"
+const BLOCK_ENTITIES_776: str = "furnace chest trapped_chest ender_chest jukebox dispenser dropper sign hanging_sign mob_spawner creaking_heart piston brewing_stand enchanting_table end_portal beacon skull daylight_detector hopper comparator banner structure_block end_gateway command_block shulker_box conduit barrel smoker blast_furnace lectern bell jigsaw campfire beehive sculk_sensor calibrated_sculk_sensor sculk_catalyst sculk_shrieker chiseled_bookshelf shelf brushable_block decorated_pot crafter trial_spawner vault test_block test_instance_block copper_golem_statue potent_sulfur"
+
+fn names(list: str) -> List<String> {
+    return list.split(" ")
+}
+
+/// The maps from `from` to `to` (775 and 776), with the attribute and block entity maps the
+/// mapping data lacks.
+pub fn ids(from: i32, to: i32) -> Ids ! Error {
+    var made = try Ids.between(from, to)
+    let (a, b) = if from == 776 { (ATTRIBUTES_776, ATTRIBUTES_775) } else { (ATTRIBUTES_775, ATTRIBUTES_776) }
+    let (c, d) = if from == 776 { (BLOCK_ENTITIES_776, BLOCK_ENTITIES_775) } else { (BLOCK_ENTITIES_775, BLOCK_ENTITIES_776) }
+    made.attributes = some(by_name(names(a), names(b)))
+    made.block_entities = some(by_name(names(c), names(d)))
+    return made
+}
+
+/// A `min_y` the step didn't get: outside what a dimension type allows (±2032, 26.2 jar
+/// `DimensionType`).
+pub const UNKNOWN_Y: i32 = 1 << 30
+
+pub struct Store {
+    /// Item stacks, particles, block states and the rest from 26.2 to 26.1.
+    pub down: Items
+    /// From 26.1 to 26.2: the creative and container packets, and to tell which 26.2 IDs 26.1
+    /// lacks (an ID whose round trip doesn't come back).
+    pub up: Items
+    /// Entity ID → entity type (26.2's), from `spawn_entity` and, for the player, `login`.
+    pub entities: Map<i32, i32>
+    /// For each `dimension_type` entry, in registry order, its `min_y`.
+    pub min_ys: List<i32>
+    /// The player's dimension type, from `login` and `respawn`; -1 until known.
+    pub dimension: i32
+    /// Bed block states of 26.2, flagged by ID, for `types.chunk.sections_marking`.
+    pub beds: List<bool>
+}
+
+pub fn new_store() -> Store {
+    // The mapping data is generated and checked by its own tests, so a missing table is a
+    // build fault.
+    let down = Items.new(ids(776, 775)!)!
+    let up = Items.new(ids(775, 776)!)!
+    var beds = List<bool>()
+    for i in 0..(BED_LAST + 1) {
+        beds.push(i >= BED_FIRST)
+    }
+    return Store { down: down, up: up, entities: Map<i32, i32>(), min_ys: [], dimension: -1, beds: beds }
+}
+
+impl Store {
+    /// Whether 26.2's block `id` is one 26.1 has (it maps there and back to itself).
+    pub fn has_block(self, id: i32) -> bool ! Error {
+        return (try self.up.ids.block(try self.down.ids.block(id))) == id
+    }
+
+    pub fn has_item(self, id: i32) -> bool ! Error {
+        return (try self.up.ids.item(try self.down.ids.item(id))) == id
+    }
+
+    pub fn has_entity(self, id: i32) -> bool ! Error {
+        return (try self.up.ids.entity(try self.down.ids.entity(id))) == id
+    }
+
+    /// Entity type `kind` of 26.2 in 26.1: the sulfur cube is shown as a slime (inferred: the
+    /// same cube with the same size entry), and the rest as the mapping data has them.
+    pub fn entity_type(self, kind: i32) -> i32 ! Error {
+        if kind == SULFUR_CUBE {
+            return try self.down.ids.entity(SLIME)
+        }
+        return try self.down.ids.entity(kind)
+    }
+
+    /// The lowest block Y of the player's dimension, or none until it is known.
+    pub fn min_y(self) -> i32? {
+        if self.dimension < 0 or usize.wrap(self.dimension) >= self.min_ys.len() {
+            return none
+        }
+        let y = self.min_ys[usize.wrap(self.dimension)]
+        return if y == UNKNOWN_Y { none } else { some(y) }
+    }
+
+    /// Where metadata index `index` of entity `entity` goes in 26.1, or -1 to leave it out.
+    ///
+    /// 26.2 made `Slime` and `MagmaCube` extend `AbstractCubeMob`, an `AgeableMob`: 16 baby and
+    /// 17 age locked are new, and the size moved from 16 to 18. The sulfur cube adds 19 from
+    /// bucket and 20 max fuse (26.2 jar). Every other entity keeps its indexes.
+    pub fn metadata_index(self, entity: i32, index: u8) -> i32 {
+        let i = i32(index)
+        let kind = self.entities.get(entity) ?? -1
+        if kind != SLIME and kind != MAGMA_CUBE and kind != SULFUR_CUBE {
+            return i
+        }
+        return match i {
+            16 | 17 | 19 | 20 => -1,
+            18 => 16,
+            _ => i,
+        }
+    }
+}
+
+@test
+fn cube_mobs_lose_the_ageable_entries() {
+    var s = new_store()
+    s.entities.insert(1, SLIME)
+    s.entities.insert(2, SULFUR_CUBE)
+    s.entities.insert(3, 0)
+    assert(s.metadata_index(1, 15) == 15 and s.metadata_index(1, 16) == -1)
+    assert(s.metadata_index(1, 17) == -1 and s.metadata_index(1, 18) == 16)
+    assert(s.metadata_index(2, 18) == 16 and s.metadata_index(2, 19) == -1 and s.metadata_index(2, 20) == -1)
+    assert(s.metadata_index(3, 18) == 18 and s.metadata_index(99, 16) == 16)
+}
+
+@test
+fn the_attribute_and_block_entity_maps_go_by_name() ! Error {
+    let s = new_store()
+    // air_drag_modifier (0) is new; armor 1 → 0; waypoint_receive_range 39 → 34.
+    assert((try s.down.ids.attribute(0)) == none)
+    assert((try s.down.ids.attribute(1)) == some(0))
+    assert((try s.down.ids.attribute(39)) == some(34))
+    // conduit 25 → 26; potent_sulfur (48) is new; bed (25) goes up to nothing.
+    assert((try s.down.ids.block_entity(25)) == some(26))
+    assert((try s.down.ids.block_entity(48)) == none)
+    assert((try s.up.ids.block_entity(BED_BLOCK_ENTITY)) == none)
+}
+
+@test
+fn the_sulfur_cube_is_a_slime_and_new_ids_are_known() ! Error {
+    let s = new_store()
+    assert((try s.entity_type(SULFUR_CUBE)) == SLIME)
+    assert((try s.entity_type(PLAYER)) == 155)
+    assert(not (try s.has_entity(SULFUR_CUBE)) and (try s.has_entity(SLIME)))
+    assert(s.beds[usize.wrap(BED_FIRST)] and not s.beds[usize.wrap(BED_FIRST - 1)])
+}
