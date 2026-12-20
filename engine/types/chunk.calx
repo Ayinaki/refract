@@ -5,6 +5,8 @@
 /// (protocol 771) down to 1.21.5 (770) is handled too: both write a section as 1.21.11 does,
 /// without the fluid count (`LevelChunkSection.write`, 1.21.6 jar; the packed longs have had no
 /// length in front since 1.21.5).
+/// So is 1.21.10 (773) down to 1.21.8 (772): neither has the fluid count (the 1.21.10 capture's
+/// 4,080 sections all parse without it), and 1.21.9 only added block states.
 ///
 /// A section (`LevelChunkSection.write`, both jars) is:
 ///
@@ -56,7 +58,7 @@ pub fn sections_marking(ids: Ids, r: mut Reader, w: mut Writer, marked: List<boo
         (true, true)
     } else if ids.from == 775 and ids.to == 774 {
         (true, false)
-    } else if ids.from == 771 and ids.to == 770 {
+    } else if (ids.from == 771 and ids.to == 770) or (ids.from == 773 and ids.to == 772) {
         (false, false)
     } else {
         // Going up needs the fluid count of each section, which means knowing which block

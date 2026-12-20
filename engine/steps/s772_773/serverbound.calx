@@ -1,0 +1,94 @@
+/// Serverbound play handlers of step s772_773, going down: a 1.21.8 (772) client's packets
+/// rewritten for a 1.21.10 (773) server. Names are minecraft-data's.
+///
+/// Item stacks change (item and component IDs, and the forms of `entity_data`,
+/// `block_entity_data` and `profile`), the debug sample request became a subscription list, and
+/// the client's rotation is watched for `player_rotation`.
+module steps.s772_773.serverbound
+
+import step.{Ctx, Handler}
+import steps.s772_773.store.{Store}
+
+const MAX_LIST: usize = 65536
+
+/// `DedicatedServerTickTime`, the first `DebugSubscriptionDataType` (minecraft-data 1.21.9).
+const TICK_TIME: i32 = 0
+
+/// `set_creative_slot` (vanilla `set_creative_mode_slot`): the stack's item and component IDs.
+pub struct SetCreativeModeSlot {}
+
+impl Handler<Store> for SetCreativeModeSlot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        try ctx.store.up.untrusted_slot(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `window_click` (vanilla `container_click`): the hashed stacks' item and component IDs.
+pub struct ContainerClick {}
+
+impl Handler<Store> for ContainerClick {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.varint(try ctx.r.varint())
+        // Slot, button.
+        try ctx.r.copy_to(mut ctx.w, 3usize)
+        ctx.w.varint(try ctx.r.varint())
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try ctx.r.copy_to(mut ctx.w, 2usize)
+            let has = try ctx.r.present()
+            ctx.w.present(has)
+            if has {
+                try ctx.store.up.hashed(mut ctx.r, mut ctx.w)
+            }
+        }
+        let carried = try ctx.r.present()
+        ctx.w.present(carried)
+        if carried {
+            try ctx.store.up.hashed(mut ctx.r, mut ctx.w)
+        }
+    }
+}
+
+/// `debug_sample_subscription` → `debug_subscription_request`: 1.21.8 asks for one sample type
+/// (0, the tick time, is the only one), 1.21.10 sends the whole set it wants. The request becomes
+/// the set of the tick time (inferred, `docs/steps/notes/s772_773.md`).
+pub struct DebugSampleSubscription {}
+
+impl Handler<Store> for DebugSampleSubscription {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        if try ctx.r.varint() != 0 {
+            ctx.w.varint(0)
+            return
+        }
+        ctx.w.varint(1)
+        ctx.w.varint(TICK_TIME)
+    }
+}
+
+/// `look` (vanilla `move_player_rot`): only watched, for the rotation.
+pub struct Look {}
+
+impl Handler<Store> for Look {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.store.yaw = try ctx.r.f32()
+        ctx.store.pitch = try ctx.r.f32()
+        ctx.pass()
+    }
+}
+
+/// `position_look` (vanilla `move_player_pos_rot`): the same.
+pub struct PositionLook {}
+
+impl Handler<Store> for PositionLook {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        _ = try ctx.r.f64()
+        _ = try ctx.r.f64()
+        _ = try ctx.r.f64()
+        ctx.store.yaw = try ctx.r.f32()
+        ctx.store.pitch = try ctx.r.f32()
+        ctx.pass()
+    }
+}

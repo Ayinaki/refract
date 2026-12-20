@@ -1,0 +1,130 @@
+/// What step s772_773 remembers for one connection, and the registry facts it needs that the
+/// mapping data doesn't have.
+module steps.s772_773.store
+
+import types.ids.{Ids, by_name}
+import types.item.{Items}
+
+/// Entity type IDs in 1.21.10 (registry report). 1.21.9 added `copper_golem` (27) and `mannequin`
+/// (82) among the others, so the IDs from 27 up are one or two higher than in 1.21.8.
+pub const COPPER_GOLEM: i32 = 27
+pub const FALLING_BLOCK: i32 = 50
+pub const MANNEQUIN: i32 = 82
+pub const PLAYER: i32 = 151
+
+/// The entity types of 1.21.8 in registry order (registry report), for `entity_data`'s `id`.
+const ENTITIES_772: str = "acacia_boat acacia_chest_boat allay area_effect_cloud armadillo armor_stand arrow axolotl bamboo_chest_raft bamboo_raft bat bee birch_boat birch_chest_boat blaze block_display bogged breeze breeze_wind_charge camel cat cave_spider cherry_boat cherry_chest_boat chest_minecart chicken cod command_block_minecart cow creaking creeper dark_oak_boat dark_oak_chest_boat dolphin donkey dragon_fireball drowned egg elder_guardian enderman endermite ender_dragon ender_pearl end_crystal evoker evoker_fangs experience_bottle experience_orb eye_of_ender falling_block fireball firework_rocket fox frog furnace_minecart ghast happy_ghast giant glow_item_frame glow_squid goat guardian hoglin hopper_minecart horse husk illusioner interaction iron_golem item item_display item_frame jungle_boat jungle_chest_boat leash_knot lightning_bolt llama llama_spit magma_cube mangrove_boat mangrove_chest_boat marker minecart mooshroom mule oak_boat oak_chest_boat ocelot ominous_item_spawner painting pale_oak_boat pale_oak_chest_boat panda parrot phantom pig piglin piglin_brute pillager polar_bear splash_potion lingering_potion pufferfish rabbit ravager salmon sheep shulker shulker_bullet silverfish skeleton skeleton_horse slime small_fireball sniffer snowball snow_golem spawner_minecart spectral_arrow spider spruce_boat spruce_chest_boat squid stray strider tadpole text_display tnt tnt_minecart trader_llama trident tropical_fish turtle vex villager vindicator wandering_trader warden wind_charge witch wither wither_skeleton wither_skull wolf zoglin zombie zombie_horse zombie_villager zombified_piglin player fishing_bobber"
+
+/// `block_entity_type` of 1.21.8 and 1.21.10 (registry reports): 1.21.9 added `shelf` and
+/// `copper_golem_statue`.
+const BLOCK_ENTITIES_772: str = "furnace chest trapped_chest ender_chest jukebox dispenser dropper sign hanging_sign mob_spawner creaking_heart piston brewing_stand enchanting_table end_portal beacon skull daylight_detector hopper comparator banner structure_block end_gateway command_block shulker_box bed conduit barrel smoker blast_furnace lectern bell jigsaw campfire beehive sculk_sensor calibrated_sculk_sensor sculk_catalyst sculk_shrieker chiseled_bookshelf brushable_block decorated_pot crafter trial_spawner vault test_block test_instance_block"
+const BLOCK_ENTITIES_773: str = "furnace chest trapped_chest ender_chest jukebox dispenser dropper sign hanging_sign mob_spawner creaking_heart piston brewing_stand enchanting_table end_portal beacon skull daylight_detector hopper comparator banner structure_block end_gateway command_block shulker_box bed conduit barrel smoker blast_furnace lectern bell jigsaw campfire beehive sculk_sensor calibrated_sculk_sensor sculk_catalyst sculk_shrieker chiseled_bookshelf shelf brushable_block decorated_pot crafter trial_spawner vault test_block test_instance_block copper_golem_statue"
+
+fn names(list: str) -> List<String> {
+    return list.split(" ")
+}
+
+/// The maps from `from` to `to` (772 and 773), with the block entity map and the older side's
+/// type names, which the mapping data lacks.
+pub fn ids(from: i32, to: i32) -> Ids ! Error {
+    var made = try Ids.between(from, to)
+    let (a, b) = if from == 773 { (BLOCK_ENTITIES_773, BLOCK_ENTITIES_772) } else { (BLOCK_ENTITIES_772, BLOCK_ENTITIES_773) }
+    made.block_entities = some(by_name(names(a), names(b)))
+    made.entity_names = some(names(ENTITIES_772))
+    made.block_entity_names = some(names(BLOCK_ENTITIES_772))
+    return made
+}
+
+pub struct Store {
+    /// Item stacks, particles, block states and the rest from 1.21.10 to 1.21.8.
+    pub down: Items
+    /// From 1.21.8 to 1.21.10: the creative and container packets, and to tell which 1.21.10
+    /// IDs 1.21.8 lacks (an ID whose round trip doesn't come back).
+    pub up: Items
+    /// Entity ID → its 1.21.10 entity type, from `spawn_entity` and, for the player, `login`.
+    pub entities: Map<i32, i32>
+    /// The player's rotation as far as the step has seen it (the client's own movement packets
+    /// and the server's teleports), for a relative `player_rotation`.
+    pub yaw: f32
+    pub pitch: f32
+    /// The server's code of conduct, accepted for the client in configuration, to show it in chat
+    /// once play starts.
+    pub conduct: String?
+}
+
+pub fn new_store() -> Store {
+    // The mapping data is generated and checked by its own tests, so a missing table is a
+    // build fault.
+    let down = Items.new(ids(773, 772)!)!
+    let up = Items.new(ids(772, 773)!)!
+    return Store { down: down, up: up, entities: Map<i32, i32>(), yaw: 0.0, pitch: 0.0, conduct: none }
+}
+
+impl Store {
+    /// Whether 1.21.10's block `id` is one 1.21.8 has (it maps there and back to itself).
+    pub fn has_block(self, id: i32) -> bool ! Error {
+        return (try self.up.ids.block(try self.down.ids.block(id))) == id
+    }
+
+    pub fn has_item(self, id: i32) -> bool ! Error {
+        return (try self.up.ids.item(try self.down.ids.item(id))) == id
+    }
+
+    pub fn has_entity(self, id: i32) -> bool ! Error {
+        return (try self.up.ids.entity(try self.down.ids.entity(id))) == id
+    }
+}
+
+/// Where metadata index `index` of an entity of 1.21.10 type `kind` goes in 1.21.8, or -1 to
+/// leave it out (minecraft-data `entities.json` `metadataKeys` of 1.21.8 and 1.21.9).
+///
+/// - The player: 1.21.9 moved the main hand and the model customisation in front of the
+///   absorption and the score: 15 to 18 become 18, 17, 15, 16.
+/// - The mannequin (an armor stand in 1.21.8): only the entries every living entity has (0 to
+///   14). Its own (main hand, customisation, profile, immovable, description) would land on the
+///   armor stand's flags and poses with other serializers.
+/// - The copper golem (an iron golem in 1.21.8): the entries up to the mob flags (15). Its weather
+///   state and golem state would land on the iron golem's flags.
+pub fn metadata_index(kind: i32, index: u8) -> i32 {
+    let i = i32(index)
+    if kind == PLAYER {
+        return match i {
+            15 => 18,
+            16 => 17,
+            17 => 15,
+            18 => 16,
+            _ => i,
+        }
+    }
+    if kind == MANNEQUIN {
+        return if i < 15 { i } else { -1 }
+    }
+    if kind == COPPER_GOLEM {
+        return if i < 16 { i } else { -1 }
+    }
+    return i
+}
+
+@test
+fn the_lists_have_the_registry_sizes() ! Error {
+    assert(names(ENTITIES_772).len() == 151usize)
+    assert(names(BLOCK_ENTITIES_772).len() == 47usize and names(BLOCK_ENTITIES_773).len() == 49usize)
+    let down = try ids(773, 772)
+    assert((try down.block_entity(40)) == none and (try down.block_entity(41)) == some(40))
+    assert((try down.block_entity(48)) == none and (try down.block_entity(1)) == some(1))
+    assert((try down.type_name(false, try down.entity(PLAYER))) == "minecraft:player")
+    assert((try down.type_name(false, try down.entity(FALLING_BLOCK))) == "minecraft:falling_block")
+    assert((try down.type_name(true, 40)) == "minecraft:brushable_block")
+    let up = try ids(772, 773)
+    assert((try up.type_id(false, String("minecraft:zombie"))) == some(145))
+    assert((try up.type_id(false, String("copper_golem"))) == none)
+}
+
+@test
+fn player_keys_go_back_to_their_old_places() {
+    assert(metadata_index(PLAYER, 15) == 18 and metadata_index(PLAYER, 17) == 15)
+    assert(metadata_index(PLAYER, 18) == 16 and metadata_index(PLAYER, 19) == 19)
+    assert(metadata_index(MANNEQUIN, 14) == 14 and metadata_index(MANNEQUIN, 15) == -1)
+    assert(metadata_index(COPPER_GOLEM, 15) == 15 and metadata_index(COPPER_GOLEM, 16) == -1)
+    assert(metadata_index(5, 17) == 17)
+}

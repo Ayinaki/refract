@@ -31,8 +31,9 @@
 /// registry entry by name) is left out the same way. Either way the stack stays a valid stack.
 module types.item
 
-import nbt.tag.{Form, copy}
+import nbt.tag.{Form, copy, read, write}
 import mappings.lookup.{IdMap}
+import std.nbt.{Tag}
 import types.ids.{Ids, by_name}
 import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
 
@@ -58,9 +59,9 @@ const BRICK_776: i32 = 1054
 /// (1.21.11 registry report).
 const NEW_IN_775: str = "additional_trade_cost dye pig/sound_variant cow/sound_variant chicken/sound_variant cat/sound_variant"
 
-/// The components 1.21.9 (773) and 1.21.11 (774) added. 771's and 772's list is 1.21.11's without
-/// them, in the same order (registry reports of 1.21.6, 1.21.8 and 1.21.11; 1.21.5's equals
-/// 1.21.8's).
+/// The components 1.21.11 (774) added; 1.21.9 (773) added none. The lists of 770 to 773 are
+/// 1.21.11's without them, in the same order (registry reports of 1.21.6, 1.21.8, 1.21.10 and
+/// 1.21.11; 1.21.5's equals 1.21.8's).
 const NEW_AFTER_772: str = "use_effects minimum_attack_charge damage_type attack_range piercing_weapon kinetic_weapon swing_animation zombie_nautilus/variant"
 
 /// Whether `protocol` sends `entity_data` and `block_entity_data` as a type ID and NBT and
@@ -823,6 +824,9 @@ impl Items {
             },
             // `TypedEntityData`: the type's registry ID, then the data. Before 773 the data alone.
             ENTITY_DATA => {
+                if self.crosses() {
+                    return try self.data_across(mut r, mut w, false)
+                }
                 if try self.untyped() {
                     try nbt(mut r, mut w)
                     return true
@@ -831,6 +835,9 @@ impl Items {
                 try nbt(mut r, mut w)
             },
             BLOCK_ENTITY_DATA => {
+                if self.crosses() {
+                    return try self.data_across(mut r, mut w, true)
+                }
                 if try self.untyped() {
                     try nbt(mut r, mut w)
                     return true
@@ -894,6 +901,14 @@ impl Items {
                 }
             },
             PROFILE => {
+                if self.crosses() {
+                    if typed_data(self.ids.from) {
+                        try profile_to_plain(mut r, mut w)
+                    } else {
+                        try plain_to_profile(mut r, mut w)
+                    }
+                    return true
+                }
                 if try self.untyped() {
                     try plain_profile(mut r, mut w)
                 } else {
@@ -936,8 +951,47 @@ impl Items {
         return true
     }
 
-    // Whether both sides send the forms before 773 (`typed_data`). Converting between those and
-    // the later forms isn't written.
+    // Whether `entity_data`, `block_entity_data` and `profile` change form between the two sides
+    // (`typed_data`): a map across 1.21.9.
+    fn crosses(self) -> bool {
+        return typed_data(self.ids.from) != typed_data(self.ids.to)
+    }
+
+    // `entity_data`, or `block_entity_data` if `block` is set, across 1.21.9. From 1.21.9 on the
+    // component is the type's registry ID, then the data; before, the data alone, with the type
+    // named in its `id` (minecraft-data `SlotComponent` of 1.21.8 and 1.21.9; that the type
+    // moved out of `id` is inferred). Going down the mapped type is written into `id`, going up
+    // it is taken out of it. A type the other side lacks, or data with no `id` of a type the older
+    // side has, leaves the component out. The names come from `ids.entity_names` and
+    // `ids.block_entity_names`, which the step sets.
+    fn data_across(self, r: mut Reader, w: mut Writer, block: bool) -> bool ! Error {
+        if typed_data(self.ids.from) {
+            let kind = try r.varint()
+            let tag = try read(mut r, Form.Nameless)
+            let to = if block { try self.ids.block_entity(kind) } else { some(try self.ids.entity(kind)) }
+            let k = to else return false
+            var data = LinkedMap<String, Tag>()
+            if let Tag.Compound(m) = tag {
+                data = m
+            }
+            _ = data.remove("id")
+            data.insert(String("id"), Tag.String(try self.ids.type_name(block, k)))
+            write(mut w, Form.Nameless, some(Tag.Compound(data)))
+            return true
+        }
+        let tag = try read(mut r, Form.Nameless)
+        let Tag.Compound(m) = tag else return false
+        var data = m
+        let Tag.String(name) = data.remove("id") else return false
+        let index = try self.ids.type_id(block, name) else return false
+        let to = if block { try self.ids.block_entity(index) } else { some(try self.ids.entity(index)) }
+        let k = to else return false
+        w.varint(k)
+        write(mut w, Form.Nameless, some(Tag.Compound(data)))
+        return true
+    }
+
+    // Whether both sides send the forms before 773 (`typed_data`). `crosses` is checked first.
     fn untyped(self) -> bool ! Error {
         let from = typed_data(self.ids.from)
         if from != typed_data(self.ids.to) {
@@ -1417,6 +1471,54 @@ fn plain_profile(r: mut Reader, w: mut Writer) ! Error {
     }
 }
 
+// A `ResolvableProfile` (1.21.9 on, `profile` below) as the plain profile before it
+// (`plain_profile`): a complete profile's UUID and name become the two optional fields, a partial
+// one has them already, and the skin patch is left out (minecraft-data `SlotComponent` of 1.21.8
+// and 1.21.9).
+fn profile_to_plain(r: mut Reader, w: mut Writer) ! Error {
+    if try r.present() {
+        let uuid = try r.bytes(16usize)
+        let name = try r.string(MAX_STRING)
+        w.present(true)
+        w.string(name, MAX_STRING)
+        w.present(true)
+        w.raw(uuid)
+    } else {
+        if try present(mut r, mut w) {
+            try string(mut r, mut w)
+        }
+        if try present(mut r, mut w) {
+            try r.copy_to(mut w, 16usize)
+        }
+    }
+    let n = try list(mut r, mut w)
+    for _ in 0usize..n {
+        try string(mut r, mut w)
+        try string(mut r, mut w)
+        if try present(mut r, mut w) {
+            try string(mut r, mut w)
+        }
+    }
+    var gone = Writer.new()
+    for _ in 0..3 {
+        if try present(mut r, mut gone) {
+            try string(mut r, mut gone)
+        }
+    }
+    if try present(mut r, mut gone) {
+        _ = try varint(mut r, mut gone)
+    }
+}
+
+// A plain profile as a partial `ResolvableProfile` with an empty skin patch.
+fn plain_to_profile(r: mut Reader, w: mut Writer) ! Error {
+    w.present(false)
+    try plain_profile(mut r, mut w)
+    for _ in 0..4 {
+        w.present(false)
+    }
+}
+
 /// A `ResolvableProfile` (jar): either a whole profile (true) or a partial one (false), then
 /// the skin patch. The `profile` component and the profile entity metadata carry it.
 pub fn profile(r: mut Reader, w: mut Writer) ! Error {
@@ -1673,7 +1775,7 @@ fn paintings_and_songs_follow_the_maps_a_step_sets() ! Error {
 }
 
 @test
-fn item_data_across_1_21_9_is_refused() {
+fn item_data_before_1_21_5_is_refused() {
     let items = Items.new(Ids.between(775, 774)!)!
     assert(not typed_data(772) and typed_data(773))
     match component_names(769) {
@@ -1681,10 +1783,60 @@ fn item_data_across_1_21_9_is_refused() {
         err(e) => assert("{e}" == "item components of protocol 769 are not handled yet", "{e}"),
     }
     assert(not items.untyped()!)
-    match Items.new(Ids.between(773, 772)!)!.untyped() {
-        ok(_) => panic("item data across 1.21.9 was accepted"),
-        err(e) => assert("{e}" == "item data between protocol 773 and 772 is not handled yet", "{e}"),
+}
+
+// Maps across 1.21.9 with stand-in names: entity type `i` of 1.21.8 is `e{i}`, block entity type
+// `i` is `b{i}`. 1.21.9 added the block entity types shelf (40) and copper_golem_statue (48).
+fn across(from: i32, to: i32) -> Items ! Error {
+    var ids = try Ids.between(from, to)
+    var entities = List<String>()
+    for i in 0..151 {
+        entities.push("e{i}")
     }
+    var blocks = List<String>()
+    for i in 0..47 {
+        blocks.push("b{i}")
+    }
+    var map = List<i32>()
+    if from == 773 {
+        for i in 0..49 {
+            map.push(if i == 40 or i == 48 { -1 } else if i > 40 { i - 1 } else { i })
+        }
+    } else {
+        for i in 0..47 {
+            map.push(if i >= 40 { i + 1 } else { i })
+        }
+    }
+    ids.block_entities = some(IdMap { map: map, dst_len: if from == 773 { 47usize } else { 49usize } })
+    ids.entity_names = some(entities)
+    ids.block_entity_names = some(blocks)
+    return try Items.new(ids)
+}
+
+@test
+fn entity_data_and_profiles_go_down_across_1_21_9() ! Error {
+    let items = try across(773, 772)
+    // entity_data (49): zombie (147 in 1.21.10, 145 in 1.21.8) and an empty compound become a
+    // compound naming e145.
+    assert((try run(items, "010101003193010a00", 0)) == "01010100310a0800026964000e6d696e6563726166743a6531343500")
+    // block_entity_data (51): a shelf (40) is left out; brushable_block (41) becomes b40.
+    assert((try run(items, "0101010033280a00", 0)) == "01010000")
+    assert((try run(items, "0101010033290a00", 0)) == "01010100330a0800026964000d6d696e6563726166743a62343000")
+    // profile (61): a complete profile (a UUID, the name "abc", no properties, an empty skin
+    // patch) gives both fields; a partial one keeps its own and loses its skin model.
+    assert((try run(items, "010101003d01000102030405060708090a0b0c0d0e0f036162630000000000", 0)) == "010101003d010361626301000102030405060708090a0b0c0d0e0f00")
+    assert((try run(items, "010101003d00010361626300000000000101", 0)) == "010101003d01036162630000")
+}
+
+@test
+fn entity_data_and_profiles_go_up_across_1_21_9() ! Error {
+    let items = try across(772, 773)
+    assert((try run(items, "01010100310a0800026964000e6d696e6563726166743a6531343500", 0)) == "010101003193010a00")
+    // Data without an `id`, or naming a type 1.21.8 doesn't have, is left out.
+    assert((try run(items, "01010100310a00", 0)) == "01010000")
+    assert((try run(items, "01010100310a0800026964000378787800", 0)) == "01010000")
+    assert((try run(items, "01010100330a0800026964000d6d696e6563726166743a62343000", 0)) == "0101010033290a00")
+    assert((try run(items, "010101003d01036162630000", 0)) == "010101003d000103616263000000000000")
 }
 
 @test

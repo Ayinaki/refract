@@ -40,6 +40,12 @@ pub struct Ids {
     /// that changes it builds this from the entries it sent: -1 for one the destination doesn't
     /// get. None means unchanged.
     pub enchantments: IdMap?
+    /// The entity type names of the older side (1.21.8 or before), in registry order and without
+    /// their namespace, for a step whose maps cross 1.21.9: before it `entity_data` names its type
+    /// in the data's `id`, from it the component carries the type ID. None elsewhere.
+    pub entity_names: List<String>?
+    /// The block entity type names of the older side, the same way, for `block_entity_data`.
+    pub block_entity_names: List<String>?
 }
 
 impl Ids {
@@ -65,7 +71,7 @@ impl Ids {
         let entities = maps.table(from, to, Registry.EntityType) else {
             fail "no entity type map from {from} to {to}"
         }
-        return Ids { from: from, to: to, states: states, blocks: blocks, items: items, particles: particles, sounds: sounds, entities: entities, attributes: none, block_entities: none, paintings: none, songs: none, effects: none, enchantments: none }
+        return Ids { from: from, to: to, states: states, blocks: blocks, items: items, particles: particles, sounds: sounds, entities: entities, attributes: none, block_entities: none, paintings: none, songs: none, effects: none, enchantments: none, entity_names: none, block_entity_names: none }
     }
 
     /// Whether the maps go from the newer protocol to the older one.
@@ -148,6 +154,24 @@ impl Ids {
     pub fn enchantment(self, id: i32) -> i32? ! Error {
         return try optional_map(self.enchantments, id, "enchantment", self.from)
     }
+
+    /// The namespaced name of the older side's entity type `id` (`entity_names`), or of its block
+    /// entity type `id` if `block` is set (`block_entity_names`).
+    pub fn type_name(self, block: bool, id: i32) -> String ! Error {
+        if block {
+            return try name_of(self.block_entity_names, id)
+        }
+        return try name_of(self.entity_names, id)
+    }
+
+    /// The ID of the older side's entity type (or block entity type, if `block` is set) called
+    /// `name`, with or without the `minecraft` namespace; none if it has no such type.
+    pub fn type_id(self, block: bool, name: String) -> i32? ! Error {
+        if block {
+            return try id_of(self.block_entity_names, name)
+        }
+        return try id_of(self.entity_names, name)
+    }
 }
 
 /// Builds a map between two lists of registry names: each name of `from` goes to its index in
@@ -175,6 +199,26 @@ fn optional_map(map: IdMap?, id: i32, what: str, protocol: i32) -> i32? ! Error 
         return none
     }
     return some(v)
+}
+
+fn name_of(names: List<String>?, id: i32) -> String ! Error {
+    let list = names else {
+        fail "no type names are set for data crossing 1.21.9"
+    }
+    if id < 0 or usize.wrap(id) >= list.len() {
+        fail "type {id} has no name"
+    }
+    return "minecraft:{list[usize.wrap(id)]}"
+}
+
+fn id_of(names: List<String>?, name: String) -> i32? ! Error {
+    let list = names else {
+        fail "no type names are set for data crossing 1.21.9"
+    }
+    return match list.position(|n| n == name or "minecraft:{n}" == name) {
+        some(i) => some(i32.wrap(i)),
+        none => none,
+    }
 }
 
 @test

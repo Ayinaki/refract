@@ -1,0 +1,387 @@
+/// Step s772_773 tested through the engine: its table, and its handlers on 1.21.10 bodies built
+/// from the layouts in `docs/steps/notes/s772_773.md`. IDs are from the registry reports of both
+/// versions.
+module steps.s772_773.entry_test
+
+import gen.packets.{packet_names}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import step.{Step, expect_complete}
+import steps.s772_773.entry.{step}
+import types.lpvec
+import wire.{MAX_STRING, Writer, from_hex, to_hex}
+
+const NO_UUID: str = "00000000000000000000000000000000"
+
+@test
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
+}
+
+fn only_this_step(lo: i32, hi: i32) -> Step? {
+    if lo == 772 and hi == 773 {
+        return some(step())
+    }
+    return none
+}
+
+fn translator(state: State) -> Translator {
+    var atlas = Atlas.new([772, 773], packet_names, only_this_step)
+    var t = match Translator.new(mut atlas, 772, 773, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(state)
+    return t
+}
+
+fn id_of(protocol: i32, state: State, bound: Bound, name: str) -> i32 {
+    for (i, n) in packet_names(protocol, state, bound).enumerate() {
+        if n == name {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no {name}")
+}
+
+struct Sent {
+    client: List<String>
+    server: List<String>
+}
+
+// Sends the server's packet `name` and returns what goes each way, as "id:hex" per packet.
+fn send(t: mut Translator, state: State, name: str, body: own Writer) -> Sent {
+    let text = to_hex(body.into_bytes())
+    var out = Output.new()
+    match t.clientbound(id_of(773, state, Bound.Clientbound, name), from_hex(text.copy()), mut out) {
+        Routed.Forward(id) => return Sent { client: ["{id}:{text}"], server: [] },
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var client = List<String>()
+    for p in out.to_client {
+        client.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    var server = List<String>()
+    for p in out.to_server {
+        server.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return Sent { client: client, server: server }
+}
+
+fn down(t: mut Translator, name: str, body: own Writer) -> List<String> {
+    return send(mut t, State.Play, name, body).client
+}
+
+// Sends the client's packet `name` and returns what the server gets.
+fn up(t: mut Translator, name: str, body: own Writer) -> List<String> {
+    let text = to_hex(body.into_bytes())
+    var out = Output.new()
+    match t.serverbound(id_of(772, State.Play, Bound.Serverbound, name), from_hex(text.copy()), mut out) {
+        Routed.Forward(id) => return ["{id}:{text}"],
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var sent = List<String>()
+    for p in out.to_server {
+        sent.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return sent
+}
+
+fn cb(name: str) -> i32 {
+    return id_of(772, State.Play, Bound.Clientbound, name)
+}
+
+fn sb(name: str) -> i32 {
+    return id_of(773, State.Play, Bound.Serverbound, name)
+}
+
+fn hex(w: own Writer) -> String {
+    return to_hex(w.into_bytes())
+}
+
+// A `login` for entity `id`; the rest of its body only passes through.
+fn login(id: i32) -> Writer {
+    var w = Writer.new()
+    w.i32(id)
+    w.u8(0)
+    return w
+}
+
+@test
+fn the_code_of_conduct_is_accepted_and_shown_in_chat() {
+    var t = translator(State.Configuration)
+    var w = Writer.new()
+    w.string("Be kind.", MAX_STRING)
+    let sent = send(mut t, State.Configuration, "code_of_conduct", w)
+    let accept = id_of(773, State.Configuration, Bound.Serverbound, "accept_code_of_conduct")
+    assert(sent.client.len() == 0usize and sent.server == ["{accept}:"], "{sent.server}")
+    t.set_state(State.Play)
+    // The login, then a system message: the text as a string tag, not on the action bar.
+    let got = down(mut t, "login", login(7))
+    assert(got == ["{cb("login")}:0000000700", "{cb("system_chat")}:0800084265206b696e642e00"], "{got}")
+    // Only once.
+    assert(down(mut t, "login", login(7)) == ["{cb("login")}:0000000700"])
+}
+
+@test
+fn a_falling_block_gets_its_state_and_its_velocity_moves_to_the_end() {
+    var t = translator(State.Play)
+    // Entity 5, a falling block (50 in 1.21.10, 49 in 1.21.8) of deepslate (27722, 25997) at
+    // (1, 2, 3), moving (1, 0, -1).
+    var w = Writer.new()
+    w.varint(5)
+    w.raw(from_hex(NO_UUID))
+    w.varint(50)
+    w.f64(1.0)
+    w.f64(2.0)
+    w.f64(3.0)
+    lpvec.write(mut w, 1.0, 0.0, -1.0)
+    w.raw(from_hex("000000"))
+    w.varint(27722)
+    var e = Writer.new()
+    e.varint(5)
+    e.raw(from_hex(NO_UUID))
+    e.varint(49)
+    e.f64(1.0)
+    e.f64(2.0)
+    e.f64(3.0)
+    e.raw(from_hex("000000"))
+    e.varint(25997)
+    e.i16(8000)
+    e.i16(0)
+    e.i16(-8000)
+    assert(down(mut t, "spawn_entity", w) == ["{cb("spawn_entity")}:{hex(e)}"])
+
+    // A velocity past what 1.21.8 can say is clamped.
+    var v = Writer.new()
+    v.varint(5)
+    lpvec.write(mut v, 0.0, 0.0, -8.0)
+    var ve = Writer.new()
+    ve.varint(5)
+    ve.i16(0)
+    ve.i16(0)
+    ve.i16(-31200)
+    assert(down(mut t, "entity_velocity", v) == ["{cb("entity_velocity")}:{hex(ve)}"])
+}
+
+@test
+fn an_explosion_loses_what_1_21_8_does_not_have() {
+    var t = translator(State.Play)
+    // Centre, radius 4, 10 blocks, no knockback, angry_villager (0, the same ID), the sound
+    // block.chest.open (307 in 1.21.10, 306 in 1.21.8) by ID, one block particle.
+    var w = Writer.new()
+    w.f64(1.0)
+    w.f64(2.0)
+    w.f64(3.0)
+    w.f32(4.0)
+    w.i32(10)
+    w.bool(false)
+    w.varint(0)
+    w.varint(308)
+    w.varint(1)
+    w.varint(0)
+    w.f32(1.0)
+    w.f32(0.5)
+    w.varint(1)
+    var e = Writer.new()
+    e.f64(1.0)
+    e.f64(2.0)
+    e.f64(3.0)
+    e.bool(false)
+    e.varint(0)
+    e.varint(307)
+    assert(down(mut t, "explosion", w) == ["{cb("explosion")}:{hex(e)}"])
+}
+
+@test
+fn the_spawn_point_loses_its_dimension_and_pitch() {
+    var t = translator(State.Play)
+    var w = Writer.new()
+    w.string("minecraft:the_nether", MAX_STRING)
+    w.i64(0x0102030405060708)
+    w.f32(90.0)
+    w.f32(10.0)
+    var e = Writer.new()
+    e.i64(0x0102030405060708)
+    e.f32(90.0)
+    assert(down(mut t, "spawn_position", w) == ["{cb("spawn_position")}:{hex(e)}"])
+}
+
+fn rotation(yaw: f32, relative_yaw: bool, pitch: f32, relative_pitch: bool) -> Writer {
+    var w = Writer.new()
+    w.f32(yaw)
+    w.bool(relative_yaw)
+    w.f32(pitch)
+    w.bool(relative_pitch)
+    return w
+}
+
+fn absolute(yaw: f32, pitch: f32) -> String {
+    var w = Writer.new()
+    w.f32(yaw)
+    w.f32(pitch)
+    return "{cb("player_rotation")}:{hex(w)}"
+}
+
+@test
+fn a_relative_rotation_is_added_to_the_last_one_seen() {
+    var t = translator(State.Play)
+    // The client looks at yaw 10, pitch 5; it passes.
+    var look = Writer.new()
+    look.f32(10.0)
+    look.f32(5.0)
+    look.u8(1)
+    assert(up(mut t, "look", look) == ["{sb("look")}:4120000040a0000001"])
+    assert(down(mut t, "player_rotation", rotation(20.0, true, -2.0, false)) == [absolute(30.0, -2.0)])
+    assert(down(mut t, "player_rotation", rotation(1.0, false, 1.0, true)) == [absolute(1.0, -1.0)])
+}
+
+@test
+fn player_metadata_goes_back_to_its_old_places() {
+    var t = translator(State.Play)
+    _ = down(mut t, "login", login(7))
+    // Entity 7: absorption (17, float) 4, score (18, int) 100, main hand (15, byte) 1, a parrot of
+    // variant 2 on the left shoulder (19, optional unsigned int 3), none on the right (20).
+    var w = Writer.new()
+    w.varint(7)
+    w.raw(from_hex("1103408000001201640f0001131303141300ff"))
+    // 15 float, 16 int, 18 byte, then the shoulders as compound tags (16): the parrot's type and
+    // variant, and an empty compound.
+    let parrot = "0a080002696400106d696e6563726166743a706172726f7403000756617269616e740000000200"
+    let expected = "{cb("entity_metadata")}:070f03408000001001641200011310{parrot}14100a00ff"
+    assert(down(mut t, "entity_metadata", w) == [expected])
+}
+
+@test
+fn a_mannequin_keeps_only_what_an_armor_stand_shares() {
+    var t = translator(State.Play)
+    // Entity 9, a mannequin (82), shown as an armor stand (5).
+    var w = Writer.new()
+    w.varint(9)
+    w.raw(from_hex(NO_UUID))
+    w.varint(82)
+    w.raw(from_hex("000000000000000000000000000000000000000000000000"))
+    w.u8(0)
+    w.raw(from_hex("00000000"))
+    let got = down(mut t, "spawn_entity", w)
+    assert(got == ["{cb("spawn_entity")}:09{NO_UUID}0500000000000000000000000000000000000000000000000000000000000000000000"], "{got}")
+    // Shared flags (0, byte) stay; the main hand (15, byte) and immovable (18, bool) go.
+    var m = Writer.new()
+    m.varint(9)
+    m.raw(from_hex("0000200f0001120801ff"))
+    assert(down(mut t, "entity_metadata", m) == ["{cb("entity_metadata")}:09000020ff"])
+}
+
+@test
+fn block_entities_1_21_8_lacks_are_dropped() {
+    var t = translator(State.Play)
+    // A shelf (40) is not sent; brushable_block (41) is 40.
+    var shelf = Writer.new()
+    shelf.i64(1)
+    shelf.varint(40)
+    shelf.u8(0)
+    assert(down(mut t, "tile_entity_data", shelf).len() == 0usize)
+    var brush = Writer.new()
+    brush.i64(1)
+    brush.varint(41)
+    brush.u8(0)
+    assert(down(mut t, "tile_entity_data", brush) == ["{cb("tile_entity_data")}:00000000000000012800"])
+}
+
+@test
+fn statistics_of_new_things_are_left_out() {
+    var t = translator(State.Play)
+    // Killed (6): copper_golem (27) goes, zombie (147) is 145. Mined (0): copper_torch (291)
+    // goes, stone (1) stays. Custom (8) statistics are the same.
+    var w = Writer.new()
+    w.varint(5)
+    for (category, id) in [(6, 27), (6, 147), (0, 291), (0, 1), (8, 70)] {
+        w.varint(category)
+        w.varint(id)
+        w.varint(3)
+    }
+    var e = Writer.new()
+    e.varint(3)
+    for (category, id) in [(6, 145), (0, 1), (8, 70)] {
+        e.varint(category)
+        e.varint(id)
+        e.varint(3)
+    }
+    assert(down(mut t, "statistics", w) == ["{cb("statistics")}:{hex(e)}"])
+}
+
+fn sound(id: i32) -> Writer {
+    var w = Writer.new()
+    w.varint(id + 1)
+    w.varint(0)
+    w.raw(from_hex("000000010000000200000003"))
+    w.f32(1.0)
+    w.f32(1.0)
+    w.i64(9)
+    return w
+}
+
+@test
+fn new_sounds_without_a_stand_in_are_not_played() {
+    var t = translator(State.Play)
+    // block.shelf.activate (1329) falls back to the click: dropped. block.copper_chest.open
+    // (357) is block.chest.open (306), its stand-in.
+    assert(down(mut t, "sound_effect", sound(1329)).len() == 0usize)
+    let chest = hex(sound(306))
+    assert(down(mut t, "sound_effect", sound(357)) == ["{cb("sound_effect")}:{chest}"])
+    assert(down(mut t, "sound_effect", sound(307)) == ["{cb("sound_effect")}:{chest}"])
+}
+
+@test
+fn tags_lose_the_new_items_and_keep_the_renamed_chain() {
+    var t = translator(State.Play)
+    // An item tag of copper_sword (916), iron_sword (931, 890 in 1.21.8) and iron_chain (399,
+    // 1.21.8's chain, 378).
+    var w = Writer.new()
+    w.varint(1)
+    w.string("minecraft:item", MAX_STRING)
+    w.varint(1)
+    w.string("minecraft:t", MAX_STRING)
+    w.varint(3)
+    w.varint(916)
+    w.varint(931)
+    w.varint(399)
+    var e = Writer.new()
+    e.varint(1)
+    e.string("minecraft:item", MAX_STRING)
+    e.varint(1)
+    e.string("minecraft:t", MAX_STRING)
+    e.varint(2)
+    e.varint(890)
+    e.varint(378)
+    assert(down(mut t, "tags", w) == ["{cb("tags")}:{hex(e)}"])
+}
+
+@test
+fn debug_packets_go_and_the_sample_request_becomes_a_subscription() {
+    var t = translator(State.Play)
+    var event = Writer.new()
+    event.varint(0)
+    assert(down(mut t, "debug_event", event).len() == 0usize)
+    var w = Writer.new()
+    w.varint(0)
+    assert(up(mut t, "debug_sample_subscription", w) == ["{sb("debug_subscription_request")}:0100"])
+}
+
+@test
+fn a_creative_spawn_egg_gets_its_type_id_back() {
+    var t = translator(State.Play)
+    // Slot 36, a zombie spawn egg (1163 in 1.21.8, 1209 in 1.21.10) with entity_data (49) naming
+    // minecraft:zombie, 25 bytes long; 1.21.10 wants the type (147) and the rest of the data.
+    var w = Writer.new()
+    w.i16(36)
+    w.raw(from_hex("018b09010031190a080002696400106d696e6563726166743a7a6f6d62696500"))
+    let got = up(mut t, "set_creative_slot", w)
+    assert(got == ["{sb("set_creative_slot")}:002401b9090100310493010a00"], "{got}")
+}
