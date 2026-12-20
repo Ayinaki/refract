@@ -7,9 +7,13 @@
 /// `extended`). 1.21.2/1.21.3 (768) and 1.21.4 (769) are handled between themselves too: their
 /// component lists are equal, and the bodies that differ from later ones are in `before_770`.
 ///
-/// Before 768, between 769 and 770, between 772 and 773 and after 777 the component list and
-/// several bodies differ again; every function here fails for a protocol it doesn't know, so that
-/// a step can't use it on a form it doesn't know.
+/// 1.21.4 (769) to 1.21.5 (770) is handled too (`old_tooltips`): 1.21.5 replaced
+/// `hide_tooltip`, `hide_additional_tooltip` and the `show_in_tooltip` flags of nine components
+/// with `tooltip_display`, and changed a few other bodies (`tooltip_component`).
+///
+/// Before 768, between 772 and 773 and after 777 the component list and several bodies differ
+/// again; every function here fails for a protocol it doesn't know, so that a step can't use it
+/// on a form it doesn't know.
 ///
 /// The forms (both from the 1.21.11 and 26.1 jars):
 ///
@@ -55,6 +59,12 @@ const COMPONENTS_777: str = "custom_data max_stack_size max_damage damage unbrea
 /// `brick`'s item ID, the face a decorated pot shows where it has no sherd: 1054 in 26.2, 1142 in
 /// 26.3 (registry reports).
 const BRICK_776: i32 = 1054
+
+/// The components whose tooltip 1.21.4's `hide_additional_tooltip` hid: the list 1.21.5's data
+/// fixer turns that component into (`TooltipDisplayComponentFix.CONVERTED_ADDITIONAL_TOOLTIP_TYPES`,
+/// 1.21.5 jar), less the two 1.21.4 doesn't have (`painting/variant`, `tropical_fish/pattern`),
+/// which are harmless to list going up and never present going down.
+const ADDITIONAL_TOOLTIP: str = "banner_patterns bees block_entity_data block_state bundle_contents charged_projectiles container container_loot firework_explosion fireworks instrument map_id painting/variant pot_decorations potion_contents tropical_fish/pattern written_book_content"
 
 /// The six that 1.21.11 doesn't have. 1.21.11's list is 26.1's without them, in the same order
 /// (1.21.11 registry report).
@@ -109,6 +119,11 @@ fn typed_data(protocol: i32) -> bool {
 /// `can_be_sheared` and `shearing_sound` at the end of `equippable`.
 fn extended(protocol: i32) -> bool {
     return protocol >= 771
+}
+
+/// Whether a stack crosses between 769 and 770, where tooltips changed form (`OLDER`).
+fn old_tooltips(from: i32, to: i32) -> bool {
+    return (from == 769 and to == 770) or (from == 770 and to == 769)
 }
 
 /// `item.shears.snip`, vanilla's default `shearing_sound`, in 1.21.6 (registry report). A stack
@@ -176,6 +191,12 @@ const CHICKEN_VARIANT: i32 = 97
 const ZOMBIE_NAUTILUS_VARIANT: i32 = 99
 const PAINTING_VARIANT: i32 = 102
 const SULFUR_CUBE_CONTENT: i32 = 110
+/// `EquipmentSlotGroup.SADDLE` and `EquipmentSlot.SADDLE`, new in 1.21.5 (minecraft-data
+/// `SlotComponent` of 1.21.5).
+const SADDLE_SLOT: i32 = 10
+const SADDLE_EQUIPMENT: i32 = 7
+/// `ItemUseAnimation.BUNDLE`, new in 1.21.5.
+const BUNDLE_ANIMATION: i32 = 10
 const INTERACT_ANIMATION: i32 = 111
 const COMPOSTABLE: i32 = 114
 const COOKING_FUEL: i32 = 115
@@ -236,6 +257,26 @@ fn canonical() -> List<String> {
     return all
 }
 
+// The canonical IDs of the components named in `names`.
+fn canonical_ids(names: str) -> List<i32> {
+    let canon = canonical()
+    var out = List<i32>()
+    for name in names.split(" ") {
+        if let i = canon.position(|n| n == name) {
+            out.push(i32.wrap(i))
+        }
+    }
+    return out
+}
+
+// Whether a stack carries its tooltip settings in 769's form or 770's while crossing 769/770:
+// `hide` is `hide_tooltip` (or `tooltip_display`'s `hide_tooltip`), `hidden` the canonical IDs
+// of the components whose tooltip is hidden.
+struct Tooltips {
+    hide: bool
+    hidden: List<i32>
+}
+
 fn component_names(protocol: i32) -> List<String> ! Error {
     if protocol == 777 {
         return COMPONENTS_777.split(" ")
@@ -261,6 +302,7 @@ fn component_names(protocol: i32) -> List<String> ! Error {
     if protocol < 770 or protocol > 774 {
         fail "item components of protocol {protocol} are not handled yet"
     }
+    // 770 to 772 share 1.21.11's list less the components named below.
     var new = NEW_IN_775.split(" ")
     if protocol < 774 {
         new.extend(NEW_AFTER_772.split(" "))
@@ -485,6 +527,40 @@ impl Items {
         w.raw(gone.into_bytes())
     }
 
+    /// A 1.21.4 `Slot` from `set_creative_mode_slot` as 1.21.5's `UntrustedSlot`: the same, with
+    /// each component body's length in front.
+    pub fn untrusted_from_slot(self, r: mut Reader, w: mut Writer) ! Error {
+        let count = try r.varint()
+        if count <= 0 {
+            w.varint(0)
+            return
+        }
+        w.varint(count)
+        w.varint(try self.ids.item(try r.varint()))
+        try self.patch_across_tooltips(mut r, mut w, 0, true)
+    }
+
+    /// A 1.21.4 `Slot` from `container_click` as 1.21.5's optional `HashedSlot`: item and count,
+    /// and no components. The client's patch is read past rather than hashed: 1.21.5 hashes each
+    /// component's persistent (codec) form, which this engine doesn't build. The server takes a
+    /// hashed stack only as the client's view of the slot (`setRemoteSlotUnsafe`, 1.21.5 jar), so
+    /// a stack whose real patch isn't empty compares unequal and the server sends the slot again:
+    /// the click itself is not affected.
+    pub fn hashed_from_slot(self, r: mut Reader, w: mut Writer) ! Error {
+        let count = try r.varint()
+        if count <= 0 {
+            w.present(false)
+            return
+        }
+        w.present(true)
+        w.varint(try self.ids.item(try r.varint()))
+        w.varint(count)
+        var scrap = Writer.new()
+        try self.patch(mut r, mut scrap, 0)
+        w.varint(0)
+        w.varint(0)
+    }
+
     /// An exact component matcher (`DataComponentExactPredicate`): a count, then components as a
     /// patch carries them. Trade costs use it.
     pub fn exact(self, r: mut Reader, w: mut Writer) ! Error {
@@ -495,8 +571,25 @@ impl Items {
         let n = try r.count(MAX_LIST)
         var body = Writer.new()
         var kept = 0
+        // Between 769 and 770 the components whose form changed with `tooltip_display` go
+        // through `tooltip_component`. A matcher has no tooltip of its own to carry, so the
+        // tooltip components and flags are left out (a cost that names them matches less).
+        let tooltips = old_tooltips(self.ids.from, self.ids.to)
+        var tips = Tooltips { hide: false, hidden: List<i32>() }
         for _ in 0usize..n {
-            if try self.one_component(mut r, mut body, depth) {
+            if not tooltips {
+                if try self.one_component(mut r, mut body, depth) {
+                    kept += 1
+                }
+                continue
+            }
+            let c = try self.canon(try r.varint())
+            var one = Writer.new()
+            let wrote = try self.tooltip_component(c, mut r, mut one, depth, mut tips)
+            let to = self.kinds_out[usize.wrap(c)]
+            if wrote and to >= 0 {
+                body.varint(to)
+                body.raw(one.into_bytes())
                 kept += 1
             }
         }
@@ -505,6 +598,10 @@ impl Items {
     }
 
     fn patch(self, r: mut Reader, w: mut Writer, depth: i32) ! Error {
+        if old_tooltips(self.ids.from, self.ids.to) {
+            try self.patch_across_tooltips(mut r, mut w, depth, false)
+            return
+        }
         let added = try r.count(MAX_LIST)
         let removed = try r.count(MAX_LIST)
         var body = Writer.new()
@@ -526,6 +623,301 @@ impl Items {
         w.varint(gone_kept)
         w.raw(body.into_bytes())
         w.raw(gone.into_bytes())
+    }
+
+    // A patch between 769 and 770. Going down, `tooltip_display` is read first (the reader goes
+    // back to the patch's start after), so the flags of the components before it are known;
+    // it becomes `hide_tooltip`, `hide_additional_tooltip` and the flags. Going up, the flags and
+    // the two components are gathered and become one `tooltip_display` after the others.
+    //
+    // With `prefixed`, each component body written gets its length in front, as in an
+    // `UntrustedSlot` (only going up: 1.21.4's creative slot sends a plain `Slot`).
+    fn patch_across_tooltips(self, r: mut Reader, w: mut Writer, depth: i32, prefixed: bool) ! Error {
+        var tips = Tooltips { hide: false, hidden: List<i32>() }
+        let going_down = self.ids.from == 770
+        if going_down {
+            let start = r.mark()
+            let added = try r.count(MAX_LIST)
+            _ = try r.count(MAX_LIST)
+            for _ in 0usize..added {
+                let c = try self.canon(try r.varint())
+                if c == TOOLTIP_DISPLAY {
+                    tips.hide = try r.bool()
+                    let n = try r.count(MAX_LIST)
+                    for _ in 0usize..n {
+                        tips.hidden.push(try self.canon(try r.varint()))
+                    }
+                    break
+                }
+                var scrap = Writer.new()
+                _ = try self.tooltip_component(c, mut r, mut scrap, depth, mut tips)
+            }
+            r.seek(start)
+        }
+        let added = try r.count(MAX_LIST)
+        let removed = try r.count(MAX_LIST)
+        var body = Writer.new()
+        var kept = 0
+        for _ in 0usize..added {
+            let c = try self.canon(try r.varint())
+            var one = Writer.new()
+            let wrote = try self.tooltip_component(c, mut r, mut one, depth, mut tips)
+            let to = self.kinds_out[usize.wrap(c)]
+            if wrote and to >= 0 {
+                body.varint(to)
+                let bytes = one.into_bytes()
+                if prefixed {
+                    body.varint(i32.wrap(bytes.len()))
+                }
+                body.raw(bytes)
+                kept += 1
+            }
+        }
+        if going_down {
+            if tips.hide {
+                body.varint(self.kinds_out[usize.wrap(HIDE_TOOLTIP)])
+                kept += 1
+            }
+            let additional = canonical_ids(ADDITIONAL_TOOLTIP)
+            var any = false
+            for h in tips.hidden {
+                any = any or additional.contains(h)
+            }
+            if any {
+                body.varint(self.kinds_out[usize.wrap(HIDE_ADDITIONAL_TOOLTIP)])
+                kept += 1
+            }
+        } else if tips.hide or not tips.hidden.is_empty() {
+            body.varint(self.kinds_out[usize.wrap(TOOLTIP_DISPLAY)])
+            var display = Writer.new()
+            display.bool(tips.hide)
+            var kinds = Writer.new()
+            var n = 0
+            for c in tips.hidden {
+                let k = self.kinds_out[usize.wrap(c)]
+                if k >= 0 {
+                    kinds.varint(k)
+                    n += 1
+                }
+            }
+            display.varint(n)
+            display.raw(kinds.into_bytes())
+            let bytes = display.into_bytes()
+            if prefixed {
+                body.varint(i32.wrap(bytes.len()))
+            }
+            body.raw(bytes)
+            kept += 1
+        }
+        var gone = Writer.new()
+        var gone_kept = 0
+        for _ in 0usize..removed {
+            if let k = try self.kind(try r.varint()) {
+                gone.varint(k)
+                gone_kept += 1
+            }
+        }
+        w.varint(kept)
+        w.varint(gone_kept)
+        w.raw(body.into_bytes())
+        w.raw(gone.into_bytes())
+    }
+
+    // The body of component `c` between 769 and 770: the components whose form changed, with
+    // their tooltip flag read into or written from `tips`; the rest as `component` copies them.
+    // False if it can't be written in `to`.
+    fn tooltip_component(self, c: i32, r: mut Reader, w: mut Writer, depth: i32, tips: mut Tooltips) -> bool ! Error {
+        let going_down = self.ids.from == 770
+        if c == TOOLTIP_DISPLAY {
+            // Going down it was read before; here it is passed over.
+            _ = try r.bool()
+            let n = try r.count(MAX_LIST)
+            for _ in 0usize..n {
+                _ = try r.varint()
+            }
+            return false
+        }
+        if c == HIDE_TOOLTIP {
+            tips.hide = true
+            return false
+        }
+        if c == HIDE_ADDITIONAL_TOOLTIP {
+            for a in canonical_ids(ADDITIONAL_TOOLTIP) {
+                if not tips.hidden.contains(a) {
+                    tips.hidden.push(a)
+                }
+            }
+            return false
+        }
+        if c == UNBREAKABLE {
+            if going_down {
+                w.bool(not tips.hidden.contains(c))
+            } else if not (try r.bool()) {
+                tips.hidden.push(c)
+            }
+            return true
+        }
+        if c == DYED_COLOR {
+            try r.copy_to(mut w, 4usize)
+        } else if c == ENCHANTMENTS or c == STORED_ENCHANTMENTS {
+            let n = try list(mut r, mut w)
+            for _ in 0usize..n {
+                _ = try varint(mut r, mut w)
+                _ = try varint(mut r, mut w)
+            }
+        } else if c == CAN_PLACE_ON or c == CAN_BREAK {
+            let n = try list(mut r, mut w)
+            for _ in 0usize..n {
+                try self.block_predicate(mut r, mut w, depth)
+            }
+        } else if c == ATTRIBUTE_MODIFIERS {
+            // The modifiers are the same but for the slot `saddle` (10), new in 1.21.5; a
+            // modifier for it is left out going down.
+            let n = try r.count(MAX_LIST)
+            var body = Writer.new()
+            var kept = 0
+            for _ in 0usize..n {
+                let attribute = try self.ids.attribute(try r.varint())
+                var one = Writer.new()
+                try string(mut r, mut one)
+                try r.copy_to(mut one, 8usize)
+                _ = try varint(mut r, mut one)
+                let slot = try varint(mut r, mut one)
+                if let a = attribute {
+                    if slot != SADDLE_SLOT {
+                        body.varint(a)
+                        body.raw(one.into_bytes())
+                        kept += 1
+                    }
+                }
+            }
+            w.varint(kept)
+            w.raw(body.into_bytes())
+        } else if c == TRIM {
+            if not (try self.old_trim(mut r, mut w)) {
+                return try self.skip_flag(mut r, false)
+            }
+        } else if c == JUKEBOX_PLAYABLE {
+            if not (try self.holder_or_name(mut r, mut w, Inline.Song)) {
+                return try self.skip_flag(mut r, false)
+            }
+        } else if c == INSTRUMENT {
+            // 769 sends a holder; 770 a bool, then the holder if true or a name if false.
+            if going_down {
+                if not (try r.bool()) {
+                    _ = try r.string(MAX_STRING)
+                    return false
+                }
+                return try self.holder(mut r, mut w, Inline.Instrument)
+            }
+            w.bool(true)
+            return try self.holder(mut r, mut w, Inline.Instrument)
+        } else if c == CONSUMABLE {
+            try r.copy_to(mut w, 4usize)
+            // The animation `bundle` (10) is new in 1.21.5; it is `none` (0) going down.
+            let animation = try r.varint()
+            w.varint(if going_down and animation == BUNDLE_ANIMATION { 0 } else { animation })
+            try self.sound(mut r, mut w)
+            try r.copy_to(mut w, 1usize)
+            try self.consume_effects(mut r, mut w)
+            return true
+        } else if c == EQUIPPABLE {
+            // The slot `saddle` (7) is new in 1.21.5, and so is `equip_on_interact` after the
+            // three bools (minecraft-data `SlotComponent`). Going up it is false, vanilla's
+            // default (inferred: the codec's default).
+            let slot = try varint(mut r, mut w)
+            try self.sound(mut r, mut w)
+            if try present(mut r, mut w) {
+                try string(mut r, mut w)
+            }
+            if try present(mut r, mut w) {
+                try string(mut r, mut w)
+            }
+            if try present(mut r, mut w) {
+                try self.id_set(mut r, mut w, SetOf.Entities)
+            }
+            try r.copy_to(mut w, 3usize)
+            if going_down {
+                _ = try r.bool()
+                return slot != SADDLE_EQUIPMENT
+            }
+            w.bool(false)
+            return true
+        } else if c == TOOL {
+            // `can_destroy_blocks_in_creative`, new in 1.21.5 at the end, is true by default
+            // (1.21.5 notes, from the wiki's component page).
+            let n = try list(mut r, mut w)
+            for _ in 0usize..n {
+                try self.id_set(mut r, mut w, SetOf.Blocks)
+                if try present(mut r, mut w) {
+                    try r.copy_to(mut w, 4usize)
+                }
+                if try present(mut r, mut w) {
+                    try r.copy_to(mut w, 1usize)
+                }
+            }
+            try r.copy_to(mut w, 4usize)
+            _ = try varint(mut r, mut w)
+            if going_down {
+                _ = try r.bool()
+            } else {
+                w.bool(true)
+            }
+            return true
+        } else {
+            return try self.component(c, mut r, mut w, depth)
+        }
+        // The components with a `show_in_tooltip` flag at the end in 769.
+        if going_down {
+            w.bool(not tips.hidden.contains(c))
+        } else if not (try r.bool()) {
+            tips.hidden.push(c)
+        }
+        return true
+    }
+
+    // Reads past the 769 tooltip flag of a component that is left out.
+    fn skip_flag(self, r: mut Reader, keep: bool) -> bool ! Error {
+        if self.ids.from == 769 {
+            _ = try r.bool()
+        }
+        return keep
+    }
+
+    // `trim` between 769 and 770: a material and a pattern holder. An inline material or
+    // pattern differs: 769's names the ingredient or template item, 770's doesn't. Going up the
+    // item is left out; going down there is none to give, so the trim is left out (false).
+    fn old_trim(self, r: mut Reader, w: mut Writer) -> bool ! Error {
+        let going_down = self.ids.from == 770
+        var kept_whole = true
+        let material = try r.varint()
+        w.varint(material)
+        if material == 0 {
+            let base = try r.string(MAX_STRING)
+            if not going_down {
+                _ = try r.varint()
+            }
+            w.string(base, MAX_STRING)
+            let n = try list(mut r, mut w)
+            for _ in 0usize..n {
+                try string(mut r, mut w)
+                try string(mut r, mut w)
+            }
+            try nbt(mut r, mut w)
+            kept_whole = not going_down
+        }
+        let pattern = try r.varint()
+        w.varint(pattern)
+        if pattern == 0 {
+            try string(mut r, mut w)
+            if not going_down {
+                _ = try r.varint()
+            }
+            try nbt(mut r, mut w)
+            try r.copy_to(mut w, 1usize)
+            kept_whole = kept_whole and not going_down
+        }
+        return kept_whole
     }
 
     fn removed(self, r: mut Reader, w: mut Writer) ! Error {
@@ -560,7 +952,10 @@ impl Items {
 
     // The body of the component whose canonical ID is `c`. False if it can't be written in `to`.
     fn component(self, c: i32, r: mut Reader, w: mut Writer, depth: i32) -> bool ! Error {
-        if before_1_21_5(self.ids.from) or before_1_21_5(self.ids.to) {
+        // Between 769 and 770 `tooltip_component` has taken the bodies that differ; the rest
+        // have 1.21.5's form on both sides.
+        let crossing = old_tooltips(self.ids.from, self.ids.to)
+        if not crossing and (before_1_21_5(self.ids.from) or before_1_21_5(self.ids.to)) {
             if before_1_21_5(self.ids.from) != before_1_21_5(self.ids.to) {
                 fail "item components between protocol {self.ids.from} and {self.ids.to} are not handled yet"
             }
@@ -931,7 +1326,7 @@ impl Items {
                 _ = try varint(mut r, mut w)
                 try r.copy_to(mut w, 1usize)
             },
-            WAXED => {},
+            WAXED | HIDE_ADDITIONAL_TOOLTIP | HIDE_TOOLTIP => {},
             INSTRUMENT => return try self.holder_or_name(mut r, mut w, Inline.Instrument),
             PROVIDES_TRIM_MATERIAL => return try self.holder_or_name(mut r, mut w, Inline.TrimMaterial),
             JUKEBOX_PLAYABLE => return try self.holder_or_name(mut r, mut w, Inline.Song),
@@ -1615,6 +2010,21 @@ impl Items {
             }
         }
         try nbt(mut r, mut w)
+        // 1.21.5 added the component matchers (minecraft-data `ItemBlockPredicate`). Going down
+        // they are left out, so the predicate matches more; going up there are none.
+        if self.ids.from == 769 {
+            if self.ids.to != 769 {
+                w.varint(0)
+                w.varint(0)
+            }
+            return
+        }
+        if self.ids.to == 769 {
+            var scrap = Writer.new()
+            try self.exact_at(mut r, mut scrap, depth + 1)
+            try self.partial(mut r, mut scrap)
+            return
+        }
         try self.exact_at(mut r, mut w, depth + 1)
         try self.partial(mut r, mut w)
     }
@@ -2214,11 +2624,39 @@ fn block_predicates_of_1_21_4_have_no_component_matchers() ! Error {
 }
 
 @test
-fn item_data_across_1_21_5_is_refused() {
-    // A stack with `max_stack_size` (1 in both lists) 16, from 1.21.5 to 1.21.4.
-    let items = Items.new(Ids.between(770, 769)!)!
-    match run(items, "01e20101000110", 0) {
-        ok(out) => panic("crossing 1.21.5 gave {out}"),
-        err(e) => assert("{e}" == "item components between protocol 770 and 769 are not handled yet", "{e}"),
-    }
+fn tooltip_display_becomes_flags_for_1_21_4_and_back() ! Error {
+    let lower = Items.new(try Ids.between(770, 769))!
+    let higher = Items.new(try Ids.between(769, 770))!
+    // 1.21.5: one stone (1) with unbreakable (4), enchantments (10: id 5 level 2) and
+    // tooltip_display (15) hiding the enchantments (10). 1.21.4: unbreakable shown, the
+    // enchantments' flag false.
+    assert((try run(lower, "01010300040a0105020f00010a", 0)) == "0101020004010a01050200")
+    // 1.21.4: unbreakable hidden, enchantments shown, hide_tooltip (16). 1.21.5: the two, then
+    // tooltip_display hiding everything and listing unbreakable.
+    assert((try run(higher, "0101030004000a0105020110", 0)) == "01010300040a0105020f010104")
+}
+
+@test
+fn hide_additional_tooltip_stands_for_the_components_it_hid() ! Error {
+    let lower = Items.new(try Ids.between(770, 769))!
+    // 1.21.5: tooltip_display (15) hiding potion_contents (42): hide_additional_tooltip (15).
+    assert((try run(lower, "010101000f00012a", 0)) == "010101000f")
+    let higher = Items.new(try Ids.between(769, 770))!
+    // 1.21.4: hide_additional_tooltip (15) alone: a tooltip_display listing 17 components.
+    let raised = try run(higher, "010101000f", 0)
+    assert(raised.starts_with("010101000f0011"), raised)
+}
+
+@test
+fn new_body_parts_of_1_21_5_leave_and_come_back() ! Error {
+    let lower = Items.new(try Ids.between(770, 769))!
+    let higher = Items.new(try Ids.between(769, 770))!
+    // tool (25 in 1.21.5, 26 in 1.21.4): no rules, speed 1.0, damage 1, then
+    // can_destroy_blocks_in_creative, which 1.21.4 lacks.
+    assert((try run(lower, "0101010019003f8000000101", 0)) == "010101001a003f80000001")
+    assert((try run(higher, "010101001a003f80000001", 0)) == "0101010019003f8000000101")
+    // instrument (52 in 1.21.5, 50 in 1.21.4): holder 2; a name has no 1.21.4 form.
+    assert((try run(lower, "01010100340102", 0)) == "010101003202")
+    assert((try run(lower, "01010100340003616263", 0)) == "01010000")
+    assert((try run(higher, "010101003202", 0)) == "01010100340102")
 }

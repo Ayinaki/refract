@@ -1,0 +1,67 @@
+/// Serverbound play handlers of step s769_770, going down: a 1.21.4 (769) client's packets
+/// rewritten for a 1.21.5 (770) server. Names are minecraft-data's.
+module steps.s769_770.serverbound
+
+import step.{Ctx, Handler}
+import steps.s769_770.store.{Store}
+
+const MAX_LIST: usize = 65536
+
+/// The checksum of the last seen messages that 1.21.5 appended to signed chat and commands
+/// (minecraft-data `chat_message` and `chat_command_signed` of both). 0 means "not checked":
+/// `LastSeenMessages.Update.verifyChecksum` accepts it without comparing (1.21.5 jar).
+const NO_CHECKSUM: u8 = 0
+
+/// `chat_message`: the checksum appended.
+pub struct ChatMessage {}
+
+impl Handler<Store> for ChatMessage {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.r.copy_rest_to(mut ctx.w)
+        ctx.w.u8(NO_CHECKSUM)
+    }
+}
+
+/// `chat_command_signed`: the same.
+pub struct ChatCommandSigned {}
+
+impl Handler<Store> for ChatCommandSigned {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.r.copy_rest_to(mut ctx.w)
+        ctx.w.u8(NO_CHECKSUM)
+    }
+}
+
+/// `set_creative_slot` (vanilla `set_creative_mode_slot`): 1.21.4's `Slot` as 1.21.5's
+/// `UntrustedSlot`, whose component bodies have their length in front, with the item and the
+/// components mapped (`Items.untrusted_from_slot`).
+pub struct SetCreativeModeSlot {}
+
+impl Handler<Store> for SetCreativeModeSlot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        try ctx.store.up.untrusted_from_slot(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `window_click` (vanilla `container_click`): the changed slots and the carried stack, full
+/// stacks in 1.21.4, become 1.21.5's optional hashed stacks (`Items.hashed_from_slot`, which
+/// says why a stack with components makes the server send its slot again).
+pub struct ContainerClick {}
+
+impl Handler<Store> for ContainerClick {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.varint(try ctx.r.varint())
+        // Slot, button.
+        try ctx.r.copy_to(mut ctx.w, 3usize)
+        ctx.w.varint(try ctx.r.varint())
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try ctx.r.copy_to(mut ctx.w, 2usize)
+            try ctx.store.up.hashed_from_slot(mut ctx.r, mut ctx.w)
+        }
+        try ctx.store.up.hashed_from_slot(mut ctx.r, mut ctx.w)
+    }
+}

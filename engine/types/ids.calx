@@ -46,6 +46,11 @@ pub struct Ids {
     pub entity_names: List<String>?
     /// The block entity type names of the older side, the same way, for `block_entity_data`.
     pub block_entity_names: List<String>?
+    /// Trim pattern ID → the destination's ID of the pattern's smithing template item, for slot
+    /// displays that name a pattern by registry ID on one side and show the template item on the
+    /// other (1.21.5 and 1.21.4). A step sets it per connection from `registry_data`; -1 means no
+    /// template is known, none that the step crosses no such change.
+    pub trim_templates: IdMap?
 }
 
 impl Ids {
@@ -71,7 +76,7 @@ impl Ids {
         let entities = maps.table(from, to, Registry.EntityType) else {
             fail "no entity type map from {from} to {to}"
         }
-        return Ids { from: from, to: to, states: states, blocks: blocks, items: items, particles: particles, sounds: sounds, entities: entities, attributes: none, block_entities: none, paintings: none, songs: none, effects: none, enchantments: none, entity_names: none, block_entity_names: none }
+        return Ids { from: from, to: to, states: states, blocks: blocks, items: items, particles: particles, sounds: sounds, entities: entities, attributes: none, block_entities: none, paintings: none, songs: none, effects: none, enchantments: none, entity_names: none, block_entity_names: none, trim_templates: none }
     }
 
     /// Whether the maps go from the newer protocol to the older one.
@@ -171,6 +176,15 @@ impl Ids {
             return try id_of(self.block_entity_names, name)
         }
         return try id_of(self.entity_names, name)
+    }
+
+    /// The smithing template item of trim pattern `id`, in the destination's item IDs, or none
+    /// if it isn't known (no map set, or the pattern has no template the step knows).
+    pub fn trim_template(self, id: i32) -> i32? ! Error {
+        if self.trim_templates == none {
+            return none
+        }
+        return try optional_map(self.trim_templates, id, "trim pattern", self.from)
     }
 }
 

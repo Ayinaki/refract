@@ -1,19 +1,86 @@
-/// The step between protocol 769 (1.21.4) and protocol 770 (1.21.5).
+/// Step s769_770: 1.21.4 (protocol 769) and 1.21.5 (protocol 770), down only: a 1.21.4 client on
+/// a 1.21.5 server. `docs/steps/notes/s769_770.md` has the facts and their sources, and lists what
+/// this step doesn't handle yet.
 ///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// Unknown packets: a packet the step doesn't name is forwarded as it is when both sides have a
+/// packet of that name (the engine's default), and unhandled otherwise. Every packet 1.21.5's
+/// server can send and 1.21.4's client can send is covered (`covers_every_packet`). The one
+/// clientbound packet 1.21.4 has no counterpart for is `test_instance_block_status`, the test
+/// instance block's screen, which 1.21.4 lacks; it is dropped. 1.21.4's
+/// `spawn_entity_experience_orb`, which 1.21.5 removed, is made from an orb's spawn and value.
+///
+/// Registry IDs are mapped in every packet that carries them: block states, blocks, items,
+/// entity types, block entity types, particles, sounds and command argument types. 1.21.5
+/// added bushes, dry grass, leaf litter, wildflowers, cactus flowers, the test blocks, 52 sound
+/// events and two particles, each in the middle of its registry, and split the thrown potion
+/// in two. Item stacks change the most: `tooltip_display` replaced the tooltip flags of eleven
+/// components and two components of their own (`types.item`).
 module steps.s769_770.entry
 
-import step.{Step}
+import state.{Bound, Dir, State}
+import step.{Step, Table}
+import steps.s769_770.clientbound.{Advancements, BlockAction, BlockChange, BlockEntityData, Chunk, ContainerContent, ContainerSetSlot, EntityMetadata, Explode, LevelEvent, Login, LevelParticles, MerchantOffers, MultiBlockChange, PlaceGhostRecipe, PlayerChat, RecipeBookAdd, RemoveEntities, Respawn, SetCursorItem, SetEquipment, SetPlayerInventory, Sound, SoundEntity, SpawnEntity, Statistics, Teams, UpdateAttributes, UpdateRecipes}
+import steps.s769_770.commands.{Commands}
+import steps.s769_770.registries.{RegistryData, UpdateTags}
+import steps.s769_770.serverbound.{ChatCommandSigned, ChatMessage, ContainerClick, SetCreativeModeSlot}
+import steps.s769_770.store.{Store, new_store}
 
 pub fn step() -> Step {
-    return Step.stub(769, 770)
-}
+    var t = Table<Store>.new(769, 770)
+    let down = Dir.Down
+    let config = State.Configuration
+    let play = State.Play
+    let cb = Bound.Clientbound
+    let sb = Bound.Serverbound
 
-@test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 769 and made.hi == 770)
+    // Configuration.
+    t.custom<RegistryData>(down, config, cb, "registry_data")
+    t.rewrite<UpdateTags>(down, config, cb, "tags")
+
+    // Clientbound play: a packet 1.21.4 doesn't have.
+    t.discard(down, play, cb, "test_instance_block_status")
+
+    // Clientbound play: the dimension, whose height `map_chunk` needs.
+    t.custom<Login>(down, play, cb, "login")
+    t.custom<Respawn>(down, play, cb, "respawn")
+
+    // Clientbound play: entities, whose type this step keeps.
+    t.custom<SpawnEntity>(down, play, cb, "spawn_entity")
+    t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
+    t.custom<EntityMetadata>(down, play, cb, "entity_metadata")
+    t.custom<SetEquipment>(down, play, cb, "entity_equipment")
+    t.rewrite<UpdateAttributes>(down, play, cb, "entity_update_attributes")
+
+    // Clientbound play: registry IDs and changed bodies.
+    t.rewrite<UpdateTags>(down, play, cb, "tags")
+    t.rewrite<Commands>(down, play, cb, "declare_commands")
+    t.rewrite<BlockChange>(down, play, cb, "block_change")
+    t.rewrite<MultiBlockChange>(down, play, cb, "multi_block_change")
+    t.rewrite<Chunk>(down, play, cb, "map_chunk")
+    t.custom<BlockEntityData>(down, play, cb, "tile_entity_data")
+    t.custom<LevelEvent>(down, play, cb, "world_event")
+    t.rewrite<BlockAction>(down, play, cb, "block_action")
+    t.rewrite<Statistics>(down, play, cb, "statistics")
+    t.custom<LevelParticles>(down, play, cb, "world_particles")
+    t.rewrite<Explode>(down, play, cb, "explosion")
+    t.custom<Sound>(down, play, cb, "sound_effect")
+    t.custom<SoundEntity>(down, play, cb, "entity_sound_effect")
+    t.rewrite<PlayerChat>(down, play, cb, "player_chat")
+    t.rewrite<Teams>(down, play, cb, "teams")
+    t.rewrite<ContainerContent>(down, play, cb, "window_items")
+    t.rewrite<ContainerSetSlot>(down, play, cb, "set_slot")
+    t.rewrite<SetCursorItem>(down, play, cb, "set_cursor_item")
+    t.rewrite<SetPlayerInventory>(down, play, cb, "set_player_inventory")
+    t.rewrite<MerchantOffers>(down, play, cb, "trade_list")
+    t.rewrite<Advancements>(down, play, cb, "advancements")
+    t.rewrite<UpdateRecipes>(down, play, cb, "declare_recipes")
+    t.rewrite<RecipeBookAdd>(down, play, cb, "recipe_book_add")
+    t.rewrite<PlaceGhostRecipe>(down, play, cb, "craft_recipe_response")
+
+    // Serverbound play.
+    t.rewrite<ChatMessage>(down, play, sb, "chat_message")
+    t.rewrite<ChatCommandSigned>(down, play, sb, "chat_command_signed")
+    t.rewrite<SetCreativeModeSlot>(down, play, sb, "set_creative_slot")
+    t.rewrite<ContainerClick>(down, play, sb, "window_click")
+    return t.build(new_store)
 }

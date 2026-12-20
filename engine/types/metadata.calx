@@ -22,7 +22,9 @@
 ///
 /// 1.21 (767) to 1.21.4 (769) have 31 serializers (`EntityDataSerializers` of the 1.21.1, 1.21.3
 /// and 1.21.4 jars, the same order in all three): 770's without `cow_variant`, `wolf_sound_variant`,
-/// `pig_variant` and `chicken_variant`, which 1.21.5 added.
+/// `pig_variant` and `chicken_variant`, which 1.21.5 added. Their `wolf_variant` is a registry
+/// holder (the ID plus one, or 0 and the variant inline) where 1.21.5 sends the ID
+/// (minecraft-data `entityMetadataEntry` of 1.21.4 and 1.21.5).
 module types.metadata
 
 import nbt.tag.{Form, copy}
@@ -62,6 +64,9 @@ fn older(protocol: i32) -> bool {
 
 /// `compound_tag`, which only 767 to 772 have.
 const COMPOUND_TAG: i32 = 44
+
+/// `wolf_variant`, a holder in 769 and an ID after.
+const WOLF_VARIANT: i32 = 25
 
 fn old(protocol: i32) -> bool {
     return protocol >= 770 and protocol <= 772
@@ -171,7 +176,22 @@ pub fn value(items: Items, id: i32, r: mut Reader, w: mut Writer) ! Error {
         0 | 8 => try r.copy_to(mut w, 1usize),
         // int, direction, optional unsigned int, pose, the variants and states, humanoid arm, dye
         // color
-        1 | 12 | 19 | 20 | 21..=32 | 35..=38 | 42 | 43 => w.varint(try r.varint()),
+        WOLF_VARIANT => {
+            // A holder up to 769: the ID plus one, or 0 and the variant inline, which only a
+            // server with the variant outside its registry would send. Only crossing 769 and
+            // 770 changes it.
+            let from_holder = older(items.ids.from)
+            let to_holder = older(items.ids.to)
+            var v = try r.varint()
+            if from_holder and not to_holder {
+                if v == 0 {
+                    fail "an inline wolf variant has no form in protocol {items.ids.to}"
+                }
+                v -= 1
+            }
+            w.varint(if to_holder and not from_holder { v + 1 } else { v })
+        },
+        1 | 12 | 19 | 20 | 21..=24 | 26..=32 | 35..=38 | 42 | 43 => w.varint(try r.varint()),
         2 => w.varlong(try r.varlong()),
         3 => try r.copy_to(mut w, 4usize),
         4 => w.string(try r.string(MAX_STRING), MAX_STRING),
@@ -331,4 +351,30 @@ fn serializers_of_1_21_4_lack_the_variants_of_1_21_5() ! Error {
         ok(_) => panic("serializer 31 was accepted"),
         err(e) => assert("{e}" == "entity data serializer 31 doesn't exist in protocol 769", "{e}"),
     }
+}
+
+@test
+fn serializers_of_1_21_5_go_down_to_1_21_4() ! Error {
+    // cat_variant (22) stays; cow_variant (23) has no 1.21.4 form; wolf_variant (24) is 23;
+    // frog_variant (26) is 24; quaternion (34) is 30.
+    assert((try serializer(770, 769, 22)) == some(22))
+    assert((try serializer(770, 769, 23)) == none)
+    assert((try serializer(770, 769, 24)) == some(23))
+    assert((try serializer(770, 769, 26)) == some(24))
+    assert((try serializer(770, 769, 34)) == some(30))
+    for id in 0..31 {
+        let higher = (try serializer(769, 770, id)) ?? -1
+        assert((try serializer(770, 769, higher)) == some(id), "{id}")
+    }
+    // A wolf variant 3 is the holder 4 in 1.21.4, and back.
+    let lower = Items.new(try Ids.between(770, 769))!
+    var r = Reader.new(from_hex("03"))
+    var w = Writer.new()
+    try value(lower, 24, mut r, mut w)
+    assert(to_hex(w.into_bytes()) == "04")
+    let higher = Items.new(try Ids.between(769, 770))!
+    var r2 = Reader.new(from_hex("04"))
+    var w2 = Writer.new()
+    try value(higher, 23, mut r2, mut w2)
+    assert(to_hex(w2.into_bytes()) == "03")
 }

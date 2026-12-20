@@ -18,7 +18,8 @@
 /// `yellow_poplar_leaves` at 43 to 45, without options, so 26.2's types from 43 up are 3 higher
 /// (both registry reports, `ParticleTypes` of 26.3). No option type changed.
 ///
-/// 1.21.5 (770) to 1.21.8 (772) have the same 114 types (registry reports). 1.21.9 inserted
+/// 1.21.5 (770) to 1.21.8 (772) have the same 114 types (registry reports); 1.21.4 (769) has
+/// them without `tinted_leaves` and `firefly`. 1.21.9 inserted
 /// `copper_fire_flame` at 5 and gave `dragon_breath`, `effect`, `instant_effect` and `flash` the
 /// options they have in 1.21.11; before, those four have none (minecraft-data `Particle` of
 /// 1.21.8 and 1.21.11).
@@ -102,6 +103,8 @@ fn options(protocol: i32, id: i32) -> Options ! Error {
         if id < 0 or id >= 112 {
             fail "particle type {id} doesn't exist in protocol 769"
         }
+        // 1.21.5 inserted `tinted_leaves` at 35 and appended `firefly` (113); the option types
+        // of the rest are the same (minecraft-data `Particle` of 1.21.4 and 1.21.5).
         return try options(770, if id < 35 { id } else { id + 1 })
     }
     if protocol >= 770 and protocol <= 772 {
@@ -331,4 +334,23 @@ fn particles_of_1_21_4_go_down_to_1_21_3() ! Error {
         let into = try options(768, try items.ids.particle(id))
         assert(into == kind or into == Options.Nothing or into == Options.ShortTrail, "{id}")
     }
+}
+
+@test
+fn particles_of_1_21_5_go_down_to_1_21_4() ! Error {
+    let ids = try Ids.between(770, 769)
+    for id in 0..114 {
+        // tinted_leaves (35, a colour) falls back to falling_dust (a block state) in the mapping
+        // data, which `particle` refuses; a step leaves such a particle out.
+        if id == 35 {
+            continue
+        }
+        let kind = try options(770, id)
+        let into = try options(769, try ids.particle(id))
+        assert(into == kind or into == Options.Nothing, "{id}")
+    }
+    let items = Items.new(ids)!
+    // dust (13) is below tinted_leaves; shriek (102 in 1.21.5) is 101 in 1.21.4.
+    assert((try run_with(items, "0d00ff00003f800000")) == "0d00ff00003f800000")
+    assert((try run_with(items, "6605")) == "6505")
 }

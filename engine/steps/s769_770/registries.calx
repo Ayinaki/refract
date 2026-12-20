@@ -1,0 +1,261 @@
+/// Handlers of step s769_770 for synchronized registries and tags, going down.
+///
+/// The facts here come from captures of vanilla 1.21.5 and 1.21.4 servers (the entries both send,
+/// and their data) and the 1.21.4 registry report (item IDs).
+module steps.s769_770.registries
+
+import mappings.lookup.{IdMap}
+import nbt.tag.{Form, read, write}
+import std.nbt.{Tag}
+import step.{Ctx, Handler}
+import steps.s769_770.store.{Store, vanilla_sections, variant_map}
+import wire.{MAX_STRING, Reader, Writer}
+
+const MAX_LIST: usize = 1048576
+
+/// The synchronized registries 1.21.5 added (the 1.21.5 server sends 20, the 1.21.4 server the
+/// other 12). A 1.21.4 client gets neither their entries nor their tags. Cat and frog variants
+/// are built in on 1.21.4; their order is kept for the metadata (`Store.cats`, `Store.frogs`).
+const NEW_REGISTRIES: str = "minecraft:wolf_sound_variant minecraft:pig_variant minecraft:frog_variant minecraft:cat_variant minecraft:cow_variant minecraft:chicken_variant minecraft:test_environment minecraft:test_instance"
+
+/// Each vanilla trim pattern's smithing template and that item's 1.21.4 ID (the 1.21.4 server's
+/// `trim_pattern` entries name the template; the IDs are the 1.21.4 registry report's). 1.21.5
+/// dropped `template_item` from the entries, which 1.21.4 requires.
+const PATTERNS: str = "bolt coast dune eye flow host raiser rib sentry shaper silence snout spire tide vex ward wayfinder wild"
+const TEMPLATES: [i32; 18] = [1340, 1325, 1324, 1328, 1339, 1338, 1337, 1332, 1323, 1335, 1336, 1331, 1333, 1330, 1329, 1327, 1334, 1326]
+
+/// Each vanilla trim material's ingredient (the 1.21.4 server's `trim_material` entries), which
+/// 1.21.5 dropped and 1.21.4 requires.
+const INGREDIENTS: str = "amethyst:amethyst_shard copper:copper_ingot diamond:diamond emerald:emerald gold:gold_ingot iron:iron_ingot lapis:lapis_lazuli netherite:netherite_ingot quartz:quartz redstone:redstone resin:resin_brick"
+
+/// Each vanilla wolf variant's spawn biomes (the 1.21.4 server's `wolf_variant` entries). 1.21.5
+/// moved spawning out of the synchronized data; 1.21.4 requires `biomes`.
+const WOLF_BIOMES: str = "ashen:minecraft:snowy_taiga black:minecraft:old_growth_pine_taiga chestnut:minecraft:old_growth_spruce_taiga pale:minecraft:taiga rusty:#minecraft:is_jungle snowy:minecraft:grove spotted:#minecraft:is_savanna striped:#minecraft:is_badlands woods:minecraft:forest"
+
+// The value after "<key>:" in `table` for the entry `name` ("minecraft:<key>"), or none.
+fn lookup(table: str, name: String) -> String? {
+    let key = name.trim_prefix("minecraft:")
+    for pair in table.split(" ") {
+        if pair.starts_with("{key}:") {
+            return some(pair.trim_prefix("{key}:"))
+        }
+    }
+    return none
+}
+
+// The 1.21.4 ID of the smithing template of trim pattern `name`, or -1 (no template item: the
+// recipe display falls back to empty).
+fn template(name: String) -> i32 {
+    let key = name.trim_prefix("minecraft:")
+    var i = 0usize
+    for p in PATTERNS.split(" ") {
+        if p == key {
+            return TEMPLATES[i]
+        }
+        i += 1
+    }
+    return -1
+}
+
+/// `registry_data`: the new registries are dropped (cat and frog variants after their order is
+/// kept), and the entries of four registries get their 1.21.4 form.
+pub struct RegistryData {}
+
+impl Handler<Store> for RegistryData {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let registry = try ctx.r.string(MAX_STRING)
+        let dropped = NEW_REGISTRIES.split(" ").contains(registry)
+        let patterns = registry == "minecraft:trim_pattern"
+        let changed = patterns or registry == "minecraft:trim_material" or registry == "minecraft:wolf_variant" or registry == "minecraft:worldgen/biome"
+        if registry == "minecraft:dimension_type" {
+            try dimensions(mut ctx)
+            ctx.pass()
+            return
+        }
+        if not dropped and not changed {
+            ctx.pass()
+            return
+        }
+        let n = try ctx.r.count(MAX_LIST)
+        var body = Writer.new()
+        var names = List<String>()
+        var templates = List<i32>()
+        for _ in 0usize..n {
+            let name = try ctx.r.string(MAX_STRING)
+            let has = try ctx.r.present()
+            var data: Tag? = none
+            if has {
+                data = try read(mut ctx.r, Form.Nameless)
+            }
+            if patterns {
+                templates.push(template(name.copy()))
+            }
+            names.push(name.copy())
+            if dropped {
+                continue
+            }
+            body.string(name.copy(), MAX_STRING)
+            body.present(has)
+            if has {
+                write(mut body, Form.Nameless, old_entry(registry.copy(), name, data))
+            }
+        }
+        if patterns {
+            ctx.store.down.ids.trim_templates = some(IdMap { map: templates, dst_len: 1385usize })
+        }
+        if dropped {
+            if registry == "minecraft:cat_variant" {
+                ctx.store.cats = variant_map("minecraft:cat_variant", names)
+            } else if registry == "minecraft:frog_variant" {
+                ctx.store.frogs = variant_map("minecraft:frog_variant", names)
+            }
+            return
+        }
+        var out = Writer.new()
+        out.string(registry, MAX_STRING)
+        out.varint(i32.wrap(n))
+        out.raw(body.into_bytes())
+        ctx.to_client("registry_data", out)
+    }
+}
+
+// Keeps each dimension type's section count for `map_chunk`: its `height` over 16, or for an
+// entry sent without data (a known pack's) the vanilla type's of that name.
+fn dimensions(ctx: mut Ctx<Store>) ! Error {
+    let n = try ctx.r.count(MAX_LIST)
+    var counts = List<i32>()
+    for _ in 0usize..n {
+        let name = try ctx.r.string(MAX_STRING)
+        var count = vanilla_sections(name)
+        if try ctx.r.present() {
+            if let Tag.Compound(m) = try read(mut ctx.r, Form.Nameless) {
+                if let v = m.find("height") {
+                    if let Tag.Int(height) = v {
+                        count = height / 16
+                    }
+                }
+            }
+        }
+        counts.push(count)
+    }
+    ctx.store.dimensions = counts
+}
+
+// The 1.21.4 form of entry `name` of `registry` (one of the four whose form changed).
+fn old_entry(registry: String, name: String, data: Tag?) -> Tag? {
+    let whole = data else return none
+    var m = match whole {
+        Tag.Compound(c) => c.copy(),
+        other => return some(other.copy()),
+    }
+    if registry == "minecraft:worldgen/biome" {
+        // `dry_foliage_color` is new in the effects (both captures: the only difference).
+        if let Tag.Compound(effects) = m.remove("effects") {
+            var e = effects
+            _ = e.remove("dry_foliage_color")
+            m.insert(String("effects"), Tag.Compound(e))
+        }
+    } else if registry == "minecraft:trim_pattern" {
+        // A pattern vanilla 1.21.4 doesn't have (a data pack's) gets the sentry template: the
+        // entry needs an item 1.21.4 has, and any one will do for the client.
+        let key = name.trim_prefix("minecraft:")
+        let known = template(name.copy()) >= 0
+        let item = if known { key } else { String("sentry") }
+        m.insert(String("template_item"), Tag.String("minecraft:{item}_armor_trim_smithing_template"))
+    } else if registry == "minecraft:trim_material" {
+        // A material 1.21.4 doesn't know gets iron ingots (inferred; the client only shows it).
+        let item = lookup(INGREDIENTS, name.copy()) ?? String("iron_ingot")
+        m.insert(String("ingredient"), Tag.String("minecraft:{item}"))
+    } else if registry == "minecraft:wolf_variant" {
+        // 1.21.5: `assets` {wild, tame, angry}. 1.21.4: the three textures and the biomes.
+        if let Tag.Compound(assets) = m.remove("assets") {
+            for (k, v) in assets {
+                m.insert("{k}_texture", v.copy())
+            }
+        }
+        let biomes = lookup(WOLF_BIOMES, name) ?? String("minecraft:plains")
+        m.insert(String("biomes"), Tag.String(biomes))
+    }
+    return some(Tag.Compound(m))
+}
+
+/// `tags` (configuration and play, vanilla `update_tags`): item, block and entity type IDs
+/// mapped, and the entries 1.21.4 lacks left out (rather than doubling their fallbacks). Every
+/// registry 1.21.5 sends tags for is one 1.21.4 has, with the same IDs elsewhere (registry
+/// reports).
+pub struct UpdateTags {}
+
+impl Handler<Store> for UpdateTags {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            let registry = try ctx.r.string(MAX_STRING)
+            ctx.w.string(registry.copy(), MAX_STRING)
+            try tags_of(ctx.store, registry, mut ctx.r, mut ctx.w)
+        }
+    }
+}
+
+/// The block tag of what a dead bush (and in 1.21.5 the other dry plants) may stand on: named
+/// `dead_bush_may_place_on` in the 1.21.4 capture's tags and `dry_vegetation_may_place_on` in
+/// the 1.21.5 capture's.
+const DEAD_BUSH_769: str = "minecraft:dead_bush_may_place_on"
+const DRY_VEGETATION_770: str = "minecraft:dry_vegetation_may_place_on"
+
+fn tags_of(s: Store, registry: String, r: mut Reader, w: mut Writer) ! Error {
+    let tags = try r.count(MAX_LIST)
+    w.varint(i32.wrap(tags))
+    for _ in 0usize..tags {
+        // Tags 1.21.4 doesn't know stay, as in step s770_771. The one that was renamed takes its
+        // old name: the client checks it when it predicts a dead bush's placement.
+        let name = try r.string(MAX_STRING)
+        if registry == "minecraft:block" and name == DRY_VEGETATION_770 {
+            w.string(DEAD_BUSH_769, MAX_STRING)
+        } else {
+            w.string(name, MAX_STRING)
+        }
+        let ids = try r.count(MAX_LIST)
+        var kept = Writer.new()
+        var count = 0
+        for _ in 0usize..ids {
+            let id = try r.varint()
+            if let v = try in_tag(s, registry.copy(), id) {
+                kept.varint(v)
+                count += 1
+            }
+        }
+        w.varint(count)
+        w.raw(kept.into_bytes())
+    }
+}
+
+// Tag entry `id` of `registry` for the client, or none if the client lacks the entry.
+fn in_tag(s: Store, registry: String, id: i32) -> i32? ! Error {
+    if registry == "minecraft:item" {
+        return if try s.old_item(id) { some(try s.down.ids.item(id)) } else { none }
+    }
+    if registry == "minecraft:block" {
+        return if try s.old_block(id) { some(try s.down.ids.block(id)) } else { none }
+    }
+    if registry == "minecraft:entity_type" {
+        return if try s.old_entity(id) { some(try s.down.ids.entity(id)) } else { none }
+    }
+    return some(id)
+}
+
+@test
+fn entries_get_what_1_21_4_requires() {
+    var assets = LinkedMap<String, Tag>()
+    assets.insert(String("wild"), Tag.String(String("minecraft:entity/wolf/wolf_ashen")))
+    var wolf = LinkedMap<String, Tag>()
+    wolf.insert(String("assets"), Tag.Compound(assets))
+    let w = old_entry(String("minecraft:wolf_variant"), String("minecraft:ashen"), some(Tag.Compound(wolf)))
+    let text = "{w}"
+    assert(text.contains("wild_texture") and text.contains("snowy_taiga") and not text.contains("assets"), text)
+    let p = old_entry(String("minecraft:trim_pattern"), String("minecraft:bolt"), some(Tag.Compound(LinkedMap<String, Tag>())))
+    assert("{p}".contains("minecraft:bolt_armor_trim_smithing_template"), "{p}")
+    let m = old_entry(String("minecraft:trim_material"), String("minecraft:resin"), some(Tag.Compound(LinkedMap<String, Tag>())))
+    assert("{m}".contains("minecraft:resin_brick"), "{m}")
+    assert(template(String("minecraft:wild")) == 1326 and template(String("minecraft:x")) == -1)
+}

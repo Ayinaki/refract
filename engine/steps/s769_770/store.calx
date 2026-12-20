@@ -1,0 +1,200 @@
+/// What step s769_770 remembers for one connection.
+module steps.s769_770.store
+
+import mappings.lookup.{IdMap}
+import types.ids.{Ids, by_name}
+import types.item.{Items}
+
+/// Entity type IDs of 1.21.5 (registry report).
+pub const CAMEL: i32 = 19
+pub const CAT: i32 = 20
+pub const CHEST_MINECART: i32 = 24
+pub const CHICKEN: i32 = 25
+pub const COMMAND_BLOCK_MINECART: i32 = 27
+pub const COW: i32 = 28
+pub const DOLPHIN: i32 = 33
+pub const DONKEY: i32 = 34
+pub const EXPERIENCE_ORB: i32 = 47
+pub const FALLING_BLOCK: i32 = 49
+pub const FROG: i32 = 53
+pub const FURNACE_MINECART: i32 = 54
+pub const HOPPER_MINECART: i32 = 62
+pub const HORSE: i32 = 63
+pub const LLAMA: i32 = 75
+pub const MINECART: i32 = 81
+pub const MULE: i32 = 83
+pub const PIG: i32 = 94
+pub const SKELETON_HORSE: i32 = 110
+pub const SPAWNER_MINECART: i32 = 116
+pub const STRIDER: i32 = 123
+pub const TNT_MINECART: i32 = 127
+pub const TRADER_LLAMA: i32 = 128
+pub const TURTLE: i32 = 131
+pub const WOLF: i32 = 142
+pub const ZOMBIE_HORSE: i32 = 145
+
+/// `cat_variant` and `frog_variant` of 1.21.4, built-in registries in ID order (registry report).
+/// 1.21.5 made both synchronized, sent in `registry_data` in the server's order.
+const CATS_769: str = "minecraft:tabby minecraft:black minecraft:red minecraft:siamese minecraft:british_shorthair minecraft:calico minecraft:persian minecraft:ragdoll minecraft:white minecraft:jellie minecraft:all_black"
+const FROGS_769: str = "minecraft:temperate minecraft:warm minecraft:cold"
+
+pub struct Store {
+    /// Item stacks, particles, block states and the rest from 1.21.5 to 1.21.4, with the trim
+    /// template map once the server has sent `trim_pattern`.
+    pub down: Items
+    /// Item stacks from 1.21.4 to 1.21.5, for the creative and container packets.
+    pub up: Items
+    /// Entity ID → entity type (1.21.5's), from `spawn_entity`.
+    pub entities: Map<i32, i32>
+    /// Experience orbs spawned and not shown yet: entity ID → their position (three f64s), until
+    /// their value arrives in `entity_metadata`.
+    pub orbs: Map<i32, List<u8>>
+    /// Entities with a saddle in their saddle slot (`set_equipment` slot 7).
+    pub saddled: Map<i32, bool>
+    /// The last flags byte (metadata entry 17) of each horse-like entity, without the saddle bit.
+    pub horse_flags: Map<i32, u8>
+    /// Cat and frog variant IDs of the server's registries → 1.21.4's built-in ones.
+    pub cats: IdMap?
+    pub frogs: IdMap?
+    /// The section count (height over 16) of each `dimension_type` entry, by registry ID; -1
+    /// where it isn't known.
+    pub dimensions: List<i32>
+    /// The section count of the dimension the player is in (`login`, `respawn`), or -1 before
+    /// one is known: what `map_chunk` reads, as the client does.
+    pub sections: i32
+}
+
+/// How many block entity types 1.21.4 has (registry report): 1.21.5 appended `test_block` and
+/// `test_instance_block`, and kept the others' IDs.
+const BLOCK_ENTITY_TYPES_769: i32 = 45
+const BLOCK_ENTITY_TYPES_770: i32 = 47
+
+pub fn new_store() -> Store {
+    // The mapping data is generated and checked by its own tests, so a missing table is a
+    // build fault.
+    var lower = Ids.between(770, 769)!
+    var types = List<i32>()
+    for id in 0..BLOCK_ENTITY_TYPES_770 {
+        types.push(if id < BLOCK_ENTITY_TYPES_769 { id } else { -1 })
+    }
+    lower.block_entities = some(IdMap { map: types, dst_len: usize.wrap(BLOCK_ENTITY_TYPES_769) })
+    return Store { down: Items.new(lower)!, up: Items.new(Ids.between(769, 770)!)!, entities: Map<i32, i32>(), orbs: Map<i32, List<u8>>(), saddled: Map<i32, bool>(), horse_flags: Map<i32, u8>(), cats: none, frogs: none, dimensions: List<i32>(), sections: -1 }
+}
+
+/// The variant map for a `cat_variant` or `frog_variant` registry of `names` (the server's
+/// order), or none for another registry.
+pub fn variant_map(registry: str, names: List<String>) -> IdMap? {
+    if registry == "minecraft:cat_variant" {
+        return some(by_name(names, CATS_769.split(" ")))
+    }
+    if registry == "minecraft:frog_variant" {
+        return some(by_name(names, FROGS_769.split(" ")))
+    }
+    return none
+}
+
+/// The section count of the vanilla dimension type `name` (each one's `height` over 16, both
+/// captures' `dimension_type` entries), or -1 for another.
+pub fn vanilla_sections(name: String) -> i32 {
+    if name == "minecraft:overworld" or name == "minecraft:overworld_caves" {
+        return 24
+    }
+    if name == "minecraft:the_nether" or name == "minecraft:the_end" {
+        return 16
+    }
+    return -1
+}
+
+/// Whether entity type `kind` (1.21.5's) is a minecart: their display block entries changed.
+pub fn minecart(kind: i32) -> bool {
+    return kind == MINECART or kind == CHEST_MINECART or kind == COMMAND_BLOCK_MINECART or kind == FURNACE_MINECART or kind == HOPPER_MINECART or kind == SPAWNER_MINECART or kind == TNT_MINECART
+}
+
+/// Whether entity type `kind` keeps a saddle in its flags byte (entry 17) in 1.21.4
+/// (`AbstractHorse.FLAG_SADDLE`, 4, 1.21.4 jar; 1.21.5 removed it and kept the other bits).
+pub fn horse_like(kind: i32) -> bool {
+    return kind == HORSE or kind == DONKEY or kind == MULE or kind == SKELETON_HORSE or kind == ZOMBIE_HORSE or kind == CAMEL or kind == LLAMA or kind == TRADER_LLAMA
+}
+
+impl Store {
+    pub fn kind(self, entity: i32) -> i32 {
+        return self.entities.get(entity) ?? -1
+    }
+
+    /// Where metadata index `index` of entity `entity` goes in 1.21.4, or -1 to leave it out.
+    /// Indexes are minecraft-data's `entities.json` positions of both versions. The entries a
+    /// handler rewrites itself (a minecart's display block, an orb's value, a horse's flags) are
+    /// not decided here.
+    pub fn metadata_index(self, entity: i32, index: u8) -> i32 {
+        let i = i32(index)
+        let kind = self.kind(entity)
+        if minecart(kind) {
+            // 11 custom_display_block becomes 11 display_block and 13 custom_display;
+            // display_offset (12) stays; command_name and last_output (13, 14) move up one, as
+            // does a furnace minecart's fuel (13).
+            return if i >= 13 { i + 1 } else { i }
+        }
+        if (kind == CHICKEN or kind == COW) and i == 17 {
+            // variant, new in 1.21.5
+            return -1
+        }
+        if kind == DOLPHIN and i >= 17 {
+            // 1.21.4 has treasure_pos at 17, before got_fish and moistness_level.
+            return i + 1
+        }
+        if kind == EXPERIENCE_ORB and i == 8 {
+            return -1
+        }
+        if kind == PIG and i >= 17 {
+            // 1.21.4: saddle 17, boost_time 18; 1.21.5: boost_time 17, variant 18.
+            return if i == 17 { 18 } else { -1 }
+        }
+        if kind == TURTLE and i >= 17 {
+            // 1.21.4: home_pos 17, has_egg 18, laying_egg 19, then travel_pos, going_home,
+            // travelling, which 1.21.5 no longer sends.
+            return i + 1
+        }
+        if kind == WOLF and i == 24 {
+            // sound_variant, new in 1.21.5
+            return -1
+        }
+        return i
+    }
+
+    /// Whether 1.21.5 item `id` is one 1.21.4 has: going down and back up gives it again.
+    pub fn old_item(self, id: i32) -> bool ! Error {
+        return (try self.up.ids.item(try self.down.ids.item(id))) == id
+    }
+
+    pub fn old_block(self, id: i32) -> bool ! Error {
+        return (try self.up.ids.block(try self.down.ids.block(id))) == id
+    }
+
+    pub fn old_entity(self, id: i32) -> bool ! Error {
+        return (try self.up.ids.entity(try self.down.ids.entity(id))) == id
+    }
+}
+
+@test
+fn entries_move_by_entity() {
+    var s = new_store()
+    s.entities.insert(1, PIG)
+    s.entities.insert(2, COMMAND_BLOCK_MINECART)
+    s.entities.insert(3, TURTLE)
+    s.entities.insert(4, COW)
+    // Pig: boost_time 17 → 18, variant 18 goes.
+    assert(s.metadata_index(1, 16) == 16 and s.metadata_index(1, 17) == 18 and s.metadata_index(1, 18) == -1)
+    // Command block minecart: display_offset stays, command_name 13 → 14, last_output 14 → 15.
+    assert(s.metadata_index(2, 12) == 12 and s.metadata_index(2, 13) == 14 and s.metadata_index(2, 14) == 15)
+    // Turtle: has_egg 17 → 18. Cow: variant goes.
+    assert(s.metadata_index(3, 17) == 18 and s.metadata_index(4, 17) == -1)
+    assert(s.metadata_index(99, 17) == 17)
+}
+
+@test
+fn cat_variants_go_by_name() ! Error {
+    let names: List<String> = [String("minecraft:all_black"), String("minecraft:black"), String("minecraft:tabby")]
+    let map = variant_map("minecraft:cat_variant", names) ?? panic("no map")
+    assert(map.get(0) == some(10) and map.get(1) == some(1) and map.get(2) == some(0))
+    assert(variant_map("minecraft:wolf_variant", List<String>()) == none)
+}

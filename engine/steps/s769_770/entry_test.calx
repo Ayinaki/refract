@@ -1,0 +1,338 @@
+/// Step s769_770 tested through the engine: its table, and its handlers on bytes in the form the
+/// 1.21.5 capture in `docs/steps/notes/s769_770.md` has them. IDs are the registry reports'.
+module steps.s769_770.entry_test
+
+import gen.packets.{packet_names}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import step.{Step, expect_complete}
+import steps.s769_770.entry.{step}
+import wire.{Writer, from_hex, to_hex}
+
+@test
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
+}
+
+fn only_this_step(lo: i32, hi: i32) -> Step? {
+    if lo == 769 and hi == 770 {
+        return some(step())
+    }
+    return none
+}
+
+fn translator(state: State) -> Translator {
+    var atlas = Atlas.new([769, 770], packet_names, only_this_step)
+    var t = match Translator.new(mut atlas, 769, 770, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(state)
+    return t
+}
+
+fn id_of(protocol: i32, state: State, bound: Bound, name: str) -> i32 {
+    for (i, n) in packet_names(protocol, state, bound).enumerate() {
+        if n == name {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no {name}")
+}
+
+// Sends the server's packet `name` and returns what the client gets, as "id:hex" per packet.
+fn down(t: mut Translator, state: State, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    match t.clientbound(id_of(770, state, Bound.Clientbound, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return ["{id}:{hex}"],
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var sent = List<String>()
+    for p in out.to_client {
+        sent.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return sent
+}
+
+// Sends the client's packet `name` and returns what the server gets.
+fn up(t: mut Translator, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    match t.serverbound(id_of(769, State.Play, Bound.Serverbound, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return ["{id}:{hex}"],
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var sent = List<String>()
+    for p in out.to_server {
+        sent.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return sent
+}
+
+fn cb(name: str) -> i32 {
+    return id_of(769, State.Play, Bound.Clientbound, name)
+}
+
+fn sb(name: str) -> i32 {
+    return id_of(770, State.Play, Bound.Serverbound, name)
+}
+
+fn text(s: str) -> String {
+    var w = Writer.new()
+    w.string(String(s), 32767)
+    return to_hex(w.into_bytes())
+}
+
+const UUID: str = "00000000000000000000000000000000"
+
+// spawn_entity of entity `id` (hex) of type `kind` (hex) at the origin, still, data 0.
+fn spawn(id: str, kind: str) -> String {
+    let place = "000000000000000000000000000000000000000000000000"
+    return "{id}{UUID}{kind}{place}00000000000000000000"
+}
+
+@test
+fn items_after_the_new_ones_move_down() {
+    var t = translator(State.Play)
+    // set_cursor_item: count 1, stick (888 in 1.21.5, 879 in 1.21.4), no components.
+    let stick = down(mut t, State.Play, "set_cursor_item", String("01f8060000"))
+    assert(stick == ["{cb("set_cursor_item")}:01ef060000"], "{stick}")
+}
+
+@test
+fn an_experience_orb_waits_for_its_value() {
+    var t = translator(State.Play)
+    // spawn_entity 7: experience_orb (47) at x 1.0; nothing yet.
+    let at = "3ff000000000000000000000000000000000000000000000"
+    assert(down(mut t, State.Play, "spawn_entity", "07{UUID}2f{at}00000000000000000000").len() == 0usize)
+    // Its value (entry 8, int 5) makes 1.21.4's orb packet, a short of 5; the metadata is left
+    // with nothing.
+    let sent = down(mut t, State.Play, "entity_metadata", String("07080105ff"))
+    assert(sent == ["{cb("spawn_entity_experience_orb")}:07{at}0005", "{cb("entity_metadata")}:07ff"], "{sent}")
+}
+
+@test
+fn a_saddle_leaves_equipment_for_metadata() {
+    var t = translator(State.Play)
+    // Pig (94) 9 and horse (63) 10.
+    _ = down(mut t, State.Play, "spawn_entity", spawn("09", "5e"))
+    _ = down(mut t, State.Play, "spawn_entity", spawn("0a", "3f"))
+    // A saddle (800) in slot 7: 1.21.4's pig flag (17, boolean).
+    let pig = down(mut t, State.Play, "entity_equipment", String("090701a0060000"))
+    assert(pig == ["{cb("entity_metadata")}:09110801ff"], "{pig}")
+    // The pig's boost time (17, int) is 18; its variant (18) goes.
+    let boost = down(mut t, State.Play, "entity_metadata", String("09110103121000ff"))
+    assert(boost == ["{cb("entity_metadata")}:09120103ff"], "{boost}")
+    // The horse's flags (17, byte 2) get the saddle bit (4) once it has one.
+    let flags = down(mut t, State.Play, "entity_metadata", String("0a110002ff"))
+    assert(flags == ["{cb("entity_metadata")}:0a110002ff"], "{flags}")
+    // Head (5) with nothing and then the saddle: the head stays, last.
+    let horse = down(mut t, State.Play, "entity_equipment", String("0a85000701a0060000"))
+    assert(horse == ["{cb("entity_equipment")}:0a0500", "{cb("entity_metadata")}:0a110006ff"], "{horse}")
+}
+
+@test
+fn a_minecart_display_block_becomes_a_state_and_a_flag() {
+    var t = translator(State.Play)
+    _ = down(mut t, State.Play, "spawn_entity", spawn("0b", "51"))
+    // Entry 11, optional block state: furnace (4359, plus one) is 4350 and custom display (13)
+    // is set; the command name (13) would be 14.
+    let shown = down(mut t, State.Play, "entity_metadata", String("0b0b0f8822ff"))
+    assert(shown == ["{cb("entity_metadata")}:0b0b01fe210d0801ff"], "{shown}")
+    let empty = down(mut t, State.Play, "entity_metadata", String("0b0b0f00ff"))
+    assert(empty == ["{cb("entity_metadata")}:0b0b01000d0800ff"], "{empty}")
+}
+
+@test
+fn cats_follow_the_servers_registry() {
+    var t = translator(State.Configuration)
+    var w = Writer.new()
+    w.string("minecraft:cat_variant", 32767)
+    w.varint(2)
+    for name in ["minecraft:all_black", "minecraft:tabby"] {
+        w.string(name, 32767)
+        w.present(false)
+    }
+    // The registry is not sent to 1.21.4, whose cat variants are built in.
+    assert(down(mut t, State.Configuration, "registry_data", to_hex(w.into_bytes())).len() == 0usize)
+    t.set_state(State.Play)
+    _ = down(mut t, State.Play, "spawn_entity", spawn("0c", "14"))
+    // Variant (19, cat_variant 22) 0 is all_black, 1.21.4's 10.
+    let cat = down(mut t, State.Play, "entity_metadata", String("0c131600ff"))
+    assert(cat == ["{cb("entity_metadata")}:0c13160aff"], "{cat}")
+}
+
+@test
+fn trim_patterns_get_their_template() {
+    var t = translator(State.Configuration)
+    var w = Writer.new()
+    w.string("minecraft:trim_pattern", 32767)
+    w.varint(1)
+    w.string("minecraft:bolt", 32767)
+    w.present(true)
+    let sent = down(mut t, State.Configuration, "registry_data", "{to_hex(w.into_bytes())}0a00")
+    let name = text("minecraft:bolt_armor_trim_smithing_template")
+    assert(sent.len() == 1usize and sent[0].contains(name[2usize..name.len()]), "{sent}")
+}
+
+@test
+fn chunks_get_a_heightmap_compound_and_lose_test_block_entities() {
+    var t = translator(State.Play)
+    // Heightmaps WORLD_SURFACE (1), MOTION_BLOCKING (4) and MOTION_BLOCKING_NO_LEAVES (5), one
+    // long each; no sections; block entities of types 1 and test_instance_block (46); no light.
+    let maps = "03010100000000000000050401000000000000000605010000000000000007"
+    let entities = "0200000001000000002e00"
+    let sent = down(mut t, State.Play, "map_chunk", "0000000000000000{maps}00{entities}000000000000")
+    let compound = "0a0c000f4d4f54494f4e5f424c4f434b494e470000000100000000000000060c000d574f524c445f5355524641434500000001000000000000000500"
+    assert(sent == ["{cb("map_chunk")}:0000000000000000{compound}00010000000100000000000000"], "{sent}")
+}
+
+@test
+fn chat_teams_and_advancements_take_their_old_form() {
+    var t = translator(State.Play)
+    // player_chat: the global index (5) goes.
+    let chat = down(mut t, State.Play, "player_chat", String("05aabb"))
+    assert(chat == ["{cb("player_chat")}:aabb"], "{chat}")
+    // teams "t" created (0): name "a", no friendly fire, hideForOtherTeams (2), pushOwnTeam (3),
+    // formatting 0, empty prefix and suffix, no players.
+    let created = down(mut t, State.Play, "teams", String("017400080001610002030008000008000000"))
+    let options = "{text("hideForOtherTeams")}{text("pushOwnTeam")}"
+    assert(created == ["{cb("teams")}:0174000800016100{options}0008000008000000"], "{created}")
+    // advancements: no reset, nothing; 1.21.5's show_advancements goes.
+    let advancements = down(mut t, State.Play, "advancements", String("0000000001"))
+    assert(advancements == ["{cb("advancements")}:00000000"], "{advancements}")
+}
+
+@test
+fn tinted_leaves_and_new_sounds_go_quiet() {
+    var t = translator(State.Play)
+    let still = "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    // tinted_leaves (35) with a colour is dropped; flame (31) stays.
+    assert(down(mut t, State.Play, "world_particles", "{still}23ffffffff").len() == 0usize)
+    let flame = down(mut t, State.Play, "world_particles", "{still}1f")
+    assert(flame == ["{cb("world_particles")}:{still}1f"], "{flame}")
+    // Source 0, position, volume 1, pitch 1, seed 0.
+    let rest = "00000000000000000000000000003f8000003f8000000000000000000000"
+    // entity.zombie.ambient (1676, holder 1677) is 1625 (holder 1626).
+    let zombie = down(mut t, State.Play, "sound_effect", "8d0d{rest}")
+    assert(zombie == ["{cb("sound_effect")}:da0c{rest}"], "{zombie}")
+    // ui.button.click itself (1483, holder 1484) stays: 1467, holder 1468.
+    let click = down(mut t, State.Play, "sound_effect", "cc0b{rest}")
+    assert(click == ["{cb("sound_effect")}:bc0b{rest}"], "{click}")
+}
+
+@test
+fn chat_gets_a_checksum_and_clicks_hashed_stacks() {
+    var t = translator(State.Play)
+    let chat = up(mut t, "chat_message", String("0161aa"))
+    assert(chat == ["{sb("chat_message")}:0161aa00"], "{chat}")
+    // window_click: window 1, state 2, slot 5, button 0, mode 0; slot 5 now holds a stick (879,
+    // 1.21.5's 888) with no components; nothing carried.
+    let click = up(mut t, "window_click", String("01020005000001000501ef06000000"))
+    assert(click == ["{sb("window_click")}:01020005000001000501f80601000000"], "{click}")
+}
+
+@test
+fn the_dead_bush_tag_takes_its_old_name_and_new_blocks_leave_tags() {
+    var t = translator(State.Configuration)
+    // One registry, block, with one tag: sand (37) and bush (133, which 1.21.4 lacks).
+    var w = Writer.new()
+    w.varint(1)
+    w.string("minecraft:block", 32767)
+    w.varint(1)
+    w.string("minecraft:dry_vegetation_may_place_on", 32767)
+    w.varint(2)
+    w.varint(37)
+    w.varint(133)
+    var expected = Writer.new()
+    expected.varint(1)
+    expected.string("minecraft:block", 32767)
+    expected.varint(1)
+    expected.string("minecraft:dead_bush_may_place_on", 32767)
+    expected.varint(1)
+    expected.varint(37)
+    let sent = down(mut t, State.Configuration, "tags", to_hex(w.into_bytes()))
+    let tags = id_of(769, State.Configuration, Bound.Clientbound, "tags")
+    assert(sent == ["{tags}:{to_hex(expected.into_bytes())}"], "{sent}")
+}
+
+// A 1.21.5 (or, with `lengths`, 1.21.4) section of air in a 4-bit palette, in biome 0.
+fn wide_air(w: mut Writer, lengths: bool) {
+    w.i16(0)
+    w.u8(4)
+    w.varint(1)
+    w.varint(0)
+    if lengths {
+        w.varint(256)
+    }
+    for _ in 0..256 {
+        w.i64(0)
+    }
+    w.u8(0)
+    w.varint(0)
+    if lengths {
+        w.varint(0)
+    }
+}
+
+// A map_chunk at 0, 0 with no heightmaps, block entities or light, around `data`.
+fn chunk_with(data: List<u8>, nbt_maps: bool) -> String {
+    var w = Writer.new()
+    w.i32(0)
+    w.i32(0)
+    if nbt_maps {
+        // An empty compound.
+        w.raw(from_hex("0a00"))
+    } else {
+        w.varint(0)
+    }
+    w.varint(i32.wrap(data.len()))
+    w.raw(data)
+    w.raw(from_hex("000000000000"))
+    return to_hex(w.into_bytes())
+}
+
+@test
+fn chunks_keep_every_section_of_the_dimension() {
+    var t = translator(State.Configuration)
+    // dimension_type with one entry, 48 blocks high: 3 sections.
+    var reg = Writer.new()
+    reg.string("minecraft:dimension_type", 32767)
+    reg.varint(1)
+    reg.string("minecraft:short", 32767)
+    reg.present(true)
+    reg.raw(from_hex("0a030006686569676874000000300000"))
+    let passed = down(mut t, State.Configuration, "registry_data", to_hex(reg.into_bytes()))
+    assert(passed.len() == 1usize, "{passed}")
+    t.set_state(State.Play)
+    // login into dimension type 0: entity 0, not hardcore, no worlds, distances 0, three flags,
+    // then the spawn info (type 0, "minecraft:short") and the rest, which the step passes on.
+    let login = "00000000000000000000000000{text("minecraft:short")}000000000000000000000000000000"
+    _ = down(mut t, State.Play, "login", login)
+    // Two wide sections and an empty one, unpadded as a step from a newer server writes them:
+    // the 6 bytes after the second are as long as a vanilla server's padding so far, but are
+    // the third section.
+    var hi = Writer.new()
+    wide_air(mut hi, false)
+    wide_air(mut hi, false)
+    hi.raw(from_hex("000000000000"))
+    var lo = Writer.new()
+    wide_air(mut lo, true)
+    wide_air(mut lo, true)
+    lo.raw(from_hex("0000000000000000"))
+    let sent = down(mut t, State.Play, "map_chunk", chunk_with(hi.into_bytes(), false))
+    let lower = lo.into_bytes()
+    assert(sent == ["{cb("map_chunk")}:{chunk_with(lower.copy(), true)}"], "{sent.len()}")
+    // A vanilla 1.21.5 server's form of it, with 8 bytes of padding, gives the same.
+    var padded = Writer.new()
+    wide_air(mut padded, false)
+    wide_air(mut padded, false)
+    padded.raw(from_hex("0000000000000000000000000000"))
+    let again = down(mut t, State.Play, "map_chunk", chunk_with(padded.into_bytes(), false))
+    assert(again == ["{cb("map_chunk")}:{chunk_with(lower, true)}"], "{again.len()}")
+}

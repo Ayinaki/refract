@@ -7,6 +7,9 @@
 /// length in front since 1.21.5).
 /// So is 1.21.10 (773) down to 1.21.8 (772): neither has the fluid count (the 1.21.10 capture's
 /// 4,080 sections all parse without it), and 1.21.9 only added block states.
+/// And 1.21.5 (770) down to 1.21.4 (769): 1.21.4 writes a VarInt count of the longs before
+/// them, 0 for a single-value palette (`PalettedContainer.Data.write` with `writeLongArray`,
+/// minecraft-data's 1.21.4 chunk notes; both captures parse that way).
 ///
 /// A section (`LevelChunkSection.write`, both jars) is:
 ///
@@ -50,30 +53,54 @@ pub fn bits_for(n: usize) -> u8 {
 /// Copies the sections in `r` (the chunk data, from its first byte to its last) from protocol
 /// `ids.from` to `ids.to`, mapping block states and dropping the fluid count where `to` has none.
 pub fn sections(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
-    _ = try sections_marking(ids, mut r, mut w, [])
+    _ = try walk(ids, mut r, mut w, [], -1)
+}
+
+/// `sections` for a chunk of `count` sections (the dimension's height over 16), as the client
+/// reads it: exactly that many, whatever follows. Bytes after them must be zero (1.21.5's
+/// padding, below) and are dropped. A negative `count` means the height isn't known.
+pub fn sections_counted(ids: Ids, r: mut Reader, w: mut Writer, count: i32) ! Error {
+    _ = try walk(ids, mut r, mut w, [], count)
 }
 
 /// `sections`, and where the blocks are whose source state `marked` flags (`marked[state]`; a
 /// state past its end is not flagged): each as `section * 4096 + index`, the index in the
 /// section's order (`(y * 16 + z) * 16 + x`), sections counted from the bottom.
 pub fn sections_marking(ids: Ids, r: mut Reader, w: mut Writer, marked: List<bool>) -> List<i32> ! Error {
-    // Whether both sides put the long count in front of the longs (before 1.21.5).
-    let prefixed = ids.from == 769 and ids.to == 768
+    return try walk(ids, mut r, mut w, marked, -1)
+}
+
+fn walk(ids: Ids, r: mut Reader, w: mut Writer, marked: List<bool>, count: i32) -> List<i32> ! Error {
     // Whether the source has a fluid count, and whether the destination keeps it.
     let (fluids_in, fluids) = if (ids.from == 776 and ids.to == 775) or (ids.from == 777 and ids.to == 776) {
         (true, true)
     } else if ids.from == 775 and ids.to == 774 {
         (true, false)
-    } else if (ids.from == 771 and ids.to == 770) or (ids.from == 773 and ids.to == 772) or prefixed {
+    } else if (ids.from == 771 and ids.to == 770) or (ids.from == 773 and ids.to == 772) or (ids.from == 770 and ids.to == 769) or (ids.from == 769 and ids.to == 768) {
         (false, false)
     } else {
         // Going up needs the fluid count of each section, which means knowing which block
         // states hold a fluid.
         fail "chunk sections from protocol {ids.from} to {ids.to} are not handled yet"
     }
+    // Whether the source and the destination count the longs of each container (before 1.21.5).
+    let counted = ids.from <= 769
+    let lengths = ids.to <= 769
+    // A vanilla 1.21.5 server sizes its buffer as if each container still had its long count
+    // in front (`PalettedContainer.Data.getSerializedSize` adds the count's VarInt size, 1.21.5
+    // jar), so the buffer ends with that many zero bytes, which its client never reads. 770
+    // data made by a step from a newer server's has none. Only the section count tells the two
+    // apart for sure: an empty section in biome 0 is all zero bytes too. Without the count, the
+    // tail is taken for padding when it is exactly the padding of the sections read so far and
+    // all zero, which an unpadded chunk whose top sections are empty in biome 0 can also be.
+    let padded = ids.from == 770
+    var padding = 0usize
     var found = List<i32>()
     var section = 0
-    while r.left() > 0usize {
+    while r.left() > 0usize and (count < 0 or section < count) {
+        if count < 0 and padded and r.left() == padding and (try zeros(mut r)) {
+            break
+        }
         try r.copy_to(mut w, 2usize)
         if fluids {
             // New blocks that fall back to blocks without a fluid leave this count a little high;
@@ -82,11 +109,48 @@ pub fn sections_marking(ids: Ids, r: mut Reader, w: mut Writer, marked: List<boo
         } else if fluids_in {
             _ = try r.i16()
         }
-        try states(ids, mut r, mut w, marked, section, mut found, prefixed)
-        try container(mut r, mut w, BIOMES, BIOME_INDIRECT_MAX, prefixed)
+        let block_longs = try states(ids, mut r, mut w, marked, section, mut found, counted, lengths)
+        let biome_longs = try container(mut r, mut w, BIOMES, BIOME_INDIRECT_MAX, counted, lengths)
+        padding += varint_size(block_longs) + varint_size(biome_longs)
         section += 1
     }
+    if count > 0 and section < count {
+        // The client reads every section of the dimension and would fail on this chunk.
+        fail "the buffer ends after {section} of the dimension's {count} chunk sections"
+    }
+    if r.left() > 0usize {
+        if not (try zeros(mut r)) {
+            fail "{r.left()} bytes after the last of {section} chunk sections"
+        }
+        let rest = r.left()
+        _ = try r.bytes(rest)
+    }
     return found
+}
+
+// Whether every byte left in `r` is zero; `r` doesn't move.
+fn zeros(r: mut Reader) -> bool ! Error {
+    let start = r.mark()
+    var all = true
+    while r.left() > 0usize {
+        if (try r.u8()) != 0u8 {
+            all = false
+            break
+        }
+    }
+    r.seek(start)
+    return all
+}
+
+// The bytes of `n` as a VarInt.
+fn varint_size(n: usize) -> usize {
+    var size = 1usize
+    var left = n >> 7
+    while left > 0usize {
+        size += 1usize
+        left = left >> 7
+    }
+    return size
 }
 
 fn is_marked(marked: List<bool>, state: i32) -> bool {
@@ -111,19 +175,23 @@ fn longs(entries: usize, bits: u8) -> usize {
     return (entries + per - 1usize) / per
 }
 
-// Before 1.21.5: the count of longs that follows, which must be `expected`.
-fn long_count(r: mut Reader, w: mut Writer, prefixed: bool, expected: usize) ! Error {
-    if not prefixed {
-        return
+// The count of longs in front of them: read where the source has one (`counted`), and then
+// it must be `n`, what the bits need (0 for a single value); written where the destination has
+// one (`lengths`).
+fn long_count(r: mut Reader, w: mut Writer, n: usize, counted: bool, lengths: bool) ! Error {
+    if counted {
+        let got = try r.count(BLOCKS)
+        if got != n {
+            fail "a paletted container with {got} longs where its bits need {n}"
+        }
     }
-    let n = try r.count(BLOCKS)
-    if n != expected {
-        fail "a paletted container with {n} longs where its bits need {expected}"
+    if lengths {
+        w.varint(i32.wrap(n))
     }
-    w.varint(i32.wrap(n))
 }
 
-fn states(ids: Ids, r: mut Reader, w: mut Writer, marked: List<bool>, section: i32, found: mut List<i32>, prefixed: bool) ! Error {
+// Copies a section's block states and returns how many longs they take.
+fn states(ids: Ids, r: mut Reader, w: mut Writer, marked: List<bool>, section: i32, found: mut List<i32>, counted: bool, lengths: bool) -> usize ! Error {
     let bits = try r.u8()
     w.u8(bits)
     if bits == 0 {
@@ -134,8 +202,8 @@ fn states(ids: Ids, r: mut Reader, w: mut Writer, marked: List<bool>, section: i
             }
         }
         w.varint(try ids.state(state))
-        try long_count(mut r, mut w, prefixed, 0usize)
-        return
+        try long_count(mut r, mut w, 0usize, counted, lengths)
+        return 0usize
     }
     if bits <= BLOCK_INDIRECT_MAX {
         let n = try r.count(BLOCKS)
@@ -149,10 +217,10 @@ fn states(ids: Ids, r: mut Reader, w: mut Writer, marked: List<bool>, section: i
             any = any or m
             w.varint(try ids.state(state))
         }
-        try long_count(mut r, mut w, prefixed, longs(BLOCKS, bits))
+        try long_count(mut r, mut w, longs(BLOCKS, bits), counted, lengths)
         if not any {
             try r.copy_to(mut w, longs(BLOCKS, bits) * 8usize)
-            return
+            return longs(BLOCKS, bits)
         }
         var packed = List<i64>()
         for _ in 0usize..longs(BLOCKS, bits) {
@@ -161,15 +229,15 @@ fn states(ids: Ids, r: mut Reader, w: mut Writer, marked: List<bool>, section: i
             w.i64(word)
         }
         mark_packed(packed, bits, hit, section, mut found)
-        return
+        return longs(BLOCKS, bits)
     }
     // Direct: each entry is a global ID, so each one is mapped and packed again.
     if bits != bits_for(ids.states.len()) or bits != bits_for(ids.states.dst_len) {
         fail "a direct block palette of {bits} bits, where protocol {ids.from} has {ids.states.len()} states and {ids.to} has {ids.states.dst_len}"
     }
-    try long_count(mut r, mut w, prefixed, longs(BLOCKS, bits))
     let per = 64usize / usize(bits)
     let mask = (1i64 << i64(bits)) - 1
+    try long_count(mut r, mut w, longs(BLOCKS, bits), counted, lengths)
     var left = BLOCKS
     var i = 0
     for _ in 0usize..longs(BLOCKS, bits) {
@@ -190,16 +258,18 @@ fn states(ids: Ids, r: mut Reader, w: mut Writer, marked: List<bool>, section: i
         }
         w.i64(out)
     }
+    return longs(BLOCKS, bits)
 }
 
-// A container whose IDs are the same on both sides: copied as it is.
-fn container(r: mut Reader, w: mut Writer, entries: usize, indirect_max: u8, prefixed: bool) ! Error {
+// A container whose IDs are the same on both sides: copied as it is. Returns how many longs
+// it takes.
+fn container(r: mut Reader, w: mut Writer, entries: usize, indirect_max: u8, counted: bool, lengths: bool) -> usize ! Error {
     let bits = try r.u8()
     w.u8(bits)
     if bits == 0 {
         w.varint(try r.varint())
-        try long_count(mut r, mut w, prefixed, 0usize)
-        return
+        try long_count(mut r, mut w, 0usize, counted, lengths)
+        return 0usize
     }
     if bits <= indirect_max {
         let n = try r.count(entries)
@@ -208,8 +278,9 @@ fn container(r: mut Reader, w: mut Writer, entries: usize, indirect_max: u8, pre
             w.varint(try r.varint())
         }
     }
-    try long_count(mut r, mut w, prefixed, longs(entries, bits))
+    try long_count(mut r, mut w, longs(entries, bits), counted, lengths)
     try r.copy_to(mut w, longs(entries, bits) * 8usize)
+    return longs(entries, bits)
 }
 
 fn run(hex: str) -> String ! Error {
@@ -385,6 +456,105 @@ fn first_dried_ghast(ids: Ids) -> i32 ! Error {
         }
     }
     fail "no state moves"
+}
+
+@test
+fn sections_of_1_21_5_get_their_long_counts_for_1_21_4() ! Error {
+    // Two sections. The first: 4096 blocks, all short grass (state 2048 in both: below the new
+    // blocks), and biomes in a palette of two at one bit each, which takes one long. The
+    // second: air in biome 0, all zero bytes, as the padding is.
+    var hi = Writer.new()
+    hi.i16(4096)
+    hi.u8(0)
+    hi.varint(2048)
+    hi.u8(1)
+    hi.varint(2)
+    hi.varint(1)
+    hi.varint(2)
+    hi.i64(5)
+    hi.raw(from_hex("000000000000"))
+    // The padding: one byte for each of the four long counts.
+    hi.raw(from_hex("00000000"))
+    var lo = Writer.new()
+    lo.i16(4096)
+    lo.u8(0)
+    lo.varint(2048)
+    lo.varint(0)
+    lo.u8(1)
+    lo.varint(2)
+    lo.varint(1)
+    lo.varint(2)
+    lo.varint(1)
+    lo.i64(5)
+    lo.raw(from_hex("0000000000000000"))
+    var r = Reader.new(hi.into_bytes())
+    var w = Writer.new()
+    try sections(try Ids.between(770, 769), mut r, mut w)
+    assert(to_hex(w.into_bytes()) == to_hex(lo.into_bytes()))
+}
+
+// A 1.21.5 section of air (state 0) in a 4-bit palette, which takes 256 longs, in biome 0; with
+// 1.21.4's long counts if `lengths`.
+fn wide_air(w: mut Writer, lengths: bool) {
+    w.i16(0)
+    w.u8(4)
+    w.varint(1)
+    w.varint(0)
+    if lengths {
+        w.varint(256)
+    }
+    for _ in 0..256 {
+        w.i64(0)
+    }
+    w.u8(0)
+    w.varint(0)
+    if lengths {
+        w.varint(0)
+    }
+}
+
+@test
+fn unpadded_sections_of_1_21_5_all_reach_1_21_4() ! Error {
+    // Two wide sections (3 bytes of padding each, had a vanilla 1.21.5 server written them),
+    // then an empty one in biome 0: 6 zero bytes, as long as that padding. A step from a newer
+    // server writes no padding, so with the dimension's 3 sections all three must come through.
+    var hi = Writer.new()
+    wide_air(mut hi, false)
+    wide_air(mut hi, false)
+    hi.raw(from_hex("000000000000"))
+    var lo = Writer.new()
+    wide_air(mut lo, true)
+    wide_air(mut lo, true)
+    lo.raw(from_hex("0000000000000000"))
+    let ids = try Ids.between(770, 769)
+    var r = Reader.new(hi.into_bytes())
+    var w = Writer.new()
+    try sections_counted(ids, mut r, mut w, 3)
+    assert(to_hex(w.into_bytes()) == to_hex(lo.copy().into_bytes()))
+    // The same chunk from a vanilla 1.21.5 server, with its 8 bytes of padding.
+    var padded = Writer.new()
+    wide_air(mut padded, false)
+    wide_air(mut padded, false)
+    padded.raw(from_hex("000000000000"))
+    padded.raw(from_hex("0000000000000000"))
+    var r2 = Reader.new(padded.into_bytes())
+    var w2 = Writer.new()
+    try sections_counted(ids, mut r2, mut w2, 3)
+    assert(to_hex(w2.into_bytes()) == to_hex(lo.into_bytes()))
+    // Bytes after the last section that aren't padding are refused.
+    var r3 = Reader.new(from_hex("00000000000001"))
+    var w3 = Writer.new()
+    match sections_counted(ids, mut r3, mut w3, 1) {
+        ok => panic("a non-zero tail was accepted"),
+        err(e) => assert("{e}" == "1 bytes after the last of 1 chunk sections", "{e}"),
+    }
+    // A buffer with fewer sections than the dimension is refused, as the client would.
+    var r4 = Reader.new(from_hex("000000000000"))
+    var w4 = Writer.new()
+    match sections_counted(ids, mut r4, mut w4, 2) {
+        ok => panic("a short buffer was accepted"),
+        err(e) => assert("{e}" == "the buffer ends after 1 of the dimension's 2 chunk sections", "{e}"),
+    }
 }
 
 @test
