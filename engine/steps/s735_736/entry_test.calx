@@ -1,0 +1,83 @@
+/// Step s735_736 tested through the engine. The step is a passthrough
+/// (`docs/steps/notes/s735_736.md`); these tests fail if that stops being true of the data the
+/// engine is built from, or if the engine starts to touch a packet of this pair.
+module steps.s735_736.entry_test
+
+import gen.packets.{packet_names}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State, state_name, states}
+import step.{Step, expect_complete}
+import steps.s735_736.entry.{step}
+
+@test
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
+}
+
+@test
+fn both_protocols_name_the_same_packets_in_the_same_order() {
+    // A packet ID is its index in these lists, so equal lists mean the same IDs. The jars have
+    // the same packet classes registered in the same order (`ConnectionProtocol` is the same
+    // bytecode in both); a difference here means the generated tables changed.
+    for state in states() {
+        for bound in [Bound.Serverbound, Bound.Clientbound] {
+            let old = packet_names(735, state, bound)
+            let new = packet_names(736, state, bound)
+            assert(old == new, "{state_name(state)} {bound}: 735 has {old}, 736 has {new}")
+        }
+    }
+    assert(packet_names(736, State.Play, Bound.Clientbound).len() == 92usize)
+    assert(packet_names(736, State.Play, Bound.Serverbound).len() == 47usize)
+}
+
+fn only_this_step(lo: i32, hi: i32) -> Step? {
+    if lo == 735 and hi == 736 {
+        return some(step())
+    }
+    return none
+}
+
+fn translator(client: i32, server: i32, state: State) -> Translator {
+    var atlas = Atlas.new([735, 736], packet_names, only_this_step)
+    var t = match Translator.new(mut atlas, client, server, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(state)
+    return t
+}
+
+@test
+fn every_packet_is_forwarded_untouched_both_ways() {
+    // Down (a 1.16 client on a 1.16.1 server) and up (the other way round), every packet of
+    // login and play, each through a fresh translator so that `success` moving the connection
+    // to play doesn't change the state of the next one.
+    for (client, server) in [(735, 736), (736, 735)] {
+        for state in [State.Login, State.Play] {
+            for bound in [Bound.Serverbound, Bound.Clientbound] {
+                let source = if bound == Bound.Clientbound { server } else { client }
+                for (i, name) in packet_names(source, state, bound).enumerate() {
+                    var t = translator(client, server, state)
+                    var out = Output.new()
+                    let id = i32.wrap(i)
+                    let routed = if bound == Bound.Clientbound {
+                        t.clientbound(id, [1, 2, 3], mut out)
+                    } else {
+                        t.serverbound(id, [1, 2, 3], mut out)
+                    }
+                    match routed {
+                        Routed.Forward(to) => assert(to == id, "{name} ({state_name(state)}) became ID {to}"),
+                        Routed.Translated => {
+                            // Login's `success` moves the connection to play, so the engine
+                            // sends it itself; it must still be the same packet.
+                            assert(out.problems.len() == 0usize, "{name} ({state_name(state)}) had a problem")
+                            let sent = if bound == Bound.Clientbound { out.to_client.copy() } else { out.to_server.copy() }
+                            assert(sent.len() == 1usize, "{name} ({state_name(state)}) became {sent.len()} packets")
+                            assert(sent[0].id == id and out.body(sent[0]) == [1, 2, 3], "{name} ({state_name(state)}) was changed")
+                        },
+                    }
+                }
+            }
+        }
+    }
+}

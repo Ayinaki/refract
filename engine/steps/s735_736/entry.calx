@@ -1,19 +1,18 @@
-/// The step between protocol 735 (1.16) and protocol 736 (1.16.1).
+/// Step s735_736: 1.16 (protocol 735) and 1.16.1 (protocol 736), both ways. A passthrough:
+/// `docs/steps/notes/s735_736.md` has the evidence.
 ///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// The two server jars differ in one class, `DetectedVersion` (the version name, the world
+/// version 2566 against 2567 and the protocol number 735 against 736), and in the DataVersion
+/// stamped into each of the 866 structure files; the two client jars differ in those and in two
+/// Realms screens. Every packet class is the same bytecode, so every packet has the same name,
+/// ID and body on both sides, in both directions, and the step has no rows. The handshake's
+/// protocol number is the engine's (`docs/dev/ARCHITECTURE.md`, "States").
 module steps.s735_736.entry
 
-import step.{Step}
+import session.{Nothing, nothing}
+import step.{Step, Table}
 
 pub fn step() -> Step {
-    return Step.stub(735, 736)
-}
-
-@test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 735 and made.hi == 736)
+    let t = Table<Nothing>.both_ways(735, 736)
+    return t.build(nothing)
 }
