@@ -1,0 +1,84 @@
+/// What step s771_772 remembers for one connection.
+module steps.s771_772.store
+
+import mappings.lookup.{IdMap}
+import types.ids.{Ids, by_name}
+import types.item.{Items}
+
+pub struct Store {
+    /// Item stacks, particles and metadata from 1.21.8 to 1.21.6, with the painting variant and
+    /// jukebox song maps once the server has sent those registries.
+    pub down: Items
+    /// Item stacks from 1.21.6 to 1.21.8, for the creative and container packets.
+    pub up: Items
+    /// Painting variant ID of the server → the client's, -1 for a variant the client doesn't
+    /// get. `down.ids.paintings` is this with each -1 replaced by a fallback; the tags use this
+    /// one, so that a removed variant leaves its tags instead of doubling another.
+    pub paintings: IdMap?
+}
+
+pub fn new_store() -> Store {
+    // The mapping data is generated and checked by its own tests, so a missing table is a
+    // build fault.
+    let down = Items.new(Ids.between(772, 771)!)!
+    let up = Items.new(Ids.between(771, 772)!)!
+    return Store { down: down, up: up, paintings: none }
+}
+
+impl Store {
+    /// Records the server's painting variants (`names`, in registry order), of which the client
+    /// gets `kept`. `fallbacks[i]` is the server ID that variant `i` falls back to where the
+    /// client lacks it.
+    pub fn set_paintings(self: mut Store, names: List<String>, kept: List<String>, fallbacks: List<i32>) {
+        let raw = by_name(names.copy(), kept.copy())
+        var filled = List<i32>()
+        for (i, v) in raw.map.enumerate() {
+            if v >= 0 {
+                filled.push(v)
+                continue
+            }
+            let back = fallbacks[i]
+            let to = if back >= 0 { raw.map[usize.wrap(back)] } else { -1 }
+            // A variant with nothing of its size falls back to the first one the client has.
+            filled.push(if to >= 0 { to } else { 0 })
+        }
+        self.down.ids.paintings = some(IdMap { map: filled, dst_len: raw.dst_len })
+        self.paintings = some(raw)
+        self.up.ids.paintings = some(by_name(kept, names))
+    }
+
+    /// Records the server's jukebox songs, of which the client gets `kept`. A song the client
+    /// lacks has no fallback: a `jukebox_playable` component naming it is left out, and so is a
+    /// jukebox playing it.
+    pub fn set_songs(self: mut Store, names: List<String>, kept: List<String>) {
+        self.down.ids.songs = some(by_name(names.copy(), kept.copy()))
+        self.up.ids.songs = some(by_name(kept, names))
+    }
+}
+
+@test
+fn a_removed_painting_falls_back_and_its_tags_go() ! Error {
+    var s = new_store()
+    let names = "a dennis b c".split(" ")
+    let kept = "a b c".split(" ")
+    // dennis (1) falls back to c (3), the first variant of its size.
+    s.set_paintings(names, kept, [-1, 3, -1, -1])
+    assert((try s.down.ids.painting(1)) == some(2))
+    assert((try s.down.ids.painting(2)) == some(1))
+    if let raw = s.paintings {
+        assert(raw.get(1) == some(-1) and raw.get(3) == some(2))
+    } else {
+        panic("no painting map")
+    }
+    assert((try s.up.ids.painting(1)) == some(2))
+    s.set_songs("x lava_chicken y".split(" "), "x y".split(" "))
+    assert((try s.down.ids.song(1)) == none and (try s.down.ids.song(2)) == some(1))
+    assert((try s.up.ids.song(1)) == some(2))
+}
+
+@test
+fn a_painting_with_no_fallback_becomes_the_first() ! Error {
+    var s = new_store()
+    s.set_paintings("dennis a".split(" "), "a".split(" "), [-1, -1])
+    assert((try s.down.ids.painting(0)) == some(0))
+}

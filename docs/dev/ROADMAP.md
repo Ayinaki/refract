@@ -115,7 +115,7 @@ Next, in this order:
 | s768_769 | 1.21.3 to 1.21.4 | | |
 | s769_770 | 1.21.4 to 1.21.5 | in progress | |
 | s770_771 | 1.21.5 to 1.21.6 | in progress | |
-| s771_772 | 1.21.6 to 1.21.8 | in progress | |
+| s771_772 | 1.21.6 to 1.21.8 | schema-checked: a 1.21.8 capture translates with 38,350 of 38,350 play packets valid in 1.21.6, every item and sound naming the same entry, and configuration equal to a 1.21.6 server's (down only) | not written |
 | s772_773 | 1.21.8 to 1.21.10 | in progress | |
 | s773_774 | 1.21.10 to 1.21.11 | in progress | |
 | s774_775 | 1.21.11 to 26.1 | verified end to end in a 1.21.11 client's chain (End-to-end matrix); schema-checked (#24): a 26.1 capture translates with 42,880 of 42,880 play packets valid | not needed |

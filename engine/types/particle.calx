@@ -17,6 +17,11 @@
 /// 26.3 (protocol 777) inserted `red_poplar_leaves`, `orange_poplar_leaves` and
 /// `yellow_poplar_leaves` at 43 to 45, without options, so 26.2's types from 43 up are 3 higher
 /// (both registry reports, `ParticleTypes` of 26.3). No option type changed.
+///
+/// 1.21.5 (770) to 1.21.8 (772) have the same 114 types (registry reports). 1.21.9 inserted
+/// `copper_fire_flame` at 5 and gave `dragon_breath`, `effect`, `instant_effect` and `flash` the
+/// options they have in 1.21.11; before, those four have none (minecraft-data `Particle` of
+/// 1.21.8 and 1.21.11).
 module types.particle
 
 import types.ids.{Ids}
@@ -69,6 +74,18 @@ fn options(protocol: i32, id: i32) -> Options ! Error {
             8 | 9 => Options.GeyserBase,
             4 | 5 | 6 | 124 => Options.Nothing,
             _ => try options(775, if id < 4 { id } else { id - 7 }),
+        }
+    }
+    if protocol >= 770 and protocol <= 772 {
+        if id < 0 or id >= 114 {
+            fail "particle type {id} doesn't exist in protocol {protocol}"
+        }
+        // In 1.21.11's numbering.
+        let c = if id < 5 { id } else { id + 1 }
+        return match c {
+            // dragon_breath, effect, flash, instant_effect
+            8 | 16 | 42 | 46 => Options.Nothing,
+            _ => try options(774, c),
         }
     }
     if protocol != 774 and protocol != 775 {
@@ -245,4 +262,18 @@ fn every_26_3_particle_has_a_26_2_form() ! Error {
     assert((try run_with(items, "1500ff00003f800000")) == "1500ff00003f800000")
     let leaf = try run_with(items, "2b")
     assert(leaf.len() == 2usize, leaf)
+}
+
+@test
+fn particles_of_1_21_8_keep_their_options() ! Error {
+    let items = Items.new(try Ids.between(772, 771))!
+    // dust (13) keeps colour and scale; dragon_breath (7) and flash (41) have no options yet;
+    // tinted_leaves (35) has a colour.
+    assert((try run_with(items, "0d00ff00003f800000")) == "0d00ff00003f800000")
+    assert((try run_with(items, "07")) == "07" and (try run_with(items, "29")) == "29")
+    assert((try run_with(items, "2300ff00ff")) == "2300ff00ff")
+    match options(772, 114) {
+        ok(_) => panic("particle 114 was accepted"),
+        err(e) => assert("{e}".contains("114"), "{e}"),
+    }
 }

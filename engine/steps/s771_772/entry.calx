@@ -1,19 +1,54 @@
-/// The step between protocol 771 (1.21.6) and protocol 772 (1.21.8).
+/// Step s771_772: 1.21.6 (protocol 771) and 1.21.7/1.21.8 (protocol 772), down only: a 1.21.6
+/// client on a 1.21.8 server. `docs/steps/notes/s771_772.md` has the facts and their sources, and
+/// lists what this step doesn't handle yet.
 ///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// Every packet has the same name, ID and layout on both sides, so the engine forwards what the
+/// step doesn't name (`covers_every_packet`). What moves is content: 1.21.7 added one item
+/// (`music_disc_lava_chicken`), one sound event (`music_disc.lava_chicken`), one painting variant
+/// (`dennis`) and one jukebox song (`lava_chicken`), each in the middle of its registry, so the
+/// step maps those four registries' IDs in every packet that carries them.
 module steps.s771_772.entry
 
-import step.{Step}
+import state.{Bound, Dir, State}
+import step.{Step, Table}
+import steps.s771_772.clientbound.{Advancements, ContainerContent, ContainerSetSlot, EntityMetadata, Explode, LevelEvent, LevelParticles, MerchantOffers, PlaceGhostRecipe, RecipeBookAdd, SetCursorItem, SetEquipment, SetPlayerInventory, Sound, Statistics, UpdateRecipes}
+import steps.s771_772.registries.{RegistryData, UpdateTags}
+import steps.s771_772.serverbound.{ContainerClick, SetCreativeModeSlot}
+import steps.s771_772.store.{Store, new_store}
 
 pub fn step() -> Step {
-    return Step.stub(771, 772)
-}
+    var t = Table<Store>.new(771, 772)
+    let down = Dir.Down
+    let play = State.Play
+    let cb = Bound.Clientbound
+    let sb = Bound.Serverbound
 
-@test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 771 and made.hi == 772)
+    // Configuration.
+    t.custom<RegistryData>(down, State.Configuration, cb, "registry_data")
+    t.rewrite<UpdateTags>(down, State.Configuration, cb, "tags")
+
+    // Clientbound play.
+    t.rewrite<UpdateTags>(down, play, cb, "tags")
+    t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")
+    t.custom<LevelEvent>(down, play, cb, "world_event")
+    t.rewrite<Statistics>(down, play, cb, "statistics")
+    t.rewrite<LevelParticles>(down, play, cb, "world_particles")
+    t.rewrite<Explode>(down, play, cb, "explosion")
+    t.rewrite<Sound>(down, play, cb, "sound_effect")
+    t.rewrite<Sound>(down, play, cb, "entity_sound_effect")
+    t.rewrite<ContainerContent>(down, play, cb, "window_items")
+    t.rewrite<ContainerSetSlot>(down, play, cb, "set_slot")
+    t.rewrite<SetCursorItem>(down, play, cb, "set_cursor_item")
+    t.rewrite<SetPlayerInventory>(down, play, cb, "set_player_inventory")
+    t.rewrite<SetEquipment>(down, play, cb, "entity_equipment")
+    t.rewrite<MerchantOffers>(down, play, cb, "trade_list")
+    t.rewrite<Advancements>(down, play, cb, "advancements")
+    t.rewrite<UpdateRecipes>(down, play, cb, "declare_recipes")
+    t.rewrite<RecipeBookAdd>(down, play, cb, "recipe_book_add")
+    t.rewrite<PlaceGhostRecipe>(down, play, cb, "craft_recipe_response")
+
+    // Serverbound play.
+    t.rewrite<SetCreativeModeSlot>(down, play, sb, "set_creative_slot")
+    t.rewrite<ContainerClick>(down, play, sb, "window_click")
+    return t.build(new_store)
 }

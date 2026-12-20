@@ -1,0 +1,323 @@
+/// Clientbound play handlers of step s771_772, going down: 1.21.8 (772) bodies rewritten for a
+/// 1.21.6 (771) client. The layouts are the same on both sides (the two `protocol.json` files of
+/// minecraft-data are identical); only item, sound, painting variant and jukebox song IDs move.
+/// Names are minecraft-data's. `docs/steps/notes/s771_772.md` has the facts and their sources.
+module steps.s771_772.clientbound
+
+import nbt.tag.{Form, copy}
+import step.{Ctx, Handler}
+import steps.s771_772.store.{Store}
+import types.item.{SetOf}
+import types.metadata
+import types.particle.{particle}
+import types.recipe.{recipe_display, slot_display}
+import wire.{MAX_STRING, Reader, Writer}
+
+const MAX_LIST: usize = 1048576
+
+/// `level_event` 1010, a jukebox starting a song: its data is the song's `jukebox_song` registry
+/// ID (1.21.8 server jar, `JukeboxSongPlayer.play`).
+const EVENT_JUKEBOX: i32 = 1010
+
+/// The `stat_type` registry IDs whose statistics are items: crafted (1) to dropped (5) (1.21.6
+/// and 1.21.8 registry reports, the same).
+const STAT_CRAFTED: i32 = 1
+const STAT_DROPPED: i32 = 5
+
+/// `world_event` (vanilla `level_event`): a jukebox's song. A song the client doesn't have is
+/// dropped with its event, so that jukebox stays silent for the client.
+pub struct LevelEvent {}
+
+impl Handler<Store> for LevelEvent {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let event = try ctx.r.i32()
+        if event != EVENT_JUKEBOX {
+            ctx.pass()
+            return
+        }
+        var out = Writer.new()
+        out.i32(event)
+        try ctx.r.copy_to(mut out, 8usize)
+        let song = try ctx.store.down.ids.song(try ctx.r.i32()) else return
+        out.i32(song)
+        ctx.r.copy_rest_to(mut out)
+        ctx.to_client("world_event", out)
+    }
+}
+
+/// `statistics` (vanilla `award_stats`): the item of each item statistic.
+pub struct Statistics {}
+
+impl Handler<Store> for Statistics {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            let category = try ctx.r.varint()
+            ctx.w.varint(category)
+            let id = try ctx.r.varint()
+            ctx.w.varint(if category >= STAT_CRAFTED and category <= STAT_DROPPED { try ctx.store.down.ids.item(id) } else { id })
+            ctx.w.varint(try ctx.r.varint())
+        }
+    }
+}
+
+/// `entity_metadata`: item stacks, particles and painting variants in the values. The
+/// serializers and indexes are the same on both sides.
+pub struct EntityMetadata {}
+
+impl Handler<Store> for EntityMetadata {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        loop {
+            let entry = try metadata.next(mut ctx.r) else break
+            ctx.w.u8(entry.index)
+            ctx.w.varint(entry.serializer)
+            try metadata.value(ctx.store.down, entry.serializer, mut ctx.r, mut ctx.w)
+        }
+        ctx.w.u8(metadata.END)
+    }
+}
+
+/// `world_particles` (vanilla `level_particles`): the particle, for its item.
+pub struct LevelParticles {}
+
+impl Handler<Store> for LevelParticles {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        // Two flags, position, offset, speed and count.
+        try ctx.r.copy_to(mut ctx.w, 46usize)
+        try particle(ctx.store.down, mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `explosion` (vanilla `explode`): the particle and the sound.
+pub struct Explode {}
+
+impl Handler<Store> for Explode {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 24usize)
+        let knockback = try ctx.r.present()
+        ctx.w.present(knockback)
+        if knockback {
+            try ctx.r.copy_to(mut ctx.w, 24usize)
+        }
+        try particle(ctx.store.down, mut ctx.r, mut ctx.w)
+        try ctx.store.down.sound(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `sound_effect` (vanilla `sound`) and `entity_sound_effect` (vanilla `sound_entity`): the sound
+/// event. `music_disc.lava_chicken` falls back to `music_disc.13` (mapping data).
+pub struct Sound {}
+
+impl Handler<Store> for Sound {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.store.down.sound(mut ctx.r, mut ctx.w)
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `window_items` (vanilla `container_set_content`).
+pub struct ContainerContent {}
+
+impl Handler<Store> for ContainerContent {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.varint(try ctx.r.varint())
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try ctx.store.down.slot(mut ctx.r, mut ctx.w)
+        }
+        try ctx.store.down.slot(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `set_slot` (vanilla `container_set_slot`).
+pub struct ContainerSetSlot {}
+
+impl Handler<Store> for ContainerSetSlot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.varint(try ctx.r.varint())
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        try ctx.store.down.slot(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `set_cursor_item`.
+pub struct SetCursorItem {}
+
+impl Handler<Store> for SetCursorItem {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.store.down.slot(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `set_player_inventory`.
+pub struct SetPlayerInventory {}
+
+impl Handler<Store> for SetPlayerInventory {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        try ctx.store.down.slot(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `entity_equipment` (vanilla `set_equipment`): slots whose byte has the top bit set while more
+/// follow.
+pub struct SetEquipment {}
+
+impl Handler<Store> for SetEquipment {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        loop {
+            let slot = try ctx.r.u8()
+            ctx.w.u8(slot)
+            try ctx.store.down.slot(mut ctx.r, mut ctx.w)
+            if (slot & 0x80) == 0 {
+                break
+            }
+        }
+    }
+}
+
+// An `ItemCost`: item, count, exact component matcher.
+fn item_cost(s: Store, r: mut Reader, w: mut Writer) ! Error {
+    w.varint(try s.down.ids.item(try r.varint()))
+    w.varint(try r.varint())
+    try s.down.exact(mut r, mut w)
+}
+
+/// `trade_list` (vanilla `merchant_offers`).
+pub struct MerchantOffers {}
+
+impl Handler<Store> for MerchantOffers {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try item_cost(ctx.store, mut ctx.r, mut ctx.w)
+            try ctx.store.down.slot(mut ctx.r, mut ctx.w)
+            let second = try ctx.r.present()
+            ctx.w.present(second)
+            if second {
+                try item_cost(ctx.store, mut ctx.r, mut ctx.w)
+            }
+            // Disabled flag, uses, max uses, experience, special price, price multiplier, demand.
+            try ctx.r.copy_to(mut ctx.w, 25usize)
+        }
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `advancements` (vanilla `update_advancements`): each display's icon.
+pub struct Advancements {}
+
+impl Handler<Store> for Advancements {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 1usize)
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            let parent = try ctx.r.present()
+            ctx.w.present(parent)
+            if parent {
+                ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            }
+            let display = try ctx.r.present()
+            ctx.w.present(display)
+            if display {
+                try copy_nbt(mut ctx.r, mut ctx.w)
+                try copy_nbt(mut ctx.r, mut ctx.w)
+                try ctx.store.down.slot(mut ctx.r, mut ctx.w)
+                ctx.w.varint(try ctx.r.varint())
+                let flags = try ctx.r.i32()
+                ctx.w.i32(flags)
+                if (flags & 1) != 0 {
+                    ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                }
+                try ctx.r.copy_to(mut ctx.w, 8usize)
+            }
+            let groups = try ctx.r.count(MAX_LIST)
+            ctx.w.varint(i32.wrap(groups))
+            for _ in 0usize..groups {
+                let names = try ctx.r.count(MAX_LIST)
+                ctx.w.varint(i32.wrap(names))
+                for _ in 0usize..names {
+                    ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                }
+            }
+            try ctx.r.copy_to(mut ctx.w, 1usize)
+        }
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+fn copy_nbt(r: mut Reader, w: mut Writer) ! Error {
+    try copy(mut r, mut w, Form.Nameless, Form.Nameless)
+}
+
+/// `declare_recipes` (vanilla `update_recipes`): item property sets and stonecutter recipes.
+pub struct UpdateRecipes {}
+
+impl Handler<Store> for UpdateRecipes {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let sets = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(sets))
+        for _ in 0usize..sets {
+            ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            let n = try ctx.r.count(MAX_LIST)
+            ctx.w.varint(i32.wrap(n))
+            for _ in 0usize..n {
+                ctx.w.varint(try ctx.store.down.ids.item(try ctx.r.varint()))
+            }
+        }
+        let cutting = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(cutting))
+        for _ in 0usize..cutting {
+            try ctx.store.down.id_set(mut ctx.r, mut ctx.w, SetOf.Items)
+            try slot_display(ctx.store.down, mut ctx.r, mut ctx.w)
+        }
+    }
+}
+
+/// `recipe_book_add`: each entry's display and its ingredient sets.
+pub struct RecipeBookAdd {}
+
+impl Handler<Store> for RecipeBookAdd {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            ctx.w.varint(try ctx.r.varint())
+            try recipe_display(ctx.store.down, mut ctx.r, mut ctx.w)
+            // Group (optional VarInt: 0 for none, else the group plus one), category.
+            ctx.w.varint(try ctx.r.varint())
+            ctx.w.varint(try ctx.r.varint())
+            let needs = try ctx.r.present()
+            ctx.w.present(needs)
+            if needs {
+                let sets = try ctx.r.count(MAX_LIST)
+                ctx.w.varint(i32.wrap(sets))
+                for _ in 0usize..sets {
+                    try ctx.store.down.id_set(mut ctx.r, mut ctx.w, SetOf.Items)
+                }
+            }
+            try ctx.r.copy_to(mut ctx.w, 1usize)
+        }
+        try ctx.r.copy_to(mut ctx.w, 1usize)
+    }
+}
+
+/// `craft_recipe_response` (vanilla `place_ghost_recipe`).
+pub struct PlaceGhostRecipe {}
+
+impl Handler<Store> for PlaceGhostRecipe {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        try recipe_display(ctx.store.down, mut ctx.r, mut ctx.w)
+    }
+}

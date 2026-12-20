@@ -1,0 +1,182 @@
+/// Step s771_772 tested through the engine: its table, and its handlers on bytes in the form the
+/// 1.21.8 capture in `docs/steps/notes/s771_772.md` has them.
+module steps.s771_772.entry_test
+
+import gen.packets.{packet_names}
+import nbt.tag.{Form, write}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import std.nbt.{Tag}
+import step.{Step, expect_complete}
+import steps.s771_772.entry.{step}
+import wire.{Writer, from_hex, to_hex}
+
+@test
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
+}
+
+fn only_this_step(lo: i32, hi: i32) -> Step? {
+    if lo == 771 and hi == 772 {
+        return some(step())
+    }
+    return none
+}
+
+fn translator(state: State) -> Translator {
+    var atlas = Atlas.new([771, 772], packet_names, only_this_step)
+    var t = match Translator.new(mut atlas, 771, 772, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(state)
+    return t
+}
+
+fn id_of(protocol: i32, state: State, bound: Bound, name: str) -> i32 {
+    for (i, n) in packet_names(protocol, state, bound).enumerate() {
+        if n == name {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no {name}")
+}
+
+// Sends the server's packet `name` and returns what the client gets, as "id:hex" per packet.
+fn down(t: mut Translator, state: State, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    match t.clientbound(id_of(772, state, Bound.Clientbound, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return ["{id}:{hex}"],
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var sent = List<String>()
+    for p in out.to_client {
+        sent.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return sent
+}
+
+// Sends the client's packet `name` and returns what the server gets.
+fn up(t: mut Translator, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    match t.serverbound(id_of(771, State.Play, Bound.Serverbound, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return ["{id}:{hex}"],
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var sent = List<String>()
+    for p in out.to_server {
+        sent.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return sent
+}
+
+fn cb(name: str) -> i32 {
+    return id_of(771, State.Play, Bound.Clientbound, name)
+}
+
+// A painting variant's data as the server sends it, reduced to its size.
+fn painting(w: mut Writer, name: str, width: i32, height: i32) {
+    var m = LinkedMap<String, Tag>()
+    m.insert(String("width"), Tag.Int(width))
+    m.insert(String("height"), Tag.Int(height))
+    w.string(name, 32767)
+    w.present(true)
+    write(mut w, Form.Nameless, some(Tag.Compound(m)))
+}
+
+// Sends `registry_data` for alban (1x1), dennis (3x3), bouquet (3x3), the order of the 1.21.8
+// capture with the rest left out, and returns what the client gets.
+fn send_paintings(t: mut Translator) -> List<String> {
+    var w = Writer.new()
+    w.string("minecraft:painting_variant", 32767)
+    w.varint(3)
+    painting(mut w, "minecraft:alban", 1, 1)
+    painting(mut w, "minecraft:dennis", 3, 3)
+    painting(mut w, "minecraft:bouquet", 3, 3)
+    return down(mut t, State.Configuration, "registry_data", to_hex(w.into_bytes()))
+}
+
+@test
+fn dennis_leaves_the_painting_registry_and_falls_back_to_bouquet() {
+    var t = translator(State.Configuration)
+    let sent = send_paintings(mut t)
+    assert(sent.len() == 1usize, "{sent}")
+    // "dennis" in hex is not in what the client gets; alban and bouquet are.
+    assert(not sent[0].contains("64656e6e6973") and sent[0].contains("616c62616e") and sent[0].contains("626f7571756574"), "{sent}")
+    // #placeable with alban, dennis, bouquet: dennis leaves it, bouquet is 1.
+    var w = Writer.new()
+    w.varint(1)
+    w.string("minecraft:painting_variant", 32767)
+    w.varint(1)
+    w.string("minecraft:placeable", 32767)
+    w.varint(3)
+    w.varint(0)
+    w.varint(1)
+    w.varint(2)
+    let tags = down(mut t, State.Configuration, "tags", to_hex(w.into_bytes()))
+    assert(tags.len() == 1usize and tags[0].ends_with("136d696e6563726166743a706c61636561626c65020001"), "{tags}")
+    t.set_state(State.Play)
+    // set_slot: window 0, state 1, slot 36, a painting (940) with painting/variant (89) dennis
+    // (holder 2), then bouquet (holder 3); both are bouquet (holder 2) for the client.
+    let dennis = down(mut t, State.Play, "set_slot", String("0001002401ac0701005902"))
+    assert(dennis == ["{cb("set_slot")}:0001002401ac0701005902"], "{dennis}")
+    let bouquet = down(mut t, State.Play, "set_slot", String("0001002401ac0701005903"))
+    assert(bouquet == ["{cb("set_slot")}:0001002401ac0701005902"], "{bouquet}")
+    // A painting entity's variant (metadata 8, painting_variant 30): bouquet is holder 2.
+    let meta = down(mut t, State.Play, "entity_metadata", String("05081e03ff"))
+    assert(meta == ["{cb("entity_metadata")}:05081e02ff"], "{meta}")
+}
+
+@test
+fn lava_chicken_leaves_the_songs_and_its_jukebox_goes_quiet() {
+    var t = translator(State.Configuration)
+    var w = Writer.new()
+    w.string("minecraft:jukebox_song", 32767)
+    w.varint(3)
+    for name in ["minecraft:far", "minecraft:lava_chicken", "minecraft:mall"] {
+        w.string(name, 32767)
+        w.present(false)
+    }
+    let sent = down(mut t, State.Configuration, "registry_data", to_hex(w.into_bytes()))
+    assert(sent.len() == 1usize and not sent[0].contains("6c6176615f636869636b656e"), "{sent}")
+    t.set_state(State.Play)
+    // world_event 1010 (0x3f2) at the origin: mall (2) is the client's 1; lava_chicken is dropped.
+    let mall = down(mut t, State.Play, "world_event", String("000003f200000000000000000000000200"))
+    assert(mall == ["{cb("world_event")}:000003f200000000000000000000000100"], "{mall}")
+    assert(down(mut t, State.Play, "world_event", String("000003f200000000000000000000000100")).len() == 0usize)
+    // Other events pass as they are.
+    let other = down(mut t, State.Play, "world_event", String("000003e900000000000000000000000100"))
+    assert(other.len() == 1usize and other[0].ends_with("000003e900000000000000000000000100"), "{other}")
+}
+
+@test
+fn items_and_sounds_after_the_new_ones_move_down() {
+    var t = translator(State.Play)
+    // music_disc_lava_chicken (1256) is music_disc_13 (1249) for the client; 1257 is 1256.
+    let disc = down(mut t, State.Play, "set_cursor_item", String("01e8090000"))
+    assert(disc == ["{cb("set_cursor_item")}:01e1090000"], "{disc}")
+    let next = down(mut t, State.Play, "set_cursor_item", String("01e9090000"))
+    assert(next == ["{cb("set_cursor_item")}:01e8090000"], "{next}")
+    // sound_effect music_disc.lava_chicken (939, holder 940) to music_disc.13 (934, holder 935),
+    // then category, position, volume, pitch, seed (registry report IDs; minecraft-data counts from 1).
+    let rest = "000000000000000000000000003f8000003f8000000000000000000000"
+    let sound = down(mut t, State.Play, "sound_effect", "ac07{rest}")
+    assert(sound == ["{cb("sound_effect")}:a707{rest}"], "{sound}")
+    // statistics: picked_up (4) item 1257, mined (0) block 1257 (blocks don't move).
+    let stats = down(mut t, State.Play, "statistics", String("0204e9090500e90905"))
+    assert(stats == ["{cb("statistics")}:0204e8090500e90905"], "{stats}")
+}
+
+@test
+fn the_clients_stacks_move_up() {
+    var t = translator(State.Play)
+    // set_creative_slot: slot 36, item 1256 (the client's 1256 is the server's 1257).
+    let sent = up(mut t, "set_creative_slot", String("002401e8090000"))
+    assert(sent == ["{id_of(772, State.Play, Bound.Serverbound, "set_creative_slot")}:002401e9090000"], "{sent}")
+}

@@ -1,0 +1,199 @@
+/// Handlers of step s771_772 for synchronized registries and tags, going down.
+module steps.s771_772.registries
+
+import nbt.tag.{Form, read, write}
+import std.nbt.{Tag}
+import step.{Ctx, Handler}
+import steps.s771_772.store.{Store}
+import wire.{MAX_STRING, Writer}
+
+const MAX_LIST: usize = 1048576
+
+/// The entries 1.21.7 added to two synchronized registries (both 1.21.8 captures: the server's
+/// `registry_data` has `dennis` at 14 of 51 painting variants and `lava_chicken` at 9 of 21
+/// jukebox songs, and the 1.21.6 capture has neither, the rest in the same order). Entries after
+/// them have IDs one higher than a 1.21.6 client gives them, so the step maps every ID into
+/// these registries.
+const NEW_PAINTINGS: [str; 1] = ["minecraft:dennis"]
+const NEW_SONGS: [str; 1] = ["minecraft:lava_chicken"]
+
+fn listed(names: [str; 1], name: String) -> bool {
+    for n in names {
+        if name == n {
+            return true
+        }
+    }
+    return false
+}
+
+// One `registry_data` entry: its name and, unless the client knows it from a pack, its data.
+struct Entry {
+    name: String
+    has: bool
+    data: Tag?
+}
+
+/// `registry_data`: the new painting variant and jukebox song are left out, and the step keeps
+/// how the others' IDs move.
+pub struct RegistryData {}
+
+impl Handler<Store> for RegistryData {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let registry = try ctx.r.string(MAX_STRING)
+        let paintings = registry == "minecraft:painting_variant"
+        let songs = registry == "minecraft:jukebox_song"
+        if not paintings and not songs {
+            ctx.pass()
+            return
+        }
+        let n = try ctx.r.count(MAX_LIST)
+        var entries = List<Entry>()
+        for _ in 0usize..n {
+            let name = try ctx.r.string(MAX_STRING)
+            let has = try ctx.r.present()
+            let data = if has { try read(mut ctx.r, Form.Nameless) } else { none }
+            entries.push(Entry { name: name, has: has, data: data })
+        }
+        let new = if paintings { NEW_PAINTINGS } else { NEW_SONGS }
+        var names = List<String>()
+        var kept = List<String>()
+        var out = Writer.new()
+        out.string(registry, MAX_STRING)
+        var count = 0
+        var body = Writer.new()
+        for e in entries {
+            names.push(e.name.copy())
+            if listed(new, e.name.copy()) {
+                continue
+            }
+            kept.push(e.name.copy())
+            body.string(e.name.copy(), MAX_STRING)
+            body.present(e.has)
+            if e.has {
+                write(mut body, Form.Nameless, e.data)
+            }
+            count += 1
+        }
+        out.varint(count)
+        out.raw(body.into_bytes())
+        if paintings {
+            var fallbacks = List<i32>()
+            for e in entries {
+                fallbacks.push(if listed(new, e.name.copy()) { same_size(entries, e) } else { -1 })
+            }
+            ctx.store.set_paintings(names, kept, fallbacks)
+        } else {
+            ctx.store.set_songs(names, kept)
+        }
+        ctx.to_client("registry_data", out)
+    }
+}
+
+// A painting variant's width and height, from its data; none without data.
+fn size(e: Entry) -> (i32, i32)? {
+    if let Tag.Compound(m) = e.data {
+        var width = -1
+        var height = -1
+        if let v = m.find("width") {
+            if let Tag.Int(x) = v {
+                width = x
+            }
+        }
+        if let v = m.find("height") {
+            if let Tag.Int(x) = v {
+                height = x
+            }
+        }
+        if width >= 0 and height >= 0 {
+            return some((width, height))
+        }
+    }
+    return none
+}
+
+// The index of the first variant the client keeps with the size of `of`, or -1 (inferred: a
+// painting of another size wouldn't fit the space the server placed it in).
+fn same_size(entries: List<Entry>, of: Entry) -> i32 {
+    let want = size(of) else return -1
+    for (i, e) in entries.enumerate() {
+        if listed(NEW_PAINTINGS, e.name.copy()) {
+            continue
+        }
+        if size(e) == some(want) {
+            return i32.wrap(i)
+        }
+    }
+    return -1
+}
+
+/// `tags` (configuration and play, vanilla `update_tags`): item IDs mapped, and painting variant
+/// and jukebox song IDs mapped, the new entries left out of their tags. Blocks, entity types
+/// and the other registries are the same on both sides.
+pub struct UpdateTags {}
+
+impl Handler<Store> for UpdateTags {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            let registry = try ctx.r.string(MAX_STRING)
+            let item = registry == "minecraft:item"
+            let painting = registry == "minecraft:painting_variant"
+            let song = registry == "minecraft:jukebox_song"
+            ctx.w.string(registry, MAX_STRING)
+            let tags = try ctx.r.count(MAX_LIST)
+            ctx.w.varint(i32.wrap(tags))
+            for _ in 0usize..tags {
+                ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                let ids = try ctx.r.count(MAX_LIST)
+                var kept = Writer.new()
+                var count = 0
+                for _ in 0usize..ids {
+                    let id = try ctx.r.varint()
+                    let to = if item {
+                        some(try ctx.store.down.ids.item(id))
+                    } else if painting {
+                        try painting_in_tag(ctx.store, id)
+                    } else if song {
+                        try ctx.store.down.ids.song(id)
+                    } else {
+                        some(id)
+                    }
+                    if let v = to {
+                        kept.varint(v)
+                        count += 1
+                    }
+                }
+                ctx.w.varint(count)
+                ctx.w.raw(kept.into_bytes())
+            }
+        }
+    }
+}
+
+// A painting variant ID in a tag: mapped, or none for a variant the client doesn't get.
+fn painting_in_tag(s: Store, id: i32) -> i32? ! Error {
+    let raw = s.paintings else return some(id)
+    let v = raw.get(id) else {
+        fail "painting variant {id} doesn't exist in protocol 772"
+    }
+    return if v < 0 { none } else { some(v) }
+}
+
+@test
+fn a_painting_falls_back_to_one_of_its_size() {
+    var big = LinkedMap<String, Tag>()
+    big.insert(String("width"), Tag.Int(3))
+    big.insert(String("height"), Tag.Int(3))
+    var small = LinkedMap<String, Tag>()
+    small.insert(String("width"), Tag.Int(1))
+    small.insert(String("height"), Tag.Int(1))
+    let entries: List<Entry> = [
+        Entry { name: String("minecraft:alban"), has: true, data: some(Tag.Compound(small.copy())) },
+        Entry { name: String("minecraft:dennis"), has: true, data: some(Tag.Compound(big.copy())) },
+        Entry { name: String("minecraft:bouquet"), has: true, data: some(Tag.Compound(big.copy())) },
+    ]
+    assert(same_size(entries, entries[1usize]) == 2)
+    let bare = Entry { name: String("minecraft:dennis"), has: false, data: none }
+    assert(same_size(entries, bare) == -1)
+}

@@ -71,9 +71,10 @@ fn strict_mode_refuses_a_chain_of_stubs() {
 @test
 fn long_chains_of_stubs_forward_what_keeps_its_name() {
     var catalog = atlas()
-    // Down across 14 and across 29 steps, and up across 28. The way up stops below 775: a written
-    // step before 777 translates down only (s774_775 is written), so no chain goes up through it.
-    for (client, server) in [(47, 480), (490, 775), (773, 490)] {
+    // Down across 14 and across 29 steps, and up across 23. The way up stops at 768: the steps
+    // from s769_770 on are written, or being written, down only, and no chain goes up through
+    // one.
+    for (client, server) in [(47, 480), (490, 775), (768, 490)] {
         var t = match Translator.new(mut catalog, client, server, Mode.Lenient) {
             ok(made) => made,
             err(e) => panic(e.message),

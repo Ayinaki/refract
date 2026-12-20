@@ -37,7 +37,8 @@ fn display_names(protocol: i32) -> List<String> ! Error {
     if protocol == 775 or protocol == 776 or protocol == 777 {
         return "empty any_fuel with_any_potion only_with_component item item_stack tag dyed smithing_trim with_remainder composite".split(" ")
     }
-    if protocol == 774 {
+    // 1.21.5 to 1.21.8 have 1.21.11's types (`slot_display` registry, all four reports).
+    if protocol == 774 or (protocol >= 770 and protocol <= 772) {
         return "empty any_fuel item item_stack tag smithing_trim with_remainder composite".split(" ")
     }
     fail "slot displays of protocol {protocol} are not handled yet"

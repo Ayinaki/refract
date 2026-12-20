@@ -27,6 +27,12 @@ pub struct Ids {
     /// Block entity type IDs (chunk data, `block_entity_data`), the same way: the mapping data
     /// has no table, -1 means the destination has no such type, and none means unchanged.
     pub block_entities: IdMap?
+    /// Painting variant IDs (the `painting/variant` component, painting metadata), where the
+    /// synchronized registry differs. It comes from the server's `registry_data`, so a step sets
+    /// it per connection; -1 means the destination has no such variant, none means unchanged.
+    pub paintings: IdMap?
+    /// Jukebox song IDs (the `jukebox_playable` component), the same way.
+    pub songs: IdMap?
 }
 
 impl Ids {
@@ -52,7 +58,7 @@ impl Ids {
         let entities = maps.table(from, to, Registry.EntityType) else {
             fail "no entity type map from {from} to {to}"
         }
-        return Ids { from: from, to: to, states: states, blocks: blocks, items: items, particles: particles, sounds: sounds, entities: entities, attributes: none, block_entities: none }
+        return Ids { from: from, to: to, states: states, blocks: blocks, items: items, particles: particles, sounds: sounds, entities: entities, attributes: none, block_entities: none, paintings: none, songs: none }
     }
 
     /// Whether the maps go from the newer protocol to the older one.
@@ -110,6 +116,16 @@ impl Ids {
     /// Block entity type `id` in the destination, or none if the destination doesn't have it.
     pub fn block_entity(self, id: i32) -> i32? ! Error {
         return try optional_map(self.block_entities, id, "block entity type", self.from)
+    }
+
+    /// Painting variant `id` in the destination, or none if the destination doesn't have it.
+    pub fn painting(self, id: i32) -> i32? ! Error {
+        return try optional_map(self.paintings, id, "painting variant", self.from)
+    }
+
+    /// Jukebox song `id` in the destination, or none if the destination doesn't have it.
+    pub fn song(self, id: i32) -> i32? ! Error {
+        return try optional_map(self.songs, id, "jukebox song", self.from)
     }
 }
 

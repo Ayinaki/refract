@@ -1,9 +1,11 @@
 /// Item stacks and their data components, as 1.21.11 (protocol 774), 26.1 (775), 26.2 (776) and
 /// 26.3 (777) send them, copied from one adjacent protocol to the other with every registry ID in
-/// them mapped.
+/// them mapped. 1.21.6 (771) and 1.21.7/1.21.8 (772) are handled between themselves: their
+/// component lists are equal, and so is every body.
 ///
-/// Before 774 and after 777 the component list and several bodies differ again; every function
-/// here fails for any other protocol, so that a step can't use it on a form it doesn't know.
+/// Before 771, between 772 and 774 and after 777 the component list and several bodies differ
+/// again; every function here fails for a protocol it doesn't know, so that a step can't use it
+/// on a form it doesn't know.
 ///
 /// The forms (both from the 1.21.11 and 26.1 jars):
 ///
@@ -28,7 +30,7 @@ module types.item
 
 import nbt.tag.{Form, copy}
 import mappings.lookup.{IdMap}
-import types.ids.{Ids}
+import types.ids.{Ids, by_name}
 import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
 
 /// The data component types of 26.1 in ID order (vanilla registry report).
@@ -52,6 +54,18 @@ const BRICK_776: i32 = 1054
 /// The six that 1.21.11 doesn't have. 1.21.11's list is 26.1's without them, in the same order
 /// (1.21.11 registry report).
 const NEW_IN_775: str = "additional_trade_cost dye pig/sound_variant cow/sound_variant chicken/sound_variant cat/sound_variant"
+
+/// The components 1.21.9 (773) and 1.21.11 (774) added. 771's and 772's list is 1.21.11's without
+/// them, in the same order (registry reports of 1.21.6, 1.21.8 and 1.21.11; 1.21.5's equals
+/// 1.21.8's).
+const NEW_AFTER_772: str = "use_effects minimum_attack_charge damage_type attack_range piercing_weapon kinetic_weapon swing_animation zombie_nautilus/variant"
+
+/// Whether `protocol` sends `entity_data` and `block_entity_data` as a type ID and NBT and
+/// `profile` as a `ResolvableProfile` (1.21.9 on), rather than as bare NBT and a plain profile
+/// (minecraft-data `SlotComponent` of 1.21.8 and 1.21.9; not checked against the jars).
+fn typed_data(protocol: i32) -> bool {
+    return protocol >= 773
+}
 
 /// How many `data_component_predicate_type` entries each side has. 26.1 added
 /// `villager/variant` at the end, as ID 14 (both registry reports).
@@ -184,10 +198,13 @@ fn component_names(protocol: i32) -> List<String> ! Error {
         }
         return out
     }
-    if protocol != 774 {
+    if protocol != 774 and protocol != 771 and protocol != 772 {
         fail "item components of protocol {protocol} are not handled yet"
     }
-    let new = NEW_IN_775.split(" ")
+    var new = NEW_IN_775.split(" ")
+    if protocol < 774 {
+        new.extend(NEW_AFTER_772.split(" "))
+    }
     var out = List<String>()
     for name in all {
         if not new.contains(name) {
@@ -743,15 +760,23 @@ impl Items {
                 try r.copy_to(mut w, 1usize)
             },
             TRIM => {
-                try self.holder(mut r, mut w, Inline.TrimMaterial)
-                try self.holder(mut r, mut w, Inline.TrimPattern)
+                _ = try self.holder(mut r, mut w, Inline.TrimMaterial)
+                _ = try self.holder(mut r, mut w, Inline.TrimPattern)
             },
-            // `TypedEntityData`: the type's registry ID, then the data.
+            // `TypedEntityData`: the type's registry ID, then the data. Before 773 the data alone.
             ENTITY_DATA => {
+                if try self.untyped() {
+                    try nbt(mut r, mut w)
+                    return true
+                }
                 w.varint(try self.ids.entity(try r.varint()))
                 try nbt(mut r, mut w)
             },
             BLOCK_ENTITY_DATA => {
+                if try self.untyped() {
+                    try nbt(mut r, mut w)
+                    return true
+                }
                 let kind = try self.ids.block_entity(try r.varint())
                 var data = Writer.new()
                 try nbt(mut r, mut data)
@@ -810,11 +835,17 @@ impl Items {
                     try firework_explosion(mut r, mut w)
                 }
             },
-            PROFILE => try profile(mut r, mut w),
+            PROFILE => {
+                if try self.untyped() {
+                    try plain_profile(mut r, mut w)
+                } else {
+                    try profile(mut r, mut w)
+                }
+            },
             BANNER_PATTERNS => {
                 let n = try list(mut r, mut w)
                 for _ in 0usize..n {
-                    try self.holder(mut r, mut w, Inline.BannerPattern)
+                    _ = try self.holder(mut r, mut w, Inline.BannerPattern)
                     _ = try varint(mut r, mut w)
                 }
             },
@@ -841,10 +872,20 @@ impl Items {
                 }
             },
             BREAK_SOUND => try self.sound(mut r, mut w),
-            PAINTING_VARIANT => try self.holder(mut r, mut w, Inline.Painting),
+            PAINTING_VARIANT => return try self.holder(mut r, mut w, Inline.Painting),
             _ => fail "data component {c} is not handled",
         }
         return true
+    }
+
+    // Whether both sides send the forms before 773 (`typed_data`). Converting between those and
+    // the later forms isn't written.
+    fn untyped(self) -> bool ! Error {
+        let from = typed_data(self.ids.from)
+        if from != typed_data(self.ids.to) {
+            fail "item data between protocol {self.ids.from} and {self.ids.to} is not handled yet"
+        }
+        return not from
     }
 
     // `damage_type`, `chicken/variant`, `zombie_nautilus/variant`: in 1.21.11 a bool, then a
@@ -894,8 +935,7 @@ impl Items {
         if not Items.templates(self.ids.to) {
             w.bool(true)
         }
-        try self.holder(mut r, mut w, what)
-        return true
+        return try self.holder(mut r, mut w, what)
     }
 
     // `damage_resistant` and `blocks_attacks.bypassed_by`: a damage type tag in 1.21.11, a set of
@@ -962,29 +1002,37 @@ impl Items {
 
     /// A painting variant holder: the registry ID plus one, or VarInt 0 and the variant inline.
     pub fn painting(self, r: mut Reader, w: mut Writer) ! Error {
-        try self.holder(mut r, mut w, Inline.Painting)
+        if not (try self.holder(mut r, mut w, Inline.Painting)) {
+            fail "a painting variant has no counterpart in protocol {self.ids.to}"
+        }
     }
 
     /// A trim pattern holder, as slot displays carry it.
     pub fn trim_pattern(self, r: mut Reader, w: mut Writer) ! Error {
-        try self.holder(mut r, mut w, Inline.TrimPattern)
+        _ = try self.holder(mut r, mut w, Inline.TrimPattern)
     }
 
     /// A sound event holder (`SoundEvent.STREAM_CODEC`): VarInt 0 and the event inline (name,
     /// optional fixed range), or the registry ID plus one.
     pub fn sound(self, r: mut Reader, w: mut Writer) ! Error {
-        try self.holder(mut r, mut w, Inline.Sound)
+        _ = try self.holder(mut r, mut w, Inline.Sound)
     }
 
-    fn holder(self, r: mut Reader, w: mut Writer, what: Inline) ! Error {
+    // A registry entry by ID plus one, or VarInt 0 and the entry inline. False if the entry is a
+    // painting variant or jukebox song the destination's registry doesn't have (`Ids.paintings`,
+    // `Ids.songs`); what was written is then of no use.
+    fn holder(self, r: mut Reader, w: mut Writer, what: Inline) -> bool ! Error {
         let v = try r.varint()
         if v != 0 {
-            if what == Inline.Sound {
-                w.varint(1 + (try self.ids.sound(v - 1)))
-            } else {
-                w.varint(v)
+            let to = match what {
+                Inline.Sound => some(try self.ids.sound(v - 1)),
+                Inline.Painting => try self.ids.painting(v - 1),
+                Inline.Song => try self.ids.song(v - 1),
+                _ => some(v - 1),
             }
-            return
+            let id = to else return false
+            w.varint(id + 1)
+            return true
         }
         w.varint(0)
         match what {
@@ -1068,6 +1116,7 @@ impl Items {
                 }
             },
         }
+        return true
     }
 
     // `pot_decorations`: up to 26.2 a list of item IDs (back, left, right, front; `brick` for a
@@ -1290,6 +1339,25 @@ fn firework_explosion(r: mut Reader, w: mut Writer) ! Error {
     try r.copy_to(mut w, 2usize)
 }
 
+/// The profile of 1.21.8 and before (minecraft-data `SlotComponent` of 1.21.8): optional name,
+/// optional UUID, properties.
+fn plain_profile(r: mut Reader, w: mut Writer) ! Error {
+    if try present(mut r, mut w) {
+        try string(mut r, mut w)
+    }
+    if try present(mut r, mut w) {
+        try r.copy_to(mut w, 16usize)
+    }
+    let n = try list(mut r, mut w)
+    for _ in 0usize..n {
+        try string(mut r, mut w)
+        try string(mut r, mut w)
+        if try present(mut r, mut w) {
+            try string(mut r, mut w)
+        }
+    }
+}
+
 /// A `ResolvableProfile` (jar): either a whole profile (true) or a partial one (false), then
 /// the skin patch. The `profile` component and the profile entity metadata carry it.
 pub fn profile(r: mut Reader, w: mut Writer) ! Error {
@@ -1504,8 +1572,54 @@ fn an_inline_trim_material_turns_its_palette_into_an_asset_suffix() ! Error {
     // Inline (0): palette "minecraft:trim/copper", description the string tag "a".
     var r = Reader.new(from_hex("00156d696e6563726166743a7472696d2f636f7070657208000161"))
     var w = Writer.new()
-    try items.holder(mut r, mut w, Inline.TrimMaterial)
+    _ = try items.holder(mut r, mut w, Inline.TrimMaterial)
     assert(r.left() == 0usize)
     assert(to_hex(w.into_bytes()) == "0006636f707065720008000161")
     assert(suffix_of("minecraft:trim/copper") == "copper" and suffix_of("a:b") == "b")
+}
+
+@test
+fn slots_of_1_21_8_go_down_to_1_21_6() ! Error {
+    let items = Items.new(try Ids.between(772, 771))!
+    // music_disc_lava_chicken (1256) falls back to music_disc_13 (1249); 1257 becomes 1256.
+    assert((try run(items, "01e8090000", 0)) == "01e1090000")
+    assert((try run(items, "01e9090000", 0)) == "01e8090000")
+    // entity_data (49) is bare NBT, an empty compound here.
+    assert((try run(items, "01010100310a00", 0)) == "01010100310a00")
+    // profile (61): the name "abc", no UUID, no properties.
+    assert((try run(items, "010101003d01036162630000", 0)) == "010101003d01036162630000")
+    // bundle_contents (41) holds slots, which may be empty.
+    assert((try run(items, "0101010029020001e8090000", 0)) == "0101010029020001e1090000")
+}
+
+@test
+fn paintings_and_songs_follow_the_maps_a_step_sets() ! Error {
+    var items = Items.new(try Ids.between(772, 771))!
+    items.ids.songs = some(by_name("a b c".split(" "), "a c".split(" ")))
+    items.ids.paintings = some(by_name("a b c".split(" "), "a c".split(" ")))
+    // jukebox_playable (55), by ID: song c (2, sent as 3) is 1; song b has no counterpart, so the
+    // component is left out.
+    assert((try run(items, "01010100370103", 0)) == "01010100370102")
+    assert((try run(items, "01010100370102", 0)) == "01010000")
+    // By name it stays.
+    assert((try run(items, "0101010037000162", 0)) == "0101010037000162")
+    // painting/variant (89): c becomes 1.
+    assert((try run(items, "010101005903", 0)) == "010101005902")
+    var r = Reader.new(from_hex("02"))
+    var w = Writer.new()
+    match items.painting(mut r, mut w) {
+        ok => panic("painting b was mapped"),
+        err(e) => assert("{e}" == "a painting variant has no counterpart in protocol 771", "{e}"),
+    }
+}
+
+@test
+fn item_data_across_1_21_9_is_refused() {
+    let items = Items.new(Ids.between(775, 774)!)!
+    assert(not typed_data(772) and typed_data(773))
+    match component_names(773) {
+        ok(_) => panic("protocol 773 was accepted"),
+        err(e) => assert("{e}" == "item components of protocol 773 are not handled yet", "{e}"),
+    }
+    assert(not items.untyped()!)
 }

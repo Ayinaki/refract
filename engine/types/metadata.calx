@@ -9,6 +9,12 @@
 /// `cow_sound_variant` (24), `pig_sound_variant` (29) and `chicken_sound_variant` (31), all
 /// VarInt registry IDs, into 1.21.11's list of 39. 26.2's list is 26.1's (`EntityDataSerializers`,
 /// 26.2 jar).
+///
+/// 1.21.5 (770) to 1.21.8 (772) have 35 serializers (minecraft-data `entityMetadataEntry` of
+/// 1.21.5 and 1.21.8, which agree): 1.21.11's without the four that 1.21.9 added (zombie
+/// nautilus variant, the two copper golem states, resolvable profile, humanoid arm), and with
+/// `compound_tag` (16, NBT), which 1.21.9 removed. Here `compound_tag` is serializer 44, past
+/// every later list.
 module types.metadata
 
 import nbt.tag.{Form, copy}
@@ -36,8 +42,24 @@ pub fn next(r: mut Reader) -> Entry? ! Error {
     return some(Entry { index: index, serializer: try r.varint() })
 }
 
+/// The serializers of 770 to 772 in ID order, each by its number here.
+const SERIALIZERS_770: [i32; 35] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 44, 16, 17, 18, 19, 20, 21, 23, 25, 26, 27, 28, 30, 33, 34, 35, 36, 39, 40]
+
+/// `compound_tag`, which only 770 to 772 have.
+const COMPOUND_TAG: i32 = 44
+
+fn old(protocol: i32) -> bool {
+    return protocol >= 770 and protocol <= 772
+}
+
 // The serializer `id` of `protocol` in 26.1's numbering.
 fn canon(protocol: i32, id: i32) -> i32 ! Error {
+    if old(protocol) {
+        if id < 0 or id >= 35 {
+            fail "entity data serializer {id} doesn't exist in protocol {protocol}"
+        }
+        return SERIALIZERS_770[usize.wrap(id)]
+    }
     if protocol == 777 {
         // 26.3 appends dye color (a varint), which 26.1 and 26.2 don't have
         if id < 0 or id > 43 {
@@ -67,11 +89,17 @@ fn canon(protocol: i32, id: i32) -> i32 ! Error {
 /// Serializer `id` of protocol `from` in protocol `to`, or none if `to` has no such serializer.
 pub fn serializer(from: i32, to: i32, id: i32) -> i32? ! Error {
     let c = try canon(from, id)
+    if old(to) {
+        return match SERIALIZERS_770.position(|s| s == c) {
+            some(i) => some(i32.wrap(i)),
+            none => none,
+        }
+    }
     if to == 777 {
-        return some(c)
+        return if c > 43 { none } else { some(c) }
     }
     if to == 775 or to == 776 {
-        return if c == 43 { none } else { some(c) }
+        return if c >= 43 { none } else { some(c) }
     }
     if to != 774 {
         fail "entity metadata of protocol {to} is not handled yet"
@@ -100,7 +128,7 @@ pub fn value(items: Items, id: i32, r: mut Reader, w: mut Writer) ! Error {
         2 => w.varlong(try r.varlong()),
         3 => try r.copy_to(mut w, 4usize),
         4 => w.string(try r.string(MAX_STRING), MAX_STRING),
-        5 => try copy(mut r, mut w, Form.Nameless, Form.Nameless),
+        5 | COMPOUND_TAG => try copy(mut r, mut w, Form.Nameless, Form.Nameless),
         6 => {
             let has = try r.present()
             w.present(has)
@@ -199,4 +227,24 @@ fn values_with_registry_ids_are_mapped() ! Error {
     assert(to_hex(w2.into_bytes()) == "2b")
     var end = Reader.new(from_hex("ff"))
     assert((try next(mut end)) == none)
+}
+
+@test
+fn serializers_of_1_21_8_have_compound_tag_and_lack_the_later_ones() ! Error {
+    for id in 0..35 {
+        assert((try serializer(772, 771, id)) == some(id), "{id}")
+    }
+    // compound_tag (16) has no 1.21.11 form; particle (17) is 16 there, painting variant (30)
+    // is 30 in both, quaternion (34) is 36.
+    assert((try serializer(772, 774, 16)) == none)
+    assert((try serializer(772, 774, 17)) == some(16))
+    assert((try serializer(772, 774, 30)) == some(30))
+    assert((try serializer(772, 774, 34)) == some(36))
+    // The zombie nautilus variant (28) and resolvable profile (37) of 1.21.11 have no 1.21.8 form.
+    assert((try serializer(774, 772, 28)) == none and (try serializer(774, 772, 37)) == none)
+    assert((try serializer(774, 772, 29)) == some(29))
+    match serializer(772, 771, 35) {
+        ok(_) => panic("serializer 35 was accepted"),
+        err(e) => assert("{e}" == "entity data serializer 35 doesn't exist in protocol 772", "{e}"),
+    }
 }
