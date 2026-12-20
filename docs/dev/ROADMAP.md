@@ -99,8 +99,8 @@ Next, in this order:
 | s578_735 | 1.15.2 to 1.16 | | |
 | s735_736 | 1.16 to 1.16.1 | | |
 | s736_751 | 1.16.1 to 1.16.2 | | |
-| s751_753 | 1.16.2 to 1.16.3 | | |
-| s753_754 | 1.16.3 to 1.16.5 | | |
+| s751_753 | 1.16.2 to 1.16.3 | schema-checked: a passthrough, as the two server jars differ in no network class (every class compared) and their data reports are equal; a vanilla 1.16.3 capture translates with 52,573 of 52,573 play packets valid in 1.16.2, byte for byte unchanged; a mineflayer 1.16.2 client through the proxy (patched locally to log into a 1.16 backend) on vanilla 1.16.3, and on vanilla 1.16.5 through `s753_754` too, passed the bot session without the console stages, not yet Calcite (the chain from 1.17 down is incomplete) | unit-tested: a passthrough |
+| s753_754 | 1.16.3 to 1.16.5 | schema-checked: a vanilla 1.16.5 capture translates with 63,848 of 63,848 play packets valid in 1.16.3; `edit_book`'s hand becomes the inventory slot 1.16.5 reads (the selected hotbar slot, followed from `held_item_slot`, or 40); a mineflayer 1.16.3 client through the proxy (patched locally) on vanilla 1.16.5 passed the bot session without the console stages and edited books in hotbar slot 3 and the offhand, which without the step stay unedited; not yet Calcite | unit-tested: `edit_book`'s slot becomes the hand; the rest passes |
 | s754_755 | 1.16.5 to 1.17 | | |
 | s755_756 | 1.17 to 1.17.1 | schema-checked: a vanilla 1.17.1 capture translates with 51,370 of 51,374 play packets valid in 1.17 (the 4 are `sculk_vibration_signal`s the harness schema misreads; the vanilla 1.17 capture fails the same way); chunks, light, block entities and item stacks walked. State IDs dropped and filled back in per window, the cursor as `set_slot` -1 -1, one `destroy_entity` per entity, `edit_book` as pages and title. mineflayer 1.17 through the proxy (patched locally to log into a 756 backend) on vanilla 1.17.1 passed the bot session on a flat world, not yet Calcite (the chain from 1.20.2 down is incomplete) (down only) | not written (only `window_click` and `edit_book` converted from the client) |
 | s756_757 | 1.17.1 to 1.18 | | |

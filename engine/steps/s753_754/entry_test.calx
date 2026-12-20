@@ -1,0 +1,135 @@
+/// Step s753_754 tested through the engine, on packets captured from vanilla 1.16.3 and 1.16.5
+/// servers (`docs/steps/notes/s753_754.md`, "Verification").
+module steps.s753_754.entry_test
+
+import gen.packets.{packet_names}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import step.{Step, expect_complete}
+import steps.s753_754.entry.{step}
+import wire.{from_hex, to_hex}
+
+@test
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
+}
+
+fn only_this_step(lo: i32, hi: i32) -> Step? {
+    if lo == 753 and hi == 754 {
+        return some(step())
+    }
+    return none
+}
+
+fn translator(client: i32, server: i32) -> Translator {
+    var atlas = Atlas.new([753, 754], packet_names, only_this_step)
+    var t = match Translator.new(mut atlas, client, server, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(State.Play)
+    return t
+}
+
+fn id_of(protocol: i32, bound: Bound, name: str) -> i32 {
+    for (i, n) in packet_names(protocol, State.Play, bound).enumerate() {
+        if n == name {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no {bound} {name}")
+}
+
+// What the far side gets, as "id:hex", and the problems.
+fn sent(t: mut Translator, bound: Bound, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    let from = if bound == Bound.Serverbound { t.chain()[0] } else { t.chain()[1] }
+    let routed = if bound == Bound.Serverbound {
+        t.serverbound(id_of(from, bound, name), from_hex(hex.copy()), mut out)
+    } else {
+        t.clientbound(id_of(from, bound, name), from_hex(hex.copy()), mut out)
+    }
+    match routed {
+        Routed.Forward(id) => return ["{id}:{hex}"],
+        Routed.Translated => {},
+    }
+    var got = List<String>()
+    for p in out.problems {
+        got.push("problem: {p.message}")
+    }
+    let packets = if bound == Bound.Serverbound { out.to_server.copy() } else { out.to_client.copy() }
+    for p in packets {
+        got.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return got
+}
+
+// The `edit_book` both servers were sent: a writable book whose one page reads "edited", not
+// signed, and 0 last (the main hand to 1.16.3, slot 0 to 1.16.5); both answered with a
+// `set_slot` of inventory slot 36, hotbar slot 0, holding that page.
+const BOOK: str = "01b906010a0000090005706167657308000000010006656469746564000000"
+const BOOK_HEAD: str = "01b906010a00000900057061676573080000000100066564697465640000"
+
+@test
+fn the_main_hand_is_the_selected_slot() {
+    var t = translator(753, 754)
+    let edit = id_of(754, Bound.Serverbound, "edit_book")
+    // Hotbar slot 0 is selected until the client or the server says otherwise.
+    assert(sent(mut t, Bound.Serverbound, "edit_book", String(BOOK)) == ["{edit}:{BOOK}"])
+    // The client picks slot 3 (captured `held_item_slot` is "0000", slot 0).
+    let held = id_of(754, Bound.Serverbound, "held_item_slot")
+    assert(sent(mut t, Bound.Serverbound, "held_item_slot", String("0003")) == ["{held}:0003"])
+    assert(sent(mut t, Bound.Serverbound, "edit_book", "{BOOK_HEAD}00") == ["{edit}:{BOOK_HEAD}03"])
+    // The server moves it to slot 5.
+    let given = id_of(753, Bound.Clientbound, "held_item_slot")
+    assert(sent(mut t, Bound.Clientbound, "held_item_slot", String("05")) == ["{given}:05"])
+    assert(sent(mut t, Bound.Serverbound, "edit_book", "{BOOK_HEAD}00") == ["{edit}:{BOOK_HEAD}05"])
+    // A slot outside the hotbar changes nothing, as in the server and the client.
+    assert(sent(mut t, Bound.Serverbound, "held_item_slot", String("0009")) == ["{held}:0009"])
+    assert(sent(mut t, Bound.Clientbound, "held_item_slot", String("ff")) == ["{given}:ff"])
+    assert(sent(mut t, Bound.Serverbound, "edit_book", "{BOOK_HEAD}00") == ["{edit}:{BOOK_HEAD}05"])
+}
+
+@test
+fn the_offhand_is_slot_40() {
+    var t = translator(753, 754)
+    let edit = id_of(754, Bound.Serverbound, "edit_book")
+    assert(sent(mut t, Bound.Serverbound, "edit_book", "{BOOK_HEAD}01") == ["{edit}:{BOOK_HEAD}28"])
+    // An empty stack, signing.
+    assert(sent(mut t, Bound.Serverbound, "edit_book", String("000101")) == ["{edit}:000128"])
+}
+
+@test
+fn a_hand_1_16_3_does_not_have_is_dropped() {
+    var t = translator(753, 754)
+    assert(sent(mut t, Bound.Serverbound, "edit_book", "{BOOK_HEAD}02") == ["problem: hand 2 is neither of 1.16.3's two"])
+}
+
+@test
+fn up_the_slot_becomes_the_hand() {
+    var t = translator(754, 753)
+    let edit = id_of(753, Bound.Serverbound, "edit_book")
+    assert(sent(mut t, Bound.Serverbound, "edit_book", String(BOOK)) == ["{edit}:{BOOK}"])
+    assert(sent(mut t, Bound.Serverbound, "edit_book", "{BOOK_HEAD}08") == ["{edit}:{BOOK_HEAD}00"])
+    assert(sent(mut t, Bound.Serverbound, "edit_book", "{BOOK_HEAD}28") == ["{edit}:{BOOK_HEAD}01"])
+    assert(sent(mut t, Bound.Serverbound, "edit_book", "{BOOK_HEAD}09") == ["problem: slot 9 is in neither hand"])
+}
+
+@test
+fn other_packets_pass_untouched() {
+    for (client, server) in [(753, 754), (754, 753)] {
+        var t = translator(client, server)
+        var out = Output.new()
+        match t.clientbound(id_of(server, Bound.Clientbound, "keep_alive"), [0, 0, 0, 0, 0, 0, 0, 1], mut out) {
+            Routed.Forward(id) => assert(id == id_of(client, Bound.Clientbound, "keep_alive")),
+            Routed.Translated => panic("keep_alive was decoded"),
+        }
+        // Up, nothing follows the selected slot.
+        if client == 754 {
+            match t.serverbound(id_of(client, Bound.Serverbound, "held_item_slot"), [0, 3], mut out) {
+                Routed.Forward(_) => {},
+                Routed.Translated => panic("held_item_slot was decoded going up"),
+            }
+        }
+    }
+}

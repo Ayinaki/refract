@@ -1,19 +1,26 @@
-/// The step between protocol 751 (1.16.2) and protocol 753 (1.16.3).
+/// Step s751_753: 1.16.2 (protocol 751) and 1.16.3 (protocol 753), both ways. Nothing on the
+/// wire differs, so every packet passes untouched with the same ID. `docs/steps/notes/s751_753.md`
+/// has the evidence; in short:
 ///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// - The two server jars, every class disassembled with Mojang's names put back, differ in four
+///   classes: `DetectedVersion` (the version name, data version 2578 to 2580 and protocol 751 to
+///   753), and `Mob`, `MoveToTargetSink` and `PathNavigation`, the piglin fixes of 1.16.3
+///   (pathfinding that gets stuck, an item dropped twice). No packet class, no codec, no
+///   registry and no packet listener changed.
+/// - The data generator's output (registries, block states, tags, recipes, loot tables,
+///   advancements, commands, biomes) is the same file for file.
+/// - Vanilla 1.16.2 and 1.16.3 servers driven by the same script send the same 72 kinds of play
+///   packet, and their `login` (with the dimension codec), `tags`, `declare_recipes`,
+///   `declare_commands`, `unlock_recipes` and `advancements` decode to the same values.
+///
+/// The step is written, not a stub, so that a chain through it counts it as done, and it
+/// translates up as well since there is nothing to translate either way.
 module steps.s751_753.entry
 
-import step.{Step}
+import session.{Nothing, nothing}
+import step.{Step, Table}
 
 pub fn step() -> Step {
-    return Step.stub(751, 753)
-}
-
-@test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 751 and made.hi == 753)
+    let t = Table<Nothing>.both_ways(751, 753)
+    return t.build(nothing)
 }

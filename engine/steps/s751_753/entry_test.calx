@@ -1,0 +1,84 @@
+/// Step s751_753 tested through the engine. The step is a passthrough because nothing on the wire
+/// differs between 1.16.2 and 1.16.3 (`docs/steps/notes/s751_753.md`). These tests fail if the
+/// packet data ever says otherwise, so that whoever brings in a difference has to handle it here.
+module steps.s751_753.entry_test
+
+import gen.packets.{packet_names}
+import pipeline.{Atlas, Mode, Output, Packet, Routed, Translator}
+import state.{Bound, State}
+import step.{Step, expect_complete}
+import steps.s751_753.entry.{step}
+
+@test
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
+}
+
+@test
+fn translates_both_ways() {
+    let made = step()
+    assert(made.lo == 751 and made.hi == 753 and made.both_ways and made.written)
+    assert(made.rows.len() == 0usize)
+}
+
+@test
+fn both_protocols_name_the_same_packets_in_every_state() {
+    for state in [State.Status, State.Login, State.Play] {
+        for bound in [Bound.Serverbound, Bound.Clientbound] {
+            let lo = packet_names(751, state, bound)
+            let hi = packet_names(753, state, bound)
+            assert(lo.len() > 0usize, "751 has no {state} {bound} packets")
+            assert(lo == hi, "751 and 753 differ in {state} {bound}: {lo} and {hi}")
+        }
+    }
+}
+
+fn only_this_step(lo: i32, hi: i32) -> Step? {
+    if lo == 751 and hi == 753 {
+        return some(step())
+    }
+    return none
+}
+
+fn translator(client: i32, server: i32, state: State) -> Translator {
+    var atlas = Atlas.new([751, 753], packet_names, only_this_step)
+    var t = match Translator.new(mut atlas, client, server, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(state)
+    return t
+}
+
+// The engine itself looks at the packets that change state (login `success`), and sends them on
+// as they came.
+fn expect_same(out: Output, sent: List<Packet>, id: i32) {
+    assert(out.problems.len() == 0usize and sent.len() == 1usize, "packet {id} was not sent on once")
+    assert(sent[0].id == id and out.body(sent[0]) == [0xFF], "packet {id} changed")
+}
+
+@test
+fn every_packet_keeps_its_id_and_body_both_ways() {
+    for (client, server) in [(751, 753), (753, 751)] {
+        for state in [State.Status, State.Login, State.Play] {
+            var out = Output.new()
+            let to_client = packet_names(server, state, Bound.Clientbound).len()
+            for id in 0usize..to_client {
+                // A new translator each time: `success` moves it to Play.
+                var t = translator(client, server, state)
+                match t.clientbound(i32.wrap(id), [0xFF], mut out) {
+                    Routed.Forward(far) => assert(far == i32.wrap(id), "{server} to {client}: {state} clientbound {id} became {far}"),
+                    Routed.Translated => expect_same(out, out.to_client, i32.wrap(id)),
+                }
+            }
+            let to_server = packet_names(client, state, Bound.Serverbound).len()
+            for id in 0usize..to_server {
+                var t = translator(client, server, state)
+                match t.serverbound(i32.wrap(id), [0xFF], mut out) {
+                    Routed.Forward(far) => assert(far == i32.wrap(id), "{client} to {server}: {state} serverbound {id} became {far}"),
+                    Routed.Translated => expect_same(out, out.to_server, i32.wrap(id)),
+                }
+            }
+        }
+    }
+}

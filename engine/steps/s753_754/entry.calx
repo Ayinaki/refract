@@ -1,19 +1,133 @@
-/// The step between protocol 753 (1.16.3) and protocol 754 (1.16.5).
+/// Step s753_754: 1.16.3 (protocol 753) and 1.16.4 and 1.16.5 (protocol 754), both ways.
+/// `docs/steps/notes/s753_754.md` has the facts and their sources.
 ///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// One packet changes, and only in what its last field means: serverbound `edit_book`
+/// (`ServerboundEditBookPacket`) ends with a VarInt in both, which 1.16.3 reads as the hand
+/// holding the book (`readEnum(InteractionHand)`: 0 main, 1 off) and 1.16.5 as the inventory
+/// slot of the book (`readVarInt`), which its server accepts only for the hotbar (0 to 8) or the
+/// offhand (40) and edits in place (`ServerGamePacketListenerImpl.handleEditBook`). The 1.16.5
+/// client sends `Inventory.selected` for the main hand and 40 for the offhand
+/// (`BookEditScreen.saveChanges`), so:
+///
+/// - down, a 1.16.3 client's hand becomes the slot: the selected hotbar slot or 40. The step
+///   follows the selected slot through `held_item_slot` both ways (the client's choice and the
+///   server's);
+/// - up, a 1.16.5 client's slot becomes the hand: 40 the offhand, a hotbar slot the main hand.
+///
+/// Nothing else differs on the wire: the two server jars, disassembled with Mojang's names,
+/// differ elsewhere in the login's key handling (the same bytes), the handshake's version check,
+/// the text filter 1.16.4 added (a server option, off by default) and game logic.
 module steps.s753_754.entry
 
-import step.{Step}
+import state.{Bound, Dir, State}
+import step.{Ctx, Handler, Step, Table}
+import nbt.tag.{Form, copy}
+import wire.{Reader, Writer}
 
-pub fn step() -> Step {
-    return Step.stub(753, 754)
+/// The offhand's slot in 1.16.5's `edit_book` (`Inventory`: 36 main slots, 4 armour, then the
+/// offhand).
+pub const OFFHAND_SLOT: i32 = 40
+
+/// What the step keeps for one connection: the hotbar slot the client has selected.
+pub struct Store {
+    pub selected: i32
 }
 
-@test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 753 and made.hi == 754)
+/// A new connection: the first hotbar slot, as a new player has it.
+pub fn new_store() -> Store {
+    return Store { selected: 0 }
+}
+
+pub fn step() -> Step {
+    var t = Table<Store>.both_ways(753, 754)
+    let play = State.Play
+    t.rewrite<HandToSlot>(Dir.Down, play, Bound.Serverbound, "edit_book")
+    t.custom<ChosenSlot>(Dir.Down, play, Bound.Serverbound, "held_item_slot")
+    t.custom<GivenSlot>(Dir.Down, play, Bound.Clientbound, "held_item_slot")
+    t.rewrite<SlotToHand>(Dir.Up, play, Bound.Serverbound, "edit_book")
+    return t.build(new_store)
+}
+
+/// Copies an item stack as both sides write it (present, item VarInt, count byte, named NBT or
+/// 0); the item IDs are the same in both (registry reports of 1.16.3 and 1.16.5).
+fn stack(r: mut Reader, w: mut Writer) ! Error {
+    let present = try r.present()
+    w.present(present)
+    if present {
+        w.varint(try r.varint())
+        try r.copy_to(mut w, 1usize)
+        try copy(mut r, mut w, Form.Named, Form.Named)
+    }
+}
+
+/// The hand of a 1.16.3 `edit_book` as the slot 1.16.5 wants, given the selected hotbar slot.
+pub fn slot_of(hand: i32, selected: i32) -> i32 ! Error {
+    if hand == 0 {
+        return selected
+    }
+    if hand == 1 {
+        return OFFHAND_SLOT
+    }
+    fail "hand {hand} is neither of 1.16.3's two"
+}
+
+/// The slot of a 1.16.5 `edit_book` as the hand 1.16.3 wants.
+pub fn hand_of(slot: i32) -> i32 ! Error {
+    if slot == OFFHAND_SLOT {
+        return 1
+    }
+    if slot >= 0 and slot <= 8 {
+        return 0
+    }
+    fail "slot {slot} is in neither hand"
+}
+
+/// `edit_book` from a 1.16.3 client: the hand becomes a slot.
+pub struct HandToSlot {}
+
+impl Handler<Store> for HandToSlot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try stack(mut ctx.r, mut ctx.w)
+        ctx.w.bool(try ctx.r.bool())
+        ctx.w.varint(try slot_of(try ctx.r.varint(), ctx.store.selected))
+    }
+}
+
+/// `edit_book` from a 1.16.5 client: the slot becomes a hand.
+pub struct SlotToHand {}
+
+impl Handler<Store> for SlotToHand {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try stack(mut ctx.r, mut ctx.w)
+        ctx.w.bool(try ctx.r.bool())
+        ctx.w.varint(try hand_of(try ctx.r.varint()))
+    }
+}
+
+/// `held_item_slot` from the client (`ServerboundSetCarriedItemPacket`, a short): watched.
+/// The server ignores a slot outside the hotbar, and so does the step.
+pub struct ChosenSlot {}
+
+impl Handler<Store> for ChosenSlot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let slot = i32(try ctx.r.i16())
+        if slot >= 0 and slot <= 8 {
+            ctx.store.selected = slot
+        }
+        ctx.pass()
+    }
+}
+
+/// `held_item_slot` from the server (`ClientboundSetCarriedItemPacket`, a byte): watched. The
+/// client takes only a hotbar slot, and so does the step.
+pub struct GivenSlot {}
+
+impl Handler<Store> for GivenSlot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let slot = i32(try ctx.r.i8())
+        if slot >= 0 and slot <= 8 {
+            ctx.store.selected = slot
+        }
+        ctx.pass()
+    }
 }
