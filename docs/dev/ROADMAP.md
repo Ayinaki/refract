@@ -45,7 +45,8 @@ At most four tasks run at a time. When one finishes, its result is checked and t
 this list starts. A task waits if what it depends on has not merged.
 
 Running now: the 1.21.4 client's end-to-end run with the text component fix it needs in
-`s769_770` (below) and step `s767_768`.
+`s769_770` (below), step `s767_768`, steps `s766_767` and `s765_766`, and steps `s764_765` and
+`s763_764`.
 
 A 1.21.4 client through the proxy passes login to weather and fails at the sign: 1.21.5 changed
 how text components and sign text are sent, and `s769_770` passes them through unchanged. Until
@@ -56,18 +57,16 @@ Next, in this order:
 1. The up direction of `s777_778`, and the open points the 26.x steps list under "Not handled
    yet" in their notes (`docs/dev/requests/steps-s775_777.md`, `steps-s777_778.md`,
    `plugin-s778-779.md`).
-2. Steps `s763_764` to `s766_767`, then the steps of each older era as its notes merge.
-   `s763_764` is where the configuration state begins; older clients have none. The proxy logs
-   clients of 47 to 763 in and starts them in play while Calcite configures; its contract with
-   `s763_764` is in `docs/dev/requests/proxy-login-47-763.md`.
+2. Data for 1.14.2 (485). minecraft-data has no packet names for it, so no chain can reach
+   clients of 47 to 485 until it exists. Then the steps of each older era, newest first, as
+   its notes merge.
 3. Step notes for the older eras, newest first. The harness already shows open work in
    `s047_107` (16 of 69 recorded packets fail), `s340_393` (9 of 80) and `s754_755` (7 of 86).
 4. Online mode against a real Mojang account. The harness has a local session server now
    (`login-probe --online`, `docs/dev/TESTING.md`), so the proxy's encryption and session check
    run with real clients; Mojang's own answer is still untested.
 5. Supplement data the mappings still lack: menu types, block entity types, and the missing
-   sound and enchantment lists (`docs/dev/requests/engine-mappings.md`). Data for 1.14.2 (485),
-   without which no chain reaches clients of 47 to 485.
+   sound and enchantment lists (`docs/dev/requests/engine-mappings.md`).
    Closer fallbacks for new sounds (`docs/dev/requests/steps-s774_775.md`).
 6. Calcite upstream proposal. It is written into `upstream/` only; sending anything to the
    Calcite project is the repository owner's decision.

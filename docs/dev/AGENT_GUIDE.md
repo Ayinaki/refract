@@ -70,6 +70,16 @@ Everything in the repository is in English: code, comments, docs, commit message
 - No placeholder implementations that pretend to work. A function that is not done fails loudly
   and is listed in your report.
 - Comments say why, not what. No commented-out code.
+- A step's input is the output of the step above it, not a vanilla server's bytes. Check a step
+  two ways: against a capture of its own newer version, and against a newest-version capture
+  translated down the whole chain to its client version. Walk chunk data, block entity NBT and
+  item stacks; the packet schema treats much of them as raw bytes. Do not rely on anything a
+  vanilla server merely happens to write (padding, field order inside NBT).
+- The step notes in `docs/steps/notes/` were written from data, not from running code. Where
+  they say "unchanged", check the server jars before you believe it, and correct the note.
+- When a real client can reach your step through the chain, run it
+  (`node bin/refract-e2e.js --task <name> --clients <version>` in `tests/harness`). Real clients
+  have found bugs that every schema check passed.
 
 ### Reporting
 
@@ -98,8 +108,11 @@ Every task ends in one pull request against `main` on GitHub.
    above) and what is left.
 6. Merge it yourself with a squash merge and delete the branch, once your checks pass, the `ci`
    workflow on the pull request is green on Linux and Windows, and it has no conflicts. A red
-   `ci` run is yours to fix, not to merge past. If `main` moved under you, rebase and run the checks again. Do not force-push
-   `main`. Do not merge a pull request that is not yours.
+   `ci` run is yours to fix, not to merge past. If `main` moved under you, rebase and run the
+   checks again. Do not force-push `main`. Do not merge a pull request that is not yours.
+   Wait for the checks yourself (`gh pr checks <number> --watch`) and merge after they pass.
+   Do not use `gh pr merge --auto`: this repository has no required checks, so auto-merge
+   merges at once, before `ci` has run.
 7. If the merge is blocked and you cannot fix it, leave the pull request open and say why.
 
 Your final message ends with one line:
