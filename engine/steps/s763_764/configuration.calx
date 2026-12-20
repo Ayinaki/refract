@@ -1,0 +1,259 @@
+/// Handlers of step s763_764 that fold 1.20.2's configuration (protocol 764) into 1.20.1's play
+/// (763), going down.
+///
+/// A 1.20.1 client is in play from the login's `success` on; a 1.20.2 server configures first.
+/// The step plays the client's part in configuration: it answers the server's keep-alives,
+/// pings and `finish_configuration` itself, keeps the registries, brand, feature flags and tags
+/// for after the play `login`, and builds 1.20.1's `login`, which carries the registries. How a
+/// host starts the two sides and what it expects from the step: `docs/dev/requests/
+/// proxy-login-47-763.md`; the facts: `docs/steps/notes/s763_764.md`.
+module steps.s763_764.configuration
+
+import nbt.tag.{Form, copy}
+import step.{Ctx, Handler}
+import steps.s763_764.registries.{tags}
+import std.hash.{md5}
+import steps.s763_764.store.{Held, Kept, Store}
+import wire.{MAX_STRING, Reader, Uuid, Writer}
+
+/// What `chunk_batch_received` asks for: 64 chunks per tick, the most a 1.20.2 server takes
+/// (`PlayerChunkSender.onChunkBatchReceivedByClient` clamps to 0.01 to 64, 1.20.2 jar). A
+/// 1.20.1 client never limited the server's rate, so the step asks for the largest.
+const CHUNKS_PER_TICK: f32 = 64.0
+
+/// Login `success`, for a host that feeds the login through the engine (the proxy doesn't):
+/// the client goes on to play, and the step acknowledges the login for it so the server
+/// configures.
+pub struct LoginSuccess {}
+
+impl Handler<Store> for LoginSuccess {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.pass()
+        ctx.to_server("login_acknowledged", Writer.new())
+    }
+}
+
+/// Login `login_start`, from the client, for a host that feeds the login through the engine:
+/// 1.20.1 may leave the UUID out, 1.20.2 must send one. A missing one is the UUID vanilla gives
+/// a player it doesn't authenticate, a version 3 UUID of the MD5 of `OfflinePlayer:` and the
+/// name (the wiki's 1.20.2-era protocol page, "Login Start"; Java's `UUID.nameUUIDFromBytes`).
+pub struct LoginStart {}
+
+impl Handler<Store> for LoginStart {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let name = try ctx.r.string(16)
+        ctx.w.string(name, 16)
+        if try ctx.r.present() {
+            try ctx.r.copy_to(mut ctx.w, 16usize)
+        } else {
+            let id = offline_id(name)
+            ctx.w.i64(id.most)
+            ctx.w.i64(id.least)
+        }
+    }
+}
+
+/// The UUID of a player called `name` on a server that doesn't authenticate.
+pub fn offline_id(name: String) -> Uuid {
+    var h = md5("OfflinePlayer:{name}".to_bytes())
+    h[6] = (h[6] & 0x0F) | 0x30
+    h[8] = (h[8] & 0x3F) | 0x80
+    var most: i64 = 0
+    var least: i64 = 0
+    for i in 0usize..8 {
+        most = (most << 8) | i64(h[i])
+        least = (least << 8) | i64(h[i + 8])
+    }
+    return Uuid { most: most, least: least }
+}
+
+// Keeps a configuration packet for after `login`.
+fn hold(s: mut Store, kind: Kept, body: own List<u8>) {
+    s.held.push(Held { kind: kind, body: body })
+}
+
+/// Configuration `custom_payload` (the server's brand, or another channel): kept for after
+/// `login`, where 1.20.1 has it.
+pub struct HoldPayload {}
+
+impl Handler<Store> for HoldPayload {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        hold(mut ctx.store, Kept.Payload, ctx.r.rest())
+    }
+}
+
+/// `feature_flags`: kept for after `login` (1.20.1 sends it in play).
+pub struct HoldFeatures {}
+
+impl Handler<Store> for HoldFeatures {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        hold(mut ctx.store, Kept.Features, ctx.r.rest())
+    }
+}
+
+/// Configuration `tags`: game events mapped (`registries.tags`), then kept for after `login`.
+pub struct HoldTags {}
+
+impl Handler<Store> for HoldTags {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        var out = Writer.new()
+        try tags(mut ctx.r, mut out)
+        hold(mut ctx.store, Kept.Tags, out.into_bytes())
+    }
+}
+
+/// `registry_data`: the registries, kept for `login`. 1.20.2 sends them all in one packet, so
+/// a later one (after reconfiguring) replaces it.
+pub struct RegistryData {}
+
+impl Handler<Store> for RegistryData {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        // Read through once so a bad compound fails here and not in `login`.
+        var check = Reader.new(ctx.r.rest())
+        var scrap = Writer.new()
+        try copy(mut check, mut scrap, Form.Nameless, Form.Nameless)
+        ctx.store.registries = some(check.into_bytes())
+    }
+}
+
+/// Configuration `keep_alive`: answered for the client, which isn't told.
+pub struct KeepAlive {}
+
+impl Handler<Store> for KeepAlive {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        var answer = Writer.new()
+        try ctx.r.copy_to(mut answer, 8usize)
+        ctx.to_server("keep_alive", answer)
+    }
+}
+
+/// Configuration `ping`: answered with `pong` for the client.
+pub struct Ping {}
+
+impl Handler<Store> for Ping {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        var answer = Writer.new()
+        try ctx.r.copy_to(mut answer, 4usize)
+        ctx.to_server("pong", answer)
+    }
+}
+
+/// Configuration `disconnect`: the client is in play, so it gets play's `kick_disconnect`, which
+/// has the same body (a JSON component).
+pub struct Disconnect {}
+
+impl Handler<Store> for Disconnect {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        var body = Writer.new()
+        ctx.r.copy_rest_to(mut body)
+        ctx.to_client("kick_disconnect", body)
+    }
+}
+
+/// Configuration `resource_pack_send`: passed to the client at once as the play packet of the
+/// same body, because a 1.20.2 server waits for the answer before it finishes configuring
+/// (`ServerConfigurationPacketListenerImpl.handleResourcePackResponse`, 1.20.2 jar). The
+/// client's play `resource_pack_receive` reaches the server in whatever state it is in.
+pub struct ResourcePack {}
+
+impl Handler<Store> for ResourcePack {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        var body = Writer.new()
+        ctx.r.copy_rest_to(mut body)
+        ctx.to_client("resource_pack_send", body)
+    }
+}
+
+/// Configuration `finish_configuration`: acknowledged for the client. The server goes on to
+/// play and sends `login`.
+pub struct FinishConfiguration {}
+
+impl Handler<Store> for FinishConfiguration {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.to_server("finish_configuration", Writer.new())
+    }
+}
+
+/// Play `start_configuration`: the server wants to configure again. The step acknowledges it
+/// for the client and folds the configuration in as at the start; the client gets a new
+/// `login` when the server sends one.
+pub struct StartConfiguration {}
+
+impl Handler<Store> for StartConfiguration {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.to_server("configuration_acknowledged", Writer.new())
+    }
+}
+
+/// Play `chunk_batch_finished`: acknowledged for the client, which has no batches.
+pub struct ChunkBatchFinished {}
+
+impl Handler<Store> for ChunkBatchFinished {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        var answer = Writer.new()
+        answer.f32(CHUNKS_PER_TICK)
+        ctx.to_server("chunk_batch_received", answer)
+    }
+}
+
+/// Play `login`: 1.20.1's order, the registries of `registry_data` in it (with the empty root
+/// name 1.20.1's NBT has), without `doLimitedCrafting`; then what was kept from configuration
+/// (`ClientboundLoginPacket` and `CommonPlayerSpawnInfo`, 1.20.1 and 1.20.2 jars).
+pub struct Login {}
+
+impl Handler<Store> for Login {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        if ctx.store.registries == none {
+            ctx.close(String("The server sent no registries before the game, which a 1.20.1 client needs"))
+            return
+        }
+        let entity = try ctx.r.i32()
+        let hardcore = try ctx.r.bool()
+        var worlds = Writer.new()
+        let n = try ctx.r.count(1024usize)
+        worlds.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            worlds.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        }
+        // Max players, view distance, simulation distance.
+        let players = try ctx.r.varint()
+        let view = try ctx.r.varint()
+        let simulation = try ctx.r.varint()
+        let reduced_debug = try ctx.r.bool()
+        let respawn_screen = try ctx.r.bool()
+        _ = try ctx.r.bool()
+        let dimension_type = try ctx.r.string(MAX_STRING)
+        let dimension = try ctx.r.string(MAX_STRING)
+        let seed = try ctx.r.i64()
+        let game_mode = try ctx.r.u8()
+        let previous = try ctx.r.u8()
+        var out = Writer.new()
+        out.i32(entity)
+        out.bool(hardcore)
+        out.u8(game_mode)
+        out.u8(previous)
+        out.raw(worlds.into_bytes())
+        var codec = Reader.new(ctx.store.registries!.copy())
+        try copy(mut codec, mut out, Form.Nameless, Form.Named)
+        out.string(dimension_type, MAX_STRING)
+        out.string(dimension, MAX_STRING)
+        out.i64(seed)
+        out.varint(players)
+        out.varint(view)
+        out.varint(simulation)
+        out.bool(reduced_debug)
+        out.bool(respawn_screen)
+        // Debug, flat, last death location, portal cooldown.
+        ctx.r.copy_rest_to(mut out)
+        ctx.to_client("login", out)
+        for i in 0usize..ctx.store.held.len() {
+            let body = Writer.on(ctx.store.held[i].body.copy())
+            match ctx.store.held[i].kind {
+                Kept.Payload => ctx.to_client("custom_payload", body),
+                Kept.Features => ctx.to_client("feature_flags", body),
+                Kept.Tags => ctx.to_client("tags", body),
+            }
+        }
+        ctx.store.held = []
+    }
+}

@@ -1,0 +1,60 @@
+/// Serverbound play handlers of step s763_764, going down: what a 1.20.1 (763) client sends, in
+/// the form a 1.20.2 (764) server reads. Item stacks lose their NBT's root name; effect IDs
+/// become 0-based.
+module steps.s763_764.serverbound
+
+import step.{Ctx, Handler}
+import steps.s763_764.store.{Store}
+import types.v120
+
+const MAX_LIST: usize = 128
+
+/// `set_creative_slot` (vanilla `set_creative_mode_slot`): slot, stack.
+pub struct SetCreativeModeSlot {}
+
+impl Handler<Store> for SetCreativeModeSlot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        try v120.slot(ctx.store.up, mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `window_click` (vanilla `container_click`): the changed slots' stacks and the carried one.
+pub struct ContainerClick {}
+
+impl Handler<Store> for ContainerClick {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 1usize)
+        ctx.w.varint(try ctx.r.varint())
+        // Slot, button.
+        try ctx.r.copy_to(mut ctx.w, 3usize)
+        ctx.w.varint(try ctx.r.varint())
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try ctx.r.copy_to(mut ctx.w, 2usize)
+            try v120.slot(ctx.store.up, mut ctx.r, mut ctx.w)
+        }
+        try v120.slot(ctx.store.up, mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `set_beacon_effect` (vanilla `set_beacon`): two optional effects, 1-based in 1.20.1 and
+/// 0-based in 1.20.2 (registry reports).
+pub struct SetBeacon {}
+
+impl Handler<Store> for SetBeacon {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        for _ in 0..2 {
+            let has = try ctx.r.present()
+            ctx.w.present(has)
+            if has {
+                let effect = try ctx.r.varint()
+                if effect < 1 {
+                    fail "beacon effect {effect} doesn't exist in protocol 763"
+                }
+                ctx.w.varint(effect - 1)
+            }
+        }
+    }
+}

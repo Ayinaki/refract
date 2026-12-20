@@ -1,0 +1,298 @@
+/// Step s763_764 tested through the engine: its table, the configuration it folds into play, and
+/// its handlers on bytes in the form the 1.20.2 server sends them and the 1.20.1 client expects
+/// (`docs/steps/notes/s763_764.md`). Bodies marked "captured" are from a vanilla 1.20.2 server.
+module steps.s763_764.entry_test
+
+import gen.packets.{packet_names}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import step.{Step, expect_complete}
+import steps.s763_764.entry.{step}
+import wire.{from_hex, to_hex}
+
+@test
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
+}
+
+fn only_this_step(lo: i32, hi: i32) -> Step? {
+    if lo == 763 and hi == 764 {
+        return some(step())
+    }
+    return none
+}
+
+fn translator(state: State) -> Translator {
+    var atlas = Atlas.new([763, 764], packet_names, only_this_step)
+    var t = match Translator.new(mut atlas, 763, 764, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(state)
+    return t
+}
+
+// As the proxy leaves it after both logins: the 1.20.1 client in play, the 1.20.2 server in
+// configuration (docs/dev/requests/proxy-login-47-763.md).
+fn configuring() -> Translator {
+    var t = translator(State.Configuration)
+    for bound in [Bound.Serverbound, Bound.Clientbound] {
+        t.set_node_state(0usize, bound, State.Play)
+    }
+    return t
+}
+
+fn id_of(protocol: i32, state: State, bound: Bound, name: str) -> i32 {
+    for (i, n) in packet_names(protocol, state, bound).enumerate() {
+        if n == name {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no {name}")
+}
+
+// Sends the server's packet `name` and returns what goes out, as "c id:hex" for the client and
+// "s id:hex" for the server, in that order.
+fn down(t: mut Translator, state: State, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    match t.clientbound(id_of(764, state, Bound.Clientbound, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return ["c {id}:{hex}"],
+        Routed.Translated => {},
+    }
+    return sent(name, out)
+}
+
+// Sends the client's packet `name`; returns what goes out.
+fn up(t: mut Translator, state: State, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    match t.serverbound(id_of(763, state, Bound.Serverbound, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return ["s {id}:{hex}"],
+        Routed.Translated => {},
+    }
+    return sent(name, out)
+}
+
+fn sent(name: str, out: Output) -> List<String> {
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var all = List<String>()
+    for p in out.to_client {
+        all.push("c {p.id}:{to_hex(out.body(p))}")
+    }
+    for p in out.to_server {
+        all.push("s {p.id}:{to_hex(out.body(p))}")
+    }
+    return all
+}
+
+// A clientbound play packet of the 1.20.1 client.
+fn cb(name: str) -> i32 {
+    return id_of(763, State.Play, Bound.Clientbound, name)
+}
+
+// A serverbound packet of the 1.20.2 server.
+fn sb(state: State, name: str) -> i32 {
+    return id_of(764, state, Bound.Serverbound, name)
+}
+
+fn zeros(n: i32) -> String {
+    var s = String("")
+    for _ in 0..n {
+        s.push_str("00")
+    }
+    return s
+}
+
+const OVERWORLD: str = "136d696e6563726166743a6f766572776f726c64"
+const WORLDS: str = "03136d696e6563726166743a6f766572776f726c64116d696e6563726166743a7468655f656e64146d696e6563726166743a7468655f6e6574686572"
+const SEED: str = "96460dec9a923d24"
+
+@test
+fn configuration_folds_into_the_login() {
+    var t = configuring()
+    let config = State.Configuration
+    // Captured: the brand "vanilla", and the feature flags: kept for after `login`.
+    let brand = "0f6d696e6563726166743a6272616e640776616e696c6c61"
+    assert(down(mut t, config, "custom_payload", String(brand)).len() == 0usize)
+    let features = "01116d696e6563726166743a76616e696c6c61"
+    assert(down(mut t, config, "feature_flags", String(features)).len() == 0usize)
+    // Game event tags take 1.20.1's IDs: entity_action (21) was entity_roar (22) ... unequip
+    // (44) has no 1.20.1 ID, resonate_1 (45) is the same in both.
+    let tags = "01146d696e6563726166743a67616d655f6576656e740101780414152c2d"
+    assert(down(mut t, config, "tags", String(tags)).len() == 0usize)
+    // The registries, an empty compound to keep it short; the server's keep-alive and ping are
+    // answered for the client.
+    assert(down(mut t, config, "registry_data", String("0a00")).len() == 0usize)
+    let alive = down(mut t, config, "keep_alive", String("0000000000000007"))
+    assert(alive == ["s {sb(config, "keep_alive")}:0000000000000007"], "{alive}")
+    let ping = down(mut t, config, "ping", String("00000005"))
+    assert(ping == ["s {sb(config, "pong")}:00000005"], "{ping}")
+    let finish = down(mut t, config, "finish_configuration", String(""))
+    assert(finish == ["s {sb(config, "finish_configuration")}:"], "{finish}")
+
+    // Captured: the play `login` of entity 143, three worlds, 2 players, view and simulation
+    // distance 3, respawn screen on, limited crafting off, survival, no death location.
+    let login = "0000008f00{WORLDS}020303000100{OVERWORLD}{OVERWORLD}{SEED}00ff00000000"
+    let got = down(mut t, State.Play, "login", login)
+    // 1.20.1: game modes before the worlds, then the registries with an empty root name.
+    let built = "0000008f0000ff{WORLDS}0a000000{OVERWORLD}{OVERWORLD}{SEED}020303000100000000"
+    let kept_tags = "01146d696e6563726166743a67616d655f6576656e740101780314162d"
+    assert(got.len() == 4usize, "{got}")
+    assert(got[0] == "c {cb("login")}:{built}", got[0])
+    assert(got[1] == "c {cb("custom_payload")}:{brand}", got[1])
+    assert(got[2] == "c {cb("feature_flags")}:{features}", got[2])
+    assert(got[3] == "c {cb("tags")}:{kept_tags}", got[3])
+    // Kept packets go once.
+    let again = down(mut t, State.Play, "login", login)
+    assert(again.len() == 1usize, "{again}")
+}
+
+@test
+fn a_login_without_registries_closes_the_connection() {
+    var t = configuring()
+    _ = down(mut t, State.Configuration, "finish_configuration", String(""))
+    var out = Output.new()
+    let login = "0000008f00{WORLDS}020303000100{OVERWORLD}{OVERWORLD}{SEED}00ff00000000"
+    _ = t.clientbound(id_of(764, State.Play, Bound.Clientbound, "login"), from_hex(login), mut out)
+    assert(out.close != none)
+    assert(out.to_client.len() == 0usize)
+}
+
+@test
+fn a_configuration_disconnect_and_pack_reach_the_client_in_play() {
+    var t = configuring()
+    let config = State.Configuration
+    // Captured: a JSON reason, the same in both.
+    let reason = "1b7b2274657874223a22636170747572652066696e6973686564227d"
+    let kick = down(mut t, config, "disconnect", String(reason))
+    assert(kick == ["c {cb("kick_disconnect")}:{reason}"], "{kick}")
+    // Captured: a resource pack with no hash, not forced, with a prompt. 1.20.2's server waits
+    // for the answer before it finishes configuring, so it goes at once.
+    let pack = "1b687474703a2f2f3132372e302e302e313a392f7061636b2e7a6970000001117b2274657874223a2270726f6d7074227d"
+    let push = down(mut t, config, "resource_pack_send", String(pack))
+    assert(push == ["c {cb("resource_pack_send")}:{pack}"], "{push}")
+}
+
+@test
+fn reconfiguring_and_chunk_batches_are_answered_for_the_client() {
+    var t = translator(State.Play)
+    let start = down(mut t, State.Play, "start_configuration", String(""))
+    assert(start == ["s {sb(State.Play, "configuration_acknowledged")}:"], "{start}")
+    var p = translator(State.Play)
+    assert(down(mut p, State.Play, "chunk_batch_start", String("")).len() == 0usize)
+    // Captured: a batch of 9 chunks. The answer asks for 64 chunks a tick (64.0f).
+    let done = down(mut p, State.Play, "chunk_batch_finished", String("09"))
+    assert(done == ["s {sb(State.Play, "chunk_batch_received")}:42800000"], "{done}")
+    assert(down(mut p, State.Play, "ping_response", String("0000000000000001")).len() == 0usize)
+}
+
+@test
+fn a_player_spawns_with_its_own_packet() {
+    var t = translator(State.Play)
+    // Player (122) 5 at the origin, pitch 1, yaw 2, head 3, no data or velocity.
+    let uuid = "11111111111111111111111111111111"
+    let spawn = down(mut t, State.Play, "spawn_entity", "05{uuid}7a{zeros(24)}010203{zeros(7)}")
+    assert(spawn.len() == 2usize, "{spawn}")
+    assert(spawn[0] == "c {cb("named_entity_spawn")}:05{uuid}{zeros(24)}0201", spawn[0])
+    assert(spawn[1] == "c {cb("entity_head_rotation")}:0503", spawn[1])
+}
+
+@test
+fn display_entities_lose_their_new_entry() {
+    var t = translator(State.Play)
+    // Captured: a text display (100) and a block display (8) spawning, then their metadata:
+    // text display entry 25 (a VarInt, 0) and block display entry 23 (block state stone, 1).
+    let text = "e803eb1112c1b6fb46af988a0fb0f85fef6c64405f2000000000004054a00000000000c03880000000000000000000000000000000"
+    assert(down(mut t, State.Play, "spawn_entity", String(text)) == ["c {cb("spawn_entity")}:{text}"])
+    let block = "ea03e77e50a93e9d48cd86cc01db1393c6e008405f2000000000004054a00000000000c03880000000000000000000000000000000"
+    assert(down(mut t, State.Play, "spawn_entity", String(block)) == ["c {cb("spawn_entity")}:{block}"])
+    let a = down(mut t, State.Play, "entity_metadata", String("e803190100ff"))
+    assert(a == ["c {cb("entity_metadata")}:e803180100ff"], "{a}")
+    let b = down(mut t, State.Play, "entity_metadata", String("ea03170e01ff"))
+    assert(b == ["c {cb("entity_metadata")}:ea03160e01ff"], "{b}")
+    // The interpolation duration (10) goes; the one before it (9) stays.
+    let c = down(mut t, State.Play, "entity_metadata", String("e8030a0103090102ff"))
+    assert(c == ["c {cb("entity_metadata")}:e803090102ff"], "{c}")
+    // Once removed, entity 1000 is no display: its entries stay.
+    _ = down(mut t, State.Play, "entity_destroy", String("01e803"))
+    let d = down(mut t, State.Play, "entity_metadata", String("e803190100ff"))
+    assert(d == ["c {cb("entity_metadata")}:e803190100ff"], "{d}")
+}
+
+@test
+fn changed_play_packets_take_their_1_20_1_form() {
+    var t = translator(State.Play)
+    // Captured: chunk (-2, -3) forgotten; 1.20.2 sends Z first.
+    let chunk = down(mut t, State.Play, "unload_chunk", String("fffffffefffffffd"))
+    assert(chunk == ["c {cb("unload_chunk")}:fffffffdfffffffe"], "{chunk}")
+    // Captured: a respawn with a death location; the data to keep (0) moves before it.
+    let head = "{OVERWORLD}{OVERWORLD}{SEED}00ff0000"
+    let death = "01{OVERWORLD}00001e7ffffe9050"
+    let respawn = down(mut t, State.Play, "respawn", "{head}{death}0000")
+    assert(respawn == ["c {cb("respawn")}:{head}00{death}00"], "{respawn}")
+    // Limited crafting (12) goes; captured rain level 1.0 (3) passes.
+    assert(down(mut t, State.Play, "game_state_change", String("0c3f800000")).len() == 0usize)
+    let rain = down(mut t, State.Play, "game_state_change", String("033f800000"))
+    assert(rain == ["c {cb("game_state_change")}:033f800000"], "{rain}")
+    // Display slot 1 (the list) of "o": a VarInt in 1.20.2, a byte in 1.20.1.
+    let slot = down(mut t, State.Play, "scoreboard_display_objective", String("01016f"))
+    assert(slot == ["c {cb("scoreboard_display_objective")}:01016f"], "{slot}")
+    // Map 0, scale 0, unlocked, one swamp hut icon (33) at (1, 2) facing 3, unnamed, no
+    // colours: 1.20.1 has no such type and shows a target point (5).
+    let map = down(mut t, State.Play, "map", String("0000000101210102030000"))
+    assert(map == ["c {cb("map")}:0000000101050102030000"], "{map}")
+}
+
+@test
+fn effects_are_one_based_in_1_20_1() {
+    var t = translator(State.Play)
+    // Captured: entity 143 gets instant_health (5 in 1.20.2, 6 in 1.20.1), amplifier 5, 1 tick,
+    // flags 6, no factor data.
+    let add = down(mut t, State.Play, "entity_effect", String("8f010505010600"))
+    assert(add == ["c {cb("entity_effect")}:8f010605010600"], "{add}")
+    // With factor data: a compound with byte `a` = 1 gains its empty root name.
+    let factor = down(mut t, State.Play, "entity_effect", String("8f0100000100010a010001610100"))
+    assert(factor == ["c {cb("entity_effect")}:8f0101000100010a0000010001610100"], "{factor}")
+    // Captured: speed (0, 1.20.1's 1) removed.
+    let remove = down(mut t, State.Play, "remove_entity_effect", String("8f0100"))
+    assert(remove == ["c {cb("remove_entity_effect")}:8f0101"], "{remove}")
+}
+
+@test
+fn advancements_list_their_criteria_again() {
+    var t = translator(State.Play)
+    // Reset off; advancement "x", no parent or display, requirements [[a, b], [a]], no
+    // telemetry; nothing removed, no progress. 1.20.1 names the criteria (a, b) first.
+    let got = down(mut t, State.Play, "advancements", String("000101780000020201610162010161000000"))
+    let expected = "0001017800000201610162020201610162010161000000"
+    assert(got == ["c {cb("advancements")}:{expected}"], "{got}")
+}
+
+@test
+fn nbt_gains_its_root_name_and_sounds_their_old_ids() {
+    var t = translator(State.Play)
+    // A block entity at the origin, type 40, with byte `a` = 1.
+    let entity = down(mut t, State.Play, "tile_entity_data", String("0000000000000000280a010001610100"))
+    assert(entity == ["c {cb("tile_entity_data")}:0000000000000000280a0000010001610100"], "{entity}")
+    // A registry sound, item.spyglass.use: 1264 in 1.20.2, 1258 in 1.20.1 (sent plus one).
+    let tail = "00{zeros(12)}3f8000003f800000{zeros(8)}"
+    let sound = down(mut t, State.Play, "sound_effect", "f109{tail}")
+    assert(sound == ["c {cb("sound_effect")}:eb09{tail}"], "{sound}")
+}
+
+@test
+fn what_the_client_sends_takes_the_1_20_2_form() {
+    var t = translator(State.Play)
+    // A beacon's two effects, haste (3 → 2) and none.
+    let beacon = up(mut t, State.Play, "set_beacon_effect", String("010300"))
+    assert(beacon == ["s {sb(State.Play, "set_beacon_effect")}:010200"], "{beacon}")
+    // A creative slot of stone with byte `a` = 1: the root name goes.
+    let creative = up(mut t, State.Play, "set_creative_slot", String("00240101010a0000010001610100"))
+    assert(creative == ["s {sb(State.Play, "set_creative_slot")}:00240101010a010001610100"], "{creative}")
+    // A login without a UUID gets the one vanilla gives "Probe" offline (the UUID the
+    // capture's client sent a 1.20.2 server).
+    var l = translator(State.Login)
+    let start = up(mut l, State.Login, "login_start", String("0550726f626500"))
+    assert(start == ["s {sb(State.Login, "login_start")}:0550726f62653f0ca0c89f163b8792fbb626b9a1bb99"], "{start}")
+}

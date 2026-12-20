@@ -1,0 +1,381 @@
+/// Handlers of step s764_765 for the packets that carry text, going down: 1.20.4 (765) writes a
+/// text component as an NBT tag, 1.20.2 (764) as a JSON string (`types.json_text` converts
+/// them). Layouts are minecraft-data's `pc/1.20.2` and `pc/1.20.3`, which differ only in the
+/// component's type in these packets; `docs/steps/notes/s764_765.md` lists them.
+module steps.s764_765.text
+
+import nbt.tag.{Form, skip}
+import step.{Ctx, Handler}
+import steps.s764_765.store.{CRAFTER_3X3, Store, old_menu}
+import types.json_text.{copy_as_json, copy_optional_as_json}
+import types.v120
+import wire.{MAX_STRING, Reader, Writer}
+
+const MAX_LIST: usize = 1048576
+
+/// `boss_bar` actions with a title: 0 add, 3 update the title.
+const BOSS_ADD: i32 = 0
+const BOSS_TITLE: i32 = 3
+
+/// `player_info` actions (the same six in both: `ClientboundPlayerInfoUpdatePacket.Action`, bit
+/// = 1 << ordinal).
+const ADD_PLAYER: u8 = 0x01
+const INITIALIZE_CHAT: u8 = 0x02
+const UPDATE_GAME_MODE: u8 = 0x04
+const UPDATE_LISTED: u8 = 0x08
+const UPDATE_LATENCY: u8 = 0x10
+const UPDATE_DISPLAY_NAME: u8 = 0x20
+
+/// `scoreboard_objective` and `teams` modes with a body: 0 create, 2 update.
+const CREATE: i8 = 0
+const UPDATE: i8 = 2
+
+/// Number formats (`number_format_type` registry, 1.20.4): 0 blank, 1 styled (a style
+/// compound), 2 fixed (a component).
+const FORMAT_BLANK: i32 = 0
+
+/// A packet whose body is one component (`kick_disconnect`, the configuration `disconnect`,
+/// `action_bar`, `set_title_text`, `set_title_subtitle`), or one component and more bytes that
+/// stay (`system_chat`, `server_data`).
+pub struct Text {}
+
+impl Handler<Store> for Text {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try copy_as_json(mut ctx.r, mut ctx.w)
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `playerlist_header`: header and footer.
+pub struct TabList {}
+
+impl Handler<Store> for TabList {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try copy_as_json(mut ctx.r, mut ctx.w)
+        try copy_as_json(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `death_combat_event`: the player's entity ID, then the message.
+pub struct CombatKill {}
+
+impl Handler<Store> for CombatKill {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        try copy_as_json(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `profileless_chat` (vanilla `disguised_chat`): message, chat type, sender name, optional
+/// target name.
+pub struct DisguisedChat {}
+
+impl Handler<Store> for DisguisedChat {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try copy_as_json(mut ctx.r, mut ctx.w)
+        ctx.w.varint(try ctx.r.varint())
+        try copy_as_json(mut ctx.r, mut ctx.w)
+        try copy_optional_as_json(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `player_chat`: the unsigned content, the sender name and the optional target name.
+pub struct PlayerChat {}
+
+impl Handler<Store> for PlayerChat {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        // Sender, index.
+        try ctx.r.copy_to(mut ctx.w, 16usize)
+        ctx.w.varint(try ctx.r.varint())
+        let signed = try ctx.r.present()
+        ctx.w.present(signed)
+        if signed {
+            try ctx.r.copy_to(mut ctx.w, 256usize)
+        }
+        ctx.w.string(try ctx.r.string(256), 256)
+        // Timestamp, salt.
+        try ctx.r.copy_to(mut ctx.w, 16usize)
+        // The last seen messages: an ID plus one, or 0 and the whole signature.
+        let seen = try ctx.r.count(20usize)
+        ctx.w.varint(i32.wrap(seen))
+        for _ in 0usize..seen {
+            let id = try ctx.r.varint()
+            ctx.w.varint(id)
+            if id == 0 {
+                try ctx.r.copy_to(mut ctx.w, 256usize)
+            }
+        }
+        try copy_optional_as_json(mut ctx.r, mut ctx.w)
+        let filter = try ctx.r.varint()
+        ctx.w.varint(filter)
+        if filter == 2 {
+            let words = try ctx.r.count(MAX_LIST)
+            ctx.w.varint(i32.wrap(words))
+            try ctx.r.copy_to(mut ctx.w, words * 8usize)
+        }
+        ctx.w.varint(try ctx.r.varint())
+        try copy_as_json(mut ctx.r, mut ctx.w)
+        try copy_optional_as_json(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `boss_bar`: the title of actions 0 and 3.
+pub struct BossBar {}
+
+impl Handler<Store> for BossBar {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 16usize)
+        let action = try ctx.r.varint()
+        ctx.w.varint(action)
+        if action == BOSS_ADD or action == BOSS_TITLE {
+            try copy_as_json(mut ctx.r, mut ctx.w)
+        }
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `tab_complete` (vanilla `command_suggestions`): each match's optional tooltip.
+pub struct Suggestions {}
+
+impl Handler<Store> for Suggestions {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.varint(try ctx.r.varint())
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            try copy_optional_as_json(mut ctx.r, mut ctx.w)
+        }
+    }
+}
+
+/// `map` (vanilla `map_item_data`): each icon's optional name.
+pub struct MapData {}
+
+impl Handler<Store> for MapData {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        // Scale, locked.
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        let icons = try ctx.r.present()
+        ctx.w.present(icons)
+        if icons {
+            let n = try ctx.r.count(MAX_LIST)
+            ctx.w.varint(i32.wrap(n))
+            for _ in 0usize..n {
+                ctx.w.varint(try ctx.r.varint())
+                // X, Z, rotation.
+                try ctx.r.copy_to(mut ctx.w, 3usize)
+                try copy_optional_as_json(mut ctx.r, mut ctx.w)
+            }
+        }
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `open_window` (vanilla `open_screen`): the menu type and the title. A crafter opens as a
+/// dispenser, whose nine slots are the crafter's grid; the step remembers its window to leave
+/// out what the dispenser doesn't have (`clientbound`).
+pub struct OpenScreen {}
+
+impl Handler<Store> for OpenScreen {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = try ctx.r.varint()
+        ctx.w.varint(window)
+        let menu = try ctx.r.varint()
+        ctx.w.varint(old_menu(menu))
+        ctx.store.crafter = if menu == CRAFTER_3X3 { some(window) } else { none }
+        try copy_as_json(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `player_info` (vanilla `player_info_update`): the display names.
+pub struct PlayerInfo {}
+
+impl Handler<Store> for PlayerInfo {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let actions = try ctx.r.u8()
+        ctx.w.u8(actions)
+        if (actions & UPDATE_DISPLAY_NAME) == 0 {
+            ctx.r.copy_rest_to(mut ctx.w)
+            return
+        }
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try ctx.r.copy_to(mut ctx.w, 16usize)
+            try player_entry(mut ctx.r, mut ctx.w, actions)
+        }
+    }
+}
+
+// The data of one `player_info` entry for the actions in `actions`, in their order.
+fn player_entry(r: mut Reader, w: mut Writer, actions: u8) ! Error {
+    if (actions & ADD_PLAYER) != 0 {
+        w.string(try r.string(16), 16)
+        let n = try r.count(MAX_LIST)
+        w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            w.string(try r.string(MAX_STRING), MAX_STRING)
+            w.string(try r.string(MAX_STRING), MAX_STRING)
+            let signed = try r.present()
+            w.present(signed)
+            if signed {
+                w.string(try r.string(MAX_STRING), MAX_STRING)
+            }
+        }
+    }
+    if (actions & INITIALIZE_CHAT) != 0 {
+        let has = try r.present()
+        w.present(has)
+        if has {
+            // Session ID, key expiry, public key, key signature.
+            try r.copy_to(mut w, 24usize)
+            let key = try r.count(512usize)
+            w.varint(i32.wrap(key))
+            try r.copy_to(mut w, key)
+            let signature = try r.count(4096usize)
+            w.varint(i32.wrap(signature))
+            try r.copy_to(mut w, signature)
+        }
+    }
+    if (actions & UPDATE_GAME_MODE) != 0 {
+        w.varint(try r.varint())
+    }
+    if (actions & UPDATE_LISTED) != 0 {
+        try r.copy_to(mut w, 1usize)
+    }
+    if (actions & UPDATE_LATENCY) != 0 {
+        w.varint(try r.varint())
+    }
+    if (actions & UPDATE_DISPLAY_NAME) != 0 {
+        try copy_optional_as_json(mut r, mut w)
+    }
+}
+
+/// `teams` (vanilla `set_player_team`): name, prefix and suffix of modes 0 and 2.
+pub struct Teams {}
+
+impl Handler<Store> for Teams {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        let mode = try ctx.r.i8()
+        ctx.w.i8(mode)
+        if mode == CREATE or mode == UPDATE {
+            try copy_as_json(mut ctx.r, mut ctx.w)
+            // Options, name tag visibility, collision rule, colour.
+            try ctx.r.copy_to(mut ctx.w, 1usize)
+            ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            ctx.w.varint(try ctx.r.varint())
+            try copy_as_json(mut ctx.r, mut ctx.w)
+            try copy_as_json(mut ctx.r, mut ctx.w)
+        }
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+// Skips a number format (optional), which 1.20.2 doesn't have.
+fn skip_number_format(r: mut Reader) ! Error {
+    if not (try r.present()) {
+        return
+    }
+    let format = try r.varint()
+    if format != FORMAT_BLANK {
+        try skip(mut r, Form.Nameless)
+    }
+}
+
+/// `scoreboard_objective` (vanilla `set_objective`): the display name, and the number format
+/// goes (a 1.20.2 client shows plain numbers).
+pub struct Objective {}
+
+impl Handler<Store> for Objective {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        let mode = try ctx.r.i8()
+        ctx.w.i8(mode)
+        if mode == CREATE or mode == UPDATE {
+            try copy_as_json(mut ctx.r, mut ctx.w)
+            ctx.w.varint(try ctx.r.varint())
+            try skip_number_format(mut ctx.r)
+        }
+    }
+}
+
+/// `scoreboard_score` (vanilla `set_score`): 1.20.2's "change" action (0), without the display
+/// name and number format 1.20.4 added.
+pub struct Score {}
+
+impl Handler<Store> for Score {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        ctx.w.varint(0)
+        ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        ctx.w.varint(try ctx.r.varint())
+        if try ctx.r.present() {
+            try skip(mut ctx.r, Form.Nameless)
+        }
+        try skip_number_format(mut ctx.r)
+    }
+}
+
+/// `reset_score`, sent as 1.20.2's `scoreboard_score` with the "remove" action (1). No
+/// objective is written as the empty string, which 1.20.2 reads as "every objective"
+/// (`ClientboundSetScorePacket`, 1.20.2 jar).
+pub struct ResetScore {}
+
+impl Handler<Store> for ResetScore {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        ctx.w.varint(1)
+        let named = try ctx.r.present()
+        ctx.w.string(if named { try ctx.r.string(MAX_STRING) } else { String("") }, MAX_STRING)
+    }
+}
+
+/// `advancements` (vanilla `update_advancements`): each display's title, description and icon.
+pub struct Advancements {}
+
+impl Handler<Store> for Advancements {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 1usize)
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            let parent = try ctx.r.present()
+            ctx.w.present(parent)
+            if parent {
+                ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            }
+            let display = try ctx.r.present()
+            ctx.w.present(display)
+            if display {
+                try copy_as_json(mut ctx.r, mut ctx.w)
+                try copy_as_json(mut ctx.r, mut ctx.w)
+                try v120.slot(ctx.store.down, mut ctx.r, mut ctx.w)
+                ctx.w.varint(try ctx.r.varint())
+                let flags = try ctx.r.i32()
+                ctx.w.i32(flags)
+                if (flags & 1) != 0 {
+                    ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                }
+                try ctx.r.copy_to(mut ctx.w, 8usize)
+            }
+            let groups = try ctx.r.count(MAX_LIST)
+            ctx.w.varint(i32.wrap(groups))
+            for _ in 0usize..groups {
+                let names = try ctx.r.count(MAX_LIST)
+                ctx.w.varint(i32.wrap(names))
+                for _ in 0usize..names {
+                    ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                }
+            }
+            try ctx.r.copy_to(mut ctx.w, 1usize)
+        }
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}

@@ -1,19 +1,84 @@
-/// The step between protocol 763 (1.20.1) and protocol 764 (1.20.2).
+/// Step s763_764: 1.20 and 1.20.1 (protocol 763) and 1.20.2 (protocol 764), down only: a 1.20.1
+/// client on a 1.20.2 server. `docs/steps/notes/s763_764.md` has the facts and their sources,
+/// and lists what this step doesn't handle yet.
 ///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// The client has no configuration state: the step answers the server's configuration for it
+/// and builds 1.20.1's play `login` from 1.20.2's and the registries (`configuration`). In
+/// play, NBT gains its root name back, the packets 1.20.2 changed take their old form, and
+/// block states, sounds, game events and effects are mapped.
 module steps.s763_764.entry
 
-import step.{Step}
+import state.{Bound, Dir, State}
+import step.{Step, Table}
+import steps.s763_764.clientbound.{Advancements, BlockChange, BlockEntityData, Chunk, ContainerContent, ContainerSetSlot, DisplayObjective, EntityMetadata, ForgetChunk, GameEvent, LevelEvent, LevelParticles, MapData, MerchantOffers, MultiBlockChange, RemoveEntities, RemoveMobEffect, Respawn, SetEquipment, Sound, SpawnEntity, TagQuery, UpdateMobEffect, UpdateRecipes}
+import steps.s763_764.configuration.{ChunkBatchFinished, Disconnect, FinishConfiguration, HoldFeatures, HoldPayload, HoldTags, KeepAlive, Login, LoginStart, LoginSuccess, Ping, RegistryData, ResourcePack, StartConfiguration}
+import steps.s763_764.registries.{UpdateTags}
+import steps.s763_764.serverbound.{ContainerClick, SetBeacon, SetCreativeModeSlot}
+import steps.s763_764.store.{Store, new_store}
 
 pub fn step() -> Step {
-    return Step.stub(763, 764)
-}
+    var t = Table<Store>.new(763, 764)
+    let down = Dir.Down
+    let config = State.Configuration
+    let play = State.Play
+    let cb = Bound.Clientbound
+    let sb = Bound.Serverbound
 
-@test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 763 and made.hi == 764)
+    // Login, for a host that feeds it through the engine.
+    t.custom<LoginSuccess>(down, State.Login, cb, "success")
+    t.rewrite<LoginStart>(down, State.Login, sb, "login_start")
+
+    // Configuration: answered or kept for after `login`.
+    t.custom<HoldPayload>(down, config, cb, "custom_payload")
+    t.custom<HoldFeatures>(down, config, cb, "feature_flags")
+    t.custom<HoldTags>(down, config, cb, "tags")
+    t.custom<RegistryData>(down, config, cb, "registry_data")
+    t.custom<KeepAlive>(down, config, cb, "keep_alive")
+    t.custom<Ping>(down, config, cb, "ping")
+    t.custom<Disconnect>(down, config, cb, "disconnect")
+    t.custom<ResourcePack>(down, config, cb, "resource_pack_send")
+    t.custom<FinishConfiguration>(down, config, cb, "finish_configuration")
+
+    // Clientbound play: what configuration and chunk batches changed.
+    t.custom<Login>(down, play, cb, "login")
+    t.custom<StartConfiguration>(down, play, cb, "start_configuration")
+    t.custom<ChunkBatchFinished>(down, play, cb, "chunk_batch_finished")
+    t.discard(down, play, cb, "chunk_batch_start")
+    t.discard(down, play, cb, "ping_response")
+
+    // Clientbound play: changed bodies, and state this step keeps.
+    t.custom<SpawnEntity>(down, play, cb, "spawn_entity")
+    t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
+    t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")
+    t.rewrite<Respawn>(down, play, cb, "respawn")
+    t.rewrite<ForgetChunk>(down, play, cb, "unload_chunk")
+    t.custom<GameEvent>(down, play, cb, "game_state_change")
+    t.rewrite<DisplayObjective>(down, play, cb, "scoreboard_display_objective")
+    t.rewrite<MapData>(down, play, cb, "map")
+    t.rewrite<Advancements>(down, play, cb, "advancements")
+    t.rewrite<UpdateTags>(down, play, cb, "tags")
+    t.rewrite<UpdateMobEffect>(down, play, cb, "entity_effect")
+    t.rewrite<RemoveMobEffect>(down, play, cb, "remove_entity_effect")
+
+    // Clientbound play: NBT and registry IDs.
+    t.rewrite<BlockEntityData>(down, play, cb, "tile_entity_data")
+    t.rewrite<TagQuery>(down, play, cb, "nbt_query_response")
+    t.rewrite<BlockChange>(down, play, cb, "block_change")
+    t.rewrite<MultiBlockChange>(down, play, cb, "multi_block_change")
+    t.rewrite<Chunk>(down, play, cb, "map_chunk")
+    t.rewrite<LevelEvent>(down, play, cb, "world_event")
+    t.custom<LevelParticles>(down, play, cb, "world_particles")
+    t.rewrite<Sound>(down, play, cb, "sound_effect")
+    t.rewrite<Sound>(down, play, cb, "entity_sound_effect")
+    t.rewrite<ContainerContent>(down, play, cb, "window_items")
+    t.rewrite<ContainerSetSlot>(down, play, cb, "set_slot")
+    t.rewrite<SetEquipment>(down, play, cb, "entity_equipment")
+    t.rewrite<MerchantOffers>(down, play, cb, "trade_list")
+    t.rewrite<UpdateRecipes>(down, play, cb, "declare_recipes")
+
+    // Serverbound play.
+    t.rewrite<SetCreativeModeSlot>(down, play, sb, "set_creative_slot")
+    t.rewrite<ContainerClick>(down, play, sb, "window_click")
+    t.rewrite<SetBeacon>(down, play, sb, "set_beacon_effect")
+    return t.build(new_store)
 }

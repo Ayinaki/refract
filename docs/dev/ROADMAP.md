@@ -104,8 +104,8 @@ Next, in this order:
 | s760_761 | 1.19.2 to 1.19.3 | | |
 | s761_762 | 1.19.3 to 1.19.4 | | |
 | s762_763 | 1.19.4 to 1.20 | | |
-| s763_764 | 1.20.1 to 1.20.2 | | |
-| s764_765 | 1.20.2 to 1.20.4 | | |
+| s763_764 | 1.20.1 to 1.20.2 | verified end to end against vanilla servers, not yet Calcite (`s765_766` and `s766_767` are stubs): a mineflayer 1.20.1 client through the proxy on vanilla 1.20.2, and on vanilla 1.20.4 through `s764_765` too, passed the bot session without the stages that need Calcite's console. Configuration folded into play. Schema-checked: a 1.20.2 capture translates with 34,013 of 34,013 play packets valid in 1.20.1, and a 1.20.4 capture through both steps with 25,977 of 25,977 (down only) | not written |
+| s764_765 | 1.20.2 to 1.20.4 | verified end to end against vanilla 1.20.4 (a mineflayer 1.20.2 client through the proxy, the bot session without the console stages), not yet Calcite; schema-checked: a 1.20.4 capture translates with its login, 6 configuration and 25,986 of 25,986 play packets valid in 1.20.2 (down only) | not written |
 | s765_766 | 1.20.4 to 1.20.6 | | |
 | s766_767 | 1.20.6 to 1.21 | | |
 | s767_768 | 1.21.1 to 1.21.3 | verified end to end in a 1.21.1 client's chain: the whole session, once `s769_770` converted text components (before that it failed at the sign there). Schema-checked: a 1.21.3 capture translates with 36,358 of 36,372 play packets valid in 1.21.1, and a 1.21.11 capture down the whole chain with 39,837 of 39,849 (the others are potions, instruments and food that minecraft-data 1.21.1 misdescribes). Chunks walked block by block (down only) | not written |

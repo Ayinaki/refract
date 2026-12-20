@@ -1,0 +1,205 @@
+/// Step s764_765 tested through the engine: its table, and its handlers on bytes in the form the
+/// 1.20.4 server sends them and the 1.20.2 client expects (`docs/steps/notes/s764_765.md`).
+module steps.s764_765.entry_test
+
+import gen.packets.{packet_names}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import step.{Step, expect_complete}
+import steps.s764_765.entry.{step}
+import wire.{Writer, from_hex, to_hex}
+
+@test
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
+}
+
+fn only_this_step(lo: i32, hi: i32) -> Step? {
+    if lo == 764 and hi == 765 {
+        return some(step())
+    }
+    return none
+}
+
+fn translator(state: State) -> Translator {
+    var atlas = Atlas.new([764, 765], packet_names, only_this_step)
+    var t = match Translator.new(mut atlas, 764, 765, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(state)
+    return t
+}
+
+fn id_of(protocol: i32, state: State, bound: Bound, name: str) -> i32 {
+    for (i, n) in packet_names(protocol, state, bound).enumerate() {
+        if n == name {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no {name}")
+}
+
+// Sends the server's packet `name` and returns what the client gets, as "id:hex" per packet.
+fn down(t: mut Translator, state: State, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    match t.clientbound(id_of(765, state, Bound.Clientbound, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return ["{id}:{hex}"],
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var sent = List<String>()
+    for p in out.to_client {
+        sent.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return sent
+}
+
+// Sends the client's packet `name`; returns what the server gets.
+fn up(t: mut Translator, state: State, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    match t.serverbound(id_of(764, state, Bound.Serverbound, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return ["{id}:{hex}"],
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var sent = List<String>()
+    for p in out.to_server {
+        sent.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return sent
+}
+
+fn cb(name: str) -> i32 {
+    return id_of(764, State.Play, Bound.Clientbound, name)
+}
+
+fn sb(name: str) -> i32 {
+    return id_of(765, State.Play, Bound.Serverbound, name)
+}
+
+fn text(s: str) -> String {
+    var w = Writer.new()
+    w.string(String(s), 32767)
+    return to_hex(w.into_bytes())
+}
+
+fn zeros(n: i32) -> String {
+    var s = String("")
+    for _ in 0..n {
+        s.push_str("00")
+    }
+    return s
+}
+
+@test
+fn text_components_become_json() {
+    var t = translator(State.Play)
+    // system_chat: the string tag "hi", not an action bar → the JSON string "hi".
+    let chat = down(mut t, State.Play, "system_chat", String("080002686900"))
+    assert(chat == ["{cb("system_chat")}:042268692200"], "{chat}")
+    // open_window: window 3, a furnace (14, 1.20.2's 13), titled "c".
+    let furnace = down(mut t, State.Play, "open_window", String("030e08000163"))
+    assert(furnace == ["{cb("open_window")}:030d03226322"], "{furnace}")
+}
+
+@test
+fn a_pack_answer_names_the_pack() {
+    var t = translator(State.Configuration)
+    let uuid = "11111111111111111111111111111111"
+    // add_resource_pack: url "u", no hash, forced, prompt "p" → resource_pack_send.
+    let push = down(mut t, State.Configuration, "add_resource_pack", "{uuid}017500010108000170")
+    let send = id_of(764, State.Configuration, Bound.Clientbound, "resource_pack_send")
+    assert(push == ["{send}:017500010103227022"], "{push}")
+    // The client accepts it, then has loaded it: both answers name the pack.
+    let answer = id_of(765, State.Configuration, Bound.Serverbound, "resource_pack_receive")
+    assert(up(mut t, State.Configuration, "resource_pack_receive", String("03")) == ["{answer}:{uuid}03"])
+    assert(up(mut t, State.Configuration, "resource_pack_receive", String("00")) == ["{answer}:{uuid}00"])
+    // remove_resource_pack has no counterpart.
+    assert(down(mut t, State.Configuration, "remove_resource_pack", String("00")).len() == 0usize)
+}
+
+@test
+fn scores_take_the_1_20_2_actions() {
+    var t = translator(State.Play)
+    // scoreboard_score "a" in "o" = 5, display name "x", styled number format with no style.
+    let score = down(mut t, State.Play, "scoreboard_score", String("0161016f05010800017801010a00"))
+    assert(score == ["{cb("scoreboard_score")}:016100016f05"], "{score}")
+    // reset_score "a" in every objective, then in "o".
+    let all = down(mut t, State.Play, "reset_score", String("016100"))
+    assert(all == ["{cb("scoreboard_score")}:01610100"], "{all}")
+    let one = down(mut t, State.Play, "reset_score", String("016101016f"))
+    assert(one == ["{cb("scoreboard_score")}:016101016f"], "{one}")
+    // scoreboard_objective "o" created, named "n", integer, fixed format "f".
+    let objective = down(mut t, State.Play, "scoreboard_objective", String("016f000800016e00010208000166"))
+    assert(objective == ["{cb("scoreboard_objective")}:016f0003226e2200"], "{objective}")
+}
+
+@test
+fn explosions_and_ticking_lose_what_1_20_2_lacks() {
+    var t = translator(State.Play)
+    // No blocks; interaction 0, particles explosion (23) and explosion_emitter (22), sound
+    // entity.generic.explode (546 + 1).
+    let head = "{zeros(28)}00{zeros(12)}"
+    let boom = down(mut t, State.Play, "explosion", "{head}001716a304")
+    assert(boom == ["{cb("explosion")}:{head}"], "{boom}")
+    assert(down(mut t, State.Play, "game_state_change", String("0d00000000")).len() == 0usize)
+    let rain = down(mut t, State.Play, "game_state_change", String("0100000000"))
+    assert(rain == ["{cb("game_state_change")}:0100000000"], "{rain}")
+    assert(down(mut t, State.Play, "set_ticking_state", String("41a0000000")).len() == 0usize)
+}
+
+@test
+fn entities_move_down_and_tnt_loses_its_block_state() {
+    var t = translator(State.Play)
+    // A falling block (37, 1.20.2's 36) of stone (1).
+    let tail = "{zeros(24)}00000001{zeros(6)}"
+    let block = down(mut t, State.Play, "spawn_entity", "07{zeros(16)}25{tail}")
+    assert(block == ["{cb("spawn_entity")}:07{zeros(16)}24{tail}"], "{block}")
+    // Primed TNT (102 → 101), then its fuse (8) and block state (9): only the fuse is left.
+    _ = down(mut t, State.Play, "spawn_entity", "08{zeros(16)}66{tail}")
+    let meta = down(mut t, State.Play, "entity_metadata", String("08080150090e01ff"))
+    assert(meta == ["{cb("entity_metadata")}:08080150ff"], "{meta}")
+}
+
+@test
+fn a_crafter_opens_as_a_dispenser() {
+    var t = translator(State.Play)
+    _ = down(mut t, State.Play, "open_window", String("030708000163"))
+    // 46 empty slots and an empty cursor: the result slot (45) goes.
+    let items = down(mut t, State.Play, "window_items", "03012e{zeros(46)}00")
+    assert(items == ["{cb("window_items")}:03012d{zeros(45)}00"], "{items}")
+    assert(down(mut t, State.Play, "set_slot", String("0301002d00")).len() == 0usize)
+    let first = down(mut t, State.Play, "set_slot", String("0301000000"))
+    assert(first == ["{cb("set_slot")}:0301000000"], "{first}")
+    assert(down(mut t, State.Play, "craft_progress_bar", String("0300000001")).len() == 0usize)
+    // Once it is closed, window 3's data passes again.
+    _ = down(mut t, State.Play, "close_window", String("03"))
+    let data = down(mut t, State.Play, "craft_progress_bar", String("0300000001"))
+    assert(data == ["{cb("craft_progress_bar")}:0300000001"], "{data}")
+}
+
+@test
+fn shaped_recipes_take_their_old_order() {
+    var t = translator(State.Play)
+    // One shaped 1x1 recipe of dripstone_block (26, 1.20.2's 13) giving one.
+    let head = "01{text("minecraft:crafting_shaped")}{text("minecraft:x")}"
+    let sent = down(mut t, State.Play, "declare_recipes", "{head}0000010101011a0100011a010001")
+    assert(sent == ["{cb("declare_recipes")}:{head}0101000001010d0100010d010001"], "{sent}")
+}
+
+@test
+fn the_clients_stacks_and_jigsaws_move_up() {
+    var t = translator(State.Play)
+    // set_creative_slot: slot 36, dripstone_block (13 → 26).
+    let creative = up(mut t, State.Play, "set_creative_slot", String("0024010d0100"))
+    assert(creative == ["{sb("set_creative_slot")}:0024011a0100"], "{creative}")
+    // update_jigsaw_block: five strings "a", then the two priorities.
+    let fields = "{zeros(8)}01610161016101610161"
+    let jigsaw = up(mut t, State.Play, "update_jigsaw_block", fields)
+    assert(jigsaw == ["{sb("update_jigsaw_block")}:{fields}0000"], "{jigsaw}")
+}

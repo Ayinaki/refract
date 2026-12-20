@@ -1,0 +1,79 @@
+/// What step s763_764 remembers for one connection.
+module steps.s763_764.store
+
+import types.ids.{Ids}
+
+/// Entity type IDs, the same in 1.20.1 and 1.20.2 (registry reports): the three display
+/// entities, the falling block and the player.
+pub const BLOCK_DISPLAY: i32 = 8
+pub const ITEM_DISPLAY: i32 = 55
+pub const TEXT_DISPLAY: i32 = 100
+pub const FALLING_BLOCK: i32 = 36
+pub const PLAYER: i32 = 122
+
+/// The display entities' metadata entry 1.20.2 added, `pos_rot_interpolation_duration`, at 10
+/// after the two transformation entries; 1.20.1's 10 and up are 1.20.2's 11 and up
+/// (`Display`'s accessors in the static initializers of the 1.20.1 and 1.20.2 jars).
+pub const DISPLAY_NEW: u8 = 10
+
+/// The configuration packets that go to the client as the play packets of the same body
+/// after its `login`.
+pub enum Kept {
+    Payload
+    Features
+    Tags
+}
+
+/// A packet the server sent in configuration, kept for after `login`.
+pub struct Held {
+    pub kind: Kept
+    pub body: List<u8>
+}
+
+pub struct Store {
+    /// Registry IDs from 1.20.2 to 1.20.1.
+    pub down: Ids
+    /// Registry IDs from 1.20.1 to 1.20.2, for the stacks the client sends.
+    pub up: Ids
+    /// The registries of the last `registry_data`: one nameless compound.
+    pub registries: List<u8>?
+    /// What the server sent in configuration for after `login`, in order.
+    pub held: List<Held>
+    /// Entity ID → entity type, for the display entities (from `spawn_entity`).
+    pub entities: Map<i32, i32>
+}
+
+pub fn new_store() -> Store {
+    // The mapping data is generated and checked by its own tests, so a missing table is a
+    // build fault.
+    return Store { down: Ids.between(764, 763)!, up: Ids.between(763, 764)!, registries: none, held: [], entities: Map<i32, i32>() }
+}
+
+/// The `game_event` registry: 1.20.2 merged `entity_roar` (20) and `entity_shake` (21) into
+/// `entity_action` (20), which moved `equip` .. `teleport` (22 to 44 in 1.20.1) down by one, and
+/// added `unequip` at 44 (registry reports). A 1.20.2 event in 1.20.1, or none for `unequip`;
+/// `entity_action` stands for `entity_roar` (inferred: the warden's roar is the event a client
+/// sees most).
+pub fn old_game_event(id: i32) -> i32? {
+    if id <= 20 or id >= 45 {
+        return some(id)
+    }
+    if id == 44 {
+        return none
+    }
+    return some(id + 1)
+}
+
+@test
+fn game_events_after_entity_action_move_up() {
+    assert(old_game_event(19) == some(19) and old_game_event(20) == some(20))
+    assert(old_game_event(21) == some(22) and old_game_event(43) == some(44))
+    assert(old_game_event(44) == none and old_game_event(45) == some(45))
+}
+
+@test
+fn the_maps_load_both_ways() ! Error {
+    let s = new_store()
+    // `item.spyglass.use`: sound 1264 in 1.20.2, 1258 in 1.20.1 (registry reports).
+    assert((try s.down.sound(1264)) == 1258 and (try s.up.sound(1258)) == 1264)
+}

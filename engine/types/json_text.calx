@@ -1,0 +1,213 @@
+/// Text components from the NBT form of 1.20.3 and 1.20.4 (protocol 765) to the JSON form of
+/// 1.20.2 (764) and before.
+///
+/// 765 writes a component with `ComponentSerialization.CODEC` through `NbtOps`, as a nameless
+/// tag (`FriendlyByteBuf.writeComponent`, 1.20.4 jar); 764 writes it as JSON text of at most
+/// 262,144 UTF-16 units (`Component.Serializer`, 1.20.2 jar). The two describe the same tree, so
+/// the conversion is tag by tag:
+///
+/// - a string tag is a JSON string (765 writes a component that is only text that way);
+/// - a compound is an object, except a compound whose one key is the empty string: that is how
+///   `NbtOps` (`HeterogenousListCollector`, both jars) wraps an element of a list whose elements
+///   are of different kinds, such as an `extra` of strings and compounds, and it is unwrapped;
+/// - a list or an array is a JSON array;
+/// - a byte under one of the style flags (`bold`, `italic`, `underlined`, `strikethrough`,
+///   `obfuscated`) or under `interpret` is a JSON boolean: `Codec.BOOL` writes a byte through
+///   `NbtOps`, and 1.20.2's `GsonHelper.getAsBoolean` reads a number as false. Any other number
+///   stays a number;
+/// - an int array of four under `id` is a UUID (`UUIDUtil.LENIENT_CODEC` writes one that way for
+///   a `show_entity` hover event, 1.20.4 jar) and becomes the hyphenated string 1.20.2 parses
+///   with `UUID.fromString`;
+/// - `type`, which 1.20.3 added to say what a component holds (`text`, `translatable`, `score`,
+///   `selector`, `keybind` or `nbt`), goes; 1.20.2 finds out from the keys, as it always did. A
+///   `type` with any other value is something else's, such as the entity type of a
+///   `show_entity` hover event, and stays.
+module types.json_text
+
+import nbt.tag.{Form, read}
+import std.json.{Json}
+import std.nbt.{Tag}
+import wire.{Reader, Uuid, Writer}
+
+/// The longest JSON text a component may be, in UTF-16 units (`FriendlyByteBuf.writeComponent`
+/// of 1.20.2: `writeUtf(json, 262144)`).
+pub const MAX_JSON: i32 = 262144
+
+/// The values of a component's own `type` (`ComponentContents.Type`, 1.20.4 jar).
+const KINDS: [str; 6] = ["text", "translatable", "score", "selector", "keybind", "nbt"]
+
+/// The keys whose byte is a boolean in JSON (`Style.Serializer`, `NbtContents`, 1.20.2 jar).
+const FLAGS: [str; 6] = ["bold", "italic", "underlined", "strikethrough", "obfuscated", "interpret"]
+
+/// Reads a nameless NBT component and writes it as the JSON string 1.20.2 sends.
+pub fn copy_as_json(r: mut Reader, w: mut Writer) ! Error {
+    let tag = try read(mut r, Form.Nameless)
+    let t = tag else {
+        fail "a text component that is the empty tag"
+    }
+    w.string(json_text(t), MAX_JSON)
+}
+
+/// `copy_as_json` for a component behind a presence boolean.
+pub fn copy_optional_as_json(r: mut Reader, w: mut Writer) ! Error {
+    let has = try r.present()
+    w.present(has)
+    if has {
+        try copy_as_json(mut r, mut w)
+    }
+}
+
+/// The component in `tag` as compact JSON text.
+pub fn json_text(tag: Tag) -> String {
+    return "{component(tag)}"
+}
+
+/// The component in `tag` as a JSON tree.
+pub fn component(tag: Tag) -> Json {
+    return value("", tag)
+}
+
+// `tag`, found under `key` (the empty string for a list element or the root).
+fn value(key: String, tag: Tag) -> Json {
+    match tag {
+        Tag.End => return Json.Null,
+        Tag.Byte(b) => {
+            if is_flag(key) {
+                return Json.Bool(b != 0)
+            }
+            return Json.Int(i64(b))
+        },
+        Tag.Short(n) => return Json.Int(i64(n)),
+        Tag.Int(n) => return Json.Int(i64(n)),
+        Tag.Long(n) => return Json.Int(n),
+        Tag.Float(f) => return Json.Float(f64(f)),
+        Tag.Double(f) => return Json.Float(f),
+        Tag.String(s) => return Json.Str(s.copy()),
+        Tag.ByteArray(bytes) => {
+            var out = List<Json>()
+            for b in bytes {
+                out.push(Json.Int(i64(b)))
+            }
+            return Json.Array(out)
+        },
+        Tag.IntArray(ints) => {
+            if key == "id" and ints.len() == 4usize {
+                let most = (i64(ints[0]) << 32) | (i64(ints[1]) & 0xFFFFFFFF)
+                let least = (i64(ints[2]) << 32) | (i64(ints[3]) & 0xFFFFFFFF)
+                return Json.Str(Uuid { most: most, least: least }.hyphenated())
+            }
+            var out = List<Json>()
+            for n in ints {
+                out.push(Json.Int(i64(n)))
+            }
+            return Json.Array(out)
+        },
+        Tag.LongArray(longs) => {
+            var out = List<Json>()
+            for n in longs {
+                out.push(Json.Int(n))
+            }
+            return Json.Array(out)
+        },
+        Tag.List(items) => {
+            var out = List<Json>()
+            for item in items {
+                out.push(value("", item))
+            }
+            return Json.Array(out)
+        },
+        Tag.Compound(m) => {
+            if m.len() == 1usize {
+                if let inner = m.find("") {
+                    return value("", inner)
+                }
+            }
+            var out = LinkedMap<String, Json>()
+            for (k, v) in m {
+                if k == "type" and is_kind(v) {
+                    continue
+                }
+                out.insert(k.copy(), value(k, v))
+            }
+            return Json.Object(out)
+        },
+    }
+}
+
+fn is_flag(key: String) -> bool {
+    for f in FLAGS {
+        if key == f {
+            return true
+        }
+    }
+    return false
+}
+
+fn is_kind(tag: Tag) -> bool {
+    if let Tag.String(s) = tag {
+        for k in KINDS {
+            if s == k {
+                return true
+            }
+        }
+    }
+    return false
+}
+
+fn compound(pairs: List<(str, Tag)>) -> Tag {
+    var m = LinkedMap<String, Tag>()
+    for (k, v) in pairs {
+        m.insert(String(k), v.copy())
+    }
+    return Tag.Compound(m)
+}
+
+@test
+fn a_plain_string_tag_is_a_json_string() {
+    assert(json_text(Tag.String(String("hi \"there\""))) == #""hi \"there\"""#)
+}
+
+@test
+fn flags_become_booleans_and_type_goes() {
+    let t = compound([("type", Tag.String(String("text"))), ("text", Tag.String(String("a"))), ("bold", Tag.Byte(1)), ("italic", Tag.Byte(0)), ("color", Tag.String(String("red")))])
+    let j = json_text(t)
+    assert(j == #"{"text":"a","bold":true,"italic":false,"color":"red"}"#, j)
+}
+
+@test
+fn a_mixed_list_is_unwrapped() {
+    let wrapped = compound([("", Tag.String(String("x")))])
+    let styled = compound([("text", Tag.String(String("y"))), ("color", Tag.String(String("blue")))])
+    let t = compound([("text", Tag.String(String(""))), ("extra", Tag.List([wrapped, styled]))])
+    let j = json_text(t)
+    assert(j == #"{"text":"","extra":["x",{"text":"y","color":"blue"}]}"#, j)
+}
+
+@test
+fn an_entity_uuid_becomes_hyphenated() {
+    let contents = compound([("type", Tag.String(String("minecraft:pig"))), ("id", Tag.IntArray([0x01234567, -0x7654321, 0x01020304, -1]))])
+    let hover = compound([("action", Tag.String(String("show_entity"))), ("contents", contents)])
+    let t = compound([("text", Tag.String(String("p"))), ("hoverEvent", hover)])
+    let j = json_text(t)
+    assert(j.contains(#""id":"01234567-f89a-bcdf-0102-0304ffffffff""#), j)
+    // The entity's type is no component kind, and 1.20.2's `EntityTooltipInfo` needs it.
+    assert(j.contains(#""type":"minecraft:pig""#), j)
+}
+
+@test
+fn numbers_in_arguments_stay_numbers() {
+    let t = compound([("translate", Tag.String(String("k"))), ("with", Tag.List([Tag.Int(3), Tag.Double(1.5)]))])
+    let j = json_text(t)
+    assert(j == #"{"translate":"k","with":[3,1.5]}"#, j)
+}
+
+@test
+fn a_component_is_read_from_the_wire() ! Error {
+    // 08, a string tag with no name, "ok".
+    var r = Reader.new([0x08, 0x00, 0x02, 0x6F, 0x6B])
+    var w = Writer.new()
+    try copy_as_json(mut r, mut w)
+    let bytes = w.into_bytes()
+    // The JSON string `"ok"` behind its VarInt length.
+    assert(bytes == [4, 0x22, 0x6F, 0x6B, 0x22])
+}

@@ -1,0 +1,73 @@
+/// `tags` for step s763_764, going down, in configuration (kept for after `login`) and in play.
+module steps.s763_764.registries
+
+import step.{Ctx, Handler}
+import steps.s763_764.store.{Store, old_game_event}
+import wire.{MAX_STRING, Reader, Writer}
+
+const MAX_LIST: usize = 1048576
+
+/// Copies a `tags` body: game event IDs mapped (`old_game_event`), an event 1.20.1 doesn't
+/// have left out of its tags. Blocks, items, entity types and fluids have the same IDs in both
+/// (registry reports).
+pub fn tags(r: mut Reader, w: mut Writer) ! Error {
+    let n = try r.count(MAX_LIST)
+    w.varint(i32.wrap(n))
+    for _ in 0usize..n {
+        let registry = try r.string(MAX_STRING)
+        let events = registry == "minecraft:game_event"
+        w.string(registry, MAX_STRING)
+        let count = try r.count(MAX_LIST)
+        w.varint(i32.wrap(count))
+        for _ in 0usize..count {
+            w.string(try r.string(MAX_STRING), MAX_STRING)
+            let ids = try r.count(MAX_LIST)
+            var kept = List<i32>()
+            for _ in 0usize..ids {
+                let id = try r.varint()
+                if not events {
+                    kept.push(id)
+                } else if let old = old_game_event(id) {
+                    kept.push(old)
+                }
+            }
+            w.varint(i32.wrap(kept.len()))
+            for id in kept {
+                w.varint(id)
+            }
+        }
+    }
+}
+
+/// Play `tags`.
+pub struct UpdateTags {}
+
+impl Handler<Store> for UpdateTags {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try tags(mut ctx.r, mut ctx.w)
+    }
+}
+
+@test
+fn game_event_tags_take_1_20_1_ids() ! Error {
+    var w = Writer.new()
+    w.varint(1)
+    w.string(String("minecraft:game_event"), MAX_STRING)
+    w.varint(1)
+    w.string(String("minecraft:vibrations"), MAX_STRING)
+    // entity_action (20), equip (21), unequip (44).
+    w.varint(3)
+    w.varint(20)
+    w.varint(21)
+    w.varint(44)
+    var r = Reader.new(w.into_bytes())
+    var out = Writer.new()
+    try tags(mut r, mut out)
+    var back = Reader.new(out.into_bytes())
+    _ = try back.varint()
+    _ = try back.string(MAX_STRING)
+    _ = try back.varint()
+    _ = try back.string(MAX_STRING)
+    assert((try back.varint()) == 2)
+    assert((try back.varint()) == 20 and (try back.varint()) == 22)
+}

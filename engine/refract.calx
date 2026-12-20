@@ -71,10 +71,10 @@ fn strict_mode_refuses_a_chain_of_stubs() {
 @test
 fn long_chains_of_stubs_forward_what_keeps_its_name() {
     var catalog = atlas()
-    // Down across 14 and across 29 steps, and up across 22. The way up stops at 767: the steps
-    // from s767_768 on are written, or being written, down only, and no chain goes up through
+    // Down across 14 and across 29 steps, and up across 18. The way up stops at 763: the steps
+    // from s763_764 on are written, or being written, down only, and no chain goes up through
     // one.
-    for (client, server) in [(47, 480), (490, 775), (767, 490)] {
+    for (client, server) in [(47, 480), (490, 775), (763, 490)] {
         var t = match Translator.new(mut catalog, client, server, Mode.Lenient) {
             ok(made) => made,
             err(e) => panic(e.message),
@@ -125,15 +125,16 @@ fn the_real_login_puts_the_two_sides_in_different_states() {
     assert(out.body(out.to_server[0])[0] == 0xFC and out.body(out.to_server[0])[1] == 0x05)
     assert(t.server_state(Bound.Clientbound) == State.Login)
 
-    // The server's login `success`, ID 2 on both sides. The body doesn't matter to a stub.
+    // The server's login `success`, ID 2 on both sides. s763_764 passes it without reading it.
     _ = t.clientbound(2, [], mut out)
     assert(out.to_client.len() == 1usize and out.to_client[0].id == 2)
-    // 763 goes straight to Play. 764 waits in Configuration for an acknowledgement that the
-    // written step will have to send.
+    // 763 goes straight to Play. 764 goes to Configuration, serverbound once s763_764 has
+    // acknowledged the login for the client.
     assert(t.client_state(Bound.Clientbound) == State.Play)
     assert(t.client_state(Bound.Serverbound) == State.Play)
     assert(t.server_state(Bound.Clientbound) == State.Configuration)
-    assert(t.server_state(Bound.Serverbound) == State.Login)
+    assert(out.to_server.len() == 1usize and out.to_server[0].id == 3)
+    assert(t.server_state(Bound.Serverbound) == State.Configuration)
 }
 
 @test

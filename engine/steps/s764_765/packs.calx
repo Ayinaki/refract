@@ -1,0 +1,91 @@
+/// Handlers of step s764_765 for resource packs and tags, in configuration and in play.
+///
+/// 1.20.4 (765) names each resource pack by a UUID and can send several; 1.20.2 (764) has one
+/// pack at a time and answers without naming it (`ClientboundResourcePackPushPacket`,
+/// `ServerboundResourcePackPacket`, 1.20.2 and 1.20.4 jars). The step keeps the UUIDs of the
+/// packs it told the client about and names the oldest unfinished one in each answer. The
+/// answer's actions 0 to 3 are the same in both (`ServerboundResourcePackPacket.Action`: loaded,
+/// declined, failed download, accepted); 1.20.4 added 4 to 7, which 1.20.2 never sends.
+module steps.s764_765.packs
+
+import step.{Ctx, Handler}
+import steps.s764_765.store.{Store}
+import types.json_text.{copy_optional_as_json}
+import wire.{MAX_STRING}
+
+const MAX_LIST: usize = 1048576
+
+/// `ServerboundResourcePackPacket.Action.ACCEPTED`, the one answer of 0 to 3 that isn't the
+/// last for its pack (`isTerminal`, 1.20.4 jar).
+const ACCEPTED: i32 = 3
+
+/// `add_resource_pack` (vanilla `resource_pack_push`), sent as 1.20.2's `resource_pack_send`:
+/// URL, hash, forced and the prompt, whose component becomes JSON; the UUID is kept.
+pub struct AddPack {}
+
+impl Handler<Store> for AddPack {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.store.packs.push(try ctx.r.uuid())
+        ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        try ctx.r.copy_to(mut ctx.w, 1usize)
+        try copy_optional_as_json(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `resource_pack_receive` (vanilla `resource_pack`), from the client: the answer, preceded by
+/// the UUID of the oldest pack it hasn't finished with.
+pub struct PackAnswer {}
+
+impl Handler<Store> for PackAnswer {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let action = try ctx.r.varint()
+        if ctx.store.packs.len() == 0usize {
+            fail "the client answered for a resource pack it wasn't sent"
+        }
+        let pack = ctx.store.packs[0usize]
+        ctx.w.i64(pack.most)
+        ctx.w.i64(pack.least)
+        ctx.w.varint(action)
+        if action != ACCEPTED {
+            _ = ctx.store.packs.remove(0usize)
+        }
+    }
+}
+
+/// `tags` (vanilla `update_tags`): block, item and entity type IDs mapped. The other tagged
+/// registries' IDs are the same in both (registry reports).
+pub struct UpdateTags {}
+
+impl Handler<Store> for UpdateTags {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            let registry = try ctx.r.string(MAX_STRING)
+            let block = registry == "minecraft:block"
+            let item = registry == "minecraft:item"
+            let entity = registry == "minecraft:entity_type"
+            ctx.w.string(registry, MAX_STRING)
+            let tags = try ctx.r.count(MAX_LIST)
+            ctx.w.varint(i32.wrap(tags))
+            for _ in 0usize..tags {
+                ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                let ids = try ctx.r.count(MAX_LIST)
+                ctx.w.varint(i32.wrap(ids))
+                for _ in 0usize..ids {
+                    let id = try ctx.r.varint()
+                    ctx.w.varint(if block {
+                        try ctx.store.down.block(id)
+                    } else if item {
+                        try ctx.store.down.item(id)
+                    } else if entity {
+                        try ctx.store.down.entity(id)
+                    } else {
+                        id
+                    })
+                }
+            }
+        }
+    }
+}

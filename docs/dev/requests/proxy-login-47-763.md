@@ -98,6 +98,15 @@ packet means; this file says what the proxy does around them.
 Through the proxy, every node older than 764 is in Play from the first packet on, both ways. No
 step below `s763_764` ever sees a Login or Configuration packet.
 
+### How `s763_764` meets it
+
+The step was written to this contract unchanged (`docs/steps/notes/s763_764.md`, "The step in
+this repository"). One decision the contract left open: `resource_pack_send` goes to the client at
+once, as a play packet, because the vanilla 1.20.2 server waits in configuration for the answer
+(1.20.2 jar), and the client's play `resource_pack_receive` reaches the server renumbered into
+configuration, as above. The proxy in front of vanilla 1.20.2 and 1.20.4 servers carried a
+mineflayer 1.20.1 client through login and a whole session with no change on the proxy's side.
+
 ### A stub for tests
 
 None was needed. With `s763_764` as a stub, every configuration packet that reaches it has no

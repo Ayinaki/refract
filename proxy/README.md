@@ -8,8 +8,9 @@ Every client goes through the engine, a 26.4.1 (779) client on Calcite's own pro
 chain is one protocol long and forwards every packet as it came. Clients of 1.20.2 to 26.4 (764 to
 778) log in and are carried through the steps to 779; mineflayer clients of 1.21.5 to 26.1 (770 to
 775) play through the proxy (`docs/dev/ROADMAP.md`, "End-to-end matrix"). Clients of 1.14.3 to
-1.20.1 (490 to 763) log in and are in play while Calcite configures, and step `s763_764` (not
-written yet) is what carries them on from there (below). Every other version is refused at login
+1.20.1 (490 to 763) log in and are in play while Calcite configures, and step `s763_764` carries
+them on from there (below); a 1.20.1 client plays through it on vanilla 1.20.2 and 1.20.4
+servers, and on Calcite once the steps from 1.20.4 to 1.21 are written. Every other version is refused at login
 with a message that says why, and its server list shows Calcite's version: 1.8 to 1.14.2 (47 to
 485) because no chain reaches them yet (minecraft-data has no packet names for 1.14.2).
 
@@ -139,8 +140,14 @@ Words as in `docs/dev/AGENT_GUIDE.md`, "Reporting".
   name, no properties) and went from login to play, and the proxy logged it as joined. With
   `--online`, the same with encryption on before `success` and a `hasJoined` request per client
   at the local session server. The 1.20.1 mineflayer bot of `e2e` shows the same in its trace,
-  then times out waiting for play's `login`: what comes after is `s763_764`'s. Not "verified end
-  to end": no client of these versions has played.
+  then times out waiting for play's `login`: what comes after is `s763_764`'s, and the steps
+  between 1.20.4 and 1.21 are still stubs.
+- **A 1.20.1 client playing**: the proxy with `forwarding = "none"` in front of vanilla 1.20.2
+  (backend protocol 764) and vanilla 1.20.4 (765) servers, offline, compression 256: the harness's
+  mineflayer 1.20.1 bot (`bin/bot.js`) passed login, spawn, chunks, move, chat, blocks,
+  inventory, explore, stay and leave on both, with no parse or handler errors; so did 1.20.2 and
+  1.20.4 bots. That is the proxy's contract with `s763_764` (`docs/dev/requests/proxy-login-47-763.md`)
+  shown with a real configuring server.
 - **Logins of 1.14.4, 1.15.2, 1.16.5, 1.17.1 and 1.18.2 (498 to 758)**, the same way, offline and
   with `--online`: each ping answered with the client's protocol, `compress` 256, `success` in the
   client's layout, login to play, a `hasJoined` request per client online. 1.8.9 and 1.12.2
@@ -190,7 +197,8 @@ Words as in `docs/dev/AGENT_GUIDE.md`, "Reporting".
 
 - Clients of 1.8 to 1.14.2 (47 to 485): no chain crosses 1.14.2 (above).
 - The legacy server list ping (`0xFE`) of 1.7 to 1.12 (above).
-- Play for clients before 1.20.2: step `s763_764` is not written (above).
+- Play for clients before 1.20.2 on Calcite: steps `s765_766` and `s766_767` are stubs, so
+  Calcite's configuration doesn't reach `s763_764` yet (above).
 - Play `login`'s `online_mode` (776 on) is the backend's, so behind Calcite in offline mode with
   forwarding a 26.2 or later client is told `false` even when the proxy checks players. What the
   client does with it is not known (the reference has the server jar only);

@@ -1,0 +1,65 @@
+/// What step s764_765 remembers for one connection.
+module steps.s764_765.store
+
+import types.ids.{Ids}
+import wire.{Uuid}
+
+/// Entity type IDs of 1.20.4 (registry report): `falling_block` 37 (36 in 1.20.2) and `tnt`
+/// 102 (101), moved by `breeze` (10) and `wind_charge` (113).
+pub const FALLING_BLOCK: i32 = 37
+pub const TNT: i32 = 102
+
+/// The entry 1.20.4 added to `tnt`: its block state, index 9 after the fuse (8)
+/// (`PrimedTnt.DATA_BLOCK_STATE_ID`, 1.20.4 jar; 1.20.2's ends at `DATA_FUSE_ID`).
+pub const TNT_BLOCK_STATE: u8 = 9
+
+/// The `menu` registry: 1.20.4 inserted `crafter_3x3` at 7, so its 8 to 24 are 1.20.2's 7 to
+/// 23. `generic_3x3` (6, the dispenser's) is the 1.20.2 menu with the crafter's nine slots
+/// (registry reports of both).
+pub const CRAFTER_3X3: i32 = 7
+pub const GENERIC_3X3: i32 = 6
+
+/// The crafter's menu: nine grid slots, the 36 of the inventory, then the result at 45, which
+/// the dispenser's menu doesn't have (`CrafterMenu`, 1.20.4 jar: `addSlots`).
+pub const CRAFTER_RESULT: i32 = 45
+
+pub struct Store {
+    /// Registry IDs from 1.20.4 to 1.20.2.
+    pub down: Ids
+    /// Registry IDs from 1.20.2 to 1.20.4, for the items the client sends.
+    pub up: Ids
+    /// Entity ID → entity type in 1.20.4, from `spawn_entity`.
+    pub entities: Map<i32, i32>
+    /// The resource packs the client was told about and hasn't finished with yet, oldest first:
+    /// a 1.20.2 client answers without saying which pack it means.
+    pub packs: List<Uuid>
+    /// The window ID of the crafter the client has open as a dispenser, if any.
+    pub crafter: i32?
+}
+
+pub fn new_store() -> Store {
+    // The mapping data is generated and checked by its own tests, so a missing table is a
+    // build fault.
+    return Store { down: Ids.between(765, 764)!, up: Ids.between(764, 765)!, entities: Map<i32, i32>(), packs: [], crafter: none }
+}
+
+/// A 1.20.4 menu type as 1.20.2 has it: the crafter is shown as a dispenser.
+pub fn old_menu(menu: i32) -> i32 {
+    if menu == CRAFTER_3X3 {
+        return GENERIC_3X3
+    }
+    return if menu > CRAFTER_3X3 { menu - 1 } else { menu }
+}
+
+@test
+fn menus_after_the_crafter_move_down() {
+    assert(old_menu(6) == 6 and old_menu(7) == 6 and old_menu(8) == 7 and old_menu(24) == 23)
+}
+
+@test
+fn the_maps_load_both_ways() ! Error {
+    let s = new_store()
+    // falling_block and dripstone_block (item 26 in 1.20.4, 13 in 1.20.2).
+    assert((try s.down.entity(FALLING_BLOCK)) == 36 and (try s.down.entity(TNT)) == 101)
+    assert((try s.down.item(26)) == 13 and (try s.up.item(13)) == 26)
+}

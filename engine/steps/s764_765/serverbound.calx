@@ -1,0 +1,58 @@
+/// Serverbound play handlers of step s764_765, going down: what a 1.20.2 (764) client sends,
+/// in the form a 1.20.4 (765) server reads. The item stacks carry 1.20.2 item IDs, which 1.20.4
+/// moved (registry reports).
+module steps.s764_765.serverbound
+
+import step.{Ctx, Handler}
+import steps.s764_765.store.{Store}
+import types.v120
+import wire.{MAX_STRING}
+
+const MAX_LIST: usize = 128
+
+/// `set_creative_slot` (vanilla `set_creative_mode_slot`): slot, stack.
+pub struct SetCreativeModeSlot {}
+
+impl Handler<Store> for SetCreativeModeSlot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        try v120.slot(ctx.store.up, mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `window_click` (vanilla `container_click`): the changed slots' stacks and the carried one.
+pub struct ContainerClick {}
+
+impl Handler<Store> for ContainerClick {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 1usize)
+        ctx.w.varint(try ctx.r.varint())
+        // Slot, button.
+        try ctx.r.copy_to(mut ctx.w, 3usize)
+        ctx.w.varint(try ctx.r.varint())
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try ctx.r.copy_to(mut ctx.w, 2usize)
+            try v120.slot(ctx.store.up, mut ctx.r, mut ctx.w)
+        }
+        try v120.slot(ctx.store.up, mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `update_jigsaw_block` (vanilla `set_jigsaw_block`): 1.20.4 appended the selection and
+/// placement priorities (`ServerboundSetJigsawBlockPacket`, 1.20.4 jar); 0 for both, which the
+/// 1.20.3 release notes give as the priority of existing jigsaw blocks.
+pub struct SetJigsawBlock {}
+
+impl Handler<Store> for SetJigsawBlock {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        // Position; name, target, pool, final state, joint type.
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        for _ in 0..5 {
+            ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        }
+        ctx.w.varint(0)
+        ctx.w.varint(0)
+    }
+}
