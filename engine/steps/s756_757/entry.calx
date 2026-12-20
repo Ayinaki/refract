@@ -1,19 +1,56 @@
-/// The step between protocol 756 (1.17.1) and protocol 757 (1.18.1).
+/// Step s756_757: 1.17.1 (protocol 756) and 1.18 and 1.18.1 (protocol 757), down only: a 1.17.1
+/// client on a 1.18 server. `docs/steps/notes/s756_757.md` has the facts and their sources, and
+/// lists what this step doesn't handle.
 ///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// The world keeps 1.18's height, Y -64 to 319: a 1.17.1 client takes it from the dimension type
+/// (`codec`). Chunks arrive as 1.17.1 sends them, light first in `update_light`, then the
+/// sections that hold a block behind a bit mask, the biomes as one array and block entities as
+/// whole compounds (`clientbound.Chunk`). The codec gets back the biome fields 1.17.1 reads; the
+/// simulation distance, new in 1.18, goes; `tile_entity_data` gets its action byte back; the
+/// block tag 1.18 renamed gets its old name; items, particles and sounds are mapped in every
+/// packet that carries them. The client's `settings` gets the server listing flag 1.18 added.
 module steps.s756_757.entry
 
-import step.{Step}
+import state.{Bound, Dir, State}
+import step.{Step, Table}
+import steps.s756_757.clientbound.{Advancements, BlockEntityData, Chunk, ContainerContent, ContainerSetSlot, Cooldown, EntityMetadata, EntitySound, LevelEvent, LevelParticles, MerchantOffers, SetEquipment, Sound, Statistics, UpdateRecipes, UpdateTags}
+import steps.s756_757.codec.{Login, Respawn}
+import steps.s756_757.serverbound.{ContainerClick, SetCreativeModeSlot, Settings}
+import steps.s756_757.store.{Store, new_store}
 
 pub fn step() -> Step {
-    return Step.stub(756, 757)
-}
+    var t = Table<Store>.new(756, 757)
+    let down = Dir.Down
+    let play = State.Play
+    let cb = Bound.Clientbound
+    let sb = Bound.Serverbound
 
-@test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 756 and made.hi == 757)
+    // Clientbound play: the world.
+    t.rewrite<Login>(down, play, cb, "login")
+    t.rewrite<Respawn>(down, play, cb, "respawn")
+    t.discard(down, play, cb, "simulation_distance")
+    t.custom<Chunk>(down, play, cb, "map_chunk")
+    t.custom<BlockEntityData>(down, play, cb, "tile_entity_data")
+    t.rewrite<UpdateTags>(down, play, cb, "tags")
+
+    // Clientbound play: items, particles and sounds.
+    t.rewrite<LevelParticles>(down, play, cb, "world_particles")
+    t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")
+    t.rewrite<LevelEvent>(down, play, cb, "world_event")
+    t.custom<Sound>(down, play, cb, "sound_effect")
+    t.custom<EntitySound>(down, play, cb, "entity_sound_effect")
+    t.rewrite<ContainerContent>(down, play, cb, "window_items")
+    t.rewrite<ContainerSetSlot>(down, play, cb, "set_slot")
+    t.rewrite<SetEquipment>(down, play, cb, "entity_equipment")
+    t.rewrite<MerchantOffers>(down, play, cb, "trade_list")
+    t.rewrite<UpdateRecipes>(down, play, cb, "declare_recipes")
+    t.rewrite<Advancements>(down, play, cb, "advancements")
+    t.rewrite<Cooldown>(down, play, cb, "set_cooldown")
+    t.rewrite<Statistics>(down, play, cb, "statistics")
+
+    // Serverbound play.
+    t.rewrite<Settings>(down, play, sb, "settings")
+    t.rewrite<SetCreativeModeSlot>(down, play, sb, "set_creative_slot")
+    t.rewrite<ContainerClick>(down, play, sb, "window_click")
+    return t.build(new_store)
 }

@@ -1,13 +1,101 @@
-/// Item stacks as 1.17 (protocol 755), 1.17.1 (756) and 1.18 and 1.18.1 (757) send them.
+/// Item stacks, particles, entity metadata, recipes and chunk sections as 1.17 (protocol 755),
+/// 1.17.1 (756) and 1.18 and 1.18.1 (757) send them. Every function fails for a pair of protocols
+/// outside 755 to 757, so a step can't use it on a form it doesn't know.
 ///
-/// **Item stack** (`FriendlyByteBuf.writeItem`, the same method in the 1.17, 1.17.1 and 1.18
-/// jars): present bool; then the item's VarInt, the count as a byte and the stack's NBT with its
-/// (empty) root name, or the single byte 0 for none. The NBT holds no registry IDs (names only).
+/// The forms (1.17, 1.17.1 and 1.18 jars, compared method by method):
+///
+/// - **Item stack** (`FriendlyByteBuf.writeItem`, the same method in all three): present bool;
+///   then the item's VarInt, the count as a byte and the stack's NBT with its (empty) root name,
+///   or the single byte 0 for none. The NBT holds no registry IDs (names only).
+/// - **Particle** (`ParticleOptions.writeToNetwork` behind the type): the option classes are the
+///   same in all three. 1.18 replaced `barrier` (2) and `light` (3) with `block_marker` (3), which
+///   carries a block state, and moved `block` from 4 to 2; every type after `block` is one lower
+///   in 1.18 (registry reports). 1.17 and 1.17.1 have the same types.
+/// - **Entity metadata** (`SynchedEntityData.writeDataItem`): index byte (0xFF ends the list),
+///   serializer VarInt, value. The 19 serializers (`BYTE` to `POSE`) are the same and in the same
+///   order in all three (`EntityDataSerializers`); `BLOCK_STATE` is an optional state, 0 (air)
+///   standing for none.
+/// - **Recipes** (`ClientboundUpdateRecipesPacket`, each `RecipeSerializer.toNetwork`): the same
+///   serializers and bodies in all three.
+/// - **Chunk sections**: 1.18 writes every section of the world, each with a block state and a
+///   biome container that may be single-valued (`LevelChunkSection.write`,
+///   `PalettedContainer.write`); 1.17 and 1.17.1 write only the sections that hold a block, flagged
+///   in a bit mask, with block states alone, and the biomes as one array for the whole column
+///   (`ClientboundLevelChunkPacket`, `ChunkBiomeContainer`). See `sections_down`.
 module types.v117
 
 import nbt.tag.{Form, copy}
+import std.nbt.{Tag}
+import types.chunk.{bits_for}
 import types.ids.{Ids}
-import wire.{Reader, Writer}
+import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
+
+/// The end of an entity's metadata.
+pub const END: u8 = 0xFF
+
+/// The longest list a packet of this era is read with.
+pub const MAX_LIST: usize = 1048576
+
+/// The block entity types, in registry order: the same 34 in 1.17, 1.17.1 and 1.18 (registry
+/// reports). A 1.17 chunk names a block entity's type in its NBT; a 1.18 chunk sends its ID.
+pub const BLOCK_ENTITY_TYPES: str = "furnace chest trapped_chest ender_chest jukebox dispenser dropper sign mob_spawner piston brewing_stand enchanting_table end_portal beacon skull daylight_detector hopper comparator banner structure_block end_gateway command_block shulker_box bed conduit barrel smoker blast_furnace lectern bell jigsaw campfire beehive sculk_sensor"
+
+/// The `light` block's states, 7755 to 7786, and `barrier`'s one state, 7754: the same in 1.17.1
+/// and 1.18 (block reports). A 1.18 `block_marker` particle shows one of them.
+pub const LIGHT_FIRST: i32 = 7755
+pub const LIGHT_LAST: i32 = 7786
+
+// Particle types of 1.17 and 1.17.1 (registry reports): `barrier` and `light`.
+const BARRIER_756: i32 = 2
+const LIGHT_756: i32 = 3
+
+// The kinds of particle data.
+const BLOCK: usize = 0
+const BLOCK_MARKER: usize = 1
+const DUST: usize = 2
+const DUST_TRANSITION: usize = 3
+const FALLING_DUST: usize = 4
+const ITEM: usize = 5
+const VIBRATION: usize = 6
+
+/// The particle types that carry data, by kind in the order above: block, block_marker, dust,
+/// dust_color_transition, falling_dust, item and vibration (registry reports; -1 where the
+/// version has no such type).
+const DATA_756: [i32; 7] = [4, -1, 15, 16, 25, 36, 37]
+const DATA_757: [i32; 7] = [2, 3, 14, 15, 24, 35, 36]
+
+// Entity data serializers (`EntityDataSerializers`, all three).
+const S_BYTE: i32 = 0
+const S_INT: i32 = 1
+const S_FLOAT: i32 = 2
+const S_STRING: i32 = 3
+const S_COMPONENT: i32 = 4
+const S_OPTIONAL_COMPONENT: i32 = 5
+const S_ITEM: i32 = 6
+const S_BOOLEAN: i32 = 7
+const S_ROTATIONS: i32 = 8
+const S_BLOCK_POS: i32 = 9
+const S_OPTIONAL_BLOCK_POS: i32 = 10
+const S_DIRECTION: i32 = 11
+const S_OPTIONAL_UUID: i32 = 12
+const S_BLOCK_STATE: i32 = 13
+const S_COMPOUND: i32 = 14
+const S_PARTICLE: i32 = 15
+const S_VILLAGER_DATA: i32 = 16
+const S_OPTIONAL_UNSIGNED_INT: i32 = 17
+const S_POSE: i32 = 18
+
+// A chunk section: 4096 block states, 64 biome cells.
+const BLOCKS: usize = 4096
+const BIOMES: usize = 64
+
+/// The fewest bits a 1.17 block state palette has: it reads 1 to 4 as 4 (`PalettedContainer
+/// .setBits`, 1.17.1 jar), and keeps the data only if its long count is what those bits need.
+const MIN_BITS_756: usize = 4
+/// The most bits of an indirect block state palette, in both: more is direct.
+const INDIRECT_MAX: u8 = 8
+/// The most bits of an indirect biome palette in 1.18 (`Strategy.SECTION_BIOMES`).
+const BIOME_INDIRECT_MAX: u8 = 3
 
 /// Copies an item stack between two protocols whose item IDs are the same (1.17 and 1.17.1).
 pub fn copy_slot(r: mut Reader, w: mut Writer) ! Error {
@@ -41,6 +129,415 @@ fn check(ids: Ids) ! Error {
     }
 }
 
+/// The name of block entity type `id`, with its namespace, or none if 1.17 to 1.18 have no such
+/// type.
+pub fn block_entity_name(id: i32) -> String? {
+    if id < 0 {
+        return none
+    }
+    let names = BLOCK_ENTITY_TYPES.split(" ")
+    if usize.wrap(id) >= names.len() {
+        return none
+    }
+    return some("minecraft:{names[usize.wrap(id)]}")
+}
+
+/// The compound a 1.17 block entity is sent as: its type's name, its position, then the fields
+/// of `data` (a 1.18 server sends them without these four; `BlockEntity.saveMetadata` writes
+/// them first in 1.17.1, `saveWithoutMetadata` leaves them out in 1.18).
+pub fn block_entity_tag(name: own String, x: i32, y: i32, z: i32, data: own Tag?) -> Tag {
+    var out = LinkedMap<String, Tag>()
+    out.insert(String("id"), Tag.String(name))
+    out.insert(String("x"), Tag.Int(x))
+    out.insert(String("y"), Tag.Int(y))
+    out.insert(String("z"), Tag.Int(z))
+    if let Tag.Compound(fields) = data ?? Tag.End {
+        for (k, v) in fields {
+            if k == "id" or k == "x" or k == "y" or k == "z" {
+                continue
+            }
+            out.insert(k.copy(), v.copy())
+        }
+    }
+    return Tag.Compound(out)
+}
+
+// The ID particle data kind `kind` has in `protocol`, or -1.
+fn data_id(protocol: i32, kind: usize) -> i32 {
+    if protocol >= 757 {
+        return DATA_757[kind]
+    }
+    return DATA_756[kind]
+}
+
+// Which kind of data particle type `id` of `protocol` carries, or none.
+fn data_kind(protocol: i32, id: i32) -> usize? {
+    if id < 0 {
+        return none
+    }
+    for kind in 0usize..7usize {
+        if data_id(protocol, kind) == id {
+            return some(kind)
+        }
+    }
+    return none
+}
+
+/// Reads the data of a particle of type `id` (of `ids.from`) from `r`, writes it to `w` as the
+/// particle `ids.to` shows instead, and returns that particle's type. Going down from 1.18, a
+/// `block_marker` becomes 1.17.1's `light` when its state is a light block and `barrier`
+/// otherwise, both without data (1.18 made the two one particle that shows the block it names;
+/// `BlockMarker`, 1.18 jar). Up from 1.17.1 to 1.18 is not handled.
+pub fn particle_data(ids: Ids, id: i32, r: mut Reader, w: mut Writer) -> i32 ! Error {
+    try check(ids)
+    if ids.from == 756 and ids.to == 757 {
+        fail "particles from protocol 756 to 757 are not handled"
+    }
+    let kind = data_kind(ids.from, id)
+    if ids.from == 757 and kind == some(BLOCK_MARKER) {
+        let state = try r.varint()
+        return if state >= LIGHT_FIRST and state <= LIGHT_LAST { LIGHT_756 } else { BARRIER_756 }
+    }
+    let to = try ids.particle(id)
+    if data_kind(ids.to, to) != kind {
+        fail "particle {id} maps to particle {to}, whose data differ"
+    }
+    let k = kind else return to
+    match k {
+        BLOCK | FALLING_DUST => w.varint(try ids.state(try r.varint())),
+        DUST => try r.copy_to(mut w, 16usize),
+        DUST_TRANSITION => try r.copy_to(mut w, 28usize),
+        ITEM => try slot(ids, mut r, mut w),
+        VIBRATION => {
+            // `VibrationPath.write`, the same in all three: the origin, the destination's type
+            // and its block position or entity ID, then the ticks.
+            try r.copy_to(mut w, 8usize)
+            let source = try r.string(MAX_STRING)
+            w.string(source, MAX_STRING)
+            if source == "minecraft:block" {
+                try r.copy_to(mut w, 8usize)
+            } else if source == "minecraft:entity" {
+                w.varint(try r.varint())
+            } else {
+                fail "vibration particle with position source {source}"
+            }
+            w.varint(try r.varint())
+        },
+        _ => fail "particle data kind {k}",
+    }
+    return to
+}
+
+/// Copies a particle written as its type (a VarInt) and then its data.
+pub fn particle(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+    let id = try r.varint()
+    var data = Writer.new()
+    let to = try particle_data(ids, id, mut r, mut data)
+    w.varint(to)
+    w.raw(data.into_bytes())
+}
+
+/// Copies an entity's metadata, up to and including the byte that ends it, mapping the items,
+/// particles and block states in it.
+pub fn metadata(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+    try check(ids)
+    loop {
+        let index = try r.u8()
+        w.u8(index)
+        if index == END {
+            return
+        }
+        let serializer = try r.varint()
+        w.varint(serializer)
+        try value(ids, serializer, mut r, mut w)
+    }
+}
+
+fn optional(r: mut Reader, w: mut Writer, n: usize) ! Error {
+    let has = try r.present()
+    w.present(has)
+    if has {
+        try r.copy_to(mut w, n)
+    }
+}
+
+fn value(ids: Ids, serializer: i32, r: mut Reader, w: mut Writer) ! Error {
+    match serializer {
+        S_BYTE | S_BOOLEAN => try r.copy_to(mut w, 1usize),
+        S_INT | S_DIRECTION | S_OPTIONAL_UNSIGNED_INT | S_POSE => w.varint(try r.varint()),
+        S_FLOAT => try r.copy_to(mut w, 4usize),
+        S_STRING => w.string(try r.string(MAX_STRING), MAX_STRING),
+        S_COMPONENT => w.string(try r.string(262144), 262144),
+        S_OPTIONAL_COMPONENT => {
+            let has = try r.present()
+            w.present(has)
+            if has {
+                w.string(try r.string(262144), 262144)
+            }
+        },
+        S_ITEM => try slot(ids, mut r, mut w),
+        S_ROTATIONS => try r.copy_to(mut w, 12usize),
+        S_BLOCK_POS => try r.copy_to(mut w, 8usize),
+        S_OPTIONAL_BLOCK_POS => try optional(mut r, mut w, 8usize),
+        S_OPTIONAL_UUID => try optional(mut r, mut w, 16usize),
+        S_BLOCK_STATE => {
+            // Air (0) stands for none; air maps to air.
+            let state = try r.varint()
+            w.varint(if state == 0 { 0 } else { try ids.state(state) })
+        },
+        S_COMPOUND => try copy(mut r, mut w, Form.Named, Form.Named),
+        S_PARTICLE => try particle(ids, mut r, mut w),
+        S_VILLAGER_DATA => {
+            w.varint(try r.varint())
+            w.varint(try r.varint())
+            w.varint(try r.varint())
+        },
+        _ => fail "entity data serializer {serializer} doesn't exist in protocol {ids.from}",
+    }
+}
+
+// An ingredient: the stacks it accepts.
+fn ingredient(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+    let n = try r.count(MAX_LIST)
+    w.varint(i32.wrap(n))
+    for _ in 0usize..n {
+        try slot(ids, mut r, mut w)
+    }
+}
+
+/// Copies the body of `declare_recipes` (vanilla `update_recipes`): each recipe's serializer, ID
+/// and data, with every stack mapped.
+pub fn recipes(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+    try check(ids)
+    let n = try r.count(MAX_LIST)
+    w.varint(i32.wrap(n))
+    for _ in 0usize..n {
+        let kind = try r.string(MAX_STRING)
+        w.string(kind, MAX_STRING)
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        try recipe(ids, kind, mut r, mut w)
+    }
+}
+
+fn recipe(ids: Ids, kind: String, r: mut Reader, w: mut Writer) ! Error {
+    if kind == "minecraft:crafting_shaped" {
+        let width = try r.varint()
+        let height = try r.varint()
+        if width < 0 or height < 0 or width * height > 9 {
+            fail "shaped recipe of {width} by {height}"
+        }
+        w.varint(width)
+        w.varint(height)
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        for _ in 0..(width * height) {
+            try ingredient(ids, mut r, mut w)
+        }
+        try slot(ids, mut r, mut w)
+    } else if kind == "minecraft:crafting_shapeless" {
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        let n = try r.count(MAX_LIST)
+        w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try ingredient(ids, mut r, mut w)
+        }
+        try slot(ids, mut r, mut w)
+    } else if kind == "minecraft:smelting" or kind == "minecraft:blasting" or kind == "minecraft:smoking" or kind == "minecraft:campfire_cooking" {
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        try ingredient(ids, mut r, mut w)
+        try slot(ids, mut r, mut w)
+        // Experience, cooking time.
+        try r.copy_to(mut w, 4usize)
+        w.varint(try r.varint())
+    } else if kind == "minecraft:stonecutting" {
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        try ingredient(ids, mut r, mut w)
+        try slot(ids, mut r, mut w)
+    } else if kind == "minecraft:smithing" {
+        // Base, addition, result.
+        try ingredient(ids, mut r, mut w)
+        try ingredient(ids, mut r, mut w)
+        try slot(ids, mut r, mut w)
+    } else if kind.starts_with("minecraft:crafting_special_") {
+        // No body.
+    } else {
+        fail "recipe serializer {kind} doesn't exist in protocol {ids.from}"
+    }
+}
+
+/// Reads the `count` sections of a 1.18 chunk (protocol 757) from `r`, the chunk data, and writes
+/// those that hold a block to `w` as 1.17.1 (756) writes them. Returns the bit mask of the
+/// sections written (bit `s` for section `s` from the bottom, without trailing zero words, as
+/// `BitSet.toLongArray` gives it) and appends each section's 64 biomes to `biomes`, bottom to
+/// top. That is the order of the 1.17 biome array: its index is `(section * 4 + y) * 16 + z * 4 +
+/// x` in cells of 4 by 4 by 4 blocks (`ChunkBiomeContainer`, 1.17.1 jar), and a 1.18 biome
+/// container's is `(y * 4 + z) * 4 + x`.
+///
+/// A section whose block count is 0 is left out, as a 1.17.1 server leaves out an empty section
+/// (`LevelChunkSection.isEmpty`). A single-valued block state container is written as a 4-bit
+/// palette of its one state, 1 to 3 bits as 4, and a direct one with the destination's bits:
+/// the forms a 1.17.1 client keeps the data of. Bytes after the last section must be zero (a 1.18
+/// server pads some chunks) and are dropped.
+pub fn sections_down(ids: Ids, r: mut Reader, w: mut Writer, count: i32, biomes: mut List<i32>) -> List<i64> ! Error {
+    if not (ids.from == 757 and ids.to == 756) {
+        fail "1.18 chunk sections are only taken from protocol 757 to 756, not {ids.from} to {ids.to}"
+    }
+    var mask = List<i64>()
+    for s in 0..count {
+        let blocks = try r.i16()
+        var section = Writer.new()
+        section.i16(blocks)
+        try block_states(ids, mut r, mut section)
+        try biome_cells(mut r, mut biomes)
+        if blocks != 0 {
+            w.raw(section.into_bytes())
+            let word = usize.wrap(s) / 64usize
+            while mask.len() <= word {
+                mask.push(0i64)
+            }
+            mask[word] = mask[word] | (1i64 << i64(s % 64))
+        }
+    }
+    while r.left() > 0usize {
+        if (try r.u8()) != 0u8 {
+            fail "bytes after the dimension's {count} chunk sections"
+        }
+    }
+    return mask
+}
+
+// The longs of `entries` entries of `bits` each, none spanning two longs.
+fn longs(entries: usize, bits: usize) -> usize {
+    let per = 64usize / bits
+    return (entries + per - 1usize) / per
+}
+
+// The count of longs in front of a container's data, which must be `n`.
+fn long_count(r: mut Reader, n: usize) ! Error {
+    let got = try r.count(BLOCKS)
+    if got != n {
+        fail "a paletted container with {got} longs where its bits need {n}"
+    }
+}
+
+// The `entries` values of `bits` each in the longs that follow.
+fn unpack(r: mut Reader, bits: usize, entries: usize) -> List<i32> ! Error {
+    let per = 64usize / bits
+    let mask = (1i64 << i64.wrap(bits)) - 1i64
+    var out = List<i32>()
+    var left = entries
+    for _ in 0usize..longs(entries, bits) {
+        let word = try r.i64()
+        for j in 0usize..per {
+            if left == 0usize {
+                break
+            }
+            left -= 1usize
+            out.push(i32.wrap((word >> i64.wrap(j * bits)) & mask))
+        }
+    }
+    return out
+}
+
+// Writes `values` with `bits` each, none spanning two longs.
+fn pack(w: mut Writer, values: List<i32>, bits: usize) {
+    let per = 64usize / bits
+    let mask = (1i64 << i64.wrap(bits)) - 1i64
+    var word = 0i64
+    var j = 0usize
+    for v in values {
+        word = word | ((i64(v) & mask) << i64.wrap(j * bits))
+        j += 1usize
+        if j == per {
+            w.i64(word)
+            word = 0i64
+            j = 0usize
+        }
+    }
+    if j > 0usize {
+        w.i64(word)
+    }
+}
+
+// A section's block states, 1.18's form read, 1.17.1's written.
+fn block_states(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+    let bits = try r.u8()
+    if bits == 0 {
+        let state = try ids.state(try r.varint())
+        try long_count(mut r, 0usize)
+        w.u8(u8.wrap(MIN_BITS_756))
+        w.varint(1)
+        w.varint(state)
+        let n = longs(BLOCKS, MIN_BITS_756)
+        w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            w.i64(0i64)
+        }
+        return
+    }
+    let from_bits = usize(bits)
+    if bits <= INDIRECT_MAX {
+        let n = try r.count(BLOCKS)
+        w.u8(u8.wrap(if from_bits < MIN_BITS_756 { MIN_BITS_756 } else { from_bits }))
+        w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            w.varint(try ids.state(try r.varint()))
+        }
+        try long_count(mut r, longs(BLOCKS, from_bits))
+        if from_bits >= MIN_BITS_756 {
+            w.varint(i32.wrap(longs(BLOCKS, from_bits)))
+            try r.copy_to(mut w, longs(BLOCKS, from_bits) * 8usize)
+            return
+        }
+        let values = try unpack(mut r, from_bits, BLOCKS)
+        w.varint(i32.wrap(longs(BLOCKS, MIN_BITS_756)))
+        pack(mut w, values, MIN_BITS_756)
+        return
+    }
+    // Direct: global IDs, each mapped, packed with the bits the destination's states need.
+    try long_count(mut r, longs(BLOCKS, from_bits))
+    let values = try unpack(mut r, from_bits, BLOCKS)
+    var mapped = List<i32>()
+    for v in values {
+        mapped.push(try ids.state(v))
+    }
+    let to_bits = usize(bits_for(ids.states.dst_len))
+    w.u8(u8.wrap(to_bits))
+    w.varint(i32.wrap(longs(BLOCKS, to_bits)))
+    pack(mut w, mapped, to_bits)
+}
+
+// A section's biome container, as its 64 biome IDs appended to `biomes`.
+fn biome_cells(r: mut Reader, biomes: mut List<i32>) ! Error {
+    let bits = try r.u8()
+    if bits == 0 {
+        let id = try r.varint()
+        try long_count(mut r, 0usize)
+        for _ in 0usize..BIOMES {
+            biomes.push(id)
+        }
+        return
+    }
+    let indirect = bits <= BIOME_INDIRECT_MAX
+    var palette = List<i32>()
+    if indirect {
+        let n = try r.count(BIOMES)
+        for _ in 0usize..n {
+            palette.push(try r.varint())
+        }
+    }
+    try long_count(mut r, longs(BIOMES, usize(bits)))
+    for v in try unpack(mut r, usize(bits), BIOMES) {
+        if not indirect {
+            biomes.push(v)
+            continue
+        }
+        if v < 0 or usize.wrap(v) >= palette.len() {
+            fail "biome palette index {v} of {palette.len()}"
+        }
+        biomes.push(palette[usize.wrap(v)])
+    }
+}
+
 @test
 fn a_stack_is_copied_whole() ! Error {
     var w = Writer.new()
@@ -57,4 +554,199 @@ fn a_stack_is_copied_whole() ! Error {
     try copy_slot(mut r, mut out)
     assert(r.left() == 0usize)
     assert(out.into_bytes() == bytes)
+}
+
+@test
+fn block_entities_are_named_by_their_type() {
+    assert(block_entity_name(0) == some(String("minecraft:furnace")) and block_entity_name(8) == some(String("minecraft:mob_spawner")))
+    assert(block_entity_name(33) == some(String("minecraft:sculk_sensor")) and block_entity_name(34) == none and block_entity_name(-1) == none)
+}
+
+@test
+fn a_block_entity_gets_its_name_and_position_first() {
+    var data = LinkedMap<String, Tag>()
+    data.insert(String("Text1"), Tag.String(String("\{\}")))
+    let tag = block_entity_tag(String("minecraft:sign"), 1, -60, 3, some(Tag.Compound(data)))
+    let Tag.Compound(fields) = tag else panic("not a compound")
+    var keys = List<String>()
+    for (k, _) in fields {
+        keys.push(k.copy())
+    }
+    assert(keys.len() == 5usize and keys[0usize] == "id" and keys[2usize] == "y" and keys[4usize] == "Text1")
+    assert((tag.get(String("y")) ?? Tag.End).as_int() == some(-60i64))
+    // No data at all (a 1.18 chest sends none) still gives the four.
+    let Tag.Compound(bare) = block_entity_tag(String("minecraft:chest"), 0, 0, 0, none) else panic("not a compound")
+    assert(bare.len() == 4usize)
+}
+
+@test
+fn particles_after_block_move_up_by_one_in_1_17_1() ! Error {
+    let ids = try Ids.between(757, 756)
+    // dust (14 in 1.18, 15 in 1.17.1): four floats.
+    var r = Reader.new(from_hex("3f8000003f8000003f8000003f800000"))
+    var w = Writer.new()
+    assert((try particle_data(ids, 14, mut r, mut w)) == 15 and r.left() == 0usize and w.len() == 16usize)
+    // block (2 to 4): a block state, 1 (stone), the same.
+    var r2 = Reader.new(from_hex("01"))
+    var w2 = Writer.new()
+    assert((try particle_data(ids, 2, mut r2, mut w2)) == 4 and to_hex(w2.into_bytes()) == "01")
+    // ambient_entity_effect (0) and angry_villager (1) stay; item_slime (37) is 38.
+    var r3 = Reader.new([])
+    var w3 = Writer.new()
+    assert((try particle_data(ids, 0, mut r3, mut w3)) == 0 and (try particle_data(ids, 37, mut r3, mut w3)) == 38)
+}
+
+@test
+fn a_block_marker_is_light_or_barrier() ! Error {
+    let ids = try Ids.between(757, 756)
+    var w = Writer.new()
+    // 7754 is barrier's state, 7755 and 7786 light's first and last; 1 is stone.
+    var r = Reader.new(from_hex("ca3c"))
+    assert((try particle_data(ids, 3, mut r, mut w)) == 2)
+    var r2 = Reader.new(from_hex("cb3c"))
+    assert((try particle_data(ids, 3, mut r2, mut w)) == 3)
+    var r3 = Reader.new(from_hex("ea3c"))
+    assert((try particle_data(ids, 3, mut r3, mut w)) == 3)
+    var r4 = Reader.new(from_hex("01"))
+    assert((try particle_data(ids, 3, mut r4, mut w)) == 2)
+    assert(w.len() == 0usize)
+}
+
+@test
+fn metadata_maps_its_items_and_particles() ! Error {
+    let ids = try Ids.between(757, 756)
+    // Index 8, item (6): music_disc_otherside (1027), which 1.17.1 lacks; index 10, particle
+    // (15): item_snowball (38, 39 in 1.17.1); the end.
+    let hi = "080601830801000a0f26ff"
+    var r = Reader.new(from_hex(hi))
+    var w = Writer.new()
+    try metadata(ids, mut r, mut w)
+    let otherside = try ids.item(1027)
+    var want = Writer.new()
+    want.raw(from_hex("0806"))
+    want.present(true)
+    want.varint(otherside)
+    want.raw(from_hex("0100"))
+    want.raw(from_hex("0a0f27ff"))
+    assert(to_hex(w.into_bytes()) == to_hex(want.into_bytes()) and r.left() == 0usize)
+}
+
+// A 1.18 section: `blocks` blocks of one state, biomes all `biome`.
+fn single(w: mut Writer, blocks: i16, state: i32, biome: i32) {
+    w.i16(blocks)
+    w.u8(0)
+    w.varint(state)
+    w.varint(0)
+    w.u8(0)
+    w.varint(biome)
+    w.varint(0)
+}
+
+@test
+fn sections_of_a_384_high_world_keep_their_place() ! Error {
+    let ids = try Ids.between(757, 756)
+    // 24 sections, the world from Y -64: section 0 (Y -64 to -49) all stone, section 5 (Y 16 to
+    // 31) all dirt (10), the rest air; biome 1 below Y 0, 2 from it.
+    var hi = Writer.new()
+    for s in 0..24 {
+        let biome = if s < 4 { 1 } else { 2 }
+        if s == 0 {
+            single(mut hi, 4096, 1, biome)
+        } else if s == 5 {
+            single(mut hi, 4096, 10, biome)
+        } else {
+            single(mut hi, 0, 0, biome)
+        }
+    }
+    // A 1.18 server's padding.
+    hi.raw(from_hex("0000"))
+    var r = Reader.new(hi.into_bytes())
+    var w = Writer.new()
+    var biomes = List<i32>()
+    let mask = try sections_down(ids, mut r, mut w, 24, mut biomes)
+    assert(mask.len() == 1usize and mask[0usize] == 0x21i64)
+    assert(biomes.len() == 1536usize and biomes[0usize] == 1 and biomes[255usize] == 1 and biomes[256usize] == 2 and biomes[1535usize] == 2)
+    var out = Reader.new(w.into_bytes())
+    for state in [1, 10] {
+        assert((try out.i16()) == 4096i16 and (try out.u8()) == 4u8)
+        assert((try out.varint()) == 1 and (try out.varint()) == state and (try out.varint()) == 256)
+        try out.skip(256usize * 8usize)
+    }
+    assert(out.left() == 0usize)
+}
+
+@test
+fn a_section_of_few_bits_is_packed_again_at_four() ! Error {
+    let ids = try Ids.between(757, 756)
+    // 2 bits, palette [0, 1]: every other block stone. Biomes: 1 bit, palette [3, 4], cell 63
+    // biome 4.
+    var hi = Writer.new()
+    hi.i16(2048)
+    hi.u8(2)
+    hi.varint(2)
+    hi.varint(0)
+    hi.varint(1)
+    hi.varint(128)
+    for _ in 0..128 {
+        hi.i64(0x4444444444444444i64)
+    }
+    hi.u8(1)
+    hi.varint(2)
+    hi.varint(3)
+    hi.varint(4)
+    hi.varint(1)
+    hi.i64(1i64 << 63)
+    var r = Reader.new(hi.into_bytes())
+    var w = Writer.new()
+    var biomes = List<i32>()
+    let mask = try sections_down(ids, mut r, mut w, 1, mut biomes)
+    assert(mask[0usize] == 1i64 and biomes[62usize] == 3 and biomes[63usize] == 4)
+    var out = Reader.new(w.into_bytes())
+    assert((try out.i16()) == 2048i16 and (try out.u8()) == 4u8 and (try out.varint()) == 2)
+    assert((try out.varint()) == 0 and (try out.varint()) == 1 and (try out.varint()) == 256)
+    // Entries 0, 1, 0, 1, ... in 4 bits each, entry 0 in the lowest bits.
+    assert((try out.i64()) == 0x1010101010101010i64)
+}
+
+@test
+fn a_section_with_blocks_after_the_last_is_refused() ! Error {
+    let ids = try Ids.between(757, 756)
+    var hi = Writer.new()
+    single(mut hi, 0, 0, 0)
+    hi.u8(7)
+    var r = Reader.new(hi.into_bytes())
+    var w = Writer.new()
+    var biomes = List<i32>()
+    match sections_down(ids, mut r, mut w, 1, mut biomes) {
+        ok(_) => panic("trailing bytes were taken"),
+        err(e) => assert("{e}".contains("after the dimension"), "{e}"),
+    }
+}
+
+@test
+fn recipes_have_their_stacks_mapped() ! Error {
+    let ids = try Ids.between(757, 756)
+    var hi = Writer.new()
+    hi.varint(2)
+    hi.string(String("minecraft:stonecutting"), MAX_STRING)
+    hi.string(String("minecraft:a"), MAX_STRING)
+    hi.string(String(""), MAX_STRING)
+    hi.varint(1)
+    hi.present(true)
+    hi.varint(1028)
+    hi.i8(1)
+    hi.u8(0)
+    hi.present(true)
+    hi.varint(1)
+    hi.i8(2)
+    hi.u8(0)
+    hi.string(String("minecraft:crafting_special_repairitem"), MAX_STRING)
+    hi.string(String("minecraft:b"), MAX_STRING)
+    var r = Reader.new(hi.into_bytes())
+    var w = Writer.new()
+    try recipes(ids, mut r, mut w)
+    assert(r.left() == 0usize)
+    // 1028 (music_disc_pigstep in 1.18) is 1027 in 1.17.1.
+    let bytes = to_hex(w.into_bytes())
+    assert(bytes.contains("01830801") and not bytes.contains("01840801"), bytes)
 }

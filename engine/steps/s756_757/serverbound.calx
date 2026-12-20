@@ -1,0 +1,60 @@
+/// Serverbound play handlers of step s756_757, going down: what a 1.17.1 (756) client sends,
+/// rewritten for a 1.18 (757) server. Only `settings` changed its layout; the packets that carry
+/// a stack get 1.18's item IDs.
+module steps.s756_757.serverbound
+
+import step.{Ctx, Handler}
+import steps.s756_757.store.{Store}
+import types.v117
+
+const MAX_LIST: usize = 1048576
+
+/// `settings` (vanilla `client_information`): 1.18 adds whether the player may be shown in the
+/// server's player list, after the text filtering flag. Both jars call that flag
+/// `textFilteringEnabled` (`ServerboundClientInformationPacket`), so it is copied as it is
+/// (minecraft-data's `disableTextFiltering` for 1.17.1 has the wrong sense). The listing is
+/// allowed, as a 1.18 client allows it by default (`Options.allowServerListing`, 1.18 client jar)
+/// and a 1.17.1 server listed every player.
+pub struct Settings {}
+
+impl Handler<Store> for Settings {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.string(try ctx.r.string(16), 16)
+        try ctx.r.copy_to(mut ctx.w, 1usize)
+        ctx.w.varint(try ctx.r.varint())
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        ctx.w.varint(try ctx.r.varint())
+        try ctx.r.copy_to(mut ctx.w, 1usize)
+        ctx.w.bool(true)
+    }
+}
+
+/// `set_creative_slot` (vanilla `set_creative_mode_slot`): the stack.
+pub struct SetCreativeModeSlot {}
+
+impl Handler<Store> for SetCreativeModeSlot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        try v117.slot(ctx.store.up, mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `window_click` (vanilla `container_click`): the changed slots' stacks and the cursor's.
+pub struct ContainerClick {}
+
+impl Handler<Store> for ContainerClick {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 1usize)
+        ctx.w.varint(try ctx.r.varint())
+        // Slot, button.
+        try ctx.r.copy_to(mut ctx.w, 3usize)
+        ctx.w.varint(try ctx.r.varint())
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try ctx.r.copy_to(mut ctx.w, 2usize)
+            try v117.slot(ctx.store.up, mut ctx.r, mut ctx.w)
+        }
+        try v117.slot(ctx.store.up, mut ctx.r, mut ctx.w)
+    }
+}

@@ -1,0 +1,172 @@
+/// The registry codec of step s756_757, going down: `login` and `respawn` from a 1.18 (757)
+/// server, for a 1.17.1 (756) client. `docs/steps/notes/s756_757.md` has the facts.
+///
+/// - The dimension types go as they are, 384 blocks high from Y -64 in the overworld: a 1.17.1
+///   client takes any height with a minimum Y and a top within -2032 and 2031
+///   (`DimensionType.guardY`, `MIN_Y`, `MAX_Y`, 1.17.1 client jar), and the keys are the same.
+///   So nothing is cut and no Y moves (the notes have the choice and its cost).
+/// - The biomes are 1.18's, with their IDs: a 1.17.1 client registers each entry under the ID it
+///   carries, so the chunks' biome IDs need no mapping. On the client only `ClientLevel` looks a
+///   biome up by name, `plains`, which 1.18 has (`Biomes` references, 1.17.1 client jar). Each
+///   element gets back `depth` and `scale`, which 1.17.1's `Biome.NETWORK_CODEC` requires and
+///   1.18 dropped; the client keeps them without using them (only `MapItem`, on the server side,
+///   and world generation read them), so every biome gets plains' (0.125 and 0.05, the 1.17.1
+///   capture's `login`). The category `mountain`, new in 1.18, becomes `extreme_hills`, the
+///   nearest 1.17.1 has (`Biome$BiomeCategory`, both jars); the client picks music and fog by
+///   category. Music naming a sound 1.17.1 lacks goes, so the client plays its usual music.
+/// - `login` loses the simulation distance.
+module steps.s756_757.codec
+
+import nbt.tag.{Form, read, write}
+import std.nbt.{Tag}
+import step.{Ctx, Handler}
+import steps.s756_757.store.{Store}
+import wire.{MAX_STRING}
+
+const MAX_LIST: usize = 1048576
+
+/// The sounds 1.18 added that its biomes name as music (registry reports).
+const NEW_MUSIC: str = "minecraft:music.overworld.dripstone_caves minecraft:music.overworld.frozen_peaks minecraft:music.overworld.grove minecraft:music.overworld.jagged_peaks minecraft:music.overworld.lush_caves minecraft:music.overworld.meadow minecraft:music.overworld.snowy_slopes minecraft:music.overworld.stony_peaks"
+
+/// Plains' depth and scale in 1.17.1.
+const DEPTH: f32 = 0.125
+const SCALE: f32 = 0.05
+
+/// `login`: the codec 1.17.1's way, no simulation distance.
+pub struct Login {}
+
+impl Handler<Store> for Login {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        // Entity ID, hardcore, game mode, previous game mode.
+        try ctx.r.copy_to(mut ctx.w, 7usize)
+        let worlds = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(worlds))
+        for _ in 0usize..worlds {
+            ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        }
+        let codec = try read(mut ctx.r, Form.Named) else {
+            fail "a login without its registry codec"
+        }
+        write(mut ctx.w, Form.Named, some(old_codec(codec)))
+        try dimension(mut ctx)
+        // World name, hashed seed, max players, view distance; the simulation distance goes;
+        // reduced debug info, respawn screen, debug, flat.
+        ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.varint(try ctx.r.varint())
+        _ = try ctx.r.varint()
+        try ctx.r.copy_to(mut ctx.w, 4usize)
+    }
+}
+
+/// `respawn`: the same; read for the new dimension's height.
+pub struct Respawn {}
+
+impl Handler<Store> for Respawn {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try dimension(mut ctx)
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+// Copies the dimension type and enters it.
+fn dimension(ctx: mut Ctx<Store>) ! Error {
+    let element = try read(mut ctx.r, Form.Named) else {
+        fail "a dimension type without its element"
+    }
+    ctx.store.sections = sections_of(element)
+    write(mut ctx.w, Form.Named, some(element))
+}
+
+/// The section count of a dimension type element (its `height` over 16), or -1.
+pub fn sections_of(element: Tag) -> i32 {
+    let height = (element.get(String("height")) ?? Tag.End).as_int() ?? 0
+    return if height > 0 { i32.wrap(height / 16) } else { -1 }
+}
+
+/// The 1.17.1 codec made from the 1.18 codec `all`: the biomes changed, the rest as it is.
+pub fn old_codec(all: Tag) -> Tag {
+    let Tag.Compound(registries) = all else return all.copy()
+    var out = LinkedMap<String, Tag>()
+    for (k, v) in registries {
+        out.insert(k.copy(), if k == "minecraft:worldgen/biome" { old_biomes(v) } else { v.copy() })
+    }
+    return Tag.Compound(out)
+}
+
+// The biome registry with each element made 1.17.1's.
+fn old_biomes(registry: Tag) -> Tag {
+    let Tag.Compound(members) = registry else return registry.copy()
+    var out = LinkedMap<String, Tag>()
+    for (k, v) in members {
+        let Tag.List(entries) = v else {
+            out.insert(k.copy(), v.copy())
+            continue
+        }
+        if k != "value" {
+            out.insert(k.copy(), v.copy())
+            continue
+        }
+        var list = List<Tag>()
+        for entry in entries {
+            let Tag.Compound(fields) = entry else {
+                list.push(entry.copy())
+                continue
+            }
+            var mapped = LinkedMap<String, Tag>()
+            for (fk, fv) in fields {
+                mapped.insert(fk.copy(), if fk == "element" { old_biome(fv) } else { fv.copy() })
+            }
+            list.push(Tag.Compound(mapped))
+        }
+        out.insert(k.copy(), Tag.List(list))
+    }
+    return Tag.Compound(out)
+}
+
+/// A 1.18 biome element as 1.17.1 reads it.
+pub fn old_biome(element: Tag) -> Tag {
+    let Tag.Compound(members) = element else return element.copy()
+    var out = LinkedMap<String, Tag>()
+    let new_music = NEW_MUSIC.split(" ")
+    for (k, v) in members {
+        if k == "category" {
+            let category = v.as_str() ?? String("none")
+            out.insert(k.copy(), Tag.String(if category == "mountain" { String("extreme_hills") } else { category }))
+            continue
+        }
+        if k == "effects" {
+            if let Tag.Compound(effects) = v {
+                var kept = LinkedMap<String, Tag>()
+                for (ek, ev) in effects {
+                    if ek == "music" {
+                        let sound = (ev.get(String("sound")) ?? Tag.End).as_str() ?? String("")
+                        if new_music.contains(sound) {
+                            continue
+                        }
+                    }
+                    kept.insert(ek.copy(), ev.copy())
+                }
+                out.insert(k.copy(), Tag.Compound(kept))
+                continue
+            }
+        }
+        out.insert(k.copy(), v.copy())
+    }
+    var has_depth = false
+    var has_scale = false
+    if let _ = out.find(String("depth")) {
+        has_depth = true
+    }
+    if let _ = out.find(String("scale")) {
+        has_scale = true
+    }
+    if not has_depth {
+        out.insert(String("depth"), Tag.Float(DEPTH))
+    }
+    if not has_scale {
+        out.insert(String("scale"), Tag.Float(SCALE))
+    }
+    return Tag.Compound(out)
+}

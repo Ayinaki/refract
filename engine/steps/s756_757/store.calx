@@ -1,0 +1,33 @@
+/// What step s756_757 remembers for one connection. The IDs are the registry reports of 1.17.1
+/// and 1.18.
+module steps.s756_757.store
+
+import types.ids.{Ids}
+
+pub struct Store {
+    /// Registry IDs from 1.18 to 1.17.1.
+    pub down: Ids
+    /// Registry IDs from 1.17.1 to 1.18, for the stacks the client sends.
+    pub up: Ids
+    /// The section count of the player's dimension (its `height` over 16), or -1 before the
+    /// `login`.
+    pub sections: i32
+}
+
+pub fn new_store() -> Store {
+    // The mapping data is generated and checked by its own tests, so a missing table is a
+    // build fault.
+    return Store { down: Ids.between(757, 756)!, up: Ids.between(756, 757)!, sections: -1 }
+}
+
+@test
+fn the_mapping_data_has_this_steps_tables() ! Error {
+    let s = new_store()
+    // music_disc_otherside (1027) is new in 1.18; music_disc_pigstep is 1028 in 1.18 and 1027
+    // in 1.17.1 (registry reports).
+    assert((try s.down.item(1028)) == 1027 and (try s.up.item(1027)) == 1028 and (try s.down.item(1026)) == 1026)
+    // block (2 in 1.18) is 4 in 1.17.1; dust 14 is 15.
+    assert((try s.down.particle(2)) == 4 and (try s.down.particle(14)) == 15)
+    // item.bundle.drop_contents (159 in 1.18) is new; 1.18's 162 is 1.17.1's 159.
+    assert((try s.down.sound(162)) == 159 and (try s.up.sound(try s.down.sound(159))) != 159)
+}

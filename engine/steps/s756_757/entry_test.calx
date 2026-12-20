@@ -1,0 +1,408 @@
+/// Step s756_757 tested through the engine: its table, and its handlers on bytes in the form the
+/// 1.18 server sends them and the 1.17.1 client expects (`docs/steps/notes/s756_757.md`).
+module steps.s756_757.entry_test
+
+import gen.packets.{packet_names}
+import nbt.tag.{Form, write}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import std.nbt.{Tag}
+import step.{Step, expect_complete}
+import steps.s756_757.entry.{step}
+import wire.{MAX_STRING, Writer, from_hex, to_hex}
+
+@test
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
+}
+
+fn only_this_step(lo: i32, hi: i32) -> Step? {
+    if lo == 756 and hi == 757 {
+        return some(step())
+    }
+    return none
+}
+
+fn translator(state: State) -> Translator {
+    var atlas = Atlas.new([756, 757], packet_names, only_this_step)
+    var t = match Translator.new(mut atlas, 756, 757, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(state)
+    return t
+}
+
+fn id_of(protocol: i32, state: State, bound: Bound, name: str) -> i32 {
+    for (i, n) in packet_names(protocol, state, bound).enumerate() {
+        if n == name {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no {name}")
+}
+
+// Sends the server's packet `name` and returns what the client gets, as "id:hex" per packet.
+fn down(t: mut Translator, name: str, body: own Writer) -> List<String> {
+    let hex = to_hex(body.into_bytes())
+    var out = Output.new()
+    match t.clientbound(id_of(757, State.Play, Bound.Clientbound, name), from_hex(hex.copy()), mut out) {
+        Routed.Forward(id) => return ["{id}:{hex}"],
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var sent = List<String>()
+    for p in out.to_client {
+        sent.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return sent
+}
+
+// Sends the client's packet `name`; returns what the server gets.
+fn up(t: mut Translator, name: str, body: own Writer) -> List<String> {
+    let hex = to_hex(body.into_bytes())
+    var out = Output.new()
+    match t.serverbound(id_of(756, State.Play, Bound.Serverbound, name), from_hex(hex.copy()), mut out) {
+        Routed.Forward(id) => return ["{id}:{hex}"],
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var sent = List<String>()
+    for p in out.to_server {
+        sent.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return sent
+}
+
+// The client's packet `name` with `body`, as `down` gives it.
+fn cb(name: str, body: own Writer) -> String {
+    return "{id_of(756, State.Play, Bound.Clientbound, name)}:{to_hex(body.into_bytes())}"
+}
+
+// The server's packet `name` with `body`, as `up` gives it.
+fn sb(name: str, body: own Writer) -> String {
+    return "{id_of(757, State.Play, Bound.Serverbound, name)}:{to_hex(body.into_bytes())}"
+}
+
+fn s(text: str) -> String {
+    return String(text)
+}
+
+fn compound(pairs: own List<(String, Tag)>) -> Tag {
+    var m = LinkedMap<String, Tag>()
+    for (k, v) in pairs {
+        m.insert(k.copy(), v.copy())
+    }
+    return Tag.Compound(m)
+}
+
+fn entry(name: str, id: i32, element: own Tag) -> Tag {
+    return compound([(s("name"), Tag.String(s(name))), (s("id"), Tag.Int(id)), (s("element"), element)])
+}
+
+fn registry(name: str, entries: own List<Tag>) -> Tag {
+    return compound([(s("type"), Tag.String(s(name))), (s("value"), Tag.List(entries))])
+}
+
+fn nbt(w: mut Writer, tag: own Tag) {
+    write(mut w, Form.Named, some(tag))
+}
+
+fn overworld() -> Tag {
+    return compound([(s("height"), Tag.Int(384)), (s("min_y"), Tag.Int(-64)), (s("logical_height"), Tag.Int(384))])
+}
+
+fn music(sound: str) -> Tag {
+    return compound([(s("sound"), Tag.String(s(sound))), (s("min_delay"), Tag.Int(12000))])
+}
+
+// A 1.18 codec: the overworld; plains (with music 1.17.1 has) and stony peaks (category
+// `mountain`, music 1.17.1 lacks).
+fn codec_118() -> Tag {
+    let plains = compound([(s("category"), Tag.String(s("plains"))), (s("effects"), compound([(s("sky_color"), Tag.Int(1)), (s("music"), music("minecraft:music.game"))]))])
+    let peaks = compound([(s("category"), Tag.String(s("mountain"))), (s("effects"), compound([(s("sky_color"), Tag.Int(2)), (s("music"), music("minecraft:music.overworld.stony_peaks"))]))])
+    return compound([(s("minecraft:dimension_type"), registry("minecraft:dimension_type", [entry("minecraft:overworld", 0, overworld())])), (s("minecraft:worldgen/biome"), registry("minecraft:worldgen/biome", [entry("minecraft:plains", 1, plains), entry("minecraft:stony_peaks", 2, peaks)]))])
+}
+
+fn codec_1171() -> Tag {
+    let plains = compound([(s("category"), Tag.String(s("plains"))), (s("effects"), compound([(s("sky_color"), Tag.Int(1)), (s("music"), music("minecraft:music.game"))])), (s("depth"), Tag.Float(0.125)), (s("scale"), Tag.Float(0.05))])
+    let peaks = compound([(s("category"), Tag.String(s("extreme_hills"))), (s("effects"), compound([(s("sky_color"), Tag.Int(2))])), (s("depth"), Tag.Float(0.125)), (s("scale"), Tag.Float(0.05))])
+    return compound([(s("minecraft:dimension_type"), registry("minecraft:dimension_type", [entry("minecraft:overworld", 0, overworld())])), (s("minecraft:worldgen/biome"), registry("minecraft:worldgen/biome", [entry("minecraft:plains", 1, plains), entry("minecraft:stony_peaks", 2, peaks)]))])
+}
+
+// Entity 7, not hardcore, survival, no previous mode, one world.
+fn login_head(w: mut Writer) {
+    w.raw(from_hex("000000070000ff"))
+    w.varint(1)
+    w.string(s("minecraft:overworld"), MAX_STRING)
+}
+
+// World name, seed, 20 players, view 10, then (1.18) simulation 8, then four flags.
+fn login_tail(w: mut Writer, simulation: bool) {
+    w.string(s("minecraft:overworld"), MAX_STRING)
+    w.raw(from_hex("0102030405060708"))
+    w.varint(20)
+    w.varint(10)
+    if simulation {
+        w.varint(8)
+    }
+    w.raw(from_hex("00010000"))
+}
+
+// Logs in with `codec_118` and checks what the client gets.
+fn logged_in() -> Translator {
+    var t = translator(State.Play)
+    var w = Writer.new()
+    login_head(mut w)
+    nbt(mut w, codec_118())
+    nbt(mut w, overworld())
+    login_tail(mut w, true)
+    var want = Writer.new()
+    login_head(mut want)
+    nbt(mut want, codec_1171())
+    nbt(mut want, overworld())
+    login_tail(mut want, false)
+    let got = down(mut t, "login", w)
+    assert(got == [cb("login", want)], "{got}")
+    return t
+}
+
+@test
+fn login_keeps_the_height_and_gets_the_1_17_1_biome_fields() {
+    _ = logged_in()
+}
+
+@test
+fn the_simulation_distance_goes() {
+    var t = logged_in()
+    var w = Writer.new()
+    w.varint(8)
+    assert(down(mut t, "simulation_distance", w).len() == 0usize)
+}
+
+// A single-valued paletted container of `id`.
+fn single(w: mut Writer, id: i32) {
+    w.u8(0u8)
+    w.varint(id)
+    w.varint(0)
+}
+
+@test
+fn a_chunk_is_its_light_then_its_sections_biomes_and_block_entities() {
+    var t = logged_in()
+    // Chunk 1, -1: section 0 (Y -64 to -49) all stone (state 1) and plains, the other 23 air
+    // and stony peaks; a sign at 2 -60 3 in the chunk, a chest at 0 0 0 with no data.
+    var w = Writer.new()
+    w.i32(1)
+    w.i32(-1)
+    nbt(mut w, compound([]))
+    var data = Writer.new()
+    data.i16(4096i16)
+    single(mut data, 1)
+    single(mut data, 1)
+    for _ in 1..24 {
+        data.i16(0i16)
+        single(mut data, 0)
+        single(mut data, 2)
+    }
+    let bytes = data.into_bytes()
+    w.varint(i32.wrap(bytes.len()))
+    w.raw(bytes)
+    w.varint(2)
+    w.u8(0x23u8)
+    w.i16(-60i16)
+    w.varint(7)
+    nbt(mut w, compound([(s("Text1"), Tag.String(s("a")))]))
+    w.u8(0u8)
+    w.i16(0i16)
+    w.varint(1)
+    w.u8(0u8)
+    // Light: trusted edges, a sky mask of section -80 (bit 0), the other masks and the arrays
+    // empty (the step copies them).
+    let light = "0101000000000000000100000000000000"
+    w.raw(from_hex(light))
+
+    var want_light = Writer.new()
+    want_light.varint(1)
+    want_light.varint(-1)
+    want_light.raw(from_hex(light))
+    var want = Writer.new()
+    want.i32(1)
+    want.i32(-1)
+    want.varint(1)
+    want.i64(1i64)
+    nbt(mut want, compound([]))
+    want.varint(1536)
+    for i in 0..1536 {
+        want.varint(if i < 64 { 1 } else { 2 })
+    }
+    var section = Writer.new()
+    section.i16(4096i16)
+    section.u8(4u8)
+    section.varint(1)
+    section.varint(1)
+    section.varint(256)
+    for _ in 0..256 {
+        section.i64(0i64)
+    }
+    let sections = section.into_bytes()
+    want.varint(i32.wrap(sections.len()))
+    want.raw(sections)
+    want.varint(2)
+    nbt(mut want, compound([(s("id"), Tag.String(s("minecraft:sign"))), (s("x"), Tag.Int(18)), (s("y"), Tag.Int(-60)), (s("z"), Tag.Int(-13)), (s("Text1"), Tag.String(s("a")))]))
+    nbt(mut want, compound([(s("id"), Tag.String(s("minecraft:chest"))), (s("x"), Tag.Int(16)), (s("y"), Tag.Int(0)), (s("z"), Tag.Int(-16))]))
+    let got = down(mut t, "map_chunk", w)
+    assert(got == [cb("update_light", want_light), cb("map_chunk", want)], "{got}")
+}
+
+@test
+fn a_chunk_before_the_login_is_refused() {
+    var t = translator(State.Play)
+    var w = Writer.new()
+    w.i32(0)
+    w.i32(0)
+    nbt(mut w, compound([]))
+    w.varint(0)
+    var out = Output.new()
+    _ = t.clientbound(id_of(757, State.Play, Bound.Clientbound, "map_chunk"), w.into_bytes(), mut out)
+    assert(out.to_client.len() == 0usize and out.problems.len() == 1usize)
+}
+
+@test
+fn block_entity_data_gets_its_action_or_goes() {
+    var t = logged_in()
+    var w = Writer.new()
+    w.i64(5i64)
+    // A sign (type 7) is action 9.
+    w.varint(7)
+    nbt(mut w, compound([(s("Text1"), Tag.String(s("a")))]))
+    var want = Writer.new()
+    want.i64(5i64)
+    want.u8(9u8)
+    nbt(mut want, compound([(s("Text1"), Tag.String(s("a")))]))
+    let got = down(mut t, "tile_entity_data", w)
+    assert(got == [cb("tile_entity_data", want)], "{got}")
+    // A chest (type 1) has no action.
+    var chest = Writer.new()
+    chest.i64(5i64)
+    chest.varint(1)
+    nbt(mut chest, compound([]))
+    assert(down(mut t, "tile_entity_data", chest).len() == 0usize)
+}
+
+// `world_particles` of type `id`, with `data` after the fixed fields.
+fn particles(id: i32, data: str) -> Writer {
+    var w = Writer.new()
+    w.i32(id)
+    w.u8(1u8)
+    for _ in 0..3 {
+        w.f64(1.5)
+    }
+    for _ in 0..4 {
+        w.f32(0.25)
+    }
+    w.i32(3)
+    w.raw(from_hex(data))
+    return w
+}
+
+@test
+fn particles_get_1_17_1_types() {
+    var t = logged_in()
+    // block_marker (3) of a light block (state 7760) is `light` (3), without data; of anything
+    // else `barrier` (2).
+    var got = down(mut t, "world_particles", particles(3, "d03c"))
+    assert(got == [cb("world_particles", particles(3, ""))], "{got}")
+    got = down(mut t, "world_particles", particles(3, "01"))
+    assert(got == [cb("world_particles", particles(2, ""))], "{got}")
+    // dust (14) is 15; block (2) of stone is 4.
+    got = down(mut t, "world_particles", particles(14, "3f8000003f8000003f8000003f800000"))
+    assert(got == [cb("world_particles", particles(15, "3f8000003f8000003f8000003f800000"))], "{got}")
+    got = down(mut t, "world_particles", particles(2, "01"))
+    assert(got == [cb("world_particles", particles(4, "01"))], "{got}")
+}
+
+// A `tags` body: blocks with one tag, items with one tag.
+fn tags(block_tag: str, items: List<i32>) -> Writer {
+    var w = Writer.new()
+    w.varint(2)
+    w.string(s("minecraft:block"), MAX_STRING)
+    w.varint(1)
+    w.string(s(block_tag), MAX_STRING)
+    w.varint(2)
+    w.varint(1)
+    w.varint(2)
+    w.string(s("minecraft:item"), MAX_STRING)
+    w.varint(1)
+    w.string(s("minecraft:music_discs"), MAX_STRING)
+    w.varint(i32.wrap(items.len()))
+    for i in items {
+        w.varint(i)
+    }
+    return w
+}
+
+@test
+fn tags_get_the_old_block_tag_name_and_1_17_1_items() {
+    var t = logged_in()
+    // music_disc_otherside (1027) is new in 1.18; pigstep is 1028, 1.17.1's 1027.
+    let got = down(mut t, "tags", tags("minecraft:lava_pool_stone_cannot_replace", [1027, 1028]))
+    assert(got == [cb("tags", tags("minecraft:lava_pool_stone_replaceables", [1027]))], "{got}")
+}
+
+@test
+fn stacks_get_1_17_1_items() {
+    var t = logged_in()
+    var w = Writer.new()
+    w.raw(from_hex("000500240184080100"))
+    var want = Writer.new()
+    want.raw(from_hex("000500240183080100"))
+    let got = down(mut t, "set_slot", w)
+    assert(got == [cb("set_slot", want)], "{got}")
+}
+
+@test
+fn sounds_get_1_17_1_ids() {
+    var t = logged_in()
+    // 1.18's 162 is 1.17.1's 159 (registry reports).
+    var w = Writer.new()
+    w.varint(162)
+    w.raw(from_hex("000000000100000002000000033f8000003f800000"))
+    var want = Writer.new()
+    want.varint(159)
+    want.raw(from_hex("000000000100000002000000033f8000003f800000"))
+    let got = down(mut t, "sound_effect", w)
+    assert(got == [cb("sound_effect", want)], "{got}")
+}
+
+@test
+fn settings_get_the_server_listing_flag() {
+    var t = logged_in()
+    var w = Writer.new()
+    w.string(s("en_us"), 16)
+    w.raw(from_hex("0a00017f0100"))
+    var want = Writer.new()
+    want.string(s("en_us"), 16)
+    want.raw(from_hex("0a00017f010001"))
+    let got = up(mut t, "settings", w)
+    assert(got == [sb("settings", want)], "{got}")
+}
+
+@test
+fn clicks_get_1_18_items() {
+    var t = logged_in()
+    // Window 1, state 2, slot 3, button 0, mode 0; one changed slot holding pigstep (1.17.1's
+    // 1027, 1.18's 1028); an empty cursor.
+    var w = Writer.new()
+    w.raw(from_hex("0102000300000100030183080100"))
+    w.u8(0u8)
+    var want = Writer.new()
+    want.raw(from_hex("0102000300000100030184080100"))
+    want.u8(0u8)
+    let got = up(mut t, "window_click", w)
+    assert(got == [sb("window_click", want)], "{got}")
+}
