@@ -187,8 +187,7 @@ fn every_era_finds_the_packets_it_uses() {
             assert((id_of(p, k) >= 0) == (p >= 766), "protocol {p}")
         }
     }
-    // Every protocol with tables but 1.14.2 (485), which has no packet names.
-    assert(eras == protocols().len() - 1 and protocols()[0] == 47, "{eras} eras")
+    assert(eras == protocols().len() and protocols()[0] == 47, "{eras} eras")
 }
 
 @test
@@ -211,10 +210,12 @@ fn the_legacy_login_ids_match_minecraft_data() {
 }
 
 @test
-fn a_protocol_without_tables_has_no_ids() {
-    // The engine has no packet names for 1.14.2 (485).
-    assert(packet_names(485, State.Login, Bound.Serverbound).is_empty())
-    for k in [Known.Hello, Known.LoginDisconnect, Known.ConfigDisconnect, Known.PlayDisconnect] {
-        assert(id_of(485, k) == -1)
+fn an_unknown_protocol_has_no_ids() {
+    // 46 is below the oldest protocol, and 780 above the newest.
+    for p in [46, 780] {
+        assert(packet_names(p, State.Login, Bound.Serverbound).is_empty())
+        for k in [Known.Hello, Known.LoginDisconnect, Known.ConfigDisconnect, Known.PlayDisconnect] {
+            assert(id_of(p, k) == -1)
+        }
     }
 }

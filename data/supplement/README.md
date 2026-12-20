@@ -10,6 +10,7 @@ the test harness, minecraft-protocol itself) can read these too.
 | `pc/26.3` | 777 | `pc/26.2` | `33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c` | 2026-09-15 |
 | `pc/26.4` | 778 | `pc/26.3` | `61082a6d523bb729ae1e775a0c3c74bdee576c27` | 2026-12-08 |
 | `pc/26.4.1` | 779 | `pc/26.4` | `20079a472e74225dc17f924ae69eb7710b372f58` | 2026-12-17 |
+| `pc/1.14.2` | 485 | a copy of minecraft-data's `pc/1.14.1` ([below](#pc1142-a-copy-not-a-build)) | `808be3869e2ca6b62378f9f4b33c946621620019` | 2019-05-27 |
 
 The baseline is minecraft-data's `pc/26.1` (protocol 775, server jar
 `3872a7f07a1a595e651aef8b058dfc2bb3772f46`). minecraft-data's `common/protocolVersions.json`
@@ -33,6 +34,86 @@ lists every packet in ID order with the name `protocol.json` uses and Mojang's r
 ```json
 { "play": { "toServer": [ { "id": "0x00", "name": "teleport_confirm", "registryName": "minecraft:accept_teleportation" } ] } }
 ```
+
+## pc/1.14.2: a copy, not a build
+
+minecraft-data has folders for 1.14 (477), 1.14.1 (480), 1.14.3 (490) and 1.14.4 (498) but none
+for 1.14.2 (485; `dataPaths.json` has `"1.14.2": null`). This folder holds two files only,
+`protocol.json` and `version.json`:
+
+- `protocol.json` is a byte-for-byte copy of minecraft-data's `pc/1.14.1/protocol.json`.
+- `version.json` is `{"version": 485, "minecraftVersion": "1.14.2", ..., "derivedFrom": "1.14.1"}`.
+
+`node tools/supplement/derive.mjs` writes both from `tools/supplement/derived.json`. The
+generator (`tools/datagen`) reads the folder like any other, fails if `protocol.json` no longer
+equals the named version's in minecraft-data, and prints a note into the step files saying so.
+The registry files (blocks, items, sounds, ...) are not copied: nothing in this repository reads
+them for 485 (minecraft-data has none for 1.14.1's sounds or 1.14.3's either, and the registries
+are identical, see below).
+
+**What 485 is: 1.14.1's packets, exactly.** 1.14.2 is a bug-fix release; the one packet change
+of the 1.14 line between 1.14.1 and 1.14.4 that is not in 1.14.1 comes in 1.14.3 (protocol 490).
+
+Evidence, all from Mojang's server jars (1.14.1 `ed76d597...`, 1.14.2 `808be386...`, 1.14.3
+`d0d0fe2b...`, 1.14.4 `3dc3d84a...`, SHA-1 checked against the version manifest):
+
+1. **minecraft-data.** 1.14 and 1.14.1 `protocol.json` are identical. 1.14.1 and 1.14.3 differ in
+   one place: `packet_trade_list` gains `canRestock: bool` after `isRegularVillager`. 1.14.3 to 1.14.4
+   adds `demand` (i32) to the trade and the packet `acknowledge_player_digging`.
+2. **The jar names itself.** Its `version.json` says `protocol_version` 485, `world_version` 1963,
+   name "1.14.2" (1.14.1: 480 and 1957; 1.14.3: 490 and 1968).
+3. **The data generator's reports** (`--reports --server`): `registries.json`, `blocks.json` and
+   `commands.json` of 1.14.1 and 1.14.2 are byte-identical (795 sounds, 877 items, 676 blocks, 102
+   entity types, 58 particles, 37 enchantments, ...). So every registry-keyed ID in a packet is
+   the same. 1.14.3 differs from 1.14.2 in `recipe_serializer`, `memory_module_type`,
+   `sensor_type` and the command tree (the `disableRaids` gamerule).
+4. **The classes.** The obfuscated names are stable between 1.14.1 and 1.14.2, so their javap text
+   can be compared (`java/ClassText.java` with the `<root>` prefix, then `classdiff.mjs`): 3,328
+   classes identical, 144 changed, 1 added. The packet buffer class (`jc`, which extends netty's
+   `ByteBuf`) is referenced by 223 classes and none is among the changed. The changed ones read as
+   gameplay fixes: villager and point-of-interest behaviour, chunk loading and lighting tickets,
+   NBT text resolution depth, block entity saving, item tag contents (content only, same layout),
+   a movement check, the version constants. Names are scrambled again in 1.14.3, so 1.14.2 to
+   1.14.3 cannot be compared this way.
+5. **A live capture from a vanilla 1.14.2 server** (`tools/supplement/check/capture114.mjs`, Java 25,
+   offline, flat world, a raw client announcing 485 and writing with 480's tables): the server
+   accepted protocol 485 and answered with `compress` and `success` (the UUID as text, as in 480).
+   2 login frames and 2,946 clientbound play frames, and 26 serverbound packets, all accepted (chat
+   echoed back, `use_entity` opened the villager and wandering trader windows). Parsed with
+   `validate.js` against each version's tables:
+
+   | Tables | Clientbound play | Fails |
+   |---|---|---|
+   | 1.14 (477) | 2,946 of 2,946 | none |
+   | **1.14.1 (480)** | **2,946 of 2,946** | none |
+   | 1.14.3 (490) | 2,944 of 2,946 | the 2 `trade_list` |
+   | 1.14.4 (498) | 2,944 of 2,946 | the 2 `trade_list` |
+
+   Login and the 26 serverbound packets parse with 480's tables too. Controls: a 1.14.1 jar's capture
+   (2,741 frames) passes with 1.14.1's tables and fails exactly its `trade_list` frames with 1.14.3's;
+   a 1.14.3 jar's capture (2,452 frames) passes with 1.14.3's and fails only `trade_list` with
+   1.14.1's. So the capture tells these versions apart where they differ.
+
+**What is not confirmed.** The capture is a sample: 62 of the 92 clientbound play packets and 17 of
+the 46 serverbound ones. Not seen clientbound: `spawn_entity_weather`, `named_entity_spawn`,
+`animation`, `statistics`, `block_break_animation`, `block_action`, `close_window`,
+`craft_progress_bar`, `set_cooldown`, `kick_disconnect`, `explosion`, `open_horse_window`, `entity`,
+`vehicle_move`, `open_book`, `open_sign_entity`, `craft_recipe_response`, `face_player`,
+`resource_pack_send`, `respawn`, `select_advancement_tab`, `camera`, `update_view_distance`,
+`attach_entity`, `entity_equipment`, `set_passengers`, `entity_sound_effect`, `stop_sound`,
+`playerlist_header`, `nbt_query_response`. Not seen serverbound: `set_difficulty`,
+`client_command`, `transaction`, `enchant_item`, `edit_book`, `query_entity_nbt`,
+`lock_difficulty`, `position`, `look`, `flying`, `vehicle_move`, `steer_boat`, `pick_item`,
+`craft_recipe_request`, `abilities`, `steer_vehicle`, `crafting_book_data`, `name_item`,
+`resource_pack_receive`, `advancement_tab`, `set_beacon_effect`, `update_command_block`,
+`update_command_block_minecart`, `update_jigsaw_block`, `update_structure_block`, `update_sign`,
+`spectate`, `block_place`, `use_item`. For these the evidence is the class comparison (item 4)
+and the identical IDs (item 3), not bytes. Also not covered: entity metadata indexes that are
+not in any packet class (nothing found), and the sound registry names, which minecraft-data has
+for neither 1.14.1 nor 1.14.3 (the vanilla reports for 1.14.1 and 1.14.2 are identical).
+
+No real 1.14.2 *client* was used: there is no client library for it. `login-probe` uses
+minecraft-protocol's 1.14.1 client announcing 485.
 
 ## Where each part comes from
 

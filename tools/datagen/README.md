@@ -44,6 +44,12 @@ For each protocol in ARCHITECTURE.md's list, `protocolVersions.json` (the supple
 minecraft-data's) gives the game versions that speak it, newest first. The first of those that has
 a `protocol.json`, in the supplement or through minecraft-data's `dataPaths.json`, is used. A
 protocol with no data is reported and skipped: its tables are empty and its steps say "no data".
+Every release protocol has data today.
+
+A supplement folder whose `version.json` has `derivedFrom` is a copy of that version's
+`protocol.json` in minecraft-data (1.14.2, which minecraft-data lacks, is 1.14.1's:
+data/supplement/README.md). The generator compares the copy with the original on every run and
+stops if they differ, and the step files say the data is a copy.
 
 Everything else worth knowing is printed at the end of a run and written into the notes of the
 step files it concerns: data borrowed from a pre-release, a data folder shared by several

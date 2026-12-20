@@ -19,11 +19,18 @@ import { onCleanup, startProcess } from './proc.js'
 import { cacheRoot } from './paths.js'
 import { proxyCommand, proxyConfig } from './e2e.js'
 import { startSessionServer } from './session-server.js'
-import { gameVersionOf, toProtocol } from './versions.js'
+import { clientLibrary, gameVersionOf, toProtocol } from './versions.js'
 
-/** The server list ping at `version`: the protocol and version name the answer gives. */
-export async function pingAt ({ port, version, timeoutMs = 10000 }) {
-  const res = await mc.ping({ host: '127.0.0.1', port, version, closeTimeout: timeoutMs })
+/**
+ * The server list ping at `version`: the protocol and version name the answer gives. `announce`
+ * is the protocol number to put in the handshake when it isn't `version`'s own (`clientLibrary`).
+ */
+export async function pingAt ({ port, version, announce = null, timeoutMs = 10000 }) {
+  const options = { host: '127.0.0.1', port, version, closeTimeout: timeoutMs }
+  const pending = mc.ping(options)
+  // minecraft-protocol sets the protocol from the version at once, and writes it on connect.
+  if (announce !== null) options.protocolVersion = announce
+  const res = await pending
   return { protocol: res?.version?.protocol ?? null, name: res?.version?.name ?? null, latency: res?.latency ?? null }
 }
 
@@ -38,10 +45,12 @@ function madeUpProfileKeys () {
  * encryption, `success`, the state the client ends in, and a kick if there was one. It waits
  * `settleMs` after the login ends to see whether the connection stays up.
  */
-export function loginAt ({ port, version, username = 'RefractBot', timeoutMs = 15000, settleMs = 1500, signedKey = false }) {
+export function loginAt ({ port, version, announce = null, username = 'RefractBot', timeoutMs = 15000, settleMs = 1500, signedKey = false }) {
   return new Promise((resolve) => {
     const result = { compress: null, encryptionRequested: false, encrypted: false, signedResponse: false, success: null, states: [], kicked: null, error: null, ended: false }
-    const client = mc.createClient({ host: '127.0.0.1', port, version, username, auth: 'offline', hideErrors: true })
+    const options = { host: '127.0.0.1', port, version, username, auth: 'offline', hideErrors: true }
+    const client = mc.createClient(options)
+    if (announce !== null) options.protocolVersion = announce
     if (signedKey) {
       client.profileKeys = madeUpProfileKeys()
       result.signedResponse = true
@@ -114,13 +123,14 @@ export async function runLoginProbe (opts) {
     for (const c of opts.clients) {
       const protocol = toProtocol(c)
       const version = gameVersionOf(protocol)
-      const entry = { client: c, protocol, version, ping: null, login: null }
+      const lib = clientLibrary(protocol)
+      const entry = { client: c, protocol, version, library: lib.derived ? `${lib.version} announcing ${protocol}` : lib.version, ping: null, login: null }
       try {
-        entry.ping = await pingAt({ port: ports.proxy, version })
+        entry.ping = await pingAt({ port: ports.proxy, version: lib.version, announce: lib.derived ? lib.announce : null })
       } catch (e) {
         entry.ping = { error: e.message }
       }
-      entry.login = await loginAt({ port: ports.proxy, version, signedKey: Boolean(opts.signedKey) && (protocol === 759 || protocol === 760) })
+      entry.login = await loginAt({ port: ports.proxy, version: lib.version, announce: lib.derived ? lib.announce : null, signedKey: Boolean(opts.signedKey) && (protocol === 759 || protocol === 760) })
       log(`${version} (${protocol}): ping ${JSON.stringify(entry.ping)}; login ${JSON.stringify(entry.login)}`)
       report.clients.push(entry)
     }

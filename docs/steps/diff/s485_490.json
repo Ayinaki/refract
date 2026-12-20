@@ -3,8 +3,13 @@
   "lo": {
     "protocol": 485,
     "game_version": "1.14.2",
-    "origin": null,
-    "notes": []
+    "origin": "supplement",
+    "folder": "1.14.2",
+    "data_version": "1.14.2",
+    "notes": [
+      "`protocol.json` of `1.14.2` is a copy of `1.14.1`'s, not a file of its own: minecraft-data has no folder for `1.14.2`, and the evidence that the packets are the same is in data/supplement/README.md",
+      "handshaking.toServer: `legacy_server_list_ping` (ID 254) is the pre-Netty ping, not a framed packet; left out"
+    ]
   },
   "hi": {
     "protocol": 490,
@@ -16,5 +21,137 @@
       "handshaking.toServer: `legacy_server_list_ping` (ID 254) is the pre-Netty ping, not a framed packet; left out"
     ]
   },
-  "status": "missing_data"
+  "status": "ok",
+  "sections": [
+    {
+      "state": "Handshake",
+      "bound": "Serverbound",
+      "lo_count": 1,
+      "hi_count": 1,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 1,
+      "moves": []
+    },
+    {
+      "state": "Handshake",
+      "bound": "Clientbound",
+      "lo_count": 0,
+      "hi_count": 0,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 0,
+      "moves": []
+    },
+    {
+      "state": "Status",
+      "bound": "Serverbound",
+      "lo_count": 2,
+      "hi_count": 2,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 2,
+      "moves": []
+    },
+    {
+      "state": "Status",
+      "bound": "Clientbound",
+      "lo_count": 2,
+      "hi_count": 2,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 2,
+      "moves": []
+    },
+    {
+      "state": "Login",
+      "bound": "Serverbound",
+      "lo_count": 3,
+      "hi_count": 3,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 3,
+      "moves": []
+    },
+    {
+      "state": "Login",
+      "bound": "Clientbound",
+      "lo_count": 5,
+      "hi_count": 5,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 5,
+      "moves": []
+    },
+    {
+      "state": "Play",
+      "bound": "Serverbound",
+      "lo_count": 46,
+      "hi_count": 46,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [],
+      "unchanged": 46,
+      "moves": []
+    },
+    {
+      "state": "Play",
+      "bound": "Clientbound",
+      "lo_count": 92,
+      "hi_count": 92,
+      "added": [],
+      "removed": [],
+      "renames": [],
+      "id_changes": [],
+      "changed": [
+        {
+          "name": "trade_list",
+          "lo_id": 39,
+          "hi_id": 39,
+          "kind": "fields",
+          "via": [],
+          "diff": [
+            " windowId: varint",
+            " trades: array[u8]",
+            " trades[].inputItem1: slot",
+            " trades[].outputItem: slot",
+            " trades[].inputItem2: option of slot",
+            " trades[].tradeDisabled: bool",
+            " trades[].nbTradeUses: i32",
+            " trades[].maximumNbTradeUses: i32",
+            " trades[].xp: i32",
+            " trades[].specialPrice: i32",
+            " trades[].priceMultiplier: f32",
+            " villagerLevel: varint",
+            " experience: varint",
+            " isRegularVillager: bool",
+            "+canRestock: bool"
+          ]
+        }
+      ],
+      "unchanged": 91,
+      "moves": []
+    }
+  ],
+  "types": []
 }

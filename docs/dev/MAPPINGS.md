@@ -159,7 +159,9 @@ another protocol's list and the lists differ, the rule files say so:
   without the piglin brute), 1.19.4 (1.19.2's, without 1.19.3's camel) and 1.20.5 (1.20.4's,
   without the armadillo).
 - `borrow` stands in where a version has no data: 1.9.1 (108) from 1.9.2 (109); 1.14.2 (485) from
-  1.14.3 (490), as 1.14.1 and 1.14.3 have identical lists in every registry; 1.16 to 1.16.3's
+  1.14.3 (490), as 1.14.1 and 1.14.3 have identical lists in every registry (a vanilla 1.14.2 jar's
+  registries are 1.14.1's byte for byte, data/supplement/README.md: they differ from 1.14.3's in
+  `recipe_serializer`, `memory_module_type` and `sensor_type`, which no mapping covers); 1.16 to 1.16.3's
   enchantments from 1.16.5, as no 1.16 release changed them.
 - Used as given, unverified: 1.17.1's and 1.18.2's sound lists are 1.17's and 1.18's; 1.11.2,
   1.12.1, 1.12.2, 1.13.1, 1.16.3 and 1.16.5 share most files with the release before. These are

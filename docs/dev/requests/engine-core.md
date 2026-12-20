@@ -23,9 +23,9 @@ Supplement data for 26.2 to 26.4.1 must keep these names, or the table in `trigg
 learn the new ones. `engine/refract.calx` has a test that fails if a protocol from 764 on lacks
 one of them, so a regenerated table that breaks this is caught.
 
-A chain cannot be built through a protocol without packet names. Today that is 485 only:
-`Translator.new` fails with `there are no packet names for protocol 485 (1.14.2)`, so no chain
-crosses 1.14.2 until that data exists.
+A chain cannot be built through a protocol without packet names. Every release protocol has them
+today (485 is a copy of 1.14.1's, `data/supplement/pc/1.14.2`); `Translator.new` fails with
+`there are no packet names for protocol N` for a protocol that has none.
 
 ## For the proxy
 

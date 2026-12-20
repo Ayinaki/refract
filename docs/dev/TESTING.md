@@ -120,8 +120,13 @@ has the version. `node bin/fixtures.js --list` shows where each protocol's data 
 
 Today minecraft-data covers 47 of the 52 release protocols. 108 (1.9.1) is read from
 minecraft-data's `1.9.1-pre2` folder, which carries protocol 108. 776 (26.2), 777 (26.3),
-778 (26.4) and 779 (26.4.1) are read from `data/supplement/pc`. **485 (1.14.2) has no data**, so
-`validate` refuses that version, with a message saying so.
+778 (26.4) and 779 (26.4.1) are read from `data/supplement/pc`. So is 485 (1.14.2), whose folder
+is a copy of 1.14.1's `protocol.json` (`version.json` says `derivedFrom`, and
+data/supplement/README.md has the evidence). Every release protocol has data.
+
+`login-probe` and other tools that need a minecraft-protocol *client* for 485 use
+`clientLibrary(485)` from `lib/versions.js`: the 1.14.1 client announcing protocol 485. There is no
+real 1.14.2 client library, and a report says "1.14.1 announcing 485".
 
 **What it proves:** that a packet has exactly the layout minecraft-data gives for that packet
 name, version, state and bound. It doesn't prove that field values make sense: an out-of-range
@@ -172,7 +177,7 @@ of its packets passes `validate`.
 protodef type and makes a value: small numbers, short strings, arrays of 0 to 3 elements, a
 switch's discriminator chosen from the switch's own cases, counts set from the arrays they count.
 The value is serialized with the same codecs `validate` uses and parsed back; only a packet that
-parses back completely is kept. All 7,916 packet types across the 49 protocols with data
+parses back completely is kept. All packet types of every protocol with data
 synthesize this way. The generator is deterministic: the same `--seed` gives the same bytes on
 any machine. Synthesized packets are **structurally valid and semantically random**: IDs need not
 name real blocks, a chat string need not be valid JSON. They test a translator's handling of
@@ -493,8 +498,12 @@ but it runs Calcite's own scenarios, not this one.
 ## What can't be tested automatically
 
 - **Clients 26.2 to 26.4.1** end to end: no client library speaks them. Their packets can be
-  schema-checked and synthesized from `data/supplement/pc`. 485 (1.14.2) can't be tested
-  anywhere: it has neither a client library nor schema data.
+  schema-checked and synthesized from `data/supplement/pc`.
+- **Clients of 1.14.2** (485): no client library speaks it. `login-probe` runs the 1.14.1 client
+  announcing 485, which shows the proxy's ping and login at 485 but is not a 1.14.2 client. Its
+  packets are 1.14.1's (data/supplement/README.md), which is schema-checked and was captured from a
+  vanilla 1.14.2 server, but only 62 of 92 clientbound and 17 of 46 serverbound play packets were
+  seen.
 - **Online mode against Mojang.** Bots log in offline. `login-probe --online` runs the proxy's
   encryption and session check with a real client against a local session server, but no client
   with a Mojang account has logged in through the proxy, so Mojang's own answer is untested.

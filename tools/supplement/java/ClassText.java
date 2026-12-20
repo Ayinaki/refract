@@ -17,6 +17,9 @@ import java.util.zip.ZipFile;
  * supplement cache and is never committed.
  *
  *     java ClassText.java <jar> <out-dir> [package-prefix]
+ *
+ * The prefix `<root>` takes only the classes at the top of the jar, which is where an obfuscated
+ * jar before 1.14.4's has the game (check/jars114.mjs).
  */
 public final class ClassText {
     public static void main(String[] args) throws IOException {
@@ -28,7 +31,7 @@ public final class ClassText {
         try (ZipFile zip = new ZipFile(jar.toFile())) {
             zip.stream().forEach(e -> {
                 String n = e.getName();
-                if (n.endsWith(".class") && n.startsWith(prefix)) {
+                if (n.endsWith(".class") && (prefix.equals("<root>") ? !n.contains("/") : n.startsWith(prefix))) {
                     names.add(n.substring(0, n.length() - 6));
                 }
             });

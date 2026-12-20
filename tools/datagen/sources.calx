@@ -97,6 +97,41 @@ fn folder_protocol(dir: String) -> i64? {
     return j.get("version")?.as_i64()
 }
 
+/// The game version a supplement folder says its `protocol.json` is a copy of, if it says so:
+/// `derivedFrom` in its `version.json` (tools/supplement/derive.mjs writes it).
+fn derived_from(dir: String) -> String? {
+    let ok(j) = read_json("{dir}/version.json") else return none
+    let from = (j.get("derivedFrom")?.as_str()) ?? String()
+    if from.is_empty() {
+        return none
+    }
+    return some(from)
+}
+
+/// Whether two `protocol.json` texts are the same file, whatever line endings the checkout gave them.
+fn same_text(a: String, b: String) -> bool {
+    return a.replace("\r", "") == b.replace("\r", "")
+}
+
+/// What the step files say about a folder whose `protocol.json` is another version's.
+fn derived_note(name: String, from: String) -> String {
+    return "`protocol.json` of `{name}` is a copy of `{from}`'s, not a file of its own: minecraft-data has no folder for `{name}`, and the evidence that the packets are the same is in data/supplement/README.md"
+}
+
+/// Fails unless the supplement's `protocol.json` is still the one it was derived from, so that a
+/// derived folder can't drift from its source (or from minecraft-data's, when that is updated).
+fn check_derived(data: String, pc: Json, dir: String, name: String, from: String) ! Error {
+    let rel = ((pc.get(from.copy()) ?? Json.Null).get("protocol")?.as_str()) ?? String()
+    if rel.is_empty() {
+        fail "{dir} says it is derived from {from}, but `dataPaths.json` has no protocol.json for {from}"
+    }
+    let theirs = try read_text("{data}/{rel}/protocol.json").context("reading {data}/{rel}/protocol.json") ?? String()
+    let ours = try read_text("{dir}/protocol.json").context("reading {dir}/protocol.json") ?? String()
+    if not same_text(ours, theirs) {
+        fail "{dir}/protocol.json is not minecraft-data's {rel}/protocol.json, which `{name}` is derived from; run tools/supplement/derive.mjs again"
+    }
+}
+
 /// For each protocol in `PROTOCOLS`, every game version `protocolVersions.json` (the supplement's,
 /// then minecraft-data's) gives for it, newest first, pre-releases included. Registry files are
 /// looked for in this order.
@@ -206,6 +241,10 @@ pub fn locate(mcdata: String, supplement: String) -> List<Source> ! Error {
                 src.origin = "supplement"
                 src.folder = v.copy()
                 src.file = "{sdir}/protocol.json"
+                if let from = derived_from(sdir) {
+                    try check_derived(data, pc, sdir, v, from)
+                    notes.push(derived_note(v, from))
+                }
                 break
             }
             let entry = pc.get(v.copy()) ?? Json.Null
@@ -284,4 +323,13 @@ fn lists_match() {
     for i in 1usize..PROTOCOLS.len() {
         assert(PROTOCOLS[i - 1] < PROTOCOLS[i])
     }
+}
+
+@test
+fn a_derived_folder_must_match_its_source() {
+    assert(same_text("a: 1\n", "a: 1\r\n"))
+    assert(not same_text("a: 1\n", "a: 2\n"))
+    let note = derived_note("1.14.2", "1.14.1")
+    assert(note.contains("`1.14.2`") and note.contains("`1.14.1`'s"), note)
+    assert(note.contains("data/supplement/README.md"), note)
 }

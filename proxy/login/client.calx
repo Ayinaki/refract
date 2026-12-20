@@ -636,9 +636,9 @@ fn bad_names_and_unexpected_packets_are_kicked() {
     out.clear()
     other.packet(0, [0xFF], keys, mut out)
     assert(out.len() == 1)
-    match ClientLogin.new(485, test_config(false, -1)) {
-        ok(_) => panic("a 1.14.2 login was started"),
-        err(e) => assert(e.contains("1.14.2"), e),
+    match ClientLogin.new(780, test_config(false, -1)) {
+        ok(_) => panic("a login of a protocol Refract doesn't know was started"),
+        err(e) => assert(e.contains("doesn't know"), e),
     }
 }
 

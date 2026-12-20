@@ -1,0 +1,11 @@
+{
+  "versions": [
+    {
+      "version": "1.14.2",
+      "protocol": 485,
+      "majorVersion": "1.14",
+      "from": "1.14.1",
+      "why": "minecraft-data has no folder for 1.14.2. Its server jar differs from 1.14.1's in no packet class, and a capture from it parses completely with 1.14.1's tables (data/supplement/README.md, pc/1.14.2)."
+    }
+  ]
+}

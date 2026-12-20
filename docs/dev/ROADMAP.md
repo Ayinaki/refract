@@ -10,10 +10,10 @@ unit-tested, written untested. Nothing is "supported" until it is verified end t
 | Task | Folder | Status |
 |---|---|---|
 | Engine core: wire, NBT, version, step contract, pipeline, session, `xlate` | `engine/`, `tools/xlate/` | unit-tested (#3). All 51 steps are stubs |
-| Packet tables and structural step diffs | `tools/datagen/`, `engine/gen/`, `docs/steps/diff/` | unit-tested (#1, #18). No data for 485 |
+| Packet tables and structural step diffs | `tools/datagen/`, `engine/gen/`, `docs/steps/diff/` | unit-tested (#1, #18). 485's data is a copy of 1.14.1's, `data/supplement/pc/1.14.2` |
 | Registry tables and mappings | `tools/datagen/`, `engine/mappings/` | unit-tested (#9, #18). Every step to 26.4.1. Sounds for part of the steps only; no menu or block entity types |
 | Version data for 26.2 to 26.4.1 | `data/supplement/pc/` | done (#13, #21). Checked against Mojang's reports and live captures. The 26.4 online-mode login flow has never been captured |
-| Node harness: validator, bots, backend control | `tests/harness/` | unit-tested (#5). Run on Windows only. No schema data for 485 and 776 to 779 |
+| Node harness: validator, bots, backend control | `tests/harness/` | unit-tested (#5). Run on Windows only. 776 to 779's schema data is the supplement's |
 | Calcite upstream proposal and patches | `upstream/` | paused, partly written |
 | Calx field guide | `docs/dev/CALX.md` | done (#15). Every quoted example compiles or fails as shown (`docs/dev/calx-examples/check.sh`) |
 | Step notes, ten eras | `docs/steps/notes/` | 1.20.1 to 26.4.1 written (#14, #20, #23), untested; 1.18.2 to 1.20.1 in progress; the other six paused, partly written |
@@ -26,7 +26,7 @@ unit-tested, written untested. Nothing is "supported" until it is verified end t
 | Item codecs across eras | `engine/types/` | started with `s774_775` (#24): 1.21.11 and 26.1 forms, unit-tested |
 | Chunk codecs across eras | `engine/types/` | started with `s774_775` (#24): 26.1 to 1.21.11 only |
 | Entity metadata and particle codecs across eras | `engine/types/` | started with `s774_775` (#24) |
-| Proxy: transport, login per era, encryption, forwarding | `proxy/` | unit-tested (#7, #18). A scripted 779 bot plays through it, through the engine. mineflayer clients of 1.21.4 to 26.1 play through it (End-to-end matrix). Logins for 47 to 763 (but 485) written: real 1.14.4 to 1.20.1 clients get `success` and are in play while Calcite configures, offline and online, 1.19 and 1.19.2 also with a signed verify token; 47 to 485 are refused before login because no chain crosses 485 (no packet names). 776 and 777 log in, configure and play 10 s with scripted clients. Online mode runs against the harness's local session server, never against Mojang's |
+| Proxy: transport, login per era, encryption, forwarding | `proxy/` | unit-tested (#7, #18). A scripted 779 bot plays through it, through the engine. mineflayer clients of 1.21.4 to 26.1 play through it (End-to-end matrix). Logins for 47 to 763 written: real 1.14.4 to 1.20.1 clients get `success` and are in play while Calcite configures, offline and online, 1.19 and 1.19.2 also with a signed verify token; clients of 47 to 484 and 1.14.2 (485) get as far, with no step below 763 written yet (1.14.2 shown with the 1.14.1 client announcing 485). 776 and 777 log in, configure and play 10 s with scripted clients. Online mode runs against the harness's local session server, never against Mojang's |
 | Plugin: 778 and 779 | `plugin/` | in progress |
 | Continuous integration | `.github/` | done (#11). Calx checks and harness unit tests on Linux and Windows. Generators are not re-run against committed tables; no end-to-end run |
 
@@ -51,9 +51,8 @@ Next, in this order:
 1. The up direction of `s777_778`, and the open points the 26.x steps list under "Not handled
    yet" in their notes (`docs/dev/requests/steps-s775_777.md`, `steps-s777_778.md`,
    `plugin-s778-779.md`).
-2. Data for 1.14.2 (485). minecraft-data has no packet names for it, so no chain can reach
-   clients of 47 to 485 until it exists. Then the steps of each older era, newest first, as
-   its notes merge.
+2. The steps of each older era, newest first, as their notes merge. 1.14.2 (485) has data now
+   (a copy of 1.14.1's), so every chain can be built; no step below 763 is written yet.
 3. Step notes for the older eras, newest first. The harness already shows open work in
    `s047_107` (16 of 69 recorded packets fail), `s340_393` (9 of 80) and `s754_755` (7 of 86).
 4. Online mode against a real Mojang account. The harness has a local session server now

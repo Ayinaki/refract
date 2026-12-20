@@ -2,14 +2,9 @@
 
 ## For tools/supplement: version data minecraft-data lacks
 
-The generator skips these protocols, so their packet tables are empty and the steps next to them
-have no diff (`s480_485`, `s485_490`):
-
-| Protocol | Game version | Why |
-|---|---|---|
-| 485 | 1.14.2 | minecraft-data has no `protocol.json` for any version of this protocol. |
-
-These have data, but not their own, so any difference is invisible:
+Every release protocol has data. 485 (1.14.2), which minecraft-data lacks, has a supplement folder
+that is a copy of 1.14.1's `protocol.json` (`tools/supplement/derive.mjs`; the generator checks
+the copy against the original). These have data, but not their own, so any difference is invisible:
 
 | Protocol | Game version | Data used |
 |---|---|---|

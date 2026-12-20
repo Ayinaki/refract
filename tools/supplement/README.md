@@ -1,7 +1,7 @@
 # tools/supplement
 
 Scripts that build `data/supplement/pc/<version>/` for the versions minecraft-data lacks (today
-26.2, 26.3, 26.4 and 26.4.1), in minecraft-data's formats and names, from Mojang's official
+26.2, 26.3, 26.4 and 26.4.1; 1.14.2 is a copy, see `derive.mjs` below), in minecraft-data's formats and names, from Mojang's official
 server jars. What the data is, where each part came from and how far it is verified:
 [data/supplement/README.md](../../data/supplement/README.md).
 
@@ -72,6 +72,22 @@ node tools/supplement/streamless.mjs                    # component types with n
 | `check/parse.mjs` | Parses every captured frame with minecraft-protocol's compiled deserializer and the version's `protocol.json`. A frame passes only if every byte is consumed. |
 | `check/coverage.mjs` | Which packets and which registry-keyed switch cases the capture exercised, and which packets and cases **changed since the previous version and were not seen**: the unconfirmed layouts. |
 | `check/proto.mjs` | Loads `protocol.json` into minecraft-protocol's compiler, the way minecraft-protocol does for its own versions. |
+
+## A version that is a neighbour's copy
+
+`derive.mjs` is not part of the build above. For a version whose packets are known to be another
+version's (today 1.14.2, protocol 485, which is 1.14.1's), `derived.json` names the version it is
+built from and why; `MINECRAFT_DATA=<dir> node tools/supplement/derive.mjs` copies that version's
+`protocol.json` from minecraft-data and writes a `version.json` with `derivedFrom`. Nothing else
+is written. `tools/datagen` checks the copy against the original every run.
+
+The evidence that a version is its neighbour's is the same kind as above, scaled down:
+
+| What | How |
+|---|---|
+| The data generator's reports | `java -cp server.jar net.minecraft.data.Main --reports --server --output gen` (1.14.x jars are plain jars, not bundlers); compare `registries.json`, `blocks.json`, `commands.json`. |
+| The classes | `java/ClassText.java` with `<root>` as the prefix reads the root-level classes of a 1.14.x jar (the game classes are unpackaged there); `classdiff.mjs` compares. Only works between versions whose obfuscated names are the same. |
+| `check/capture114.mjs` | Runs a 1.14.x server jar offline, logs in announcing `--protocol`, writes with the tables of `--schema`, records every frame. Check the files with `tests/harness/bin/validate.js` against each neighbour's tables. |
 
 ## Writing the layouts for a new version
 

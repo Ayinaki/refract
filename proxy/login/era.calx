@@ -2,15 +2,16 @@
 ///
 /// | Era | Protocols | Login |
 /// |---|---|---|
-/// | `Legacy` | 47 to 763, but 485 | RSA key exchange, AES-CFB8 keyed with the shared secret, `compress` takes effect at once, `success`, and the client is in play: there is no configuration state |
+/// | `Legacy` | 47 to 763 | RSA key exchange, AES-CFB8 keyed with the shared secret, `compress` takes effect at once, `success`, and the client is in play: there is no configuration state |
 /// | `Rsa` | 764 to 777 | the same exchange, then `success`, then `login_acknowledged` into configuration |
 /// | `X25519` | 778, 779 | X25519 and HKDF, `apply_options` switches encryption on, `setup_compression` takes effect after `login_acknowledged`, `login_finished` carries a session ID and options |
 ///
 /// Inside `Legacy`, minecraft-data (`login` in each version's `protocol.json`) shows these
 /// changes, and nothing else: every packet keeps its ID from 47 to 763, and `compress` is there
 /// from 47 on. The server jars (read with `javap`) agree for 1.8.9, 1.12.2, 1.15.2, 1.16.5,
-/// 1.19, 1.19.2, 1.19.3 and 1.20.1; minecraft-data has 1.14.2 (485) by packet ID only, so it has
-/// no era here.
+/// 1.19, 1.19.2, 1.19.3 and 1.20.1. 1.14.2 (485) has no file in minecraft-data; its login is
+/// 1.14.1's (data/supplement/README.md, `pc/1.14.2`), and a vanilla 1.14.2 server accepted it:
+/// `compress`, then `success` with the UUID as text.
 ///
 /// | From | Change |
 /// |---|---|
@@ -44,10 +45,6 @@ pub const CONFIGURATION_FROM: i32 = 764
 
 /// The era of `protocol`, or why the proxy can't log its clients in.
 pub fn era_of(protocol: i32) -> Era ! String {
-    if protocol == 485 {
-        // minecraft-data has 1.14.2's packets by ID only, so neither a login nor a chain finds them.
-        fail "minecraft-data has no packet names for 1.14.2"
-    }
     if protocol >= OLDEST and protocol < CONFIGURATION_FROM {
         return Era.Legacy
     }
@@ -116,13 +113,14 @@ pub fn success_has_session(protocol: i32) -> bool {
 @test
 fn eras_split_where_the_login_changed() {
     assert(era_of(47)! == Era.Legacy and era_of(340)! == Era.Legacy and era_of(758)! == Era.Legacy)
+    assert(era_of(480)! == Era.Legacy and era_of(485)! == Era.Legacy and era_of(490)! == Era.Legacy)
     assert(era_of(761)! == Era.Legacy and era_of(762)! == Era.Legacy and era_of(763)! == Era.Legacy)
     assert(era_of(764)! == Era.Rsa and era_of(775)! == Era.Rsa)
     assert(era_of(776)! == Era.Rsa and era_of(777)! == Era.Rsa)
     assert(era_of(778)! == Era.X25519 and era_of(779)! == Era.X25519)
     assert(era_of(759)! == Era.Legacy and era_of(760)! == Era.Legacy)
     assert(not has_chat_key(758) and has_chat_key(759) and has_chat_key(760) and not has_chat_key(761))
-    for p in [5, 46, 485, 780] {
+    for p in [5, 46, 780] {
         match era_of(p) {
             ok(_) => panic("{p} has an era"),
             err(_) => {},

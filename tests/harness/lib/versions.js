@@ -118,7 +118,11 @@ export function supplementVersions (root = supplementRoot()) {
       try { protocol = JSON.parse(fs.readFileSync(vj, 'utf8')).version ?? null } catch { protocol = null }
     }
     if (protocol === null) protocol = protocolOfGameVersion(dir)
-    out.push({ dir: full, name: dir, protocol })
+    let derivedFrom = null
+    if (fs.existsSync(vj)) {
+      try { derivedFrom = JSON.parse(fs.readFileSync(vj, 'utf8')).derivedFrom ?? null } catch { derivedFrom = null }
+    }
+    out.push({ dir: full, name: dir, protocol, derivedFrom })
   }
   return out
 }
@@ -155,6 +159,22 @@ export function loadVersion (v, { prefer = 'minecraft-data' } = {}) {
     if (r) return r
   }
   throw new Error(`no version data for protocol ${protocol} (${gameVersion}): minecraft-data lacks it and ${supplementRoot()} has no folder for it`)
+}
+
+/**
+ * The game version of minecraft-protocol's client to use for `protocol`, and the protocol number
+ * it has to announce. minecraft-protocol has no client for a version minecraft-data lacks
+ * (1.14.2); its supplement folder says which version it is a copy of (`derivedFrom`), and that
+ * version's client, announcing the real protocol, speaks the same packets. `derived` is true then.
+ */
+export function clientLibrary (protocol) {
+  const gameVersion = gameVersionOf(protocol)
+  let md = null
+  try { md = minecraftData(gameVersion) } catch { md = null }
+  if (md && md.protocol && md.version?.version === protocol) return { version: gameVersion, announce: protocol, derived: false }
+  const hit = supplementVersions().find(s => s.protocol === protocol && s.derivedFrom)
+  if (hit) return { version: hit.derivedFrom, announce: protocol, derived: true }
+  return { version: gameVersion, announce: protocol, derived: false }
 }
 
 /** Which release protocols have data, and where from. */

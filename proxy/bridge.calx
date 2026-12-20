@@ -119,14 +119,14 @@ fn equal_protocols_go_through_the_engine() {
 }
 
 @test
-fn a_chain_through_a_protocol_without_tables_is_refused() {
-    // The engine has no packet names for 1.14.2 (485), so neither a chain across it nor one
-    // that is just 485 can be built.
+fn a_chain_with_an_unknown_protocol_is_refused() {
+    // The engine refuses a protocol it doesn't know (46 is below the oldest, 780
+    // above the newest), so neither a chain across one nor one that is just one can be built.
     var catalog = atlas()
-    for (client, server) in [(477, 490), (485, 485)] {
+    for (client, server, unknown) in [(46, 779, 46), (477, 780, 780), (780, 780, 780)] {
         match Bridge.new(mut catalog, client, server) {
             ok(_) => panic("a chain from {client} to {server} was built"),
-            err(e) => assert(e.contains("no packet names for protocol 485"), e),
+            err(e) => assert(e.contains("protocol {unknown} is not a release protocol"), e),
         }
     }
 }
@@ -142,10 +142,10 @@ fn different_protocols_with_tables_go_through_the_engine() {
 }
 
 @test
-fn every_client_with_tables_reaches_26_4_1() {
+fn every_client_reaches_26_4_1() {
     // Steps are stubs, but a lenient chain is built from every protocol of a login era.
     var catalog = atlas()
-    for p in [764, 769, 774, 775, 778, 779] {
+    for p in [47, 340, 477, 480, 485, 490, 498, 578, 763, 764, 769, 774, 775, 778, 779] {
         match Bridge.new(mut catalog, p, 779) {
             ok(_) => {},
             err(e) => panic("{p}: {e}"),

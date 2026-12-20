@@ -475,11 +475,12 @@ fn names_and_hex() {
 
 @test
 fn writes_a_missing_step() {
-    let lo = Source { protocol: 485, game_version: String("1.14.2"), data_version: String(), origin: String(), folder: String(), file: String(), notes: [] }
-    let hi = Source { protocol: 490, game_version: String("1.14.3"), data_version: String("1.14.3"), origin: String("minecraft-data"), folder: String("pc/1.14.3"), file: String("x"), notes: [] }
+    // Every real protocol has data now, so the fixture is a made-up pair of versions.
+    let lo = Source { protocol: 9998, game_version: String("99.1"), data_version: String(), origin: String(), folder: String(), file: String(), notes: [] }
+    let hi = Source { protocol: 9999, game_version: String("99.2"), data_version: String("99.2"), origin: String("minecraft-data"), folder: String("pc/99.2"), file: String("x"), notes: [] }
     let st = Step { lo, hi, lo_notes: [], hi_notes: [], diff: none }
     let md = step_markdown(st)
-    assert(md.contains("no data for 1.14.2 (485)"), md)
+    assert(md.contains("no data for 99.1 (9998)"), md)
     let j = step_json(st)
     assert(j.contains("\"status\": \"missing_data\""), j)
 }

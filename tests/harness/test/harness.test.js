@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import net from 'node:net'
 import { encodeVarInt, readVarInt, splitFrames, scanFrames, frame, framePacket } from '../lib/framing.js'
-import { loadVersion, toProtocol, gameVersionOf, PROTOCOLS } from '../lib/versions.js'
+import { loadVersion, toProtocol, gameVersionOf, clientLibrary, PROTOCOLS } from '../lib/versions.js'
 import { packetTable, serializePacket } from '../lib/protocol.js'
 import { validateStream } from '../lib/validate.js'
 import { synthAll, synthPacket } from '../lib/synth.js'
@@ -45,6 +45,15 @@ test('versions resolve protocol numbers and game versions', () => {
   assert.throws(() => toProtocol(999))
   assert.equal(loadVersion(47).dataName, '1.8.8')
   assert.equal(loadVersion(108).dataName, '1.9.1-pre2')
+})
+
+test('485 (1.14.2) has the supplement\'s data, a copy of 1.14.1\'s, and is read with the 1.14.1 client announcing 485', () => {
+  const v = loadVersion(485)
+  assert.equal(v.protocol, 485)
+  assert.equal(v.source, 'supplement')
+  assert.deepEqual(v.protocolJson, loadVersion(480).protocolJson)
+  assert.deepEqual(clientLibrary(485), { version: '1.14.1', announce: 485, derived: true })
+  assert.deepEqual(clientLibrary(480), { version: '1.14.1', announce: 480, derived: false })
 })
 
 test('validate accepts a good packet and fails trailing bytes, short bodies and unknown IDs', () => {
