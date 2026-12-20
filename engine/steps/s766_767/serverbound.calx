@@ -1,0 +1,70 @@
+/// Serverbound handlers of step s766_767, going down: a 1.20.6 (766) client's packets rewritten
+/// for a 1.21.1 (767) server. Names are minecraft-data's.
+module steps.s766_767.serverbound
+
+import step.{Ctx, Handler}
+import steps.s766_767.store.{Store}
+
+const MAX_LIST: usize = 65536
+
+/// `position_look` and `look` (vanilla `move_player_pos_rot`, `move_player_rot`): only watched,
+/// for the rotation `use_item` sends.
+pub struct Look {}
+
+impl Handler<Store> for Look {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        if ctx.r.left() > 9usize {
+            // Position.
+            try ctx.r.skip(24usize)
+        }
+        ctx.store.yaw = try ctx.r.f32()
+        ctx.store.pitch = try ctx.r.f32()
+        ctx.pass()
+    }
+}
+
+/// `use_item`: 1.21 appended the player's yaw and pitch, which a 1.21.1 server turns the player
+/// to before it uses the item (`ServerGamePacketListenerImpl.handleUseItem` of the 1.21.1 jar,
+/// when they differ from the player's). A 1.20.6 client's item is used at the rotation the server
+/// already has, so that is what the step sends: the client's last movement packet's, or the
+/// server's last `position`.
+pub struct UseItem {}
+
+impl Handler<Store> for UseItem {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.f32(ctx.store.yaw)
+        ctx.w.f32(ctx.store.pitch)
+    }
+}
+
+/// `window_click` (vanilla `container_click`): the stacks up.
+pub struct ContainerClick {}
+
+impl Handler<Store> for ContainerClick {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 1usize)
+        ctx.w.varint(try ctx.r.varint())
+        // Slot, button.
+        try ctx.r.copy_to(mut ctx.w, 3usize)
+        ctx.w.varint(try ctx.r.varint())
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try ctx.r.copy_to(mut ctx.w, 2usize)
+            try ctx.store.up.slot(mut ctx.r, mut ctx.w)
+        }
+        try ctx.store.up.slot(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `set_creative_slot` (vanilla `set_creative_mode_slot`): the stack up.
+pub struct SetCreativeModeSlot {}
+
+impl Handler<Store> for SetCreativeModeSlot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        try ctx.store.up.slot(mut ctx.r, mut ctx.w)
+    }
+}

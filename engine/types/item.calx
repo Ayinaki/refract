@@ -41,6 +41,7 @@ import mappings.lookup.{IdMap}
 import std.nbt.{Tag}
 import types.ids.{Ids, by_name}
 import types.text.{copy_down, copy_nbt_down}
+import types.modifier.{id_for, uuid_for}
 import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
 
 /// The data component types of 26.1 in ID order (vanilla registry report).
@@ -121,6 +122,12 @@ pub fn trim_index(asset: String) -> f32 {
         }
     }
     return 0.0
+}
+
+/// Whether `protocol` sends the item data of 1.20.6 or before: attribute modifiers named by UUID
+/// and display name, and `food` without a remainder (`across_1_21`).
+fn before_1_21(protocol: i32) -> bool {
+    return protocol < 767
 }
 
 /// Whether `protocol` sends the item data of 1.21.1 or before: `food` with its eating time,
@@ -313,6 +320,17 @@ fn component_names(protocol: i32) -> List<String> ! Error {
     }
     if protocol == 767 {
         return COMPONENTS_767.split(" ")
+    }
+    if protocol == 766 {
+        // 1.21 inserted `jukebox_playable` after `ominous_bottle_amplifier` (1.20.6 and 1.21.1
+        // registry reports).
+        var out = List<String>()
+        for name in COMPONENTS_767.split(" ") {
+            if name != "jukebox_playable" {
+                out.push(name.copy())
+            }
+        }
+        return out
     }
     if protocol == 768 or protocol == 769 {
         return COMPONENTS_768.split(" ")
@@ -1167,6 +1185,26 @@ impl Items {
                     return wrote
                 }
             }
+            if before_1_21(self.ids.from) != before_1_21(self.ids.to) {
+                if let wrote = try self.across_1_21(c, mut r, mut w, depth) {
+                    return wrote
+                }
+            }
+            if before_1_21_2(self.ids.from) and before_1_21_2(self.ids.to) and c == POTION_CONTENTS {
+                // 1.21.1's and 1.20.6's `PotionContents`: potion, colour, custom effects, without
+                // the custom name 1.21.2 added.
+                if try present(mut r, mut w) {
+                    _ = try varint(mut r, mut w)
+                }
+                if try present(mut r, mut w) {
+                    try r.copy_to(mut w, 4usize)
+                }
+                let n = try list(mut r, mut w)
+                for _ in 0usize..n {
+                    try potion_effect(self.ids, mut r, mut w)
+                }
+                return true
+            }
             if let wrote = try self.before_770(c, mut r, mut w) {
                 return wrote
             }
@@ -1668,6 +1706,71 @@ impl Items {
         return true
     }
 
+    // The body of component `c` where it differs between 1.20.6 and 1.21, or none where it is the
+    // same (1.20.6 and 1.21.1 jars):
+    //
+    // - `attribute_modifiers`: each modifier's UUID and display name (`UUIDUtil.STREAM_CODEC`,
+    //   `STRING_UTF8`) became one resource location (`types.modifier`). Going down the name is
+    //   the ID, which brings the ID back going up.
+    // - `food`: 1.21 put an optional remainder stack (`using_converts_to`) after the eating
+    //   time. Going down it goes; going up there is none.
+    fn across_1_21(self, c: i32, r: mut Reader, w: mut Writer, depth: i32) -> bool? ! Error {
+        let going_down = before_1_21(self.ids.to)
+        match c {
+            ATTRIBUTE_MODIFIERS => {
+                // A modifier of an attribute the destination lacks is left out.
+                let n = try r.count(MAX_LIST)
+                var body = Writer.new()
+                var kept = 0
+                for _ in 0usize..n {
+                    let attribute = try self.ids.attribute(try r.varint())
+                    var one = Writer.new()
+                    if going_down {
+                        let id = try r.string(MAX_STRING)
+                        one.raw(uuid_for(id.copy()))
+                        one.string(id, MAX_STRING)
+                    } else {
+                        let uuid = try r.bytes(16usize)
+                        let name = try r.string(MAX_STRING)
+                        one.string(id_for(uuid, name), MAX_STRING)
+                    }
+                    // Amount, operation, slot group.
+                    try r.copy_to(mut one, 8usize)
+                    _ = try varint(mut r, mut one)
+                    _ = try varint(mut r, mut one)
+                    if let a = attribute {
+                        body.varint(a)
+                        body.raw(one.into_bytes())
+                        kept += 1
+                    }
+                }
+                w.varint(kept)
+                w.raw(body.into_bytes())
+                try r.copy_to(mut w, 1usize)
+            },
+            FOOD => {
+                // Nutrition, saturation, can always eat, eating time.
+                _ = try varint(mut r, mut w)
+                try r.copy_to(mut w, 9usize)
+                if going_down {
+                    if try r.present() {
+                        var scrap = Writer.new()
+                        _ = try self.stack_at(mut r, mut scrap, depth + 1)
+                    }
+                } else {
+                    w.present(false)
+                }
+                let n = try list(mut r, mut w)
+                for _ in 0usize..n {
+                    try potion_effect(self.ids, mut r, mut w)
+                    try r.copy_to(mut w, 4usize)
+                }
+            },
+            _ => return none,
+        }
+        return some(true)
+    }
+
     // The body of component `c` where it differs between 1.21.1 and 1.21.2, or none where it is
     // the same or `before_770` knows it (1.21.1 and 1.21.3 jars). A stack's `food` is rebuilt
     // from the whole patch (`patch_across_1_21_2`); this is the `food` alone, as in a trade's
@@ -2151,15 +2254,27 @@ impl Items {
             },
             Inline.Painting => {
                 // `PaintingVariant.DIRECT_STREAM_CODEC` (26.1 jar): width and height are VarInts
-                // (minecraft-data says i32), then the asset and two optional components.
+                // (minecraft-data says i32), then the asset and two optional components, the
+                // title and the author, which 1.21.2 added (the 1.21.1 jar has the first three).
                 _ = try varint(mut r, mut w)
                 _ = try varint(mut r, mut w)
                 try string(mut r, mut w)
-                if try present(mut r, mut w) {
-                    try self.text(mut r, mut w)
-                }
-                if try present(mut r, mut w) {
-                    try self.text(mut r, mut w)
+                let names_in = not before_1_21_2(self.ids.from)
+                let names_out = not before_1_21_2(self.ids.to)
+                for _ in 0..2 {
+                    if not names_in {
+                        if names_out {
+                            w.present(false)
+                        }
+                        continue
+                    }
+                    var one = Writer.new()
+                    if try present(mut r, mut one) {
+                        try self.text(mut r, mut one)
+                    }
+                    if names_out {
+                        w.raw(one.into_bytes())
+                    }
                 }
             },
         }
@@ -2817,12 +2932,12 @@ fn paintings_and_songs_follow_the_maps_a_step_sets() ! Error {
 }
 
 @test
-fn item_data_before_1_21_is_refused() {
+fn item_data_before_1_20_5_is_refused() {
     let items = Items.new(Ids.between(775, 774)!)!
     assert(not typed_data(772) and typed_data(773))
-    match component_names(766) {
-        ok(_) => panic("protocol 766 was accepted"),
-        err(e) => assert("{e}" == "item components of protocol 766 are not handled yet", "{e}"),
+    match component_names(765) {
+        ok(_) => panic("protocol 765 was accepted"),
+        err(e) => assert("{e}" == "item components of protocol 765 are not handled yet", "{e}"),
     }
     assert(not items.untyped()!)
 }
@@ -3067,4 +3182,61 @@ fn potion_names_and_instruments_cross_1_21_2() ! Error {
     ids.instruments = some(IdMap { map: [4, 5, 7, 3, 0, 2, 1, 6], dst_len: 8usize })
     let items = try Items.new(ids)
     assert((try run(items, "010101003201", 0)) == "010101002805")
+}
+
+// 1.21.1 (767) to 1.20.6 (766). Item 1 (stone) is the same in both; component IDs are those of
+// the two registry reports (both: attribute_modifiers 12, food 20; 767: jukebox_playable 42).
+// Sounds don't occur here, so any map does.
+
+fn items_766(from: i32, to: i32) -> Items {
+    var sounds = List<i32>()
+    for i in 0..1607 {
+        sounds.push(i)
+    }
+    return Items.new(Ids.with_sounds(from, to, IdMap { map: sounds, dst_len: 1607usize })!)!
+}
+
+@test
+fn modifiers_and_food_cross_1_21() ! Error {
+    // attribute_modifiers: armor, `minecraft:sprinting`, 0.5, add value, any slot, shown; food 4,
+    // 1.0, not always, 1.6 s, a stone left over, no effects; jukebox_playable song 1, shown, and
+    // its removal.
+    let higher = "010103010c0100136d696e6563726166743a737072696e74696e673fe000000000000000000114043f800000003fcccccd0101010000002a0102012a"
+    let lower = "010102000c0100662a6b8dda3e4c1c881396ea6097278d136d696e6563726166743a737072696e74696e673fe000000000000000000114043f800000003fcccccd00"
+    assert((try run(items_766(767, 766), higher, 0)) == lower)
+    // Going up the UUID names the modifier again and the food has no remainder.
+    assert((try run(items_766(766, 767), lower, 0)) == "010102000c0100136d696e6563726166743a737072696e74696e673fe000000000000000000114043f800000003fcccccd0000")
+}
+
+@test
+fn potions_of_1_21_1_have_no_name_on_either_side() ! Error {
+    // potion_contents (31 in both): potion 34, colour 255, one effect (1, amplifier 0, 200
+    // ticks, three flags, no hidden effect).
+    let stack = "010101001f012201000000ff010100c80100010100"
+    assert((try run(items_766(767, 766), stack, 0)) == stack)
+    assert((try run(items_766(766, 767), stack, 0)) == stack)
+}
+
+@test
+fn inline_paintings_of_1_21_1_have_no_title_or_author() ! Error {
+    // Width 1, height 2, asset "a", then 1.21.3's absent title and author.
+    let lower = try Items.new(try Ids.between(768, 767))
+    var r = Reader.new(from_hex(String("00010201610000")))
+    var w = Writer.new()
+    try lower.painting(mut r, mut w)
+    assert(to_hex(w.into_bytes()) == "0001020161" and r.left() == 0usize)
+    let higher = try Items.new(try Ids.between(767, 768))
+    var r2 = Reader.new(from_hex(String("0001020161")))
+    var w2 = Writer.new()
+    try higher.painting(mut r2, mut w2)
+    assert(to_hex(w2.into_bytes()) == "00010201610000")
+}
+
+@test
+fn components_of_1_20_6_are_1_21_1_s_without_jukebox_playable() ! Error {
+    let lower = try component_names(766)
+    let higher = try component_names(767)
+    assert(lower.len() == 56usize and higher.len() == 57usize)
+    assert(lower[41usize] == "ominous_bottle_amplifier" and lower[42usize] == "recipes")
+    assert(higher[42usize] == "jukebox_playable")
 }

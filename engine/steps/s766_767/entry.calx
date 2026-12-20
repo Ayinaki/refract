@@ -1,19 +1,76 @@
-/// The step between protocol 766 (1.20.6) and protocol 767 (1.21.1).
+/// Step s766_767: 1.20.5/1.20.6 (protocol 766) and 1.21/1.21.1 (protocol 767), down only: a 1.20.6
+/// client on a 1.21.1 server. `docs/steps/notes/s766_767.md` has the facts and their sources, and
+/// lists what this step doesn't handle yet.
 ///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// Configuration and play; login is the same in both. Block states, blocks, entity types,
+/// particles and block entity types are the same in both, so chunks and block updates pass. Item
+/// stacks, sounds, attributes, enchantments, paintings and jukebox songs are mapped, through the
+/// shared codecs in `engine/types/` and the maps the step builds from the server's registries.
 module steps.s766_767.entry
 
-import step.{Step}
+import state.{Bound, Dir, State}
+import step.{Step, Table}
+import steps.s766_767.clientbound.{Advancements, CloseWindow, ContainerContent, ContainerSetSlot, CraftProgressBar, EntityMetadata, EntityVelocity, Explode, LevelEvent, LevelParticles, MerchantOffers, OpenWindow, PlayerChat, Position, ProfilelessChat, RemoveEntities, SetCooldown, SetEquipment, SetProjectilePower, Sound, SpawnEntity, Statistics, UpdateAttributes, UpdateRecipes}
+import steps.s766_767.registries.{FeatureFlags, RegistryData, UpdateTags}
+import steps.s766_767.serverbound.{ContainerClick, Look, SetCreativeModeSlot, UseItem}
+import steps.s766_767.store.{Store, new_store}
 
 pub fn step() -> Step {
-    return Step.stub(766, 767)
-}
+    var t = Table<Store>.new(766, 767)
+    let down = Dir.Down
+    let config = State.Configuration
+    let play = State.Play
+    let cb = Bound.Clientbound
+    let sb = Bound.Serverbound
 
-@test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 766 and made.hi == 767)
+    // Configuration.
+    t.custom<RegistryData>(down, config, cb, "registry_data")
+    t.rewrite<UpdateTags>(down, config, cb, "tags")
+    t.rewrite<FeatureFlags>(down, config, cb, "feature_flags")
+    // New in 1.21: crash report details and the pause menu's links, which 1.20.6 has no place
+    // for.
+    t.discard(down, config, cb, "custom_report_details")
+    t.discard(down, config, cb, "server_links")
+
+    // Clientbound play: changed bodies.
+    t.custom<PlayerChat>(down, play, cb, "player_chat")
+    t.custom<ProfilelessChat>(down, play, cb, "profileless_chat")
+    t.rewrite<SetProjectilePower>(down, play, cb, "set_projectile_power")
+    t.rewrite<UpdateAttributes>(down, play, cb, "entity_update_attributes")
+    t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")
+    t.rewrite<UpdateTags>(down, play, cb, "tags")
+    t.discard(down, play, cb, "custom_report_details")
+    t.discard(down, play, cb, "server_links")
+
+    // Clientbound play: watched.
+    t.custom<SpawnEntity>(down, play, cb, "spawn_entity")
+    t.custom<EntityVelocity>(down, play, cb, "entity_velocity")
+    t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
+    t.custom<Position>(down, play, cb, "position")
+    t.custom<OpenWindow>(down, play, cb, "open_window")
+    t.custom<CloseWindow>(down, play, cb, "close_window")
+
+    // Clientbound play: items, sounds and registry IDs.
+    t.rewrite<CraftProgressBar>(down, play, cb, "craft_progress_bar")
+    t.rewrite<ContainerContent>(down, play, cb, "window_items")
+    t.rewrite<ContainerSetSlot>(down, play, cb, "set_slot")
+    t.rewrite<SetEquipment>(down, play, cb, "entity_equipment")
+    t.rewrite<MerchantOffers>(down, play, cb, "trade_list")
+    t.rewrite<Advancements>(down, play, cb, "advancements")
+    t.rewrite<UpdateRecipes>(down, play, cb, "declare_recipes")
+    t.rewrite<SetCooldown>(down, play, cb, "set_cooldown")
+    t.rewrite<Statistics>(down, play, cb, "statistics")
+    t.rewrite<Explode>(down, play, cb, "explosion")
+    t.rewrite<LevelParticles>(down, play, cb, "world_particles")
+    t.custom<LevelEvent>(down, play, cb, "world_event")
+    t.rewrite<Sound>(down, play, cb, "sound_effect")
+    t.rewrite<Sound>(down, play, cb, "entity_sound_effect")
+
+    // Serverbound play.
+    t.custom<Look>(down, play, sb, "position_look")
+    t.custom<Look>(down, play, sb, "look")
+    t.rewrite<UseItem>(down, play, sb, "use_item")
+    t.rewrite<ContainerClick>(down, play, sb, "window_click")
+    t.rewrite<SetCreativeModeSlot>(down, play, sb, "set_creative_slot")
+    return t.build(new_store)
 }

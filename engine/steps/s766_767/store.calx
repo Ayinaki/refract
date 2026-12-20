@@ -1,0 +1,243 @@
+/// What step s766_767 remembers for one connection, and the registry facts it needs that the
+/// mapping data doesn't have.
+module steps.s766_767.store
+
+import mappings.lookup.{IdMap}
+import steps.s766_767.names.{ATTRIBUTES_766, ATTRIBUTES_767, DISCS_766, ENCHANTMENTS_766, FIRST_DISC_766, NEW_SONGS_767, PAINTINGS_766, PAINTING_HEIGHTS_766, PAINTING_WIDTHS_766}
+import types.ids.{Ids, by_name}
+import types.item.{Items}
+
+/// The sound events of each side (registry reports); `sounds_down` says where they differ.
+pub const SOUNDS_766: usize = 1607
+pub const SOUNDS_767: usize = 1611
+
+/// The entity types of both (the same 130, registry reports) that are `AbstractHurtingProjectile`s,
+/// the only ones `set_projectile_power` is sent for: breeze_wind_charge, dragon_fireball,
+/// fireball, small_fireball, wind_charge and wither_skull.
+const HURTING_PROJECTILES: [i32; 6] = [13, 26, 62, 94, 117, 121]
+
+/// The `enchantment` menu type (13 in both `menu` registries).
+pub const ENCHANTMENT_MENU: i32 = 13
+
+/// A hurting projectile's velocity, as the last `spawn_entity` or `entity_velocity` gave it (in
+/// 1/8000 blocks per tick).
+pub struct Motion {
+    pub x: i16
+    pub y: i16
+    pub z: i16
+}
+
+pub struct Store {
+    /// Item stacks, particles and the rest from 1.21.1 to 1.20.6.
+    pub down: Items
+    /// From 1.20.6 to 1.21.1: the creative and container packets.
+    pub up: Items
+    /// The server's `jukebox_song` registry, names without `minecraft:`, in its order.
+    pub songs: List<String>
+    /// Hurting projectiles the client knows, by entity ID.
+    pub projectiles: Map<i32, Motion>
+    /// The container ID of the open enchanting table, or -1.
+    pub enchanting: i32
+    /// The player's rotation as the server last had it: from the client's movement packets and
+    /// the server's `position`.
+    pub yaw: f32
+    pub pitch: f32
+}
+
+// The sound map down: 1.21 added three music disc sounds at 886 to 888 (which become 1.20.6's
+// `music_disc.13`, 872, as their discs become disc 13) and `block.vault.reject_rewarded_player`
+// at 1442 (which becomes `block.vault.insert_item_fail`, 1.20.6's 1442); the rest move by their
+// count (registry reports of both jars, every name compared).
+fn sounds_down() -> IdMap {
+    var map = List<i32>()
+    for i in 0..i32.wrap(SOUNDS_767) {
+        map.push(if i < 886 { i } else if i <= 888 { 872 } else if i <= 1441 { i - 3 } else if i == 1442 { 1442 } else { i - 4 })
+    }
+    return IdMap { map: map, dst_len: SOUNDS_766 }
+}
+
+fn sounds_up() -> IdMap {
+    var map = List<i32>()
+    for j in 0..i32.wrap(SOUNDS_766) {
+        map.push(if j < 886 { j } else if j <= 1438 { j + 3 } else { j + 4 })
+    }
+    return IdMap { map: map, dst_len: SOUNDS_767 }
+}
+
+/// The maps from `from` to `to` (767 and 766): the mapping data's, with the sound and attribute
+/// maps it lacks.
+pub fn ids(from: i32, to: i32) -> Ids ! Error {
+    let old = ATTRIBUTES_766.split(" ")
+    let new = ATTRIBUTES_767.split(" ")
+    if from == 767 {
+        var made = try Ids.with_sounds(from, to, sounds_down())
+        made.attributes = some(by_name(new, old))
+        return made
+    }
+    var made = try Ids.with_sounds(from, to, sounds_up())
+    made.attributes = some(by_name(old, new))
+    return made
+}
+
+pub fn new_store() -> Store {
+    // The mapping data is generated and checked by its own tests, so a missing table is a
+    // build fault.
+    let down = Items.new(ids(767, 766)!)!
+    let up = Items.new(ids(766, 767)!)!
+    return Store { down: down, up: up, songs: [], projectiles: Map<i32, Motion>(), enchanting: -1, yaw: 0.0, pitch: 0.0 }
+}
+
+// A registry entry name without the `minecraft:` namespace; another namespace stays.
+fn plain(name: String) -> String {
+    if name.starts_with("minecraft:") {
+        return name[10usize..name.len()]
+    }
+    return name.copy()
+}
+
+impl Store {
+    /// Sets the enchantment maps from the names of the server's `enchantment` registry in its
+    /// order. One 1.20.6 lacks maps to -1.
+    pub fn enchantments(mut self, names: List<String>) {
+        var server = List<String>()
+        for n in names {
+            server.push(plain(n))
+        }
+        let old = ENCHANTMENTS_766.split(" ")
+        self.down.ids.enchantments = some(by_name(server, old))
+        self.up.ids.enchantments = some(by_name(old, server))
+    }
+
+    /// Sets the painting maps from the server's `painting_variant` registry: each entry's name
+    /// and its size in blocks. A variant 1.20.6 lacks becomes the 1.20.6 one of its size, or the
+    /// largest that fits in it (`fallback_painting`).
+    pub fn paintings(mut self, names: List<String>, widths: List<i32>, heights: List<i32>) {
+        let old = PAINTINGS_766.split(" ")
+        var server = List<String>()
+        var down = List<i32>()
+        for (i, n) in names.enumerate() {
+            let name = plain(n)
+            down.push(match old.position(|o| o == name) {
+                some(j) => i32.wrap(j),
+                none => fallback_painting(widths[i], heights[i]),
+            })
+            server.push(name)
+        }
+        self.down.ids.paintings = some(IdMap { map: down, dst_len: old.len() })
+        self.up.ids.paintings = some(by_name(old, server))
+    }
+
+    /// Sets the server's `jukebox_song` registry, by name in its order.
+    pub fn jukebox_songs(mut self, names: List<String>) {
+        var songs = List<String>()
+        for n in names {
+            songs.push(plain(n))
+        }
+        self.songs = songs
+    }
+
+    /// The 1.20.6 disc item that plays song `id` of the server's `jukebox_song` registry, or none
+    /// if no 1.20.6 disc plays it. The three songs 1.21 added play as disc 13, which is what their
+    /// discs are on a 1.20.6 client.
+    pub fn disc(self, id: i32) -> i32? {
+        if id < 0 or usize.wrap(id) >= self.songs.len() {
+            return none
+        }
+        let song = self.songs[usize.wrap(id)].copy()
+        if NEW_SONGS_767.split(" ").contains(song) {
+            return some(FIRST_DISC_766)
+        }
+        let at = DISCS_766.split(" ").position(|d| d == song) else return none
+        return some(FIRST_DISC_766 + i32.wrap(at))
+    }
+
+    /// Remembers an entity's velocity if it is a hurting projectile.
+    pub fn spawned(mut self, id: i32, kind: i32, motion: Motion) {
+        if HURTING_PROJECTILES.contains(kind) {
+            self.projectiles.insert(id, motion)
+        } else {
+            _ = self.projectiles.remove(id)
+        }
+    }
+
+    /// The new velocity of entity `id`, if the step follows it.
+    pub fn moved(mut self, id: i32, motion: Motion) {
+        if self.projectiles.get(id) != none {
+            self.projectiles.insert(id, motion)
+        }
+    }
+}
+
+/// The 1.20.6 painting of `width` by `height` blocks, or else the largest one that fits in it
+/// (the first of the largest, in registry order), or else `kebab` (0), the smallest.
+pub fn fallback_painting(width: i32, height: i32) -> i32 {
+    var best = -1
+    var area = 0
+    for i in 0usize..PAINTING_WIDTHS_766.len() {
+        let w = PAINTING_WIDTHS_766[i]
+        let h = PAINTING_HEIGHTS_766[i]
+        if w == width and h == height {
+            return i32.wrap(i)
+        }
+        if w <= width and h <= height and w * h > area {
+            best = i32.wrap(i)
+            area = w * h
+        }
+    }
+    return if best < 0 { 0 } else { best }
+}
+
+@test
+fn sounds_attributes_and_their_way_back() ! Error {
+    let s = new_store()
+    // `music_disc.creator` (886) plays as `music_disc.13` (872); `ominous_activate` (683) is
+    // 1.20.6's `charge_activate` at the same place; `block.vault.reject_rewarded_player` (1442)
+    // is `block.vault.insert_item_fail` (1442 in 1.20.6).
+    assert((try s.down.ids.sound(886)) == 872 and (try s.down.ids.sound(683)) == 683)
+    assert((try s.down.ids.sound(889)) == 886 and (try s.down.ids.sound(1442)) == 1442)
+    assert((try s.down.ids.sound(1610)) == 1606 and (try s.up.ids.sound(1606)) == 1610)
+    assert((try s.up.ids.sound(886)) == 889 and (try s.up.ids.sound(1438)) == 1441)
+    assert((try s.up.ids.sound(1439)) == 1443)
+    // `generic.burning_time` (7) is new; `player.entity_interaction_range` is 9 in 1.21.1, 7 in
+    // 1.20.6.
+    assert((try s.down.ids.attribute(7)) == none and (try s.down.ids.attribute(9)) == some(7))
+    assert((try s.up.ids.attribute(7)) == some(9))
+}
+
+@test
+fn registries_of_the_server_become_maps() ! Error {
+    var s = new_store()
+    s.enchantments(["minecraft:aqua_affinity", "minecraft:protection", "plugin:custom"])
+    assert((try s.down.ids.enchantment(0)) == some(6) and (try s.down.ids.enchantment(1)) == some(0))
+    assert((try s.down.ids.enchantment(2)) == none and (try s.up.ids.enchantment(6)) == some(0))
+    assert((try s.up.ids.enchantment(1)) == none)
+    s.paintings(["minecraft:alban", "minecraft:meditative", "minecraft:orb", "minecraft:prairie_ride"], [1, 1, 4, 1], [1, 1, 4, 2])
+    // alban is 2 in 1.20.6; meditative (1x1) is kebab's size; orb (4x4) pointer's; prairie_ride
+    // (1x2) wanderer's.
+    assert((try s.down.ids.painting(0)) == some(2) and (try s.down.ids.painting(1)) == some(0))
+    assert((try s.down.ids.painting(2)) == some(21) and (try s.down.ids.painting(3)) == some(12))
+    assert((try s.up.ids.painting(2)) == some(0) and (try s.up.ids.painting(0)) == none)
+    s.jukebox_songs(["minecraft:11", "minecraft:creator", "minecraft:pigstep", "plugin:song"])
+    assert(s.disc(0) == some(1178) and s.disc(1) == some(1168) and s.disc(2) == some(1183))
+    assert(s.disc(3) == none and s.disc(4) == none and s.disc(-1) == none)
+}
+
+@test
+fn paintings_without_their_size_take_the_largest_that_fits() {
+    // 3x3 and 3x4 have no 1.20.6 painting: the first 2x2 (match, 14) fits both.
+    assert(fallback_painting(3, 3) == 14 and fallback_painting(3, 4) == 14)
+    assert(fallback_painting(4, 3) == 24 and fallback_painting(2, 1) == 7)
+    assert(fallback_painting(0, 0) == 0)
+}
+
+@test
+fn only_hurting_projectiles_are_followed() {
+    var s = new_store()
+    s.spawned(5, 62, Motion { x: 1, y: 2, z: 3 })
+    s.spawned(6, 73, Motion { x: 1, y: 2, z: 3 })
+    s.moved(5, Motion { x: 4, y: 5, z: 6 })
+    s.moved(6, Motion { x: 4, y: 5, z: 6 })
+    assert(s.projectiles.get(6) == none)
+    let m = s.projectiles.get(5) else panic("fireball not followed")
+    assert(m.x == 4 and m.z == 6)
+}

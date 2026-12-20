@@ -6,7 +6,7 @@
 /// `engine/mappings` (docs/dev/MAPPINGS.md) and are decoded once, when `Ids.between` is called.
 module types.ids
 
-import mappings.lookup.{IdMap, Registry, load}
+import mappings.lookup.{IdMap, Mappings, Registry, load}
 
 /// The registry ID maps from protocol `from` to protocol `to`, which are adjacent.
 pub struct Ids {
@@ -61,6 +61,20 @@ impl Ids {
     /// protocols that are not adjacent.
     pub fn between(from: i32, to: i32) -> Ids ! Error {
         let maps = load()
+        let sounds = maps.table(from, to, Registry.Sound) else {
+            fail "no sound map from {from} to {to}"
+        }
+        return try Ids.from_maps(maps, from, to, sounds)
+    }
+
+    /// The maps from `from` to `to` with `sounds` as the sound map, for the steps whose
+    /// mapping data has no sound table because a side has no sound list (MAPPINGS.md,
+    /// "Coverage"). Fails as `between` does for the other tables.
+    pub fn with_sounds(from: i32, to: i32, sounds: own IdMap) -> Ids ! Error {
+        return try Ids.from_maps(load(), from, to, sounds)
+    }
+
+    fn from_maps(maps: Mappings, from: i32, to: i32, sounds: own IdMap) -> Ids ! Error {
         let states = maps.table(from, to, Registry.BlockState) else {
             fail "no block state map from {from} to {to}"
         }
@@ -72,9 +86,6 @@ impl Ids {
         }
         let particles = maps.table(from, to, Registry.Particle) else {
             fail "no particle map from {from} to {to}"
-        }
-        let sounds = maps.table(from, to, Registry.Sound) else {
-            fail "no sound map from {from} to {to}"
         }
         let entities = maps.table(from, to, Registry.EntityType) else {
             fail "no entity type map from {from} to {to}"

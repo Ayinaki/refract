@@ -25,6 +25,13 @@
 /// `pig_variant` and `chicken_variant`, which 1.21.5 added. Their `wolf_variant` is a registry
 /// holder (the ID plus one, or 0 and the variant inline) where 1.21.5 sends the ID
 /// (minecraft-data `entityMetadataEntry` of 1.21.4 and 1.21.5).
+///
+/// 1.20.5 and 1.20.6 (766) have 1.21.1's 31 serializers in the same order (`EntityDataSerializers`
+/// of the 1.20.6 jar), but `wolf_variant` and `painting_variant` are plain registry IDs there
+/// (`ByteBufCodecs.holderRegistry`; 1.21 made both holders, `ByteBufCodecs.holder`, 1.21.1 jar;
+/// minecraft-data 1.20.5 says holder, which the 1.20.6 capture refutes). A wolf variant crosses
+/// here as the ID less one; a painting variant crosses only in a step that knows both registries
+/// (`s766_767`), so `value` refuses it.
 module types.metadata
 
 import nbt.tag.{Form, copy}
@@ -60,6 +67,12 @@ const SERIALIZERS_770: [i32; 35] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13
 const SERIALIZERS_767: [i32; 31] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 44, 16, 17, 18, 19, 20, 21, 25, 27, 33, 34, 35, 36, 39, 40]
 
 fn older(protocol: i32) -> bool {
+    return protocol >= 766 and protocol <= 769
+}
+
+/// Whether `wolf_variant` and `painting_variant` are holders (767 to 769) rather than registry
+/// IDs (766, and 770 on for the wolf).
+fn holders(protocol: i32) -> bool {
     return protocol >= 767 and protocol <= 769
 }
 
@@ -186,8 +199,8 @@ pub fn value(items: Items, id: i32, r: mut Reader, w: mut Writer) ! Error {
             // A holder up to 769: the ID plus one, or 0 and the variant inline, which only a
             // server with the variant outside its registry would send. Only crossing 769 and
             // 770 changes it.
-            let from_holder = older(items.ids.from)
-            let to_holder = older(items.ids.to)
+            let from_holder = holders(items.ids.from)
+            let to_holder = holders(items.ids.to)
             var v = try r.varint()
             if from_holder and not to_holder {
                 if v == 0 {
@@ -276,7 +289,12 @@ pub fn value(items: Items, id: i32, r: mut Reader, w: mut Writer) ! Error {
                 try r.copy_to(mut w, 8usize)
             }
         },
-        34 => try items.painting(mut r, mut w),
+        34 => {
+            if items.ids.from == 766 or items.ids.to == 766 {
+                fail "a painting variant crosses 1.21 only in a step that knows both registries"
+            }
+            try items.painting(mut r, mut w)
+        },
         40 => try r.copy_to(mut w, 16usize),
         41 => try profile(mut r, mut w),
         _ => fail "entity data serializer {c} is not handled",

@@ -1,0 +1,356 @@
+/// Step s766_767 tested through the engine: its table, and its handlers on bytes in the form the
+/// 1.21.1 server sends them and the 1.20.6 client expects (`docs/steps/notes/s766_767.md`).
+module steps.s766_767.entry_test
+
+import gen.packets.{packet_names}
+import nbt.tag.{Form, write}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import std.nbt.{Tag}
+import step.{Step, expect_complete}
+import steps.s766_767.entry.{step}
+import types.modifier.{uuid_for}
+import wire.{Writer, from_hex, to_hex}
+
+@test
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
+}
+
+fn only_this_step(lo: i32, hi: i32) -> Step? {
+    if lo == 766 and hi == 767 {
+        return some(step())
+    }
+    return none
+}
+
+fn translator(state: State) -> Translator {
+    var atlas = Atlas.new([766, 767], packet_names, only_this_step)
+    var t = match Translator.new(mut atlas, 766, 767, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(state)
+    return t
+}
+
+fn id_of(protocol: i32, state: State, bound: Bound, name: str) -> i32 {
+    for (i, n) in packet_names(protocol, state, bound).enumerate() {
+        if n == name {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no {name}")
+}
+
+// Sends the server's packet `name` and returns what the client gets, as "id:hex" per packet.
+fn down(t: mut Translator, state: State, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    match t.clientbound(id_of(767, state, Bound.Clientbound, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return ["{id}:{hex}"],
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var sent = List<String>()
+    for p in out.to_client {
+        sent.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return sent
+}
+
+// Sends the client's packet `name`; returns what the server gets.
+fn up(t: mut Translator, state: State, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    match t.serverbound(id_of(766, state, Bound.Serverbound, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return ["{id}:{hex}"],
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var to_server = List<String>()
+    for p in out.to_server {
+        to_server.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return to_server
+}
+
+fn cb(name: str) -> i32 {
+    return id_of(766, State.Play, Bound.Clientbound, name)
+}
+
+fn config_cb(name: str) -> i32 {
+    return id_of(766, State.Configuration, Bound.Clientbound, name)
+}
+
+fn sb(name: str) -> i32 {
+    return id_of(767, State.Play, Bound.Serverbound, name)
+}
+
+// A `registry_data` body: the registry and its entries, without data.
+fn registry(name: str, entries: List<str>) -> String {
+    var w = Writer.new()
+    w.string(name, 32767)
+    w.varint(i32.wrap(entries.len()))
+    for e in entries {
+        w.string(e, 32767)
+        w.present(false)
+    }
+    return to_hex(w.into_bytes())
+}
+
+// A `registry_data` body for `painting_variant`, with each entry's width and height.
+fn paintings(entries: List<str>, sizes: List<i32>) -> String {
+    var w = Writer.new()
+    w.string("minecraft:painting_variant", 32767)
+    w.varint(i32.wrap(entries.len()))
+    for (i, e) in entries.enumerate() {
+        w.string(e, 32767)
+        w.present(true)
+        var m = LinkedMap<String, Tag>()
+        m.insert(String("asset_id"), Tag.String(String(e)))
+        m.insert(String("width"), Tag.Int(sizes[2usize * i]))
+        m.insert(String("height"), Tag.Int(sizes[2usize * i + 1usize]))
+        write(mut w, Form.Nameless, some(Tag.Compound(m)))
+    }
+    return to_hex(w.into_bytes())
+}
+
+@test
+fn new_configuration_packets_go_and_flags_gain_update_1_21() {
+    var t = translator(State.Configuration)
+    assert(down(mut t, State.Configuration, "custom_report_details", String("00")).len() == 0usize)
+    assert(down(mut t, State.Configuration, "server_links", String("00")).len() == 0usize)
+    var w = Writer.new()
+    w.varint(2)
+    w.string("minecraft:vanilla", 32767)
+    w.string("minecraft:winter_drop", 32767)
+    let flags = down(mut t, State.Configuration, "feature_flags", to_hex(w.into_bytes()))
+    var want = Writer.new()
+    want.varint(2)
+    want.string("minecraft:vanilla", 32767)
+    want.string("minecraft:update_1_21", 32767)
+    assert(flags == ["{config_cb("feature_flags")}:{to_hex(want.into_bytes())}"], "{flags}")
+}
+
+@test
+fn new_registries_stay_and_their_tags_are_mapped() {
+    var t = translator(State.Configuration)
+    let enchantments = registry("minecraft:enchantment", ["minecraft:aqua_affinity", "minecraft:binding_curse", "minecraft:protection"])
+    assert(down(mut t, State.Configuration, "registry_data", enchantments).len() == 0usize)
+    assert(down(mut t, State.Configuration, "registry_data", registry("minecraft:jukebox_song", ["minecraft:13"])).len() == 0usize)
+    // A registry 1.20.6 synchronizes too passes.
+    let wolves = registry("minecraft:wolf_variant", ["minecraft:pale"])
+    assert(down(mut t, State.Configuration, "registry_data", wolves) == ["{config_cb("registry_data")}:{wolves}"])
+    // #a of enchantments [0, 2] is [6, 0] in 1.20.6; a registry 1.20.6 lacks goes.
+    var w = Writer.new()
+    w.varint(2)
+    w.string("minecraft:enchantment", 32767)
+    w.varint(1)
+    w.string("minecraft:a", 32767)
+    w.varint(2)
+    w.varint(0)
+    w.varint(2)
+    w.string("minecraft:jukebox_song", 32767)
+    w.varint(0)
+    let tags = down(mut t, State.Configuration, "tags", to_hex(w.into_bytes()))
+    var want = Writer.new()
+    want.varint(1)
+    want.string("minecraft:enchantment", 32767)
+    want.varint(1)
+    want.string("minecraft:a", 32767)
+    want.varint(2)
+    want.varint(6)
+    want.varint(0)
+    assert(tags == ["{config_cb("tags")}:{to_hex(want.into_bytes())}"], "{tags}")
+}
+
+@test
+fn paintings_and_wolves_take_registry_ids() {
+    var t = translator(State.Configuration)
+    let made = paintings(["minecraft:alban", "minecraft:orb"], [1, 1, 4, 4])
+    assert(down(mut t, State.Configuration, "registry_data", made).len() == 0usize)
+    t.set_state(State.Play)
+    // Entity 3: painting variant (26) holder 1 (alban, 2 in 1.20.6), then holder 2 (orb, a 4x4:
+    // pointer, 21).
+    let alban = down(mut t, State.Play, "entity_metadata", String("03081a01ff"))
+    assert(alban == ["{cb("entity_metadata")}:03081a02ff"], "{alban}")
+    let orb = down(mut t, State.Play, "entity_metadata", String("03081a02ff"))
+    assert(orb == ["{cb("entity_metadata")}:03081a15ff"], "{orb}")
+    // Wolf variant (23) holder 2 is ID 1.
+    let wolf = down(mut t, State.Play, "entity_metadata", String("04161702ff"))
+    assert(wolf == ["{cb("entity_metadata")}:04161701ff"], "{wolf}")
+}
+
+@test
+fn projectile_power_follows_the_velocity() {
+    var t = translator(State.Play)
+    let uuid = "00000000000000000000000000000000"
+    let at = "000000000000000000000000000000000000000000000000"
+    // A fireball (62) moving along -z at 4000/8000.
+    let spawn = "07{uuid}3e{at}0000000000000000f060"
+    assert(down(mut t, State.Play, "spawn_entity", spawn.copy()) == ["{cb("spawn_entity")}:{spawn}"])
+    // Power 0.1 is (0, 0, -0.1).
+    let power = down(mut t, State.Play, "set_projectile_power", String("073fb999999999999a"))
+    assert(power == ["{cb("set_projectile_power")}:0700000000000000000000000000000000bfb999999999999a"], "{power}")
+    // An entity the step doesn't follow gets no direction.
+    let other = down(mut t, State.Play, "set_projectile_power", String("083fb999999999999a"))
+    assert(other == ["{cb("set_projectile_power")}:08000000000000000000000000000000000000000000000000"], "{other}")
+}
+
+@test
+fn attribute_modifiers_get_their_uuids() {
+    var t = translator(State.Play)
+    // burning_time (7) goes; entity_interaction_range (9) is 7, with modifier "minecraft:test",
+    // amount 1, operation 0.
+    var w = Writer.new()
+    w.varint(5)
+    w.varint(2)
+    w.varint(7)
+    w.f64(1.0)
+    w.varint(0)
+    w.varint(9)
+    w.f64(3.0)
+    w.varint(1)
+    w.string("minecraft:test", 32767)
+    w.f64(1.0)
+    w.varint(0)
+    let sent = down(mut t, State.Play, "entity_update_attributes", to_hex(w.into_bytes()))
+    var want = Writer.new()
+    want.varint(5)
+    want.varint(1)
+    want.varint(7)
+    want.f64(3.0)
+    want.varint(1)
+    want.raw(uuid_for(String("minecraft:test")))
+    want.f64(1.0)
+    want.varint(0)
+    assert(sent == ["{cb("entity_update_attributes")}:{to_hex(want.into_bytes())}"], "{sent}")
+}
+
+@test
+fn chat_types_are_registry_ids_and_inline_ones_system_chat() {
+    var t = translator(State.Play)
+    var msg = Writer.new()
+    write(mut msg, Form.Nameless, some(Tag.String(String("hi"))))
+    let hi = to_hex(msg.into_bytes())
+    // Chat type holder 1 is ID 0; the names stay.
+    let plain = down(mut t, State.Play, "profileless_chat", "{hi}01{hi}00")
+    assert(plain == ["{cb("profileless_chat")}:{hi}00{hi}00"], "{plain}")
+    // Inline: "%s says %s" of sender and content.
+    var w = Writer.new()
+    w.raw(from_hex(hi.copy()))
+    w.varint(0)
+    w.string("x.say", 32767)
+    w.varint(2)
+    w.varint(0)
+    w.varint(2)
+    write(mut w, Form.Nameless, some(Tag.Compound(LinkedMap<String, Tag>())))
+    w.string("x.narrate", 32767)
+    w.varint(0)
+    write(mut w, Form.Nameless, some(Tag.Compound(LinkedMap<String, Tag>())))
+    w.raw(from_hex(hi.copy()))
+    w.present(false)
+    let inline = down(mut t, State.Play, "profileless_chat", to_hex(w.into_bytes()))
+    assert(inline.len() == 1usize and inline[0].starts_with("{cb("system_chat")}:"), "{inline}")
+    // player_chat: sender, index 0, unsigned, "hi", time, salt, no last seen, no unsigned
+    // content, not filtered, chat type holder 3.
+    let uuid = "0102030405060708090a0b0c0d0e0f10"
+    let body = "{uuid}000002686900000000000000000000000000000000000000"
+    let player = down(mut t, State.Play, "player_chat", "{body}03{hi}00")
+    assert(player == ["{cb("player_chat")}:{body}02{hi}00"], "{player}")
+}
+
+@test
+fn jukebox_songs_become_discs() {
+    var t = translator(State.Configuration)
+    let songs = registry("minecraft:jukebox_song", ["minecraft:cat", "minecraft:precipice", "plugin:song"])
+    assert(down(mut t, State.Configuration, "registry_data", songs).len() == 0usize)
+    t.set_state(State.Play)
+    let at = "0000000000000000"
+    // cat is music_disc_cat (1169); precipice plays as music_disc_13 (1168); the plugin's song
+    // has no disc.
+    let cat = down(mut t, State.Play, "world_event", "000003f2{at}0000000000")
+    assert(cat == ["{cb("world_event")}:000003f2{at}0000049100"], "{cat}")
+    let precipice = down(mut t, State.Play, "world_event", "000003f2{at}0000000100")
+    assert(precipice == ["{cb("world_event")}:000003f2{at}0000049000"], "{precipice}")
+    assert(down(mut t, State.Play, "world_event", "000003f2{at}0000000200").len() == 0usize)
+    // Other events pass.
+    let other = "000003e9{at}0000000000"
+    assert(down(mut t, State.Play, "world_event", other.copy()) == ["{cb("world_event")}:{other}"])
+}
+
+@test
+fn an_enchanting_table_shows_1_20_6_enchantments() {
+    var t = translator(State.Configuration)
+    let enchantments = registry("minecraft:enchantment", ["minecraft:aqua_affinity", "minecraft:protection"])
+    _ = down(mut t, State.Configuration, "registry_data", enchantments)
+    t.set_state(State.Play)
+    var open = Writer.new()
+    open.varint(5)
+    open.varint(13)
+    write(mut open, Form.Nameless, some(Tag.String(String("Enchant"))))
+    _ = down(mut t, State.Play, "open_window", to_hex(open.into_bytes()))
+    // Property 4 = enchantment 0 (aqua_affinity, 6 in 1.20.6); -1 stays; property 0 stays.
+    let clue = down(mut t, State.Play, "craft_progress_bar", String("0500040000"))
+    assert(clue == ["{cb("craft_progress_bar")}:0500040006"], "{clue}")
+    let empty = down(mut t, State.Play, "craft_progress_bar", String("050005ffff"))
+    assert(empty == ["{cb("craft_progress_bar")}:050005ffff"], "{empty}")
+    let cost = down(mut t, State.Play, "craft_progress_bar", String("0500000000"))
+    assert(cost == ["{cb("craft_progress_bar")}:0500000000"], "{cost}")
+    // A furnace's properties are its own.
+    _ = down(mut t, State.Play, "close_window", String("05"))
+    let furnace = down(mut t, State.Play, "craft_progress_bar", String("0500040000"))
+    assert(furnace == ["{cb("craft_progress_bar")}:0500040000"], "{furnace}")
+}
+
+@test
+fn items_sounds_and_recipes_are_mapped() {
+    var t = translator(State.Play)
+    // Window 0, state 1, one music_disc_creator (1172, music_disc_13's 1168 in 1.20.6) and an
+    // empty carried stack.
+    let items = down(mut t, State.Play, "window_items", String("000101019409000000"))
+    assert(items == ["{cb("window_items")}:000101019009000000"], "{items}")
+    // music_disc.creator (886) by ID is music_disc.13 (872).
+    let rest = "000000000000000000000000003f8000003f8000000000000000000000"
+    let sound = down(mut t, State.Play, "sound_effect", "f706{rest}")
+    assert(sound == ["{cb("sound_effect")}:e906{rest}"], "{sound}")
+    // A smelting recipe (15) of music_disc_creator into stone (1).
+    var w = Writer.new()
+    w.varint(1)
+    w.string("minecraft:r", 32767)
+    w.varint(15)
+    w.string("", 32767)
+    w.varint(0)
+    w.varint(1)
+    w.raw(from_hex(String("0194090000")))
+    w.raw(from_hex(String("01010000")))
+    w.f32(0.5)
+    w.varint(200)
+    let recipes = down(mut t, State.Play, "declare_recipes", to_hex(w.into_bytes()))
+    assert(recipes.len() == 1usize and recipes[0].contains("0001019009000001010000"), "{recipes}")
+}
+
+@test
+fn use_item_gets_the_known_rotation() {
+    var t = translator(State.Play)
+    // The server puts the player at yaw 90, pitch 0.
+    let at = "000000000000000000000000000000000000000000000000"
+    _ = down(mut t, State.Play, "position", "{at}42b40000000000000005")
+    let first = up(mut t, State.Play, "use_item", String("0003"))
+    assert(first == ["{sb("use_item")}:000342b4000000000000"], "{first}")
+    // The client turns to yaw 0, pitch 45.
+    _ = up(mut t, State.Play, "look", String("000000004234000001"))
+    let second = up(mut t, State.Play, "use_item", String("0104"))
+    assert(second == ["{sb("use_item")}:01040000000042340000"], "{second}")
+}
+
+@test
+fn creative_stacks_go_up() {
+    var t = translator(State.Play)
+    // Slot 36 gets music_disc_5 (1182 in 1.20.6, 1184 in 1.21.1).
+    let sent = up(mut t, State.Play, "set_creative_slot", String("0024019e090000"))
+    assert(sent == ["{sb("set_creative_slot")}:002401a0090000"], "{sent}")
+}

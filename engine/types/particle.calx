@@ -34,6 +34,8 @@
 /// `TargetColorParticleOption` (target and colour), to which 1.21.4 added a duration (VarInt) in
 /// `TrailParticleOption`.
 ///
+/// 1.20.5 and 1.20.6 (766) have 1.21.1's types and options.
+///
 /// 1.21 and 1.21.1 (767) have 109 types: 1.21.2 inserted `trail` at 46 and appended
 /// `block_crumble` (110), both new to it (registry reports). In 1.21.1 `dust` is a colour as
 /// three floats (red, green, blue, 0 to 1) and a scale, and `dust_color_transition` two such
@@ -98,6 +100,11 @@ fn options(protocol: i32, id: i32) -> Options ! Error {
             4 | 5 | 6 | 124 => Options.Nothing,
             _ => try options(775, if id < 4 { id } else { id - 7 }),
         }
+    }
+    if protocol == 766 {
+        // 1.20.5 and 1.20.6 have 1.21.1's 109 types in the same order, with the same options
+        // (registry reports; `ParticleTypes` and the option classes of both jars).
+        return try options(767, id)
     }
     if protocol == 767 {
         if id < 0 or id >= 109 {

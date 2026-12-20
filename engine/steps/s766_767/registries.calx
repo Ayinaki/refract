@@ -1,0 +1,162 @@
+/// Handlers of step s766_767 for synchronized registries, tags and feature flags, going down.
+module steps.s766_767.registries
+
+import nbt.tag.{Form, read}
+import std.nbt.{Tag}
+import step.{Ctx, Handler}
+import steps.s766_767.names.{REGISTRIES_766}
+import steps.s766_767.store.{Store}
+import wire.{MAX_STRING, Writer}
+
+const MAX_LIST: usize = 1048576
+
+/// The feature flags a 1.20.6 client knows (`FeatureFlags` of the 1.20.6 jar).
+const FLAGS_766: [str; 4] = ["minecraft:vanilla", "minecraft:bundle", "minecraft:trade_rebalance", "minecraft:update_1_21"]
+const UPDATE_1_21: str = "minecraft:update_1_21"
+
+/// `registry_data`. 1.21 synchronizes three registries a 1.20.6 client has built in or lacks:
+/// `enchantment` and `painting_variant`, built into 1.20.6 in a fixed order (`names`), and
+/// `jukebox_song`, which 1.20.6 doesn't have. Their packets stay here and become the step's
+/// maps (`Store.enchantments`, `Store.paintings`, `Store.jukebox_songs`).
+///
+/// The other eight registries pass as they are. Their entries read the same in 1.20.6 (the
+/// element codecs of `trim_pattern`, `trim_material`, `banner_pattern`, `damage_type`,
+/// `wolf_variant`, `chat_type`, `dimension_type` and `worldgen/biome` give the same NBT in both
+/// jars), and the entries 1.21 added to `trim_pattern`, `damage_type` and `banner_pattern` are
+/// data the client takes in the server's order, which is the order the server's IDs count in.
+pub struct RegistryData {}
+
+impl Handler<Store> for RegistryData {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let registry = try ctx.r.string(MAX_STRING)
+        let kind = if registry == "minecraft:enchantment" { 1 } else if registry == "minecraft:painting_variant" { 2 } else if registry == "minecraft:jukebox_song" { 3 } else { 0 }
+        if kind == 0 {
+            ctx.pass()
+            return
+        }
+        let n = try ctx.r.count(MAX_LIST)
+        var names = List<String>()
+        var widths = List<i32>()
+        var heights = List<i32>()
+        for _ in 0usize..n {
+            names.push(try ctx.r.string(MAX_STRING))
+            var width = 0
+            var height = 0
+            if try ctx.r.present() {
+                if let tag = try read(mut ctx.r, Form.Nameless) {
+                    width = int_of(tag.get(String("width")))
+                    height = int_of(tag.get(String("height")))
+                }
+            }
+            widths.push(width)
+            heights.push(height)
+        }
+        if kind == 1 {
+            ctx.store.enchantments(names)
+        } else if kind == 2 {
+            ctx.store.paintings(names, widths, heights)
+        } else {
+            ctx.store.jukebox_songs(names)
+        }
+    }
+}
+
+// An integer tag's value, or 0. A painting sent without its data is one of the client's known
+// packs, whose name 1.20.6 knows if it is vanilla's; 0 by 0 makes `fallback_painting` give kebab.
+fn int_of(tag: Tag?) -> i32 {
+    let t = tag else return 0
+    let v = t.as_int() else return 0
+    return i32.wrap(v)
+}
+
+/// `tags` (configuration and play, vanilla `update_tags`). A 1.20.6 client looks up each
+/// registry the packet names and fails on one it doesn't have (`TagCollector`, 1.20.6 client
+/// jar: `registryOrThrow`), so registries outside `REGISTRIES_766` go; 1.21.1 vanilla sends
+/// none. Item, enchantment and painting entries get their 1.20.6 IDs, and an entry 1.20.6 lacks
+/// goes, as a fallback would put another thing in the tag. The other registries' IDs are the
+/// same in both (registry reports) or the server's own order (synchronized ones).
+pub struct UpdateTags {}
+
+impl Handler<Store> for UpdateTags {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let known = REGISTRIES_766.split(" ")
+        let n = try ctx.r.count(MAX_LIST)
+        var body = Writer.new()
+        var kept = 0
+        for _ in 0usize..n {
+            let registry = try ctx.r.string(MAX_STRING)
+            let plain = if registry.starts_with("minecraft:") { registry[10usize..registry.len()] } else { registry.copy() }
+            let keep = known.contains(plain)
+            let kind = if plain == "item" { 1 } else if plain == "enchantment" { 2 } else if plain == "painting_variant" { 3 } else { 0 }
+            var one = Writer.new()
+            one.string(registry, MAX_STRING)
+            let tags = try ctx.r.count(MAX_LIST)
+            one.varint(i32.wrap(tags))
+            for _ in 0usize..tags {
+                one.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                let ids = try ctx.r.count(MAX_LIST)
+                var entries = List<i32>()
+                for _ in 0usize..ids {
+                    let id = try ctx.r.varint()
+                    let to = try tag_entry(ctx.store, kind, id) else continue
+                    entries.push(to)
+                }
+                one.varint(i32.wrap(entries.len()))
+                for id in entries {
+                    one.varint(id)
+                }
+            }
+            if keep {
+                body.raw(one.into_bytes())
+                kept += 1
+            }
+        }
+        ctx.w.varint(kept)
+        ctx.w.raw(body.into_bytes())
+    }
+}
+
+// Entry `id` of a tag of registry `kind` (see `UpdateTags`) in 1.20.6, or none if 1.20.6 lacks
+// it: an item whose way down and back up doesn't return to it is one of 1.21's new ones; an
+// enchantment or painting is mapped by name only, without a painting's size fallback.
+fn tag_entry(s: Store, kind: i32, id: i32) -> i32? ! Error {
+    if kind == 1 {
+        let to = try s.down.ids.item(id)
+        return if (try s.up.ids.item(to)) == id { some(to) } else { none }
+    }
+    if kind == 2 {
+        return try s.down.ids.enchantment(id)
+    }
+    if kind == 3 {
+        let to = try s.down.ids.painting(id) else return none
+        return if (try s.up.ids.painting(to)) == some(id) { some(to) } else { none }
+    }
+    return some(id)
+}
+
+/// `feature_flags`: the flags 1.20.6 knows, and `update_1_21`. 1.20.6 keeps the 1.21 content it
+/// has behind that flag (among others the `bogged`, `breeze`, `breeze_wind_charge`,
+/// `ominous_item_spawner` and `wind_charge` entity types, `EntityType` of the 1.20.6 jar), which
+/// 1.21 dropped as the content became vanilla's. Without it a 1.20.6 client skips those entities
+/// (`EntityType.create` gives none for a disabled type) and hides the items.
+pub struct FeatureFlags {}
+
+impl Handler<Store> for FeatureFlags {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(MAX_LIST)
+        var flags = List<String>()
+        for _ in 0usize..n {
+            let flag = try ctx.r.string(MAX_STRING)
+            if FLAGS_766.position(|f| flag == f) != none and not flags.contains(flag) {
+                flags.push(flag)
+            }
+        }
+        if not flags.contains(String(UPDATE_1_21)) {
+            flags.push(String(UPDATE_1_21))
+        }
+        ctx.w.varint(i32.wrap(flags.len()))
+        for f in flags {
+            ctx.w.string(f, MAX_STRING)
+        }
+    }
+}

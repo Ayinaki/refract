@@ -1,0 +1,223 @@
+/// How an attribute modifier is named on either side of 1.21 (protocol 767).
+///
+/// Up to 1.20.6 (766) a modifier is a UUID and a display name (`AttributeModifier` of the 1.20.6
+/// jar: `UUIDUtil.STREAM_CODEC`, then `STRING_UTF8` in item components; the UUID alone in
+/// `update_attributes`). From 1.21 it is a resource location (`ResourceLocation.STREAM_CODEC`,
+/// 1.21.1 jar). The client keys a modifier by it: adding one whose key an attribute already has
+/// fails, and the 1.20.6 client adds its own sprinting modifier under a fixed UUID.
+///
+/// 1.21's data fixer (`AttributeModifierIdFix` of the 1.21.1 jar) names vanilla's fixed UUIDs;
+/// `WELL_KNOWN` is that table. Going down, a well-known ID gets its UUID, an ID the fixer made
+/// from a UUID (`minecraft:` and the UUID in lower case) gets that UUID back, and any other ID a
+/// UUID made from its text as `UUID.nameUUIDFromBytes` does (version 3; inferred: the 1.20.6
+/// client only needs the keys to be distinct). Going up, the reverse; the 1.20.6 display name is
+/// the ID itself where the step wrote one.
+module types.modifier
+
+import std.hash.{md5}
+
+/// UUID (32 hex digits) and resource location of the modifiers vanilla gives a fixed UUID,
+/// from `AttributeModifierIdFix.ID_MAP` of the 1.21.1 jar. Where the fixer maps two UUIDs to one
+/// ID (`baby`, `attacking`, `enchantment.soul_speed`), the first is the one written going down.
+const WELL_KNOWN: [str; 80] = [
+    "736565d2e1a7403da3f81aeb3e302542", "minecraft:creative_mode_block_range",
+    "98491ef697b14584ae8271a8cc85cf73", "minecraft:creative_mode_entity_range",
+    "91aeaa56376b4498935b2f7f68070635", "minecraft:effect.speed",
+    "7107de5e7ce84030940e514c1f160890", "minecraft:effect.slowness",
+    "af8b6e3f33284c0aaa365ba2bb9dbef3", "minecraft:effect.haste",
+    "55fced67e92a486e9800b47f202c4386", "minecraft:effect.mining_fatigue",
+    "648d70646a604f598abec2c23a6dd7a9", "minecraft:effect.strength",
+    "c0105bf3aef846b09ebc92943757ccbe", "minecraft:effect.jump_boost",
+    "22653b89116e49dc9b6b9971489b5be5", "minecraft:effect.weakness",
+    "5d6f0ba2118646acb896c61c5cee99cc", "minecraft:effect.health_boost",
+    "eae29cf0701e4ed6883a96f798f3dab5", "minecraft:effect.absorption",
+    "03c3c89d70374b42869fb146bcb64d2e", "minecraft:effect.luck",
+    "cc5af1422bd24215b6362605aed11727", "minecraft:effect.unluck",
+    "6555be7463b341f1a24577833b3c2562", "minecraft:evil",
+    "1eaf83ff72074596b37ad7a07b3ec4ce", "minecraft:powder_snow",
+    "662a6b8dda3e4c1c881396ea6097278d", "minecraft:sprinting",
+    "020e0dfb87ae46539556831010e291a0", "minecraft:attacking",
+    "766bfa6411f311ea8d71362b9e155667", "minecraft:baby",
+    "7e0292f2943448d5a29f9583af7df27f", "minecraft:covered",
+    "9e36292401de4ddda2b2d0f7a405a174", "minecraft:suffocating",
+    "5cd17e52a79a43d3a52990fde04b181e", "minecraft:drinking",
+    "b9766b5995664402bc1f2ee2a276d836", "minecraft:baby",
+    "49455a497ec545bab8863b90b23a1718", "minecraft:attacking",
+    "845db27cc624495f8c9f6020a9a58b6b", "minecraft:armor.boots",
+    "d8499b040e664726ab2964469d734e0d", "minecraft:armor.leggings",
+    "9f3d476dc1184544836564846904b48e", "minecraft:armor.chestplate",
+    "2ad3f246fee14e67b88669fd380bb150", "minecraft:armor.helmet",
+    "c1c727718b8eba4aace081a93c8928b2", "minecraft:armor.body",
+    "b572ecd2ac0c4071abde9594af072a37", "minecraft:enchantment.fire_protection",
+    "40a9968f5c664e2fb7f42ec2f4b3e450", "minecraft:enchantment.blast_protection",
+    "07a65791f64d4e7986c7f83932f007ec", "minecraft:enchantment.respiration",
+    "60b1b7dbfffd4ad0817cd6c6a93d8a45", "minecraft:enchantment.aqua_affinity",
+    "11dc269a447646c0aff39e17d7eb6801", "minecraft:enchantment.depth_strider",
+    "87f46a96686f4796b03522e16ee9e038", "minecraft:enchantment.soul_speed",
+    "b9716dbd50df4080850e70347d24e687", "minecraft:enchantment.soul_speed",
+    "92437d00c3a74f2e8f6c1f21585d5dd0", "minecraft:enchantment.swift_sneak",
+    "5d3d087bdebe4037b53ed84f3ff51f17", "minecraft:enchantment.sweeping_edge",
+    "3ceb37c0db6246b5bd02785457b01d96", "minecraft:enchantment.efficiency",
+    "cb3f55d3645c4f38a4979c13a33db5cf", "minecraft:base_attack_damage",
+    "fa233e1c41804865b01bbcce9785aca3", "minecraft:base_attack_speed",
+]
+
+/// The 1.20.6 UUID of the modifier 1.21 calls `id`, as 16 bytes.
+pub fn uuid_for(id: String) -> List<u8> {
+    let full = if id.contains(":") { id.copy() } else { "minecraft:{id}" }
+    var i = 1usize
+    while i < WELL_KNOWN.len() {
+        if full == WELL_KNOWN[i] {
+            return digits(String(WELL_KNOWN[i - 1usize])) ?? List<u8>()
+        }
+        i += 2usize
+    }
+    if full.starts_with("minecraft:") {
+        if let back = parse_uuid(full[10usize..full.len()]) {
+            return back
+        }
+    }
+    return name_uuid(full)
+}
+
+/// The 1.21 ID of the modifier 1.20.6 calls `uuid` (16 bytes) with display name `name`.
+pub fn id_for(uuid: List<u8>, name: String) -> String {
+    let text = to_hex_digits(uuid)
+    var i = 0usize
+    while i < WELL_KNOWN.len() {
+        if text == WELL_KNOWN[i] {
+            return String(WELL_KNOWN[i + 1usize])
+        }
+        i += 2usize
+    }
+    // A name the step wrote going down: an ID whose name UUID this is.
+    if valid_id(name) {
+        let full = if name.contains(":") { name.copy() } else { "minecraft:{name}" }
+        if name_uuid(full.copy()) == uuid {
+            return full
+        }
+    }
+    return "minecraft:{dashed(text)}"
+}
+
+// `UUID.nameUUIDFromBytes` of the text's UTF-8 bytes: MD5, version 3, IETF variant.
+fn name_uuid(text: String) -> List<u8> {
+    var out = md5(text.to_bytes())
+    out[6usize] = (out[6usize] & 0x0F) | 0x30
+    out[8usize] = (out[8usize] & 0x3F) | 0x80
+    return out
+}
+
+// A UUID in its usual text form (8-4-4-4-12 hex digits) as 16 bytes, or none.
+fn parse_uuid(text: String) -> List<u8>? {
+    if text.len() != 36usize {
+        return none
+    }
+    for at in [8usize, 13usize, 18usize, 23usize] {
+        if text.byte_at(at) != 0x2D {
+            return none
+        }
+    }
+    return digits("{text[0usize..8usize]}{text[9usize..13usize]}{text[14usize..18usize]}{text[19usize..23usize]}{text[24usize..36usize]}")
+}
+
+// 32 hex digits as 16 bytes, or none if they aren't.
+fn digits(text: String) -> List<u8>? {
+    if text.len() != 32usize {
+        return none
+    }
+    var out = List<u8>()
+    var i = 0usize
+    while i < 32usize {
+        let high = hex_digit(text.byte_at(i)) else return none
+        let low = hex_digit(text.byte_at(i + 1usize)) else return none
+        out.push(u8.wrap((u32(high) << 4) | u32(low)))
+        i += 2usize
+    }
+    return some(out)
+}
+
+fn hex_digit(c: u8) -> u8? {
+    if c >= 0x30 and c <= 0x39 {
+        return some(c - 0x30)
+    }
+    if c >= 0x61 and c <= 0x66 {
+        return some(c - 0x57)
+    }
+    if c >= 0x41 and c <= 0x46 {
+        return some(c - 0x37)
+    }
+    return none
+}
+
+fn to_hex_digits(bytes: List<u8>) -> String {
+    let table = "0123456789abcdef"
+    var out = String("")
+    for b in bytes {
+        let high = usize(u32(b) >> 4)
+        let low = usize(b & 0x0F)
+        out.push_str(table[high..high + 1usize])
+        out.push_str(table[low..low + 1usize])
+    }
+    return out
+}
+
+// 32 hex digits in the 8-4-4-4-12 form.
+fn dashed(text: String) -> String {
+    if text.len() != 32usize {
+        return text.copy()
+    }
+    return "{text[0usize..8usize]}-{text[8usize..12usize]}-{text[12usize..16usize]}-{text[16usize..20usize]}-{text[20usize..32usize]}"
+}
+
+// Whether `name` reads as a resource location (`ResourceLocation.isValidNamespace` and
+// `isValidPath` of the 1.21.1 jar): an optional namespace of `a-z0-9_.-`, then a path that may
+// also have `/`.
+fn valid_id(name: String) -> bool {
+    if name.len() == 0usize {
+        return false
+    }
+    var colon = false
+    for i in 0usize..name.len() {
+        let c = name.byte_at(i)
+        if c == 0x3A {
+            if colon {
+                return false
+            }
+            colon = true
+            continue
+        }
+        let plain = (c >= 0x61 and c <= 0x7A) or (c >= 0x30 and c <= 0x39) or c == 0x5F or c == 0x2E or c == 0x2D
+        if not plain and not (c == 0x2F and colon) and not (c == 0x2F and not name.contains(":")) {
+            return false
+        }
+    }
+    return true
+}
+
+@test
+fn well_known_modifiers_keep_their_uuids() {
+    assert(to_hex_digits(uuid_for(String("minecraft:sprinting"))) == "662a6b8dda3e4c1c881396ea6097278d")
+    assert(to_hex_digits(uuid_for(String("minecraft:base_attack_damage"))) == "cb3f55d3645c4f38a4979c13a33db5cf")
+    // Of the two the fixer names `minecraft:baby`, the first.
+    assert(to_hex_digits(uuid_for(String("minecraft:baby"))) == "766bfa6411f311ea8d71362b9e155667")
+    assert(id_for(digits(String("b9766b5995664402bc1f2ee2a276d836"))!, String("Baby speed boost")) == "minecraft:baby")
+    assert(id_for(uuid_for(String("minecraft:sprinting")), String("")) == "minecraft:sprinting")
+}
+
+@test
+fn fixed_uuids_and_names_go_both_ways() {
+    // The fixer's form of an unknown UUID comes back to that UUID.
+    let fixed = String("minecraft:0b0e1c3a-0000-4000-8000-00000000002a")
+    assert(to_hex_digits(uuid_for(fixed.copy())) == "0b0e1c3a00004000800000000000002a")
+    assert(id_for(uuid_for(fixed.copy()), String("Unknown")) == fixed)
+    // Any other ID gets a name UUID, which its name brings back.
+    let named = uuid_for(String("plugin:speed_boost"))
+    assert(to_hex_digits(named.copy()) != to_hex_digits(uuid_for(String("plugin:speed_boost2"))))
+    assert((named[6usize] & 0xF0) == 0x30)
+    assert(id_for(named.copy(), String("plugin:speed_boost")) == "plugin:speed_boost")
+    // A UUID with a name that isn't its own becomes the fixer's form.
+    assert(id_for(named, String("Speed Boost")) == "minecraft:{dashed(to_hex_digits(uuid_for(String("plugin:speed_boost"))))}")
+    // What Java's `UUID.nameUUIDFromBytes` gives for the UTF-8 bytes of `minecraft:test`.
+    assert(to_hex_digits(uuid_for(String("minecraft:test"))) == "1a2b64f5d3bd3461ae96d0a422fe68a7")
+}

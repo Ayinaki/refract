@@ -1,0 +1,722 @@
+/// Clientbound play handlers of step s766_767, going down: 1.21.1 (767) bodies rewritten for a
+/// 1.20.6 (766) client. Names are minecraft-data's. `docs/steps/notes/s766_767.md` has the facts
+/// and their sources.
+module steps.s766_767.clientbound
+
+import nbt.tag.{Form, copy, read, write}
+import std.nbt.{Tag}
+import step.{Ctx, Handler}
+import steps.s766_767.store.{ENCHANTMENT_MENU, Motion, Store, fallback_painting}
+import types.metadata
+import types.modifier.{uuid_for}
+import types.particle.{particle}
+import wire.{MAX_STRING, Reader, Writer}
+
+const MAX_LIST: usize = 1048576
+
+/// The `painting_variant` metadata serializer (26 in both, `EntityDataSerializers` of the 1.20.6
+/// and 1.21.1 jars): a holder in 1.21.1, a registry ID in 1.20.6.
+const SERIALIZER_PAINTING: i32 = 26
+
+/// `level_event` 1010: a jukebox starts playing. 1.20.6's data is the disc's item ID
+/// (`LevelRenderer.levelEvent` of the 1.20.6 client jar plays a `RecordItem`'s sound); 1.21's is
+/// the song's `jukebox_song` ID (`JukeboxSongPlayer` of the 1.21.1 jar).
+const EVENT_JUKEBOX: i32 = 1010
+
+/// The `stat_type` registry IDs (the same in both reports): `crafted` (1) to `dropped` (5) count
+/// items.
+const STAT_CRAFTED: i32 = 1
+const STAT_DROPPED: i32 = 5
+
+/// `FilterMask` types: `partially_filtered` (2) is followed by a bit set.
+const PARTIALLY_FILTERED: i32 = 2
+
+/// `ChatTypeDecoration.Parameter` (both jars): sender, target, content.
+const PARAM_SENDER: i32 = 0
+const PARAM_TARGET: i32 = 1
+
+/// `spawn_entity` (vanilla `add_entity`): only watched, for the velocity of hurting projectiles
+/// (`set_projectile_power`). Entity types, block states and the rest are the same in both.
+pub struct SpawnEntity {}
+
+impl Handler<Store> for SpawnEntity {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.varint()
+        try ctx.r.skip(16usize)
+        let kind = try ctx.r.varint()
+        // Position, pitch, yaw, head yaw, data.
+        try ctx.r.skip(27usize)
+        _ = try ctx.r.varint()
+        let motion = Motion { x: try ctx.r.i16(), y: try ctx.r.i16(), z: try ctx.r.i16() }
+        ctx.store.spawned(id, kind, motion)
+        ctx.pass()
+    }
+}
+
+/// `entity_velocity` (vanilla `set_entity_motion`): only watched, as `spawn_entity`.
+pub struct EntityVelocity {}
+
+impl Handler<Store> for EntityVelocity {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.varint()
+        let motion = Motion { x: try ctx.r.i16(), y: try ctx.r.i16(), z: try ctx.r.i16() }
+        ctx.store.moved(id, motion)
+        ctx.pass()
+    }
+}
+
+/// `entity_destroy` (vanilla `remove_entities`): only watched, to forget the projectiles.
+pub struct RemoveEntities {}
+
+impl Handler<Store> for RemoveEntities {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(MAX_LIST)
+        for _ in 0usize..n {
+            _ = ctx.store.projectiles.remove(try ctx.r.varint())
+        }
+        ctx.pass()
+    }
+}
+
+/// `set_projectile_power` (vanilla `projectile_power`): 1.21 sends one `accelerationPower`, which
+/// a 1.21.1 client adds along the projectile's motion each tick (`AbstractHurtingProjectile.tick`
+/// of the 1.21.1 jar: the motion normalized, times the power). 1.20.6 sends the power as a vector
+/// the client adds as it is (`xPower`, `yPower`, `zPower`). The vector is the power along the
+/// projectile's last known velocity, or zero if the step doesn't know it or it is zero; a 1.20.6
+/// client keeps that direction where 1.21.1 follows the motion as it turns.
+pub struct SetProjectilePower {}
+
+impl Handler<Store> for SetProjectilePower {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.varint()
+        let power = try ctx.r.f64()
+        ctx.w.varint(id)
+        let (x, y, z) = match ctx.store.projectiles.get(id) {
+            some(m) => (f64(m.x), f64(m.y), f64(m.z)),
+            none => (0.0, 0.0, 0.0),
+        }
+        let length = (x * x + y * y + z * z).sqrt()
+        if length == 0.0 {
+            ctx.w.f64(0.0)
+            ctx.w.f64(0.0)
+            ctx.w.f64(0.0)
+            return
+        }
+        ctx.w.f64(x / length * power)
+        ctx.w.f64(y / length * power)
+        ctx.w.f64(z / length * power)
+    }
+}
+
+/// `entity_metadata` (vanilla `set_entity_data`): a painting's variant becomes 1.20.6's (the
+/// painting map from `registry_data`); the wolf's holder and the IDs in other values are mapped by
+/// `types.metadata`. The serializers and entry indices are the same in both.
+pub struct EntityMetadata {}
+
+impl Handler<Store> for EntityMetadata {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        loop {
+            let entry = try metadata.next(mut ctx.r) else break
+            ctx.w.u8(entry.index)
+            ctx.w.varint(entry.serializer)
+            if entry.serializer == SERIALIZER_PAINTING {
+                ctx.w.varint(try painting(ctx.store, mut ctx.r))
+            } else {
+                try metadata.value(ctx.store.down, entry.serializer, mut ctx.r, mut ctx.w)
+            }
+        }
+        ctx.w.u8(metadata.END)
+    }
+}
+
+// A 1.21.1 painting variant holder (the ID plus one, or 0 and the variant: width, height, asset)
+// as a 1.20.6 painting ID.
+fn painting(s: Store, r: mut Reader) -> i32 ! Error {
+    let v = try r.varint()
+    if v == 0 {
+        let width = try r.varint()
+        let height = try r.varint()
+        _ = try r.string(MAX_STRING)
+        return fallback_painting(width, height)
+    }
+    return (try s.down.ids.painting(v - 1)) ?? 0
+}
+
+/// `entity_update_attributes` (vanilla `update_attributes`): attribute IDs mapped, and the
+/// modifiers' IDs, which 1.21 made identifiers, become the UUIDs 1.20.6 has
+/// (`types.modifier.uuid_for`: vanilla's own modifiers get the UUIDs 1.20.6 gave them). The nine
+/// attributes 1.21 added go with their modifiers.
+pub struct UpdateAttributes {}
+
+impl Handler<Store> for UpdateAttributes {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        let n = try ctx.r.count(MAX_LIST)
+        var body = Writer.new()
+        var kept = 0
+        for _ in 0usize..n {
+            let to = try ctx.store.down.ids.attribute(try ctx.r.varint())
+            var one = Writer.new()
+            // Base value.
+            try ctx.r.copy_to(mut one, 8usize)
+            let modifiers = try ctx.r.count(MAX_LIST)
+            one.varint(i32.wrap(modifiers))
+            for _ in 0usize..modifiers {
+                one.raw(uuid_for(try ctx.r.string(MAX_STRING)))
+                // Amount, then the operation (a VarInt below 3).
+                try ctx.r.copy_to(mut one, 8usize)
+                one.varint(try ctx.r.varint())
+            }
+            if let a = to {
+                body.varint(a)
+                body.raw(one.into_bytes())
+                kept += 1
+            }
+        }
+        ctx.w.varint(kept)
+        ctx.w.raw(body.into_bytes())
+    }
+}
+
+/// `player_chat`: the chat type, a holder from 1.21 (`ChatType.Bound` of the 1.21.1 jar), is
+/// 1.20.6's registry ID, which is the holder less one. A chat type sent inline (holder 0), which
+/// 1.20.6 can't carry, becomes `system_chat` with the decorated message
+/// (`decorated`); the client then doesn't count the message among those it acknowledges.
+pub struct PlayerChat {}
+
+impl Handler<Store> for PlayerChat {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        var out = Writer.new()
+        // Sender, index.
+        try ctx.r.copy_to(mut out, 16usize)
+        out.varint(try ctx.r.varint())
+        let signed = try ctx.r.present()
+        out.present(signed)
+        if signed {
+            try ctx.r.copy_to(mut out, 256usize)
+        }
+        let plain = try ctx.r.string(MAX_STRING)
+        out.string(plain, MAX_STRING)
+        // Timestamp, salt.
+        try ctx.r.copy_to(mut out, 16usize)
+        let seen = try ctx.r.count(MAX_LIST)
+        out.varint(i32.wrap(seen))
+        for _ in 0usize..seen {
+            let id = try ctx.r.varint()
+            out.varint(id)
+            if id == 0 {
+                try ctx.r.copy_to(mut out, 256usize)
+            }
+        }
+        var content: Tag? = none
+        let unsigned = try ctx.r.present()
+        out.present(unsigned)
+        if unsigned {
+            content = try read(mut ctx.r, Form.Nameless)
+            write(mut out, Form.Nameless, content.copy())
+        }
+        let filter = try ctx.r.varint()
+        out.varint(filter)
+        if filter == PARTIALLY_FILTERED {
+            let longs = try ctx.r.count(MAX_LIST)
+            out.varint(i32.wrap(longs))
+            try ctx.r.copy_to(mut out, longs * 8usize)
+        }
+        let kind = try ctx.r.varint()
+        if kind > 0 {
+            out.varint(kind - 1)
+            ctx.r.copy_rest_to(mut out)
+            ctx.to_client("player_chat", out)
+            return
+        }
+        let message = content ?? Tag.String(plain)
+        let body = try decorated(mut ctx.r, message)
+        ctx.to_client("system_chat", body)
+    }
+}
+
+/// `profileless_chat`: the chat type, as `player_chat`'s.
+pub struct ProfilelessChat {}
+
+impl Handler<Store> for ProfilelessChat {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let message = (try read(mut ctx.r, Form.Nameless)) ?? Tag.String(String(""))
+        let kind = try ctx.r.varint()
+        if kind == 0 {
+            let body = try decorated(mut ctx.r, message)
+            ctx.to_client("system_chat", body)
+            return
+        }
+        var out = Writer.new()
+        write(mut out, Form.Nameless, some(message))
+        out.varint(kind - 1)
+        ctx.r.copy_rest_to(mut out)
+        ctx.to_client("profileless_chat", out)
+    }
+}
+
+// The rest of a `ChatType.Bound` whose type is inline (two `ChatTypeDecoration`s: translation
+// key, parameters, style; then the sender's name and the optional target's), applied to
+// `message` as `ChatTypeDecoration.decorate` does: a translatable component of the key with the
+// parameters as its arguments, in the decoration's style. Returns a `system_chat` body for the
+// chat (not the overlay).
+fn decorated(r: mut Reader, message: Tag) -> Writer ! Error {
+    let key = try r.string(MAX_STRING)
+    let n = try r.count(MAX_LIST)
+    var params = List<i32>()
+    for _ in 0usize..n {
+        params.push(try r.varint())
+    }
+    let style = try read(mut r, Form.Nameless)
+    // The narration decoration.
+    _ = try r.string(MAX_STRING)
+    let m = try r.count(MAX_LIST)
+    for _ in 0usize..m {
+        _ = try r.varint()
+    }
+    _ = try read(mut r, Form.Nameless)
+    let name = (try read(mut r, Form.Nameless)) ?? Tag.String(String(""))
+    var target = Tag.String(String(""))
+    if try r.present() {
+        target = (try read(mut r, Form.Nameless)) ?? target
+    }
+    var args = List<Tag>()
+    for p in params {
+        args.push(component(if p == PARAM_SENDER { name.copy() } else if p == PARAM_TARGET { target.copy() } else { message.copy() }))
+    }
+    var text = LinkedMap<String, Tag>()
+    if let Tag.Compound(s) = style {
+        for (k, v) in s {
+            text.insert(k.copy(), v.copy())
+        }
+    }
+    text.insert(String("translate"), Tag.String(key))
+    text.insert(String("with"), Tag.List(args))
+    var out = Writer.new()
+    write(mut out, Form.Nameless, some(Tag.Compound(text)))
+    out.bool(false)
+    return out
+}
+
+// A text component as a compound tag: an NBT list holds one tag type, and a component can also be
+// a string or a list.
+fn component(t: own Tag) -> Tag {
+    match t {
+        Tag.Compound(m) => return Tag.Compound(m),
+        Tag.String(s) => {
+            var c = LinkedMap<String, Tag>()
+            c.insert(String("text"), Tag.String(s))
+            return Tag.Compound(c)
+        },
+        other => {
+            var c = LinkedMap<String, Tag>()
+            c.insert(String("text"), Tag.String(String("")))
+            c.insert(String("extra"), other)
+            return Tag.Compound(c)
+        },
+    }
+}
+
+/// `Relative` bits of `position` (both jars): yaw 0x08, pitch 0x10.
+const REL_YAW: u8 = 0x08
+const REL_PITCH: u8 = 0x10
+
+/// `position` (vanilla `player_position`): only watched, for the rotation the server gives the
+/// player (`serverbound.UseItem`).
+pub struct Position {}
+
+impl Handler<Store> for Position {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.skip(24usize)
+        let yaw = try ctx.r.f32()
+        let pitch = try ctx.r.f32()
+        let flags = try ctx.r.u8()
+        ctx.store.yaw = if (flags & REL_YAW) != 0 { ctx.store.yaw + yaw } else { yaw }
+        ctx.store.pitch = if (flags & REL_PITCH) != 0 { ctx.store.pitch + pitch } else { pitch }
+        ctx.pass()
+    }
+}
+
+/// `set_cooldown` (vanilla `cooldown`): the item.
+pub struct SetCooldown {}
+
+impl Handler<Store> for SetCooldown {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.store.down.ids.item(try ctx.r.varint()))
+        ctx.w.varint(try ctx.r.varint())
+    }
+}
+
+/// `explosion` (vanilla `explode`): the two particles and the sound event.
+pub struct Explode {}
+
+impl Handler<Store> for Explode {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        // Position, radius.
+        try ctx.r.copy_to(mut ctx.w, 28usize)
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        try ctx.r.copy_to(mut ctx.w, n * 3usize)
+        // Knockback.
+        try ctx.r.copy_to(mut ctx.w, 12usize)
+        ctx.w.varint(try ctx.r.varint())
+        try particle(ctx.store.down, mut ctx.r, mut ctx.w)
+        try particle(ctx.store.down, mut ctx.r, mut ctx.w)
+        try ctx.store.down.sound(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `world_particles` (vanilla `level_particles`): the particle.
+pub struct LevelParticles {}
+
+impl Handler<Store> for LevelParticles {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        // Long distance, position, offset, speed and count.
+        try ctx.r.copy_to(mut ctx.w, 45usize)
+        try particle(ctx.store.down, mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `world_event` (vanilla `level_event`): a jukebox's song becomes the 1.20.6 disc that plays it;
+/// a song no 1.20.6 disc plays drops the event, as 1.20.6 plays only discs.
+pub struct LevelEvent {}
+
+impl Handler<Store> for LevelEvent {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let event = try ctx.r.i32()
+        if event != EVENT_JUKEBOX {
+            ctx.pass()
+            return
+        }
+        var out = Writer.new()
+        out.i32(event)
+        try ctx.r.copy_to(mut out, 8usize)
+        let disc = ctx.store.disc(try ctx.r.i32()) else return
+        out.i32(disc)
+        try ctx.r.copy_to(mut out, 1usize)
+        ctx.to_client("world_event", out)
+    }
+}
+
+/// `statistics` (vanilla `award_stats`): the item statistics' items. Blocks and entity types are
+/// the same in both.
+pub struct Statistics {}
+
+impl Handler<Store> for Statistics {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            let category = try ctx.r.varint()
+            ctx.w.varint(category)
+            let id = try ctx.r.varint()
+            ctx.w.varint(if category >= STAT_CRAFTED and category <= STAT_DROPPED { try ctx.store.down.ids.item(id) } else { id })
+            ctx.w.varint(try ctx.r.varint())
+        }
+    }
+}
+
+/// `sound_effect` (vanilla `sound`) and `entity_sound_effect` (vanilla `sound_entity`): the sound
+/// event (`store.sounds_down`).
+pub struct Sound {}
+
+impl Handler<Store> for Sound {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.store.down.sound(mut ctx.r, mut ctx.w)
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `open_window` (vanilla `open_screen`): only watched, for the enchanting table's container.
+pub struct OpenWindow {}
+
+impl Handler<Store> for OpenWindow {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = try ctx.r.varint()
+        let kind = try ctx.r.varint()
+        ctx.store.enchanting = if kind == ENCHANTMENT_MENU { window } else { -1 }
+        ctx.pass()
+    }
+}
+
+/// `close_window` (vanilla `container_close`): only watched, as `open_window`.
+pub struct CloseWindow {}
+
+impl Handler<Store> for CloseWindow {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        if i32(try ctx.r.u8()) == ctx.store.enchanting {
+            ctx.store.enchanting = -1
+        }
+        ctx.pass()
+    }
+}
+
+/// `craft_progress_bar` (vanilla `container_set_data`): an enchanting table's properties 4 to 6
+/// are the enchantments it shows (`EnchantmentMenu`, both jars: -1 for none), which 1.21 counts in
+/// the server's synchronized `enchantment` registry and 1.20.6 in its built-in one. One 1.20.6
+/// lacks shows as none.
+pub struct CraftProgressBar {}
+
+impl Handler<Store> for CraftProgressBar {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = try ctx.r.u8()
+        let property = try ctx.r.i16()
+        let value = try ctx.r.i16()
+        ctx.w.u8(window)
+        ctx.w.i16(property)
+        if i32(window) != ctx.store.enchanting or property < 4 or property > 6 or value < 0 {
+            ctx.w.i16(value)
+            return
+        }
+        let to = (try ctx.store.down.ids.enchantment(i32(value))) ?? -1
+        ctx.w.i16(i16.wrap(to))
+    }
+}
+
+/// `window_items` (vanilla `container_set_content`): the stacks.
+pub struct ContainerContent {}
+
+impl Handler<Store> for ContainerContent {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        // Container, state ID.
+        try ctx.r.copy_to(mut ctx.w, 1usize)
+        ctx.w.varint(try ctx.r.varint())
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try ctx.store.down.slot(mut ctx.r, mut ctx.w)
+        }
+        try ctx.store.down.slot(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `set_slot` (vanilla `container_set_slot`): the stack.
+pub struct ContainerSetSlot {}
+
+impl Handler<Store> for ContainerSetSlot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 1usize)
+        ctx.w.varint(try ctx.r.varint())
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        try ctx.store.down.slot(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `entity_equipment` (vanilla `set_equipment`): slots whose byte has the top bit set while more
+/// follow.
+pub struct SetEquipment {}
+
+impl Handler<Store> for SetEquipment {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        loop {
+            let slot = try ctx.r.u8()
+            ctx.w.u8(slot)
+            try ctx.store.down.slot(mut ctx.r, mut ctx.w)
+            if (slot & 0x80) == 0 {
+                break
+            }
+        }
+    }
+}
+
+// An `ItemCost`: item, count, exact component matcher.
+fn item_cost(s: Store, r: mut Reader, w: mut Writer) ! Error {
+    w.varint(try s.down.ids.item(try r.varint()))
+    w.varint(try r.varint())
+    try s.down.exact(mut r, mut w)
+}
+
+/// `trade_list` (vanilla `merchant_offers`): the stacks.
+pub struct MerchantOffers {}
+
+impl Handler<Store> for MerchantOffers {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try item_cost(ctx.store, mut ctx.r, mut ctx.w)
+            try ctx.store.down.slot(mut ctx.r, mut ctx.w)
+            let second = try ctx.r.present()
+            ctx.w.present(second)
+            if second {
+                try item_cost(ctx.store, mut ctx.r, mut ctx.w)
+            }
+            // Disabled flag, uses, max uses, experience, special price, price multiplier, demand.
+            try ctx.r.copy_to(mut ctx.w, 25usize)
+        }
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `advancements` (vanilla `update_advancements`): each display's icon.
+pub struct Advancements {}
+
+impl Handler<Store> for Advancements {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 1usize)
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            let parent = try ctx.r.present()
+            ctx.w.present(parent)
+            if parent {
+                ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            }
+            let display = try ctx.r.present()
+            ctx.w.present(display)
+            if display {
+                try copy_nbt(mut ctx.r, mut ctx.w)
+                try copy_nbt(mut ctx.r, mut ctx.w)
+                try ctx.store.down.slot(mut ctx.r, mut ctx.w)
+                ctx.w.varint(try ctx.r.varint())
+                let flags = try ctx.r.i32()
+                ctx.w.i32(flags)
+                if (flags & 1) != 0 {
+                    ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                }
+                try ctx.r.copy_to(mut ctx.w, 8usize)
+            }
+            let groups = try ctx.r.count(MAX_LIST)
+            ctx.w.varint(i32.wrap(groups))
+            for _ in 0usize..groups {
+                let names = try ctx.r.count(MAX_LIST)
+                ctx.w.varint(i32.wrap(names))
+                for _ in 0usize..names {
+                    ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                }
+            }
+            try ctx.r.copy_to(mut ctx.w, 1usize)
+        }
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+fn copy_nbt(r: mut Reader, w: mut Writer) ! Error {
+    try copy(mut r, mut w, Form.Nameless, Form.Nameless)
+}
+
+/// `recipe_serializer` IDs (the same 23 in both reports) whose data the step walks.
+const SHAPED: i32 = 0
+const SHAPELESS: i32 = 1
+const LAST_SPECIAL: i32 = 14
+const LAST_COOKING: i32 = 18
+const STONECUTTING: i32 = 19
+const SMITHING_TRANSFORM: i32 = 20
+const SMITHING_TRIM: i32 = 21
+const DECORATED_POT: i32 = 22
+
+/// `declare_recipes` (vanilla `update_recipes`): the stacks in each recipe. Recipes are an
+/// identifier, the serializer's ID and its data (`RecipeHolder` and the serializers'
+/// `STREAM_CODEC`s, the same in both jars):
+///
+/// - `crafting_shaped`: group, category, width, height, width × height ingredients, result,
+///   show notification;
+/// - `crafting_shapeless`: group, category, ingredients, result;
+/// - `crafting_special_*` (2 to 14) and `crafting_decorated_pot`: category;
+/// - `smelting`, `blasting`, `smoking`, `campfire_cooking`: group, category, ingredient, result,
+///   experience, cooking time;
+/// - `stonecutting`: group, ingredient, result;
+/// - `smithing_transform`: template, base, addition, result; `smithing_trim`: the first three.
+///
+/// An ingredient is a list of stacks.
+pub struct UpdateRecipes {}
+
+impl Handler<Store> for UpdateRecipes {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            let kind = try ctx.r.varint()
+            ctx.w.varint(kind)
+            try recipe(ctx.store, kind, mut ctx.r, mut ctx.w)
+        }
+    }
+}
+
+fn recipe(s: Store, kind: i32, r: mut Reader, w: mut Writer) ! Error {
+    if kind == SHAPED {
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        w.varint(try r.varint())
+        let width = try r.varint()
+        let height = try r.varint()
+        w.varint(width)
+        w.varint(height)
+        if width < 0 or height < 0 or width * height > 256 {
+            fail "a shaped recipe of {width} by {height}"
+        }
+        for _ in 0..(width * height) {
+            try ingredient(s, mut r, mut w)
+        }
+        try s.down.slot(mut r, mut w)
+        try r.copy_to(mut w, 1usize)
+    } else if kind == SHAPELESS {
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        w.varint(try r.varint())
+        let n = try r.count(MAX_LIST)
+        w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try ingredient(s, mut r, mut w)
+        }
+        try s.down.slot(mut r, mut w)
+    } else if (kind > SHAPELESS and kind <= LAST_SPECIAL) or kind == DECORATED_POT {
+        w.varint(try r.varint())
+    } else if kind <= LAST_COOKING {
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        w.varint(try r.varint())
+        try ingredient(s, mut r, mut w)
+        try s.down.slot(mut r, mut w)
+        try r.copy_to(mut w, 4usize)
+        w.varint(try r.varint())
+    } else if kind == STONECUTTING {
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        try ingredient(s, mut r, mut w)
+        try s.down.slot(mut r, mut w)
+    } else if kind == SMITHING_TRANSFORM or kind == SMITHING_TRIM {
+        for _ in 0..3 {
+            try ingredient(s, mut r, mut w)
+        }
+        if kind == SMITHING_TRANSFORM {
+            try s.down.slot(mut r, mut w)
+        }
+    } else {
+        fail "recipe serializer {kind} doesn't exist in protocol 767"
+    }
+}
+
+fn ingredient(s: Store, r: mut Reader, w: mut Writer) ! Error {
+    let n = try r.count(MAX_LIST)
+    w.varint(i32.wrap(n))
+    for _ in 0usize..n {
+        try s.down.slot(mut r, mut w)
+    }
+}
+
+@test
+fn inline_chat_types_become_translations() ! Error {
+    var w = Writer.new()
+    w.string(String("chat.type.text"), MAX_STRING)
+    w.varint(2)
+    w.varint(0)
+    w.varint(2)
+    var style = LinkedMap<String, Tag>()
+    style.insert(String("color"), Tag.String(String("red")))
+    write(mut w, Form.Nameless, some(Tag.Compound(style)))
+    w.string(String("chat.type.text.narrate"), MAX_STRING)
+    w.varint(0)
+    write(mut w, Form.Nameless, some(Tag.Compound(LinkedMap<String, Tag>())))
+    write(mut w, Form.Nameless, some(Tag.String(String("Steve"))))
+    w.present(false)
+    var r = Reader.new(w.into_bytes())
+    let out = try decorated(mut r, Tag.String(String("hi")))
+    var back = Reader.new(out.into_bytes())
+    let tag = (try read(mut back, Form.Nameless)) ?? Tag.Byte(0)
+    let text = tag.to_snbt()
+    assert(text.contains("translate:\"chat.type.text\"") and text.contains("color:\"red\""), text)
+    assert(text.contains("with:[\{text:\"Steve\"\},\{text:\"hi\"\}]"), text)
+    assert(not (try back.bool()) and r.left() == 0usize)
+}
