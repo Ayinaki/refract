@@ -97,7 +97,7 @@ Next, in this order:
 | s754_755 | 1.16.5 to 1.17 | | |
 | s755_756 | 1.17 to 1.17.1 | | |
 | s756_757 | 1.17.1 to 1.18 | | |
-| s757_758 | 1.18 to 1.18.2 | | |
+| s757_758 | 1.18 to 1.18.2 | schema-checked: a vanilla 1.18.2 capture translates with 35,277 of 35,280 play packets valid in 1.18.1, the same 35,277 as before (the other 3 are block-destination `sculk_vibration_signal`s the harness schema misreads on both sides); chunks, block entities and item stacks walked. Effect IDs as bytes, `infiniburn` without `#`, tags of 1.18.1's five registries. mineflayer 1.18.1 and 1.18 clients through the proxy (patched locally to log into a 758 backend) on vanilla 1.18.2 passed the bot session, not yet Calcite (the chain from 1.20.2 down is incomplete) (down only) | not written (the client sends nothing that changes) |
 | s758_759 | 1.18.2 to 1.19 | | |
 | s759_760 | 1.19 to 1.19.2 | | |
 | s760_761 | 1.19.2 to 1.19.3 | schema-checked: a vanilla 1.19.3 capture translates with 44,968 of 44,968 play packets valid in 1.19.2 (and its login), chunks read by the dimension's section count (1.19.3 pads them), every registry ID walked; a mineflayer 1.19.2 client through the proxy on vanilla 1.19.3 (proxy patched to log into a 1.19.3 backend) passed the bot session with console chat, not yet Calcite (`s761_762` and `s765_766` are stubs). Chat crosses unsigned, `enforcesSecureChat` false | not written (only chat, `set_creative_slot` and `window_click` converted from the client) |

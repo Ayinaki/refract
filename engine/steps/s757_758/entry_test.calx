@@ -1,0 +1,198 @@
+/// Step s757_758 tested through the engine, on packets captured from vanilla 1.18.2 and 1.18.1
+/// servers (`docs/steps/notes/s757_758.md`, "Verification").
+module steps.s757_758.entry_test
+
+import gen.packets.{packet_names}
+import nbt.tag.{Form, read, write}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import std.nbt.{Tag}
+import step.{Step, expect_complete}
+import steps.s757_758.entry.{old_codec, old_tags, step}
+import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
+
+@test
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
+}
+
+fn only_this_step(lo: i32, hi: i32) -> Step? {
+    if lo == 757 and hi == 758 {
+        return some(step())
+    }
+    return none
+}
+
+fn translator() -> Translator {
+    var atlas = Atlas.new([757, 758], packet_names, only_this_step)
+    var t = match Translator.new(mut atlas, 757, 758, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(State.Play)
+    return t
+}
+
+fn id_of(protocol: i32, name: str) -> i32 {
+    for (i, n) in packet_names(protocol, State.Play, Bound.Clientbound).enumerate() {
+        if n == name {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no {name}")
+}
+
+// Sends the server's packet `name`; returns what the client gets as "id:hex", and the problems.
+fn down(name: str, hex: String) -> List<String> {
+    var t = translator()
+    var out = Output.new()
+    match t.clientbound(id_of(758, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return ["{id}:{hex}"],
+        Routed.Translated => {},
+    }
+    var sent = List<String>()
+    for p in out.problems {
+        sent.push("problem: {p.message}")
+    }
+    for p in out.to_client {
+        sent.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return sent
+}
+
+@test
+fn effect_ids_become_bytes() {
+    // Captured from vanilla 1.18.2 and 1.18.1: speed (1) on entity 134, amplifier 1, 600 ticks,
+    // particles and icon shown. The bytes are the same in both for an ID below 128.
+    assert(down("entity_effect", String("86010101d80406")) == ["{id_of(757, "entity_effect")}:86010101d80406"])
+    assert(down("remove_entity_effect", String("860101")) == ["{id_of(757, "remove_entity_effect")}:860101"])
+    // An ID of 128 to 255 is one byte in 1.18.1 and two in 1.18.2.
+    assert(down("remove_entity_effect", String("01c801")) == ["{id_of(757, "remove_entity_effect")}:01c8"])
+    let big = down("entity_effect", String("01ac02000a00"))
+    assert(big == ["problem: effect 300 doesn't fit the byte 1.18.1 has for it"], "{big}")
+}
+
+// The overworld's dimension type in the `respawn` the two servers sent: the same bytes but for
+// the `#` before `minecraft:infiniburn_overworld` (and the string's length, 0x1f against 0x1e).
+const RESPAWN_HEAD: str = "0a000001000b7069676c696e5f73616665000100076e61747572616c0105000d616d6269656e745f6c696768740000000008000a696e66696e696275726e00"
+const RESPAWN_TAIL: str = "6d696e6563726166743a696e66696e696275726e5f6f766572776f726c640100147265737061776e5f616e63686f725f776f726b730001000c6861735f736b796c69676874010100096265645f776f726b73010800076566666563747300136d696e6563726166743a6f766572776f726c640100096861735f72616964730103000e6c6f676963616c5f68656967687400000180060010636f6f7264696e6174655f7363616c653ff00000000000000300056d696e5f79ffffffc001000b6861735f6365696c696e6700010009756c7472617761726d000300066865696768740000018000136d696e6563726166743a6f766572776f726c6496460dec9a923d240001000000"
+
+@test
+fn respawn_is_what_a_1_18_1_server_sends() {
+    let from_1_18_2 = "{RESPAWN_HEAD}1f23{RESPAWN_TAIL}"
+    let from_1_18_1 = "{RESPAWN_HEAD}1e{RESPAWN_TAIL}"
+    let got = down("respawn", from_1_18_2)
+    assert(got == ["{id_of(757, "respawn")}:{from_1_18_1}"], "{got}")
+}
+
+fn element(infiniburn: str) -> Tag {
+    var e = LinkedMap<String, Tag>()
+    e.insert(String("piglin_safe"), Tag.Byte(0))
+    e.insert(String("infiniburn"), Tag.String(String(infiniburn)))
+    e.insert(String("height"), Tag.Int(384))
+    return Tag.Compound(e)
+}
+
+fn codec(infiniburn: str) -> Tag {
+    var entry = LinkedMap<String, Tag>()
+    entry.insert(String("name"), Tag.String(String("minecraft:overworld")))
+    entry.insert(String("id"), Tag.Int(0))
+    entry.insert(String("element"), element(infiniburn))
+    var types = LinkedMap<String, Tag>()
+    types.insert(String("type"), Tag.String(String("minecraft:dimension_type")))
+    types.insert(String("value"), Tag.List([Tag.Compound(entry)]))
+    var biomes = LinkedMap<String, Tag>()
+    biomes.insert(String("type"), Tag.String(String("minecraft:worldgen/biome")))
+    biomes.insert(String("value"), Tag.List([]))
+    var root = LinkedMap<String, Tag>()
+    root.insert(String("minecraft:dimension_type"), Tag.Compound(types))
+    root.insert(String("minecraft:worldgen/biome"), Tag.Compound(biomes))
+    return Tag.Compound(root)
+}
+
+fn login(infiniburn: str) -> String {
+    var w = Writer.new()
+    // Entity 7, not hardcore, creative, no previous game mode, one world.
+    w.i32(7)
+    w.bool(false)
+    w.u8(1)
+    w.i8(-1)
+    w.varint(1)
+    w.string(String("minecraft:overworld"), MAX_STRING)
+    write(mut w, Form.Named, some(codec(infiniburn)))
+    write(mut w, Form.Named, some(element(infiniburn)))
+    w.string(String("minecraft:overworld"), MAX_STRING)
+    // Hashed seed, max players, view and simulation distance, four flags.
+    w.i64(99)
+    w.varint(20)
+    w.varint(10)
+    w.varint(10)
+    w.raw([0, 1, 0, 1])
+    return to_hex(w.into_bytes())
+}
+
+@test
+fn login_drops_the_hash_in_the_codec_and_the_dimension() {
+    let got = down("login", login("#minecraft:infiniburn_overworld"))
+    assert(got == ["{id_of(757, "login")}:{login("minecraft:infiniburn_overworld")}"], "{got}")
+    // A value without a `#` stays as it is.
+    let plain = down("login", login("minecraft:other"))
+    assert(plain == ["{id_of(757, "login")}:{login("minecraft:other")}"], "{plain}")
+}
+
+@test
+fn the_codec_keeps_its_order() ! Error {
+    var w = Writer.new()
+    write(mut w, Form.Named, some(old_codec(codec("#minecraft:a"))))
+    var r = Reader.new(w.into_bytes())
+    let Tag.Compound(root) = (try read(mut r, Form.Named)) ?? Tag.End else panic("not a compound")
+    var keys = List<String>()
+    for (k, _) in root {
+        keys.push(k.copy())
+    }
+    assert(keys == [String("minecraft:dimension_type"), String("minecraft:worldgen/biome")], "{keys}")
+}
+
+fn tag_group(w: mut Writer, registry: str, ids: List<i32>) {
+    w.string(String(registry), MAX_STRING)
+    w.varint(1)
+    w.string(String("minecraft:t"), MAX_STRING)
+    w.varint(i32.wrap(ids.len()))
+    for id in ids {
+        w.varint(id)
+    }
+}
+
+@test
+fn tags_keep_the_five_registries_1_18_1_sends() ! Error {
+    // As a 1.18.2 server orders them: fluid, item, entity type, game event, biome, block.
+    var w = Writer.new()
+    w.varint(6)
+    tag_group(mut w, "minecraft:fluid", [1, 2])
+    tag_group(mut w, "minecraft:item", [3])
+    tag_group(mut w, "minecraft:entity_type", [4])
+    tag_group(mut w, "minecraft:game_event", [5])
+    tag_group(mut w, "minecraft:worldgen/biome", [6, 7])
+    tag_group(mut w, "minecraft:block", [8])
+    var r = Reader.new(w.into_bytes())
+    var out = Writer.new()
+    try old_tags(mut r, mut out)
+    var expected = Writer.new()
+    expected.varint(5)
+    tag_group(mut expected, "minecraft:fluid", [1, 2])
+    tag_group(mut expected, "minecraft:item", [3])
+    tag_group(mut expected, "minecraft:entity_type", [4])
+    tag_group(mut expected, "minecraft:game_event", [5])
+    tag_group(mut expected, "minecraft:block", [8])
+    assert(to_hex(out.into_bytes()) == to_hex(expected.into_bytes()))
+}
+
+@test
+fn other_packets_pass_untouched() {
+    var t = translator()
+    var out = Output.new()
+    match t.clientbound(id_of(758, "keep_alive"), [0, 0, 0, 0, 0, 0, 0, 1], mut out) {
+        Routed.Forward(id) => assert(id == id_of(757, "keep_alive")),
+        Routed.Translated => panic("keep_alive was decoded"),
+    }
+}

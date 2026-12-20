@@ -1,19 +1,216 @@
-/// The step between protocol 757 (1.18.1) and protocol 758 (1.18.2).
+/// Step s757_758: 1.18 and 1.18.1 (protocol 757) and 1.18.2 (protocol 758), down only: a 1.18.1
+/// client on a 1.18.2 server. `docs/steps/notes/s757_758.md` has the facts and their sources,
+/// and lists what this step doesn't handle.
 ///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// Four clientbound play packets change; nothing serverbound, nothing in login or status
+/// (1.18.1 and 1.18.2 jars, packet classes compared method by method):
+///
+/// - `entity_effect` and `remove_entity_effect`: the effect ID is a VarInt in 1.18.2 and a byte
+///   in 1.18.1 (`ClientboundUpdateMobEffectPacket`, `ClientboundRemoveMobEffectPacket`).
+/// - `login` and `respawn`: a dimension type's `infiniburn` names a block tag, which 1.18.2
+///   writes with a `#` (`TagKey.hashedCodec`) and 1.18.1 as a plain resource location, which
+///   can't hold a `#` (`DimensionType.CODEC` of each jar; both servers' `login` captured).
+/// - `tags`: 1.18.2 sends the tags of every registry that has some (`networkSafeRegistries`),
+///   biomes among them; 1.18.1 sends five (`TagContainer`, `StaticTags`). The rest go.
 module steps.s757_758.entry
 
-import step.{Step}
+import nbt.tag.{Form, read, write}
+import session.{Nothing, nothing}
+import state.{Bound, Dir, State}
+import std.nbt.{Tag}
+import step.{Ctx, Handler, Step, Table}
+import wire.{MAX_STRING, Reader, Writer}
+
+const MAX_LIST: usize = 1048576
+
+/// The registries whose tags a 1.18.1 server sends (`StaticTags` in the 1.18.1 jar: `BlockTags`,
+/// `ItemTags`, `FluidTags`, `EntityTypeTags`, `GameEventTags`), as the captured 1.18.1 `tags`
+/// packet lists them.
+const OLD_TAG_REGISTRIES: [str; 5] = ["minecraft:block", "minecraft:item", "minecraft:fluid", "minecraft:entity_type", "minecraft:game_event"]
 
 pub fn step() -> Step {
-    return Step.stub(757, 758)
+    var t = Table<Nothing>.new(757, 758)
+    let down = Dir.Down
+    let play = State.Play
+    let cb = Bound.Clientbound
+    t.rewrite<EffectByte>(down, play, cb, "entity_effect")
+    t.rewrite<EffectByte>(down, play, cb, "remove_entity_effect")
+    t.rewrite<Login>(down, play, cb, "login")
+    t.rewrite<Respawn>(down, play, cb, "respawn")
+    t.rewrite<Tags>(down, play, cb, "tags")
+    return t.build(nothing)
+}
+
+/// `entity_effect` (vanilla `update_mob_effect`) and `remove_entity_effect`: the entity's VarInt,
+/// then the effect, a VarInt in 1.18.2 and an unsigned byte in 1.18.1 (which reads it as `& 0xFF`
+/// in one and with `readUnsignedByte` in the other). The rest is the same.
+pub struct EffectByte {}
+
+impl Handler<Nothing> for EffectByte {
+    fn run(ctx: mut Ctx<Nothing>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        let effect = try ctx.r.varint()
+        if effect < 0 or effect > 255 {
+            fail "effect {effect} doesn't fit the byte 1.18.1 has for it"
+        }
+        ctx.w.u8(u8.wrap(effect))
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `login`: the dimension types of the registry codec and the dimension's own type lose the `#`
+/// of `infiniburn`.
+pub struct Login {}
+
+impl Handler<Nothing> for Login {
+    fn run(ctx: mut Ctx<Nothing>) ! Error {
+        // Entity ID, hardcore, game mode, previous game mode.
+        try ctx.r.copy_to(mut ctx.w, 7usize)
+        let worlds = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(worlds))
+        for _ in 0usize..worlds {
+            ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        }
+        let codec = try read(mut ctx.r, Form.Named)
+        write(mut ctx.w, Form.Named, some(old_codec(try codec_of(codec))))
+        try dimension(mut ctx.r, mut ctx.w)
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `respawn`: the dimension's type loses the `#` of `infiniburn`.
+pub struct Respawn {}
+
+impl Handler<Nothing> for Respawn {
+    fn run(ctx: mut Ctx<Nothing>) ! Error {
+        try dimension(mut ctx.r, mut ctx.w)
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `tags`: only the registries a 1.18.1 server sends tags for.
+pub struct Tags {}
+
+impl Handler<Nothing> for Tags {
+    fn run(ctx: mut Ctx<Nothing>) ! Error {
+        try old_tags(mut ctx.r, mut ctx.w)
+    }
+}
+
+fn codec_of(tag: own Tag?) -> Tag ! Error {
+    let codec = tag else fail "login without a registry codec"
+    return codec
+}
+
+// Reads a dimension type element and writes it as 1.18.1 has it.
+fn dimension(r: mut Reader, w: mut Writer) ! Error {
+    let Tag.Compound(element) = try codec_of(try read(mut r, Form.Named)) else fail "a dimension type that isn't a compound"
+    write(mut w, Form.Named, some(Tag.Compound(old_dimension(element))))
+}
+
+/// A dimension type element as 1.18.1 has it: `infiniburn` without its `#`. 1.18.2 reads only
+/// the `#` form and 1.18.1 only the plain one, so a value without a `#` is left as it is.
+pub fn old_dimension(element: own LinkedMap<String, Tag>) -> LinkedMap<String, Tag> {
+    var m = element
+    var plain: String? = none
+    if let Tag.String(tag) = m.find("infiniburn") {
+        if tag.starts_with("#") {
+            plain = some(tag[1..tag.len()])
+        }
+    }
+    // Put back in place, so the key keeps its position.
+    if let p = plain {
+        m.insert(String("infiniburn"), Tag.String(p))
+    }
+    return m
+}
+
+/// The registry codec as 1.18.1 has it: every element of `minecraft:dimension_type` through
+/// `old_dimension`. Biomes are the same in both (captured `login` of each).
+pub fn old_codec(codec: own Tag) -> Tag {
+    let Tag.Compound(root) = codec else return Tag.Compound(LinkedMap<String, Tag>())
+    // Rebuilt key by key, so the registries keep their order.
+    var out = LinkedMap<String, Tag>()
+    for (key, value) in root {
+        if key == "minecraft:dimension_type" {
+            out.insert(key.copy(), old_registry_of_types(value.copy()))
+        } else {
+            out.insert(key.copy(), value.copy())
+        }
+    }
+    return Tag.Compound(out)
+}
+
+fn old_registry_of_types(registry: own Tag) -> Tag {
+    let Tag.Compound(fields) = registry else return registry
+    var m = fields
+    if let Tag.List(entries) = m.remove("value") {
+        var out = List<Tag>()
+        var rest = entries
+        rest.reverse()
+        while let entry = rest.pop() {
+            if let Tag.Compound(e) = entry {
+                var entry_fields = e
+                // `element` is an entry's last key (name, id, element), so it goes back last.
+                if let Tag.Compound(element) = entry_fields.remove("element") {
+                    entry_fields.insert(String("element"), Tag.Compound(old_dimension(element)))
+                }
+                out.push(Tag.Compound(entry_fields))
+            } else {
+                out.push(entry)
+            }
+        }
+        // `value` follows `type`, so it goes back last too.
+        m.insert(String("value"), Tag.List(out))
+    }
+    return Tag.Compound(m)
+}
+
+fn old_registry(name: String) -> bool {
+    for known in OLD_TAG_REGISTRIES {
+        if name == known {
+            return true
+        }
+    }
+    return false
+}
+
+/// Copies a `tags` body, keeping the registries in `OLD_TAG_REGISTRIES`. Their IDs are the same
+/// in both (registry reports of 1.18.1 and 1.18.2: every registry on the wire is equal).
+pub fn old_tags(r: mut Reader, w: mut Writer) ! Error {
+    let n = try r.count(MAX_LIST)
+    var kept = Writer.new()
+    var count = 0
+    for _ in 0usize..n {
+        let registry = try r.string(MAX_STRING)
+        let keep = old_registry(registry)
+        var one = Writer.new()
+        one.string(registry, MAX_STRING)
+        let tags = try r.count(MAX_LIST)
+        one.varint(i32.wrap(tags))
+        for _ in 0usize..tags {
+            one.string(try r.string(MAX_STRING), MAX_STRING)
+            let ids = try r.count(MAX_LIST)
+            one.varint(i32.wrap(ids))
+            for _ in 0usize..ids {
+                one.varint(try r.varint())
+            }
+        }
+        if keep {
+            kept.raw(one.into_bytes())
+            count += 1
+        }
+    }
+    w.varint(count)
+    w.raw(kept.into_bytes())
 }
 
 @test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 757 and made.hi == 758)
+fn only_a_hashed_infiniburn_changes() {
+    var e = LinkedMap<String, Tag>()
+    e.insert(String("infiniburn"), Tag.String(String("#minecraft:infiniburn_end")))
+    e.insert(String("natural"), Tag.Byte(0))
+    let m = old_dimension(e)
+    assert(m["infiniburn"] == Tag.String(String("minecraft:infiniburn_end")))
+    assert(m["natural"] == Tag.Byte(0))
 }
