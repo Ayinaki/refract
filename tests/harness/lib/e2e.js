@@ -13,13 +13,17 @@ import { startTap } from './tap.js'
 import { cacheRoot, harnessRoot } from './paths.js'
 import { toProtocol, gameVersionOf } from './versions.js'
 
-/** The proxy's config file, as the harness writes it. */
-export function proxyConfig ({ listenPort, backendPort, backendProtocol, secret }) {
+/**
+ * The proxy's config file, as the harness writes it. `onlineMode` and `sessionServer` are for
+ * the login probe's online runs; e2e logs in offline.
+ */
+export function proxyConfig ({ listenPort, backendPort, backendProtocol, secret, onlineMode = false, sessionServer = null }) {
   return [
     '# Written by the Refract test harness for one end-to-end run.',
     '[proxy]',
     `listen = "127.0.0.1:${listenPort}"`,
-    'online-mode = false',
+    `online-mode = ${onlineMode ? 'true' : 'false'}`,
+    ...(sessionServer ? [`session-server = "${sessionServer}"`] : []),
     '',
     '[backend]',
     `address = "127.0.0.1:${backendPort}"`,

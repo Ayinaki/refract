@@ -59,7 +59,9 @@ Next, in this order:
    `s763_764` is where the configuration state begins; older clients have none.
 4. Step notes for the older eras, newest first. The harness already shows open work in
    `s047_107` (16 of 69 recorded packets fail), `s340_393` (9 of 80) and `s754_755` (7 of 86).
-5. An online-mode test client or test session server for the harness.
+5. Online mode against a real Mojang account. The harness has a local session server now
+   (`login-probe --online`, `docs/dev/TESTING.md`), so the proxy's encryption and session check
+   run with real clients; Mojang's own answer is still untested.
 6. Supplement data the mappings still lack: menu types, block entity types, and the missing
    sound and enchantment lists (`docs/dev/requests/engine-mappings.md`). Data for 1.14.2 (485).
    Closer fallbacks for new sounds (`docs/dev/requests/steps-s774_775.md`).

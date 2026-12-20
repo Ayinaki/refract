@@ -405,6 +405,40 @@ steps merge. A client is named by the newest game version of its protocol (1.21.
 the bot runs as that version: minecraft-data gives 1.21.10 the same data as 1.21.9, the version
 mineflayer lists as tested.
 
+## login-probe: the ping and the login, per version
+
+```sh
+node bin/login-probe.js --task proxy/login --proxy ../../build/refract-proxy.exe --clients 1.20.1,1.19.3,1.21.4
+node bin/login-probe.js --task proxy/login --proxy ../../build/refract-proxy.exe --clients 1.20.1 --online
+```
+
+How far a client gets through the proxy before the steps take over, for versions that can't
+play through it yet as much as for those that can. It starts Calcite (Velocity forwarding) and
+the proxy, and for each client version, one after another:
+
+1. a server list ping at that protocol (minecraft-protocol's `ping`): the answer's
+   `version.protocol` is the client's when the proxy can carry it, and the server's otherwise;
+2. a minecraft-protocol client logs in offline and is followed through `compress`,
+   `encryption_begin`, `success` and its state changes; it stops 1.5 s after it reaches play
+   (before 1.20.2) or configuration, or after 15 s.
+
+It prints a JSON report (each client's ping, `compress` threshold, whether encryption was asked
+for and was on when `success` arrived, `success`'s fields, the states the client went through, a
+kick) and exits 0 only if every ping answered with the client's protocol and every login ended
+in `success`. Logs and `report.json` go to `tests/harness/.cache/login-probe/<task>-<time>/`.
+
+**Online mode.** `--online` runs the proxy with `online-mode = true` and `session-server`
+pointing at a local stand-in for Mojang's session server on base + 4 (`lib/session-server.js`),
+which answers every `hasJoined` with 200 and the name's offline profile. minecraft-protocol's
+client, logging in offline, answers the proxy's encryption request without asking Mojang (it
+encrypts the shared secret and the verify token with the proxy's key) and switches encryption
+on, so `success` only parses if both sides encrypt alike. The report also lists every
+`hasJoined` request the session server got. This shows the proxy's encryption and its session
+check with a real client; it doesn't show that Mojang's session server would say yes, since the
+client never joins there. `--signed-key` gives 1.19 to 1.19.2 clients a chat signing key of their
+own making (an RSA key pair; Mojang's signature on it is made up), so they answer with a salt and
+a signature over the verify token instead of the encrypted token.
+
 ## Proving the harness
 
 `npm run selftest` (or `node bin/selftest.js --task <name>`) runs, in order:
@@ -461,9 +495,9 @@ but it runs Calcite's own scenarios, not this one.
 - **Clients 26.2 to 26.4.1** end to end: no client library speaks them. Their packets can be
   schema-checked and synthesized from `data/supplement/pc`. 485 (1.14.2) can't be tested
   anywhere: it has neither a client library nor schema data.
-- **Online mode.** Bots log in offline, so the proxy's encryption (the legacy RSA and AES-CFB8
-  exchange and later variants) and the Mojang session check are never exercised. Only the Velocity
-  forwarding toward Calcite is.
+- **Online mode against Mojang.** Bots log in offline. `login-probe --online` runs the proxy's
+  encryption and session check with a real client against a local session server, but no client
+  with a Mojang account has logged in through the proxy, so Mojang's own answer is untested.
 - **What a real client does with a packet.** `validate` checks layout; the bot checks what
   mineflayer understands. Neither renders the world, plays sounds, runs the client's own
   prediction or checks that a translated block looks right. Rendering, particles, sounds,

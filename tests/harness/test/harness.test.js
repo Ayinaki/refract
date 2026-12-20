@@ -13,7 +13,8 @@ import { parseSessionRecord, convertRecord } from '../lib/capture.js'
 import { buildFixture } from '../lib/fixtures.js'
 import { fixturesRoot } from '../lib/paths.js'
 import { startTap } from '../lib/tap.js'
-import { proxyProblems, leftCleanly } from '../lib/e2e.js'
+import { proxyProblems, leftCleanly, proxyConfig } from '../lib/e2e.js'
+import { startSessionServer, profileFor } from '../lib/session-server.js'
 
 test('VarInt round trip and limits', () => {
   for (const v of [0, 1, 127, 128, 255, 2097151, 2147483647, -1, -2147483648]) {
@@ -193,4 +194,28 @@ test('e2e reads engine problems from the proxy log and a clean leave from the ba
   assert.deepEqual(proxyProblems(proxyLog), [proxyLog.split('\n')[1]])
   assert.equal(leftCleanly('[10:10:34] [Server thread/INFO]: RefractBot lost connection: Disconnected\n', 'RefractBot'), true)
   assert.equal(leftCleanly('[10:05:36] [Server thread/INFO]: RefractBot lost connection: Invalid move player packet received\n', 'RefractBot'), false)
+})
+
+test('the local session server answers hasJoined as Mojang\'s does', async () => {
+  assert.deepEqual(profileFor('Steve'), { id: '5627dd98e6be3c21b8a8e92344183641', name: 'Steve', properties: [] })
+  const port = portsFor('harness-unit-session').spare[4]
+  const s = await startSessionServer({ port, refuse: ['Nobody'] })
+  try {
+    const yes = await fetch(`${s.url}?username=Steve&serverId=-7c9d`)
+    assert.equal(yes.status, 200)
+    assert.deepEqual(await yes.json(), profileFor('Steve'))
+    assert.equal((await fetch(`${s.url}?username=Nobody&serverId=1`)).status, 204)
+    assert.equal((await fetch(`http://127.0.0.1:${port}/other`)).status, 400)
+    assert.deepEqual(s.requests[0], { path: '/session/minecraft/hasJoined', username: 'Steve', serverId: '-7c9d' })
+  } finally {
+    await s.close()
+  }
+})
+
+test('the proxy config takes online mode and a session server', () => {
+  const offline = proxyConfig({ listenPort: 1, backendPort: 2, backendProtocol: 779, secret: 'x' })
+  assert.match(offline, /online-mode = false/)
+  assert.doesNotMatch(offline, /session-server/)
+  const online = proxyConfig({ listenPort: 1, backendPort: 2, backendProtocol: 779, secret: 'x', onlineMode: true, sessionServer: 'http://127.0.0.1:9/h' })
+  assert.match(online, /online-mode = true\nsession-server = "http:\/\/127.0.0.1:9\/h"/)
 })
