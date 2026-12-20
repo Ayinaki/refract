@@ -1,0 +1,493 @@
+/// Step s736_751 tested through the engine: its table, and its handlers on bytes in the form the
+/// 1.16.2 server sends them and the 1.16.1 client expects (`docs/steps/notes/s736_751.md`).
+module steps.s736_751.entry_test
+
+import gen.packets.{packet_names}
+import nbt.tag.{Form, write}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import std.nbt.{Tag}
+import step.{Step, expect_complete}
+import steps.s736_751.codec.{same}
+import steps.s736_751.entry.{step}
+import wire.{MAX_STRING, Writer, from_hex, to_hex}
+
+@test
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
+}
+
+fn only_this_step(lo: i32, hi: i32) -> Step? {
+    if lo == 736 and hi == 751 {
+        return some(step())
+    }
+    return none
+}
+
+fn translator() -> Translator {
+    var atlas = Atlas.new([736, 751], packet_names, only_this_step)
+    var t = match Translator.new(mut atlas, 736, 751, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(State.Play)
+    return t
+}
+
+fn id_of(protocol: i32, bound: Bound, name: str) -> i32 {
+    for (i, n) in packet_names(protocol, State.Play, bound).enumerate() {
+        if n == name {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no {name}")
+}
+
+// Sends the server's packet `name` and returns what the client gets, as "id:hex" per packet.
+fn down(t: mut Translator, name: str, body: own Writer) -> List<String> {
+    let hex = to_hex(body.into_bytes())
+    var out = Output.new()
+    match t.clientbound(id_of(751, Bound.Clientbound, name), from_hex(hex.copy()), mut out) {
+        Routed.Forward(id) => return ["{id}:{hex}"],
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var sent = List<String>()
+    for p in out.to_client {
+        sent.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return sent
+}
+
+// Sends the client's packet `name`; returns what the server gets.
+fn up(t: mut Translator, name: str, body: own Writer) -> List<String> {
+    let hex = to_hex(body.into_bytes())
+    var out = Output.new()
+    match t.serverbound(id_of(736, Bound.Serverbound, name), from_hex(hex.copy()), mut out) {
+        Routed.Forward(id) => return ["{id}:{hex}"],
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var sent = List<String>()
+    for p in out.to_server {
+        sent.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return sent
+}
+
+// The client's packet `name` with `body`, as `down` gives it.
+fn cb(name: str, body: own Writer) -> String {
+    return "{id_of(736, Bound.Clientbound, name)}:{to_hex(body.into_bytes())}"
+}
+
+// The server's packet `name` with `body`, as `up` gives it.
+fn sb(name: str, body: own Writer) -> String {
+    return "{id_of(751, Bound.Serverbound, name)}:{to_hex(body.into_bytes())}"
+}
+
+fn s(text: str) -> String {
+    return String(text)
+}
+
+fn compound(pairs: own List<(String, Tag)>) -> Tag {
+    var m = LinkedMap<String, Tag>()
+    for (k, v) in pairs {
+        m.insert(k.copy(), v.copy())
+    }
+    return Tag.Compound(m)
+}
+
+fn entry(name: str, id: i32, element: own Tag) -> Tag {
+    return compound([(s("name"), Tag.String(s(name))), (s("id"), Tag.Int(id)), (s("element"), element)])
+}
+
+fn registry(name: str, entries: own List<Tag>) -> Tag {
+    return compound([(s("type"), Tag.String(s(name))), (s("value"), Tag.List(entries))])
+}
+
+fn nbt(w: mut Writer, tag: own Tag) {
+    write(mut w, Form.Named, some(tag))
+}
+
+// A 1.16.2 dimension type, trimmed to the fields the tests look at.
+fn dimension(effects: str, scale: f64, ceiling: i8) -> Tag {
+    return compound([(s("has_ceiling"), Tag.Byte(ceiling)), (s("effects"), Tag.String(s(effects))), (s("coordinate_scale"), Tag.Double(scale)), (s("logical_height"), Tag.Int(256))])
+}
+
+// What 1.16.1 gets for that type, named.
+fn old_dimension(name: str, ceiling: i8, shrunk: i8) -> Tag {
+    return compound([(s("has_ceiling"), Tag.Byte(ceiling)), (s("logical_height"), Tag.Int(256)), (s("name"), Tag.String(s(name))), (s("shrunk"), Tag.Byte(shrunk))])
+}
+
+// A 1.16.2 codec: the overworld, its caves (the same but for the ceiling) and the nether; the
+// biomes plains (1), a data pack's nether biome at 200 and one of no category at 201.
+fn codec_751() -> Tag {
+    let types: List<Tag> = [entry("minecraft:overworld", 0, dimension("minecraft:overworld", 1.0, 0)), entry("minecraft:overworld_caves", 1, dimension("minecraft:overworld", 1.0, 1)), entry("minecraft:the_nether", 2, dimension("minecraft:the_nether", 8.0, 1))]
+    let biomes: List<Tag> = [entry("minecraft:plains", 1, compound([(s("category"), Tag.String(s("plains")))])), entry("pack:ash_fields", 200, compound([(s("category"), Tag.String(s("nether")))])), entry("pack:nowhere", 201, compound([(s("category"), Tag.String(s("none")))]))]
+    return compound([(s("minecraft:dimension_type"), registry("minecraft:dimension_type", types)), (s("minecraft:worldgen/biome"), registry("minecraft:worldgen/biome", biomes))])
+}
+
+fn codec_736() -> Tag {
+    return compound([(s("dimension"), Tag.List([old_dimension("minecraft:overworld", 0, 0), old_dimension("minecraft:overworld_caves", 1, 0), old_dimension("minecraft:the_nether", 1, 1)]))])
+}
+
+// The server's `login`, hardcore or not, in the nether's type and world.
+fn login_751(hardcore: bool, players: i32) -> Writer {
+    var w = Writer.new()
+    w.i32(7)
+    w.bool(hardcore)
+    w.u8(0)
+    w.u8(255)
+    w.varint(2)
+    w.string(s("minecraft:overworld"), MAX_STRING)
+    w.string(s("minecraft:the_nether"), MAX_STRING)
+    nbt(mut w, codec_751())
+    nbt(mut w, dimension("minecraft:the_nether", 8.0, 1))
+    w.string(s("minecraft:the_nether"), MAX_STRING)
+    w.i64(99)
+    w.varint(players)
+    w.varint(10)
+    w.raw([0, 1, 0, 1])
+    return w
+}
+
+fn login_736(mode: u8, players: u8) -> Writer {
+    var w = Writer.new()
+    w.i32(7)
+    w.u8(mode)
+    w.u8(255)
+    w.varint(2)
+    w.string(s("minecraft:overworld"), MAX_STRING)
+    w.string(s("minecraft:the_nether"), MAX_STRING)
+    nbt(mut w, codec_736())
+    w.string(s("minecraft:the_nether"), MAX_STRING)
+    w.string(s("minecraft:the_nether"), MAX_STRING)
+    w.i64(99)
+    w.u8(players)
+    w.varint(10)
+    w.raw([0, 1, 0, 1])
+    return w
+}
+
+@test
+fn login_gets_the_one_list_codec_and_the_types_name() {
+    var t = translator()
+    assert(down(mut t, "login", login_751(false, 20)) == [cb("login", login_736(0, 20))])
+    // Hardcore goes in bit 8 of the game mode, and more players than a byte holds are 255.
+    var h = translator()
+    assert(down(mut h, "login", login_751(true, 1000)) == [cb("login", login_736(8, 255))])
+}
+
+@test
+fn the_codecs_types_are_compared_whatever_their_order() {
+    let a = compound([(s("x"), Tag.Int(1)), (s("y"), Tag.Byte(0))])
+    let b = compound([(s("y"), Tag.Byte(0)), (s("x"), Tag.Int(1))])
+    assert(same(a, b) and not same(a, compound([(s("x"), Tag.Int(1))])))
+}
+
+fn respawn_751(element: own Tag, world: str) -> Writer {
+    var w = Writer.new()
+    nbt(mut w, element)
+    w.string(s(world), MAX_STRING)
+    w.i64(99)
+    w.raw([1, 255, 0, 0, 1])
+    return w
+}
+
+fn respawn_736(name: str, world: str) -> Writer {
+    var w = Writer.new()
+    w.string(s(name), MAX_STRING)
+    w.string(s(world), MAX_STRING)
+    w.i64(99)
+    w.raw([1, 255, 0, 0, 1])
+    return w
+}
+
+@test
+fn respawn_names_the_type_by_its_element() {
+    var t = translator()
+    _ = down(mut t, "login", login_751(false, 20))
+    assert(down(mut t, "respawn", respawn_751(dimension("minecraft:overworld", 1.0, 0), "minecraft:overworld")) == [cb("respawn", respawn_736("minecraft:overworld", "minecraft:overworld"))])
+    assert(down(mut t, "respawn", respawn_751(dimension("minecraft:overworld", 1.0, 1), "pack:mines")) == [cb("respawn", respawn_736("minecraft:overworld_caves", "pack:mines"))])
+    // A type the codec doesn't have goes by its effects.
+    assert(down(mut t, "respawn", respawn_751(dimension("minecraft:the_end", 1.0, 0), "minecraft:the_end")) == [cb("respawn", respawn_736("minecraft:the_end", "minecraft:the_end"))])
+}
+
+// A section of one block state, 4 bits with a palette of `state`.
+fn section(w: mut Writer, state: i32) {
+    w.i16(4096)
+    w.u8(4)
+    w.varint(1)
+    w.varint(state)
+    w.varint(256)
+    for _ in 0..256 {
+        w.i64(0)
+    }
+}
+
+fn chunk_751(biomes: List<i32>, state: i32) -> Writer {
+    var w = Writer.new()
+    w.i32(3)
+    w.i32(-4)
+    w.bool(true)
+    w.varint(1)
+    nbt(mut w, compound([]))
+    w.varint(1024)
+    for i in 0usize..1024usize {
+        w.varint(biomes[i % biomes.len()])
+    }
+    var data = Writer.new()
+    section(mut data, state)
+    let bytes = data.into_bytes()
+    w.varint(i32.wrap(bytes.len()))
+    w.raw(bytes)
+    w.varint(0)
+    return w
+}
+
+fn chunk_736(biomes: List<i32>, state: i32) -> Writer {
+    var w = Writer.new()
+    w.i32(3)
+    w.i32(-4)
+    w.bool(true)
+    w.bool(true)
+    w.varint(1)
+    nbt(mut w, compound([]))
+    for i in 0usize..1024usize {
+        w.i32(biomes[i % biomes.len()])
+    }
+    var data = Writer.new()
+    section(mut data, state)
+    let bytes = data.into_bytes()
+    w.varint(i32.wrap(bytes.len()))
+    w.raw(bytes)
+    w.varint(0)
+    return w
+}
+
+@test
+fn a_chunk_gets_its_biomes_by_name_and_ignore_old_data() {
+    var t = translator()
+    _ = down(mut t, "login", login_751(false, 20))
+    // plains (1) is plains; the pack's nether biome nether_wastes (8); the one of no category,
+    // and an ID the codec doesn't have, plains. Lantern (hanging, not waterlogged): 14,890 in
+    // 1.16.2 (first of four) and 14,886 in 1.16.1 (first of two).
+    assert(down(mut t, "map_chunk", chunk_751([1, 200, 201, 77], 14890)) == [cb("map_chunk", chunk_736([1, 8, 1, 1], 14886))])
+}
+
+@test
+fn a_section_update_becomes_a_chunks() {
+    var t = translator()
+    var w = Writer.new()
+    // Section x -2, z 5, y 3: x in the top 22 bits, z in the next 22, y in the low 20.
+    w.i64(((-2i64 & 0x3FFFFF) << 42) | ((5i64 & 0x3FFFFF) << 20) | 3i64)
+    w.bool(false)
+    w.varint(2)
+    // The soul lantern's first state (14,894 in 1.16.2, 14,888 in 1.16.1) at x 1, z 2, y 4;
+    // stone (1) at x 15, z 0, y 15.
+    w.varlong((14894i64 << 12) | (1i64 << 8) | (2i64 << 4) | 4i64)
+    w.varlong((1i64 << 12) | (15i64 << 8) | 15i64)
+    var e = Writer.new()
+    e.i32(-2)
+    e.i32(5)
+    e.varint(2)
+    e.i16(i16.wrap((1 << 12) | (2 << 8) | 52))
+    e.varint(14888)
+    e.i16(i16.wrap((15 << 12) | 63))
+    e.varint(1)
+    assert(down(mut t, "multi_block_change", w) == [cb("multi_block_change", e)])
+}
+
+@test
+fn the_blast_furnace_and_smoker_books_go() {
+    var t = translator()
+    var w = Writer.new()
+    w.varint(0)
+    w.raw([1, 0, 1, 1, 0, 0, 1, 1])
+    w.varint(0)
+    w.varint(0)
+    var e = Writer.new()
+    e.varint(0)
+    e.raw([1, 0, 1, 1])
+    e.varint(0)
+    e.varint(0)
+    assert(down(mut t, "unlock_recipes", w) == [cb("unlock_recipes", e)])
+}
+
+@test
+fn the_recipe_book_splits_one_packet_a_book() {
+    var t = translator()
+    var w = Writer.new()
+    w.varint(1)
+    w.raw([1, 0, 0, 1, 1, 1, 0, 0])
+    var want = List<String>()
+    for (book, open, filter) in [(0, 1u8, 0u8), (1, 0u8, 1u8), (2, 1u8, 1u8), (3, 0u8, 0u8)] {
+        var e = Writer.new()
+        e.varint(book)
+        e.u8(open)
+        e.u8(filter)
+        want.push(sb("recipe_book", e))
+    }
+    assert(up(mut t, "crafting_book_data", w) == want)
+    var shown = Writer.new()
+    shown.varint(0)
+    shown.string(s("minecraft:stick"), MAX_STRING)
+    var e = Writer.new()
+    e.string(s("minecraft:stick"), MAX_STRING)
+    assert(up(mut t, "crafting_book_data", shown) == [sb("displayed_recipe", e)])
+}
+
+fn spawn_living(id: i32, kind: i32) -> Writer {
+    var w = Writer.new()
+    w.varint(id)
+    w.raw(from_hex("000102030405060708090a0b0c0d0e0f"))
+    w.varint(kind)
+    w.raw(from_hex("000000000000000000000000000000000000000000000000010203000000000000"))
+    return w
+}
+
+fn metadata(id: i32, entries: List<(u8, bool)>) -> Writer {
+    var w = Writer.new()
+    w.varint(id)
+    // The mob's flags, a byte at 14.
+    w.u8(14)
+    w.varint(0)
+    w.u8(1)
+    for (index, v) in entries {
+        w.u8(index)
+        w.varint(7)
+        w.bool(v)
+    }
+    w.u8(0xFF)
+    return w
+}
+
+@test
+fn piglin_entries_swap_back_and_a_brute_keeps_a_mobs() {
+    var t = translator()
+    // A piglin (60 in both) and a brute (61), which shows as a zombified piglin (104 in 1.16.1).
+    assert(down(mut t, "spawn_entity_living", spawn_living(5, 60)) == [cb("spawn_entity_living", spawn_living(5, 60))])
+    assert(down(mut t, "spawn_entity_living", spawn_living(6, 61)) == [cb("spawn_entity_living", spawn_living(6, 104))])
+    // 1.16.2's piglin: 15 immune, 16 baby; 1.16.1's: 15 baby, 16 immune.
+    assert(down(mut t, "entity_metadata", metadata(5, [(15u8, true), (16u8, false), (17u8, true)])) == [cb("entity_metadata", metadata(5, [(16u8, true), (15u8, false), (17u8, true)]))])
+    // The brute's immunity would read as a zombified piglin's baby.
+    assert(down(mut t, "entity_metadata", metadata(6, [(15u8, true)])) == [cb("entity_metadata", metadata(6, []))])
+    // Another entity with the same ID after the brute is gone is left alone.
+    var gone = Writer.new()
+    gone.varint(1)
+    gone.varint(6)
+    _ = down(mut t, "entity_destroy", gone)
+    assert(down(mut t, "entity_metadata", metadata(6, [(15u8, true)])) == [cb("entity_metadata", metadata(6, [(15u8, true)]))])
+}
+
+fn stats(entries: List<(i32, i32, i32)>) -> Writer {
+    var w = Writer.new()
+    w.varint(i32.wrap(entries.len()))
+    for (category, stat, value) in entries {
+        w.varint(category)
+        w.varint(stat)
+        w.varint(value)
+    }
+    return w
+}
+
+@test
+fn statistics_map_and_leave_out_the_brute() {
+    var t = translator()
+    // Mined stone (block 1); used the brute's egg (791); killed a brute (61) and a zombified
+    // piglin (105, 104 in 1.16.1); a custom statistic (8).
+    let w = stats([(0, 1, 3), (2, 791, 1), (6, 61, 2), (6, 105, 4), (8, 20, 9)])
+    let e = stats([(0, 1, 3), (6, 104, 4), (8, 20, 9)])
+    assert(down(mut t, "statistics", w) == [cb("statistics", e)])
+}
+
+fn stack(w: mut Writer, item: i32) {
+    w.present(true)
+    w.varint(item)
+    w.i8(1)
+    w.u8(0)
+}
+
+@test
+fn stacks_go_by_the_items_name() {
+    var t = translator()
+    // iron_shovel is 599 in 1.16.2 and 572 in 1.16.1 (registry reports); the brute's egg (791)
+    // is the pig's (789 in both).
+    var w = Writer.new()
+    w.i8(0)
+    w.i16(36)
+    stack(mut w, 599)
+    var e = Writer.new()
+    e.i8(0)
+    e.i16(36)
+    stack(mut e, 572)
+    assert(down(mut t, "set_slot", w) == [cb("set_slot", e)])
+    var egg = Writer.new()
+    egg.i8(0)
+    egg.i16(36)
+    stack(mut egg, 791)
+    var pig = Writer.new()
+    pig.i8(0)
+    pig.i16(36)
+    stack(mut pig, 789)
+    assert(down(mut t, "set_slot", egg) == [cb("set_slot", pig)])
+    // And back: a creative stack of 1.16.1's iron_shovel is 1.16.2's.
+    var c = Writer.new()
+    c.i16(36)
+    stack(mut c, 572)
+    var ce = Writer.new()
+    ce.i16(36)
+    stack(mut ce, 599)
+    assert(up(mut t, "set_creative_slot", c) == [sb("set_creative_slot", ce)])
+}
+
+@test
+fn sounds_go_around_the_brutes() {
+    var t = translator()
+    // entity.piglin_brute.angry (627) is entity.piglin.angry (617).
+    var w = Writer.new()
+    w.varint(627)
+    w.raw(from_hex("05000000010000000200000003"))
+    var e = Writer.new()
+    e.varint(617)
+    e.raw(from_hex("05000000010000000200000003"))
+    assert(down(mut t, "sound_effect", w) == [cb("sound_effect", e)])
+}
+
+@test
+fn tags_leave_out_what_1_16_1_lacks() {
+    var t = translator()
+    var w = Writer.new()
+    var e = Writer.new()
+    for group in 0..4 {
+        w.varint(1)
+        e.varint(1)
+        w.string(s("minecraft:t"), MAX_STRING)
+        e.string(s("minecraft:t"), MAX_STRING)
+        if group == 1 {
+            // iron_shovel and the brute's egg.
+            w.varint(2)
+            w.varint(599)
+            w.varint(791)
+            e.varint(1)
+            e.varint(572)
+        } else if group == 3 {
+            // The brute and a zombified piglin.
+            w.varint(2)
+            w.varint(61)
+            w.varint(105)
+            e.varint(1)
+            e.varint(104)
+        } else {
+            w.varint(1)
+            w.varint(5)
+            e.varint(1)
+            e.varint(5)
+        }
+    }
+    assert(down(mut t, "tags", w) == [cb("tags", e)])
+}

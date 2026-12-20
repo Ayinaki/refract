@@ -1,0 +1,73 @@
+/// Serverbound play handlers of step s736_751, going down: what a 1.16.1 (736) client sends,
+/// rewritten for a 1.16.2 (751) server. `docs/steps/notes/s736_751.md` has the facts.
+module steps.s736_751.serverbound
+
+import step.{Ctx, Handler}
+import steps.s736_751.store.{Store}
+import types.v1161.{slot}
+import wire.{MAX_STRING, Writer}
+
+/// `crafting_book_data` is 1.16.1's `ServerboundRecipeBookUpdatePacket`: a purpose (an enum
+/// as a VarInt) of 0, the recipe the player looked at, or 1, open and filtering for the crafting
+/// table, the furnace, the blast furnace and the smoker (both jars). 1.16.2 split it into
+/// `displayed_recipe` (`ServerboundRecipeBookSeenRecipePacket`: the recipe) and `recipe_book`
+/// (`ServerboundRecipeBookChangeSettingsPacket`: one book, `RecipeBookType` as a VarInt in
+/// that order, and its two flags). The settings become one `recipe_book` per book.
+pub struct CraftingBookData {}
+
+const SHOWN: i32 = 0
+const SETTINGS: i32 = 1
+
+impl Handler<Store> for CraftingBookData {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let purpose = try ctx.r.varint()
+        if purpose == SHOWN {
+            var w = Writer.new()
+            w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            ctx.to_server("displayed_recipe", w)
+            return
+        }
+        if purpose != SETTINGS {
+            fail "recipe book update of purpose {purpose}"
+        }
+        for book in 0..4 {
+            var w = Writer.new()
+            w.varint(book)
+            w.bool(try ctx.r.bool())
+            w.bool(try ctx.r.bool())
+            ctx.to_server("recipe_book", w)
+        }
+    }
+}
+
+/// `window_click` (vanilla `container_click`): the stack the client thinks it clicked.
+pub struct WindowClick {}
+
+impl Handler<Store> for WindowClick {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        // Window, slot, button, action number.
+        try ctx.r.copy_to(mut ctx.w, 6usize)
+        ctx.w.varint(try ctx.r.varint())
+        try slot(ctx.store.up, mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `set_creative_slot` (vanilla `set_creative_mode_slot`).
+pub struct CreativeSlot {}
+
+impl Handler<Store> for CreativeSlot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        try slot(ctx.store.up, mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `edit_book`: the book's stack.
+pub struct EditBook {}
+
+impl Handler<Store> for EditBook {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try slot(ctx.store.up, mut ctx.r, mut ctx.w)
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}

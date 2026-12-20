@@ -1,19 +1,65 @@
-/// The step between protocol 736 (1.16.1) and protocol 751 (1.16.2).
+/// Step s736_751: 1.16.1 (protocol 736) and 1.16.2 (protocol 751), down only: a 1.16.1 client
+/// on a 1.16.2 server. `docs/steps/notes/s736_751.md` has the facts and their sources, and lists
+/// what this step doesn't handle yet.
 ///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// The codec goes back to 1.16.1's one list of dimension types and the player's dimension type
+/// to its name (`codec`); chunks get 1.16.1's biome IDs, by name, and `ignoreOldData` back; a
+/// section's block update becomes a chunk's; the piglin's metadata entries swap back and the
+/// piglin brute shows as a zombified piglin; the recipe book's settings split into one packet a
+/// book; registry IDs are mapped in every packet that carries them: block states, blocks, items,
+/// entity types, particles and sounds (1.16.2 reordered items, added the brute, its egg and its
+/// sounds, and the chain's and lanterns' states).
 module steps.s736_751.entry
 
-import step.{Step}
+import state.{Bound, Dir, State}
+import step.{Step, Table}
+import steps.s736_751.clientbound.{AckDigging, Advancements, BlockAction, BlockChange, Chunk, Cooldown, DeclareRecipes, EntityMetadata, Equipment, LevelEvent, LevelParticles, MultiBlockChange, RemoveEntities, SetSlot, Sound, SpawnEntity, SpawnLiving, Statistics, Tags, TradeList, UnlockRecipes, WindowItems}
+import steps.s736_751.codec.{Login, Respawn}
+import steps.s736_751.serverbound.{CraftingBookData, CreativeSlot, EditBook, WindowClick}
+import steps.s736_751.store.{Store, new_store}
 
 pub fn step() -> Step {
-    return Step.stub(736, 751)
-}
+    var t = Table<Store>.new(736, 751)
+    let down = Dir.Down
+    let play = State.Play
+    let cb = Bound.Clientbound
+    let sb = Bound.Serverbound
 
-@test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 736 and made.hi == 751)
+    // Clientbound play: the codec, and entities.
+    t.rewrite<Login>(down, play, cb, "login")
+    t.rewrite<Respawn>(down, play, cb, "respawn")
+    t.rewrite<SpawnEntity>(down, play, cb, "spawn_entity")
+    t.rewrite<SpawnLiving>(down, play, cb, "spawn_entity_living")
+    t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
+    t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")
+
+    // Clientbound play: chunks and blocks.
+    t.rewrite<Chunk>(down, play, cb, "map_chunk")
+    t.custom<MultiBlockChange>(down, play, cb, "multi_block_change")
+    t.rewrite<BlockChange>(down, play, cb, "block_change")
+    t.rewrite<BlockAction>(down, play, cb, "block_action")
+    t.rewrite<AckDigging>(down, play, cb, "acknowledge_player_digging")
+    t.rewrite<LevelEvent>(down, play, cb, "world_event")
+    t.rewrite<LevelParticles>(down, play, cb, "world_particles")
+
+    // Clientbound play: stacks, recipes, tags, statistics, sounds.
+    t.rewrite<WindowItems>(down, play, cb, "window_items")
+    t.rewrite<SetSlot>(down, play, cb, "set_slot")
+    t.rewrite<Cooldown>(down, play, cb, "set_cooldown")
+    t.rewrite<TradeList>(down, play, cb, "trade_list")
+    t.rewrite<Equipment>(down, play, cb, "entity_equipment")
+    t.rewrite<Advancements>(down, play, cb, "advancements")
+    t.rewrite<DeclareRecipes>(down, play, cb, "declare_recipes")
+    t.rewrite<UnlockRecipes>(down, play, cb, "unlock_recipes")
+    t.rewrite<Tags>(down, play, cb, "tags")
+    t.rewrite<Statistics>(down, play, cb, "statistics")
+    t.rewrite<Sound>(down, play, cb, "sound_effect")
+    t.rewrite<Sound>(down, play, cb, "entity_sound_effect")
+
+    // Serverbound play.
+    t.custom<CraftingBookData>(down, play, sb, "crafting_book_data")
+    t.rewrite<WindowClick>(down, play, sb, "window_click")
+    t.rewrite<CreativeSlot>(down, play, sb, "set_creative_slot")
+    t.rewrite<EditBook>(down, play, sb, "edit_book")
+    return t.build(new_store)
 }

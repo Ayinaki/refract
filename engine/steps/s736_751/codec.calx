@@ -1,0 +1,202 @@
+/// The dimension codec of step s736_751, going down: `login` and `respawn` from a 1.16.2 (751)
+/// server, for a 1.16.1 (736) client. `docs/steps/notes/s736_751.md` has the facts.
+///
+/// - 1.16.2's codec (`RegistryAccess.RegistryHolder.NETWORK_CODEC`) holds two registries,
+///   `minecraft:dimension_type` and `minecraft:worldgen/biome`, each `{type, value: [{name, id,
+///   element}]}`. 1.16.1's (`RegistryHolder.CODEC`, 1.16.1 jar; the 1.16.1 capture's `login`)
+///   is one list, `dimension`, of the dimension types' fields with their `name` among them; the
+///   client has its biomes built in.
+/// - A 1.16.2 dimension type has `effects` and `coordinate_scale` where 1.16.1's has `shrunk`
+///   (`DimensionType.DIRECT_CODEC`, both jars). The nether's scale is 8 and it is the one shrunk
+///   type; `shrunk` is taken to be a scale above 1.
+/// - 1.16.2 writes the player's dimension type itself in `login` and `respawn` (its element,
+///   `DimensionType.CODEC`); 1.16.1 writes its name. The name is the codec entry whose element
+///   is the same; the one named like the world, if several are.
+/// - 1.16.2's `login` has hardcore as its own bool and the player count as a VarInt; 1.16.1's
+///   puts hardcore in bit 8 of the game mode and the count in a byte (`ClientboundLoginPacket`,
+///   both jars).
+/// - The chunks' biome IDs are the codec's: they go to 1.16.1's by the biome's name, and a biome
+///   1.16.1 doesn't have to one of its category (`store`).
+module steps.s736_751.codec
+
+import nbt.tag.{Form, read, write}
+import std.nbt.{Tag}
+import step.{Ctx, Handler}
+import steps.s736_751.store.{Dimension, Store, biome_736, category_736}
+import wire.{MAX_STRING}
+
+const MAX_LIST: usize = 1048576
+
+/// Hardcore, as 1.16.1's `login` carries it in the game mode.
+const HARDCORE_BIT: u8 = 8
+
+/// The dimension type fields 1.16.2 has and 1.16.1 doesn't.
+const NEW_FIELDS: str = "effects coordinate_scale"
+
+/// `login`: the codec 1.16.1's way, the dimension type's name in place of the type, hardcore in
+/// the game mode, the player count as a byte.
+pub struct Login {}
+
+impl Handler<Store> for Login {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.i32(try ctx.r.i32())
+        let hardcore = try ctx.r.bool()
+        let mode = try ctx.r.u8()
+        ctx.w.u8(if hardcore { mode | HARDCORE_BIT } else { mode })
+        ctx.w.u8(try ctx.r.u8())
+        let worlds = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(worlds))
+        for _ in 0usize..worlds {
+            ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        }
+        let codec = try read(mut ctx.r, Form.Named) else {
+            fail "a login without its dimension codec"
+        }
+        ctx.store.dimensions = dimensions(codec)
+        ctx.store.biomes = biomes(codec)
+        write(mut ctx.w, Form.Named, some(old_codec(ctx.store.dimensions)))
+        let element = try read(mut ctx.r, Form.Named) else {
+            fail "a login without its dimension type"
+        }
+        let world = try ctx.r.string(MAX_STRING)
+        ctx.w.string(name_of(ctx.store.dimensions, element, world), MAX_STRING)
+        ctx.w.string(world, MAX_STRING)
+        // Hashed seed.
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        let players = try ctx.r.varint()
+        ctx.w.u8(if players < 0 { 0 } else if players > 255 { 255 } else { u8.wrap(players) })
+        // View distance; reduced debug info, respawn screen, debug, flat.
+        ctx.w.varint(try ctx.r.varint())
+        try ctx.r.copy_to(mut ctx.w, 4usize)
+    }
+}
+
+/// `respawn`: the dimension type's name in place of the type.
+pub struct Respawn {}
+
+impl Handler<Store> for Respawn {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let element = try read(mut ctx.r, Form.Named) else {
+            fail "a respawn without its dimension type"
+        }
+        let world = try ctx.r.string(MAX_STRING)
+        ctx.w.string(name_of(ctx.store.dimensions, element, world), MAX_STRING)
+        ctx.w.string(world, MAX_STRING)
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// The dimension types of codec `all`, in its order.
+pub fn dimensions(all: Tag) -> List<Dimension> {
+    var out = List<Dimension>()
+    let registry = all.get(String("minecraft:dimension_type")) else return out
+    let Tag.List(entries) = registry.get(String("value")) ?? Tag.End else return out
+    for entry in entries {
+        let name = (entry.get(String("name")) ?? Tag.End).as_str() else continue
+        let element = entry.get(String("element")) else continue
+        out.push(Dimension { name: name, element: element })
+    }
+    return out
+}
+
+/// For each biome ID of codec `all`, the 1.16.1 biome: by name, else by category.
+pub fn biomes(all: Tag) -> List<i32> {
+    var out = List<i32>()
+    let registry = all.get(String("minecraft:worldgen/biome")) else return out
+    let Tag.List(entries) = registry.get(String("value")) ?? Tag.End else return out
+    for entry in entries {
+        let id = (entry.get(String("id")) ?? Tag.End).as_int() else continue
+        if id < 0 or id >= 65536i64 {
+            continue
+        }
+        let name = (entry.get(String("name")) ?? Tag.End).as_str() ?? String("")
+        let category = ((entry.get(String("element")) ?? Tag.End).get(String("category")) ?? Tag.End).as_str() ?? String("none")
+        let to = biome_736(name) ?? category_736(category)
+        while out.len() <= usize.wrap(id) {
+            out.push(-1)
+        }
+        out[usize.wrap(id)] = to
+    }
+    return out
+}
+
+/// 1.16.1's codec: one list of the dimension types, each its fields with its name, `shrunk` in
+/// place of the scale and without the effects.
+pub fn old_codec(types: List<Dimension>) -> Tag {
+    let gone = NEW_FIELDS.split(" ")
+    var list = List<Tag>()
+    for d in types {
+        let Tag.Compound(members) = d.element else continue
+        var out = LinkedMap<String, Tag>()
+        for (k, v) in members {
+            if not gone.contains(k) {
+                out.insert(k.copy(), v.copy())
+            }
+        }
+        let scale = (d.element.get(String("coordinate_scale")) ?? Tag.End).as_float() ?? 1.0
+        out.insert(String("name"), Tag.String(d.name.copy()))
+        out.insert(String("shrunk"), Tag.Byte(if scale > 1.0 { 1i8 } else { 0i8 }))
+        list.push(Tag.Compound(out))
+    }
+    var root = LinkedMap<String, Tag>()
+    root.insert(String("dimension"), Tag.List(list))
+    return Tag.Compound(root)
+}
+
+/// The name of the dimension type whose element is `element`: the one named `world` if it is
+/// such a type, else the first. A type the codec doesn't have (no server sends one) goes by its
+/// effects: the nether's or the end's, else the overworld.
+pub fn name_of(types: List<Dimension>, element: Tag, world: String) -> String {
+    var first: String? = none
+    for d in types {
+        if not same(d.element, element) {
+            continue
+        }
+        if d.name == world {
+            return d.name.copy()
+        }
+        if first == none {
+            first = some(d.name.copy())
+        }
+    }
+    if let name = first {
+        return name
+    }
+    let effects = (element.get(String("effects")) ?? Tag.End).as_str() ?? String("")
+    if effects == "minecraft:the_nether" or effects == "minecraft:the_end" {
+        return effects
+    }
+    return String("minecraft:overworld")
+}
+
+/// Whether two tags hold the same: compounds by their keys, whatever their order.
+pub fn same(a: Tag, b: Tag) -> bool {
+    match a {
+        Tag.Compound(x) => {
+            let Tag.Compound(y) = b else return false
+            if x.len() != y.len() {
+                return false
+            }
+            for (k, v) in x {
+                let other = b.get(k.copy()) else return false
+                if not same(v, other) {
+                    return false
+                }
+            }
+            return true
+        },
+        Tag.List(x) => {
+            let Tag.List(y) = b else return false
+            if x.len() != y.len() {
+                return false
+            }
+            for (i, v) in x.enumerate() {
+                if not same(v, y[i]) {
+                    return false
+                }
+            }
+            return true
+        },
+        _ => return a == b,
+    }
+}

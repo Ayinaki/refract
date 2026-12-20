@@ -1,0 +1,421 @@
+/// Item stacks, particles, entity metadata, recipes and chunk sections as 1.16.1 (protocol 736)
+/// and 1.16.2 (protocol 751) send them, copied from one to the other with every registry ID in
+/// them mapped. Every function fails for a pair of protocols it doesn't know, so a step can't use
+/// it on a form it doesn't know.
+///
+/// 1.16.4 and 1.16.5 (754) write these forms too (`types.v116`, for 754 and 1.17); the two
+/// modules are kept apart while both are being written, and can become one.
+///
+/// The forms (1.16.1 and 1.16.2 jars; the packet and codec classes that write them are the same
+/// bytecode in both, apart from the names the mappings give):
+///
+/// - **Item stack** (`FriendlyByteBuf.writeItem`): present bool; then the item's VarInt, the
+///   count as a byte and the stack's NBT with its (empty) root name, or the byte 0 for none. The
+///   NBT names items, never numbers them.
+/// - **Particle** (`ParticleOptions.writeToNetwork` behind the type): 72 types in both, the same
+///   IDs (registry reports). Data: `block` (3) and `falling_dust` (23) a block state VarInt,
+///   `dust` (14) three colour floats and a scale, `item` (34) an item stack.
+/// - **Entity metadata** (`SynchedEntityData.DataItem`): index byte (0xFF ends the list),
+///   serializer VarInt, value. The 19 serializers are the same, in the same order, in both
+///   (`EntityDataSerializers`), and so is the `Pose` enum. `BLOCK_STATE` is an optional state,
+///   0 (air) for none.
+/// - **Recipes** (`ClientboundUpdateRecipesPacket`, each `RecipeSerializer.toNetwork`): the same
+///   serializers writing the same fields in both.
+/// - **Chunk sections** (`LevelChunkSection.write`): the count of non-air blocks, i16; the bits
+///   per block, u8; for 8 bits or fewer the palette, a VarInt count and that many block state
+///   VarInts, for more none (global IDs); then the packed longs with their VarInt count, `64 /
+///   bits` entries to a long and none split across two. Only the block state IDs differ: 17,104
+///   in 1.16.1 and 17,112 in 1.16.2, both 15 bits wide in a direct palette.
+module types.v1161
+
+import nbt.tag.{Form, copy}
+import mappings.lookup.{IdMap}
+import types.chunk.{bits_for}
+import types.ids.{Ids}
+import wire.{MAX_STRING, Reader, Writer}
+
+/// The end of an entity's metadata.
+pub const END: u8 = 0xFF
+
+/// The longest list a packet of this era is read with.
+pub const MAX_LIST: usize = 1048576
+
+/// The longest chat component of this era (`FriendlyByteBuf.readComponent`).
+pub const MAX_COMPONENT: i32 = 262144
+
+// The particle types that carry data, the same in both (registry reports).
+const P_BLOCK: i32 = 3
+const P_DUST: i32 = 14
+const P_FALLING_DUST: i32 = 23
+const P_ITEM: i32 = 34
+
+// Entity data serializers, the same in both (`EntityDataSerializers`).
+pub const S_BYTE: i32 = 0
+pub const S_INT: i32 = 1
+pub const S_FLOAT: i32 = 2
+pub const S_STRING: i32 = 3
+pub const S_COMPONENT: i32 = 4
+pub const S_OPTIONAL_COMPONENT: i32 = 5
+pub const S_ITEM: i32 = 6
+pub const S_BOOLEAN: i32 = 7
+pub const S_ROTATIONS: i32 = 8
+pub const S_BLOCK_POS: i32 = 9
+pub const S_OPTIONAL_BLOCK_POS: i32 = 10
+pub const S_DIRECTION: i32 = 11
+pub const S_OPTIONAL_UUID: i32 = 12
+pub const S_BLOCK_STATE: i32 = 13
+pub const S_COMPOUND: i32 = 14
+pub const S_PARTICLE: i32 = 15
+pub const S_VILLAGER_DATA: i32 = 16
+pub const S_OPTIONAL_UNSIGNED_INT: i32 = 17
+pub const S_POSE: i32 = 18
+
+fn check(ids: Ids) ! Error {
+    let known = (ids.from == 751 and ids.to == 736) or (ids.from == 736 and ids.to == 751)
+    if not known {
+        fail "the 1.16.1 and 1.16.2 forms are not handled from protocol {ids.from} to {ids.to}"
+    }
+}
+
+/// Copies an item stack, mapping its item.
+pub fn slot(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+    try check(ids)
+    let present = try r.present()
+    w.present(present)
+    if not present {
+        return
+    }
+    w.varint(try ids.item(try r.varint()))
+    w.i8(try r.i8())
+    try copy(mut r, mut w, Form.Named, Form.Named)
+}
+
+/// Copies the data of a particle of type `id` (the type was read already; it maps to itself,
+/// the particle types being the same in both).
+pub fn particle_data(ids: Ids, id: i32, r: mut Reader, w: mut Writer) ! Error {
+    try check(ids)
+    if id == P_BLOCK or id == P_FALLING_DUST {
+        w.varint(try ids.state(try r.varint()))
+    } else if id == P_DUST {
+        try r.copy_to(mut w, 16usize)
+    } else if id == P_ITEM {
+        try slot(ids, mut r, mut w)
+    }
+}
+
+/// Copies a particle written as its type (a VarInt) and then its data, as entity metadata
+/// holds one.
+pub fn particle(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+    let id = try r.varint()
+    w.varint(try ids.particle(id))
+    try particle_data(ids, id, mut r, mut w)
+}
+
+/// One entry of an entity's metadata: its index and serializer; or none at the end.
+pub struct Entry {
+    pub index: u8
+    pub serializer: i32
+}
+
+/// Reads the next entry's index and serializer; the value follows (`value`).
+pub fn next(r: mut Reader) -> Entry? ! Error {
+    let index = try r.u8()
+    if index == END {
+        return none
+    }
+    return some(Entry { index: index, serializer: try r.varint() })
+}
+
+/// Copies one metadata value of serializer `serializer`, mapping what it holds.
+pub fn value(ids: Ids, serializer: i32, r: mut Reader, w: mut Writer) ! Error {
+    try check(ids)
+    match serializer {
+        S_BYTE | S_BOOLEAN => try r.copy_to(mut w, 1usize),
+        S_INT | S_DIRECTION | S_OPTIONAL_UNSIGNED_INT | S_POSE => w.varint(try r.varint()),
+        S_FLOAT => try r.copy_to(mut w, 4usize),
+        S_STRING => w.string(try r.string(MAX_STRING), MAX_STRING),
+        S_COMPONENT => w.string(try r.string(MAX_COMPONENT), MAX_COMPONENT),
+        S_OPTIONAL_COMPONENT => {
+            let has = try r.present()
+            w.present(has)
+            if has {
+                w.string(try r.string(MAX_COMPONENT), MAX_COMPONENT)
+            }
+        },
+        S_ITEM => try slot(ids, mut r, mut w),
+        S_ROTATIONS => try r.copy_to(mut w, 12usize),
+        S_BLOCK_POS => try r.copy_to(mut w, 8usize),
+        S_OPTIONAL_BLOCK_POS => {
+            let has = try r.present()
+            w.present(has)
+            if has {
+                try r.copy_to(mut w, 8usize)
+            }
+        },
+        S_OPTIONAL_UUID => {
+            let has = try r.present()
+            w.present(has)
+            if has {
+                try r.copy_to(mut w, 16usize)
+            }
+        },
+        S_BLOCK_STATE => {
+            // Air (0) stands for none; air maps to air.
+            let state = try r.varint()
+            w.varint(if state == 0 { 0 } else { try ids.state(state) })
+        },
+        S_COMPOUND => try copy(mut r, mut w, Form.Named, Form.Named),
+        S_PARTICLE => try particle(ids, mut r, mut w),
+        S_VILLAGER_DATA => {
+            w.varint(try r.varint())
+            w.varint(try r.varint())
+            w.varint(try r.varint())
+        },
+        _ => fail "entity data serializer {serializer} doesn't exist in protocol {ids.from}",
+    }
+}
+
+/// Reads one metadata value and drops it.
+pub fn skip_value(ids: Ids, serializer: i32, r: mut Reader) ! Error {
+    var gone = Writer.new()
+    try value(ids, serializer, mut r, mut gone)
+}
+
+// An ingredient: the stacks it accepts.
+fn ingredient(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+    let n = try r.count(MAX_LIST)
+    w.varint(i32.wrap(n))
+    for _ in 0usize..n {
+        try slot(ids, mut r, mut w)
+    }
+}
+
+/// Copies the body of `declare_recipes` (vanilla `update_recipes`): each recipe's serializer, ID
+/// and data, with every stack mapped.
+pub fn recipes(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+    try check(ids)
+    let n = try r.count(MAX_LIST)
+    w.varint(i32.wrap(n))
+    for _ in 0usize..n {
+        let kind = try r.string(MAX_STRING)
+        w.string(kind.copy(), MAX_STRING)
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        try recipe(ids, kind, mut r, mut w)
+    }
+}
+
+fn recipe(ids: Ids, kind: String, r: mut Reader, w: mut Writer) ! Error {
+    if kind == "minecraft:crafting_shaped" {
+        let width = try r.varint()
+        let height = try r.varint()
+        if width < 0 or height < 0 or width * height > 9 {
+            fail "shaped recipe of {width} by {height}"
+        }
+        w.varint(width)
+        w.varint(height)
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        for _ in 0..(width * height) {
+            try ingredient(ids, mut r, mut w)
+        }
+        try slot(ids, mut r, mut w)
+    } else if kind == "minecraft:crafting_shapeless" {
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        let n = try r.count(MAX_LIST)
+        w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try ingredient(ids, mut r, mut w)
+        }
+        try slot(ids, mut r, mut w)
+    } else if kind == "minecraft:smelting" or kind == "minecraft:blasting" or kind == "minecraft:smoking" or kind == "minecraft:campfire_cooking" {
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        try ingredient(ids, mut r, mut w)
+        try slot(ids, mut r, mut w)
+        // Experience, cooking time.
+        try r.copy_to(mut w, 4usize)
+        w.varint(try r.varint())
+    } else if kind == "minecraft:stonecutting" {
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        try ingredient(ids, mut r, mut w)
+        try slot(ids, mut r, mut w)
+    } else if kind == "minecraft:smithing" {
+        // Base, addition, result.
+        try ingredient(ids, mut r, mut w)
+        try ingredient(ids, mut r, mut w)
+        try slot(ids, mut r, mut w)
+    } else if kind.starts_with("minecraft:crafting_special_") {
+        // No data.
+    } else {
+        fail "recipe serializer {kind} doesn't exist in protocol {ids.from}"
+    }
+}
+
+/// Copies the sections in `r` (a chunk's data, from its first byte to its last) with their block
+/// states mapped. A palette's entries are mapped where they are; packed global IDs are unpacked,
+/// mapped and packed again with the bits the destination's state count needs.
+pub fn sections(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+    try check(ids)
+    let direct_bits = bits_for(ids.states.dst_len)
+    while r.left() > 0usize {
+        try r.copy_to(mut w, 2usize)
+        let bits = try r.u8()
+        if bits == 0 or bits > 32 {
+            fail "a section of {bits} bits a block"
+        }
+        if bits <= 8 {
+            w.u8(bits)
+            let n = try r.count(4096usize)
+            w.varint(i32.wrap(n))
+            for _ in 0usize..n {
+                w.varint(try ids.state(try r.varint()))
+            }
+            let longs = try r.count(4096usize)
+            w.varint(i32.wrap(longs))
+            try r.copy_to(mut w, longs * 8usize)
+            continue
+        }
+        let states = try unpack(mut r, bits)
+        w.u8(direct_bits)
+        var mapped = List<i32>()
+        mapped.reserve(4096usize)
+        for s in states {
+            mapped.push(try ids.state(s))
+        }
+        pack(mut w, mapped, direct_bits)
+    }
+}
+
+/// Reads a VarInt count of longs holding 4096 entries of `bits` bits, none split across two
+/// longs, and gives the entries.
+pub fn unpack(r: mut Reader, bits: u8) -> List<i32> ! Error {
+    let longs = try r.count(4096usize)
+    let per = 64usize / usize(bits)
+    if longs * per < 4096usize {
+        fail "{longs} longs of {bits} bits can't hold a section"
+    }
+    let mask = (1i64 << i64(bits)) - 1i64
+    var out = List<i32>()
+    out.reserve(4096usize)
+    for _ in 0usize..longs {
+        let word = try r.i64()
+        for k in 0usize..per {
+            if out.len() < 4096usize {
+                out.push(i32.wrap((word >> i64.wrap(k * usize(bits))) & mask))
+            }
+        }
+    }
+    return out
+}
+
+/// Writes `entries` as a VarInt count of longs, `bits` bits each, none split across two longs.
+pub fn pack(w: mut Writer, entries: List<i32>, bits: u8) {
+    let per = 64usize / usize(bits)
+    let longs = (entries.len() + per - 1usize) / per
+    w.varint(i32.wrap(longs))
+    for l in 0usize..longs {
+        var word = 0i64
+        for k in 0usize..per {
+            let at = l * per + k
+            if at < entries.len() {
+                word = word | (i64(entries[at]) << i64.wrap(k * usize(bits)))
+            }
+        }
+        w.i64(word)
+    }
+}
+
+// 1.16.2 to 1.16.1 with no sounds: these tests use none.
+fn down_ids() -> Ids {
+    return match Ids.with_sounds(751, 736, IdMap { map: List<i32>(), dst_len: 0usize }) {
+        ok(ids) => ids,
+        err(e) => panic(e.message()),
+    }
+}
+
+fn read(w: own Writer) -> Reader {
+    return Reader.new(w.into_bytes())
+}
+
+@test
+fn a_direct_section_is_unpacked_mapped_and_packed_again() ! Error {
+    let ids = down_ids()
+    // 4096 entries of 15 bits, four to a long: stone (1) and the lantern's first state (14,890
+    // in 1.16.2, 14,886 in 1.16.1) taking turns.
+    var entries = List<i32>()
+    for i in 0usize..4096usize {
+        entries.push(if i % 2usize == 0usize { 1 } else { 14890 })
+    }
+    var w = Writer.new()
+    w.i16(4096)
+    w.u8(15)
+    pack(mut w, entries, 15u8)
+    var out = Writer.new()
+    var r = read(w)
+    try sections(ids, mut r, mut out)
+    var back = read(out)
+    assert(try back.i16() == 4096i16)
+    assert(try back.u8() == 15u8)
+    let got = try unpack(mut back, 15u8)
+    assert(back.left() == 0usize)
+    assert(got.len() == 4096usize and got[0] == 1 and got[1] == 14886 and got[4095] == 14886)
+}
+
+@test
+fn a_section_of_no_bits_is_refused() {
+    var w = Writer.new()
+    w.i16(0)
+    w.u8(0)
+    var out = Writer.new()
+    var r = read(w)
+    assert(match sections(down_ids(), mut r, mut out) {
+        ok => false,
+        err(_) => true,
+    })
+}
+
+@test
+fn a_particles_block_and_item_are_mapped() ! Error {
+    let ids = down_ids()
+    var w = Writer.new()
+    w.varint(P_BLOCK)
+    w.varint(14890)
+    var out = Writer.new()
+    var r = read(w)
+    try particle(ids, mut r, mut out)
+    var e = Writer.new()
+    e.varint(P_BLOCK)
+    e.varint(14886)
+    assert(out.into_bytes() == e.into_bytes())
+    // The brute's egg (791) is the pig's (789), with no NBT.
+    var item = Writer.new()
+    item.varint(P_ITEM)
+    item.present(true)
+    item.varint(791)
+    item.i8(2)
+    item.u8(0)
+    var out2 = Writer.new()
+    var r2 = read(item)
+    try particle(ids, mut r2, mut out2)
+    var e2 = Writer.new()
+    e2.varint(P_ITEM)
+    e2.present(true)
+    e2.varint(789)
+    e2.i8(2)
+    e2.u8(0)
+    assert(out2.into_bytes() == e2.into_bytes())
+}
+
+@test
+fn other_protocols_are_refused() {
+    let ids = match Ids.with_sounds(736, 735, IdMap { map: List<i32>(), dst_len: 0usize }) {
+        ok(made) => made,
+        err(e) => panic(e.message()),
+    }
+    var w = Writer.new()
+    w.present(false)
+    var out = Writer.new()
+    var r = read(w)
+    assert(match slot(ids, mut r, mut out) {
+        ok => false,
+        err(_) => true,
+    })
+}
