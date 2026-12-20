@@ -54,6 +54,12 @@ nothing.
 The handshake's `legacy_server_list_ping` (ID 0xfe) is left out: it is the pre-Netty ping, not a
 framed packet.
 
+Where minecraft-data is known to list a packet vanilla doesn't have, `corrections.calx` leaves it
+out: each correction names its protocols, the packet and the evidence (vanilla's
+`reports/packets.json` from the server jar), and the step files list it in their data notes.
+Today that is `custom_report_details` and `server_links` in serverbound configuration for 767 to
+770, which are clientbound only.
+
 ## How it works
 
 | File | Role |
@@ -61,6 +67,7 @@ framed packet.
 | `sources.calx` | Finds each protocol's `protocol.json`. |
 | `protodef.calx` | Reads protodef JSON into trees: global and per-state types, the `packet` mapper and switch. |
 | `shape.calx` | Fingerprints a tree with every named type resolved, and prints it as one line per field. |
+| `corrections.calx` | Reviewed corrections to minecraft-data's packet lists. |
 | `carry.calx` | The carrier rules and the classifier. |
 | `stepdiff.calx` | Diffs two versions: packets by name, then bodies by fingerprint, then line by line. |
 | `report.calx` | Markdown and JSON per step. |
@@ -95,6 +102,7 @@ calx test protodef.calx
 calx test shape.calx
 calx test sources.calx
 calx test carry.calx
+calx test corrections.calx
 calx test stepdiff.calx
 calx test report.calx
 calx test emit.calx

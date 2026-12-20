@@ -7,7 +7,9 @@
     "folder": "pc/1.21.5",
     "data_version": "1.21.5",
     "notes": [
-      "handshaking.toServer: `legacy_server_list_ping` (ID 254) is the pre-Netty ping, not a framed packet; left out"
+      "handshaking.toServer: `legacy_server_list_ping` (ID 254) is the pre-Netty ping, not a framed packet; left out",
+      "configuration.toServer: `custom_report_details` left out by a reviewed correction: vanilla's reports/packets.json has no serverbound configuration packet of that name in 1.21.1, 1.21.3, 1.21.4 or 1.21.5; it is clientbound only",
+      "configuration.toServer: `server_links` left out by a reviewed correction: vanilla's reports/packets.json has no serverbound configuration packet of that name in 1.21.1, 1.21.3, 1.21.4 or 1.21.5; it is clientbound only"
     ]
   },
   "hi": {
@@ -103,7 +105,7 @@
     {
       "state": "Configuration",
       "bound": "Serverbound",
-      "lo_count": 10,
+      "lo_count": 8,
       "hi_count": 9,
       "added": [
         {
@@ -111,26 +113,12 @@
           "id": 8
         }
       ],
-      "removed": [
-        {
-          "name": "custom_report_details",
-          "id": 8
-        },
-        {
-          "name": "server_links",
-          "id": 9
-        }
-      ],
+      "removed": [],
       "renames": [],
       "id_changes": [],
       "changed": [],
       "unchanged": 8,
-      "moves": [
-        "`custom_report_details` is in configuration.toClient in the higher version",
-        "`custom_report_details` is in play.toClient in the higher version",
-        "`server_links` is in configuration.toClient in the higher version",
-        "`server_links` is in play.toClient in the higher version"
-      ]
+      "moves": []
     },
     {
       "state": "Configuration",

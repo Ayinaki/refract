@@ -13,6 +13,7 @@ import std.fs.{exists, is_dir, list, make_dir_all, read, read_text, remove_file,
 import std.json.{parse}
 import std.process.{exit}
 import carry.{classify, describe_rule, rule_count}
+import corrections.{all_corrections, apply}
 import mapgen.{BIN_PATH, MAP_DIR, generate_mappings}
 import emit.{BOUND_KEYS, STATE_KEYS, Slot, Tables, carriers_source, packets_source, versions_source}
 import protodef.{Proto, read_proto, section}
@@ -177,6 +178,7 @@ fn main() ! Error {
     var hits: List<u32> = [0u32; rule_count()]
     var missing: List<String> = []
     var anomalies: List<String> = []
+    let fixes = all_corrections()
     for s in srcs {
         if not s.has_data() {
             missing.push("{s.protocol} ({s.game_version})")
@@ -188,7 +190,8 @@ fn main() ! Error {
             }
             continue
         }
-        let p = try load(s)
+        var p = try load(s)
+        apply(mut p, s.protocol, fixes)
         var notes = p.notes.copy()
         for r in undefined_refs(p) {
             notes.push("the type `{r}` is used but defined nowhere")

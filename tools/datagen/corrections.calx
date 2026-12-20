@@ -1,0 +1,96 @@
+/// Reviewed corrections to the packet lists of `protocol.json`, for places where minecraft-data is
+/// known to be wrong. Each one names the protocols it covers, the packet, and the evidence, and is
+/// applied after a version's data is read: the packet is left out of its section and the step
+/// files say so in their data notes.
+///
+/// A correction is only added with evidence from vanilla itself (the data generator's
+/// `reports/packets.json` of the official server jar, which lists every packet by state, bound
+/// and ID), never because a packet looks odd.
+module corrections
+
+import std.json.{parse}
+import protodef.{Proto, Section, read_proto}
+
+/// A packet that minecraft-data lists but vanilla doesn't have, in protocols `min` to `max`.
+pub struct Correction {
+    pub min: i32
+    pub max: i32
+    /// As `protocol.json` names it: `configuration`, `play`, ...
+    pub state: str
+    /// `toServer` or `toClient`.
+    pub bound: str
+    pub name: str
+    pub why: str
+}
+
+/// minecraft-data lists the clientbound configuration packets `custom_report_details` and
+/// `server_links` in `configuration.toServer` too, at 0x08 and 0x09, from 1.21 (767) until it
+/// dropped them in 1.21.6 (771). Vanilla's serverbound configuration has eight packets, 0x00 to
+/// 0x07, in 1.21.1, 1.21.3, 1.21.4 and 1.21.5 (`reports/packets.json` of each server jar), and
+/// both packets are `Clientbound...` classes there.
+const REPORTS: str = "vanilla's reports/packets.json has no serverbound configuration packet of that name in 1.21.1, 1.21.3, 1.21.4 or 1.21.5; it is clientbound only"
+
+/// Every correction, in protocol order.
+pub fn all_corrections() -> List<Correction> {
+    return [
+        Correction { min: 767, max: 770, state: "configuration", bound: "toServer", name: "custom_report_details", why: REPORTS },
+        Correction { min: 767, max: 770, state: "configuration", bound: "toServer", name: "server_links", why: REPORTS },
+    ]
+}
+
+/// Leaves out of `p` the packets the corrections remove for `protocol`, with a note for each, and
+/// a note for a correction that names a packet the data doesn't list (it would then be stale).
+pub fn apply(p: mut Proto, protocol: i32, corrections: List<Correction>) {
+    for c in corrections {
+        if protocol < c.min or protocol > c.max {
+            continue
+        }
+        var found = false
+        for s in mut p.sections {
+            if s.state == c.state and s.bound == c.bound {
+                found = found or remove(mut s, c.name)
+            }
+        }
+        if found {
+            p.notes.push("{c.state}.{c.bound}: `{c.name}` left out by a reviewed correction: {c.why}")
+        } else {
+            p.notes.push("{c.state}.{c.bound}: the correction for `{c.name}` matched nothing; it may be stale")
+        }
+    }
+}
+
+fn remove(s: mut Section, name: str) -> bool {
+    let before = s.packets.len()
+    s.packets.retain(|pk| pk.name != name)
+    return s.packets.len() != before
+}
+
+@test
+fn a_correction_removes_its_packet_only_in_its_protocols() ! Error {
+    let text = #"
+    {"types": {"varint": "native", "container": "native", "mapper": "native", "switch": "native", "void": "native"},
+     "configuration": {"toServer": {"types": {
+         "packet": ["container", [
+           {"name": "name", "type": ["mapper", {"type": "varint", "mappings": {"0x00": "settings", "0x01": "server_links"}}]},
+           {"name": "params", "type": ["switch", {"compareTo": "name", "fields": {"settings": "void", "server_links": "void"}}]}]]}}}}
+    "#
+    let fix: List<Correction> = [Correction { min: 767, max: 770, state: "configuration", bound: "toServer", name: "server_links", why: "test" }]
+    var old = try read_proto(try parse(String(text)))
+    apply(mut old, 766, fix)
+    assert(old.sections[0].packets.len() == 2)
+    var p = try read_proto(try parse(String(text)))
+    apply(mut p, 770, fix)
+    assert(p.sections[0].packets.len() == 1 and p.sections[0].packets[0].name == "settings")
+    assert(p.notes[p.notes.len() - 1usize].contains("left out by a reviewed correction"), "{p.notes}")
+    apply(mut p, 770, fix)
+    assert(p.notes[p.notes.len() - 1usize].contains("matched nothing"), "{p.notes}")
+}
+
+@test
+fn the_configuration_corrections_cover_1_21_to_1_21_5() {
+    let all = all_corrections()
+    assert(all.len() == 2)
+    for c in all {
+        assert(c.min == 767 and c.max == 770 and c.state == "configuration" and c.bound == "toServer")
+    }
+}

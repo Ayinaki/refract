@@ -7,7 +7,9 @@
     "folder": "pc/1.21.3",
     "data_version": "1.21.3",
     "notes": [
-      "handshaking.toServer: `legacy_server_list_ping` (ID 254) is the pre-Netty ping, not a framed packet; left out"
+      "handshaking.toServer: `legacy_server_list_ping` (ID 254) is the pre-Netty ping, not a framed packet; left out",
+      "configuration.toServer: `custom_report_details` left out by a reviewed correction: vanilla's reports/packets.json has no serverbound configuration packet of that name in 1.21.1, 1.21.3, 1.21.4 or 1.21.5; it is clientbound only",
+      "configuration.toServer: `server_links` left out by a reviewed correction: vanilla's reports/packets.json has no serverbound configuration packet of that name in 1.21.1, 1.21.3, 1.21.4 or 1.21.5; it is clientbound only"
     ]
   },
   "hi": {
@@ -17,7 +19,9 @@
     "folder": "pc/1.21.4",
     "data_version": "1.21.4",
     "notes": [
-      "handshaking.toServer: `legacy_server_list_ping` (ID 254) is the pre-Netty ping, not a framed packet; left out"
+      "handshaking.toServer: `legacy_server_list_ping` (ID 254) is the pre-Netty ping, not a framed packet; left out",
+      "configuration.toServer: `custom_report_details` left out by a reviewed correction: vanilla's reports/packets.json has no serverbound configuration packet of that name in 1.21.1, 1.21.3, 1.21.4 or 1.21.5; it is clientbound only",
+      "configuration.toServer: `server_links` left out by a reviewed correction: vanilla's reports/packets.json has no serverbound configuration packet of that name in 1.21.1, 1.21.3, 1.21.4 or 1.21.5; it is clientbound only"
     ]
   },
   "status": "ok",
@@ -103,14 +107,14 @@
     {
       "state": "Configuration",
       "bound": "Serverbound",
-      "lo_count": 10,
-      "hi_count": 10,
+      "lo_count": 8,
+      "hi_count": 8,
       "added": [],
       "removed": [],
       "renames": [],
       "id_changes": [],
       "changed": [],
-      "unchanged": 10,
+      "unchanged": 8,
       "moves": []
     },
     {
