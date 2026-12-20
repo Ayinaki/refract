@@ -1,0 +1,118 @@
+/// What step s768_769 remembers for one connection.
+module steps.s768_769.store
+
+import types.ids.{Ids}
+import types.item.{Items}
+
+/// Entity type IDs of 1.21.4 (registry report). `creaking` is 29 in both; 1.21.4 removed
+/// `creaking_transient` (30 in 1.21.3), so `falling_block` is 49 in 1.21.4 and 50 in 1.21.3.
+pub const CREAKING: i32 = 29
+pub const FALLING_BLOCK: i32 = 49
+
+/// The creaking's metadata that 1.21.4 added: `is_tearing_down` (18) and `home_pos` (19)
+/// (`Creaking` of the 1.21.4 jar; 1.21.3's ends at `is_active`, 17).
+pub const CREAKING_NEW_FROM: u8 = 18
+
+/// `pale_oak_leaves` (34) and `cherry_leaves` (33), particle types of 1.21.4; cherry_leaves is 33
+/// in 1.21.3 too (registry reports).
+const PALE_OAK_LEAVES: usize = 34
+const CHERRY_LEAVES: i32 = 33
+
+/// `creaking_heart`'s block states: 2917 to 2928 in 1.21.4 (`active`, `axis`, `natural`, in
+/// that order of variation), 2917 to 2925 in 1.21.3 (`axis`, `creaking`) (block reports).
+const HEART_769: i32 = 2917
+const HEART_769_STATES: i32 = 12
+const HEART_768: i32 = 2917
+
+pub struct Store {
+    /// Item stacks, particles, block states and entity types from 1.21.4 to 1.21.3.
+    pub down: Items
+    /// Item stacks from 1.21.3 to 1.21.4, for the creative and container packets.
+    pub up: Items
+    /// Entity ID → entity type in 1.21.4, from `spawn_entity`.
+    pub entities: Map<i32, i32>
+    /// The hotbar slot the client holds (0 to 8), from `held_item_slot` both ways.
+    pub selected: i32
+    /// The state ID of the player's inventory (window 0), from `window_items` and `set_slot`.
+    pub inventory_state: i32
+    /// Whether each hotbar slot is empty, from the inventory packets.
+    pub hotbar_empty: List<bool>
+    /// True from `login` or `respawn` until the client's first movement packet, before which
+    /// the step sends `player_loaded` for it.
+    pub loading: bool
+    /// The Y of the last `vehicle_move` the client sent, as its eight bytes.
+    pub vehicle_y: i64?
+}
+
+pub fn new_store() -> Store {
+    // The mapping data is generated and checked by its own tests, so a missing table is a
+    // build fault.
+    var down = Items.new(Ids.between(769, 768)!)!
+    correct(mut down.ids)
+    let up = Items.new(Ids.between(768, 769)!)!
+    return Store { down: down, up: up, entities: Map<i32, i32>(), selected: 0, inventory_state: 0, hotbar_empty: [true; 9], loading: false, vehicle_y: none }
+}
+
+// Two corrections to the mapping data (`docs/dev/requests/steps-s767_769.md` asks for them
+// there):
+//
+// - `pale_oak_leaves` falls back to `falling_dust`, which needs a block state the particle
+//   doesn't carry. It goes to `cherry_leaves`, the falling leaf particle 1.21.3 has, with no
+//   options either.
+// - `creaking_heart` maps by nearest state. 1.21.4's `active` is 1.21.3's `creaking=active`; an
+//   inactive heart is `dormant` (inferred: 1.21.3 calls a heart `dormant` by day and `disabled`
+//   when it isn't between two logs, which 1.21.4 doesn't tell apart). The axis stays.
+fn correct(ids: mut Ids) {
+    ids.particles.map[PALE_OAK_LEAVES] = CHERRY_LEAVES
+    for k in 0..HEART_769_STATES {
+        let active = k < 6
+        let axis = (k % 6) / 2
+        ids.states.map[usize.wrap(HEART_769 + k)] = HEART_768 + axis * 3 + (if active { 2 } else { 1 })
+    }
+}
+
+impl Store {
+    /// Records the contents of hotbar slot `i` (0 to 8) as empty or not.
+    pub fn hotbar(mut self, i: i32, empty: bool) {
+        if i >= 0 and i < 9 {
+            self.hotbar_empty[usize.wrap(i)] = empty
+        }
+    }
+
+    /// The hotbar slot a picked item goes to: the first empty one from the selected slot on,
+    /// else the selected one (`Inventory.getSuitableHotbarSlot` of 1.21.3, without its second
+    /// pass, which prefers a slot whose item isn't enchanted).
+    pub fn suitable_hotbar_slot(self) -> i32 {
+        for i in 0..9 {
+            let j = (self.selected + i) % 9
+            if self.hotbar_empty[usize.wrap(j)] {
+                return j
+            }
+        }
+        return self.selected
+    }
+}
+
+@test
+fn the_corrections_reach_particles_and_heart_states() ! Error {
+    let s = new_store()
+    assert((try s.down.ids.particle(34)) == 33)
+    // active, y, natural → y/active; inactive, z, not natural → z/dormant.
+    assert((try s.down.ids.state(2919)) == 2922)
+    assert((try s.down.ids.state(2928)) == 2924)
+    assert((try s.down.ids.state(2923)) == 2918)
+}
+
+@test
+fn a_picked_item_goes_to_the_first_empty_hotbar_slot() {
+    var s = new_store()
+    s.selected = 7
+    for i in 0..9 {
+        s.hotbar(i, false)
+    }
+    assert(s.suitable_hotbar_slot() == 7)
+    s.hotbar(2, true)
+    assert(s.suitable_hotbar_slot() == 2)
+    s.hotbar(8, true)
+    assert(s.suitable_hotbar_slot() == 8)
+}

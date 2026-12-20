@@ -1,0 +1,221 @@
+/// Handlers of step s768_769 for synchronized registries and tags, going down.
+module steps.s768_769.registries
+
+import nbt.tag.{Form, read, write}
+import std.nbt.{Tag}
+import step.{Ctx, Handler}
+import steps.s768_769.store.{Store}
+import types.item.{trim_index}
+import wire.{MAX_STRING, Writer}
+
+const MAX_LIST: usize = 1048576
+
+/// The items 1.21.4 added and the 1.21.3 item each falls back to (mapping report
+/// `docs/steps/mappings/s768_769.md`). A registry entry that names one of them by name, as a
+/// trim material names its ingredient, gets the fallback.
+const NEW_ITEMS: [str; 10] = ["minecraft:open_eyeblossom", "minecraft:closed_eyeblossom", "minecraft:resin_clump", "minecraft:resin_block", "minecraft:resin_bricks", "minecraft:resin_brick_stairs", "minecraft:resin_brick_slab", "minecraft:resin_brick_wall", "minecraft:chiseled_resin_bricks", "minecraft:resin_brick"]
+const FALLBACK_ITEMS: [str; 10] = ["minecraft:poppy", "minecraft:poppy", "minecraft:vine", "minecraft:red_terracotta", "minecraft:bricks", "minecraft:oak_stairs", "minecraft:oak_slab", "minecraft:cobblestone_wall", "minecraft:bricks", "minecraft:brick"]
+
+/// `registry_data`: the trim materials and biomes get their 1.21.3 form. A 1.21.3 client gets
+/// the entries' data whenever the server sends it, because its `core` pack (1.21.3) is not the
+/// server's (1.21.4), so these forms are what it parses.
+pub struct RegistryData {}
+
+impl Handler<Store> for RegistryData {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let registry = try ctx.r.string(MAX_STRING)
+        let trims = registry == "minecraft:trim_material"
+        let biomes = registry == "minecraft:worldgen/biome"
+        if not trims and not biomes {
+            ctx.pass()
+            return
+        }
+        let n = try ctx.r.count(MAX_LIST)
+        var out = Writer.new()
+        out.string(registry, MAX_STRING)
+        out.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            out.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            let has = try ctx.r.present()
+            out.present(has)
+            if not has {
+                continue
+            }
+            let tag = try read(mut ctx.r, Form.Nameless)
+            let whole = tag else {
+                write(mut out, Form.Nameless, none)
+                continue
+            }
+            write(mut out, Form.Nameless, some(if trims { old_trim_material(whole) } else { old_biome(whole) }))
+        }
+        ctx.to_client("registry_data", out)
+    }
+}
+
+/// A trim material as 1.21.3 reads it (1.21.3 and 1.21.4 data packs, `trim_material/*.json`,
+/// and `TrimMaterial.DIRECT_CODEC` of both jars): `override_armor_assets` is
+/// `override_armor_materials` there, with the same keys and values, and `item_model_index`, a
+/// required float that 1.21.4 removed, is the vanilla value for the asset name (`trim_index`).
+/// An ingredient the client doesn't have becomes its fallback.
+pub fn old_trim_material(tag: own Tag) -> Tag {
+    match tag {
+        Tag.Compound(m) => {
+            var top = m
+            var asset = String("")
+            if let v = top.find("asset_name") {
+                if let Tag.String(s) = v {
+                    asset = s.copy()
+                }
+            }
+            if let overrides = top.remove("override_armor_assets") {
+                top.insert(String("override_armor_materials"), overrides)
+            }
+            if let ingredient = top.remove("ingredient") {
+                match ingredient {
+                    Tag.String(name) => top.insert(String("ingredient"), Tag.String(item_fallback(name))),
+                    other => top.insert(String("ingredient"), other),
+                }
+            }
+            top.insert(String("item_model_index"), Tag.Float(trim_index(asset)))
+            return Tag.Compound(top)
+        },
+        other => return other,
+    }
+}
+
+fn item_fallback(name: own String) -> String {
+    for (i, n) in NEW_ITEMS.enumerate() {
+        if name == n {
+            return String(FALLBACK_ITEMS[i])
+        }
+    }
+    return name
+}
+
+/// A biome as 1.21.3 reads it (`BiomeSpecialEffects.CODEC` of both jars): 1.21.4 made
+/// `effects.music` a weighted list of `{data, weight}` and added `effects.music_volume`; 1.21.3
+/// has one optional music. The first entry's data is kept (inferred: vanilla 1.21.4 biomes have
+/// at most one entry), an empty list leaves the biome without music, and `music_volume` goes.
+pub fn old_biome(tag: own Tag) -> Tag {
+    match tag {
+        Tag.Compound(m) => {
+            var top = m
+            if let effects = top.remove("effects") {
+                top.insert(String("effects"), old_effects(effects))
+            }
+            return Tag.Compound(top)
+        },
+        other => return other,
+    }
+}
+
+fn old_effects(tag: own Tag) -> Tag {
+    match tag {
+        Tag.Compound(m) => {
+            var effects = m
+            _ = effects.remove("music_volume")
+            if let music = effects.remove("music") {
+                if let first = first_music(music) {
+                    effects.insert(String("music"), first)
+                }
+            }
+            return Tag.Compound(effects)
+        },
+        other => return other,
+    }
+}
+
+// The `data` of the first entry of a weighted music list, or none.
+fn first_music(music: own Tag) -> Tag? {
+    match music {
+        Tag.List(entries) => {
+            for entry in entries {
+                if let Tag.Compound(e) = entry {
+                    if let data = e.find("data") {
+                        return some(data.copy())
+                    }
+                }
+            }
+            return none
+        },
+        // Already one music.
+        other => return some(other),
+    }
+}
+
+/// `tags` (configuration and play, vanilla `update_tags`): block, item and entity type IDs
+/// mapped. The other registries' IDs are the same on both sides (registry reports).
+pub struct UpdateTags {}
+
+impl Handler<Store> for UpdateTags {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            let registry = try ctx.r.string(MAX_STRING)
+            let block = registry == "minecraft:block"
+            let item = registry == "minecraft:item"
+            let entity = registry == "minecraft:entity_type"
+            ctx.w.string(registry, MAX_STRING)
+            let tags = try ctx.r.count(MAX_LIST)
+            ctx.w.varint(i32.wrap(tags))
+            for _ in 0usize..tags {
+                ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                let ids = try ctx.r.count(MAX_LIST)
+                ctx.w.varint(i32.wrap(ids))
+                for _ in 0usize..ids {
+                    let id = try ctx.r.varint()
+                    ctx.w.varint(if block {
+                        try ctx.store.down.ids.block(id)
+                    } else if item {
+                        try ctx.store.down.ids.item(id)
+                    } else if entity {
+                        try ctx.store.down.ids.entity(id)
+                    } else {
+                        id
+                    })
+                }
+            }
+        }
+    }
+}
+
+@test
+fn a_trim_material_gets_its_model_index_and_old_names() {
+    var overrides = LinkedMap<String, Tag>()
+    overrides.insert(String("minecraft:iron"), Tag.String(String("iron_darker")))
+    var m = LinkedMap<String, Tag>()
+    m.insert(String("asset_name"), Tag.String(String("iron")))
+    m.insert(String("ingredient"), Tag.String(String("minecraft:iron_ingot")))
+    m.insert(String("override_armor_assets"), Tag.Compound(overrides))
+    let text = "{some(old_trim_material(Tag.Compound(m)))}"
+    assert(text.contains("override_armor_materials") and not text.contains("override_armor_assets"), text)
+    assert(text.contains("item_model_index") and text.contains("0.2"), text)
+    var resin = LinkedMap<String, Tag>()
+    resin.insert(String("asset_name"), Tag.String(String("resin")))
+    resin.insert(String("ingredient"), Tag.String(String("minecraft:resin_brick")))
+    let r = "{some(old_trim_material(Tag.Compound(resin)))}"
+    assert(r.contains("minecraft:brick") and not r.contains("resin_brick"), r)
+}
+
+@test
+fn a_biome_keeps_its_first_music() {
+    var sound = LinkedMap<String, Tag>()
+    sound.insert(String("sound"), Tag.String(String("minecraft:music.overworld.forest")))
+    var entry = LinkedMap<String, Tag>()
+    entry.insert(String("data"), Tag.Compound(sound))
+    entry.insert(String("weight"), Tag.Int(1))
+    var effects = LinkedMap<String, Tag>()
+    effects.insert(String("music"), Tag.List([Tag.Compound(entry)]))
+    effects.insert(String("music_volume"), Tag.Float(1.0))
+    var m = LinkedMap<String, Tag>()
+    m.insert(String("effects"), Tag.Compound(effects))
+    let text = "{some(old_biome(Tag.Compound(m)))}"
+    assert(text.contains("music.overworld.forest") and not text.contains("weight") and not text.contains("music_volume"), text)
+    var quiet = LinkedMap<String, Tag>()
+    quiet.insert(String("music"), Tag.List([]))
+    var q = LinkedMap<String, Tag>()
+    q.insert(String("effects"), Tag.Compound(quiet))
+    let silent = "{some(old_biome(Tag.Compound(q)))}"
+    assert(not silent.contains("music"), silent)
+}

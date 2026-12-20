@@ -4,11 +4,12 @@
 /// changes none); it lacks the eight components `NEW_AFTER_772` names. 1.21.5 (770), 1.21.6 (771)
 /// and 1.21.7/1.21.8 (772) are handled among themselves: their component lists are equal, and so
 /// is every body but two that 1.21.6 extended (`attribute_modifiers`, `equippable`; see
-/// `extended`).
+/// `extended`). 1.21.2/1.21.3 (768) and 1.21.4 (769) are handled between themselves too: their
+/// component lists are equal, and the bodies that differ from later ones are in `before_770`.
 ///
-/// Before 770, between 772 and 773 and after 777 the component list and several bodies differ
-/// again; every function here fails for a protocol it doesn't know, so that a step can't use it
-/// on a form it doesn't know.
+/// Before 768, between 769 and 770, between 772 and 773 and after 777 the component list and
+/// several bodies differ again; every function here fails for a protocol it doesn't know, so that
+/// a step can't use it on a form it doesn't know.
 ///
 /// The forms (both from the 1.21.11 and 26.1 jars):
 ///
@@ -64,6 +65,38 @@ const NEW_IN_775: str = "additional_trade_cost dye pig/sound_variant cow/sound_v
 /// 1.21.11; 1.21.5's equals 1.21.8's).
 const NEW_AFTER_772: str = "use_effects minimum_attack_charge damage_type attack_range piercing_weapon kinetic_weapon swing_animation zombie_nautilus/variant"
 
+/// The components 1.21.5 (770) removed, which no later protocol has: `hide_additional_tooltip`
+/// and `hide_tooltip`, where 770 has `tooltip_display`, and 1.21.1's (767) `fire_resistant`, where
+/// 1.21.2 (768) has `damage_resistant`. None has a body. With `COMPONENTS_775` and `LATER` they
+/// make the canonical list (registry reports of 1.21.1, 1.21.3, 1.21.4 and 1.21.5).
+const OLDER: str = "hide_additional_tooltip hide_tooltip fire_resistant"
+
+/// The data component types of 1.21.2/1.21.3 (768) and 1.21.4 (769) in ID order (registry
+/// reports of 1.21.3 and 1.21.4, which are equal).
+const COMPONENTS_768: str = "custom_data max_stack_size max_damage damage unbreakable custom_name item_name item_model lore rarity enchantments can_place_on can_break attribute_modifiers custom_model_data hide_additional_tooltip hide_tooltip repair_cost creative_slot_lock enchantment_glint_override intangible_projectile food consumable use_remainder use_cooldown damage_resistant tool enchantable equippable repairable glider tooltip_style death_protection stored_enchantments dyed_color map_color map_id map_decorations map_post_processing charged_projectiles bundle_contents potion_contents suspicious_stew_effects writable_book_content written_book_content trim debug_stick_state entity_data bucket_entity_data block_entity_data instrument ominous_bottle_amplifier jukebox_playable recipes lodestone_tracker firework_explosion fireworks profile note_block_sound banner_patterns base_color pot_decorations container block_state bees lock container_loot"
+
+/// `item_model_index` of the vanilla trim materials of 1.21.2/1.21.3, by asset name (1.21.3 data
+/// pack, `trim_material/*.json`). 1.21.4 dropped the field; a 768 client needs it in an inline
+/// material and in `registry_data`. A material not listed gets 0 (inferred: below every vanilla
+/// index, so the armor item draws without a trim).
+const TRIM_INDEX_NAMES: [str; 10] = ["quartz", "iron", "netherite", "redstone", "copper", "gold", "emerald", "diamond", "lapis", "amethyst"]
+const TRIM_INDEX_VALUES: [f32; 10] = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+
+/// The vanilla 1.21.3 `item_model_index` of the trim material whose asset name is `asset`, or 0.
+pub fn trim_index(asset: String) -> f32 {
+    for (i, name) in TRIM_INDEX_NAMES.enumerate() {
+        if asset == name {
+            return TRIM_INDEX_VALUES[i]
+        }
+    }
+    return 0.0
+}
+
+/// Whether `protocol` sends the component bodies of 1.21.4 and before (`before_770`).
+fn before_1_21_5(protocol: i32) -> bool {
+    return protocol < 770
+}
+
 /// Whether `protocol` sends `entity_data` and `block_entity_data` as a type ID and NBT and
 /// `profile` as a `ResolvableProfile` (1.21.9 on), rather than as bare NBT and a plain profile
 /// (minecraft-data `SlotComponent` of 1.21.8 and 1.21.9; not checked against the jars).
@@ -91,6 +124,7 @@ fn predicate_types(protocol: i32) -> i32 {
 
 // Components are numbered here by their canonical ID (their 26.1 ID, then `LATER`), whatever
 // the protocol they come from.
+const UNBREAKABLE: i32 = 4
 const DAMAGE_TYPE: i32 = 8
 const LORE: i32 = 11
 const ENCHANTMENTS: i32 = 13
@@ -115,6 +149,7 @@ const PIERCING_WEAPON: i32 = 38
 const KINETIC_WEAPON: i32 = 39
 const SWING_ANIMATION: i32 = 40
 const STORED_ENCHANTMENTS: i32 = 42
+const DYED_COLOR: i32 = 44
 const CHARGED_PROJECTILES: i32 = 49
 const BUNDLE_CONTENTS: i32 = 50
 const POTION_CONTENTS: i32 = 51
@@ -149,6 +184,9 @@ const MOB_VISIBILITY: i32 = 117
 const SIGN_TEXT_FRONT: i32 = 119
 const SIGN_TEXT_BACK: i32 = 120
 const WAXED: i32 = 121
+const HIDE_ADDITIONAL_TOOLTIP: i32 = 123
+const HIDE_TOOLTIP: i32 = 124
+const FIRE_RESISTANT: i32 = 125
 
 /// How deeply stacks may nest inside stacks (a bundle in a shulker box in a bundle...). Vanilla
 /// sets no limit of its own here; this one only keeps a hostile packet from exhausting the stack.
@@ -194,12 +232,16 @@ pub struct Items {
 fn canonical() -> List<String> {
     var all = COMPONENTS_775.split(" ")
     all.extend(LATER.split(" "))
+    all.extend(OLDER.split(" "))
     return all
 }
 
 fn component_names(protocol: i32) -> List<String> ! Error {
     if protocol == 777 {
         return COMPONENTS_777.split(" ")
+    }
+    if protocol == 768 or protocol == 769 {
+        return COMPONENTS_768.split(" ")
     }
     let all = COMPONENTS_775.split(" ")
     if protocol == 775 {
@@ -518,6 +560,14 @@ impl Items {
 
     // The body of the component whose canonical ID is `c`. False if it can't be written in `to`.
     fn component(self, c: i32, r: mut Reader, w: mut Writer, depth: i32) -> bool ! Error {
+        if before_1_21_5(self.ids.from) or before_1_21_5(self.ids.to) {
+            if before_1_21_5(self.ids.from) != before_1_21_5(self.ids.to) {
+                fail "item components between protocol {self.ids.from} and {self.ids.to} are not handled yet"
+            }
+            if let wrote = try self.before_770(c, mut r, mut w) {
+                return wrote
+            }
+        }
         match c {
             // custom_data, custom_name, item_name, intangible_projectile, map_decorations,
             // debug_stick_state, bucket_entity_data, recipes, lock, container_loot
@@ -991,6 +1041,199 @@ impl Items {
         return true
     }
 
+    // The body of component `c` where it differs before 1.21.5 (770), or none where it is the
+    // same as later. minecraft-data `SlotComponent` of 1.21.3 and 1.21.4, checked against the
+    // stream codecs of the 1.21.3 and 1.21.4 jars: several components end in a `show_in_tooltip`
+    // flag, and `tool` and `equippable` lack what 1.21.5 and 1.21.6 added.
+    fn before_770(self, c: i32, r: mut Reader, w: mut Writer) -> bool? ! Error {
+        match c {
+            HIDE_ADDITIONAL_TOOLTIP | HIDE_TOOLTIP | FIRE_RESISTANT => {},
+            // `Unbreakable`: the tooltip flag alone.
+            UNBREAKABLE => try r.copy_to(mut w, 1usize),
+            // `DyedItemColor`: the colour, then the tooltip flag.
+            DYED_COLOR => try r.copy_to(mut w, 5usize),
+            // `ItemEnchantments`: enchantment and level pairs, then the tooltip flag. One the
+            // destination doesn't get is left out.
+            ENCHANTMENTS | STORED_ENCHANTMENTS => {
+                let n = try r.count(MAX_LIST)
+                var body = Writer.new()
+                var kept = 0
+                for _ in 0usize..n {
+                    let enchantment = try self.ids.enchantment(try r.varint())
+                    let level = try r.varint()
+                    if let e = enchantment {
+                        body.varint(e)
+                        body.varint(level)
+                        kept += 1
+                    }
+                }
+                w.varint(kept)
+                w.raw(body.into_bytes())
+                try r.copy_to(mut w, 1usize)
+            },
+            // `AdventureModePredicate`: block predicates, then the tooltip flag.
+            CAN_PLACE_ON | CAN_BREAK => {
+                let n = try list(mut r, mut w)
+                for _ in 0usize..n {
+                    try self.old_block_predicate(mut r, mut w)
+                }
+                try r.copy_to(mut w, 1usize)
+            },
+            // `ItemAttributeModifiers`: entries of attribute, modifier ID, amount, operation and
+            // slot group, then the tooltip flag. A modifier of an attribute the destination lacks
+            // is left out.
+            ATTRIBUTE_MODIFIERS => {
+                let n = try r.count(MAX_LIST)
+                var body = Writer.new()
+                var kept = 0
+                for _ in 0usize..n {
+                    let attribute = try self.ids.attribute(try r.varint())
+                    var one = Writer.new()
+                    try string(mut r, mut one)
+                    try r.copy_to(mut one, 8usize)
+                    _ = try varint(mut r, mut one)
+                    _ = try varint(mut r, mut one)
+                    if let a = attribute {
+                        body.varint(a)
+                        body.raw(one.into_bytes())
+                        kept += 1
+                    }
+                }
+                w.varint(kept)
+                w.raw(body.into_bytes())
+                try r.copy_to(mut w, 1usize)
+            },
+            CUSTOM_MODEL_DATA => return some(try self.custom_model_data(mut r, mut w)),
+            // `Tool`: rules, default mining speed, damage per block; no
+            // `can_destroy_blocks_in_creative` yet (1.21.5).
+            TOOL => {
+                let n = try list(mut r, mut w)
+                for _ in 0usize..n {
+                    try self.id_set(mut r, mut w, SetOf.Blocks)
+                    if try present(mut r, mut w) {
+                        try r.copy_to(mut w, 4usize)
+                    }
+                    if try present(mut r, mut w) {
+                        try r.copy_to(mut w, 1usize)
+                    }
+                }
+                try r.copy_to(mut w, 4usize)
+                _ = try varint(mut r, mut w)
+            },
+            // `Equippable`: slot, equip sound, optional asset, optional camera overlay, optional
+            // allowed entities, then dispensable, swappable and damage on hurt; none of the later
+            // flags and sounds.
+            EQUIPPABLE => {
+                _ = try varint(mut r, mut w)
+                try self.sound(mut r, mut w)
+                if try present(mut r, mut w) {
+                    try string(mut r, mut w)
+                }
+                if try present(mut r, mut w) {
+                    try string(mut r, mut w)
+                }
+                if try present(mut r, mut w) {
+                    try self.id_set(mut r, mut w, SetOf.Entities)
+                }
+                try r.copy_to(mut w, 3usize)
+            },
+            // `ArmorTrim`: material and pattern holders, then the tooltip flag.
+            TRIM => {
+                _ = try self.holder(mut r, mut w, Inline.TrimMaterial)
+                _ = try self.holder(mut r, mut w, Inline.TrimPattern)
+                try r.copy_to(mut w, 1usize)
+            },
+            // `instrument` is a plain holder before 1.21.5, with no name form.
+            INSTRUMENT => _ = try self.holder(mut r, mut w, Inline.Instrument),
+            // `JukeboxPlayable`: holder or name, then the tooltip flag.
+            JUKEBOX_PLAYABLE => {
+                let kept = try self.holder_or_name(mut r, mut w, Inline.Song)
+                try r.copy_to(mut w, 1usize)
+                return some(kept)
+            },
+            _ => return none,
+        }
+        return some(true)
+    }
+
+    // `custom_model_data`: one VarInt in 1.21.3 (`ByteBufCodecs.VAR_INT`, 1.21.3 jar), four lists
+    // from 1.21.4 on (floats, flags, strings, colours; 1.21.4 jar). 1.21.4's data fixer turns the
+    // number into a list of one float, so going up the number becomes that list, and going down
+    // the first float becomes the number, cut toward zero. Without a float the component is left
+    // out (inferred: 1.21.3 draws an item without it as one with 0).
+    fn custom_model_data(self, r: mut Reader, w: mut Writer) -> bool ! Error {
+        let lists_from = self.ids.from >= 769
+        let lists_to = self.ids.to >= 769
+        if not lists_from {
+            let v = try r.varint()
+            if lists_to {
+                w.varint(1)
+                w.f32(f32.nearest(v))
+                w.varint(0)
+                w.varint(0)
+                w.varint(0)
+            } else {
+                w.varint(v)
+            }
+            return true
+        }
+        let floats = try r.count(MAX_LIST)
+        var first: f32? = none
+        var body = Writer.new()
+        body.varint(i32.wrap(floats))
+        for i in 0usize..floats {
+            let f = try r.f32()
+            body.f32(f)
+            if i == 0usize {
+                first = some(f)
+            }
+        }
+        let flags = try list(mut r, mut body)
+        try r.copy_to(mut body, flags)
+        let strings = try list(mut r, mut body)
+        for _ in 0usize..strings {
+            try string(mut r, mut body)
+        }
+        let colors = try list(mut r, mut body)
+        try r.copy_to(mut body, colors * 4usize)
+        if lists_to {
+            w.raw(body.into_bytes())
+            return true
+        }
+        let f = first else return false
+        w.varint(i32.saturate(f))
+        return true
+    }
+
+    // `BlockPredicate` before 1.21.5 (1.21.3 and 1.21.4 jars): optional block set, optional
+    // state properties, optional NBT; no component matchers.
+    fn old_block_predicate(self, r: mut Reader, w: mut Writer) ! Error {
+        if try present(mut r, mut w) {
+            try self.id_set(mut r, mut w, SetOf.Blocks)
+        }
+        if try present(mut r, mut w) {
+            let n = try list(mut r, mut w)
+            for _ in 0usize..n {
+                try string(mut r, mut w)
+                if try r.bool() {
+                    w.bool(true)
+                    try string(mut r, mut w)
+                } else {
+                    w.bool(false)
+                    if try present(mut r, mut w) {
+                        try string(mut r, mut w)
+                    }
+                    if try present(mut r, mut w) {
+                        try string(mut r, mut w)
+                    }
+                }
+            }
+        }
+        if try present(mut r, mut w) {
+            try nbt(mut r, mut w)
+        }
+    }
+
     // Whether both sides send the forms before 773 (`typed_data`). `crosses` is checked first.
     fn untyped(self) -> bool ! Error {
         let from = typed_data(self.ids.from)
@@ -1176,6 +1419,10 @@ impl Items {
                 _ = try varint(mut r, mut w)
             },
             Inline.TrimMaterial => {
+                if before_1_21_5(self.ids.from) {
+                    try self.old_trim_material(mut r, mut w)
+                    return true
+                }
                 // Up to 26.2 a `MaterialAssetGroup`: a base asset suffix and a map of overrides;
                 // in 26.3 one palette ID (26.3 jar). Between them the palette ID's last path
                 // part is the suffix and the overrides are lost (vanilla's palette IDs are
@@ -1208,6 +1455,10 @@ impl Items {
             },
             Inline.TrimPattern => {
                 try string(mut r, mut w)
+                // Before 1.21.5 the template item follows the asset (1.21.3 and 1.21.4 jars).
+                if before_1_21_5(self.ids.from) {
+                    w.varint(try self.ids.item(try r.varint()))
+                }
                 try nbt(mut r, mut w)
                 try r.copy_to(mut w, 1usize)
             },
@@ -1230,6 +1481,30 @@ impl Items {
             },
         }
         return true
+    }
+
+    // An inline `TrimMaterial` before 1.21.5 (1.21.3 and 1.21.4 jars): asset name, ingredient
+    // item, in 1.21.3 only the item model index (f32), overrides (asset → name), description.
+    // Going down to 768 the index is the vanilla one for the asset name (`trim_index`); going up
+    // it is dropped.
+    fn old_trim_material(self, r: mut Reader, w: mut Writer) ! Error {
+        let asset = try r.string(MAX_STRING)
+        w.string(asset.copy(), MAX_STRING)
+        w.varint(try self.ids.item(try r.varint()))
+        if self.ids.from <= 768 {
+            let index = try r.f32()
+            if self.ids.to <= 768 {
+                w.f32(index)
+            }
+        } else if self.ids.to <= 768 {
+            w.f32(trim_index(asset))
+        }
+        let n = try list(mut r, mut w)
+        for _ in 0usize..n {
+            try string(mut r, mut w)
+            try string(mut r, mut w)
+        }
+        try nbt(mut r, mut w)
     }
 
     // `pot_decorations`: up to 26.2 a list of item IDs (back, left, right, front; `brick` for a
@@ -1775,12 +2050,12 @@ fn paintings_and_songs_follow_the_maps_a_step_sets() ! Error {
 }
 
 @test
-fn item_data_before_1_21_5_is_refused() {
+fn item_data_before_1_21_2_is_refused() {
     let items = Items.new(Ids.between(775, 774)!)!
     assert(not typed_data(772) and typed_data(773))
-    match component_names(769) {
-        ok(_) => panic("protocol 769 was accepted"),
-        err(e) => assert("{e}" == "item components of protocol 769 are not handled yet", "{e}"),
+    match component_names(767) {
+        ok(_) => panic("protocol 767 was accepted"),
+        err(e) => assert("{e}" == "item components of protocol 767 are not handled yet", "{e}"),
     }
     assert(not items.untyped()!)
 }
@@ -1875,4 +2150,75 @@ fn modifier_display_and_shearing_leave_for_1_21_5_and_come_back() ! Error {
     // can_be_sheared and shearing sound 4.
     assert((try run(lower, "010101001c0401000000010100000105", 0)) == "010101001c040100000001010000")
     assert((try run(higher, "010101001c040100000001010000", 0)) == "010101001c04010000000101000000910a")
+}
+
+// 1.21.4 (769) to 1.21.3 (768). Item IDs: 1.21.4 inserted open_eyeblossom (226) and
+// closed_eyeblossom (227) before poppy, which is 228 in 1.21.4 and 226 in 1.21.3; both
+// eyeblossoms fall back to poppy. Component IDs are 1.21.3's and 1.21.4's (the same list).
+
+fn down_768() -> Items {
+    return Items.new(Ids.between(769, 768)!)!
+}
+
+fn up_768() -> Items {
+    return Items.new(Ids.between(768, 769)!)!
+}
+
+@test
+fn slots_of_1_21_4_go_down_to_1_21_3() ! Error {
+    assert((try run(down_768(), "01e4010000", 0)) == "01e2010000")
+    assert((try run(down_768(), "01e2010000", 0)) == "01e2010000")
+    assert((try run(up_768(), "01e2010000", 0)) == "01e4010000")
+}
+
+@test
+fn custom_model_data_becomes_its_first_float_and_back() ! Error {
+    // custom_model_data (14): floats [3.7], no flags, strings or colours → 3.
+    assert((try run(down_768(), "010101000e01406ccccd000000", 0)) == "010101000e03")
+    // Without a float it is left out.
+    assert((try run(down_768(), "010101000e00000000", 0)) == "01010000")
+    // 5 → floats [5.0].
+    assert((try run(up_768(), "010101000e05", 0)) == "010101000e0140a00000000000")
+}
+
+@test
+fn tooltip_flags_stay_with_their_components() ! Error {
+    // dyed_color (34) with its flag, enchantments (10) [(5, 2)] with its flag, hide_tooltip (16),
+    // unbreakable (4) with its flag.
+    for one in ["010101002200ff000001", "010101000a01050201", "0101010010", "010101000401"] {
+        assert((try run(down_768(), one, 0)) == one, one)
+    }
+    // attribute_modifiers (13): one modifier of attribute 3, "a:b", 1.0, add value, any slot;
+    // then the flag.
+    let mods = "010101000d010303613a623ff0000000000000000001"
+    assert((try run(down_768(), mods, 0)) == mods)
+}
+
+@test
+fn an_inline_trim_material_gets_its_1_21_3_model_index() ! Error {
+    // trim (45): material inline (0): asset "iron", ingredient stone (1), no overrides,
+    // description the string tag "a"; pattern entry 2 (sent as 3); the tooltip flag.
+    let hi = "010101002d000469726f6e0100080001610301"
+    let lo = "010101002d000469726f6e013e4ccccd00080001610301"
+    assert((try run(down_768(), hi, 0)) == lo, try run(down_768(), hi, 0))
+    assert((try run(up_768(), lo, 0)) == hi)
+    assert(trim_index("iron") == 0.2 and trim_index("resin") == 0.0)
+}
+
+@test
+fn block_predicates_of_1_21_4_have_no_component_matchers() ! Error {
+    // can_break (12): one predicate with the block set {1}, no properties, NBT {} present;
+    // then the flag.
+    let hi = "010101000c0101020100010a0001"
+    assert((try run(down_768(), hi, 0)) == hi)
+}
+
+@test
+fn item_data_across_1_21_5_is_refused() {
+    // A stack with `max_stack_size` (1 in both lists) 16, from 1.21.5 to 1.21.4.
+    let items = Items.new(Ids.between(770, 769)!)!
+    match run(items, "01e20101000110", 0) {
+        ok(out) => panic("crossing 1.21.5 gave {out}"),
+        err(e) => assert("{e}" == "item components between protocol 770 and 769 are not handled yet", "{e}"),
+    }
 }

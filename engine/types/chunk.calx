@@ -21,6 +21,10 @@
 /// that many VarInts; then the packed entries as big-endian longs with no length in front (since
 /// 1.21.5), `64 / bits` entries to a long and none split across two. The sections run to the end
 /// of the data; their number depends on the dimension's height, which this module doesn't need.
+///
+/// Before 1.21.5 (770) the longs have their count in front, a VarInt (0 for a single value):
+/// `PalettedContainer.Data.write` of 1.21.3 and 1.21.4 writes them with `writeLongArray`. 1.21.3
+/// (768) and 1.21.4 (769) have no fluid count. Going down from 769 to 768 only block states move.
 module types.chunk
 
 import types.ids.{Ids}
@@ -53,12 +57,14 @@ pub fn sections(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
 /// state past its end is not flagged): each as `section * 4096 + index`, the index in the
 /// section's order (`(y * 16 + z) * 16 + x`), sections counted from the bottom.
 pub fn sections_marking(ids: Ids, r: mut Reader, w: mut Writer, marked: List<bool>) -> List<i32> ! Error {
+    // Whether both sides put the long count in front of the longs (before 1.21.5).
+    let prefixed = ids.from == 769 and ids.to == 768
     // Whether the source has a fluid count, and whether the destination keeps it.
     let (fluids_in, fluids) = if (ids.from == 776 and ids.to == 775) or (ids.from == 777 and ids.to == 776) {
         (true, true)
     } else if ids.from == 775 and ids.to == 774 {
         (true, false)
-    } else if (ids.from == 771 and ids.to == 770) or (ids.from == 773 and ids.to == 772) {
+    } else if (ids.from == 771 and ids.to == 770) or (ids.from == 773 and ids.to == 772) or prefixed {
         (false, false)
     } else {
         // Going up needs the fluid count of each section, which means knowing which block
@@ -76,8 +82,8 @@ pub fn sections_marking(ids: Ids, r: mut Reader, w: mut Writer, marked: List<boo
         } else if fluids_in {
             _ = try r.i16()
         }
-        try states(ids, mut r, mut w, marked, section, mut found)
-        try container(mut r, mut w, BIOMES, BIOME_INDIRECT_MAX)
+        try states(ids, mut r, mut w, marked, section, mut found, prefixed)
+        try container(mut r, mut w, BIOMES, BIOME_INDIRECT_MAX, prefixed)
         section += 1
     }
     return found
@@ -105,7 +111,19 @@ fn longs(entries: usize, bits: u8) -> usize {
     return (entries + per - 1usize) / per
 }
 
-fn states(ids: Ids, r: mut Reader, w: mut Writer, marked: List<bool>, section: i32, found: mut List<i32>) ! Error {
+// Before 1.21.5: the count of longs that follows, which must be `expected`.
+fn long_count(r: mut Reader, w: mut Writer, prefixed: bool, expected: usize) ! Error {
+    if not prefixed {
+        return
+    }
+    let n = try r.count(BLOCKS)
+    if n != expected {
+        fail "a paletted container with {n} longs where its bits need {expected}"
+    }
+    w.varint(i32.wrap(n))
+}
+
+fn states(ids: Ids, r: mut Reader, w: mut Writer, marked: List<bool>, section: i32, found: mut List<i32>, prefixed: bool) ! Error {
     let bits = try r.u8()
     w.u8(bits)
     if bits == 0 {
@@ -116,6 +134,7 @@ fn states(ids: Ids, r: mut Reader, w: mut Writer, marked: List<bool>, section: i
             }
         }
         w.varint(try ids.state(state))
+        try long_count(mut r, mut w, prefixed, 0usize)
         return
     }
     if bits <= BLOCK_INDIRECT_MAX {
@@ -130,6 +149,7 @@ fn states(ids: Ids, r: mut Reader, w: mut Writer, marked: List<bool>, section: i
             any = any or m
             w.varint(try ids.state(state))
         }
+        try long_count(mut r, mut w, prefixed, longs(BLOCKS, bits))
         if not any {
             try r.copy_to(mut w, longs(BLOCKS, bits) * 8usize)
             return
@@ -147,6 +167,7 @@ fn states(ids: Ids, r: mut Reader, w: mut Writer, marked: List<bool>, section: i
     if bits != bits_for(ids.states.len()) or bits != bits_for(ids.states.dst_len) {
         fail "a direct block palette of {bits} bits, where protocol {ids.from} has {ids.states.len()} states and {ids.to} has {ids.states.dst_len}"
     }
+    try long_count(mut r, mut w, prefixed, longs(BLOCKS, bits))
     let per = 64usize / usize(bits)
     let mask = (1i64 << i64(bits)) - 1
     var left = BLOCKS
@@ -172,11 +193,12 @@ fn states(ids: Ids, r: mut Reader, w: mut Writer, marked: List<bool>, section: i
 }
 
 // A container whose IDs are the same on both sides: copied as it is.
-fn container(r: mut Reader, w: mut Writer, entries: usize, indirect_max: u8) ! Error {
+fn container(r: mut Reader, w: mut Writer, entries: usize, indirect_max: u8, prefixed: bool) ! Error {
     let bits = try r.u8()
     w.u8(bits)
     if bits == 0 {
         w.varint(try r.varint())
+        try long_count(mut r, mut w, prefixed, 0usize)
         return
     }
     if bits <= indirect_max {
@@ -186,6 +208,7 @@ fn container(r: mut Reader, w: mut Writer, entries: usize, indirect_max: u8) ! E
             w.varint(try r.varint())
         }
     }
+    try long_count(mut r, mut w, prefixed, longs(entries, bits))
     try r.copy_to(mut w, longs(entries, bits) * 8usize)
 }
 
@@ -362,4 +385,68 @@ fn first_dried_ghast(ids: Ids) -> i32 ! Error {
         }
     }
     fail "no state moves"
+}
+
+@test
+fn sections_of_1_21_4_keep_their_long_counts() ! Error {
+    let ids = try Ids.between(769, 768)
+    assert(bits_for(ids.states.len()) == 15 and bits_for(ids.states.dst_len) == 15)
+    // Two sections: air and plains, each with a long count of 0; then a palette of [1, 27000]
+    // at 4 bits (256 longs, counted) and biomes at 1 bit (1 long, counted).
+    var hi = Writer.new()
+    hi.i16(0)
+    hi.u8(0)
+    hi.varint(0)
+    hi.varint(0)
+    hi.u8(0)
+    hi.varint(1)
+    hi.varint(0)
+    hi.i16(4096)
+    hi.u8(4)
+    hi.varint(2)
+    hi.varint(1)
+    hi.varint(27000)
+    hi.varint(256)
+    for i in 0..256 {
+        hi.i64(i64(i))
+    }
+    hi.u8(1)
+    hi.varint(2)
+    hi.varint(1)
+    hi.varint(2)
+    hi.varint(1)
+    hi.i64(5)
+    var r = Reader.new(hi.into_bytes())
+    var w = Writer.new()
+    try sections(ids, mut r, mut w)
+    var out = Reader.new(w.into_bytes())
+    // The first section is as it was.
+    assert(to_hex(try out.bytes(8usize)) == "0000000000000100")
+    assert((try out.i16()) == 4096 and (try out.u8()) == 4 and (try out.varint()) == 2)
+    assert((try out.varint()) == 1)
+    // State 27000 (a resin block or later) is a 1.21.3 state below 27318.
+    let mapped = try out.varint()
+    assert(mapped == (try ids.state(27000)) and mapped < 27318, "{mapped}")
+    assert((try out.varint()) == 256)
+    try out.skip(256usize * 8usize)
+    assert(to_hex(out.rest()) == "01020102010000000000000005")
+}
+
+@test
+fn a_long_count_that_disagrees_with_the_bits_fails() {
+    var hi = Writer.new()
+    hi.i16(4096)
+    hi.u8(4)
+    hi.varint(1)
+    hi.varint(1)
+    hi.varint(3)
+    for _ in 0..3 {
+        hi.i64(0)
+    }
+    var r = Reader.new(hi.into_bytes())
+    var w = Writer.new()
+    match sections(Ids.between(769, 768)!, mut r, mut w) {
+        ok => panic("a short container was accepted"),
+        err(e) => assert("{e}".contains("3 longs"), "{e}"),
+    }
 }

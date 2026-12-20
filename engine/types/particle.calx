@@ -25,6 +25,13 @@
 ///
 /// 1.21.9 and 1.21.10 (protocol 773) have 1.21.11's types and options (registry reports of both;
 /// the 773 to 774 structural diff).
+///
+/// 1.21.4 (769) has 112 types: 1.21.5 inserted `tinted_leaves` at 35 and appended `firefly`
+/// (113), both new to it. 1.21.3 (768) has 111: 1.21.4 inserted `pale_oak_leaves` at 34, without
+/// options (registry reports). The option types of 768 and 769 are those of 770 (`ParticleTypes`
+/// of the 1.21.3 and 1.21.4 jars: the same 13 types have options), except `trail`: in 1.21.3 a
+/// `TargetColorParticleOption` (target and colour), to which 1.21.4 added a duration (VarInt) in
+/// `TrailParticleOption`.
 module types.particle
 
 import types.ids.{Ids}
@@ -49,6 +56,8 @@ enum Options {
     Item
     Vibration
     Trail
+    /// `trail` of 1.21.3: target and colour, no duration.
+    ShortTrail
     /// `shriek`'s delay, a VarInt.
     Shriek
     /// `GeyserParticleOptions`: water blocks, an i32.
@@ -78,6 +87,22 @@ fn options(protocol: i32, id: i32) -> Options ! Error {
             4 | 5 | 6 | 124 => Options.Nothing,
             _ => try options(775, if id < 4 { id } else { id - 7 }),
         }
+    }
+    if protocol == 768 {
+        if id < 0 or id >= 111 {
+            fail "particle type {id} doesn't exist in protocol 768"
+        }
+        // trail
+        if id == 46 {
+            return Options.ShortTrail
+        }
+        return try options(769, if id < 34 { id } else { id + 1 })
+    }
+    if protocol == 769 {
+        if id < 0 or id >= 112 {
+            fail "particle type {id} doesn't exist in protocol 769"
+        }
+        return try options(770, if id < 35 { id } else { id + 1 })
     }
     if protocol >= 770 and protocol <= 772 {
         if id < 0 or id >= 114 {
@@ -129,6 +154,10 @@ pub fn particle(items: Items, r: mut Reader, w: mut Writer) ! Error {
     w.varint(to)
     if into == kind {
         try options_of(items, kind, mut r, mut w)
+    } else if kind == Options.Trail and into == Options.ShortTrail {
+        // Down to 1.21.3: the duration goes.
+        try r.copy_to(mut w, 28usize)
+        _ = try r.varint()
     } else if into == Options.Nothing {
         // A fallback without options: read the source's and leave them out.
         var gone = Writer.new()
@@ -169,6 +198,7 @@ fn options_of(items: Items, kind: Options, r: mut Reader, w: mut Writer) ! Error
             try r.copy_to(mut w, 28usize)
             w.varint(try r.varint())
         },
+        Options.ShortTrail => try r.copy_to(mut w, 28usize),
         Options.Shriek => w.varint(try r.varint()),
         Options.Geyser => try r.copy_to(mut w, 4usize),
         Options.GeyserBase => try r.copy_to(mut w, 8usize),
@@ -278,5 +308,27 @@ fn particles_of_1_21_8_keep_their_options() ! Error {
     match options(772, 114) {
         ok(_) => panic("particle 114 was accepted"),
         err(e) => assert("{e}".contains("114"), "{e}"),
+    }
+}
+
+@test
+fn particles_of_1_21_4_go_down_to_1_21_3() ! Error {
+    let items = Items.new(try Ids.between(769, 768))!
+    // sculk_soul (35) is 34; dust (13) keeps colour and scale; block (1) maps its state.
+    assert((try run_with(items, "23")) == "22")
+    assert((try run_with(items, "0d00ff00003f800000")) == "0d00ff00003f800000")
+    assert((try run_with(items, "0101")) == "0101")
+    // trail (47 → 46): target, colour and duration 40 → target and colour.
+    let lo = try run_with(items, "2f3ff00000000000004000000000000000400800000000000000ff000028")
+    assert(lo == "2e3ff00000000000004000000000000000400800000000000000ff0000", lo)
+    for id in 0..112 {
+        // pale_oak_leaves (34): the mapping data sends it to falling_dust, which needs a block
+        // state it doesn't have; step s768_769 corrects the map (its notes say why).
+        if id == 34 {
+            continue
+        }
+        let kind = try options(769, id)
+        let into = try options(768, try items.ids.particle(id))
+        assert(into == kind or into == Options.Nothing or into == Options.ShortTrail, "{id}")
     }
 }

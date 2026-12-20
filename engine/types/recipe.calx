@@ -24,6 +24,11 @@
 ///
 /// Going down, the three new displays are replaced by the display they decorate: `base`,
 /// `source` and `target` (inferred: they only change how the item is drawn).
+///
+/// 1.21.2/1.21.3 (768) and 1.21.4 (769) have 1.21.11's eight types and recipe displays
+/// (`slot_display` and `recipe_display` registries of both reports), but their `smithing_trim`
+/// display ends in a third slot display where 1.21.5 has a trim pattern holder
+/// (`SlotDisplay$SmithingTrimDemoSlotDisplay` of the 1.21.3 and 1.21.4 jars).
 module types.recipe
 
 import types.ids.{Ids}
@@ -37,8 +42,8 @@ fn display_names(protocol: i32) -> List<String> ! Error {
     if protocol == 775 or protocol == 776 or protocol == 777 {
         return "empty any_fuel with_any_potion only_with_component item item_stack tag dyed smithing_trim with_remainder composite".split(" ")
     }
-    // 1.21.5 to 1.21.10 have 1.21.11's types (`slot_display` registry, every report).
-    if protocol >= 770 and protocol <= 774 {
+    // 1.21.2 to 1.21.10 have 1.21.11's types (`slot_display` registry, every report).
+    if protocol >= 768 and protocol <= 774 {
         return "empty any_fuel item item_stack tag smithing_trim with_remainder composite".split(" ")
     }
     fail "slot displays of protocol {protocol} are not handled yet"
@@ -111,7 +116,14 @@ fn display_at(items: Items, r: mut Reader, w: mut Writer, depth: i32) ! Error {
     } else if name == "smithing_trim" {
         try display_at(items, mut r, mut w, depth + 1)
         try display_at(items, mut r, mut w, depth + 1)
-        try items.trim_pattern(mut r, mut w)
+        if (items.ids.from < 770) != (items.ids.to < 770) {
+            fail "smithing_trim displays between protocol {items.ids.from} and {items.ids.to} are not handled yet"
+        }
+        if items.ids.from < 770 {
+            try display_at(items, mut r, mut w, depth + 1)
+        } else {
+            try items.trim_pattern(mut r, mut w)
+        }
     } else if name == "with_remainder" {
         try display_at(items, mut r, mut w, depth + 1)
         try display_at(items, mut r, mut w, depth + 1)
@@ -263,4 +275,13 @@ fn a_tag_display_of_26_3_becomes_a_tag_or_a_composite_in_26_2() ! Error {
     assert((try run(down, "06030101")) == "0a0204010401")
     // composite[tag(#a:b)] keeps the composite.
     assert((try run(down, "0a01060003613a62")) == "0a010603613a62")
+}
+
+@test
+fn displays_of_1_21_4_go_down_to_1_21_3() ! Error {
+    let down = Items.new(try Ids.between(769, 768))!
+    // item(poppy: 228 in 1.21.4, 226 in 1.21.3)
+    assert((try run(down, "02e401")) == "02e201")
+    // smithing_trim(item 1, item 1, item poppy): three displays.
+    assert((try run(down, "050201020102e401")) == "050201020102e201")
 }

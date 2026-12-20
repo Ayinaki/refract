@@ -19,6 +19,10 @@
 /// 1.21.9 and 1.21.10 (protocol 773) have 37: 1.21.11's without `zombie_nautilus_variant` (774's
 /// 28) and `humanoid_arm` (774's 38, the last) (minecraft-data `entityMetadataEntry` of both; the
 /// captures in `docs/steps/notes/s773_774.md` agree).
+///
+/// 1.21 (767) to 1.21.4 (769) have 31 serializers (`EntityDataSerializers` of the 1.21.1, 1.21.3
+/// and 1.21.4 jars, the same order in all three): 770's without `cow_variant`, `wolf_sound_variant`,
+/// `pig_variant` and `chicken_variant`, which 1.21.5 added.
 module types.metadata
 
 import nbt.tag.{Form, copy}
@@ -49,7 +53,14 @@ pub fn next(r: mut Reader) -> Entry? ! Error {
 /// The serializers of 770 to 772 in ID order, each by its number here.
 const SERIALIZERS_770: [i32; 35] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 44, 16, 17, 18, 19, 20, 21, 23, 25, 26, 27, 28, 30, 33, 34, 35, 36, 39, 40]
 
-/// `compound_tag`, which only 770 to 772 have.
+/// The serializers of 767 to 769 in ID order, each by its number here.
+const SERIALIZERS_767: [i32; 31] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 44, 16, 17, 18, 19, 20, 21, 25, 27, 33, 34, 35, 36, 39, 40]
+
+fn older(protocol: i32) -> bool {
+    return protocol >= 767 and protocol <= 769
+}
+
+/// `compound_tag`, which only 767 to 772 have.
 const COMPOUND_TAG: i32 = 44
 
 fn old(protocol: i32) -> bool {
@@ -58,6 +69,12 @@ fn old(protocol: i32) -> bool {
 
 // The serializer `id` of `protocol` in 26.1's numbering.
 fn canon(protocol: i32, id: i32) -> i32 ! Error {
+    if older(protocol) {
+        if id < 0 or id >= 31 {
+            fail "entity data serializer {id} doesn't exist in protocol {protocol}"
+        }
+        return SERIALIZERS_767[usize.wrap(id)]
+    }
     if old(protocol) {
         if id < 0 or id >= 35 {
             fail "entity data serializer {id} doesn't exist in protocol {protocol}"
@@ -103,6 +120,12 @@ fn canon(protocol: i32, id: i32) -> i32 ! Error {
 /// Serializer `id` of protocol `from` in protocol `to`, or none if `to` has no such serializer.
 pub fn serializer(from: i32, to: i32, id: i32) -> i32? ! Error {
     let c = try canon(from, id)
+    if older(to) {
+        return match SERIALIZERS_767.position(|s| s == c) {
+            some(i) => some(i32.wrap(i)),
+            none => none,
+        }
+    }
     if old(to) {
         return match SERIALIZERS_770.position(|s| s == c) {
             some(i) => some(i32.wrap(i)),
@@ -291,5 +314,21 @@ fn serializers_of_1_21_8_have_compound_tag_and_lack_the_later_ones() ! Error {
     match serializer(772, 771, 35) {
         ok(_) => panic("serializer 35 was accepted"),
         err(e) => assert("{e}" == "entity data serializer 35 doesn't exist in protocol 772", "{e}"),
+    }
+}
+
+@test
+fn serializers_of_1_21_4_lack_the_variants_of_1_21_5() ! Error {
+    for id in 0..31 {
+        assert((try serializer(769, 768, id)) == some(id), "{id}")
+    }
+    // wolf_variant (23 in 769, 24 in 770), frog_variant (24, 26), painting_variant (26, 30),
+    // quaternion (30, 34); cow_variant (23 in 770) has no 769 form.
+    assert((try serializer(769, 770, 23)) == some(24) and (try serializer(769, 770, 24)) == some(26))
+    assert((try serializer(769, 770, 26)) == some(30) and (try serializer(769, 770, 30)) == some(34))
+    assert((try serializer(770, 769, 23)) == none)
+    match serializer(769, 768, 31) {
+        ok(_) => panic("serializer 31 was accepted"),
+        err(e) => assert("{e}" == "entity data serializer 31 doesn't exist in protocol 769", "{e}"),
     }
 }

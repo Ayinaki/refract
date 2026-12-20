@@ -1,0 +1,135 @@
+/// Serverbound play handlers of step s768_769, going down: a 1.21.3 (768) client's packets
+/// rewritten for a 1.21.4 (769) server. Names are minecraft-data's.
+module steps.s768_769.serverbound
+
+import step.{Ctx, Handler}
+import steps.s768_769.store.{Store}
+import wire.{Writer}
+
+const MAX_LIST: usize = 65536
+
+/// `container_click`'s mode for a swap with a hotbar slot (`ClickType.SWAP`, ordinal 2): the
+/// button is the hotbar slot (0 to 8).
+const SWAP: i32 = 2
+
+/// `position`, `position_look`, `look`, `flying` (vanilla `move_player_*`): the first one after
+/// `login` or `respawn` is preceded by `player_loaded`, which a 1.21.4 client sends when its
+/// loading screen closes and a 1.21.3 client doesn't know. Without it the server ignores the
+/// player's movement for up to 60 ticks (Calcite's `load_timer`; the 1.21.4 server waits as
+/// long). The first movement is where a 1.21.3 client is in the world (inferred: it answers the
+/// first `position` packet with one).
+pub struct Moved {}
+
+impl Handler<Store> for Moved {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        if ctx.store.loading {
+            ctx.store.loading = false
+            ctx.to_server("player_loaded", Writer.new())
+        }
+        ctx.pass()
+    }
+}
+
+/// `held_item_slot` (vanilla `set_carried_item`): only watched, for the selected hotbar slot.
+pub struct HeldItemSlot {}
+
+impl Handler<Store> for HeldItemSlot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let slot = i32(try ctx.r.i16())
+        if slot >= 0 and slot < 9 {
+            ctx.store.selected = slot
+        }
+        ctx.pass()
+    }
+}
+
+/// `vehicle_move` (vanilla `move_vehicle`): 1.21.4 appends `onGround` (1.21.4 jar), which its
+/// server uses for the vehicle's ground state and fall damage. A 1.21.3 server worked that out
+/// itself. The step sends true when the vehicle's height is the one it last sent (inferred: a
+/// controlled vehicle that keeps its height stands on something; one that rises or falls
+/// doesn't).
+pub struct VehicleMove {}
+
+impl Handler<Store> for VehicleMove {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        let y = try ctx.r.i64()
+        ctx.w.i64(y)
+        // Z, yaw, pitch.
+        try ctx.r.copy_to(mut ctx.w, 16usize)
+        ctx.w.bool(ctx.store.vehicle_y == some(y))
+        ctx.store.vehicle_y = some(y)
+    }
+}
+
+/// `pick_item`: a 1.21.3 client that finds the block's item in its inventory, outside the
+/// hotbar, asks the server to move that inventory slot to the hotbar. 1.21.4 replaced it with
+/// `pick_item_from_block` and `pick_item_from_entity`, which name what was picked and leave the
+/// search to the server; this packet doesn't say what was picked. So the step does what the
+/// 1.21.3 server did (`Inventory.pickSlot`): it swaps the slot with a suitable hotbar slot
+/// (`container_click`, a swap in the player's inventory menu) and selects that slot on both
+/// sides. The server answers the click with the slots that changed.
+pub struct PickItem {}
+
+impl Handler<Store> for PickItem {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let slot = try ctx.r.varint()
+        if slot < 9 or slot > 35 {
+            fail "pick_item slot {slot} is not an inventory slot outside the hotbar"
+        }
+        let target = ctx.store.suitable_hotbar_slot()
+        if target != ctx.store.selected {
+            ctx.store.selected = target
+            var held = Writer.new()
+            held.i16(i16.wrap(target))
+            ctx.to_server("held_item_slot", held)
+            var told = Writer.new()
+            told.u8(u8.wrap(target))
+            ctx.to_client("held_item_slot", told)
+        }
+        // Window 0 is the inventory menu, whose slots 9 to 35 are the inventory's (`InventoryMenu`).
+        var click = Writer.new()
+        click.varint(0)
+        click.varint(ctx.store.inventory_state)
+        click.i16(i16.wrap(slot))
+        click.i8(i8.wrap(target))
+        click.varint(SWAP)
+        click.varint(0)
+        click.varint(0)
+        ctx.to_server("window_click", click)
+        // The two slots swap; the server's answer says what they hold.
+        ctx.store.hotbar(target, false)
+    }
+}
+
+/// `set_creative_slot` (vanilla `set_creative_mode_slot`): the stack, a plain `Slot` in both
+/// (`ItemStack.OPTIONAL_STREAM_CODEC`, 1.21.3 and 1.21.4 jars).
+pub struct SetCreativeModeSlot {}
+
+impl Handler<Store> for SetCreativeModeSlot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        try ctx.store.up.slot(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `window_click` (vanilla `container_click`): whole stacks in both (1.21.3 and 1.21.4 jars;
+/// hashed stacks came with 1.21.5).
+pub struct ContainerClick {}
+
+impl Handler<Store> for ContainerClick {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.varint(try ctx.r.varint())
+        // Slot, button.
+        try ctx.r.copy_to(mut ctx.w, 3usize)
+        ctx.w.varint(try ctx.r.varint())
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try ctx.r.copy_to(mut ctx.w, 2usize)
+            try ctx.store.up.slot(mut ctx.r, mut ctx.w)
+        }
+        try ctx.store.up.slot(mut ctx.r, mut ctx.w)
+    }
+}

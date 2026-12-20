@@ -1,0 +1,223 @@
+/// Step s768_769 tested through the engine: its table, and its handlers on bytes in the form the
+/// 1.21.4 server sends them and the 1.21.3 client expects (`docs/steps/notes/s768_769.md`).
+module steps.s768_769.entry_test
+
+import gen.packets.{packet_names}
+import nbt.tag.{Form, write}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import std.nbt.{Tag}
+import step.{Step, expect_complete}
+import steps.s768_769.entry.{step}
+import wire.{Writer, from_hex, to_hex}
+
+@test
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
+}
+
+fn only_this_step(lo: i32, hi: i32) -> Step? {
+    if lo == 768 and hi == 769 {
+        return some(step())
+    }
+    return none
+}
+
+fn translator(state: State) -> Translator {
+    var atlas = Atlas.new([768, 769], packet_names, only_this_step)
+    var t = match Translator.new(mut atlas, 768, 769, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(state)
+    return t
+}
+
+fn id_of(protocol: i32, state: State, bound: Bound, name: str) -> i32 {
+    for (i, n) in packet_names(protocol, state, bound).enumerate() {
+        if n == name {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no {name}")
+}
+
+// Sends the server's packet `name` and returns what the client gets, as "id:hex" per packet.
+fn down(t: mut Translator, state: State, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    match t.clientbound(id_of(769, state, Bound.Clientbound, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return ["{id}:{hex}"],
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var sent = List<String>()
+    for p in out.to_client {
+        sent.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return sent
+}
+
+// Sends the client's packet `name`; returns what the server gets, then what the client gets.
+fn up(t: mut Translator, name: str, hex: String) -> (List<String>, List<String>) {
+    var out = Output.new()
+    match t.serverbound(id_of(768, State.Play, Bound.Serverbound, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return (["{id}:{hex}"], []),
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var to_server = List<String>()
+    for p in out.to_server {
+        to_server.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    var to_client = List<String>()
+    for p in out.to_client {
+        to_client.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return (to_server, to_client)
+}
+
+fn cb(name: str) -> i32 {
+    return id_of(768, State.Play, Bound.Clientbound, name)
+}
+
+fn sb(name: str) -> i32 {
+    return id_of(769, State.Play, Bound.Serverbound, name)
+}
+
+@test
+fn particles_lose_always_show_and_move_down() {
+    var t = translator(State.Play)
+    // world_particles: override limiter off, always show on, all zero, count 1, sculk_soul (35,
+    // 1.21.3's 34).
+    let hi = "0001000000000000000000000000000000000000000000000000000000000000000000000000000000000000000123"
+    let lo = "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000122"
+    let sent = down(mut t, State.Play, "world_particles", String(hi))
+    assert(sent == ["{cb("world_particles")}:{lo}"], "{sent}")
+}
+
+@test
+fn the_hat_action_leaves_player_info() {
+    var t = translator(State.Play)
+    // add_player and update_hat for one player "abc" without properties, hat shown.
+    let uuid = "11111111111111111111111111111111"
+    let both = down(mut t, State.Play, "player_info", "8101{uuid}036162630001")
+    assert(both == ["{cb("player_info")}:0101{uuid}0361626300"], "{both}")
+    // update_hat alone: nothing is left to send.
+    assert(down(mut t, State.Play, "player_info", "8001{uuid}01").len() == 0usize)
+    // Without update_hat the packet passes.
+    let plain = down(mut t, State.Play, "player_info", "1001{uuid}05")
+    assert(plain == ["{cb("player_info")}:1001{uuid}05"], "{plain}")
+}
+
+@test
+fn entity_types_move_down_and_the_creaking_loses_its_new_entries() {
+    var t = translator(State.Play)
+    // A falling block (49, 1.21.3's 50) of stone.
+    let block = down(mut t, State.Play, "spawn_entity", String("07000000000000000000000000000000003100000000000000000000000000000000000000000000000000000001000000000000"))
+    assert(block == ["{cb("spawn_entity")}:07000000000000000000000000000000003200000000000000000000000000000000000000000000000000000001000000000000"], "{block}")
+    // A creaking (29 in both), then its metadata: is_active (17), is_tearing_down (18) and
+    // home_pos (19, empty); only 17 is left.
+    _ = down(mut t, State.Play, "spawn_entity", String("08000000000000000000000000000000001d00000000000000000000000000000000000000000000000000000000000000000000"))
+    let meta = down(mut t, State.Play, "entity_metadata", String("08110801120800130b00ff"))
+    assert(meta == ["{cb("entity_metadata")}:08110801ff"], "{meta}")
+    // Index 18 of another entity stays.
+    let other = down(mut t, State.Play, "entity_metadata", String("07120800ff"))
+    assert(other == ["{cb("entity_metadata")}:07120800ff"], "{other}")
+}
+
+@test
+fn items_sounds_and_held_slots_move_down() {
+    var t = translator(State.Play)
+    // set_slot: window 0, state 1, slot 36, poppy (228, 1.21.3's 226).
+    let slot = down(mut t, State.Play, "set_slot", String("0001002401e4010000"))
+    assert(slot == ["{cb("set_slot")}:0001002401e2010000"], "{slot}")
+    // sound_effect: ui.button.click (1467 + 1; 1.21.3's 1452 + 1), then the rest as it is.
+    let rest = "000000000000000000000000003f8000003f8000000000000000000000"
+    let sound = down(mut t, State.Play, "sound_effect", "bc0b{rest}")
+    assert(sound == ["{cb("sound_effect")}:ad0b{rest}"], "{sound}")
+    // held_item_slot: VarInt 5 → byte 5.
+    let held = down(mut t, State.Play, "held_item_slot", String("05"))
+    assert(held == ["{cb("held_item_slot")}:05"], "{held}")
+}
+
+@test
+fn the_first_movement_after_login_is_preceded_by_player_loaded() {
+    var t = translator(State.Play)
+    _ = down(mut t, State.Play, "login", String("00"))
+    let pos = "00000000000000000000000000000000000000000000000001"
+    let (first, _) = up(mut t, "position", String(pos))
+    assert(first == ["{sb("player_loaded")}:", "{sb("position")}:{pos}"], "{first}")
+    let (second, _) = up(mut t, "position", String(pos))
+    assert(second == ["{sb("position")}:{pos}"], "{second}")
+}
+
+@test
+fn a_vehicle_that_keeps_its_height_is_on_the_ground() {
+    var t = translator(State.Play)
+    let body = "0000000000000000405900000000000000000000000000000000000000000000"
+    let (first, _) = up(mut t, "vehicle_move", String(body))
+    assert(first == ["{sb("vehicle_move")}:{body}00"], "{first}")
+    let (second, _) = up(mut t, "vehicle_move", String(body))
+    assert(second == ["{sb("vehicle_move")}:{body}01"], "{second}")
+}
+
+@test
+fn pick_item_becomes_a_swap_into_the_hotbar() {
+    var t = translator(State.Play)
+    // Everything empty: slot 10 swaps with the selected slot 0, state 0.
+    let (click, told) = up(mut t, "pick_item", String("0a"))
+    assert(click == ["{sb("window_click")}:0000000a00020000"] and told.len() == 0usize, "{click} {told}")
+    // Slot 0 holds the picked item now and slot 1 is empty: the next pick selects slot 1.
+    _ = down(mut t, State.Play, "set_slot", String("0005002401010000"))
+    let (both, client) = up(mut t, "pick_item", String("0b"))
+    assert(both == ["{sb("held_item_slot")}:0001", "{sb("window_click")}:0005000b01020000"], "{both}")
+    assert(client == ["{cb("held_item_slot")}:01"], "{client}")
+}
+
+@test
+fn the_clients_stacks_move_up() {
+    var t = translator(State.Play)
+    // set_creative_slot: slot 36, poppy (226 → 228).
+    let (sent, _) = up(mut t, "set_creative_slot", String("002401e2010000"))
+    assert(sent == ["{sb("set_creative_slot")}:002401e4010000"], "{sent}")
+    // window_click: window 1, state 2, slot 3, button 0, mode 0, one changed slot (3, poppy),
+    // empty cursor.
+    let (click, _) = up(mut t, "window_click", String("01020003000001000301e201000000"))
+    assert(click == ["{sb("window_click")}:01020003000001000301e401000000"], "{click}")
+}
+
+@test
+fn trim_materials_and_entity_tags_take_their_1_21_3_form() {
+    var t = translator(State.Configuration)
+    var m = LinkedMap<String, Tag>()
+    m.insert(String("asset_name"), Tag.String(String("resin")))
+    m.insert(String("ingredient"), Tag.String(String("minecraft:resin_brick")))
+    m.insert(String("override_armor_assets"), Tag.Compound(LinkedMap<String, Tag>()))
+    var w = Writer.new()
+    w.string("minecraft:trim_material", 32767)
+    w.varint(1)
+    w.string("minecraft:resin", 32767)
+    w.present(true)
+    write(mut w, Form.Nameless, some(Tag.Compound(m)))
+    let sent = down(mut t, State.Configuration, "registry_data", to_hex(w.into_bytes()))
+    assert(sent.len() == 1usize, "{sent}")
+    // "override_armor_materials", "item_model_index" and "minecraft:brick" are in it.
+    assert(sent[0].contains("6f766572726964655f61726d6f725f6d6174657269616c73"), "{sent}")
+    assert(sent[0].contains("6974656d5f6d6f64656c5f696e646578") and sent[0].contains("6d696e6563726166743a627269636b"), "{sent}")
+    assert(not sent[0].contains("726573696e5f627269636b"), "{sent}")
+    // tags: #minecraft:a of entity types [29, 31] → [29, 32].
+    var tw = Writer.new()
+    tw.varint(1)
+    tw.string("minecraft:entity_type", 32767)
+    tw.varint(1)
+    tw.string("minecraft:a", 32767)
+    tw.varint(2)
+    tw.varint(29)
+    tw.varint(31)
+    let tags = down(mut t, State.Configuration, "tags", to_hex(tw.into_bytes()))
+    assert(tags.len() == 1usize and tags[0].ends_with("0b6d696e6563726166743a61021d20"), "{tags}")
+}
