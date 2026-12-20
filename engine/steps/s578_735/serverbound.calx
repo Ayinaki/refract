@@ -1,0 +1,99 @@
+/// Serverbound play handlers of step s578_735: what a 1.15.2 (578) client sends, as a 1.16 (735)
+/// server reads it (`ServerboundInteractPacket`, `ServerboundPlayerAbilitiesPacket`,
+/// `ServerboundSetJigsawBlockPacket`, both jars; the item stacks through the mapping data).
+module steps.s578_735.serverbound
+
+import step.{Ctx, Handler}
+import steps.s578_735.store.{Store}
+import types.v1161.{slot}
+import wire.{MAX_STRING}
+
+/// `entity_action` (vanilla `player_command`): watched for sneaking, which 1.16's
+/// `use_entity` carries; actions 0 and 1 are "press" and "release shift" in both.
+pub struct EntityAction {}
+
+impl Handler<Store> for EntityAction {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        _ = try ctx.r.varint()
+        let action = try ctx.r.varint()
+        if action == 0 {
+            ctx.store.sneaking = true
+        } else if action == 1 {
+            ctx.store.sneaking = false
+        }
+        ctx.pass()
+    }
+}
+
+/// `use_entity` (vanilla `interact`): 1.16 added whether the player is sneaking, last. A 1.15.2
+/// client doesn't say, so the step tells what its `entity_action` packets said.
+pub struct UseEntity {}
+
+impl Handler<Store> for UseEntity {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.r.copy_rest_to(mut ctx.w)
+        ctx.w.bool(ctx.store.sneaking)
+    }
+}
+
+/// `abilities` (vanilla `player_abilities`): 1.16 reads the flags alone; the flying and walking
+/// speeds 1.15.2 sends after them (and its server ignored) go.
+pub struct Abilities {}
+
+impl Handler<Store> for Abilities {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.u8(try ctx.r.u8())
+        try ctx.r.skip(8usize)
+    }
+}
+
+/// `update_jigsaw_block` (vanilla `set_jigsaw_block`): 1.15.2's attachment type is 1.16's name
+/// and target, and its target pool 1.16's pool, as 1.16's own upgrade of the block's data does
+/// (`JigsawPropertiesFix`, 1.16 jar); the joint, which 1.15.2 lacks, is `rollable`.
+pub struct Jigsaw {}
+
+impl Handler<Store> for Jigsaw {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        let attachment = try ctx.r.string(MAX_STRING)
+        let pool = try ctx.r.string(MAX_STRING)
+        let state = try ctx.r.string(MAX_STRING)
+        ctx.w.string(attachment.copy(), MAX_STRING)
+        ctx.w.string(attachment, MAX_STRING)
+        ctx.w.string(pool, MAX_STRING)
+        ctx.w.string(state, MAX_STRING)
+        ctx.w.string(String("rollable"), MAX_STRING)
+    }
+}
+
+/// `window_click` (vanilla `container_click`): the stack's item.
+pub struct WindowClick {}
+
+impl Handler<Store> for WindowClick {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        // Window, slot, button, action number.
+        try ctx.r.copy_to(mut ctx.w, 6usize)
+        ctx.w.varint(try ctx.r.varint())
+        try slot(ctx.store.up, mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `set_creative_slot` (vanilla `set_creative_mode_slot`): the stack's item.
+pub struct CreativeSlot {}
+
+impl Handler<Store> for CreativeSlot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        try slot(ctx.store.up, mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `edit_book`: the book's item.
+pub struct EditBook {}
+
+impl Handler<Store> for EditBook {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try slot(ctx.store.up, mut ctx.r, mut ctx.w)
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}

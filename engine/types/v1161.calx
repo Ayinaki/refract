@@ -3,6 +3,12 @@
 /// them mapped. Every function fails for a pair of protocols it doesn't know, so a step can't use
 /// it on a form it doesn't know.
 ///
+/// 1.16 (735) writes them as 1.16.1 does (its jar differs from 1.16.1's only in its version), and
+/// 1.15.2 (578) reads them as 1.16 writes them but for three things, which the functions here
+/// handle going down from 735 to 578: the `item` particle is 32 in 1.15.2 (the particle IDs
+/// themselves are the mapping data's), there is no `minecraft:smithing` recipe, and packed
+/// longs span (`BitStorage`, 1.15.2 jar: an entry may start in one long and end in the next).
+///
 /// 1.16.4 and 1.16.5 (754) write these forms too (`types.v116`, for 754 and 1.17); the two
 /// modules are kept apart while both are being written, and can become one.
 ///
@@ -29,6 +35,7 @@
 module types.v1161
 
 import nbt.tag.{Form, copy}
+import std.nbt.{Tag}
 import mappings.lookup.{IdMap}
 import types.chunk.{bits_for}
 import types.ids.{Ids}
@@ -71,9 +78,17 @@ pub const S_OPTIONAL_UNSIGNED_INT: i32 = 17
 pub const S_POSE: i32 = 18
 
 fn check(ids: Ids) ! Error {
-    let known = (ids.from == 751 and ids.to == 736) or (ids.from == 736 and ids.to == 751)
+    let known = (ids.from == 751 and ids.to == 736) or (ids.from == 736 and ids.to == 751) or (ids.from == 735 and ids.to == 578) or (ids.from == 578 and ids.to == 735)
     if not known {
         fail "the 1.16.1 and 1.16.2 forms are not handled from protocol {ids.from} to {ids.to}"
+    }
+}
+
+// The particle data, recipes and sections are read in 1.16's form only.
+fn check_from_116(ids: Ids) ! Error {
+    try check(ids)
+    if ids.from == 578 {
+        fail "1.15.2's particles, recipes and sections are not read here"
     }
 }
 
@@ -93,7 +108,7 @@ pub fn slot(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
 /// Copies the data of a particle of type `id` (the type was read already; it maps to itself,
 /// the particle types being the same in both).
 pub fn particle_data(ids: Ids, id: i32, r: mut Reader, w: mut Writer) ! Error {
-    try check(ids)
+    try check_from_116(ids)
     if id == P_BLOCK or id == P_FALLING_DUST {
         w.varint(try ids.state(try r.varint()))
     } else if id == P_DUST {
@@ -192,16 +207,27 @@ fn ingredient(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
 
 /// Copies the body of `declare_recipes` (vanilla `update_recipes`): each recipe's serializer, ID
 /// and data, with every stack mapped.
+/// Going to 1.15.2, the smithing recipes are left out: it has no such serializer.
 pub fn recipes(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
-    try check(ids)
+    try check_from_116(ids)
     let n = try r.count(MAX_LIST)
-    w.varint(i32.wrap(n))
+    var out = Writer.new()
+    var kept = 0
     for _ in 0usize..n {
         let kind = try r.string(MAX_STRING)
-        w.string(kind.copy(), MAX_STRING)
-        w.string(try r.string(MAX_STRING), MAX_STRING)
-        try recipe(ids, kind, mut r, mut w)
+        let name = try r.string(MAX_STRING)
+        if ids.to == 578 and kind == "minecraft:smithing" {
+            var gone = Writer.new()
+            try recipe(ids, kind, mut r, mut gone)
+            continue
+        }
+        out.string(kind.copy(), MAX_STRING)
+        out.string(name, MAX_STRING)
+        try recipe(ids, kind, mut r, mut out)
+        kept += 1
     }
+    w.varint(kept)
+    w.raw(out.into_bytes())
 }
 
 fn recipe(ids: Ids, kind: String, r: mut Reader, w: mut Writer) ! Error {
@@ -252,8 +278,12 @@ fn recipe(ids: Ids, kind: String, r: mut Reader, w: mut Writer) ! Error {
 /// Copies the sections in `r` (a chunk's data, from its first byte to its last) with their block
 /// states mapped. A palette's entries are mapped where they are; packed global IDs are unpacked,
 /// mapped and packed again with the bits the destination's state count needs.
+///
+/// Going to 1.15.2, every packed array is written spanning, and a direct section with the 14
+/// bits 1.15.2's 11,337 states need.
 pub fn sections(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
-    try check(ids)
+    try check_from_116(ids)
+    let spanning = ids.to == 578
     let direct_bits = bits_for(ids.states.dst_len)
     while r.left() > 0usize {
         try r.copy_to(mut w, 2usize)
@@ -268,6 +298,11 @@ pub fn sections(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
             for _ in 0usize..n {
                 w.varint(try ids.state(try r.varint()))
             }
+            // Where `bits` divides 64 no entry can span, and the two packings are the same.
+            if spanning and 64u8 % bits != 0u8 {
+                pack_spanning(mut w, try unpack(mut r, bits), bits)
+                continue
+            }
             let longs = try r.count(4096usize)
             w.varint(i32.wrap(longs))
             try r.copy_to(mut w, longs * 8usize)
@@ -280,7 +315,11 @@ pub fn sections(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
         for s in states {
             mapped.push(try ids.state(s))
         }
-        pack(mut w, mapped, direct_bits)
+        if spanning {
+            pack_spanning(mut w, mapped, direct_bits)
+        } else {
+            pack(mut w, mapped, direct_bits)
+        }
     }
 }
 
@@ -288,22 +327,79 @@ pub fn sections(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
 /// longs, and gives the entries.
 pub fn unpack(r: mut Reader, bits: u8) -> List<i32> ! Error {
     let longs = try r.count(4096usize)
+    var words = List<i64>()
+    for _ in 0usize..longs {
+        words.push(try r.i64())
+    }
+    return try unpack_longs(words, bits, 4096usize)
+}
+
+/// The first `n` entries of `bits` bits in `words`, none split across two longs.
+pub fn unpack_longs(words: List<i64>, bits: u8, n: usize) -> List<i32> ! Error {
+    let longs = words.len()
     let per = 64usize / usize(bits)
-    if longs * per < 4096usize {
-        fail "{longs} longs of {bits} bits can't hold a section"
+    if longs * per < n {
+        fail "{longs} longs of {bits} bits can't hold {n} entries"
     }
     let mask = (1i64 << i64(bits)) - 1i64
     var out = List<i32>()
-    out.reserve(4096usize)
-    for _ in 0usize..longs {
-        let word = try r.i64()
+    out.reserve(n)
+    for word in words {
         for k in 0usize..per {
-            if out.len() < 4096usize {
+            if out.len() < n {
                 out.push(i32.wrap((word >> i64.wrap(k * usize(bits))) & mask))
             }
         }
     }
     return out
+}
+
+/// `entries` packed as 1.15.2 packs them, `bits` bits each one after the other, an entry split
+/// across two longs where one ends (`BitStorage`, 1.15.2 jar).
+pub fn spanning_longs(entries: List<i32>, bits: u8) -> List<i64> {
+    let b = usize(bits)
+    let longs = (entries.len() * b + 63usize) / 64usize
+    var words = List<i64>()
+    for _ in 0usize..longs {
+        words.push(0i64)
+    }
+    let mask = (1i64 << i64(bits)) - 1i64
+    for (i, e) in entries.enumerate() {
+        let v = i64(e) & mask
+        let at = i * b
+        let word = at / 64usize
+        let shift = at % 64usize
+        words[word] = words[word] | (v << i64.wrap(shift))
+        if shift + b > 64usize {
+            words[word + 1usize] = words[word + 1usize] | ((v >> i64.wrap(64usize - shift)) & ((1i64 << i64.wrap(shift + b - 64usize)) - 1i64))
+        }
+    }
+    return words
+}
+
+/// Writes `entries` spanning (`spanning_longs`), with their VarInt count of longs.
+pub fn pack_spanning(w: mut Writer, entries: List<i32>, bits: u8) {
+    let words = spanning_longs(entries, bits)
+    w.varint(i32.wrap(words.len()))
+    for word in words {
+        w.i64(word)
+    }
+}
+
+/// A chunk's heightmaps (a compound of long arrays, 256 entries of 9 bits each, none split
+/// across two longs) as 1.15.2 packs them, spanning: 37 longs each to 36.
+pub fn heightmaps_spanning(tag: Tag) -> Tag ! Error {
+    let Tag.Compound(m) = tag else {
+        fail "heightmaps that aren't a compound"
+    }
+    var out = LinkedMap<String, Tag>()
+    for (k, v) in m {
+        match v {
+            Tag.LongArray(words) => out.insert(k.copy(), Tag.LongArray(spanning_longs(try unpack_longs(words, 9u8, 256usize), 9u8))),
+            _ => out.insert(k.copy(), v.copy()),
+        }
+    }
+    return Tag.Compound(out)
 }
 
 /// Writes `entries` as a VarInt count of longs, `bits` bits each, none split across two longs.
@@ -418,4 +514,89 @@ fn other_protocols_are_refused() {
         ok => false,
         err(_) => true,
     })
+}
+
+// Entry `i` of `bits` bits from spanning longs, the way 1.15.2's `BitStorage.get` reads it.
+fn spanning_get(words: List<i64>, bits: usize, i: usize) -> i32 {
+    let at = i * bits
+    let word = at / 64usize
+    let shift = at % 64usize
+    var v = words[word] >>> i64.wrap(shift)
+    if shift + bits > 64usize {
+        v = v | (words[word + 1usize] << i64.wrap(64usize - shift))
+    }
+    return i32.wrap(v & ((1i64 << i64.wrap(bits)) - 1i64))
+}
+
+@test
+fn spanning_puts_entries_across_longs() {
+    var entries = List<i32>()
+    for i in 0usize..4096usize {
+        entries.push(i32.wrap(i % 31usize))
+    }
+    let words = spanning_longs(entries, 5u8)
+    // 4096 entries of 5 bits are 320 longs spanning, 342 not.
+    assert(words.len() == 320usize)
+    for i in 0usize..4096usize {
+        assert(spanning_get(words, 5usize, i) == i32.wrap(i % 31usize), "entry {i}")
+    }
+    // Entry 12 starts at bit 60 of the first long and ends in the second.
+    assert((words[0usize] >>> 60i64) == i64(12 % 31) & 15i64 and (words[1usize] & 1i64) == 0i64)
+}
+
+@test
+fn heightmaps_go_from_37_longs_to_36() ! Error {
+    var heights = List<i32>()
+    for i in 0usize..256usize {
+        heights.push(i32.wrap(i + 60usize))
+    }
+    var w = Writer.new()
+    pack(mut w, heights, 9u8)
+    var r = read(w)
+    let n = try r.count(64usize)
+    var words = List<i64>()
+    for _ in 0usize..n {
+        words.push(try r.i64())
+    }
+    assert(words.len() == 37usize)
+    var m = LinkedMap<String, Tag>()
+    m.insert(String("MOTION_BLOCKING"), Tag.LongArray(words))
+    let Tag.Compound(out) = try heightmaps_spanning(Tag.Compound(m)) else {
+        panic("not a compound")
+    }
+    let Tag.LongArray(got) = out[String("MOTION_BLOCKING")] else {
+        panic("no long array")
+    }
+    assert(got.len() == 36usize)
+    for i in 0usize..256usize {
+        assert(spanning_get(got, 9usize, i) == i32.wrap(i + 60usize))
+    }
+}
+
+@test
+fn smithing_recipes_are_left_out_for_1_15_2() ! Error {
+    let ids = match Ids.between(735, 578) {
+        ok(made) => made,
+        err(e) => panic(e.message()),
+    }
+    var w = Writer.new()
+    w.varint(2)
+    w.string(String("minecraft:smithing"), MAX_STRING)
+    w.string(String("minecraft:netherite_axe_smithing"), MAX_STRING)
+    // Base and addition: one stack each, none; result: none.
+    w.varint(1)
+    w.present(false)
+    w.varint(1)
+    w.present(false)
+    w.present(false)
+    w.string(String("minecraft:crafting_special_armordye"), MAX_STRING)
+    w.string(String("minecraft:armor_dye"), MAX_STRING)
+    var out = Writer.new()
+    var r = read(w)
+    try recipes(ids, mut r, mut out)
+    var e = Writer.new()
+    e.varint(1)
+    e.string(String("minecraft:crafting_special_armordye"), MAX_STRING)
+    e.string(String("minecraft:armor_dye"), MAX_STRING)
+    assert(out.into_bytes() == e.into_bytes())
 }

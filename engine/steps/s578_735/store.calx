@@ -1,0 +1,182 @@
+/// What step s578_735 remembers for one connection, and the registry facts it needs that the
+/// mapping data doesn't have. The IDs are the registry reports of the 1.15.2 and 1.16 server
+/// jars (`--reports`); `docs/steps/notes/s578_735.md` has how they were checked.
+module steps.s578_735.store
+
+import types.ids.{Ids}
+
+/// 1.16 entity types the step treats on their own (registry report).
+pub const ARROW: i32 = 2
+pub const FALLING_BLOCK: i32 = 26
+pub const HOGLIN: i32 = 32
+pub const LIGHTNING_BOLT: i32 = 41
+pub const PIGLIN: i32 = 60
+pub const SPECTRAL_ARROW: i32 = 78
+pub const STRIDER: i32 = 82
+pub const TRIDENT: i32 = 87
+pub const WOLF: i32 = 99
+pub const ZOGLIN: i32 = 100
+pub const FISHING_BOBBER: i32 = 106
+
+/// What the step knows of an entity, for its metadata (`docs/steps/notes/s578_735.md`, entity
+/// metadata; every `EntityDataAccessor` of both jars compared).
+pub enum Kind {
+    /// An arrow or a spectral arrow: 1.16 dropped the owner's UUID at 8, so piercing is 8 (9 in
+    /// 1.15.2) and an arrow's colour 9 (10).
+    Arrow
+    /// A trident: the same, and loyalty 9 (10) and the glint 10 (11).
+    Trident
+    /// A wolf: 1.16 added its anger time at 20.
+    Wolf
+    /// A fishing bobber: 1.16 added "biting" at 8.
+    Bobber
+    /// A piglin, shown as a zombie pigman: its baby (15) is the pigman's; immunity to
+    /// zombification (16), charging (17) and dancing (18) would be read as the pigman's special
+    /// type (an int) and drowned conversion.
+    Piglin
+    /// A hoglin, shown as a pig: its baby (15) is the pig's; immunity (16) would be the saddle.
+    Hoglin
+    /// A strider, shown as a magma cube: its entries from 15 on (baby, boost, suffocating,
+    /// saddle) would be read as the cube's size, an int.
+    Strider
+}
+
+/// The 1.16 custom statistics (`custom_stat`) as 1.15.2's: 1.16 inserted `strider_one_cm` at
+/// 19 and added `target_hit` (72) and `interact_with_smithing_table` (73); -1 for those.
+pub fn custom_stat(id: i32) -> i32 {
+    if id < 19 {
+        return id
+    }
+    if id == 19 or id > 71 {
+        return -1
+    }
+    return id - 1
+}
+
+/// The 1.16 enchantments as 1.15.2's: 1.16 inserted `soul_speed` at 11; -1 for it.
+pub fn enchantment(id: i32) -> i32 {
+    if id < 11 {
+        return id
+    }
+    if id == 11 {
+        return -1
+    }
+    return id - 1
+}
+
+/// The 1.16 menus as 1.15.2's: 1.16 inserted `smithing` at 20. A smithing table's screen opens
+/// as an anvil's (7), the 1.15.2 screen with the same three slots in the same places (input,
+/// addition, result; `SmithingMenu`, `AnvilMenu`, 1.16 jar: both are `ItemCombinerMenu`).
+pub const MENU_ENCHANTMENT: i32 = 12
+const MENU_SMITHING: i32 = 20
+const MENU_ANVIL: i32 = 7
+
+pub fn menu(id: i32) -> i32 {
+    if id < MENU_SMITHING {
+        return id
+    }
+    if id == MENU_SMITHING {
+        return MENU_ANVIL
+    }
+    return id - 1
+}
+
+/// The 1.16 biomes as 1.15.2's: the four nether biomes 1.16 added (170 to 173) are the nether
+/// (8, `nether` in 1.15.2, `nether_wastes` in 1.16); every other ID is the same.
+pub const NETHER: i32 = 8
+
+pub fn biome(id: i32) -> i32 {
+    return if id >= 170 and id <= 173 { NETHER } else { id }
+}
+
+/// A 1.16 attribute's key as 1.15.2 writes it: no namespace, and the words after the dot in
+/// camel case (`minecraft:generic.max_health` to `generic.maxHealth`). 1.15.2's attributes are
+/// 1.16's, renamed so (registry report against `SharedMonsterAttributes`, 1.15.2 jar).
+pub fn attribute(key: String) -> String {
+    let bare = if key.starts_with("minecraft:") { key[10usize..key.len()].copy() } else { key.copy() }
+    let caps = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    var out = String("")
+    var upper = false
+    for i in 0usize..bare.len() {
+        let b = bare.byte_at(i)
+        if b == b'_' {
+            upper = true
+            continue
+        }
+        if upper and b >= b'a' and b <= b'z' {
+            let at = usize(b - b'a')
+            out.push_str(caps[at..at + 1usize])
+        } else {
+            out.push_str(bare[i..i + 1usize])
+        }
+        upper = false
+    }
+    return out
+}
+
+pub struct Store {
+    /// Registry IDs from 1.16 to 1.15.2.
+    pub down: Ids
+    /// Registry IDs from 1.15.2 to 1.16, for the stacks the client sends; and to tell an ID
+    /// 1.15.2 has from one it only has a stand-in for.
+    pub up: Ids
+    /// The client's dimension (-1, 0 or 1) and the server's world it stands for.
+    pub dimension: i32
+    pub world: String
+    /// The dimension each type of the last `login`'s codec is shown as, by the type's name.
+    pub types: Map<String, i32>
+    /// Entities whose metadata the step changes, by entity ID.
+    pub kinds: Map<i32, Kind>
+    /// Open windows that are enchanting tables, by window ID: their properties 4 to 6 are
+    /// enchantments.
+    pub enchanting: List<i32>
+    /// Whether the client is sneaking, for `use_entity` (1.16 asks; 1.15.2 doesn't say).
+    pub sneaking: bool
+}
+
+impl Store {
+    /// Whether 1.15.2 has item `id` of 1.16 itself, not only a stand-in for it.
+    pub fn has_item(self, id: i32) -> bool ! Error {
+        return (try self.up.item(try self.down.item(id))) == id
+    }
+
+    pub fn has_entity(self, id: i32) -> bool ! Error {
+        return (try self.up.entity(try self.down.entity(id))) == id
+    }
+
+    pub fn has_block(self, id: i32) -> bool ! Error {
+        return (try self.up.block(try self.down.block(id))) == id
+    }
+}
+
+pub fn new_store() -> Store {
+    return Store { down: Ids.between(735, 578)!, up: Ids.between(578, 735)!, dimension: 0, world: String(""), types: Map<String, i32>(), kinds: Map<i32, Kind>(), enchanting: [], sneaking: false }
+}
+
+@test
+fn the_mapping_data_has_this_steps_tables() ! Error {
+    let s = new_store()
+    // piglin and zombified_piglin to zombie_pigman (57), hoglin and zoglin to pig (55), strider
+    // to magma_cube (41); arrow keeps 2.
+    assert((try s.down.entity(PIGLIN)) == 57 and (try s.down.entity(104)) == 57)
+    assert((try s.down.entity(HOGLIN)) == 55 and (try s.down.entity(ZOGLIN)) == 55 and (try s.down.entity(STRIDER)) == 41)
+    assert((try s.down.entity(ARROW)) == 2 and (try s.down.entity(LIGHTNING_BOLT)) == 100)
+    assert(s.down.states.len() == 17104usize and s.down.states.dst_len == 11337usize)
+    assert(not (try s.has_entity(PIGLIN)) and (try s.has_entity(104)) and (try s.has_entity(WOLF)))
+}
+
+@test
+fn registries_the_data_lacks() {
+    assert(custom_stat(18) == 18 and custom_stat(19) == -1 and custom_stat(20) == 19 and custom_stat(71) == 70 and custom_stat(72) == -1)
+    assert(enchantment(10) == 10 and enchantment(11) == -1 and enchantment(12) == 11 and enchantment(37) == 36)
+    assert(menu(19) == 19 and menu(20) == 7 and menu(21) == 20 and menu(23) == 22)
+    assert(biome(169) == 169 and biome(170) == NETHER and biome(173) == NETHER and biome(127) == 127)
+}
+
+@test
+fn attribute_keys_lose_their_namespace_and_underscores() {
+    assert(attribute(String("minecraft:generic.max_health")) == "generic.maxHealth")
+    assert(attribute(String("generic.armor")) == "generic.armor")
+    assert(attribute(String("minecraft:zombie.spawn_reinforcements")) == "zombie.spawnReinforcements")
+    assert(attribute(String("minecraft:horse.jump_strength")) == "horse.jumpStrength")
+}

@@ -1,0 +1,159 @@
+/// The clientbound packets of step s578_735 whose only change is their text: each component
+/// (`steps.s578_735.text`) as 1.15.2 reads it. The layouts are the same in both jars but for
+/// `chat`, which lost the sender 1.16 added.
+module steps.s578_735.texts
+
+import step.{Ctx, Handler}
+import steps.s578_735.store.{Store}
+import steps.s578_735.text.{copy, copy_optional}
+import types.v1161.{MAX_LIST}
+import wire.{MAX_STRING}
+
+/// `chat`: the message and its position; the sender's UUID, which 1.16 added, gone.
+pub struct Chat {}
+
+impl Handler<Store> for Chat {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try copy(mut ctx.r, mut ctx.w)
+        ctx.w.u8(try ctx.r.u8())
+        try ctx.r.skip(16usize)
+    }
+}
+
+/// `kick_disconnect`: the reason.
+pub struct Kick {}
+
+impl Handler<Store> for Kick {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try copy(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `playerlist_header`: the header and the footer.
+pub struct TabHeader {}
+
+impl Handler<Store> for TabHeader {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try copy(mut ctx.r, mut ctx.w)
+        try copy(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `title`: actions 0 to 2 (title, subtitle, action bar) carry text; 3 the times; 4 and 5
+/// nothing.
+pub struct Title {}
+
+impl Handler<Store> for Title {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let action = try ctx.r.varint()
+        ctx.w.varint(action)
+        if action >= 0 and action <= 2 {
+            try copy(mut ctx.r, mut ctx.w)
+        }
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `boss_bar`: action 0 (add) and 3 (a new title) carry the title.
+pub struct BossBar {}
+
+impl Handler<Store> for BossBar {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 16usize)
+        let action = try ctx.r.varint()
+        ctx.w.varint(action)
+        if action == 0 or action == 3 {
+            try copy(mut ctx.r, mut ctx.w)
+        }
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `player_info`: action 0 (add) and 3 (display names) carry each player's display name.
+pub struct PlayerInfo {}
+
+impl Handler<Store> for PlayerInfo {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let action = try ctx.r.varint()
+        ctx.w.varint(action)
+        if action != 0 and action != 3 {
+            ctx.r.copy_rest_to(mut ctx.w)
+            return
+        }
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try ctx.r.copy_to(mut ctx.w, 16usize)
+            if action == 0 {
+                ctx.w.string(try ctx.r.string(16), 16)
+                let properties = try ctx.r.count(MAX_LIST)
+                ctx.w.varint(i32.wrap(properties))
+                for _ in 0usize..properties {
+                    ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                    ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                    let signed = try ctx.r.present()
+                    ctx.w.present(signed)
+                    if signed {
+                        ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                    }
+                }
+                // Game mode, latency.
+                ctx.w.varint(try ctx.r.varint())
+                ctx.w.varint(try ctx.r.varint())
+            }
+            try copy_optional(mut ctx.r, mut ctx.w)
+        }
+    }
+}
+
+/// `teams`: mode 0 (create) and 2 (update) carry the display name, the prefix and the suffix.
+pub struct Teams {}
+
+impl Handler<Store> for Teams {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.string(try ctx.r.string(16), 16)
+        let mode = try ctx.r.u8()
+        ctx.w.u8(mode)
+        if mode == 0 or mode == 2 {
+            try copy(mut ctx.r, mut ctx.w)
+            ctx.w.u8(try ctx.r.u8())
+            ctx.w.string(try ctx.r.string(40), 40)
+            ctx.w.string(try ctx.r.string(40), 40)
+            ctx.w.varint(try ctx.r.varint())
+            try copy(mut ctx.r, mut ctx.w)
+            try copy(mut ctx.r, mut ctx.w)
+        }
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `scoreboard_objective`: mode 0 (create) and 2 (update) carry the display name.
+pub struct Objective {}
+
+impl Handler<Store> for Objective {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.string(try ctx.r.string(16), 16)
+        let mode = try ctx.r.u8()
+        ctx.w.u8(mode)
+        if mode == 0 or mode == 2 {
+            try copy(mut ctx.r, mut ctx.w)
+        }
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `combat_event`: event 2 (a death) carries the message.
+pub struct Combat {}
+
+impl Handler<Store> for Combat {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let event = try ctx.r.varint()
+        ctx.w.varint(event)
+        if event == 2 {
+            ctx.w.varint(try ctx.r.varint())
+            ctx.w.i32(try ctx.r.i32())
+            try copy(mut ctx.r, mut ctx.w)
+        }
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}

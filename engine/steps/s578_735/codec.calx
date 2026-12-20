@@ -1,0 +1,174 @@
+/// `login` and `respawn` of step s578_735, going down: 1.16 (735) names the dimension type and
+/// the world and sends its types in a codec; 1.15.2 (578) has the dimension as a number, -1 the
+/// nether, 0 the overworld, 1 the end, and the world's generator type as a string
+/// (`ClientboundLoginPacket`, `ClientboundRespawnPacket`, both jars).
+///
+/// **The dimension of a type 1.15.2 doesn't know.** 1.15.2 has three dimensions and draws each
+/// in its own way (`Dimension` and its three subclasses, 1.15.2 jar): only the overworld has sky
+/// light, a sun and a day; the nether has a ceiling, fog and no sky; the end its own sky. A
+/// vanilla type goes by its name (`overworld` and `overworld_caves` 0, `the_nether` -1,
+/// `the_end` 1). Any other type of the codec goes by its fields: one with sky light is the
+/// overworld, so that the client's light engine keeps the sky light the server sends; one
+/// without, but with a ceiling, is the nether; any other is the end. A type the codec doesn't
+/// list is the overworld.
+///
+/// 1.15.2 tells a change of world from a respawn in the same world only by the number. A
+/// respawn into another world that is shown as the same dimension would leave the client in the
+/// old world's chunks (the server unloads none of them), so the step first sends the client to
+/// another dimension, as the wiki's note on `Respawn` says a server must.
+module steps.s578_735.codec
+
+import nbt.tag.{Form, read}
+import std.nbt.{Tag}
+import step.{Ctx, Handler}
+import steps.s578_735.store.{Store}
+import wire.{MAX_STRING, Writer}
+
+/// 1.15.2's numbers for the vanilla dimensions.
+pub const NETHER: i32 = -1
+pub const OVERWORLD: i32 = 0
+pub const END: i32 = 1
+
+const MAX_WORLDS: usize = 1048576
+
+/// The longest generator type 1.15.2 reads (`ClientboundLoginPacket.read`, 1.15.2 jar).
+const MAX_LEVEL_TYPE: i32 = 16
+
+/// The dimension 1.15.2 shows a type named `name` with fields `element` as.
+pub fn dimension_of(name: String, element: Tag?) -> i32 {
+    if name == "minecraft:overworld" or name == "minecraft:overworld_caves" {
+        return OVERWORLD
+    }
+    if name == "minecraft:the_nether" {
+        return NETHER
+    }
+    if name == "minecraft:the_end" {
+        return END
+    }
+    let e = element else {
+        return OVERWORLD
+    }
+    if flag(e, "has_skylight") {
+        return OVERWORLD
+    }
+    return if flag(e, "has_ceiling") { NETHER } else { END }
+}
+
+fn flag(e: Tag, key: str) -> bool {
+    return match e.get(String(key)) {
+        some(Tag.Byte(b)) => b != 0,
+        _ => false,
+    }
+}
+
+/// The dimension of each type of a 1.16 codec (`{dimension: [{name, ...}, ...]}`), by name.
+pub fn types(codec: Tag) -> Map<String, i32> {
+    var out = Map<String, i32>()
+    let Tag.List(list) = codec.get(String("dimension")) ?? Tag.End else {
+        return out
+    }
+    for e in list {
+        if let name = (e.get(String("name")) ?? Tag.End).as_str() {
+            out.insert(name.copy(), dimension_of(name, some(e.copy())))
+        }
+    }
+    return out
+}
+
+/// The generator type 1.15.2 is told: 1.16 says only whether the world is flat or the debug
+/// world, so any other is `default`.
+fn level_type(debug: bool, flat: bool) -> String {
+    if debug {
+        return String("debug_all_block_states")
+    }
+    return String(if flat { "flat" } else { "default" })
+}
+
+fn shown(store: Store, name: String) -> i32 {
+    return store.types.get(name.copy()) ?? dimension_of(name, none)
+}
+
+/// `login`.
+pub struct Login {}
+
+impl Handler<Store> for Login {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.i32(try ctx.r.i32())
+        ctx.w.u8(try ctx.r.u8())
+        _ = try ctx.r.u8()
+        let worlds = try ctx.r.count(MAX_WORLDS)
+        for _ in 0usize..worlds {
+            _ = try ctx.r.string(MAX_STRING)
+        }
+        let codec = try read(mut ctx.r, Form.Named)
+        ctx.store.types = types(codec ?? Tag.End)
+        let kind = try ctx.r.string(MAX_STRING)
+        let world = try ctx.r.string(MAX_STRING)
+        let dimension = shown(ctx.store, kind)
+        ctx.store.dimension = dimension
+        ctx.store.world = world
+        ctx.w.i32(dimension)
+        try ctx.r.copy_to(mut ctx.w, 9usize)
+        let view = try ctx.r.varint()
+        let reduced = try ctx.r.bool()
+        let respawn_screen = try ctx.r.bool()
+        let debug = try ctx.r.bool()
+        let flat = try ctx.r.bool()
+        ctx.w.string(level_type(debug, flat), MAX_LEVEL_TYPE)
+        ctx.w.varint(view)
+        ctx.w.bool(reduced)
+        ctx.w.bool(respawn_screen)
+    }
+}
+
+/// `respawn`.
+pub struct Respawn {}
+
+impl Handler<Store> for Respawn {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let kind = try ctx.r.string(MAX_STRING)
+        let world = try ctx.r.string(MAX_STRING)
+        let seed = try ctx.r.i64()
+        let mode = try ctx.r.u8()
+        _ = try ctx.r.u8()
+        let debug = try ctx.r.bool()
+        let flat = try ctx.r.bool()
+        _ = try ctx.r.bool()
+        let dimension = shown(ctx.store, kind)
+        if world != ctx.store.world and dimension == ctx.store.dimension {
+            ctx.to_client("respawn", respawn(if dimension == OVERWORLD { NETHER } else { OVERWORLD }, seed, mode, debug, flat))
+        }
+        ctx.store.dimension = dimension
+        ctx.store.world = world
+        ctx.to_client("respawn", respawn(dimension, seed, mode, debug, flat))
+    }
+}
+
+fn respawn(dimension: i32, seed: i64, mode: u8, debug: bool, flat: bool) -> Writer {
+    var w = Writer.new()
+    w.i32(dimension)
+    w.i64(seed)
+    w.u8(mode)
+    w.string(level_type(debug, flat), MAX_LEVEL_TYPE)
+    return w
+}
+
+fn fields(pairs: List<(str, i8)>) -> Tag {
+    var m = LinkedMap<String, Tag>()
+    for (k, v) in pairs {
+        m.insert(String(k), Tag.Byte(v))
+    }
+    return Tag.Compound(m)
+}
+
+@test
+fn a_type_1_15_2_lacks_goes_by_its_sky_and_ceiling() {
+    assert(dimension_of(String("minecraft:overworld"), none) == OVERWORLD and dimension_of(String("minecraft:overworld_caves"), none) == OVERWORLD)
+    assert(dimension_of(String("minecraft:the_nether"), none) == NETHER and dimension_of(String("minecraft:the_end"), none) == END)
+    // A data pack's types: with sky light (whatever else), without but with a ceiling, neither.
+    assert(dimension_of(String("pack:sky"), some(fields([("has_skylight", 1i8), ("has_ceiling", 1i8)]))) == OVERWORLD)
+    assert(dimension_of(String("pack:caves"), some(fields([("has_skylight", 0i8), ("has_ceiling", 1i8)]))) == NETHER)
+    assert(dimension_of(String("pack:void"), some(fields([("has_skylight", 0i8), ("has_ceiling", 0i8)]))) == END)
+    // A name nobody listed.
+    assert(dimension_of(String("pack:unknown"), none) == OVERWORLD)
+}

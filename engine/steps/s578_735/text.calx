@@ -1,0 +1,194 @@
+/// Text components from 1.16 (735) to 1.15.2 (578), going down. Both send a component as JSON
+/// text; 1.16's `Style.Serializer` and `HoverEvent` (1.16 jar) write two things 1.15.2's
+/// (1.15.2 jar) can't read, and a 1.15.2 client drops them without a word:
+///
+/// - **`color` as `#rrggbb`** (`TextColor.serialize`, for a colour that is none of the 16 named
+///   ones). 1.15.2 knows only the names (`ChatFormatting.getByName`). It becomes the named colour
+///   nearest to it.
+/// - **`hoverEvent` with `contents`** (`HoverEvent.serialize` writes `action` and `contents`, no
+///   `value`). 1.15.2 reads only `value`, a component. `show_text` gets its component as the
+///   value; `show_item` (`{id, count, tag}`, the tag as SNBT text) and `show_entity` (`{type, id,
+///   name}`, the UUID as text, the name a component) get the SNBT text 1.15.2 parses from the
+///   value's string (`ItemStack.of` of the parsed tag; `type`, `id` and `name` as JSON text,
+///   `ClientboundEntityTooltip` of 1.15.2's `HoverEvent` use).
+///
+/// `font`, which 1.16 added, 1.15.2 skips as it skips any key it doesn't know, so it stays.
+module steps.s578_735.text
+
+import std.json.{Json, parse}
+import wire.{Reader, Writer}
+
+/// The longest component text of both (`FriendlyByteBuf.readComponent`: 262,144).
+pub const MAX_COMPONENT: i32 = 262144
+
+/// The 16 named colours and their RGB (`ChatFormatting`, 1.16 jar).
+const NAMES: [str; 16] = ["black", "dark_blue", "dark_green", "dark_aqua", "dark_red", "dark_purple", "gold", "gray", "dark_gray", "blue", "green", "aqua", "red", "light_purple", "yellow", "white"]
+const RGB: [i32; 16] = [0x000000, 0x0000AA, 0x00AA00, 0x00AAAA, 0xAA0000, 0xAA00AA, 0xFFAA00, 0xAAAAAA, 0x555555, 0x5555FF, 0x55FF55, 0x55FFFF, 0xFF5555, 0xFF55FF, 0xFFFF55, 0xFFFFFF]
+
+/// The named colour nearest to `rgb`.
+pub fn nearest(rgb: i32) -> str {
+    var best = 0usize
+    var distance = i64.MAX
+    for i in 0usize..16usize {
+        let dr = i64((rgb >> 16) & 255) - i64((RGB[i] >> 16) & 255)
+        let dg = i64((rgb >> 8) & 255) - i64((RGB[i] >> 8) & 255)
+        let db = i64(rgb & 255) - i64(RGB[i] & 255)
+        let d = dr * dr + dg * dg + db * db
+        if d < distance {
+            distance = d
+            best = i
+        }
+    }
+    return NAMES[best]
+}
+
+/// A component's JSON text as 1.15.2 reads it. Text that isn't JSON is left as it is: 1.15.2
+/// fails on it as 1.16 would.
+pub fn down(text: String) -> String {
+    let tree = match parse(text.copy()) {
+        ok(t) => t,
+        err(_) => return text.copy(),
+    }
+    return "{component(tree)}"
+}
+
+/// Copies a component.
+pub fn copy(r: mut Reader, w: mut Writer) ! Error {
+    w.string(down(try r.string(MAX_COMPONENT)), MAX_COMPONENT)
+}
+
+/// Copies a component behind a presence boolean.
+pub fn copy_optional(r: mut Reader, w: mut Writer) ! Error {
+    let has = try r.present()
+    w.present(has)
+    if has {
+        try copy(mut r, mut w)
+    }
+}
+
+/// A component (or any part of one: an `extra` or `with` list, an argument) as 1.15.2's.
+pub fn component(tree: Json) -> Json {
+    match tree {
+        Json.Array(items) => {
+            var out = List<Json>()
+            for item in items {
+                out.push(component(item))
+            }
+            return Json.Array(out)
+        },
+        Json.Object(m) => {
+            var out = LinkedMap<String, Json>()
+            for (k, v) in m {
+                if k == "color" {
+                    out.insert(k.copy(), color(v))
+                } else if k == "hoverEvent" {
+                    out.insert(k.copy(), hover(v))
+                } else if k == "extra" or k == "with" {
+                    out.insert(k.copy(), component(v))
+                } else {
+                    out.insert(k.copy(), v.copy())
+                }
+            }
+            return Json.Object(out)
+        },
+        _ => return tree.copy(),
+    }
+}
+
+fn color(v: Json) -> Json {
+    let s = v.as_str() else {
+        return v.copy()
+    }
+    if not s.starts_with("#") or s.len() != 7usize {
+        return v.copy()
+    }
+    let rgb = i32.parse_radix(s[1usize..7usize], 16) else {
+        return v.copy()
+    }
+    return Json.Str(String(nearest(rgb)))
+}
+
+fn hover(v: Json) -> Json {
+    let Json.Object(m) = v else {
+        return v.copy()
+    }
+    var out = LinkedMap<String, Json>()
+    let action = (v.get(String("action")) ?? Json.Null).as_str() ?? String("")
+    var has_value = false
+    for (k, x) in m {
+        if k == "contents" {
+            continue
+        }
+        if k == "value" {
+            has_value = true
+        }
+        out.insert(k.copy(), if k == "value" { component(x) } else { x.copy() })
+    }
+    if not has_value {
+        if let contents = v.get(String("contents")) {
+            if action == "show_text" {
+                out.insert(String("value"), component(contents))
+            } else if action == "show_item" {
+                out.insert(String("value"), Json.Str(item_snbt(contents)))
+            } else if action == "show_entity" {
+                out.insert(String("value"), Json.Str(entity_snbt(contents)))
+            }
+        }
+    }
+    return Json.Object(out)
+}
+
+// SNBT text of a string: quoted, with `\` and `"` escaped.
+fn quoted(s: String) -> String {
+    return "\"{s.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+}
+
+// 1.16's `show_item` contents, `{id, count, tag}` (an item named alone is a string), as the SNBT
+// of 1.15.2's item tag.
+fn item_snbt(contents: Json) -> String {
+    if let id = contents.as_str() {
+        return "\{id:{quoted(id)},Count:1b\}"
+    }
+    let id = (contents.get(String("id")) ?? Json.Null).as_str() ?? String("minecraft:air")
+    let count = (contents.get(String("count")) ?? Json.Null).as_i64() ?? 1i64
+    var out = "\{id:{quoted(id)},Count:{count}b"
+    if let tag = (contents.get(String("tag")) ?? Json.Null).as_str() {
+        out = "{out},tag:{tag}"
+    }
+    return "{out}\}"
+}
+
+// 1.16's `show_entity` contents, `{type, id, name}`, as the SNBT 1.15.2 reads: the type and the
+// UUID as text, the name as a component's JSON text.
+fn entity_snbt(contents: Json) -> String {
+    var parts = List<String>()
+    if let kind = (contents.get(String("type")) ?? Json.Null).as_str() {
+        parts.push("type:{quoted(kind)}")
+    }
+    if let id = (contents.get(String("id")) ?? Json.Null).as_str() {
+        parts.push("id:{quoted(id)}")
+    }
+    if let name = contents.get(String("name")) {
+        parts.push("name:{quoted("{component(name)}")}")
+    }
+    return "\{{parts.join(",")}\}"
+}
+
+@test
+fn hex_colours_become_the_nearest_named_one() {
+    assert(nearest(0xFF4040) == "red" and nearest(0xFF0000) == "dark_red" and nearest(0x000001) == "black" and nearest(0xFFAA00) == "gold")
+    assert(down(String("\{\"text\":\"a\",\"color\":\"#FF5556\"\}")) == "\{\"text\":\"a\",\"color\":\"red\"\}")
+    // Named colours, and a colour in an `extra`, too.
+    assert(down(String("\{\"text\":\"\",\"extra\":[\{\"text\":\"b\",\"color\":\"#0000AB\"\},\"c\"],\"color\":\"gold\"\}")) == "\{\"text\":\"\",\"extra\":[\{\"text\":\"b\",\"color\":\"dark_blue\"\},\"c\"],\"color\":\"gold\"\}")
+}
+
+@test
+fn hover_contents_become_a_value() {
+    assert(down(String("\{\"text\":\"a\",\"hoverEvent\":\{\"action\":\"show_text\",\"contents\":\{\"text\":\"b\",\"color\":\"#FFFFFE\"\}\}\}")) == "\{\"text\":\"a\",\"hoverEvent\":\{\"action\":\"show_text\",\"value\":\{\"text\":\"b\",\"color\":\"white\"\}\}\}")
+    assert(down(String("\{\"text\":\"a\",\"hoverEvent\":\{\"action\":\"show_item\",\"contents\":\{\"id\":\"minecraft:stone\",\"count\":2,\"tag\":\"\{x:1b\}\"\}\}\}")) == "\{\"text\":\"a\",\"hoverEvent\":\{\"action\":\"show_item\",\"value\":\"\{id:\\\"minecraft:stone\\\",Count:2b,tag:\{x:1b\}\}\"\}\}")
+    let entity = down(String("\{\"text\":\"a\",\"hoverEvent\":\{\"action\":\"show_entity\",\"contents\":\{\"type\":\"minecraft:pig\",\"id\":\"00000000-0000-0001-0000-000000000002\",\"name\":\{\"text\":\"P\"\}\}\}\}"))
+    assert(entity == "\{\"text\":\"a\",\"hoverEvent\":\{\"action\":\"show_entity\",\"value\":\"\{type:\\\"minecraft:pig\\\",id:\\\"00000000-0000-0001-0000-000000000002\\\",name:\\\"\{\\\\\\\"text\\\\\\\":\\\\\\\"P\\\\\\\"\}\\\"\}\"\}\}", entity)
+    // An event that has a value already, and text that isn't JSON, are left as they are.
+    assert(down(String("\{\"hoverEvent\":\{\"action\":\"show_text\",\"value\":\"v\"\}\}")) == "\{\"hoverEvent\":\{\"action\":\"show_text\",\"value\":\"v\"\}\}")
+    assert(down(String("plain")) == "plain")
+}

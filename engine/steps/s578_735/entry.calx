@@ -1,19 +1,86 @@
-/// The step between protocol 578 (1.15.2) and protocol 735 (1.16).
+/// Step s578_735: 1.15.2 (protocol 578) and 1.16 (protocol 735), down only: a 1.15.2 client on a
+/// 1.16 server. `docs/steps/notes/s578_735.md` has the facts and their sources, and lists what
+/// this step doesn't handle yet.
 ///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// The dimension goes back from a named type in a codec to a number (`codec`, which says what a
+/// type 1.15.2 doesn't know becomes); chunks lose `ignoreOldData` and get their longs packed
+/// spanning again; a lightning bolt is a weather entity again; equipment goes one slot a packet;
+/// the metadata entries that moved move back; text loses its RGB colours and its hover contents
+/// (`text`); attributes get their old names, the command tree loses the UUID parser, the
+/// smithing recipes and the smithing screen go; registry IDs are mapped in every packet that
+/// carries them: block states, blocks, items, entity types, particles, sounds, biomes, custom
+/// statistics, menus and enchantments. The client's `use_entity` gets the sneaking 1.16 asks
+/// for, its `abilities` lose the speeds and its jigsaw block the old names.
 module steps.s578_735.entry
 
-import step.{Step}
+import state.{Bound, Dir, State}
+import step.{Step, Table}
+import steps.s578_735.clientbound.{AckDigging, Advancements, Attributes, BlockAction, BlockChange, Chunk, Commands, Cooldown, DeclareRecipes, EntityMetadata, Equipment, LevelEvent, LevelParticles, MultiBlockChange, OpenWindow, RemoveEntities, SetSlot, Sound, SpawnEntity, SpawnLiving, Statistics, Tags, TradeList, UpdateLight, WindowItems, WindowProperty}
+import steps.s578_735.codec.{Login, Respawn}
+import steps.s578_735.serverbound.{Abilities, CreativeSlot, EditBook, EntityAction, Jigsaw, UseEntity, WindowClick}
+import steps.s578_735.store.{Store, new_store}
+import steps.s578_735.texts.{BossBar, Chat, Combat, Kick, Objective, PlayerInfo, TabHeader, Teams, Title}
 
 pub fn step() -> Step {
-    return Step.stub(578, 735)
-}
+    var t = Table<Store>.new(578, 735)
+    let down = Dir.Down
+    let play = State.Play
+    let cb = Bound.Clientbound
+    let sb = Bound.Serverbound
 
-@test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 578 and made.hi == 735)
+    // Clientbound play: the codec, and entities.
+    t.rewrite<Login>(down, play, cb, "login")
+    t.custom<Respawn>(down, play, cb, "respawn")
+    t.custom<SpawnEntity>(down, play, cb, "spawn_entity")
+    t.rewrite<SpawnLiving>(down, play, cb, "spawn_entity_living")
+    t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
+    t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")
+    t.rewrite<Attributes>(down, play, cb, "entity_update_attributes")
+    t.custom<Equipment>(down, play, cb, "entity_equipment")
+
+    // Clientbound play: chunks and blocks.
+    t.rewrite<Chunk>(down, play, cb, "map_chunk")
+    t.rewrite<UpdateLight>(down, play, cb, "update_light")
+    t.rewrite<MultiBlockChange>(down, play, cb, "multi_block_change")
+    t.rewrite<BlockChange>(down, play, cb, "block_change")
+    t.rewrite<BlockAction>(down, play, cb, "block_action")
+    t.rewrite<AckDigging>(down, play, cb, "acknowledge_player_digging")
+    t.rewrite<LevelEvent>(down, play, cb, "world_event")
+    t.rewrite<LevelParticles>(down, play, cb, "world_particles")
+
+    // Clientbound play: stacks, windows, recipes, tags, statistics, sounds, commands.
+    t.rewrite<WindowItems>(down, play, cb, "window_items")
+    t.rewrite<SetSlot>(down, play, cb, "set_slot")
+    t.rewrite<OpenWindow>(down, play, cb, "open_window")
+    t.rewrite<WindowProperty>(down, play, cb, "craft_progress_bar")
+    t.rewrite<Cooldown>(down, play, cb, "set_cooldown")
+    t.rewrite<TradeList>(down, play, cb, "trade_list")
+    t.rewrite<Advancements>(down, play, cb, "advancements")
+    t.rewrite<DeclareRecipes>(down, play, cb, "declare_recipes")
+    t.rewrite<Tags>(down, play, cb, "tags")
+    t.rewrite<Statistics>(down, play, cb, "statistics")
+    t.rewrite<Sound>(down, play, cb, "sound_effect")
+    t.rewrite<Sound>(down, play, cb, "entity_sound_effect")
+    t.rewrite<Commands>(down, play, cb, "declare_commands")
+
+    // Clientbound play: text.
+    t.rewrite<Chat>(down, play, cb, "chat")
+    t.rewrite<Kick>(down, play, cb, "kick_disconnect")
+    t.rewrite<TabHeader>(down, play, cb, "playerlist_header")
+    t.rewrite<Title>(down, play, cb, "title")
+    t.rewrite<BossBar>(down, play, cb, "boss_bar")
+    t.rewrite<PlayerInfo>(down, play, cb, "player_info")
+    t.rewrite<Teams>(down, play, cb, "teams")
+    t.rewrite<Objective>(down, play, cb, "scoreboard_objective")
+    t.rewrite<Combat>(down, play, cb, "combat_event")
+
+    // Serverbound play.
+    t.custom<EntityAction>(down, play, sb, "entity_action")
+    t.rewrite<UseEntity>(down, play, sb, "use_entity")
+    t.rewrite<Abilities>(down, play, sb, "abilities")
+    t.rewrite<Jigsaw>(down, play, sb, "update_jigsaw_block")
+    t.rewrite<WindowClick>(down, play, sb, "window_click")
+    t.rewrite<CreativeSlot>(down, play, sb, "set_creative_slot")
+    t.rewrite<EditBook>(down, play, sb, "edit_book")
+    return t.build(new_store)
 }
