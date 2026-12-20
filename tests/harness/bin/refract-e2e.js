@@ -12,14 +12,15 @@ import { taskFrom } from '../lib/ports.js'
 import { cacheRoot, repoRoot } from '../lib/paths.js'
 import { toProtocol, gameVersionOf } from '../lib/versions.js'
 
-const DEFAULT_CLIENTS = '26.1,1.21.11'
+const DEFAULT_CLIENTS = '26.1,1.21.11,1.21.10,1.21.8,1.21.6,1.21.5'
 
 const USAGE = `usage: node bin/refract-e2e.js (--task <name> | --slot <n>) [options]
 
 Builds the proxy (calx build --release proxy/refract_proxy.calx), then for each client version,
 one after another: starts Calcite 26.4.1, the proxy in front of it and the tap that checks every
 packet between them, runs the bot's whole session through the proxy (login, spawn, chunks, move,
-chat, blocks, inventory, stay, leave), and stops everything. Prints a JSON summary. Exit status 0
+chat, blocks, inventory, entities, container, weather, explore, stay, leave), and stops
+everything. Prints a JSON summary. Exit status 0
 only if every client passed.
 
   --clients <a,b,...>  client versions, default ${DEFAULT_CLIENTS}

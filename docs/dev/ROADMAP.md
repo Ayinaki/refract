@@ -26,7 +26,7 @@ unit-tested, written untested. Nothing is "supported" until it is verified end t
 | Item codecs across eras | `engine/types/` | started with `s774_775` (#24): 1.21.11 and 26.1 forms, unit-tested |
 | Chunk codecs across eras | `engine/types/` | started with `s774_775` (#24): 26.1 to 1.21.11 only |
 | Entity metadata and particle codecs across eras | `engine/types/` | started with `s774_775` (#24) |
-| Proxy: transport, login per era, encryption, forwarding | `proxy/` | unit-tested (#7, #18). A scripted 779 bot plays through it, through the engine. A 1.21.4 bot logs in and configures, then fails at play's `login` packet in the stub steps. mineflayer 1.21.11 and 26.1 clients play through it (End-to-end matrix). Logins for 47 to 763 not written; 776 and 777 log in, configure and play 10 s with scripted clients; online mode untested |
+| Proxy: transport, login per era, encryption, forwarding | `proxy/` | unit-tested (#7, #18). A scripted 779 bot plays through it, through the engine. A 1.21.4 bot logs in and configures, then fails at play's `login` packet in the stub steps. mineflayer clients of 1.21.5 to 26.1 play through it (End-to-end matrix). Logins for 47 to 763 not written; 776 and 777 log in, configure and play 10 s with scripted clients; online mode untested |
 | Plugin: 778 and 779 | `plugin/` | in progress |
 | Continuous integration | `.github/` | done (#11). Calx checks and harness unit tests on Linux and Windows. Generators are not re-run against committed tables; no end-to-end run |
 
@@ -112,15 +112,15 @@ Next, in this order:
 | s767_768 | 1.21.1 to 1.21.3 | in progress | |
 | s768_769 | 1.21.3 to 1.21.4 | in progress | |
 | s769_770 | 1.21.4 to 1.21.5 | in progress | |
-| s770_771 | 1.21.5 to 1.21.6 | schema-checked: a 1.21.6 capture translates with 42,923 of 42,923 play packets valid in 1.21.5, every item, block state, entity type, attribute and sound naming the same entry or the mapping data's fallback, and configuration equal to a 1.21.5 server's apart from new tags (down only) | not written |
-| s771_772 | 1.21.6 to 1.21.8 | schema-checked: a 1.21.8 capture translates with 38,350 of 38,350 play packets valid in 1.21.6, every item and sound naming the same entry, and configuration equal to a 1.21.6 server's (down only) | not written |
-| s772_773 | 1.21.8 to 1.21.10 | schema-checked: a 1.21.10 capture translates with 35,228 of 35,228 play packets valid in 1.21.8 (25,320 before), every block state in its chunks naming the same block, and the code of conduct accepted for the client (down only) | not written |
-| s773_774 | 1.21.10 to 1.21.11 | schema-checked: a 1.21.11 capture translates with 39,863 of 39,863 play packets valid in 1.21.10, and its biomes and dimension types come out as the 1.21.10 server sends them | not written |
-| s774_775 | 1.21.11 to 26.1 | verified end to end in a 1.21.11 client's chain (End-to-end matrix); schema-checked (#24): a 26.1 capture translates with 42,880 of 42,880 play packets valid | not needed |
-| s775_776 | 26.1 to 26.2 | verified end to end in the chains of 1.21.11 and 26.1 clients (End-to-end matrix); schema-checked: a 26.2 capture translates with 49,457 of 49,468 play packets valid (the other 11 fail minecraft-data 26.1 in vanilla 26.1 bytes too) | not needed |
-| s776_777 | 26.2 to 26.3 | verified end to end in the chains of 1.21.11 and 26.1 clients (End-to-end matrix), after folding the client's move after a teleport accept into the accept; schema-checked: a 26.3 capture translates with all 47,722 play packets valid in 26.2 (down only) | not needed |
-| s777_778 | 26.3 to 26.4 | verified end to end in the chains of 1.21.11 and 26.1 clients (End-to-end matrix); schema-checked: a 26.4 capture translates with 42,625 of 42,625 play packets valid | not written |
-| s778_779 | 26.4 to 26.4.1 | verified end to end in the chains of 1.21.11 and 26.1 clients (End-to-end matrix); schema-checked (#26): play serverbound 336 of 336 valid; Calcite's own bot, patched to 778, joins Calcite 26.4.1 through the plugin | schema-checked (#26): play serverbound 341 of 341 valid |
+| s770_771 | 1.21.5 to 1.21.6 | verified end to end in a 1.21.5 client's chain (End-to-end matrix); schema-checked: a 1.21.6 capture translates with 42,923 of 42,923 play packets valid in 1.21.5, every item, block state, entity type, attribute and sound naming the same entry or the mapping data's fallback, and configuration equal to a 1.21.5 server's apart from new tags (down only) | not written |
+| s771_772 | 1.21.6 to 1.21.8 | verified end to end in the chains of 1.21.5 and 1.21.6 clients (End-to-end matrix); schema-checked: a 1.21.8 capture translates with 38,350 of 38,350 play packets valid in 1.21.6, every item and sound naming the same entry, and configuration equal to a 1.21.6 server's (down only) | not written |
+| s772_773 | 1.21.8 to 1.21.10 | verified end to end in the chains of 1.21.5 to 1.21.8 clients (End-to-end matrix), but Calcite sends no code of conduct, so that path is not; schema-checked: a 1.21.10 capture translates with 35,228 of 35,228 play packets valid in 1.21.8 (25,320 before), every block state in its chunks naming the same block, and the code of conduct accepted for the client (down only) | not written |
+| s773_774 | 1.21.10 to 1.21.11 | verified end to end in the chains of 1.21.5 to 1.21.10 clients (End-to-end matrix); schema-checked: a 1.21.11 capture translates with 39,863 of 39,863 play packets valid in 1.21.10, and its biomes and dimension types come out as the 1.21.10 server sends them | not written |
+| s774_775 | 1.21.11 to 26.1 | verified end to end in the chains of 1.21.5 to 1.21.11 clients (End-to-end matrix); schema-checked (#24): a 26.1 capture translates with 42,880 of 42,880 play packets valid | not needed |
+| s775_776 | 26.1 to 26.2 | verified end to end in the chains of 1.21.5 to 26.1 clients (End-to-end matrix); schema-checked: a 26.2 capture translates with 49,457 of 49,468 play packets valid (the other 11 fail minecraft-data 26.1 in vanilla 26.1 bytes too) | not needed |
+| s776_777 | 26.2 to 26.3 | verified end to end in the chains of 1.21.5 to 26.1 clients (End-to-end matrix), after folding the client's move after a teleport accept into the accept; schema-checked: a 26.3 capture translates with all 47,722 play packets valid in 26.2 (down only) | not needed |
+| s777_778 | 26.3 to 26.4 | verified end to end in the chains of 1.21.5 to 26.1 clients (End-to-end matrix); schema-checked: a 26.4 capture translates with 42,625 of 42,625 play packets valid | not written |
+| s778_779 | 26.4 to 26.4.1 | verified end to end in the chains of 1.21.5 to 26.1 clients (End-to-end matrix); schema-checked (#26): play serverbound 336 of 336 valid; Calcite's own bot, patched to 778, joins Calcite 26.4.1 through the plugin | schema-checked (#26): play serverbound 341 of 341 valid |
 
 ## End-to-end matrix
 
@@ -140,13 +140,26 @@ server moving the view and the ground under the bot loaded at the end; 20 s idle
 keep-alive answered; leaving, which Calcite logs as `lost connection:
 Disconnected`. Throughout: no packet the bot fails to parse, no engine problem in the proxy's log,
 and every packet between the proxy and Calcite parsing as 26.4.1's, both ways (about 940
-serverbound and 1,100 to 1,550 clientbound per run, of about 46 clientbound and 18 serverbound play
+serverbound and 800 to 1,550 clientbound per run, of about 46 clientbound and 18 serverbound play
 packet types).
 
 | Client | Protocol | Chain | Status | Client library |
 |---|---|---|---|---|
 | 26.1 (26.1.2) | 775 | `s775_776` to `s778_779` | verified end to end: the whole session above | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
 | 1.21.11 | 774 | `s774_775` to `s778_779` | verified end to end: the whole session above | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
+| 1.21.10 | 773 | `s773_774` to `s778_779` | verified end to end: the whole session above, with no change to any step | mineflayer 4.39.1 as 1.21.10 (minecraft-data's 1.21.9 data, which 1.21.10 shares), minecraft-protocol 1.68.0 |
+| 1.21.8 | 772 | `s772_773` to `s778_779` | verified end to end: the whole session above, with no change to any step | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
+| 1.21.6 | 771 | `s771_772` to `s778_779` | verified end to end: the whole session above, with no change to any step | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
+| 1.21.5 | 770 | `s770_771` to `s778_779` | verified end to end: the whole session above, with no change to any step | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
+
+The 1.21.5 to 1.21.10 rows passed on their first run, with the steps as merged. What their steps
+handle but the session never caused, so is not verified: the code of conduct (`s772_773` accepts
+it for the client; Calcite sends none), debug subscriptions, the two configuration packets
+minecraft-data lists as serverbound up to 1.21.5 (`custom_report_details`, `server_links`;
+Calcite sends neither), and item hashes in window clicks for items with converted components
+(the click moves plain dirt, whose hash can't differ, and the server re-sends nothing after it).
+Calcite logs `Mismatch in destroy block pos` once per run for every client, 1.21.11 and 26.1 too:
+mineflayer in creative sends a finished dig after the start that already broke the block.
 
 Not covered by the session, so not verified for any client: mobs that fight, combat, damage and
 death, other container types (furnaces, crafting, villagers), dimension changes, respawn, signs,
