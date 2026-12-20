@@ -294,8 +294,10 @@ packet came last before a kick, or what the bot sent twice.
 
 **Parse errors.** minecraft-protocol only prints trailing bytes and partial reads to the console,
 so the bot wraps its parser and records every one: kind, state, packet ID and name, size, bytes
-read. Errors thrown while mineflayer handles a packet (a chunk it can't decode, say) are recorded
-too, with the packet name. Any of either fails the stage it happened in and the run. The JSON
+read. Errors thrown while mineflayer handles a packet are recorded too, with the packet name, and
+so are the errors mineflayer catches itself and reports as bot errors (a chunk it can't decode,
+an update for a scoreboard objective it doesn't know); the socket's own errors are not. Any of
+either fails the stage it happened in and the run. The JSON
 report has `client`, `server`, `stages` (each with `ok`, `ms`, `error`, `detail`),
 `parseErrors`, `handlerErrors`, `kicked` and `ended`. Exit status 0 only if everything passed.
 

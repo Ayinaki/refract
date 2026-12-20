@@ -159,8 +159,19 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
       return true
     }
   }
-  client.on('error', (e) => log(`client error: ${e.message}`))
-  bot.on('error', (e) => log(`bot error: ${e.message}`))
+  // mineflayer forwards the client's own errors (the socket's) as bot errors too; the others are
+  // its plugins failing on what a packet held, such as a chunk it can't decode, and count as
+  // handler errors.
+  // mineflayer handles a packet as it arrives, so the last packet named is the one it failed on.
+  let lastPacket = null
+  client.prependListener('packet', (_data, meta) => { lastPacket = meta?.name ?? null })
+  const clientErrors = new WeakSet()
+  client.prependListener('error', (e) => { if (e && typeof e === 'object') clientErrors.add(e); log(`client error: ${e.message}`) })
+  bot.on('error', (e) => {
+    if (e && typeof e === 'object' && clientErrors.has(e)) return
+    report.handlerErrors.push({ event: 'bot error', packet: lastPacket, error: e?.message ?? String(e) })
+    log(`bot error${lastPacket ? ` handling ${lastPacket}` : ''}: ${e?.message ?? e}`)
+  })
   bot.on('kicked', (reason) => { report.kicked = typeof reason === 'string' ? reason : JSON.stringify(reason) })
   bot.on('end', (reason) => { report.ended = String(reason) })
   // Listened for from the start: the server's first health update can come before the login
