@@ -44,12 +44,11 @@ breaks. Then review, performance work and the first release.
 At most four tasks run at a time. When one finishes, its result is checked and the next task in
 this list starts. A task waits if what it depends on has not merged.
 
-Running now: step `s578_735`. Nothing else is started: new work waits for Calcite's answer to
-the question in `upstream/PROPOSAL.md`, part 1 (how a translator keeps state for a connection),
-which decides how the plugin moves to Calcite's plugin API 1.3. The first pull request to
-Calcite is open ([ellipog/calcite#1296](https://github.com/ellipog/calcite/pull/1296)). The chain
-is whole from 26.4.1 down to 1.16, and every client version from 1.16 up passes the end-to-end
-session.
+Running now: nothing. New work waits for Calcite's answer to the question in
+`upstream/PROPOSAL.md`, part 1 (how a translator keeps state for a connection), which decides
+how the plugin moves to Calcite's plugin API 1.3. The first pull request to Calcite is open
+([ellipog/calcite#1296](https://github.com/ellipog/calcite/pull/1296)). The chain is whole from
+26.4.1 down to 1.15.2, and every client version from 1.15.2 up passes the end-to-end session.
 
 Next, in this order:
 
@@ -189,6 +188,7 @@ packet types).
 | 1.16.2 | 751 | `s751_753` to `s778_779` | verified end to end: the whole session above; the client sees the lowest 256 blocks of a dimension, Calcite's Y -64 to 191 shown as 0 to 255 (`docs/steps/notes/s754_755.md`) | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
 | 1.16.1 | 736 | `s736_751` to `s778_779` | verified end to end: the whole session above; the client sees the lowest 256 blocks of a dimension, Calcite's Y -64 to 191 shown as 0 to 255 (`docs/steps/notes/s754_755.md`) | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
 | 1.16 | 735 | `s735_736` to `s778_779` | verified end to end: the whole session above; the client sees the lowest 256 blocks of a dimension, Calcite's Y -64 to 191 shown as 0 to 255 (`docs/steps/notes/s754_755.md`) | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
+| 1.15.2 | 578 | `s578_735` to `s778_779` | verified end to end: the whole session above; the same 256 blocks as the 1.16 clients; piglins, hoglins and striders show as stand-ins (`docs/steps/notes/s578_735.md`) | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
 
 The 1.21.5 to 1.21.10 rows passed on their first run, with the steps as merged, and again once the
 session took in the sign, tab list, damage, death and dimension stages. What their steps
