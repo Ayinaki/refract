@@ -172,6 +172,18 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
     report.handlerErrors.push({ event: 'bot error', packet: lastPacket, error: e?.message ?? String(e) })
     log(`bot error${lastPacket ? ` handling ${lastPacket}` : ''}: ${e?.message ?? e}`)
   })
+  // Before 1.19.3 `player_info` carries one action, and mineflayer's handler for that form waits
+  // for `update_gamemode` while minecraft-data names it `update_game_mode`, so a game mode change
+  // never reaches the tab list (mineflayer 4.39.1, `handlePlayerInfoLegacy`). Do its part here.
+  client.on('player_info', (packet) => {
+    if (packet.action !== 'update_game_mode') return
+    for (const item of packet.data) {
+      const player = bot._playerFromUUID(item.uuid)
+      if (!player) continue
+      player.gamemode = item.gamemode
+      bot.emit('playerUpdated', player)
+    }
+  })
   bot.on('kicked', (reason) => { report.kicked = typeof reason === 'string' ? reason : JSON.stringify(reason) })
   bot.on('end', (reason) => { report.ended = String(reason) })
   // Listened for from the start: the server's first health update can come before the login

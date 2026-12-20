@@ -1,0 +1,612 @@
+/// Step s758_759 tested through the engine: its table, and its handlers on bytes in the form the
+/// 1.19 server sends them and the 1.18.2 client expects (`docs/steps/notes/s758_759.md`).
+module steps.s758_759.entry_test
+
+import gen.packets.{packet_names}
+import nbt.tag.{Form, write}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import std.nbt.{Tag}
+import step.{Step, expect_complete}
+import steps.s758_759.entry.{step}
+import wire.{MAX_STRING, Writer, from_hex, to_hex}
+
+@test
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
+}
+
+fn only_this_step(lo: i32, hi: i32) -> Step? {
+    if lo == 758 and hi == 759 {
+        return some(step())
+    }
+    return none
+}
+
+fn translator(state: State) -> Translator {
+    var atlas = Atlas.new([758, 759], packet_names, only_this_step)
+    var t = match Translator.new(mut atlas, 758, 759, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(state)
+    return t
+}
+
+fn id_of(protocol: i32, state: State, bound: Bound, name: str) -> i32 {
+    for (i, n) in packet_names(protocol, state, bound).enumerate() {
+        if n == name {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no {name}")
+}
+
+// Sends the server's packet `name` and returns what the client gets, as "id:hex" per packet.
+fn down(t: mut Translator, name: str, body: own Writer) -> List<String> {
+    let hex = to_hex(body.into_bytes())
+    var out = Output.new()
+    match t.clientbound(id_of(759, State.Play, Bound.Clientbound, name), from_hex(hex.copy()), mut out) {
+        Routed.Forward(id) => return ["{id}:{hex}"],
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var sent = List<String>()
+    for p in out.to_client {
+        sent.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return sent
+}
+
+// Sends the client's packet `name`; returns what the server gets.
+fn up(t: mut Translator, name: str, body: own Writer) -> List<String> {
+    let hex = to_hex(body.into_bytes())
+    var out = Output.new()
+    match t.serverbound(id_of(758, State.Play, Bound.Serverbound, name), from_hex(hex.copy()), mut out) {
+        Routed.Forward(id) => return ["{id}:{hex}"],
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var sent = List<String>()
+    for p in out.to_server {
+        sent.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return sent
+}
+
+// The client's packet `name` with `body`, as `down` gives it.
+fn cb(name: str, body: own Writer) -> String {
+    return "{id_of(758, State.Play, Bound.Clientbound, name)}:{to_hex(body.into_bytes())}"
+}
+
+// The server's packet `name` with `body`, as `up` gives it.
+fn sb(name: str, body: own Writer) -> String {
+    return "{id_of(759, State.Play, Bound.Serverbound, name)}:{to_hex(body.into_bytes())}"
+}
+
+fn s(text: str) -> String {
+    return String(text)
+}
+
+fn compound(pairs: own List<(String, Tag)>) -> Tag {
+    var m = LinkedMap<String, Tag>()
+    for (k, v) in pairs {
+        m.insert(k.copy(), v.copy())
+    }
+    return Tag.Compound(m)
+}
+
+fn entry(name: str, id: i32, element: own Tag) -> Tag {
+    return compound([(s("name"), Tag.String(s(name))), (s("id"), Tag.Int(id)), (s("element"), element)])
+}
+
+fn registry(name: str, entries: own List<Tag>) -> Tag {
+    return compound([(s("type"), Tag.String(s(name))), (s("value"), Tag.List(entries))])
+}
+
+fn nbt(w: mut Writer, tag: own Tag) {
+    write(mut w, Form.Named, some(tag))
+}
+
+fn overworld(new_fields: bool) -> Tag {
+    if new_fields {
+        return compound([(s("height"), Tag.Int(384)), (s("monster_spawn_light_level"), Tag.Int(7)), (s("min_y"), Tag.Int(-64))])
+    }
+    return compound([(s("height"), Tag.Int(384)), (s("min_y"), Tag.Int(-64))])
+}
+
+fn decoration(key: str, parameters: own List<Tag>, style: own Tag) -> Tag {
+    return compound([(s("translation_key"), Tag.String(s(key))), (s("parameters"), Tag.List(parameters)), (s("style"), style)])
+}
+
+// A 1.19 codec: chat types chat (0), system (1), game_info (2), msg_command (4); the overworld;
+// plains.
+fn codec_119() -> Tag {
+    let text = compound([(s("chat"), compound([(s("decoration"), decoration("chat.type.text", [Tag.String(s("sender")), Tag.String(s("content"))], compound([])))]))])
+    let system = compound([(s("chat"), compound([]))])
+    let info = compound([(s("overlay"), compound([]))])
+    let msg = compound([(s("chat"), compound([(s("decoration"), decoration("commands.message.display.incoming", [Tag.String(s("sender")), Tag.String(s("content"))], compound([(s("color"), Tag.String(s("gray"))), (s("italic"), Tag.Byte(1))])))]))])
+    let plains = compound([(s("temperature"), Tag.Float(0.8))])
+    return compound([(s("minecraft:chat_type"), registry("minecraft:chat_type", [entry("minecraft:chat", 0, text), entry("minecraft:system", 1, system), entry("minecraft:game_info", 2, info), entry("minecraft:msg_command", 4, msg)])), (s("minecraft:dimension_type"), registry("minecraft:dimension_type", [entry("minecraft:overworld", 0, overworld(true))])), (s("minecraft:worldgen/biome"), registry("minecraft:worldgen/biome", [entry("minecraft:plains", 1, plains)]))])
+}
+
+fn codec_1182() -> Tag {
+    let plains = compound([(s("temperature"), Tag.Float(0.8)), (s("category"), Tag.String(s("plains")))])
+    return compound([(s("minecraft:dimension_type"), registry("minecraft:dimension_type", [entry("minecraft:overworld", 0, overworld(false))])), (s("minecraft:worldgen/biome"), registry("minecraft:worldgen/biome", [entry("minecraft:plains", 1, plains)]))])
+}
+
+// Entity 7, not hardcore, survival, no previous mode, one world.
+fn login_head(w: mut Writer) {
+    w.raw(from_hex("000000070000ff"))
+    w.varint(1)
+    w.string(s("minecraft:overworld"), MAX_STRING)
+}
+
+// World name, seed, 20 players, view 10, simulation 8, four flags.
+fn login_tail(w: mut Writer) {
+    w.string(s("minecraft:overworld"), MAX_STRING)
+    w.raw(from_hex("0102030405060708"))
+    w.varint(20)
+    w.varint(10)
+    w.varint(8)
+    w.raw(from_hex("00010000"))
+}
+
+// Logs in with `codec_119` and checks what the client gets.
+fn logged_in() -> Translator {
+    var t = translator(State.Play)
+    var w = Writer.new()
+    login_head(mut w)
+    nbt(mut w, codec_119())
+    w.string(s("minecraft:overworld"), MAX_STRING)
+    login_tail(mut w)
+    // A death place: the overworld at 0 0 0.
+    w.present(true)
+    w.string(s("minecraft:overworld"), MAX_STRING)
+    w.i64(0i64)
+    var want = Writer.new()
+    login_head(mut want)
+    nbt(mut want, codec_1182())
+    nbt(mut want, overworld(false))
+    login_tail(mut want)
+    let got = down(mut t, "login", w)
+    assert(got == [cb("login", want)], "{got}")
+    return t
+}
+
+const UUID: str = "11111111111111111111111111111111"
+const NIL: str = "00000000000000000000000000000000"
+
+@test
+fn login_gets_its_dimension_type_and_loses_the_chat_types() {
+    _ = logged_in()
+}
+
+@test
+fn respawn_gets_the_dimension_type_of_the_login() {
+    var t = logged_in()
+    var w = Writer.new()
+    w.string(s("minecraft:overworld"), MAX_STRING)
+    w.string(s("minecraft:overworld"), MAX_STRING)
+    // Seed, game modes, debug, flat, keep metadata; no death place.
+    w.raw(from_hex("010203040506070801ff000001"))
+    w.present(false)
+    var want = Writer.new()
+    nbt(mut want, overworld(false))
+    want.string(s("minecraft:overworld"), MAX_STRING)
+    want.raw(from_hex("010203040506070801ff000001"))
+    let got = down(mut t, "respawn", w)
+    assert(got == [cb("respawn", want)], "{got}")
+}
+
+fn chat(text: str, position: u8, sender: str) -> Writer {
+    var w = Writer.new()
+    w.string(s(text), 262144)
+    w.u8(position)
+    w.raw(from_hex(sender))
+    return w
+}
+
+fn player_chat(kind: i32, unsigned: bool) -> Writer {
+    var w = Writer.new()
+    w.string(s("\"signed\""), 262144)
+    w.present(unsigned)
+    if unsigned {
+        w.string(s("\"unsigned\""), 262144)
+    }
+    w.varint(kind)
+    w.raw(from_hex(UUID))
+    w.string(s("\{\"text\":\"Alex\"\}"), 262144)
+    w.present(false)
+    // Timestamp 5000, salt, a signature of 2 bytes.
+    w.i64(5000i64)
+    w.i64(9i64)
+    w.varint(2)
+    w.raw(from_hex("abcd"))
+    return w
+}
+
+@test
+fn player_chat_is_chat_decorated_as_its_type() {
+    var t = logged_in()
+    let got = down(mut t, "player_chat", player_chat(0, false))
+    assert(got == [cb("chat", chat("\{\"translate\":\"chat.type.text\",\"with\":[\{\"text\":\"Alex\"\},\"signed\"]\}", 0u8, UUID))], "{got}")
+    // The unsigned content where there is one; a styled type.
+    let msg = down(mut t, "player_chat", player_chat(4, true))
+    assert(msg == [cb("chat", chat("\{\"translate\":\"commands.message.display.incoming\",\"with\":[\{\"text\":\"Alex\"\},\"unsigned\"],\"color\":\"gray\",\"italic\":true\}", 0u8, UUID))], "{msg}")
+}
+
+@test
+fn system_chat_goes_where_its_type_shows_it() {
+    var t = logged_in()
+    var w = Writer.new()
+    w.string(s("\"hi\""), 262144)
+    w.varint(1)
+    let system = down(mut t, "system_chat", w)
+    assert(system == [cb("chat", chat("\"hi\"", 1u8, NIL))], "{system}")
+    var o = Writer.new()
+    o.string(s("\"bar\""), 262144)
+    o.varint(2)
+    let overlay = down(mut t, "system_chat", o)
+    assert(overlay == [cb("chat", chat("\"bar\"", 2u8, NIL))], "{overlay}")
+}
+
+@test
+fn chat_from_the_client_is_unsigned_and_in_order() {
+    var t = logged_in()
+    var w = Writer.new()
+    w.string(s("hello"), 256)
+    var want = Writer.new()
+    want.string(s("hello"), 256)
+    want.i64(1i64)
+    want.i64(0i64)
+    want.varint(0)
+    want.bool(false)
+    let got = up(mut t, "chat", w)
+    assert(got == [sb("chat_message", want)], "{got}")
+    // After the server's message of 5000, a command: no slash, no argument signatures.
+    _ = down(mut t, "player_chat", player_chat(0, false))
+    var c = Writer.new()
+    c.string(s("/msg Alex hi"), 256)
+    var wanted = Writer.new()
+    wanted.string(s("msg Alex hi"), 256)
+    wanted.i64(5001i64)
+    wanted.i64(0i64)
+    wanted.varint(0)
+    wanted.bool(false)
+    let command = up(mut t, "chat", c)
+    assert(command == [sb("chat_command", wanted)], "{command}")
+}
+
+@test
+fn chat_preview_and_server_data_go() {
+    var t = logged_in()
+    var w = Writer.new()
+    w.present(false)
+    w.present(false)
+    w.bool(true)
+    assert(down(mut t, "server_data", w).len() == 0usize)
+    var p = Writer.new()
+    p.bool(true)
+    assert(down(mut t, "should_display_chat_preview", p).len() == 0usize)
+}
+
+@test
+fn player_info_loses_the_profile_key() {
+    var t = logged_in()
+    var w = Writer.new()
+    w.varint(0)
+    w.varint(1)
+    w.raw(from_hex(UUID))
+    w.string(s("Alex"), 16)
+    // No properties, survival, ping 5, no display name.
+    w.raw(from_hex("00000500"))
+    var want = Writer.new()
+    want.raw(w.copy().into_bytes())
+    // A key: expiry, key, signature.
+    w.present(true)
+    w.i64(1i64)
+    w.varint(1)
+    w.u8(1u8)
+    w.varint(1)
+    w.u8(2u8)
+    let got = down(mut t, "player_info", w)
+    assert(got == [cb("player_info", want)], "{got}")
+}
+
+fn spawn(id: i32, kind: i32, x: f64, data: i32) -> Writer {
+    var w = Writer.new()
+    w.varint(id)
+    w.raw(from_hex(UUID))
+    w.varint(kind)
+    w.f64(x)
+    w.f64(64.0)
+    w.f64(3.0)
+    // Pitch 1, yaw 2, head yaw 3.
+    w.raw(from_hex("010203"))
+    w.varint(data)
+    w.raw(from_hex("000100020003"))
+    return w
+}
+
+@test
+fn mobs_spawn_as_mobs_and_the_rest_as_objects() {
+    var t = logged_in()
+    // A zombie: 112 in 1.19, 107 in 1.18.2; yaw before pitch, then the head yaw, no data.
+    var zombie = Writer.new()
+    zombie.varint(5)
+    zombie.raw(from_hex(UUID))
+    zombie.varint(107)
+    zombie.f64(1.5)
+    zombie.f64(64.0)
+    zombie.f64(3.0)
+    zombie.raw(from_hex("020103000100020003"))
+    let got = down(mut t, "spawn_entity", spawn(5, 112, 1.5, 0))
+    assert(got == [cb("spawn_entity_living", zombie)], "{got}")
+    // A falling sand block: 29 and 27; its state 107 is 66; the data an int.
+    var sand = Writer.new()
+    sand.varint(6)
+    sand.raw(from_hex(UUID))
+    sand.varint(27)
+    sand.f64(1.5)
+    sand.f64(64.0)
+    sand.f64(3.0)
+    sand.raw(from_hex("0102"))
+    sand.i32(66)
+    sand.raw(from_hex("000100020003"))
+    let falling = down(mut t, "spawn_entity", spawn(6, 29, 1.5, 107))
+    assert(falling == [cb("spawn_entity", sand)], "{falling}")
+}
+
+fn metadata(entity: i32, entries: str) -> Writer {
+    var w = Writer.new()
+    w.varint(entity)
+    w.raw(from_hex(entries))
+    w.u8(0xFFu8)
+    return w
+}
+
+@test
+fn a_painting_waits_for_its_variant() {
+    var t = logged_in()
+    // At 1.5 64 3 facing west (4), variant earth (25): spawned as match (14), facing west (1).
+    let held = down(mut t, "spawn_entity", spawn(8, 63, 1.5, 4))
+    assert(held.len() == 0usize, "{held}")
+    // Flags byte 0, then the variant (serializer 22).
+    let got = down(mut t, "entity_metadata", metadata(8, "0000 00 0816 19"))
+    var painting = Writer.new()
+    painting.varint(8)
+    painting.raw(from_hex(UUID))
+    painting.varint(14)
+    painting.i64((1i64 << 38) | (3i64 << 12) | 64i64)
+    painting.u8(1u8)
+    assert(got == [cb("spawn_entity_painting", painting), cb("entity_metadata", metadata(8, "000000"))], "{got}")
+    // Only once.
+    let later = down(mut t, "entity_metadata", metadata(8, "000000"))
+    assert(later == [cb("entity_metadata", metadata(8, "000000"))], "{later}")
+}
+
+@test
+fn metadata_loses_what_1_18_2_does_not_have() {
+    var t = logged_in()
+    // A cat's variant (serializer 19) is an int (1).
+    let cat = down(mut t, "entity_metadata", metadata(9, "1313 03"))
+    assert(cat == [cb("entity_metadata", metadata(9, "1301 03"))], "{cat}")
+    // A goat's horns (18, 19) go; its screaming (17) stays.
+    _ = down(mut t, "spawn_entity", spawn(10, 37, 0.0, 0))
+    let goat = down(mut t, "entity_metadata", metadata(10, "1107 01 1207 01 1307 00"))
+    assert(goat == [cb("entity_metadata", metadata(10, "1107 01"))], "{goat}")
+    // A frog, a squid in 1.18.2: its variant (17, serializer 20) and tongue target go.
+    _ = down(mut t, "spawn_entity", spawn(11, 32, 0.0, 0))
+    let frog = down(mut t, "entity_metadata", metadata(11, "0000 00 1114 01 1211 00"))
+    assert(frog == [cb("entity_metadata", metadata(11, "000000"))], "{frog}")
+    // Forgotten when removed: entry 18 of a new entity 10 stays.
+    var gone = Writer.new()
+    gone.varint(1)
+    gone.varint(10)
+    _ = down(mut t, "entity_destroy", gone)
+    let other = down(mut t, "entity_metadata", metadata(10, "1207 01"))
+    assert(other == [cb("entity_metadata", metadata(10, "1207 01"))], "{other}")
+}
+
+@test
+fn sounds_lose_their_seed() {
+    var t = logged_in()
+    // entity.generic.explode: 430 in 1.19, 402 in 1.18.2.
+    var w = Writer.new()
+    w.varint(430)
+    w.varint(0)
+    w.raw(from_hex("00000001000000020000000300000000000000000000000000000000"))
+    var want = Writer.new()
+    want.varint(402)
+    want.varint(0)
+    want.raw(from_hex("0000000100000002000000030000000000000000"))
+    let got = down(mut t, "sound_effect", w)
+    assert(got == [cb("sound_effect", want)], "{got}")
+    var named = Writer.new()
+    named.string(s("a"), MAX_STRING)
+    named.varint(0)
+    named.raw(from_hex("00000001000000020000000300000000000000000000000000000000"))
+    var named_want = Writer.new()
+    named_want.string(s("a"), MAX_STRING)
+    named_want.varint(0)
+    named_want.raw(from_hex("0000000100000002000000030000000000000000"))
+    let custom = down(mut t, "named_sound_effect", named)
+    assert(custom == [cb("named_sound_effect", named_want)], "{custom}")
+}
+
+@test
+fn effects_are_mapped_and_lose_their_factor_data() {
+    var t = logged_in()
+    // Speed (1), amplifier 0, 200 ticks, flags; darkness's factor data.
+    var w = Writer.new()
+    w.varint(3)
+    w.varint(1)
+    w.u8(0u8)
+    w.varint(200)
+    w.u8(2u8)
+    var want = Writer.new()
+    want.raw(w.copy().into_bytes())
+    w.present(true)
+    nbt(mut w, compound([(s("padding_duration"), Tag.Int(22))]))
+    let got = down(mut t, "entity_effect", w)
+    assert(got == [cb("entity_effect", want)], "{got}")
+}
+
+@test
+fn particle_types_are_ints_in_1_18_2() {
+    var t = logged_in()
+    // flame: 28 in 1.19, 27 in 1.18.2.
+    var w = Writer.new()
+    w.varint(28)
+    w.bool(false)
+    w.f64(1.0)
+    w.f64(2.0)
+    w.f64(3.0)
+    w.raw(from_hex("0000000000000000000000000000000000000005"))
+    var want = Writer.new()
+    want.i32(27)
+    want.bool(false)
+    want.f64(1.0)
+    want.f64(2.0)
+    want.f64(3.0)
+    want.raw(from_hex("0000000000000000000000000000000000000005"))
+    let got = down(mut t, "world_particles", w)
+    assert(got == [cb("world_particles", want)], "{got}")
+}
+
+@test
+fn trade_lists_get_their_count_byte_and_second_input_flag() {
+    var t = logged_in()
+    // One offer: an emerald (723, 687 in 1.18.2), a diamond (722, 686), no second input.
+    var w = Writer.new()
+    w.varint(1)
+    w.varint(1)
+    w.raw(from_hex("01"))
+    w.varint(723)
+    w.raw(from_hex("0100"))
+    w.raw(from_hex("01"))
+    w.varint(722)
+    w.raw(from_hex("0100"))
+    w.raw(from_hex("00"))
+    let rest = "00000000010000000c000000020000000000000000000000000001000101"
+    w.raw(from_hex(s(rest)))
+    var want = Writer.new()
+    want.varint(1)
+    want.u8(1u8)
+    want.raw(from_hex("01"))
+    want.varint(687)
+    want.raw(from_hex("0100"))
+    want.raw(from_hex("01"))
+    want.varint(686)
+    want.raw(from_hex("0100"))
+    want.raw(from_hex("00"))
+    want.raw(from_hex(s(rest)))
+    let got = down(mut t, "trade_list", w)
+    assert(got == [cb("trade_list", want)], "{got}")
+}
+
+@test
+fn tags_keep_1_18_2s_registries() {
+    var t = logged_in()
+    var w = Writer.new()
+    w.varint(3)
+    // game_event: one tag of block_activate (0) and teleport (43).
+    w.string(s("minecraft:game_event"), MAX_STRING)
+    w.varint(1)
+    w.string(s("minecraft:vibrations"), MAX_STRING)
+    w.varint(2)
+    w.varint(0)
+    w.varint(43)
+    // cat_variant, which 1.18.2 doesn't sync.
+    w.string(s("minecraft:cat_variant"), MAX_STRING)
+    w.varint(1)
+    w.string(s("minecraft:full_moon_spawns"), MAX_STRING)
+    w.varint(1)
+    w.varint(0)
+    // item: stone (1) and mangrove_log (110, a stand-in in 1.18.2).
+    w.string(s("minecraft:item"), MAX_STRING)
+    w.varint(1)
+    w.string(s("minecraft:logs"), MAX_STRING)
+    w.varint(2)
+    w.varint(1)
+    w.varint(110)
+    var want = Writer.new()
+    want.varint(2)
+    want.string(s("minecraft:game_event"), MAX_STRING)
+    want.varint(1)
+    want.string(s("minecraft:vibrations"), MAX_STRING)
+    want.varint(1)
+    want.varint(7)
+    want.string(s("minecraft:item"), MAX_STRING)
+    want.varint(1)
+    want.string(s("minecraft:logs"), MAX_STRING)
+    want.varint(1)
+    want.varint(1)
+    let got = down(mut t, "tags", w)
+    assert(got == [cb("tags", want)], "{got}")
+}
+
+@test
+fn block_actions_get_a_sequence() {
+    var t = logged_in()
+    var dig = Writer.new()
+    dig.raw(from_hex("00000000000000000001"))
+    var dig_want = Writer.new()
+    dig_want.raw(from_hex("0000000000000000000101"))
+    let first = up(mut t, "block_dig", dig)
+    assert(first == [sb("block_dig", dig_want)], "{first}")
+    var item = Writer.new()
+    item.varint(0)
+    var item_want = Writer.new()
+    item_want.raw(from_hex("0002"))
+    let second = up(mut t, "use_item", item)
+    assert(second == [sb("use_item", item_want)], "{second}")
+}
+
+@test
+fn beacon_effects_become_optional() {
+    var t = logged_in()
+    var w = Writer.new()
+    w.varint(1)
+    w.varint(-1)
+    var want = Writer.new()
+    want.raw(from_hex("010100"))
+    let got = up(mut t, "set_beacon_effect", w)
+    assert(got == [sb("set_beacon_effect", want)], "{got}")
+}
+
+@test
+fn enchanting_clues_are_mapped() {
+    var t = logged_in()
+    var open = Writer.new()
+    open.varint(3)
+    open.varint(12)
+    open.string(s("\"Enchant\""), 262144)
+    _ = down(mut t, "open_window", open)
+    // Clue 4: an enchantment after swift_sneak (12, new in 1.19): 13 is 12 in 1.18.2.
+    var w = Writer.new()
+    w.raw(from_hex("03 0004 000d".replace(" ", "")))
+    var want = Writer.new()
+    want.raw(from_hex("03 0004 000c".replace(" ", "")))
+    let got = down(mut t, "craft_progress_bar", w)
+    assert(got == [cb("craft_progress_bar", want)], "{got}")
+    // swift_sneak itself (a treasure enchantment, never a clue) is what the mapping data gives:
+    // depth_strider (8). No clue (-1) stays as it is.
+    var sneak = Writer.new()
+    sneak.raw(from_hex("03 0005 000c".replace(" ", "")))
+    var none_want = Writer.new()
+    none_want.raw(from_hex("03 0005 0008".replace(" ", "")))
+    let gone = down(mut t, "craft_progress_bar", sneak)
+    assert(gone == [cb("craft_progress_bar", none_want)], "{gone}")
+    var unset = Writer.new()
+    unset.raw(from_hex("03 0006 ffff".replace(" ", "")))
+    var unset_want = Writer.new()
+    unset_want.raw(from_hex("03 0006 ffff".replace(" ", "")))
+    let kept = down(mut t, "craft_progress_bar", unset)
+    assert(kept == [cb("craft_progress_bar", unset_want)], "{kept}")
+}

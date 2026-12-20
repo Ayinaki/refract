@@ -1,0 +1,80 @@
+/// Serverbound play handlers of step s758_759, going down: what a 1.18.2 (758) client sends, in
+/// the form a 1.19 (759) server reads. Chat is in `chat`.
+module steps.s758_759.serverbound
+
+import step.{Ctx, Handler}
+import steps.s758_759.store.{Store}
+import types.v119
+
+const MAX_LIST: usize = 128
+
+/// `block_dig` (vanilla `player_action`), `block_place` (`use_item_on`) and `use_item`: 1.19
+/// added a sequence number at the end, which the server acknowledges (`block_changed_ack`,
+/// which this step drops: the 1.18.2 client has no such thing) and up to which it holds back
+/// nothing (`ServerGamePacketListenerImpl.ackBlockChangesUpTo`, 1.19 jar). Each gets the next
+/// number of the connection.
+pub struct Sequenced {}
+
+impl Handler<Store> for Sequenced {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.r.copy_rest_to(mut ctx.w)
+        ctx.w.varint(ctx.store.next_sequence())
+    }
+}
+
+/// `set_beacon_effect` (vanilla `set_beacon`): 1.18.2 sends each effect as its ID, -1 for none
+/// (`MobEffect.getId` of a null effect); 1.19 as an optional ID (`writeOptional`).
+pub struct SetBeaconEffect {}
+
+impl Handler<Store> for SetBeaconEffect {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        for _ in 0..2 {
+            let id = try ctx.r.varint()
+            ctx.w.present(id >= 0)
+            if id >= 0 {
+                ctx.w.varint(try ctx.store.up.effect(id))
+            }
+        }
+    }
+}
+
+/// `set_creative_slot` (vanilla `set_creative_mode_slot`): slot, stack.
+pub struct SetCreativeModeSlot {}
+
+impl Handler<Store> for SetCreativeModeSlot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        try v119.slot(ctx.store.up, mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `window_click` (vanilla `container_click`): the changed slots' stacks and the carried one.
+pub struct ContainerClick {}
+
+impl Handler<Store> for ContainerClick {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 1usize)
+        ctx.w.varint(try ctx.r.varint())
+        // Slot, button.
+        try ctx.r.copy_to(mut ctx.w, 3usize)
+        ctx.w.varint(try ctx.r.varint())
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try ctx.r.copy_to(mut ctx.w, 2usize)
+            try v119.slot(ctx.store.up, mut ctx.r, mut ctx.w)
+        }
+        try v119.slot(ctx.store.up, mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `login_start` (vanilla `hello`), for a host that feeds login through the engine: 1.19 added
+/// the player's profile key, which a 1.18.2 client has none of to send.
+pub struct LoginStart {}
+
+impl Handler<Store> for LoginStart {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.string(try ctx.r.string(16), 16)
+        ctx.w.present(false)
+    }
+}

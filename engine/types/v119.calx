@@ -1,7 +1,8 @@
 /// Item stacks, particles, entity metadata and recipes as 1.19 (protocol 759), 1.19.1 and 1.19.2
 /// (760) and 1.19.3 (761) send them, copied from one adjacent protocol to the other with every
-/// registry ID in them mapped. Every function fails for a pair of protocols outside 759 to 761,
-/// so a step can't use it on a form it doesn't know.
+/// registry ID in them mapped. Every function fails for a pair of protocols outside 758 to 761,
+/// so a step can't use it on a form it doesn't know. 1.18.2 (758) is here for the step down from
+/// 1.19 (see "1.18.2" below).
 ///
 /// The forms (1.19, 1.19.2 and 1.19.3 jars):
 ///
@@ -23,11 +24,19 @@
 ///   `CookingBookCategory`, written as a VarInt enum) and the special crafting recipes a body
 ///   holding only it (`SimpleCraftingRecipeSerializer`, where 1.19.2's `SimpleRecipeSerializer`
 ///   wrote nothing).
+///
+/// **1.18.2** (758), against 1.19 (1.18.2 jar): item stacks and recipes are the same. Particles:
+/// 1.19 inserted 6 types, so the seven that carry data in 1.18.2 have other IDs (`DATA_758`);
+/// the vibration's data starts with its origin, a block position, which 1.19 dropped (the
+/// particle starts where it is), and an entity destination is only the entity's ID, without 1.19's
+/// Y offset (`VibrationPath`, `EntityPositionSource`, 1.18.2 jar). Entity metadata: 1.18.2 has the
+/// first 19 serializers of 1.19 (`BYTE` to `POSE`) in the same order; `CAT_VARIANT`,
+/// `FROG_VARIANT`, `OPTIONAL_GLOBAL_POS` and `PAINTING_VARIANT` are new in 1.19.
 module types.v119
 
 import nbt.tag.{Form, copy}
 import types.ids.{Ids}
-import wire.{MAX_STRING, Reader, Writer}
+import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
 
 /// The end of an entity's metadata.
 pub const END: u8 = 0xFF
@@ -39,6 +48,12 @@ pub const MAX_LIST: usize = 1048576
 /// falling_dust, sculk_charge, item, vibration and shriek (registry reports of 1.19, 1.19.2 and
 /// 1.19.3).
 const DATA: [i32; 9] = [2, 3, 14, 15, 25, 30, 39, 40, 92]
+
+/// The particle types that carry data in 1.18.2, by kind in the order of `DATA` (none for
+/// sculk_charge and shriek, which 1.18.2 doesn't have): block, block_marker, dust,
+/// dust_color_transition, falling_dust, item and vibration (registry report and
+/// `ParticleTypes`, 1.18.2 jar).
+const DATA_758: [i32; 9] = [2, 3, 14, 15, 24, -1, 35, 36, -1]
 
 // The kinds of particle data, in the order of `DATA`.
 const BLOCK: usize = 0
@@ -78,7 +93,7 @@ pub const S_OPTIONAL_GLOBAL_POS: i32 = 22
 pub const S_PAINTING_VARIANT: i32 = 23
 
 fn check(ids: Ids) ! Error {
-    let known = (ids.from == 761 and ids.to == 760) or (ids.from == 760 and ids.to == 761) or (ids.from == 760 and ids.to == 759) or (ids.from == 759 and ids.to == 760)
+    let known = (ids.from == 761 and ids.to == 760) or (ids.from == 760 and ids.to == 761) or (ids.from == 760 and ids.to == 759) or (ids.from == 759 and ids.to == 760) or (ids.from == 759 and ids.to == 758) or (ids.from == 758 and ids.to == 759)
     if not known {
         fail "the 1.19 forms are not handled from protocol {ids.from} to {ids.to}"
     }
@@ -107,6 +122,22 @@ fn data_kind(id: i32) -> usize? {
     return none
 }
 
+/// `data_kind` for particle type `id` of `protocol`.
+fn data_kind_in(protocol: i32, id: i32) -> usize? {
+    if protocol > 758 {
+        return data_kind(id)
+    }
+    if id < 0 {
+        return none
+    }
+    for (i, v) in DATA_758.enumerate() {
+        if v == id {
+            return some(i)
+        }
+    }
+    return none
+}
+
 /// Whether particle `id` keeps its data as particle `to`, the type it maps to (see
 /// `types.v120.particle_fits`). The particle types are the same in 759 to 761, so this only
 /// fails on a mapping the data doesn't have.
@@ -119,20 +150,28 @@ pub fn particle_fits(id: i32, to: i32) -> bool {
 /// Copies the data of a particle of type `id` that maps to type `to` (the type was read and
 /// written already, mapped). Fails if the two don't fit (`particle_fits`).
 pub fn particle_data(ids: Ids, id: i32, to: i32, r: mut Reader, w: mut Writer) ! Error {
-    try check(ids)
-    if not particle_fits(id, to) {
-        fail "particle {id} maps to particle {to}, whose data differ"
-    }
-    if data_kind(to) == none {
-        var gone = Writer.new()
-        try data_of(ids, id, mut r, mut gone)
-        return
-    }
-    try data_of(ids, id, mut r, mut w)
+    try particle_data_at(ids, id, to, 0i64, mut r, mut w)
 }
 
-fn data_of(ids: Ids, id: i32, r: mut Reader, w: mut Writer) ! Error {
-    let kind = data_kind(id) else return
+/// `particle_data` for a particle at the block position `origin` (packed as a position is on the
+/// wire), which a vibration going down to 1.18.2 carries as its origin.
+pub fn particle_data_at(ids: Ids, id: i32, to: i32, origin: i64, r: mut Reader, w: mut Writer) ! Error {
+    try check(ids)
+    let kind = data_kind_in(ids.from, id)
+    let into = data_kind_in(ids.to, to)
+    if into != none and into != kind {
+        fail "particle {id} maps to particle {to}, whose data differ"
+    }
+    if into == none {
+        var gone = Writer.new()
+        try data_of(ids, kind, origin, mut r, mut gone)
+        return
+    }
+    try data_of(ids, kind, origin, mut r, mut w)
+}
+
+fn data_of(ids: Ids, of: usize?, origin: i64, r: mut Reader, w: mut Writer) ! Error {
+    let kind = of else return
     match kind {
         BLOCK | BLOCK_MARKER | FALLING_DUST => w.varint(try ids.state(try r.varint())),
         DUST => try r.copy_to(mut w, 16usize),
@@ -143,14 +182,24 @@ fn data_of(ids: Ids, id: i32, r: mut Reader, w: mut Writer) ! Error {
             // `VibrationParticleOption`: the position source's type, its data, then the ticks.
             // A block source is its position; an entity source the entity's ID and a float Y
             // offset (`BlockPositionSource.Type`, `EntityPositionSource.Type`, 1.19 and 1.19.3
-            // jars).
+            // jars). 1.18.2 puts the origin first and has no Y offset (see the module's comment).
+            if ids.from <= 758 {
+                fail "vibration particle data from protocol {ids.from} is not handled"
+            }
+            if ids.to <= 758 {
+                w.i64(origin)
+            }
             let source = try r.string(MAX_STRING)
             w.string(source, MAX_STRING)
             if source == "minecraft:block" {
                 try r.copy_to(mut w, 8usize)
             } else if source == "minecraft:entity" {
                 w.varint(try r.varint())
-                try r.copy_to(mut w, 4usize)
+                if ids.to <= 758 {
+                    try r.skip(4usize)
+                } else {
+                    try r.copy_to(mut w, 4usize)
+                }
             } else {
                 fail "vibration particle with position source {source}"
             }
@@ -178,12 +227,13 @@ pub fn serializer_of(protocol: i32, id: i32) -> i32 {
 }
 
 /// The ID `protocol` gives serializer `serializer` (numbered as 1.19.3 numbers them), or none
-/// if it doesn't have it: 1.19 and 1.19.2 have no `LONG`.
+/// if it doesn't have it: 1.19 and 1.19.2 have no `LONG`, and 1.18.2 nothing from `CAT_VARIANT`
+/// on.
 pub fn serializer_in(protocol: i32, serializer: i32) -> i32? {
     if protocol >= 761 or serializer < S_LONG {
         return some(serializer)
     }
-    if serializer == S_LONG {
+    if serializer == S_LONG or (protocol <= 758 and serializer >= S_CAT_VARIANT) {
         return none
     }
     return some(serializer - 1)
@@ -373,4 +423,41 @@ fn serializers_after_int_move_up_in_1_19_3() {
 fn the_data_particles_are_the_registry_reports() {
     assert(data_kind(2) == some(BLOCK) and data_kind(25) == some(FALLING_DUST) and data_kind(39) == some(ITEM))
     assert(data_kind(92) == some(SHRIEK) and data_kind(1) == none)
+    // 1.18.2: falling_dust 24, item 35, vibration 36 (registry report).
+    assert(data_kind_in(758, 24) == some(FALLING_DUST) and data_kind_in(758, 35) == some(ITEM) and data_kind_in(758, 36) == some(VIBRATION))
+    assert(data_kind_in(758, 25) == none and data_kind_in(758, 30) == none and data_kind_in(759, 30) == some(SCULK_CHARGE))
+}
+
+@test
+fn serializers_of_1_18_2_stop_at_pose() {
+    assert(serializer_in(758, S_POSE) == some(18) and serializer_in(758, S_FLOAT) == some(2))
+    assert(serializer_in(758, S_CAT_VARIANT) == none and serializer_in(758, S_PAINTING_VARIANT) == none and serializer_in(758, S_LONG) == none)
+    assert(serializer_of(758, 18) == S_POSE)
+}
+
+@test
+fn a_vibration_going_to_1_18_2_gets_its_origin_and_loses_the_offset() ! Error {
+    let ids = try Ids.between(759, 758)
+    // vibration is 40 in 1.19 and 36 in 1.18.2: an entity destination (ID 5, offset 1.0f), 20
+    // ticks.
+    var w = Writer.new()
+    w.string(String("minecraft:entity"), MAX_STRING)
+    w.varint(5)
+    w.raw(from_hex("3f800000"))
+    w.varint(20)
+    var r = Reader.new(w.into_bytes())
+    var out = Writer.new()
+    try particle_data_at(ids, 40, 36, 0x0102i64, mut r, mut out)
+    var want = Writer.new()
+    want.i64(0x0102i64)
+    want.string(String("minecraft:entity"), MAX_STRING)
+    want.varint(5)
+    want.varint(20)
+    assert(to_hex(out.into_bytes()) == to_hex(want.into_bytes()) and r.left() == 0usize)
+    // sculk_charge (30, a float) falls back to a particle without data in 1.18.2.
+    var r2 = Reader.new(from_hex("3f800000"))
+    var out2 = Writer.new()
+    let to = try ids.particle(30)
+    try particle_data(ids, 30, to, mut r2, mut out2)
+    assert(r2.left() == 0usize and out2.into_bytes().len() == 0usize)
 }

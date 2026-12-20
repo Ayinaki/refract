@@ -1,0 +1,250 @@
+/// Chat and the player list of step s758_759: a 1.19 (759) server, a 1.18.2 (758) client.
+/// `docs/steps/notes/s758_759.md` ("Chat") has the choice and its cost; in short, 1.18.2 knows
+/// no signed chat, so nothing signed crosses this step, as in s760_761:
+///
+/// - The client gets each message as 1.18.2's one `chat` packet, the text decorated as a 1.19
+///   client decorates it from the codec's chat type (`ChatType.TextDisplay.decorate`,
+///   `ChatDecoration.decorate`, 1.19 jar): a translation of the type's key whose parameters are
+///   the sender's name, the team's name and the content, with the type's style. A player's
+///   message shows its unsigned content where the server sent one (what a 1.19 client shows,
+///   `PlayerChatMessage.serverContent`), and goes in the chat (position 0) with the sender's
+///   UUID, so the client can hide a player it blocks; a system message goes as a system message
+///   (1), and either goes in the overlay above the hot bar (2) where its type shows it there.
+/// - The server gets each message unsigned: no signature, salt 0, no preview. A message that
+///   starts with `/` is a command (1.19's `chat_command`, with no argument signatures), as a 1.19
+///   client sends it. A 1.19 server refuses an unsigned message only where it enforces secure
+///   profiles, and Calcite offline doesn't.
+/// - The timestamp of each message is `Store.next_timestamp`: the engine can't read the clock,
+///   so it counts on from the last message's, or from the last timestamp the server sent if
+///   that is later. A 1.19 server ends the connection on a timestamp older than the previous
+///   one ("out-of-order chat"), and only logs one that has expired.
+/// - The player list loses the profile keys (`crypto`), which 1.18.2 doesn't read. Chat preview
+///   and `server_data` have no 1.18.2 form and go.
+module steps.s758_759.chat
+
+import std.json.{Json, parse}
+import step.{Ctx, Handler}
+import steps.s758_759.store.{ChatKind, Store}
+import wire.{MAX_STRING, Writer}
+
+const MAX_LIST: usize = 1048576
+
+/// The longest JSON text a component may be (`FriendlyByteBuf.writeComponent`).
+const MAX_JSON: i32 = 262144
+
+/// The longest message the client sends (`ServerboundChatPacket`, 1.18.2 and 1.19).
+const MAX_MESSAGE: i32 = 256
+
+/// 1.18.2's chat positions (`ChatType`, 1.18.2 jar).
+const POSITION_CHAT: u8 = 0
+const POSITION_SYSTEM: u8 = 1
+const POSITION_GAME_INFO: u8 = 2
+
+/// `player_info` action 0, `add_player`, the same in both.
+const ADD_PLAYER: i32 = 0
+
+/// A component as JSON: the text parsed, or as a plain string if it doesn't parse.
+fn component(text: String) -> Json {
+    match parse(text.copy()) {
+        ok(tree) => return tree,
+        err(_) => return Json.Str(text.copy()),
+    }
+}
+
+fn empty() -> Json {
+    var m = LinkedMap<String, Json>()
+    m.insert(String("text"), Json.Str(String("")))
+    return Json.Object(m)
+}
+
+/// The text a 1.19 client shows for `content` of chat type `kind` from `sender` of `team` (none
+/// for a system message): the decoration's translation with its parameters and style, or the
+/// content as it is if the type has no decoration.
+pub fn decorate(kind: ChatKind, content: String, sender: String?, team: String?) -> String {
+    let d = kind.decoration else return content.copy()
+    var with = List<Json>()
+    for p in d.parameters {
+        with.push(if p == "sender" {
+            match sender {
+                some(s) => component(s.copy()),
+                none => empty(),
+            }
+        } else if p == "team_name" {
+            match team {
+                some(t) => component(t.copy()),
+                none => empty(),
+            }
+        } else if p == "content" {
+            component(content.copy())
+        } else {
+            empty()
+        })
+    }
+    var out = LinkedMap<String, Json>()
+    out.insert(String("translate"), Json.Str(d.key.copy()))
+    out.insert(String("with"), Json.Array(with))
+    for (k, v) in d.style {
+        out.insert(k.copy(), v.copy())
+    }
+    return "{Json.Object(out)}"
+}
+
+// Sends 1.18.2's `chat`: `text` at `position` from `sender`.
+fn send(ctx: mut Ctx<Store>, text: String, position: u8, sender: List<u8>) {
+    var w = Writer.new()
+    w.string(text, MAX_JSON)
+    w.u8(position)
+    w.raw(sender)
+    ctx.to_client("chat", w)
+}
+
+// Where a message of chat type `id` goes: none if its type shows it nowhere. A type the codec
+// doesn't have shows it as it is in `fallback`.
+fn position_of(kind: ChatKind?, fallback: u8) -> u8? {
+    let k = kind else return some(fallback)
+    if k.chat {
+        return some(fallback)
+    }
+    if k.overlay {
+        return some(POSITION_GAME_INFO)
+    }
+    return none
+}
+
+/// `player_chat`: 1.18.2's `chat` from the sender, decorated.
+pub struct PlayerChat {}
+
+impl Handler<Store> for PlayerChat {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let signed = try ctx.r.string(MAX_JSON)
+        var unsigned: String? = none
+        if try ctx.r.present() {
+            unsigned = some(try ctx.r.string(MAX_JSON))
+        }
+        let id = try ctx.r.varint()
+        let sender = try ctx.r.bytes(16usize)
+        let name = try ctx.r.string(MAX_JSON)
+        var team: String? = none
+        if try ctx.r.present() {
+            team = some(try ctx.r.string(MAX_JSON))
+        }
+        let timestamp = try ctx.r.i64()
+        ctx.store.saw_timestamp(timestamp)
+        // Salt, signature.
+        try ctx.r.skip(8usize)
+        _ = try ctx.r.byte_array(MAX_LIST)
+        let content = unsigned ?? signed
+        var kind: ChatKind? = none
+        if let k = ctx.store.chat.find(id) {
+            kind = some(k.copy())
+        }
+        let position = position_of(kind.copy(), POSITION_CHAT) else return
+        let text = match kind {
+            some(k) => decorate(k, content, some(name), team),
+            none => content,
+        }
+        send(mut ctx, text, position, sender)
+    }
+}
+
+/// `system_chat`: 1.18.2's `chat` from no one (the nil UUID), decorated by its chat type.
+pub struct SystemChat {}
+
+impl Handler<Store> for SystemChat {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let content = try ctx.r.string(MAX_JSON)
+        let id = try ctx.r.varint()
+        var kind: ChatKind? = none
+        if let k = ctx.store.chat.find(id) {
+            kind = some(k.copy())
+        }
+        let position = position_of(kind.copy(), POSITION_SYSTEM) else return
+        let text = match kind {
+            some(k) => decorate(k, content, none, none),
+            none => content,
+        }
+        send(mut ctx, text, position, zeros(16usize))
+    }
+}
+
+fn zeros(n: usize) -> List<u8> {
+    var out = List<u8>()
+    for _ in 0usize..n {
+        out.push(0u8)
+    }
+    return out
+}
+
+/// `player_info`: an added player's profile key goes.
+pub struct PlayerInfo {}
+
+impl Handler<Store> for PlayerInfo {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let action = try ctx.r.varint()
+        ctx.w.varint(action)
+        if action != ADD_PLAYER {
+            ctx.r.copy_rest_to(mut ctx.w)
+            return
+        }
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try ctx.r.copy_to(mut ctx.w, 16usize)
+            ctx.w.string(try ctx.r.string(16), 16)
+            let properties = try ctx.r.count(MAX_LIST)
+            ctx.w.varint(i32.wrap(properties))
+            for _ in 0usize..properties {
+                ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                let has = try ctx.r.present()
+                ctx.w.present(has)
+                if has {
+                    ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                }
+            }
+            // Game mode, latency.
+            ctx.w.varint(try ctx.r.varint())
+            ctx.w.varint(try ctx.r.varint())
+            let named = try ctx.r.present()
+            ctx.w.present(named)
+            if named {
+                ctx.w.string(try ctx.r.string(MAX_JSON), MAX_JSON)
+            }
+            if try ctx.r.present() {
+                // Expiry, the key, Mojang's signature over it.
+                try ctx.r.skip(8usize)
+                _ = try ctx.r.byte_array(MAX_LIST)
+                _ = try ctx.r.byte_array(MAX_LIST)
+            }
+        }
+    }
+}
+
+/// `chat`, serverbound: 1.19's `chat_command` for a message that starts with `/`, else its
+/// `chat_message`, unsigned (see the module's comment).
+pub struct Chat {}
+
+impl Handler<Store> for Chat {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let message = try ctx.r.string(MAX_MESSAGE)
+        let at = ctx.store.next_timestamp()
+        var w = Writer.new()
+        if message.starts_with("/") {
+            w.string(message[1usize..message.len()].copy(), MAX_MESSAGE)
+            w.i64(at)
+            // Salt, no argument signatures, no preview.
+            w.i64(0i64)
+            w.varint(0)
+            w.bool(false)
+            ctx.to_server("chat_command", w)
+            return
+        }
+        w.string(message, MAX_MESSAGE)
+        w.i64(at)
+        // Salt, an empty signature, no preview.
+        w.i64(0i64)
+        w.varint(0)
+        w.bool(false)
+        ctx.to_server("chat_message", w)
+    }
+}

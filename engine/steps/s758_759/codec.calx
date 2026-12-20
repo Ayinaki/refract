@@ -1,0 +1,359 @@
+/// The registry codec of step s758_759, going down: `login` and `respawn` from a 1.19 (759)
+/// server, for a 1.18.2 (758) client. `docs/steps/notes/s758_759.md` has the facts.
+///
+/// - 1.19 names the player's dimension type where 1.18.2 sends the type itself (its element in
+///   the codec), and adds the place of the player's last death, which 1.18.2 doesn't know.
+/// - The codec: 1.18.2 reads two registries, `dimension_type` and `worldgen/biome`; 1.19 added
+///   `chat_type`, which this step reads (for `chat`) and leaves out. A dimension type lost
+///   `monster_spawn_light_level` and `monster_spawn_block_light_limit`, new in 1.19. A biome
+///   needs its `category` in 1.18.2 (`Biome.CODEC`, 1.18.2 jar), which 1.19 dropped. Biome
+///   music naming a sound 1.18.2 lacks goes, so the client plays its usual music as a 1.18.2
+///   server has it for those biomes (`music.overworld.*` sounds are new in 1.19).
+/// - Every entry keeps its ID: 1.18.2 registers each entry of the codec under the ID it carries
+///   (`RegistryCodecs.networkCodec`, 1.18.2 jar), so the chunks' biomes need no mapping.
+module steps.s758_759.codec
+
+import nbt.tag.{Form, read, write}
+import std.json.{Json}
+import std.nbt.{Tag}
+import step.{Ctx, Handler}
+import steps.s758_759.store.{ChatKind, Decoration, Store}
+import wire.{MAX_STRING}
+
+const MAX_LIST: usize = 1048576
+
+/// The dimension type fields 1.19 added (`DimensionType.DIRECT_CODEC`, 1.19 jar).
+const NEW_DIMENSION_FIELDS: str = "monster_spawn_light_level monster_spawn_block_light_limit"
+
+/// The sounds 1.19 added that its biomes name as music (registry reports).
+const NEW_MUSIC: str = "minecraft:music.overworld.swamp minecraft:music.overworld.jungle_and_forest minecraft:music.overworld.old_growth_taiga minecraft:music.overworld.deep_dark"
+
+/// Each biome's category, as the 1.18.2 codec has it (the 1.18.2 capture's `login`), and the
+/// two new biomes': `mangrove_swamp` a swamp, `deep_dark` underground. A biome not named here
+/// (one a data pack adds) is `none`.
+const CATEGORIES: str = "the_void=none plains=plains sunflower_plains=plains snowy_plains=icy ice_spikes=icy desert=desert swamp=swamp mangrove_swamp=swamp forest=forest flower_forest=forest birch_forest=forest dark_forest=forest old_growth_birch_forest=forest old_growth_pine_taiga=taiga old_growth_spruce_taiga=taiga taiga=taiga snowy_taiga=taiga savanna=savanna savanna_plateau=savanna windswept_hills=extreme_hills windswept_gravelly_hills=extreme_hills windswept_forest=extreme_hills windswept_savanna=savanna jungle=jungle sparse_jungle=jungle bamboo_jungle=jungle badlands=mesa eroded_badlands=mesa wooded_badlands=mesa meadow=mountain grove=forest snowy_slopes=mountain frozen_peaks=mountain jagged_peaks=mountain stony_peaks=mountain river=river frozen_river=river beach=beach snowy_beach=beach stony_shore=beach warm_ocean=ocean lukewarm_ocean=ocean deep_lukewarm_ocean=ocean ocean=ocean deep_ocean=ocean cold_ocean=ocean deep_cold_ocean=ocean frozen_ocean=ocean deep_frozen_ocean=ocean mushroom_fields=mushroom dripstone_caves=underground lush_caves=underground deep_dark=underground nether_wastes=nether warped_forest=nether crimson_forest=nether soul_sand_valley=nether basalt_deltas=nether the_end=the_end end_highlands=the_end end_midlands=the_end small_end_islands=the_end end_barrens=the_end"
+
+/// The category of biome `name`.
+pub fn category(name: String) -> String {
+    let bare = if name.starts_with("minecraft:") { name[10usize..name.len()].copy() } else { name.copy() }
+    for pair in CATEGORIES.split(" ") {
+        let parts = pair.split("=")
+        if parts[0usize] == bare {
+            return parts[1usize].copy()
+        }
+    }
+    return String("none")
+}
+
+/// `login`: the codec 1.18.2's way, the dimension type in place of its name, no death place.
+pub struct Login {}
+
+impl Handler<Store> for Login {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        // Entity ID, hardcore, game mode, previous game mode.
+        try ctx.r.copy_to(mut ctx.w, 7usize)
+        let worlds = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(worlds))
+        for _ in 0usize..worlds {
+            ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        }
+        let codec = try read(mut ctx.r, Form.Named) else {
+            fail "a login without its registry codec"
+        }
+        ctx.store.chat = chat_types(codec)
+        let (old, dimensions) = old_codec(codec)
+        ctx.store.dimensions = dimensions
+        write(mut ctx.w, Form.Named, some(old))
+        let kind = try ctx.r.string(MAX_STRING)
+        try dimension(mut ctx, kind)
+        // World name, hashed seed, max players, view and simulation distances, reduced debug
+        // info, respawn screen, debug, flat.
+        ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        for _ in 0..3 {
+            ctx.w.varint(try ctx.r.varint())
+        }
+        try ctx.r.copy_to(mut ctx.w, 4usize)
+        try skip_death(mut ctx)
+    }
+}
+
+/// `respawn`: the dimension type in place of its name, no death place.
+pub struct Respawn {}
+
+impl Handler<Store> for Respawn {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let kind = try ctx.r.string(MAX_STRING)
+        try dimension(mut ctx, kind)
+        // World name, hashed seed, game mode, previous game mode, debug, flat, keep metadata.
+        ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        try ctx.r.copy_to(mut ctx.w, 13usize)
+        try skip_death(mut ctx)
+    }
+}
+
+// Writes dimension type `kind` as the last `login`'s codec has it, and enters it.
+fn dimension(ctx: mut Ctx<Store>, kind: String) ! Error {
+    var found: Tag? = none
+    if let element = ctx.store.dimensions.find(kind.copy()) {
+        found = some(element.copy())
+    }
+    let element = found else {
+        fail "dimension type {kind} is not in the login's codec"
+    }
+    write(mut ctx.w, Form.Named, some(element))
+    ctx.store.enter(kind)
+}
+
+// The optional place of the player's last death: its dimension's name and position.
+fn skip_death(ctx: mut Ctx<Store>) ! Error {
+    if try ctx.r.present() {
+        _ = try ctx.r.string(MAX_STRING)
+        try ctx.r.skip(8usize)
+    }
+}
+
+/// The 1.18.2 codec made from the 1.19 codec `all`, and each dimension type's element in it by
+/// name.
+pub fn old_codec(all: Tag) -> (Tag, Map<String, Tag>) {
+    var out = LinkedMap<String, Tag>()
+    var dimensions = Map<String, Tag>()
+    if let registry = all.get(String("minecraft:dimension_type")) {
+        out.insert(String("minecraft:dimension_type"), map_entries(registry, mut dimensions, false))
+    }
+    if let registry = all.get(String("minecraft:worldgen/biome")) {
+        var unused = Map<String, Tag>()
+        out.insert(String("minecraft:worldgen/biome"), map_entries(registry, mut unused, true))
+    }
+    return (Tag.Compound(out), dimensions)
+}
+
+// A registry of the codec with each element made 1.18.2's: a biome's if `biome`, else a
+// dimension type's, which also go in `elements` by name.
+fn map_entries(registry: Tag, elements: mut Map<String, Tag>, biome: bool) -> Tag {
+    let Tag.Compound(members) = registry else return registry.copy()
+    var out = LinkedMap<String, Tag>()
+    for (k, v) in members {
+        if k != "value" {
+            out.insert(k.copy(), v.copy())
+            continue
+        }
+        let Tag.List(entries) = v else {
+            out.insert(k.copy(), v.copy())
+            continue
+        }
+        var list = List<Tag>()
+        for entry in entries {
+            let Tag.Compound(fields) = entry else {
+                list.push(entry.copy())
+                continue
+            }
+            let name = (entry.get(String("name")) ?? Tag.End).as_str() ?? String("")
+            var mapped = LinkedMap<String, Tag>()
+            for (fk, fv) in fields {
+                if fk != "element" {
+                    mapped.insert(fk.copy(), fv.copy())
+                    continue
+                }
+                let element = if biome { old_biome(name.copy(), fv) } else { old_dimension(fv) }
+                if not biome {
+                    elements.insert(name.copy(), element.copy())
+                }
+                mapped.insert(fk.copy(), element)
+            }
+            list.push(Tag.Compound(mapped))
+        }
+        out.insert(k.copy(), Tag.List(list))
+    }
+    return Tag.Compound(out)
+}
+
+/// A dimension type without the fields 1.19 added.
+pub fn old_dimension(element: Tag) -> Tag {
+    let Tag.Compound(members) = element else return element.copy()
+    var out = LinkedMap<String, Tag>()
+    let gone = NEW_DIMENSION_FIELDS.split(" ")
+    for (k, v) in members {
+        if gone.contains(k) {
+            continue
+        }
+        out.insert(k.copy(), v.copy())
+    }
+    return Tag.Compound(out)
+}
+
+/// Biome `name`'s element with its category, and without music 1.18.2 doesn't have.
+pub fn old_biome(name: String, element: Tag) -> Tag {
+    let Tag.Compound(members) = element else return element.copy()
+    var out = LinkedMap<String, Tag>()
+    let new_music = NEW_MUSIC.split(" ")
+    for (k, v) in members {
+        if k == "effects" {
+            if let Tag.Compound(effects) = v {
+                var kept = LinkedMap<String, Tag>()
+                for (ek, ev) in effects {
+                    if ek == "music" {
+                        let sound = (ev.get(String("sound")) ?? Tag.End).as_str() ?? String("")
+                        if new_music.contains(sound) {
+                            continue
+                        }
+                    }
+                    kept.insert(ek.copy(), ev.copy())
+                }
+                out.insert(k.copy(), Tag.Compound(kept))
+                continue
+            }
+        }
+        out.insert(k.copy(), v.copy())
+    }
+    var has_category = false
+    if let _ = out.find(String("category")) {
+        has_category = true
+    }
+    if not has_category {
+        out.insert(String("category"), Tag.String(category(name)))
+    }
+    return Tag.Compound(out)
+}
+
+/// The chat types of the codec `all`, by ID (`ChatType`, 1.19 jar): where each is shown, and
+/// the decoration of that display.
+pub fn chat_types(all: Tag) -> Map<i32, ChatKind> {
+    var out = Map<i32, ChatKind>()
+    let registry = all.get(String("minecraft:chat_type")) else return out
+    let value = registry.get(String("value")) else return out
+    let Tag.List(entries) = value else return out
+    for entry in entries {
+        let id = (entry.get(String("id")) ?? Tag.End).as_int() else continue
+        let element = entry.get(String("element")) else continue
+        let chat = element.get(String("chat"))
+        let overlay = element.get(String("overlay"))
+        let in_chat = chat != none
+        let in_overlay = not in_chat and overlay != none
+        let shown = chat ?? overlay ?? Tag.End
+        let decoration = match shown.get(String("decoration")) {
+            some(d) => decoration_of(d),
+            none => none,
+        }
+        out.insert(i32.wrap(id), ChatKind { chat: in_chat, overlay: in_overlay, decoration: decoration })
+    }
+    return out
+}
+
+fn decoration_of(d: Tag) -> Decoration? {
+    let key = (d.get(String("translation_key")) ?? Tag.End).as_str() else return none
+    var parameters = List<String>()
+    if let Tag.List(items) = d.get(String("parameters")) ?? Tag.End {
+        for item in items {
+            if let p = item.as_str() {
+                parameters.push(p)
+            }
+        }
+    }
+    var style = LinkedMap<String, Json>()
+    if let Tag.Compound(members) = d.get(String("style")) ?? Tag.End {
+        for (k, v) in members {
+            style.insert(k.copy(), json_of(v))
+        }
+    }
+    return some(Decoration { key: key, parameters: parameters, style: style })
+}
+
+/// A style member as JSON: NBT has no booleans, so a byte is one (`bold`, `italic`, ...).
+fn json_of(tag: Tag) -> Json {
+    match tag {
+        Tag.Byte(b) => return Json.Bool(b != 0),
+        Tag.Short(n) => return Json.Int(i64(n)),
+        Tag.Int(n) => return Json.Int(i64(n)),
+        Tag.Long(n) => return Json.Int(n),
+        Tag.Float(f) => return Json.Float(f64(f)),
+        Tag.Double(f) => return Json.Float(f),
+        Tag.String(s) => return Json.Str(s.copy()),
+        Tag.List(items) => {
+            var out = List<Json>()
+            for item in items {
+                out.push(json_of(item))
+            }
+            return Json.Array(out)
+        },
+        Tag.Compound(members) => {
+            var out = LinkedMap<String, Json>()
+            for (k, v) in members {
+                out.insert(k.copy(), json_of(v))
+            }
+            return Json.Object(out)
+        },
+        _ => return Json.Null,
+    }
+}
+
+fn t_compound(pairs: own List<(String, Tag)>) -> Tag {
+    var m = LinkedMap<String, Tag>()
+    for (k, v) in pairs {
+        m.insert(k.copy(), v.copy())
+    }
+    return Tag.Compound(m)
+}
+
+fn t_s(text: str) -> String {
+    return String(text)
+}
+
+fn t_registry(name: str, entries: own List<Tag>) -> Tag {
+    return t_compound([(t_s("type"), Tag.String(t_s(name))), (t_s("value"), Tag.List(entries))])
+}
+
+fn t_entry(name: str, id: i32, element: own Tag) -> Tag {
+    return t_compound([(t_s("name"), Tag.String(t_s(name))), (t_s("id"), Tag.Int(id)), (t_s("element"), element)])
+}
+
+@test
+fn the_codec_keeps_two_registries_and_their_ids() {
+    let overworld = t_compound([(t_s("height"), Tag.Int(384)), (t_s("monster_spawn_block_light_limit"), Tag.Int(0)), (t_s("monster_spawn_light_level"), Tag.Int(7)), (t_s("min_y"), Tag.Int(-64))])
+    let music = t_compound([(t_s("sound"), Tag.String(t_s("minecraft:music.overworld.swamp"))), (t_s("min_delay"), Tag.Int(12000))])
+    let mangrove = t_compound([(t_s("effects"), t_compound([(t_s("music"), music), (t_s("sky_color"), Tag.Int(1))])), (t_s("temperature"), Tag.Float(0.8))])
+    let chat = t_compound([(t_s("chat"), t_compound([]))])
+    let all = t_compound([(t_s("minecraft:chat_type"), t_registry("minecraft:chat_type", [t_entry("minecraft:system", 1, chat)])), (t_s("minecraft:dimension_type"), t_registry("minecraft:dimension_type", [t_entry("minecraft:overworld", 0, overworld)])), (t_s("minecraft:worldgen/biome"), t_registry("minecraft:worldgen/biome", [t_entry("minecraft:mangrove_swamp", 7, mangrove)]))])
+    let (old, dimensions) = old_codec(all)
+    assert(old.keys() == [t_s("minecraft:dimension_type"), t_s("minecraft:worldgen/biome")])
+    let element = dimensions.find(t_s("minecraft:overworld")) else {
+        panic("no overworld")
+    }
+    assert(element.keys() == [t_s("height"), t_s("min_y")])
+    let biome = ((old.get(t_s("minecraft:worldgen/biome")) ?? Tag.End).get(t_s("value")) ?? Tag.End).at(0usize) ?? Tag.End
+    assert((biome.get(t_s("id")) ?? Tag.End).as_int() == some(7i64))
+    let made = biome.get(t_s("element")) ?? Tag.End
+    assert((made.get(t_s("category")) ?? Tag.End).as_str() == some(t_s("swamp")))
+    assert((made.get(t_s("effects")) ?? Tag.End).keys() == [t_s("sky_color")])
+}
+
+@test
+fn known_music_stays() {
+    let music = t_compound([(t_s("sound"), Tag.String(t_s("minecraft:music.overworld.meadow")))])
+    let biome = old_biome(t_s("minecraft:meadow"), t_compound([(t_s("effects"), t_compound([(t_s("music"), music)]))]))
+    assert((biome.get(t_s("effects")) ?? Tag.End).keys() == [t_s("music")])
+    assert((biome.get(t_s("category")) ?? Tag.End).as_str() == some(t_s("mountain")))
+    assert(category(t_s("minecraft:deep_dark")) == "underground" and category(t_s("custom:thing")) == "none")
+}
+
+@test
+fn chat_types_say_where_and_how() {
+    let decoration = t_compound([(t_s("translation_key"), Tag.String(t_s("chat.type.text"))), (t_s("parameters"), Tag.List([Tag.String(t_s("sender")), Tag.String(t_s("content"))])), (t_s("style"), t_compound([(t_s("italic"), Tag.Byte(1)), (t_s("color"), Tag.String(t_s("gray")))]))])
+    let text = t_compound([(t_s("chat"), t_compound([(t_s("decoration"), decoration)]))])
+    let info = t_compound([(t_s("overlay"), t_compound([]))])
+    let all = t_compound([(t_s("minecraft:chat_type"), t_registry("minecraft:chat_type", [t_entry("minecraft:chat", 0, text), t_entry("minecraft:game_info", 2, info)]))])
+    let types = chat_types(all)
+    let chat = types.find(0) else {
+        panic("missing")
+    }
+    assert(chat.chat and not chat.overlay)
+    let d = chat.decoration else {
+        panic("missing")
+    }
+    assert(d.key == "chat.type.text" and d.parameters == [t_s("sender"), t_s("content")])
+    assert("{Json.Object(d.style.copy())}" == "\{\"italic\":true,\"color\":\"gray\"\}")
+    let game_info = types.find(2) else {
+        panic("missing")
+    }
+    assert(game_info.overlay and not game_info.chat and game_info.decoration == none)
+}
