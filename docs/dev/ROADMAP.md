@@ -44,9 +44,12 @@ breaks. Then review, performance work and the first release.
 At most four tasks run at a time. When one finishes, its result is checked and the next task in
 this list starts. A task waits if what it depends on has not merged.
 
-Running now: real clients of 1.21.5 to 1.21.10 against Calcite 26.4.1 through the proxy (1.21.4
-follows when its step merges), step `s769_770`, steps `s767_768` and `s768_769`, and the step
-notes for 1.13.2 to 1.15.2.
+Running now: the 1.21.4 client's end-to-end run with the text component fix it needs in
+`s769_770` (below), step `s767_768`, and the proxy logins for 47 to 760.
+
+A 1.21.4 client through the proxy passes login to weather and fails at the sign: 1.21.5 changed
+how text components and sign text are sent, and `s769_770` passes them through unchanged. Until
+that is fixed, a 1.21.4 client also loses click and hover actions in every text.
 
 Next, in this order:
 
