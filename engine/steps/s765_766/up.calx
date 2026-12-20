@@ -1,0 +1,738 @@
+/// Item stacks from 1.20.4 (protocol 765) to 1.20.6 (766), for the stacks a 1.20.4 client sends
+/// (`set_creative_slot`, `window_click`).
+///
+/// The stack's tag becomes components the way 1.20.6's data fixer turns a stored 1.20.4 stack
+/// into one (`ItemStackComponentizationFix`, 1.20.6 jar), for the keys `items` writes going
+/// down, so that a stack the client got from the server and sends back is the same stack; what
+/// is left of the tag becomes `custom_data`, as the fixer leaves it. Components 1.20.6 takes
+/// from the item itself are not sent, as the client sends none of them.
+module steps.s765_766.up
+
+import nbt.tag.{Form, read, write}
+import std.json.{Json, parse}
+import std.nbt.{Tag}
+import steps.s765_766.store.{Store, index_of}
+import wire.{MAX_STRING, Reader, Writer}
+
+const MAX_DEPTH: i32 = 16
+
+// Data component types of 1.20.6 (registry report), as in `items`.
+const CUSTOM_DATA: i32 = 0
+const DAMAGE: i32 = 3
+const UNBREAKABLE: i32 = 4
+const CUSTOM_NAME: i32 = 5
+const LORE: i32 = 7
+const ENCHANTMENTS: i32 = 9
+const ATTRIBUTE_MODIFIERS: i32 = 12
+const CUSTOM_MODEL_DATA: i32 = 13
+const HIDE_ADDITIONAL_TOOLTIP: i32 = 14
+const REPAIR_COST: i32 = 16
+const ENCHANTMENT_GLINT_OVERRIDE: i32 = 18
+const STORED_ENCHANTMENTS: i32 = 23
+const DYED_COLOR: i32 = 24
+const MAP_COLOR: i32 = 25
+const MAP_ID: i32 = 26
+const CHARGED_PROJECTILES: i32 = 29
+const BUNDLE_CONTENTS: i32 = 30
+const POTION_CONTENTS: i32 = 31
+const SUSPICIOUS_STEW_EFFECTS: i32 = 32
+const WRITABLE_BOOK_CONTENT: i32 = 33
+const WRITTEN_BOOK_CONTENT: i32 = 34
+const TRIM: i32 = 35
+const DEBUG_STICK_STATE: i32 = 36
+const ENTITY_DATA: i32 = 37
+const BLOCK_ENTITY_DATA: i32 = 39
+const INSTRUMENT: i32 = 40
+const RECIPES: i32 = 42
+const LODESTONE_TRACKER: i32 = 43
+const FIREWORK_EXPLOSION: i32 = 44
+const FIREWORKS: i32 = 45
+const PROFILE: i32 = 46
+const BANNER_PATTERNS: i32 = 48
+const BASE_COLOR: i32 = 49
+const POT_DECORATIONS: i32 = 50
+const CONTAINER: i32 = 51
+const BLOCK_STATE: i32 = 52
+
+/// The slot group of each 1.20.4 equipment slot name (`EquipmentSlotGroup`, 1.20.6 jar).
+const SLOTS: [str; 6] = ["mainhand", "offhand", "feet", "legs", "chest", "head"]
+const SLOT_GROUPS: [i32; 6] = [1, 2, 4, 5, 6, 7]
+
+// A stack being put together: its components as type and body, and the types it removes.
+struct Patch {
+    parts: List<(i32, List<u8>)>
+    removed: List<i32>
+}
+
+/// Reads a 1.20.4 slot and writes it as a 1.20.6 `Slot`.
+pub fn slot_up(s: Store, r: mut Reader, w: mut Writer) ! Error {
+    try copy_stack(s, mut r, mut w, 0)
+}
+
+fn copy_stack(s: Store, r: mut Reader, w: mut Writer, depth: i32) ! Error {
+    if not (try r.present()) {
+        w.varint(0)
+        return
+    }
+    let item = try r.varint()
+    let count = i32(try r.i8())
+    let tag = (try read(mut r, Form.Nameless)) ?? Tag.End
+    var m = LinkedMap<String, Tag>()
+    if let Tag.Compound(c) = tag {
+        m = c
+    }
+    try write_stack(s, mut w, item, count, m, depth)
+}
+
+/// Writes a 1.20.4 stack (item, count, tag) as a 1.20.6 `Slot`.
+pub fn write_stack(s: Store, w: mut Writer, item: i32, count: i32, tag: own LinkedMap<String, Tag>, depth: i32) ! Error {
+    if depth > MAX_DEPTH {
+        fail "item stacks nested more than {MAX_DEPTH} deep"
+    }
+    if count <= 0 {
+        w.varint(0)
+        return
+    }
+    let mapped = try s.up.item(item)
+    var patch = Patch { parts: [], removed: [] }
+    try components(s, tag, mut patch, depth)
+    w.varint(count)
+    w.varint(mapped)
+    // In type order, as a deterministic order (the patch is a map in 1.20.6).
+    var parts = patch.parts
+    parts.sort_by(|a, b| a.0.cmp(b.0))
+    w.varint(i32.wrap(parts.len()))
+    w.varint(i32.wrap(patch.removed.len()))
+    for (kind, body) in parts {
+        w.varint(kind)
+        w.raw(body)
+    }
+    for kind in patch.removed {
+        w.varint(kind)
+    }
+}
+
+fn add(p: mut Patch, kind: i32, body: own Writer) {
+    p.parts.push((kind, body.into_bytes()))
+}
+
+fn flag(hide: i32, bit: i32) -> bool {
+    return hide & bit == 0
+}
+
+// Takes the keys of `tag` that are components apart, and puts what is left into `custom_data`.
+fn components(s: Store, tag: own LinkedMap<String, Tag>, p: mut Patch, depth: i32) ! Error {
+    var rest = tag
+    let hide = int_or(rest.remove(String("HideFlags")), 0)
+    if let t = rest.remove(String("Damage")) {
+        var w = Writer.new()
+        w.varint(int_or(some(t), 0))
+        add(mut p, DAMAGE, w)
+    }
+    if let t = rest.remove(String("Unbreakable")) {
+        if int_or(some(t), 0) != 0 {
+            var w = Writer.new()
+            w.bool(flag(hide, 4))
+            add(mut p, UNBREAKABLE, w)
+        }
+    }
+    if let Tag.Compound(d) = rest.remove(String("display")) ?? Tag.End {
+        var display = d
+        if let Tag.String(name) = display.remove(String("Name")) ?? Tag.End {
+            var w = Writer.new()
+            write(mut w, Form.Nameless, some(text_tag(name)))
+            add(mut p, CUSTOM_NAME, w)
+        }
+        if let Tag.List(lines) = display.remove(String("Lore")) ?? Tag.End {
+            var w = Writer.new()
+            w.varint(i32.wrap(lines.len()))
+            for line in lines {
+                let text = line.as_str() ?? String("")
+                write(mut w, Form.Nameless, some(text_tag(text)))
+            }
+            add(mut p, LORE, w)
+        }
+        if let t = display.remove(String("color")) {
+            var w = Writer.new()
+            w.i32(int_or(some(t), 0))
+            w.bool(flag(hide, 64))
+            add(mut p, DYED_COLOR, w)
+        }
+        if let t = display.remove(String("MapColor")) {
+            var w = Writer.new()
+            w.i32(int_or(some(t), 0))
+            add(mut p, MAP_COLOR, w)
+        }
+        if display.len() > 0 {
+            rest.insert(String("display"), Tag.Compound(display))
+        }
+    }
+    for (key, kind, bit) in [("Enchantments", ENCHANTMENTS, 1), ("StoredEnchantments", STORED_ENCHANTMENTS, 32)] {
+        if let Tag.List(list) = rest.remove(String(key)) ?? Tag.End {
+            var body = Writer.new()
+            var n = 0
+            var empty = false
+            for e in list {
+                let id = text_at(e, "id") else {
+                    empty = true
+                    continue
+                }
+                let level = int_or(e.get(String("lvl")), 1)
+                let name = if id == "minecraft:sweeping" or id == "sweeping" { String("sweeping_edge") } else { id }
+                let i = index_of(s.enchantments, name) else continue
+                body.varint(i)
+                body.varint(level)
+                n += 1
+            }
+            var w = Writer.new()
+            w.varint(n)
+            w.raw(body.into_bytes())
+            w.bool(flag(hide, bit))
+            add(mut p, kind, w)
+            if empty and n == 0 and kind == ENCHANTMENTS {
+                var g = Writer.new()
+                g.bool(true)
+                add(mut p, ENCHANTMENT_GLINT_OVERRIDE, g)
+            }
+        }
+    }
+    if let Tag.List(list) = rest.remove(String("AttributeModifiers")) ?? Tag.End {
+        if list.len() == 0 {
+            p.removed.push(ATTRIBUTE_MODIFIERS)
+        } else {
+            var body = Writer.new()
+            var n = 0
+            for m in list {
+                let name = text_at(m, "AttributeName") else continue
+                let old = index_of(s.attributes_765, name) else continue
+                let a = (try s.up.attribute(old)) else continue
+                body.varint(a)
+                var ints = List<i32>()
+                if let Tag.IntArray(u) = m.get(String("UUID")) ?? Tag.End {
+                    ints = u
+                }
+                for i in 0usize..4usize {
+                    body.i32(if i < ints.len() { ints[i] } else { 0 })
+                }
+                body.string(text_at(m, "Name") ?? String(""), MAX_STRING)
+                body.f64(float_or(m.get(String("Amount"))))
+                body.varint(int_or(m.get(String("Operation")), 0))
+                var group = 0
+                if let slot = text_at(m, "Slot") {
+                    if let i = SLOTS.position(|known| slot == known) {
+                        group = SLOT_GROUPS[i]
+                    }
+                }
+                body.varint(group)
+                n += 1
+            }
+            var w = Writer.new()
+            w.varint(n)
+            w.raw(body.into_bytes())
+            w.bool(flag(hide, 2))
+            add(mut p, ATTRIBUTE_MODIFIERS, w)
+        }
+    }
+    for (key, kind) in [("CustomModelData", CUSTOM_MODEL_DATA), ("RepairCost", REPAIR_COST), ("map", MAP_ID)] {
+        if let t = rest.remove(String(key)) {
+            var w = Writer.new()
+            w.varint(int_or(some(t), 0))
+            add(mut p, kind, w)
+        }
+    }
+    if hide & 32 != 0 {
+        add(mut p, HIDE_ADDITIONAL_TOOLTIP, Writer.new())
+    }
+    try potion(s, mut rest, mut p)
+    if let Tag.List(list) = rest.remove(String("effects")) ?? Tag.End {
+        var body = Writer.new()
+        var n = 0
+        for e in list {
+            let id = text_at(e, "id") else continue
+            let i = index_of(s.effects, id) else continue
+            body.varint(i)
+            body.varint(int_or(e.get(String("duration")), 160))
+            n += 1
+        }
+        var w = Writer.new()
+        w.varint(n)
+        w.raw(body.into_bytes())
+        add(mut p, SUSPICIOUS_STEW_EFFECTS, w)
+    }
+    try books(mut rest, mut p)
+    if let Tag.Compound(trim) = rest.remove(String("Trim")) ?? Tag.End {
+        let material = text_in(trim, "material")
+        let pattern = text_in(trim, "pattern")
+        if let m = material {
+            if let pa = pattern {
+                let mi = s.entry_id("minecraft:trim_material", full(m))
+                let pi = s.entry_id("minecraft:trim_pattern", full(pa))
+                if let a = mi {
+                    if let b = pi {
+                        var w = Writer.new()
+                        w.varint(a + 1)
+                        w.varint(b + 1)
+                        w.bool(flag(hide, 128))
+                        add(mut p, TRIM, w)
+                    }
+                }
+            }
+        }
+    }
+    for (key, kind) in [("DebugProperty", DEBUG_STICK_STATE), ("EntityTag", ENTITY_DATA), ("Recipes", RECIPES)] {
+        if let t = rest.remove(String(key)) {
+            var w = Writer.new()
+            write(mut w, Form.Nameless, some(t))
+            add(mut p, kind, w)
+        }
+    }
+    if let Tag.Compound(state) = rest.remove(String("BlockStateTag")) ?? Tag.End {
+        var w = Writer.new()
+        w.varint(i32.wrap(state.len()))
+        for (k, v) in state {
+            w.string(k.copy(), MAX_STRING)
+            w.string(v.as_str() ?? String(""), MAX_STRING)
+        }
+        add(mut p, BLOCK_STATE, w)
+    }
+    if let Tag.String(name) = rest.remove(String("instrument")) ?? Tag.End {
+        if let i = index_of(s.instruments, name) {
+            var w = Writer.new()
+            w.varint(i + 1)
+            add(mut p, INSTRUMENT, w)
+        }
+    }
+    try lodestone(mut rest, mut p)
+    if let Tag.Compound(e) = rest.remove(String("Explosion")) ?? Tag.End {
+        var w = Writer.new()
+        explosion(mut w, e)
+        add(mut p, FIREWORK_EXPLOSION, w)
+    }
+    if let Tag.Compound(f) = rest.remove(String("Fireworks")) ?? Tag.End {
+        var w = Writer.new()
+        w.varint(int_or(field(f, "Flight"), 0))
+        var list = List<Tag>()
+        if let Tag.List(l) = field(f, "Explosions") ?? Tag.End {
+            list = l
+        }
+        w.varint(i32.wrap(list.len()))
+        for e in list {
+            if let Tag.Compound(c) = e {
+                explosion(mut w, c)
+            } else {
+                explosion(mut w, LinkedMap<String, Tag>())
+            }
+        }
+        add(mut p, FIREWORKS, w)
+    }
+    if let t = rest.remove(String("SkullOwner")) {
+        var w = Writer.new()
+        profile(mut w, t)
+        add(mut p, PROFILE, w)
+    }
+    for (key, kind) in [("ChargedProjectiles", CHARGED_PROJECTILES), ("Items", BUNDLE_CONTENTS)] {
+        if let Tag.List(list) = rest.remove(String(key)) ?? Tag.End {
+            var body = Writer.new()
+            var n = 0
+            for e in list {
+                if let Tag.Compound(c) = e {
+                    try nested(s, mut body, c, depth)
+                    n += 1
+                }
+            }
+            var w = Writer.new()
+            w.varint(n)
+            w.raw(body.into_bytes())
+            add(mut p, kind, w)
+        }
+    }
+    _ = rest.remove(String("Charged"))
+    if let Tag.Compound(be) = rest.remove(String("BlockEntityTag")) ?? Tag.End {
+        try block_entity(s, be, mut p, depth)
+    }
+    if rest.len() > 0 {
+        var w = Writer.new()
+        write(mut w, Form.Nameless, some(Tag.Compound(rest)))
+        add(mut p, CUSTOM_DATA, w)
+    }
+}
+
+// `Potion`, `CustomPotionColor` and `custom_potion_effects` as `potion_contents`.
+fn potion(s: Store, rest: mut LinkedMap<String, Tag>, p: mut Patch) ! Error {
+    let name = rest.remove(String("Potion"))
+    let color = rest.remove(String("CustomPotionColor"))
+    let effects = rest.remove(String("custom_potion_effects"))
+    if name == none and color == none and effects == none {
+        return
+    }
+    var w = Writer.new()
+    var which: i32? = none
+    if let Tag.String(n) = name ?? Tag.End {
+        which = index_of(s.potions, n)
+    }
+    w.present(which != none)
+    if let i = which {
+        w.varint(i)
+    }
+    w.present(color != none)
+    if let c = color {
+        w.i32(int_or(some(c), 0))
+    }
+    var list = List<Tag>()
+    if let Tag.List(l) = effects ?? Tag.End {
+        list = l
+    }
+    var body = Writer.new()
+    var n = 0
+    for e in list {
+        let id = text_at(e, "id") else continue
+        let i = index_of(s.effects, id) else continue
+        body.varint(i)
+        effect_details(mut body, e, 0)
+        n += 1
+    }
+    w.varint(n)
+    w.raw(body.into_bytes())
+    add(mut p, POTION_CONTENTS, w)
+}
+
+fn effect_details(w: mut Writer, e: Tag, depth: i32) {
+    w.varint(int_or(e.get(String("amplifier")), 0))
+    w.varint(int_or(e.get(String("duration")), 1))
+    w.bool(int_or(e.get(String("ambient")), 0) != 0)
+    w.bool(int_or(e.get(String("show_particles")), 1) != 0)
+    w.bool(int_or(e.get(String("show_icon")), 1) != 0)
+    let hidden = e.get(String("hidden_effect"))
+    if depth < MAX_DEPTH and hidden != none {
+        w.present(true)
+        effect_details(mut w, hidden ?? Tag.End, depth + 1)
+    } else {
+        w.present(false)
+    }
+}
+
+// Book pages: a written book has a title, a book and quill only pages.
+fn books(rest: mut LinkedMap<String, Tag>, p: mut Patch) ! Error {
+    let title = rest.remove(String("title"))
+    let pages = rest.remove(String("pages"))
+    let filtered = rest.remove(String("filtered_pages"))
+    let had_pages = pages != none
+    let list = match pages ?? Tag.End {
+        Tag.List(l) => l,
+        _ => List<Tag>(),
+    }
+    var filters = LinkedMap<String, Tag>()
+    if let Tag.Compound(f) = filtered ?? Tag.End {
+        filters = f
+    }
+    if let Tag.String(t) = title ?? Tag.End {
+        var w = Writer.new()
+        w.string(t, MAX_STRING)
+        if let Tag.String(ft) = rest.remove(String("filtered_title")) ?? Tag.End {
+            w.present(true)
+            w.string(ft, MAX_STRING)
+        } else {
+            w.present(false)
+        }
+        w.string(text_in(rest, "author") ?? String(""), MAX_STRING)
+        _ = rest.remove(String("author"))
+        w.varint(int_or(rest.remove(String("generation")), 0))
+        w.varint(i32.wrap(list.len()))
+        for (i, page) in list.enumerate() {
+            write(mut w, Form.Nameless, some(text_tag(page.as_str() ?? String(""))))
+            if let f = filters.find("{i}") {
+                w.present(true)
+                write(mut w, Form.Nameless, some(text_tag(f.as_str() ?? String(""))))
+            } else {
+                w.present(false)
+            }
+        }
+        w.bool(int_or(rest.remove(String("resolved")), 0) != 0)
+        add(mut p, WRITTEN_BOOK_CONTENT, w)
+        return
+    }
+    if not had_pages {
+        return
+    }
+    var w = Writer.new()
+    w.varint(i32.wrap(list.len()))
+    for (i, page) in list.enumerate() {
+        w.string(page.as_str() ?? String(""), MAX_STRING)
+        if let f = filters.find("{i}") {
+            w.present(true)
+            w.string(f.as_str() ?? String(""), MAX_STRING)
+        } else {
+            w.present(false)
+        }
+    }
+    add(mut p, WRITABLE_BOOK_CONTENT, w)
+}
+
+fn lodestone(rest: mut LinkedMap<String, Tag>, p: mut Patch) ! Error {
+    let dimension = rest.remove(String("LodestoneDimension"))
+    let pos = rest.remove(String("LodestonePos"))
+    let tracked = rest.remove(String("LodestoneTracked"))
+    if dimension == none and pos == none and tracked == none {
+        return
+    }
+    var w = Writer.new()
+    let dim = match dimension ?? Tag.End {
+        Tag.String(d) => some(d),
+        _ => none,
+    }
+    if let d = dim {
+        if let Tag.Compound(at) = pos ?? Tag.End {
+            w.present(true)
+            w.string(d, MAX_STRING)
+            let x = i64(int_or(field(at, "X"), 0))
+            let y = i64(int_or(field(at, "Y"), 0))
+            let z = i64(int_or(field(at, "Z"), 0))
+            // 1.14's packing: X in the top 26 bits, then Z, then Y in the low 12.
+            w.i64(((x & 0x3FFFFFF) << 38) | ((z & 0x3FFFFFF) << 12) | (y & 0xFFF))
+        } else {
+            w.present(false)
+        }
+    } else {
+        w.present(false)
+    }
+    w.bool(int_or(tracked, 1) != 0)
+    add(mut p, LODESTONE_TRACKER, w)
+}
+
+fn explosion(w: mut Writer, e: LinkedMap<String, Tag>) {
+    w.varint(int_or(field(e, "Type"), 0))
+    for key in ["Colors", "FadeColors"] {
+        var colors = List<i32>()
+        if let Tag.IntArray(c) = field(e, key) ?? Tag.End {
+            colors = c
+        }
+        w.varint(i32.wrap(colors.len()))
+        for c in colors {
+            w.i32(c)
+        }
+    }
+    w.bool(int_or(field(e, "Trail"), 0) != 0)
+    w.bool(int_or(field(e, "Flicker"), 0) != 0)
+}
+
+// `SkullOwner`: a name, or a compound of `Name`, `Id` and `Properties`.
+fn profile(w: mut Writer, t: Tag) {
+    if let Tag.String(name) = t {
+        w.present(true)
+        w.string(name, MAX_STRING)
+        w.present(false)
+        w.varint(0)
+        return
+    }
+    let Tag.Compound(m) = t else {
+        w.present(false)
+        w.present(false)
+        w.varint(0)
+        return
+    }
+    if let name = text_in(m, "Name") {
+        w.present(true)
+        w.string(name, MAX_STRING)
+    } else {
+        w.present(false)
+    }
+    if let Tag.IntArray(id) = field(m, "Id") ?? Tag.End {
+        w.present(true)
+        for i in 0usize..4usize {
+            w.i32(if i < id.len() { id[i] } else { 0 })
+        }
+    } else {
+        w.present(false)
+    }
+    var props = List<(String, String, String?)>()
+    if let Tag.Compound(ps) = field(m, "Properties") ?? Tag.End {
+        for (name, values) in ps {
+            if let Tag.List(list) = values {
+                for v in list {
+                    let value = text_at(v, "Value") ?? String("")
+                    props.push((name.copy(), value, text_at(v, "Signature")))
+                }
+            }
+        }
+    }
+    w.varint(i32.wrap(props.len()))
+    for (name, value, signature) in props {
+        w.string(name, MAX_STRING)
+        w.string(value, MAX_STRING)
+        w.present(signature != none)
+        if let sig = signature {
+            w.string(sig, MAX_STRING)
+        }
+    }
+}
+
+// `BlockEntityTag`: banner patterns, a shield's base colour, a pot's sherds and a container's
+// items are components of their own; the rest stays block entity data, which 1.20.6 takes only
+// with the block entity's `id` (the fixer adds it from the item; without one it is left out).
+fn block_entity(s: Store, tag: own LinkedMap<String, Tag>, p: mut Patch, depth: i32) ! Error {
+    var be = tag
+    if let Tag.List(layers) = be.remove(String("Patterns")) ?? Tag.End {
+        var body = Writer.new()
+        var n = 0
+        for layer in layers {
+            let code = text_at(layer, "Pattern") else continue
+            let i = s.banner_codes.position(|c| c == code) else continue
+            let name = "minecraft:{s.banner_names[i]}"
+            let id = s.entry_id("minecraft:banner_pattern", name) else continue
+            body.varint(id + 1)
+            body.varint(int_or(layer.get(String("Color")), 0))
+            n += 1
+        }
+        var w = Writer.new()
+        w.varint(n)
+        w.raw(body.into_bytes())
+        add(mut p, BANNER_PATTERNS, w)
+    }
+    if let t = be.remove(String("Base")) {
+        var w = Writer.new()
+        w.varint(int_or(some(t), 0))
+        add(mut p, BASE_COLOR, w)
+    }
+    if let Tag.List(sherds) = be.remove(String("sherds")) ?? Tag.End {
+        var w = Writer.new()
+        w.varint(i32.wrap(sherds.len()))
+        for sherd in sherds {
+            let item = s.item_id(sherd.as_str() ?? String("brick")) ?? 0
+            w.varint(try s.up.item(item))
+        }
+        add(mut p, POT_DECORATIONS, w)
+    }
+    if let Tag.List(items) = be.remove(String("Items")) ?? Tag.End {
+        // Slots by their `Slot` byte; the list runs to the last one used.
+        var slots = List<LinkedMap<String, Tag>?>()
+        for e in items {
+            let Tag.Compound(c) = e else continue
+            let at = int_or(field(c, "Slot"), -1)
+            if at < 0 or at >= 256 {
+                continue
+            }
+            while slots.len() <= usize.wrap(at) {
+                slots.push(none)
+            }
+            slots[usize.wrap(at)] = some(c.copy())
+        }
+        var w = Writer.new()
+        w.varint(i32.wrap(slots.len()))
+        for slot in slots {
+            if let c = slot {
+                try nested(s, mut w, c, depth)
+            } else {
+                w.varint(0)
+            }
+        }
+        add(mut p, CONTAINER, w)
+    }
+    if be.len() > 0 and has(be, "id") {
+        var w = Writer.new()
+        write(mut w, Form.Nameless, some(Tag.Compound(be)))
+        add(mut p, BLOCK_ENTITY_DATA, w)
+    }
+}
+
+// A stack stored in NBT (`id`, `Count`, `tag`) as a 1.20.6 `Slot`.
+fn nested(s: Store, w: mut Writer, c: LinkedMap<String, Tag>, depth: i32) ! Error {
+    let name = text_in(c, "id") ?? String("minecraft:air")
+    let item = s.item_id(name) ?? 0
+    let count = int_or(field(c, "Count"), 1)
+    var tag = LinkedMap<String, Tag>()
+    if let Tag.Compound(t) = field(c, "tag") ?? Tag.End {
+        tag = t
+    }
+    if item == 0 {
+        w.varint(0)
+        return
+    }
+    try write_stack(s, mut w, item, count, tag, depth + 1)
+}
+
+/// A JSON text component (1.20.4 NBT keeps names, lore and pages so) as the NBT form 1.20.6
+/// sends: objects become compounds, arrays lists of compounds, booleans bytes. Text that isn't
+/// JSON is taken as plain text, as 1.20.4 does.
+pub fn text_tag(text: String) -> Tag {
+    match parse(text.copy()) {
+        ok(json) => return json_tag(json, 0),
+        err(_) => return Tag.String(text.copy()),
+    }
+}
+
+fn json_tag(v: Json, depth: i32) -> Tag {
+    if depth > 64 {
+        return Tag.String(String(""))
+    }
+    match v {
+        Json.Null => return Tag.String(String("")),
+        Json.Bool(b) => return Tag.Byte(if b { 1 } else { 0 }),
+        Json.Int(i) => return Tag.Int(i32.wrap(i)),
+        Json.UInt(u) => return Tag.Long(i64.wrap(u)),
+        Json.Big(b) => return Tag.String(b.copy()),
+        Json.Float(f) => return Tag.Double(f),
+        Json.Str(s) => return Tag.String(s.copy()),
+        Json.Array(items) => {
+            var list = List<Tag>()
+            for item in items {
+                let t = json_tag(item, depth + 1)
+                if let Tag.Compound(_) = t {
+                    list.push(t)
+                } else {
+                    var m = LinkedMap<String, Tag>()
+                    m.insert(String("text"), t)
+                    list.push(Tag.Compound(m))
+                }
+            }
+            return Tag.List(list)
+        },
+        Json.Object(members) => {
+            var m = LinkedMap<String, Tag>()
+            for (k, item) in members {
+                m.insert(k.copy(), json_tag(item, depth + 1))
+            }
+            return Tag.Compound(m)
+        },
+    }
+}
+
+fn int_or(t: Tag?, default: i32) -> i32 {
+    let v = t else return default
+    let i = v.as_int() else return default
+    return i32.wrap(i)
+}
+
+fn float_or(t: Tag?) -> f64 {
+    let v = t else return 0.0
+    return v.as_float() ?? 0.0
+}
+
+fn text_at(t: Tag, key: str) -> String? {
+    let v = t.get(String(key)) else return none
+    return v.as_str()
+}
+
+fn text_in(m: LinkedMap<String, Tag>, key: str) -> String? {
+    if let v = m.find(String(key)) {
+        return v.as_str()
+    }
+    return none
+}
+
+fn field(m: LinkedMap<String, Tag>, key: str) -> Tag? {
+    if let v = m.find(String(key)) {
+        return some(v.copy())
+    }
+    return none
+}
+
+fn has(m: LinkedMap<String, Tag>, key: str) -> bool {
+    if let _ = m.find(String(key)) {
+        return true
+    }
+    return false
+}
+
+fn full(name: String) -> String {
+    return if name.contains(":") { name.copy() } else { "minecraft:{name}" }
+}

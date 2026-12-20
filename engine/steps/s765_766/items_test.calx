@@ -1,0 +1,155 @@
+/// Item stacks of step s765_766: 1.20.6 components to 1.20.4 NBT (`items`) and back (`up`).
+module steps.s765_766.items_test
+
+import nbt.tag.{Form, read, write}
+import std.nbt.{Tag}
+import steps.s765_766.items.{slot_down}
+import steps.s765_766.store.{Store, new_store}
+import steps.s765_766.up.{slot_up}
+import wire.{Reader, Writer, to_hex}
+
+// A 1.20.6 `Slot` of one `item` with `components` (type, body), sorted by type as `up` writes
+// them.
+fn stack(item: i32, components: List<(i32, Writer)>) -> List<u8> {
+    var w = Writer.new()
+    w.varint(1)
+    w.varint(item)
+    w.varint(i32.wrap(components.len()))
+    w.varint(0)
+    for (kind, body) in components {
+        w.varint(kind)
+        w.raw(body.copy().into_bytes())
+    }
+    return w.into_bytes()
+}
+
+fn down(s: Store, bytes: own List<u8>) -> List<u8> {
+    var r = Reader.new(bytes)
+    var w = Writer.new()
+    match slot_down(s, mut r, mut w) {
+        ok => {},
+        err(e) => panic("down: {e}"),
+    }
+    assert(r.left() == 0usize, "{r.left()} bytes left going down")
+    return w.into_bytes()
+}
+
+fn up(s: Store, bytes: own List<u8>) -> List<u8> {
+    var r = Reader.new(bytes)
+    var w = Writer.new()
+    match slot_up(s, mut r, mut w) {
+        ok => {},
+        err(e) => panic("up: {e}"),
+    }
+    assert(r.left() == 0usize, "{r.left()} bytes left going up")
+    return w.into_bytes()
+}
+
+// The tag of a 1.20.4 slot, as SNBT (keys sorted).
+fn tag_of(bytes: own List<u8>) -> String {
+    var r = Reader.new(bytes)
+    match r.present() {
+        ok(true) => {},
+        _ => return String("(empty)"),
+    }
+    _ = r.varint()!
+    _ = r.i8()!
+    match read(mut r, Form.Nameless) {
+        ok(some(t)) => return t.to_snbt(),
+        ok(none) => return String("(no tag)"),
+        err(e) => panic("{e}"),
+    }
+}
+
+fn nbt(tag: own Tag) -> Writer {
+    var w = Writer.new()
+    write(mut w, Form.Nameless, some(tag))
+    return w
+}
+
+fn varints(values: List<i32>) -> Writer {
+    var w = Writer.new()
+    for v in values {
+        w.varint(v)
+    }
+    return w
+}
+
+@test
+fn a_sword_s_components_are_its_1_20_4_tag_and_back() {
+    let s = new_store()
+    // A diamond sword (837): damage 5 (3), unbreakable hidden (4), lore "a" (7), sharpness V
+    // (9: enchantment 13, shown).
+    var unbreakable = Writer.new()
+    unbreakable.bool(false)
+    var lore = Writer.new()
+    lore.varint(1)
+    lore.raw(nbt(Tag.String(String("a"))).into_bytes())
+    var sharp = varints([1, 13, 5])
+    sharp.bool(true)
+    let sword = stack(837, [(3, varints([5])), (4, unbreakable), (7, lore), (9, sharp)])
+    let old = down(s, sword.copy())
+    let tag = tag_of(old.copy())
+    assert(tag == "\{Damage:5,Enchantments:[\{id:\"minecraft:sharpness\",lvl:5s\}],HideFlags:4,Unbreakable:1b,display:\{Lore:['\"a\"']\}\}", "{tag}")
+    assert(to_hex(up(s, old)) == to_hex(sword))
+}
+
+@test
+fn potions_books_and_fireworks_go_both_ways() {
+    let s = new_store()
+    // Potion contents: `swiftness` (13), colour 0x123456, no custom effects.
+    var potion = Writer.new()
+    potion.present(true)
+    potion.varint(13)
+    potion.present(true)
+    potion.i32(0x123456)
+    potion.varint(0)
+    let potion_stack = stack(1, [(31, potion)])
+    let potion_old = down(s, potion_stack.copy())
+    assert(tag_of(potion_old.copy()) == "\{CustomPotionColor:1193046,Potion:\"minecraft:swiftness\"\}", "{tag_of(potion_old.copy())}")
+    assert(to_hex(up(s, potion_old)) == to_hex(potion_stack))
+    // A firework rocket: flight 2, one large ball (1) of red with a trail.
+    var rocket = varints([2, 1, 1, 1])
+    rocket.i32(0xFF0000)
+    rocket.varint(0)
+    rocket.bool(true)
+    rocket.bool(false)
+    let rocket_stack = stack(1, [(45, rocket)])
+    let rocket_old = down(s, rocket_stack.copy())
+    assert(to_hex(up(s, rocket_old)) == to_hex(rocket_stack), "{tag_of(down(s, rocket_stack.copy()))}")
+    // A written book: title "T", author "A", original, one page "p", resolved.
+    var book = Writer.new()
+    book.string("T", 32767)
+    book.present(false)
+    book.string("A", 32767)
+    book.varint(0)
+    book.varint(1)
+    book.raw(nbt(Tag.String(String("p"))).into_bytes())
+    book.present(false)
+    book.bool(true)
+    let book_stack = stack(1, [(34, book)])
+    let book_old = down(s, book_stack.copy())
+    assert(tag_of(book_old.copy()) == "\{author:\"A\",generation:0,pages:['\"p\"'],resolved:1b,title:\"T\"\}", "{tag_of(book_old.copy())}")
+    assert(to_hex(up(s, book_old)) == to_hex(book_stack))
+}
+
+@test
+fn custom_data_and_unknown_keys_stay() {
+    let s = new_store()
+    var data = LinkedMap<String, Tag>()
+    data.insert(String("mine"), Tag.Int(3))
+    let custom = stack(1, [(0, nbt(Tag.Compound(data)))])
+    let old = down(s, custom.copy())
+    assert(tag_of(old.copy()) == "\{mine:3\}", "{tag_of(old.copy())}")
+    assert(to_hex(up(s, old)) == to_hex(custom))
+}
+
+@test
+fn new_items_fall_back_and_empty_slots_stay_empty() {
+    let s = new_store()
+    // A mace (1093) is 1.20.4's fallback for it; an empty slot is a lone `false`.
+    let mace = down(s, stack(1093, []))
+    assert(mace.len() > 0usize and mace[0] == 1u8)
+    assert(to_hex(down(s, [0u8])) == "00")
+    assert(to_hex(up(s, [0u8])) == "00")
+}

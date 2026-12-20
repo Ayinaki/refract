@@ -1,0 +1,829 @@
+/// Step s765_766 tested through the engine: its table, and its handlers on bytes in the form the
+/// 1.20.6 server sends them and the 1.20.4 client expects (`docs/steps/notes/s765_766.md`).
+module steps.s765_766.entry_test
+
+import gen.packets.{packet_names}
+import nbt.tag.{Form, write}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import std.nbt.{Tag, parse_snbt}
+import step.{Step, expect_complete}
+import steps.s765_766.entry.{step}
+import wire.{Writer, from_hex, to_hex}
+
+@test
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
+}
+
+fn only_this_step(lo: i32, hi: i32) -> Step? {
+    if lo == 765 and hi == 766 {
+        return some(step())
+    }
+    return none
+}
+
+fn translator(state: State) -> Translator {
+    var atlas = Atlas.new([765, 766], packet_names, only_this_step)
+    var t = match Translator.new(mut atlas, 765, 766, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(state)
+    return t
+}
+
+fn id_of(protocol: i32, state: State, bound: Bound, name: str) -> i32 {
+    for (i, n) in packet_names(protocol, state, bound).enumerate() {
+        if n == name {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no {name}")
+}
+
+// What a packet the server sends comes to: the packets for the client and for the server, as
+// "id:hex" each.
+struct Sent {
+    client: List<String>
+    server: List<String>
+}
+
+fn send(t: mut Translator, state: State, name: str, body: List<u8>) -> Sent {
+    var out = Output.new()
+    match t.clientbound(id_of(766, state, Bound.Clientbound, name), body.copy(), mut out) {
+        Routed.Forward(id) => return Sent { client: ["{id}:{to_hex(body)}"], server: [] },
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var client = List<String>()
+    for p in out.to_client {
+        client.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    var server = List<String>()
+    for p in out.to_server {
+        server.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return Sent { client: client, server: server }
+}
+
+fn down(t: mut Translator, state: State, name: str, body: own Writer) -> List<String> {
+    return send(mut t, state, name, body.into_bytes()).client
+}
+
+// The client's packet `name`; returns what the server gets.
+fn up(t: mut Translator, state: State, name: str, body: own Writer) -> List<String> {
+    var out = Output.new()
+    let bytes = body.into_bytes()
+    match t.serverbound(id_of(765, state, Bound.Serverbound, name), bytes.copy(), mut out) {
+        Routed.Forward(id) => return ["{id}:{to_hex(bytes)}"],
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var sent = List<String>()
+    for p in out.to_server {
+        sent.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return sent
+}
+
+// "id:hex" of a 1.20.4 packet.
+fn to_client(state: State, name: str, body: own Writer) -> String {
+    return "{id_of(765, state, Bound.Clientbound, name)}:{to_hex(body.into_bytes())}"
+}
+
+fn to_server(state: State, name: str, body: own Writer) -> String {
+    return "{id_of(766, state, Bound.Serverbound, name)}:{to_hex(body.into_bytes())}"
+}
+
+fn play(name: str, body: own Writer) -> String {
+    return to_client(State.Play, name, body)
+}
+
+fn nbt(w: mut Writer, tag: own Tag) {
+    write(mut w, Form.Nameless, some(tag))
+}
+
+fn compound(pairs: List<(str, Tag)>) -> Tag {
+    var m = LinkedMap<String, Tag>()
+    for (k, v) in pairs {
+        m.insert(String(k), v.copy())
+    }
+    return Tag.Compound(m)
+}
+
+fn text(s: str) -> Tag {
+    return Tag.String(String(s))
+}
+
+// A `registry_data` body with each entry's data.
+fn registry(name: str, entries: List<(str, Tag)>) -> Writer {
+    var w = Writer.new()
+    w.string(name, 32767)
+    w.varint(i32.wrap(entries.len()))
+    for (e, data) in entries {
+        w.string(e, 32767)
+        w.present(true)
+        nbt(mut w, data.copy())
+    }
+    return w
+}
+
+fn codec_entry(name: str, id: i32, element: own Tag) -> Tag {
+    return compound([("name", text(name)), ("id", Tag.Int(id)), ("element", element)])
+}
+
+fn codec_registry(name: str, entries: own List<Tag>) -> (str, Tag) {
+    return (name, compound([("type", text(name)), ("value", Tag.List(entries))]))
+}
+
+// Sends 1.20.6's `dimension_type` with the overworld only, as a 1.20.6 server would before play.
+fn with_overworld(t: mut Translator) {
+    let level = compound([("type", text("minecraft:uniform")), ("min_inclusive", Tag.Int(0)), ("max_inclusive", Tag.Int(7))])
+    let dim = compound([("height", Tag.Int(384)), ("monster_spawn_light_level", level)])
+    _ = down(mut t, State.Configuration, "registry_data", registry("minecraft:dimension_type", [("minecraft:overworld", dim)]))
+}
+
+@test
+fn known_packs_and_cookies_are_answered_for_the_client() {
+    var t = translator(State.Configuration)
+    var packs = Writer.new()
+    packs.varint(1)
+    for s in ["minecraft", "core", "1.20.6"] {
+        packs.string(s, 32767)
+    }
+    let sent = send(mut t, State.Configuration, "select_known_packs", packs.into_bytes())
+    var none_known = Writer.new()
+    none_known.varint(0)
+    assert(sent.client.len() == 0usize and sent.server == [to_server(State.Configuration, "select_known_packs", none_known)], "{sent.server}")
+    t.set_state(State.Play)
+    var ask = Writer.new()
+    ask.string("x:y", 32767)
+    let cookie = send(mut t, State.Play, "cookie_request", ask.into_bytes())
+    var answer = Writer.new()
+    answer.string("x:y", 32767)
+    answer.present(false)
+    assert(cookie.client.len() == 0usize and cookie.server == [to_server(State.Play, "cookie_response", answer)], "{cookie.server}")
+}
+
+@test
+fn registries_become_one_codec_before_the_tags() {
+    var t = translator(State.Configuration)
+    with_overworld(mut t)
+    let overrides = compound([("minecraft:iron", text("iron_darker"))])
+    let iron = compound([("asset_name", text("iron")), ("override_armor_materials", overrides)])
+    assert(down(mut t, State.Configuration, "registry_data", registry("minecraft:trim_material", [("minecraft:iron", iron)])).len() == 0usize)
+    // 1.20.4 lacks wolf variants: kept out of the codec.
+    _ = down(mut t, State.Configuration, "registry_data", registry("minecraft:wolf_variant", [("minecraft:pale", compound([]))]))
+    // Items: wolf_armor (797, new) goes and stone (1) stays; enchantment tags go.
+    var tags = Writer.new()
+    tags.varint(2)
+    tags.string("minecraft:item", 32767)
+    tags.varint(1)
+    tags.string("minecraft:a", 32767)
+    tags.varint(2)
+    tags.varint(797)
+    tags.varint(1)
+    tags.string("minecraft:enchantment", 32767)
+    tags.varint(0)
+    let sent = down(mut t, State.Configuration, "tags", tags)
+
+    let iron_765 = compound([("asset_name", text("iron")), ("override_armor_materials", compound([("iron", text("iron_darker"))]))])
+    let level_765 = compound([("type", text("minecraft:uniform")), ("value", compound([("min_inclusive", Tag.Int(0)), ("max_inclusive", Tag.Int(7))]))])
+    let dim_765 = compound([("height", Tag.Int(384)), ("monster_spawn_light_level", level_765)])
+    var codec = Writer.new()
+    nbt(mut codec, compound([codec_registry("minecraft:trim_material", [codec_entry("minecraft:iron", 0, iron_765)]), codec_registry("minecraft:dimension_type", [codec_entry("minecraft:overworld", 0, dim_765)])]))
+    var want = Writer.new()
+    want.varint(1)
+    want.string("minecraft:item", 32767)
+    want.varint(1)
+    want.string("minecraft:a", 32767)
+    want.varint(1)
+    want.varint(1)
+    assert(sent == [to_client(State.Configuration, "registry_data", codec), to_client(State.Configuration, "tags", want)], "{sent}")
+    // The end of configuration doesn't send it again.
+    let finish = down(mut t, State.Configuration, "finish_configuration", Writer.new())
+    assert(finish == [to_client(State.Configuration, "finish_configuration", Writer.new())], "{finish}")
+}
+
+@test
+fn the_codec_goes_before_the_end_without_tags() {
+    var t = translator(State.Configuration)
+    with_overworld(mut t)
+    let finish = down(mut t, State.Configuration, "finish_configuration", Writer.new())
+    assert(finish.len() == 2usize and finish[0].starts_with("{id_of(765, State.Configuration, Bound.Clientbound, "registry_data")}:"), "{finish}")
+}
+
+@test
+fn login_names_the_dimension_and_server_data_gets_secure_chat() {
+    var t = translator(State.Configuration)
+    with_overworld(mut t)
+    t.set_state(State.Play)
+    var head = Writer.new()
+    head.i32(7)
+    head.bool(false)
+    head.varint(1)
+    head.string("minecraft:overworld", 32767)
+    head.varint(20)
+    head.varint(10)
+    head.varint(10)
+    head.bool(false)
+    head.bool(true)
+    head.bool(false)
+    let prefix = head.into_bytes()
+    // Dimension type 0, world, seed, survival, no previous mode, not debug, flat, no death
+    // location, portal cooldown 0.
+    var tail = Writer.new()
+    tail.string("minecraft:overworld", 32767)
+    tail.i64(5)
+    tail.i8(0)
+    tail.u8(255)
+    tail.bool(false)
+    tail.bool(true)
+    tail.present(false)
+    tail.varint(0)
+    let rest = tail.into_bytes()
+    var login = Writer.new()
+    login.raw(prefix.copy())
+    login.varint(0)
+    login.raw(rest.copy())
+    login.bool(true)
+    var want = Writer.new()
+    want.raw(prefix)
+    want.string("minecraft:overworld", 32767)
+    want.raw(rest.copy())
+    assert(down(mut t, State.Play, "login", login) == [play("login", want)])
+    var data = Writer.new()
+    nbt(mut data, text("motd"))
+    data.present(false)
+    var data_765 = Writer.new()
+    nbt(mut data_765, text("motd"))
+    data_765.present(false)
+    data_765.bool(true)
+    assert(down(mut t, State.Play, "server_data", data) == [play("server_data", data_765)])
+    // respawn: the same spawn information, then the data to keep.
+    var respawn = Writer.new()
+    respawn.varint(0)
+    respawn.raw(rest.copy())
+    respawn.u8(3)
+    var respawn_765 = Writer.new()
+    respawn_765.string("minecraft:overworld", 32767)
+    respawn_765.raw(rest)
+    respawn_765.u8(3)
+    assert(down(mut t, State.Play, "respawn", respawn) == [play("respawn", respawn_765)])
+}
+
+@test
+fn effects_get_a_byte_amplifier_and_darkness_its_factor() {
+    var t = translator(State.Play)
+    // Speed (0), amplifier 300, 100 ticks, every flag.
+    var speed = Writer.new()
+    speed.varint(3)
+    speed.varint(0)
+    speed.varint(300)
+    speed.varint(100)
+    speed.u8(15)
+    var speed_765 = Writer.new()
+    speed_765.varint(3)
+    speed_765.varint(0)
+    speed_765.i8(127)
+    speed_765.varint(100)
+    speed_765.u8(7)
+    speed_765.present(false)
+    assert(down(mut t, State.Play, "entity_effect", speed) == [play("entity_effect", speed_765)])
+    var dark = Writer.new()
+    dark.varint(3)
+    dark.varint(32)
+    dark.varint(0)
+    dark.varint(100)
+    dark.u8(2)
+    let sent = down(mut t, State.Play, "entity_effect", dark)
+    assert(sent.len() == 1usize and sent[0].contains("010a0300107061646469"), "{sent}")
+    // trial_omen (33) is bad luck (26) in 1.20.4, the mapping data's fallback.
+    var remove = Writer.new()
+    remove.varint(3)
+    remove.varint(33)
+    var remove_765 = Writer.new()
+    remove_765.varint(3)
+    remove_765.varint(26)
+    assert(down(mut t, State.Play, "remove_entity_effect", remove) == [play("remove_entity_effect", remove_765)])
+}
+
+@test
+fn attributes_go_by_name() {
+    var t = translator(State.Play)
+    // armor (0) with one modifier, scale (19, new: goes), jump_strength (12).
+    var w = Writer.new()
+    w.varint(4)
+    w.varint(3)
+    w.varint(0)
+    w.f64(2.0)
+    w.varint(1)
+    w.raw(from_hex(String("0102030405060708090a0b0c0d0e0f10")))
+    w.f64(1.0)
+    w.i8(0)
+    w.varint(19)
+    w.f64(1.0)
+    w.varint(0)
+    w.varint(12)
+    w.f64(0.7)
+    w.varint(0)
+    var want = Writer.new()
+    want.varint(4)
+    want.varint(2)
+    want.string("minecraft:generic.armor", 32767)
+    want.f64(2.0)
+    want.varint(1)
+    want.raw(from_hex(String("0102030405060708090a0b0c0d0e0f10")))
+    want.f64(1.0)
+    want.i8(0)
+    want.string("minecraft:horse.jump_strength", 32767)
+    want.f64(0.7)
+    want.varint(0)
+    assert(down(mut t, State.Play, "entity_update_attributes", w) == [play("entity_update_attributes", want)])
+}
+
+// A `world_particles` body of 1.20.6 with count `count`, then `particle`.
+fn particles(count: i32, particle: own Writer) -> Writer {
+    var w = Writer.new()
+    w.bool(false)
+    w.f64(1.0)
+    w.f64(2.0)
+    w.f64(3.0)
+    w.f32(0.5)
+    w.f32(0.5)
+    w.f32(0.5)
+    w.f32(0.25)
+    w.i32(count)
+    w.raw(particle.into_bytes())
+    return w
+}
+
+@test
+fn particles_take_1_20_4_options() {
+    var t = translator(State.Play)
+    // entity_effect (20) of colour 0xFF336699, count 0: the colour as offsets, speed 1.
+    var effect = Writer.new()
+    effect.varint(20)
+    effect.i32(i32.wrap(0xFF336699i64))
+    var want = Writer.new()
+    want.varint(21)
+    want.bool(false)
+    want.f64(1.0)
+    want.f64(2.0)
+    want.f64(3.0)
+    want.f32(f32(u8.wrap(0x33)) / 255.0)
+    want.f32(f32(u8.wrap(0x66)) / 255.0)
+    want.f32(f32(u8.wrap(0x99)) / 255.0)
+    want.f32(1.0)
+    want.i32(0)
+    assert(down(mut t, State.Play, "world_particles", particles(0, effect)) == [play("world_particles", want)])
+    // dust_color_transition (14): from, to, scale in 1.20.6; from, scale, to in 1.20.4.
+    var dust = Writer.new()
+    dust.varint(14)
+    for v in [0.1f32, 0.2f32, 0.3f32, 0.4f32, 0.5f32, 0.6f32, 2.0f32] {
+        dust.f32(v)
+    }
+    let sent = down(mut t, State.Play, "world_particles", particles(5, dust))
+    var options = Writer.new()
+    for v in [0.1f32, 0.2f32, 0.3f32, 2.0f32, 0.4f32, 0.5f32, 0.6f32] {
+        options.f32(v)
+    }
+    assert(sent.len() == 1usize and sent[0].starts_with("{id_of(765, State.Play, Bound.Clientbound, "world_particles")}:0f") and sent[0].ends_with(to_hex(options.into_bytes())), "{sent}")
+    // item_cobweb (47) is an item particle of a cobweb (193).
+    var cobweb = Writer.new()
+    cobweb.varint(47)
+    let web = down(mut t, State.Play, "world_particles", particles(1, cobweb))
+    assert(web.len() == 1usize and web[0].ends_with("0000000101c1010100"), "{web}")
+    // trial_spawner_detection_ominous (103) falls back to dust, which needs a colour: it goes.
+    var ominous = Writer.new()
+    ominous.varint(103)
+    assert(down(mut t, State.Play, "world_particles", particles(1, ominous)).len() == 0usize)
+}
+
+@test
+fn sounds_1_20_4_lacks_go_by_name() {
+    var t = translator(State.Play)
+    // entity.generic.explode (576) is 546; entity.armadillo.eat (54) goes inline.
+    var rest = Writer.new()
+    rest.varint(0)
+    rest.i32(0)
+    rest.i32(0)
+    rest.i32(0)
+    rest.f32(1.0)
+    rest.f32(1.0)
+    rest.i64(0)
+    let tail = rest.into_bytes()
+    var explode = Writer.new()
+    explode.varint(577)
+    explode.raw(tail.copy())
+    var explode_765 = Writer.new()
+    explode_765.varint(547)
+    explode_765.raw(tail.copy())
+    assert(down(mut t, State.Play, "sound_effect", explode) == [play("sound_effect", explode_765)])
+    var eat = Writer.new()
+    eat.varint(55)
+    eat.raw(tail.copy())
+    var eat_765 = Writer.new()
+    eat_765.varint(0)
+    eat_765.string("minecraft:entity.armadillo.eat", 32767)
+    eat_765.present(false)
+    eat_765.raw(tail)
+    assert(down(mut t, State.Play, "sound_effect", eat) == [play("sound_effect", eat_765)])
+}
+
+// A `spawn_entity` body: entity `id` of type `kind` with spawn data `data`.
+fn spawn(id: i32, kind: i32, data: i32) -> Writer {
+    var w = Writer.new()
+    w.varint(id)
+    w.raw(from_hex(String("000000000000000000000000000000ff")))
+    w.varint(kind)
+    for _ in 0..27 {
+        w.u8(0)
+    }
+    w.varint(data)
+    for _ in 0..6 {
+        w.u8(0)
+    }
+    return w
+}
+
+@test
+fn entities_take_1_20_4_types_and_metadata() {
+    var t = translator(State.Play)
+    // A falling trial spawner (state 26644, 26638 in 1.20.4); falling_block is 40, 37 in 1.20.4.
+    assert(down(mut t, State.Play, "spawn_entity", spawn(1, 40, 26644)) == [play("spawn_entity", spawn(1, 37, 26638))])
+    // An area effect cloud (1, 0 in 1.20.4): waiting (9) moves to 10, the particle (10) to 11,
+    // and its entity_effect colour is the 1.20.4 colour (9).
+    _ = down(mut t, State.Play, "spawn_entity", spawn(2, 1, 0))
+    var cloud = Writer.new()
+    cloud.varint(2)
+    cloud.u8(9)
+    cloud.varint(8)
+    cloud.bool(true)
+    cloud.u8(10)
+    cloud.varint(17)
+    cloud.varint(20)
+    cloud.i32(i32.wrap(0xFF112233i64))
+    cloud.u8(0xFF)
+    var cloud_765 = Writer.new()
+    cloud_765.varint(2)
+    cloud_765.u8(10)
+    cloud_765.varint(8)
+    cloud_765.bool(true)
+    cloud_765.u8(9)
+    cloud_765.varint(1)
+    cloud_765.varint(0x112233)
+    cloud_765.u8(11)
+    cloud_765.varint(17)
+    cloud_765.varint(21)
+    cloud_765.u8(0xFF)
+    assert(down(mut t, State.Play, "entity_metadata", cloud) == [play("entity_metadata", cloud_765)])
+    // A llama (65): the variant (20) is 21. A pose (21) is 20, effect particles (18) at 10 the
+    // mean colour.
+    _ = down(mut t, State.Play, "spawn_entity", spawn(3, 65, 0))
+    var llama = Writer.new()
+    llama.varint(3)
+    llama.u8(20)
+    llama.varint(1)
+    llama.varint(2)
+    llama.u8(6)
+    llama.varint(21)
+    llama.varint(1)
+    llama.u8(10)
+    llama.varint(18)
+    llama.varint(2)
+    llama.varint(20)
+    llama.i32(i32.wrap(0xFF0000FFi64))
+    llama.varint(20)
+    llama.i32(i32.wrap(0xFF00FF00i64))
+    llama.u8(0xFF)
+    var llama_765 = Writer.new()
+    llama_765.varint(3)
+    llama_765.u8(21)
+    llama_765.varint(1)
+    llama_765.varint(2)
+    llama_765.u8(6)
+    llama_765.varint(20)
+    llama_765.varint(1)
+    llama_765.u8(10)
+    llama_765.varint(1)
+    llama_765.varint(0x007F7F)
+    llama_765.u8(0xFF)
+    assert(down(mut t, State.Play, "entity_metadata", llama) == [play("entity_metadata", llama_765)])
+    // A bogged (11, a skeleton) loses sheared (16); a wolf variant (23) goes anywhere.
+    _ = down(mut t, State.Play, "spawn_entity", spawn(4, 11, 0))
+    var bogged = Writer.new()
+    bogged.varint(4)
+    bogged.u8(16)
+    bogged.varint(8)
+    bogged.bool(true)
+    bogged.u8(22)
+    bogged.varint(23)
+    bogged.varint(1)
+    bogged.u8(0xFF)
+    var bogged_765 = Writer.new()
+    bogged_765.varint(4)
+    bogged_765.u8(0xFF)
+    assert(down(mut t, State.Play, "entity_metadata", bogged) == [play("entity_metadata", bogged_765)])
+}
+
+// A 1.20.6 `Slot` of `item` with a custom name.
+fn named_stack(w: mut Writer, item: i32, name: str) {
+    w.varint(1)
+    w.varint(item)
+    w.varint(1)
+    w.varint(0)
+    w.varint(5)
+    nbt(mut w, text(name))
+}
+
+// The same as 1.20.4 writes it.
+fn named_stack_765(w: mut Writer, item: i32, name: str) {
+    w.present(true)
+    w.varint(item)
+    w.i8(1)
+    nbt(mut w, compound([("display", compound([("Name", Tag.String("\"{name}\""))]))]))
+}
+
+@test
+fn stacks_become_1_20_4_slots() {
+    var t = translator(State.Play)
+    // Window 1, state 2: a diamond sword (837, 834 in 1.20.4) named "Hi" and an empty slot;
+    // nothing carried.
+    var items = Writer.new()
+    items.u8(1)
+    items.varint(2)
+    items.varint(2)
+    named_stack(mut items, 837, "Hi")
+    items.varint(0)
+    items.varint(0)
+    var items_765 = Writer.new()
+    items_765.u8(1)
+    items_765.varint(2)
+    items_765.varint(2)
+    named_stack_765(mut items_765, 834, "Hi")
+    items_765.present(false)
+    items_765.present(false)
+    assert(down(mut t, State.Play, "window_items", items) == [play("window_items", items_765)])
+    // An offer of a diamond sword for one stone (1) with no components and nothing second.
+    var offers = Writer.new()
+    offers.varint(3)
+    offers.varint(1)
+    offers.varint(1)
+    offers.varint(1)
+    offers.varint(0)
+    named_stack(mut offers, 837, "Hi")
+    offers.present(false)
+    for _ in 0..25 {
+        offers.u8(0)
+    }
+    offers.raw(from_hex(String("01020100")))
+    var offers_765 = Writer.new()
+    offers_765.varint(3)
+    offers_765.varint(1)
+    offers_765.raw(from_hex(String("01010100")))
+    named_stack_765(mut offers_765, 834, "Hi")
+    offers_765.present(false)
+    for _ in 0..25 {
+        offers_765.u8(0)
+    }
+    offers_765.raw(from_hex(String("01020100")))
+    assert(down(mut t, State.Play, "trade_list", offers) == [play("trade_list", offers_765)])
+}
+
+@test
+fn the_body_slot_is_a_horse_s_chest_or_a_llama_s_carpet() {
+    var t = translator(State.Play)
+    _ = down(mut t, State.Play, "spawn_entity", spawn(5, 53, 0))
+    _ = down(mut t, State.Play, "spawn_entity", spawn(6, 65, 0))
+    // Horse: iron horse armour (1124, 1117 in 1.20.4) in the body.
+    var horse = Writer.new()
+    horse.varint(5)
+    horse.u8(6)
+    horse.raw(from_hex(String("01e4080000")))
+    var horse_765 = Writer.new()
+    horse_765.varint(5)
+    horse_765.u8(4)
+    horse_765.raw(from_hex(String("01dd080100")))
+    assert(down(mut t, State.Play, "entity_equipment", horse) == [play("entity_equipment", horse_765)])
+    // Llama: a red carpet (460) is swag 14; the main hand stays.
+    var llama = Writer.new()
+    llama.varint(6)
+    llama.u8(0x80)
+    llama.varint(0)
+    llama.u8(6)
+    llama.raw(from_hex(String("01cc030000")))
+    var swag = Writer.new()
+    swag.varint(6)
+    swag.u8(20)
+    swag.varint(1)
+    swag.varint(14)
+    swag.u8(0xFF)
+    var hand = Writer.new()
+    hand.varint(6)
+    hand.u8(0)
+    hand.present(false)
+    assert(down(mut t, State.Play, "entity_equipment", llama) == [play("entity_metadata", swag), play("entity_equipment", hand)])
+    // Anything else's body goes, and the packet with it.
+    var other = Writer.new()
+    other.varint(7)
+    other.u8(6)
+    other.varint(0)
+    assert(down(mut t, State.Play, "entity_equipment", other).len() == 0usize)
+}
+
+@test
+fn vaults_go_from_chunks_and_block_entity_data() {
+    var t = translator(State.Play)
+    var chunk = Writer.new()
+    chunk.i32(0)
+    chunk.i32(0)
+    nbt(mut chunk, compound([]))
+    // One section: no blocks, single-valued air and biome 0.
+    let section = from_hex(String("0000000000000000"))
+    chunk.varint(i32.wrap(section.len()))
+    chunk.raw(section.copy())
+    // A sign (7) and a vault (43).
+    chunk.varint(2)
+    chunk.raw(from_hex(String("010040")))
+    chunk.varint(7)
+    nbt(mut chunk, compound([]))
+    chunk.raw(from_hex(String("020040")))
+    chunk.varint(43)
+    nbt(mut chunk, compound([]))
+    chunk.raw(from_hex(String("0000000000000000")))
+    var chunk_765 = Writer.new()
+    chunk_765.i32(0)
+    chunk_765.i32(0)
+    nbt(mut chunk_765, compound([]))
+    chunk_765.varint(i32.wrap(section.len()))
+    chunk_765.raw(section)
+    chunk_765.varint(1)
+    chunk_765.raw(from_hex(String("010040")))
+    chunk_765.varint(7)
+    nbt(mut chunk_765, compound([]))
+    chunk_765.raw(from_hex(String("0000000000000000")))
+    assert(down(mut t, State.Play, "map_chunk", chunk) == [play("map_chunk", chunk_765)])
+    var vault = Writer.new()
+    vault.i64(0)
+    vault.varint(43)
+    nbt(mut vault, compound([]))
+    assert(down(mut t, State.Play, "tile_entity_data", vault).len() == 0usize)
+}
+
+// A chunk of one empty section and one block entity, a banner with NBT `banner`.
+fn chunk_with(banner: own Tag) -> Writer {
+    var w = Writer.new()
+    w.i64(0)
+    nbt(mut w, compound([]))
+    let section = from_hex(String("0000000000000000"))
+    w.varint(i32.wrap(section.len()))
+    w.raw(section)
+    w.varint(1)
+    w.raw(from_hex(String("010040")))
+    w.varint(19)
+    nbt(mut w, banner)
+    w.raw(from_hex(String("0000000000000000")))
+    return w
+}
+
+@test
+fn block_entity_nbt_takes_1_20_4_s_form() {
+    var t = translator(State.Play)
+    // A banner (19) with a red border, in `tile_entity_data` and in a chunk.
+    let banner_766 = parse_snbt(String("\{patterns:[\{pattern:\"minecraft:border\",color:\"red\"\}]\}"))!
+    let banner_765 = parse_snbt(String("\{Patterns:[\{Pattern:\"bo\",Color:14\}]\}"))!
+    var data = Writer.new()
+    data.i64(0)
+    data.varint(19)
+    nbt(mut data, banner_766.copy())
+    var data_765 = Writer.new()
+    data_765.i64(0)
+    data_765.varint(19)
+    nbt(mut data_765, banner_765.copy())
+    assert(down(mut t, State.Play, "tile_entity_data", data) == [play("tile_entity_data", data_765)])
+    let chunk = chunk_with(banner_766)
+    let chunk_765 = chunk_with(banner_765)
+    assert(down(mut t, State.Play, "map_chunk", chunk) == [play("map_chunk", chunk_765)])
+}
+
+@test
+fn recipes_name_their_serializer_first() {
+    var t = translator(State.Play)
+    // "minecraft:r": stonecutting (19), group "", stone (1) into two stone.
+    var w = Writer.new()
+    w.varint(1)
+    w.string("minecraft:r", 32767)
+    w.varint(19)
+    w.string("", 32767)
+    w.raw(from_hex(String("010101000002010000")))
+    var want = Writer.new()
+    want.varint(1)
+    want.string("minecraft:stonecutting", 32767)
+    want.string("minecraft:r", 32767)
+    want.string("", 32767)
+    want.raw(from_hex(String("010101010001010200")))
+    assert(down(mut t, State.Play, "declare_recipes", w) == [play("declare_recipes", want)])
+}
+
+@test
+fn map_decorations_1_20_4_lacks_go() {
+    var t = translator(State.Play)
+    // Map 1, scale 0, unlocked; a player (0) and a trial chambers mark (34); no colours.
+    var w = Writer.new()
+    w.varint(1)
+    w.raw(from_hex(String("0000")))
+    w.present(true)
+    w.varint(2)
+    w.raw(from_hex(String("00010203002204050600")))
+    w.u8(0)
+    var want = Writer.new()
+    want.varint(1)
+    want.raw(from_hex(String("0000")))
+    want.present(true)
+    want.varint(1)
+    want.raw(from_hex(String("0001020300")))
+    want.u8(0)
+    assert(down(mut t, State.Play, "map", w) == [play("map", want)])
+}
+
+@test
+fn login_loses_the_flags_1_20_5_appended() {
+    var t = translator(State.Login)
+    var begin = Writer.new()
+    begin.string("", 32767)
+    begin.raw(from_hex(String("0201020103")))
+    begin.bool(true)
+    var begin_765 = Writer.new()
+    begin_765.string("", 32767)
+    begin_765.raw(from_hex(String("0201020103")))
+    assert(down(mut t, State.Login, "encryption_begin", begin) == [to_client(State.Login, "encryption_begin", begin_765)])
+    var success = Writer.new()
+    success.raw(from_hex(String("0102030405060708090a0b0c0d0e0f10")))
+    success.string("Bot", 32767)
+    success.varint(0)
+    success.bool(true)
+    var success_765 = Writer.new()
+    success_765.raw(from_hex(String("0102030405060708090a0b0c0d0e0f10")))
+    success_765.string("Bot", 32767)
+    success_765.varint(0)
+    assert(down(mut t, State.Login, "success", success) == [to_client(State.Login, "success", success_765)])
+}
+
+@test
+fn commands_go_as_signed_commands() {
+    var t = translator(State.Play)
+    var w = Writer.new()
+    w.string("say hi", 32767)
+    w.i64(1)
+    w.i64(2)
+    w.varint(0)
+    w.varint(3)
+    w.raw(from_hex(String("070000")))
+    let body = w.into_bytes()
+    var copy = Writer.new()
+    copy.raw(body.copy())
+    var want = Writer.new()
+    want.raw(body)
+    assert(up(mut t, State.Play, "chat_command", copy) == [to_server(State.Play, "chat_command_signed", want)])
+}
+
+@test
+fn creative_and_container_stacks_go_up() {
+    var t = translator(State.Play)
+    // Slot 36 gets a diamond sword (834, 837 in 1.20.6) named "Hi".
+    var creative = Writer.new()
+    creative.i16(36)
+    named_stack_765(mut creative, 834, "Hi")
+    var creative_766 = Writer.new()
+    creative_766.i16(36)
+    named_stack(mut creative_766, 837, "Hi")
+    assert(up(mut t, State.Play, "set_creative_slot", creative) == [to_server(State.Play, "set_creative_slot", creative_766)])
+    // A click in window 1 that empties slot 3 and carries the sword.
+    var click = Writer.new()
+    click.u8(1)
+    click.varint(5)
+    click.i16(3)
+    click.i8(0)
+    click.varint(0)
+    click.varint(1)
+    click.i16(3)
+    click.present(false)
+    named_stack_765(mut click, 834, "Hi")
+    var click_766 = Writer.new()
+    click_766.u8(1)
+    click_766.varint(5)
+    click_766.i16(3)
+    click_766.i8(0)
+    click_766.varint(0)
+    click_766.varint(1)
+    click_766.i16(3)
+    click_766.varint(0)
+    named_stack(mut click_766, 837, "Hi")
+    assert(up(mut t, State.Play, "window_click", click) == [to_server(State.Play, "window_click", click_766)])
+}

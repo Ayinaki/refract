@@ -1,19 +1,97 @@
-/// The step between protocol 765 (1.20.4) and protocol 766 (1.20.6).
+/// Step s765_766: 1.20.3/1.20.4 (protocol 765) and 1.20.5/1.20.6 (protocol 766), down only: a
+/// 1.20.4 client on a 1.20.6 server. `docs/steps/notes/s765_766.md` has the facts and their
+/// sources, and lists what this step doesn't handle yet.
 ///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// Login, configuration and play. The registries 1.20.6 sends one by one become 1.20.4's single
+/// codec (`registries`); item stacks go from data components to 1.20.4's NBT (`items`) and back
+/// up for the creative and container packets (`up`); particles, entity metadata, attributes,
+/// mob effects, recipes and the command tree take 1.20.4's forms; registry IDs are mapped in
+/// every packet that carries them: block states, blocks, items, particles, sounds, entity types
+/// and mob effects. Cookies are answered as by a client that has none.
 module steps.s765_766.entry
 
-import step.{Step}
+import state.{Bound, Dir, State}
+import step.{Step, Table}
+import steps.s765_766.clientbound.{Advancements, BlockAction, BlockChange, BlockEntityData, Chunk, ContainerContent, ContainerSetSlot, Cooldown, EntityEffect, EntityMetadata, Explode, LevelEvent, LevelParticles, Login, MapData, MerchantOffers, MultiBlockChange, RemoveEffect, RemoveEntities, Respawn, ServerData, SetEquipment, Sound, SpawnEntity, Statistics, UpdateAttributes, UpdateRecipes}
+import steps.s765_766.commands.{Commands}
+import steps.s765_766.registries.{ConfigTags, CookieRequest, EncryptionBegin, FinishConfiguration, KnownPacks, LoginSuccess, PlayTags, RegistryData}
+import steps.s765_766.serverbound.{ChatCommand, ContainerClick, SetCreativeModeSlot}
+import steps.s765_766.store.{Store, new_store}
 
 pub fn step() -> Step {
-    return Step.stub(765, 766)
-}
+    var t = Table<Store>.new(765, 766)
+    let down = Dir.Down
+    let login = State.Login
+    let config = State.Configuration
+    let play = State.Play
+    let cb = Bound.Clientbound
+    let sb = Bound.Serverbound
 
-@test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 765 and made.hi == 766)
+    // Login.
+    t.rewrite<EncryptionBegin>(down, login, cb, "encryption_begin")
+    t.rewrite<LoginSuccess>(down, login, cb, "success")
+
+    // Cookies, and the transfers and cookie stores 1.20.4 has no place for.
+    for state in [login, config, play] {
+        t.custom<CookieRequest>(down, state, cb, "cookie_request")
+    }
+    for state in [config, play] {
+        t.discard(down, state, cb, "store_cookie")
+        t.discard(down, state, cb, "transfer")
+    }
+
+    // Configuration.
+    t.custom<KnownPacks>(down, config, cb, "select_known_packs")
+    t.custom<RegistryData>(down, config, cb, "registry_data")
+    t.custom<ConfigTags>(down, config, cb, "tags")
+    t.custom<FinishConfiguration>(down, config, cb, "finish_configuration")
+    // `reset_chat`: 1.20.5 resets the client's chat state when the server reconfigures it; a
+    // 1.20.4 client keeps its own.
+    t.discard(down, config, cb, "reset_chat")
+
+    // Clientbound play: changed bodies.
+    t.rewrite<Login>(down, play, cb, "login")
+    t.rewrite<Respawn>(down, play, cb, "respawn")
+    t.rewrite<ServerData>(down, play, cb, "server_data")
+    t.rewrite<EntityEffect>(down, play, cb, "entity_effect")
+    t.rewrite<RemoveEffect>(down, play, cb, "remove_entity_effect")
+    t.rewrite<UpdateAttributes>(down, play, cb, "entity_update_attributes")
+    t.custom<LevelParticles>(down, play, cb, "world_particles")
+    t.rewrite<Explode>(down, play, cb, "explosion")
+    t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")
+    t.rewrite<Commands>(down, play, cb, "declare_commands")
+    t.rewrite<UpdateRecipes>(down, play, cb, "declare_recipes")
+    t.rewrite<PlayTags>(down, play, cb, "tags")
+    t.rewrite<MapData>(down, play, cb, "map")
+    // New in 1.20.5: the debug sampling 1.20.4 has no screen for, and the power of hurting
+    // projectiles (`Not handled yet` in the notes).
+    t.discard(down, play, cb, "debug_sample")
+    t.discard(down, play, cb, "set_projectile_power")
+
+    // Clientbound play: watched.
+    t.rewrite<SpawnEntity>(down, play, cb, "spawn_entity")
+    t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
+
+    // Clientbound play: items, sounds and registry IDs.
+    t.rewrite<ContainerContent>(down, play, cb, "window_items")
+    t.rewrite<ContainerSetSlot>(down, play, cb, "set_slot")
+    t.custom<SetEquipment>(down, play, cb, "entity_equipment")
+    t.rewrite<MerchantOffers>(down, play, cb, "trade_list")
+    t.rewrite<Advancements>(down, play, cb, "advancements")
+    t.rewrite<Cooldown>(down, play, cb, "set_cooldown")
+    t.rewrite<Statistics>(down, play, cb, "statistics")
+    t.rewrite<Sound>(down, play, cb, "sound_effect")
+    t.rewrite<Sound>(down, play, cb, "entity_sound_effect")
+    t.rewrite<BlockChange>(down, play, cb, "block_change")
+    t.rewrite<MultiBlockChange>(down, play, cb, "multi_block_change")
+    t.rewrite<Chunk>(down, play, cb, "map_chunk")
+    t.custom<BlockEntityData>(down, play, cb, "tile_entity_data")
+    t.rewrite<LevelEvent>(down, play, cb, "world_event")
+    t.rewrite<BlockAction>(down, play, cb, "block_action")
+
+    // Serverbound play.
+    t.rewrite_as<ChatCommand>(down, play, sb, "chat_command", "chat_command_signed")
+    t.rewrite<ContainerClick>(down, play, sb, "window_click")
+    t.rewrite<SetCreativeModeSlot>(down, play, sb, "set_creative_slot")
+    return t.build(new_store)
 }

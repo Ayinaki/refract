@@ -1,0 +1,159 @@
+/// Particles from 1.20.6 (protocol 766) to 1.20.4 (765).
+///
+/// Both send a particle as its type (a VarInt) and then its options, in `level_particles` after
+/// the rest of the packet (`ClientboundLevelParticlesPacket`, `ParticleTypes.STREAM_CODEC`, both
+/// jars). The types are mapped by the mapping data. Their options (`ParticleTypes` and the
+/// option classes of both jars):
+///
+/// | 1.20.6 type (ID) | 1.20.4 type (ID) | options |
+/// |---|---|---|
+/// | `block` (1), `block_marker` (2), `falling_dust` (28) | 2, 3, 27 | a block state |
+/// | `dust` (13) | 14 | colour as three floats, scale |
+/// | `dust_color_transition` (14) | 15 | two colours as three floats each, and a scale: from, to, scale in 1.20.6 (`DustColorTransitionOptions.STREAM_CODEC`); from, scale, to in 1.20.4 (`writeToNetwork`) |
+/// | `entity_effect` (20) | 21 | 1.20.6: an ARGB colour (i32); 1.20.4: none |
+/// | `sculk_charge` (35) | 33 | roll (f32) |
+/// | `item` (44) | 42 | a stack (`items`) |
+/// | `vibration` (45) | 43 | position source, then ticks (VarInt) |
+/// | `shriek` (99) | 96 | delay (VarInt) |
+/// | `dust_pillar` (105) | none | a block state |
+///
+/// A vibration's position source is a `position_source_type` ID in 1.20.6 (0 block, 1 entity,
+/// the same in both registry reports) and its name in 1.20.4; a block source is a position, an
+/// entity source the entity's ID (VarInt) and its eye height (f32), in both.
+///
+/// A 1.20.4 `entity_effect` takes its colour from the velocity the client gives it
+/// (`SpellParticle.MobProvider`), which a `level_particles` packet of count 0 sets from the
+/// offsets times the speed (`ClientPacketListener.handleParticleEvent`, 1.20.4 jar); `colour`
+/// keeps the colour for that.
+module steps.s765_766.particles
+
+import steps.s765_766.items.{Stack, slot_down, write_slot}
+import steps.s765_766.store.{Store}
+import wire.{MAX_STRING, Reader, Writer}
+
+// Option kinds.
+const NONE: i32 = 0
+const STATE: i32 = 1
+const DUST: i32 = 2
+const DUST_TRANSITION: i32 = 3
+const COLOUR: i32 = 4
+const ROLL: i32 = 5
+const ITEM: i32 = 6
+const VIBRATION: i32 = 7
+const SHRIEK: i32 = 8
+
+/// 1.20.6's `item_cobweb` (47), which has no options and maps to 1.20.4's `item`: a cobweb.
+const ITEM_COBWEB_766: i32 = 47
+
+/// 1.20.4's `explosion` (23) and `entity_effect` (21), for a packet that must carry a particle
+/// when the one it had doesn't fit.
+pub const EXPLOSION_765: i32 = 23
+pub const ENTITY_EFFECT_765: i32 = 21
+
+/// A particle in 1.20.4's terms: its type and its options as written.
+pub struct Particle {
+    pub id: i32
+    pub data: List<u8>
+    /// The colour of a 1.20.6 `entity_effect` (ARGB), which 1.20.4 can't carry in the options.
+    pub colour: i32?
+}
+
+fn kind_766(id: i32) -> i32 {
+    return match id {
+        1 | 2 | 28 | 105 => STATE,
+        13 => DUST,
+        14 => DUST_TRANSITION,
+        20 => COLOUR,
+        35 => ROLL,
+        44 => ITEM,
+        45 => VIBRATION,
+        99 => SHRIEK,
+        _ => NONE,
+    }
+}
+
+fn kind_765(id: i32) -> i32 {
+    return match id {
+        2 | 3 | 27 => STATE,
+        14 => DUST,
+        15 => DUST_TRANSITION,
+        33 => ROLL,
+        42 => ITEM,
+        43 => VIBRATION,
+        96 => SHRIEK,
+        _ => NONE,
+    }
+}
+
+/// Reads a 1.20.6 particle (type, then options) and gives it as 1.20.4's, or none if it maps to a
+/// type that needs options it has none of (`dust_pillar` and `trial_spawner_detection_ominous`
+/// fall back to `dust`, which needs a colour). The options are read either way.
+pub fn read_particle(s: Store, r: mut Reader) -> Particle? ! Error {
+    let id = try r.varint()
+    let to = try s.down.particle(id)
+    let from = kind_766(id)
+    let into = kind_765(to)
+    var w = Writer.new()
+    var colour: i32? = none
+    match from {
+        STATE => w.varint(try s.down.state(try r.varint())),
+        DUST => try r.copy_to(mut w, 16usize),
+        DUST_TRANSITION => {
+            // From, to, scale in 1.20.6; from, scale, to in 1.20.4.
+            let from_colour = try r.bytes(12usize)
+            let to_colour = try r.bytes(12usize)
+            try r.copy_to(mut w, 4usize)
+            var out = Writer.new()
+            out.raw(from_colour)
+            out.raw(w.into_bytes())
+            out.raw(to_colour)
+            w = out
+        },
+        COLOUR => colour = some(try r.i32()),
+        ROLL => try r.copy_to(mut w, 4usize),
+        ITEM => try slot_down(s, mut r, mut w),
+        VIBRATION => {
+            let source = try r.varint()
+            if source == 0 {
+                w.string(String("minecraft:block"), MAX_STRING)
+                try r.copy_to(mut w, 8usize)
+            } else if source == 1 {
+                w.string(String("minecraft:entity"), MAX_STRING)
+                w.varint(try r.varint())
+                try r.copy_to(mut w, 4usize)
+            } else {
+                fail "vibration particle with position source type {source}"
+            }
+            w.varint(try r.varint())
+        },
+        SHRIEK => w.varint(try r.varint()),
+        _ => {},
+    }
+    if into == NONE {
+        return some(Particle { id: to, data: [], colour: colour })
+    }
+    if into == from {
+        return some(Particle { id: to, data: w.into_bytes(), colour: none })
+    }
+    if id == ITEM_COBWEB_766 and into == ITEM {
+        let cobweb = s.item_id(String("cobweb")) else return none
+        var item = Writer.new()
+        write_slot(mut item, some(Stack { item: cobweb, count: 1, tag: LinkedMap() }))
+        return some(Particle { id: to, data: item.into_bytes(), colour: none })
+    }
+    return none
+}
+
+/// Writes a particle as its type and then its options.
+pub fn write_particle(w: mut Writer, p: Particle) {
+    w.varint(p.id)
+    w.raw(p.data.copy())
+}
+
+/// An ARGB colour's red, green and blue, from 0 to 1.
+pub fn rgb(colour: i32) -> (f32, f32, f32) {
+    let red = f32(u8.wrap(colour >> 16)) / 255.0
+    let green = f32(u8.wrap(colour >> 8)) / 255.0
+    let blue = f32(u8.wrap(colour)) / 255.0
+    return (red, green, blue)
+}

@@ -1,0 +1,182 @@
+/// Block entity NBT from 1.20.6 (protocol 766) to 1.20.4 (765), going down.
+///
+/// `map_chunk` and `tile_entity_data` carry what each block entity's `getUpdateTag` writes. The
+/// same 14 block entity types write one in both jars, and 1.20.6 adds `vault`, which the
+/// handlers leave out. Of what they write, 1.20.5 changed three things a 1.20.4 client reads
+/// (`load` of each block entity in the 1.20.4 jar, `saveAdditional` in the 1.20.6 jar):
+///
+/// - **Banners** (`BannerBlockEntity`): `patterns`, a list of `{pattern, color}` with the
+///   pattern's registry name and the dye's name, was `Patterns`, a list of `{Pattern, Color}` with
+///   the pattern's short code and the dye's ID.
+/// - **Heads** (`SkullBlockEntity`): `profile` (`ResolvableProfile`: a name alone, or `name`,
+///   `id` and `properties`) was `SkullOwner` (`NbtUtils.writeGameProfile`).
+/// - **Item stacks** in campfires (`Items`), brushable blocks (`item`) and decorated pots
+///   (`item`): `{id, count, components}` (`ItemStack.CODEC`) was `{id, Count, tag}` with a byte
+///   count (`ItemStack.save`).
+///
+/// Every other key keeps its meaning (signs, beacons, spawners, end gateways and the rest), and
+/// 1.20.4 reads past the keys it doesn't know, so they pass.
+module steps.s765_766.blocks
+
+import std.nbt.{Tag}
+import steps.s765_766.items.{banner_code}
+import steps.s765_766.names.{DYES, NEW_ITEMS_766, NEW_ITEM_NAMES_766}
+import steps.s765_766.store.{Store, named, plain}
+
+/// A block entity's NBT in 1.20.4's form.
+pub fn entity_down(s: Store, tag: own Tag) -> Tag ! Error {
+    let Tag.Compound(m) = tag else return tag
+    var out = LinkedMap<String, Tag>()
+    for (key, value) in m {
+        if key == "patterns" {
+            out.insert(String("Patterns"), patterns(s, value))
+        } else if key == "profile" {
+            out.insert(String("SkullOwner"), profile(value))
+        } else if key == "Items" {
+            out.insert(key.copy(), try stacks(s, value))
+        } else if key == "item" {
+            if let Tag.Compound(st) = value {
+                out.insert(key.copy(), try stack(s, st))
+            } else {
+                out.insert(key.copy(), value.copy())
+            }
+        } else {
+            out.insert(key.copy(), value.copy())
+        }
+    }
+    return Tag.Compound(out)
+}
+
+// Banner layers. A layer whose pattern 1.20.4 lacks, or that is defined inline, goes.
+fn patterns(s: Store, value: Tag) -> Tag {
+    var list = List<Tag>()
+    let Tag.List(layers) = value else return Tag.List(list)
+    let dyes = DYES.split(" ")
+    for layer in layers {
+        let Tag.Compound(l) = layer else continue
+        let name = text_in(l, "pattern") else continue
+        let code = banner_code(s, some(name)) else continue
+        let dye = plain(text_in(l, "color") ?? String("white"))
+        let colour = dyes.position(|d| d == dye) ?? 0usize
+        var old = LinkedMap<String, Tag>()
+        old.insert(String("Pattern"), Tag.String(code))
+        old.insert(String("Color"), Tag.Int(i32.wrap(colour)))
+        list.push(Tag.Compound(old))
+    }
+    return Tag.List(list)
+}
+
+// A head's owner. `properties` is a list of `{name, value, signature}` or a map from name to a
+// list of values (`ExtraCodecs.PROPERTY_MAP`); 1.20.4 keeps them by name, each a list of
+// `{Value, Signature}`.
+fn profile(value: Tag) -> Tag {
+    var out = LinkedMap<String, Tag>()
+    if let Tag.String(name) = value {
+        out.insert(String("Name"), Tag.String(name.copy()))
+        return Tag.Compound(out)
+    }
+    let Tag.Compound(m) = value else return Tag.Compound(out)
+    if let name = text_in(m, "name") {
+        out.insert(String("Name"), Tag.String(name))
+    }
+    if let v = m.find(String("id")) {
+        if let Tag.IntArray(id) = v {
+            out.insert(String("Id"), Tag.IntArray(id.copy()))
+        }
+    }
+    var props = LinkedMap<String, Tag>()
+    match field(m, "properties") ?? Tag.End {
+        Tag.List(list) => {
+            for p in list {
+                let Tag.Compound(one) = p else continue
+                let name = text_in(one, "name") else continue
+                let v = text_in(one, "value") else continue
+                add_property(mut props, name, v, text_in(one, "signature"))
+            }
+        },
+        Tag.Compound(by_name) => {
+            for (name, values) in by_name {
+                let Tag.List(list) = values else continue
+                for v in list {
+                    if let Tag.String(text) = v {
+                        add_property(mut props, name.copy(), text.copy(), none)
+                    }
+                }
+            }
+        },
+        _ => {},
+    }
+    if props.len() > 0 {
+        out.insert(String("Properties"), Tag.Compound(props))
+    }
+    return Tag.Compound(out)
+}
+
+fn add_property(props: mut LinkedMap<String, Tag>, name: own String, value: own String, signature: own String?) {
+    var one = LinkedMap<String, Tag>()
+    one.insert(String("Value"), Tag.String(value))
+    if let sig = signature {
+        one.insert(String("Signature"), Tag.String(sig))
+    }
+    var list = match props.remove(name.copy()) {
+        some(Tag.List(old)) => old,
+        _ => List<Tag>(),
+    }
+    list.push(Tag.Compound(one))
+    props.insert(name, Tag.List(list))
+}
+
+fn stacks(s: Store, value: Tag) -> Tag ! Error {
+    let Tag.List(list) = value else return value.copy()
+    var out = List<Tag>()
+    for t in list {
+        if let Tag.Compound(st) = t {
+            out.push(try stack(s, st))
+        } else {
+            out.push(t.copy())
+        }
+    }
+    return Tag.List(out)
+}
+
+// One stack, with its other keys (a campfire's `Slot`) kept. The components go: the three block
+// entities show the item by its ID alone, and the client never sends these stacks back.
+fn stack(s: Store, m: LinkedMap<String, Tag>) -> Tag ! Error {
+    var out = LinkedMap<String, Tag>()
+    for (key, value) in m {
+        if key != "id" and key != "count" and key != "components" {
+            out.insert(key.copy(), value.copy())
+        }
+    }
+    out.insert(String("id"), Tag.String(try item_name(s, text_in(m, "id") ?? String("minecraft:air"))))
+    var count = 1
+    if let v = m.find(String("count")) {
+        count = i32.wrap(v.as_int() ?? 1)
+    }
+    out.insert(String("Count"), Tag.Byte(i8.wrap(if count > 127 { 127 } else if count < 1 { 1 } else { count })))
+    return Tag.Compound(out)
+}
+
+/// The 1.20.4 name of 1.20.6 item `name`: its own, or for the items 1.20.4 lacks under that name
+/// (`NEW_ITEMS_766`), the mapping data's 1.20.4 item for its ID.
+pub fn item_name(s: Store, name: String) -> String ! Error {
+    let bare = plain(name)
+    if let i = NEW_ITEM_NAMES_766.split(" ").position(|n| n == bare) {
+        return named(s.items_765, try s.down.item(NEW_ITEMS_766[i])) ?? String("minecraft:air")
+    }
+    return if name.contains(":") { name.copy() } else { "minecraft:{name}" }
+}
+
+fn text_in(m: LinkedMap<String, Tag>, key: str) -> String? {
+    if let v = m.find(String(key)) {
+        return v.as_str()
+    }
+    return none
+}
+
+fn field(m: LinkedMap<String, Tag>, key: str) -> Tag? {
+    if let v = m.find(String(key)) {
+        return some(v.copy())
+    }
+    return none
+}

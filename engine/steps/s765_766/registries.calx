@@ -1,0 +1,299 @@
+/// Handlers of step s765_766 for configuration, login and tags, going down.
+///
+/// 1.20.6 synchronizes its registries one `registry_data` packet each, after the client says
+/// which data packs it knows (`select_known_packs`); 1.20.4 takes them all in one NBT codec,
+/// `{<registry>: {type, value: [{name, id, element}]}}`, sent before the tags
+/// (`RegistrySynchronization`, `ClientboundRegistryDataPacket` and the configuration tasks of
+/// both jars). The step answers `select_known_packs` with no packs, so the server sends every
+/// entry with its data, keeps the packets, and builds the codec from them when the tags or the
+/// end of configuration come.
+module steps.s765_766.registries
+
+import nbt.tag.{Form, read, write}
+import std.nbt.{Tag}
+import step.{Ctx, Handler}
+import steps.s765_766.store.{Synced, Store, index_of}
+import wire.{MAX_STRING, Reader, Writer}
+
+const MAX_LIST: usize = 1048576
+
+/// The registries of 1.20.4's codec, in the order a 1.20.4 server sends them (the 1.20.4
+/// capture). 1.20.6 also synchronizes `wolf_variant` and `banner_pattern`, which 1.20.4 lacks or
+/// builds in, so they stay out.
+const CODEC_765: [str; 6] = ["minecraft:trim_pattern", "minecraft:trim_material", "minecraft:chat_type", "minecraft:dimension_type", "minecraft:damage_type", "minecraft:worldgen/biome"]
+
+/// The registries whose tags go to a 1.20.4 client: those a 1.20.4 server sends tags for (the
+/// 1.20.4 capture). A 1.20.4 client fails on tags of a registry it doesn't have
+/// (`ClientCommonPacketListenerImpl.updateTagsForRegistry`), and 1.20.6 adds tags of
+/// `enchantment`, which 1.20.4 has no use for.
+const TAGGED_765: [str; 12] = ["minecraft:entity_type", "minecraft:painting_variant", "minecraft:worldgen/biome", "minecraft:point_of_interest_type", "minecraft:banner_pattern", "minecraft:game_event", "minecraft:fluid", "minecraft:cat_variant", "minecraft:damage_type", "minecraft:block", "minecraft:item", "minecraft:instrument"]
+
+/// `select_known_packs` (configuration): answered with no packs, which makes the server send
+/// every registry entry with its data; a 1.20.4 client has no such packet. Starts a new set of
+/// registries.
+pub struct KnownPacks {}
+
+impl Handler<Store> for KnownPacks {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(MAX_LIST)
+        for _ in 0usize..n {
+            for _ in 0..3 {
+                _ = try ctx.r.string(MAX_STRING)
+            }
+        }
+        ctx.store.registries = Map<String, Synced>()
+        ctx.store.codec_sent = false
+        var w = Writer.new()
+        w.varint(0)
+        ctx.to_server("select_known_packs", w)
+    }
+}
+
+/// `cookie_request` (login, configuration and play): 1.20.4 has no cookies, so the step answers
+/// as a client that has none stored under the key.
+pub struct CookieRequest {}
+
+impl Handler<Store> for CookieRequest {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        var w = Writer.new()
+        w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        w.present(false)
+        ctx.to_server("cookie_response", w)
+    }
+}
+
+/// `registry_data` (configuration): kept for the codec.
+pub struct RegistryData {}
+
+impl Handler<Store> for RegistryData {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let name = try ctx.r.string(MAX_STRING)
+        let n = try ctx.r.count(MAX_LIST)
+        var names = List<String>()
+        var entries = List<Tag?>()
+        for _ in 0usize..n {
+            names.push(try ctx.r.string(MAX_STRING))
+            if try ctx.r.present() {
+                entries.push(try read(mut ctx.r, Form.Nameless))
+            } else {
+                entries.push(none)
+            }
+        }
+        ctx.store.registries.insert(name, Synced { names: names, entries: entries })
+    }
+}
+
+/// `tags` in configuration: the codec first, if it hasn't gone yet, then the tags
+/// (`tags_body`).
+pub struct ConfigTags {}
+
+impl Handler<Store> for ConfigTags {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        var body = Writer.new()
+        try tags_body(ctx.store, mut ctx.r, mut body)
+        send_codec(mut ctx)
+        ctx.to_client("tags", body)
+    }
+}
+
+/// `tags` in play.
+pub struct PlayTags {}
+
+impl Handler<Store> for PlayTags {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try tags_body(ctx.store, mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `finish_configuration`: the codec first, if no tags brought it.
+pub struct FinishConfiguration {}
+
+impl Handler<Store> for FinishConfiguration {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        send_codec(mut ctx)
+        ctx.store.codec_sent = false
+        ctx.to_client("finish_configuration", Writer.new())
+    }
+}
+
+fn send_codec(ctx: mut Ctx<Store>) {
+    if ctx.store.codec_sent {
+        return
+    }
+    var w = Writer.new()
+    write(mut w, Form.Nameless, some(codec(ctx.store)))
+    ctx.to_client("registry_data", w)
+    ctx.store.codec_sent = true
+}
+
+/// 1.20.4's codec from the registries the server sent. Each entry's ID is its index, the ID the
+/// server's packets use. An entry sent without data (a known pack's, which this step never
+/// asks for) goes, as 1.20.4 has no way to name one without it.
+pub fn codec(s: Store) -> Tag {
+    var all = LinkedMap<String, Tag>()
+    for name in CODEC_765 {
+        let reg = s.registries.find(String(name)) else continue
+        var list = List<Tag>()
+        for (i, entry) in reg.entries.enumerate() {
+            let element = entry else continue
+            var one = LinkedMap<String, Tag>()
+            one.insert(String("name"), Tag.String(reg.names[i].copy()))
+            one.insert(String("id"), Tag.Int(i32.wrap(i)))
+            one.insert(String("element"), element_765(name, element.copy()))
+            list.push(Tag.Compound(one))
+        }
+        var r = LinkedMap<String, Tag>()
+        r.insert(String("type"), Tag.String(String(name)))
+        r.insert(String("value"), Tag.List(list))
+        all.insert(String(name), Tag.Compound(r))
+    }
+    return Tag.Compound(all)
+}
+
+// An entry's data as 1.20.4 reads it. Two element codecs changed (both jars, the captures
+// compared): a trim material's `override_armor_materials` is keyed by the armour material's
+// plain name in 1.20.4 (`ArmorMaterials`, a string enum) and by its namespaced registry name in
+// 1.20.6; a dimension's `monster_spawn_light_level`, when a distribution, nests its bounds
+// under `value` in 1.20.4 (`IntProvider.CODEC` of 1.20.4) and has them beside `type` in 1.20.6.
+fn element_765(registry: str, element: own Tag) -> Tag {
+    var out = match element {
+        Tag.Compound(m) => m,
+        other => return other,
+    }
+    if registry == "minecraft:trim_material" {
+        if let Tag.Compound(overrides) = out.remove(String("override_armor_materials")) {
+            var plain = LinkedMap<String, Tag>()
+            for (k, v) in overrides {
+                let key = if k.starts_with("minecraft:") { k[10usize..k.len()] } else { k.copy() }
+                plain.insert(key, v.copy())
+            }
+            out.insert(String("override_armor_materials"), Tag.Compound(plain))
+        }
+    } else if registry == "minecraft:dimension_type" {
+        if let Tag.Compound(level) = out.remove(String("monster_spawn_light_level")) {
+            out.insert(String("monster_spawn_light_level"), Tag.Compound(nested(level)))
+        } else if let v = out.remove(String("monster_spawn_light_level")) {
+            out.insert(String("monster_spawn_light_level"), v)
+        }
+    }
+    return Tag.Compound(out)
+}
+
+// `{type, min_inclusive, max_inclusive}` as `{type, value: {min_inclusive, max_inclusive}}`.
+fn nested(level: own LinkedMap<String, Tag>) -> LinkedMap<String, Tag> {
+    let flat = level
+    if let _ = flat.find(String("value")) {
+        return flat
+    }
+    var out = LinkedMap<String, Tag>()
+    var value = LinkedMap<String, Tag>()
+    for (k, v) in flat {
+        if k == "type" {
+            out.insert(k.copy(), v.copy())
+        } else {
+            value.insert(k.copy(), v.copy())
+        }
+    }
+    out.insert(String("value"), Tag.Compound(value))
+    return out
+}
+
+/// The body of `tags` for 1.20.4: the registries of `TAGGED_765` only. Blocks, items and entity
+/// types get their 1.20.4 IDs, without the ones 1.20.4 lacks (a fallback would put another
+/// thing in the tag); banner patterns are numbered by name in 1.20.4's built-in order; the
+/// other registries are the same in both (registry reports) or the server's own order
+/// (synchronized ones, sent in that order in the codec).
+pub fn tags_body(s: Store, r: mut Reader, w: mut Writer) ! Error {
+    let n = try r.count(MAX_LIST)
+    var body = Writer.new()
+    var kept = 0
+    for _ in 0usize..n {
+        let registry = try r.string(MAX_STRING)
+        let keep = TAGGED_765.position(|t| registry == t) != none
+        let kind = if registry == "minecraft:block" { 1 } else if registry == "minecraft:item" { 2 } else if registry == "minecraft:entity_type" { 3 } else if registry == "minecraft:banner_pattern" { 4 } else { 0 }
+        var one = Writer.new()
+        one.string(registry, MAX_STRING)
+        let tags = try r.count(MAX_LIST)
+        one.varint(i32.wrap(tags))
+        for _ in 0usize..tags {
+            one.string(try r.string(MAX_STRING), MAX_STRING)
+            let ids = try r.count(MAX_LIST)
+            var entries = List<i32>()
+            for _ in 0usize..ids {
+                let id = try r.varint()
+                let to = try tag_entry(s, kind, id) else continue
+                entries.push(to)
+            }
+            one.varint(i32.wrap(entries.len()))
+            for id in entries {
+                one.varint(id)
+            }
+        }
+        if keep {
+            body.raw(one.into_bytes())
+            kept += 1
+        }
+    }
+    w.varint(kept)
+    w.raw(body.into_bytes())
+}
+
+// Entry `id` of a tag of registry `kind` (see `tags_body`) in 1.20.4, or none if 1.20.4 lacks
+// it: an ID whose way down and back up doesn't return to it is one 1.20.6 added.
+fn tag_entry(s: Store, kind: i32, id: i32) -> i32? ! Error {
+    if kind == 1 {
+        let to = try s.down.block(id)
+        return if (try s.up.block(to)) == id { some(to) } else { none }
+    }
+    if kind == 2 {
+        let to = try s.down.item(id)
+        return if (try s.up.item(to)) == id { some(to) } else { none }
+    }
+    if kind == 3 {
+        let to = try s.down.entity(id)
+        return if (try s.up.entity(to)) == id { some(to) } else { none }
+    }
+    if kind == 4 {
+        let name = s.entry_name("minecraft:banner_pattern", id) else return none
+        return index_of(s.banner_names, name)
+    }
+    return some(id)
+}
+
+/// `encryption_begin` (login): 1.20.5 appended whether the client should authenticate with
+/// Mojang's session server, which 1.20.4 always does in online mode.
+pub struct EncryptionBegin {}
+
+impl Handler<Store> for EncryptionBegin {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        for _ in 0..2 {
+            let n = try ctx.r.count(MAX_LIST)
+            ctx.w.varint(i32.wrap(n))
+            ctx.w.raw(try ctx.r.bytes(n))
+        }
+        _ = try ctx.r.bool()
+    }
+}
+
+/// `success` (login): 1.20.5 appended `strictErrorHandling`, which 1.20.4 doesn't have.
+pub struct LoginSuccess {}
+
+impl Handler<Store> for LoginSuccess {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 16usize)
+        ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            let signed = try ctx.r.present()
+            ctx.w.present(signed)
+            if signed {
+                ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            }
+        }
+        _ = try ctx.r.bool()
+    }
+}

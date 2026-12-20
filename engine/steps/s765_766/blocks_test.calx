@@ -1,0 +1,55 @@
+/// Block entity NBT of step s765_766: 1.20.6's update tags in 1.20.4's form (`blocks`).
+module steps.s765_766.blocks_test
+
+import std.nbt.{parse_snbt}
+import steps.s765_766.blocks.{entity_down, item_name}
+import steps.s765_766.store.{new_store}
+
+// `snbt` (1.20.6) going down, as SNBT with its keys sorted.
+fn down(snbt: str) -> String {
+    let s = new_store()
+    let tag = parse_snbt(String(snbt))!
+    return entity_down(s, tag)!.to_snbt()
+}
+
+@test
+fn banner_layers_name_their_pattern_by_code_and_dye_by_id() {
+    // `flow` is a pattern 1.20.4 lacks; a layer defined inline can't be named either.
+    let got = down("\{CustomName:'\"Flag\"',patterns:[\{pattern:\"minecraft:border\",color:\"red\"\},\{pattern:\"minecraft:flow\",color:\"blue\"\},\{pattern:\{asset_id:\"x:y\",translation_key:\"z\"\},color:\"white\"\},\{pattern:\"minecraft:stripe_top\",color:\"light_blue\"\}]\}")
+    assert(got == "\{CustomName:'\"Flag\"',Patterns:[\{Color:14,Pattern:\"bo\"\},\{Color:3,Pattern:\"ts\"\}]\}", "{got}")
+}
+
+@test
+fn a_head_s_profile_is_its_skull_owner() {
+    let full = down("\{note_block_sound:\"minecraft:ambient.cave\",profile:\{name:\"Steve\",id:[I;1,2,3,4],properties:[\{name:\"textures\",value:\"abc\",signature:\"sig\"\},\{name:\"textures\",value:\"def\"\}]\}\}")
+    assert(full == "\{SkullOwner:\{Id:[I;1,2,3,4],Name:\"Steve\",Properties:\{textures:[\{Signature:\"sig\",Value:\"abc\"\},\{Value:\"def\"\}]\}\},note_block_sound:\"minecraft:ambient.cave\"\}", "{full}")
+    let by_name = down("\{profile:\"Alex\"\}")
+    assert(by_name == "\{SkullOwner:\{Name:\"Alex\"\}\}", "{by_name}")
+    // The property map's other form: a list of values by name, without signatures.
+    let map = down("\{profile:\{properties:\{textures:[\"v\"]\}\}\}")
+    assert(map == "\{SkullOwner:\{Properties:\{textures:[\{Value:\"v\"\}]\}\}\}", "{map}")
+}
+
+@test
+fn stacks_in_campfires_and_pots_take_the_old_form() {
+    let campfire = down("\{CookingTimes:[I;1,0,0,0],CookingTotalTimes:[I;600,0,0,0],Items:[\{Slot:0b,id:\"minecraft:beef\",count:1\},\{Slot:2b,id:\"minecraft:cod\",count:300,components:\{\"minecraft:custom_name\":'\"x\"'\}\}]\}")
+    assert(campfire == "\{CookingTimes:[I;1,0,0,0],CookingTotalTimes:[I;600,0,0,0],Items:[\{Count:1b,Slot:0b,id:\"minecraft:beef\"\},\{Count:127b,Slot:2b,id:\"minecraft:cod\"\}]\}", "{campfire}")
+    let pot = down("\{sherds:[\"minecraft:brick\",\"minecraft:arms_up_pottery_sherd\",\"minecraft:brick\",\"minecraft:brick\"],item:\{id:\"minecraft:diamond\"\}\}")
+    assert(pot == "\{item:\{Count:1b,id:\"minecraft:diamond\"\},sherds:[\"minecraft:brick\",\"minecraft:arms_up_pottery_sherd\",\"minecraft:brick\",\"minecraft:brick\"]\}", "{pot}")
+}
+
+@test
+fn items_1_20_4_lacks_take_the_mapping_data_s_fallback() {
+    let s = new_store()
+    assert(item_name(s, String("minecraft:stone"))! == "minecraft:stone")
+    assert(item_name(s, String("diamond"))! == "minecraft:diamond")
+    assert(item_name(s, String("minecraft:turtle_scute"))! == "minecraft:scute", "{item_name(s, String("minecraft:turtle_scute"))!}")
+    let mace = item_name(s, String("minecraft:mace"))!
+    assert(mace != "minecraft:mace" and mace != "minecraft:air", "{mace}")
+}
+
+@test
+fn other_block_entities_pass() {
+    let sign = "\{back_text:\{has_glowing_text:0b,messages:['\"\"','\"\"','\"\"','\"\"']\},front_text:\{color:\"black\",has_glowing_text:0b,messages:['\"a\"','\"b\"','\"\"','\"\"']\},is_waxed:0b\}"
+    assert(down(sign) == sign, "{down(sign)}")
+}

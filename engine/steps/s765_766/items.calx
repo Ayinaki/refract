@@ -1,0 +1,919 @@
+/// Item stacks between 1.20.6 (protocol 766) and 1.20.4 (765), going down.
+///
+/// 1.20.6 sends a stack as count (VarInt, 0 for none), item and a patch of data components
+/// against the item's defaults (`ItemStack.OPTIONAL_STREAM_CODEC`, 1.20.6 jar); 1.20.4 as a
+/// present flag, item, count byte and the stack's NBT tag (`FriendlyByteBuf.writeItem`, 1.20.4
+/// jar). Each component goes to the key of the tag 1.20.4 kept it under, the reverse of the data
+/// fixer that brought 1.20.4's tags to components (`ItemStackComponentizationFix`, 1.20.6 jar;
+/// the keys are those the 1.20.4 classes read: `ItemStack`, `PotionUtils`, `MobEffectInstance`,
+/// `EnchantmentHelper`, `FireworkRocketItem`, `WrittenBookItem`, `CompassItem`, `MapItem`,
+/// `CrossbowItem`, `BundleItem`, `BlockItem` and the rest).
+///
+/// Where the tag names a registry entry it uses the name, which 1.20.4 looks up and skips if it
+/// doesn't know it, so a 1.20.6 name passes as it is (`density`, `wind_charged`). Text is the
+/// JSON string 1.20.4 stores (`types.json_text`). Components 1.20.4 has no tag for
+/// (`max_stack_size`, `rarity`, `food`, `tool` and the rest the client takes from the item
+/// itself) are left out.
+module steps.s765_766.items
+
+import nbt.tag.{Form, read, write}
+import std.nbt.{Tag}
+import steps.s765_766.store.{Store, named}
+import types.json_text.{json_text}
+import wire.{MAX_STRING, Reader, Writer}
+
+const MAX_LIST: usize = 1048576
+const MAX_DEPTH: i32 = 16
+
+// Data component types of 1.20.6 (registry report).
+const CUSTOM_DATA: i32 = 0
+const MAX_STACK_SIZE: i32 = 1
+const MAX_DAMAGE: i32 = 2
+const DAMAGE: i32 = 3
+const UNBREAKABLE: i32 = 4
+const CUSTOM_NAME: i32 = 5
+const ITEM_NAME: i32 = 6
+const LORE: i32 = 7
+const RARITY: i32 = 8
+const ENCHANTMENTS: i32 = 9
+const CAN_PLACE_ON: i32 = 10
+const CAN_BREAK: i32 = 11
+const ATTRIBUTE_MODIFIERS: i32 = 12
+const CUSTOM_MODEL_DATA: i32 = 13
+const HIDE_ADDITIONAL_TOOLTIP: i32 = 14
+const HIDE_TOOLTIP: i32 = 15
+const REPAIR_COST: i32 = 16
+const CREATIVE_SLOT_LOCK: i32 = 17
+const ENCHANTMENT_GLINT_OVERRIDE: i32 = 18
+const INTANGIBLE_PROJECTILE: i32 = 19
+const FOOD: i32 = 20
+const FIRE_RESISTANT: i32 = 21
+const TOOL: i32 = 22
+const STORED_ENCHANTMENTS: i32 = 23
+const DYED_COLOR: i32 = 24
+const MAP_COLOR: i32 = 25
+const MAP_ID: i32 = 26
+const MAP_DECORATIONS: i32 = 27
+const MAP_POST_PROCESSING: i32 = 28
+const CHARGED_PROJECTILES: i32 = 29
+const BUNDLE_CONTENTS: i32 = 30
+const POTION_CONTENTS: i32 = 31
+const SUSPICIOUS_STEW_EFFECTS: i32 = 32
+const WRITABLE_BOOK_CONTENT: i32 = 33
+const WRITTEN_BOOK_CONTENT: i32 = 34
+const TRIM: i32 = 35
+const DEBUG_STICK_STATE: i32 = 36
+const ENTITY_DATA: i32 = 37
+const BUCKET_ENTITY_DATA: i32 = 38
+const BLOCK_ENTITY_DATA: i32 = 39
+const INSTRUMENT: i32 = 40
+const OMINOUS_BOTTLE_AMPLIFIER: i32 = 41
+const RECIPES: i32 = 42
+const LODESTONE_TRACKER: i32 = 43
+const FIREWORK_EXPLOSION: i32 = 44
+const FIREWORKS: i32 = 45
+const PROFILE: i32 = 46
+const NOTE_BLOCK_SOUND: i32 = 47
+const BANNER_PATTERNS: i32 = 48
+const BASE_COLOR: i32 = 49
+const POT_DECORATIONS: i32 = 50
+const CONTAINER: i32 = 51
+const BLOCK_STATE: i32 = 52
+const BEES: i32 = 53
+const LOCK: i32 = 54
+const CONTAINER_LOOT: i32 = 55
+
+// The bits of 1.20.4's `HideFlags` (`ItemStack.TooltipPart`, 1.20.4 jar).
+const HIDE_ENCHANTMENTS: i32 = 1
+const HIDE_MODIFIERS: i32 = 2
+const HIDE_UNBREAKABLE: i32 = 4
+const HIDE_CAN_DESTROY: i32 = 8
+const HIDE_CAN_PLACE: i32 = 16
+const HIDE_ADDITIONAL: i32 = 32
+const HIDE_DYE: i32 = 64
+const HIDE_UPGRADES: i32 = 128
+
+/// The equipment slots of 1.20.4 by name (`EquipmentSlot`), for each of 1.20.6's slot groups
+/// (`EquipmentSlotGroup`: any, mainhand, offhand, hand, feet, legs, chest, head, armor, body):
+/// a modifier of a group of several slots is written once per slot, and one of any slot
+/// without a slot, as 1.20.4 applies it then in every slot.
+const SLOT_GROUPS: [str; 10] = ["", "mainhand", "offhand", "mainhand offhand", "feet", "legs", "chest", "head", "feet legs chest head", "chest"]
+
+/// A stack in 1.20.4's terms: its item, count and tag (empty for none).
+pub struct Stack {
+    pub item: i32
+    pub count: i32
+    pub tag: LinkedMap<String, Tag>
+}
+
+// What the components of one stack make of its tag, collected before it is put together:
+// `display` and `BlockEntityTag` take several components each.
+struct Parts {
+    tag: LinkedMap<String, Tag>
+    display: LinkedMap<String, Tag>
+    block_entity: LinkedMap<String, Tag>
+    custom: LinkedMap<String, Tag>
+    hide: i32
+    // `item_name`, shown as the name when no `custom_name` is set.
+    item_name: Tag?
+    glint: bool
+}
+
+fn parts() -> Parts {
+    return Parts { tag: LinkedMap<String, Tag>(), display: LinkedMap<String, Tag>(), block_entity: LinkedMap<String, Tag>(), custom: LinkedMap<String, Tag>(), hide: 0, item_name: none, glint: false }
+}
+
+/// Reads a 1.20.6 `Slot` and writes it as a 1.20.4 slot.
+pub fn slot_down(s: Store, r: mut Reader, w: mut Writer) ! Error {
+    let stack = try read_stack(s, mut r, 0)
+    write_slot(mut w, stack)
+}
+
+/// Writes a 1.20.4 slot: present flag, then item, count and tag (a lone end tag for none).
+pub fn write_slot(w: mut Writer, stack: Stack?) {
+    let st = stack else {
+        w.present(false)
+        return
+    }
+    w.present(true)
+    w.varint(st.item)
+    w.i8(clamp_byte(st.count))
+    if st.tag.len() == 0 {
+        w.u8(0)
+    } else {
+        write(mut w, Form.Nameless, some(Tag.Compound(st.tag.copy())))
+    }
+}
+
+/// Reads a 1.20.6 `Slot`; none for an empty one.
+pub fn read_stack(s: Store, r: mut Reader, depth: i32) -> Stack? ! Error {
+    if depth > MAX_DEPTH {
+        fail "item stacks nested more than {MAX_DEPTH} deep"
+    }
+    let count = try r.varint()
+    if count <= 0 {
+        return none
+    }
+    let item = try s.down.item(try r.varint())
+    let added = try r.count(MAX_LIST)
+    let removed = try r.count(MAX_LIST)
+    var p = parts()
+    for _ in 0usize..added {
+        let kind = try r.varint()
+        try component(s, kind, mut r, mut p, depth)
+    }
+    for _ in 0usize..removed {
+        // A removed default can only be said for attribute modifiers: an empty list replaces the
+        // item's own (1.20.4 `ItemStack.getAttributeModifiers`).
+        if (try r.varint()) == ATTRIBUTE_MODIFIERS and not has(p.tag, "AttributeModifiers") {
+            p.tag.insert(String("AttributeModifiers"), Tag.List([]))
+        }
+    }
+    return some(Stack { item: item, count: count, tag: finish(p) })
+}
+
+/// Reads a 1.20.6 `ItemCost` (`trade_list`'s wanted items): item, count (VarInts) and the
+/// components the offered stack must have exactly (`DataComponentPredicate`: a count, then each
+/// component as a `Slot` carries it), as the stack 1.20.4 shows and compares against.
+pub fn read_cost(s: Store, r: mut Reader) -> Stack ! Error {
+    let item = try s.down.item(try r.varint())
+    let count = try r.varint()
+    let n = try r.count(MAX_LIST)
+    var p = parts()
+    for _ in 0usize..n {
+        let kind = try r.varint()
+        try component(s, kind, mut r, mut p, 0)
+    }
+    return Stack { item: item, count: count, tag: finish(p) }
+}
+
+// The tag of a stack from its parts. `custom_data` goes first, so that what a component says
+// wins over a key of the same name in it.
+fn finish(p: own Parts) -> LinkedMap<String, Tag> {
+    var tag = p.custom
+    var display = p.display
+    if not has(display, "Name") {
+        if let name = p.item_name {
+            display.insert(String("Name"), Tag.String(json_text(not_italic(name.copy()))))
+        }
+    }
+    for (k, v) in p.tag {
+        tag.insert(k.copy(), v.copy())
+    }
+    if p.glint and not has(tag, "Enchantments") {
+        // An empty entry makes 1.20.4 draw the glint (`ItemStack.isEnchanted` asks for a
+        // non-empty list) and shows nothing.
+        var one = List<Tag>()
+        one.push(Tag.Compound(LinkedMap<String, Tag>()))
+        tag.insert(String("Enchantments"), Tag.List(one))
+    }
+    if display.len() > 0 {
+        tag.insert(String("display"), Tag.Compound(display))
+    }
+    if p.block_entity.len() > 0 {
+        tag.insert(String("BlockEntityTag"), Tag.Compound(p.block_entity))
+    }
+    if p.hide != 0 {
+        tag.insert(String("HideFlags"), Tag.Int(p.hide))
+    }
+    return tag
+}
+
+// `name` with `italic` set false, as 1.20.6 draws an item name (custom names are italic).
+fn not_italic(name: own Tag) -> Tag {
+    match name {
+        Tag.Compound(m) => {
+            var out = m
+            if not has(out, "italic") {
+                out.insert(String("italic"), Tag.Byte(0))
+            }
+            return Tag.Compound(out)
+        },
+        Tag.String(text) => {
+            var out = LinkedMap<String, Tag>()
+            out.insert(String("text"), Tag.String(text))
+            out.insert(String("italic"), Tag.Byte(0))
+            return Tag.Compound(out)
+        },
+        other => return other,
+    }
+}
+
+/// A stack as 1.20.4 stores it in NBT: `id`, `Count` (a byte), `tag`.
+pub fn stack_tag(s: Store, st: Stack) -> LinkedMap<String, Tag> {
+    var out = LinkedMap<String, Tag>()
+    out.insert(String("id"), Tag.String(s.item_name(st.item)))
+    out.insert(String("Count"), Tag.Byte(clamp_byte(st.count)))
+    if st.tag.len() > 0 {
+        out.insert(String("tag"), Tag.Compound(st.tag.copy()))
+    }
+    return out
+}
+
+fn nbt_of(r: mut Reader) -> Tag ! Error {
+    return (try read(mut r, Form.Nameless)) ?? Tag.End
+}
+
+fn text_of(r: mut Reader) -> String ! Error {
+    return json_text(try nbt_of(mut r))
+}
+
+fn compound_of(r: mut Reader) -> LinkedMap<String, Tag> ! Error {
+    let t = try nbt_of(mut r)
+    if let Tag.Compound(m) = t {
+        return m
+    }
+    return LinkedMap<String, Tag>()
+}
+
+// Reads component `kind` and puts what 1.20.4 keeps of it into `p`.
+fn component(s: Store, kind: i32, r: mut Reader, p: mut Parts, depth: i32) ! Error {
+    match kind {
+        CUSTOM_DATA => {
+            for (k, v) in try compound_of(mut r) {
+                p.custom.insert(k.copy(), v.copy())
+            }
+        },
+        MAX_STACK_SIZE | MAX_DAMAGE | RARITY | OMINOUS_BOTTLE_AMPLIFIER => _ = try r.varint(),
+        DAMAGE => p.tag.insert(String("Damage"), Tag.Int(try r.varint())),
+        UNBREAKABLE => {
+            p.tag.insert(String("Unbreakable"), Tag.Byte(1))
+            if not (try r.bool()) {
+                p.hide |= HIDE_UNBREAKABLE
+            }
+        },
+        CUSTOM_NAME => p.display.insert(String("Name"), Tag.String(try text_of(mut r))),
+        ITEM_NAME => p.item_name = some(try nbt_of(mut r)),
+        LORE => {
+            let n = try r.count(MAX_LIST)
+            var lines = List<Tag>()
+            for _ in 0usize..n {
+                lines.push(Tag.String(try text_of(mut r)))
+            }
+            p.display.insert(String("Lore"), Tag.List(lines))
+        },
+        ENCHANTMENTS | STORED_ENCHANTMENTS => {
+            let list = try enchantments(s, mut r)
+            let shown = try r.bool()
+            if kind == ENCHANTMENTS {
+                p.tag.insert(String("Enchantments"), Tag.List(list))
+                if not shown {
+                    p.hide |= HIDE_ENCHANTMENTS
+                }
+            } else {
+                p.tag.insert(String("StoredEnchantments"), Tag.List(list))
+                if not shown {
+                    p.hide |= HIDE_ADDITIONAL
+                }
+            }
+        },
+        CAN_PLACE_ON | CAN_BREAK => {
+            let list = try predicates(mut r)
+            let shown = try r.bool()
+            let key = if kind == CAN_PLACE_ON { "CanPlaceOn" } else { "CanDestroy" }
+            if list.len() > 0 {
+                p.tag.insert(String(key), Tag.List(list))
+            }
+            if not shown {
+                p.hide |= if kind == CAN_PLACE_ON { HIDE_CAN_PLACE } else { HIDE_CAN_DESTROY }
+            }
+        },
+        ATTRIBUTE_MODIFIERS => {
+            p.tag.insert(String("AttributeModifiers"), Tag.List(try modifiers(s, mut r)))
+            if not (try r.bool()) {
+                p.hide |= HIDE_MODIFIERS
+            }
+        },
+        CUSTOM_MODEL_DATA => p.tag.insert(String("CustomModelData"), Tag.Int(try r.varint())),
+        HIDE_ADDITIONAL_TOOLTIP => p.hide |= HIDE_ADDITIONAL,
+        // Every part 1.20.4 can hide; the name still shows.
+        HIDE_TOOLTIP => p.hide |= 255,
+        REPAIR_COST => p.tag.insert(String("RepairCost"), Tag.Int(try r.varint())),
+        CREATIVE_SLOT_LOCK | FIRE_RESISTANT => {},
+        ENCHANTMENT_GLINT_OVERRIDE => p.glint = try r.bool(),
+        INTANGIBLE_PROJECTILE => _ = try nbt_of(mut r),
+        FOOD => {
+            _ = try r.varint()
+            _ = try r.f32()
+            _ = try r.bool()
+            _ = try r.f32()
+            let n = try r.count(MAX_LIST)
+            for _ in 0usize..n {
+                _ = try effect(s, mut r)
+                _ = try r.f32()
+            }
+        },
+        TOOL => {
+            let n = try r.count(MAX_LIST)
+            for _ in 0usize..n {
+                try skip_set(mut r)
+                if try r.present() {
+                    _ = try r.f32()
+                }
+                if try r.present() {
+                    _ = try r.bool()
+                }
+            }
+            _ = try r.f32()
+            _ = try r.varint()
+        },
+        DYED_COLOR => {
+            p.display.insert(String("color"), Tag.Int(try r.i32()))
+            if not (try r.bool()) {
+                p.hide |= HIDE_DYE
+            }
+        },
+        MAP_COLOR => p.display.insert(String("MapColor"), Tag.Int(try r.i32())),
+        MAP_ID => p.tag.insert(String("map"), Tag.Int(try r.varint())),
+        MAP_DECORATIONS => {
+            let list = try decorations(try compound_of(mut r))
+            if list.len() > 0 {
+                p.tag.insert(String("Decorations"), Tag.List(list))
+            }
+        },
+        MAP_POST_PROCESSING => {
+            // `MapPostProcessing`: 0 lock, 1 scale (1.20.6 jar).
+            if (try r.varint()) == 0 {
+                p.tag.insert(String("map_to_lock"), Tag.Byte(1))
+            } else {
+                p.tag.insert(String("map_scale_direction"), Tag.Int(1))
+            }
+        },
+        CHARGED_PROJECTILES | BUNDLE_CONTENTS => {
+            let n = try r.count(MAX_LIST)
+            var list = List<Tag>()
+            for _ in 0usize..n {
+                if let st = try read_stack(s, mut r, depth + 1) {
+                    list.push(Tag.Compound(stack_tag(s, st)))
+                }
+            }
+            if kind == CHARGED_PROJECTILES {
+                if list.len() > 0 {
+                    p.tag.insert(String("Charged"), Tag.Byte(1))
+                }
+                p.tag.insert(String("ChargedProjectiles"), Tag.List(list))
+            } else {
+                p.tag.insert(String("Items"), Tag.List(list))
+            }
+        },
+        POTION_CONTENTS => {
+            if try r.present() {
+                let potion = try r.varint()
+                if let name = named(s.potions, potion) {
+                    p.tag.insert(String("Potion"), Tag.String(name))
+                }
+            }
+            if try r.present() {
+                p.tag.insert(String("CustomPotionColor"), Tag.Int(try r.i32()))
+            }
+            let n = try r.count(MAX_LIST)
+            var list = List<Tag>()
+            for _ in 0usize..n {
+                if let e = try effect(s, mut r) {
+                    list.push(e)
+                }
+            }
+            if list.len() > 0 {
+                p.tag.insert(String("custom_potion_effects"), Tag.List(list))
+            }
+        },
+        SUSPICIOUS_STEW_EFFECTS => {
+            // `SuspiciousEffectHolder.EffectEntry` (1.20.4): `id` and `duration`.
+            let n = try r.count(MAX_LIST)
+            var list = List<Tag>()
+            for _ in 0usize..n {
+                let id = try r.varint()
+                let duration = try r.varint()
+                let name = named(s.effects, id) else continue
+                var e = LinkedMap<String, Tag>()
+                e.insert(String("id"), Tag.String(name))
+                e.insert(String("duration"), Tag.Int(duration))
+                list.push(Tag.Compound(e))
+            }
+            p.tag.insert(String("effects"), Tag.List(list))
+        },
+        WRITABLE_BOOK_CONTENT => {
+            let n = try r.count(MAX_LIST)
+            var pages = List<Tag>()
+            var filtered = LinkedMap<String, Tag>()
+            for i in 0usize..n {
+                pages.push(Tag.String(try r.string(MAX_STRING)))
+                if try r.present() {
+                    filtered.insert("{i}", Tag.String(try r.string(MAX_STRING)))
+                }
+            }
+            p.tag.insert(String("pages"), Tag.List(pages))
+            if filtered.len() > 0 {
+                p.tag.insert(String("filtered_pages"), Tag.Compound(filtered))
+            }
+        },
+        WRITTEN_BOOK_CONTENT => {
+            p.tag.insert(String("title"), Tag.String(try r.string(MAX_STRING)))
+            if try r.present() {
+                p.tag.insert(String("filtered_title"), Tag.String(try r.string(MAX_STRING)))
+            }
+            p.tag.insert(String("author"), Tag.String(try r.string(MAX_STRING)))
+            p.tag.insert(String("generation"), Tag.Int(try r.varint()))
+            let n = try r.count(MAX_LIST)
+            var pages = List<Tag>()
+            var filtered = LinkedMap<String, Tag>()
+            for i in 0usize..n {
+                pages.push(Tag.String(try text_of(mut r)))
+                if try r.present() {
+                    filtered.insert("{i}", Tag.String(try text_of(mut r)))
+                }
+            }
+            p.tag.insert(String("pages"), Tag.List(pages))
+            if filtered.len() > 0 {
+                p.tag.insert(String("filtered_pages"), Tag.Compound(filtered))
+            }
+            p.tag.insert(String("resolved"), Tag.Byte(if try r.bool() { 1 } else { 0 }))
+        },
+        TRIM => {
+            let material = try holder_name(s, mut r, "minecraft:trim_material")
+            let pattern = try holder_name(s, mut r, "minecraft:trim_pattern")
+            if not (try r.bool()) {
+                p.hide |= HIDE_UPGRADES
+            }
+            if let m = material {
+                if let pa = pattern {
+                    var trim = LinkedMap<String, Tag>()
+                    trim.insert(String("material"), Tag.String(m))
+                    trim.insert(String("pattern"), Tag.String(pa))
+                    p.tag.insert(String("Trim"), Tag.Compound(trim))
+                }
+            }
+        },
+        DEBUG_STICK_STATE => p.tag.insert(String("DebugProperty"), try nbt_of(mut r)),
+        ENTITY_DATA => p.tag.insert(String("EntityTag"), try nbt_of(mut r)),
+        // A bucket's mob data sat at the top of the tag (`BucketVariantTag`, `Age`, `Health` and
+        // the rest; `ItemStackComponentizationFix`).
+        BUCKET_ENTITY_DATA => {
+            for (k, v) in try compound_of(mut r) {
+                p.tag.insert(k.copy(), v.copy())
+            }
+        },
+        BLOCK_ENTITY_DATA => {
+            for (k, v) in try compound_of(mut r) {
+                p.block_entity.insert(k.copy(), v.copy())
+            }
+        },
+        INSTRUMENT => {
+            let v = try r.varint()
+            if v == 0 {
+                try skip_instrument(mut r)
+            } else if let name = named(s.instruments, v - 1) {
+                p.tag.insert(String("instrument"), Tag.String(name))
+            }
+        },
+        RECIPES => p.tag.insert(String("Recipes"), try nbt_of(mut r)),
+        LODESTONE_TRACKER => {
+            if try r.present() {
+                p.tag.insert(String("LodestoneDimension"), Tag.String(try r.string(MAX_STRING)))
+                let at = try r.position(766)
+                var pos = LinkedMap<String, Tag>()
+                pos.insert(String("X"), Tag.Int(at.x))
+                pos.insert(String("Y"), Tag.Int(at.y))
+                pos.insert(String("Z"), Tag.Int(at.z))
+                p.tag.insert(String("LodestonePos"), Tag.Compound(pos))
+            }
+            p.tag.insert(String("LodestoneTracked"), Tag.Byte(if try r.bool() { 1 } else { 0 }))
+        },
+        FIREWORK_EXPLOSION => p.tag.insert(String("Explosion"), try explosion(mut r)),
+        FIREWORKS => {
+            let flight = try r.varint()
+            let n = try r.count(MAX_LIST)
+            var list = List<Tag>()
+            for _ in 0usize..n {
+                list.push(try explosion(mut r))
+            }
+            var f = LinkedMap<String, Tag>()
+            f.insert(String("Flight"), Tag.Byte(clamp_byte(flight)))
+            f.insert(String("Explosions"), Tag.List(list))
+            p.tag.insert(String("Fireworks"), Tag.Compound(f))
+        },
+        PROFILE => p.tag.insert(String("SkullOwner"), try profile(mut r)),
+        NOTE_BLOCK_SOUND => p.block_entity.insert(String("note_block_sound"), Tag.String(try r.string(MAX_STRING))),
+        BANNER_PATTERNS => {
+            let n = try r.count(MAX_LIST)
+            var list = List<Tag>()
+            for _ in 0usize..n {
+                let name = try holder_name(s, mut r, "minecraft:banner_pattern")
+                let color = try r.varint()
+                let code = banner_code(s, name) else continue
+                var layer = LinkedMap<String, Tag>()
+                layer.insert(String("Pattern"), Tag.String(code))
+                layer.insert(String("Color"), Tag.Int(color))
+                list.push(Tag.Compound(layer))
+            }
+            p.block_entity.insert(String("Patterns"), Tag.List(list))
+        },
+        BASE_COLOR => p.block_entity.insert(String("Base"), Tag.Int(try r.varint())),
+        POT_DECORATIONS => {
+            // Back, left, right, front, as item IDs (1.20.6) or names (1.20.4
+            // `DecoratedPotBlockEntity.Decorations`).
+            let n = try r.count(MAX_LIST)
+            var list = List<Tag>()
+            for _ in 0usize..n {
+                list.push(Tag.String(s.item_name(try s.down.item(try r.varint()))))
+            }
+            p.block_entity.insert(String("sherds"), Tag.List(list))
+        },
+        CONTAINER => {
+            let n = try r.count(MAX_LIST)
+            var list = List<Tag>()
+            for i in 0usize..n {
+                if let st = try read_stack(s, mut r, depth + 1) {
+                    var entry = stack_tag(s, st)
+                    entry.insert(String("Slot"), Tag.Byte(i8.wrap(i)))
+                    list.push(Tag.Compound(entry))
+                }
+            }
+            p.block_entity.insert(String("Items"), Tag.List(list))
+        },
+        BLOCK_STATE => {
+            let n = try r.count(MAX_LIST)
+            var state = LinkedMap<String, Tag>()
+            for _ in 0usize..n {
+                let key = try r.string(MAX_STRING)
+                state.insert(key, Tag.String(try r.string(MAX_STRING)))
+            }
+            p.tag.insert(String("BlockStateTag"), Tag.Compound(state))
+        },
+        BEES => {
+            let n = try r.count(MAX_LIST)
+            var list = List<Tag>()
+            for _ in 0usize..n {
+                var bee = LinkedMap<String, Tag>()
+                bee.insert(String("EntityData"), try nbt_of(mut r))
+                bee.insert(String("TicksInHive"), Tag.Int(try r.varint()))
+                bee.insert(String("MinOccupationTicks"), Tag.Int(try r.varint()))
+                list.push(Tag.Compound(bee))
+            }
+            p.block_entity.insert(String("Bees"), Tag.List(list))
+        },
+        LOCK => p.block_entity.insert(String("Lock"), try nbt_of(mut r)),
+        CONTAINER_LOOT => {
+            let loot = try compound_of(mut r)
+            if let table = loot.find(String("loot_table")) {
+                p.block_entity.insert(String("LootTable"), table.copy())
+            }
+            if let seed = loot.find(String("seed")) {
+                p.block_entity.insert(String("LootTableSeed"), seed.copy())
+            }
+        },
+        _ => fail "data component type {kind} doesn't exist in protocol 766",
+    }
+}
+
+// `ItemEnchantments` without its tooltip flag: enchantment and level pairs, as 1.20.4's list
+// of `{id, lvl}` (`EnchantmentHelper`; `lvl` a short). 1.20.4 calls `sweeping_edge` `sweeping`.
+fn enchantments(s: Store, r: mut Reader) -> List<Tag> ! Error {
+    let n = try r.count(MAX_LIST)
+    var list = List<Tag>()
+    for _ in 0usize..n {
+        let id = try r.varint()
+        let level = try r.varint()
+        var name = named(s.enchantments, id) else continue
+        if name == "minecraft:sweeping_edge" {
+            name = String("minecraft:sweeping")
+        }
+        var e = LinkedMap<String, Tag>()
+        e.insert(String("id"), Tag.String(name))
+        e.insert(String("lvl"), Tag.Short(i16.wrap(if level > 32767 { 32767 } else if level < -32768 { -32768 } else { level })))
+        list.push(Tag.Compound(e))
+    }
+    return list
+}
+
+// `MobEffectInstance` on the wire (1.20.6): effect, then its details (amplifier, duration,
+// ambient, particles, icon, an optional hidden effect's details), as 1.20.4's compound
+// (`MobEffectInstance.save`). None for an effect the server's list doesn't have.
+fn effect(s: Store, r: mut Reader) -> Tag? ! Error {
+    let id = try r.varint()
+    let details = try effect_details(mut r, 0)
+    let name = named(s.effects, id) else return none
+    var e = details
+    e.insert(String("id"), Tag.String(name))
+    return some(Tag.Compound(e))
+}
+
+fn effect_details(r: mut Reader, depth: i32) -> LinkedMap<String, Tag> ! Error {
+    if depth > MAX_DEPTH {
+        fail "hidden mob effects nested more than {MAX_DEPTH} deep"
+    }
+    var e = LinkedMap<String, Tag>()
+    e.insert(String("amplifier"), Tag.Byte(i8.wrap(try r.varint())))
+    e.insert(String("duration"), Tag.Int(try r.varint()))
+    e.insert(String("ambient"), Tag.Byte(if try r.bool() { 1 } else { 0 }))
+    e.insert(String("show_particles"), Tag.Byte(if try r.bool() { 1 } else { 0 }))
+    e.insert(String("show_icon"), Tag.Byte(if try r.bool() { 1 } else { 0 }))
+    if try r.present() {
+        e.insert(String("hidden_effect"), Tag.Compound(try effect_details(mut r, depth + 1)))
+    }
+    return e
+}
+
+// `ItemAttributeModifiers` without its tooltip flag: attribute, UUID, name, amount, operation
+// and slot group (1.20.6), as 1.20.4's list (`AttributeModifier.save` and `ItemStack`:
+// `AttributeName`, `Name`, `Amount`, `Operation`, `UUID` as four ints, `Slot`). A modifier of an
+// attribute 1.20.4 lacks is left out.
+fn modifiers(s: Store, r: mut Reader) -> List<Tag> ! Error {
+    let n = try r.count(MAX_LIST)
+    var list = List<Tag>()
+    for _ in 0usize..n {
+        let attribute = try s.down.attribute(try r.varint())
+        let uuid = try r.uuid()
+        let name = try r.string(MAX_STRING)
+        let amount = try r.f64()
+        let operation = try r.varint()
+        let group = try r.varint()
+        let a = attribute else continue
+        let attr = named(s.attributes_765, a) else continue
+        let slots = if group >= 0 and group < 10 { SLOT_GROUPS[usize.wrap(group)] } else { "" }
+        for slot in slots.split(" ") {
+            var m = LinkedMap<String, Tag>()
+            m.insert(String("AttributeName"), Tag.String(attr.copy()))
+            m.insert(String("Name"), Tag.String(name.copy()))
+            m.insert(String("Amount"), Tag.Double(amount))
+            m.insert(String("Operation"), Tag.Int(operation))
+            var ints = List<i32>()
+            ints.push(i32.wrap(uuid.most >> 32))
+            ints.push(i32.wrap(uuid.most))
+            ints.push(i32.wrap(uuid.least >> 32))
+            ints.push(i32.wrap(uuid.least))
+            m.insert(String("UUID"), Tag.IntArray(ints))
+            if slot.len() > 0 {
+                m.insert(String("Slot"), Tag.String(slot.copy()))
+            }
+            list.push(Tag.Compound(m))
+        }
+    }
+    return list
+}
+
+// Block predicates of `can_place_on` and `can_break` (1.20.6 `BlockPredicate`: optional block
+// set, optional properties, optional NBT). 1.20.4 writes each as a block or tag string with
+// optional states (`BlockPredicateArgument`); only a tag can be named here, as the step has no
+// block names, so a predicate by block IDs is left out.
+fn predicates(r: mut Reader) -> List<Tag> ! Error {
+    let n = try r.count(MAX_LIST)
+    var list = List<Tag>()
+    for _ in 0usize..n {
+        var tag: String? = none
+        if try r.present() {
+            let v = try r.varint()
+            if v == 0 {
+                tag = some("#{try r.string(MAX_STRING)}")
+            } else {
+                for _ in 0..(v - 1) {
+                    _ = try r.varint()
+                }
+            }
+        }
+        if try r.present() {
+            let props = try r.count(MAX_LIST)
+            for _ in 0usize..props {
+                _ = try r.string(MAX_STRING)
+                if try r.bool() {
+                    _ = try r.string(MAX_STRING)
+                } else {
+                    if try r.present() {
+                        _ = try r.string(MAX_STRING)
+                    }
+                    if try r.present() {
+                        _ = try r.string(MAX_STRING)
+                    }
+                }
+            }
+        }
+        if try r.present() {
+            _ = try nbt_of(mut r)
+        }
+        if let t = tag {
+            list.push(Tag.String(t))
+        }
+    }
+    return list
+}
+
+// A `HolderSet` (1.20.6 `ByteBufCodecs.holderSet`): 0 and a tag name, or the count plus one
+// and the IDs.
+fn skip_set(r: mut Reader) ! Error {
+    let v = try r.varint()
+    if v == 0 {
+        _ = try r.string(MAX_STRING)
+        return
+    }
+    if v < 0 or usize.wrap(v - 1) > r.left() {
+        fail "a set of {v - 1} entries with {r.left()} bytes left"
+    }
+    for _ in 0..(v - 1) {
+        _ = try r.varint()
+    }
+}
+
+// A holder of a synchronized registry (`trim_material`, `trim_pattern`, `banner_pattern`): the
+// entry's ID plus one, or 0 and the entry inline (1.20.6 stream codecs). The entry's name in
+// the server's registry, or none for an inline one, which 1.20.4's NBT can't name.
+fn holder_name(s: Store, r: mut Reader, registry: str) -> String? ! Error {
+    let v = try r.varint()
+    if v != 0 {
+        return s.entry_name(registry, v - 1)
+    }
+    if registry == "minecraft:trim_material" {
+        // Asset name, ingredient, item model index, overrides by armour material, description.
+        _ = try r.string(MAX_STRING)
+        _ = try r.varint()
+        _ = try r.f32()
+        let n = try r.count(MAX_LIST)
+        for _ in 0usize..n {
+            _ = try r.varint()
+            _ = try r.string(MAX_STRING)
+        }
+        _ = try nbt_of(mut r)
+    } else if registry == "minecraft:trim_pattern" {
+        // Asset, template item, description, decal.
+        _ = try r.string(MAX_STRING)
+        _ = try r.varint()
+        _ = try nbt_of(mut r)
+        _ = try r.bool()
+    } else {
+        // Asset, translation key.
+        _ = try r.string(MAX_STRING)
+        _ = try r.string(MAX_STRING)
+    }
+    return none
+}
+
+// An inline `Instrument` (1.20.6): sound event holder, use duration (VarInt ticks), range.
+fn skip_instrument(r: mut Reader) ! Error {
+    if (try r.varint()) == 0 {
+        _ = try r.string(MAX_STRING)
+        if try r.present() {
+            _ = try r.f32()
+        }
+    }
+    _ = try r.varint()
+    _ = try r.f32()
+}
+
+// The 1.20.4 code of banner pattern `name` (`BANNER_CODES_765`), or none for one 1.20.4 lacks
+// (`flow`, `guster`).
+pub fn banner_code(s: Store, name: String?) -> String? {
+    let n = name else return none
+    let plain = if n.starts_with("minecraft:") { n[10usize..n.len()] } else { n.copy() }
+    let i = s.banner_names.position(|b| b == plain) else return none
+    return some(s.banner_codes[i].copy())
+}
+
+// `FireworkExplosion` (1.20.6: shape, colours, fade colours, trail, twinkle) as 1.20.4's
+// `Explosion` compound (`FireworkRocketItem`, `FireworkStarItem`: `Type`, `Colors`,
+// `FadeColors`, `Trail`, `Flicker`). The shapes are in the same order.
+fn explosion(r: mut Reader) -> Tag ! Error {
+    var e = LinkedMap<String, Tag>()
+    e.insert(String("Type"), Tag.Byte(i8.wrap(try r.varint())))
+    for key in ["Colors", "FadeColors"] {
+        let n = try r.count(MAX_LIST)
+        var colors = List<i32>()
+        for _ in 0usize..n {
+            colors.push(try r.i32())
+        }
+        e.insert(String(key), Tag.IntArray(colors))
+    }
+    e.insert(String("Trail"), Tag.Byte(if try r.bool() { 1 } else { 0 }))
+    e.insert(String("Flicker"), Tag.Byte(if try r.bool() { 1 } else { 0 }))
+    return Tag.Compound(e)
+}
+
+// `ResolvableProfile` (1.20.6: optional name, optional UUID, properties) as 1.20.4's
+// `SkullOwner` (`NbtUtils.writeGameProfile`: `Name`, `Id` as four ints, `Properties` by name,
+// each a list of `Value` and `Signature`).
+fn profile(r: mut Reader) -> Tag ! Error {
+    var out = LinkedMap<String, Tag>()
+    if try r.present() {
+        out.insert(String("Name"), Tag.String(try r.string(MAX_STRING)))
+    }
+    if try r.present() {
+        let uuid = try r.uuid()
+        var ints = List<i32>()
+        ints.push(i32.wrap(uuid.most >> 32))
+        ints.push(i32.wrap(uuid.most))
+        ints.push(i32.wrap(uuid.least >> 32))
+        ints.push(i32.wrap(uuid.least))
+        out.insert(String("Id"), Tag.IntArray(ints))
+    }
+    let n = try r.count(MAX_LIST)
+    var props = LinkedMap<String, Tag>()
+    for _ in 0usize..n {
+        let name = try r.string(MAX_STRING)
+        var one = LinkedMap<String, Tag>()
+        one.insert(String("Value"), Tag.String(try r.string(MAX_STRING)))
+        if try r.present() {
+            one.insert(String("Signature"), Tag.String(try r.string(MAX_STRING)))
+        }
+        var list = match props.remove(name.copy()) {
+            some(Tag.List(old)) => old,
+            _ => List<Tag>(),
+        }
+        list.push(Tag.Compound(one))
+        props.insert(name, Tag.List(list))
+    }
+    if props.len() > 0 {
+        out.insert(String("Properties"), Tag.Compound(props))
+    }
+    return Tag.Compound(out)
+}
+
+// `map_decorations` (1.20.6: a compound by decoration ID of `type`, `x`, `z`, `rotation`) as
+// 1.20.4's `Decorations` list (`MapItem`: `id`, `type` a byte, `x`, `z`, `rot` doubles). The
+// types are 1.20.4's `MapDecoration.Type` in the same order as 1.20.6's registry, which added
+// `trial_chambers` last; that one is left out.
+fn decorations(m: LinkedMap<String, Tag>) -> List<Tag> ! Error {
+    var list = List<Tag>()
+    for (id, v) in m {
+        let Tag.Compound(d) = v else continue
+        var kind: i32? = none
+        if let t = d.find(String("type")) {
+            if let Tag.String(name) = t {
+                kind = decoration_type(name.copy())
+            }
+        }
+        let k = kind else continue
+        var out = LinkedMap<String, Tag>()
+        out.insert(String("id"), Tag.String(id.copy()))
+        out.insert(String("type"), Tag.Byte(i8.wrap(k)))
+        out.insert(String("x"), Tag.Double(number(d, "x")))
+        out.insert(String("z"), Tag.Double(number(d, "z")))
+        out.insert(String("rot"), Tag.Double(number(d, "rotation")))
+        list.push(Tag.Compound(out))
+    }
+    return list
+}
+
+const DECORATIONS_765: str = "player frame red_marker blue_marker target_x target_point player_off_map player_off_limits mansion monument banner_white banner_orange banner_magenta banner_light_blue banner_yellow banner_lime banner_pink banner_gray banner_light_gray banner_cyan banner_purple banner_blue banner_brown banner_green banner_red banner_black red_x village_desert village_plains village_savanna village_snowy village_taiga jungle_temple swamp_hut"
+
+fn decoration_type(name: String) -> i32? {
+    let plain = if name.starts_with("minecraft:") { name[10usize..name.len()] } else { name.copy() }
+    let i = DECORATIONS_765.split(" ").position(|n| n == plain) else return none
+    return some(i32.wrap(i))
+}
+
+fn number(m: LinkedMap<String, Tag>, key: str) -> f64 {
+    if let v = m.find(String(key)) {
+        return v.as_float() ?? 0.0
+    }
+    return 0.0
+}
+
+fn has(m: LinkedMap<String, Tag>, key: str) -> bool {
+    if let _ = m.find(String(key)) {
+        return true
+    }
+    return false
+}
+
+// `n` as a byte, held to the byte's range (1.20.4 counts and flight durations are bytes).
+fn clamp_byte(n: i32) -> i8 {
+    return i8.wrap(if n > 127 { 127 } else if n < -128 { -128 } else { n })
+}

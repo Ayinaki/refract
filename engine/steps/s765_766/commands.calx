@@ -1,0 +1,187 @@
+/// `declare_commands` (vanilla `commands`), going down: a 1.20.6 command tree rewritten so a
+/// 1.20.4 client can parse it.
+///
+/// The node framing is the same in both (minecraft-data `command_node`): a flags byte (type in
+/// bits 0-1: 0 root, 1 literal, 2 argument; 0x04 executable, 0x08 redirect, 0x10 custom
+/// suggestions), the children as VarInts, the redirect target, the name for literal and argument
+/// nodes; then for an argument node the parser, its properties and, with 0x10, the suggestion
+/// identifier. The packet ends with the root node's index.
+///
+/// 1.20.6 inserted `item_slots` at 34 in `command_argument_type` and `loot_table`,
+/// `loot_predicate` and `loot_modifier` at 50 to 52 (registry reports), so `uuid` moved from 49 to
+/// 53. The four have no properties (`SingletonArgumentInfo` in `ArgumentTypeInfos`, 1.20.6 jar).
+/// A loot parser becomes `resource_location`, which reads the identifier the argument takes in
+/// most uses (an inline loot table in SNBT shows as an error in a 1.20.4 client, which still
+/// sends it). `item_slots` (`/item replace ... container.*`) becomes `brigadier:string`: a word
+/// where the node has children, the rest of the line where it is a leaf, with the server asked
+/// for suggestions (as step s764_765 does for `style`). The other parsers keep their properties
+/// (minecraft-data `command_node` of both versions) and are numbered by name.
+module steps.s765_766.commands
+
+import step.{Ctx, Handler}
+import steps.s765_766.names.{PARSERS_765, PARSERS_766}
+import steps.s765_766.store.{Store}
+import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
+
+const MAX_NODES: usize = 1048576
+const MAX_CHILDREN: usize = 65536
+
+const SUGGESTS: u8 = 0x10
+const ASK_SERVER: str = "minecraft:ask_server"
+const STRING_765: i32 = 5
+
+// 1.20.6 parser `id` in 1.20.4, or -1 for one that becomes a string.
+fn parser(from: List<String>, to: List<String>, id: i32) -> i32 ! Error {
+    if id < 0 or usize.wrap(id) >= from.len() {
+        fail "command argument type {id} doesn't exist in protocol 766"
+    }
+    let name = from[usize.wrap(id)].copy()
+    if let i = to.position(|n| n == name) {
+        return i32.wrap(i)
+    }
+    if name.starts_with("loot_") {
+        let i = to.position(|n| n == "resource_location") else {
+            fail "1.20.4's parsers have no resource_location"
+        }
+        return i32.wrap(i)
+    }
+    return -1
+}
+
+// Copies the properties of parser `name`, the same in both versions (minecraft-data).
+fn properties(name: String, r: mut Reader, w: mut Writer) ! Error {
+    if name == "brigadier:float" or name == "brigadier:integer" {
+        try bounds(4usize, mut r, mut w)
+    } else if name == "brigadier:double" or name == "brigadier:long" {
+        try bounds(8usize, mut r, mut w)
+    } else if name == "brigadier:string" {
+        w.varint(try r.varint())
+    } else if name == "entity" or name == "score_holder" {
+        try r.copy_to(mut w, 1usize)
+    } else if name == "time" {
+        try r.copy_to(mut w, 4usize)
+    } else if name == "resource_or_tag" or name == "resource_or_tag_key" or name == "resource" or name == "resource_key" {
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+    }
+}
+
+// Brigadier's number bounds: a flags byte (0x01 min, 0x02 max), then the bounds present.
+fn bounds(size: usize, r: mut Reader, w: mut Writer) ! Error {
+    let flags = try r.u8()
+    w.u8(flags)
+    if (flags & 1) != 0 {
+        try r.copy_to(mut w, size)
+    }
+    if (flags & 2) != 0 {
+        try r.copy_to(mut w, size)
+    }
+}
+
+/// Copies a 1.20.6 command tree to 1.20.4's form.
+pub fn tree(r: mut Reader, w: mut Writer) ! Error {
+    let from = PARSERS_766.split(" ")
+    let to = PARSERS_765.split(" ")
+    let n = try r.count(MAX_NODES)
+    w.varint(i32.wrap(n))
+    for _ in 0usize..n {
+        try node(from, to, mut r, mut w)
+    }
+    w.varint(try r.varint())
+}
+
+fn node(from: List<String>, to: List<String>, r: mut Reader, w: mut Writer) ! Error {
+    var flags = try r.u8()
+    var body = Writer.new()
+    let children = try r.count(MAX_CHILDREN)
+    body.varint(i32.wrap(children))
+    for _ in 0usize..children {
+        body.varint(try r.varint())
+    }
+    if (flags & 0x08) != 0 {
+        body.varint(try r.varint())
+    }
+    let kind = flags & 0x03
+    if kind == 1 or kind == 2 {
+        body.string(try r.string(MAX_STRING), MAX_STRING)
+    }
+    if kind == 2 {
+        let id = try r.varint()
+        let into = try parser(from, to, id)
+        if into < 0 {
+            body.varint(STRING_765)
+            body.varint(if children == 0usize { 2 } else { 0 })
+            if (flags & SUGGESTS) != 0 {
+                body.string(try r.string(MAX_STRING), MAX_STRING)
+            } else {
+                flags = flags | SUGGESTS
+                body.string(ASK_SERVER, MAX_STRING)
+            }
+        } else {
+            body.varint(into)
+            try properties(from[usize.wrap(id)].copy(), mut r, mut body)
+            if (flags & SUGGESTS) != 0 {
+                body.string(try r.string(MAX_STRING), MAX_STRING)
+            }
+        }
+    }
+    w.u8(flags)
+    w.raw(body.into_bytes())
+}
+
+/// `declare_commands` in play.
+pub struct Commands {}
+
+impl Handler<Store> for Commands {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try tree(mut ctx.r, mut ctx.w)
+    }
+}
+
+fn run(hex: String) -> String ! Error {
+    var r = Reader.new(from_hex(hex.replace(" ", "")))
+    var w = Writer.new()
+    try tree(mut r, mut w)
+    if r.left() != 0usize {
+        fail "{r.left()} bytes left"
+    }
+    return to_hex(w.into_bytes())
+}
+
+// One node of `flags` with `children` children (index 0), named "a", then `rest`; root index 0.
+fn arg(flags: str, children: str, rest: String) -> String {
+    let all = "01 {flags} {children} 0161 {rest} 00"
+    return all.replace(" ", "")
+}
+
+fn text(s: str) -> String {
+    var w = Writer.new()
+    w.string(String(s), MAX_STRING)
+    return to_hex(w.into_bytes())
+}
+
+@test
+fn the_parser_lists_are_the_registry_reports() {
+    let from = PARSERS_766.split(" ")
+    let to = PARSERS_765.split(" ")
+    assert(from.len() == 54usize and to.len() == 50usize)
+    assert(from[34usize] == "item_slots" and from[53usize] == "uuid" and to[49usize] == "uuid")
+}
+
+@test
+fn parsers_are_numbered_by_name() ! Error {
+    // integer (3) with min 1 max 10 stays; resource_location (35) is 34; resource (45, with its
+    // registry) is 44; uuid (53) is 49; loot_table (50) reads as resource_location (34).
+    assert((try run(arg("02", "00", String("03 03 00000001 0000000a")))) == arg("02", "00", String("03 03 00000001 0000000a")))
+    assert((try run(arg("02", "00", String("23")))) == arg("02", "00", String("22")))
+    assert((try run(arg("02", "00", String("2d 0161")))) == arg("02", "00", String("2c 0161")))
+    assert((try run(arg("02", "00", String("35")))) == arg("02", "00", String("31")))
+    assert((try run(arg("02", "00", String("32")))) == arg("02", "00", String("22")))
+}
+
+@test
+fn item_slots_become_a_string_the_server_checks() ! Error {
+    let ask = text(ASK_SERVER)
+    assert((try run(arg("02", "00", String("22")))) == arg("12", "00", "05 02 {ask}"))
+    let mine = text("minecraft:x")
+    assert((try run(arg("12", "0100", "22 {mine}"))) == arg("12", "0100", "05 00 {mine}"))
+}

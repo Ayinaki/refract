@@ -1,0 +1,53 @@
+/// Serverbound handlers of step s765_766, going down: a 1.20.4 (765) client's packets rewritten
+/// for a 1.20.6 (766) server. Names are minecraft-data's.
+module steps.s765_766.serverbound
+
+import step.{Ctx, Handler}
+import steps.s765_766.store.{Store}
+import steps.s765_766.up.{slot_up}
+
+const MAX_LIST: usize = 65536
+
+/// `chat_command`, sent on as 1.20.6's `chat_command_signed`, whose body is the same: command,
+/// timestamp, salt, argument signatures, and the acknowledged messages (minecraft-data, and
+/// `ServerboundChatCommandPacket` of 1.20.4 against `ServerboundChatCommandSignedPacket` of
+/// 1.20.6). 1.20.6's plain `chat_command` carries the command alone, and a 1.20.6 server turns it
+/// away if the command has arguments to sign; a 1.20.4 client always sends the signed form, with
+/// the messages it has seen, which the server must count to keep its chat in step.
+pub struct ChatCommand {}
+
+impl Handler<Store> for ChatCommand {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `window_click` (vanilla `container_click`): the stacks up (`up`).
+pub struct ContainerClick {}
+
+impl Handler<Store> for ContainerClick {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 1usize)
+        ctx.w.varint(try ctx.r.varint())
+        // Slot, button.
+        try ctx.r.copy_to(mut ctx.w, 3usize)
+        ctx.w.varint(try ctx.r.varint())
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try ctx.r.copy_to(mut ctx.w, 2usize)
+            try slot_up(ctx.store, mut ctx.r, mut ctx.w)
+        }
+        try slot_up(ctx.store, mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `set_creative_slot` (vanilla `set_creative_mode_slot`): the stack up.
+pub struct SetCreativeModeSlot {}
+
+impl Handler<Store> for SetCreativeModeSlot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        try slot_up(ctx.store, mut ctx.r, mut ctx.w)
+    }
+}
