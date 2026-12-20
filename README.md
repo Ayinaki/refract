@@ -1,3 +1,5 @@
+![Refract — Many versions. One server. Three client versions connect to one Calcite server.](assets/brand/banner.svg)
+
 # Refract
 
 Refract lets Minecraft clients of other versions join a [Calcite](https://calcitemc.com) server.
