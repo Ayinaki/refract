@@ -8,11 +8,10 @@ Every client goes through the engine, a 26.4.1 (779) client on Calcite's own pro
 chain is one protocol long and forwards every packet as it came. Clients of 1.20.2 to 26.4 (764 to
 778) log in and are carried through the steps to 779; mineflayer clients of 1.21.5 to 26.1 (770 to
 775) play through the proxy (`docs/dev/ROADMAP.md`, "End-to-end matrix"). Clients of 1.14.3 to
-1.18.2 (490 to 758) and of 1.19.3 to 1.20.1 (761 to 763) log in and are in play while Calcite
-configures, and step `s763_764` (not written yet) is what carries them on from there (below).
-Every other version is refused at login with a message that says why, and its server list shows
-Calcite's version: 1.19 to 1.19.2 (759, 760) because their login is not done, 1.8 to 1.14.2 (47
-to 485) because no chain reaches them yet (minecraft-data has no packet names for 1.14.2).
+1.20.1 (490 to 763) log in and are in play while Calcite configures, and step `s763_764` (not
+written yet) is what carries them on from there (below). Every other version is refused at login
+with a message that says why, and its server list shows Calcite's version: 1.8 to 1.14.2 (47 to
+485) because no chain reaches them yet (minecraft-data has no packet names for 1.14.2).
 
 ## Build and run
 
@@ -57,14 +56,13 @@ side is closed.
 |---|---|---|---|
 | X25519 | 778, 779 | `key` with a salt and the proxy's X25519 key; the client's `key` and signature; HKDF keys (adapted from Calcite's `src/auth/session.calx`); `apply_options` switches encryption on at `options_applied`; `setup_compression` takes effect after `login_acknowledged`; `login_finished` carries a session ID and options | offline: run with Calcite's 26.4.1 bot; online: unit-tested |
 | RSA | 764 to 777 | RSA-1024 `encryption_begin`, AES-CFB8 keyed with the shared secret, the server hash for `hasJoined`, `compress` takes effect at once, `success`, then `login_acknowledged` into configuration. From 766 the request ends with `shouldAuthenticate`; in 766 and 767 only, `success` ends with `strictErrorHandling`; in 776 and 777 (26.2, 26.3) it ends with a session UUID, the backend's | offline: mineflayer clients of 1.21.5 to 26.1 play (below); a scripted 776 and a scripted 777 client log in, configure and stay 10 s in play (below); online: 1.20.2, 1.20.4, 1.21.4, 1.21.11 and 26.1 clients log in encrypted against the local session server, and unit-tested |
-| Legacy | 47 to 758 but 485, 761 to 763 | the RSA era's exchange without `shouldAuthenticate`; `compress` takes effect at once; `success` puts the client in play: no `login_acknowledged`, no configuration. The hello is the name alone before 759, the name and an optional UUID in 761 to 763. `success` carries the UUID as a hyphenated string before 735 and as 16 bytes from 735, then the name, then the properties from 759 (below) | offline and online (local session server): 1.14.4, 1.15.2, 1.16.5, 1.17.1, 1.18.2, 1.19.3, 1.19.4 and 1.20.1 clients get `success` and are in play (below); 47 to 484 unit-tested only (refused before their login, no chain); online: unit-tested too, with real 1.8.8 and 1.16.5 encryption responses |
-| none yet | 759, 760 | not done, see below | refused at login |
+| Legacy | 47 to 763 but 485 | the RSA era's exchange without `shouldAuthenticate`; `compress` takes effect at once; `success` puts the client in play: no `login_acknowledged`, no configuration. The hello is the name alone before 759; 759 and 760 add an optional chat signing key, with which the client signs the verify token instead of sending it back (below); 760 to 763 end it with an optional UUID. `success` carries the UUID as a hyphenated string before 735 and as 16 bytes from 735, then the name, then the properties from 759 (below) | offline and online (local session server): 1.14.4, 1.15.2, 1.16.5, 1.17.1, 1.18.2, 1.19, 1.19.2, 1.19.3, 1.19.4 and 1.20.1 clients get `success` and are in play, 1.19 and 1.19.2 also with a signed verify token (below); 47 to 484 unit-tested only (refused before their login, no chain); online: unit-tested too, with real 1.8.8, 1.16.5, 1.19 and 1.19.2 encryption responses |
 | none | 485 | minecraft-data has 1.14.2's packets by ID only | refused at login |
 
 Kicks: a login disconnect carries a JSON text component in every version; a configuration or play
 disconnect carries JSON in 764 and NBT from 765 (`text.calx`).
 
-### Logins before 1.20.2 (47 to 760)
+### Logins before 1.20.2 (47 to 763)
 
 All the Legacy era, with the layouts `login/era.calx` lists from minecraft-data and the server
 jars (1.8.9, 1.12.2, 1.15.2, 1.16.5, 1.19, 1.19.2, 1.19.3 and 1.20.1, read with `javap`):
@@ -78,8 +76,14 @@ jars (1.8.9, 1.12.2, 1.15.2, 1.16.5, 1.19, 1.19.2, 1.19.3 and 1.20.1, read with 
   (`multiplayer.disconnect.unverified_username` and `authservers_down` from 1.12, 335;
   `invalid_player_data` from 1.17, 755), plain English text before.
 
-1.19 and 1.19.2 (759, 760) are refused: a client with a chat signing key answers the encryption
-request with a salt and a signature over the verify token, which the proxy does not check yet.
+In 1.19 and 1.19.2 (759, 760) a client with a chat signing key answers the encryption request
+with a salt and its SHA256withRSA signature over the verify token followed by the salt (8 bytes,
+big-endian), instead of the token encrypted. As the 1.19 server decides, a client that sent a key
+must sign, and one that didn't must send the token back; anything else is kicked. The proxy
+checks the signature with the key from the hello. It reads the key's expiry and Mojang's
+signature of the key but checks neither: the key only proves that the response is the client's,
+nothing after the login sees it (the backend gets the profile through forwarding, with no key),
+and `hasJoined` still decides who the player is.
 1.8 to 1.14.2 (47 to 485) log in on the same code, but are refused before their login starts,
 because no chain crosses 1.14.2 (485), which has no packet names in minecraft-data. 1.7 to
 1.12's legacy server list ping (`0xFE`) is not answered: those clients send it only when the
@@ -122,8 +126,10 @@ Words as in `docs/dev/AGENT_GUIDE.md`, "Reporting".
   compression, encryption switched on mid-read), the config, IDs, kick text, profiles and offline
   UUIDs, `hasJoined` URLs and answers, the Velocity answer (against one built with Python's
   `hmac`), the login machines in every era with real packet bytes (the Legacy era's hello,
-  `compress` and `success` as minecraft-protocol 1.68.0 serializes them for 1.8.8, 1.16.5, 1.19.3
-  and 1.20.1, and the encryption responses its 1.8.8 and 1.16.5 clients sent to a fixed test key),
+  `compress` and `success` as minecraft-protocol 1.68.0 serializes them for 1.8.8, 1.16.5, 1.19,
+  1.19.3 and 1.20.1, and the hellos and encryption responses its 1.8.8, 1.16.5, 1.19 and 1.19.2
+  clients sent to a fixed test key, signed and not; a forged signature, a key from another
+  client, and a response that signs or doesn't against the hello are kicked),
   the backend login, the status rewrite, the bridge (a 1.20.1 chain starts with its nodes before
   764 in play and the rest in configuration) and the handshake.
 - **Logins of 1.19.3, 1.19.4 and 1.20.1 (761 to 763)**, with the harness's `login-probe`
@@ -140,6 +146,10 @@ Words as in `docs/dev/AGENT_GUIDE.md`, "Reporting".
   client's layout, login to play, a `hasJoined` request per client online. 1.8.9 and 1.12.2
   clients, the same run: the ping shows 779 and the login is refused with "there are no packet
   names for protocol 485 (1.14.2)". Their login was not shown with a real client.
+- **Logins of 1.19 and 1.19.2 (759, 760)**, the same way, offline, with `--online`, and with
+  `--online --signed-key` (each client has a chat signing key of its own and signs the verify
+  token): each ping answered with the client's protocol, `compress` 256, `success` with no
+  properties, login to play, encryption on and a `hasJoined` request per client online.
 - **Online mode of 1.20.2 to 26.1 (764 to 775)** the same way: 1.20.2, 1.20.4, 1.21.4, 1.21.11 and
   26.1 clients logged in encrypted, against the local session server.
 - **verified end to end**: mineflayer 4.39.1 clients of 1.21.11 (774) and 26.1 (775), with the
@@ -178,7 +188,6 @@ Words as in `docs/dev/AGENT_GUIDE.md`, "Reporting".
 
 ## Not done
 
-- Logins of 1.19 and 1.19.2 (759, 760, above).
 - Clients of 1.8 to 1.14.2 (47 to 485): no chain crosses 1.14.2 (above).
 - The legacy server list ping (`0xFE`) of 1.7 to 1.12 (above).
 - Play for clients before 1.20.2: step `s763_764` is not written (above).

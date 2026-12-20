@@ -187,9 +187,8 @@ fn every_era_finds_the_packets_it_uses() {
             assert((id_of(p, k) >= 0) == (p >= 766), "protocol {p}")
         }
     }
-    // Every protocol with tables but 1.14.2 (485), which has no packet names, and 1.19 to 1.19.2
-    // (759, 760), whose logins are not done.
-    assert(eras == protocols().len() - 3 and protocols()[0] == 47, "{eras} eras")
+    // Every protocol with tables but 1.14.2 (485), which has no packet names.
+    assert(eras == protocols().len() - 1 and protocols()[0] == 47, "{eras} eras")
 }
 
 @test

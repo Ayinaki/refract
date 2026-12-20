@@ -2,7 +2,7 @@
 ///
 /// | Era | Protocols | Login |
 /// |---|---|---|
-/// | `Legacy` | 47 to 763, but 485 and, not done yet, 759 and 760 | RSA key exchange, AES-CFB8 keyed with the shared secret, `compress` takes effect at once, `success`, and the client is in play: there is no configuration state |
+/// | `Legacy` | 47 to 763, but 485 | RSA key exchange, AES-CFB8 keyed with the shared secret, `compress` takes effect at once, `success`, and the client is in play: there is no configuration state |
 /// | `Rsa` | 764 to 777 | the same exchange, then `success`, then `login_acknowledged` into configuration |
 /// | `X25519` | 778, 779 | X25519 and HKDF, `apply_options` switches encryption on, `setup_compression` takes effect after `login_acknowledged`, `login_finished` carries a session ID and options |
 ///
@@ -44,9 +44,6 @@ pub const CONFIGURATION_FROM: i32 = 764
 
 /// The era of `protocol`, or why the proxy can't log its clients in.
 pub fn era_of(protocol: i32) -> Era ! String {
-    if protocol == 759 or protocol == 760 {
-        fail "logins from 1.19 to 1.19.2 are not done yet"
-    }
     if protocol == 485 {
         // minecraft-data has 1.14.2's packets by ID only, so neither a login nor a chain finds them.
         fail "minecraft-data has no packet names for 1.14.2"
@@ -84,6 +81,13 @@ pub fn hello_uuid(protocol: i32) -> HelloUuid {
     return HelloUuid.Present
 }
 
+/// Whether the hello carries an optional chat signing key after the name, and the encryption
+/// response either the encrypted verify token or a salt and a signature over the token (1.19 and
+/// 1.19.2).
+pub fn has_chat_key(protocol: i32) -> bool {
+    return protocol == 759 or protocol == 760
+}
+
 /// Whether `success` writes the UUID as a hyphenated string (before 1.16).
 pub fn success_uuid_is_text(protocol: i32) -> bool {
     return protocol < 735
@@ -116,7 +120,9 @@ fn eras_split_where_the_login_changed() {
     assert(era_of(764)! == Era.Rsa and era_of(775)! == Era.Rsa)
     assert(era_of(776)! == Era.Rsa and era_of(777)! == Era.Rsa)
     assert(era_of(778)! == Era.X25519 and era_of(779)! == Era.X25519)
-    for p in [5, 46, 485, 759, 760, 780] {
+    assert(era_of(759)! == Era.Legacy and era_of(760)! == Era.Legacy)
+    assert(not has_chat_key(758) and has_chat_key(759) and has_chat_key(760) and not has_chat_key(761))
+    for p in [5, 46, 485, 780] {
         match era_of(p) {
             ok(_) => panic("{p} has an era"),
             err(_) => {},

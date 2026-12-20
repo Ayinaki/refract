@@ -26,7 +26,7 @@ unit-tested, written untested. Nothing is "supported" until it is verified end t
 | Item codecs across eras | `engine/types/` | started with `s774_775` (#24): 1.21.11 and 26.1 forms, unit-tested |
 | Chunk codecs across eras | `engine/types/` | started with `s774_775` (#24): 26.1 to 1.21.11 only |
 | Entity metadata and particle codecs across eras | `engine/types/` | started with `s774_775` (#24) |
-| Proxy: transport, login per era, encryption, forwarding | `proxy/` | unit-tested (#7, #18). A scripted 779 bot plays through it, through the engine. A 1.21.4 bot logs in and configures, then fails at play's `login` packet in the stub steps. mineflayer clients of 1.21.5 to 26.1 play through it (End-to-end matrix). Logins for 47 to 758 (but 485) and 761 to 763 written: real 1.14.4 to 1.18.2 and 1.19.3 to 1.20.1 clients get `success` and are in play while Calcite configures, offline and online; 47 to 485 are refused before login because no chain crosses 485 (no packet names); 759 and 760 not written. 776 and 777 log in, configure and play 10 s with scripted clients. Online mode runs against the harness's local session server, never against Mojang's |
+| Proxy: transport, login per era, encryption, forwarding | `proxy/` | unit-tested (#7, #18). A scripted 779 bot plays through it, through the engine. A 1.21.4 bot logs in and configures, then fails at play's `login` packet in the stub steps. mineflayer clients of 1.21.5 to 26.1 play through it (End-to-end matrix). Logins for 47 to 763 (but 485) written: real 1.14.4 to 1.20.1 clients get `success` and are in play while Calcite configures, offline and online, 1.19 and 1.19.2 also with a signed verify token; 47 to 485 are refused before login because no chain crosses 485 (no packet names). 776 and 777 log in, configure and play 10 s with scripted clients. Online mode runs against the harness's local session server, never against Mojang's |
 | Plugin: 778 and 779 | `plugin/` | in progress |
 | Continuous integration | `.github/` | done (#11). Calx checks and harness unit tests on Linux and Windows. Generators are not re-run against committed tables; no end-to-end run |
 
@@ -45,7 +45,7 @@ At most four tasks run at a time. When one finishes, its result is checked and t
 this list starts. A task waits if what it depends on has not merged.
 
 Running now: the 1.21.4 client's end-to-end run with the text component fix it needs in
-`s769_770` (below), step `s767_768`, and the proxy logins for 47 to 760.
+`s769_770` (below) and step `s767_768`.
 
 A 1.21.4 client through the proxy passes login to weather and fails at the sign: 1.21.5 changed
 how text components and sign text are sent, and `s769_770` passes them through unchanged. Until
@@ -53,24 +53,23 @@ that is fixed, a 1.21.4 client also loses click and hover actions in every text.
 
 Next, in this order:
 
-1. Proxy logins for 1.19 and 1.19.2 (759, 760): the signed encryption response
-   (`proxy/README.md`). 47 to 758 and 761 to 763 are done: those clients log in and wait in play
-   for `s763_764`, whose contract with the proxy is in `docs/dev/requests/proxy-login-47-763.md`.
-   Clients of 47 to 485 also need packet names for 1.14.2 (485) before any chain reaches them.
-2. The up direction of `s777_778`, and the open points the 26.x steps list under "Not handled
+1. The up direction of `s777_778`, and the open points the 26.x steps list under "Not handled
    yet" in their notes (`docs/dev/requests/steps-s775_777.md`, `steps-s777_778.md`,
    `plugin-s778-779.md`).
-3. Steps `s763_764` to `s766_767`, then the steps of each older era as its notes merge.
-   `s763_764` is where the configuration state begins; older clients have none.
-4. Step notes for the older eras, newest first. The harness already shows open work in
+2. Steps `s763_764` to `s766_767`, then the steps of each older era as its notes merge.
+   `s763_764` is where the configuration state begins; older clients have none. The proxy logs
+   clients of 47 to 763 in and starts them in play while Calcite configures; its contract with
+   `s763_764` is in `docs/dev/requests/proxy-login-47-763.md`.
+3. Step notes for the older eras, newest first. The harness already shows open work in
    `s047_107` (16 of 69 recorded packets fail), `s340_393` (9 of 80) and `s754_755` (7 of 86).
-5. Online mode against a real Mojang account. The harness has a local session server now
+4. Online mode against a real Mojang account. The harness has a local session server now
    (`login-probe --online`, `docs/dev/TESTING.md`), so the proxy's encryption and session check
    run with real clients; Mojang's own answer is still untested.
-6. Supplement data the mappings still lack: menu types, block entity types, and the missing
-   sound and enchantment lists (`docs/dev/requests/engine-mappings.md`). Data for 1.14.2 (485).
+5. Supplement data the mappings still lack: menu types, block entity types, and the missing
+   sound and enchantment lists (`docs/dev/requests/engine-mappings.md`). Data for 1.14.2 (485),
+   without which no chain reaches clients of 47 to 485.
    Closer fallbacks for new sounds (`docs/dev/requests/steps-s774_775.md`).
-7. Calcite upstream proposal. It is written into `upstream/` only; sending anything to the
+6. Calcite upstream proposal. It is written into `upstream/` only; sending anything to the
    Calcite project is the repository owner's decision.
 
 ## Steps
