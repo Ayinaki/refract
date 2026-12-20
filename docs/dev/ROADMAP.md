@@ -16,16 +16,16 @@ unit-tested, written untested. Nothing is "supported" until it is verified end t
 | Node harness: validator, bots, backend control | `tests/harness/` | unit-tested (#5). Run on Windows only. No schema data for 485 and 776 to 779 |
 | Calcite upstream proposal and patches | `upstream/` | paused, partly written |
 | Calx field guide | `docs/dev/CALX.md` | done (#15). Every quoted example compiles or fails as shown (`docs/dev/calx-examples/check.sh`) |
-| Step notes, ten eras | `docs/steps/notes/` | 1.21.1 to 26.4.1 written (#14, #20), untested; 1.20.1 to 1.21.1 and 1.18.2 to 1.20.1 in progress; the other six paused, partly written |
+| Step notes, ten eras | `docs/steps/notes/` | 1.20.1 to 26.4.1 written (#14, #20, #23), untested; 1.18.2 to 1.20.1 in progress; the other six paused, partly written |
 
 ### Wave B: shared machinery
 
 | Task | Folder | Status |
 |---|---|---|
 | Text components across eras | `engine/text/` | not started |
-| Item codecs across eras | `engine/types/` | not started |
-| Chunk codecs across eras | `engine/types/` | not started |
-| Entity metadata and particle codecs across eras | `engine/types/` | not started |
+| Item codecs across eras | `engine/types/` | started with `s774_775` (#24): 1.21.11 and 26.1 forms, unit-tested |
+| Chunk codecs across eras | `engine/types/` | started with `s774_775` (#24): 26.1 to 1.21.11 only |
+| Entity metadata and particle codecs across eras | `engine/types/` | started with `s774_775` (#24) |
 | Proxy: transport, login per era, encryption, forwarding | `proxy/` | unit-tested (#7, #18). A scripted 779 bot plays through it, through the engine. A 1.21.4 bot logs in and configures, then fails at play's `login` packet in the stub steps. No real client yet. Logins for 47 to 763, 776 and 777 not written; online mode untested |
 | Plugin: 778 and 779 | `plugin/` | in progress |
 | Continuous integration | `.github/` | done (#11). Calx checks and harness unit tests on Linux and Windows. Generators are not re-run against committed tables; no end-to-end run |
@@ -44,28 +44,26 @@ breaks. Then review, performance work and the first release.
 At most four tasks run at a time. When one finishes, its result is checked and the next task in
 this list starts. A task waits if what it depends on has not merged.
 
-Running now: step `s774_775`, step `s778_779` with the plugin for 778 and 779 (including the
-safe-only build of the engine), and the step notes for 1.20.1 to 1.21.1 and for 1.18.2 to
-1.20.1.
+Running now: step `s778_779` with the plugin for 778 and 779 (including the safe-only build of
+the engine), step `s777_778`, steps `s775_776` and `s776_777` with the proxy logins for 776 and
+777, and the step notes for 1.18.2 to 1.20.1.
 
 Next, in this order:
 
-1. Steps `s777_778`, `s776_777`, `s775_776`, and the proxy logins for 776 and 777. They start
-   once `s774_775` has merged, because it sets the shared codecs (item stacks and components,
-   entity metadata, particles) these steps also need. With them a 1.21.11 client can be tried
-   against Calcite 26.4.1.
-2. Steps `s769_770` to `s773_774`, after item 1 for the same reason. With these the harness's
-   1.21.4 bot, a real client library, can join: the first "verified end to end" row. Their
-   notes warn that minecraft-data lists two clientbound configuration packets
-   (`custom_report_details`, `server_links`) as serverbound up to 1.21.5; check the generated
-   tables for that before building on them.
-3. Steps `s767_768` and `s768_769`, then the steps of each older era as its notes merge.
+1. Try a 1.21.11 client against Calcite 26.4.1 through the proxy, once the four steps above
+   have merged, and fix what breaks.
+2. Steps `s769_770` to `s773_774`. With these the harness's 1.21.4 bot, a real client library,
+   can join: the first "verified end to end" row. Their notes warn that minecraft-data lists two
+   clientbound configuration packets (`custom_report_details`, `server_links`) as serverbound up
+   to 1.21.5; check the generated tables for that before building on them.
+3. Steps `s763_764` to `s768_769`, then the steps of each older era as its notes merge.
 4. Step notes for the older eras, newest first. The harness already shows open work in
    `s047_107` (16 of 69 recorded packets fail), `s340_393` (9 of 80) and `s754_755` (7 of 86).
 5. Proxy logins for 47 to 763 (`proxy/README.md` lists what each era needs), and an online-mode
    test client or test session server for the harness.
 6. Supplement data the mappings still lack: menu types, block entity types, and the missing
    sound and enchantment lists (`docs/dev/requests/engine-mappings.md`). Data for 1.14.2 (485).
+   Closer fallbacks for new sounds (`docs/dev/requests/steps-s774_775.md`).
 7. Calcite upstream proposal. It is written into `upstream/` only; sending anything to the
    Calcite project is the repository owner's decision.
 
@@ -119,11 +117,11 @@ Next, in this order:
 | s771_772 | 1.21.6 to 1.21.8 | | |
 | s772_773 | 1.21.8 to 1.21.10 | | |
 | s773_774 | 1.21.10 to 1.21.11 | | |
-| s774_775 | 1.21.11 to 26.1 | | |
-| s775_776 | 26.1 to 26.2 | | |
-| s776_777 | 26.2 to 26.3 | | |
-| s777_778 | 26.3 to 26.4 | | |
-| s778_779 | 26.4 to 26.4.1 | | |
+| s774_775 | 1.21.11 to 26.1 | schema-checked (#24): a 26.1 capture translates with 42,880 of 42,880 play packets valid | not needed |
+| s775_776 | 26.1 to 26.2 | in progress | not needed |
+| s776_777 | 26.2 to 26.3 | in progress | not needed |
+| s777_778 | 26.3 to 26.4 | in progress | |
+| s778_779 | 26.4 to 26.4.1 | in progress | in progress |
 
 ## End-to-end matrix
 
