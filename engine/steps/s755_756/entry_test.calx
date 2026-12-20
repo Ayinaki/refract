@@ -1,0 +1,204 @@
+/// Step s755_756 tested through the engine (`docs/steps/notes/s755_756.md`, "Verification").
+module steps.s755_756.entry_test
+
+import gen.packets.{packet_names}
+import nbt.tag.{Form, write}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import std.nbt.{Tag}
+import step.{Step, expect_complete}
+import steps.s755_756.entry.{WRITABLE_BOOK, step}
+import wire.{MAX_STRING, Writer, from_hex, to_hex}
+
+@test
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
+}
+
+fn only_this_step(lo: i32, hi: i32) -> Step? {
+    if lo == 755 and hi == 756 {
+        return some(step())
+    }
+    return none
+}
+
+fn translator() -> Translator {
+    var atlas = Atlas.new([755, 756], packet_names, only_this_step)
+    var t = match Translator.new(mut atlas, 755, 756, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(State.Play)
+    return t
+}
+
+fn id_of(protocol: i32, bound: Bound, name: str) -> i32 {
+    for (i, n) in packet_names(protocol, State.Play, bound).enumerate() {
+        if n == name {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no {name}")
+}
+
+// What `out` holds for one side as "id:hex", and the problems.
+fn sent(out: Output, to_client: bool) -> List<String> {
+    var got = List<String>()
+    for p in out.problems {
+        got.push("problem: {p.message}")
+    }
+    if to_client {
+        for p in out.to_client {
+            got.push("{p.id}:{to_hex(out.body(p))}")
+        }
+    } else {
+        for p in out.to_server {
+            got.push("{p.id}:{to_hex(out.body(p))}")
+        }
+    }
+    return got
+}
+
+fn down(t: mut Translator, name: str, hex: str) -> List<String> {
+    var out = Output.new()
+    match t.clientbound(id_of(756, Bound.Clientbound, name), from_hex(String(hex)), mut out) {
+        Routed.Forward(id) => return ["forwarded {id}"],
+        Routed.Translated => {},
+    }
+    return sent(out, true)
+}
+
+fn up(t: mut Translator, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    match t.serverbound(id_of(755, Bound.Serverbound, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return ["forwarded {id}"],
+        Routed.Translated => {},
+    }
+    return sent(out, false)
+}
+
+fn cb(name: str) -> i32 {
+    return id_of(755, Bound.Clientbound, name)
+}
+
+fn sb(name: str) -> i32 {
+    return id_of(756, Bound.Serverbound, name)
+}
+
+@test
+fn window_items_split_off_the_cursor() {
+    var t = translator()
+    // Window 0, state ID 3, two stacks (64 stone, none), and a cursor of one dirt with no NBT.
+    let got = down(mut t, "window_items", "000302010140000001090100")
+    assert(got == ["{cb("window_items")}:0000020101400000", "{cb("set_slot")}:ffffff01090100"], "{got}")
+}
+
+@test
+fn set_slot_loses_its_state_id() {
+    var t = translator()
+    // Window 0, state ID 300, slot 36, no item.
+    let got = down(mut t, "set_slot", "00ac02002400")
+    assert(got == ["{cb("set_slot")}:00002400"], "{got}")
+}
+
+@test
+fn a_click_gets_the_state_id_of_its_window() {
+    var t = translator()
+    // Window 0, slot 36, button 0, mode 0 (pick up), no changed slots, an empty cursor.
+    let click = String("00002400000000")
+    // Nothing seen yet: 0.
+    assert(up(mut t, "window_click", click.copy()) == ["{sb("window_click")}:0000002400000000"])
+    _ = down(mut t, "window_items", "00070000")
+    _ = down(mut t, "set_slot", "02ac02000000")
+    // Window 0 is at 7, window 2 at 300, and the cursor's and the inventory's IDs don't count.
+    _ = down(mut t, "set_slot", "ff0aff0000")
+    _ = down(mut t, "set_slot", "fe0b000000")
+    assert(up(mut t, "window_click", click.copy()) == ["{sb("window_click")}:0007002400000000"])
+    let other = up(mut t, "window_click", String("02000000000000"))
+    assert(other == ["{sb("window_click")}:02ac02000000000000"], "{other}")
+}
+
+@test
+fn entities_are_destroyed_one_by_one() {
+    var t = translator()
+    let got = down(mut t, "entity_destroy", "0305ac0201")
+    let one = cb("destroy_entity")
+    assert(got == ["{one}:05", "{one}:ac02", "{one}:01"], "{got}")
+    assert(down(mut t, "entity_destroy", "00") == [])
+}
+
+fn book(item: i32, pages: List<str>, title: str?, signing: bool) -> String {
+    var nbt = LinkedMap<String, Tag>()
+    var list = List<Tag>()
+    for p in pages {
+        list.push(Tag.String(String(p)))
+    }
+    nbt.insert(String("pages"), Tag.List(list))
+    if let text = title {
+        nbt.insert(String("title"), Tag.String(String(text)))
+        nbt.insert(String("author"), Tag.String(String("Steve")))
+    }
+    var w = Writer.new()
+    w.present(true)
+    w.varint(item)
+    w.i8(1)
+    write(mut w, Form.Named, some(Tag.Compound(nbt)))
+    w.bool(signing)
+    w.varint(4)
+    return to_hex(w.into_bytes())
+}
+
+fn pages_of(slot: i32, pages: List<str>, title: str?) -> String {
+    var w = Writer.new()
+    w.varint(slot)
+    w.varint(i32.wrap(pages.len()))
+    for p in pages {
+        w.string(String(p), MAX_STRING)
+    }
+    if let text = title {
+        w.present(true)
+        w.string(String(text), MAX_STRING)
+    } else {
+        w.present(false)
+    }
+    return to_hex(w.into_bytes())
+}
+
+@test
+fn a_book_is_sent_as_its_pages() {
+    var t = translator()
+    let edit = sb("edit_book")
+    let draft = up(mut t, "edit_book", book(WRITABLE_BOOK, ["one", "two"], none, false))
+    assert(draft == ["{edit}:{pages_of(4, ["one", "two"], none)}"], "{draft}")
+    // Signing sends the title; the author is the server's to fill in.
+    let signed = up(mut t, "edit_book", book(WRITABLE_BOOK, ["one"], some("Title"), true))
+    assert(signed == ["{edit}:{pages_of(4, ["one"], some("Title"))}"], "{signed}")
+    // A title without signing stays out.
+    let kept = up(mut t, "edit_book", book(WRITABLE_BOOK, ["one"], some("Title"), false))
+    assert(kept == ["{edit}:{pages_of(4, ["one"], none)}"], "{kept}")
+}
+
+@test
+fn a_book_the_1_17_server_would_ignore_is_dropped() {
+    var t = translator()
+    // A written book, and no stack at all.
+    assert(up(mut t, "edit_book", book(WRITABLE_BOOK + 1, ["one"], none, false)) == [])
+    assert(up(mut t, "edit_book", String("000004")) == [])
+    // Too many pages for 1.17.1 is a problem, not a kick.
+    var many = List<str>()
+    for _ in 0..201 {
+        many.push("p")
+    }
+    let got = up(mut t, "edit_book", book(WRITABLE_BOOK, many, none, false))
+    assert(got == ["problem: 201 pages, more than the 200 1.17.1 takes"], "{got}")
+}
+
+@test
+fn other_packets_pass_untouched() {
+    var t = translator()
+    var out = Output.new()
+    match t.clientbound(id_of(756, Bound.Clientbound, "keep_alive"), [0, 0, 0, 0, 0, 0, 0, 1], mut out) {
+        Routed.Forward(id) => assert(id == cb("keep_alive")),
+        Routed.Translated => panic("keep_alive was decoded"),
+    }
+}

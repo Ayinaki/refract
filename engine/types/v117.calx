@@ -1,0 +1,60 @@
+/// Item stacks as 1.17 (protocol 755), 1.17.1 (756) and 1.18 and 1.18.1 (757) send them.
+///
+/// **Item stack** (`FriendlyByteBuf.writeItem`, the same method in the 1.17, 1.17.1 and 1.18
+/// jars): present bool; then the item's VarInt, the count as a byte and the stack's NBT with its
+/// (empty) root name, or the single byte 0 for none. The NBT holds no registry IDs (names only).
+module types.v117
+
+import nbt.tag.{Form, copy}
+import types.ids.{Ids}
+import wire.{Reader, Writer}
+
+/// Copies an item stack between two protocols whose item IDs are the same (1.17 and 1.17.1).
+pub fn copy_slot(r: mut Reader, w: mut Writer) ! Error {
+    let present = try r.present()
+    w.present(present)
+    if not present {
+        return
+    }
+    w.varint(try r.varint())
+    w.i8(try r.i8())
+    try copy(mut r, mut w, Form.Named, Form.Named)
+}
+
+/// Copies an item stack from `ids.from` to `ids.to`, mapping its item.
+pub fn slot(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+    try check(ids)
+    let present = try r.present()
+    w.present(present)
+    if not present {
+        return
+    }
+    w.varint(try ids.item(try r.varint()))
+    w.i8(try r.i8())
+    try copy(mut r, mut w, Form.Named, Form.Named)
+}
+
+fn check(ids: Ids) ! Error {
+    let known = (ids.from == 757 and ids.to == 756) or (ids.from == 756 and ids.to == 757) or (ids.from == 756 and ids.to == 755) or (ids.from == 755 and ids.to == 756)
+    if not known {
+        fail "the 1.17 forms are not handled from protocol {ids.from} to {ids.to}"
+    }
+}
+
+@test
+fn a_stack_is_copied_whole() ! Error {
+    var w = Writer.new()
+    w.present(true)
+    w.varint(942)
+    w.i8(1)
+    // A compound with no name and one empty string tag `a`, then the end.
+    w.raw([10, 0, 0, 8, 0, 1, 0x61, 0, 0, 0])
+    w.present(false)
+    let bytes = w.into_bytes()
+    var r = Reader.new(bytes.copy())
+    var out = Writer.new()
+    try copy_slot(mut r, mut out)
+    try copy_slot(mut r, mut out)
+    assert(r.left() == 0usize)
+    assert(out.into_bytes() == bytes)
+}

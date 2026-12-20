@@ -1,19 +1,206 @@
-/// The step between protocol 755 (1.17) and protocol 756 (1.17.1).
+/// Step s755_756: 1.17 (protocol 755) and 1.17.1 (protocol 756), down only: a 1.17 client on a
+/// 1.17.1 server. `docs/steps/notes/s755_756.md` has the facts and their sources, and lists what
+/// this step doesn't handle.
 ///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// 1.17.1 gave container menus a state ID and changed five packets; nothing else changed on the
+/// wire (every class of `net.minecraft.network.protocol` and the registry reports of the two
+/// jars compared):
+///
+/// - `window_items` (vanilla `container_set_content`) gained the state ID and the item on the
+///   cursor, and counts its items with a VarInt where 1.17 has a short. A 1.17 server sends the
+///   cursor as a `set_slot` of window -1, slot -1 right after the items (`ServerPlayer$1
+///   .sendInitialData` in the 1.17 jar), so the step does the same.
+/// - `set_slot` gained the state ID.
+/// - `entity_destroy` (`remove_entities`) carries a list of entities; 1.17's `destroy_entity`
+///   (`remove_entity`) one.
+/// - Serverbound `window_click` gained the state ID, which the client copies from the last
+///   `window_items` or `set_slot` of that window (`ClientPacketListener` of the 1.17.1 client).
+///   The step remembers it per window and fills it in.
+/// - Serverbound `edit_book` sends the pages and the title instead of a whole book stack.
 module steps.s755_756.entry
 
-import step.{Step}
+import nbt.tag.{Form, read}
+import state.{Bound, Dir, State}
+import std.nbt.{Tag}
+import step.{Ctx, Handler, Step, Table}
+import types.v117.{copy_slot}
+import wire.{Writer}
 
-pub fn step() -> Step {
-    return Step.stub(755, 756)
+/// The most items a window holds: the 1.17 count is a short.
+const MAX_ITEMS: usize = 32767
+
+/// The longest list of entities one `entity_destroy` is read with.
+const MAX_ENTITIES: usize = 1048576
+
+/// The item ID of `writable_book`, the only stack a 1.17 server takes in `edit_book` (1.17 and
+/// 1.17.1 registry reports: the item registry is the same in both).
+pub const WRITABLE_BOOK: i32 = 942
+
+/// What 1.17.1's `ServerboundEditBookPacket` reads at most: pages, the characters of a page and
+/// of the title. More makes the server drop the connection.
+pub const MAX_PAGES: usize = 200
+pub const MAX_PAGE: i32 = 8192
+pub const MAX_TITLE: i32 = 128
+
+pub struct Store {
+    /// The state ID the server last sent for each window ID (window IDs are bytes), as the
+    /// 1.17.1 client would keep it.
+    pub state_ids: List<i32>
 }
 
-@test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 755 and made.hi == 756)
+pub fn new_store() -> Store {
+    var ids = List<i32>()
+    for _ in 0..256 {
+        ids.push(0)
+    }
+    return Store { state_ids: ids }
+}
+
+pub fn step() -> Step {
+    var t = Table<Store>.new(755, 756)
+    let down = Dir.Down
+    let play = State.Play
+    let cb = Bound.Clientbound
+    let sb = Bound.Serverbound
+    t.custom<WindowItems>(down, play, cb, "window_items")
+    t.rewrite<SetSlot>(down, play, cb, "set_slot")
+    t.custom<DestroyEntities>(down, play, cb, "entity_destroy")
+    t.rewrite<WindowClick>(down, play, sb, "window_click")
+    t.custom<EditBook>(down, play, sb, "edit_book")
+    return t.build(new_store)
+}
+
+/// `window_items`: window, state ID, a VarInt count of stacks, the stacks and the cursor stack
+/// become window, a short count and the stacks, then the cursor as `set_slot(-1, -1)`.
+pub struct WindowItems {}
+
+impl Handler<Store> for WindowItems {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = try ctx.r.u8()
+        let state_id = try ctx.r.varint()
+        let n = try ctx.r.count(MAX_ITEMS)
+        var items = Writer.new()
+        items.u8(window)
+        items.i16(i16.wrap(n))
+        for _ in 0usize..n {
+            try copy_slot(mut ctx.r, mut items)
+        }
+        var cursor = Writer.new()
+        cursor.i8(-1)
+        cursor.i16(-1)
+        try copy_slot(mut ctx.r, mut cursor)
+        ctx.store.state_ids[usize(window)] = state_id
+        ctx.to_client("window_items", items)
+        ctx.to_client("set_slot", cursor)
+    }
+}
+
+/// `set_slot`: the state ID goes. The client keeps it only for a window (0 and up), not for the
+/// cursor (-1) or the inventory (-2).
+pub struct SetSlot {}
+
+impl Handler<Store> for SetSlot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = try ctx.r.i8()
+        let state_id = try ctx.r.varint()
+        ctx.w.i8(window)
+        ctx.r.copy_rest_to(mut ctx.w)
+        if window >= 0 {
+            ctx.store.state_ids[usize(u8.wrap(window))] = state_id
+        }
+    }
+}
+
+/// `entity_destroy`: one `destroy_entity` per entity, in the list's order.
+pub struct DestroyEntities {}
+
+impl Handler<Store> for DestroyEntities {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(MAX_ENTITIES)
+        var one = Writer.new()
+        for _ in 0usize..n {
+            one.clear()
+            one.varint(try ctx.r.varint())
+            ctx.to_client("destroy_entity", one)
+        }
+    }
+}
+
+/// `window_click` from the client: the state ID the server last sent for the window goes in
+/// after the window ID. The click mode is a VarInt enum in both (`writeEnum`), whatever
+/// minecraft-data says of 1.17.
+pub struct WindowClick {}
+
+impl Handler<Store> for WindowClick {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = try ctx.r.u8()
+        ctx.w.u8(window)
+        ctx.w.varint(ctx.store.state_ids[usize(window)])
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `edit_book` from the client: a book stack, whether it is being signed and the slot become
+/// the slot, the pages and, when signing, the title. A 1.17 server takes only a writable book
+/// whose NBT has a `pages` list (`handleEditBook`, `WritableBookItem.makeSureTagIsValid`); for
+/// anything else it does nothing, and so does the step.
+pub struct EditBook {}
+
+impl Handler<Store> for EditBook {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        if not (try ctx.r.present()) {
+            return
+        }
+        let item = try ctx.r.varint()
+        _ = try ctx.r.i8()
+        let tag = try read(mut ctx.r, Form.Named)
+        let signing = try ctx.r.bool()
+        let slot = try ctx.r.varint()
+        if item != WRITABLE_BOOK {
+            return
+        }
+        let Tag.Compound(book) = tag ?? Tag.End else return
+        var pages = List<String>()
+        if let found = book.find("pages") {
+            let Tag.List(list) = found else return
+            pages = texts(list)
+        } else {
+            return
+        }
+        if pages.len() > MAX_PAGES {
+            fail "{pages.len()} pages, more than the {MAX_PAGES} 1.17.1 takes"
+        }
+        var w = Writer.new()
+        w.varint(slot)
+        w.varint(i32.wrap(pages.len()))
+        for page in pages {
+            w.string(page.copy(), MAX_PAGE)
+        }
+        if signing {
+            var title = String("")
+            if let found = book.find("title") {
+                if let Tag.String(t) = found {
+                    title = t.copy()
+                }
+            }
+            w.present(true)
+            w.string(title, MAX_TITLE)
+        } else {
+            w.present(false)
+        }
+        ctx.to_server("edit_book", w)
+    }
+}
+
+/// The strings of an NBT list. A list of anything else reads as no pages, as vanilla's
+/// `getList("pages", 8)` does.
+fn texts(list: List<Tag>) -> List<String> {
+    var out = List<String>()
+    for t in list {
+        match t {
+            Tag.String(text) => out.push(text.copy()),
+            _ => return [],
+        }
+    }
+    return out
 }
