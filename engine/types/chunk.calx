@@ -27,7 +27,9 @@
 ///
 /// Before 1.21.5 (770) the longs have their count in front, a VarInt (0 for a single value):
 /// `PalettedContainer.Data.write` of 1.21.3 and 1.21.4 writes them with `writeLongArray`. 1.21.3
-/// (768) and 1.21.4 (769) have no fluid count. Going down from 769 to 768 only block states move.
+/// (768) and 1.21.4 (769) have no fluid count. Going down from 769 to 768 only block states move,
+/// and so they do from 768 to 1.21.1 (767), which writes a section as 1.21.3 does
+/// (`LevelChunkSection.write` and `PalettedContainer.Data.write`, 1.21.1 jar).
 module types.chunk
 
 import types.ids.{Ids}
@@ -76,7 +78,7 @@ fn walk(ids: Ids, r: mut Reader, w: mut Writer, marked: List<bool>, count: i32) 
         (true, true)
     } else if ids.from == 775 and ids.to == 774 {
         (true, false)
-    } else if (ids.from == 771 and ids.to == 770) or (ids.from == 773 and ids.to == 772) or (ids.from == 770 and ids.to == 769) or (ids.from == 769 and ids.to == 768) {
+    } else if (ids.from == 771 and ids.to == 770) or (ids.from == 773 and ids.to == 772) or (ids.from == 770 and ids.to == 769) or (ids.from == 769 and ids.to == 768) or (ids.from == 768 and ids.to == 767) {
         (false, false)
     } else {
         // Going up needs the fluid count of each section, which means knowing which block
@@ -619,4 +621,23 @@ fn a_long_count_that_disagrees_with_the_bits_fails() {
         ok => panic("a short container was accepted"),
         err(e) => assert("{e}".contains("3 longs"), "{e}"),
     }
+}
+
+@test
+fn sections_of_1_21_3_keep_their_long_counts() ! Error {
+    let ids = try Ids.between(768, 767)
+    // One section: 4096 blocks of state 1 (stone, the same in both), then biomes a single value
+    // 0; each with a long count of 0.
+    var w = Writer.new()
+    w.i16(4096)
+    w.u8(0)
+    w.varint(1)
+    w.varint(0)
+    w.u8(0)
+    w.varint(0)
+    w.varint(0)
+    var r = Reader.new(w.into_bytes())
+    var out = Writer.new()
+    try sections(ids, mut r, mut out)
+    assert(to_hex(out.into_bytes()) == "1000000100000000")
 }

@@ -89,6 +89,26 @@ const COMPONENTS_768: str = "custom_data max_stack_size max_damage damage unbrea
 /// pack, `trim_material/*.json`). 1.21.4 dropped the field; a 768 client needs it in an inline
 /// material and in `registry_data`. A material not listed gets 0 (inferred: below every vanilla
 /// index, so the armor item draws without a trim).
+/// 1.21 and 1.21.1 (767): 1.21.3's list without the eleven components 1.21.2 added, and with
+/// `fire_resistant` after `food` (1.21.1 and 1.21.3 registry reports).
+const COMPONENTS_767: str = "custom_data max_stack_size max_damage damage unbreakable custom_name item_name lore rarity enchantments can_place_on can_break attribute_modifiers custom_model_data hide_additional_tooltip hide_tooltip repair_cost creative_slot_lock enchantment_glint_override intangible_projectile food fire_resistant tool stored_enchantments dyed_color map_color map_id map_decorations map_post_processing charged_projectiles bundle_contents potion_contents suspicious_stew_effects writable_book_content written_book_content trim debug_stick_state entity_data bucket_entity_data block_entity_data instrument ominous_bottle_amplifier jukebox_playable recipes lodestone_tracker firework_explosion fireworks profile note_block_sound banner_patterns base_color pot_decorations container block_state bees lock container_loot"
+
+/// `entity.generic.eat` in 1.21.3 (sound event 595, registry report): the sound of the
+/// `consumable` a 1.21.1 `food` becomes going up (vanilla's default for food, `Consumables`).
+const EAT_768: i32 = 595
+
+/// 1.21.1's eating time when 1.21.3 sends none (`FoodProperties.DEFAULT_EAT_SECONDS`, 1.6).
+const EAT_SECONDS: f32 = 1.6
+
+/// The damage type tag 1.21.2's `damage_resistant` names where 1.21.1 had `fire_resistant`
+/// (1.21.3 item data: netherite gear has `damage_resistant` `#minecraft:is_fire`).
+const IS_FIRE: str = "minecraft:is_fire"
+
+/// 1.21.1's `armor_material` registry, built into the client, in ID order (registry report). A
+/// 1.21.1 trim material keys its overrides by these; 1.21.2 by equipment asset names, which for
+/// vanilla's armour are the same names except the two scutes.
+const ARMOR_MATERIALS_767: [str; 8] = ["leather", "chainmail", "iron", "gold", "diamond", "turtle", "netherite", "armadillo"]
+
 const TRIM_INDEX_NAMES: [str; 10] = ["quartz", "iron", "netherite", "redstone", "copper", "gold", "emerald", "diamond", "lapis", "amethyst"]
 const TRIM_INDEX_VALUES: [f32; 10] = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
 
@@ -102,7 +122,16 @@ pub fn trim_index(asset: String) -> f32 {
     return 0.0
 }
 
-/// Whether `protocol` sends the component bodies of 1.21.4 and before (`before_770`).
+/// Whether `protocol` sends the item data of 1.21.1 or before: `food` with its eating time,
+/// remainder and effects, `fire_resistant`, and the older inline instruments and trim materials
+/// (`across_1_21_2`, `patch_across_1_21_2`).
+fn before_1_21_2(protocol: i32) -> bool {
+    return protocol < 768
+}
+
+/// Whether `protocol` sends the item data of 1.21.4 or before: tooltip flags in several
+/// components, `hide_tooltip` and `hide_additional_tooltip` as components (1.21.5 replaced them
+/// with `tooltip_display`).
 fn before_1_21_5(protocol: i32) -> bool {
     return protocol < 770
 }
@@ -280,6 +309,9 @@ struct Tooltips {
 fn component_names(protocol: i32) -> List<String> ! Error {
     if protocol == 777 {
         return COMPONENTS_777.split(" ")
+    }
+    if protocol == 767 {
+        return COMPONENTS_767.split(" ")
     }
     if protocol == 768 or protocol == 769 {
         return COMPONENTS_768.split(" ")
@@ -602,6 +634,10 @@ impl Items {
             try self.patch_across_tooltips(mut r, mut w, depth, false)
             return
         }
+        if before_1_21_2(self.ids.from) != before_1_21_2(self.ids.to) {
+            try self.patch_across_1_21_2(mut r, mut w, depth)
+            return
+        }
         let added = try r.count(MAX_LIST)
         let removed = try r.count(MAX_LIST)
         var body = Writer.new()
@@ -714,6 +750,172 @@ impl Items {
         for _ in 0usize..removed {
             if let k = try self.kind(try r.varint()) {
                 gone.varint(k)
+                gone_kept += 1
+            }
+        }
+        w.varint(kept)
+        w.varint(gone_kept)
+        w.raw(body.into_bytes())
+        w.raw(gone.into_bytes())
+    }
+
+    // A patch between 1.21.1 and 1.21.2 (1.21.1 and 1.21.3 jars). 1.21.2 split `food`: its eating
+    // time and effects went to `consumable`, its remainder to `use_remainder`; and `fire_resistant`
+    // became `damage_resistant` with the tag `#minecraft:is_fire`.
+    //
+    // Going down a `food` takes the eating time and the `apply_effects` of the patch's
+    // `consumable` and the stack of its `use_remainder`, or 1.6 seconds and nothing (inferred:
+    // what the item's own `consumable` holds isn't in the patch). A `consumable` or
+    // `use_remainder` without a `food` is left out: 1.21.1 has no way to say it.
+    // `damage_resistant` with `is_fire` becomes `fire_resistant`; with another tag it is left out.
+    //
+    // Going up a `food` becomes the three, with vanilla's defaults for food where 1.21.1 says
+    // nothing (`Consumables.defaultFood`: the `eat` animation, `entity.generic.eat`, particles),
+    // and each effect an `apply_effects` of its own with its probability. Removing `food` also
+    // removes `consumable`, and removing `fire_resistant` removes `damage_resistant`.
+    fn patch_across_1_21_2(self, r: mut Reader, w: mut Writer, depth: i32) ! Error {
+        let going_down = before_1_21_2(self.ids.to)
+        let added = try r.count(MAX_LIST)
+        let removed = try r.count(MAX_LIST)
+        var body = Writer.new()
+        var kept = 0
+        var food: List<u8>? = none
+        var seconds = EAT_SECONDS
+        var remainder: List<u8>? = none
+        var effects = Writer.new()
+        var effect_count = 0
+        for _ in 0usize..added {
+            let kind = try r.varint()
+            let c = try self.canon(kind)
+            if going_down and c == FOOD {
+                var f = Writer.new()
+                _ = try varint(mut r, mut f)
+                try r.copy_to(mut f, 5usize)
+                food = some(f.into_bytes())
+            } else if going_down and c == CONSUMABLE {
+                seconds = try r.f32()
+                var scrap = Writer.new()
+                _ = try r.varint()
+                try self.sound(mut r, mut scrap)
+                _ = try r.bool()
+                let n = try r.count(MAX_LIST)
+                for _ in 0usize..n {
+                    match try r.varint() {
+                        0 => {
+                            let k = try r.count(MAX_LIST)
+                            var each = List<List<u8>>()
+                            for _ in 0usize..k {
+                                var one = Writer.new()
+                                try potion_effect(self.ids, mut r, mut one)
+                                each.push(one.into_bytes())
+                            }
+                            let probability = try r.f32()
+                            for one in each {
+                                effects.raw(one.copy())
+                                effects.f32(probability)
+                                effect_count += 1
+                            }
+                        },
+                        1 => try self.id_set(mut r, mut scrap, SetOf.Effects),
+                        2 => {},
+                        3 => _ = try r.f32(),
+                        4 => try self.sound(mut r, mut scrap),
+                        other => fail "unknown consume effect type {other}",
+                    }
+                }
+            } else if going_down and c == USE_REMAINDER {
+                var one = Writer.new()
+                if try self.stack_at(mut r, mut one, depth + 1) {
+                    remainder = some(one.into_bytes())
+                }
+            } else if going_down and c == DAMAGE_RESISTANT {
+                let tag = try r.string(MAX_STRING)
+                if tag == IS_FIRE {
+                    body.varint(self.kinds_out[usize.wrap(FIRE_RESISTANT)])
+                    kept += 1
+                }
+            } else if not going_down and c == FOOD {
+                // nutrition, saturation, can_always_eat
+                body.varint(self.kinds_out[usize.wrap(FOOD)])
+                _ = try varint(mut r, mut body)
+                try r.copy_to(mut body, 5usize)
+                let eat = try r.f32()
+                var rest: List<u8>? = none
+                if try r.present() {
+                    var one = Writer.new()
+                    _ = try self.stack_at(mut r, mut one, depth + 1)
+                    rest = some(one.into_bytes())
+                }
+                let n = try r.count(MAX_LIST)
+                body.varint(self.kinds_out[usize.wrap(CONSUMABLE)])
+                body.f32(eat)
+                body.varint(1)
+                body.varint(EAT_768 + 1)
+                body.bool(true)
+                body.varint(i32.wrap(n))
+                for _ in 0usize..n {
+                    body.varint(0)
+                    body.varint(1)
+                    try potion_effect(self.ids, mut r, mut body)
+                    try r.copy_to(mut body, 4usize)
+                }
+                kept += 2
+                if let stack = rest {
+                    body.varint(self.kinds_out[usize.wrap(USE_REMAINDER)])
+                    body.raw(stack)
+                    kept += 1
+                }
+            } else if not going_down and c == FIRE_RESISTANT {
+                body.varint(self.kinds_out[usize.wrap(DAMAGE_RESISTANT)])
+                body.string(String(IS_FIRE), MAX_STRING)
+                kept += 1
+            } else {
+                var one = Writer.new()
+                let wrote = try self.component(c, mut r, mut one, depth)
+                let to = self.kinds_out[usize.wrap(c)]
+                if wrote and to >= 0 {
+                    body.varint(to)
+                    body.raw(one.into_bytes())
+                    kept += 1
+                }
+            }
+        }
+        if let f = food {
+            body.varint(self.kinds_out[usize.wrap(FOOD)])
+            body.raw(f)
+            body.f32(seconds)
+            match remainder {
+                some(stack) => {
+                    body.present(true)
+                    body.raw(stack)
+                },
+                none => body.present(false),
+            }
+            body.varint(effect_count)
+            body.raw(effects.into_bytes())
+            kept += 1
+        }
+        var gone = Writer.new()
+        var gone_kept = 0
+        for _ in 0usize..removed {
+            let c = try self.canon(try r.varint())
+            var also = -1
+            let to = if going_down and c == DAMAGE_RESISTANT {
+                self.kinds_out[usize.wrap(FIRE_RESISTANT)]
+            } else if not going_down and c == FIRE_RESISTANT {
+                self.kinds_out[usize.wrap(DAMAGE_RESISTANT)]
+            } else {
+                if not going_down and c == FOOD {
+                    also = self.kinds_out[usize.wrap(CONSUMABLE)]
+                }
+                self.kinds_out[usize.wrap(c)]
+            }
+            if to >= 0 {
+                gone.varint(to)
+                gone_kept += 1
+            }
+            if also >= 0 {
+                gone.varint(also)
                 gone_kept += 1
             }
         }
@@ -958,6 +1160,11 @@ impl Items {
         if not crossing and (before_1_21_5(self.ids.from) or before_1_21_5(self.ids.to)) {
             if before_1_21_5(self.ids.from) != before_1_21_5(self.ids.to) {
                 fail "item components between protocol {self.ids.from} and {self.ids.to} are not handled yet"
+            }
+            if before_1_21_2(self.ids.from) != before_1_21_2(self.ids.to) {
+                if let wrote = try self.across_1_21_2(c, mut r, mut w) {
+                    return wrote
+                }
             }
             if let wrote = try self.before_770(c, mut r, mut w) {
                 return wrote
@@ -1436,6 +1643,57 @@ impl Items {
         return true
     }
 
+    // The body of component `c` where it differs between 1.21.1 and 1.21.2, or none where it is
+    // the same or `before_770` knows it (1.21.1 and 1.21.3 jars). A stack's `food` is rebuilt
+    // from the whole patch (`patch_across_1_21_2`); this is the `food` alone, as in a trade's
+    // exact matcher: 1.6 seconds and nothing else going down, the three fields going up.
+    fn across_1_21_2(self, c: i32, r: mut Reader, w: mut Writer) -> bool? ! Error {
+        match c {
+            FOOD => {
+                _ = try varint(mut r, mut w)
+                try r.copy_to(mut w, 5usize)
+                if before_1_21_2(self.ids.to) {
+                    w.f32(EAT_SECONDS)
+                    w.present(false)
+                    w.varint(0)
+                } else {
+                    var scrap = Writer.new()
+                    _ = try r.f32()
+                    if try r.present() {
+                        _ = try self.stack_at(mut r, mut scrap, 1)
+                    }
+                    let n = try r.count(MAX_LIST)
+                    for _ in 0usize..n {
+                        try potion_effect(self.ids, mut r, mut scrap)
+                        _ = try r.f32()
+                    }
+                }
+            },
+            // `PotionContents`: potion, colour, custom effects; 1.21.2 added a custom name.
+            POTION_CONTENTS => {
+                if try present(mut r, mut w) {
+                    _ = try varint(mut r, mut w)
+                }
+                if try present(mut r, mut w) {
+                    try r.copy_to(mut w, 4usize)
+                }
+                let n = try list(mut r, mut w)
+                for _ in 0usize..n {
+                    try potion_effect(self.ids, mut r, mut w)
+                }
+                if before_1_21_2(self.ids.to) {
+                    if try r.present() {
+                        _ = try r.string(MAX_STRING)
+                    }
+                } else {
+                    w.present(false)
+                }
+            },
+            _ => return none,
+        }
+        return some(true)
+    }
+
     // The body of component `c` where it differs before 1.21.5 (770), or none where it is the
     // same as later. minecraft-data `SlotComponent` of 1.21.3 and 1.21.4, checked against the
     // stream codecs of the 1.21.3 and 1.21.4 jars: several components end in a `show_in_tooltip`
@@ -1779,6 +2037,7 @@ impl Items {
                 Inline.Sound => some(try self.ids.sound(v - 1)),
                 Inline.Painting => try self.ids.painting(v - 1),
                 Inline.Song => try self.ids.song(v - 1),
+                Inline.Instrument => try self.ids.instrument(v - 1),
                 _ => some(v - 1),
             }
             let id = to else return false
@@ -1795,6 +2054,10 @@ impl Items {
             },
             Inline.Instrument => {
                 try self.sound(mut r, mut w)
+                if before_1_21_2(self.ids.from) or before_1_21_2(self.ids.to) {
+                    try self.old_instrument(mut r, mut w)
+                    return true
+                }
                 try r.copy_to(mut w, 8usize)
                 // 26.3 adds `durability_damage` after the range (26.3 jar).
                 if self.ids.from >= 777 {
@@ -1878,6 +2141,32 @@ impl Items {
         return true
     }
 
+    // The rest of an inline `Instrument` after its sound, where one side is 1.21.1 (1.21.1 and
+    // 1.21.3 jars): 1.21.1 has the use duration in ticks (VarInt) and the range; 1.21.2 the
+    // duration in seconds (f32), the range and a description. Going down the seconds become
+    // ticks, rounded, and the description goes; going up the description is empty text.
+    fn old_instrument(self, r: mut Reader, w: mut Writer) ! Error {
+        if before_1_21_2(self.ids.from) {
+            let ticks = try r.varint()
+            let range = try r.f32()
+            if before_1_21_2(self.ids.to) {
+                w.varint(ticks)
+                w.f32(range)
+            } else {
+                w.f32(f32.nearest(ticks) / 20.0)
+                w.f32(range)
+                write(mut w, Form.Nameless, some(Tag.String(String(""))))
+            }
+            return
+        }
+        let seconds = try r.f32()
+        let range = try r.f32()
+        var scrap = Writer.new()
+        try nbt(mut r, mut scrap)
+        w.varint(i32.saturate(seconds * 20.0 + 0.5))
+        w.f32(range)
+    }
+
     // An inline `TrimMaterial` before 1.21.5 (1.21.3 and 1.21.4 jars): asset name, ingredient
     // item, in 1.21.3 only the item model index (f32), overrides (asset → name), description.
     // Going down to 768 the index is the vanilla one for the asset name (`trim_index`); going up
@@ -1894,11 +2183,34 @@ impl Items {
         } else if self.ids.to <= 768 {
             w.f32(trim_index(asset))
         }
-        let n = try list(mut r, mut w)
+        // The overrides: 1.21.1 keys them by armour material ID, later versions by name (see
+        // `ARMOR_MATERIALS_767`). One whose material the other side lacks is left out.
+        let n = try r.count(MAX_LIST)
+        var overrides = Writer.new()
+        var kept = 0
         for _ in 0usize..n {
-            try string(mut r, mut w)
-            try string(mut r, mut w)
+            var key: String? = none
+            if before_1_21_2(self.ids.from) {
+                let id = try r.varint()
+                if id >= 0 and id < 8 {
+                    key = some(armor_name(ARMOR_MATERIALS_767[usize.wrap(id)]))
+                }
+            } else {
+                key = some(try r.string(MAX_STRING))
+            }
+            let name = try r.string(MAX_STRING)
+            let k = key else continue
+            if before_1_21_2(self.ids.to) {
+                let id = armor_id(k) else continue
+                overrides.varint(id)
+            } else {
+                overrides.string(k, MAX_STRING)
+            }
+            overrides.string(name, MAX_STRING)
+            kept += 1
         }
+        w.varint(kept)
+        w.raw(overrides.into_bytes())
         try nbt(mut r, mut w)
     }
 
@@ -2107,6 +2419,26 @@ fn string(r: mut Reader, w: mut Writer) ! Error {
 
 fn nbt(r: mut Reader, w: mut Writer) ! Error {
     try copy(mut r, mut w, Form.Nameless, Form.Nameless)
+}
+
+// The equipment asset name 1.21.2 uses for 1.21.1's armour material `material` (vanilla data:
+// `turtle_scute` and `armadillo_scute` for the two scute materials, the material's name
+// otherwise).
+fn armor_name(material: str) -> String {
+    if material == "turtle" or material == "armadillo" {
+        return "minecraft:{material}_scute"
+    }
+    return "minecraft:{material}"
+}
+
+// The 1.21.1 armour material ID for the equipment asset named `name`, or none.
+fn armor_id(name: String) -> i32? {
+    for (i, m) in ARMOR_MATERIALS_767.enumerate() {
+        if armor_name(m) == name {
+            return some(i32.wrap(i))
+        }
+    }
+    return none
 }
 
 // A `MobEffectInstance`: the mob effect, then `Details`: amplifier, duration, three flags, and
@@ -2460,12 +2792,12 @@ fn paintings_and_songs_follow_the_maps_a_step_sets() ! Error {
 }
 
 @test
-fn item_data_before_1_21_2_is_refused() {
+fn item_data_before_1_21_is_refused() {
     let items = Items.new(Ids.between(775, 774)!)!
     assert(not typed_data(772) and typed_data(773))
-    match component_names(767) {
-        ok(_) => panic("protocol 767 was accepted"),
-        err(e) => assert("{e}" == "item components of protocol 767 are not handled yet", "{e}"),
+    match component_names(766) {
+        ok(_) => panic("protocol 766 was accepted"),
+        err(e) => assert("{e}" == "item components of protocol 766 are not handled yet", "{e}"),
     }
     assert(not items.untyped()!)
 }
@@ -2659,4 +2991,55 @@ fn new_body_parts_of_1_21_5_leave_and_come_back() ! Error {
     assert((try run(lower, "01010100340102", 0)) == "010101003202")
     assert((try run(lower, "01010100340003616263", 0)) == "01010000")
     assert((try run(higher, "010101003202", 0)) == "01010100340102")
+}
+
+// 1.21.3 (768) to 1.21.1 (767). Item 1 (stone) and sound 0 (`ambient.cave`) are the same in both;
+// component IDs are those of the two registry reports (768: food 21, consumable 22,
+// use_remainder 23, damage_resistant 25, potion_contents 41, instrument 50; 767: lore 7, food 20,
+// fire_resistant 21, potion_contents 31, instrument 40).
+
+fn down_767() -> Items {
+    return Items.new(Ids.between(768, 767)!)!
+}
+
+fn up_767() -> Items {
+    return Items.new(Ids.between(767, 768)!)!
+}
+
+@test
+fn food_takes_its_consumable_and_remainder_down_to_1_21_1() ! Error {
+    // food 4 / 1.0 / false; consumable 2 s, eat, sound 0, particles, one apply_effects of effect 1
+    // (level 0, 10 ticks, shown) at 0.5; use_remainder one stone; lore with no lines.
+    let higher = "0101040015043f80000000164000000001010101000101000a000101003f00000017010100000800"
+    let lower = "01010200070014043f800000004000000001010100000101000a000101003f000000"
+    assert((try run(down_767(), higher, 0)) == lower)
+    // Going up the food is split again, with vanilla's eating defaults (sound 595 + 1).
+    assert((try run(up_767(), lower, 0)) == "01010400080015043f80000000164000000001d4040101000101000a000101003f0000001701010000")
+}
+
+@test
+fn fire_resistance_is_the_is_fire_damage_resistance() ! Error {
+    assert((try run(down_767(), "0101010019116d696e6563726166743a69735f66697265", 0)) == "0101010015")
+    assert((try run(down_767(), "01010100190f6d696e6563726166743a69735f6672", 0)) == "01010000")
+    assert((try run(up_767(), "0101010015", 0)) == "0101010019116d696e6563726166743a69735f66697265")
+    // Removals: fire_resistant becomes damage_resistant; removing food removes consumable too.
+    assert((try run(up_767(), "0101000115", 0)) == "0101000119")
+    assert((try run(up_767(), "0101000114", 0)) == "010100021516")
+}
+
+@test
+fn potion_names_and_instruments_cross_1_21_2() ! Error {
+    // potion_contents: potion 5, no colour, no effects, the name "abc", which 1.21.1 lacks.
+    assert((try run(down_767(), "0101010029010500000103616263", 0)) == "010101001f01050000")
+    assert((try run(up_767(), "010101001f01050000", 0)) == "01010100290105000000")
+    // An inline instrument: sound 0, 7 s, range 256, empty description; 140 ticks in 1.21.1.
+    let inline_768 = "0101010032000140e0000043800000080000"
+    let inline_767 = "010101002800018c0143800000"
+    assert((try run(down_767(), inline_768, 0)) == inline_767)
+    assert((try run(up_767(), inline_767, 0)) == inline_768)
+    // By ID through the instrument map a step sets: 1.21.3's admire (0) is 1.21.1's 4.
+    var ids = try Ids.between(768, 767)
+    ids.instruments = some(IdMap { map: [4, 5, 7, 3, 0, 2, 1, 6], dst_len: 8usize })
+    let items = try Items.new(ids)
+    assert((try run(items, "010101003201", 0)) == "010101002805")
 }

@@ -33,6 +33,12 @@
 /// of the 1.21.3 and 1.21.4 jars: the same 13 types have options), except `trail`: in 1.21.3 a
 /// `TargetColorParticleOption` (target and colour), to which 1.21.4 added a duration (VarInt) in
 /// `TrailParticleOption`.
+///
+/// 1.21 and 1.21.1 (767) have 109 types: 1.21.2 inserted `trail` at 46 and appended
+/// `block_crumble` (110), both new to it (registry reports). In 1.21.1 `dust` is a colour as
+/// three floats (red, green, blue, 0 to 1) and a scale, and `dust_color_transition` two such
+/// colours and then the scale (`DustParticleOptions` and `DustColorTransitionOptions` of the
+/// 1.21.1 jar, `ByteBufCodecs.VECTOR3F`); from 1.21.2 the colours are RGB packed in an i32.
 module types.particle
 
 import types.ids.{Ids}
@@ -59,6 +65,10 @@ enum Options {
     Trail
     /// `trail` of 1.21.3: target and colour, no duration.
     ShortTrail
+    /// `dust` of 1.21.1: colour as three floats, scale.
+    FloatDust
+    /// `dust_color_transition` of 1.21.1: two colours as three floats each, then the scale.
+    FloatDustTransition
     /// `shriek`'s delay, a VarInt.
     Shriek
     /// `GeyserParticleOptions`: water blocks, an i32.
@@ -87,6 +97,16 @@ fn options(protocol: i32, id: i32) -> Options ! Error {
             8 | 9 => Options.GeyserBase,
             4 | 5 | 6 | 124 => Options.Nothing,
             _ => try options(775, if id < 4 { id } else { id - 7 }),
+        }
+    }
+    if protocol == 767 {
+        if id < 0 or id >= 109 {
+            fail "particle type {id} doesn't exist in protocol 767"
+        }
+        return match id {
+            13 => Options.FloatDust,
+            14 => Options.FloatDustTransition,
+            _ => try options(768, if id < 46 { id } else { id + 1 }),
         }
     }
     if protocol == 768 {
@@ -161,6 +181,26 @@ pub fn particle(items: Items, r: mut Reader, w: mut Writer) ! Error {
         // Down to 1.21.3: the duration goes.
         try r.copy_to(mut w, 28usize)
         _ = try r.varint()
+    } else if kind == Options.Dust and into == Options.FloatDust {
+        try float_colour(mut r, mut w)
+        try r.copy_to(mut w, 4usize)
+    } else if kind == Options.FloatDust and into == Options.Dust {
+        try packed_colour(mut r, mut w)
+        try r.copy_to(mut w, 4usize)
+    } else if kind == Options.DustTransition and into == Options.FloatDustTransition {
+        try float_colour(mut r, mut w)
+        try float_colour(mut r, mut w)
+        try r.copy_to(mut w, 4usize)
+    } else if kind == Options.FloatDustTransition and into == Options.DustTransition {
+        try packed_colour(mut r, mut w)
+        try packed_colour(mut r, mut w)
+        try r.copy_to(mut w, 4usize)
+    } else if kind == Options.ShortTrail and into == Options.FloatDust {
+        // Down to 1.21.1, which has no `trail`: a dust particle of the trail's colour at scale 1
+        // (inferred: the nearest look 1.21.1 has; the target is lost).
+        try r.skip(24usize)
+        try float_colour(mut r, mut w)
+        w.f32(1.0)
     } else if into == Options.Nothing {
         // A fallback without options: read the source's and leave them out.
         var gone = Writer.new()
@@ -168,6 +208,25 @@ pub fn particle(items: Items, r: mut Reader, w: mut Writer) ! Error {
     } else {
         fail "particle {id} maps to particle {to}, whose options differ"
     }
+}
+
+// An RGB colour packed in an i32 (1.21.2 on) as three floats from 0 to 1 (1.21.1).
+fn float_colour(r: mut Reader, w: mut Writer) ! Error {
+    let c = try r.i32()
+    w.f32(f32.nearest((c >> 16) & 255) / 255.0)
+    w.f32(f32.nearest((c >> 8) & 255) / 255.0)
+    w.f32(f32.nearest(c & 255) / 255.0)
+}
+
+// Three floats from 0 to 1 (1.21.1) as an RGB colour packed in an i32, each rounded and kept
+// within 0 to 255.
+fn packed_colour(r: mut Reader, w: mut Writer) ! Error {
+    var c = 0
+    for _ in 0..3 {
+        let v = i32.saturate(try r.f32() * 255.0 + 0.5)
+        c = (c << 8) | (if v < 0 { 0 } else if v > 255 { 255 } else { v })
+    }
+    w.i32(c)
 }
 
 fn options_of(items: Items, kind: Options, r: mut Reader, w: mut Writer) ! Error {
@@ -202,6 +261,8 @@ fn options_of(items: Items, kind: Options, r: mut Reader, w: mut Writer) ! Error
             w.varint(try r.varint())
         },
         Options.ShortTrail => try r.copy_to(mut w, 28usize),
+        Options.FloatDust => try r.copy_to(mut w, 16usize),
+        Options.FloatDustTransition => try r.copy_to(mut w, 28usize),
         Options.Shriek => w.varint(try r.varint()),
         Options.Geyser => try r.copy_to(mut w, 4usize),
         Options.GeyserBase => try r.copy_to(mut w, 8usize),
@@ -353,4 +414,31 @@ fn particles_of_1_21_5_go_down_to_1_21_4() ! Error {
     // dust (13) is below tinted_leaves; shriek (102 in 1.21.5) is 101 in 1.21.4.
     assert((try run_with(items, "0d00ff00003f800000")) == "0d00ff00003f800000")
     assert((try run_with(items, "6605")) == "6505")
+}
+
+@test
+fn particles_of_1_21_3_go_down_to_1_21_1() ! Error {
+    let items = Items.new(try Ids.between(768, 767))!
+    // dust (13): colour 0xff8000 and scale 1 become three floats and the scale.
+    let dust = try run_with(items, "0d00ff80003f800000")
+    assert(dust == "0d3f8000003f008081000000003f800000", dust)
+    // dust_color_transition (14): red to blue at scale 2; two colours, then the scale.
+    let transition = try run_with(items, "0e00ff0000000000ff40000000")
+    assert(transition == "0e3f800000000000000000000000000000000000003f80000040000000", transition)
+    // shriek (100 in 1.21.3, 99 in 1.21.1), above the inserted trail.
+    assert((try run_with(items, "6405")) == "6305")
+    let up = Items.new(try Ids.between(767, 768))!
+    assert((try run_with(up, "0d3f8000003f008081000000003f800000")) == "0d00ff80003f800000")
+    assert((try run_with(up, "6305")) == "6405")
+}
+
+@test
+fn every_1_21_1_particle_has_a_1_21_3_form() ! Error {
+    let ids = try Ids.between(767, 768)
+    let items = try Items.new(ids)
+    for id in 0..109 {
+        let kind = try options(767, id)
+        let into = try options(768, try items.ids.particle(id))
+        assert(kind == into or (kind == Options.FloatDust and into == Options.Dust) or (kind == Options.FloatDustTransition and into == Options.DustTransition), "particle {id}")
+    }
 }

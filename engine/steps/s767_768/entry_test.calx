@@ -1,0 +1,256 @@
+/// Step s767_768 tested through the engine: its table, and its handlers on bytes in the form the
+/// 1.21.3 server sends them and the 1.21.1 client expects (`docs/steps/notes/s767_768.md`).
+module steps.s767_768.entry_test
+
+import gen.packets.{packet_names}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import step.{Step, expect_complete}
+import steps.s767_768.entry.{step}
+import wire.{Writer, from_hex, to_hex}
+
+@test
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
+}
+
+fn only_this_step(lo: i32, hi: i32) -> Step? {
+    if lo == 767 and hi == 768 {
+        return some(step())
+    }
+    return none
+}
+
+fn translator(state: State) -> Translator {
+    var atlas = Atlas.new([767, 768], packet_names, only_this_step)
+    var t = match Translator.new(mut atlas, 767, 768, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(state)
+    return t
+}
+
+fn id_of(protocol: i32, state: State, bound: Bound, name: str) -> i32 {
+    for (i, n) in packet_names(protocol, state, bound).enumerate() {
+        if n == name {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no {name}")
+}
+
+// Sends the server's packet `name` and returns what the client gets, as "id:hex" per packet.
+fn down(t: mut Translator, state: State, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    match t.clientbound(id_of(768, state, Bound.Clientbound, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return ["{id}:{hex}"],
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var sent = List<String>()
+    for p in out.to_client {
+        sent.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return sent
+}
+
+// Sends the client's packet `name`; returns what the server gets.
+fn up(t: mut Translator, state: State, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    match t.serverbound(id_of(767, state, Bound.Serverbound, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return ["{id}:{hex}"],
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var to_server = List<String>()
+    for p in out.to_server {
+        to_server.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return to_server
+}
+
+fn cb(name: str) -> i32 {
+    return id_of(767, State.Play, Bound.Clientbound, name)
+}
+
+fn sb(name: str) -> i32 {
+    return id_of(768, State.Play, Bound.Serverbound, name)
+}
+
+@test
+fn the_player_position_loses_its_velocity_and_wide_flags() {
+    var t = translator(State.Play)
+    // Teleport 5 to (1, 1, 1), velocity (2, 2, 2), yaw 90, pitch 0, flags x..pitch and delta x.
+    let one = "3ff0000000000000"
+    let two = "4000000000000000"
+    let sent = down(mut t, State.Play, "position", "05{one}{one}{one}{two}{two}{two}42b40000000000000000003f")
+    assert(sent == ["{cb("position")}:{one}{one}{one}42b40000000000001f05"], "{sent}")
+}
+
+@test
+fn a_rotation_is_a_relative_teleport_whose_confirmation_stays() {
+    var t = translator(State.Play)
+    let zero = "000000000000000000000000000000000000000000000000"
+    let sent = down(mut t, State.Play, "player_rotation", String("42b4000000000000"))
+    assert(sent == ["{cb("position")}:{zero}42b400000000000007ffffffff0f"], "{sent}")
+    assert(up(mut t, State.Play, "teleport_confirm", String("ffffffff0f")).len() == 0usize)
+    let theirs = up(mut t, State.Play, "teleport_confirm", String("05"))
+    assert(theirs == ["{sb("teleport_confirm")}:05"], "{theirs}")
+}
+
+@test
+fn entity_teleports_become_absolute() {
+    var t = translator(State.Play)
+    let zeros = "00000000000000000000000000000000"
+    let one = "3ff0000000000000"
+    let nil = "0000000000000000"
+    // An arrow (1.21.3's 6, 1.21.1's 4) at (1, 0, 0).
+    let spawn = down(mut t, State.Play, "spawn_entity", "08{zeros}06{one}{nil}{nil}00000000000000000000")
+    assert(spawn == ["{cb("spawn_entity")}:08{zeros}04{one}{nil}{nil}00000000000000000000"], "{spawn}")
+    // x + 1 relative, yaw 90 absolute, on the ground.
+    let moved = down(mut t, State.Play, "entity_teleport", "08{one}{nil}{nil}{nil}{nil}{nil}42b40000000000000000000101")
+    assert(moved == ["{cb("entity_teleport")}:084000000000000000{nil}{nil}400001"], "{moved}")
+    // sync_entity_position: absolute, velocity dropped.
+    let synced = down(mut t, State.Play, "sync_entity_position", "08{one}{one}{one}{nil}{nil}{nil}000000000000000000")
+    assert(synced == ["{cb("entity_teleport")}:08{one}{one}{one}000000"], "{synced}")
+}
+
+@test
+fn a_boat_spawns_with_its_wood_and_moved_paddles() {
+    var t = translator(State.Play)
+    let zeros = "00000000000000000000000000000000"
+    let at = "000000000000000000000000000000000000000000000000"
+    // A pale oak boat (90): 1.21.1's boat (10) of dark oak (6).
+    let spawn = down(mut t, State.Play, "spawn_entity", "07{zeros}5a{at}00000000000000000000")
+    assert(spawn == ["{cb("spawn_entity")}:07{zeros}0a{at}00000000000000000000", "{cb("entity_metadata")}:070b0106ff"], "{spawn}")
+    // paddle_left (11, bool) is 12 in 1.21.1.
+    let meta = down(mut t, State.Play, "entity_metadata", String("070b0801ff"))
+    assert(meta == ["{cb("entity_metadata")}:070c0801ff"], "{meta}")
+}
+
+@test
+fn explosions_take_the_old_form() {
+    var t = translator(State.Play)
+    let at = "000000000000000000000000000000000000000000000000"
+    let one = "3ff0000000000000"
+    // Knockback (1, 1, 1), particle 0 (angry_villager), sound 0 by ID.
+    let sent = down(mut t, State.Play, "explosion", "{at}01{one}{one}{one}0001")
+    assert(sent == ["{cb("explosion")}:{at}40800000003f8000003f8000003f80000000000001"], "{sent}")
+}
+
+@test
+fn cooldowns_times_and_containers_take_their_1_21_1_form() {
+    var t = translator(State.Play)
+    // minecraft:ender_pearl for 20 ticks: item 993 in 1.21.1.
+    let cooldown = down(mut t, State.Play, "set_cooldown", String("156d696e6563726166743a656e6465725f706561726c14"))
+    assert(cooldown == ["{cb("set_cooldown")}:e10714"], "{cooldown}")
+    assert(down(mut t, State.Play, "set_cooldown", String("0c706c7567696e3a67726f757014")).len() == 0usize)
+    // Day time 6000 that doesn't tick.
+    let time = down(mut t, State.Play, "update_time", String("0000000000000001000000000000177000"))
+    assert(time == ["{cb("update_time")}:0000000000000001ffffffffffffe890"], "{time}")
+    // Container 100, a VarInt and then 1.21.1's byte.
+    let close = down(mut t, State.Play, "close_window", String("64"))
+    assert(close == ["{cb("close_window")}:64"], "{close}")
+    // The cursor stack is container -1.
+    let cursor = down(mut t, State.Play, "set_cursor_item", String("00"))
+    assert(cursor == ["{cb("set_slot")}:ff00ffff00"], "{cursor}")
+    let inventory = down(mut t, State.Play, "set_player_inventory", String("0300"))
+    assert(inventory == ["{cb("set_slot")}:fe00000300"], "{inventory}")
+    // tempt_range (30) goes; water_movement_efficiency (31) is 30.
+    let value = "3ff0000000000000"
+    let attributes = down(mut t, State.Play, "entity_update_attributes", "05021e{value}001f{value}00")
+    assert(attributes == ["{cb("entity_update_attributes")}:05011e{value}00"], "{attributes}")
+}
+
+@test
+fn the_list_order_leaves_player_info() {
+    var t = translator(State.Play)
+    let uuid = "11111111111111111111111111111111"
+    let both = down(mut t, State.Play, "player_info", "4101{uuid}03616263000a")
+    assert(both == ["{cb("player_info")}:0101{uuid}0361626300"], "{both}")
+    assert(down(mut t, State.Play, "player_info", "4001{uuid}0a").len() == 0usize)
+}
+
+@test
+fn movement_gets_its_flags_and_a_tick_end() {
+    var t = translator(State.Play)
+    let xyz = "000000000000000000000000000000000000000000000000"
+    let sent = up(mut t, State.Play, "position", "{xyz}01")
+    assert(sent == ["{sb("position")}:{xyz}01", "{sb("tick_end")}:"], "{sent}")
+    let look = up(mut t, State.Play, "look", String("000000000000000000"))
+    assert(look == ["{sb("look")}:000000000000000000", "{sb("tick_end")}:"], "{look}")
+    // block_place gets worldBorderHit before the sequence.
+    let place = up(mut t, State.Play, "block_place", String("000000000000000000010000000000000000000000000007"))
+    assert(place == ["{sb("block_place")}:00000000000000000001000000000000000000000000000007"], "{place}")
+}
+
+@test
+fn a_creative_slot_is_answered_as_1_21_1_did() {
+    var t = translator(State.Play)
+    // The inventory is at state 5.
+    _ = down(mut t, State.Play, "set_slot", String("0005002400"))
+    // Slot 36 gets 1.21.1's item 1 (stone, 1 in both) with no components.
+    var out = Output.new()
+    match t.serverbound(id_of(767, State.Play, Bound.Serverbound, "set_creative_slot"), from_hex(String("002401010000")), mut out) {
+        Routed.Forward(_) => panic("set_creative_slot was forwarded"),
+        Routed.Translated => {},
+    }
+    assert(out.problems.len() == 0usize)
+    assert(out.to_server.len() == 1usize and out.to_client.len() == 1usize)
+    assert(to_hex(out.body(out.to_server[0])) == "002401010000")
+    let echo = to_hex(out.body(out.to_client[0]))
+    assert(out.to_client[0].id == cb("set_slot") and echo == "0005002401010000", echo)
+    // A dropped stack (slot -1) gets no answer.
+    let dropped = up(mut t, State.Play, "set_creative_slot", String("ffff00"))
+    assert(dropped == ["{sb("set_creative_slot")}:ffff00"], "{dropped}")
+}
+
+@test
+fn steering_becomes_player_input() {
+    var t = translator(State.Play)
+    // Forward 1, jumping.
+    let first = up(mut t, State.Play, "steer_vehicle", String("000000003f80000001"))
+    assert(first == ["{sb("player_input")}:11"], "{first}")
+    assert(up(mut t, State.Play, "steer_vehicle", String("000000003f80000001")).len() == 0usize)
+    // Sprinting, sideways right.
+    _ = up(mut t, State.Play, "entity_action", String("0003"))
+    let right = up(mut t, State.Play, "steer_vehicle", String("bf8000000000000000"))
+    assert(right == ["{sb("player_input")}:48"], "{right}")
+}
+
+@test
+fn client_information_gets_the_particle_status() {
+    var t = translator(State.Configuration)
+    let body = "05656e5f75730c00017f010001"
+    let sent = up(mut t, State.Configuration, "settings", String(body))
+    assert(sent.len() == 1usize and sent[0].ends_with("{body}00"), "{sent}")
+}
+
+@test
+fn instruments_are_built_in_and_their_tags_mapped() {
+    var t = translator(State.Configuration)
+    var w = Writer.new()
+    w.string("minecraft:instrument", 32767)
+    w.varint(2)
+    w.string("minecraft:admire_goat_horn", 32767)
+    w.present(false)
+    w.string("minecraft:ponder_goat_horn", 32767)
+    w.present(false)
+    assert(down(mut t, State.Configuration, "registry_data", to_hex(w.into_bytes())).len() == 0usize)
+    // #minecraft:a of instruments [0, 1] → [4, 0].
+    var tw = Writer.new()
+    tw.varint(1)
+    tw.string("minecraft:instrument", 32767)
+    tw.varint(1)
+    tw.string("minecraft:a", 32767)
+    tw.varint(2)
+    tw.varint(0)
+    tw.varint(1)
+    let tags = down(mut t, State.Configuration, "tags", to_hex(tw.into_bytes()))
+    assert(tags.len() == 1usize and tags[0].ends_with("0b6d696e6563726166743a61020400"), "{tags}")
+}

@@ -1,0 +1,176 @@
+/// Handlers of step s767_768 for synchronized registries and tags, going down.
+module steps.s767_768.registries
+
+import nbt.tag.{Form, read, write}
+import std.nbt.{Tag}
+import step.{Ctx, Handler}
+import steps.s767_768.names.{ATTRIBUTES_767}
+import steps.s767_768.store.{Store}
+import wire.{MAX_STRING, Writer}
+
+const MAX_LIST: usize = 1048576
+
+/// `registry_data`. 1.21.2 made `instrument` a synchronized registry; 1.21.1 has it built in,
+/// so the packet goes and its order becomes the step's instrument map (`Store.instruments`).
+/// Enchantments get their 1.21.1 names (`enchantment` data of the 1.21.1 and 1.21.3 jars, which
+/// differ in nothing else once these are put back, but `soul_speed`'s extra `all_of` effect,
+/// which 1.21.1 reads as it is):
+///
+/// - attribute IDs lost their `generic.`, `player.` or `zombie.` prefix in 1.21.2;
+/// - the `damage_item` effect is `change_item_damage` from 1.21.2.
+///
+/// The other registries' entries read the same in 1.21.1: their data is equal in both jars but
+/// for `painting_variant`'s new `title` and `author`, which 1.21.1's record codec ignores, and
+/// `damage_type`'s two new entries. A 1.21.1 client gets the entries' data whenever the server
+/// sends it, because its `core` pack (1.21.1) is not the server's (1.21.3).
+pub struct RegistryData {}
+
+impl Handler<Store> for RegistryData {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let registry = try ctx.r.string(MAX_STRING)
+        if registry == "minecraft:instrument" {
+            let n = try ctx.r.count(MAX_LIST)
+            var names = List<String>()
+            for _ in 0usize..n {
+                names.push(try ctx.r.string(MAX_STRING))
+                if try ctx.r.present() {
+                    _ = try read(mut ctx.r, Form.Nameless)
+                }
+            }
+            ctx.store.instruments(names)
+            return
+        }
+        if registry != "minecraft:enchantment" {
+            ctx.pass()
+            return
+        }
+        let n = try ctx.r.count(MAX_LIST)
+        var out = Writer.new()
+        out.string(registry, MAX_STRING)
+        out.varint(i32.wrap(n))
+        let attributes = ATTRIBUTES_767.split(" ")
+        for _ in 0usize..n {
+            out.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            let has = try ctx.r.present()
+            out.present(has)
+            if has {
+                let tag = try read(mut ctx.r, Form.Nameless)
+                write(mut out, Form.Nameless, match tag {
+                    some(whole) => some(old_enchantment(whole, String(""), attributes)),
+                    none => none,
+                })
+            }
+        }
+        ctx.to_client("registry_data", out)
+    }
+}
+
+/// An enchantment's data with 1.21.1's names (see `RegistryData`). `key` is the compound key the
+/// value is under; `attributes` is 1.21.1's attribute registry.
+pub fn old_enchantment(tag: own Tag, key: String, attributes: List<String>) -> Tag {
+    match tag {
+        Tag.String(s) => {
+            if key == "type" and s == "minecraft:change_item_damage" {
+                return Tag.String(String("minecraft:damage_item"))
+            }
+            if key == "attribute" {
+                let plain = if s.starts_with("minecraft:") { s[10usize..s.len()] } else { s.copy() }
+                for name in attributes {
+                    let parts = name.split(".")
+                    if parts.len() == 2usize and parts[1] == plain {
+                        return Tag.String("minecraft:{name}")
+                    }
+                }
+            }
+            return Tag.String(s)
+        },
+        Tag.Compound(m) => {
+            var out = LinkedMap<String, Tag>()
+            for (k, v) in m {
+                out.insert(k.copy(), old_enchantment(v.copy(), k.copy(), attributes))
+            }
+            return Tag.Compound(out)
+        },
+        Tag.List(items) => {
+            var out = List<Tag>()
+            for v in items {
+                out.push(old_enchantment(v.copy(), key.copy(), attributes))
+            }
+            return Tag.List(out)
+        },
+        other => return other,
+    }
+}
+
+/// `tags` (configuration and play, vanilla `update_tags`): block, item, entity type and
+/// instrument IDs mapped, with the entries 1.21.1 lacks left out (they would otherwise stand for
+/// their fallbacks). The other tagged registries are the same in both (registry reports) or
+/// synchronized.
+pub struct UpdateTags {}
+
+impl Handler<Store> for UpdateTags {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            let registry = try ctx.r.string(MAX_STRING)
+            let kind = if registry == "minecraft:block" { 1 } else if registry == "minecraft:item" { 2 } else if registry == "minecraft:entity_type" { 3 } else if registry == "minecraft:instrument" { 4 } else { 0 }
+            ctx.w.string(registry, MAX_STRING)
+            let tags = try ctx.r.count(MAX_LIST)
+            ctx.w.varint(i32.wrap(tags))
+            for _ in 0usize..tags {
+                ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                let ids = try ctx.r.count(MAX_LIST)
+                var kept = List<i32>()
+                for _ in 0usize..ids {
+                    let id = try ctx.r.varint()
+                    let to = try tag_entry(ctx.store, kind, id) else continue
+                    kept.push(to)
+                }
+                ctx.w.varint(i32.wrap(kept.len()))
+                for id in kept {
+                    ctx.w.varint(id)
+                }
+            }
+        }
+    }
+}
+
+// Entry `id` of a tag of registry `kind` (see `UpdateTags`) in 1.21.1, or none if 1.21.1 lacks
+// it: an ID whose way down and back up doesn't return to it is one of 1.21.3's new ones.
+fn tag_entry(s: Store, kind: i32, id: i32) -> i32? ! Error {
+    if kind == 1 {
+        let to = try s.down.ids.block(id)
+        return if (try s.up.ids.block(to)) == id { some(to) } else { none }
+    }
+    if kind == 2 {
+        let to = try s.down.ids.item(id)
+        return if (try s.up.ids.item(to)) == id { some(to) } else { none }
+    }
+    if kind == 3 {
+        let to = try s.down.ids.entity(id)
+        return if (try s.up.ids.entity(to)) == id { some(to) } else { none }
+    }
+    if kind == 4 {
+        return try s.down.ids.instrument(id)
+    }
+    return some(id)
+}
+
+@test
+fn enchantments_get_their_1_21_1_names() {
+    let attributes = ATTRIBUTES_767.split(" ")
+    var effect = LinkedMap<String, Tag>()
+    effect.insert(String("type"), Tag.String(String("minecraft:attribute")))
+    effect.insert(String("attribute"), Tag.String(String("minecraft:movement_speed")))
+    effect.insert(String("id"), Tag.String(String("minecraft:movement_speed")))
+    var damage = LinkedMap<String, Tag>()
+    damage.insert(String("type"), Tag.String(String("minecraft:change_item_damage")))
+    var effects = LinkedMap<String, Tag>()
+    effects.insert(String("a"), Tag.List([Tag.Compound(effect), Tag.Compound(damage)]))
+    let text = "{some(old_enchantment(Tag.Compound(effects), String(""), attributes))}"
+    assert(text.contains("minecraft:generic.movement_speed") and text.contains("minecraft:damage_item"), text)
+    // Only the `attribute` value changes.
+    assert(text.contains("\"minecraft:movement_speed\"") or text.contains("minecraft:movement_speed\""), text)
+    assert(not text.contains("change_item_damage"), text)
+}

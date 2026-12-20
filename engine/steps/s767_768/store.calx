@@ -1,0 +1,190 @@
+/// What step s767_768 remembers for one connection, and the registry facts it needs that the
+/// mapping data doesn't have.
+module steps.s767_768.store
+
+import mappings.lookup.{IdMap}
+import steps.s767_768.names.{ATTRIBUTES_767, ATTRIBUTES_768, BLOCK_ENTITIES_767, BLOCK_ENTITIES_768, ITEMS_767}
+import types.ids.{Ids, by_name}
+import types.item.{Items}
+
+/// Entity type IDs of 1.21.3 (registry report) whose metadata or spawn data the step changes.
+pub const ARROW: i32 = 6
+pub const SPECTRAL_ARROW: i32 = 117
+pub const TRIDENT: i32 = 129
+pub const DOLPHIN: i32 = 34
+pub const SQUID: i32 = 121
+pub const GLOW_SQUID: i32 = 59
+pub const SALMON: i32 = 104
+pub const CREAKING: i32 = 29
+pub const CREAKING_TRANSIENT: i32 = 30
+pub const FALLING_BLOCK: i32 = 50
+
+/// The 20 boat entity types of 1.21.3 (registry report) and the `Boat.Type` each is in 1.21.1
+/// (ordinals of the 1.21.1 jar: oak 0, spruce 1, birch 2, jungle 3, acacia 4, cherry 5, dark_oak
+/// 6, mangrove 7, bamboo 8). Pale oak has none; its boat items fall back to dark oak boats
+/// (mapping report), so its entities are dark oak boats too.
+const BOATS: [i32; 20] = [0, 1, 8, 9, 12, 13, 22, 23, 32, 33, 72, 73, 79, 80, 85, 86, 90, 91, 119, 120]
+const BOAT_TYPES: [i32; 20] = [4, 4, 8, 8, 2, 2, 5, 5, 6, 6, 3, 3, 7, 7, 0, 0, 6, 6, 1, 1]
+
+/// The `block_crumble` particle of 1.21.3 (110) and `block` of both (1) (registry reports).
+const BLOCK_CRUMBLE: usize = 110
+const BLOCK: i32 = 1
+
+/// 1.21.3's synchronized `instrument` registry names its entries; 1.21.1's built-in one has them
+/// in this order (registry reports).
+const INSTRUMENTS_767: [str; 8] = ["minecraft:ponder_goat_horn", "minecraft:sing_goat_horn", "minecraft:seek_goat_horn", "minecraft:feel_goat_horn", "minecraft:admire_goat_horn", "minecraft:call_goat_horn", "minecraft:yearn_goat_horn", "minecraft:dream_goat_horn"]
+
+/// Where an entity is, as far as the client knows (in 1.21.3's terms): its type and the
+/// position and rotation of the last packet that set them.
+pub struct Mob {
+    pub kind: i32
+    pub x: f64
+    pub y: f64
+    pub z: f64
+    pub yaw: f32
+    pub pitch: f32
+}
+
+pub struct Store {
+    /// Item stacks, particles, block states and the rest from 1.21.3 to 1.21.1.
+    pub down: Items
+    /// From 1.21.1 to 1.21.3: the creative and container packets.
+    pub up: Items
+    /// Entity ID → what the step knows of it, from the spawn and movement packets.
+    pub entities: Map<i32, Mob>
+    /// Teleport IDs of the `position` packets the step made itself, whose `teleport_confirm` the
+    /// server must not get.
+    pub issued: List<i32>
+    /// The next teleport ID the step issues. It counts down from -1: a vanilla server counts
+    /// up from 0 and wraps to 0 (`ServerGamePacketListenerImpl.teleport` of the 1.21.3 jar).
+    pub next_teleport: i32
+    /// The last `player_input` byte sent to the server, and whether the client sprints (from
+    /// `entity_action`).
+    pub input: u8
+    pub sprinting: bool
+    /// The state ID of the player's inventory menu (container 0), from `window_items` and
+    /// `set_slot`.
+    pub inventory_state: i32
+    /// The 1.21.1 item names, for `set_cooldown`.
+    pub item_names: List<String>
+}
+
+/// The maps from `from` to `to` (767 and 768), with the attribute and block entity maps the
+/// mapping data lacks.
+pub fn ids(from: i32, to: i32) -> Ids ! Error {
+    var made = try Ids.between(from, to)
+    let old = plain_names(ATTRIBUTES_767.split(" "))
+    let new = ATTRIBUTES_768.split(" ")
+    let (a, b) = if from == 768 { (new.copy(), old.copy()) } else { (old.copy(), new.copy()) }
+    made.attributes = some(by_name(a, b))
+    let c = BLOCK_ENTITIES_767.split(" ")
+    let d = BLOCK_ENTITIES_768.split(" ")
+    made.block_entities = some(if from == 768 { by_name(d, c) } else { by_name(c, d) })
+    return made
+}
+
+// 1.21.1's attribute names without their `generic.`, `player.` or `zombie.` prefix, which is
+// all 1.21.2 changed in them (registry reports).
+fn plain_names(names: List<String>) -> List<String> {
+    var out = List<String>()
+    for name in names {
+        let parts = name.split(".")
+        out.push(parts[parts.len() - 1usize].copy())
+    }
+    return out
+}
+
+pub fn new_store() -> Store {
+    // The mapping data is generated and checked by its own tests, so a missing table is a
+    // build fault.
+    var down_ids = ids(768, 767)!
+    // `block_crumble` carries a block state, as `block` does; the mapping data's `item` would
+    // need a stack.
+    down_ids.particles.map[BLOCK_CRUMBLE] = BLOCK
+    let down = Items.new(down_ids)!
+    let up = Items.new(ids(767, 768)!)!
+    return Store { down: down, up: up, entities: Map<i32, Mob>(), issued: [], next_teleport: -1, input: 0, sprinting: false, inventory_state: 0, item_names: ITEMS_767.split(" ") }
+}
+
+impl Store {
+    /// Sets the instrument maps from the names of 1.21.3's `instrument` registry in the
+    /// server's order. An instrument 1.21.1 lacks maps to -1.
+    pub fn instruments(mut self, names: List<String>) {
+        var down = List<i32>()
+        var up = [-1; 8]
+        for (i, name) in names.enumerate() {
+            let at = INSTRUMENTS_767.position(|n| name == n)
+            down.push(match at {
+                some(j) => i32.wrap(j),
+                none => -1,
+            })
+            if let j = at {
+                up[j] = i32.wrap(i)
+            }
+        }
+        let n = names.len()
+        self.down.ids.instruments = some(IdMap { map: down, dst_len: 8usize })
+        self.up.ids.instruments = some(IdMap { map: up.to_list(), dst_len: n })
+    }
+
+    /// The 1.21.1 item a cooldown group names (`minecraft:<item>`), if any.
+    pub fn cooldown_item(self, group: String) -> i32? {
+        let parts = group.split(":")
+        let name = if parts.len() == 2usize and parts[0] == "minecraft" { parts[1].copy() } else if parts.len() == 1usize { group.copy() } else { return none }
+        return match self.item_names.position(|n| n == name) {
+            some(i) => some(i32.wrap(i)),
+            none => none,
+        }
+    }
+
+    /// A new teleport ID for a `position` packet the step makes.
+    pub fn teleport(mut self) -> i32 {
+        let id = self.next_teleport
+        self.next_teleport = if id == -2147483647 { -1 } else { id - 1 }
+        self.issued.push(id)
+        return id
+    }
+
+    /// Whether `id` is one the step issued; it is forgotten.
+    pub fn confirmed(mut self, id: i32) -> bool {
+        let at = self.issued.position(|i| i == id) else return false
+        _ = self.issued.remove(at)
+        return true
+    }
+}
+
+/// The 1.21.1 `Boat.Type` of a 1.21.3 boat entity type, or none if `kind` isn't a boat.
+pub fn boat_type(kind: i32) -> i32? {
+    let at = BOATS.position(|b| b == kind) else return none
+    return some(BOAT_TYPES[at])
+}
+
+@test
+fn attributes_and_block_entities_map_by_name() ! Error {
+    let s = new_store()
+    assert((try s.down.ids.attribute(21)) == some(21))
+    assert((try s.down.ids.attribute(30)) == none)
+    assert((try s.down.ids.attribute(31)) == some(30))
+    assert((try s.up.ids.attribute(30)) == some(31))
+    // creaking_heart (10) is new; piston is 11 in 1.21.3, 10 in 1.21.1.
+    assert((try s.down.ids.block_entity(10)) == none)
+    assert((try s.down.ids.block_entity(11)) == some(10))
+    assert((try s.down.ids.particle(110)) == 1)
+}
+
+@test
+fn instruments_cooldowns_boats_and_teleports() ! Error {
+    var s = new_store()
+    s.instruments(["minecraft:admire_goat_horn", "minecraft:call_goat_horn", "minecraft:custom"])
+    assert((try s.down.ids.instrument(0)) == some(4))
+    assert((try s.down.ids.instrument(2)) == none)
+    assert((try s.up.ids.instrument(5)) == some(1))
+    assert(s.cooldown_item(String("minecraft:air")) == some(0))
+    assert(s.cooldown_item(String("ender_pearl")) != none)
+    assert(s.cooldown_item(String("plugin:group")) == none)
+    assert(boat_type(90) == some(6) and boat_type(85) == some(0) and boat_type(6) == none)
+    let a = s.teleport()
+    let b = s.teleport()
+    assert(a == -1 and b == -2)
+    assert(s.confirmed(-1) and not s.confirmed(-1) and not s.confirmed(5))
+}

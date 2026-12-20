@@ -33,6 +33,9 @@ pub struct Ids {
     pub paintings: IdMap?
     /// Jukebox song IDs (the `jukebox_playable` component), the same way.
     pub songs: IdMap?
+    /// Instrument IDs (the `instrument` component), the same way: from 1.21.2 the registry is
+    /// synchronized, before it is built into the client (1.21.1 and 1.21.3 registry reports).
+    pub instruments: IdMap?
     /// Mob effect IDs (item components), where a step sets them, as a whole map with no -1:
     /// the mapping data's effect table. None means unchanged.
     pub effects: IdMap?
@@ -76,7 +79,7 @@ impl Ids {
         let entities = maps.table(from, to, Registry.EntityType) else {
             fail "no entity type map from {from} to {to}"
         }
-        return Ids { from: from, to: to, states: states, blocks: blocks, items: items, particles: particles, sounds: sounds, entities: entities, attributes: none, block_entities: none, paintings: none, songs: none, effects: none, enchantments: none, entity_names: none, block_entity_names: none, trim_templates: none }
+        return Ids { from: from, to: to, states: states, blocks: blocks, items: items, particles: particles, sounds: sounds, entities: entities, attributes: none, block_entities: none, paintings: none, songs: none, instruments: none, effects: none, enchantments: none, entity_names: none, block_entity_names: none, trim_templates: none }
     }
 
     /// Whether the maps go from the newer protocol to the older one.
@@ -144,6 +147,11 @@ impl Ids {
     /// Jukebox song `id` in the destination, or none if the destination doesn't have it.
     pub fn song(self, id: i32) -> i32? ! Error {
         return try optional_map(self.songs, id, "jukebox song", self.from)
+    }
+
+    /// Instrument `id` in the destination, or none if the destination doesn't have it.
+    pub fn instrument(self, id: i32) -> i32? ! Error {
+        return try optional_map(self.instruments, id, "instrument", self.from)
     }
 
     /// Mob effect `id` in the destination. Fails for one the destination lacks, which the
