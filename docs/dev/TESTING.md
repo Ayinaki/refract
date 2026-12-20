@@ -395,7 +395,7 @@ One command for the whole end-to-end check of Refract:
 
 1. builds the proxy: `calx build --release proxy/refract_proxy.calx -o build/refract-proxy[.exe]`
    from the repository root (`--proxy <path>` uses a built one instead);
-2. for each client in `--clients` (default `26.1,1.21.11,1.21.10,1.21.8,1.21.6,1.21.5,1.21.4,1.21.3,1.21.1,1.20.6,1.20.4,1.20.2,1.20.1,1.19.4,1.19.3,1.19.2,1.19,1.18.2,1.18.1,1.17.1,1.17`), one after another, runs `e2e`:
+2. for each client in `--clients` (default `26.1,1.21.11,1.21.10,1.21.8,1.21.6,1.21.5,1.21.4,1.21.3,1.21.1,1.20.6,1.20.4,1.20.2,1.20.1,1.19.4,1.19.3,1.19.2,1.19,1.18.2,1.18.1,1.17.1,1.17,1.16.5,1.16.3,1.16.2,1.16.1,1.16`), one after another, runs `e2e`:
    Calcite 26.4.1, the tap, the proxy and the bot's whole session (login, spawn, chunks, move,
    chat, blocks, inventory, entities, container, weather, sign, tablist, damage, death, dimension,
    explore, stay, leave), with every check
@@ -404,7 +404,7 @@ One command for the whole end-to-end check of Refract:
    folder, under `tests/harness/.cache/refract-e2e/<time>/<protocol>/`) and exits 0 only if
    every client passed.
 
-It takes about 40 s per client, most of it the 20 s stay: about 14 minutes for the 21 default clients. The clients are
+It takes about 40 s per client, most of it the 20 s stay: about 17 minutes for the 26 default clients. The clients are
 the versions whose whole chain to 779 is written, newest first; add one to the default when its
 steps merge. A client is named by the newest game version of its protocol (1.21.10 for 773), and
 the bot runs as that version: minecraft-data gives 1.21.10 the same data as 1.21.9, the version

@@ -77,6 +77,17 @@ export function leftCleanly (logText, username) {
 }
 
 /**
+ * How far above the server's Y a client's Y lies in the overworld, where the bot's console
+ * stages run. A client of 1.16.5 (754) or older has a world of y 0 to 255, so step `s754_755`
+ * shows it the lowest 256 blocks of a dimension with the lowest at its y 0. Calcite's overworld
+ * starts at y -64, so such a client's Y is 64 above the server's. The squid backend is a vanilla
+ * server of the client's own era and moves nothing.
+ */
+export function consoleLiftFor (backendKind, clientProtocol) {
+  return backendKind === 'calcite' && clientProtocol <= 754 ? 64 : 0
+}
+
+/**
  * Options: `client` (version), `proxy` (path), `task` or `slot`, `backend` ('calcite' or
  * 'squid'), `backendVersion` (for squid), `calcite` (exe), `logDir`, `stageTimeoutMs`,
  * `stayMs`, `tap` (default true for Calcite: check what reaches the backend), `proxyReadyMs`,
@@ -140,7 +151,7 @@ export async function runE2E (opts) {
     proxy.unregister = unregisterProxy
     await waitForPort(ports.proxy, { timeoutMs: opts.proxyReadyMs ?? 30000, isAlive: proxy.alive })
     log(`the proxy listens on ${ports.proxy}; running the bot as ${report.client.gameVersion}`)
-    report.bot = await runBot({ port: ports.proxy, version: clientProtocol, timeoutMs: opts.stageTimeoutMs ?? 20000, stayMs: opts.stayMs ?? 20000, log: (m) => log(`[bot] ${m}`), trace: path.join(logDir, 'bot-trace.txt'), console: backend.command ?? null })
+    report.bot = await runBot({ port: ports.proxy, version: clientProtocol, timeoutMs: opts.stageTimeoutMs ?? 20000, stayMs: opts.stayMs ?? 20000, log: (m) => log(`[bot] ${m}`), trace: path.join(logDir, 'bot-trace.txt'), console: backend.command ?? null, consoleLift: consoleLiftFor(report.backend.kind, clientProtocol) })
     if (!proxy.alive()) report.error = 'the proxy exited during the run'
   } catch (e) {
     report.error = e.message

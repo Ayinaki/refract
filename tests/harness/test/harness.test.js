@@ -13,7 +13,7 @@ import { parseSessionRecord, convertRecord } from '../lib/capture.js'
 import { buildFixture } from '../lib/fixtures.js'
 import { fixturesRoot } from '../lib/paths.js'
 import { startTap } from '../lib/tap.js'
-import { proxyProblems, leftCleanly, proxyConfig } from '../lib/e2e.js'
+import { proxyProblems, leftCleanly, proxyConfig, consoleLiftFor } from '../lib/e2e.js'
 import { startSessionServer, profileFor } from '../lib/session-server.js'
 
 test('VarInt round trip and limits', () => {
@@ -227,4 +227,12 @@ test('the proxy config takes online mode and a session server', () => {
   assert.doesNotMatch(offline, /session-server/)
   const online = proxyConfig({ listenPort: 1, backendPort: 2, backendProtocol: 779, secret: 'x', onlineMode: true, sessionServer: 'http://127.0.0.1:9/h' })
   assert.match(online, /online-mode = true\nsession-server = "http:\/\/127.0.0.1:9\/h"/)
+})
+
+test('e2e takes 64 off the console Ys for a 1.16.5 or older client on Calcite, and nothing otherwise', () => {
+  assert.equal(consoleLiftFor('calcite', 754), 64)
+  assert.equal(consoleLiftFor('calcite', 735), 64)
+  assert.equal(consoleLiftFor('calcite', 755), 0)
+  assert.equal(consoleLiftFor('calcite', 779), 0)
+  assert.equal(consoleLiftFor('squid', 754), 0)
 })

@@ -120,9 +120,10 @@ const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms))
  * `timeoutMs` per stage (default 20000), `stages` (default all), `stayMs` (how long the `stay`
  * stage idles, default 20000), `log` (a function), `trace` (a file for one line per packet),
  * `console` (a function that runs a command on the server's console; without it the stages in
- * CONSOLE_STAGES are left out). Never throws: returns the report.
+ * CONSOLE_STAGES are left out), `consoleLift` (how far the bot's Y lies above the server's, taken
+ * off the Y of every console command; default 0). Never throws: returns the report.
  */
-export async function runBot ({ host = '127.0.0.1', port, version, username = 'RefractBot', timeoutMs = 20000, stages = STAGES, stayMs = 20000, log = () => {}, trace = null, console: serverConsole = null }) {
+export async function runBot ({ host = '127.0.0.1', port, version, username = 'RefractBot', timeoutMs = 20000, stages = STAGES, stayMs = 20000, log = () => {}, trace = null, console: serverConsole = null, consoleLift = 0 }) {
   if (!serverConsole) stages = stages.filter(s => !CONSOLE_STAGES.includes(s))
   patchParser()
   parseProblems.length = 0
@@ -298,11 +299,12 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
     // Mobs, an armor stand and a dropped item summoned around the bot: each must reach it as an
     // entity of its own type, the item with its stack and the sheep with its colour.
     const p = bot.entity.position.floored()
+    const sy = p.y - consoleLift
     const want = [
-      ['cow', `summon minecraft:cow ${p.x + 4} ${p.y} ${p.z + 4}`],
-      ['sheep', `summon minecraft:sheep ${p.x - 4} ${p.y} ${p.z + 4} {Color:14b,NoAI:1b}`],
-      ['armor_stand', `summon minecraft:armor_stand ${p.x + 4} ${p.y} ${p.z - 4} {CustomName:"refract",CustomNameVisible:1b}`],
-      ['item', `summon minecraft:item ${p.x - 5} ${p.y + 1} ${p.z - 5} {Item:{id:"minecraft:diamond",count:3},PickupDelay:32767s}`]
+      ['cow', `summon minecraft:cow ${p.x + 4} ${sy} ${p.z + 4}`],
+      ['sheep', `summon minecraft:sheep ${p.x - 4} ${sy} ${p.z + 4} {Color:14b,NoAI:1b}`],
+      ['armor_stand', `summon minecraft:armor_stand ${p.x + 4} ${sy} ${p.z - 4} {CustomName:"refract",CustomNameVisible:1b}`],
+      ['item', `summon minecraft:item ${p.x - 5} ${sy + 1} ${p.z - 5} {Item:{id:"minecraft:diamond",count:3},PickupDelay:32767s}`]
     ]
     const near = (name) => Object.values(bot.entities).find(e => e !== bot.entity && e.name === name && e.position.distanceTo(bot.entity.position) < 12)
     for (const [, command] of want) serverConsole(command)
@@ -323,7 +325,7 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
   await stage('container', async () => {
     // A chest with a stack in it, opened and closed.
     const p = bot.entity.position.floored().offset(0, 0, -2)
-    serverConsole(`setblock ${p.x} ${p.y} ${p.z} minecraft:chest[facing=south]{Items:[{Slot:0b,id:"minecraft:emerald",count:5}]}`)
+    serverConsole(`setblock ${p.x} ${p.y - consoleLift} ${p.z} minecraft:chest[facing=south]{Items:[{Slot:0b,id:"minecraft:emerald",count:5}]}`)
     await orDead(once(bot, `blockUpdate:${p}`, timeoutMs, 'the chest appearing', (_old, now) => now && now.name === 'chest'))
     const chest = await orDead(bot.openContainer(bot.blockAt(p)))
     try {
@@ -335,7 +337,7 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
     } finally {
       chest.close()
       // Out of the way of the walk north in `explore`.
-      serverConsole(`setblock ${p.x} ${p.y} ${p.z} minecraft:air`)
+      serverConsole(`setblock ${p.x} ${p.y - consoleLift} ${p.z} minecraft:air`)
     }
   })
   await stage('weather', async () => {
@@ -357,7 +359,7 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
     const p = bot.entity.position.floored().offset(2, 0, 2)
     const lines = ['refract', 'sign test']
     const text = once(bot, 'blockEntityData', timeoutMs, 'the sign text', (b) => b && b.position.equals(p))
-    serverConsole(`setblock ${p.x} ${p.y} ${p.z} minecraft:oak_sign[rotation=0]{front_text:{messages:["${lines[0]}","${lines[1]}","",""]}}`)
+    serverConsole(`setblock ${p.x} ${p.y - consoleLift} ${p.z} minecraft:oak_sign[rotation=0]{front_text:{messages:["${lines[0]}","${lines[1]}","",""]}}`)
     await orDead(text)
     const block = bot.blockAt(p)
     try {
@@ -367,7 +369,7 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
       if (got[0] !== lines[0] || got[1] !== lines[1]) throw new Error(`the sign reads ${JSON.stringify(front)}, not ${JSON.stringify(lines.join('\n'))}`)
       return { at: p.toString(), front: got.filter(Boolean) }
     } finally {
-      serverConsole(`setblock ${p.x} ${p.y} ${p.z} minecraft:air`)
+      serverConsole(`setblock ${p.x} ${p.y - consoleLift} ${p.z} minecraft:air`)
     }
   })
   await stage('tablist', async () => {
