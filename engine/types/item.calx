@@ -1,9 +1,10 @@
 /// Item stacks and their data components, as 1.21.11 (protocol 774), 26.1 (775), 26.2 (776) and
 /// 26.3 (777) send them, copied from one adjacent protocol to the other with every registry ID in
-/// them mapped. 1.21.6 (771) and 1.21.7/1.21.8 (772) are handled between themselves: their
-/// component lists are equal, and so is every body.
+/// them mapped. 1.21.5 (770), 1.21.6 (771) and 1.21.7/1.21.8 (772) are handled among
+/// themselves: their component lists are equal, and so is every body but two that 1.21.6
+/// extended (`attribute_modifiers`, `equippable`; see `extended`).
 ///
-/// Before 771, between 772 and 774 and after 777 the component list and several bodies differ
+/// Before 770, between 772 and 774 and after 777 the component list and several bodies differ
 /// again; every function here fails for a protocol it doesn't know, so that a step can't use it
 /// on a form it doesn't know.
 ///
@@ -66,6 +67,18 @@ const NEW_AFTER_772: str = "use_effects minimum_attack_charge damage_type attack
 fn typed_data(protocol: i32) -> bool {
     return protocol >= 773
 }
+
+/// Whether `protocol` has what 1.21.6 added to two bodies (minecraft-data `SlotComponent` of
+/// 1.21.5 and 1.21.6; the 1.21.6 notes): a `display` after each attribute modifier, and
+/// `can_be_sheared` and `shearing_sound` at the end of `equippable`.
+fn extended(protocol: i32) -> bool {
+    return protocol >= 771
+}
+
+/// `item.shears.snip`, vanilla's default `shearing_sound`, in 1.21.6 (registry report). A stack
+/// from 1.21.5 going up gets it, with `can_be_sheared` false (inferred: the defaults of an
+/// `equippable` without them).
+const SHEARS_SNIP_771: i32 = 1296
 
 /// How many `data_component_predicate_type` entries each side has. 26.1 added
 /// `villager/variant` at the end, as ID 14 (both registry reports).
@@ -198,7 +211,7 @@ fn component_names(protocol: i32) -> List<String> ! Error {
         }
         return out
     }
-    if protocol != 774 and protocol != 771 and protocol != 772 {
+    if protocol != 774 and (protocol < 770 or protocol > 772) {
         fail "item components of protocol {protocol} are not handled yet"
     }
     var new = NEW_IN_775.split(" ")
@@ -551,9 +564,18 @@ impl Items {
                     try r.copy_to(mut one, 8usize)
                     _ = try varint(mut r, mut one)
                     _ = try varint(mut r, mut one)
-                    // Display: 0 default, 1 hidden, 2 override with a text component.
-                    if (try varint(mut r, mut one)) == 2 {
-                        try nbt(mut r, mut one)
+                    // Display: 0 default, 1 hidden, 2 override with a text component. Going down
+                    // to 1.21.5 the modifier stays and shows as by default.
+                    if extended(self.ids.from) {
+                        var display = Writer.new()
+                        if (try varint(mut r, mut display)) == 2 {
+                            try nbt(mut r, mut display)
+                        }
+                        if extended(self.ids.to) {
+                            one.raw(display.into_bytes())
+                        }
+                    } else if extended(self.ids.to) {
+                        one.varint(0)
                     }
                     if let a = attribute {
                         body.varint(a)
@@ -641,8 +663,22 @@ impl Items {
                 if try present(mut r, mut w) {
                     try self.id_set(mut r, mut w, SetOf.Entities)
                 }
-                try r.copy_to(mut w, 5usize)
-                try self.sound(mut r, mut w)
+                // dispensable, swappable, damage_on_hurt, equip_on_interact
+                try r.copy_to(mut w, 4usize)
+                if extended(self.ids.from) {
+                    var shear = Writer.new()
+                    try r.copy_to(mut shear, 1usize)
+                    try self.sound(mut r, mut shear)
+                    if extended(self.ids.to) {
+                        w.raw(shear.into_bytes())
+                    }
+                } else if extended(self.ids.to) {
+                    if self.ids.to != 771 {
+                        fail "no shearing sound for protocol {self.ids.to}"
+                    }
+                    w.bool(false)
+                    w.varint(SHEARS_SNIP_771 + 1)
+                }
             },
             REPAIRABLE => try self.id_set(mut r, mut w, SetOf.Items),
             DEATH_PROTECTION => try self.consume_effects(mut r, mut w),
@@ -1622,4 +1658,18 @@ fn item_data_across_1_21_9_is_refused() {
         err(e) => assert("{e}" == "item components of protocol 773 are not handled yet", "{e}"),
     }
     assert(not items.untyped()!)
+}
+
+@test
+fn modifier_display_and_shearing_leave_for_1_21_5_and_come_back() ! Error {
+    let lower = Items.new(try Ids.between(771, 770))!
+    let higher = Items.new(try Ids.between(770, 771))!
+    // attribute_modifiers (13): armor, name "a", 1.0, add value, any slot, display override with
+    // the string tag "x".
+    assert((try run(lower, "010101000d010001613ff000000000000000000208000178", 0)) == "010101000d010001613ff00000000000000000")
+    assert((try run(higher, "010101000d010001613ff00000000000000000", 0)) == "010101000d010001613ff0000000000000000000")
+    // equippable (28): head, equip sound 0, no model, overlay or entities, four flags, then
+    // can_be_sheared and shearing sound 4.
+    assert((try run(lower, "010101001c0401000000010100000105", 0)) == "010101001c040100000001010000")
+    assert((try run(higher, "010101001c040100000001010000", 0)) == "010101001c04010000000101000000910a")
 }

@@ -1,0 +1,213 @@
+/// Step s770_771 tested through the engine: its table, and its handlers on bytes in the form the
+/// 1.21.6 capture in `docs/steps/notes/s770_771.md` has them. IDs are the registry reports'.
+module steps.s770_771.entry_test
+
+import gen.packets.{packet_names}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import step.{Step, expect_complete}
+import steps.s770_771.entry.{step}
+import wire.{Writer, from_hex, to_hex}
+
+@test
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
+}
+
+fn only_this_step(lo: i32, hi: i32) -> Step? {
+    if lo == 770 and hi == 771 {
+        return some(step())
+    }
+    return none
+}
+
+fn translator(state: State) -> Translator {
+    var atlas = Atlas.new([770, 771], packet_names, only_this_step)
+    var t = match Translator.new(mut atlas, 770, 771, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(state)
+    return t
+}
+
+fn id_of(protocol: i32, state: State, bound: Bound, name: str) -> i32 {
+    for (i, n) in packet_names(protocol, state, bound).enumerate() {
+        if n == name {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no {name}")
+}
+
+// Sends the server's packet `name` and returns what the client gets, as "id:hex" per packet.
+fn down(t: mut Translator, state: State, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    match t.clientbound(id_of(771, state, Bound.Clientbound, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return ["{id}:{hex}"],
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var sent = List<String>()
+    for p in out.to_client {
+        sent.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return sent
+}
+
+// Sends the client's packet `name` and returns what the server gets.
+fn up(t: mut Translator, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    match t.serverbound(id_of(770, State.Play, Bound.Serverbound, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return ["{id}:{hex}"],
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var sent = List<String>()
+    for p in out.to_server {
+        sent.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return sent
+}
+
+fn cb(name: str) -> i32 {
+    return id_of(770, State.Play, Bound.Clientbound, name)
+}
+
+fn sb(name: str) -> i32 {
+    return id_of(771, State.Play, Bound.Serverbound, name)
+}
+
+@test
+fn items_after_the_new_ones_move_down_and_harnesses_become_saddles() {
+    var t = translator(State.Play)
+    // set_cursor_item: count 1, stick (905 in 1.21.6, 888 in 1.21.5), no components.
+    let stick = down(mut t, State.Play, "set_cursor_item", String("0189070000"))
+    assert(stick == ["{cb("set_cursor_item")}:01f8060000"], "{stick}")
+    // white_harness (802) is a saddle (800) for the client (mapping data).
+    let harness = down(mut t, State.Play, "set_cursor_item", String("01a2060000"))
+    assert(harness == ["{cb("set_cursor_item")}:01a0060000"], "{harness}")
+}
+
+@test
+fn sounds_move_down_new_ones_go_quiet_and_ui_plays_as_master() {
+    var t = translator(State.Play)
+    // Position, volume 1, pitch 1, seed 0.
+    let rest = "0000000000000000000000003f8000003f8000000000000000000000"
+    // entity.zombie.ambient (1700, holder 1701) is 1676 (holder 1677); the source ui (10) is
+    // master (0).
+    let zombie = down(mut t, State.Play, "sound_effect", "a50d0a{rest}")
+    assert(zombie == ["{cb("sound_effect")}:8d0d00{rest}"], "{zombie}")
+    // entity.ghastling.ambient (627, holder 628) falls back to ui.button.click: dropped.
+    assert(down(mut t, State.Play, "sound_effect", "f40406{rest}").len() == 0usize)
+    // entity.happy_ghast.ambient (699, holder 700) is the cow's (369, holder 370), as the ghast
+    // itself is a cow for the client (mapping data).
+    let ghast = down(mut t, State.Play, "sound_effect", "bc0506{rest}")
+    assert(ghast == ["{cb("sound_effect")}:f20206{rest}"], "{ghast}")
+    // ui.button.click itself (1507, holder 1508) stays: 1483, holder 1484.
+    let click = down(mut t, State.Play, "sound_effect", "e40b0a{rest}")
+    assert(click == ["{cb("sound_effect")}:cc0b00{rest}"], "{click}")
+}
+
+@test
+fn a_happy_ghast_is_a_cow_and_frames_lose_their_direction_entry() {
+    var t = translator(State.Play)
+    let zeros = "00000000000000000000000000000000"
+    let place = "{zeros}{zeros}{zeros}"
+    // spawn_entity 5: happy_ghast (56) is a cow (28) for the client.
+    let ghast = down(mut t, State.Play, "spawn_entity", "05{zeros}38{place}00000000000000000000")
+    assert(ghast == ["{cb("spawn_entity")}:05{zeros}1c{place}00000000000000000000"], "{ghast}")
+    // Its baby flag (16, bool) stays; its own "stays still" (18, bool) goes.
+    let ghast_meta = down(mut t, State.Play, "entity_metadata", String("05100801120801ff"))
+    assert(ghast_meta == ["{cb("entity_metadata")}:05100801ff"], "{ghast_meta}")
+    // spawn_entity 6: item_frame (71) is 70; its direction (8, direction 12) goes and its
+    // rotation (10, int) is 9.
+    let frame = down(mut t, State.Play, "spawn_entity", "06{zeros}47{place}00000000000000000000")
+    assert(frame == ["{cb("spawn_entity")}:06{zeros}46{place}00000000000000000000"], "{frame}")
+    let frame_meta = down(mut t, State.Play, "entity_metadata", String("06080c020a0103ff"))
+    assert(frame_meta == ["{cb("entity_metadata")}:06090103ff"], "{frame_meta}")
+    // Once removed, entity 6 is no frame any more.
+    _ = down(mut t, State.Play, "entity_destroy", String("0106"))
+    let gone = down(mut t, State.Play, "entity_metadata", String("060a0103ff"))
+    assert(gone == ["{cb("entity_metadata")}:060a0103ff"], "{gone}")
+}
+
+@test
+fn statistics_and_attributes_lose_what_1_21_5_lacks() {
+    var t = translator(State.Play)
+    // custom jump (22) is 21; custom happy_ghast_one_cm (17) goes; killed zombie (145) is 144;
+    // picked_up stick (905) is 888.
+    let stats = down(mut t, State.Play, "statistics", String("040816050811050691010504890705"))
+    assert(stats == ["{cb("statistics")}:030815050690010504f80605"], "{stats}")
+    // entity 5: scale (25) is 24; camera_distance (8) goes.
+    let attributes = down(mut t, State.Play, "entity_update_attributes", String("0502193ff00000000000000008401000000000000000"))
+    assert(attributes == ["{cb("entity_update_attributes")}:0501183ff000000000000000"], "{attributes}")
+}
+
+@test
+fn block_states_and_blocks_after_the_dried_ghast_move_down() {
+    var t = translator(State.Play)
+    // block_change at the origin: sculk_shrieker's default state (23997) is 23965.
+    let state = down(mut t, State.Play, "block_change", String("0000000000000000bdbb01"))
+    assert(state == ["{cb("block_change")}:00000000000000009dbb01"], "{state}")
+    // block_action: sculk_shrieker (966) is 965.
+    let block = down(mut t, State.Play, "block_action", String("00000000000000000100c607"))
+    assert(block == ["{cb("block_action")}:00000000000000000100c507"], "{block}")
+}
+
+@test
+fn jukebox_songs_follow_the_registry_and_tears_goes_quiet() {
+    var t = translator(State.Configuration)
+    var w = Writer.new()
+    w.string("minecraft:jukebox_song", 32767)
+    w.varint(3)
+    for name in ["minecraft:far", "minecraft:tears", "minecraft:mall"] {
+        w.string(name, 32767)
+        w.present(false)
+    }
+    let sent = down(mut t, State.Configuration, "registry_data", to_hex(w.into_bytes()))
+    // "tears" in hex is not in what the client gets.
+    assert(sent.len() == 1usize and not sent[0].contains("7465617273"), "{sent}")
+    t.set_state(State.Play)
+    // world_event 1010 (0x3f2): mall (2) is the client's 1; tears is dropped.
+    let mall = down(mut t, State.Play, "world_event", String("000003f200000000000000000000000200"))
+    assert(mall == ["{cb("world_event")}:000003f200000000000000000000000100"], "{mall}")
+    assert(down(mut t, State.Play, "world_event", String("000003f200000000000000000000000100")).len() == 0usize)
+}
+
+@test
+fn sneaking_leaves_the_player_command() {
+    var t = translator(State.Play)
+    // entity_action start_sneaking (0) is dropped; start_sprinting (3) is 1.21.6's 1.
+    assert(up(mut t, "entity_action", String("050000")).len() == 0usize)
+    let sprint = up(mut t, "entity_action", String("050300"))
+    assert(sprint == ["{sb("entity_action")}:050100"], "{sprint}")
+}
+
+@test
+fn the_desert_sound_tag_takes_its_old_name_and_new_blocks_leave_tags() {
+    var t = translator(State.Configuration)
+    // One registry, block, with one tag: sand (37) and dried_ghast (715, which 1.21.5 lacks).
+    var w = Writer.new()
+    w.varint(1)
+    w.string("minecraft:block", 32767)
+    w.varint(1)
+    w.string("minecraft:triggers_ambient_desert_dry_vegetation_block_sounds", 32767)
+    w.varint(2)
+    w.varint(37)
+    w.varint(715)
+    var expected = Writer.new()
+    expected.varint(1)
+    expected.string("minecraft:block", 32767)
+    expected.varint(1)
+    expected.string("minecraft:plays_ambient_desert_block_sounds", 32767)
+    expected.varint(1)
+    expected.varint(37)
+    let sent = down(mut t, State.Configuration, "tags", to_hex(w.into_bytes()))
+    let tags = id_of(770, State.Configuration, Bound.Clientbound, "tags")
+    assert(sent == ["{tags}:{to_hex(expected.into_bytes())}"], "{sent}")
+}

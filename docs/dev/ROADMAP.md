@@ -114,7 +114,7 @@ Next, in this order:
 | s767_768 | 1.21.1 to 1.21.3 | in progress | |
 | s768_769 | 1.21.3 to 1.21.4 | in progress | |
 | s769_770 | 1.21.4 to 1.21.5 | in progress | |
-| s770_771 | 1.21.5 to 1.21.6 | in progress | |
+| s770_771 | 1.21.5 to 1.21.6 | schema-checked: a 1.21.6 capture translates with 42,923 of 42,923 play packets valid in 1.21.5, every item, block state, entity type, attribute and sound naming the same entry or the mapping data's fallback, and configuration equal to a 1.21.5 server's apart from new tags (down only) | not written |
 | s771_772 | 1.21.6 to 1.21.8 | schema-checked: a 1.21.8 capture translates with 38,350 of 38,350 play packets valid in 1.21.6, every item and sound naming the same entry, and configuration equal to a 1.21.6 server's (down only) | not written |
 | s772_773 | 1.21.8 to 1.21.10 | in progress | |
 | s773_774 | 1.21.10 to 1.21.11 | in progress | |

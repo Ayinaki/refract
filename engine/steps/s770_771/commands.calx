@@ -1,0 +1,195 @@
+/// `declare_commands` (vanilla `commands`), going down: a 1.21.6 command tree rewritten so a
+/// 1.21.5 client can parse it.
+///
+/// The node framing is the same in both (minecraft-data `command_node`): a flags byte (type in
+/// bits 0-1: 0 root, 1 literal, 2 argument; 0x04 executable, 0x08 redirect, 0x10 custom
+/// suggestions), the children as VarInts, the redirect target, the name for literal and argument
+/// nodes; then for an argument node the parser, its properties and, with 0x10, the suggestion
+/// identifier. The packet ends with the root node's index. 1.21.6 changed two things:
+///
+/// - **Flag 0x20** (`allows_restricted`, new in 1.21.6) is cleared; 1.21.5 has no such bit.
+/// - **Parser IDs.** 1.21.6 inserted `hex_color` at 17 and `dialog` at 55 in
+///   `command_argument_type` (registry reports), so 1.21.6's 18 to 54 are 1.21.5's 17 to 53 and
+///   its 56 (`uuid`) is 54. Neither new parser has properties. Each becomes `brigadier:string`:
+///   a word where the node has children, the greedy rest of the line where it is a leaf (a
+///   dialog ID has a `:`, which a word can't hold), with the server asked for suggestions
+///   (inferred: the client then accepts any text, and the server still checks it).
+///
+/// Properties are the same on both sides for every other parser (minecraft-data
+/// `command_node` of both versions), so they are copied.
+module steps.s770_771.commands
+
+import step.{Ctx, Handler}
+import steps.s770_771.store.{Store}
+import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
+
+const MAX_NODES: usize = 1048576
+const MAX_CHILDREN: usize = 65536
+
+const SUGGESTS: u8 = 0x10
+const RESTRICTED: u8 = 0x20
+const ASK_SERVER: str = "minecraft:ask_server"
+
+/// 1.21.6's `command_argument_type` registry, in ID order (registry report).
+const PARSERS_771: str = "brigadier:bool brigadier:float brigadier:double brigadier:integer brigadier:long brigadier:string entity game_profile block_pos column_pos vec3 vec2 block_state block_predicate item_stack item_predicate color hex_color component style message nbt_compound_tag nbt_tag nbt_path objective objective_criteria operation particle angle rotation scoreboard_slot score_holder swizzle team item_slot item_slots resource_location function entity_anchor int_range float_range dimension gamemode time resource_or_tag resource_or_tag_key resource resource_key resource_selector template_mirror template_rotation heightmap loot_table loot_predicate loot_modifier dialog uuid"
+
+const HEX_COLOR: i32 = 17
+const DIALOG: i32 = 55
+const UUID: i32 = 56
+const STRING_770: i32 = 5
+
+// 1.21.6 parser `id` in 1.21.5, or -1 for the two that become strings.
+fn parser(id: i32) -> i32 ! Error {
+    if id < 0 or id > UUID {
+        fail "command argument type {id} doesn't exist in protocol 771"
+    }
+    if id == HEX_COLOR or id == DIALOG {
+        return -1
+    }
+    if id < HEX_COLOR {
+        return id
+    }
+    return if id < DIALOG { id - 1 } else { id - 2 }
+}
+
+// Copies the properties of parser `name`, the same in both versions (minecraft-data).
+fn properties(name: String, r: mut Reader, w: mut Writer) ! Error {
+    if name == "brigadier:float" or name == "brigadier:integer" {
+        try bounds(4usize, mut r, mut w)
+    } else if name == "brigadier:double" or name == "brigadier:long" {
+        try bounds(8usize, mut r, mut w)
+    } else if name == "brigadier:string" {
+        w.varint(try r.varint())
+    } else if name == "entity" or name == "score_holder" {
+        try r.copy_to(mut w, 1usize)
+    } else if name == "time" {
+        try r.copy_to(mut w, 4usize)
+    } else if name == "resource_or_tag" or name == "resource_or_tag_key" or name == "resource" or name == "resource_key" or name == "resource_selector" {
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+    }
+}
+
+// Brigadier's number bounds: a flags byte (0x01 min, 0x02 max), then the bounds present.
+fn bounds(size: usize, r: mut Reader, w: mut Writer) ! Error {
+    let flags = try r.u8()
+    w.u8(flags)
+    if (flags & 1) != 0 {
+        try r.copy_to(mut w, size)
+    }
+    if (flags & 2) != 0 {
+        try r.copy_to(mut w, size)
+    }
+}
+
+/// Copies a 1.21.6 command tree to 1.21.5's form.
+pub fn tree(names: List<String>, r: mut Reader, w: mut Writer) ! Error {
+    let n = try r.count(MAX_NODES)
+    w.varint(i32.wrap(n))
+    for _ in 0usize..n {
+        try node(names, mut r, mut w)
+    }
+    w.varint(try r.varint())
+}
+
+fn node(names: List<String>, r: mut Reader, w: mut Writer) ! Error {
+    var flags = (try r.u8()) & ~RESTRICTED
+    var body = Writer.new()
+    let children = try r.count(MAX_CHILDREN)
+    body.varint(i32.wrap(children))
+    for _ in 0usize..children {
+        body.varint(try r.varint())
+    }
+    if (flags & 0x08) != 0 {
+        body.varint(try r.varint())
+    }
+    let kind = flags & 0x03
+    if kind == 1 or kind == 2 {
+        body.string(try r.string(MAX_STRING), MAX_STRING)
+    }
+    if kind == 2 {
+        let id = try r.varint()
+        let to = try parser(id)
+        if to < 0 {
+            body.varint(STRING_770)
+            body.varint(if children == 0usize { 2 } else { 0 })
+            if (flags & SUGGESTS) != 0 {
+                body.string(try r.string(MAX_STRING), MAX_STRING)
+            } else {
+                flags = flags | SUGGESTS
+                body.string(ASK_SERVER, MAX_STRING)
+            }
+        } else {
+            body.varint(to)
+            try properties(names[usize.wrap(id)].copy(), mut r, mut body)
+            if (flags & SUGGESTS) != 0 {
+                body.string(try r.string(MAX_STRING), MAX_STRING)
+            }
+        }
+    }
+    w.u8(flags)
+    w.raw(body.into_bytes())
+}
+
+/// `declare_commands` in play.
+pub struct Commands {}
+
+impl Handler<Store> for Commands {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try tree(PARSERS_771.split(" "), mut ctx.r, mut ctx.w)
+    }
+}
+
+fn run(hex: String) -> String ! Error {
+    var r = Reader.new(from_hex(hex.replace(" ", "")))
+    var w = Writer.new()
+    try tree(PARSERS_771.split(" "), mut r, mut w)
+    if r.left() != 0usize {
+        fail "{r.left()} bytes left"
+    }
+    return to_hex(w.into_bytes())
+}
+
+// One node of `flags` with `children` children (index 0), named "a", then `rest`; root index 0.
+fn arg(flags: str, children: str, rest: String) -> String {
+    let all = "01 {flags} {children} 0161 {rest} 00"
+    return all.replace(" ", "")
+}
+
+fn text(s: str) -> String {
+    var w = Writer.new()
+    w.string(String(s), MAX_STRING)
+    return to_hex(w.into_bytes())
+}
+
+@test
+fn the_parser_list_is_1_21_6s() {
+    let names = PARSERS_771.split(" ")
+    assert(names.len() == 57usize)
+    assert(names[17usize] == "hex_color" and names[55usize] == "dialog" and names[56usize] == "uuid")
+}
+
+@test
+fn parsers_after_the_new_ones_move_down() ! Error {
+    // integer (3) with min 1 max 10 stays; component (18) is 17; uuid (56) is 54.
+    assert((try run(arg("02", "00", String("03 03 00000001 0000000a")))) == arg("02", "00", String("03 03 00000001 0000000a")))
+    assert((try run(arg("02", "00", String("12")))) == arg("02", "00", String("11")))
+    assert((try run(arg("02", "00", String("38")))) == arg("02", "00", String("36")))
+    // resource (46 → 45) keeps its registry.
+    assert((try run(arg("02", "00", String("2e 0161")))) == arg("02", "00", String("2d 0161")))
+}
+
+@test
+fn hex_color_and_dialog_become_strings_the_server_checks() ! Error {
+    let ask = text(ASK_SERVER)
+    // dialog (55) as a leaf: greedy, asking the server.
+    assert((try run(arg("02", "00", String("37")))) == arg("12", "00", "05 02 {ask}"))
+    // hex_color (17) with a child and its own suggestions: a word, keeping them.
+    let sounds = text("minecraft:available_sounds")
+    assert((try run(arg("12", "0100", "11 {sounds}"))) == arg("12", "0100", "05 00 {sounds}"))
+}
+
+@test
+fn the_restricted_flag_is_cleared() ! Error {
+    // A literal (1) with 0x20 set.
+    assert((try run(String("01 21 00 0161 00"))) == "010100016100")
+}

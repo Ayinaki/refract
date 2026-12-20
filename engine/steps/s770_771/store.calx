@@ -1,0 +1,115 @@
+/// What step s770_771 remembers for one connection.
+module steps.s770_771.store
+
+import types.ids.{Ids, by_name}
+import types.item.{Items}
+
+/// Entity type IDs of 1.21.6 (registry report).
+pub const FALLING_BLOCK: i32 = 49
+pub const HAPPY_GHAST: i32 = 56
+pub const GLOW_ITEM_FRAME: i32 = 58
+pub const ITEM_FRAME: i32 = 71
+pub const PAINTING: i32 = 89
+
+/// The `attribute` registries of 1.21.5 and 1.21.6 (registry reports). 1.21.6 inserted
+/// `camera_distance` at 8 and appended the two waypoint ranges.
+const ATTRIBUTES_770: str = "armor armor_toughness attack_damage attack_knockback attack_speed block_break_speed block_interaction_range burning_time explosion_knockback_resistance entity_interaction_range fall_damage_multiplier flying_speed follow_range gravity jump_strength knockback_resistance luck max_absorption max_health mining_efficiency movement_efficiency movement_speed oxygen_bonus safe_fall_distance scale sneaking_speed spawn_reinforcements step_height submerged_mining_speed sweeping_damage_ratio tempt_range water_movement_efficiency"
+const ATTRIBUTES_771: str = "armor armor_toughness attack_damage attack_knockback attack_speed block_break_speed block_interaction_range burning_time camera_distance explosion_knockback_resistance entity_interaction_range fall_damage_multiplier flying_speed follow_range gravity jump_strength knockback_resistance luck max_absorption max_health mining_efficiency movement_efficiency movement_speed oxygen_bonus safe_fall_distance scale sneaking_speed spawn_reinforcements step_height submerged_mining_speed sweeping_damage_ratio tempt_range water_movement_efficiency waypoint_transmit_range waypoint_receive_range"
+
+/// `custom_stat` 17, `happy_ghast_one_cm`, which 1.21.6 inserted (registry reports).
+const HAPPY_GHAST_ONE_CM: i32 = 17
+
+pub struct Store {
+    /// Item stacks, particles, block states and the rest from 1.21.6 to 1.21.5, with the jukebox
+    /// song map once the server has sent that registry.
+    pub down: Items
+    /// Item stacks from 1.21.5 to 1.21.6, for the creative and container packets.
+    pub up: Items
+    /// Entity ID → entity type (1.21.6's), from `spawn_entity`.
+    pub entities: Map<i32, i32>
+}
+
+fn names(list: str) -> List<String> {
+    return list.split(" ")
+}
+
+/// A `custom` statistic's ID in 1.21.5, or none for the one 1.21.6 added.
+pub fn custom_stat(id: i32) -> i32? {
+    if id == HAPPY_GHAST_ONE_CM {
+        return none
+    }
+    return some(if id > HAPPY_GHAST_ONE_CM { id - 1 } else { id })
+}
+
+pub fn new_store() -> Store {
+    // The mapping data is generated and checked by its own tests, so a missing table is a
+    // build fault.
+    var down_ids = Ids.between(771, 770)!
+    down_ids.attributes = some(by_name(names(ATTRIBUTES_771), names(ATTRIBUTES_770)))
+    var up_ids = Ids.between(770, 771)!
+    up_ids.attributes = some(by_name(names(ATTRIBUTES_770), names(ATTRIBUTES_771)))
+    return Store { down: Items.new(down_ids)!, up: Items.new(up_ids)!, entities: Map<i32, i32>() }
+}
+
+impl Store {
+    /// Where metadata index `index` of entity `entity` goes in 1.21.5, or -1 to leave it out.
+    ///
+    /// 1.21.6 gave item frames and paintings their direction as entry 8, before their own
+    /// entries (minecraft-data `entities.json` of both versions); the 1.21.6 server still sends
+    /// the direction in `spawn_entity` too (1.21.6 jar, `ItemFrame` and `Painting`
+    /// `getAddEntityPacket`), which is where 1.21.5 takes it from. A happy ghast is a cow for
+    /// the client (mapping data); the entries both have, up to `baby` (16), stay, and the happy
+    /// ghast's own (17 leash holder, 18 stays still) go, since the cow has its variant at 17.
+    pub fn metadata_index(self, entity: i32, index: u8) -> i32 {
+        let i = i32(index)
+        let kind = self.entities.get(entity) ?? -1
+        if kind == ITEM_FRAME or kind == GLOW_ITEM_FRAME or kind == PAINTING {
+            return if i < 8 { i } else if i == 8 { -1 } else { i - 1 }
+        }
+        if kind == HAPPY_GHAST and i >= 17 {
+            return -1
+        }
+        return i
+    }
+
+    /// Whether 1.21.6 item `id` is one 1.21.5 has: going down and back up gives it again.
+    pub fn old_item(self, id: i32) -> bool ! Error {
+        return (try self.up.ids.item(try self.down.ids.item(id))) == id
+    }
+
+    pub fn old_block(self, id: i32) -> bool ! Error {
+        return (try self.up.ids.block(try self.down.ids.block(id))) == id
+    }
+
+    pub fn old_entity(self, id: i32) -> bool ! Error {
+        return (try self.up.ids.entity(try self.down.ids.entity(id))) == id
+    }
+}
+
+@test
+fn frames_and_paintings_lose_their_direction_entry() {
+    var s = new_store()
+    s.entities.insert(1, ITEM_FRAME)
+    s.entities.insert(2, PAINTING)
+    s.entities.insert(3, HAPPY_GHAST)
+    // Item frame: 8 direction goes, 9 item → 8, 10 rotation → 9.
+    assert(s.metadata_index(1, 7) == 7 and s.metadata_index(1, 8) == -1 and s.metadata_index(1, 9) == 8 and s.metadata_index(1, 10) == 9)
+    // Painting: 9 variant → 8.
+    assert(s.metadata_index(2, 9) == 8)
+    // Happy ghast: baby stays, leash holder and stays still go.
+    assert(s.metadata_index(3, 16) == 16 and s.metadata_index(3, 17) == -1 and s.metadata_index(3, 18) == -1)
+    assert(s.metadata_index(99, 9) == 9)
+}
+
+@test
+fn attributes_and_statistics_go_by_name() ! Error {
+    let s = new_store()
+    // camera_distance (8) has no 1.21.5 form; explosion_knockback_resistance moves 9 → 8; the
+    // waypoint ranges (33, 34) go.
+    assert((try s.down.ids.attribute(8)) == none and (try s.down.ids.attribute(9)) == some(8))
+    assert((try s.down.ids.attribute(33)) == none and (try s.down.ids.attribute(7)) == some(7))
+    assert((try s.up.ids.attribute(8)) == some(9))
+    assert(custom_stat(17) == none and custom_stat(18) == some(17) and custom_stat(16) == some(16))
+    // happy_ghast (56) is new; cow (28) is old.
+    assert(not (try s.old_entity(56)) and (try s.old_entity(28)))
+}

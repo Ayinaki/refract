@@ -1,0 +1,74 @@
+/// Serverbound play handlers of step s770_771, going down: a 1.21.5 (770) client's packets
+/// rewritten for a 1.21.6 (771) server. Names are minecraft-data's.
+module steps.s770_771.serverbound
+
+import step.{Ctx, Handler}
+import steps.s770_771.store.{Store}
+import wire.{Writer}
+
+const MAX_LIST: usize = 65536
+
+/// `entity_action` (vanilla `player_command`) actions 0 and 1, sneaking starting and stopping,
+/// which 1.21.6 removed; the rest moved down two (minecraft-data `entity_action` of both
+/// versions). 1.21.6 takes sneaking from `player_input`'s shift flag alone, and 1.21.5 already
+/// sends that flag (it has had `player_input` since 1.21.2), so the two actions can go.
+const STOP_SNEAKING: i32 = 1
+
+/// `entity_action`: the action renumbered; sneaking is left out.
+pub struct PlayerCommand {}
+
+impl Handler<Store> for PlayerCommand {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let entity = try ctx.r.varint()
+        let action = try ctx.r.varint()
+        if action <= STOP_SNEAKING {
+            return
+        }
+        var out = Writer.new()
+        out.varint(entity)
+        out.varint(action - 2)
+        ctx.r.copy_rest_to(mut out)
+        ctx.to_server("entity_action", out)
+    }
+}
+
+/// `set_creative_slot` (vanilla `set_creative_mode_slot`): the stack's item, and the painting
+/// variant or jukebox song in its components.
+pub struct SetCreativeModeSlot {}
+
+impl Handler<Store> for SetCreativeModeSlot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        try ctx.store.up.untrusted_slot(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `window_click` (vanilla `container_click`): the hashed stacks' items. The component hashes
+/// are taken over each value's persistent form, which names registry entries rather than
+/// numbering them, so they stay.
+pub struct ContainerClick {}
+
+impl Handler<Store> for ContainerClick {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.varint(try ctx.r.varint())
+        // Slot, button.
+        try ctx.r.copy_to(mut ctx.w, 3usize)
+        ctx.w.varint(try ctx.r.varint())
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try ctx.r.copy_to(mut ctx.w, 2usize)
+            let has = try ctx.r.present()
+            ctx.w.present(has)
+            if has {
+                try ctx.store.up.hashed(mut ctx.r, mut ctx.w)
+            }
+        }
+        let carried = try ctx.r.present()
+        ctx.w.present(carried)
+        if carried {
+            try ctx.store.up.hashed(mut ctx.r, mut ctx.w)
+        }
+    }
+}

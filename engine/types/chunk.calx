@@ -1,7 +1,10 @@
 /// Chunk sections as 1.21.11 (protocol 774), 26.1 (protocol 775), 26.2 (protocol 776) and 26.3
 /// (protocol 777) send them in the data of `level_chunk_with_light` (minecraft-data
 /// `map_chunk.chunkData`), going down from 775 to 774, 776 to 775 and 777 to 776. 26.2 and 26.3
-/// write a section as 26.1 does (`LevelChunkSection.write`, 26.2 and 26.3 jars).
+/// write a section as 26.1 does (`LevelChunkSection.write`, 26.2 and 26.3 jars). 1.21.6
+/// (protocol 771) down to 1.21.5 (770) is handled too: both write a section as 1.21.11 does,
+/// without the fluid count (`LevelChunkSection.write`, 1.21.6 jar; the packed longs have had no
+/// length in front since 1.21.5).
 ///
 /// A section (`LevelChunkSection.write`, both jars) is:
 ///
@@ -48,10 +51,13 @@ pub fn sections(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
 /// state past its end is not flagged): each as `section * 4096 + index`, the index in the
 /// section's order (`(y * 16 + z) * 16 + x`), sections counted from the bottom.
 pub fn sections_marking(ids: Ids, r: mut Reader, w: mut Writer, marked: List<bool>) -> List<i32> ! Error {
-    let fluids = if (ids.from == 776 and ids.to == 775) or (ids.from == 777 and ids.to == 776) {
-        true
+    // Whether the source has a fluid count, and whether the destination keeps it.
+    let (fluids_in, fluids) = if (ids.from == 776 and ids.to == 775) or (ids.from == 777 and ids.to == 776) {
+        (true, true)
     } else if ids.from == 775 and ids.to == 774 {
-        false
+        (true, false)
+    } else if ids.from == 771 and ids.to == 770 {
+        (false, false)
     } else {
         // Going up needs the fluid count of each section, which means knowing which block
         // states hold a fluid.
@@ -65,7 +71,7 @@ pub fn sections_marking(ids: Ids, r: mut Reader, w: mut Writer, marked: List<boo
             // New blocks that fall back to blocks without a fluid leave this count a little high;
             // the client only uses it to skip sections without fluids.
             try r.copy_to(mut w, 2usize)
-        } else {
+        } else if fluids_in {
             _ = try r.i16()
         }
         try states(ids, mut r, mut w, marked, section, mut found)
@@ -323,4 +329,35 @@ fn going_up_is_refused() {
         ok => panic("sections went up"),
         err(e) => assert("{e}".contains("not handled yet"), "{e}"),
     }
+}
+
+@test
+fn sections_of_1_21_6_get_their_states_mapped() ! Error {
+    let ids = try Ids.between(771, 770)
+    // One section: 4096 blocks, one state: 1.21.6's first dried_ghast state, which falls back to
+    // a hay_block state; biomes a single value 0.
+    let dried = try first_dried_ghast(ids)
+    var w = Writer.new()
+    w.i16(4096)
+    w.u8(0)
+    w.varint(dried)
+    w.u8(0)
+    w.varint(0)
+    var r = Reader.new(w.into_bytes())
+    var out = Writer.new()
+    try sections(ids, mut r, mut out)
+    var back = Reader.new(out.into_bytes())
+    assert(back.i16()! == 4096 and back.u8()! == 0u8)
+    assert(back.varint()! == (try ids.state(dried)) and back.left() == 2usize)
+}
+
+// The first 1.21.6 state whose ID changes going down: the first state of `dried_ghast`, the
+// block 1.21.6 inserted.
+fn first_dried_ghast(ids: Ids) -> i32 ! Error {
+    for id in 0..30000 {
+        if (try ids.state(id)) != id {
+            return id
+        }
+    }
+    fail "no state moves"
 }

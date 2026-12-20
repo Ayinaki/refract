@@ -1,0 +1,172 @@
+/// Handlers of step s770_771 for synchronized registries and tags, going down.
+module steps.s770_771.registries
+
+import nbt.tag.{Form, read, write}
+import std.nbt.{Tag}
+import step.{Ctx, Handler}
+import steps.s770_771.store.{Store}
+import types.ids.{by_name}
+import wire.{MAX_STRING, Reader, Writer}
+
+const MAX_LIST: usize = 1048576
+
+/// The synchronized registry 1.21.6 added. A 1.21.5 client gets neither its entries nor its tags.
+const DIALOG: str = "minecraft:dialog"
+
+/// The jukebox song 1.21.6 added (both captures: the 1.21.6 server's `registry_data` has `tears`
+/// at 17 of 20 songs, the 1.21.5 server's the other 19 in the same order). Songs after it have
+/// IDs one higher than a 1.21.5 client gives them.
+const NEW_SONG: str = "minecraft:tears"
+
+/// `registry_data`: `dialog` is dropped, `tears` leaves `jukebox_song`, and the dimension types
+/// lose `cloud_height`, new in 1.21.6 (both captures: the only difference in those entries).
+pub struct RegistryData {}
+
+impl Handler<Store> for RegistryData {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let registry = try ctx.r.string(MAX_STRING)
+        if registry == DIALOG {
+            return
+        }
+        let songs = registry == "minecraft:jukebox_song"
+        let dimensions = registry == "minecraft:dimension_type"
+        if not songs and not dimensions {
+            ctx.pass()
+            return
+        }
+        let n = try ctx.r.count(MAX_LIST)
+        var body = Writer.new()
+        var count = 0
+        var names = List<String>()
+        var kept = List<String>()
+        for _ in 0usize..n {
+            let name = try ctx.r.string(MAX_STRING)
+            let has = try ctx.r.present()
+            var data: Tag? = none
+            if has {
+                data = try read(mut ctx.r, Form.Nameless)
+            }
+            names.push(name.copy())
+            if songs and name == NEW_SONG {
+                continue
+            }
+            kept.push(name.copy())
+            body.string(name, MAX_STRING)
+            body.present(has)
+            if has {
+                if dimensions {
+                    without_cloud_height(mut data)
+                }
+                write(mut body, Form.Nameless, data)
+            }
+            count += 1
+        }
+        if songs {
+            ctx.store.down.ids.songs = some(by_name(names.copy(), kept.copy()))
+            ctx.store.up.ids.songs = some(by_name(kept, names))
+        }
+        var out = Writer.new()
+        out.string(registry, MAX_STRING)
+        out.varint(count)
+        out.raw(body.into_bytes())
+        ctx.to_client("registry_data", out)
+    }
+}
+
+fn without_cloud_height(tag: mut Tag?) {
+    let whole = tag.take() else return
+    match whole {
+        Tag.Compound(m) => {
+            var top = m
+            _ = top.remove("cloud_height")
+            tag = some(Tag.Compound(top))
+        },
+        other => tag = some(other),
+    }
+}
+
+/// `tags` (configuration and play, vanilla `update_tags`): item, block, entity type and jukebox
+/// song IDs mapped, and the entries 1.21.5 lacks left out (rather than doubling their
+/// fallbacks); the `dialog` tags dropped.
+pub struct UpdateTags {}
+
+impl Handler<Store> for UpdateTags {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(MAX_LIST)
+        var body = Writer.new()
+        var registries = 0
+        for _ in 0usize..n {
+            let registry = try ctx.r.string(MAX_STRING)
+            var one = Writer.new()
+            try tags_of(ctx.store, registry.copy(), mut ctx.r, mut one)
+            if registry != DIALOG {
+                body.string(registry, MAX_STRING)
+                body.raw(one.into_bytes())
+                registries += 1
+            }
+        }
+        ctx.w.varint(registries)
+        ctx.w.raw(body.into_bytes())
+    }
+}
+
+/// The block tag 1.21.5's client plays desert ambience by, and the tag of 1.21.6 with the same
+/// blocks: 1.21.6 split it into one for dry vegetation (sand, red sand and the terracottas, the
+/// blocks 1.21.5's tag lists; 1.21.5 and 1.21.6 captures) and one for sand alone.
+const DESERT_SOUNDS_770: str = "minecraft:plays_ambient_desert_block_sounds"
+const DESERT_SOUNDS_771: str = "minecraft:triggers_ambient_desert_dry_vegetation_block_sounds"
+
+fn tags_of(s: Store, registry: String, r: mut Reader, w: mut Writer) ! Error {
+    let tags = try r.count(MAX_LIST)
+    w.varint(i32.wrap(tags))
+    for _ in 0usize..tags {
+        // Tags 1.21.5 doesn't know stay: the client keeps whatever tags it is sent, and none of
+        // its code asks for them (inferred from the client building its tags from the packet).
+        let name = try r.string(MAX_STRING)
+        if registry == "minecraft:block" and name == DESERT_SOUNDS_771 {
+            w.string(DESERT_SOUNDS_770, MAX_STRING)
+        } else {
+            w.string(name, MAX_STRING)
+        }
+        let ids = try r.count(MAX_LIST)
+        var kept = Writer.new()
+        var count = 0
+        for _ in 0usize..ids {
+            let id = try r.varint()
+            if let v = try in_tag(s, registry.copy(), id) {
+                kept.varint(v)
+                count += 1
+            }
+        }
+        w.varint(count)
+        w.raw(kept.into_bytes())
+    }
+}
+
+// Tag entry `id` of `registry` for the client, or none if the client lacks the entry.
+fn in_tag(s: Store, registry: String, id: i32) -> i32? ! Error {
+    if registry == "minecraft:item" {
+        return if try s.old_item(id) { some(try s.down.ids.item(id)) } else { none }
+    }
+    if registry == "minecraft:block" {
+        return if try s.old_block(id) { some(try s.down.ids.block(id)) } else { none }
+    }
+    if registry == "minecraft:entity_type" {
+        return if try s.old_entity(id) { some(try s.down.ids.entity(id)) } else { none }
+    }
+    if registry == "minecraft:jukebox_song" {
+        return try s.down.ids.song(id)
+    }
+    return some(id)
+}
+
+@test
+fn cloud_height_leaves_a_dimension_type() {
+    var m = LinkedMap<String, Tag>()
+    m.insert(String("cloud_height"), Tag.Int(192))
+    m.insert(String("height"), Tag.Int(384))
+    var tag: Tag? = some(Tag.Compound(m))
+    without_cloud_height(mut tag)
+    let text = "{tag}"
+    assert(text.contains("height") and not text.contains("cloud_height"), text)
+}
