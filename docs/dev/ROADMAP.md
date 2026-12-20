@@ -44,9 +44,8 @@ breaks. Then review, performance work and the first release.
 At most four tasks run at a time. When one finishes, its result is checked and the next task in
 this list starts. A task waits if what it depends on has not merged.
 
-Running now: a 1.21.11 bot and a 26.1 bot against Calcite 26.4.1 through the proxy (the first
-end-to-end runs), steps `s772_773` and `s773_774`, steps `s769_770` to `s771_772`, and the step
-notes for 1.16.5 to 1.18.2.
+Running now: steps `s772_773` and `s773_774`, steps `s769_770` and `s770_771`, steps `s767_768`
+and `s768_769`, and the step notes for 1.15.2 to 1.16.5.
 
 Next, in this order:
 
@@ -57,7 +56,8 @@ Next, in this order:
 2. The up direction of `s777_778`, and the open points the 26.x steps list under "Not handled
    yet" in their notes (`docs/dev/requests/steps-s775_777.md`, `steps-s777_778.md`,
    `plugin-s778-779.md`).
-3. Steps `s763_764` to `s768_769`, then the steps of each older era as its notes merge.
+3. Steps `s763_764` to `s766_767`, then the steps of each older era as its notes merge.
+   `s763_764` is where the configuration state begins; older clients have none.
 4. Step notes for the older eras, newest first. The harness already shows open work in
    `s047_107` (16 of 69 recorded packets fail), `s340_393` (9 of 80) and `s754_755` (7 of 86).
 5. Proxy logins for 47 to 763 (`proxy/README.md` lists what each era needs), and an online-mode
@@ -111,8 +111,8 @@ Next, in this order:
 | s764_765 | 1.20.2 to 1.20.4 | | |
 | s765_766 | 1.20.4 to 1.20.6 | | |
 | s766_767 | 1.20.6 to 1.21 | | |
-| s767_768 | 1.21.1 to 1.21.3 | | |
-| s768_769 | 1.21.3 to 1.21.4 | | |
+| s767_768 | 1.21.1 to 1.21.3 | in progress | |
+| s768_769 | 1.21.3 to 1.21.4 | in progress | |
 | s769_770 | 1.21.4 to 1.21.5 | in progress | |
 | s770_771 | 1.21.5 to 1.21.6 | in progress | |
 | s771_772 | 1.21.6 to 1.21.8 | schema-checked: a 1.21.8 capture translates with 38,350 of 38,350 play packets valid in 1.21.6, every item and sound naming the same entry, and configuration equal to a 1.21.6 server's (down only) | not written |
