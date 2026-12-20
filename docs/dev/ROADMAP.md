@@ -134,18 +134,24 @@ flat world, peaceful); configuration with the core pack; spawn; the chunks aroun
 and the block under the bot known; a walk of 3 blocks east that the server keeps; a chat message
 that comes back; a grass block broken and a dirt block placed from a creative slot, each seen as
 a block update; a window click moving the dirt from the hotbar into the inventory and staying
-there; 20 s idle with a keep-alive answered; leaving, which Calcite logs as `lost connection:
+there; a cow, a sheep, an armor stand and a dropped stack of 3 diamonds summoned from Calcite's
+console, each seen as an entity of its type and the item as 3 diamond; a chest set from the
+console with 5 emeralds in it, opened as a 27-slot window showing them, and closed; rain and the
+time set from the console, both seen; a sprint of 40 blocks north into new chunks, with the
+server moving the view and the ground under the bot loaded at the end; 20 s idle with a
+keep-alive answered; leaving, which Calcite logs as `lost connection:
 Disconnected`. Throughout: no packet the bot fails to parse, no engine problem in the proxy's log,
-and every packet between the proxy and Calcite parsing as 26.4.1's, both ways (about 560
-serverbound and 400 to 700 clientbound per run).
+and every packet between the proxy and Calcite parsing as 26.4.1's, both ways (about 940
+serverbound and 1,100 to 1,550 clientbound per run, of about 46 clientbound and 18 serverbound play
+packet types).
 
 | Client | Protocol | Chain | Status | Client library |
 |---|---|---|---|---|
 | 26.1 (26.1.2) | 775 | `s775_776` to `s778_779` | verified end to end: the whole session above | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
 | 1.21.11 | 774 | `s774_775` to `s778_779` | verified end to end: the whole session above | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
 
-Not covered by the session, so not verified for any client: entities other than the player,
-mobs, combat, containers other than the player's inventory, walking into new chunks, dimension
-changes, respawn, weather, signs, books, boss bars, scoreboards, online mode and everything a
+Not covered by the session, so not verified for any client: mobs that fight, combat, damage and
+death, other container types (furnaces, crafting, villagers), dimension changes, respawn, signs,
+books, boss bars, scoreboards, the tab list's changes, other players, online mode and everything a
 person sees but mineflayer doesn't check (rendering, sounds, particles). The session runs on
 Windows only; CI doesn't run it.

@@ -12,7 +12,10 @@ const { Vec3 } = require('vec3')
 // The protodef minecraft-protocol itself loads, so the patch below reaches its parsers.
 const protodef = createRequire(require.resolve('minecraft-protocol'))('protodef')
 
-export const STAGES = ['login', 'spawn', 'chunks', 'move', 'chat', 'blocks', 'inventory', 'stay', 'leave']
+export const STAGES = ['login', 'spawn', 'chunks', 'move', 'chat', 'blocks', 'inventory', 'entities', 'container', 'weather', 'explore', 'stay', 'leave']
+
+// Stages that have the server run commands, through `console`: left out without one.
+export const CONSOLE_STAGES = ['entities', 'container', 'weather']
 
 // Servers send a keep-alive every 15 s (vanilla and Calcite), so a stay this long or longer must
 // see one answered.
@@ -115,10 +118,12 @@ const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms))
 /**
  * Runs the scenario. Options: `host`, `port`, `version` (protocol or game version), `username`,
  * `timeoutMs` per stage (default 20000), `stages` (default all), `stayMs` (how long the `stay`
- * stage idles, default 20000), `log` (a function), `trace` (a file for one line per packet).
- * Never throws: returns the report.
+ * stage idles, default 20000), `log` (a function), `trace` (a file for one line per packet),
+ * `console` (a function that runs a command on the server's console; without it the stages in
+ * CONSOLE_STAGES are left out). Never throws: returns the report.
  */
-export async function runBot ({ host = '127.0.0.1', port, version, username = 'RefractBot', timeoutMs = 20000, stages = STAGES, stayMs = 20000, log = () => {}, trace = null }) {
+export async function runBot ({ host = '127.0.0.1', port, version, username = 'RefractBot', timeoutMs = 20000, stages = STAGES, stayMs = 20000, log = () => {}, trace = null, console: serverConsole = null }) {
+  if (!serverConsole) stages = stages.filter(s => !CONSOLE_STAGES.includes(s))
   patchParser()
   parseProblems.length = 0
   const protocol = toProtocol(version)
@@ -266,6 +271,92 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
     return { from, to, item: now.name }
   })
 
+  await stage('entities', async () => {
+    // Mobs, an armor stand and a dropped item summoned around the bot: each must reach it as an
+    // entity of its own type, the item with its stack and the sheep with its colour.
+    const p = bot.entity.position.floored()
+    const want = [
+      ['cow', `summon minecraft:cow ${p.x + 4} ${p.y} ${p.z + 4}`],
+      ['sheep', `summon minecraft:sheep ${p.x - 4} ${p.y} ${p.z + 4} {Color:14b,NoAI:1b}`],
+      ['armor_stand', `summon minecraft:armor_stand ${p.x + 4} ${p.y} ${p.z - 4} {CustomName:"refract",CustomNameVisible:1b}`],
+      ['item', `summon minecraft:item ${p.x - 5} ${p.y + 1} ${p.z - 5} {Item:{id:"minecraft:diamond",count:3},PickupDelay:32767s}`]
+    ]
+    const near = (name) => Object.values(bot.entities).find(e => e !== bot.entity && e.name === name && e.position.distanceTo(bot.entity.position) < 12)
+    for (const [, command] of want) serverConsole(command)
+    const deadline = Date.now() + timeoutMs - 2000
+    while (want.some(([name]) => !near(name)) && Date.now() < deadline) await orDead(sleep(100))
+    const missing = want.filter(([name]) => !near(name)).map(([name]) => name)
+    if (missing.length) throw new Error(`not seen: ${missing.join(', ')}; seen: ${[...new Set(Object.values(bot.entities).map(e => e.name))].join(', ')}`)
+    // The item's metadata can come after its spawn.
+    let dropped = null
+    while (Date.now() < deadline) {
+      dropped = near('item').getDroppedItem?.()
+      if (dropped) break
+      await orDead(sleep(100))
+    }
+    if (!dropped || dropped.name !== 'diamond' || dropped.count !== 3) throw new Error(`the dropped item shows as ${dropped ? `${dropped.count} ${dropped.name}` : 'nothing'}, not 3 diamond`)
+    return { seen: want.map(([name]) => ({ name, id: near(name).id, at: near(name).position.floored().toString() })), item: `${dropped.count} ${dropped.name}` }
+  })
+  await stage('container', async () => {
+    // A chest with a stack in it, opened and closed.
+    const p = bot.entity.position.floored().offset(0, 0, -2)
+    serverConsole(`setblock ${p.x} ${p.y} ${p.z} minecraft:chest[facing=south]{Items:[{Slot:0b,id:"minecraft:emerald",count:5}]}`)
+    await orDead(once(bot, `blockUpdate:${p}`, timeoutMs, 'the chest appearing', (_old, now) => now && now.name === 'chest'))
+    const chest = await orDead(bot.openContainer(bot.blockAt(p)))
+    try {
+      const slot = chest.slots[0]
+      const size = chest.inventoryStart
+      if (size !== 27) throw new Error(`the chest window has ${size} slots of its own, not 27`)
+      if (!slot || slot.name !== 'emerald' || slot.count !== 5) throw new Error(`slot 0 holds ${slot ? `${slot.count} ${slot.name}` : 'nothing'}, not 5 emerald`)
+      return { at: p.toString(), window: chest.type, slots: size, slot0: `${slot.count} ${slot.name}` }
+    } finally {
+      chest.close()
+      // Out of the way of the walk north in `explore`.
+      serverConsole(`setblock ${p.x} ${p.y} ${p.z} minecraft:air`)
+    }
+  })
+  await stage('weather', async () => {
+    // Rain and a new time of day, from the console.
+    const rain = bot.isRaining ? Promise.resolve() : once(bot, 'rain', timeoutMs, 'rain', () => bot.isRaining)
+    serverConsole('weather rain')
+    await orDead(rain)
+    const before = bot.time.timeOfDay
+    serverConsole('time set 13000')
+    const deadline = Date.now() + timeoutMs - 2000
+    while (!(bot.time.timeOfDay >= 13000 && bot.time.timeOfDay < 13100) && Date.now() < deadline) await orDead(sleep(100))
+    if (!(bot.time.timeOfDay >= 13000 && bot.time.timeOfDay < 13100)) throw new Error(`the time of day is ${bot.time.timeOfDay}, not about 13000 (it was ${before})`)
+    serverConsole('weather clear')
+    return { raining: true, timeOfDay: bot.time.timeOfDay }
+  })
+  await stage('explore', async () => {
+    // A sprint far enough north to leave the chunks the bot joined in: the server must move its
+    // view and send the new chunks, and the ground must be there under it at the end.
+    const start = bot.entity.position.clone()
+    const startChunk = [Math.floor(start.x / 16), Math.floor(start.z / 16)]
+    let views = 0
+    const onView = () => { views++ }
+    client.on('update_view_position', onView)
+    try {
+      await bot.look(0, 0, true) // face -z (north)
+      bot.setControlState('forward', true)
+      bot.setControlState('sprint', true)
+      const deadline = Date.now() + timeoutMs - 4000
+      while (start.z - bot.entity.position.z < 40 && Date.now() < deadline) await orDead(sleep(50))
+    } finally {
+      bot.clearControlStates()
+      client.off('update_view_position', onView)
+    }
+    await orDead(sleep(1000))
+    const end = bot.entity.position
+    const endChunk = [Math.floor(end.x / 16), Math.floor(end.z / 16)]
+    const went = start.z - end.z
+    if (went < 32) throw new Error(`went ${went.toFixed(1)} blocks north, not 32`)
+    if (views === 0) throw new Error('the server never moved the view')
+    await orDead(bot.waitForChunksToLoad())
+    const below = bot.blockAt(end.offset(0, -1, 0))
+    if (!below || below.name === 'air') throw new Error(`the block under the bot at ${end.floored()} is ${below ? below.name : 'not loaded'}`)
+    return { went: Number(went.toFixed(1)), from: startChunk, to: endChunk, viewMoves: views, columns: bot.world.getColumns().length, blockBelow: below.name }
+  })
   await stage('stay', async () => {
     // Idle, as a player who stops to look around: the server's keep-alives must be answered and
     // nothing may end the connection.

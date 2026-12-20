@@ -8,7 +8,8 @@ const USAGE = `usage: node bin/bot.js --port <p> --version <protocol|game versio
 
 Joins with mineflayer (offline) and runs, each with a timeout: ${STAGES.join(', ')}.
 Prints a JSON report. Exit status 0 if every stage passed and no packet failed to parse, else 1.
-The blocks and inventory stages expect creative mode.
+The blocks and inventory stages expect creative mode. The entities, container and weather stages
+need the server's console, so this command leaves them out (e2e runs them against Calcite).
 
   --host <h>          default 127.0.0.1
   --username <name>   default RefractBot

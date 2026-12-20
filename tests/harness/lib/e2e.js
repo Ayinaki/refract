@@ -136,7 +136,7 @@ export async function runE2E (opts) {
     proxy.unregister = unregisterProxy
     await waitForPort(ports.proxy, { timeoutMs: opts.proxyReadyMs ?? 30000, isAlive: proxy.alive })
     log(`the proxy listens on ${ports.proxy}; running the bot as ${report.client.gameVersion}`)
-    report.bot = await runBot({ port: ports.proxy, version: clientProtocol, timeoutMs: opts.stageTimeoutMs ?? 20000, stayMs: opts.stayMs ?? 20000, log: (m) => log(`[bot] ${m}`), trace: path.join(logDir, 'bot-trace.txt') })
+    report.bot = await runBot({ port: ports.proxy, version: clientProtocol, timeoutMs: opts.stageTimeoutMs ?? 20000, stayMs: opts.stayMs ?? 20000, log: (m) => log(`[bot] ${m}`), trace: path.join(logDir, 'bot-trace.txt'), console: backend.command ?? null })
     if (!proxy.alive()) report.error = 'the proxy exited during the run'
   } catch (e) {
     report.error = e.message

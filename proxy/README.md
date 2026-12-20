@@ -85,7 +85,8 @@ Words as in `docs/dev/AGENT_GUIDE.md`, "Reporting".
   rewrite, the bridge and the handshake.
 - **verified end to end**: mineflayer 4.39.1 clients of 1.21.11 (774) and 26.1 (775), with the
   harness's `refract-e2e` (`docs/dev/TESTING.md`): offline login, configuration, chunks, a walk,
-  chat, a block broken and one placed, an inventory click, 20 s idle with keep-alives, leaving;
+  chat, a block broken and one placed, an inventory click, entities, a chest opened, weather and
+  time, a sprint into new chunks, 20 s idle with keep-alives, leaving;
   every packet between the proxy and Calcite parsed as 26.4.1's. The session is in
   `docs/dev/ROADMAP.md`, "End-to-end matrix".
 - **Run against Calcite 26.4.1**, the harness's `backend` with forwarding, the proxy in front,
