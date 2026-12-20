@@ -44,18 +44,19 @@ breaks. Then review, performance work and the first release.
 At most four tasks run at a time. When one finishes, its result is checked and the next task in
 this list starts. A task waits if what it depends on has not merged.
 
-Running now: step `s778_779` with the plugin for 778 and 779 (including the safe-only build of
-the engine), step `s777_778`, steps `s775_776` and `s776_777` with the proxy logins for 776 and
-777, and the step notes for 1.18.2 to 1.20.1.
+Running now: a 1.21.11 bot and a 26.1 bot against Calcite 26.4.1 through the proxy (the first
+end-to-end runs), steps `s772_773` and `s773_774`, steps `s769_770` to `s771_772`, and the step
+notes for 1.16.5 to 1.18.2.
 
 Next, in this order:
 
-1. Try a 1.21.11 client against Calcite 26.4.1 through the proxy, once the four steps above
-   have merged, and fix what breaks.
-2. Steps `s769_770` to `s773_774`. With these the harness's 1.21.4 bot, a real client library,
-   can join: the first "verified end to end" row. Their notes warn that minecraft-data lists two
-   clientbound configuration packets (`custom_report_details`, `server_links`) as serverbound up
-   to 1.21.5; check the generated tables for that before building on them.
+1. Once the steps `s769_770` to `s773_774` have merged: the harness's 1.21.4 bot against
+   Calcite 26.4.1 through the proxy, and each version between. Their notes warn that
+   minecraft-data lists two clientbound configuration packets (`custom_report_details`,
+   `server_links`) as serverbound up to 1.21.5.
+2. The up direction of `s777_778`, and the open points the 26.x steps list under "Not handled
+   yet" in their notes (`docs/dev/requests/steps-s775_777.md`, `steps-s777_778.md`,
+   `plugin-s778-779.md`).
 3. Steps `s763_764` to `s768_769`, then the steps of each older era as its notes merge.
 4. Step notes for the older eras, newest first. The harness already shows open work in
    `s047_107` (16 of 69 recorded packets fail), `s340_393` (9 of 80) and `s754_755` (7 of 86).
@@ -112,16 +113,16 @@ Next, in this order:
 | s766_767 | 1.20.6 to 1.21 | | |
 | s767_768 | 1.21.1 to 1.21.3 | | |
 | s768_769 | 1.21.3 to 1.21.4 | | |
-| s769_770 | 1.21.4 to 1.21.5 | | |
-| s770_771 | 1.21.5 to 1.21.6 | | |
-| s771_772 | 1.21.6 to 1.21.8 | | |
-| s772_773 | 1.21.8 to 1.21.10 | | |
-| s773_774 | 1.21.10 to 1.21.11 | | |
+| s769_770 | 1.21.4 to 1.21.5 | in progress | |
+| s770_771 | 1.21.5 to 1.21.6 | in progress | |
+| s771_772 | 1.21.6 to 1.21.8 | in progress | |
+| s772_773 | 1.21.8 to 1.21.10 | in progress | |
+| s773_774 | 1.21.10 to 1.21.11 | in progress | |
 | s774_775 | 1.21.11 to 26.1 | schema-checked (#24): a 26.1 capture translates with 42,880 of 42,880 play packets valid | not needed |
 | s775_776 | 26.1 to 26.2 | schema-checked: a 26.2 capture translates with 49,457 of 49,468 play packets valid (the other 11 fail minecraft-data 26.1 in vanilla 26.1 bytes too) | not needed |
 | s776_777 | 26.2 to 26.3 | schema-checked: a 26.3 capture translates with all 47,722 play packets valid in 26.2 (down only) | not needed |
 | s777_778 | 26.3 to 26.4 | schema-checked: a 26.4 capture translates with 42,625 of 42,625 play packets valid | not written |
-| s778_779 | 26.4 to 26.4.1 | in progress | in progress |
+| s778_779 | 26.4 to 26.4.1 | schema-checked (#26): play serverbound 336 of 336 valid; Calcite's own bot, patched to 778, joins Calcite 26.4.1 through the plugin | schema-checked (#26): play serverbound 341 of 341 valid |
 
 ## End-to-end matrix
 
