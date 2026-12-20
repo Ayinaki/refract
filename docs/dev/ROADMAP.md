@@ -44,25 +44,32 @@ breaks. Then review, performance work and the first release.
 At most four tasks run at a time. When one finishes, its result is checked and the next task in
 this list starts. A task waits if what it depends on has not merged.
 
-Running now: steps `s766_767` and `s765_766`, and steps `s764_765` and `s763_764`.
+Running now: step `s758_759`; steps `s756_757` and `s755_756`; steps `s754_755`, `s753_754` and
+`s751_753`; and the real-client runs of 1.20.1 to 1.20.4 clients against Calcite, now that
+`s765_766` has merged and the chain is whole from 26.4.1 down to 1.19.
 
 Next, in this order:
 
-1. The up direction of `s777_778`, and the open points the 26.x steps list under "Not handled
-   yet" in their notes (`docs/dev/requests/steps-s775_777.md`, `steps-s777_778.md`,
-   `plugin-s778-779.md`).
-2. The steps of each older era, newest first, as their notes merge. 1.14.2 (485) has data now
-   (a copy of 1.14.1's), so every chain can be built; no step below 763 is written yet.
-3. Step notes for the older eras, newest first. The harness already shows open work in
-   `s047_107` (16 of 69 recorded packets fail), `s340_393` (9 of 80) and `s754_755` (7 of 86).
-4. Online mode against a real Mojang account. The harness has a local session server now
+1. Calcite plugin API changes, sent to the Calcite project as pull requests. The repository owner
+   has said such pull requests are fine. One dedicated task does this from the owner's fork and
+   follows Calcite's own contribution rules; every other task keeps writing its needs into
+   `docs/dev/requests/`. It starts from `docs/dev/requests/plugin-s778-779.md` (the protocol
+   number in the session keys, which keeps 26.4 clients out of online mode) and the hooks listed
+   in `docs/dev/CALCITE_LIMITS.md` that would let the plugin cover more than 26.4 and 26.4.1.
+2. Real-client runs of 1.19 to 1.19.4 clients against Calcite through the whole chain. Their
+   steps are schema-checked and run against vanilla backends only.
+3. The steps from `s736_751` down to `s404_477` (1.13.2 to 1.16.2), newest first. Their notes are
+   merged.
+4. Step notes for 1.8 to 1.13.2, which were never written, then those steps. The harness already
+   shows open work in `s047_107` (16 of 69 recorded packets fail) and `s340_393` (9 of 80).
+5. The up direction of `s777_778`, and the open points the 26.x steps list under "Not handled
+   yet" in their notes (`docs/dev/requests/steps-s775_777.md`, `steps-s777_778.md`).
+6. Online mode against a real Mojang account. The harness has a local session server
    (`login-probe --online`, `docs/dev/TESTING.md`), so the proxy's encryption and session check
    run with real clients; Mojang's own answer is still untested.
-5. Supplement data the mappings still lack: menu types, block entity types, and the missing
+7. Supplement data the mappings still lack: menu types, block entity types, and the missing
    sound and enchantment lists (`docs/dev/requests/engine-mappings.md`).
    Closer fallbacks for new sounds (`docs/dev/requests/steps-s774_775.md`).
-6. Calcite upstream proposal. It is written into `upstream/` only; sending anything to the
-   Calcite project is the repository owner's decision.
 
 ## Steps
 
