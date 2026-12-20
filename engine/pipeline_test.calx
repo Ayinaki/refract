@@ -564,6 +564,35 @@ fn a_step_can_override_state_tracking() {
 }
 
 @test
+fn a_host_that_ran_the_login_sets_each_node() {
+    // A proxy logs both ends in itself: the 763 client is in Play, the 764 and 765 nodes are in
+    // Configuration. Then the chain carries on as if the server's `success` had passed it.
+    var a = toy_atlas()
+    var t = translator(mut a, 763, 765)
+    t.set_state(State.Configuration)
+    for bound in [Bound.Serverbound, Bound.Clientbound] {
+        t.set_node_state(0usize, bound, State.Play)
+        t.set_node_state(9usize, bound, State.Play)
+    }
+    assert(t.client_state(Bound.Clientbound) == State.Play and t.client_state(Bound.Serverbound) == State.Play)
+    assert(t.node_state(1usize, Bound.Serverbound) == State.Configuration)
+    assert(t.server_state(Bound.Clientbound) == State.Configuration)
+    var out = Output.new()
+    // `config_keep_alive` is renamed by s764_765 and answered by s763_764, toward the server.
+    assert(forwarded(t.clientbound(2, [0x2A], mut out)) == -1)
+    assert(out.to_client.len() == 0usize and out.problems.len() == 0usize)
+    assert(out.to_server.len() == 1usize and out.to_server[0].id == 1)
+    // The registry, then the end of configuration: the client gets the Play packet built from it.
+    assert(forwarded(t.clientbound(0, [1, 2, 3], mut out)) == -1)
+    assert(forwarded(t.clientbound(1, [], mut out)) == -1)
+    assert(out.to_client.len() == 1usize and body_hex(out, out.to_client[0]) == "03010203")
+    for bound in [Bound.Serverbound, Bound.Clientbound] {
+        assert(t.server_state(bound) == State.Play)
+    }
+    assert(forwarded(t.clientbound(1, [], mut out)) == 0)
+}
+
+@test
 fn a_failing_handler_drops_its_packet_and_the_connection_goes_on() {
     var a = toy_atlas()
     var t = in_play(mut a, 763, 765)

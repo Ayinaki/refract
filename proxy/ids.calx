@@ -156,27 +156,57 @@ fn the_26_4_ids_match_calcite() {
 /// the tables spell differently from what the proxy expects is caught here and not at login.
 @test
 fn every_era_finds_the_packets_it_uses() {
-    let common = [Known.LoginDisconnect, Known.LoginSuccess, Known.SetCompression, Known.LoginQuery, Known.Hello, Known.LoginQueryAnswer, Known.LoginAcknowledged, Known.ConfigDisconnect, Known.ConfigFinishClientbound, Known.ConfigFinishServerbound, Known.PlayDisconnect, Known.StartConfiguration, Known.ConfigurationAcknowledged]
+    // Every era's login, and the kick once the client is bridged.
+    let login = [Known.LoginDisconnect, Known.LoginSuccess, Known.SetCompression, Known.Hello, Known.PlayDisconnect]
+    // From 764 the end of the backend's login and the client's configuration.
+    let configuring = [Known.LoginAcknowledged, Known.ConfigDisconnect, Known.ConfigFinishClientbound, Known.ConfigFinishServerbound, Known.StartConfiguration, Known.ConfigurationAcknowledged]
     var eras = 0
     for p in protocols() {
         let only: List<Known> = match era_of(p) {
+            ok(Era.Legacy) => [Known.EncryptionRequest, Known.EncryptionResponse],
             ok(Era.Rsa) => [Known.EncryptionRequest, Known.EncryptionResponse],
             ok(Era.X25519) => [Known.ServerKey, Known.ClientKey, Known.ApplyOptions, Known.OptionsApplied],
             err(_) => continue,
         }
         eras += 1
-        for k in common {
+        for k in login {
             assert(id_of(p, k) >= 0, "protocol {p}")
         }
         for k in only {
             assert(id_of(p, k) >= 0, "protocol {p}")
+        }
+        for k in configuring {
+            assert((id_of(p, k) >= 0) == (p >= 764), "protocol {p}")
+        }
+        // Login plugin messages, which the backend's login answers, came in 1.13 (393).
+        for k in [Known.LoginQuery, Known.LoginQueryAnswer] {
+            assert((id_of(p, k) >= 0) == (p >= 393), "protocol {p}")
         }
         // Cookies came in 1.20.5 (766).
         for k in [Known.LoginCookieRequest, Known.LoginCookieResponse] {
             assert((id_of(p, k) >= 0) == (p >= 766), "protocol {p}")
         }
     }
-    assert(eras == 16)
+    assert(eras == 19)
+}
+
+@test
+fn the_legacy_login_ids_match_minecraft_data() {
+    // Every protocol from 47 to 763 with tables: disconnect 0, encryption_begin 1, success 2,
+    // compress 3 clientbound; login_start 0, encryption_begin 1 serverbound; no
+    // login_acknowledged.
+    for p in protocols() {
+        if p >= 764 or packet_names(p, State.Login, Bound.Clientbound).is_empty() {
+            continue
+        }
+        assert(id_of(p, Known.EncryptionRequest) == 1 and id_of(p, Known.LoginSuccess) == 2, "protocol {p}")
+        assert(id_of(p, Known.SetCompression) == 3 and id_of(p, Known.EncryptionResponse) == 1, "protocol {p}")
+        assert(id_of(p, Known.LoginAcknowledged) == -1, "protocol {p}")
+    }
+    // Play's kick: 1.8 0x40, 1.12.2 0x1A, 1.20.1 0x1A (minecraft-data).
+    assert(id_of(47, Known.PlayDisconnect) == 0x40)
+    assert(id_of(340, Known.PlayDisconnect) == 0x1A)
+    assert(id_of(763, Known.PlayDisconnect) == 0x1A)
 }
 
 @test

@@ -226,7 +226,12 @@ match t.clientbound(id, body, mut out) {      // and t.serverbound(...)
 
 t.client_state(bound)                         // the state of the client's end, per bound
 t.server_state(bound)                         // the state of the server's end, per bound
+t.set_node_state(node, bound, state)          // for a host that ran the login itself
 ```
+
+A host that runs both logins itself (the proxy) starts the chain with `set_state` and
+`set_node_state`: every node from 764 on in Configuration, every node before 764 in Play, both
+ways, as the two ends are once the logins are over.
 
 - **`Atlas`** is the catalog a translator is built from: the protocols, their packet names and
   the steps. It caches the tables it builds, per `(C, S)`, and every translator made from it

@@ -57,6 +57,10 @@ impl BackendLogin {
     /// shares `secret`, or into one without forwarding if `secret` is none.
     pub fn new(protocol: i32, secret: own String?, address: own String, profile: own Profile) -> BackendLogin ! String {
         let era = try era_of(protocol)
+        if era == Era.Legacy {
+            // The proxy acknowledges the backend's login and bridges from configuration.
+            fail "the backend must speak 1.20.2 (764) or newer"
+        }
         if id_of(protocol, Known.Hello) < 0 {
             fail "the proxy doesn't know protocol {protocol}'s login packets"
         }
@@ -124,7 +128,7 @@ impl BackendLogin {
         if id == id_of(p, Known.SetCompression) {
             let threshold = try r.varint()
             match self.era {
-                Era.Rsa => out.push(Act.Compress(threshold)),
+                Era.Legacy | Era.Rsa => out.push(Act.Compress(threshold)),
                 Era.X25519 => self.threshold = threshold,
             }
             return
@@ -137,7 +141,7 @@ impl BackendLogin {
             let profile = try Profile.read(mut r)
             var session: Uuid? = none
             match self.era {
-                Era.Rsa => {
+                Era.Legacy | Era.Rsa => {
                     if success_has_strict(p) {
                         _ = try r.bool()
                     }
@@ -333,6 +337,6 @@ fn refusals_and_wrong_setups_end_the_login() {
     }
     match BackendLogin.new(763, some(String("s")), String("x"), steve()) {
         ok(_) => panic("763 has a login"),
-        err(_) => {},
+        err(e) => assert(e.contains("1.20.2"), e),
     }
 }

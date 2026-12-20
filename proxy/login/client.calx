@@ -1,11 +1,13 @@
 /// The client's login, with the proxy as the server: from the player's hello until they
-/// acknowledge the login and enter configuration.
+/// acknowledge the login and enter configuration, or, before 1.20.2, until `success` puts them
+/// in play.
 ///
 /// ```
 /// hello ─┬─ offline ──────────────────────────────────────────────┐
 ///        └─ online ─ challenge ─ response ─ session check ─(X25519: apply_options ─ options_applied)─┤
 ///                                                                 Connect(profile)
-///        backend accepts ─ compression ─ success ─ login_acknowledged ─ Joined
+///        backend accepts ─ compression ─ success ─┬─ (Legacy) ─────────────────── Joined
+///                                                 └─ login_acknowledged ─ Joined
 /// ```
 ///
 /// What differs per era is in `login.era`, `login.rsa` and `login.x25519`. The machine does no
@@ -15,11 +17,11 @@ module login.client
 import act.{Act}
 import config.{Config, parse_config}
 import ids.{Known, id_of}
-import login.era.{Era, era_of, request_has_authenticate, success_has_session, success_has_strict}
+import login.era.{Era, HelloUuid, era_of, hello_uuid, request_has_authenticate, success_has_properties, success_has_session, success_has_strict}
 import login.rsa.{open_response, server_hash}
 import login.x25519.{Keys, SERVER_NAME, derive, iv_pair, public_der, public_from_der, server_keys}
-import profile.{Profile, is_valid_name, offline_id}
-import refract.wire.{Reader, Uuid, WireError, Writer}
+import profile.{Profile, Property, is_valid_name, offline_id}
+import refract.wire.{Reader, Uuid, WireError, Writer, from_hex}
 import session.{Joined, has_joined_url}
 import std.crypto.{RsaKey, X25519Key, compare_digest, random_bytes}
 
@@ -125,7 +127,15 @@ impl ClientLogin {
         let p = self.protocol
         if id == id_of(p, Known.Hello) and self.step == Step.Hello {
             let name = try r.string(16)
-            _ = try r.uuid()
+            match hello_uuid(p) {
+                HelloUuid.Absent => {},
+                HelloUuid.Optional => {
+                    if try r.bool() {
+                        _ = try r.uuid()
+                    }
+                },
+                HelloUuid.Present => _ = try r.uuid(),
+            }
             if not is_valid_name(name) {
                 out.push(Act.KickJson(translated("multiplayer.disconnect.invalid_player_data")))
                 return
@@ -138,7 +148,7 @@ impl ClientLogin {
             }
             self.step = Step.Challenged
             match self.era {
-                Era.Rsa => {
+                Era.Legacy | Era.Rsa => {
                     self.token = random_bytes(4)
                     var w = Writer.new()
                     w.string(String(""), 20)
@@ -166,7 +176,7 @@ impl ClientLogin {
             }
             return
         }
-        if self.era == Era.Rsa and id == id_of(p, Known.EncryptionResponse) and self.step == Step.Challenged {
+        if self.era != Era.X25519 and id == id_of(p, Known.EncryptionResponse) and self.step == Step.Challenged {
             let secret = try r.byte_array(256)
             let token = try r.byte_array(256)
             match open_response(keys.rsa, self.token, secret, token) {
@@ -232,7 +242,7 @@ impl ClientLogin {
         match answer {
             Joined.Yes(profile) => {
                 match self.era {
-                    Era.Rsa => {
+                    Era.Legacy | Era.Rsa => {
                         self.step = Step.Backend
                         out.push(Act.Connect(profile))
                     },
@@ -249,7 +259,8 @@ impl ClientLogin {
     }
 
     /// The backend took the player with `profile`: the client gets compression, if the proxy
-    /// compresses, and the end of its login.
+    /// compresses, and the end of its login. Before 1.20.2 that puts the client in play at once,
+    /// so `Joined` follows `success`.
     pub fn accepted(mut self, profile: Profile, session_id: Uuid?, out: mut List<Act>) {
         if self.step != Step.Backend {
             return
@@ -257,6 +268,19 @@ impl ClientLogin {
         let p = self.protocol
         var w = Writer.new()
         match self.era {
+            Era.Legacy => {
+                if self.threshold >= 0 {
+                    var c = Writer.new()
+                    c.varint(self.threshold)
+                    out.push(Act.Send(id_of(p, Known.SetCompression), c.into_bytes()))
+                    out.push(Act.Compress(self.threshold))
+                }
+                write_legacy_success(p, profile, mut w)
+                self.step = Step.Done
+                out.push(Act.Send(id_of(p, Known.LoginSuccess), w.into_bytes()))
+                out.push(Act.Joined)
+                return
+            },
             Era.Rsa => {
                 if self.threshold >= 0 {
                     var c = Writer.new()
@@ -285,6 +309,15 @@ impl ClientLogin {
         }
         self.step = Step.Acknowledging
         out.push(Act.Send(id_of(p, Known.LoginSuccess), w.into_bytes()))
+    }
+}
+
+/// `success` before 1.20.2, for `protocol`: the UUID, the name and, from 1.19, the properties.
+pub fn write_legacy_success(protocol: i32, profile: Profile, w: mut Writer) {
+    w.uuid(profile.id)
+    w.string(profile.name, 16)
+    if success_has_properties(protocol) {
+        profile.write_properties(mut w)
     }
 }
 
@@ -541,8 +574,95 @@ fn bad_names_and_unexpected_packets_are_kicked() {
     out.clear()
     other.packet(0, [0xFF], keys, mut out)
     assert(out.len() == 1)
-    match ClientLogin.new(763, test_config(false, -1)) {
-        ok(_) => panic("a 1.20.1 login was started"),
-        err(e) => assert(e.contains("before 1.20.2"), e),
+    match ClientLogin.new(760, test_config(false, -1)) {
+        ok(_) => panic("a 1.19.2 login was started"),
+        err(e) => assert(e.contains("before 1.19.3"), e),
     }
+}
+
+// The legacy era's packets as minecraft-protocol 1.68.0 serializes them for 1.20.1 and 1.19.3:
+// `login_start` with and without the optional UUID, `compress` with 256, and `success` for
+// Steve's offline UUID with one signed property.
+const HELLO_1_20_1_UUID: str = "055374657665015627dd98e6be3c21b8a8e92344183641"
+const HELLO_1_20_1_NO_UUID: str = "0553746576650000"
+const HELLO_1_19_3: str = "04416c65780100000000000000010000000000000002"
+const COMPRESS_256: str = "8002"
+const SUCCESS_1_20_1: str = "5627dd98e6be3c21b8a8e9234418364105537465766501087465787475726573046533303d010463326c6e"
+
+fn steve_with_skin() -> Profile {
+    var p = Profile.offline(String("Steve"))
+    p.properties.push(Property { name: String("textures"), value: String("e30="), signature: some(String("c2ln")) })
+    return p
+}
+
+@test
+fn offline_legacy_era_ends_in_play_at_success() {
+    let keys = ServerKeys.generate()
+    for (p, hello_hex) in [(763, HELLO_1_20_1_UUID), (763, HELLO_1_20_1_NO_UUID), (762, HELLO_1_20_1_UUID), (761, HELLO_1_19_3)] {
+        var login = ClientLogin.new(p, test_config(false, 256))!
+        var out = List<Act>()
+        login.packet(0, from_hex(hello_hex), keys, mut out)
+        assert(out.len() == 1, "protocol {p}")
+        let name = login.player_name()
+        match out[0] {
+            Act.Connect(profile) => assert(profile.name == name and profile.id == offline_id(name)),
+            _ => panic("an offline hello didn't connect"),
+        }
+        out.clear()
+        login.accepted(steve_with_skin(), none, mut out)
+        // compress (0x03), compression on, success (0x02), and the client is in play: no
+        // login_acknowledged comes before 1.20.2.
+        assert(out.len() == 4, "protocol {p}")
+        assert(out[0] == Act.Send(3, from_hex(COMPRESS_256)))
+        assert(out[1] == Act.Compress(256))
+        assert(out[2] == Act.Send(2, from_hex(SUCCESS_1_20_1)), "protocol {p}")
+        assert(out[3] == Act.Joined and login.done())
+    }
+}
+
+@test
+fn online_legacy_era_runs_the_rsa_exchange_without_should_authenticate() {
+    let keys = ServerKeys.generate()
+    var login = ClientLogin.new(763, test_config(true, -1))!
+    var out = List<Act>()
+    login.packet(0, from_hex(HELLO_1_20_1_UUID), keys, mut out)
+    let (rid, rbody) = sent(out[0])
+    assert(rid == 1)
+    var r = Reader.new(rbody)
+    assert(r.string(20)! == "")
+    assert(r.byte_array(1000)! == keys.rsa_der)
+    let token = r.byte_array(16)!
+    // 1.20.1's request ends with the token (minecraft-data `pc/1.20`).
+    assert(r.left() == 0 and token.len() == 4)
+    let secret: List<u8> = [3; 16]
+    var w = Writer.new()
+    w.byte_array(keys.rsa.encrypt(secret)!)
+    w.byte_array(keys.rsa.encrypt(token)!)
+    out.clear()
+    login.packet(1, w.into_bytes(), keys, mut out)
+    assert(out.len() == 3)
+    assert(out[0] == Act.DecryptIn(secret.copy(), secret.copy()))
+    assert(out[1] == Act.EncryptOut(secret.copy(), secret.copy()))
+    match out[2] {
+        Act.CheckSession(url) => assert(url.ends_with("?username=Steve&serverId={server_hash(secret, keys.rsa_der)}"), url),
+        _ => panic("no session check"),
+    }
+    out.clear()
+    login.session(Joined.Yes(steve_with_skin()), mut out)
+    assert(out.len() == 1)
+    out.clear()
+    login.accepted(steve_with_skin(), none, mut out)
+    assert(out == [Act.Send(2, from_hex(SUCCESS_1_20_1)), Act.Joined])
+}
+
+@test
+fn a_legacy_login_acknowledged_is_not_a_packet() {
+    // Before 1.20.2 nothing follows success; a packet 3 in login is unexpected.
+    let keys = ServerKeys.generate()
+    var login = ClientLogin.new(763, test_config(false, -1))!
+    var out = List<Act>()
+    login.packet(0, from_hex(HELLO_1_20_1_NO_UUID), keys, mut out)
+    out.clear()
+    login.packet(3, [], keys, mut out)
+    assert(out == [Act.Kick(String("Unexpected packet 3 during login"))])
 }

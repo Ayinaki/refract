@@ -6,10 +6,11 @@ two through the engine.
 
 Every client goes through the engine, a 26.4.1 (779) client on Calcite's own protocol too: its
 chain is one protocol long and forwards every packet as it came. Clients of 1.20.2 to 26.4 (764 to
-778) log in and are carried through the steps to 779. The steps from 774 up are written, and
-mineflayer clients of 1.21.11 (774) and 26.1 (775) play through the proxy (below); the steps below
-774 are still stubs. Every other version is refused at login with a message that
-says why, and its server list shows Calcite's version.
+778) log in and are carried through the steps to 779; mineflayer clients of 1.21.5 to 26.1 (770 to
+775) play through the proxy (`docs/dev/ROADMAP.md`, "End-to-end matrix"). Clients of 1.19.3 to
+1.20.1 (761 to 763) log in and are in play while Calcite configures, and step `s763_764` (not
+written yet) is what carries them on from there (below). Every other version is refused at login
+with a message that says why, and its server list shows Calcite's version.
 
 ## Build and run
 
@@ -39,7 +40,7 @@ output, and flushes each line.
 | `login/client.calx` | The client's login, with the proxy as the server. No I/O: it gives `Act`s (`act.calx`) that the host carries out in order. |
 | `login/era.calx`, `login/rsa.calx`, `login/x25519.calx` | What differs per login era, below. |
 | `backend.calx` | The backend's login, with the proxy as the client: the handshake, the hello, the answer to Calcite's `velocity:player_info` query (`forwarding.calx`), compression, `login_acknowledged`. Also `forwarding = "none"`. |
-| `bridge.calx` | Configuration and play: the engine's `Translator`, for every client. |
+| `bridge.calx` | Configuration and play: the engine's `Translator`, for every client, with each node of its chain in the state its end is in once both logins are over. |
 | `ids.calx` | The IDs of the few packets the proxy reads or writes, by name, from the engine's tables. |
 | `profile.calx`, `session.calx`, `text.calx` | Game profiles and offline UUIDs, the session server's `hasJoined`, kick messages in each version's form. |
 
@@ -53,26 +54,49 @@ side is closed.
 | Era | Protocols | Login toward the client | State |
 |---|---|---|---|
 | X25519 | 778, 779 | `key` with a salt and the proxy's X25519 key; the client's `key` and signature; HKDF keys (adapted from Calcite's `src/auth/session.calx`); `apply_options` switches encryption on at `options_applied`; `setup_compression` takes effect after `login_acknowledged`; `login_finished` carries a session ID and options | offline: run with Calcite's 26.4.1 bot; online: unit-tested |
-| RSA | 764 to 777 | RSA-1024 `encryption_begin`, AES-CFB8 keyed with the shared secret, the server hash for `hasJoined`, `compress` takes effect at once, `success`, then `login_acknowledged` into configuration. From 766 the request ends with `shouldAuthenticate`; in 766 and 767 only, `success` ends with `strictErrorHandling`; in 776 and 777 (26.2, 26.3) it ends with a session UUID, the backend's | offline: a 1.21.4 bot logs in and configures, then fails in play on the stub steps (below); a scripted 776 and a scripted 777 client log in, configure and stay 10 s in play (below); online: unit-tested |
-| none yet | 47 to 763 | not done, see below | refused at login |
+| RSA | 764 to 777 | RSA-1024 `encryption_begin`, AES-CFB8 keyed with the shared secret, the server hash for `hasJoined`, `compress` takes effect at once, `success`, then `login_acknowledged` into configuration. From 766 the request ends with `shouldAuthenticate`; in 766 and 767 only, `success` ends with `strictErrorHandling`; in 776 and 777 (26.2, 26.3) it ends with a session UUID, the backend's | offline: mineflayer clients of 1.21.5 to 26.1 play (below); a scripted 776 and a scripted 777 client log in, configure and stay 10 s in play (below); online: 1.20.2, 1.20.4, 1.21.4, 1.21.11 and 26.1 clients log in encrypted against the local session server, and unit-tested |
+| Legacy | 761 to 763 | the RSA era's exchange without `shouldAuthenticate`; the hello is the name and an optional UUID; `compress` takes effect at once; `success` carries the UUID as 16 bytes, the name and the properties, and puts the client in play: no `login_acknowledged`, no configuration | offline and online (local session server): 1.19.3, 1.19.4 and 1.20.1 clients get `success` and are in play (below); online: unit-tested too |
+| none yet | 47 to 760 | not done, see below | refused at login |
 
 Kicks: a login disconnect carries a JSON text component in every version; a configuration or play
 disconnect carries JSON in 764 and NBT from 765 (`text.calx`).
 
-### Logins before 1.20.2 (47 to 763)
+### Logins before 1.20.2 (47 to 760)
 
-Each is a module next to `login/client.calx` with the same `Act` interface. What they need:
+Not done yet: they are the Legacy era with older layouts (`login/era.calx` lists them from
+minecraft-data). The hello is the name alone before 1.19 (759); 1.19 and 1.19.2 (759, 760) add an
+optional chat signing key and accept an encryption response that signs the verify token with it;
+`success`'s UUID is a hyphenated string before 1.16 (735) and it has no properties before 1.19.
+1.7 to 1.12's legacy server list ping (`0xFE`) is not answered.
 
-- No configuration state: after `success` the client is in play. The engine already keeps a
-  state per node of its chain, so a 763 client can be in play while a 764+ server configures; the
-  host has to start the bridge in play on the client's side.
-- `compress` takes effect at once, as in the RSA era.
-- The hello changes (minecraft-data): before 1.19 (759) it is the name alone; 1.19 adds an
-  optional chat signing key; 1.19.1 and 1.19.2 (760) carry the key and an optional UUID; 1.19.3
-  to 1.20.1 (761 to 763) the name and an optional UUID; 764 on the name and a UUID.
-- `success` changes: its UUID is a hyphenated string before 1.16 (735) and 16 bytes from 1.16 on,
-  and it carries the profile's properties from 1.19 (759).
-- 1.7 to 1.12's legacy server list ping (`0xFE`) is not answered.
+### Clients before 1.20.2: the start of play
+
+A client before 1.20.2 has no configuration state: `success` puts it in play. Calcite (764 on)
+configures after its own login. The proxy runs both logins itself and the engine sees none of
+their packets, so:
+
+1. The client's login ends with `compress` (if the proxy compresses), compression on at once, and
+   `success` in the client's layout; `Act.Joined` follows at once. The backend's login has ended
+   before that with the proxy's `login_acknowledged`, so the backend is in configuration.
+2. The bridge (`bridge.calx`) builds the chain and puts every node from 764 on in configuration,
+   both ways, and every node before 764 in play, both ways (`Translator.set_node_state`). The
+   client's end of the chain is in play, the server's in configuration.
+3. From then on every packet goes through the engine, as for every other client: the backend's
+   configuration packets clientbound, the client's play packets serverbound, and what the engine
+   gives is sent as it is. Backend packets that came before the client's login ended are held
+   (up to `proxy.max-queued-bytes`) and go through first, in order.
+4. The proxy answers nothing in configuration for the client: no keep-alive, ping,
+   `finish_configuration`, known packs or resource pack answer. That, and folding the
+   configuration into what a 1.20.1 client gets in play, is step `s763_764`'s.
+5. The login timeout ends at `success`. A kick once bridged reaches the client as play's
+   `kick_disconnect`, JSON text, because the client's end is in play.
+
+The full contract for `s763_764`, what it receives in which state and what it must send, is in
+`docs/dev/requests/proxy-login-47-763.md`. Until it is written, the configuration packets that
+reach it are unhandled and dropped (the proxy logs each), Calcite never finishes configuring, and
+the client waits in play without a `login` packet. Today the chain also stops earlier: `s765_766`
+is a stub and drops Calcite's `select_known_packs`, so Calcite waits for an answer and sends no
+registries.
 
 ## What was shown, and how
 
@@ -81,8 +105,21 @@ Words as in `docs/dev/AGENT_GUIDE.md`, "Reporting".
 - **unit-tested**: every module (`calx test` on each file): the codec (framing across reads,
   compression, encryption switched on mid-read), the config, IDs, kick text, profiles and offline
   UUIDs, `hasJoined` URLs and answers, the Velocity answer (against one built with Python's
-  `hmac`), both login machines in both eras with real packet bytes, the backend login, the status
-  rewrite, the bridge and the handshake.
+  `hmac`), the login machines in every era with real packet bytes (the Legacy era's hello,
+  `compress` and `success` as minecraft-protocol 1.68.0 serializes them for 1.19.3 and 1.20.1),
+  the backend login, the status rewrite, the bridge (a 1.20.1 chain starts with its nodes before
+  764 in play and the rest in configuration) and the handshake.
+- **Logins of 1.19.3, 1.19.4 and 1.20.1 (761 to 763)**, with the harness's `login-probe`
+  (`docs/dev/TESTING.md`) against Calcite 26.4.1 with forwarding, the proxy at compression
+  threshold 256, minecraft-protocol 1.68.0 clients: each server list ping answered with the
+  client's own protocol; each client got `compress` 256 and `success` (its offline UUID, its
+  name, no properties) and went from login to play, and the proxy logged it as joined. With
+  `--online`, the same with encryption on before `success` and a `hasJoined` request per client
+  at the local session server. The 1.20.1 mineflayer bot of `e2e` shows the same in its trace,
+  then times out waiting for play's `login`: what comes after is `s763_764`'s. Not "verified end
+  to end": no client of these versions has played.
+- **Online mode of 1.20.2 to 26.1 (764 to 775)** the same way: 1.20.2, 1.20.4, 1.21.4, 1.21.11 and
+  26.1 clients logged in encrypted, against the local session server.
 - **verified end to end**: mineflayer 4.39.1 clients of 1.21.11 (774) and 26.1 (775), with the
   harness's `refract-e2e` (`docs/dev/TESTING.md`): offline login, configuration, chunks, a walk,
   chat, a block broken and one placed, an inventory click, entities, a chest opened, weather and
@@ -113,19 +150,20 @@ Words as in `docs/dev/AGENT_GUIDE.md`, "Reporting".
     `UUID of player Bot776` and `Bot777`. The script reads frames and the fields it answers,
     nothing else, so the play packets' layouts were not checked here (the steps' harness runs
     check those);
-- **written, untested**: online mode against a session server, the login timeout, closing a side
+- **written, untested**: online mode against Mojang's session server, the login timeout, closing a side
   that falls behind, kicks in configuration and play when the backend goes away, the shutdown on
   a signal.
 
 ## Not done
 
-- Logins before 1.20.2 (above).
+- Logins before 1.19.3 (47 to 760, above).
+- Play for clients before 1.20.2: step `s763_764` is not written (above).
 - Play `login`'s `online_mode` (776 on) is the backend's, so behind Calcite in offline mode with
   forwarding a 26.2 or later client is told `false` even when the proxy checks players. What the
   client does with it is not known (the reference has the server jar only);
   `docs/dev/requests/steps-s775_777.md` asks the bridge for it.
 - Play for clients below 1.21.11 (774): the steps below 774 are stubs.
-- Online mode has never run against a session server.
+- Online mode has never run against Mojang's session server, only against the harness's local one.
 - Transfers (intent 3) are treated as logins; cookies are not kept, and a backend's cookie
   request is answered with none.
 - A side that falls behind is disconnected rather than slowed down.

@@ -653,6 +653,16 @@ impl Translator {
         self.session.set_all(state)
     }
 
+    /// Puts node `node` of the chain in `state` for packets going `bound`; a node past the
+    /// chain's end is ignored. For a host that ran the login with both ends itself, when the two
+    /// ends are not in the same state: a client before 764 is in Play once its login ends, while
+    /// a server from 764 on is in Configuration.
+    pub fn set_node_state(mut self, node: usize, bound: Bound, state: State) {
+        if node < self.session.nodes() {
+            self.session.set(node, bound, state)
+        }
+    }
+
     /// Translates a packet from the server. `id` and `body` are in the server's protocol.
     pub fn clientbound(mut self, id: i32, body: List<u8>, out: mut Output) -> Routed {
         return self.route(Bound.Clientbound, id, body, mut out)

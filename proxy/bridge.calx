@@ -1,9 +1,17 @@
-/// What carries packets between the two sides once both are in configuration: the engine's
+/// What carries packets between the two sides once both logins have ended: the engine's
 /// `Translator`, for every client, also one on the server's own protocol. There it is a chain of
 /// one protocol, which forwards every packet under its own ID and follows the client's state.
+///
+/// The proxy runs both logins itself and the engine sees none of their packets, so the bridge
+/// puts each node of the chain in the state its end is in when the logins are over. The server
+/// (764 on) has had its `login_acknowledged` and is in configuration, and so is every node from
+/// 764 on. A node before 764 has no configuration state: its client is in play from `success`
+/// on, so those nodes start in play. Step `s763_764` joins the two (`proxy/README.md`, "Clients
+/// before 1.20.2").
 module bridge
 
 import ids.{Known, id_of}
+import login.era.{CONFIGURATION_FROM}
 import refract.pipeline.{Atlas, Mode, Output, Routed, Translator}
 import refract.refract.{atlas}
 import refract.state.{Bound, State}
@@ -26,14 +34,21 @@ pub struct Bridge {
 }
 
 impl Bridge {
-    /// A bridge for a client of `client` on a server of `server`, both in configuration, or why
-    /// there is none.
+    /// A bridge for a client of `client` on a server of `server`, both just logged in, or why
+    /// there is none: from 764 on both ends are in configuration, before 764 the client's end
+    /// is in play.
     pub fn new(catalog: mut Atlas, client: i32, server: i32) -> Bridge ! String {
         var translator = match Translator.new(mut catalog, client, server, Mode.Lenient) {
             ok(t) => t,
             err(e) => fail "{e}",
         }
         translator.set_state(State.Configuration)
+        for (node, protocol) in translator.chain().enumerate() {
+            if protocol < CONFIGURATION_FROM {
+                translator.set_node_state(node, Bound.Serverbound, State.Play)
+                translator.set_node_state(node, Bound.Clientbound, State.Play)
+            }
+        }
         return Bridge { client_protocol: client, server_protocol: server, translator: translator, output: Output.new() }
     }
 
@@ -136,4 +151,24 @@ fn every_client_with_tables_reaches_26_4_1() {
             err(e) => panic("{p}: {e}"),
         }
     }
+}
+
+@test
+fn a_client_before_1_20_2_starts_in_play_while_the_server_configures() {
+    var catalog = atlas()
+    let b = Bridge.new(mut catalog, 763, 779)!
+    assert(b.client_state() == State.Play)
+    assert(b.translator.client_state(Bound.Serverbound) == State.Play)
+    assert(b.translator.server_state(Bound.Clientbound) == State.Configuration)
+    assert(b.translator.server_state(Bound.Serverbound) == State.Configuration)
+    let chain = b.translator.chain()
+    for (node, protocol) in chain.enumerate() {
+        let want = if protocol < 764 { State.Play } else { State.Configuration }
+        for bound in [Bound.Serverbound, Bound.Clientbound] {
+            assert(b.translator.node_state(node, bound) == want, "node {node} ({protocol})")
+        }
+    }
+    // A kick reaches the client as play's `kick_disconnect` (0x1A in 1.20.1), with JSON text.
+    let (id, body) = b.kick(String("bye"))!
+    assert(id == 0x1A and body == kick(763, String("bye")))
 }

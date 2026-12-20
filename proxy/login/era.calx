@@ -2,9 +2,21 @@
 ///
 /// | Era | Protocols | Login |
 /// |---|---|---|
-/// | `Rsa` | 764 to 777 | RSA key exchange, AES-CFB8 keyed with the shared secret, `compress` takes effect at once, `success`, then `login_acknowledged` into configuration |
+/// | `Legacy` | 47 to 763 | RSA key exchange, AES-CFB8 keyed with the shared secret, `compress` takes effect at once, `success`, and the client is in play: there is no configuration state |
+/// | `Rsa` | 764 to 777 | the same exchange, then `success`, then `login_acknowledged` into configuration |
 /// | `X25519` | 778, 779 | X25519 and HKDF, `apply_options` switches encryption on, `setup_compression` takes effect after `login_acknowledged`, `login_finished` carries a session ID and options |
-/// | (none yet) | 47 to 763 | no configuration state; not done (README.md says what each needs) |
+///
+/// Inside `Legacy`, minecraft-data (`login` in each version's `protocol.json`) shows these
+/// changes, and nothing else: every packet keeps its ID from 47 to 763, and `compress` is there
+/// from 47 on.
+///
+/// | From | Change |
+/// |---|---|
+/// | 393 (1.13) | `login_plugin_request` and `login_plugin_response` (the proxy never sends a request to a client) |
+/// | 735 (1.16) | `success`'s UUID is 16 bytes; before, it is a string, which the proxy writes hyphenated |
+/// | 759 (1.19) | the hello carries an optional chat signing key (expiry, key, Mojang's signature); the encryption response carries either the encrypted verify token or a salt and a signature over the token; `success` ends with the profile's properties |
+/// | 760 (1.19.1) | the hello ends with an optional UUID |
+/// | 761 (1.19.3) | the hello is the name and the optional UUID; the encryption response is the secret and the token again |
 ///
 /// Inside `Rsa`, minecraft-data shows two changes: from 766 (1.20.5) the encryption request
 /// ends with `shouldAuthenticate`, and in 766 and 767 only `success` ends with
@@ -17,22 +29,58 @@
 module login.era
 
 pub enum Era {
+    Legacy
     Rsa
     X25519
 }
 
+/// The oldest protocol whose login the proxy speaks so far: 1.19.3.
+pub const OLDEST: i32 = 761
+
+/// The first protocol with a configuration state: 1.20.2.
+pub const CONFIGURATION_FROM: i32 = 764
+
 /// The era of `protocol`, or why the proxy can't log its clients in.
 pub fn era_of(protocol: i32) -> Era ! String {
-    if protocol >= 764 and protocol <= 777 {
+    if protocol >= OLDEST and protocol < CONFIGURATION_FROM {
+        return Era.Legacy
+    }
+    if protocol >= CONFIGURATION_FROM and protocol <= 777 {
         return Era.Rsa
     }
     if protocol == 778 or protocol == 779 {
         return Era.X25519
     }
-    if protocol < 764 {
-        fail "logins from versions before 1.20.2 are not done yet"
+    if protocol >= 47 and protocol < OLDEST {
+        fail "logins from versions before 1.19.3 are not done yet"
     }
     fail "the proxy doesn't know this version"
+}
+
+/// What follows the name in the hello.
+pub enum HelloUuid {
+    /// Nothing (before 760).
+    Absent
+    /// A flag, and the UUID if it is set (760 to 763).
+    Optional
+    /// The UUID (764 on).
+    Present
+}
+
+/// The UUID the hello ends with.
+pub fn hello_uuid(protocol: i32) -> HelloUuid {
+    if protocol < 760 {
+        return HelloUuid.Absent
+    }
+    if protocol < CONFIGURATION_FROM {
+        return HelloUuid.Optional
+    }
+    return HelloUuid.Present
+}
+
+/// Whether `success` ends with the profile's properties (from 1.19).
+pub fn success_has_properties(protocol: i32) -> bool {
+    return protocol >= 759
 }
 
 /// Whether the encryption request ends with `shouldAuthenticate`.
@@ -52,10 +100,11 @@ pub fn success_has_session(protocol: i32) -> bool {
 
 @test
 fn eras_split_where_the_login_changed() {
+    assert(era_of(761)! == Era.Legacy and era_of(762)! == Era.Legacy and era_of(763)! == Era.Legacy)
     assert(era_of(764)! == Era.Rsa and era_of(775)! == Era.Rsa)
     assert(era_of(776)! == Era.Rsa and era_of(777)! == Era.Rsa)
     assert(era_of(778)! == Era.X25519 and era_of(779)! == Era.X25519)
-    for p in [47, 763, 780] {
+    for p in [5, 46, 47, 760, 780] {
         match era_of(p) {
             ok(_) => panic("{p} has an era"),
             err(_) => {},
@@ -64,4 +113,10 @@ fn eras_split_where_the_login_changed() {
     assert(not request_has_authenticate(765) and request_has_authenticate(766))
     assert(success_has_strict(766) and success_has_strict(767) and not success_has_strict(768) and not success_has_strict(765))
     assert(success_has_session(776) and success_has_session(777) and not success_has_session(775) and not success_has_session(778))
+}
+
+@test
+fn the_legacy_layouts_change_where_minecraft_data_says() {
+    assert(success_has_properties(761) and success_has_properties(763))
+    assert(hello_uuid(763) == HelloUuid.Optional and hello_uuid(764) == HelloUuid.Present)
 }

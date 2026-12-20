@@ -26,7 +26,7 @@ unit-tested, written untested. Nothing is "supported" until it is verified end t
 | Item codecs across eras | `engine/types/` | started with `s774_775` (#24): 1.21.11 and 26.1 forms, unit-tested |
 | Chunk codecs across eras | `engine/types/` | started with `s774_775` (#24): 26.1 to 1.21.11 only |
 | Entity metadata and particle codecs across eras | `engine/types/` | started with `s774_775` (#24) |
-| Proxy: transport, login per era, encryption, forwarding | `proxy/` | unit-tested (#7, #18). A scripted 779 bot plays through it, through the engine. A 1.21.4 bot logs in and configures, then fails at play's `login` packet in the stub steps. mineflayer clients of 1.21.5 to 26.1 play through it (End-to-end matrix). Logins for 47 to 763 not written; 776 and 777 log in, configure and play 10 s with scripted clients; online mode untested |
+| Proxy: transport, login per era, encryption, forwarding | `proxy/` | unit-tested (#7, #18). A scripted 779 bot plays through it, through the engine. A 1.21.4 bot logs in and configures, then fails at play's `login` packet in the stub steps. mineflayer clients of 1.21.5 to 26.1 play through it (End-to-end matrix). Logins for 761 to 763 written: real 1.19.3 to 1.20.1 clients get `success` and are in play while Calcite configures, offline and online; 47 to 760 not written. 776 and 777 log in, configure and play 10 s with scripted clients. Online mode runs against the harness's local session server, never against Mojang's |
 | Plugin: 778 and 779 | `plugin/` | in progress |
 | Continuous integration | `.github/` | done (#11). Calx checks and harness unit tests on Linux and Windows. Generators are not re-run against committed tables; no end-to-end run |
 
@@ -50,8 +50,9 @@ notes for 1.13.2 to 1.15.2.
 
 Next, in this order:
 
-1. Proxy logins for 47 to 763 (`proxy/README.md` lists what each era needs). No client older
-   than 1.20.2 can join before this, whatever steps exist.
+1. Proxy logins for 47 to 760 (`proxy/README.md` lists what each era needs). 761 to 763 are done:
+   those clients log in and wait in play for `s763_764`, whose contract with the proxy is in
+   `docs/dev/requests/proxy-login-47-763.md`.
 2. The up direction of `s777_778`, and the open points the 26.x steps list under "Not handled
    yet" in their notes (`docs/dev/requests/steps-s775_777.md`, `steps-s777_778.md`,
    `plugin-s778-779.md`).
