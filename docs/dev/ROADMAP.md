@@ -44,15 +44,14 @@ breaks. Then review, performance work and the first release.
 At most four tasks run at a time. When one finishes, its result is checked and the next task in
 this list starts. A task waits if what it depends on has not merged.
 
-Running now: steps `s772_773` and `s773_774`, steps `s769_770` and `s770_771`, steps `s767_768`
-and `s768_769`, and the step notes for 1.15.2 to 1.16.5.
+Running now: real clients of 1.21.5 to 1.21.10 against Calcite 26.4.1 through the proxy (1.21.4
+follows when its step merges), step `s769_770`, steps `s767_768` and `s768_769`, and the step
+notes for 1.13.2 to 1.15.2.
 
 Next, in this order:
 
-1. Once the steps `s769_770` to `s773_774` have merged: the harness's 1.21.4 bot against
-   Calcite 26.4.1 through the proxy, and each version between. Their notes warn that
-   minecraft-data lists two clientbound configuration packets (`custom_report_details`,
-   `server_links`) as serverbound up to 1.21.5.
+1. Proxy logins for 47 to 763 (`proxy/README.md` lists what each era needs). No client older
+   than 1.20.2 can join before this, whatever steps exist.
 2. The up direction of `s777_778`, and the open points the 26.x steps list under "Not handled
    yet" in their notes (`docs/dev/requests/steps-s775_777.md`, `steps-s777_778.md`,
    `plugin-s778-779.md`).
@@ -60,8 +59,7 @@ Next, in this order:
    `s763_764` is where the configuration state begins; older clients have none.
 4. Step notes for the older eras, newest first. The harness already shows open work in
    `s047_107` (16 of 69 recorded packets fail), `s340_393` (9 of 80) and `s754_755` (7 of 86).
-5. Proxy logins for 47 to 763 (`proxy/README.md` lists what each era needs), and an online-mode
-   test client or test session server for the harness.
+5. An online-mode test client or test session server for the harness.
 6. Supplement data the mappings still lack: menu types, block entity types, and the missing
    sound and enchantment lists (`docs/dev/requests/engine-mappings.md`). Data for 1.14.2 (485).
    Closer fallbacks for new sounds (`docs/dev/requests/steps-s774_775.md`).
