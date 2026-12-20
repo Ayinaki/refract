@@ -3,9 +3,11 @@
 /// other with every registry ID in them mapped. Every function fails for a pair of protocols
 /// outside 761 to 765, so a step can't use it on a form it doesn't know.
 ///
-/// 1.19.3 (761) and 1.19.4 (762) write all of these as 1.20.1 does (`FriendlyByteBuf`,
-/// `ParticleOptions` and `EntityDataSerializers` of the 1.19.3, 1.19.4 and 1.20.1 jars), with
-/// other particle IDs and two recipe differences (`recipes`).
+/// 1.19.4 (762) writes all of these as 1.20.1 does (`FriendlyByteBuf`, `ParticleOptions` and
+/// `EntityDataSerializers` of the 1.19.4 and 1.20.1 jars), with other particle IDs and two recipe
+/// differences (`recipes`). 1.19.3 (761) writes stacks, particles and sounds the same way, but
+/// numbers its entity data serializers differently: a step going to 761 renumbers them and gives
+/// `value` the 1.19.4 number (step s761_762).
 ///
 /// The forms (1.20.1, 1.20.2 and 1.20.4 jars):
 ///
@@ -23,6 +25,7 @@
 ///   JSON string before 765 and an NBT component from 765 (`types.json_text`).
 module types.v120
 
+import mappings.lookup.{IdMap}
 import nbt.tag.{copy, form_of}
 import types.ids.{Ids}
 import types.json_text.{copy_as_json, copy_optional_as_json}
@@ -311,17 +314,34 @@ fn ingredient(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
 /// 765 changed: group, category, then the pattern (width, height, ingredients), where 763 and
 /// 764 write width, height, group, category, ingredients (`ShapedRecipe.Serializer` and
 /// `ShapedRecipePattern`, 1.20.1, 1.20.2 and 1.20.4 jars).
+///
+/// 1.19.3 (761) lacks three of 1.19.4's serializers, `smithing_transform`, `smithing_trim` and
+/// `crafting_decorated_pot` (registry reports); going to 761 their recipes are left out. Its
+/// smithing table takes no template, so they would be of no use to it.
 pub fn recipes(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
     try check(ids)
     let n = try r.count(MAX_LIST)
-    w.varint(i32.wrap(n))
+    var body = Writer.new()
+    var kept = 0
     for _ in 0usize..n {
         let kind = try r.string(MAX_STRING)
-        w.string(kind, MAX_STRING)
-        w.string(try r.string(MAX_STRING), MAX_STRING)
-        try recipe(ids, kind, mut r, mut w)
+        let id = try r.string(MAX_STRING)
+        if ids.to <= 761 and NEW_RECIPES_762.split(" ").contains(kind) {
+            var gone = Writer.new()
+            try recipe(ids, kind, mut r, mut gone)
+            continue
+        }
+        body.string(kind.copy(), MAX_STRING)
+        body.string(id, MAX_STRING)
+        try recipe(ids, kind, mut r, mut body)
+        kept += 1
     }
+    w.varint(kept)
+    w.raw(body.into_bytes())
 }
+
+// The recipe serializers 1.19.4 added (registry reports of 1.19.3 and 1.19.4).
+const NEW_RECIPES_762: str = "minecraft:smithing_transform minecraft:smithing_trim minecraft:crafting_decorated_pot"
 
 fn recipe(ids: Ids, kind: String, r: mut Reader, w: mut Writer) ! Error {
     if kind == "minecraft:crafting_shaped" {
@@ -495,6 +515,31 @@ fn a_shaped_recipe_takes_the_order_of_its_destination() ! Error {
     var expected = prefix.copy()
     expected.extend([1, 1, 0, 0, 1, 1, 13, 1, 0, 1, 13, 1, 0, 1])
     assert(w.into_bytes() == expected)
+}
+
+@test
+fn recipes_1_19_3_lacks_go_and_the_toast_flag_too() ! Error {
+    let ids = try Ids.with_sounds(762, 761, IdMap { map: [], dst_len: 0usize })
+    // A trim recipe of three empty ingredients, then a shaped 1x1 recipe "a" of stone (1 in
+    // both) giving one stone, no group, category 0, with the toast.
+    var input = Writer.new()
+    input.varint(2)
+    input.string(String("minecraft:smithing_trim"), MAX_STRING)
+    input.string(String("t"), MAX_STRING)
+    input.raw([0, 0, 0])
+    input.string(String("minecraft:crafting_shaped"), MAX_STRING)
+    input.string(String("a"), MAX_STRING)
+    input.raw([1, 1, 0, 0, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1])
+    var r = Reader.new(input.into_bytes())
+    var w = Writer.new()
+    try recipes(ids, mut r, mut w)
+    var expected = Writer.new()
+    expected.varint(1)
+    expected.string(String("minecraft:crafting_shaped"), MAX_STRING)
+    expected.string(String("a"), MAX_STRING)
+    expected.raw([1, 1, 0, 0, 1, 1, 1, 1, 0, 1, 1, 1, 0])
+    assert(r.left() == 0usize)
+    assert(w.into_bytes() == expected.into_bytes())
 }
 
 @test

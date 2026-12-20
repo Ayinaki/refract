@@ -1,0 +1,350 @@
+/// The registries step s761_762 sends a 1.19.3 client, going down: the synchronized ones in
+/// `login`, and the registry IDs in `tags`.
+module steps.s761_762.registries
+
+import mappings.lookup.{IdMap}
+import nbt.tag.{Form, read, write}
+import std.nbt.{Tag}
+import step.{Ctx, Handler}
+import steps.s761_762.names.{CHERRY_GROVE_MUSIC_761, CHERRY_GROVE_MUSIC_762, NEW_REGISTRIES_762}
+import steps.s761_762.store.{Store}
+import types.ids.{Ids}
+import wire.{MAX_STRING, Reader, Writer}
+
+const MAX_LIST: usize = 1048576
+
+const BIOMES: str = "minecraft:worldgen/biome"
+const DAMAGE_TYPES: str = "minecraft:damage_type"
+
+/// Below this temperature a biome with precipitation has snow, at or above it rain
+/// (`Biome.warmEnoughToRain`, 1.19.4 jar: `getTemperature(pos) >= 0.15F`). Checked against the
+/// `precipitation` of all 63 biomes of a vanilla 1.19.3 `login` and the `temperature` and
+/// `has_precipitation` of 1.19.4's: no biome differs.
+const SNOW_BELOW: f64 = 0.15
+
+/// `login`: the synchronized registries 1.19.3 can read. The fields around the codec are the
+/// same in both (`ClientboundLoginPacket`, both jars).
+pub struct Login {}
+
+impl Handler<Store> for Login {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        // Entity ID, hardcore, game mode, previous game mode.
+        try ctx.r.copy_to(mut ctx.w, 7usize)
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        }
+        let codec = try read(mut ctx.r, Form.Named)
+        ctx.store.dimensions = Map<String, i32>()
+        ctx.store.damage_types = []
+        let old = match codec {
+            some(t) => {
+                dimensions(t, mut ctx.store.dimensions)
+                ctx.store.damage_types = names_by_id(t, DAMAGE_TYPES)
+                some(registries(t))
+            },
+            none => none,
+        }
+        write(mut ctx.w, Form.Named, old)
+        let dimension = try ctx.r.string(MAX_STRING)
+        ctx.store.enter(dimension.copy())
+        ctx.w.string(dimension, MAX_STRING)
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// The registries of 1.19.4's `login` as a 1.19.3 client reads them. The two vanilla sets
+/// differ in these (`login` of both servers, every entry compared):
+///
+/// - `damage_type`, `trim_pattern` and `trim_material` are new: they go.
+/// - `worldgen/biome`: 1.19.4 writes whether a biome has precipitation (`has_precipitation`),
+///   1.19.3 which (`precipitation`: `none`, `rain` or `snow`); and 1.19.4 names a sound event
+///   (music, ambient sound, mood and additions sound) by its registry name, where 1.19.3 writes
+///   the event itself, `{sound_id: name}`. A biome 1.19.3 lacks (`cherry_grove`) stays: the
+///   registry is synchronized, and keeping it keeps every biome ID chunks carry.
+pub fn registries(tag: Tag) -> Tag {
+    let Tag.Compound(m) = tag else return tag.copy()
+    let gone = NEW_REGISTRIES_762.split(" ")
+    var out = LinkedMap<String, Tag>()
+    for (k, v) in m {
+        if gone.contains(k) {
+            continue
+        }
+        if k == BIOMES {
+            out.insert(k.copy(), biomes(v))
+        } else {
+            out.insert(k.copy(), v.copy())
+        }
+    }
+    return Tag.Compound(out)
+}
+
+// The biome registry, `{type, value: [{name, id, element}]}`, with each element as 1.19.3's.
+fn biomes(registry: Tag) -> Tag {
+    let Tag.Compound(m) = registry else return registry.copy()
+    var out = LinkedMap<String, Tag>()
+    for (k, v) in m {
+        if k != "value" {
+            out.insert(k.copy(), v.copy())
+            continue
+        }
+        var kept = List<Tag>()
+        if let Tag.List(items) = v {
+            for e in items {
+                var one = e.copy()
+                if let element = e.get(String("element")) {
+                    _ = one.insert(String("element"), biome(element))
+                }
+                kept.push(one)
+            }
+        }
+        out.insert(k.copy(), Tag.List(kept))
+    }
+    return Tag.Compound(out)
+}
+
+/// A 1.19.4 biome element as 1.19.3 reads it.
+pub fn biome(element: Tag) -> Tag {
+    let Tag.Compound(m) = element else return element.copy()
+    let rains = (element.get(String("has_precipitation")) ?? Tag.Byte(0)).as_bool() ?? false
+    let temperature = (element.get(String("temperature")) ?? Tag.Float(0.0)).as_float() ?? 0.0
+    var out = LinkedMap<String, Tag>()
+    let kind = if not rains { "none" } else if temperature < SNOW_BELOW { "snow" } else { "rain" }
+    out.insert(String("precipitation"), Tag.String(String(kind)))
+    for (k, v) in m {
+        if k == "has_precipitation" {
+            continue
+        }
+        if k == "effects" {
+            out.insert(k.copy(), effects(v))
+        } else {
+            out.insert(k.copy(), v.copy())
+        }
+    }
+    return Tag.Compound(out)
+}
+
+// A biome's effects with every sound event written out (`sound`).
+fn effects(fx: Tag) -> Tag {
+    let Tag.Compound(m) = fx else return fx.copy()
+    var out = LinkedMap<String, Tag>()
+    for (k, v) in m {
+        if k == "ambient_sound" {
+            out.insert(k.copy(), sound(v))
+        } else if k == "music" or k == "mood_sound" or k == "additions_sound" {
+            var inner = v.copy()
+            if let s = v.get(String("sound")) {
+                _ = inner.insert(String("sound"), sound(s))
+            }
+            out.insert(k.copy(), inner)
+        } else {
+            out.insert(k.copy(), v.copy())
+        }
+    }
+    return Tag.Compound(out)
+}
+
+// A sound event named by its registry name as the event itself (`SoundEvent.DIRECT_CODEC`, 1.19.3
+// jar: `sound_id` and an optional `range`); one already written out stays. The cherry grove's
+// music, which 1.19.3 lacks, is the meadow's (`names.NEW_SOUND_AS_761`).
+fn sound(s: Tag) -> Tag {
+    var name = s.as_str() else return s.copy()
+    if name == CHERRY_GROVE_MUSIC_762 {
+        name = String(CHERRY_GROVE_MUSIC_761)
+    }
+    var m = LinkedMap<String, Tag>()
+    m.insert(String("sound_id"), Tag.String(name))
+    return Tag.Compound(m)
+}
+
+/// The names of the entries of registry `key` in `all` (the codec), at their `id`; a gap is an
+/// empty name.
+pub fn names_by_id(all: Tag, key: str) -> List<String> {
+    var out = List<String>()
+    let registry = all.get(String(key)) else return out
+    let value = registry.get(String("value")) else return out
+    let Tag.List(items) = value else return out
+    for e in items {
+        let name = (e.get(String("name")) ?? Tag.Int(0)).as_str() else continue
+        let id = (e.get(String("id")) ?? Tag.Int(-1)).as_int() ?? -1
+        if id < 0 or id > 65535 {
+            continue
+        }
+        while out.len() <= usize.wrap(id) {
+            out.push(String(""))
+        }
+        out[usize.wrap(id)] = name
+    }
+    return out
+}
+
+/// Adds the section count of each dimension type in `all` (the registries) to `out` (its
+/// `height` over 16), for the chunks (`clientbound.Chunk`).
+pub fn dimensions(all: Tag, out: mut Map<String, i32>) {
+    let types = all.get(String("minecraft:dimension_type")) else return
+    let value = types.get(String("value")) else return
+    let Tag.List(items) = value else return
+    for e in items {
+        let name = (e.get(String("name")) ?? Tag.Int(0)).as_str() else continue
+        let element = e.get(String("element")) else continue
+        let height = (element.get(String("height")) ?? Tag.Int(0)).as_int() ?? 0
+        if height > 0 {
+            out.insert(name, i32.wrap(height / 16))
+        }
+    }
+}
+
+/// Copies a `tags` body: block, item, entity type and game event IDs mapped. One 1.19.3 lacks
+/// (whose 1.19.3 fallback doesn't map back to it) is left out, so no tag takes in what a new one
+/// falls back to. The tags of a registry 1.19.3 doesn't have go (`names.NEW_REGISTRIES_762`).
+/// Fluids have the same IDs in both, and the other registries with tags in both too (registry
+/// reports).
+pub fn tags(down: Ids, up: Ids, events: IdMap, r: mut Reader, w: mut Writer) ! Error {
+    let gone = NEW_REGISTRIES_762.split(" ")
+    let n = try r.count(MAX_LIST)
+    var body = Writer.new()
+    var kept_registries = 0
+    for _ in 0usize..n {
+        let registry = try r.string(MAX_STRING)
+        let keep = not gone.contains(registry)
+        let blocks = registry == "minecraft:block"
+        let items = registry == "minecraft:item"
+        let entities = registry == "minecraft:entity_type"
+        let game_events = registry == "minecraft:game_event"
+        var one = Writer.new()
+        one.string(registry, MAX_STRING)
+        let count = try r.count(MAX_LIST)
+        one.varint(i32.wrap(count))
+        for _ in 0usize..count {
+            one.string(try r.string(MAX_STRING), MAX_STRING)
+            let ids = try r.count(MAX_LIST)
+            var kept = List<i32>()
+            for _ in 0usize..ids {
+                let id = try r.varint()
+                if blocks {
+                    let old = try down.block(id)
+                    if (try up.block(old)) == id {
+                        kept.push(old)
+                    }
+                } else if items {
+                    let old = try down.item(id)
+                    if (try up.item(old)) == id {
+                        kept.push(old)
+                    }
+                } else if entities {
+                    let old = try down.entity(id)
+                    if (try up.entity(old)) == id {
+                        kept.push(old)
+                    }
+                } else if game_events {
+                    let old = events.get(id) ?? -1
+                    if old >= 0 {
+                        kept.push(old)
+                    }
+                } else {
+                    kept.push(id)
+                }
+            }
+            one.varint(i32.wrap(kept.len()))
+            for id in kept {
+                one.varint(id)
+            }
+        }
+        if keep {
+            body.raw(one.into_bytes())
+            kept_registries += 1
+        }
+    }
+    w.varint(kept_registries)
+    w.raw(body.into_bytes())
+}
+
+/// `tags` (vanilla `update_tags`).
+pub struct UpdateTags {}
+
+impl Handler<Store> for UpdateTags {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try tags(ctx.store.down, ctx.store.up, ctx.store.game_events, mut ctx.r, mut ctx.w)
+    }
+}
+
+fn test_entry(name: str, id: i32, element: own Tag) -> Tag {
+    var e = LinkedMap<String, Tag>()
+    e.insert(String("name"), Tag.String(String(name)))
+    e.insert(String("id"), Tag.Int(id))
+    e.insert(String("element"), element)
+    return Tag.Compound(e)
+}
+
+fn test_registry(kind: str, items: own List<Tag>) -> Tag {
+    var r = LinkedMap<String, Tag>()
+    r.insert(String("type"), Tag.String(String(kind)))
+    r.insert(String("value"), Tag.List(items))
+    return Tag.Compound(r)
+}
+
+// A 1.19.4 biome element as the recorded 1.19.4 `login` has them.
+fn test_biome(rains: bool, temperature: f32, music: str) -> Tag {
+    var m = LinkedMap<String, Tag>()
+    m.insert(String("sound"), Tag.String(String(music)))
+    m.insert(String("min_delay"), Tag.Int(12000))
+    var mood = LinkedMap<String, Tag>()
+    mood.insert(String("sound"), Tag.String(String("minecraft:ambient.cave")))
+    mood.insert(String("tick_delay"), Tag.Int(6000))
+    var fx = LinkedMap<String, Tag>()
+    fx.insert(String("music"), Tag.Compound(m))
+    fx.insert(String("mood_sound"), Tag.Compound(mood))
+    fx.insert(String("ambient_sound"), Tag.String(String("minecraft:ambient.basalt_deltas.loop")))
+    fx.insert(String("sky_color"), Tag.Int(1))
+    var el = LinkedMap<String, Tag>()
+    el.insert(String("effects"), Tag.Compound(fx))
+    el.insert(String("has_precipitation"), Tag.Byte(if rains { 1i8 } else { 0i8 }))
+    el.insert(String("temperature"), Tag.Float(temperature))
+    el.insert(String("downfall"), Tag.Float(0.5))
+    return Tag.Compound(el)
+}
+
+fn sound_id(t: Tag?) -> String? {
+    let s = t else return none
+    let id = s.get(String("sound_id")) else return none
+    return id.as_str()
+}
+
+@test
+fn new_registries_go_and_biomes_take_1_19_3_s_form() {
+    var all = LinkedMap<String, Tag>()
+    all.insert(String(DAMAGE_TYPES), test_registry(DAMAGE_TYPES, [test_entry("minecraft:arrow", 0, Tag.Compound(LinkedMap<String, Tag>()))]))
+    all.insert(String("minecraft:trim_pattern"), test_registry("minecraft:trim_pattern", []))
+    all.insert(String(BIOMES), test_registry(BIOMES, [test_entry("minecraft:snowy_taiga", 0, test_biome(true, -0.5, "minecraft:music.game")), test_entry("minecraft:cherry_grove", 1, test_biome(true, 0.5, "minecraft:music.overworld.cherry_grove")), test_entry("minecraft:desert", 2, test_biome(false, 2.0, "minecraft:music.game"))]))
+    let old = registries(Tag.Compound(all))
+    assert(old.get(String(DAMAGE_TYPES)) == none and old.get(String("minecraft:trim_pattern")) == none)
+    let reg = old.get(String(BIOMES)) else panic("no biomes")
+    let value = reg.get(String("value")) else panic("no value")
+    var kinds = List<String>()
+    for i in 0usize..3usize {
+        let e = value.at(i) else panic("no biome")
+        let el = e.get(String("element")) else panic("no element")
+        assert(el.get(String("has_precipitation")) == none)
+        kinds.push((el.get(String("precipitation")) ?? Tag.Int(0)).as_str() ?? String("?"))
+    }
+    assert(kinds == [String("snow"), String("rain"), String("none")])
+    let cherry = value.at(1usize) else panic("no cherry grove")
+    let el = cherry.get(String("element")) else panic("no element")
+    let fx = el.get(String("effects")) else panic("no effects")
+    let music = fx.get(String("music")) else panic("no music")
+    assert(sound_id(music.get(String("sound"))) == some(String("minecraft:music.overworld.meadow")))
+    assert(music.get(String("min_delay")) == some(Tag.Int(12000)))
+    let mood = fx.get(String("mood_sound")) else panic("no mood")
+    assert(sound_id(mood.get(String("sound"))) == some(String("minecraft:ambient.cave")))
+    assert(sound_id(fx.get(String("ambient_sound"))) == some(String("minecraft:ambient.basalt_deltas.loop")))
+    assert(fx.get(String("sky_color")) == some(Tag.Int(1)))
+}
+
+@test
+fn damage_types_are_named_by_id() {
+    var all = LinkedMap<String, Tag>()
+    all.insert(String(DAMAGE_TYPES), test_registry(DAMAGE_TYPES, [test_entry("minecraft:thorns", 2, Tag.Compound(LinkedMap<String, Tag>())), test_entry("minecraft:arrow", 0, Tag.Compound(LinkedMap<String, Tag>()))]))
+    let names = names_by_id(Tag.Compound(all), DAMAGE_TYPES)
+    assert(names == [String("minecraft:arrow"), String(""), String("minecraft:thorns")])
+}

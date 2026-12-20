@@ -1,0 +1,291 @@
+/// Step s761_762 tested through the engine: its table, and its handlers on bodies in the form a
+/// 1.19.4 server sends them and a 1.19.3 client expects (`docs/steps/notes/s761_762.md`). IDs are
+/// from the registry and block reports of both jars.
+module steps.s761_762.entry_test
+
+import gen.packets.{packet_names}
+import nbt.tag.{Form, write}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import std.nbt.{Tag}
+import step.{Step, expect_complete}
+import steps.s761_762.entry.{step}
+import wire.{MAX_STRING, Writer, from_hex, to_hex}
+
+@test
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
+}
+
+@test
+fn joins_its_two_protocols() {
+    let made = step()
+    assert(made.lo == 761 and made.hi == 762)
+}
+
+fn only_this_step(lo: i32, hi: i32) -> Step? {
+    if lo == 761 and hi == 762 {
+        return some(step())
+    }
+    return none
+}
+
+fn translator() -> Translator {
+    var atlas = Atlas.new([761, 762], packet_names, only_this_step)
+    var t = match Translator.new(mut atlas, 761, 762, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(State.Play)
+    return t
+}
+
+fn id_of(protocol: i32, bound: Bound, name: str) -> i32 {
+    for (i, n) in packet_names(protocol, State.Play, bound).enumerate() {
+        if n == name {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no {name}")
+}
+
+// Sends the server's packet `name`; returns what goes out, as "c id:hex" for the client and
+// "s id:hex" for the server.
+fn down(t: mut Translator, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    match t.clientbound(id_of(762, Bound.Clientbound, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return ["c {id}:{hex}"],
+        Routed.Translated => {},
+    }
+    return sent(name, out)
+}
+
+// Sends the client's packet `name`; returns what goes out.
+fn up(t: mut Translator, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    match t.serverbound(id_of(761, Bound.Serverbound, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return ["s {id}:{hex}"],
+        Routed.Translated => {},
+    }
+    return sent(name, out)
+}
+
+fn sent(name: str, out: Output) -> List<String> {
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var all = List<String>()
+    for p in out.to_client {
+        all.push("c {p.id}:{to_hex(out.body(p))}")
+    }
+    for p in out.to_server {
+        all.push("s {p.id}:{to_hex(out.body(p))}")
+    }
+    return all
+}
+
+// The packet `name` as the 1.19.3 client gets it.
+fn cb(name: str, hex: String) -> String {
+    return "c {id_of(761, Bound.Clientbound, name)}:{hex}"
+}
+
+// The packet `name` as the 1.19.4 server gets it.
+fn sb(name: str, hex: String) -> String {
+    return "s {id_of(762, Bound.Serverbound, name)}:{hex}"
+}
+
+fn hex_of(w: own Writer) -> String {
+    return to_hex(w.into_bytes())
+}
+
+fn zeros(n: i32) -> String {
+    var s = String("")
+    for _ in 0..n {
+        s.push_str("00")
+    }
+    return s
+}
+
+fn varint(v: i32) -> String {
+    var w = Writer.new()
+    w.varint(v)
+    return hex_of(w)
+}
+
+const OVERWORLD: str = "136d696e6563726166743a6f766572776f726c64"
+const SEED: str = "96460dec9a923d24"
+const UUID: str = "000102030405060708090a0b0c0d0e0f"
+// Position (0, 64, 0), pitch, yaw and head yaw 0.
+const SPAWN_AT: str = "000000000000000040500000000000000000000000000000000000"
+
+fn compound(entries: own List<(String, Tag)>) -> Tag {
+    var m = LinkedMap<String, Tag>()
+    for (k, v) in entries {
+        m.insert(k.copy(), v.copy())
+    }
+    return Tag.Compound(m)
+}
+
+fn st(text: str) -> Tag {
+    return Tag.String(String(text))
+}
+
+fn entry(name: str, id: i32, element: own Tag) -> Tag {
+    return compound([(String("name"), st(name)), (String("id"), Tag.Int(id)), (String("element"), element)])
+}
+
+fn registry(kind: str, items: own List<Tag>) -> Tag {
+    return compound([(String("type"), st(kind)), (String("value"), Tag.List(items))])
+}
+
+// A 1.19.4 codec with two damage types (`thorns` 0, `generic` 1) and the overworld's type, and
+// the same as 1.19.3 gets it.
+fn codec(old: bool) -> String {
+    let dim = registry("minecraft:dimension_type", [entry("minecraft:overworld", 0, compound([(String("height"), Tag.Int(384))]))])
+    let damage = registry("minecraft:damage_type", [entry("minecraft:thorns", 0, compound([])), entry("minecraft:generic", 1, compound([]))])
+    var w = Writer.new()
+    if old {
+        write(mut w, Form.Named, some(compound([(String("minecraft:dimension_type"), dim)])))
+    } else {
+        write(mut w, Form.Named, some(compound([(String("minecraft:dimension_type"), dim), (String("minecraft:damage_type"), damage)])))
+    }
+    return hex_of(w)
+}
+
+// Entity 143, survival, no previous mode, the overworld; then view and simulation distance 3,
+// no death location.
+const LOGIN_HEAD: str = "0000008f0000ff01136d696e6563726166743a6f766572776f726c64"
+
+fn login(t: mut Translator) -> List<String> {
+    let tail = "{OVERWORLD}{OVERWORLD}{SEED}0203030001000000"
+    return down(mut t, "login", "{LOGIN_HEAD}{codec(false)}{tail}")
+}
+
+@test
+fn the_login_loses_the_registries_1_19_3_lacks() {
+    var t = translator()
+    let tail = "{OVERWORLD}{OVERWORLD}{SEED}0203030001000000"
+    assert(login(mut t) == [cb("login", "{LOGIN_HEAD}{codec(true)}{tail}")])
+}
+
+@test
+fn damage_becomes_the_hurt_event_of_its_type() {
+    var t = translator()
+    _ = login(mut t)
+    // Entity 5 hurt by thorns (0): event 33; by `generic` (1) or a type the codec doesn't name
+    // (9): event 2.
+    assert(down(mut t, "damage_event", String("0500000000")) == [cb("entity_status", String("0000000521"))])
+    assert(down(mut t, "damage_event", String("0501000000")) == [cb("entity_status", String("0000000502"))])
+    assert(down(mut t, "damage_event", "0509000001{zeros(24)}") == [cb("entity_status", String("0000000502"))])
+    assert(down(mut t, "hurt_animation", String("0500000000")).len() == 0usize)
+    assert(down(mut t, "bundle_delimiter", String("")).len() == 0usize)
+    assert(down(mut t, "chunk_biomes", String("00")).len() == 0usize)
+}
+
+@test
+fn changed_fields_take_their_1_19_3_form() {
+    var t = translator()
+    // A teleport to (0, 0, 0), no flags, ID 1: the dismount flag (false) comes back.
+    let to = zeros(33)
+    assert(down(mut t, "position", "{to}01") == [cb("position", "{to}0100")])
+    // MOTD `"a"`, icon bytes 1 2 3, no secure chat: the MOTD optional, the icon as base64 text.
+    var motd = Writer.new()
+    motd.string(String("\"a\""), MAX_STRING)
+    let m = hex_of(motd)
+    var icon = Writer.new()
+    icon.string(String("data:image/png;base64,AQID"), MAX_STRING)
+    assert(down(mut t, "server_data", "{m}010301020300") == [cb("server_data", "01{m}01{hex_of(icon)}00")])
+    assert(down(mut t, "server_data", "{m}0000") == [cb("server_data", "01{m}0000")])
+}
+
+@test
+fn world_events_take_1_19_3_s_form() {
+    var t = translator()
+    let at = "0000000000000000"
+    // A jukebox stops (1011): 1010 with no record. Music disc 13 (item 1117 in 1.19.4, 1092 in
+    // 1.19.3) starts.
+    assert(down(mut t, "world_event", "000003f3{at}0000000000") == [cb("world_event", "000003f2{at}0000000000")])
+    assert(down(mut t, "world_event", "000003f2{at}0000045d00") == [cb("world_event", "000003f2{at}0000044400")])
+    // Brushing done on diamond_block (state 4272, 4224 in 1.19.3): the block breaks (2001).
+    assert(down(mut t, "world_event", "00000bc0{at}000010b000") == [cb("world_event", "000007d1{at}0000108000")])
+}
+
+@test
+fn entities_take_1_19_3_types_and_metadata() {
+    var t = translator()
+    // A horse (49, 41 in 1.19.3), entity 7: its variant (int, index 18) is 1.19.3's 19, after
+    // the owner.
+    assert(down(mut t, "spawn_entity", "07{UUID}31{SPAWN_AT}00000000000000") == [cb("spawn_entity", "07{UUID}29{SPAWN_AT}00000000000000")])
+    assert(down(mut t, "entity_metadata", String("07120105ff")) == [cb("entity_metadata", String("07130105ff"))])
+    // A text display (100), entity 8: not spawned, its metadata gone.
+    assert(down(mut t, "spawn_entity", "08{UUID}64{SPAWN_AT}00000000000000").len() == 0usize)
+    assert(down(mut t, "entity_metadata", String("08160500ff")).len() == 0usize)
+    // A sniffer (90) is a cow (15): its state (17, sniffer state) goes, `baby` (16) stays.
+    assert(down(mut t, "spawn_entity", "09{UUID}5a{SPAWN_AT}00000000000000") == [cb("spawn_entity", "09{UUID}0f{SPAWN_AT}00000000000000")])
+    assert(down(mut t, "entity_metadata", String("09100800111901ff")) == [cb("entity_metadata", String("09100800ff"))])
+    // Any other entity, 10: optional block state (15) is 1.19.3's 14, with diamond_block mapped;
+    // pose (20) is 19.
+    assert(down(mut t, "entity_metadata", "0a100f{varint(4272)}061400ff") == [cb("entity_metadata", "0a100e{varint(4224)}061300ff")])
+    // Once removed, the horse's entries pass as they are.
+    _ = down(mut t, "entity_destroy", String("0107"))
+    assert(down(mut t, "entity_metadata", String("07120105ff")) == [cb("entity_metadata", String("07120105ff"))])
+}
+
+@test
+fn the_template_smithing_table_is_closed() {
+    var t = translator()
+    var title = Writer.new()
+    title.string(String("\"x\""), MAX_STRING)
+    let x = hex_of(title)
+    // Window 3, `smithing` (21): not opened, closed at the server.
+    assert(down(mut t, "open_window", "0315{x}") == [sb("close_window", String("03"))])
+    // `legacy_smithing` (20) is 1.19.3's `smithing` (20); `smoker` (22) is 21.
+    assert(down(mut t, "open_window", "0314{x}") == [cb("open_window", "0314{x}")])
+    assert(down(mut t, "open_window", "0316{x}") == [cb("open_window", "0315{x}")])
+}
+
+@test
+fn sounds_and_blocks_take_1_19_3_ids() {
+    var t = translator()
+    // `entity.generic.explode` (508 + 1), master source, at 0 0 0, volume and pitch 1, seed 0.
+    let rest = "00{zeros(12)}3f8000003f800000{zeros(8)}"
+    assert(down(mut t, "sound_effect", "{varint(509)}{rest}") == [cb("sound_effect", "{varint(466)}{rest}")])
+    // `intentionally_empty` (837 + 1) isn't played.
+    assert(down(mut t, "sound_effect", "{varint(838)}{rest}").len() == 0usize)
+    // cherry_log[axis=y] (142) falls back to birch_log[axis=y] (126).
+    assert(down(mut t, "block_change", "0000000000000000{varint(142)}") == [cb("block_change", "0000000000000000{varint(126)}")])
+}
+
+@test
+fn tags_of_registries_1_19_3_lacks_go() {
+    var t = translator()
+    var w = Writer.new()
+    w.varint(2)
+    w.string(String("minecraft:damage_type"), MAX_STRING)
+    w.varint(1)
+    w.string(String("minecraft:is_fire"), MAX_STRING)
+    w.varint(1)
+    w.varint(0)
+    w.string(String("minecraft:entity_type"), MAX_STRING)
+    w.varint(1)
+    w.string(String("minecraft:x"), MAX_STRING)
+    // The horse (49) and the sniffer (90), which 1.19.3 lacks.
+    w.varint(2)
+    w.varint(49)
+    w.varint(90)
+    var e = Writer.new()
+    e.varint(1)
+    e.string(String("minecraft:entity_type"), MAX_STRING)
+    e.varint(1)
+    e.string(String("minecraft:x"), MAX_STRING)
+    e.varint(1)
+    e.varint(41)
+    assert(down(mut t, "tags", hex_of(w)) == [cb("tags", hex_of(e))])
+}
+
+@test
+fn the_client_s_stacks_take_1_19_4_items() {
+    var t = translator()
+    // Slot 36, one diamond (739 in 1.19.3, 760 in 1.19.4), no NBT.
+    assert(up(mut t, "set_creative_slot", "0024 01{varint(739)}0100".replace(" ", "")) == [sb("set_creative_slot", "002401{varint(760)}0100")])
+}

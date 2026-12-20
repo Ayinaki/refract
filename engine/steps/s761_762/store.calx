@@ -1,0 +1,237 @@
+/// What step s761_762 remembers for one connection, and the registry maps it builds that the
+/// mapping data doesn't have.
+module steps.s761_762.store
+
+import mappings.lookup.{IdMap}
+import steps.s761_762.names.{GAME_EVENTS_762, MOVED_762, MOVED_AS_761, NEW_GAME_EVENTS_762, NEW_SOUNDS_762, NEW_SOUND_AS_761, SOUNDS_761, SOUNDS_762}
+import types.ids.{Ids, by_name}
+
+/// Block entity types (registry reports): 1.19.4 appended `suspicious_sand` (38) and
+/// `decorated_pot` (39). Their blocks fall back to sand and a flower pot, which have none.
+pub const SUSPICIOUS_SAND: i32 = 38
+const BLOCK_ENTITIES_762: i32 = 40
+
+/// The `menu` registry: 1.19.4 inserted `legacy_smithing` at 20, the three-slot smithing table
+/// that is 1.19.3's `smithing` (20), and its own `smithing` (21) has a fourth slot, for the
+/// template, that 1.19.3 has no menu for (`LegacySmithingMenu` and `SmithingMenu`, 1.19.4 jar;
+/// `SmithingMenu`, 1.19.3 jar). The menus after it move down one.
+pub const LEGACY_SMITHING_762: i32 = 20
+pub const SMITHING_762: i32 = 21
+
+/// Entity types of 1.19.4 (registry reports) the step treats apart.
+pub const FALLING_BLOCK: i32 = 36
+/// The display entities and `interaction`: their spawns are left out. Their fallback is an armor
+/// stand (mapping report), which a 1.19.3 client would show where a 1.19.4 one shows text, an
+/// item, a block or nothing at all.
+pub const HIDDEN_762: [i32; 4] = [8, 52, 55, 100]
+/// The horses (`AbstractHorse` and its subclasses, the camel among them, both jars): horse,
+/// donkey, mule, llama, trader llama, skeleton horse, zombie horse, camel.
+pub const HORSES_762: [i32; 8] = [49, 21, 66, 60, 103, 87, 119, 10]
+pub const SNIFFER: i32 = 90
+
+/// What the step does with an entity's metadata, by the kind of entity.
+pub const KIND_HIDDEN: i32 = 1
+pub const KIND_HORSE: i32 = 2
+pub const KIND_SNIFFER: i32 = 3
+
+/// The cherry leaves particles of 1.19.4 (`dripping_`, `falling_` and `landing_cherry_leaves`,
+/// 29 to 31). The mapping data lets them fall back to `falling_dust`, which carries a block
+/// state they have none of; they become 1.19.3's `falling_spore_blossom` (70), pink leaves that
+/// fall too and carry no data (inferred).
+const CHERRY_LEAVES_762: [i32; 3] = [29, 30, 31]
+const FALLING_SPORE_BLOSSOM_761: i32 = 70
+
+pub struct Store {
+    /// Registry IDs from 1.19.4 to 1.19.3.
+    pub down: Ids
+    /// Registry IDs from 1.19.3 to 1.19.4, for the stacks the client sends.
+    pub up: Ids
+    /// 1.19.4's game event IDs in 1.19.3, -1 for `entity_dismount` and `entity_mount`.
+    pub game_events: IdMap
+    /// The section count of each dimension type of the last `login` (its `height` over 16).
+    pub dimensions: Map<String, i32>
+    /// The section count of the player's dimension, or -1 before the `login`.
+    pub sections: i32
+    /// The damage types of the last `login`, by ID, for `damage_event`.
+    pub damage_types: List<String>
+    /// The entities whose metadata the step changes (`KIND_*`), by entity ID.
+    pub entities: Map<i32, i32>
+}
+
+impl Store {
+    /// Takes the player into the dimension of type `name`. The client drops every entity it
+    /// knows when it changes level, so the step forgets them too.
+    pub fn enter(mut self, name: String) {
+        self.sections = self.dimensions.get(name.copy()) ?? vanilla_sections(name)
+        self.entities = Map<i32, i32>()
+    }
+}
+
+/// The section count of the vanilla dimension type `name` (each one's `height` over 16, the
+/// `dimension_type` entries of both `login`s), or -1 for another.
+pub fn vanilla_sections(name: String) -> i32 {
+    if name == "minecraft:overworld" or name == "minecraft:overworld_caves" {
+        return 24
+    }
+    if name == "minecraft:the_nether" or name == "minecraft:the_end" {
+        return 16
+    }
+    return -1
+}
+
+/// The kind of a 1.19.4 entity type (`KIND_*`), or 0 for one whose metadata passes as it is.
+pub fn kind_of(kind: i32) -> i32 {
+    if HIDDEN_762.contains(kind) {
+        return KIND_HIDDEN
+    }
+    if HORSES_762.contains(kind) {
+        return KIND_HORSE
+    }
+    if kind == SNIFFER {
+        return KIND_SNIFFER
+    }
+    return 0
+}
+
+/// A 1.19.4 menu type as 1.19.3's, or none for the smithing table with a template slot.
+pub fn old_menu(id: i32) -> i32? {
+    if id <= LEGACY_SMITHING_762 {
+        return some(id)
+    }
+    if id == SMITHING_762 {
+        return none
+    }
+    return some(id - 1)
+}
+
+// The sound map down (`names.NEW_SOUNDS_762`): a new sound as the one standing for it, the eight
+// moved ones as theirs, every other one as the next 1.19.3 sound.
+fn sounds_down() -> IdMap {
+    var map = List<i32>()
+    var old = 0
+    for i in 0..i32.wrap(SOUNDS_762) {
+        if let k = NEW_SOUNDS_762.position(|n| n == i) {
+            map.push(NEW_SOUND_AS_761[k])
+            continue
+        }
+        if let k = MOVED_762.position(|n| n == i) {
+            map.push(MOVED_AS_761[k])
+        } else {
+            map.push(old)
+        }
+        old += 1
+    }
+    return IdMap { map: map, dst_len: SOUNDS_761 }
+}
+
+// The sound map up: the inverse. The client sends no sound; this is for completeness of `Ids`.
+fn sounds_up() -> IdMap {
+    let down = sounds_down()
+    var map = List<i32>()
+    for j in 0..i32.wrap(SOUNDS_761) {
+        var at = 0usize
+        for (i, v) in down.map.enumerate() {
+            if v == j and not NEW_SOUNDS_762.contains(i32.wrap(i)) {
+                at = i
+                break
+            }
+        }
+        map.push(i32.wrap(at))
+    }
+    return IdMap { map: map, dst_len: SOUNDS_762 }
+}
+
+// The block entity map down, for `Ids`.
+fn block_entities_down() -> IdMap {
+    var map = List<i32>()
+    for i in 0..BLOCK_ENTITIES_762 {
+        map.push(if i < SUSPICIOUS_SAND { i } else { -1 })
+    }
+    return IdMap { map: map, dst_len: usize.wrap(SUSPICIOUS_SAND) }
+}
+
+/// The maps from `from` to `to` (762 and 761): the mapping data's, with the sound and block
+/// entity maps it lacks and the cherry leaves particles.
+pub fn ids(from: i32, to: i32) -> Ids ! Error {
+    if from == 762 {
+        var made = try Ids.with_sounds(from, to, sounds_down())
+        made.block_entities = some(block_entities_down())
+        for p in CHERRY_LEAVES_762 {
+            made.particles.map[usize.wrap(p)] = FALLING_SPORE_BLOSSOM_761
+        }
+        return made
+    }
+    return try Ids.with_sounds(from, to, sounds_up())
+}
+
+/// 1.19.4's game event names in 1.19.3's order.
+pub fn game_events_761() -> List<String> {
+    let gone = NEW_GAME_EVENTS_762.split(" ")
+    var out = List<String>()
+    for name in GAME_EVENTS_762.split(" ") {
+        if not gone.contains(name) {
+            out.push(name.copy())
+        }
+    }
+    return out
+}
+
+pub fn new_store() -> Store {
+    // The mapping data is generated and checked by its own tests, so a missing table is a
+    // build fault.
+    let events = by_name(GAME_EVENTS_762.split(" "), game_events_761())
+    return Store { down: ids(762, 761)!, up: ids(761, 762)!, game_events: events, dimensions: Map<String, i32>(), sections: -1, damage_types: [], entities: Map<i32, i32>() }
+}
+
+@test
+fn sounds_keep_their_names() ! Error {
+    let s = new_store()
+    // `entity.generic.explode`: 508 in 1.19.4, 465 in 1.19.3; `item.spyglass.use`: 1239 and
+    // 1177; the last of both lists, `entity.zombie_villager.step`: 1453 and 1391
+    // (registry reports).
+    assert((try s.down.sound(508)) == 465 and (try s.down.sound(1239)) == 1177)
+    assert((try s.down.sound(1453)) == 1391)
+    // `block.amethyst_block.chime` (30) comes before any new one.
+    assert((try s.down.sound(30)) == 30)
+    // `block.wooden_button.click_off`, 1411 and 1350; `block.wood.break`, 1415 and 1349.
+    assert((try s.down.sound(1411)) == 1350 and (try s.down.sound(1415)) == 1349)
+    // `block.cherry_wood.break` (233) as `block.wood.break`.
+    assert((try s.down.sound(233)) == 1349)
+    assert((try s.up.sound(465)) == 508 and (try s.up.sound(1349)) == 1415 and (try s.up.sound(1391)) == 1453)
+}
+
+@test
+fn every_sound_lands_in_1_19_3_or_nowhere() {
+    let down = sounds_down()
+    assert(down.map.len() == SOUNDS_762)
+    var seen = List<bool>()
+    for _ in 0usize..SOUNDS_761 {
+        seen.push(false)
+    }
+    for v in down.map {
+        assert(v >= -1 and v < i32.wrap(SOUNDS_761))
+        if v >= 0 {
+            seen[usize.wrap(v)] = true
+        }
+    }
+    // Every 1.19.3 sound is reached by its own name.
+    assert(not seen.contains(false))
+}
+
+@test
+fn block_entities_menus_and_particles_move() ! Error {
+    let s = new_store()
+    assert((try s.down.block_entity(37)) == some(37))
+    assert((try s.down.block_entity(38)) == none and (try s.down.block_entity(39)) == none)
+    assert(old_menu(19) == some(19) and old_menu(20) == some(20) and old_menu(21) == none and old_menu(24) == some(23))
+    assert((try s.down.particle(30)) == 70)
+}
+
+@test
+fn game_events_go_by_name() {
+    let s = new_store()
+    // `entity_die`: 16 in both; `entity_dismount` (17) is new; `entity_interact`: 18 and 17;
+    // `teleport`: 47 and 45.
+    assert(s.game_events.get(16) == some(16) and s.game_events.get(17) == some(-1))
+    assert(s.game_events.get(18) == some(17) and s.game_events.get(47) == some(45))
+}

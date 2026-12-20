@@ -1,19 +1,74 @@
-/// The step between protocol 761 (1.19.3) and protocol 762 (1.19.4).
+/// Step s761_762: 1.19.3 (protocol 761) and 1.19.4 (protocol 762), down only: a 1.19.3 client
+/// on a 1.19.4 server. `docs/steps/notes/s761_762.md` has the facts and their sources, and lists
+/// what this step doesn't handle yet.
 ///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// Both sides are in play from the login on, write NBT alike and frame chat alike. The step
+/// leaves out the four packets 1.19.4 added (turning `damage_event` into 1.19.3's hurt event),
+/// gives 1.19.3 the fields 1.19.4 changed, maps registry IDs (blocks, items, entity types,
+/// particles, sounds, block entity types, menus, game events, command parsers, entity data
+/// serializers), and takes out of the codec and the tags the registries 1.19.3 doesn't have.
 module steps.s761_762.entry
 
-import step.{Step}
+import state.{Bound, Dir, State}
+import step.{Step, Table}
+import steps.s761_762.clientbound.{Advancements, BlockAction, BlockChange, BlockEntityData, Chunk, ContainerContent, ContainerSetSlot, Cooldown, DamageEvent, EntityMetadata, EntitySoundEffect, LevelEvent, LevelParticles, MerchantOffers, MultiBlockChange, OpenWindow, Position, RemoveEntities, Respawn, ServerData, SetEquipment, SoundEffect, SpawnEntity, Statistics, UpdateRecipes}
+import steps.s761_762.commands.{Commands}
+import steps.s761_762.registries.{Login, UpdateTags}
+import steps.s761_762.serverbound.{ContainerClick, SetCreativeModeSlot}
+import steps.s761_762.store.{Store, new_store}
 
 pub fn step() -> Step {
-    return Step.stub(761, 762)
-}
+    var t = Table<Store>.new(761, 762)
+    let down = Dir.Down
+    let play = State.Play
+    let cb = Bound.Clientbound
+    let sb = Bound.Serverbound
 
-@test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 761 and made.hi == 762)
+    // Packets 1.19.4 added. A 1.19.3 client handles each packet as it comes, so a bundle's
+    // delimiters go; it has no way to change the biomes of a loaded chunk, and plays the hurt
+    // animation with the hurt event.
+    t.discard(down, play, cb, "bundle_delimiter")
+    t.discard(down, play, cb, "chunk_biomes")
+    t.discard(down, play, cb, "hurt_animation")
+    t.custom<DamageEvent>(down, play, cb, "damage_event")
+
+    // Fields 1.19.4 changed.
+    t.rewrite<Login>(down, play, cb, "login")
+    t.custom<Respawn>(down, play, cb, "respawn")
+    t.rewrite<Position>(down, play, cb, "position")
+    t.rewrite<ServerData>(down, play, cb, "server_data")
+    t.rewrite<Commands>(down, play, cb, "declare_commands")
+    t.rewrite<UpdateRecipes>(down, play, cb, "declare_recipes")
+
+    // Blocks and block entities.
+    t.rewrite<Chunk>(down, play, cb, "map_chunk")
+    t.rewrite<MultiBlockChange>(down, play, cb, "multi_block_change")
+    t.rewrite<BlockChange>(down, play, cb, "block_change")
+    t.rewrite<BlockAction>(down, play, cb, "block_action")
+    t.custom<BlockEntityData>(down, play, cb, "tile_entity_data")
+    t.custom<LevelEvent>(down, play, cb, "world_event")
+
+    // Entities.
+    t.custom<SpawnEntity>(down, play, cb, "spawn_entity")
+    t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
+    t.custom<EntityMetadata>(down, play, cb, "entity_metadata")
+
+    // Registry IDs.
+    t.custom<LevelParticles>(down, play, cb, "world_particles")
+    t.custom<SoundEffect>(down, play, cb, "sound_effect")
+    t.custom<EntitySoundEffect>(down, play, cb, "entity_sound_effect")
+    t.custom<OpenWindow>(down, play, cb, "open_window")
+    t.rewrite<ContainerContent>(down, play, cb, "window_items")
+    t.rewrite<ContainerSetSlot>(down, play, cb, "set_slot")
+    t.rewrite<SetEquipment>(down, play, cb, "entity_equipment")
+    t.rewrite<MerchantOffers>(down, play, cb, "trade_list")
+    t.custom<Cooldown>(down, play, cb, "set_cooldown")
+    t.rewrite<Advancements>(down, play, cb, "advancements")
+    t.rewrite<Statistics>(down, play, cb, "statistics")
+    t.rewrite<UpdateTags>(down, play, cb, "tags")
+
+    // Serverbound play.
+    t.rewrite<SetCreativeModeSlot>(down, play, sb, "set_creative_slot")
+    t.rewrite<ContainerClick>(down, play, sb, "window_click")
+    return t.build(new_store)
 }

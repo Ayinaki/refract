@@ -1,0 +1,182 @@
+/// `declare_commands` (vanilla `commands`), going down: a 1.19.4 command tree rewritten so a
+/// 1.19.3 client can parse it. Adapted from step s764_765's `commands`.
+///
+/// The node framing is the same in both (minecraft-data `command_node`): a flags byte (type in
+/// bits 0-1: 0 root, 1 literal, 2 argument; 0x04 executable, 0x08 redirect, 0x10 custom
+/// suggestions), the children as VarInts, the redirect target, the name for literal and argument
+/// nodes; then for an argument node the parser, its properties and, with 0x10, the suggestion
+/// identifier. The packet ends with the root node's index. 1.19.4 changed two things:
+///
+/// - **Parser IDs.** 1.19.4 inserted `heightmap` at 47 in `command_argument_type` (registry
+///   reports), before `uuid` (1.19.3's 47). `heightmap` (used by `/execute positioned over`) has
+///   no properties and no 1.19.3 counterpart; it becomes a `brigadier:string` word, with the
+///   server asked for suggestions (a heightmap's name is one word; inferred: the client then
+///   accepts it, and the server still checks it).
+/// - **`time`** gained a property, the smallest value it takes (`TimeArgument.Info`, only in
+///   the 1.19.4 jar: an int); 1.19.3's `time` has none.
+module steps.s761_762.commands
+
+import step.{Ctx, Handler}
+import steps.s761_762.store.{Store}
+import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
+
+const MAX_NODES: usize = 1048576
+const MAX_CHILDREN: usize = 65536
+
+const SUGGESTS: u8 = 0x10
+const ASK_SERVER: str = "minecraft:ask_server"
+
+/// 1.19.4's `command_argument_type` registry, in ID order (registry report).
+const PARSERS_762: str = "brigadier:bool brigadier:float brigadier:double brigadier:integer brigadier:long brigadier:string entity game_profile block_pos column_pos vec3 vec2 block_state block_predicate item_stack item_predicate color component message nbt_compound_tag nbt_tag nbt_path objective objective_criteria operation particle angle rotation scoreboard_slot score_holder swizzle team item_slot resource_location function entity_anchor int_range float_range dimension gamemode time resource_or_tag resource_or_tag_key resource resource_key template_mirror template_rotation heightmap uuid"
+
+const HEIGHTMAP: i32 = 47
+const UUID: i32 = 48
+const STRING_761: i32 = 5
+
+// 1.19.4 parser `id` in 1.19.3, or -1 for the one that becomes a string.
+fn parser(id: i32) -> i32 ! Error {
+    if id < 0 or id > UUID {
+        fail "command argument type {id} doesn't exist in protocol 762"
+    }
+    if id == HEIGHTMAP {
+        return -1
+    }
+    return if id < HEIGHTMAP { id } else { id - 1 }
+}
+
+// Copies the properties of parser `name` (minecraft-data `command_node` of both versions, and
+// `time` as above).
+fn properties(name: String, r: mut Reader, w: mut Writer) ! Error {
+    if name == "brigadier:float" or name == "brigadier:integer" {
+        try bounds(4usize, mut r, mut w)
+    } else if name == "brigadier:double" or name == "brigadier:long" {
+        try bounds(8usize, mut r, mut w)
+    } else if name == "brigadier:string" {
+        w.varint(try r.varint())
+    } else if name == "entity" or name == "score_holder" {
+        try r.copy_to(mut w, 1usize)
+    } else if name == "time" {
+        _ = try r.i32()
+    } else if name == "resource_or_tag" or name == "resource_or_tag_key" or name == "resource" or name == "resource_key" {
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+    }
+}
+
+// Brigadier's number bounds: a flags byte (0x01 min, 0x02 max), then the bounds present.
+fn bounds(size: usize, r: mut Reader, w: mut Writer) ! Error {
+    let flags = try r.u8()
+    w.u8(flags)
+    if (flags & 1) != 0 {
+        try r.copy_to(mut w, size)
+    }
+    if (flags & 2) != 0 {
+        try r.copy_to(mut w, size)
+    }
+}
+
+/// Copies a 1.19.4 command tree to 1.19.3's form.
+pub fn tree(names: List<String>, r: mut Reader, w: mut Writer) ! Error {
+    let n = try r.count(MAX_NODES)
+    w.varint(i32.wrap(n))
+    for _ in 0usize..n {
+        try node(names, mut r, mut w)
+    }
+    w.varint(try r.varint())
+}
+
+fn node(names: List<String>, r: mut Reader, w: mut Writer) ! Error {
+    var flags = try r.u8()
+    var body = Writer.new()
+    let children = try r.count(MAX_CHILDREN)
+    body.varint(i32.wrap(children))
+    for _ in 0usize..children {
+        body.varint(try r.varint())
+    }
+    if (flags & 0x08) != 0 {
+        body.varint(try r.varint())
+    }
+    let kind = flags & 0x03
+    if kind == 1 or kind == 2 {
+        body.string(try r.string(MAX_STRING), MAX_STRING)
+    }
+    if kind == 2 {
+        let id = try r.varint()
+        let to = try parser(id)
+        if to < 0 {
+            body.varint(STRING_761)
+            body.varint(0)
+            if (flags & SUGGESTS) != 0 {
+                body.string(try r.string(MAX_STRING), MAX_STRING)
+            } else {
+                flags = flags | SUGGESTS
+                body.string(ASK_SERVER, MAX_STRING)
+            }
+        } else {
+            body.varint(to)
+            try properties(names[usize.wrap(id)].copy(), mut r, mut body)
+            if (flags & SUGGESTS) != 0 {
+                body.string(try r.string(MAX_STRING), MAX_STRING)
+            }
+        }
+    }
+    w.u8(flags)
+    w.raw(body.into_bytes())
+}
+
+/// `declare_commands` in play.
+pub struct Commands {}
+
+impl Handler<Store> for Commands {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try tree(PARSERS_762.split(" "), mut ctx.r, mut ctx.w)
+    }
+}
+
+fn run(hex: String) -> String ! Error {
+    var r = Reader.new(from_hex(hex.replace(" ", "")))
+    var w = Writer.new()
+    try tree(PARSERS_762.split(" "), mut r, mut w)
+    if r.left() != 0usize {
+        fail "{r.left()} bytes left"
+    }
+    return to_hex(w.into_bytes())
+}
+
+// One node of `flags` with `children` children (index 0), named "a", then `rest`; root index 0.
+fn arg(flags: str, children: str, rest: String) -> String {
+    let all = "01 {flags} {children} 0161 {rest} 00"
+    return all.replace(" ", "")
+}
+
+fn text(s: str) -> String {
+    var w = Writer.new()
+    w.string(String(s), MAX_STRING)
+    return to_hex(w.into_bytes())
+}
+
+@test
+fn the_parser_list_is_1_19_4s() {
+    let names = PARSERS_762.split(" ")
+    assert(names.len() == 49usize)
+    assert(names[18usize] == "message" and names[47usize] == "heightmap" and names[48usize] == "uuid")
+}
+
+@test
+fn uuid_moves_down_and_the_rest_stay() ! Error {
+    // integer (3) with min 1 max 10 stays; resource_key (44) keeps its registry; uuid (48) is 47.
+    assert((try run(arg("02", "00", String("03 03 00000001 0000000a")))) == arg("02", "00", String("03 03 00000001 0000000a")))
+    assert((try run(arg("02", "00", String("2c 0161")))) == arg("02", "00", String("2c 0161")))
+    assert((try run(arg("02", "00", String("30")))) == arg("02", "00", String("2f")))
+}
+
+@test
+fn time_loses_its_minimum() ! Error {
+    // time (40) with min 0.
+    assert((try run(arg("02", "00", String("28 00000000")))) == arg("02", "00", String("28")))
+}
+
+@test
+fn heightmap_becomes_a_word_the_server_checks() ! Error {
+    let ask = text(ASK_SERVER)
+    assert((try run(arg("02", "00", String("2f")))) == arg("12", "00", "05 00 {ask}"))
+}
