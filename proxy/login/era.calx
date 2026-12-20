@@ -2,14 +2,18 @@
 ///
 /// | Era | Protocols | Login |
 /// |---|---|---|
-/// | `Rsa` | 764 to 775 | RSA key exchange, AES-CFB8 keyed with the shared secret, `compress` takes effect at once, `success`, then `login_acknowledged` into configuration |
-/// | (none yet) | 776, 777 | the same flow as `Rsa`, except that `success` ends with a session UUID (26.2); not written yet |
+/// | `Rsa` | 764 to 777 | RSA key exchange, AES-CFB8 keyed with the shared secret, `compress` takes effect at once, `success`, then `login_acknowledged` into configuration |
 /// | `X25519` | 778, 779 | X25519 and HKDF, `apply_options` switches encryption on, `setup_compression` takes effect after `login_acknowledged`, `login_finished` carries a session ID and options |
 /// | (none yet) | 47 to 763 | no configuration state; not done (README.md says what each needs) |
 ///
 /// Inside `Rsa`, minecraft-data shows two changes: from 766 (1.20.5) the encryption request
 /// ends with `shouldAuthenticate`, and in 766 and 767 only `success` ends with
-/// `strictErrorHandling`.
+/// `strictErrorHandling`. A third comes from the 26.2 server jar and `data/supplement/pc/26.2`:
+/// in 776 and 777 `success` (vanilla `login_finished`) ends with a session UUID. Its hello,
+/// `encryption_begin` both ways and `compress` are 26.1's, and 26.3 changed no login packet.
+/// The 26.2 server makes that UUID once per process with `UUID.randomUUID()`
+/// (`ServerConnectionListener.getSessionId`), sends the same one to every player, and never
+/// reads it back, so the proxy may send any UUID; it sends the backend's.
 module login.era
 
 pub enum Era {
@@ -19,14 +23,11 @@ pub enum Era {
 
 /// The era of `protocol`, or why the proxy can't log its clients in.
 pub fn era_of(protocol: i32) -> Era ! String {
-    if protocol >= 764 and protocol <= 775 {
+    if protocol >= 764 and protocol <= 777 {
         return Era.Rsa
     }
     if protocol == 778 or protocol == 779 {
         return Era.X25519
-    }
-    if protocol == 776 or protocol == 777 {
-        fail "the proxy's login for this version is not written yet"
     }
     if protocol < 764 {
         fail "logins from versions before 1.20.2 are not done yet"
@@ -44,11 +45,17 @@ pub fn success_has_strict(protocol: i32) -> bool {
     return protocol == 766 or protocol == 767
 }
 
+/// Whether the RSA era's `success` ends with a session UUID (26.2 and 26.3).
+pub fn success_has_session(protocol: i32) -> bool {
+    return protocol == 776 or protocol == 777
+}
+
 @test
 fn eras_split_where_the_login_changed() {
     assert(era_of(764)! == Era.Rsa and era_of(775)! == Era.Rsa)
+    assert(era_of(776)! == Era.Rsa and era_of(777)! == Era.Rsa)
     assert(era_of(778)! == Era.X25519 and era_of(779)! == Era.X25519)
-    for p in [47, 763, 776, 777, 780] {
+    for p in [47, 763, 780] {
         match era_of(p) {
             ok(_) => panic("{p} has an era"),
             err(_) => {},
@@ -56,4 +63,5 @@ fn eras_split_where_the_login_changed() {
     }
     assert(not request_has_authenticate(765) and request_has_authenticate(766))
     assert(success_has_strict(766) and success_has_strict(767) and not success_has_strict(768) and not success_has_strict(765))
+    assert(success_has_session(776) and success_has_session(777) and not success_has_session(775) and not success_has_session(778))
 }

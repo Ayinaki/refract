@@ -15,7 +15,7 @@ module login.client
 import act.{Act}
 import config.{Config, parse_config}
 import ids.{Known, id_of}
-import login.era.{Era, era_of, request_has_authenticate, success_has_strict}
+import login.era.{Era, era_of, request_has_authenticate, success_has_session, success_has_strict}
 import login.rsa.{open_response, server_hash}
 import login.x25519.{Keys, SERVER_NAME, derive, iv_pair, public_der, public_from_der, server_keys}
 import profile.{Profile, is_valid_name, offline_id}
@@ -268,6 +268,9 @@ impl ClientLogin {
                 if success_has_strict(p) {
                     w.bool(false)
                 }
+                if success_has_session(p) {
+                    w.uuid(session_id ?? Uuid { most: 0, least: 0 })
+                }
             },
             Era.X25519 => {
                 if self.threshold >= 0 {
@@ -338,7 +341,7 @@ fn offline_rsa_era_with_compression() {
 @test
 fn success_carries_strict_error_handling_in_766_and_767_only() {
     let keys = ServerKeys.generate()
-    for (p, extra) in [(766, 1usize), (767, 1usize), (768, 0usize)] {
+    for (p, extra) in [(766, 1usize), (767, 1usize), (768, 0usize), (775, 0usize), (776, 16usize), (777, 16usize)] {
         var login = ClientLogin.new(p, test_config(false, -1))!
         var out = List<Act>()
         login.packet(0, hello("Alex"), keys, mut out)
@@ -383,6 +386,77 @@ fn online_rsa_era_encrypts_and_asks_the_session_server() {
     out.clear()
     login.session(Joined.No, mut out)
     assert(out == [Act.KickJson(translated("multiplayer.disconnect.unverified_username"))])
+}
+
+@test
+fn success_of_26_2_and_26_3_ends_with_the_backends_session() {
+    let keys = ServerKeys.generate()
+    for p in [776, 777] {
+        var login = ClientLogin.new(p, test_config(false, 256))!
+        var out = List<Act>()
+        login.packet(0, hello("Steve"), keys, mut out)
+        assert(out.len() == 1, "protocol {p}")
+        out.clear()
+        login.accepted(Profile.offline(String("Steve")), some(Uuid { most: 7, least: 8 }), mut out)
+        // compress (0x03) with 256, compression on, then success (0x02): the RSA era's order.
+        assert(out.len() == 3, "protocol {p}")
+        let (cid, cbody) = sent(out[0])
+        assert(cid == 3 and cbody == [0x80u8, 0x02])
+        assert(out[1] == Act.Compress(256))
+        let (sid, sbody) = sent(out[2])
+        assert(sid == 2)
+        var r = Reader.new(sbody)
+        let profile = Profile.read(mut r)!
+        assert(profile.name == "Steve" and profile.id == offline_id(String("Steve")))
+        assert(r.uuid()! == Uuid { most: 7, least: 8 } and r.left() == 0, "protocol {p}")
+        out.clear()
+        login.packet(3, [], keys, mut out)
+        assert(out.len() == 1 and out[0] == Act.Joined and login.done())
+    }
+}
+
+@test
+fn online_26_2_runs_the_rsa_exchange() {
+    let keys = ServerKeys.generate()
+    var login = ClientLogin.new(776, test_config(true, -1))!
+    var out = List<Act>()
+    login.packet(0, hello("Steve"), keys, mut out)
+    let (rid, rbody) = sent(out[0])
+    assert(rid == 1)
+    var r = Reader.new(rbody)
+    assert(r.string(20)! == "")
+    let der = r.byte_array(1000)!
+    let token = r.byte_array(16)!
+    assert(r.bool()! and r.left() == 0)
+    let secret: List<u8> = [9; 16]
+    var w = Writer.new()
+    w.byte_array(keys.rsa.encrypt(secret)!)
+    w.byte_array(keys.rsa.encrypt(token)!)
+    out.clear()
+    login.packet(1, w.into_bytes(), keys, mut out)
+    assert(out.len() == 3)
+    assert(out[0] == Act.DecryptIn(secret.copy(), secret.copy()))
+    assert(out[1] == Act.EncryptOut(secret.copy(), secret.copy()))
+    match out[2] {
+        Act.CheckSession(url) => assert(url.ends_with("?username=Steve&serverId={server_hash(secret, der)}"), url),
+        _ => panic("no session check"),
+    }
+    out.clear()
+    login.session(Joined.Yes(Profile.offline(String("Steve"))), mut out)
+    assert(out.len() == 1)
+    match out[0] {
+        Act.Connect(p) => assert(p.name == "Steve"),
+        _ => panic("a checked player didn't connect"),
+    }
+    out.clear()
+    // Without a session from the backend, the UUID is zero.
+    login.accepted(Profile.offline(String("Steve")), none, mut out)
+    assert(out.len() == 1)
+    let (sid, sbody) = sent(out[0])
+    assert(sid == 2)
+    var sr = Reader.new(sbody)
+    _ = Profile.read(mut sr)!
+    assert(sr.uuid()! == Uuid { most: 0, least: 0 } and sr.left() == 0)
 }
 
 @test

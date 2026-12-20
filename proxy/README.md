@@ -5,9 +5,9 @@ Calcite in the server's version with Velocity modern forwarding, and carries pac
 two through the engine.
 
 Every client goes through the engine, a 26.4.1 (779) client on Calcite's own protocol too: its
-chain is one protocol long and forwards every packet as it came. Clients of 1.20.2 to 26.1 (764 to
-775) and 26.4 (778) log in and are carried through the steps to 779, but the steps are stubs, so
-today only a 26.4.1 client can play. Every other version is refused at login with a message that
+chain is one protocol long and forwards every packet as it came. Clients of 1.20.2 to 26.4 (764 to
+778) log in and are carried through the steps to 779, but some steps are still stubs, so today
+only a 26.4.1 client is known to play. Every other version is refused at login with a message that
 says why, and its server list shows Calcite's version.
 
 ## Build and run
@@ -52,8 +52,7 @@ side is closed.
 | Era | Protocols | Login toward the client | State |
 |---|---|---|---|
 | X25519 | 778, 779 | `key` with a salt and the proxy's X25519 key; the client's `key` and signature; HKDF keys (adapted from Calcite's `src/auth/session.calx`); `apply_options` switches encryption on at `options_applied`; `setup_compression` takes effect after `login_acknowledged`; `login_finished` carries a session ID and options | offline: run with Calcite's 26.4.1 bot; online: unit-tested |
-| RSA | 764 to 775 | RSA-1024 `encryption_begin`, AES-CFB8 keyed with the shared secret, the server hash for `hasJoined`, `compress` takes effect at once, `success`, then `login_acknowledged` into configuration. From 766 the request ends with `shouldAuthenticate`; in 766 and 767 only, `success` ends with `strictErrorHandling` | offline: a 1.21.4 bot logs in and configures, then fails in play on the stub steps (below); online: unit-tested |
-| none yet | 776, 777 | the RSA flow, with `success` ending in a session UUID (26.2) | refused at login |
+| RSA | 764 to 777 | RSA-1024 `encryption_begin`, AES-CFB8 keyed with the shared secret, the server hash for `hasJoined`, `compress` takes effect at once, `success`, then `login_acknowledged` into configuration. From 766 the request ends with `shouldAuthenticate`; in 766 and 767 only, `success` ends with `strictErrorHandling`; in 776 and 777 (26.2, 26.3) it ends with a session UUID, the backend's | offline: a 1.21.4 bot logs in and configures, then fails in play on the stub steps (below); a scripted 776 and a scripted 777 client log in, configure and stay 10 s in play (below); online: unit-tested |
 | none yet | 47 to 763 | not done, see below | refused at login |
 
 Kicks: a login disconnect carries a JSON text component in every version; a configuration or play
@@ -99,13 +98,25 @@ Words as in `docs/dev/AGENT_GUIDE.md`, "Reporting".
     pings at protocols 779, 765 and 47, each answered, pings echoed; an offline 779 login scripted
     in Python; and no backend: status answers that the server can't be reached, and a login is
     kicked with "Lost connection to the server".
+  - a scripted offline client of 26.2 (776) and one of 26.3 (777), in Python, against Calcite
+    26.4.1 with forwarding and the proxy at compression threshold 256: each got `compress` and
+    `success` ending in a session UUID (Calcite's for that login), acknowledged, answered
+    configuration (known packs, finish), and stayed 10 s in play answering keep-alives,
+    teleports and chunk batches: 190 play packets for 776, 247 for 777, no kick; Calcite logged
+    `UUID of player Bot776` and `Bot777`. The script reads frames and the fields it answers,
+    nothing else, so the play packets' layouts were not checked here (the steps' harness runs
+    check those);
 - **written, untested**: online mode against a session server, the login timeout, closing a side
   that falls behind, kicks in configuration and play when the backend goes away, the shutdown on
   a signal.
 
 ## Not done
 
-- Logins before 1.20.2 (above), and 776 and 777.
+- Logins before 1.20.2 (above).
+- Play `login`'s `online_mode` (776 on) is the backend's, so behind Calcite in offline mode with
+  forwarding a 26.2 or later client is told `false` even when the proxy checks players. What the
+  client does with it is not known (the reference has the server jar only);
+  `docs/dev/requests/steps-s775_777.md` asks the bridge for it.
 - Play for any client but 26.4.1: the steps are stubs, and `s775_776` to `s778_779` come first.
 - Online mode has never run against a session server.
 - Transfers (intent 3) are treated as logins; cookies are not kept, and a backend's cookie

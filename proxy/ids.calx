@@ -176,7 +176,7 @@ fn every_era_finds_the_packets_it_uses() {
             assert((id_of(p, k) >= 0) == (p >= 766), "protocol {p}")
         }
     }
-    assert(eras == 14)
+    assert(eras == 16)
 }
 
 @test
