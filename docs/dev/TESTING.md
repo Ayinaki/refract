@@ -390,7 +390,7 @@ One command for the whole end-to-end check of Refract:
 
 1. builds the proxy: `calx build --release proxy/refract_proxy.calx -o build/refract-proxy[.exe]`
    from the repository root (`--proxy <path>` uses a built one instead);
-2. for each client in `--clients` (default `26.1,1.21.11,1.21.10,1.21.8,1.21.6,1.21.5`), one after another, runs `e2e`:
+2. for each client in `--clients` (default `26.1,1.21.11,1.21.10,1.21.8,1.21.6,1.21.5,1.21.4`), one after another, runs `e2e`:
    Calcite 26.4.1, the tap, the proxy and the bot's whole session (login, spawn, chunks, move,
    chat, blocks, inventory, entities, container, weather, sign, tablist, damage, death, dimension,
    explore, stay, leave), with every check

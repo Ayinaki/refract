@@ -8,6 +8,7 @@ import mappings.lookup.{IdMap}
 import nbt.tag.{Form, read, write}
 import std.nbt.{Tag}
 import step.{Ctx, Handler}
+import types.text.{down}
 import steps.s769_770.store.{Store, vanilla_sections, variant_map}
 import wire.{MAX_STRING, Reader, Writer}
 
@@ -58,7 +59,9 @@ fn template(name: String) -> i32 {
 }
 
 /// `registry_data`: the new registries are dropped (cat and frog variants after their order is
-/// kept), and the entries of four registries get their 1.21.4 form.
+/// kept), the entries of four registries get their 1.21.4 form, and the text in every entry (a
+/// chat type's style, an enchantment's or a trim's description, a painting's title) 1.21.4's
+/// (`types.text.down`).
 pub struct RegistryData {}
 
 impl Handler<Store> for RegistryData {
@@ -66,13 +69,8 @@ impl Handler<Store> for RegistryData {
         let registry = try ctx.r.string(MAX_STRING)
         let dropped = NEW_REGISTRIES.split(" ").contains(registry)
         let patterns = registry == "minecraft:trim_pattern"
-        let changed = patterns or registry == "minecraft:trim_material" or registry == "minecraft:wolf_variant" or registry == "minecraft:worldgen/biome"
         if registry == "minecraft:dimension_type" {
             try dimensions(mut ctx)
-            ctx.pass()
-            return
-        }
-        if not dropped and not changed {
             ctx.pass()
             return
         }
@@ -141,12 +139,12 @@ fn dimensions(ctx: mut Ctx<Store>) ! Error {
     ctx.store.dimensions = counts
 }
 
-// The 1.21.4 form of entry `name` of `registry` (one of the four whose form changed).
+// The 1.21.4 form of entry `name` of `registry`: four registries changed form, and text in any.
 fn old_entry(registry: String, name: String, data: Tag?) -> Tag? {
     let whole = data else return none
     var m = match whole {
         Tag.Compound(c) => c.copy(),
-        other => return some(other.copy()),
+        other => return some(down(other.copy())),
     }
     if registry == "minecraft:worldgen/biome" {
         // `dry_foliage_color` is new in the effects (both captures: the only difference).
@@ -176,7 +174,7 @@ fn old_entry(registry: String, name: String, data: Tag?) -> Tag? {
         let biomes = lookup(WOLF_BIOMES, name) ?? String("minecraft:plains")
         m.insert(String("biomes"), Tag.String(biomes))
     }
-    return some(Tag.Compound(m))
+    return some(down(Tag.Compound(m)))
 }
 
 /// `tags` (configuration and play, vanilla `update_tags`): item, block and entity type IDs

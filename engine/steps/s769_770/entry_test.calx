@@ -3,6 +3,8 @@
 module steps.s769_770.entry_test
 
 import gen.packets.{packet_names}
+import nbt.tag.{Form, write}
+import std.nbt.{Tag}
 import pipeline.{Atlas, Mode, Output, Routed, Translator}
 import state.{Bound, State}
 import step.{Step, expect_complete}
@@ -195,9 +197,12 @@ fn chunks_get_a_heightmap_compound_and_lose_test_block_entities() {
 @test
 fn chat_teams_and_advancements_take_their_old_form() {
     var t = translator(State.Play)
-    // player_chat: the global index (5) goes.
-    let chat = down(mut t, State.Play, "player_chat", String("05aabb"))
-    assert(chat == ["{cb("player_chat")}:aabb"], "{chat}")
+    // player_chat: the global index (5) goes. Sender, index 0, unsigned, "hi", timestamp and
+    // salt, nothing seen, no unsigned content, not filtered, chat type 1 (ID 0), from "a", to
+    // no one.
+    let message = "{UUID}0000{text("hi")}{UUID}000000010800016100"
+    let chat = down(mut t, State.Play, "player_chat", "05{message}")
+    assert(chat == ["{cb("player_chat")}:{message}"], "{chat}")
     // teams "t" created (0): name "a", no friendly fire, hideForOtherTeams (2), pushOwnTeam (3),
     // formatting 0, empty prefix and suffix, no players.
     let created = down(mut t, State.Play, "teams", String("017400080001610002030008000008000000"))
@@ -335,4 +340,63 @@ fn chunks_keep_every_section_of_the_dimension() {
     padded.raw(from_hex("0000000000000000000000000000"))
     let again = down(mut t, State.Play, "map_chunk", chunk_with(padded.into_bytes(), false))
     assert(again == ["{cb("map_chunk")}:{chunk_with(lower, true)}"], "{again.len()}")
+}
+
+fn tag(pairs: List<(String, Tag)>) -> Tag {
+    var m = LinkedMap<String, Tag>()
+    for (k, v) in pairs {
+        m.insert(k.copy(), v.copy())
+    }
+    return Tag.Compound(m)
+}
+
+fn st(value: str) -> Tag {
+    return Tag.String(String(value))
+}
+
+fn nbt_hex(value: Tag) -> String {
+    var w = Writer.new()
+    write(mut w, Form.Nameless, some(value.copy()))
+    return to_hex(w.into_bytes())
+}
+
+// "x" that runs "/x" when clicked, as 1.21.5 sends it and as 1.21.4 reads it.
+fn clicked(old: bool) -> Tag {
+    let click = if old {
+        tag([(String("action"), st("run_command")), (String("value"), st("/x"))])
+    } else {
+        tag([(String("action"), st("run_command")), (String("command"), st("/x"))])
+    }
+    return tag([(String("text"), st("x")), (String(if old { "clickEvent" } else { "click_event" }), click)])
+}
+
+@test
+fn a_sign_s_lines_reach_1_21_4_as_json() {
+    // The end-to-end test's sign (block entity type 7 on both sides): 1.21.5 sends its lines as
+    // components, 1.21.4 reads JSON in strings, so "refract" alone failed to parse there.
+    var t = translator(State.Play)
+    let side = |lines: List<Tag>| tag([(String("has_glowing_text"), Tag.Byte(0)), (String("color"), st("black")), (String("messages"), Tag.List(lines.copy()))])
+    // A list of mixed kinds is one of compounds in NBT, each string under the key "".
+    let wrapped = |value: str| tag([(String(""), st(value))])
+    let hi = tag([(String("front_text"), side([wrapped("refract"), clicked(false), wrapped(""), wrapped("")])), (String("back_text"), side([st(""), st(""), st(""), st("")])), (String("is_waxed"), Tag.Byte(0))])
+    let line = "\{\"text\":\"x\",\"clickEvent\":\{\"action\":\"run_command\",\"value\":\"/x\"\}\}"
+    let lo = tag([(String("front_text"), side([st("\"refract\""), st(line), st("\"\""), st("\"\"")])), (String("back_text"), side([st("\"\""), st("\"\""), st("\"\""), st("\"\"")])), (String("is_waxed"), Tag.Byte(0))])
+    let place = "0000000000000000"
+    let sent = down(mut t, State.Play, "tile_entity_data", "{place}07{nbt_hex(hi)}")
+    assert(sent == ["{cb("tile_entity_data")}:{place}07{nbt_hex(lo)}"], "{sent}")
+}
+
+@test
+fn text_with_a_click_event_gets_1_21_4_keys() {
+    var t = translator(State.Play)
+    // system_chat, then the action bar flag.
+    let chat = down(mut t, State.Play, "system_chat", "{nbt_hex(clicked(false))}00")
+    assert(chat == ["{cb("system_chat")}:{nbt_hex(clicked(true))}00"], "{chat}")
+    // player_chat's unsigned content and sender name.
+    let head = "{UUID}0000{text("hi")}{UUID}00"
+    let sent = down(mut t, State.Play, "player_chat", "05{head}01{nbt_hex(clicked(false))}0001{nbt_hex(clicked(false))}00")
+    assert(sent == ["{cb("player_chat")}:{head}01{nbt_hex(clicked(true))}0001{nbt_hex(clicked(true))}00"], "{sent}")
+    // A boss bar added (0) with that title, then its health, colour, division and flags.
+    let bar = down(mut t, State.Play, "boss_bar", "{UUID}00{nbt_hex(clicked(false))}3f800000000000")
+    assert(bar == ["{cb("boss_bar")}:{UUID}00{nbt_hex(clicked(true))}3f800000000000"], "{bar}")
 }

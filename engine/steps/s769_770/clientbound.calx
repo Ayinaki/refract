@@ -4,12 +4,14 @@
 module steps.s769_770.clientbound
 
 import mappings.lookup.{IdMap}
-import nbt.tag.{Form, copy, write}
+import nbt.tag.{Form, write}
 import std.nbt.{Tag}
 import step.{Ctx, Handler}
 import steps.s769_770.store.{EXPERIENCE_ORB, FALLING_BLOCK, PIG, STRIDER, Store, horse_like, minecart, vanilla_sections}
 import types.chunk.{sections_counted}
 import types.item.{SetOf}
+import types.text.{copy_down, copy_nbt_down, copy_optional_down}
+import steps.s769_770.text.{chat_type}
 import types.metadata
 import types.particle.{particle}
 import types.recipe.{recipe_display, slot_display}
@@ -401,7 +403,7 @@ impl Handler<Store> for Chunk {
             if let k = kind {
                 one.varint(k)
             }
-            try copy(mut ctx.r, mut one, Form.Nameless, Form.Nameless)
+            try copy_nbt_down(mut ctx.r, mut one)
             if kind != none {
                 body.raw(one.into_bytes())
                 kept += 1
@@ -413,7 +415,8 @@ impl Handler<Store> for Chunk {
     }
 }
 
-/// `tile_entity_data` (vanilla `block_entity_data`): the type; a test block's is dropped.
+/// `tile_entity_data` (vanilla `block_entity_data`): the type, a test block's dropped, and the
+/// text in the data as 1.21.4 stores it (a sign's lines, a name: `types.text.nbt_down`).
 pub struct BlockEntityData {}
 
 impl Handler<Store> for BlockEntityData {
@@ -422,7 +425,7 @@ impl Handler<Store> for BlockEntityData {
         try ctx.r.copy_to(mut out, 8usize)
         let kind = try ctx.store.down.ids.block_entity(try ctx.r.varint()) else return
         out.varint(kind)
-        ctx.r.copy_rest_to(mut out)
+        try copy_nbt_down(mut ctx.r, mut out)
         ctx.to_client("tile_entity_data", out)
     }
 }
@@ -513,13 +516,45 @@ impl Handler<Store> for SoundEntity {
 }
 
 /// `player_chat`: 1.21.5 put a global message index first, which 1.21.4 doesn't have (it is
-/// for the client's own checksum of the messages it saw, which 1.21.4 doesn't send).
+/// for the client's own checksum of the messages it saw, which 1.21.4 doesn't send); and the
+/// unsigned content, the chat type's styles and the names are text components.
 pub struct PlayerChat {}
 
 impl Handler<Store> for PlayerChat {
     fn run(ctx: mut Ctx<Store>) ! Error {
         _ = try ctx.r.varint()
-        ctx.r.copy_rest_to(mut ctx.w)
+        // Sender, index, the optional signature (256 bytes), the plain message, timestamp, salt.
+        try ctx.r.copy_to(mut ctx.w, 16usize)
+        ctx.w.varint(try ctx.r.varint())
+        let signed = try ctx.r.present()
+        ctx.w.present(signed)
+        if signed {
+            try ctx.r.copy_to(mut ctx.w, 256usize)
+        }
+        ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        try ctx.r.copy_to(mut ctx.w, 16usize)
+        // The last seen messages: an ID plus one, or 0 and a signature.
+        let seen = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(seen))
+        for _ in 0usize..seen {
+            let id = try ctx.r.varint()
+            ctx.w.varint(id)
+            if id == 0 {
+                try ctx.r.copy_to(mut ctx.w, 256usize)
+            }
+        }
+        try copy_optional_down(mut ctx.r, mut ctx.w)
+        // The filter: 2 (partially filtered) is followed by its bit set.
+        let filter = try ctx.r.varint()
+        ctx.w.varint(filter)
+        if filter == 2 {
+            let longs = try ctx.r.count(MAX_LIST)
+            ctx.w.varint(i32.wrap(longs))
+            try ctx.r.copy_to(mut ctx.w, longs * 8usize)
+        }
+        try chat_type(mut ctx.r, mut ctx.w)
+        try copy_down(mut ctx.r, mut ctx.w)
+        try copy_optional_down(mut ctx.r, mut ctx.w)
     }
 }
 
@@ -534,10 +569,14 @@ impl Handler<Store> for Teams {
         let mode = try ctx.r.u8()
         ctx.w.u8(mode)
         if mode == 0 or mode == 2 {
-            try copy(mut ctx.r, mut ctx.w, Form.Nameless, Form.Nameless)
+            // Display name, flags, the two options, colour, prefix and suffix.
+            try copy_down(mut ctx.r, mut ctx.w)
             try ctx.r.copy_to(mut ctx.w, 1usize)
             ctx.w.string(try option_name(VISIBILITY, try ctx.r.varint()), MAX_STRING)
             ctx.w.string(try option_name(COLLISION, try ctx.r.varint()), MAX_STRING)
+            ctx.w.varint(try ctx.r.varint())
+            try copy_down(mut ctx.r, mut ctx.w)
+            try copy_down(mut ctx.r, mut ctx.w)
         }
         ctx.r.copy_rest_to(mut ctx.w)
     }
@@ -572,8 +611,8 @@ impl Handler<Store> for Advancements {
             let display = try ctx.r.present()
             ctx.w.present(display)
             if display {
-                try copy_nbt(mut ctx.r, mut ctx.w)
-                try copy_nbt(mut ctx.r, mut ctx.w)
+                try copy_down(mut ctx.r, mut ctx.w)
+                try copy_down(mut ctx.r, mut ctx.w)
                 try ctx.store.down.slot(mut ctx.r, mut ctx.w)
                 ctx.w.varint(try ctx.r.varint())
                 let flags = try ctx.r.i32()
@@ -616,10 +655,6 @@ impl Handler<Store> for Advancements {
         }
         _ = try ctx.r.bool()
     }
-}
-
-fn copy_nbt(r: mut Reader, w: mut Writer) ! Error {
-    try copy(mut r, mut w, Form.Nameless, Form.Nameless)
 }
 
 /// `entity_update_attributes` (vanilla `update_attributes`): attribute IDs mapped; the same on

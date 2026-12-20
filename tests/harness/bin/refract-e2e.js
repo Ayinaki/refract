@@ -12,7 +12,7 @@ import { taskFrom } from '../lib/ports.js'
 import { cacheRoot, repoRoot } from '../lib/paths.js'
 import { toProtocol, gameVersionOf } from '../lib/versions.js'
 
-const DEFAULT_CLIENTS = '26.1,1.21.11,1.21.10,1.21.8,1.21.6,1.21.5'
+const DEFAULT_CLIENTS = '26.1,1.21.11,1.21.10,1.21.8,1.21.6,1.21.5,1.21.4'
 
 const USAGE = `usage: node bin/refract-e2e.js (--task <name> | --slot <n>) [options]
 

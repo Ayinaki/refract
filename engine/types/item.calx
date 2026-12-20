@@ -40,6 +40,7 @@ import nbt.tag.{Form, copy, read, write}
 import mappings.lookup.{IdMap}
 import std.nbt.{Tag}
 import types.ids.{Ids, by_name}
+import types.text.{copy_down, copy_nbt_down}
 import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
 
 /// The data component types of 26.1 in ID order (vanilla registry report).
@@ -1105,7 +1106,7 @@ impl Items {
                 try string(mut r, mut w)
                 try string(mut r, mut w)
             }
-            try nbt(mut r, mut w)
+            try self.text(mut r, mut w)
             kept_whole = not going_down
         }
         let pattern = try r.varint()
@@ -1115,7 +1116,7 @@ impl Items {
             if not going_down {
                 _ = try r.varint()
             }
-            try nbt(mut r, mut w)
+            try self.text(mut r, mut w)
             try r.copy_to(mut w, 1usize)
             kept_whole = kept_whole and not going_down
         }
@@ -1171,9 +1172,13 @@ impl Items {
             }
         }
         match c {
-            // custom_data, custom_name, item_name, intangible_projectile, map_decorations,
-            // debug_stick_state, bucket_entity_data, recipes, lock, container_loot
-            0 | 6 | 9 | 22 | 47 | 57 | 59 | 66 | 78 | 79 => try nbt(mut r, mut w),
+            // custom_data, intangible_projectile, map_decorations, debug_stick_state, recipes, lock,
+            // container_loot
+            0 | 22 | 47 | 57 | 66 | 78 | 79 => try nbt(mut r, mut w),
+            // custom_name, item_name
+            6 | 9 => try self.text(mut r, mut w),
+            // bucket_entity_data
+            59 => try self.data(mut r, mut w),
             // Registry IDs and numbers that are the same on both sides, and colours
             1 | 2 | 3 | 12 | 19 | 31 | 41 | 43 | 46 | 48 | 63 | 73 => _ = try varint(mut r, mut w),
             81..=96 | 98 | 100 | 101 | 103..=109 => _ = try varint(mut r, mut w),
@@ -1193,7 +1198,7 @@ impl Items {
             LORE => {
                 let n = try list(mut r, mut w)
                 for _ in 0usize..n {
-                    try nbt(mut r, mut w)
+                    try self.text(mut r, mut w)
                 }
             },
             ENCHANTMENTS | STORED_ENCHANTMENTS => {
@@ -1463,9 +1468,9 @@ impl Items {
                 _ = try varint(mut r, mut w)
                 let n = try list(mut r, mut w)
                 for _ in 0usize..n {
-                    try nbt(mut r, mut w)
+                    try self.text(mut r, mut w)
                     if try present(mut r, mut w) {
-                        try nbt(mut r, mut w)
+                        try self.text(mut r, mut w)
                     }
                 }
                 try r.copy_to(mut w, 1usize)
@@ -1480,23 +1485,23 @@ impl Items {
                     return try self.data_across(mut r, mut w, false)
                 }
                 if try self.untyped() {
-                    try nbt(mut r, mut w)
+                    try self.data(mut r, mut w)
                     return true
                 }
                 w.varint(try self.ids.entity(try r.varint()))
-                try nbt(mut r, mut w)
+                try self.data(mut r, mut w)
             },
             BLOCK_ENTITY_DATA => {
                 if self.crosses() {
                     return try self.data_across(mut r, mut w, true)
                 }
                 if try self.untyped() {
-                    try nbt(mut r, mut w)
+                    try self.data(mut r, mut w)
                     return true
                 }
                 let kind = try self.ids.block_entity(try r.varint())
                 var data = Writer.new()
-                try nbt(mut r, mut data)
+                try self.data(mut r, mut data)
                 let k = kind else return false
                 w.varint(k)
                 w.raw(data.into_bytes())
@@ -1591,7 +1596,7 @@ impl Items {
             BEES => {
                 let n = try list(mut r, mut w)
                 for _ in 0usize..n {
-                    try nbt(mut r, mut w)
+                    try self.data(mut r, mut w)
                     _ = try varint(mut r, mut w)
                     _ = try varint(mut r, mut w)
                 }
@@ -1601,6 +1606,26 @@ impl Items {
             _ => fail "data component {c} is not handled",
         }
         return true
+    }
+
+    // A text component. Going from 1.21.5 to 1.21.4 its click and hover events change form
+    // (`types.text`); elsewhere it is the same NBT on both sides.
+    fn text(self, r: mut Reader, w: mut Writer) ! Error {
+        if self.ids.from == 770 and self.ids.to == 769 {
+            try copy_down(mut r, mut w)
+        } else {
+            try nbt(mut r, mut w)
+        }
+    }
+
+    // Entity or block entity data. Going from 1.21.5 to 1.21.4 the text in it (names, a sign's
+    // lines) is stored as JSON (`types.text.nbt_down`).
+    fn data(self, r: mut Reader, w: mut Writer) ! Error {
+        if self.ids.from == 770 and self.ids.to == 769 {
+            try copy_nbt_down(mut r, mut w)
+        } else {
+            try nbt(mut r, mut w)
+        }
     }
 
     // Whether `entity_data`, `block_entity_data` and `profile` change form between the two sides
@@ -2068,11 +2093,11 @@ impl Items {
                 } else if self.ids.to >= 777 {
                     fail "an inline instrument has no durability damage for protocol {self.ids.to}"
                 }
-                try nbt(mut r, mut w)
+                try self.text(mut r, mut w)
             },
             Inline.Song => {
                 try self.sound(mut r, mut w)
-                try nbt(mut r, mut w)
+                try self.text(mut r, mut w)
                 try r.copy_to(mut w, 4usize)
                 _ = try varint(mut r, mut w)
             },
@@ -2109,7 +2134,7 @@ impl Items {
                         w.raw(overrides.into_bytes())
                     }
                 }
-                try nbt(mut r, mut w)
+                try self.text(mut r, mut w)
             },
             Inline.TrimPattern => {
                 try string(mut r, mut w)
@@ -2117,7 +2142,7 @@ impl Items {
                 if before_1_21_5(self.ids.from) {
                     w.varint(try self.ids.item(try r.varint()))
                 }
-                try nbt(mut r, mut w)
+                try self.text(mut r, mut w)
                 try r.copy_to(mut w, 1usize)
             },
             Inline.BannerPattern => {
@@ -2131,10 +2156,10 @@ impl Items {
                 _ = try varint(mut r, mut w)
                 try string(mut r, mut w)
                 if try present(mut r, mut w) {
-                    try nbt(mut r, mut w)
+                    try self.text(mut r, mut w)
                 }
                 if try present(mut r, mut w) {
-                    try nbt(mut r, mut w)
+                    try self.text(mut r, mut w)
                 }
             },
         }

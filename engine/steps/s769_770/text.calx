@@ -1,0 +1,304 @@
+/// The packets whose only change between 1.21.5 and 1.21.4 is the text components they carry
+/// (`types.text`): every packet field minecraft-data types as NBT that holds a component, for
+/// 1.21.5 (`protocol.json`), less the ones with handlers of their own for other reasons
+/// (`player_chat`, `teams`, `advancements`, entity metadata, items, chunks and block entities,
+/// registries), which convert theirs where they are. The layouts are 1.21.5's, minecraft-data's.
+module steps.s769_770.text
+
+import step.{Ctx, Handler}
+import steps.s769_770.store.{Store}
+import types.text.{copy_down, copy_nbt_down, copy_optional_down, json_down}
+import wire.{MAX_STRING, Reader, Writer}
+
+const MAX_LIST: usize = 1048576
+
+// The longest JSON text vanilla reads (`ClientboundLoginDisconnectPacket`: 262144 characters).
+const MAX_JSON: i32 = 262144
+
+/// A packet that is one component and then whatever follows unchanged: `action_bar`,
+/// `set_title_text`, `set_title_subtitle`, `kick_disconnect`, the configuration `disconnect`,
+/// `system_chat` (then the action bar flag) and `server_data` (then the icon).
+pub struct OneText {}
+
+impl Handler<Store> for OneText {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try copy_down(mut ctx.r, mut ctx.w)
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `playerlist_header` (vanilla `tab_list`): header and footer.
+pub struct TabList {}
+
+impl Handler<Store> for TabList {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try copy_down(mut ctx.r, mut ctx.w)
+        try copy_down(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// The login `disconnect`: its reason is JSON text, not NBT (`ClientboundLoginDisconnectPacket`,
+/// both jars).
+pub struct LoginDisconnect {}
+
+impl Handler<Store> for LoginDisconnect {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.string(json_down(try ctx.r.string(MAX_JSON)), MAX_JSON)
+    }
+}
+
+/// `boss_bar`: the title, in the actions that send one (0, add; 3, rename).
+pub struct BossBar {}
+
+impl Handler<Store> for BossBar {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 16usize)
+        let action = try ctx.r.varint()
+        ctx.w.varint(action)
+        if action == 0 or action == 3 {
+            try copy_down(mut ctx.r, mut ctx.w)
+        }
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `death_combat_event` (vanilla `player_combat_kill`): the death message.
+pub struct DeathMessage {}
+
+impl Handler<Store> for DeathMessage {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        try copy_down(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `open_window` (vanilla `open_screen`): the title.
+pub struct OpenScreen {}
+
+impl Handler<Store> for OpenScreen {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.varint(try ctx.r.varint())
+        try copy_down(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `map` (vanilla `map_item_data`): each decoration's name.
+pub struct MapData {}
+
+impl Handler<Store> for MapData {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        let icons = try ctx.r.present()
+        ctx.w.present(icons)
+        if icons {
+            let n = try ctx.r.count(MAX_LIST)
+            ctx.w.varint(i32.wrap(n))
+            for _ in 0usize..n {
+                ctx.w.varint(try ctx.r.varint())
+                try ctx.r.copy_to(mut ctx.w, 3usize)
+                try copy_optional_down(mut ctx.r, mut ctx.w)
+            }
+        }
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `nbt_query_response` (vanilla `tag_query`): block entity or entity data, with its stored
+/// text as 1.21.4 stores it.
+pub struct TagQuery {}
+
+impl Handler<Store> for TagQuery {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        try copy_nbt_down(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `player_info` (vanilla `player_info_update`): each entry's display name. The actions come in
+/// the order of `ClientboundPlayerInfoUpdatePacket.Action` (1.21.5 jar), whose ordinals are the
+/// bits: add, chat session, game mode, listed, latency, display name, list order, hat.
+pub struct PlayerInfo {}
+
+impl Handler<Store> for PlayerInfo {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let actions = try ctx.r.u8()
+        ctx.w.u8(actions)
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try ctx.r.copy_to(mut ctx.w, 16usize)
+            if (actions & 1u8) != 0u8 {
+                ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                let properties = try ctx.r.count(MAX_LIST)
+                ctx.w.varint(i32.wrap(properties))
+                for _ in 0usize..properties {
+                    ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                    ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                    let signed = try ctx.r.present()
+                    ctx.w.present(signed)
+                    if signed {
+                        ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                    }
+                }
+            }
+            if (actions & 2u8) != 0u8 {
+                let session = try ctx.r.present()
+                ctx.w.present(session)
+                if session {
+                    try ctx.r.copy_to(mut ctx.w, 24usize)
+                    for _ in 0..2 {
+                        let size = try ctx.r.count(MAX_LIST)
+                        ctx.w.varint(i32.wrap(size))
+                        try ctx.r.copy_to(mut ctx.w, size)
+                    }
+                }
+            }
+            if (actions & 4u8) != 0u8 {
+                ctx.w.varint(try ctx.r.varint())
+            }
+            if (actions & 8u8) != 0u8 {
+                try ctx.r.copy_to(mut ctx.w, 1usize)
+            }
+            if (actions & 16u8) != 0u8 {
+                ctx.w.varint(try ctx.r.varint())
+            }
+            if (actions & 32u8) != 0u8 {
+                try copy_optional_down(mut ctx.r, mut ctx.w)
+            }
+            if (actions & 64u8) != 0u8 {
+                ctx.w.varint(try ctx.r.varint())
+            }
+            if (actions & 128u8) != 0u8 {
+                try ctx.r.copy_to(mut ctx.w, 1usize)
+            }
+        }
+    }
+}
+
+/// A chat type: a registry ID plus one, or 0 and the type inline, whose two decorations each
+/// have a style (`ChatType`, `ChatTypeDecoration`).
+pub fn chat_type(r: mut Reader, w: mut Writer) ! Error {
+    let id = try r.varint()
+    w.varint(id)
+    if id != 0 {
+        return
+    }
+    for _ in 0..2 {
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        let n = try r.count(MAX_LIST)
+        w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            w.varint(try r.varint())
+        }
+        try copy_down(mut r, mut w)
+    }
+}
+
+/// `profileless_chat` (vanilla `disguised_chat`): the message, its chat type, the name and the
+/// target.
+pub struct DisguisedChat {}
+
+impl Handler<Store> for DisguisedChat {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try copy_down(mut ctx.r, mut ctx.w)
+        try chat_type(mut ctx.r, mut ctx.w)
+        try copy_down(mut ctx.r, mut ctx.w)
+        try copy_optional_down(mut ctx.r, mut ctx.w)
+    }
+}
+
+// A score's number format: none, or 0 (blank), 1 (styled: a style) or 2 (fixed: a component).
+fn number_format(r: mut Reader, w: mut Writer) ! Error {
+    let has = try r.present()
+    w.present(has)
+    if not has {
+        return
+    }
+    let format = try r.varint()
+    w.varint(format)
+    if format == 1 or format == 2 {
+        try copy_down(mut r, mut w)
+    }
+}
+
+/// `scoreboard_objective` (vanilla `set_objective`): the display name and number format of
+/// the modes that send them (0, add; 2, change).
+pub struct SetObjective {}
+
+impl Handler<Store> for SetObjective {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        let mode = try ctx.r.u8()
+        ctx.w.u8(mode)
+        if mode == 0u8 or mode == 2u8 {
+            try copy_down(mut ctx.r, mut ctx.w)
+            ctx.w.varint(try ctx.r.varint())
+            try number_format(mut ctx.r, mut ctx.w)
+        }
+    }
+}
+
+/// `scoreboard_score` (vanilla `set_score`): the display name and number format.
+pub struct SetScore {}
+
+impl Handler<Store> for SetScore {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        ctx.w.varint(try ctx.r.varint())
+        try copy_optional_down(mut ctx.r, mut ctx.w)
+        try number_format(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `tab_complete` (vanilla `command_suggestions`): each suggestion's tooltip.
+pub struct CommandSuggestions {}
+
+impl Handler<Store> for CommandSuggestions {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        for _ in 0..3 {
+            ctx.w.varint(try ctx.r.varint())
+        }
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            try copy_optional_down(mut ctx.r, mut ctx.w)
+        }
+    }
+}
+
+/// `add_resource_pack` (vanilla `resource_pack_push`, configuration and play): the prompt.
+pub struct ResourcePackPush {}
+
+impl Handler<Store> for ResourcePackPush {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 16usize)
+        ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        try ctx.r.copy_to(mut ctx.w, 1usize)
+        try copy_optional_down(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `server_links` (configuration and play): the label of each link of no known type.
+pub struct ServerLinks {}
+
+impl Handler<Store> for ServerLinks {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            let known = try ctx.r.bool()
+            ctx.w.bool(known)
+            if known {
+                ctx.w.varint(try ctx.r.varint())
+            } else {
+                try copy_down(mut ctx.r, mut ctx.w)
+            }
+            ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        }
+    }
+}
