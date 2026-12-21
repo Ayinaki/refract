@@ -18,6 +18,7 @@ import { STAGES } from '../lib/survival/stages/index.js'
 import dig, { digList } from '../lib/survival/stages/dig.js'
 import { hitsFire } from '../lib/survival/stages/fire.js'
 import { hit, listen } from '../lib/survival/entities.js'
+import { isSwing, moves } from '../lib/survival/stages/swing.js'
 import { translationFaults } from '../lib/e2e.js'
 
 const stack = (name, count = 1, components = {}) => ({ name, count, components })
@@ -324,6 +325,17 @@ test('a click on an entity sends what that version sends, in its order', () => {
   assert.deepEqual(sent(107), ['use_entity', 'arm_animation'])
   assert.deepEqual(sent(774), ['use_entity', 'arm_animation'])
   assert.deepEqual(sent(775), ['attack', 'arm_animation'])
+})
+
+test('a swing counts for the main arm of the player asked about', () => {
+  assert.ok(isSwing({ name: 'animation', data: { entityId: 5, animation: 0 } }, 5))
+  assert.ok(isSwing({ name: 'swing_animation', data: { entityId: 5, hand: 'main_hand' } }, 5))
+  assert.ok(!isSwing({ name: 'animation', data: { entityId: 6, animation: 0 } }, 5))
+  // The off hand, and the stars of a critical hit.
+  for (const animation of [3, 4]) assert.ok(!isSwing({ name: 'animation', data: { entityId: 5, animation } }, 5))
+  assert.ok(!isSwing({ name: 'swing_animation', data: { entityId: 5, hand: 'off_hand' } }, 5))
+  assert.equal(moves([]), 0)
+  assert.equal(moves([1000, 1001, 1200, 1400]), 3)
 })
 
 test('listening to a client leaves it as it was', () => {

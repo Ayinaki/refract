@@ -80,7 +80,8 @@ export async function flags (server, names = FLAGS) {
 
 /**
  * A second client of the same version beside the player. `see()` is what it has of them: the names of
- * the shared flags that are set and, from 1.14 on, the pose by number. Close it with `quit()`.
+ * the shared flags that are set and, from 1.14 on, the pose by number. `client` is the client itself.
+ * Close it with `quit()`.
  */
 export async function watcher (ctx, name = 'RefractEye') {
   const { client, server } = ctx
@@ -91,6 +92,7 @@ export async function watcher (ctx, name = 'RefractEye') {
   const id = client.selfId()
   if (!await ctx.until(() => other.hasEntity(id), 5000)) throw new Error('the second client never saw the player')
   return {
+    client: other,
     see () {
       const data = other.bot ? other.bot.entities[id]?.metadata : other.world.mobs.get(id)?.metadata
       const bits = (other.bot ? data?.[0] : data?.get('shared_flags')) ?? 0

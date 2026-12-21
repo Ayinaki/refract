@@ -291,25 +291,49 @@ fn a_second_accept_sends_the_held_one_first() {
 }
 
 @test
-fn a_lone_main_hand_swing_is_a_punch() {
+fn a_swing_of_the_attack_button_is_a_punch() {
     var t = translator(State.Play)
     let punch = "{sb("punch")}:"
+    // Into the air.
     assert(up(mut t, "arm_animation", String("00")) == [punch.copy()])
-    // Off hand: nothing.
-    assert(up(mut t, "arm_animation", String("01")).len() == 0usize)
     _ = up(mut t, "tick_end", String(""))
-    // With an attack in the same tick: the attack only.
+    // With an attack.
     assert(up(mut t, "attack", String("05")) == ["{sb("attack")}:05"])
-    assert(up(mut t, "arm_animation", String("00")).len() == 0usize)
+    assert(up(mut t, "arm_animation", String("00")) == [punch.copy()])
     _ = up(mut t, "tick_end", String(""))
-    // Digging, swinging every tick: no punches until a tick passes without a swing.
-    _ = up(mut t, "block_dig", "00{zeros(8)}0001")
+    // Digging: at the start, in every tick of it and at the finish.
+    for action in ["00", "", "02"] {
+        if not action.is_empty() {
+            _ = up(mut t, "block_dig", "{action}{zeros(8)}0001")
+        }
+        assert(up(mut t, "arm_animation", String("00")) == [punch.copy()], "after action {action}")
+        _ = up(mut t, "tick_end", String(""))
+    }
+}
+
+@test
+fn a_swing_the_server_makes_itself_is_not_sent() {
+    var t = translator(State.Play)
+    let punch = "{sb("punch")}:"
+    // Dropping the stack, dropping one item, and a stab.
+    for action in ["03", "04", "07"] {
+        _ = up(mut t, "block_dig", "{action}{zeros(8)}0001")
+        assert(up(mut t, "arm_animation", String("00")).len() == 0usize, "action {action}")
+        // The next one is the player's own again, in the same tick too.
+        assert(up(mut t, "arm_animation", String("00")) == [punch.copy()], "action {action}")
+    }
+    // A use that swings, and an attack in the same tick.
+    _ = up(mut t, "use_item", "00{zeros(4)}{zeros(4)}01")
     assert(up(mut t, "arm_animation", String("00")).len() == 0usize)
-    _ = up(mut t, "tick_end", String(""))
-    assert(up(mut t, "arm_animation", String("00")).len() == 0usize)
-    _ = up(mut t, "tick_end", String(""))
+    _ = up(mut t, "use_item", "00{zeros(4)}{zeros(4)}01")
+    _ = up(mut t, "attack", String("05"))
+    assert(up(mut t, "arm_animation", String("00")) == [punch.copy()])
+    // A use without a swing, such as eating, and a click in the next tick.
+    _ = up(mut t, "use_item", "00{zeros(4)}{zeros(4)}01")
     _ = up(mut t, "tick_end", String(""))
     assert(up(mut t, "arm_animation", String("00")) == [punch])
+    // The off hand only swings for a use.
+    assert(up(mut t, "arm_animation", String("01")).len() == 0usize)
 }
 
 // The rest of a `block_dig` as a 1.8 client's dig of block 9 70 5 from above reaches this step
@@ -334,7 +358,7 @@ fn a_finished_dig_is_not_an_abort() {
     // `ABORT_DESTROY_BLOCK` (2), or no block breaks in survival.
     let start = up(mut t, "block_dig", "00{DIG_REST}")
     assert(start == ["{sb("block_dig")}:00{DIG_REST}"], "{start}")
-    assert(up(mut t, "arm_animation", String("00")).len() == 0usize)
+    assert(up(mut t, "arm_animation", String("00")) == ["{sb("punch")}:"])
     let finish = up(mut t, "block_dig", "02{DIG_REST}")
     assert(finish == ["{sb("block_dig")}:03{DIG_REST}"], "{finish}")
 }

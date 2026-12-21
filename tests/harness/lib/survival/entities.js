@@ -40,6 +40,12 @@ export async function summon (ctx, heard, type, { x, y = -60, z, nbt = '' }) {
   return { type, id: seen.data.entityId, selector, health: () => entityData(ctx.server, selector, 'Health') }
 }
 
+/** One swing of the main arm, as the client tells of it. From 26.3 on that is a punch. */
+export function swing (client) {
+  if (client.wire) client.wire.write('arm_animation', { hand: 0 })
+  else client.wave()
+}
+
 /**
  * One left click on an entity, in the order the client sends it: 1.8 swings the arm first, every
  * later version hits first (`Minecraft.startAttack` and its counterpart in the 1.8.9 jar).
@@ -48,7 +54,6 @@ export function hit (client, id) {
   const types = client.version?.protocolJson.play.toServer.types
   const send = (name, fields) => client.wire ? client.wire.write(name, fields) : client.send(name, fields)
   const own = types ? Boolean(types.packet_attack) : client.protocol >= 775
-  const swing = () => client.wire ? send('arm_animation', { hand: 0 }) : client.wave()
   const attack = () => own ? send('attack', { entityId: id }) : send('use_entity', { target: id, mouse: 1, sneaking: false })
-  if (client.protocol === 47) { swing(); attack() } else { attack(); swing() }
+  if (client.protocol === 47) { swing(client); attack() } else { attack(); swing(client) }
 }

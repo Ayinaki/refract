@@ -99,20 +99,34 @@ impl Handler<Store> for Look {
     }
 }
 
-/// `attack`, `use_entity`, `block_place` (vanilla `use_item_on`) and `use_item`: only watched; a
-/// swing in the same tick goes with them (see `Swing`).
-pub struct Acted {}
+/// `attack`: only watched, as the swing behind it is its own (see `Swing`).
+pub struct Attack {}
 
-impl Handler<Store> for Acted {
+impl Handler<Store> for Attack {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.store.acted = true
+        ctx.store.used = false
         send_held(mut ctx)
         ctx.pass()
     }
 }
 
-/// The last action a 26.2 client has, `STAB`.
-const LAST_ACTION: i32 = 7
+/// `use_entity`, `block_place` (vanilla `use_item_on`) and `use_item`: only watched, as the swing
+/// behind them is the server's to make (see `Swing`).
+pub struct Used {}
+
+impl Handler<Store> for Used {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.store.used = true
+        send_held(mut ctx)
+        ctx.pass()
+    }
+}
+
+/// 26.2's actions after which the server swings the arm from 26.3 on: dropping the stack or one
+/// item, and a stab, the last action it has.
+const DROP_ALL: i32 = 3
+const DROP: i32 = 4
+const STAB: i32 = 7
 
 /// `block_dig` (vanilla `player_action`): the packet names its action by the action's place in
 /// `ServerboundPlayerActionPacket.Action` (`writeEnum`), and 26.3 put a new one second,
@@ -123,20 +137,16 @@ const LAST_ACTION: i32 = 7
 /// dropped item is the whole stack, and a bow let go is thrown away. An action 26.2 doesn't
 /// have is refused here: a server closes the connection over one.
 ///
-/// It is also watched, for the swings: starting to dig (0) begins digging; aborting (1) or
-/// finishing (2) ends it.
+/// It is also watched, for the swings (see `Swing`).
 pub struct Dig {}
 
 impl Handler<Store> for Dig {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let status = try ctx.r.varint()
-        if status < 0 or status > LAST_ACTION {
+        if status < 0 or status > STAB {
             fail "player action {status} is not one a 26.2 client has"
         }
-        if status <= 2 {
-            ctx.store.acted = true
-            ctx.store.digging = status == 0
-        }
+        ctx.store.used = status == DROP_ALL or status == DROP or status == STAB
         send_held(mut ctx)
         var w = Writer.new()
         w.varint(if status == 0 { 0 } else { status + 1 })
@@ -145,37 +155,37 @@ impl Handler<Store> for Dig {
     }
 }
 
-/// `tick_end` (vanilla `client_tick_end`): only watched, to start a new tick. A tick without a
-/// swing ends any digging: a 26.2 client swings every tick it digs.
+/// `tick_end` (vanilla `client_tick_end`): only watched, as a swing comes in the same tick as what
+/// it belongs to.
 pub struct TickEnd {}
 
 impl Handler<Store> for TickEnd {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        if not ctx.store.swung {
-            ctx.store.digging = false
-        }
-        ctx.store.acted = false
-        ctx.store.swung = false
+        ctx.store.used = false
         send_held(mut ctx)
         ctx.pass()
     }
 }
 
-/// `arm_animation` (vanilla `swing`) → `punch`, or nothing. A 26.2 client sends a swing with every
-/// attack, use and block hit, and alone when it attacks the air; 26.3 has the server swing for
-/// the actions and sends `punch` (no fields) only for the last, which also resets the attack
-/// strength (26.3 jar `handlePunch`). So a main-hand swing becomes `punch` when nothing was
-/// attacked, used or dug in its tick and no digging is going on, and any other swing is dropped
-/// (inferred heuristic; the note's open question).
+/// `arm_animation` (vanilla `swing`) → `punch`, or nothing. Up to 26.2 a client tells of every
+/// swing. From 26.3 it tells only of those of the attack button, with a `punch` (no fields) after
+/// each click, whether it hit an entity, a block or nothing, and in every tick of digging
+/// (`Minecraft.startAttack`, `continueAttack`). The server makes the swing of a use, a drop or a
+/// stab itself (`handleUseItemOn`, `handleUseItem`, `handleInteract`, `LivingEntity.drop`,
+/// `PiercingWeapon.attack`; all in the 26.3 jar). A `punch` for one of those would empty the
+/// attack's charge for nothing, and a missing one means that nobody sees the arm move.
+///
+/// The client sends a swing right behind what it belongs to, and the off hand only swings for a
+/// use.
 pub struct Swing {}
 
 impl Handler<Store> for Swing {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let hand = try ctx.r.varint()
-        let alone = not ctx.store.acted and not ctx.store.digging
-        ctx.store.swung = true
+        let punched = hand == 0 and not ctx.store.used
+        ctx.store.used = false
         send_held(mut ctx)
-        if hand == 0 and alone {
+        if punched {
             ctx.to_server("punch", Writer.new())
         }
     }

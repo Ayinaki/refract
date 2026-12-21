@@ -53,11 +53,9 @@ pub struct Store {
     /// A teleport the client accepted that hasn't gone to the server yet: it waits for the
     /// position the client sends with its accept (see `serverbound.TeleportConfirm`).
     pub held: Teleport?
-    /// The swing heuristic (see `serverbound.Swing`): whether the client attacked, used or dug
-    /// in the current tick, whether it is digging, and whether it swung this tick.
-    pub acted: bool
-    pub digging: bool
-    pub swung: bool
+    /// The client's last action in this tick is one the server swings the arm for (see
+    /// `serverbound.Swing`).
+    pub used: bool
 }
 
 pub fn new_store() -> Store {
@@ -76,9 +74,7 @@ pub fn new_store() -> Store {
         pitch: 0.0f32,
         teleports: [],
         held: none,
-        acted: false,
-        digging: false,
-        swung: false,
+        used: false,
     }
 }
 
