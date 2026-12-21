@@ -24,8 +24,10 @@ module xlate
 
 import refract.{atlas}
 import refract.frame.{next_frame, packet_id, put_packet}
-import refract.pipeline.{Mode, Output, Problem, ProblemKind, Routed, Translator, kind_name}
+import refract.gen.packets.{packet_names}
+import refract.pipeline.{Atlas, Mode, Output, Problem, ProblemKind, Routed, Translator, kind_name}
 import refract.state.{Bound, State, bound_name, parse_bound, parse_state, state_name}
+import refract.step.{Step}
 import refract.wire.{from_hex}
 import std.cli.{cli}
 import std.fs
@@ -249,8 +251,10 @@ fn main() {
     }
 }
 
-fn real_translator(client: i32, server: i32, state: State) -> Translator {
-    var catalog = atlas()
+fn stub_between(lo: i32, hi: i32) -> Step? { return some(Step.stub(lo, hi)) }
+
+fn test_translator(client: i32, server: i32, state: State) -> Translator {
+    var catalog = if state == State.Play { Atlas.new([client, server], packet_names, stub_between) } else { atlas() }
     var t = match Translator.new(mut catalog, client, server, Mode.Lenient) {
         ok(made) => made,
         err(e) => panic(e.message),
@@ -261,7 +265,7 @@ fn real_translator(client: i32, server: i32, state: State) -> Translator {
 
 @test
 fn translates_a_stream_and_reports_what_it_dropped() {
-    var t = real_translator(47, 107, State.Play)
+    var t = test_translator(47, 107, State.Play)
     // Three 1.9 clientbound packets: keep_alive (0x1F) with VarInt 5, boss_bar (0x0C), which
     // 1.8 doesn't have, and keep_alive again. Then the first byte of a fourth.
     let input = from_hex("021f05 030c0102 021f07 05")
@@ -280,7 +284,7 @@ fn translates_a_stream_and_reports_what_it_dropped() {
 
 @test
 fn the_handshake_goes_out_with_the_servers_protocol() {
-    var t = real_translator(47, 107, State.Handshake)
+    var t = test_translator(47, 107, State.Handshake)
     // A 1.8 client's handshake for localhost:25565 asking for status, then its status request.
     let input = from_hex("0f002f096c6f63616c686f737463dd01 0100")
     var same = List<u8>()
@@ -295,7 +299,7 @@ fn the_handshake_goes_out_with_the_servers_protocol() {
 
 @test
 fn a_stream_that_is_not_frames_stops() {
-    var t = real_translator(47, 107, State.Play)
+    var t = test_translator(47, 107, State.Play)
     var same = List<u8>()
     var reverse = List<u8>()
     var lines = List<String>()

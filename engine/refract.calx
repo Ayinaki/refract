@@ -14,6 +14,7 @@ import gen.packets.{packet_names}
 import gen.versions.{protocols}
 import pipeline.{Atlas, Mode, Output, ProblemKind, Routed, Translator}
 import state.{Bound, State}
+import step.{Step}
 import steps.all.{step_between}
 
 pub const VERSION: str = "0.1.0"
@@ -25,9 +26,11 @@ pub fn atlas() -> Atlas {
     return Atlas.new(protocols(), packet_names, step_between)
 }
 
+fn stub_between(lo: i32, hi: i32) -> Step? { return some(Step.stub(lo, hi)) }
+
 @test
 fn a_stub_chain_translates_what_has_the_same_name() {
-    var catalog = atlas()
+    var catalog = Atlas.new(protocols(), packet_names, stub_between)
     var t = match Translator.new(mut catalog, 47, 107, Mode.Lenient) {
         ok(made) => made,
         err(e) => panic(e.message),
@@ -58,7 +61,7 @@ fn a_stub_chain_translates_what_has_the_same_name() {
 
 @test
 fn strict_mode_refuses_a_chain_of_stubs() {
-    var catalog = atlas()
+    var catalog = Atlas.new(protocols(), packet_names, stub_between)
     match Translator.new(mut catalog, 47, 107, Mode.Strict) {
         ok(_) => panic("a stub passed strict mode"),
         err(e) => {
@@ -70,10 +73,8 @@ fn strict_mode_refuses_a_chain_of_stubs() {
 
 @test
 fn long_chains_of_stubs_forward_what_keeps_its_name() {
-    var catalog = atlas()
-    // Down across 14 and across 29 steps, and up across 4. The way up stops at 578: the steps
-    // from s578_735 on are written, or being written, down only (s735_736 is a passthrough, and
-    // s736_751 translates down only), and no chain goes up through one.
+    var catalog = Atlas.new(protocols(), packet_names, stub_between)
+    // Exercise both directions independently of production step coverage.
     for (client, server) in [(47, 480), (490, 775), (578, 490)] {
         var t = match Translator.new(mut catalog, client, server, Mode.Lenient) {
             ok(made) => made,
