@@ -527,6 +527,7 @@ part of CI: it needs a Calcite executable and takes about two minutes per client
 | `swing` | A second client sees the player's arm move once for a click into the air, a hit, a placed block and a dropped item, and again and again while the player digs. |
 | `vitals` | Health, max health, extra hearts, food, experience, air, armor points and speed are the same on both sides when the player is hurt, fed, given levels, dressed or put under water. |
 | `worlds` | Through a Nether portal, an End portal, the credits and a death. After each the client has the place, the bars, the attributes, the effects, the game mode and the items the server has, stands on loaded ground, and the server follows it again. |
+| `scoreboard` | Objectives and teams whose names share their first 16 characters, and score owners that share 40, arrive short enough for a client up to 1.17.1 to read, stay apart, and match between the scores and the teams. Removing them works too. |
 
 A stage fails with the exact difference, and every fault the plugin logged during it is a failure too.
 Then the failed stages run once more with the plugin's [packet trace](DEBUG.md#the-trace) on, under

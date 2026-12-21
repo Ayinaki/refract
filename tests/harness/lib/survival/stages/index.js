@@ -20,5 +20,6 @@ import effects from './effects.js'
 import vitals from './vitals.js'
 import worlds from './worlds.js'
 import guesses from './guesses.js'
+import scoreboard from './scoreboard.js'
 
-export const STAGES = [dig, refused, pickup, drop, names, place, fire, teleport, text, substitute, window, guesses, fastClicks, use, sneak, effects, vitals, worlds, fight, swing]
+export const STAGES = [dig, refused, pickup, drop, names, place, fire, teleport, text, substitute, window, guesses, fastClicks, use, sneak, effects, vitals, worlds, fight, swing, scoreboard]

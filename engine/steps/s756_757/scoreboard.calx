@@ -1,0 +1,81 @@
+/// The scoreboard packets of step s756_757, going down: names longer than a 1.17.1 client reads
+/// are cut (`types.short_name`), the same way in every packet. Bodies are otherwise the same.
+module steps.s756_757.scoreboard
+
+import step.{Ctx, Handler}
+import steps.s756_757.store.{Store}
+import types.short_name.{MAX_NAME, MAX_OWNER, name, owner}
+import wire.{MAX_STRING}
+
+const MAX_MEMBERS: usize = 1048576
+
+/// What a client reads a text component's JSON with.
+const MAX_TEXT: i32 = 262144
+
+/// The `mode` of `teams`: 0 create, 1 remove, 2 update, 3 add members, 4 remove members.
+const CREATE: i8 = 0
+const UPDATE: i8 = 2
+const ADD: i8 = 3
+const REMOVE: i8 = 4
+
+/// `scoreboard_objective`: the objective's name is the first field.
+pub struct Objective {}
+
+impl Handler<Store> for Objective {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.string(name(try ctx.r.string(MAX_STRING)), i32.wrap(MAX_NAME))
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `scoreboard_display_objective`: the slot, then the objective's name, empty to clear the slot.
+pub struct DisplayObjective {}
+
+impl Handler<Store> for DisplayObjective {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 1usize)
+        ctx.w.string(name(try ctx.r.string(MAX_STRING)), i32.wrap(MAX_NAME))
+    }
+}
+
+/// `scoreboard_score`: the owner, the action and the objective's name.
+pub struct Score {}
+
+impl Handler<Store> for Score {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.string(owner(try ctx.r.string(MAX_STRING)), i32.wrap(MAX_OWNER))
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.string(name(try ctx.r.string(MAX_STRING)), i32.wrap(MAX_NAME))
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `teams`: the team's name and its members, who must match the owners of their scores. 1.17.1
+/// itself reads a member of any length, 1.16.5 only 40 characters.
+pub struct Teams {}
+
+impl Handler<Store> for Teams {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.string(name(try ctx.r.string(MAX_STRING)), i32.wrap(MAX_NAME))
+        let mode = try ctx.r.i8()
+        ctx.w.i8(mode)
+        if mode == CREATE or mode == UPDATE {
+            // The display name, the options, the name tag's visibility, the collision rule, the
+            // colour, the prefix and the suffix.
+            ctx.w.string(try ctx.r.string(MAX_TEXT), MAX_TEXT)
+            try ctx.r.copy_to(mut ctx.w, 1usize)
+            ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            ctx.w.varint(try ctx.r.varint())
+            ctx.w.string(try ctx.r.string(MAX_TEXT), MAX_TEXT)
+            ctx.w.string(try ctx.r.string(MAX_TEXT), MAX_TEXT)
+        }
+        if mode == CREATE or mode == ADD or mode == REMOVE {
+            let n = try ctx.r.count(MAX_MEMBERS)
+            ctx.w.count(n)
+            for _ in 0usize..n {
+                ctx.w.string(owner(try ctx.r.string(MAX_STRING)), i32.wrap(MAX_OWNER))
+            }
+        }
+    }
+}

@@ -1,0 +1,89 @@
+/// Scoreboard names cut to what a 1.17.1 or older client reads. 1.18 took the limits away
+/// (`ClientboundSetObjectivePacket`, `ClientboundSetScorePacket`, `ClientboundSetPlayerTeamPacket`,
+/// 1.17.1 and 1.18.2 client jars): before it, an objective or team name over 16 characters, or a
+/// score's owner over 40, ends the connection.
+///
+/// A cut name depends on nothing but the whole one, so every packet that names the same objective,
+/// team or owner still agrees, and nothing has to be remembered. A player's name has at most 16
+/// characters and is never cut.
+module types.short_name
+
+import std.hash.{sha1}
+import wire.{to_hex}
+
+pub const MAX_NAME: usize = 16
+pub const MAX_OWNER: usize = 40
+
+/// How many hexadecimal digits of the whole name's hash an objective or team name ends in, and an
+/// owner, whose digits take two characters each.
+const NAME_DIGITS: usize = 10
+const OWNER_DIGITS: usize = 5
+
+/// The name of an objective or a team, which no client shows.
+pub fn name(whole: String) -> String {
+    if whole.utf16_len() <= MAX_NAME { return whole.copy() }
+    return "{start(whole, MAX_NAME - NAME_DIGITS)}{digits(whole, NAME_DIGITS)}"
+}
+
+/// The owner of a score, or a team's member. The sidebar shows it, so what sets two cut ones apart
+/// is written as colour codes, which draw nothing.
+pub fn owner(whole: String) -> String {
+    if whole.utf16_len() <= MAX_OWNER { return whole.copy() }
+    var out = start(whole, MAX_OWNER - 2 * OWNER_DIGITS)
+    for digit in digits(whole, OWNER_DIGITS).runes() {
+        out.push('§')
+        out.push(digit)
+    }
+    return out
+}
+
+/// The first `units` UTF-16 units, less a half character or a colour code cut in two.
+fn start(whole: String, units: usize) -> String {
+    var out = String("")
+    var left = units
+    for ch in whole.runes() {
+        let size: usize = if u32(ch) > 0xffff { 2 } else { 1 }
+        if size > left { break }
+        left -= size
+        out.push(ch)
+    }
+    return out.trim_suffix("§")
+}
+
+fn digits(whole: String, count: usize) -> String {
+    return to_hex(sha1(whole.to_bytes()))[0usize..count]
+}
+
+@test
+fn a_name_within_the_limit_stays_as_it_is() {
+    assert(name(String("exactly_sixteen_")) == "exactly_sixteen_")
+    assert(owner(String("RefractBot")) == "RefractBot")
+    let forty = "x".repeat(40usize)
+    assert(owner(forty) == forty)
+    // An entity's team entry is its UUID, 36 characters.
+    assert(owner(String("f874378b-2e61-3d5a-b596-09a25c7b03e6")) == "f874378b-2e61-3d5a-b596-09a25c7b03e6")
+}
+
+@test
+fn long_names_that_begin_alike_stay_apart() {
+    let a = name(String("minigame_points_red"))
+    let b = name(String("minigame_points_blue"))
+    assert(a.utf16_len() == 16usize and b.utf16_len() == 16usize and a != b, "{a} {b}")
+    assert(a.starts_with("miniga") and b.starts_with("miniga"))
+    assert(a == name(String("minigame_points_red")))
+
+    let line = "A line of the sidebar that goes on for too long"
+    let one = owner("{line}: 1")
+    let two = owner("{line}: 2")
+    assert(one.utf16_len() == 40usize and one != two, "{one} {two}")
+    assert(one.starts_with("A line of the sidebar that goe§"))
+}
+
+@test
+fn a_cut_splits_no_character_and_no_colour_code() {
+    // The limit counts UTF-16 units, two for an emoji: 14 emoji and one letter leave one of the 30.
+    let emoji = owner("x{"\u{1F600}".repeat(30usize)}")
+    assert(emoji.utf16_len() == 39usize and emoji.starts_with("x{"\u{1F600}".repeat(14usize)}§"), "{emoji}")
+    let coloured = owner("{"x".repeat(29usize)}§cred and long enough to be cut")
+    assert(coloured.starts_with("{"x".repeat(29usize)}§") and coloured.utf16_len() == 39usize, "{coloured}")
+}

@@ -8,13 +8,14 @@
 /// whole compounds (`clientbound.Chunk`). The codec gets back the biome fields 1.17.1 reads; the
 /// simulation distance, new in 1.18, goes; `tile_entity_data` gets its action byte back; the
 /// block tag 1.18 renamed gets its old name; items, particles and sounds are mapped in every
-/// packet that carries them. The client's `settings` gets the server listing flag 1.18 added.
+/// packet that carries them; scoreboard names over 1.17.1's limits are cut. The client's `settings` gets the server listing flag 1.18 added.
 module steps.s756_757.entry
 
 import state.{Bound, Dir, State}
 import step.{Step, Table}
 import steps.s756_757.clientbound.{Advancements, BlockEntityData, Chunk, ContainerContent, ContainerSetSlot, Cooldown, EntityMetadata, EntitySound, LevelEvent, LevelParticles, MerchantOffers, SetEquipment, Sound, Statistics, UpdateRecipes, UpdateTags}
 import steps.s756_757.codec.{Login, Respawn}
+import steps.s756_757.scoreboard.{DisplayObjective, Objective, Score, Teams}
 import steps.s756_757.serverbound.{ContainerClick, SetCreativeModeSlot, Settings}
 import steps.s756_757.store.{Store, new_store}
 
@@ -47,6 +48,12 @@ pub fn step() -> Step {
     t.rewrite<Advancements>(down, play, cb, "advancements")
     t.rewrite<Cooldown>(down, play, cb, "set_cooldown")
     t.rewrite<Statistics>(down, play, cb, "statistics")
+
+    // Clientbound play: names longer than 1.17.1 reads.
+    t.rewrite<Objective>(down, play, cb, "scoreboard_objective")
+    t.rewrite<DisplayObjective>(down, play, cb, "scoreboard_display_objective")
+    t.rewrite<Score>(down, play, cb, "scoreboard_score")
+    t.rewrite<Teams>(down, play, cb, "teams")
 
     // Serverbound play.
     t.rewrite<Settings>(down, play, sb, "settings")

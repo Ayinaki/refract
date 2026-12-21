@@ -9,6 +9,7 @@ import state.{Bound, State}
 import std.nbt.{Tag}
 import step.{Step, expect_complete}
 import steps.s756_757.entry.{step}
+import types.short_name
 import wire.{MAX_STRING, Writer, from_hex, to_hex}
 
 @test
@@ -405,4 +406,76 @@ fn clicks_get_1_18_items() {
     want.u8(0u8)
     let got = up(mut t, "window_click", w)
     assert(got == [sb("window_click", want)], "{got}")
+}
+
+fn named(text: String, rest: String) -> Writer {
+    var w = Writer.new()
+    w.string(text.copy(), MAX_STRING)
+    w.raw(from_hex(rest.copy()))
+    return w
+}
+
+@test
+fn long_scoreboard_names_are_cut_the_same_way_in_every_packet() {
+    var t = logged_in()
+    // 1.17.1 reads 16 characters: minigame_points_red ends in the first ten digits of its SHA-1.
+    let kills = "minigame_points_red"
+    let short = short_name.name(s(kills))
+    // scoreboard_objective: create, {"text":"K"}, integer.
+    let rest = "000c7b2274657874223a224b227d00"
+    let objective = down(mut t, "scoreboard_objective", named(kills, rest))
+    assert(objective == [cb("scoreboard_objective", named(short, rest))], "{objective}")
+
+    // The sidebar (1) shows it.
+    var slot = Writer.new()
+    slot.u8(1u8)
+    slot.string(s(kills), MAX_STRING)
+    var slot_want = Writer.new()
+    slot_want.u8(1u8)
+    slot_want.string(short.copy(), 16)
+    let shown = down(mut t, "scoreboard_display_objective", slot)
+    assert(shown == [cb("scoreboard_display_objective", slot_want)], "{shown}")
+
+    // The owner's score of 7 (action 0).
+    let owner = "a line of the sidebar that is longer than forty characters"
+    let cut = short_name.owner(s(owner))
+    assert(cut.utf16_len() == 40usize)
+    var score = named(owner, "00")
+    score.string(s(kills), MAX_STRING)
+    score.varint(7)
+    var score_want = named(cut, "00")
+    score_want.string(short.copy(), 16)
+    score_want.varint(7)
+    let scored = down(mut t, "scoreboard_score", score)
+    assert(scored == [cb("scoreboard_score", score_want)], "{scored}")
+
+    // The team the owner joins, and a player whose name stays whole.
+    let long_team = "a_team_with_a_long_name"
+    let short_team = short_name.name(s(long_team))
+    let created = down(mut t, "teams", team(long_team, 0u8, [s(owner), s("RefractBot")]))
+    assert(created == [cb("teams", team(short_team, 0u8, [cut.copy(), s("RefractBot")]))], "{created}")
+    let left = down(mut t, "teams", team(long_team, 4u8, [s(owner)]))
+    assert(left == [cb("teams", team(short_team, 4u8, [cut.copy()]))], "{left}")
+    // Removing it (1) has nothing after the mode.
+    let gone = down(mut t, "teams", named(long_team, "01"))
+    assert(gone == [cb("teams", named(short_team, "01"))], "{gone}")
+}
+
+fn team(name: String, mode: u8, members: List<String>) -> Writer {
+    var w = named(name, "")
+    w.u8(mode)
+    if mode == 0 {
+        // Display name "", options 3, always, always, no colour (21), prefix "" and suffix "".
+        w.raw(from_hex(s("022222")))
+        w.u8(3u8)
+        w.string(s("always"), 40)
+        w.string(s("always"), 40)
+        w.varint(21)
+        w.raw(from_hex(s("022222022222")))
+    }
+    w.varint(i32.wrap(members.len()))
+    for m in members {
+        w.string(m.copy(), MAX_STRING)
+    }
+    return w
 }
