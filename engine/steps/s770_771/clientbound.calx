@@ -306,6 +306,23 @@ fn played_sound(s: Store, r: mut Reader, w: mut Writer) -> bool ! Error {
     return true
 }
 
+/// `stop_sound`: a flags byte, then the source (1) and the sound's name (2) if the flags say so. The
+/// source `ui`, new in 1.21.6, is master, as it is where such a sound starts (`played_sound`). A
+/// 1.21.5 client disconnects on a source it doesn't have (`FriendlyByteBuf.readEnum`).
+pub struct StopSound {}
+
+impl Handler<Store> for StopSound {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let flags = try ctx.r.u8()
+        ctx.w.u8(flags)
+        if (flags & 1) != 0 {
+            let source = try ctx.r.varint()
+            ctx.w.varint(if source == SOURCE_UI { SOURCE_MASTER } else { source })
+        }
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
 /// `sound_effect` (vanilla `sound`): the sound event and its source; an event 1.21.5 lacks is
 /// dropped.
 pub struct Sound {}

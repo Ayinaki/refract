@@ -16,7 +16,7 @@ module steps.s770_771.entry
 
 import state.{Bound, Dir, State}
 import step.{Step, Table}
-import steps.s770_771.clientbound.{Advancements, BlockAction, BlockChange, Chunk, ContainerContent, ContainerSetSlot, EntityMetadata, Explode, LevelEvent, LevelParticles, MerchantOffers, MultiBlockChange, PlaceGhostRecipe, RecipeBookAdd, RemoveEntities, SetCursorItem, SetEquipment, SetPlayerInventory, Sound, SoundEntity, SpawnEntity, Statistics, UpdateAttributes, UpdateRecipes}
+import steps.s770_771.clientbound.{Advancements, BlockAction, BlockChange, Chunk, ContainerContent, ContainerSetSlot, EntityMetadata, Explode, LevelEvent, LevelParticles, MerchantOffers, MultiBlockChange, PlaceGhostRecipe, RecipeBookAdd, RemoveEntities, SetCursorItem, SetEquipment, SetPlayerInventory, Sound, SoundEntity, SpawnEntity, Statistics, StopSound, UpdateAttributes, UpdateRecipes}
 import steps.s770_771.commands.{Commands}
 import steps.s770_771.registries.{RegistryData, UpdateTags}
 import steps.s770_771.serverbound.{ContainerClick, PlayerCommand, SetCreativeModeSlot}
@@ -60,6 +60,7 @@ pub fn step() -> Step {
     t.rewrite<Explode>(down, play, cb, "explosion")
     t.custom<Sound>(down, play, cb, "sound_effect")
     t.custom<SoundEntity>(down, play, cb, "entity_sound_effect")
+    t.rewrite<StopSound>(down, play, cb, "stop_sound")
     t.rewrite<ContainerContent>(down, play, cb, "window_items")
     t.rewrite<ContainerSetSlot>(down, play, cb, "set_slot")
     t.rewrite<SetCursorItem>(down, play, cb, "set_cursor_item")

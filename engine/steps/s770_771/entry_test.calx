@@ -114,6 +114,18 @@ fn sounds_move_down_new_ones_go_quiet_and_ui_plays_as_master() {
 }
 
 @test
+fn stopping_ui_sounds_stops_master() {
+    var t = translator(State.Play)
+    // Flags 3: source ui (10), then the name "a". Flags 1 with music (1). Flags 2: only the name.
+    let ui = down(mut t, State.Play, "stop_sound", String("030a0161"))
+    assert(ui == ["{cb("stop_sound")}:03000161"], "{ui}")
+    let music = down(mut t, State.Play, "stop_sound", String("0101"))
+    assert(music == ["{cb("stop_sound")}:0101"], "{music}")
+    let name = down(mut t, State.Play, "stop_sound", String("020161"))
+    assert(name == ["{cb("stop_sound")}:020161"], "{name}")
+}
+
+@test
 fn a_happy_ghast_uses_a_ghast_and_frames_lose_their_direction_entry() {
     var t = translator(State.Play)
     let zeros = "00000000000000000000000000000000"
