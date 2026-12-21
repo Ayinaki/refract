@@ -1,0 +1,361 @@
+/// Spawn, movement, metadata and mounting across the fixed-point boundary.
+module steps.s047_107.entities
+
+import state.{Bound, Dir, State}
+import step.{Ctx, Handler, Table}
+import steps.s047_107.metadata.{convert}
+import steps.s047_107.store.{Entity, Store, packed}
+import wire.{Reader, Writer, degrees_to_angle, from_hex, to_hex}
+
+fn position(entity: mut Entity, r: mut Reader) ! Error {
+    entity.x = i64.saturate(((try r.f64()) * 4096.0).floor())
+    entity.y = i64.saturate(((try r.f64()) * 4096.0).floor())
+    entity.z = i64.saturate(((try r.f64()) * 4096.0).floor())
+}
+
+fn coords(entity: Entity, w: mut Writer) {
+    w.i32(i32.wrap(entity.x >> 7))
+    w.i32(i32.wrap(entity.y >> 7))
+    w.i32(i32.wrap(entity.z >> 7))
+}
+
+fn angles(entity: mut Entity, r: mut Reader, w: mut Writer) ! Error {
+    entity.yaw = try r.u8()
+    entity.pitch = try r.u8()
+    w.u8(entity.yaw)
+    w.u8(entity.pitch)
+}
+
+struct Player {}
+
+impl Handler<Store> for Player {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.varint()
+        ctx.w.varint(id)
+        try ctx.r.copy_to(mut ctx.w, 16usize)
+        var entity = Entity { kind: 0 }
+        try position(mut entity, mut ctx.r)
+        coords(entity, mut ctx.w)
+        try angles(mut entity, mut ctx.r, mut ctx.w)
+        // Equipment follows as a separate packet.
+        ctx.w.i16(0)
+        try convert(mut ctx.store, mut entity, mut ctx.r, mut ctx.w)
+        ctx.store.entities.insert(id, entity)
+    }
+}
+
+struct Mob {}
+
+impl Handler<Store> for Mob {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.varint()
+        try ctx.r.skip(16usize)
+        let kind = try ctx.r.u8()
+        var entity = Entity { kind: i32(kind) }
+        ctx.w.varint(id)
+        ctx.w.u8(if kind == 69 { 90 } else { kind })
+        try position(mut entity, mut ctx.r)
+        coords(entity, mut ctx.w)
+        try angles(mut entity, mut ctx.r, mut ctx.w)
+        try ctx.r.copy_to(mut ctx.w, 7usize)
+        try convert(mut ctx.store, mut entity, mut ctx.r, mut ctx.w)
+        ctx.store.entities.insert(id, entity)
+    }
+}
+
+struct ObjectSpawn {}
+
+impl Handler<Store> for ObjectSpawn {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.varint()
+        try ctx.r.skip(16usize)
+        let kind = try ctx.r.u8()
+        var entity = Entity { kind: -i32(kind) }
+        try position(mut entity, mut ctx.r)
+        entity.pitch = try ctx.r.u8()
+        entity.yaw = try ctx.r.u8()
+        let data = try ctx.r.i32()
+        let velocity = try ctx.r.bytes(6usize)
+        let shown = match kind {
+            3 | 67 => 61u8, // area cloud or shulker bullet
+            91 | 92 => 60u8,
+            93 => 63u8,
+            _ => kind,
+        }
+        let extra = match shown {
+            60 if data > 0 => data - 1, // 1.9 adds one to the shooter's ID
+            70 => packed(ctx.store, data),
+            _ => if data > 0 { data } else { 0 },
+        }
+        ctx.w.varint(id)
+        ctx.w.u8(shown)
+        coords(entity, mut ctx.w)
+        ctx.w.u8(entity.pitch)
+        ctx.w.u8(entity.yaw)
+        ctx.w.i32(extra)
+        if extra > 0 {
+            ctx.w.raw(velocity)
+        } else if velocity != [0; 6] {
+            var motion = Writer.new()
+            motion.varint(id)
+            motion.raw(velocity)
+            ctx.to_client("entity_velocity", motion)
+        }
+        ctx.store.entities.insert(id, entity)
+    }
+}
+
+struct Painting {}
+
+impl Handler<Store> for Painting {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        try ctx.r.skip(16usize)
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+struct Orb {}
+
+impl Handler<Store> for Orb {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.varint()
+        var entity = Entity { kind: -100 }
+        try position(mut entity, mut ctx.r)
+        ctx.w.varint(id)
+        coords(entity, mut ctx.w)
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        ctx.store.entities.insert(id, entity)
+    }
+}
+
+struct Weather {}
+
+impl Handler<Store> for Weather {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.u8(try ctx.r.u8())
+        for _ in 0..3 { ctx.w.fixed_i32(try ctx.r.f64()) }
+    }
+}
+
+struct Metadata {}
+
+impl Handler<Store> for Metadata {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.varint()
+        var entity = ctx.store.entities.get(id) ?? Entity { kind: -100 }
+        ctx.w.varint(id)
+        try convert(mut ctx.store, mut entity, mut ctx.r, mut ctx.w)
+        if ctx.store.entities.get(id) != none {
+            ctx.store.entities.insert(id, entity)
+        }
+    }
+}
+
+struct Destroy {}
+
+impl Handler<Store> for Destroy {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let count = try ctx.r.count(65536usize)
+        var removed = Set<i32>()
+        for _ in 0usize..count { removed.insert(try ctx.r.varint()) }
+        for id in removed {
+            _ = ctx.store.entities.remove(id)
+            _ = ctx.store.riders.remove(id)
+        }
+        var detached = List<i32>()
+        for (vehicle, rider) in ctx.store.riders {
+            if removed.contains(rider) { detached.push(vehicle) }
+        }
+        for vehicle in detached { _ = ctx.store.riders.remove(vehicle) }
+        ctx.pass()
+    }
+}
+
+struct Teleport {}
+
+impl Handler<Store> for Teleport {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.varint()
+        var entity = ctx.store.entities.get(id) ?? Entity { kind: -100 }
+        try position(mut entity, mut ctx.r)
+        ctx.w.varint(id)
+        coords(entity, mut ctx.w)
+        try angles(mut entity, mut ctx.r, mut ctx.w)
+        ctx.w.bool(try ctx.r.bool())
+        ctx.store.entities.insert(id, entity)
+    }
+}
+
+fn absolute(ctx: mut Ctx<Store>, id: i32, entity: Entity, ground: bool) {
+    var w = Writer.new()
+    w.varint(id)
+    coords(entity, mut w)
+    w.u8(entity.yaw)
+    w.u8(entity.pitch)
+    w.bool(ground)
+    ctx.to_client("entity_teleport", w)
+}
+
+// Quantize endpoints, not deltas. Multiple sub-pixel moves then add up, including
+// negative crossings. A move larger than a signed byte uses the known endpoint.
+fn movement(ctx: mut Ctx<Store>, look: bool) ! Error {
+    let id = try ctx.r.varint()
+    let known = ctx.store.entities.get(id)
+    var entity = known ?? Entity { kind: -100 }
+    let before = entity
+    entity.x += i64(try ctx.r.i16())
+    entity.y += i64(try ctx.r.i16())
+    entity.z += i64(try ctx.r.i16())
+    if look {
+        entity.yaw = try ctx.r.u8()
+        entity.pitch = try ctx.r.u8()
+    }
+    let ground = try ctx.r.bool()
+    let dx = (entity.x >> 7) - (before.x >> 7)
+    let dy = (entity.y >> 7) - (before.y >> 7)
+    let dz = (entity.z >> 7) - (before.z >> 7)
+    if known != none {
+        ctx.store.entities.insert(id, entity)
+        if i8.try_from(dx) == none or i8.try_from(dy) == none or i8.try_from(dz) == none {
+            absolute(mut ctx, id, entity, ground)
+            return
+        }
+    }
+    // Without a spawn there is no reliable absolute position. Split at most
+    // three ways so even +256 fits, retaining the exact sum on each axis.
+    let parts = if i8.try_from(dx) == none or i8.try_from(dy) == none or i8.try_from(dz) == none { 3i64 } else { 1i64 }
+    for part in 1i64..=parts {
+        var body = Writer.new()
+        body.varint(id)
+        for delta in [dx, dy, dz] {
+            body.i8(i8.wrap(delta * part / parts - delta * (part - 1) / parts))
+        }
+        if look {
+            body.u8(entity.yaw)
+            body.u8(entity.pitch)
+        }
+        body.bool(ground)
+        if look { ctx.forward("entity_move_look", body) } else { ctx.forward("rel_entity_move", body) }
+    }
+}
+
+struct Move {}
+
+impl Handler<Store> for Move {
+    fn run(ctx: mut Ctx<Store>) ! Error { try movement(mut ctx, false) }
+}
+
+struct MoveLook {}
+
+impl Handler<Store> for MoveLook {
+    fn run(ctx: mut Ctx<Store>) ! Error { try movement(mut ctx, true) }
+}
+
+struct Look {}
+
+impl Handler<Store> for Look {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.varint()
+        let yaw = try ctx.r.u8()
+        let pitch = try ctx.r.u8()
+        if let entity = mut ctx.store.entities.find(id) {
+            entity.yaw = yaw
+            entity.pitch = pitch
+        }
+        ctx.pass()
+    }
+}
+
+struct Leash {}
+
+impl Handler<Store> for Leash {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        ctx.w.bool(true)
+    }
+}
+
+fn mount(ctx: mut Ctx<Store>, rider: i32, vehicle: i32) {
+    var body = Writer.new()
+    body.i32(rider)
+    body.i32(vehicle)
+    body.bool(false)
+    ctx.to_client("attach_entity", body)
+}
+
+struct Passengers {}
+
+impl Handler<Store> for Passengers {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let vehicle = try ctx.r.varint()
+        let count = try ctx.r.count(65536usize)
+        var selected = -1
+        for i in 0usize..count {
+            let rider = try ctx.r.varint()
+            // 1.8 can display one passenger. Keep the local player mounted.
+            if i == 0usize or rider == ctx.store.player { selected = rider }
+        }
+        let previous = ctx.store.riders.get(vehicle) ?? -1
+        if selected == previous { return }
+        if previous != -1 {
+            mount(mut ctx, previous, -1)
+            _ = ctx.store.riders.remove(vehicle)
+        }
+        if selected != -1 {
+            ctx.store.riders.insert(vehicle, selected)
+            mount(mut ctx, selected, vehicle)
+        }
+    }
+}
+
+struct Vehicle {}
+
+impl Handler<Store> for Vehicle {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        var id = -1
+        for (vehicle, rider) in ctx.store.riders {
+            if rider == ctx.store.player { id = vehicle }
+        }
+        if id == -1 { return }
+        var entity = ctx.store.entities.get(id) ?? Entity { kind: -100 }
+        try position(mut entity, mut ctx.r)
+        entity.yaw = degrees_to_angle(try ctx.r.f32())
+        entity.pitch = degrees_to_angle(try ctx.r.f32())
+        ctx.store.entities.insert(id, entity)
+        absolute(mut ctx, id, entity, true)
+        var reply = Writer.new()
+        ctx.r.copy_since(0usize, mut reply)
+        ctx.to_server("vehicle_move", reply)
+    }
+}
+
+/// Registers spawns and subsequent changes for the entities they establish.
+pub fn register(t: mut Table<Store>) {
+    t.rewrite<Player>(Dir.Down, State.Play, Bound.Clientbound, "named_entity_spawn")
+    t.rewrite<Mob>(Dir.Down, State.Play, Bound.Clientbound, "spawn_entity_living")
+    t.rewrite<ObjectSpawn>(Dir.Down, State.Play, Bound.Clientbound, "spawn_entity")
+    t.rewrite<Painting>(Dir.Down, State.Play, Bound.Clientbound, "spawn_entity_painting")
+    t.rewrite<Orb>(Dir.Down, State.Play, Bound.Clientbound, "spawn_entity_experience_orb")
+    t.rewrite<Weather>(Dir.Down, State.Play, Bound.Clientbound, "spawn_entity_weather")
+    t.rewrite<Metadata>(Dir.Down, State.Play, Bound.Clientbound, "entity_metadata")
+    t.custom<Destroy>(Dir.Down, State.Play, Bound.Clientbound, "entity_destroy")
+    t.rewrite<Teleport>(Dir.Down, State.Play, Bound.Clientbound, "entity_teleport")
+    t.custom<Move>(Dir.Down, State.Play, Bound.Clientbound, "rel_entity_move")
+    t.custom<MoveLook>(Dir.Down, State.Play, Bound.Clientbound, "entity_move_look")
+    t.custom<Look>(Dir.Down, State.Play, Bound.Clientbound, "entity_look")
+    t.rewrite<Leash>(Dir.Down, State.Play, Bound.Clientbound, "attach_entity")
+    t.custom<Passengers>(Dir.Down, State.Play, Bound.Clientbound, "set_passengers")
+    t.custom<Vehicle>(Dir.Down, State.Play, Bound.Clientbound, "vehicle_move")
+}
+
+@test
+fn positions_floor_toward_negative_infinity() ! Error {
+    var r = Reader.new(from_hex("bfa0000000000000 4050000000000000 3f90000000000000"))
+    var entity = Entity { kind: 0 }
+    try position(mut entity, mut r)
+    var w = Writer.new()
+    coords(entity, mut w)
+    assert(to_hex(w.into_bytes()) == "ffffffff0000080000000000")
+}

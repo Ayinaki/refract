@@ -1,0 +1,82 @@
+/// Per-connection state for 1.8 clients. Positive kinds are mob IDs, negative
+/// kinds are object IDs, and zero denotes a player.
+module steps.s047_107.store
+
+import mappings.lookup.{IdMap, Registry, load}
+
+/// Coordinates are in 1/4096 blocks, as used for relative movement in 1.9.
+pub struct Entity {
+    pub kind: i32
+    pub x: i64 = 0
+    pub y: i64 = 0
+    pub z: i64 = 0
+    pub yaw: u8 = 0
+    pub pitch: u8 = 0
+    pub flags: u8 = 0
+    pub using_item: bool = false
+}
+
+/// A replacement can be reversed only if this connection actually saw it.
+pub struct Replacement {
+    pub token: i32
+    pub shown: i16
+    pub damage: i16
+    pub original: List<u8>
+}
+
+/// A boss bar has no native 1.8 representation. Updates use the action bar.
+pub struct Boss {
+    pub title: String
+    pub health: f32
+}
+
+/// The registry tables and state needed across packets.
+pub struct Store {
+    pub blocks: IdMap
+    pub items: IdMap
+    pub particles: IdMap
+    pub sky: bool = true
+    pub player: i32 = -1
+    pub entities: Map<i32, Entity>
+    pub riders: Map<i32, i32>
+    pub brewing: i32 = -1
+    pub shield: bool = false
+    pub bosses: Map<String, Boss>
+    pub replacements: List<Replacement>
+    pub next: i32 = 0
+}
+
+/// Decodes the tables once per connection. Missing static data is a build error.
+pub fn create() -> Store {
+    let maps = load()
+    return Store {
+        blocks: maps.table(107, 47, Registry.BlockState) ?? panic("missing block states"),
+        items: maps.table(107, 47, Registry.Item) ?? panic("missing item IDs"),
+        particles: maps.table(107, 47, Registry.Particle) ?? panic("missing particles"),
+        entities: Map<i32, Entity>(),
+        riders: Map<i32, i32>(),
+        replacements: [],
+        bosses: Map<String, Boss>(),
+    }
+}
+
+/// Map a section or block update state (block << 4 | metadata).
+pub fn state(store: Store, id: i32) -> i32 {
+    return store.blocks.get(id) ?? 0
+}
+
+/// Falling blocks, particles and break effects put the block in the low 12 bits.
+pub fn packed(store: Store, id: i32) -> i32 {
+    let mapped = state(store, ((id & 4095) << 4) | ((id >> 12) & 15))
+    return (mapped >> 4) | ((mapped & 15) << 12)
+}
+
+@test
+fn packed_effects_and_chunk_states_use_opposite_orders() {
+    let store = create()
+    assert(state(store, 35 * 16 + 14) == 35 * 16 + 14)
+    assert(packed(store, 35 | (14 << 12)) == (35 | (14 << 12)))
+    assert(state(store, 201 * 16) >> 4 == 121)
+    assert(packed(store, 201) == 121)
+    assert(store.items.get(443 * 16) == some(299 * 16))
+}

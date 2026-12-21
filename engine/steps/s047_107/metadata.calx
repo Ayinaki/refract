@@ -1,0 +1,186 @@
+/// 1.9 entity data serializers to the packed 1.8 DataWatcher header.
+/// The destination index and its Java value type must agree with the entity
+/// already on the client. Sending an integer to a byte watcher breaks rendering.
+module steps.s047_107.metadata
+
+import steps.s047_107.items.{down}
+import steps.s047_107.store.{Entity, Store, create, packed}
+import wire.{Reader, Writer, from_hex, to_hex}
+
+fn living(kind: i32) -> bool {
+    return kind >= 0 or kind == -78
+}
+
+// A mapping gives the old watcher index and type. The source type is part
+// of the key so a field never changes an unrelated watcher on a fallback mob.
+fn watcher(kind: i32, index: i32, ty: i32) -> (i32, i32)? {
+    match (index, ty) {
+        (1, 1) => return some((1, 1)),
+        (2, 3) => return some((2, 4)),
+        (3, 6) | (4, 6) => return some((index, 0)),
+        _ => {},
+    }
+    if living(kind) {
+        match (index, ty) {
+            (6, 2) => return some((6, 3)),
+            (7, 1) => return some((7, 2)),
+            (8, 6) | (9, 1) => return some((index, 0)),
+            _ => {},
+        }
+    }
+    if kind >= 48 and index == 10 and ty == 0 { return some((15, 0)) }
+    return match (kind, index, ty) {
+        // Players and armor stands inherit only the living fields.
+        (0, 10, 2) => some((17, 3)),
+        (0, 11, 1) => some((18, 2)),
+        (0, 12, 0) => some((10, 0)),
+        (-78 | 30, 10, 0) => some((10, 0)),
+        (-78 | 30, 11..=16, 7) => some((index, 7)),
+
+        // Dropped stacks, frames, fireworks, arrows, wither skulls and boats.
+        (-2, 5, 5) => some((10, 5)),
+        (-71 | -76, 5, 5) => some((8, 5)),
+        (-71, 6, 1) => some((9, 0)),
+        (-60 | -91 | -92, 5, 0) => some((16, 0)),
+        (-66, 5, 6) => some((10, 0)),
+        (-1 | -10, 5 | 6, 1) => some((index + 12, 2)),
+        (-1 | -10, 7, 2) => some((19, 3)),
+        (-10, 8 | 9, 1) => some((index + 12, 2)),
+        (-10, 10, 6) => some((22, 0)),
+        (-10, 11, 6) => some((16, 0)),
+        (-10, 11, 3) | (-10, 12, 4) => some((index + 12, 4)),
+
+        // Ageable, tameable, and their subclasses.
+        (90..=93 | 95 | 96 | 98 | 100 | 101 | 120, 11, 6) => some((12, 0)),
+        (95 | 98, 12, 0) => some((16, 0)),
+        (95 | 98, 13, 11) => some((17, 4)),
+        (95, 14, 2) => some((18, 3)),
+        (95, 15, 6) | (95, 16, 1) => some((index + 4, 0)),
+        (98, 14, 1) | (101, 12, 1) => some((18, 0)),
+        (90, 12, 6) | (91, 12, 0) => some((16, 0)),
+        (120, 12, 1) => some((16, 2)),
+        (100, 12, 0) => some((16, 2)),
+        (100, 13, 1) => some((19, 0)),
+        (100, 14, 1) | (100, 16, 1) => some((index + 6, 2)),
+        (100, 15, 11) => some((21, 4)),
+
+        // Monsters, golems and bats.
+        (50, 11, 1) | (50, 12 | 13, 6) => some((index + 5, 0)),
+        (51, 11, 1) => some((13, 0)),
+        (52 | 59 | 61 | 65 | 99, 11, 0) => some((16, 0)),
+        (54 | 57, 11 | 13, 6) | (54 | 57, 12, 1) => some((index + 1, 0)),
+        (55 | 62, 11, 1) | (56, 11, 6) => some((16, 0)),
+        (58, 11, 12) => some((16, 1)),
+        (58, 12, 6) => some((18, 0)),
+        (64, 11..=14, 1) => some((index + 6, 2)),
+        (66, 11, 6) => some((21, 0)),
+        (68, 11, 0) | (68, 12, 1) => some((index + 5, 2)),
+        _ => none,
+    }
+}
+
+fn number(r: mut Reader, ty: i32) -> i32 ! Error {
+    return match ty {
+        0 => i32(try r.i8()),
+        1 | 10 | 12 => try r.varint(),
+        6 => if try r.bool() { 1 } else { 0 },
+        _ => fail "unexpected numeric entity serializer {ty}",
+    }
+}
+
+fn value(store: mut Store, r: mut Reader, w: mut Writer, kind: i32, index: i32, ty: i32) ! Error {
+    let target = watcher(kind, index, ty)
+    let (key, old) = target ?? (-1, -1)
+    if old >= 0 { w.u8(u8.wrap((old << 5) | key)) }
+    match ty {
+        0 | 1 | 6 | 10 | 12 => {
+            var n = try number(mut r, ty)
+            if kind >= 90 and key == 12 and ty == 6 and n != 0 { n = -1 }
+            if key == 13 and (kind == 54 or kind == 57) and n != 0 { n = 1 }
+            if (kind == -10 and key == 20) or (kind == 58 and key == 16) {
+                n = packed(store, n)
+            }
+            match old {
+                0 => w.i8(i8.wrap(n)),
+                1 => w.i16(i16.wrap(n)),
+                2 => w.i32(n),
+                _ => {},
+            }
+        },
+        2 | 7 | 8 => {
+            let size = if ty == 2 { 4usize } else if ty == 7 { 12usize } else { 8usize }
+            if old >= 0 { try r.copy_to(mut w, size) } else { try r.skip(size) }
+        },
+        3 | 4 => {
+            let text = try r.string(32767)
+            if old >= 0 { w.string(text, 32767) }
+        },
+        5 => {
+            if old >= 0 {
+                try down(mut store, mut r, mut w)
+            } else {
+                var discard = Writer.new()
+                try down(mut store, mut r, mut discard)
+            }
+        },
+        9 => {
+            if try r.bool() { try r.skip(8usize) }
+        },
+        11 => {
+            let owner = if try r.bool() { (try r.uuid()).hyphenated() } else { String("") }
+            if old >= 0 { w.string(owner, 36) }
+        },
+        _ => fail "unknown 1.9 entity serializer {ty}",
+    }
+}
+
+/// Converts one complete list, retaining hand state across partial updates.
+pub fn convert(store: mut Store, entity: mut Entity, r: mut Reader, w: mut Writer) ! Error {
+    var flags_changed = false
+    var seen: [bool; 256] = [false; 256]
+    loop {
+        let index = try r.u8()
+        if index == 255 { break }
+        if seen[usize(index)] { fail "duplicate entity data index {index}" }
+        seen[usize(index)] = true
+        let ty = try r.varint()
+        if index == 0 and ty == 0 {
+            entity.flags = (try r.u8()) & 0x2F
+            flags_changed = true
+        } else if index == 5 and ty == 0 and living(entity.kind) {
+            entity.using_item = ((try r.u8()) & 1) != 0
+            flags_changed = true
+        } else {
+            try value(mut store, mut r, mut w, entity.kind, i32(index), ty)
+        }
+    }
+    if flags_changed {
+        w.u8(0)
+        w.u8(entity.flags | (if entity.using_item { 16 } else { 0 }))
+    }
+    w.u8(127)
+}
+
+@test
+fn player_flags_merge_across_packets_and_skin_is_a_byte() ! Error {
+    var store = create()
+    var player = Entity { kind: 0 }
+    for (input, expected) in [("0000e20c007fff", "0a7f00227f"), ("050001ff", "00327f"), ("050000ff", "00227f")] {
+        var r = Reader.new(from_hex(String(input)))
+        var w = Writer.new()
+        try convert(mut store, mut player, mut r, mut w)
+        assert(to_hex(w.into_bytes()) == expected)
+    }
+}
+
+@test
+fn different_entities_reuse_the_same_index_with_different_types() ! Error {
+    var store = create()
+    for (kind, input, expected) in [(54, "0b06010c0103ff", "0c010d017f"), (90, "0b06010c0601ff", "0cff10017f"), (58, "0b0cc901ff", "3000797f"), (-2, "0505000101000000ff", "aa0001010000007f"), (50, "0b01ffffffff0fff", "10ff7f")] {
+        var entity = Entity { kind: kind }
+        var r = Reader.new(from_hex(String(input)))
+        var w = Writer.new()
+        try convert(mut store, mut entity, mut r, mut w)
+        assert(to_hex(w.into_bytes()) == expected, "wrong watcher for entity {kind}")
+    }
+}

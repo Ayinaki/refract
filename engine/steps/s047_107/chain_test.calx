@@ -1,0 +1,192 @@
+/// Exercise packet sequences through the strict router, including the rest of 1.9.
+module steps.s047_107.chain_test
+
+import gen.packets.{packet_names}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{State}
+import step.{Step}
+import steps.s047_107.entry as legacy
+import steps.s107_108.entry as dimension
+import steps.s108_109.entry as passengers
+import steps.s109_110.entry as chunks
+import wire.{Reader, Writer, from_hex, to_hex}
+
+fn between(lo: i32, hi: i32) -> Step? {
+    return match (lo, hi) {
+        (47, 107) => some(legacy.step()),
+        (107, 108) => some(dimension.step()),
+        (108, 109) => some(passengers.step()),
+        (109, 110) => some(chunks.step()),
+        _ => none,
+    }
+}
+
+fn translator(protocol: i32) -> Translator ! Error {
+    var atlas = Atlas.new([47, 107, 108, 109, 110], packet_names, between)
+    var t = try Translator.new(mut atlas, 47, protocol, Mode.Strict)
+    t.set_state(State.Play)
+    return t
+}
+
+fn client(out: Output, id: i32, hex: str) {
+    assert(out.problems.is_empty() and out.to_client.len() == 1usize)
+    assert(out.to_client[0].id == id)
+    assert(out.body(out.to_client[0]) == from_hex(String(hex)), to_hex(out.body(out.to_client[0])))
+}
+
+fn server(out: Output, id: i32, hex: str) {
+    assert(out.problems.is_empty() and out.to_server.len() == 1usize)
+    assert(out.to_server[0].id == id)
+    assert(out.body(out.to_server[0]) == from_hex(String(hex)), to_hex(out.body(out.to_server[0])))
+}
+
+@test
+fn teleport_ack_crosses_the_chain_once_and_keepalive_remains_a_varint() ! Error {
+    var t = try translator(110)
+    var out = Output.new()
+    let body = "c0020000000000004050000000000000400c00000000000041b000004040000003"
+    _ = t.clientbound(0x2e, from_hex("{body}a605"), mut out)
+    client(out, 8, body)
+    server(out, 0, "a605")
+    _ = t.clientbound(0x2e, from_hex("{body}a6"), mut out)
+    assert(not out.problems.is_empty() and out.to_client.is_empty() and out.to_server.is_empty())
+    let token = from_hex("ffffffff0f")
+    match t.clientbound(0x1f, token, mut out) {
+        Routed.Forward(id) => assert(id == 0),
+        Routed.Translated => panic("rewrote keepalive"),
+    }
+    match t.serverbound(0, token, mut out) {
+        Routed.Forward(id) => assert(id == 11),
+        Routed.Translated => panic("rewrote keepalive reply"),
+    }
+}
+
+@test
+fn shield_only_changes_sword_use_in_air_while_equipped() ! Error {
+    var t = try translator(107)
+    var out = Output.new()
+    let sword = from_hex("ffffffffffffffff ff 011401000000 000000")
+    _ = t.serverbound(8, sword, mut out)
+    server(out, 29, "00")
+    var contents = Writer.new()
+    contents.raw(from_hex("00002e"))
+    contents.raw([255; 90])
+    contents.raw(from_hex("01ba01000000"))
+    _ = t.clientbound(0x14, contents.into_bytes(), mut out)
+    assert(out.problems.is_empty() and out.to_client.len() == 1usize)
+    var window = Reader.new(out.body(out.to_client[0]))
+    assert((try window.u8()) == 0 and (try window.i16()) == 45 and window.rest() == [255; 90])
+    _ = t.serverbound(8, sword, mut out)
+    server(out, 29, "01")
+    _ = t.serverbound(8, from_hex("0000004103ffffff 01 011401000000 010802"), mut out)
+    server(out, 28, "0000004103ffffff 0100 010802")
+    _ = t.serverbound(2, from_hex("0501"), mut out)
+    server(out, 10, "0501")
+    _ = t.serverbound(2, from_hex("0500"), mut out)
+    server(out, 10, "050000")
+    _ = t.clientbound(0x16, from_hex("fe0028ffff"), mut out)
+    assert(out.problems.is_empty() and out.to_client.is_empty())
+    _ = t.serverbound(8, sword, mut out)
+    server(out, 29, "00")
+    _ = t.clientbound(0x3c, from_hex("050101ba01000000"), mut out)
+    assert(out.problems.is_empty() and out.to_client.is_empty())
+    _ = t.clientbound(0x3c, from_hex("0505013601000000"), mut out)
+    client(out, 4, "050004013601000000")
+}
+
+@test
+fn brewing_inventory_click_reverses_the_slot_shift_and_the_item() ! Error {
+    var t = try translator(107)
+    var out = Output.new()
+    var open = Writer.new()
+    open.u8(3)
+    open.string("minecraft:brewing_stand", 32)
+    open.string(#"{"text":"Brew"}"#, 32767)
+    open.u8(5)
+    _ = t.clientbound(0x13, open.into_bytes(), mut out)
+    assert(out.problems.is_empty() and out.to_client.len() == 1usize)
+    var body = Reader.new(out.body(out.to_client[0]))
+    assert((try body.u8()) == 3 and (try body.string(32)) == "minecraft:brewing_stand")
+    _ = try body.string(32767)
+    assert((try body.u8()) == 4 and body.left() == 0usize)
+    _ = t.clientbound(0x15, from_hex("0300010014"), mut out)
+    assert(out.problems.is_empty() and out.to_client.is_empty())
+    _ = t.clientbound(0x16, from_hex("030005 01bb01012300"), mut out)
+    assert(out.problems.is_empty() and out.to_client.len() == 1usize)
+    var slot = Reader.new(out.body(out.to_client[0]))
+    assert((try slot.u8()) == 3 and (try slot.i16()) == 4)
+    var click = Writer.new()
+    click.raw(from_hex("03000400000201"))
+    click.raw(slot.rest())
+    _ = t.serverbound(0x0e, click.into_bytes(), mut out)
+    server(out, 7, "03000500000201 01bb01012300")
+}
+
+fn spawn(kind: u8) -> List<u8> {
+    var raw = Writer.new()
+    raw.varint(1)
+    raw.raw([0; 16])
+    raw.u8(kind)
+    raw.raw([0; 24])
+    raw.raw(from_hex("0516 00000000 000100020003"))
+    return raw.into_bytes()
+}
+
+@test
+fn object_motion_retains_fractions_and_reuses_orientation_for_large_moves() ! Error {
+    var t = try translator(107)
+    var out = Output.new()
+    _ = t.clientbound(0, spawn(2), mut out)
+    assert(out.problems.is_empty() and out.to_client.len() == 2usize)
+    assert(out.to_client[0].id == 14 and out.to_client[1].id == 18)
+    assert(to_hex(out.body(out.to_client[1])) == "01000100020003")
+    _ = t.clientbound(0x39, from_hex("010505000101000000ff"), mut out)
+    client(out, 28, "01aa0001010000007f")
+    for expected in ["0100000001", "0101000001"] {
+        _ = t.clientbound(0x25, from_hex("0100400000000001"), mut out)
+        client(out, 21, expected)
+    }
+    _ = t.clientbound(0x25, from_hex("0180000000000001"), mut out)
+    client(out, 24, "01ffffff010000000000000000160501")
+    _ = t.clientbound(0x30, from_hex("0101"), mut out)
+    _ = t.clientbound(0x25, from_hex("0180000000000001"), mut out)
+    assert(out.problems.is_empty() and out.to_client.len() == 3usize)
+}
+
+@test
+fn local_passenger_has_priority_and_dismount_stops_boat_input() ! Error {
+    var t = try translator(107)
+    var out = Output.new()
+    _ = t.clientbound(0x23, from_hex("0000007b0100020c0764656661756c7400"), mut out)
+    _ = t.clientbound(0, spawn(1), mut out)
+    _ = t.clientbound(0x40, from_hex("0102047b"), mut out)
+    client(out, 27, "0000007b0000000100")
+    _ = t.serverbound(12, from_hex("000000003f80000000"), mut out)
+    assert(out.problems.is_empty() and out.to_server.len() == 2usize)
+    assert(out.to_server[0].id == 21 and out.to_server[1].id == 17)
+    assert(to_hex(out.body(out.to_server[1])) == "0101")
+    _ = t.clientbound(0x29, [0; 32], mut out)
+    client(out, 24, "01000000000000000000000000000001")
+    server(out, 16, "0000000000000000000000000000000000000000000000000000000000000000")
+    _ = t.clientbound(0x40, from_hex("0100"), mut out)
+    client(out, 27, "0000007bffffffff00")
+    _ = t.serverbound(12, from_hex("000000003f80000000"), mut out)
+    server(out, 21, "000000003f80000000")
+}
+
+@test
+fn signs_sounds_effects_and_unloads_reach_legacy_packet_ids() ! Error {
+    var t = try translator(110)
+    var out = Output.new()
+    _ = t.clientbound(9, from_hex("0000000000000000090a00000800055465787431000322412200"), mut out)
+    assert(out.problems.is_empty() and out.to_client.len() == 1usize and out.to_client[0].id == 0x33)
+    let sign = out.body(out.to_client[0])
+    _ = t.serverbound(0x12, sign, mut out)
+    server(out, 25, "00000000000000000141000000")
+    _ = t.clientbound(0x46, from_hex("a003010000000200000003000000043f8000003f"), mut out)
+    client(out, 0x29, "126d6f622e67686173742e6669726562616c6c0000000200000003000000043f8000003f")
+    _ = t.clientbound(0x1d, from_hex("ffffffff00000002"), mut out)
+    client(out, 0x21, "ffffffff0000000201000000")
+    _ = t.clientbound(0x21, from_hex("000007d10000000000000000000000c900"), mut out)
+    client(out, 0x28, "000007d100000000000000000000007900")
+}

@@ -1,0 +1,243 @@
+/// The paletted, interleaved sections of 1.9 to the three contiguous arrays
+/// (little-endian block states, block light and optional sky light) of 1.8.
+module steps.s047_107.chunks
+
+import state.{Bound, Dir, State}
+import step.{Ctx, Handler, Table}
+import steps.s047_107.store.{Store, create, state}
+import types.v1161.{pack_spanning}
+import wire.{Reader, Writer, from_hex, to_hex}
+
+fn section(store: Store, r: mut Reader, blocks: mut Writer) ! Error {
+    let width = try r.u8()
+    if width < 4 or width > 13 {
+        fail "invalid 1.9 section width {width}"
+    }
+    let count = try r.count(256usize)
+    if (width <= 8 and (count == 0usize or count > (1usize << usize(width)))) or (width > 8 and count != 0usize) {
+        fail "invalid palette size {count} for {width} bits"
+    }
+    var palette = List<i32>()
+    for _ in 0usize..count {
+        palette.push(state(store, try r.varint()))
+    }
+    let longs = try r.count(832usize)
+    if longs != usize(width) * 64usize {
+        fail "wrong long count {longs} for {width} bits"
+    }
+
+    // The low bits of the next long complete a value split across a word boundary.
+    let bits = i32(width)
+    let mask = (1i64 << i64(bits)) - 1
+    var word = 0i64
+    var left = 0
+    for _ in 0..4096 {
+        var value = word
+        if left < bits {
+            word = try r.i64()
+            value = value | (word << i64(left))
+            word = word >>> i64(bits - left)
+            left += 64 - bits
+        } else {
+            word = word >>> i64(bits)
+            left -= bits
+        }
+        let index = i32.wrap(value & mask)
+        var id = 0
+        if count == 0usize {
+            id = state(store, index)
+        } else {
+            let at = usize.wrap(index)
+            if at >= count {
+                fail "chunk palette index {index} exceeds palette size {count}"
+            }
+            id = palette[at]
+        }
+        blocks.u8(u8.wrap(id))
+        blocks.u8(u8.wrap(id >> 8))
+    }
+}
+
+fn column(store: Store, r: mut Reader, w: mut Writer) ! Error {
+    try r.copy_to(mut w, 8usize)
+    let full = try r.bool()
+    w.bool(full)
+    let mask = try r.varint()
+    if mask < 0 or mask > 65535 {
+        fail "invalid 1.9 section mask {mask}"
+    }
+    let length = try r.count(2097152usize)
+    if length != r.left() {
+        fail "1.9 chunk length {length} differs from {r.left()} remaining bytes"
+    }
+    // A full zero mask means unload to 1.8. Materialize an empty bottom
+    // section for an actual all-air column, preserving its biome array.
+    let empty = full and mask == 0
+    w.u16(if empty { 1 } else { u16.wrap(mask) })
+    var data = Writer.new()
+    var light = Writer.new()
+    var sky = Writer.new()
+    if empty {
+        data.raw([0; 10240])
+        if store.sky {
+            data.raw([255; 2048])
+        }
+    }
+    for y in 0..16 {
+        if (mask & (1 << y)) != 0 {
+            try section(store, mut r, mut data)
+            try r.copy_to(mut light, 2048usize)
+            if store.sky {
+                try r.copy_to(mut sky, 2048usize)
+            }
+        }
+    }
+    data.raw(light.into_bytes())
+    data.raw(sky.into_bytes())
+    if full {
+        for _ in 0..256 {
+            let biome = try r.u8()
+            data.u8(if biome == 127 { 9 } else { biome })
+        }
+    }
+    if r.left() != 0usize {
+        fail "unexpected bytes after 1.9 chunk data"
+    }
+    w.byte_array(data.into_bytes())
+}
+
+struct Chunk {}
+
+impl Handler<Store> for Chunk {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try column(ctx.store, mut ctx.r, mut ctx.w)
+    }
+}
+
+struct Unload {}
+
+impl Handler<Store> for Unload {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        ctx.w.bool(true)
+        ctx.w.u16(0)
+        ctx.w.varint(0)
+    }
+}
+
+struct Block {}
+
+impl Handler<Store> for Block {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        ctx.w.varint(state(ctx.store, try ctx.r.varint()))
+    }
+}
+
+struct Multi {}
+
+impl Handler<Store> for Multi {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        let n = try ctx.r.count(65536usize)
+        ctx.w.count(n)
+        for _ in 0usize..n {
+            try ctx.r.copy_to(mut ctx.w, 2usize)
+            ctx.w.varint(state(ctx.store, try ctx.r.varint()))
+        }
+    }
+}
+
+struct Action {}
+
+impl Handler<Store> for Action {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 10usize)
+        let block = try ctx.r.varint()
+        if block < 0 or block > 255 {
+            fail "invalid block action ID {block}"
+        }
+        ctx.w.varint(state(ctx.store, block << 4) >> 4)
+    }
+}
+
+/// Registers column and individual block changes.
+pub fn register(t: mut Table<Store>) {
+    t.rewrite<Chunk>(Dir.Down, State.Play, Bound.Clientbound, "map_chunk")
+    t.rewrite_as<Unload>(Dir.Down, State.Play, Bound.Clientbound, "unload_chunk", "map_chunk")
+    t.rewrite<Block>(Dir.Down, State.Play, Bound.Clientbound, "block_change")
+    t.rewrite<Multi>(Dir.Down, State.Play, Bound.Clientbound, "multi_block_change")
+    t.rewrite<Action>(Dir.Down, State.Play, Bound.Clientbound, "block_action")
+}
+
+@test
+fn spanning_values_light_order_and_biomes_survive_nonadjacent_sections() ! Error {
+    let store = create()
+    var raw = Writer.new()
+    for width in [5u8, 13u8] {
+        raw.u8(width)
+        raw.varint(if width == 5 { 2 } else { 0 })
+        if width == 5 {
+            raw.varint(35 * 16 + 14)
+            raw.varint(201 * 16)
+        }
+        var values = List<i32>()
+        for i in 0..4096 {
+            values.push(if width == 5 { i % 2 } else if i % 2 == 0 { 201 * 16 } else { 35 * 16 + 14 })
+        }
+        pack_spanning(mut raw, values, width)
+        raw.raw([width; 2048])
+        raw.raw([width + 1; 2048])
+    }
+    raw.raw([127; 256])
+    var input = Writer.new()
+    input.raw(from_hex("00000001ffffffff01"))
+    input.varint(0x8001)
+    input.byte_array(raw.into_bytes())
+    var r = Reader.new(input.into_bytes())
+    var w = Writer.new()
+    try column(store, mut r, mut w)
+    var out = Reader.new(w.into_bytes())
+    assert(to_hex(try out.bytes(11usize)) == "00000001ffffffff018001")
+    assert((try out.varint()) == 24832)
+    for i in 0..8192 {
+        let low = try out.u8()
+        let high = try out.u8()
+        let wool = (i % 2 == 0) == (i < 4096)
+        assert((i32(low) | (i32(high) << 8)) == (if wool { 574 } else { 1936 }))
+    }
+    for byte in [5u8, 13u8, 6u8, 14u8] {
+        assert((try out.bytes(2048usize)) == [byte; 2048])
+    }
+    assert(out.rest() == [9; 256])
+}
+
+@test
+fn an_empty_nether_column_is_not_an_unload() ! Error {
+    var store = create()
+    store.sky = false
+    var raw = Writer.new()
+    raw.raw(from_hex("00000000000000000100"))
+    raw.byte_array([8; 256])
+    var r = Reader.new(raw.into_bytes())
+    var w = Writer.new()
+    try column(store, mut r, mut w)
+    var out = Reader.new(w.into_bytes())
+    try out.skip(9usize)
+    assert((try out.u16()) == 1 and (try out.varint()) == 10496)
+    try out.skip(10240usize)
+    assert(out.rest() == [8; 256])
+}
+
+@test
+fn invalid_palettes_cannot_index_past_their_entries() {
+    let store = create()
+    var data = Writer.new()
+    data.raw(from_hex("0401008002"))
+    data.raw([255; 2048])
+    var r = Reader.new(data.into_bytes())
+    var w = Writer.new()
+    if let ok = section(store, mut r, mut w) {
+        panic("invalid palette index accepted")
+    }
+}

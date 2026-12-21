@@ -1,19 +1,29 @@
-/// The step between protocol 47 (1.8.9) and protocol 107 (1.9).
-///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// Protocol 47 clients on protocol 107 servers, in both packet directions.
 module steps.s047_107.entry
 
-import step.{Step}
+import gen.packets.{packet_names}
+import step.{Step, Table, expect_complete}
+import steps.s047_107.chunks
+import steps.s047_107.entities
+import steps.s047_107.gameplay
+import steps.s047_107.inventory
+import steps.s047_107.sounds
+import steps.s047_107.store.{Store, create}
+import steps.s047_107.world
 
+/// Builds the 1.8 down step with one set of trackers per connection.
 pub fn step() -> Step {
-    return Step.stub(47, 107)
+    var t = Table<Store>.new(47, 107)
+    chunks.register(mut t)
+    entities.register(mut t)
+    gameplay.register(mut t)
+    inventory.register(mut t)
+    sounds.register(mut t)
+    world.register(mut t)
+    return t.build(create)
 }
 
 @test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 47 and made.hi == 107)
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
 }

@@ -1,0 +1,284 @@
+/// Window layouts, equipment, merchant offers and the book payloads.
+module steps.s047_107.inventory
+
+import nbt.tag.{Form, read, skip, write}
+import state.{Bound, Dir, State}
+import std.json.{Json, parse}
+import std.nbt.{Tag}
+import step.{Ctx, Handler, Table}
+import steps.s047_107.items.{down, up}
+import steps.s047_107.store.{Store, create}
+import wire.{Reader, Writer, from_hex, to_hex}
+
+fn append_text(value: Json, out: mut String) {
+    match value {
+        Json.Str(text) => out.push_str(text),
+        Json.Array(values) => {
+            for part in values { append_text(part, mut out) }
+        },
+        Json.Object(fields) => {
+            if let t = fields.find(String("text")) {
+                append_text(t, mut out)
+            } else if let key = fields.find(String("translate")) {
+                append_text(key, mut out)
+                if let args = fields.find(String("with")) {
+                    out.push_str(" ")
+                    append_text(args, mut out)
+                }
+            }
+            if let extra = fields.find(String("extra")) { append_text(extra, mut out) }
+        },
+        _ => {},
+    }
+}
+
+/// 1.8 writes JSON when editing signs and signing books. 1.9 wants the typed text.
+pub fn plain(line: String) -> String {
+    let ok(tree) = parse(line.copy()) else return line.copy()
+    var out = String()
+    append_text(tree, mut out)
+    return out
+}
+
+struct Open {}
+
+impl Handler<Store> for Open {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.u8()
+        let kind = try ctx.r.string(32)
+        ctx.store.brewing = -1
+        if kind != "minecraft:brewing_stand" {
+            ctx.pass()
+            return
+        }
+        var body = Writer.new()
+        body.u8(id)
+        body.string(kind, 32)
+        body.string(try ctx.r.string(32767), 32767)
+        _ = try ctx.r.u8()
+        body.u8(4)
+        ctx.store.brewing = i32(id)
+        ctx.forward("open_window", body)
+    }
+}
+
+struct Close {}
+
+impl Handler<Store> for Close {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        if i32(try ctx.r.u8()) == ctx.store.brewing { ctx.store.brewing = -1 }
+        ctx.pass()
+    }
+}
+
+fn hidden(store: Store, window: i32) -> i32 {
+    if window == 0 { return 45 }
+    if window == -2 { return 40 }
+    if window > 0 and window == store.brewing { return 4 }
+    return -1
+}
+
+fn items(store: mut Store, r: mut Reader, w: mut Writer) ! Error {
+    let window = try r.u8()
+    let count = i32(try r.i16())
+    if count < 0 or usize.wrap(count * 2) > r.left() {
+        fail "invalid slot count {count}"
+    }
+    let omit = hidden(store, i32(window))
+    w.u8(window)
+    w.i16(i16.wrap(if omit >= 0 and count > omit { count - 1 } else { count }))
+    for index in 0..count {
+        if index == omit {
+            let id = try r.i16()
+            if window == 0 { store.shield = id == 442 }
+            if id != -1 {
+                try r.skip(3usize)
+                try skip(mut r, Form.Named)
+            }
+        } else {
+            try down(mut store, mut r, mut w)
+        }
+    }
+}
+
+struct Contents {}
+
+impl Handler<Store> for Contents {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try items(mut ctx.store, mut ctx.r, mut ctx.w)
+    }
+}
+
+struct Slot {}
+
+impl Handler<Store> for Slot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = try ctx.r.i8()
+        let index = try ctx.r.i16()
+        let omit = hidden(ctx.store, i32(window))
+        if omit >= 0 and i32(index) == omit {
+            if window == 0 or window == -2 {
+                ctx.store.shield = (try ctx.r.i16()) == 442
+            }
+            return
+        }
+        var body = Writer.new()
+        body.i8(window)
+        body.i16(if omit >= 0 and i32(index) > omit { index - 1 } else { index })
+        try down(mut ctx.store, mut ctx.r, mut body)
+        ctx.forward("set_slot", body)
+    }
+}
+
+struct Progress {}
+
+impl Handler<Store> for Progress {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = try ctx.r.u8()
+        let property = try ctx.r.i16()
+        // Property zero is the brewing timer. Only 1.9 has a fuel gauge.
+        if i32(window) == ctx.store.brewing and property == 1 { return }
+        ctx.pass()
+    }
+}
+
+struct Equipment {}
+
+impl Handler<Store> for Equipment {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let entity = try ctx.r.varint()
+        let slot = try ctx.r.varint()
+        if slot == 1 { return }
+        if slot < 0 or slot > 5 { fail "invalid equipment slot {slot}" }
+        var body = Writer.new()
+        body.varint(entity)
+        body.i16(i16.wrap(if slot == 0 { 0 } else { slot - 1 }))
+        try down(mut ctx.store, mut ctx.r, mut body)
+        ctx.forward("entity_equipment", body)
+    }
+}
+
+struct Click {}
+
+impl Handler<Store> for Click {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = try ctx.r.u8()
+        let slot = try ctx.r.i16()
+        if window == 0 and slot >= 45 { fail "1.8 cannot click offhand" }
+        ctx.w.u8(window)
+        ctx.w.i16(if i32(window) == ctx.store.brewing and slot >= 4 { slot + 1 } else { slot })
+        try ctx.r.copy_to(mut ctx.w, 3usize)
+        let mode = try ctx.r.u8()
+        if mode > 6 { fail "unknown 1.8 click mode {mode}" }
+        ctx.w.varint(i32(mode))
+        try up(ctx.store, mut ctx.r, mut ctx.w)
+    }
+}
+
+struct Creative {}
+
+impl Handler<Store> for Creative {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let slot = try ctx.r.i16()
+        if slot >= 45 { fail "1.8 cannot set offhand" }
+        ctx.w.i16(slot)
+        try up(ctx.store, mut ctx.r, mut ctx.w)
+    }
+}
+
+struct Offers {}
+
+impl Handler<Store> for Offers {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let channel = try ctx.r.string(20)
+        if channel == "MC|BOpen" {
+            if (try ctx.r.varint()) == 0 {
+                var open = Writer.new()
+                open.string(channel, 20)
+                ctx.forward("custom_payload", open)
+            }
+            return
+        }
+        if channel != "MC|TrList" {
+            ctx.pass()
+            return
+        }
+        var body = Writer.new()
+        body.string(channel, 20)
+        try ctx.r.copy_to(mut body, 4usize)
+        let count = try ctx.r.u8()
+        body.u8(count)
+        for _ in 0..i32(count) {
+            try down(mut ctx.store, mut ctx.r, mut body)
+            try down(mut ctx.store, mut ctx.r, mut body)
+            let second = try ctx.r.bool()
+            body.bool(second)
+            if second { try down(mut ctx.store, mut ctx.r, mut body) }
+            try ctx.r.copy_to(mut body, 9usize)
+        }
+        ctx.forward("custom_payload", body)
+    }
+}
+
+struct Payload {}
+
+impl Handler<Store> for Payload {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let channel = try ctx.r.string(20)
+        var body = Writer.new()
+        if channel == "MC|AdvCdm" {
+            body.string("MC|AdvCmd", 20)
+            ctx.r.copy_rest_to(mut body)
+        } else if channel == "MC|BSign" {
+            body.string(channel, 20)
+            if (try ctx.r.i16()) != 387 { fail "expected a signed 1.8 book" }
+            body.i16(386)
+            try ctx.r.copy_to(mut body, 3usize)
+            let Tag.Compound(fields) = (try read(mut ctx.r, Form.Named)) else fail "missing signed book data"
+            var book = fields
+            let Tag.List(pages) = book.remove(String("pages")) else fail "missing signed book pages"
+            var converted = List<Tag>()
+            for page in pages {
+                let Tag.String(text) = page else fail "book page is not text"
+                converted.push(Tag.String(plain(text)))
+            }
+            book.insert("pages", Tag.List(converted))
+            write(mut body, Form.Named, some(Tag.Compound(book)))
+        } else {
+            ctx.pass()
+            return
+        }
+        ctx.forward("custom_payload", body)
+    }
+}
+
+/// Registers all window packets whose slots or indexes change.
+pub fn register(t: mut Table<Store>) {
+    t.custom<Open>(Dir.Down, State.Play, Bound.Clientbound, "open_window")
+    t.custom<Close>(Dir.Down, State.Play, Bound.Clientbound, "close_window")
+    t.custom<Close>(Dir.Down, State.Play, Bound.Serverbound, "close_window")
+    t.rewrite<Contents>(Dir.Down, State.Play, Bound.Clientbound, "window_items")
+    t.custom<Slot>(Dir.Down, State.Play, Bound.Clientbound, "set_slot")
+    t.custom<Progress>(Dir.Down, State.Play, Bound.Clientbound, "craft_progress_bar")
+    t.custom<Equipment>(Dir.Down, State.Play, Bound.Clientbound, "entity_equipment")
+    t.rewrite<Click>(Dir.Down, State.Play, Bound.Serverbound, "window_click")
+    t.rewrite<Creative>(Dir.Down, State.Play, Bound.Serverbound, "set_creative_slot")
+    t.custom<Offers>(Dir.Down, State.Play, Bound.Clientbound, "custom_payload")
+    t.custom<Payload>(Dir.Down, State.Play, Bound.Serverbound, "custom_payload")
+}
+
+@test
+fn brewing_fuel_is_omitted_but_inventory_follows_it() ! Error {
+    var store = create()
+    store.brewing = 7
+    var r = Reader.new(from_hex("070006 ffffffffffffffff 017901000000 000102000000"))
+    var w = Writer.new()
+    try items(mut store, mut r, mut w)
+    assert(to_hex(w.into_bytes()) == "070005ffffffffffffffff000102000000")
+    assert(r.left() == 0usize)
+}
+
+@test
+fn editing_strips_json_but_keeps_extra_text() {
+    assert(plain(#"{"text":"a","extra":[{"text":"b"},"c"]}"#) == "abc")
+}

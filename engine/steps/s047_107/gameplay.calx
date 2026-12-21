@@ -1,0 +1,268 @@
+/// Player interaction, presentation and replies that a 1.8 client cannot originate.
+module steps.s047_107.gameplay
+
+import nbt.tag.{Form, skip}
+import state.{Bound, Dir, State}
+import std.json.{Json}
+import step.{Ctx, Handler, Table}
+import steps.s047_107.inventory.{plain}
+import steps.s047_107.store.{Boss, Entity, Store}
+import wire.{Reader, Writer, from_hex, to_hex}
+
+fn world(store: mut Store, dimension: i32) {
+    store.sky = dimension == 0
+    store.entities.clear()
+    store.entities.insert(store.player, Entity { kind: 0 })
+    store.riders.clear()
+    store.brewing = -1
+    store.bosses.clear()
+}
+
+struct Join {}
+
+impl Handler<Store> for Join {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.i32()
+        _ = try ctx.r.u8()
+        let dimension = try ctx.r.i8()
+        ctx.store.player = id
+        world(mut ctx.store, i32(dimension))
+        ctx.pass()
+    }
+}
+
+struct Respawn {}
+
+impl Handler<Store> for Respawn {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let dimension = try ctx.r.i32()
+        world(mut ctx.store, dimension)
+        ctx.pass()
+    }
+}
+
+struct Position {}
+
+impl Handler<Store> for Position {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        // Relative flags and coordinates have identical meanings. The client
+        // will send normal movement afterward but cannot confirm the ID.
+        try ctx.r.copy_to(mut ctx.w, 33usize)
+        var ack = Writer.new()
+        ack.varint(try ctx.r.varint())
+        ctx.to_server("teleport_confirm", ack)
+    }
+}
+
+struct Settings {}
+
+impl Handler<Store> for Settings {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.string(try ctx.r.string(7), 7)
+        ctx.w.i8(try ctx.r.i8())
+        ctx.w.varint(i32(try ctx.r.u8()))
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        ctx.w.varint(1)
+    }
+}
+
+struct Tab {}
+
+impl Handler<Store> for Tab {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.string(try ctx.r.string(32767), 32767)
+        ctx.w.bool(false)
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+struct Swing {}
+
+impl Handler<Store> for Swing {
+    fn run(ctx: mut Ctx<Store>) ! Error { ctx.w.varint(0) }
+}
+
+struct Interact {}
+
+impl Handler<Store> for Interact {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        let action = try ctx.r.varint()
+        ctx.w.varint(action)
+        if action == 2 { try ctx.r.copy_to(mut ctx.w, 12usize) }
+        if action == 0 or action == 2 {
+            ctx.w.varint(0)
+        } else if action != 1 {
+            fail "unknown 1.8 interaction {action}"
+        }
+    }
+}
+
+struct Use {}
+
+impl Handler<Store> for Use {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let pos = try ctx.r.position(47)
+        let face = try ctx.r.u8()
+        let item = try ctx.r.i16()
+        if item != -1 {
+            try ctx.r.skip(3usize)
+            try skip(mut ctx.r, Form.Named)
+        }
+        var body = Writer.new()
+        if face == 255 {
+            try ctx.r.skip(3usize)
+            // A legacy sword block can use a shield already equipped by the
+            // server. Never swap or invent an item in the player's inventory.
+            let sword = item == 267 or item == 268 or item == 272 or item == 276 or item == 283
+            body.varint(if sword and ctx.store.shield { 1 } else { 0 })
+            ctx.forward("use_item", body)
+        } else {
+            if face > 5 { fail "invalid placement face {face}" }
+            body.position(pos, 107)
+            body.varint(i32(face))
+            body.varint(0)
+            try ctx.r.copy_to(mut body, 3usize)
+            ctx.forward("block_place", body)
+        }
+    }
+}
+
+struct Action {}
+
+impl Handler<Store> for Action {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        let action = try ctx.r.varint()
+        ctx.w.varint(if action == 6 { 7 } else { action })
+        ctx.w.varint(try ctx.r.varint())
+    }
+}
+
+struct Steer {}
+
+impl Handler<Store> for Steer {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let sideways = try ctx.r.f32()
+        let forward = try ctx.r.f32()
+        var boat = false
+        for (id, rider) in ctx.store.riders {
+            if rider == ctx.store.player and ctx.store.entities.get(id)?.kind == some(-1) {
+                boat = true
+            }
+        }
+        ctx.pass()
+        if boat {
+            var paddles = Writer.new()
+            paddles.bool(forward > 0.0 or sideways < 0.0)
+            paddles.bool(forward > 0.0 or sideways > 0.0)
+            ctx.to_server("steer_boat", paddles)
+        }
+    }
+}
+
+struct Sign {}
+
+impl Handler<Store> for Sign {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        for _ in 0..4 {
+            ctx.w.string(plain(try ctx.r.string(384)), 384)
+        }
+    }
+}
+
+fn team(r: mut Reader, w: mut Writer) ! Error {
+    w.string(try r.string(16), 16)
+    let mode = try r.u8()
+    w.u8(mode)
+    if mode == 0 or mode == 2 {
+        w.string(try r.string(32), 32)
+        w.string(try r.string(16), 16)
+        w.string(try r.string(16), 16)
+        w.u8(try r.u8())
+        w.string(try r.string(32), 32)
+        _ = try r.string(32)
+    }
+    r.copy_rest_to(mut w)
+}
+
+struct Teams {}
+
+impl Handler<Store> for Teams {
+    fn run(ctx: mut Ctx<Store>) ! Error { try team(mut ctx.r, mut ctx.w) }
+}
+
+struct Bar {}
+
+impl Handler<Store> for Bar {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let key = (try ctx.r.uuid()).hyphenated()
+        let action = try ctx.r.varint()
+        match action {
+            0 => {
+                let title = plain(try ctx.r.string(32767))
+                let health = try ctx.r.f32()
+                _ = try ctx.r.varint()
+                _ = try ctx.r.varint()
+                _ = try ctx.r.u8()
+                if ctx.store.bosses.len() >= 64usize { fail "too many active boss bars" }
+                ctx.store.bosses.insert(key.copy(), Boss { title: title, health: health })
+            },
+            1 => {
+                _ = ctx.store.bosses.remove(key.copy())
+                if not ctx.store.bosses.is_empty() { return }
+            },
+            2 => {
+                let health = try ctx.r.f32()
+                if let bar = mut ctx.store.bosses.find(key.copy()) { bar.health = health } else { return }
+            },
+            3 => {
+                let title = plain(try ctx.r.string(32767))
+                if let bar = mut ctx.store.bosses.find(key.copy()) { bar.title = title } else { return }
+            },
+            // Styling and environment flags have no action bar equivalent.
+            4 | 5 => return,
+            _ => fail "unknown boss bar action {action}",
+        }
+        var body = Writer.new()
+        let text = if let bar = ctx.store.bosses.find(key) {
+            let percent = i32.saturate(bar.health * 100.0)
+            "{bar.title} {percent}%"
+        } else { String("") }
+        body.string("\{\"text\":{Json.Str(text)}\}", 32767)
+        body.u8(2)
+        ctx.to_client("chat", body)
+    }
+}
+
+/// Registers player packets. Keepalives are VarInts in both versions and
+/// therefore belong on the engine's passthrough path.
+pub fn register(t: mut Table<Store>) {
+    t.custom<Join>(Dir.Down, State.Play, Bound.Clientbound, "login")
+    t.custom<Respawn>(Dir.Down, State.Play, Bound.Clientbound, "respawn")
+    t.rewrite<Position>(Dir.Down, State.Play, Bound.Clientbound, "position")
+    t.rewrite_as<Teams>(Dir.Down, State.Play, Bound.Clientbound, "teams", "scoreboard_team")
+    t.rename(State.Play, Bound.Clientbound, "update_attributes", "entity_update_attributes")
+    t.custom<Bar>(Dir.Down, State.Play, Bound.Clientbound, "boss_bar")
+    // 1.8 has no cooldown indicator. The server still enforces use limits.
+    t.discard(Dir.Down, State.Play, Bound.Clientbound, "set_cooldown")
+    t.rewrite<Settings>(Dir.Down, State.Play, Bound.Serverbound, "settings")
+    t.rewrite<Tab>(Dir.Down, State.Play, Bound.Serverbound, "tab_complete")
+    t.rewrite<Swing>(Dir.Down, State.Play, Bound.Serverbound, "arm_animation")
+    t.rewrite<Interact>(Dir.Down, State.Play, Bound.Serverbound, "use_entity")
+    t.custom<Use>(Dir.Down, State.Play, Bound.Serverbound, "block_place")
+    t.rewrite<Action>(Dir.Down, State.Play, Bound.Serverbound, "entity_action")
+    t.custom<Steer>(Dir.Down, State.Play, Bound.Serverbound, "steer_vehicle")
+    t.rewrite<Sign>(Dir.Down, State.Play, Bound.Serverbound, "update_sign")
+}
+
+@test
+fn only_team_create_and_update_have_a_collision_rule() ! Error {
+    for (input, expected) in [("014102014200000006616c77617973056e65766572ff", "014102014200000006616c77617973ff"), ("014103010142", "014103010142")] {
+        var r = Reader.new(from_hex(String(input)))
+        var w = Writer.new()
+        try team(mut r, mut w)
+        assert(to_hex(w.into_bytes()) == expected)
+    }
+}

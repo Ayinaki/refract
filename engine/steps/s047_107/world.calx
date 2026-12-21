@@ -1,0 +1,202 @@
+/// Events that carry block, item, particle or effect IDs outside chunk data.
+module steps.s047_107.world
+
+import nbt.tag.{Form, read, write}
+import state.{Bound, Dir, State}
+import std.nbt.{Tag}
+import step.{Ctx, Handler, Table}
+import steps.s047_107.items.{display}
+import steps.s047_107.store.{Store, packed}
+import wire.{Writer}
+
+struct Particle {}
+
+impl Handler<Store> for Particle {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.i32()
+        let shown = ctx.store.particles.get(id) else fail "invalid particle {id}"
+        ctx.w.i32(shown)
+        try ctx.r.copy_to(mut ctx.w, 33usize)
+        if id == 36 {
+            let item = try ctx.r.varint()
+            let damage = try ctx.r.varint()
+            let (mapped, variant) = display(ctx.store, item, damage)
+            ctx.w.varint(mapped)
+            ctx.w.varint(variant)
+        } else if id == 37 or id == 38 {
+            ctx.w.varint(packed(ctx.store, try ctx.r.varint()))
+        }
+    }
+}
+
+// Matched by the events each release's client plays. Some of the new
+// sounds share the nearest old effect (notably wood and iron doors).
+fn event(id: i32) -> i32? {
+    return match id {
+        1000..=1002 | 2000..=2005 => some(id),
+        1003 | 1004 => some(1002),
+        1005..=1008 | 1037 => some(1003),
+        1009 => some(1004),
+        1010 => some(1005),
+        1011..=1014 | 1036 => some(1006),
+        1015 => some(1007),
+        1016 | 1017 => some(1008),
+        1018..=1021 => some(id - 9),
+        1023..=1028 => some(id - 10),
+        1029..=1031 => some(id - 9),
+        3000 => some(2003),
+        _ => none,
+    }
+}
+
+// Event 2002 indexes the 1.9 potion registry. 1.8 derives colour from damage.
+const SPLASH: [i32; 37] = [
+    0, 0, 64, 32, 16, 6, 70, 14, 78, 11, 75, 43, 3, 67, 2, 66, 34, 10, 74,
+    13, 77, 5, 37, 12, 44, 4, 68, 36, 1, 65, 33, 9, 73, 41, 8, 72, 0,
+]
+
+// These events have no old event number. Send the audible part directly.
+fn sound_for(id: i32) -> (str, f32)? {
+    return match id {
+        1022 => some(("random.explode", 2.0)),
+        1032 => some(("portal.travel", 0.25)),
+        1033 => some(("step.grass", 1.0)),
+        1034 => some(("dig.grass", 1.0)),
+        1035 => some(("random.fizz", 1.0)),
+        2006 => some(("random.explode", 1.0)),
+        3001 => some(("mob.enderdragon.growl", 64.0)),
+        _ => none,
+    }
+}
+
+struct Event {}
+
+impl Handler<Store> for Event {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let source = try ctx.r.i32()
+        if let (name, volume) = sound_for(source) {
+            let pos = try ctx.r.position(107)
+            try ctx.r.skip(5usize)
+            var audio = Writer.new()
+            audio.string(String(name), 256)
+            for coord in [pos.x, pos.y, pos.z] { audio.i32(coord * 8 + 4) }
+            audio.f32(volume)
+            audio.u8(63)
+            ctx.to_client("named_sound_effect", audio)
+            if source == 2006 {
+                var breath = Writer.new()
+                breath.i32(ctx.store.particles.get(42) ?? 24)
+                breath.bool(false)
+                for coord in [pos.x, pos.y, pos.z] { breath.f32(f32.nearest(coord) + 0.5) }
+                breath.f32(1.0)
+                breath.f32(0.25)
+                breath.f32(1.0)
+                breath.f32(0.1)
+                breath.i32(200)
+                ctx.to_client("world_particles", breath)
+            }
+            return
+        }
+        let id = event(source) else return
+        var body = Writer.new()
+        body.i32(id)
+        try ctx.r.copy_to(mut body, 8usize)
+        let data = try ctx.r.i32()
+        if source == 2001 {
+            body.i32(packed(ctx.store, data))
+        } else if source == 2002 {
+            let potion = if data >= 0 and usize.wrap(data) < SPLASH.len() { SPLASH[usize.wrap(data)] } else { 0 }
+            body.i32(potion | 16384)
+        } else {
+            body.i32(data)
+        }
+        body.bool(try ctx.r.bool())
+        ctx.forward("world_event", body)
+    }
+}
+
+struct Tile {}
+
+impl Handler<Store> for Tile {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let location = try ctx.r.position(107)
+        let action = try ctx.r.u8()
+        // Structure blocks and end gateways have no 1.8 tile entity.
+        if action == 7 or action == 8 { return }
+        if action != 1 {
+            ctx.pass()
+            return
+        }
+        let Tag.Compound(fields) = (try read(mut ctx.r, Form.Named)) else fail "missing spawner data"
+        var spawner = fields
+        let mob = if let data = spawner.find(String("SpawnData")) {
+            data.get(String("id"))
+        } else { none }
+        if let Tag.String(name) = mob {
+            spawner.insert("EntityId", Tag.String(if name == "Shulker" { String("Pig") } else { name }))
+        }
+        var body = Writer.new()
+        body.position(location, 47)
+        body.u8(action)
+        write(mut body, Form.Named, some(Tag.Compound(spawner)))
+        ctx.forward("tile_entity_data", body)
+    }
+}
+
+struct MapData {}
+
+impl Handler<Store> for MapData {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.u8(try ctx.r.u8())
+        _ = try ctx.r.bool()
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+struct Effect {}
+
+impl Handler<Store> for Effect {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.varint()
+        let effect = try ctx.r.u8()
+        // Substituting a different potion here would change client movement.
+        if effect > 23 { return }
+        var body = Writer.new()
+        body.varint(id)
+        body.u8(effect)
+        body.u8(try ctx.r.u8())
+        body.varint(try ctx.r.varint())
+        body.bool(((try ctx.r.u8()) & 2) != 0)
+        ctx.forward("entity_effect", body)
+    }
+}
+
+struct RemoveEffect {}
+
+impl Handler<Store> for RemoveEffect {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        _ = try ctx.r.varint()
+        if (try ctx.r.u8()) <= 23 { ctx.pass() }
+    }
+}
+
+/// Registers the remaining world and effect packets.
+pub fn register(t: mut Table<Store>) {
+    t.rewrite<Particle>(Dir.Down, State.Play, Bound.Clientbound, "world_particles")
+    t.custom<Event>(Dir.Down, State.Play, Bound.Clientbound, "world_event")
+    t.custom<Tile>(Dir.Down, State.Play, Bound.Clientbound, "tile_entity_data")
+    t.rewrite<MapData>(Dir.Down, State.Play, Bound.Clientbound, "map")
+    t.custom<Effect>(Dir.Down, State.Play, Bound.Clientbound, "entity_effect")
+    t.custom<RemoveEffect>(Dir.Down, State.Play, Bound.Clientbound, "remove_entity_effect")
+}
+
+@test
+fn event_numbers_follow_the_sound_not_the_old_number() {
+    assert(event(1005) == some(1003))
+    assert(event(1010) == some(1005))
+    assert(event(1023) == some(1013) and event(1028) == some(1018))
+    assert(event(1031) == some(1022))
+    assert(SPLASH[16] == 34)
+    assert(sound_for(1035) == some(("random.fizz", 1.0)))
+}
