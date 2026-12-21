@@ -23,9 +23,11 @@ The [compatibility matrix](../COMPATIBILITY.md) tracks the default-budget instal
 a host with #1329 and [Calcite #1333](https://github.com/ellipog/calcite/pull/1333).
 The initial Windows run passed 27 of 29 complete gameplay sessions. Clients 1.15.1
 and 1.20.1 timed out during configuration on some attempts. Keep both unconfirmed until
-they pass consistently. The 1.14 extension passed for 1.14, 1.14.3 and 1.14.4.
-The same timeout affected 1.14.1 and 1.14.2. The earlier run below used a separate
-25 ms grant.
+they pass consistently. In the 1.14 family, configuration timeouts affected 1.14
+and 1.14.1. Earlier reports labeled 1.14.2 actually sent protocol 477 (1.14).
+After the handshake correction, three runs announced 485 and completed all 18
+stages with clean disconnects. The 1.14.3 and 1.14.4 runs also passed.
+The earlier run below used a separate 25 ms grant.
 
 ## Direct plugin verification
 

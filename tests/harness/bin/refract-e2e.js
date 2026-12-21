@@ -43,16 +43,19 @@ run(async () => {
   const plugin = values.plugin || path.join(repoRoot(), 'build', 'plugin', 'refract.calcite')
   if (!fs.existsSync(plugin)) throw new Error('Run bash plugin/build.sh first or supply --plugin')
   const summary = { ok: true, plugin, logDir, clients: [] }
+  const attempts = new Map()
   for (const client of values.clients.split(',').map(s => s.trim()).filter(Boolean)) {
     const protocol = toProtocol(client)
     const name = gameVersionOf(protocol)
+    const attempt = (attempts.get(protocol) ?? 0) + 1
+    attempts.set(protocol, attempt)
     log(`${name} (${protocol})`)
     const report = await runE2E({
       client,
       plugin,
       task,
       calcite: values.calcite,
-      logDir: path.join(logDir, String(protocol)),
+      logDir: path.join(logDir, attempt === 1 ? String(protocol) : `${protocol}-${attempt}`),
       stageTimeoutMs: Number(values.timeout),
       stayMs: Number(values.stay),
       log: (m) => log(`  ${m}`)
@@ -61,6 +64,7 @@ run(async () => {
     summary.clients.push({
       client: name,
       protocol,
+      announced: report.bot?.client.announced ?? null,
       ok: report.ok,
       error: report.error ?? (failed ? `${failed.name}: ${failed.error}` : null),
       stages: report.bot?.stages.map(s => `${s.name}:${s.ok ? 'pass' : 'FAIL'}`) ?? [],

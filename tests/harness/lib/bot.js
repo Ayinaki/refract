@@ -3,7 +3,7 @@
 
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
-import { gameVersionOf, toProtocol, loadVersion } from './versions.js'
+import { clientLibrary, gameVersionOf, toProtocol, loadVersion } from './versions.js'
 import { packetTable } from './protocol.js'
 
 const require = createRequire(import.meta.url)
@@ -97,7 +97,7 @@ function traceValue (data) {
  * Writes one line per packet the client sends or receives to `file`: milliseconds since the
  * start, direction (`C>S` sent, `S>C` received), state, name and fields (shortened).
  */
-function traceClient (client, file) {
+function traceClient (client, file, identity) {
   const t0 = Date.now()
   const fd = fs.openSync(file, 'w')
   const line = (dir, state, name, data) => {
@@ -107,10 +107,29 @@ function traceClient (client, file) {
   client.on('packet', (data, meta) => line('S>C', meta.state, meta.name, data))
   const write = client.write
   client.write = function (name, params) {
+    if (name === 'set_protocol') identity.announced = params.protocolVersion
     line('C>S', client.state, name, params)
     return write.call(this, name, params)
   }
   client.once('end', () => { try { fs.closeSync(fd) } catch {} })
+}
+
+// The pre-flattening registry uses mixed-case mob names and 1.13 has
+// separate names for objects and mobs. Only normalize the test targets.
+export function entityName (name) {
+  switch (name) {
+    case 'Cow': return 'cow'
+    case 'Sheep': return 'sheep'
+    case 'ArmorStand':
+    case 'armorstand': return 'armor_stand'
+    case 'Item':
+    case 'item_stack': return 'item'
+    default: return name
+  }
+}
+
+export function signBlock (protocol) {
+  return protocol < 393 ? 'standing_sign' : protocol < 477 ? 'sign' : 'oak_sign'
 }
 
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms))
@@ -144,10 +163,15 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
   try { versionData = loadVersion(protocol) } catch {}
   tracked = { versionData, state: 'handshaking' }
 
-  const bot = mineflayer.createBot({ host, port, username, version: gameVersion, auth: 'offline', hideErrors: true, checkTimeoutInterval: 60000, physicsEnabled: true })
+  const lib = clientLibrary(protocol)
+  const options = { host, port, username, version: lib.version, auth: 'offline', hideErrors: true, checkTimeoutInterval: 60000, physicsEnabled: true }
+  const bot = mineflayer.createBot(options)
+  // minecraft-protocol fills this in synchronously using the codec version.
+  // For a documented compatible substitute, announce the actual target instead.
+  if (lib.derived) options.protocolVersion = lib.announce
   const client = bot._client
   client.on('state', (s) => { tracked.state = s })
-  if (trace) traceClient(client, trace)
+  if (trace) traceClient(client, trace, report.client)
   // A listener that throws (mineflayer decoding a chunk, say) would otherwise take the process
   // down: record it against the packet's name and carry on.
   const emit = client.emit
@@ -306,7 +330,7 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
       ['armor_stand', `summon minecraft:armor_stand ${p.x + 4} ${sy} ${p.z - 4} {CustomName:"refract",CustomNameVisible:1b}`],
       ['item', `summon minecraft:item ${p.x - 5} ${sy + 1} ${p.z - 5} {Item:{id:"minecraft:diamond",count:3},PickupDelay:32767s}`]
     ]
-    const near = (name) => Object.values(bot.entities).find(e => e !== bot.entity && e.name === name && e.position.distanceTo(bot.entity.position) < 12)
+    const near = (name) => Object.values(bot.entities).find(e => e !== bot.entity && entityName(e.name) === name && e.position.distanceTo(bot.entity.position) < 12)
     for (const [, command] of want) serverConsole(command)
     const deadline = Date.now() + timeoutMs - 2000
     while (want.some(([name]) => !near(name)) && Date.now() < deadline) await orDead(sleep(100))
@@ -363,7 +387,8 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
     await orDead(text)
     const block = bot.blockAt(p)
     try {
-      if (!block || block.name !== 'oak_sign') throw new Error(`the block at ${p} is ${block ? block.name : 'not loaded'}, not oak_sign`)
+      const expected = signBlock(protocol)
+      if (!block || block.name !== expected) throw new Error(`the block at ${p} is ${block ? block.name : 'not loaded'}, not ${expected}`)
       const [front] = block.getSignText()
       const got = String(front).split('\n').map(s => s.trim())
       if (got[0] !== lines[0] || got[1] !== lines[1]) throw new Error(`the sign reads ${JSON.stringify(front)}, not ${JSON.stringify(lines.join('\n'))}`)
@@ -508,7 +533,8 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
 
   report.parseErrors = parseProblems.slice()
   report.ok = !failed && report.stages.length > 0 && report.stages.every(s => s.ok) && report.parseErrors.length === 0 && report.handlerErrors.length === 0
-  if (!left) {
+  // Calling quit on an already closed socket starts a redundant 30 s close timer.
+  if (!left && report.ended === null) {
     try { bot.quit('done') } catch {}
     await Promise.race([ended, sleep(2000)])
   }

@@ -61,6 +61,8 @@ export async function runE2E (opts) {
     if (backend) await backend.stop()
   }
   if (report.bot) {
+    const announced = report.bot.client.announced
+    if (announced !== protocol) report.error = `Expected handshake protocol ${protocol}, saw ${announced ?? 'none'}`
     const messages = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : ''
     report.backend.leftCleanly = leftCleanly(messages, report.bot.username)
     const problem = messages.split(/\r?\n/).find(l => /\[refract\] Translation error|Plugin refract ran (?:out of|over)/.test(l))

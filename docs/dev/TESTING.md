@@ -384,7 +384,6 @@ but it runs Calcite's own scenarios, not this one.
 ## What can't be tested automatically
 
 - **Full sessions from 26.2 onwards.** Scripted probes cover only the scenarios above.
-- **1.14.2.** No client library speaks this protocol. It is below the implemented range.
 - **Real accounts.** `upstream/check-online.mjs` uses a local session service. Its
   responses do not establish that a real Mojang account can join.
 - **What a real client does with a packet.** `validate` checks layout; the bot checks what
@@ -439,8 +438,14 @@ The online session service runs locally. Runs using `--trusted` or expecting a m
 do not certify support. For host debugging with only #1329, use `REFRACT_EXPLICIT_GRANT=1`
 without recording results.
 
+Each direct run logs the protocol actually sent in the handshake. A 1.9.1 bot uses
+the library's protocol 108 data under `1.9.1-pre2`. A 1.14.2 bot uses the 1.14.1
+codec and announces protocol 485. Repeating a client keeps a separate trace for
+each attempt. Every attempt has to pass to earn a checkmark in that run.
+
 To import existing direct reports, pass their JSON paths in chronological order to
 `node tests/harness/bin/compatibility.js`. Use only runs for this server version.
+Reports without a matching `announced` value for each client must be rerun.
 The chart summarizes recorded protocol results. It does not infer a pass from packet
 schema checks, a merged step, or the availability of a protocol number.
 

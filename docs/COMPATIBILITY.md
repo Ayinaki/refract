@@ -43,9 +43,9 @@ A dash means the route is unavailable. An open circle means the test is still pe
 | 1.15 | 573 | ✅ | ✅ | — |
 | 1.14.4 | 498 | ✅ | ✅ | — |
 | 1.14.3 | 490 | ✅ | ✅ | — |
-| 1.14.2 | 485 | Failed | Failed | — |
+| 1.14.2 | 485 | ✅ | ✅ | — |
 | 1.14.1 | 480 | Failed | Failed | — |
-| 1.14 | 477 | ✅ | ✅ | — |
+| 1.14 | 477 | Failed | Failed | — |
 | 1.13.2 | 404 | — | — | — |
 | 1.13.1 | 401 | — | — | — |
 | 1.13 | 393 | — | — | — |

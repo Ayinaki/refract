@@ -27,8 +27,10 @@ test('a failed or missing patch cannot mark the whole family green', () => {
 })
 
 test('joining alone never certifies gameplay', () => {
-  const report = { protocol: 573, ok: true, leftCleanly: true, stages: ['login:pass', 'spawn:pass', 'chunks:pass'] }
+  const report = { protocol: 573, announced: 573, ok: true, leftCleanly: true, stages: ['login:pass', 'spawn:pass', 'chunks:pass'] }
   assert.deepEqual(directResult(report), { join: true, play: false })
+  assert.throws(() => directResult({ ...report, announced: 477 }), /matching handshake/)
+  assert.throws(() => directResult({ ...report, announced: undefined }), /matching handshake/)
   const rest = 'move chat blocks inventory entities container weather sign tablist damage death dimension explore stay leave'
   report.stages.push(...rest.split(' ').map(name => name + ':pass'))
   assert.deepEqual(directResult(report), { join: true, play: true })

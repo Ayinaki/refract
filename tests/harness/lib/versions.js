@@ -172,6 +172,9 @@ export function clientLibrary (protocol) {
   let md = null
   try { md = minecraftData(gameVersion) } catch { md = null }
   if (md && md.protocol && md.version?.version === protocol) return { version: gameVersion, announce: protocol, derived: false }
+  for (const version of MCDATA_ALIASES.get(protocol) ?? []) {
+    if (minecraftData(version)?.version?.version === protocol) return { version, announce: protocol, derived: false }
+  }
   const hit = supplementVersions().find(s => s.protocol === protocol && s.derivedFrom)
   if (hit) return { version: hit.derivedFrom, announce: protocol, derived: true }
   return { version: gameVersion, announce: protocol, derived: false }

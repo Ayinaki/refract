@@ -21,6 +21,9 @@ export function directResult (client) {
   if (!RELEASES.has(client.protocol) || !Array.isArray(client.stages) || typeof client.ok !== 'boolean') {
     throw new Error('Expected a direct client result with a known protocol')
   }
+  if (client.announced !== client.protocol) {
+    throw new Error(`Cannot record protocol ${client.protocol} without its matching handshake. Rerun the direct client.`)
+  }
   const passed = name => client.stages.includes(name + ':pass')
   const join = ['login', 'spawn', 'chunks'].every(passed)
   const play = client.ok && client.leftCleanly && stages.every(passed)
