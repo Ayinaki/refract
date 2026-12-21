@@ -17,6 +17,7 @@ import { overview } from '../lib/survival/overview.js'
 import { STAGES } from '../lib/survival/stages/index.js'
 import dig, { digList } from '../lib/survival/stages/dig.js'
 import { hitsFire } from '../lib/survival/stages/fire.js'
+import { hit, listen } from '../lib/survival/entities.js'
 import { translationFaults } from '../lib/e2e.js'
 
 const stack = (name, count = 1, components = {}) => ({ name, count, components })
@@ -311,4 +312,28 @@ test('every stage keeps the contract, and the dig list has every kind of wood', 
   const names = new Map(digList())
   for (const n of ['birch_log', 'birch_planks', 'birch_leaves', 'poplar_log', 'mangrove_leaves', 'dirt', 'diamond_ore']) assert.ok(names.has(n), n)
   assert.ok(digList(true).some(([n, tool]) => n === 'spruce_log' && tool === null))
+})
+
+test('a click on an entity sends what that version sends, in its order', () => {
+  const sent = protocol => {
+    const names = []
+    hit({ protocol, wire: { write: name => names.push(name) } }, 5)
+    return names
+  }
+  assert.deepEqual(sent(47), ['arm_animation', 'use_entity'])
+  assert.deepEqual(sent(107), ['use_entity', 'arm_animation'])
+  assert.deepEqual(sent(774), ['use_entity', 'arm_animation'])
+  assert.deepEqual(sent(775), ['attack', 'arm_animation'])
+})
+
+test('listening to a client leaves it as it was', () => {
+  class Client { seen = []; observe (name) { this.seen.push(name) } }
+  const client = new Client()
+  const heard = listen(client)
+  client.observe('update_health', { health: 3 })
+  heard.stop()
+  client.observe('login', {})
+  assert.deepEqual(client.seen, ['update_health', 'login'])
+  assert.deepEqual(heard.since(0, /health/).map(p => p.data.health), [3])
+  assert.equal(Object.hasOwn(client, 'observe'), false)
 })

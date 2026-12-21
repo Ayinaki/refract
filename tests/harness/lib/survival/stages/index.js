@@ -12,8 +12,9 @@ import teleport from './teleport.js'
 import substitute from './substitute.js'
 import window from './window.js'
 import use from './use.js'
+import fight from './fight.js'
 import fastClicks from './fast-clicks.js'
 import sneak from './sneak.js'
 import guesses from './guesses.js'
 
-export const STAGES = [dig, refused, pickup, drop, names, place, fire, teleport, text, substitute, window, guesses, fastClicks, use, sneak]
+export const STAGES = [dig, refused, pickup, drop, names, place, fire, teleport, text, substitute, window, guesses, fastClicks, use, sneak, fight]

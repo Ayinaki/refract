@@ -68,6 +68,40 @@ fn a_teleport_is_confirmed_once_the_client_has_carried_it_out() ! Error {
 }
 
 @test
+fn a_hit_goes_before_the_swing_that_came_with_it() ! Error {
+    var t = try translator(110)
+    var out = Output.new()
+    // What the client sends in one or more ticks and what the server gets, each packet as its ID
+    // and body in hex. For the client 2 is `use_entity`, 3 `flying`, 8 `block_place`, 9
+    // `held_item_slot`, 10 `arm_animation` and 12 `steer_vehicle`.
+    for (sent, expected) in [
+        ("10: 2:0501 3:01", "10:0501 26:00 15:01"),
+        ("10: 2:0501 10: 2:0501", "10:0501 26:00 10:0501 26:00"),
+        // It tells of a new item in the hand between the two.
+        ("10: 9:0003 2:0501", "23:0003 10:0501 26:00"),
+        // Nothing hit: the swing keeps its place before what comes next.
+        ("10: 3:01 2:0501", "26:00 15:01 10:0501"),
+        ("10: 10: 3:01", "26:00 26:00 15:01"),
+        ("10: 2:0500", "26:00 10:050000"),
+        ("10: 8:ffffffffffffffffffffff000000", "26:00 29:00"),
+        ("10: 12:000000000000000000", "26:00 21:000000000000000000"),
+    ] {
+        var got = List<String>()
+        for packet in sent.split(" ") {
+            let (id, body) = packet.split_once(":") ?? panic("no ID")
+            match t.serverbound(i32.parse(id) ?? panic("no ID"), from_hex(body), mut out) {
+                Routed.Forward(to) => got.push("{to}:{body}"),
+                Routed.Translated => {
+                    for p in out.to_server { got.push("{p.id}:{to_hex(out.body(p))}") }
+                },
+            }
+            assert(out.problems.is_empty())
+        }
+        assert(got.join(" ") == expected, got.join(" "))
+    }
+}
+
+@test
 fn keepalive_remains_a_varint() ! Error {
     var t = try translator(110)
     var out = Output.new()

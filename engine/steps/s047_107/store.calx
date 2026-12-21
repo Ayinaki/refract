@@ -34,6 +34,8 @@ pub struct Store {
     pub riders: Map<i32, i32>
     pub brewing: i32 = -1
     pub shield: bool = false
+    /// The client swung its arm, and the server hasn't been told yet (see `gameplay.Swing`).
+    pub swing: bool = false
     pub bosses: Map<String, Boss>
     /// Teleports the client has not been heard of about.
     pub teleports: Teleports

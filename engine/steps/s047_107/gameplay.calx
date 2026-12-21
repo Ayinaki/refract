@@ -88,6 +88,7 @@ struct Moved {}
 impl Handler<Store> for Moved {
     fn run(ctx: mut Ctx<Store>) ! Error {
         for id in ctx.store.teleports.moved() { confirm(mut ctx, id) }
+        swing(mut ctx)
         ctx.pass()
     }
 }
@@ -114,25 +115,50 @@ impl Handler<Store> for Tab {
     }
 }
 
+// A 1.8 client swings its arm and then hits what it points at (`ave.aw()` in the 1.8.9 jar).
+// Every later client hits first, and the server counts on that: a swing empties the attack's
+// charge, so a hit right behind one does a fifth of its damage and is never critical or sweeping.
+// So a swing waits here for the packet behind it. The client moves or steers in every tick, right
+// after its clicks, so it never waits longer than that.
 struct Swing {}
 
 impl Handler<Store> for Swing {
-    fn run(ctx: mut Ctx<Store>) ! Error { ctx.w.varint(0) }
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        swing(mut ctx)
+        ctx.store.swing = true
+    }
+}
+
+/// Sends a swing that waits on.
+fn swing(ctx: mut Ctx<Store>) {
+    if not ctx.store.swing { return }
+    ctx.store.swing = false
+    var body = Writer.new()
+    body.varint(0)
+    ctx.to_server("arm_animation", body)
 }
 
 struct Interact {}
 
 impl Handler<Store> for Interact {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.w.varint(try ctx.r.varint())
+        var body = Writer.new()
+        body.varint(try ctx.r.varint())
         let action = try ctx.r.varint()
-        ctx.w.varint(action)
-        if action == 2 { try ctx.r.copy_to(mut ctx.w, 12usize) }
-        if action == 0 or action == 2 {
-            ctx.w.varint(0)
-        } else if action != 1 {
+        body.varint(action)
+        if action == 1 {
+            ctx.forward("use_entity", body)
+            swing(mut ctx)
+            return
+        }
+        if action == 2 {
+            try ctx.r.copy_to(mut body, 12usize)
+        } else if action != 0 {
             fail "unknown 1.8 interaction {action}"
         }
+        body.varint(0)
+        swing(mut ctx)
+        ctx.forward("use_entity", body)
     }
 }
 
@@ -147,6 +173,7 @@ impl Handler<Store> for Use {
             try ctx.r.skip(3usize)
             try skip(mut ctx.r, Form.Named)
         }
+        swing(mut ctx)
         var body = Writer.new()
         if face == 255 {
             try ctx.r.skip(3usize)
@@ -189,6 +216,7 @@ impl Handler<Store> for Steer {
                 boat = true
             }
         }
+        swing(mut ctx)
         ctx.pass()
         if boat {
             var paddles = Writer.new()
@@ -291,8 +319,8 @@ pub fn register(t: mut Table<Store>) {
     t.discard(Dir.Down, State.Play, Bound.Clientbound, "set_cooldown")
     t.rewrite<Settings>(Dir.Down, State.Play, Bound.Serverbound, "settings")
     t.rewrite<Tab>(Dir.Down, State.Play, Bound.Serverbound, "tab_complete")
-    t.rewrite<Swing>(Dir.Down, State.Play, Bound.Serverbound, "arm_animation")
-    t.rewrite<Interact>(Dir.Down, State.Play, Bound.Serverbound, "use_entity")
+    t.custom<Swing>(Dir.Down, State.Play, Bound.Serverbound, "arm_animation")
+    t.custom<Interact>(Dir.Down, State.Play, Bound.Serverbound, "use_entity")
     t.custom<Use>(Dir.Down, State.Play, Bound.Serverbound, "block_place")
     t.rewrite<Action>(Dir.Down, State.Play, Bound.Serverbound, "entity_action")
     t.custom<Steer>(Dir.Down, State.Play, Bound.Serverbound, "steer_vehicle")

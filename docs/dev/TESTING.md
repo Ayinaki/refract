@@ -521,6 +521,7 @@ part of CI: it needs a Calcite executable and takes about two minutes per client
 | `fast-clicks` | Seven quick clicks, sent without waiting for the server's answers, leave no stack behind on the cursor. Nine tries. |
 | `use` | Bread fills the food bar and one is used up; an axe loses one point for one log. |
 | `sneak` | The server and a second client see when the player sneaks and sprints, and when they stop. Sneaking places a block on a crafting table and a chest and opens neither; without it the table opens. The sneak key gets the player off a minecart, a boat and a horse, and they don't sneak afterwards. |
+| `fight` | A charged iron sword does 6 damage to a cow and sweeps 1 off the chicken beside it, three times, and the client is told that the cow was hurt. After a zombie's blow both sides have the same health and the player is pushed. |
 
 A stage fails with the exact difference, and every fault the plugin logged during it is a failure too.
 Then the failed stages run once more with the plugin's [packet trace](DEBUG.md#the-trace) on, under
@@ -640,7 +641,7 @@ Several branches can add stages at once if each keeps to its own file:
 - **Text** can be checked against a language file only up to 775. For 776 to 779 only a key sent as plain text is found.
 - **Races.** A clean `fast-clicks` run without latency does not prove there is no race.
 - **Mob spawning, random ticks, time and weather are off,** so the ground stays as each stage left it.
-- One player, one flat world. Enchantments, chests, other players, combat, looks and sounds are not covered.
+- One player, one flat world. Enchantments, chests, other players, bows, riding, looks and sounds are not covered.
 
 ## World gallery
 
