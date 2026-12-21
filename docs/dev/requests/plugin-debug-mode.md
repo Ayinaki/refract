@@ -21,20 +21,6 @@ yet, so the summary never has them.
   `IdMap.is_fallback(id)`, would do. The generated reports already know them. Chunks need care:
   check each palette entry, not each block.
 
-## For the owner of TESTING.md
-
-Please add this where the plugin's checks are described:
-
-> To see what Refract did to a connection, turn on debug mode: [DEBUG.md](DEBUG.md) explains the output
-> and how to turn a glitch from a real client into a report, and `node plugin/debug-check.mjs --task <name>` checks
-> debug mode end to end.
-
-## For the harness: plugin configuration
-
-`startCalcite` has no option for a plugin's `config.toml`. `plugin/debug-check.mjs` writes
-`plugins/refract/config.toml` into the server's folder before starting it. A `pluginConfig` option would let any
-scenario run with the trace on.
-
 ## For Calcite
 
 Nothing here blocks debug mode, and none of it needs a new capability today.

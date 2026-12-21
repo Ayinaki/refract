@@ -37,7 +37,7 @@ function nameOf (buffer, tracked) {
 
 // minecraft-protocol replaces its parser on each state transition. Wrap that
 // instance so concurrent joins cannot reset or share each other's parse errors.
-function watchParser (parser, tracked, parseProblems) {
+export function watchParser (parser, tracked, parseProblems) {
   const original = parser.parsePacketBuffer
   parser.parsePacketBuffer = function (buffer) {
     let r
@@ -87,10 +87,12 @@ function traceValue (data) {
  * Always record the handshake. With a file, log each sent or received packet with milliseconds since the
  * start, direction (`C>S` sent, `S>C` received), state, name and fields (shortened).
  */
-function traceClient (client, file, identity) {
+export function traceClient (client, file, identity) {
   const t0 = Date.now()
   const fd = file ? fs.openSync(file, 'w') : null
+  let open = true
   const line = (dir, state, name, data) => {
+    if (!open) return
     const fields = TRACE_BRIEF.has(name) ? '' : ' ' + traceValue(data)
     fs.writeSync(fd, `${String(Date.now() - t0).padStart(6)} ${dir} ${state} ${name}${fields}\n`)
   }
@@ -101,7 +103,7 @@ function traceClient (client, file, identity) {
     if (file) line('C>S', client.state, name, params)
     return write.call(this, name, params)
   }
-  if (file) client.once('end', () => { try { fs.closeSync(fd) } catch {} })
+  if (file) client.once('end', () => { open = false; try { fs.closeSync(fd) } catch {} })
 }
 
 // The pre-flattening registry uses mixed-case mob names and 1.13 has

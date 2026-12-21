@@ -16,6 +16,7 @@
     "backend": "node bin/backend.js",
     "bot": "node bin/bot.js",
     "e2e": "node bin/refract-e2e.js",
+    "survival": "node bin/survival.js",
     "e2e:refract": "node bin/refract-e2e.js",
     "login-probe": "node bin/login-probe.js",
     "capture": "node bin/capture.js",

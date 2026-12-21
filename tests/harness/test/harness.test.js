@@ -17,6 +17,7 @@ import { fixturesRoot } from '../lib/paths.js'
 import { startTap } from '../lib/tap.js'
 import { leftCleanly, consoleLiftFor, translationFaults } from '../lib/e2e.js'
 import { startSessionServer, profileFor } from '../lib/session-server.js'
+import { startProcess } from '../lib/proc.js'
 
 test('VarInt round trip and limits', () => {
   for (const v of [0, 1, 127, 128, 255, 2097151, 2147483647, -1, -2147483648]) {
@@ -209,6 +210,18 @@ test('direct and concurrent joins detect every translator fault before a clean l
 test('e2e recognizes only a clean leave from the backend log', () => {
   assert.equal(leftCleanly('[10:10:34] [Server thread/INFO]: RefractBot lost connection: Disconnected\n', 'RefractBot'), true)
   assert.equal(leftCleanly('[10:05:36] [Server thread/INFO]: RefractBot lost connection: Invalid move player packet received\n', 'RefractBot'), false)
+})
+
+test('a process has its whole log written by the time it counts as ended', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'refract-proc-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const logFile = path.join(dir, 'log')
+  const script = "process.stdout.write('line of output\\n'.repeat(20000) + 'the last line')"
+  const { code } = await startProcess(process.execPath, ['-e', script], { logFile, label: 'talker' }).exited
+  assert.equal(code, 0)
+  const lines = fs.readFileSync(logFile, 'utf8').trimEnd().split('\n')
+  assert.equal(lines.length, 20002)
+  assert.deepEqual(lines.slice(-2), ['the last line', '[harness] talker exited with 0'])
 })
 
 test('the local session server answers hasJoined as Mojang\'s does', async () => {

@@ -45,7 +45,7 @@ function hook () {
 /**
  * Starts a process with its output captured line by line to `logFile` (and to `onLine`).
  * Returns `{ child, exited, lines, kill(), stop(graceMs, gentle) }`. `exited` resolves to
- * `{ code, signal }`.
+ * `{ code, signal }` once the log is complete.
  */
 export function startProcess (cmd, args, { cwd, env, logFile, onLine, label = cmd } = {}) {
   hook()
@@ -59,6 +59,7 @@ export function startProcess (cmd, args, { cwd, env, logFile, onLine, label = cm
   })
   live.add(child)
   const lines = []
+  const write = (text) => { if (log && !log.writableEnded) log.write(text) }
   const feed = (stream, tag) => {
     let buf = ''
     stream.setEncoding('utf8')
@@ -69,14 +70,14 @@ export function startProcess (cmd, args, { cwd, env, logFile, onLine, label = cm
         const line = buf.slice(0, i).replace(/\r$/, '')
         buf = buf.slice(i + 1)
         lines.push(line)
-        if (log) log.write(`${tag}${line}\n`)
+        write(`${tag}${line}\n`)
         if (onLine) onLine(line, tag)
       }
     })
     stream.on('end', () => {
       if (buf) {
         lines.push(buf)
-        if (log) log.write(`${tag}${buf}\n`)
+        write(`${tag}${buf}\n`)
         if (onLine) onLine(buf, tag)
       }
     })
@@ -89,10 +90,21 @@ export function startProcess (cmd, args, { cwd, env, logFile, onLine, label = cm
       if (log) log.write(`[harness] ${label} failed to start: ${e.message}\n`)
       resolve({ code: null, signal: null, error: e.message })
     })
+    // A process can be gone before the last of its output has been read, so the log ends with the
+    // output, not with the process. A child of its own can hold the output open, hence the limit.
     child.once('exit', (code, signal) => {
       live.delete(child)
-      if (log) { log.write(`[harness] ${label} exited with ${code ?? signal}\n`); log.end() }
-      resolve({ code, signal })
+      let done = false
+      const finish = () => {
+        if (done) return
+        done = true
+        clearTimeout(limit)
+        const result = { code, signal }
+        if (log) log.end(`[harness] ${label} exited with ${code ?? signal}\n`, () => resolve(result))
+        else resolve(result)
+      }
+      const limit = setTimeout(finish, 2000)
+      child.once('close', finish)
     })
   })
   const alive = () => child.exitCode === null && child.signalCode === null && live.has(child)

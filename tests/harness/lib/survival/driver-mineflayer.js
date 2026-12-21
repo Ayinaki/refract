@@ -1,0 +1,300 @@
+// A survival client on mineflayer. Positions in and out are the server's; the 64-block lift of
+// 1.16.5 and older stays in here. mineflayer supplies the connection, the chunks and the walking.
+// The digging, dropping and placing packets are written out here, in the order that version's own
+// client sends them, so a stage does not depend on what mineflayer happens to do.
+import { createRequire } from 'node:module'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { droppedItem, entityName, prepareRegistry, traceClient, watchParser } from '../bot.js'
+import { clientLibrary, loadVersion } from '../versions.js'
+import { consoleLiftFor } from '../lift.js'
+import { predictClick } from './clicks.js'
+import { blockNames } from './compare.js'
+import { BlockPredictions } from './predictions.js'
+import { shownText } from './text.js'
+
+const require = createRequire(import.meta.url)
+const mineflayer = require('mineflayer')
+const { Vec3 } = require('vec3')
+
+// Facts about the real clients that mineflayer does not model (docs/steps/notes/s393_401.md and
+// the 1.8 and 1.9 clients' slot handling).
+export const predictsDrop = protocol => protocol >= 401
+export const readsWindowMinusTwo = protocol => protocol >= 107
+
+const AIR = new Set(['air', 'cave_air', 'void_air'])
+
+/** The window slot of a player inventory index, as window -2 uses it. */
+export function inventoryIndexToWindow (n) {
+  if (n <= 8) return n + 36
+  if (n >= 36 && n <= 39) return 44 - n
+  return n === 40 ? 45 : n
+}
+
+// From 1.21.2 a client ends each tick with a packet and moves at most once in it; the server kicks
+// for a second move. After a respawn mineflayer answers the teleport late and moves again at once.
+function onePerTick (client) {
+  const write = client.write
+  let moved = false
+  client.write = function (name, params) {
+    if (name === 'tick_end') moved = false
+    else if (/^(?:position|position_look|look|flying)$/.test(name)) {
+      if (moved) return
+      moved = true
+    }
+    return write.call(this, name, params)
+  }
+}
+
+// A client answers a transaction only when the server refused the click. mineflayer also answers
+// every one for a click it did not make itself.
+function quietTransactions (client) {
+  const write = client.write
+  let accepted = false
+  client.prependListener('transaction', p => { accepted = p.accepted })
+  client.write = function (name, params) {
+    if (name === 'transaction' && accepted) return
+    return write.call(this, name, params)
+  }
+}
+
+export class MineflayerDriver {
+  constructor ({ port, protocol, username, trace, report, log }) {
+    Object.assign(this, { port, protocol, username, trace, report, log })
+    this.lift = consoleLiftFor('calcite', protocol)
+    this.texts = []
+    this.collects = []
+    this.packets = []
+    this.clicks = 0
+    this.stateId = 0
+    this.ended = null
+  }
+
+  async connect (timeoutMs = 20000) {
+    const { protocol, report } = this
+    const lib = clientLibrary(protocol)
+    const options = { host: '127.0.0.1', port: this.port, username: this.username, version: lib.version, auth: 'offline', hideErrors: true, checkTimeoutInterval: 60000 }
+    const bot = this.bot = mineflayer.createBot(options)
+    prepareRegistry(bot.registry, protocol)
+    if (lib.derived) options.protocolVersion = lib.announce
+    this.Item = require('prismarine-item')(bot.registry)
+    const client = this.wire = bot._client
+    let versionData = null
+    try { versionData = loadVersion(protocol) } catch {}
+    const watch = state => watchParser(client.deserializer, { versionData, state }, report.parseErrors)
+    watch(client.state)
+    client.on('state', watch)
+    traceClient(client, this.trace, report)
+    if (protocol >= 768) onePerTick(client)
+    if (protocol <= 754) quietTransactions(client)
+    const emit = client.emit
+    if (protocol >= 759) {
+      this.predictions = new BlockPredictions(p => bot.blockAt(p)?.stateId, (p, state) => bot._updateBlockState(p, state))
+    }
+    const { predictions } = this
+    client.emit = function (event, ...args) {
+      try {
+        const answer = emit.call(this, event, ...args)
+        if (event === 'block_change' || event === 'multi_block_change') predictions?.settle(event, args[0])
+        if (event === 'acknowledge_player_digging') predictions?.acknowledge(args[0].sequenceId)
+        return answer
+      } catch (e) {
+        report.handlerErrors.push({ event, error: e.message })
+        return true
+      }
+    }
+    client.on('error', e => this.log(`client error: ${e.message}`))
+    bot.on('error', e => { if (!/ECONN|EPIPE/.test(e.message)) report.handlerErrors.push({ event: 'bot error', error: e.message }) })
+    bot.on('kicked', reason => { this.ended = `kicked: ${typeof reason === 'string' ? reason : JSON.stringify(reason)}` })
+    bot.on('end', reason => { this.ended ??= `connection ended: ${reason}` })
+    client.on('packet', (data, meta) => this.observe(meta.name, data))
+    let timer
+    await Promise.race([
+      new Promise(resolve => bot.once('spawn', resolve)),
+      new Promise((_resolve, reject) => bot.once('end', () => reject(new Error(this.ended)))),
+      new Promise((_resolve, reject) => { timer = setTimeout(() => reject(new Error(`no spawn within ${timeoutMs} ms`)), timeoutMs) })
+    ]).finally(() => clearTimeout(timer))
+    await bot.waitForChunksToLoad()
+  }
+
+  observe (name, data) {
+    for (const t of shownText(name, data)) this.texts.push(t)
+    if (name === 'collect') this.collects.push({ item: data.collectedEntityId, collector: data.collectorEntityId, count: data.pickupItemCount ?? null })
+    if (/^(block_change|multi_block_change|acknowledge_player_digging|set_slot|set_player_inventory|window_items|set_cursor_item|transaction|collect)$/.test(name)) {
+      this.packets.push({ at: Date.now(), way: 'S>C', name, data })
+    }
+    if ((name === 'set_slot' || name === 'window_items') && data.stateId !== undefined) this.stateId = data.stateId
+    // Slot updates mineflayer drops although the real client applies them.
+    if (name === 'set_slot' && data.windowId === -2 && readsWindowMinusTwo(this.protocol)) {
+      this.bot._setSlot(inventoryIndexToWindow(data.slot), this.Item.fromNotch(data.item))
+    }
+    if (name === 'set_slot' && data.windowId === -1) this.window().selectedItem = this.Item.fromNotch(data.item)
+    if (name === 'set_cursor_item') this.window().selectedItem = this.Item.fromNotch(data.contents)
+  }
+
+  alive () { if (this.ended) throw new Error(this.ended) }
+  window () { return this.bot.currentWindow || this.bot.inventory }
+  selfId () { return this.bot.entity.id }
+  gameMode () { return this.bot.game.gameMode }
+  dead () { return !this.bot.isAlive }
+  toClient (p) { return new Vec3(p.x, p.y + this.lift, p.z) }
+  position () { const p = this.bot.entity.position; return { x: p.x, y: p.y - this.lift, z: p.z } }
+
+  block (pos) {
+    const block = this.bot.blockAt(this.toClient(pos))
+    if (!block) return null
+    const known = blockNames(this.protocol).states.get(block.stateId)
+    const name = known?.name ?? block.name
+    return { state: block.stateId, name, air: AIR.has(block.name) || AIR.has(name) }
+  }
+
+  /** Calls `fn(name)` for every change the client makes to its block there; returns the undo. */
+  watchBlock (pos, fn) {
+    const event = `blockUpdate:${this.toClient(pos)}`
+    const on = () => { const b = this.block(pos); if (b && !this.predictions?.has(this.toClient(pos))) fn(b) }
+    this.bot.on(event, on)
+    return () => this.bot.off(event, on)
+  }
+
+  slots () { return this.bot.inventory.slots.slice(0, 46).concat(Array(46).fill(null)).slice(0, 46).map(s => s ? this.Item.toNotch(s) : null) }
+  cursor () { const s = this.window().selectedItem; return s ? this.Item.toNotch(s) : null }
+  held () { return this.bot.quickBarSlot }
+
+  async select (n) {
+    this.bot.setQuickBarSlot(n)
+    await sleep(100)
+  }
+
+  digMs (pos) { return this.bot.digTime(this.bot.blockAt(this.toClient(pos))) }
+
+  sequence () { return this.bot._nextSequence() }
+
+  action (status, pos, face, sequence = 0) {
+    const packet = { status, location: pos, face, sequence }
+    this.packets.push({ at: Date.now(), way: 'C>S', name: 'block_dig', data: packet })
+    this.wire.write('block_dig', packet)
+  }
+
+  lookAt (pos, dy = 0.5) { return this.bot.lookAt(this.toClient(pos).offset(0.5, dy, 0.5), true) }
+
+  /** Digs as a client does: start, a swing each tick, then the finish and its own removal. */
+  async dig (pos, { face = 1, ms }) {
+    const at = this.toClient(pos)
+    await this.lookAt(pos)
+    let sequence = this.sequence()
+    this.action(0, at, face, sequence)
+    this.bot.swingArm()
+    if (ms > 0) {
+      const end = Date.now() + ms
+      while (Date.now() < end) {
+        await sleep(Math.min(50, Math.max(1, end - Date.now())))
+        this.alive()
+        this.bot.swingArm()
+      }
+      sequence = this.sequence()
+      this.action(2, at, face, sequence)
+    }
+    if (this.predictions) this.predictions.predict(at, 0, sequence)
+    else this.bot._updateBlockState(at, 0)
+  }
+
+  /** One punch, let go at once. Nothing is removed locally. */
+  async punch (pos, face) {
+    const at = this.toClient(pos)
+    await this.lookAt(pos, face === 1 ? 1 : 0.5)
+    this.action(0, at, face, this.sequence())
+    this.bot.swingArm()
+    await sleep(50)
+    this.action(1, at, face)
+  }
+
+  /** The drop key, for one item or the whole stack. */
+  dropHeld (all) {
+    this.action(all ? 3 : 4, new Vec3(0, 0, 0), 0)
+    if (!predictsDrop(this.protocol)) return
+    const slot = 36 + this.held()
+    const stack = this.bot.inventory.slots[slot]
+    if (!stack) return
+    const left = all ? 0 : stack.count - 1
+    if (left > 0) stack.count = left
+    this.bot.inventory.updateSlot(slot, left > 0 ? stack : null)
+  }
+
+  /** A left (0) or right (1) click in the player's own window; slot -999 is outside it. */
+  async click (slot, button = 0) { this.clickAs(slot, button, 0) }
+
+  /** The number key for hotbar slot `n` with the pointer over `slot`. */
+  async swap (slot, n) { this.clickAs(slot, n, 2) }
+
+  // mineflayer shows a click of 1.16.5 and older only once the server has answered it. The real
+  // client shows it at once and sends the next one without waiting.
+  clickAs (slot, button, mode) {
+    const { protocol, Item, bot } = this
+    const before = this.slots()
+    const next = predictClick(before, this.cursor(), slot, button, mode)
+    for (const [n, stack] of Object.entries(next.slots)) bot.inventory.updateSlot(Number(n), stack && Item.fromNotch(stack))
+    this.window().selectedItem = next.cursor && Item.fromNotch(next.cursor)
+    const wire = stack => stack ?? Item.toNotch(null)
+    const packet = { windowId: 0, slot, mouseButton: button, mode }
+    if (protocol <= 754) {
+      // The stack the click found, which only a plain click reports.
+      Object.assign(packet, { action: ++this.clicks, item: wire(mode === 0 && slot >= 0 ? before[slot] : null) })
+    } else {
+      packet.changedSlots = Object.entries(next.slots).map(([n, stack]) => ({ location: Number(n), item: wire(stack) }))
+      packet.cursorItem = wire(next.cursor)
+      if (protocol >= 756) packet.stateId = this.stateId
+    }
+    this.packets.push({ at: Date.now(), way: 'C>S', name: 'window_click', data: packet })
+    this.wire.write('window_click', packet)
+  }
+
+  food () { return this.bot.food }
+
+  closeInventory () { this.wire.write('close_window', { windowId: 0 }) }
+
+  /** Item entities the client has, with their wire stacks. */
+  items () {
+    return Object.values(this.bot.entities).filter(e => entityName(e.name) === 'item').map(e => {
+      const stack = droppedItem(e, this.bot.registry, this.protocol)
+      const p = e.position
+      return { id: e.id, position: { x: p.x, y: p.y - this.lift, z: p.z }, stack: stack ? this.Item.toNotch(stack) : null }
+    })
+  }
+
+  hasEntity (id) { return Boolean(this.bot.entities[id]) }
+
+  /** Walks in a straight line until `done()` or within 0.3 blocks of the target's column. */
+  async walkTo (x, z, done = () => false, timeoutMs = 6000) {
+    const deadline = Date.now() + timeoutMs
+    try {
+      while (!done() && Date.now() < deadline) {
+        this.alive()
+        const p = this.bot.entity.position
+        if (Math.hypot(p.x - x, p.z - z) < 0.3) break
+        await this.bot.lookAt(new Vec3(x, p.y + 1.62, z), true)
+        this.bot.setControlState('forward', true)
+        await sleep(50)
+      }
+    } finally {
+      this.bot.setControlState('forward', false)
+    }
+    await sleep(100)
+  }
+
+  /** Uses the held item on the face of a block, then swings. */
+  async place (against, face = 1) {
+    const normal = [new Vec3(0, -1, 0), new Vec3(0, 1, 0), new Vec3(0, 0, -1), new Vec3(0, 0, 1), new Vec3(-1, 0, 0), new Vec3(1, 0, 0)][face]
+    await this.bot._genericPlace(this.bot.blockAt(this.toClient(against)), normal, { swingArm: 'right', forceLook: true })
+  }
+
+  async eat () { await this.bot.consume() }
+
+  /** mineflayer respawns by itself. */
+  async respawn () {}
+
+  async quit () {
+    if (!this.bot || this.ended) return
+    const closed = new Promise(resolve => this.bot.once('end', resolve))
+    this.bot.quit('done')
+    await Promise.race([closed, sleep(3000)])
+  }
+}

@@ -58,6 +58,8 @@ function sharedCacheDir () {
  * - `forwardingSecret`: turns on Velocity modern forwarding with this secret; `true` makes one;
  * - `gamemode` (default survival), `viewDistance` (default 4), `compressionThreshold`
  *   (default 256; -1 turns compression off), `properties` and `calciteProperties`: more settings;
+ * - `pluginConfig`: the text of plugins/refract/config.toml (docs/dev/DEBUG.md lists what the trace
+ *   and debug mode print); without it the plugin writes its defaults;
  * - `dir`: use this folder instead of a fresh one under the system's temp folder;
  * - `keep`: leave the folder after stop;
  * - `readyTimeoutMs` (default 120000: the first start downloads 5.7 MB of vanilla data).
@@ -114,6 +116,10 @@ export async function startCalcite (opts) {
   })
 
   if (opts.plugin) installPlugin(dir, opts.plugin)
+  if (opts.pluginConfig != null) {
+    fs.mkdirSync(path.join(dir, 'plugins', 'refract'), { recursive: true })
+    fs.writeFileSync(path.join(dir, 'plugins', 'refract', 'config.toml'), opts.pluginConfig)
+  }
 
   // Vanilla's data, downloaded once and kept in the harness cache, so each throwaway server
   // doesn't fetch it again.

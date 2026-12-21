@@ -1,0 +1,139 @@
+// One protocol: a survival server with Refract, one client, every stage from a clean start.
+import fs from 'node:fs'
+import path from 'node:path'
+import { startCalcite } from '../backend.js'
+import { leftCleanly, translationFaults } from '../e2e.js'
+import { portsFor } from '../ports.js'
+import { gameVersionOf, toProtocol } from '../versions.js'
+import { StageContext } from './context.js'
+import { faultLines, pluginConfig, summaries, traceLines } from './diagnostics.js'
+import { MineflayerDriver } from './driver-mineflayer.js'
+import { ModernDriver } from './driver-modern.js'
+import { judge } from './known.js'
+import { slowRelay } from './latency.js'
+import { ServerView } from './server.js'
+import { RULES, notReset, resetWorld } from './world.js'
+
+const USERNAME = 'RefractBot'
+
+/** The driver for a protocol. */
+export function driverFor (protocol) {
+  return protocol > 775 ? ModernDriver : MineflayerDriver
+}
+
+function timed (promise, ms, what) {
+  let timer
+  return Promise.race([promise, new Promise((_resolve, reject) => {
+    timer = setTimeout(() => reject(Object.assign(new Error(`${what} took longer than ${ms} ms`), { late: true })), ms)
+  })]).finally(() => clearTimeout(timer))
+}
+
+/**
+ * Runs `stages` (modules of ./stages) for one client. Options: `client`, `plugin`, `calcite`,
+ * `task`, `logDir`, `log`, and `trace`, which adds the plugin's packet trace. Debug mode is
+ * always on: each stage lists the faults the plugin logged during it, and `connections` holds the
+ * summary of every connection. `latency` puts a relay with that round trip before the server, and
+ * `clicks: { gap, tries }` sets the fast-clicks stage.
+ */
+export async function runSurvival ({ client: version, stages, plugin, calcite, task, logDir, log = () => {}, trace = false, latency = 0, clicks }) {
+  const protocol = toProtocol(version)
+  fs.mkdirSync(logDir, { recursive: true })
+  const report = {
+    client: gameVersionOf(protocol), protocol, announced: null, ok: false, error: null, stages: [],
+    parseErrors: [], handlerErrors: [], faults: [], leftCleanly: false, connections: [], logDir
+  }
+  const logFile = path.join(logDir, 'backend.log')
+  let backend, client, relay
+  let joins = 0
+  try {
+    backend = await startCalcite({
+      port: portsFor(task).backend, calcite, plugin, gamemode: 'survival',
+      properties: { difficulty: 'easy' }, copyLogTo: logFile,
+      pluginConfig: pluginConfig({ trace, username: USERNAME })
+    })
+    if (!backend.proc.lines.some(l => /Loaded plugin refract /.test(l))) throw new Error('Refract failed to load')
+    const server = new ServerView(backend, USERNAME)
+    for (const rule of RULES) await server.order(rule)
+    const Driver = driverFor(protocol)
+    if (latency) relay = await slowRelay({ port: portsFor(task).spare[0], target: backend.port, rtt: latency })
+    const join = async () => {
+      if (client) { await client.quit().catch(() => {}); await new Promise(resolve => setTimeout(resolve, 500)) }
+      client = new Driver({ port: relay?.port ?? backend.port, protocol, username: USERNAME, trace: path.join(logDir, `trace-${++joins}.txt`), report, log })
+      await client.connect()
+      if (client.gameMode() !== 'survival') throw new Error(`the bot is in ${client.gameMode()}, not survival`)
+    }
+    await join()
+
+    for (const stage of stages) {
+      const result = { name: stage.name, status: 'fail', ms: 0, problems: [], advice: [], detail: null, rejoined: null, pluginFaults: [] }
+      report.stages.push(result)
+      const seen = [report.parseErrors.length, report.handlerErrors.length]
+      const start = Date.now()
+      const line = backend.proc.lines.length
+      let ctx
+      try {
+        if (client.ended) { result.rejoined = client.ended; await join() }
+        await resetWorld(server, client)
+        const why = await notReset(client)
+        if (why) {
+          // The fault belongs to what came before; this stage starts on a new connection.
+          result.rejoined = why
+          await join()
+          await resetWorld(server, client)
+          const still = await notReset(client)
+          if (still) throw new Error(`no clean start: ${still}`)
+        }
+        server.unloaded = 0
+        ctx = new StageContext({ server, client, log, options: { latency, clicks } })
+        await timed((async () => {
+          result.detail = await stage.run(ctx) ?? null
+          await ctx.compare()
+        })(), stage.timeoutMs ?? 60000, stage.name)
+      } catch (e) {
+        ctx ??= { problems: [], advice: [] }
+        ctx.problems.push({ problem: e.message })
+        // A late stage is still running. Without its client it stops, and the next one joins anew.
+        if (e.late) await client.quit().catch(() => {})
+      }
+      result.problems = [...ctx.problems]
+      result.advice = ctx.advice
+      if (server.unloaded) result.advice.push(`the server said ${server.unloaded} times that a place beside the bot was not loaded`)
+      for (const e of [...report.parseErrors.slice(seen[0]), ...report.handlerErrors.slice(seen[1])]) result.problems.push({ problem: `client error: ${JSON.stringify(e)}` })
+      const lines = backend.proc.lines.slice(line)
+      result.pluginFaults = faultLines(lines, USERNAME)
+      if (trace) result.trace = traceLines(lines)
+      for (const f of result.pluginFaults) result.problems.push({ problem: `plugin fault: ${f}` })
+      Object.assign(result, judge(stage.name, protocol, result.problems))
+      if (result.detail === 'skipped' || result.detail?.skipped) result.status = 'skipped'
+      result.ms = Date.now() - start
+      log(`${stage.name}: ${result.status} (${result.ms} ms)${result.rejoined ? `, after a rejoin: ${result.rejoined}` : ''}`)
+      if (result.detail?.summary) log(`    ${result.detail.summary}`)
+      if (result.status === 'fail') for (const p of result.problems) log(`    ${p.problem}`)
+      for (const k of result.known) log(`    known: ${k.reason}`)
+      for (const k of result.stale) log(`    STALE known fault, it did not show: ${k.reason}. ${k.remove}`)
+    }
+  } catch (e) {
+    report.error = e.message
+  } finally {
+    await client?.quit().catch(() => {})
+    // The goodbye takes its time through the relay as well.
+    if (relay) await new Promise(resolve => setTimeout(resolve, latency + 200))
+    await backend?.stop()
+    await relay?.close()
+  }
+  const serverLog = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : ''
+  report.leftCleanly = leftCleanly(serverLog, USERNAME)
+  report.faults = translationFaults(serverLog)
+  if (report.announced !== protocol) report.error ??= `announced ${report.announced}, not ${protocol}`
+  if (report.faults.length) report.error ??= report.faults[0]
+  if (report.stages.length && !report.leftCleanly) report.error ??= 'Calcite did not record a clean leave'
+  report.connections = summaries(serverLog)
+  report.ok = !report.error && report.stages.length > 0 && report.stages.every(s => s.status !== 'fail')
+  fs.writeFileSync(path.join(logDir, 'report.json'), JSON.stringify(report, null, 2) + '\n')
+  return report
+}
+
+/** A run lost to the translator's time budget, which a busy machine can cause by itself. */
+export function lostToBudget (report) {
+  return report.faults.some(f => /Plugin refract ran (?:out of|over)/.test(f))
+}

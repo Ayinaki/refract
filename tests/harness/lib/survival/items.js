@@ -1,0 +1,111 @@
+// What a client shows for a stack, in its own registry and its own format for names and lore.
+import { createRequire } from 'node:module'
+import minecraftData from 'minecraft-data'
+import { targetData } from '../registry-audit.js'
+import { itemIndex, itemProblem } from '../accuracy.js'
+import { loadVersion } from '../versions.js'
+import { component, plainText } from './text.js'
+
+const nbt = createRequire(import.meta.url)('prismarine-nbt')
+const registries = new Map()
+
+export function itemRegistry (protocol) {
+  if (!registries.has(protocol)) {
+    const rows = targetData(loadVersion(protocol)).itemRows
+    registries.set(protocol, { ...itemIndex(protocol, rows), rows: new Map(rows.map(r => [r.id, r])) })
+  }
+  return registries.get(protocol)
+}
+
+/** Whether the client's registry has the server item under its own name. */
+export function isNative (protocol, name) {
+  return itemRegistry(protocol).names.has(name)
+}
+
+const simple = tag => tag == null ? tag : (tag.type && 'value' in tag ? nbt.simplify(tag) : tag)
+
+/** Whether a wire stack is empty, in any version's form. */
+export function isEmpty (raw) {
+  if (!raw || raw.present === false) return true
+  const id = raw.itemId ?? raw.blockId
+  return id == null || id === -1 || raw.itemCount === 0 || (id === 0 && raw.itemCount == null)
+}
+
+/**
+ * A wire stack as the client reads it: `{ id, name, count, damage, customName, lore, badText }`.
+ * `badText` lists names or lore in a format this version does not use, such as JSON shown as
+ * plain text before 1.13.
+ */
+export function clientStack (protocol, raw) {
+  if (isEmpty(raw)) return null
+  const id = raw.itemId ?? raw.blockId
+  const registry = itemRegistry(protocol)
+  let name = registry.items.get(id) ?? null
+  const variants = registry.rows.get(id)?.maxDurability == null
+  if (protocol < 393 && variants) name = (minecraftData.legacy.pc.items[`${id}:${raw.itemDamage ?? 0}`] ?? name)?.replace(/^minecraft:/, '')
+  const out = { id, name, count: raw.itemCount, damage: 0, customName: null, lore: [], badText: [] }
+  if (protocol < 393) {
+    if (variants) out.variant = raw.itemDamage ?? 0
+    else out.damage = raw.itemDamage ?? 0
+  }
+
+  let title, lore
+  if (protocol >= 766) {
+    const patch = new Map((raw.components ?? []).map(c => [String(c.type).replace(/^minecraft:/, ''), c.data]))
+    title = patch.get('custom_name')
+    lore = patch.get('lore')
+    out.damage = Number(patch.get('damage') ?? 0)
+    if (title != null) out.customName = plainText(component(title))
+    if (lore != null) out.lore = (Array.isArray(lore) ? lore : lore.lines ?? []).map(l => plainText(component(l)))
+    return out
+  }
+  const tag = simple(raw.nbtData) ?? {}
+  if (protocol >= 393) out.damage = tag.Damage ?? 0
+  title = tag.display?.Name
+  lore = tag.display?.Lore ?? []
+  const read = (value, json, what) => {
+    const parsed = component(value)
+    if (json && parsed === value) out.badText.push(`${what} is not JSON: ${value}`)
+    if (!json && parsed !== value) out.badText.push(`${what} is JSON, which this version shows as it is: ${value}`)
+    return plainText(json ? parsed : value)
+  }
+  if (title != null) out.customName = read(title, protocol >= 393, 'name')
+  out.lore = lore.map((l, i) => read(l, protocol >= 477, `lore ${i + 1}`))
+  return out
+}
+
+/** The names and lore a server stack asks for. */
+export function serverText (stack) {
+  const c = stack.components
+  return {
+    customName: c['minecraft:custom_name'] == null ? null : plainText(c['minecraft:custom_name']),
+    lore: (c['minecraft:lore'] ?? []).map(plainText)
+  }
+}
+
+export const describe = s => s ? `${s.count} ${s.name}${s.variant ? `:${s.variant}` : ''}${s.customName ? ` "${s.customName}"` : ''}` : 'nothing'
+
+/**
+ * How the client's stack differs from the server's, as a list of sentences; empty when it is the
+ * item, count, damage, name and lore this version should show. A substitute may carry a name of
+ * its own, since the engine may label it with the real item's.
+ */
+export function stackProblems (protocol, server, raw) {
+  const client = clientStack(protocol, raw)
+  if (!server && !client) return []
+  if (!server || !client) return [`server has ${server ? describe({ ...server, ...serverText(server) }) : 'nothing'}, client shows ${describe(client)}`]
+  const out = []
+  if (client.count !== server.count) out.push(`server count ${server.count}, client count ${client.count}`)
+  const wrong = itemProblem(protocol, server, { ...raw, itemCount: server.count }, itemRegistry(protocol))
+  if (wrong) out.push(`server item ${server.name}: ${wrong}`)
+  const damage = server.components['minecraft:damage'] ?? 0
+  if (isNative(protocol, server.name) && damage !== client.damage) out.push(`server damage ${damage}, client damage ${client.damage}`)
+  const text = serverText(server)
+  if (text.customName !== client.customName && (text.customName || isNative(protocol, server.name))) {
+    out.push(`server name ${JSON.stringify(text.customName)}, client name ${JSON.stringify(client.customName)}`)
+  }
+  if ((text.lore.length || isNative(protocol, server.name)) && text.lore.join('\n') !== client.lore.join('\n')) {
+    out.push(`server lore ${JSON.stringify(text.lore)}, client lore ${JSON.stringify(client.lore)}`)
+  }
+  return out.concat(client.badText)
+}
