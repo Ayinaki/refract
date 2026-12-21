@@ -15,6 +15,7 @@ import window from './window.js'
 import use from './use.js'
 import fight from './fight.js'
 import swing from './swing.js'
+import mobNames from './mob-names.js'
 import fastClicks from './fast-clicks.js'
 import sneak from './sneak.js'
 import effects from './effects.js'
@@ -24,4 +25,4 @@ import guesses from './guesses.js'
 import scoreboard from './scoreboard.js'
 import protectedArea from './protected.js'
 
-export const STAGES = [dig, refused, pickup, drop, names, place, fire, teleport, text, kick, substitute, window, guesses, fastClicks, use, sneak, effects, vitals, worlds, fight, swing, scoreboard, protectedArea]
+export const STAGES = [dig, refused, pickup, drop, names, place, fire, teleport, text, kick, substitute, window, guesses, fastClicks, use, sneak, effects, vitals, worlds, fight, swing, mobNames, scoreboard, protectedArea]

@@ -12,9 +12,10 @@ and direction that turns one side's IDs into the other's. The tables are generat
 | `engine/mappings/mappings.bin` | GENERATED. Every table, run-length encoded. |
 | `engine/mappings/data.calx` | GENERATED. Embeds `mappings.bin` and indexes its directory. |
 | `engine/mappings/names.calx` | GENERATED. The items each step only has a stand-in for, with their English names. |
+| `engine/mappings/mobs.calx` | GENERATED. Every entity type of the newest version with its English name and the first version whose client has it. |
 | `docs/steps/mappings/sLLL_HHH.md` | GENERATED. Per step: every rename, fallback, property mismatch and override its tables use. `README.md` there has one line per step. |
 | `tools/datagen/mappings/*.txt` | The rules: renames, fallbacks, overrides, borrowed and distrusted data. Reviewed by hand. |
-| `tools/datagen/regdata.calx`, `maprules.calx`, `mapbuild.calx`, `mapfmt.calx`, `mapgen.calx`, `itemnames.calx` | The generator: reading registries, parsing rules, building and checking tables, the binary format, the driver, the stand-ins' names. |
+| `tools/datagen/regdata.calx`, `maprules.calx`, `mapbuild.calx`, `mapfmt.calx`, `mapgen.calx`, `itemnames.calx`, `mobnames.calx` | The generator: reading registries, parsing rules, building and checking tables, the binary format, the driver, the names of stand-in items and mobs. |
 
 ## The API
 
@@ -172,6 +173,23 @@ restored: the server compares them with its own and sends the slot again if they
 `note` in the same file tells debug mode ([DEBUG.md](DEBUG.md)). `engine/steps/stand_in_test.calx`
 sends every item of a 26.4.1 server to every client and back.
 
+Mobs and boats get their real names too, so that a warden shown as an iron golem is called "Warden".
+`engine/mappings/mobs.calx` says from which version on a client has each type, which is the oldest
+version it can go down to and come back from as itself. `mobnames.calx` has the exceptions by hand:
+the variants 1.11 made types of their own (a husk was a zombie with a flag, and 1.10 drew it), and
+the boats 1.21.2 did the same with. `engine/stand_ins.calx` adds the name:
+
+- It is a custom name that doesn't always show, so the client draws it only on the mob the player
+  aims at within reach. A boat gets one too, but 1.15.2 and 1.19 draw such a name only on mobs
+  (`EntityRenderer.shouldShowName`), and the others in between are taken to do the same.
+- It is sent once, in an `entity_metadata` right after the spawn, before the first step. The server's
+  own metadata comes later, so a name tag wins. Only when the server takes that name away is ours
+  sent again.
+- The server never hears of it: death messages and the mob itself don't change.
+
+A type the client has gets nothing, and neither does any other packet.
+`engine/steps/mob_names_test.calx` spawns every type of a 26.4.1 server for every client.
+
 ## Coverage
 
 `docs/steps/mappings/README.md` has the counts per step and registry.
@@ -246,15 +264,15 @@ calx run tools/datagen/refract_datagen.calx -- --minecraft-data ../refract-ref/m
 ```
 
 The mappings are part of datagen's normal run (its README has the options). `--check` writes
-nothing and exits 1 if `mappings.bin`, `data.calx`, `names.calx` or a report differs from what it would write,
+nothing and exits 1 if `mappings.bin`, `data.calx`, `names.calx`, `mobs.calx` or a report differs from what it would write,
 or `docs/steps/mappings` holds a file it no longer writes. The output is deterministic. A run
 takes about 7 s for everything datagen makes.
 
 Tests:
 
 ```sh
-cd tools/datagen && calx test regdata.calx && calx test maprules.calx && calx test mapbuild.calx && calx test mapfmt.calx && calx test mapgen.calx && calx test itemnames.calx
-cd engine && calx test mappings/lookup_test.calx && calx test types/substitute.calx && calx test steps/stand_in_test.calx
+cd tools/datagen && calx test regdata.calx && calx test maprules.calx && calx test mapbuild.calx && calx test mapfmt.calx && calx test mapgen.calx && calx test itemnames.calx && calx test mobnames.calx
+cd engine && calx test mappings/lookup_test.calx && calx test types/substitute.calx && calx test steps/stand_in_test.calx && calx test steps/mob_names_test.calx
 ```
 
 The engine tests check that every source ID of every table maps into the destination, that the

@@ -285,7 +285,9 @@ fn a_camel_husk_shows_as_a_llama_with_only_what_they_share() {
     var t = translator(State.Play)
     let spawned = down(mut t, State.Play, "spawn_entity", spawn(3, 20))
     // llama: 77 in 1.21.10.
-    assert(spawned.len() == 1usize and spawned[0].contains("000000004d"), "{spawned}")
+    assert(spawned.len() == 2usize and spawned[0].contains("000000004d"), "{spawned}")
+    // Its real name follows as a custom name (2), an optional component (6).
+    assert(spawned[1].starts_with("{cb("entity_metadata")}:03020601") and spawned[1].contains(to_hex("entity.minecraft.camel_husk".to_bytes())), "{spawned}")
     var w = Writer.new()
     w.varint(3)
     // 16 baby (boolean 8) true, 18 dash (boolean) true.

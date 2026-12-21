@@ -19,6 +19,7 @@ import dig, { digList } from '../lib/survival/stages/dig.js'
 import { hitsFire } from '../lib/survival/stages/fire.js'
 import { hit, listen } from '../lib/survival/entities.js'
 import { isSwing, moves } from '../lib/survival/stages/swing.js'
+import { nameOf, says } from '../lib/survival/stages/mob-names.js'
 import { translationFaults } from '../lib/e2e.js'
 
 const stack = (name, count = 1, components = {}) => ({ name, count, components })
@@ -345,6 +346,18 @@ test('a 1.21.3 client moves first and confirms a teleport behind it', () => {
   for (const name of ['teleport_confirm', 'position_look', 'tick_end', 'position_look', 'teleport_confirm', 'tick_end']) client.write(name, {})
   // A confirmation that no move follows still goes.
   assert.deepEqual(sent, ['position_look', 'teleport_confirm', 'tick_end', 'position_look', 'teleport_confirm', 'tick_end'])
+})
+
+test('a mob\'s name is read from either driver, and only a client from 1.13 on may get a key', () => {
+  const mineflayer = metadata => ({ bot: { entities: { 7: { metadata } } } })
+  const modern = metadata => ({ world: { mobs: new Map([[7, { metadata: new Map(Object.entries(metadata)) }]]) } })
+  assert.deepEqual(nameOf(mineflayer({ 2: 'Husk', 3: 0 }), 7), { name: 'Husk', always: false })
+  assert.deepEqual(nameOf(mineflayer({ 2: '' }), 7), { name: null, always: false })
+  assert.deepEqual(nameOf(modern({ custom_name: { text: 'Bob' }, custom_name_visible: true }), 7), { name: '{"text":"Bob"}', always: true })
+  assert.deepEqual(nameOf(modern({}), 8), { name: null, always: false })
+  assert.ok(says('{"translate":"entity.minecraft.husk"}', 'Husk', 'husk', 754))
+  assert.ok(!says('entity.minecraft.husk', 'Husk', 'husk', 340))
+  assert.ok(!says(null, 'Husk', 'husk', 754))
 })
 
 test('listening to a client leaves it as it was', () => {

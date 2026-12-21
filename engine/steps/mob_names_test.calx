@@ -1,0 +1,135 @@
+/// Every entity type of a 26.4.1 server, spawned for every client. A client that only has a stand-in
+/// for a mob gets the mob's name behind the spawn (`stand_ins`), and no other does.
+module steps.mob_names_test
+
+import gen.packets.{packet_names}
+import gen.versions.{protocols}
+import mappings.mobs.{MOBS}
+import pipeline.{Atlas, Mode, Output, Translator}
+import state.{Bound, State}
+import steps.all.{step_between}
+import wire.{Writer, from_hex, to_hex}
+
+const SERVER: i32 = 779
+
+const ENTITY: i32 = 5
+
+/// `true`, a string tag, and "Bo", as a custom name of the server's.
+const OWN_NAME: str = "05020601080002426fff"
+
+fn translator(client: i32) -> Translator {
+    var atlas = Atlas.new(protocols(), packet_names, step_between)
+    var t = Translator.new(mut atlas, client, SERVER, Mode.Strict)!
+    t.set_state(State.Play)
+    return t
+}
+
+fn kind_of(name: str) -> i32 {
+    for (id, mob) in MOBS.enumerate() {
+        if mob.0 == name {
+            return i32.wrap(id)
+        }
+    }
+    panic("there is no {name}")
+}
+
+fn spawn(kind: i32) -> String {
+    return spawn_as(ENTITY, kind)
+}
+
+fn spawn_as(entity: i32, kind: i32) -> String {
+    var w = Writer.new()
+    w.varint(entity)
+    w.raw([7; 16])
+    w.varint(kind)
+    for v in [8.5, 64.0, 8.5] {
+        w.f64(v)
+    }
+    // No motion, the three angles, the data.
+    w.raw([0, 0, 0, 0, 0])
+    return to_hex(w.into_bytes())
+}
+
+// What reaches the client for a packet of the server: the packets' names, and their bodies as text.
+fn down(t: mut Translator, client: i32, packet: str, body: String) -> List<(String, String)> {
+    let id = packet_names(SERVER, State.Play, Bound.Clientbound).position(|p| p == packet)!
+    var out = Output.new()
+    _ = t.clientbound(i32.wrap(id), from_hex(body), mut out)
+    assert(out.problems.len() == 0usize, "{client}: {packet}: {out.problems.len()} problems")
+    var got = List<(String, String)>()
+    for p in out.to_client {
+        let name = packet_names(client, State.Play, Bound.Clientbound)[usize.wrap(p.id)].copy()
+        got.push((name, readable(out.body(p))))
+    }
+    return got
+}
+
+// The printable characters of a body, and a dot for each other byte.
+fn readable(body: List<u8>) -> String {
+    var s = String()
+    for b in body {
+        s.push_str(if b >= 32 and b < 127 { String.from_utf8([b])! } else { String(".") })
+    }
+    return s
+}
+
+@test
+fn a_mob_the_client_lacks_says_what_it_is() {
+    // 1.18.2 has no warden, 1.19 does.
+    var old = translator(758)
+    let sent = down(mut old, 758, "spawn_entity", spawn(kind_of("warden")))
+    assert(sent.len() == 2usize, "{sent.len()}")
+    assert(sent[0].0 == "spawn_entity_living" and sent[1].0 == "entity_metadata", "{sent[0].0} {sent[1].0}")
+    assert(sent[1].1.contains("Warden"), "{sent[1].1}")
+    var new = translator(759)
+    assert(down(mut new, 759, "spawn_entity", spawn(kind_of("warden"))).len() == 1usize)
+}
+
+@test
+fn a_name_tag_wins_and_ours_only_comes_back_when_it_is_taken_away() {
+    for client in [47, 340, 404, 758] {
+        var t = translator(client)
+        _ = down(mut t, client, "spawn_entity", spawn(kind_of("warden")))
+        // The mob's metadata without a name: nothing of ours again.
+        let flags = down(mut t, client, "entity_metadata", String("0500000101012cff"))
+        for (_, body) in flags {
+            assert(not body.contains("Warden"), "{client}: {body}")
+        }
+        // Its own name, once and as it is.
+        let tag = down(mut t, client, "entity_metadata", String(OWN_NAME))
+        assert(tag.len() == 1usize and tag[0].1.contains("Bo") and not tag[0].1.contains("Warden"), "{client}: {tag.len()} {tag[0].1}")
+        // Taken away, also behind the flags and the air.
+        let without = down(mut t, client, "entity_metadata", String("0500000101012c020600ff"))
+        assert(without[without.len() - 1usize].1.contains("Warden"), "{client}")
+        // Gone, and the ID used again by a mob every client has.
+        _ = down(mut t, client, "entity_destroy", String("0105"))
+        assert(down(mut t, client, "entity_metadata", String("05020600ff")).len() <= 1usize, "{client}")
+        assert(down(mut t, client, "spawn_entity", spawn(kind_of("cow"))).len() == 1usize, "{client}")
+    }
+}
+
+@test
+fn every_client_gets_the_names_of_just_the_mobs_it_lacks() {
+    var atlas = Atlas.new(protocols(), packet_names, step_between)
+    var wrong = List<String>()
+    for client in protocols() {
+        if client == SERVER {
+            continue
+        }
+        var t = Translator.new(mut atlas, client, SERVER, Mode.Strict)!
+        t.set_state(State.Play)
+        for (id, mob) in MOBS.enumerate() {
+            let (name, english, since) = mob
+            var told = String()
+            for (packet, body) in down(mut t, client, "spawn_entity", spawn_as(i32.wrap(id) + 1, i32.wrap(id))) {
+                if packet == "entity_metadata" {
+                    told.push_str("[{body}]")
+                }
+            }
+            if (client < since) != (if client < 393 { told.contains(english) } else { told.contains(english) or told.contains("entity.") }) {
+                wrong.push("{client}: {name} (from {since}) gets {told}")
+            }
+        }
+    }
+    assert(wrong.is_empty(), "{wrong.len()} wrong:\n{wrong.join("\n")}")
+}

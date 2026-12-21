@@ -27,11 +27,14 @@ export async function entityData (server, selector, path) {
 
 let serial = 0
 
-/** Puts a creature that stands still at `x z` and waits for the client to have it. */
+/**
+ * Puts a creature that stands still at `x z` and waits for the client to have it. It drops nothing
+ * when it dies: a drop spawns at the same place, and could be taken for the next creature there.
+ */
 export async function summon (ctx, heard, type, { x, y = -60, z, nbt = '' }) {
   const tag = `s${++serial}`
   const start = Date.now()
-  await ctx.server.order(`summon minecraft:${type} ${x} ${y} ${z} {Tags:["${tag}"],NoAI:1b,Silent:1b,PersistenceRequired:1b${nbt}}`)
+  await ctx.server.order(`summon minecraft:${type} ${x} ${y} ${z} {Tags:["${tag}"],NoAI:1b,Silent:1b,PersistenceRequired:1b,DeathLootTable:"minecraft:empty"${nbt}}`)
   const k = unit(ctx.protocol)
   const near = p => Math.hypot(p.data.x / k - x, p.data.z / k - z) < 0.1
   const seen = await ctx.until(() => heard.since(start, /^spawn_entity(_living)?$/).find(near), 2000)

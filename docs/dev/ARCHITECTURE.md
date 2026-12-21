@@ -90,6 +90,7 @@ engine/                 Calx package `refract`. The translation engine. No I/O, 
   step.calx             The Step contract and what a handler may do.
   pipeline.calx         Chain building, dispatch, the passthrough table, the host API.
   pipeline_test.calx    The engine tested on a made-up chain of three protocols.
+  stand_ins.calx        The real names of mobs a client only has a stand-in for.
   session.calx          Per-connection storage and per-side protocol states.
   settings.calx         The operator's settings: the catalog, and one connection's values.
   diag.calx             What one connection lost, consumed or substituted, for debug mode.
@@ -260,6 +261,10 @@ ways, as the two ends are once the logins are over.
   host answers by sending the client that block as the server would, through `clientbound` like
   any other packet. A host that can't may ignore them. The plugin sends the positions to
   the player's region and reads the block there (`plugin/blocks.calx`).
+
+One thing is not a step's: a client that shows a mob as another one is sent the mob's name with it.
+The engine adds that packet where the spawn enters the chain, and the steps translate it like the
+server's own ([MAPPINGS.md](MAPPINGS.md), "Stand-ins and their names").
 
 A handler that fails drops its packet and reports it. Nothing a client or a server sends makes
 the engine panic or loop: handlers that keep answering each other are cut off. The host decides

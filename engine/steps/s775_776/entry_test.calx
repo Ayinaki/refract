@@ -162,7 +162,9 @@ fn a_sulfur_cube_is_a_slime_with_its_size_at_16() {
     zeros(mut slime, 28)
     slime.varint(0)
     let sent = down(mut t, State.Play, "spawn_entity", to_hex(spawn.into_bytes()))
-    assert(sent == ["{cb("spawn_entity")}:{to_hex(slime.into_bytes())}"], "{sent}")
+    assert(sent.len() == 2usize and sent[0] == "{cb("spawn_entity")}:{to_hex(slime.into_bytes())}", "{sent}")
+    // Its real name follows as a custom name (2), an optional component (6).
+    assert(sent[1].starts_with("{cb("entity_metadata")}:09020601") and sent[1].contains(to_hex("entity.minecraft.sulfur_cube".to_bytes())), "{sent}")
     // 16 baby, 17 age locked, 18 size 3, 19 from bucket, 20 max fuse -1.
     let data = down(mut t, State.Play, "entity_metadata", String("091008011108001201031308001401ffffffff0fff"))
     assert(data == ["{cb("entity_metadata")}:09100103ff"], "{data}")

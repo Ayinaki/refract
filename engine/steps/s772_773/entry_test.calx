@@ -270,7 +270,9 @@ fn a_mannequin_keeps_only_what_an_armor_stand_shares() {
     w.u8(0)
     w.raw(from_hex("00000000"))
     let got = down(mut t, "spawn_entity", w)
-    assert(got == ["{cb("spawn_entity")}:09{NO_UUID}0500000000000000000000000000000000000000000000000000000000000000000000"], "{got}")
+    assert(got.len() == 2usize and got[0] == "{cb("spawn_entity")}:09{NO_UUID}0500000000000000000000000000000000000000000000000000000000000000000000", "{got}")
+    // Its real name follows as a custom name (2), an optional component (6).
+    assert(got[1].starts_with("{cb("entity_metadata")}:09020601") and got[1].contains(to_hex("entity.minecraft.mannequin".to_bytes())), "{got}")
     // Shared flags (0, byte) stay; the main hand (15, byte) and immovable (18, bool) go.
     var m = Writer.new()
     m.varint(9)

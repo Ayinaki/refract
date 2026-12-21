@@ -1,0 +1,150 @@
+/// The mobs and boats an older client only gets a stand-in for, `engine/mappings/mobs.calx`. The
+/// engine puts the name on the stand-in, so that a warden, which 1.18 shows as an iron golem, still
+/// says what it is.
+///
+/// The list has one entry for each entity type of the newest version: its name, its English name
+/// (`displayName`), and the first protocol that shows it as itself. That is found by following the
+/// type down through the steps' tables. Where a step has the type, going down and up again gives the
+/// same type, also under another name or ID. Where it only has a stand-in, going up gives what the
+/// stand-in is.
+import std.fs.{read_text}
+import std.json.{Json, parse}
+import emit.{HEADER}
+import regdata.{Found}
+
+/// One step's entity type tables.
+pub struct MobStep {
+    /// The newer protocol of the step.
+    pub hi: i32
+    pub up: List<i32>
+    pub down: List<i32>
+}
+
+/// An entity type of the newest version.
+pub struct Mob {
+    pub name: String
+    pub english: String
+    /// Whether it gets a name at all: a mob, a boat or a mannequin.
+    pub named: bool
+}
+
+/// The types a step's code shows as they are although its table can't say so, because the older
+/// side has one type for several and tells them apart in the metadata: the step's newer protocol,
+/// the type, and the first protocol that knows it there, 0 if all do. Up to 1.10 a husk is a kind of
+/// zombie and a donkey a kind of horse; up to 1.21.1 a boat's wood is a number.
+const KEPT: [(i32, str, i32); 27] = [
+    (315, "elder_guardian", 0),
+    (315, "wither_skeleton", 0),
+    (315, "zombie_villager", 0),
+    (315, "skeleton_horse", 0),
+    (315, "zombie_horse", 0),
+    (315, "donkey", 0),
+    (315, "mule", 0),
+    (315, "stray", 210),
+    (315, "husk", 210),
+    // `minecraft-data` writes 1.10's as `PolarBear`; the step sets it (`s316_335`).
+    (315, "polar_bear", 210),
+    // Older data only lists the mobs, but the boat is there.
+    (315, "oak_boat", 0),
+    (768, "spruce_boat", 0),
+    (768, "birch_boat", 0),
+    (768, "jungle_boat", 0),
+    (768, "acacia_boat", 0),
+    (768, "dark_oak_boat", 0),
+    (768, "mangrove_boat", 759),
+    (768, "bamboo_raft", 761),
+    (768, "cherry_boat", 762),
+    // 1.19 has the first boats with a chest.
+    (768, "spruce_chest_boat", 759),
+    (768, "birch_chest_boat", 759),
+    (768, "jungle_chest_boat", 759),
+    (768, "acacia_chest_boat", 759),
+    (768, "dark_oak_chest_boat", 759),
+    (768, "mangrove_chest_boat", 759),
+    (768, "bamboo_chest_raft", 761),
+    (768, "cherry_chest_boat", 762),
+]
+
+/// minecraft-data's `type` of the mobs.
+const MOBS: [str; 6] = ["ambient", "animal", "hostile", "mob", "passive", "water_creature"]
+
+/// The types in an `entities.json`, by ID.
+pub fn read_mobs(f: Found) -> List<Mob> ! Error {
+    let text = try read_text(f.file).context("reading {f.file}") ?? String()
+    let Json.Array(items) = try parse(text).context("parsing {f.file}") else {
+        fail "{f.file} isn't a list"
+    }
+    var out: List<Mob> = []
+    for item in items {
+        let Json.Int(id) = item.get(String("id")) ?? Json.Null else continue
+        let Json.Str(name) = item.get(String("name")) ?? Json.Null else continue
+        let Json.Str(english) = item.get(String("displayName")) ?? Json.Null else continue
+        let Json.Str(kind) = item.get(String("type")) ?? Json.Null else continue
+        if usize.wrap(id) != out.len() {
+            fail "{f.file} skips an ID before {id} ({name})"
+        }
+        let named = MOBS.position(|m| kind == m) != none or name.ends_with("_boat") or name.ends_with("_raft") or name == "mannequin"
+        out.push(Mob { name: name, english: english, named: named })
+    }
+    return out
+}
+
+/// The first protocol that shows type `id` of the newest version, called `name`, as itself: 0 if the
+/// oldest does. `steps` are all of them, oldest first.
+pub fn since(id: usize, name: String, steps: List<MobStep>) -> i32 {
+    var at = id
+    for back in 1usize..steps.len() + 1usize {
+        let s = steps[steps.len() - back].copy()
+        if at >= s.down.len() {
+            return s.hi
+        }
+        let shown = usize.wrap(s.down[at])
+        if shown >= s.up.len() or usize.wrap(s.up[shown]) != at {
+            for (hi, kept, until) in KEPT {
+                if hi == s.hi and name == kept {
+                    return until
+                }
+            }
+            return s.hi
+        }
+        at = shown
+    }
+    return 0
+}
+
+/// `engine/mappings/mobs.calx`.
+pub fn mobs_source(mobs: List<Mob>, steps: List<MobStep>, newest: i32) -> String {
+    var s = String(HEADER)
+    s.push_str("/// The entity types of the newest version, with the first protocol that shows each as itself. See\n")
+    s.push_str("/// docs/dev/MAPPINGS.md; `stand_ins` reads it.\n")
+    s.push_str("module mappings.mobs\n\n")
+    s.push_str("/// The protocol whose types these are.\npub const NEWEST: i32 = {newest}\n\n")
+    s.push_str("/// By ID: the type's name, its English name, and the first protocol that has it. An older client\n")
+    s.push_str("/// gets a stand-in. 0 if every client has it, or if it is neither a mob nor a boat.\n")
+    s.push_str("pub const MOBS: [(str, str, i32); {mobs.len()}] = [\n")
+    for (id, m) in mobs.enumerate() {
+        let first = if m.named { since(id, m.name, steps) } else { 0 }
+        s.push_str("    (\"{m.name}\", \"{m.english}\", {first}),\n")
+    }
+    s.push_str("]\n")
+    return s
+}
+
+@test
+fn a_type_is_itself_until_a_step_only_has_a_stand_in() {
+    // Protocol 1 has a horse, 2 adds a donkey in front of it, 3 a camel at the end.
+    let steps: List<MobStep> = [
+        MobStep { hi: 2, up: [1], down: [0, 0] },
+        MobStep { hi: 3, up: [0, 1], down: [0, 1, 1] },
+    ]
+    assert(since(2, String("camel"), steps) == 3)
+    assert(since(1, String("horse"), steps) == 0)
+    assert(since(0, String("donkey"), steps) == 2)
+}
+
+@test
+fn a_type_the_step_tells_by_a_number_is_kept() {
+    let steps: List<MobStep> = [MobStep { hi: 315, up: [1], down: [0, 0, 0] }]
+    assert(since(0, String("donkey"), steps) == 0 and since(2, String("husk"), steps) == 210)
+    assert(since(0, String("llama"), steps) == 315)
+}

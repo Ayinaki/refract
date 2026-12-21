@@ -11,6 +11,7 @@ Calx package `refract_datagen`. Reads each release protocol's `protocol.json` an
 | `docs/steps/diff/sLLL_HHH.json` | The same, for tools. |
 | `docs/steps/diff/README.md` | One line per step. |
 | `engine/mappings/mappings.bin`, `data.calx` | The registry ID mapping tables for every step, both directions, and the module that embeds them. [docs/dev/MAPPINGS.md](../../docs/dev/MAPPINGS.md). |
+| `engine/mappings/names.calx`, `mobs.calx` | The items a step only has a stand-in for, and from which version on a client has each mob, with their English names. |
 | `docs/steps/mappings/sLLL_HHH.md`, `README.md` | Per step, every rename, fallback, property mismatch and override the mapping tables use. |
 
 Never edit these files by hand. Change the generator or its input and run it again.
@@ -82,6 +83,7 @@ Today that is `custom_report_details` and `server_links` in serverbound configur
 | `maprules.calx` | Parses the mapping rules in `mappings/*.txt`. |
 | `mapbuild.calx` | Builds one mapping table: same name, rename, fallback search, nearest block state. |
 | `mapfmt.calx` | The binary format of `mappings.bin`. |
+| `itemnames.calx`, `mobnames.calx` | The names of items and mobs older clients only have stand-ins for. |
 | `mapgen.calx` | The mapping driver: loads every protocol, builds, overrides and checks every table, writes the reports. |
 | `refract_datagen.calx` | The command line. |
 
@@ -116,6 +118,8 @@ calx test regdata.calx
 calx test maprules.calx
 calx test mapbuild.calx
 calx test mapfmt.calx
+calx test itemnames.calx
+calx test mobnames.calx
 calx test mapgen.calx
 ```
 
