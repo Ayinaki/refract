@@ -54,8 +54,8 @@
 ///
 /// **Failures.** Nothing a client or a server sends makes the engine panic or loop: IDs are
 /// checked against the tables, a handler that fails drops its packet and is reported in
-/// `Output.problems`, and a chain of handlers that keep answering each other is cut off after
-/// `MAX_HOPS` hops.
+/// `Output.problems`, a chain of handlers that keep answering each other is cut off after
+/// `MAX_HOPS` hops, and a packet from the client that holds more than `CLIENT_WORK` is dropped.
 module pipeline
 
 import diag.{Diagnostics, Loss}
@@ -68,7 +68,7 @@ import stand_ins.{StandIns, stand_ins}
 import state.{Bound, Dir, Side, State, bound_name, client_side, state_name, states, table_index}
 import step.{Action, Hop, Names, Step, Unhandled, mistakes, resolve}
 import version.{CONFIGURATION_FROM, describe, index_in, path, step_name}
-import wire.{Position, Reader, WireError, Writer}
+import wire.{NO_LIMIT, Position, Reader, WireError, Writer}
 
 /// What a translator does about packets its chain doesn't handle.
 pub enum Mode {
@@ -83,6 +83,11 @@ pub enum Mode {
 /// The most step visits one call to `clientbound` or `serverbound` may cause, the packets its
 /// handlers send included.
 pub const MAX_HOPS: i32 = 4096
+
+/// The limit on the size of what a client can send: the work (`wire.Reader.work`) one packet may
+/// cost, over all steps. It is counted while the packet is read, and a packet over it is dropped.
+/// A book of 100 full pages or a shulker box of enchanted things from a 1.8.9 client is within it.
+pub const CLIENT_WORK: i64 = 5000000
 
 /// How deeply packets sent by handlers may cause further handlers to send packets.
 pub const MAX_DEPTH: i32 = 64
@@ -656,6 +661,8 @@ pub struct Translator {
     session: Session
     pool: List<List<u8>>
     hops_left: i32
+    // What is left of `CLIENT_WORK` for the packet on its way.
+    work_left: i64 = CLIENT_WORK
     pub stats: Stats
     /// What the connection lost, consumed or substituted, once `diagnose` has been called.
     pub diagnostics: Diagnostics?
@@ -829,6 +836,7 @@ impl Translator {
     pub fn translate_body(mut self, way: Bound, id: i32, body: own List<u8>, out: mut Output) {
         self.stats.translated += 1
         self.hops_left = MAX_HOPS
+        self.work_left = CLIENT_WORK
         if way == Bound.Serverbound and self.session.state(0usize, way) == State.Handshake {
             self.handshake(id, body, mut out)
         } else if way == Bound.Clientbound and self.keeps(id) {
@@ -1174,13 +1182,21 @@ impl Translator {
             self.recycle(body)
             return
         }
+        var work = NO_LIMIT
+        if way == Bound.Serverbound {
+            // Every step at least copies the packet.
+            work = (self.work_left - i64.wrap(body.len()) / 4).max(0)
+        }
         let dir = self.routes.value.dir
         // Node k is the step's client side, node k + 1 its server side.
         let lo_node = if client_side(dir) == Side.Lo { k } else { k + 1usize }
         let hi_node = if client_side(dir) == Side.Lo { k + 1usize } else { k }
         let call = Call { handler: hop.handler, lo: self.routes.value.steps[k].value.lo, hi: self.routes.value.steps[k].value.hi, dir: dir, bound: way, state: state, lo_serverbound: self.session.state(lo_node, Bound.Serverbound), lo_clientbound: self.session.state(lo_node, Bound.Clientbound), hi_serverbound: self.session.state(hi_node, Bound.Serverbound), hi_clientbound: self.session.state(hi_node, Bound.Clientbound), diagnose: self.diagnosing }
-        let io = self.session.run(k, Io { call: call, r: Reader.new(body), w: Writer.on(self.buffer()), effects: [], bytes: self.buffer(), fault: none })
+        let io = self.session.run(k, Io { call: call, r: Reader.within(body, work), w: Writer.on(self.buffer()), effects: [], bytes: self.buffer(), fault: none })
         self.stats.handlers += 1
+        if way == Bound.Serverbound {
+            self.work_left = io.r.work_left()
+        }
         let original = io.r.into_bytes()
         let written = io.w.into_bytes()
         var effects = io.effects

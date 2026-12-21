@@ -1,0 +1,149 @@
+/// The limit on the size of what a client can send (`pipeline.CLIENT_WORK`), through the whole
+/// chain: ordinary large items are within it, from every kind of client, and a packet over it is
+/// dropped without anything else changing.
+module client_limit_test
+
+import gen.packets.{packet_names}
+import nbt.tag.{form_of, write}
+import pipeline.{Mode, Output, Translator}
+import refract.{atlas}
+import state.{Bound, State}
+import std.nbt.{Tag}
+import wire.{Writer}
+
+const SERVER: i32 = 779
+
+/// Clients that send a stack's data as NBT: the oldest and the newest, the last versions before
+/// a change of the slot, and the most played of the rest.
+const CLIENTS: [i32; 9] = [47, 110, 316, 340, 404, 578, 754, 758, 765]
+
+const BOOK: i32 = 387
+const CHEST: i32 = 54
+
+fn playing(client: i32) -> Translator {
+    var catalog = atlas()
+    var t = match Translator.new(mut catalog, client, SERVER, Mode.Lenient) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(State.Play)
+    return t
+}
+
+fn id_of(protocol: i32, name: str) -> i32 {
+    let at = packet_names(protocol, State.Play, Bound.Serverbound).position(|n| n == name) else panic("{protocol} has no {name}")
+    return i32.wrap(at)
+}
+
+fn st(text: str) -> Tag {
+    return Tag.String(String(text))
+}
+
+fn compound(pairs: List<(str, Tag)>) -> Tag {
+    var m = LinkedMap<String, Tag>()
+    for (k, v) in pairs {
+        m.insert(String(k), v.copy())
+    }
+    return Tag.Compound(m)
+}
+
+fn list(part: Tag, n: i32) -> Tag {
+    var all = List<Tag>()
+    for _ in 0..n {
+        all.push(part.copy())
+    }
+    return Tag.List(all)
+}
+
+// 100 pages of 1,022 letters, the fullest book a player can write, as every client gets it from the
+// server.
+fn book() -> Tag {
+    let page = "\{\"text\":\"{String("words, ").repeat(146usize)}\"\}"
+    return compound([("pages", list(Tag.String(page), 100)), ("title", st("A book")), ("author", st("Ann"))])
+}
+
+// A box with a named sword with five enchantments and three lines of lore in each of its slots.
+fn box(client: i32) -> Tag {
+    let old = client < 393
+    let line = if client < 477 { st("a line of lore") } else { st("\{\"text\":\"a line of lore\",\"color\":\"gray\"\}") }
+    let name = if old { st("Sword") } else { st("\{\"text\":\"Sword\"\}") }
+    let ench = compound([("id", if old { Tag.Short(16) } else { st("minecraft:sharpness") }), ("lvl", Tag.Short(5))])
+    let data = compound([("display", compound([("Name", name), ("Lore", list(line, 3))])), (if old { "ench" } else { "Enchantments" }, list(ench, 5))])
+    let one = compound([("Slot", Tag.Byte(1)), ("id", st("minecraft:diamond_sword")), ("Count", Tag.Byte(1)), ("tag", data)])
+    return compound([("BlockEntityTag", compound([("Items", list(one, 27))]))])
+}
+
+fn banner() -> Tag {
+    let one = compound([("Pattern", st("bo")), ("Color", Tag.Int(1))])
+    return compound([("BlockEntityTag", compound([("Patterns", list(one, 16))]))])
+}
+
+fn stack(w: mut Writer, client: i32, item: i32, tag: Tag) {
+    if client < 404 {
+        w.i16(i16.wrap(item))
+    } else {
+        w.bool(true)
+        w.varint(item)
+    }
+    w.i8(1)
+    if client < 393 {
+        w.i16(0)
+    }
+    write(mut w, form_of(client), some(tag.copy()))
+}
+
+fn creative(client: i32, item: i32, tag: Tag) -> List<u8> {
+    var w = Writer.new()
+    w.i16(36)
+    stack(mut w, client, item, tag)
+    return w.into_bytes()
+}
+
+// A left click on slot 36 of the player's own window, holding the stack.
+fn click(client: i32, item: i32, tag: Tag) -> List<u8> {
+    var w = Writer.new()
+    w.u8(0)
+    if client >= 756 {
+        w.varint(1)
+    }
+    w.i16(36)
+    w.i8(0)
+    if client < 755 {
+        w.i16(1)
+    }
+    // The mode, which is 0: a byte in 1.8 and a VarInt since.
+    w.varint(0)
+    if client >= 755 {
+        w.varint(0)
+    }
+    stack(mut w, client, item, tag)
+    return w.into_bytes()
+}
+
+@test
+fn ordinary_large_items_are_within_the_limit() {
+    for client in CLIENTS {
+        var t = playing(client)
+        for (what, item, tag) in [("a book", BOOK, book()), ("a box", CHEST, box(client)), ("a banner", 1, banner())] {
+            var out = Output.new()
+            _ = t.serverbound(id_of(client, "set_creative_slot"), creative(client, item, tag), mut out)
+            assert(out.problems.is_empty() and out.to_server.len() == 1usize, "{client}, {what}, creative: {out.problems.len()} problems")
+            _ = t.serverbound(id_of(client, "window_click"), click(client, item, tag), mut out)
+            assert(out.problems.is_empty() and out.to_server.len() == 1usize, "{client}, {what}, click: {out.problems.len()} problems")
+        }
+    }
+}
+
+@test
+fn a_packet_over_the_limit_is_dropped_and_the_next_one_is_not() {
+    for client in CLIENTS {
+        var t = playing(client)
+        var out = Output.new()
+        let id = id_of(client, "set_creative_slot")
+        _ = t.serverbound(id, creative(client, 1, compound([("lines", list(st("line"), 60000))])), mut out)
+        assert(out.to_server.is_empty() and out.to_client.is_empty() and out.close == none, "{client}")
+        assert(out.problems.len() == 1usize and out.problems[0].message == "the packet holds more than can be translated", "{client}")
+        _ = t.serverbound(id, creative(client, 1, banner()), mut out)
+        assert(out.to_server.len() == 1usize and out.problems.is_empty(), "{client}")
+    }
+}

@@ -207,14 +207,15 @@ impl Items {
         var patch = Patch.new(true)
         for _ in 0usize..added {
             let kind = try r.varint()
-            let len = try r.count(MAX_LIST)
-            var inner = Reader.new(try r.bytes(len))
+            let len = try r.length(MAX_LIST)
+            var inner = try r.part(len)
             let c = try self.maps.canon(kind)
             var one = Writer.new()
             try self.component(c, mut inner, mut one, 0)
             if inner.left() != 0usize {
                 fail "component {kind} has {inner.left()} bytes after its value"
             }
+            r.join(inner)
             if let to = try self.maps.component(kind) {
                 patch.add(c, to, one)
             }

@@ -14,10 +14,14 @@ import nbt.tag.{Form, read, write}
 import std.json.{Json, parse}
 import std.nbt.{Tag}
 import steps.s765_766.store.{Store, index_of}
+import types.json_text.{parsing_work}
 import types.substitute.{checked, unmark}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_DEPTH: i32 = 16
+
+// The work for each copy of a tag (`data_work`). Measured.
+const COPY_WORK: i64 = 60
 
 // Data component types of 1.20.6 (registry report), as in `items`.
 const CUSTOM_DATA: i32 = 0
@@ -80,11 +84,34 @@ fn copy_stack(s: Store, r: mut Reader, w: mut Writer, depth: i32) ! Error {
     let item = try r.varint()
     let count = i32(try r.i8())
     let tag = (try read(mut r, Form.Nameless)) ?? Tag.End
+    try r.work(data_work(tag, 0))
     var m = LinkedMap<String, Tag>()
     if let Tag.Compound(c) = tag {
         m = c
     }
     try write_stack(s, mut w, item, count, m, depth)
+}
+
+// The work (`wire.Reader.work`) of taking a stack's data apart: its texts are parsed, and the
+// data of a stack inside another is copied once for each stack around it, of which there are
+// `around`.
+fn data_work(tag: Tag, around: i64) -> i64 {
+    var work = around * COPY_WORK
+    match tag {
+        Tag.String(text) => work += parsing_work(text),
+        Tag.List(items) => {
+            for item in items {
+                work += data_work(item, around)
+            }
+        },
+        Tag.Compound(fields) => {
+            for (key, value) in fields {
+                work += data_work(value, if key == "tag" { around + 1 } else { around })
+            }
+        },
+        _ => {},
+    }
+    return work
 }
 
 /// Writes a 1.20.4 stack (item, count, tag) as a 1.20.6 `Slot`.

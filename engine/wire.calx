@@ -166,14 +166,56 @@ fn is_ascii(data: List<u8>, from: usize, end: usize) -> bool {
 
 /// Takes values out of a packet's bytes, front to back. It owns the bytes, so that a buffer can
 /// be handed in with `new` and taken back with `into_bytes` without a copy.
+///
+/// It also keeps how much work the packet may still cost (`work`). What takes much longer to
+/// translate than its bytes take to read, such as NBT, is counted there while it is read, so a
+/// packet over the limit fails before the work is done and not after.
 pub struct Reader {
     data: List<u8>
     at: usize
+    spare: i64
 }
+
+// The work for an entry of a list, apart from its NBT. Measured.
+const ENTRY_WORK: i64 = 100
+
+/// The work of a reader nobody has given a limit.
+pub const NO_LIMIT: i64 = i64.MAX
 
 impl Reader {
     pub fn new(data: own List<u8>) -> Reader {
-        return Reader { data: data, at: 0usize }
+        return Reader { data: data, at: 0usize, spare: NO_LIMIT }
+    }
+
+    /// `new`, for a packet that may cost `work` more units.
+    pub fn within(data: own List<u8>, work: i64) -> Reader {
+        return Reader { data: data, at: 0usize, spare: work }
+    }
+
+    /// Counts `units` of work, each about a nanosecond of one step's time. Fails when the packet
+    /// has none left.
+    pub fn work(mut self, units: i64) ! WireError {
+        if units > self.spare {
+            self.spare = 0
+            fail bad("the packet holds more than can be translated")
+        }
+        self.spare -= units
+    }
+
+    /// How much work the packet may still cost.
+    pub fn work_left(self) -> i64 {
+        return self.spare
+    }
+
+    /// Reads the next `n` bytes with a reader of their own, which has the work left to this one.
+    /// Give it back with `join`.
+    pub fn part(mut self, n: usize) -> Reader ! WireError {
+        return Reader.within(try self.bytes(n), self.spare)
+    }
+
+    /// Takes over the work left to `part`.
+    pub fn join(mut self, part: Reader) {
+        self.spare = part.spare
     }
 
     /// How many bytes are still unread.
@@ -475,9 +517,21 @@ impl Reader {
         let from = self.at
         self.at += n
         match mutf8.decode(self.data, from, from + n) {
-            ok(s) => return s,
+            ok(s) => {
+                // Text beyond ASCII is decoded and encoded a character at a time.
+                let simple = is_ascii(self.data, from, from + n)
+                try self.work(if simple { i64.wrap(n) / 4 } else { i64.wrap(n) * 2 })
+                return s
+            },
             err(_) => fail bad("malformed Modified UTF-8 string"),
         }
+    }
+
+    /// Passes over a Java string.
+    pub fn skip_java_string(mut self) ! WireError {
+        let n = usize(try self.u16())
+        try self.skip(n)
+        try self.work(i64.wrap(n) * 3 / 4)
     }
 
     /// A UUID as two 64-bit numbers, most significant first.
@@ -649,8 +703,15 @@ impl Reader {
 
     /// A VarInt count of things that take at least one byte each: not negative, at most `max`
     /// and not more than the bytes that are left, so that a count can't make a reader allocate
-    /// more than the packet's own size.
+    /// more than the packet's own size. Each thing counts as work.
     pub fn count(mut self, max: usize) -> usize ! WireError {
+        let n = try self.length(max)
+        try self.work(i64.wrap(n) * ENTRY_WORK)
+        return n
+    }
+
+    /// `count`, for the length of what is then moved as a whole.
+    pub fn length(mut self, max: usize) -> usize ! WireError {
         let n = try self.varint()
         if n < 0 {
             fail bad("{n} elements is negative")
@@ -1413,4 +1474,21 @@ fn varints_are_passed_over_by_their_number() ! Error {
     assert(r.left() == 1usize)
     let err(e) = r.skip_varints(2usize) else panic("passed over more than there is")
     assert("{e}" == "not enough bytes: 1 VarInts wanted, 0 left" and r.left() == 1usize, "{e}")
+}
+
+@test
+fn work_is_limited_and_shared_with_a_part() ! Error {
+    var r = Reader.within(from_hex("02 0102 03"), 250)
+    // Two entries of a list.
+    assert((try r.count(9usize)) == 2usize and r.work_left() == 50)
+    var part = try r.part(2usize)
+    try part.work(30)
+    r.join(part)
+    assert(r.work_left() == 20 and (try r.u8()) == 3)
+    let err(e) = r.work(21) else panic("more work than there was")
+    assert("{e}" == "the packet holds more than can be translated" and r.work_left() == 0, "{e}")
+    // A length isn't a list.
+    var free = Reader.within(from_hex("02 0102"), 0)
+    assert((try free.length(9usize)) == 2usize)
+    assert(Reader.new([]).work_left() == NO_LIMIT)
 }
