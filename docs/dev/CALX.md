@@ -1,7 +1,7 @@
 # Calx field guide for Refract
 
 A reference to scan, not a tutorial. It assumes you know Rust, C or Java and the Minecraft
-protocol. Toolchain: `calx 0.1.0-nightly.202612171854` (do not `calx update`). Where the
+protocol. Examples originally tested with `calx 0.1.0-nightly.202612171854`. The plugin and CI now use `calx 0.1.0-nightly.202612201104` (do not `calx update`). Where the
 documentation (`$REF/calx-docs/calx-full.md`) and the compiler disagree, this guide follows the
 compiler and says so.
 
@@ -19,6 +19,10 @@ data · 11 testing · 12 unsafe · 13 attributes · 14 performance · 15 the com
 16 style · cheat sheet.
 
 ---
+
+The original examples mentioning the standalone proxy refer to the historical
+checkout at `e423d0c`. See [the current build instructions](../../plugin/README.md)
+for the native plugin.
 
 ## 1. Project layout, modules and commands
 
@@ -58,7 +62,7 @@ pub fn length_prefix(n: i32) -> List<u8> {
 
 ```toml
 [package]
-name = "refract_proxy"
+name = "refract_plugin"
 version = "0.1.0"
 
 [dependencies]
@@ -66,7 +70,7 @@ refract = { path = "../engine" }
 ```
 
 A package is a folder with a `calx.toml`. A dependency's modules are imported with the
-dependency's name in front: inside `engine/` a file says `import wire.{Reader}`, and `proxy/`
+dependency's name in front: inside `engine/` a file says `import wire.{Reader}`, and `plugin/`
 says `import refract.wire.{Reader}`; the engine's root module is `refract.refract`. The compiler
 looks for the `calx.toml` nearest the main file; path dependencies are read in place (an edit is
 in the next build). Git dependencies and `calx.lock` exist; Refract uses none.
@@ -100,12 +104,12 @@ with `grep -l '^@test'`. Package-wide, from the package folder; this passed here
 `engine` (67 files), `proxy` (16), `tools/datagen` (12) and `tools/xlate` (1):
 
 ```text
-cd proxy && for f in $(grep -rl '^@test' --include=*.calx . | sed 's|^\./||'); do calx test $f || echo FAIL $f; done
-calx check proxy/refract_proxy.calx          # the entry file pulls in the rest
-calx fmt --check engine proxy tools docs     # exit 1 and the file names when something is unformatted
+cd plugin && for f in $(grep -l '^@test' ./*.calx | sed 's|^\./||'); do calx test $f || echo FAIL $f; done
+calx check plugin/refract_plugin.calx          # the entry file pulls in the rest
+calx fmt --check engine tools docs plugin/*.calx     # exit 1 and the file names when something is unformatted
 ```
 
-CI does the same for every tracked `.calx` file under `engine/`, `proxy/` and `tools/`, from the repository
+CI does the same for every tracked `.calx` file under `engine/`, `plugin/` and `tools/`, from the repository
 root: `bash .github/scripts/calx-ci.sh check`, `fmt` or `test`; run it before you push.
 
 `calx test f.calx name` exits 1 if no test name contains `name`. `calx fmt` at the repository
@@ -1070,7 +1074,7 @@ fn copy_range(src: List<u8>, at: usize, n: usize) -> List<u8> {
   `--allow-unsafe-module` does not help a Calcite plugin: Calcite's source compiler forces
   `allow_unsafe_modules = ["calcite.abi"]`, and `--allow-unsafe` stamps `trusted_required`, which
   Calcite refuses unless the operator lists the plugin in `trusted-plugins`
-  (`docs/dev/CALCITE_LIMITS.md`). The proxy is not safe-only (`host.calx` reads the clock).
+  (`docs/dev/CALCITE_LIMITS.md`). The plugin build uses safe-only mode plus the generated SDK glue.
 
 ---
 
@@ -1294,7 +1298,7 @@ naming**: those are conventions (Calcite's, and this repository's).
 ## Cheat sheet
 
 ```text
-calx check f.calx            calx test f.calx [word]        calx fmt --check engine proxy tools docs
+calx check f.calx            calx test f.calx [word]        calx fmt --check engine tools docs plugin/*.calx
 calx build --release f.calx -o out     calx run f.calx -- args     calx expand f.calx
 Name files by a path with a folder in it (CI runs from the repository root). No @test => `calx test` exits 1.
 ```

@@ -31,17 +31,27 @@ if [ -z "$calcite" ]; then
   exit 1
 fi
 
-out="$root/build/plugin"
-stage="$out/refract"
-rm -rf "$stage" "$out/refract.calcite"
+out="${REFRACT_OUT:-$root/build/plugin}"
+# A fresh staging directory keeps bundles for previously built platforms out.
+mkdir -p "$out"
+out="$(cd "$out" && pwd)"
+tmp="$(mktemp -d "$out/pack.XXXXXX")"
+trap 'rm -rf "$tmp"' EXIT
+stage="$tmp/refract"
 mkdir -p "$stage/native"
 cp "$here/plugin.toml" "$stage/plugin.toml"
 # calx writes the library beside the entry file, with a header, an import library and debug
 # symbols on Windows; only the library goes into the bundle.
-(cd "$here" && calx build --plugin --release refract_plugin.calx)
+(cd "$here" && calx build --plugin --plugin-interrupt --release refract_plugin.calx)
 lib="$here/refract_plugin.$ext"
 if [ ! -f "$lib" ]; then lib="$here/librefract_plugin.$ext"; fi
 mv "$lib" "$stage/native/$os-$arch.$ext"
 rm -f "$here/refract_plugin.h" "$here/refract_plugin.lib" "$here/refract_plugin.pdb" "$here/refract_plugin.exp"
-(cd "$out" && "$calcite" --pack-plugin refract)
+(cd "$tmp" && "$calcite" --pack-plugin refract)
+mv "$tmp/refract.calcite" "$out/refract.calcite"
 echo "packed $out/refract.calcite"
+if command -v python3 >/dev/null && python3 --version >/dev/null 2>&1; then
+  python3 "$here/pack-install.py" "$out" "$os-$arch"
+elif command -v python >/dev/null && python --version >/dev/null 2>&1; then
+  python "$here/pack-install.py" "$out" "$os-$arch"
+fi

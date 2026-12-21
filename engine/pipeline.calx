@@ -354,6 +354,25 @@ impl Atlas {
         fail chain_error("there is no chain from {client} to {server}")
     }
 
+    /// Precompile half the steps of a long chain during a login callback. The
+    /// actual route and per-player instances are still made once, on demand.
+    /// A login without compression can skip the first half without affecting
+    /// correctness. load, node and hops share the same caches as routes_for.
+    pub fn prepare_login(mut self, client: i32, server: i32, second: bool) ! ChainError {
+        let chain = try self.chain(client, server)
+        let dir = if client <= server { Dir.Down } else { Dir.Up }
+        let end = chain.len() - 1usize
+        let start = if second { end / 2usize } else { 0usize }
+        let until = if second { end } else { end / 2usize }
+        for k in start..until {
+            let a = chain[k]
+            let b = chain[k + 1usize]
+            _ = try self.node(a)
+            let at = try self.load(a.min(b), a.max(b))
+            if self.loaded[at].step.translates(dir) { _ = self.hops(at, dir) }
+        }
+    }
+
     fn routes_for(mut self, client: i32, server: i32) -> Shared<Routes> ! ChainError {
         let key = pair_key(client, server)
         for (i, k) in self.route_keys.enumerate() {

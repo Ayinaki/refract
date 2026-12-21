@@ -1,7 +1,7 @@
 // Checks the packed plugin against a real Calcite server, with and without it installed:
 //
 // - the plugin loads and logs its line;
-// - by hand: a status request and a login start as 26.4 (778), 26.4.1 (779) and 26.3 (777);
+// - status and login checks plus compressed scripted joins for 26.2 (776) and 26.3 (777);
 // - with --bot: Calcite's own protocol bot (src/rig/session.calx, MIT), built from $REF/calcite
 //   with its protocol set to 778 and its `set_game_rule` written as 26.4 writes it, runs the
 //   `join` and `rule-quoted` scenarios. This is the closest thing to a 26.4 client the harness
@@ -15,6 +15,8 @@
 
 import fs from 'node:fs'
 import net from 'node:net'
+import { inflateSync } from 'node:zlib'
+import { loadVersion } from '../tests/harness/lib/versions.js'
 import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
@@ -101,6 +103,72 @@ async function login (protocol) {
   return got.length === 2 ? 'in' : 'cut off'
 }
 
+// Mineflayer lacks these releases. Drive a compressed login, configuration,
+// teleport and chunk acknowledgement with their own packet tables.
+async function joinSupplement (protocol) {
+  const schema = loadVersion(protocol).protocolJson
+  const names = (state, bound) => schema[state][bound].types.packet[1][0].type[1].mappings
+  let state = 'login'
+  let compressed = false
+  let joined = false
+  let positioned = false
+  let chunks = 0
+  const socket = net.connect(port, '127.0.0.1')
+  const timeout = setTimeout(() => socket.destroy(new Error('join timed out in ' + state)), 15000)
+  function send (name, body = Buffer.alloc(0)) {
+    const entry = Object.entries(names(state, 'toServer')).find(([, n]) => n === name)
+    if (!entry) throw new Error('no ' + name + ' in ' + state)
+    const payload = Buffer.concat([encodeVarInt(Number(entry[0])), body])
+    const frame = compressed ? Buffer.concat([Buffer.of(0), payload]) : payload
+    socket.write(Buffer.concat([encodeVarInt(frame.length), frame]))
+  }
+  try {
+    socket.write(handshake(protocol, 2))
+    send('login_start', Buffer.concat([string('Probe' + protocol), Buffer.alloc(16)]))
+    let buffer = Buffer.alloc(0)
+    for await (const data of socket) {
+      buffer = Buffer.concat([buffer, data])
+      for (;;) {
+        const size = readVarInt(buffer, 0)
+        if (!size || buffer.length < size.size + size.value) break
+        let frame = buffer.subarray(size.size, size.size + size.value)
+        buffer = buffer.subarray(size.size + size.value)
+        if (compressed) {
+          const length = readVarInt(frame, 0)
+          frame = frame.subarray(length.size)
+          if (length.value) frame = inflateSync(frame, { maxOutputLength: 8388608 })
+        }
+        const id = readVarInt(frame, 0)
+        const body = frame.subarray(id.size)
+        const name = names(state, 'toClient')['0x' + id.value.toString(16).padStart(2, '0')]
+        if (!name || name.includes('disconnect')) throw new Error(state + ' unexpected packet ' + id.value)
+        if (name === 'compress') compressed = true
+        if (name === 'success') { send('login_acknowledged'); state = 'configuration' }
+        if (name === 'select_known_packs') send('select_known_packs', Buffer.of(0))
+        if (name === 'finish_configuration') { send(name); state = 'play' }
+        if (name === 'keep_alive') send(name, body)
+        if (name === 'ping') send('pong', body)
+        if (name === 'login') joined = true
+        if (name === 'position') {
+          send('teleport_confirm', encodeVarInt(readVarInt(body, 0).value))
+          positioned = true
+        }
+        if (name === 'map_chunk') chunks++
+        if (name === 'chunk_batch_finished') {
+          const rate = Buffer.alloc(4)
+          rate.writeFloatBE(8)
+          send('chunk_batch_received', rate)
+          if (compressed && joined && positioned && chunks > 0) return chunks
+        }
+      }
+    }
+    throw new Error('disconnected in ' + state)
+  } finally {
+    clearTimeout(timeout)
+    socket.destroy()
+  }
+}
+
 /** Calcite's session bot, built once from $REF/calcite and patched to speak as 26.4. */
 function bot778 () {
   const exe = path.join(cacheRoot(), 'calcite-session-778', process.platform === 'win32' ? 'session.exe' : 'session')
@@ -142,15 +210,11 @@ function recordText (file) {
 
 async function withServer (plugin, run) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rf-'))
-  if (plugin) {
-    fs.mkdirSync(path.join(dir, 'plugins'))
-    fs.copyFileSync(bundle, path.join(dir, 'plugins', 'refract.calcite'))
-    fs.writeFileSync(path.join(dir, 'plugins', 'capabilities.toml'), '[plugins.refract]\ngrant = ["raw_packets"]\n')
-  }
   const lines = []
   const server = await startCalcite({
     port,
     dir,
+    plugin: plugin ? bundle : null,
     calciteProperties: plugin && flag('--trusted') ? { 'trusted-plugins': 'refract' } : {},
     onLine: (l) => lines.push(l)
   })
@@ -188,14 +252,24 @@ console.log('# Calcite with the plugin')
 await withServer(true, async (server, lines, dir) => {
   const log = lines.join('\n')
   check('the plugin loads', /Loaded plugin refract /.test(log))
-  check('the plugin logs its line', /\[refract\] Refract lets 26\.4 clients \(protocol 778\) join as 26\.4\.1 \(779\)/.test(log))
+  check('the plugin logs its line', /\[refract\] Refract native translator for protocol 779/.test(log))
   check('status as 778 is 26.4.1/778', await status(778) === '26.4.1/778')
   check('status as 779 is 26.4.1/779', await status(779) === '26.4.1/779')
-  check('status as 777 is "26.4 or 26.4.1"/779', await status(777) === '26.4 or 26.4.1/779')
+  check('status as 777 advertises the client protocol', await status(777) === '26.4.1/777')
   check('login as 778 gets in', await login(778) === 'in')
   check('login as 779 gets in', await login(779) === 'in')
-  const other = await login(777)
-  check('login as 777 is refused', other.includes(incompatible), other)
+  check('login as 777 gets in', await login(777) === 'in')
+  check('login as 776 gets in', await login(776) === 'in')
+  for (const protocol of [776, 777]) {
+    try {
+      const chunks = await joinSupplement(protocol)
+      check('protocol ' + protocol + ' reaches play and receives chunks', chunks > 0, String(chunks))
+    } catch (e) {
+      check('protocol ' + protocol + ' reaches play and receives chunks', false, e.message)
+    }
+  }
+  const other = await login(498)
+  check('a client below the implemented range is refused', other.includes('multiplayer.disconnect.outdated_client') || other.includes(incompatible), other)
   if (exe) {
     const join = await runBot(server, lines, dir, exe, 'join')
     check('the 26.4 bot joins, gets its chunks and chats', join.code === 0 && join.chunks > 0 && /Bot\[[^\]]*\] logged in/.test(join.log) && /<Bot> hello/.test(join.log), `exit ${join.code}, ${join.chunks} chunks`)
@@ -204,7 +278,7 @@ await withServer(true, async (server, lines, dir) => {
     check('its set_game_rule sets keep_inventory to true', set('keep_inventory', 'true'))
     check('then to false', set('keep_inventory', 'false'))
     check('and max_minecart_speed to 20', set('max_minecart_speed', '20'))
-    check('the plugin logged no problem', !/\[refract\] Refract: (?!a 26\.4 client is logging in)/.test(rules.log))
+    check('the plugin logged no problem', !/\[refract\] Translation error/.test(rules.log))
   }
 })
 

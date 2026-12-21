@@ -1,0 +1,4 @@
+# Refract needs access to raw frames on connections it translates.
+[plugins.refract]
+grant = ["raw_packets"]
+tick-budget-ms = 25

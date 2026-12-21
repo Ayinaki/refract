@@ -1,83 +1,52 @@
 # Roadmap
 
-Status words are defined in [AGENT_GUIDE.md](AGENT_GUIDE.md): verified end to end, schema-checked,
-unit-tested, written untested. Nothing is "supported" until it is verified end to end.
+## Current target
 
-## Waves
+One native plugin on current Calcite. See the [install guide](../../plugin/README.md).
+The host change for persistent per-connection values is [Calcite #1329](https://github.com/ellipog/calcite/pull/1329).
+The standalone proxy has been removed. Fix host API gaps upstream when possible.
 
-### Wave A: foundation
+## Remaining work
 
-| Task | Folder | Status |
-|---|---|---|
-| Engine core: wire, NBT, version, step contract, pipeline, session, `xlate` | `engine/`, `tools/xlate/` | unit-tested (#3). All 51 steps are stubs |
-| Packet tables and structural step diffs | `tools/datagen/`, `engine/gen/`, `docs/steps/diff/` | unit-tested (#1, #18). 485's data is a copy of 1.14.1's, `data/supplement/pc/1.14.2` |
-| Registry tables and mappings | `tools/datagen/`, `engine/mappings/` | unit-tested (#9, #18). Every step to 26.4.1. Sounds for part of the steps only; no menu or block entity types |
-| Version data for 26.2 to 26.4.1 | `data/supplement/pc/` | done (#13, #21). Checked against Mojang's reports and live captures. The 26.4 online-mode login flow has never been captured |
-| Node harness: validator, bots, backend control | `tests/harness/` | unit-tested (#5). Run on Windows only. 776 to 779's schema data is the supplement's |
-| Calcite upstream proposal and patches | `upstream/` | paused, partly written |
-| Calx field guide | `docs/dev/CALX.md` | done (#15). Every quoted example compiles or fails as shown (`docs/dev/calx-examples/check.sh`) |
-| Step notes, ten eras | `docs/steps/notes/` | 1.20.1 to 26.4.1 written (#14, #20, #23), untested; 1.18.2 to 1.20.1 in progress; the other six paused, partly written |
+1. Support authenticated legacy login with identity checks intact, then verify real accounts.
+2. Implement the 19 older adjacent steps from 1.8 through 1.14.4 to 1.15, starting with
+   the 1.14.4 boundary. Exercise each route against Calcite before advertising it.
+3. Add newer-client routes as protocols appear beyond the server. The existing reverse
+   steps alone do not constitute a general older-server implementation.
+4. Measure concurrent joins, per-player memory and frame timings. Cover gameplay outside
+   the existing bot scenarios, including old-client height and entity substitutions.
+5. Pin the merged host revision, build platform bundles and verify the public release.
 
-### Wave B: shared machinery
+## Direct plugin verification
 
-| Task | Folder | Status |
-|---|---|---|
-| Text components across eras | `engine/text/` | not started |
-| Item codecs across eras | `engine/types/` | started with `s774_775` (#24): 1.21.11 and 26.1 forms, unit-tested |
-| Chunk codecs across eras | `engine/types/` | started with `s774_775` (#24): 26.1 to 1.21.11 only |
-| Entity metadata and particle codecs across eras | `engine/types/` | started with `s774_775` (#24) |
-| Proxy: transport, login per era, encryption, forwarding | `proxy/` | unit-tested (#7, #18). A scripted 779 bot plays through it, through the engine. mineflayer clients of 1.21.4 to 26.1 play through it (End-to-end matrix). Logins for 47 to 763 written: real 1.14.4 to 1.20.1 clients get `success` and are in play while Calcite configures, offline and online, 1.19 and 1.19.2 also with a signed verify token; clients of 47 to 484 and 1.14.2 (485) get as far, with no step below 763 written yet (1.14.2 shown with the 1.14.1 client announcing 485). 776 and 777 log in, configure and play 10 s with scripted clients. Online mode runs against the harness's local session server, never against Mojang's |
-| Plugin: 778 and 779 | `plugin/` | in progress |
-| Continuous integration | `.github/` | done (#11). Calx checks and harness unit tests on Linux and Windows. Generators are not re-run against committed tables; no end-to-end run |
+The harness targets one Calcite 26.4.1 server protocol, 779. Its offline session covers
+login, spawn, chunks, movement, chat, blocks, inventory, entities, containers, weather,
+signs, tab list, damage, death, dimension travel, exploration, idle and clean disconnect.
+Run `node tests/harness/bin/refract-e2e.js --task direct` after building the plugin.
+The 26.2 and 26.3 probes check initial play and chunks separately. The 26.4 bot also
+tests game rules. Online checks use a local session service for 26.4 and 26.4.1.
 
-### Wave C: steps
+The Windows x64 run on Calcite `e62cab00` passed all 18 stages and a clean leave
+for each release protocol below. The idle stage was shortened to 400 ms for this run.
+These bot sessions cover the listed actions. Vanilla rendering and real accounts remain untested.
 
-One task per step, 51 in all. Down direction for every step, up direction from 777 on.
+| Protocol | Client | Protocol | Client | Protocol | Client |
+|---|---|---|---|---|---|
+| 573 | 1.15 | 757 | 1.18.1 | 767 | 1.21.1 |
+| 575 | 1.15.1 | 758 | 1.18.2 | 768 | 1.21.3 |
+| 578 | 1.15.2 | 759 | 1.19 | 769 | 1.21.4 |
+| 735 | 1.16 | 760 | 1.19.2 | 770 | 1.21.5 |
+| 736 | 1.16.1 | 761 | 1.19.3 | 771 | 1.21.6 |
+| 751 | 1.16.2 | 762 | 1.19.4 | 772 | 1.21.8 |
+| 753 | 1.16.3 | 763 | 1.20.1 | 773 | 1.21.10 |
+| 754 | 1.16.5 | 764 | 1.20.2 | 774 | 1.21.11 |
+| 755 | 1.17 | 765 | 1.20.4 | 775 | 26.1.2 |
+| 756 | 1.17.1 | 766 | 1.20.6 |  |  |
 
-### Wave D: end to end
+## Step evidence
 
-One task per client version family: join, chunks, movement, chat, blocks, inventory. Fix what
-breaks. Then review, performance work and the first release.
-
-## Work queue
-
-At most four tasks run at a time. When one finishes, its result is checked and the next task in
-this list starts. A task waits if what it depends on has not merged.
-
-Running now: nothing. New work waits for Calcite's answer to the question in
-`upstream/PROPOSAL.md`, part 1 (how a translator keeps state for a connection), which decides
-how the plugin moves to Calcite's plugin API 1.3. The first pull request to Calcite is open
-([ellipog/calcite#1296](https://github.com/ellipog/calcite/pull/1296)). The chain is whole from
-26.4.1 down to 1.15.2, and every client version from 1.15.2 up passes the end-to-end session.
-
-Next, in this order:
-
-1. Calcite plugin API changes, sent to the Calcite project as pull requests. The repository owner
-   has said such pull requests are fine. One dedicated task does this from the owner's fork and
-   follows Calcite's own contribution rules; every other task keeps writing its needs into
-   `docs/dev/requests/`. It starts from `docs/dev/requests/plugin-s778-779.md` (the protocol
-   number in the session keys, which keeps 26.4 clients out of online mode) and the hooks listed
-   in `docs/dev/CALCITE_LIMITS.md` that would let the plugin cover more than 26.4 and 26.4.1.
-2. The end-to-end run's last check is racy: under load the harness stops Calcite before it has
-   logged the bot leaving, and a client that passed all 18 stages is reported as failed with
-   "the backend's log doesn't show the bot leaving" (Calcite then logs `Server closed`). Seen
-   on 1.21.4, 1.21.3 and 1.20.1; each passes when run again. Make the harness wait for the line.
-   A bot also lost its connection twice while exploring with nothing in the proxy's log
-   (`docs/dev/requests/steps-s765_767.md`); find out whether that is load or the proxy.
-3. The steps from `s736_751` down to `s404_477` (1.13.2 to 1.16.2), newest first. Their notes are
-   merged.
-4. Step notes for 1.8 to 1.13.2, which were never written, then those steps. The harness already
-   shows open work in `s047_107` (16 of 69 recorded packets fail) and `s340_393` (9 of 80).
-5. The up direction of `s777_778`, and the open points the 26.x steps list under "Not handled
-   yet" in their notes (`docs/dev/requests/steps-s775_777.md`, `steps-s777_778.md`).
-6. Online mode against a real Mojang account. The harness has a local session server
-   (`login-probe --online`, `docs/dev/TESTING.md`), so the proxy's encryption and session check
-   run with real clients; Mojang's own answer is still untested.
-7. Supplement data the mappings still lack: menu types, block entity types, and the missing
-   sound and enchantment lists (`docs/dev/requests/engine-mappings.md`).
-   Closer fallbacks for new sounds (`docs/dev/requests/steps-s774_775.md`).
-
-## Steps
+Earlier rows record how individual steps were originally checked. References to the
+old proxy are historical. The current test path is the plugin.
 
 | Step | Versions | Down | Up |
 |---|---|---|---|
@@ -100,8 +69,8 @@ Next, in this order:
 | s485_490 | 1.14.2 to 1.14.3 | | |
 | s490_498 | 1.14.3 to 1.14.4 | | |
 | s498_573 | 1.14.4 to 1.15 | | |
-| s573_575 | 1.15 to 1.15.1 | | |
-| s575_578 | 1.15.1 to 1.15.2 | | |
+| s573_575 | 1.15 to 1.15.1 | passthrough, matching packet tables | passthrough |
+| s575_578 | 1.15.1 to 1.15.2 | passthrough, matching packet tables | passthrough |
 | s578_735 | 1.15.2 to 1.16 | verified end to end: mineflayer 1.15.2 passed all 18 `refract-e2e` stages against Calcite 26.4.1 through the whole chain (with the local harness patch `s754_755` needs). Schema-checked: a vanilla 1.16 capture translates with 49,665 of 49,665 play packets valid in 1.16 before and 49,674 of 49,674 in 1.15.2 after, every chunk, section, biome, stack and block state walked and paired by name with its source; a mineflayer 1.15.2 client through the proxy (patched locally to log into a 1.16 backend) on vanilla 1.16 passed the whole bot session and a trip to the Nether with a piglin, hoglin and strider. The codec's dimension types as 1.15.2's numbers (a type it lacks by its sky light and ceiling), a world change of the same number through another, spanning chunk longs and heightmaps, lightning as a weather entity, equipment one slot a packet, metadata indexes, new mobs as stand-ins, RGB text and hover contents, attribute keys, the UUID argument, smithing recipes and the smithing screen, custom statistics, menus, enchantments, biomes, block state, item, entity, particle and sound IDs; unit-tested packet by packet | written where the client sends something that changes: `use_entity` (sneaking, from `entity_action`), `abilities`, `update_jigsaw_block`, item IDs in stacks; unit-tested; the rest not written |
 | s735_736 | 1.16 to 1.16.1 | verified end to end: mineflayer 1.16 passed all 18 `refract-e2e` stages against Calcite 26.4.1 through the whole chain (with the local harness patch `s754_755` needs). Schema-checked: a passthrough, as the two server jars differ in no class but `DetectedVersion` (every class compared) and their data reports are equal; a vanilla 1.16.1 capture translates with 57,961 of 57,961 play packets valid in 1.16, byte for byte unchanged; a mineflayer 1.16 client through the proxy (patched locally to log into a 1.16 backend) on vanilla 1.16.1 passed the bot session without the console stages | unit-tested: a passthrough |
 | s736_751 | 1.16.1 to 1.16.2 | verified end to end: mineflayer 1.16.1 passed all 18 `refract-e2e` stages against Calcite 26.4.1 through the whole chain (with the local harness patch `s754_755` needs). Schema-checked: a vanilla 1.16.2 capture translates with 60,300 of 60,300 play packets valid in 1.16.1, every chunk, section, biome, stack and block state walked and paired by name with its source; a mineflayer 1.16.1 client through the proxy (patched locally to log into a 1.16 backend) on vanilla 1.16.2 passed the whole bot session and a trip to the Nether with piglins and a brute. The 1.16.2 codec, dimension and biomes as 1.16.1's, section updates as chunk ones, piglin metadata, the brute as a zombified piglin, block state, item, entity and sound IDs; unit-tested packet by packet | written where the client sends something that changes: the recipe book (`crafting_book_data` as `displayed_recipe` or four `recipe_book`), item IDs in stacks; unit-tested; the rest not written |
@@ -132,84 +101,3 @@ Next, in this order:
 | s776_777 | 26.2 to 26.3 | verified end to end in the chains of 1.21.4 to 26.1 clients (End-to-end matrix), after folding the client's move after a teleport accept into the accept; schema-checked: a 26.3 capture translates with all 47,722 play packets valid in 26.2 (down only) | not needed |
 | s777_778 | 26.3 to 26.4 | verified end to end in the chains of 1.21.4 to 26.1 clients (End-to-end matrix); schema-checked: a 26.4 capture translates with 42,625 of 42,625 play packets valid | not written |
 | s778_779 | 26.4 to 26.4.1 | verified end to end in the chains of 1.21.4 to 26.1 clients (End-to-end matrix); schema-checked (#26): play serverbound 336 of 336 valid; Calcite's own bot, patched to 778, joins Calcite 26.4.1 through the plugin | schema-checked (#26): play serverbound 341 of 341 valid |
-
-## End-to-end matrix
-
-Filled in by Wave D. One row per client version tested against Calcite 26.4.1 through the proxy.
-`npm run e2e:refract` in `tests/harness` runs every row (`docs/dev/TESTING.md`, "refract-e2e").
-
-The session, in order: offline login through the proxy (Velocity forwarding to Calcite, creative,
-flat world, peaceful); configuration with the core pack; spawn; the chunks around spawn loaded
-and the block under the bot known; a walk of 3 blocks east that the server keeps; a chat message
-that comes back; a grass block broken and a dirt block placed from a creative slot, each seen as
-a block update; a window click moving the dirt from the hotbar into the inventory and staying
-there; a cow, a sheep, an armor stand and a dropped stack of 3 diamonds summoned from Calcite's
-console, each seen as an entity of its type and the item as 3 diamond; a chest set from the
-console with 5 emeralds in it, opened as a 27-slot window showing them, and closed; rain and the
-time set from the console, both seen; an oak sign with two lines set from the console, its text
-read from its block entity data; the bot's own entry in the tab list, and a change to survival
-seen there and in the bot's game mode; 10 damage from the console, seen as lost health and a hurt;
-a kill from the console, the death seen, the respawn asked for and the bot back alive on loaded
-ground, then back in creative; a trip to the End and back with `calcite dimension`, each a
-respawn into the right dimension with the ground under the bot loaded (the obsidian platform,
-then spawn); a sprint of 40 blocks north into new chunks, with the
-server moving the view and the ground under the bot loaded at the end; 20 s idle with a
-keep-alive answered; leaving, which Calcite logs as `lost connection:
-Disconnected`. Throughout: no packet the bot fails to parse, no engine problem in the proxy's log,
-and every packet between the proxy and Calcite parsing as 26.4.1's, both ways (about 1,090
-serverbound and 1,750 to 2,400 clientbound per run, of 53 to 55 clientbound and 19 serverbound play
-packet types).
-
-| Client | Protocol | Chain | Status | Client library |
-|---|---|---|---|---|
-| 26.1 (26.1.2) | 775 | `s775_776` to `s778_779` | verified end to end: the whole session above | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
-| 1.21.11 | 774 | `s774_775` to `s778_779` | verified end to end: the whole session above | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
-| 1.21.10 | 773 | `s773_774` to `s778_779` | verified end to end: the whole session above, with no change to any step | mineflayer 4.39.1 as 1.21.10 (minecraft-data's 1.21.9 data, which 1.21.10 shares), minecraft-protocol 1.68.0 |
-| 1.21.8 | 772 | `s772_773` to `s778_779` | verified end to end: the whole session above, with no change to any step | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
-| 1.21.6 | 771 | `s771_772` to `s778_779` | verified end to end: the whole session above, with no change to any step | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
-| 1.21.5 | 770 | `s770_771` to `s778_779` | verified end to end: the whole session above, with no change to any step | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
-| 1.21.4 | 769 | `s769_770` to `s778_779` | verified end to end: the whole session above, after `s769_770` converted text components (the first run failed at the sign) | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
-| 1.21.3 | 768 | `s768_769` to `s778_779` | verified end to end: the whole session above | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
-| 1.21.1 | 767 | `s767_768` to `s778_779` | verified end to end: the whole session above | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
-| 1.20.6 | 766 | `s766_767` to `s778_779` | verified end to end: the whole session above | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
-| 1.20.4 | 765 | `s765_766` to `s778_779` | verified end to end: the whole session above, on the first run | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
-| 1.20.2 | 764 | `s764_765` to `s778_779` | verified end to end: the whole session above, on the first run through `s765_766` | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
-| 1.20.1 | 763 | `s763_764` to `s778_779` | verified end to end: the whole session above, on the first run through `s765_766`; the proxy logs it in and holds it in play while Calcite configures | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
-| 1.19.4 | 762 | `s762_763` to `s778_779` | verified end to end: the whole session above, on the first run through `s765_766`; logged in as 1.20.1 is | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
-| 1.19.3 | 761 | `s761_762` to `s778_779` | verified end to end: the whole session above, on the first run against Calcite | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
-| 1.19.2 | 760 | `s760_761` to `s778_779` | verified end to end: the whole session above, on the first run against Calcite; chat is unsigned both ways (`docs/steps/notes/s759_760.md`) | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
-| 1.19 | 759 | `s759_760` to `s778_779` | verified end to end: the whole session above, on the first run against Calcite; chat is unsigned both ways | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
-| 1.18.2 | 758 | `s758_759` to `s778_779` | verified end to end: the whole session above | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
-| 1.18.1 (and 1.18) | 757 | `s757_758` to `s778_779` | verified end to end: the whole session above; the harness names protocol 757 by 1.18.1 | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
-| 1.17.1 | 756 | `s756_757` to `s778_779` | verified end to end: the whole session above, on the first run against Calcite; the world keeps 1.18's height, Y -64 to 319 (`docs/steps/notes/s756_757.md`) | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
-| 1.17 | 755 | `s755_756` to `s778_779` | verified end to end: the whole session above, on the first run against Calcite; mineflayer doesn't list 1.17 as tested, minecraft-data has its data | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
-| 1.16.5 | 754 | `s754_755` to `s778_779` | verified end to end: the whole session above; the client sees the lowest 256 blocks of a dimension, Calcite's Y -64 to 191 shown as 0 to 255 (`docs/steps/notes/s754_755.md`) | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
-| 1.16.3 | 753 | `s753_754` to `s778_779` | verified end to end: the whole session above; the client sees the lowest 256 blocks of a dimension, Calcite's Y -64 to 191 shown as 0 to 255 (`docs/steps/notes/s754_755.md`) | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
-| 1.16.2 | 751 | `s751_753` to `s778_779` | verified end to end: the whole session above; the client sees the lowest 256 blocks of a dimension, Calcite's Y -64 to 191 shown as 0 to 255 (`docs/steps/notes/s754_755.md`) | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
-| 1.16.1 | 736 | `s736_751` to `s778_779` | verified end to end: the whole session above; the client sees the lowest 256 blocks of a dimension, Calcite's Y -64 to 191 shown as 0 to 255 (`docs/steps/notes/s754_755.md`) | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
-| 1.16 | 735 | `s735_736` to `s778_779` | verified end to end: the whole session above; the client sees the lowest 256 blocks of a dimension, Calcite's Y -64 to 191 shown as 0 to 255 (`docs/steps/notes/s754_755.md`) | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
-| 1.15.2 | 578 | `s578_735` to `s778_779` | verified end to end: the whole session above; the same 256 blocks as the 1.16 clients; piglins, hoglins and striders show as stand-ins (`docs/steps/notes/s578_735.md`) | mineflayer 4.39.1, minecraft-protocol 1.68.0 |
-
-The 1.21.5 to 1.21.10 rows passed on their first run, with the steps as merged, and again once the
-session took in the sign, tab list, damage, death and dimension stages. What their steps
-handle but the session never caused, so is not verified: the code of conduct (`s772_773` accepts
-it for the client; Calcite sends none), debug subscriptions, the two configuration packets
-minecraft-data lists as serverbound up to 1.21.5 (`custom_report_details`, `server_links`;
-Calcite sends neither), and item hashes in window clicks for items with converted components
-(the click moves plain dirt, whose hash can't differ, and the server re-sends nothing after it).
-Calcite logs `Mismatch in destroy block pos` once per run for every client, 1.21.11 and 26.1 too:
-mineflayer in creative sends a finished dig after the start that already broke the block.
-
-The 1.21.4 row failed its first run at the sign: 1.21.5 changed how text components are written
-(click and hover events, and text stored in NBT), which the first version of `s769_770` missed.
-With the conversion it passed every stage, and the six rows above passed again in the same run.
-Of the text carriers, the session causes chat and system messages with click and hover events,
-a sign, the tab list and death messages; the rest (titles, boss bars beyond the dragon's,
-scoreboards, books, named items, maps, server links) are unit-tested only.
-
-Not covered by the session, so not verified for any client: mobs that fight and combat with
-them, other container types (furnaces, crafting, villagers), the Nether, walking through a
-portal, signs being edited, books, boss bars beyond the End's dragon bar, scoreboards, the tab
-list's header, footer and display names, other players, online mode and everything a
-person sees but mineflayer doesn't check (rendering, sounds, particles). The session runs on
-Windows only; CI doesn't run it.

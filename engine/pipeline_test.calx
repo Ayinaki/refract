@@ -255,6 +255,20 @@ fn toy_atlas() -> Atlas {
     return Atlas.new([763, 764, 765], names, steps)
 }
 
+@test
+fn staged_login_builds_only_one_route_even_without_compression() {
+    for compressed in [true, false] {
+        var a = toy_atlas()
+        if compressed { a.prepare_login(763, 765, false)! }
+        a.prepare_login(763, 765, true)!
+        assert(a.pairs_built() == 0)
+        var t = translator(mut a, 763, 765)
+        var out = Output.new()
+        join(mut t, mut out)
+        assert(t.chain() == [763, 764, 765] and a.pairs_built() == 1)
+    }
+}
+
 fn translator(atlas: mut Atlas, client: i32, server: i32) -> Translator {
     match Translator.new(mut atlas, client, server, Mode.Strict) {
         ok(t) => return t,

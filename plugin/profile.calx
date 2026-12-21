@@ -1,0 +1,82 @@
+/// A player's profile: UUID, name and signed properties (the skin), as login carries it and the
+/// session server gives it.
+module profile
+
+import refract.wire.{Reader, Uuid, WireError, Writer}
+import std.hash.{md5}
+
+pub struct Property {
+    pub name: String
+    pub value: String
+    pub signature: String?
+}
+
+pub struct Profile {
+    pub id: Uuid
+    pub name: String
+    pub properties: List<Property>
+}
+
+/// The UUID vanilla gives a player it doesn't authenticate, `UUIDUtil.createOfflinePlayerUUID`:
+/// the MD5 of `OfflinePlayer:` and the name, as a version 3 UUID (Java's
+/// `UUID.nameUUIDFromBytes`).
+pub fn offline_id(name: String) -> Uuid {
+    var h = md5("OfflinePlayer:{name}".to_bytes())
+    h[6] = (h[6] & 0x0F) | 0x30
+    h[8] = (h[8] & 0x3F) | 0x80
+    var most: i64 = 0
+    var least: i64 = 0
+    for i in 0usize..8 {
+        most = (most << 8) | i64(h[i])
+        least = (least << 8) | i64(h[i + 8])
+    }
+    return Uuid { most: most, least: least }
+}
+
+impl Profile {
+    pub fn offline(name: String) -> Profile {
+        return Profile { id: offline_id(name), name: name.copy(), properties: [] }
+    }
+
+    /// The properties as the login's last packet and Velocity's forwarding write them: a count,
+    /// then each name, value and optional signature.
+    pub fn write_properties(self, w: mut Writer) {
+        w.varint(i32.wrap(self.properties.len()))
+        for p in self.properties {
+            w.string(p.name, 32767)
+            w.string(p.value, 32767)
+            if let s = p.signature {
+                w.bool(true)
+                w.string(s, 32767)
+            } else {
+                w.bool(false)
+            }
+        }
+    }
+
+    /// The profile as `success` (764 to 775) and `login_finished` (778 on) start: UUID, name,
+    /// properties.
+    pub fn write(self, w: mut Writer) {
+        w.uuid(self.id)
+        w.string(self.name, 16)
+        self.write_properties(mut w)
+    }
+
+    /// Reads what `write` writes.
+    pub fn read(r: mut Reader) -> Profile ! WireError {
+        let id = try r.uuid()
+        let name = try r.string(16)
+        let n = try r.count(16)
+        var properties = List<Property>()
+        for _ in 0usize..n {
+            let pname = try r.string(64)
+            let value = try r.string(32767)
+            var signature: String? = none
+            if try r.bool() {
+                signature = some(try r.string(1024))
+            }
+            properties.push(Property { name: pname, value: value, signature: signature })
+        }
+        return Profile { id: id, name: name, properties: properties }
+    }
+}

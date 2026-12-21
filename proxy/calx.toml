@@ -1,7 +1,0 @@
-[package]
-name = "refract_proxy"
-version = "0.1.0"
-description = "Refract's standalone proxy: lets clients of other versions join a Calcite server"
-
-[dependencies]
-refract = { path = "../engine" }

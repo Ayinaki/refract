@@ -10,7 +10,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { onCleanup, startProcess, waitForLine } from './proc.js'
 import { assertFree, waitForPort } from './ports.js'
-import { cacheRoot, refRoot } from './paths.js'
+import { cacheRoot, refRoot, repoRoot } from './paths.js'
 
 /** A flat world, four blocks deep, the same every time: bedrock, two dirt, grass; plains. */
 export const FLAT_LAYERS = '{"layers":[{"block":"minecraft:bedrock","height":1},{"block":"minecraft:dirt","height":2},{"block":"minecraft:grass_block","height":1}],"biome":"minecraft:plains"}'
@@ -102,6 +102,13 @@ export async function startCalcite (opts) {
     ...(secret ? { 'velocity-forwarding': true, 'velocity-secret': secret } : {}),
     ...opts.calciteProperties
   })
+
+  if (opts.plugin) {
+    const plugins = path.join(dir, 'plugins')
+    fs.mkdirSync(plugins, { recursive: true })
+    fs.copyFileSync(opts.plugin, path.join(plugins, 'refract.calcite'))
+    fs.copyFileSync(path.join(repoRoot(), 'plugin', 'capabilities.toml'), path.join(plugins, 'capabilities.toml'))
+  }
 
   // Vanilla's data, downloaded once and kept in the harness cache, so each throwaway server
   // doesn't fetch it again.

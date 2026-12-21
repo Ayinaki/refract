@@ -32,7 +32,7 @@ Calx is a new language. You have not seen it before, so do not guess its syntax.
   how tests are run and the traps earlier workers hit. Every sample in it is compiled; `sh
   docs/dev/calx-examples/check.sh` runs them. If you learn something that would have saved you time,
   add it there.
-- The toolchain is `calx 0.1.0-nightly.202612171854`. Do not run `calx update`.
+- The toolchain is `calx 0.1.0-nightly.202612201104`. Do not run `calx update`.
 
 ## Rules
 
@@ -88,7 +88,7 @@ Use these words exactly:
 
 | Word | Means |
 |---|---|
-| verified end to end | A real client of that version ran the scenario through the proxy against Calcite. |
+| verified end to end | A real client of that version ran the scenario directly against Calcite with Refract installed. |
 | schema-checked | `xlate` output parsed as the destination version's packet. |
 | unit-tested | `calx test` passes for it. |
 | written, untested | It compiles and nothing more. |

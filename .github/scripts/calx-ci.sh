@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The Calx checks CI runs, from the repository's root: calx-ci.sh check | fmt | test
 #
-# Every tracked .calx file under engine/, proxy/, tools/ and plugin/ is covered, so a new package is
+# Every tracked .calx file under engine/, tools/ and plugin/ is covered, so a new package is
 # picked up without a change here. plugin/ builds on Calcite's plugin SDK, which is not committed:
 # plugin/get-sdk.sh fetches it first, at the Calcite commit it pins. Each mode goes on after a failure and lists everything that failed,
 # so one run shows all the damage, and exits 1 if there was any.
@@ -17,9 +17,9 @@ cd "$(git rev-parse --show-toplevel)"
 export NO_COLOR=1
 
 mode="${1:?usage: calx-ci.sh check|fmt|test}"
-mapfile -t files < <(git ls-files engine proxy tools plugin | grep '\.calx$')
+mapfile -t files < <(git ls-files engine tools plugin | grep '\.calx$')
 if [ "${#files[@]}" -eq 0 ]; then
-  echo "::error::No .calx files found under engine, proxy, tools or plugin."
+  echo "::error::No .calx files found under engine, tools or plugin."
   exit 1
 fi
 if ! bash plugin/get-sdk.sh; then

@@ -1,31 +1,17 @@
-/// What the plugin does with each packet it intercepts, apart from the host calls so it can be
-/// tested on its own. Every function here takes a packet body as the host hands it over and says
-/// what to do with it.
-///
-/// A plugin call keeps nothing between calls: the host resets the plugin's heap after each one,
-/// and the net scope has no data store. So the plugin can't remember which connections are 26.4
-/// clients, and a packet is translated by its shape, where the two versions' forms differ.
+/// Login and status codecs for the connection translator.
 module translate
 
-import refract.gen.packets.{packet_names}
-import refract.pipeline.{Atlas, Mode, Output, Routed, Translator}
-import refract.state.{Bound, State}
-import refract.step.{Step}
-import refract.steps.s778_779.entry.{step}
-import refract.steps.s778_779.game_rules.{MAX_ENTRIES, MAX_VALUE, RULES}
-import refract.steps.s778_779.mod_list.{is_mod_list}
-import refract.wire.{MAX_STRING, Reader, WireError, Writer, to_hex}
+import refract.gen.versions.{protocols}
+import refract.version.{index_in}
+import refract.wire.{MAX_STRING, Reader, WireError, Writer}
+import profile.{Profile, offline_id}
 import std.json.{Json, parse}
 
-/// The client version the plugin lets in: 26.4.
-pub const OLD: i32 = 778
-
-/// The server's version: Calcite speaks 26.4.1.
 pub const NEW: i32 = 779
 
-const INTENT_STATUS: i32 = 1
-const INTENT_LOGIN: i32 = 2
-const INTENT_TRANSFER: i32 = 3
+pub fn translates(protocol: i32) -> bool {
+    return protocol >= 573 and protocol < NEW and index_in(protocols(), protocol) != none
+}
 
 /// The longest host name a handshake holds, as vanilla reads it.
 const MAX_HOST: i32 = 255
@@ -64,63 +50,9 @@ pub fn write_handshake(h: Handshake) -> List<u8> {
     return w.into_bytes()
 }
 
-/// What to do with a handshake.
-pub enum AtHandshake {
-    /// Leave it as it is: a 26.4.1 client, or one the plugin can't help.
-    Leave
-    /// A 26.4 client logging in or transferring: put this body, which names 779, in its place.
-    /// Calcite then lets it log in, where it would have refused it as another version.
-    LetIn(List<u8>)
-    /// A 26.4 client asking for the status: its status response is to name 778.
-    Status
-    /// A client of a version neither Calcite nor the plugin takes, asking for the status: its
-    /// status response is to name the versions that can join.
-    OtherStatus
-}
-
-pub fn at_handshake(body: List<u8>) -> AtHandshake {
-    let h = read_handshake(body) else return AtHandshake.Leave
-    if h.protocol != OLD {
-        if h.protocol != NEW and h.intention == INTENT_STATUS {
-            return AtHandshake.OtherStatus
-        }
-        return AtHandshake.Leave
-    }
-    if h.intention == INTENT_STATUS {
-        return AtHandshake.Status
-    }
-    if h.intention == INTENT_LOGIN or h.intention == INTENT_TRANSFER {
-        return AtHandshake.LetIn(write_handshake(Handshake { protocol: NEW, host: h.host, port: h.port, intention: h.intention }))
-    }
-    return AtHandshake.Leave
-}
-
-/// The name Calcite gives its version in the status, and the one the plugin shows clients that
-/// can't join instead: their server list shows it as the version to use.
-const NEW_NAME: str = "26.4.1"
-const BOTH_NAMES: str = "26.4 or 26.4.1"
-
-/// The status response `body` with `version.protocol` set to 778, so a 26.4 client lists the
-/// server as one it can join, or none if `body` isn't a status response with a version.
-pub fn status_for_old(body: List<u8>) -> List<u8>? {
+pub fn status_for(body: List<u8>, protocol: i32) -> List<u8>? {
     var s = read_status(body) else return none
-    s.version.insert(String("protocol"), Json.Int(i64(OLD)))
-    return some(s.write())
-}
-
-/// The status response `body` with `version.name` "26.4 or 26.4.1", for a client that can't join,
-/// or none if the name isn't Calcite's own "26.4.1": one another plugin or the operator set is
-/// kept.
-pub fn status_for_other(body: List<u8>) -> List<u8>? {
-    var s = read_status(body) else return none
-    var named_by_calcite = false
-    if let Json.Str(name) = s.version.find(String("name")) {
-        named_by_calcite = name == NEW_NAME
-    }
-    if not named_by_calcite {
-        return none
-    }
-    s.version.insert(String("name"), Json.Str(String(BOTH_NAMES)))
+    s.version.insert(String("protocol"), Json.Int(i64(protocol)))
     return some(s.write())
 }
 
@@ -166,325 +98,56 @@ fn read_status(body: List<u8>) -> Status? {
     return some(Status { root: root, version: fields })
 }
 
-/// What to do with a packet a client sent.
-pub enum Verdict {
-    /// Let it go on as it is.
-    Leave
-    /// Put this body in its place.
-    Replace(List<u8>)
-    /// Drop it.
-    Drop
-}
-
-/// A verdict, and what to tell the server log about it, if anything.
-pub struct Decision {
-    pub verdict: Verdict
-    pub note: String?
-}
-
-fn leave() -> Decision {
-    return Decision { verdict: Verdict.Leave, note: none }
-}
-
-/// Whether `body` reads as a 26.4.1 `set_game_rule`, as Calcite reads one: at most 256 entries,
-/// each a rule's ID in the built-in table and a value of at most 64 characters, and nothing
-/// after them.
-pub fn reads_as_new_game_rules(body: List<u8>) -> bool {
+/// Only the older hello layouts need conversion. Calcite resolves the profile
+/// and enforces its own access controls after receiving the converted hello.
+pub fn hello(protocol: i32, body: List<u8>) -> List<u8> ! WireError {
     var r = Reader.new(body.copy())
-    match new_game_rules(mut r) {
-        ok(fits) => return fits and r.left() == 0usize,
-        err(_) => return false,
+    let name = try r.string(16)
+    if (protocol == 759 or protocol == 760) and try r.bool() {
+        _ = try r.i64()
+        _ = try r.byte_array(512)
+        _ = try r.byte_array(4096)
     }
-}
-
-fn new_game_rules(r: mut Reader) -> bool ! WireError {
-    let n = try r.count(MAX_ENTRIES)
-    for _ in 0usize..n {
-        let id = try r.varint()
-        if id < 0 or usize.wrap(id) >= RULES.len() {
-            return false
-        }
-        _ = try r.string(MAX_VALUE)
-    }
-    return true
-}
-
-/// Serverbound play `set_game_rule`. One that already reads as 26.4.1's is a 26.4.1 client's
-/// and is left alone. Any other is taken as a 26.4 client's, which names each rule by its
-/// identifier, and goes through the s778_779 step, which names them by ID.
-///
-/// A 26.4 body can also read as a 26.4.1 one only if a value holds 23 or more characters of
-/// three UTF-8 bytes: the rule's identifier would have to pass for a value of at most 64
-/// characters whose length byte is the identifier's first letter (97 or more). No game rule
-/// value is like that.
-pub fn game_rule(body: List<u8>) -> Decision {
-    if reads_as_new_game_rules(body) {
-        return leave()
-    }
-    let out = translate(State.Play, "set_game_rule", body) else return leave()
-    if not out.problems.is_empty() {
-        return Decision { verdict: Verdict.Leave, note: some("set_game_rule from a 26.4 client didn't translate ({out.problems[0].message}); left for Calcite to refuse") }
-    }
-    if out.to_server.is_empty() {
-        return Decision { verdict: Verdict.Drop, note: some(String("dropped a 26.4 client's set_game_rule: 26.4.1 has none of its rules")) }
-    }
-    let first = out.body(out.to_server[0])
-    if out.to_server.len() > 1usize {
-        return Decision { verdict: Verdict.Replace(first), note: some("a 26.4 client's set_game_rule became {out.to_server.len()} packets; kept the first, since a plugin can't add packets a client sends") }
-    }
-    return Decision { verdict: Verdict.Replace(first), note: none }
-}
-
-/// Serverbound `custom_payload`, in configuration or play. A `minecraft:mod_list` payload that
-/// breaks 26.4.1's identifier caps, which 26.4 allowed, goes through the s778_779 step, which
-/// drops it: Calcite would otherwise close the connection over it. Every other payload is left.
-pub fn custom_payload(state: State, body: List<u8>) -> Decision {
-    var r = Reader.new(body.copy())
-    let channel = match r.string(MAX_STRING) {
-        ok(c) => c,
-        err(_) => return leave(),
-    }
-    if not is_mod_list(channel) {
-        return leave()
-    }
-    let out = translate(state, "custom_payload", body) else return leave()
-    if not out.problems.is_empty() {
-        return Decision { verdict: Verdict.Drop, note: some(out.problems[0].message.copy()) }
-    }
-    return leave()
-}
-
-fn only_this_step(lo: i32, hi: i32) -> Step? {
-    if lo == OLD and hi == NEW {
-        return some(step())
-    }
-    return none
-}
-
-/// The ID of the serverbound packet `name` in `state`, in `protocol`.
-pub fn serverbound_id(protocol: i32, state: State, name: str) -> i32? {
-    return id_in(packet_names(protocol, state, Bound.Serverbound), name)
-}
-
-/// The ID of the clientbound packet `name` in `state`, in `protocol`.
-pub fn clientbound_id(protocol: i32, state: State, name: str) -> i32? {
-    return id_in(packet_names(protocol, state, Bound.Clientbound), name)
-}
-
-fn id_in(names: List<String>, name: str) -> i32? {
-    for (i, n) in names.enumerate() {
-        if n == name {
-            return some(i32.wrap(i))
-        }
-    }
-    return none
-}
-
-/// Runs a 26.4 client's packet through the s778_779 step, or none if the step passed it on
-/// untouched. The translator is built for each call, since nothing outlives a call.
-fn translate(state: State, name: str, body: List<u8>) -> Output? {
-    let id = serverbound_id(OLD, state, name) else return none
-    var atlas = Atlas.new([OLD, NEW], packet_names, only_this_step)
-    var t = match Translator.new(mut atlas, OLD, NEW, Mode.Strict) {
-        ok(made) => made,
-        err(_) => return none,
-    }
-    t.set_state(state)
-    var out = Output.new()
-    match t.serverbound(id, body, mut out) {
-        Routed.Forward(_) => return none,
-        Routed.Translated => return some(out),
-    }
-}
-
-// Tests.
-
-fn handshake(protocol: i32, intention: i32) -> List<u8> {
-    return write_handshake(Handshake { protocol: protocol, host: String("localhost"), port: 25566u16, intention: intention })
-}
-
-fn status_body(json: str) -> List<u8> {
+    let uuid = if protocol >= 760 and try r.bool() { try r.uuid() } else { offline_id(name) }
+    if r.left() != 0 { fail WireError { message: String("trailing hello data") } }
     var w = Writer.new()
-    w.string(String(json), MAX_STRING)
+    w.string(name, 16)
+    w.uuid(uuid)
     return w.into_bytes()
 }
 
-fn text_of(body: List<u8>) -> String {
+pub fn success(protocol: i32, body: List<u8>) -> List<u8> ! WireError {
     var r = Reader.new(body.copy())
-    return r.string(MAX_STRING)!
-}
-
-fn rules_778(entries: List<(str, str)>) -> List<u8> {
+    let profile = try Profile.read(mut r)
+    let session = try r.uuid()
+    _ = try r.u8()
+    if r.left() != 0 { fail WireError { message: String("trailing login data") } }
     var w = Writer.new()
-    w.count(entries.len())
-    for (rule, value) in entries {
-        w.string(String(rule), MAX_STRING)
-        w.string(String(value), MAX_STRING)
-    }
-    return w.into_bytes()
-}
-
-fn payload(channel: str, data: List<u8>) -> List<u8> {
-    var w = Writer.new()
-    w.string(String(channel), MAX_STRING)
-    var out = w.into_bytes()
-    out.extend(data)
-    return out
-}
-
-fn mod_list(id: String) -> List<u8> {
-    var w = Writer.new()
-    w.varint(1)
-    w.string(id, MAX_STRING)
-    w.varint(0)
+    if protocol < 735 { w.string(profile.id.hyphenated(), 36) } else { w.uuid(profile.id) }
+    w.string(profile.name, 16)
+    if protocol >= 759 { profile.write_properties(mut w) }
+    if protocol == 766 or protocol == 767 { w.bool(false) }
+    if protocol >= 776 { w.uuid(session) }
     return w.into_bytes()
 }
 
 @test
-fn a_26_4_login_is_let_in_as_26_4_1() {
-    match at_handshake(handshake(OLD, INTENT_LOGIN)) {
-        AtHandshake.LetIn(body) => {
-            let h = read_handshake(body)!
-            assert(h.protocol == NEW and h.host == "localhost" and h.port == 25566u16 and h.intention == INTENT_LOGIN)
-        },
-        _ => panic("a 26.4 login wasn't let in"),
-    }
-    match at_handshake(handshake(OLD, INTENT_TRANSFER)) {
-        AtHandshake.LetIn(body) => assert(read_handshake(body)!.intention == INTENT_TRANSFER),
-        _ => panic("a 26.4 transfer wasn't let in"),
-    }
+fn claim_only_release_protocols_with_implemented_steps() {
+    assert(not translates(498) and not translates(600) and not translates(779))
+    assert(translates(573) and translates(575) and translates(578) and translates(764) and translates(778))
 }
 
 @test
-fn other_handshakes_are_left() {
-    match at_handshake(handshake(OLD, INTENT_STATUS)) {
-        AtHandshake.Status => {},
-        _ => panic("a 26.4 status request wasn't noticed"),
-    }
-    for protocol in [NEW, 777, 780] {
-        match at_handshake(handshake(protocol, INTENT_LOGIN)) {
-            AtHandshake.Leave => {},
-            _ => panic("protocol {protocol} was touched"),
-        }
-    }
-    var trailing = handshake(OLD, INTENT_LOGIN)
-    trailing.push(0u8)
-    match at_handshake(trailing) {
-        AtHandshake.Leave => {},
-        _ => panic("a handshake with a byte after it was touched"),
-    }
-    match at_handshake([0x8au8, 0x06u8]) {
-        AtHandshake.Leave => {},
-        _ => panic("a cut-off handshake was touched"),
-    }
-}
-
-@test
-fn the_status_names_778_and_keeps_the_rest() {
-    let body = status_body(#"{"version":{"name":"26.4.1","protocol":779},"players":{"max":20,"online":0},"description":{"text":"A Calcite server"}}"#)
-    let out = status_for_old(body)!
-    assert(text_of(out) == #"{"version":{"name":"26.4.1","protocol":778},"players":{"max":20,"online":0},"description":{"text":"A Calcite server"}}"#, text_of(out.copy()))
-    assert(status_for_old(status_body("not json")) == none)
-    assert(status_for_old(status_body(#"{"players":{"max":1}}"#)) == none)
-    assert(status_for_old([0x05u8]) == none)
-}
-
-@test
-fn other_versions_are_told_which_can_join() {
-    match at_handshake(handshake(777, INTENT_STATUS)) {
-        AtHandshake.OtherStatus => {},
-        _ => panic("a 26.3 status request wasn't noticed"),
-    }
-    match at_handshake(handshake(NEW, INTENT_STATUS)) {
-        AtHandshake.Leave => {},
-        _ => panic("a 26.4.1 status request was touched"),
-    }
-    let out = status_for_other(status_body(#"{"version":{"name":"26.4.1","protocol":779},"players":{"max":20,"online":0}}"#))!
-    assert(text_of(out) == #"{"version":{"name":"26.4 or 26.4.1","protocol":779},"players":{"max":20,"online":0}}"#, text_of(out.copy()))
-    assert(status_for_other(status_body(#"{"version":{"name":"My server","protocol":779}}"#)) == none)
-}
-
-@test
-fn a_26_4_set_game_rule_becomes_26_4_1s() {
-    let d = game_rule(rules_778([("minecraft:pvp", "true"), ("keep_inventory", "false")]))
-    match d.verdict {
-        // Calcite's own test reads [38, 4, "true"] as `minecraft:pvp` = "true".
-        Verdict.Replace(body) => {
-            assert(to_hex(body) == "02260474727565120566616c7365", to_hex(body.copy()))
-            assert(reads_as_new_game_rules(body))
-        },
-        _ => panic("it wasn't translated"),
-    }
-    assert(d.note == none)
-}
-
-@test
-fn a_26_4_1_set_game_rule_is_left() {
+fn old_login_uses_the_resolved_name_and_id() {
+    let profile = Profile.offline(String("Player"))
     var w = Writer.new()
-    w.count(2usize)
-    w.varint(38)
-    w.string(String("true"), MAX_VALUE)
-    w.varint(18)
-    w.string(String("false"), MAX_VALUE)
-    let body = w.into_bytes()
-    assert(reads_as_new_game_rules(body))
-    match game_rule(body).verdict {
-        Verdict.Leave => {},
-        _ => panic("a 26.4.1 body was touched"),
-    }
-}
-
-@test
-fn a_set_game_rule_with_nothing_26_4_1_has_is_dropped_and_a_broken_one_left() {
-    let d = game_rule(rules_778([("other:rule", "1")]))
-    match d.verdict {
-        Verdict.Drop => assert(d.note != none),
-        _ => panic("it wasn't dropped"),
-    }
-    let broken = game_rule([0x01u8, 0x0du8, 0x61u8])
-    match broken.verdict {
-        Verdict.Leave => assert(broken.note != none),
-        _ => panic("a broken body was touched"),
-    }
-}
-
-@test
-fn a_mod_list_over_the_caps_is_dropped_and_the_rest_left() {
-    var long = String()
-    for _ in 0..257 {
-        long.push_str("a")
-    }
-    for state in [State.Configuration, State.Play] {
-        let d = custom_payload(state, payload("minecraft:mod_list", mod_list(long.copy())))
-        match d.verdict {
-            Verdict.Drop => assert(d.note != none),
-            _ => panic("an overlong mod list wasn't dropped"),
-        }
-        match custom_payload(state, payload("minecraft:mod_list", mod_list(String("refract")))).verdict {
-            Verdict.Leave => {},
-            _ => panic("a mod list that fits was touched"),
-        }
-        match custom_payload(state, payload("minecraft:brand", [7u8, 0x76u8, 0x61u8, 0x6eu8, 0x69u8, 0x6cu8, 0x6cu8, 0x61u8])).verdict {
-            Verdict.Leave => {},
-            _ => panic("a brand payload was touched"),
-        }
-    }
-}
-
-/// The plugin replaces packets only in place, so it relies on 26.4 and 26.4.1 numbering every
-/// packet alike, both ways, in configuration and play, and on status and handshake staying put.
-@test
-fn both_versions_number_their_packets_alike() {
-    for state in [State.Handshake, State.Status, State.Login, State.Configuration, State.Play] {
-        for bound in [Bound.Serverbound, Bound.Clientbound] {
-            let old = packet_names(OLD, state, bound)
-            let new = packet_names(NEW, state, bound)
-            assert(old.len() == new.len(), "{state} {bound}: {old.len()} and {new.len()} packets")
-            for i in 0usize..old.len() {
-                assert(old[i] == new[i], "{state} {bound} {i}: {old[i]} and {new[i]}")
-            }
-        }
-    }
-    assert(serverbound_id(NEW, State.Play, "set_game_rule") != none)
-    assert(clientbound_id(NEW, State.Status, "server_info") != none)
+    profile.write(mut w)
+    w.uuid(profile.id)
+    w.u8(2)
+    let raw = w.into_bytes()
+    var r = Reader.new(success(578, raw)!)
+    assert(r.string(36)! == profile.id.hyphenated())
+    assert(r.string(16)! == profile.name and r.left() == 0)
+    assert(success(766, raw)!.len() == success(768, raw)!.len() + 1)
+    assert(success(777, raw)!.len() == raw.len() - 1)
 }

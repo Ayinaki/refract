@@ -1,5 +1,16 @@
 # Calcite's plugin API and what Refract needs from it
 
+## Current integration
+
+The login fix [#1296](https://github.com/ellipog/calcite/pull/1296) merged.
+[PR #1329](https://github.com/ellipog/calcite/pull/1329) implements the connection
+heap selected for the native translator. Refract now uses it. See the
+[install guide](../plugin/README.md) and [current limits](../docs/dev/CALCITE_LIMITS.md).
+
+## Historical findings on API 1.3
+
+The text below records the original investigation before the migration.
+
 What Refract's plugin (`plugin/`) cannot do because of Calcite's plugin API, what would fix
 each thing, and what has been sent to Calcite. Checked against Calcite `main` at `05aaf2bd`
 (#1289, 2026-12-20).

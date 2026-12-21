@@ -1,19 +1,23 @@
-/// The step between protocol 573 (1.15) and protocol 575 (1.15.1).
-///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// Packet IDs, fields and shared types agree in docs/steps/diff/s573_575.md.
+/// The engine rewrites the handshake protocol before routing packets.
 module steps.s573_575.entry
 
-import step.{Step}
+import gen.packets.{packet_names}
+import session.{Nothing, nothing}
+import state.{Bound, states}
+import step.{Step, Table, expect_complete}
 
 pub fn step() -> Step {
-    return Step.stub(573, 575)
+    let table = Table<Nothing>.both_ways(573, 575)
+    return table.build(nothing)
 }
 
 @test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 573 and made.hi == 575)
+fn every_packet_keeps_its_id() ! Error {
+    try expect_complete(step(), packet_names)
+    for state in states() {
+        for bound in [Bound.Serverbound, Bound.Clientbound] {
+            assert(packet_names(573, state, bound) == packet_names(575, state, bound))
+        }
+    }
 }

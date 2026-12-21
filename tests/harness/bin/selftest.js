@@ -20,9 +20,8 @@ const USAGE = `usage: node bin/selftest.js (--task <name> | --slot <n>) [--only 
 Runs, in order: recorded fixtures validate; synthesized fixtures are reproducible; Calcite starts
 with Velocity forwarding, holds a direct 26.4.1 client at
 the forwarding query and is cleaned up; the bot passes its
-scenario against flying-squid (--squid-version, default 1.18.2); e2e passes through the
-passthrough proxy to flying-squid; e2e reports a failure (client 26.1 through the passthrough
-proxy to Calcite) and still tears down. Steps that need $REF are skipped without it.
+scenario against flying-squid (--squid-version, default 1.18.2). A 26.1 client trying
+unmodified Calcite must fail. Steps that need $REF are skipped without it.
 Exit status 0 only if no step failed.`
 
 const SQUID_VERSION = '1.18.2'
@@ -119,17 +118,12 @@ run(async () => {
     }
   })
 
-  await step('e2e-passthrough', async () => {
-    const r = await runE2E({ client: squidVersion, proxy: path.join(harnessRoot(), 'bin', 'passthrough-proxy.js'), task, backend: 'squid', backendVersion: squidVersion, stayMs: 3000, log })
-    return { ok: r.ok, error: r.error, logDir: r.logDir, stages: r.bot?.stages.map(s => `${s.name}:${s.ok ? 'pass' : s.error}`) }
-  })
-
   await step('e2e-reports-failure', async () => {
     const exe = defaultCalcite()
     if (!exe || !fs.existsSync(exe)) return { ok: true, skipped: 'no Calcite: set REF or REFRACT_CALCITE' }
-    const r = await runE2E({ client: '26.1', proxy: path.join(harnessRoot(), 'bin', 'passthrough-proxy.js'), task, backend: 'calcite', stageTimeoutMs: 10000, log })
+    const r = await runE2E({ client: '26.1', task, stageTimeoutMs: 10000, log })
     const failedStage = r.bot?.stages.find(s => !s.ok)
-    return { ok: r.ok === false, expected: 'a 26.1 client through a passthrough proxy cannot join Calcite 26.4.1', failedAt: failedStage?.name ?? null, why: failedStage?.error ?? r.error }
+    return { ok: r.ok === false, expected: 'a 26.1 client without Refract cannot join Calcite 26.4.1', failedAt: failedStage?.name ?? null, why: failedStage?.error ?? r.error }
   })
 
   const failed = results.filter(r => !r.ok)

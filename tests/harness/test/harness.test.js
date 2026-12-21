@@ -13,7 +13,7 @@ import { parseSessionRecord, convertRecord } from '../lib/capture.js'
 import { buildFixture } from '../lib/fixtures.js'
 import { fixturesRoot } from '../lib/paths.js'
 import { startTap } from '../lib/tap.js'
-import { proxyProblems, leftCleanly, proxyConfig, consoleLiftFor } from '../lib/e2e.js'
+import { leftCleanly, consoleLiftFor } from '../lib/e2e.js'
 import { startSessionServer, profileFor } from '../lib/session-server.js'
 
 test('VarInt round trip and limits', () => {
@@ -194,13 +194,7 @@ test('the tap follows a 26.4.1 login into compressed configuration and names pac
   assert.deepEqual(r.failures.map(f => [f.bound, f.state, f.name]), [['serverbound', 'configuration', 'keep_alive']])
 })
 
-test('e2e reads engine problems from the proxy log and a clean leave from the backend log', () => {
-  const proxyLog = [
-    '[refract] 127.0.0.1 (protocol 775): joined',
-    '[refract] 127.0.0.1 (protocol 775): s776_777: post_effects (10) in 777: no step handles this packet',
-    '[refract] 127.0.0.1 (protocol 775): left'
-  ].join('\n')
-  assert.deepEqual(proxyProblems(proxyLog), [proxyLog.split('\n')[1]])
+test('e2e recognizes only a clean leave from the backend log', () => {
   assert.equal(leftCleanly('[10:10:34] [Server thread/INFO]: RefractBot lost connection: Disconnected\n', 'RefractBot'), true)
   assert.equal(leftCleanly('[10:05:36] [Server thread/INFO]: RefractBot lost connection: Invalid move player packet received\n', 'RefractBot'), false)
 })
@@ -219,14 +213,6 @@ test('the local session server answers hasJoined as Mojang\'s does', async () =>
   } finally {
     await s.close()
   }
-})
-
-test('the proxy config takes online mode and a session server', () => {
-  const offline = proxyConfig({ listenPort: 1, backendPort: 2, backendProtocol: 779, secret: 'x' })
-  assert.match(offline, /online-mode = false/)
-  assert.doesNotMatch(offline, /session-server/)
-  const online = proxyConfig({ listenPort: 1, backendPort: 2, backendProtocol: 779, secret: 'x', onlineMode: true, sessionServer: 'http://127.0.0.1:9/h' })
-  assert.match(online, /online-mode = true\nsession-server = "http:\/\/127.0.0.1:9\/h"/)
 })
 
 test('e2e takes 64 off the console Ys for a 1.16.5 or older client on Calcite, and nothing otherwise', () => {

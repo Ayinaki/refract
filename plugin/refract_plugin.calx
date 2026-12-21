@@ -1,144 +1,173 @@
-/// Refract as a Calcite plugin: lets 26.4 clients (protocol 778) join a Calcite server, which
-/// speaks 26.4.1 (779), with no proxy in between.
-///
-/// It intercepts four kinds of packet with the `raw_packets` capability:
-///
-/// - The handshake. A 26.4 client logging in is let in as 26.4.1; one asking for the status has
-///   its status response turned on for this plugin, for its connection alone.
-/// - Status's `status_response` (`server_info` in minecraft-data), sent to those clients alone,
-///   which is made to name 778 so the client's server list shows the server as one it can join.
-///   A second interception of it, for clients of other versions, names the two versions that
-///   can join, "26.4 or 26.4.1", where the list shows why it can't. Calcite's own login refusal
-///   for them can't be changed: no plugin call reaches login.
-/// - Play's `set_game_rule`, which 26.4 and 26.4.1 write differently, through the s778_779 step.
-/// - `custom_payload` in configuration and play, where the step drops a `minecraft:mod_list`
-///   that breaks 26.4.1's identifier caps.
-///
-/// Nothing else differs between 26.4 and 26.4.1 on the wire: both number every packet alike, and
-/// every other packet reads the same (`docs/steps/diff/s778_779.md`). Only the down direction
-/// exists here, a 26.4 client on a 26.4.1 server, since Calcite is the server.
-///
-/// The host resets the plugin's heap after every call, so what the load registers is kept in
-/// registration slots, and the packet logic in `translate` works from each packet alone.
-import calcite.{AbiError, CALL_KIND_PACKET, DIRECTION_CLIENTBOUND, DIRECTION_SERVERBOUND, GlobalCtx, LOG_LEVEL_INFO, LOG_LEVEL_WARN, NetCtx, PRIORITY_EARLY, PRIORITY_LATE, PROTOCOL_STATE_CONFIGURATION, PROTOCOL_STATE_HANDSHAKE, PROTOCOL_STATE_PLAY, PROTOCOL_STATE_STATUS, STATUS_BAD_ARGUMENT, STATUS_NOT_FOUND, STATUS_OK, Subscription}
-import refract.state.{State}
-import std.registration
-import translate.{AtHandshake, Decision, NEW, OLD, Verdict, at_handshake, clientbound_id, custom_payload, game_rule, serverbound_id, status_for_old, status_for_other}
+/// Calcite owns the socket, transport, authentication and admission checks.
+/// Refract claims only known non-native protocols, with one engine per connection.
+import calcite.{AbiError, CALL_KIND_FRAME, CALL_KIND_PACKET, Connection, DIRECTION_CLIENTBOUND, DIRECTION_SERVERBOUND, FRAME_DIRECTION_CLOSED, GlobalCtx, LOG_LEVEL_INFO, LOG_LEVEL_WARN, NetCtx, PRIORITY_EARLY, PROTOCOL_STATE_HANDSHAKE, PROTOCOL_STATE_LOGIN, PROTOCOL_STATE_STATUS, STATUS_BAD_ARGUMENT, STATUS_OK, TRANSLATE_FLAG_CONNECTION_HEAP}
+import calcite.abi.{ConnectionFrames, connection_frame}
+import calcite.kit.{to_bytes}
+import refract.pipeline.{Atlas, Mode, Output, Routed, Translator}
+import refract.refract.{atlas}
+import refract.state.{Bound, State}
+import refract.version.{CONFIGURATION_FROM}
+import refract.wire.{Reader}
+import std.nbt.{Tag}
+import translate.{Handshake, NEW, hello, read_handshake, status_for, success, translates, write_handshake}
 
-/// The registration slots, one for each interception.
-const HANDSHAKE: u32 = 0
-const STATUS: u32 = 1
-const GAME_RULE: u32 = 2
-const PAYLOAD_CONFIGURATION: u32 = 3
-const PAYLOAD_PLAY: u32 = 4
-const STATUS_OTHER: u32 = 5
-
-/// The connection a net call is for.
-const CURRENT: u64 = 0x0900000000000000
+const CURRENT: Connection = Connection { raw: 0x0900000000000000 }
 
 @export_c("calcite_v1_on_load")
 fn load(ctx: u64) -> i32 {
     let g = GlobalCtx { token: ctx }
-    match subscribe(g) {
-        ok => return STATUS_OK,
-        err(e) => {
-            if let err(_) = g.log(LOG_LEVEL_WARN, "Refract couldn't intercept its packets: {e.name()}") {}
-            return e.code
-        },
-    }
-}
-
-fn subscribe(g: GlobalCtx) ! AbiError {
-    try keep(HANDSHAKE, try g.packet_intercept(PROTOCOL_STATE_HANDSHAKE, DIRECTION_SERVERBOUND, 0u32, PRIORITY_EARLY))
-    // Late, so it sees the status as other plugins left it. It starts on for every connection;
-    // a 26.4 client's handshake turns it on for that connection alone.
-    let response = try g.packet_intercept(PROTOCOL_STATE_STATUS, DIRECTION_CLIENTBOUND, try id(clientbound_id(NEW, State.Status, "server_info")), PRIORITY_LATE)
-    try g.packet_intercept_for(response, 0u64, false)
-    try keep(STATUS, response)
-    let other = try g.packet_intercept(PROTOCOL_STATE_STATUS, DIRECTION_CLIENTBOUND, try id(clientbound_id(NEW, State.Status, "server_info")), PRIORITY_LATE)
-    try g.packet_intercept_for(other, 0u64, false)
-    try keep(STATUS_OTHER, other)
-    // Early, so other plugins see what Calcite will read.
-    try keep(GAME_RULE, try g.packet_intercept(PROTOCOL_STATE_PLAY, DIRECTION_SERVERBOUND, try id(serverbound_id(NEW, State.Play, "set_game_rule")), PRIORITY_EARLY))
-    try keep(PAYLOAD_CONFIGURATION, try g.packet_intercept(PROTOCOL_STATE_CONFIGURATION, DIRECTION_SERVERBOUND, try id(serverbound_id(NEW, State.Configuration, "custom_payload")), PRIORITY_EARLY))
-    try keep(PAYLOAD_PLAY, try g.packet_intercept(PROTOCOL_STATE_PLAY, DIRECTION_SERVERBOUND, try id(serverbound_id(NEW, State.Play, "custom_payload")), PRIORITY_EARLY))
-    try g.log(LOG_LEVEL_INFO, "Refract lets 26.4 clients (protocol {OLD}) join as 26.4.1 ({NEW})")
-}
-
-fn id(found: i32?) -> u32 ! AbiError {
-    let n = found else fail AbiError { code: STATUS_NOT_FOUND }
-    return u32.wrap(n)
-}
-
-fn keep(slot: u32, sub: Subscription) ! AbiError {
-    if not registration.set(slot, i64.wrap(sub.raw)) {
-        fail AbiError { code: STATUS_BAD_ARGUMENT }
-    }
-}
-
-fn is(slot: u32, target: u64) -> bool {
-    return registration.get(slot) == some(i64.wrap(target))
+    if let err(e) = g.packet_intercept(PROTOCOL_STATE_HANDSHAKE, DIRECTION_SERVERBOUND, 0, PRIORITY_EARLY) { return e.code }
+    if let err(e) = g.log(LOG_LEVEL_INFO, "Refract native translator for protocol {NEW}") { return e.code }
+    return STATUS_OK
 }
 
 @export_c("calcite_v1_on_call")
-fn call(ctx: u64, kind: u32, target: u64, _input_len: u32) -> i32 {
-    if kind != CALL_KIND_PACKET {
+fn call(ctx: u64, kind: u32, target: u64, len: u32) -> i32 {
+    if kind == CALL_KIND_FRAME {
+        return connection_frame(ctx, target, len, create)
+    }
+    if kind == CALL_KIND_PACKET {
+        if let err(e) = claim(NetCtx { token: ctx }) { return e.code }
+    }
+    return STATUS_OK
+}
+
+fn claim(net: NetCtx) ! AbiError {
+    let h = read_handshake(try net.handshake_read()) else return
+    if not translates(h.protocol) or h.intention < 1 or h.intention > 3 { return }
+    try net.handshake_replace(write_handshake(Handshake { protocol: NEW, host: h.host, port: h.port, intention: h.intention }))
+    try net.connection_translate(CURRENT, h.protocol, TRANSLATE_FLAG_CONNECTION_HEAP)
+    // Hand off the protocol to the first frame. Clear the buffer once consumed.
+    try net.connection_state_write(CURRENT, [u8.wrap(h.protocol >> 8), u8.wrap(h.protocol)])
+}
+
+struct Session {
+    protocol: i32 = 0
+    preparing: Atlas? = none
+    translator: Translator? = none
+    output: Output
+    reported: bool = false
+}
+
+fn create() -> dyn ConnectionFrames { return Session { output: Output.new() } }
+
+impl ConnectionFrames for Session {
+    fn frame(mut self, ctx: u64, target: u64, input_len: u32) -> i32 {
+        let direction = u32.wrap((target >> 8) & 255)
+        if direction == FRAME_DIRECTION_CLOSED { return STATUS_OK }
+        let net = NetCtx { token: ctx }
+        if let err(e) = self.dispatch(net, u32.wrap(target & 255), direction, u32.wrap(target >> 16)) { return e.code }
         return STATUS_OK
     }
-    match route(NetCtx { token: ctx }, target) {
-        ok => return STATUS_OK,
-        err(e) => return e.code,
+}
+
+fn invalid() -> AbiError { return AbiError { code: STATUS_BAD_ARGUMENT } }
+
+impl Session {
+    fn dispatch(mut self, net: NetCtx, state: u32, direction: u32, packet: u32) ! AbiError {
+        if self.protocol == 0 {
+            let kept = try net.connection_state_read(CURRENT)
+            if kept.len() != 2 { fail invalid() }
+            self.protocol = (i32(kept[0]) << 8) | i32(kept[1])
+            try net.connection_state_write(CURRENT, [])
+        }
+        let body = try net.packet_read()
+        if state == PROTOCOL_STATE_STATUS {
+            if direction == DIRECTION_CLIENTBOUND and packet == 0 {
+                if let changed = status_for(body, self.protocol) { try net.frame_replace(0, changed) }
+            }
+            return
+        }
+        if state == PROTOCOL_STATE_LOGIN {
+            if self.protocol < 778 { try self.login(net, direction, packet, body) }
+            // Calcite has accepted the profile. Spread setup across compression,
+            // login success and the first configuration frame. Pings stay cheap.
+            if direction == DIRECTION_CLIENTBOUND and (packet == 3 or packet == 2) {
+                if self.preparing == none { self.preparing = some(atlas()) }
+                if let catalog = mut self.preparing {
+                    if let err(_) = catalog.prepare_login(self.protocol, NEW, packet == 2) { fail invalid() }
+                }
+            }
+            return
+        }
+        if self.translator == none {
+            var catalog = self.preparing.take() ?? atlas()
+            let ok(made) = Translator.new(mut catalog, self.protocol, NEW, Mode.Lenient) else fail invalid()
+            var t = made
+            if not t.stubs().is_empty() { fail invalid() }
+            t.set_state(State.Configuration)
+            for (node, protocol) in t.chain().enumerate() {
+                if protocol < CONFIGURATION_FROM {
+                    t.set_node_state(node, Bound.Serverbound, State.Play)
+                    t.set_node_state(node, Bound.Clientbound, State.Play)
+                }
+            }
+            self.translator = some(t)
+        }
+        if let t = mut self.translator {
+            let routed = if direction == DIRECTION_CLIENTBOUND {
+                t.clientbound(i32.wrap(packet), body, mut self.output)
+            } else {
+                t.serverbound(i32.wrap(packet), body, mut self.output)
+            }
+            if not self.reported and not self.output.problems.is_empty() {
+                let problem = self.output.problems.remove(0)
+                self.reported = true
+                try net.log(LOG_LEVEL_WARN, "Translation error in {problem.step} for {problem.name} on {problem.protocol}: {problem.message}")
+            }
+            match routed {
+                Routed.Forward(id) => {
+                    if u32.wrap(id) != packet { try net.frame_replace(u32.wrap(id), body) }
+                },
+                Routed.Translated => try emit(net, self.output, direction),
+            }
+        }
+    }
+
+    fn login(self, net: NetCtx, direction: u32, packet: u32, body: List<u8>) ! AbiError {
+        if direction == DIRECTION_SERVERBOUND {
+            if packet == 0 and self.protocol < CONFIGURATION_FROM {
+                let ok(converted) = hello(self.protocol, body) else fail invalid()
+                try net.frame_replace(0, converted)
+            }
+            return
+        }
+        if packet == 1 {
+            // A legacy client cannot answer Calcite's X25519 challenge.
+            try net.packet_cancel()
+            try net.connection_disconnect(CURRENT, to_bytes(Tag.String(String("Refract needs a 26.4 or newer client for online authentication."))))
+        } else if packet == 3 {
+            var r = Reader.new(body.copy())
+            let ok(threshold) = r.varint() else fail invalid()
+            try net.connection_set_compression(CURRENT, threshold)
+        } else if packet == 2 {
+            let ok(converted) = success(self.protocol, body) else fail invalid()
+            try net.frame_replace(2, converted)
+            if self.protocol < CONFIGURATION_FROM {
+                try net.frame_emit(CURRENT, DIRECTION_SERVERBOUND, 3, [])
+            }
+        }
     }
 }
 
-fn route(net: NetCtx, target: u64) ! AbiError {
-    if is(HANDSHAKE, target) {
-        try handshake(net)
-    } else if is(STATUS, target) {
-        try status(net, |body| status_for_old(body))
-    } else if is(STATUS_OTHER, target) {
-        try status(net, |body| status_for_other(body))
-    } else if is(GAME_RULE, target) {
-        try decide(net, |body| game_rule(body))
-    } else if is(PAYLOAD_CONFIGURATION, target) {
-        try decide(net, |body| custom_payload(State.Configuration, body))
-    } else if is(PAYLOAD_PLAY, target) {
-        try decide(net, |body| custom_payload(State.Play, body))
+fn emit(net: NetCtx, out: Output, direction: u32) ! AbiError {
+    var replaced = false
+    for packet in out.to_client {
+        if not replaced and direction == DIRECTION_CLIENTBOUND {
+            try net.frame_replace(u32.wrap(packet.id), out.body(packet))
+            replaced = true
+        } else {
+            try net.frame_emit(CURRENT, DIRECTION_CLIENTBOUND, u32.wrap(packet.id), out.body(packet))
+        }
     }
-}
-
-fn handshake(net: NetCtx) ! AbiError {
-    match at_handshake(try net.handshake_read()) {
-        AtHandshake.Leave => {},
-        AtHandshake.LetIn(body) => {
-            try net.handshake_replace(body)
-            try net.log(LOG_LEVEL_INFO, "Refract: a 26.4 client is logging in as 26.4.1")
-        },
-        AtHandshake.Status => try turn_on(net, STATUS),
-        AtHandshake.OtherStatus => try turn_on(net, STATUS_OTHER),
+    for packet in out.to_server {
+        if not replaced and direction == DIRECTION_SERVERBOUND {
+            try net.frame_replace(u32.wrap(packet.id), out.body(packet))
+            replaced = true
+        } else {
+            try net.frame_emit(CURRENT, DIRECTION_SERVERBOUND, u32.wrap(packet.id), out.body(packet))
+        }
     }
-}
-
-/// Turns the status interception in `slot` on for this connection alone.
-fn turn_on(net: NetCtx, slot: u32) ! AbiError {
-    let sub = registration.get(slot) else return
-    try net.packet_intercept_for(Subscription { raw: u64.wrap(sub) }, CURRENT, true)
-}
-
-fn status(net: NetCtx, change: fn(List<u8>) -> List<u8>?) ! AbiError {
-    if let body = change(try net.packet_read()) {
-        try net.packet_replace(body)
-    }
-}
-
-fn decide(net: NetCtx, f: fn(List<u8>) -> Decision) ! AbiError {
-    let d = f(try net.packet_read())
-    match d.verdict {
-        Verdict.Leave => {},
-        Verdict.Replace(body) => try net.packet_replace(body),
-        Verdict.Drop => try net.packet_cancel(),
-    }
-    if let note = d.note {
-        try net.log(LOG_LEVEL_WARN, "Refract: {note}")
-    }
+    if not replaced { try net.packet_cancel() }
+    if let reason = out.close { try net.connection_disconnect(CURRENT, to_bytes(Tag.String(reason.copy()))) }
 }

@@ -1,5 +1,5 @@
 # Runs on every pull request and every push to main:
-#   calx    check, fmt --check and test for engine/, proxy/ and tools/ (xlate and datagen included)
+#   calx    check, fmt --check and test for engine/, plugin/ and tools/ (xlate and datagen included)
 #   harness the Node harness's unit tests (not `npm run selftest`, which starts Calcite)
 #
 # Nothing here uses a secret or deploys anything.
@@ -21,7 +21,7 @@ permissions:
 env:
   # The Calx release every job builds with. Change it here, in one place, and nowhere else. It is
   # the one docs/dev/AGENT_GUIDE.md names, and a release stays installable by its tag.
-  CALX_RELEASE: v0.1.0-nightly.202612171854
+  CALX_RELEASE: v0.1.0-nightly.202612201104
   # No daily "newer release" request from a CI run.
   CALX_NO_UPDATE_CHECK: "1"
 
@@ -60,7 +60,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/calx-cache
-          key: calx-build-${{ runner.os }}-${{ env.CALX_RELEASE }}-${{ hashFiles('engine/**/*.calx', 'proxy/**/*.calx', 'tools/**/*.calx') }}
+          key: calx-build-${{ runner.os }}-${{ env.CALX_RELEASE }}-${{ hashFiles('engine/**/*.calx', 'plugin/**/*.calx', 'tools/**/*.calx') }}
           restore-keys: |
             calx-build-${{ runner.os }}-${{ env.CALX_RELEASE }}-
 
@@ -84,6 +84,10 @@ jobs:
       - name: calx test
         if: ${{ !cancelled() }}
         run: bash .github/scripts/calx-ci.sh test
+
+      - name: Build native plugin with the pinned SDK
+        working-directory: plugin
+        run: calx build --plugin --plugin-interrupt --release refract_plugin.calx
 
   harness:
     name: Harness unit tests (${{ matrix.os }})
