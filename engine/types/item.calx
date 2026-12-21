@@ -712,10 +712,13 @@ impl Items {
             if tips.hide {
                 patch.add(HIDE_TOOLTIP, self.kinds_out[usize.wrap(HIDE_TOOLTIP)], Writer.new())
             }
-            let additional = canonical_ids(ADDITIONAL_TOOLTIP)
             var any = false
-            for h in tips.hidden {
-                any = any or additional.contains(h)
+            // Nearly every stack hides nothing, and the list takes long to make.
+            if not tips.hidden.is_empty() {
+                let additional = canonical_ids(ADDITIONAL_TOOLTIP)
+                for h in tips.hidden {
+                    any = any or additional.contains(h)
+                }
             }
             if any {
                 patch.add(HIDE_ADDITIONAL_TOOLTIP, self.kinds_out[usize.wrap(HIDE_ADDITIONAL_TOOLTIP)], Writer.new())

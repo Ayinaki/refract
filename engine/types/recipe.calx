@@ -40,15 +40,32 @@ import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
 const MAX_DEPTH: i32 = 64
 const MAX_LIST: usize = 65536
 
-fn display_names(protocol: i32) -> List<String> ! Error {
+const TYPES_775: [str; 11] = ["empty", "any_fuel", "with_any_potion", "only_with_component", "item", "item_stack", "tag", "dyed", "smithing_trim", "with_remainder", "composite"]
+const TYPES_774: [str; 8] = ["empty", "any_fuel", "item", "item_stack", "tag", "smithing_trim", "with_remainder", "composite"]
+
+// Whether `protocol` has the types of `TYPES_775`. Older ones have those of `TYPES_774`.
+fn has_26_1s(protocol: i32) -> bool ! Error {
     if protocol == 775 or protocol == 776 or protocol == 777 {
-        return "empty any_fuel with_any_potion only_with_component item item_stack tag dyed smithing_trim with_remainder composite".split(" ")
+        return true
     }
     // 1.21.2 to 1.21.10 have 1.21.11's types (`slot_display` registry, every report).
     if protocol >= 768 and protocol <= 774 {
-        return "empty any_fuel item item_stack tag smithing_trim with_remainder composite".split(" ")
+        return false
     }
     fail "slot displays of protocol {protocol} are not handled yet"
+}
+
+fn type_name(newer: bool, kind: i32) -> str? {
+    let at = usize.wrap(kind)
+    if kind < 0 or at >= (if newer { TYPES_775.len() } else { TYPES_774.len() }) {
+        return none
+    }
+    return some(if newer { TYPES_775[at] } else { TYPES_774[at] })
+}
+
+fn type_id(newer: bool, name: str) -> i32? {
+    let at = if newer { TYPES_775.position(|n| n == name) } else { TYPES_774.position(|n| n == name) }
+    return if let i = at { some(i32.wrap(i)) } else { none }
 }
 
 /// Copies a slot display from protocol `items.ids.from` to `items.ids.to`.
@@ -60,14 +77,11 @@ fn display_at(items: Items, r: mut Reader, w: mut Writer, depth: i32) ! Error {
     if depth > MAX_DEPTH {
         fail "slot displays nested more than {MAX_DEPTH} deep"
     }
-    let from = try display_names(items.ids.from)
-    let to = try display_names(items.ids.to)
+    let from = try has_26_1s(items.ids.from)
+    let to = try has_26_1s(items.ids.to)
     let kind = try r.varint()
-    if kind < 0 or usize.wrap(kind) >= from.len() {
-        fail "slot display type {kind} doesn't exist in protocol {items.ids.from}"
-    }
-    let name = from[usize.wrap(kind)].copy()
-    let out = to.position(|n| n == name)
+    let name = type_name(from, kind) else fail "slot display type {kind} doesn't exist in protocol {items.ids.from}"
+    let out = if from == to { some(kind) } else { type_id(to, name) }
     if out == none {
         // Only 26.1's decorating displays lack a counterpart; each stands in for one display.
         if name == "with_any_potion" {
@@ -84,9 +98,9 @@ fn display_at(items: Items, r: mut Reader, w: mut Writer, depth: i32) ! Error {
         }
         return
     }
-    let at = i32.wrap(out ?? 0usize)
+    let at = out ?? 0
     if name == "tag" {
-        try tag(items, mut r, mut w, at, try display_names(items.ids.to))
+        try tag(items, mut r, mut w, at, to)
         return
     }
     if name == "only_with_component" {
@@ -142,7 +156,7 @@ fn display_at(items: Items, r: mut Reader, w: mut Writer, depth: i32) ! Error {
 // The pattern of a 1.21.5 smithing trim display, a trim pattern holder, as 1.21.4 shows it: a
 // slot display of the pattern's template item (minecraft-data `SlotDisplay` of both). The item
 // comes from `Ids.trim_templates`; without one, or for an inline pattern, the display is empty.
-fn pattern_to_display(items: Items, r: mut Reader, w: mut Writer, to: List<String>) ! Error {
+fn pattern_to_display(items: Items, r: mut Reader, w: mut Writer, to: bool) ! Error {
     let v = try r.varint()
     var item: i32? = none
     if v == 0 {
@@ -154,7 +168,7 @@ fn pattern_to_display(items: Items, r: mut Reader, w: mut Writer, to: List<Strin
         item = try items.ids.trim_template(v - 1)
     }
     if let i = item {
-        w.varint(i32.wrap(to.position(|n| n == "item") ?? 0usize))
+        w.varint(type_id(to, "item") ?? 0)
         w.varint(i)
     } else {
         w.varint(0)
@@ -162,7 +176,7 @@ fn pattern_to_display(items: Items, r: mut Reader, w: mut Writer, to: List<Strin
 }
 
 // Copies the body of a `tag` display, writing `at`, its type in the destination, first.
-fn tag(items: Items, r: mut Reader, w: mut Writer, at: i32, to: List<String>) ! Error {
+fn tag(items: Items, r: mut Reader, w: mut Writer, at: i32, to: bool) ! Error {
     let from_set = items.ids.from >= 777
     let to_set = items.ids.to >= 777
     if not from_set {
@@ -193,8 +207,8 @@ fn tag(items: Items, r: mut Reader, w: mut Writer, at: i32, to: List<String>) ! 
         }
         return
     }
-    let composite = i32.wrap(to.position(|t| t == "composite") ?? 0usize)
-    let item = i32.wrap(to.position(|t| t == "item") ?? 0usize)
+    let composite = type_id(to, "composite") ?? 0
+    let item = type_id(to, "item") ?? 0
     w.varint(composite)
     w.varint(n - 1)
     for _ in 0..(n - 1) {
