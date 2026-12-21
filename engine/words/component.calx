@@ -357,7 +357,8 @@ fn a_component_made_of_adapted_texts_only_changes_itself() {
     var words = Words.new(47)
     let made = parse(#"{translate:"chat.type.team.sent",with:[{translate:"entity.Zombie.name"}]}"#)
     let Tag.Compound(out) = words.adapt_outer(made) else panic("not a component")
-    assert(words.missing == [String("chat.type.team.sent")], "{words.missing}")
+    // The old key inside isn't one the newest version has, and isn't noted as unknown.
+    assert(words.missing.len() == 0usize, "{words.missing}")
     assert(text_at(out, "translate") == none and "{Tag.Compound(out).to_snbt()}".contains("entity.Zombie.name"))
 }
 

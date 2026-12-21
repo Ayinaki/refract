@@ -1,8 +1,14 @@
 import { languageOf, plainText, component, rawKeys } from '../text.js'
 
+// Ways to die whose messages came after 1.8. `by` is dealt by the mob itself; with `after` the mob
+// hits the player first, and the message then names it as the one they were getting away from.
+const DEATHS = [['stalagmite'], ['generic_kill'], ['fall', 'after'], ['freeze', 'after'], ['sonic_boom', 'by'], ['mace_smash', 'by']]
+// Nothing hurts a player for 60 ticks after a respawn.
+const SAFE_MS = 3300
+
 export default {
   name: 'text',
-  timeoutMs: 60000,
+  timeoutMs: 120000,
   async run (ctx) {
     const { server, client } = ctx
     const language = languageOf(ctx.protocol)
@@ -29,8 +35,22 @@ export default {
       'summon minecraft:zombie 12 -60 12 {NoAI:1b,Silent:1b,Tags:["refract"]}',
       `damage ${ctx.username} 1000 minecraft:mob_attack by @e[tag=refract,limit=1]`
     ])
-    if (!await ctx.until(() => !client.dead(), 5000)) ctx.problem('the client is still dead 5 s after the respawn request')
+    const revive = async () => {
+      if (!await ctx.until(() => !client.dead(), 5000)) ctx.problem('the client is still dead 5 s after the respawn request')
+    }
+    await revive()
+    // A husk, since a zombie burns up before the last of them.
+    await server.order('summon minecraft:husk 12 -60 12 {NoAI:1b,Silent:1b,Tags:["refract2"]}')
+    const husk = '@e[tag=refract2,limit=1]'
+    for (const [type, mob] of DEATHS) {
+      await ctx.idle(SAFE_MS)
+      const hit = `damage ${ctx.username} 1000 minecraft:${type}`
+      await trigger(`death by ${type}${mob ? ` ${mob} a mob` : ''}`, mob === 'after'
+        ? [`damage ${ctx.username} 1 minecraft:mob_attack by ${husk}`, hit]
+        : [mob ? `${hit} by ${husk}` : hit])
+      await revive()
+    }
     await ctx.idle(1000)
-    return { summary: keys.size ? `keys shown: ${[...keys].join(', ')}` : 'no keys shown', keys: [...keys], shown }
+    return { summary: keys.size ? `keys shown: ${[...keys].join(', ')}` : `no keys in ${shown.length} messages`, keys: [...keys], shown }
   }
 }

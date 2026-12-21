@@ -308,7 +308,8 @@ protocol alone, and claims a known older protocol with `TRANSLATE_FLAG_CONNECTIO
 Two bytes pass the announced protocol from the handshake to the first frame. That frame
 clears the byte buffer. The SDK then retains an ordinary Calx session in the connection heap.
 
-Status requests use the announced protocol without constructing a chain. For logins,
+Status requests use the announced protocol without constructing a chain; the server list's text is
+adapted on its own. A refusal at login gets a chain for that one text. For logins,
 Calcite checks the profile. The plugin adapts the hello, compression, success and
 acknowledgement where needed. Compression setup and login success prepare the two halves
 of the chain. The first configuration frame finishes setup and drops the temporary catalog.

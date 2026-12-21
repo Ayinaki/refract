@@ -68,6 +68,7 @@ pub fn step() -> Step {
     // Clientbound play: text.
     t.rewrite<Chat>(down, play, cb, "chat")
     t.rewrite<Kick>(down, play, cb, "kick_disconnect")
+    t.rewrite<Kick>(down, State.Login, cb, "disconnect")
     t.rewrite<TabHeader>(down, play, cb, "playerlist_header")
     t.rewrite<Title>(down, play, cb, "title")
     t.rewrite<BossBar>(down, play, cb, "boss_bar")

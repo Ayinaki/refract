@@ -192,7 +192,17 @@ impl Session {
             }
             return
         }
-        if packet == 1 and not self.legacy {
+        if packet == 0 {
+            // A ban, a full server or the whitelist. The connection ends here, so it gets a
+            // chain of its own for this one text, and what goes wrong is only logged.
+            var catalog = atlas()
+            let ok(made) = Translator.new(mut catalog, self.protocol, NEW, Mode.Lenient) else return
+            var t = made
+            t.set_state(State.Login)
+            var out = Output.new()
+            var quiet = Debug {}
+            _ = try relay(net, mut t, mut out, mut quiet, self.player, self.protocol, direction, packet, false)
+        } else if packet == 1 and not self.legacy {
             // A legacy client cannot answer Calcite's X25519 challenge.
             try net.packet_cancel()
             try net.connection_disconnect(CURRENT, to_bytes(Tag.String(String("This server cannot authenticate this client version."))))

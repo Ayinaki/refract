@@ -3,8 +3,11 @@ module translate
 
 import refract.gen.versions.{protocols}
 import refract.steps.all.{step_between}
+import refract.steps.s578_735.text.{down as named_colours}
+import refract.types.text.{json_down}
 import refract.version.{index_in}
 import refract.wire.{MAX_STRING, Reader, WireError, Writer}
+import refract.words.component.{Words}
 import profile.{Profile, offline_id}
 import std.json.{Json, parse}
 
@@ -72,7 +75,31 @@ pub fn write_handshake(h: Handshake) -> List<u8> {
 pub fn status_for(body: List<u8>, protocol: i32) -> List<u8>? {
     var s = read_status(body) else return none
     s.version.insert(String("protocol"), Json.Int(i64(protocol)))
+    var shown: Json? = none
+    if let text = s.root.find("description") {
+        shown = some(described(text, protocol))
+    }
+    if let text = shown {
+        s.root.insert(String("description"), text)
+    }
     return some(s.write())
+}
+
+// The server list's text for the client. A ping builds no chain, so this does what the steps do
+// to a kick: `s769_770` with its keys and `s578_735` with its colours.
+fn described(text: Json, protocol: i32) -> Json {
+    if protocol > 769 {
+        return text.copy()
+    }
+    var words = Words.new(protocol)
+    var made = json_down("{text}", mut words)
+    if protocol <= 578 {
+        made = named_colours(made)
+    }
+    return match parse(made) {
+        ok(tree) => tree,
+        err(_) => text.copy(),
+    }
 }
 
 /// A status response's JSON: its top-level members, and its `version` object apart.
@@ -176,4 +203,18 @@ fn old_login_uses_the_resolved_name_and_id() {
     assert(r.string(16)! == profile.name and r.left() == 0)
     assert(success(766, raw)!.len() == success(768, raw)!.len() + 1)
     assert(success(777, raw)!.len() == raw.len() - 1)
+}
+
+@test
+fn the_server_list_text_is_one_the_client_can_show() {
+    let sent = "\{\"version\":\{\"name\":\"26.4.1\",\"protocol\":779\},\"description\":\{\"translate\":\"entity.minecraft.warden\",\"color\":\"#FF5556\"\},\"players\":\{\"max\":20,\"online\":0\}\}"
+    let cases = [(47, "\"description\":\{\"text\":\"Warden\",\"color\":\"red\"\}"), (754, "\"description\":\{\"text\":\"Warden\",\"color\":\"#FF5556\"\}"), (767, "\"translate\":\"entity.minecraft.warden\""), (777, "\"translate\":\"entity.minecraft.warden\"")]
+    for (protocol, wanted) in cases {
+        var w = Writer.new()
+        w.string(String(sent), MAX_STRING)
+        let body = status_for(w.into_bytes(), protocol) ?? panic("no status")
+        var r = Reader.new(body)
+        let ok(text) = r.string(MAX_STRING) else panic("no text")
+        assert(text.contains(wanted) and text.contains("\"protocol\":{protocol}\}") and text.contains("\"max\":20"), text)
+    }
 }

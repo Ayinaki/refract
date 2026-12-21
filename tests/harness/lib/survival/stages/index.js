@@ -8,6 +8,7 @@ import names from './names.js'
 import place from './place.js'
 import fire from './fire.js'
 import text from './text.js'
+import kick from './kick.js'
 import teleport from './teleport.js'
 import substitute from './substitute.js'
 import window from './window.js'
@@ -22,4 +23,4 @@ import worlds from './worlds.js'
 import guesses from './guesses.js'
 import scoreboard from './scoreboard.js'
 
-export const STAGES = [dig, refused, pickup, drop, names, place, fire, teleport, text, substitute, window, guesses, fastClicks, use, sneak, effects, vitals, worlds, fight, swing, scoreboard]
+export const STAGES = [dig, refused, pickup, drop, names, place, fire, teleport, text, kick, substitute, window, guesses, fastClicks, use, sneak, effects, vitals, worlds, fight, swing, scoreboard]

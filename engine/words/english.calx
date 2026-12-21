@@ -6,7 +6,7 @@
 /// it from the others, so that debug mode can say which texts are still to be written.
 module words.english
 
-import words.lookup.{all_keys}
+import words.lookup.{Known, all_keys, find}
 import words.texts.{TEXTS}
 
 /// The English for a key.
@@ -94,6 +94,13 @@ fn name_of(key: String) -> String? {
         return none
     }
     if parts.len() == 5usize {
+        // The 22 common kinds have names of their own, by number. Those aren't in the key.
+        if id == "tropical_fish" and parts[3] == "predefined" {
+            return some(String("Tropical Fish"))
+        }
+        if id == "tropical_fish" and parts[3] == "type" {
+            return some(title(last))
+        }
         if family == "block" and id == "banner" {
             return some("{title(last)} {title(parts[3])}")
         }
@@ -221,6 +228,28 @@ fn our_texts_are_sorted_and_for_keys_of_the_newest_version() {
         assert(text.len() > 0usize, key)
         assert(written(String(key)) == some(text), key)
     }
+}
+
+// The texts a player on any server meets, by the start of their keys.
+const COMMON: str = "death. deathScreen. multiplayer.disconnect. multiplayer.requiredTexturePrompt. chat.type. chat.disabled. chat.coordinates chat.square_brackets sleep. block.minecraft.bed. block.minecraft.spawn. build. container. event.minecraft.raid lectern. merchant. filled_map. item.minecraft. entity.minecraft. effect.minecraft. enchantment.minecraft. advancements."
+
+@test
+fn the_texts_players_meet_most_are_written() {
+    var left = List<String>()
+    for key in all_keys() {
+        for start in COMMON.split(" ") {
+            if not key.starts_with(start) or english(key.copy(), 0usize).written {
+                continue
+            }
+            for client in [47, 340, 404, 578, 754, 763, 769] {
+                if let Known.Lost = find(key.copy(), client) {
+                    left.push(key.copy())
+                    break
+                }
+            }
+        }
+    }
+    assert(left.len() == 0usize, "{left.len()} without a text: {left.join(" ")}")
 }
 
 @test

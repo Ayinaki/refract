@@ -125,6 +125,7 @@ export class ModernClient {
   receive (name, data) {
     if (name === 'disconnect' || name === 'kick_disconnect') {
       this.report.kicked = detail(name, data)
+      this.observe(name, data)
       throw new Error('kicked: ' + this.report.kicked)
     }
     if (name === 'compress') this.threshold = data.threshold

@@ -74,7 +74,9 @@ const FIELDS = {
   title: ['text'],
   combat_event: ['message'],
   death_combat_event: ['message'],
-  playerlist_header: ['header', 'footer']
+  playerlist_header: ['header', 'footer'],
+  kick_disconnect: ['reason'],
+  disconnect: ['reason']
 }
 
 /** The components a packet shows the player, or none. */
