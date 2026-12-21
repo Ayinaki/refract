@@ -267,8 +267,9 @@ The engine adds that packet where the spawn enters the chain, and the steps tran
 server's own ([MAPPINGS.md](MAPPINGS.md), "Stand-ins and their names").
 
 A handler that fails drops its packet and reports it. Nothing a client or a server sends makes
-the engine panic or loop: handlers that keep answering each other are cut off. The host decides
-whether to disconnect. The plugin logs the first error per connection.
+the engine panic or loop: handlers that keep answering each other are cut off, and a packet from
+the client that holds more than `pipeline.CLIENT_WORK` is dropped like one that fails. The host
+decides whether to disconnect. The plugin logs the first error per connection.
 
 ### Registry mappings
 

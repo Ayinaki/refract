@@ -37,6 +37,16 @@ pub const MAX_JSON: i32 = 262144
 /// The longest string NBT holds, in bytes of its own encoding.
 const MAX_STORED: usize = 65535
 
+// The work (`wire.Reader.work`) for a text and for each part of it. Measured.
+const PART_WORK: i64 = 150
+
+const QUOTE: u8 = 0x22
+const BACKSLASH: u8 = 0x5C
+const COMMA: u8 = 0x2C
+const COLON: u8 = 0x3A
+const BRACKET: u8 = 0x5B
+const BRACE: u8 = 0x7B
+
 /// How many characters `start_of` keeps.
 const START: usize = 1024
 
@@ -219,6 +229,33 @@ fn compound(pairs: List<(str, Tag)>) -> Tag {
         m.insert(String(k), v.copy())
     }
     return Tag.Compound(m)
+}
+
+/// The work (`wire.Reader.work`) of parsing `text` as JSON and building what it holds.
+pub fn parsing_work(text: String) -> i64 {
+    var parts: i64 = 1
+    var quoted = false
+    var i = 0usize
+    while i < text.len() {
+        let c = text.byte_at(i)
+        if c == QUOTE {
+            quoted = not quoted
+        } else if quoted and c == BACKSLASH {
+            i += 1usize
+        } else if not quoted and (c == COMMA or c == COLON or c == BRACKET or c == BRACE) {
+            parts += 1
+        }
+        i += 1usize
+    }
+    return i64.wrap(text.len()) * 2 + parts * PART_WORK
+}
+
+@test
+fn the_work_of_a_text_counts_its_parts() {
+    let plain = parsing_work("a, b: [c]")
+    assert(parsing_work("\"a, b: [c]\"") == plain - PART_WORK * 3 + 4)
+    assert(parsing_work("[1,2]") == PART_WORK * 3 + 10)
+    assert(parsing_work("\"\\\"[\"") == PART_WORK + 10)
 }
 
 @test

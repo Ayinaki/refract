@@ -73,6 +73,15 @@ const LONG_ARRAY: u8 = 12
 // What one tag costs before its payload.
 const TAG_COST: i64 = 8
 
+// The packet's work (`Reader.work`) for a tag that is built, written again and dropped, and for
+// one that is passed over. A step that passes over an item's data has often read it as well, to
+// look for a mark, so its texts and arrays count here. Measured in a server.
+const READ_WORK: i64 = 75
+const SKIP_WORK: i64 = 55
+// More for a tag with a name, which goes into a map.
+const NAMED_WORK: i64 = 50
+const ARRAY_BYTE_WORK: i64 = 2
+
 struct Meter {
     left: i64
 }
@@ -140,6 +149,7 @@ fn read_length(r: mut Reader, unit: usize) -> usize ! WireError {
 
 fn read_payload(r: mut Reader, kind: u8, depth: i32, meter: mut Meter) -> Tag ! WireError {
     try meter.charge(TAG_COST)
+    try r.work(READ_WORK)
     match kind {
         BYTE => return Tag.Byte(try r.i8()),
         SHORT => return Tag.Short(try r.i16()),
@@ -150,6 +160,7 @@ fn read_payload(r: mut Reader, kind: u8, depth: i32, meter: mut Meter) -> Tag ! 
         BYTE_ARRAY => {
             let len = try read_length(mut r, 1usize)
             try meter.charge(i64.wrap(len))
+            try r.work(i64.wrap(len))
             let raw = try r.bytes(len)
             var out = List<i8>()
             out.reserve(len)
@@ -195,6 +206,7 @@ fn read_payload(r: mut Reader, kind: u8, depth: i32, meter: mut Meter) -> Tag ! 
                 }
                 try check_kind(k)
                 let name = try r.java_string()
+                try r.work(NAMED_WORK + i64.wrap(name.len()))
                 try meter.charge(i64.wrap(name.len()))
                 m.insert(name, try read_payload(mut r, k, depth + 1, mut meter))
             }
@@ -203,6 +215,7 @@ fn read_payload(r: mut Reader, kind: u8, depth: i32, meter: mut Meter) -> Tag ! 
         INT_ARRAY => {
             let len = try read_length(mut r, 4usize)
             try meter.charge(i64.wrap(len * 4usize))
+            try r.work(i64.wrap(len * 4usize))
             var out = List<i32>()
             out.reserve(len)
             for _ in 0usize..len {
@@ -213,6 +226,7 @@ fn read_payload(r: mut Reader, kind: u8, depth: i32, meter: mut Meter) -> Tag ! 
         LONG_ARRAY => {
             let len = try read_length(mut r, 8usize)
             try meter.charge(i64.wrap(len * 8usize))
+            try r.work(i64.wrap(len * 8usize))
             var out = List<i64>()
             out.reserve(len)
             for _ in 0usize..len {
@@ -268,10 +282,12 @@ pub fn copy(r: mut Reader, w: mut Writer, from: Form, to: Form) ! WireError {
 
 fn skip_array(r: mut Reader, unit: usize) ! WireError {
     let len = try read_length(mut r, unit)
+    try r.work(i64.wrap(len * unit) * ARRAY_BYTE_WORK)
     try r.skip(len * unit)
 }
 
 fn skip_payload(r: mut Reader, kind: u8, depth: i32) ! WireError {
+    try r.work(SKIP_WORK)
     match kind {
         BYTE => try r.skip(1usize),
         SHORT => try r.skip(2usize),
@@ -280,10 +296,7 @@ fn skip_payload(r: mut Reader, kind: u8, depth: i32) ! WireError {
         FLOAT => try r.skip(4usize),
         DOUBLE => try r.skip(8usize),
         BYTE_ARRAY => try skip_array(mut r, 1usize),
-        STRING => {
-            let n = usize(try r.u16())
-            try r.skip(n)
-        },
+        STRING => try r.skip_java_string(),
         LIST => {
             try check_depth(depth)
             let elem = try r.u8()
@@ -313,6 +326,7 @@ fn skip_payload(r: mut Reader, kind: u8, depth: i32) ! WireError {
                 try check_kind(k)
                 let name = usize(try r.u16())
                 try r.skip(name)
+                try r.work(NAMED_WORK + i64.wrap(name))
                 try skip_payload(mut r, k, depth + 1)
             }
         },
@@ -619,6 +633,21 @@ fn the_budget_limits_what_a_tree_may_cost() {
         ok(_) => {},
         err(e) => panic("a tree within its budget was refused: {e.message}"),
     }
+}
+
+@test
+fn tags_count_as_work_of_the_packet() ! Error {
+    // A list of three bytes, read and passed over.
+    let bytes = from_hex("09 01 00000003 010203")
+    var r = Reader.within(bytes.copy(), 1000)
+    _ = try read(mut r, Form.Nameless)
+    assert(r.work_left() == 1000 - READ_WORK * 4)
+    r.seek(0usize)
+    try skip(mut r, Form.Nameless)
+    assert(r.work_left() == 1000 - READ_WORK * 4 - SKIP_WORK * 4)
+    var short = Reader.within(bytes, READ_WORK * 2)
+    let err(e) = read(mut short, Form.Nameless) else panic("a tag over the limit was read")
+    assert(short.left() > 0usize, "{e}")
 }
 
 @test

@@ -9,6 +9,7 @@ import std.nbt.{Tag}
 import step.{Ctx, Handler, Table}
 import steps.s047_107.items.{down, up}
 import steps.s047_107.store.{Store, create}
+import types.json_text.{parsing_work}
 import wire.{Reader, Writer, from_hex, to_hex}
 
 fn append_text(value: Json, out: mut String) {
@@ -289,6 +290,7 @@ impl Handler<Store> for Payload {
             var converted = List<Tag>()
             for page in pages {
                 let Tag.String(text) = page else fail "book page is not text"
+                try ctx.r.work(parsing_work(text))
                 converted.push(Tag.String(plain(text)))
             }
             book.insert("pages", Tag.List(converted))
