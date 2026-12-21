@@ -22,9 +22,11 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { startCalcite } from '../tests/harness/lib/backend.js'
-import { parseSessionRecord, runSessionBot } from '../tests/harness/lib/capture.js'
+import { ensureSessionBot, parseSessionRecord, runSessionBot } from '../tests/harness/lib/capture.js'
 import { encodeVarInt, framePacket, readVarInt } from '../tests/harness/lib/framing.js'
 import { cacheRoot, refRoot } from '../tests/harness/lib/paths.js'
+import { PROTOCOLS } from '../tests/harness/lib/versions.js'
+import { minimum, refresh } from '../tests/harness/lib/compatibility.js'
 import { portsFor } from '../tests/harness/lib/ports.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -268,7 +270,7 @@ await withServer(true, async (server, lines, dir) => {
       check('protocol ' + protocol + ' reaches play and receives chunks', false, e.message)
     }
   }
-  const other = await login(498)
+  const other = await login(PROTOCOLS.findLast(id => id < minimum) ?? minimum - 1)
   check('a client below the implemented range is refused', other.includes('multiplayer.disconnect.outdated_client') || other.includes(incompatible), other)
   if (exe) {
     const join = await runBot(server, lines, dir, exe, 'join')
@@ -282,6 +284,22 @@ await withServer(true, async (server, lines, dir) => {
   }
 })
 
+if (exe) {
+  const nativeBot = ensureSessionBot()
+  await withServer(true, async (server, lines, dir) => {
+    const native = await runBot(server, lines, dir, nativeBot, 'join')
+    check('the native 26.4.1 bot reaches chunks', native.code === 0 && native.chunks > 0, String(native.chunks))
+  })
+}
+
 const failed = results.filter(ok => !ok).length
 console.log(`${results.length - failed} passed, ${failed} failed`)
+if (flag('--record') && !failed && !flag('--trusted')) {
+  const results = { 776: { join: true }, 777: { join: true } }
+  if (exe) {
+    results[778] = { join: true }
+    results[779] = { join: true }
+  }
+  refresh(results)
+}
 process.exit(failed === 0 ? 0 : 1)

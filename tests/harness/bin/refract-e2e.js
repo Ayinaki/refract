@@ -3,6 +3,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { cli, run, writeJson } from '../lib/cli.js'
+import { directResults, refresh } from '../lib/compatibility.js'
 import { runE2E } from '../lib/e2e.js'
 import { taskFrom } from '../lib/ports.js'
 import { cacheRoot, repoRoot } from '../lib/paths.js'
@@ -14,6 +15,7 @@ const USAGE = `usage: node bin/refract-e2e.js (--task <name> | --slot <n>) [opti
 
 Connects each bot directly to Calcite with Refract installed.
 
+  --record             update the compatibility chart with these results
   --clients <a,b,...>  client versions, default ${DEFAULT_CLIENTS}
   --plugin <path>      default build/plugin/refract.calcite
   --calcite <exe>      default $REF/calcite-server/calcite/calcite[.exe]
@@ -26,6 +28,7 @@ run(async () => {
   const { values } = cli(USAGE, {
     task: { type: 'string' },
     slot: { type: 'string' },
+    record: { type: 'boolean' },
     clients: { type: 'string', default: DEFAULT_CLIENTS },
     plugin: { type: 'string' },
     calcite: { type: 'string' },
@@ -67,6 +70,7 @@ run(async () => {
     if (!report.ok) summary.ok = false
     log(`${name}: ${report.ok ? 'PASS' : `FAIL (${summary.clients.at(-1).error})`}`)
   }
+  if (values.record) refresh(directResults(summary.clients))
   writeJson(values.out, summary)
   return summary.ok ? 0 : 1
 })

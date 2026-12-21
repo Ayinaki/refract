@@ -17,6 +17,14 @@ The standalone proxy has been removed. Fix host API gaps upstream when possible.
    the existing bot scenarios, including old-client height and entity substitutions.
 5. Pin the merged host revision, build platform bundles and verify the public release.
 
+## One-file install
+
+The [compatibility matrix](../COMPATIBILITY.md) tracks the default-budget install on
+a host with #1329 and [Calcite #1333](https://github.com/ellipog/calcite/pull/1333).
+The initial Windows run passed 27 of 29 complete gameplay sessions. Clients 1.15.1
+and 1.20.1 timed out during configuration on some attempts. Keep both unconfirmed until
+they pass consistently. The earlier run below used a separate 25 ms grant.
+
 ## Direct plugin verification
 
 The harness targets one Calcite 26.4.1 server protocol, 779. Its offline session covers

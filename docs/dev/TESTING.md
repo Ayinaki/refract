@@ -418,3 +418,33 @@ with no licence field (`range`, a flying-squid dependency). All are test-only: n
 Refract, and none is copied into it. minecraft-packets (MIT) is downloaded into the cache, not
 committed. The committed capture is Calcite's output (MIT) on a flat world, and holds no Mojang
 assets.
+
+## Recording compatibility
+
+Use a server built with both changes in the [install guide](../../plugin/README.md).
+With the plugin built, the harness dependencies installed, `REF` set and
+`REFRACT_CALCITE` pointing to that executable, run the relevant probes.
+
+```sh
+node tests/harness/bin/refract-e2e.js --task direct --clients 1.15,1.15.1,1.15.2 --record
+node plugin/check.mjs --bot --record
+node upstream/check-online.mjs --calcite "$REFRACT_CALCITE" --calcite-src /path/to/calcite-source --record
+```
+
+The direct harness records each result, including failures. A join needs login, spawn
+and chunks. Play also needs all 18 stages, a clean leave and no server error. The two
+specialized suites record their positive results only on a complete successful run.
+They cover 26.2 through 26.4.1 joins and 26.4 through 26.4.1 online login respectively.
+The online session service runs locally. Runs using `--trusted` or expecting a mismatch
+do not certify support. For host debugging with only #1329, use `REFRACT_EXPLICIT_GRANT=1`
+without recording results.
+
+To import existing direct reports, pass their JSON paths in chronological order to
+`node tests/harness/bin/compatibility.js`. Use only runs for this server version.
+The chart summarizes recorded protocol results. It does not infer a pass from packet
+schema checks, a merged step, or the availability of a protocol number.
+
+Commit `docs/compatibility.json`, `assets/compatibility.svg` and `docs/COMPATIBILITY.md`
+together with the code. Running `node tests/harness/bin/compatibility.js` without
+arguments rebuilds both views. PR and main CI check them against the recorded results
+and publish the table in the run summary. CI does not launch a Minecraft server.

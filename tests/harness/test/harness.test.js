@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import net from 'node:net'
+import os from 'node:os'
+import { installPlugin } from '../lib/backend.js'
 import { encodeVarInt, readVarInt, splitFrames, scanFrames, frame, framePacket } from '../lib/framing.js'
 import { loadVersion, toProtocol, gameVersionOf, clientLibrary, PROTOCOLS } from '../lib/versions.js'
 import { packetTable, serializePacket } from '../lib/protocol.js'
@@ -221,4 +223,24 @@ test('e2e takes 64 off the console Ys for a 1.16.5 or older client on Calcite, a
   assert.equal(consoleLiftFor('calcite', 755), 0)
   assert.equal(consoleLiftFor('calcite', 779), 0)
   assert.equal(consoleLiftFor('squid', 754), 0)
+})
+
+test('one bundle installs without writing any server policy', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'refract-install-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const bundle = path.join(dir, 'sample.calcite')
+  fs.writeFileSync(bundle, 'test')
+  for (const existing of [false, true]) {
+    const server = path.join(dir, existing ? 'existing' : 'fresh')
+    const plugins = path.join(server, 'plugins')
+    const policy = path.join(plugins, 'capabilities.toml')
+    if (existing) {
+      fs.mkdirSync(plugins, { recursive: true })
+      fs.writeFileSync(policy, '[plugins.other]')
+    }
+    installPlugin(server, bundle, false)
+    assert.equal(fs.readFileSync(path.join(plugins, '+raw_packets', 'refract.calcite'), 'utf8'), 'test')
+    assert.equal(fs.existsSync(policy), existing)
+    if (existing) assert.equal(fs.readFileSync(policy, 'utf8'), '[plugins.other]')
+  }
 })

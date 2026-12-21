@@ -32,7 +32,8 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { FLAT_LAYERS, removeDir } from '../tests/harness/lib/backend.js'
+import { refresh } from '../tests/harness/lib/compatibility.js'
+import { FLAT_LAYERS, installPlugin, removeDir } from '../tests/harness/lib/backend.js'
 import { runSessionBot } from '../tests/harness/lib/capture.js'
 import { cacheRoot } from '../tests/harness/lib/paths.js'
 import { assertFree, portsFor, waitForPort } from '../tests/harness/lib/ports.js'
@@ -118,11 +119,7 @@ async function withServer ({ plugin, discovery }, run) {
     language: 'en',
     ...(plugin && flag('--trusted') ? { 'trusted-plugins': 'refract' } : {})
   })
-  if (plugin) {
-    fs.mkdirSync(path.join(dir, 'plugins'))
-    fs.copyFileSync(bundle, path.join(dir, 'plugins', 'refract.calcite'))
-    fs.writeFileSync(path.join(dir, 'plugins', 'capabilities.toml'), '[plugins.refract]\ngrant = ["raw_packets"]\n')
-  }
+  if (plugin) installPlugin(dir, bundle)
   const shared = path.join(cacheRoot(), 'calcite-cache')
   if (fs.existsSync(shared)) {
     fs.mkdirSync(path.join(dir, 'cache'), { recursive: true })
@@ -208,4 +205,7 @@ try {
 
 const failed = results.filter(ok => !ok).length
 console.log(`${results.length - failed} passed, ${failed} failed`)
+if (!failed && flag('--record') && !flag('--trusted') && !flag('--expect-mismatch')) {
+  refresh({ 778: { online: true }, 779: { online: true } })
+}
 process.exit(failed === 0 ? 0 : 1)

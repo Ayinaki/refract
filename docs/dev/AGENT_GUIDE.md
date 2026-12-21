@@ -121,6 +121,13 @@ Your final message ends with one line:
 PR <full URL>, head <SHA>, <merged | open: reason>
 ```
 
+## Updating the compatibility chart
+
+When a direct client route is enabled or re-tested, use the [recording workflow](TESTING.md#recording-compatibility)
+and include the results and both generated views in the PR. Protocol steps alone do
+not establish that a client can join Calcite. Run `node tests/harness/bin/compatibility.js --check`
+before pushing a change to recorded results.
+
 ## Running things
 
 - Builds are slow when many run at once. Prefer `calx check` while you work and build the

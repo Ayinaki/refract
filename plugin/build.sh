@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the plugin for this machine and packs it as build/plugin/refract.calcite, ready to copy
-# to a Calcite server's plugins/ folder. Packing needs a Calcite binary: $CALCITE, or the one in
+# to a Calcite server's plugins/+raw_packets/ folder. Packing needs a Calcite binary: $CALCITE, or the one in
 # $REF/calcite-server/calcite/.
 set -euo pipefail
 
@@ -50,8 +50,3 @@ rm -f "$here/refract_plugin.h" "$here/refract_plugin.lib" "$here/refract_plugin.
 (cd "$tmp" && "$calcite" --pack-plugin refract)
 mv "$tmp/refract.calcite" "$out/refract.calcite"
 echo "packed $out/refract.calcite"
-if command -v python3 >/dev/null && python3 --version >/dev/null 2>&1; then
-  python3 "$here/pack-install.py" "$out" "$os-$arch"
-elif command -v python >/dev/null && python --version >/dev/null 2>&1; then
-  python "$here/pack-install.py" "$out" "$os-$arch"
-fi

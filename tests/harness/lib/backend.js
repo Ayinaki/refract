@@ -12,6 +12,18 @@ import { onCleanup, startProcess, waitForLine } from './proc.js'
 import { assertFree, waitForPort } from './ports.js'
 import { cacheRoot, refRoot, repoRoot } from './paths.js'
 
+// Exercise the same operator action as the install guide. Use the older explicit
+// policy only when testing a host without the packet folder support.
+export function installPlugin (dir, bundle, explicit = process.env.REFRACT_EXPLICIT_GRANT === '1') {
+  const plugins = path.join(dir, 'plugins')
+  const target = explicit ? plugins : path.join(plugins, '+raw_packets')
+  fs.mkdirSync(target, { recursive: true })
+  if (explicit) {
+    fs.copyFileSync(path.join(repoRoot(), 'plugin', 'capabilities.toml'), path.join(plugins, 'capabilities.toml'), fs.constants.COPYFILE_EXCL)
+  }
+  fs.copyFileSync(bundle, path.join(target, 'refract.calcite'), fs.constants.COPYFILE_EXCL)
+}
+
 /** A flat world, four blocks deep, the same every time: bedrock, two dirt, grass; plains. */
 export const FLAT_LAYERS = '{"layers":[{"block":"minecraft:bedrock","height":1},{"block":"minecraft:dirt","height":2},{"block":"minecraft:grass_block","height":1}],"biome":"minecraft:plains"}'
 
@@ -103,12 +115,7 @@ export async function startCalcite (opts) {
     ...opts.calciteProperties
   })
 
-  if (opts.plugin) {
-    const plugins = path.join(dir, 'plugins')
-    fs.mkdirSync(plugins, { recursive: true })
-    fs.copyFileSync(opts.plugin, path.join(plugins, 'refract.calcite'))
-    fs.copyFileSync(path.join(repoRoot(), 'plugin', 'capabilities.toml'), path.join(plugins, 'capabilities.toml'))
-  }
+  if (opts.plugin) installPlugin(dir, opts.plugin)
 
   // Vanilla's data, downloaded once and kept in the harness cache, so each throwaway server
   // doesn't fetch it again.

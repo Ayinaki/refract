@@ -2,17 +2,23 @@
 
 The development build targets **Calcite 26.4.1, protocol 779** with the native connection
 heap from [ellipog/calcite#1329](https://github.com/ellipog/calcite/pull/1329).
-The tested server and SDK revision is
+The SDK is pinned to
 [`e62cab00`](https://github.com/TrygveDev/calcite/commit/e62cab00a8bf5fb676e45d4d65093b395d7d063d).
-A server with a different API change bearing the same minor version may lack this hook.
+The one-file install also needs [ellipog/calcite#1333](https://github.com/ellipog/calcite/pull/1333)
+([`9daabd9a`](https://github.com/TrygveDev/calcite/commit/9daabd9aa3f13ef4616ef90c34af138592064c59)).
+Local verification used a release server with both commits. Stock builds without
+the connection heap cannot run this plugin.
 
-## Install the package for your OS and CPU
+## Install the bundle for your OS and CPU
 
-Stop the server first. A fresh-server ZIP contains two entries under `plugins/`.
-Extract it in the server root **only if you have no existing capabilities file**.
-Doing so grants this plugin access to raw packets, including login frames.
+Stop Calcite. Create `plugins/+raw_packets/` if necessary, drop **refract.calcite**
+there and restart. This folder explicitly grants Refract access to network traffic,
+including login frames. No separate configuration file is needed. The server reads any
+existing policy for Refract first. Keep only one copy of the plugin.
 
-For an existing server, put `refract.calcite` in `plugins/`. Merge the following
+## Servers with only the heap change
+
+Put `refract.calcite` in `plugins/`. Merge the following
 section into `plugins/capabilities.toml`, preserving other plugins and avoiding a duplicate
 `[plugins.refract]` table.
 
@@ -34,16 +40,15 @@ the server's online login are refused. See [compatibility](../docs/dev/CALCITE_L
 
 ## Build
 
-Use Calx `0.1.0-nightly.202612201104`, Bash, Git and a Calcite executable from the commit
-above. Python 3 is optional and adds the fresh-server ZIP. From the Refract repository root:
+Use Calx `0.1.0-nightly.202612201104`, Bash, Git and a Calcite executable with the host changes
+above. From the Refract repository root:
 
 ```sh
 CALCITE=/absolute/path/to/calcite bash plugin/build.sh
 ```
 
 The script fetches the pinned SDK, builds a safe-only plugin with interrupt polling,
-and packs `build/plugin/refract.calcite` for the local OS and CPU. The matching ZIP
-is `build/plugin/refract-<os>-<arch>-fresh-server.zip`. No compiler is needed to install it.
+and packs `build/plugin/refract.calcite` for the local OS and CPU. No compiler is needed to install it.
 
 ## Verify
 

@@ -2,15 +2,17 @@
 module translate
 
 import refract.gen.versions.{protocols}
+import refract.steps.all.{step_between}
 import refract.version.{index_in}
 import refract.wire.{MAX_STRING, Reader, WireError, Writer}
 import profile.{Profile, offline_id}
 import std.json.{Json, parse}
 
 pub const NEW: i32 = 779
+pub const MIN_CLIENT: i32 = 573
 
 pub fn translates(protocol: i32) -> bool {
-    return protocol >= 573 and protocol < NEW and index_in(protocols(), protocol) != none
+    return protocol >= MIN_CLIENT and protocol < NEW and index_in(protocols(), protocol) != none
 }
 
 /// The longest host name a handshake holds, as vanilla reads it.
@@ -133,8 +135,15 @@ pub fn success(protocol: i32, body: List<u8>) -> List<u8> ! WireError {
 
 @test
 fn claim_only_release_protocols_with_implemented_steps() {
-    assert(not translates(498) and not translates(600) and not translates(779))
-    assert(translates(573) and translates(575) and translates(578) and translates(764) and translates(778))
+    assert(not translates(MIN_CLIENT - 1) and not translates(600) and not translates(NEW))
+    assert(translates(MIN_CLIENT))
+    let known = protocols()
+    for i in 0usize..known.len() - 1usize {
+        if translates(known[i]) {
+            let next = step_between(known[i], known[i + 1usize]) else panic("missing translation step")
+            assert(next.written, "claimed protocol {known[i]} still has a stub")
+        }
+    }
 }
 
 @test

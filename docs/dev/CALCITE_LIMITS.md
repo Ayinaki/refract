@@ -7,8 +7,9 @@ used here. Until that change ships, use the exact build in the [install guide](.
 
 ## What the host controls
 
-- Calcite requires an explicit `raw_packets` grant. The fresh-server ZIP includes it.
-  Existing installations must merge the Refract section into their own capabilities file.
+- With [Calcite #1333](https://github.com/ellipog/calcite/pull/1333), placing the bundle
+  in `plugins/+raw_packets/` grants the requested access. Servers with just #1329 need
+  the explicit policy in the [install guide](../../plugin/README.md).
 - A native instance is created lazily for each claimed connection. Its memory is bounded by
   the plugin heap limit per connection and the runtime has a finite number of heap slots.
   Treat concurrent player capacity as unmeasured. The heap is released on close, failure or

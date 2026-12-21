@@ -115,3 +115,9 @@ jobs:
 
       - name: npm test
         run: npm test
+
+      - name: Check the compatibility chart and publish the protocol table
+        shell: bash
+        run: |
+          node bin/compatibility.js --check
+          cat ../../docs/COMPATIBILITY.md >> "$GITHUB_STEP_SUMMARY"
