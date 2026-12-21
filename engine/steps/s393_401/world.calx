@@ -14,17 +14,19 @@ impl Handler<Store> for Login {
         try ctx.r.skip(5usize)
         ctx.store.dimension = try ctx.r.i32()
         ctx.store.carts.clear()
+        ctx.store.arrows.clear()
         ctx.pass()
     }
 }
 
-/// A dimension change also clears tracked minecarts.
+/// A dimension change also clears tracked minecarts and arrows.
 pub struct Respawn {}
 impl Handler<Store> for Respawn {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let dimension = try ctx.r.i32()
         if ctx.store.dimension != dimension {
             ctx.store.carts.clear()
+            ctx.store.arrows.clear()
             ctx.store.dimension = dimension
         }
         ctx.pass()
@@ -69,6 +71,8 @@ impl Handler<Store> for Spawn {
         let kind = try ctx.r.u8()
         ctx.w.u8(kind)
         if kind == 10 { ctx.store.carts.insert(id) } else { ctx.store.carts.remove(id) }
+        // Object types: arrow, spectral arrow and trident.
+        if kind == 60 or kind == 91 or kind == 94 { ctx.store.arrows.insert(id) } else { ctx.store.arrows.remove(id) }
         try ctx.r.copy_to(mut ctx.w, 26usize)
         let data = try ctx.r.i32()
         ctx.w.i32(if kind == 70 { try ctx.store.down.state(data) } else { data })
@@ -76,12 +80,16 @@ impl Handler<Store> for Spawn {
     }
 }
 
-/// Forget destroyed minecarts before runtime IDs are reused.
+/// Forget destroyed minecarts and arrows before runtime IDs are reused.
 pub struct Destroy {}
 impl Handler<Store> for Destroy {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let n = try ctx.r.count(MAX_LIST)
-        for _ in 0usize..n { ctx.store.carts.remove(try ctx.r.varint()) }
+        for _ in 0usize..n {
+            let id = try ctx.r.varint()
+            ctx.store.carts.remove(id)
+            ctx.store.arrows.remove(id)
+        }
         ctx.pass()
     }
 }

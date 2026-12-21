@@ -11,6 +11,9 @@ pub struct Store {
     pub up: Ids
     pub dimension: i32
     pub carts: Set<i32>
+    /// Arrows, spectral arrows and tridents, for s393_401 only: 1.13.1 put the owner's UUID in
+    /// their entity data at 7, before the entries 1.13 has there (`AbstractArrow`, both jars).
+    pub arrows: Set<i32> = Set<i32>()
     /// Whether the slot handlers record the client's hotbar. Only s393_401 needs it: its 1.13
     /// client leaves a dropped item in its hotbar, where 1.13.1 removes it itself.
     pub hotbar_tracked: bool = false

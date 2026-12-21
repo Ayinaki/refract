@@ -28,9 +28,17 @@ impl Handler<Store> for Particles {
     }
 }
 
-fn entries(ctx: mut Ctx<Store>, cart: bool) ! Error {
+// The entry of an arrow's owner in 1.13.1.
+const ARROW_OWNER: u8 = 7
+
+fn entries(ctx: mut Ctx<Store>, cart: bool, arrow: bool) ! Error {
     while let e = try next(mut ctx.r) {
-        ctx.w.u8(e.index)
+        if arrow and e.index == ARROW_OWNER {
+            var gone = Writer.new()
+            try value(ctx.store.down, e.serializer, mut ctx.r, mut gone)
+            continue
+        }
+        ctx.w.u8(if arrow and e.index > ARROW_OWNER { e.index - 1 } else { e.index })
         ctx.w.varint(e.serializer)
         if e.serializer == S_ITEM {
             try slot(ctx.store.down, mut ctx.r, mut ctx.w, ctx.from, ctx.to, false)
@@ -53,11 +61,12 @@ impl Handler<Store> for Living {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let id = try ctx.r.varint()
         ctx.store.carts.remove(id)
+        ctx.store.arrows.remove(id)
         ctx.w.varint(id)
         try ctx.r.copy_to(mut ctx.w, 16usize)
         ctx.w.varint(try ctx.r.varint())
         try ctx.r.copy_to(mut ctx.w, 33usize)
-        try entries(mut ctx, false)
+        try entries(mut ctx, false, false)
     }
 }
 
@@ -67,20 +76,23 @@ impl Handler<Store> for Player {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let id = try ctx.r.varint()
         ctx.store.carts.remove(id)
+        ctx.store.arrows.remove(id)
         ctx.w.varint(id)
         try ctx.r.copy_to(mut ctx.w, 42usize)
-        try entries(mut ctx, false)
+        try entries(mut ctx, false, false)
     }
 }
 
-/// A minecart's custom display state uses the ordinary integer serializer.
+/// A minecart's custom display state uses the ordinary integer serializer. An arrow loses its
+/// owner for 1.13, and the entries after it move down (`Store.arrows`).
 pub struct Metadata {}
 impl Handler<Store> for Metadata {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let id = try ctx.r.varint()
         ctx.w.varint(id)
         let cart = ctx.store.carts.contains(id)
-        try entries(mut ctx, cart)
+        let arrow = ctx.store.arrows.contains(id)
+        try entries(mut ctx, cart, arrow)
     }
 }
 

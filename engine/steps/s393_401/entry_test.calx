@@ -91,6 +91,22 @@ fn palettes_falling_blocks_and_tracked_minecarts() {
     check(mut t, "map_chunk", "{pos}00018620040193438002{rest}00", "{pos}00018620040182438002{rest}00")
 }
 
+@test
+fn arrows_lose_their_owner() {
+    var t = translator()
+    let head = zeros(16usize)
+    let coords = zeros(26usize)
+    let v = zeros(6usize)
+    // An arrow (60): flags (6), no owner (7, optional UUID) and the colour ff0000 (8, an int),
+    // which is 7 in 1.13. A trident (94): loyalty 3 (8, a byte).
+    check(mut t, "spawn_entity", "05{head}3c{coords}00000001{v}", "05{head}3c{coords}00000001{v}")
+    check(mut t, "entity_metadata", "05060001070c0008018080fc07ff", "0506000107018080fc07ff")
+    check(mut t, "spawn_entity", "06{head}5e{coords}00000001{v}", "06{head}5e{coords}00000001{v}")
+    check(mut t, "entity_metadata", "06080003ff", "06070003ff")
+    // The same entries of a mob stay: the health (7) and the colour of its effects (8).
+    check(mut t, "entity_metadata", "0708018080fc07ff", "0708018080fc07ff")
+}
+
 /// Sends one packet through `t` and returns everything the engine made of it.
 fn send(t: mut Translator, bound: Bound, name: str, hex: String) -> Output {
     var out = Output.new()
