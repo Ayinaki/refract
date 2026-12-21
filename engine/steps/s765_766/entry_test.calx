@@ -894,3 +894,12 @@ fn creative_and_container_stacks_go_up() {
     named_stack(mut click_766, 837, "Hi")
     assert(up(mut t, State.Play, "window_click", click) == [to_server(State.Play, "window_click", click_766)])
 }
+
+@test
+fn a_horse_window_counts_the_armor_slot() {
+    var w = Writer.new()
+    w.raw(from_hex(String("07100000012c")))
+    var t = translator(State.Play)
+    let sent = down(mut t, State.Play, "open_horse_window", w)
+    assert(sent == ["{id_of(765, State.Play, Bound.Clientbound, "open_horse_window")}:07110000012c"], "{sent}")
+}

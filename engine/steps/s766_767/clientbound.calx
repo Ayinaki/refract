@@ -453,6 +453,22 @@ impl Handler<Store> for CloseWindow {
     }
 }
 
+/// `open_horse_window` (vanilla `horse_screen_open`): 1.21 sends how many columns the animal's chest
+/// has. 1.20.6 wants the slots of its container, the saddle's and three to a column, and makes one
+/// of that size (`ServerPlayer.openHorseInventory` and `AbstractChestedHorse.getInventorySize`, both
+/// jars). Without its slots the client fails on the first stack the window gets.
+pub struct HorseWindow {}
+
+impl Handler<Store> for HorseWindow {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.u8(try ctx.r.u8())
+        let columns = try ctx.r.varint()
+        if columns < 0 or columns > 5 { fail "a horse's chest with {columns} columns" }
+        ctx.w.varint(1 + columns * 3)
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
 /// `craft_progress_bar` (vanilla `container_set_data`): an enchanting table's properties 4 to 6
 /// are the enchantments it shows (`EnchantmentMenu`, both jars: -1 for none), which 1.21 counts in
 /// the server's synchronized `enchantment` registry and 1.20.6 in its built-in one. One 1.20.6

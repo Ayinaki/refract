@@ -354,3 +354,13 @@ fn creative_stacks_go_up() {
     let sent = up(mut t, State.Play, "set_creative_slot", String("0024019e090000"))
     assert(sent == ["{sb("set_creative_slot")}:002401a0090000"], "{sent}")
 }
+
+@test
+fn a_horse_window_counts_slots_and_not_columns() {
+    var t = translator(State.Play)
+    // Window 7 of entity 300: a horse, a llama with three columns, a donkey with five.
+    for (columns, slots) in [("00", "01"), ("03", "0a"), ("05", "10")] {
+        let sent = down(mut t, State.Play, "open_horse_window", "07{columns}0000012c")
+        assert(sent == ["{cb("open_horse_window")}:07{slots}0000012c"], "{sent}")
+    }
+}

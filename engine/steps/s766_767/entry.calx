@@ -10,7 +10,7 @@ module steps.s766_767.entry
 
 import state.{Bound, Dir, State}
 import step.{Step, Table}
-import steps.s766_767.clientbound.{Advancements, CloseWindow, ContainerContent, ContainerSetSlot, CraftProgressBar, EntityMetadata, EntityVelocity, Explode, LevelEvent, LevelParticles, MerchantOffers, OpenWindow, PlayerChat, Position, ProfilelessChat, RemoveEntities, SetCooldown, SetEquipment, SetProjectilePower, Sound, SpawnEntity, Statistics, UpdateAttributes, UpdateRecipes}
+import steps.s766_767.clientbound.{Advancements, CloseWindow, ContainerContent, ContainerSetSlot, CraftProgressBar, EntityMetadata, EntityVelocity, Explode, HorseWindow, LevelEvent, LevelParticles, MerchantOffers, OpenWindow, PlayerChat, Position, ProfilelessChat, RemoveEntities, SetCooldown, SetEquipment, SetProjectilePower, Sound, SpawnEntity, Statistics, UpdateAttributes, UpdateRecipes}
 import steps.s766_767.registries.{FeatureFlags, RegistryData, UpdateTags}
 import steps.s766_767.serverbound.{ContainerClick, Look, SetCreativeModeSlot, UseItem}
 import steps.s766_767.store.{Store, new_store}
@@ -49,6 +49,7 @@ pub fn step() -> Step {
     t.custom<Position>(down, play, cb, "position")
     t.custom<OpenWindow>(down, play, cb, "open_window")
     t.custom<CloseWindow>(down, play, cb, "close_window")
+    t.rewrite<HorseWindow>(down, play, cb, "open_horse_window")
 
     // Clientbound play: items, sounds and registry IDs.
     t.rewrite<CraftProgressBar>(down, play, cb, "craft_progress_bar")

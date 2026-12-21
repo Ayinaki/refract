@@ -714,6 +714,18 @@ impl Handler<Store> for Cooldown {
     }
 }
 
+/// `open_horse_window` (vanilla `horse_screen_open`): the slots of the animal's container. 1.20.4
+/// counts the armor's too (`AbstractHorse.getInventorySize`: 1 in 1.20.6 and 2 in 1.20.4).
+pub struct HorseWindow {}
+
+impl Handler<Store> for HorseWindow {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.u8(try ctx.r.u8())
+        ctx.w.varint((try ctx.r.varint()) + 1)
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
 /// `window_items` (vanilla `container_set_content`): the stacks.
 pub struct ContainerContent {}
 

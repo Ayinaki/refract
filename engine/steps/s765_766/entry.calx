@@ -12,7 +12,7 @@ module steps.s765_766.entry
 
 import state.{Bound, Dir, State}
 import step.{Step, Table}
-import steps.s765_766.clientbound.{Advancements, BlockAction, BlockChange, BlockEntityData, Chunk, ContainerContent, ContainerSetSlot, Cooldown, EntityEffect, EntityMetadata, Explode, LevelEvent, LevelParticles, Login, MapData, MerchantOffers, MultiBlockChange, RemoveEffect, RemoveEntities, Respawn, ServerData, SetEquipment, Sound, SpawnEntity, Statistics, UpdateAttributes, UpdateRecipes}
+import steps.s765_766.clientbound.{Advancements, BlockAction, BlockChange, BlockEntityData, Chunk, ContainerContent, ContainerSetSlot, Cooldown, EntityEffect, EntityMetadata, Explode, HorseWindow, LevelEvent, LevelParticles, Login, MapData, MerchantOffers, MultiBlockChange, RemoveEffect, RemoveEntities, Respawn, ServerData, SetEquipment, Sound, SpawnEntity, Statistics, UpdateAttributes, UpdateRecipes}
 import steps.s765_766.commands.{Commands}
 import steps.s765_766.registries.{ConfigTags, CookieRequest, EncryptionBegin, FinishConfiguration, KnownPacks, LoginSuccess, PlayTags, RegistryData}
 import steps.s765_766.serverbound.{ChatCommand, ContainerClick, SetCreativeModeSlot}
@@ -73,6 +73,7 @@ pub fn step() -> Step {
     t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
 
     // Clientbound play: items, sounds and registry IDs.
+    t.rewrite<HorseWindow>(down, play, cb, "open_horse_window")
     t.rewrite<ContainerContent>(down, play, cb, "window_items")
     t.rewrite<ContainerSetSlot>(down, play, cb, "set_slot")
     t.custom<SetEquipment>(down, play, cb, "entity_equipment")
