@@ -7,7 +7,7 @@ import step.{Step, Table, expect_complete}
 import steps.s340_393.book.{Book, Request, Response, Stats, Unlock}
 import steps.s340_393.channels.{ClientPayload, Query, ServerPayload, Stop}
 import steps.s340_393.chunk.{Changes, Chunk, Multi, Tile}
-import steps.s340_393.entities.{Destroy, Effect, Metadata, Mob, ObjectSpawn, Painting, Particles, Player}
+import steps.s340_393.entities.{Destroy, Effect, EffectEnd, Metadata, Mob, ObjectSpawn, Painting, Particles, Player}
 import steps.s340_393.inventory.{Advancements, Click, Cooldown, Creative, Equipment, Open, Property, Slot, Window}
 import steps.s340_393.play.{Action, Complete, Event, Icons, Join, Matches, Objective, Respawn, Sound, Teams}
 import steps.s340_393.store.{Store, new_store}
@@ -35,8 +35,8 @@ pub fn step() -> Step {
     t.rewrite<Metadata>(Dir.Down, play, cb, "entity_metadata")
     t.rewrite<Destroy>(Dir.Down, play, cb, "entity_destroy")
     t.rewrite<Particles>(Dir.Down, play, cb, "world_particles")
-    t.rewrite<Effect>(Dir.Down, play, cb, "entity_effect")
-    t.rewrite<Effect>(Dir.Down, play, cb, "remove_entity_effect")
+    t.custom<Effect>(Dir.Down, play, cb, "entity_effect")
+    t.custom<EffectEnd>(Dir.Down, play, cb, "remove_entity_effect")
     t.rewrite<Window>(Dir.Down, play, cb, "window_items")
     t.rewrite<Slot>(Dir.Down, play, cb, "set_slot")
     t.custom<Open>(Dir.Down, play, cb, "open_window")

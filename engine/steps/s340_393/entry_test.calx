@@ -129,3 +129,19 @@ fn bad_chunks_and_slots_report_problems_without_emitting_partial_packets() {
     _ = t.clientbound(0x15, from_hex(String("000002ffff7fff0100")), mut out)
     assert(out.problems.len() == 1usize and out.to_client.is_empty())
 }
+
+@test
+fn slow_falling_is_not_shown_as_a_jump_boost() {
+    var t = session(340)
+    var got = List<String>()
+    // Jump Boost (8), then Slow Falling (28), which ends.
+    for (id, body) in [(0x53, "0508006406"), (0x53, "051c006406"), (0x36, "051c")] {
+        var out = Output.new()
+        _ = t.clientbound(id, from_hex(String(body)), mut out)
+        assert(out.problems.is_empty())
+        for p in out.to_client {
+            got.push(to_hex(out.body(p)))
+        }
+    }
+    assert(got == ["0508006406"], "{got}")
+}

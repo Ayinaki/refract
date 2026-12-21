@@ -458,6 +458,54 @@ fn effects_are_mapped_and_lose_their_factor_data() {
     assert(got == [cb("entity_effect", want)], "{got}")
 }
 
+// An effect of entity `entity` with amplifier 1 and flags 6; `end` is what 1.19 ends it with.
+fn an_effect(entity: i32, id: i32, duration: i32, end: str) -> Writer {
+    var w = Writer.new()
+    w.varint(entity)
+    w.varint(id)
+    w.u8(1u8)
+    w.varint(duration)
+    w.u8(6u8)
+    w.raw(from_hex(String(end)))
+    return w
+}
+
+fn a_removal(entity: i32, id: i32) -> Writer {
+    var w = Writer.new()
+    w.varint(entity)
+    w.varint(id)
+    return w
+}
+
+// Ten minutes of `keep_alive`s; returns what the client gets at the last one.
+fn ten_minutes(t: mut Translator) -> List<String> {
+    var last = List<String>()
+    for _ in 0..40 {
+        var beat = Writer.new()
+        beat.i64(7i64)
+        last = down(mut t, "keep_alive", beat)
+    }
+    return last
+}
+
+@test
+fn effects_without_an_end_get_their_time_back() {
+    var t = logged_in()
+    // The entity of `login_head`.
+    let me = 7
+    let endless = cb("entity_effect", an_effect(me, 16, 32767, ""))
+    // Night Vision (16) without an end, Speed (1) for an hour, and another entity's Haste (3).
+    assert(down(mut t, "entity_effect", an_effect(me, 16, i32.MAX, "00")) == [endless.copy()])
+    assert(down(mut t, "entity_effect", an_effect(me, 1, 72000, "00")) == [cb("entity_effect", an_effect(me, 1, 32767, ""))])
+    assert(down(mut t, "entity_effect", an_effect(me + 1, 3, i32.MAX, "00")) == [cb("entity_effect", an_effect(me + 1, 3, 32767, ""))])
+    var beat = Writer.new()
+    beat.i64(7i64)
+    let passed = cb("keep_alive", beat)
+    assert(ten_minutes(mut t) == [passed.copy(), endless])
+    _ = down(mut t, "remove_entity_effect", a_removal(me, 16))
+    assert(ten_minutes(mut t) == [passed])
+}
+
 @test
 fn particle_types_are_ints_in_1_18_2() {
     var t = logged_in()

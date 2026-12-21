@@ -344,6 +344,24 @@ impl Handler<Store> for EntityMetadata {
     }
 }
 
+/// `entity_effect` (vanilla `update_mob_effect`): 1.19.4 says with -1 that an effect has no end
+/// (`MobEffectInstance.INFINITE_DURATION`). To 1.19.3 such an effect is at its end, so its icon fades and
+/// night vision flickers (`Gui.renderEffects`, `GameRenderer.getNightVisionScale`). It gets the
+/// longest time a VarInt has.
+pub struct EntityEffect {}
+
+impl Handler<Store> for EntityEffect {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.varint(try ctx.r.varint())
+        // Amplifier.
+        try ctx.r.copy_to(mut ctx.w, 1usize)
+        let duration = try ctx.r.varint()
+        ctx.w.varint(if duration == -1 { i32.MAX } else { duration })
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
 /// `world_event` (vanilla `level_event`): the block state or item of the events that carry one;
 /// a jukebox stopping as 1.19.3 sent it; a finished brushing as the block breaking, its sound and
 /// particles (inferred: the nearest 1.19.3 event).

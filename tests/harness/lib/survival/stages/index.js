@@ -15,6 +15,7 @@ import use from './use.js'
 import fight from './fight.js'
 import fastClicks from './fast-clicks.js'
 import sneak from './sneak.js'
+import effects from './effects.js'
 import guesses from './guesses.js'
 
-export const STAGES = [dig, refused, pickup, drop, names, place, fire, teleport, text, substitute, window, guesses, fastClicks, use, sneak, fight]
+export const STAGES = [dig, refused, pickup, drop, names, place, fire, teleport, text, substitute, window, guesses, fastClicks, use, sneak, effects, fight]

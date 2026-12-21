@@ -56,8 +56,12 @@ pub struct Login {}
 
 impl LoginHandler<Store> for Login {
     fn run(ctx: mut Ctx<Store>, registry: mut Codec) ! Error {
-        // Entity ID, hardcore, game mode, previous game mode.
-        try ctx.r.copy_to(mut ctx.w, 7usize)
+        let player = try ctx.r.i32()
+        ctx.w.i32(player)
+        ctx.store.player = player
+        ctx.store.endless.clear()
+        // Hardcore, game mode, previous game mode.
+        try ctx.r.copy_to(mut ctx.w, 3usize)
         let worlds = try ctx.r.count(MAX_LIST)
         ctx.w.varint(i32.wrap(worlds))
         for _ in 0usize..worlds {
@@ -89,6 +93,8 @@ pub struct Respawn {}
 
 impl Handler<Store> for Respawn {
     fn run(ctx: mut Ctx<Store>) ! Error {
+        // The client starts a new player, and the server sends the effects it still has again.
+        ctx.store.endless.clear()
         let kind = try ctx.r.string(MAX_STRING)
         try dimension(mut ctx, kind)
         // World name, hashed seed, game mode, previous game mode, debug, flat, keep metadata.

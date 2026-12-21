@@ -522,6 +522,7 @@ part of CI: it needs a Calcite executable and takes about two minutes per client
 | `use` | Bread fills the food bar and one is used up; an axe loses one point for one log. |
 | `sneak` | The server and a second client see when the player sneaks and sprints, and when they stop. Sneaking places a block on a crafting table and a chest and opens neither; without it the table opens. The sneak key gets the player off a minecart, a boat and a horse, and they don't sneak afterwards. |
 | `fight` | A charged iron sword does 6 damage to a cow and sweeps 1 off the chicken beside it, three times, and the client is told that the cow was hurt. After a zombie's blow both sides have the same health and the player is pushed. |
+| `effects` | Every lasting effect, one at a time, shows under its own name with its strength and time and goes when it is cleared. An effect the client lacks doesn't become one that changes how it moves, sees or digs; Darkness as Blindness is meant. An effect without an end doesn't run out. |
 
 A stage fails with the exact difference, and every fault the plugin logged during it is a failure too.
 Then the failed stages run once more with the plugin's [packet trace](DEBUG.md#the-trace) on, under
@@ -609,7 +610,7 @@ Several branches can add stages at once if each keeps to its own file:
 
 - **A new stage** is one new file and one line in `stages/index.js`. The order there is the order they run in;
   put yours last unless it needs another place. Helpers only your stage uses stay in its file.
-  [player.js](../../tests/harness/lib/survival/player.js) presses keys, rides, reads the server's flags of the player and brings a second client to watch. A change to
+  [player.js](../../tests/harness/lib/survival/player.js) presses keys, rides, reads the server's flags of the player, brings a second client to watch and listens to what the client gets. A change to
   `context.js`, `server.js`, `run.js`, `compare.js` or a driver reaches every stage, so make it a commit
   of its own and run the whole suite on 47, 404, 754, 775 and 779.
 - **A fault you find and don't fix** gets an entry in `known.js` with the exact protocol range you saw it in, and a

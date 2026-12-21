@@ -136,6 +136,11 @@ pub struct Store {
     pub kinds: Map<i32, Kind>
     /// The window ID of the open enchanting table, or -1.
     pub enchanting: i32
+    /// The player's entity ID, and their effects without an end: 1.18.2's ID to amplifier and flags.
+    pub player: i32
+    pub endless: Map<i32, (u8, u8)>
+    /// How many `keep_alive` packets have passed.
+    pub beats: i32
     /// The last block action sequence number given to the server.
     pub sequence: i32
     /// The blocks the client is digging.
@@ -190,7 +195,7 @@ pub fn new_store() -> Store {
     down.enchantments = maps.table(759, 758, Registry.Enchantment)
     var up = Ids.between(758, 759)!
     up.effects = maps.table(758, 759, Registry.Effect)
-    return Store { down: down, up: up, dimensions: Map<String, Tag>(), sections: -1, chat: Map<i32, ChatKind>(), kinds: Map<i32, Kind>(), enchanting: -1, sequence: 0, digs: Digs.new(), clock: 0i64 }
+    return Store { down: down, up: up, dimensions: Map<String, Tag>(), sections: -1, chat: Map<i32, ChatKind>(), kinds: Map<i32, Kind>(), enchanting: -1, player: -1, endless: Map<i32, (u8, u8)>(), beats: 0, sequence: 0, digs: Digs.new(), clock: 0i64 }
 }
 
 @test

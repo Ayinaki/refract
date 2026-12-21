@@ -1,5 +1,7 @@
 // What a player does with the keys, told as that version's own client tells it, and what the server
 // makes of it. For stages about the player's own state.
+import fs from 'node:fs'
+import path from 'node:path'
 
 /** Writes a packet on either driver. */
 export function send (client, name, fields) {
@@ -97,4 +99,17 @@ export async function watcher (ctx, name = 'RefractEye') {
     },
     quit: () => other.quit()
   }
+}
+
+/** Calls `fn(name, data)` for every packet the client gets, after the client has read it. Returns the undo. */
+export function listen (client, fn) {
+  const { observe } = client
+  client.observe = function (name, data) { observe.call(this, name, data); fn(name, data) }
+  return () => { client.observe = observe }
+}
+
+/** The entries of one of the client's own registries, such as `effects`. */
+export function registry (client, name) {
+  if (client.bot) return client.bot.registry[`${name}Array`]
+  return JSON.parse(fs.readFileSync(path.join(client.version.dataDir, `${name}.json`), 'utf8'))
 }

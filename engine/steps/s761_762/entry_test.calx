@@ -289,3 +289,11 @@ fn the_client_s_stacks_take_1_19_4_items() {
     // Slot 36, one diamond (739 in 1.19.3, 760 in 1.19.4), no NBT.
     assert(up(mut t, "set_creative_slot", "0024 01{varint(739)}0100".replace(" ", "")) == [sb("set_creative_slot", "002401{varint(760)}0100")])
 }
+
+@test
+fn an_effect_without_an_end_gets_the_longest_time() {
+    var t = translator()
+    // Night Vision (16), amplifier 0, flags 6, no factor data; -1, then 600 ticks.
+    assert(down(mut t, "entity_effect", "051000ffffffff0f0600") == [cb("entity_effect", "051000ffffffff070600")])
+    assert(down(mut t, "entity_effect", "051000d8040600") == [cb("entity_effect", "051000d8040600")])
+}

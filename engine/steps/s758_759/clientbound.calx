@@ -198,23 +198,46 @@ impl Handler<Store> for EntityMetadata {
     }
 }
 
+/// The one duration 1.18.2 shows as "**:**", for any effect longer than 27 minutes, and the longest a
+/// 1.18.2 server sends (`ClientboundUpdateMobEffectPacket` of its jar). The client still counts it down.
+const LONGEST: i32 = 32767
+
+/// Effects without an end are sent again every 40 `keep_alive`s, one each 15 seconds: ten minutes.
+const RENEW: i32 = 40
+
 /// `entity_effect` (vanilla `update_mob_effect`): the effect mapped (darkness, new in 1.19, is
-/// the effect the mapping data gives), and the factor data 1.19 added for darkness dropped.
+/// the effect the mapping data gives), and the factor data 1.19 added for darkness dropped. An effect
+/// of the player's own without an end, which `s761_762` gives the longest time there is, is kept for
+/// `KeepAlive`.
 pub struct EntityEffect {}
 
 impl Handler<Store> for EntityEffect {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.w.varint(try ctx.r.varint())
-        ctx.w.varint(try ctx.store.down.effect(try ctx.r.varint()))
-        // Amplifier.
-        try ctx.r.copy_to(mut ctx.w, 1usize)
-        ctx.w.varint(try ctx.r.varint())
-        // Flags.
-        try ctx.r.copy_to(mut ctx.w, 1usize)
+        let entity = try ctx.r.varint()
+        let effect = try ctx.store.down.effect(try ctx.r.varint())
+        let amplifier = try ctx.r.u8()
+        let duration = try ctx.r.varint()
+        let flags = try ctx.r.u8()
         if try ctx.r.present() {
             try skip(mut ctx.r, Form.Named)
         }
+        if entity == ctx.store.player {
+            if duration == i32.MAX {
+                ctx.store.endless.insert(effect, (amplifier, flags))
+            } else {
+                _ = ctx.store.endless.remove(effect)
+            }
+        }
+        put_effect(mut ctx.w, entity, effect, amplifier, if duration > LONGEST { LONGEST } else { duration }, flags)
     }
+}
+
+fn put_effect(w: mut Writer, entity: i32, effect: i32, amplifier: u8, duration: i32, flags: u8) {
+    w.varint(entity)
+    w.varint(effect)
+    w.u8(amplifier)
+    w.varint(duration)
+    w.u8(flags)
 }
 
 /// `remove_entity_effect` (vanilla `remove_mob_effect`): the effect mapped.
@@ -222,8 +245,35 @@ pub struct RemoveEntityEffect {}
 
 impl Handler<Store> for RemoveEntityEffect {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.w.varint(try ctx.r.varint())
-        ctx.w.varint(try ctx.store.down.effect(try ctx.r.varint()))
+        let entity = try ctx.r.varint()
+        let effect = try ctx.store.down.effect(try ctx.r.varint())
+        if entity == ctx.store.player {
+            _ = ctx.store.endless.remove(effect)
+        }
+        ctx.w.varint(entity)
+        ctx.w.varint(effect)
+    }
+}
+
+/// `keep_alive`: only a clock here. The effects without an end get their time back before it runs out.
+pub struct KeepAlive {}
+
+impl Handler<Store> for KeepAlive {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.pass()
+        ctx.store.beats = (ctx.store.beats + 1) % RENEW
+        if ctx.store.beats != 0 {
+            return
+        }
+        var bodies = List<Writer>()
+        for (effect, (amplifier, flags)) in ctx.store.endless {
+            var w = Writer.new()
+            put_effect(mut w, ctx.store.player, effect, amplifier, LONGEST, flags)
+            bodies.push(w)
+        }
+        for w in bodies {
+            ctx.to_client("entity_effect", w)
+        }
     }
 }
 
