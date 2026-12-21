@@ -25,7 +25,9 @@
 /// rather than add to the shared file at the same lines.
 module steps.s777_778.chunk
 
+import steps.s777_778.maps.{is_fire}
 import types.chunk.{bits_for}
+import types.fires.{Burning}
 import types.ids.{Ids}
 import wire.{Reader, Writer, from_hex, to_hex}
 
@@ -36,17 +38,24 @@ const BIOME_INDIRECT_MAX_777: u8 = 3
 const BIOME_INDIRECT_MAX_778: u8 = 8
 
 /// Copies the sections in `r` (the chunk data, from its first byte to its last) from 26.4 to
-/// 26.3, mapping block states.
-pub fn sections(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+/// 26.3, mapping block states. Gives the sections that have fire, numbered from the bottom one,
+/// which is 0.
+pub fn sections(ids: Ids, r: mut Reader, w: mut Writer) -> List<Burning> ! Error {
     if ids.from != 778 or ids.to != 777 {
         fail "chunk sections from protocol {ids.from} to {ids.to} are not handled by step s777_778"
     }
+    var fires = List<Burning>()
+    var section = 0
     while r.left() > 0usize {
         // Non-air and fluid counts.
         try r.copy_to(mut w, 4usize)
-        try states(ids, mut r, mut w)
+        if let burning = try states(ids, mut r, mut w, section) {
+            fires.push(burning)
+        }
         try biomes(mut r, mut w)
+        section += 1
     }
+    return fires
 }
 
 fn longs(entries: usize, bits: u8) -> usize {
@@ -54,21 +63,56 @@ fn longs(entries: usize, bits: u8) -> usize {
     return (entries + per - 1usize) / per
 }
 
-fn states(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+// One container of block states, and the fire in it, if there is any. It is section `section`.
+fn states(ids: Ids, r: mut Reader, w: mut Writer, section: i32) -> Burning? ! Error {
     let bits = try r.u8()
     w.u8(bits)
     if bits == 0 {
-        w.varint(try ids.state(try r.varint()))
-        return
+        let id = try r.varint()
+        w.varint(try ids.state(id))
+        if not is_fire(id) {
+            return none
+        }
+        var all = Burning.new(section)
+        for i in 0usize..BLOCKS {
+            all.set(i, true)
+        }
+        return some(all)
     }
     if bits <= BLOCK_INDIRECT_MAX {
         let n = try r.count(BLOCKS)
         w.varint(i32.wrap(n))
+        var burns = List<bool>()
+        var any = false
         for _ in 0usize..n {
-            w.varint(try ids.state(try r.varint()))
+            let id = try r.varint()
+            w.varint(try ids.state(id))
+            burns.push(is_fire(id))
+            any = any or is_fire(id)
         }
+        let start = r.mark()
         try r.copy_to(mut w, longs(BLOCKS, bits) * 8usize)
-        return
+        if not any {
+            return none
+        }
+        // Fire is rare enough to read the section's blocks a second time.
+        let end = r.mark()
+        r.seek(start)
+        var found = Burning.new(section)
+        let per = 64usize / usize(bits)
+        let mask = (1i64 << i64(bits)) - 1
+        var word = 0i64
+        for i in 0usize..BLOCKS {
+            if i % per == 0usize {
+                word = try r.i64()
+            }
+            let entry = usize.wrap((word >> i64.wrap((i % per) * usize(bits))) & mask)
+            if entry < n and burns[entry] {
+                found.set(i, true)
+            }
+        }
+        r.seek(end)
+        return some(found)
     }
     if bits != bits_for(ids.states.len()) or bits != bits_for(ids.states.dst_len) {
         fail "a direct block palette of {bits} bits, where protocol {ids.from} has {ids.states.len()} states and {ids.to} has {ids.states.dst_len}"
@@ -76,6 +120,7 @@ fn states(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
     let per = 64usize / usize(bits)
     let mask = (1i64 << i64(bits)) - 1
     var left = BLOCKS
+    var burning: Burning? = none
     for _ in 0usize..longs(BLOCKS, bits) {
         let packed = try r.i64()
         var out = 0i64
@@ -87,9 +132,15 @@ fn states(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
             let shift = i64.wrap(j * usize(bits))
             let id = i32.wrap((packed >> shift) & mask)
             out = out | (i64(try ids.state(id)) << shift)
+            if is_fire(id) {
+                var found = burning.take() ?? Burning.new(section)
+                found.set(BLOCKS - left - 1usize, true)
+                burning = some(found)
+            }
         }
         w.i64(out)
     }
+    return burning
 }
 
 /// Copies the biome containers of `chunk_biomes` (one per section, back to back) from 26.4 to
@@ -217,7 +268,7 @@ fn run(hex: String) -> String ! Error {
     let ids = Ids.between(778, 777)!
     var r = Reader.new(from_hex(hex.replace(" ", "")))
     var w = Writer.new()
-    try sections(ids, mut r, mut w)
+    assert((try sections(ids, mut r, mut w)).is_empty())
     return to_hex(w.into_bytes())
 }
 
@@ -245,7 +296,7 @@ fn an_indirect_palette_is_mapped_and_its_longs_kept() ! Error {
     hi.varint(5)
     var r = Reader.new(hi.into_bytes())
     var w = Writer.new()
-    try sections(ids, mut r, mut w)
+    assert((try sections(ids, mut r, mut w)).is_empty())
     var lo = Writer.new()
     lo.i16(10)
     lo.i16(3)
@@ -277,7 +328,7 @@ fn a_direct_palette_is_unpacked_mapped_and_packed() ! Error {
     hi.varint(0)
     var r = Reader.new(hi.into_bytes())
     var w = Writer.new()
-    try sections(ids, mut r, mut w)
+    assert((try sections(ids, mut r, mut w)).is_empty())
     let out = w.into_bytes()
     var back = Reader.new(out)
     _ = try back.i16()
@@ -293,7 +344,7 @@ fn going_up_is_refused() {
     var r = Reader.new(from_hex("00"))
     var w = Writer.new()
     match sections(ids, mut r, mut w) {
-        ok => panic("going up was accepted"),
+        ok(_) => panic("going up was accepted"),
         err(e) => assert("{e}".contains("not handled"), "{e}"),
     }
 }

@@ -57,6 +57,16 @@ const FROSTBITE_EGG_778: i32 = 1350
 const SNOWBALL_ITEM_777: i32 = 1132
 const ZOMBIE_EGG_777: i32 = 1333
 
+/// The block states of `fire` and `soul_fire` in 26.4, one after the other (26.1's 3375 to 3887,
+/// minecraft-data, taken up through the mapping data).
+pub const FIRE_FIRST: i32 = 4931
+pub const FIRE_LAST: i32 = 5443
+
+/// Whether 26.4's block state `state` is fire.
+pub fn is_fire(state: i32) -> bool {
+    return state >= FIRE_FIRST and state <= FIRE_LAST
+}
+
 const EFFECTS_777: i32 = 40
 const SLOWNESS: i32 = 1
 const POTIONS_777: i32 = 46
@@ -311,4 +321,16 @@ fn every_new_block_and_state_has_an_old_form() ! Error {
         _ = try d.state(id)
     }
     assert(d.ids.states.dst_len == 35723usize)
+}
+
+@test
+fn fire_is_one_run_of_states() ! Error {
+    let a = try Ids.between(775, 776)
+    let b = try Ids.between(776, 777)
+    let c = try Ids.between(777, 778)
+    for i in 0..513 {
+        let id = try c.state(try b.state(try a.state(3375 + i)))
+        assert(id == FIRE_FIRST + i, "{i}: {id}")
+    }
+    assert(FIRE_LAST == FIRE_FIRST + 512)
 }

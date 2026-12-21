@@ -3,12 +3,14 @@
 module steps.s777_778.entry_test
 
 import gen.packets.{packet_names}
+import nbt.tag.{Form, write}
 import pipeline.{Atlas, Mode, Output, Routed, Translator}
 import state.{Bound, State}
+import std.nbt.{Tag}
 import step.{Step, expect_complete}
 import steps.s777_778.entry.{step}
-import steps.s777_778.maps.{Maps, SILENT_777}
-import wire.{Writer, from_hex, to_hex}
+import steps.s777_778.maps.{FIRE_FIRST, FIRE_LAST, Maps, SILENT_777}
+import wire.{MAX_STRING, Position, Writer, from_hex, to_hex}
 
 @test
 fn covers_every_packet() ! Error {
@@ -190,4 +192,130 @@ fn an_action_26_3_lacks_is_refused() {
     assert(out.to_server.len() == 0usize)
     assert(out.problems.len() == 1usize)
     assert(out.problems[0].message == "player action 9 is not one a 26.3 client has", out.problems[0].message)
+}
+
+// `world_event` `kind` at `x y z` with `data`, the same in both versions.
+fn event(kind: i32, x: i32, y: i32, z: i32, data: i32) -> String {
+    var w = Writer.new()
+    w.i32(kind)
+    w.position(Position { x: x, y: y, z: z }, 777)
+    w.i32(data)
+    w.bool(false)
+    return hex_of(w)
+}
+
+fn hiss(x: i32, y: i32, z: i32) -> String {
+    return "{cb("world_event")}:{event(1009, x, y, z, 0)}"
+}
+
+fn change(x: i32, y: i32, z: i32, state: i32) -> String {
+    var w = Writer.new()
+    w.position(Position { x: x, y: y, z: z }, 778)
+    w.varint(state)
+    return hex_of(w)
+}
+
+// The client starts to dig `x y z`.
+fn punch(t: mut Translator, x: i32, y: i32, z: i32) {
+    var w = Writer.new()
+    w.varint(0)
+    w.position(Position { x: x, y: y, z: z }, 777)
+    w.u8(1)
+    w.varint(1)
+    let body = hex_of(w)
+    assert(up(mut t, "block_dig", body.copy()) == ["{sb("block_dig")}:{body}"])
+}
+
+@test
+fn a_fire_the_client_put_out_hisses() {
+    var t = translator(State.Play)
+    let air = "{cb("block_change")}:{change(5, -60, 9, 0)}"
+    for state in [FIRE_FIRST, FIRE_LAST] {
+        _ = down(mut t, State.Play, "block_change", change(5, -60, 9, state))
+        punch(mut t, 5, -60, 9)
+        let sent = down(mut t, State.Play, "block_change", change(5, -60, 9, 0))
+        assert(sent == [air.copy(), hiss(5, -60, 9)], "{sent}")
+        // Once.
+        assert(down(mut t, State.Play, "block_change", change(5, -60, 9, 0)) == [air.copy()])
+    }
+    // One that goes out by itself doesn't, nor does one the server lets burn after a punch.
+    _ = down(mut t, State.Play, "block_change", change(5, -60, 9, FIRE_FIRST))
+    assert(down(mut t, State.Play, "block_change", change(5, -60, 9, 0)) == [air.copy()])
+    _ = down(mut t, State.Play, "block_change", change(5, -60, 9, FIRE_FIRST))
+    punch(mut t, 5, -60, 9)
+    assert(down(mut t, State.Play, "block_change", change(5, -60, 9, FIRE_FIRST)).len() == 1usize)
+    assert(down(mut t, State.Play, "block_change", change(5, -60, 9, 0)) == [air.copy()])
+    // Nor does a dug block that isn't fire.
+    punch(mut t, 5, -60, 9)
+    assert(down(mut t, State.Play, "block_change", change(5, -60, 9, 0)) == [air.copy()])
+}
+
+@test
+fn a_fire_someone_else_broke_hisses() {
+    var t = translator(State.Play)
+    assert(down(mut t, State.Play, "world_event", event(2001, 5, -60, 9, FIRE_FIRST + 7)) == [hiss(5, -60, 9)])
+    // Stone (1) is still a block breaking.
+    assert(down(mut t, State.Play, "world_event", event(2001, 5, -60, 9, 1)) == ["{cb("world_event")}:{event(2001, 5, -60, 9, 1)}"])
+}
+
+@test
+fn a_fire_in_a_chunk_hisses() {
+    var t = translator(State.Configuration)
+    // Two dimension types; the second starts at y -64.
+    var types = Writer.new()
+    types.string("minecraft:dimension_type", MAX_STRING)
+    types.varint(2)
+    for (name, bottom) in [("minecraft:the_nether", 0), ("minecraft:overworld", -64)] {
+        var m = LinkedMap<String, Tag>()
+        m.insert(String("min_y"), Tag.Int(bottom))
+        types.string(name, MAX_STRING)
+        types.present(true)
+        write(mut types, Form.Nameless, some(Tag.Compound(m)))
+    }
+    _ = down(mut t, State.Configuration, "registry_data", hex_of(types))
+    t.set_state(State.Play)
+    var spawn = Writer.new()
+    spawn.varint(1)
+    spawn.string("minecraft:overworld", MAX_STRING)
+    // Game mode, the one before, flat, no death, portal cooldown, sea level; what to keep.
+    spawn.raw([0, 0, 0, 0, 0, 63, 0])
+    _ = down(mut t, State.Play, "respawn", hex_of(spawn))
+    // Chunk 1 -2 with two sections: air, then fire at 2 7 5 of the section and air around it.
+    var data = Writer.new()
+    data.raw([0, 0, 0, 0, 0, 0, 0, 0])
+    data.raw([0, 1, 0, 0, 4, 2, 0])
+    data.varint(FIRE_FIRST)
+    let index = (7usize * 16usize + 5usize) * 16usize + 2usize
+    for i in 0usize..256usize {
+        data.i64(if i == index / 16usize { 1i64 << i64.wrap((index % 16usize) * 4usize) } else { 0i64 })
+    }
+    data.raw([0, 0])
+    let bytes = data.into_bytes()
+    var chunk = Writer.new()
+    chunk.i32(1)
+    chunk.i32(-2)
+    chunk.varint(0)
+    chunk.varint(i32.wrap(bytes.len()))
+    chunk.raw(bytes)
+    chunk.varint(0)
+    let body = hex_of(chunk)
+    _ = down(mut t, State.Play, "map_chunk", body.copy())
+    // Section 1 from the bottom is y -48 to -33. The server says so in a section's update:
+    // section 1 -3 -2, the block at x 2, z 5, y 7.
+    var update = Writer.new()
+    update.i64((1i64 << 42) | ((-2i64 & 0x3FFFFF) << 20) | (-3i64 & 0xFFFFF))
+    update.varint(1)
+    update.varlong(0x257)
+    let out = hex_of(update)
+    punch(mut t, 18, -41, -27)
+    let sent = down(mut t, State.Play, "multi_block_change", out.copy())
+    assert(sent == ["{cb("multi_block_change")}:{out}", hiss(18, -41, -27)], "{sent}")
+    // The chunk again, then gone: nothing to put out. z comes first in `unload_chunk`.
+    _ = down(mut t, State.Play, "map_chunk", body.copy())
+    var gone = Writer.new()
+    gone.i32(-2)
+    gone.i32(1)
+    _ = down(mut t, State.Play, "unload_chunk", hex_of(gone))
+    punch(mut t, 18, -41, -27)
+    assert(down(mut t, State.Play, "multi_block_change", out.copy()) == ["{cb("multi_block_change")}:{out}"])
 }

@@ -6,7 +6,7 @@ import std.nbt.{Tag}
 import step.{Ctx, Handler}
 import steps.s777_778.clientbound.{round_trips}
 import steps.s777_778.maps.{poi}
-import steps.s777_778.store.{Store, new_store}
+import steps.s777_778.store.{Store, UNKNOWN_Y, new_store}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
@@ -32,6 +32,7 @@ fn is_new(registry: String) -> bool {
 
 /// `registry_data`: the two new registries are dropped, and the new environment attribute is
 /// taken out of dimension types and biomes, the two registries whose entries carry attributes.
+/// Each dimension type's `min_y` is kept, to place the fire in chunk data.
 pub struct RegistryData {}
 
 impl Handler<Store> for RegistryData {
@@ -48,6 +49,10 @@ impl Handler<Store> for RegistryData {
             return
         }
         let n = try ctx.r.count(MAX_LIST)
+        let dimensions = registry == "minecraft:dimension_type"
+        if dimensions {
+            ctx.store.min_ys.clear()
+        }
         var out = Writer.new()
         out.string(registry, MAX_STRING)
         out.varint(i32.wrap(n))
@@ -57,9 +62,16 @@ impl Handler<Store> for RegistryData {
             let has = try ctx.r.present()
             out.present(has)
             if not has {
+                if dimensions {
+                    // Data the client has in its known packs: not this step's to know.
+                    ctx.store.min_ys.push(UNKNOWN_Y)
+                }
                 continue
             }
             var tag = try read(mut ctx.r, Form.Nameless)
+            if dimensions {
+                ctx.store.min_ys.push(min_y(tag))
+            }
             if attributes {
                 strip_attribute(mut tag)
             } else if (chicken and key == "minecraft:picky") or (song and key == "minecraft:flurry") {
@@ -71,6 +83,15 @@ impl Handler<Store> for RegistryData {
         }
         ctx.to_client("registry_data", out)
     }
+}
+
+fn min_y(tag: Tag?) -> i32 {
+    if let Tag.Compound(m) = tag {
+        if let Tag.Int(y) = m.find("min_y") {
+            return y
+        }
+    }
+    return UNKNOWN_Y
 }
 
 // A real client resolves these built-in sound references at Finish Configuration.

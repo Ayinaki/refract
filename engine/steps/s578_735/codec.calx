@@ -94,7 +94,11 @@ pub struct Login {}
 impl Handler<Store> for Login {
     fn run(ctx: mut Ctx<Store>) ! Error {
         ctx.w.i32(try ctx.r.i32())
-        ctx.w.u8(try ctx.r.u8())
+        let mode = try ctx.r.u8()
+        ctx.w.u8(mode)
+        // The bit above the mode says the world is hardcore.
+        ctx.store.mode = i32(mode & 7)
+        ctx.store.fires.clear()
         _ = try ctx.r.u8()
         let worlds = try ctx.r.count(MAX_WORLDS)
         for _ in 0usize..worlds {
@@ -130,6 +134,8 @@ impl Handler<Store> for Respawn {
         let world = try ctx.r.string(MAX_STRING)
         let seed = try ctx.r.i64()
         let mode = try ctx.r.u8()
+        ctx.store.mode = i32(mode)
+        ctx.store.fires.clear()
         _ = try ctx.r.u8()
         let debug = try ctx.r.bool()
         let flat = try ctx.r.bool()

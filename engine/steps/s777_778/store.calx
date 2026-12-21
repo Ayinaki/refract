@@ -3,10 +3,19 @@ module steps.s777_778.store
 
 import steps.s777_778.items.{Items}
 import steps.s777_778.maps.{DROWNED_778, FROSTBITE_778, HUSK_778, Maps, ZOMBIE_778, ZOMBIE_VILLAGER_778, ZOMBIFIED_PIGLIN_778}
+import types.fires.{Fires}
+import wire.{Position}
 
 /// `Zombie`'s `DATA_FROSTBITE_CONVERSION_ID`, new in 26.4 at 19 after its three other fields
 /// (both jars; `docs/steps/notes/s777_778.md`).
 const FROSTBITE_CONVERSION: i32 = 19
+
+/// A `min_y` the step didn't get: outside what a dimension type allows (±2032, `DimensionType`).
+pub const UNKNOWN_Y: i32 = 1 << 30
+
+/// The most punched fires to wait for at once: more than a client can punch before the server
+/// answers the first.
+const MAX_PUNCHED: usize = 32
 
 pub struct Store {
     /// Item stacks, particles and every other registry ID from 26.4 to 26.3.
@@ -17,6 +26,14 @@ pub struct Store {
     pub entities: Map<i32, i32>
     /// The player's entity ID, from `login`; -1 until known.
     pub me: i32
+    /// For each `dimension_type` entry, in registry order, its `min_y`; and the player's
+    /// dimension type, from `login` and `respawn`, -1 until known. They place the fire in chunks.
+    pub min_ys: List<i32>
+    pub dimension: i32
+    /// The fire in the client's world, and the ones the client has punched and the server hasn't
+    /// answered yet (`clientbound.BlockChange`).
+    pub fires: Fires
+    pub punched: List<Position>
 }
 
 pub fn new_store() -> Store {
@@ -24,10 +41,54 @@ pub fn new_store() -> Store {
     // build fault.
     let down = Items.new(Maps.between(778, 777)!)
     let up = Items.new(Maps.between(777, 778)!)
-    return Store { down: down, up: up, entities: Map<i32, i32>(), me: -1 }
+    return Store { down: down, up: up, entities: Map<i32, i32>(), me: -1, min_ys: [], dimension: -1, fires: Fires.new(), punched: [] }
 }
 
 impl Store {
+    /// The client is in a world of dimension type `dimension`, with no chunks yet.
+    pub fn enter(mut self, dimension: i32) {
+        self.dimension = dimension
+        self.fires.clear()
+        self.punched.clear()
+    }
+
+    /// The lowest block Y of the player's dimension, or none until it is known.
+    pub fn min_y(self) -> i32? {
+        if self.dimension < 0 or usize.wrap(self.dimension) >= self.min_ys.len() {
+            return none
+        }
+        let y = self.min_ys[usize.wrap(self.dimension)]
+        return if y == UNKNOWN_Y { none } else { some(y) }
+    }
+
+    /// The client began to dig at `at`.
+    pub fn punch(mut self, at: Position) {
+        if not self.fires.has(at) {
+            return
+        }
+        if self.punched.len() == MAX_PUNCHED {
+            _ = self.punched.remove(0usize)
+        }
+        self.punched.push(at)
+    }
+
+    /// The block at `at` is now one that burns, or one that doesn't. Whether that is a fire the
+    /// client has just put out.
+    pub fn changed(mut self, at: Position, burns: bool) -> bool {
+        self.fires.set(at, burns)
+        var waited = false
+        var i = 0usize
+        while i < self.punched.len() {
+            if self.punched[i] == at {
+                _ = self.punched.remove(i)
+                waited = true
+            } else {
+                i += 1usize
+            }
+        }
+        return waited and not burns
+    }
+
     /// Where metadata index `index` of entity `entity` goes in 26.3, or -1 to leave it out.
     pub fn metadata_index(self, entity: i32, index: u8) -> i32 {
         let i = i32(index)

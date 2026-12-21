@@ -16,7 +16,7 @@ module steps.s777_778.entry
 
 import state.{Bound, Dir, State}
 import step.{Step, Table}
-import steps.s777_778.clientbound.{AddEntityMotion, AddTransientBlock, Advancements, AwardStats, BlockAction, BlockChange, Chunk, ChunkBiomes, ContainerContent, ContainerSetSlot, DebugBlockValue, DebugChunkValue, DebugEntityValue, DebugEvent, EntityMetadata, Explode, LevelEvent, LevelParticles, Login, MerchantOffers, MoveEntityPos, MoveEntityPosRot, MultiBlockChange, OpenScreen, PlaceGhostRecipe, RecipeBookAdd, RemoveEntities, RemoveMobEffect, Respawn, SetCursorItem, SetEquipment, SetPlayerInventory, Sound, SoundEntity, SpawnEntity, SyncEntityPosition, Transfer, UpdateMobEffect, UpdateRecipes}
+import steps.s777_778.clientbound.{AddEntityMotion, AddTransientBlock, Advancements, AwardStats, BlockAction, BlockChange, Chunk, ChunkBiomes, ContainerContent, ContainerSetSlot, DebugBlockValue, DebugChunkValue, DebugEntityValue, DebugEvent, EntityMetadata, Explode, LevelEvent, LevelParticles, Login, MerchantOffers, MoveEntityPos, MoveEntityPosRot, MultiBlockChange, OpenScreen, PlaceGhostRecipe, RecipeBookAdd, RemoveEntities, RemoveMobEffect, Respawn, SetCursorItem, SetEquipment, SetPlayerInventory, Sound, SoundEntity, SpawnEntity, SyncEntityPosition, Transfer, UnloadChunk, UpdateMobEffect, UpdateRecipes}
 import steps.s777_778.commands.{Commands}
 import steps.s777_778.login.{LoginFinished, ProxyLogin}
 import steps.s777_778.registries.{RegistryData, UpdateTags}
@@ -65,6 +65,7 @@ pub fn step() -> Step {
     t.rewrite<AddTransientBlock>(down, play, cb, "add_transient_block")
     t.rewrite<MultiBlockChange>(down, play, cb, "multi_block_change")
     t.rewrite<Chunk>(down, play, cb, "map_chunk")
+    t.custom<UnloadChunk>(down, play, cb, "unload_chunk")
     t.rewrite<ChunkBiomes>(down, play, cb, "chunk_biomes")
     t.rewrite<LevelEvent>(down, play, cb, "world_event")
     t.rewrite<BlockAction>(down, play, cb, "block_action")

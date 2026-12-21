@@ -1,0 +1,193 @@
+/// Where the fire is that a client has been shown, for the steps where putting it out by hand
+/// changed: 1.16 (`docs/steps/notes/s578_735.md`) and 26.4 (`docs/steps/notes/s777_778.md`).
+///
+/// Fire is rare, so only sections that have some take room: 512 bytes each, however much of the
+/// section burns.
+module types.fires
+
+import wire.{Position}
+
+/// The blocks of a section, 16 × 16 × 16.
+const BLOCKS: usize = 4096
+
+/// The fire in one section of 16 × 16 × 16 blocks.
+pub struct Burning {
+    /// The section's number: its lowest block's y over 16.
+    pub section: i32
+    /// A bit for each block, in the order chunk data has them: `(y * 16 + z) * 16 + x`.
+    bits: List<i64>
+}
+
+impl Burning {
+    pub fn new(section: i32) -> Burning {
+        var bits = List<i64>()
+        for _ in 0usize..BLOCKS / 64usize {
+            bits.push(0i64)
+        }
+        return Burning { section: section, bits: bits }
+    }
+
+    /// Whether the block at `index` burns, and saying that it does or doesn't.
+    pub fn has(self, index: usize) -> bool {
+        return (self.bits[index / 64usize] >> i64.wrap(index % 64usize)) & 1i64 == 1i64
+    }
+
+    /// Says whether the block at `index` burns.
+    pub fn set(mut self, index: usize, burns: bool) {
+        let bit = 1i64 << i64.wrap(index % 64usize)
+        let word = self.bits[index / 64usize]
+        self.bits[index / 64usize] = if burns { word | bit } else { word & ~bit }
+    }
+
+    fn is_out(self) -> bool {
+        for word in self.bits {
+            if word != 0i64 {
+                return false
+            }
+        }
+        return true
+    }
+}
+
+/// The fire in the chunks the client has.
+pub struct Fires {
+    chunks: Map<i64, List<Burning>>
+}
+
+/// A chunk's key.
+fn chunk_key(x: i32, z: i32) -> i64 {
+    return (i64(x) << 32) | (i64(z) & 0xFFFFFFFF)
+}
+
+/// A block's place in its section.
+fn index_of(at: Position) -> usize {
+    return usize.wrap((((at.y & 15) << 8) | ((at.z & 15) << 4)) | (at.x & 15))
+}
+
+/// The block next to `at` on the side `face`: down, up, north, south, west, east (0 to 5), as
+/// `block_dig` numbers them. None for another number.
+pub fn beside(at: Position, face: i32) -> Position? {
+    return match face {
+        0 => some(Position { x: at.x, y: at.y - 1, z: at.z }),
+        1 => some(Position { x: at.x, y: at.y + 1, z: at.z }),
+        2 => some(Position { x: at.x, y: at.y, z: at.z - 1 }),
+        3 => some(Position { x: at.x, y: at.y, z: at.z + 1 }),
+        4 => some(Position { x: at.x - 1, y: at.y, z: at.z }),
+        5 => some(Position { x: at.x + 1, y: at.y, z: at.z }),
+        _ => none,
+    }
+}
+
+impl Fires {
+    pub fn new() -> Fires {
+        return Fires { chunks: Map<i64, List<Burning>>() }
+    }
+
+    /// Whether the block at `at` burns.
+    pub fn has(self, at: Position) -> bool {
+        if let sections = self.chunks.find(chunk_key(at.x >> 4, at.z >> 4)) {
+            for s in sections {
+                if s.section == at.y >> 4 {
+                    return s.has(index_of(at))
+                }
+            }
+        }
+        return false
+    }
+
+    /// The block at `at` changed to one that burns, or to one that doesn't.
+    pub fn set(mut self, at: Position, burns: bool) {
+        let key = chunk_key(at.x >> 4, at.z >> 4)
+        let section = at.y >> 4
+        // Nearly every block change is in a chunk without fire.
+        if not burns and not self.chunks.contains(key) {
+            return
+        }
+        var sections = self.chunks.remove(key) ?? List<Burning>()
+        var i = 0usize
+        while i < sections.len() and sections[i].section != section {
+            i += 1usize
+        }
+        if i == sections.len() {
+            sections.push(Burning.new(section))
+        }
+        sections[i].set(index_of(at), burns)
+        if sections[i].is_out() {
+            _ = sections.remove(i)
+        }
+        if not sections.is_empty() {
+            self.chunks.insert(key, sections)
+        }
+    }
+
+    /// A chunk arrived whole: `sections` are the ones with fire.
+    pub fn load(mut self, x: i32, z: i32, sections: own List<Burning>) {
+        _ = self.chunks.remove(chunk_key(x, z))
+        if not sections.is_empty() {
+            self.chunks.insert(chunk_key(x, z), sections)
+        }
+    }
+
+    /// Only the sections numbered in `sent` of a chunk arrived; `sections` are the ones of them
+    /// with fire.
+    pub fn load_sections(mut self, x: i32, z: i32, sent: List<i32>, sections: own List<Burning>) {
+        var all = sections
+        if let before = self.chunks.remove(chunk_key(x, z)) {
+            for b in before {
+                if not sent.contains(b.section) {
+                    all.push(b.copy())
+                }
+            }
+        }
+        self.load(x, z, all)
+    }
+
+    /// The client forgot a chunk.
+    pub fn unload(mut self, x: i32, z: i32) {
+        _ = self.chunks.remove(chunk_key(x, z))
+    }
+
+    /// The client forgot the world.
+    pub fn clear(mut self) {
+        self.chunks.clear()
+    }
+}
+
+@test
+fn a_fire_is_where_it_was_set() {
+    var f = Fires.new()
+    let at = Position { x: -1, y: -60, z: 33 }
+    f.set(at, true)
+    assert(f.has(at))
+    // Its neighbours in every direction, one section over included, don't burn.
+    for face in 0..6 {
+        let next = beside(at, face)!
+        assert(not f.has(next), "{face}")
+    }
+    assert(beside(at, 6) == none and beside(at, 255) == none)
+    assert(not f.has(Position { x: 15, y: -60, z: 33 }))
+    assert(not f.has(Position { x: -1, y: -44, z: 33 }))
+    f.set(Position { x: -1, y: 4, z: 33 }, true)
+    f.set(at, false)
+    assert(not f.has(at) and f.has(Position { x: -1, y: 4, z: 33 }))
+    f.set(Position { x: -1, y: 4, z: 33 }, false)
+    assert(f.chunks.is_empty())
+}
+
+@test
+fn a_chunk_takes_the_place_of_the_one_before() {
+    var f = Fires.new()
+    f.set(Position { x: 17, y: 70, z: 5 }, true)
+    var s = Burning.new(4)
+    s.set((7usize * 16usize + 5usize) * 16usize + 2usize, true)
+    f.load(1, 0, [s])
+    assert(f.has(Position { x: 18, y: 71, z: 5 }) and not f.has(Position { x: 17, y: 70, z: 5 }))
+    f.load(1, 0, [])
+    assert(f.chunks.is_empty())
+    f.set(Position { x: 17, y: 70, z: 5 }, true)
+    f.set(Position { x: 1, y: 70, z: 5 }, true)
+    f.unload(1, 0)
+    assert(not f.has(Position { x: 17, y: 70, z: 5 }) and f.has(Position { x: 1, y: 70, z: 5 }))
+    f.clear()
+    assert(not f.has(Position { x: 1, y: 70, z: 5 }))
+}

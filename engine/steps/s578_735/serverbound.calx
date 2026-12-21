@@ -4,9 +4,10 @@
 module steps.s578_735.serverbound
 
 import step.{Ctx, Handler}
-import steps.s578_735.store.{Store}
+import steps.s578_735.store.{CREATIVE, Store}
+import types.fires.{beside}
 import types.v1161.{slot}
-import wire.{MAX_STRING}
+import wire.{MAX_STRING, Writer}
 
 /// `entity_action` (vanilla `player_command`): watched for sneaking, which 1.16's
 /// `use_entity` carries; actions 0 and 1 are "press" and "release shift" in both.
@@ -20,6 +21,40 @@ impl Handler<Store> for EntityAction {
             ctx.store.sneaking = true
         } else if action == 1 {
             ctx.store.sneaking = false
+        }
+        ctx.pass()
+    }
+}
+
+const START_DESTROY_BLOCK: i32 = 0
+
+/// `block_dig` (vanilla `player_action`): up to 1.15.2 the crosshair goes through fire, so its
+/// client starts to dig the block behind, and the server puts out the fire on the side the client
+/// hit (`ServerPlayerGameMode.handleBlockBreakAction` calls `Level.extinguishFire`, 1.15.2 jar):
+/// in creative mode instead of breaking the block, otherwise as well as starting on it. 1.16's
+/// client aims at the fire itself, a block that breaks at once, and its server has no such call.
+/// So a 1.16 server gets the dig its own client would send, at the fire, and in creative mode
+/// not the one at the block behind, which would break.
+pub struct Dig {}
+
+impl Handler<Store> for Dig {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let action = try ctx.r.varint()
+        if action == START_DESTROY_BLOCK {
+            let at = try ctx.r.position(ctx.from)
+            let face = try ctx.r.u8()
+            if let fire = beside(at, i32(face)) {
+                if ctx.store.fires.has(fire) {
+                    var w = Writer.new()
+                    w.varint(START_DESTROY_BLOCK)
+                    w.position(fire, ctx.to)
+                    w.u8(face)
+                    ctx.to_server("block_dig", w)
+                    if ctx.store.mode == CREATIVE {
+                        return
+                    }
+                }
+            }
         }
         ctx.pass()
     }

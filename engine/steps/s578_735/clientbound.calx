@@ -10,10 +10,11 @@ module steps.s578_735.clientbound
 
 import nbt.tag.{Form, read, write}
 import step.{Ctx, Handler}
-import steps.s578_735.store.{FALLING_BLOCK, FISHING_BOBBER, HOGLIN, Kind, LIGHTNING_BOLT, MENU_ENCHANTMENT, PIGLIN, SPECTRAL_ARROW, STRIDER, Store, TRIDENT, WOLF, ARROW, attribute, biome, custom_stat, enchantment, menu}
+import steps.s578_735.store.{FALLING_BLOCK, FIRE_FIRST, FIRE_LAST, FISHING_BOBBER, HOGLIN, Kind, LIGHTNING_BOLT, MENU_ENCHANTMENT, PIGLIN, SPECTRAL_ARROW, STRIDER, Store, TRIDENT, WOLF, ARROW, attribute, biome, custom_stat, enchantment, is_fire, menu}
 import steps.s578_735.text
-import types.v1161.{MAX_LIST, S_COMPONENT, S_OPTIONAL_COMPONENT, heightmaps_spanning, next, particle_data, recipes, sections, skip_value, slot, value}
-import wire.{MAX_STRING, Reader, Writer}
+import types.fires.{Burning}
+import types.v1161.{MAX_LIST, S_COMPONENT, S_OPTIONAL_COMPONENT, heightmaps_spanning, next, particle_data, recipes, sections_burning, skip_value, slot, value}
+import wire.{MAX_STRING, Position, Reader, Writer}
 
 /// `world_event` types whose data is a registry ID: 2001 (block broken) a block state, 1010
 /// (a jukebox starts a record) the record's item (`LevelRenderer.levelEvent`, both jars).
@@ -244,28 +245,39 @@ impl Handler<Store> for BlockAction {
     }
 }
 
-/// `block_change` (vanilla `block_update`): the block state.
+/// `block_change` (vanilla `block_update`): the block state. Fire is remembered, for
+/// `serverbound.Dig`.
 pub struct BlockChange {}
 
 impl Handler<Store> for BlockChange {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try ctx.r.copy_to(mut ctx.w, 8usize)
-        ctx.w.varint(try ctx.store.down.state(try ctx.r.varint()))
+        let at = try ctx.r.position(ctx.from)
+        let state = try ctx.r.varint()
+        ctx.store.fires.set(at, is_fire(state))
+        ctx.w.position(at, ctx.to)
+        ctx.w.varint(try ctx.store.down.state(state))
     }
 }
 
 /// `multi_block_change` (vanilla `chunk_blocks_update`, the same form in both: the chunk, then
-/// each block's position as a short and its state): the states.
+/// each block's position as a short, x, z and y from the top, and its state): the states. Fire is
+/// remembered.
 pub struct MultiBlockChange {}
 
 impl Handler<Store> for MultiBlockChange {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try ctx.r.copy_to(mut ctx.w, 8usize)
+        let x = try ctx.r.i32()
+        let z = try ctx.r.i32()
+        ctx.w.i32(x)
+        ctx.w.i32(z)
         let n = try ctx.r.count(65536usize)
         ctx.w.varint(i32.wrap(n))
         for _ in 0usize..n {
-            try ctx.r.copy_to(mut ctx.w, 2usize)
-            ctx.w.varint(try ctx.store.down.state(try ctx.r.varint()))
+            let within = i32(try ctx.r.u16())
+            let state = try ctx.r.varint()
+            ctx.store.fires.set(Position { x: x * 16 + (within >> 12), y: within & 255, z: z * 16 + ((within >> 8) & 15) }, is_fire(state))
+            ctx.w.u16(u16.wrap(within))
+            ctx.w.varint(try ctx.store.down.state(state))
         }
     }
 }
@@ -273,7 +285,7 @@ impl Handler<Store> for MultiBlockChange {
 /// `map_chunk` (vanilla `level_chunk`): `ignoreOldData` gone (1.15.2 has no such field); the
 /// heightmaps and every section's packed states spanning longs, as 1.15.2 packs them
 /// (`BitStorage`, 1.15.2 jar); the states mapped, a direct section in 1.15.2's 14 bits; the four
-/// nether biomes 1.16 added as the nether.
+/// nether biomes 1.16 added as the nether. Its fire is remembered.
 pub struct Chunk {}
 
 /// The biomes of a whole chunk (`ChunkBiomeContainer.BIOMES_SIZE`, both jars).
@@ -281,11 +293,16 @@ const BIOMES: usize = 1024
 
 impl Handler<Store> for Chunk {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try ctx.r.copy_to(mut ctx.w, 8usize)
+        let x = try ctx.r.i32()
+        let z = try ctx.r.i32()
+        ctx.w.i32(x)
+        ctx.w.i32(z)
         let whole = try ctx.r.bool()
         ctx.w.bool(whole)
         _ = try ctx.r.bool()
-        ctx.w.varint(try ctx.r.varint())
+        // The sections the packet has, a bit each from the bottom one.
+        let mask = try ctx.r.varint()
+        ctx.w.varint(mask)
         let heightmaps = try read(mut ctx.r, Form.Named)
         let h = heightmaps else {
             fail "a chunk with no heightmaps"
@@ -299,11 +316,56 @@ impl Handler<Store> for Chunk {
         let size = try ctx.r.count(MAX_LIST * 8usize)
         var data = Reader.new(try ctx.r.bytes(size))
         var out = Writer.new()
-        try sections(ctx.store.down, mut data, mut out)
+        let fires = try sections_burning(ctx.store.down, mut data, mut out, FIRE_FIRST, FIRE_LAST)
+        var sent = List<i32>()
+        for y in 0..16 {
+            if (mask >> y) & 1 == 1 {
+                sent.push(y)
+            }
+        }
+        var burning = List<Burning>()
+        for f in fires {
+            if usize.wrap(f.section) < sent.len() {
+                var moved = f.copy()
+                moved.section = sent[usize.wrap(f.section)]
+                burning.push(moved)
+            }
+        }
+        if whole {
+            ctx.store.fires.load(x, z, burning)
+        } else {
+            ctx.store.fires.load_sections(x, z, sent, burning)
+        }
         let bytes = out.into_bytes()
         ctx.w.varint(i32.wrap(bytes.len()))
         ctx.w.raw(bytes)
         ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `unload_chunk` (vanilla `forget_level_chunk`): watched, for the fire in it.
+pub struct UnloadChunk {}
+
+impl Handler<Store> for UnloadChunk {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let x = try ctx.r.i32()
+        ctx.store.fires.unload(x, try ctx.r.i32())
+        ctx.pass()
+    }
+}
+
+/// `game_state_change` (vanilla `game_event`): watched, for the client's game mode.
+pub struct GameEvent {}
+
+/// The event that changes the game mode, to the number that follows it.
+const EVENT_GAME_MODE: u8 = 3
+
+impl Handler<Store> for GameEvent {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        if (try ctx.r.u8()) == EVENT_GAME_MODE {
+            ctx.store.mode = i32.saturate(try ctx.r.f32())
+        }
+        ctx.pass()
     }
 }
 

@@ -38,6 +38,7 @@ import nbt.tag.{Form, copy}
 import std.nbt.{Tag}
 import mappings.lookup.{IdMap}
 import types.chunk.{bits_for}
+import types.fires.{Burning}
 import types.ids.{Ids}
 import wire.{MAX_STRING, Reader, Writer}
 
@@ -282,10 +283,19 @@ fn recipe(ids: Ids, kind: String, r: mut Reader, w: mut Writer) ! Error {
 /// Going to 1.15.2, every packed array is written spanning, and a direct section with the 14
 /// bits 1.15.2's 11,337 states need.
 pub fn sections(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+    _ = try sections_burning(ids, mut r, mut w, 1, 0)
+}
+
+/// `sections`, and the ones that have a block whose source state is from `first` to `last` (a
+/// step's fire), numbered in the order they come, from 0.
+pub fn sections_burning(ids: Ids, r: mut Reader, w: mut Writer, first: i32, last: i32) -> List<Burning> ! Error {
     try check_from_116(ids)
+    var fires = List<Burning>()
+    var section = -1
     let spanning = ids.to == 578
     let direct_bits = bits_for(ids.states.dst_len)
     while r.left() > 0usize {
+        section += 1
         try r.copy_to(mut w, 2usize)
         let bits = try r.u8()
         if bits == 0 or bits > 32 {
@@ -295,8 +305,25 @@ pub fn sections(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
             w.u8(bits)
             let n = try r.count(4096usize)
             w.varint(i32.wrap(n))
+            var burns = List<bool>()
+            var any = false
             for _ in 0usize..n {
-                w.varint(try ids.state(try r.varint()))
+                let id = try r.varint()
+                w.varint(try ids.state(id))
+                burns.push(id >= first and id <= last)
+                any = any or burns[burns.len() - 1usize]
+            }
+            if any {
+                // Fire is rare enough to read the section's blocks twice.
+                let start = r.mark()
+                var found = Burning.new(section)
+                for (i, entry) in (try unpack(mut r, bits)).enumerate() {
+                    if usize.wrap(entry) < n and burns[usize.wrap(entry)] {
+                        found.set(i, true)
+                    }
+                }
+                fires.push(found)
+                r.seek(start)
             }
             // Where `bits` divides 64 no entry can span, and the two packings are the same.
             if spanning and 64u8 % bits != 0u8 {
@@ -312,8 +339,17 @@ pub fn sections(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
         w.u8(direct_bits)
         var mapped = List<i32>()
         mapped.reserve(4096usize)
-        for s in states {
+        var burning: Burning? = none
+        for (i, s) in states.enumerate() {
             mapped.push(try ids.state(s))
+            if s >= first and s <= last {
+                var found = burning.take() ?? Burning.new(section)
+                found.set(i, true)
+                burning = some(found)
+            }
+        }
+        if let found = burning.take() {
+            fires.push(found)
         }
         if spanning {
             pack_spanning(mut w, mapped, direct_bits)
@@ -321,6 +357,7 @@ pub fn sections(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
             pack(mut w, mapped, direct_bits)
         }
     }
+    return fires
 }
 
 /// Reads a VarInt count of longs holding 4096 entries of `bits` bits, none split across two

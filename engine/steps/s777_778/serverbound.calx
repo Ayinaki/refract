@@ -6,6 +6,8 @@ module steps.s777_778.serverbound
 import step.{Ctx, Handler}
 import steps.s777_778.store.{Store}
 
+const START_DESTROY_BLOCK: i32 = 0
+
 const MAX_LIST: usize = 65536
 
 /// The action 26.4 added, by its place in `ServerboundPlayerActionPacket.Action`, and the last
@@ -19,6 +21,8 @@ const LAST_ACTION: i32 = 8
 /// a 26.4 server: swapping hands 7 → 8, a stab 8 → 9. Sent as they came, a swap of hands only
 /// stops the item in use and a stab swaps hands. An action 26.3 doesn't have is refused here:
 /// a server closes the connection over one.
+///
+/// The start of a dig is also watched, for a fire being put out (`clientbound.BlockChange`).
 pub struct PlayerAction {}
 
 impl Handler<Store> for PlayerAction {
@@ -28,6 +32,11 @@ impl Handler<Store> for PlayerAction {
             fail "player action {action} is not one a 26.3 client has"
         }
         ctx.w.varint(if action >= CANCEL_USE_ITEM { action + 1 } else { action })
+        let at = try ctx.r.position(ctx.from)
+        if action == START_DESTROY_BLOCK {
+            ctx.store.punch(at)
+        }
+        ctx.w.position(at, ctx.to)
         ctx.r.copy_rest_to(mut ctx.w)
     }
 }

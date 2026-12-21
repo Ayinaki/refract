@@ -7,11 +7,11 @@ import nbt.tag.{Form, copy}
 import step.{Ctx, Handler}
 import steps.s777_778.chunk.{biome_sections, sections}
 import steps.s777_778.items.{SetOf}
-import steps.s777_778.maps.{FALLING_BLOCK, Maps, PLAYER_778, SILENT_777, poi}
+import steps.s777_778.maps.{FALLING_BLOCK, Maps, PLAYER_778, SILENT_777, is_fire, poi}
 import steps.s777_778.store.{Store}
 import steps.s777_778.values.{END, next, particle, recipe_display, slot_display, value}
 import types.lpvec
-import wire.{MAX_STRING, Reader, Writer}
+import wire.{MAX_STRING, Position, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
 
@@ -19,6 +19,9 @@ const MAX_LIST: usize = 1048576
 /// finished), as in 26.1 (every server call of `levelEvent` with `Block.getId`).
 const EVENT_BREAK: i32 = 2001
 const EVENT_BRUSHED: i32 = 3008
+
+/// The `level_event` type of a fire going out, with its hiss (`SOUND_EXTINGUISH_FIRE`).
+const EVENT_FIRE_OUT: i32 = 1009
 
 /// 26.3's `explosion` particle, for an explosion whose 26.4 packet has none (registry report).
 const EXPLOSION_777: i32 = 30
@@ -33,8 +36,10 @@ pub fn round_trips(id: i32, there: i32, back: i32) -> bool {
 // `CommonPlayerSpawnInfo`: 26.4 dropped `hashed_seed` after the dimension name and `is_debug`
 // after the previous game mode (jar; minecraft-data `SpawnInfo`). 26.3 gets 0 and false: the
 // seed only feeds biome colour blending, and the server's isn't known (inferred).
-fn spawn_info(r: mut Reader, w: mut Writer) ! Error {
-    w.varint(try r.varint())
+// Gives the dimension type.
+fn spawn_info(r: mut Reader, w: mut Writer) -> i32 ! Error {
+    let dimension = try r.varint()
+    w.varint(dimension)
     w.string(try r.string(MAX_STRING), MAX_STRING)
     w.i64(0)
     w.varint(try r.varint())
@@ -49,6 +54,7 @@ fn spawn_info(r: mut Reader, w: mut Writer) ! Error {
     }
     w.varint(try r.varint())
     w.varint(try r.varint())
+    return dimension
 }
 
 /// `login`: the spawn info, and the player's entity ID kept.
@@ -71,7 +77,7 @@ impl Handler<Store> for Login {
         ctx.w.varint(try ctx.r.varint())
         ctx.w.varint(try ctx.r.varint())
         try ctx.r.copy_to(mut ctx.w, 3usize)
-        try spawn_info(mut ctx.r, mut ctx.w)
+        ctx.store.enter(try spawn_info(mut ctx.r, mut ctx.w))
         // Online mode, enforces secure chat.
         try ctx.r.copy_to(mut ctx.w, 2usize)
     }
@@ -82,7 +88,7 @@ pub struct Respawn {}
 
 impl Handler<Store> for Respawn {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try spawn_info(mut ctx.r, mut ctx.w)
+        ctx.store.enter(try spawn_info(mut ctx.r, mut ctx.w))
         try ctx.r.copy_to(mut ctx.w, 1usize)
     }
 }
@@ -248,13 +254,35 @@ impl Handler<Store> for SyncEntityPosition {
 }
 
 /// `block_change`: the block state.
+///
+/// It also says when a fire the client punched is out. Up to 26.3 the server told every client
+/// near, the one that punched it included, with `level_event` 1009 (`BaseFireBlock.
+/// playerWillDestroy`, 26.3 jar). 26.4 has no such call: the hiss is the sound of fire breaking,
+/// which the client that broke it plays by itself and the others get as `level_event` 2001
+/// (`LevelEvent`). So a 26.3 client that puts a fire out gets its 1009 here, once the server says
+/// the fire is gone (after the block, as a rewrite's own packet goes first; the event only makes
+/// the sound).
 pub struct BlockChange {}
 
 impl Handler<Store> for BlockChange {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try ctx.r.copy_to(mut ctx.w, 8usize)
-        ctx.w.varint(try ctx.store.down.maps.state(try ctx.r.varint()))
+        let at = try ctx.r.position(ctx.from)
+        let state = try ctx.r.varint()
+        if ctx.store.changed(at, is_fire(state)) {
+            fire_out(mut ctx, at)
+        }
+        ctx.w.position(at, ctx.to)
+        ctx.w.varint(try ctx.store.down.maps.state(state))
     }
+}
+
+fn fire_out(ctx: mut Ctx<Store>, at: Position) {
+    var w = Writer.new()
+    w.i32(EVENT_FIRE_OUT)
+    w.position(at, ctx.to)
+    w.i32(0)
+    w.bool(false)
+    ctx.to_client("world_event", w)
 }
 
 /// `add_transient_block`: a position and a block state.
@@ -268,29 +296,41 @@ impl Handler<Store> for AddTransientBlock {
 }
 
 /// `multi_block_change` (vanilla `section_blocks_update`): each record is a block state shifted
-/// left 12 bits over the position in the section.
+/// left 12 bits over the position in the section (x, z, y, 4 bits each from the top). Fire as in
+/// `BlockChange`.
 pub struct MultiBlockChange {}
 
 impl Handler<Store> for MultiBlockChange {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try ctx.r.copy_to(mut ctx.w, 8usize)
+        // The section: x in the top 22 bits, z in the next 22, y in the low 20.
+        let section = try ctx.r.i64()
+        ctx.w.i64(section)
+        let (x, y, z) = (i32.wrap(section >> 42), i32.wrap((section << 44) >> 44), i32.wrap((section << 22) >> 42))
         let n = try ctx.r.count(MAX_LIST)
         ctx.w.varint(i32.wrap(n))
         for _ in 0usize..n {
             let record = try ctx.r.varlong()
-            let state = try ctx.store.down.maps.state(i32.wrap(record >> 12))
-            ctx.w.varlong((i64(state) << 12) | (record & 0xFFF))
+            let state = i32.wrap(record >> 12)
+            let within = i32.wrap(record & 0xFFF)
+            let at = Position { x: x * 16 + (within >> 8), y: y * 16 + (within & 15), z: z * 16 + ((within >> 4) & 15) }
+            if ctx.store.changed(at, is_fire(state)) {
+                fire_out(mut ctx, at)
+            }
+            ctx.w.varlong((i64(try ctx.store.down.maps.state(state)) << 12) | (record & 0xFFF))
         }
     }
 }
 
 /// `map_chunk` (vanilla `level_chunk_with_light`): the sections' block states (`chunk.calx`).
-/// Heightmaps, block entities and light are the same.
+/// Heightmaps, block entities and light are the same. Its fire is remembered (`BlockChange`).
 pub struct Chunk {}
 
 impl Handler<Store> for Chunk {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try ctx.r.copy_to(mut ctx.w, 8usize)
+        let x = try ctx.r.i32()
+        let z = try ctx.r.i32()
+        ctx.w.i32(x)
+        ctx.w.i32(z)
         let maps = try ctx.r.count(MAX_LIST)
         ctx.w.varint(i32.wrap(maps))
         for _ in 0usize..maps {
@@ -302,11 +342,31 @@ impl Handler<Store> for Chunk {
         let size = try ctx.r.count(MAX_LIST * 8usize)
         var data = Reader.new(try ctx.r.bytes(size))
         var out = Writer.new()
-        try sections(ctx.store.down.maps.ids, mut data, mut out)
+        var fires = try sections(ctx.store.down.maps.ids, mut data, mut out)
+        if let bottom = ctx.store.min_y() {
+            for i in 0usize..fires.len() {
+                fires[i].section += bottom >> 4
+            }
+            ctx.store.fires.load(x, z, fires)
+        } else {
+            ctx.store.fires.unload(x, z)
+        }
         let bytes = out.into_bytes()
         ctx.w.varint(i32.wrap(bytes.len()))
         ctx.w.raw(bytes)
         ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `unload_chunk` (vanilla `forget_level_chunk`): watched, for the fire in it. The chunk's z comes
+/// first (minecraft-data).
+pub struct UnloadChunk {}
+
+impl Handler<Store> for UnloadChunk {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let z = try ctx.r.i32()
+        ctx.store.fires.unload(try ctx.r.i32(), z)
+        ctx.pass()
     }
 }
 
@@ -331,15 +391,24 @@ impl Handler<Store> for ChunkBiomes {
     }
 }
 
-/// `world_event` (vanilla `level_event`): the block state of the events that carry one.
+/// `world_event` (vanilla `level_event`): the block state of the events that carry one. A fire
+/// broken by someone else is 26.3's 1009 (`BlockChange`), which never sends 2001 for one.
 pub struct LevelEvent {}
 
 impl Handler<Store> for LevelEvent {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let event = try ctx.r.i32()
-        ctx.w.i32(event)
-        try ctx.r.copy_to(mut ctx.w, 8usize)
+        let at = try ctx.r.position(ctx.from)
         let data = try ctx.r.i32()
+        if event == EVENT_BREAK and is_fire(data) {
+            ctx.w.i32(EVENT_FIRE_OUT)
+            ctx.w.position(at, ctx.to)
+            ctx.w.i32(0)
+            try ctx.r.copy_to(mut ctx.w, 1usize)
+            return
+        }
+        ctx.w.i32(event)
+        ctx.w.position(at, ctx.to)
         ctx.w.i32(if event == EVENT_BREAK or event == EVENT_BRUSHED { try ctx.store.down.maps.state(data) } else { data })
         try ctx.r.copy_to(mut ctx.w, 1usize)
     }

@@ -3,6 +3,7 @@
 /// jars (`--reports`); `docs/steps/notes/s578_735.md` has how they were checked.
 module steps.s578_735.store
 
+import types.fires.{Fires}
 import types.ids.{Ids}
 
 /// 1.16 entity types the step treats on their own (registry report).
@@ -17,6 +18,17 @@ pub const TRIDENT: i32 = 87
 pub const WOLF: i32 = 99
 pub const ZOGLIN: i32 = 100
 pub const FISHING_BOBBER: i32 = 106
+
+/// The block states of `fire` and, after it, `soul_fire` in 1.16 (registry report).
+pub const FIRE_FIRST: i32 = 1440
+pub const FIRE_LAST: i32 = 1952
+
+pub fn is_fire(state: i32) -> bool {
+    return state >= FIRE_FIRST and state <= FIRE_LAST
+}
+
+/// The game mode that breaks blocks at once.
+pub const CREATIVE: i32 = 1
 
 /// What the step knows of an entity, for its metadata (`docs/steps/notes/s578_735.md`, entity
 /// metadata; every `EntityDataAccessor` of both jars compared).
@@ -132,6 +144,10 @@ pub struct Store {
     pub enchanting: List<i32>
     /// Whether the client is sneaking, for `use_entity` (1.16 asks; 1.15.2 doesn't say).
     pub sneaking: bool
+    /// The fire in the client's world, and the client's game mode (0 to 3), for the punch that
+    /// puts a fire out (`serverbound.Dig`).
+    pub fires: Fires
+    pub mode: i32
 }
 
 impl Store {
@@ -150,7 +166,7 @@ impl Store {
 }
 
 pub fn new_store() -> Store {
-    return Store { down: Ids.between(735, 578)!, up: Ids.between(578, 735)!, dimension: 0, world: String(""), types: Map<String, i32>(), kinds: Map<i32, Kind>(), enchanting: [], sneaking: false }
+    return Store { down: Ids.between(735, 578)!, up: Ids.between(578, 735)!, dimension: 0, world: String(""), types: Map<String, i32>(), kinds: Map<i32, Kind>(), enchanting: [], sneaking: false, fires: Fires.new(), mode: 0 }
 }
 
 @test

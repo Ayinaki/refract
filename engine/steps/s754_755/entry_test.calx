@@ -552,6 +552,42 @@ fn every_y_moves_with_a_taller_world() {
     assert(up(mut t, "block_dig", to_hex(d.into_bytes())) == ["{sb("block_dig")}:{to_hex(want_d.into_bytes())}"])
 }
 
+@test
+fn every_block_the_client_names_moves_back_down() {
+    var t = translator()
+    let (r, _) = respawn(-64, 384)
+    _ = down(mut t, "respawn", r)
+    let at = Position { x: 1, y: -60, z: -2 }.pack_xzy()
+    let lifted = Position { x: 1, y: 4, z: -2 }.pack_xzy()
+    // Every serverbound 1.16.5 packet with a block's position in the world (minecraft-data, 754),
+    // with how many bytes come before it. The bytes after it go on as they are.
+    for (name, before) in [("block_dig", 1), ("block_place", 1), ("query_block_nbt", 1), ("update_sign", 0), ("update_command_block", 0), ("update_structure_block", 0), ("update_jigsaw_block", 0), ("generate_structure", 0)] {
+        var c = Writer.new()
+        var want = Writer.new()
+        for _ in 0..before {
+            c.u8(0)
+            want.u8(0)
+        }
+        c.i64(lifted)
+        want.i64(at)
+        c.raw([1, 2, 3])
+        want.raw([1, 2, 3])
+        assert(up(mut t, name, to_hex(c.into_bytes())) == ["{sb(name)}:{to_hex(want.into_bytes())}"], name)
+    }
+    // And where it stands, on foot and in a vehicle.
+    for name in ["position", "position_look", "vehicle_move"] {
+        var c = Writer.new()
+        var want = Writer.new()
+        for (from, to) in [(0.5, 0.5), (4.0, -60.0), (0.5, 0.5)] {
+            c.f64(from)
+            want.f64(to)
+        }
+        c.raw([1, 2, 3])
+        want.raw([1, 2, 3])
+        assert(up(mut t, name, to_hex(c.into_bytes())) == ["{sb(name)}:{to_hex(want.into_bytes())}"], name)
+    }
+}
+
 // A light array of 2,048 bytes of `b`, with its length.
 fn light_array(b: u8) -> String {
     var w = Writer.new()

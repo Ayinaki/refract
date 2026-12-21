@@ -11,7 +11,7 @@ import std.nbt.{Tag}
 import step.{Step, expect_complete}
 import steps.s578_735.entry.{step}
 import types.v1161.{pack, pack_spanning}
-import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
+import wire.{MAX_STRING, Position, Reader, Writer, from_hex, to_hex}
 
 @test
 fn covers_every_packet() ! Error {
@@ -601,4 +601,156 @@ fn a_creative_stack_goes_up_by_name() {
     e.i16(36)
     stack(mut e, 595)
     assert(up(mut t, "set_creative_slot", w) == [sb("set_creative_slot", e)])
+}
+
+// A 1.16 section of stone (1) with block state `state` at `index`, its states in a palette or,
+// `direct`, as they are in 15 bits.
+fn section_with(w: mut Writer, state: i32, index: usize, direct: bool) {
+    var entries = List<i32>()
+    for i in 0usize..4096usize {
+        let special = i == index
+        entries.push(if direct { if special { state } else { 1 } } else { if special { 1 } else { 0 } })
+    }
+    w.i16(4096)
+    if direct {
+        w.u8(15)
+        pack(mut w, entries, 15u8)
+        return
+    }
+    w.u8(4)
+    w.varint(2)
+    w.varint(1)
+    w.varint(state)
+    pack(mut w, entries, 4u8)
+}
+
+// Chunk 1 -2 with the sections of `mask`, whose bytes are `data`.
+fn chunk_of(whole: bool, mask: i32, data: own Writer) -> Writer {
+    var w = Writer.new()
+    w.i32(1)
+    w.i32(-2)
+    w.bool(whole)
+    w.bool(true)
+    w.varint(mask)
+    nbt(mut w, compound([]))
+    if whole {
+        for _ in 0..1024 {
+            w.i32(1)
+        }
+    }
+    let bytes = data.into_bytes()
+    w.varint(i32.wrap(bytes.len()))
+    w.raw(bytes)
+    w.varint(0)
+    return w
+}
+
+fn dig(action: i32, x: i32, y: i32, z: i32, face: u8) -> Writer {
+    var w = Writer.new()
+    w.varint(action)
+    w.position(Position { x: x, y: y, z: z }, 578)
+    w.u8(face)
+    return w
+}
+
+fn block_735(x: i32, y: i32, z: i32, state: i32) -> Writer {
+    var w = Writer.new()
+    w.position(Position { x: x, y: y, z: z }, 735)
+    w.varint(state)
+    return w
+}
+
+// What the server gets for a client that starts to dig the block under `x y z` from above.
+fn punch_under(t: mut Translator, x: i32, y: i32, z: i32) -> List<String> {
+    return up(mut t, "block_dig", dig(0, x, y - 1, z, 1u8))
+}
+
+// The same dig on, and the one that puts out the fire above it.
+fn both(x: i32, y: i32, z: i32) -> List<String> {
+    return [sb("block_dig", dig(0, x, y, z, 1u8)), sb("block_dig", dig(0, x, y - 1, z, 1u8))]
+}
+
+fn only_the_block(x: i32, y: i32, z: i32) -> List<String> {
+    return [sb("block_dig", dig(0, x, y - 1, z, 1u8))]
+}
+
+@test
+fn a_punch_at_a_burning_block_puts_out_the_fire() {
+    var t = translator()
+    _ = down(mut t, "block_change", block_735(5, 65, -9, 1440))
+    // Survival: the fire on the side that was hit, then the block behind.
+    assert(punch_under(mut t, 5, 65, -9) == both(5, 65, -9))
+    // Every side, by the number of its face.
+    for (face, at) in [(5, 66, -9), (5, 64, -9), (5, 65, -8), (5, 65, -10), (6, 65, -9), (4, 65, -9)].enumerate() {
+        let (x, y, z) = at
+        let sent = up(mut t, "block_dig", dig(0, x, y, z, u8.wrap(face)))
+        assert(sent == [sb("block_dig", dig(0, 5, 65, -9, u8.wrap(face))), sb("block_dig", dig(0, x, y, z, u8.wrap(face)))], "{face}")
+    }
+    // Another side of the same block, and the end of the dig, are only that.
+    assert(up(mut t, "block_dig", dig(0, 5, 64, -9, 2u8)) == [sb("block_dig", dig(0, 5, 64, -9, 2u8))])
+    for action in [1, 2] {
+        assert(up(mut t, "block_dig", dig(action, 5, 64, -9, 1u8)) == [sb("block_dig", dig(action, 5, 64, -9, 1u8))])
+    }
+    // The server says it is out.
+    _ = down(mut t, "block_change", block_735(5, 65, -9, 0))
+    assert(punch_under(mut t, 5, 65, -9) == only_the_block(5, 65, -9))
+}
+
+@test
+fn in_creative_mode_the_block_behind_the_fire_stands() {
+    var t = translator()
+    _ = down(mut t, "block_change", block_735(5, 65, -9, 1952))
+    var creative = Writer.new()
+    creative.u8(3)
+    creative.f32(1.0)
+    _ = down(mut t, "game_state_change", creative)
+    assert(punch_under(mut t, 5, 65, -9) == [sb("block_dig", dig(0, 5, 65, -9, 1u8))])
+    var survival = Writer.new()
+    survival.u8(3)
+    survival.f32(0.0)
+    _ = down(mut t, "game_state_change", survival)
+    assert(punch_under(mut t, 5, 65, -9) == both(5, 65, -9))
+    // A respawn (in creative mode here) starts with no chunks and says the mode itself.
+    _ = down(mut t, "respawn", respawn_735("minecraft:overworld", "minecraft:overworld"))
+    assert(punch_under(mut t, 5, 65, -9) == only_the_block(5, 65, -9))
+    _ = down(mut t, "block_change", block_735(5, 65, -9, 1440))
+    assert(punch_under(mut t, 5, 65, -9) == [sb("block_dig", dig(0, 5, 65, -9, 1u8))])
+}
+
+@test
+fn fire_is_found_in_chunks_and_their_updates() {
+    var t = translator()
+    // Sections 1 and 4 of chunk 1 -2: fire at 2 7 5 in the lower one, in a palette, and soul fire
+    // at 15 15 15 in the upper one, direct.
+    var data = Writer.new()
+    section_with(mut data, 1951, (7usize * 16usize + 5usize) * 16usize + 2usize, false)
+    section_with(mut data, 1952, 4095usize, true)
+    _ = down(mut t, "map_chunk", chunk_of(true, 0x12, data))
+    assert(punch_under(mut t, 18, 23, -27) == both(18, 23, -27))
+    assert(punch_under(mut t, 31, 79, -17) == both(31, 79, -17))
+    assert(punch_under(mut t, 19, 23, -27) == only_the_block(19, 23, -27))
+    // An update of section 4 alone: its fire is another, and section 1 keeps its own.
+    var part = Writer.new()
+    section_with(mut part, 1440, 256usize, false)
+    _ = down(mut t, "map_chunk", chunk_of(false, 0x10, part))
+    assert(punch_under(mut t, 18, 23, -27) == both(18, 23, -27))
+    assert(punch_under(mut t, 31, 79, -17) == only_the_block(31, 79, -17))
+    assert(punch_under(mut t, 16, 65, -32) == both(16, 65, -32))
+    // Two blocks changed at once: that fire out, and one lit at 3 66 1 of the chunk.
+    var m = Writer.new()
+    m.i32(1)
+    m.i32(-2)
+    m.varint(2)
+    m.u16(0x0041)
+    m.varint(0)
+    m.u16(0x3142)
+    m.varint(1500)
+    _ = down(mut t, "multi_block_change", m)
+    assert(punch_under(mut t, 16, 65, -32) == only_the_block(16, 65, -32))
+    assert(punch_under(mut t, 19, 66, -31) == both(19, 66, -31))
+    var gone = Writer.new()
+    gone.i32(1)
+    gone.i32(-2)
+    _ = down(mut t, "unload_chunk", gone)
+    assert(punch_under(mut t, 18, 23, -27) == only_the_block(18, 23, -27))
 }

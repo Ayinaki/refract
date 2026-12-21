@@ -33,6 +33,8 @@ Refract installed. Passes when the server's own console confirms every result.
   --actions            also cancel a dig, finish one too early, drop an item and a stack, let go of a
                        drawn bow and (from 1.9) swap hands
   --refused            also dig a block outside the world border, which the server refuses
+  --fire               also put out fire and soul fire by hand, in survival and in creative mode, in
+                       front of a second client of the same version; both must hear it
   --plugin <path>      default build/plugin/refract.calcite
   --calcite <exe>      default $REF/calcite-server/calcite/calcite[.exe]
   --log-dir <dir>      default tests/harness/.cache/dig-probe/<time>, one folder per client
@@ -65,19 +67,20 @@ function handDigMs (name) {
 }
 
 /** A mineflayer client: 1.8 to 26.1. */
-async function legacyDriver ({ protocol, port, trace }) {
+async function legacyDriver ({ protocol, port, trace, name }) {
   const lib = clientLibrary(protocol)
-  const options = { host: '127.0.0.1', port, username: NAME, version: lib.version, auth: 'offline', hideErrors: true, checkTimeoutInterval: 60000 }
+  const options = { host: '127.0.0.1', port, username: name, version: lib.version, auth: 'offline', hideErrors: true, checkTimeoutInterval: 60000 }
   const bot = mineflayer.createBot(options)
   prepareRegistry(bot.registry, protocol)
   if (lib.derived) options.protocolVersion = lib.announce
   const client = bot._client
-  const driver = { ended: null, updates: [], acks: [] }
+  const driver = { ended: null, updates: [], acks: [], events: [] }
   client.on('packet', (data, meta) => {
     if (meta.state !== 'play') return
     trace('S>C', meta.name, data)
     if (meta.name === 'block_change') driver.updates.push(data.location)
     if (meta.name === 'acknowledge_player_digging') driver.acks.push(data)
+    if (meta.name === 'world_event') driver.events.push(data)
   })
   const write = client.write
   client.write = function (name, params) {
@@ -107,11 +110,11 @@ async function legacyDriver ({ protocol, port, trace }) {
 }
 
 /** A client on the harness's own wire codec: 26.2 to 26.4.1. */
-async function modernDriver ({ protocol, port, trace }) {
+async function modernDriver ({ protocol, port, trace, name: username }) {
   const data = loadVersion(protocol, { prefer: 'supplement' })
-  const report = { client: {}, server: { host: '127.0.0.1', port }, username: NAME, parseErrors: [], handlerErrors: [], kicked: null }
+  const report = { client: {}, server: { host: '127.0.0.1', port }, username, parseErrors: [], handlerErrors: [], kicked: null }
   const world = new World(data)
-  const driver = { ended: null, updates: [], acks: [] }
+  const driver = { ended: null, updates: [], acks: [], events: [] }
   let position = null
   let mode = null
   let sequence = 0
@@ -122,6 +125,7 @@ async function modernDriver ({ protocol, port, trace }) {
     if (name === 'game_state_change' && p.reason === 'change_game_mode') mode = ['survival', 'creative', 'adventure', 'spectator'][p.gameMode]
     if (name === 'block_change') driver.updates.push(p.location)
     if (name === 'acknowledge_player_digging') driver.acks.push(p)
+    if (name === 'world_event') driver.events.push(p)
     if (name === 'position') {
       const next = {}
       for (const k of ['x', 'y', 'z', 'yaw', 'pitch']) next[k] = p[k] + (p.flags[k] ? position?.[k] ?? 0 : 0)
@@ -156,7 +160,7 @@ async function modernDriver ({ protocol, port, trace }) {
   })
 }
 
-async function probe ({ client: version, task, plugin, calcite, blocks, actions, refused, logDir, log }) {
+async function probe ({ client: version, task, plugin, calcite, blocks, actions, refused, fire, logDir, log }) {
   const protocol = toProtocol(version)
   const port = portsFor(task).backend
   fs.mkdirSync(logDir, { recursive: true })
@@ -169,12 +173,13 @@ async function probe ({ client: version, task, plugin, calcite, blocks, actions,
     const text = brief.test(name) ? '' : JSON.stringify(data, (_k, v) => typeof v === 'bigint' ? String(v) : v) ?? ''
     lines.push(`${String(Date.now() - t0).padStart(6)} ${way} ${name} ${text.slice(0, 300)}`)
   }
-  const wanted = / (C>S (block_dig|use_item|block_place)|S>C (block_change|multi_block_change|acknowledge_player_digging|block_break_animation)) /
+  const wanted = / (C>S (block_dig|use_item|block_place)|S>C (block_change|multi_block_change|world_event|acknowledge_player_digging|block_break_animation)) /
   const backend = await startCalcite({ port, calcite, plugin, gamemode: 'survival', copyLogTo: logFile })
   let me = null
+  let other = null
   try {
     if (!backend.proc.lines.some(l => /Loaded plugin refract /.test(l))) throw new Error('Refract failed to load')
-    me = await (protocol >= 776 ? modernDriver : legacyDriver)({ protocol, port, trace })
+    me = await (protocol >= 776 ? modernDriver : legacyDriver)({ protocol, port, trace, name: NAME })
     await sleep(1000)
     if (me.mode() !== 'survival') throw new Error(`the client is in ${me.mode()}, not survival`)
     const does = actionsOf(protocol)
@@ -309,6 +314,78 @@ async function probe ({ client: version, task, plugin, calcite, blocks, actions,
       }
     }
 
+    if (fire) {
+      other = await (protocol >= 776 ? modernDriver : legacyDriver)({ protocol, port, trace: () => {}, name: `${NAME}2` })
+      // Fire has been a block the client aims at since 1.16. An older client starts to dig the
+      // block the fire is on, and its own server put out the fire on that side.
+      const direct = protocol >= 735
+      const above = { ...seen, y: seen.y + 1 }
+      const fireAt = `${seen.x} ${seen.y - me.lift + 1} ${seen.z}`
+      const hiss = protocol === 47 ? 1004 : 1009
+      const heard = (who) => who.events.filter(e => e.effectId === hiss && e.location.x === above.x && e.location.y === above.y && e.location.z === above.z).length
+      const light = async (base, name) => {
+        await place(base)
+        command(`setblock ${fireAt} minecraft:${name}`)
+        await until(`${name} at the client`, () => ![null, 'air'].includes(me.shown(above)))
+        await sleep(300)
+      }
+      const putOut = async (c, base, mode) => {
+        const shown = me.shown(seen)
+        c.shown = `${me.shown(above)} on ${shown}`
+        me.events.length = other.events.length = 0
+        me.action(does.start, direct ? above : seen, 1)
+        me.swing()
+        if (!direct && mode === 'survival') {
+          // The client is now digging the block under the fire. It lets go before that breaks.
+          await sleep(250)
+          me.action(does.cancel, seen, 1)
+        }
+        await sleep(800)
+        c.heard = { digger: heard(me), other: heard(other) }
+        expect(await holds(`block ${fireAt} minecraft:air`), 'the fire still burns')
+        expect(await serverHas(base), `the ${base} is gone`)
+        expect(me.shown(above) === 'air' && me.shown(seen) === shown, `the client sees ${me.shown(above)} on ${me.shown(seen)}`)
+        // From 26.4 the client that breaks the fire makes the sound itself, and the others get it
+        // as the block breaking.
+        if (protocol < 778) expect(c.heard.digger === 1 && c.heard.other === 1, `heard ${c.heard.digger} times, by the other client ${c.heard.other}`)
+      }
+      for (const mode of ['survival', 'creative']) {
+        command(`gamemode ${mode} ${NAME}`)
+        await until(mode, () => me.mode() === mode)
+        for (const [base, name] of [['netherrack', 'fire'], ['soul_soil', 'soul_fire']]) {
+          await check(`put out ${name} in ${mode} mode`, async (c) => {
+            await light(base, name)
+            await putOut(c, base, mode)
+          })
+          command(`setblock ${fireAt} minecraft:air`)
+        }
+      }
+      command(`gamemode survival ${NAME}`)
+      await until('survival', () => me.mode() === 'survival')
+      if (!direct) {
+        await check('dig on under the fire', async (c) => {
+          await light('soul_soil', 'soul_fire')
+          await dig(handDigMs('soul_soil') + 2 * TICK, does.finish)
+          await sleep(700)
+          expect(await holds(`block ${fireAt} minecraft:air`), 'the fire still burns')
+          expect(await serverHas('air'), 'the block still stands')
+          expect(me.shown(above) === 'air' && me.shown(seen) === 'air', `the client sees ${me.shown(above)} on ${me.shown(seen)}`)
+        })
+      }
+      await check('put out fire that came with the chunk', async (c) => {
+        await light('netherrack', 'fire')
+        const home = `${feet.x + 0.5} ${feet.y - me.lift} ${feet.z + 0.5}`
+        for (const who of [NAME, `${NAME}2`]) command(`tp ${who} ${feet.x + 2000} ${feet.y - me.lift} ${feet.z}`)
+        await until('the chunk to go', () => me.shown(above) === null, 15000)
+        for (const who of [NAME, `${NAME}2`]) command(`tp ${who} ${home}`)
+        await until('the chunk to come back', () => ![null, 'air'].includes(me.shown(above)), 15000)
+        await sleep(1000)
+        await putOut(c, 'netherrack', 'survival')
+      })
+      command(`setblock ${fireAt} minecraft:air`)
+      other.quit()
+    }
+
     if (refused) {
       // A place not dug before: the server takes a finish at the place it last let someone start.
       seen = { ...seen, z: seen.z + 1 }
@@ -343,6 +420,7 @@ async function probe ({ client: version, task, plugin, calcite, blocks, actions,
     report.error = e.message
   } finally {
     try { me?.quit() } catch {}
+    try { other?.quit() } catch {}
     await sleep(300)
     await backend.stop()
     fs.writeFileSync(path.join(logDir, 'trace.txt'), lines.join('\n') + '\n')
@@ -361,6 +439,7 @@ run(async () => {
     blocks: { type: 'string', default: DEFAULT_BLOCKS },
     actions: { type: 'boolean' },
     refused: { type: 'boolean' },
+    fire: { type: 'boolean' },
     plugin: { type: 'string' },
     calcite: { type: 'string' },
     'log-dir': { type: 'string' },
@@ -377,7 +456,7 @@ run(async () => {
     log(`${gameVersionOf(protocol)} (${protocol})`)
     const report = await probe({
       client, plugin, task: taskFrom(values), calcite: values.calcite, blocks: list(values.blocks),
-      actions: values.actions, refused: values.refused,
+      actions: values.actions, refused: values.refused, fire: values.fire,
       logDir: path.join(logDir, String(protocol)), log: (m) => log(`  ${m}`)
     })
     summary.clients.push(report)
