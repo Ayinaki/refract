@@ -56,7 +56,9 @@ impl Handler<Store> for RegistryData {
 /// and `TrimMaterial.DIRECT_CODEC` of both jars): `override_armor_assets` is
 /// `override_armor_materials` there, with the same keys and values, and `item_model_index`, a
 /// required float that 1.21.4 removed, is the vanilla value for the asset name (`trim_index`).
-/// An ingredient the client doesn't have becomes its fallback.
+/// An ingredient the client doesn't have becomes its fallback. Resin, new in 1.21.4, takes the
+/// colours of copper: 1.21.3 has no `trims/color_palettes/resin.png` and would draw the trim in purple
+/// and black.
 pub fn old_trim_material(tag: own Tag) -> Tag {
     match tag {
         Tag.Compound(m) => {
@@ -66,6 +68,10 @@ pub fn old_trim_material(tag: own Tag) -> Tag {
                 if let Tag.String(s) = v {
                     asset = s.copy()
                 }
+            }
+            if asset == "resin" {
+                asset = String("copper")
+                top.insert(String("asset_name"), Tag.String(asset.copy()))
             }
             if let overrides = top.remove("override_armor_assets") {
                 // This field is keyed by the built-in armor material registry.
@@ -206,7 +212,8 @@ fn a_trim_material_gets_its_model_index_and_old_names() {
     resin.insert(String("asset_name"), Tag.String(String("resin")))
     resin.insert(String("ingredient"), Tag.String(String("minecraft:resin_brick")))
     let r = "{some(old_trim_material(Tag.Compound(resin)))}"
-    assert(r.contains("minecraft:brick") and not r.contains("resin_brick"), r)
+    assert(r.contains("minecraft:brick") and not r.contains("resin"), r)
+    assert(r.contains("copper") and r.contains("0.5"), r)
 }
 
 @test

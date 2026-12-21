@@ -20,6 +20,56 @@ const NEW_REGISTRIES: [str; 5] = ["minecraft:pig_sound_variant", "minecraft:cat_
 /// the whole entry).
 const NEW_ATTRIBUTES: [str; 3] = ["minecraft:visual/ambient_light_color", "minecraft:visual/block_light_tint", "minecraft:visual/night_vision_color"]
 
+/// The mobs whose textures 26.1 renamed, from `<variant>_<mob>` to `<mob>_<variant>`, and the
+/// registry that names them. 26.1 also put `cat_` before each cat's name. The files of 1.21.5 to
+/// 1.21.11 and of 26.1 (`assets/minecraft/textures/entity`, client jars) have the one form or the
+/// other, and a client draws a file it lacks in purple and black.
+const RENAMED: [(str, str); 5] = [("minecraft:pig_variant", "pig"), ("minecraft:cow_variant", "cow"), ("minecraft:chicken_variant", "chicken"), ("minecraft:frog_variant", "frog"), ("minecraft:cat_variant", "cat")]
+const CLIMATES: [str; 3] = ["temperate", "warm", "cold"]
+const CATS: [str; 11] = ["all_black", "black", "british_shorthair", "calico", "jellie", "persian", "ragdoll", "red", "siamese", "tabby", "white"]
+
+/// A vanilla mob texture's name before 26.1. Any other name stays: it is a resource pack's own.
+fn old_texture(mob: str, name: own String) -> String {
+    if mob == "cat" {
+        for cat in CATS {
+            if name == "minecraft:entity/cat/cat_{cat}" {
+                return "minecraft:entity/cat/{cat}"
+            }
+        }
+        return name
+    }
+    for climate in CLIMATES {
+        if name == "minecraft:entity/{mob}/{mob}_{climate}" {
+            return "minecraft:entity/{mob}/{climate}_{mob}"
+        }
+    }
+    return name
+}
+
+// The mob whose variants `registry` holds, if 26.1 renamed their textures.
+fn renamed_mob(registry: String) -> str? {
+    for (name, mob) in RENAMED {
+        if registry == name {
+            return some(mob)
+        }
+    }
+    return none
+}
+
+// A mob variant with 1.21.11's texture. The baby's own texture is new in 26.1 and goes.
+fn old_variant(mob: str, tag: own Tag) -> Tag {
+    let Tag.Compound(fields) = tag else return tag
+    var top = fields
+    _ = top.remove("baby_asset_id")
+    if let asset = top.remove("asset_id") {
+        top.insert(String("asset_id"), match asset {
+            Tag.String(s) => Tag.String(old_texture(mob, s)),
+            other => other,
+        })
+    }
+    return Tag.Compound(top)
+}
+
 fn is_new(registry: String) -> bool {
     for r in NEW_REGISTRIES {
         if registry == r {
@@ -30,8 +80,8 @@ fn is_new(registry: String) -> bool {
 }
 
 /// `registry_data`: the five new registries are dropped, the names of `world_clock` and each
-/// dimension type's `default_clock` are kept for `set_time`, and the new environment attributes
-/// are taken out of the dimension types.
+/// dimension type's `default_clock` are kept for `set_time`, the new environment attributes are
+/// taken out of the dimension types, and mob variants get their old textures.
 pub struct RegistryData {}
 
 impl Handler<Store> for RegistryData {
@@ -52,11 +102,13 @@ impl Handler<Store> for RegistryData {
             return
         }
         let wolf = registry == "minecraft:wolf_sound_variant"
-        if not wolf and registry != "minecraft:dimension_type" {
+        let mob = renamed_mob(registry.copy())
+        let dimension = registry == "minecraft:dimension_type"
+        if not wolf and not dimension and mob == none {
             ctx.pass()
             return
         }
-        if not wolf {
+        if dimension {
             ctx.store.dimension_clocks.clear()
         }
         var out = Writer.new()
@@ -67,7 +119,7 @@ impl Handler<Store> for RegistryData {
             let has = try ctx.r.present()
             out.present(has)
             if not has {
-                if not wolf {
+                if dimension {
                     ctx.store.dimension_clocks.push(String(""))
                 }
                 continue
@@ -76,6 +128,10 @@ impl Handler<Store> for RegistryData {
             if wolf {
                 if let data = tag.take() {
                     tag = some(old_wolf_sounds(data))
+                }
+            } else if let m = mob {
+                if let data = tag.take() {
+                    tag = some(old_variant(m, data))
                 }
             } else {
                 ctx.store.dimension_clocks.push(default_clock(tag))
@@ -106,6 +162,28 @@ fn wolf_sounds_are_flat_before_26_1() {
     variant.insert(String("baby_sounds"), Tag.Compound(LinkedMap<String, Tag>()))
     let text = "{some(old_wolf_sounds(Tag.Compound(variant)))}"
     assert(text.contains("whine_sound") and not text.contains("adult_sounds") and not text.contains("baby_sounds"), text)
+}
+
+@test
+fn mob_textures_have_their_names_from_before_26_1() {
+    for (mob, new, old) in [
+        ("pig", "minecraft:entity/pig/pig_temperate", "minecraft:entity/pig/temperate_pig"),
+        ("cow", "minecraft:entity/cow/cow_cold", "minecraft:entity/cow/cold_cow"),
+        ("chicken", "minecraft:entity/chicken/chicken_warm", "minecraft:entity/chicken/warm_chicken"),
+        ("frog", "minecraft:entity/frog/frog_cold", "minecraft:entity/frog/cold_frog"),
+        ("cat", "minecraft:entity/cat/cat_all_black", "minecraft:entity/cat/all_black"),
+        ("cat", "minecraft:entity/cat/cat_red", "minecraft:entity/cat/red"),
+        ("pig", "mypack:entity/pig/pig_temperate", "mypack:entity/pig/pig_temperate"),
+        ("pig", "minecraft:entity/pig/pig_golden", "minecraft:entity/pig/pig_golden"),
+    ] {
+        var variant = LinkedMap<String, Tag>()
+        variant.insert(String("model"), Tag.String(String("normal")))
+        variant.insert(String("asset_id"), Tag.String(String(new)))
+        variant.insert(String("baby_asset_id"), Tag.String("{new}_baby"))
+        let text = "{some(old_variant(mob, Tag.Compound(variant)))}"
+        assert(text.contains("\"{old}\"") and text.contains("normal") and not text.contains("_baby"), text)
+    }
+    assert(renamed_mob(String("minecraft:wolf_variant")) == none)
 }
 
 fn default_clock(tag: Tag?) -> String {
