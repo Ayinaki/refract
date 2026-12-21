@@ -1,0 +1,81 @@
+/// `block_dig` (vanilla `player_action`) from every client through its whole chain to a 26.4.1
+/// server. No packet schema can check this field: the action is the place of a constant in the
+/// game's own enum, sent as a VarInt, and the enum grew in the middle twice
+/// (`docs/steps/notes/s776_777.md`, `s777_778.md`).
+module steps.player_action_test
+
+import gen.packets.{packet_names}
+import gen.versions.{protocols}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import steps.all.{step_between}
+import wire.{Position, Writer, to_hex}
+
+const SERVER: i32 = 779
+
+/// The actions a client has, as the server must read them. 1.9 added swapping hands, last. The
+/// stab is in the 26.1 jar; clients before 775 are tested without it.
+fn actions(client: i32) -> List<u8> {
+    // What the server reads for the client's 0, 1, 2 and so on: start, abort and finish a dig,
+    // drop the stack, drop one, let go of the item in use, swap hands, stab.
+    if client >= 778 {
+        return [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    }
+    if client == 777 {
+        return [0, 1, 2, 3, 4, 5, 6, 8, 9]
+    }
+    if client >= 775 {
+        return [0, 2, 3, 4, 5, 6, 8, 9]
+    }
+    if client >= 107 {
+        return [0, 2, 3, 4, 5, 6, 8]
+    }
+    return [0, 2, 3, 4, 5, 6]
+}
+
+fn dig_id(protocol: i32) -> i32 {
+    for (i, name) in packet_names(protocol, State.Play, Bound.Serverbound).enumerate() {
+        if name == "block_dig" {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no block_dig")
+}
+
+@test
+fn every_client_action_reaches_the_server_as_itself() ! Error {
+    var atlas = Atlas.new(protocols(), packet_names, step_between)
+    for client in protocols() {
+        for (sent, want) in actions(client).enumerate() {
+            var t = try Translator.new(mut atlas, client, SERVER, Mode.Strict)
+            t.set_state(State.Play)
+            // Block 9 70 5 from above. 1.19 (759) added the sequence number; the step below it
+            // counts them from 1 for older clients.
+            let at = Position { x: 9, y: 70, z: 5 }
+            var body = Writer.new()
+            body.u8(u8.wrap(sent))
+            body.position(at, client)
+            body.u8(1)
+            if client >= 759 {
+                body.varint(1)
+            }
+            var expected = Writer.new()
+            expected.u8(want)
+            expected.position(at, SERVER)
+            expected.u8(1)
+            expected.varint(1)
+            let bytes = body.into_bytes()
+            var out = Output.new()
+            let (id, got) = match t.serverbound(dig_id(client), bytes, mut out) {
+                Routed.Forward(to) => (to, to_hex(bytes)),
+                Routed.Translated => {
+                    assert(out.problems.is_empty(), "client {client}, action {sent}")
+                    assert(out.to_server.len() == 1usize, "client {client}, action {sent}")
+                    (out.to_server[0].id, to_hex(out.body(out.to_server[0])))
+                },
+            }
+            assert(id == dig_id(SERVER), "client {client}, action {sent}: ID {id}")
+            assert(got == to_hex(expected.into_bytes()), "client {client}, action {sent}: {got}")
+        }
+    }
+}

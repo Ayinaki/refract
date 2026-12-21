@@ -111,19 +111,37 @@ impl Handler<Store> for Acted {
     }
 }
 
-/// `block_dig` (vanilla `player_action`): only watched. Starting to dig (0) begins digging;
-/// aborting (1) or finishing (2) ends it.
+/// The last action a 26.2 client has, `STAB`.
+const LAST_ACTION: i32 = 7
+
+/// `block_dig` (vanilla `player_action`): the packet names its action by the action's place in
+/// `ServerboundPlayerActionPacket.Action` (`writeEnum`), and 26.3 put a new one second,
+/// `CHANGE_DESTROY_DIRECTION` (both jars). So every 26.2 action but the first is one higher for
+/// a 26.3 server: aborting a dig 1 → 2, finishing it 2 → 3, dropping the stack 3 → 4, dropping
+/// one item 4 → 5, letting go of the item in use 5 → 6, swapping hands 6 → 7, a stab 7 → 8. Sent
+/// as it came, a finished dig is an aborted one and no block breaks outside creative mode, a
+/// dropped item is the whole stack, and a bow let go is thrown away. An action 26.2 doesn't
+/// have is refused here: a server closes the connection over one.
+///
+/// It is also watched, for the swings: starting to dig (0) begins digging; aborting (1) or
+/// finishing (2) ends it.
 pub struct Dig {}
 
 impl Handler<Store> for Dig {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let status = try ctx.r.varint()
-        if status >= 0 and status <= 2 {
+        if status < 0 or status > LAST_ACTION {
+            fail "player action {status} is not one a 26.2 client has"
+        }
+        if status <= 2 {
             ctx.store.acted = true
             ctx.store.digging = status == 0
         }
         send_held(mut ctx)
-        ctx.pass()
+        var w = Writer.new()
+        w.varint(if status == 0 { 0 } else { status + 1 })
+        ctx.r.copy_rest_to(mut w)
+        ctx.forward("block_dig", w)
     }
 }
 

@@ -312,6 +312,53 @@ fn a_lone_main_hand_swing_is_a_punch() {
     assert(up(mut t, "arm_animation", String("00")) == [punch])
 }
 
+// The rest of a `block_dig` as a 1.8 client's dig of block 9 70 5 from above reaches this step
+// through the chain (`xlate --server 776 --client 47`): the position, the face, sequence 1.
+const DIG_REST: str = "00000240000050460101"
+
+@test
+fn player_actions_move_up_past_change_destroy_direction() {
+    var t = translator(State.Play)
+    // 26.2's start, abort, stop, drop stack, drop item, release, swap hands and stab; 26.3 has
+    // `CHANGE_DESTROY_DIRECTION` at 1, so only the start keeps its number.
+    for (action, want) in [0, 2, 3, 4, 5, 6, 7, 8].enumerate() {
+        let sent = up(mut t, "block_dig", "0{action}{DIG_REST}")
+        assert(sent == ["{sb("block_dig")}:0{want}{DIG_REST}"], "action {action}: {sent}")
+    }
+}
+
+@test
+fn a_finished_dig_is_not_an_abort() {
+    var t = translator(State.Play)
+    // Start, a swing, then the finish: the server must read `STOP_DESTROY_BLOCK` (3), not
+    // `ABORT_DESTROY_BLOCK` (2), or no block breaks in survival.
+    let start = up(mut t, "block_dig", "00{DIG_REST}")
+    assert(start == ["{sb("block_dig")}:00{DIG_REST}"], "{start}")
+    assert(up(mut t, "arm_animation", String("00")).len() == 0usize)
+    let finish = up(mut t, "block_dig", "02{DIG_REST}")
+    assert(finish == ["{sb("block_dig")}:03{DIG_REST}"], "{finish}")
+}
+
+@test
+fn a_held_accept_goes_before_the_dig() {
+    var t = translator(State.Play)
+    assert(up(mut t, "teleport_confirm", String("01")).len() == 0usize)
+    let sent = up(mut t, "block_dig", "02{DIG_REST}")
+    assert(sent.len() == 2usize, "{sent}")
+    assert(sent[0].starts_with("{sb("teleport_confirm")}:01"), "{sent}")
+    assert(sent[1] == "{sb("block_dig")}:03{DIG_REST}", "{sent}")
+}
+
+@test
+fn an_action_26_2_lacks_is_refused() {
+    var t = translator(State.Play)
+    var out = Output.new()
+    _ = t.serverbound(id_of(776, State.Play, Bound.Serverbound, "block_dig"), from_hex("08{DIG_REST}"), mut out)
+    assert(out.to_server.len() == 0usize)
+    assert(out.problems.len() == 1usize)
+    assert(out.problems[0].message == "player action 8 is not one a 26.2 client has", out.problems[0].message)
+}
+
 @test
 fn a_sign_side_moves_after_the_lines() {
     var t = translator(State.Play)

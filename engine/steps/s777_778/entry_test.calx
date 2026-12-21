@@ -62,6 +62,23 @@ fn down(t: mut Translator, state: State, name: str, hex: String) -> List<String>
     return sent
 }
 
+// Sends the client's packet `name` and returns what the server gets, as "id:hex" per packet.
+fn up(t: mut Translator, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    match t.serverbound(id_of(777, State.Play, Bound.Serverbound, name), from_hex(hex), mut out) {
+        Routed.Forward(id) => return ["{id}:{hex}"],
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    var sent = List<String>()
+    for p in out.to_server {
+        sent.push("{p.id}:{to_hex(out.body(p))}")
+    }
+    return sent
+}
+
 fn cb(name: str) -> i32 {
     return id_of(777, State.Play, Bound.Clientbound, name)
 }
@@ -148,4 +165,29 @@ fn the_new_registries_are_not_sent() {
     w.string("minecraft:dispense_behavior", 32767)
     w.varint(0)
     assert(down(mut t, State.Configuration, "registry_data", hex_of(w)).len() == 0usize)
+}
+
+// The rest of a `block_dig` as a 1.8 client's dig of block 9 70 5 from above reaches this step
+// through the chain (`xlate --server 777 --client 47`): the position, the face, sequence 1.
+const DIG_REST: str = "00000240000050460101"
+
+@test
+fn player_actions_move_up_past_cancel_use_item() {
+    var t = translator(State.Play)
+    // 26.3's start, change direction, abort, stop, drop stack, drop item and release keep their
+    // numbers; 26.4 has `CANCEL_USE_ITEM` at 7, so swap hands and stab move up.
+    for (action, want) in [0, 1, 2, 3, 4, 5, 6, 8, 9].enumerate() {
+        let sent = up(mut t, "block_dig", "0{action}{DIG_REST}")
+        assert(sent == ["{sb("block_dig")}:0{want}{DIG_REST}"], "action {action}: {sent}")
+    }
+}
+
+@test
+fn an_action_26_3_lacks_is_refused() {
+    var t = translator(State.Play)
+    var out = Output.new()
+    _ = t.serverbound(id_of(777, State.Play, Bound.Serverbound, "block_dig"), from_hex("09{DIG_REST}"), mut out)
+    assert(out.to_server.len() == 0usize)
+    assert(out.problems.len() == 1usize)
+    assert(out.problems[0].message == "player action 9 is not one a 26.3 client has", out.problems[0].message)
 }

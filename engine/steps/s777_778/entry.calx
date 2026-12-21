@@ -20,7 +20,7 @@ import steps.s777_778.clientbound.{AddEntityMotion, AddTransientBlock, Advanceme
 import steps.s777_778.commands.{Commands}
 import steps.s777_778.login.{LoginFinished, ProxyLogin}
 import steps.s777_778.registries.{RegistryData, UpdateTags}
-import steps.s777_778.serverbound.{ContainerClick, SetCreativeModeSlot}
+import steps.s777_778.serverbound.{ContainerClick, PlayerAction, SetCreativeModeSlot}
 import steps.s777_778.store.{Store, new_store}
 
 pub fn step() -> Step {
@@ -91,6 +91,7 @@ pub fn step() -> Step {
     t.custom<DebugEvent>(down, play, cb, "debug_event")
 
     // Serverbound play.
+    t.rewrite<PlayerAction>(down, play, sb, "block_dig")
     t.rewrite<SetCreativeModeSlot>(down, play, sb, "set_creative_slot")
     t.rewrite<ContainerClick>(down, play, sb, "window_click")
     return t.build(new_store)

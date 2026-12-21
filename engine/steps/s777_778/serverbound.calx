@@ -8,6 +8,30 @@ import steps.s777_778.store.{Store}
 
 const MAX_LIST: usize = 65536
 
+/// The action 26.4 added, by its place in `ServerboundPlayerActionPacket.Action`, and the last
+/// one a 26.3 client has, `STAB`.
+const CANCEL_USE_ITEM: i32 = 7
+const LAST_ACTION: i32 = 8
+
+/// `block_dig` (vanilla `player_action`): the packet names its action by the action's place in
+/// `ServerboundPlayerActionPacket.Action` (`writeEnum`), and 26.4 put `CANCEL_USE_ITEM` eighth,
+/// after `RELEASE_USE_ITEM` (both jars). The two 26.3 actions from there on are one higher for
+/// a 26.4 server: swapping hands 7 → 8, a stab 8 → 9. Sent as they came, a swap of hands only
+/// stops the item in use and a stab swaps hands. An action 26.3 doesn't have is refused here:
+/// a server closes the connection over one.
+pub struct PlayerAction {}
+
+impl Handler<Store> for PlayerAction {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let action = try ctx.r.varint()
+        if action < 0 or action > LAST_ACTION {
+            fail "player action {action} is not one a 26.3 client has"
+        }
+        ctx.w.varint(if action >= CANCEL_USE_ITEM { action + 1 } else { action })
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
 /// `set_creative_slot` (vanilla `set_creative_mode_slot`): the slot, then an `UntrustedSlot`.
 pub struct SetCreativeModeSlot {}
 
