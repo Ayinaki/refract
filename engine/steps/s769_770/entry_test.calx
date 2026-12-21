@@ -225,11 +225,23 @@ fn chat_teams_and_advancements_take_their_old_form() {
 }
 
 @test
-fn tinted_leaves_and_new_sounds_go_quiet() {
+fn tinted_leaves_fall_as_pale_oak_leaves() {
+    var t = translator(State.Play)
+    // tinted_leaves (35) with a colour is pale_oak_leaves (34), which has no options.
+    let still = "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    let leaves = down(mut t, State.Play, "world_particles", "{still}23ffffffff")
+    assert(leaves == ["{cb("world_particles")}:{still}22"], "{leaves}")
+    // The same in entity data: the particle of a cloud (entry 10, serializer 17), after its
+    // radius (entry 8, a float). Without a form for the particle the whole packet was lost.
+    let cloud = down(mut t, State.Play, "entity_metadata", String("0508033f8000000a1123ffffffffff"))
+    assert(cloud == ["{cb("entity_metadata")}:0508033f8000000a1122ff"], "{cloud}")
+}
+
+@test
+fn new_sounds_go_quiet() {
     var t = translator(State.Play)
     let still = "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
-    // tinted_leaves (35) with a colour is dropped; flame (31) stays.
-    assert(down(mut t, State.Play, "world_particles", "{still}23ffffffff").len() == 0usize)
+    // flame (31) stays.
     let flame = down(mut t, State.Play, "world_particles", "{still}1f")
     assert(flame == ["{cb("world_particles")}:{still}1f"], "{flame}")
     // Source 0, position, volume 1, pitch 1, seed 0.

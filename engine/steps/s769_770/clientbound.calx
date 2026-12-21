@@ -25,11 +25,6 @@ const MAX_LIST: usize = 1048576
 const CLICK_770: i32 = 1483
 const CLICK_769: i32 = 1467
 
-/// The particle `tinted_leaves` (1.21.5 registry report). The mapping data sends it to
-/// `falling_dust`, whose options are a block state where `tinted_leaves` has a colour, so the
-/// particle has no 1.21.4 form and is left out.
-const TINTED_LEAVES: i32 = 35
-
 /// `level_event` types whose data is a block state (2001, block broken; 3008, brushing
 /// finished) or a jukebox song (1010), as in step s770_771.
 const EVENT_BREAK: i32 = 2001
@@ -443,7 +438,7 @@ impl Handler<Store> for BlockEntityData {
     }
 }
 
-/// `world_particles` (vanilla `level_particles`): the particle; `tinted_leaves` is dropped.
+/// `world_particles` (vanilla `level_particles`): the particle.
 pub struct LevelParticles {}
 
 impl Handler<Store> for LevelParticles {
@@ -451,11 +446,6 @@ impl Handler<Store> for LevelParticles {
         var out = Writer.new()
         // Two flags, position, offset, speed and count.
         try ctx.r.copy_to(mut out, 46usize)
-        let start = ctx.r.mark()
-        if (try ctx.r.varint()) == TINTED_LEAVES {
-            return
-        }
-        ctx.r.seek(start)
         try particle(ctx.store.down, mut ctx.r, mut out)
         ctx.to_client("world_particles", out)
     }

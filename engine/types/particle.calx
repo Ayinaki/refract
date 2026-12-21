@@ -409,7 +409,7 @@ fn particles_of_1_21_5_go_down_to_1_21_4() ! Error {
     let ids = try Ids.between(770, 769)
     for id in 0..114 {
         // tinted_leaves (35, a colour) falls back to falling_dust (a block state) in the mapping
-        // data, which `particle` refuses; a step leaves such a particle out.
+        // data, which `particle` refuses; step s769_770 corrects the map.
         if id == 35 {
             continue
         }
