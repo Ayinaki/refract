@@ -17,6 +17,60 @@ If you use `require-trusted-plugins=true`, review the native binary before addin
 `refract` to `trusted-plugins` in `calcite.properties`. A capability grant alone
 cannot authorize an untrusted native library in strict mode.
 
+## Settings
+
+On its first start Refract writes `plugins/refract/config.toml` with every setting at its default.
+Edit it and **restart the server**: Calcite reads the file when it loads the plugin. A key you
+leave out keeps its default. A misspelled key or a value of the wrong type is named in a warning at
+startup and also keeps its default.
+
+| Key | Default | What it does |
+|---|---|---|
+| `debug` | `false` | Debug mode, below. |
+| `trace` | `false` | Also logs the packets of each connection. Needs `debug = true`. |
+| `trace_players` | `[]` | Trace only these players, such as `["Steve"]`. Empty traces everyone. |
+| `trace_skip` | movement, chunks, keep-alives and other constant traffic | Packets the trace leaves out, by name. |
+| `trace_lines_per_tick` | `40` | The most trace lines one connection logs in one server tick, 1 to 1000. |
+
+At each start Calcite adds the keys an existing file lacks, such as a setting from a newer version, and
+keeps your values.
+
+### Adding a setting
+
+1. Add one `Setting` to `catalog()` in [`engine/settings.calx`](../engine/settings.calx): its key,
+   its default (`Value.Flag`, `Value.Number` with `min` and `max`, or `Value.Names`) and the comment
+   operators see above it. The file, its parsing and its warnings follow from that entry.
+2. Read it. In a step's handler, use `ctx.flag("key")`, `ctx.number("key")` or `ctx.names("key")`; in
+   the plugin, use the same methods on `Settings`. The values are fixed for the whole connection. A read
+   searches the catalog by name, so a handler that runs often should read once, at the login packet
+   for example, and keep the answer in the step's storage. A key the catalog lacks, or one of
+   another type, panics: cover the read with a test.
+3. Add a row to the table above.
+
+In a test, `translator.configure(Settings.read(String("key = true")))` sets it for one connection.
+Without that call a translator has the defaults.
+
+## Debug mode
+
+Use it when something looks wrong in a game, such as a block that won't break or an item that comes
+back, and the log says nothing.
+
+1. Set `debug = true` in `plugins/refract/config.toml`. To see the packets too, set `trace = true` and
+   your name in `trace_players`.
+2. Restart the server. It logs `[refract] Debug mode is on`.
+3. Join, make the glitch happen, and leave. Leaving writes the summary.
+4. Copy the lines with `[refract]` from the server log, `logs/latest.log`.
+
+With `debug` on, the log gets a warning for each packet Refract failed to translate, as it happens, and
+a summary of the connection when the player leaves. It has player names, and with `trace` also block
+positions, items and entities, but no chat text, addresses or account details. An error message
+can quote a value from the packet it is about.
+[Reading the output](../docs/dev/DEBUG.md) explains each line and how to turn it into a bug report.
+
+Turn it off again when you are done: the trace writes a lot. With `debug` off Refract logs the first
+translation error of a connection and, if it lost any packets, one line of counts when the player
+leaves. A connection without losses logs nothing.
+
 ## Older builds with connection heaps
 
 For a host predating #1368, merge the following
@@ -66,6 +120,7 @@ Test the resulting archive on each platform before publishing.
 npm ci --prefix tests/harness
 export REFRACT_CALCITE=/absolute/path/to/calcite
 node plugin/check.mjs
+node plugin/debug-check.mjs --task debug-mode    # debug mode off, on and with the trace
 node tests/harness/bin/refract-e2e.js --task direct --clients 1.15,1.19,1.21.4,26.1
 node upstream/check-online.mjs --calcite "$REFRACT_CALCITE" --calcite-src /path/to/calcite-source
 ```

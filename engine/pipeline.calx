@@ -49,9 +49,11 @@
 /// `MAX_HOPS` hops.
 module pipeline
 
+import diag.{Diagnostics, Loss}
 import frame.{put_packet}
 import gen.packets.{packet_names}
 import session.{Call, Effect, Instance, Io, Session}
+import settings.{Settings}
 import state.{Bound, Dir, Side, State, bound_name, client_side, state_name, states, table_index}
 import step.{Action, Hop, Names, Step, Unhandled, mistakes, resolve}
 import version.{CONFIGURATION_FROM, describe, index_in, path, step_name}
@@ -460,6 +462,18 @@ pub enum ProblemKind {
     Runaway
 }
 
+/// The diagnostics' name for a problem of this kind.
+pub fn loss_of(kind: ProblemKind) -> Loss {
+    match kind {
+        ProblemKind.HandlerFailed => return Loss.Failed,
+        ProblemKind.Unhandled => return Loss.Unhandled,
+        ProblemKind.UnknownPacket => return Loss.UnknownPacket,
+        ProblemKind.UnknownName => return Loss.UnknownName,
+        ProblemKind.Malformed => return Loss.Malformed,
+        ProblemKind.Runaway => return Loss.Runaway,
+    }
+}
+
 /// The kind's name as `xlate` prints it.
 pub fn kind_name(kind: ProblemKind) -> str {
     match kind {
@@ -617,6 +631,9 @@ pub struct Translator {
     pool: List<List<u8>>
     hops_left: i32
     pub stats: Stats
+    /// What the connection lost, consumed or substituted, once `diagnose` has been called.
+    pub diagnostics: Diagnostics?
+    diagnosing: bool
 }
 
 impl Translator {
@@ -637,7 +654,7 @@ impl Translator {
             fail ChainError { message: "a {client} client on a {server} server has {lines.len()} unhandled packets:\n  {lines.join("\n  ")}", unhandled: missing }
         }
         let instances = try atlas.instances(routes.value)
-        return Translator { routes: routes, session: Session.new(instances), pool: [], hops_left: 0, stats: Stats { forwarded: 0, translated: 0, handlers: 0, dropped: 0, unhandled: 0, failed: 0 } }
+        return Translator { routes: routes, session: Session.new(instances), pool: [], hops_left: 0, stats: Stats { forwarded: 0, translated: 0, handlers: 0, dropped: 0, unhandled: 0, failed: 0 }, diagnostics: none, diagnosing: false }
     }
 
     /// The protocols of the chain, the client's first and the server's last.
@@ -647,6 +664,44 @@ impl Translator {
             out.push(node.value.protocol)
         }
         return out
+    }
+
+    /// Starts keeping `diagnostics`: every problem, every packet a step drops or consumes on
+    /// purpose, and every substitution a handler reports. Off by default. Only packets that
+    /// take the slow path are looked at, so forwarding costs the same either way.
+    pub fn diagnose(mut self) {
+        if not self.diagnosing {
+            self.diagnostics = some(Diagnostics.new())
+            self.diagnosing = true
+        }
+    }
+
+    /// Gives the connection its settings, which handlers read with `ctx.flag` and the like.
+    /// A translator nobody configures has the catalog's defaults.
+    pub fn configure(mut self, settings: own Settings) {
+        self.session.configure(settings)
+    }
+
+    /// The connection's settings.
+    pub fn settings(self) -> Shared<Settings> {
+        return self.session.settings.copy()
+    }
+
+    /// How many nodes the chain has: node 0 is the client's protocol, the last the server's.
+    pub fn nodes(self) -> usize {
+        return self.session.nodes()
+    }
+
+    /// The name of packet `id` of node `node`'s protocol in `state` going `bound`, or none.
+    pub fn packet_name(self, node: usize, state: State, bound: Bound, id: i32) -> String? {
+        if node >= self.routes.value.nodes.len() or id < 0 {
+            return none
+        }
+        let t = table_index(state, bound)
+        if usize.wrap(id) >= self.routes.value.nodes[node].value.names[t].len() {
+            return none
+        }
+        return some(self.routes.value.nodes[node].value.names[t][usize.wrap(id)].copy())
     }
 
     /// The steps of the chain that nobody has written yet.
@@ -767,13 +822,41 @@ impl Translator {
         }
     }
 
-    fn problem(self, out: mut Output, kind: ProblemKind, step: own String, node: usize, way: Bound, state: State, id: i32, message: own String) {
-        let t = table_index(state, way)
-        var name = String("")
-        if id >= 0 and usize.wrap(id) < self.routes.value.nodes[node].value.names[t].len() {
-            name = self.routes.value.nodes[node].value.names[t][usize.wrap(id)].copy()
+    fn problem(mut self, out: mut Output, kind: ProblemKind, step: own String, node: usize, way: Bound, state: State, id: i32, message: own String) {
+        let name = self.packet_name(node, state, way, id) ?? String("")
+        let protocol = self.routes.value.nodes[node].value.protocol
+        if let d = mut self.diagnostics {
+            d.record(loss_of(kind), step, protocol, state, way, id, name, message)
         }
-        out.problems.push(Problem { kind: kind, step: step, protocol: self.routes.value.nodes[node].value.protocol, state: state, bound: way, id: id, name: name, message: message })
+        out.problems.push(Problem { kind: kind, step: step, protocol: protocol, state: state, bound: way, id: id, name: name, message: message })
+    }
+
+    // A loss that isn't a problem: a step did what it was written to do. Only called while
+    // diagnosing.
+    fn note(mut self, loss: Loss, k: usize, node: usize, way: Bound, state: State, id: i32, message: str) {
+        let step = self.step_name_at(k)
+        let name = self.packet_name(node, state, way, id) ?? String("")
+        let protocol = self.routes.value.nodes[node].value.protocol
+        if let d = mut self.diagnostics {
+            d.record(loss, step, protocol, state, way, id, name, String(message))
+        }
+    }
+
+    // Records the substitutions among a handler's effects and gives back the other effects.
+    // Only called while diagnosing.
+    fn keep_substitutions(mut self, effects: own List<Effect>) -> List<Effect> {
+        var rest = List<Effect>()
+        for effect in effects {
+            match effect {
+                Effect.Substituted(s) => {
+                    if let d = mut self.diagnostics {
+                        d.substituted(s.registry, s.source, s.shown)
+                    }
+                },
+                _ => rest.push(effect.copy()),
+            }
+        }
+        return rest
     }
 
     fn step_name_at(self, k: usize) -> String {
@@ -875,12 +958,16 @@ impl Translator {
                 Action.Rename => {},
                 Action.Drop => {
                     self.stats.dropped += 1
+                    if self.diagnosing {
+                        self.note(Loss.Dropped, k, node, way, state, id, "the other side has no such packet; the step drops it")
+                    }
                     self.recycle(body)
                     return
                 },
                 Action.Unhandled => {
                     self.stats.unhandled += 1
-                    self.problem(mut out, ProblemKind.Unhandled, self.step_name_at(k), node, way, state, id, String("no step handles this packet; it was dropped"))
+                    let step = self.step_name_at(k)
+                    self.problem(mut out, ProblemKind.Unhandled, step, node, way, state, id, String("no step handles this packet; it was dropped"))
                     self.recycle(body)
                     return
                 },
@@ -921,11 +1008,12 @@ impl Translator {
         return dest_id_in(self.routes.value, k, t, at, next, table_index(next_state, way))
     }
 
-    fn unknown_name(self, out: mut Output, k: usize, node: usize, next: usize, way: Bound, state: State, id: i32) {
+    fn unknown_name(mut self, out: mut Output, k: usize, node: usize, next: usize, way: Bound, state: State, id: i32) {
         let protocol = self.routes.value.nodes[next].value.protocol
         let next_state = self.session.state(next, way)
         let dest = self.routes.value.steps[k].value.tables[table_index(state, way)][usize.wrap(id)].dest.copy()
-        self.problem(mut out, ProblemKind.UnknownName, self.step_name_at(k), node, way, state, id, "protocol {protocol} has no {bound_name(way)} packet `{dest}` in state {state_name(next_state)}, which that side is in")
+        let step = self.step_name_at(k)
+        self.problem(mut out, ProblemKind.UnknownName, step, node, way, state, id, "protocol {protocol} has no {bound_name(way)} packet `{dest}` in state {state_name(next_state)}, which that side is in")
     }
 
     // Keep the decoded tree only when the next consumer also opts in. Identity
@@ -951,7 +1039,8 @@ impl Translator {
     // Runs the handler of step `k` for a packet at node `node` and carries out what it asks.
     fn handle(mut self, k: usize, node: usize, next: usize, way: Bound, state: State, id: i32, hop: HopInfo, body: own List<u8>, depth: i32, out: mut Output) {
         if depth >= MAX_DEPTH {
-            self.problem(mut out, ProblemKind.Runaway, self.step_name_at(k), node, way, state, id, "handlers sent packets more than {MAX_DEPTH} deep; the handlers keep answering each other")
+            let step = self.step_name_at(k)
+            self.problem(mut out, ProblemKind.Runaway, step, node, way, state, id, "handlers sent packets more than {MAX_DEPTH} deep; the handlers keep answering each other")
             self.recycle(body)
             return
         }
@@ -959,12 +1048,12 @@ impl Translator {
         // Node k is the step's client side, node k + 1 its server side.
         let lo_node = if client_side(dir) == Side.Lo { k } else { k + 1usize }
         let hi_node = if client_side(dir) == Side.Lo { k + 1usize } else { k }
-        let call = Call { handler: hop.handler, lo: self.routes.value.steps[k].value.lo, hi: self.routes.value.steps[k].value.hi, dir: dir, bound: way, state: state, lo_serverbound: self.session.state(lo_node, Bound.Serverbound), lo_clientbound: self.session.state(lo_node, Bound.Clientbound), hi_serverbound: self.session.state(hi_node, Bound.Serverbound), hi_clientbound: self.session.state(hi_node, Bound.Clientbound) }
+        let call = Call { handler: hop.handler, lo: self.routes.value.steps[k].value.lo, hi: self.routes.value.steps[k].value.hi, dir: dir, bound: way, state: state, lo_serverbound: self.session.state(lo_node, Bound.Serverbound), lo_clientbound: self.session.state(lo_node, Bound.Clientbound), hi_serverbound: self.session.state(hi_node, Bound.Serverbound), hi_clientbound: self.session.state(hi_node, Bound.Clientbound), diagnose: self.diagnosing }
         let io = self.session.run(k, Io { call: call, r: Reader.new(body), w: Writer.on(self.buffer()), effects: [], bytes: self.buffer(), fault: none })
         self.stats.handlers += 1
         let original = io.r.into_bytes()
         let written = io.w.into_bytes()
-        let effects = io.effects
+        var effects = io.effects
         let bytes = io.bytes
         var fault = io.fault
         if fault == none and hop.action == Action.Custom and written.len() > 0usize {
@@ -972,11 +1061,18 @@ impl Translator {
         }
         if let message = fault {
             self.stats.failed += 1
-            self.problem(mut out, ProblemKind.HandlerFailed, self.step_name_at(k), node, way, state, id, message)
+            let step = self.step_name_at(k)
+            self.problem(mut out, ProblemKind.HandlerFailed, step, node, way, state, id, message)
             self.recycle(original)
             self.recycle(written)
             self.recycle(bytes)
             return
+        }
+        if self.diagnosing {
+            effects = self.keep_substitutions(effects)
+            if hop.action == Action.Custom and not sends(effects) {
+                self.note(Loss.Consumed, k, node, way, state, id, "a custom handler took the packet and sent nothing on")
+            }
         }
         let t = table_index(state, way)
         let at = usize.wrap(id)
@@ -1047,6 +1143,7 @@ impl Translator {
                         out.close = some(reason.copy())
                     }
                 },
+                Effect.Substituted(_) => {},
             }
         }
         self.recycle(original)
@@ -1078,12 +1175,29 @@ impl Translator {
         let id = id_of(self.routes.value, node, table_index(state, way), name)
         if id < 0 {
             let protocol = self.routes.value.nodes[node].value.protocol
-            out.problems.push(Problem { kind: ProblemKind.UnknownName, step: String(""), protocol: protocol, state: state, bound: way, id: -1, name: String(name), message: "a handler sent `{name}`, but protocol {protocol} has no {bound_name(way)} packet of that name in state {state_name(state)}, which that side is in" })
+            let message = "a handler sent `{name}`, but protocol {protocol} has no {bound_name(way)} packet of that name in state {state_name(state)}, which that side is in"
+            if let d = mut self.diagnostics {
+                d.record(Loss.UnknownName, String(""), protocol, state, way, -1, String(name), message)
+            }
+            out.problems.push(Problem { kind: ProblemKind.UnknownName, step: String(""), protocol: protocol, state: state, bound: way, id: -1, name: String(name), message: message })
             self.recycle(bytes)
             return
         }
         self.deliver(node, way, id, bytes, depth + 1, mut out)
     }
+}
+
+// Whether a handler's effects send anything on: the packet itself or any other.
+fn sends(effects: List<Effect>) -> bool {
+    for e in effects {
+        match e {
+            Effect.ToClient { .. } => return true,
+            Effect.ToServer { .. } => return true,
+            Effect.Pass => return true,
+            _ => {},
+        }
+    }
+    return false
 }
 
 // The engine as a whole is tested in `pipeline_test.calx`, through the public API. The tests

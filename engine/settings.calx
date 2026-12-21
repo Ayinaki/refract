@@ -1,0 +1,268 @@
+/// The settings an operator can change, in one list, and their values for one connection.
+///
+/// `catalog()` is the only place a setting is declared: its key, its default, its bounds and
+/// the comment `config.toml` shows above it. The plugin writes the defaults to
+/// `plugins/refract/config.toml` at load (`default_text`), reads the file once per connection
+/// (`Settings.read`) and hands the result to the connection's translator
+/// (`Translator.configure`). A step's handler reads a value with `ctx.flag(key)`,
+/// `ctx.number(key)` or `ctx.names(key)`; a translator nobody configured has the defaults, so
+/// `xlate` and tests see the defaults too.
+///
+/// Asking for a key the catalog doesn't have is a programming mistake and panics, naming the
+/// key, so a test of the step finds it at once.
+module settings
+
+import std.toml.{Toml, parse}
+
+/// A setting's value.
+pub enum Value {
+    Flag(bool)
+    Number(i64)
+    /// A list of names, such as player names or packet names.
+    Names(List<String>)
+}
+
+/// One setting: its key in `config.toml`, its default, and what it does as the file explains
+/// it above the key.
+pub struct Setting {
+    pub key: str
+    pub default: Value
+    /// For a number: the smallest and largest value accepted. A value outside them keeps the
+    /// default.
+    pub min: i64 = 0
+    pub max: i64 = 0
+    pub about: str
+}
+
+/// Every setting, in the order `config.toml` lists them. To add one, add it here, document it
+/// in `plugin/README.md`, and read it where it is needed.
+pub fn catalog() -> List<Setting> {
+    return [
+        Setting { key: "debug", default: Value.Flag(false), about: "Debug mode. Warns of each packet Refract fails to translate, and logs a summary of what it\n# lost, dropped or substituted when the player leaves. See Debug mode in plugin/README.md." },
+        Setting { key: "trace", default: Value.Flag(false), about: "Also log each packet of a connection: direction, state, names, sizes and, for digging,\n# block, inventory and entity packets, their key fields. Needs debug = true." },
+        Setting { key: "trace_players", default: Value.Names([]), about: "Trace only these players, by name, such as [\"Steve\"]. Empty traces every player." },
+        Setting { key: "trace_skip", default: Value.Names(default_skip()), about: "Packets the trace leaves out, by their name on either side. The defaults are movement,\n# chunk and keep-alive traffic." },
+        Setting { key: "trace_lines_per_tick", default: Value.Number(40), min: 1, max: 1000, about: "The most trace lines one connection logs in one server tick. The rest are counted and\n# reported as skipped." },
+    ]
+}
+
+fn default_skip() -> List<String> {
+    let names = "map_chunk unload_chunk light_update update_light chunk_batch_start chunk_batch_finished chunk_batch_received update_view_position keep_alive update_time rel_entity_move entity_move_look entity_look entity_head_rotation entity_velocity entity_teleport sync_entity_position entity_position_sync bundle_delimiter flying position look position_look position_look_rotation move_minecart ping pong ping_request ping_response tick_end player_loaded client_tick_end entity_status entity_update_attributes update_attributes animation"
+    return names.split(" ")
+}
+
+/// The values of every setting for one connection, in the catalog's order.
+pub struct Settings {
+    keys: List<String>
+    values: List<Value>
+    /// What was wrong with the text they were read from. Each named setting kept its default.
+    pub problems: List<String>
+}
+
+impl Settings {
+    /// Every setting at its default.
+    pub fn defaults() -> Settings {
+        var keys = List<String>()
+        var values = List<Value>()
+        for s in catalog() {
+            keys.push(String(s.key))
+            values.push(s.default.copy())
+        }
+        return Settings { keys: keys, values: values, problems: [] }
+    }
+
+    /// The settings `text`, a `config.toml`, gives. A key the file lacks keeps its default.
+    /// A value of the wrong type or out of range, and a key the catalog doesn't have, keep the
+    /// defaults and are named in `problems`, as is text that isn't TOML.
+    pub fn read(text: String) -> Settings {
+        var out = Settings.defaults()
+        let tree = match parse(text) {
+            ok(t) => t,
+            err(e) => {
+                out.problems.push("config.toml isn't TOML, so every setting has its default: {e}")
+                return out
+            },
+        }
+        let table = match tree {
+            Toml.Table(members) => members,
+            _ => return out,
+        }
+        let all = catalog()
+        for (key, value) in table {
+            let at = out.position(key) else {
+                out.problems.push("config.toml has `{key}`, which isn't a setting; it is ignored")
+                continue
+            }
+            match read_value(all[at], value) {
+                ok(v) => out.values[at] = v,
+                err(why) => out.problems.push("`{key}` in config.toml {why}; it keeps its default"),
+            }
+        }
+        return out
+    }
+
+    fn position(self, key: String) -> usize? {
+        for (i, k) in self.keys.enumerate() {
+            if k == key {
+                return some(i)
+            }
+        }
+        return none
+    }
+
+    fn at(self, key: str) -> usize {
+        for (i, k) in self.keys.enumerate() {
+            if k == key {
+                return i
+            }
+        }
+        panic("there is no setting `{key}`; declare it in engine/settings.calx")
+    }
+
+    /// A flag's value. Panics if `key` isn't a flag in the catalog.
+    pub fn flag(self, key: str) -> bool {
+        match self.values[self.at(key)] {
+            Value.Flag(b) => return b,
+            _ => panic("the setting `{key}` isn't a flag"),
+        }
+    }
+
+    /// A number's value. Panics if `key` isn't a number in the catalog.
+    pub fn number(self, key: str) -> i64 {
+        match self.values[self.at(key)] {
+            Value.Number(n) => return n,
+            _ => panic("the setting `{key}` isn't a number"),
+        }
+    }
+
+    /// A list's names. Panics if `key` isn't a list of names in the catalog.
+    pub fn names(self, key: str) -> List<String> {
+        match self.values[self.at(key)] {
+            Value.Names(list) => return list.copy(),
+            _ => panic("the setting `{key}` isn't a list of names"),
+        }
+    }
+
+    /// Whether the list `key` holds `name`, ignoring ASCII case. Panics as `names` does.
+    pub fn lists(self, key: str, name: String) -> bool {
+        let wanted = name.to_lower_root()
+        match self.values[self.at(key)] {
+            Value.Names(list) => {
+                for n in list {
+                    if n.to_lower_root() == wanted {
+                        return true
+                    }
+                }
+                return false
+            },
+            _ => panic("the setting `{key}` isn't a list of names"),
+        }
+    }
+}
+
+fn read_value(s: Setting, value: Toml) -> Value ! String {
+    match s.default {
+        Value.Flag(_) => {
+            let b = value.as_bool() else fail String("should be true or false")
+            return Value.Flag(b)
+        },
+        Value.Number(_) => {
+            let n = value.as_i64() else fail String("should be a whole number")
+            if n < s.min or n > s.max {
+                fail "should be from {s.min} to {s.max}"
+            }
+            return Value.Number(n)
+        },
+        Value.Names(_) => {
+            var names = List<String>()
+            match value {
+                Toml.Array(items) => {
+                    for item in items {
+                        let n = item.as_str() else fail String("should be a list of names in quotes, such as [\"a\", \"b\"]")
+                        names.push(n)
+                    }
+                },
+                _ => fail String("should be a list of names in quotes, such as [\"a\", \"b\"]"),
+            }
+            return Value.Names(names)
+        },
+    }
+}
+
+/// `config.toml` with every setting at its default, each under its comment.
+pub fn default_text() -> String {
+    var out = String("# Refract's settings. Changes apply to connections made after the server restarts.\n")
+    for s in catalog() {
+        out.push_str("\n# {s.about}\n{s.key} = {toml_value(s.default)}\n")
+    }
+    return out
+}
+
+fn toml_value(v: Value) -> String {
+    match v {
+        Value.Flag(b) => return if b { String("true") } else { String("false") },
+        Value.Number(n) => return "{n}",
+        Value.Names(list) => {
+            var parts = List<String>()
+            for n in list {
+                parts.push(quoted(n))
+            }
+            return "[{parts.join(", ")}]"
+        },
+    }
+}
+
+fn quoted(s: String) -> String {
+    var out = String("\"")
+    for r in s.runes() {
+        if r == '"' or r == '\\' {
+            out.push('\\')
+        }
+        out.push(r)
+    }
+    out.push('"')
+    return out
+}
+
+@test
+fn defaults_are_the_catalogs() {
+    let s = Settings.defaults()
+    assert(not s.flag("debug") and not s.flag("trace"))
+    assert(s.number("trace_lines_per_tick") == 40)
+    assert(s.names("trace_players").len() == 0usize)
+    assert(s.lists("trace_skip", String("MAP_CHUNK")) and not s.lists("trace_skip", String("set_slot")))
+}
+
+@test
+fn the_default_text_reads_back_as_the_defaults() {
+    let text = default_text()
+    let s = Settings.read(text)
+    assert(s.problems.len() == 0usize, s.problems.join("; "))
+    let d = Settings.defaults()
+    for setting in catalog() {
+        assert(s.values[s.at(setting.key)] == d.values[d.at(setting.key)], setting.key)
+        assert(text.contains("\n{setting.key} = "), setting.key)
+    }
+}
+
+@test
+fn a_file_sets_what_it_names_and_reports_what_it_gets_wrong() {
+    let s = Settings.read(String("debug = true\ntrace_players = [\"Steve\"]\ntrace_lines_per_tick = 0\ntrace = \"yes\"\nlift = true\n"))
+    assert(s.flag("debug") and not s.flag("trace"))
+    assert(s.names("trace_players") == [String("Steve")] and s.lists("trace_players", String("steve")))
+    assert(s.number("trace_lines_per_tick") == 40)
+    assert(s.problems.len() == 3usize, s.problems.join("; "))
+    assert(s.problems[0].contains("`trace_lines_per_tick`") or s.problems[1].contains("`trace_lines_per_tick`") or s.problems[2].contains("`trace_lines_per_tick`"))
+    let broken = Settings.read(String("debug = [unclosed"))
+    assert(not broken.flag("debug") and broken.problems.len() == 1usize)
+}
+
+@test
+fn keys_are_unique() {
+    let all = catalog()
+    for i in 0usize..all.len() {
+        for j in 0usize..i {
+            assert(all[i].key != all[j].key, all[i].key)
+        }
+    }
+}

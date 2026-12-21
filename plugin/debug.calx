@@ -1,0 +1,573 @@
+/// Debug mode for one connection: whether it is on, which packets the trace shows, the trace's
+/// rate limit, the key fields of the packets that matter for digging, blocks, inventories and
+/// entities, and the lines logged when the connection closes. Everything here is pure, so
+/// `calx test` covers it; `refract_plugin.calx` reads the settings and does the logging.
+///
+/// Packet layouts are minecraft-data's (`data/supplement/pc/26.4.1/protocol.json` for the
+/// server's side, minecraft-data's own `protocol.json` for older clients). A decoder reads only
+/// the fields it prints and stops, so a layout change after them costs nothing.
+module debug
+
+import refract.diag.{Diagnostics, Loss, describe_substitutions, hex_id, is_fault, loss_name, losses}
+import refract.gen.versions.{game_version}
+import refract.pipeline.{Stats}
+import refract.settings.{Settings}
+import refract.mappings.lookup.{Registry}
+import refract.state.{Bound, State, state_name}
+import refract.wire.{Reader, Uuid, WireError, Writer}
+
+/// The first protocol whose block states and items are named rather than `id * 16 + meta`
+/// (1.13).
+const FLATTENING: i32 = 393
+
+/// The first protocol whose `block_dig` carries a sequence number (1.19).
+const DIG_SEQUENCE_FROM: i32 = 759
+
+/// How many places of routine losses the summary puts on one line.
+const ROUTINE_PER_LINE: usize = 6
+
+/// One connection's debug state.
+pub struct Debug {
+    /// Debug mode: record and announce losses, and log a summary at the end.
+    pub on: bool = false
+    /// The packet trace, for this player.
+    pub trace: bool = false
+    skip: List<String> = []
+    per_tick: i64 = 40
+    tick: i64 = -1
+    used: i64 = 0
+    gap: u64 = 0
+    /// Trace lines logged, and lines left out over the rate limit.
+    pub lines: u64 = 0
+    pub skipped: u64 = 0
+}
+
+impl Debug {
+    /// What `settings` ask for on the connection of the player called `player`.
+    pub fn of(settings: Settings, player: String) -> Debug {
+        let on = settings.flag("debug")
+        var trace = on and settings.flag("trace")
+        if trace and settings.names("trace_players").len() > 0usize {
+            trace = settings.lists("trace_players", player)
+        }
+        var skip = List<String>()
+        for n in settings.names("trace_skip") {
+            skip.push(n.to_lower_root())
+        }
+        return Debug { on: on, trace: trace, skip: skip, per_tick: settings.number("trace_lines_per_tick") }
+    }
+
+    /// Whether the trace shows a packet called `a` on one side of the chain and `b` on the
+    /// other.
+    pub fn shows(self, a: String, b: String) -> bool {
+        if not self.trace {
+            return false
+        }
+        for s in self.skip {
+            if s == a or s == b {
+                return false
+            }
+        }
+        return true
+    }
+
+    /// Whether one more trace line fits in server tick `tick`. A line that doesn't is counted.
+    pub fn admit(mut self, tick: i64) -> bool {
+        if tick != self.tick {
+            self.tick = tick
+            self.used = 0
+        }
+        if self.used >= self.per_tick {
+            self.skipped += 1
+            self.gap += 1
+            return false
+        }
+        self.used += 1
+        self.lines += 1
+        return true
+    }
+
+    /// How many lines the rate limit left out since the last call, so the next line can say
+    /// so.
+    pub fn take_gap(mut self) -> u64 {
+        let n = self.gap
+        self.gap = 0
+        return n
+    }
+}
+
+/// A packet that came out of the chain: its ID, name and body size.
+pub struct Sent {
+    pub id: i32
+    pub name: String
+    pub size: usize
+}
+
+/// One trace line. `clientbound` packets go from the server (S) to the client (C). The input
+/// is the packet as it arrived, `outs` what went on, `fields` what the decoders found.
+pub fn trace_line(player: String, clientbound: bool, state: State, in_id: i32, in_name: String, in_size: usize, outs: List<Sent>, fields: String) -> String {
+    let arrow = if clientbound { "S>C" } else { "C>S" }
+    var line = "trace {player} {arrow} {state_name(state)} {in_name} {hex_id(in_id)} {in_size}B =>"
+    if outs.is_empty() {
+        line.push_str(" nothing")
+    }
+    for (i, o) in outs.enumerate() {
+        if i > 0usize {
+            line.push(',')
+        }
+        line.push_str(" {o.name} {hex_id(o.id)} {o.size}B")
+    }
+    if fields.len() > 0usize {
+        line.push_str(" | {fields}")
+    }
+    return line
+}
+
+/// The key fields of a packet in the server's protocol (26.4.1), or empty for a packet the
+/// trace doesn't decode.
+pub fn server_fields(name: String, bound: Bound, body: List<u8>) -> String {
+    var r = Reader.new(body.copy())
+    match server_read(name, bound, mut r) {
+        ok(text) => return text,
+        err(e) => return "unreadable: {e.message}",
+    }
+}
+
+fn server_read(name: String, bound: Bound, r: mut Reader) -> String ! WireError {
+    if bound == Bound.Clientbound {
+        return try server_clientbound(name, mut r)
+    }
+    return try server_serverbound(name, mut r)
+}
+
+fn server_clientbound(name: String, r: mut Reader) -> String ! WireError {
+    if name == "block_change" {
+        let p = try position(mut r, 779)
+        return "pos {p} state {try r.varint()}"
+    }
+    if name == "multi_block_change" {
+        let v = try r.i64()
+        return "section {v >> 42} {(v << 22) >> 42} {(v << 44) >> 44}, {try r.varint()} blocks"
+    }
+    if name == "acknowledge_player_digging" {
+        return "sequence {try r.varint()}"
+    }
+    if name == "block_break_animation" {
+        let entity = try r.varint()
+        let p = try position(mut r, 779)
+        return "entity {entity} pos {p} stage {try r.i8()}"
+    }
+    if name == "set_slot" {
+        let window = try r.varint()
+        let state = try r.varint()
+        let slot = try r.i16()
+        return "window {window} state {state} slot {slot} {try modern_item(mut r)}"
+    }
+    if name == "window_items" {
+        let window = try r.varint()
+        let state = try r.varint()
+        return "window {window} state {state} {try r.varint()} slots"
+    }
+    if name == "set_cursor_item" {
+        return "cursor {try modern_item(mut r)}"
+    }
+    if name == "set_player_inventory" {
+        let slot = try r.varint()
+        return "slot {slot} {try modern_item(mut r)}"
+    }
+    if name == "held_item_slot" {
+        return "slot {try r.varint()}"
+    }
+    if name == "close_window" {
+        return "window {try r.varint()}"
+    }
+    if name == "spawn_entity" {
+        let entity = try r.varint()
+        _ = try r.uuid()
+        let kind = try r.varint()
+        let x = try r.f64()
+        let y = try r.f64()
+        let z = try r.f64()
+        return "entity {entity} type {kind} at {coordinate(x)} {coordinate(y)} {coordinate(z)}"
+    }
+    if name == "collect" {
+        let item = try r.varint()
+        let by = try r.varint()
+        return "item entity {item} picked up by {by}, {try r.varint()} items"
+    }
+    if name == "entity_destroy" {
+        return "entities {try entity_list(mut r)}"
+    }
+    return ""
+}
+
+fn server_serverbound(name: String, r: mut Reader) -> String ! WireError {
+    if name == "block_dig" {
+        let status = try r.varint()
+        let p = try position(mut r, 779)
+        let face = try r.i8()
+        return "{dig_status(status)} pos {p} face {face} sequence {try r.varint()}"
+    }
+    if name == "block_place" {
+        let hand = try r.varint()
+        let p = try position(mut r, 779)
+        let face = try r.varint()
+        try r.skip(12usize)
+        _ = try r.bool()
+        _ = try r.bool()
+        return "hand {hand} pos {p} face {face} sequence {try r.varint()}"
+    }
+    if name == "use_item" {
+        let hand = try r.varint()
+        return "hand {hand} sequence {try r.varint()}"
+    }
+    if name == "window_click" {
+        let window = try r.varint()
+        let state = try r.varint()
+        let slot = try r.i16()
+        let button = try r.i8()
+        let mode = try r.varint()
+        return "window {window} state {state} slot {slot} button {button} mode {mode}, {try r.varint()} changed slots"
+    }
+    if name == "set_creative_slot" {
+        let slot = try r.i16()
+        return "slot {slot} {try modern_item(mut r)}"
+    }
+    if name == "held_item_slot" {
+        return "slot {try r.i16()}"
+    }
+    if name == "close_window" {
+        return "window {try r.varint()}"
+    }
+    return ""
+}
+
+/// The key fields of a packet in the client's protocol, for the few packets whose client form
+/// shows what a substitution did: the block state a block change shows, and before 1.13 the
+/// item a slot shows and what a click or a dig says. Empty for every other packet.
+pub fn client_fields(protocol: i32, name: String, bound: Bound, body: List<u8>) -> String {
+    var r = Reader.new(body.copy())
+    match client_read(protocol, name, bound, mut r) {
+        ok(text) => return text,
+        err(e) => return "unreadable: {e.message}",
+    }
+}
+
+fn client_read(protocol: i32, name: String, bound: Bound, r: mut Reader) -> String ! WireError {
+    if bound == Bound.Clientbound {
+        if name == "block_change" {
+            let p = try position(mut r, protocol)
+            return "pos {p} state {block_state(protocol, try r.varint())}"
+        }
+        if name == "set_slot" and protocol < FLATTENING {
+            let window = try r.i8()
+            let slot = try r.i16()
+            return "window {window} slot {slot} {try legacy_item(mut r)}"
+        }
+        return ""
+    }
+    if name == "block_dig" {
+        let status = try r.varint()
+        let p = try position(mut r, protocol)
+        let face = try r.i8()
+        if protocol >= DIG_SEQUENCE_FROM {
+            return "{dig_status(status)} pos {p} face {face} sequence {try r.varint()}"
+        }
+        return "{dig_status(status)} pos {p} face {face}"
+    }
+    if name == "window_click" and protocol < FLATTENING {
+        let window = try r.u8()
+        let slot = try r.i16()
+        let button = try r.i8()
+        let action = try r.i16()
+        let mode = try r.i8()
+        return "window {window} slot {slot} button {button} action {action} mode {mode} {try legacy_item(mut r)}"
+    }
+    return ""
+}
+
+fn position(r: mut Reader, protocol: i32) -> String ! WireError {
+    let p = try r.position(protocol)
+    return "{p.x} {p.y} {p.z}"
+}
+
+/// A block state as the client's protocol numbers it: `id:meta` before 1.13.
+pub fn block_state(protocol: i32, state: i32) -> String {
+    if protocol < FLATTENING {
+        return "{state >> 4}:{state & 15}"
+    }
+    return "{state}"
+}
+
+// An item stack as 1.20.5 and later write it: a count, then the item and its components.
+fn modern_item(r: mut Reader) -> String ! WireError {
+    let count = try r.varint()
+    if count <= 0 {
+        return String("empty")
+    }
+    let id = try r.varint()
+    let added = try r.varint()
+    let removed = try r.varint()
+    return "item {id} x{count} (+{added} -{removed} components)"
+}
+
+// An item stack as protocols before 1.13 write it: ID, count and damage.
+fn legacy_item(r: mut Reader) -> String ! WireError {
+    let id = try r.i16()
+    if id < 0 {
+        return String("empty")
+    }
+    let count = try r.i8()
+    let damage = try r.i16()
+    return "item {id}:{damage} x{count}"
+}
+
+fn entity_list(r: mut Reader) -> String ! WireError {
+    let n = try r.count(4096usize)
+    var parts = List<String>()
+    for i in 0usize..n {
+        let id = try r.varint()
+        if i < 8usize {
+            parts.push("{id}")
+        }
+    }
+    if n > 8usize {
+        parts.push("and {n - 8usize} more")
+    }
+    return parts.join(" ")
+}
+
+/// A dig status as vanilla's `ServerboundPlayerActionPacket.Action` names it.
+pub fn dig_status(status: i32) -> String {
+    let names = ["start_destroy", "abort_destroy", "stop_destroy", "drop_all_items", "drop_item", "release_use_item", "swap_item_with_offhand"]
+    if status >= 0 and status < 7 {
+        return String(names[usize.wrap(status)])
+    }
+    return "status {status}"
+}
+
+fn coordinate(v: f64) -> String {
+    let tenths = i64.round(v * 10.0)
+    let whole = tenths / 10
+    var rest = tenths % 10
+    if rest < 0 {
+        rest = -rest
+    }
+    if tenths < 0 and whole == 0 {
+        return "-0.{rest}"
+    }
+    return "{whole}.{rest}"
+}
+
+/// The version and protocol of a client, as `1.8.9 (protocol 47)`.
+pub fn client_label(protocol: i32) -> String {
+    let version = game_version(protocol) ?? String("?")
+    return "{version} (protocol {protocol})"
+}
+
+/// The line logged when a connection without debug mode closes after losing packets, or none
+/// if it lost none. `problems` is every problem the translator reported.
+pub fn quiet_summary(player: String, protocol: i32, stats: Stats, problems: u64) -> String? {
+    if problems == 0 {
+        return none
+    }
+    let other = problems - stats.failed.min(problems) - stats.unhandled.min(problems - stats.failed.min(problems))
+    return some("{player}, {client_label(protocol)}, lost {problems} packets: {stats.failed} handler errors, {stats.unhandled} with no handler, {other} other. Set debug = true in plugins/refract/config.toml for details.")
+}
+
+/// The summary logged when a connection in debug mode closes, one line per entry.
+pub fn summary(player: String, protocol: i32, chain: List<i32>, stats: Stats, d: Diagnostics, trace: Debug) -> List<String> {
+    var lines = List<String>()
+    lines.push("debug summary for {player}, {client_label(protocol)}: {stats.forwarded} packets forwarded, {stats.translated} translated, {stats.handlers} handler runs, {d.faults()} lost to faults, {stats.dropped} dropped by steps")
+    var hops = List<String>()
+    for p in chain {
+        hops.push("{p}")
+    }
+    lines.push("  chain {hops.join(" > ")}")
+    var counts = List<String>()
+    for loss in losses() {
+        let n = d.total(loss)
+        if n > 0 {
+            counts.push("{loss_name(loss)} {n}")
+        }
+    }
+    if counts.is_empty() {
+        lines.push("  no packet lost, dropped or consumed")
+    } else {
+        lines.push("  totals: {counts.join(", ")}")
+    }
+    // Each fault on its own line, in the order it first happened.
+    for e in d.events {
+        if is_fault(e.loss) {
+            var line = "  {loss_name(e.loss)} x{e.count} {e.place()}"
+            if e.first.len() > 0usize {
+                line.push_str(": {e.first}")
+            }
+            if e.count > 1 and e.last != e.first {
+                line.push_str(" (latest: {e.last})")
+            }
+            lines.push(line)
+        }
+    }
+    // What steps did on purpose, shortly, a few places a line.
+    for loss in [Loss.Dropped, Loss.Consumed] {
+        var places = List<String>()
+        for e in d.events {
+            if e.loss == loss {
+                places.push(e.brief())
+            }
+        }
+        var at = 0usize
+        while at < places.len() {
+            let end = (at + ROUTINE_PER_LINE).min(places.len())
+            lines.push("  {loss_name(loss)}: {places[at..end].join(", ")}")
+            at = end
+        }
+    }
+    if d.untracked > 0 {
+        lines.push("  {d.untracked} more occurrences of events past the first {d.events.len()} kinds")
+    }
+    for s in d.substitutions {
+        if let text = describe_substitutions(s) {
+            lines.push("  substituted {text}")
+        }
+    }
+    if trace.trace {
+        lines.push("  trace: {trace.lines} lines logged, {trace.skipped} left out over trace_lines_per_tick")
+    }
+    return lines
+}
+
+fn modern_slot(count: i32, id: i32) -> List<u8> {
+    var w = Writer.new()
+    w.varint(count)
+    if count > 0 {
+        w.varint(id)
+        w.varint(0)
+        w.varint(0)
+    }
+    return w.into_bytes()
+}
+
+@test
+fn the_server_side_of_digging_and_blocks_is_decoded() {
+    var w = Writer.new()
+    w.varint(0)
+    w.i64((i64(10) << 38) | ((i64(-3) & 0x3FFFFFF) << 12) | i64(64))
+    w.i8(1)
+    w.varint(42)
+    let dig = server_fields(String("block_dig"), Bound.Serverbound, w.into_bytes())
+    assert(dig == "start_destroy pos 10 64 -3 face 1 sequence 42", dig)
+
+    var b = Writer.new()
+    b.i64((i64(-1) << 38) | (i64(5) << 12) | i64(70))
+    b.varint(1234)
+    let change = server_fields(String("block_change"), Bound.Clientbound, b.into_bytes())
+    assert(change == "pos -1 70 5 state 1234", change)
+    assert(server_fields(String("keep_alive"), Bound.Clientbound, [1, 2]) == "")
+    assert(server_fields(String("block_change"), Bound.Clientbound, [1]).starts_with("unreadable"))
+}
+
+@test
+fn the_server_side_of_inventories_is_decoded() {
+    var w = Writer.new()
+    w.varint(0)
+    w.varint(7)
+    w.i16(36)
+    var body = w.into_bytes()
+    body.extend(modern_slot(3, 812))
+    let slot = server_fields(String("set_slot"), Bound.Clientbound, body)
+    assert(slot == "window 0 state 7 slot 36 item 812 x3 (+0 -0 components)", slot)
+    var c = Writer.new()
+    c.varint(15)
+    c.varint(29)
+    c.varint(1)
+    assert(server_fields(String("collect"), Bound.Clientbound, c.into_bytes()) == "item entity 15 picked up by 29, 1 items")
+    var e = Writer.new()
+    e.varint(15)
+    e.uuid(Uuid { most: 1, least: 2 })
+    e.varint(71)
+    e.f64(1.25)
+    e.f64(64.0)
+    e.f64(-0.5)
+    let spawn = server_fields(String("spawn_entity"), Bound.Clientbound, e.into_bytes())
+    assert(spawn == "entity 15 type 71 at 1.3 64.0 -0.5", spawn)
+}
+
+@test
+fn the_client_side_shows_legacy_states_and_items() {
+    // 1.8 packs a position as x, y, z.
+    var b = Writer.new()
+    b.i64((i64(10) << 38) | (i64(64) << 26) | (i64(-3) & 0x3FFFFFF))
+    b.varint(17 * 16 + 2)
+    let change = client_fields(47, String("block_change"), Bound.Clientbound, b.into_bytes())
+    assert(change == "pos 10 64 -3 state 17:2", change)
+    var s = Writer.new()
+    s.i8(0)
+    s.i16(36)
+    s.i16(17)
+    s.i8(3)
+    s.i16(2)
+    s.u8(0)
+    let slot = client_fields(47, String("set_slot"), Bound.Clientbound, s.into_bytes())
+    assert(slot == "window 0 slot 36 item 17:2 x3", slot)
+    assert(client_fields(477, String("set_slot"), Bound.Clientbound, [0]) == "")
+}
+
+@test
+fn settings_pick_who_is_traced_and_what_is_left_out() {
+    let off = Debug.of(Settings.defaults(), String("Steve"))
+    assert(not off.on and not off.trace and not off.shows(String("set_slot"), String("set_slot")))
+    let all = Debug.of(Settings.read(String("debug = true\ntrace = true\n")), String("Steve"))
+    assert(all.on and all.trace)
+    assert(all.shows(String("set_slot"), String("window_items")) and not all.shows(String("set_slot"), String("map_chunk")))
+    let one = Settings.read(String("debug = true\ntrace = true\ntrace_players = [\"alex\"]\n"))
+    assert(Debug.of(one, String("Alex")).trace and not Debug.of(one, String("Steve")).trace and Debug.of(one, String("Steve")).on)
+    let no_debug = Debug.of(Settings.read(String("trace = true\n")), String("Steve"))
+    assert(not no_debug.on and not no_debug.trace)
+}
+
+@test
+fn the_trace_is_held_to_its_rate() {
+    var d = Debug.of(Settings.read(String("debug = true\ntrace = true\ntrace_lines_per_tick = 2\n")), String("Steve"))
+    assert(d.admit(5) and d.admit(5) and not d.admit(5) and not d.admit(5))
+    assert(d.admit(6) and d.take_gap() == 2 and d.take_gap() == 0)
+    assert(d.lines == 3 and d.skipped == 2)
+}
+
+@test
+fn trace_lines_say_where_a_packet_went() {
+    let outs: List<Sent> = [Sent { id: 0x23, name: String("block_change"), size: 9usize }]
+    let line = trace_line(String("Steve"), true, State.Play, 9, String("block_change"), 12usize, outs, String("pos 1 2 3 state 9"))
+    assert(line == "trace Steve S>C play block_change 0x09 12B => block_change 0x23 9B | pos 1 2 3 state 9", line)
+    let dropped = trace_line(String("Steve"), false, State.Play, 0, String("teleport_confirm"), 1usize, [], String(""))
+    assert(dropped == "trace Steve C>S play teleport_confirm 0x00 1B => nothing", dropped)
+}
+
+@test
+fn a_quiet_connection_reports_only_when_it_lost_packets() {
+    let clean = Stats { forwarded: 10, translated: 5, handlers: 5, dropped: 2, unhandled: 0, failed: 0 }
+    assert(quiet_summary(String("Steve"), 47, clean, 0) == none)
+    let lossy = Stats { forwarded: 10, translated: 5, handlers: 5, dropped: 2, unhandled: 1, failed: 2 }
+    let line = quiet_summary(String("Steve"), 47, lossy, 4) ?? panic("no line")
+    assert(line == "Steve, 1.8.9 (protocol 47), lost 4 packets: 2 handler errors, 1 with no handler, 1 other. Set debug = true in plugins/refract/config.toml for details.", line)
+}
+
+@test
+fn the_summary_lists_faults_first_then_routine_losses_and_substitutions() {
+    var d = Diagnostics.new()
+    d.record(Loss.Dropped, String("s047_107"), 107, State.Play, Bound.Clientbound, 0, String("bundle_delimiter"), String("the other side has no such packet; the step drops it"))
+    d.record(Loss.Failed, String("s047_107"), 107, State.Play, Bound.Clientbound, 22, String("set_slot"), String("bad slot"))
+    d.record(Loss.Failed, String("s047_107"), 107, State.Play, Bound.Clientbound, 22, String("set_slot"), String("worse slot"))
+    d.substituted(Registry.BlockState, 4096, 16)
+    let stats = Stats { forwarded: 100, translated: 20, handlers: 30, dropped: 1, unhandled: 0, failed: 2 }
+    let trace = Debug.of(Settings.read(String("debug = true\ntrace = true\n")), String("Steve"))
+    let lines = summary(String("Steve"), 47, [47, 107, 779], stats, d, trace)
+    assert(lines[0] == "debug summary for Steve, 1.8.9 (protocol 47): 100 packets forwarded, 20 translated, 30 handler runs, 2 lost to faults, 1 dropped by steps", lines[0])
+    assert(lines[1] == "  chain 47 > 107 > 779", lines[1])
+    assert(lines[2] == "  totals: handler_failed 2, dropped_by_step 1", lines[2])
+    assert(lines[3] == "  handler_failed x2 s047_107 play clientbound set_slot (protocol 107, ID 0x16): bad slot (latest: worse slot)", lines[3])
+    assert(lines[4] == "  dropped_by_step: s047_107 S>C bundle_delimiter x1", lines[4])
+    assert(lines[5] == "  substituted block_state 1 (1 distinct): 4096 as 16 x1", lines[5])
+    assert(lines[6] == "  trace: 0 lines logged, 0 left out over trace_lines_per_tick", lines[6])
+}

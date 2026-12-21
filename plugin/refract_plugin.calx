@@ -3,8 +3,11 @@
 import calcite.{AbiError, CALL_KIND_FRAME, CALL_KIND_PACKET, Connection, DIRECTION_CLIENTBOUND, DIRECTION_SERVERBOUND, FRAME_DIRECTION_CLOSED, GlobalCtx, LOG_LEVEL_INFO, LOG_LEVEL_WARN, NetCtx, PRIORITY_EARLY, PROTOCOL_STATE_HANDSHAKE, PROTOCOL_STATE_LOGIN, PROTOCOL_STATE_STATUS, STATUS_BAD_ARGUMENT, STATUS_OK, TRANSLATE_FLAG_CONNECTION_HEAP, TRANSLATE_FLAG_LEGACY_LOGIN}
 import calcite.abi.{ConnectionFrames, connection_frame}
 import calcite.kit.{to_bytes}
+import debug.{Debug, Sent, client_fields, quiet_summary, server_fields, summary, trace_line}
+import refract.diag.{loss_name}
 import refract.pipeline.{Atlas, Mode, Output, Translator}
 import refract.refract.{atlas}
+import refract.settings.{Settings, default_text}
 import refract.state.{Bound, State}
 import refract.version.{CONFIGURATION_FROM}
 import refract.wire.{Reader}
@@ -18,6 +21,18 @@ fn load(ctx: u64) -> i32 {
     let g = GlobalCtx { token: ctx }
     if let err(e) = g.packet_intercept(PROTOCOL_STATE_HANDSHAKE, DIRECTION_SERVERBOUND, 0, PRIORITY_EARLY) { return e.code }
     if let err(e) = g.log(LOG_LEVEL_INFO, "Refract native translator for protocol {NEW}") { return e.code }
+    // Settings are a convenience: a host that can't keep them still gets a working translator.
+    if let err(_) = g.config_write_default(default_text()) {
+        say_global(g, LOG_LEVEL_WARN, "Could not add the default settings to plugins/refract/config.toml; every setting has its default")
+    }
+    let settings = Settings.read(match g.config_read() { ok(text) => text, err(_) => String() })
+    for problem in settings.problems {
+        say_global(g, LOG_LEVEL_WARN, problem.copy())
+    }
+    if settings.flag("debug") {
+        let traced = if settings.flag("trace") { " with the packet trace" } else { "" }
+        say_global(g, LOG_LEVEL_INFO, "Debug mode is on{traced}: see docs/dev/DEBUG.md")
+    }
     return STATUS_OK
 }
 
@@ -57,6 +72,12 @@ struct Session {
     translator: Translator? = none
     output: Output
     reported: bool = false
+    // Read from config.toml on the connection's first frame, and handed to the translator.
+    settings: Settings? = none
+    player: String = "?"
+    debug: Debug = Debug {}
+    // Every problem the translator reported.
+    problems: u64 = 0
 }
 
 fn create() -> dyn ConnectionFrames { return Session { output: Output.new() } }
@@ -64,8 +85,12 @@ fn create() -> dyn ConnectionFrames { return Session { output: Output.new() } }
 impl ConnectionFrames for Session {
     fn frame(mut self, ctx: u64, target: u64, input_len: u32) -> i32 {
         let direction = u32.wrap((target >> 8) & 255)
-        if direction == FRAME_DIRECTION_CLOSED { return STATUS_OK }
         let net = NetCtx { token: ctx }
+        if direction == FRAME_DIRECTION_CLOSED {
+            // Read-only: the report is all a closed connection gets, and it can't fail the call.
+            self.report(net)
+            return STATUS_OK
+        }
         if let err(e) = self.dispatch(net, u32.wrap(target & 255), direction, u32.wrap(target >> 16)) { return e.code }
         return STATUS_OK
     }
@@ -81,6 +106,9 @@ impl Session {
             self.legacy = kept[2] == 1
             self.protocol = (i32(kept[0]) << 8) | i32(kept[1])
             try net.connection_state_write(CURRENT, [])
+            if state != PROTOCOL_STATE_STATUS {
+                self.settings = some(Settings.read(match net.config_read() { ok(text) => text, err(_) => String() }))
+            }
         }
         if state == PROTOCOL_STATE_STATUS {
             if direction == DIRECTION_CLIENTBOUND and packet == 0 {
@@ -89,6 +117,7 @@ impl Session {
             return
         }
         if state == PROTOCOL_STATE_LOGIN {
+            if direction == DIRECTION_SERVERBOUND and packet == 0 { self.greet(try net.packet_read()) }
             if self.protocol < 778 { try self.login(net, direction, packet) }
             // Calcite has accepted the profile. Spread setup across compression,
             // login success and the first configuration frame. Pings stay cheap.
@@ -105,6 +134,8 @@ impl Session {
             let ok(made) = Translator.new(mut catalog, self.protocol, NEW, Mode.Lenient) else fail invalid()
             var t = made
             if not t.stubs().is_empty() { fail invalid() }
+            t.configure(self.settings.take() ?? Settings.defaults())
+            if self.debug.on { t.diagnose() }
             t.set_state(State.Configuration)
             for (node, protocol) in t.chain().enumerate() {
                 if protocol < CONFIGURATION_FROM {
@@ -115,20 +146,41 @@ impl Session {
             self.translator = some(t)
         }
         if let t = mut self.translator {
-            let way = if direction == DIRECTION_CLIENTBOUND { Bound.Clientbound } else { Bound.Serverbound }
-            let id = i32.wrap(packet)
-            // Leave unchanged frames in Calcite. Only a remapped ID needs the original bytes.
-            if let far = t.begin_packet(way, id, mut self.output) {
-                if far != id { try net.frame_replace(u32.wrap(far), try net.packet_read()) }
-                return
-            }
-            t.translate_body(way, id, try net.packet_read(), mut self.output)
-            if not self.reported and not self.output.problems.is_empty() {
-                let problem = self.output.problems.remove(0)
+            let n = try relay(net, mut t, mut self.output, mut self.debug, self.player, self.protocol, direction, packet, self.reported)
+            if n > 0 {
+                self.problems += n
                 self.reported = true
-                try net.log(LOG_LEVEL_WARN, "Translation error in {problem.step} for {problem.name} on {problem.protocol}: {problem.message}")
             }
-            try emit(net, self.output, direction)
+        }
+    }
+
+    // The hello's first field is the player's name in every version.
+    fn greet(mut self, body: own List<u8>) {
+        var r = Reader.new(body)
+        if let ok(name) = r.string(16) {
+            self.player = name
+        }
+        var chosen = Debug {}
+        if let settings = self.settings {
+            chosen = Debug.of(settings, self.player)
+        }
+        self.debug = chosen
+    }
+
+    // What the connection's log gets when it closes: the debug summary, or one line if it
+    // lost packets without debug mode. Logging is best effort.
+    fn report(self, net: NetCtx) {
+        let t = self.translator else return
+        if self.debug.on {
+            if let d = t.diagnostics {
+                for line in summary(self.player, self.protocol, t.chain(), t.stats, d, self.debug) {
+                    say(net, LOG_LEVEL_INFO, line)
+                }
+            }
+            return
+        }
+        if let line = quiet_summary(self.player, self.protocol, t.stats, self.problems) {
+            say(net, LOG_LEVEL_WARN, line)
         }
     }
 
@@ -156,6 +208,177 @@ impl Session {
             }
         }
     }
+}
+
+// Translates one frame and sends what came of it. Returns how many problems the translator
+// reported. `reported` says whether the connection logged its first problem already.
+fn relay(net: NetCtx, t: mut Translator, out: mut Output, dbg: mut Debug, player: String, protocol: i32, direction: u32, packet: u32, reported: bool) -> u64 ! AbiError {
+    let way = if direction == DIRECTION_CLIENTBOUND { Bound.Clientbound } else { Bound.Serverbound }
+    let id = i32.wrap(packet)
+    // The states a trace names packets in, before this packet can change them.
+    var entry_state = State.Play
+    if dbg.trace {
+        entry_state = if way == Bound.Clientbound { t.server_state(way) } else { t.client_state(way) }
+    }
+    // Leave unchanged frames in Calcite. Only a remapped ID needs the original bytes.
+    if let far = t.begin_packet(way, id, mut out) {
+        // A traced packet's body is read only once the filter and the rate limit let it in.
+        var shown: Pair? = none
+        if dbg.trace { shown = forward_names(net, t, mut dbg, way, entry_state, id, far) }
+        if far == id and shown == none { return 0 }
+        let body = try net.packet_read()
+        if let names = shown { trace_forward(net, player, protocol, way, entry_state, id, far, names, body) }
+        if far != id { try net.frame_replace(u32.wrap(far), body) }
+        return 0
+    }
+    let body = try net.packet_read()
+    var traced: Trace? = none
+    if dbg.trace {
+        traced = trace_input(net, t, mut dbg, protocol, way, entry_state, id, body)
+    }
+    t.translate_body(way, id, body, mut out)
+    let problems = u64(out.problems.len())
+    if dbg.on {
+        if let line = traced {
+            trace_output(net, t, player, protocol, way, line, out)
+        }
+        announce(net, mut t, player)
+    } else if not reported and problems > 0 {
+        let problem = out.problems[0].copy()
+        try net.log(LOG_LEVEL_WARN, "Translation error in {problem.step} for {problem.name} on {problem.protocol}: {problem.message}")
+    }
+    try emit(net, out, direction)
+    return problems
+}
+
+// Logs each fault the translator's diagnostics announced, as it happens.
+fn announce(net: NetCtx, t: mut Translator, player: String) {
+    let d = mut t.diagnostics else return
+    if d.pending.is_empty() { return }
+    for i in d.pending {
+        let e = d.events[i].copy()
+        var line = "{player}: {loss_name(e.loss)} {e.place()}"
+        if e.count > 1 { line.push_str(", occurrence {e.count}") }
+        if e.last.len() > 0usize { line.push_str(": {e.last}") }
+        say(net, LOG_LEVEL_WARN, line)
+    }
+    d.pending.clear()
+}
+
+// A packet that arrived and passes the trace's filter and rate limit, before translation.
+struct Trace {
+    id: i32
+    state: State
+    name: String
+    size: usize
+    fields: String
+}
+
+// Logging is best effort: a line the host refuses is not worth failing a frame over.
+fn say(net: NetCtx, level: u32, line: String) {
+    if let err(_) = net.log(level, line) {
+        return
+    }
+}
+
+fn say_global(g: GlobalCtx, level: u32, line: String) {
+    if let err(_) = g.log(level, line) {
+        return
+    }
+}
+
+fn tick(net: NetCtx) -> i64 {
+    match net.server_tick() {
+        ok(n) => return n,
+        err(_) => return 0,
+    }
+}
+
+// The name of packet `id` on the side it arrived at.
+fn arriving_name(t: Translator, way: Bound, state: State, id: i32) -> String {
+    let node = if way == Bound.Clientbound { t.nodes() - 1usize } else { 0usize }
+    return t.packet_name(node, state, way, id) ?? String("?")
+}
+
+// The name of packet `id` on the side it leaves at, in the state that side is in now.
+fn leaving_name(t: Translator, way: Bound, id: i32) -> String {
+    if way == Bound.Clientbound {
+        return t.packet_name(0usize, t.client_state(way), way, id) ?? String("?")
+    }
+    return t.packet_name(t.nodes() - 1usize, t.server_state(way), way, id) ?? String("?")
+}
+
+// What the decoders find in a body: the server's side always, the client's where it shows more.
+fn fields_of(protocol: i32, way: Bound, server_name: String, client_name: String, server_body: List<u8>, client_body: List<u8>) -> String {
+    let server = server_fields(server_name, way, server_body)
+    let client = client_fields(protocol, client_name, way, client_body)
+    if client.len() == 0usize { return server }
+    if server.len() == 0usize { return "client {client}" }
+    return "{server}; client {client}"
+}
+
+// A forwarded packet's names where it arrived and where it leaves.
+struct Pair {
+    arriving: String
+    leaving: String
+}
+
+// The names of a forwarded packet the trace shows, or none if the filter or the rate limit
+// leaves it out.
+fn forward_names(net: NetCtx, t: Translator, dbg: mut Debug, way: Bound, state: State, id: i32, far: i32) -> Pair? {
+    let name = arriving_name(t, way, state, id)
+    let out_name = leaving_name(t, way, far)
+    if not dbg.shows(name, out_name) or not admit(net, mut dbg) { return none }
+    return some(Pair { arriving: name, leaving: out_name })
+}
+
+fn trace_forward(net: NetCtx, player: String, protocol: i32, way: Bound, state: State, id: i32, far: i32, names: Pair, body: List<u8>) {
+    let server_name = if way == Bound.Clientbound { names.arriving.copy() } else { names.leaving.copy() }
+    let client_name = if way == Bound.Clientbound { names.leaving.copy() } else { names.arriving.copy() }
+    let fields = fields_of(protocol, way, server_name, client_name, body, body)
+    let outs: List<Sent> = [Sent { id: far, name: names.leaving.copy(), size: body.len() }]
+    say(net, LOG_LEVEL_INFO, trace_line(player, way == Bound.Clientbound, state, id, names.arriving, body.len(), outs, fields))
+}
+
+// Whether a trace line fits the rate limit; says first how many earlier lines didn't.
+fn admit(net: NetCtx, dbg: mut Debug) -> bool {
+    if not dbg.admit(tick(net)) { return false }
+    let gap = dbg.take_gap()
+    if gap > 0 { say(net, LOG_LEVEL_INFO, "trace: {gap} lines left out over trace_lines_per_tick") }
+    return true
+}
+
+fn trace_input(net: NetCtx, t: Translator, dbg: mut Debug, protocol: i32, way: Bound, state: State, id: i32, body: List<u8>) -> Trace? {
+    let name = arriving_name(t, way, state, id)
+    // The packet's name on the far side is known only afterwards; filter on this side's.
+    if not dbg.shows(name, name) or not admit(net, mut dbg) { return none }
+    var fields = String()
+    if way == Bound.Clientbound {
+        fields = server_fields(name, way, body)
+    } else {
+        let client = client_fields(protocol, name, way, body)
+        if client.len() > 0usize { fields = "client {client}" }
+    }
+    return some(Trace { id: id, state: state, name: name, size: body.len(), fields: fields })
+}
+
+fn trace_output(net: NetCtx, t: Translator, player: String, protocol: i32, way: Bound, input: Trace, out: Output) {
+    let packets = if way == Bound.Clientbound { out.to_client.copy() } else { out.to_server.copy() }
+    var outs = List<Sent>()
+    var fields = input.fields.copy()
+    for (i, p) in packets.enumerate() {
+        let name = leaving_name(t, way, p.id)
+        if i == 0usize {
+            let body = out.body(p)
+            let more = if way == Bound.Clientbound { client_fields(protocol, name, way, body) } else { server_fields(name, way, body) }
+            if more.len() > 0usize {
+                let side = if way == Bound.Clientbound { "client " } else { "" }
+                fields = if fields.len() == 0usize { "{side}{more}" } else { "{fields}; {side}{more}" }
+            }
+        }
+        outs.push(Sent { id: p.id, name: name, size: p.end - p.start })
+    }
+    say(net, LOG_LEVEL_INFO, trace_line(player, way == Bound.Clientbound, input.state, input.id, input.name, input.size, outs, fields))
 }
 
 fn emit(net: NetCtx, out: Output, direction: u32) ! AbiError {

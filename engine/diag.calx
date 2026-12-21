@@ -1,0 +1,398 @@
+/// What one connection's translator did that a player could notice: every packet it lost or
+/// failed on, every packet a step dropped or consumed on purpose, and every registry entry a
+/// step showed as a substitute. A host turns it on per translator (`Translator.diagnose`) to
+/// find out afterwards why a client misbehaved; it is off by default and costs nothing then.
+///
+/// Everything is bounded, so a connection that runs for hours or a handler that fails on
+/// every packet can't make it grow: at most `MAX_EVENTS` distinct faults and as many distinct
+/// routine losses with a count each (kept apart, so steps dropping many kinds of packet on
+/// purpose can't crowd out a fault), `MAX_PAIRS` distinct substitutions per registry, messages
+/// cut to `MAX_MESSAGE` bytes. What doesn't fit is still counted.
+///
+/// A fault is *announced* (put in `pending` for the host to log as it happens) the first
+/// `ANNOUNCE_FAULTS` times it occurs; later occurrences are only counted, for the summary.
+/// Routine losses are never announced: a normal join has dozens of them.
+module diag
+
+import mappings.lookup.{Registry, registries, registry_index, registry_name}
+import state.{Bound, State, bound_name, state_name}
+
+/// How a packet was lost or changed on its way through the chain.
+pub enum Loss {
+    /// A handler failed. Its packet was dropped and nothing it asked for was sent.
+    Failed
+    /// No step handles the packet (lenient mode). It was dropped.
+    Unhandled
+    /// The ID is not a packet of that protocol in that state. It was dropped.
+    UnknownPacket
+    /// A packet was to be sent under a name the other side doesn't have in the state it is in.
+    UnknownName
+    /// The handshake couldn't be read.
+    Malformed
+    /// Handlers kept answering each other and were cut off.
+    Runaway
+    /// A step discards the packet on purpose: the other side has no such packet.
+    Dropped
+    /// A step's custom handler took the packet and sent nothing on in its place.
+    Consumed
+}
+
+/// Every kind of loss, in the order `Diagnostics.totals` counts them.
+pub fn losses() -> List<Loss> {
+    return [Loss.Failed, Loss.Unhandled, Loss.UnknownPacket, Loss.UnknownName, Loss.Malformed, Loss.Runaway, Loss.Dropped, Loss.Consumed]
+}
+
+/// The loss's place in `losses()` and `Diagnostics.totals`.
+pub fn loss_index(loss: Loss) -> usize {
+    match loss {
+        Loss.Failed => return 0usize,
+        Loss.Unhandled => return 1usize,
+        Loss.UnknownPacket => return 2usize,
+        Loss.UnknownName => return 3usize,
+        Loss.Malformed => return 4usize,
+        Loss.Runaway => return 5usize,
+        Loss.Dropped => return 6usize,
+        Loss.Consumed => return 7usize,
+    }
+}
+
+/// The loss's name in logs, matching `xlate`'s problem kinds where there is one.
+pub fn loss_name(loss: Loss) -> str {
+    match loss {
+        Loss.Failed => return "handler_failed",
+        Loss.Unhandled => return "unhandled",
+        Loss.UnknownPacket => return "unknown_packet",
+        Loss.UnknownName => return "unknown_name",
+        Loss.Malformed => return "malformed",
+        Loss.Runaway => return "runaway",
+        Loss.Dropped => return "dropped_by_step",
+        Loss.Consumed => return "consumed_by_step",
+    }
+}
+
+/// Whether the loss means something went wrong, rather than a step doing what it was written
+/// to do. A routine loss can still explain a glitch: a step that consumes a packet the server
+/// needed looks exactly like that.
+pub fn is_fault(loss: Loss) -> bool {
+    return loss != Loss.Dropped and loss != Loss.Consumed
+}
+
+/// The most distinct faults one connection keeps, and the most distinct routine losses.
+pub const MAX_EVENTS: usize = 64
+
+/// The most distinct substitutions one connection keeps per registry.
+pub const MAX_PAIRS: usize = 24
+
+/// The longest message kept, in bytes.
+pub const MAX_MESSAGE: usize = 240
+
+/// How many occurrences of one fault are announced as they happen.
+pub const ANNOUNCE_FAULTS: u64 = 3
+
+/// The most announcements waiting for the host. A host that never takes them loses the later
+/// ones, never the counts.
+pub const MAX_PENDING: usize = 256
+
+/// One kind of loss of one packet at one place in the chain, with how often it happened.
+pub struct Event {
+    pub loss: Loss
+    /// The step it happened in, such as `s047_107`, or empty if it wasn't in a step.
+    pub step: String
+    /// The protocol the packet was in, and its state, bound, ID and name there.
+    pub protocol: i32
+    pub state: State
+    pub bound: Bound
+    pub id: i32
+    pub name: String
+    pub count: u64
+    /// The first occurrence's message and the latest one's.
+    pub first: String
+    pub last: String
+}
+
+impl Event {
+    /// Where it happened, in one phrase: `s047_107 play clientbound set_slot (protocol 107, ID
+    /// 0x16)`.
+    pub fn place(self) -> String {
+        var step = String()
+        if self.step.len() > 0usize {
+            step = "{self.step} "
+        }
+        var name = String("?")
+        if self.name.len() > 0usize {
+            name = self.name.copy()
+        }
+        return "{step}{state_name(self.state)} {bound_name(self.bound)} {name} (protocol {self.protocol}, ID {hex_id(self.id)})"
+    }
+
+    /// Where it happened, shortly, for lists of routine losses: `s047_107 S>C
+    /// bundle_delimiter x5`, with the state when it isn't play.
+    pub fn brief(self) -> String {
+        var arrow = "S>C"
+        if self.bound == Bound.Serverbound {
+            arrow = "C>S"
+        }
+        var state = String()
+        if self.state != State.Play {
+            state = "{state_name(self.state)} "
+        }
+        return "{self.step} {arrow} {state}{self.name} x{self.count}"
+    }
+}
+
+/// A packet ID as `0x1f`, the way packet tables print them; `-1` stays as it is.
+pub fn hex_id(id: i32) -> String {
+    if id < 0 {
+        return "{id}"
+    }
+    let digits = "0123456789abcdef"
+    var out = String("0x")
+    var started = false
+    var shift = 28
+    while shift >= 0 {
+        let d = usize.wrap((id >> shift) & 15)
+        if d != 0usize or started or shift < 8 {
+            out.push_str(digits[d..d + 1usize])
+            started = true
+        }
+        shift -= 4
+    }
+    return out
+}
+
+/// One registry entry shown as another, and how often.
+pub struct Swap {
+    pub source: i32
+    pub shown: i32
+    pub count: u64
+}
+
+/// The substitutions of one registry.
+pub struct Substitutions {
+    pub registry: Registry
+    pub count: u64
+    /// Distinct pairs in the order they first happened.
+    pub pairs: List<Swap>
+    /// Substitutions of pairs not kept because `pairs` was full.
+    pub untracked: u64
+}
+
+/// One connection's record. See the module's documentation.
+pub struct Diagnostics {
+    pub events: List<Event>
+    /// Every occurrence of each kind of loss, kept in `events` or not, by `loss_index`.
+    pub totals: List<u64>
+    /// Occurrences of events not kept because `events` was full.
+    pub untracked: u64
+    /// By `registry_index`.
+    pub substitutions: List<Substitutions>
+    /// Events to announce, as indexes into `events`, in the order they happened. The host
+    /// logs and clears them.
+    pub pending: List<usize>
+}
+
+impl Diagnostics {
+    pub fn new() -> Diagnostics {
+        var subs = List<Substitutions>()
+        for r in registries() {
+            subs.push(Substitutions { registry: r, count: 0, pairs: [], untracked: 0 })
+        }
+        var totals = List<u64>()
+        for _ in losses() {
+            totals.push(0)
+        }
+        return Diagnostics { events: [], totals: totals, untracked: 0, substitutions: subs, pending: [] }
+    }
+
+    /// Records one occurrence.
+    pub fn record(mut self, loss: Loss, step: String, protocol: i32, state: State, bound: Bound, id: i32, name: String, message: String) {
+        self.totals[loss_index(loss)] += 1
+        for i in 0usize..self.events.len() {
+            if self.events[i].loss == loss and self.events[i].protocol == protocol and self.events[i].id == id and self.events[i].state == state and self.events[i].bound == bound and self.events[i].step == step and self.events[i].name == name {
+                self.events[i].count += 1
+                if self.events[i].last != message {
+                    self.events[i].last = clip(message)
+                }
+                if is_fault(loss) and self.events[i].count <= ANNOUNCE_FAULTS {
+                    self.announce(i)
+                }
+                return
+            }
+        }
+        if self.kept(is_fault(loss)) >= MAX_EVENTS {
+            self.untracked += 1
+            return
+        }
+        let kept = clip(message)
+        self.events.push(Event { loss: loss, step: step.copy(), protocol: protocol, state: state, bound: bound, id: id, name: name.copy(), count: 1, first: kept.copy(), last: kept })
+        if is_fault(loss) {
+            let last = self.events.len() - 1usize
+            self.announce(last)
+        }
+    }
+
+    /// How many distinct faults are kept, or routine losses.
+    fn kept(self, faults: bool) -> usize {
+        var n = 0usize
+        for e in self.events {
+            if is_fault(e.loss) == faults {
+                n += 1usize
+            }
+        }
+        return n
+    }
+
+    fn announce(mut self, event: usize) {
+        if self.pending.len() < MAX_PENDING {
+            self.pending.push(event)
+        }
+    }
+
+    /// Records that a step showed `source` of `registry` as `shown` on the other side.
+    pub fn substituted(mut self, registry: Registry, source: i32, shown: i32) {
+        let r = registry_index(registry)
+        self.substitutions[r].count += 1
+        for p in mut self.substitutions[r].pairs {
+            if p.source == source and p.shown == shown {
+                p.count += 1
+                return
+            }
+        }
+        if self.substitutions[r].pairs.len() >= MAX_PAIRS {
+            self.substitutions[r].untracked += 1
+            return
+        }
+        self.substitutions[r].pairs.push(Swap { source: source, shown: shown, count: 1 })
+    }
+
+    /// Every occurrence of `loss`.
+    pub fn total(self, loss: Loss) -> u64 {
+        return self.totals[loss_index(loss)]
+    }
+
+    /// Every occurrence of a fault (`is_fault`).
+    pub fn faults(self) -> u64 {
+        var n = 0u64
+        for loss in losses() {
+            if is_fault(loss) {
+                n += self.totals[loss_index(loss)]
+            }
+        }
+        return n
+    }
+}
+
+/// The registry's substitutions as one line: `block_state 12 (2 distinct): 4096 as 1 x10, 4112
+/// as 1 x2`, or none if it had none.
+pub fn describe_substitutions(s: Substitutions) -> String? {
+    if s.count == 0 {
+        return none
+    }
+    var parts = List<String>()
+    for p in s.pairs {
+        parts.push("{p.source} as {p.shown} x{p.count}")
+    }
+    var line = "{registry_name(s.registry)} {s.count} ({s.pairs.len()} distinct): {parts.join(", ")}"
+    if s.untracked > 0 {
+        line.push_str(", {s.untracked} more not kept")
+    }
+    return some(line)
+}
+
+/// At most `MAX_MESSAGE` bytes of `message`, cut where a character starts.
+pub fn clip(message: String) -> String {
+    if message.len() <= MAX_MESSAGE {
+        return message.copy()
+    }
+    var out = String()
+    for r in message.runes() {
+        if out.len() + 4usize > MAX_MESSAGE {
+            break
+        }
+        out.push(r)
+    }
+    out.push_str("...")
+    return out
+}
+
+@test
+fn repeats_of_one_event_are_counted_once_and_announced_a_few_times() {
+    var d = Diagnostics.new()
+    for i in 0..10 {
+        d.record(Loss.Failed, "s047_107", 107, State.Play, Bound.Clientbound, 22, "set_slot", "bad slot {i}")
+    }
+    assert(d.events.len() == 1usize)
+    let e = d.events[0].copy()
+    assert(e.count == 10 and e.first == "bad slot 0" and e.last == "bad slot 9", "{e.count} {e.first} {e.last}")
+    assert(d.pending == [0usize, 0usize, 0usize], "{d.pending.len()}")
+    assert(d.total(Loss.Failed) == 10 and d.faults() == 10)
+    assert(e.place() == "s047_107 play clientbound set_slot (protocol 107, ID 0x16)", e.place())
+}
+
+@test
+fn routine_losses_are_announced_once_and_are_not_faults() {
+    var d = Diagnostics.new()
+    for _ in 0..5 {
+        d.record(Loss.Dropped, "s047_107", 107, State.Play, Bound.Clientbound, 0, "bundle_delimiter", "")
+        d.record(Loss.Consumed, "s047_107", 107, State.Play, Bound.Serverbound, 3, "teleport_confirm", "")
+    }
+    assert(d.events.len() == 2usize and d.pending.is_empty())
+    assert(d.faults() == 0 and d.total(Loss.Dropped) == 5 and d.total(Loss.Consumed) == 5)
+    assert(d.events[0].brief() == "s047_107 S>C bundle_delimiter x5", d.events[0].brief())
+    d.record(Loss.Consumed, "s763_764", 764, State.Configuration, Bound.Clientbound, 7, "registry_data", "")
+    assert(d.events[2].brief() == "s763_764 S>C configuration registry_data x1", d.events[2].brief())
+}
+
+@test
+fn different_places_are_different_events() {
+    var d = Diagnostics.new()
+    d.record(Loss.Unhandled, "s047_107", 107, State.Play, Bound.Clientbound, 5, "a", "m")
+    d.record(Loss.Unhandled, "s047_107", 107, State.Play, Bound.Clientbound, 6, "b", "m")
+    d.record(Loss.Unhandled, "s047_107", 107, State.Play, Bound.Serverbound, 5, "a", "m")
+    d.record(Loss.Unhandled, "s107_108", 107, State.Play, Bound.Clientbound, 5, "a", "m")
+    d.record(Loss.Failed, "s047_107", 107, State.Play, Bound.Clientbound, 5, "a", "m")
+    assert(d.events.len() == 5usize)
+}
+
+@test
+fn the_record_is_bounded() {
+    var d = Diagnostics.new()
+    for id in 0..200 {
+        d.record(Loss.Failed, "s", 1, State.Play, Bound.Clientbound, id, "x", "m")
+    }
+    assert(d.events.len() == MAX_EVENTS and d.untracked == 200 - u64(MAX_EVENTS) and d.total(Loss.Failed) == 200)
+    var routine = Diagnostics.new()
+    for id in 0..200 {
+        routine.record(Loss.Dropped, "s", 1, State.Play, Bound.Clientbound, id, "x", "")
+    }
+    routine.record(Loss.Failed, "s", 1, State.Play, Bound.Clientbound, 0, "x", "m")
+    assert(routine.events.len() == MAX_EVENTS + 1usize and routine.pending == [MAX_EVENTS], "routine losses crowded out a fault")
+    var long = String()
+    for _ in 0..100 {
+        long.push_str("abcdéfghi")
+    }
+    let cut = clip(long)
+    assert(cut.len() <= MAX_MESSAGE and cut.ends_with("..."), "{cut.len()}")
+    for i in 0..1000 {
+        d.substituted(Registry.BlockState, i % 30, 1)
+    }
+    let s = d.substitutions[registry_index(Registry.BlockState)].copy()
+    assert(s.count == 1000 and s.pairs.len() == MAX_PAIRS and s.untracked > 0)
+}
+
+@test
+fn substitutions_are_counted_per_registry_and_pair() {
+    var d = Diagnostics.new()
+    d.substituted(Registry.Item, 900, 1)
+    d.substituted(Registry.Item, 900, 1)
+    d.substituted(Registry.Item, 901, 1)
+    d.substituted(Registry.BlockState, 4096, 16)
+    let items = d.substitutions[registry_index(Registry.Item)].copy()
+    assert(describe_substitutions(items) == some(String("item 3 (2 distinct): 900 as 1 x2, 901 as 1 x1")))
+    assert(describe_substitutions(d.substitutions[registry_index(Registry.Sound)]) == none)
+}
+
+@test
+fn ids_print_as_hex() {
+    assert(hex_id(0) == "0x00" and hex_id(22) == "0x16" and hex_id(0x1ff) == "0x1ff" and hex_id(-1) == "-1")
+}

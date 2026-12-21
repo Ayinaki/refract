@@ -10,8 +10,11 @@
 /// - `s764_765` translates both ways and has one of each action.
 module pipeline_test
 
+import diag.{Loss, describe_substitutions}
+import mappings.lookup.{Registry, registry_index}
 import pipeline.{Atlas, Mode, Output, Packet, ProblemKind, Routed, Translator}
 import session.{Codec, Nothing, nothing}
+import settings.{Settings}
 import state.{Bound, Dir, Side, State}
 import step.{Ctx, Handler, LoginHandler, Step, Table, expect_complete}
 import wire.{Writer, from_hex, to_hex}
@@ -163,11 +166,13 @@ fn s763_764() -> Step {
 
 // --- s764_765 -------------------------------------------------------------------------------
 
-// One packet in, two toward the client and one toward the server.
+// One packet in, two toward the client and one toward the server. It also says it showed 765's
+// particle 7 as 764's particle 3, as a step does when it picks a fallback.
 struct Particles {}
 
 impl Handler<Nothing> for Particles {
     fn run(ctx: mut Ctx<Nothing>) ! Error {
+        ctx.substituted(Registry.Particle, 7, 3)
         var p = Writer.new()
         p.varint(1)
         ctx.to_client("title", p)
@@ -763,4 +768,127 @@ fn tables_are_shared_and_storage_is_not() {
     assert(body_hex(out, out.to_client[0]) == "00")
     assert(forwarded(first.clientbound(1, [], mut out)) == -1)
     assert(body_hex(out, out.to_client[0]) == "03070707")
+}
+
+// --- diagnostics and settings ----------------------------------------------------------------
+
+@test
+fn diagnostics_are_off_until_a_host_asks_for_them() {
+    var a = toy_atlas()
+    var t = in_play(mut a, 763, 765)
+    var out = Output.new()
+    _ = t.clientbound(0, [], mut out)
+    _ = t.clientbound(3, [1, 2], mut out)
+    _ = t.clientbound(6, [], mut out)
+    assert(t.diagnostics == none)
+    assert(t.stats.dropped == 1 and t.stats.failed == 1)
+}
+
+@test
+fn diagnostics_record_every_loss_with_its_place() {
+    var a = toy_atlas()
+    var t = in_play(mut a, 763, 765)
+    t.diagnose()
+    var out = Output.new()
+    // `health` needs four bytes: the handler fails every time.
+    for _ in 0..4 {
+        _ = t.clientbound(3, [1, 2], mut out)
+    }
+    // `bundle` is dropped on purpose, `particles` sends three packets and substitutes,
+    // `keep_alive` is forwarded and `reset` sends nothing on.
+    _ = t.clientbound(0, [], mut out)
+    _ = t.clientbound(0, [], mut out)
+    _ = t.clientbound(6, [], mut out)
+    assert(forwarded(t.clientbound(1, [], mut out)) == 0)
+    _ = t.clientbound(7, [], mut out)
+    let d = t.diagnostics.take() else panic("no diagnostics")
+    assert(d.events.len() == 3usize, "{d.events.len()} events")
+
+    let failed = d.events[0].copy()
+    assert(failed.loss == Loss.Failed and failed.step == "s763_764" and failed.name == "health")
+    assert(failed.protocol == 764 and failed.id == 2 and failed.count == 4)
+    assert(failed.first == "not enough bytes: 4 wanted, 2 left", failed.first)
+
+    let dropped = d.events[1].copy()
+    assert(dropped.loss == Loss.Dropped and dropped.step == "s764_765" and dropped.name == "bundle")
+    assert(dropped.protocol == 765 and dropped.id == 0 and dropped.count == 2)
+
+    let consumed = d.events[2].copy()
+    assert(consumed.loss == Loss.Consumed and consumed.step == "s763_764" and consumed.name == "reset")
+    assert(consumed.protocol == 764 and consumed.id == 5 and consumed.count == 1)
+
+    // Three announcements of the failure, none of the routine losses.
+    assert(d.pending == [0usize, 0usize, 0usize])
+    assert(d.faults() == 4 and d.total(Loss.Dropped) == 2 and d.total(Loss.Consumed) == 1)
+    let particles = d.substitutions[registry_index(Registry.Particle)].copy()
+    assert(describe_substitutions(particles) == some(String("particle 1 (1 distinct): 7 as 3 x1")))
+}
+
+@test
+fn a_packet_nobody_handles_is_recorded_once_per_place() {
+    var a = Atlas.new([763, 764, 765], names, stubs)
+    var t = match Translator.new(mut a, 763, 765, Mode.Lenient) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(State.Play)
+    t.diagnose()
+    var out = Output.new()
+    for _ in 0..5 {
+        _ = t.clientbound(6, [1, 2], mut out)
+    }
+    let d = t.diagnostics.take() else panic("no diagnostics")
+    assert(d.events.len() == 1usize and d.events[0].loss == Loss.Unhandled and d.events[0].count == 5)
+    assert(d.events[0].place() == "s764_765 play clientbound particles (protocol 765, ID 0x06)", d.events[0].place())
+}
+
+@test
+fn the_host_can_name_any_packet_of_the_chain() {
+    var a = toy_atlas()
+    let t = in_play(mut a, 763, 765)
+    assert(t.nodes() == 3usize)
+    assert(t.packet_name(0usize, State.Play, Bound.Clientbound, 3) == some(String("old_title")))
+    assert(t.packet_name(2usize, State.Play, Bound.Clientbound, 6) == some(String("particles")))
+    assert(t.packet_name(2usize, State.Play, Bound.Clientbound, 60) == none)
+    assert(t.packet_name(9usize, State.Play, Bound.Clientbound, 0) == none)
+}
+
+fn probe_names(_protocol: i32, state: State, bound: Bound) -> List<String> {
+    if state == State.Login and bound == Bound.Serverbound {
+        return [String("login_start")]
+    }
+    if state == State.Play and bound == Bound.Clientbound {
+        return [String("probe")]
+    }
+    return []
+}
+
+// Writes what the connection's settings say, so a test can see what a handler sees.
+struct Probe {}
+
+impl Handler<Nothing> for Probe {
+    fn run(ctx: mut Ctx<Nothing>) ! Error {
+        ctx.w.bool(ctx.flag("debug"))
+        ctx.w.varint(i32.wrap(ctx.number("trace_lines_per_tick")))
+        ctx.w.varint(i32.wrap(ctx.names("trace_players").len()))
+    }
+}
+
+fn probe_steps(lo: i32, hi: i32) -> Step? {
+    var t = Table<Nothing>.new(lo, hi)
+    t.rewrite<Probe>(Dir.Down, State.Play, Bound.Clientbound, "probe")
+    return some(t.build(nothing))
+}
+
+@test
+fn handlers_read_the_connections_settings() {
+    var a = Atlas.new([763, 764], probe_names, probe_steps)
+    var t = in_play(mut a, 763, 764)
+    var out = Output.new()
+    _ = t.clientbound(0, [], mut out)
+    assert(body_hex(out, out.to_client[0]) == "002800", body_hex(out, out.to_client[0]))
+    t.configure(Settings.read(String("debug = true\ntrace_lines_per_tick = 7\ntrace_players = [\"Steve\"]\n")))
+    assert(t.settings().value.flag("debug"))
+    _ = t.clientbound(0, [], mut out)
+    assert(body_hex(out, out.to_client[0]) == "010701", body_hex(out, out.to_client[0]))
 }
