@@ -24,14 +24,21 @@
 ///   `show_entity` hover event, and stays.
 module types.json_text
 
-import nbt.tag.{Form, read}
+import nbt.tag.{Form, read, write}
 import std.json.{Json}
 import std.nbt.{Tag}
+import std.text.mutf8
 import wire.{Reader, Uuid, Writer}
 
 /// The longest JSON text a component may be, in UTF-16 units (`FriendlyByteBuf.writeComponent`
 /// of 1.20.2: `writeUtf(json, 262144)`).
 pub const MAX_JSON: i32 = 262144
+
+/// The longest string NBT holds, in bytes of its own encoding.
+const MAX_STORED: usize = 65535
+
+/// How many characters `start_of` keeps.
+const START: usize = 1024
 
 /// The values of a component's own `type` (`ComponentContents.Type`, 1.20.4 jar).
 const KINDS: [str; 6] = ["text", "translatable", "score", "selector", "keybind", "nbt"]
@@ -45,7 +52,48 @@ pub fn copy_as_json(r: mut Reader, w: mut Writer) ! Error {
     let t = tag else {
         fail "a text component that is the empty tag"
     }
-    w.string(json_text(t), MAX_JSON)
+    let text = json_text(t)
+    let fits = text.utf16_len() <= usize.wrap(MAX_JSON)
+    w.string(if fits { text } else { json_text(start_of(t)) }, MAX_JSON)
+}
+
+/// The first words of the component in `tag`, without its style: what a client gets of a text that
+/// is longer than the packet can hold.
+pub fn start_of(tag: Tag) -> Tag {
+    var out = String()
+    var left = START
+    add_words(tag, mut out, mut left)
+    return Tag.String(out)
+}
+
+fn add_words(tag: Tag, out: mut String, left: mut usize) {
+    if left == 0usize {
+        return
+    }
+    match tag {
+        Tag.String(text) => {
+            for ch in text.runes() {
+                if left == 0usize {
+                    return
+                }
+                out.push(ch)
+                left -= 1usize
+            }
+        },
+        Tag.List(items) => {
+            for item in items {
+                add_words(item, mut out, mut left)
+            }
+        },
+        Tag.Compound(m) => {
+            for key in ["", "text", "with", "extra"] {
+                if let part = m.find(key) {
+                    add_words(part, mut out, mut left)
+                }
+            }
+        },
+        _ => {},
+    }
 }
 
 /// `copy_as_json` for a component behind a presence boolean.
@@ -60,6 +108,17 @@ pub fn copy_optional_as_json(r: mut Reader, w: mut Writer) ! Error {
 /// The component in `tag` as compact JSON text.
 pub fn json_text(tag: Tag) -> String {
     return "{component(tag)}"
+}
+
+/// Whether `text` fits in an NBT string.
+pub fn fits_nbt(text: String) -> bool {
+    return mutf8.encoded_len(text) <= MAX_STORED
+}
+
+/// `json_text` for a component that NBT stores as a string.
+pub fn stored_json(tag: Tag) -> String {
+    let text = json_text(tag)
+    return if fits_nbt(text) { text } else { json_text(start_of(tag)) }
 }
 
 /// The component in `tag` as a JSON tree.
@@ -199,6 +258,24 @@ fn numbers_in_arguments_stay_numbers() {
     let t = compound([("translate", Tag.String(String("k"))), ("with", Tag.List([Tag.Int(3), Tag.Double(1.5)]))])
     let j = json_text(t)
     assert(j == #"{"translate":"k","with":[3,1.5]}"#, j)
+}
+
+@test
+fn a_text_too_long_for_the_packet_is_cut() ! Error {
+    // 262,145 characters in all, each part within what one NBT string holds.
+    var parts = List<Tag>()
+    for _ in 0..5 {
+        parts.push(compound([("text", Tag.String(String("a").repeat(52429usize)))]))
+    }
+    var hi = Writer.new()
+    write(mut hi, Form.Nameless, some(compound([("text", Tag.String(String("Start "))), ("extra", Tag.List(parts))])))
+    var r = Reader.new(hi.into_bytes())
+    var w = Writer.new()
+    try copy_as_json(mut r, mut w)
+    assert(w.problem() == none)
+    var back = Reader.new(w.into_bytes())
+    let got = try back.string(MAX_JSON)
+    assert(got.starts_with("\"Start aaa") and got.len() == START + 2usize, "{got.len()}")
 }
 
 @test

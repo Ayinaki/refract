@@ -17,6 +17,8 @@
 /// | `show_item` | the stack inline: `id`, `count`, `components` | `contents`: `id`, `count`, `components` |
 /// | `show_entity` | inline: `id` (the type), `uuid`, `name` | `contents`: `type`, `id` (the UUID), `name` |
 ///
+/// Nothing can be pointed at inside a tooltip, so a hover event within a hover event is left out.
+///
 /// A 1.21.4 client ignores keys it doesn't know, so without this every click and hover action
 /// of every text the server sends would be lost.
 ///
@@ -30,12 +32,14 @@
 /// containers and enchanting tables, a skull's `custom_name`, a command block's `LastOutput`, a
 /// text display's `text` (`Display.TextDisplay`), and the item components `custom_name`,
 /// `item_name`, `lore` and the pages of `written_book_content` (`DataComponents`, `ItemLore`,
-/// `WrittenBookContent`) wherever a stack is stored in NBT.
+/// `WrittenBookContent`) wherever a stack is stored in NBT. An NBT string holds 65,535 bytes: of a
+/// text whose JSON is longer, the client gets the first words (`json_text.start_of`).
 module types.text
 
 import std.json.{Json, parse}
 import std.nbt.{Tag}
 import nbt.tag.{Form, read, write}
+import types.json_text.{fits_nbt, start_of}
 import wire.{Reader, Writer, from_hex, to_hex}
 import words.component.{Words}
 
@@ -129,7 +133,7 @@ fn click(tag: Tag) -> Tag? {
 
 // A 1.21.5 hover event as 1.21.4's `{action, contents}`, or none for one 1.21.4 can't show.
 fn hover(tag: Tag) -> Tag? {
-    let Tag.Compound(m) = tag else return none
+    let Tag.Compound(m) = without_hovers(tag) else return none
     let action = text_of(m, "action") else return none
     var contents: Tag? = none
     if action == "show_text" {
@@ -166,9 +170,33 @@ fn hover(tag: Tag) -> Tag? {
     return some(Tag.Compound(out))
 }
 
+// `tag` without the hover events in it.
+fn without_hovers(tag: Tag) -> Tag {
+    return match tag {
+        Tag.List(items) => {
+            var out = List<Tag>()
+            for item in items {
+                out.push(without_hovers(item))
+            }
+            Tag.List(out)
+        },
+        Tag.Compound(m) => {
+            var out = LinkedMap<String, Tag>()
+            for (k, v) in m {
+                if k != "hover_event" {
+                    out.insert(k.copy(), without_hovers(v))
+                }
+            }
+            Tag.Compound(out)
+        },
+        other => other.copy(),
+    }
+}
+
 // A component as 1.21.4 stores it in NBT: a string holding its JSON, from 1.21.5's NBT form.
 fn stored(tag: Tag) -> Tag {
-    return Tag.String("{json(converted(tag), String())}")
+    let text = "{json(converted(tag), String())}"
+    return Tag.String(if fits_nbt(text) { text } else { "{json(start_of(tag), String())}" })
 }
 
 // `tag`, a component in 1.21.4's form, as JSON: `key` is the compound key it is under, for the
@@ -518,6 +546,52 @@ fn names_and_item_text_in_nbt_are_stored_as_json() {
     let books = compound([(String("minecraft:written_book_content"), compound([(String("pages"), Tag.List([page, st("p")]))]))])
     let books_lo = compound([(String("minecraft:written_book_content"), compound([(String("pages"), Tag.List([compound([(String("raw"), st("\"r\"")), (String("filtered"), st("\"f\""))]), st("\"p\"")]))]))])
     assert(item_components(books) == books_lo)
+}
+
+// A text whose hover event shows an item or an entity with the same kind of name, `levels` times.
+fn hovering(levels: i32) -> Tag {
+    var text = st("x")
+    for i in 0..levels {
+        let event = match i % 5 {
+            0 => compound([(String("action"), st("show_text")), (String("value"), text)]),
+            1 => compound([(String("action"), st("show_entity")), (String("id"), st("minecraft:pig")), (String("name"), text)]),
+            2 => compound([(String("action"), st("show_item")), (String("id"), st("minecraft:stone")), (String("components"), compound([(String("minecraft:lore"), Tag.List([text]))]))]),
+            3 => compound([(String("action"), st("show_item")), (String("id"), st("minecraft:stone")), (String("components"), compound([(String("minecraft:written_book_content"), compound([(String("pages"), Tag.List([text]))]))]))]),
+            _ => compound([(String("action"), st("show_item")), (String("id"), st("minecraft:stone")), (String("components"), compound([(String("minecraft:custom_name"), text)]))]),
+        }
+        text = compound([(String("text"), st("a")), (String("hover_event"), event)])
+    }
+    return text
+}
+
+@test
+fn a_text_in_a_tooltip_has_no_hover_event_of_its_own() {
+    let name = compound([(String("text"), st("n")), (String("bold"), Tag.Byte(1)), (String("hover_event"), compound([(String("action"), st("show_text")), (String("value"), st("t"))]))])
+    let hi = compound([(String("hover_event"), compound([(String("action"), st("show_text")), (String("value"), name)]))])
+    let lo = compound([(String("hoverEvent"), compound([(String("action"), st("show_text")), (String("contents"), compound([(String("text"), st("n")), (String("bold"), Tag.Byte(1))]))]))])
+    assert(converted(hi) == lo)
+}
+
+@test
+fn a_text_stays_short_wherever_it_is() {
+    let text = hovering(20)
+    let side = compound([(String("messages"), Tag.List([text.copy(), text.copy(), text.copy(), text.copy()]))])
+    let written = compound([(String("pages"), Tag.List([text.copy(), compound([(String("raw"), text.copy())])]))])
+    let stack = compound([(String("id"), st("minecraft:stone")), (String("components"), compound([(String("minecraft:custom_name"), text.copy()), (String("minecraft:lore"), Tag.List([text.copy(), text.copy()])), (String("minecraft:written_book_content"), written)]))])
+    let places = [text.copy(), compound([(String("CustomName"), text)]), compound([(String("front_text"), side)]), compound([(String("Items"), Tag.List([stack]))])]
+    for place in places {
+        var words = Words.new(769)
+        let got = nbt_down(place, mut words).to_snbt()
+        assert(got.len() < 2048usize, "{got.len()}: {got}")
+    }
+}
+
+@test
+fn a_name_too_long_for_nbt_is_cut() {
+    // The quotes take two characters each in JSON.
+    let long = compound([(String("text"), Tag.String(String("\"").repeat(40000usize)))])
+    let Tag.String(got) = stored(long) else panic("not a string")
+    assert(got.starts_with("\"\\\"") and got.len() == 2050usize, "{got.len()}")
 }
 
 @test

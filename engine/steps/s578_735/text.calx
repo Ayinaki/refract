@@ -12,6 +12,9 @@
 ///   value's string (`ItemStack.of` of the parsed tag; `type`, `id` and `name` as JSON text,
 ///   `ClientboundEntityTooltip` of 1.15.2's `HoverEvent` use).
 ///
+/// Nothing can be pointed at inside a tooltip, so a hover event within one is left out. A text that
+/// would come out longer than a component may be loses all of them.
+///
 /// `font`, which 1.16 added, 1.15.2 skips as it skips any key it doesn't know, so it stays.
 module steps.s578_735.text
 
@@ -49,7 +52,34 @@ pub fn down(text: String) -> String {
         ok(t) => t,
         err(_) => return text.copy(),
     }
-    return "{component(tree)}"
+    let made = "{component(tree)}"
+    if made.utf16_len() > usize.wrap(MAX_COMPONENT) {
+        return "{component(without_hovers(tree))}"
+    }
+    return made
+}
+
+// `tree` without the hover events in it.
+fn without_hovers(tree: Json) -> Json {
+    match tree {
+        Json.Array(items) => {
+            var out = List<Json>()
+            for item in items {
+                out.push(without_hovers(item))
+            }
+            return Json.Array(out)
+        },
+        Json.Object(m) => {
+            var out = LinkedMap<String, Json>()
+            for (k, v) in m {
+                if k != "hoverEvent" {
+                    out.insert(k.copy(), without_hovers(v))
+                }
+            }
+            return Json.Object(out)
+        },
+        _ => return tree.copy(),
+    }
 }
 
 /// Copies a component.
@@ -122,10 +152,11 @@ fn hover(v: Json) -> Json {
         if k == "value" {
             has_value = true
         }
-        out.insert(k.copy(), if k == "value" { component(x) } else { x.copy() })
+        out.insert(k.copy(), if k == "value" { component(without_hovers(x)) } else { x.copy() })
     }
     if not has_value {
-        if let contents = v.get(String("contents")) {
+        if let full = v.get(String("contents")) {
+            let contents = without_hovers(full)
             if action == "show_text" {
                 out.insert(String("value"), component(contents))
             } else if action == "show_item" {
@@ -180,6 +211,28 @@ fn hex_colours_become_the_nearest_named_one() {
     assert(down(String("\{\"text\":\"a\",\"color\":\"#FF5556\"\}")) == "\{\"text\":\"a\",\"color\":\"red\"\}")
     // Named colours, and a colour in an `extra`, too.
     assert(down(String("\{\"text\":\"\",\"extra\":[\{\"text\":\"b\",\"color\":\"#0000AB\"\},\"c\"],\"color\":\"gold\"\}")) == "\{\"text\":\"\",\"extra\":[\{\"text\":\"b\",\"color\":\"dark_blue\"\},\"c\"],\"color\":\"gold\"\}")
+}
+
+@test
+fn a_text_stays_short_whatever_its_hover_event_shows() {
+    var tree = Json.Str(String("x"))
+    for _ in 0..20 {
+        var contents = LinkedMap<String, Json>()
+        contents.insert(String("type"), Json.Str(String("minecraft:pig")))
+        contents.insert(String("name"), tree)
+        var event = LinkedMap<String, Json>()
+        event.insert(String("action"), Json.Str(String("show_entity")))
+        event.insert(String("contents"), Json.Object(contents))
+        var m = LinkedMap<String, Json>()
+        m.insert(String("text"), Json.Str(String("a")))
+        m.insert(String("hoverEvent"), Json.Object(event))
+        tree = Json.Object(m)
+    }
+    let got = down("{tree}")
+    assert(got == "\{\"text\":\"a\",\"hoverEvent\":\{\"action\":\"show_entity\",\"value\":\"\{type:\\\"minecraft:pig\\\",name:\\\"\{\\\\\\\"text\\\\\\\":\\\\\\\"a\\\\\\\"\}\\\"\}\"\}\}", got)
+    // Too long with its hover event: the text alone.
+    let long = down("\{\"text\":\"b\",\"hoverEvent\":\{\"action\":\"show_entity\",\"contents\":\{\"name\":\"{String("\\\"").repeat(100000usize)}\"\}\}\}")
+    assert(long == "\{\"text\":\"b\"\}", "{long.len()}")
 }
 
 @test

@@ -8,7 +8,7 @@ import nbt.tag.{Form, write}
 import pipeline.{Mode, Output, Routed, Translator}
 import refract.{atlas}
 import state.{Bound, State}
-import std.nbt.{parse_snbt}
+import std.nbt.{Tag, parse_snbt}
 import wire.{Writer}
 
 const SERVER: i32 = 779
@@ -48,6 +48,18 @@ fn around(before: List<u8>, text: str, after: List<u8>) -> List<u8> {
         w.u8(b)
     }
     return w.into_bytes()
+}
+
+fn compound(pairs: List<(str, Tag)>) -> Tag {
+    var m = LinkedMap<String, Tag>()
+    for (k, v) in pairs {
+        m.insert(String(k), v.copy())
+    }
+    return Tag.Compound(m)
+}
+
+fn st(text: str) -> Tag {
+    return Tag.String(String(text))
 }
 
 // Everything the client gets for one packet, as one string of the bytes that are text.
@@ -100,4 +112,53 @@ fn a_text_nobody_can_translate_is_written_out_and_noted() {
     assert(foreign.contains("Hi ") and foreign.contains("Ann") and not foreign.contains("my.pack"), foreign)
     let d = t.diagnostics.take() else panic("no diagnostics")
     assert(d.keys == [String("my.pack.greeting")], d.keys.join(" "))
+}
+
+@test
+fn every_text_reaches_the_client_within_its_limits() {
+    // Twenty levels of a text that shows the one inside it twice, and of a name in a tooltip.
+    var twice = st("x")
+    var tooltip = st("x")
+    for _ in 0..20 {
+        twice = compound([("translate", st("a.b")), ("fallback", st("%1$s%1$s")), ("with", Tag.List([twice]))])
+        let event = compound([("action", st("show_item")), ("id", st("minecraft:stone")), ("components", compound([("minecraft:custom_name", tooltip)]))])
+        tooltip = compound([("text", st("a")), ("hover_event", event)])
+    }
+    let texts = [twice, tooltip]
+    for client in [47, 340, 404, 578, 758, 763, 764, 767, 769] {
+        for text in texts {
+            var t = playing(client)
+            var chat = Writer.new()
+            write(mut chat, Form.Nameless, some(text.copy()))
+            chat.bool(false)
+            // One stone: `custom_name`, two lines of `lore` and a `written_book_content` of one page.
+            var slot = Writer.new()
+            for v in [0, 0, 0, 36, 1, 1, 3, 0, 6] {
+                slot.u8(u8.wrap(v))
+            }
+            write(mut slot, Form.Nameless, some(text.copy()))
+            slot.varint(11)
+            slot.varint(2)
+            write(mut slot, Form.Nameless, some(text.copy()))
+            write(mut slot, Form.Nameless, some(text.copy()))
+            slot.varint(58)
+            slot.string(String("Title"), 32)
+            slot.bool(false)
+            slot.string(String("Ann"), 32767)
+            slot.varint(0)
+            slot.varint(1)
+            write(mut slot, Form.Nameless, some(text.copy()))
+            slot.bool(false)
+            slot.bool(true)
+            var sign = Writer.new()
+            sign.i64(0i64)
+            sign.varint(7)
+            let side = compound([("messages", Tag.List([text.copy(), text.copy(), text.copy(), text.copy()]))])
+            write(mut sign, Form.Nameless, some(compound([("front_text", side.copy()), ("back_text", side)])))
+            for (name, body) in [("system_chat", chat.into_bytes()), ("set_slot", slot.into_bytes()), ("tile_entity_data", sign.into_bytes())] {
+                let got = shown(mut t, name, body)
+                assert(got.len() < 131072usize, "{client} {name}: {got.len()}")
+            }
+        }
+    }
 }

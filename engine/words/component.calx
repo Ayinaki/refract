@@ -12,6 +12,9 @@
 /// `fallback` a client before 1.19.4 can't read, that is written out, since the key alone would
 /// most likely show as it is.
 ///
+/// A text written out has a limit on its length: `REPEATS` and `MAX_NESTING`. What is past it is
+/// left out, and the rest is shown.
+///
 /// The components are in the network's NBT form of 1.21.5 and later: `s769_770` and `s777_778`
 /// call this before they or any older step change the form.
 module words.component
@@ -23,26 +26,39 @@ import words.lookup.{Known, all_keys, find}
 /// The first protocol (1.19.4) whose `translate` contents have a `fallback`.
 const FALLBACK_FROM: i32 = 762
 
-/// How texts are written for one connection's client.
+/// How much a packet may grow by arguments that a text uses more than once, in `measured` units.
+/// Low enough for a grown name to fit in NBT, whose longest string is 65,535 bytes.
+const REPEATS: i64 = 16384
+
+/// How many lists and compounds an argument or a child may have inside each other to be written
+/// into another text.
+const MAX_NESTING: i32 = 64
+
+/// How many keys one packet notes as missing.
+const MAX_NOTED: usize = 64
+
+/// How texts are written for one connection's client. Every packet has one of its own.
 pub struct Words {
     /// The protocol the client at the end of the chain speaks, which may be far older than the
     /// step that adapts its texts.
     pub client: i32
     /// The keys that ended up as something nobody wrote, each once: a key without a text of ours,
-    /// or one that isn't the game's.
+    /// or one that isn't the game's. `MAX_NOTED` at most.
     pub missing: List<String>
+    // What is left of `REPEATS`.
+    left: i64
 }
 
 impl Words {
     pub fn new(client: i32) -> Words {
-        return Words { client: client, missing: [] }
+        return Words { client: client, missing: [], left: REPEATS }
     }
 
     /// `tag` for this client. Anything that holds components may be given (a list, an item's
     /// components, a registry entry): every compound with a `translate` text in it is taken for
     /// one, which nothing else in the data a client gets has.
     pub fn adapt(mut self, tag: Tag) -> Tag {
-        return adapted(tag, self.client, mut self.missing)
+        return adapted(tag, mut self)
     }
 
     /// The component `tag` for this client, where only its own key is new: a step made it from
@@ -50,40 +66,46 @@ impl Words {
     /// isn't one the newest version has.
     pub fn adapt_outer(mut self, tag: Tag) -> Tag {
         return match tag {
-            Tag.Compound(m) => Tag.Compound(rewritten(m, m.copy(), self.client, mut self.missing)),
+            Tag.Compound(m) => Tag.Compound(rewritten(m, m.copy(), mut self)),
             other => other.copy(),
+        }
+    }
+
+    fn note(mut self, key: String) {
+        if self.missing.len() < MAX_NOTED and not self.missing.contains(key) {
+            self.missing.push(key.copy())
         }
     }
 }
 
-fn adapted(tag: Tag, client: i32, missing: mut List<String>) -> Tag {
+fn adapted(tag: Tag, words: mut Words) -> Tag {
     return match tag {
         Tag.List(items) => {
             var out = List<Tag>()
             for item in items {
-                out.push(adapted(item, client, mut missing))
+                out.push(adapted(item, mut words))
             }
             Tag.List(out)
         },
-        Tag.Compound(m) => Tag.Compound(component(m, client, mut missing)),
+        Tag.Compound(m) => Tag.Compound(component(m, mut words)),
         other => other.copy(),
     }
 }
 
-fn component(m: LinkedMap<String, Tag>, client: i32, missing: mut List<String>) -> LinkedMap<String, Tag> {
+fn component(m: LinkedMap<String, Tag>, words: mut Words) -> LinkedMap<String, Tag> {
     var out = LinkedMap<String, Tag>()
     for (k, v) in m {
-        out.insert(k.copy(), adapted(v, client, mut missing))
+        out.insert(k.copy(), adapted(v, mut words))
     }
-    return rewritten(m, out, client, mut missing)
+    return rewritten(m, out, mut words)
 }
 
 // The component `m` itself, whose parts are already as the client gets them in `parts`.
-fn rewritten(m: LinkedMap<String, Tag>, parts: own LinkedMap<String, Tag>, client: i32, missing: mut List<String>) -> LinkedMap<String, Tag> {
+fn rewritten(m: LinkedMap<String, Tag>, parts: own LinkedMap<String, Tag>, words: mut Words) -> LinkedMap<String, Tag> {
     var out = parts
     let key = text_at(m, "translate") else return out
     let own_fallback = text_at(m, "fallback")
-    match find(key, client) {
+    match find(key, words.client) {
         Known.Same => {},
         Known.As { key: old, order } => {
             out.insert(String("translate"), Tag.String(old))
@@ -95,32 +117,26 @@ fn rewritten(m: LinkedMap<String, Tag>, parts: own LinkedMap<String, Tag>, clien
             let args = arguments(out)
             let ours = english(key, args.len())
             if own_fallback == none and not ours.written {
-                note(key, mut missing)
+                words.note(key)
             }
             let text = own_fallback ?? ours.text
-            if client >= FALLBACK_FROM {
+            if words.client >= FALLBACK_FROM {
                 out.insert(String("fallback"), Tag.String(text))
             } else {
-                return written_out(out, text, args)
+                return written_out(out, text, args, mut words)
             }
         },
         Known.Foreign => {
-            note(key, mut missing)
+            words.note(key)
             if let text = own_fallback {
-                if client < FALLBACK_FROM {
+                if words.client < FALLBACK_FROM {
                     let args = arguments(out)
-                    return written_out(out, text, args)
+                    return written_out(out, text, args, mut words)
                 }
             }
         },
     }
     return out
-}
-
-fn note(key: String, missing: mut List<String>) {
-    if not missing.contains(key) {
-        missing.push(key.copy())
-    }
 }
 
 fn text_at(m: LinkedMap<String, Tag>, key: str) -> String? {
@@ -191,15 +207,49 @@ fn as_component(arg: Tag) -> Tag {
     }
 }
 
+// The size of `tag` (its keys and strings in bytes, and 8 for every tag), and how many lists and
+// compounds it has inside each other.
+fn measured(tag: Tag) -> (i64, i32) {
+    var size = 8i64
+    var nesting = 0
+    match tag {
+        Tag.String(text) => size += i64.wrap(text.len()),
+        Tag.ByteArray(vs) => size += i64.wrap(vs.len()),
+        Tag.IntArray(vs) => size += i64.wrap(vs.len() * 4usize),
+        Tag.LongArray(vs) => size += i64.wrap(vs.len() * 8usize),
+        Tag.List(items) => {
+            for item in items {
+                let (more, inside) = measured(item)
+                size += more
+                nesting = nesting.max(inside)
+            }
+            nesting += 1
+        },
+        Tag.Compound(m) => {
+            for (k, v) in m {
+                let (more, inside) = measured(v)
+                size += more + i64.wrap(k.len())
+                nesting = nesting.max(inside)
+            }
+            nesting += 1
+        },
+        _ => {},
+    }
+    return (size, nesting)
+}
+
 // The component `m` with `text` in place of its translation: its own style, events and children
 // stay, and each argument stands where the text has it, with its own style.
-fn written_out(m: LinkedMap<String, Tag>, text: String, args: List<Tag>) -> LinkedMap<String, Tag> {
-    let (first, rest) = pieces(text, args)
+fn written_out(m: LinkedMap<String, Tag>, text: String, args: List<Tag>, words: mut Words) -> LinkedMap<String, Tag> {
+    let (first, rest) = pieces(text, args, mut words)
     var parts = rest
     if let v = m.find("extra") {
         if let Tag.List(children) = v {
             for child in children {
-                parts.push(as_component(child))
+                let part = as_component(child)
+                if measured(part).1 <= MAX_NESTING {
+                    parts.push(part)
+                }
             }
         }
     }
@@ -219,17 +269,22 @@ fn written_out(m: LinkedMap<String, Tag>, text: String, args: List<Tag>) -> Link
 
 // `text` cut at its placeholders: what comes before the first, and the rest with the arguments
 // between. An argument the server didn't send is left out, and a percent sign that starts no
-// placeholder stands for itself.
-fn pieces(text: String, args: List<Tag>) -> (String, List<Tag>) {
+// placeholder stands for itself. The text ends where an argument it has used before no longer fits
+// in what `words` has left.
+fn pieces(text: String, args: List<Tag>, words: mut Words) -> (String, List<Tag>) {
     var first: String? = none
     let bytes = text.to_bytes()
     var out = List<Tag>()
-    var words = List<u8>()
+    var plain = List<u8>()
+    var used = List<bool>()
+    for _ in args {
+        used.push(false)
+    }
     var next = 0usize
     var i = 0usize
     while i < bytes.len() {
         if bytes[i] != 37 {
-            words.push(bytes[i])
+            plain.push(bytes[i])
             i += 1usize
             continue
         }
@@ -237,7 +292,7 @@ fn pieces(text: String, args: List<Tag>) -> (String, List<Tag>) {
         i = after
         let at = match which {
             Slot.Percent => {
-                words.push(37)
+                plain.push(37)
                 continue
             },
             Slot.Next => {
@@ -246,18 +301,30 @@ fn pieces(text: String, args: List<Tag>) -> (String, List<Tag>) {
             },
             Slot.Argument(n) => n,
         }
-        let before = String.from_utf8(words) ?? String()
-        words = List<u8>()
+        let before = String.from_utf8(plain) ?? String()
+        plain = List<u8>()
         if first == none {
             first = some(before)
         } else if before.len() > 0usize {
             out.push(literal(before))
         }
         if at <= args.len() {
-            out.push(as_component(args[at - 1usize]))
+            let part = as_component(args[at - 1usize])
+            let (size, nesting) = measured(part)
+            if nesting > MAX_NESTING {
+                continue
+            }
+            if used[at - 1usize] {
+                if size > words.left {
+                    break
+                }
+                words.left -= size
+            }
+            used[at - 1usize] = true
+            out.push(part)
         }
     }
-    let last = String.from_utf8(words) ?? String()
+    let last = String.from_utf8(plain) ?? String()
     if let lead = first {
         if last.len() > 0usize {
             out.push(literal(last))
@@ -375,6 +442,52 @@ fn arguments_of_every_kind_are_written_out() {
     // An argument that opens the text, and one the server forgot.
     let sent = shown(#"{translate:"a.b.c",fallback:"%2$s%1$s %s%",with:["x"]}"#, 47)
     assert(sent == parse(#"{text:"",extra:[{text:"x"},{text:" "},{text:"x"},{text:"%"}]}"#).to_snbt(), sent)
+}
+
+@test
+fn a_text_has_a_limit_on_its_length() {
+    // Each level shows the one inside it twice.
+    var tag = Tag.String(String("x"))
+    for _ in 0..20 {
+        var level = parse(#"{translate:"a.b",fallback:"<%1$s|%1$s>"}"#)
+        _ = level.insert(String("with"), Tag.List([tag]))
+        tag = level
+    }
+    var words = Words.new(47)
+    let got = words.adapt(tag).to_snbt()
+    assert(got.len() > 1000usize and got.len() < 65535usize, "{got.len()}")
+    // The limit is the packet's, whatever the number of texts in it.
+    let more = words.adapt(Tag.List([tag.copy(), tag.copy(), tag])).to_snbt()
+    assert(more.len() < 65535usize, "{more.len()}")
+}
+
+@test
+fn a_text_nested_too_deeply_is_left_out() {
+    var tag = Tag.String(String("deep"))
+    for _ in 0..400 {
+        tag = Tag.List([tag])
+    }
+    var m = LinkedMap<String, Tag>()
+    m.insert(String("translate"), Tag.String(String("a.b")))
+    m.insert(String("fallback"), Tag.String(String("Hi %s and %s")))
+    m.insert(String("with"), Tag.List([tag.copy(), literal(String("Ann"))]))
+    m.insert(String("extra"), Tag.List([tag, literal(String("!"))]))
+    var words = Words.new(47)
+    let got = words.adapt(Tag.Compound(m)).to_snbt()
+    assert(got == parse(#"{text:"Hi ",extra:[{text:" and "},{text:"Ann"},{text:"!"}]}"#).to_snbt(), got)
+}
+
+@test
+fn a_packet_notes_a_limited_number_of_keys() {
+    var texts = List<Tag>()
+    for i in 0..1000 {
+        var m = LinkedMap<String, Tag>()
+        m.insert(String("translate"), Tag.String("a.b.{i}"))
+        texts.push(Tag.Compound(m))
+    }
+    var words = Words.new(47)
+    _ = words.adapt(Tag.List(texts))
+    assert(words.missing.len() == MAX_NOTED, "{words.missing.len()}")
 }
 
 @test

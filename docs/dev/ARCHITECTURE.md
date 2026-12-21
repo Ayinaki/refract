@@ -303,6 +303,8 @@ reads it**, in the newest step that opens every text anyway (`s769_770`, for its
   their language, or English: as `fallback` from 1.19.4, written out with its arguments before.
 - A step that makes a text itself, such as the chat frames of `s758_759`, runs it through
   `Words.adapt_outer`. Its parts have been adapted already.
+- A text written out has a limit on its length, counted for the whole packet (`REPEATS` and `MAX_NESTING`
+  there). What is past it is left out, and the packet is sent with the rest.
 - A key the newest version doesn't have belongs to a resource pack, a data pack or a plugin, and is left alone.
   Whether the client has a pack that defines it can't be seen from here. Debug mode
   [lists such keys](DEBUG.md#untranslated-texts).
