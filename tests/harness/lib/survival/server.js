@@ -114,6 +114,18 @@ export class ServerView {
     throw new Error(`cannot read the block at ${pos.x} ${pos.y} ${pos.z}: ${answer.join(' / ')}`)
   }
 
+  /** A block entity's data at `path`, or null where there is none. */
+  async blockData (pos, path = '') {
+    const answer = await this.askLoaded(`data get block ${pos.x} ${pos.y} ${pos.z} ${path}`.trim())
+    const hit = answer.map(l => /has the following block data: (.*)$/.exec(l)).find(Boolean)
+    return hit ? parseSnbt(hit[1]) : null
+  }
+
+  /** What a container block holds, by slot. */
+  async items (pos) {
+    return new Map((await this.blockData(pos, 'Items') ?? []).map(tag => [tag.Slot, serverStack(tag)]))
+  }
+
   /** The first of `candidates` the server has at `pos`, or null: no command names a block. */
   async block (pos, candidates) {
     for (const name of candidates) if (await this.hasBlock(pos, name)) return name

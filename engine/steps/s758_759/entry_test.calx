@@ -688,6 +688,12 @@ fn beacon_effects_become_optional() {
     want.raw(from_hex("010100"))
     let got = up(mut t, "set_beacon_effect", w)
     assert(got == [sb("set_beacon_effect", want)], "{got}")
+    // Up to 1.16.1 a client says 0 for no second effect.
+    var old = Writer.new()
+    old.varint(1)
+    old.varint(0)
+    let same = up(mut t, "set_beacon_effect", old)
+    assert(same == got, "{same}")
 }
 
 @test

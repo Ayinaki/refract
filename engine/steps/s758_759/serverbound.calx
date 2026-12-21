@@ -38,16 +38,19 @@ impl Handler<Store> for Sequenced {
     }
 }
 
-/// `set_beacon_effect` (vanilla `set_beacon`): 1.18.2 sends each effect as its ID, -1 for none
-/// (`MobEffect.getId` of a null effect); 1.19 as an optional ID (`writeOptional`).
+/// `set_beacon_effect` (vanilla `set_beacon`): 1.18.2 sends each effect as its ID, 1.19 as an
+/// optional ID (`writeOptional`). No effect is `MobEffect.getId` of null: -1 from 1.16.2 on. Up to
+/// 1.16.1 the registry finds null in its first free place and gives that place's number, 0
+/// (`CrudeIncrementalIntIdentityHashBiMap.getId`, 1.14.4 jar), and 1.8 keeps plain numbers with 0
+/// for none. No effect has the ID 0 before 1.20.2.
 pub struct SetBeaconEffect {}
 
 impl Handler<Store> for SetBeaconEffect {
     fn run(ctx: mut Ctx<Store>) ! Error {
         for _ in 0..2 {
             let id = try ctx.r.varint()
-            ctx.w.present(id >= 0)
-            if id >= 0 {
+            ctx.w.present(id > 0)
+            if id > 0 {
                 ctx.w.varint(try ctx.store.up.effect(id))
             }
         }

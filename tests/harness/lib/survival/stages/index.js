@@ -18,5 +18,19 @@ import fastClicks from './fast-clicks.js'
 import sneak from './sneak.js'
 import effects from './effects.js'
 import guesses from './guesses.js'
+import storage from './storage.js'
+import crafting from './crafting.js'
+import furnaces from './furnaces.js'
+import brewing from './brewing.js'
+import anvil from './anvil.js'
+import enchanting from './enchanting.js'
+import beacon from './beacon.js'
+import trading from './trading.js'
+import riding from './riding.js'
+import lectern from './lectern.js'
+import workshop from './workshop.js'
+import closing from './closing.js'
+import pockets from './pockets.js'
 
-export const STAGES = [dig, refused, pickup, drop, names, place, fire, teleport, text, substitute, window, guesses, fastClicks, use, sneak, effects, fight, swing]
+export const STAGES = [dig, refused, pickup, drop, names, place, fire, teleport, text, substitute, window, guesses, fastClicks, use, sneak, effects, fight, swing,
+  storage, crafting, furnaces, brewing, anvil, enchanting, beacon, trading, riding, lectern, workshop, closing, pockets]
