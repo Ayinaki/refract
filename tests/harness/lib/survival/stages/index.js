@@ -25,5 +25,6 @@ import worlds from './worlds.js'
 import guesses from './guesses.js'
 import scoreboard from './scoreboard.js'
 import protectedArea from './protected.js'
+import stonecutter from './stonecutter.js'
 
-export const STAGES = [dig, refused, pickup, drop, names, place, fire, teleport, text, kick, substitute, window, guesses, fastClicks, use, sneak, effects, vitals, worlds, fight, swing, mobNames, mobLooks, scoreboard, protectedArea]
+export const STAGES = [dig, refused, pickup, drop, names, place, fire, teleport, text, kick, substitute, window, guesses, fastClicks, use, sneak, effects, vitals, worlds, fight, swing, mobNames, mobLooks, scoreboard, protectedArea, stonecutter]

@@ -1,0 +1,84 @@
+/// The stonecutter's recipes as 1.21.2 and later send them (`update_recipes`): what each takes, then
+/// what it makes. The server and the client each pick the recipes that take the item in the window and
+/// count rows among them (`SelectableRecipe$SingleInputSet.selectByInput`, 1.21.3 jar), and the client
+/// tells the server only the row.
+///
+/// An item the client lacks is a stand-in there. If its recipes came along, they would be among the
+/// stand-in's own, and every row after them would be another recipe to the server: 26.2's polished
+/// sulfur would be among 1.21.4's smooth sandstone. So a step leaves them out where the stand-in has
+/// recipes itself. A stand-in without any keeps them, and its rows are right. What is left is the item
+/// the client lacks whose stand-in has its own: its rows make what the server has at that place, which
+/// the client then sees in the result slot.
+module types.cutting
+
+import types.substitute.{stand_in}
+import wire.{Reader, Writer, from_hex, to_hex}
+
+/// The stonecutter's recipes on their way through the step below `hi`.
+pub struct Cuts {
+    hi: i32
+    cuts: List<Cut>
+    /// The older side's items that have recipes of their own.
+    own_inputs: List<i32>
+}
+
+struct Cut {
+    /// What the older side has for each item the recipe takes, and whether all are stand-ins.
+    shown: List<i32>
+    borrowed: bool
+    written: List<u8>
+}
+
+impl Cuts {
+    pub fn new(hi: i32) -> Cuts {
+        return Cuts { hi: hi, cuts: [], own_inputs: [] }
+    }
+
+    /// The items a recipe takes (`item_set`) in `hi`'s IDs and in the older side's, and the whole
+    /// recipe as the step wrote it.
+    pub fn add(mut self, takes: List<i32>, shown: own List<i32>, written: own Writer) {
+        var borrowed = takes.len() > 0usize
+        for (i, item) in takes.enumerate() {
+            if stand_in(self.hi, item) != none { continue }
+            borrowed = false
+            if not self.own_inputs.contains(shown[i]) { self.own_inputs.push(shown[i]) }
+        }
+        self.cuts.push(Cut { shown: shown, borrowed: borrowed, written: written.into_bytes() })
+    }
+
+    /// Writes the recipes the client can count right, how many first.
+    pub fn write(self, w: mut Writer) {
+        var kept = List<usize>()
+        for (i, cut) in self.cuts.enumerate() {
+            if not cut.borrowed or cut.shown.position(|item| self.own_inputs.contains(item)) == none { kept.push(i) }
+        }
+        w.varint(i32.wrap(kept.len()))
+        for i in kept { w.raw(self.cuts[i].written) }
+    }
+}
+
+/// The items of an ID set: how many plus one, then each. None for a set that is a tag, 0 and its name.
+pub fn item_set(r: mut Reader) -> List<i32> ! Error {
+    var items = List<i32>()
+    let n = try r.varint()
+    if n < 0 or (n > 0 and usize.wrap(n - 1) > r.left()) { fail "a set of {n - 1} items" }
+    for _ in 1..n { items.push(try r.varint()) }
+    return items
+}
+
+@test
+fn a_stand_in_with_recipes_of_its_own_keeps_only_those() ! Error {
+    // Below 26.2: stone (1), which 26.1 has, sulfur bricks (35) as if shown as stone, and sulfur (26)
+    // shown as an item that takes no part.
+    var cuts = Cuts.new(776)
+    for (takes, shown, made) in [(1, 1, 0xAA), (35, 1, 0xBB), (26, 2, 0xCC), (1, 1, 0xDD)] {
+        var cut = Writer.new()
+        cut.u8(u8.wrap(made))
+        cuts.add([takes], [shown], cut)
+    }
+    var w = Writer.new()
+    cuts.write(mut w)
+    assert(to_hex(w.into_bytes()) == "03aaccdd")
+    var set = Reader.new(from_hex("03010a00"))
+    assert((try item_set(mut set)) == [1, 10] and (try item_set(mut set)) == [])
+}

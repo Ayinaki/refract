@@ -4,7 +4,7 @@ module steps.s767_768.serverbound
 
 import step.{Ctx, Handler}
 import steps.s767_768.store.{Store}
-import wire.{Writer}
+import wire.{Reader, Writer}
 
 const MAX_LIST: usize = 65536
 
@@ -105,7 +105,8 @@ pub struct ContainerClick {}
 
 impl Handler<Store> for ContainerClick {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.w.varint(i32(try ctx.r.u8()))
+        let window = i32(try ctx.r.u8())
+        ctx.w.varint(window)
         ctx.w.varint(try ctx.r.varint())
         // Slot, button.
         try ctx.r.copy_to(mut ctx.w, 3usize)
@@ -113,10 +114,51 @@ impl Handler<Store> for ContainerClick {
         let n = try ctx.r.count(MAX_LIST)
         ctx.w.varint(i32.wrap(n))
         for _ in 0usize..n {
-            try ctx.r.copy_to(mut ctx.w, 2usize)
-            try ctx.store.up.slot(mut ctx.r, mut ctx.w)
+            let slot = try ctx.r.i16()
+            ctx.w.i16(slot)
+            if slot != 0 or window != ctx.store.cutter.window {
+                try ctx.store.up.slot(mut ctx.r, mut ctx.w)
+                continue
+            }
+            // The server says nothing of a stack in the stonecutter that the client foresaw.
+            var stack = Writer.new()
+            try ctx.store.up.slot(mut ctx.r, mut stack)
+            ctx.w.append(stack)
+            var item = Reader.new(stack.into_bytes())
+            ctx.store.cutter.put(if (try item.varint()) > 0 { try item.varint() } else { -1 })
         }
         try ctx.store.up.slot(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `enchant_item` (vanilla `container_button_click`): the row pressed in a stonecutter, as the server
+/// counts them. For a row the server doesn't have, the client's own choice and result are taken back.
+pub struct ContainerButtonClick {}
+
+impl Handler<Store> for ContainerButtonClick {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = try ctx.r.varint()
+        if window != ctx.store.cutter.window {
+            ctx.pass()
+            return
+        }
+        var out = Writer.new()
+        if let row = ctx.store.cutter.up(try ctx.r.varint()) {
+            out.varint(window)
+            out.varint(row)
+            ctx.to_server("enchant_item", out)
+            return
+        }
+        out.u8(u8.wrap(window))
+        out.i16(0)
+        out.i16(-1)
+        ctx.to_client("craft_progress_bar", out)
+        var slot = Writer.new()
+        slot.u8(u8.wrap(window))
+        slot.varint(ctx.store.cutter.state)
+        slot.i16(1)
+        slot.varint(0)
+        ctx.to_client("set_slot", slot)
     }
 }
 

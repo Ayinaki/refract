@@ -68,6 +68,9 @@ export class StageContext {
   /** The client's stack in a window slot, readable. */
   shown (slot) { return clientStack(this.protocol, this.client.slots()[slot]) }
 
+  /** Any wire stack, readable: "12 stone", or "nothing". */
+  shownRaw (raw) { return describe(clientStack(this.protocol, raw)) }
+
   /** Problems between a server stack and a client wire stack, recorded under `what`. */
   check (what, server, raw) {
     for (const p of stackProblems(this.protocol, server, raw)) this.problem(`${what}: ${p}`)

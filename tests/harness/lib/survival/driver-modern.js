@@ -10,13 +10,14 @@ import { loadVersion } from '../versions.js'
 import { predictClick } from './clicks.js'
 import { inventoryIndexToWindow } from './driver-mineflayer.js'
 import { isEmpty } from './items.js'
+import { OwnScreen, Screens, dragClicks, predictDrag, predictIn } from './menu.js'
 import { BlockPredictions } from './predictions.js'
 import { shownText } from './text.js'
 
 const AIR = new Set(['air', 'cave_air', 'void_air'])
 const GROUND = { onGround: true, hasHorizontalCollision: false }
 const EMPTY = { itemCount: 0 }
-// The suite only clicks plain stacks, whose components need no hash.
+// Only plain stacks: the components of others are left out, so the server corrects those.
 const hashed = s => isEmpty(s) ? null : { itemId: s.itemId, itemCount: s.itemCount, components: [], removeComponents: [] }
 
 /**
@@ -47,6 +48,9 @@ export class ModernDriver {
     this.client = new ModernClient(this.version, this.report, trace, (name, data) => this.observe(name, data))
     this.inventory = Array(46).fill(EMPTY)
     this.carried = EMPTY
+    const own = { get: n => this.inventory[n], set: (n, raw) => { this.inventory[n] = raw ?? EMPTY } }
+    this.screens = new Screens(protocol, own)
+    this.mine = new OwnScreen(protocol, own, () => this.stateId)
     this.quickBar = 0
     this.serial = 0
     this.stateId = 0
@@ -72,9 +76,12 @@ export class ModernDriver {
     if (name === 'acknowledge_player_digging') this.predictions.acknowledge(p.sequenceId)
     if (before) [...this.watchers].forEach((w, i) => { const b = this.block(w.pos); if (b && b.state !== before[i]) w.fn(b) })
     for (const t of shownText(name, p)) this.texts.push(t)
-    if (/^(?:block_change|multi_block_change|acknowledge_player_digging|set_slot|set_player_inventory|window_items|set_cursor_item|collect)$/.test(name)) {
+    if (name === 'declare_recipes') this.recipes = p
+    if (/^(?:block_change|multi_block_change|acknowledge_player_digging|set_slot|set_player_inventory|window_items|set_cursor_item|collect|open_window|open_horse_window|close_window|craft_progress_bar|trade_list)$/.test(name)) {
       this.packets.push({ at: Date.now(), way: 'S>C', name, data: p })
     }
+    if (this.screens.ignores(name, p)) return
+    if (this.screens.observe(name, p) === 'closed') this.carried = EMPTY
     const mob = p?.entityId === undefined ? null : this.world.mobs.get(p.entityId)
     switch (name) {
       case 'login':
@@ -104,6 +111,7 @@ export class ModernDriver {
         if (p.reason === 'change_game_mode') this.mode = ['survival', 'creative', 'adventure', 'spectator'][p.gameMode]
         break
       case 'window_items':
+        if (p.windowId === this.screen?.id) this.carried = p.carriedItem
         if (p.windowId !== 0) break
         this.stateId = p.stateId
         this.inventory = p.items.slice(0, 46)
@@ -247,21 +255,72 @@ export class ModernDriver {
     if (!isEmpty(stack)) this.inventory[slot] = all || stack.itemCount === 1 ? EMPTY : { ...stack, itemCount: stack.itemCount - 1 }
   }
 
-  async clickAs (slot, button, mode) {
-    const next = predictClick(this.inventory, this.carried, slot, button, mode)
-    for (const [n, stack] of Object.entries(next.slots)) this.inventory[n] = stack ?? EMPTY
+  /** The open window (menu.js), or null for none but the player's own. */
+  get screen () { return this.screens.current }
+
+  /** A click in `screen`, or in the player's own window. */
+  async clickAs (slot, button, mode, screen = null, next = null) {
+    next ??= screen ? predictIn(screen, this.carried, slot, button, mode) : predictClick(this.inventory, this.carried, slot, button, mode)
+    for (const [n, stack] of Object.entries(next.slots)) {
+      if (screen) screen.write(Number(n), stack)
+      else this.inventory[n] = stack ?? EMPTY
+    }
     this.carried = next.cursor ?? EMPTY
-    this.packets.push({ at: Date.now(), way: 'C>S', name: 'window_click', data: { slot, button, mode } })
-    this.send('window_click', {
-      windowId: 0, stateId: this.stateId, slot, mouseButton: button, mode,
+    this.write('window_click', {
+      windowId: screen?.id ?? 0, stateId: screen?.stateId ?? this.stateId, slot, mouseButton: button, mode,
       changedSlots: Object.entries(next.slots).map(([n, stack]) => ({ location: Number(n), item: hashed(stack) })),
       cursorItem: hashed(this.carried)
     })
   }
 
+  drag (slots, button, screen) {
+    const next = predictDrag(screen, this.carried, slots, button)
+    const clicks = dragClicks(slots, button)
+    clicks.forEach(([slot, b], n) => this.clickAs(slot, b, 5, screen, n === clicks.length - 1 ? next : { slots: {}, cursor: this.carried }))
+  }
+
+  write (name, fields) {
+    this.packets.push({ at: Date.now(), way: 'C>S', name, data: fields })
+    this.send(name, fields)
+  }
+
+  useItem () { this.send('use_item', { hand: 'main_hand', sequence: ++this.serial, rotation: { x: this.at.yaw, y: this.at.pitch } }) }
+  swapHands () { this.action(digStatus(this.protocol).swap, { x: 0, y: 0, z: 0 }, 0) }
+
+  async use (pos, face = 1) {
+    const normal = [[0.5, 0, 0.5], [0.5, 1, 0.5], [0.5, 0.5, 0], [0.5, 0.5, 1], [0, 0.5, 0.5], [1, 0.5, 0.5]][face]
+    this.send('block_place', {
+      hand: 'main_hand', location: pos, direction: face, cursorX: normal[0], cursorY: normal[1], cursorZ: normal[2],
+      insideBlock: false, worldBorderHit: false, sequence: ++this.serial
+    })
+    this.wave()
+  }
+
+  entityAt (pos, within = 1.5) {
+    const near = [...this.world.mobs.values()].filter(m => m.kind?.name !== 'item')
+      .map(m => ({ id: m.entityId, d: Math.hypot(m.x - pos.x, m.y - pos.y, m.z - pos.z) })).filter(m => m.d < within).sort((a, b) => a.d - b.d)
+    return near[0]?.id ?? null
+  }
+
+  async useEntity (id) {
+    this.send('use_entity', { target: id, hand: 'main_hand', location: { x: 0, y: 1, z: 0 }, sneaking: false })
+    this.wave()
+  }
+
+  closeWindow () {
+    if (!this.screen) return
+    this.write('close_window', { windowId: this.screen.id })
+    this.screens.current = null
+    this.carried = EMPTY
+  }
+
   click (slot, button = 0) { return this.clickAs(slot, button, 0) }
   swap (slot, n) { return this.clickAs(slot, n, 2) }
-  closeInventory () { this.send('close_window', { windowId: 0 }) }
+  /** Closes the player's own window, and any other that is still open. */
+  closeInventory () {
+    this.closeWindow()
+    this.send('close_window', { windowId: 0 })
+  }
 
   items () {
     return [...this.world.mobs.values()].filter(m => m.kind?.name === 'item').map(m => ({
@@ -318,8 +377,8 @@ export class ModernDriver {
 /** The numbers of the player actions. 26.3 put one in after the first (docs/steps/notes/s776_777.md). */
 export function digStatus (protocol) {
   return protocol >= 777
-    ? { start: 0, abort: 2, stop: 3, dropAll: 4, drop: 5 }
-    : { start: 0, abort: 1, stop: 2, dropAll: 3, drop: 4 }
+    ? { start: 0, abort: 2, stop: 3, dropAll: 4, drop: 5, swap: protocol >= 778 ? 8 : 7 }
+    : { start: 0, abort: 1, stop: 2, dropAll: 3, drop: 4, swap: 6 }
 }
 
 // A synced position is a point, or in the newest version a path whose last point counts.

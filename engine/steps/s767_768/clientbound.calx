@@ -5,8 +5,10 @@ module steps.s767_768.clientbound
 
 import nbt.tag.{Form, copy}
 import step.{Ctx, Handler}
+import steps.s767_768.cutting.{MENU, recipe_name}
 import steps.s767_768.store.{ARROW, CREAKING, CREAKING_TRANSIENT, DOLPHIN, FALLING_BLOCK, GLOW_SQUID, MINECART_BLOCK, Mob, SALMON, SPECTRAL_ARROW, SQUID, Store, TRIDENT, boat_type, minecart}
 import types.chunk.{sections}
+import types.cutting.{item_set}
 import types.metadata
 import types.particle.{particle}
 import types.substitute.{note}
@@ -788,15 +790,52 @@ impl Handler<Store> for ContainerClose {
     }
 }
 
-/// `craft_progress_bar` (vanilla `container_set_data`) and `open_horse_window` (vanilla
-/// `horse_screen_open`): the container ID; the rest stays.
-pub struct ContainerThen {}
+/// `open_horse_window` (vanilla `horse_screen_open`): the container ID; the rest stays.
+pub struct HorseScreenOpen {}
 
-impl Handler<Store> for ContainerThen {
+impl Handler<Store> for HorseScreenOpen {
     fn run(ctx: mut Ctx<Store>) ! Error {
         try container(mut ctx.r, mut ctx.w)
         ctx.r.copy_rest_to(mut ctx.w)
     }
+}
+
+/// `open_window` (vanilla `open_screen`) stays as it is. The step follows the stonecutter's.
+pub struct OpenScreen {}
+
+impl Handler<Store> for OpenScreen {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = try ctx.r.varint()
+        ctx.store.cutter.open(window, (try ctx.r.varint()) == MENU)
+        ctx.pass()
+    }
+}
+
+/// `craft_progress_bar` (vanilla `container_set_data`): the container ID, and in a stonecutter the
+/// row that is chosen, its only property.
+pub struct ContainerSetData {}
+
+impl Handler<Store> for ContainerSetData {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = try container_id(mut ctx.r, mut ctx.w)
+        if window != ctx.store.cutter.window {
+            ctx.r.copy_rest_to(mut ctx.w)
+            return
+        }
+        ctx.w.i16(try ctx.r.i16())
+        ctx.w.i16(i16.wrap(ctx.store.cutter.down(i32(try ctx.r.i16())) ?? -1))
+    }
+}
+
+// Remembers the stack that comes next, in 1.21.3's form, as the one in the stonecutter.
+fn cutting(ctx: mut Ctx<Store>) ! Error {
+    let start = ctx.r.mark()
+    if (try ctx.r.varint()) > 0 {
+        ctx.store.cutter.put(try ctx.r.varint())
+    } else {
+        ctx.store.cutter.put(-1)
+    }
+    ctx.r.seek(start)
 }
 
 /// `window_items` (vanilla `container_set_content`): the container ID and the stacks. The
@@ -813,6 +852,10 @@ impl Handler<Store> for ContainerContent {
         }
         let n = try ctx.r.count(MAX_LIST)
         ctx.w.varint(i32.wrap(n))
+        if window == ctx.store.cutter.window {
+            ctx.store.cutter.state = state
+            if n > 0usize { try cutting(mut ctx) }
+        }
         for _ in 0usize..n {
             note(mut ctx)
             try ctx.store.down.slot(mut ctx.r, mut ctx.w)
@@ -834,7 +877,12 @@ impl Handler<Store> for ContainerSetSlot {
         if window == 0 {
             ctx.store.inventory_state = state
         }
-        try ctx.r.copy_to(mut ctx.w, 2usize)
+        let slot = try ctx.r.i16()
+        ctx.w.i16(slot)
+        if window == ctx.store.cutter.window {
+            ctx.store.cutter.state = state
+            if slot == 0 { try cutting(mut ctx) }
+        }
         note(mut ctx)
         try ctx.store.down.slot(mut ctx.r, mut ctx.w)
     }
@@ -974,15 +1022,69 @@ fn copy_nbt(r: mut Reader, w: mut Writer) ! Error {
     try copy(mut r, mut w, Form.Nameless, Form.Nameless)
 }
 
+/// The stonecutter's recipes in 1.21.1's `recipe_serializer` registry (registry report).
+const STONECUTTING: i32 = 19
+
+/// The slot display that is a stack, the only one a stonecutter's recipe has
+/// (`StonecutterRecipe.resultDisplay`, 1.21.3 jar).
+const ITEM_STACK: i32 = 3
+
 /// `declare_recipes` (vanilla `update_recipes`): from 1.21.2 the server sends item property sets
-/// and stonecutter recipes only, and 1.21.1 wants every recipe by name, which the 1.21.3 packets
-/// never carry. The client gets an empty list: its recipe book and stonecutter stay empty.
+/// and the stonecutter's recipes only, and 1.21.1 wants every recipe by name, which the 1.21.3
+/// packets never carry. The client gets the stonecutter's, under names of the step's own. Its recipe
+/// book stays empty.
 pub struct UpdateRecipes {}
 
 impl Handler<Store> for UpdateRecipes {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        _ = ctx.r.rest()
-        ctx.w.varint(0)
+        if not ctx.store.cutter.wanted() {
+            _ = ctx.r.rest()
+            ctx.w.varint(0)
+            return
+        }
+        for _ in 0usize..try ctx.r.count(MAX_LIST) {
+            _ = try ctx.r.string(MAX_STRING)
+            for _ in 0usize..try ctx.r.count(MAX_LIST) { _ = try ctx.r.varint() }
+        }
+        ctx.store.cutter.clear()
+        var results = List<List<u8>>()
+        for _ in 0usize..try ctx.r.count(MAX_LIST) {
+            // A tag takes nothing here: no vanilla recipe has one, and the client would need its items.
+            let start = ctx.r.mark()
+            let takes = try item_set(mut ctx.r)
+            ctx.r.seek(start)
+            if (try ctx.r.varint()) == 0 { _ = try ctx.r.string(MAX_STRING) } else { for _ in takes { _ = try ctx.r.varint() } }
+            let kind = try ctx.r.varint()
+            if kind != ITEM_STACK { fail "a stonecutter's result is slot display {kind}, not a stack" }
+            let stack = ctx.r.mark()
+            if (try ctx.r.varint()) < 1 { fail "a stonecutter's result is empty" }
+            let item = try ctx.r.varint()
+            ctx.r.seek(stack)
+            var written = Writer.new()
+            try ctx.store.down.slot(mut ctx.r, mut written)
+            results.push(written.into_bytes())
+            let shown = try ctx.store.down.ids.item(ctx.store.cutter.shown(item))
+            ctx.store.cutter.add(takes, item, ctx.store.item_names[usize.wrap(shown)])
+        }
+        var sent = List<(usize, List<i32>)>()
+        for i in 0usize..results.len() {
+            let takes = ctx.store.cutter.told(i)
+            if not takes.is_empty() { sent.push((i, takes)) }
+        }
+        ctx.w.varint(i32.wrap(sent.len()))
+        for (n, (i, takes)) in sent.enumerate() {
+            ctx.w.string(recipe_name(n), MAX_STRING)
+            ctx.w.varint(STONECUTTING)
+            // No group.
+            ctx.w.string("", MAX_STRING)
+            ctx.w.varint(i32.wrap(takes.len()))
+            for item in takes {
+                ctx.w.varint(1)
+                ctx.w.varint(try ctx.store.down.ids.item(item))
+                ctx.w.raw([0, 0])
+            }
+            ctx.w.raw(results[i])
+        }
     }
 }
 

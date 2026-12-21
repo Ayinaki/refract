@@ -1,6 +1,7 @@
 import net from 'node:net'
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import minecraftData from 'minecraft-data'
 import { parseSnbt } from '../lib/survival/snbt.js'
 import { ServerView, feedback, serverStack, windowSlots } from '../lib/survival/server.js'
 import { plainText, component, rawKeys } from '../lib/survival/text.js'
@@ -21,6 +22,8 @@ import { hit, listen } from '../lib/survival/entities.js'
 import { isSwing, moves } from '../lib/survival/stages/swing.js'
 import { nameOf, says } from '../lib/survival/stages/mob-names.js'
 import { woodOf, woods } from '../lib/survival/stages/mob-looks.js'
+import { mapOrder, stonecutterRows } from '../lib/survival/recipes.js'
+import { Screen, menuNames, menuOf } from '../lib/survival/menu.js'
 import { translationFaults } from '../lib/e2e.js'
 
 const stack = (name, count = 1, components = {}) => ({ name, count, components })
@@ -384,4 +387,43 @@ test('listening to a client leaves it as it was', () => {
   assert.deepEqual(client.seen, ['update_health', 'login'])
   assert.deepEqual(heard.since(0, /health/).map(p => p.data.health), [3])
   assert.equal(Object.hasOwn(client, 'observe'), false)
+})
+
+test('recipes come out of a Java map by the hash of their names', () => {
+  const order = names => mapOrder(names.map(recipeId => ({ recipeId }))).map(r => r.recipeId)
+  // The names the engine gives hash to 0, 1, 25 and 31, in tables of 16 slots.
+  const cut = letters => `refract:cut/wecjyea${letters}`
+  assert.deepEqual(order([cut('ab'), cut('aa')]), [cut('aa'), cut('ab')])
+  assert.deepEqual(order([cut('ba'), cut('az'), cut('ab')]), [cut('ab'), cut('az'), cut('ba')])
+  // "minecraft:a" is 31 * hash("minecraft") + 97; a name without a namespace is the same one.
+  assert.deepEqual(order(['minecraft:b', 'a']), order(['b', 'minecraft:a']).map(n => n === 'b' ? 'minecraft:b' : 'a'))
+})
+
+test('a stonecutter sorts by name up to 1.21.1 and keeps the order later', () => {
+  const ids = Object.fromEntries(['stone', 'stone_stairs', 'stone_bricks'].map(n => [n, minecraftData('1.16.5').itemsByName[n].id]))
+  const wire = (name, itemCount = 1) => ({ present: true, itemId: ids[name], itemCount })
+  const recipe = (n, takes, result) => ({ recipeId: `refract:cut/${n}`, type: 'minecraft:stonecutting', data: { ingredient: [wire(takes)], result: wire(result) } })
+  const packet = { recipes: [recipe(0, 'stone', 'stone_stairs'), recipe(1, 'stone', 'stone_bricks'), recipe(2, 'stone_bricks', 'stone')] }
+  assert.deepEqual(stonecutterRows(754, packet, wire('stone')).map(r => r.name), ['stone_bricks', 'stone_stairs'])
+  assert.deepEqual(stonecutterRows(754, packet, null), [])
+  const { stone, granite, dirt } = minecraftData('1.21.4').itemsByName
+  const modern = { stoneCutterRecipes: [granite, dirt].map(i => ({ input: { ids: [stone.id] }, slotDisplay: { type: 'item_stack', data: { itemId: i.id, itemCount: 1 } } })) }
+  assert.deepEqual(stonecutterRows(769, modern, { itemId: stone.id, itemCount: 1 }).map(r => r.name), ['granite', 'dirt'])
+})
+
+test('a window is known by its number or name, with the slots the client gives it', () => {
+  assert.equal(menuNames(754)[23], 'stonecutter')
+  assert.equal(menuNames(767)[24], 'stonecutter')
+  assert.deepEqual(menuOf(404, 'open_window', { inventoryType: 'minecraft:chest', slotCount: 27 }), { kind: 'generic_9x3', size: 27 })
+  const own = new Map([[36, { present: true, itemId: 1, itemCount: 4 }]])
+  const screen = new Screen(754, { id: 3, kind: 'stonecutter', size: 2, title: '' }, { get: n => own.get(n) ?? null, set: (n, raw) => own.set(n, raw) })
+  assert.equal(screen.total, 38)
+  assert.equal(screen.read(screen.at(36)).itemCount, 4)
+})
+
+test('minecraft-data numbers the recipe types of 1.20.5 to 1.21.1 as the clients do', () => {
+  for (const version of ['1.20.6', '1.21.1']) {
+    const { packet_declare_recipes: [, [{ type: [, { type: [, fields] }] }]] } = minecraftData(version).protocol.play.toClient.types
+    assert.equal(fields.find(f => f.name === 'type').type[1].mappings[19], 'minecraft:stonecutting')
+  }
 })

@@ -7,7 +7,7 @@ import pipeline.{Atlas, Mode, Output, Routed, Translator}
 import state.{Bound, State}
 import step.{Step, expect_complete}
 import steps.s767_768.entry.{step}
-import wire.{Writer, from_hex, to_hex}
+import wire.{Reader, Writer, from_hex, to_hex}
 
 @test
 fn covers_every_packet() ! Error {
@@ -290,4 +290,44 @@ fn instruments_are_built_in_and_their_tags_mapped() {
     tw.varint(1)
     let tags = down(mut t, State.Configuration, "tags", to_hex(tw.into_bytes()))
     assert(tags.len() == 1usize and tags[0].ends_with("0b6d696e6563726166743a61020400"), "{tags}")
+}
+
+// What the engine sends each way for the client's packet, as "<id:hex" to the client and ">id:hex".
+fn press(t: mut Translator, hex: str) -> List<String> {
+    var out = Output.new()
+    _ = t.serverbound(id_of(767, State.Play, Bound.Serverbound, "enchant_item"), from_hex(String(hex)), mut out)
+    for p in out.problems { panic(p.message) }
+    var sent = List<String>()
+    for p in out.to_client { sent.push("<{p.id}:{to_hex(out.body(p))}") }
+    for p in out.to_server { sent.push(">{p.id}:{to_hex(out.body(p))}") }
+    return sent
+}
+
+@test
+fn a_stonecutter_offers_the_servers_cuts_in_the_clients_order() ! Error {
+    var t = translator(State.Play)
+    // One property set, then stone (1) into polished diorite (5) and two cobbled deepslate (9), and
+    // granite (2) into polished diorite.
+    let recipes = down(mut t, State.Play, "declare_recipes", String("010161010103020103010500000201030209000002020301050000"))
+    var r = Reader.new(from_hex(recipes[0].split(":")[1]))
+    assert((try r.varint()) == 3)
+    assert((try r.string(100)) == "refract:cut/wecjyeaaa" and (try r.varint()) == 19 and (try r.string(100)) == "")
+    assert((try r.varint()) == 1 and to_hex(try r.bytes(4usize)) == "01010000" and to_hex(try r.bytes(4usize)) == "01050000")
+    // Window 7 is a stonecutter (menu 24) with stone in it. The client has cobbled deepslate first.
+    let open = down(mut t, State.Play, "open_window", String("0718080000"))
+    assert(open.len() == 1usize)
+    _ = down(mut t, State.Play, "set_slot", String("0703000004010000"))
+    let row = "{sb("enchant_item")}"
+    assert(press(mut t, "0700") == [">{row}:0701"])
+    let chosen = down(mut t, State.Play, "craft_progress_bar", String("0700000001"))
+    assert(chosen == ["{cb("craft_progress_bar")}:0700000000"], "{chosen}")
+    // Row 2 isn't there: no choice, and an empty result with the window's last state.
+    let refused = press(mut t, "0702")
+    assert(refused == ["<{cb("craft_progress_bar")}:070000ffff", "<{cb("set_slot")}:0703000100"], "{refused}")
+    // The client put granite in itself.
+    _ = up(mut t, State.Play, "window_click", String("0703000000000100000402000000"))
+    assert(press(mut t, "0701").len() == 2usize)
+    assert(press(mut t, "0700") == [">{row}:0700"])
+    // The buttons of another window pass.
+    assert(press(mut t, "0801") == [">{row}:0801"])
 }

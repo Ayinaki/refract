@@ -9,6 +9,8 @@ import { clientLibrary, loadVersion } from '../versions.js'
 import { consoleLiftFor } from '../lift.js'
 import { predictClick } from './clicks.js'
 import { blockNames } from './compare.js'
+import { OwnScreen, Screens, craftsItself, dragClicks, localResult, predictDrag, predictIn } from './menu.js'
+import { isEmpty } from './items.js'
 import { BlockPredictions } from './predictions.js'
 import { shownText } from './text.js'
 
@@ -76,6 +78,11 @@ function quietTransactions (client) {
   }
 }
 
+// mineflayer's own idea of an open window is not used: it takes no window it has no layout for and
+// copies slots around as it closes one. Screens follows them instead.
+const WINDOW = /^(?:open_window|open_horse_window|close_window|craft_progress_bar|trade_list)$/
+const hidden = (name, p) => WINDOW.test(name) || (/^(?:window_items|set_slot)$/.test(name) && p.windowId > 0)
+
 export class MineflayerDriver {
   constructor ({ port, protocol, username, trace, report, log }) {
     Object.assign(this, { port, protocol, username, trace, report, log })
@@ -85,6 +92,7 @@ export class MineflayerDriver {
     this.packets = []
     this.clicks = 0
     this.stateId = 0
+    this.recipes = null
     this.ended = null
   }
 
@@ -111,9 +119,15 @@ export class MineflayerDriver {
       this.predictions = new BlockPredictions(p => bot.blockAt(p)?.stateId, (p, state) => bot._updateBlockState(p, state))
     }
     const { predictions } = this
+    const own = { get: n => { const s = bot.inventory.slots[n]; return s ? this.Item.toNotch(s) : null }, set: (n, raw) => bot.inventory.updateSlot(n, this.stack(raw)) }
+    const screens = this.screens = new Screens(protocol, own)
+    this.mine = new OwnScreen(protocol, own, () => this.stateId)
+    const recraft = () => this.recraft()
     client.emit = function (event, ...args) {
       try {
+        if (hidden(event, args[0]) || screens.ignores(event, args[0])) return true
         const answer = emit.call(this, event, ...args)
+        if ((event === 'window_items' || event === 'set_slot') && args[0].windowId === 0) recraft()
         if (event === 'block_change' || event === 'multi_block_change') predictions?.settle(event, args[0])
         if (event === 'acknowledge_player_digging') predictions?.acknowledge(args[0].sequenceId)
         return answer
@@ -138,21 +152,30 @@ export class MineflayerDriver {
 
   observe (name, data) {
     for (const t of shownText(name, data)) this.texts.push(t)
+    if (name === 'declare_recipes') this.recipes = data
     if (name === 'collect') this.collects.push({ item: data.collectedEntityId, collector: data.collectorEntityId, count: data.pickupItemCount ?? null })
-    if (/^(block_change|multi_block_change|acknowledge_player_digging|set_slot|set_player_inventory|window_items|set_cursor_item|transaction|collect)$/.test(name)) {
+    if (/^(block_change|multi_block_change|acknowledge_player_digging|set_slot|set_player_inventory|window_items|set_cursor_item|transaction|collect|open_window|open_horse_window|close_window|craft_progress_bar|trade_list)$/.test(name)) {
       this.packets.push({ at: Date.now(), way: 'S>C', name, data })
     }
-    if ((name === 'set_slot' || name === 'window_items') && data.stateId !== undefined) this.stateId = data.stateId
+    if ((name === 'set_slot' || name === 'window_items') && data.windowId === 0 && data.stateId !== undefined) this.stateId = data.stateId
+    if (this.screens.observe(name, data) === 'closed') this.setCursor(null)
+    if (name === 'custom_payload' && /^(?:MC\|TrList|minecraft:trader_list)$/.test(data.channel) && this.screen) this.screen.trades = this.offers(data.data)
     // Slot updates mineflayer drops although the real client applies them.
     if (name === 'set_slot' && data.windowId === -2 && readsWindowMinusTwo(this.protocol)) {
       this.bot._setSlot(inventoryIndexToWindow(data.slot), this.Item.fromNotch(data.item))
     }
-    if (name === 'set_slot' && data.windowId === -1) this.window().selectedItem = this.Item.fromNotch(data.item)
-    if (name === 'set_cursor_item') this.window().selectedItem = this.Item.fromNotch(data.contents)
+    if (name === 'set_slot' && data.windowId === -1) this.setCursor(data.item)
+    if (name === 'set_cursor_item') this.setCursor(data.contents)
+    if (name === 'window_items' && data.windowId === this.screen?.id && data.carriedItem !== undefined) this.setCursor(data.carriedItem)
   }
 
   alive () { if (this.ended) throw new Error(this.ended) }
-  window () { return this.bot.currentWindow || this.bot.inventory }
+  /** The open window (menu.js), or null for none but the player's own. */
+  get screen () { return this.screens.current }
+  stack (raw) { return isEmpty(raw) ? null : this.Item.fromNotch(raw) }
+  /** mineflayer's window that has the cursor's stack: always the player's own (see `hidden`). */
+  window () { return this.bot.inventory }
+  setCursor (raw) { this.bot.inventory.selectedItem = this.stack(raw) }
   selfId () { return this.bot.entity.id }
   gameMode () { return this.bot.game.gameMode }
   dead () { return !this.bot.isAlive }
@@ -176,7 +199,7 @@ export class MineflayerDriver {
   }
 
   slots () { return this.bot.inventory.slots.slice(0, 46).concat(Array(46).fill(null)).slice(0, 46).map(s => s ? this.Item.toNotch(s) : null) }
-  cursor () { const s = this.window().selectedItem; return s ? this.Item.toNotch(s) : null }
+  cursor () { const s = this.bot.inventory.selectedItem; return s ? this.Item.toNotch(s) : null }
   held () { return this.bot.quickBarSlot }
 
   async select (n) {
@@ -245,31 +268,105 @@ export class MineflayerDriver {
   /** The number key for hotbar slot `n` with the pointer over `slot`. */
   async swap (slot, n) { this.clickAs(slot, n, 2) }
 
-  // mineflayer shows a click of 1.16.5 and older only once the server has answered it. The real
-  // client shows it at once and sends the next one without waiting.
-  clickAs (slot, button, mode) {
+  /**
+   * A click in `screen`, or in the player's own window. mineflayer shows a click of 1.16.5 and older
+   * only once the server has answered it. The real client shows it at once and sends the next one
+   * without waiting.
+   */
+  clickAs (slot, button, mode, screen = null, next = null) {
     const { protocol, Item, bot } = this
-    const before = this.slots()
-    const next = predictClick(before, this.cursor(), slot, button, mode)
-    for (const [n, stack] of Object.entries(next.slots)) bot.inventory.updateSlot(Number(n), stack && Item.fromNotch(stack))
-    this.window().selectedItem = next.cursor && Item.fromNotch(next.cursor)
+    const before = screen ? screen.view() : this.slots()
+    next ??= screen ? predictIn(screen, this.cursor(), slot, button, mode) : predictClick(before, this.cursor(), slot, button, mode)
+    for (const [n, stack] of Object.entries(next.slots)) {
+      if (screen) screen.write(Number(n), stack)
+      else bot.inventory.updateSlot(Number(n), this.stack(stack))
+    }
+    this.setCursor(next.cursor)
+    if (!screen || screen === this.mine) this.recraft()
     const wire = stack => stack ?? Item.toNotch(null)
-    const packet = { windowId: 0, slot, mouseButton: button, mode }
+    const packet = { windowId: screen?.id ?? 0, slot, mouseButton: button, mode }
     if (protocol <= 754) {
       // The stack the click found, which only a plain click reports.
       Object.assign(packet, { action: ++this.clicks, item: wire(mode === 0 && slot >= 0 ? before[slot] : null) })
     } else {
       packet.changedSlots = Object.entries(next.slots).map(([n, stack]) => ({ location: Number(n), item: wire(stack) }))
       packet.cursorItem = wire(next.cursor)
-      if (protocol >= 756) packet.stateId = this.stateId
+      if (protocol >= 756) packet.stateId = screen?.stateId ?? this.stateId
     }
-    this.packets.push({ at: Date.now(), way: 'C>S', name: 'window_click', data: packet })
-    this.wire.write('window_click', packet)
+    this.write('window_click', packet)
+  }
+
+  /** Drags the stack on the cursor over `slots`: a share each (button 0) or one each (button 1). */
+  drag (slots, button, screen) {
+    const next = predictDrag(screen, this.cursor(), slots, button)
+    const clicks = dragClicks(slots, button)
+    clicks.forEach(([slot, b], n) => this.clickAs(slot, b, 5, screen, n === clicks.length - 1 ? next : { slots: {}, cursor: this.cursor() }))
+  }
+
+  /** The result a client before 1.12 works out for the 2x2 grid whenever a slot of it is set. */
+  recraft () {
+    if (!craftsItself(this.protocol)) return
+    this.bot.inventory.updateSlot(0, this.stack(localResult(this.protocol, this.slots().slice(1, 5), 2)))
+  }
+
+  write (name, fields) {
+    this.packets.push({ at: Date.now(), way: 'C>S', name, data: fields })
+    this.wire.write(name, fields)
+  }
+
+  /** Uses the held item on nothing. */
+  useItem () { this.bot.activateItem() }
+
+  /** The swap key, from 1.9: what is held goes to the off hand and back. */
+  swapHands () { this.action(6, new Vec3(0, 0, 0), 0) }
+
+  /** Uses a block with the held item. `face` is the side clicked. */
+  async use (pos, face = 1) {
+    const normal = [new Vec3(0, -1, 0), new Vec3(0, 1, 0), new Vec3(0, 0, -1), new Vec3(0, 0, 1), new Vec3(-1, 0, 0), new Vec3(1, 0, 0)][face]
+    await this.bot.activateBlock(this.bot.blockAt(this.toClient(pos)), normal)
+  }
+
+  /** The ID of the entity nearest to `pos`, items and the player left out. */
+  entityAt (pos, within = 1.5) {
+    const at = this.toClient(pos)
+    const near = Object.values(this.bot.entities).filter(e => e !== this.bot.entity && entityName(e.name) !== 'item')
+      .map(e => ({ id: e.id, d: e.position.distanceTo(at) })).filter(e => e.d < within).sort((a, b) => a.d - b.d)
+    return near[0]?.id ?? null
+  }
+
+  async useEntity (id) { await this.bot.activateEntity(this.bot.entities[id]) }
+
+  /** Closes the open window as the client does: at once, with nothing left on the cursor. */
+  closeWindow () {
+    if (!this.screen) return
+    this.write('close_window', { windowId: this.screen.id })
+    this.screens.current = null
+    this.setCursor(null)
+  }
+
+  // The plugin message older clients get a merchant's offers in.
+  offers (data) {
+    const { proto } = this.wire.deserializer
+    let at = 5
+    const slot = () => { const r = proto.read(data, at, 'slot', {}); at += r.size; return r.value }
+    return Array.from({ length: data[4] }, () => {
+      const trade = { inputItem1: slot(), outputItem: slot(), inputItem2: null }
+      if (data[at++]) trade.inputItem2 = slot()
+      trade.tradeDisabled = Boolean(data[at++])
+      trade.nbTradeUses = data.readInt32BE(at)
+      trade.maximumNbTradeUses = data.readInt32BE(at + 4)
+      at += 8
+      return trade
+    })
   }
 
   food () { return this.bot.food }
 
-  closeInventory () { this.wire.write('close_window', { windowId: 0 }) }
+  /** Closes the player's own window, and any other that is still open. */
+  closeInventory () {
+    this.closeWindow()
+    this.wire.write('close_window', { windowId: 0 })
+  }
 
   /** Item entities the client has, with their wire stacks. */
   items () {

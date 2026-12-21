@@ -1,0 +1,292 @@
+/// The stonecutter. 1.21.1 looks for what a stack can be cut into among the recipes it has, sorts them
+/// by the name of the result, and tells the server the row that was pressed (`RecipeManager.getRecipesFor`
+/// and `StonecutterMenu`, 1.21.1 jar). From 1.21.2 the server sends the stonecutter's recipes alone, and
+/// both sides count rows in the order they came in (`types.cutting`). So the step gives the client those
+/// recipes and counts the rows of the open window over.
+///
+/// Every client from 1.14 on sorts so, each by the names it has itself: 1.16.5 has bricks for cut
+/// copper. This is the only step where the order changes, so it asks for the client at the end of the
+/// chain and what that one has for each item.
+///
+/// A client that lacks the item in the window shows the rows of its stand-in, andesite's for tuff. A row
+/// then makes what looks the same, or has the same shape: andesite stairs make tuff stairs. The other rows
+/// make the rest, in the server's order, and the result slot shows what came out.
+module steps.s767_768.cutting
+
+import mappings.lookup.{IdMap, Registry, load}
+
+/// The stonecutter's ID in 1.21.3's menu registry (registry report).
+pub const MENU: i32 = 24
+
+/// The first version with a stonecutter, 1.14.
+const STONECUTTER_FROM: i32 = 477
+
+/// One recipe, in the server's order.
+struct Cut {
+    /// The items it takes, in 1.21.3's IDs.
+    takes: List<i32>
+    /// The item the client has for the result, and that item's name.
+    looks: i32
+    name: String
+}
+
+pub struct Cutter {
+    cuts: List<Cut>
+    /// 1.21.3's items to the client's, and back. None if the client has no stonecutter.
+    to_client: IdMap?
+    from_client: IdMap?
+    /// The client's item to the 1.21.3 item whose recipes it lists for it.
+    lists: Map<i32, i32>
+    /// The window of the open stonecutter, -1 for none, and its last state ID.
+    pub window: i32
+    pub state: i32
+    /// The item in its first slot, in 1.21.3's ID, -1 for none.
+    item: i32
+}
+
+impl Cutter {
+    pub fn new() -> Cutter {
+        return Cutter { cuts: [], to_client: none, from_client: none, lists: Map<i32, i32>(), window: -1, state: 0, item: -1 }
+    }
+
+    /// Learns which client there is at the end of the chain.
+    pub fn serve(mut self, client: i32) {
+        if client < STONECUTTER_FROM { return }
+        let maps = load()
+        let chain = maps.chain(768, client) else return
+        self.to_client = maps.compose(chain, Registry.Item)
+        let back = maps.chain(client, 768) else return
+        self.from_client = maps.compose(back, Registry.Item)
+    }
+
+    /// Whether the client has a stonecutter.
+    pub fn wanted(self) -> bool {
+        return self.to_client != none
+    }
+
+    // The item the client has for 1.21.3's `item`.
+    fn seen(self, item: i32) -> i32 {
+        let map = self.to_client else return item
+        return map.get(item) ?? -1
+    }
+
+    /// The 1.21.3 item that the client shows for 1.21.3's `item`: itself if the client has it.
+    pub fn shown(self, item: i32) -> i32 {
+        let map = self.from_client else return item
+        return map.get(self.seen(item)) ?? -1
+    }
+
+    /// The server is about to name all its recipes.
+    pub fn clear(mut self) {
+        self.cuts.clear()
+        self.lists.clear()
+    }
+
+    /// The server's next recipe. `name` is that of the item the client shows for the result.
+    pub fn add(mut self, takes: List<i32>, result: i32, name: String) {
+        for item in takes {
+            let seen = self.seen(item)
+            // An item the client has comes before those it only stands in for.
+            if self.lists.get(seen) == none or self.shown(item) == item { self.lists.insert(seen, item) }
+        }
+        self.cuts.push(Cut { takes: takes.copy(), looks: self.seen(result), name: name.copy() })
+    }
+
+    /// The items the client's version of recipe `i` takes. It has none that another item's recipes
+    /// already stand for.
+    pub fn told(self, i: usize) -> List<i32> {
+        var told = List<i32>()
+        for item in self.cuts[i].takes {
+            if self.lists.get(self.seen(item)) == some(item) { told.push(item) }
+        }
+        return told
+    }
+
+    /// A window opened, `cuts` if it is a stonecutter.
+    pub fn open(mut self, window: i32, cuts: bool) {
+        self.window = if cuts { window } else { -1 }
+        self.item = -1
+    }
+
+    /// The item in the stonecutter, -1 for none.
+    pub fn put(mut self, item: i32) {
+        self.item = item
+    }
+
+    // The recipes that take `item`, as places in `cuts`: the server's rows.
+    fn server(self, item: i32) -> List<usize> {
+        var rows = List<usize>()
+        for (i, cut) in self.cuts.enumerate() {
+            if cut.takes.contains(item) { rows.push(i) }
+        }
+        return rows
+    }
+
+    // Whether recipes `a` and `b` make the same for the client (0), the same shape such as stairs (1), or
+    // anything (2).
+    fn alike(self, likeness: i32, a: usize, b: usize) -> bool {
+        if likeness == 0 { return self.cuts[a].looks == self.cuts[b].looks }
+        return likeness == 2 or shape(self.cuts[a].name) == shape(self.cuts[b].name)
+    }
+
+    // The recipe each of the client's rows makes, as places in `cuts`, or none.
+    fn client(self) -> List<usize?> {
+        let listed = self.lists.get(self.seen(self.item)) else return []
+        // All results are blocks, so their translation keys, which the client compares, sort as the
+        // names do. Rows of the same name keep the server's order (`recipe_name`).
+        var sorted = List<(String, usize)>()
+        for i in self.server(listed) { sorted.push((self.cuts[i].name.copy(), i)) }
+        sorted.sort()
+        if listed == self.item { return sorted.map(|row| some(row.1)) }
+        var left = self.server(self.item)
+        var rows = List<usize?>()
+        for _ in sorted { rows.push(none) }
+        // First what looks the same, then what has the same shape, then the rest.
+        for likeness in 0..3 {
+            for (n, row) in sorted.enumerate() {
+                if rows[n] != none { continue }
+                let cut = row.1
+                if let at = left.position(|i| self.alike(likeness, i, cut)) { rows[n] = some(left.remove(at)) }
+            }
+        }
+        return rows
+    }
+
+    /// The server's row for the client's, or none if it makes nothing.
+    pub fn up(self, row: i32) -> i32? {
+        let rows = self.client()
+        if row < 0 or usize.wrap(row) >= rows.len() { return none }
+        let cut = rows[usize.wrap(row)] else return none
+        let at = self.server(self.item).position(|i| i == cut) else return none
+        return some(i32.wrap(at))
+    }
+
+    /// The client's row for the server's.
+    pub fn down(self, row: i32) -> i32? {
+        let rows = self.server(self.item)
+        if row < 0 or usize.wrap(row) >= rows.len() { return none }
+        let at = self.client().position(|cut| cut == some(rows[usize.wrap(row)])) else return none
+        return some(i32.wrap(at))
+    }
+}
+
+// The shape in a block's name, "" for a full block.
+fn shape(name: String) -> str {
+    for ending in ["_slab", "_stairs", "_wall"] {
+        if name.ends_with(ending) { return ending }
+    }
+    return ""
+}
+
+/// The name the client gets for recipe `i`. 1.14 to 1.20.4 keep recipes in a Java `HashMap` and list
+/// those with equal results as they come out of it (`RecipeManager.replaceRecipes` of the 1.14.4, 1.16.5,
+/// 1.18.2 and 1.20.4 jars; 1.20.5 and later keep the packet's order). Two of 1.18's copper blocks may
+/// look the same. The hashes of these names (`ResourceLocation.hashCode`) count up from 0, 31 for the
+/// first letter and 1 for the last, and stay under the size of a table for that many recipes, so they come
+/// out in the server's order. That holds for 676 recipes; 26.4 has 382.
+pub fn recipe_name(i: usize) -> String {
+    if i >= 676usize { return "refract:cut/{i}" }
+    let letters: List<u8> = [97u8 + u8.wrap(i / 26usize), 97u8 + u8.wrap(i % 26usize)]
+    return "refract:cut/wecjyea{String.from_utf8(letters) ?? String()}"
+}
+
+// Two of 1.21.3's items: `maps` gives what the client has for the first ones, and which those are.
+fn cutter(down: own List<i32>, up: own List<i32>) -> Cutter {
+    var made = Cutter.new()
+    let (low, high) = (up.len(), down.len())
+    made.to_client = some(IdMap { map: down, dst_len: low })
+    made.from_client = some(IdMap { map: up, dst_len: high })
+    return made
+}
+
+@test
+fn rows_are_counted_over_in_both_directions() {
+    // Items 0 to 3 are the client's own, stone (1) and granite (2) among them.
+    var c = cutter([0, 1, 2, 3], [0, 1, 2, 3])
+    c.add([1], 3, String("stone_stairs"))
+    c.add([2], 3, String("granite_slab"))
+    c.add([1], 3, String("stone_bricks"))
+    c.add([1], 3, String("stone_slab"))
+    assert([0usize, 1usize, 2usize, 3usize].map(|i| c.told(i).len()) == [1usize; 4])
+    c.open(4, true)
+    assert(c.up(0) == none)
+    // The client has stone_bricks, stone_slab, stone_stairs.
+    c.put(1)
+    assert([-1, 0, 1, 2, 3].map(|row| c.up(row)) == [none, some(1), some(2), some(0), none])
+    assert([-1, 0, 1, 2, 3].map(|row| c.down(row)) == [none, some(2), some(0), some(1), none])
+    c.open(5, false)
+    assert(c.window == -1 and c.down(0) == none)
+}
+
+@test
+fn a_stand_in_makes_what_its_rows_look_like() {
+    // The client has andesite (1), its slab (2) and its stairs (3). It lacks tuff (4), whose slab (5),
+    // stairs (6) and polished form (7) look like andesite's and andesite. Of copper (8 and 9) it has none
+    // either: both are iron (10, the client's 4), which can't be cut, and so is what they make (11, 12).
+    var c = cutter([0, 1, 2, 3, 1, 2, 3, 1, 4, 4, 4, 4, 4], [0, 1, 2, 3, 10])
+    assert(c.shown(4) == 1 and c.shown(1) == 1 and c.shown(9) == 10)
+    c.add([4], 7, String("andesite"))
+    c.add([4], 6, String("andesite_stairs"))
+    c.add([1], 2, String("andesite_slab"))
+    c.add([1], 3, String("andesite_stairs"))
+    c.add([4], 5, String("andesite_slab"))
+    c.add([8], 11, String("iron_block"))
+    c.add([9], 12, String("iron_block"))
+    // Andesite's rows are its own alone, and iron has one copper's.
+    var told = List<usize>()
+    for i in 0usize..7usize {
+        if not c.told(i).is_empty() { told.push(i) }
+    }
+    assert(told == [2usize, 3usize, 5usize])
+    c.open(4, true)
+    c.put(1)
+    assert([0, 1, 2].map(|row| c.up(row)) == [some(0), some(1), none])
+    // A slab and stairs, the server's third and second.
+    c.put(4)
+    assert([0, 1, 2].map(|row| c.up(row)) == [some(2), some(1), none])
+    assert([0, 1, 2].map(|row| c.down(row)) == [none, some(1), some(0)])
+    c.put(9)
+    assert(c.up(0) == some(0) and c.up(1) == none)
+}
+
+@test
+fn rows_that_look_like_nothing_keep_their_shape_or_make_the_rest() {
+    // Bricks (1) are the client's own, and resin bricks (4) are shown as them. What those make (5, 6) is
+    // shown as something else (3).
+    var c = cutter([0, 1, 2, 3, 1, 3, 3], [0, 1, 2, 3])
+    c.add([1], 2, String("brick_slab"))
+    c.add([1], 2, String("brick_stairs"))
+    c.add([4], 5, String("nether_bricks"))
+    c.add([4], 6, String("nether_brick_stairs"))
+    c.put(4)
+    assert([0, 1].map(|row| c.up(row)) == [some(0), some(1)])
+    assert([0, 1].map(|row| c.down(row)) == [some(0), some(1)])
+}
+
+@test
+fn a_client_without_a_stonecutter_gets_no_recipes() {
+    var c = Cutter.new()
+    c.serve(404)
+    assert(not c.wanted())
+    c.serve(477)
+    assert(c.wanted())
+}
+
+// `String.hashCode` in Java.
+fn java_hash(text: String) -> u32 {
+    var hash = 0u32
+    for b in text.to_bytes() { hash = u32.wrap(u64(hash) * 31u64 + u64(b)) }
+    return hash
+}
+
+@test
+fn recipe_names_come_out_of_a_java_map_in_order() {
+    var last = -1
+    for i in 0usize..676usize {
+        let parts = recipe_name(i).split(":")
+        let hash = i32.wrap(u32.wrap(u64(java_hash(parts[0])) * 31u64 + u64(java_hash(parts[1]))))
+        // A table grows when it is three quarters full.
+        assert(hash > last and usize.wrap(hash) <= (i + 1usize) * 4usize / 3usize, "{i}: {hash}")
+        last = hash
+    }
+}

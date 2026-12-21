@@ -11,6 +11,7 @@ import steps.s777_778.maps.{FALLING_BLOCK, MENU_JUKEBOX, Maps, PLAYER_778, SILEN
 import steps.s777_778.packs.{joined}
 import steps.s777_778.store.{Store}
 import steps.s777_778.values.{END, next, particle, recipe_display, slot_display, value}
+import types.cutting.{Cuts, item_set}
 import types.lpvec
 import types.substitute.{note}
 import wire.{MAX_STRING, Position, Reader, Writer}
@@ -673,7 +674,8 @@ fn copy_nbt(r: mut Reader, w: mut Writer) ! Error {
     try copy(mut r, mut w, Form.Nameless, Form.Nameless)
 }
 
-/// `declare_recipes` (vanilla `update_recipes`): item property sets and stonecutter recipes.
+/// `declare_recipes` (vanilla `update_recipes`): item property sets and stonecutter recipes, without
+/// those of a stand-in that has its own (`types.cutting`).
 pub struct UpdateRecipes {}
 
 impl Handler<Store> for UpdateRecipes {
@@ -688,12 +690,19 @@ impl Handler<Store> for UpdateRecipes {
                 ctx.w.varint(try ctx.store.down.maps.item(try ctx.r.varint()))
             }
         }
-        let cutting = try ctx.r.count(MAX_LIST)
-        ctx.w.varint(i32.wrap(cutting))
-        for _ in 0usize..cutting {
-            try ctx.store.down.id_set(mut ctx.r, mut ctx.w, SetOf.Items)
-            try slot_display(ctx.store.down, mut ctx.r, mut ctx.w)
+        var cuts = Cuts.new(ctx.hi)
+        for _ in 0usize..try ctx.r.count(MAX_LIST) {
+            let start = ctx.r.mark()
+            let takes = try item_set(mut ctx.r)
+            ctx.r.seek(start)
+            var shown = List<i32>()
+            for item in takes { shown.push(try ctx.store.down.maps.item(item)) }
+            var cut = Writer.new()
+            try ctx.store.down.id_set(mut ctx.r, mut cut, SetOf.Items)
+            try slot_display(ctx.store.down, mut ctx.r, mut cut)
+            cuts.add(takes, shown, cut)
         }
+        cuts.write(mut ctx.w)
     }
 }
 
