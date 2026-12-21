@@ -5,7 +5,7 @@ module steps.s768_769.clientbound
 
 import nbt.tag.{Form, copy}
 import step.{Ctx, Handler}
-import steps.s768_769.store.{CREAKING, CREAKING_NEW_FROM, FALLING_BLOCK, Store}
+import steps.s768_769.store.{CREAKING, CREAKING_NEW_FROM, FALLING_BLOCK, SALMON, SALMON_SIZE, SERIALIZER_STRING, Store}
 import types.chunk.{sections}
 import types.item.{SetOf}
 import types.metadata
@@ -177,20 +177,34 @@ impl Handler<Store> for RemoveEntities {
     }
 }
 
-/// `entity_metadata`: the creaking's two new entries go; IDs in values are mapped. The
-/// serializers are the same on both sides.
+/// `entity_metadata`: the creaking's two new entries go; a salmon's size becomes its name, as
+/// 1.21.3's client disconnects on a number; IDs in values are mapped. The serializers are the
+/// same on both sides.
 pub struct EntityMetadata {}
 
 impl Handler<Store> for EntityMetadata {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let entity = try ctx.r.varint()
         ctx.w.varint(entity)
-        let creaking = ctx.store.entities.get(entity) == some(CREAKING)
+        let kind = ctx.store.entities.get(entity)
+        let creaking = kind == some(CREAKING)
+        let salmon = kind == some(SALMON)
         loop {
             let entry = try metadata.next(mut ctx.r) else break
             if creaking and entry.index >= CREAKING_NEW_FROM {
                 var scrap = Writer.new()
                 try metadata.value(ctx.store.down, entry.serializer, mut ctx.r, mut scrap)
+                continue
+            }
+            if salmon and entry.index == SALMON_SIZE {
+                let size = match try ctx.r.varint() {
+                    0 => "small",
+                    2 => "large",
+                    _ => "medium",
+                }
+                ctx.w.u8(SALMON_SIZE)
+                ctx.w.varint(SERIALIZER_STRING)
+                ctx.w.string(size, MAX_STRING)
                 continue
             }
             ctx.w.u8(entry.index)

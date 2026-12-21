@@ -22,6 +22,7 @@ pub const HOPPER_MINECART: i32 = 62
 pub const HORSE: i32 = 63
 pub const LLAMA: i32 = 75
 pub const MINECART: i32 = 81
+pub const MOOSHROOM: i32 = 82
 pub const MULE: i32 = 83
 pub const PIG: i32 = 94
 pub const SKELETON_HORSE: i32 = 110

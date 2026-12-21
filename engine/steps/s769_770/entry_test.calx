@@ -151,6 +151,17 @@ fn a_minecart_display_block_becomes_a_state_and_a_flag() {
 }
 
 @test
+fn a_mooshroom_type_is_a_name() {
+    var t = translator(State.Play)
+    _ = down(mut t, State.Play, "spawn_entity", spawn("0d", "52"))
+    // Entry 17: int (1) 1 is the string (4) "brown".
+    let brown = down(mut t, State.Play, "entity_metadata", String("0d110101ff"))
+    assert(brown == ["{cb("entity_metadata")}:0d11040562726f776eff"], "{brown}")
+    let red = down(mut t, State.Play, "entity_metadata", String("0d110100ff"))
+    assert(red == ["{cb("entity_metadata")}:0d110403726564ff"], "{red}")
+}
+
+@test
 fn cats_follow_the_servers_registry() {
     var t = translator(State.Configuration)
     var w = Writer.new()

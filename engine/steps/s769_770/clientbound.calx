@@ -7,7 +7,7 @@ import mappings.lookup.{IdMap}
 import nbt.tag.{Form, write}
 import std.nbt.{Tag}
 import step.{Ctx, Handler}
-import steps.s769_770.store.{EXPERIENCE_ORB, FALLING_BLOCK, PIG, STRIDER, Store, horse_like, minecart, vanilla_sections}
+import steps.s769_770.store.{EXPERIENCE_ORB, FALLING_BLOCK, MOOSHROOM, PIG, STRIDER, Store, horse_like, minecart, vanilla_sections}
 import types.chunk.{sections_counted}
 import types.item.{SetOf}
 import types.substitute.{note}
@@ -43,9 +43,10 @@ const STAT_KILLED_BY: i32 = 7
 const STAT_CUSTOM: i32 = 8
 
 /// Entity data serializers whose number is the same in both versions (minecraft-data
-/// `entityMetadataEntry`): byte, int, boolean.
+/// `entityMetadataEntry`): byte, int, string, boolean.
 const SERIALIZER_BYTE: i32 = 0
 const SERIALIZER_INT: i32 = 1
+const SERIALIZER_STRING: i32 = 4
 const SERIALIZER_BOOLEAN: i32 = 8
 
 /// 1.21.5's `cat_variant` (22) and `frog_variant` (26) serializers, registry IDs of the
@@ -55,12 +56,13 @@ const SERIALIZER_FROG_770: i32 = 26
 
 /// Metadata entries (minecraft-data `entities.json` of both versions): a minecart's display
 /// block (11 in both; 1.21.4's custom display flag is 13), an experience orb's value (8, new in
-/// 1.21.5), the flags byte of horses and their kin (17), a pig's saddle (17 in 1.21.4) and a
-/// strider's (19 in 1.21.4).
+/// 1.21.5), the flags byte of horses and their kin (17), a mooshroom's type (17 in both), a
+/// pig's saddle (17 in 1.21.4) and a strider's (19 in 1.21.4).
 const MINECART_DISPLAY: u8 = 11
 const MINECART_CUSTOM_DISPLAY: u8 = 13
 const ORB_VALUE: u8 = 8
 const HORSE_FLAGS: u8 = 17
+const MOOSHROOM_TYPE: u8 = 17
 const PIG_SADDLE: u8 = 17
 const STRIDER_SADDLE: u8 = 19
 
@@ -157,11 +159,13 @@ fn saddle_entry(s: Store, entity: i32, w: mut Writer) -> bool {
 }
 
 /// `entity_metadata` (vanilla `set_entity_data`): serializers renumbered, entries placed as
-/// 1.21.4 has them (`Store.metadata_index`) and the IDs in the values mapped. Four entries
+/// 1.21.4 has them (`Store.metadata_index`) and the IDs in the values mapped. Five entries
 /// change form: a minecart's display block (an optional block state in 1.21.5; a block state
 /// and a flag in 1.21.4), an orb's value (sent as `spawn_entity_experience_orb`), a horse's
-/// flags (the saddle bit added back) and cat and frog variants (the server's registry order
-/// mapped to 1.21.4's built-in one; a variant 1.21.4 lacks leaves its entry out).
+/// flags (the saddle bit added back), a mooshroom's type (`MushroomCow.Variant`: a number in
+/// 1.21.5, its name in 1.21.4, whose client disconnects on a number) and cat and frog variants
+/// (the server's registry order mapped to 1.21.4's built-in one; a variant 1.21.4 lacks leaves
+/// its entry out).
 pub struct EntityMetadata {}
 
 impl Handler<Store> for EntityMetadata {
@@ -190,6 +194,12 @@ impl Handler<Store> for EntityMetadata {
             if horse_like(kind) and entry.index == HORSE_FLAGS {
                 ctx.store.horse_flags.insert(entity, try ctx.r.u8())
                 _ = saddle_entry(ctx.store, entity, mut body)
+                continue
+            }
+            if kind == MOOSHROOM and entry.index == MOOSHROOM_TYPE {
+                body.u8(MOOSHROOM_TYPE)
+                body.varint(SERIALIZER_STRING)
+                body.string(if (try ctx.r.varint()) == 1 { "brown" } else { "red" }, MAX_STRING)
                 continue
             }
             if entry.serializer == SERIALIZER_CAT_770 or entry.serializer == SERIALIZER_FROG_770 {

@@ -8,10 +8,16 @@ import types.item.{Items}
 /// `creaking_transient` (30 in 1.21.3), so `falling_block` is 49 in 1.21.4 and 50 in 1.21.3.
 pub const CREAKING: i32 = 29
 pub const FALLING_BLOCK: i32 = 49
+pub const SALMON: i32 = 103
 
 /// The creaking's metadata that 1.21.4 added: `is_tearing_down` (18) and `home_pos` (19)
 /// (`Creaking` of the 1.21.4 jar; 1.21.3's ends at `is_active`, 17).
 pub const CREAKING_NEW_FROM: u8 = 18
+
+/// A salmon's size (`Salmon.Variant`), entry 17 in both: its name as a string (4) in 1.21.3, an
+/// int in 1.21.4 (`Salmon` of both jars).
+pub const SALMON_SIZE: u8 = 17
+pub const SERIALIZER_STRING: i32 = 4
 
 /// `pale_oak_leaves` (34) and `cherry_leaves` (33), particle types of 1.21.4; cherry_leaves is 33
 /// in 1.21.3 too (registry reports).

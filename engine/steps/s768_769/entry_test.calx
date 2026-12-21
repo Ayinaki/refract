@@ -130,6 +130,18 @@ fn entity_types_move_down_and_the_creaking_loses_its_new_entries() {
 }
 
 @test
+fn a_salmon_size_is_a_name() {
+    var t = translator(State.Play)
+    // A salmon (103, 1.21.3's 104), then entry 17: int (1) 0 and 2 are the strings (4) "small"
+    // and "large".
+    _ = down(mut t, State.Play, "spawn_entity", String("09000000000000000000000000000000006700000000000000000000000000000000000000000000000000000000000000000000"))
+    let small = down(mut t, State.Play, "entity_metadata", String("09110100ff"))
+    assert(small == ["{cb("entity_metadata")}:09110405736d616c6cff"], "{small}")
+    let large = down(mut t, State.Play, "entity_metadata", String("09110102ff"))
+    assert(large == ["{cb("entity_metadata")}:091104056c61726765ff"], "{large}")
+}
+
+@test
 fn items_sounds_and_held_slots_move_down() {
     var t = translator(State.Play)
     // set_slot: window 0, state 1, slot 36, poppy (228, 1.21.3's 226).
