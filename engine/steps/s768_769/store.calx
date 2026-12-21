@@ -59,6 +59,18 @@ pub struct Store {
     pub loading: bool
     /// The Y of the last `vehicle_move` the client sent, as its eight bytes.
     pub vehicle_y: i64?
+    /// Whether the client is 1.21.2 or 1.21.3, the only one that answers a teleport with its
+    /// `position_look` ahead of the `teleport_confirm` (see `serverbound.PositionLook`).
+    pub looks_first: bool
+    /// How many teleports such a client hasn't answered yet.
+    pub unanswered: i32
+    /// The body of a `position_look` that may be the answer to a teleport.
+    pub held: List<u8>?
+}
+
+/// Called once the client's protocol is known, before its first packet.
+pub fn serve(store: mut Store, client: i32) {
+    store.looks_first = client == 768
 }
 
 pub fn new_store() -> Store {
@@ -67,7 +79,7 @@ pub fn new_store() -> Store {
     var down = Items.new(Ids.between(769, 768)!)!
     correct(mut down.ids)
     let up = Items.new(Ids.between(768, 769)!)!
-    return Store { down: down, up: up, entities: Map<i32, i32>(), selected: 0, inventory_state: 0, hotbar_empty: [true; 9], loading: false, vehicle_y: none }
+    return Store { down: down, up: up, entities: Map<i32, i32>(), selected: 0, inventory_state: 0, hotbar_empty: [true; 9], loading: false, vehicle_y: none, looks_first: false, unanswered: 0, held: none }
 }
 
 // Two corrections to the mapping data (`docs/dev/requests/steps-s767_769.md` asks for them

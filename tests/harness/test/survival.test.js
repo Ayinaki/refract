@@ -8,7 +8,7 @@ import { clientStack, isEmpty, isNative, stackProblems } from '../lib/survival/i
 import { blockProblem, compareState, inventoryDiff } from '../lib/survival/compare.js'
 import { KNOWN, judge } from '../lib/survival/known.js'
 import { faultLines, pluginConfig, summaries, traceLines } from '../lib/survival/diagnostics.js'
-import { inventoryIndexToWindow, predictsDrop, readsWindowMinusTwo } from '../lib/survival/driver-mineflayer.js'
+import { confirmsLast, inventoryIndexToWindow, predictsDrop, readsWindowMinusTwo } from '../lib/survival/driver-mineflayer.js'
 import { breakMs, digStatus } from '../lib/survival/driver-modern.js'
 import { predictClick } from '../lib/survival/clicks.js'
 import { slowRelay } from '../lib/survival/latency.js'
@@ -336,6 +336,15 @@ test('a swing counts for the main arm of the player asked about', () => {
   assert.ok(!isSwing({ name: 'swing_animation', data: { entityId: 5, hand: 'off_hand' } }, 5))
   assert.equal(moves([]), 0)
   assert.equal(moves([1000, 1001, 1200, 1400]), 3)
+})
+
+test('a 1.21.3 client moves first and confirms a teleport behind it', () => {
+  const sent = []
+  const client = { write (name) { sent.push(name) } }
+  confirmsLast(client)
+  for (const name of ['teleport_confirm', 'position_look', 'tick_end', 'position_look', 'teleport_confirm', 'tick_end']) client.write(name, {})
+  // A confirmation that no move follows still goes.
+  assert.deepEqual(sent, ['position_look', 'teleport_confirm', 'tick_end', 'position_look', 'teleport_confirm', 'tick_end'])
 })
 
 test('listening to a client leaves it as it was', () => {

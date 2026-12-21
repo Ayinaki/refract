@@ -168,6 +168,38 @@ fn the_first_movement_after_login_is_preceded_by_player_loaded() {
 }
 
 @test
+fn the_answer_to_a_teleport_follows_its_confirmation() {
+    var t = translator(State.Play)
+    _ = down(mut t, State.Play, "login", String("00"))
+    _ = down(mut t, State.Play, "position", String("01"))
+    let look = "aa"
+    let (waits, _) = up(mut t, "position_look", String(look))
+    assert(waits.is_empty(), "{waits}")
+    let (both, _) = up(mut t, "teleport_confirm", String("01"))
+    assert(both == ["{sb("teleport_confirm")}:01", "{sb("player_loaded")}:", "{sb("position_look")}:{look}"], "{both}")
+    // Nothing is owed any more.
+    let (next, _) = up(mut t, "position_look", String(look))
+    assert(next == ["{sb("position_look")}:{look}"], "{next}")
+}
+
+@test
+fn a_move_that_answers_no_teleport_goes_ahead_of_the_next_packet() {
+    for (name, body) in [("tick_end", ""), ("position", "bb"), ("position_look", "bb"), ("look", "bb"), ("block_dig", "bb")] {
+        var t = translator(State.Play)
+        _ = down(mut t, State.Play, "position", String("01"))
+        let (waits, _) = up(mut t, "position_look", String("aa"))
+        assert(waits.is_empty(), "{waits}")
+        let (sent, _) = up(mut t, name, String(body))
+        // A second look may be the answer itself, so it waits in turn.
+        var want = ["{sb("position_look")}:aa"].to_list()
+        if name != "position_look" {
+            want.push("{sb(name)}:{body}")
+        }
+        assert(sent == want, "{name}: {sent}")
+    }
+}
+
+@test
 fn an_interaction_can_precede_movement_on_spawn_or_respawn() {
     for action in ["block_dig", "block_place", "use_item", "use_entity"] {
         var t = translator(State.Play)

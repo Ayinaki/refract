@@ -646,6 +646,8 @@ Several branches can add stages at once if each keeps to its own file:
   on it a little: the bot tries three times.
 - **After a respawn** mineflayer answers the teleport late and moves twice in one tick, which the
   server kicks for from 1.21.2. The driver drops the second move, as a real client never sends it.
+- **1.21.3's answer to a teleport** is the move and then the confirmation, the other way round from every other
+  version. mineflayer does not know that, so the driver turns them.
 - **Text** can be checked against a language file only up to 775. For 776 to 779 only a key sent as plain text is found.
 - **Races.** A clean `fast-clicks` run without latency does not prove there is no race.
 - **Mob spawning, random ticks, time and weather are off,** so the ground stays as each stage left it.

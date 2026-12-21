@@ -1,0 +1,180 @@
+/// A client's answer to a teleport, through its whole chain to a 26.4.1 server. From 26.3 the server
+/// takes one position in each client tick and disconnects a client that sends another
+/// (`receivedPositionThisTick`), so whatever a client sends must arrive as one packet with a
+/// position. The order of the two packets an older client sends is from
+/// `ClientPacketListener.handleMovePlayer` of the 1.20.4, 1.20.6, 1.21.1, 1.21.3, 1.21.4, 1.21.5, 1.21.11
+/// and 26.4.1 jars.
+module steps.teleport_test
+
+import gen.packets.{packet_names}
+import gen.versions.{protocols}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import steps.all.{step_between}
+import wire.{Reader, Writer}
+
+const SERVER: i32 = 779
+
+fn names(protocol: i32, bound: Bound) -> List<String> {
+    return packet_names(protocol, State.Play, bound)
+}
+
+fn id_of(protocol: i32, bound: Bound, packet: str) -> i32 {
+    for (i, name) in names(protocol, bound).enumerate() {
+        if name == packet {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no {packet}")
+}
+
+// Where a client says it is: the position, the rotation and its flags.
+fn move_body(x: f64, y: f64, z: f64) -> Writer {
+    var w = Writer.new()
+    w.f64(x)
+    w.f64(y)
+    w.f64(z)
+    w.f32(90.0f32)
+    w.f32(0.0f32)
+    w.u8(0)
+    return w
+}
+
+struct Heard {
+    names: List<String>
+    bodies: List<List<u8>>
+}
+
+// Sends the client's packet and adds what the server gets to `heard`.
+fn up(t: mut Translator, client: i32, name: str, body: List<u8>, heard: mut Heard) {
+    var out = Output.new()
+    let theirs = names(SERVER, Bound.Serverbound)
+    match t.serverbound(id_of(client, Bound.Serverbound, name), body, mut out) {
+        Routed.Forward(id) => {
+            heard.names.push(theirs[usize.wrap(id)].copy())
+            heard.bodies.push(body.copy())
+        },
+        Routed.Translated => {
+            for p in out.problems {
+                panic("client {client}, {name}: {p.message}")
+            }
+            for p in out.to_server {
+                heard.names.push(theirs[usize.wrap(p.id)].copy())
+                heard.bodies.push(out.body(p).copy())
+            }
+        },
+    }
+}
+
+// The server teleports the client to `x` 64 8. Returns the client's `position` packet.
+fn teleport(t: mut Translator, id: i32, x: f64) -> List<u8> {
+    var w = Writer.new()
+    w.varint(id)
+    w.f64(x)
+    w.f64(64.0)
+    w.f64(8.0)
+    // No velocity.
+    w.raw([0u8; 24])
+    w.f32(90.0f32)
+    w.f32(0.0f32)
+    w.i32(0)
+    let body = w.into_bytes()
+    var out = Output.new()
+    match t.clientbound(id_of(SERVER, Bound.Clientbound, "position"), body, mut out) {
+        Routed.Forward(_) => return body,
+        Routed.Translated => return out.body(out.to_client[0]).copy(),
+    }
+}
+
+// Answers the teleport in `packet` as the client does.
+fn answer(t: mut Translator, client: i32, id: i32, packet: List<u8>, heard: mut Heard) ! Error {
+    var r = Reader.new(packet.copy())
+    if client >= 768 {
+        assert(try r.varint() == id)
+    }
+    let (x, y, z) = (try r.f64(), try r.f64(), try r.f64())
+    let look = move_body(x, y, z)
+    var confirm = Writer.new()
+    confirm.varint(id)
+    if client >= 777 {
+        // From 26.3 the position is in the confirmation, and no move follows.
+        confirm.f64(x)
+        confirm.f64(y)
+        confirm.f64(z)
+        confirm.f32(90.0f32)
+        confirm.f32(0.0f32)
+        up(mut t, client, "teleport_confirm", confirm.into_bytes(), mut heard)
+    } else if client == 768 {
+        up(mut t, client, "position_look", look.into_bytes(), mut heard)
+        up(mut t, client, "teleport_confirm", confirm.into_bytes(), mut heard)
+    } else {
+        up(mut t, client, "teleport_confirm", confirm.into_bytes(), mut heard)
+        up(mut t, client, "position_look", look.into_bytes(), mut heard)
+    }
+}
+
+// What the server hears, without the packets that carry no position, as "id x".
+fn positions(heard: Heard) -> List<String> ! Error {
+    var out = List<String>()
+    for (i, name) in heard.names.enumerate() {
+        var r = Reader.new(heard.bodies[i].copy())
+        if name == "teleport_confirm" {
+            let id = try r.varint()
+            out.push("{id}: {try r.f64()}")
+        } else if name == "position" or name == "position_look" {
+            out.push("move: {try r.f64()}")
+        } else if name == "tick_end" and not out.is_empty() and out[out.len() - 1usize] != "end" {
+            out.push("end")
+        }
+    }
+    return out
+}
+
+fn tick_end(t: mut Translator, client: i32, heard: mut Heard) {
+    // Older clients have no such packet; step s767_768 makes theirs.
+    if client >= 768 {
+        up(mut t, client, "tick_end", [], mut heard)
+    }
+}
+
+@test
+fn every_client_answers_a_teleport_with_one_position() ! Error {
+    var atlas = Atlas.new(protocols(), packet_names, step_between)
+    for client in protocols() {
+        // 1.8 has no confirmation: see `steps.s047_107.teleports`.
+        if client < 107 {
+            continue
+        }
+        var t = try Translator.new(mut atlas, client, SERVER, Mode.Strict)
+        t.set_state(State.Play)
+        for (id, x) in [(1, 8.5), (2, 100.25)] {
+            let packet = teleport(mut t, id, x)
+            var heard = Heard { names: [], bodies: [] }
+            try answer(mut t, client, id, packet, mut heard)
+            tick_end(mut t, client, mut heard)
+            let got = try positions(heard)
+            assert(got == ["{id}: {x}", "end"], "client {client}: {got}")
+        }
+    }
+}
+
+@test
+fn a_move_from_before_the_teleport_stays_a_move() ! Error {
+    var atlas = Atlas.new(protocols(), packet_names, step_between)
+    for client in protocols() {
+        if client < 107 {
+            continue
+        }
+        var t = try Translator.new(mut atlas, client, SERVER, Mode.Strict)
+        t.set_state(State.Play)
+        // The server has teleported the client, which hears of it a tick later.
+        let packet = teleport(mut t, 1, 8.5)
+        var heard = Heard { names: [], bodies: [] }
+        up(mut t, client, "position_look", move_body(3.0, 64.0, 8.0).into_bytes(), mut heard)
+        tick_end(mut t, client, mut heard)
+        try answer(mut t, client, 1, packet, mut heard)
+        tick_end(mut t, client, mut heard)
+        let got = try positions(heard)
+        assert(got == ["move: 3.0", "end", "1: 8.5", "end"], "client {client}: {got}")
+    }
+}

@@ -45,6 +45,25 @@ function onePerTick (client) {
   }
 }
 
+// 1.21.2 and 1.21.3 answer a teleport with the move first and the confirmation behind it. mineflayer
+// sends every version's in the order the others have.
+export function confirmsLast (client) {
+  const write = client.write
+  let confirmation = null
+  client.write = function (name, params) {
+    if (name === 'teleport_confirm') {
+      confirmation = params
+      return
+    }
+    const waiting = confirmation
+    confirmation = null
+    if (waiting && name !== 'position_look') write.call(this, 'teleport_confirm', waiting)
+    const answer = write.call(this, name, params)
+    if (waiting && name === 'position_look') write.call(this, 'teleport_confirm', waiting)
+    return answer
+  }
+}
+
 // A client answers a transaction only when the server refused the click. mineflayer also answers
 // every one for a click it did not make itself.
 function quietTransactions (client) {
@@ -85,6 +104,7 @@ export class MineflayerDriver {
     client.on('state', watch)
     traceClient(client, this.trace, report)
     if (protocol >= 768) onePerTick(client)
+    if (protocol === 768) confirmsLast(client)
     if (protocol <= 754) quietTransactions(client)
     const emit = client.emit
     if (protocol >= 759) {

@@ -19,10 +19,74 @@ pub struct WorldReady {}
 
 impl Handler<Store> for WorldReady {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        if ctx.store.loading {
-            ctx.store.loading = false
-            ctx.to_server("player_loaded", Writer.new())
+        send_held(mut ctx)
+        ready(mut ctx)
+        ctx.pass()
+    }
+}
+
+fn ready(ctx: mut Ctx<Store>) {
+    if ctx.store.loading {
+        ctx.store.loading = false
+        ctx.to_server("player_loaded", Writer.new())
+    }
+}
+
+/// `position_look` (vanilla `move_player_pos_rot`): every client but 1.21.2 and 1.21.3 answers a
+/// teleport with `teleport_confirm` and then this packet; those two send this one first
+/// (`ClientPacketListener.handleMovePlayer` of the 1.21.3 jar, against 1.20.4, 1.20.6, 1.21.1, 1.21.4,
+/// 1.21.5 and 1.21.11). Their own server ignores a move before the confirmation, so nobody saw a
+/// difference. A 26.3 server takes one position per client tick, and step s776_777 makes one
+/// packet of the confirmation and the move behind it; the other way round they count as two, and
+/// the server disconnects the player.
+///
+/// So while such a client owes an answer, its `position_look` waits for its next packet. If that is the
+/// `teleport_confirm`, which it is for an answer, the two change places. Anything else means
+/// it was a move from before the client heard of the teleport, and it goes first, as sent.
+pub struct PositionLook {}
+
+impl Handler<Store> for PositionLook {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        send_held(mut ctx)
+        if ctx.store.unanswered > 0 {
+            ctx.store.held = some(ctx.r.rest())
+            return
         }
+        ready(mut ctx)
+        ctx.pass()
+    }
+}
+
+// Sends the `position_look` that waited, if there is one.
+fn send_held(ctx: mut Ctx<Store>) {
+    let body = ctx.store.held.take() else return
+    ready(mut ctx)
+    var w = Writer.new()
+    w.raw(body)
+    ctx.to_server("position_look", w)
+}
+
+/// `teleport_confirm` (vanilla `accept_teleportation`): goes ahead of the `position_look` that
+/// came before it (see `PositionLook`).
+pub struct TeleportConfirm {}
+
+impl Handler<Store> for TeleportConfirm {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        if ctx.store.unanswered > 0 {
+            ctx.store.unanswered -= 1
+        }
+        ctx.pass()
+        send_held(mut ctx)
+    }
+}
+
+/// `tick_end` (vanilla `client_tick_end`): only watched, since a move from the same tick may
+/// still wait (see `PositionLook`).
+pub struct TickEnd {}
+
+impl Handler<Store> for TickEnd {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        send_held(mut ctx)
         ctx.pass()
     }
 }

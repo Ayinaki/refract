@@ -51,6 +51,19 @@ impl Handler<Store> for StartLoading {
     }
 }
 
+/// `position` (vanilla `player_position`): only watched, to know that the client owes an answer
+/// (`serverbound.PositionLook`).
+pub struct PlayerPosition {}
+
+impl Handler<Store> for PlayerPosition {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        if ctx.store.looks_first {
+            ctx.store.unanswered += 1
+        }
+        ctx.pass()
+    }
+}
+
 /// `held_item_slot` (vanilla `set_held_slot`): a VarInt in 1.21.4, a byte in 1.21.3 (1.21.3 and
 /// 1.21.4 jars). The slot is 0 to 8.
 pub struct HeldItemSlot {}
