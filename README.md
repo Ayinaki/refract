@@ -1,4 +1,4 @@
-![Refract — Many versions. One server. Three client versions connect to one Calcite server.](assets/brand/banner.svg)
+![Refract. Many versions. One server. A beam of light enters a prism and leaves as four bands: 1.8, 1.12.2, 1.16.5 and 1.21.4.](assets/brand/banner.svg)
 
 # Refract
 
@@ -16,13 +16,23 @@ Use **Calcite 26.4.1** with plugin API 1.7 and [legacy login](https://github.com
 The first release targets [Calcite main at 65934228](https://github.com/ellipog/calcite/commit/65934228c9394d88e962f681c6020c9caa084b75).
 See the [install guide](plugin/README.md) for strict mode and supported builds.
 
+## How it works
+
+![A player on 1.8 says hi. The message goes through the prism to the 26.4.1 server and out to players on 1.12.2, 1.16.5 and 1.21.4.](assets/brand/refract.gif)
+
+Refract has one small translator, called a step, between each protocol and the next. Packets from
+a client pass the steps between its version and the server's. Packets to the client take them in
+reverse. A packet that needs no change goes through untouched.
+
+![A 1.8 client passes 51 steps to reach Calcite 26.4.1, a 1.12.2 client 41, a 1.16.5 client 25 and a 1.21.4 client 10.](assets/brand/how-it-works.svg)
+
 ## Compatibility
 
 [![Refract client compatibility on Calcite 26.4.1. Open the table for every release and protocol.](assets/compatibility.svg)](docs/COMPATIBILITY.md)
 
 [All client releases and test results](docs/COMPATIBILITY.md) · [How the chart updates](docs/dev/TESTING.md#recording-compatibility)
 
-Green means every protocol in that version family passed the indicated test. A fraction
+A check mark means every protocol in that version family passed the indicated test. A fraction
 counts the passing protocols. Online login uses a local session service.
 
 On Calcite 26.4.1, one representative client for each of the 52 Java protocols from

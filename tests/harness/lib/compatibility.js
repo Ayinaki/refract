@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { repoRoot } from './paths.js'
 import { RELEASES, PROTOCOLS, gameVersionOf } from './versions.js'
+import { Canvas, place, rect, text, textWidth } from '../../../tools/brand/pixel.js'
 
 const file = name => path.join(repoRoot(), name)
 const resultsFile = file('docs/compatibility.json')
@@ -67,55 +68,60 @@ export function summary (results, ids, field) {
   return ids.every(id => id < minimum) ? 'unavailable' : 'pending'
 }
 
-const white = '#f5f5ff'
-const soft = '#bebfdf'
-const mint = '#4fe6a7'
-function text (x, y, value, size, color = white, weight = 500, anchor = 'start') {
-  return `<text x="${x}" y="${y}" fill="${color}" font-size="${size}" font-weight="${weight}" text-anchor="${anchor}">${value.replaceAll('&', '&amp;')}</text>`
-}
+// The palette and lettering of assets/brand.
+const paper = '#E4F3F7'
+const ice = '#A6CFDB'
+const slate = '#649FB1'
+const line = '#2F505C'
+const ink = '#10171A'
 
-function badge (x, y, value, scale = 1) {
-  const symbol = {
-    pass: `<circle r="19" fill="${mint}"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/>`,
-    pending: '<circle r="11" fill="none" stroke="#a7a9cc" stroke-width="3"/>',
-    unavailable: '<path d="M-8 0H8" stroke="#747798" stroke-width="4"/>',
-    failed: '<circle r="18" fill="#542d43"/><path d="m-6-6 12 12m0-12L-6 6" stroke="#ff96ad" stroke-width="4"/>'
-  }[value] ?? `<rect x="-25" y="-18" width="50" height="36" rx="10" fill="#483720"/>${text(0, 7, value, 21, '#ffcf79', 700, 'middle')}`
-  return `<g transform="translate(${x} ${y}) scale(${scale})" stroke-linecap="round" stroke-linejoin="round">${symbol}</g>`
+// Status marks on a 9 x 9 grid. Each has its own shape, so the chart reads without colour.
+const marks = {
+  pass: ['ooooooooo', 'ooooooooo', 'ooooooo##', 'oooooo##o', 'o##oo##oo', 'oo####ooo', 'ooo##oooo', 'ooooooooo', 'ooooooooo'],
+  pending: ['.........', '.ooooooo.', '.o.....o.', '.o.....o.', '.o.....o.', '.o.....o.', '.o.....o.', '.ooooooo.', '.........'],
+  unavailable: ['.........', '.........', '.........', '.........', '.ooooooo.', '.........', '.........', '.........', '.........'],
+  failed: ['ooooooooo', 'o##ooo##o', 'oo##o##oo', 'ooo###ooo', 'ooo###ooo', 'oo##o##oo', 'o##ooo##o', 'ooooooooo', 'ooooooooo']
+}
+const markColors = { pass: paper, pending: slate, unavailable: line, failed: '#E08A6B' }
+
+function badge (x, y, value, cell = 4) {
+  const rows = marks[value]
+  if (!rows) return rect(x - 27, y - 18, 54, 36, slate) + text(value, x, y + 11, 1.5, ink, 'middle')
+  const canvas = new Canvas(9, 9)
+  canvas.sprite(rows, { o: markColors[value], '#': ink })
+  return place(canvas.paths(), x - 4.5 * cell, y - 4.5 * cell, cell)
 }
 
 export function chart (results) {
   const groups = families()
-  const mark = fs.readFileSync(file('assets/brand/mark.svg'), 'utf8').match(/<g [^]*<\/g>/)[0]
-  const start = 239
+  const mark = fs.readFileSync(file('assets/brand/mark-dark.svg'), 'utf8').match(/<g>[^]*<\/g>/)[0]
+  const start = 264
   const cell = 79
   const end = start + groups.length * cell
   const width = end + 32
   const svg = [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="490" viewBox="0 0 ${width} 490" role="img" aria-labelledby="title description" font-family="Arial, Liberation Sans, sans-serif">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="490" viewBox="0 0 ${width} 490" role="img" aria-labelledby="title description">`,
     '<title id="title">Refract • Minecraft Java compatibility</title>',
     '<desc id="description">Client versions from 26.4.1 to 1.8 on Calcite 26.4.1. See the linked table for results by protocol.</desc>',
-    `<rect width="${width}" height="490" rx="24" fill="#101127"/>`,
-    `<g transform="translate(34 22) scale(4.55)">${mark}</g>`,
-    text(122, 48, 'REFRACT   /   MINECRAFT JAVA', 18, '#99d8fa', 700),
-    text(120, 87, 'Client compatibility', 38, white, 700),
-    text(end - 5, 48, 'SERVER', 18, '#b0acd6', 700, 'end'),
-    text(end - 5, 86, 'Calcite 26.4.1', 32, white, 700, 'end'),
-    `<rect x="32" y="119" width="${end - 32}" height="263" rx="17" fill="#1c1e3a"/>`,
-    `<path d="M49 119H${end - 17}q17 0 17 17v45H32v-45q0-17 17-17" fill="#29294c"/>`,
-    text(55, 158, 'Client version', 23, '#dad9f9', 700)
+    rect(0, 0, width, 490, ink),
+    place(mark, 28, 14, 3),
+    text('Client compatibility', 142, 60, 2.5, '#FFFFFF'),
+    text('Minecraft Java Edition', 142, 97, 1.5, ice),
+    text('Calcite 26.4.1', end, 60, 2.5, '#FFFFFF', 'end'),
+    text('Server', end, 97, 1.5, ice, 'end'),
+    rect(32, 119, end - 32, 62, line),
+    rect(32, 181, end - 32, 201, '#1A262B'),
+    text('Client version', 52, 161, 1.5, '#FFFFFF')
   ]
   labels.forEach((label, i) => {
     const top = 181 + i * 67
-    svg.push(`<path d="M32 ${top}H${end}" stroke="#404064" stroke-width="1.5"/>`)
-    svg.push(text(55, top + 42, label, 24, white, 600))
+    if (i) svg.push(rect(32, top - 1, end - 32, 2, line))
+    svg.push(text(label, 52, top + 45, 1.5, '#FFFFFF'))
   })
   groups.forEach(([name, ids], i) => {
-    const left = start + cell * i
-    const x = left + cell / 2
-    svg.push(`<path d="M${left} 119v263" stroke="#404064" stroke-width="1.2"/>`)
-    svg.push(text(x, 158, name, name.length > 5 ? 21 : 23, '#e6e3ff', 700, 'middle'))
-    columns.forEach((key, j) => svg.push(badge(x, 214 + j * 67, summary(results, ids, key))))
+    const x = start + cell * i + cell / 2
+    svg.push(text(name, x, 161, 1.5, '#FFFFFF', 'middle'))
+    columns.forEach((key, j) => svg.push(badge(x, 214.5 + j * 67, summary(results, ids, key))))
   })
   const statuses = new Set(groups.flatMap(([, ids]) => columns.map(k => summary(results, ids, k))))
   const complete = PROTOCOLS.filter(id => columns.every(key => results[id]?.[key] === true)).length
@@ -125,13 +131,14 @@ export function chart (results) {
   if (statuses.has('pending')) key.push(['pending', 'Not tested'])
   if (statuses.has('unavailable')) key.push(['unavailable', 'Not supported yet'])
   if (statuses.has('failed')) key.push(['failed', 'Failed'])
-  let x = 51
+  let x = 45
   for (const [sample, label] of key) {
-    svg.push(badge(x, 424, sample, 0.8), text(x + 32, 432, label, 22, soft, 500))
-    x += label.length * 12 + 87
+    const left = sample.includes('/') ? x + 14 : x
+    svg.push(badge(left, 418, sample, 3), text(label, left + (left > x ? 38 : 25), 429, 1.5, ice))
+    x = left + 76 + textWidth(label, 1.5)
   }
-  svg.push(text(end - 6, 432, `${complete} of ${PROTOCOLS.length} protocols passed all three checks`, 22, complete === PROTOCOLS.length ? mint : soft, 700, 'end'))
-  svg.push(text(36, 470, 'Development build  •  18 offline gameplay tests  •  Online login uses a local session service  •  26.4.1 connects natively', 21, '#aeb2d4'))
+  svg.push(text(`${complete} of ${PROTOCOLS.length} protocols passed all three checks`, end, 429, 1.5, complete === PROTOCOLS.length ? '#FFFFFF' : ice, 'end'))
+  svg.push(text('Development build • 18 offline gameplay tests • Online login uses a local session service • 26.4.1 connects natively', 32, 470, 1.5, ice))
   return svg.join('\n') + '\n</svg>\n'
 }
 

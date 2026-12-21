@@ -20,3 +20,8 @@ minecraft-data (https://github.com/PrismarineJS/minecraft-data), MIT License.
 
 The MIT permission notice and disclaimer in LICENSE apply to the above
 third-party material under the same terms.
+
+Jersey 15 (https://github.com/scfried/soft-type-jersey), SIL Open Font License 1.1.
+  Copyright 2023 The Soft Type Project Authors
+  Lettering in the artwork. tools/brand/jersey15.json holds its glyphs, and
+  tools/brand/OFL.txt the license.
