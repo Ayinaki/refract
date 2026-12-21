@@ -2,7 +2,7 @@
 ///
 /// ```
 /// xlate --server <protocol> --client <protocol> --state <state> --bound <bound>
-///       [--reverse-out <file>] [--strict]
+///       [--reverse-out <file>] [--settings <toml>] [--strict]
 /// ```
 ///
 /// Standard input is a stream of packets going `bound`, in the format of the side they come
@@ -14,7 +14,9 @@
 ///
 /// The whole stream goes through one translator, in order, so handlers that keep state work.
 /// The translator starts with both sides in `state`. For `handshake` that is where a real
-/// connection starts, and the handshake packet in the stream moves it on.
+/// connection starts, and the handshake packet in the stream moves it on. `join` is where both ends
+/// are once the logins are over, as the plugin starts a chain: a side from 764 on is in
+/// configuration, an older one in play.
 ///
 /// Standard error gets one JSON object per line for each problem (README.md has the fields).
 ///
@@ -26,6 +28,7 @@ import refract.{atlas}
 import refract.frame.{next_frame, packet_id, put_packet}
 import refract.gen.packets.{packet_names}
 import refract.pipeline.{Atlas, Mode, Output, Problem, ProblemKind, Routed, Translator, kind_name}
+import refract.settings.{Settings}
 import refract.state.{Bound, State, bound_name, parse_bound, parse_state, state_name}
 import refract.step.{Step}
 import refract.wire.{from_hex}
@@ -41,12 +44,14 @@ struct Args {
     server: i32
     /// The protocol the client speaks, such as 47.
     client: i32
-    /// The state both sides start in: handshake, status, login, configuration or play.
+    /// The state both sides start in: handshake, status, login, configuration, play or join.
     state: String
     /// Which way the packets on standard input go: clientbound or serverbound.
     bound: String
     /// A file for the packets the engine sends the other way.
     reverse_out: String?
+    /// The plugin's settings, as in its config.toml: `true_heights = true`.
+    settings: String?
     /// Refuse to start if any step of the chain leaves a packet unhandled.
     strict: bool
 }
@@ -191,9 +196,22 @@ fn usage_error(message: String) -> never {
     exit(2)
 }
 
+// Protocols before 764 have no configuration, so after a login they are in play while the newer
+// ones are still being configured.
+fn logins_over(t: mut Translator) {
+    for (node, protocol) in t.chain().enumerate() {
+        if protocol < 764 {
+            t.set_node_state(node, Bound.Serverbound, State.Play)
+            t.set_node_state(node, Bound.Clientbound, State.Play)
+        }
+    }
+}
+
 fn main() {
     let args = Args.parse()
-    let state = parse_state(args.state) else usage_error("--state must be handshake, status, login, configuration or play, not `{args.state}`")
+    let join = args.state == "join"
+    let start = if join { some(State.Configuration) } else { parse_state(args.state) }
+    let state = start else usage_error("--state must be handshake, status, login, configuration, play or join, not `{args.state}`")
     let bound = parse_bound(args.bound) else usage_error("--bound must be clientbound or serverbound, not `{args.bound}`")
     var catalog = atlas()
     var translator = match Translator.new(mut catalog, args.client, args.server, if args.strict { Mode.Strict } else { Mode.Lenient }) {
@@ -203,8 +221,14 @@ fn main() {
             exit(2)
         },
     }
+    if let settings = args.settings {
+        translator.configure(Settings.read(settings.copy()))
+    }
     if state != State.Handshake {
         translator.set_state(state)
+    }
+    if join {
+        logins_over(mut translator)
     }
 
     var input = List<u8>()

@@ -5,16 +5,17 @@ describes its place; this file is the reference.
 
 ```
 xlate --server <protocol> --client <protocol> --state <state> --bound <bound>
-      [--reverse-out <file>] [--strict]
+      [--reverse-out <file>] [--settings <toml>] [--strict]
 ```
 
 | Option | Meaning |
 |---|---|
 | `--server` | The protocol the server speaks, such as `774`. |
 | `--client` | The protocol the client speaks, such as `47`. |
-| `--state` | The state both sides start in: `handshake`, `status`, `login`, `configuration` or `play`. |
+| `--state` | The state both sides start in: `handshake`, `status`, `login`, `configuration` or `play`. `join` is where the plugin starts a chain, with both logins over: protocols from 764 on are in configuration and older ones in play. |
 | `--bound` | Which way the packets on standard input go: `clientbound` or `serverbound`. |
 | `--reverse-out` | A file for the packets the engine sends the other way. Left out, they are discarded. |
+| `--settings` | The plugin's settings, written as in its `config.toml`: `--settings "true_heights = true"`. Left out, the defaults. |
 | `--strict` | Refuse to start if any step of the chain leaves a packet unhandled. Without it such packets are dropped and reported. |
 
 ## Streams
