@@ -119,6 +119,7 @@ const DESERT_SOUNDS_771: str = "minecraft:triggers_ambient_desert_dry_vegetation
 fn tags_of(s: Store, registry: String, r: mut Reader, w: mut Writer) ! Error {
     let tags = try r.count(MAX_LIST)
     w.varint(i32.wrap(tags))
+    var kept = Writer.new()
     for _ in 0usize..tags {
         // Tags 1.21.5 doesn't know stay: the client keeps whatever tags it is sent, and none of
         // its code asks for them (inferred from the client building its tags from the packet).
@@ -129,17 +130,17 @@ fn tags_of(s: Store, registry: String, r: mut Reader, w: mut Writer) ! Error {
             w.string(name, MAX_STRING)
         }
         let ids = try r.count(MAX_LIST)
-        var kept = Writer.new()
+        kept.clear()
         var count = 0
         for _ in 0usize..ids {
             let id = try r.varint()
-            if let v = try in_tag(s, registry.copy(), id) {
+            if let v = try in_tag(s, registry, id) {
                 kept.varint(v)
                 count += 1
             }
         }
         w.varint(count)
-        w.raw(kept.into_bytes())
+        w.append(kept)
     }
 }
 

@@ -92,10 +92,11 @@ impl Handler<Store> for UpdateTags {
             one.string(registry, MAX_STRING)
             let tags = try ctx.r.count(MAX_LIST)
             one.varint(i32.wrap(tags))
+            var entries = List<i32>()
             for _ in 0usize..tags {
-                one.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                try ctx.r.copy_string(mut one, MAX_STRING)
                 let ids = try ctx.r.count(MAX_LIST)
-                var entries = List<i32>()
+                entries.clear()
                 for _ in 0usize..ids {
                     let id = try ctx.r.varint()
                     let to = try tag_entry(ctx.store, kind, id) else continue

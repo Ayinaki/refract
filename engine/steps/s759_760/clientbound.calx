@@ -50,17 +50,14 @@ pub fn chat_type_names(all: Tag) -> Map<i32, String> {
 }
 
 /// The codec `all` with 1.19's `chat_type` in place of its own.
-pub fn old_codec(all: Tag) -> Tag {
-    let Tag.Compound(members) = all else return all.copy()
-    var out = LinkedMap<String, Tag>()
-    for (k, v) in members {
-        if k == CHAT_TYPE {
-            out.insert(k.copy(), chat_types_759())
-        } else {
-            out.insert(k.copy(), v.copy())
+pub fn old_codec(all: own Tag) -> Tag {
+    var root = all
+    if let Tag.Compound(members) = mut root {
+        if let types = mut members.find(CHAT_TYPE) {
+            types = chat_types_759()
         }
     }
-    return Tag.Compound(out)
+    return root
 }
 
 /// `tags`: the game event tags hold game event IDs, which 1.19.1 moved (`old_game_event`); the

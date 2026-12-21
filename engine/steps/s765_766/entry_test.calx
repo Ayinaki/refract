@@ -183,11 +183,18 @@ fn registries_become_one_codec_before_the_tags() {
     var tags = Writer.new()
     tags.varint(2)
     tags.string("minecraft:item", 32767)
-    tags.varint(1)
+    tags.varint(3)
     tags.string("minecraft:a", 32767)
     tags.varint(2)
     tags.varint(797)
     tags.varint(1)
+    // Consecutive tags reuse scratch space. The middle one loses all IDs.
+    tags.string("minecraft:b", 32767)
+    tags.varint(1)
+    tags.varint(797)
+    tags.string("minecraft:c", 32767)
+    tags.varint(1)
+    tags.varint(2)
     tags.string("minecraft:enchantment", 32767)
     tags.varint(0)
     let sent = down(mut t, State.Configuration, "tags", tags)
@@ -200,14 +207,59 @@ fn registries_become_one_codec_before_the_tags() {
     var want = Writer.new()
     want.varint(1)
     want.string("minecraft:item", 32767)
-    want.varint(1)
+    want.varint(3)
     want.string("minecraft:a", 32767)
     want.varint(1)
     want.varint(1)
+    want.string("minecraft:b", 32767)
+    want.varint(0)
+    want.string("minecraft:c", 32767)
+    want.varint(1)
+    want.varint(2)
     assert(sent == [to_client(State.Configuration, "registry_data", codec), to_client(State.Configuration, "tags", want)], "{sent}")
     // The end of configuration doesn't send it again.
     let finish = down(mut t, State.Configuration, "finish_configuration", Writer.new())
     assert(finish == [to_client(State.Configuration, "finish_configuration", Writer.new())], "{finish}")
+}
+
+@test
+fn registry_fields_replace_atomically_and_keep_sparse_ids() {
+    let config = State.Configuration
+    var t = translator(config)
+    let key = "minecraft:chat_type"
+    _ = down(mut t, config, "registry_data", registry(key, [("test:old", Tag.Int(1))]))
+    var update = Writer.new()
+    update.string(key, 32767)
+    update.varint(3)
+    update.string("test:missing", 32767)
+    update.present(false)
+    update.string("test:end", 32767)
+    update.present(true)
+    update.u8(0)
+    update.string("test:kept", 32767)
+    update.present(true)
+    nbt(mut update, Tag.Int(29))
+    _ = down(mut t, config, "registry_data", update)
+    // Both an included and an omitted registry must reject truncated NBT.
+    for name in ["minecraft:chat_type", "minecraft:wolf_variant"] {
+        var bad = Writer.new()
+        bad.string(name, 32767)
+        bad.varint(1)
+        bad.string("test:bad", 32767)
+        bad.present(true)
+        bad.raw(from_hex("0a0800016100040102"))
+        var out = Output.new()
+        _ = t.clientbound(id_of(766, config, Bound.Clientbound, "registry_data"), bad.into_bytes(), mut out)
+        assert(out.problems.len() == 1usize and out.to_client.is_empty())
+    }
+    var expected = Writer.new()
+    nbt(mut expected, compound([codec_registry(key, [codec_entry("test:kept", 2, Tag.Int(29))])]))
+    let sent = down(mut t, config, "tags", Writer.on([0u8]))
+    assert(sent[0] == to_client(config, "registry_data", expected))
+    // Reconfiguration resets the sent flag and the old encoded fields.
+    _ = send(mut t, config, "select_known_packs", [0u8])
+    let fresh = down(mut t, config, "tags", Writer.on([0u8]))
+    assert(fresh[0] == to_client(config, "registry_data", Writer.on([10u8, 0u8])))
 }
 
 @test

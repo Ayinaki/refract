@@ -129,21 +129,14 @@ pub fn old_dimension(element: own LinkedMap<String, Tag>) -> LinkedMap<String, T
 /// `old_dimension`. Biomes are the same in both (captured `login` of each).
 pub fn old_codec(codec: own Tag) -> Tag {
     let Tag.Compound(root) = codec else return Tag.Compound(LinkedMap<String, Tag>())
-    // Rebuilt key by key, so the registries keep their order.
-    var out = LinkedMap<String, Tag>()
-    for (key, value) in root {
-        if key == "minecraft:dimension_type" {
-            out.insert(key.copy(), old_registry_of_types(value.copy()))
-        } else {
-            out.insert(key.copy(), value.copy())
-        }
+    var out = root
+    if let Tag.Compound(fields) = mut out.find("minecraft:dimension_type") {
+        old_registry_fields(mut fields)
     }
     return Tag.Compound(out)
 }
 
-fn old_registry_of_types(registry: own Tag) -> Tag {
-    let Tag.Compound(fields) = registry else return registry
-    var m = fields
+fn old_registry_fields(m: mut LinkedMap<String, Tag>) {
     if let Tag.List(entries) = m.remove("value") {
         var out = List<Tag>()
         var rest = entries
@@ -163,7 +156,6 @@ fn old_registry_of_types(registry: own Tag) -> Tag {
         // `value` follows `type`, so it goes back last too.
         m.insert(String("value"), Tag.List(out))
     }
-    return Tag.Compound(m)
 }
 
 fn old_registry(name: String) -> bool {

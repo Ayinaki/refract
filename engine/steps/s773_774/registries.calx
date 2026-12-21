@@ -407,22 +407,23 @@ impl Handler<Store> for UpdateTags {
             var written = 0
             var music = false
             var fog = false
+            var entries = Writer.new()
             for _ in 0usize..tags {
                 let name = try ctx.r.string(MAX_STRING)
                 music = music or name == UNDERWATER_MUSIC
                 fog = fog or name == CLOSER_WATER_FOG
                 list.string(name, MAX_STRING)
                 let count = try ctx.r.count(MAX_LIST)
-                var entries = Writer.new()
+                entries.clear()
                 var left = 0
                 for _ in 0usize..count {
-                    if let t = try tag_entry(ctx.store, registry.copy(), try ctx.r.varint()) {
+                    if let t = try tag_entry(ctx.store, registry, try ctx.r.varint()) {
                         entries.varint(t)
                         left += 1
                     }
                 }
                 list.varint(left)
-                list.raw(entries.into_bytes())
+                list.append(entries)
                 written += 1
             }
             if biomes and not music {

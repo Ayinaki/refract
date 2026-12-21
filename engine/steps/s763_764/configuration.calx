@@ -14,7 +14,7 @@ import step.{Ctx, Handler}
 import steps.s763_764.registries.{tags}
 import std.hash.{md5}
 import steps.s763_764.store.{Held, Kept, Store}
-import wire.{MAX_STRING, Reader, Uuid, Writer}
+import wire.{MAX_STRING, Uuid, Writer}
 
 /// What `chunk_batch_received` asks for: 64 chunks per tick, the most a 1.20.2 server takes
 /// (`PlayerChunkSender.onChunkBatchReceivedByClient` clamps to 0.01 to 64, 1.20.2 jar). A
@@ -108,11 +108,11 @@ pub struct RegistryData {}
 
 impl Handler<Store> for RegistryData {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        // Read through once so a bad compound fails here and not in `login`.
-        var check = Reader.new(ctx.r.rest())
-        var scrap = Writer.new()
-        try copy(mut check, mut scrap, Form.Nameless, Form.Nameless)
-        ctx.store.registries = some(check.into_bytes())
+        // Validate once at receipt and retain only the converted root. Login
+        // can replay it repeatedly without walking the NBT a second time.
+        var named = Writer.new()
+        try copy(mut ctx.r, mut named, Form.Nameless, Form.Named)
+        ctx.store.registries = some(named.into_bytes())
     }
 }
 
@@ -233,8 +233,7 @@ impl Handler<Store> for Login {
         out.u8(game_mode)
         out.u8(previous)
         out.raw(worlds.into_bytes())
-        var codec = Reader.new(ctx.store.registries!.copy())
-        try copy(mut codec, mut out, Form.Nameless, Form.Named)
+        if let codec = ctx.store.registries { out.raw(codec) }
         out.string(dimension_type, MAX_STRING)
         out.string(dimension, MAX_STRING)
         out.i64(seed)

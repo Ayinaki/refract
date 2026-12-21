@@ -118,10 +118,11 @@ fn skip_death(ctx: mut Ctx<Store>) ! Error {
 pub fn old_codec(all: Tag) -> (Tag, Map<String, Tag>) {
     var out = LinkedMap<String, Tag>()
     var dimensions = Map<String, Tag>()
-    if let registry = all.get(String("minecraft:dimension_type")) {
+    let Tag.Compound(root) = all else return (Tag.Compound(out), dimensions)
+    if let registry = root.find("minecraft:dimension_type") {
         out.insert(String("minecraft:dimension_type"), map_entries(registry, mut dimensions, false))
     }
-    if let registry = all.get(String("minecraft:worldgen/biome")) {
+    if let registry = root.find("minecraft:worldgen/biome") {
         var unused = Map<String, Tag>()
         out.insert(String("minecraft:worldgen/biome"), map_entries(registry, mut unused, true))
     }

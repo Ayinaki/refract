@@ -68,52 +68,34 @@ impl Handler<Store> for Login {
 /// - `damage_type`: 1.20.1 added `generic_kill` and `outside_border`. They stay: the registry is
 ///   synchronized, so 1.19.4 takes any entries, and keeping them keeps the IDs `damage_event`
 ///   sends.
-pub fn registries(tag: Tag) -> Tag {
-    let Tag.Compound(m) = tag else return tag.copy()
-    var out = LinkedMap<String, Tag>()
-    for (k, v) in m {
-        if k == TRIM_PATTERNS {
-            out.insert(k.copy(), entries(v, true))
-        } else if k == BIOMES {
-            out.insert(k.copy(), entries(v, false))
-        } else {
-            out.insert(k.copy(), v.copy())
-        }
+pub fn registries(tag: own Tag) -> Tag {
+    var root = tag
+    if let Tag.Compound(m) = mut root {
+        if let patterns = mut m.find(TRIM_PATTERNS) { trim_patterns(mut patterns) }
+        if let biomes = mut m.find(BIOMES) { biome_music(mut biomes) }
     }
-    return Tag.Compound(out)
+    return root
 }
 
-// A registry, `{type, value: [{name, id, element}]}`, with its trim patterns or biomes as 1.19.4
-// has them.
-fn entries(registry: Tag, patterns: bool) -> Tag {
-    let Tag.Compound(m) = registry else return registry.copy()
-    var out = LinkedMap<String, Tag>()
+// The input has already been decoded and validated. Move retained entries
+// into the filtered list rather than cloning their nested elements.
+fn trim_patterns(registry: mut Tag) {
+    let Tag.Compound(m) = mut registry else return
+    let value = mut m.find("value") else return
     let templates = NEW_TEMPLATES_763.split(" ")
-    for (k, v) in m {
-        if k != "value" {
-            out.insert(k.copy(), v.copy())
-            continue
-        }
-        var kept = List<Tag>()
-        if let Tag.List(items) = v {
-            for e in items {
-                if not patterns {
-                    kept.push(biome(e))
-                    continue
-                }
-                if let t = template_of(e) {
-                    if templates.contains(t) {
-                        continue
-                    }
-                }
-                var one = e.copy()
-                _ = one.insert(String("id"), Tag.Int(i32.wrap(kept.len())))
-                kept.push(one)
+    var kept = List<Tag>()
+    if let Tag.List(items) = mut value {
+        items.reverse()
+        while let entry = items.pop() {
+            if let t = template_of(entry) {
+                if templates.contains(t) { continue }
             }
+            var one = entry
+            _ = one.insert(String("id"), Tag.Int(i32.wrap(kept.len())))
+            kept.push(one)
         }
-        out.insert(k.copy(), Tag.List(kept))
     }
-    return Tag.Compound(out)
+    value = Tag.List(kept)
 }
 
 fn template_of(entry: Tag) -> String? {
@@ -122,27 +104,32 @@ fn template_of(entry: Tag) -> String? {
     return item.as_str()
 }
 
-fn biome(entry: Tag) -> Tag {
-    let element = entry.get(String("element")) else return entry.copy()
-    let effects = element.get(String("effects")) else return entry.copy()
-    let music = effects.get(String("music")) else return entry.copy()
-    let sound = music.get(String("sound")) else return entry.copy()
-    let name = sound.as_str() else return entry.copy()
-    var fx = effects
-    if FOREST_MUSIC_763.split(" ").contains(name) {
-        var played = music
-        _ = played.insert(String("sound"), Tag.String(String(FOREST_MUSIC_762)))
-        _ = fx.insert(String("music"), played)
-    } else if DRY_MUSIC_763.split(" ").contains(name) {
-        _ = fx.remove(String("music"))
-    } else {
-        return entry.copy()
+// Borrow the path down to each sound. Most biomes need no change and the
+// rest of their effects can be large.
+fn biome_music(registry: mut Tag) {
+    let Tag.Compound(m) = mut registry else return
+    let value = mut m.find("value") else return
+    let Tag.List(items) = mut value else {
+        value = Tag.List([])
+        return
     }
-    var el = element
-    _ = el.insert(String("effects"), fx)
-    var one = entry.copy()
-    _ = one.insert(String("element"), el)
-    return one
+    let forest = FOREST_MUSIC_763.split(" ")
+    let dry = DRY_MUSIC_763.split(" ")
+    for entry in mut items {
+        let Tag.Compound(fields) = mut entry else continue
+        let Tag.Compound(element) = mut fields.find("element") else continue
+        let Tag.Compound(fx) = mut element.find("effects") else continue
+        var remove = false
+        if let Tag.Compound(music) = mut fx.find("music") {
+            let Tag.String(sound) = mut music.find("sound") else continue
+            if forest.contains(sound) {
+                sound = String(FOREST_MUSIC_762)
+            } else {
+                remove = dry.contains(sound)
+            }
+        }
+        if remove { _ = fx.remove("music") }
+    }
 }
 
 /// Copies a `tags` body: block, item and game event IDs mapped. A block or item 1.19.4 lacks
@@ -160,10 +147,11 @@ pub fn tags(down: Ids, up: Ids, events: IdMap, r: mut Reader, w: mut Writer) ! E
         w.string(registry, MAX_STRING)
         let count = try r.count(MAX_LIST)
         w.varint(i32.wrap(count))
+        var kept = List<i32>()
         for _ in 0usize..count {
-            w.string(try r.string(MAX_STRING), MAX_STRING)
+            try r.copy_string(mut w, MAX_STRING)
             let ids = try r.count(MAX_LIST)
-            var kept = List<i32>()
+            kept.clear()
             for _ in 0usize..ids {
                 let id = try r.varint()
                 if blocks {

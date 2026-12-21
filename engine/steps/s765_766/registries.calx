@@ -5,11 +5,11 @@
 /// `{<registry>: {type, value: [{name, id, element}]}}`, sent before the tags
 /// (`RegistrySynchronization`, `ClientboundRegistryDataPacket` and the configuration tasks of
 /// both jars). The step answers `select_known_packs` with no packs, so the server sends every
-/// entry with its data, keeps the packets, and builds the codec from them when the tags or the
+/// entry with its data, encodes one field per packet and assembles them when the tags or the
 /// end of configuration come.
 module steps.s765_766.registries
 
-import nbt.tag.{Form, read, write}
+import nbt.tag.{Form, read, write_field}
 import std.nbt.{Tag}
 import step.{Ctx, Handler}
 import steps.s765_766.store.{Synced, Store, index_of}
@@ -68,18 +68,8 @@ pub struct RegistryData {}
 impl Handler<Store> for RegistryData {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let name = try ctx.r.string(MAX_STRING)
-        let n = try ctx.r.count(MAX_LIST)
-        var names = List<String>()
-        var entries = List<Tag?>()
-        for _ in 0usize..n {
-            names.push(try ctx.r.string(MAX_STRING))
-            if try ctx.r.present() {
-                entries.push(try read(mut ctx.r, Form.Nameless))
-            } else {
-                entries.push(none)
-            }
-        }
-        ctx.store.registries.insert(name, Synced { names: names, entries: entries })
+        let reg = try decode_registry(name, mut ctx.r)
+        ctx.store.registries.insert(name, reg)
     }
 }
 
@@ -121,33 +111,49 @@ fn send_codec(ctx: mut Ctx<Store>) {
         return
     }
     var w = Writer.new()
-    write(mut w, Form.Nameless, some(codec(ctx.store)))
+    codec(ctx.store, mut w)
     ctx.to_client("registry_data", w)
     ctx.store.codec_sent = true
 }
 
-/// 1.20.4's codec from the registries the server sent. Each entry's ID is its index, the ID the
-/// server's packets use. An entry sent without data (a known pack's, which this step never
-/// asks for) goes, as 1.20.4 has no way to name one without it.
-pub fn codec(s: Store) -> Tag {
-    var all = LinkedMap<String, Tag>()
+// Convert each registry on its own frame. Keep every name for later ID lookups,
+// even if that entry has no data. Validate ignored registries with the same
+// budgeted reader as included ones. Do not publish a partial replacement.
+fn decode_registry(name: String, r: mut Reader) -> Synced ! Error {
+    let n = try r.count(MAX_LIST)
+    let included = CODEC_765.position(|k| k == name)
+    var names = List<String>()
+    var list = List<Tag>()
+    for i in 0usize..n {
+        names.push(try r.string(MAX_STRING))
+        if not (try r.present()) { continue }
+        let element = try read(mut r, Form.Nameless) else continue
+        let index = included else continue
+        var one = LinkedMap<String, Tag>()
+        one.insert(String("name"), Tag.String(names[i].copy()))
+        one.insert(String("id"), Tag.Int(i32.wrap(i)))
+        one.insert(String("element"), element_765(CODEC_765[index], element))
+        list.push(Tag.Compound(one))
+    }
+    var field = Writer.new()
+    if included != none {
+        var data = LinkedMap<String, Tag>()
+        data.insert(String("type"), Tag.String(name.copy()))
+        data.insert(String("value"), Tag.List(list))
+        write_field(mut field, name, Tag.Compound(data))
+    }
+    return Synced { names: names, field: field }
+}
+
+// Emit the same nameless root in codec order even when packets were reordered
+// or replaced. Surface encoding errors at the original send point.
+fn codec(s: Store, w: mut Writer) {
+    w.u8(10)
     for name in CODEC_765 {
         let reg = s.registries.find(String(name)) else continue
-        var list = List<Tag>()
-        for (i, entry) in reg.entries.enumerate() {
-            let element = entry else continue
-            var one = LinkedMap<String, Tag>()
-            one.insert(String("name"), Tag.String(reg.names[i].copy()))
-            one.insert(String("id"), Tag.Int(i32.wrap(i)))
-            one.insert(String("element"), element_765(name, element.copy()))
-            list.push(Tag.Compound(one))
-        }
-        var r = LinkedMap<String, Tag>()
-        r.insert(String("type"), Tag.String(String(name)))
-        r.insert(String("value"), Tag.List(list))
-        all.insert(String(name), Tag.Compound(r))
+        w.append(reg.field)
     }
-    return Tag.Compound(all)
+    w.u8(0)
 }
 
 // An entry's data as 1.20.4 reads it. Two element codecs changed (both jars, the captures
@@ -215,10 +221,11 @@ pub fn tags_body(s: Store, r: mut Reader, w: mut Writer) ! Error {
         one.string(registry, MAX_STRING)
         let tags = try r.count(MAX_LIST)
         one.varint(i32.wrap(tags))
+        var entries = List<i32>()
         for _ in 0usize..tags {
-            one.string(try r.string(MAX_STRING), MAX_STRING)
+            try r.copy_string(mut one, MAX_STRING)
             let ids = try r.count(MAX_LIST)
-            var entries = List<i32>()
+            entries.clear()
             for _ in 0usize..ids {
                 let id = try r.varint()
                 let to = try tag_entry(s, kind, id) else continue

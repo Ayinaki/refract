@@ -145,7 +145,22 @@ fn configuration_folds_into_the_login() {
     assert(got[3] == "c {cb("tags")}:{kept_tags}", got[3])
     // Kept packets go once.
     let again = down(mut t, State.Play, "login", login)
-    assert(again.len() == 1usize, "{again}")
+    assert(again.len() == 1usize and again[0] == got[0], "{again}")
+}
+
+@test
+fn a_truncated_replacement_does_not_poison_the_named_registry_root() {
+    var t = configuring()
+    let config = State.Configuration
+    _ = down(mut t, config, "registry_data", String("0a030001780000002a00"))
+    var out = Output.new()
+    _ = t.clientbound(id_of(764, config, Bound.Clientbound, "registry_data"), from_hex("0a03000178000000"), mut out)
+    assert(out.problems.len() == 1usize and out.to_client.is_empty())
+    _ = down(mut t, config, "finish_configuration", String(""))
+    let login = "0000008f00{WORLDS}020303000100{OVERWORLD}{OVERWORLD}{SEED}00ff00000000"
+    let built = "0000008f0000ff{WORLDS}0a0000030001780000002a00{OVERWORLD}{OVERWORLD}{SEED}020303000100000000"
+    let got = down(mut t, State.Play, "login", login)
+    assert(got == ["c {cb("login")}:{built}"], "{got}")
 }
 
 @test

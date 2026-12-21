@@ -63,45 +63,26 @@ impl Handler<Store> for Login {
 ///   (music, ambient sound, mood and additions sound) by its registry name, where 1.19.3 writes
 ///   the event itself, `{sound_id: name}`. A biome 1.19.3 lacks (`cherry_grove`) stays: the
 ///   registry is synchronized, and keeping it keeps every biome ID chunks carry.
-pub fn registries(tag: Tag) -> Tag {
-    let Tag.Compound(m) = tag else return tag.copy()
-    let gone = NEW_REGISTRIES_762.split(" ")
-    var out = LinkedMap<String, Tag>()
-    for (k, v) in m {
-        if gone.contains(k) {
-            continue
-        }
-        if k == BIOMES {
-            out.insert(k.copy(), biomes(v))
-        } else {
-            out.insert(k.copy(), v.copy())
-        }
-    }
-    return Tag.Compound(out)
-}
-
-// The biome registry, `{type, value: [{name, id, element}]}`, with each element as 1.19.3's.
-fn biomes(registry: Tag) -> Tag {
-    let Tag.Compound(m) = registry else return registry.copy()
-    var out = LinkedMap<String, Tag>()
-    for (k, v) in m {
-        if k != "value" {
-            out.insert(k.copy(), v.copy())
-            continue
-        }
-        var kept = List<Tag>()
-        if let Tag.List(items) = v {
-            for e in items {
-                var one = e.copy()
-                if let element = e.get(String("element")) {
-                    _ = one.insert(String("element"), biome(element))
+pub fn registries(tag: own Tag) -> Tag {
+    var root = tag
+    if let Tag.Compound(m) = mut root {
+        for key in NEW_REGISTRIES_762.split(" ") { _ = m.remove(key) }
+        if let Tag.Compound(fields) = mut m.find(BIOMES) {
+            if let value = mut fields.find("value") {
+                if let Tag.List(items) = mut value {
+                    for item in mut items {
+                        let Tag.Compound(entry) = mut item else continue
+                        if let element = mut entry.find("element") {
+                            element = biome(element)
+                        }
+                    }
+                } else {
+                    value = Tag.List([])
                 }
-                kept.push(one)
             }
         }
-        out.insert(k.copy(), Tag.List(kept))
     }
-    return Tag.Compound(out)
+    return root
 }
 
 /// A 1.19.4 biome element as 1.19.3 reads it.
@@ -216,10 +197,11 @@ pub fn tags(down: Ids, up: Ids, events: IdMap, r: mut Reader, w: mut Writer) ! E
         one.string(registry, MAX_STRING)
         let count = try r.count(MAX_LIST)
         one.varint(i32.wrap(count))
+        var kept = List<i32>()
         for _ in 0usize..count {
-            one.string(try r.string(MAX_STRING), MAX_STRING)
+            try r.copy_string(mut one, MAX_STRING)
             let ids = try r.count(MAX_LIST)
-            var kept = List<i32>()
+            kept.clear()
             for _ in 0usize..ids {
                 let id = try r.varint()
                 if blocks {

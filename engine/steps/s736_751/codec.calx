@@ -102,22 +102,33 @@ pub fn dimensions(all: Tag) -> List<Dimension> {
 /// For each biome ID of codec `all`, the 1.16.1 biome: by name, else by category.
 pub fn biomes(all: Tag) -> List<i32> {
     var out = List<i32>()
-    let registry = all.get(String("minecraft:worldgen/biome")) else return out
-    let Tag.List(entries) = registry.get(String("value")) ?? Tag.End else return out
+    let Tag.Compound(root) = all else return out
+    let Tag.Compound(registry) = root.find("minecraft:worldgen/biome") else return out
+    let Tag.List(entries) = registry.find("value") else return out
     for entry in entries {
         let id = (entry.get(String("id")) ?? Tag.End).as_int() else continue
         if id < 0 or id >= 65536i64 {
             continue
         }
         let name = (entry.get(String("name")) ?? Tag.End).as_str() ?? String("")
-        let category = ((entry.get(String("element")) ?? Tag.End).get(String("category")) ?? Tag.End).as_str() ?? String("none")
-        let to = biome_736(name) ?? category_736(category)
+        let to = biome_736(name) ?? category_of(entry)
         while out.len() <= usize.wrap(id) {
             out.push(-1)
         }
         out[usize.wrap(id)] = to
     }
     return out
+}
+
+fn category_of(entry: Tag) -> i32 {
+    if let Tag.Compound(fields) = entry {
+        if let Tag.Compound(element) = fields.find("element") {
+            if let Tag.String(category) = element.find("category") {
+                return category_736(category)
+            }
+        }
+    }
+    return category_736(String("none"))
 }
 
 /// 1.16.1's codec: one list of the dimension types, each its fields with its name, `shrunk` in

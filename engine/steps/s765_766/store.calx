@@ -3,7 +3,7 @@
 module steps.s765_766.store
 
 import mappings.lookup.{IdMap, Registry, load}
-import std.nbt.{Tag}
+import wire.{Writer}
 import steps.s765_766.names.{ATTRIBUTES_765, ATTRIBUTES_766, BANNER_CODES_765, BANNER_PATTERNS_765, EFFECTS_766, ENCHANTMENTS_766, INSTRUMENTS, ITEMS_765, NEW_SOUNDS_766, NEW_SOUND_NAMES_766, POTIONS_766, WIND_BURST_765}
 import types.ids.{Ids, by_name}
 
@@ -26,10 +26,10 @@ pub const BOGGED_766: i32 = 11
 pub const OMINOUS_ITEM_SPAWNER_766: i32 = 61
 
 /// A synchronized registry as the server sent it: entry names in order (with their namespace),
-/// and each entry's data, if it came with any.
+/// plus its encoded codec field for the registries the older client receives.
 pub struct Synced {
     pub names: List<String>
-    pub entries: List<Tag?>
+    pub field: Writer
 }
 
 pub struct Store {

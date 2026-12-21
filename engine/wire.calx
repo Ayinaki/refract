@@ -254,6 +254,20 @@ impl Reader {
 
     /// A VarInt: seven bits a byte, lowest first, at most five bytes.
     pub fn varint(mut self) -> i32 ! WireError {
+        // Most tag members are one- or two-byte IDs. Fall through without
+        // advancing for longer encodings and for truncated inputs.
+        if self.left() >= 2usize {
+            let a = self.data[self.at]
+            if a < 128 {
+                self.at += 1usize
+                return i32(a)
+            }
+            let b = self.data[self.at + 1usize]
+            if b < 128 {
+                self.at += 2usize
+                return i32(a & 127) | (i32(b) << 7)
+            }
+        }
         var value: i32 = 0
         var shift: i32 = 0
         loop {
@@ -311,6 +325,27 @@ impl Reader {
             }
         }
         return s
+    }
+
+    /// Copy a protocol string without allocating a String for an ASCII identifier.
+    /// Write a canonical length even if the input used a longer VarInt. The normal
+    /// decoder still handles UTF-16 limits, replacement characters and errors.
+    pub fn copy_string(mut self, w: mut Writer, max: i32) ! WireError {
+        let start = self.at
+        let n = try self.varint()
+        if n >= 0 and n <= max and usize.wrap(n) <= self.left() {
+            let end = self.at + usize.wrap(n)
+            var i = self.at
+            while i < end and self.data[i] < 128 { i += 1usize }
+            if i == end {
+                w.varint(n)
+                w.raw_range(self.data, self.at, end)
+                self.at = end
+                return
+            }
+        }
+        self.at = start
+        w.string(try self.string(max), max)
     }
 
     /// A string as Java's `readUTF` reads it and NBT writes it: its length in bytes as an
@@ -527,6 +562,15 @@ impl Writer {
         return self.data
     }
 
+    /// Append a completed fragment, including any failure that prevented encoding.
+    pub fn append(mut self, fragment: Writer) {
+        if let problem = fragment.problem() {
+            self.refuse(problem)
+            return
+        }
+        self.data.extend(fragment.data)
+    }
+
     /// Adds the bytes written so far to the end of `out`.
     pub fn append_to(self, out: mut List<u8>) {
         out.extend(self.data)
@@ -589,6 +633,14 @@ impl Writer {
 
     pub fn varint(mut self, v: i32) {
         var left = u32.wrap(v)
+        if left < 16384 {
+            if left >= 128 {
+                self.data.push(u8.wrap(left) | 128)
+                left = left >> 7
+            }
+            self.data.push(u8.wrap(left))
+            return
+        }
         while left >= 0x80 {
             self.data.push(u8.wrap(left) | 0x80)
             left = left >> 7
@@ -628,7 +680,13 @@ impl Writer {
             return
         }
         self.u16(u16.wrap(n))
-        mutf8.encode(s, mut self.data)
+        // Modified UTF-8 only grows for NUL and supplementary code points.
+        // With no growth, the original bytes are already the wire form.
+        if n == s.len() {
+            self.data.extend(s.to_bytes())
+        } else {
+            mutf8.encode(s, mut self.data)
+        }
     }
 
     pub fn uuid(mut self, v: Uuid) {
@@ -795,6 +853,25 @@ fn varints_match_known_bytes() ! Error {
 }
 
 @test
+fn small_varints_preserve_boundaries_and_truncated_reads() ! Error {
+    var w = Writer.new()
+    for i in 0..16385 {
+        let start = w.len()
+        w.varint(i)
+        let width = if i < 128 { 1usize } else if i < 16384 { 2usize } else { 3usize }
+        assert(w.len() == start + width)
+    }
+    w.u8(0x80)
+    var r = Reader.new(w.into_bytes())
+    for i in 0..16385 { assert((try r.varint()) == i) }
+    let err(e) = r.varint() else panic("accepted truncated ID")
+    assert(e.message == "not enough bytes: 1 wanted, 0 left" and r.left() == 0usize)
+    var extra = Reader.new(from_hex("8100 8001 818000 ff"))
+    assert((try extra.varint()) == 1 and (try extra.varint()) == 128 and (try extra.varint()) == 1)
+    assert((try extra.u8()) == 255)
+}
+
+@test
 fn varlongs_match_known_bytes() ! Error {
     let cases: List<(i64, str)> = [(0, "00"), (127, "7f"), (128, "8001"), (2147483647, "ffffffff07"), (9223372036854775807, "ffffffffffffffff7f"), (-1, "ffffffffffffffffff01"), (-2147483648, "80808080f8ffffffff01"), (-9223372036854775808, "80808080808080808001")]
     for (value, hex) in cases {
@@ -854,6 +931,29 @@ fn numbers_are_big_endian() ! Error {
 }
 
 @test
+fn copy_string_agrees_with_the_codec() ! Error {
+    for hex in ["00", "0161", "810061", "03007f61", "02c3a9", "04f09f9880", "03eda080", "03ff80ff", "0361", "0461626364", "ffffffff0f", "8080808080"] {
+        for limit in [0, 1, 2, 3, 4] {
+            var r = Reader.new(from_hex(hex))
+            var fast = Reader.new(from_hex(hex))
+            var w = Writer.new()
+            var expected = Writer.new()
+            match r.string(limit) {
+                ok(s) => {
+                    expected.string(s, limit)
+                    try fast.copy_string(mut w, limit)
+                },
+                err(e) => {
+                    let err(actual) = fast.copy_string(mut w, limit) else panic("accepted {hex}")
+                    assert(actual.message == e.message)
+                },
+            }
+            assert(fast.left() == r.left() and w.into_bytes() == expected.into_bytes(), "{hex}")
+        }
+    }
+}
+
+@test
 fn strings_carry_their_byte_length() ! Error {
     var w = Writer.new()
     w.string("héllo", 16)
@@ -890,6 +990,22 @@ fn strings_respect_their_limit() {
         ok(_) => panic("a string longer than what is left was read"),
         err(e) => assert(e.message == "Not enough bytes in buffer, expected 5, but got 1"),
     }
+}
+
+@test
+fn encoded_fragments_preserve_errors_and_modified_utf8() ! Error {
+    var joined = Writer.new()
+    var part = Writer.new()
+    part.java_string("é€")
+    joined.append(part)
+    part.clear()
+    part.java_string("😀")
+    joined.append(part)
+    assert(to_hex(joined.into_bytes()) == "0005c3a9e282ac0006eda0bdedb880")
+    var broken = Writer.new()
+    part.refuse(String("bad registry"))
+    broken.append(part)
+    assert(broken.len() == 0usize and broken.problem() == some(String("bad registry")))
 }
 
 @test

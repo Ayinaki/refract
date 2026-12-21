@@ -35,7 +35,7 @@ pub struct Store {
     pub down: Ids
     /// Registry IDs from 1.20.1 to 1.20.2, for the stacks the client sends.
     pub up: Ids
-    /// The registries of the last `registry_data`: one nameless compound.
+    /// The registries of the last `registry_data`: the validated root in login's named form.
     pub registries: List<u8>?
     /// What the server sent in configuration for after `login`, in order.
     pub held: List<Held>

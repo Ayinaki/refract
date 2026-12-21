@@ -19,10 +19,11 @@ pub fn tags(r: mut Reader, w: mut Writer) ! Error {
         w.string(registry, MAX_STRING)
         let count = try r.count(MAX_LIST)
         w.varint(i32.wrap(count))
+        var kept = List<i32>()
         for _ in 0usize..count {
-            w.string(try r.string(MAX_STRING), MAX_STRING)
+            try r.copy_string(mut w, MAX_STRING)
             let ids = try r.count(MAX_LIST)
-            var kept = List<i32>()
+            kept.clear()
             for _ in 0usize..ids {
                 let id = try r.varint()
                 if not events {

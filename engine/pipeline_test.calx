@@ -696,6 +696,11 @@ fn a_chain_of_one_protocol_forwards_everything() {
 @test
 fn tables_are_shared_and_storage_is_not() {
     var a = toy_atlas()
+    // Repeated compression notifications must not create shared mutable
+    // instances. The next translator after the prepared one starts empty.
+    a.prepare_login(763, 765, false)!
+    a.prepare_login(763, 765, false)!
+    a.prepare_login(763, 765, true)!
     var first = translator(mut a, 763, 765)
     var second = translator(mut a, 763, 765)
     assert(a.pairs_built() == 1usize)

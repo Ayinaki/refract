@@ -6,7 +6,7 @@ import std.nbt.{Tag}
 import step.{Ctx, Handler}
 import steps.s777_778.clientbound.{round_trips}
 import steps.s777_778.maps.{poi}
-import steps.s777_778.store.{Store}
+import steps.s777_778.store.{Store, new_store}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
@@ -130,7 +130,7 @@ fn kind_of(registry: String) -> Kind {
 // The 26.3 IDs one 26.4 ID of a tag stands for. None for an ID that only reaches 26.3 as a
 // fallback: a tag must not claim that the block standing in for a new one (stone for
 // `snow_bricks`) is, say, mineable with an axe or slippery.
-fn tag_ids(s: Store, kind: Kind, id: i32) -> List<i32> ! Error {
+fn write_ids(s: Store, kind: Kind, id: i32, w: mut Writer) -> i32 ! Error {
     var to = id
     var back = id
     match kind {
@@ -154,14 +154,26 @@ fn tag_ids(s: Store, kind: Kind, id: i32) -> List<i32> ! Error {
             to = try s.down.maps.effect(id)
             back = try s.up.maps.effect(to)
         },
-        Kind.Fluids => return try s.down.maps.fluids(id),
-        Kind.Pois => return [poi(id)],
-        Kind.Same => return [id],
+        Kind.Fluids => {
+            // Only fluids can expand a single ID to several entries.
+            let ids = try s.down.maps.fluids(id)
+            for fluid in ids { w.varint(fluid) }
+            return i32.wrap(ids.len())
+        },
+        Kind.Pois => {
+            w.varint(poi(id))
+            return 1
+        },
+        Kind.Same => {
+            w.varint(id)
+            return 1
+        },
     }
     if not round_trips(id, to, back) {
-        return []
+        return 0
     }
-    return [to]
+    w.varint(to)
+    return 1
 }
 
 /// `tags` (configuration and play, vanilla `update_tags`): IDs of the registries that changed
@@ -181,23 +193,21 @@ impl Handler<Store> for UpdateTags {
             one.string(registry, MAX_STRING)
             let tags = try ctx.r.count(MAX_LIST)
             one.varint(i32.wrap(tags))
+            var entries = Writer.new()
             for _ in 0usize..tags {
-                one.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                try ctx.r.copy_string(mut one, MAX_STRING)
                 let ids = try ctx.r.count(MAX_LIST)
-                var entries = Writer.new()
+                entries.clear()
                 var count = 0
                 for _ in 0usize..ids {
                     let id = try ctx.r.varint()
                     if drop {
                         continue
                     }
-                    for to in try tag_ids(ctx.store, kind, id) {
-                        entries.varint(to)
-                        count += 1
-                    }
+                    count += try write_ids(ctx.store, kind, id, mut entries)
                 }
                 one.varint(count)
-                one.raw(entries.into_bytes())
+                one.append(entries)
             }
             if not drop {
                 body.raw(one.into_bytes())
@@ -207,6 +217,23 @@ impl Handler<Store> for UpdateTags {
         ctx.w.varint(kept)
         ctx.w.raw(body.into_bytes())
     }
+}
+
+@test
+fn tag_counts_cover_expanded_omitted_and_unchanged_members() ! Error {
+    let s = new_store()
+    var w = Writer.new()
+    assert((try write_ids(s, Kind.Fluids, 1, mut w)) == 2)
+    // Effect 40 falls back to slowness and must leave no bytes in the tag.
+    assert((try write_ids(s, Kind.Effects, 40, mut w)) == 0)
+    assert((try write_ids(s, Kind.Same, -1, mut w)) == 1)
+    var r = Reader.new(w.into_bytes())
+    assert((try r.varint()) == 1 and (try r.varint()) == 2 and (try r.varint()) == -1)
+    assert(r.left() == 0usize)
+    var invalid = Writer.new()
+    if let ok(_) = write_ids(s, Kind.Fluids, 3, mut invalid) { panic("unknown fluid accepted") }
+    if let ok(_) = write_ids(s, Kind.Blocks, -1, mut invalid) { panic("negative block accepted") }
+    assert(invalid.len() == 0usize)
 }
 
 @test

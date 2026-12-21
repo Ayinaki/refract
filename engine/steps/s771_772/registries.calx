@@ -143,10 +143,11 @@ impl Handler<Store> for UpdateTags {
             ctx.w.string(registry, MAX_STRING)
             let tags = try ctx.r.count(MAX_LIST)
             ctx.w.varint(i32.wrap(tags))
+            var kept = Writer.new()
             for _ in 0usize..tags {
-                ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                try ctx.r.copy_string(mut ctx.w, MAX_STRING)
                 let ids = try ctx.r.count(MAX_LIST)
-                var kept = Writer.new()
+                kept.clear()
                 var count = 0
                 for _ in 0usize..ids {
                     let id = try ctx.r.varint()
@@ -165,7 +166,7 @@ impl Handler<Store> for UpdateTags {
                     }
                 }
                 ctx.w.varint(count)
-                ctx.w.raw(kept.into_bytes())
+                ctx.w.append(kept)
             }
         }
     }

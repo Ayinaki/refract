@@ -244,6 +244,8 @@ fn chain_error(message: own String) -> ChainError {
 // A step as its folder gave it, with what was built from it so far.
 struct Loaded {
     step: Step
+    // At most one fresh, never-used instance. The translator takes ownership.
+    ready: (dyn Instance)?
     down: Shared<StepHops>?
     up: Shared<StepHops>?
 }
@@ -317,7 +319,7 @@ impl Atlas {
             fail chain_error("{step.name()} has {wrong.len()} mistakes:\n  {wrong.join("\n  ")}")
         }
         self.loaded_keys.push(key)
-        self.loaded.push(Loaded { step: step, down: none, up: none })
+        self.loaded.push(Loaded { step: step, ready: none, down: none, up: none })
         return self.loaded.len() - 1usize
     }
 
@@ -354,8 +356,10 @@ impl Atlas {
         fail chain_error("there is no chain from {client} to {server}")
     }
 
-    /// Precompile half the steps of a long chain during a login callback. The
-    /// actual route and per-player instances are still made once, on demand.
+    /// Precompile half the steps of a long chain during a login callback.
+    /// For pre-configuration clients use the compression callback's spare
+    /// time to decode the older half's registry tables. Leave login success
+    /// free of that work, since the newer half has more packet handlers.
     /// A login without compression can skip the first half without affecting
     /// correctness. load, node and hops share the same caches as routes_for.
     pub fn prepare_login(mut self, client: i32, server: i32, second: bool) ! ChainError {
@@ -369,7 +373,12 @@ impl Atlas {
             let b = chain[k + 1usize]
             _ = try self.node(a)
             let at = try self.load(a.min(b), a.max(b))
-            if self.loaded[at].step.translates(dir) { _ = self.hops(at, dir) }
+            if self.loaded[at].step.translates(dir) {
+                _ = self.hops(at, dir)
+                if not second and client >= 477 and client <= 763 and dir == Dir.Down and self.loaded[at].ready == none {
+                    self.loaded[at].ready = some(self.loaded[at].step.factory.instance())
+                }
+            }
         }
     }
 
@@ -424,7 +433,11 @@ impl Atlas {
         var out = List<dyn Instance>()
         for hops in routes.steps {
             let at = try self.load(hops.value.lo, hops.value.hi)
-            out.push(self.loaded[at].step.factory.instance())
+            if let fresh = self.loaded[at].ready.take() {
+                out.push(fresh)
+            } else {
+                out.push(self.loaded[at].step.factory.instance())
+            }
         }
         return out
     }

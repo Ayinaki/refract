@@ -342,6 +342,13 @@ pub fn write(w: mut Writer, form: Form, tag: Tag?) {
     }
 }
 
+/// Write one named field of a compound, without the surrounding compound.
+pub fn write_field(w: mut Writer, key: String, value: Tag) {
+    w.u8(value.id())
+    w.java_string(key)
+    write_payload(mut w, value)
+}
+
 fn write_payload(w: mut Writer, tag: Tag) {
     match tag {
         Tag.End => w.refuse("an end tag can't be inside a list or a compound"),
@@ -377,9 +384,7 @@ fn write_payload(w: mut Writer, tag: Tag) {
         },
         Tag.Compound(m) => {
             for (k, v) in m {
-                w.u8(v.id())
-                w.java_string(k)
-                write_payload(mut w, v)
+                write_field(mut w, k, v)
             }
             w.u8(END)
         },

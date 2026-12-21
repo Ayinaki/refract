@@ -121,22 +121,17 @@ pub fn old_biome(element: own LinkedMap<String, Tag>) -> LinkedMap<String, Tag> 
 /// through `old_biome`; everything keeps its place.
 pub fn old_codec(codec: own Tag) -> Tag {
     let Tag.Compound(root) = codec else return Tag.Compound(LinkedMap<String, Tag>())
-    var out = LinkedMap<String, Tag>()
-    for (key, value) in root {
-        if key == "minecraft:dimension_type" {
-            out.insert(key.copy(), old_registry(value.copy(), true))
-        } else if key == "minecraft:worldgen/biome" {
-            out.insert(key.copy(), old_registry(value.copy(), false))
-        } else {
-            out.insert(key.copy(), value.copy())
-        }
+    var out = root
+    if let Tag.Compound(fields) = mut out.find("minecraft:dimension_type") {
+        old_registry_fields(mut fields, true)
+    }
+    if let Tag.Compound(fields) = mut out.find("minecraft:worldgen/biome") {
+        old_registry_fields(mut fields, false)
     }
     return Tag.Compound(out)
 }
 
-fn old_registry(registry: own Tag, dimensions: bool) -> Tag {
-    let Tag.Compound(fields) = registry else return registry
-    var m = fields
+fn old_registry_fields(m: mut LinkedMap<String, Tag>, dimensions: bool) {
     if let Tag.List(entries) = m.remove("value") {
         var out = List<Tag>()
         var rest = entries
@@ -156,7 +151,6 @@ fn old_registry(registry: own Tag, dimensions: bool) -> Tag {
         // `value` follows `type`, so it goes back last too.
         m.insert(String("value"), Tag.List(out))
     }
-    return Tag.Compound(m)
 }
 
 /// Reads the dimension type of `login` and `respawn`, remembers its shape and writes it as
