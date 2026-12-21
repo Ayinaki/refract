@@ -320,14 +320,14 @@ The default matrix uses the release protocols in `bin/refract-e2e.js`. Override 
 runner. The default idle stage lasts 20 seconds. The short example tests disconnect
 and cleanup but does not wait for a full keep-alive interval.
 
-The harness installs the bundle and the sample capabilities file, checks that Calcite
+The harness installs only the bundle in `plugins/+raw_packets/`, checks that Calcite
 loaded Refract and runs the bot on the server port. There is no second connection to tap.
 Each report includes the bot stages, a clean-leave check and the log directory. A plugin
 translation error, a plugin time-budget fault, an incomplete bot session or a missing
 clean leave fails the run. Use the separate schema validator to check packet layouts.
 
 The login probe tests pings and entry into configuration or play against the plugin.
-For 26.2 and 26.3, use `node plugin/check.mjs` from the root. That script reads the
+For a shorter join check on 26.2 and 26.3, run `node plugin/check.mjs` from the root. It reads the
 supplement packet IDs, completes a compressed login, answers configuration and teleport
 packets and checks for a chunk batch. Use `--bot` to add Calcite's 26.4 session bot.
 
@@ -377,13 +377,12 @@ and **the newest is 26.1 (protocol 775)**:
 That's 28 of Refract's 52 protocols. minecraft-protocol also lists 1.7, which is below Refract's
 range. The bot accepts any protocol minecraft-data has (`--version 1.9`, `1.16.1`, ...), so the
 other minor releases may well work, but mineflayer isn't tested on them upstream: a failure there
-may be mineflayer's. **26.2, 26.3, 26.4 and 26.4.1 (776 to 779) can't be driven at all**: no
-client library speaks them yet. Calcite's protocol bot speaks 26.4.1 and is what `capture` uses,
-but it runs Calcite's own scenarios, not this one.
+may be mineflayer's. For **26.2 through 26.4.1 (776 to 779)** the direct runner uses the
+[modern protocol client](../../tests/harness/modern-gameplay.md). It runs the same 18 stages
+and verifies the handshake on the wire. Calcite's own protocol bot still supplies captures.
 
 ## What can't be tested automatically
 
-- **Full sessions from 26.2 onwards.** Scripted probes cover only the scenarios above.
 - **Real accounts.** `upstream/check-online.mjs` uses a local session service. Its
   responses do not establish that a real Mojang account can join.
 - **What a real client does with a packet.** `validate` checks layout; the bot checks what
@@ -430,6 +429,7 @@ node plugin/check.mjs --bot --record
 node upstream/check-online.mjs --calcite "$REFRACT_CALCITE" --calcite-src /path/to/calcite-source --record
 ```
 
+The default direct matrix includes every enabled client through native 26.4.1.
 The direct harness records each result, including failures. A join needs login, spawn
 and chunks. Play also needs all 18 stages, a clean leave and no server error. The two
 specialized suites record their positive results only on a complete successful run.
@@ -446,6 +446,8 @@ each attempt. Every attempt has to pass to earn a checkmark in that run.
 To import existing direct reports, pass their JSON paths in chronological order to
 `node tests/harness/bin/compatibility.js`. Use only runs for this server version.
 Reports without a matching `announced` value for each client must be rerun.
+New reports record their installation mode. The importer rejects `explicit-grant`
+reports. For older reports, verify the install mode before importing.
 The chart summarizes recorded protocol results. It does not infer a pass from packet
 schema checks, a merged step, or the availability of a protocol number.
 

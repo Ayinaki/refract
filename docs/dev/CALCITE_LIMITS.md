@@ -25,8 +25,15 @@ used here. Until that change ships, use the exact build in the [install guide](.
 
 - Through 1.16.5 only the bottom 256 blocks of each dimension are visible. In this overworld
   that is Y -64 through 191. On 1.15.x piglins, hoglins and striders use older entity models.
-- A bot session covers a finite set of actions. Scripted 26.2 and 26.3 clients only reach
-  initial play and chunks. The online checks use a local substitute for Mojang's session service.
-- There are no implemented routes below 1.14 or above 26.4.1. The manifest pins the server to
+- The [modern client](../../tests/harness/modern-gameplay.md) tests all 18 offline stages
+  on 26.2 through 26.4.1. The online checks use a local substitute for Mojang's session
+  service. They verify the returned profile and require an invalid session to stay out.
+- [Calcite #1340](https://github.com/ellipog/calcite/pull/1340) adds an opt-in notification
+  for translators that own login. Refract still uses host authentication. The callback
+  alone cannot make a legacy client answer a modern challenge.
+- [Calcite #1341](https://github.com/ellipog/calcite/pull/1341) separates the optional
+  translator time limit from tick work. The default remains 10 ms. An overrun still
+  disconnects the client. The matrix uses the default, with no policy override.
+- Direct connections are disabled below 1.14 or above 26.4.1. The manifest pins the server to
   779. Translating packets in both directions on one connection does not imply that swapping
   the client and server versions works.

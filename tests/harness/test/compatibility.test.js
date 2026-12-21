@@ -36,15 +36,18 @@ test('joining alone never certifies gameplay', () => {
   assert.deepEqual(directResult(report), { join: true, play: true })
   assert.equal(directResult({ ...report, leftCleanly: false }).play, false)
   assert.equal(directResult({ ...report, ok: false }).play, false)
+  assert.throws(() => directResults([report], 'explicit-grant'), /default one-file/)
+  assert.equal(directResults([report], 'drop-in')[573].play, true)
   const failed = { ...report, ok: false, stages: [] }
   assert.deepEqual(directResults([failed, report])[573], { join: false, play: false })
 })
 
 test('the README chart and release table match recorded results', () => refresh({}, true))
 
-test('the direct bot covers the enabled 1.14 releases through protocol 775', () => {
+test('the direct matrix covers every enabled protocol including native', () => {
   const protocols = directClients().map(toProtocol)
-  assert.equal(protocols[0], 775)
+  assert.deepEqual(protocols, PROTOCOLS.filter(id => id >= minimum).reverse())
+  assert.deepEqual(protocols.slice(0, 5), [779, 778, 777, 776, 775])
   assert.equal(protocols.at(-1), minimum)
   assert.equal(new Set(protocols).size, protocols.length)
   assert.deepEqual(protocols.filter(id => id >= 477 && id <= 498), [498, 490, 485, 480, 477])

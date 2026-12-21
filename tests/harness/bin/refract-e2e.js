@@ -42,7 +42,8 @@ run(async () => {
   const logDir = values['log-dir'] || path.join(cacheRoot(), 'refract-e2e', String(Date.now()))
   const plugin = values.plugin || path.join(repoRoot(), 'build', 'plugin', 'refract.calcite')
   if (!fs.existsSync(plugin)) throw new Error('Run bash plugin/build.sh first or supply --plugin')
-  const summary = { ok: true, plugin, logDir, clients: [] }
+  const installation = process.env.REFRACT_EXPLICIT_GRANT === '1' ? 'explicit-grant' : 'drop-in'
+  const summary = { ok: true, plugin, installation, logDir, clients: [] }
   const attempts = new Map()
   for (const client of values.clients.split(',').map(s => s.trim()).filter(Boolean)) {
     const protocol = toProtocol(client)
@@ -74,7 +75,7 @@ run(async () => {
     if (!report.ok) summary.ok = false
     log(`${name}: ${report.ok ? 'PASS' : `FAIL (${summary.clients.at(-1).error})`}`)
   }
-  if (values.record) refresh(directResults(summary.clients))
+  if (values.record) refresh(directResults(summary.clients, installation))
   writeJson(values.out, summary)
   return summary.ok ? 0 : 1
 })

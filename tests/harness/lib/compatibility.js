@@ -11,10 +11,10 @@ const columns = ['join', 'play', 'online']
 const labels = ['Offline join', 'Gameplay', 'Online login']
 const stages = 'login spawn chunks move chat blocks inventory entities container weather sign tablist damage death dimension explore stay leave'.split(' ')
 
-// The 18-stage bot ends at protocol 775. Newer clients use the separate
-// plugin and online probes. Include new legacy routes as the gate moves.
+// The runner dispatches 776 through 779 to the modern client, and older
+// versions to Mineflayer. Keep the native release in the same regression run.
 export function directClients () {
-  return PROTOCOLS.filter(id => id >= minimum && id <= 775).reverse().map(gameVersionOf)
+  return PROTOCOLS.filter(id => id >= minimum && id <= 779).reverse().map(gameVersionOf)
 }
 
 export function directResult (client) {
@@ -31,7 +31,12 @@ export function directResult (client) {
 }
 
 // A repeated client must pass every attempt in the same report.
-export function directResults (clients) {
+export function directResults (clients, installation) {
+  // Older summaries predate the installation field. Never certify a debug
+  // policy just because the importing shell has since cleared its override.
+  if (installation !== undefined && installation !== 'drop-in') {
+    throw new Error('Record results using the default one-file installation')
+  }
   const updates = {}
   for (const c of clients) {
     const result = directResult(c)

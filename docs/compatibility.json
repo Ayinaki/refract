@@ -33,8 +33,8 @@
   "773": {"join":true,"play":true},
   "774": {"join":true,"play":true},
   "775": {"join":true,"play":true},
-  "776": {"join":true},
-  "777": {"join":true},
-  "778": {"join":true,"online":true},
-  "779": {"join":true,"online":true}
+  "776": {"join":true,"play":true},
+  "777": {"join":true,"play":true},
+  "778": {"join":true,"play":true,"online":true},
+  "779": {"join":true,"play":true,"online":true}
 }

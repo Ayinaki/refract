@@ -9,8 +9,8 @@ The standalone proxy has been removed. Fix host API gaps upstream when possible.
 ## Remaining work
 
 1. Support authenticated legacy login with identity checks intact, then verify real accounts.
-2. Connect the remaining legacy steps through 1.13.2 to 1.14. Exercise each complete
-   route against Calcite before advertising it.
+2. Stabilize the four intermittent joins under the default budget. The remaining
+   steps down to 1.8 have landed. Exercise each route on Calcite before enabling it.
 3. Add newer-client routes as protocols appear beyond the server. The existing reverse
    steps alone do not constitute a general older-server implementation.
 4. Measure concurrent joins, per-player memory and frame timings. Cover gameplay outside
@@ -27,7 +27,14 @@ they pass consistently. In the 1.14 family, configuration timeouts affected 1.14
 and 1.14.1. Earlier reports labeled 1.14.2 actually sent protocol 477 (1.14).
 After the handshake correction, three runs announced 485 and completed all 18
 stages with clean disconnects. The 1.14.3 and 1.14.4 runs also passed.
-The earlier run below used a separate 25 ms grant.
+The run in the next section used a separate 25 ms grant.
+
+All four protocols from 26.2 to 26.4.1 completed all 18 stages in a direct run on
+Windows with the default limits and a 20-second idle. Two earlier runs on 26.3 and
+26.4 exceeded the host's 50 ms wall-clock safeguard during concurrent builds.
+Both passed three subsequent sessions each, including the combined host build with
+the proposed admission callback and frame limit. Keep the wall-clock failures in
+mind when testing under load.
 
 ## Direct plugin verification
 

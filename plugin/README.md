@@ -26,12 +26,11 @@ section into `plugins/capabilities.toml`, preserving other plugins and avoiding 
 # Refract needs access to raw frames on connections it translates.
 [plugins.refract]
 grant = ["raw_packets"]
-tick-budget-ms = 25
 ```
 
-Calcite requires an explicit raw packet grant. The sample gives Refract 25 ms because
-the default 10 ms sometimes expired during login or chunk delivery under load.
-It does not change other plugins' budgets. Start Calcite and check for
+The sample grants only raw packet access and leaves the server's time limits intact.
+Some older clients still encounter [intermittent timeouts](../docs/dev/ROADMAP.md#one-file-install).
+Start Calcite and check for
 `Loaded plugin refract` and `Refract native translator for protocol 779`.
 Use the normal server address. No forwarding or extra listener is needed.
 
