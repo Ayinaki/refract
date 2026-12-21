@@ -222,6 +222,23 @@ fn registries_become_one_codec_before_the_tags() {
     assert(finish == [to_client(State.Configuration, "finish_configuration", Writer.new())], "{finish}")
 }
 
+// The nether and the end have a plain number where the overworld has a distribution. 1.20.4
+// requires the field (`No key monster_spawn_light_level`) and refuses the whole registry without it.
+@test
+fn values_of_the_other_form_stay_as_they_are() {
+    var t = translator(State.Configuration)
+    let level = Tag.Int(7)
+    let dim = compound([("height", Tag.Int(256)), ("monster_spawn_light_level", level.copy())])
+    _ = down(mut t, State.Configuration, "registry_data", registry("minecraft:dimension_type", [("minecraft:the_nether", dim.copy())]))
+    // A map is what both read here; anything else is the client's to judge, not the step's to lose.
+    let odd = compound([("asset_name", text("odd")), ("override_armor_materials", text("x"))])
+    _ = down(mut t, State.Configuration, "registry_data", registry("minecraft:trim_material", [("a:odd", odd.copy())]))
+    let sent = down(mut t, State.Configuration, "finish_configuration", Writer.new())
+    var codec = Writer.new()
+    nbt(mut codec, compound([codec_registry("minecraft:trim_material", [codec_entry("a:odd", 0, odd)]), codec_registry("minecraft:dimension_type", [codec_entry("minecraft:the_nether", 0, dim)])]))
+    assert(sent == [to_client(State.Configuration, "registry_data", codec), to_client(State.Configuration, "finish_configuration", Writer.new())], "{sent}")
+}
+
 @test
 fn registry_fields_replace_atomically_and_keep_sparse_ids() {
     let config = State.Configuration
