@@ -66,13 +66,20 @@ test('modern columns use the correct biome resolution and signed world coordinat
     const dirt = world.blocks.indexOf('dirt')
     const states = Buffer.alloc(2048)
     states.writeBigUInt64BE(1n << 60n, states.length - 8)
+    const biomes = Buffer.alloc(protocol < 778 ? 8 : 512)
+    biomes.writeBigUInt64BE(1n << 63n, biomes.length - 8)
     const bytes = Buffer.concat([
       Buffer.of(0, 1, 0, 0, 4, 2, 0), encodeVarInt(dirt), states,
-      Buffer.of(1, 2, 0, 1), Buffer.alloc(protocol < 778 ? 8 : 512),
+      Buffer.of(1, 2, 0, 1), biomes,
       Buffer.of(0, 0, 0, 0, 0, 0, 0, 0)
     ])
     world.observe('map_chunk', { x: -1, z: -1, chunkData: bytes })
     const p = { x: -1, y: -49, z: -1 }
+    const column = world.columns.get('-1,-1')
+    assert.equal(column.biome(-1, 15, -1), 1)
+    assert.equal(column.biome(-4, 12, -4), protocol < 778 ? 1 : 0)
+    assert.equal(column.biome(-5, 15, -1), 0)
+    assert.equal(column.biome(-1, 16, -1), 0)
     assert.equal(world.block(p), 'dirt')
     assert.equal(world.block({ ...p, x: -2 }), 'air')
     world.observe('block_change', { location: p, type: 0 })
@@ -101,6 +108,26 @@ test('a direct palette is big endian and only blocks from the current dimension 
   assert.equal(world.block(point), undefined)
   assert.equal(world.changes.size, 0)
   assert.equal(world.columns.size, 0)
+})
+
+test('a final batch after client quit is decoded without writing another acknowledgement', async t => {
+  const seen = []
+  const client = new ModernClient(loadVersion(779), {}, null, name => seen.push(name))
+  const write = t.mock.method(client.socket, 'write', () => true)
+  client.state = 'play'
+  try {
+    client.receive('chunk_batch_finished', { batchSize: 4 })
+    assert.equal(write.mock.callCount(), 1)
+    client.leaving = true
+    client.socket.end()
+    client.receive('chunk_batch_finished', { batchSize: 1 })
+    assert.deepEqual(seen, ['chunk_batch_finished', 'chunk_batch_finished'])
+    assert.equal(write.mock.callCount(), 1)
+    assert.throws(() => client.receive('kick_disconnect', { reason: 'late' }), /kicked/)
+  } finally {
+    client.socket.destroy()
+    await client.closed
+  }
 })
 
 test('a malformed login fails the entire session and leaves all 18 results visible', async t => {

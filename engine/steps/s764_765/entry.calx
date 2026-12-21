@@ -10,7 +10,7 @@ module steps.s764_765.entry
 
 import state.{Bound, Dir, State}
 import step.{Step, Table}
-import steps.s764_765.clientbound.{BlockAction, BlockChange, Chunk, ContainerClose, ContainerContent, ContainerSetData, ContainerSetSlot, Cooldown, EntityMetadata, Explode, GameEvent, LevelEvent, LevelParticles, MerchantOffers, MultiBlockChange, RemoveEntities, SetEquipment, Sound, SpawnEntity, Statistics, UpdateRecipes}
+import steps.s764_765.clientbound.{BlockAction, BlockChange, BlockEntityData, Chunk, ContainerClose, ContainerContent, ContainerSetData, ContainerSetSlot, Cooldown, EntityMetadata, Explode, GameEvent, LevelEvent, LevelParticles, MerchantOffers, MultiBlockChange, RemoveEntities, SetEquipment, Sound, SpawnEntity, Statistics, UpdateRecipes}
 import steps.s764_765.commands.{Commands}
 import steps.s764_765.packs.{AddPack, PackAnswer, UpdateTags}
 import steps.s764_765.serverbound.{ContainerClick, SetCreativeModeSlot, SetJigsawBlock}
@@ -70,6 +70,7 @@ pub fn step() -> Step {
     t.rewrite<BlockChange>(down, play, cb, "block_change")
     t.rewrite<MultiBlockChange>(down, play, cb, "multi_block_change")
     t.rewrite<Chunk>(down, play, cb, "map_chunk")
+    t.custom<BlockEntityData>(down, play, cb, "tile_entity_data")
     t.rewrite<LevelEvent>(down, play, cb, "world_event")
     t.rewrite<BlockAction>(down, play, cb, "block_action")
     t.rewrite<Statistics>(down, play, cb, "statistics")

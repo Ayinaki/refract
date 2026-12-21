@@ -461,6 +461,44 @@ This covers the default server data and exercised packets. Custom packs, all
 possible item components, every chunk palette and every game interaction remain
 outside its coverage.
 
+## World gallery
+
+Run from the repo root with `REFRACT_CALCITE` set to a compatible development
+server executable. The arguments are the packaged plugin, output directory,
+port slot and optional list of protocols or release names.
+
+```sh
+node tests/harness/bin/gallery.js build/refract.calcite build/gallery 149
+node tests/harness/bin/gallery.js build/refract.calcite build/gallery-focus 150 779 1.20.2 1.10.2 47
+```
+
+The runner starts a temporary flat Calcite world on loopback in offline mode.
+Only this disposable world gets the placement commands and test game rules.
+One client per selected protocol joins the same world in sequence. With no
+filter the runner uses all 52 release protocols. Patch releases sharing a
+protocol share a probe.
+
+The landing pad is at 256, -41, 256. The upper level has 48 glass pens with
+the passive mob registry plus bats, striders, villagers and wandering traders.
+Below it, 1,311 block types sit in glass cases at Y -56 in registry order,
+37 per row from west to east. The 68 biome swatches extend through the
+legacy 2D sampling height. The coordinate lists are in
+[gallery.js](../../tests/harness/lib/gallery.js).
+
+`summary.json` records missing samples, distinct names, non-air samples seen as
+air and server translation faults. Each `<protocol>.json` records the observed
+names by source name in the gallery stage. A missing column, unrecognised ID,
+absent resident, changed native name, failed bot stage or translator fault
+fails the run. For 1.10, the reader supplies names for block IDs 213–217 and
+living entity 102 absent from minecraft-data. The lookup uses the received ID.
+
+A successful run proves delivery and decoding. Several old clients display
+one substitute for many newer blocks or creatures. Non-air blocks mapped to
+air deserve review even on a passing run. This samples one placement per
+block type, without exercising every property, mob behaviour, item, rendering
+path or interaction. For inventory and block changes also run the translation
+audit above. Online authentication is tested separately.
+
 ## Real-client checks
 
 On 2026-12-21 a signed-in Modrinth account reached multiplayer on Vanilla 26.3

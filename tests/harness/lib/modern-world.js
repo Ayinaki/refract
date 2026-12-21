@@ -38,15 +38,20 @@ export function decodeColumn (buf, protocol, height) {
     }
   }
   const sections = []
+  const biomes = []
   for (let y = 0; y < height; y += 16) {
     if (buf.readUInt16BE(offset) > 4096 || buf.readUInt16BE(offset + 2) > 4096) throw new Error('invalid section counts')
     offset += 4
     sections.push(container(4096, 8))
-    if (protocol >= 778) container(4096, 8)
-    else container(64, 3)
+    biomes.push(protocol >= 778 ? container(4096, 8) : container(64, 3))
   }
   if (offset !== buf.length) throw new Error(`${buf.length - offset} extra chunk bytes`)
-  return (x, y, z) => sections[y >> 4]((y & 15) << 8 | (z & 15) << 4 | (x & 15))
+  const index = (x, y, z) => (y & 15) << 8 | (z & 15) << 4 | (x & 15)
+  const column = (x, y, z) => sections[y >> 4](index(x, y, z))
+  column.biome = (x, y, z) => biomes[y >> 4](protocol >= 778
+    ? index(x, y, z)
+    : ((y & 12) << 2) | (z & 12) | ((x & 15) >> 2))
+  return column
 }
 
 export const key = p => [p.x, p.y, p.z].join(',')
@@ -81,6 +86,7 @@ export class World {
   observe (name, data) {
     switch (name) {
       case 'registry_data':
+        if (data.id === 'minecraft:worldgen/biome') this.biomes = data.entries.map(e => e.key.replace(/^minecraft:/, ''))
         if (data.id === 'minecraft:dimension_type') this.dimensions = data.entries
         if (data.id === 'minecraft:world_clock') this.clock = data.entries.findIndex(e => e.key === 'minecraft:overworld')
         break

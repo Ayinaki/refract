@@ -175,7 +175,7 @@ const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms))
  * CONSOLE_STAGES are left out), `consoleLift` (how far the bot's Y lies above the server's, taken
  * off the Y of every console command; default 0). Never throws: returns the report.
  */
-export async function runBot ({ host = '127.0.0.1', port, version, username = 'RefractBot', timeoutMs = 20000, stages = STAGES, stayMs = 20000, log = () => {}, trace = null, console: serverConsole = null, consoleLift = 0, observe }) {
+export async function runBot ({ host = '127.0.0.1', port, version, username = 'RefractBot', timeoutMs = 20000, stages = STAGES, stayMs = 20000, log = () => {}, trace = null, console: serverConsole = null, consoleLift = 0, observe, inspectWorld }) {
   if (!serverConsole) stages = stages.filter(s => !CONSOLE_STAGES.includes(s))
   const protocol = toProtocol(version)
   const gameVersion = gameVersionOf(protocol)
@@ -289,6 +289,7 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
     if (!below) throw new Error('the block under the bot is not loaded')
     return { columns, blockBelow: below.name }
   })
+  await stage('gallery', () => inspectWorld({ bot, consoleLift }))
   await stage('move', async () => {
     const start = bot.entity.position.clone()
     // The server's own teleports come as forced moves; a refused move is one that puts the bot

@@ -74,6 +74,22 @@ fn up(t: mut Translator, state: State, name: str, hex: String) -> List<String> {
     return sent
 }
 
+@test
+fn remove_crafter_and_trial_spawner_without_losing_pots_or_light() {
+    var t = translator(State.Play)
+    let head = "00000000000000000a00080000000000000000"
+    let pot = "120040280a00"
+    let tail = "000000000000"
+    let chunk = down(mut t, State.Play, "map_chunk", "{head}03110040290a00{pot}1300402a0a00{tail}")
+    let id = cb("map_chunk")
+    assert(chunk == ["{id}:{head}01{pot}{tail}"])
+    let data = "tile_entity_data"
+    let update = cb(data)
+    assert(down(mut t, State.Play, data, String("0000000000000000290a00")).len() == 0usize)
+    assert(down(mut t, State.Play, data, String("00000000000000002a0a00")).len() == 0usize)
+    assert(down(mut t, State.Play, data, String("0000000000000000280a00")) == ["{update}:0000000000000000280a00"])
+}
+
 fn cb(name: str) -> i32 {
     return id_of(764, State.Play, Bound.Clientbound, name)
 }

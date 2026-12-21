@@ -9,3 +9,7 @@ npm ci
 npm test
 REF=/path/to/refract-ref npm run selftest
 ```
+
+Run the [world gallery](../../docs/dev/TESTING.md#world-gallery) with
+`node bin/gallery.js /path/to/refract.calcite /path/to/report 149` and
+`REFRACT_CALCITE` set to the test server executable.

@@ -909,9 +909,8 @@ impl Translator {
 
     // Runs the handler of step `k` for a packet at node `node` and carries out what it asks.
     fn handle(mut self, k: usize, node: usize, next: usize, way: Bound, state: State, id: i32, hop: HopInfo, body: own List<u8>, depth: i32, out: mut Output) {
-        let step = self.step_name_at(k)
         if depth >= MAX_DEPTH {
-            self.problem(mut out, ProblemKind.Runaway, step, node, way, state, id, "handlers sent packets more than {MAX_DEPTH} deep; the handlers keep answering each other")
+            self.problem(mut out, ProblemKind.Runaway, self.step_name_at(k), node, way, state, id, "handlers sent packets more than {MAX_DEPTH} deep; the handlers keep answering each other")
             self.recycle(body)
             return
         }
@@ -932,7 +931,7 @@ impl Translator {
         }
         if let message = fault {
             self.stats.failed += 1
-            self.problem(mut out, ProblemKind.HandlerFailed, step, node, way, state, id, message)
+            self.problem(mut out, ProblemKind.HandlerFailed, self.step_name_at(k), node, way, state, id, message)
             self.recycle(original)
             self.recycle(written)
             self.recycle(bytes)
@@ -940,14 +939,47 @@ impl Translator {
         }
         let t = table_index(state, way)
         let at = usize.wrap(id)
-        if hop.action == Action.Rewrite {
-            let far = self.far_id(k, t, at, hop.dest_id, next, way, state)
-            if far < 0 {
-                self.unknown_name(mut out, k, node, next, way, state, id)
-                self.recycle(written)
+        // A single output owns the whole buffer. Return the scratch space before recursing
+        // so the next step can reuse it, even on routes longer than the pool.
+        if effects.is_empty() {
+            self.recycle(bytes)
+            self.recycle(original)
+            if hop.action == Action.Rewrite {
+                self.forward_body(k, node, next, way, state, id, hop, written, depth, mut out)
             } else {
-                self.deliver(next, way, far, written, depth + 1, mut out)
+                self.recycle(written)
             }
+            return
+        }
+        if hop.action == Action.Custom and effects.len() == 1usize {
+            match effects[0usize] {
+                Effect.Pass => {
+                    self.recycle(bytes)
+                    self.recycle(written)
+                    self.forward_body(k, node, next, way, state, id, hop, original, depth, mut out)
+                    return
+                },
+                Effect.ToClient { name, start, end } => {
+                    if start == 0usize and end == bytes.len() {
+                        self.recycle(original)
+                        self.recycle(written)
+                        self.send_owned(k, Bound.Clientbound, name, bytes, depth, mut out)
+                        return
+                    }
+                },
+                Effect.ToServer { name, start, end } => {
+                    if start == 0usize and end == bytes.len() {
+                        self.recycle(original)
+                        self.recycle(written)
+                        self.send_owned(k + 1usize, Bound.Serverbound, name, bytes, depth, mut out)
+                        return
+                    }
+                },
+                _ => {},
+            }
+        }
+        if hop.action == Action.Rewrite {
+            self.forward_body(k, node, next, way, state, id, hop, written, depth, mut out)
         } else {
             self.recycle(written)
         }
@@ -980,21 +1012,36 @@ impl Translator {
         self.recycle(bytes)
     }
 
+    fn forward_body(mut self, k: usize, node: usize, next: usize, way: Bound, state: State, id: i32, hop: HopInfo, body: own List<u8>, depth: i32, out: mut Output) {
+        let far = self.far_id(k, table_index(state, way), usize.wrap(id), hop.dest_id, next, way, state)
+        if far < 0 {
+            self.unknown_name(mut out, k, node, next, way, state, id)
+            self.recycle(body)
+        } else {
+            self.deliver(next, way, far, body, depth + 1, mut out)
+        }
+    }
+
     // Sends a packet a handler asked for, starting at node `node`, which is the side of the
     // handler's step the packet is headed for.
     fn send(mut self, node: usize, way: Bound, name: str, bytes: List<u8>, start: usize, end: usize, depth: i32, out: mut Output) {
+        var copy = self.buffer()
+        for i in start..end {
+            copy.push(bytes[i])
+        }
+        self.send_owned(node, way, name, copy, depth, mut out)
+    }
+
+    fn send_owned(mut self, node: usize, way: Bound, name: str, bytes: own List<u8>, depth: i32, out: mut Output) {
         let state = self.session.state(node, way)
         let id = id_of(self.routes.value, node, table_index(state, way), name)
         if id < 0 {
             let protocol = self.routes.value.nodes[node].value.protocol
             out.problems.push(Problem { kind: ProblemKind.UnknownName, step: String(""), protocol: protocol, state: state, bound: way, id: -1, name: String(name), message: "a handler sent `{name}`, but protocol {protocol} has no {bound_name(way)} packet of that name in state {state_name(state)}, which that side is in" })
+            self.recycle(bytes)
             return
         }
-        var copy = self.buffer()
-        for i in start..end {
-            copy.push(bytes[i])
-        }
-        self.deliver(node, way, id, copy, depth + 1, mut out)
+        self.deliver(node, way, id, bytes, depth + 1, mut out)
     }
 }
 

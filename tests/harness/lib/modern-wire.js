@@ -84,6 +84,9 @@ export class ModernClient {
 
   send (name, fields = {}) {
     if (this.failure) throw this.failure
+    // A final chunk batch or keepalive can arrive after our FIN. Still parse and
+    // observe it, but the write half of the socket has already closed.
+    if (this.leaving && this.socket.writableEnded) return
     const payload = serializePacket(this.version, this.state, 'toServer', name, fields)
     const packet = checkedPacket(this.version, this.state, 'toServer', payload)
     if (packet.name !== name) throw new Error('serialized the wrong packet for ' + name)
