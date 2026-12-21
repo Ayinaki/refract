@@ -4,6 +4,7 @@ import path from 'node:path'
 import { startCalcite } from './backend.js'
 import { portsFor } from './ports.js'
 import { runBot } from './bot.js'
+import { runModernBot } from './modern-bot.js'
 import { cacheRoot } from './paths.js'
 import { toProtocol, gameVersionOf } from './versions.js'
 
@@ -49,7 +50,8 @@ export async function runE2E (opts) {
     if (opts.plugin && !backend.proc.lines.some(l => /Loaded plugin refract /.test(l))) {
       throw new Error('Refract failed to load')
     }
-    report.bot = await runBot({
+    const run = protocol >= 776 && protocol <= 779 ? runModernBot : runBot
+    report.bot = await run({
       port, version: protocol, timeoutMs: opts.stageTimeoutMs ?? 20000,
       stayMs: opts.stayMs ?? 20000, log: m => log(`[bot] ${m}`),
       trace: path.join(logDir, 'bot-trace.txt'), console: backend.command,
