@@ -15,6 +15,7 @@ fn world(store: mut Store, dimension: i32) {
     store.entities.insert(store.player, Entity { kind: 0 })
     store.riders.clear()
     store.brewing = -1
+    store.enchanting = -1
     store.bosses.clear()
 }
 

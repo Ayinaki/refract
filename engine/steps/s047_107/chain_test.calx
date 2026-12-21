@@ -177,6 +177,37 @@ fn brewing_inventory_click_reverses_the_slot_shift_and_the_item() ! Error {
     server(out, 7, "03000500000201 01bb01012300")
 }
 
+@test
+fn an_enchanting_hint_has_its_level_in_the_same_number() ! Error {
+    var t = try translator(107)
+    var out = Output.new()
+    var open = Writer.new()
+    open.u8(3)
+    open.string("minecraft:enchanting_table", 32)
+    open.string(#"{"text":"Enchant"}"#, 32767)
+    open.u8(0)
+    let table = open.into_bytes()
+    _ = t.clientbound(0x13, table, mut out)
+    // Costs and the seed stay. Sharpness (16) is known first, then that it is level 3.
+    _ = t.clientbound(0x15, from_hex("030002001e"), mut out)
+    client(out, 0x31, "030002001e")
+    _ = t.clientbound(0x15, from_hex("0300060010"), mut out)
+    client(out, 0x31, "030006ffff")
+    _ = t.clientbound(0x15, from_hex("0300090003"), mut out)
+    client(out, 0x31, "0300060310")
+    _ = t.clientbound(0x15, from_hex("030006ffff"), mut out)
+    client(out, 0x31, "030006ffff")
+    // A new table begins without hints, and another window keeps its numbers.
+    _ = t.clientbound(0x15, from_hex("0300060010"), mut out)
+    client(out, 0x31, "0300060310")
+    _ = t.clientbound(0x13, table, mut out)
+    _ = t.clientbound(0x15, from_hex("0300090002"), mut out)
+    client(out, 0x31, "030006ffff")
+    _ = t.clientbound(0x12, from_hex("03"), mut out)
+    _ = t.clientbound(0x15, from_hex("0400060010"), mut out)
+    client(out, 0x31, "0400060010")
+}
+
 fn spawn(kind: u8) -> List<u8> {
     var raw = Writer.new()
     raw.varint(1)

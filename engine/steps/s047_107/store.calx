@@ -33,6 +33,9 @@ pub struct Store {
     pub entities: Map<i32, Entity>
     pub riders: Map<i32, i32>
     pub brewing: i32 = -1
+    /// The open enchanting table, and the enchantment and level it hints at for each offer, -1 for none.
+    pub enchanting: i32 = -1
+    pub hints: [i32; 6] = [-1, -1, -1, -1, -1, -1]
     pub shield: bool = false
     /// The client swung its arm, and the server hasn't been told yet (see `gameplay.Swing`).
     pub swing: bool = false

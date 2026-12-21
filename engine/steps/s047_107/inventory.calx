@@ -48,6 +48,11 @@ impl Handler<Store> for Open {
         let id = try ctx.r.u8()
         let kind = try ctx.r.string(32)
         ctx.store.brewing = -1
+        ctx.store.enchanting = -1
+        if kind == "minecraft:enchanting_table" {
+            ctx.store.enchanting = i32(id)
+            ctx.store.hints = [-1, -1, -1, -1, -1, -1]
+        }
         if kind != "minecraft:brewing_stand" {
             ctx.pass()
             return
@@ -67,7 +72,9 @@ struct Close {}
 
 impl Handler<Store> for Close {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        if i32(try ctx.r.u8()) == ctx.store.brewing { ctx.store.brewing = -1 }
+        let id = i32(try ctx.r.u8())
+        if id == ctx.store.brewing { ctx.store.brewing = -1 }
+        if id == ctx.store.enchanting { ctx.store.enchanting = -1 }
         ctx.pass()
     }
 }
@@ -167,7 +174,20 @@ impl Handler<Store> for Progress {
         let property = try ctx.r.i16()
         // Property zero is the brewing timer. Only 1.9 has a fuel gauge.
         if i32(window) == ctx.store.brewing and property == 1 { return }
-        ctx.pass()
+        if i32(window) != ctx.store.enchanting or property < 4 or property > 9 {
+            ctx.pass()
+            return
+        }
+        // 1.9 names the enchantment in 4 to 6 and its level in 7 to 9. 1.8 has both in one number.
+        ctx.store.hints[usize.wrap(property - 4)] = i32(try ctx.r.i16())
+        let offer = (i32(property) - 4) % 3
+        let id = ctx.store.hints[usize.wrap(offer)]
+        let level = ctx.store.hints[usize.wrap(offer + 3)]
+        var body = Writer.new()
+        body.u8(window)
+        body.i16(i16.wrap(offer + 4))
+        body.i16(if id < 0 or level < 1 { -1 } else { i16.wrap((id & 255) | (level << 8)) })
+        ctx.to_client("craft_progress_bar", body)
     }
 }
 
