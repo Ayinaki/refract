@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Exercise the four routes with historical join timeouts, on the same server.
+// Exercise several routes on the same server, defaulting to the four historical timeouts.
 // These short sessions never count as full gameplay results.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -9,20 +9,23 @@ import { cli, run, writeJson } from '../lib/cli.js'
 import { leftCleanly, translationFaults } from '../lib/e2e.js'
 import { cacheRoot, repoRoot } from '../lib/paths.js'
 import { portsFor, taskFrom } from '../lib/ports.js'
+import { toProtocol } from '../lib/versions.js'
 
 const stages = ['login', 'spawn', 'chunks', 'stay', 'leave']
-const usage = 'usage: node bin/join-burst.js (--slot <n> | --task <name>) [--plugin <file>] [--calcite <exe>] [--log-dir <dir>]'
+const usage = 'usage: node bin/join-burst.js (--slot <n> | --task <name>) [--clients <a,b,...>] [--plugin <file>] [--calcite <exe>] [--log-dir <dir>]'
 
 run(async () => {
   const { values } = cli(usage, {
     task: { type: 'string' }, slot: { type: 'string' }, plugin: { type: 'string' },
-    calcite: { type: 'string' }, 'log-dir': { type: 'string' }
+    clients: { type: 'string', default: '477,480,575,763' }, calcite: { type: 'string' }, 'log-dir': { type: 'string' }
   })
   if (process.env.REFRACT_EXPLICIT_GRANT === '1') throw new Error('Use the one-file installation for this test')
   const port = portsFor(taskFrom(values)).backend
   const plugin = values.plugin || path.join(repoRoot(), 'build/plugin/refract.calcite')
   const dir = values['log-dir'] || path.join(cacheRoot(), 'join-burst', String(Date.now()))
-  const protocols = [477, 480, 575, 763]
+  const protocols = values.clients.split(',').map(v => toProtocol(v.trim()))
+  if (protocols.length < 2 || protocols.length > 10 || new Set(protocols).size !== protocols.length ||
+      protocols.some(id => id > 775)) throw new Error('Use 2 to 10 distinct Mineflayer protocols from 1.8 to 26.1')
   let failed = false
   for (let round = 1; round <= 3; round++) {
     const folder = path.join(dir, String(round))

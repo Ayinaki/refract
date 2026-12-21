@@ -35,6 +35,9 @@ used here. Until that change ships, use the exact build in the [install guide](.
   translator frame on a fresh install. Ordinary tick work keeps its 10 ms limit.
   An explicit per-plugin limit still applies. An overrun disconnects the client.
   The chart records runs with no operator override.
-- Direct connections are disabled below 1.14 or above 26.4.1. The manifest pins the server to
-  779. Translating packets in both directions on one connection does not imply that swapping
-  the client and server versions works.
+- Direct clients range from 1.8 (47) through native 26.4.1 (779). The manifest pins
+  the server to 779. Older server protocols are outside this build.
+- The 1.8 client shows one rider, has no offhand or attack cooldown display and
+  cannot control elytra flight. Some newer items and entities appear as substitutes.
+  See the [1.8 step](../steps/notes/s047_107.md). Older clients can also lack
+  newer containers and automatic recipe placement.

@@ -68,12 +68,22 @@ pub fn encode_table(table: List<i32>, out: mut List<u8>) {
     }
 }
 
-/// The whole file.
-pub fn encode(protocols: List<i32>, entries: List<Entry>) -> List<u8> {
+/// The file and a direct index into its directory. Zero means a missing table.
+pub struct Encoded {
+    pub bytes: List<u8>
+    pub offsets: List<usize>
+    pub body_start: usize
+}
+
+pub fn encode(protocols: List<i32>, entries: List<Entry>) -> Encoded {
     var body: List<u8> = []
     var dir: List<u8> = []
+    var offsets: List<usize> = [0usize; (protocols.len() - 1usize) * REGISTRIES.len() * 2usize]
     put_varint(mut dir, u64(entries.len()))
     for e in entries {
+        let slot = (e.lo * REGISTRIES.len() + e.reg) * 2usize + (if e.down { 1usize } else { 0usize })
+        assert(offsets[slot] == 0usize)
+        offsets[slot] = dir.len()
         let start = body.len()
         encode_table(e.table, mut body)
         put_varint(mut dir, u64(e.lo))
@@ -97,18 +107,36 @@ pub fn encode(protocols: List<i32>, entries: List<Entry>) -> List<u8> {
     for p in protocols {
         put_varint(mut out, u64.wrap(p))
     }
+    for i in 0usize..offsets.len() {
+        if offsets[i] != 0usize {
+            offsets[i] += out.len()
+        }
+    }
     out.extend(dir)
+    let body_start = out.len()
     out.extend(body)
-    return out
+    return Encoded { bytes: out, offsets, body_start }
 }
 
 /// `engine/mappings/data.calx`, which embeds the file.
-pub fn data_source(size: usize, header: str) -> String {
+pub fn data_source(data: Encoded, header: str) -> String {
+    let size = data.bytes.len()
     var s = String(header)
     s.push_str("/// The mapping tables, `mappings.bin`, built into the binary. See docs/dev/MAPPINGS.md for\n")
     s.push_str("/// the format; `lookup.calx` reads it.\n")
     s.push_str("module mappings.data\n\n")
     s.push_str("pub const BYTES: [u8; {size}] = embed(\"mappings.bin\")\n")
+    s.push_str("\npub const BODY_START: usize = {data.body_start}\n")
+    s.push_str("\n/// Absolute directory offsets by protocol pair, registry, then direction. Zero means absent.\n")
+    s.push_str("pub const DIRECTORY: [u32; {data.offsets.len()}] = [\n")
+    for (i, offset) in data.offsets.enumerate() {
+        if i % 10usize == 0usize {
+            s.push_str("    ")
+        }
+        s.push_str("{offset},")
+        s.push_str(if i % 10usize == 9usize or i + 1usize == data.offsets.len() { "\n" } else { " " })
+    }
+    s.push_str("]\n")
     return s
 }
 

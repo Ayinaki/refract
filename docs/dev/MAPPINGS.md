@@ -10,7 +10,7 @@ and direction that turns one side's IDs into the other's. The tables are generat
 | `engine/mappings/lookup.calx` | The lookup API. |
 | `engine/mappings/lookup_test.calx` | Its tests, with hand-checked spot checks. |
 | `engine/mappings/mappings.bin` | GENERATED. Every table, run-length encoded. |
-| `engine/mappings/data.calx` | GENERATED. Embeds `mappings.bin`. |
+| `engine/mappings/data.calx` | GENERATED. Embeds `mappings.bin` and indexes its directory. |
 | `docs/steps/mappings/sLLL_HHH.md` | GENERATED. Per step: every rename, fallback, property mismatch and override its tables use. `README.md` there has one line per step. |
 | `tools/datagen/mappings/*.txt` | The rules: renames, fallbacks, overrides, borrowed and distrusted data. Reviewed by hand. |
 | `tools/datagen/regdata.calx`, `maprules.calx`, `mapbuild.calx`, `mapfmt.calx`, `mapgen.calx` | The generator: reading registries, parsing rules, building and checking tables, the binary format, the driver. |
@@ -20,12 +20,15 @@ and direction that turns one side's IDs into the other's. The tables are generat
 ```calx
 import mappings.lookup.{IdMap, Mappings, Registry, load}
 
-let maps = load()                                       // reads the directory; cheap
+let maps = load()                                       // reads the header
 let blocks = maps.table(763, 764, Registry.BlockState)  // up: 1.20.1 to 1.20.2
 let items = maps.table(764, 763, Registry.Item)         // down: 1.20.2 to 1.20.1
 ```
 
-- `load() -> Mappings` reads the directory at the front of the embedded data. It does no I/O.
+- `load() -> Mappings` reads the header of the embedded data. It does no I/O.
+  The generator records each directory entry's byte offset by adjacent pair, registry and
+  direction. Zero marks a missing table. A lookup decodes just the selected record and its runs.
+  The binary format is unchanged. The index test walks every record and checks both boundaries.
 - `m.table(from, to, reg) -> IdMap?`: the table between two adjacent protocols, in either order
   (`from < to` is up, `from > to` is down). None if they are not adjacent, or a side has no data
   for that registry (the step's report says which). Each call decodes the table, so a step asks

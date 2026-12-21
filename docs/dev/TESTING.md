@@ -278,7 +278,7 @@ skipped.
 | damage | The console deals the bot 10 `generic` damage: its health falls by at least 8 (peaceful may heal one point before the update) and the server's hurt reaches it as its own entity hurt |
 | death | The console kills the bot: it sees its death, asks to respawn (mineflayer does that by itself), gets the respawn and is alive with 20 health on loaded ground; the console then sets it back to creative |
 | dimension | `calcite dimension` takes the bot to the End and back, as a portal would: each trip comes as a respawn into the right dimension, then a position, and the block under the bot is loaded and solid (the End's obsidian platform, then the overworld's grass at spawn) |
-| explore | The bot sprints at least 32 blocks north, out of the chunks it joined in; the server moves its view at least once (`update_view_position`), and at the end the block under the bot is loaded and solid |
+| explore | The bot sprints at least 32 blocks north and ends on solid ground. The server sends `update_view_position` on 1.14 and newer. Earlier clients must load new chunk rows north of the initial view along the sprint path. |
 | stay | The bot idles for `--stay` ms (default 20 s) and stays connected; a stay of 16 s or more must see at least one keep-alive (vanilla and Calcite send one every 15 s), which mineflayer answers |
 | leave | The bot quits and its connection closes without a kick |
 
@@ -340,6 +340,19 @@ Each concurrent client must send its own protocol number, spawn, receive chunks,
 stay for 20 seconds with a keep-alive and leave cleanly. A translation or budget
 fault fails the round. The concurrent run saves logs, traces and reports for
 diagnosis. Only the full sessions qualify for gameplay checkmarks.
+
+For the longer translation chains, repeat the test with two groups of seven.
+The runner accepts two to ten distinct Mineflayer protocols.
+
+```sh
+node tests/harness/bin/join-burst.js --task early --clients 47,107,108,109,110,210,315
+node tests/harness/bin/join-burst.js --task later --clients 316,335,338,340,393,401,404
+```
+
+Each bot tracks parser errors on its own connection. The 1.8 dropped item stack
+is at metadata index 10. For 1.13.1, the bot uses the block and item IDs from
+1.13.2 while retaining the [1.13.1 packet format](../steps/notes/s401_404.md).
+The block and item indexes are set on the individual bot.
 
 The login probe tests pings and entry into configuration or play against the plugin.
 For a shorter join check on 26.2 and 26.3, run `node plugin/check.mjs` from the root. It reads the

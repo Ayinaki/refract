@@ -9,8 +9,6 @@ import { packetTable } from './protocol.js'
 const require = createRequire(import.meta.url)
 const mineflayer = require('mineflayer')
 const { Vec3 } = require('vec3')
-// The protodef minecraft-protocol itself loads, so the patch below reaches its parsers.
-const protodef = createRequire(require.resolve('minecraft-protocol'))('protodef')
 
 export const STAGES = ['login', 'spawn', 'chunks', 'move', 'chat', 'blocks', 'inventory', 'entities', 'container', 'weather', 'sign', 'tablist', 'damage', 'death', 'dimension', 'explore', 'stay', 'leave']
 
@@ -21,13 +19,7 @@ export const CONSOLE_STAGES = ['entities', 'container', 'weather', 'sign', 'tabl
 // see one answered.
 const KEEP_ALIVE_MS = 16000
 
-// Every parse problem in this process, whatever client it comes from: minecraft-protocol only logs
-// trailing bytes and partial reads to the console, so its parser is wrapped to record them.
-const parseProblems = []
-let tracked = null // { version, state } of the bot being run
-
-function nameOf (buffer) {
-  if (!tracked) return null
+function nameOf (buffer, tracked) {
   let id = 0; let shift = 0; let i = 0
   for (;;) {
     if (i >= buffer.length || shift > 28) return null
@@ -43,23 +35,21 @@ function nameOf (buffer) {
   }
 }
 
-let patched = false
-function patchParser () {
-  if (patched) return
-  patched = true
-  const proto = protodef.FullPacketParser.prototype
-  const original = proto.parsePacketBuffer
-  proto.parsePacketBuffer = function (buffer) {
+// minecraft-protocol replaces its parser on each state transition. Wrap that
+// instance so concurrent joins cannot reset or share each other's parse errors.
+function watchParser (parser, tracked, parseProblems) {
+  const original = parser.parsePacketBuffer
+  parser.parsePacketBuffer = function (buffer) {
     let r
     try {
       r = original.call(this, buffer)
     } catch (e) {
-      const n = nameOf(buffer)
+      const n = nameOf(buffer, tracked)
       parseProblems.push({ kind: e.partialReadError ? 'partial read' : 'parse error', state: tracked?.state ?? null, id: n?.id ?? null, name: n?.name ?? null, size: buffer.length, error: e.message })
       throw e
     }
     if (r.metadata.size !== buffer.length) {
-      const n = nameOf(buffer)
+      const n = nameOf(buffer, tracked)
       parseProblems.push({ kind: 'trailing bytes', state: tracked?.state ?? null, id: n?.id ?? null, name: r.data?.name ?? n?.name ?? null, size: buffer.length, read: r.metadata.size, error: `${buffer.length - r.metadata.size} bytes left over` })
     }
     return r
@@ -128,6 +118,38 @@ export function entityName (name) {
   }
 }
 
+// The 1.13.1 server reports use 1.13.2 block and item IDs, while
+// minecraft-data assigns 1.13.0 IDs to both 393 and 401. Keep the 401
+// wire codec (short slots) and change only this bot's registry indexes.
+export function prepareRegistry (registry, protocol) {
+  if (protocol !== 401) return
+  const ids = require('minecraft-data')('1.13.2')
+  for (const key of ['blocks', 'blocksByName', 'blocksByStateId', 'blocksArray', 'items', 'itemsByName', 'itemsArray']) {
+    registry[key] = ids[key]
+  }
+}
+
+// The entity library uses metadata index 8 for 1.8 instead of 10, and
+// constructs a new registry from the version name for 1.13.1.
+export function droppedItem (entity, registry, protocol) {
+  if (!entity) return null
+  const index = protocol === 47 ? 10 : registry.supportFeature('metadataIxOfItem')
+  const stack = entity.metadata[index]
+  if (stack == null) return null
+  return require('prismarine-item')(registry).fromNotch(stack)
+}
+
+// Before 1.14 there is no view-centre packet. Check the northern edge of
+// the loaded world along the sprint path instead of counting that packet.
+export function northernEdge (columns, chunkX) {
+  let edge = Infinity
+  for (const c of columns) {
+    if (Number(c.chunkX) === chunkX) edge = Math.min(edge, Number(c.chunkZ))
+  }
+  if (!Number.isFinite(edge)) throw new Error('no loaded columns along the exploration path')
+  return edge
+}
+
 export function signBlock (protocol) {
   return protocol < 393 ? 'standing_sign' : protocol < 477 ? 'sign' : 'oak_sign'
 }
@@ -144,8 +166,6 @@ const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms))
  */
 export async function runBot ({ host = '127.0.0.1', port, version, username = 'RefractBot', timeoutMs = 20000, stages = STAGES, stayMs = 20000, log = () => {}, trace = null, console: serverConsole = null, consoleLift = 0 }) {
   if (!serverConsole) stages = stages.filter(s => !CONSOLE_STAGES.includes(s))
-  patchParser()
-  parseProblems.length = 0
   const protocol = toProtocol(version)
   const gameVersion = gameVersionOf(protocol)
   const report = {
@@ -161,16 +181,18 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
   }
   let versionData = null
   try { versionData = loadVersion(protocol) } catch {}
-  tracked = { versionData, state: 'handshaking' }
 
   const lib = clientLibrary(protocol)
   const options = { host, port, username, version: lib.version, auth: 'offline', hideErrors: true, checkTimeoutInterval: 60000, physicsEnabled: true }
   const bot = mineflayer.createBot(options)
+  prepareRegistry(bot.registry, protocol)
   // minecraft-protocol fills this in synchronously using the codec version.
   // For a documented compatible substitute, announce the actual target instead.
   if (lib.derived) options.protocolVersion = lib.announce
   const client = bot._client
-  client.on('state', (s) => { tracked.state = s })
+  const watch = state => watchParser(client.deserializer, { versionData, state }, report.parseErrors)
+  watch(client.state)
+  client.on('state', watch)
   if (trace) traceClient(client, trace, report.client)
   // A listener that throws (mineflayer decoding a chunk, say) would otherwise take the process
   // down: record it against the packet's name and carry on.
@@ -222,10 +244,10 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
     report.stages.push(s)
     if (failed) { s.error = 'skipped: an earlier stage failed'; return }
     const t0 = Date.now()
-    const errsBefore = parseProblems.length + report.handlerErrors.length
+    const errsBefore = report.parseErrors.length + report.handlerErrors.length
     try {
       s.detail = await withTimeout(Promise.resolve().then(fn), ms, name) ?? null
-      const errsNow = parseProblems.length + report.handlerErrors.length
+      const errsNow = report.parseErrors.length + report.handlerErrors.length
       if (errsNow > errsBefore) throw new Error(`${errsNow - errsBefore} packet parse or handler errors during this stage`)
       if (report.kicked) throw new Error(`kicked: ${report.kicked}`)
       s.ok = true
@@ -339,7 +361,7 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
     // The item's metadata can come after its spawn.
     let dropped = null
     while (Date.now() < deadline) {
-      dropped = near('item').getDroppedItem?.()
+      dropped = droppedItem(near('item'), bot.registry, protocol)
       if (dropped) break
       await orDead(sleep(100))
     }
@@ -483,6 +505,7 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
     // view and send the new chunks, and the ground must be there under it at the end.
     const start = bot.entity.position.clone()
     const startChunk = [Math.floor(start.x / 16), Math.floor(start.z / 16)]
+    const edge = protocol < 477 ? northernEdge(bot.world.getColumns(), startChunk[0]) : null
     let views = 0
     const onView = () => { views++ }
     client.on('update_view_position', onView)
@@ -501,11 +524,13 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
     const endChunk = [Math.floor(end.x / 16), Math.floor(end.z / 16)]
     const went = start.z - end.z
     if (went < 32) throw new Error(`went ${went.toFixed(1)} blocks north, not 32`)
-    if (views === 0) throw new Error('the server never moved the view')
+    if (edge === null && views === 0) throw new Error('the server never moved the view')
     await orDead(bot.waitForChunksToLoad())
+    const newRows = edge === null ? null : edge - northernEdge(bot.world.getColumns(), startChunk[0])
+    if (newRows !== null && newRows < 1) throw new Error('no new chunks loaded north of the initial view')
     const below = bot.blockAt(end.offset(0, -1, 0))
     if (!below || below.name === 'air') throw new Error(`the block under the bot at ${end.floored()} is ${below ? below.name : 'not loaded'}`)
-    return { went: Number(went.toFixed(1)), from: startChunk, to: endChunk, viewMoves: views, columns: bot.world.getColumns().length, blockBelow: below.name }
+    return { went: Number(went.toFixed(1)), from: startChunk, to: endChunk, viewMoves: edge === null ? views : null, newRows, columns: bot.world.getColumns().length, blockBelow: below.name }
   })
   await stage('stay', async () => {
     // Idle, as a player who stops to look around: the server's keep-alives must be answered and
@@ -531,13 +556,11 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
     return { ended: report.ended }
   })
 
-  report.parseErrors = parseProblems.slice()
   report.ok = !failed && report.stages.length > 0 && report.stages.every(s => s.ok) && report.parseErrors.length === 0 && report.handlerErrors.length === 0
   // Calling quit on an already closed socket starts a redundant 30 s close timer.
   if (!left && report.ended === null) {
     try { bot.quit('done') } catch {}
     await Promise.race([ended, sleep(2000)])
   }
-  tracked = null
   return report
 }

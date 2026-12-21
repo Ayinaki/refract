@@ -9,8 +9,8 @@ The standalone proxy has been removed. Fix host API gaps upstream when possible.
 ## Remaining work
 
 1. Support authenticated legacy login with identity checks intact, then verify real accounts.
-2. Exercise the remaining routes down to 1.8 on Calcite before enabling each one.
-   Repeat the mixed-version join test as longer routes become available.
+2. Reduce time spent in translator startup, registry processing and play login.
+   Aim for 1 ms per frame and continue testing the longest routes at 10 ms.
 3. Add newer-client routes as protocols appear beyond the server. The existing reverse
    steps alone do not constitute a general older-server implementation.
 4. Measure concurrent joins, per-player memory and frame timings. Cover gameplay outside
@@ -44,6 +44,27 @@ Windows with the default limits and a 20-second idle. Two earlier runs on 26.3 a
 Both passed three subsequent sessions each, including the combined host build with
 the proposed admission callback and frame limit. Keep the wall-clock failures in
 mind when testing under load.
+
+### 1.8 through 1.13.2
+
+The 14 remaining protocols completed all 252 offline stages on Windows using a
+release host with frame timing enabled and the original 10 ms allowance. Each
+client received a keep-alive during the 20-second stay, loaded three new rows of
+chunks while exploring and disconnected cleanly. In a separate test, two groups
+of seven clients each joined a fresh server three times. All 42 connections passed.
+
+Before the startup optimizations, the slowest frame in these full sessions was
+the first 1.11 configuration packet (24 bytes, 9.43 ms wall time). The two
+concurrent groups peaked at 8.29 ms and 7.79 ms. With compression disabled,
+one of two additional 1.11 joins failed at the original 10 ms limit.
+
+After splitting setup across login and configuration, indexing the embedded
+mapping directory reduced the median first configuration call from 2.62 to
+2.13 ms in ten alternating pairs of fresh 1.11 joins with compression. The
+median sum of compression, success, first configuration, tags and play login
+fell from 18.23 to 16.83 ms. Both uncompressed joins on each build passed.
+These measurements are from one Windows host. They do not establish a worst
+case under load or guarantee a 1 ms callback.
 
 ## Direct plugin verification
 

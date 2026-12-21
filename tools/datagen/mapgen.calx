@@ -427,9 +427,9 @@ pub fn generate_mappings(root: String, mcdata: String, supplement: String) -> Ma
     for p in PROTOCOLS {
         protocols.push(p)
     }
-    let bin = encode(protocols, entries)
-    files.insert(String(DATA_PATH), data_source(bin.len(), HEADER))
-    return MapOut { files, bin, notes }
+    let data = encode(protocols, entries)
+    files.insert(String(DATA_PATH), data_source(data, HEADER))
+    return MapOut { files, bin: data.bytes, notes }
 }
 
 fn fails(t: List<i32>, lo: Space, hi: Space, rules: Rules) -> bool {

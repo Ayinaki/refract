@@ -6,9 +6,33 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import minecraftData from 'minecraft-data'
-import { entityName, runBot, signBlock } from '../lib/bot.js'
-import { readVarInt, scanFrames } from '../lib/framing.js'
+import registryFor from 'prismarine-registry'
+import { droppedItem, entityName, northernEdge, prepareRegistry, runBot, signBlock } from '../lib/bot.js'
+import { framePacket, readVarInt, scanFrames } from '../lib/framing.js'
 import { clientLibrary } from '../lib/versions.js'
+
+test('1.8 reads the actual drop at metadata index 10 and waits for the slot', () => {
+  const registry = registryFor('1.8.9')
+  const entity = { metadata: { 8: { blockId: 1, itemCount: 1 } } }
+  assert.equal(droppedItem(entity, registry, 47), null)
+  entity.metadata[10] = { blockId: 264, itemCount: 3, itemDamage: 0 }
+  const item = droppedItem(entity, registry, 47)
+  assert.deepEqual([item.name, item.count], ['diamond', 3])
+})
+
+test('1.13.1 keeps short slots with the server registry and leaves other bots alone', () => {
+  const registry = registryFor('1.13.1')
+  const untouched = registryFor('1.13.1')
+  const wire = registry.protocol
+  prepareRegistry(registry, 401)
+  assert.equal(registry.protocol, wire)
+  assert.equal(registry.version.version, 401)
+  assert.equal(registry.itemsByName.writable_book.id, 692)
+  assert.equal(untouched.itemsByName.writable_book.id, 687)
+  assert.equal(registry.blocksArray.length, 598)
+  const drop = droppedItem({ metadata: { 6: { itemId: 481, itemCount: 3 } } }, registry, 401)
+  assert.deepEqual([drop.name, drop.count], ['diamond', 3])
+})
 
 test('legacy sign and entity names match the client registry', () => {
   for (const protocol of [47, 107, 108, 109, 110, 210, 315, 316, 335, 338, 340, 393, 401, 404, 477, 485]) {
@@ -19,6 +43,40 @@ test('legacy sign and entity names match the client registry', () => {
   }
   assert.notEqual(entityName('item_frame'), 'item')
   assert.equal(clientLibrary(108).version, '1.9.1-pre2')
+})
+
+test('exploration checks new northern rows on the actual sprint path', () => {
+  const columns = [{ chunkX: '2', chunkZ: '-9' }, { chunkX: '2', chunkZ: '0' }, { chunkX: '3', chunkZ: '-12' }]
+  assert.equal(northernEdge(columns, 2), -9)
+  columns.push({ chunkX: '2', chunkZ: '-10' })
+  assert.equal(northernEdge(columns, 2), -10)
+  assert.throws(() => northernEdge(columns, 4), /no loaded columns/)
+})
+
+test('a malformed packet during concurrent logins is attributed only to its client', async t => {
+  const server = net.createServer(socket => {
+    let input = Buffer.alloc(0)
+    socket.on('data', function receive (data) {
+      input = Buffer.concat([input, data])
+      const [hello, login] = scanFrames(input).frames
+      if (!login) return
+      socket.off('data', receive)
+      const protocol = readVarInt(hello.payload, hello.idSize).value
+      const reason = Buffer.from('{"text":"stop"}')
+      const extra = protocol === 47 ? [1] : []
+      socket.end(framePacket(0, Buffer.from([reason.length, ...reason, ...extra])))
+    })
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => server.close())
+  const [bad, clean] = await Promise.all([47, 401].map(version =>
+    runBot({ port: server.address().port, version, stages: ['login'], timeoutMs: 3000 })))
+  assert.equal(bad.parseErrors.length, 1)
+  assert.equal(bad.parseErrors[0].kind, 'trailing bytes')
+  assert.equal(bad.parseErrors[0].state, 'login')
+  assert.deepEqual(clean.parseErrors, [])
+  assert.ok(!bad.ok && !clean.ok)
 })
 
 // Stop after the handshake. This checks the real bot's outgoing wire bytes,

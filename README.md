@@ -25,10 +25,12 @@ requirements, platform builds and the fallback for servers with only the first c
 Green means every protocol in that version family passed the indicated test. A fraction
 counts the passing protocols. Online login uses a local session service.
 
-Clients before 26.4 cannot complete online authentication yet. No real Mojang account has
-been tested. Clients before 1.14, clients newer than 26.4.1, and older server protocols
-are outside this build. Some old clients also need visual substitutions or have a lower
-world ceiling. See [known limits](docs/dev/CALCITE_LIMITS.md).
+On Calcite 26.4.1, one representative client for each of the 52 Java protocols from
+1.8 through 26.4.1 has passed the offline gameplay tests. Only 26.4 and 26.4.1 have
+passed online login with the local session service. Real accounts remain untested.
+
+The server must run the supported Calcite build. Old clients have limits on world
+height, blocks, entities and controls. See [known limits](docs/dev/CALCITE_LIMITS.md).
 
 Refract is an independent MIT implementation. It shares no code or mapping data with
 ViaVersion, ViaBackwards or ViaRewind.

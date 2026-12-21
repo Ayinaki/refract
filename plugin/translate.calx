@@ -9,7 +9,7 @@ import profile.{Profile, offline_id}
 import std.json.{Json, parse}
 
 pub const NEW: i32 = 779
-pub const MIN_CLIENT: i32 = 477
+pub const MIN_CLIENT: i32 = 47
 
 pub fn translates(protocol: i32) -> bool {
     return protocol >= MIN_CLIENT and protocol < NEW and index_in(protocols(), protocol) != none
