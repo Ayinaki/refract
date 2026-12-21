@@ -7,12 +7,6 @@ const TEXT_FIX = 'Remove when chat keys the client lacks are translated, one ent
 
 export const KNOWN = [
   {
-    stage: 'teleport', from: 47, to: 47, race: true,
-    matches: /^the server takes moves from before a teleport for new ones/,
-    reason: 's047_107 confirms a teleport as it passes, before the client has heard of it',
-    remove: 'Remove when --latency 100 shows no refused move on 1.8.9. Without the fix there are more than ten.'
-  },
-  {
     stage: 'refused', from: 47, to: 758,
     matches: /^dirt: the server refused the dig, but the client shows air$|^block 10 -60 9: server has dirt, client shows air$/,
     reason: 'the acknowledgement of 1.19, which tells the client to look again, is dropped for older ones (docs/steps/notes/s758_759.md)',

@@ -1,0 +1,138 @@
+/// Finds out when a 1.8 client has carried out a teleport, so that the server is told then.
+///
+/// From 1.9 a client confirms each teleport by its ID, and the server ignores its moves until it
+/// does. 1.8 has no such packet. If the step confirms for it as the teleport passes, the moves
+/// that are already on their way count as moves from the new place: the server refuses them and
+/// teleports the player again.
+///
+/// So the step sends a `transaction` right behind each teleport. The 1.8.9 client handles both on
+/// its main thread, in the order they came, and answers a `transaction` for window 0 that is not
+/// accepted whether the player is alive, dead, riding or has another window open (`bcy.a(fi)`
+/// and `bcy.a(ga)` in its jar). When the answer is back, every move sent before the teleport has
+/// passed and the next one starts at the new place.
+///
+/// The client's answer to the teleport itself, a `position_look` of the new place, carries no ID.
+/// It can't be told from an ordinary move when a coordinate is relative, or when a modified
+/// client changes it.
+///
+/// The moves themselves are never held back. A 1.9 server ignores them until the confirmation, as
+/// it does those of a 1.9 client.
+module steps.s047_107.teleports
+
+/// How many movement packets a client may send before it has to have answered. A client sends one
+/// each tick, so this is three seconds. One that never answers must not stay where it is forever,
+/// so its teleports are confirmed for it from then on.
+const PATIENCE: i32 = 60
+
+/// More are never remembered. Only a client that doesn't answer gets this far.
+const MAX_WAITING: usize = 64
+
+/// A teleport the client has not been heard of about.
+struct Fence {
+    /// The number of the `transaction` sent behind it.
+    number: i16
+    /// The server's ID of the teleport.
+    id: i32
+    /// Whether the server has been told without waiting for the client.
+    confirmed: bool
+}
+
+pub struct Teleports {
+    /// Oldest first.
+    waiting: List<Fence>
+    /// The last `transaction` number used. The client numbers its clicks upwards from 1, so these
+    /// go downwards from -1.
+    number: i16
+    /// Movement packets since the client last answered, or since a teleport found it owing none.
+    moves: i32
+    /// The client didn't answer in time.
+    silent: bool
+}
+
+impl Teleports {
+    pub fn new() -> Teleports {
+        return Teleports { waiting: [], number: 0, moves: 0, silent: false }
+    }
+
+    /// The server sent teleport `id`. Gives the number of the `transaction` to send behind it,
+    /// and whether to confirm it at once.
+    pub fn sent(mut self, id: i32) -> (i16, bool) {
+        self.number = if self.number == i16.MIN { -1 } else { self.number - 1 }
+        if self.waiting.is_empty() { self.moves = 0 }
+        if self.waiting.len() == MAX_WAITING { _ = self.waiting.remove(0usize) }
+        self.waiting.push(Fence { number: self.number, id: id, confirmed: self.silent })
+        return (self.number, self.silent)
+    }
+
+    /// The client answered the `transaction` with this number. Gives the teleports it has now
+    /// carried out that the server hasn't been told about, or none if the number isn't ours.
+    pub fn answered(mut self, number: i16) -> List<i32>? {
+        let at = self.waiting.position(|f| f.number == number) else { return none }
+        var ids = List<i32>()
+        for _ in 0usize..at + 1 {
+            let fence = self.waiting.remove(0usize)
+            if not fence.confirmed { ids.push(fence.id) }
+        }
+        self.silent = false
+        self.moves = 0
+        return some(ids)
+    }
+
+    /// The client sent a movement packet. Gives the teleports to confirm without its answer.
+    pub fn moved(mut self) -> List<i32> {
+        var ids = List<i32>()
+        if self.waiting.is_empty() or self.silent { return ids }
+        self.moves += 1
+        if self.moves < PATIENCE { return ids }
+        self.silent = true
+        for fence in mut self.waiting {
+            ids.push(fence.id)
+            fence.confirmed = true
+        }
+        return ids
+    }
+}
+
+@test
+fn several_teleports_on_their_way_are_confirmed_in_order() {
+    var t = Teleports.new()
+    let (a, _) = t.sent(5)
+    let (b, now) = t.sent(6)
+    let (c, _) = t.sent(7)
+    assert(not now and a == -1 and b == -2 and c == -3)
+    assert(t.answered(1) == none)
+    assert(t.answered(a) == some([5]))
+    assert(t.answered(a) == none)
+    // An answer also stands for the teleports before it.
+    assert(t.answered(c) == some([6, 7]))
+    assert(t.answered(b) == none)
+}
+
+@test
+fn a_client_that_never_answers_is_not_left_where_it_is() {
+    var t = Teleports.new()
+    _ = t.sent(1)
+    for _ in 1..PATIENCE { assert(t.moved().is_empty()) }
+    _ = t.sent(2)
+    assert(t.moved() == [1, 2])
+    for _ in 0..PATIENCE { assert(t.moved().is_empty()) }
+    let (late, now) = t.sent(3)
+    assert(now)
+    for id in 4..200 { _ = t.sent(id) }
+    assert(t.waiting.len() == MAX_WAITING)
+    // It was only slow: nothing is confirmed twice, and the next teleport waits again.
+    assert(t.answered(late) == none)
+    let (last, _) = t.sent(200)
+    assert(t.answered(last) == some([]))
+    let (_, again) = t.sent(201)
+    assert(not again and t.moved().is_empty())
+}
+
+@test
+fn numbers_stay_below_those_of_the_client() {
+    var t = Teleports.new()
+    t.number = i16.MIN + 1
+    let (a, _) = t.sent(1)
+    let (b, _) = t.sent(2)
+    assert(a == i16.MIN and b == -1)
+}

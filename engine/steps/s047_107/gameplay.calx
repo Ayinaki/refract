@@ -41,16 +41,54 @@ impl Handler<Store> for Respawn {
     }
 }
 
+// See `teleports.calx`.
+fn confirm(ctx: mut Ctx<Store>, id: i32) {
+    var body = Writer.new()
+    body.varint(id)
+    ctx.to_server("teleport_confirm", body)
+}
+
 struct Position {}
 
 impl Handler<Store> for Position {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        // Relative flags and coordinates have identical meanings. The client
-        // will send normal movement afterward but cannot confirm the ID.
-        try ctx.r.copy_to(mut ctx.w, 33usize)
-        var ack = Writer.new()
-        ack.varint(try ctx.r.varint())
-        ctx.to_server("teleport_confirm", ack)
+        // Coordinates, rotation and relative flags are the same in both.
+        var body = Writer.new()
+        try ctx.r.copy_to(mut body, 33usize)
+        let id = try ctx.r.varint()
+        ctx.to_client("position", body)
+        let (number, now) = ctx.store.teleports.sent(id)
+        var fence = Writer.new()
+        fence.u8(0)
+        fence.i16(number)
+        fence.bool(false)
+        ctx.to_client("transaction", fence)
+        if now { confirm(mut ctx, id) }
+    }
+}
+
+struct Answer {}
+
+impl Handler<Store> for Answer {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = try ctx.r.u8()
+        let number = try ctx.r.i16()
+        if window == 0 {
+            if let ids = ctx.store.teleports.answered(number) {
+                for id in ids { confirm(mut ctx, id) }
+                return
+            }
+        }
+        ctx.pass()
+    }
+}
+
+struct Moved {}
+
+impl Handler<Store> for Moved {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        for id in ctx.store.teleports.moved() { confirm(mut ctx, id) }
+        ctx.pass()
     }
 }
 
@@ -241,7 +279,11 @@ impl Handler<Store> for Bar {
 pub fn register(t: mut Table<Store>) {
     t.custom<Join>(Dir.Down, State.Play, Bound.Clientbound, "login")
     t.custom<Respawn>(Dir.Down, State.Play, Bound.Clientbound, "respawn")
-    t.rewrite<Position>(Dir.Down, State.Play, Bound.Clientbound, "position")
+    t.custom<Position>(Dir.Down, State.Play, Bound.Clientbound, "position")
+    t.custom<Answer>(Dir.Down, State.Play, Bound.Serverbound, "transaction")
+    for name in ["flying", "position", "look", "position_look"] {
+        t.custom<Moved>(Dir.Down, State.Play, Bound.Serverbound, name)
+    }
     t.rewrite_as<Teams>(Dir.Down, State.Play, Bound.Clientbound, "teams", "scoreboard_team")
     t.rename(State.Play, Bound.Clientbound, "update_attributes", "entity_update_attributes")
     t.custom<Bar>(Dir.Down, State.Play, Bound.Clientbound, "boss_bar")

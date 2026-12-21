@@ -41,15 +41,36 @@ fn server(out: Output, id: i32, hex: str) {
 }
 
 @test
-fn teleport_ack_crosses_the_chain_once_and_keepalive_remains_a_varint() ! Error {
+fn a_teleport_is_confirmed_once_the_client_has_carried_it_out() ! Error {
     var t = try translator(110)
     var out = Output.new()
     let body = "c0020000000000004050000000000000400c00000000000041b000004040000003"
     _ = t.clientbound(0x2e, from_hex("{body}a605"), mut out)
-    client(out, 8, body)
+    assert(out.problems.is_empty() and out.to_server.is_empty() and out.to_client.len() == 2usize)
+    assert(out.to_client[0].id == 8 and out.body(out.to_client[0]) == from_hex(body))
+    assert(out.to_client[1].id == 0x32 and to_hex(out.body(out.to_client[1])) == "00ffff00")
+    // Moves from before it, and the client's answer with the new place, go on as they are. The
+    // server ignores them until the confirmation.
+    let answer = "c0020000000000004050000000000000400c00000000000041b000004040000000"
+    _ = t.serverbound(3, from_hex("01"), mut out)
+    server(out, 15, "01")
+    _ = t.serverbound(6, from_hex(answer), mut out)
+    server(out, 13, answer)
+    // The client's reply to a refused click of its own is not taken for it.
+    _ = t.serverbound(15, from_hex("00000101"), mut out)
+    server(out, 5, "00000101")
+    _ = t.serverbound(15, from_hex("00ffff01"), mut out)
     server(out, 0, "a605")
+    _ = t.serverbound(15, from_hex("00ffff01"), mut out)
+    server(out, 5, "00ffff01")
     _ = t.clientbound(0x2e, from_hex("{body}a6"), mut out)
     assert(not out.problems.is_empty() and out.to_client.is_empty() and out.to_server.is_empty())
+}
+
+@test
+fn keepalive_remains_a_varint() ! Error {
+    var t = try translator(110)
+    var out = Output.new()
     let token = from_hex("ffffffff0f")
     match t.clientbound(0x1f, token, mut out) {
         Routed.Forward(id) => assert(id == 0),

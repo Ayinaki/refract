@@ -3,6 +3,7 @@
 module steps.s047_107.store
 
 import mappings.lookup.{IdMap, Registry, load}
+import steps.s047_107.teleports.{Teleports}
 
 /// Coordinates are in 1/4096 blocks, as used for relative movement in 1.9.
 pub struct Entity {
@@ -44,6 +45,8 @@ pub struct Store {
     pub bosses: Map<String, Boss>
     pub replacements: List<Replacement>
     pub next: i32 = 0
+    /// Teleports the client has not been heard of about.
+    pub teleports: Teleports
 }
 
 /// Decodes the tables once per connection. Missing static data is a build error.
@@ -57,6 +60,7 @@ pub fn create() -> Store {
         riders: Map<i32, i32>(),
         replacements: [],
         bosses: Map<String, Boss>(),
+        teleports: Teleports.new(),
     }
 }
 
