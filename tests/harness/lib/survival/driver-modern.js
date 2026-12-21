@@ -76,6 +76,7 @@ export class ModernDriver {
     if (name === 'acknowledge_player_digging') this.predictions.acknowledge(p.sequenceId)
     if (before) [...this.watchers].forEach((w, i) => { const b = this.block(w.pos); if (b && b.state !== before[i]) w.fn(b) })
     for (const t of shownText(name, p)) this.texts.push(t)
+    if (name === 'declare_recipes') this.recipes = p
     if (/^(?:block_change|multi_block_change|acknowledge_player_digging|set_slot|set_player_inventory|window_items|set_cursor_item|collect|open_window|open_horse_window|close_window|craft_progress_bar|trade_list)$/.test(name)) {
       this.packets.push({ at: Date.now(), way: 'S>C', name, data: p })
     }

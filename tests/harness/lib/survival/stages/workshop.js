@@ -7,7 +7,6 @@ import { describe } from '../items.js'
 // own window can do it; older ones may get a stand-in or none, and lose nothing.
 const KINDS = [
   { what: 'grindstone', menu: 'grindstone', block: 'grindstone[face=floor]', slots: [['iron_sword[enchantments={sharpness:2}]', 1]], out: 2, result: 'iron_sword', min: 47 },
-  { what: 'stonecutter', menu: 'stonecutter', block: 'stonecutter', slots: [['stone', 4]], button: 0, out: 1, min: 477 },
   { what: 'loom', menu: 'loom', block: 'loom', slots: [['white_banner', 1], ['red_dye', 1]], button: 1, out: 3, result: 'white_banner', min: 477 },
   { what: 'cartography table', menu: 'cartography_table', block: 'cartography_table', slots: ['filled_map', 'paper'], out: 2, result: 'filled_map', min: 47 },
   { what: 'smithing table', menu: 'smithing', block: 'smithing_table', slots: [['netherite_upgrade_smithing_template', 1], ['diamond_sword', 1], ['netherite_ingot', 1]], out: 3, result: 'netherite_sword', min: 762 }
@@ -74,7 +73,7 @@ export default {
         client.clickAs(screen.at(36), 0, 0, screen)
         for (const n of [1, 4]) client.clickAs(n, 1, 0, screen)
         client.clickAs(screen.at(36), 0, 0, screen)
-      })
+      }, { exact: false })
       if (screen.kind === 'crafter_3x3' && !await ctx.until(() => /4 stick/.test(ctx.shownRaw(screen.read(45))), 1500)) ctx.problem(`crafter: the preview shows ${ctx.shownRaw(screen.read(45))}, not 4 stick`)
       if (screen.kind === 'crafter_3x3') {
         client.write('set_slot_state', { slot_id: 8, window_id: screen.id, state: false })

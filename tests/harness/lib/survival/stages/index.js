@@ -29,8 +29,9 @@ import trading from './trading.js'
 import riding from './riding.js'
 import lectern from './lectern.js'
 import workshop from './workshop.js'
+import stonecutter from './stonecutter.js'
 import closing from './closing.js'
 import pockets from './pockets.js'
 
 export const STAGES = [dig, refused, pickup, drop, names, place, fire, teleport, text, substitute, window, guesses, fastClicks, use, sneak, effects, fight, swing,
-  storage, crafting, furnaces, brewing, anvil, enchanting, beacon, trading, riding, lectern, workshop, closing, pockets]
+  storage, crafting, furnaces, brewing, anvil, enchanting, beacon, trading, riding, lectern, workshop, stonecutter, closing, pockets]

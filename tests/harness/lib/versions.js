@@ -11,6 +11,20 @@ import { repoRoot } from './paths.js'
 const require = createRequire(import.meta.url)
 const minecraftData = require('minecraft-data')
 
+// minecraft-data gives 1.20.5 to 1.21.1 a potion name that came with 1.21.2 (`PotionContents` of the
+// 1.20.6, 1.21.1 and 1.21.3 jars), and a banner recipe that numbers every recipe type after it one too
+// high (registry reports of 1.20.6 and 1.21.1). minecraft-protocol reads the same objects.
+for (const version of ['1.20.5', '1.20.6', '1.21', '1.21.1']) {
+  const data = minecraftData(version)?.protocol
+  const potion = data?.types.SlotComponent[1].find(f => f.name === 'data').type[1].fields.potion_contents[1]
+  const name = potion?.findIndex(f => f.name === 'customName') ?? -1
+  if (name >= 0) potion.splice(name, 1)
+  const recipe = data?.play.toClient.types.packet_declare_recipes[1][0].type[1].type[1].find(f => f.name === 'type').type[1]
+  const kinds = recipe ? Object.values(recipe.mappings) : []
+  const banner = kinds.indexOf('minecraft:crafting_special_banneraddpattern')
+  if (banner >= 0) recipe.mappings = Object.fromEntries(kinds.toSpliced(banner, 1).map((kind, id) => [id, kind]))
+}
+
 /** protocol -> game versions that speak it, oldest first. The last one is the newest. */
 export const RELEASES = new Map([
   [47, ['1.8', '1.8.1', '1.8.2', '1.8.3', '1.8.4', '1.8.5', '1.8.6', '1.8.7', '1.8.8', '1.8.9']],
