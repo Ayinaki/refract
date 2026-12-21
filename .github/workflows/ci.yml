@@ -116,6 +116,9 @@ jobs:
       - name: npm test
         run: npm test
 
+      - name: Test encrypted online login fixtures
+        run: node --test ../../upstream/older-client.test.mjs ../../upstream/legacy-client.test.mjs ../../upstream/online-session.test.mjs
+
       - name: Check the compatibility chart and publish the protocol table
         shell: bash
         run: |

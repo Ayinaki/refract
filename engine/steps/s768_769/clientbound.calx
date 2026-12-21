@@ -40,7 +40,7 @@ const UPDATE_LIST_ORDER: u8 = 0x40
 const UPDATE_HAT: u8 = 0x80
 
 /// `login` and `respawn`: only watched, so that the step sends `player_loaded` for the client
-/// (`serverbound.Moved`).
+/// (`serverbound.WorldReady`).
 pub struct StartLoading {}
 
 impl Handler<Store> for StartLoading {

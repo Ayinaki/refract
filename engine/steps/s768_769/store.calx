@@ -37,7 +37,7 @@ pub struct Store {
     pub inventory_state: i32
     /// Whether each hotbar slot is empty, from the inventory packets.
     pub hotbar_empty: List<bool>
-    /// True from `login` or `respawn` until the client's first movement packet, before which
+    /// True from `login` or `respawn` until the client's first movement or interaction, before which
     /// the step sends `player_loaded` for it.
     pub loading: bool
     /// The Y of the last `vehicle_move` the client sent, as its eight bytes.

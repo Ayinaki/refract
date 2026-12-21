@@ -40,95 +40,89 @@
 <text x="436.5" y="158" fill="#e6e3ff" font-size="23" font-weight="700" text-anchor="middle">26.3</text>
 <g transform="translate(436.5 214) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <g transform="translate(436.5 281) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
-<g transform="translate(436.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><path d="M-8 0H8" stroke="#747798" stroke-width="4"/></g>
+<g transform="translate(436.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <path d="M476 119v263" stroke="#404064" stroke-width="1.2"/>
 <text x="515.5" y="158" fill="#e6e3ff" font-size="23" font-weight="700" text-anchor="middle">26.2</text>
 <g transform="translate(515.5 214) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <g transform="translate(515.5 281) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
-<g transform="translate(515.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><path d="M-8 0H8" stroke="#747798" stroke-width="4"/></g>
+<g transform="translate(515.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <path d="M555 119v263" stroke="#404064" stroke-width="1.2"/>
 <text x="594.5" y="158" fill="#e6e3ff" font-size="23" font-weight="700" text-anchor="middle">26.1</text>
 <g transform="translate(594.5 214) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <g transform="translate(594.5 281) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
-<g transform="translate(594.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><path d="M-8 0H8" stroke="#747798" stroke-width="4"/></g>
+<g transform="translate(594.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <path d="M634 119v263" stroke="#404064" stroke-width="1.2"/>
 <text x="673.5" y="158" fill="#e6e3ff" font-size="23" font-weight="700" text-anchor="middle">1.21</text>
 <g transform="translate(673.5 214) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <g transform="translate(673.5 281) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
-<g transform="translate(673.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><path d="M-8 0H8" stroke="#747798" stroke-width="4"/></g>
+<g transform="translate(673.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <path d="M713 119v263" stroke="#404064" stroke-width="1.2"/>
 <text x="752.5" y="158" fill="#e6e3ff" font-size="23" font-weight="700" text-anchor="middle">1.20</text>
 <g transform="translate(752.5 214) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <g transform="translate(752.5 281) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
-<g transform="translate(752.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><path d="M-8 0H8" stroke="#747798" stroke-width="4"/></g>
+<g transform="translate(752.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <path d="M792 119v263" stroke="#404064" stroke-width="1.2"/>
 <text x="831.5" y="158" fill="#e6e3ff" font-size="23" font-weight="700" text-anchor="middle">1.19</text>
 <g transform="translate(831.5 214) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <g transform="translate(831.5 281) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
-<g transform="translate(831.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><path d="M-8 0H8" stroke="#747798" stroke-width="4"/></g>
+<g transform="translate(831.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <path d="M871 119v263" stroke="#404064" stroke-width="1.2"/>
 <text x="910.5" y="158" fill="#e6e3ff" font-size="23" font-weight="700" text-anchor="middle">1.18</text>
 <g transform="translate(910.5 214) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <g transform="translate(910.5 281) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
-<g transform="translate(910.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><path d="M-8 0H8" stroke="#747798" stroke-width="4"/></g>
+<g transform="translate(910.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <path d="M950 119v263" stroke="#404064" stroke-width="1.2"/>
 <text x="989.5" y="158" fill="#e6e3ff" font-size="23" font-weight="700" text-anchor="middle">1.17</text>
 <g transform="translate(989.5 214) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <g transform="translate(989.5 281) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
-<g transform="translate(989.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><path d="M-8 0H8" stroke="#747798" stroke-width="4"/></g>
+<g transform="translate(989.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <path d="M1029 119v263" stroke="#404064" stroke-width="1.2"/>
 <text x="1068.5" y="158" fill="#e6e3ff" font-size="23" font-weight="700" text-anchor="middle">1.16</text>
 <g transform="translate(1068.5 214) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <g transform="translate(1068.5 281) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
-<g transform="translate(1068.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><path d="M-8 0H8" stroke="#747798" stroke-width="4"/></g>
+<g transform="translate(1068.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <path d="M1108 119v263" stroke="#404064" stroke-width="1.2"/>
 <text x="1147.5" y="158" fill="#e6e3ff" font-size="23" font-weight="700" text-anchor="middle">1.15</text>
 <g transform="translate(1147.5 214) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <g transform="translate(1147.5 281) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
-<g transform="translate(1147.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><path d="M-8 0H8" stroke="#747798" stroke-width="4"/></g>
+<g transform="translate(1147.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <path d="M1187 119v263" stroke="#404064" stroke-width="1.2"/>
 <text x="1226.5" y="158" fill="#e6e3ff" font-size="23" font-weight="700" text-anchor="middle">1.14</text>
 <g transform="translate(1226.5 214) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <g transform="translate(1226.5 281) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
-<g transform="translate(1226.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><path d="M-8 0H8" stroke="#747798" stroke-width="4"/></g>
+<g transform="translate(1226.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <path d="M1266 119v263" stroke="#404064" stroke-width="1.2"/>
 <text x="1305.5" y="158" fill="#e6e3ff" font-size="23" font-weight="700" text-anchor="middle">1.13</text>
 <g transform="translate(1305.5 214) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <g transform="translate(1305.5 281) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
-<g transform="translate(1305.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><path d="M-8 0H8" stroke="#747798" stroke-width="4"/></g>
+<g transform="translate(1305.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <path d="M1345 119v263" stroke="#404064" stroke-width="1.2"/>
 <text x="1384.5" y="158" fill="#e6e3ff" font-size="23" font-weight="700" text-anchor="middle">1.12</text>
 <g transform="translate(1384.5 214) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <g transform="translate(1384.5 281) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
-<g transform="translate(1384.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><path d="M-8 0H8" stroke="#747798" stroke-width="4"/></g>
+<g transform="translate(1384.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <path d="M1424 119v263" stroke="#404064" stroke-width="1.2"/>
 <text x="1463.5" y="158" fill="#e6e3ff" font-size="23" font-weight="700" text-anchor="middle">1.11</text>
 <g transform="translate(1463.5 214) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <g transform="translate(1463.5 281) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
-<g transform="translate(1463.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><path d="M-8 0H8" stroke="#747798" stroke-width="4"/></g>
+<g transform="translate(1463.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <path d="M1503 119v263" stroke="#404064" stroke-width="1.2"/>
 <text x="1542.5" y="158" fill="#e6e3ff" font-size="23" font-weight="700" text-anchor="middle">1.10</text>
 <g transform="translate(1542.5 214) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <g transform="translate(1542.5 281) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
-<g transform="translate(1542.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><path d="M-8 0H8" stroke="#747798" stroke-width="4"/></g>
+<g transform="translate(1542.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <path d="M1582 119v263" stroke="#404064" stroke-width="1.2"/>
 <text x="1621.5" y="158" fill="#e6e3ff" font-size="23" font-weight="700" text-anchor="middle">1.9</text>
 <g transform="translate(1621.5 214) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <g transform="translate(1621.5 281) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
-<g transform="translate(1621.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><path d="M-8 0H8" stroke="#747798" stroke-width="4"/></g>
+<g transform="translate(1621.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <path d="M1661 119v263" stroke="#404064" stroke-width="1.2"/>
 <text x="1700.5" y="158" fill="#e6e3ff" font-size="23" font-weight="700" text-anchor="middle">1.8</text>
 <g transform="translate(1700.5 214) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <g transform="translate(1700.5 281) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
-<g transform="translate(1700.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><path d="M-8 0H8" stroke="#747798" stroke-width="4"/></g>
+<g transform="translate(1700.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <g transform="translate(51 424) scale(0.8)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <text x="83" y="432" fill="#bebfdf" font-size="22" font-weight="500" text-anchor="start">All passed</text>
-<g transform="translate(258 424) scale(0.8)" stroke-linecap="round" stroke-linejoin="round"><rect x="-25" y="-18" width="50" height="36" rx="10" fill="#483720"/><text x="0" y="7" fill="#ffcf79" font-size="21" font-weight="700" text-anchor="middle">2/3</text></g>
-<text x="290" y="432" fill="#bebfdf" font-size="22" font-weight="500" text-anchor="start">2 of 3 passed</text>
-<g transform="translate(501 424) scale(0.8)" stroke-linecap="round" stroke-linejoin="round"><circle r="11" fill="none" stroke="#a7a9cc" stroke-width="3"/></g>
-<text x="533" y="432" fill="#bebfdf" font-size="22" font-weight="500" text-anchor="start">Not tested</text>
-<g transform="translate(708 424) scale(0.8)" stroke-linecap="round" stroke-linejoin="round"><path d="M-8 0H8" stroke="#747798" stroke-width="4"/></g>
-<text x="740" y="432" fill="#bebfdf" font-size="22" font-weight="500" text-anchor="start">Not supported yet</text>
-<text x="1734" y="432" fill="#bebfdf" font-size="21" font-weight="500" text-anchor="end">Each column groups client protocols.</text>
-<text x="36" y="470" fill="#aeb2d4" font-size="21" font-weight="500" text-anchor="start">Gameplay covers 18 offline tests. Online login uses a local session service. The 26.4.1 client connects natively.</text>
+<text x="1734" y="432" fill="#4fe6a7" font-size="22" font-weight="700" text-anchor="end">52 of 52 protocols passed all three checks</text>
+<text x="36" y="470" fill="#aeb2d4" font-size="21" font-weight="500" text-anchor="start">Development build  •  18 offline gameplay tests  •  Online login uses a local session service  •  26.4.1 connects natively</text>
 </svg>

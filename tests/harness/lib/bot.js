@@ -139,6 +139,17 @@ export function droppedItem (entity, registry, protocol) {
   return require('prismarine-item')(registry).fromNotch(stack)
 }
 
+// Use only the server's window_items packet. Mineflayer predicts clicks and
+// can report a local success even when the translated click was ignored.
+export function verifyMove (slots, start, move) {
+  if (slots.length !== start + 36) throw new Error('missing player slots in server snapshot')
+  const item = slots[start + move.to - 9]
+  if (item?.name !== move.item || item?.count !== move.count) {
+    throw new Error(`server slot ${move.to} expected ${move.count} ${move.item}, got ${item?.count ?? 0} ${item?.name ?? 'empty'}`)
+  }
+  if (slots[start + move.from - 9]) throw new Error(`server slot ${move.from} is still occupied`)
+}
+
 // Before 1.14 there is no view-centre packet. Check the northern edge of
 // the loaded world along the sprint path instead of counting that packet.
 export function northernEdge (columns, chunkX) {
@@ -304,6 +315,7 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
     return { sent: text, received: String(msg) }
   })
   let placedItem = null
+  let movedStack = null
   await stage('blocks', async () => {
     const feet = bot.entity.position.floored()
     const target = feet.offset(2, -1, 0)
@@ -333,6 +345,8 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
       await bot.creative.setInventorySlot(from, new Item(bot.registry.itemsByName.dirt.id, 1))
     }
     const to = 9
+    const stack = bot.inventory.slots[from]
+    movedStack = { from, to, item: stack.name, count: stack.count }
     await bot.moveSlotItem(from, to)
     await sleep(1000) // a refused click comes back as a slot update that undoes it
     const now = bot.inventory.slots[to]
@@ -373,13 +387,21 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
     const p = bot.entity.position.floored().offset(0, 0, -2)
     serverConsole(`setblock ${p.x} ${p.y - consoleLift} ${p.z} minecraft:chest[facing=south]{Items:[{Slot:0b,id:"minecraft:emerald",count:5}]}`)
     await orDead(once(bot, `blockUpdate:${p}`, timeoutMs, 'the chest appearing', (_old, now) => now && now.name === 'chest'))
-    const chest = await orDead(bot.openContainer(bot.blockAt(p)))
+    let snapshot
+    const capture = packet => { if (packet.windowId !== 0) snapshot = packet }
+    client.on('window_items', capture)
+    const chest = await orDead(bot.openContainer(bot.blockAt(p))).finally(() => client.off('window_items', capture))
     try {
       const slot = chest.slots[0]
       const size = chest.inventoryStart
       if (size !== 27) throw new Error(`the chest window has ${size} slots of its own, not 27`)
       if (!slot || slot.name !== 'emerald' || slot.count !== 5) throw new Error(`slot 0 holds ${slot ? `${slot.count} ${slot.name}` : 'nothing'}, not 5 emerald`)
-      return { at: p.toString(), window: chest.type, slots: size, slot0: `${slot.count} ${slot.name}` }
+      if (movedStack) {
+        if (snapshot?.windowId !== chest.id) throw new Error('missing server inventory snapshot for this chest')
+        const Item = require('prismarine-item')(bot.registry)
+        verifyMove(snapshot.items.map(raw => Item.fromNotch(raw)), size, movedStack)
+      }
+      return { at: p.toString(), window: chest.type, slots: size, verifiedMove: movedStack, slot0: `${slot.count} ${slot.name}` }
     } finally {
       chest.close()
       // Out of the way of the walk north in `explore`.

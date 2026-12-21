@@ -26,8 +26,10 @@ Green means every protocol in that version family passed the indicated test. A f
 counts the passing protocols. Online login uses a local session service.
 
 On Calcite 26.4.1, one representative client for each of the 52 Java protocols from
-1.8 through 26.4.1 has passed the offline gameplay tests. Only 26.4 and 26.4.1 have
-passed online login with the local session service. Real accounts remain untested.
+1.8 through 26.4.1 has passed both the 18 offline gameplay stages and the local
+online login tests. The development server includes the full 1.8–26.3 exchange
+developed for [Calcite #1350](https://github.com/ellipog/calcite/pull/1350).
+Real Microsoft accounts remain untested.
 
 The server must run the supported Calcite build. Old clients have limits on world
 height, blocks, entities and controls. See [known limits](docs/dev/CALCITE_LIMITS.md).

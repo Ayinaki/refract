@@ -15,6 +15,8 @@ const USAGE = `usage: node bin/refract-e2e.js (--task <name> | --slot <n>) [opti
 
 Connects each bot directly to Calcite with Refract installed.
 
+  --dig-first          try digging before movement (short run, protocols through 768)
+  --no-compression     disable network compression on the test server
   --record             update the compatibility chart with these results
   --clients <a,b,...>  client versions, default ${DEFAULT_CLIENTS}
   --plugin <path>      default build/plugin/refract.calcite
@@ -29,6 +31,8 @@ run(async () => {
     task: { type: 'string' },
     slot: { type: 'string' },
     record: { type: 'boolean' },
+    'dig-first': { type: 'boolean' },
+    'no-compression': { type: 'boolean' },
     clients: { type: 'string', default: DEFAULT_CLIENTS },
     plugin: { type: 'string' },
     calcite: { type: 'string' },
@@ -44,6 +48,12 @@ run(async () => {
   if (!fs.existsSync(plugin)) throw new Error('Run bash plugin/build.sh first or supply --plugin')
   const installation = process.env.REFRACT_EXPLICIT_GRANT === '1' ? 'explicit-grant' : 'drop-in'
   const summary = { ok: true, plugin, installation, logDir, clients: [] }
+  if (values['dig-first']) {
+    if (values.record) throw new Error('A short interaction test cannot record gameplay results')
+    if (values.clients.split(',').some(s => toProtocol(s.trim()) > 768)) {
+      throw new Error('Use --clients with protocols through 768 for --dig-first')
+    }
+  }
   const attempts = new Map()
   for (const client of values.clients.split(',').map(s => s.trim()).filter(Boolean)) {
     const protocol = toProtocol(client)
@@ -57,6 +67,8 @@ run(async () => {
       task,
       calcite: values.calcite,
       logDir: path.join(logDir, attempt === 1 ? String(protocol) : `${protocol}-${attempt}`),
+      stages: values['dig-first'] ? ['login', 'spawn', 'chunks', 'blocks', 'inventory', 'container', 'leave'] : undefined,
+      compressionThreshold: values['no-compression'] ? -1 : undefined,
       stageTimeoutMs: Number(values.timeout),
       stayMs: Number(values.stay),
       log: (m) => log(`  ${m}`)

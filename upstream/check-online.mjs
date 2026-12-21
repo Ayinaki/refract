@@ -1,6 +1,9 @@
 // Direct online login checks against a local session service, with and without Refract.
 //   node upstream/check-online.mjs --calcite <binary> --calcite-src <checkout> [--task <slot>]
-//        [--bundle build/plugin/refract.calcite] [--trusted] [--expect-mismatch] [--record]
+//        [--bundle build/plugin/refract.calcite] [--trusted] [--expect-mismatch] [--heap-only] [--no-compression] [--record]
+//   node upstream/check-online.mjs --legacy-online --calcite <binary> --bundle <path> [--task <slot>]
+//
+//   --legacy-clients 47,315,... selects a subset for a focused --legacy-online run.
 //
 // Calcite's 778 and 779 session bots report the expected hasJoined value to the
 // test in memory. Check the lookup and the returned identity on both ends, then
@@ -18,6 +21,8 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { translationFaults } from '../tests/harness/lib/e2e.js'
+import { PROTOCOLS, toProtocol } from '../tests/harness/lib/versions.js'
 import { refresh } from '../tests/harness/lib/compatibility.js'
 import { FLAT_LAYERS, installPlugin, removeDir } from '../tests/harness/lib/backend.js'
 import { runSessionBot } from '../tests/harness/lib/capture.js'
@@ -35,6 +40,7 @@ const calcite = path.resolve(option('--calcite', process.env.REFRACT_CALCITE ?? 
 const calciteSrc = path.resolve(option('--calcite-src', ''))
 const bundle = path.resolve(option('--bundle', path.join(here, '..', 'build', 'plugin', 'refract.calcite')))
 const ports = portsFor(option('--task', 'upstream-online'))
+const compression = flag('--no-compression') ? -1 : 256
 const results = []
 
 function check (what, ok, detail = '') {
@@ -94,7 +100,7 @@ async function withServer ({ plugin, discovery }, run) {
     'view-distance': 4,
     'simulation-distance': 4,
     'max-players': 10,
-    'network-compression-threshold': 256,
+    'network-compression-threshold': compression,
     'rate-limit': 0,
     'sync-chunk-writes': false
   })
@@ -177,18 +183,88 @@ async function legacyRefusal (proc, protocol) {
   const reason = r.kicked && JSON.parse(r.kicked)
   check(`${protocol} gets the plugin's online login refusal`,
     r.ended && !r.error && !r.encryptionRequested &&
-    (reason?.text ?? reason) === 'Refract needs a 26.4 or newer client for online authentication.')
+    (reason?.text ?? reason) === 'This server cannot authenticate this client version.')
   check(`${protocol} has no session lookup, profile or play`,
     attempt.count() === 0 && !r.success && !r.states.includes('configuration') &&
     !r.states.includes('play') && !log.includes('UUID of player ') && !log.includes('] logged in'))
 }
 
 if (!fs.existsSync(calcite)) throw new Error('pass --calcite <calcite binary>')
-if (!fs.existsSync(path.join(calciteSrc, 'src', 'rig', 'session.calx'))) throw new Error('pass --calcite-src <calcite checkout>')
 if (!fs.existsSync(bundle)) throw new Error(`no bundle at ${bundle}: run plugin/build.sh first`)
 
-const bots = new Map([778, 779].map(p => [p, sessionBot(calciteSrc, p, { reportAuthentication: true })]))
+if (flag('--legacy-online') && (flag('--heap-only') || flag('--expect-mismatch'))) {
+  throw new Error('--legacy-online requires a host with legacy login')
+}
+const legacyProtocols = flag('--legacy-clients')
+  ? option('--legacy-clients', '').split(',').map(toProtocol)
+  : PROTOCOLS.filter(id => id < 778)
+if (flag('--legacy-clients') && (!flag('--legacy-online') || legacyProtocols.some(id => !PROTOCOLS.includes(id) || id >= 778) ||
+    new Set(legacyProtocols).size !== legacyProtocols.length)) {
+  throw new Error('Use --legacy-online with a list of distinct release protocols below 778')
+}
 const authenticated = {}
+if (flag('--record') && (compression < 0 || flag('--heap-only') || flag('--expect-mismatch') || flag('--trusted') || process.env.REFRACT_EXPLICIT_GRANT === '1')) {
+  throw new Error('Only a standard drop-in installation can record online results')
+}
+
+// Check both encrypted admission and rejection before recording a protocol.
+if (!flag('--heap-only') && !flag('--expect-mismatch')) {
+  const { startLegacySession } = await import('./legacy-session.mjs')
+  const { olderSessionClient } = await import('./older-client.mjs')
+  const { legacySessionClient } = await import('./legacy-client.mjs')
+  const mock = await startLegacySession(ports.spare[0])
+  let local
+  try {
+    local = await startDiscovery(ports.spare[1], mock.url)
+    await withServer({ plugin: true, discovery: local.url }, async proc => {
+      check('the plugin loads', proc.lines.some(line => /Loaded plugin refract /.test(line)))
+      for (const protocol of legacyProtocols) {
+        const connect = protocol >= 776 ? legacySessionClient : olderSessionClient
+        const start = results.length
+        const name = 'Probe' + protocol
+        for (const refuse of [true, false]) {
+          const attempt = mock.begin(name, refuse)
+          const from = proc.lines.length
+          const tag = `${protocol} ${refuse ? 'invalid' : 'valid'} session`
+          try {
+            const r = await connect(protocol, ports.backend, { ...attempt, compression })
+            const marker = refuse ? `Username '${name}' tried to join with an invalid session` : `${name} lost connection: Disconnected`
+            await waitForLine(proc, new RegExp(marker), 5000, marker)
+            const log = proc.lines.slice(from).join('\n')
+            check(`${tag} matches one local join and one lookup`, r.announced === protocol && r.exact && attempt.matches())
+            if (refuse) {
+              check(`${tag} gets an encrypted refusal without a profile or play`,
+                r.refused && !r.identity && !r.played && !r.chunks && log.includes(marker) &&
+                !log.includes('UUID of player ') && !log.includes('] logged in') && !log.includes(`<${name}>`))
+            } else {
+              check(`${tag} uses the verified UUID on both sides`,
+                r.identity && log.includes(`UUID of player ${name} is ${attempt.uuid}`) &&
+                log.includes(`${name}[`) && log.includes('] logged in'))
+              check(`${tag} reaches Play, loads ground, chats and leaves`,
+                r.played && log.includes(`<${name}> probe-`) && log.includes(marker), `${r.chunks} chunks`)
+            }
+          } catch (err) {
+            const { joins, lookups } = attempt.counts()
+            check(tag, false, `${err.message} (${joins} joins, ${lookups} lookups)`)
+          }
+        }
+        if (results.slice(start).every(Boolean)) authenticated[protocol] = { online: true }
+      }
+      check('no translation errors or plugin budget faults',
+        translationFaults(proc.lines.join('\n')).length === 0)
+    })
+  } finally {
+    await local?.close()
+    await mock.close()
+  }
+  if (flag('--legacy-online')) {
+    if (results.every(Boolean) && flag('--record')) refresh(authenticated)
+    process.exit(results.every(Boolean) ? 0 : 1)
+  }
+}
+
+if (!fs.existsSync(path.join(calciteSrc, 'src', 'rig', 'session.calx'))) throw new Error('pass --calcite-src <calcite checkout>')
+const bots = new Map([778, 779].map(p => [p, sessionBot(calciteSrc, p, { reportAuthentication: true })]))
 const session = await startSession(ports.spare[0])
 let discovery
 try {
@@ -215,7 +291,11 @@ try {
       const allowed = await join(proc, dir, protocol, 'allow-' + protocol)
       if (accepted(protocol, allowed)) authenticated[protocol] = { online: true }
     }
-    for (const protocol of [776, 777]) await legacyRefusal(proc, protocol)
+    if (flag('--heap-only') || flag('--expect-mismatch')) {
+      for (const protocol of [776, 777]) await legacyRefusal(proc, protocol)
+    }
+    check('no translation errors or plugin budget faults',
+      translationFaults(proc.lines.join('\n')).length === 0)
   })
 } finally {
   await discovery?.close()

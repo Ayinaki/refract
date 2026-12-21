@@ -50,14 +50,14 @@ export async function runE2E (opts) {
     log(`starting Calcite on ${port}`)
     backend = await startCalcite({
       port, calcite: opts.calcite, plugin: opts.plugin,
-      gamemode: 'creative', copyLogTo: logFile
+      gamemode: 'creative', copyLogTo: logFile, compressionThreshold: opts.compressionThreshold
     })
     if (opts.plugin && !backend.proc.lines.some(l => /Loaded plugin refract /.test(l))) {
       throw new Error('Refract failed to load')
     }
     const run = protocol >= 776 && protocol <= 779 ? runModernBot : runBot
     report.bot = await run({
-      port, version: protocol, timeoutMs: opts.stageTimeoutMs ?? 20000,
+      port, version: protocol, stages: opts.stages, timeoutMs: opts.stageTimeoutMs ?? 20000,
       stayMs: opts.stayMs ?? 20000, log: m => log(`[bot] ${m}`),
       trace: path.join(logDir, 'bot-trace.txt'), console: backend.command,
       consoleLift: consoleLiftFor('calcite', protocol)

@@ -12,15 +12,12 @@ const MAX_LIST: usize = 65536
 /// button is the hotbar slot (0 to 8).
 const SWAP: i32 = 2
 
-/// `position`, `position_look`, `look`, `flying` (vanilla `move_player_*`): the first one after
-/// `login` or `respawn` is preceded by `player_loaded`, which a 1.21.4 client sends when its
-/// loading screen closes and a 1.21.3 client doesn't know. Without it the server ignores the
-/// player's movement for up to 60 ticks (Calcite's `load_timer`; the 1.21.4 server waits as
-/// long). The first movement is where a 1.21.3 client is in the world (inferred: it answers the
-/// first `position` packet with one).
-pub struct Moved {}
+/// Older clients do not send `player_loaded`. A dig or interaction can precede
+/// the first movement. Without this notice Calcite ignores the action for up
+/// to 60 ticks. Settings and brand messages alone do not signal world readiness.
+pub struct WorldReady {}
 
-impl Handler<Store> for Moved {
+impl Handler<Store> for WorldReady {
     fn run(ctx: mut Ctx<Store>) ! Error {
         if ctx.store.loading {
             ctx.store.loading = false

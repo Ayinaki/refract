@@ -9,7 +9,10 @@ import refract.state.{Bound, State}
 import refract.version.{CONFIGURATION_FROM}
 import refract.wire.{Reader}
 import std.nbt.{Tag}
-import translate.{Handshake, NEW, hello, read_handshake, status_for, success, translates, write_handshake}
+import translate.{Handshake, NEW, hello, legacy_login, read_handshake, status_for, success, translates, write_handshake}
+
+// Calcite #1350. The SDK pinned for connection heaps predates this opt-in flag.
+const TRANSLATE_FLAG_LEGACY_LOGIN: u32 = 8
 
 const CURRENT: Connection = Connection { raw: 0x0900000000000000 }
 
@@ -36,13 +39,23 @@ fn claim(net: NetCtx) ! AbiError {
     let h = read_handshake(try net.handshake_read()) else return
     if not translates(h.protocol) or h.intention < 1 or h.intention > 3 { return }
     try net.handshake_replace(write_handshake(Handshake { protocol: NEW, host: h.host, port: h.port, intention: h.intention }))
-    try net.connection_translate(CURRENT, h.protocol, TRANSLATE_FLAG_CONNECTION_HEAP)
+    var legacy = legacy_login(h.protocol, h.intention)
+    if legacy {
+        if let err(e) = net.connection_translate(CURRENT, h.protocol, TRANSLATE_FLAG_CONNECTION_HEAP | TRANSLATE_FLAG_LEGACY_LOGIN) {
+            // A heap-only host rejects unknown flags before claiming the connection.
+            // Keep offline support there and explicitly refuse any incompatible challenge.
+            if e.code != STATUS_BAD_ARGUMENT { fail e }
+            legacy = false
+        }
+    }
+    if not legacy { try net.connection_translate(CURRENT, h.protocol, TRANSLATE_FLAG_CONNECTION_HEAP) }
     // Hand off the protocol to the first frame. Clear the buffer once consumed.
-    try net.connection_state_write(CURRENT, [u8.wrap(h.protocol >> 8), u8.wrap(h.protocol)])
+    try net.connection_state_write(CURRENT, [u8.wrap(h.protocol >> 8), u8.wrap(h.protocol), if legacy { 1u8 } else { 0u8 }])
 }
 
 struct Session {
     protocol: i32 = 0
+    legacy: bool = false
     preparing: Atlas? = none
     translator: Translator? = none
     output: Output
@@ -67,7 +80,8 @@ impl Session {
     fn dispatch(mut self, net: NetCtx, state: u32, direction: u32, packet: u32) ! AbiError {
         if self.protocol == 0 {
             let kept = try net.connection_state_read(CURRENT)
-            if kept.len() != 2 { fail invalid() }
+            if kept.len() != 3 { fail invalid() }
+            self.legacy = kept[2] == 1
             self.protocol = (i32(kept[0]) << 8) | i32(kept[1])
             try net.connection_state_write(CURRENT, [])
         }
@@ -132,10 +146,10 @@ impl Session {
             }
             return
         }
-        if packet == 1 {
+        if packet == 1 and not self.legacy {
             // A legacy client cannot answer Calcite's X25519 challenge.
             try net.packet_cancel()
-            try net.connection_disconnect(CURRENT, to_bytes(Tag.String(String("Refract needs a 26.4 or newer client for online authentication."))))
+            try net.connection_disconnect(CURRENT, to_bytes(Tag.String(String("This server cannot authenticate this client version."))))
         } else if packet == 3 {
             var r = Reader.new(body.copy())
             let ok(threshold) = r.varint() else fail invalid()

@@ -7,9 +7,23 @@ import path from 'node:path'
 import test from 'node:test'
 import minecraftData from 'minecraft-data'
 import registryFor from 'prismarine-registry'
-import { droppedItem, entityName, northernEdge, prepareRegistry, runBot, signBlock } from '../lib/bot.js'
 import { framePacket, readVarInt, scanFrames } from '../lib/framing.js'
 import { clientLibrary } from '../lib/versions.js'
+import { droppedItem, entityName, northernEdge, prepareRegistry, runBot, signBlock, verifyMove } from '../lib/bot.js'
+
+test('the server snapshot must confirm the exact move and clear the hotbar', () => {
+  const move = { from: 36, to: 9, item: 'dirt', count: 1 }
+  const slots = Array(63).fill(null)
+  assert.throws(() => verifyMove(slots, 27, move), /server slot 9/)
+  slots[27] = { name: 'dirt', count: 2 }
+  assert.throws(() => verifyMove(slots, 27, move), /expected 1 dirt/)
+  slots[27].count = 1
+  slots[54] = slots[27]
+  assert.throws(() => verifyMove(slots, 27, move), /slot 36/)
+  slots[54] = null
+  verifyMove(slots, 27, move)
+  assert.throws(() => verifyMove(slots.slice(1), 27, move), /missing player slots/)
+})
 
 test('1.8 reads the actual drop at metadata index 10 and waits for the slot', () => {
   const registry = registryFor('1.8.9')

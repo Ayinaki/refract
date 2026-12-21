@@ -15,6 +15,23 @@ pub fn translates(protocol: i32) -> bool {
     return protocol >= MIN_CLIENT and protocol < NEW and index_in(protocols(), protocol) != none
 }
 
+/// Only earlier release protocols need the host's legacy exchange.
+/// Status pings never negotiate authentication.
+pub fn legacy_login(protocol: i32, intention: i32) -> bool {
+    return protocol < 778 and (intention == 2 or intention == 3) and translates(protocol)
+}
+
+@test
+fn legacy_login_requires_a_supported_login_or_transfer() {
+    assert(not legacy_login(600, 2) and not legacy_login(46, 2))
+    for protocol in protocols() {
+        assert(not legacy_login(protocol, 1))
+        for intention in [2, 3] {
+            assert(legacy_login(protocol, intention) == (protocol < 778))
+        }
+    }
+}
+
 /// The longest host name a handshake holds, as vanilla reads it.
 const MAX_HOST: i32 = 255
 

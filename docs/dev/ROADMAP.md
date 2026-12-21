@@ -8,7 +8,7 @@ The standalone proxy has been removed. Fix host API gaps upstream when possible.
 
 ## Remaining work
 
-1. Support authenticated legacy login with identity checks intact, then verify real accounts.
+1. Verify real accounts and official clients on the merged host with its normal profile policy.
 2. Reduce time spent in translator startup, registry processing and play login.
    Aim for 1 ms per frame and continue testing the longest routes at 10 ms.
 3. Add newer-client routes as protocols appear beyond the server. The existing reverse
@@ -73,7 +73,28 @@ login, spawn, chunks, movement, chat, blocks, inventory, entities, containers, w
 signs, tab list, damage, death, dimension travel, exploration, idle and clean disconnect.
 Run `node tests/harness/bin/refract-e2e.js --task direct` after building the plugin.
 The 26.2 and 26.3 probes check initial play and chunks separately. The 26.4 bot also
-tests game rules. Online checks use a local session service for 26.4 and 26.4.1.
+tests game rules. The initial 26.2–26.4.1 online suite passed all 28 checks twice.
+The control without #1350 passed 20 checks including explicit pre-key refusals.
+
+The extended Windows x64 development host with #1329, #1333 and the full
+#1350 exchange passed 268 online checks across all 52 protocols at the
+default compression threshold, then passed all 268 with compression disabled. Each protocol used a fresh
+local session identity and had to reject an invalid session before play.
+A valid session had to return the verified UUID, load terrain and exchange chat.
+Real accounts and the full gameplay suite in online mode remain unverified.
+
+In a concurrent four-server offline run, 51 sessions passed. Protocol 485
+disconnected during idle on a 54.31 ms wall-clock call (50 ms limit). Three
+subsequent full 485 sessions passed. The final combined build passed all 936
+offline stages, including keep-alive and clean exit on every protocol. There
+were no parser or handler errors. The 24-byte first configuration call for
+1.11 measured 2.17 ms. All 42 joins in six additional seven-client rounds for
+1.8–1.13.2 passed. The slowest frame in those rounds took 8.79 ms.
+
+These runs kept the original 10 ms allowance. They do not guarantee every
+frame will finish inside 10 ms of wall time. The full parallel run included
+a 10.15 ms play login on protocol 47 and a 14.49 ms play frame on 578. Neither
+triggered a host fault.
 
 An earlier Windows x64 run on Calcite `e62cab00` with a 25 ms grant passed all 18 stages and a clean leave
 for each release protocol below. The idle stage was shortened to 400 ms for this run.

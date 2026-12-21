@@ -24,6 +24,17 @@ test('a failed or missing patch cannot mark the whole family green', () => {
   assert.equal(summary(data, ids, 'join'), 'pass')
   assert.equal(summary(data, ids, 'play'), 'pending')
   assert.equal(summary(data, [779], 'online'), 'pending')
+  assert.equal(summary(data, [776], 'online'), 'pending')
+  assert.equal(summary(data, [47], 'online'), 'pending')
+})
+
+test('the chart counts protocols only after all three independent checks', () => {
+  const complete = Object.fromEntries(PROTOCOLS.map(id => [id, { join: true, play: true, online: true }]))
+  assert.match(chart(complete), /52 of 52 protocols passed all three checks/)
+  assert.doesNotMatch(chart(complete), /Not supported yet|Not tested|2 of 3 passed/)
+  delete complete[315].online
+  assert.match(chart(complete), /51 of 52 protocols passed all three checks/)
+  assert.match(chart(complete), /1 of 2 passed/)
 })
 
 test('joining alone never certifies gameplay', () => {

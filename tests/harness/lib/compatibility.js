@@ -64,7 +64,7 @@ export function summary (results, ids, field) {
   if (count === ids.length) return 'pass'
   if (count) return `${count}/${ids.length}`
   if (ids.some(id => results[id]?.[field] === false)) return 'failed'
-  return ids.every(id => id < (field === 'online' ? 778 : minimum)) ? 'unavailable' : 'pending'
+  return ids.every(id => id < minimum) ? 'unavailable' : 'pending'
 }
 
 const white = '#f5f5ff'
@@ -117,15 +117,21 @@ export function chart (results) {
     svg.push(text(x, 158, name, name.length > 5 ? 21 : 23, '#e6e3ff', 700, 'middle'))
     columns.forEach((key, j) => svg.push(badge(x, 214 + j * 67, summary(results, ids, key))))
   })
-  const key = [['pass', 'All passed'], ['2/3', '2 of 3 passed'], ['pending', 'Not tested'], ['unavailable', 'Not supported yet']]
-  if (groups.some(([, ids]) => columns.some(k => summary(results, ids, k) === 'failed'))) key.push(['failed', 'Failed'])
+  const statuses = new Set(groups.flatMap(([, ids]) => columns.map(k => summary(results, ids, k))))
+  const complete = PROTOCOLS.filter(id => columns.every(key => results[id]?.[key] === true)).length
+  const key = [['pass', 'All passed']]
+  const fraction = [...statuses].find(s => s.includes('/'))
+  if (fraction) key.push([fraction, fraction.replace('/', ' of ') + ' passed'])
+  if (statuses.has('pending')) key.push(['pending', 'Not tested'])
+  if (statuses.has('unavailable')) key.push(['unavailable', 'Not supported yet'])
+  if (statuses.has('failed')) key.push(['failed', 'Failed'])
   let x = 51
   for (const [sample, label] of key) {
     svg.push(badge(x, 424, sample, 0.8), text(x + 32, 432, label, 22, soft, 500))
     x += label.length * 12 + 87
   }
-  svg.push(text(end - 6, 432, 'Each column groups client protocols.', 21, soft, 500, 'end'))
-  svg.push(text(36, 470, 'Gameplay covers 18 offline tests. Online login uses a local session service. The 26.4.1 client connects natively.', 21, '#aeb2d4'))
+  svg.push(text(end - 6, 432, `${complete} of ${PROTOCOLS.length} protocols passed all three checks`, 22, complete === PROTOCOLS.length ? mint : soft, 700, 'end'))
+  svg.push(text(36, 470, 'Development build  •  18 offline gameplay tests  •  Online login uses a local session service  •  26.4.1 connects natively', 21, '#aeb2d4'))
   return svg.join('\n') + '\n</svg>\n'
 }
 
@@ -134,7 +140,7 @@ function table (results) {
     '# Client compatibility on Calcite 26.4.1', '',
     'Each row represents one Java protocol. Releases sharing a protocol are listed together. The tests use one representative client per protocol. Protocol 779 is native.', '',
     'Join requires reaching the world and receiving chunks. Play requires all 18 stages and a clean disconnect. Both use offline mode. Online login uses a local test session service. Live Microsoft accounts have not been tested.', '',
-    'A dash means the route is unavailable. An open circle means the test is still pending. Online login before 26.4 requires a different authentication exchange and is currently unavailable.', '',
+    'A dash means the route is unavailable. An open circle means the test is still pending. Results use a development server with [connection heaps](https://github.com/ellipog/calcite/pull/1329), [plugin placement](https://github.com/ellipog/calcite/pull/1333) and the full 1.8–26.3 host login exchange developed for [Calcite #1350](https://github.com/ellipog/calcite/pull/1350). See [test coverage and known limits](dev/CALCITE_LIMITS.md).', '',
     '| Client releases | Protocol | Join | Play | Online login |', '|---|---:|:---:|:---:|:---:|'
   ]
   for (const id of [...PROTOCOLS].reverse()) {

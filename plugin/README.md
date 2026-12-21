@@ -30,13 +30,17 @@ grant = ["raw_packets"]
 
 The sample grants only raw packet access and leaves the server's time limits intact.
 The [join tests](../docs/dev/ROADMAP.md#one-file-install) cover both the original
-10 ms frame limit and the proposed 20 ms translator allowance.
+10 ms frame limit and the 20 ms translator allowance merged in Calcite #1341.
 Start Calcite and check for
 `Loaded plugin refract` and `Refract native translator for protocol 779`.
 Use the normal server address. No forwarding or extra listener is needed.
 
-Keep the server's existing authentication policy. Older clients that cannot perform
-the server's online login are refused. See [compatibility](../docs/dev/CALCITE_LIMITS.md).
+Keep the server's existing authentication policy. For online login from 1.8 through 26.3,
+the host also needs the full legacy exchange developed for
+[Calcite #1350](https://github.com/ellipog/calcite/pull/1350). The first revision
+of that change supports only 26.2 and 26.3.
+On hosts without that exchange, Refract refuses those online joins before
+session lookup. Offline joins continue to work. See [compatibility](../docs/dev/CALCITE_LIMITS.md).
 
 ## Build
 

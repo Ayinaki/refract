@@ -156,6 +156,20 @@ fn the_first_movement_after_login_is_preceded_by_player_loaded() {
 }
 
 @test
+fn an_interaction_can_precede_movement_on_spawn_or_respawn() {
+    for action in ["block_dig", "block_place", "use_item", "use_entity"] {
+        var t = translator(State.Play)
+        for packet in ["login", "respawn"] {
+            _ = down(mut t, State.Play, packet, String("00"))
+            let (first, _) = up(mut t, action, String("01"))
+            assert(first == ["{sb("player_loaded")}:", "{sb(action)}:01"], "{first}")
+            let (next, _) = up(mut t, "flying", String("01"))
+            assert(next == ["{sb("flying")}:01"], "{next}")
+        }
+    }
+}
+
+@test
 fn a_vehicle_that_keeps_its_height_is_on_the_ground() {
     var t = translator(State.Play)
     let body = "0000000000000000405900000000000000000000000000000000000000000000"

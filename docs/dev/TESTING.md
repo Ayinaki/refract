@@ -409,6 +409,15 @@ may be mineflayer's. For **26.2 through 26.4.1 (776 to 779)** the direct runner 
 [modern protocol client](../../tests/harness/modern-gameplay.md). It runs the same 18 stages
 and verifies the handshake on the wire. Calcite's own protocol bot still supplies captures.
 
+## Interactions before movement
+
+Run `node tests/harness/bin/refract-e2e.js --task first-action --clients 47,107,315,404,578,754,768 --dig-first --no-compression`.
+This short test tries digging immediately after chunks arrive. It also places a block,
+moves the stack, then opens a chest and verifies both player slots using the server's
+window contents. An unconfirmed local inventory prediction fails the test. Movement
+can still occur automatically, so the s768_769 unit test also checks the exact packet
+order after login and respawn. Only full runs can update the chart.
+
 ## What can't be tested automatically
 
 - **Real accounts.** `upstream/check-online.mjs` uses a local session service. Its
@@ -461,7 +470,8 @@ The default direct matrix includes every enabled client through native 26.4.1.
 The direct harness records each result, including failures. A join needs login, spawn
 and chunks. Play also needs all 18 stages, a clean leave and no server error. The two
 specialized suites record their positive results only on a complete successful run.
-They cover 26.2 through 26.4.1 joins and 26.4 through 26.4.1 online login respectively.
+They cover 26.2 through 26.4.1 joins and 1.8 through 26.4.1 online login respectively.
+The latter requires the host-owned legacy login exchange in Calcite #1350.
 The online session service runs locally. Runs using `--trusted` or expecting a mismatch
 do not certify support. For host debugging with only #1329, use `REFRACT_EXPLICIT_GRANT=1`
 without recording results.
