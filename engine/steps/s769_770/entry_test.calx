@@ -142,9 +142,9 @@ fn a_saddle_leaves_equipment_for_metadata() {
 fn a_minecart_display_block_becomes_a_state_and_a_flag() {
     var t = translator(State.Play)
     _ = down(mut t, State.Play, "spawn_entity", spawn("0b", "51"))
-    // Entry 11, optional block state: furnace (4359, plus one) is 4350 and custom display (13)
+    // Entry 11, optional block state: furnace (4359) is 4350 and custom display (13)
     // is set; the command name (13) would be 14.
-    let shown = down(mut t, State.Play, "entity_metadata", String("0b0b0f8822ff"))
+    let shown = down(mut t, State.Play, "entity_metadata", String("0b0b0f8722ff"))
     assert(shown == ["{cb("entity_metadata")}:0b0b01fe210d0801ff"], "{shown}")
     let empty = down(mut t, State.Play, "entity_metadata", String("0b0b0f00ff"))
     assert(empty == ["{cb("entity_metadata")}:0b0b01000d0800ff"], "{empty}")

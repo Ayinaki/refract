@@ -181,7 +181,7 @@ impl Handler<Store> for EntityMetadata {
                 let v = try ctx.r.varint()
                 body.u8(MINECART_DISPLAY)
                 body.varint(SERIALIZER_INT)
-                body.varint(if v == 0 { 0 } else { try ctx.store.down.ids.state(v - 1) })
+                body.varint(try ctx.store.down.ids.state(v))
                 body.u8(MINECART_CUSTOM_DISPLAY)
                 body.varint(SERIALIZER_BOOLEAN)
                 body.bool(v != 0)

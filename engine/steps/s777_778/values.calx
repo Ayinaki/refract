@@ -138,12 +138,9 @@ pub fn value(items: Items, id: i32, r: mut Reader, w: mut Writer) ! Error {
                 try r.copy_to(mut w, 16usize)
             }
         },
-        14 => w.varint(try items.maps.state(try r.varint())),
-        // optional block state: 0 for none, else the state plus one
-        15 => {
-            let v = try r.varint()
-            w.varint(if v == 0 { 0 } else { 1 + (try items.maps.state(v - 1)) })
-        },
+        // block state; optional block state, which is the state too, with 0 (air) for none
+        // (`EntityDataSerializers.OPTIONAL_BLOCK_STATE`, 26.4.1 jar)
+        14 | 15 => w.varint(try items.maps.state(try r.varint())),
         16 => try particle(items, mut r, mut w),
         17 => {
             let n = try r.count(MAX_LIST)
@@ -333,9 +330,10 @@ fn displays_of_a_dropped_component_give_way_to_their_source() ! Error {
 
 @test
 fn metadata_values_map_states_and_stacks() ! Error {
-    // block_state (14) and optional_block_state (15) of stone; item_stack (7) of a snowball.
+    // block_state (14) of stone; optional_block_state (15) of a cactus (9010 → 8599), which
+    // follows a block 26.3 lacks, and of none; item_stack (7) of a snowball.
     assert((try run("01", 2 + 14)) == "01")
-    assert((try run("02", 2 + 15)) == "02")
+    assert((try run("b246", 2 + 15)) == "9743")
     assert((try run("00", 2 + 15)) == "00")
     assert((try run("01 8309 00 00", 2 + 7)) == "01ec080000")
     // dye_color (43), new in 26.3, is a VarInt.

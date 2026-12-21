@@ -260,12 +260,9 @@ pub fn value(items: Items, id: i32, r: mut Reader, w: mut Writer) ! Error {
                 try r.copy_to(mut w, 16usize)
             }
         },
-        14 => w.varint(try items.ids.state(try r.varint())),
-        // optional block state: 0 for none, else the state plus one
-        15 => {
-            let v = try r.varint()
-            w.varint(if v == 0 { 0 } else { 1 + (try items.ids.state(v - 1)) })
-        },
+        // block state; optional block state, which is the state too, with 0 (air) for none
+        // (`EntityDataSerializers.OPTIONAL_BLOCK_STATE`, 26.4.1 jar)
+        14 | 15 => w.varint(try items.ids.state(try r.varint())),
         16 => try particle(items, mut r, mut w),
         17 => {
             let n = try r.count(65536usize)
@@ -393,6 +390,20 @@ fn serializers_of_1_21_4_lack_the_variants_of_1_21_5() ! Error {
     match serializer(769, 768, 31) {
         ok(_) => panic("serializer 31 was accepted"),
         err(e) => assert("{e}" == "entity data serializer 31 doesn't exist in protocol 769", "{e}"),
+    }
+}
+
+@test
+fn an_optional_block_state_is_the_state_itself() ! Error {
+    // Clay (5977), as an enderman carries it, is 5967 in 1.21.4. The state before it, a cactus
+    // flower, is new in 1.21.5 and has another block's number there. 0 is no block.
+    let down = Items.new(try Ids.between(770, 769))!
+    for (from, to) in [("d92e", "cf2e"), ("00", "00")] {
+        var r = Reader.new(from_hex(String(from)))
+        var w = Writer.new()
+        try value(down, 15, mut r, mut w)
+        let sent = to_hex(w.into_bytes())
+        assert(sent == to, "{from}: {sent}")
     }
 }
 
