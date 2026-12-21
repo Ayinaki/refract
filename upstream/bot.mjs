@@ -18,10 +18,12 @@ function patch (file, from, to) {
   fs.writeFileSync(file, next)
 }
 
-/** Calcite's session bot with the online-mode key exchange added, as protocol `protocol`. */
-export function sessionBot (calciteSrc, protocol) {
+/** Calcite's session bot with the online-mode key exchange added, as protocol `protocol`.
+ * The online check alone reads the expected hasJoined value from a private pipe.
+ * Never send this variant's stdout to a log or a saved session record. */
+export function sessionBot (calciteSrc, protocol, { reportAuthentication = false } = {}) {
   const commit = execFileSync('git', ['-C', calciteSrc, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim()
-  const name = `calcite-session-online-${protocol}-${commit}`
+  const name = `calcite-session-online-${protocol}-${commit}${reportAuthentication ? '-verify' : ''}`
   const exe = path.join(cacheRoot(), name, process.platform === 'win32' ? 'session.exe' : 'session')
   if (fs.existsSync(exe)) return exe
   const src = path.join(cacheRoot(), `${name}-src`)
@@ -43,6 +45,7 @@ export function sessionBot (calciteSrc, protocol) {
     '                        let k = ClientboundKey.read(mut r)!\n' +
     '                        let mine = X25519Key.generate()\n' +
     '                        let keys = SessionKeys.derive(PROTOCOL_VERSION, k.salt, k.should_authenticate, false, mine, self.name.copy(), k.server_key, k.server_id) ?? panic("the server\'s key doesn\'t read")\n' +
+    (reportAuthentication ? '                        if k.should_authenticate { println("hasJoined {PROTOCOL_VERSION} {self.name} {keys.auth_digest()}") }\n' : '') +
     '                        self.send(net, packet(ServerboundKey { client_key: x25519_public_der(mine.public_key()), signature: KeySignature { bytes: keys.integrity_digest() } }, State.Login))\n' +
     '                        self.session_keys.push(keys)\n' +
     '                    } else if name == "apply_options" {\n' +

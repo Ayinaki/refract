@@ -1,25 +1,11 @@
-// Checks that a 26.4 client (protocol 778) joins a Calcite server in online mode through the
-// Refract plugin, which needs Calcite to derive the session keys from the client's protocol
-// version, not its own (upstream/README.md, item 1).
+// Direct online login checks against a local session service, with and without Refract.
+//   node upstream/check-online.mjs --calcite <binary> --calcite-src <checkout> [--task <slot>]
+//        [--bundle build/plugin/refract.calcite] [--trusted] [--expect-mismatch] [--record]
 //
-//   node upstream/check-online.mjs --calcite <calcite binary> --calcite-src <calcite checkout>
-//        [--bundle build/plugin/refract.calcite] [--trusted] [--expect-mismatch]
-//
-// It starts:
-//
-// - the harness's stand-in for Mojang's session server (tests/harness/lib/session-server.js), and
-//   beside it a stand-in for Mojang's discovery document, which is where a 26.4 server learns the
-//   session server's address (`-Dminecraft.api.discovery.host`);
-// - Calcite with `online-mode=true`, first without the plugin and then with it;
-// - Calcite's own protocol bot (src/rig/session.calx, MIT), built from the checkout with three
-//   changes: it speaks protocol 778, it writes `set_game_rule` as 26.4 does, and it answers the
-//   server's `key` and `apply_options` packets with the X25519 key exchange, which the bot as
-//   Calcite ships it never does (it only logs in offline). A second bot with only the key
-//   exchange added, still 779, shows the exchange itself works.
-//
-// No Mojang client runs here, and the stand-in session server says yes to every name, so this
-// shows that both ends derive the same keys and that Calcite asks the session server with the
-// hash the client would have joined with. It does not show that Mojang's session server agrees.
+// Calcite's 778 and 779 session bots report the expected hasJoined value to the
+// test in memory. Check the lookup and the returned identity on both ends, then
+// require a login disconnect when the same service refuses that name. This tests
+// Calcite's handling of local replies. No real player accounts are involved.
 //
 // --expect-mismatch is for a Calcite build from before the change: the 26.4 bot must then be
 // refused, with Calcite's "Signature mismatch" line in the log.
@@ -38,7 +24,7 @@ import { runSessionBot } from '../tests/harness/lib/capture.js'
 import { cacheRoot } from '../tests/harness/lib/paths.js'
 import { assertFree, portsFor, waitForPort } from '../tests/harness/lib/ports.js'
 import { startProcess, waitForLine } from '../tests/harness/lib/proc.js'
-import { startSessionServer } from '../tests/harness/lib/session-server.js'
+import { legacyLogin, loginEvidence, startSession } from './online-session.mjs'
 import { sessionBot } from './bot.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -52,7 +38,7 @@ const ports = portsFor(option('--task', 'upstream-online'))
 const results = []
 
 function check (what, ok, detail = '') {
-  results.push(ok)
+  results.push(Boolean(ok))
   console.log(`${ok ? 'pass' : 'FAIL'}  ${what}${detail ? `: ${detail}` : ''}`)
 }
 
@@ -144,68 +130,101 @@ async function withServer ({ plugin, discovery }, run) {
   }
 }
 
-/** Runs the bot's `join` scenario and says what the server made of it. */
-async function join (proc, dir, exe, tag) {
+// Capture the private hasJoined marker in memory only, even under --keep.
+async function join (proc, dir, protocol, tag, refuse = false) {
+  const attempt = session.begin('Bot', refuse)
   const from = proc.lines.length
-  const r = await runSessionBot({ exe, port: ports.backend, scenario: 'join', recordFile: path.join(dir, `${tag}.rec`), logFile: path.join(dir, `${tag}.log`) })
-  await new Promise(resolve => setTimeout(resolve, 500))
+  const r = await runSessionBot({
+    exe: bots.get(protocol), port: ports.backend, scenario: 'join',
+    recordFile: path.join(dir, tag + '.rec')
+  })
+  const evidence = loginEvidence(protocol, r.record)
   const log = proc.lines.slice(from).join('\n')
+  const chunks = Number(/(\d+) chunks/.exec(r.lines.join('\n'))?.[1] ?? 0)
+  const joined = /\] logged in/.test(log)
+  const chatted = /<Bot> hello/.test(log)
+  const mismatch = /Signature mismatch, potential tampering detected!/.test(log)
+  const identity = log.includes('UUID of player Bot is ' + attempt.uuid) && /Bot\[[^\]]*\] logged in/.test(log) &&
+    evidence.profile?.username === 'Bot' && evidence.profile.uuid === attempt.uuid
+  const noPlay = r.code === 0 && evidence.disconnected && !joined && !chatted &&
+    !log.includes('UUID of player ') && chunks === 0
+  const detail = `exit ${r.code}, ${chunks} chunks, ${attempt.count()} requests`
+  const exact = evidence.authenticatedKey && attempt.matches(protocol, r.lines)
   return {
-    code: r.code,
-    chunks: Number(/(\d+) chunks/.exec(r.lines.join('\n'))?.[1] ?? 0),
-    log,
-    joined: /Bot\[[^\]]*\] logged in/.test(log),
-    uuid: /UUID of player Bot is ([0-9a-f-]+)/.exec(log)?.[1] ?? null,
-    chatted: /<Bot> hello/.test(log),
-    mismatch: /Signature mismatch, potential tampering detected!/.test(log),
-    incompatible: /multiplayer\.disconnect\.incompatible|Incompatible client|outdated/i.test(log)
+    detail, exact, identity, mismatch,
+    played: r.code === 0 && joined && chatted && chunks > 0 && evidence.playing && !mismatch,
+    refused: noPlay && evidence.reason === 'multiplayer.disconnect.unverified_username' &&
+      !mismatch && log.includes("Username 'Bot' tried to join with an invalid session"),
+    incompatible: evidence.reason === 'multiplayer.disconnect.incompatible',
+    rejectedLocally: noPlay && attempt.count() === 0
   }
+}
+
+function accepted (protocol, result) {
+  check(`${protocol} sends exactly one matching hasJoined request`, result.exact, result.detail)
+  check(`${protocol} has the session profile on the server and client`, result.identity)
+  check(`${protocol} reaches play, gets chunks and chats`, result.played)
+  return result.exact && result.identity && result.played
+}
+
+// Rejection baseline only. These attempts cannot add to authenticated.
+async function legacyRefusal (proc, protocol) {
+  const username = 'Probe' + protocol
+  const attempt = session.begin(username)
+  const from = proc.lines.length
+  const r = await legacyLogin(ports.backend, protocol, username)
+  const log = proc.lines.slice(from).join('\n')
+  const reason = r.kicked && JSON.parse(r.kicked)
+  check(`${protocol} gets the plugin's online login refusal`,
+    r.ended && !r.error && !r.encryptionRequested &&
+    (reason?.text ?? reason) === 'Refract needs a 26.4 or newer client for online authentication.')
+  check(`${protocol} has no session lookup, profile or play`,
+    attempt.count() === 0 && !r.success && !r.states.includes('configuration') &&
+    !r.states.includes('play') && !log.includes('UUID of player ') && !log.includes('] logged in'))
 }
 
 if (!fs.existsSync(calcite)) throw new Error('pass --calcite <calcite binary>')
 if (!fs.existsSync(path.join(calciteSrc, 'src', 'rig', 'session.calx'))) throw new Error('pass --calcite-src <calcite checkout>')
 if (!fs.existsSync(bundle)) throw new Error(`no bundle at ${bundle}: run plugin/build.sh first`)
 
-const bot778 = sessionBot(calciteSrc, 778)
-const bot779 = sessionBot(calciteSrc, 779)
-const session = await startSessionServer({ port: ports.spare[0] })
-const discovery = await startDiscovery(ports.spare[1], session.url)
-const asked = (name) => session.requests.filter(q => q.username === name && q.serverId).length
+const bots = new Map([778, 779].map(p => [p, sessionBot(calciteSrc, p, { reportAuthentication: true })]))
+const authenticated = {}
+const session = await startSession(ports.spare[0])
+let discovery
 try {
+  discovery = await startDiscovery(ports.spare[1], session.url)
   console.log('# Calcite in online mode without the plugin')
   await withServer({ plugin: false, discovery: discovery.url }, async (proc, dir) => {
-    const now = await join(proc, dir, bot779, 'now')
-    check('a 26.4.1 bot joins with the key exchange', now.code === 0 && now.joined && now.chunks > 0, `exit ${now.code}, ${now.chunks} chunks, UUID ${now.uuid}`)
-    check('and Calcite asked the session server about it', asked('Bot') === 1, `${asked('Bot')} hasJoined requests`)
-    const old = await join(proc, dir, bot778, 'old')
-    check('a 26.4 bot does not join', !old.joined && asked('Bot') === 1, `exit ${old.code}`)
+    accepted(779, await join(proc, dir, 779, 'now'))
+    const old = await join(proc, dir, 778, 'old')
+    check('778 is incompatible before verification', old.rejectedLocally && old.incompatible, old.detail)
   })
 
   console.log('# Calcite in online mode with the plugin')
-  const before = asked('Bot')
   await withServer({ plugin: true, discovery: discovery.url }, async (proc, dir) => {
     check('the plugin loads', proc.lines.some(l => /Loaded plugin refract /.test(l)))
-    const old = await join(proc, dir, bot778, 'old')
-    if (flag('--expect-mismatch')) {
-      check('a 26.4 bot is refused', !old.joined, `exit ${old.code}`)
-      check('with Calcite\'s "Signature mismatch" line', old.mismatch)
-      check('and the session server is never asked', asked('Bot') === before)
-    } else {
-      check('a 26.4 bot joins with the key exchange, gets its chunks and chats', old.code === 0 && old.joined && old.chunks > 0 && old.chatted, `exit ${old.code}, ${old.chunks} chunks, UUID ${old.uuid}`)
-      check('Calcite asked the session server about it', asked('Bot') === before + 1, `${asked('Bot') - before} hasJoined requests`)
-      check('no signature mismatch is logged', !old.mismatch)
-      const now = await join(proc, dir, bot779, 'now')
-      check('a 26.4.1 bot still joins', now.code === 0 && now.joined && now.chunks > 0, `exit ${now.code}, ${now.chunks} chunks`)
+    for (const protocol of [778, 779]) {
+      if (protocol === 778 && flag('--expect-mismatch')) {
+        const old = await join(proc, dir, protocol, 'mismatch')
+        check('778 fails with a signature mismatch before verification', old.rejectedLocally && old.mismatch, old.detail)
+        continue
+      }
+      const denied = await join(proc, dir, protocol, 'deny-' + protocol, true)
+      check(`${protocol} makes one matching request answered with 204`, denied.exact, denied.detail)
+      check(`${protocol} gets an invalid-session disconnect without a profile or play`, denied.refused)
+      const allowed = await join(proc, dir, protocol, 'allow-' + protocol)
+      if (accepted(protocol, allowed)) authenticated[protocol] = { online: true }
     }
+    for (const protocol of [776, 777]) await legacyRefusal(proc, protocol)
   })
 } finally {
-  await discovery.close()
+  await discovery?.close()
   await session.close()
 }
 
 const failed = results.filter(ok => !ok).length
 console.log(`${results.length - failed} passed, ${failed} failed`)
 if (!failed && flag('--record') && !flag('--trusted') && !flag('--expect-mismatch')) {
-  refresh({ 778: { online: true }, 779: { online: true } })
+  refresh(authenticated)
 }
 process.exit(failed === 0 ? 0 : 1)
