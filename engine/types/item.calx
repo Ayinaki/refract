@@ -316,6 +316,15 @@ struct Tooltips {
     hidden: List<i32>
 }
 
+// Whether 769 has a `show_in_tooltip` flag at the end of component `c`.
+fn has_flag(c: i32) -> bool {
+    return match c {
+        UNBREAKABLE | DYED_COLOR | ENCHANTMENTS | STORED_ENCHANTMENTS | CAN_PLACE_ON => true,
+        CAN_BREAK | ATTRIBUTE_MODIFIERS | TRIM | JUKEBOX_PLAYABLE => true,
+        _ => false,
+    }
+}
+
 fn component_names(protocol: i32) -> List<String> ! Error {
     if protocol == 777 {
         return COMPONENTS_777.split(" ")
@@ -667,44 +676,44 @@ impl Items {
         }
     }
 
-    // A patch between 769 and 770. Going down, `tooltip_display` is read first (the reader goes
-    // back to the patch's start after), so the flags of the components before it are known;
-    // it becomes `hide_tooltip`, `hide_additional_tooltip` and the flags. Going up, the flags and
-    // the two components are gathered and become one `tooltip_display` after the others.
+    // A patch between 769 and 770. Going down, `tooltip_display` becomes `hide_tooltip`,
+    // `hide_additional_tooltip` and the flags. It can come after the components it hides, so
+    // those with a flag wait for it, and the patch is read once. Going up, the flags and the two
+    // components are gathered and become one `tooltip_display` after the others.
     //
     // With `prefixed`, each component body written gets its length in front, as in an
     // `UntrustedSlot` (only going up: 1.21.4's creative slot sends a plain `Slot`).
     fn patch_across_tooltips(self, r: mut Reader, depth: i32, prefixed: bool) -> Patch ! Error {
         var tips = Tooltips { hide: false, hidden: List<i32>() }
         let going_down = self.ids.from == 770
-        if going_down {
-            let start = r.mark()
-            let added = try r.count(MAX_LIST)
-            _ = try r.count(MAX_LIST)
-            for _ in 0usize..added {
-                let c = try self.canon(try r.varint())
-                if c == TOOLTIP_DISPLAY {
-                    tips.hide = try r.bool()
-                    let n = try r.count(MAX_LIST)
-                    for _ in 0usize..n {
-                        tips.hidden.push(try self.canon(try r.varint()))
-                    }
-                    break
-                }
-                var scrap = Writer.new()
-                _ = try self.tooltip_component(c, mut r, mut scrap, depth, mut tips)
-            }
-            r.seek(start)
-        }
         let added = try r.count(MAX_LIST)
         let removed = try r.count(MAX_LIST)
         var patch = Patch.new(prefixed)
+        // The components with a flag, going down, which wait for `tooltip_display`.
+        var flagged = List<(i32, Writer)>()
         for _ in 0usize..added {
             let c = try self.canon(try r.varint())
             var one = Writer.new()
             let wrote = try self.tooltip_component(c, mut r, mut one, depth, mut tips)
             let to = self.kinds_out[usize.wrap(c)]
-            if wrote and to >= 0 {
+            if not wrote or to < 0 {
+                continue
+            }
+            if going_down and has_flag(c) {
+                flagged.push((c, one))
+            } else {
+                patch.add(c, to, one)
+            }
+        }
+        for (c, one) in flagged {
+            let to = self.kinds_out[usize.wrap(c)]
+            if tips.hidden.contains(c) and one.problem() == none {
+                // The flag is the last byte.
+                var bytes = List<u8>()
+                one.append_to(mut bytes)
+                bytes[bytes.len() - 1usize] = 0u8
+                patch.add(c, to, Writer.on(bytes))
+            } else {
                 patch.add(c, to, one)
             }
         }
@@ -889,17 +898,17 @@ impl Items {
         return patch
     }
 
-    // The body of component `c` between 769 and 770: the components whose form changed, with
-    // their tooltip flag read into or written from `tips`; the rest as `component` copies them.
-    // False if it can't be written in `to`.
+    // The body of component `c` between 769 and 770: the components whose form changed, and the
+    // rest as `component` copies them. What the stack hides goes into `tips`. Going down every
+    // flag is written as shown: the caller sets those of the hidden ones. False if the component
+    // can't be written in `to`.
     fn tooltip_component(self, c: i32, r: mut Reader, w: mut Writer, depth: i32, tips: mut Tooltips) -> bool ! Error {
         let going_down = self.ids.from == 770
         if c == TOOLTIP_DISPLAY {
-            // Going down it was read before; here it is passed over.
-            _ = try r.bool()
+            tips.hide = try r.bool()
             let n = try r.count(MAX_LIST)
             for _ in 0usize..n {
-                _ = try r.varint()
+                tips.hidden.push(try self.canon(try r.varint()))
             }
             return false
         }
@@ -917,7 +926,7 @@ impl Items {
         }
         if c == UNBREAKABLE {
             if going_down {
-                w.bool(not tips.hidden.contains(c))
+                w.bool(true)
             } else if not (try r.bool()) {
                 tips.hidden.push(c)
             }
@@ -1033,9 +1042,9 @@ impl Items {
         } else {
             return try self.component(c, mut r, mut w, depth)
         }
-        // The components with a `show_in_tooltip` flag at the end in 769.
+        // The components of `has_flag`, with a `show_in_tooltip` flag at the end in 769.
         if going_down {
-            w.bool(not tips.hidden.contains(c))
+            w.bool(true)
         } else if not (try r.bool()) {
             tips.hidden.push(c)
         }
@@ -2661,7 +2670,7 @@ fn up() -> Items {
     return Items.new(Ids.between(774, 775)!)!
 }
 
-fn run(items: Items, hex: str, how: i32) -> String ! Error {
+fn run(items: Items, hex: String, how: i32) -> String ! Error {
     var r = Reader.new(from_hex(hex))
     var w = Writer.new()
     match how {
@@ -3052,6 +3061,39 @@ fn tooltip_display_becomes_flags_for_1_21_4_and_back() ! Error {
     // 1.21.4: unbreakable hidden, enchantments shown, hide_tooltip (16). 1.21.5: the two, then
     // tooltip_display hiding everything and listing unbreakable.
     assert((try run(higher, "0101030004000a0105020110", 0)) == "01010300040a0105020f010104")
+}
+
+// The type of component `name` in `protocol`, as two hex digits. All of them are below 128.
+fn kind_hex(protocol: i32, name: str) -> String ! Error {
+    let at = (try component_names(protocol)).position(|n| n == name) else fail "{protocol} has no {name}"
+    return to_hex([u8.wrap(at)])
+}
+
+@test
+fn a_hidden_component_loses_only_its_own_flag() ! Error {
+    let lower = Items.new(try Ids.between(770, 769))!
+    let display = try kind_hex(770, "tooltip_display")
+    // Each before a tooltip_display that hides nothing, and before one that hides it.
+    for (name, body) in [("unbreakable", ""), ("dyed_color", "00ff0000"), ("enchantments", "010502"), ("attribute_modifiers", "00")] {
+        let high = try kind_hex(770, name)
+        let low = try kind_hex(769, name)
+        let shown = try run(lower, "01010200{high}{body}{display}0000", 0)
+        assert(shown == "01010100{low}{body}01", "{name}: {shown}")
+        let hidden = try run(lower, "01010200{high}{body}{display}0001{high}", 0)
+        assert(hidden == "01010100{low}{body}00", "{name}: {hidden}")
+    }
+}
+
+@test
+fn a_stack_inside_another_hides_its_own_components() ! Error {
+    let lower = Items.new(try Ids.between(770, 769))!
+    let display = try kind_hex(770, "tooltip_display")
+    let high = try kind_hex(770, "bundle_contents")
+    let low = try kind_hex(769, "bundle_contents")
+    // An unbreakable (4) stone that hides it, in the bundle of an unbreakable stone that doesn't.
+    let inside = "0101020004{display}000104"
+    let moved = try run(lower, "0101030004{high}01{inside}{display}0000", 0)
+    assert(moved == "01010200{low}010101010004000401", moved)
 }
 
 @test
