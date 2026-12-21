@@ -9,6 +9,9 @@
 /// the dimension, moved so its lowest block is the client's y 0 (`lift`): the sections, light,
 /// biomes and block entities above go, and every Y the two sides send each other moves by the
 /// same blocks. A world from y 0 doesn't move; one from y -64 shows -64 to 191 as 0 to 255.
+///
+/// With the setting `true_heights` nothing moves: the client sees y 0 to 255 of the dimension, and
+/// what is below goes too. If there is anything below, the client's y 0 is bedrock (`floored`).
 module steps.s754_755.world
 
 import nbt.tag.{Form, copy, read, write}
@@ -23,6 +26,15 @@ const MAX_LIST: usize = 1048576
 /// 1.16.5's world: 16 sections from y 0; light for 18, from the section below.
 pub const OLD_SECTIONS: i32 = 16
 const OLD_LIGHT: i32 = 18
+
+/// 1.16.5's block states for the floor (registry report): bedrock, and the three airs.
+pub const BEDROCK: i32 = 33
+const AIR: i32 = 0
+const VOID_AIR: i32 = 9669
+const CAVE_AIR: i32 = 9670
+
+/// The bits of a block state in a 1.16.5 section without a palette (17,112 states).
+const DIRECT_BITS: usize = 15
 
 /// 1.16.5 reads `logical_height` as `Codec.intRange(0, 256)` (`DimensionType`, 1.16.5 jar).
 const OLD_LOGICAL_HEIGHT: i32 = 256
@@ -153,9 +165,9 @@ fn old_registry_fields(m: mut LinkedMap<String, Tag>, dimensions: bool) {
     }
 }
 
-/// Reads the dimension type of `login` and `respawn`, remembers its shape and writes it as
-/// 1.16.5 reads it.
-pub fn dimension(store: mut Store, r: mut Reader, w: mut Writer) ! Error {
+/// Reads the dimension type of `login` and `respawn`, remembers its shape and which part of it
+/// the client sees (`true_heights` is the setting) and writes it as 1.16.5 reads it.
+pub fn dimension(store: mut Store, true_heights: bool, r: mut Reader, w: mut Writer) ! Error {
     let tag = try read(mut r, Form.Named) else fail "no dimension type"
     let Tag.Compound(element) = tag else fail "a dimension type that isn't a compound"
     let shape = shape_of(element)
@@ -164,6 +176,7 @@ pub fn dimension(store: mut Store, r: mut Reader, w: mut Writer) ! Error {
     }
     store.bottom = shape.bottom
     store.sections = shape.sections
+    store.first = if true_heights { shape.bottom } else { 0 }
     write(mut w, Form.Named, some(Tag.Compound(old_dimension(element))))
 }
 
@@ -173,9 +186,29 @@ pub fn plain(store: Store) -> bool {
 }
 
 /// How many blocks up the step moves the world for a 1.16.5 client: the dimension's lowest
-/// block becomes y 0. Add it to a Y the server sends, take it from one the client sends.
+/// block becomes y 0, or with `true_heights` nothing moves. Add it to a Y the server sends, take
+/// it from one the client sends.
 pub fn lift(store: Store) -> i32 {
-    return -store.bottom * 16
+    return (store.first - store.bottom) * 16
+}
+
+/// Whether the dimension goes on below the client's y 0, so that layer is shown as bedrock. A
+/// client has no blocks below y 0: a player whose feet get there falls, the server, which has the
+/// hidden blocks, puts them back, and they can neither walk nor jump again. Bedrock, which these
+/// versions' own worlds end with, keeps them above it and can't be dug away.
+pub fn floored(store: Store) -> bool {
+    return store.first < 0
+}
+
+/// Whether the client's block y `y` is the floor or below it, so what the server has there isn't
+/// shown.
+pub fn hidden(store: Store, y: i32) -> bool {
+    return y <= 0 and floored(store)
+}
+
+/// The block state the client gets at its y `y` for 1.16.5's `state`.
+pub fn state_at(store: Store, y: i32, state: i32) -> i32 {
+    return if hidden(store, y) { BEDROCK } else { state }
 }
 
 /// A block position packed as both pack it (`BlockPos.asLong`: x, z, then y in the low 12
@@ -224,12 +257,24 @@ pub fn chunk(store: Store, r: mut Reader, w: mut Writer) ! Error {
     var kept = 0
     var gone = Writer.new()
     for k in 0..(store.sections) {
+        // The client's section.
+        let y = k + store.first
+        let floor = y == 0 and floored(store)
         if not bit(mask, k) {
+            if floor {
+                var air = Writer.new()
+                empty_section(mut air)
+                try floor_section(air.into_bytes(), mut out)
+                kept = kept | 1
+            }
             continue
         }
-        // The client's section: the world's lowest is its 0.
-        let y = k
-        if y < OLD_SECTIONS {
+        if floor {
+            var above = Writer.new()
+            try v116.section(store.down, mut data, mut above)
+            try floor_section(above.into_bytes(), mut out)
+            kept = kept | 1
+        } else if y >= 0 and y < OLD_SECTIONS {
             try v116.section(store.down, mut data, mut out)
             kept = kept | (1 << y)
         } else {
@@ -261,7 +306,7 @@ pub fn chunk(store: Store, r: mut Reader, w: mut Writer) ! Error {
     for _ in 0usize..entities {
         let tag = try read(mut r, Form.Named)
         let y = block_entity_y(tag) + by
-        if shown(y) {
+        if shown(y) and not hidden(store, y) {
             write(mut shown_entities, Form.Named, with_y(tag, y))
             count += 1
         }
@@ -283,6 +328,93 @@ fn empty_section(w: mut Writer) {
     w.varint(256)
     for _ in 0..256 {
         w.i64(0i64)
+    }
+}
+
+// Copies a 1.16.5 section with its lowest layer, its first 256 blocks, bedrock (`floored`).
+fn floor_section(section: own List<u8>, w: mut Writer) ! Error {
+    var r = Reader.new(section)
+    let blocks = try r.i16()
+    let bits = usize(try r.u8())
+    if bits == 0usize or bits > 32usize {
+        fail "a section of {bits} bits a block"
+    }
+    var palette = List<i32>()
+    if bits <= 8usize {
+        for _ in 0usize..(try r.count(4096usize)) {
+            palette.push(try r.varint())
+        }
+    }
+    let longs = try r.count(4096usize)
+    let per = 64usize / bits
+    let mask = (1i64 << i64.wrap(bits)) - 1i64
+    if longs * per < 4096usize {
+        fail "{longs} longs of {bits} bits can't hold a section"
+    }
+    var entries = List<i32>()
+    entries.reserve(longs * per)
+    for _ in 0usize..longs {
+        let word = try r.i64()
+        for k in 0usize..per {
+            entries.push(i32.wrap((word >> i64.wrap(k * bits)) & mask))
+        }
+    }
+    let direct = bits > 8usize
+    // Bedrock's place in the palette; a palette that is full takes a bit more, and past 8 bits
+    // there is none.
+    var bedrock = BEDROCK
+    if not direct {
+        bedrock = i32.wrap(palette.len())
+        for (i, state) in palette.enumerate() {
+            if state == BEDROCK {
+                bedrock = i32.wrap(i)
+                break
+            }
+        }
+    }
+    var airs = 0
+    for i in 0usize..256usize {
+        let state = if direct { entries[i] } else { palette[usize.wrap(entries[i])] }
+        if state == AIR or state == VOID_AIR or state == CAVE_AIR {
+            airs += 1
+        }
+        entries[i] = bedrock
+    }
+    w.i16(blocks + i16.wrap(airs))
+    var to_bits = bits
+    if not direct {
+        if usize.wrap(bedrock) == palette.len() {
+            palette.push(BEDROCK)
+        }
+        if palette.len() > (1usize << bits) {
+            to_bits = bits + 1usize
+        }
+        if to_bits > 8usize {
+            to_bits = DIRECT_BITS
+            for e in mut entries {
+                e = palette[usize.wrap(e)]
+            }
+        }
+    }
+    w.u8(u8.wrap(to_bits))
+    if to_bits <= 8usize {
+        w.varint(i32.wrap(palette.len()))
+        for state in palette {
+            w.varint(state)
+        }
+    }
+    let to_per = 64usize / to_bits
+    let to_longs = (4096usize + to_per - 1usize) / to_per
+    w.varint(i32.wrap(to_longs))
+    for l in 0usize..to_longs {
+        var word = 0i64
+        for k in 0usize..to_per {
+            let at = l * to_per + k
+            if at < 4096usize {
+                word = word | (i64(entries[at]) << i64.wrap(k * to_bits))
+            }
+        }
+        w.i64(word)
     }
 }
 
@@ -312,8 +444,8 @@ pub fn with_y(tag: own Tag?, y: i32) -> Tag? {
     return some(Tag.Compound(out))
 }
 
-// 1,024 biomes, 4 by 4 by 4 blocks each, x fastest, then z, then y, from the world's lowest
-// block; rows of 16 a 1.17 world doesn't have repeat its highest.
+// 1,024 biomes, 4 by 4 by 4 blocks each, x fastest, then z, then y, from the client's y 0; rows
+// of 16 a 1.17 world doesn't have repeat its nearest.
 fn write_biomes(store: Store, biomes: List<i32>, w: mut Writer) ! Error {
     let rows = biomes.len() / 16usize
     if rows == 0usize or biomes.len() % 16usize != 0usize {
@@ -327,8 +459,10 @@ fn write_biomes(store: Store, biomes: List<i32>, w: mut Writer) ! Error {
         return
     }
     for row in 0..64 {
-        var from = row
-        if usize.wrap(from) >= rows {
+        var from = row - store.first * 4
+        if from < 0 {
+            from = 0
+        } else if usize.wrap(from) >= rows {
             from = i32.wrap(rows) - 1
         }
         for i in 0usize..16usize {
@@ -339,16 +473,18 @@ fn write_biomes(store: Store, biomes: List<i32>, w: mut Writer) ! Error {
 
 /// Heightmaps of 9 bits an entry, as 1.16.5 has them (`Heightmap`, 1.16.5 jar:
 /// `BitStorage(9, 256)`), from 1.17's of `ceil(log2(height + 1))` bits (`Heightmap`, 1.17 jar).
-/// Both count from the world's lowest block, the client's y 0 (`lift`), so a height carries
-/// over, at most 256. Both put `64 / bits` entries in a long, none across two.
+/// 1.17 counts from the dimension's lowest block and 1.16.5 from y 0, so a height carries over
+/// unless `true_heights` hides what is below, and stays from 0 (or 1, the floor) to 256. Both put `64 / bits` entries in a long, none across two.
 pub fn old_heightmaps(store: Store, heightmaps: own Tag?) -> Tag? {
     let tag = heightmaps else return none
     let Tag.Compound(maps) = tag else return some(tag)
     let bits = usize(bits_for(usize.wrap(store.sections * 16 + 1)))
+    let by = store.first * 16
+    let low = if floored(store) { 1 } else { 0 }
     var out = LinkedMap<String, Tag>()
     for (name, value) in maps {
         if let Tag.LongArray(longs) = value {
-            out.insert(name.copy(), Tag.LongArray(old_heightmap(longs, bits)))
+            out.insert(name.copy(), Tag.LongArray(old_heightmap(longs, bits, by, low)))
         } else {
             out.insert(name.copy(), value.copy())
         }
@@ -356,7 +492,7 @@ pub fn old_heightmaps(store: Store, heightmaps: own Tag?) -> Tag? {
     return some(Tag.Compound(out))
 }
 
-fn old_heightmap(longs: List<i64>, bits: usize) -> List<i64> {
+fn old_heightmap(longs: List<i64>, bits: usize, by: i32, low: i32) -> List<i64> {
     let per = 64usize / bits
     let mask = (1i64 << i64.wrap(bits)) - 1i64
     var out = List<i64>()
@@ -368,7 +504,10 @@ fn old_heightmap(longs: List<i64>, bits: usize) -> List<i64> {
         if l < longs.len() {
             v = i32.wrap((longs[l] >> i64.wrap((i % per) * bits)) & mask)
         }
-        if v > OLD_SECTIONS * 16 {
+        v += by
+        if v < low {
+            v = low
+        } else if v > OLD_SECTIONS * 16 {
             v = OLD_SECTIONS * 16
         }
         word = word | (i64(v) << i64.wrap(at * 9usize))
@@ -387,26 +526,27 @@ fn old_heightmap(longs: List<i64>, bits: usize) -> List<i64> {
 
 /// `update_light` (vanilla `light_update`): the four bit sets become VarInts and the arrays lose
 /// their two counts (1.16.5 reads one array per set bit). Bit `j` is the section `j - 1` from
-/// the world's lowest in both, 1.16.5 having 18.
-pub fn light(r: mut Reader, w: mut Writer) ! Error {
+/// the dimension's lowest in 1.17 and from the client's in 1.16.5, which has 18.
+pub fn light(store: Store, r: mut Reader, w: mut Writer) ! Error {
     // Chunk X and Z, trust edges.
     w.varint(try r.varint())
     w.varint(try r.varint())
     try r.copy_to(mut w, 1usize)
     let sky = try r.bitset(MAX_LIST)
     let block = try r.bitset(MAX_LIST)
-    w.varint(old_mask(sky))
-    w.varint(old_mask(block))
-    w.varint(old_mask(try r.bitset(MAX_LIST)))
-    w.varint(old_mask(try r.bitset(MAX_LIST)))
-    try arrays(sky, mut r, mut w)
-    try arrays(block, mut r, mut w)
+    let first = store.first
+    w.varint(old_mask(sky, first))
+    w.varint(old_mask(block, first))
+    w.varint(old_mask(try r.bitset(MAX_LIST), first))
+    w.varint(old_mask(try r.bitset(MAX_LIST), first))
+    try arrays(sky, first, mut r, mut w)
+    try arrays(block, first, mut r, mut w)
 }
 
-fn old_mask(words: List<i64>) -> i32 {
+fn old_mask(words: List<i64>, first: i32) -> i32 {
     var mask = 0
     for i in 0..OLD_LIGHT {
-        if bit(words, i) {
+        if bit(words, i - first) {
             mask = mask | (1 << i)
         }
     }
@@ -414,7 +554,7 @@ fn old_mask(words: List<i64>) -> i32 {
 }
 
 // The arrays of the set bits of `mask`, in order; those 1.16.5's mask has, with their lengths.
-fn arrays(mask: List<i64>, r: mut Reader, w: mut Writer) ! Error {
+fn arrays(mask: List<i64>, first: i32, r: mut Reader, w: mut Writer) ! Error {
     let n = try r.count(MAX_LIST)
     var j = -1
     for _ in 0usize..n {
@@ -426,7 +566,7 @@ fn arrays(mask: List<i64>, r: mut Reader, w: mut Writer) ! Error {
             }
         }
         let bytes = try r.byte_array(2048usize)
-        if j < OLD_LIGHT {
+        if j + first >= 0 and j + first < OLD_LIGHT {
             w.byte_array(bytes)
         }
     }
@@ -485,7 +625,70 @@ fn heightmaps_are_counted_from_the_lowest_block() {
     // A world from y -64, 384 high: 9 bits, 7 to a long. Columns at 70 and 10 above min_y
     // stay, as the client's y 0 is min_y; one at 384, the top, is 256, 1.16.5's top.
     let longs: List<i64> = [70i64 | (10i64 << 9) | (384i64 << 18)]
-    let out = old_heightmap(longs, 9usize)
+    let out = old_heightmap(longs, 9usize, 0, 0)
     assert(out.len() == 37usize, "{out.len()}")
     assert((out[0] & 511i64) == 70i64 and ((out[0] >> 9) & 511i64) == 10i64 and ((out[0] >> 18) & 511i64) == 256i64)
+}
+
+// A section whose block `i` is `state(i)`, with the palette `palette` or none, `bits` a block.
+fn packed_section(blocks: i32, bits: usize, palette: List<i32>, entries: List<i32>) -> List<u8> {
+    var w = Writer.new()
+    w.i16(i16.wrap(blocks))
+    w.u8(u8.wrap(bits))
+    if bits <= 8usize {
+        w.varint(i32.wrap(palette.len()))
+        for state in palette {
+            w.varint(state)
+        }
+    }
+    let per = 64usize / bits
+    let longs = (4096usize + per - 1usize) / per
+    w.varint(i32.wrap(longs))
+    for l in 0usize..longs {
+        var word = 0i64
+        for k in 0usize..per {
+            if l * per + k < 4096usize {
+                word = word | (i64(entries[l * per + k]) << i64.wrap(k * bits))
+            }
+        }
+        w.i64(word)
+    }
+    return w.into_bytes()
+}
+
+fn floored_bytes(section: own List<u8>) -> List<u8> ! Error {
+    var w = Writer.new()
+    try floor_section(section, mut w)
+    return w.into_bytes()
+}
+
+@test
+fn a_floor_fits_every_kind_of_section() ! Error {
+    // Palettes of 16 states in 4 bits, 256 in 8 and none (every state from 1 up), each full, so
+    // bedrock takes a wider one: 5 bits, none and the same. Block i is entry i % n.
+    for (bits, n, to) in [(4usize, 16, 5usize), (8usize, 256, 15usize), (15usize, 300, 15usize)] {
+        var palette = List<i32>()
+        var entries = List<i32>()
+        var want = List<i32>()
+        for i in 0..n {
+            palette.push(1000 + i)
+        }
+        for i in 0..4096 {
+            let state = 1000 + i % n
+            entries.push(if bits > 8usize { state } else { i % n })
+            want.push(if i < 256 { if to > 8usize { BEDROCK } else { n } } else if to > 8usize { state } else { i % n })
+        }
+        let got = try floored_bytes(packed_section(4096, bits, palette, entries))
+        palette.push(BEDROCK)
+        assert(got == packed_section(4096, to, palette, want), "{bits} bits: {got.len()}")
+    }
+    // Bedrock already in the palette is used, and only the layer's air counts as filled.
+    var entries = List<i32>()
+    var want = List<i32>()
+    for i in 0..4096 {
+        entries.push(if i < 100 { 0 } else if i < 256 { 2 } else { 1 })
+        want.push(if i < 256 { 1 } else { 1 })
+    }
+    let got = try floored_bytes(packed_section(3996, 4usize, [CAVE_AIR, BEDROCK, 1], entries))
+    assert(got == packed_section(4096, 4usize, [CAVE_AIR, BEDROCK, 1], want))
 }

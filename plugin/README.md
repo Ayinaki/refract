@@ -31,6 +31,7 @@ startup and also keeps its default.
 | `trace_players` | `[]` | Trace only these players, such as `["Steve"]`. Empty traces everyone. |
 | `trace_skip` | movement, chunks, keep-alives and other constant traffic | Packets the trace leaves out, by name. |
 | `trace_lines_per_tick` | `40` | The most trace lines one connection logs in one server tick, 1 to 1000. |
+| `true_heights` | `false` | Which 256 blocks of the overworld players on 1.16.5 and older see: the lowest 256, shown 64 too high, or y 0 to 255 at the real heights. Not for flat worlds. See [True heights](#true-heights). |
 
 At each start Calcite adds the keys an existing file lacks, such as a setting from a newer version, and
 keeps your values.
@@ -49,6 +50,46 @@ keeps your values.
 
 In a test, `translator.configure(Settings.read(String("key = true")))` sets it for one connection.
 Without that call a translator has the defaults.
+
+## True heights
+
+Minecraft 1.16.5 and older has 256 blocks of height, from y 0 to 255. The overworld on a 26.4.1 server
+has 384, from y -64 to 319, so these players only see a part of it. `true_heights` picks the part.
+
+| Players on 1.16.5 and older | `false`, the default | `true` |
+|---|---|---|
+| See the overworld | from y -64 to 191 | from y 0 to 255 |
+| Read heights (F3, minimaps and other client mods) | 64 too high: the sea is at 127 | as on the server: the sea is at 63 |
+| See the clouds | at server y 64, right above the sea | at y 128, as on an old server |
+| Dig and explore below y 0 | yes, down to the bedrock | no |
+| See builds and mountains above y 191 | no | yes, up to y 255 |
+| Work with `/tp`, command blocks and coordinates in chat or on signs | only after taking 64 off the height they read | yes, the heights agree |
+
+The Nether and the End start at y 0 and are the same with both values. Players on 1.17 and newer see
+the whole world and never notice this setting.
+
+With `true`, players on 1.16.5 and older give up:
+
+- **Everything below y 0.** They can't see it, dig there or walk into it. Most diamonds and
+  the deep dark are out of reach for them.
+- **The layer at y 0 itself.** They see it as bedrock, whatever is there, chests included. Without that
+  floor they would fall into a world they can't see and hang there. What they do to the bedrock
+  changes nothing on the server.
+- **Freedom to walk over a cave that is open at y 0**, unless `allow-flight=true` is set in
+  `server.properties`. They stand on bedrock where the server has air, so with `allow-flight=false`
+  the server kicks them for flying after about four seconds. With `allow-flight=true` they can walk
+  there. That setting is for the whole server and turns off its check for flying for everyone.
+
+A player on these versions who is below y 0 anyway is stuck there until an operator teleports
+them up, such as with `/tp <player> ~ 80 ~`. That can happen to someone who was below y 0 when you changed the
+setting, or who is teleported there.
+
+**Keep `false` for a flat world** and any other world whose ground is below y 0. The default flat
+world lies at y -64 to -61, so those players would be stuck under the bedrock.
+
+With `false`, Refract moves every position the game sends as a position. It doesn't change numbers
+in text: a coordinate in chat, on a sign or in a command keeps the server's height. From 1.13, Tab
+in a command such as `/tp` fills in the height the player reads, which is 64 too high.
 
 ## Debug mode
 

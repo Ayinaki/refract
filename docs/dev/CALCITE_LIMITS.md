@@ -26,8 +26,10 @@ used here and has merged. See the [install guide](../../plugin/README.md) for bu
 
 ## Game and test limits
 
-- Through 1.16.5 only the bottom 256 blocks of each dimension are visible. In this overworld
-  that is Y -64 through 191. On 1.15.x piglins, hoglins and striders use older entity models.
+- Through 1.16.5 only 256 blocks of each dimension are visible. In this overworld that is
+  Y -64 through 191, shown 64 blocks higher, or with [`true_heights`](../../plugin/README.md#true-heights)
+  Y 0 through 255 with bedrock at Y 0. Heights in text and commands are never changed.
+- On 1.15.x piglins, hoglins and striders use older entity models.
 - The [modern client](../../tests/harness/modern-gameplay.md) tests all 18 offline stages
   on 26.2 through 26.4.1. The online checks use a local substitute for Mojang's session
   service. They verify the returned profile and require an invalid session to stay out.

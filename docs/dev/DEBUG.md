@@ -96,7 +96,8 @@ sent on in the same direction, `|`, and the decoded fields.
 - `=> nothing` means no packet went on in that direction. The summary says which step stopped it.
 - A replaced item or block shows as different IDs on the two sides. Before 1.13 the client's are
   `id:meta`.
-- Positions can differ in y. Clients through 1.16.5 see the overworld 64 blocks higher.
+- Positions can differ in y. Clients through 1.16.5 see the overworld 64 blocks higher, unless
+  [`true_heights`](../../plugin/README.md#true-heights) is on.
 - `trace: 12 lines left out over trace_lines_per_tick` means the trace has a gap there. Raise the
   limit or skip more packets.
 

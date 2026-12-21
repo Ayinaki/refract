@@ -63,7 +63,8 @@ impl LoginHandler<Store> for Login {
         }
         let codec = try registry.read_root(mut ctx.r) else fail "login without a registry codec"
         registry.write_root(mut ctx.w, some(world.old_codec(codec)))
-        try world.dimension(mut ctx.store, mut ctx.r, mut ctx.w)
+        let true_heights = ctx.flag("true_heights")
+        try world.dimension(mut ctx.store, true_heights, mut ctx.r, mut ctx.w)
         ctx.r.copy_rest_to(mut ctx.w)
         ctx.store.kinds.clear()
         ctx.store.decorations.clear()
@@ -75,7 +76,8 @@ pub struct Respawn {}
 
 impl Handler<Store> for Respawn {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try world.dimension(mut ctx.store, mut ctx.r, mut ctx.w)
+        let true_heights = ctx.flag("true_heights")
+        try world.dimension(mut ctx.store, true_heights, mut ctx.r, mut ctx.w)
         ctx.r.copy_rest_to(mut ctx.w)
         ctx.store.kinds.clear()
     }
@@ -95,7 +97,7 @@ pub struct Light {}
 
 impl Handler<Store> for Light {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try world.light(mut ctx.r, mut ctx.w)
+        try world.light(ctx.store, mut ctx.r, mut ctx.w)
     }
 }
 
@@ -194,25 +196,26 @@ impl Handler<Store> for EntityMetadata {
 }
 
 /// `block_change` (vanilla `block_update`): the position and the block state. One outside
-/// 1.16.5's world goes.
+/// 1.16.5's world goes, and one in the floor is bedrock (`world.floored`).
 pub struct BlockChange {}
 
 impl Handler<Store> for BlockChange {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let at = world.moved(try ctx.r.i64(), world.lift(ctx.store))
-        if not world.shown(Position.unpack_xzy(at).y) {
+        let y = Position.unpack_xzy(at).y
+        if not world.shown(y) {
             return
         }
         var w = Writer.new()
         w.i64(at)
-        w.varint(try ctx.store.down.state(try ctx.r.varint()))
+        w.varint(world.state_at(ctx.store, y, try ctx.store.down.state(try ctx.r.varint())))
         ctx.to_client("block_change", w)
     }
 }
 
 /// `multi_block_change` (vanilla `section_blocks_update`): after the section (y in its low 20
 /// bits) and the flag that suppresses light updates, each record is a block state shifted left
-/// 12 bits over the position in the section. A section outside 1.16.5's world goes.
+/// 12 bits over the position in the section (x, z, y). A section outside 1.16.5's world goes.
 pub struct MultiBlockChange {}
 
 impl Handler<Store> for MultiBlockChange {
@@ -229,7 +232,8 @@ impl Handler<Store> for MultiBlockChange {
         w.varint(i32.wrap(n))
         for _ in 0usize..n {
             let record = try ctx.r.varlong()
-            let state = try ctx.store.down.state(i32.wrap(record >> 12))
+            let at = y * 16 + i32.wrap(record & 15)
+            let state = world.state_at(ctx.store, at, try ctx.store.down.state(i32.wrap(record >> 12)))
             w.varlong((i64(state) << 12) | (record & 0xFFF))
         }
         ctx.to_client("multi_block_change", w)
@@ -241,8 +245,9 @@ pub struct DiggingAck {}
 
 impl Handler<Store> for DiggingAck {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try lift_at(ctx.store, mut ctx.r, mut ctx.w)
-        ctx.w.varint(try ctx.store.down.state(try ctx.r.varint()))
+        let at = world.moved(try ctx.r.i64(), world.lift(ctx.store))
+        ctx.w.i64(at)
+        ctx.w.varint(world.state_at(ctx.store, Position.unpack_xzy(at).y, try ctx.store.down.state(try ctx.r.varint())))
         ctx.r.copy_rest_to(mut ctx.w)
     }
 }
@@ -477,14 +482,15 @@ impl Handler<Store> for OpenSign {
 }
 
 /// `tile_entity_data` (vanilla `block_entity_data`): the block, and the `y` in its data. One
-/// outside 1.16.5's world goes.
+/// outside 1.16.5's world or in the floor goes.
 pub struct BlockEntityData {}
 
 impl Handler<Store> for BlockEntityData {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let by = world.lift(ctx.store)
         let at = world.moved(try ctx.r.i64(), by)
-        if not world.shown(Position.unpack_xzy(at).y) {
+        let height = Position.unpack_xzy(at).y
+        if not world.shown(height) or world.hidden(ctx.store, height) {
             return
         }
         var w = Writer.new()
@@ -680,15 +686,23 @@ impl Handler<Store> for Cooldown {
     }
 }
 
-/// `block_action` (vanilla `block_event`): the block, by its ID in the block registry.
+/// `block_action` (vanilla `block_event`): the block, by its ID in the block registry. One in the
+/// floor or below goes: a piston's reads its facing from the block that is there on the client
+/// (`BlockPistonBase`, 1.8.9 client jar), which has none in bedrock or air.
 pub struct BlockAction {}
 
 impl Handler<Store> for BlockAction {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try lift_at(ctx.store, mut ctx.r, mut ctx.w)
+        let at = world.moved(try ctx.r.i64(), world.lift(ctx.store))
+        if world.hidden(ctx.store, Position.unpack_xzy(at).y) {
+            return
+        }
+        var w = Writer.new()
+        w.i64(at)
         // The action's two bytes.
-        try ctx.r.copy_to(mut ctx.w, 2usize)
-        ctx.w.varint(try ctx.store.down.block(try ctx.r.varint()))
+        try ctx.r.copy_to(mut w, 2usize)
+        w.varint(try ctx.store.down.block(try ctx.r.varint()))
+        ctx.to_client("block_action", w)
     }
 }
 

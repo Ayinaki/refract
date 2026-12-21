@@ -88,6 +88,9 @@ pub struct Store {
     /// only 0 and 16.
     pub bottom: i32
     pub sections: i32
+    /// The client's section the dimension's lowest one is: 0, or with the setting `true_heights`
+    /// `bottom`, so a section keeps its height (`world.dimension`).
+    pub first: i32
     /// The IDs of the `ping`s sent on as `transaction`s, oldest first, until the client answers.
     pub pings: List<i32>
 }
@@ -136,7 +139,7 @@ pub fn watched(kind: i32) -> bool {
 pub fn new_store() -> Store {
     // The mapping data is generated and checked by its own tests, so a missing table is a
     // build fault.
-    return Store { down: Ids.with_sounds(755, 754, sounds_down())!, up: Ids.with_sounds(754, 755, sounds_up())!, kinds: Map<i32, i32>(), decorations: Map<i32, List<u8>>(), bottom: 0, sections: 16, pings: List<i32>() }
+    return Store { down: Ids.with_sounds(755, 754, sounds_down())!, up: Ids.with_sounds(754, 755, sounds_up())!, kinds: Map<i32, i32>(), decorations: Map<i32, List<u8>>(), bottom: 0, sections: 16, first: 0, pings: List<i32>() }
 }
 
 @test

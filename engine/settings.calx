@@ -43,6 +43,7 @@ pub fn catalog() -> List<Setting> {
         Setting { key: "trace_players", default: Value.Names([]), about: "Trace only these players, by name, such as [\"Steve\"]. Empty traces every player." },
         Setting { key: "trace_skip", default: Value.Names(default_skip()), about: "Packets the trace leaves out, by their name on either side. The defaults are movement,\n# chunk and keep-alive traffic." },
         Setting { key: "trace_lines_per_tick", default: Value.Number(40), min: 1, max: 1000, about: "The most trace lines one connection logs in one server tick. The rest are counted and\n# reported as skipped." },
+        Setting { key: "true_heights", default: Value.Flag(false), about: "Players on 1.16.5 and older see 256 blocks of height, and an overworld is 384 high.\n# false: they see the lowest 256, moved up by 64. They can go everywhere up to y 191, but every\n# height they read is 64 too high (the sea is at 127) and clouds hang at ground level.\n# true: they see y 0 to 255 at the real heights. Below y 0 they see nothing and can't dig: y 0 is\n# bedrock to them. Also set allow-flight=true in server.properties, or they are kicked for\n# flying where a cave is open at y 0. Never use true for a world whose ground is below y 0, such\n# as a flat world: those players would be stuck under the bedrock.\n# See True heights in plugin/README.md." },
     ]
 }
 

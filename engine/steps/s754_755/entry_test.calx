@@ -7,6 +7,7 @@ module steps.s754_755.entry_test
 import gen.packets.{packet_names}
 import nbt.tag.{Form, write}
 import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import settings.{Settings}
 import state.{Bound, State}
 import std.nbt.{Tag}
 import step.{Step, expect_complete}
@@ -586,6 +587,246 @@ fn every_block_the_client_names_moves_back_down() {
         want.raw([1, 2, 3])
         assert(up(mut t, name, to_hex(c.into_bytes())) == ["{sb(name)}:{to_hex(want.into_bytes())}"], name)
     }
+}
+
+// A translator whose operator set `true_heights`, after a respawn into a dimension of this shape.
+fn true_heights(min_y: i32, height: i32) -> Translator {
+    var t = translator()
+    t.configure(Settings.read(String("true_heights = true")))
+    let (r, old_r) = respawn(min_y, height)
+    assert(down(mut t, "respawn", r) == ["{cb("respawn")}:{old_r}"])
+    return t
+}
+
+// A section of one state above a layer of bedrock (33 in 1.16.5), `blocks` of it not air.
+fn floored_section(state: i32, blocks: i32) -> String {
+    var w = Writer.new()
+    w.i16(i16.wrap(blocks))
+    w.u8(4)
+    w.varint(2)
+    w.varint(state)
+    w.varint(33)
+    w.varint(256)
+    for i in 0..256 {
+        w.i64(if i < 16 { 0x1111111111111111i64 } else { 0i64 })
+    }
+    return to_hex(w.into_bytes())
+}
+
+fn block_at(x: i32, y: i32, z: i32) -> String {
+    var w = Writer.new()
+    w.i64(Position { x: x, y: y, z: z }.pack_xzy())
+    return to_hex(w.into_bytes())
+}
+
+// The y of the feet at -3.5, 0.5 as `position` sends it, and the server's form of the same.
+fn feet(y: f64) -> String {
+    var w = Writer.new()
+    w.f64(-3.5)
+    w.f64(y)
+    w.f64(0.5)
+    w.bool(true)
+    return to_hex(w.into_bytes())
+}
+
+// A chunk of `sections` sections: section k all of the 1.17 state `states[k]`, or missing (-1); a
+// biome per row of 4 blocks; a first column `top` above the lowest block; block entities at `ys`.
+fn tall_chunk(sections: i32, states: List<i32>, top: i32, ys: List<i32>) -> String {
+    var mask = 0i64
+    var data = String()
+    for (k, state) in states.enumerate() {
+        if state >= 0 {
+            mask = mask | (1i64 << i64.wrap(k))
+            data.push_str(one_state_section(state))
+        }
+    }
+    var w = Writer.new()
+    w.varint(1)
+    w.i64(mask)
+    var b = Writer.new()
+    b.varint(sections * 64)
+    for i in 0..(sections * 64) {
+        b.varint(i / 16)
+    }
+    var out = "0000000000000000{to_hex(w.into_bytes())}{heightmaps([i64(top)])}{to_hex(b.into_bytes())}{v(i32.wrap(data.len() / 2usize))}{data}{v(i32.wrap(ys.len()))}"
+    for y in ys {
+        out.push_str(block_entity(y))
+    }
+    return out
+}
+
+// What a 1.16.5 client gets: the mask, the 37 longs of its heightmap, the 64 rows' biomes, the
+// sections' data and the block entities.
+fn old_chunk(mask: i32, longs: List<i64>, biome_rows: List<i32>, data: String, ys: List<i32>) -> String {
+    var b = Writer.new()
+    b.varint(1024)
+    for row in biome_rows {
+        for _ in 0..16 {
+            b.varint(row)
+        }
+    }
+    var out = "000000000000000001{v(mask)}{heightmaps(longs)}{to_hex(b.into_bytes())}{v(i32.wrap(data.len() / 2usize))}{data}{v(i32.wrap(ys.len()))}"
+    for y in ys {
+        out.push_str(block_entity(y))
+    }
+    return out
+}
+
+fn rows(first: i32, last: i32) -> List<i32> {
+    var out = List<i32>()
+    for row in 0..64 {
+        out.push(if first + row > last { last } else { first + row })
+    }
+    return out
+}
+
+// A heightmap whose first column is `top` and the others `rest`: 9 bits, 7 to a long.
+fn old_heights(top: i64, rest: i64) -> List<i64> {
+    var out = List<i64>()
+    for l in 0..37 {
+        var word = 0i64
+        for k in 0..(if l == 36 { 4 } else { 7 }) {
+            word = word | ((if l == 0 and k == 0 { top } else { rest }) << i64(k * 9))
+        }
+        out.push(word)
+    }
+    return out
+}
+
+@test
+fn true_heights_show_a_tall_world_from_its_y_0() {
+    var t = true_heights(-64, 384)
+    // Sections 3 (y -16 to -1), 4 (y 0 to 15), 5 (y 16 to 31), 19 (y 240 to 255) and 20 (y 256
+    // to 271) of 24. The client has 0, 1 and 15 of its own, the lowest layer of its 0 bedrock.
+    var states = List<i32>()
+    for k in 0..24 {
+        states.push(if k == 3 or k == 20 { 2091 } else if k == 4 or k == 5 or k == 19 { 1 } else { -1 })
+    }
+    // The first column's top is y 70, 134 above -64; the others', without a block, are the floor.
+    // Block entities at -60, in the floor, just above it, at the top and above the client's world.
+    let got = down(mut t, "map_chunk", tall_chunk(24, states, 134, [-60, 0, 1, 255, 256]))
+    let data = "{floored_section(1, 4096)}{one_state_section(1)}{one_state_section(1)}"
+    let want = old_chunk(1 | 2 | (1 << 15), old_heights(70i64, 1i64), rows(16, 95), data, [1, 255])
+    assert(got == ["{cb("map_chunk")}:{want}"], "{got[0].len()} {want.len()}")
+}
+
+@test
+fn true_heights_put_the_floor_under_a_chunk_of_air() {
+    var t = true_heights(-64, 384)
+    // Only what is hidden has blocks, as in a flat world.
+    let got = down(mut t, "map_chunk", tall_chunk(24, [1], 16, []))
+    let want = old_chunk(1, old_heights(1i64, 1i64), rows(16, 95), floored_section(0, 256), [])
+    assert(got == ["{cb("map_chunk")}:{want}"], "{got[0].len()} {want.len()}")
+}
+
+@test
+fn true_heights_change_nothing_in_a_world_from_y_0() {
+    // The Nether's and the End's shape, and one from y 0 that is taller than the client's.
+    for sections in [16, 24] {
+        var plain = translator()
+        let (r, _) = respawn(0, sections * 16)
+        _ = down(mut plain, "respawn", r)
+        var t = true_heights(0, sections * 16)
+        var states = List<i32>()
+        for k in 0..sections {
+            states.push(if k % 3 == 0 { 2091 } else { 1 })
+        }
+        let chunk = tall_chunk(sections, states, 70, [0, 5, 255])
+        let got = down(mut t, "map_chunk", chunk.copy())
+        assert(got == down(mut plain, "map_chunk", chunk), "{sections}")
+        assert(got[0].contains(block_entity(0)) and not got[0].starts_with("problem"), "{sections}")
+        for y in [0, 5, 255] {
+            let block = "{block_at(1, y, 2)}{v(2091)}"
+            assert(down(mut t, "block_change", block) == ["{cb("block_change")}:{block_at(1, y, 2)}{v(2035)}"], "{y}")
+        }
+        assert(up(mut t, "position", feet(12.5)) == ["{sb("position")}:{feet(12.5)}"])
+    }
+}
+
+@test
+fn true_heights_move_no_position() {
+    var t = true_heights(-64, 384)
+    assert(down(mut t, "block_change", "{block_at(1, 70, 2)}{v(2091)}") == ["{cb("block_change")}:{block_at(1, 70, 2)}{v(2035)}"])
+    assert(down(mut t, "block_change", "{block_at(1, 256, 2)}{v(1)}") == [])
+    assert(down(mut t, "spawn_position", "{block_at(1, 70, 2)}00000000") == ["{cb("spawn_position")}:{block_at(1, 70, 2)}"])
+    assert(up(mut t, "position", feet(70.0)) == ["{sb("position")}:{feet(70.0)}"])
+    // Dig (start) the block, and place on it with the main hand.
+    assert(up(mut t, "block_dig", "00{block_at(1, 70, 2)}01") == ["{sb("block_dig")}:00{block_at(1, 70, 2)}01"])
+    let click = "013f0000003f8000003f00000000"
+    assert(up(mut t, "block_place", "00{block_at(1, 70, 2)}{click}") == ["{sb("block_place")}:00{block_at(1, 70, 2)}{click}"])
+    // Section 4 is the client's 4, and section 16 (y 256) isn't in its world.
+    var rec = Writer.new()
+    rec.varlong((1i64 << 12) | 0x120i64)
+    let record = to_hex(rec.into_bytes())
+    assert(down(mut t, "multi_block_change", "00000000000000040001{record}") == ["{cb("multi_block_change")}:00000000000000040001{record}"])
+    assert(down(mut t, "multi_block_change", "00000000000000100001{record}") == [])
+}
+
+@test
+fn the_floor_stays_bedrock_and_what_is_below_goes() {
+    var t = true_heights(-64, 384)
+    let bedrock = v(33)
+    // Air, then a chest, set at y 0; and what is below.
+    for state in [0, 2091] {
+        assert(down(mut t, "block_change", "{block_at(1, 0, 2)}{v(state)}") == ["{cb("block_change")}:{block_at(1, 0, 2)}{bedrock}"])
+        assert(down(mut t, "block_change", "{block_at(1, -1, 2)}{v(state)}") == [])
+    }
+    // Section 0 with air at 1, 0, 2 and at 1, 3, 2 (x, z, y): the first is the floor.
+    var rec = Writer.new()
+    rec.varlong(0x120i64)
+    rec.varlong(0x123i64)
+    let records = to_hex(rec.into_bytes())
+    var old = Writer.new()
+    old.varlong((33i64 << 12) | 0x120i64)
+    old.varlong(0x123i64)
+    assert(down(mut t, "multi_block_change", "00000000000000000002{records}") == ["{cb("multi_block_change")}:00000000000000000002{to_hex(old.into_bytes())}"])
+    assert(down(mut t, "multi_block_change", "00000000000fffff0002{records}") == [])
+    // The answer to digging it says it is still there.
+    assert(down(mut t, "acknowledge_player_digging", "{block_at(1, 0, 2)}000201") == ["{cb("acknowledge_player_digging")}:{block_at(1, 0, 2)}{bedrock}0201"])
+    // A chest's data and a chest opening, at y 0, below and above.
+    for y in [0, -1] {
+        assert(down(mut t, "tile_entity_data", "{block_at(0, y, 0)}02{block_entity(y)}") == [])
+        assert(down(mut t, "block_action", "{block_at(0, y, 0)}0101{v(153)}") == [])
+    }
+    assert(down(mut t, "tile_entity_data", "{block_at(0, 1, 0)}02{block_entity(1)}").len() == 1usize)
+    assert(down(mut t, "block_action", "{block_at(0, 1, 0)}0101{v(153)}") == ["{cb("block_action")}:{block_at(0, 1, 0)}0101{v(147)}"])
+}
+
+@test
+fn light_with_true_heights_is_the_18_sections_around_y_0_to_255() {
+    var t = true_heights(-64, 384)
+    // Bit j is the section j - 1 from y -64. The client's bits are 4 lower: its bit 0 is the
+    // section below y 0. Sky light for bits 3, 4, 5, 21 and 22, block light for bit 6.
+    var w = Writer.new()
+    w.varint(0)
+    w.varint(0)
+    w.bool(true)
+    w.varint(1)
+    w.i64((1i64 << 3) | (1i64 << 4) | (1i64 << 5) | (1i64 << 21) | (1i64 << 22))
+    w.varint(1)
+    w.i64(1i64 << 6)
+    w.varint(1)
+    w.i64((1i64 << 1) | (1i64 << 7))
+    w.varint(0)
+    let head = to_hex(w.into_bytes())
+    let body = "{head}05{light_array(3)}{light_array(4)}{light_array(5)}{light_array(21)}{light_array(22)}01{light_array(6)}"
+    let want = "000001{v(1 | 2 | (1 << 17))}{v(1 << 2)}{v(1 << 3)}00{light_array(4)}{light_array(5)}{light_array(21)}{light_array(6)}"
+    let got = down(mut t, "update_light", body)
+    assert(got == ["{cb("update_light")}:{want}"], "{got[0].len()} {want.len()}")
+}
+
+@test
+fn the_setting_holds_from_dimension_to_dimension() {
+    // The overworld, the Nether, and the overworld again.
+    var t = true_heights(-64, 384)
+    assert(down(mut t, "block_change", "{block_at(1, 0, 2)}01") == ["{cb("block_change")}:{block_at(1, 0, 2)}21"])
+    let (nether, _) = respawn(0, 256)
+    _ = down(mut t, "respawn", nether)
+    assert(down(mut t, "block_change", "{block_at(1, 0, 2)}01") == ["{cb("block_change")}:{block_at(1, 0, 2)}01"])
+    let (over, _) = respawn(-64, 384)
+    _ = down(mut t, "respawn", over)
+    assert(down(mut t, "block_change", "{block_at(1, 0, 2)}01") == ["{cb("block_change")}:{block_at(1, 0, 2)}21"])
+    assert(up(mut t, "position", feet(70.0)) == ["{sb("position")}:{feet(70.0)}"])
 }
 
 // A light array of 2,048 bytes of `b`, with its length.
