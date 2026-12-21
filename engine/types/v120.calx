@@ -29,6 +29,7 @@ import mappings.lookup.{IdMap}
 import nbt.tag.{copy, form_of}
 import types.ids.{Ids}
 import types.json_text.{copy_as_json, copy_optional_as_json}
+import types.substitute.{Shape, copy_stack}
 import wire.{MAX_STRING, Reader, Writer}
 
 /// The end of an entity's metadata.
@@ -93,17 +94,18 @@ fn check(ids: Ids) ! Error {
     }
 }
 
-/// Copies an item stack.
-pub fn slot(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+/// Copies an item stack, mapping its item. One the older side has only a stand-in for is marked and
+/// named (`types.substitute`); not named in entity metadata, where `named` is false.
+pub fn slot(ids: Ids, r: mut Reader, w: mut Writer, named: bool = true) ! Error {
     try check(ids)
     let present = try r.present()
     w.present(present)
     if not present {
         return
     }
-    w.varint(try ids.item(try r.varint()))
-    try r.copy_to(mut w, 1usize)
-    try copy(mut r, mut w, form_of(ids.from), form_of(ids.to))
+    let item = try r.varint()
+    let shape = Shape { from: form_of(ids.from), to: form_of(ids.to), hi: ids.from.max(ids.to), named: named }
+    try copy_stack(ids, item, shape, mut r, mut w)
 }
 
 /// Which kind of data particle type `id` of `protocol` carries, or none.
@@ -148,7 +150,7 @@ fn data_of(ids: Ids, id: i32, r: mut Reader, w: mut Writer) ! Error {
         DUST => try r.copy_to(mut w, 16usize),
         DUST_TRANSITION => try r.copy_to(mut w, 28usize),
         SCULK_CHARGE => try r.copy_to(mut w, 4usize),
-        ITEM => try slot(ids, mut r, mut w),
+        ITEM => try slot(ids, mut r, mut w, false),
         VIBRATION => {
             // `VibrationParticleOption`: the position source's type, its data, then the ticks.
             // An entity source is the entity's ID and a float Y offset
@@ -251,7 +253,7 @@ pub fn value(ids: Ids, serializer: i32, r: mut Reader, w: mut Writer) ! Error {
                 fail "a JSON component going up to NBT"
             }
         },
-        S_ITEM => try slot(ids, mut r, mut w),
+        S_ITEM => try slot(ids, mut r, mut w, false),
         S_ROTATIONS | S_VECTOR3 => try r.copy_to(mut w, 12usize),
         S_QUATERNION => try r.copy_to(mut w, 16usize),
         S_BLOCK_POS => try r.copy_to(mut w, 8usize),

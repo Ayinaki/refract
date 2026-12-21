@@ -11,6 +11,7 @@ import types.item.{SetOf}
 import types.metadata
 import types.particle.{particle}
 import types.recipe.{recipe_display, slot_display}
+import types.substitute.{note}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
@@ -368,9 +369,11 @@ impl Handler<Store> for ContainerContent {
             if window == 0 {
                 try inventory_slot(mut ctx.store, i32.wrap(i), mut ctx.r, mut ctx.w)
             } else {
+                note(mut ctx)
                 try ctx.store.down.slot(mut ctx.r, mut ctx.w)
             }
         }
+        note(mut ctx)
         try ctx.store.down.slot(mut ctx.r, mut ctx.w)
     }
 }
@@ -390,6 +393,7 @@ impl Handler<Store> for ContainerSetSlot {
             ctx.store.inventory_state = state
             try inventory_slot(mut ctx.store, i32(slot), mut ctx.r, mut ctx.w)
         } else {
+            note(mut ctx)
             try ctx.store.down.slot(mut ctx.r, mut ctx.w)
         }
     }
@@ -400,6 +404,7 @@ pub struct SetCursorItem {}
 
 impl Handler<Store> for SetCursorItem {
     fn run(ctx: mut Ctx<Store>) ! Error {
+        note(mut ctx)
         try ctx.store.down.slot(mut ctx.r, mut ctx.w)
     }
 }
@@ -425,6 +430,7 @@ impl Handler<Store> for SetEquipment {
         loop {
             let slot = try ctx.r.u8()
             ctx.w.u8(slot)
+            note(mut ctx)
             try ctx.store.down.slot(mut ctx.r, mut ctx.w)
             if (slot & 0x80) == 0 {
                 break
@@ -450,6 +456,7 @@ impl Handler<Store> for MerchantOffers {
         ctx.w.varint(i32.wrap(n))
         for _ in 0usize..n {
             try item_cost(ctx.store, mut ctx.r, mut ctx.w)
+            note(mut ctx)
             try ctx.store.down.slot(mut ctx.r, mut ctx.w)
             let second = try ctx.r.present()
             ctx.w.present(second)
@@ -483,6 +490,7 @@ impl Handler<Store> for Advancements {
             if display {
                 try copy_nbt(mut ctx.r, mut ctx.w)
                 try copy_nbt(mut ctx.r, mut ctx.w)
+                note(mut ctx)
                 try ctx.store.down.slot(mut ctx.r, mut ctx.w)
                 ctx.w.varint(try ctx.r.varint())
                 let flags = try ctx.r.i32()

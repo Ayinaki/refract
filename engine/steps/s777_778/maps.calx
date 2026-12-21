@@ -52,11 +52,6 @@ const ICE_BALL_778: i32 = 70
 const ZOMBIE_777: i32 = 154
 const SNOWBALL_777: i32 = 123
 
-const ICE_BALL_ITEM_778: i32 = 1156
-const FROSTBITE_EGG_778: i32 = 1350
-const SNOWBALL_ITEM_777: i32 = 1132
-const ZOMBIE_EGG_777: i32 = 1333
-
 /// The block states of `fire` and `soul_fire` in 26.4, one after the other (26.1's 3375 to 3887,
 /// minecraft-data, taken up through the mapping data).
 pub const FIRE_FIRST: i32 = 4931
@@ -108,14 +103,6 @@ impl Maps {
     }
 
     pub fn item(self, id: i32) -> i32 ! Error {
-        if self.down() {
-            if id == ICE_BALL_ITEM_778 {
-                return SNOWBALL_ITEM_777
-            }
-            if id == FROSTBITE_EGG_778 {
-                return ZOMBIE_EGG_777
-            }
-        }
         return try self.ids.item(id)
     }
 
@@ -275,8 +262,9 @@ fn new_entities_take_their_closest_old_form() ! Error {
     assert((try d.entity(ZOMBIE_778)) == ZOMBIE_777 and (try d.entity(PLAYER_778)) == PLAYER_777)
     assert((try d.entity(FALLING_BLOCK)) == FALLING_BLOCK)
     assert((try up().entity(ZOMBIE_VILLAGER_777)) == ZOMBIE_VILLAGER_778)
-    assert((try d.item(ICE_BALL_ITEM_778)) == SNOWBALL_ITEM_777 and (try d.item(FROSTBITE_EGG_778)) == ZOMBIE_EGG_777)
-    assert((try d.item(1155)) == SNOWBALL_ITEM_777)
+    // Ice ball and frostbite's spawn egg: the snowball and the zombie's egg. The snowball is 1155.
+    assert((try d.item(1156)) == 1132 and (try d.item(1350)) == 1333)
+    assert((try d.item(1155)) == 1132)
 }
 
 @test

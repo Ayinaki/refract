@@ -28,6 +28,7 @@ import nbt.tag.{Form, copy}
 import std.nbt.{Tag}
 import types.chunk.{bits_for}
 import types.ids.{Ids}
+import types.substitute.{Shape, copy_stack}
 import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
 
 /// The end of an entity's metadata.
@@ -126,17 +127,17 @@ pub fn is_unknown_result(rest: List<u8>) -> bool {
     return rest == [0, 1, 0, 0, 0]
 }
 
-/// Copies an item stack from `ids.from` to `ids.to`, mapping its item.
-pub fn slot(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+/// Copies an item stack, mapping its item. One the older side has only a stand-in for is marked and
+/// named (`types.substitute`); not named in entity metadata, where `named` is false.
+pub fn slot(ids: Ids, r: mut Reader, w: mut Writer, named: bool = true) ! Error {
     try check(ids)
     let present = try r.present()
     w.present(present)
     if not present {
         return
     }
-    w.varint(try ids.item(try r.varint()))
-    w.i8(try r.i8())
-    try copy(mut r, mut w, Form.Named, Form.Named)
+    let item = try r.varint()
+    try copy_stack(ids, item, Shape { hi: ids.from.max(ids.to), named: named }, mut r, mut w)
 }
 
 fn check(ids: Ids) ! Error {
@@ -226,7 +227,7 @@ pub fn particle_data(ids: Ids, id: i32, r: mut Reader, w: mut Writer) -> i32 ! E
         BLOCK | FALLING_DUST => w.varint(try ids.state(try r.varint())),
         DUST => try r.copy_to(mut w, 16usize),
         DUST_TRANSITION => try r.copy_to(mut w, 28usize),
-        ITEM => try slot(ids, mut r, mut w),
+        ITEM => try slot(ids, mut r, mut w, false),
         VIBRATION => {
             // `VibrationPath.write`, the same in all three: the origin, the destination's type
             // and its block position or entity ID, then the ticks.
@@ -294,7 +295,7 @@ fn value(ids: Ids, serializer: i32, r: mut Reader, w: mut Writer) ! Error {
                 w.string(try r.string(262144), 262144)
             }
         },
-        S_ITEM => try slot(ids, mut r, mut w),
+        S_ITEM => try slot(ids, mut r, mut w, false),
         S_ROTATIONS => try r.copy_to(mut w, 12usize),
         S_BLOCK_POS => try r.copy_to(mut w, 8usize),
         S_OPTIONAL_BLOCK_POS => try optional(mut r, mut w, 8usize),
@@ -645,7 +646,8 @@ fn metadata_maps_its_items_and_particles() ! Error {
     want.raw(from_hex("0806"))
     want.present(true)
     want.varint(otherside)
-    want.raw(from_hex("0100"))
+    // Marked with its own ID (`types.substitute`).
+    want.raw(from_hex("010a000003000b526566726163747c3735370000080600"))
     want.raw(from_hex("0a0f27ff"))
     assert(to_hex(w.into_bytes()) == to_hex(want.into_bytes()) and r.left() == 0usize)
 }

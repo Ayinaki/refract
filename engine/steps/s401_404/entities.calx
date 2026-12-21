@@ -12,7 +12,7 @@ fn particle(s: Store, from: i32, to: i32, id: i32, r: mut Reader, w: mut Writer)
     match id {
         3 | 20 => w.varint(try s.down.state(try r.varint())),
         11 => try r.copy_to(mut w, 16usize),
-        27 => try slot(s.down, mut r, mut w, from, to),
+        27 => try slot(s.down, mut r, mut w, from, to, false),
         _ => {},
     }
 }
@@ -33,7 +33,7 @@ fn entries(ctx: mut Ctx<Store>, cart: bool) ! Error {
         ctx.w.u8(e.index)
         ctx.w.varint(e.serializer)
         if e.serializer == S_ITEM {
-            try slot(ctx.store.down, mut ctx.r, mut ctx.w, ctx.from, ctx.to)
+            try slot(ctx.store.down, mut ctx.r, mut ctx.w, ctx.from, ctx.to, false)
         } else if e.serializer == S_PARTICLE {
             let id = try ctx.r.varint()
             ctx.w.varint(id)

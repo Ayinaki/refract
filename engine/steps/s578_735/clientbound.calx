@@ -13,6 +13,7 @@ import step.{Ctx, Handler}
 import steps.s578_735.store.{FALLING_BLOCK, FIRE_FIRST, FIRE_LAST, FISHING_BOBBER, HOGLIN, Kind, LIGHTNING_BOLT, MENU_ENCHANTMENT, PIGLIN, SPECTRAL_ARROW, STRIDER, Store, TRIDENT, WOLF, ARROW, attribute, biome, custom_stat, enchantment, is_fire, menu}
 import steps.s578_735.text
 import types.fires.{Burning}
+import types.substitute.{note}
 import types.v1161.{MAX_LIST, S_COMPONENT, S_OPTIONAL_COMPONENT, heightmaps_spanning, next, particle_data, recipes, sections_burning, skip_value, slot, value}
 import wire.{MAX_STRING, Position, Reader, Writer}
 
@@ -427,6 +428,7 @@ impl Handler<Store> for WindowItems {
         }
         ctx.w.i16(n)
         for _ in 0..i32(n) {
+            note(mut ctx)
             try slot(ctx.store.down, mut ctx.r, mut ctx.w)
         }
     }
@@ -438,6 +440,7 @@ pub struct SetSlot {}
 impl Handler<Store> for SetSlot {
     fn run(ctx: mut Ctx<Store>) ! Error {
         try ctx.r.copy_to(mut ctx.w, 3usize)
+        note(mut ctx)
         try slot(ctx.store.down, mut ctx.r, mut ctx.w)
     }
 }
@@ -462,11 +465,14 @@ impl Handler<Store> for TradeList {
         let n = try ctx.r.u8()
         ctx.w.u8(n)
         for _ in 0..i32(n) {
+            note(mut ctx)
             try slot(ctx.store.down, mut ctx.r, mut ctx.w)
+            note(mut ctx)
             try slot(ctx.store.down, mut ctx.r, mut ctx.w)
             let second = try ctx.r.bool()
             ctx.w.bool(second)
             if second {
+                note(mut ctx)
                 try slot(ctx.store.down, mut ctx.r, mut ctx.w)
             }
             // Disabled, uses, most uses, experience, special price, price multiplier, demand.
@@ -489,6 +495,7 @@ impl Handler<Store> for Equipment {
             var w = Writer.new()
             w.varint(id)
             w.varint(i32(at & 0x7F))
+            note(mut ctx)
             try slot(ctx.store.down, mut ctx.r, mut w)
             ctx.to_client("entity_equipment", w)
             if at & 0x80 == 0 {
@@ -518,6 +525,7 @@ impl Handler<Store> for Advancements {
             if has_display {
                 try text.copy(mut ctx.r, mut ctx.w)
                 try text.copy(mut ctx.r, mut ctx.w)
+                note(mut ctx)
                 try slot(ctx.store.down, mut ctx.r, mut ctx.w)
                 ctx.w.varint(try ctx.r.varint())
                 let flags = try ctx.r.i32()

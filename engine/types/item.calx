@@ -40,6 +40,7 @@ import nbt.tag.{Form, copy, read, write}
 import mappings.lookup.{IdMap}
 import std.nbt.{Tag}
 import types.ids.{Ids, by_name}
+import types.patch.{CUSTOM_DATA, ITEM_NAME, Patch}
 import types.text.{copy_down, copy_nbt_down}
 import types.modifier.{id_for, uuid_for}
 import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
@@ -410,30 +411,41 @@ impl Items {
         return some(out)
     }
 
-    /// A `Slot`: an item stack that may be empty, in the same form on both sides.
-    pub fn slot(self, r: mut Reader, w: mut Writer) ! Error {
-        try self.slot_at(mut r, mut w, 0)
+    /// A `Slot`: an item stack that may be empty, in the same form on both sides. An item the older
+    /// side has only a stand-in for is marked and named (`types.substitute`); not named in entity
+    /// metadata, where `named` is false.
+    pub fn slot(self, r: mut Reader, w: mut Writer, named: bool = true) ! Error {
+        try self.slot_at(mut r, mut w, 0, named)
     }
 
-    fn slot_at(self, r: mut Reader, w: mut Writer, depth: i32) ! Error {
+    fn slot_at(self, r: mut Reader, w: mut Writer, depth: i32, named: bool = true) ! Error {
         let count = try r.varint()
         if count <= 0 {
             w.varint(0)
             return
         }
         w.varint(count)
-        w.varint(try self.ids.item(try r.varint()))
-        try self.patch(mut r, mut w, depth)
+        let item = try r.varint()
+        var patch = try self.patch(mut r, depth)
+        w.varint(try self.stand_in(item, mut patch, named))
+        patch.write(mut w)
+    }
+
+    // Item `item` in `to`. Going down, a stand-in's patch gets its mark, and its name if `named`
+    // and it has none. Going up, a marked stack gets its item back and its patch loses both.
+    fn stand_in(self, item: i32, patch: mut Patch, named: bool) -> i32 ! Error {
+        let kinds = (self.kinds_out[usize.wrap(CUSTOM_DATA)], self.kinds_out[usize.wrap(ITEM_NAME)])
+        return try patch.settle(self.ids, item, try self.ids.item(item), named, kinds)
     }
 
     /// An item stack in a place where 26.1 sends a template and 1.21.11 a `Slot`. Returns false
     /// if nothing was written: an empty slot going up, which a template can't hold. The caller
     /// then leaves the stack, or what holds it, out.
-    pub fn stack(self, r: mut Reader, w: mut Writer) -> bool ! Error {
-        return try self.stack_at(mut r, mut w, 0)
+    pub fn stack(self, r: mut Reader, w: mut Writer, named: bool = true) -> bool ! Error {
+        return try self.stack_at(mut r, mut w, 0, named)
     }
 
-    fn stack_at(self, r: mut Reader, w: mut Writer, depth: i32) -> bool ! Error {
+    fn stack_at(self, r: mut Reader, w: mut Writer, depth: i32, named: bool = true) -> bool ! Error {
         if depth > MAX_DEPTH {
             fail "item stacks nested more than {MAX_DEPTH} deep"
         }
@@ -453,12 +465,11 @@ impl Items {
             }
             item = try r.varint()
         }
-        let mapped = try self.ids.item(item)
+        var patch = try self.patch(mut r, depth)
+        let mapped = try self.stand_in(item, mut patch, named)
         if count <= 0 {
             // A template's count must be positive (`ItemStackTemplate`); one that isn't is no
-            // stack. Its patch is read past.
-            var scrap = Writer.new()
-            try self.patch(mut r, mut scrap, depth)
+            // stack.
             if Items.templates(self.ids.to) {
                 return false
             }
@@ -472,7 +483,7 @@ impl Items {
             w.varint(count)
             w.varint(mapped)
         }
-        try self.patch(mut r, mut w, depth)
+        patch.write(mut w)
         return true
     }
 
@@ -540,11 +551,10 @@ impl Items {
             return
         }
         w.varint(count)
-        w.varint(try self.ids.item(try r.varint()))
+        let item = try r.varint()
         let added = try r.count(MAX_LIST)
         let removed = try r.count(MAX_LIST)
-        var body = Writer.new()
-        var kept = 0
+        var patch = Patch.new(true)
         for _ in 0usize..added {
             let kind = try r.varint()
             let len = try r.count(MAX_LIST)
@@ -557,25 +567,12 @@ impl Items {
             }
             let to = self.kinds_out[usize.wrap(c)]
             if wrote and to >= 0 {
-                body.varint(to)
-                let bytes = one.into_bytes()
-                body.varint(i32.wrap(bytes.len()))
-                body.raw(bytes)
-                kept += 1
+                patch.add(c, to, one)
             }
         }
-        var gone = Writer.new()
-        var gone_kept = 0
-        for _ in 0usize..removed {
-            if let k = try self.kind(try r.varint()) {
-                gone.varint(k)
-                gone_kept += 1
-            }
-        }
-        w.varint(kept)
-        w.varint(gone_kept)
-        w.raw(body.into_bytes())
-        w.raw(gone.into_bytes())
+        try self.removals(mut r, removed, mut patch)
+        w.varint(try self.stand_in(item, mut patch, false))
+        patch.write(mut w)
     }
 
     /// A 1.21.4 `Slot` from `set_creative_mode_slot` as 1.21.5's `UntrustedSlot`: the same, with
@@ -587,8 +584,10 @@ impl Items {
             return
         }
         w.varint(count)
-        w.varint(try self.ids.item(try r.varint()))
-        try self.patch_across_tooltips(mut r, mut w, 0, true)
+        let item = try r.varint()
+        var patch = try self.patch_across_tooltips(mut r, 0, true)
+        w.varint(try self.stand_in(item, mut patch, false))
+        patch.write(mut w)
     }
 
     /// A 1.21.4 `Slot` from `container_click` as 1.21.5's optional `HashedSlot`: item and count,
@@ -604,10 +603,10 @@ impl Items {
             return
         }
         w.present(true)
-        w.varint(try self.ids.item(try r.varint()))
+        let item = try r.varint()
+        var patch = try self.patch(mut r, 0)
+        w.varint(try self.stand_in(item, mut patch, false))
         w.varint(count)
-        var scrap = Writer.new()
-        try self.patch(mut r, mut scrap, 0)
         w.varint(0)
         w.varint(0)
     }
@@ -620,8 +619,7 @@ impl Items {
 
     fn exact_at(self, r: mut Reader, w: mut Writer, depth: i32) ! Error {
         let n = try r.count(MAX_LIST)
-        var body = Writer.new()
-        var kept = 0
+        var parts = Patch.new(false)
         // Between 769 and 770 the components whose form changed with `tooltip_display` go
         // through `tooltip_component`. A matcher has no tooltip of its own to carry, so the
         // tooltip components and flags are left out (a cost that names them matches less).
@@ -629,9 +627,7 @@ impl Items {
         var tips = Tooltips { hide: false, hidden: List<i32>() }
         for _ in 0usize..n {
             if not tooltips {
-                if try self.one_component(mut r, mut body, depth) {
-                    kept += 1
-                }
+                try self.one_component(mut r, mut parts, depth)
                 continue
             }
             let c = try self.canon(try r.varint())
@@ -639,45 +635,35 @@ impl Items {
             let wrote = try self.tooltip_component(c, mut r, mut one, depth, mut tips)
             let to = self.kinds_out[usize.wrap(c)]
             if wrote and to >= 0 {
-                body.varint(to)
-                body.raw(one.into_bytes())
-                kept += 1
+                parts.add(c, to, one)
             }
         }
-        w.varint(kept)
-        w.raw(body.into_bytes())
+        parts.write_added(mut w)
     }
 
-    fn patch(self, r: mut Reader, w: mut Writer, depth: i32) ! Error {
+    fn patch(self, r: mut Reader, depth: i32) -> Patch ! Error {
         if old_tooltips(self.ids.from, self.ids.to) {
-            try self.patch_across_tooltips(mut r, mut w, depth, false)
-            return
+            return try self.patch_across_tooltips(mut r, depth, false)
         }
         if before_1_21_2(self.ids.from) != before_1_21_2(self.ids.to) {
-            try self.patch_across_1_21_2(mut r, mut w, depth)
-            return
+            return try self.patch_across_1_21_2(mut r, depth)
         }
         let added = try r.count(MAX_LIST)
         let removed = try r.count(MAX_LIST)
-        var body = Writer.new()
-        var kept = 0
+        var patch = Patch.new(false)
         for _ in 0usize..added {
-            if try self.one_component(mut r, mut body, depth) {
-                kept += 1
-            }
+            try self.one_component(mut r, mut patch, depth)
         }
-        var gone = Writer.new()
-        var gone_kept = 0
-        for _ in 0usize..removed {
-            if let k = try self.kind(try r.varint()) {
-                gone.varint(k)
-                gone_kept += 1
-            }
+        try self.removals(mut r, removed, mut patch)
+        return patch
+    }
+
+    // The `n` component types a patch removes.
+    fn removals(self, r: mut Reader, n: usize, patch: mut Patch) ! Error {
+        for _ in 0usize..n {
+            let c = try self.canon(try r.varint())
+            patch.remove(c, self.kinds_out[usize.wrap(c)])
         }
-        w.varint(kept)
-        w.varint(gone_kept)
-        w.raw(body.into_bytes())
-        w.raw(gone.into_bytes())
     }
 
     // A patch between 769 and 770. Going down, `tooltip_display` is read first (the reader goes
@@ -687,7 +673,7 @@ impl Items {
     //
     // With `prefixed`, each component body written gets its length in front, as in an
     // `UntrustedSlot` (only going up: 1.21.4's creative slot sends a plain `Slot`).
-    fn patch_across_tooltips(self, r: mut Reader, w: mut Writer, depth: i32, prefixed: bool) ! Error {
+    fn patch_across_tooltips(self, r: mut Reader, depth: i32, prefixed: bool) -> Patch ! Error {
         var tips = Tooltips { hide: false, hidden: List<i32>() }
         let going_down = self.ids.from == 770
         if going_down {
@@ -711,27 +697,19 @@ impl Items {
         }
         let added = try r.count(MAX_LIST)
         let removed = try r.count(MAX_LIST)
-        var body = Writer.new()
-        var kept = 0
+        var patch = Patch.new(prefixed)
         for _ in 0usize..added {
             let c = try self.canon(try r.varint())
             var one = Writer.new()
             let wrote = try self.tooltip_component(c, mut r, mut one, depth, mut tips)
             let to = self.kinds_out[usize.wrap(c)]
             if wrote and to >= 0 {
-                body.varint(to)
-                let bytes = one.into_bytes()
-                if prefixed {
-                    body.varint(i32.wrap(bytes.len()))
-                }
-                body.raw(bytes)
-                kept += 1
+                patch.add(c, to, one)
             }
         }
         if going_down {
             if tips.hide {
-                body.varint(self.kinds_out[usize.wrap(HIDE_TOOLTIP)])
-                kept += 1
+                patch.add(HIDE_TOOLTIP, self.kinds_out[usize.wrap(HIDE_TOOLTIP)], Writer.new())
             }
             let additional = canonical_ids(ADDITIONAL_TOOLTIP)
             var any = false
@@ -739,11 +717,9 @@ impl Items {
                 any = any or additional.contains(h)
             }
             if any {
-                body.varint(self.kinds_out[usize.wrap(HIDE_ADDITIONAL_TOOLTIP)])
-                kept += 1
+                patch.add(HIDE_ADDITIONAL_TOOLTIP, self.kinds_out[usize.wrap(HIDE_ADDITIONAL_TOOLTIP)], Writer.new())
             }
         } else if tips.hide or not tips.hidden.is_empty() {
-            body.varint(self.kinds_out[usize.wrap(TOOLTIP_DISPLAY)])
             var display = Writer.new()
             display.bool(tips.hide)
             var kinds = Writer.new()
@@ -757,25 +733,10 @@ impl Items {
             }
             display.varint(n)
             display.raw(kinds.into_bytes())
-            let bytes = display.into_bytes()
-            if prefixed {
-                body.varint(i32.wrap(bytes.len()))
-            }
-            body.raw(bytes)
-            kept += 1
+            patch.add(TOOLTIP_DISPLAY, self.kinds_out[usize.wrap(TOOLTIP_DISPLAY)], display)
         }
-        var gone = Writer.new()
-        var gone_kept = 0
-        for _ in 0usize..removed {
-            if let k = try self.kind(try r.varint()) {
-                gone.varint(k)
-                gone_kept += 1
-            }
-        }
-        w.varint(kept)
-        w.varint(gone_kept)
-        w.raw(body.into_bytes())
-        w.raw(gone.into_bytes())
+        try self.removals(mut r, removed, mut patch)
+        return patch
     }
 
     // A patch between 1.21.1 and 1.21.2 (1.21.1 and 1.21.3 jars). 1.21.2 split `food`: its eating
@@ -792,12 +753,11 @@ impl Items {
     // nothing (`Consumables.defaultFood`: the `eat` animation, `entity.generic.eat`, particles),
     // and each effect an `apply_effects` of its own with its probability. Removing `food` also
     // removes `consumable`, and removing `fire_resistant` removes `damage_resistant`.
-    fn patch_across_1_21_2(self, r: mut Reader, w: mut Writer, depth: i32) ! Error {
+    fn patch_across_1_21_2(self, r: mut Reader, depth: i32) -> Patch ! Error {
         let going_down = before_1_21_2(self.ids.to)
         let added = try r.count(MAX_LIST)
         let removed = try r.count(MAX_LIST)
-        var body = Writer.new()
-        var kept = 0
+        var patch = Patch.new(false)
         var food: List<u8>? = none
         var seconds = EAT_SECONDS
         var remainder: List<u8>? = none
@@ -850,14 +810,14 @@ impl Items {
             } else if going_down and c == DAMAGE_RESISTANT {
                 let tag = try r.string(MAX_STRING)
                 if tag == IS_FIRE {
-                    body.varint(self.kinds_out[usize.wrap(FIRE_RESISTANT)])
-                    kept += 1
+                    patch.add(FIRE_RESISTANT, self.kinds_out[usize.wrap(FIRE_RESISTANT)], Writer.new())
                 }
             } else if not going_down and c == FOOD {
                 // nutrition, saturation, can_always_eat
-                body.varint(self.kinds_out[usize.wrap(FOOD)])
-                _ = try varint(mut r, mut body)
-                try r.copy_to(mut body, 5usize)
+                var plain = Writer.new()
+                _ = try varint(mut r, mut plain)
+                try r.copy_to(mut plain, 5usize)
+                patch.add(FOOD, self.kinds_out[usize.wrap(FOOD)], plain)
                 let eat = try r.f32()
                 var rest: List<u8>? = none
                 if try r.present() {
@@ -866,82 +826,63 @@ impl Items {
                     rest = some(one.into_bytes())
                 }
                 let n = try r.count(MAX_LIST)
-                body.varint(self.kinds_out[usize.wrap(CONSUMABLE)])
-                body.f32(eat)
-                body.varint(1)
-                body.varint(EAT_768 + 1)
-                body.bool(true)
-                body.varint(i32.wrap(n))
+                var eaten = Writer.new()
+                eaten.f32(eat)
+                eaten.varint(1)
+                eaten.varint(EAT_768 + 1)
+                eaten.bool(true)
+                eaten.varint(i32.wrap(n))
                 for _ in 0usize..n {
-                    body.varint(0)
-                    body.varint(1)
-                    try potion_effect(self.ids, mut r, mut body)
-                    try r.copy_to(mut body, 4usize)
+                    eaten.varint(0)
+                    eaten.varint(1)
+                    try potion_effect(self.ids, mut r, mut eaten)
+                    try r.copy_to(mut eaten, 4usize)
                 }
-                kept += 2
+                patch.add(CONSUMABLE, self.kinds_out[usize.wrap(CONSUMABLE)], eaten)
                 if let stack = rest {
-                    body.varint(self.kinds_out[usize.wrap(USE_REMAINDER)])
-                    body.raw(stack)
-                    kept += 1
+                    patch.add(USE_REMAINDER, self.kinds_out[usize.wrap(USE_REMAINDER)], Writer.on(stack))
                 }
             } else if not going_down and c == FIRE_RESISTANT {
-                body.varint(self.kinds_out[usize.wrap(DAMAGE_RESISTANT)])
-                body.string(String(IS_FIRE), MAX_STRING)
-                kept += 1
+                var tag = Writer.new()
+                tag.string(String(IS_FIRE), MAX_STRING)
+                patch.add(DAMAGE_RESISTANT, self.kinds_out[usize.wrap(DAMAGE_RESISTANT)], tag)
             } else {
                 var one = Writer.new()
                 let wrote = try self.component(c, mut r, mut one, depth)
                 let to = self.kinds_out[usize.wrap(c)]
                 if wrote and to >= 0 {
-                    body.varint(to)
-                    body.raw(one.into_bytes())
-                    kept += 1
+                    patch.add(c, to, one)
                 }
             }
         }
         if let f = food {
-            body.varint(self.kinds_out[usize.wrap(FOOD)])
-            body.raw(f)
-            body.f32(seconds)
+            var whole = Writer.on(f)
+            whole.f32(seconds)
             match remainder {
                 some(stack) => {
-                    body.present(true)
-                    body.raw(stack)
+                    whole.present(true)
+                    whole.raw(stack)
                 },
-                none => body.present(false),
+                none => whole.present(false),
             }
-            body.varint(effect_count)
-            body.raw(effects.into_bytes())
-            kept += 1
+            whole.varint(effect_count)
+            whole.raw(effects.into_bytes())
+            patch.add(FOOD, self.kinds_out[usize.wrap(FOOD)], whole)
         }
-        var gone = Writer.new()
-        var gone_kept = 0
         for _ in 0usize..removed {
             let c = try self.canon(try r.varint())
-            var also = -1
-            let to = if going_down and c == DAMAGE_RESISTANT {
-                self.kinds_out[usize.wrap(FIRE_RESISTANT)]
+            if going_down and c == DAMAGE_RESISTANT {
+                patch.remove(FIRE_RESISTANT, self.kinds_out[usize.wrap(FIRE_RESISTANT)])
             } else if not going_down and c == FIRE_RESISTANT {
-                self.kinds_out[usize.wrap(DAMAGE_RESISTANT)]
+                patch.remove(DAMAGE_RESISTANT, self.kinds_out[usize.wrap(DAMAGE_RESISTANT)])
             } else {
+                patch.remove(c, self.kinds_out[usize.wrap(c)])
                 if not going_down and c == FOOD {
-                    also = self.kinds_out[usize.wrap(CONSUMABLE)]
+                    patch.remove(CONSUMABLE, self.kinds_out[usize.wrap(CONSUMABLE)])
                 }
-                self.kinds_out[usize.wrap(c)]
-            }
-            if to >= 0 {
-                gone.varint(to)
-                gone_kept += 1
-            }
-            if also >= 0 {
-                gone.varint(also)
-                gone_kept += 1
             }
         }
-        w.varint(kept)
-        w.varint(gone_kept)
-        w.raw(body.into_bytes())
-        w.raw(gone.into_bytes())
+        return patch
     }
 
     // The body of component `c` between 769 and 770: the components whose form changed, with
@@ -1155,20 +1096,16 @@ impl Items {
         w.raw(gone.into_bytes())
     }
 
-    // Type and body of one component. Writes them and returns true, or reads past them and
-    // returns false if `to` gets no such component.
-    fn one_component(self, r: mut Reader, w: mut Writer, depth: i32) -> bool ! Error {
+    // One component, added to `patch`, or read past if `to` gets no such component.
+    fn one_component(self, r: mut Reader, patch: mut Patch, depth: i32) ! Error {
         let kind = try r.varint()
         let c = try self.canon(kind)
         var one = Writer.new()
         let wrote = try self.component(c, mut r, mut one, depth)
         let to = self.kinds_out[usize.wrap(c)]
-        if not wrote or to < 0 {
-            return false
+        if wrote and to >= 0 {
+            patch.add(c, to, one)
         }
-        w.varint(to)
-        w.raw(one.into_bytes())
-        return true
     }
 
     // The body of the component whose canonical ID is `c`. False if it can't be written in `to`.
@@ -2400,8 +2337,7 @@ impl Items {
             }
             let item = try r.varint()
             _ = try r.varint()
-            var scrap = Writer.new()
-            try self.patch(mut r, mut scrap, depth + 1)
+            _ = try self.patch(mut r, depth + 1)
             w.varint(try self.ids.item(item))
         }
     }
@@ -2899,15 +2835,17 @@ fn an_inline_trim_material_turns_its_palette_into_an_asset_suffix() ! Error {
 @test
 fn slots_of_1_21_8_go_down_to_1_21_6() ! Error {
     let items = Items.new(try Ids.between(772, 771))!
-    // music_disc_lava_chicken (1256) falls back to music_disc_13 (1249); 1257 becomes 1256.
-    assert((try run(items, "01e8090000", 0)) == "01e1090000")
+    // music_disc_lava_chicken (1256) falls back to music_disc_13 (1249), which is called Music Disc
+    // too, so it gets the mark (2512) alone; 1257 becomes 1256.
+    let disc = try run(items, "01e8090000", 0)
+    assert(disc == "01e109010000 0a03000b526566726163747c373732000009d000".replace(" ", ""), "{disc}")
     assert((try run(items, "01e9090000", 0)) == "01e8090000")
     // entity_data (49) is bare NBT, an empty compound here.
     assert((try run(items, "01010100310a00", 0)) == "01010100310a00")
     // profile (61): the name "abc", no UUID, no properties.
     assert((try run(items, "010101003d01036162630000", 0)) == "010101003d01036162630000")
     // bundle_contents (41) holds slots, which may be empty.
-    assert((try run(items, "0101010029020001e8090000", 0)) == "0101010029020001e1090000")
+    assert((try run(items, "0101010029020001e9090000", 0)) == "0101010029020001e8090000")
 }
 
 @test
@@ -3048,8 +2986,10 @@ fn up_768() -> Items {
 
 @test
 fn slots_of_1_21_4_go_down_to_1_21_3() ! Error {
+    // Poppy is 228 and 226. An open eyeblossom (226) is a poppy under its own name.
     assert((try run(down_768(), "01e4010000", 0)) == "01e2010000")
-    assert((try run(down_768(), "01e2010000", 0)) == "01e2010000")
+    let blossom = try run(down_768(), "01e2010000", 0)
+    assert(blossom == "01e2010200000a03000b526566726163747c373639000001c5000608000f4f70656e20457965626c6f73736f6d", "{blossom}")
     assert((try run(up_768(), "01e2010000", 0)) == "01e4010000")
 }
 
@@ -3239,4 +3179,53 @@ fn components_of_1_20_6_are_1_21_1_s_without_jukebox_playable() ! Error {
     assert(lower.len() == 56usize and higher.len() == 57usize)
     assert(lower[41usize] == "ominous_bottle_amplifier" and lower[42usize] == "recipes")
     assert(higher[42usize] == "jukebox_playable")
+}
+
+// A stack of the item `item` of `hi` down to `lo` and back up, as a creative client returns it.
+fn there_and_back(hi: i32, lo: i32, stack: str, named: bool = true) -> (String, String) ! Error {
+    let down_items = try Items.new(try Ids.between(hi, lo))
+    let up_items = try Items.new(try Ids.between(lo, hi))
+    var r = Reader.new(from_hex(stack))
+    var w = Writer.new()
+    try down_items.slot(mut r, mut w, named)
+    let shown = w.into_bytes()
+    var back = Reader.new(shown.copy())
+    var out = Writer.new()
+    if hi == 770 {
+        // 1.21.4 sends a plain slot, which 1.21.5 wants with lengths. Without components they are
+        // the same.
+        try up_items.untrusted_from_slot(mut back, mut out)
+    } else {
+        try up_items.slot(mut back, mut out)
+    }
+    assert(back.left() == 0usize)
+    return (to_hex(shown), to_hex(out.into_bytes()))
+}
+
+@test
+fn a_stand_in_is_named_and_marked_and_comes_back_as_it_was() ! Error {
+    // 64 leaf litter (260) of 1.21.5 is dead bush (206) in 1.21.4: custom_data {"Refract|770":
+    // 521}, the item times two and one for the name, and item_name "Leaf Litter".
+    let (shown, back) = try there_and_back(770, 769, "4084020000")
+    assert(shown == "40ce010200000a03000b526566726163747c37373000000209000608000b4c656166204c6974746572", "{shown}")
+    assert(back == "4084020000", "{back}")
+    // A real dead bush stays bare.
+    let (bush, same) = try there_and_back(770, 769, "40cf010000")
+    assert(bush == "40ce010000" and same == "40cf010000")
+}
+
+@test
+fn a_stand_in_keeps_its_own_name_and_data() ! Error {
+    // custom_data {a: 1b}: the mark goes in beside it, and it is what is left.
+    let (data, data_back) = try there_and_back(770, 769, "0184020100000a010001610100")
+    assert(data == "01ce010200000a010001610103000b526566726163747c37373000000209000608000b4c656166204c6974746572", "{data}")
+    assert(data_back == "018402010000070a010001610100", "{data_back}")
+    // custom_name "x" (5 in both): no other name is added.
+    let (custom, custom_back) = try there_and_back(770, 769, "01840201000508000178")
+    assert(custom == "01ce0102000508000178000a03000b526566726163747c3737300000020800", "{custom}")
+    assert(custom_back == "0184020100050408000178", "{custom_back}")
+    // Entity metadata: the mark alone.
+    let (frame, frame_back) = try there_and_back(770, 769, "0184020000", false)
+    assert(frame == "01ce010100000a03000b526566726163747c3737300000020800", "{frame}")
+    assert(frame_back == "0184020000", "{frame_back}")
 }

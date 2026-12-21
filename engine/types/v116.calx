@@ -146,7 +146,7 @@ pub fn particle_data(ids: Ids, id: i32, to: i32, r: mut Reader, w: mut Writer) !
         },
         ITEM => {
             if into == some(ITEM) {
-                try slot(ids, mut r, mut w)
+                try slot(ids, mut r, mut w, false)
                 return
             }
             try slot(ids, mut r, mut gone)
@@ -234,7 +234,7 @@ pub fn value(ids: Ids, serializer: i32, r: mut Reader, w: mut Writer) ! Error {
                 w.string(try r.string(MAX_COMPONENT), MAX_COMPONENT)
             }
         },
-        S_ITEM => try slot(ids, mut r, mut w),
+        S_ITEM => try slot(ids, mut r, mut w, false),
         S_ROTATIONS => try r.copy_to(mut w, 12usize),
         S_BLOCK_POS => try r.copy_to(mut w, 8usize),
         S_OPTIONAL_BLOCK_POS => {

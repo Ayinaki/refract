@@ -5,19 +5,20 @@ module steps.s498_573.forms
 
 import nbt.tag.{Form, copy}
 import types.ids.{Ids}
+import types.substitute.{Shape, copy_stack}
 import types.v1161.{MAX_COMPONENT, MAX_LIST, S_BLOCK_POS, S_BLOCK_STATE, S_BOOLEAN, S_BYTE, S_COMPONENT, S_COMPOUND, S_DIRECTION, S_FLOAT, S_INT, S_ITEM, S_OPTIONAL_BLOCK_POS, S_OPTIONAL_COMPONENT, S_OPTIONAL_UNSIGNED_INT, S_OPTIONAL_UUID, S_PARTICLE, S_POSE, S_ROTATIONS, S_STRING, S_VILLAGER_DATA}
 import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
 
-/// Copies an item stack, mapping its item.
-pub fn slot(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+/// Copies an item stack, mapping its item. One the older side has only a stand-in for is marked and
+/// named (`types.substitute`); not named in entity metadata, where `named` is false.
+pub fn slot(ids: Ids, r: mut Reader, w: mut Writer, named: bool = true) ! Error {
     let present = try r.present()
     w.present(present)
     if not present {
         return
     }
-    w.varint(try ids.item(try r.varint()))
-    w.i8(try r.i8())
-    try copy(mut r, mut w, Form.Named, Form.Named)
+    let item = try r.varint()
+    try copy_stack(ids, item, Shape { hi: ids.from.max(ids.to), named: named }, mut r, mut w)
 }
 
 // An ingredient: the stacks it accepts.
@@ -75,7 +76,7 @@ pub fn particle_data(ids: Ids, id: i32, r: mut Reader, w: mut Writer) ! Error {
     match id {
         3 | 23 => w.varint(try ids.state(try r.varint())),
         14 => try r.copy_to(mut w, 16usize),
-        32 => try slot(ids, mut r, mut w),
+        32 => try slot(ids, mut r, mut w, false),
         _ => {},
     }
 }
@@ -95,7 +96,7 @@ pub fn value(ids: Ids, serializer: i32, r: mut Reader, w: mut Writer) ! Error {
                 w.string(try r.string(MAX_COMPONENT), MAX_COMPONENT)
             }
         },
-        S_ITEM => try slot(ids, mut r, mut w),
+        S_ITEM => try slot(ids, mut r, mut w, false),
         S_ROTATIONS => try r.copy_to(mut w, 12usize),
         S_BLOCK_POS => try r.copy_to(mut w, 8usize),
         S_OPTIONAL_BLOCK_POS => {

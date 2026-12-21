@@ -11,9 +11,10 @@ and direction that turns one side's IDs into the other's. The tables are generat
 | `engine/mappings/lookup_test.calx` | Its tests, with hand-checked spot checks. |
 | `engine/mappings/mappings.bin` | GENERATED. Every table, run-length encoded. |
 | `engine/mappings/data.calx` | GENERATED. Embeds `mappings.bin` and indexes its directory. |
+| `engine/mappings/names.calx` | GENERATED. The items each step only has a stand-in for, with their English names. |
 | `docs/steps/mappings/sLLL_HHH.md` | GENERATED. Per step: every rename, fallback, property mismatch and override its tables use. `README.md` there has one line per step. |
 | `tools/datagen/mappings/*.txt` | The rules: renames, fallbacks, overrides, borrowed and distrusted data. Reviewed by hand. |
-| `tools/datagen/regdata.calx`, `maprules.calx`, `mapbuild.calx`, `mapfmt.calx`, `mapgen.calx` | The generator: reading registries, parsing rules, building and checking tables, the binary format, the driver. |
+| `tools/datagen/regdata.calx`, `maprules.calx`, `mapbuild.calx`, `mapfmt.calx`, `mapgen.calx`, `itemnames.calx` | The generator: reading registries, parsing rules, building and checking tables, the binary format, the driver, the stand-ins' names. |
 
 ## The API
 
@@ -139,6 +140,38 @@ drop such a sound; the report lists each one), particles to `poof` or `explode`,
 to a snowball, effects to Speed, enchantments to unbreaking, biomes to plains, blocks to stone or
 air, items to stone.
 
+### Stand-ins and their names
+
+A table gives an ID and not how it was chosen. For items `engine/mappings/names.calx` keeps that: per
+step, by ID, every item a fallback rule sends to another one, what it is shown as, and its English
+name, which is minecraft-data's `displayName` in the newest version. A rename or a new ID is not in
+the list. The name is empty where the stand-in is called the same, as with music discs. Two things
+`minecraft-data` can't tell are picked by hand in `itemnames.calx`: 1.8's dragon head and the beds
+before 1.12.
+
+`engine/types/substitute.calx` reads the list (`stand_in`, `numeric_stand_in`) and does two things to
+a stack a step sends down as a stand-in:
+
+- **It gets its real name**, so that leaf litter shown as a dead bush is called "Leaf Litter". The
+  form is the one that shows like any item's name and not in italics like a player's: `item_name`
+  from 1.20.5, `display.Name` with `"italic":false` from 1.13, and a `§r` in front before that. A
+  stack with a name of its own keeps it. Stacks in entity metadata get no name, because an item
+  frame would show it.
+- **It gets a mark**, the integer `Refract|<newer protocol>` in its NBT, or in `custom_data` from
+  1.20.5. It holds the item's ID above the step and whether the name was added.
+
+On the way up the same step reads the mark, restores the item and removes both. The server never sees
+them: a creative client's stack is kept as it is sent, and a renamed dead bush would not stack with
+leaf litter. A mark is only believed if the step does show that item as the one it is on.
+
+Each step marks for itself, so a stack may carry several. Only the first adds a name. Where no name or
+mark is added: what a trade costs from 1.20.5 and slot displays that hold only an item, since neither
+has room for components. From 1.21.5 a click carries hashes of the client's stacks and is not
+restored: the server compares them with its own and sends the slot again if they differ.
+
+`note` in the same file tells debug mode ([DEBUG.md](DEBUG.md)). `engine/steps/stand_in_test.calx`
+sends every item of a 26.4.1 server to every client and back.
+
 ## Coverage
 
 `docs/steps/mappings/README.md` has the counts per step and registry.
@@ -213,15 +246,15 @@ calx run tools/datagen/refract_datagen.calx -- --minecraft-data ../refract-ref/m
 ```
 
 The mappings are part of datagen's normal run (its README has the options). `--check` writes
-nothing and exits 1 if `mappings.bin`, `data.calx` or a report differs from what it would write,
+nothing and exits 1 if `mappings.bin`, `data.calx`, `names.calx` or a report differs from what it would write,
 or `docs/steps/mappings` holds a file it no longer writes. The output is deterministic. A run
 takes about 7 s for everything datagen makes.
 
 Tests:
 
 ```sh
-cd tools/datagen && calx test regdata.calx && calx test maprules.calx && calx test mapbuild.calx && calx test mapfmt.calx && calx test mapgen.calx
-cd engine && calx test mappings/lookup_test.calx
+cd tools/datagen && calx test regdata.calx && calx test maprules.calx && calx test mapbuild.calx && calx test mapfmt.calx && calx test mapgen.calx && calx test itemnames.calx
+cd engine && calx test mappings/lookup_test.calx && calx test types/substitute.calx && calx test steps/stand_in_test.calx
 ```
 
 The engine tests check that every source ID of every table maps into the destination, that the

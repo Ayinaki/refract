@@ -111,7 +111,7 @@ pub fn read_particle(s: Store, r: mut Reader) -> Particle? ! Error {
         },
         COLOUR => colour = some(try r.i32()),
         ROLL => try r.copy_to(mut w, 4usize),
-        ITEM => try slot_down(s, mut r, mut w),
+        ITEM => try slot_down(s, mut r, mut w, false),
         VIBRATION => {
             let source = try r.varint()
             if source == 0 {

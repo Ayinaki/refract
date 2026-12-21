@@ -1,0 +1,195 @@
+/// The component patch of an item stack from 1.20.5 on, as the codecs that translate one write it:
+/// added components, then the types of removed ones. It gives a stand-in its mark and name, and
+/// takes them back (`types.substitute`).
+///
+/// A codec reads a stack's patch into a `Patch`, asks `settle` for the item to send, and writes the
+/// item and then the patch, since the mark that names the real item is inside the patch.
+module types.patch
+
+import nbt.tag.{Form, read, write}
+import std.nbt.{Tag}
+import types.ids.{Ids}
+import types.substitute.{checked, fields_of, put_mark, stand_in, take_mark}
+import wire.{Reader, Writer, from_hex, to_hex}
+
+/// The components the mark and the name live in, in 26.1's numbering, which 26.4 has too. Codecs
+/// name a component by it whatever the versions they translate between call it.
+pub const CUSTOM_DATA: i32 = 0
+pub const CUSTOM_NAME: i32 = 6
+pub const ITEM_NAME: i32 = 9
+
+/// A component patch as it is written, with what a stand-in's mark and name need to know of it.
+pub struct Patch {
+    body: Writer
+    kept: i32
+    gone: Writer
+    gone_kept: i32
+    prefixed: bool
+    // Where `custom_data` and the two names are in `body`, from the type to the end, and where
+    // `custom_data`'s own body starts.
+    data: (usize, usize, usize)?
+    names: List<(usize, usize)>
+    // The stack has a name of its own, or takes the item's away.
+    has_name: bool
+}
+
+impl Patch {
+    /// An empty patch. `prefixed`: each body gets its length in front, as in an `UntrustedSlot`.
+    pub fn new(prefixed: bool) -> Patch {
+        return Patch { body: Writer.new(), kept: 0, gone: Writer.new(), gone_kept: 0, prefixed: prefixed, data: none, names: [], has_name: false }
+    }
+
+    /// Adds component `c`, type `to` in the destination, with the body `one`.
+    pub fn add(mut self, c: i32, to: i32, one: Writer) {
+        let start = self.body.len()
+        self.body.varint(to)
+        if self.prefixed {
+            self.body.varint(i32.wrap(one.len()))
+        }
+        let inside = self.body.len()
+        self.body.append(one)
+        self.kept += 1
+        if c == CUSTOM_DATA {
+            self.data = some((start, inside, self.body.len()))
+        } else if c == CUSTOM_NAME or c == ITEM_NAME {
+            self.names.push((start, self.body.len()))
+            self.has_name = true
+        }
+    }
+
+    fn add_nbt(mut self, c: i32, to: i32, tag: own Tag) {
+        var one = Writer.new()
+        write(mut one, Form.Nameless, some(tag))
+        self.add(c, to, one)
+    }
+
+    /// Lists component `c`, type `to` in the destination, as removed, unless `to` is -1: the
+    /// destination has no such component.
+    pub fn remove(mut self, c: i32, to: i32) {
+        if to < 0 {
+            return
+        }
+        self.gone.varint(to)
+        self.gone_kept += 1
+        if c == ITEM_NAME {
+            self.has_name = true
+        }
+    }
+
+    fn custom_data(self) -> LinkedMap<String, Tag> ! Error {
+        let (_, inside, end) = self.data else return LinkedMap<String, Tag>()
+        var bytes = List<u8>()
+        self.body.append_to(mut bytes)
+        var only = Writer.new()
+        only.raw_range(bytes, inside, end)
+        var r = Reader.new(only.into_bytes())
+        return try fields_of(try read(mut r, Form.Nameless))
+    }
+
+    // Takes `custom_data` out of the patch, and with `names` the names too.
+    fn cut(mut self, names: bool) {
+        var out: List<(usize, usize)> = []
+        if let (start, _, end) = self.data {
+            out.push((start, end))
+        }
+        if names {
+            out.extend(self.names.copy())
+            self.names = []
+            self.has_name = false
+        }
+        out.sort_by_key(|part| part.0)
+        var bytes = List<u8>()
+        self.body.append_to(mut bytes)
+        var rest = Writer.new()
+        var at = 0usize
+        for (start, end) in out {
+            rest.raw_range(bytes, at, start)
+            at = end
+            self.kept -= 1
+        }
+        rest.raw_range(bytes, at, bytes.len())
+        self.body = rest
+        self.data = none
+    }
+
+    /// The item to send for `item`, which the step maps to `mapped`. Going down, a stand-in's patch
+    /// gets its mark, and its name if `named` and it has none of its own. Going up, a marked stack
+    /// gets its item back, and the patch loses the mark and the name it was given. `kinds` are the
+    /// types of `custom_data` and `item_name` in the destination.
+    pub fn settle(mut self, ids: Ids, item: i32, mapped: i32, named: bool, kinds: (i32, i32)) -> i32 ! Error {
+        if ids.down() {
+            let known = stand_in(ids.from, item) else return mapped
+            var fields = try self.custom_data()
+            let naming = named and known.name != "" and not self.has_name
+            put_mark(mut fields, ids.from, item, naming)
+            self.cut(false)
+            self.add_nbt(CUSTOM_DATA, kinds.0, Tag.Compound(fields))
+            if naming {
+                self.add_nbt(ITEM_NAME, kinds.1, Tag.String(String(known.name)))
+            }
+            return mapped
+        }
+        if self.data == none {
+            return mapped
+        }
+        var fields = try self.custom_data()
+        let (real, given) = take_mark(mut fields, ids.to) else return mapped
+        self.cut(given)
+        if not fields.is_empty() {
+            self.add_nbt(CUSTOM_DATA, kinds.0, Tag.Compound(fields))
+        }
+        return checked(ids.to, some(real), item) ?? mapped
+    }
+
+    /// Writes the added components alone, with their count: an exact matcher.
+    pub fn write_added(self, w: mut Writer) {
+        w.varint(self.kept)
+        w.append(self.body)
+    }
+
+    /// Writes the patch.
+    pub fn write(self, w: mut Writer) {
+        w.varint(self.kept)
+        w.varint(self.gone_kept)
+        w.append(self.body)
+        w.append(self.gone)
+    }
+}
+
+@test
+fn a_mark_goes_in_and_out_of_prefixed_and_plain_patches() ! Error {
+    // Leaf litter (260 in 1.21.5) as dead bush (206), with a component of three bytes on it.
+    let down = try Ids.between(770, 769)
+    let up = try Ids.between(769, 770)
+    for prefixed in [false, true] {
+        var patch = Patch.new(prefixed)
+        patch.add(3, 3, Writer.on([1, 2, 3]))
+        patch.remove(4, 4)
+        patch.remove(5, -1)
+        var before = Writer.new()
+        patch.write(mut before)
+        assert((try patch.settle(down, 260, 206, true, (0, 6))) == 206)
+        assert(patch.has_name and patch.kept == 3 and patch.gone_kept == 1)
+        assert((try patch.settle(up, 206, 207, false, (0, 6))) == 260)
+        var after = Writer.new()
+        patch.write(mut after)
+        assert(to_hex(after.into_bytes()) == to_hex(before.into_bytes()))
+    }
+}
+
+@test
+fn a_stack_that_loses_its_item_name_gets_none() ! Error {
+    var patch = Patch.new(false)
+    patch.remove(ITEM_NAME, 6)
+    _ = try patch.settle(try Ids.between(770, 769), 260, 206, true, (0, 6))
+    assert(patch.kept == 1 and patch.names.is_empty())
+}
+
+@test
+fn a_mark_that_names_another_item_is_dropped() ! Error {
+    // {"Refract|770": 2}: stone, which 1.21.4 has.
+    var patch = Patch.new(false)
+    patch.add(CUSTOM_DATA, 0, Writer.on(from_hex("0a03000b526566726163747c3737300000000200")))
+    assert((try patch.settle(try Ids.between(769, 770), 206, 207, false, (0, 6))) == 207)
+    assert(patch.kept == 0 and patch.body.len() == 0usize)
+}

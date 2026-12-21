@@ -246,7 +246,7 @@ fn options_of(items: Items, kind: Options, r: mut Reader, w: mut Writer) ! Error
         Options.Colour => try r.copy_to(mut w, 4usize),
         Options.Float => try r.copy_to(mut w, 4usize),
         Options.Item => {
-            if not (try items.stack(mut r, mut w)) {
+            if not (try items.stack(mut r, mut w, false)) {
                 fail "an item particle of an empty stack has no form in protocol {items.ids.to}"
             }
         },

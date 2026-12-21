@@ -20,8 +20,3 @@ Stage `text`, read against each version's own `language.json`. The client shows 
 
 Only an advancement of type task and a death by a zombie were tried. Other new keys are likely
 missing in the same way.
-
-## For items: the name of a substitute
-
-A substitute shows its own name: leaf litter is "Dead Bush" on 47 to 769 and a calcite slab "Diorite
-Slab" on 770 to 777 (stage `substitute`). The suite expects the real item's name as a custom name.

@@ -1,0 +1,372 @@
+/// Items the older side of a step doesn't have, shown as another item under their own name.
+///
+/// A step maps such an item to a stand-in by the fallback rules (docs/dev/MAPPINGS.md,
+/// "Fallbacks"): leaf litter is a dead bush before 1.21.5. `mappings.names` lists them with their
+/// English names. An item that only changed its name or ID isn't listed and passes unmarked.
+///
+/// The stand-in gets two things on its way down:
+///
+/// - **Its name**, where the stack has none of its own, in the form that shows like an item's
+///   usual name and not in italics like a player's: `item_name` from 1.20.5, a `display.Name` with
+///   `"italic": false` from 1.13, and one that starts with `§r` before.
+/// - **A mark**, the integer `Refract|<hi>` in the stack's NBT (in `custom_data` from 1.20.5),
+///   where `hi` is the step's newer protocol. It holds the item's ID there and whether the name was
+///   added.
+///
+/// Going up the same step reads the mark, restores the item, and takes off the mark and the name
+/// it added. The server never sees either: not in a creative slot, which it keeps as sent, nor in
+/// a click. The mark also keeps the client from stacking leaf litter with real dead bushes.
+///
+/// Several steps may mark one stack: 1.21.5's leaf litter lands on 1.8 marked once, and an item of
+/// 26.4 may be replaced twice. Each step reads its own mark, and only the first adds a name.
+module types.substitute
+
+import mappings.lookup.{Registry}
+import mappings.names.{EGGS, IDS, NAMES, SHOWN, STEPS}
+import nbt.tag.{Form, copy, read, write}
+import std.json.{Json}
+import std.nbt.{Tag}
+import step.{Ctx}
+import types.ids.{Ids}
+import wire.{Reader, Writer, from_hex, to_hex}
+
+/// What an item is shown as on the older side.
+pub struct StandIn {
+    pub shown: i32
+    /// The item's English name, empty where the stand-in is called the same.
+    pub name: str
+}
+
+/// The stand-in for item `id` of protocol `hi`, or none if the step below `hi` has the item, under
+/// whatever name or ID. Before 1.13 an ID is `id * 16 + damage`: use `numeric_stand_in`.
+pub fn stand_in(hi: i32, id: i32) -> StandIn? {
+    for (step, from, end) in STEPS {
+        if step != hi {
+            continue
+        }
+        var low = usize(from)
+        var high = usize(end)
+        while low < high {
+            let mid = (low + high) / 2usize
+            if IDS[mid] < id {
+                low = mid + 1usize
+            } else {
+                high = mid
+            }
+        }
+        if low < usize(end) and IDS[low] == id {
+            return some(StandIn { shown: SHOWN[low], name: NAMES[low] })
+        }
+        return none
+    }
+    return none
+}
+
+/// The stand-in for an item of protocol `hi` before 1.13. One is listed for each damage value with
+/// a name of its own, like the colours of concrete, or a single one if the damage is no variant, as
+/// for a shield.
+pub fn numeric_stand_in(hi: i32, id: i32, damage: i32) -> StandIn? {
+    if let exact = stand_in(hi, id * 16 + (damage & 15)) {
+        return some(exact)
+    }
+    return if stand_in(hi, id * 16 + 1) == none { stand_in(hi, id * 16) } else { none }
+}
+
+/// Its name, or "" if the item has no stand-in or one that is called the same.
+pub fn numeric_name(hi: i32, id: i32, damage: i32) -> str {
+    let known = numeric_stand_in(hi, id, damage) else return ""
+    return known.name
+}
+
+/// The name of the spawn egg at `index` among 1.13's, which are in the order of their IDs.
+pub fn egg_name(index: usize) -> str {
+    return if index < EGGS.len() { EGGS[index] } else { "" }
+}
+
+/// The key of the mark the step below `hi` sets.
+pub fn mark_key(hi: i32) -> String {
+    return "Refract|{hi}"
+}
+
+/// `name` as 1.13 to 1.20.4 keep a display name, without the italics of a renamed item.
+pub fn json_name(name: String) -> String {
+    return "\{\"text\":{Json.Str(name.copy())},\"italic\":false\}"
+}
+
+/// `name` as 1.8 to 1.12 keep a display name: `§r` ends the italics the client starts it with.
+pub fn legacy_name(name: str) -> String {
+    return "§r{name}"
+}
+
+/// A stack's NBT as fields, none if it has none.
+pub fn fields_of(tag: own Tag?) -> LinkedMap<String, Tag> ! Error {
+    return match tag {
+        some(Tag.Compound(fields)) => fields,
+        none => LinkedMap<String, Tag>(),
+        _ => fail "an item's tag must be a compound",
+    }
+}
+
+/// The fields as a stack's NBT: none if there are none.
+pub fn tag_of(fields: own LinkedMap<String, Tag>) -> Tag? {
+    if fields.is_empty() {
+        return none
+    }
+    return some(Tag.Compound(fields))
+}
+
+/// Puts `name`, already in the version's form, on a stack that has none. False if it has one, or
+/// `name` is empty.
+pub fn add_name(fields: mut LinkedMap<String, Tag>, name: String) -> bool {
+    if name.is_empty() {
+        return false
+    }
+    var display = LinkedMap<String, Tag>()
+    match fields.remove(String("display")) {
+        some(Tag.Compound(kept)) => display = kept,
+        some(other) => {
+            fields.insert(String("display"), other)
+            return false
+        },
+        none => {},
+    }
+    let free = not display.contains(String("Name"))
+    if free {
+        display.insert(String("Name"), Tag.String(name.copy()))
+    }
+    fields.insert(String("display"), Tag.Compound(display))
+    return free
+}
+
+/// Takes the name off again.
+pub fn remove_name(fields: mut LinkedMap<String, Tag>) {
+    let display = fields.remove(String("display")) else return
+    var kept = display
+    _ = kept.remove(String("Name"))
+    if kept.len() > 0usize {
+        fields.insert(String("display"), kept)
+    }
+}
+
+/// Marks a stack as standing in for `real`, and names it as `add_name` does.
+pub fn mark(fields: mut LinkedMap<String, Tag>, hi: i32, real: i32, name: String) {
+    let named = add_name(mut fields, name)
+    put_mark(mut fields, hi, real, named)
+}
+
+/// Marks a stack as standing in for `real`, which was given a name if `named`.
+pub fn put_mark(fields: mut LinkedMap<String, Tag>, hi: i32, real: i32, named: bool) {
+    fields.insert(mark_key(hi), Tag.Int(real * 2 + (if named { 1 } else { 0 })))
+}
+
+/// Takes the step's mark off, and returns the item it held and whether the step added a name.
+pub fn take_mark(fields: mut LinkedMap<String, Tag>, hi: i32) -> (i32, bool)? {
+    let held = fields.remove(mark_key(hi)) else return none
+    let Tag.Int(value) = held else return none
+    return some((value >> 1, value & 1 != 0))
+}
+
+/// Takes the step's mark off, with the name if it added one, and returns the item it held.
+pub fn unmark(fields: mut LinkedMap<String, Tag>, hi: i32) -> i32? {
+    let (real, named) = take_mark(mut fields, hi) else return none
+    if named {
+        remove_name(mut fields)
+    }
+    return some(real)
+}
+
+/// The item a mark held, if the step does show it as `shown`. A client in creative mode may send
+/// any mark.
+pub fn checked(hi: i32, real: i32?, shown: i32) -> i32? {
+    let id = real else return none
+    let known = stand_in(hi, id) else return none
+    return if known.shown == shown { some(id) } else { none }
+}
+
+/// How the two sides of a step write a stack of 1.13 to 1.20.4.
+pub struct Shape {
+    pub from: Form = Form.Named
+    pub to: Form = Form.Named
+    /// The item ID is a signed short, as before 1.13.2.
+    pub short: bool = false
+    /// The step's newer protocol in `mappings.names` (`listed_under`). 0: it replaces nothing.
+    pub hi: i32
+    /// Whether a stand-in gets its name. Not in entity metadata: an item frame shows the name of an
+    /// item that has one.
+    pub named: bool = true
+}
+
+fn put_item(w: mut Writer, id: i32, short: bool) {
+    if short {
+        w.i16(i16.wrap(id))
+    } else {
+        w.varint(id)
+    }
+}
+
+/// Copies a stack of 1.13 to 1.20.4 whose item ID, `item`, was read: the item mapped, the count
+/// and the NBT. A stand-in gets its name and mark going down, and gives them back going up.
+pub fn copy_stack(ids: Ids, item: i32, shape: Shape, r: mut Reader, w: mut Writer) ! Error {
+    let mapped = try ids.item(item)
+    let count = try r.i8()
+    if ids.down() {
+        if let known = stand_in(shape.hi, item) {
+            var fields = try fields_of(try read(mut r, shape.from))
+            mark(mut fields, shape.hi, item, if shape.named and known.name != "" { json_name(known.name) } else { String() })
+            put_item(mut w, mapped, shape.short)
+            w.i8(count)
+            write(mut w, shape.to, tag_of(fields))
+            return
+        }
+    } else if shape.hi != 0 {
+        let start = r.mark()
+        if let Tag.Compound(kept) = (try read(mut r, shape.from)) ?? Tag.End {
+            var fields = kept
+            if fields.contains(mark_key(shape.hi)) {
+                let real = checked(shape.hi, unmark(mut fields, shape.hi), item)
+                put_item(mut w, real ?? mapped, shape.short)
+                w.i8(count)
+                write(mut w, shape.to, tag_of(fields))
+                return
+            }
+        }
+        r.seek(start)
+    }
+    put_item(mut w, mapped, shape.short)
+    w.i8(count)
+    try copy(mut r, mut w, shape.from, shape.to)
+}
+
+// The item ID of the stack that comes next in protocol `from`, or none for an empty one.
+fn peek(r: mut Reader, from: i32) -> i32? ! Error {
+    if from >= 766 {
+        return if (try r.varint()) > 0 { some(try r.varint()) } else { none }
+    }
+    if from >= 404 {
+        return if try r.present() { some(try r.varint()) } else { none }
+    }
+    let id = i32(try r.i16())
+    return if id == -1 { none } else { some(id) }
+}
+
+/// The protocol `mappings.names` lists the stand-ins of the step below `hi` under, or 0 if it has
+/// none. That is `hi`, but for 1.13.1's: the project's 401 data has 1.13's registries, so the data
+/// has them at 404, one step too high (`steps.s401_404.store`).
+pub fn listed_under(hi: i32) -> i32 {
+    return match hi {
+        404 => 0,
+        401 => 404,
+        _ => hi,
+    }
+}
+
+/// Tells debug mode if the stack that comes next in `ctx.r` gets a stand-in. Reads nothing: call it
+/// before a stack of 1.13 or later is copied down.
+pub fn note<S>(ctx: mut Ctx<S>) {
+    let start = ctx.r.mark()
+    let next = match peek(mut ctx.r, ctx.from) {
+        ok(item) => item,
+        err(_) => none,
+    }
+    ctx.r.seek(start)
+    if let item = next {
+        if let known = stand_in(listed_under(ctx.from), item) {
+            ctx.substituted(Registry.Item, item, known.shown)
+        }
+    }
+}
+
+@test
+fn a_stand_in_is_told_from_a_rename() {
+    // 1.21.5's leaf litter (260) is 1.21.4's dead bush (206); its own dead bush (207) has only
+    // another ID.
+    let litter = stand_in(770, 260)!
+    assert(litter.name == "Leaf Litter" and litter.shown == 206)
+    assert(stand_in(770, 207) == none and stand_in(770, 1) == none and stand_in(480, 1) == none and stand_in(770, -5) == none)
+    assert(numeric_name(107, 208, 0) == "Dirt Path")
+    // One entry for the shield whatever its damage, one per colour for concrete and beds.
+    assert(numeric_name(107, 442, 77) == "Shield")
+    assert(numeric_name(335, 251, 15) == "Black Concrete" and numeric_name(335, 355, 4) == "Yellow Bed")
+    // Red is what a bed is before 1.12.
+    assert(numeric_name(335, 355, 14) == "")
+    assert(egg_name(23) == "Parrot Spawn Egg" and egg_name(51) == "")
+}
+
+// Leaf litter as 1.17 would send it if it were new there: 755's 151 is `light`, which 1.16 lacks.
+@test
+fn a_stack_gets_its_name_and_mark_and_gives_them_back() ! Error {
+    let down = try Ids.between(477, 404)
+    let up = try Ids.between(404, 477)
+    let item = IDS[usize(STEPS[7].1)]
+    assert(STEPS[7].0 == 477)
+    let known = stand_in(477, item)!
+    let there = Shape { hi: 477 }
+    for tag in ["00", "0a000003000644616d6167650000000500", "0a00000a0007646973706c6179030005636f6c6f7200ff00000000"] {
+        var r = Reader.new(from_hex("05{tag}"))
+        var w = Writer.new()
+        try copy_stack(down, item, there, mut r, mut w)
+        let bytes = w.into_bytes()
+        var shown = Reader.new(bytes.copy())
+        assert((try shown.varint()) == known.shown and (try shown.i8()) == 5)
+        let marked = (try read(mut shown, Form.Named)) ?? Tag.End
+        let name = (marked.get(String("display")) ?? Tag.End).get(String("Name"))
+        assert(name == some(Tag.String(json_name(known.name))), "{tag}")
+        assert(marked.get(mark_key(477)) == some(Tag.Int(item * 2 + 1)))
+        var back = Reader.new(bytes)
+        var out = Writer.new()
+        let id = try back.varint()
+        try copy_stack(up, id, there, mut back, mut out)
+        var plain = Writer.new()
+        plain.varint(item)
+        assert(to_hex(out.into_bytes()) == "{to_hex(plain.into_bytes())}05{tag}")
+    }
+}
+
+@test
+fn a_name_the_stack_has_stays_and_an_item_frame_gets_none() ! Error {
+    let down = try Ids.between(477, 404)
+    let up = try Ids.between(404, 477)
+    let item = IDS[usize(STEPS[7].1)]
+    // display: {Name: "\"a\""}
+    let own_name = "0a00000a0007646973706c61790800044e616d6500032261220000"
+    for (tag, named) in [(own_name, true), ("00", false)] {
+        let shape = Shape { hi: 477, named: named }
+        var r = Reader.new(from_hex("01{tag}"))
+        var w = Writer.new()
+        try copy_stack(down, item, shape, mut r, mut w)
+        let bytes = w.into_bytes()
+        var shown = Reader.new(bytes.copy())
+        _ = try shown.varint()
+        _ = try shown.i8()
+        var fields = try fields_of(try read(mut shown, Form.Named))
+        assert(fields.remove(mark_key(477)) == some(Tag.Int(item * 2)))
+        var rest = Writer.new()
+        write(mut rest, Form.Named, tag_of(fields))
+        assert(to_hex(rest.into_bytes()) == tag)
+        var back = Reader.new(bytes)
+        var out = Writer.new()
+        let id = try back.varint()
+        try copy_stack(up, id, shape, mut back, mut out)
+        let sent = out.into_bytes()
+        var check = Reader.new(sent)
+        assert((try check.varint()) == item)
+        assert(to_hex(check.rest()) == "01{tag}")
+    }
+}
+
+@test
+fn a_made_up_mark_changes_no_item() ! Error {
+    let up = try Ids.between(404, 477)
+    // A mark that names stone (1), which 1.13.2 has.
+    var fields = LinkedMap<String, Tag>()
+    mark(mut fields, 477, 1, String())
+    var tag = Writer.new()
+    tag.i8(1)
+    write(mut tag, Form.Named, tag_of(fields))
+    var r = Reader.new(tag.into_bytes())
+    var w = Writer.new()
+    try copy_stack(up, 9, Shape { hi: 477 }, mut r, mut w)
+    var out = Reader.new(w.into_bytes())
+    assert((try out.varint()) == (try up.item(9)))
+    assert(to_hex(out.rest()) == "0100")
+}

@@ -241,7 +241,7 @@ pub fn value(items: Items, id: i32, r: mut Reader, w: mut Writer) ! Error {
                 }
             }
         },
-        7 => try items.slot(mut r, mut w),
+        7 => try items.slot(mut r, mut w, false),
         // rotations, vector
         9 | 39 => try r.copy_to(mut w, 12usize),
         10 => try r.copy_to(mut w, 8usize),

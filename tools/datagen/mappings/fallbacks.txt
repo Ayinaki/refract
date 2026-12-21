@@ -273,6 +273,7 @@ fallback item bundle -> leather
 fallback item *_bundle -> bundle | leather
 fallback item *_harness -> saddle
 fallback item happy_ghast_spawn_egg -> ghast_spawn_egg
+fallback item frostbite_spawn_egg -> zombie_spawn_egg -- a frostbite is shown as a zombie
 fallback item *_spawn_egg -> pig_spawn_egg | spawn_egg
 fallback item *_boat -> oak_boat | boat
 fallback item *_chest_boat -> oak_chest_boat | oak_boat | boat
@@ -282,6 +283,9 @@ fallback item music_disc_* -> music_disc_13
 fallback item *_pottery_sherd | *_smithing_template | *_banner_pattern -> brick | paper
 fallback item *_armor_trim_smithing_template -> paper
 fallback item *_horse_armor -> iron_horse_armor | saddle
+fallback item blue_dye -> lapis_lazuli -- the dyes before 1.14
+fallback item brown_dye -> cocoa_beans
+fallback item black_dye -> ink_sac
 fallback item *_dye -> white_dye | bone_meal
 fallback item honey_bottle -> potion
 fallback item honeycomb -> slime_ball
@@ -306,6 +310,7 @@ fallback item nautilus_shell | heart_of_the_sea -> prismarine_shard
 fallback item tropical_fish | pufferfish | salmon | cod -> cod | raw_fish | fish
 fallback item tropical_fish_bucket | pufferfish_bucket | salmon_bucket | cod_bucket | axolotl_bucket | tadpole_bucket -> water_bucket
 fallback item powder_snow_bucket -> snowball
+fallback item ice_ball -> snowball
 fallback item sweet_berries | glow_berries -> apple
 fallback item suspicious_stew -> mushroom_stew
 fallback item knowledge_book -> book
@@ -346,6 +351,13 @@ fallback block void_air | cave_air -> air
 # Items first where the block rule below would give an item that means something else.
 fallback item turtle_egg -> egg
 fallback item structure_void -> barrier
+fallback item mushroom_stem -> brown_mushroom_block
+fallback item smooth_quartz -> quartz_block -- without "smooth" it is the mineral
+fallback item spruce_wood -> spruce_log -- 1.12 has the bark block, but no item for it
+fallback item birch_wood -> birch_log
+fallback item jungle_wood -> jungle_log
+fallback item acacia_wood -> acacia_log
+fallback item dark_oak_wood -> dark_oak_log
 fallback item kelp | dried_kelp | seagrass | sea_pickle -> wheat_seeds
 fallback item beetroot -> carrot
 fallback item beetroot_seeds | torchflower_seeds | pitcher_pod -> wheat_seeds

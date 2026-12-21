@@ -1,16 +1,19 @@
 /// Stack-bearing packet bodies shared by both 1.13 patch boundaries.
 module steps.s401_404.items
 
-import nbt.tag.{Form, copy}
 import step.{Ctx, Handler}
 import steps.s401_404.store.{Store, hotbar_index, remember_hotbar, slots_only}
 import types.ids.{Ids}
+import types.substitute.{Shape, copy_stack, listed_under, note}
 import types.v1161.{MAX_COMPONENT, MAX_LIST}
 import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
 
 /// 1.13.2 introduced a presence flag and VarInt ID. Earlier versions use
 /// a signed short, with -1 alone denoting an empty slot.
-pub fn slot(ids: Ids, r: mut Reader, w: mut Writer, from: i32, to: i32) ! Error {
+///
+/// 1.13 has only a stand-in for the items 1.13.1 added. They are marked and named
+/// (`types.substitute`); not named in entity metadata, where `named` is false.
+pub fn slot(ids: Ids, r: mut Reader, w: mut Writer, from: i32, to: i32, named: bool = true) ! Error {
     let item = if from == 404 {
         if try r.present() { try r.varint() } else { -1 }
     } else {
@@ -20,15 +23,9 @@ pub fn slot(ids: Ids, r: mut Reader, w: mut Writer, from: i32, to: i32) ! Error 
         if to == 404 { w.present(false) } else { w.i16(-1) }
         return
     }
-    let mapped = try ids.item(item)
-    if to == 404 {
-        w.present(true)
-        w.varint(mapped)
-    } else {
-        w.i16(i16.wrap(mapped))
-    }
-    w.i8(try r.i8())
-    try copy(mut r, mut w, Form.Named, Form.Named)
+    if to == 404 { w.present(true) }
+    let shape = Shape { short: to != 404, hi: listed_under(from.max(to)), named: named }
+    try copy_stack(ids, item, shape, mut r, mut w)
 }
 
 /// `window_items` (vanilla `container_set_content`).
@@ -46,10 +43,12 @@ impl Handler<Store> for WindowItems {
         for i in 0..i32(n) {
             let at = hotbar_index(i32(window), i)
             if at < 0 or not ctx.store.hotbar_tracked {
+                note(mut ctx)
                 try slot(ctx.store.down, mut ctx.r, mut ctx.w, ctx.from, ctx.to)
                 continue
             }
             var one = Writer.new()
+            note(mut ctx)
             try slot(ctx.store.down, mut ctx.r, mut one, ctx.from, ctx.to)
             let bytes = one.into_bytes()
             ctx.w.raw(bytes)
@@ -69,10 +68,12 @@ impl Handler<Store> for SetSlot {
         ctx.w.i16(index)
         let at = hotbar_index(i32(window), i32(index))
         if at < 0 or not ctx.store.hotbar_tracked {
+            note(mut ctx)
             try slot(ctx.store.down, mut ctx.r, mut ctx.w, ctx.from, ctx.to)
             return
         }
         var one = Writer.new()
+        note(mut ctx)
         try slot(ctx.store.down, mut ctx.r, mut one, ctx.from, ctx.to)
         let bytes = one.into_bytes()
         ctx.w.raw(bytes)
@@ -97,6 +98,7 @@ impl Handler<Store> for Equipment {
     fn run(ctx: mut Ctx<Store>) ! Error {
         ctx.w.varint(try ctx.r.varint())
         ctx.w.varint(try ctx.r.varint())
+        note(mut ctx)
         try slot(ctx.store.down, mut ctx.r, mut ctx.w, ctx.from, ctx.to)
     }
 }
@@ -121,6 +123,7 @@ impl Handler<Store> for Advancements {
             if has_display {
                 ctx.w.string(try ctx.r.string(MAX_COMPONENT), MAX_COMPONENT)
                 ctx.w.string(try ctx.r.string(MAX_COMPONENT), MAX_COMPONENT)
+                note(mut ctx)
                 try slot(ctx.store.down, mut ctx.r, mut ctx.w, ctx.from, ctx.to)
                 ctx.w.varint(try ctx.r.varint())
                 let flags = try ctx.r.i32()
@@ -215,6 +218,7 @@ impl Handler<Store> for Payload {
 }
 
 fn down(ctx: mut Ctx<Store>) ! Error {
+    note(mut ctx)
     try slot(ctx.store.down, mut ctx.r, mut ctx.w, ctx.from, ctx.to)
 }
 

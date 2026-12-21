@@ -57,7 +57,7 @@ pub fn particle(items: Items, r: mut Reader, w: mut Writer) ! Error {
         // geyser, geyser_plume, dragon_breath, entity_effect, tinted_leaves, sculk_charge, flash
         7 | 10 | 15 | 28 | 47 | 49 | 53 => try r.copy_to(mut w, 4usize),
         // item
-        58 => try items.template(mut r, mut w),
+        58 => try items.template(mut r, mut w, false),
         // vibration: a block position, or an entity and its eye height; then the ticks
         59 => {
             let at = try r.varint()
@@ -119,7 +119,7 @@ pub fn value(items: Items, id: i32, r: mut Reader, w: mut Writer) ! Error {
                 try copy(mut r, mut w, Form.Nameless, Form.Nameless)
             }
         },
-        7 => try items.slot(mut r, mut w),
+        7 => try items.slot(mut r, mut w, false),
         // rotations, vector
         9 | 39 => try r.copy_to(mut w, 12usize),
         10 => try r.copy_to(mut w, 8usize),

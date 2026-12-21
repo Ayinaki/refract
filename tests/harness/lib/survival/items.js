@@ -32,7 +32,8 @@ export function isEmpty (raw) {
 }
 
 /**
- * A wire stack as the client reads it: `{ id, name, count, damage, customName, lore, badText }`.
+ * A wire stack as the client reads it: `{ id, name, count, damage, customName, itemName, lore, badText }`.
+ * `itemName` is the component 1.20.5 added: shown where there is no custom name, and not in italics.
  * `badText` lists names or lore in a format this version does not use, such as JSON shown as
  * plain text before 1.13.
  */
@@ -43,7 +44,7 @@ export function clientStack (protocol, raw) {
   let name = registry.items.get(id) ?? null
   const variants = registry.rows.get(id)?.maxDurability == null
   if (protocol < 393 && variants) name = (minecraftData.legacy.pc.items[`${id}:${raw.itemDamage ?? 0}`] ?? name)?.replace(/^minecraft:/, '')
-  const out = { id, name, count: raw.itemCount, damage: 0, customName: null, lore: [], badText: [] }
+  const out = { id, name, count: raw.itemCount, damage: 0, customName: null, itemName: null, lore: [], badText: [] }
   if (protocol < 393) {
     if (variants) out.variant = raw.itemDamage ?? 0
     else out.damage = raw.itemDamage ?? 0
@@ -56,6 +57,7 @@ export function clientStack (protocol, raw) {
     lore = patch.get('lore')
     out.damage = Number(patch.get('damage') ?? 0)
     if (title != null) out.customName = plainText(component(title))
+    if (patch.has('item_name')) out.itemName = plainText(component(patch.get('item_name')))
     if (lore != null) out.lore = (Array.isArray(lore) ? lore : lore.lines ?? []).map(l => plainText(component(l)))
     return out
   }
@@ -83,7 +85,7 @@ export function serverText (stack) {
   }
 }
 
-export const describe = s => s ? `${s.count} ${s.name}${s.variant ? `:${s.variant}` : ''}${s.customName ? ` "${s.customName}"` : ''}` : 'nothing'
+export const describe = s => s ? `${s.count} ${s.name}${s.variant ? `:${s.variant}` : ''}${s.customName ?? s.itemName ? ` "${s.customName ?? s.itemName}"` : ''}` : 'nothing'
 
 /**
  * How the client's stack differs from the server's, as a list of sentences; empty when it is the

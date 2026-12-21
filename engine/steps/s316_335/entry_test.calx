@@ -87,8 +87,16 @@ fn horse_flags_survive_later_chest_updates_and_entity_id_reuse() ! Error {
 @test
 fn item_and_world_variants_survive_or_substitute_at_the_correct_step() {
     var t = session(110, 335)
-    let slots = down(mut t, "window_items", from_hex(String("00000300fb01000e0001c401000000011601012c00")), "window_items")
-    assert(to_hex(slots) == "000003002301000e00017301000000011601012c00")
+    var out = Output.new()
+    for (stack, shown) in [("00fb01000e00", "002301000e"), ("01c401000000", "0173010000"), ("011601012c00", "011601012c00"), ("00d640000000", "002340000e")] {
+        let slot = to_hex(down(mut t, "set_slot", from_hex("000024{stack}"), "set_slot"))
+        assert(slot.starts_with("000024{shown}"), "{stack} became {slot}")
+        // The client may send it back in creative mode. The server must see its own item.
+        _ = t.serverbound(id(110, Bound.Serverbound, "set_creative_slot"), from_hex(slot[2..].copy()), mut out)
+        for problem in out.problems { panic(problem.message) }
+        let back = to_hex(out.body(out.to_server[0]))
+        assert(back == "0024{stack}", "{slot} went back as {back}")
+    }
     // Red concrete and magma become red wool and netherrack respectively.
     let changes = down(mut t, "multi_block_change", from_hex(String("0000000000000000020102be1f0304d01a")), "multi_block_change")
     assert(to_hex(changes) == "0000000000000000020102be040304f00a")

@@ -12,6 +12,7 @@ import steps.s765_766.particles.{ENTITY_EFFECT_765, EXPLOSION_765, Particle, rea
 import steps.s765_766.store.{AREA_EFFECT_CLOUD_766, BOGGED_766, FALLING_BLOCK_766, HORSE_766, LLAMA_766, OMINOUS_ITEM_SPAWNER_766, Store, TRADER_LLAMA_766, named, plain}
 import steps.s765_766.names.{DYES, RECIPE_SERIALIZERS}
 import types.chunk.{sections}
+import types.substitute.{note}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
@@ -499,7 +500,7 @@ fn metadata_value(s: Store, id: i32, r: mut Reader, w: mut Writer) -> i32? ! Err
                 try copy(mut r, mut w, Form.Nameless, Form.Nameless)
             }
         },
-        S_ITEM => try slot_down(s, mut r, mut w),
+        S_ITEM => try slot_down(s, mut r, mut w, false),
         S_ROTATIONS | S_VECTOR3 => try r.copy_to(mut w, 12usize),
         S_QUATERNION => try r.copy_to(mut w, 16usize),
         S_BLOCK_POS => try r.copy_to(mut w, 8usize),
@@ -723,8 +724,10 @@ impl Handler<Store> for ContainerContent {
         let n = try ctx.r.count(MAX_LIST)
         ctx.w.varint(i32.wrap(n))
         for _ in 0usize..n {
+            note(mut ctx)
             try slot_down(ctx.store, mut ctx.r, mut ctx.w)
         }
+        note(mut ctx)
         try slot_down(ctx.store, mut ctx.r, mut ctx.w)
     }
 }
@@ -737,6 +740,7 @@ impl Handler<Store> for ContainerSetSlot {
         try ctx.r.copy_to(mut ctx.w, 1usize)
         ctx.w.varint(try ctx.r.varint())
         try ctx.r.copy_to(mut ctx.w, 2usize)
+        note(mut ctx)
         try slot_down(ctx.store, mut ctx.r, mut ctx.w)
     }
 }
@@ -754,6 +758,7 @@ impl Handler<Store> for SetEquipment {
         var stacks = List<Stack?>()
         loop {
             let slot = try ctx.r.u8()
+            note(mut ctx)
             let stack = try read_stack(ctx.store, mut ctx.r, 0)
             let which = slot & 0x7F
             if which != SLOT_BODY {
@@ -812,6 +817,7 @@ impl Handler<Store> for MerchantOffers {
         ctx.w.varint(i32.wrap(n))
         for _ in 0usize..n {
             write_slot(mut ctx.w, some(try read_cost(ctx.store, mut ctx.r)))
+            note(mut ctx)
             try slot_down(ctx.store, mut ctx.r, mut ctx.w)
             if try ctx.r.present() {
                 write_slot(mut ctx.w, some(try read_cost(ctx.store, mut ctx.r)))
@@ -845,6 +851,7 @@ impl Handler<Store> for Advancements {
             if display {
                 try copy(mut ctx.r, mut ctx.w, Form.Nameless, Form.Nameless)
                 try copy(mut ctx.r, mut ctx.w, Form.Nameless, Form.Nameless)
+                note(mut ctx)
                 try slot_down(ctx.store, mut ctx.r, mut ctx.w)
                 ctx.w.varint(try ctx.r.varint())
                 let flags = try ctx.r.i32()

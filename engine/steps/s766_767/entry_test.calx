@@ -309,10 +309,10 @@ fn an_enchanting_table_shows_1_20_6_enchantments() {
 @test
 fn items_sounds_and_recipes_are_mapped() {
     var t = translator(State.Play)
-    // Window 0, state 1, one music_disc_creator (1172, music_disc_13's 1168 in 1.20.6) and an
-    // empty carried stack.
+    // Window 0, state 1, one music_disc_creator (1172, music_disc_13's 1168 in 1.20.6), marked with
+    // its own ID (`types.substitute`), and an empty carried stack.
     let items = down(mut t, State.Play, "window_items", String("000101019409000000"))
-    assert(items == ["{cb("window_items")}:000101019009000000"], "{items}")
+    assert(items == ["{cb("window_items")}:0001010190090100000a03000b526566726163747c373637000009280000"], "{items}")
     // music_disc.creator (886) by ID is music_disc.13 (872).
     let rest = "000000000000000000000000003f8000003f8000000000000000000000"
     let sound = down(mut t, State.Play, "sound_effect", "f706{rest}")
@@ -330,7 +330,7 @@ fn items_sounds_and_recipes_are_mapped() {
     w.f32(0.5)
     w.varint(200)
     let recipes = down(mut t, State.Play, "declare_recipes", to_hex(w.into_bytes()))
-    assert(recipes.len() == 1usize and recipes[0].contains("0001019009000001010000"), "{recipes}")
+    assert(recipes.len() == 1usize and recipes[0].contains("00010190090100000a03000b526566726163747c37363700000928000101"), "{recipes}")
 }
 
 @test

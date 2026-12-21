@@ -8,6 +8,7 @@ import nbt.tag.{Form, skip}
 import step.{Ctx, Handler}
 import steps.s764_765.store.{CRAFTER_3X3, Store, old_menu}
 import types.json_text.{copy_as_json, copy_optional_as_json}
+import types.substitute.{note}
 import types.v120
 import wire.{MAX_STRING, Reader, Writer}
 
@@ -356,6 +357,7 @@ impl Handler<Store> for Advancements {
             if display {
                 try copy_as_json(mut ctx.r, mut ctx.w)
                 try copy_as_json(mut ctx.r, mut ctx.w)
+                note(mut ctx)
                 try v120.slot(ctx.store.down, mut ctx.r, mut ctx.w)
                 ctx.w.varint(try ctx.r.varint())
                 let flags = try ctx.r.i32()

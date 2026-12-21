@@ -1,12 +1,14 @@
 /// Short-ID slots on both sides. 1.9 moved potion and egg variants into NBT.
+/// `types.substitute` describes the name and the mark a substitute gets.
 module steps.s047_107.items
 
 import nbt.tag.{Form, read, skip, write}
 import std.nbt.{Tag}
-import steps.s047_107.store.{Replacement, Store, create}
+import steps.s047_107.store.{Store, create}
+import steps.s340_393.items.{egg_label}
+import types.substitute.{fields_of, legacy_name, mark, numeric_name, tag_of, take_mark, remove_name}
 import wire.{Reader, Writer, from_hex, to_hex}
 
-const MARKER: str = "Refract|107"
 const POTIONS: [str; 16] = ["water", "regeneration", "swiftness", "fire_resistance", "poison", "healing", "night_vision", "", "weakness", "strength", "slowness", "leaping", "harming", "water_breathing", "invisibility", ""]
 const HOSTILE: [str; 20] = ["Creeper", "Skeleton", "Spider", "Giant", "Zombie", "Slime", "Ghast", "PigZombie", "Enderman", "CaveSpider", "Silverfish", "Blaze", "LavaSlime", "EnderDragon", "WitherBoss", "Bat", "Witch", "Endermite", "Guardian", "Shulker"]
 const PASSIVE: [str; 12] = ["Pig", "Sheep", "Cow", "Chicken", "Squid", "Wolf", "MushroomCow", "SnowMan", "Ozelot", "VillagerGolem", "EntityHorse", "Rabbit"]
@@ -70,6 +72,8 @@ fn potion_damage(name: String, splash: bool) -> i16 {
 /// A numeric item without a tag, also used by icon crack particles.
 pub fn display(store: Store, id: i32, damage: i32) -> (i32, i32) {
     if id == 255 { return (137, 0) }
+    // The dragon head became a fifth kind of skull. 1.8 has the other four.
+    if id == 397 and damage == 5 { return (397, 1) }
     if (id >= 198 and id <= 212) or id == 426 or (id >= 432 and id <= 448) {
         let mapped = store.items.get(id * 16) ?? 0
         if mapped == 0 { return (1, 0) }
@@ -78,134 +82,71 @@ pub fn display(store: Store, id: i32, damage: i32) -> (i32, i32) {
     return (id, damage)
 }
 
-// A 1.8 click echoes the pre-click stack. A fallback such as leather must not
-// turn an unrelated piece of real leather into a shield. Keep a bounded cache
-// and reuse tokens so two equal stacks still merge on the client.
-fn remember(store: mut Store, id: i16, damage: i16, original: own List<u8>) -> i32 {
-    for entry in store.replacements {
-        if entry.original == original {
-            return entry.token
+// What 1.8 shows for a stack of 1.9 with these fields in its tag.
+fn shown_as(store: Store, id: i32, damage: i32, fields: LinkedMap<String, Tag>) -> (i32, i32) {
+    if id == 373 or id == 438 or id == 441 {
+        var potion = String("minecraft:water")
+        if let Tag.String(name) = fields.find(String("Potion")) { potion = name.copy() }
+        return (373, i32(potion_damage(if potion.contains(":") { potion } else { "minecraft:{potion}" }, id != 373)))
+    }
+    if id == 383 {
+        if let entity = fields.find(String("EntityTag")) {
+            if let name = (entity.get(String("id")) ?? Tag.End).as_str() { return (383, i32(egg_id(name))) }
         }
+        return (383, damage)
     }
-    let token = store.next
-    store.next += 1
-    let entry = Replacement { token: token, shown: id, damage: damage, original: original }
-    if store.replacements.len() < 128usize {
-        store.replacements.push(entry)
-    } else {
-        store.replacements[usize.wrap(token & 127)] = entry
-    }
-    return token
+    return display(store, id, damage)
 }
 
-fn tag_of(fields: own LinkedMap<String, Tag>) -> Tag? {
-    if fields.is_empty() { return none }
-    return some(Tag.Compound(fields))
-}
-
-fn fields_of(data: own Tag?) -> LinkedMap<String, Tag> ! Error {
-    return match data {
-        some(Tag.Compound(fields)) => fields,
-        none => LinkedMap<String, Tag>(),
-        _ => fail "item tag must be a compound",
+// The name of an item 1.8 lacks, or "".
+fn label(id: i32, damage: i32, fields: LinkedMap<String, Tag>) -> str {
+    if id == 383 {
+        if let entity = fields.find(String("EntityTag")) {
+            let mob = (entity.get(String("id")) ?? Tag.End).as_str() ?? String("")
+            if mob == "Shulker" or mob == "minecraft:Shulker" { return egg_label(String("shulker")) }
+        }
+        return ""
     }
+    return numeric_name(107, id, damage)
 }
 
-// Give an unfamiliar substitute its real name. Leave all server-provided
-// display fields intact, including an existing custom name or lore.
-fn label(id: i16) -> str {
-    return match id {
-        198 => "End Rod",
-        199 => "Chorus Plant",
-        200 => "Chorus Flower",
-        201 => "Purpur Block",
-        202 => "Purpur Pillar",
-        203 => "Purpur Stairs",
-        204 | 205 => "Purpur Slab",
-        206 => "End Stone Bricks",
-        207 => "Beetroots",
-        208 => "Grass Path",
-        209 => "End Gateway",
-        210 => "Repeating Command Block",
-        211 => "Chain Command Block",
-        212 => "Frosted Ice",
-        255 => "Structure Block",
-        426 => "End Crystal",
-        432 => "Chorus Fruit",
-        433 => "Popped Chorus Fruit",
-        434 => "Beetroot",
-        435 => "Beetroot Seeds",
-        436 => "Beetroot Soup",
-        437 => "Dragon's Breath",
-        439 => "Spectral Arrow",
-        440 => "Tipped Arrow",
-        441 => "Lingering Potion",
-        442 => "Shield",
-        443 => "Elytra",
-        444 => "Spruce Boat",
-        445 => "Birch Boat",
-        446 => "Jungle Boat",
-        447 => "Acacia Boat",
-        448 => "Dark Oak Boat",
-        _ => "",
-    }
-}
-
-/// Converts a slot from the server. Keep ordinary durability and map numbers intact.
-pub fn down(store: mut Store, r: mut Reader, w: mut Writer) ! Error {
-    let id = try r.i16()
+/// Converts a slot from the server. Keep ordinary durability and map numbers intact. A stack that
+/// changes keeps its tag and is marked with its ID and damage, and one 1.8 has no item for gets
+/// its name unless `named` is false (an item frame shows the name). Returns the item read and the
+/// one written, as `id * 16 + variant`, if 1.8 lacks it.
+pub fn down(store: Store, r: mut Reader, w: mut Writer, named: bool = true) -> (i32, i32)? ! Error {
+    let id = i32(try r.i16())
     if id == -1 {
         w.i16(-1)
-        return
+        return none
     }
     let count = try r.u8()
-    let damage = try r.i16()
+    let damage = i32(try r.i16())
     let start = r.mark()
-    var (shown, variant) = display(store, i32(id), i32(damage))
-    if shown == i32(id) and id != 373 and id != 383 {
-        w.i16(id)
+    if id != 373 and id != 383 and display(store, id, damage) == (id, damage) {
+        w.i16(i16.wrap(id))
         w.u8(count)
-        w.i16(damage)
+        w.i16(i16.wrap(damage))
         try skip(mut r, Form.Named)
         r.copy_since(start, mut w)
-        return
+        return none
     }
-    let data = try read(mut r, Form.Named)
-    var name_override = label(id)
-    if id == 373 or id == 438 or id == 441 {
-        shown = 373
-        let potion = ((data.copy() ?? Tag.End).get(String("Potion")) ?? Tag.End).as_str() ?? String("minecraft:water")
-        let key = if potion.contains(":") { potion } else { "minecraft:{potion}" }
-        variant = i32(potion_damage(key, id != 373))
-    } else if id == 383 {
-        let egg = (data.copy() ?? Tag.End).get(String("EntityTag")) ?? Tag.End
-        if let name = (egg.get(String("id")) ?? Tag.End).as_str() {
-            variant = i32(egg_id(name))
-            if name == "Shulker" or name == "minecraft:Shulker" { name_override = "Spawn Shulker" }
-        }
-    }
+    var fields = try fields_of(try read(mut r, Form.Named))
+    let (shown, variant) = shown_as(store, id, damage, fields)
     w.i16(i16.wrap(shown))
     w.u8(count)
     w.i16(i16.wrap(variant))
-    if shown == i32(id) and variant == i32(damage) {
+    // A potion without contents looks like water, and must not come back as that.
+    if shown == id and variant == damage and (id != 373 or fields.contains(String("Potion"))) {
         r.copy_since(start, mut w)
-        return
+        return none
     }
-    var fields = try fields_of(data)
-    if r.mark() - start <= 8192usize {
-        var original = Writer.new()
-        original.i16(id)
-        original.i16(damage)
-        r.copy_since(start, mut original)
-        let token = remember(mut store, i16.wrap(shown), i16.wrap(variant), original.into_bytes())
-        fields.insert(String(MARKER), Tag.Int(token))
-        if name_override != "" and not fields.contains(String("display")) {
-            var custom = LinkedMap<String, Tag>()
-            custom.insert("Name", Tag.String(String(name_override)))
-            fields.insert("display", Tag.Compound(custom))
-        }
-    }
+    let name = label(id, damage, fields)
+    mark(mut fields, 107, (id << 16) | (damage & 65535), if named and name != "" { legacy_name(name) } else { String() })
     write(mut w, Form.Named, tag_of(fields))
+    if name == "" { return none }
+    let kind = if id == 442 or id == 443 { 0 } else { damage & 15 }
+    return some((id * 16 + kind, shown * 16 + (if id == 443 { 0 } else { variant & 15 })))
 }
 
 /// Reverse a server-provided stack or construct the 1.9 variant for a creative item.
@@ -219,20 +160,18 @@ pub fn up(store: Store, r: mut Reader, w: mut Writer) ! Error {
     let damage = try r.i16()
     let start = r.mark()
     var fields = try fields_of(try read(mut r, Form.Named))
-    let marker = if let Tag.Int(token) = fields.find(String(MARKER)) { some(token) } else { none }
-    if let token = marker {
-        let at = usize.wrap(token & 127)
-        if at < store.replacements.len() {
-            let entry = store.replacements[at].copy()
-            if entry.token == token and entry.shown == id and entry.damage == damage {
-                w.raw_range(entry.original, 0usize, 2usize)
-                w.u8(count)
-                w.raw_range(entry.original, 2usize, entry.original.len())
-                return
-            }
+    let held = take_mark(mut fields, 107)
+    if let (real, named) = held {
+        let (real_id, real_damage) = (real >> 16, i32(i16.wrap(real)))
+        if real_id > 0 and shown_as(store, real_id, real_damage, fields) == (i32(id), i32(damage)) {
+            if named { remove_name(mut fields) }
+            w.i16(i16.wrap(real_id))
+            w.u8(count)
+            w.i16(i16.wrap(real_damage))
+            write(mut w, Form.Named, tag_of(fields))
+            return
         }
     }
-    if marker != none { _ = fields.remove(String(MARKER)) }
     if id == 373 {
         fields.insert(String("Potion"), Tag.String(potion_name(i32(damage))))
         w.i16(if (damage & 16384) != 0 { 438 } else { 373 })
@@ -250,7 +189,7 @@ pub fn up(store: Store, r: mut Reader, w: mut Writer) ! Error {
         w.i16(id)
         w.u8(count)
         w.i16(damage)
-        if marker == none {
+        if held == none {
             r.copy_since(start, mut w)
             return
         }
@@ -259,12 +198,12 @@ pub fn up(store: Store, r: mut Reader, w: mut Writer) ! Error {
 }
 
 @test
-fn fallback_tokens_preserve_durability_and_do_not_change_real_items() ! Error {
-    var store = create()
-    for original in ["ffff", "01160102ff00", "01bb01012c00", "01ba01000000", "01b901000000", "00c901000000"] {
+fn marks_preserve_durability_and_do_not_change_real_items() ! Error {
+    let store = create()
+    for original in ["ffff", "01160102ff00", "01bb01012c00", "01ba01000000", "01b901000000", "00c901000000", "018d01000500", "018d01000400"] {
         var r = Reader.new(from_hex(String(original)))
         var w = Writer.new()
-        try down(mut store, mut r, mut w)
+        _ = try down(store, mut r, mut w)
         var shown = Reader.new(w.into_bytes())
         var restored = Writer.new()
         try up(store, mut shown, mut restored)
@@ -278,16 +217,69 @@ fn fallback_tokens_preserve_durability_and_do_not_change_real_items() ! Error {
 
 @test
 fn splash_and_egg_variants_survive_both_directions() ! Error {
-    var store = create()
+    let store = create()
     for original in ["017501402200", "017f01003600"] {
         var r = Reader.new(from_hex(String(original)))
         var w = Writer.new()
         try up(store, mut r, mut w)
         var new_slot = Reader.new(w.into_bytes())
         var old = Writer.new()
-        try down(mut store, mut new_slot, mut old)
+        _ = try down(store, mut new_slot, mut old)
         assert(to_hex(old.into_bytes()[0..5]) == original[0..10])
     }
     assert(potion_damage(String("minecraft:long_swiftness"), false) == 8258)
     assert(egg_id(String("Shulker")) == 90)
+}
+
+// The display name and lore of a slot 1.8 was sent.
+fn title(bytes: List<u8>) -> String ! Error {
+    var r = Reader.new(bytes.copy())
+    try r.skip(5usize)
+    var fields = try fields_of(try read(mut r, Form.Named))
+    return ((fields.remove(String("display")) ?? Tag.End).get(String("Name")) ?? Tag.End).as_str() ?? String("")
+}
+
+@test
+fn an_item_1_8_lacks_says_what_it_is_unless_it_has_a_name() ! Error {
+    let store = create()
+    // tag: {display: {Name: "a"}}
+    let own_name = "0a00000a0007646973706c61790800044e616d650001610000"
+    let shulker = "0a00000a0009456e74697479546167080002696400075368756c6b65720000"
+    let cases = [
+        ("01ba010000", "", "§rShield"), ("01ba010000", own_name, "a"), ("00c6020000", "", "§rEnd Rod"),
+        ("018d010005", "", "§rDragon Head"), ("018d010004", "", ""), ("01b6010000", own_name, "a"),
+        ("01b9010000", "", "§rLingering Potion"), ("017f010000", shulker, "§rShulker Spawn Egg"),
+    ]
+    for (stack, tag, name) in cases {
+        let sent = "{stack}{if tag == "" { "00" } else { tag }}"
+        var r = Reader.new(from_hex(sent.copy()))
+        var w = Writer.new()
+        _ = try down(store, mut r, mut w)
+        let bytes = w.into_bytes()
+        assert((try title(bytes)) == name, "{sent} is called {try title(bytes)}")
+        var back = Reader.new(bytes)
+        var out = Writer.new()
+        try up(store, mut back, mut out)
+        assert(to_hex(out.into_bytes()) == sent, "{sent} changed on the way back")
+        // An item frame would show the name.
+        var framed = Writer.new()
+        var again = Reader.new(from_hex(sent.copy()))
+        _ = try down(store, mut again, mut framed, named: false)
+        assert((try title(framed.into_bytes())) == (if name == "a" { "a" } else { "" }))
+    }
+}
+
+@test
+fn a_made_up_mark_does_not_turn_one_item_into_another() ! Error {
+    let store = create()
+    // Leather marked as diamond (264): 264 * 65536 * 2.
+    var fields = LinkedMap<String, Tag>()
+    mark(mut fields, 107, 264 << 16, String())
+    var w = Writer.new()
+    w.raw(from_hex(String("014e010000")))
+    write(mut w, Form.Named, tag_of(fields))
+    var r = Reader.new(w.into_bytes())
+    var out = Writer.new()
+    try up(store, mut r, mut out)
+    assert(to_hex(out.into_bytes()) == "014e01000000")
 }

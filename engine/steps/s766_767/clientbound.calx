@@ -10,6 +10,7 @@ import steps.s766_767.store.{ENCHANTMENT_MENU, Motion, Store, fallback_painting}
 import types.metadata
 import types.modifier.{uuid_for}
 import types.particle.{particle}
+import types.substitute.{note}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
@@ -485,8 +486,10 @@ impl Handler<Store> for ContainerContent {
         let n = try ctx.r.count(MAX_LIST)
         ctx.w.varint(i32.wrap(n))
         for _ in 0usize..n {
+            note(mut ctx)
             try ctx.store.down.slot(mut ctx.r, mut ctx.w)
         }
+        note(mut ctx)
         try ctx.store.down.slot(mut ctx.r, mut ctx.w)
     }
 }
@@ -499,6 +502,7 @@ impl Handler<Store> for ContainerSetSlot {
         try ctx.r.copy_to(mut ctx.w, 1usize)
         ctx.w.varint(try ctx.r.varint())
         try ctx.r.copy_to(mut ctx.w, 2usize)
+        note(mut ctx)
         try ctx.store.down.slot(mut ctx.r, mut ctx.w)
     }
 }
@@ -513,6 +517,7 @@ impl Handler<Store> for SetEquipment {
         loop {
             let slot = try ctx.r.u8()
             ctx.w.u8(slot)
+            note(mut ctx)
             try ctx.store.down.slot(mut ctx.r, mut ctx.w)
             if (slot & 0x80) == 0 {
                 break
@@ -538,6 +543,7 @@ impl Handler<Store> for MerchantOffers {
         ctx.w.varint(i32.wrap(n))
         for _ in 0usize..n {
             try item_cost(ctx.store, mut ctx.r, mut ctx.w)
+            note(mut ctx)
             try ctx.store.down.slot(mut ctx.r, mut ctx.w)
             let second = try ctx.r.present()
             ctx.w.present(second)
@@ -571,6 +577,7 @@ impl Handler<Store> for Advancements {
             if display {
                 try copy_nbt(mut ctx.r, mut ctx.w)
                 try copy_nbt(mut ctx.r, mut ctx.w)
+                note(mut ctx)
                 try ctx.store.down.slot(mut ctx.r, mut ctx.w)
                 ctx.w.varint(try ctx.r.varint())
                 let flags = try ctx.r.i32()

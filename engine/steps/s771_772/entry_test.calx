@@ -158,9 +158,10 @@ fn lava_chicken_leaves_the_songs_and_its_jukebox_goes_quiet() {
 @test
 fn items_and_sounds_after_the_new_ones_move_down() {
     var t = translator(State.Play)
-    // music_disc_lava_chicken (1256) is music_disc_13 (1249) for the client; 1257 is 1256.
+    // music_disc_lava_chicken (1256) is music_disc_13 (1249) for the client, marked
+    // with its own ID (`types.substitute`); 1257 is 1256.
     let disc = down(mut t, State.Play, "set_cursor_item", String("01e8090000"))
-    assert(disc == ["{cb("set_cursor_item")}:01e1090000"], "{disc}")
+    assert(disc == ["{cb("set_cursor_item")}:01e1090100000a03000b526566726163747c373732000009d000"], "{disc}")
     let next = down(mut t, State.Play, "set_cursor_item", String("01e9090000"))
     assert(next == ["{cb("set_cursor_item")}:01e8090000"], "{next}")
     // sound_effect music_disc.lava_chicken (939, holder 940) to music_disc.13 (934, holder 935),

@@ -88,7 +88,7 @@ fn number(r: mut Reader, ty: i32) -> i32 ! Error {
     }
 }
 
-fn value(store: mut Store, r: mut Reader, w: mut Writer, kind: i32, index: i32, ty: i32) ! Error {
+fn value(store: Store, r: mut Reader, w: mut Writer, kind: i32, index: i32, ty: i32) ! Error {
     let target = watcher(kind, index, ty)
     let (key, old) = target ?? (-1, -1)
     if old >= 0 { w.u8(u8.wrap((old << 5) | key)) }
@@ -117,10 +117,10 @@ fn value(store: mut Store, r: mut Reader, w: mut Writer, kind: i32, index: i32, 
         },
         5 => {
             if old >= 0 {
-                try down(mut store, mut r, mut w)
+                _ = try down(store, mut r, mut w, named: false)
             } else {
                 var discard = Writer.new()
-                try down(mut store, mut r, mut discard)
+                _ = try down(store, mut r, mut discard, named: false)
             }
         },
         9 => {
@@ -135,7 +135,7 @@ fn value(store: mut Store, r: mut Reader, w: mut Writer, kind: i32, index: i32, 
 }
 
 /// Converts one complete list, retaining hand state across partial updates.
-pub fn convert(store: mut Store, entity: mut Entity, r: mut Reader, w: mut Writer) ! Error {
+pub fn convert(store: Store, entity: mut Entity, r: mut Reader, w: mut Writer) ! Error {
     var flags_changed = false
     var seen: [bool; 256] = [false; 256]
     loop {
@@ -151,7 +151,7 @@ pub fn convert(store: mut Store, entity: mut Entity, r: mut Reader, w: mut Write
             entity.using_item = ((try r.u8()) & 1) != 0
             flags_changed = true
         } else {
-            try value(mut store, mut r, mut w, entity.kind, i32(index), ty)
+            try value(store, mut r, mut w, entity.kind, i32(index), ty)
         }
     }
     if flags_changed {
@@ -163,24 +163,24 @@ pub fn convert(store: mut Store, entity: mut Entity, r: mut Reader, w: mut Write
 
 @test
 fn player_flags_merge_across_packets_and_skin_is_a_byte() ! Error {
-    var store = create()
+    let store = create()
     var player = Entity { kind: 0 }
     for (input, expected) in [("0000e20c007fff", "0a7f00227f"), ("050001ff", "00327f"), ("050000ff", "00227f")] {
         var r = Reader.new(from_hex(String(input)))
         var w = Writer.new()
-        try convert(mut store, mut player, mut r, mut w)
+        try convert(store, mut player, mut r, mut w)
         assert(to_hex(w.into_bytes()) == expected)
     }
 }
 
 @test
 fn different_entities_reuse_the_same_index_with_different_types() ! Error {
-    var store = create()
+    let store = create()
     for (kind, input, expected) in [(54, "0b06010c0103ff", "0c010d017f"), (90, "0b06010c0601ff", "0cff10017f"), (58, "0b0cc901ff", "3000797f"), (-2, "0505000101000000ff", "aa0001010000007f"), (50, "0b01ffffffff0fff", "10ff7f")] {
         var entity = Entity { kind: kind }
         var r = Reader.new(from_hex(String(input)))
         var w = Writer.new()
-        try convert(mut store, mut entity, mut r, mut w)
+        try convert(store, mut entity, mut r, mut w)
         assert(to_hex(w.into_bytes()) == expected, "wrong watcher for entity {kind}")
     }
 }

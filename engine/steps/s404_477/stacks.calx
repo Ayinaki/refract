@@ -7,6 +7,7 @@ import std.json.{Json}
 import std.nbt.{Tag}
 import steps.s340_393.items.{plain}
 import types.ids.{Ids}
+import types.substitute.{Shape, copy_stack}
 import wire.{Reader, Writer, from_hex, to_hex}
 
 fn lore(tag: mut Tag, down: bool) -> bool {
@@ -23,22 +24,28 @@ fn lore(tag: mut Tag, down: bool) -> bool {
     return true
 }
 
-/// Keep the original named tag bytes when there is no lore to change.
-pub fn slot(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+/// Copies an item stack, mapping its item. One 1.13.2 has only a stand-in for is marked and named
+/// (`types.substitute`); not named in entity metadata, where `named` is false. The tag keeps its
+/// bytes when there is no lore to change.
+pub fn slot(ids: Ids, r: mut Reader, w: mut Writer, named: bool = true) ! Error {
     let present = try r.present()
     w.present(present)
     if not present { return }
-    w.varint(try ids.item(try r.varint()))
-    w.i8(try r.i8())
-    let start = r.mark()
-    if let original = try read(mut r, Form.Named) {
+    let item = try r.varint()
+    var mapped = Writer.new()
+    try copy_stack(ids, item, Shape { hi: 477, named: named }, mut r, mut mapped)
+    var stack = Reader.new(mapped.into_bytes())
+    w.varint(try stack.varint())
+    w.i8(try stack.i8())
+    let start = stack.mark()
+    if let original = try read(mut stack, Form.Named) {
         var tag = original
         if lore(mut tag, ids.down()) {
             write(mut w, Form.Named, some(tag))
             return
         }
     }
-    r.copy_since(start, mut w)
+    stack.copy_since(start, mut w)
 }
 
 @test

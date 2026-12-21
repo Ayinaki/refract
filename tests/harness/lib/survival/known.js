@@ -26,12 +26,6 @@ export const KNOWN = [
     stage: 'text', from: 47, to: 578,
     matches: /shows the key chat\.square_brackets/,
     reason: 'versions before 1.16 have no chat.square_brackets', remove: TEXT_FIX
-  },
-  {
-    stage: 'substitute', from: 47, to: 777,
-    matches: /without its real name/,
-    reason: 'a substitute does not carry the name of the item it stands for',
-    remove: 'Remove when substitutes are named (steps/legacy-items).'
   }
 ]
 

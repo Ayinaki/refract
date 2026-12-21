@@ -1,0 +1,157 @@
+/// Every item of a 26.4.1 server, sent to every client and back as a client in creative mode sends
+/// it. The server keeps a creative stack as it is sent, so an item a client only has a stand-in for
+/// must come back as itself, without the name and the mark it was given (`types.substitute`).
+module steps.stand_in_test
+
+import gen.packets.{packet_names}
+import gen.versions.{protocols}
+import mappings.lookup.{IdMap, Registry, load}
+import nbt.tag.{Form, skip}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import steps.all.{step_between}
+import types.substitute.{StandIn, listed_under, numeric_stand_in, stand_in}
+import wire.{Reader, Writer, to_hex}
+
+const SERVER: i32 = 779
+
+/// "Refract|", the start of a mark's key.
+const MARK: str = "526566726163747c"
+
+/// One component, `map_id` 0, and none removed.
+const MAP_ZERO: str = "0100310100"
+
+fn id_of(protocol: i32, bound: Bound, packet: str) -> i32 {
+    for (i, name) in packet_names(protocol, State.Play, bound).enumerate() {
+        if name == packet {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no {packet}")
+}
+
+// What the first step that lacks each server item on the way down to `client` shows it as, by ID.
+// None if the client has the item, and for a spawn egg before 1.13, whose one item holds the mob.
+fn stand_ins(client: i32, count: i32) -> List<StandIn?> ! Error {
+    let maps = load()
+    var steps = List<(i32, IdMap?)>()
+    let all = protocols()
+    for i in 1usize..all.len() {
+        let at = all.len() - i
+        if all[at] <= client {
+            break
+        }
+        // 1.13.1's new items are in the data one step too high (`listed_under`).
+        steps.push((all[at], match all[at] {
+            404 => none,
+            401 => maps.table(404, 401, Registry.Item),
+            _ => maps.table(all[at], all[at - 1usize], Registry.Item),
+        }))
+    }
+    var out = List<StandIn?>()
+    for item in 0..count {
+        var id = item
+        var found: StandIn? = none
+        for (hi, ids) in steps {
+            // The numbers of 1.8 to 1.12 only ever got longer.
+            if hi < 393 {
+                found = numeric_stand_in(hi, id >> 4, id & 15)
+            } else {
+                found = stand_in(listed_under(hi), id)
+                if let table = ids { id = table.get(id) ?? 0 }
+            }
+            if found != none {
+                break
+            }
+        }
+        out.push(found)
+    }
+    return out
+}
+
+// The stack in the client's `set_slot` as its creative packet has it. From 1.21.5 that one gives
+// the length of each component. The components are the mark and the name, both NBT.
+fn echoed(stack: List<u8>, client: i32) -> List<u8> ! Error {
+    if client < 770 {
+        return stack.copy()
+    }
+    var r = Reader.new(stack.copy())
+    var w = Writer.new()
+    w.varint(try r.varint())
+    w.varint(try r.varint())
+    let added = try r.varint()
+    w.varint(added)
+    w.varint(try r.varint())
+    for _ in 0..added {
+        w.varint(try r.varint())
+        let start = r.mark()
+        try skip(mut r, Form.Nameless)
+        w.varint(i32.wrap(r.mark() - start))
+        r.copy_since(start, mut w)
+    }
+    r.copy_rest_to(mut w)
+    return w.into_bytes()
+}
+
+@test
+fn every_item_comes_back_from_every_client_as_itself() ! Error {
+    var atlas = Atlas.new(protocols(), packet_names, step_between)
+    let count = load().table(779, 778, Registry.Item)!.map.len()
+    for client in protocols() {
+        if client == SERVER {
+            continue
+        }
+        var t = try Translator.new(mut atlas, client, SERVER, Mode.Strict)
+        t.set_state(State.Play)
+        let lacking = try stand_ins(client, i32.wrap(count))
+        var wrong = List<String>()
+        let to_client = id_of(SERVER, Bound.Clientbound, "set_slot")
+        let to_server = id_of(client, Bound.Serverbound, "set_creative_slot")
+        for item in 1..i32.wrap(count) {
+            var body = Writer.new()
+            body.varint(0)
+            body.varint(0)
+            body.i16(36)
+            var plain = Writer.new()
+            plain.varint(1)
+            plain.varint(item)
+            plain.u8(0)
+            plain.u8(0)
+            let want = plain.into_bytes()
+            body.raw(want)
+            var out = Output.new()
+            let bytes = body.into_bytes()
+            let sent = match t.clientbound(to_client, bytes, mut out) {
+                Routed.Forward(_) => bytes.copy(),
+                Routed.Translated => {
+                    assert(out.problems.is_empty() and out.to_client.len() == 1usize, "client {client}, item {item}")
+                    out.body(out.to_client[0]).copy()
+                },
+            }
+            let shown = to_hex(sent)
+            if let known = lacking[usize.wrap(item)] {
+                if not shown.contains(MARK) or not shown.contains(to_hex(String(known.name).to_bytes())) {
+                    wrong.push("{item} isn't called {known.name}: {shown}")
+                }
+            } else if client >= 393 and shown.contains(MARK) {
+                wrong.push("{item} isn't a stand-in: {shown}")
+            }
+            var back = Writer.new()
+            back.i16(36)
+            back.raw(try echoed(sent[(if client >= 756 { 4usize } else { 3usize })..].copy(), client))
+            let reply = back.into_bytes()
+            let got = match t.serverbound(to_server, reply, mut out) {
+                Routed.Forward(_) => to_hex(reply),
+                Routed.Translated => if out.to_server.len() == 1usize { to_hex(out.body(out.to_server[0])) } else { "nothing" },
+            }
+            // A map without a number becomes map 0 before 1.13, where every map has one.
+            if client < 393 and got.ends_with(MAP_ZERO) {
+                continue
+            }
+            if got != "0024{to_hex(want)}" {
+                wrong.push("{item}: {to_hex(sent)} -> {got}")
+            }
+        }
+        assert(wrong.is_empty(), "client {client}, {wrong.len()} items: {wrong}")
+    }
+}

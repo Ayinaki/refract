@@ -99,6 +99,8 @@ export function itemProblem (protocol, source, slot, { items, names }) {
   const name = source.name
   let expected = names.has(name) ? name : null
   if (name === 'structure_void' && protocol < 210) expected = 'barrier'
+  // The table is 1.12's; the dragon head came in 1.9.
+  if (name === 'dragon_head' && protocol < 107) expected = 'wither_skeleton_skull'
   if (name.endsWith('_cushion') && protocol < 777) expected = name.replace(/_cushion$/, '_carpet')
   if (name.endsWith('_map') && !names.has(name)) expected = 'filled_map'
   if (name === 'happy_ghast_spawn_egg' && protocol < 771 && protocol >= 393) expected = 'ghast_spawn_egg'

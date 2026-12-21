@@ -40,7 +40,8 @@ import mappings.lookup.{IdMap}
 import types.chunk.{bits_for}
 import types.fires.{Burning}
 import types.ids.{Ids}
-import wire.{MAX_STRING, Reader, Writer}
+import types.substitute.{Shape, copy_stack}
+import wire.{MAX_STRING, Reader, Writer, from_hex}
 
 /// The end of an entity's metadata.
 pub const END: u8 = 0xFF
@@ -93,17 +94,17 @@ fn check_from_116(ids: Ids) ! Error {
     }
 }
 
-/// Copies an item stack, mapping its item.
-pub fn slot(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+/// Copies an item stack, mapping its item. One the older side has only a stand-in for is marked and
+/// named (`types.substitute`); not named in entity metadata, where `named` is false.
+pub fn slot(ids: Ids, r: mut Reader, w: mut Writer, named: bool = true) ! Error {
     try check(ids)
     let present = try r.present()
     w.present(present)
     if not present {
         return
     }
-    w.varint(try ids.item(try r.varint()))
-    w.i8(try r.i8())
-    try copy(mut r, mut w, Form.Named, Form.Named)
+    let item = try r.varint()
+    try copy_stack(ids, item, Shape { hi: ids.from.max(ids.to), named: named }, mut r, mut w)
 }
 
 /// Copies the data of a particle of type `id` (the type was read already; it maps to itself,
@@ -115,7 +116,7 @@ pub fn particle_data(ids: Ids, id: i32, r: mut Reader, w: mut Writer) ! Error {
     } else if id == P_DUST {
         try r.copy_to(mut w, 16usize)
     } else if id == P_ITEM {
-        try slot(ids, mut r, mut w)
+        try slot(ids, mut r, mut w, false)
     }
 }
 
@@ -158,7 +159,7 @@ pub fn value(ids: Ids, serializer: i32, r: mut Reader, w: mut Writer) ! Error {
                 w.string(try r.string(MAX_COMPONENT), MAX_COMPONENT)
             }
         },
-        S_ITEM => try slot(ids, mut r, mut w),
+        S_ITEM => try slot(ids, mut r, mut w, false),
         S_ROTATIONS => try r.copy_to(mut w, 12usize),
         S_BLOCK_POS => try r.copy_to(mut w, 8usize),
         S_OPTIONAL_BLOCK_POS => {
@@ -518,7 +519,8 @@ fn a_particles_block_and_item_are_mapped() ! Error {
     e.varint(P_BLOCK)
     e.varint(14886)
     assert(out.into_bytes() == e.into_bytes())
-    // The brute's egg (791) is the pig's (789), with no NBT.
+    // The brute's egg (791) is the pig's (789), marked but not named: nothing shows a particle's
+    // name.
     var item = Writer.new()
     item.varint(P_ITEM)
     item.present(true)
@@ -533,7 +535,7 @@ fn a_particles_block_and_item_are_mapped() ! Error {
     e2.present(true)
     e2.varint(789)
     e2.i8(2)
-    e2.u8(0)
+    e2.raw(from_hex("0a000003000b526566726163747c3735310000062e00"))
     assert(out2.into_bytes() == e2.into_bytes())
 }
 

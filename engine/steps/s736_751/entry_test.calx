@@ -10,7 +10,8 @@ import std.nbt.{Tag}
 import step.{Step, expect_complete}
 import steps.s736_751.codec.{same}
 import steps.s736_751.entry.{step}
-import wire.{MAX_STRING, Writer, from_hex, to_hex}
+import types.substitute.{json_name, mark, tag_of}
+import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
 
 @test
 fn covers_every_packet() ! Error {
@@ -433,8 +434,24 @@ fn stacks_go_by_the_items_name() {
     var pig = Writer.new()
     pig.i8(0)
     pig.i16(36)
-    stack(mut pig, 789)
-    assert(down(mut t, "set_slot", egg) == [cb("set_slot", pig)])
+    // The pig's egg says what it is, and which item it stands for.
+    var named = LinkedMap<String, Tag>()
+    mark(mut named, 751, 791, json_name("Piglin Brute Spawn Egg"))
+    pig.present(true)
+    pig.varint(789)
+    pig.i8(1)
+    write(mut pig, Form.Named, tag_of(named))
+    assert(down(mut t, "set_slot", egg) == [cb("set_slot", pig.copy())])
+    // Creative hands it back as the brute's.
+    var held = Writer.new()
+    held.i16(36)
+    var shown = Reader.new(pig.into_bytes())
+    _ = shown.bytes(3usize)!
+    shown.copy_rest_to(mut held)
+    var brute = Writer.new()
+    brute.i16(36)
+    stack(mut brute, 791)
+    assert(up(mut t, "set_creative_slot", held) == [sb("set_creative_slot", brute)])
     // And back: a creative stack of 1.16.1's iron_shovel is 1.16.2's.
     var c = Writer.new()
     c.i16(36)

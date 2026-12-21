@@ -4,6 +4,7 @@ module steps.s340_393.channels
 import step.{Ctx, Handler}
 import steps.s340_393.items.{down, up}
 import steps.s340_393.store.{Store}
+import types.substitute.{note}
 import wire.{MAX_STRING, Position, Reader, Writer}
 
 /// A 1.12 client cannot participate in a login query. Decline each by ID.
@@ -52,18 +53,22 @@ fn registration(r: mut Reader, w: mut Writer, legacy: bool) ! Error {
     }
 }
 
-fn trades(s: Store, r: mut Reader, w: mut Writer) ! Error {
-    w.i32(try r.i32())
-    let n = try r.u8()
+fn trades(ctx: mut Ctx<Store>, w: mut Writer) ! Error {
+    w.i32(try ctx.r.i32())
+    let n = try ctx.r.u8()
     w.u8(n)
     for _ in 0..i32(n) {
-        _ = try down(s, mut r, mut w)
-        _ = try down(s, mut r, mut w)
-        let extra = try r.present()
+        for _ in 0..2 { try offered(mut ctx, mut w) }
+        let extra = try ctx.r.present()
         w.present(extra)
-        if extra { _ = try down(s, mut r, mut w) }
-        try r.copy_to(mut w, 9usize)
+        if extra { try offered(mut ctx, mut w) }
+        try ctx.r.copy_to(mut w, 9usize)
     }
+}
+
+fn offered(ctx: mut Ctx<Store>, w: mut Writer) ! Error {
+    note(mut ctx)
+    _ = try down(ctx.store, mut ctx.r, mut w)
 }
 
 /// Trades carry slots inside their opaque payload.
@@ -75,7 +80,7 @@ impl Handler<Store> for ClientPayload {
         var out = Writer.new()
         out.string(old, 20)
         if old == "MC|TrList" {
-            try trades(ctx.store, mut ctx.r, mut out)
+            try trades(mut ctx, mut out)
         } else if old == "REGISTER" or old == "UNREGISTER" {
             try registration(mut ctx.r, mut out, true)
         } else { ctx.r.copy_rest_to(mut out) }
@@ -129,7 +134,9 @@ impl Handler<Store> for ServerPayload {
         var out = Writer.new()
         if key == "MC|ItemName" {
             let name = if ctx.r.left() == 0usize { String("") } else { try ctx.r.string(MAX_STRING) }
-            out.string(name, MAX_STRING)
+            // The anvil's field starts with the item's name as it is stored, and the client sends
+            // it back unchanged. With the reset it would be another name, and cost a level.
+            out.string(name.trim_prefix("§r"), MAX_STRING)
             ctx.to_server("name_item", out)
         } else if key == "MC|TrSel" {
             out.varint(try ctx.r.i32())

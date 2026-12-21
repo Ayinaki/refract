@@ -9,6 +9,7 @@ import steps.s767_768.store.{ARROW, CREAKING, CREAKING_TRANSIENT, DOLPHIN, FALLI
 import types.chunk.{sections}
 import types.metadata
 import types.particle.{particle}
+import types.substitute.{note}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
@@ -799,8 +800,10 @@ impl Handler<Store> for ContainerContent {
         let n = try ctx.r.count(MAX_LIST)
         ctx.w.varint(i32.wrap(n))
         for _ in 0usize..n {
+            note(mut ctx)
             try ctx.store.down.slot(mut ctx.r, mut ctx.w)
         }
+        note(mut ctx)
         try ctx.store.down.slot(mut ctx.r, mut ctx.w)
     }
 }
@@ -818,6 +821,7 @@ impl Handler<Store> for ContainerSetSlot {
             ctx.store.inventory_state = state
         }
         try ctx.r.copy_to(mut ctx.w, 2usize)
+        note(mut ctx)
         try ctx.store.down.slot(mut ctx.r, mut ctx.w)
     }
 }
@@ -833,6 +837,7 @@ impl Handler<Store> for SetCursorItem {
         out.i8(-1)
         out.varint(0)
         out.i16(-1)
+        note(mut ctx)
         try ctx.store.down.slot(mut ctx.r, mut out)
         ctx.to_client("set_slot", out)
     }
@@ -849,6 +854,7 @@ impl Handler<Store> for SetPlayerInventory {
         out.i8(-2)
         out.varint(0)
         out.i16(i16.wrap(slot))
+        note(mut ctx)
         try ctx.store.down.slot(mut ctx.r, mut out)
         ctx.to_client("set_slot", out)
     }
@@ -864,6 +870,7 @@ impl Handler<Store> for SetEquipment {
         loop {
             let slot = try ctx.r.u8()
             ctx.w.u8(slot)
+            note(mut ctx)
             try ctx.store.down.slot(mut ctx.r, mut ctx.w)
             if (slot & 0x80) == 0 {
                 break
@@ -890,6 +897,7 @@ impl Handler<Store> for MerchantOffers {
         ctx.w.varint(i32.wrap(n))
         for _ in 0usize..n {
             try item_cost(ctx.store, mut ctx.r, mut ctx.w)
+            note(mut ctx)
             try ctx.store.down.slot(mut ctx.r, mut ctx.w)
             let second = try ctx.r.present()
             ctx.w.present(second)
@@ -923,6 +931,7 @@ impl Handler<Store> for Advancements {
             if display {
                 try copy_nbt(mut ctx.r, mut ctx.w)
                 try copy_nbt(mut ctx.r, mut ctx.w)
+                note(mut ctx)
                 try ctx.store.down.slot(mut ctx.r, mut ctx.w)
                 ctx.w.varint(try ctx.r.varint())
                 let flags = try ctx.r.i32()

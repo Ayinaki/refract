@@ -153,3 +153,25 @@ fn new_items_fall_back_and_empty_slots_stay_empty() {
     assert(to_hex(down(s, [0u8])) == "00")
     assert(to_hex(up(s, [0u8])) == "00")
 }
+
+@test
+fn an_item_1_20_4_lacks_is_named_and_comes_back_as_it_was() ! Error {
+    let s = new_store()
+    // Wolf armor (797) is leather.
+    let plain = stack(797, [])
+    let shown = down(s, plain.copy())
+    let want = "\{\"Refract|766\":1595,display:\{Name:'\{\"text\":\"Wolf Armor\",\"italic\":false\}'\}\}"
+    assert(tag_of(shown.copy()) == want, tag_of(shown.copy()))
+    assert(up(s, shown) == plain)
+    // Its own name stays the only one, and its own data keeps its place.
+    var name = Writer.new()
+    write(mut name, Form.Nameless, some(Tag.String(String("Rex"))))
+    var data = Writer.new()
+    var fields = LinkedMap<String, Tag>()
+    fields.insert(String("a"), Tag.Int(1))
+    write(mut data, Form.Nameless, some(Tag.Compound(fields)))
+    let named = stack(797, [(0, data), (5, name)])
+    let kept = down(s, named.copy())
+    assert(tag_of(kept.copy()) == "\{\"Refract|766\":1594,a:1,display:\{Name:'\"Rex\"'\}\}", tag_of(kept.copy()))
+    assert(up(s, kept) == named)
+}

@@ -39,7 +39,7 @@ impl Handler<Store> for Player {
         try angles(mut entity, mut ctx.r, mut ctx.w)
         // Equipment follows as a separate packet.
         ctx.w.i16(0)
-        try convert(mut ctx.store, mut entity, mut ctx.r, mut ctx.w)
+        try convert(ctx.store, mut entity, mut ctx.r, mut ctx.w)
         ctx.store.entities.insert(id, entity)
     }
 }
@@ -58,7 +58,7 @@ impl Handler<Store> for Mob {
         coords(entity, mut ctx.w)
         try angles(mut entity, mut ctx.r, mut ctx.w)
         try ctx.r.copy_to(mut ctx.w, 7usize)
-        try convert(mut ctx.store, mut entity, mut ctx.r, mut ctx.w)
+        try convert(ctx.store, mut entity, mut ctx.r, mut ctx.w)
         ctx.store.entities.insert(id, entity)
     }
 }
@@ -146,7 +146,7 @@ impl Handler<Store> for Metadata {
         let id = try ctx.r.varint()
         var entity = ctx.store.entities.get(id) ?? Entity { kind: -100 }
         ctx.w.varint(id)
-        try convert(mut ctx.store, mut entity, mut ctx.r, mut ctx.w)
+        try convert(ctx.store, mut entity, mut ctx.r, mut ctx.w)
         if ctx.store.entities.get(id) != none {
             ctx.store.entities.insert(id, entity)
         }

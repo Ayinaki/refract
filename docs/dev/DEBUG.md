@@ -69,9 +69,12 @@ when the packet in question is the one the glitch is about.
 ### Substitutions
 
 `substituted item 3 (2 distinct): 900 as 1 x2, 901 as 1 x1` says a step showed item 900 as item 1.
-The numbers are registry IDs in that step's two protocols. **Steps do not report these yet**
-([request](requests/plugin-debug-mode.md)), so a missing line does not mean nothing was
-substituted. Until then, compare the IDs in the trace with the step reports in
+The numbers are registry IDs in that step's two protocols, and before 1.13 an item's is
+`id * 16 + damage`. The same item is counted at each step that replaces it, and each time it is sent.
+
+Item stacks in windows, slots, equipment and trades are reported. **Blocks, chunks, entities and
+item entities are not yet** ([request](requests/plugin-debug-mode.md)), so a missing line does not mean
+none was substituted. For those, compare the IDs in the trace with the step reports in
 [docs/steps/mappings](../steps/mappings/README.md).
 
 ### Limits

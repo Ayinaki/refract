@@ -1,6 +1,7 @@
 /// Window layouts, equipment, merchant offers and the book payloads.
 module steps.s047_107.inventory
 
+import mappings.lookup.{Registry}
 import nbt.tag.{Form, read, skip, write}
 import state.{Bound, Dir, State}
 import std.json.{Json, parse}
@@ -78,13 +79,22 @@ fn hidden(store: Store, window: i32) -> i32 {
     return -1
 }
 
-fn items(store: mut Store, r: mut Reader, w: mut Writer) ! Error {
+// Converts the stack that comes next, and tells debug mode if 1.8 lacks the item.
+fn send(ctx: mut Ctx<Store>, w: mut Writer) ! Error {
+    if let (source, shown) = try down(ctx.store, mut ctx.r, mut w) {
+        ctx.substituted(Registry.Item, source, shown)
+    }
+}
+
+// Returns the items 1.8 lacks with what they became.
+fn items(store: mut Store, r: mut Reader, w: mut Writer) -> List<(i32, i32)> ! Error {
     let window = try r.u8()
     let count = i32(try r.i16())
     if count < 0 or usize.wrap(count * 2) > r.left() {
         fail "invalid slot count {count}"
     }
     let omit = hidden(store, i32(window))
+    var substituted: List<(i32, i32)> = []
     w.u8(window)
     w.i16(i16.wrap(if omit >= 0 and count > omit { count - 1 } else { count }))
     for index in 0..count {
@@ -95,17 +105,20 @@ fn items(store: mut Store, r: mut Reader, w: mut Writer) ! Error {
                 try r.skip(3usize)
                 try skip(mut r, Form.Named)
             }
-        } else {
-            try down(mut store, mut r, mut w)
+        } else if let pair = try down(store, mut r, mut w) {
+            substituted.push(pair)
         }
     }
+    return substituted
 }
 
 struct Contents {}
 
 impl Handler<Store> for Contents {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try items(mut ctx.store, mut ctx.r, mut ctx.w)
+        for (source, shown) in try items(mut ctx.store, mut ctx.r, mut ctx.w) {
+            ctx.substituted(Registry.Item, source, shown)
+        }
     }
 }
 
@@ -141,7 +154,7 @@ impl Handler<Store> for Slot {
             body.i8(window)
             body.i16(if omit >= 0 and i32(index) > omit { index - 1 } else { index })
         }
-        try down(mut ctx.store, mut ctx.r, mut body)
+        try send(mut ctx, mut body)
         ctx.forward("set_slot", body)
     }
 }
@@ -169,7 +182,7 @@ impl Handler<Store> for Equipment {
         var body = Writer.new()
         body.varint(entity)
         body.i16(i16.wrap(if slot == 0 { 0 } else { slot - 1 }))
-        try down(mut ctx.store, mut ctx.r, mut body)
+        try send(mut ctx, mut body)
         ctx.forward("entity_equipment", body)
     }
 }
@@ -225,11 +238,11 @@ impl Handler<Store> for Offers {
         let count = try ctx.r.u8()
         body.u8(count)
         for _ in 0..i32(count) {
-            try down(mut ctx.store, mut ctx.r, mut body)
-            try down(mut ctx.store, mut ctx.r, mut body)
+            try send(mut ctx, mut body)
+            try send(mut ctx, mut body)
             let second = try ctx.r.bool()
             body.bool(second)
-            if second { try down(mut ctx.store, mut ctx.r, mut body) }
+            if second { try send(mut ctx, mut body) }
             try ctx.r.copy_to(mut body, 9usize)
         }
         ctx.forward("custom_payload", body)
@@ -289,7 +302,7 @@ fn brewing_fuel_is_omitted_but_inventory_follows_it() ! Error {
     store.brewing = 7
     var r = Reader.new(from_hex("070006 ffffffffffffffff 017901000000 000102000000"))
     var w = Writer.new()
-    try items(mut store, mut r, mut w)
+    assert((try items(mut store, mut r, mut w)).is_empty())
     assert(to_hex(w.into_bytes()) == "070005ffffffffffffffff000102000000")
     assert(r.left() == 0usize)
 }

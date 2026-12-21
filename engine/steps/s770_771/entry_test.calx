@@ -88,9 +88,10 @@ fn items_after_the_new_ones_move_down_and_harnesses_become_saddles() {
     // set_cursor_item: count 1, stick (905 in 1.21.6, 888 in 1.21.5), no components.
     let stick = down(mut t, State.Play, "set_cursor_item", String("0189070000"))
     assert(stick == ["{cb("set_cursor_item")}:01f8060000"], "{stick}")
-    // white_harness (802) is a saddle (800) for the client (mapping data).
+    // white_harness (802) is a saddle (800) for the client (mapping data), marked and named
+    // "White Harness" (`types.substitute`).
     let harness = down(mut t, State.Play, "set_cursor_item", String("01a2060000"))
-    assert(harness == ["{cb("set_cursor_item")}:01a0060000"], "{harness}")
+    assert(harness == ["{cb("set_cursor_item")}:01a0060200000a03000b526566726163747c37373100000645000608000d5768697465204861726e657373"], "{harness}")
 }
 
 @test

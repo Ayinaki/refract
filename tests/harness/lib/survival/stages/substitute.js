@@ -17,7 +17,7 @@ export default {
     await ctx.give(36, item, 5)
     note('slot', client.slots()[36])
     const first = ctx.shown(36)
-    if (first && first.customName !== title) ctx.problem(`${item} shows as ${describe(first)}, without its real name "${title}"`)
+    if (first && (first.customName ?? first.itemName) !== title) ctx.problem(`${item} shows as ${describe(first)}, without its real name "${title}"`)
 
     await client.dropHeld(false)
     const [dropped] = await ctx.until(async () => { const d = await server.drops(); return d.length ? d : null }, 1500) ?? []

@@ -2,24 +2,17 @@
 
 [DEBUG.md](../DEBUG.md) describes what debug mode does today.
 
-## For steps and tools/datagen: report substitutions
+## For steps and tools/datagen: report block substitutions
 
-The engine counts substitutions per registry and lists the distinct pairs, but no step reports any
-yet, so the summary never has them.
+Steps report the item stacks they replace (`note` in `engine/types/substitute.calx`, from the list in
+`engine/mappings/names.calx`). Blocks are left:
 
-- **Steps** that pick a substitute by hand should call it where they pick:
-
-  ```calx
-  ctx.substituted(Registry.Item, source, shown)
-  ```
-
+- **Steps** should call `ctx.substituted(Registry.BlockState, source, shown)` for a block they replace.
   `source` is the ID on the side the packet comes from, `shown` the ID sent instead. Don't call it for
   every ID a step maps. With debug mode off it is one check.
-- **Datagen** should mark which entries of a mapping table are fallbacks, so the steps can ask.
-  At runtime a table gives an ID and nothing about how it was chosen: a fallback and a rename look the
-  same. A sorted list of fallback source IDs per table and direction, behind something like
-  `IdMap.is_fallback(id)`, would do. The generated reports already know them. Chunks need care:
-  check each palette entry, not each block.
+- **Datagen** should list which block states a fallback rule maps, as `itemnames.calx` does for items.
+  A table gives an ID and nothing about how it was chosen: a fallback and a rename look the same.
+  Chunks need care: check each palette entry, not each block.
 
 ## For Calcite
 

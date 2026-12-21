@@ -5,7 +5,7 @@ import gen.packets.{packet_names}
 import state.{Bound, Dir, State}
 import step.{Ctx, Handler, Step, Table, expect_complete}
 import steps.s316_335.entities.{Destroy, Metadata, Mob, ObjectSpawn, Player}
-import steps.s316_335.items.{Cooldown, Equipment, SetSlot, Trades, Window}
+import steps.s316_335.items.{Click, Cooldown, Creative, Equipment, SetSlot, Trades, Window}
 import steps.s316_335.store.{Store, make}
 import steps.s316_335.world.{Action, Change, Chunk, Event, Join, Multi, Particles, Respawn, Sound, Tile}
 
@@ -27,6 +27,8 @@ pub fn common(lo: i32, hi: i32) -> Table<Store> {
     t.rewrite<Window>(down, play, cb, "window_items")
     t.rewrite<SetSlot>(down, play, cb, "set_slot")
     t.rewrite<Cooldown>(down, play, cb, "set_cooldown")
+    t.rewrite<Click>(down, play, Bound.Serverbound, "window_click")
+    t.rewrite<Creative>(down, play, Bound.Serverbound, "set_creative_slot")
     t.custom<Trades>(down, play, cb, "custom_payload")
     t.rewrite<Particles>(down, play, cb, "world_particles")
     if hi != 316 {

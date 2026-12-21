@@ -4,6 +4,7 @@ module steps.s340_393.inventory
 import step.{Ctx, Handler}
 import steps.s340_393.items.{down, offer, up}
 import steps.s340_393.store.{Store, new_store}
+import types.substitute.{note}
 import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
 
 /// A window's item count is signed short, not VarInt.
@@ -14,7 +15,10 @@ impl Handler<Store> for Window {
         let n = try ctx.r.i16()
         if n < 0 or usize.wrap(n) > ctx.r.left() / 2usize { fail "bad window size {n}" }
         ctx.w.i16(n)
-        for _ in 0..i32(n) { _ = try down(ctx.store, mut ctx.r, mut ctx.w) }
+        for _ in 0..i32(n) {
+            note(mut ctx)
+            _ = try down(ctx.store, mut ctx.r, mut ctx.w)
+        }
     }
 }
 
@@ -23,6 +27,7 @@ pub struct Slot {}
 impl Handler<Store> for Slot {
     fn run(ctx: mut Ctx<Store>) ! Error {
         try ctx.r.copy_to(mut ctx.w, 3usize)
+        note(mut ctx)
         _ = try down(ctx.store, mut ctx.r, mut ctx.w)
     }
 }
@@ -33,6 +38,7 @@ impl Handler<Store> for Equipment {
     fn run(ctx: mut Ctx<Store>) ! Error {
         ctx.w.varint(try ctx.r.varint())
         ctx.w.varint(try ctx.r.varint())
+        note(mut ctx)
         _ = try down(ctx.store, mut ctx.r, mut ctx.w)
     }
 }
@@ -106,7 +112,7 @@ fn advancements(s: Store, r: mut Reader, w: mut Writer) ! Error {
             _ = try r.string(262144)
             _ = try r.string(262144)
             r.copy_since(start, mut w)
-            _ = try down(s, mut r, mut w)
+            _ = try down(s, mut r, mut w, named: false)
             start = r.mark()
             _ = try r.varint()
             if (try r.i32()) & 1 != 0 { _ = try r.string(MAX_STRING) }

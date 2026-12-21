@@ -5,10 +5,11 @@
 import std.fs.{is_dir, list, read_text}
 import std.json.{Json, parse}
 import emit.{HEADER}
+import itemnames.{ItemStep, collect, display_names, egg_names, item_step, names_source}
 import mapbuild.{Built, build, find_key, nearest, refine_up}
 import mapfmt.{Entry, data_source, encode}
 import maprules.{Rules, parse_rules}
-import regdata.{BLOCK, BLOCK_STATE, FILES, add_air, FLATTENING, Found, ITEM, Legacy, NO_OBJECTS, OBJECT_TYPE, REGISTRIES, SOUND, Space, find_file, read_legacy, space_of, read_numeric, read_plain, read_states}
+import regdata.{BLOCK, BLOCK_STATE, ENTITY_TYPE, FILES, add_air, FLATTENING, Found, ITEM, Legacy, NO_OBJECTS, OBJECT_TYPE, REGISTRIES, SOUND, Space, find_file, read_legacy, space_of, read_numeric, read_plain, read_states}
 import report.{step_name}
 import sources.{PROTOCOLS, game_versions}
 
@@ -16,6 +17,7 @@ pub const RULES_DIR: str = "tools/datagen/mappings"
 pub const MAP_DIR: str = "docs/steps/mappings"
 pub const BIN_PATH: str = "engine/mappings/mappings.bin"
 pub const DATA_PATH: str = "engine/mappings/data.calx"
+pub const NAMES_PATH: str = "engine/mappings/names.calx"
 
 /// What the mappings come to.
 pub struct MapOut {
@@ -359,6 +361,8 @@ pub fn generate_mappings(root: String, mcdata: String, supplement: String) -> Ma
         index.push_str("---|")
     }
     index.push_str("\n")
+    var item_steps: List<ItemStep> = []
+    var flat_items: List<String> = []
     var lo_sp = try load(0, mcdata, supplement, paths, versions, legacy, rules, mut notes)
     for i in 1usize..PROTOCOLS.len() {
         let hi_sp = try load(i, mcdata, supplement, paths, versions, legacy, rules, mut notes)
@@ -417,6 +421,21 @@ pub fn generate_mappings(root: String, mcdata: String, supplement: String) -> Ma
             done.push(Done { reg, down: false, built: up })
             done.push(Done { reg, down: true, built: down })
         }
+        var item_up: List<i32> = []
+        var item_down: Built? = none
+        var mobs: Built? = none
+        for d in done {
+            if d.reg == ITEM and not d.down { item_up = d.built.table.copy() }
+            if d.reg == ITEM and d.down { item_down = some(d.built.copy()) }
+            if d.reg == ENTITY_TYPE and d.down { mobs = some(d.built.copy()) }
+        }
+        let fell = item_down else {
+            fail "{step} has no item table"
+        }
+        if let items = hi_sp[ITEM] {
+            if hi == FLATTENING { flat_items = items.names.copy() }
+            item_steps.push(item_step(hi, item_up, fell, items, lo < FLATTENING, mobs))
+        }
         files.insert("{MAP_DIR}/{step}.md", step_report(lo, hi, lo_sp, hi_sp, done, missing))
         index.push_str("| [{step}]({step}.md) | {cells.join(" | ")} |\n")
         lo_sp = hi_sp
@@ -427,6 +446,11 @@ pub fn generate_mappings(root: String, mcdata: String, supplement: String) -> Ma
     for p in PROTOCOLS {
         protocols.push(p)
     }
+    let last = PROTOCOLS.len() - 1usize
+    let newest = find_file(mcdata, supplement, paths, versions[last], FILES[ITEM]) else { fail "the newest version has no items" }
+    let shown_names = try display_names(newest)
+    let eggs = try egg_names(item_steps, flat_items, shown_names)
+    files.insert(String(NAMES_PATH), names_source(try collect(item_steps, shown_names), eggs))
     let data = encode(protocols, entries)
     files.insert(String(DATA_PATH), data_source(data, HEADER))
     return MapOut { files, bin: data.bytes, notes }

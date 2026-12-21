@@ -20,6 +20,7 @@ import nbt.tag.{Form, read, write}
 import std.nbt.{Tag}
 import steps.s765_766.store.{Store, named}
 import types.json_text.{json_text}
+import types.substitute.{json_name, mark, stand_in}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
@@ -124,8 +125,8 @@ fn parts() -> Parts {
 }
 
 /// Reads a 1.20.6 `Slot` and writes it as a 1.20.4 slot.
-pub fn slot_down(s: Store, r: mut Reader, w: mut Writer) ! Error {
-    let stack = try read_stack(s, mut r, 0)
+pub fn slot_down(s: Store, r: mut Reader, w: mut Writer, naming: bool = true) ! Error {
+    let stack = try read_stack(s, mut r, 0, naming)
     write_slot(mut w, stack)
 }
 
@@ -145,8 +146,9 @@ pub fn write_slot(w: mut Writer, stack: Stack?) {
     }
 }
 
-/// Reads a 1.20.6 `Slot`; none for an empty one.
-pub fn read_stack(s: Store, r: mut Reader, depth: i32) -> Stack? ! Error {
+/// Reads a 1.20.6 `Slot`; none for an empty one. An item 1.20.4 has only a stand-in for is marked and
+/// named (`types.substitute`); not named in entity metadata, where `naming` is false.
+pub fn read_stack(s: Store, r: mut Reader, depth: i32, naming: bool = true) -> Stack? ! Error {
     if depth > MAX_DEPTH {
         fail "item stacks nested more than {MAX_DEPTH} deep"
     }
@@ -154,7 +156,8 @@ pub fn read_stack(s: Store, r: mut Reader, depth: i32) -> Stack? ! Error {
     if count <= 0 {
         return none
     }
-    let item = try s.down.item(try r.varint())
+    let source = try r.varint()
+    let item = try s.down.item(source)
     let added = try r.count(MAX_LIST)
     let removed = try r.count(MAX_LIST)
     var p = parts()
@@ -169,7 +172,11 @@ pub fn read_stack(s: Store, r: mut Reader, depth: i32) -> Stack? ! Error {
             p.tag.insert(String("AttributeModifiers"), Tag.List([]))
         }
     }
-    return some(Stack { item: item, count: count, tag: finish(p) })
+    var tag = finish(p)
+    if let known = stand_in(766, source) {
+        mark(mut tag, 766, source, if naming and known.name != "" { json_name(known.name) } else { String() })
+    }
+    return some(Stack { item: item, count: count, tag: tag })
 }
 
 /// Reads a 1.20.6 `ItemCost` (`trade_list`'s wanted items): item, count (VarInts) and the

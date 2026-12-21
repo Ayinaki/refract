@@ -6,12 +6,15 @@
 /// down, so that a stack the client got from the server and sends back is the same stack; what
 /// is left of the tag becomes `custom_data`, as the fixer leaves it. Components 1.20.6 takes
 /// from the item itself are not sent, as the client sends none of them.
+///
+/// A stack marked as a stand-in (`types.substitute`) becomes the item it stands for.
 module steps.s765_766.up
 
 import nbt.tag.{Form, read, write}
 import std.json.{Json, parse}
 import std.nbt.{Tag}
 import steps.s765_766.store.{Store, index_of}
+import types.substitute.{checked, unmark}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_DEPTH: i32 = 16
@@ -93,9 +96,10 @@ pub fn write_stack(s: Store, w: mut Writer, item: i32, count: i32, tag: own Link
         w.varint(0)
         return
     }
-    let mapped = try s.up.item(item)
+    var kept = tag
+    let mapped = checked(766, unmark(mut kept, 766), item) ?? (try s.up.item(item))
     var patch = Patch { parts: [], removed: [] }
-    try components(s, tag, mut patch, depth)
+    try components(s, kept, mut patch, depth)
     w.varint(count)
     w.varint(mapped)
     // In type order, as a deterministic order (the patch is a map in 1.20.6).

@@ -38,6 +38,7 @@ module steps.s777_778.items
 
 import nbt.tag.{Form, copy}
 import steps.s777_778.maps.{DISPENSE_BEHAVIOR, Maps, SILENT_777}
+import types.patch.{CUSTOM_DATA, ITEM_NAME, Patch}
 import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
 
 /// How deeply stacks may nest inside stacks. Vanilla sets no limit of its own; this one keeps a
@@ -81,34 +82,46 @@ impl Items {
         return Items { maps: maps }
     }
 
-    /// A `Slot`: an item stack that may be empty.
-    pub fn slot(self, r: mut Reader, w: mut Writer) ! Error {
-        try self.slot_at(mut r, mut w, 0)
+    /// A `Slot`: an item stack that may be empty. An item 26.3 has only a stand-in for is marked and
+    /// named (`types.substitute`); not named in entity metadata, where `named` is false.
+    pub fn slot(self, r: mut Reader, w: mut Writer, named: bool = true) ! Error {
+        try self.slot_at(mut r, mut w, 0, named)
     }
 
-    fn slot_at(self, r: mut Reader, w: mut Writer, depth: i32) ! Error {
+    fn slot_at(self, r: mut Reader, w: mut Writer, depth: i32, named: bool = true) ! Error {
         let count = try r.varint()
         if count <= 0 {
             w.varint(0)
             return
         }
         w.varint(count)
-        w.varint(try self.maps.item(try r.varint()))
-        try self.patch(mut r, mut w, depth)
+        let item = try r.varint()
+        var patch = try self.patch(mut r, depth)
+        w.varint(try self.stand_in(item, mut patch, named))
+        patch.write(mut w)
+    }
+
+    // Item `item` in the destination, as `types.item` does it: a stand-in's patch gets its mark
+    // and name going down, and loses them going up.
+    fn stand_in(self, item: i32, patch: mut Patch, named: bool) -> i32 ! Error {
+        return try patch.settle(self.maps.ids, item, try self.maps.item(item), named, (CUSTOM_DATA, ITEM_NAME))
     }
 
     /// An `ItemStackTemplate`.
-    pub fn template(self, r: mut Reader, w: mut Writer) ! Error {
-        try self.template_at(mut r, mut w, 0)
+    pub fn template(self, r: mut Reader, w: mut Writer, named: bool = true) ! Error {
+        try self.template_at(mut r, mut w, 0, named)
     }
 
-    fn template_at(self, r: mut Reader, w: mut Writer, depth: i32) ! Error {
+    fn template_at(self, r: mut Reader, w: mut Writer, depth: i32, named: bool = true) ! Error {
         if depth > MAX_DEPTH {
             fail "item stacks nested more than {MAX_DEPTH} deep"
         }
-        w.varint(try self.maps.item(try r.varint()))
-        w.varint(try r.varint())
-        try self.patch(mut r, mut w, depth)
+        let item = try r.varint()
+        let count = try r.varint()
+        var patch = try self.patch(mut r, depth)
+        w.varint(try self.stand_in(item, mut patch, named))
+        w.varint(count)
+        patch.write(mut w)
     }
 
     // An optional template: a bool, then the template if true.
@@ -151,11 +164,10 @@ impl Items {
             return
         }
         w.varint(count)
-        w.varint(try self.maps.item(try r.varint()))
+        let item = try r.varint()
         let added = try r.count(MAX_LIST)
         let removed = try r.count(MAX_LIST)
-        var body = Writer.new()
-        var kept = 0
+        var patch = Patch.new(true)
         for _ in 0usize..added {
             let kind = try r.varint()
             let len = try r.count(MAX_LIST)
@@ -167,25 +179,12 @@ impl Items {
                 fail "component {kind} has {inner.left()} bytes after its value"
             }
             if let to = try self.maps.component(kind) {
-                body.varint(to)
-                let bytes = one.into_bytes()
-                body.varint(i32.wrap(bytes.len()))
-                body.raw(bytes)
-                kept += 1
+                patch.add(c, to, one)
             }
         }
-        var gone = Writer.new()
-        var gone_kept = 0
-        for _ in 0usize..removed {
-            if let k = try self.maps.component(try r.varint()) {
-                gone.varint(k)
-                gone_kept += 1
-            }
-        }
-        w.varint(kept)
-        w.varint(gone_kept)
-        w.raw(body.into_bytes())
-        w.raw(gone.into_bytes())
+        try self.removals(mut r, removed, mut patch)
+        w.varint(try self.stand_in(item, mut patch, false))
+        patch.write(mut w)
     }
 
     /// An exact component matcher (`DataComponentExactPredicate`): a count, then components as a
@@ -196,39 +195,32 @@ impl Items {
 
     fn exact_at(self, r: mut Reader, w: mut Writer, depth: i32) ! Error {
         let n = try r.count(MAX_LIST)
-        var body = Writer.new()
-        var kept = 0
+        var parts = Patch.new(false)
         for _ in 0usize..n {
-            if try self.one_component(mut r, mut body, depth) {
-                kept += 1
-            }
+            try self.one_component(mut r, mut parts, depth)
         }
-        w.varint(kept)
-        w.raw(body.into_bytes())
+        parts.write_added(mut w)
     }
 
-    fn patch(self, r: mut Reader, w: mut Writer, depth: i32) ! Error {
+    fn patch(self, r: mut Reader, depth: i32) -> Patch ! Error {
         let added = try r.count(MAX_LIST)
         let removed = try r.count(MAX_LIST)
-        var body = Writer.new()
-        var kept = 0
+        var patch = Patch.new(false)
         for _ in 0usize..added {
-            if try self.one_component(mut r, mut body, depth) {
-                kept += 1
+            try self.one_component(mut r, mut patch, depth)
+        }
+        try self.removals(mut r, removed, mut patch)
+        return patch
+    }
+
+    // The `n` component types a patch removes.
+    fn removals(self, r: mut Reader, n: usize, patch: mut Patch) ! Error {
+        for _ in 0usize..n {
+            let kind = try r.varint()
+            if let to = try self.maps.component(kind) {
+                patch.remove(try self.maps.canon(kind), to)
             }
         }
-        var gone = Writer.new()
-        var gone_kept = 0
-        for _ in 0usize..removed {
-            if let k = try self.maps.component(try r.varint()) {
-                gone.varint(k)
-                gone_kept += 1
-            }
-        }
-        w.varint(kept)
-        w.varint(gone_kept)
-        w.raw(body.into_bytes())
-        w.raw(gone.into_bytes())
     }
 
     fn removed(self, r: mut Reader, w: mut Writer) ! Error {
@@ -245,20 +237,15 @@ impl Items {
         w.raw(gone.into_bytes())
     }
 
-    // Type and body of one component. Writes them and returns true, or reads past them and
-    // returns false if `to` has no such component.
-    fn one_component(self, r: mut Reader, w: mut Writer, depth: i32) -> bool ! Error {
+    // One component, added to `patch`, or read past if the destination has no such component.
+    fn one_component(self, r: mut Reader, patch: mut Patch, depth: i32) ! Error {
         let kind = try r.varint()
         let c = try self.maps.canon(kind)
-        let to = try self.maps.component(kind)
-        if to == none {
-            var scrap = Writer.new()
-            try self.component(c, mut r, mut scrap, depth)
-            return false
+        var one = Writer.new()
+        try self.component(c, mut r, mut one, depth)
+        if let to = try self.maps.component(kind) {
+            patch.add(c, to, one)
         }
-        w.varint(to ?? 0)
-        try self.component(c, mut r, mut w, depth)
-        return true
     }
 
     // The body of the component whose 26.4 ID is `c`.

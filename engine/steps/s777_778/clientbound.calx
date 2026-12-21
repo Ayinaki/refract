@@ -11,6 +11,7 @@ import steps.s777_778.maps.{FALLING_BLOCK, Maps, PLAYER_778, SILENT_777, is_fire
 import steps.s777_778.store.{Store}
 import steps.s777_778.values.{END, next, particle, recipe_display, slot_display, value}
 import types.lpvec
+import types.substitute.{note}
 import wire.{MAX_STRING, Position, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
@@ -528,8 +529,10 @@ impl Handler<Store> for ContainerContent {
         let n = try ctx.r.count(MAX_LIST)
         ctx.w.varint(i32.wrap(n))
         for _ in 0usize..n {
+            note(mut ctx)
             try ctx.store.down.slot(mut ctx.r, mut ctx.w)
         }
+        note(mut ctx)
         try ctx.store.down.slot(mut ctx.r, mut ctx.w)
     }
 }
@@ -542,6 +545,7 @@ impl Handler<Store> for ContainerSetSlot {
         ctx.w.varint(try ctx.r.varint())
         ctx.w.varint(try ctx.r.varint())
         try ctx.r.copy_to(mut ctx.w, 2usize)
+        note(mut ctx)
         try ctx.store.down.slot(mut ctx.r, mut ctx.w)
     }
 }
@@ -551,6 +555,7 @@ pub struct SetCursorItem {}
 
 impl Handler<Store> for SetCursorItem {
     fn run(ctx: mut Ctx<Store>) ! Error {
+        note(mut ctx)
         try ctx.store.down.slot(mut ctx.r, mut ctx.w)
     }
 }
@@ -561,6 +566,7 @@ pub struct SetPlayerInventory {}
 impl Handler<Store> for SetPlayerInventory {
     fn run(ctx: mut Ctx<Store>) ! Error {
         ctx.w.varint(try ctx.r.varint())
+        note(mut ctx)
         try ctx.store.down.slot(mut ctx.r, mut ctx.w)
     }
 }
@@ -575,6 +581,7 @@ impl Handler<Store> for SetEquipment {
         loop {
             let slot = try ctx.r.u8()
             ctx.w.u8(slot)
+            note(mut ctx)
             try ctx.store.down.slot(mut ctx.r, mut ctx.w)
             if (slot & 0x80) == 0 {
                 break
@@ -600,6 +607,7 @@ impl Handler<Store> for MerchantOffers {
         ctx.w.varint(i32.wrap(n))
         for _ in 0usize..n {
             try item_cost(ctx.store, mut ctx.r, mut ctx.w)
+            note(mut ctx)
             try ctx.store.down.slot(mut ctx.r, mut ctx.w)
             let second = try ctx.r.present()
             ctx.w.present(second)
@@ -633,6 +641,7 @@ impl Handler<Store> for Advancements {
             if display {
                 try copy_nbt(mut ctx.r, mut ctx.w)
                 try copy_nbt(mut ctx.r, mut ctx.w)
+                note(mut ctx)
                 try ctx.store.down.template(mut ctx.r, mut ctx.w)
                 ctx.w.varint(try ctx.r.varint())
                 let flags = try ctx.r.i32()

@@ -17,14 +17,6 @@ pub struct Entity {
     pub using_item: bool = false
 }
 
-/// A replacement can be reversed only if this connection actually saw it.
-pub struct Replacement {
-    pub token: i32
-    pub shown: i16
-    pub damage: i16
-    pub original: List<u8>
-}
-
 /// A boss bar has no native 1.8 representation. Updates use the action bar.
 pub struct Boss {
     pub title: String
@@ -43,8 +35,6 @@ pub struct Store {
     pub brewing: i32 = -1
     pub shield: bool = false
     pub bosses: Map<String, Boss>
-    pub replacements: List<Replacement>
-    pub next: i32 = 0
     /// Teleports the client has not been heard of about.
     pub teleports: Teleports
 }
@@ -58,7 +48,6 @@ pub fn create() -> Store {
         particles: maps.table(107, 47, Registry.Particle) ?? panic("missing particles"),
         entities: Map<i32, Entity>(),
         riders: Map<i32, i32>(),
-        replacements: [],
         bosses: Map<String, Boss>(),
         teleports: Teleports.new(),
     }

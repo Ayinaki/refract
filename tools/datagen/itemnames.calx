@@ -1,0 +1,272 @@
+/// The English names of the items an older client only gets a stand-in for,
+/// `engine/mappings/names.calx`. A step puts the name on the stand-in, so that leaf litter, which
+/// 1.21.4 shows as a dead bush, still says what it is.
+///
+/// An item is listed for a step if the step's table sends it to another item by a fallback rule.
+/// One that is there under another name or ID is not, so the list also tells a stand-in from a
+/// rename. The name is the newest version's `displayName`, reached by following the item up
+/// through every later step's table: what a dirt path is called today, not what 1.16 called it.
+/// It is empty where the stand-in is called the same.
+import std.fs.{read_text}
+import std.json.{Json, parse}
+import emit.{HEADER}
+import mapbuild.{Built}
+import regdata.{FLATTENING, Found, Space}
+
+/// One step's item tables, kept until the newest version's names are known.
+pub struct ItemStep {
+    /// The newer protocol of the step.
+    pub hi: i32
+    pub up: List<i32>
+    pub down: List<i32>
+    /// The IDs of `hi` a fallback rule maps.
+    pub fallen: List<i32>
+    /// Whether both sides number items `id * 16 + damage`, so that 16 IDs are one item.
+    pub numeric: bool
+}
+
+/// A stand-in as it is listed: the item, what it is shown as, and its name.
+pub struct Listed {
+    pub id: i32
+    pub shown: i32
+    pub name: String
+}
+
+// The stand-ins a step picks in its code, because `minecraft-data` doesn't tell the variants of a
+// numeric item apart: the newer protocol, the item, and what it is shown as. 1.8 has no dragon
+// head, and the one bed before 1.12 is red, which is 14 from there on.
+fn picked_by_hand() -> List<(i32, i32, i32)> {
+    var out: List<(i32, i32, i32)> = [(107, 397 * 16 + 5, 397 * 16 + 1)]
+    for color in 0..16 {
+        if color != 14 {
+            out.push((335, 355 * 16 + color, 355 * 16))
+        }
+    }
+    return out
+}
+
+// An item a rule sends to another that its step turns into the same thing: 1.8 keeps a splash
+// potion in the damage of the potion item.
+const SPLASH_POTION: (i32, i32) = (107, 438 * 16)
+
+/// The step's tables with the IDs that fell back. A spawn egg is left out across the flattening
+/// if the older side has its mob: 1.12 keeps every mob in one egg item, which the table can't say.
+/// `mobs` is the step's entity type table.
+pub fn item_step(hi: i32, up: List<i32>, down: Built, space: Space, older_numeric: bool, mobs: Built?) -> ItemStep {
+    var fallen: List<i32> = []
+    for id in 0usize..space.len() {
+        let name = space.names[id].copy()
+        if name.is_empty() or not space.real[id] or not down.fallbacks.contains(name) {
+            continue
+        }
+        if older_numeric and not space.numeric and name.ends_with("_spawn_egg") {
+            if let m = mobs {
+                if not m.fallbacks.contains(name[..name.len() - 10usize].copy()) {
+                    continue
+                }
+            }
+        }
+        fallen.push(i32.wrap(id))
+    }
+    return ItemStep { hi: hi, up: up.copy(), down: down.table.copy(), fallen: fallen, numeric: space.numeric }
+}
+
+/// The `displayName` of each item in an `items.json`, by ID, empty for an ID it lacks.
+pub fn display_names(f: Found) -> List<String> ! Error {
+    let text = try read_text(f.file).context("reading {f.file}") ?? String()
+    let Json.Array(items) = try parse(text).context("parsing {f.file}") else {
+        fail "{f.file} isn't a list"
+    }
+    var out: List<String> = []
+    for item in items {
+        let Json.Int(id) = item.get(String("id")) ?? Json.Null else continue
+        let Json.Str(name) = item.get(String("displayName")) ?? Json.Null else continue
+        while out.len() <= usize.wrap(id) {
+            out.push(String())
+        }
+        out[usize.wrap(id)] = name
+    }
+    return out
+}
+
+fn climb(start: i32, steps: List<ItemStep>, from: usize) -> i32 {
+    var id = start
+    for k in from..steps.len() {
+        if id < 0 or usize.wrap(id) >= steps[k].up.len() {
+            return -1
+        }
+        id = steps[k].up[usize.wrap(id)]
+    }
+    return id
+}
+
+fn name_at(names: List<String>, id: i32) -> String {
+    return if id < 0 or usize.wrap(id) >= names.len() { String() } else { names[usize.wrap(id)].copy() }
+}
+
+/// Each step's stand-ins with their names, by ID. A numeric item is listed once, under damage 0,
+/// and again for each damage value that has another name.
+pub fn collect(steps: List<ItemStep>, newest: List<String>) -> List<(i32, List<Listed>)> ! Error {
+    var out: List<(i32, List<Listed>)> = []
+    for (at, s) in steps.enumerate() {
+        var found: List<Listed> = []
+        for id in s.fallen {
+            if (s.hi, id - id % 16) == SPLASH_POTION {
+                continue
+            }
+            let shown = s.down[usize.wrap(id)]
+            let name = name_at(newest, climb(id, steps, at + 1usize))
+            if name.is_empty() {
+                fail "item {id} of protocol {s.hi} has no name in the newest version"
+            }
+            let same = name_at(newest, climb(shown, steps, at)) == name
+            found.push(Listed { id: id, shown: shown, name: if same { String() } else { name } })
+        }
+        for (hi, id, shown) in picked_by_hand() {
+            if hi == s.hi {
+                let name = name_at(newest, climb(id, steps, at + 1usize))
+                if name.is_empty() {
+                    fail "item {id} of protocol {hi} has no name in the newest version"
+                }
+                found.push(Listed { id: id, shown: shown, name: name })
+            }
+        }
+        found.sort_by_key(|e| e.id)
+        var kept: List<Listed> = []
+        var base = -1
+        var base_name = String()
+        for e in found {
+            if s.numeric {
+                if e.id % 16 == 0 {
+                    base = e.id
+                    base_name = e.name.copy()
+                } else if e.id - e.id % 16 == base and e.name == base_name {
+                    continue
+                }
+            }
+            kept.push(e.copy())
+        }
+        if not kept.is_empty() {
+            out.push((s.hi, kept))
+        }
+    }
+    return out
+}
+
+/// The names of 1.13's spawn eggs in the order of their IDs. Before it one item holds every mob, so
+/// no table lists them.
+pub fn egg_names(steps: List<ItemStep>, items: List<String>, newest: List<String>) -> List<String> ! Error {
+    var out: List<String> = []
+    for (at, s) in steps.enumerate() {
+        if s.hi != FLATTENING {
+            continue
+        }
+        for (id, name) in items.enumerate() {
+            if name.ends_with("_spawn_egg") {
+                out.push(name_at(newest, climb(i32.wrap(id), steps, at + 1usize)))
+            }
+        }
+    }
+    if out.is_empty() or out.contains("") {
+        fail "a spawn egg of 1.13 has no name in the newest version"
+    }
+    return out
+}
+
+fn quoted(name: String) -> String {
+    return "\"{name.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+}
+
+fn numbers(s: mut String, values: List<i32>) {
+    var line = String("   ")
+    for v in values {
+        if line.len() + 8usize > 100usize {
+            s.push_str("{line}\n")
+            line = String("   ")
+        }
+        line.push_str(" {v},")
+    }
+    s.push_str("{line}\n")
+}
+
+/// `engine/mappings/names.calx`.
+pub fn names_source(all: List<(i32, List<Listed>)>, eggs: List<String>) -> String {
+    var total = 0usize
+    for (_, found) in all {
+        total += found.len()
+    }
+    var s = String(HEADER)
+    s.push_str("/// The items a step only has a stand-in for on its older side, with their English names. See\n")
+    s.push_str("/// docs/dev/MAPPINGS.md; `types.substitute` reads it.\n")
+    s.push_str("module mappings.names\n\n")
+    s.push_str("/// The newer protocol of each step that has any, with its first entry and the one after its\n/// last.\n")
+    s.push_str("pub const STEPS: [(i32, u32, u32); {all.len()}] = [\n")
+    var from = 0usize
+    for (hi, found) in all {
+        s.push_str("    ({hi}, {from}, {from + found.len()}),\n")
+        from += found.len()
+    }
+    s.push_str("]\n\n/// Item IDs of the newer protocol, ascending within a step. Before 1.13 `id * 16 + damage`.\n")
+    s.push_str("pub const IDS: [i32; {total}] = [\n")
+    for (_, found) in all {
+        var ids: List<i32> = []
+        for e in found { ids.push(e.id) }
+        numbers(mut s, ids)
+    }
+    s.push_str("]\n\n/// The item of the older protocol each entry of `IDS` is shown as.\n")
+    s.push_str("pub const SHOWN: [i32; {total}] = [\n")
+    for (_, found) in all {
+        var ids: List<i32> = []
+        for e in found { ids.push(e.shown) }
+        numbers(mut s, ids)
+    }
+    s.push_str("]\n\n/// The name of each entry of `IDS`, empty where the stand-in is called the same.\npub const NAMES: [str; {total}] = [\n")
+    for (hi, found) in all {
+        s.push_str("    // {hi}\n")
+        for e in found {
+            s.push_str("    {quoted(e.name)},\n")
+        }
+    }
+    s.push_str("]\n\n/// The names of 1.13's spawn eggs in the order of their IDs.\npub const EGGS: [str; {eggs.len()}] = [\n")
+    for name in eggs {
+        s.push_str("    {quoted(name)},\n")
+    }
+    s.push_str("]\n")
+    return s
+}
+
+@test
+fn a_stand_in_gets_the_newest_name_and_a_rename_none() ! Error {
+    let newest: List<String> = [String("Air"), String("Dead Bush"), String("Dirt Path"), String("Leaf Litter")]
+    // The first step gets the path, which the second renames. The third gets leaf litter.
+    let steps: List<ItemStep> = [
+        ItemStep { hi: 2, up: [0, 1], down: [0, 1, 1], fallen: [2], numeric: false },
+        ItemStep { hi: 3, up: [0, 1, 2], down: [0, 1, 2], fallen: [], numeric: false },
+        ItemStep { hi: 4, up: [0, 1, 2], down: [0, 1, 2, 1], fallen: [3], numeric: false },
+    ]
+    let all = try collect(steps, newest)
+    assert(all.len() == 2usize and all[0].0 == 2 and all[1].0 == 4)
+    let path = all[0].1[0].copy()
+    assert(all[0].1.len() == 1usize and path.id == 2 and path.shown == 1 and path.name == "Dirt Path")
+    let litter = all[1].1[0].copy()
+    assert(all[1].1.len() == 1usize and litter.id == 3 and litter.shown == 1 and litter.name == "Leaf Litter")
+}
+
+@test
+fn a_numeric_item_is_listed_once_per_name() ! Error {
+    let newest: List<String> = [String("Air"), String("White Concrete"), String("Black Concrete")]
+    var up: List<i32> = [0; 32]
+    up[16] = 1
+    for i in 17usize..31usize { up[i] = 1 }
+    up[31] = 2
+    var fallen: List<i32> = []
+    for i in 16..32 { fallen.push(i) }
+    let steps: List<ItemStep> = [
+        ItemStep { hi: 2, up: [0; 16], down: [0; 32], fallen: fallen, numeric: true },
+        ItemStep { hi: 3, up: up, down: [0, 16, 31], fallen: [], numeric: false },
+    ]
+    let all = try collect(steps, newest)
+    assert(all.len() == 1usize and all[0].1.len() == 2usize)
+    assert(all[0].1[0].id == 16 and all[0].1[0].name == "White Concrete")
+    assert(all[0].1[1].id == 31 and all[0].1[1].name == "Black Concrete")
+}

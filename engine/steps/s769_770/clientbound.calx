@@ -10,6 +10,7 @@ import step.{Ctx, Handler}
 import steps.s769_770.store.{EXPERIENCE_ORB, FALLING_BLOCK, PIG, STRIDER, Store, horse_like, minecart, vanilla_sections}
 import types.chunk.{sections_counted}
 import types.item.{SetOf}
+import types.substitute.{note}
 import types.text.{copy_down, copy_nbt_down, copy_optional_down}
 import steps.s769_770.text.{chat_type}
 import types.metadata
@@ -248,10 +249,12 @@ impl Handler<Store> for SetEquipment {
                 let start = ctx.r.mark()
                 let count = try ctx.r.varint()
                 ctx.r.seek(start)
+                note(mut ctx)
                 try ctx.store.down.slot(mut ctx.r, mut one)
                 ctx.store.saddled.insert(entity, count > 0)
                 saddle = true
             } else {
+                note(mut ctx)
                 try ctx.store.down.slot(mut ctx.r, mut one)
                 slots.push(slot & 0x7F)
                 kept.push(one.into_bytes())
@@ -613,6 +616,7 @@ impl Handler<Store> for Advancements {
             if display {
                 try copy_down(mut ctx.r, mut ctx.w)
                 try copy_down(mut ctx.r, mut ctx.w)
+                note(mut ctx)
                 try ctx.store.down.slot(mut ctx.r, mut ctx.w)
                 ctx.w.varint(try ctx.r.varint())
                 let flags = try ctx.r.i32()
@@ -768,8 +772,10 @@ impl Handler<Store> for ContainerContent {
         let n = try ctx.r.count(MAX_LIST)
         ctx.w.varint(i32.wrap(n))
         for _ in 0usize..n {
+            note(mut ctx)
             try ctx.store.down.slot(mut ctx.r, mut ctx.w)
         }
+        note(mut ctx)
         try ctx.store.down.slot(mut ctx.r, mut ctx.w)
     }
 }
@@ -782,6 +788,7 @@ impl Handler<Store> for ContainerSetSlot {
         ctx.w.varint(try ctx.r.varint())
         ctx.w.varint(try ctx.r.varint())
         try ctx.r.copy_to(mut ctx.w, 2usize)
+        note(mut ctx)
         try ctx.store.down.slot(mut ctx.r, mut ctx.w)
     }
 }
@@ -791,6 +798,7 @@ pub struct SetCursorItem {}
 
 impl Handler<Store> for SetCursorItem {
     fn run(ctx: mut Ctx<Store>) ! Error {
+        note(mut ctx)
         try ctx.store.down.slot(mut ctx.r, mut ctx.w)
     }
 }
@@ -801,6 +809,7 @@ pub struct SetPlayerInventory {}
 impl Handler<Store> for SetPlayerInventory {
     fn run(ctx: mut Ctx<Store>) ! Error {
         ctx.w.varint(try ctx.r.varint())
+        note(mut ctx)
         try ctx.store.down.slot(mut ctx.r, mut ctx.w)
     }
 }
@@ -822,6 +831,7 @@ impl Handler<Store> for MerchantOffers {
         ctx.w.varint(i32.wrap(n))
         for _ in 0usize..n {
             try item_cost(ctx.store, mut ctx.r, mut ctx.w)
+            note(mut ctx)
             try ctx.store.down.slot(mut ctx.r, mut ctx.w)
             let second = try ctx.r.present()
             ctx.w.present(second)

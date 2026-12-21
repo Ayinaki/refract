@@ -1,12 +1,15 @@
 /// Legacy slots, item and tile NBT. Numeric IDs and damage survive the
 /// earlier hops unless this step substitutes an item or merges its variants.
+/// `types.substitute` describes the name and the mark a substitute gets.
 module steps.s316_335.items
 
-import nbt.tag.{Form, copy, read, write}
+import mappings.lookup.{Registry}
+import nbt.tag.{Form, read, write}
 import std.nbt.{Tag}
 import step.{Ctx, Handler}
 import steps.s316_335.store.{Store, make}
-import steps.s340_393.items.{durable}
+import steps.s340_393.items.{durable, egg_label}
+import types.substitute.{add_name, fields_of, legacy_name, mark, mark_key, numeric_name, remove_name, tag_of, unmark}
 import wire.{Reader, Writer, from_hex, to_hex}
 
 // The 1.11 name changes (pk and pu) matched to the IDs 1.10 registers.
@@ -165,8 +168,8 @@ pub fn tile(data: mut Tag, hi: i32, up: bool) -> bool {
     return true
 }
 
-fn filter(tag: mut Tag, field: str, hi: i32) {
-    let Tag.List(entries) = tag.remove(String(field)) ?? Tag.End else return
+fn filter(fields: mut LinkedMap<String, Tag>, field: str, hi: i32) {
+    let Tag.List(entries) = fields.remove(String(field)) ?? Tag.End else return
     var out = List<Tag>()
     for entry in entries {
         let id = (entry.get(String("id")) ?? Tag.End).as_int() ?? -1i64
@@ -174,7 +177,7 @@ fn filter(tag: mut Tag, field: str, hi: i32) {
         if hi == 315 and (id == 10i64 or id == 71i64) { continue }
         out.push(entry.copy())
     }
-    _ = tag.insert(String(field), Tag.List(out))
+    fields.insert(String(field), Tag.List(out))
 }
 
 /// Item ID and damage in a legacy stack or an item particle.
@@ -188,57 +191,160 @@ pub fn legacy(s: Store, id: i32, damage: i32) -> (i32, i32) ! Error {
     return (key >> 4, key & 15)
 }
 
+const EGG: i32 = 383
+const RED_BED: i32 = 14
+
+// The English name of the spawn egg with this `EntityTag`, by its 1.11 name.
+// 1.10 tells a stray and a husk from their kin by a number.
+fn egg_of(name: String, hi: i32) -> str {
+    if hi != 210 { return egg_label(name) }
+    return match name {
+        "PolarBear" => egg_label(String("polar_bear")),
+        "Skeleton" => egg_label(String("stray")),
+        "Zombie" => egg_label(String("husk")),
+        _ => "",
+    }
+}
+
+// Whether 1.10 has this mob of 1.11 as a type of its own.
+fn renamed(name: String) -> bool {
+    for (modern, _) in MOBS {
+        if modern == name { return true }
+    }
+    return false
+}
+
+// Converts the mob in a spawn egg. One the older release lacks is shown as
+// another, so the mark keeps the whole tag, and not only the item.
+fn egg_down(fields: mut LinkedMap<String, Tag>, hi: i32, named: bool) {
+    let real = fields.remove(String("EntityTag")) else return
+    var shown = real.copy()
+    mob(mut shown, hi, false)
+    let same = shown == real or (hi == 315 and renamed(tag_key(real)))
+    fields.insert(String("EntityTag"), shown)
+    if same { return }
+    let label = egg_of(tag_key(real), hi)
+    let added = named and label != "" and add_name(mut fields, legacy_name(label))
+    var held = LinkedMap<String, Tag>()
+    held.insert(String("EntityTag"), real)
+    held.insert(String("Named"), Tag.Byte(if added { 1 } else { 0 }))
+    fields.insert(mark_key(hi), Tag.Compound(held))
+}
+
+// Gives a spawn egg its mob back, from the mark if it is one this step sets.
+fn egg_up(fields: mut LinkedMap<String, Tag>, hi: i32) {
+    let held = fields.remove(mark_key(hi)) ?? Tag.End
+    let real = held.get(String("EntityTag")) ?? Tag.End
+    let shown = fields.remove(String("EntityTag")) else return
+    var again = real.copy()
+    mob(mut again, hi, false)
+    if shown == again {
+        fields.insert(String("EntityTag"), real)
+        if held.get(String("Named")) == some(Tag.Byte(1)) { remove_name(mut fields) }
+        return
+    }
+    var entity = shown
+    mob(mut entity, hi, true)
+    fields.insert(String("EntityTag"), entity)
+}
+
+// The item and damage that `shown` stands in for, taken from the mark. The
+// one bed of 1.11 is red.
+fn original(s: Store, fields: mut LinkedMap<String, Tag>, shown: (i32, i32)) -> (i32, i32) ! Error {
+    let hi = s.ids.from
+    // An egg's mark holds the mob, for `egg_up`.
+    if shown.0 == EGG { return shown }
+    if let real = unmark(mut fields, hi) {
+        let (id, damage) = (real >> 16, i32(i16.wrap(real)))
+        if id > 0 and id <= 2267 and (try legacy(s, id, damage)) == shown { return (id, damage) }
+    }
+    return if hi == 335 and shown.0 == 355 { (355, RED_BED) } else { shown }
+}
+
+// An item as debug mode names it: `id * 16 + variant`.
+fn key_of(id: i32, damage: i32) -> i32 {
+    return id * 16 + (if durable(id) { 0 } else { damage & 15 })
+}
+
 /// Both network forms use named NBT and a signed short item ID. Only 1.11
-/// changed identifiers inside stacks sent by the client.
-pub fn slot(s: Store, r: mut Reader, w: mut Writer, up: bool) ! Error {
+/// changed identifiers inside stacks sent by the client. A substitute gets
+/// its name and mark on the way down, unless `named` is false (an item frame
+/// shows the name), and is turned back on the way up. Returns the item read
+/// and the one written if this step substituted it.
+pub fn slot(s: Store, r: mut Reader, w: mut Writer, up: bool, named: bool = true) -> (i32, i32)? ! Error {
     let id = i32(try r.i16())
     if id == -1 {
         w.i16(-1)
-        return
+        return none
     }
     let count = try r.i8()
     let damage = i32(try r.i16())
-    let (dst, variant) = if up { (id, damage) } else { try legacy(s, id, damage) }
+    let hi = s.ids.from
+    let start = r.mark()
+    var fields = try fields_of(try read(mut r, Form.Named))
+    let marked = up and fields.contains(mark_key(hi))
+    let (dst, variant) = if up { try original(s, mut fields, (id, damage)) } else { try legacy(s, id, damage) }
     if dst == 0 {
         w.i16(-1)
-        var discard = Writer.new()
-        try copy(mut r, mut discard, Form.Named, Form.Named)
-        return
+        return none
     }
     w.i16(i16.wrap(dst))
     w.i8(count)
     w.i16(i16.wrap(variant))
-    let hi = s.ids.from
-    if (hi == 335 or hi == 210) and id != 383 and id != 52 {
-        try copy(mut r, mut w, Form.Named, Form.Named)
-        return
+    // White is the bed's damage 0, which is red before 1.12.
+    let bed = hi == 335 and id == 355
+    let substituted = not up and (if bed { damage != RED_BED } else { dst != id or variant != damage })
+    if (hi == 335 or hi == 210) and id != EGG and id != 52 and dst == id and not substituted and not marked {
+        // Nothing inside this stack changes at this step.
+        r.copy_since(start, mut w)
+        return none
     }
-    let raw = try read(mut r, Form.Named) else {
-        w.u8(0)
-        return
-    }
-    var data = raw
     if not up and (hi == 316 or hi == 315) {
-        filter(mut data, "ench", hi)
-        filter(mut data, "StoredEnchantments", hi)
+        filter(mut fields, "ench", hi)
+        filter(mut fields, "StoredEnchantments", hi)
     }
-    child(mut data, "EntityTag", hi, up)
-    if let value = data.remove(String("BlockEntityTag")) {
+    if id == EGG {
+        if up { egg_up(mut fields, hi) } else { egg_down(mut fields, hi, named) }
+    } else if let value = fields.remove(String("EntityTag")) {
+        var entity = value
+        mob(mut entity, hi, up)
+        fields.insert(String("EntityTag"), entity)
+    }
+    if let value = fields.remove(String("BlockEntityTag")) {
         var block = value
-        if tile(mut block, hi, up) { _ = data.insert(String("BlockEntityTag"), block) }
+        if tile(mut block, hi, up) {
+            // A shulker box went down as a chest.
+            if up and dst >= 219 and dst <= 234 and tag_key(block) == "chest" { rename(mut block, "minecraft:shulker_box") }
+            fields.insert(String("BlockEntityTag"), block)
+        }
     }
-    write(mut w, Form.Named, some(data))
+    if substituted {
+        let label = if named { numeric_name(hi, id, damage) } else { "" }
+        mark(mut fields, hi, (id << 16) | (damage & 65535), if label == "" { String() } else { legacy_name(label) })
+    }
+    write(mut w, Form.Named, tag_of(fields))
+    return if substituted { some((key_of(id, damage), key_of(dst, variant))) } else { none }
+}
+
+// Converts the stack that comes next for the client, and tells debug mode if
+// it became another item.
+fn send(ctx: mut Ctx<Store>, w: mut Writer) ! Error {
+    if let (source, shown) = try slot(ctx.store, mut ctx.r, mut w, false) {
+        ctx.substituted(Registry.Item, source, shown)
+    }
 }
 
 /// Window content and individual slot changes use the same stack codec.
 pub struct Window {}
 impl Handler<Store> for Window {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.w.u8(try ctx.r.u8())
+        var out = Writer.new()
+        out.u8(try ctx.r.u8())
         let n = try ctx.r.i16()
         if n < 0 or usize.wrap(n) > ctx.r.left() / 2usize { fail "bad slot count {n}" }
-        ctx.w.i16(n)
-        for _ in 0..i32(n) { try slot(ctx.store, mut ctx.r, mut ctx.w, false) }
+        out.i16(n)
+        for _ in 0..i32(n) { try send(mut ctx, mut out) }
+        ctx.w.append(out)
     }
 }
 
@@ -246,8 +352,10 @@ impl Handler<Store> for Window {
 pub struct SetSlot {}
 impl Handler<Store> for SetSlot {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try ctx.r.copy_to(mut ctx.w, 3usize)
-        try slot(ctx.store, mut ctx.r, mut ctx.w, false)
+        var out = Writer.new()
+        try ctx.r.copy_to(mut out, 3usize)
+        try send(mut ctx, mut out)
+        ctx.w.append(out)
     }
 }
 
@@ -255,9 +363,11 @@ impl Handler<Store> for SetSlot {
 pub struct Equipment {}
 impl Handler<Store> for Equipment {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.w.varint(try ctx.r.varint())
-        ctx.w.varint(try ctx.r.varint())
-        try slot(ctx.store, mut ctx.r, mut ctx.w, false)
+        var out = Writer.new()
+        out.varint(try ctx.r.varint())
+        out.varint(try ctx.r.varint())
+        try send(mut ctx, mut out)
+        ctx.w.append(out)
     }
 }
 
@@ -266,7 +376,7 @@ pub struct Click {}
 impl Handler<Store> for Click {
     fn run(ctx: mut Ctx<Store>) ! Error {
         try ctx.r.copy_to(mut ctx.w, 7usize)
-        try slot(ctx.store, mut ctx.r, mut ctx.w, true)
+        _ = try slot(ctx.store, mut ctx.r, mut ctx.w, true)
     }
 }
 
@@ -275,7 +385,7 @@ pub struct Creative {}
 impl Handler<Store> for Creative {
     fn run(ctx: mut Ctx<Store>) ! Error {
         try ctx.r.copy_to(mut ctx.w, 2usize)
-        try slot(ctx.store, mut ctx.r, mut ctx.w, true)
+        _ = try slot(ctx.store, mut ctx.r, mut ctx.w, true)
     }
 }
 
@@ -304,11 +414,11 @@ impl Handler<Store> for Trades {
         let n = try ctx.r.u8()
         out.u8(n)
         for _ in 0..i32(n) {
-            try slot(ctx.store, mut ctx.r, mut out, false)
-            try slot(ctx.store, mut ctx.r, mut out, false)
+            try send(mut ctx, mut out)
+            try send(mut ctx, mut out)
             let extra = try ctx.r.bool()
             out.bool(extra)
-            if extra { try slot(ctx.store, mut ctx.r, mut out, false) }
+            if extra { try send(mut ctx, mut out) }
             try ctx.r.copy_to(mut out, 9usize)
         }
         ctx.to_client("custom_payload", out)
@@ -320,9 +430,9 @@ fn older_slots_keep_damage_and_replace_new_content_only_at_its_boundary() ! Erro
     for (hi, lo, src, dst) in [(335, 316, "00fb01000e00", "002301000e00"), (335, 316, "016301000b00", "016301000000"), (316, 315, "01c401000000", "017301000000"), (315, 210, "011601012c00", "011601012c00"), (210, 110, "00d601000000", "002301000e00")] {
         var r = Reader.new(from_hex(String(src)))
         var w = Writer.new()
-        try slot(make(hi, lo), mut r, mut w, false)
+        _ = try slot(make(hi, lo), mut r, mut w, false)
         let result = to_hex(w.into_bytes())
-        assert(result == dst, "{src} became {result}")
+        assert(result.starts_with(dst[..10]), "{src} became {result}")
     }
 }
 
@@ -354,11 +464,75 @@ fn old_egg_subtypes_recover_their_names_and_enchantments_filter_by_release() {
         _ = ench.insert(String("id"), Tag.Short(i16.wrap(id)))
         list.push(ench)
     }
-    var book = Tag.Compound(LinkedMap<String, Tag>())
-    _ = book.insert(String("StoredEnchantments"), Tag.List(list))
+    var book = LinkedMap<String, Tag>()
+    book.insert(String("StoredEnchantments"), Tag.List(list))
     filter(mut book, "StoredEnchantments", 316)
-    assert(book.get(String("StoredEnchantments"))!.len() == 3usize)
+    assert(book[String("StoredEnchantments")].len() == 3usize)
     filter(mut book, "StoredEnchantments", 315)
-    let Tag.List(kept) = book.get(String("StoredEnchantments"))! else panic("missing stored enchantment")
+    let Tag.List(kept) = book.remove(String("StoredEnchantments")) ?? Tag.End else panic("missing stored enchantment")
     assert(kept.len() == 1usize and kept[0].get(String("id")) == some(Tag.Short(16)))
+}
+
+// Takes a slot down a step and returns it with its display name and its bytes on the way back.
+fn there_and_back(hi: i32, lo: i32, stack: String, named: bool) -> (String, String, String) ! Error {
+    let s = make(hi, lo)
+    var r = Reader.new(from_hex(stack))
+    var w = Writer.new()
+    _ = try slot(s, mut r, mut w, false, named: named)
+    let shown = w.into_bytes()
+    var seen = Reader.new(shown.copy())
+    let head = to_hex(try seen.bytes(5usize))
+    var fields = try fields_of(try read(mut seen, Form.Named))
+    let name = (fields.remove(String("display")) ?? Tag.End).get(String("Name")) ?? Tag.End
+    var back = Reader.new(shown)
+    var out = Writer.new()
+    _ = try slot(s, mut back, mut out, true)
+    return (head, name.as_str() ?? String(""), to_hex(out.into_bytes()))
+}
+
+@test
+fn a_substitute_says_what_it_is_and_goes_back_as_itself() ! Error {
+    let cases = [
+        (335, 316, "00fb01000e00", "002301000e", "§rRed Concrete"),
+        (335, 316, "016301000b00", "0163010000", "§rBlue Bed"),
+        (335, 316, "016301000000", "0163010000", "§rWhite Bed"),
+        (316, 315, "01c405000000", "0173050000", "§rIron Nugget"),
+        (315, 210, "00da40000000", "0017400000", "§rObserver"),
+        (315, 210, "01c101000000", "0142010000", "§rTotem of Undying"),
+        (210, 110, "00d602000000", "002302000e", "§rNether Wart Block"),
+    ]
+    for (hi, lo, stack, head, label) in cases {
+        let (shown, name, back) = try there_and_back(hi, lo, String(stack), true)
+        assert(shown == head and name == label, "{stack} became {shown}, {name}")
+        assert(back == stack, "{stack} came back as {back}")
+        let (_, bare, again) = try there_and_back(hi, lo, String(stack), false)
+        assert(bare == "" and again == stack)
+    }
+    // The bed 1.11 has is red.
+    let (bed, name, back) = try there_and_back(335, 316, String("016301000e00"), true)
+    assert(bed == "0163010000" and name == "" and back == "016301000e00")
+}
+
+@test
+fn a_spawn_egg_of_a_missing_mob_says_whose_it_is_and_keeps_it() ! Error {
+    let cases = [
+        (335, "minecraft:parrot", "§rParrot Spawn Egg"), (335, "minecraft:cow", ""),
+        (315, "minecraft:llama", "§rLlama Spawn Egg"), (315, "minecraft:evocation_illager", "§rEvoker Spawn Egg"),
+        (315, "minecraft:vex", "§rVex Spawn Egg"), (315, "minecraft:cow", ""),
+        (210, "PolarBear", "§rPolar Bear Spawn Egg"), (210, "Cow", ""),
+    ]
+    for (hi, kind, label) in cases {
+        var entity = LinkedMap<String, Tag>()
+        entity.insert(String("id"), Tag.String(String(kind)))
+        var fields = LinkedMap<String, Tag>()
+        fields.insert(String("EntityTag"), Tag.Compound(entity))
+        var w = Writer.new()
+        w.raw(from_hex(String("017f010000")))
+        write(mut w, Form.Named, tag_of(fields))
+        let stack = to_hex(w.into_bytes())
+        let lo = if hi == 335 { 316 } else if hi == 315 { 210 } else { 110 }
+        let (_, name, back) = try there_and_back(hi, lo, stack, true)
+        assert(name == label, "{kind} is called {name}")
+        assert(back == stack, "{kind} came back as {back}")
+    }
 }

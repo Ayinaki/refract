@@ -16,7 +16,7 @@ fn particle(s: Store, r: mut Reader, id: i32) -> (i32, i32, i32) ! Error {
     }
     if id == 27 {
         var discard = Writer.new()
-        let (item, damage) = try down(s, mut r, mut discard)
+        let (item, damage) = try down(s, mut r, mut discard, named: false)
         return (old, item, damage)
     }
     if id == 11 { _ = try r.bytes(16usize) }
@@ -103,7 +103,7 @@ fn metadata(s: Store, kind: i32, r: mut Reader, w: mut Writer) ! Error {
                     out.string(plain(try r.string(262144), 256), 256)
                 } else { out.string(String(""), 256) }
             },
-            6 => { _ = try down(s, mut r, mut out) },
+            6 => { _ = try down(s, mut r, mut out, named: false) },
             7 => out.bool(try r.bool()),
             8 => try r.copy_to(mut out, 12usize),
             9 => try r.copy_to(mut out, 8usize),

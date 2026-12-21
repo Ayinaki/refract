@@ -95,7 +95,7 @@ fn field_value(s: Store, e: Entity, key: u8, ty: u8, r: mut Reader, w: mut Write
         },
         2 => try r.copy_to(mut w, 4usize),
         3 | 4 => w.string(try r.string(MAX_STRING), MAX_STRING),
-        5 => try slot(s, mut r, mut w, false),
+        5 => { _ = try slot(s, mut r, mut w, false, named: false) },
         7 => try r.copy_to(mut w, 12usize),
         8 => try r.copy_to(mut w, 8usize),
         9 | 11 => {

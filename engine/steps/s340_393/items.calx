@@ -1,11 +1,13 @@
 /// Slots at the flattening boundary. A legacy item key is id * 16 + variant.
 /// Durability and filled-map numbers are independent of the variant.
+/// `types.substitute` describes the name and the mark a substitute gets.
 module steps.s340_393.items
 
 import nbt.tag.{Form, read, write}
 import std.json.{Json, parse}
 import std.nbt.{Tag}
 import steps.s340_393.store.{Store, new_store}
+import types.substitute.{egg_name, fields_of, json_name, legacy_name, mark, mark_key, stand_in, unmark}
 import wire.{Reader, Writer, from_hex, to_hex}
 
 /// Plain text for old display names and scoreboard fields, bounded in UTF-16.
@@ -82,6 +84,14 @@ fn enchantments(tag: mut Tag, src: str, dst: str, to_old: bool) {
 // Use the 1.12 entity names in EntityTag, including the two illagers.
 const EGGS: [str; 51] = ["bat", "blaze", "cave_spider", "chicken", "cod", "cow", "creeper", "dolphin", "donkey", "drowned", "elder_guardian", "enderman", "endermite", "evocation_illager", "ghast", "guardian", "horse", "husk", "llama", "magma_cube", "mooshroom", "mule", "ocelot", "parrot", "phantom", "pig", "polar_bear", "pufferfish", "rabbit", "salmon", "sheep", "shulker", "silverfish", "skeleton", "skeleton_horse", "slime", "spider", "squid", "stray", "tropical_fish", "turtle", "vex", "villager", "vindication_illager", "witch", "wither_skeleton", "wolf", "zombie", "zombie_horse", "zombie_pigman", "zombie_villager"]
 
+/// The English name of a mob's spawn egg, by the mob's 1.12 name, or "".
+pub fn egg_label(mob: String) -> str {
+    for (i, kind) in EGGS.enumerate() {
+        if kind == mob { return egg_name(i) }
+    }
+    return ""
+}
+
 /// Banner pattern colours in 1.12 count from black instead of white.
 pub fn patterns(tag: mut Tag) {
     let Tag.List(list) = tag.remove(String("Patterns")) ?? Tag.End else return
@@ -96,11 +106,26 @@ pub fn patterns(tag: mut Tag) {
     _ = tag.insert(String("Patterns"), Tag.List(out))
 }
 
+// A name of 1.13 in the older form. The client shows a stack's name in
+// italics, like a player's, unless it starts with a reset.
+fn old_name(name: String) -> String {
+    let text = plain(name.copy(), 32767)
+    if let ok(Json.Object(fields)) = parse(name) {
+        if let Json.Bool(false) = fields.find(String("italic")) { return "§r{text}" }
+    }
+    return text
+}
+
+fn new_name(name: String) -> String {
+    if not name.starts_with("§r") { return "{Json.Str(name.copy())}" }
+    return json_name(name.trim_prefix("§r"))
+}
+
 fn convert(tag: mut Tag, to_old: bool) {
     if let display = tag.remove(String("display")) {
         var d = display
         if let name = (d.get(String("Name")) ?? Tag.End).as_str() {
-            let text = if to_old { plain(name, 32767) } else { "{Json.Str(name)}" }
+            let text = if to_old { old_name(name) } else { new_name(name) }
             _ = d.insert(String("Name"), Tag.String(text))
         }
         _ = tag.insert(String("display"), d)
@@ -125,7 +150,9 @@ fn finish(w: mut Writer, tag: own Tag) {
 }
 
 /// Write a 1.12.2 slot and also return its numeric ID and damage for particles.
-pub fn down(s: Store, r: mut Reader, w: mut Writer) -> (i32, i32) ! Error {
+/// An item 1.12 lacks gets its name unless `named` is false (an item frame
+/// shows the name).
+pub fn down(s: Store, r: mut Reader, w: mut Writer, named: bool = true) -> (i32, i32) ! Error {
     let flat = i32(try r.i16())
     if flat == -1 {
         w.i16(-1)
@@ -146,6 +173,11 @@ pub fn down(s: Store, r: mut Reader, w: mut Writer) -> (i32, i32) ! Error {
         _ = data.insert(String("EntityTag"), entity)
     }
     convert(mut data, true)
+    if let known = stand_in(393, flat) {
+        var fields = try fields_of(some(data))
+        mark(mut fields, 393, flat, if named and known.name != "" { legacy_name(known.name) } else { String() })
+        data = Tag.Compound(fields)
+    }
     w.i16(i16.wrap(id))
     w.i8(count)
     w.i16(i16.wrap(damage))
@@ -166,10 +198,18 @@ pub fn up(s: Store, r: mut Reader, w: mut Writer) ! Error {
     let variant = if durable(id) or id == 358 { 0 } else { damage & 15 }
     var flat = s.items.get(id * 16 + variant) ?? 0
     if flat == 0 { fail "unknown legacy item {id}:{damage}" }
+    if data.get(mark_key(393)) != none {
+        var fields = try fields_of(some(data))
+        if let real = unmark(mut fields, 393) {
+            if stand_in(393, real) != none and (try s.down.item(real)) == id * 16 + variant { flat = real }
+        }
+        data = Tag.Compound(fields)
+    }
     if id == 358 {
         _ = data.insert(String("map"), Tag.Int(damage))
     } else if durable(id) {
-        _ = data.insert(String("Damage"), Tag.Int(damage))
+        // A tool that isn't worn has no damage in the server's item.
+        if damage != 0 { _ = data.insert(String("Damage"), Tag.Int(damage)) }
     } else if id == 383 {
         var entity = data.remove(String("EntityTag")) ?? empty()
         let name = (entity.remove(String("id")) ?? Tag.End).as_str() ?? String("")
@@ -229,4 +269,40 @@ fn enchantment_ids_and_spawn_egg_entity_tags_round_trip() ! Error {
     var flat = Writer.new()
     try up(s, mut legacy, mut flat)
     assert(to_hex(flat.into_bytes()) == "02a90100")
+}
+
+@test
+fn an_item_1_12_lacks_says_what_it_is_and_goes_back_as_itself() ! Error {
+    let s = new_store()
+    // A trident with durability, a turtle's spawn egg and seagrass.
+    let cases = [
+        ("030d010a000003000644616d6167650000000500", "010b010005", "§rTrident"),
+        ("02a20100", "017f010000", "§rTurtle Spawn Egg"),
+        ("004f0500", "0127050000", "§rSeagrass"),
+        ("02a90100", "017f010000", ""),
+        ("00010100", "0001010000", ""),
+    ]
+    for (stack, head, label) in cases {
+        for named in [true, false] {
+            var r = Reader.new(from_hex(String(stack)))
+            var w = Writer.new()
+            _ = try down(s, mut r, mut w, named: named)
+            let bytes = w.into_bytes()
+            var seen = Reader.new(bytes.copy())
+            assert(to_hex(try seen.bytes(5usize)) == head, "{stack} became {to_hex(bytes)}")
+            let shown = (try read(mut seen, Form.Named)) ?? Tag.End
+            let name = ((shown.get(String("display")) ?? Tag.End).get(String("Name")) ?? Tag.End).as_str() ?? String("")
+            assert(name == (if named { label } else { "" }), "{stack} is called {name}")
+            var back = Reader.new(bytes)
+            var out = Writer.new()
+            try up(s, mut back, mut out)
+            assert(to_hex(out.into_bytes()) == stack)
+        }
+    }
+}
+
+@test
+fn an_upright_name_stays_upright() {
+    assert(old_name(json_name("Leaf Litter")) == "§rLeaf Litter" and new_name(String("§rLeaf Litter")) == json_name("Leaf Litter"))
+    assert(old_name(String("\{\"text\":\"a\"\}")) == "a" and new_name(String("a")) == "\"a\"")
 }

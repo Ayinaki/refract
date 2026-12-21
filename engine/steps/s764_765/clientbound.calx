@@ -7,6 +7,7 @@ import nbt.tag.{Form, copy, skip}
 import step.{Ctx, Handler}
 import steps.s764_765.store.{CRAFTER_RESULT, FALLING_BLOCK, Store, TNT, TNT_BLOCK_STATE}
 import types.chunk.{sections}
+import types.substitute.{note}
 import types.v120
 import wire.{Reader, Writer}
 
@@ -302,11 +303,14 @@ impl Handler<Store> for ContainerContent {
         var scrap = Writer.new()
         for i in 0usize..n {
             if i < kept {
+                note(mut ctx)
                 try v120.slot(ctx.store.down, mut ctx.r, mut ctx.w)
             } else {
+                note(mut ctx)
                 try v120.slot(ctx.store.down, mut ctx.r, mut scrap)
             }
         }
+        note(mut ctx)
         try v120.slot(ctx.store.down, mut ctx.r, mut ctx.w)
     }
 }
@@ -326,6 +330,7 @@ impl Handler<Store> for ContainerSetSlot {
         out.i8(window)
         out.varint(state)
         out.i16(slot)
+        note(mut ctx)
         try v120.slot(ctx.store.down, mut ctx.r, mut out)
         ctx.to_client("set_slot", out)
     }
@@ -377,6 +382,7 @@ impl Handler<Store> for SetEquipment {
         loop {
             let slot = try ctx.r.u8()
             ctx.w.u8(slot)
+            note(mut ctx)
             try v120.slot(ctx.store.down, mut ctx.r, mut ctx.w)
             if (slot & 0x80) == 0 {
                 break
@@ -395,6 +401,7 @@ impl Handler<Store> for MerchantOffers {
         ctx.w.varint(i32.wrap(n))
         for _ in 0usize..n {
             for _ in 0..3 {
+                note(mut ctx)
                 try v120.slot(ctx.store.down, mut ctx.r, mut ctx.w)
             }
             // Disabled flag, uses, max uses, experience, special price, price multiplier, demand.

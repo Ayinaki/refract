@@ -91,7 +91,7 @@ pub fn entries(ctx: mut Ctx<Store>, id: i32, kind: i32, name: str, w: mut Writer
         match e.serializer {
             S_ITEM => {
                 w.varint(S_ITEM)
-                try slot(ctx.store.down, mut ctx.r, mut w)
+                try slot(ctx.store.down, mut ctx.r, mut w, false)
             },
             S_VILLAGER_DATA => {
                 w.varint(S_INT)
