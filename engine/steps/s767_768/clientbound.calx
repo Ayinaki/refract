@@ -5,7 +5,7 @@ module steps.s767_768.clientbound
 
 import nbt.tag.{Form, copy}
 import step.{Ctx, Handler}
-import steps.s767_768.store.{ARROW, CREAKING, CREAKING_TRANSIENT, DOLPHIN, FALLING_BLOCK, GLOW_SQUID, Mob, SALMON, SPECTRAL_ARROW, SQUID, Store, TRIDENT, boat_type}
+import steps.s767_768.store.{ARROW, CREAKING, CREAKING_TRANSIENT, DOLPHIN, FALLING_BLOCK, GLOW_SQUID, MINECART_BLOCK, Mob, SALMON, SPECTRAL_ARROW, SQUID, Store, TRIDENT, boat_type, minecart}
 import types.chunk.{sections}
 import types.metadata
 import types.particle.{particle}
@@ -504,7 +504,7 @@ pub fn metadata_index(kind: i32, index: u8) -> u8? {
 }
 
 /// `entity_metadata` (vanilla `set_entity_data`): entries move or go as `metadata_index` says;
-/// IDs in values are mapped. The serializers are the same on both sides.
+/// IDs in values are mapped, a minecart's display block among them. The serializers are the same on both sides.
 pub struct EntityMetadata {}
 
 impl Handler<Store> for EntityMetadata {
@@ -524,6 +524,10 @@ impl Handler<Store> for EntityMetadata {
             }
             ctx.w.u8(index)
             ctx.w.varint(entry.serializer)
+            if minecart(kind) and entry.index == MINECART_BLOCK {
+                ctx.w.varint(try ctx.store.down.ids.state(try ctx.r.varint()))
+                continue
+            }
             try metadata.value(ctx.store.down, entry.serializer, mut ctx.r, mut ctx.w)
         }
         ctx.w.u8(metadata.END)

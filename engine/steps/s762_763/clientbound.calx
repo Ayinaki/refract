@@ -251,7 +251,7 @@ impl Handler<Store> for EntityMetadata {
             let entry = try v120.next(mut ctx.r) else break
             ctx.w.u8(entry.index)
             ctx.w.varint(entry.serializer)
-            try v120.value(ctx.store.down, entry.serializer, mut ctx.r, mut ctx.w)
+            try v120.entry_value(ctx.store.down, entry, mut ctx.r, mut ctx.w)
         }
         ctx.w.u8(v120.END)
     }

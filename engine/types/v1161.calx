@@ -143,6 +143,21 @@ pub fn next(r: mut Reader) -> Entry? ! Error {
     return some(Entry { index: index, serializer: try r.varint() })
 }
 
+/// A minecart's display block (`AbstractMinecart.DATA_ID_DISPLAY_BLOCK`, 1.16 to 1.16.5): a
+/// block state in an int entry, so its serializer doesn't show that it has to be mapped.
+const MINECART_BLOCK: u8 = 10
+
+/// Copies the value of entry `entry`, mapping what it holds: `value`, and a minecart's display
+/// block. Of the other entities only the boat has an int there, its wood. Those are 0 to 8, and
+/// the block states up to 9 have the same number in every version since 1.13 (block reports).
+pub fn entry_value(ids: Ids, entry: Entry, r: mut Reader, w: mut Writer) ! Error {
+    if entry.index == MINECART_BLOCK and entry.serializer == S_INT {
+        w.varint(try ids.state(try r.varint()))
+        return
+    }
+    try value(ids, entry.serializer, mut r, mut w)
+}
+
 /// Copies one metadata value of serializer `serializer`, mapping what it holds.
 pub fn value(ids: Ids, serializer: i32, r: mut Reader, w: mut Writer) ! Error {
     try check(ids)

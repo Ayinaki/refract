@@ -179,7 +179,7 @@ impl Handler<Store> for EntityMetadata {
             }
             ctx.w.u8(entry.index)
             ctx.w.varint(to ?? 0)
-            try v119.value(ctx.store.down, entry.serializer, mut ctx.r, mut ctx.w)
+            try v119.entry_value(ctx.store.down, entry, mut ctx.r, mut ctx.w)
         }
         ctx.w.u8(v119.END)
     }

@@ -1,0 +1,89 @@
+/// A minecart with a furnace as its custom block, sent by a 26.4.1 server to every client from
+/// 1.13. Up to 1.21.4 the block is a plain int in the minecart's entity data, so nothing in the
+/// packet says that it has to be mapped, and each step has to know the entry
+/// (`AbstractMinecart.DATA_ID_DISPLAY_BLOCK`).
+module steps.minecart_block_test
+
+import gen.packets.{packet_names}
+import gen.versions.{protocols}
+import mappings.lookup.{IdMap, Registry, load}
+import pipeline.{Atlas, Mode, Output, Translator}
+import state.{Bound, State}
+import steps.all.{step_between}
+import wire.{Writer, to_hex}
+
+const SERVER: i32 = 779
+
+/// `minecart` and an unlit furnace facing north, in 26.4.1 (registry and block reports).
+const MINECART: i32 = 88
+const FURNACE: i32 = 6884
+
+fn id_of(protocol: i32, packet: str) -> i32 {
+    for (i, name) in packet_names(protocol, State.Play, Bound.Clientbound).enumerate() {
+        if name == packet {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no {packet}")
+}
+
+// The furnace's number on `client`, one version at a time.
+fn furnace(client: i32) -> i32 {
+    let maps = load()
+    let all = protocols()
+    var state = FURNACE
+    for i in 1usize..all.len() {
+        let at = all.len() - i
+        if all[at] <= client {
+            break
+        }
+        // 1.13.1's new blocks are in the data one step too high (`types.substitute.listed_under`).
+        let table: IdMap? = match all[at] {
+            404 => none,
+            401 => maps.table(404, 401, Registry.BlockState),
+            _ => maps.table(all[at], all[at - 1usize], Registry.BlockState),
+        }
+        if let ids = table { state = ids.get(state)! }
+    }
+    return state
+}
+
+@test
+fn a_block_in_a_minecart_is_the_same_block_for_every_client() ! Error {
+    var atlas = Atlas.new(protocols(), packet_names, step_between)
+    var wrong = List<String>()
+    for client in protocols() {
+        // 1.21.5 made the entry an optional block state, which `types.metadata` maps.
+        if client < 393 or client >= 770 {
+            continue
+        }
+        var t = try Translator.new(mut atlas, client, SERVER, Mode.Strict)
+        t.set_state(State.Play)
+        var out = Output.new()
+        var spawn = Writer.new()
+        spawn.varint(7)
+        spawn.raw([0u8; 16])
+        spawn.varint(MINECART)
+        // The position, no velocity, three angles and no data.
+        spawn.raw([0u8; 29])
+        _ = t.clientbound(id_of(SERVER, "spawn_entity"), spawn.into_bytes(), mut out)
+        var data = Writer.new()
+        data.varint(7)
+        data.u8(11)
+        data.varint(15)
+        data.varint(FURNACE)
+        data.u8(0xFF)
+        _ = t.clientbound(id_of(SERVER, "entity_metadata"), data.into_bytes(), mut out)
+        // The entry is 9 up to 1.13.2, 10 up to 1.16.5 and 11 after, an int (1).
+        var want = Writer.new()
+        want.varint(7)
+        want.u8(if client <= 404 { 9u8 } else if client <= 754 { 10u8 } else { 11u8 })
+        want.varint(1)
+        want.varint(furnace(client))
+        let sent = if out.to_client.len() == 1usize { to_hex(out.body(out.to_client[0])) } else { "{out.to_client.len()} packets" }
+        if not sent.starts_with(to_hex(want.into_bytes())) {
+            wrong.push("{client}: {sent}")
+        }
+    }
+    assert(wrong.is_empty(), "{wrong}")
+}

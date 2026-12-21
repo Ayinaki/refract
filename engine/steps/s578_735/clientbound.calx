@@ -14,7 +14,7 @@ import steps.s578_735.store.{FALLING_BLOCK, FIRE_FIRST, FIRE_LAST, FISHING_BOBBE
 import steps.s578_735.text
 import types.fires.{Burning}
 import types.substitute.{note}
-import types.v1161.{MAX_LIST, S_COMPONENT, S_OPTIONAL_COMPONENT, heightmaps_spanning, next, particle_data, recipes, sections_burning, skip_value, slot, value}
+import types.v1161.{MAX_LIST, S_COMPONENT, S_OPTIONAL_COMPONENT, entry_value, heightmaps_spanning, next, particle_data, recipes, sections_burning, skip_value, slot}
 import wire.{MAX_STRING, Position, Reader, Writer}
 
 /// `world_event` types whose data is a registry ID: 2001 (block broken) a block state, 1010
@@ -173,7 +173,7 @@ impl Handler<Store> for EntityMetadata {
             } else if entry.serializer == S_OPTIONAL_COMPONENT {
                 try text.copy_optional(mut ctx.r, mut ctx.w)
             } else {
-                try value(ctx.store.down, entry.serializer, mut ctx.r, mut ctx.w)
+                try entry_value(ctx.store.down, entry, mut ctx.r, mut ctx.w)
             }
         }
         ctx.w.u8(0xFF)

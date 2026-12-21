@@ -19,6 +19,17 @@ pub const CREAKING: i32 = 29
 pub const CREAKING_TRANSIENT: i32 = 30
 pub const FALLING_BLOCK: i32 = 50
 
+/// The seven minecart entity types of 1.21.3 (registry report), and their display block's entry
+/// (`AbstractMinecart.DATA_ID_DISPLAY_BLOCK`): a block state sent as a plain int. An arrow's
+/// colour is an int at the same place.
+const MINECARTS: [i32; 7] = [24, 27, 55, 63, 82, 116, 127]
+pub const MINECART_BLOCK: u8 = 11
+
+/// Whether entity type `kind` is a minecart.
+pub fn minecart(kind: i32) -> bool {
+    return MINECARTS.contains(kind)
+}
+
 /// The 20 boat entity types of 1.21.3 (registry report) and the `Boat.Type` each is in 1.21.1
 /// (ordinals of the 1.21.1 jar: oak 0, spruce 1, birch 2, jungle 3, acacia 4, cherry 5, dark_oak
 /// 6, mangrove 7, bamboo 8). Pale oak has none; its boat items fall back to dark oak boats

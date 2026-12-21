@@ -10,6 +10,17 @@ pub const CREAKING: i32 = 29
 pub const FALLING_BLOCK: i32 = 49
 pub const SALMON: i32 = 103
 
+/// The seven minecart entity types of 1.21.4 (registry report), and their display block's entry
+/// (`AbstractMinecart.DATA_ID_DISPLAY_BLOCK`): a block state sent as a plain int. An arrow's
+/// colour is an int at the same place.
+const MINECARTS: [i32; 7] = [24, 27, 54, 62, 81, 115, 126]
+pub const MINECART_BLOCK: u8 = 11
+
+/// Whether entity type `kind` is a minecart.
+pub fn minecart(kind: i32) -> bool {
+    return MINECARTS.contains(kind)
+}
+
 /// The creaking's metadata that 1.21.4 added: `is_tearing_down` (18) and `home_pos` (19)
 /// (`Creaking` of the 1.21.4 jar; 1.21.3's ends at `is_active`, 17).
 pub const CREAKING_NEW_FROM: u8 = 18

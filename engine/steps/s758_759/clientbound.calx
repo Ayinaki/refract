@@ -182,7 +182,7 @@ impl Handler<Store> for EntityMetadata {
             }
             w.u8(entry.index)
             w.varint(to ?? 0)
-            try v119.value(ctx.store.down, entry.serializer, mut ctx.r, mut w)
+            try v119.entry_value(ctx.store.down, entry, mut ctx.r, mut w)
         }
         w.u8(v119.END)
         if let p = waiting {
