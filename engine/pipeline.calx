@@ -654,7 +654,9 @@ impl Translator {
             fail ChainError { message: "a {client} client on a {server} server has {lines.len()} unhandled packets:\n  {lines.join("\n  ")}", unhandled: missing }
         }
         let instances = try atlas.instances(routes.value)
-        return Translator { routes: routes, session: Session.new(instances), pool: [], hops_left: 0, stats: Stats { forwarded: 0, translated: 0, handlers: 0, dropped: 0, unhandled: 0, failed: 0 }, diagnostics: none, diagnosing: false }
+        var session = Session.new(instances)
+        session.serve(client)
+        return Translator { routes: routes, session: session, pool: [], hops_left: 0, stats: Stats { forwarded: 0, translated: 0, handlers: 0, dropped: 0, unhandled: 0, failed: 0 }, diagnostics: none, diagnosing: false }
     }
 
     /// The protocols of the chain, the client's first and the server's last.
@@ -842,15 +844,20 @@ impl Translator {
         }
     }
 
-    // Records the substitutions among a handler's effects and gives back the other effects.
-    // Only called while diagnosing.
-    fn keep_substitutions(mut self, effects: own List<Effect>) -> List<Effect> {
+    // Records the substitutions and untranslated keys among a handler's effects and gives back the
+    // other effects. Only called while diagnosing.
+    fn keep_notes(mut self, effects: own List<Effect>) -> List<Effect> {
         var rest = List<Effect>()
         for effect in effects {
             match effect {
                 Effect.Substituted(s) => {
                     if let d = mut self.diagnostics {
                         d.substituted(s.registry, s.source, s.shown)
+                    }
+                },
+                Effect.Untranslated(key) => {
+                    if let d = mut self.diagnostics {
+                        d.untranslated(key)
                     }
                 },
                 _ => rest.push(effect.copy()),
@@ -1069,7 +1076,7 @@ impl Translator {
             return
         }
         if self.diagnosing {
-            effects = self.keep_substitutions(effects)
+            effects = self.keep_notes(effects)
             if hop.action == Action.Custom and not sends(effects) {
                 self.note(Loss.Consumed, k, node, way, state, id, "a custom handler took the packet and sent nothing on")
             }
@@ -1144,6 +1151,7 @@ impl Translator {
                     }
                 },
                 Effect.Substituted(_) => {},
+                Effect.Untranslated(_) => {},
             }
         }
         self.recycle(original)

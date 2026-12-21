@@ -23,7 +23,7 @@ import steps.s769_770.clientbound.{Advancements, BlockAction, BlockChange, Block
 import steps.s769_770.commands.{Commands}
 import steps.s769_770.registries.{RegistryData, UpdateTags}
 import steps.s769_770.serverbound.{ChatCommandSigned, ChatMessage, ContainerClick, SetCreativeModeSlot}
-import steps.s769_770.store.{Store, new_store}
+import steps.s769_770.store.{Store, new_store, serve}
 import steps.s769_770.text.{BossBar, CommandSuggestions, DeathMessage, DisguisedChat, LoginDisconnect, MapData, OneText, OpenScreen, PlayerInfo, ResourcePackPush, ServerLinks, SetObjective, SetScore, TabList, TagQuery}
 
 pub fn step() -> Step {
@@ -111,5 +111,5 @@ pub fn step() -> Step {
     t.rewrite<ChatCommandSigned>(down, play, sb, "chat_command_signed")
     t.rewrite<SetCreativeModeSlot>(down, play, sb, "set_creative_slot")
     t.rewrite<ContainerClick>(down, play, sb, "window_click")
-    return t.build(new_store)
+    return t.build_serving(new_store, serve)
 }

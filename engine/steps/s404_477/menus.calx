@@ -4,6 +4,7 @@ module steps.s404_477.menus
 import step.{Ctx, Handler}
 import steps.s404_477.store.{Store}
 import types.v1161.{MAX_COMPONENT}
+import types.text.{json_adapted}
 import wire.{MAX_STRING, Reader, Writer}
 
 fn menu(kind: i32) -> (str, u8)? ! Error {
@@ -65,7 +66,7 @@ impl Handler<Store> for Horse {
         ctx.store.closed = none
         ctx.w.u8(try ctx.r.u8())
         ctx.w.string(String("EntityHorse"), MAX_STRING)
-        ctx.w.string(String("\{\"translate\":\"entity.minecraft.horse\"\}"), MAX_COMPONENT)
+        ctx.w.string(json_adapted(String("\{\"translate\":\"entity.minecraft.horse\"\}"), mut ctx.words), MAX_COMPONENT)
         ctx.w.u8(try small(mut ctx.r))
         ctx.w.i32(try ctx.r.i32())
     }

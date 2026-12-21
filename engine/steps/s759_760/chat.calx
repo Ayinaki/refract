@@ -14,6 +14,7 @@ module steps.s759_760.chat
 import std.json.{Json, parse}
 import step.{Ctx, Handler}
 import steps.s759_760.store.{GAME_INFO, SYSTEM, Shown, Store, TEAM_MSG_COMMAND, shown}
+import types.text.{json_adapted}
 import wire.{MAX_STRING, Writer}
 
 const MAX_LIST: usize = 1048576
@@ -141,7 +142,7 @@ impl Handler<Store> for PlayerChat {
                     m.insert(String("italic"), Json.Bool(true))
                 }
                 var w = Writer.new()
-                w.string("{Json.Object(m)}", MAX_JSON)
+                w.string(json_adapted("{Json.Object(m)}", mut ctx.words), MAX_JSON)
                 w.varint(SYSTEM)
                 ctx.to_client("system_chat", w)
             },

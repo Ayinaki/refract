@@ -97,13 +97,14 @@ jobs:
           cache: npm
           cache-dependency-path: tests/harness/package-lock.json
 
-      - name: Verify block states and inventory slots across every release protocol
+      - name: Verify block states, inventory slots and texts across every release protocol
         if: runner.os == 'Linux'
         run: |
           npm ci --prefix tests/harness --no-audit --no-fund
           calx build --release tools/xlate/xlate.calx -o "$RUNNER_TEMP/xlate"
           node tests/harness/bin/block-states.js "$RUNNER_TEMP/xlate"
           node tests/harness/bin/items.js "$RUNNER_TEMP/xlate"
+          node tests/harness/bin/texts.js "$RUNNER_TEMP/xlate"
 
   harness:
     name: Harness unit tests (${{ matrix.os }})

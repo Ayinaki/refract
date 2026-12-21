@@ -37,6 +37,7 @@ import std.json.{Json, parse}
 import std.nbt.{Tag}
 import nbt.tag.{Form, read, write}
 import wire.{Reader, Writer, from_hex, to_hex}
+import words.component.{Words}
 
 /// The style keys whose value is a boolean (`Style.Serializer`), and `interpret` of `nbt`
 /// contents: a byte in NBT, `true` or `false` in JSON.
@@ -45,16 +46,20 @@ const BOOLEANS: str = "bold italic underlined strikethrough obfuscated interpret
 /// The item components that hold text, as 1.21.4 stores them (`DataComponents`, 1.21.4 jar).
 const ITEM_TEXT: str = "custom_name item_name"
 
-/// Component `tag` (network or NBT form, 1.21.5) in 1.21.4's network form. Any compound or list
-/// holding components (a registry entry, a style) may be given: every compound in it is taken
-/// for a component or a style, which is harmless for the others, as no other compound has a
-/// `click_event` or `hover_event` key.
-pub fn down(tag: Tag) -> Tag {
+/// Component `tag` (network or NBT form, 1.21.5) in 1.21.4's network form, its texts written for
+/// the client (`words.component`). Any compound or list holding components (a registry entry, a
+/// style) may be given: every compound in it is taken for a component or a style, which is
+/// harmless for the others, as no other compound has a `click_event` or `hover_event` key.
+pub fn down(tag: Tag, words: mut Words) -> Tag {
+    return converted(words.adapt(tag))
+}
+
+fn converted(tag: Tag) -> Tag {
     return match tag {
         Tag.List(items) => {
             var out = List<Tag>()
             for item in items {
-                out.push(down(item))
+                out.push(converted(item))
             }
             Tag.List(out)
         },
@@ -79,7 +84,7 @@ fn component(m: LinkedMap<String, Tag>) -> LinkedMap<String, Tag> {
             // Children, translation arguments, a separator, an element of a list of mixed kinds
             // (under ""), and a component anywhere in a larger compound (a registry entry's
             // description, a chat type's style) all get the same.
-            out.insert(k.copy(), down(v))
+            out.insert(k.copy(), converted(v))
         }
     }
     return out
@@ -129,7 +134,7 @@ fn hover(tag: Tag) -> Tag? {
     var contents: Tag? = none
     if action == "show_text" {
         if let v = m.find("value") {
-            contents = some(down(v))
+            contents = some(converted(v))
         }
     } else if action == "show_item" {
         var item = LinkedMap<String, Tag>()
@@ -150,7 +155,7 @@ fn hover(tag: Tag) -> Tag? {
             entity.insert(String("id"), uuid.copy())
         }
         if let name = m.find("name") {
-            entity.insert(String("name"), down(name))
+            entity.insert(String("name"), converted(name))
         }
         contents = some(Tag.Compound(entity))
     }
@@ -161,9 +166,9 @@ fn hover(tag: Tag) -> Tag? {
     return some(Tag.Compound(out))
 }
 
-/// A component as 1.21.4 stores it in NBT: a string holding its JSON, from 1.21.5's NBT form.
-pub fn stored(tag: Tag) -> Tag {
-    return Tag.String("{json(down(tag), String())}")
+// A component as 1.21.4 stores it in NBT: a string holding its JSON, from 1.21.5's NBT form.
+fn stored(tag: Tag) -> Tag {
+    return Tag.String("{json(converted(tag), String())}")
 }
 
 // `tag`, a component in 1.21.4's form, as JSON: `key` is the compound key it is under, for the
@@ -222,121 +227,68 @@ fn json(tag: Tag, key: String) -> Json {
     }
 }
 
-/// A component in JSON text (the login disconnect reason), 1.21.5's keys to 1.21.4's. Text
-/// that isn't JSON is left as it is: the client reads it as well as it can either way.
-pub fn json_down(text: String) -> String {
-    let value = match parse(text.copy()) {
-        ok(v) => v,
-        err(_) => return text.copy(),
+/// A component in JSON text (the login disconnect reason), 1.21.5's keys to 1.21.4's and its
+/// texts written for the client. Text that isn't JSON is left as it is: the client reads it as
+/// well as it can either way.
+pub fn json_down(text: String, words: mut Words) -> String {
+    return match parse(text.copy()) {
+        ok(value) => "{json(down(tag_of(value), mut words), String())}",
+        err(_) => text.copy(),
     }
-    return "{json_component(value)}"
 }
 
-fn json_component(value: Json) -> Json {
+/// A component in JSON text that a step on the client's side of `s769_770` made with a key of its
+/// own, for the client (`Words.adapt_outer`).
+pub fn json_adapted(text: String, words: mut Words) -> String {
+    return match parse(text.copy()) {
+        ok(value) => "{json(words.adapt_outer(tag_of(value)), String())}",
+        err(_) => text.copy(),
+    }
+}
+
+// JSON as the tag `json` makes it from. A list may come out with elements of several kinds, which
+// NBT can't hold, so this is only for text on its way back to JSON.
+fn tag_of(value: Json) -> Tag {
     return match value {
+        Json.Null => Tag.End,
+        Json.Bool(b) => Tag.Byte(if b { 1 } else { 0 }),
+        Json.Int(n) => if i64(i32.wrap(n)) == n { Tag.Int(i32.wrap(n)) } else { Tag.Long(n) },
+        // No text has a number this big. As a string it at least still reads.
+        Json.UInt(n) => Tag.String("{n}"),
+        Json.Big(digits) => Tag.String(digits.copy()),
+        Json.Float(f) => Tag.Double(f),
+        Json.Str(text) => Tag.String(text.copy()),
         Json.Array(items) => {
-            var out = List<Json>()
+            var out = List<Tag>()
             for item in items {
-                out.push(json_component(item.copy()))
+                out.push(tag_of(item))
             }
-            Json.Array(out)
+            Tag.List(out)
         },
         Json.Object(m) => {
-            var out = LinkedMap<String, Json>()
+            var out = LinkedMap<String, Tag>()
             for (k, v) in m {
-                if k == "click_event" {
-                    if let event = json_click(v.copy()) {
-                        out.insert(String("clickEvent"), event)
-                    }
-                } else if k == "hover_event" {
-                    if let event = json_hover(v.copy()) {
-                        out.insert(String("hoverEvent"), event)
-                    }
-                } else if k == "extra" or k == "with" or k == "separator" {
-                    out.insert(k.copy(), json_component(v.copy()))
-                } else {
-                    out.insert(k.copy(), v.copy())
-                }
+                out.insert(k.copy(), tag_of(v))
             }
-            Json.Object(out)
+            Tag.Compound(out)
         },
-        other => other.copy(),
     }
-}
-
-fn json_click(value: Json) -> Json? {
-    let action = value.get(String("action"))?.as_str() else return none
-    let key = if action == "open_url" {
-        "url"
-    } else if action == "open_file" {
-        "path"
-    } else if action == "run_command" or action == "suggest_command" {
-        "command"
-    } else if action == "change_page" {
-        "page"
-    } else if action == "copy_to_clipboard" {
-        "value"
-    } else {
-        return none
-    }
-    let v = value.get(String(key)) else return none
-    let text = match v {
-        Json.Str(t) => t.copy(),
-        Json.Int(n) => "{n}",
-        _ => return none,
-    }
-    var out = LinkedMap<String, Json>()
-    out.insert(String("action"), Json.Str(action))
-    out.insert(String("value"), Json.Str(text))
-    return some(Json.Object(out))
-}
-
-fn json_hover(value: Json) -> Json? {
-    let Json.Object(m) = value else return none
-    let action = value.get(String("action"))?.as_str() else return none
-    var contents: Json? = none
-    if action == "show_text" {
-        if let v = value.get(String("value")) {
-            contents = some(json_component(v))
-        }
-    } else if action == "show_item" {
-        var item = LinkedMap<String, Json>()
-        for (k, v) in m {
-            if k != "action" {
-                item.insert(k.copy(), v.copy())
-            }
-        }
-        contents = some(Json.Object(item))
-    } else if action == "show_entity" {
-        var entity = LinkedMap<String, Json>()
-        if let kind = value.get(String("id")) {
-            entity.insert(String("type"), kind)
-        }
-        if let uuid = value.get(String("uuid")) {
-            entity.insert(String("id"), uuid)
-        }
-        if let name = value.get(String("name")) {
-            entity.insert(String("name"), json_component(name))
-        }
-        contents = some(Json.Object(entity))
-    }
-    let c = contents else return none
-    var out = LinkedMap<String, Json>()
-    out.insert(String("action"), Json.Str(action))
-    out.insert(String("contents"), c)
-    return some(Json.Object(out))
 }
 
 /// Block entity or entity NBT (1.21.5) with its stored text in 1.21.4's form: see the module
 /// notes for the keys. Item stacks inside (a container's, a campfire's, a spawner's entity's)
 /// get the same treatment of their text components.
-pub fn nbt_down(tag: Tag) -> Tag {
+pub fn nbt_down(tag: Tag, words: mut Words) -> Tag {
+    return nbt_converted(words.adapt(tag))
+}
+
+fn nbt_converted(tag: Tag) -> Tag {
     return match tag {
         Tag.Compound(m) => Tag.Compound(nbt_compound(m)),
         Tag.List(items) => {
             var out = List<Tag>()
             for item in items {
-                out.push(nbt_down(item.copy()))
+                out.push(nbt_converted(item.copy()))
             }
             Tag.List(out)
         },
@@ -360,7 +312,7 @@ fn nbt_compound(m: LinkedMap<String, Tag>) -> LinkedMap<String, Tag> {
         } else if k == "components" {
             out.insert(k.copy(), item_components(v.copy()))
         } else {
-            out.insert(k.copy(), nbt_down(v.copy()))
+            out.insert(k.copy(), nbt_converted(v.copy()))
         }
     }
     return out
@@ -389,11 +341,11 @@ fn each_stored(tag: Tag) -> Tag {
     return Tag.List(out)
 }
 
-/// An item stack's components in their NBT form (a stack inside NBT, or a hover's), with the
-/// text 1.21.4 stores as JSON so: `custom_name`, `item_name`, each line of `lore` and each page of
-/// `written_book_content` (a page may be `{raw, filtered}`); stacks and NBT inside the other
-/// components are walked the same way.
-pub fn item_components(tag: Tag) -> Tag {
+// An item stack's components in their NBT form (a stack inside NBT, or a hover's), with the
+// text 1.21.4 stores as JSON so: `custom_name`, `item_name`, each line of `lore` and each page of
+// `written_book_content` (a page may be `{raw, filtered}`); stacks and NBT inside the other
+// components are walked the same way.
+fn item_components(tag: Tag) -> Tag {
     let Tag.Compound(m) = tag else return tag.copy()
     var out = LinkedMap<String, Tag>()
     for (k, v) in m {
@@ -405,7 +357,7 @@ pub fn item_components(tag: Tag) -> Tag {
         } else if name == "written_book_content" {
             out.insert(k.copy(), book(v.copy()))
         } else {
-            out.insert(k.copy(), nbt_down(v.copy()))
+            out.insert(k.copy(), nbt_converted(v.copy()))
         }
     }
     return Tag.Compound(out)
@@ -453,28 +405,28 @@ fn filterable(tag: Tag) -> Tag {
 }
 
 /// Copies a component in its network form (nameless NBT) from `r` to `w`, converted.
-pub fn copy_down(r: mut Reader, w: mut Writer) ! Error {
+pub fn copy_down(r: mut Reader, w: mut Writer, words: mut Words) ! Error {
     let tag = try read(mut r, Form.Nameless)
     write(mut w, Form.Nameless, match tag {
-        some(t) => some(down(t)),
+        some(t) => some(down(t, mut words)),
         none => none,
     })
 }
 
 /// `copy_down` behind a presence flag.
-pub fn copy_optional_down(r: mut Reader, w: mut Writer) ! Error {
+pub fn copy_optional_down(r: mut Reader, w: mut Writer, words: mut Words) ! Error {
     let has = try r.bool()
     w.bool(has)
     if has {
-        try copy_down(mut r, mut w)
+        try copy_down(mut r, mut w, mut words)
     }
 }
 
 /// Copies NBT that may hold stored text (block entity or entity data, optional), converted.
-pub fn copy_nbt_down(r: mut Reader, w: mut Writer) ! Error {
+pub fn copy_nbt_down(r: mut Reader, w: mut Writer, words: mut Words) ! Error {
     let tag = try read(mut r, Form.Nameless)
     write(mut w, Form.Nameless, match tag {
-        some(t) => some(nbt_down(t)),
+        some(t) => some(nbt_down(t, mut words)),
         none => none,
     })
 }
@@ -497,15 +449,15 @@ fn every_click_action_gets_its_value_back() {
     for (action, key, value) in cases {
         let hi = compound([(String("text"), st("x")), (String("click_event"), compound([(String("action"), st(action)), (String(key), st(value))]))])
         let lo = compound([(String("text"), st("x")), (String("clickEvent"), compound([(String("action"), st(action)), (String("value"), st(value))]))])
-        assert(down(hi) == lo, action)
+        assert(converted(hi) == lo, action)
     }
     // change_page: the page number becomes a string.
     let hi = compound([(String("click_event"), compound([(String("action"), st("change_page")), (String("page"), Tag.Int(3))]))])
     let lo = compound([(String("clickEvent"), compound([(String("action"), st("change_page")), (String("value"), st("3"))]))])
-    assert(down(hi) == lo)
+    assert(converted(hi) == lo)
     // An action 1.21.4 lacks is left out.
     let other = compound([(String("text"), st("x")), (String("click_event"), compound([(String("action"), st("show_dialog")), (String("dialog"), st("d"))]))])
-    assert(down(other) == compound([(String("text"), st("x"))]))
+    assert(converted(other) == compound([(String("text"), st("x"))]))
 }
 
 @test
@@ -515,16 +467,16 @@ fn every_hover_action_gets_its_contents_back() {
     let inner_lo = compound([(String("text"), st("in")), (String("clickEvent"), compound([(String("action"), st("run_command")), (String("value"), st("/a"))]))])
     let hi = compound([(String("hover_event"), compound([(String("action"), st("show_text")), (String("value"), inner)]))])
     let lo = compound([(String("hoverEvent"), compound([(String("action"), st("show_text")), (String("contents"), inner_lo)]))])
-    assert(down(hi) == lo)
+    assert(converted(hi) == lo)
     // show_item: the stack moves into contents, its custom name stored as JSON.
     let item_hi = compound([(String("hover_event"), compound([(String("action"), st("show_item")), (String("id"), st("minecraft:stone")), (String("count"), Tag.Int(2)), (String("components"), compound([(String("minecraft:custom_name"), st("Rock"))]))]))])
     let item_lo = compound([(String("hoverEvent"), compound([(String("action"), st("show_item")), (String("contents"), compound([(String("id"), st("minecraft:stone")), (String("count"), Tag.Int(2)), (String("components"), compound([(String("minecraft:custom_name"), st("\"Rock\""))]))]))]))])
-    assert(down(item_hi) == item_lo)
+    assert(converted(item_hi) == item_lo)
     // show_entity: type and UUID under 1.21.4's names.
     let uuid = Tag.IntArray([1, 2, 3, 4])
     let entity_hi = compound([(String("hover_event"), compound([(String("action"), st("show_entity")), (String("id"), st("minecraft:cow")), (String("uuid"), uuid.copy()), (String("name"), st("Bess"))]))])
     let entity_lo = compound([(String("hoverEvent"), compound([(String("action"), st("show_entity")), (String("contents"), compound([(String("type"), st("minecraft:cow")), (String("id"), uuid), (String("name"), st("Bess"))]))]))])
-    assert(down(entity_hi) == entity_lo)
+    assert(converted(entity_hi) == entity_lo)
 }
 
 @test
@@ -535,7 +487,7 @@ fn children_and_arguments_are_converted_too() {
     let child_lo = compound([(String("text"), st("c")), (String("clickEvent"), click_lo.copy())])
     let hi = compound([(String("translate"), st("k")), (String("with"), Tag.List([child.copy(), compound([(String(""), Tag.Int(5))])])), (String("extra"), Tag.List([child.copy()]))])
     let lo = compound([(String("translate"), st("k")), (String("with"), Tag.List([child_lo.copy(), compound([(String(""), Tag.Int(5))])])), (String("extra"), Tag.List([child_lo]))])
-    assert(down(hi) == lo)
+    assert(converted(hi) == lo)
 }
 
 @test
@@ -545,7 +497,7 @@ fn a_sign_s_messages_become_json_strings() {
     let hi = compound([(String("front_text"), side.copy()), (String("back_text"), side), (String("is_waxed"), Tag.Byte(0))])
     let lo_side = compound([(String("has_glowing_text"), Tag.Byte(0)), (String("color"), st("black")), (String("messages"), Tag.List([st("\"refract\""), st("\"sign test\""), st("\"\""), st("\"\"")]))])
     let lo = compound([(String("front_text"), lo_side.copy()), (String("back_text"), lo_side), (String("is_waxed"), Tag.Byte(0))])
-    assert(nbt_down(hi) == lo)
+    assert(nbt_converted(hi) == lo)
     // A styled line: booleans as JSON booleans, events in 1.21.4's form.
     let line = compound([(String("text"), st("hi")), (String("bold"), Tag.Byte(1)), (String("click_event"), compound([(String("action"), st("run_command")), (String("command"), st("/x"))]))])
     let got = stored(line)
@@ -558,9 +510,9 @@ fn names_and_item_text_in_nbt_are_stored_as_json() {
     let stack = compound([(String("id"), st("minecraft:stone")), (String("count"), Tag.Int(1)), (String("components"), compound([(String("minecraft:custom_name"), st("A")), (String("minecraft:lore"), Tag.List([st("l1")])), (String("minecraft:max_stack_size"), Tag.Int(4))]))])
     let chest = compound([(String("CustomName"), st("Box")), (String("Items"), Tag.List([stack]))])
     let stack_lo = compound([(String("id"), st("minecraft:stone")), (String("count"), Tag.Int(1)), (String("components"), compound([(String("minecraft:custom_name"), st("\"A\"")), (String("minecraft:lore"), Tag.List([st("\"l1\"")])), (String("minecraft:max_stack_size"), Tag.Int(4))]))])
-    assert(nbt_down(chest) == compound([(String("CustomName"), st("\"Box\"")), (String("Items"), Tag.List([stack_lo]))]))
+    assert(nbt_converted(chest) == compound([(String("CustomName"), st("\"Box\"")), (String("Items"), Tag.List([stack_lo]))]))
     let spawner = compound([(String("SpawnData"), compound([(String("entity"), compound([(String("id"), st("minecraft:pig")), (String("CustomName"), st("P"))]))]))])
-    assert(nbt_down(spawner) == compound([(String("SpawnData"), compound([(String("entity"), compound([(String("id"), st("minecraft:pig")), (String("CustomName"), st("\"P\""))]))]))]))
+    assert(nbt_converted(spawner) == compound([(String("SpawnData"), compound([(String("entity"), compound([(String("id"), st("minecraft:pig")), (String("CustomName"), st("\"P\""))]))]))]))
     // A book page as {raw, filtered}.
     let page = compound([(String("raw"), st("r")), (String("filtered"), st("f"))])
     let books = compound([(String("minecraft:written_book_content"), compound([(String("pages"), Tag.List([page, st("p")]))]))])
@@ -570,26 +522,48 @@ fn names_and_item_text_in_nbt_are_stored_as_json() {
 
 @test
 fn components_on_the_wire_are_copied_converted() ! Error {
+    var words = Words.new(769)
     // {"text": "a", "click_event": {"action": "open_url", "url": "u"}} as nameless NBT.
     var hi = Writer.new()
     write(mut hi, Form.Nameless, some(compound([(String("text"), st("a")), (String("click_event"), compound([(String("action"), st("open_url")), (String("url"), st("u"))]))])))
     var r = Reader.new(hi.into_bytes())
     var w = Writer.new()
-    try copy_down(mut r, mut w)
+    try copy_down(mut r, mut w, mut words)
     var lo = Writer.new()
     write(mut lo, Form.Nameless, some(compound([(String("text"), st("a")), (String("clickEvent"), compound([(String("action"), st("open_url")), (String("value"), st("u"))]))])))
     assert(to_hex(w.into_bytes()) == to_hex(lo.into_bytes()))
     // A plain string component is a string tag either way.
     var r2 = Reader.new(from_hex("080003616263"))
     var w2 = Writer.new()
-    try copy_down(mut r2, mut w2)
+    try copy_down(mut r2, mut w2, mut words)
     assert(to_hex(w2.into_bytes()) == "080003616263")
 }
 
 @test
 fn json_text_gets_1_21_4_keys() {
+    var words = Words.new(769)
     let hi = String("\{\"text\":\"bye\",\"click_event\":\{\"action\":\"open_url\",\"url\":\"https://x\"\},\"extra\":[\{\"text\":\"p\",\"hover_event\":\{\"action\":\"show_text\",\"value\":\"t\"\}\}]\}")
-    let lo = json_down(hi)
+    let lo = json_down(hi, mut words)
     assert(lo == "\{\"text\":\"bye\",\"clickEvent\":\{\"action\":\"open_url\",\"value\":\"https://x\"\},\"extra\":[\{\"text\":\"p\",\"hoverEvent\":\{\"action\":\"show_text\",\"contents\":\"t\"\}\}]\}", lo)
-    assert(json_down(String("not json")) == "not json")
+    assert(json_down(String("not json"), mut words) == "not json")
+}
+
+@test
+fn texts_are_written_for_the_client_wherever_they_are() {
+    var words = Words.new(47)
+    let zombie = compound([(String("translate"), st("entity.minecraft.zombie"))])
+    let warden = compound([(String("translate"), st("entity.minecraft.warden"))])
+    // A hover's component, which gets 1.21.4's key too.
+    let hi = compound([(String("text"), st("x")), (String("hover_event"), compound([(String("action"), st("show_text")), (String("value"), zombie.copy())]))])
+    let lo = compound([(String("text"), st("x")), (String("hoverEvent"), compound([(String("action"), st("show_text")), (String("contents"), compound([(String("translate"), st("entity.Zombie.name"))]))]))])
+    assert(down(hi, mut words) == lo)
+    // A name in stored NBT, and in an item inside it.
+    let stack = compound([(String("id"), st("minecraft:stone")), (String("components"), compound([(String("minecraft:custom_name"), warden.copy())]))])
+    let chest = compound([(String("CustomName"), warden), (String("Items"), Tag.List([stack]))])
+    let shown = nbt_down(chest, mut words).to_snbt()
+    assert(shown.split("Warden").len() == 3usize and not shown.contains("translate"), shown)
+    // JSON a step made, its style kept.
+    let json_text = json_adapted(String("\{\"translate\":\"entity.minecraft.warden\",\"bold\":true,\"extra\":[\"a\",\{\"text\":\"b\"\}]\}"), mut words)
+    assert(json_text == "\{\"text\":\"Warden\",\"bold\":true,\"extra\":[\{\"text\":\"a\"\},\{\"text\":\"b\"\}]\}", json_text)
+    assert(json_adapted(String("Closed"), mut words) == "Closed")
 }

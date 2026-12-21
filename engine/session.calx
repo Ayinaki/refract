@@ -43,6 +43,9 @@ pub enum Effect {
     /// A registry entry was shown as another (`Ctx.substituted`). Only asked for while the
     /// translator keeps diagnostics, which take it out again before the others are carried out.
     Substituted(Substitution)
+    /// The client got a text for this translation key that nobody wrote (`Ctx.words`). Handled as
+    /// `Substituted` is.
+    Untranslated(String)
 }
 
 /// What a handler is told about the packet it handles.
@@ -116,6 +119,11 @@ pub interface Instance {
     /// Gives the step the connection's settings. They stay here rather than travel in `Io`,
     /// which every handler run moves twice.
     fn configure(mut self, settings: Shared<Settings>)
+
+    /// Tells the step which protocol the client at the end of the chain speaks. A step only
+    /// translates to its own older side, but a text is written once, for the client that reads
+    /// it (`words.component`).
+    fn serve(mut self, client: i32)
 }
 
 /// Makes a step's `Instance` for a new connection.
@@ -163,6 +171,14 @@ impl Session {
         self.settings = Shared(settings)
         for i in 0usize..self.instances.len() {
             self.instances[i].configure(self.settings)
+        }
+    }
+
+    /// Tells every step the client's protocol. Until this is called they take the client to be
+    /// newer than every text.
+    pub fn serve(mut self, client: i32) {
+        for i in 0usize..self.instances.len() {
+            self.instances[i].serve(client)
         }
     }
 
@@ -243,6 +259,8 @@ impl Instance for Echo {
     fn configure(mut self, settings: Shared<Settings>) {
         self.debug = settings.value.flag("debug")
     }
+
+    fn serve(mut self, client: i32) {}
 }
 
 fn test_call() -> Call {

@@ -82,6 +82,11 @@ pub fn new_store() -> Store {
     return Store { down: Items.new(lower)!, up: Items.new(Ids.between(769, 770)!)!, entities: Map<i32, i32>(), orbs: Map<i32, List<u8>>(), saddled: Map<i32, bool>(), horse_flags: Map<i32, u8>(), cats: none, frogs: none, dimensions: List<i32>(), sections: -1 }
 }
 
+/// Tells the item codec which client the texts on its items are for.
+pub fn serve(store: mut Store, client: i32) {
+    store.down.ids.client = client
+}
+
 /// The variant map for a `cat_variant` or `frog_variant` registry of `names` (the server's
 /// order), or none for another registry.
 pub fn variant_map(registry: str, names: List<String>) -> IdMap? {

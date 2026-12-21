@@ -12,6 +12,7 @@ import types.modifier.{uuid_for}
 import types.particle.{particle}
 import types.substitute.{note}
 import wire.{MAX_STRING, Reader, Writer}
+import words.component.{Words}
 
 const MAX_LIST: usize = 1048576
 
@@ -232,7 +233,7 @@ impl Handler<Store> for PlayerChat {
             return
         }
         let message = content ?? Tag.String(plain)
-        let body = try decorated(mut ctx.r, message)
+        let body = try decorated(mut ctx.r, message, mut ctx.words)
         ctx.to_client("system_chat", body)
     }
 }
@@ -245,7 +246,7 @@ impl Handler<Store> for ProfilelessChat {
         let message = (try read(mut ctx.r, Form.Nameless)) ?? Tag.String(String(""))
         let kind = try ctx.r.varint()
         if kind == 0 {
-            let body = try decorated(mut ctx.r, message)
+            let body = try decorated(mut ctx.r, message, mut ctx.words)
             ctx.to_client("system_chat", body)
             return
         }
@@ -262,7 +263,7 @@ impl Handler<Store> for ProfilelessChat {
 // `message` as `ChatTypeDecoration.decorate` does: a translatable component of the key with the
 // parameters as its arguments, in the decoration's style. Returns a `system_chat` body for the
 // chat (not the overlay).
-fn decorated(r: mut Reader, message: Tag) -> Writer ! Error {
+fn decorated(r: mut Reader, message: Tag, words: mut Words) -> Writer ! Error {
     let key = try r.string(MAX_STRING)
     let n = try r.count(MAX_LIST)
     var params = List<i32>()
@@ -295,7 +296,7 @@ fn decorated(r: mut Reader, message: Tag) -> Writer ! Error {
     text.insert(String("translate"), Tag.String(key))
     text.insert(String("with"), Tag.List(args))
     var out = Writer.new()
-    write(mut out, Form.Nameless, some(Tag.Compound(text)))
+    write(mut out, Form.Nameless, some(words.adapt_outer(Tag.Compound(text))))
     out.bool(false)
     return out
 }
@@ -735,7 +736,8 @@ fn inline_chat_types_become_translations() ! Error {
     write(mut w, Form.Nameless, some(Tag.String(String("Steve"))))
     w.present(false)
     var r = Reader.new(w.into_bytes())
-    let out = try decorated(mut r, Tag.String(String("hi")))
+    var words = Words.new(766)
+    let out = try decorated(mut r, Tag.String(String("hi")), mut words)
     var back = Reader.new(out.into_bytes())
     let tag = (try read(mut back, Form.Nameless)) ?? Tag.Byte(0)
     let text = tag.to_snbt()

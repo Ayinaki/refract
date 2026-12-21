@@ -36,6 +36,7 @@ import settings.{Settings}
 import state.{Bound, Dir, Side, State, bound_name, dir_name, source_side, state_name, states, table_index}
 import version.{step_name}
 import wire.{Reader, Writer, to_hex}
+import words.component.{Words}
 
 /// A function that gives the packet names of a protocol in ID order, as
 /// `gen.packets.packet_names` does.
@@ -74,6 +75,10 @@ pub struct Ctx<S> {
     pub bound: Bound
     /// The state the packet was sent in on the side it comes from.
     pub state: State
+    /// Writes texts for the client at the end of the chain, whose protocol (`words.client`) may
+    /// be far older than `lo`. A text is written once, for the client that reads it; everything
+    /// else is the business of the steps between.
+    pub words: Words
     call: Call
     effects: List<Effect>
     bytes: List<u8>
@@ -321,7 +326,18 @@ impl<S> Table<S> {
 
     /// Finishes the step. `make` makes the storage of a new connection.
     pub fn build(own self, make: fn() -> S) -> Step {
-        return Step { lo: self.lo, hi: self.hi, both_ways: self.two_way, written: true, rows: self.rows, problems: self.problems, factory: Maker<S> { handlers: Shared(self.handlers), make: make } }
+        return self.finish(make, none)
+    }
+
+    /// `build` for a step whose storage needs the client's protocol: `serve` is called with it
+    /// before the first packet, once the connection is known. It isn't an argument of `make`
+    /// because a storage can be made ahead, before anyone knows for whom (`Atlas.prepare_login`).
+    pub fn build_serving(own self, make: fn() -> S, serve: fn(mut S, i32)) -> Step {
+        return self.finish(make, some(serve))
+    }
+
+    fn finish(own self, make: fn() -> S, serve: (fn(mut S, i32))?) -> Step {
+        return Step { lo: self.lo, hi: self.hi, both_ways: self.two_way, written: true, rows: self.rows, problems: self.problems, factory: Maker<S> { handlers: Shared(self.handlers), make: make, serve: serve } }
     }
 
     fn put(mut self, dir: Dir, state: State, bound: Bound, source: str, action: Action, dest: str, handler: usize) {
@@ -363,12 +379,13 @@ fn find_row(rows: List<Row>, dir: Dir, state: State, bound: Bound, source: Strin
 struct Maker<S> {
     handlers: Shared<List<Callback<S>>>
     make: fn() -> S
+    serve: (fn(mut S, i32))?
 }
 
 impl<S> Factory for Maker<S> {
     fn instance(self) -> dyn Instance {
         let make = self.make
-        return Live<S> { handlers: self.handlers.copy(), store: some(make()), settings: none }
+        return Live<S> { handlers: self.handlers.copy(), store: some(make()), settings: none, client: i32.MAX, hook: self.serve }
     }
 }
 
@@ -379,6 +396,9 @@ struct Live<S> {
     store: S?
     // Empty while a handler has it, and until the session configures the step.
     settings: Shared<Settings>?
+    // The client's protocol: newer than everything until the session tells.
+    client: i32
+    hook: (fn(mut S, i32))?
 }
 
 impl<S> Instance for Live<S> {
@@ -400,7 +420,7 @@ impl<S> Instance for Live<S> {
             from = call.lo
             to = call.hi
         }
-        var ctx = Ctx<S> { r: back.r, w: back.w, store: store, lo: call.lo, hi: call.hi, from: from, to: to, dir: call.dir, bound: call.bound, state: call.state, call: call, effects: back.effects, bytes: back.bytes, fault: none, settings: self.settings.take() }
+        var ctx = Ctx<S> { r: back.r, w: back.w, store: store, lo: call.lo, hi: call.hi, from: from, to: to, dir: call.dir, bound: call.bound, state: call.state, words: Words.new(self.client), call: call, effects: back.effects, bytes: back.bytes, fault: none, settings: self.settings.take() }
         var fault: String? = none
         match run.invoke(mut ctx, mut codec) {
             ok => {},
@@ -412,6 +432,11 @@ impl<S> Instance for Live<S> {
         if fault == none {
             fault = ctx.w.problem()
         }
+        if call.diagnose and fault == none {
+            for key in ctx.words.missing {
+                ctx.effects.push(Effect.Untranslated(key.copy()))
+            }
+        }
         self.store = some(ctx.store)
         self.settings = ctx.settings
         return Io { call: ctx.call, r: ctx.r, w: ctx.w, effects: ctx.effects, bytes: ctx.bytes, fault: fault }
@@ -419,6 +444,15 @@ impl<S> Instance for Live<S> {
 
     fn configure(mut self, settings: Shared<Settings>) {
         self.settings = some(settings.copy())
+    }
+
+    fn serve(mut self, client: i32) {
+        self.client = client
+        if let hook = self.hook {
+            if let store = mut self.store {
+                hook(mut store, client)
+            }
+        }
     }
 }
 

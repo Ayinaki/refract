@@ -416,7 +416,7 @@ impl Handler<Store> for Chunk {
             if let k = kind {
                 one.varint(k)
             }
-            try copy_nbt_down(mut ctx.r, mut one)
+            try copy_nbt_down(mut ctx.r, mut one, mut ctx.words)
             if kind != none {
                 body.raw(one.into_bytes())
                 kept += 1
@@ -438,7 +438,7 @@ impl Handler<Store> for BlockEntityData {
         try ctx.r.copy_to(mut out, 8usize)
         let kind = try ctx.store.down.ids.block_entity(try ctx.r.varint()) else return
         out.varint(kind)
-        try copy_nbt_down(mut ctx.r, mut out)
+        try copy_nbt_down(mut ctx.r, mut out, mut ctx.words)
         ctx.to_client("tile_entity_data", out)
     }
 }
@@ -556,7 +556,7 @@ impl Handler<Store> for PlayerChat {
                 try ctx.r.copy_to(mut ctx.w, 256usize)
             }
         }
-        try copy_optional_down(mut ctx.r, mut ctx.w)
+        try copy_optional_down(mut ctx.r, mut ctx.w, mut ctx.words)
         // The filter: 2 (partially filtered) is followed by its bit set.
         let filter = try ctx.r.varint()
         ctx.w.varint(filter)
@@ -565,9 +565,9 @@ impl Handler<Store> for PlayerChat {
             ctx.w.varint(i32.wrap(longs))
             try ctx.r.copy_to(mut ctx.w, longs * 8usize)
         }
-        try chat_type(mut ctx.r, mut ctx.w)
-        try copy_down(mut ctx.r, mut ctx.w)
-        try copy_optional_down(mut ctx.r, mut ctx.w)
+        try chat_type(mut ctx.r, mut ctx.w, mut ctx.words)
+        try copy_down(mut ctx.r, mut ctx.w, mut ctx.words)
+        try copy_optional_down(mut ctx.r, mut ctx.w, mut ctx.words)
     }
 }
 
@@ -583,13 +583,13 @@ impl Handler<Store> for Teams {
         ctx.w.u8(mode)
         if mode == 0 or mode == 2 {
             // Display name, flags, the two options, colour, prefix and suffix.
-            try copy_down(mut ctx.r, mut ctx.w)
+            try copy_down(mut ctx.r, mut ctx.w, mut ctx.words)
             try ctx.r.copy_to(mut ctx.w, 1usize)
             ctx.w.string(try option_name(VISIBILITY, try ctx.r.varint()), MAX_STRING)
             ctx.w.string(try option_name(COLLISION, try ctx.r.varint()), MAX_STRING)
             ctx.w.varint(try ctx.r.varint())
-            try copy_down(mut ctx.r, mut ctx.w)
-            try copy_down(mut ctx.r, mut ctx.w)
+            try copy_down(mut ctx.r, mut ctx.w, mut ctx.words)
+            try copy_down(mut ctx.r, mut ctx.w, mut ctx.words)
         }
         ctx.r.copy_rest_to(mut ctx.w)
     }
@@ -624,8 +624,8 @@ impl Handler<Store> for Advancements {
             let display = try ctx.r.present()
             ctx.w.present(display)
             if display {
-                try copy_down(mut ctx.r, mut ctx.w)
-                try copy_down(mut ctx.r, mut ctx.w)
+                try copy_down(mut ctx.r, mut ctx.w, mut ctx.words)
+                try copy_down(mut ctx.r, mut ctx.w, mut ctx.words)
                 note(mut ctx)
                 try ctx.store.down.slot(mut ctx.r, mut ctx.w)
                 ctx.w.varint(try ctx.r.varint())

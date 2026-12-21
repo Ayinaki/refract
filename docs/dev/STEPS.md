@@ -94,6 +94,7 @@ What `ctx` gives a handler:
 | `ctx.set_state(side, bound, state)` | Overrides state tracking (see "States"). |
 | `ctx.state_at(side, bound)` | The state one of your two sides was in when the handler started. |
 | `ctx.close(reason)` | Asks the host to close the connection. |
+| `ctx.words` | Writes texts for the client at the end of the chain. If your step makes a text of its own with a translation key, give it to `ctx.words.adapt_outer` (ARCHITECTURE.md, "Texts"). |
 
 Rules that are easy to get wrong:
 

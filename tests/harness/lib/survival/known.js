@@ -3,25 +3,8 @@
 // stale, so it is noticed when the fix lands: `remove` says what to take out then.
 // `race: true` is for a fault that only shows sometimes. Its absence proves nothing, so it is never
 // stale and a clean run is `unseen`, not `pass`.
-const TEXT_FIX = 'Remove when chat keys the client lacks are translated, one entry per group of keys.'
 
-export const KNOWN = [
-  {
-    stage: 'text', from: 47, to: 316,
-    matches: /shows the key (?:chat\.type\.advancement\.|advancements\.)/,
-    reason: 'versions before 1.12 have no advancements in their language file', remove: TEXT_FIX
-  },
-  {
-    stage: 'text', from: 47, to: 340,
-    matches: /shows the key entity\.minecraft\./,
-    reason: 'versions before 1.13 name a creature entity.Zombie.name', remove: TEXT_FIX
-  },
-  {
-    stage: 'text', from: 47, to: 578,
-    matches: /shows the key chat\.square_brackets/,
-    reason: 'versions before 1.16 have no chat.square_brackets', remove: TEXT_FIX
-  }
-]
+export const KNOWN = []
 
 /**
  * `{ status, known, stale }` of a stage. `status` is `pass`, `known`, `unseen`, `fixed` or `fail`;

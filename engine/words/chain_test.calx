@@ -1,0 +1,103 @@
+/// Texts through the whole chain: what a client gets when the newest server sends a text it can't
+/// show. The table and the wording are tested in the other files; this is about every packet
+/// that holds a text reaching them.
+module words.chain_test
+
+import gen.packets.{packet_names}
+import nbt.tag.{Form, write}
+import pipeline.{Mode, Output, Routed, Translator}
+import refract.{atlas}
+import state.{Bound, State}
+import std.nbt.{parse_snbt}
+import wire.{Writer}
+
+const SERVER: i32 = 779
+
+fn playing(client: i32) -> Translator {
+    var catalog = atlas()
+    var t = match Translator.new(mut catalog, client, SERVER, Mode.Lenient) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(State.Play)
+    t.diagnose()
+    return t
+}
+
+fn id_of(protocol: i32, name: str) -> i32 {
+    for (i, n) in packet_names(protocol, State.Play, Bound.Clientbound).enumerate() {
+        if n == name {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no {name}")
+}
+
+// A packet with `text` (as SNBT) between two runs of bytes.
+fn around(before: List<u8>, text: str, after: List<u8>) -> List<u8> {
+    let tag = match parse_snbt(String(text)) {
+        ok(made) => made,
+        err(_) => panic("bad test data: {text}"),
+    }
+    var w = Writer.new()
+    for b in before {
+        w.u8(b)
+    }
+    write(mut w, Form.Nameless, some(tag))
+    for b in after {
+        w.u8(b)
+    }
+    return w.into_bytes()
+}
+
+// Everything the client gets for one packet, as one string of the bytes that are text.
+fn shown(t: mut Translator, name: str, body: List<u8>) -> String {
+    var out = Output.new()
+    match t.clientbound(id_of(SERVER, name), body, mut out) {
+        Routed.Forward(_) => panic("{name} was forwarded as it is"),
+        Routed.Translated => {},
+    }
+    for p in out.problems {
+        panic("{name}: {p.message}")
+    }
+    assert(out.to_client.len() > 0usize, "{name} sent the client nothing")
+    var seen = String()
+    for p in out.to_client {
+        for b in out.body(p) {
+            if b >= 32 and b < 127 {
+                seen.push(rune(b))
+            }
+        }
+    }
+    return seen
+}
+
+const DEATH: str = "\{translate: \"death.attack.mob\", with: [\{text: \"Ann\"\}, \{translate: \"entity.minecraft.zombie\"\}]\}"
+
+@test
+fn every_packet_with_a_text_uses_the_clients_own_keys() {
+    var t = playing(47)
+    let uuid: List<u8> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
+    let packets: List<(str, List<u8>, List<u8>)> = [("system_chat", [], [0]), ("system_chat", [], [1]), ("set_title_text", [], []), ("set_title_subtitle", [], []), ("action_bar", [], []), ("death_combat_event", [1], []), ("open_window", [1, 0], []), ("kick_disconnect", [], [])]
+    for (name, before, after) in packets {
+        let got = shown(mut t, name, around(before, DEATH, after))
+        assert(got.contains("entity.Zombie.name") and not got.contains("entity.minecraft"), "{name}: {got}")
+    }
+    // 1.9 has the first boss bar packet.
+    var newer = playing(107)
+    var bar = uuid.copy()
+    bar.push(0)
+    let got = shown(mut newer, "boss_bar", around(bar, DEATH, [63, 128, 0, 0, 0, 0, 0]))
+    assert(got.contains("entity.Zombie.name") and not got.contains("entity.minecraft"), got)
+}
+
+@test
+fn a_text_nobody_can_translate_is_written_out_and_noted() {
+    var t = playing(47)
+    let got = shown(mut t, "system_chat", around([], "\{translate: \"entity.minecraft.warden\"\}", [0]))
+    assert(got.contains("Warden") and not got.contains("translate"), got)
+    let foreign = shown(mut t, "system_chat", around([], "\{translate: \"my.pack.greeting\", fallback: \"Hi %s\", with: [\"Ann\"]\}", [0]))
+    assert(foreign.contains("Hi ") and foreign.contains("Ann") and not foreign.contains("my.pack"), foreign)
+    let d = t.diagnostics.take() else panic("no diagnostics")
+    assert(d.keys == [String("my.pack.greeting")], d.keys.join(" "))
+}

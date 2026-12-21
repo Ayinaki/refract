@@ -40,6 +40,7 @@ import types.item.{Items, profile}
 import types.particle.{particle}
 import types.text.{copy_down, copy_nbt_down, copy_optional_down}
 import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
+import words.component.{Words}
 
 /// The end of the entry list.
 pub const END: u8 = 0xFF
@@ -218,21 +219,24 @@ pub fn value(items: Items, id: i32, r: mut Reader, w: mut Writer) ! Error {
         // 1.21.4's form, on the wire or stored as JSON in NBT (`types.text`).
         5 => {
             if text_down(items) {
-                try copy_down(mut r, mut w)
+                var words = Words.new(items.ids.client)
+                try copy_down(mut r, mut w, mut words)
             } else {
                 try copy(mut r, mut w, Form.Nameless, Form.Nameless)
             }
         },
         COMPOUND_TAG => {
             if text_down(items) {
-                try copy_nbt_down(mut r, mut w)
+                var words = Words.new(items.ids.client)
+                try copy_nbt_down(mut r, mut w, mut words)
             } else {
                 try copy(mut r, mut w, Form.Nameless, Form.Nameless)
             }
         },
         6 => {
             if text_down(items) {
-                try copy_optional_down(mut r, mut w)
+                var words = Words.new(items.ids.client)
+                try copy_optional_down(mut r, mut w, mut words)
             } else {
                 let has = try r.present()
                 w.present(has)

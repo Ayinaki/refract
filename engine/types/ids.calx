@@ -54,6 +54,10 @@ pub struct Ids {
     /// other (1.21.5 and 1.21.4). A step sets it per connection from `registry_data`; -1 means no
     /// template is known, none that the step crosses no such change.
     pub trim_templates: IdMap?
+    /// The protocol the client at the end of the chain speaks, for the texts the codecs write
+    /// (`words.component`). A step that carries text sets it per connection
+    /// (`Table.build_serving`); until then the client is taken to know every text.
+    pub client: i32 = i32.MAX
 }
 
 impl Ids {

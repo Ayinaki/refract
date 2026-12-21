@@ -1,0 +1,241 @@
+/// English for the translation keys a client doesn't know: our own wording where there is one
+/// (`words.texts`), else a name made from the registry ID in the key, else the words of the key.
+///
+/// The last one is only better than the key itself. It is there so that a player never sees
+/// `commands.give.failed.toomanyitems`, and so that nothing is ever silently empty; `written` tells
+/// it from the others, so that debug mode can say which texts are still to be written.
+module words.english
+
+import words.lookup.{all_keys}
+import words.texts.{TEXTS}
+
+/// The English for a key.
+pub struct English {
+    /// A text in the game's own form: `%s` is the next argument, `%1$s` a certain one.
+    pub text: String
+    /// False if nobody wrote a text for the key and it isn't a name: `text` is the key's words.
+    pub written: bool
+}
+
+/// The English for `key`, which the server sent with `args` arguments. Never empty.
+pub fn english(key: String, args: usize) -> English {
+    if let text = written(key) {
+        return English { text: String(text), written: true }
+    }
+    if let name = name_of(key) {
+        return English { text: name, written: true }
+    }
+    return English { text: spelled_out(key, args), written: false }
+}
+
+// Our own text for `key`, by binary search.
+fn written(key: String) -> str? {
+    var lo = 0usize
+    var hi = TEXTS.len()
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2usize
+        let (there, text) = TEXTS[mid]
+        if there == key {
+            return some(text)
+        }
+        if String(there) < key {
+            lo = mid + 1usize
+        } else {
+            hi = mid
+        }
+    }
+    return none
+}
+
+// The families whose keys are `family.minecraft.<ID>` and whose text is the thing's name.
+const NAMED: str = "block item entity effect enchantment biome color gamerule instrument jukebox_song stat trim_material trim_pattern"
+
+// The name in a key that names something, or none. The namespace isn't always `minecraft`: a data
+// pack's own keys are named the same way, but those aren't in the table and never get here.
+fn name_of(key: String) -> String? {
+    let parts = key.split(".")
+    if parts.len() < 3usize {
+        return none
+    }
+    let family = parts[0].copy()
+    let id = parts[2].copy()
+    if parts.len() == 3usize {
+        if family == "gamerule" {
+            return some(sentence(id))
+        }
+        if family == "trim_pattern" {
+            return some("{title(id)} Armor Trim")
+        }
+        if family == "trim_material" {
+            return some("{title(id)} Material")
+        }
+        if family == "attribute" and parts[1] == "name" {
+            return some(title(id))
+        }
+        if NAMED.split(" ").contains(family) {
+            return some(thing(id))
+        }
+        return none
+    }
+    let last = parts[parts.len() - 1usize].copy()
+    if parts.len() == 4usize {
+        if family == "advancements" and (last == "title" or last == "description") {
+            return some(title(id))
+        }
+        if family == "painting" and last == "title" {
+            return some(title(id))
+        }
+        if family == "item" and id == "shield" {
+            return some("{title(last)} Shield")
+        }
+        if family == "entity" and id == "villager" {
+            return some(title(last))
+        }
+        return none
+    }
+    if parts.len() == 5usize {
+        if family == "block" and id == "banner" {
+            return some("{title(last)} {title(parts[3])}")
+        }
+        if family == "item" and parts[3] == "effect" {
+            return some(brew(id, last))
+        }
+    }
+    return none
+}
+
+// The name of a block, item or entity by its ID, with the ways vanilla turns an ID around.
+fn thing(id: String) -> String {
+    if id.starts_with("music_disc_") {
+        return String("Music Disc")
+    }
+    for (end, before, after) in [("_candle_cake", "Cake with ", " Candle"), ("_chest_boat", "", " Boat with Chest"), ("_chest_raft", "", " Raft with Chest"), ("_minecart", "Minecart with ", ""), ("_armor_trim_smithing_template", "", " Armor Trim"), ("_smithing_template", "", "")] {
+        if id.ends_with(end) {
+            return "{before}{title(id.trim_suffix(end))}{after}"
+        }
+    }
+    // A bucket of something, or a bucket full of a liquid.
+    let held = id.trim_suffix("_bucket")
+    if held != id and not "water lava milk powder_snow".split(" ").contains(held) {
+        return "Bucket of {title(held)}"
+    }
+    return title(id)
+}
+
+// A potion, splash or lingering potion or tipped arrow (`item`) of a kind (`effect`).
+fn brew(item: String, effect: String) -> String {
+    let arrow = item == "tipped_arrow"
+    let bottle = if arrow { String("Arrow") } else { title(item) }
+    if effect == "awkward" or effect == "mundane" or effect == "thick" {
+        return if arrow { String("Tipped Arrow") } else { "{title(effect)} {bottle}" }
+    }
+    if effect == "water" {
+        return if arrow { String("Arrow of Splashing") } else { "{bottle.trim_suffix("Potion")}Water Bottle" }
+    }
+    if effect == "empty" {
+        return "Uncraftable {title(item)}"
+    }
+    return "{bottle} of {title(effect)}"
+}
+
+// The key's words without its first, and the arguments after them.
+fn spelled_out(key: String, args: usize) -> String {
+    let parts = key.split(".")
+    var words = List<String>()
+    for (i, part) in parts.enumerate() {
+        if (i > 0usize or parts.len() == 1usize) and part != "minecraft" and part.len() > 0usize {
+            words.push(part.copy())
+        }
+    }
+    var out = sentence(words.join("_"))
+    if out.len() == 0usize {
+        out = key.copy()
+    }
+    for i in 1usize..=args {
+        out.push_str(if i == 1usize { ": " } else { ", " })
+        out.push_str("%{i}$s")
+    }
+    return out
+}
+
+const SMALL: str = "of the a and on with from to in an by for"
+
+// `dark_oak_log` as `Dark Oak Log`, with small words in lower case as names have them.
+fn title(id: String) -> String {
+    let small = SMALL.split(" ")
+    var out = String()
+    for (i, word) in id.split("_").enumerate() {
+        if i > 0usize {
+            out.push_str(" ")
+        }
+        if i > 0usize and small.contains(word) {
+            out.push_str(word)
+        } else {
+            out.push_str(capital(word))
+        }
+    }
+    return out
+}
+
+// `maxEntity_cramming` as `Max entity cramming`.
+fn sentence(id: String) -> String {
+    var out = String()
+    for ch in id.runes() {
+        let code = u32(ch)
+        if ch == '_' or ch == '-' {
+            out.push(' ')
+        } else if code >= 65 and code <= 90 {
+            // A capital in the middle starts a word.
+            if out.len() > 0usize and not out.ends_with(" ") {
+                out.push(' ')
+            }
+            out.push(rune(u8.wrap(code + 32)))
+        } else {
+            out.push(ch)
+        }
+    }
+    return capital(out)
+}
+
+fn capital(word: String) -> String {
+    var out = String()
+    for (i, ch) in word.runes().enumerate() {
+        let code = u32(ch)
+        out.push(if i == 0usize and code >= 97 and code <= 122 { rune(u8.wrap(code - 32)) } else { ch })
+    }
+    return out
+}
+
+@test
+fn our_texts_are_sorted_and_for_keys_of_the_newest_version() {
+    let known = all_keys()
+    var keys = Map<String, bool>()
+    for key in known {
+        keys.insert(key.copy(), true)
+    }
+    var last = String()
+    for (key, text) in TEXTS {
+        assert(last < String(key), key)
+        last = String(key)
+        assert(keys.get(String(key)) != none, key)
+        assert(text.len() > 0usize, key)
+        assert(written(String(key)) == some(text), key)
+    }
+}
+
+@test
+fn a_name_comes_from_the_id() {
+    let cases = [("block.minecraft.copper_block", "Block of Copper"), ("block.minecraft.exposed_cut_copper_stairs", "Exposed Cut Copper Stairs"), ("block.minecraft.red_candle_cake", "Cake with Red Candle"), ("block.minecraft.banner.gradient.light_blue", "Light Blue Gradient"), ("item.minecraft.music_disc_pigstep", "Music Disc"), ("item.minecraft.warped_fungus_on_a_stick", "Warped Fungus on a Stick"), ("item.minecraft.axolotl_bucket", "Bucket of Axolotl"), ("item.minecraft.powder_snow_bucket", "Powder Snow Bucket"), ("item.minecraft.mangrove_chest_boat", "Mangrove Boat with Chest"), ("item.minecraft.eye_armor_trim_smithing_template", "Eye Armor Trim"), ("item.minecraft.shield.black", "Black Shield"), ("item.minecraft.splash_potion.effect.slow_falling", "Splash Potion of Slow Falling"), ("item.minecraft.tipped_arrow.effect.luck", "Arrow of Luck"), ("item.minecraft.lingering_potion.effect.water", "Lingering Water Bottle"), ("item.minecraft.splash_potion.effect.awkward", "Awkward Splash Potion"), ("entity.minecraft.warden", "Warden"), ("entity.minecraft.chest_minecart", "Minecart with Chest"), ("entity.minecraft.villager.farmer", "Farmer"), ("biome.minecraft.old_growth_pine_taiga", "Old Growth Pine Taiga"), ("advancements.story.mine_stone.title", "Mine Stone"), ("gamerule.minecraft.advance_time", "Advance time"), ("trim_pattern.minecraft.rib", "Rib Armor Trim"), ("attribute.name.max_health", "Max Health")]
+    for (key, name) in cases {
+        let got = english(String(key), 0usize)
+        assert(got.text == name and got.written, "{key}: {got.text}")
+    }
+}
+
+@test
+fn a_key_nobody_wrote_a_text_for_still_reads() {
+    let got = english(String("commands.example.tooManyItems"), 2usize)
+    assert(got.text == "Example too many items: %1$s, %2$s" and not got.written, got.text)
+    assert(english(String("lonely"), 0usize).text == "Lonely")
+    assert(english(String("."), 0usize).text == ".")
+}

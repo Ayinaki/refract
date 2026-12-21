@@ -9,6 +9,7 @@ import step.{Ctx, Handler}
 import steps.s769_770.store.{Store}
 import types.text.{copy_down, copy_nbt_down, copy_optional_down, json_down}
 import wire.{MAX_STRING, Reader, Writer}
+import words.component.{Words}
 
 const MAX_LIST: usize = 1048576
 
@@ -22,7 +23,7 @@ pub struct OneText {}
 
 impl Handler<Store> for OneText {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try copy_down(mut ctx.r, mut ctx.w)
+        try copy_down(mut ctx.r, mut ctx.w, mut ctx.words)
         ctx.r.copy_rest_to(mut ctx.w)
     }
 }
@@ -32,8 +33,8 @@ pub struct TabList {}
 
 impl Handler<Store> for TabList {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try copy_down(mut ctx.r, mut ctx.w)
-        try copy_down(mut ctx.r, mut ctx.w)
+        try copy_down(mut ctx.r, mut ctx.w, mut ctx.words)
+        try copy_down(mut ctx.r, mut ctx.w, mut ctx.words)
     }
 }
 
@@ -43,7 +44,7 @@ pub struct LoginDisconnect {}
 
 impl Handler<Store> for LoginDisconnect {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.w.string(json_down(try ctx.r.string(MAX_JSON)), MAX_JSON)
+        ctx.w.string(json_down(try ctx.r.string(MAX_JSON), mut ctx.words), MAX_JSON)
     }
 }
 
@@ -56,7 +57,7 @@ impl Handler<Store> for BossBar {
         let action = try ctx.r.varint()
         ctx.w.varint(action)
         if action == 0 or action == 3 {
-            try copy_down(mut ctx.r, mut ctx.w)
+            try copy_down(mut ctx.r, mut ctx.w, mut ctx.words)
         }
         ctx.r.copy_rest_to(mut ctx.w)
     }
@@ -68,7 +69,7 @@ pub struct DeathMessage {}
 impl Handler<Store> for DeathMessage {
     fn run(ctx: mut Ctx<Store>) ! Error {
         ctx.w.varint(try ctx.r.varint())
-        try copy_down(mut ctx.r, mut ctx.w)
+        try copy_down(mut ctx.r, mut ctx.w, mut ctx.words)
     }
 }
 
@@ -79,7 +80,7 @@ impl Handler<Store> for OpenScreen {
     fn run(ctx: mut Ctx<Store>) ! Error {
         ctx.w.varint(try ctx.r.varint())
         ctx.w.varint(try ctx.r.varint())
-        try copy_down(mut ctx.r, mut ctx.w)
+        try copy_down(mut ctx.r, mut ctx.w, mut ctx.words)
     }
 }
 
@@ -98,7 +99,7 @@ impl Handler<Store> for MapData {
             for _ in 0usize..n {
                 ctx.w.varint(try ctx.r.varint())
                 try ctx.r.copy_to(mut ctx.w, 3usize)
-                try copy_optional_down(mut ctx.r, mut ctx.w)
+                try copy_optional_down(mut ctx.r, mut ctx.w, mut ctx.words)
             }
         }
         ctx.r.copy_rest_to(mut ctx.w)
@@ -112,7 +113,7 @@ pub struct TagQuery {}
 impl Handler<Store> for TagQuery {
     fn run(ctx: mut Ctx<Store>) ! Error {
         ctx.w.varint(try ctx.r.varint())
-        try copy_nbt_down(mut ctx.r, mut ctx.w)
+        try copy_nbt_down(mut ctx.r, mut ctx.w, mut ctx.words)
     }
 }
 
@@ -165,7 +166,7 @@ impl Handler<Store> for PlayerInfo {
                 ctx.w.varint(try ctx.r.varint())
             }
             if (actions & 32u8) != 0u8 {
-                try copy_optional_down(mut ctx.r, mut ctx.w)
+                try copy_optional_down(mut ctx.r, mut ctx.w, mut ctx.words)
             }
             if (actions & 64u8) != 0u8 {
                 ctx.w.varint(try ctx.r.varint())
@@ -179,7 +180,7 @@ impl Handler<Store> for PlayerInfo {
 
 /// A chat type: a registry ID plus one, or 0 and the type inline, whose two decorations each
 /// have a style (`ChatType`, `ChatTypeDecoration`).
-pub fn chat_type(r: mut Reader, w: mut Writer) ! Error {
+pub fn chat_type(r: mut Reader, w: mut Writer, words: mut Words) ! Error {
     let id = try r.varint()
     w.varint(id)
     if id != 0 {
@@ -192,7 +193,7 @@ pub fn chat_type(r: mut Reader, w: mut Writer) ! Error {
         for _ in 0usize..n {
             w.varint(try r.varint())
         }
-        try copy_down(mut r, mut w)
+        try copy_down(mut r, mut w, mut words)
     }
 }
 
@@ -202,15 +203,15 @@ pub struct DisguisedChat {}
 
 impl Handler<Store> for DisguisedChat {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try copy_down(mut ctx.r, mut ctx.w)
-        try chat_type(mut ctx.r, mut ctx.w)
-        try copy_down(mut ctx.r, mut ctx.w)
-        try copy_optional_down(mut ctx.r, mut ctx.w)
+        try copy_down(mut ctx.r, mut ctx.w, mut ctx.words)
+        try chat_type(mut ctx.r, mut ctx.w, mut ctx.words)
+        try copy_down(mut ctx.r, mut ctx.w, mut ctx.words)
+        try copy_optional_down(mut ctx.r, mut ctx.w, mut ctx.words)
     }
 }
 
 // A score's number format: none, or 0 (blank), 1 (styled: a style) or 2 (fixed: a component).
-fn number_format(r: mut Reader, w: mut Writer) ! Error {
+fn number_format(r: mut Reader, w: mut Writer, words: mut Words) ! Error {
     let has = try r.present()
     w.present(has)
     if not has {
@@ -219,7 +220,7 @@ fn number_format(r: mut Reader, w: mut Writer) ! Error {
     let format = try r.varint()
     w.varint(format)
     if format == 1 or format == 2 {
-        try copy_down(mut r, mut w)
+        try copy_down(mut r, mut w, mut words)
     }
 }
 
@@ -233,9 +234,9 @@ impl Handler<Store> for SetObjective {
         let mode = try ctx.r.u8()
         ctx.w.u8(mode)
         if mode == 0u8 or mode == 2u8 {
-            try copy_down(mut ctx.r, mut ctx.w)
+            try copy_down(mut ctx.r, mut ctx.w, mut ctx.words)
             ctx.w.varint(try ctx.r.varint())
-            try number_format(mut ctx.r, mut ctx.w)
+            try number_format(mut ctx.r, mut ctx.w, mut ctx.words)
         }
     }
 }
@@ -248,8 +249,8 @@ impl Handler<Store> for SetScore {
         ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
         ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
         ctx.w.varint(try ctx.r.varint())
-        try copy_optional_down(mut ctx.r, mut ctx.w)
-        try number_format(mut ctx.r, mut ctx.w)
+        try copy_optional_down(mut ctx.r, mut ctx.w, mut ctx.words)
+        try number_format(mut ctx.r, mut ctx.w, mut ctx.words)
     }
 }
 
@@ -265,7 +266,7 @@ impl Handler<Store> for CommandSuggestions {
         ctx.w.varint(i32.wrap(n))
         for _ in 0usize..n {
             ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
-            try copy_optional_down(mut ctx.r, mut ctx.w)
+            try copy_optional_down(mut ctx.r, mut ctx.w, mut ctx.words)
         }
     }
 }
@@ -279,7 +280,7 @@ impl Handler<Store> for ResourcePackPush {
         ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
         ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
         try ctx.r.copy_to(mut ctx.w, 1usize)
-        try copy_optional_down(mut ctx.r, mut ctx.w)
+        try copy_optional_down(mut ctx.r, mut ctx.w, mut ctx.words)
     }
 }
 
@@ -296,7 +297,7 @@ impl Handler<Store> for ServerLinks {
             if known {
                 ctx.w.varint(try ctx.r.varint())
             } else {
-                try copy_down(mut ctx.r, mut ctx.w)
+                try copy_down(mut ctx.r, mut ctx.w, mut ctx.words)
             }
             ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
         }

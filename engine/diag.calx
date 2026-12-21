@@ -83,6 +83,9 @@ pub const MAX_EVENTS: usize = 64
 /// The most distinct substitutions one connection keeps per registry.
 pub const MAX_PAIRS: usize = 24
 
+/// The most distinct translation keys without a text one connection keeps.
+pub const MAX_KEYS: usize = 64
+
 /// The longest message kept, in bytes.
 pub const MAX_MESSAGE: usize = 240
 
@@ -186,6 +189,11 @@ pub struct Diagnostics {
     pub untracked: u64
     /// By `registry_index`.
     pub substitutions: List<Substitutions>
+    /// Translation keys the client doesn't know and got no written text for, each once, in the
+    /// order they first came: `words.texts` lacks them, or they aren't the game's own.
+    pub keys: List<String>
+    /// Occurrences of keys not kept because `keys` was full.
+    pub untracked_keys: u64
     /// Events to announce, as indexes into `events`, in the order they happened. The host
     /// logs and clears them.
     pub pending: List<usize>
@@ -201,7 +209,7 @@ impl Diagnostics {
         for _ in losses() {
             totals.push(0)
         }
-        return Diagnostics { events: [], totals: totals, untracked: 0, substitutions: subs, pending: [] }
+        return Diagnostics { events: [], totals: totals, untracked: 0, substitutions: subs, keys: [], untracked_keys: 0, pending: [] }
     }
 
     /// Records one occurrence.
@@ -263,6 +271,18 @@ impl Diagnostics {
             return
         }
         self.substitutions[r].pairs.push(Swap { source: source, shown: shown, count: 1 })
+    }
+
+    /// Records that the client got no written text for the translation key `key`.
+    pub fn untranslated(mut self, key: String) {
+        if self.keys.contains(key) {
+            return
+        }
+        if self.keys.len() >= MAX_KEYS {
+            self.untracked_keys += 1
+            return
+        }
+        self.keys.push(clip(key))
     }
 
     /// Every occurrence of `loss`.
@@ -390,6 +410,18 @@ fn substitutions_are_counted_per_registry_and_pair() {
     let items = d.substitutions[registry_index(Registry.Item)].copy()
     assert(describe_substitutions(items) == some(String("item 3 (2 distinct): 900 as 1 x2, 901 as 1 x1")))
     assert(describe_substitutions(d.substitutions[registry_index(Registry.Sound)]) == none)
+}
+
+@test
+fn a_key_without_a_text_is_kept_once() {
+    var d = Diagnostics.new()
+    d.untranslated(String("my.pack.greeting"))
+    d.untranslated(String("my.pack.greeting"))
+    assert(d.keys == [String("my.pack.greeting")] and d.untracked_keys == 0)
+    for i in 0..100 {
+        d.untranslated("my.pack.{i}")
+    }
+    assert(d.keys.len() == MAX_KEYS and d.untracked_keys == 37, "{d.keys.len()} {d.untracked_keys}")
 }
 
 @test

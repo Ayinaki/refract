@@ -3,15 +3,4 @@
 Faults that [the survival suite](../TESTING.md#survival-gameplay) finds and that need a change in the engine.
 Each has an entry in `tests/harness/lib/survival/known.js`: take it out with the fix.
 
-## For chat text: keys the client lacks
-
-Stage `text`, read against each version's own `language.json`. The client shows such a key as it is.
-
-| Clients | Keys |
-|---|---|
-| 47 to 316 | `chat.type.advancement.task`, `advancements.*` |
-| 47 to 340 | `entity.minecraft.*`, in chat and in `combat_event` on the death screen |
-| 47 to 578 | `chat.square_brackets` |
-
-Only an advancement of type task and a death by a zombie were tried. Other new keys are likely
-missing in the same way.
+None is open.

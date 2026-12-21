@@ -1,0 +1,404 @@
+/// Text components a client can show. A component names its text by a translation key, and the
+/// client looks the key up in its own language file. A client that lacks the key shows the key
+/// itself, so `Words.adapt` gives it, in this order:
+///
+/// 1. the key it has the same text under, so that the player keeps their language;
+/// 2. English (`words.english`), as the component's `fallback` from 1.19.4 and written out with
+///    its arguments filled in before, because only 1.19.4 and later know `fallback`. A `fallback`
+///    the server sent goes before ours.
+///
+/// A key the newest version doesn't have is left alone: a resource pack, a data pack with a pack
+/// of its own or a client mod may define it, and nothing here can see which. If it comes with a
+/// `fallback` a client before 1.19.4 can't read, that is written out, since the key alone would
+/// most likely show as it is.
+///
+/// The components are in the network's NBT form of 1.21.5 and later: `s769_770` and `s777_778`
+/// call this before they or any older step change the form.
+module words.component
+
+import std.nbt.{Tag, parse_snbt}
+import words.english.{english}
+import words.lookup.{Known, all_keys, find}
+
+/// The first protocol (1.19.4) whose `translate` contents have a `fallback`.
+const FALLBACK_FROM: i32 = 762
+
+/// How texts are written for one connection's client.
+pub struct Words {
+    /// The protocol the client at the end of the chain speaks, which may be far older than the
+    /// step that adapts its texts.
+    pub client: i32
+    /// The keys that ended up as something nobody wrote, each once: a key without a text of ours,
+    /// or one that isn't the game's.
+    pub missing: List<String>
+}
+
+impl Words {
+    pub fn new(client: i32) -> Words {
+        return Words { client: client, missing: [] }
+    }
+
+    /// `tag` for this client. Anything that holds components may be given (a list, an item's
+    /// components, a registry entry): every compound with a `translate` text in it is taken for
+    /// one, which nothing else in the data a client gets has.
+    pub fn adapt(mut self, tag: Tag) -> Tag {
+        return adapted(tag, self.client, mut self.missing)
+    }
+
+    /// The component `tag` for this client, where only its own key is new: a step made it from
+    /// texts that `adapt` has been through. Those are left alone, since an old client's own key
+    /// isn't one the newest version has.
+    pub fn adapt_outer(mut self, tag: Tag) -> Tag {
+        return match tag {
+            Tag.Compound(m) => Tag.Compound(rewritten(m, m.copy(), self.client, mut self.missing)),
+            other => other.copy(),
+        }
+    }
+}
+
+fn adapted(tag: Tag, client: i32, missing: mut List<String>) -> Tag {
+    return match tag {
+        Tag.List(items) => {
+            var out = List<Tag>()
+            for item in items {
+                out.push(adapted(item, client, mut missing))
+            }
+            Tag.List(out)
+        },
+        Tag.Compound(m) => Tag.Compound(component(m, client, mut missing)),
+        other => other.copy(),
+    }
+}
+
+fn component(m: LinkedMap<String, Tag>, client: i32, missing: mut List<String>) -> LinkedMap<String, Tag> {
+    var out = LinkedMap<String, Tag>()
+    for (k, v) in m {
+        out.insert(k.copy(), adapted(v, client, mut missing))
+    }
+    return rewritten(m, out, client, mut missing)
+}
+
+// The component `m` itself, whose parts are already as the client gets them in `parts`.
+fn rewritten(m: LinkedMap<String, Tag>, parts: own LinkedMap<String, Tag>, client: i32, missing: mut List<String>) -> LinkedMap<String, Tag> {
+    var out = parts
+    let key = text_at(m, "translate") else return out
+    let own_fallback = text_at(m, "fallback")
+    match find(key, client) {
+        Known.Same => {},
+        Known.As { key: old, order } => {
+            out.insert(String("translate"), Tag.String(old))
+            if order.len() > 0usize {
+                out.insert(String("with"), Tag.List(reordered(arguments(out), order)))
+            }
+        },
+        Known.Lost => {
+            let args = arguments(out)
+            let ours = english(key, args.len())
+            if own_fallback == none and not ours.written {
+                note(key, mut missing)
+            }
+            let text = own_fallback ?? ours.text
+            if client >= FALLBACK_FROM {
+                out.insert(String("fallback"), Tag.String(text))
+            } else {
+                return written_out(out, text, args)
+            }
+        },
+        Known.Foreign => {
+            note(key, mut missing)
+            if let text = own_fallback {
+                if client < FALLBACK_FROM {
+                    let args = arguments(out)
+                    return written_out(out, text, args)
+                }
+            }
+        },
+    }
+    return out
+}
+
+fn note(key: String, missing: mut List<String>) {
+    if not missing.contains(key) {
+        missing.push(key.copy())
+    }
+}
+
+fn text_at(m: LinkedMap<String, Tag>, key: str) -> String? {
+    if let v = m.find(key) {
+        if let Tag.String(text) = v {
+            return some(text.copy())
+        }
+    }
+    return none
+}
+
+// The arguments of a translation. A list of mixed kinds wraps each element that isn't a compound
+// in one with an empty key.
+fn arguments(m: LinkedMap<String, Tag>) -> List<Tag> {
+    var out = List<Tag>()
+    if let v = m.find("with") {
+        if let Tag.List(items) = v {
+            for item in items {
+                out.push(item.copy())
+            }
+        }
+    }
+    return out
+}
+
+fn reordered(args: List<Tag>, order: List<usize>) -> List<Tag> {
+    var out = List<Tag>()
+    for n in order {
+        out.push(if n >= 1usize and n <= args.len() { as_component(args[n - 1usize]) } else { literal(String()) })
+    }
+    return out
+}
+
+fn literal(text: own String) -> Tag {
+    var m = LinkedMap<String, Tag>()
+    m.insert(String("text"), Tag.String(text))
+    return Tag.Compound(m)
+}
+
+// An argument as a compound, so that it can stand in `extra` beside the others.
+fn as_component(arg: Tag) -> Tag {
+    return match arg {
+        Tag.Compound(m) => {
+            if m.len() == 1usize {
+                if let inner = m.find("") {
+                    return as_component(inner)
+                }
+            }
+            arg.copy()
+        },
+        Tag.String(text) => literal(text.copy()),
+        // A component that is a list: the first is the parent of the rest.
+        Tag.List(items) => {
+            var parts = List<Tag>()
+            for item in items {
+                parts.push(as_component(item))
+            }
+            var m = LinkedMap<String, Tag>()
+            m.insert(String("text"), Tag.String(String()))
+            if parts.len() > 0usize {
+                m.insert(String("extra"), Tag.List(parts))
+            }
+            Tag.Compound(m)
+        },
+        Tag.Float(v) => literal("{v}"),
+        Tag.Double(v) => literal("{v}"),
+        other => literal(if let n = other.as_int() { "{n}" } else { String() }),
+    }
+}
+
+// The component `m` with `text` in place of its translation: its own style, events and children
+// stay, and each argument stands where the text has it, with its own style.
+fn written_out(m: LinkedMap<String, Tag>, text: String, args: List<Tag>) -> LinkedMap<String, Tag> {
+    let (first, rest) = pieces(text, args)
+    var parts = rest
+    if let v = m.find("extra") {
+        if let Tag.List(children) = v {
+            for child in children {
+                parts.push(as_component(child))
+            }
+        }
+    }
+    var out = LinkedMap<String, Tag>()
+    out.insert(String("text"), Tag.String(first))
+    for (k, v) in m {
+        if not "type translate with fallback extra".split(" ").contains(k) {
+            out.insert(k.copy(), v.copy())
+        }
+    }
+    // Clients refuse a list of no children.
+    if parts.len() > 0usize {
+        out.insert(String("extra"), Tag.List(parts))
+    }
+    return out
+}
+
+// `text` cut at its placeholders: what comes before the first, and the rest with the arguments
+// between. An argument the server didn't send is left out, and a percent sign that starts no
+// placeholder stands for itself.
+fn pieces(text: String, args: List<Tag>) -> (String, List<Tag>) {
+    var first: String? = none
+    let bytes = text.to_bytes()
+    var out = List<Tag>()
+    var words = List<u8>()
+    var next = 0usize
+    var i = 0usize
+    while i < bytes.len() {
+        if bytes[i] != 37 {
+            words.push(bytes[i])
+            i += 1usize
+            continue
+        }
+        let (which, after) = placeholder(bytes, i)
+        i = after
+        let at = match which {
+            Slot.Percent => {
+                words.push(37)
+                continue
+            },
+            Slot.Next => {
+                next += 1usize
+                next
+            },
+            Slot.Argument(n) => n,
+        }
+        let before = String.from_utf8(words) ?? String()
+        words = List<u8>()
+        if first == none {
+            first = some(before)
+        } else if before.len() > 0usize {
+            out.push(literal(before))
+        }
+        if at <= args.len() {
+            out.push(as_component(args[at - 1usize]))
+        }
+    }
+    let last = String.from_utf8(words) ?? String()
+    if let lead = first {
+        if last.len() > 0usize {
+            out.push(literal(last))
+        }
+        return (lead, out)
+    }
+    return (last, out)
+}
+
+// What a percent sign in a text means.
+enum Slot {
+    // Itself: `%%`, or a sign that starts no placeholder.
+    Percent
+    // `%s`.
+    Next
+    // `%2$s`, from 1.
+    Argument(usize)
+}
+
+// What the percent sign `bytes[at]` means, and where the text goes on after it.
+fn placeholder(bytes: List<u8>, at: usize) -> (Slot, usize) {
+    var i = at + 1usize
+    var n = 0usize
+    while i < bytes.len() and bytes[i] >= 48 and bytes[i] <= 57 and n < 100usize {
+        n = n * 10usize + usize(bytes[i]) - 48usize
+        i += 1usize
+    }
+    // `s`, which a `$` comes before if a number does.
+    if n > 0usize and i + 1usize < bytes.len() and bytes[i] == 36 and bytes[i + 1usize] == 115 {
+        return (Slot.Argument(n), i + 2usize)
+    }
+    if i == at + 1usize and i < bytes.len() {
+        if bytes[i] == 115 {
+            return (Slot.Next, i + 1usize)
+        }
+        if bytes[i] == 37 {
+            return (Slot.Percent, i + 1usize)
+        }
+    }
+    return (Slot.Percent, at + 1usize)
+}
+
+fn shown(snbt: str, client: i32) -> String {
+    var words = Words.new(client)
+    return words.adapt(parse(snbt)).to_snbt()
+}
+
+fn parse(snbt: str) -> Tag {
+    return match parse_snbt(String(snbt)) {
+        ok(tag) => tag,
+        err(e) => panic("{e}"),
+    }
+}
+
+@test
+fn a_key_the_client_has_by_another_name_keeps_the_player_s_language() {
+    let kill = #"{translate:"death.attack.mob",with:[{text:"Steve"},{translate:"entity.minecraft.zombie"}]}"#
+    assert(shown(kill, 393) == parse(kill).to_snbt())
+    let old = shown(kill, 47)
+    assert(old == parse(#"{translate:"death.attack.mob",with:[{text:"Steve"},{translate:"entity.Zombie.name"}]}"#).to_snbt(), old)
+}
+
+@test
+fn a_text_the_client_lacks_is_a_fallback_or_written_out() {
+    let warden = #"{translate:"entity.minecraft.warden",color:"red"}"#
+    let filled = shown(warden, 758)
+    assert(filled == parse(#"{text:"Warden",color:"red"}"#).to_snbt(), filled)
+    // The advancement's frame, with the brackets 1.15.2 has no key for.
+    let title = #"{translate:"chat.square_brackets",color:"green",with:[{translate:"entity.minecraft.zombie"}],extra:[{text:"!"}]}"#
+    let brackets = shown(title, 578)
+    assert(brackets == parse(#"{text:"[",color:"green",extra:[{translate:"entity.minecraft.zombie"},{text:"]"},{text:"!"}]}"#).to_snbt(), brackets)
+    let later = shown(#"{translate:"entity.minecraft.sulfur_cube",with:["a"]}"#, 770)
+    assert(later == parse(#"{translate:"entity.minecraft.sulfur_cube",with:["a"],fallback:"Sulfur Cube"}"#).to_snbt(), later)
+}
+
+@test
+fn a_fallback_the_server_sent_goes_first() {
+    let sent = #"{translate:"my_pack.greeting",fallback:"Hi %s, 100%% %2$s",with:["Steve",{text:"yes",bold:1b}]}"#
+    assert(shown(sent, 762) == parse(sent).to_snbt())
+    let old = shown(sent, 761)
+    assert(old == parse(#"{text:"Hi ",extra:[{text:"Steve"},{text:", 100% "},{text:"yes",bold:1b}]}"#).to_snbt(), old)
+    let lost = shown(#"{translate:"entity.minecraft.warden",fallback:"Boo"}"#, 47)
+    assert(lost == parse(#"{text:"Boo"}"#).to_snbt(), lost)
+}
+
+@test
+fn a_key_that_isn_t_vanilla_s_is_left_alone_and_noted() {
+    var words = Words.new(47)
+    let sent = parse(#"{translate:"my_pack.greeting"}"#)
+    assert(words.adapt(sent) == sent)
+    assert(words.adapt(sent) == sent)
+    assert(words.missing == [String("my_pack.greeting")], "{words.missing}")
+}
+
+@test
+fn a_component_made_of_adapted_texts_only_changes_itself() {
+    var words = Words.new(47)
+    let made = parse(#"{translate:"chat.type.team.sent",with:[{translate:"entity.Zombie.name"}]}"#)
+    let Tag.Compound(out) = words.adapt_outer(made) else panic("not a component")
+    assert(words.missing == [String("chat.type.team.sent")], "{words.missing}")
+    assert(text_at(out, "translate") == none and "{Tag.Compound(out).to_snbt()}".contains("entity.Zombie.name"))
+}
+
+@test
+fn arguments_of_every_kind_are_written_out() {
+    let given = shown(#"{translate:"entity.minecraft.falling_block_type",with:[7]}"#, 47)
+    assert(given == parse(#"{text:"Falling ",extra:[{text:"7"}]}"#).to_snbt(), given)
+    // As an element of a list of mixed kinds, which SNBT can't spell.
+    var wrapped = LinkedMap<String, Tag>()
+    wrapped.insert(String(""), Tag.String(String("sand")))
+    assert(as_component(Tag.Compound(wrapped)) == literal(String("sand")))
+    let list = shown(#"{translate:"chat.square_brackets",with:[[{text:"a"},{text:"b"}]]}"#, 47)
+    assert(list == parse(#"{text:"[",extra:[{text:"",extra:[{text:"a"},{text:"b"}]},{text:"]"}]}"#).to_snbt(), list)
+    // An argument that opens the text, and one the server forgot.
+    let sent = shown(#"{translate:"a.b.c",fallback:"%2$s%1$s %s%",with:["x"]}"#, 47)
+    assert(sent == parse(#"{text:"",extra:[{text:"x"},{text:" "},{text:"x"},{text:"%"}]}"#).to_snbt(), sent)
+}
+
+@test
+fn every_key_gives_every_client_something_it_can_show() {
+    // The protocols on both sides of every change in how a component travels, and one per era.
+    let clients = [47, 107, 110, 210, 316, 340, 393, 404, 498, 578, 754, 758, 761, 762, 764, 767, 769, 770, 773, 775, 777]
+    for key in all_keys() {
+        for client in clients {
+            var m = LinkedMap<String, Tag>()
+            m.insert(String("translate"), Tag.String(key.copy()))
+            m.insert(String("with"), Tag.List([literal(String("one")), literal(String("two"))]))
+            var words = Words.new(client)
+            let Tag.Compound(out) = words.adapt(Tag.Compound(m)) else panic("not a component")
+            if let now = text_at(out, "translate") {
+                let has_key = find(now, client)
+                let has_text = (text_at(out, "fallback") ?? String()).len() > 0usize and client >= FALLBACK_FROM
+                let old = now != key
+                assert(has_text or old or (if let Known.Same = has_key { true } else { false }), "{client} {key}")
+            } else {
+                var children = false
+                if let _ = out.find("extra") {
+                    children = true
+                }
+                assert((text_at(out, "text") ?? String()).len() > 0usize or children, "{client} {key}")
+            }
+        }
+    }
+}

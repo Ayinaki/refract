@@ -77,10 +77,27 @@ item entities are not yet** ([request](requests/plugin-debug-mode.md)), so a mis
 none was substituted. For those, compare the IDs in the trace with the step reports in
 [docs/steps/mappings](../steps/mappings/README.md).
 
+### Untranslated texts
+
+`untranslated 2: my.pack.greeting, commands.example.failed` lists translation keys the client got no real
+text for. A client that lacks a key shows the key itself, so Refract sends it an older key or English
+instead (`engine/words`). A key is on this list for one of two reasons:
+
+- **It is the game's**, and nobody wrote an English text for it yet. The player saw the words of the key
+  and its arguments. Add a text to `engine/words/texts.calx`.
+- **It isn't the game's.** A data pack, a plugin or the server's resource pack made it up. Refract leaves it
+  alone, because the client may have a resource pack that defines it and nothing on the server's side
+  says whether it does. If the text has a `fallback`, clients before 1.19.4 get that instead, since they
+  can't read one themselves. If it has none and no pack defines it, the player saw the key. Give the
+  text a `fallback`.
+
+Clients on 1.21.5 to 26.3 get their texts as the server sent them, so their list is always empty
+([request](requests/legacy-texts.md)).
+
 ### Limits
 
-Each connection keeps 64 distinct faults, 64 distinct routine losses and 24 distinct substitutions
-per registry. Totals count everything, and a line says how much did not fit.
+Each connection keeps 64 distinct faults, 64 distinct routine losses, 64 untranslated keys and 24 distinct
+substitutions per registry. Totals count everything, and a line says how much did not fit.
 
 ## The trace
 

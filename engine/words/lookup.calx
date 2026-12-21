@@ -1,0 +1,172 @@
+/// Which translation keys a client knows. `keys.txt` has every key of the newest version, and for
+/// each the protocols that know it, or know the same text by an older key. It holds no text:
+/// tools/words/README.md says how it is made and what its lines mean.
+module words.lookup
+
+import words.keys.{KEYS}
+
+const NEWLINE: u8 = 10
+const SPACE: u8 = 32
+
+/// What a client can do with a translation key.
+pub enum Known {
+    /// It has the key, and the key's text takes the same arguments.
+    Same
+    /// It has the text under `key`. `order` lists the arguments that text wants, as numbers from
+    /// 1 of the arguments the server sent. Empty means all of them, as they are.
+    As { key: String, order: List<usize> }
+    /// The key is vanilla's and the client has nothing for it: it would show the key itself.
+    Lost
+    /// The key isn't the newest version's. It may be a resource pack's, a client mod's or an old
+    /// version's, which can't be told apart here.
+    Foreign
+}
+
+/// What a client speaking `client` can do with `key`.
+pub fn find(key: String, client: i32) -> Known {
+    let (start, end) = line_of(key) else return Known.Foreign
+    // The line is `key range range...`, each range `from-to`, `from-` or `from`, with `=other`
+    // after it where the client has another key.
+    let line = String.from_utf8(KEYS[start..end]) ?? String()
+    for (i, part) in line.split(" ").enumerate() {
+        if i == 0usize {
+            continue
+        }
+        let range = part.split("=")
+        if not covers(range[0], client) {
+            continue
+        }
+        if range.len() < 2usize {
+            return Known.Same
+        }
+        return renamed(range[1])
+    }
+    return Known.Lost
+}
+
+fn covers(range: String, client: i32) -> bool {
+    let ends = range.split("-")
+    let from = number(ends[0])
+    if ends.len() < 2usize {
+        return client == from
+    }
+    return client >= from and (ends[1].len() == 0usize or client <= number(ends[1]))
+}
+
+// The table is generated, so a number that isn't one is a build fault, and the test that reads
+// every line finds it.
+fn number(text: String) -> i32 {
+    var n = 0
+    for b in text.to_bytes() {
+        n = n * 10 + i32(b) - 48
+    }
+    return n
+}
+
+// `other` or `other(213)`: the arguments the old text wants, one digit each.
+fn renamed(how: String) -> Known {
+    let parts = how.split("(")
+    var order = List<usize>()
+    if parts.len() > 1usize {
+        for b in parts[1].to_bytes() {
+            if b >= 48 and b <= 57 {
+                order.push(usize(b) - 48usize)
+            }
+        }
+    }
+    return Known.As { key: parts[0].copy(), order: order }
+}
+
+// Where the line of `key` starts and ends in KEYS, by binary search: the lines are sorted by the
+// bytes of their keys.
+fn line_of(key: String) -> (usize, usize)? {
+    let wanted = key.to_bytes()
+    var lo = 0usize
+    var hi = KEYS.len()
+    while lo < hi {
+        var start = lo + (hi - lo) / 2usize
+        while start > lo and KEYS[start - 1usize] != NEWLINE {
+            start -= 1usize
+        }
+        var end = start
+        while KEYS[end] != NEWLINE {
+            end += 1usize
+        }
+        let order = compare(wanted, start)
+        if order == 0 {
+            return some((start, end))
+        }
+        if order < 0 {
+            hi = start
+        } else {
+            lo = end + 1usize
+        }
+    }
+    return none
+}
+
+// Below 0 if `wanted` sorts before the key of the line at `start`, above 0 if after it.
+fn compare(wanted: List<u8>, start: usize) -> i32 {
+    for (i, b) in wanted.enumerate() {
+        let there = KEYS[start + i]
+        if there == SPACE or there == NEWLINE {
+            return 1
+        }
+        if b != there {
+            return i32(b) - i32(there)
+        }
+    }
+    let after = KEYS[start + wanted.len()]
+    return if after == SPACE or after == NEWLINE { 0 } else { -1 }
+}
+
+/// Every key of the newest version, in the table's order. For tests.
+pub fn all_keys() -> List<String> {
+    var out = List<String>()
+    var start = 0usize
+    for i in 0usize..KEYS.len() {
+        if KEYS[i] == NEWLINE {
+            var end = start
+            while KEYS[end] != SPACE and KEYS[end] != NEWLINE {
+                end += 1usize
+            }
+            out.push(String.from_utf8(KEYS[start..end]) ?? String())
+            start = i + 1usize
+        }
+    }
+    return out
+}
+
+fn shown(known: Known) -> String {
+    return match known {
+        Known.Same => String("same"),
+        Known.As { key, order } => "{key} {order}",
+        Known.Lost => String("lost"),
+        Known.Foreign => String("foreign"),
+    }
+}
+
+@test
+fn a_key_is_known_renamed_or_lost_by_protocol() {
+    assert(shown(find("entity.minecraft.zombie", 47)) == "entity.Zombie.name []")
+    assert(shown(find("entity.minecraft.zombie", 340)) == "entity.Zombie.name []")
+    assert(shown(find("entity.minecraft.zombie", 393)) == "same")
+    assert(shown(find("entity.minecraft.warden", 758)) == "lost")
+    assert(shown(find("entity.minecraft.warden", 759)) == "same")
+    assert(shown(find("chat.type.advancement.task", 316)) == "chat.type.achievement []")
+    assert(shown(find("chat.type.advancement.task", 335)) == "same")
+    assert(shown(find("my_pack.greeting", 47)) == "foreign")
+    assert(shown(find("", 47)) == "foreign")
+    assert(shown(find("zzz", 47)) == "foreign")
+    // A key that starts like another.
+    assert(shown(find("block.minecraft", 779)) == "foreign")
+}
+
+@test
+fn every_line_is_found_and_the_newest_client_knows_it() {
+    let keys = all_keys()
+    assert(keys.len() > 8000usize)
+    for key in keys {
+        assert(shown(find(key, 779)) == "same", key)
+    }
+}

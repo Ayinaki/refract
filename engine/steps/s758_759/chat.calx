@@ -25,7 +25,9 @@ module steps.s758_759.chat
 import std.json.{Json, parse}
 import step.{Ctx, Handler}
 import steps.s758_759.store.{ChatKind, Store}
+import types.text.{json_adapted}
 import wire.{MAX_STRING, Writer}
+import words.component.{Words}
 
 const MAX_LIST: usize = 1048576
 
@@ -59,8 +61,9 @@ fn empty() -> Json {
 
 /// The text a 1.19 client shows for `content` of chat type `kind` from `sender` of `team` (none
 /// for a system message): the decoration's translation with its parameters and style, or the
-/// content as it is if the type has no decoration.
-pub fn decorate(kind: ChatKind, content: String, sender: String?, team: String?) -> String {
+/// content as it is if the type has no decoration. A client that lacks the type's key gets its
+/// text (1.12.2 and older have no team chat).
+pub fn decorate(kind: ChatKind, content: String, sender: String?, team: String?, words: mut Words) -> String {
     let d = kind.decoration else return content.copy()
     var with = List<Json>()
     for p in d.parameters {
@@ -86,7 +89,7 @@ pub fn decorate(kind: ChatKind, content: String, sender: String?, team: String?)
     for (k, v) in d.style {
         out.insert(k.copy(), v.copy())
     }
-    return "{Json.Object(out)}"
+    return json_adapted("{Json.Object(out)}", mut words)
 }
 
 // Sends 1.18.2's `chat`: `text` at `position` from `sender`.
@@ -140,7 +143,7 @@ impl Handler<Store> for PlayerChat {
         }
         let position = position_of(kind.copy(), POSITION_CHAT) else return
         let text = match kind {
-            some(k) => decorate(k, content, some(name), team),
+            some(k) => decorate(k, content, some(name), team, mut ctx.words),
             none => content,
         }
         send(mut ctx, text, position, sender)
@@ -160,7 +163,7 @@ impl Handler<Store> for SystemChat {
         }
         let position = position_of(kind.copy(), POSITION_SYSTEM) else return
         let text = match kind {
-            some(k) => decorate(k, content, none, none),
+            some(k) => decorate(k, content, none, none, mut ctx.words),
             none => content,
         }
         send(mut ctx, text, position, zeros(16usize))

@@ -693,6 +693,7 @@ block update for every state in the server registry.
 calx build --release tools/xlate/xlate.calx -o build/xlate
 node tests/harness/bin/block-states.js build/xlate
 node tests/harness/bin/items.js build/xlate
+node tests/harness/bin/texts.js build/xlate
 ```
 
 On Windows use `build/xlate.exe` throughout. Append release names or
@@ -714,7 +715,14 @@ the decoded packet boundary, window, slot, count, target registry and shared
 names, including numeric variants. It also checks selected substitutes such
 as explorer maps, coloured cushions and spawn eggs. These are plain stacks.
 Arbitrary component patches, creative edits, use actions and round trips need
-separate gameplay tests. Both sweeps run on Linux in CI.
+separate gameplay tests.
+
+The text sweep sends every translation key of the newest version as a chat message with two arguments. It
+reads what arrives against the client's own language file from minecraft-data, and fails if the client
+would show a key or nothing at all. It covers the clients up to 1.21.4, whose texts are adapted, and says
+nothing about whether a sentence reads well or which packets carry texts:
+`engine/words/chain_test.calx` sends one text in each packet that holds one. All three sweeps run on Linux in
+CI.
 
 The gallery additionally checks the expected ghast model, spikes and pillars,
 all dynamic biome names and selected substitutions in fixed biome registries.

@@ -12,6 +12,7 @@ import types.text.{down}
 import steps.s769_770.store.{Store, vanilla_sections, variant_map}
 import types.tags.{members}
 import wire.{MAX_STRING, Reader, Writer}
+import words.component.{Words}
 
 const MAX_LIST: usize = 1048576
 
@@ -96,7 +97,7 @@ impl Handler<Store> for RegistryData {
             body.string(name.copy(), MAX_STRING)
             body.present(has)
             if has {
-                write(mut body, Form.Nameless, old_entry(registry, name, data))
+                write(mut body, Form.Nameless, old_entry(registry, name, data, mut ctx.words))
             }
         }
         if patterns {
@@ -141,11 +142,11 @@ fn dimensions(ctx: mut Ctx<Store>) ! Error {
 }
 
 // The 1.21.4 form of entry `name` of `registry`: four registries changed form, and text in any.
-fn old_entry(registry: String, name: String, data: own Tag?) -> Tag? {
+fn old_entry(registry: String, name: String, data: own Tag?, words: mut Words) -> Tag? {
     let whole = data else return none
     var m = match whole {
         Tag.Compound(c) => c,
-        other => return some(down(other)),
+        other => return some(down(other, mut words)),
     }
     if registry == "minecraft:worldgen/biome" {
         // `dry_foliage_color` is new in the effects (both captures: the only difference).
@@ -175,7 +176,7 @@ fn old_entry(registry: String, name: String, data: own Tag?) -> Tag? {
         let biomes = lookup(WOLF_BIOMES, name) ?? String("minecraft:plains")
         m.insert(String("biomes"), Tag.String(biomes))
     }
-    return some(down(Tag.Compound(m)))
+    return some(down(Tag.Compound(m), mut words))
 }
 
 /// `tags` (configuration and play, vanilla `update_tags`): item, block and entity type IDs
@@ -225,12 +226,13 @@ fn entries_get_what_1_21_4_requires() {
     assets.insert(String("wild"), Tag.String(String("minecraft:entity/wolf/wolf_ashen")))
     var wolf = LinkedMap<String, Tag>()
     wolf.insert(String("assets"), Tag.Compound(assets))
-    let w = old_entry(String("minecraft:wolf_variant"), String("minecraft:ashen"), some(Tag.Compound(wolf)))
+    var words = Words.new(769)
+    let w = old_entry(String("minecraft:wolf_variant"), String("minecraft:ashen"), some(Tag.Compound(wolf)), mut words)
     let text = "{w}"
     assert(text.contains("wild_texture") and text.contains("snowy_taiga") and not text.contains("assets"), text)
-    let p = old_entry(String("minecraft:trim_pattern"), String("minecraft:bolt"), some(Tag.Compound(LinkedMap<String, Tag>())))
+    let p = old_entry(String("minecraft:trim_pattern"), String("minecraft:bolt"), some(Tag.Compound(LinkedMap<String, Tag>())), mut words)
     assert("{p}".contains("minecraft:bolt_armor_trim_smithing_template"), "{p}")
-    let m = old_entry(String("minecraft:trim_material"), String("minecraft:resin"), some(Tag.Compound(LinkedMap<String, Tag>())))
+    let m = old_entry(String("minecraft:trim_material"), String("minecraft:resin"), some(Tag.Compound(LinkedMap<String, Tag>())), mut words)
     assert("{m}".contains("minecraft:resin_brick"), "{m}")
     assert(template(String("minecraft:wild")) == 1326 and template(String("minecraft:x")) == -1)
 }

@@ -432,6 +432,13 @@ pub fn summary(player: String, protocol: i32, chain: List<i32>, stats: Stats, d:
             lines.push("  substituted {text}")
         }
     }
+    if d.keys.len() > 0usize {
+        var more = String()
+        if d.untracked_keys > 0 {
+            more = ", {d.untracked_keys} more not kept"
+        }
+        lines.push("  untranslated {d.keys.len()}: {d.keys.join(", ")}{more}")
+    }
     if trace.trace {
         lines.push("  trace: {trace.lines} lines logged, {trace.skipped} left out over trace_lines_per_tick")
     }
@@ -560,6 +567,7 @@ fn the_summary_lists_faults_first_then_routine_losses_and_substitutions() {
     d.record(Loss.Failed, String("s047_107"), 107, State.Play, Bound.Clientbound, 22, String("set_slot"), String("bad slot"))
     d.record(Loss.Failed, String("s047_107"), 107, State.Play, Bound.Clientbound, 22, String("set_slot"), String("worse slot"))
     d.substituted(Registry.BlockState, 4096, 16)
+    d.untranslated(String("my.pack.greeting"))
     let stats = Stats { forwarded: 100, translated: 20, handlers: 30, dropped: 1, unhandled: 0, failed: 2 }
     let trace = Debug.of(Settings.read(String("debug = true\ntrace = true\n")), String("Steve"))
     let lines = summary(String("Steve"), 47, [47, 107, 779], stats, d, trace)
@@ -569,5 +577,6 @@ fn the_summary_lists_faults_first_then_routine_losses_and_substitutions() {
     assert(lines[3] == "  handler_failed x2 s047_107 play clientbound set_slot (protocol 107, ID 0x16): bad slot (latest: worse slot)", lines[3])
     assert(lines[4] == "  dropped_by_step: s047_107 S>C bundle_delimiter x1", lines[4])
     assert(lines[5] == "  substituted block_state 1 (1 distinct): 4096 as 16 x1", lines[5])
-    assert(lines[6] == "  trace: 0 lines logged, 0 left out over trace_lines_per_tick", lines[6])
+    assert(lines[6] == "  untranslated 1: my.pack.greeting", lines[6])
+    assert(lines[7] == "  trace: 0 lines logged, 0 left out over trace_lines_per_tick", lines[7])
 }
