@@ -101,6 +101,10 @@ async function session ({ installed, version, kind, scenarios, out, work, port, 
       await sleep(1000)
     }
     await gate?.stop()
+    for (const file of server?.crashes() ?? []) {
+      report.crashes.push(`server: ${path.basename(file)}`)
+      fs.copyFileSync(file, path.join(out, `server-${path.basename(file).replace(/\.\w+$/, '')}.txt`))
+    }
     await server?.stop()
     await display?.stop()
   }

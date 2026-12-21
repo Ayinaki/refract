@@ -37,6 +37,12 @@ function withConsole (server) {
   }
 }
 
+/** Files the server wrote when it, or a plugin on it, failed. Gone with its folder when it stops. */
+function crashReports (dir) {
+  const at = path.join(dir, 'crash-reports')
+  return fs.existsSync(at) ? fs.readdirSync(at).map(f => path.join(at, f)) : []
+}
+
 export async function calciteServer ({ port, dir, calcite, plugin, settings, logFile, properties }) {
   if (settings) {
     fs.mkdirSync(path.join(dir, 'plugins', 'refract'), { recursive: true })
@@ -55,6 +61,7 @@ export async function calciteServer ({ port, dir, calcite, plugin, settings, log
     modern: true,
     lines: backend.proc.lines,
     command: backend.command,
+    crashes: () => crashReports(dir),
     stop: () => backend.stop()
   })
 }
@@ -104,6 +111,7 @@ export async function vanillaServer ({ port, dir, installed, minor, logFile }) {
     modern: false,
     lines: proc.lines,
     command: (line) => { if (proc.alive()) proc.child.stdin.write(`${line}\n`) },
+    crashes: () => crashReports(dir),
     stop
   })
 }
