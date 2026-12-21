@@ -20,6 +20,7 @@ import { hitsFire } from '../lib/survival/stages/fire.js'
 import { hit, listen } from '../lib/survival/entities.js'
 import { isSwing, moves } from '../lib/survival/stages/swing.js'
 import { nameOf, says } from '../lib/survival/stages/mob-names.js'
+import { woodOf, woods } from '../lib/survival/stages/mob-looks.js'
 import { translationFaults } from '../lib/e2e.js'
 
 const stack = (name, count = 1, components = {}) => ({ name, count, components })
@@ -358,6 +359,19 @@ test('a mob\'s name is read from either driver, and only a client from 1.13 on m
   assert.ok(says('{"translate":"entity.minecraft.husk"}', 'Husk', 'husk', 754))
   assert.ok(!says('entity.minecraft.husk', 'Husk', 'husk', 340))
   assert.ok(!says(null, 'Husk', 'husk', 754))
+})
+
+test('a boat\'s wood is read where and as each version has it', () => {
+  assert.equal(woods(758).length, 6)
+  assert.deepEqual([760, 761, 762].map(p => woods(p).indexOf('mangrove')), [6, 6, 7])
+  const boat = (index, value) => ({ type: 'boat', data: { [index]: value } })
+  assert.equal(woodOf(47, boat(8, 5)), null)
+  // 1.9, 1.10, 1.14, 1.17 and 1.19.4.
+  for (const [protocol, index] of [[107, 8], [210, 9], [477, 10], [755, 11]]) assert.equal(woodOf(protocol, boat(index, 5)), 'dark_oak')
+  assert.equal(woodOf(762, boat(11, 5)), 'cherry')
+  assert.equal(woodOf(758, boat(11, 6)), 'wood 6')
+  assert.equal(woodOf(767, { type: 'chest_boat', data: [] }), 'oak')
+  assert.deepEqual(['pale_oak_chest_boat', 'bamboo_raft'].map(type => woodOf(779, { type, data: null })), ['pale_oak', 'bamboo'])
 })
 
 test('listening to a client leaves it as it was', () => {

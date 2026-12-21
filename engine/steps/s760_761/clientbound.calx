@@ -7,7 +7,7 @@ import nbt.tag.{Form, copy, skip}
 import std.nbt.{Tag}
 import session.{Codec}
 import step.{LoginHandler, Ctx, Handler}
-import steps.s760_761.store.{CAMEL, CAMEL_FIRST, FALLING_BLOCK, Store, new_store, old_block_entity}
+import steps.s760_761.store.{BAMBOO_WOOD, BOAT, BOAT_WOOD, CAMEL, CAMEL_FIRST, CHEST_BOAT, FALLING_BLOCK, OAK_WOOD, Store, new_store, old_block_entity}
 import types.chunk.{sections_counted}
 import types.substitute.{note}
 import types.tags.{members, restore}
@@ -126,8 +126,8 @@ pub fn sound_names(tag: Tag) -> Tag {
     }
 }
 
-/// `spawn_entity` (vanilla `add_entity`): the type, a falling block's state, and the camels
-/// remembered for their metadata.
+/// `spawn_entity` (vanilla `add_entity`): the type, a falling block's state, and the camels and
+/// boats remembered for their metadata.
 pub struct SpawnEntity {}
 
 impl Handler<Store> for SpawnEntity {
@@ -138,6 +138,8 @@ impl Handler<Store> for SpawnEntity {
         let kind = try ctx.r.varint()
         if kind == CAMEL {
             ctx.store.camels.insert(id, true)
+        } else if kind == BOAT or kind == CHEST_BOAT {
+            ctx.store.boats.insert(id, true)
         }
         ctx.w.varint(try ctx.store.down.entity(kind))
         // Position, pitch, yaw, head yaw.
@@ -148,14 +150,16 @@ impl Handler<Store> for SpawnEntity {
     }
 }
 
-/// `entity_destroy` (vanilla `remove_entities`): only watched, to forget the camels.
+/// `entity_destroy` (vanilla `remove_entities`): only watched, to forget the camels and boats.
 pub struct RemoveEntities {}
 
 impl Handler<Store> for RemoveEntities {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let n = try ctx.r.count(MAX_LIST)
         for _ in 0usize..n {
-            _ = ctx.store.camels.remove(try ctx.r.varint())
+            let entity = try ctx.r.varint()
+            _ = ctx.store.camels.remove(entity)
+            _ = ctx.store.boats.remove(entity)
         }
         ctx.pass()
     }
@@ -163,7 +167,7 @@ impl Handler<Store> for RemoveEntities {
 
 /// `entity_metadata` (vanilla `set_entity_data`): serializers 1.19.2's way (`types.v119`), an
 /// entry of the `LONG` serializer 1.19.2 lacks left out, and a camel's own entries left out
-/// (`CAMEL_FIRST`). No vanilla 1.19.3 entity but the camel uses `LONG`.
+/// (`CAMEL_FIRST`). No vanilla 1.19.3 entity but the camel uses `LONG`. A bamboo raft is an oak boat.
 pub struct EntityMetadata {}
 
 impl Handler<Store> for EntityMetadata {
@@ -171,6 +175,7 @@ impl Handler<Store> for EntityMetadata {
         let entity = try ctx.r.varint()
         ctx.w.varint(entity)
         let camel = ctx.store.camels.get(entity) != none
+        let boat = ctx.store.boats.get(entity) != none
         loop {
             let entry = try v119.next(761, mut ctx.r) else break
             let to = v119.serializer_in(760, entry.serializer)
@@ -180,6 +185,11 @@ impl Handler<Store> for EntityMetadata {
             }
             ctx.w.u8(entry.index)
             ctx.w.varint(to ?? 0)
+            if boat and entry.index == BOAT_WOOD and entry.serializer == v119.S_INT {
+                let wood = try ctx.r.varint()
+                ctx.w.varint(if wood == BAMBOO_WOOD { OAK_WOOD } else { wood })
+                continue
+            }
             try v119.entry_value(ctx.store.down, entry, mut ctx.r, mut ctx.w)
         }
         ctx.w.u8(v119.END)

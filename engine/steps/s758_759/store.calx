@@ -11,6 +11,7 @@ import types.ids.{Ids}
 /// 1.19 entity types this step treats on their own: the painting (spawned another way in
 /// 1.18.2), the goat (two more metadata entries in 1.19) and the five types 1.18.2 doesn't have.
 pub const ALLAY: i32 = 0
+pub const BOAT: i32 = 8
 pub const CHEST_BOAT: i32 = 9
 pub const FALLING_BLOCK: i32 = 29
 pub const FROG: i32 = 32
@@ -44,9 +45,17 @@ pub enum Kind {
     /// (parrot, squid, squid, iron golem): only the entries every mob has (below 16, up to
     /// `Mob`'s flags) are kept, as the two types' own entries differ.
     Stand_in
+    /// A boat, with or without a chest. Its wood is an int entry (`BOAT_WOOD`).
+    Boat
     /// A painting waiting for its variant (`spawn_entity`, then the metadata).
     Painting(Waiting)
 }
+
+/// A boat's wood (`Boat.DATA_ID_TYPE`, both jars). 1.19 added mangrove, 6. 1.18.2 gets jungle for it,
+/// as for the mangrove boat item (mapping report).
+pub const BOAT_WOOD: u8 = 11
+pub const MANGROVE_WOOD: i32 = 6
+pub const JUNGLE_WOOD: i32 = 3
 
 /// A painting's spawn, held until its metadata names the variant: 1.19 sends a painting as
 /// `spawn_entity` with its direction as the data and its variant in the metadata, which the

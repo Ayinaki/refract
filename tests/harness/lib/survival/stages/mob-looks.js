@@ -1,0 +1,60 @@
+// How entities look: what their metadata says, read at the place each version's own client reads it.
+import { HOME } from '../context.js'
+import { listen, summon } from '../entities.js'
+
+/** The first metadata entry of an entity class's own: `Entity` got four more of them over the years. */
+const own = protocol => protocol >= 755 ? 8 : protocol >= 477 ? 7 : protocol >= 210 ? 6 : 5
+
+/** The woods a boat could be made of, in the order the client numbers them (`Boat.Type`, and 1.9's `EntityBoat`). */
+export const woods = protocol => ['oak', 'spruce', 'birch', 'jungle', 'acacia', 'cherry', 'dark_oak', 'mangrove', 'bamboo']
+  .filter(w => protocol >= { cherry: 762, bamboo: 761, mangrove: 759 }[w] || !['cherry', 'bamboo', 'mangrove'].includes(w))
+
+/** Boats of 26.4.1, and the wood a client without them is shown: the one its boat item gets. */
+const BOATS = [
+  ['oak_boat', 'oak'], ['spruce_boat', 'spruce'], ['birch_boat', 'birch'], ['jungle_boat', 'jungle'], ['acacia_boat', 'acacia'], ['dark_oak_boat', 'dark_oak'],
+  ['cherry_boat', 'cherry', 'birch'], ['mangrove_boat', 'mangrove', 'jungle'], ['bamboo_raft', 'bamboo', 'oak'], ['pale_oak_boat', 'pale_oak', 'dark_oak'], ['poplar_boat', 'poplar', 'oak'],
+  ['dark_oak_chest_boat', 'dark_oak'], ['mangrove_chest_boat', 'mangrove', 'jungle']
+]
+const SINCE = { pale_oak: 768, poplar: 777 }
+
+/** What entity `id` is to the client: its type, and its metadata by index where the driver has it. */
+function look (client, id) {
+  if (!client.bot) return { type: client.world.mobs.get(id)?.kind?.name, data: null }
+  const e = client.bot.entities[id]
+  return { type: e?.name, data: e?.metadata ?? [] }
+}
+
+/** The wood a boat has for the client, or null if that version's boats have none. */
+export function woodOf (protocol, { type, data }) {
+  if (protocol >= 768) return type?.replace(/(_chest)?_(boat|raft)$/, '') ?? 'none'
+  if (protocol < 107) return null
+  // Hurt time, direction and damage come first. The oak boat's 0 is the default, so it may be left out.
+  const value = data?.[own(protocol) + 3] ?? 0
+  return woods(protocol)[value] ?? `wood ${value}`
+}
+
+export default {
+  name: 'mob-looks',
+  timeoutMs: 60000,
+  async run (ctx) {
+    const { server, client } = ctx
+    const heard = listen(client)
+    const at = { x: HOME.x + 0.5, z: HOME.z + 3.5 }
+    try {
+      for (const [type, wood, standIn] of BOATS) {
+        const has = SINCE[wood] ? ctx.protocol >= SINCE[wood] : woods(ctx.protocol).includes(wood)
+        const right = has ? wood : standIn
+        const { id, selector } = await summon(ctx, heard, type, at)
+        const seen = () => woodOf(ctx.protocol, look(client, id))
+        const ok = () => seen() === null || seen() === right
+        // The type may be told after the spawn, and a wood that is right by default could still change.
+        await ctx.idle(60)
+        if (!await ctx.until(ok, 1000)) ctx.problem(`${type}: the client shows ${seen()}, and should show ${right}`)
+        await server.ask(`kill ${selector}`)
+      }
+    } finally {
+      heard.stop()
+      await server.ask('kill @e[type=!minecraft:player]')
+    }
+  }
+}

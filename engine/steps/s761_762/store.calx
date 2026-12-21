@@ -28,11 +28,21 @@ pub const HIDDEN_762: [i32; 4] = [8, 52, 55, 100]
 /// donkey, mule, llama, trader llama, skeleton horse, zombie horse, camel.
 pub const HORSES_762: [i32; 8] = [49, 21, 66, 60, 103, 87, 119, 10]
 pub const SNIFFER: i32 = 90
+/// The boat and the boat with chest.
+pub const BOATS_762: [i32; 2] = [9, 13]
+
+/// A boat's wood is an int entry (`Boat.DATA_ID_TYPE`, both jars). 1.19.4 put cherry in as 5, before
+/// dark oak, mangrove and bamboo. 1.19.3 gets birch for it, as for the cherry boat item (mapping
+/// report).
+pub const BOAT_WOOD: u8 = 11
+const CHERRY_WOOD_762: i32 = 5
+const BIRCH_WOOD: i32 = 2
 
 /// What the step does with an entity's metadata, by the kind of entity.
 pub const KIND_HIDDEN: i32 = 1
 pub const KIND_HORSE: i32 = 2
 pub const KIND_SNIFFER: i32 = 3
+pub const KIND_BOAT: i32 = 4
 
 /// The cherry leaves particles of 1.19.4 (`dripping_`, `falling_` and `landing_cherry_leaves`,
 /// 29 to 31). The mapping data lets them fall back to `falling_dust`, which carries a block
@@ -90,7 +100,18 @@ pub fn kind_of(kind: i32) -> i32 {
     if kind == SNIFFER {
         return KIND_SNIFFER
     }
+    if BOATS_762.contains(kind) {
+        return KIND_BOAT
+    }
     return 0
+}
+
+/// A boat's wood in 1.19.4 as 1.19.3's.
+pub fn old_wood(wood: i32) -> i32 {
+    if wood == CHERRY_WOOD_762 {
+        return BIRCH_WOOD
+    }
+    return if wood > CHERRY_WOOD_762 { wood - 1 } else { wood }
 }
 
 /// A 1.19.4 menu type as 1.19.3's, or none for the smithing table with a template slot.

@@ -13,6 +13,14 @@ pub const CAMEL: i32 = 11
 /// camels send 20 as a long). A llama reads 19 as its chest and has no 20, so both go.
 pub const CAMEL_FIRST: u8 = 19
 
+/// The boat and the boat with chest. Their wood is an int entry (`Boat.DATA_ID_TYPE`, both jars).
+/// 1.19.3 added bamboo, 7. 1.19.2 gets oak for it, as for the bamboo raft item (mapping report).
+pub const BOAT: i32 = 8
+pub const CHEST_BOAT: i32 = 9
+pub const BOAT_WOOD: u8 = 11
+pub const BAMBOO_WOOD: i32 = 7
+pub const OAK_WOOD: i32 = 0
+
 /// `falling_block`, entity type 30 in 1.19.3 and 29 in 1.19.2 (registry reports): its spawn
 /// data is a block state.
 pub const FALLING_BLOCK: i32 = 30
@@ -94,6 +102,8 @@ pub struct Store {
     pub up: Ids
     /// The entity IDs of the camels the client was told about (`spawn_entity`).
     pub camels: Map<i32, bool>
+    /// The same of the boats, with and without a chest.
+    pub boats: Map<i32, bool>
     /// The section count of each dimension type of the last `login` (its `height` over 16).
     pub dimensions: Map<String, i32>
     /// The section count of the player's dimension, or -1 before the `login`.
@@ -110,7 +120,7 @@ impl Store {
 pub fn new_store() -> Store {
     // The mapping data is generated and checked by its own tests, so a missing table is a
     // build fault.
-    return Store { down: Ids.with_sounds(761, 760, sounds_down())!, up: Ids.with_sounds(760, 761, sounds_up())!, camels: Map<i32, bool>(), dimensions: Map<String, i32>(), sections: -1 }
+    return Store { down: Ids.with_sounds(761, 760, sounds_down())!, up: Ids.with_sounds(760, 761, sounds_up())!, camels: Map<i32, bool>(), boats: Map<i32, bool>(), dimensions: Map<String, i32>(), sections: -1 }
 }
 
 @test

@@ -184,6 +184,18 @@ fn a_camel_is_a_llama_without_its_own_data() {
 }
 
 @test
+fn a_bamboo_raft_is_an_oak_boat() {
+    var t = translator(State.Play)
+    // The boat (8) and the boat with chest (9). Mangrove (6) stays, bamboo (7) becomes oak (0).
+    for kind in ["08", "09"] {
+        _ = down(mut t, "spawn_entity", "09{zeros(16)}{kind}{zeros(27)}00{zeros(6)}")
+        assert(down(mut t, "entity_metadata", String("090b0106ff")) == ["{cb("entity_metadata")}:090b0106ff"])
+        let got = down(mut t, "entity_metadata", String("090b01070c0801ff"))
+        assert(got == ["{cb("entity_metadata")}:090b01000c0701ff"], "{got}")
+    }
+}
+
+@test
 fn sounds_move_down_and_new_ones_go() {
     var t = translator(State.Play)
     // ui.button.click (1239 + 1 → 1168), master, at 0, volume and pitch 1, seed.

@@ -393,6 +393,19 @@ fn a_painting_waits_for_its_variant() {
 }
 
 @test
+fn a_mangrove_boat_is_a_jungle_boat() {
+    var t = logged_in()
+    // The boat (8) and the boat with chest (9). Dark oak (5) stays, mangrove (6) becomes jungle (3).
+    _ = down(mut t, "spawn_entity", spawn(10, 8, 0.0, 0))
+    _ = down(mut t, "spawn_entity", spawn(11, 9, 0.0, 0))
+    for id in [10, 11] {
+        assert(down(mut t, "entity_metadata", metadata(id, "0b01 05")) == [cb("entity_metadata", metadata(id, "0b01 05"))])
+        let got = down(mut t, "entity_metadata", metadata(id, "0000 00 0b01 06 0c07 01"))
+        assert(got == [cb("entity_metadata", metadata(id, "0000 00 0b01 03 0c07 01"))], "{got}")
+    }
+}
+
+@test
 fn metadata_loses_what_1_18_2_does_not_have() {
     var t = logged_in()
     // A cat's variant (serializer 19) is an int (1).

@@ -7,7 +7,7 @@ import nbt.tag.{Form, copy}
 import std.bytes.{base64}
 import step.{Ctx, Handler}
 import steps.s761_762.names.{DROWN, FIRE, FREEZE, SWEET_BERRY_BUSH, THORNS}
-import steps.s761_762.store.{FALLING_BLOCK, KIND_HIDDEN, KIND_HORSE, KIND_SNIFFER, Store, kind_of, old_menu}
+import steps.s761_762.store.{BOAT_WOOD, FALLING_BLOCK, KIND_BOAT, KIND_HIDDEN, KIND_HORSE, KIND_SNIFFER, Store, kind_of, old_menu, old_wood}
 import types.chunk.{sections_counted}
 import types.substitute.{note}
 import types.v120
@@ -313,7 +313,7 @@ impl Handler<Store> for RemoveEntities {
 /// `entity_metadata` (vanilla `set_entity_data`): serializers renumbered, block states, items and
 /// particles mapped, and the entries 1.19.3 lacks left out: those of a serializer it doesn't have
 /// (only new entities use them), a sniffer's own (it is a cow), and a horse's after its flags
-/// moved up past the owner. A hidden entity's metadata goes.
+/// moved up past the owner. A boat's wood is renumbered. A hidden entity's metadata goes.
 pub struct EntityMetadata {}
 
 impl Handler<Store> for EntityMetadata {
@@ -337,6 +337,10 @@ impl Handler<Store> for EntityMetadata {
             let index = if kind == KIND_HORSE and entry.index >= HORSE_OWNER_761 { entry.index + 1u8 } else { entry.index }
             w.u8(index)
             w.varint(if s > S_BLOCK_STATE_762 { s - 1 } else { s })
+            if kind == KIND_BOAT and entry.index == BOAT_WOOD and s == v120.S_INT {
+                w.varint(old_wood(try ctx.r.varint()))
+                continue
+            }
             try v120.entry_value(ctx.store.down, entry, mut ctx.r, mut w)
         }
         w.u8(v120.END)

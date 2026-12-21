@@ -232,6 +232,22 @@ fn entities_take_1_19_3_types_and_metadata() {
 }
 
 @test
+fn a_boat_keeps_its_wood_past_cherry() {
+    var t = translator()
+    // The boat (9) and the boat with chest (13). Acacia 4, cherry 5 (birch, 2, in 1.19.3), dark oak 6,
+    // mangrove 7 and bamboo 8.
+    for kind in ["09", "0d"] {
+        _ = down(mut t, "spawn_entity", "07{UUID}{kind}{SPAWN_AT}00000000000000")
+        for (wood, older) in [("04", "04"), ("05", "02"), ("06", "05"), ("07", "06"), ("08", "07")] {
+            let got = down(mut t, "entity_metadata", "070b01{wood}0c0801ff")
+            assert(got == [cb("entity_metadata", "070b01{older}0c0801ff")], "{wood}: {got}")
+        }
+    }
+    // A minecart's display block is an int at the same index: diamond_block.
+    assert(down(mut t, "entity_metadata", "0a0b01{varint(4272)}ff") == [cb("entity_metadata", "0a0b01{varint(4224)}ff")])
+}
+
+@test
 fn the_template_smithing_table_is_closed() {
     var t = translator()
     var title = Writer.new()
