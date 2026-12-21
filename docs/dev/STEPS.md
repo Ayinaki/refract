@@ -147,6 +147,19 @@ protocol in the chain, and for each of those one per bound.
 `engine/pipeline_test.calx` has a made-up step across 763 and 764 that logs a client in, answers
 the configuration for it and handles `start_configuration`. Read it before writing `s763_764`.
 
+### Play login registries
+
+A down step rewriting the named NBT registry field in Play `login` can register
+`t.rewrite_login_codec<Login>()`. Implement `LoginHandler<S>` with the usual
+context and a second argument `registry: mut Codec` from `session`. Use
+`registry.read_root(mut ctx.r)` and `registry.write_root(mut ctx.w, root)`
+once each, in place of the named tag read and write. Other fields use the
+normal reader and writer. The following step can take ownership of the tree
+if it also opts in. Unchanged hops can sit between these rewrites. The last
+participating handler emits the full named tag before an ordinary handler or
+the client can see the packet. The session clears any remaining tree when
+the rewrite returns, including failures.
+
 ## A worked example
 
 `engine/steps/example/entry.calx` is a complete step between two made-up protocols, 1001 and

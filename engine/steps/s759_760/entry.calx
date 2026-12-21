@@ -26,7 +26,7 @@ pub fn step() -> Step {
     t.rewrite<LoginStart>(down, State.Login, sb, "login_start")
 
     // Clientbound play.
-    t.rewrite<Login>(down, play, cb, "login")
+    t.rewrite_login_codec<Login>()
     t.custom<PlayerChat>(down, play, cb, "player_chat")
     t.rewrite<SystemChat>(down, play, cb, "system_chat")
     t.rewrite<ServerData>(down, play, cb, "server_data")

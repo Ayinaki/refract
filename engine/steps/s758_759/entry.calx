@@ -40,7 +40,7 @@ pub fn step() -> Step {
     t.discard(down, play, cb, "server_data")
 
     // Clientbound play: the codec, entities, and state this step keeps.
-    t.rewrite<Login>(down, play, cb, "login")
+    t.rewrite_login_codec<Login>()
     t.rewrite<Respawn>(down, play, cb, "respawn")
     t.custom<SpawnEntity>(down, play, cb, "spawn_entity")
     t.custom<RemoveEntities>(down, play, cb, "entity_destroy")

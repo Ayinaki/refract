@@ -26,7 +26,7 @@ pub fn step() -> Step {
     let sb = Bound.Serverbound
 
     // Clientbound play: the codec, and entities.
-    t.rewrite<Login>(down, play, cb, "login")
+    t.rewrite_login_codec<Login>()
     t.rewrite<Respawn>(down, play, cb, "respawn")
     t.rewrite<SpawnEntity>(down, play, cb, "spawn_entity")
     t.rewrite<SpawnLiving>(down, play, cb, "spawn_entity_living")

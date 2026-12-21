@@ -33,7 +33,7 @@ pub fn step() -> Step {
     t.custom<DamageEvent>(down, play, cb, "damage_event")
 
     // Fields 1.19.4 changed.
-    t.rewrite<Login>(down, play, cb, "login")
+    t.rewrite_login_codec<Login>()
     t.custom<Respawn>(down, play, cb, "respawn")
     t.rewrite<Position>(down, play, cb, "position")
     t.rewrite<ServerData>(down, play, cb, "server_data")

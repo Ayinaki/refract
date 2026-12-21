@@ -3,9 +3,9 @@
 module steps.s761_762.registries
 
 import mappings.lookup.{IdMap}
-import nbt.tag.{Form, read, write}
 import std.nbt.{Tag}
-import step.{Ctx, Handler}
+import session.{Codec}
+import step.{LoginHandler, Ctx, Handler}
 import steps.s761_762.names.{CHERRY_GROVE_MUSIC_761, CHERRY_GROVE_MUSIC_762, NEW_REGISTRIES_762}
 import steps.s761_762.store.{Store}
 import types.ids.{Ids}
@@ -27,8 +27,8 @@ const SNOW_BELOW: f64 = 0.15
 /// same in both (`ClientboundLoginPacket`, both jars).
 pub struct Login {}
 
-impl Handler<Store> for Login {
-    fn run(ctx: mut Ctx<Store>) ! Error {
+impl LoginHandler<Store> for Login {
+    fn run(ctx: mut Ctx<Store>, registry: mut Codec) ! Error {
         // Entity ID, hardcore, game mode, previous game mode.
         try ctx.r.copy_to(mut ctx.w, 7usize)
         let n = try ctx.r.count(MAX_LIST)
@@ -36,7 +36,7 @@ impl Handler<Store> for Login {
         for _ in 0usize..n {
             ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
         }
-        let codec = try read(mut ctx.r, Form.Named)
+        let codec = try registry.read_root(mut ctx.r)
         ctx.store.dimensions = Map<String, i32>()
         ctx.store.damage_types = []
         let old = match codec {
@@ -47,7 +47,7 @@ impl Handler<Store> for Login {
             },
             none => none,
         }
-        write(mut ctx.w, Form.Named, old)
+        registry.write_root(mut ctx.w, old)
         let dimension = try ctx.r.string(MAX_STRING)
         ctx.store.enter(dimension.copy())
         ctx.w.string(dimension, MAX_STRING)

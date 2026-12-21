@@ -29,9 +29,12 @@ const wolf = 'ambient_sound death_sound growl_sound hurt_sound pant_sound whine_
 
 export function targetData (version) {
   // Protocol 485 has a wire-only supplement. Use its documented registry alias.
+  // As in prepareRegistry, 1.13.1 has 1.13.2's block and item IDs but still uses short slots.
   const md = version.protocol >= 776 ? null : minecraftData(clientLibrary(version.protocol).version)
+  const numeric = version.protocol === 401 ? minecraftData('1.13.2') : md
   function rows (name) {
-    const list = md ? md[name + 'Array'] : JSON.parse(fs.readFileSync(path.join(version.dataDir, name + '.json')))
+    const registry = name === 'blocks' || name === 'items' ? numeric : md
+    const list = registry ? registry[name + 'Array'] : JSON.parse(fs.readFileSync(path.join(version.dataDir, name + '.json')))
     if (!list?.length) throw new Error('missing target ' + name)
     return list
   }
@@ -44,8 +47,21 @@ export function targetData (version) {
   const names = name => new Set(rows(name).map(row => key(row.name)))
   const ids = name => new Set(rows(name).map(row => row.id))
   const states = new Set()
+  const airStates = new Set()
   for (const block of rows('blocks')) {
-    for (let n = block.minStateId; n <= block.maxStateId; n++) states.add(n)
+    const air = ['air', 'void_air', 'cave_air'].includes(block.name)
+    for (let n = block.minStateId; n <= block.maxStateId; n++) {
+      states.add(n)
+      if (air) airStates.add(n)
+    }
+  }
+  // minecraft-data's 1.10 list stops at 212. See the 1.10 boundary tests in
+  // s316_335 for the five numeric blocks and the missing polar bear.
+  if (version.protocol === 210) {
+    mobs.add(102)
+    for (let id = 213; id <= 217; id++) states.add(id << 4)
+    states.add((216 << 4) | 4)
+    states.add((216 << 4) | 8)
   }
   if (!states.size) throw new Error('missing block state IDs')
   const delta = soundDeltas[version.protocol]
@@ -57,7 +73,7 @@ export function targetData (version) {
     for (const name of delta.add) sounds.add(name)
   }
   return {
-    states,
+    states, airStates,
     objects: old ? index(md.objects) : null,
     mobs,
     sounds,

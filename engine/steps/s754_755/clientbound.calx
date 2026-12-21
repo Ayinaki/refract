@@ -5,7 +5,8 @@
 module steps.s754_755.clientbound
 
 import nbt.tag.{Form, read, write}
-import step.{Ctx, Handler}
+import session.{Codec}
+import step.{Ctx, Handler, LoginHandler}
 import steps.s754_755.store.{FALLING_BLOCK, SHULKER, Store, old_custom_stat, old_index, watched}
 import steps.s754_755.world
 import types.v116
@@ -51,8 +52,8 @@ fn lift_at(store: Store, r: mut Reader, w: mut Writer) ! Error {
 /// entities and maps the step knew about belong to the world before.
 pub struct Login {}
 
-impl Handler<Store> for Login {
-    fn run(ctx: mut Ctx<Store>) ! Error {
+impl LoginHandler<Store> for Login {
+    fn run(ctx: mut Ctx<Store>, registry: mut Codec) ! Error {
         // Entity ID, hardcore, game mode, previous game mode.
         try ctx.r.copy_to(mut ctx.w, 7usize)
         let worlds = try ctx.r.count(MAX_LIST)
@@ -60,8 +61,8 @@ impl Handler<Store> for Login {
         for _ in 0usize..worlds {
             ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
         }
-        let codec = try read(mut ctx.r, Form.Named) else fail "login without a registry codec"
-        write(mut ctx.w, Form.Named, some(world.old_codec(codec)))
+        let codec = try registry.read_root(mut ctx.r) else fail "login without a registry codec"
+        registry.write_root(mut ctx.w, some(world.old_codec(codec)))
         try world.dimension(mut ctx.store, mut ctx.r, mut ctx.w)
         ctx.r.copy_rest_to(mut ctx.w)
         ctx.store.kinds.clear()

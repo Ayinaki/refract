@@ -100,6 +100,19 @@ test('empty Play coverage or incorrect legacy object numbering cannot certify a 
   assert.deepEqual(result().issues.map(i => i.registry), ['object_type'])
 })
 
+test('1.10 and 1.13.1 use their own block state boundaries', () => {
+  const old = targetData(loadVersion(210))
+  assert.ok(old.states.has(213 << 4))
+  assert.ok(old.states.has((216 << 4) | 8))
+  assert.ok(!old.states.has(218 << 4))
+  assert.ok(old.mobs.has(102))
+  assert.ok(!targetData(loadVersion(110)).states.has(213 << 4))
+  const states = targetData(loadVersion(401)).states
+  assert.ok(states.has(8598))
+  assert.ok(!states.has(8599))
+  assert.ok(!targetData(loadVersion(393)).states.has(8598))
+})
+
 test('registry reports correct stale sound lists without accepting the next release', () => {
   const sounds = targetData(loadVersion(762)).sounds
   assert.ok(sounds.has('minecraft:music.overworld.cherry_grove'))

@@ -19,7 +19,8 @@ module steps.s756_757.codec
 
 import nbt.tag.{Form, read, write}
 import std.nbt.{Tag}
-import step.{Ctx, Handler}
+import session.{Codec}
+import step.{LoginHandler, Ctx, Handler}
 import steps.s756_757.store.{Store}
 import types.biome.{omit_music}
 import wire.{MAX_STRING}
@@ -36,8 +37,8 @@ const SCALE: f32 = 0.05
 /// `login`: the codec 1.17.1's way, no simulation distance.
 pub struct Login {}
 
-impl Handler<Store> for Login {
-    fn run(ctx: mut Ctx<Store>) ! Error {
+impl LoginHandler<Store> for Login {
+    fn run(ctx: mut Ctx<Store>, registry: mut Codec) ! Error {
         // Entity ID, hardcore, game mode, previous game mode.
         try ctx.r.copy_to(mut ctx.w, 7usize)
         let worlds = try ctx.r.count(MAX_LIST)
@@ -45,10 +46,10 @@ impl Handler<Store> for Login {
         for _ in 0usize..worlds {
             ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
         }
-        let codec = try read(mut ctx.r, Form.Named) else {
+        let codec = try registry.read_root(mut ctx.r) else {
             fail "a login without its registry codec"
         }
-        write(mut ctx.w, Form.Named, some(old_codec(codec)))
+        registry.write_root(mut ctx.w, some(old_codec(codec)))
         try dimension(mut ctx)
         // World name, hashed seed, max players, view distance; the simulation distance goes;
         // reduced debug info, respawn screen, debug, flat.

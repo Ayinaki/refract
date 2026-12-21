@@ -13,10 +13,11 @@
 ///   (`RegistryCodecs.networkCodec`, 1.18.2 jar), so the chunks' biomes need no mapping.
 module steps.s758_759.codec
 
-import nbt.tag.{Form, read, write}
+import nbt.tag.{Form, write}
 import std.json.{Json}
 import std.nbt.{Tag}
-import step.{Ctx, Handler}
+import session.{Codec}
+import step.{LoginHandler, Ctx, Handler}
 import steps.s758_759.store.{ChatKind, Decoration, Store}
 import types.biome.{omit_music}
 import wire.{MAX_STRING}
@@ -53,8 +54,8 @@ fn category(names: Map<String, String>, name: String) -> String {
 /// `login`: the codec 1.18.2's way, the dimension type in place of its name, no death place.
 pub struct Login {}
 
-impl Handler<Store> for Login {
-    fn run(ctx: mut Ctx<Store>) ! Error {
+impl LoginHandler<Store> for Login {
+    fn run(ctx: mut Ctx<Store>, registry: mut Codec) ! Error {
         // Entity ID, hardcore, game mode, previous game mode.
         try ctx.r.copy_to(mut ctx.w, 7usize)
         let worlds = try ctx.r.count(MAX_LIST)
@@ -62,13 +63,13 @@ impl Handler<Store> for Login {
         for _ in 0usize..worlds {
             ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
         }
-        let codec = try read(mut ctx.r, Form.Named) else {
+        let codec = try registry.read_root(mut ctx.r) else {
             fail "a login without its registry codec"
         }
         ctx.store.chat = chat_types(codec)
         let (old, dimensions) = old_codec(codec)
         ctx.store.dimensions = dimensions
-        write(mut ctx.w, Form.Named, some(old))
+        registry.write_root(mut ctx.w, some(old))
         let kind = try ctx.r.string(MAX_STRING)
         try dimension(mut ctx, kind)
         // World name, hashed seed, max players, view and simulation distances, reduced debug

@@ -19,6 +19,8 @@
 /// Step authors don't use this module. They use `step.Ctx`.
 module session
 
+import std.nbt.{Tag}
+import nbt.tag.{Form, read, write}
 import state.{Bound, Dir, Side, State}
 import wire.{Reader, Writer}
 
@@ -69,10 +71,33 @@ pub struct Io {
     pub fault: String?
 }
 
+/// Registry data carried only for the duration of one Play login rewrite.
+pub struct Codec {
+    pub root: Tag? = none
+    pub defer_write: bool = false
+}
+
+impl Codec {
+    pub fn read_root(mut self, r: mut Reader) -> Tag? ! Error {
+        if let root = self.root.take() {
+            return some(root)
+        }
+        return try read(mut r, Form.Named)
+    }
+
+    pub fn write_root(mut self, w: mut Writer, root: own Tag?) {
+        if self.defer_write and root != none {
+            self.root = root
+        } else {
+            write(mut w, Form.Named, root)
+        }
+    }
+}
+
 /// One step's handlers together with its storage for one connection.
 pub interface Instance {
     /// Runs the handler `io.call.handler` and gives `io` back with what the handler did.
-    fn run(mut self, io: own Io) -> Io
+    fn run(mut self, io: own Io, codec: mut Codec) -> Io
 }
 
 /// Makes a step's `Instance` for a new connection.
@@ -90,6 +115,7 @@ pub fn nothing() -> Nothing {
 
 /// One connection's storage and states.
 pub struct Session {
+    pub codec: Codec = Codec {}
     instances: List<dyn Instance>
     serverbound: List<State>
     clientbound: List<State>
@@ -158,7 +184,7 @@ impl Session {
 
     /// Runs a handler of step number `step`, with that step's storage.
     pub fn run(mut self, step: usize, io: own Io) -> Io {
-        return self.instances[step].run(io)
+        return self.instances[step].run(io, mut self.codec)
     }
 }
 
@@ -176,7 +202,7 @@ struct Echo {
 }
 
 impl Instance for Echo {
-    fn run(mut self, io: own Io) -> Io {
+    fn run(mut self, io: own Io, codec: mut Codec) -> Io {
         self.runs += 1
         var out = io
         out.w.i32(self.runs)

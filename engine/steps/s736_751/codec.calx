@@ -19,9 +19,10 @@
 ///   1.16.1 doesn't have to one of its category (`store`).
 module steps.s736_751.codec
 
-import nbt.tag.{Form, read, write}
+import nbt.tag.{Form, read}
 import std.nbt.{Tag}
-import step.{Ctx, Handler}
+import session.{Codec}
+import step.{Ctx, Handler, LoginHandler}
 import steps.s736_751.store.{Dimension, Store, biome_736, category_736}
 import wire.{MAX_STRING}
 
@@ -37,8 +38,8 @@ const NEW_FIELDS: str = "effects coordinate_scale"
 /// the game mode, the player count as a byte.
 pub struct Login {}
 
-impl Handler<Store> for Login {
-    fn run(ctx: mut Ctx<Store>) ! Error {
+impl LoginHandler<Store> for Login {
+    fn run(ctx: mut Ctx<Store>, registry: mut Codec) ! Error {
         ctx.w.i32(try ctx.r.i32())
         let hardcore = try ctx.r.bool()
         let mode = try ctx.r.u8()
@@ -49,12 +50,12 @@ impl Handler<Store> for Login {
         for _ in 0usize..worlds {
             ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
         }
-        let codec = try read(mut ctx.r, Form.Named) else {
+        let codec = try registry.read_root(mut ctx.r) else {
             fail "a login without its dimension codec"
         }
         ctx.store.dimensions = dimensions(codec)
         ctx.store.biomes = biomes(codec)
-        write(mut ctx.w, Form.Named, some(old_codec(ctx.store.dimensions)))
+        registry.write_root(mut ctx.w, some(old_codec(ctx.store.dimensions)))
         let element = try read(mut ctx.r, Form.Named) else {
             fail "a login without its dimension type"
         }

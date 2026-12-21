@@ -24,7 +24,7 @@ pub fn step() -> Step {
     let sb = Bound.Serverbound
 
     // Fields 1.20 added or removed.
-    t.rewrite<Login>(down, play, cb, "login")
+    t.rewrite_login_codec<Login>()
     t.rewrite<Respawn>(down, play, cb, "respawn")
     t.rewrite<EndCombat>(down, play, cb, "end_combat_event")
     t.rewrite<DeathCombat>(down, play, cb, "death_combat_event")

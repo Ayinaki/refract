@@ -36,7 +36,7 @@ pub fn step() -> Step {
     t.discard(down, play, cb, "feature_flags")
 
     // Clientbound play: changed bodies, and state this step keeps.
-    t.rewrite<Login>(down, play, cb, "login")
+    t.rewrite_login_codec<Login>()
     t.rewrite<Respawn>(down, play, cb, "respawn")
     t.rewrite<SpawnEntity>(down, play, cb, "spawn_entity")
     t.custom<RemoveEntities>(down, play, cb, "entity_destroy")

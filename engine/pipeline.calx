@@ -574,12 +574,13 @@ pub struct Stats {
 // nothing borrowed from them is held while handlers run.
 struct HopInfo {
     action: Action
+    login_codec: bool
     dest_id: i32
     handler: usize
 }
 
 fn hop_info(routes: Routes, k: usize, t: usize, at: usize) -> HopInfo {
-    return HopInfo { action: routes.steps[k].value.tables[t][at].action, dest_id: routes.steps[k].value.tables[t][at].dest_id, handler: routes.steps[k].value.tables[t][at].handler }
+    return HopInfo { action: routes.steps[k].value.tables[t][at].action, login_codec: routes.steps[k].value.tables[t][at].login_codec, dest_id: routes.steps[k].value.tables[t][at].dest_id, handler: routes.steps[k].value.tables[t][at].handler }
 }
 
 fn id_of(routes: Routes, node: usize, t: usize, name: String) -> i32 {
@@ -871,7 +872,14 @@ impl Translator {
                     return
                 },
                 Action.Rewrite => {
+                    if hop.login_codec {
+                        self.session.codec.defer_write = self.accepts_codec(next, hop.dest_id)
+                    }
                     self.handle(k, node, next, way, state, id, hop, body, depth, mut out)
+                    if hop.login_codec {
+                        // Always clear on unwind, including faults, failed routing or a depth limit.
+                        self.session.codec.root = none
+                    }
                     return
                 },
                 Action.Custom => {
@@ -905,6 +913,26 @@ impl Translator {
         let next_state = self.session.state(next, way)
         let dest = self.routes.value.steps[k].value.tables[table_index(state, way)][usize.wrap(id)].dest.copy()
         self.problem(mut out, ProblemKind.UnknownName, self.step_name_at(k), node, way, state, id, "protocol {protocol} has no {bound_name(way)} packet `{dest}` in state {state_name(next_state)}, which that side is in")
+    }
+
+    // Keep the decoded tree only when the next consumer also opts in. Identity
+    // steps between them do not inspect the body. At an endpoint we need bytes.
+    fn accepts_codec(self, next: usize, id: i32) -> bool {
+        var node = next
+        var packet = id
+        let t = table_index(State.Play, Bound.Clientbound)
+        while node > 0usize and packet >= 0 {
+            if self.session.state(node, Bound.Clientbound) != State.Play {
+                return false
+            }
+            node -= 1usize
+            let hop = hop_info(self.routes.value, node, t, usize.wrap(packet))
+            if hop.action != Action.Same {
+                return hop.action == Action.Rewrite and hop.login_codec
+            }
+            packet = hop.dest_id
+        }
+        return false
     }
 
     // Runs the handler of step `k` for a packet at node `node` and carries out what it asks.

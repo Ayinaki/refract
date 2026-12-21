@@ -493,11 +493,31 @@ fails the run. For 1.10, the reader supplies names for block IDs 213–217 and
 living entity 102 absent from minecraft-data. The lookup uses the received ID.
 
 A successful run proves delivery and decoding. Several old clients display
-one substitute for many newer blocks or creatures. Non-air blocks mapped to
-air deserve review even on a passing run. This samples one placement per
-block type, without exercising every property, mob behaviour, item, rendering
-path or interaction. For inventory and block changes also run the translation
+one substitute for many newer blocks or creatures. A change between air and
+a non-air sample fails the gallery, including cave air and void air. This
+samples one placement per block type, without exercising every property,
+mob behaviour, item, rendering path or interaction. For inventory and block changes also run the translation
 audit above. Online authentication is tested separately.
+
+## Block state sweep
+
+From the repository root, build the release translator and send a distinct
+block update for every state in the server registry.
+
+```sh
+calx build --release tools/xlate/xlate.calx -o build/xlate
+node tests/harness/bin/block-states.js build/xlate
+```
+
+On Windows use `build/xlate.exe` for both paths. Append release names or
+protocol IDs to limit the sweep. Each state has its own X coordinate so the
+reader can detect dropped, duplicated and reordered updates. The test checks
+packet framing, target registry membership and preservation of air versus
+non-air. The native protocol provides a control. Older clients can receive
+extra block entity packets, which are excluded from the one-update count.
+Use the world gallery to exercise actual chunk delivery and the translation
+audit to check inventory and interactions. A valid state ID alone cannot
+prove a matching shape, appearance or behaviour.
 
 ## Real-client checks
 

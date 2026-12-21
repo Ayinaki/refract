@@ -2,9 +2,9 @@
 /// `login`, and the registry IDs in `tags`.
 module steps.s762_763.registries
 
-import nbt.tag.{Form, read, write}
 import std.nbt.{Tag}
-import step.{Ctx, Handler}
+import session.{Codec}
+import step.{LoginHandler, Ctx, Handler}
 import steps.s762_763.clientbound.{death_location}
 import steps.s762_763.names.{DRY_MUSIC_763, FOREST_MUSIC_762, FOREST_MUSIC_763, NEW_TEMPLATES_763}
 import steps.s762_763.store.{Store}
@@ -21,8 +21,8 @@ const BIOMES: str = "minecraft:worldgen/biome"
 /// appended goes (`ClientboundLoginPacket`, both jars).
 pub struct Login {}
 
-impl Handler<Store> for Login {
-    fn run(ctx: mut Ctx<Store>) ! Error {
+impl LoginHandler<Store> for Login {
+    fn run(ctx: mut Ctx<Store>, registry: mut Codec) ! Error {
         // Entity ID, hardcore, game mode, previous game mode.
         try ctx.r.copy_to(mut ctx.w, 7usize)
         let n = try ctx.r.count(MAX_LIST)
@@ -30,7 +30,7 @@ impl Handler<Store> for Login {
         for _ in 0usize..n {
             ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
         }
-        let codec = try read(mut ctx.r, Form.Named)
+        let codec = try registry.read_root(mut ctx.r)
         ctx.store.dimensions = Map<String, i32>()
         let old = match codec {
             some(t) => {
@@ -39,7 +39,7 @@ impl Handler<Store> for Login {
             },
             none => none,
         }
-        write(mut ctx.w, Form.Named, old)
+        registry.write_root(mut ctx.w, old)
         let dimension = try ctx.r.string(MAX_STRING)
         ctx.store.enter(dimension.copy())
         ctx.w.string(dimension, MAX_STRING)

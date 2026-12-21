@@ -30,7 +30,7 @@
 /// ```
 module step
 
-import session.{Call, Effect, Factory, Instance, Io, Nothing, nothing}
+import session.{Call, Codec, Effect, Factory, Instance, Io, Nothing, nothing}
 import state.{Bound, Dir, Side, State, bound_name, dir_name, source_side, state_name, states, table_index}
 import version.{step_name}
 import wire.{Reader, Writer, to_hex}
@@ -169,8 +169,27 @@ pub interface Handler<S> {
     fn run(ctx: mut Ctx<S>) ! Error
 }
 
+pub interface LoginHandler<S> {
+    fn run(ctx: mut Ctx<S>, registry: mut Codec) ! Error
+}
+
+enum Callback<S> {
+    Packet(fn(mut Ctx<S>) ! Error)
+    Login(fn(mut Ctx<S>, mut Codec) ! Error)
+}
+
+impl<S> Callback<S> {
+    fn invoke(self, ctx: mut Ctx<S>, codec: mut Codec) ! Error {
+        match self {
+            Callback.Packet(f) => try f(mut ctx),
+            Callback.Login(f) => try f(mut ctx, mut codec),
+        }
+    }
+}
+
 /// One declared action.
 pub struct Row {
+    pub login_codec: bool = false
     pub dir: Dir
     pub state: State
     pub bound: Bound
@@ -190,7 +209,7 @@ pub struct Table<S> {
     hi: i32
     two_way: bool
     rows: List<Row>
-    handlers: List<fn(mut Ctx<S>) ! Error>
+    handlers: List<Callback<S>>
     problems: List<String>
 }
 
@@ -226,21 +245,31 @@ impl<S> Table<S> {
     /// or the one `rename` declared for it.
     pub fn rewrite<H: Handler<S>>(mut self, dir: Dir, state: State, bound: Bound, source: str) {
         let handler = self.handlers.len()
-        self.handlers.push(H.run)
+        self.handlers.push(Callback.Packet(H.run))
         self.put(dir, state, bound, source, Action.Rewrite, "", handler)
+    }
+
+    /// Rewrite clientbound Play login using read_root and write_root for its named registry.
+    pub fn rewrite_login_codec<H: LoginHandler<S>>(mut self) {
+        let handler = self.handlers.len()
+        self.handlers.push(Callback.Login(H.run))
+        self.put(Dir.Down, State.Play, Bound.Clientbound, "login", Action.Rewrite, "", handler)
+        if let i = find_row(self.rows, Dir.Down, State.Play, Bound.Clientbound, "login") {
+            self.rows[i].login_codec = true
+        }
     }
 
     /// The packet `source` is rewritten by `H` and goes out as the packet `dest`.
     pub fn rewrite_as<H: Handler<S>>(mut self, dir: Dir, state: State, bound: Bound, source: str, dest: str) {
         let handler = self.handlers.len()
-        self.handlers.push(H.run)
+        self.handlers.push(Callback.Packet(H.run))
         self.put(dir, state, bound, source, Action.Rewrite, dest, handler)
     }
 
     /// The packet `source` is handled by `H`, which sends what should be sent, if anything.
     pub fn custom<H: Handler<S>>(mut self, dir: Dir, state: State, bound: Bound, source: str) {
         let handler = self.handlers.len()
-        self.handlers.push(H.run)
+        self.handlers.push(Callback.Packet(H.run))
         self.put(dir, state, bound, source, Action.Custom, "", handler)
     }
 
@@ -291,7 +320,7 @@ fn find_row(rows: List<Row>, dir: Dir, state: State, bound: Bound, source: Strin
 
 // A step's handlers and how to make its storage: what a new connection needs from it.
 struct Maker<S> {
-    handlers: Shared<List<fn(mut Ctx<S>) ! Error>>
+    handlers: Shared<List<Callback<S>>>
     make: fn() -> S
 }
 
@@ -304,13 +333,13 @@ impl<S> Factory for Maker<S> {
 
 // A step's handlers and its storage for one connection.
 struct Live<S> {
-    handlers: Shared<List<fn(mut Ctx<S>) ! Error>>
+    handlers: Shared<List<Callback<S>>>
     // Only empty while a handler has it.
     store: S?
 }
 
 impl<S> Instance for Live<S> {
-    fn run(mut self, io: own Io) -> Io {
+    fn run(mut self, io: own Io, codec: mut Codec) -> Io {
         var back = io
         if back.call.handler >= self.handlers.value.len() {
             back.fault = some("the step has no handler number {back.call.handler}")
@@ -330,7 +359,7 @@ impl<S> Instance for Live<S> {
         }
         var ctx = Ctx<S> { r: back.r, w: back.w, store: store, lo: call.lo, hi: call.hi, from: from, to: to, dir: call.dir, bound: call.bound, state: call.state, call: call, effects: back.effects, bytes: back.bytes, fault: none }
         var fault: String? = none
-        match run(mut ctx) {
+        match run.invoke(mut ctx, mut codec) {
             ok => {},
             err(e) => fault = some("{e}"),
         }
@@ -382,6 +411,7 @@ impl Step {
 
 /// What a step does with one packet, with names turned into IDs.
 pub struct Hop {
+    pub login_codec: bool = false
     pub action: Action
     /// The packet's name on the side it comes from.
     pub name: String
@@ -424,6 +454,7 @@ pub fn resolve(step: Step, dir: Dir, state: State, bound: Bound, names: Names) -
         if let i = find_row(step.rows, dir, state, bound, name) {
             hop.action = step.rows[i].action
             hop.handler = step.rows[i].handler
+            hop.login_codec = step.rows[i].login_codec
             if hop.action != Action.Drop {
                 hop.dest = if step.rows[i].dest.len() == 0usize { name.copy() } else { step.rows[i].dest.copy() }
                 hop.dest_id = index_of(dest, hop.dest)
@@ -630,7 +661,8 @@ fn toy_call(handler: usize) -> Call {
 }
 
 fn run_toy(instance: mut dyn Instance, handler: usize, body: own List<u8>) -> Io {
-    return instance.run(Io { call: toy_call(handler), r: Reader.new(body), w: Writer.new(), effects: [], bytes: [], fault: none })
+    var codec = Codec {}
+    return instance.run(Io { call: toy_call(handler), r: Reader.new(body), w: Writer.new(), effects: [], bytes: [], fault: none }, mut codec)
 }
 
 @test

@@ -11,9 +11,9 @@
 module pipeline_test
 
 import pipeline.{Atlas, Mode, Output, Packet, ProblemKind, Routed, Translator}
-import session.{Nothing, nothing}
+import session.{Codec, Nothing, nothing}
 import state.{Bound, Dir, Side, State}
-import step.{Ctx, Handler, Step, Table, expect_complete}
+import step.{Ctx, Handler, LoginHandler, Step, Table, expect_complete}
 import wire.{Writer, from_hex, to_hex}
 
 fn names(protocol: i32, state: State, bound: Bound) -> List<String> {
@@ -249,6 +249,52 @@ fn no_steps(lo: i32, hi: i32) -> Step? {
         return some(Step.stub(lo, hi))
     }
     return none
+}
+
+// The first and last steps rewrite a named registry and a byte following it.
+struct RegistryLogin {}
+
+impl LoginHandler<Nothing> for RegistryLogin {
+    fn run(ctx: mut Ctx<Nothing>, registry: mut Codec) ! Error {
+        let root = try registry.read_root(mut ctx.r)
+        registry.write_root(mut ctx.w, root)
+        ctx.w.u8(try ctx.r.u8())
+    }
+}
+
+fn registry_names(protocol: i32, state: State, bound: Bound) -> List<String> {
+    if state == State.Login and bound == Bound.Serverbound {
+        return [String("login_start")]
+    }
+    if protocol >= 760 and state == State.Play and bound == Bound.Clientbound {
+        return [String("login")]
+    }
+    return []
+}
+
+fn registry_steps(lo: i32, hi: i32) -> Step? {
+    var t = Table<Nothing>.new(lo, hi)
+    if lo != 761 {
+        t.rewrite_login_codec<RegistryLogin>()
+    }
+    return some(t.build(nothing))
+}
+
+@test
+fn registry_crosses_identity_steps_but_never_leaks_past_an_error_or_endpoint() {
+    var a = Atlas.new([760, 761, 762, 763], registry_names, registry_steps)
+    for client in 760..=762 {
+        var t = in_play(mut a, client, 763)
+        var out = Output.new()
+        // A complete named int tag followed by a missing byte faults after write_root.
+        _ = t.clientbound(0, from_hex("03000000000009"), mut out)
+        assert(out.problems.len() == 1usize and out.to_client.len() == 0usize)
+        for hex in ["0300000000000b55", "0077", "0a000000ff"] {
+            _ = t.clientbound(0, from_hex(hex), mut out)
+            assert(out.problems.len() == 0usize and out.to_client.len() == 1usize)
+            assert(body_hex(out, out.to_client[0]) == hex)
+        }
+    }
 }
 
 fn toy_atlas() -> Atlas {

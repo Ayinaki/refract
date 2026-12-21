@@ -78,6 +78,8 @@ export function mobName (protocol, entity) {
   return protocol === 210 && entity.entityType === 102 ? 'polar_bear' : entity.name
 }
 
+const airBlocks = new Set(['air', 'cave_air', 'void_air'])
+
 export function auditGallery (protocol, seen) {
   const issues = []
   const counts = {}
@@ -93,7 +95,12 @@ export function auditGallery (protocol, seen) {
         continue
       }
       if (protocol === 779 && actual !== name) issues.push(`${group}.${name} became ${actual}`)
-      if (group === 'blocks' && !['air', 'void_air', 'cave_air'].includes(name) && actual === 'air') air.push(name)
+      if (group === 'blocks') {
+        const wasAir = airBlocks.has(name)
+        const isAir = airBlocks.has(actual)
+        if (!wasAir && isAir) air.push(name)
+        if (protocol !== 779 && wasAir !== isAir) issues.push(`blocks.${name} became ${actual}`)
+      }
       names.add(actual)
       received++
     }

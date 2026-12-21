@@ -108,7 +108,8 @@ fallback block chain | iron_chain -> iron_bars
 
 # Ores, minerals, and new blocks with an older relative.
 fallback block amethyst_block | budding_amethyst -> purpur_block | purple_stained_glass | stone
-fallback block amethyst_cluster | large_amethyst_bud | medium_amethyst_bud | small_amethyst_bud -> air
+# Small, non-solid markers for crystal growths. A full amethyst block would trap the player.
+fallback block amethyst_cluster | large_amethyst_bud | medium_amethyst_bud | small_amethyst_bud -> allium
 fallback block raw_iron_block -> iron_block
 fallback block raw_gold_block -> gold_block
 fallback block tinted_glass -> black_stained_glass | glass
@@ -122,13 +123,16 @@ fallback block rooted_dirt -> dirt | coarse_dirt
 fallback block dirt_path -> grass_path
 fallback block grass_path -> farmland
 fallback block glow_lichen | sculk_vein | resin_clump -> vine | air
-fallback block hanging_roots | cave_vines | cave_vines_plant | spore_blossom | pale_hanging_moss -> air
+# A vine without any attached faces has no model on some clients.
+fallback block hanging_roots -> dead_bush
+fallback block cave_vines | cave_vines_plant | pale_hanging_moss -> fern
+fallback block spore_blossom -> pink_tulip
 fallback block big_dripleaf | big_dripleaf_stem | small_dripleaf -> lily_pad | air
 fallback block powder_snow -> snow_block
 fallback block sculk | sculk_catalyst -> black_wool | obsidian
 fallback block sculk_sensor | calibrated_sculk_sensor -> daylight_detector
 fallback block sculk_shrieker -> stone
-fallback block frogspawn -> air
+fallback block frogspawn -> lily_pad
 fallback block ochre_froglight | verdant_froglight | pearlescent_froglight -> glowstone
 fallback block honey_block -> slime_block
 fallback block honeycomb_block -> hay_block
@@ -148,29 +152,40 @@ fallback block campfire | soul_campfire -> fire
 fallback block scaffolding -> ladder
 fallback block sweet_berry_bush -> dead_bush
 fallback block cornflower | lily_of_the_valley | wither_rose | torchflower | open_eyeblossom | closed_eyeblossom -> poppy
-fallback block pink_petals | wildflowers | leaf_litter -> air
+fallback block pink_petals -> pink_tulip
+fallback block wildflowers -> dandelion
+fallback block leaf_litter -> dead_bush
+fallback block red_shrub -> poppy
 fallback block pitcher_plant | pitcher_crop | torchflower_crop -> tall_grass | air
 fallback block cactus_flower | firefly_bush | bush | short_dry_grass | tall_dry_grass -> dead_bush | air
 fallback block decorated_pot -> flower_pot
 fallback block suspicious_sand -> sand
 fallback block suspicious_gravel -> gravel
-fallback block sniffer_egg | turtle_egg -> air
+fallback block sniffer_egg -> turtle_egg
+fallback block turtle_egg -> flower_pot
 fallback block crafter | vault | trial_spawner -> spawner | dispenser
 fallback block heavy_core -> stone
 fallback block creaking_heart -> oak_log
 fallback block test_block | test_instance_block -> structure_block
 fallback block jigsaw -> structure_block
-fallback block structure_void | light -> air
+# Technical blocks have no exact equivalent. Keep the marker passable and the light luminous.
+fallback block structure_void -> tripwire
+fallback block light -> torch
 fallback block barrier -> bedrock
 fallback block dried_ghast | dried_kelp_block -> hay_block
 fallback block kelp | kelp_plant | seagrass | tall_seagrass | sea_pickle -> water
 fallback block bubble_column -> water
 fallback block conduit -> beacon
 fallback block blue_ice -> packed_ice
-fallback block ~coral -> -
+# Never strip "coral" from fire_coral. Fire renders flames and suggests a hazard.
 fallback block ~dead -> -
 fallback block *_coral_block -> stone
-fallback block *_coral_fan | *_coral_wall_fan | *_coral -> air
+fallback block dead_tube_coral* | dead_brain_coral* | dead_bubble_coral* | dead_fire_coral* | dead_horn_coral* -> dead_bush
+fallback block tube_coral* -> blue_orchid
+fallback block brain_coral* -> pink_tulip
+fallback block bubble_coral* -> allium
+fallback block fire_coral* -> poppy
+fallback block horn_coral* -> dandelion
 fallback block stripped_* -> oak_log
 fallback block shelf -> bookshelf
 
@@ -321,8 +336,6 @@ fallback item netherite_horse_armor -> diamond_horse_armor
 fallback block kelp | kelp_plant | seagrass | tall_seagrass -> water -- they grow under water; before 1.13 a block can't be both
 fallback block *_coral | *_coral_fan | *_coral_wall_fan -> dead_bush | poppy
 fallback block sea_pickle -> water
-fallback block turtle_egg -> air
-fallback block structure_void -> air
 fallback block beetroots -> wheat
 fallback block end_gateway -> end_portal
 fallback block campfire | soul_campfire -> fire | torch

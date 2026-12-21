@@ -32,9 +32,14 @@ test('native names must match and missing samples fail even for old clients', ()
   seen.animals.allay = 'bat'
   assert.equal(auditGallery(779, seen).issues.length, 2)
   const legacy = auditGallery(47, seen)
-  assert.deepEqual(legacy.issues, [])
+  assert.deepEqual(legacy.issues, ['blocks.crafter became air'])
   assert.deepEqual(legacy.air, ['crafter'])
   assert.equal(legacy.counts.animals.distinct, animals.length - 1)
+  seen.blocks.crafter = 'dispenser'
+  assert.deepEqual(auditGallery(47, seen).issues, [])
+  seen.blocks.void_air = 'stone'
+  assert.deepEqual(auditGallery(47, seen).issues, ['blocks.void_air became stone'])
+  seen.blocks.void_air = 'air'
   seen.animals.pig = 'unknown'
   delete seen.blocks.stone
   seen.biomes.badlands = '#300'
