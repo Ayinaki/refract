@@ -1,7 +1,7 @@
 # Compatibility boundaries
 
 Refract is an in-process plugin for Calcite 26.4.1 (779). The release SDK and test host
-are pinned to [65934228](https://github.com/ellipog/calcite/commit/65934228c9394d88e962f681c6020c9caa084b75). The original login wait bug
+are pinned to [2d096022](https://github.com/ellipog/calcite/commit/2d096022f2814e5f1076a280b05485ad2e218412). The original login wait bug
 was fixed in [Calcite #1296](https://github.com/ellipog/calcite/pull/1296).
 [Calcite #1329](https://github.com/ellipog/calcite/pull/1329) adds the per-connection heap
 used here and has merged. See the [install guide](../../plugin/README.md) for builds and login support.
