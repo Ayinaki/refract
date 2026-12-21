@@ -4,7 +4,7 @@ module steps.s404_477.menus
 import step.{Ctx, Handler}
 import steps.s404_477.store.{Store}
 import types.v1161.{MAX_COMPONENT}
-import wire.{MAX_STRING, Writer}
+import wire.{MAX_STRING, Reader, Writer}
 
 fn menu(kind: i32) -> (str, u8)? ! Error {
     match kind {
@@ -24,20 +24,28 @@ fn menu(kind: i32) -> (str, u8)? ! Error {
     }
 }
 
+/// A window ID or a slot count, a VarInt in 1.14 and a byte before. It is a plain number and not a
+/// count of what follows, so `Reader.count` would refuse window 34 with a short title.
+fn small(r: mut Reader) -> u8 ! Error {
+    let v = try r.varint()
+    if v < 0 or v > 255 { fail "{v} is no window ID or slot count" }
+    return u8.wrap(v)
+}
+
 /// Preserve inventory slot numbering. Close layouts with no equivalent before
 /// the client can click an unrelated slot in its player inventory.
 pub struct Open {}
 impl Handler<Store> for Open {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let window = try ctx.r.count(255usize)
+        let window = try small(mut ctx.r)
         let kind = try ctx.r.varint()
         let title = try ctx.r.string(MAX_COMPONENT)
         ctx.store.menu = kind
         ctx.store.closed = none
         var w = Writer.new()
-        w.u8(u8.wrap(window))
+        w.u8(window)
         let pair = try menu(kind) else {
-            ctx.store.closed = some(u8.wrap(window))
+            ctx.store.closed = some(window)
             ctx.to_server("close_window", w)
             return
         }
@@ -58,7 +66,7 @@ impl Handler<Store> for Horse {
         ctx.w.u8(try ctx.r.u8())
         ctx.w.string(String("EntityHorse"), MAX_STRING)
         ctx.w.string(String("\{\"translate\":\"entity.minecraft.horse\"\}"), MAX_COMPONENT)
-        ctx.w.u8(u8.wrap(try ctx.r.count(255usize)))
+        ctx.w.u8(try small(mut ctx.r))
         ctx.w.i32(try ctx.r.i32())
     }
 }

@@ -129,6 +129,13 @@ fn legacy_menus_and_custom_channels() {
     assert(out.to_client.is_empty() and out.to_server.len() == 1usize)
     assert(out.to_server[0].id == id_of(477, Bound.Serverbound, "close_window"))
     assert(translated(mut t, Bound.Clientbound, "set_slot", from_hex("02000100")) == none)
+    // Window IDs go up to 100 and a horse's slots to 17, however short the packet is.
+    check(mut t, "open_window", "640c022222", "641a6d696e6563726166743a656e6368616e74696e675f7461626c65 02222200")
+    let title = to_hex(#"{"translate":"entity.minecraft.horse"}"#.to_bytes())
+    var horse = Output.new()
+    _ = t.clientbound(id_of(477, Bound.Clientbound, "open_horse_window"), from_hex("64110000012c"), mut horse)
+    assert(horse.to_client.len() == 1usize and horse.to_client[0].id == id_of(404, Bound.Clientbound, "open_window"))
+    assert(horse.body(horse.to_client[0]) == from_hex("640b456e74697479486f72736526{title}110000012c"))
     var trade = Output.new()
     _ = t.clientbound(id_of(477, Bound.Clientbound, "trade_list"), from_hex("0101 01010500 01010100 00 00000000000000000a 00000000fffffffe00000000 010001"), mut trade)
     assert(trade.to_client.len() == 1usize and trade.to_client[0].id == id_of(404, Bound.Clientbound, "custom_payload"))
