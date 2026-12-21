@@ -246,8 +246,30 @@ pub struct BlockChange {}
 
 impl Handler<Store> for BlockChange {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try ctx.r.copy_to(mut ctx.w, 8usize)
-        ctx.w.varint(try ctx.store.down.state(try ctx.r.varint()))
+        let at = try ctx.r.i64()
+        let state = try ctx.r.varint()
+        ctx.store.digs.told(at, state)
+        ctx.w.i64(at)
+        ctx.w.varint(try ctx.store.down.state(state))
+    }
+}
+
+/// `acknowledge_player_digging` (vanilla `block_changed_ack`): the server has handled the block
+/// actions up to a number, and 1.19 shows the blocks as the server last said they are. The 1.18.2
+/// client is told so for the blocks it dug away itself (`digs`). It gets a plain block update,
+/// not its own answer to a dig: it logs an error for each such answer once its list of
+/// unanswered digs has 50 entries (`handleBlockBreakAck`, 1.18.2 client jar), and a 1.19 server
+/// sends nothing that would empty the list.
+pub struct BlockChangedAck {}
+
+impl Handler<Store> for BlockChangedAck {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        for (at, state) in ctx.store.digs.answered(try ctx.r.varint()) {
+            var w = Writer.new()
+            w.i64(at)
+            w.varint(try ctx.store.down.state(state))
+            ctx.to_client("block_change", w)
+        }
     }
 }
 
@@ -257,11 +279,21 @@ pub struct MultiBlockChange {}
 
 impl Handler<Store> for MultiBlockChange {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try ctx.r.copy_to(mut ctx.w, 9usize)
+        // The section: X in the top 22 bits, Z in the next 22, Y in the low 20; then a flag.
+        let section = try ctx.r.i64()
+        ctx.w.i64(section)
+        try ctx.r.copy_to(mut ctx.w, 1usize)
         let n = try ctx.r.count(MAX_LIST)
         ctx.w.varint(i32.wrap(n))
+        let digging = not ctx.store.digs.is_empty()
         for _ in 0usize..n {
             let record = try ctx.r.varlong()
+            if digging {
+                let x = ((section >> 42) << 4) | ((record >> 8) & 15)
+                let y = (((section << 44) >> 44) << 4) | (record & 15)
+                let z = (((section << 22) >> 42) << 4) | ((record >> 4) & 15)
+                ctx.store.digs.told(pack(x, y, z), i32.wrap(record >> 12))
+            }
             let state = try ctx.store.down.state(i32.wrap(record >> 12))
             ctx.w.varlong((i64(state) << 12) | (record & 0xFFF))
         }
@@ -275,7 +307,11 @@ pub struct Chunk {}
 
 impl Handler<Store> for Chunk {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try ctx.r.copy_to(mut ctx.w, 8usize)
+        let x = try ctx.r.i32()
+        let z = try ctx.r.i32()
+        ctx.store.digs.chunk(x, z)
+        ctx.w.i32(x)
+        ctx.w.i32(z)
         try nbt(mut ctx.r, mut ctx.w)
         let size = try ctx.r.count(MAX_LIST * 8usize)
         var data = Reader.new(try ctx.r.bytes(size))

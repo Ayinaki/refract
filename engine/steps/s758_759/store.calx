@@ -5,6 +5,7 @@ module steps.s758_759.store
 import mappings.lookup.{Registry, load}
 import std.json.{Json}
 import std.nbt.{Tag}
+import steps.s758_759.digs.{Digs}
 import types.ids.{Ids}
 
 /// 1.19 entity types this step treats on their own: the painting (spawned another way in
@@ -137,23 +138,27 @@ pub struct Store {
     pub enchanting: i32
     /// The last block action sequence number given to the server.
     pub sequence: i32
+    /// The blocks the client is digging.
+    pub digs: Digs
     /// The last chat timestamp given to the server or seen from it, in milliseconds.
     pub clock: i64
 }
 
 impl Store {
-    /// The section count of dimension type `name` (its `height` over 16), or -1.
+    /// The player enters a world of dimension type `name`, whose section count is its `height`
+    /// over 16, or -1.
     pub fn enter(mut self, name: String) {
         var height = 0i64
         if let element = self.dimensions.find(name) {
             height = (element.get(String("height")) ?? Tag.End).as_int() ?? 0
         }
         self.sections = if height > 0 { i32.wrap(height / 16) } else { -1 }
+        self.digs.clear()
     }
 
     /// The next block action sequence number (`block_dig`, `block_place`, `use_item`): the
     /// 1.19 server acknowledges up to it (`block_changed_ack`) and the 1.18.2 client never
-    /// learns of it.
+    /// learns of it; `digs` waits for the acknowledgement in its place.
     pub fn next_sequence(mut self) -> i32 {
         self.sequence += 1
         return self.sequence
@@ -185,7 +190,7 @@ pub fn new_store() -> Store {
     down.enchantments = maps.table(759, 758, Registry.Enchantment)
     var up = Ids.between(758, 759)!
     up.effects = maps.table(758, 759, Registry.Effect)
-    return Store { down: down, up: up, dimensions: Map<String, Tag>(), sections: -1, chat: Map<i32, ChatKind>(), kinds: Map<i32, Kind>(), enchanting: -1, sequence: 0, clock: 0i64 }
+    return Store { down: down, up: up, dimensions: Map<String, Tag>(), sections: -1, chat: Map<i32, ChatKind>(), kinds: Map<i32, Kind>(), enchanting: -1, sequence: 0, digs: Digs.new(), clock: 0i64 }
 }
 
 @test

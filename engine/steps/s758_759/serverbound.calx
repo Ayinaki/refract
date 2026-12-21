@@ -8,11 +8,27 @@ import types.v119
 
 const MAX_LIST: usize = 128
 
-/// `block_dig` (vanilla `player_action`), `block_place` (`use_item_on`) and `use_item`: 1.19
-/// added a sequence number at the end, which the server acknowledges (`block_changed_ack`,
-/// which this step drops: the 1.18.2 client has no such thing) and up to which it holds back
-/// nothing (`ServerGamePacketListenerImpl.ackBlockChangesUpTo`, 1.19 jar). Each gets the next
-/// number of the connection.
+/// `block_dig` (vanilla `player_action`): action, position, face; and the number `Sequenced`
+/// gives. The step remembers the dig until the server has answered it (`digs`).
+pub struct Dig {}
+
+impl Handler<Store> for Dig {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let action = try ctx.r.varint()
+        let at = try ctx.r.i64()
+        let sequence = ctx.store.next_sequence()
+        ctx.store.digs.client(action, at, sequence)
+        ctx.w.varint(action)
+        ctx.w.i64(at)
+        ctx.r.copy_rest_to(mut ctx.w)
+        ctx.w.varint(sequence)
+    }
+}
+
+/// `block_place` (`use_item_on`) and `use_item`: 1.19 added a sequence number at the end, which
+/// the server acknowledges (`clientbound.BlockChangedAck`) and up to which it holds back nothing
+/// (`ServerGamePacketListenerImpl.ackBlockChangesUpTo`, 1.19 jar). Each gets the next number of
+/// the connection.
 pub struct Sequenced {}
 
 impl Handler<Store> for Sequenced {

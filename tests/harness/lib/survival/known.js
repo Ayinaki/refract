@@ -7,12 +7,6 @@ const TEXT_FIX = 'Remove when chat keys the client lacks are translated, one ent
 
 export const KNOWN = [
   {
-    stage: 'refused', from: 47, to: 758,
-    matches: /^dirt: the server refused the dig, but the client shows air$|^block 10 -60 9: server has dirt, client shows air$/,
-    reason: 'the acknowledgement of 1.19, which tells the client to look again, is dropped for older ones (docs/steps/notes/s758_759.md)',
-    remove: 'Remove when 1.18.2 and older get the block back after a refused dig.'
-  },
-  {
     stage: 'text', from: 47, to: 316,
     matches: /shows the key (?:chat\.type\.advancement\.|advancements\.)/,
     reason: 'versions before 1.12 have no advancements in their language file', remove: TEXT_FIX

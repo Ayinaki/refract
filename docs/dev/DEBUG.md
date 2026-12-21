@@ -23,11 +23,11 @@ From a 1.8.9 bot that dug, placed blocks, moved items and opened a chest (the ch
 shortened here):
 
 ```
-debug summary for RefractBot, 1.8.9 (protocol 47): 8 packets forwarded, 399 translated, 5969 handler runs, 0 lost to faults, 41 dropped by steps
+debug summary for RefractBot, 1.8.9 (protocol 47): 8 packets forwarded, 399 translated, 5969 handler runs, 0 lost to faults, 38 dropped by steps
   chain 47 > 107 > 108 > ... > 778 > 779
-  totals: dropped_by_step 41, consumed_by_step 162
-  dropped_by_step: s763_764 S>C chunk_batch_start x17, s758_759 S>C acknowledge_player_digging x3, s761_762 S>C bundle_delimiter x8
-  consumed_by_step: s768_769 S>C player_info x1, s776_777 C>S arm_animation x3
+  totals: dropped_by_step 38, consumed_by_step 165
+  dropped_by_step: s763_764 S>C chunk_batch_start x17, s761_762 S>C bundle_delimiter x8
+  consumed_by_step: s758_759 S>C acknowledge_player_digging x3, s768_769 S>C player_info x1, s776_777 C>S arm_animation x3
 ```
 
 - **forwarded** packets went through with their bytes untouched. **translated** ones ran handlers.

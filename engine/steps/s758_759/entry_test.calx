@@ -8,6 +8,7 @@ import pipeline.{Atlas, Mode, Output, Routed, Translator}
 import state.{Bound, State}
 import std.nbt.{Tag}
 import step.{Step, expect_complete}
+import steps.s758_759.clientbound.{pack}
 import steps.s758_759.entry.{step}
 import wire.{MAX_STRING, Writer, from_hex, to_hex}
 
@@ -566,6 +567,67 @@ fn block_actions_get_a_sequence() {
     item_want.raw(from_hex("0002"))
     let second = up(mut t, "use_item", item)
     assert(second == [sb("use_item", item_want)], "{second}")
+}
+
+// A 1.18.2 client's `block_dig`: the action, the block at 8 -60 8 and its top.
+fn digs(action: i32) -> Writer {
+    var w = Writer.new()
+    w.varint(action)
+    w.i64(pack(8, -60, 8))
+    w.u8(1u8)
+    return w
+}
+
+fn block(state: i32) -> Writer {
+    var w = Writer.new()
+    w.i64(pack(8, -60, 8))
+    w.varint(state)
+    return w
+}
+
+// The same block broken, in a packet for its section: 0 -4 0, and 8 4 8 in that.
+fn broken() -> Writer {
+    var w = Writer.new()
+    w.i64(i64(-4) & 0xFFFFF)
+    w.bool(false)
+    w.varint(1)
+    w.varlong(0x884i64)
+    return w
+}
+
+fn number(n: i32) -> Writer {
+    var w = Writer.new()
+    w.varint(n)
+    return w
+}
+
+@test
+fn a_refused_dig_gets_its_block_back() {
+    var t = logged_in()
+    // The server sends the block when a dig it refuses starts: a block of 1.19 (mud, 19777),
+    // which 1.18.2 is shown another for. At the end there is only the acknowledgement.
+    _ = up(mut t, "block_dig", digs(0))
+    let mud = down(mut t, "block_change", block(19777))
+    assert(mud.len() == 1 and mud != [cb("block_change", block(19777))], "{mud}")
+    let started = down(mut t, "acknowledge_player_digging", number(1))
+    assert(started == [], "{started}")
+    _ = up(mut t, "block_dig", digs(2))
+    let refused = down(mut t, "acknowledge_player_digging", number(2))
+    assert(refused == mud, "{refused}")
+    let again = down(mut t, "acknowledge_player_digging", number(3))
+    assert(again == [], "{again}")
+}
+
+@test
+fn a_dig_that_breaks_the_block_is_left_alone() {
+    var t = logged_in()
+    _ = up(mut t, "block_dig", digs(0))
+    _ = down(mut t, "block_change", block(1))
+    _ = up(mut t, "block_dig", digs(2))
+    let sent = down(mut t, "multi_block_change", broken())
+    assert(sent == [cb("multi_block_change", broken())], "{sent}")
+    let answered = down(mut t, "acknowledge_player_digging", number(2))
+    assert(answered == [], "{answered}")
 }
 
 @test

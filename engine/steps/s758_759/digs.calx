@@ -1,0 +1,194 @@
+/// The blocks the client is digging, for step s758_759.
+///
+/// A client before 1.19 takes a block away itself when it has dug it through
+/// (`MultiPlayerGameMode.destroyBlock`, 1.18.2 client jar), and up to 1.18.2 the server said what
+/// was there when it disagreed: up to 1.14.3 it sent the block again after a finished dig, from
+/// 1.14.4 it answered each dig with the block (`handleBlockBreakAck`). From 1.19 the server
+/// answers with a number alone (`block_changed_ack`), at which the client shows again whatever
+/// the server last said (`ClientLevel.handleBlockChangedAck`, 1.19 client jar). So this keeps
+/// what the server last said of each block being dug, to say it again when the number comes.
+module steps.s758_759.digs
+
+/// `player_action`'s first three actions, the ones that dig (`ServerboundPlayerActionPacket.Action`,
+/// 1.18.2 and 1.19 jars).
+pub const START: i32 = 0
+pub const ABORT: i32 = 1
+pub const STOP: i32 = 2
+
+/// A client digs one block at a time and the server answers every tick, so more than this waits
+/// only when a client sends digs no game sends; the oldest is forgotten then.
+const MOST: usize = 64
+
+struct Dig {
+    /// The block position, packed as on the wire.
+    at: i64
+    /// The number the finish was given, or 0 while the client still digs.
+    finish: i32
+    /// The block state (1.19) the server last said is there since the dig started, or -1.
+    told: i32
+    /// Whether the server said so after the finish, so that the client has it already.
+    settled: bool
+}
+
+pub struct Digs {
+    list: List<Dig>
+}
+
+impl Digs {
+    pub fn new() -> Digs {
+        return Digs { list: List<Dig>() }
+    }
+
+    /// The client sent `action` for the block at `at`, and the server gets it as `sequence`.
+    pub fn client(mut self, action: i32, at: i64, sequence: i32) {
+        if action == START or action == ABORT {
+            self.list.retain(|d| d.at != at or d.finish != 0)
+        }
+        if action == START {
+            self.push(Dig { at: at, finish: 0, told: -1, settled: false })
+        } else if action == STOP {
+            for i in 0usize..self.list.len() {
+                if self.list[i].at == at and self.list[i].finish == 0 {
+                    self.list[i].finish = sequence
+                    return
+                }
+            }
+        }
+    }
+
+    /// The server said the block at `at` is `state`.
+    pub fn told(mut self, at: i64, state: i32) {
+        for i in 0usize..self.list.len() {
+            if self.list[i].at == at {
+                self.list[i].told = state
+                self.list[i].settled = self.list[i].finish != 0
+            }
+        }
+    }
+
+    /// Whether no block is being dug, which spares `told` the blocks of a long packet.
+    pub fn is_empty(self) -> bool {
+        return self.list.len() == 0
+    }
+
+    /// The server sent chunk `x`, `z` whole: the client has every block of it again, and what
+    /// was said before may be old.
+    pub fn chunk(mut self, x: i32, z: i32) {
+        for i in 0usize..self.list.len() {
+            let at = self.list[i].at
+            if i32.wrap(at >> 42) == x and i32.wrap((at << 26) >> 42) == z {
+                self.list[i].told = -1
+                self.list[i].settled = self.list[i].finish != 0
+            }
+        }
+    }
+
+    /// The server has handled every dig up to `sequence`. The blocks the client took away and the
+    /// server has said nothing of since, each with the state the server last said.
+    pub fn answered(mut self, sequence: i32) -> List<(i64, i32)> {
+        var back = List<(i64, i32)>()
+        for d in self.list {
+            if d.finish != 0 and d.finish <= sequence and not d.settled and d.told >= 0 {
+                back.push((d.at, d.told))
+            }
+        }
+        self.list.retain(|d| d.finish == 0 or d.finish > sequence)
+        return back
+    }
+
+    /// The player is in another world.
+    pub fn clear(mut self) {
+        self.list.clear()
+    }
+
+    fn push(mut self, dig: Dig) {
+        if self.list.len() >= MOST {
+            _ = self.list.remove(0usize)
+        }
+        self.list.push(dig)
+    }
+}
+
+fn pos(x: i64, y: i64, z: i64) -> i64 {
+    return ((x & 0x3FFFFFF) << 38) | ((z & 0x3FFFFFF) << 12) | (y & 0xFFF)
+}
+
+@test
+fn a_refused_dig_gets_its_block_back() {
+    var d = Digs.new()
+    let stone = pos(-3, -60, 20)
+    d.client(START, stone, 1)
+    // Outside the border the server sends the block when the dig starts, and nothing at the end.
+    d.told(stone, 1)
+    assert(d.answered(1) == [])
+    d.client(STOP, stone, 2)
+    assert(d.answered(1) == [])
+    assert(d.answered(2) == [(stone, 1)])
+    assert(d.is_empty())
+}
+
+@test
+fn a_dig_the_server_makes_is_left_alone() {
+    var d = Digs.new()
+    let ore = pos(5, 12, 7)
+    d.client(START, ore, 1)
+    // A redstone ore lights up when it is hit.
+    d.told(ore, 5735)
+    d.client(STOP, ore, 2)
+    d.told(ore, 0)
+    assert(d.answered(2) == [])
+    assert(d.is_empty())
+}
+
+@test
+fn an_aborted_dig_is_forgotten() {
+    var d = Digs.new()
+    let here = pos(1, 2, 3)
+    d.client(START, here, 1)
+    d.told(here, 1)
+    d.client(ABORT, here, 2)
+    assert(d.is_empty())
+    // A finish without a start is no dig the client can have made.
+    d.client(STOP, here, 3)
+    assert(d.is_empty() and d.answered(3) == [])
+}
+
+@test
+fn digging_the_same_block_again_waits_for_both() {
+    var d = Digs.new()
+    let here = pos(1, 2, 3)
+    d.client(START, here, 1)
+    d.told(here, 9)
+    d.client(STOP, here, 2)
+    // Under latency the next dig of the block can start before the answer to the first.
+    d.client(START, here, 3)
+    assert(d.answered(2) == [(here, 9)])
+    d.told(here, 9)
+    d.client(STOP, here, 4)
+    assert(d.answered(4) == [(here, 9)])
+}
+
+@test
+fn a_whole_chunk_settles_a_dig() {
+    var d = Digs.new()
+    let here = pos(-1, 64, -17)
+    let there = pos(16, 64, 0)
+    d.client(START, here, 1)
+    d.told(here, 9)
+    d.client(STOP, here, 2)
+    d.client(START, there, 3)
+    d.told(there, 9)
+    d.client(STOP, there, 4)
+    // The chunk of the first block: x -1, z -2.
+    d.chunk(-1, -2)
+    assert(d.answered(4) == [(there, 9)])
+}
+
+@test
+fn only_so_many_digs_wait() {
+    var d = Digs.new()
+    for i in 0i64..200i64 {
+        d.client(START, pos(i, 0, 0), i32.wrap(i) + 1)
+    }
+    assert(d.list.len() == MOST)
+}
