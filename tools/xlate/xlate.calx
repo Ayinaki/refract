@@ -18,6 +18,11 @@
 /// are once the logins are over, as the plugin starts a chain: a side from 764 on is in
 /// configuration, an older one in play.
 ///
+/// With `--bound both` the stream goes both ways, as a connection does, so a handler can use what
+/// it learned from the other side. Every frame, in and out, then starts with a byte saying which
+/// way the packet goes: 0 clientbound, 1 serverbound. After everything one packet led to comes
+/// a frame holding only the byte 2.
+///
 /// Standard error gets one JSON object per line for each problem (README.md has the fields).
 ///
 /// Exit status: 0 if no handler failed, 1 if a handler failed or the input wasn't a stream of
@@ -25,7 +30,7 @@
 module xlate
 
 import refract.{atlas}
-import refract.frame.{next_frame, packet_id, put_packet}
+import refract.frame.{next_frame, packet_id, put_frame, put_packet}
 import refract.gen.packets.{packet_names}
 import refract.pipeline.{Atlas, Mode, Output, Problem, ProblemKind, Routed, Translator, kind_name}
 import refract.settings.{Settings}
@@ -46,7 +51,7 @@ struct Args {
     client: i32
     /// The state both sides start in: handshake, status, login, configuration, play or join.
     state: String
-    /// Which way the packets on standard input go: clientbound or serverbound.
+    /// Which way the packets on standard input go: clientbound, serverbound or both.
     bound: String
     /// A file for the packets the engine sends the other way.
     reverse_out: String?
@@ -191,6 +196,71 @@ fn translate(t: mut Translator, bound: Bound, input: List<u8>, first_packet: i64
     }
 }
 
+// Which way a packet goes, as the first byte of a frame of `--bound both`.
+const TO_CLIENT: i32 = 0
+const TO_SERVER: i32 = 1
+const END_OF_PACKET: i32 = 2
+
+// `translate` for `--bound both`: every frame of `input` starts with the way it goes, and so does
+// every frame added to `same`.
+fn translate_both(t: mut Translator, input: List<u8>, first_packet: i64, same: mut List<u8>, lines: mut List<String>) -> Tally {
+    var tally = Tally { packets: 0, failed: 0, consumed: 0usize, broken: none }
+    loop {
+        let number = first_packet + tally.packets
+        let next = match next_frame(input, tally.consumed) {
+            ok(found) => found,
+            err(e) => {
+                tally.broken = some(e.message.copy())
+                return tally
+            },
+        }
+        let span = next else return tally
+        let way = i32(input[span.start])
+        if way != TO_CLIENT and way != TO_SERVER {
+            tally.broken = some("packet {number} goes neither way: its first byte is {way}")
+            return tally
+        }
+        var one = List<u8>()
+        if let err(e) = put_frame(mut one, input, span.start + 1usize, span.end) {
+            tally.broken = some(e.message.copy())
+            return tally
+        }
+        var there = List<u8>()
+        var back = List<u8>()
+        let done = translate(mut t, if way == TO_CLIENT { Bound.Clientbound } else { Bound.Serverbound }, one, number, mut there, mut back, mut lines)
+        if let why = done.broken {
+            tally.broken = some(why.copy())
+            return tally
+        }
+        tag_frames(there, way, mut same)
+        tag_frames(back, 1 - way, mut same)
+        if let err(e) = put_packet(mut same, END_OF_PACKET, one, 0usize, 0usize) {
+            tally.broken = some(e.message.copy())
+            return tally
+        }
+        tally.failed += done.failed
+        tally.packets += 1
+        tally.consumed = span.end
+    }
+}
+
+// Adds every frame of `frames` to `out` with `way` in front of its packet ID.
+fn tag_frames(frames: List<u8>, way: i32, out: mut List<u8>) {
+    var at = 0usize
+    loop {
+        let found = match next_frame(frames, at) {
+            ok(span) => span,
+            err(_) => none,
+        }
+        let span = found else return
+        // A frame's ID is a VarInt, and the way is one of a single byte.
+        if let err(_) = put_packet(mut out, way, frames, span.start, span.end) {
+            return
+        }
+        at = span.end
+    }
+}
+
 fn usage_error(message: String) -> never {
     eprintln(note_line("usage", -1, message))
     exit(2)
@@ -212,7 +282,8 @@ fn main() {
     let join = args.state == "join"
     let start = if join { some(State.Configuration) } else { parse_state(args.state) }
     let state = start else usage_error("--state must be handshake, status, login, configuration, play or join, not `{args.state}`")
-    let bound = parse_bound(args.bound) else usage_error("--bound must be clientbound or serverbound, not `{args.bound}`")
+    let both = args.bound == "both"
+    let bound = parse_bound(if both { String("clientbound") } else { args.bound.copy() }) else usage_error("--bound must be clientbound, serverbound or both, not `{args.bound}`")
     var catalog = atlas()
     var translator = match Translator.new(mut catalog, args.client, args.server, if args.strict { Mode.Strict } else { Mode.Lenient }) {
         ok(made) => made,
@@ -240,7 +311,7 @@ fn main() {
         let got = read(mut input, 65536usize)
         var same = List<u8>()
         var lines = List<String>()
-        let tally = translate(mut translator, bound, input, packets, mut same, mut reverse, mut lines)
+        let tally = if both { translate_both(mut translator, input, packets, mut same, mut lines) } else { translate(mut translator, bound, input, packets, mut same, mut reverse, mut lines) }
         packets += tally.packets
         failed += tally.failed
         write(same)
@@ -304,6 +375,19 @@ fn translates_a_stream_and_reports_what_it_dropped() {
     assert(reverse.len() == 0usize)
     assert(lines.len() == 1usize)
     assert(lines[0] == "\{\"kind\":\"unhandled\",\"packet\":1,\"step\":\"s047_107\",\"protocol\":107,\"state\":\"play\",\"bound\":\"clientbound\",\"id\":12,\"name\":\"boss_bar\",\"message\":\"no step handles this packet; it was dropped\"\}", lines[0])
+}
+
+@test
+fn a_stream_can_go_both_ways() {
+    var t = test_translator(47, 107, State.Play)
+    // The server's keep_alive (0x1F) with VarInt 5, then the 1.8 client's (0x00).
+    let input = from_hex("03001f05 03010005")
+    var same = List<u8>()
+    var lines = List<String>()
+    let tally = translate_both(mut t, input, 0, mut same, mut lines)
+    assert(tally.packets == 2 and tally.failed == 0 and tally.broken == none and lines.len() == 0usize)
+    // It is 0x00 to a 1.8 client and 0x0B to a 1.9 server, and each packet ends with a 2.
+    assert(same == from_hex("03000005 0102 03010b05 0102"))
 }
 
 @test
