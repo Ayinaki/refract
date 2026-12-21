@@ -40,7 +40,10 @@ impl Handler<Store> for RegistryData {
         if is_new(registry.copy()) {
             return
         }
-        if registry != "minecraft:dimension_type" and registry != "minecraft:worldgen/biome" {
+        let attributes = registry == "minecraft:dimension_type" or registry == "minecraft:worldgen/biome"
+        let chicken = registry == "minecraft:chicken_sound_variant"
+        let song = registry == "minecraft:jukebox_song"
+        if not attributes and not chicken and not song {
             ctx.pass()
             return
         }
@@ -49,18 +52,83 @@ impl Handler<Store> for RegistryData {
         out.string(registry, MAX_STRING)
         out.varint(i32.wrap(n))
         for _ in 0usize..n {
-            out.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            let key = try ctx.r.string(MAX_STRING)
+            out.string(key, MAX_STRING)
             let has = try ctx.r.present()
             out.present(has)
             if not has {
                 continue
             }
             var tag = try read(mut ctx.r, Form.Nameless)
-            strip_attribute(mut tag)
+            if attributes {
+                strip_attribute(mut tag)
+            } else if (chicken and key == "minecraft:picky") or (song and key == "minecraft:flurry") {
+                if let data = tag.take() {
+                    tag = some(compatible_sounds(data, chicken))
+                }
+            }
             write(mut out, Form.Nameless, tag)
         }
         ctx.to_client("registry_data", out)
     }
+}
+
+// A real client resolves these built-in sound references at Finish Configuration.
+// Keep the dynamic entries in place so numeric IDs and tags remain aligned.
+fn compatible_sounds(tag: own Tag, chicken: bool) -> Tag {
+    let Tag.Compound(fields) = tag else return tag
+    var top = fields
+    if chicken {
+        if let sounds = top.remove("adult_sounds") {
+            match sounds {
+                Tag.Compound(entries) => {
+                    var adult = entries
+                    for action in ["ambient", "death", "hurt", "step"] {
+                        replace_sound(mut adult, "{action}_sound", "minecraft:entity.chicken_picky.{action}", "minecraft:entity.chicken.{action}")
+                    }
+                    top.insert(String("adult_sounds"), Tag.Compound(adult))
+                },
+                other => top.insert(String("adult_sounds"), other),
+            }
+        }
+    } else {
+        replace_sound(mut top, String("sound_event"), String("minecraft:music_disc.flurry"), String("minecraft:music_disc.13"))
+    }
+    return Tag.Compound(top)
+}
+
+fn replace_sound(fields: mut LinkedMap<String, Tag>, key: own String, newer: String, older: own String) {
+    var replace = false
+    if let Tag.String(name) = fields.find(key) {
+        replace = name == newer
+    }
+    if replace {
+        fields.insert(key, Tag.String(older))
+    }
+}
+
+@test
+fn unavailable_sounds_keep_the_variant_and_song() {
+    var adult = LinkedMap<String, Tag>()
+    for action in ["ambient", "death", "hurt", "step"] {
+        adult.insert("{action}_sound", Tag.String("minecraft:entity.chicken_picky.{action}"))
+    }
+    var top = LinkedMap<String, Tag>()
+    top.insert(String("adult_sounds"), Tag.Compound(adult))
+    top.insert(String("baby_sounds"), Tag.String(String("custom:baby")))
+    let text = "{some(compatible_sounds(Tag.Compound(top), true))}"
+    for action in ["ambient", "death", "hurt", "step"] {
+        assert(text.contains("minecraft:entity.chicken.{action}"), text)
+    }
+    assert(text.contains("custom:baby") and not text.contains("chicken_picky"), text)
+    var song = LinkedMap<String, Tag>()
+    song.insert(String("sound_event"), Tag.String(String("minecraft:music_disc.flurry")))
+    let mapped = "{some(compatible_sounds(Tag.Compound(song), false))}"
+    assert(mapped.contains("minecraft:music_disc.13") and not mapped.contains("flurry"), mapped)
+    var custom = LinkedMap<String, Tag>()
+    custom.insert(String("sound_event"), Tag.String(String("custom:flurry")))
+    let unchanged = "{some(compatible_sounds(Tag.Compound(custom), false))}"
+    assert(unchanged.contains("custom:flurry"), unchanged)
 }
 
 fn strip_attribute(tag: mut Tag?) {

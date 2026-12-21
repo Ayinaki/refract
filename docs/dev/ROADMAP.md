@@ -81,7 +81,8 @@ The extended Windows x64 development host with #1329, #1333 and the full
 default compression threshold, then passed all 268 with compression disabled. Each protocol used a fresh
 local session identity and had to reject an invalid session before play.
 A valid session had to return the verified UUID, load terrain and exchange chat.
-Real accounts and the full gameplay suite in online mode remain unverified.
+[Real-client checks](TESTING.md#real-client-checks) cover four releases on the development host.
+The full gameplay suite in online mode remains unverified.
 
 In a concurrent four-server offline run, 51 sessions passed. Protocol 485
 disconnected during idle on a 54.31 ms wall-clock call (50 ms limit). Three
@@ -98,7 +99,7 @@ triggered a host fault.
 
 An earlier Windows x64 run on Calcite `e62cab00` with a 25 ms grant passed all 18 stages and a clean leave
 for each release protocol below. The idle stage was shortened to 400 ms for this run.
-These bot sessions cover the listed actions. Vanilla rendering and real accounts remain untested.
+These bot sessions cover the listed actions. They did not exercise vanilla rendering or real accounts.
 
 | Protocol | Client | Protocol | Client | Protocol | Client |
 |---|---|---|---|---|---|

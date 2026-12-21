@@ -45,6 +45,8 @@ test('joining alone never certifies gameplay', () => {
   const rest = 'move chat blocks inventory entities container weather sign tablist damage death dimension explore stay leave'
   report.stages.push(...rest.split(' ').map(name => name + ':pass'))
   assert.deepEqual(directResult(report), { join: true, play: true })
+  const unresolved = { ...report, translations: { issues: [{ reason: 'unknown sound event' }] } }
+  assert.deepEqual(directResult(unresolved), { join: false, play: false })
   assert.equal(directResult({ ...report, leftCleanly: false }).play, false)
   assert.equal(directResult({ ...report, ok: false }).play, false)
   assert.throws(() => directResults([report], 'explicit-grant'), /default one-file/)

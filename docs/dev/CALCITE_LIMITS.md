@@ -32,7 +32,8 @@ used here. Until that change ships, use the exact build in the [install guide](.
   service. They verify the returned profile and require an invalid session to stay out.
   The local test server has `enforce-secure-profile=false`. The tests cover 52 wire
   protocols. They do not establish compatibility with every official client build,
-  live account, profile policy, item, block or entity.
+  live account, profile policy, item, block or entity. Separate [real-client checks](TESTING.md#real-client-checks)
+  used one account with secure profiles enabled on four releases.
 - [Calcite #1340](https://github.com/ellipog/calcite/pull/1340) adds an opt-in notification
   for translators that own login. Refract still uses host authentication. The callback
   alone cannot make a legacy client answer a modern challenge.

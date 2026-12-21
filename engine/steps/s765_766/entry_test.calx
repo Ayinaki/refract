@@ -263,6 +263,21 @@ fn registry_fields_replace_atomically_and_keep_sparse_ids() {
 }
 
 @test
+fn trim_patterns_require_a_template_the_client_has() {
+    let config = State.Configuration
+    var t = translator(config)
+    let key = "minecraft:trim_pattern"
+    let bolt = compound([("template_item", text("minecraft:bolt_armor_trim_smithing_template"))])
+    let flow = compound([("template_item", text("minecraft:flow_armor_trim_smithing_template"))])
+    let kept = compound([("template_item", text("minecraft:coast_armor_trim_smithing_template"))])
+    _ = down(mut t, config, "registry_data", registry(key, [("minecraft:bolt", bolt), ("minecraft:flow", flow), ("minecraft:coast", kept.copy())]))
+    var expected = Writer.new()
+    nbt(mut expected, compound([codec_registry(key, [codec_entry("minecraft:coast", 0, kept)])]))
+    let sent = down(mut t, config, "tags", Writer.on([0u8]))
+    assert(sent[0] == to_client(config, "registry_data", expected))
+}
+
+@test
 fn the_codec_goes_before_the_end_without_tags() {
     var t = translator(State.Configuration)
     with_overworld(mut t)

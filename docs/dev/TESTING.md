@@ -418,6 +418,68 @@ window contents. An unconfirmed local inventory prediction fails the test. Movem
 can still occur automatically, so the s768_769 unit test also checks the exact packet
 order after login and respawn. Only full runs can update the chart.
 
+## Translation audit
+
+Run from `tests/harness` with the same host and bundle as the direct tests.
+
+```sh
+npm run e2e -- --task scan --translations --out scan.json
+npm run e2e -- --task focus --translations --clients 1.21.10,1.21.1,1.20.4
+```
+
+The scan starts a fresh local Calcite server per protocol and checks login, spawn,
+chunks, digging and placement, inventory, entities, a chest and logout. It cannot
+update the chart. Full 18-stage runs include the same audit. A failed audit blocks
+a green join even if the bot reached Play. Encrypted local-session clients through
+26.3 also run the audit. Calcite's 26.4 and 26.4.1 session bots have separate
+online checks. The direct tests audit both of those releases too.
+
+Inspect `clients[].translations` in the summary or `translations` in each
+`report.json`. Counts show what arrived. Issues identify the registry, entry,
+field and unresolved value when available. The runner continues through the
+matrix and exits nonzero on failure. For example, on the old bundle the 1.21.10
+bot loaded chunks while the game rejected seven wolf variants. The audit flags
+`minecraft:wolf_sound_variant` with missing fields including `whine_sound`.
+Fix the first step where the target format changes and test both sides.
+
+- From 1.16, inspect registry data at Play login. From 1.20.2, collect
+  configuration through `finish_configuration` instead. Check registry membership,
+  duplicates, missing data, required fields for selected codecs, sound names,
+  trim items and armor keys. Tests must decline known packs to see the data.
+  Inline sound resources can be valid without a matching registry entry.
+- Check configuration tag targets against synchronized and built-in registry IDs.
+  In Play, check distinct block update states, slot and window items, and spawn
+  types. Before 1.14, object and mob spawns use separate ID lists.
+  Zero means no such ID was inspected. Valid IDs can still represent the wrong
+  object. The gameplay stages check specific outcomes.
+- Sound names come from minecraft-data or the supplement. For missing or stale
+  lists, regenerate differences with `node bin/sound-deltas.js <root> ...`.
+  Each root contains `<release>/generated/reports/registries.json` from vanilla
+  data generation. Run `npm test` after regeneration.
+
+This covers the default server data and exercised packets. Custom packs, all
+possible item components, every chunk palette and every game interaction remain
+outside its coverage.
+
+## Real-client checks
+
+On 2026-12-21 a signed-in Modrinth account reached multiplayer on Vanilla 26.3
+and Fabric 26.2, 1.21.10 and 1.21.1 against a local development Calcite 26.4.1
+server with Refract in `plugins/+raw_packets`. Online mode and secure profiles
+were enabled. These were join checks. The 18 gameplay stages use bots.
+
+To reproduce, launch one profile at a time against the loopback server, check
+the game reaches multiplayer, inspect the client log for registry and decoder
+errors and confirm continued presence with `list` before quitting. A server
+login message alone can precede a client rejection. Keep account details and
+client logs out of the repository.
+
+The original bundle failed the audit on all five control protocols (777, 773,
+767, 765 and 760) despite passing their eight bot stages. The corrected bundle
+passed the scan on all 52 protocols. A concurrent encrypted run lost protocol
+774 during configuration and recorded a host fault. The isolated runs passed all
+318 checks each with compression enabled and disabled. Retain failed attempts when investigating intermittent timeouts.
+
 ## What can't be tested automatically
 
 - **Real accounts.** `upstream/check-online.mjs` uses a local session service. Its

@@ -10,6 +10,7 @@ for (const path of files) {
   if (path === '--check') continue
   const report = JSON.parse(fs.readFileSync(path, 'utf8'))
   if (!report.plugin || !report.clients?.length) throw new Error('Expected a direct Refract report')
+  if (report.mode === 'translations') throw new Error('A translation scan cannot record gameplay results')
   Object.assign(updates, directResults(report.clients, report.installation))
 }
 refresh(updates, files.includes('--check'))

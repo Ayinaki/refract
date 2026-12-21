@@ -21,6 +21,7 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { collectTranslations } from '../tests/harness/lib/registry-audit.js'
 import { translationFaults } from '../tests/harness/lib/e2e.js'
 import { PROTOCOLS, toProtocol } from '../tests/harness/lib/versions.js'
 import { refresh } from '../tests/harness/lib/compatibility.js'
@@ -227,7 +228,8 @@ if (!flag('--heap-only') && !flag('--expect-mismatch')) {
           const from = proc.lines.length
           const tag = `${protocol} ${refuse ? 'invalid' : 'valid'} session`
           try {
-            const r = await connect(protocol, ports.backend, { ...attempt, compression })
+            const translations = refuse ? null : collectTranslations(protocol)
+            const r = await connect(protocol, ports.backend, { ...attempt, compression, observe: translations?.observe })
             const marker = refuse ? `Username '${name}' tried to join with an invalid session` : `${name} lost connection: Disconnected`
             await waitForLine(proc, new RegExp(marker), 5000, marker)
             const log = proc.lines.slice(from).join('\n')
@@ -237,6 +239,8 @@ if (!flag('--heap-only') && !flag('--expect-mismatch')) {
                 r.refused && !r.identity && !r.played && !r.chunks && log.includes(marker) &&
                 !log.includes('UUID of player ') && !log.includes('] logged in') && !log.includes(`<${name}>`))
             } else {
+              const { issues } = translations.result()
+              check(`${tag} resolves translated registries and Play IDs`, !issues.length, JSON.stringify(issues[0]))
               check(`${tag} uses the verified UUID on both sides`,
                 r.identity && log.includes(`UUID of player ${name} is ${attempt.uuid}`) &&
                 log.includes(`${name}[`) && log.includes('] logged in'))
@@ -250,8 +254,8 @@ if (!flag('--heap-only') && !flag('--expect-mismatch')) {
         }
         if (results.slice(start).every(Boolean)) authenticated[protocol] = { online: true }
       }
-      check('no translation errors or plugin budget faults',
-        translationFaults(proc.lines.join('\n')).length === 0)
+      const faults = translationFaults(proc.lines.join('\n'))
+      check('no translation errors or plugin budget faults', !faults.length, faults[0])
     })
   } finally {
     await local?.close()

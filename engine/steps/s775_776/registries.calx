@@ -36,8 +36,8 @@ fn is_new_sound(name: String) -> bool {
 /// - in `worldgen/biome` and `jukebox_song`, a sound event named by an ID 26.1 lacks is written
 ///   inline (`{sound_id: ...}`, `SoundEvent.DIRECT_CODEC`): 26.1 reads these fields with
 ///   `SoundEvent.CODEC`, which fails on an unknown ID and takes an inline event (26.1 jar). 26.2
-///   sends `sulfur_caves`'s background music and the `bounce` disc this way; a 26.1 client
-///   plays nothing for them;
+///   sends the `bounce` disc this way. Use ordinary game music for sulfur caves, since
+///   1.19.2 and older must turn inline events back into named sounds;
 /// - each `dimension_type`'s `min_y` is kept, to place the beds in chunk data.
 pub struct RegistryData {}
 
@@ -102,6 +102,9 @@ fn inline_new_sounds(tag: mut Tag?) {
 fn inlined(tag: own Tag) -> Tag {
     match tag {
         Tag.String(s) => {
+            if s == "minecraft:music.overworld.sulfur_caves" {
+                return Tag.String(String("minecraft:music.game"))
+            }
             if is_new_sound(s.copy()) {
                 var m = LinkedMap<String, Tag>()
                 m.insert(String("sound_id"), Tag.String(s))
@@ -178,11 +181,13 @@ impl Handler<Store> for UpdateTags {
 fn a_new_sound_name_becomes_an_inline_event() {
     var m = LinkedMap<String, Tag>()
     m.insert(String("sound_event"), Tag.String(String("minecraft:music_disc.bounce")))
+    m.insert(String("sound"), Tag.String(String("minecraft:music.overworld.sulfur_caves")))
     m.insert(String("other"), Tag.String(String("minecraft:music_disc.cat")))
     var tag: Tag? = some(Tag.Compound(m))
     inline_new_sounds(mut tag)
     let text = "{tag}"
     assert(text.contains("sound_id"), text)
+    assert(text.contains("minecraft:music.game") and not text.contains("sulfur_caves"), text)
     var w = Writer.new()
     write(mut w, Form.Nameless, tag)
     var r = Reader.new(w.into_bytes())

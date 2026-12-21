@@ -68,7 +68,16 @@ pub fn old_trim_material(tag: own Tag) -> Tag {
                 }
             }
             if let overrides = top.remove("override_armor_assets") {
-                top.insert(String("override_armor_materials"), overrides)
+                // This field is keyed by the built-in armor material registry.
+                // Earlier clients have copper trims but no copper armor.
+                match overrides {
+                    Tag.Compound(entries) => {
+                        var materials = entries
+                        _ = materials.remove("minecraft:copper")
+                        top.insert(String("override_armor_materials"), Tag.Compound(materials))
+                    },
+                    other => top.insert(String("override_armor_materials"), other),
+                }
             }
             if let ingredient = top.remove("ingredient") {
                 match ingredient {
@@ -184,11 +193,13 @@ impl Handler<Store> for UpdateTags {
 fn a_trim_material_gets_its_model_index_and_old_names() {
     var overrides = LinkedMap<String, Tag>()
     overrides.insert(String("minecraft:iron"), Tag.String(String("iron_darker")))
+    overrides.insert(String("minecraft:copper"), Tag.String(String("copper_darker")))
     var m = LinkedMap<String, Tag>()
     m.insert(String("asset_name"), Tag.String(String("iron")))
     m.insert(String("ingredient"), Tag.String(String("minecraft:iron_ingot")))
     m.insert(String("override_armor_assets"), Tag.Compound(overrides))
     let text = "{some(old_trim_material(Tag.Compound(m)))}"
+    assert(text.contains("iron_darker") and not text.contains("copper_darker"), text)
     assert(text.contains("override_armor_materials") and not text.contains("override_armor_assets"), text)
     assert(text.contains("item_model_index") and text.contains("0.2"), text)
     var resin = LinkedMap<String, Tag>()

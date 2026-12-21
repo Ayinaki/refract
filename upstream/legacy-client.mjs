@@ -24,7 +24,7 @@ class LegacyClient extends ModernClient {
       server: { host: '127.0.0.1', port }, username: attempt.name,
       client: {}, parseErrors: [], handlerErrors: []
     }
-    super(version, report, null, () => {})
+    super(version, report, null, attempt.observe ?? (() => {}))
     this.attempt = attempt
     this.expectedThreshold = attempt.compression ?? 256
     this.world = new World(version)

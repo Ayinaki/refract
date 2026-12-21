@@ -15,6 +15,7 @@ const USAGE = `usage: node bin/refract-e2e.js (--task <name> | --slot <n>) [opti
 
 Connects each bot directly to Calcite with Refract installed.
 
+  --translations       check join, blocks, inventory, entities and containers without recording gameplay
   --dig-first          try digging before movement (short run, protocols through 768)
   --no-compression     disable network compression on the test server
   --record             update the compatibility chart with these results
@@ -31,6 +32,7 @@ run(async () => {
     task: { type: 'string' },
     slot: { type: 'string' },
     record: { type: 'boolean' },
+    translations: { type: 'boolean' },
     'dig-first': { type: 'boolean' },
     'no-compression': { type: 'boolean' },
     clients: { type: 'string', default: DEFAULT_CLIENTS },
@@ -48,6 +50,8 @@ run(async () => {
   if (!fs.existsSync(plugin)) throw new Error('Run bash plugin/build.sh first or supply --plugin')
   const installation = process.env.REFRACT_EXPLICIT_GRANT === '1' ? 'explicit-grant' : 'drop-in'
   const summary = { ok: true, plugin, installation, logDir, clients: [] }
+  if (values.translations) summary.mode = 'translations'
+  if (values.translations && (values.record || values['dig-first'])) throw new Error('--translations cannot be combined with --record or --dig-first')
   if (values['dig-first']) {
     if (values.record) throw new Error('A short interaction test cannot record gameplay results')
     if (values.clients.split(',').some(s => toProtocol(s.trim()) > 768)) {
@@ -67,7 +71,9 @@ run(async () => {
       task,
       calcite: values.calcite,
       logDir: path.join(logDir, attempt === 1 ? String(protocol) : `${protocol}-${attempt}`),
-      stages: values['dig-first'] ? ['login', 'spawn', 'chunks', 'blocks', 'inventory', 'container', 'leave'] : undefined,
+      stages: values.translations
+        ? ['login', 'spawn', 'chunks', 'blocks', 'inventory', 'entities', 'container', 'leave']
+        : values['dig-first'] ? ['login', 'spawn', 'chunks', 'blocks', 'inventory', 'container', 'leave'] : undefined,
       compressionThreshold: values['no-compression'] ? -1 : undefined,
       stageTimeoutMs: Number(values.timeout),
       stayMs: Number(values.stay),
@@ -79,6 +85,7 @@ run(async () => {
       protocol,
       announced: report.bot?.client.announced ?? null,
       ok: report.ok,
+      translations: report.translations,
       error: report.error ?? (failed ? `${failed.name}: ${failed.error}` : null),
       stages: report.bot?.stages.map(s => `${s.name}:${s.ok ? 'pass' : 'FAIL'}`) ?? [],
       leftCleanly: report.backend.leftCleanly ?? false,

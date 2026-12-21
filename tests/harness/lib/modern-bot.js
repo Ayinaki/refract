@@ -19,7 +19,7 @@ function check (ok, message) {
 
 export async function runModernBot ({
   host = '127.0.0.1', port, version, username = 'RefractBot', timeoutMs = 20000,
-  stayMs = 20000, log = () => {}, trace = null, console: command
+  stayMs = 20000, log = () => {}, trace = null, console: command, observe: onPacket, stages: selected = STAGES
 }) {
   const data = loadVersion(version, { prefer: 'supplement' })
   check(data.protocol >= 776 && data.protocol <= 779, 'unsupported modern session')
@@ -42,6 +42,7 @@ export async function runModernBot ({
   let raining = false
   let deadline
   function observe (name, p) {
+    onPacket?.(name, p)
     world.observe(name, p)
     switch (name) {
       case 'login':
@@ -332,7 +333,7 @@ export async function runModernBot ({
 
   try {
     let failed = false
-    for (const name of STAGES) {
+    for (const name of selected) {
       const stage = { name, ok: false, ms: 0, detail: null, error: null }
       report.stages.push(stage)
       if (failed) {

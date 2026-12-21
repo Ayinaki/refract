@@ -29,7 +29,9 @@ On Calcite 26.4.1, one representative client for each of the 52 Java protocols f
 1.8 through 26.4.1 has passed both the 18 offline gameplay stages and the local
 online login tests. The development server includes the full 1.8–26.3 exchange
 developed for [Calcite #1350](https://github.com/ellipog/calcite/pull/1350).
-Real Microsoft accounts remain untested.
+A signed-in account also joined on Vanilla 26.3 and Fabric 26.2, 1.21.10 and 1.21.1.
+See [real-client checks](docs/dev/TESTING.md#real-client-checks) and the
+[translation audit](docs/dev/TESTING.md#translation-audit).
 
 The server must run the supported Calcite build. Old clients have limits on world
 height, blocks, entities and controls. See [known limits](docs/dev/CALCITE_LIMITS.md).

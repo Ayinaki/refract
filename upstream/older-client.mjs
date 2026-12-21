@@ -72,6 +72,7 @@ export async function olderSessionClient (protocol, port, attempt, timeoutMs = 2
       return
     }
     expect(identity && name !== 'kick_disconnect' && name !== 'disconnect', 'unexpected disconnect in ' + state)
+    attempt.observe?.(name, data)
     if (name === 'login') {
       expect(state === 'play' && !play && client.uuid === attempt.uuid, 'expected one verified Play login')
       play = true

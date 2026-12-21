@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { startCalcite } from './backend.js'
 import { portsFor } from './ports.js'
+import { collectTranslations } from './registry-audit.js'
 import { runBot } from './bot.js'
 import { runModernBot } from './modern-bot.js'
 import { cacheRoot } from './paths.js'
@@ -56,12 +57,21 @@ export async function runE2E (opts) {
       throw new Error('Refract failed to load')
     }
     const run = protocol >= 776 && protocol <= 779 ? runModernBot : runBot
+    const translations = collectTranslations(protocol)
     report.bot = await run({
+      observe: translations.observe,
       port, version: protocol, stages: opts.stages, timeoutMs: opts.stageTimeoutMs ?? 20000,
       stayMs: opts.stayMs ?? 20000, log: m => log(`[bot] ${m}`),
       trace: path.join(logDir, 'bot-trace.txt'), console: backend.command,
       consoleLift: consoleLiftFor('calcite', protocol)
     })
+    try {
+      report.translations = translations.result(report.bot.stages.filter(s => s.ok).map(s => s.name))
+    } catch (err) {
+      report.translations = { protocol, issues: [{ reason: err.message }] }
+    }
+    const [issue] = report.translations.issues
+    if (issue) report.error = 'Translation audit: ' + JSON.stringify(issue)
   } catch (e) {
     report.error = e.message
   } finally {

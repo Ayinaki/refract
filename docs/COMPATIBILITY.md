@@ -2,7 +2,7 @@
 
 Each row represents one Java protocol. Releases sharing a protocol are listed together. The tests use one representative client per protocol. Protocol 779 is native.
 
-Join requires reaching the world and receiving chunks. Play requires all 18 stages and a clean disconnect. Both use offline mode. Online login uses a local test session service. Live Microsoft accounts have not been tested.
+Join requires reaching the world and receiving chunks. Play requires all 18 stages and a clean disconnect. Both use offline mode. Online login uses a local test session service. See the separate [real-client checks](dev/TESTING.md#real-client-checks) for selected releases.
 
 A dash means the route is unavailable. An open circle means the test is still pending. Results use a development server with [connection heaps](https://github.com/ellipog/calcite/pull/1329), [plugin placement](https://github.com/ellipog/calcite/pull/1333) and the full 1.8–26.3 host login exchange developed for [Calcite #1350](https://github.com/ellipog/calcite/pull/1350). See [test coverage and known limits](dev/CALCITE_LIMITS.md).
 

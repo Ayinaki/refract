@@ -51,11 +51,14 @@ impl Handler<Store> for RegistryData {
         if is_new(registry.copy()) {
             return
         }
-        if registry != "minecraft:dimension_type" {
+        let wolf = registry == "minecraft:wolf_sound_variant"
+        if not wolf and registry != "minecraft:dimension_type" {
             ctx.pass()
             return
         }
-        ctx.store.dimension_clocks.clear()
+        if not wolf {
+            ctx.store.dimension_clocks.clear()
+        }
         var out = Writer.new()
         out.string(registry, MAX_STRING)
         out.varint(i32.wrap(n))
@@ -64,16 +67,45 @@ impl Handler<Store> for RegistryData {
             let has = try ctx.r.present()
             out.present(has)
             if not has {
-                ctx.store.dimension_clocks.push(String(""))
+                if not wolf {
+                    ctx.store.dimension_clocks.push(String(""))
+                }
                 continue
             }
             var tag = try read(mut ctx.r, Form.Nameless)
-            ctx.store.dimension_clocks.push(default_clock(tag))
-            strip_attributes(mut tag)
+            if wolf {
+                if let data = tag.take() {
+                    tag = some(old_wolf_sounds(data))
+                }
+            } else {
+                ctx.store.dimension_clocks.push(default_clock(tag))
+                strip_attributes(mut tag)
+            }
             write(mut out, Form.Nameless, tag)
         }
         ctx.to_client("registry_data", out)
     }
+}
+
+// Before 26.1 the client reads the sound fields directly on the variant.
+fn old_wolf_sounds(tag: own Tag) -> Tag {
+    let Tag.Compound(fields) = tag else return tag
+    var top = fields
+    if let adult = top.remove("adult_sounds") {
+        return adult
+    }
+    return Tag.Compound(top)
+}
+
+@test
+fn wolf_sounds_are_flat_before_26_1() {
+    var adult = LinkedMap<String, Tag>()
+    adult.insert(String("whine_sound"), Tag.String(String("minecraft:entity.wolf.whine")))
+    var variant = LinkedMap<String, Tag>()
+    variant.insert(String("adult_sounds"), Tag.Compound(adult))
+    variant.insert(String("baby_sounds"), Tag.Compound(LinkedMap<String, Tag>()))
+    let text = "{some(old_wolf_sounds(Tag.Compound(variant)))}"
+    assert(text.contains("whine_sound") and not text.contains("adult_sounds") and not text.contains("baby_sounds"), text)
 }
 
 fn default_clock(tag: Tag?) -> String {

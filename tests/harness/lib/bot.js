@@ -175,7 +175,7 @@ const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms))
  * CONSOLE_STAGES are left out), `consoleLift` (how far the bot's Y lies above the server's, taken
  * off the Y of every console command; default 0). Never throws: returns the report.
  */
-export async function runBot ({ host = '127.0.0.1', port, version, username = 'RefractBot', timeoutMs = 20000, stages = STAGES, stayMs = 20000, log = () => {}, trace = null, console: serverConsole = null, consoleLift = 0 }) {
+export async function runBot ({ host = '127.0.0.1', port, version, username = 'RefractBot', timeoutMs = 20000, stages = STAGES, stayMs = 20000, log = () => {}, trace = null, console: serverConsole = null, consoleLift = 0, observe }) {
   if (!serverConsole) stages = stages.filter(s => !CONSOLE_STAGES.includes(s))
   const protocol = toProtocol(version)
   const gameVersion = gameVersionOf(protocol)
@@ -201,6 +201,7 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
   // For a documented compatible substitute, announce the actual target instead.
   if (lib.derived) options.protocolVersion = lib.announce
   const client = bot._client
+  if (observe) client.prependListener('packet', (data, meta) => observe(meta.name, data))
   const watch = state => watchParser(client.deserializer, { versionData, state }, report.parseErrors)
   watch(client.state)
   client.on('state', watch)

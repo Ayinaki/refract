@@ -125,14 +125,26 @@ fn decode_registry(name: String, r: mut Reader) -> Synced ! Error {
     let included = CODEC_765.position(|k| k == name)
     var names = List<String>()
     var list = List<Tag>()
+    var skipped = 0usize
     for i in 0usize..n {
         names.push(try r.string(MAX_STRING))
         if not (try r.present()) { continue }
         let element = try read(mut r, Form.Nameless) else continue
         let index = included else continue
+        // Old clients resolve template_item against their built-in items.
+        // Keep server indices in names for stack translation. The old client
+        // looks patterns up by name, so compact just its codec IDs.
+        if name == "minecraft:trim_pattern" {
+            if let Tag.String(item) = element.get(String("template_item")) {
+                if item == "minecraft:bolt_armor_trim_smithing_template" or item == "minecraft:flow_armor_trim_smithing_template" {
+                    skipped += 1usize
+                    continue
+                }
+            }
+        }
         var one = LinkedMap<String, Tag>()
         one.insert(String("name"), Tag.String(names[i].copy()))
-        one.insert(String("id"), Tag.Int(i32.wrap(i)))
+        one.insert(String("id"), Tag.Int(i32.wrap(i - skipped)))
         one.insert(String("element"), element_765(CODEC_765[index], element))
         list.push(Tag.Compound(one))
     }
