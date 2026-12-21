@@ -14,7 +14,10 @@
 ///
 /// The whole stream goes through one translator, in order, so handlers that keep state work.
 /// The translator starts with both sides in `state`. For `handshake` that is where a real
-/// connection starts, and the handshake packet in the stream moves it on.
+/// connection starts, and the handshake packet in the stream moves it on. Protocols before 764
+/// have no `configuration`: for that state they start in `play`, as they are in the plugin once
+/// the login is over, so one stream can hold the server's configuration and its first packets
+/// of play for any client.
 ///
 /// Standard error gets one JSON object per line for each problem (README.md has the fields).
 ///
@@ -191,6 +194,23 @@ fn usage_error(message: String) -> never {
     exit(2)
 }
 
+// The first protocol with a Configuration state.
+const CONFIGURATION_FROM: i32 = 764
+
+// Puts every protocol of the chain in `state`, those without a Configuration in Play instead.
+fn start(t: mut Translator, state: State) {
+    t.set_state(state)
+    if state != State.Configuration {
+        return
+    }
+    for (node, protocol) in t.chain().enumerate() {
+        if protocol < CONFIGURATION_FROM {
+            t.set_node_state(node, Bound.Serverbound, State.Play)
+            t.set_node_state(node, Bound.Clientbound, State.Play)
+        }
+    }
+}
+
 fn main() {
     let args = Args.parse()
     let state = parse_state(args.state) else usage_error("--state must be handshake, status, login, configuration or play, not `{args.state}`")
@@ -204,7 +224,7 @@ fn main() {
         },
     }
     if state != State.Handshake {
-        translator.set_state(state)
+        start(mut translator, state)
     }
 
     var input = List<u8>()
@@ -259,7 +279,7 @@ fn test_translator(client: i32, server: i32, state: State) -> Translator {
         ok(made) => made,
         err(e) => panic(e.message),
     }
-    t.set_state(state)
+    start(mut t, state)
     return t
 }
 
@@ -295,6 +315,14 @@ fn the_handshake_goes_out_with_the_servers_protocol() {
     // 107 is 0x6B.
     assert(same == from_hex("0f006b096c6f63616c686f737463dd01 0100"))
     assert(t.client_state(Bound.Serverbound) == State.Status)
+}
+
+@test
+fn a_client_without_configuration_starts_in_play() {
+    let old = test_translator(763, 764, State.Configuration)
+    assert(old.client_state(Bound.Clientbound) == State.Play and old.server_state(Bound.Clientbound) == State.Configuration)
+    let new = test_translator(764, 765, State.Configuration)
+    assert(new.client_state(Bound.Clientbound) == State.Configuration)
 }
 
 @test

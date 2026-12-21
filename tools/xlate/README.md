@@ -12,7 +12,7 @@ xlate --server <protocol> --client <protocol> --state <state> --bound <bound>
 |---|---|
 | `--server` | The protocol the server speaks, such as `774`. |
 | `--client` | The protocol the client speaks, such as `47`. |
-| `--state` | The state both sides start in: `handshake`, `status`, `login`, `configuration` or `play`. |
+| `--state` | The state both sides start in: `handshake`, `status`, `login`, `configuration` or `play`. In `configuration`, protocols before 764 start in `play`, as in the plugin. |
 | `--bound` | Which way the packets on standard input go: `clientbound` or `serverbound`. |
 | `--reverse-out` | A file for the packets the engine sends the other way. Left out, they are discarded. |
 | `--strict` | Refuse to start if any step of the chain leaves a packet unhandled. Without it such packets are dropped and reported. |
