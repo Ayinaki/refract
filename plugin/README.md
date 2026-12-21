@@ -1,11 +1,10 @@
 # Refract for Calcite
 
-The development build targets **Calcite 26.4.1, protocol 779** with the native connection
-heap from [ellipog/calcite#1329](https://github.com/ellipog/calcite/pull/1329).
-The SDK is pinned to
-[`e62cab00`](https://github.com/TrygveDev/calcite/commit/e62cab00a8bf5fb676e45d4d65093b395d7d063d).
-The one-file install uses [Calcite #1368](https://github.com/ellipog/calcite/pull/1368).
-Stock builds without the connection heap cannot run this plugin.
+Refract 0.1.0 targets **Calcite 26.4.1, protocol 779**. The native SDK and test server
+come from [Calcite main at 65934228](https://github.com/ellipog/calcite/commit/65934228c9394d88e962f681c6020c9caa084b75).
+Use a server with API 1.7, connection heaps, default packet grants and legacy login.
+The [release bundle](https://github.com/TrygveDev/refract/releases/download/v0.1.0/refract.calcite)
+contains Linux x64 and Windows x64 libraries. Calcite selects the matching library.
 
 ## Install the bundle for your OS and CPU
 
@@ -38,9 +37,8 @@ Start Calcite and check for
 Use the normal server address. No forwarding or extra listener is needed.
 
 Keep the server's existing authentication policy. For online login from 1.8 through 26.3,
-the host also needs the full legacy exchange developed for
-[Calcite #1350](https://github.com/ellipog/calcite/pull/1350). The first revision
-of that change supports only 26.2 and 26.3.
+the host needs the legacy exchange merged in
+[Calcite #1350](https://github.com/ellipog/calcite/pull/1350).
 On hosts without that exchange, Refract refuses those online joins before
 session lookup. Offline joins continue to work. See [compatibility](../docs/dev/CALCITE_LIMITS.md).
 
@@ -55,6 +53,12 @@ CALCITE=/absolute/path/to/calcite bash plugin/build.sh
 
 The script fetches the pinned SDK, builds a safe-only plugin with interrupt polling,
 and packs `build/plugin/refract.calcite` for the local OS and CPU. No compiler is needed to install it.
+
+To package both x64 platforms, build the Linux plugin with the pinned compiler and
+SDK from the same source revision. Rename the compiled library to `linux-x64.so`
+and pass its path to `bash plugin/build.sh /path/to/linux-x64.so` on Windows.
+The script includes both libraries, the directory listing, license and notices.
+Test the resulting archive on each platform before publishing.
 
 ## Verify
 

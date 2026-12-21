@@ -1,6 +1,7 @@
 # Compatibility boundaries
 
-Refract is an in-process plugin for Calcite 26.4.1 (779). The original login wait bug
+Refract is an in-process plugin for Calcite 26.4.1 (779). The release SDK and test host
+are pinned to [65934228](https://github.com/ellipog/calcite/commit/65934228c9394d88e962f681c6020c9caa084b75). The original login wait bug
 was fixed in [Calcite #1296](https://github.com/ellipog/calcite/pull/1296).
 [Calcite #1329](https://github.com/ellipog/calcite/pull/1329) adds the per-connection heap
 used here and has merged. See the [install guide](../../plugin/README.md) for builds and login support.
@@ -17,7 +18,7 @@ used here and has merged. See the [install guide](../../plugin/README.md) for bu
 - Calcite owns authentication and access checks. Refract translates legacy hello and success
   packets, starts compression at the older protocol's boundary and acknowledges login on
   behalf of clients predating configuration. With [Calcite #1350](https://github.com/ellipog/calcite/pull/1350),
-  the extended development host negotiates the older exchange for 1.8 through 26.3. Refract passes the challenge
+  Calcite negotiates the older exchange for 1.8 through 26.3. Refract passes the challenge
   and response through. The host checks the session and supplies the accepted profile.
   On heap-only hosts, these clients receive a refusal in online mode.
 - The native client is left alone. The plugin claims implemented older release protocols,

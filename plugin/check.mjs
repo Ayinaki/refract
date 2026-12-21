@@ -14,6 +14,7 @@
 // Every server and bot it starts is stopped before it exits. Exits 0 only if every check passed.
 
 import fs from 'node:fs'
+import { setTimeout as delay } from 'node:timers/promises'
 import net from 'node:net'
 import { inflateSync } from 'node:zlib'
 import { loadVersion } from '../tests/harness/lib/versions.js'
@@ -62,6 +63,7 @@ function talk (packets, want) {
     const done = () => {
       if (finished) return
       finished = true
+      clearTimeout(timer)
       socket.destroy()
       resolve(got)
     }
@@ -78,7 +80,7 @@ function talk (packets, want) {
     })
     socket.on('close', done)
     socket.on('error', done)
-    setTimeout(done, 8000)
+    const timer = setTimeout(done, 8000)
   })
 }
 
@@ -228,6 +230,14 @@ async function withServer (plugin, run, { denyPackets = false, strict = false } 
     onLine: (l) => lines.push(l)
   })
   try {
+    // On Linux and macOS the supervisor accepts TCP before its first status is
+    // available. Wait only for an empty native reply, never retry a wrong version.
+    if (process.platform !== 'win32') {
+      const deadline = Date.now() + 8000
+      let native
+      while ((native = await status(779)) === null && Date.now() < deadline) await delay(100)
+      if (native !== '26.4.1/779') throw new Error(`Calcite startup status was ${native}`)
+    }
     await run(server, lines, dir)
   } finally {
     await server.stop()

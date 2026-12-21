@@ -1,18 +1,15 @@
 /// Calcite owns the socket, transport, authentication and admission checks.
 /// Refract claims only known non-native protocols, with one engine per connection.
-import calcite.{AbiError, CALL_KIND_FRAME, CALL_KIND_PACKET, Connection, DIRECTION_CLIENTBOUND, DIRECTION_SERVERBOUND, FRAME_DIRECTION_CLOSED, GlobalCtx, LOG_LEVEL_INFO, LOG_LEVEL_WARN, NetCtx, PRIORITY_EARLY, PROTOCOL_STATE_HANDSHAKE, PROTOCOL_STATE_LOGIN, PROTOCOL_STATE_STATUS, STATUS_BAD_ARGUMENT, STATUS_OK, TRANSLATE_FLAG_CONNECTION_HEAP}
+import calcite.{AbiError, CALL_KIND_FRAME, CALL_KIND_PACKET, Connection, DIRECTION_CLIENTBOUND, DIRECTION_SERVERBOUND, FRAME_DIRECTION_CLOSED, GlobalCtx, LOG_LEVEL_INFO, LOG_LEVEL_WARN, NetCtx, PRIORITY_EARLY, PROTOCOL_STATE_HANDSHAKE, PROTOCOL_STATE_LOGIN, PROTOCOL_STATE_STATUS, STATUS_BAD_ARGUMENT, STATUS_OK, TRANSLATE_FLAG_CONNECTION_HEAP, TRANSLATE_FLAG_LEGACY_LOGIN}
 import calcite.abi.{ConnectionFrames, connection_frame}
 import calcite.kit.{to_bytes}
-import refract.pipeline.{Atlas, Mode, Output, Routed, Translator}
+import refract.pipeline.{Atlas, Mode, Output, Translator}
 import refract.refract.{atlas}
 import refract.state.{Bound, State}
 import refract.version.{CONFIGURATION_FROM}
 import refract.wire.{Reader}
 import std.nbt.{Tag}
 import translate.{Handshake, NEW, hello, legacy_login, read_handshake, status_for, success, translates, write_handshake}
-
-// Calcite #1350. The SDK pinned for connection heaps predates this opt-in flag.
-const TRANSLATE_FLAG_LEGACY_LOGIN: u32 = 8
 
 const CURRENT: Connection = Connection { raw: 0x0900000000000000 }
 
@@ -85,15 +82,14 @@ impl Session {
             self.protocol = (i32(kept[0]) << 8) | i32(kept[1])
             try net.connection_state_write(CURRENT, [])
         }
-        let body = try net.packet_read()
         if state == PROTOCOL_STATE_STATUS {
             if direction == DIRECTION_CLIENTBOUND and packet == 0 {
-                if let changed = status_for(body, self.protocol) { try net.frame_replace(0, changed) }
+                if let changed = status_for(try net.packet_read(), self.protocol) { try net.frame_replace(0, changed) }
             }
             return
         }
         if state == PROTOCOL_STATE_LOGIN {
-            if self.protocol < 778 { try self.login(net, direction, packet, body) }
+            if self.protocol < 778 { try self.login(net, direction, packet) }
             // Calcite has accepted the profile. Spread setup across compression,
             // login success and the first configuration frame. Pings stay cheap.
             if direction == DIRECTION_CLIENTBOUND and (packet == 3 or packet == 2) {
@@ -119,29 +115,27 @@ impl Session {
             self.translator = some(t)
         }
         if let t = mut self.translator {
-            let routed = if direction == DIRECTION_CLIENTBOUND {
-                t.clientbound(i32.wrap(packet), body, mut self.output)
-            } else {
-                t.serverbound(i32.wrap(packet), body, mut self.output)
+            let way = if direction == DIRECTION_CLIENTBOUND { Bound.Clientbound } else { Bound.Serverbound }
+            let id = i32.wrap(packet)
+            // Leave unchanged frames in Calcite. Only a remapped ID needs the original bytes.
+            if let far = t.begin_packet(way, id, mut self.output) {
+                if far != id { try net.frame_replace(u32.wrap(far), try net.packet_read()) }
+                return
             }
+            t.translate_body(way, id, try net.packet_read(), mut self.output)
             if not self.reported and not self.output.problems.is_empty() {
                 let problem = self.output.problems.remove(0)
                 self.reported = true
                 try net.log(LOG_LEVEL_WARN, "Translation error in {problem.step} for {problem.name} on {problem.protocol}: {problem.message}")
             }
-            match routed {
-                Routed.Forward(id) => {
-                    if u32.wrap(id) != packet { try net.frame_replace(u32.wrap(id), body) }
-                },
-                Routed.Translated => try emit(net, self.output, direction),
-            }
+            try emit(net, self.output, direction)
         }
     }
 
-    fn login(self, net: NetCtx, direction: u32, packet: u32, body: List<u8>) ! AbiError {
+    fn login(self, net: NetCtx, direction: u32, packet: u32) ! AbiError {
         if direction == DIRECTION_SERVERBOUND {
             if packet == 0 and self.protocol < CONFIGURATION_FROM {
-                let ok(converted) = hello(self.protocol, body) else fail invalid()
+                let ok(converted) = hello(self.protocol, try net.packet_read()) else fail invalid()
                 try net.frame_replace(0, converted)
             }
             return
@@ -151,11 +145,11 @@ impl Session {
             try net.packet_cancel()
             try net.connection_disconnect(CURRENT, to_bytes(Tag.String(String("This server cannot authenticate this client version."))))
         } else if packet == 3 {
-            var r = Reader.new(body.copy())
+            var r = Reader.new(try net.packet_read())
             let ok(threshold) = r.varint() else fail invalid()
             try net.connection_set_compression(CURRENT, threshold)
         } else if packet == 2 {
-            let ok(converted) = success(self.protocol, body) else fail invalid()
+            let ok(converted) = success(self.protocol, try net.packet_read()) else fail invalid()
             try net.frame_replace(2, converted)
             if self.protocol < CONFIGURATION_FROM {
                 try net.frame_emit(CURRENT, DIRECTION_SERVERBOUND, 3, [])

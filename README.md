@@ -8,13 +8,13 @@ separate process, forwarding secret or extra port.
 
 ## Install
 
-On a Calcite 26.4.1 build with [connection heaps](https://github.com/ellipog/calcite/pull/1329)
-and [default capability grants](https://github.com/ellipog/calcite/pull/1368), drop
-**refract.calcite** into `plugins/` and restart. Keep your server address and authentication
-settings. Online login for 1.8 through 26.3 also needs [legacy login](https://github.com/ellipog/calcite/pull/1350).
+[Download **refract.calcite** for Linux x64 and Windows x64](https://github.com/TrygveDev/refract/releases/download/v0.1.0/refract.calcite).
+Stop Calcite, put the file in `plugins/` and restart. Keep your server address and
+authentication settings. Players don't need a mod.
 
-These are development builds. See the [install guide](plugin/README.md) for platform
-requirements, strict mode and older builds.
+Use **Calcite 26.4.1** with plugin API 1.7 and [legacy login](https://github.com/ellipog/calcite/pull/1350).
+The first release targets [Calcite main at 65934228](https://github.com/ellipog/calcite/commit/65934228c9394d88e962f681c6020c9caa084b75).
+See the [install guide](plugin/README.md) for strict mode and supported builds.
 
 ## Compatibility
 

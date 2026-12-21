@@ -38,7 +38,9 @@ out="$(cd "$out" && pwd)"
 tmp="$(mktemp -d "$out/pack.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 stage="$tmp/refract"
-mkdir -p "$stage/native"
+mkdir -p "$stage/native" "$stage/assets"
+cp "$here/description.md" "$stage/assets/description.md"
+cp "$root/LICENSE" "$root/NOTICE" "$stage/assets/"
 cp "$here/plugin.toml" "$stage/plugin.toml"
 # calx writes the library beside the entry file, with a header, an import library and debug
 # symbols on Windows; only the library goes into the bundle.
@@ -47,6 +49,20 @@ lib="$here/refract_plugin.$ext"
 if [ ! -f "$lib" ]; then lib="$here/librefract_plugin.$ext"; fi
 mv "$lib" "$stage/native/$os-$arch.$ext"
 rm -f "$here/refract_plugin.h" "$here/refract_plugin.lib" "$here/refract_plugin.pdb" "$here/refract_plugin.exp"
+# Optionally bundle other platforms built from this exact source revision.
+# Extra libraries must use Calcite's platform filenames (e.g. linux-x64.so).
+for extra in "$@"; do
+  name="$(basename "$extra")"
+  case "$name" in
+    linux-x64.so|linux-arm64.so) ;;
+    windows-x64.dll|windows-arm64.dll|macos-x64.dylib|macos-arm64.dylib) ;;
+    *) echo "Unknown platform library: $name" >&2; exit 1 ;;
+  esac
+  if [ -e "$stage/native/$name" ]; then
+    echo "Repeated platform library: $name" >&2; exit 1
+  fi
+  cp "$extra" "$stage/native/$name"
+done
 (cd "$tmp" && "$calcite" --pack-plugin refract)
 mv "$tmp/refract.calcite" "$out/refract.calcite"
 echo "packed $out/refract.calcite"

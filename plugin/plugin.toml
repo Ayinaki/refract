@@ -7,3 +7,19 @@ api_version = "1.7"
 protocol = [779]
 # Default Calcite policy grants this on request. See plugin/README.md for strict mode.
 capabilities = ["raw_packets"]
+
+[directory]
+summary = "Let Minecraft Java players from 1.8 through 26.4.1 join a Calcite 26.4.1 server. Drop one file into plugins/ and keep your existing server address."
+category = "utility"
+tags = ["protocol", "multiversion", "compatibility", "legacy", "translation"]
+homepage = "https://github.com/TrygveDev/refract"
+source = "https://github.com/TrygveDev/refract"
+issues = "https://github.com/TrygveDev/refract/issues"
+license = "MIT"
+description_file = "assets/description.md"
+
+[[directory.compatibility]]
+mc_version = "26.4.1"
+protocol = 779
+calcite_version = "0.1.0"
+players = "no_client_install"

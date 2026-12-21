@@ -10,9 +10,13 @@ contains no code or mapping data from them.
 Third-party material
 --------------------
 Calcite (https://github.com/ellipog/calcite), MIT License.
-  Parts of the wire codec are adapted from Calcite's src/protocol. Files that
+  Copyright (c) 2026 Aaen Studios
+  The native bundle includes the Calcite SDK. Parts of the wire codec are adapted from Calcite's src/protocol. Files that
   carry adapted code say so in their header.
 
 minecraft-data (https://github.com/PrismarineJS/minecraft-data), MIT License.
   Generated tables under engine/gen and engine/mappings are derived from its
   per-version protocol and registry data.
+
+The MIT permission notice and disclaimer in LICENSE apply to the above
+third-party material under the same terms.

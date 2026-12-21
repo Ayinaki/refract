@@ -707,6 +707,16 @@ impl Translator {
     }
 
     fn route(mut self, way: Bound, id: i32, body: List<u8>, out: mut Output) -> Routed {
+        if let far = self.begin_packet(way, id, mut out) { return Routed.Forward(far) }
+        var copy = self.buffer()
+        copy.extend(body)
+        self.translate_body(way, id, copy, mut out)
+        return Routed.Translated
+    }
+
+    /// Start a packet without fetching its payload. A returned ID completes forwarding.
+    /// On none, call translate_body with this same direction, ID and output.
+    pub fn begin_packet(mut self, way: Bound, id: i32, out: mut Output) -> i32? {
         out.clear()
         let entry = self.entry(way)
         if id >= 0 and self.session.aligned(way) {
@@ -716,20 +726,23 @@ impl Translator {
                 let far = self.routes.value.fast[t][at]
                 if far >= 0 {
                     self.stats.forwarded += 1
-                    return Routed.Forward(far)
+                    return some(far)
                 }
             }
         }
+        return none
+    }
+
+    /// Finish a packet that needs translation. Take ownership of the host buffer directly.
+    pub fn translate_body(mut self, way: Bound, id: i32, body: own List<u8>, out: mut Output) {
         self.stats.translated += 1
         self.hops_left = MAX_HOPS
-        var copy = self.buffer()
-        copy.extend(body)
         if way == Bound.Serverbound and self.session.state(0usize, way) == State.Handshake {
-            self.handshake(id, copy, mut out)
+            self.handshake(id, body, mut out)
         } else {
-            self.deliver(entry, way, id, copy, 0, mut out)
+            let entry = self.entry(way)
+            self.deliver(entry, way, id, body, 0, mut out)
         }
-        return Routed.Translated
     }
 
     fn entry(self, way: Bound) -> usize {

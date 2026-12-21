@@ -7,9 +7,8 @@ set -euo pipefail
 
 # The Calcite commit the plugin is built and tested against. Change it together with
 # docs/dev/CALCITE_LIMITS.md, which was checked against the same commit.
-COMMIT=e62cab00a8bf5fb676e45d4d65093b395d7d063d
-# Use the proposed commit on the fork until ellipog/calcite#1329 lands.
-REPO=https://github.com/TrygveDev/calcite.git
+COMMIT=65934228c9394d88e962f681c6020c9caa084b75
+REPO=https://github.com/ellipog/calcite.git
 
 here="$(cd "$(dirname "$0")" && pwd)"
 dest="$here/sdk"

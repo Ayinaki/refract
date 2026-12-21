@@ -60,6 +60,33 @@ fn a_stub_chain_translates_what_has_the_same_name() {
 }
 
 @test
+fn host_reads_a_body_only_when_needed() {
+    var catalog = Atlas.new(protocols(), packet_names, stub_between)
+    var t = match Translator.new(mut catalog, 47, 107, Mode.Lenient) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    var out = Output.new()
+    t.set_state(State.Play)
+    // A packet without a fast route still gets decoded and reported.
+    assert(t.begin_packet(Bound.Clientbound, 0x0C, mut out) == none)
+    t.translate_body(Bound.Clientbound, 0x0C, [1], mut out)
+    assert(out.problems.len() == 1usize and out.problems[0].name == "boss_bar")
+    // An ID remap completes the packet and clears the previous output.
+    assert(t.begin_packet(Bound.Clientbound, 0x1F, mut out) == some(0))
+    assert(out.problems.is_empty() and out.to_client.is_empty() and out.to_server.is_empty())
+    assert(t.stats.forwarded == 1 and t.stats.translated == 1)
+    // Identical protocol and state need no payload in either direction.
+    var same = match Translator.new(mut catalog, 107, 107, Mode.Lenient) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    same.set_state(State.Play)
+    assert(same.begin_packet(Bound.Clientbound, 0x1F, mut out) == some(0x1F))
+    assert(same.begin_packet(Bound.Serverbound, 0, mut out) == some(0))
+}
+
+@test
 fn strict_mode_refuses_a_chain_of_stubs() {
     var catalog = Atlas.new(protocols(), packet_names, stub_between)
     match Translator.new(mut catalog, 47, 107, Mode.Strict) {
