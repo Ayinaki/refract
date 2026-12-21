@@ -22,5 +22,6 @@ import vitals from './vitals.js'
 import worlds from './worlds.js'
 import guesses from './guesses.js'
 import scoreboard from './scoreboard.js'
+import protectedArea from './protected.js'
 
-export const STAGES = [dig, refused, pickup, drop, names, place, fire, teleport, text, kick, substitute, window, guesses, fastClicks, use, sneak, effects, vitals, worlds, fight, swing, scoreboard]
+export const STAGES = [dig, refused, pickup, drop, names, place, fire, teleport, text, kick, substitute, window, guesses, fastClicks, use, sneak, effects, vitals, worlds, fight, swing, scoreboard, protectedArea]

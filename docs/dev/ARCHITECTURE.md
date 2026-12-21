@@ -255,7 +255,11 @@ ways, as the two ends are once the logins are over.
   so and every node of the chain is in the same state.
 - **`Output`** holds the packets to send to the client, the packets to send to the server,
   whether the connection must close, with a reason, and the problems. A host passes the same one
-  to every call, so its buffers are reused.
+  to every call, so its buffers are reused. Its `asks` are blocks a step wants told
+  (`ctx.ask_block(at)`), for when the server refused something without saying what is there. The
+  host answers by sending the client that block as the server would, through `clientbound` like
+  any other packet. A host that can't may ignore them. The plugin sends the positions to
+  the player's region and reads the block there (`plugin/blocks.calx`).
 
 A handler that fails drops its packet and reports it. Nothing a client or a server sends makes
 the engine panic or loop: handlers that keep answering each other are cut off. The host decides

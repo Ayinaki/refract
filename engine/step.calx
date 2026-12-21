@@ -35,7 +35,7 @@ import session.{Call, Codec, Effect, Factory, Instance, Io, Nothing, Substitutio
 import settings.{Settings}
 import state.{Bound, Dir, Side, State, bound_name, dir_name, source_side, state_name, states, table_index}
 import version.{step_name}
-import wire.{Reader, Writer, to_hex}
+import wire.{Position, Reader, Writer, to_hex}
 import words.component.{Words}
 
 /// A function that gives the packet names of a protocol in ID order, as
@@ -143,6 +143,14 @@ impl<S> Ctx<S> {
     /// same handler are still delivered.
     pub fn close(mut self, reason: String) {
         self.effects.push(Effect.Close(reason.copy()))
+    }
+
+    /// Asks the host to send the client the block at `at`, a position as the server has it: a
+    /// block the client may show wrong and no packet has told this step of. The answer comes later
+    /// and through every step, as the server's own `block_change` would, or never: a host may have
+    /// no world to look in (`xlate`), and the plugin answers only for blocks within reach.
+    pub fn ask_block(mut self, at: Position) {
+        self.effects.push(Effect.AskBlock(at))
     }
 
     /// The state `side` of this step was in for packets going `bound` when the handler started.

@@ -1,7 +1,8 @@
 /// Calcite owns the socket, transport, authentication and admission checks.
 /// Refract claims only known non-native protocols, with one engine per connection.
-import calcite.{AbiError, CALL_KIND_FRAME, CALL_KIND_PACKET, Connection, DIRECTION_CLIENTBOUND, DIRECTION_SERVERBOUND, FRAME_DIRECTION_CLOSED, GlobalCtx, LOG_LEVEL_INFO, LOG_LEVEL_WARN, NetCtx, PRIORITY_EARLY, PROTOCOL_STATE_HANDSHAKE, PROTOCOL_STATE_LOGIN, PROTOCOL_STATE_STATUS, STATUS_BAD_ARGUMENT, STATUS_OK, TRANSLATE_FLAG_CONNECTION_HEAP, TRANSLATE_FLAG_LEGACY_LOGIN}
+import calcite.{AbiError, CALL_KIND_FRAME, CALL_KIND_MESSAGE, CALL_KIND_PACKET, Connection, DIRECTION_CLIENTBOUND, DIRECTION_SERVERBOUND, FRAME_DIRECTION_CLOSED, GlobalCtx, LOG_LEVEL_INFO, LOG_LEVEL_WARN, NetCtx, PRIORITY_EARLY, PROTOCOL_STATE_HANDSHAKE, PROTOCOL_STATE_LOGIN, PROTOCOL_STATE_STATUS, RegionCtx, STATUS_BAD_ARGUMENT, STATUS_OK, TRANSLATE_FLAG_CONNECTION_HEAP, TRANSLATE_FLAG_LEGACY_LOGIN}
 import calcite.abi.{ConnectionFrames, connection_frame}
+import blocks.{answer, ask}
 import calcite.kit.{to_bytes}
 import debug.{Debug, Sent, client_fields, quiet_summary, server_fields, summary, trace_line}
 import refract.diag.{loss_name}
@@ -44,6 +45,7 @@ fn call(ctx: u64, kind: u32, target: u64, len: u32) -> i32 {
     if kind == CALL_KIND_PACKET {
         if let err(e) = claim(NetCtx { token: ctx }) { return e.code }
     }
+    if kind == CALL_KIND_MESSAGE { answer(RegionCtx { token: ctx }, target) }
     return STATUS_OK
 }
 
@@ -410,5 +412,6 @@ fn emit(net: NetCtx, out: Output, direction: u32) ! AbiError {
         }
     }
     if not replaced { try net.packet_cancel() }
+    if not out.asks.is_empty() { ask(net, CURRENT, out.asks) }
     if let reason = out.close { try net.connection_disconnect(CURRENT, to_bytes(Tag.String(reason.copy()))) }
 }

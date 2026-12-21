@@ -88,6 +88,7 @@ What `ctx` gives a handler:
 | `ctx.from`, `ctx.to` | The protocol the packet is in, and the one on the other side. |
 | `ctx.dir`, `ctx.bound`, `ctx.state` | The direction, the bound and the state the packet was sent in. |
 | `ctx.to_client(name, writer)` | Sends a packet toward the client. |
+| `ctx.ask_block(at)` | Asks the host to send the client the block that is at `at` in the server's world. The answer comes later as a `block_change` from the server, or not at all. |
 | `ctx.to_server(name, writer)` | Sends a packet toward the server. |
 | `ctx.forward(name, writer)` | Sends a packet the way the handled one was going. |
 | `ctx.pass()` | Sends the handled packet on unchanged. For a handler that only watches. |

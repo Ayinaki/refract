@@ -25,6 +25,16 @@ impl Handler<Store> for Dig {
     }
 }
 
+/// `arm_animation` (vanilla `swing`), unchanged: a client swings its arm every tick while it digs.
+pub struct Swing {}
+
+impl Handler<Store> for Swing {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.store.digs.swing()
+        ctx.pass()
+    }
+}
+
 /// `block_place` (`use_item_on`) and `use_item`: 1.19 added a sequence number at the end, which
 /// the server acknowledges (`clientbound.BlockChangedAck`) and up to which it holds back nothing
 /// (`ServerGamePacketListenerImpl.ackBlockChangesUpTo`, 1.19 jar). Each gets the next number of

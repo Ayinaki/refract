@@ -57,7 +57,7 @@ import settings.{Settings}
 import state.{Bound, Dir, Side, State, bound_name, client_side, state_name, states, table_index}
 import step.{Action, Hop, Names, Step, Unhandled, mistakes, resolve}
 import version.{CONFIGURATION_FROM, describe, index_in, path, step_name}
-import wire.{Reader, WireError, Writer}
+import wire.{Position, Reader, WireError, Writer}
 
 /// What a translator does about packets its chain doesn't handle.
 pub enum Mode {
@@ -521,12 +521,16 @@ pub struct Output {
     /// If set, a handler asked for the connection to be closed, for this reason. Send the
     /// packets first.
     pub close: String?
+    /// The blocks a handler asked for (`Ctx.ask_block`): send the client a `block_change` of what
+    /// the server's world has there, as a packet of the server's. A host without a world leaves
+    /// them.
+    pub asks: List<Position>
     pub problems: List<Problem>
 }
 
 impl Output {
     pub fn new() -> Output {
-        return Output { bytes: [], to_client: [], to_server: [], close: none, problems: [] }
+        return Output { bytes: [], to_client: [], to_server: [], close: none, asks: [], problems: [] }
     }
 
     /// Empties it and keeps its buffers.
@@ -535,6 +539,7 @@ impl Output {
         self.to_client.clear()
         self.to_server.clear()
         self.close = none
+        self.asks.clear()
         self.problems.clear()
     }
 
@@ -1150,6 +1155,7 @@ impl Translator {
                         out.close = some(reason.copy())
                     }
                 },
+                Effect.AskBlock(place) => out.asks.push(place),
                 Effect.Substituted(_) => {},
                 Effect.Untranslated(_) => {},
             }

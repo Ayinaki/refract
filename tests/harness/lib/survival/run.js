@@ -50,7 +50,8 @@ export async function runSurvival ({ client: version, stages, plugin, calcite, t
   try {
     backend = await startCalcite({
       port: portsFor(task).backend, calcite, plugin, gamemode: 'survival',
-      properties: { difficulty: 'easy' }, copyLogTo: logFile,
+      // Without an op the area protects nothing. Stage `protected` makes one for a while.
+      properties: { difficulty: 'easy', 'spawn-protection': 16 }, copyLogTo: logFile,
       pluginConfig: pluginConfig({ trace, username: USERNAME })
     })
     if (!backend.proc.lines.some(l => /Loaded plugin refract /.test(l))) throw new Error('Refract failed to load')

@@ -6,12 +6,13 @@ module steps.s758_759.clientbound
 
 import nbt.tag.{Form, copy, skip}
 import step.{Ctx, Handler}
+import steps.s758_759.digs.{Kept}
 import steps.s758_759.store.{ALLAY, ENCHANTMENT_MENU, FALLING_BLOCK, FROG, GOAT, Kind, PAINTING, Store, TADPOLE, WARDEN, Waiting, not_living, old_block_entity, old_game_event, old_painting}
 import types.chunk.{sections_counted}
 import types.substitute.{note}
 import types.v119
 import types.tags.{members, restore}
-import wire.{MAX_STRING, Reader, Writer}
+import wire.{MAX_STRING, Position, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
 
@@ -307,18 +308,43 @@ impl Handler<Store> for BlockChange {
 /// `acknowledge_player_digging` (vanilla `block_changed_ack`): the server has handled the block
 /// actions up to a number, and 1.19 shows the blocks as the server last said they are. The 1.18.2
 /// client is told so for the blocks it dug away itself (`digs`). It gets a plain block update,
-/// not its own answer to a dig: it logs an error for each such answer once its list of
+/// not 1.18.2's own answer to a dig: the client logs an error for each such answer once its list of
 /// unanswered digs has 50 entries (`handleBlockBreakAck`, 1.18.2 client jar), and a 1.19 server
 /// sends nothing that would empty the list.
 pub struct BlockChangedAck {}
 
 impl Handler<Store> for BlockChangedAck {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        for (at, state) in ctx.store.digs.answered(try ctx.r.varint()) {
+        let kept = ctx.store.digs.answered(try ctx.r.varint())
+        try give_back(mut ctx, kept)
+    }
+}
+
+/// `update_time` (vanilla `set_time`), unchanged: the server sends it every second, which is how
+/// the step notices that a client has stopped digging (`digs`).
+pub struct Clock {}
+
+impl Handler<Store> for Clock {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.pass()
+        if not ctx.store.digs.is_empty() {
+            let kept = ctx.store.digs.clock()
+            try give_back(mut ctx, kept)
+        }
+    }
+}
+
+// Shows the client the blocks it took away and the server kept. Of one the server never spoke of
+// only the host can tell.
+fn give_back(ctx: mut Ctx<Store>, kept: List<Kept>) ! Error {
+    for k in kept {
+        if let state = k.told {
             var w = Writer.new()
-            w.i64(at)
+            w.i64(k.at)
             w.varint(try ctx.store.down.state(state))
             ctx.to_client("block_change", w)
+        } else {
+            ctx.ask_block(Position.unpack_xzy(k.at))
         }
     }
 }

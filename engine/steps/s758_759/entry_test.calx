@@ -11,7 +11,7 @@ import step.{Step, expect_complete}
 import steps.s758_759.clientbound.{pack}
 import steps.s758_759.entry.{step}
 import types.tags.{restore}
-import wire.{MAX_STRING, Writer, from_hex, to_hex}
+import wire.{MAX_STRING, Position, Writer, from_hex, to_hex}
 
 @test
 fn covers_every_packet() ! Error {
@@ -678,6 +678,53 @@ fn a_dig_that_breaks_the_block_is_left_alone() {
     assert(sent == [cb("multi_block_change", broken())], "{sent}")
     let answered = down(mut t, "acknowledge_player_digging", number(2))
     assert(answered == [], "{answered}")
+}
+
+// Which blocks the host is asked for when the server sends `name`.
+fn asked(t: mut Translator, name: str, body: own Writer) -> List<Position> {
+    var out = Output.new()
+    _ = t.clientbound(id_of(759, State.Play, Bound.Clientbound, name), body.into_bytes(), mut out)
+    assert(out.problems.is_empty())
+    return out.asks.copy()
+}
+
+fn time() -> Writer {
+    var w = Writer.new()
+    w.i64(100i64)
+    w.i64(100i64)
+    return w
+}
+
+@test
+fn a_dig_refused_without_a_word_asks_for_the_block() {
+    var t = logged_in()
+    let here = Position { x: 8, y: -60, z: 8 }
+    _ = up(mut t, "block_dig", digs(0))
+    assert(asked(mut t, "acknowledge_player_digging", number(1)) == [])
+    _ = up(mut t, "block_dig", digs(2))
+    // The server may still be digging: the block is not asked for at once.
+    assert(asked(mut t, "acknowledge_player_digging", number(2)) == [])
+    assert(asked(mut t, "update_time", time()) == [])
+    assert(asked(mut t, "update_time", time()) == [here])
+    // The host is asked again until the client has the block.
+    assert(asked(mut t, "update_time", time()) == [here])
+    _ = down(mut t, "block_change", block(1))
+    assert(asked(mut t, "update_time", time()) == [])
+    // A block the client broke at once: only the start, and an arm that rests.
+    _ = up(mut t, "block_dig", digs(0))
+    assert(asked(mut t, "acknowledge_player_digging", number(3)) == [])
+    assert(asked(mut t, "update_time", time()) == [])
+    assert(asked(mut t, "update_time", time()) == [here])
+    _ = down(mut t, "block_change", block(1))
+    // While the arm swings the client still digs.
+    _ = up(mut t, "block_dig", digs(0))
+    assert(asked(mut t, "acknowledge_player_digging", number(4)) == [])
+    for _ in 0..3 {
+        let swing = up(mut t, "arm_animation", number(0))
+        assert(swing == [sb("arm_animation", number(0))], "{swing}")
+        let clock = down(mut t, "update_time", time())
+        assert(clock == [cb("update_time", time())], "{clock}")
+    }
 }
 
 @test

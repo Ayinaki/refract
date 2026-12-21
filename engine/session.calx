@@ -24,7 +24,7 @@ import mappings.lookup.{Registry}
 import nbt.tag.{Form, read, write}
 import settings.{Settings}
 import state.{Bound, Dir, Side, State}
-import wire.{Reader, Writer}
+import wire.{Position, Reader, Writer}
 
 /// Something a handler asked for. The pipeline carries them out in the order they were asked,
 /// after the handler has returned without failing.
@@ -40,6 +40,8 @@ pub enum Effect {
     SetState { side: Side, bound: Bound, state: State }
     /// Close the connection, with a reason.
     Close(String)
+    /// Have the host send the client the block at a position of the server's world.
+    AskBlock(Position)
     /// A registry entry was shown as another (`Ctx.substituted`). Only asked for while the
     /// translator keeps diagnostics, which take it out again before the others are carried out.
     Substituted(Substitution)

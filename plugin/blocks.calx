@@ -1,0 +1,106 @@
+/// The blocks a step asks the host for (`Ctx.ask_block`): what the server's world has at a place
+/// where the client may show something else.
+///
+/// A connection's calls can't touch the world, so the positions go to the region that holds the
+/// player as a message, and the region sends each block as the server would, in a `block_change`
+/// of the server's own protocol. That comes back through the connection's translator, so the step
+/// that asked needs nothing more.
+import calcite.{BlockPos, Connection, MESSAGE_TARGET_PLAYER, NetCtx, PROTOCOL_STATE_PLAY, Player, RegionCtx, World}
+import refract.gen.packets.{packet_names}
+import refract.state.{Bound, State}
+import refract.wire.{Position, Reader, Writer}
+import translate.{NEW}
+
+// The channel of these messages, the only ones the plugin sends itself.
+const BLOCKS: u64 = 1
+
+/// How far from the player's eyes a block may be, in blocks. The server lets a player dig as far as
+/// the `block_interaction_range`, 4.5 in survival, and 1 more. A plugin reads blocks as they are, also those
+/// Calcite's anti-xray hides from the player, so nothing further away is told. Within reach
+/// Calcite itself answers a dig of a hidden block, with its disguise, and the step then has
+/// nothing to ask.
+const REACH: f64 = 5.5
+
+// `Player.DEFAULT_EYE_HEIGHT`.
+const EYES: f64 = 1.62
+
+/// Sends the positions to the player's region. A host that refuses leaves the client as it was, which
+/// is no reason to fail the frame.
+pub fn ask(net: NetCtx, current: Connection, positions: List<Position>) {
+    let ok(player) = net.connection_player(current) else return
+    var w = Writer.new()
+    w.u64(player.raw)
+    for p in positions {
+        w.i64(p.pack_xzy())
+    }
+    if let err(_) = net.message_send(MESSAGE_TARGET_PLAYER, player.raw, u32.wrap(BLOCKS), w.into_bytes(), 0) {
+        return
+    }
+}
+
+/// A message on `channel` that arrived in a region. The player may have left or moved since, so
+/// what can't be answered is left out: an error here would count as a fault of the plugin.
+pub fn answer(region: RegionCtx, channel: u64) {
+    if channel != BLOCKS {
+        return
+    }
+    let ok(input) = region.invocation_input() else return
+    var r = Reader.new(input)
+    let ok(raw) = r.u64() else return
+    let player = Player { raw: raw }
+    let ok(place) = region.player_location(player) else return
+    let ok(connection) = region.player_connection(player) else return
+    let id = block_change() else return
+    while r.left() > 0 {
+        let ok(packed) = r.i64() else return
+        let at = Position.unpack_xzy(packed)
+        if not within_reach(place.x, place.y + EYES, place.z, at) {
+            continue
+        }
+        let ok(state) = region.block_get(World { raw: place.world }, BlockPos { x: at.x, y: at.y, z: at.z }) else continue
+        var w = Writer.new()
+        w.i64(packed)
+        w.varint(i32.wrap(state))
+        if let err(_) = region.packet_send(connection, PROTOCOL_STATE_PLAY, id, w.into_bytes()) {
+            return
+        }
+    }
+}
+
+// The server's ID of `block_change`.
+fn block_change() -> u32? {
+    for (id, name) in packet_names(NEW, State.Play, Bound.Clientbound).enumerate() {
+        if name == "block_change" {
+            return some(u32.wrap(id))
+        }
+    }
+    return none
+}
+
+// Whether the block at `at` is within reach of eyes at `x`, `y`, `z`, measured to the nearest point
+// of the block as the server does (`Player.isWithinBlockInteractionRange`).
+fn within_reach(x: f64, y: f64, z: f64, at: Position) -> bool {
+    let dx = gap(x, at.x)
+    let dy = gap(y, at.y)
+    let dz = gap(z, at.z)
+    return dx * dx + dy * dy + dz * dz < REACH * REACH
+}
+
+// How far `v` is outside the block from `low` to `low + 1` on one axis.
+fn gap(v: f64, low: i32) -> f64 {
+    return (f64(low) - v).max(v - f64(low) - 1.0).max(0.0)
+}
+
+@test
+fn reach_is_measured_to_the_near_side() {
+    let block = Position { x: 5, y: 64, z: 0 }
+    assert(within_reach(0.0, 64.5, 0.5, block) and not within_reach(-0.5, 64.5, 0.5, block))
+    // From the far side the block is one nearer than its corner.
+    assert(within_reach(11.0, 64.5, 0.5, block) and not within_reach(11.5, 64.5, 0.5, block))
+    assert(within_reach(5.5, 64.5, 0.5, block))
+}
+
+@test
+fn the_server_has_a_block_change() {
+    assert(block_change() != none)
+}
