@@ -1,3 +1,4 @@
-# Refract needs access to raw frames on connections it translates.
+# Refract needs access to raw frames on connections it translates. The other two are only for newer
+# textures on older clients: leave them out and those players see stand-ins.
 [plugins.refract]
-grant = ["raw_packets"]
+grant = ["raw_packets", "net_http", "files"]

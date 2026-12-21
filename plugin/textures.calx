@@ -1,0 +1,233 @@
+/// Fetches the textures of newer blocks and items from Mojang and makes the resource packs for
+/// older clients, on the server's first start with this Refract. Later starts find the packs in
+/// plugins/refract/files/textures, named by their SHA-1, and fetch nothing.
+///
+/// It is a chain of small steps, each started by the last one's result (`done`), because a call has
+/// 10 ms and keeps nothing between calls: list the folder, fetch the parts of Minecraft's client
+/// that the recipe names (`refract.textures.recipe`), keep their textures in one file, make a pack
+/// from it in each call, and look every pack through. The waiting is Calcite's, off the tick, so
+/// no start and no join waits for any of it. If a step fails the chain ends with one line in the
+/// log, and the next start begins again. Players get the usual stand-ins until the packs are there.
+module textures
+
+import calcite.{AbiError, AsyncOp, CAP_FILES, CAP_NET_HTTP, FEATURE_ASYNC_IO, GlobalCtx, LOG_LEVEL_INFO, LOG_LEVEL_WARN}
+import calcite.kit.{FileOp, IoResult, Request, file, http, input, result, u64_le}
+import refract.gen.looks.{PACKS, pack}
+import refract.settings.{Settings}
+import refract.textures.recipe.{Part, recipe}
+import std.bytes.{hex}
+import std.hash.{sha1}
+
+const FOLDER: str = "textures"
+/// The textures of all packs as they came out of the client, only there while the packs are made.
+const SOURCE: str = "textures/source.bin"
+
+// Callback numbers: which step a result belongs to, and the part or pack it is about.
+const STEP: u32 = 0x54000000
+const LISTED: u32 = 1
+const FETCHED: u32 = 2
+const KEPT: u32 = 3
+const READ: u32 = 4
+const WRITTEN: u32 = 5
+const LOOKED: u32 = 6
+const GONE: u32 = 7
+
+fn callback(step: u32, at: usize) -> u32 {
+    return STEP | (step << 16) | u32.wrap(at)
+}
+
+/// Starts the chain, if the settings want packs and the host can do its part.
+pub fn start(g: GlobalCtx, settings: Settings) ! AbiError {
+    if not settings.flag("newer_textures") and not settings.flag("newer_textures_1_8") {
+        return
+    }
+    if settings.text("newer_textures_url").is_empty() {
+        say(g, LOG_LEVEL_INFO, "Players on older versions see stand-ins for newer blocks: this Calcite can't hand out resource packs, and newer_textures_url isn't set")
+        return
+    }
+    if not try g.has_feature(FEATURE_ASYNC_IO) or not try g.has_capability(CAP_FILES) {
+        give_up(g, "Refract isn't granted `files`")
+        return
+    }
+    _ = try file(g, FileOp.List, String(FOLDER), [], callback(LISTED, 0))
+}
+
+/// Takes the result of one of the chain's operations and starts the next. False if `target` isn't
+/// one of this chain's callbacks.
+pub fn done(g: GlobalCtx, target: u64) -> bool ! AbiError {
+    let number = u32.wrap(target)
+    if number & 0xFF000000 != STEP {
+        return false
+    }
+    let r = try result(g, AsyncOp { raw: u64_le(try input(g)) })
+    let at = usize(number & 0xFFFF)
+    match (number >> 16) & 0xFF {
+        LISTED => try listed(g, r),
+        FETCHED => try fetched(g, at, r),
+        KEPT => try kept(g, at, r),
+        READ => try make(g, at, r),
+        WRITTEN => try written(g, at, r),
+        LOOKED => try looked(g, at, r),
+        _ => {},
+    }
+    return true
+}
+
+fn say(g: GlobalCtx, level: u32, line: String) {
+    if let err(_) = g.log(level, line) {
+        return
+    }
+}
+
+fn give_up(g: GlobalCtx, why: String) {
+    say(g, LOG_LEVEL_WARN, "No newer textures for players on older versions, who see stand-ins: {why}. Refract tries again when the server starts")
+}
+
+fn name(protocol: i32) -> String {
+    return "{pack(protocol) ?? ""}.zip"
+}
+
+// What is in the folder that an older Refract made and nobody needs now: only files named as packs
+// are, by a SHA-1.
+fn stale(there: List<String>) -> List<String> {
+    return there.filter(|n| n.len() == 44usize and n.ends_with(".zip") and n[..40].to_bytes().all(|b| (b >= b'0' and b <= b'9') or (b >= b'a' and b <= b'f')) and not PACKS[..].any(|p| name(p) == n))
+}
+
+fn listed(g: GlobalCtx, r: IoResult) ! AbiError {
+    // A folder that isn't there yet can't be listed.
+    let there = if r.ok { String.from_utf8(r.data.copy()) ?? String() } else { String() }
+    let names = there.split("\n")
+    for old in stale(names) {
+        _ = try file(g, FileOp.Delete, "{FOLDER}/{old}", [], callback(GONE, 0))
+    }
+    if PACKS[..].all(|p| names.contains(name(p))) {
+        try look(g, 0)
+        return
+    }
+    try fetch(g, 0)
+}
+
+// Asks for one part of the client.
+fn fetch(g: GlobalCtx, at: usize) ! AbiError {
+    if not try g.has_capability(CAP_NET_HTTP) {
+        give_up(g, "Refract isn't granted `net_http`, which it needs once to fetch them from Mojang")
+        return
+    }
+    let r = recipe()
+    if at == 0 {
+        say(g, LOG_LEVEL_INFO, "Fetching the textures of newer blocks and items from {r.version}'s client")
+    }
+    let settings = Settings.read(match g.config_read() { ok(text) => text, err(_) => String() })
+    let other = settings.text("newer_textures_source")
+    var ask = Request.get(if other.is_empty() { r.url.copy() } else { other })
+    ask.headers.push((String("Range"), range(r.parts[at])))
+    match http(g, ask, callback(FETCHED, at)) {
+        ok(_) => return,
+        err(e) => give_up(g, "the address in newer_textures_source can't be asked ({e.name()})"),
+    }
+}
+
+fn range(part: Part) -> String {
+    return "bytes={part.from}-{part.from + part.len - 1usize}"
+}
+
+fn fetched(g: GlobalCtx, at: usize, r: IoResult) ! AbiError {
+    if not r.ok {
+        give_up(g, "fetching them failed: {r.error}")
+        return
+    }
+    // 206 is a part. A server that doesn't know ranges answers 200 with the whole file.
+    if r.status != 206 {
+        give_up(g, if r.status == 200 { String("the server they are fetched from gave the whole file and not the part asked for") } else { "the server they are fetched from answered {r.status}" })
+        return
+    }
+    match recipe().take(at, r.data) {
+        ok(bytes) => _ = try file(g, if at == 0 { FileOp.Write } else { FileOp.Append }, String(SOURCE), bytes, callback(KEPT, at)),
+        err(why) => give_up(g, why),
+    }
+}
+
+fn kept(g: GlobalCtx, at: usize, r: IoResult) ! AbiError {
+    if not r.ok {
+        give_up(g, "plugins/refract/files can't be written: {r.error}")
+        return
+    }
+    if at + 1 < recipe().parts.len() {
+        try fetch(g, at + 1)
+        return
+    }
+    try read(g, 0)
+}
+
+fn read(g: GlobalCtx, at: usize) ! AbiError {
+    _ = try file(g, FileOp.Read, String(SOURCE), [], callback(READ, at))
+}
+
+fn make(g: GlobalCtx, at: usize, r: IoResult) ! AbiError {
+    if not r.ok {
+        give_up(g, "plugins/refract/files can't be read: {r.error}")
+        return
+    }
+    match recipe().make(at, r.data) {
+        ok(made) => {
+            if name(made.protocol) != "{made.hash}.zip" {
+                give_up(g, "the pack for protocol {made.protocol} came out as {made.hash}, a fault in Refract")
+                return
+            }
+            _ = try file(g, FileOp.Write, "{FOLDER}/{made.hash}.zip", made.bytes, callback(WRITTEN, at))
+        },
+        err(why) => give_up(g, why),
+    }
+}
+
+fn written(g: GlobalCtx, at: usize, r: IoResult) ! AbiError {
+    if not r.ok {
+        give_up(g, "plugins/refract/files can't be written: {r.error}")
+        return
+    }
+    if at + 1 < recipe().len() {
+        try read(g, at + 1)
+        return
+    }
+    _ = try file(g, FileOp.Delete, String(SOURCE), [], callback(GONE, 0))
+    try look(g, 0)
+}
+
+// Reads a pack back, to see that it is whole: a server can stop in the middle of a write.
+fn look(g: GlobalCtx, at: usize) ! AbiError {
+    _ = try file(g, FileOp.Read, "{FOLDER}/{name(PACKS[at])}", [], callback(LOOKED, at))
+}
+
+fn looked(g: GlobalCtx, at: usize, r: IoResult) ! AbiError {
+    if not r.ok or "{hex(sha1(r.data))}.zip" != name(PACKS[at]) {
+        // The next start finds it missing and makes all of them again.
+        _ = try file(g, FileOp.Delete, "{FOLDER}/{name(PACKS[at])}", [], callback(GONE, 0))
+        give_up(g, "the pack {name(PACKS[at])} is damaged")
+        return
+    }
+    if at + 1 < PACKS.len() {
+        try look(g, at + 1)
+        return
+    }
+    say(g, LOG_LEVEL_INFO, "Newer textures are ready for players on older versions")
+}
+
+@test
+fn only_packs_nobody_needs_are_stale() {
+    let old = "0123456789012345678901234567890123456789.zip"
+    let there: List<String> = [name(PACKS[0]), String(old), String("source.bin"), String("mine.zip"), String("0123456789012345678901234567890123456789.txt"), String()]
+    assert(stale(there) == [String(old)])
+}
+
+@test
+fn a_part_is_asked_for_by_its_first_and_last_byte() {
+    let first = recipe().parts[0].copy()
+    let text = range(first)
+    assert(text == "bytes={first.from}-{first.from + first.len - 1usize}" and first.len > 0usize)
+}
+
+@test
+fn every_callback_number_says_its_step_and_place() {
+    let n = callback(LOOKED, 19)
+    assert(n & 0xFF000000 == STEP and (n >> 16) & 0xFF == LOOKED and n & 0xFFFF == 19)
+}

@@ -1,0 +1,33 @@
+/// Makes every pack from a copy of Minecraft's client, as the plugin does on a server, writes each
+/// to a folder as `<SHA-1>.zip`, and prints a line for it: the protocol, the SHA-1 and the size.
+/// `build.js` runs this to learn the SHA-1s.
+///
+/// ```sh
+/// calx run pack.calx -- <client.jar> <folder>
+/// ```
+import refract.textures.recipe.{recipe}
+import std.env.{args}
+import std.fs.{read, write}
+
+fn main() ! String {
+    let given = args()
+    if given.len() != 2 {
+        fail String("usage: pack <client.jar> <folder>")
+    }
+    let jar = match read(given[0].copy()) {
+        ok(b) => b,
+        err(e) => fail "{given[0]}: {e}",
+    }
+    let r = recipe()
+    var source = List<u8>()
+    for (i, part) in r.parts.enumerate() {
+        source.extend(try r.take(i, jar[part.from..part.from + part.len].copy()))
+    }
+    for i in 0usize..r.len() {
+        let made = try r.make(i, source)
+        if let err(e) = write("{given[1]}/{made.hash}.zip", made.bytes) {
+            fail "{given[1]}: {e}"
+        }
+        print("{made.protocol} {made.hash} {made.bytes.len()}\n")
+    }
+}

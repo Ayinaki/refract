@@ -10,8 +10,12 @@ contains Linux x64 and Windows x64 libraries. Calcite selects the matching libra
 
 Stop Calcite, drop **refract.calcite** directly into `plugins/` and restart. If you
 used the earlier `plugins/+raw_packets/` test folder, move the bundle out of it.
-Keep only one copy. With default settings Calcite grants the requested `raw_packets`
-access, including login frames. An explicit denial prevents Refract from loading.
+Keep only one copy. With default settings Calcite grants what Refract asks for:
+
+| Capability | What for |
+|---|---|
+| `raw_packets` | Translating, login frames included. Without it Refract can't translate anything |
+| `net_http` and `files` | [Newer textures](#newer-textures): fetching them from Mojang once, and keeping them in `plugins/refract/files`. Denied, players on older versions see stand-ins and nothing else changes |
 
 If you use `require-trusted-plugins=true`, review the native binary before adding
 `refract` to `trusted-plugins` in `calcite.properties`. A capability grant alone
@@ -32,6 +36,10 @@ startup and also keeps its default.
 | `trace_skip` | movement, chunks, keep-alives and other constant traffic | Packets the trace leaves out, by name. |
 | `trace_lines_per_tick` | `40` | The most trace lines one connection logs in one server tick, 1 to 1000. |
 | `true_heights` | `false` | Which 256 blocks of the overworld players on 1.16.5 and older see: the lowest 256, shown 64 too high, or y 0 to 255 at the real heights. Not for flat worlds. See [True heights](#true-heights). |
+| `newer_textures` | `true` | Shows players on older versions some newer blocks and items as themselves, with a resource pack they are offered when they join. For now on 1.16.5. See [Newer textures](#newer-textures). |
+| `newer_textures_1_8` | `false` | The same for players on 1.8. **Read [the notice](#newer-textures-on-18) first:** without a certain folder, a player's game crashes when they say yes. |
+| `newer_textures_url` | `""` | Where players' games fetch the packs. While it is empty, no packs are made or offered. |
+| `newer_textures_source` | `""` | Another address for Minecraft's client file, if the server can't reach Mojang's. |
 
 At each start Calcite adds the keys an existing file lacks, such as a setting from a newer version, and
 keeps your values.
@@ -39,10 +47,10 @@ keeps your values.
 ### Adding a setting
 
 1. Add one `Setting` to `catalog()` in [`engine/settings.calx`](../engine/settings.calx): its key,
-   its default (`Value.Flag`, `Value.Number` with `min` and `max`, or `Value.Names`) and the comment
+   its default (`Value.Flag`, `Value.Number` with `min` and `max`, `Value.Names` or `Value.Text`) and the comment
    operators see above it. The file, its parsing and its warnings follow from that entry.
-2. Read it. In a step's handler, use `ctx.flag("key")`, `ctx.number("key")` or `ctx.names("key")`; in
-   the plugin, use the same methods on `Settings`. The values are fixed for the whole connection. A read
+2. Read it. In a step's handler, use `ctx.flag("key")`, `ctx.number("key")`, `ctx.names("key")` or
+   `ctx.text("key")`; in the plugin, use the same methods on `Settings`. The values are fixed for the whole connection. A read
    searches the catalog by name, so a handler that runs often should read once, at the login packet
    for example, and keep the answer in the step's storage. A key the catalog lacks, or one of
    another type, panics: cover the read with a test.
@@ -90,6 +98,54 @@ world lies at y -64 to -61, so those players would be stuck under the bedrock.
 With `false`, Refract moves every position the game sends as a position. It doesn't change numbers
 in text: a coordinate in chat, on a sign or in a command keeps the server's height. From 1.13, Tab
 in a command such as `/tp` fills in the height the player reads, which is 64 too high.
+
+## Newer textures
+
+An older game has no picture of a newer block, so Refract shows it the closest old one: leaf litter
+reaches 1.8.9 as a dead bush. A resource pack can show some of those blocks and items as themselves, with
+Minecraft's own textures. For now that is leaf litter, moss blocks and torchflowers, and on 1.16.5 amethyst
+shards. The packs exist for 1.8 to 1.8.9 and for 1.16.4 and 1.16.5.
+
+**Where the textures come from.** They are not in Refract. The first time the server starts, Refract
+fetches them from Mojang's own server, makes the packs and keeps them in
+`plugins/refract/files/textures`. That takes a second or two and holds nothing up: the server starts and
+players join meanwhile. Later starts use what is there, and fetch again only if a file is missing or
+damaged, or a new Refract has other packs. If it fails, the log says why in one line, players see the
+stand-ins, and the next start tries again.
+
+**Handing them out.** Players' games fetch the pack from a web address, and Calcite can't serve a pack for each
+version yet. Until it can, put them on a web server your players can reach:
+
+1. Set `newer_textures_url = "https://example.com/packs/"` and restart.
+2. When the log says the textures are ready, copy the `.zip` files from `plugins/refract/files/textures` to
+   that address, under the names they have. Do it again when a new Refract makes other ones.
+
+What players notice:
+
+- They are asked once, by the game, whether they want the pack. Who says no, or whose download fails, plays
+  on as before and is never kicked for it.
+- What the server sends waits until the player has answered, 30 seconds at most.
+- If the server or another plugin has a resource pack, Refract offers these players none: a game older
+  than 1.20.3 holds one server pack at a time.
+- A player who said no is not asked again: the game remembers the answer for the server and gives it
+  to every later pack, the server's own included. It is changed in the game, by editing the server in
+  the multiplayer list.
+- Whoever runs the web server sees the players' addresses, names and game versions.
+
+### Newer textures on 1.8
+
+`newer_textures_1_8` is off because of a bug in Minecraft 1.8's own client, versions 1.8.7 to 1.8.9. Mojang
+fixed it in 1.9.
+
+- **What happens:** the game crashes when the player says yes to a server's resource pack and there is no
+  folder named `server-resource-packs` in their game folder. This happens on any server with a resource
+  pack, with or without Refract.
+- **What prevents it:** making that folder once, empty, in the game folder (`.minecraft`).
+
+Turn the setting on only if your players on 1.8 know this. The server can't tell who has the folder.
+
+What can be shown on which versions, and what can't, is in
+[Newer textures on older clients](../docs/dev/LEGACY_TEXTURES.md).
 
 ## Debug mode
 

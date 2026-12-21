@@ -38,6 +38,10 @@ pub enum Effect {
     Pass
     /// Put one side of the step in another state.
     SetState { side: Side, bound: Bound, state: State }
+    /// Keep back what the server sends, but for the packets with these names (`Ctx.hold`).
+    Hold(String)
+    /// Send on what was kept back (`Ctx.release`).
+    Release
     /// Close the connection, with a reason.
     Close(String)
     /// Have the host send the client the block at a position of the server's world.

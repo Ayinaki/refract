@@ -134,6 +134,9 @@ jobs:
       - name: npm test
         run: npm test
 
+      - name: Test the texture packs and their table in the engine
+        run: npm test --prefix ../../tools/textures
+
       - name: Test encrypted online login fixtures
         run: node --test ../../upstream/older-client.test.mjs ../../upstream/legacy-client.test.mjs ../../upstream/online-session.test.mjs
 

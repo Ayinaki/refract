@@ -1,0 +1,16 @@
+{
+  "name": "refract-textures",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Says which newer blocks and items older clients see as themselves, and how the packs are made.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node build.js",
+    "check": "node build.js --check",
+    "test": "node --test"
+  }
+}

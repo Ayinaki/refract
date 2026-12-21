@@ -139,6 +139,20 @@ impl<S> Ctx<S> {
         self.effects.push(Effect.SetState { side: side, bound: bound, state: state })
     }
 
+    /// Keeps back every clientbound play packet the server sends from now on, in order and
+    /// untranslated, until `release`. `through` are the names, in the server's protocol and
+    /// separated by spaces, of those that go on as usual. The engine lets go by itself after
+    /// `pipeline.HOLD_TICKS`, or when it has kept too much.
+    pub fn hold(mut self, through: str) {
+        self.effects.push(Effect.Hold(String(through)))
+    }
+
+    /// Lets go of what `hold` kept back: the engine translates it as if it came now, a few packets
+    /// for each one that arrives in either direction.
+    pub fn release(mut self) {
+        self.effects.push(Effect.Release)
+    }
+
     /// Asks the host to close the connection. Packets sent before and after this call in the
     /// same handler are still delivered.
     pub fn close(mut self, reason: String) {
@@ -202,6 +216,14 @@ impl<S> Ctx<S> {
             return s.value.names(key)
         }
         return Settings.defaults().names(key)
+    }
+
+    /// The connection's value of the text `key`. Panics if the catalog has no such text.
+    pub fn text(self, key: str) -> String {
+        if let s = self.settings {
+            return s.value.text(key)
+        }
+        return Settings.defaults().text(key)
     }
 
     // A body whose writer refused a value is not a packet, so the handler has failed.

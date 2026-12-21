@@ -1,0 +1,153 @@
+/// What a pack needs done to a texture: a color put on a gray one, and a flat model cut out along
+/// the edges of one, for clients that draw the block without transparency.
+module textures.picture
+
+import std.bytes.{put_u16_le, put_u32_be}
+import std.image.png.{Decoded, decode}
+import std.zlib.{adler32, crc32}
+
+// Nothing Refract touches is larger, and an unpacked picture has to fit a deflate block.
+const MOST_PIXELS: u64 = 4096
+
+/// `png` with each color multiplied by `rgb`, as a client tints a block, and with its transparency.
+pub fn tinted(png: List<u8>, rgb: List<u8>) -> List<u8> ! String {
+    let p = try decode(png, MOST_PIXELS)
+    var rows = List<u8>()
+    for y in 0usize..p.height {
+        rows.push(0)
+        for x in 0usize..p.width {
+            let (r, g, b, a) = pixel(p, x, y)
+            for (v, by) in [(r, rgb[0]), (g, rgb[1]), (b, rgb[2])] {
+                rows.push(u8.wrap((u32(v) * u32(by) + 127) / 255))
+            }
+            rows.push(a)
+        }
+    }
+    return try encode(p.width, p.height, rows)
+}
+
+fn pixel(p: Decoded, x: usize, y: usize) -> (u8, u8, u8, u8) {
+    let at = (y * p.width + x) * p.channels
+    let v = p.pixels[at]
+    if p.channels < 3 {
+        return (v, v, v, if p.channels == 2 { p.pixels[at + 1] } else { 255 })
+    }
+    return (v, p.pixels[at + 1], p.pixels[at + 2], if p.channels == 4 { p.pixels[at + 3] } else { 255 })
+}
+
+// An RGBA PNG whose data isn't packed: packing isn't the same in every build of zlib.
+fn encode(width: usize, height: usize, rows: List<u8>) -> List<u8> ! String {
+    if rows.len() > 65535usize {
+        fail "a picture of {width} by {height} is too large"
+    }
+    var out: List<u8> = [137, 80, 78, 71, 13, 10, 26, 10]
+    var head = List<u8>()
+    put_u32_be(mut head, u32.wrap(width))
+    put_u32_be(mut head, u32.wrap(height))
+    head.extend([8, 6, 0, 0, 0])
+    chunk(mut out, "IHDR", head)
+    var data: List<u8> = [0x78, 0x01, 1]
+    put_u16_le(mut data, u16.wrap(rows.len()))
+    put_u16_le(mut data, u16.wrap(rows.len()) ^ 0xFFFF)
+    data.extend(rows)
+    put_u32_be(mut data, adler32(rows))
+    chunk(mut out, "IDAT", data)
+    chunk(mut out, "IEND", [])
+    return out
+}
+
+fn chunk(out: mut List<u8>, name: str, body: List<u8>) {
+    put_u32_be(mut out, u32.wrap(body.len()))
+    var named = String(name).to_bytes()
+    named.extend(body)
+    out.extend(named)
+    put_u32_be(mut out, crc32(named))
+}
+
+const HOLE: str = "\"elements\":["
+
+/// The model `json`, whose `elements` are empty, with a flat piece just above the ground for every
+/// stretch of `png` that isn't see-through. `quarters` says which quarters of the picture count:
+/// bit 0 the north-west one, then south-west, south-east and north-east.
+pub fn pieces(png: List<u8>, quarters: u8, json: String) -> List<u8> ! String {
+    let p = try decode(png, MOST_PIXELS)
+    if p.width != 16 or p.height != 16 {
+        fail "a model is cut out of a picture of 16 by 16, not {p.width} by {p.height}"
+    }
+    let hole = json.find(HOLE) else fail String("the model has no empty elements")
+    let split = hole + HOLE.len()
+    var out = json[..split].copy()
+    for (i, (x1, y1, x2, y2)) in stretches(p, quarters).enumerate() {
+        if i > 0 { out.push(',') }
+        out.push_str("\{\"from\":[{x1},0.25,{y1}],\"to\":[{x2},0.25,{y2}],\"faces\":\{\"up\":\{\"uv\":[{x1},{y1},{x2},{y2}],\"texture\":\"#all\"\}\}\}")
+    }
+    out.push_str(json[split..])
+    return out.to_bytes()
+}
+
+// The parts of the picture to draw, as rectangles: a run of pixels in a row, and the rows below it
+// for as long as they have the same run.
+fn stretches(p: Decoded, quarters: u8) -> List<(usize, usize, usize, usize)> {
+    var out = List<(usize, usize, usize, usize)>()
+    for y in 0usize..16 {
+        var x = 0usize
+        while x < 16 {
+            if not drawn(p, quarters, x, y) {
+                x += 1
+                continue
+            }
+            let from = x
+            while x < 16 and drawn(p, quarters, x, y) { x += 1 }
+            var grown = false
+            for r in mut out {
+                if r.0 == from and r.2 == x and r.3 == y {
+                    r.3 = y + 1
+                    grown = true
+                    break
+                }
+            }
+            if not grown { out.push((from, y, x, y + 1)) }
+        }
+    }
+    return out
+}
+
+fn drawn(p: Decoded, quarters: u8, x: usize, y: usize) -> bool {
+    let quarter: u8 = if x < 8 { if y < 8 { 1 } else { 2 } } else if y < 8 { 8 } else { 4 }
+    let (_, _, _, a) = pixel(p, x, y)
+    return quarters & quarter != 0 and a >= 128
+}
+
+// A picture of 16 by 16 with `ink` where `at` says so and nothing elsewhere.
+fn drawing(at: fn(usize, usize) -> bool) -> List<u8> {
+    var rows = List<u8>()
+    for y in 0usize..16 {
+        rows.push(0)
+        for x in 0usize..16 {
+            let v: u8 = if at(x, y) { 255 } else { 0 }
+            rows.extend([200, 100, 50, v])
+        }
+    }
+    return encode(16, 16, rows)!
+}
+
+@test
+fn a_tint_multiplies_and_keeps_what_is_see_through() ! String {
+    let made = try tinted(drawing(|x, _| x == 3), [255, 128, 0])
+    let p = try decode(made)
+    assert(p.width == 16 and p.height == 16 and p.channels == 4)
+    assert(pixel(p, 3, 5) == (200, 50, 0, 255) and pixel(p, 4, 5).3 == 0)
+}
+
+@test
+fn a_model_is_cut_out_along_the_edges() ! String {
+    let json = String("\{\"elements\":[]\}\n")
+    // A bar over two rows, and a pixel in the south-east.
+    let png = drawing(|x, y| (y < 2 and x >= 2 and x < 5) or (x == 15 and y == 15))
+    let whole = String.from_utf8(try pieces(png, 15, json))!
+    assert(whole == "\{\"elements\":[\{\"from\":[2,0.25,0],\"to\":[5,0.25,2],\"faces\":\{\"up\":\{\"uv\":[2,0,5,2],\"texture\":\"#all\"\}\}\},\{\"from\":[15,0.25,15],\"to\":[16,0.25,16],\"faces\":\{\"up\":\{\"uv\":[15,15,16,16],\"texture\":\"#all\"\}\}\}]\}\n")
+    let west = String.from_utf8(try pieces(png, 3, json))!
+    assert(west.contains("[2,0.25,0]") and not west.contains("[15,0.25,15]"))
+    if let ok(_) = pieces(png, 15, String("\{\}")) { panic("a model without elements passed") }
+    if let ok(_) = pieces([1, 2], 15, json) { panic("two bytes passed as a picture") }
+}

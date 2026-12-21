@@ -128,6 +128,14 @@ and include the results and both generated views in the PR. Protocol steps alone
 not establish that a client can join Calcite. Run `node tests/harness/bin/compatibility.js --check`
 before pushing a change to recorded results.
 
+## A new Minecraft version
+
+Besides its step and tables, bring [newer textures](LEGACY_TEXTURES.md) up to date: change the version in
+`tools/textures/jar.js` and the folder in `data.js`, run `node tools/textures/build.js` and commit what it wrote.
+It fetches the new client, notes where its textures lie now and stops if one has a new name.
+[Its README](../../tools/textures/README.md) has the rest. Until this is done, servers go on fetching from the
+version before, which Mojang keeps up.
+
 ## Running things
 
 - Builds are slow when many run at once. Prefer `calx check` while you work and build the

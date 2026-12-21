@@ -1,0 +1,134 @@
+/// Offers a client the resource pack Refract has for its version, unless the operator turned
+/// `newer_textures` off, and shows it newer blocks as themselves once it has it (`looks`).
+///
+/// 1.8 has a setting of its own, off unless the operator turns it on: 1.8.7 to 1.8.9 crash when a
+/// player accepts a server's pack and the game folder has no `server-resource-packs` in it. All of
+/// 1.8 has one protocol, so a server can't tell those three from the rest.
+///
+/// The offer goes out with the server's first chunks. By then a server or plugin with a pack of its
+/// own has sent it: Calcite sends the server's in configuration and its plugins' right after
+/// `login` (its `push_plugin_resource_pack`). A client before 1.20.3 holds one server pack, so
+/// Refract offers those nothing then, and takes its own look back if another pack comes later.
+///
+/// From `login` until the client has answered, the engine keeps back what the server sends
+/// (`Ctx.hold`): a chunk that left before the answer would show the old stand-ins until the client
+/// loads it again, and one sent for the pack would show a client without it the wrong blocks.
+/// The server never sees the answer, so a refusal can't get anyone kicked by it.
+module steps.s777_778.packs
+
+import gen.looks.{pack}
+import nbt.tag.{Form, write}
+import std.nbt.{Tag}
+import step.{Ctx, Handler}
+import steps.s777_778.looks.{ItemLooks, Phase}
+import steps.s777_778.store.{Store}
+import wire.{MAX_STRING, Uuid, Writer}
+
+/// The first protocol whose client holds several server packs, each under its UUID: 1.20.3.
+const SEVERAL_PACKS: i32 = 765
+
+/// 1.8 to 1.8.9.
+const V1_8: i32 = 47
+
+/// Refract's pack, in the packets that name it.
+pub const PACK: Uuid = Uuid { most: 0x5E7A0C1B6F2D4E83, least: -0x5B2C7D1E4F3A6B99 }
+
+// `ServerboundResourcePackPacket.Action`: loaded, declined, failed, accepted, downloaded...
+const LOADED: i32 = 0
+const ACCEPTED: i32 = 3
+const DOWNLOADED: i32 = 4
+
+/// What goes on to the client while it decides: what keeps the connection, and the packs.
+const THROUGH: str = "keep_alive ping kick_disconnect add_resource_pack remove_resource_pack chunk_batch_start"
+
+const PROMPT: str = "This server can show you newer blocks and items as they really look, with a small resource pack. You can play without it."
+
+/// After `login`: whether there is a pack to offer.
+pub fn joined(ctx: mut Ctx<Store>) {
+    let wanted = ctx.flag(if ctx.words.client == V1_8 { "newer_textures_1_8" } else { "newer_textures" })
+    if ctx.store.look.phase != Phase.Off or ctx.store.look.others or not wanted {
+        return
+    }
+    if pack(ctx.words.client) == none or ctx.text("newer_textures_url").is_empty() {
+        return
+    }
+    ctx.store.look.phase = Phase.Due
+    ctx.hold(THROUGH)
+}
+
+/// `chunk_batch_start`: the offer, if it is due.
+pub struct Offer {}
+
+impl Handler<Store> for Offer {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.pass()
+        if ctx.store.look.phase != Phase.Due {
+            return
+        }
+        let hash = pack(ctx.words.client) else return
+        var url = ctx.text("newer_textures_url")
+        if not url.ends_with("/") {
+            url.push('/')
+        }
+        url.push_str("{hash}.zip")
+        var w = Writer.new()
+        w.uuid(PACK)
+        w.string(url, MAX_STRING)
+        w.string(String(hash), 40)
+        // Not required, and why.
+        w.bool(false)
+        w.present(true)
+        write(mut w, Form.Nameless, some(Tag.String(String(PROMPT))))
+        ctx.to_client("add_resource_pack", w)
+        ctx.store.look.phase = Phase.Offered
+    }
+}
+
+/// `add_resource_pack` (configuration and play): someone else's.
+pub struct OtherPack {}
+
+impl Handler<Store> for OtherPack {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.store.look.others = true
+        if ctx.words.client < SEVERAL_PACKS {
+            finish(mut ctx, false)
+        }
+        ctx.pass()
+    }
+}
+
+/// `resource_pack_receive`: the client's answer. The one about Refract's pack ends here.
+pub struct Answer {}
+
+impl Handler<Store> for Answer {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        if (try ctx.r.uuid()) != PACK {
+            ctx.pass()
+            return
+        }
+        let action = try ctx.r.varint()
+        if ctx.store.look.phase == Phase.Off or action == ACCEPTED or action == DOWNLOADED {
+            return
+        }
+        finish(mut ctx, action == LOADED)
+    }
+}
+
+// Ends the offer: from here on the connection gets the pack's look, or the usual one.
+fn finish(ctx: mut Ctx<Store>, loaded: bool) {
+    if ctx.store.look.phase == Phase.Off {
+        return
+    }
+    if loaded {
+        ctx.store.look.phase = Phase.On
+        ctx.store.look.dress(mut ctx.store.down.maps.ids.states, ctx.words.client)
+        ctx.store.down.looks = some(ItemLooks.of(ctx.words.client))
+        ctx.store.up.looks = some(ItemLooks.of(ctx.words.client))
+    } else {
+        ctx.store.look.phase = Phase.Off
+        ctx.store.look.undress(mut ctx.store.down.maps.ids.states)
+        ctx.store.down.looks = none
+        ctx.store.up.looks = none
+    }
+    ctx.release()
+}

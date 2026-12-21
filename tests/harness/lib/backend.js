@@ -116,6 +116,10 @@ export async function startCalcite (opts) {
   })
 
   if (opts.plugin) installPlugin(dir, opts.plugin)
+  if (opts.capabilities) {
+    fs.mkdirSync(path.join(dir, 'plugins'), { recursive: true })
+    fs.writeFileSync(path.join(dir, 'plugins', 'capabilities.toml'), opts.capabilities)
+  }
   if (opts.pluginConfig != null) {
     fs.mkdirSync(path.join(dir, 'plugins', 'refract'), { recursive: true })
     fs.writeFileSync(path.join(dir, 'plugins', 'refract', 'config.toml'), opts.pluginConfig)

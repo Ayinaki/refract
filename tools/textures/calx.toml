@@ -1,0 +1,7 @@
+[package]
+name = "refract_textures"
+version = "0.1.0"
+description = "Makes the resource packs from Minecraft's client, with the engine's own code"
+
+[dependencies]
+refract = { path = "../../engine" }

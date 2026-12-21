@@ -17,6 +17,8 @@ import wire.{Reader, Writer, from_hex, to_hex}
 pub const CUSTOM_DATA: i32 = 0
 pub const CUSTOM_NAME: i32 = 6
 pub const ITEM_NAME: i32 = 9
+/// The component a resource pack picks a model by.
+pub const CUSTOM_MODEL_DATA: i32 = 17
 
 /// A component patch as it is written, with what a stand-in's mark and name need to know of it.
 pub struct Patch {
@@ -29,6 +31,8 @@ pub struct Patch {
     // `custom_data`'s own body starts.
     data: (usize, usize, usize)?
     names: List<(usize, usize)>
+    // `custom_model_data`, as `data`.
+    model: (usize, usize, usize)? = none
     // The stack has a name of its own, or takes the item's away.
     has_name: bool
 }
@@ -51,6 +55,8 @@ impl Patch {
         self.kept += 1
         if c == CUSTOM_DATA {
             self.data = some((start, inside, self.body.len()))
+        } else if c == CUSTOM_MODEL_DATA {
+            self.model = some((start, inside, self.body.len()))
         } else if c == CUSTOM_NAME or c == ITEM_NAME {
             self.names.push((start, self.body.len()))
             self.has_name = true
@@ -76,27 +82,21 @@ impl Patch {
         }
     }
 
-    fn custom_data(self) -> LinkedMap<String, Tag> ! Error {
-        let (_, inside, end) = self.data else return LinkedMap<String, Tag>()
+    fn range(self, start: usize, end: usize) -> List<u8> {
         var bytes = List<u8>()
         self.body.append_to(mut bytes)
-        var only = Writer.new()
-        only.raw_range(bytes, inside, end)
-        var r = Reader.new(only.into_bytes())
+        return bytes[start..end]
+    }
+
+    fn custom_data(self) -> LinkedMap<String, Tag> ! Error {
+        let (_, inside, end) = self.data else return LinkedMap<String, Tag>()
+        var r = Reader.new(self.range(inside, end))
         return try fields_of(try read(mut r, Form.Nameless))
     }
 
-    // Takes `custom_data` out of the patch, and with `names` the names too.
-    fn cut(mut self, names: bool) {
-        var out: List<(usize, usize)> = []
-        if let (start, _, end) = self.data {
-            out.push((start, end))
-        }
-        if names {
-            out.extend(self.names.copy())
-            self.names = []
-            self.has_name = false
-        }
+    // Takes whole components, given as ranges of the body, out of the patch.
+    fn cut(mut self, components: own List<(usize, usize)>) {
+        var out = components
         out.sort_by_key(|part| part.0)
         var bytes = List<u8>()
         self.body.append_to(mut bytes)
@@ -109,7 +109,23 @@ impl Patch {
         }
         rest.raw_range(bytes, at, bytes.len())
         self.body = rest
-        self.data = none
+        // The components behind a gap have moved up.
+        if let (start, inside, end) = self.data {
+            self.data = some((moved(out, start), moved(out, inside), moved(out, end)))
+        }
+        if let (start, inside, end) = self.model {
+            self.model = some((moved(out, start), moved(out, inside), moved(out, end)))
+        }
+        for i in 0usize..self.names.len() {
+            let (start, end) = self.names[i]
+            self.names[i] = (moved(out, start), moved(out, end))
+        }
+    }
+
+    fn cut_data(mut self) {
+        if let (start, _, end) = self.data.take() {
+            self.cut([(start, end)])
+        }
     }
 
     /// The item to send for `item`, which the step maps to `mapped`. Going down, a stand-in's patch
@@ -119,26 +135,71 @@ impl Patch {
     pub fn settle(mut self, ids: Ids, item: i32, mapped: i32, named: bool, kinds: (i32, i32)) -> i32 ! Error {
         if ids.down() {
             let known = stand_in(ids.from, item) else return mapped
-            var fields = try self.custom_data()
-            let naming = named and known.name != "" and not self.has_name
-            put_mark(mut fields, ids.from, item, naming)
-            self.cut(false)
-            self.add_nbt(CUSTOM_DATA, kinds.0, Tag.Compound(fields))
-            if naming {
-                self.add_nbt(ITEM_NAME, kinds.1, Tag.String(String(known.name)))
-            }
+            try self.stand_for(ids.from, item, known.name, named, kinds)
             return mapped
         }
+        return checked(ids.to, try self.restore(ids.to, kinds), item) ?? mapped
+    }
+
+    /// Marks the stack as standing in for `item` of protocol `hi`, called `name`, which the stack
+    /// gets if `named` and it has none of its own.
+    pub fn stand_for(mut self, hi: i32, item: i32, name: str, named: bool, kinds: (i32, i32)) ! Error {
+        var fields = try self.custom_data()
+        let naming = named and name != "" and not self.has_name
+        put_mark(mut fields, hi, item, naming)
+        self.cut_data()
+        self.add_nbt(CUSTOM_DATA, kinds.0, Tag.Compound(fields))
+        if naming {
+            self.add_nbt(ITEM_NAME, kinds.1, Tag.String(String(name)))
+        }
+    }
+
+    /// The item the mark for protocol `hi` names, if there is one. A client in creative mode may
+    /// send any mark.
+    pub fn marked(self, hi: i32) -> i32? ! Error {
         if self.data == none {
-            return mapped
+            return none
         }
         var fields = try self.custom_data()
-        let (real, given) = take_mark(mut fields, ids.to) else return mapped
-        self.cut(given)
+        let (real, _) = take_mark(mut fields, hi) else return none
+        return some(real)
+    }
+
+    /// Takes the mark off, with the name if it came with one, and gives what `marked` does.
+    pub fn restore(mut self, hi: i32, kinds: (i32, i32)) -> i32? ! Error {
+        if self.data == none {
+            return none
+        }
+        var fields = try self.custom_data()
+        let (real, given) = take_mark(mut fields, hi) else return none
+        self.cut_data()
+        if given {
+            let names = self.names.copy()
+            self.names = []
+            self.has_name = false
+            self.cut(names)
+        }
         if not fields.is_empty() {
             self.add_nbt(CUSTOM_DATA, kinds.0, Tag.Compound(fields))
         }
-        return checked(ids.to, some(real), item) ?? mapped
+        return some(real)
+    }
+
+    /// Gives a stack that has no `custom_model_data` of its own `number`, as 1.21.4 and later write
+    /// it: one float. `to` is the component's type in the destination.
+    pub fn number(mut self, to: i32, number: i32) {
+        if self.model == none {
+            self.add(CUSTOM_MODEL_DATA, to, numbered(number))
+        }
+    }
+
+    /// Takes `number` off again.
+    pub fn unnumber(mut self, number: i32) {
+        let (start, inside, end) = self.model else return
+        if self.range(inside, end) == numbered(number).into_bytes() {
+            self.model = none
+            self.cut([(start, end)])
+        }
     }
 
     /// Writes the added components alone, with their count: an exact matcher.
@@ -154,6 +215,28 @@ impl Patch {
         w.append(self.body)
         w.append(self.gone)
     }
+}
+
+// `custom_model_data` with one float, and no flags, strings or colours.
+fn numbered(number: i32) -> Writer {
+    var w = Writer.new()
+    w.varint(1)
+    w.f32(f32.nearest(number))
+    w.varint(0)
+    w.varint(0)
+    w.varint(0)
+    return w
+}
+
+// Where `at` is once the ranges in `out` are gone.
+fn moved(out: List<(usize, usize)>, at: usize) -> usize {
+    var gone = 0usize
+    for (start, end) in out {
+        if end <= at {
+            gone += end - start
+        }
+    }
+    return at - gone
 }
 
 @test
@@ -192,4 +275,32 @@ fn a_mark_that_names_another_item_is_dropped() ! Error {
     patch.add(CUSTOM_DATA, 0, Writer.on(from_hex("0a03000b526566726163747c3737300000000200")))
     assert((try patch.settle(try Ids.between(769, 770), 206, 207, false, (0, 6))) == 207)
     assert(patch.kept == 0 and patch.body.len() == 0usize)
+}
+
+@test
+fn a_model_number_goes_in_and_out_around_the_mark() ! Error {
+    let down = try Ids.between(770, 769)
+    let up = try Ids.between(769, 770)
+    // {a: 1b}, in front of a component of three bytes.
+    let data = from_hex("0a0100016101 00".replace(" ", ""))
+    var patch = Patch.new(false)
+    patch.add(CUSTOM_DATA, 0, Writer.on(data))
+    patch.add(3, 3, Writer.on([1, 2, 3]))
+    patch.number(17, 14000343)
+    _ = try patch.settle(down, 260, 206, true, (0, 6))
+    assert(patch.kept == 4 and (try patch.marked(770)) == some(260))
+    assert((try patch.settle(up, 206, 207, false, (0, 6))) == 260)
+    patch.unnumber(1)
+    assert(patch.kept == 3)
+    patch.unnumber(14000343)
+    var after = Writer.new()
+    patch.write(mut after)
+    // The same two components: the data is written again behind the other one.
+    assert(to_hex(after.into_bytes()) == "020003010203000a010001610100")
+    // A number the server gave stays.
+    var own_number = Patch.new(false)
+    own_number.add(CUSTOM_MODEL_DATA, 17, numbered(5))
+    own_number.number(17, 14000343)
+    own_number.unnumber(14000343)
+    assert(own_number.kept == 1)
 }

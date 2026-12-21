@@ -96,6 +96,8 @@ What `ctx` gives a handler:
 | `ctx.state_at(side, bound)` | The state one of your two sides was in when the handler started. |
 | `ctx.close(reason)` | Asks the host to close the connection. |
 | `ctx.words` | Writes texts for the client at the end of the chain. If your step makes a text of its own with a translation key, give it to `ctx.words.adapt_outer` (ARCHITECTURE.md, "Texts"). |
+| `ctx.flag(key)`, `ctx.number(key)`, `ctx.names(key)`, `ctx.text(key)` | The operator's settings. |
+| `ctx.hold(through)`, `ctx.release()` | Keeps back what the server sends in play, all but the packets named, until the client has answered something. It is translated when it is let go. The engine lets go by itself after 30 seconds or 4 MiB (`engine/hold.calx`). |
 
 Rules that are easy to get wrong:
 

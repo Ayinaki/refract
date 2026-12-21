@@ -188,7 +188,7 @@ A handler receives a context that gives it:
 - a `Reader` over the source body and a `Writer` for the destination body;
 - the step's own typed storage for this connection (`session.calx`);
 - the registry mapping tables for this step (`mappings/`);
-- the operator's settings for this connection, `ctx.flag`, `ctx.number` and `ctx.names`
+- the operator's settings for this connection, `ctx.flag`, `ctx.number`, `ctx.names` and `ctx.text`
   ([Settings](../../plugin/README.md#settings));
 - a way to emit extra packets, toward either side, in the format of **this step's** side. A
   packet emitted toward the client by step N still passes through the steps below N.

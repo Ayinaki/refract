@@ -1,0 +1,19 @@
+{
+  "version": "26.4.1",
+  "url": "https://piston-data.mojang.com/v1/objects/c51ee711a01fe08367403248f57ab6be85b372ac/client.jar",
+  "parts": [
+    {"from":12477476,"to":12512687,"files":2,"sha256":"024af0a37773ad2cf2098d9d5fb2e6cda6fc7c91397847026d114cfd98a4e5f2"},
+    {"from":12701016,"to":12701235,"files":1,"sha256":"81d5603a920af875e470ea92b06d62a82f1a10b9bccde1a895d59f66e5e6cc5f"},
+    {"from":14360344,"to":14360523,"files":1,"sha256":"db6672fb6279224efc3e30beb823b4ce926ec2062216866609490697334b2120"},
+    {"from":14487189,"to":14487452,"files":1,"sha256":"9860b552073dfb6a401bc865216306b51817b9fc376df3d33e525c82f526c567"}
+  ],
+  "files": [
+    {"name":"block/leaf_litter","from":12477476,"packed":189,"size":190,"crc":1476300819,"method":8},
+    {"name":"block/moss_block","from":12512483,"packed":204,"size":204,"crc":1811100955,"method":8},
+    {"name":"block/torchflower","from":12701016,"packed":219,"size":221,"crc":1804807312,"method":8},
+    {"name":"item/amethyst_shard","from":14360344,"packed":179,"size":183,"crc":3721480826,"method":8},
+    {"name":"item/leaf_litter","from":14487189,"packed":263,"size":264,"crc":2751659049,"method":8}
+  ],
+  "recipe": "590dfcea35dec6d36719f36c4d0186c131d7e6f2ae5027d2e9623358fcea16fd",
+  "packs": {"47":"83e0ce09b82ebd566deba789f73d2b238b7dceb2","754":"80d507e30a41a9f4701ae300f2099d4a2b957fe1"}
+}

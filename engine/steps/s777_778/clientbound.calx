@@ -8,6 +8,7 @@ import step.{Ctx, Handler}
 import steps.s777_778.chunk.{biome_sections, sections}
 import steps.s777_778.items.{SetOf}
 import steps.s777_778.maps.{FALLING_BLOCK, MENU_JUKEBOX, Maps, PLAYER_778, SILENT_777, is_fire, poi}
+import steps.s777_778.packs.{joined}
 import steps.s777_778.store.{Store}
 import steps.s777_778.values.{END, next, particle, recipe_display, slot_display, value}
 import types.lpvec
@@ -81,6 +82,7 @@ impl Handler<Store> for Login {
         ctx.store.enter(try spawn_info(mut ctx.r, mut ctx.w))
         // Online mode, enforces secure chat.
         try ctx.r.copy_to(mut ctx.w, 2usize)
+        joined(mut ctx)
     }
 }
 

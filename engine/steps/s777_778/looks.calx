@@ -1,0 +1,89 @@
+/// What a client with one of Refract's resource packs gets in place of the usual stand-ins
+/// (`gen.looks`, docs/dev/LEGACY_TEXTURES.md): this step sends a newer block as a block state the
+/// client has twice, whose second copy looks like the newer block in the pack, and a real block of
+/// that state as the first copy. The steps below translate both as the ordinary blocks they are.
+///
+/// Items work the same way where a client can't tell two items of one kind apart (1.8), and
+/// elsewhere get a number in `custom_model_data`, on which the pack picks the model.
+module steps.s777_778.looks
+
+import gen.looks.{MODEL_BASE, models, states, swaps}
+import mappings.lookup.{IdMap}
+
+/// Where a connection is with its pack.
+pub enum Phase {
+    /// No pack, or the client didn't take it.
+    Off
+    /// To be offered with the first chunks.
+    Due
+    /// Offered, not answered yet.
+    Offered
+    /// The client has it.
+    On
+}
+
+/// The pack of one connection.
+pub struct Look {
+    pub phase: Phase = Phase.Off
+    /// The server, or another plugin, sent a pack of its own.
+    pub others: bool = false
+    // The block states as they were before `dress`, to go back to.
+    plain: List<(i32, i32)> = []
+}
+
+impl Look {
+    /// Makes `map`, the block states going down from 26.4, show what the pack for `client` has.
+    pub fn dress(mut self, map: mut IdMap, client: i32) {
+        self.undress(mut map)
+        var next = List<(i32, i32)>()
+        for (first, count, target, step) in states(client) {
+            for i in 0..count {
+                let (from, to) = (first + i, target + i * step)
+                next.push((from, map.get(to) ?? 0))
+                self.plain.push((from, map.get(from) ?? 0))
+            }
+        }
+        put(mut map, next)
+    }
+
+    /// Makes `map` what it was.
+    pub fn undress(mut self, map: mut IdMap) {
+        put(mut map, self.plain)
+        self.plain.clear()
+    }
+}
+
+fn put(map: mut IdMap, entries: List<(i32, i32)>) {
+    for (id, to) in entries {
+        if id >= 0 and usize.wrap(id) < map.map.len() {
+            map.map[usize.wrap(id)] = to
+        }
+    }
+}
+
+/// The items of a client that has the pack.
+pub struct ItemLooks {
+    swaps: List<(i32, i32, str)>
+    models: List<i32>
+}
+
+impl ItemLooks {
+    pub fn of(client: i32) -> ItemLooks {
+        return ItemLooks { swaps: swaps(client), models: models(client) }
+    }
+
+    /// The item `item` is sent as, and its name.
+    pub fn swap(self, item: i32) -> (i32, str)? {
+        for (from, to, name) in self.swaps {
+            if from == item {
+                return some((to, name))
+            }
+        }
+        return none
+    }
+
+    /// The number the pack knows `item` by.
+    pub fn model(self, item: i32) -> i32? {
+        return if self.models.contains(item) { some(MODEL_BASE + item) } else { none }
+    }
+}

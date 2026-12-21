@@ -4,7 +4,8 @@
 #
 # The client, its libraries, assets and Java come from Mojang's servers in each job and go with
 # the runner. They are never put in the repository, a cache or an artifact. The upload steps take
-# only text and our own screenshots.
+# only text and our own screenshots. The same goes for the resource packs Refract makes from
+# Mojang's textures on the server of a run.
 name: real-client
 run-name: ${{ inputs.versions }} on ${{ inputs.ref || github.ref_name }}
 
@@ -29,6 +30,9 @@ on:
       latency:
         description: How many milliseconds late each way is
         default: "0"
+      pack:
+        description: "yes or no: serve the resource packs Refract makes, and answer the game's question so"
+        default: ""
       control:
         description: Also run each client on Mojang's own server, to tell its own warnings apart
         type: boolean
@@ -173,6 +177,7 @@ jobs:
           SETTINGS: ${{ inputs.settings }}
           CONTROL: ${{ inputs.control }}
           LATENCY: ${{ inputs.latency }}
+          PACK: ${{ inputs.pack }}
           REFRACT_HARNESS_CACHE: ${{ runner.temp }}/harness-cache
         run: |
           args=(--version "$VERSION" --out "$RUNNER_TEMP/out/$VERSION" --downloads "$RUNNER_TEMP/mojang"
@@ -186,6 +191,7 @@ jobs:
             args+=(--settings "$RUNNER_TEMP/config.toml")
           fi
           if [ -n "$LATENCY" ]; then args+=(--latency "$LATENCY"); fi
+          if [ -n "$PACK" ]; then args+=(--pack "$PACK"); fi
           if [ "$CONTROL" != true ]; then args+=(--no-control); fi
           node tests/harness/bin/real-client.js "${args[@]}" --scenario "$SCENARIO"
 

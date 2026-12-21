@@ -2,6 +2,7 @@
 module steps.s777_778.store
 
 import steps.s777_778.items.{Items}
+import steps.s777_778.looks.{Look}
 import steps.s777_778.maps.{DROWNED_778, FROSTBITE_778, HUSK_778, Maps, ZOMBIE_778, ZOMBIE_VILLAGER_778, ZOMBIFIED_PIGLIN_778}
 import types.fires.{Fires}
 import wire.{Position}
@@ -36,6 +37,8 @@ pub struct Store {
     /// answered yet (`clientbound.BlockChange`).
     pub fires: Fires
     pub punched: List<Position>
+    /// Refract's resource pack for this client (`packs`).
+    pub look: Look = Look {}
 }
 
 pub fn new_store() -> Store {

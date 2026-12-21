@@ -37,8 +37,9 @@
 module steps.s777_778.items
 
 import nbt.tag.{Form, copy}
+import steps.s777_778.looks.{ItemLooks}
 import steps.s777_778.maps.{DISPENSE_BEHAVIOR, Maps, SILENT_777}
-import types.patch.{CUSTOM_DATA, ITEM_NAME, Patch}
+import types.patch.{CUSTOM_DATA, CUSTOM_MODEL_DATA, ITEM_NAME, Patch}
 import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
 
 /// How deeply stacks may nest inside stacks. Vanilla sets no limit of its own; this one keeps a
@@ -75,6 +76,8 @@ enum Inline {
 /// Copies item stacks from protocol `maps.ids.from` to `maps.ids.to`.
 pub struct Items {
     pub maps: Maps
+    /// Set for a client that has Refract's resource pack.
+    pub looks: ItemLooks? = none
 }
 
 impl Items {
@@ -104,7 +107,35 @@ impl Items {
     // Item `item` in the destination, as `types.item` does it: a stand-in's patch gets its mark
     // and name going down, and loses them going up.
     fn stand_in(self, item: i32, patch: mut Patch, named: bool) -> i32 ! Error {
-        return try patch.settle(self.maps.ids, item, try self.maps.item(item), named, (CUSTOM_DATA, ITEM_NAME))
+        let mapped = try self.maps.item(item)
+        let kinds = (CUSTOM_DATA, ITEM_NAME)
+        let looks = self.looks else {
+            return try patch.settle(self.maps.ids, item, mapped, named, kinds)
+        }
+        if self.maps.down() {
+            if let (shown, name) = looks.swap(item) {
+                try patch.stand_for(self.maps.ids.from, item, name, named, kinds)
+                return try self.maps.item(shown)
+            }
+            if let number = looks.model(item) {
+                patch.number(CUSTOM_MODEL_DATA, number)
+            }
+            return try patch.settle(self.maps.ids, item, mapped, named, kinds)
+        }
+        // Going up `mapped` is the item the client's stack is of, and the mark may name another.
+        if let real = try patch.marked(self.maps.ids.to) {
+            if let (shown, _) = looks.swap(real) {
+                if shown == mapped {
+                    _ = try patch.restore(self.maps.ids.to, kinds)
+                    return real
+                }
+            }
+        }
+        let real = try patch.settle(self.maps.ids, item, mapped, named, kinds)
+        if let number = looks.model(real) {
+            patch.unnumber(number)
+        }
+        return real
     }
 
     /// An `ItemStackTemplate`.
@@ -136,14 +167,20 @@ impl Items {
     /// component whose persistent form changed (the four above) won't match what the server
     /// computes, and the server then sends the slot again, as it does for any mismatch.
     pub fn hashed(self, r: mut Reader, w: mut Writer) ! Error {
-        w.varint(try self.maps.item(try r.varint()))
+        let item = try self.maps.item(try r.varint())
+        w.varint(item)
         w.varint(try r.varint())
+        // The server's stack has no model number where `stand_in` added one.
+        let numbered = if let looks = self.looks { looks.model(item) != none } else { false }
         let added = try r.count(MAX_LIST)
         var body = Writer.new()
         var kept = 0
         for _ in 0usize..added {
             let kind = try r.varint()
             let hash = try r.i32()
+            if numbered and (try self.maps.canon(kind)) == CUSTOM_MODEL_DATA {
+                continue
+            }
             if let k = try self.maps.component(kind) {
                 body.varint(k)
                 body.i32(hash)

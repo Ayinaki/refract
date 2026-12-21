@@ -47,6 +47,11 @@
 /// engine adds that name where the packet enters the chain (`stand_ins.calx`), as if the server had
 /// sent it, so no step has to know.
 ///
+/// **Holding.** A step may ask the engine to keep back what the server sends in play
+/// (`step.Ctx.hold`), and later to let it go. A kept packet gives an empty `Output`; the ones let
+/// go come out of later calls in either direction (`hold.calx`). A host with a clock calls
+/// `Translator.clock` while `holding`, so that a client that never answers isn't held for ever.
+///
 /// **Failures.** Nothing a client or a server sends makes the engine panic or loop: IDs are
 /// checked against the tables, a handler that fails drops its packet and is reported in
 /// `Output.problems`, and a chain of handlers that keep answering each other is cut off after
@@ -56,6 +61,7 @@ module pipeline
 import diag.{Diagnostics, Loss}
 import frame.{put_packet}
 import gen.packets.{packet_names}
+import hold.{Held, Kept}
 import session.{Call, Effect, Instance, Io, Session}
 import settings.{Settings}
 import stand_ins.{StandIns, stand_ins}
@@ -656,6 +662,7 @@ pub struct Translator {
     diagnosing: bool
     // The mobs the client has a stand-in for, by entity ID (`StandIns.follow_up`).
     known: Map<i32, i32>
+    held: Held? = none
 }
 
 impl Translator {
@@ -797,6 +804,12 @@ impl Translator {
     /// On none, call translate_body with this same direction, ID and output.
     pub fn begin_packet(mut self, way: Bound, id: i32, out: mut Output) -> i32? {
         out.clear()
+        if let h = self.held {
+            // A kept packet waits for `translate_body`, and so does one that can let others go.
+            if way == Bound.Clientbound or h.is_open() {
+                return none
+            }
+        }
         let entry = self.entry(way)
         if id >= 0 and self.session.aligned(way) {
             let t = table_index(self.session.state(entry, way), way)
@@ -818,13 +831,23 @@ impl Translator {
         self.hops_left = MAX_HOPS
         if way == Bound.Serverbound and self.session.state(0usize, way) == State.Handshake {
             self.handshake(id, body, mut out)
-        } else {
-            let entry = self.entry(way)
-            if way == Bound.Clientbound and self.session.state(entry, way) == State.Play {
-                self.deliver_named(entry, id, body, mut out)
-            } else {
-                self.deliver(entry, way, id, body, 0, mut out)
+        } else if way == Bound.Clientbound and self.keeps(id) {
+            if let h = mut self.held {
+                h.keep(id, body)
             }
+        } else {
+            self.enter(way, id, body, mut out)
+        }
+        self.let_go(mut out)
+    }
+
+    // Delivers a packet that enters the chain now, straight from its sender or after it was held.
+    fn enter(mut self, way: Bound, id: i32, body: own List<u8>, out: mut Output) {
+        let entry = self.entry(way)
+        if way == Bound.Clientbound and self.session.state(entry, way) == State.Play {
+            self.deliver_named(entry, id, body, mut out)
+        } else {
+            self.deliver(entry, way, id, body, 0, mut out)
         }
     }
 
@@ -849,6 +872,56 @@ impl Translator {
         self.deliver(entry, Bound.Clientbound, id, r.into_bytes(), 0, mut out)
         if let metadata = name {
             self.deliver(entry, Bound.Clientbound, mobs.metadata, metadata, 0, mut out)
+        }
+    }
+
+    /// Whether a step has the engine keep packets back.
+    pub fn holding(self) -> bool {
+        return self.held != none
+    }
+
+    /// The host's clock, in server ticks. Call it before a packet while `holding`.
+    pub fn clock(mut self, tick: i64) {
+        if let h = mut self.held {
+            h.clock(tick)
+        }
+    }
+
+    // Whether the clientbound packet `id` stays here for now.
+    fn keeps(self, id: i32) -> bool {
+        let h = self.held else return false
+        return self.server_state(Bound.Clientbound) == State.Play and not h.lets_through(id)
+    }
+
+    fn hold(mut self, through: String) {
+        if self.held != none {
+            return
+        }
+        let last = self.session.nodes() - 1usize
+        var ids = List<i32>()
+        for name in through.split(" ") {
+            ids.push(id_of(self.routes.value, last, table_index(State.Play, Bound.Clientbound), name))
+        }
+        self.held = some(Held.new(ids))
+    }
+
+    // Once the queue is open: translates the next few of the packets kept back.
+    fn let_go(mut self, out: mut Output) {
+        var next: List<Kept> = []
+        if let h = mut self.held {
+            if not h.is_open() {
+                return
+            }
+            next = h.take()
+        }
+        next.reverse()
+        while let kept = next.pop() {
+            self.hops_left = MAX_HOPS
+            self.enter(Bound.Clientbound, kept.id, kept.body, mut out)
+        }
+        let empty = if let h = self.held { h.done() } else { false }
+        if empty {
+            self.held = none
         }
     }
 
@@ -1194,6 +1267,12 @@ impl Translator {
                 Effect.SetState { side, bound, state: wanted } => {
                     let target = if side == Side.Lo { lo_node } else { hi_node }
                     self.session.set(target, bound, wanted)
+                },
+                Effect.Hold(through) => self.hold(through),
+                Effect.Release => {
+                    if let h = mut self.held {
+                        h.open()
+                    }
                 },
                 Effect.Close(reason) => {
                     if out.close == none {

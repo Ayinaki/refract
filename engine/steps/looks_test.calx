@@ -1,0 +1,387 @@
+/// Refract's resource packs (`steps.s777_778.packs`), through the whole chain to the two clients
+/// that have one: when it is offered, what the answer changes, and what each client then gets.
+module steps.looks_test
+
+import gen.looks.{MODEL_BASE, models, pack, states, swaps}
+import gen.packets.{packet_names}
+import gen.versions.{protocols}
+import hold.{HOLD_TICKS}
+import mappings.lookup.{Registry, load}
+import mappings.mobs.{MOBS}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import settings.{Settings}
+import state.{Bound, State}
+import steps.all.{step_between}
+import wire.{MAX_STRING, Position, Reader, Writer, to_hex}
+
+const SERVER: i32 = 779
+const CLIENTS: [i32; 2] = [47, 754]
+
+// 26.4 states and items.
+const LITTER: i32 = 35813
+const DEAD_BUSH_ITEM: i32 = 256
+const LITTER_ITEM: i32 = 343
+const MOSS_ITEM: i32 = 345
+
+const LOADED: i32 = 0
+const DECLINED: i32 = 1
+const ACCEPTED: i32 = 3
+
+struct Rig {
+    t: Translator
+    client: i32
+    out: Output
+}
+
+impl Rig {
+    fn new(client: i32, text: str) -> Rig {
+        var atlas = Atlas.new(protocols(), packet_names, step_between)
+        var t = match Translator.new(mut atlas, client, SERVER, Mode.Strict) {
+            ok(made) => made,
+            err(e) => panic(e.message),
+        }
+        t.configure(Settings.read(String(text)))
+        t.set_state(State.Play)
+        return Rig { t: t, client: client, out: Output.new() }
+    }
+
+    fn names(self) -> List<String> {
+        var out = List<String>()
+        for p in self.out.to_client {
+            out.push(packet_names(self.client, State.Play, Bound.Clientbound)[usize.wrap(p.id)].copy())
+        }
+        return out
+    }
+
+    // A packet from the server; its name and body are 26.4.1's.
+    fn server(mut self, name: str, body: own Writer) -> List<String> {
+        let id = id_of(SERVER, Bound.Clientbound, name)
+        match self.t.clientbound(id, body.into_bytes(), mut self.out) {
+            Routed.Forward(_) => return [String("forwarded")],
+            Routed.Translated => return self.names(),
+        }
+    }
+
+    // The client's answer about a pack. Nothing about it may reach the server.
+    fn answer(mut self, action: i32) -> List<String> {
+        var w = Writer.new()
+        if self.client < 210 {
+            w.string(String("0123456789012345678901234567890123456789"), 40)
+        }
+        w.varint(action)
+        _ = self.t.serverbound(id_of(self.client, Bound.Serverbound, "resource_pack_receive"), w.into_bytes(), mut self.out)
+        assert(self.out.to_server.is_empty() and self.out.problems.is_empty())
+        return self.names()
+    }
+
+    // `login`, as far as this step reads it. The steps below want registries, and fail on it.
+    fn login(mut self) {
+        var w = Writer.new()
+        w.i32(1)
+        w.bool(false)
+        for _ in 0..4 { w.varint(0) }
+        for _ in 0..3 { w.bool(false) }
+        w.varint(0)
+        w.string(String("minecraft:overworld"), MAX_STRING)
+        w.varint(0)
+        w.varint(0)
+        w.bool(false)
+        w.bool(false)
+        w.varint(0)
+        w.varint(63)
+        w.bool(false)
+        w.bool(false)
+        _ = self.server("login", w)
+    }
+
+    // The state the client gets for a block change.
+    fn shown(self) -> i32 ! Error {
+        for p in self.out.to_client {
+            var r = Reader.new(self.out.body(p))
+            _ = try r.position(self.client)
+            return try r.varint()
+        }
+        fail "no block change came out"
+    }
+
+    fn block(mut self, state: i32) -> List<String> {
+        var w = Writer.new()
+        w.position(Position { x: 1, y: 70, z: 1 }, SERVER)
+        w.varint(state)
+        return self.server("block_change", w)
+    }
+}
+
+fn id_of(protocol: i32, bound: Bound, packet: str) -> i32 {
+    for (i, name) in packet_names(protocol, State.Play, bound).enumerate() {
+        if name == packet {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no {packet}")
+}
+
+const URL: str = "newer_textures_url = \"http://packs.example/refract\""
+const OFF: str = "newer_textures = false\nnewer_textures_1_8 = true\nnewer_textures_url = \"http://packs.example/refract\""
+const ON: str = "newer_textures_1_8 = true\nnewer_textures_url = \"http://packs.example/refract\"\n"
+
+// What a table takes a 26.4 state to, all the way down to `client`.
+fn below(client: i32, registry: Registry) -> List<i32> {
+    let maps = load()
+    let all = protocols()
+    var out = List<i32>()
+    for i in 1usize..all.len() {
+        let at = all.len() - i
+        if all[at] <= client {
+            break
+        }
+        if all[at] == SERVER {
+            continue
+        }
+        let step = maps.table(all[at], all[at - 1usize], registry)!
+        if out.is_empty() {
+            out = step.map.copy()
+        } else {
+            for id in mut out {
+                id = step.get(id) ?? 0
+            }
+        }
+    }
+    return out
+}
+
+@test
+fn a_client_that_loads_the_pack_gets_what_was_kept_back_with_the_new_look() ! Error {
+    for client in CLIENTS {
+        let plain = below(client, Registry.BlockState)
+        var rig = Rig.new(client, ON)
+        assert(rig.block(LITTER) == ["block_change"] and (try rig.shown()) == plain[usize.wrap(LITTER)])
+        rig.login()
+        assert(rig.t.holding())
+        assert(rig.block(LITTER).is_empty() and rig.out.problems.is_empty())
+        var alive = Writer.new()
+        alive.i64(5)
+        assert(rig.server("keep_alive", alive) == ["keep_alive"])
+        // The offer, with the first chunks.
+        assert(rig.server("chunk_batch_start", Writer.new()) == ["resource_pack_send"])
+        let hash = pack(client)!
+        var r = Reader.new(rig.out.body(rig.out.to_client[0]))
+        assert((try r.string(MAX_STRING)) == "http://packs.example/refract/{hash}.zip" and (try r.string(40)) == hash and r.left() == 0usize)
+        assert(rig.answer(ACCEPTED).is_empty() and rig.t.holding())
+        assert(rig.answer(LOADED) == ["block_change"] and not rig.t.holding())
+        let litter = try rig.shown()
+        assert(litter != plain[usize.wrap(LITTER)])
+        // From here on at once.
+        assert(rig.block(LITTER) == ["block_change"] and (try rig.shown()) == litter)
+    }
+}
+
+@test
+fn a_mob_that_was_kept_back_still_gets_its_name() {
+    let warden = MOBS[..].position(|mob| mob.0 == "warden")!
+    for client in CLIENTS {
+        var rig = Rig.new(client, ON)
+        rig.login()
+        var w = Writer.new()
+        w.varint(5)
+        w.raw([7; 16])
+        w.varint(i32.wrap(warden))
+        for v in [8.5, 64.0, 8.5] {
+            w.f64(v)
+        }
+        w.raw([0; 5])
+        assert(rig.server("spawn_entity", w).is_empty())
+        _ = rig.server("chunk_batch_start", Writer.new())
+        assert(rig.answer(LOADED) == ["spawn_entity_living", "entity_metadata"], "{client}: {rig.names().join(" ")}")
+    }
+}
+
+@test
+fn a_client_that_says_no_gets_the_usual_stand_ins() ! Error {
+    for client in CLIENTS {
+        let plain = below(client, Registry.BlockState)
+        for action in [DECLINED, 2] {
+            var rig = Rig.new(client, ON)
+            rig.login()
+            _ = rig.block(LITTER)
+            _ = rig.server("chunk_batch_start", Writer.new())
+            assert(rig.answer(action) == ["block_change"])
+            assert((try rig.shown()) == plain[usize.wrap(LITTER)] and not rig.t.holding())
+        }
+    }
+}
+
+@test
+fn a_client_that_never_answers_is_let_in_after_a_while() ! Error {
+    for client in CLIENTS {
+        let plain = below(client, Registry.BlockState)
+        var rig = Rig.new(client, ON)
+        rig.login()
+        _ = rig.server("chunk_batch_start", Writer.new())
+        rig.t.clock(50)
+        assert(rig.block(LITTER).is_empty())
+        rig.t.clock(50 + HOLD_TICKS)
+        assert(rig.block(LITTER) == ["block_change", "block_change"])
+        assert((try rig.shown()) == plain[usize.wrap(LITTER)] and not rig.t.holding())
+        // It changes its mind: the blocks sent from now on have the look.
+        assert(rig.answer(LOADED).is_empty())
+        _ = rig.block(LITTER)
+        assert((try rig.shown()) != plain[usize.wrap(LITTER)])
+    }
+}
+
+@test
+fn nothing_is_offered_without_the_setting_the_address_or_a_pack() {
+    for (client, text) in [(754, ""), (47, URL), (754, OFF), (47, "newer_textures_1_8 = true"), (340, ON), (763, ON)] {
+        var rig = Rig.new(client, text)
+        rig.login()
+        assert(not rig.t.holding())
+        assert(rig.server("chunk_batch_start", Writer.new()).filter(|n| n == "resource_pack_send").is_empty())
+    }
+}
+
+@test
+fn the_servers_own_pack_comes_first() ! Error {
+    for client in CLIENTS {
+        let plain = below(client, Registry.BlockState)
+        // Before the offer is due, as Calcite sends its plugins' pack, and after the client took it.
+        for late in [false, true] {
+            var rig = Rig.new(client, ON)
+            rig.login()
+            _ = rig.block(LITTER)
+            if late {
+                _ = rig.server("chunk_batch_start", Writer.new())
+                _ = rig.answer(LOADED)
+            }
+            var theirs = Writer.new()
+            theirs.i64(1)
+            theirs.i64(2)
+            theirs.string(String("http://theirs/a.zip"), MAX_STRING)
+            theirs.string(String(), 40)
+            theirs.bool(true)
+            theirs.bool(false)
+            let sent = rig.server("add_resource_pack", theirs)
+            assert(sent[0] == "resource_pack_send" and sent.len() == (if late { 1usize } else { 2usize }), "{sent}")
+            assert(not rig.server("chunk_batch_start", Writer.new()).contains(String("resource_pack_send")))
+            _ = rig.block(LITTER)
+            assert((try rig.shown()) == plain[usize.wrap(LITTER)])
+            // The answer is the server's.
+            var w = Writer.new()
+            if client < 210 {
+                w.string(String(), 40)
+            }
+            w.varint(DECLINED)
+            _ = rig.t.serverbound(id_of(client, Bound.Serverbound, "resource_pack_receive"), w.into_bytes(), mut rig.out)
+            assert(rig.out.to_server.len() == 1usize)
+        }
+    }
+}
+
+@test
+fn no_real_block_looks_like_a_stand_in() {
+    for client in CLIENTS {
+        let plain = below(client, Registry.BlockState)
+        var dressed = plain.copy()
+        // The states that stand for something, and all the others.
+        var looks = List<(i32, i32)>()
+        for (first, count, target, step) in states(client) {
+            for i in 0..count {
+                dressed[usize.wrap(first + i)] = plain[usize.wrap(target + i * step)]
+            }
+        }
+        for (first, count, _, _) in states(client) {
+            for i in 0..count {
+                // A stand-in is a block that this client lacks, so it had another's state.
+                let id = usize.wrap(first + i)
+                if plain[id] != dressed[id] and dressed.filter(|s| s == dressed[id]).len() == 1usize {
+                    looks.push((first + i, dressed[id]))
+                }
+            }
+        }
+        // 16 kinds of leaf litter, the moss block and the torchflower.
+        assert(looks.len() == 18usize, "{client}: {looks}")
+    }
+}
+
+// The stack of `item` as the client gets it, and as the server gets it back from creative mode.
+fn there_and_back(rig: mut Rig, item: i32) -> (String, String) ! Error {
+    var body = Writer.new()
+    body.varint(0)
+    body.varint(0)
+    body.i16(36)
+    body.varint(1)
+    body.varint(item)
+    body.u8(0)
+    body.u8(0)
+    assert(rig.server("set_slot", body) == ["set_slot"] and rig.out.problems.is_empty())
+    let sent = rig.out.body(rig.out.to_client[0])
+    var back = Writer.new()
+    back.i16(36)
+    back.raw(sent[3usize..])
+    _ = rig.t.serverbound(id_of(rig.client, Bound.Serverbound, "set_creative_slot"), back.into_bytes(), mut rig.out)
+    assert(rig.out.to_server.len() == 1usize and rig.out.problems.is_empty())
+    return (to_hex(sent[3usize..]), to_hex(rig.out.body(rig.out.to_server[0])))
+}
+
+fn untouched(item: i32) -> String {
+    var w = Writer.new()
+    w.i16(36)
+    w.varint(1)
+    w.varint(item)
+    w.u8(0)
+    w.u8(0)
+    return to_hex(w.into_bytes())
+}
+
+fn hex_text(text: str) -> String {
+    return to_hex(String(text).to_bytes())
+}
+
+@test
+fn items_get_their_look_and_come_back_as_themselves() ! Error {
+    for client in CLIENTS {
+        let plain = below(client, Registry.Item)
+        var rig = Rig.new(client, ON)
+        let (before, _) = try there_and_back(mut rig, LITTER_ITEM)
+        rig.login()
+        _ = rig.server("chunk_batch_start", Writer.new())
+        _ = rig.answer(LOADED)
+        for item in 1..i32.wrap(plain.len()) {
+            let (_, back) = try there_and_back(mut rig, item)
+            // Maps get their number before 1.13 (`stand_in_test`).
+            assert(back == untouched(item) or back.ends_with("0100310100"), "{client}: {item} came back as {back}")
+        }
+        let (litter, _) = try there_and_back(mut rig, LITTER_ITEM)
+        let (bush, _) = try there_and_back(mut rig, DEAD_BUSH_ITEM)
+        assert(litter != before and litter.contains(hex_text("Leaf Litter")), "{client}: {litter} was {before}")
+        assert(not bush.contains(hex_text("Refract")) and not bush.contains(hex_text("CustomModelData")), "{client}: {bush}")
+        if client == 47 {
+            // Infested cobblestone (97:1), and the real one as cobblestone (4) under its name.
+            assert(litter.starts_with("0061010001"), litter)
+            let (moss, _) = try there_and_back(mut rig, MOSS_ITEM)
+            assert(moss.starts_with("0061010003") and moss.contains(hex_text("Moss Block")))
+            for (item, shown, name) in swaps(client) {
+                let (sent, _) = try there_and_back(mut rig, item)
+                assert(sent.contains(hex_text(name)))
+                assert(sent.starts_with(hex_stack(plain[usize.wrap(shown)])), "{name}: {sent}")
+            }
+            continue
+        }
+        for item in models(client) {
+            let (sent, _) = try there_and_back(mut rig, item)
+            var number = Writer.new()
+            number.i32(MODEL_BASE + item)
+            // TAG_Int CustomModelData, in the stack's root compound.
+            assert(sent.contains("03000f{hex_text("CustomModelData")}{to_hex(number.into_bytes())}"), sent)
+        }
+    }
+}
+
+// One of numeric item `id * 16 + damage`, up to its NBT.
+fn hex_stack(id: i32) -> String {
+    var w = Writer.new()
+    w.i16(i16.wrap(id >> 4))
+    w.i8(1)
+    w.i16(i16.wrap(id & 15))
+    return to_hex(w.into_bytes())
+}

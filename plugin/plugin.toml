@@ -5,8 +5,10 @@ api_version = "1.7"
 # Raw packet calls name packets by their IDs in these protocols. 779 is Minecraft 26.4.1, the
 # protocol Calcite speaks.
 protocol = [779]
-# Default Calcite policy grants this on request. See plugin/README.md for strict mode.
-capabilities = ["raw_packets"]
+# Default Calcite policy grants these on request. See plugin/README.md for strict mode. Only
+# raw_packets is needed to translate: `net_http` and `files` are for newer textures, which are
+# fetched from Mojang once and kept in plugins/refract/files.
+capabilities = ["raw_packets", "net_http", "files"]
 
 [directory]
 summary = "Let Minecraft Java players from 1.8 through 26.4.1 join a Calcite 26.4.1 server. Drop one file into plugins/ and keep your existing server address."

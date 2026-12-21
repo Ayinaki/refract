@@ -1,0 +1,121 @@
+/// The packets a step asked the engine to keep back (`step.Ctx.hold`), such as the first chunks
+/// until the client has answered for a resource pack.
+///
+/// They are kept as the server sent them and translated when they are let go, so a step can decide
+/// meanwhile how it will translate them. They leave in order, a few for each packet that arrives in
+/// either direction (`MAX_PACKETS`, `MAX_BYTES`): Calcite gives one call 20 ms, and a chunk takes a
+/// good part of that. Until the last has left, new ones queue behind it.
+module hold
+
+/// The most packets one call lets go, and the bytes after which it lets go no more. One always
+/// leaves.
+const MAX_PACKETS: usize = 16
+const MAX_BYTES: usize = 32768
+
+/// More than this and the queue opens by itself. A vanilla server waits for an answer after its
+/// first batch of chunks, so it sends far less.
+const MAX_KEPT: usize = 4194304
+
+/// How many server ticks the engine waits before it lets go by itself: 30 seconds.
+pub const HOLD_TICKS: i64 = 600
+
+/// A packet kept back: its ID and body.
+pub struct Kept {
+    pub id: i32
+    pub body: List<u8>
+}
+
+pub struct Held {
+    // The IDs of the packets that aren't kept.
+    through: List<i32>
+    kept: Deque<Kept>
+    bytes: usize
+    opened: bool
+    until: i64?
+}
+
+impl Held {
+    pub fn new(through: own List<i32>) -> Held {
+        return Held { through: through, kept: Deque<Kept>(), bytes: 0usize, opened: false, until: none }
+    }
+
+    pub fn lets_through(self, id: i32) -> bool {
+        return self.through.contains(id)
+    }
+
+    pub fn keep(mut self, id: i32, body: own List<u8>) {
+        self.bytes += body.len()
+        self.kept.push_last(Kept { id: id, body: body })
+        if self.bytes > MAX_KEPT {
+            self.opened = true
+        }
+    }
+
+    pub fn open(mut self) {
+        self.opened = true
+    }
+
+    pub fn is_open(self) -> bool {
+        return self.opened
+    }
+
+    /// Whether it is open and empty, so there is nothing more to do.
+    pub fn done(self) -> bool {
+        return self.opened and self.kept.is_empty()
+    }
+
+    /// The host's clock: opens the queue `HOLD_TICKS` after the first call.
+    pub fn clock(mut self, tick: i64) {
+        let end = self.until ?? (tick + HOLD_TICKS)
+        self.until = some(end)
+        if tick >= end {
+            self.opened = true
+        }
+    }
+
+    /// The packets to let go in this call.
+    pub fn take(mut self) -> List<Kept> {
+        var out = List<Kept>()
+        var size = 0usize
+        while out.len() < MAX_PACKETS and size < MAX_BYTES {
+            let next = self.kept.pop_first() else break
+            size += next.body.len()
+            out.push(next)
+        }
+        self.bytes -= size
+        return out
+    }
+}
+
+@test
+fn packets_leave_in_order_a_few_at_a_time() {
+    var h = Held.new([7])
+    assert(h.lets_through(7) and not h.lets_through(1))
+    for i in 0..20 {
+        h.keep(i, [1])
+    }
+    h.keep(20, [0; 40000])
+    h.keep(21, [0; 40000])
+    assert(not h.is_open())
+    h.open()
+    let first = h.take()
+    assert(first.len() == 16usize and first[15].id == 15 and not h.done())
+    let second = h.take()
+    assert(second.len() == 5usize and second[4].id == 20)
+    assert(h.take().len() == 1usize and h.done() and h.bytes == 0usize)
+}
+
+@test
+fn it_opens_by_itself_after_a_time_or_too_many_bytes() {
+    var h = Held.new([])
+    h.clock(1000)
+    h.clock(1000 + HOLD_TICKS - 1)
+    assert(not h.is_open())
+    h.clock(1000 + HOLD_TICKS)
+    assert(h.is_open())
+    var full = Held.new([])
+    full.keep(1, [0; MAX_KEPT])
+    assert(not full.is_open())
+    full.keep(1, [0])
+    assert(full.is_open())
+}

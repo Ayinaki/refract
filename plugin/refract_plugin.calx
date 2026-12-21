@@ -1,6 +1,6 @@
 /// Calcite owns the socket, transport, authentication and admission checks.
 /// Refract claims only known non-native protocols, with one engine per connection.
-import calcite.{AbiError, CALL_KIND_FRAME, CALL_KIND_MESSAGE, CALL_KIND_PACKET, Connection, DIRECTION_CLIENTBOUND, DIRECTION_SERVERBOUND, FRAME_DIRECTION_CLOSED, GlobalCtx, LOG_LEVEL_INFO, LOG_LEVEL_WARN, NetCtx, PRIORITY_EARLY, PROTOCOL_STATE_HANDSHAKE, PROTOCOL_STATE_LOGIN, PROTOCOL_STATE_STATUS, RegionCtx, STATUS_BAD_ARGUMENT, STATUS_OK, TRANSLATE_FLAG_CONNECTION_HEAP, TRANSLATE_FLAG_LEGACY_LOGIN}
+import calcite.{AbiError, CALL_KIND_ASYNC, CALL_KIND_FRAME, CALL_KIND_MESSAGE, CALL_KIND_PACKET, Connection, DIRECTION_CLIENTBOUND, DIRECTION_SERVERBOUND, FRAME_DIRECTION_CLOSED, GlobalCtx, LOG_LEVEL_INFO, LOG_LEVEL_WARN, NetCtx, PRIORITY_EARLY, PROTOCOL_STATE_HANDSHAKE, PROTOCOL_STATE_LOGIN, PROTOCOL_STATE_STATUS, RegionCtx, STATUS_BAD_ARGUMENT, STATUS_OK, TRANSLATE_FLAG_CONNECTION_HEAP, TRANSLATE_FLAG_LEGACY_LOGIN}
 import calcite.abi.{ConnectionFrames, connection_frame}
 import blocks.{answer, ask}
 import calcite.kit.{to_bytes}
@@ -13,6 +13,7 @@ import refract.state.{Bound, State}
 import refract.version.{CONFIGURATION_FROM}
 import refract.wire.{Reader}
 import std.nbt.{Tag}
+import textures
 import translate.{Handshake, NEW, hello, legacy_login, read_handshake, status_for, success, translates, write_handshake}
 
 const CURRENT: Connection = Connection { raw: 0x0900000000000000 }
@@ -30,6 +31,10 @@ fn load(ctx: u64) -> i32 {
     for problem in settings.problems {
         say_global(g, LOG_LEVEL_WARN, problem.copy())
     }
+    // So are the textures: without them, older clients see the usual stand-ins.
+    if let err(e) = textures.start(g, settings) {
+        say_global(g, LOG_LEVEL_WARN, "Could not start fetching newer textures ({e.name()})")
+    }
     if settings.flag("debug") {
         let traced = if settings.flag("trace") { " with the packet trace" } else { "" }
         say_global(g, LOG_LEVEL_INFO, "Debug mode is on{traced}: see docs/dev/DEBUG.md")
@@ -41,6 +46,14 @@ fn load(ctx: u64) -> i32 {
 fn call(ctx: u64, kind: u32, target: u64, len: u32) -> i32 {
     if kind == CALL_KIND_FRAME {
         return connection_frame(ctx, target, len, create)
+    }
+    if kind == CALL_KIND_ASYNC {
+        // A fault here costs the textures and never a connection.
+        let g = GlobalCtx { token: ctx }
+        if let err(e) = textures.done(g, target) {
+            say_global(g, LOG_LEVEL_WARN, "Newer textures stopped ({e.name()}). Refract tries again when the server starts")
+        }
+        return STATUS_OK
     }
     if kind == CALL_KIND_PACKET {
         if let err(e) = claim(NetCtx { token: ctx }) { return e.code }
@@ -227,6 +240,7 @@ impl Session {
 fn relay(net: NetCtx, t: mut Translator, out: mut Output, dbg: mut Debug, player: String, protocol: i32, direction: u32, packet: u32, reported: bool) -> u64 ! AbiError {
     let way = if direction == DIRECTION_CLIENTBOUND { Bound.Clientbound } else { Bound.Serverbound }
     let id = i32.wrap(packet)
+    if t.holding() { t.clock(tick(net)) }
     // The states a trace names packets in, before this packet can change them.
     var entry_state = State.Play
     if dbg.trace {

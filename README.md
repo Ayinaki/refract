@@ -46,6 +46,16 @@ See [real-client checks](docs/dev/TESTING.md#real-client-checks) and the
 The server must run the supported Calcite build. Old clients have limits on world
 height, blocks, entities and controls. See [known limits](docs/dev/CALCITE_LIMITS.md).
 
+### Newer textures
+
+Players on 1.16.5 can see some newer blocks and items as themselves, with a small resource pack made on your
+server from the textures it fetches from Mojang. See [how to set it up](plugin/README.md#newer-textures).
+
+**For 1.8 this is off by default**, because of a bug in Minecraft 1.8's own client (1.8.7 to 1.8.9, fixed by
+Mojang in 1.9): the game crashes when a player accepts any server's resource pack and has no folder named
+`server-resource-packs` in the game folder. Making that empty folder once prevents it. The setting is
+[`newer_textures_1_8`](plugin/README.md#newer-textures-on-18).
+
 Refract is an independent MIT implementation. It shares no code or mapping data with
 ViaVersion, ViaBackwards or ViaRewind.
 
