@@ -37,6 +37,9 @@ const UPDATE_LATENCY: u8 = 0x10
 const UPDATE_DISPLAY_NAME: u8 = 0x20
 const UPDATE_LIST_ORDER: u8 = 0x40
 
+/// `respawn`'s flag for a player who keeps their entity data (`KEEP_ENTITY_DATA`).
+const KEEP_ENTITY_DATA: u8 = 0x02
+
 /// `Relative` of the 1.21.3 jar, bit = 1 << ordinal: X, Y, Z, Y_ROT, X_ROT, then DELTA_X,
 /// DELTA_Y, DELTA_Z and ROTATE_DELTA, which 1.21.1's five-bit byte doesn't have.
 const REL_X: u32 = 0x01
@@ -120,14 +123,21 @@ impl Handler<Store> for Login {
     }
 }
 
-/// `respawn`: `seaLevel` goes, as in `login`.
+/// `respawn`: `seaLevel` goes, as in `login`. Without `KEEP_ENTITY_DATA` both sides start a new player
+/// with no key held (`ClientPacketListener.handleRespawn` of the 1.21.1 jar).
 pub struct Respawn {}
 
 impl Handler<Store> for Respawn {
     fn run(ctx: mut Ctx<Store>) ! Error {
         ctx.store.entities.clear()
         try spawn_info(mut ctx.r, mut ctx.w)
-        try ctx.r.copy_to(mut ctx.w, 1usize)
+        let kept = try ctx.r.u8()
+        ctx.w.u8(kept)
+        if (kept & KEEP_ENTITY_DATA) == 0 {
+            ctx.store.input = 0
+            ctx.store.sneaking = false
+            ctx.store.sprinting = false
+        }
     }
 }
 

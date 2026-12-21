@@ -520,6 +520,7 @@ part of CI: it needs a Calcite executable and takes about two minutes per client
 | `guesses` | A client up to 1.16.5 has guessed three things wrong before a click. The answer to each kind of click, from the left button to a drag, puts all of them right, and the server has as many items as before. |
 | `fast-clicks` | Seven quick clicks, sent without waiting for the server's answers, leave no stack behind on the cursor. Nine tries. |
 | `use` | Bread fills the food bar and one is used up; an axe loses one point for one log. |
+| `sneak` | The server and a second client see when the player sneaks and sprints, and when they stop. Sneaking places a block on a crafting table and a chest and opens neither; without it the table opens. The sneak key gets the player off a minecart, a boat and a horse, and they don't sneak afterwards. |
 
 A stage fails with the exact difference, and every fault the plugin logged during it is a failure too.
 Then the failed stages run once more with the plugin's [packet trace](DEBUG.md#the-trace) on, under
@@ -602,7 +603,8 @@ on 1.8.9 to 1.16.5, and the default (no latency, 30 ms between clicks) in three 
 Several branches can add stages at once if each keeps to its own file:
 
 - **A new stage** is one new file and one line in `stages/index.js`. The order there is the order they run in;
-  put yours last unless it needs another place. Helpers only your stage uses stay in its file. A change to
+  put yours last unless it needs another place. Helpers only your stage uses stay in its file.
+  [player.js](../../tests/harness/lib/survival/player.js) presses keys, rides, reads the server's flags of the player and brings a second client to watch. A change to
   `context.js`, `server.js`, `run.js`, `compare.js` or a driver reaches every stage, so make it a commit
   of its own and run the whole suite on 47, 404, 754, 775 and 779.
 - **A fault you find and don't fix** gets an entry in `known.js` with the exact protocol range you saw it in, and a

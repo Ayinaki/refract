@@ -9,7 +9,9 @@ import wire.{Writer}
 const MAX_LIST: usize = 65536
 
 /// `player_command` actions (`ServerboundPlayerCommandPacket.Action`, the same nine in both
-/// jars): `START_SPRINTING` 3, `STOP_SPRINTING` 4.
+/// jars): `PRESS_SHIFT_KEY` 0, `RELEASE_SHIFT_KEY` 1, `START_SPRINTING` 3, `STOP_SPRINTING` 4.
+const START_SNEAKING: i32 = 0
+const STOP_SNEAKING: i32 = 1
 const START_SPRINTING: i32 = 3
 const STOP_SPRINTING: i32 = 4
 
@@ -42,6 +44,9 @@ impl Handler<Store> for ClientInformation {
 /// sets its known movement to zero). The step sends `tick_end` after each movement packet, so
 /// the known movement is the last packet's until the next one; a 1.21.1 client sends a position
 /// at least once a second, standing still or not.
+///
+/// A client that rides only turns (`LocalPlayer.tick` of the 1.21.1 jar), so any other movement packet
+/// says it doesn't: the keys its last `steer_vehicle` held are let go.
 pub struct Moved {}
 
 impl Handler<Store> for Moved {
@@ -53,7 +58,12 @@ impl Handler<Store> for Moved {
         var out = Writer.new()
         try ctx.r.copy_to(mut out, n - 1usize)
         out.u8(if try ctx.r.bool() { 1 } else { 0 })
-        ctx.forward(name_of(n), out)
+        let name = name_of(n)
+        if name != "look" {
+            let keys = on_foot(ctx.store)
+            hold(mut ctx, keys)
+        }
+        ctx.forward(name, out)
         ctx.to_server("tick_end", Writer.new())
     }
 }
@@ -151,15 +161,39 @@ impl Handler<Store> for TeleportConfirm {
     }
 }
 
-/// `entity_action` (vanilla `player_command`): only watched, for the sprint bit of
-/// `player_input`.
+// The keys the step knows of a client on foot.
+fn on_foot(store: Store) -> u8 {
+    return (if store.sneaking { SHIFT } else { 0u8 }) | (if store.sprinting { SPRINT } else { 0u8 })
+}
+
+// Tells the server the keys held, when they changed.
+fn hold(ctx: mut Ctx<Store>, input: u8) {
+    if input == ctx.store.input {
+        return
+    }
+    ctx.store.input = input
+    var out = Writer.new()
+    out.u8(input)
+    ctx.to_server("player_input", out)
+}
+
+/// `entity_action` (vanilla `player_command`): a 1.21.1 client on foot tells of sneaking only here,
+/// when it changes (`LocalPlayer.sendPosition`). A 1.21.3 client sends it as well as the shift bit of
+/// `player_input`, and a 1.21.6 server reads that bit alone, so both go to the server.
 pub struct PlayerCommand {}
 
 impl Handler<Store> for PlayerCommand {
     fn run(ctx: mut Ctx<Store>) ! Error {
         _ = try ctx.r.varint()
         let action = try ctx.r.varint()
-        if action == START_SPRINTING {
+        let keys = ctx.store.input
+        if action == START_SNEAKING {
+            ctx.store.sneaking = true
+            hold(mut ctx, keys | SHIFT)
+        } else if action == STOP_SNEAKING {
+            ctx.store.sneaking = false
+            hold(mut ctx, keys & ~SHIFT)
+        } else if action == START_SPRINTING {
             ctx.store.sprinting = true
         } else if action == STOP_SPRINTING {
             ctx.store.sprinting = false
@@ -201,12 +235,6 @@ impl Handler<Store> for SteerVehicle {
         if ctx.store.sprinting {
             input |= SPRINT
         }
-        if input == ctx.store.input {
-            return
-        }
-        ctx.store.input = input
-        var out = Writer.new()
-        out.u8(input)
-        ctx.to_server("player_input", out)
+        hold(mut ctx, input)
     }
 }

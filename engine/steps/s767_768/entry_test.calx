@@ -224,6 +224,43 @@ fn steering_becomes_player_input() {
 }
 
 @test
+fn sneaking_on_foot_holds_the_shift_key() {
+    var t = translator(State.Play)
+    let pressed = up(mut t, State.Play, "entity_action", String("000000"))
+    assert(pressed == ["{sb("player_input")}:20", "{sb("entity_action")}:000000"], "{pressed}")
+    // Moving on doesn't let go of it.
+    let moved = up(mut t, State.Play, "flying", String("01"))
+    assert(moved == ["{sb("flying")}:01", "{sb("tick_end")}:"], "{moved}")
+    let released = up(mut t, State.Play, "entity_action", String("000100"))
+    assert(released == ["{sb("player_input")}:00", "{sb("entity_action")}:000100"], "{released}")
+}
+
+@test
+fn keys_held_while_riding_are_let_go_on_foot() {
+    var t = translator(State.Play)
+    // Forward 1 and shift, which gets the rider off; the client turns, but doesn't move.
+    let off = up(mut t, State.Play, "steer_vehicle", String("000000003f80000002"))
+    assert(off == ["{sb("player_input")}:21"], "{off}")
+    assert(up(mut t, State.Play, "look", String("000000000000000000")).len() == 2usize)
+    let moved = up(mut t, State.Play, "flying", String("01"))
+    assert(moved == ["{sb("player_input")}:00", "{sb("flying")}:01", "{sb("tick_end")}:"], "{moved}")
+}
+
+@test
+fn a_new_player_holds_no_key() {
+    // Dimension, its name, seed, game modes, debug and flat, no death place, portal cooldown.
+    let world = "000161000000000000000000ff00000000"
+    var t = translator(State.Play)
+    _ = up(mut t, State.Play, "entity_action", String("000000"))
+    // Then the sea level and what the player keeps.
+    _ = down(mut t, State.Play, "respawn", "{world}3f03")
+    assert(up(mut t, State.Play, "entity_action", String("000000")).len() == 1usize)
+    _ = down(mut t, State.Play, "respawn", "{world}3f00")
+    let again = up(mut t, State.Play, "entity_action", String("000000"))
+    assert(again == ["{sb("player_input")}:20", "{sb("entity_action")}:000000"], "{again}")
+}
+
+@test
 fn client_information_gets_the_particle_status() {
     var t = translator(State.Configuration)
     let body = "05656e5f75730c00017f010001"
