@@ -14,6 +14,7 @@ import steps.s578_735.store.{FALLING_BLOCK, FIRE_FIRST, FIRE_LAST, FISHING_BOBBE
 import steps.s578_735.text
 import types.fires.{Burning}
 import types.substitute.{note}
+import types.tags.{TAG_LISTS, members}
 import types.v1161.{MAX_LIST, S_COMPONENT, S_OPTIONAL_COMPONENT, entry_value, heightmaps_spanning, next, particle_data, recipes, sections_burning, skip_value, slot}
 import wire.{MAX_STRING, Position, Reader, Writer}
 
@@ -579,44 +580,16 @@ impl Handler<Store> for DeclareRecipes {
 /// lacks left out.
 pub struct Tags {}
 
-const TAG_BLOCKS: i32 = 0
-const TAG_ITEMS: i32 = 1
-const TAG_ENTITIES: i32 = 3
-
 impl Handler<Store> for Tags {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        for group in 0..4 {
+        var entries = Writer.new()
+        for name in TAG_LISTS {
+            let registry = String(name)
             let n = try ctx.r.count(MAX_LIST)
             ctx.w.varint(i32.wrap(n))
             for _ in 0usize..n {
-                ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
-                let k = try ctx.r.count(MAX_LIST)
-                var entries = Writer.new()
-                var kept = 0
-                for _ in 0usize..k {
-                    let id = try ctx.r.varint()
-                    var to = id
-                    if group == TAG_BLOCKS {
-                        if not (try ctx.store.has_block(id)) {
-                            continue
-                        }
-                        to = try ctx.store.down.block(id)
-                    } else if group == TAG_ITEMS {
-                        if not (try ctx.store.has_item(id)) {
-                            continue
-                        }
-                        to = try ctx.store.down.item(id)
-                    } else if group == TAG_ENTITIES {
-                        if not (try ctx.store.has_entity(id)) {
-                            continue
-                        }
-                        to = try ctx.store.down.entity(id)
-                    }
-                    entries.varint(to)
-                    kept += 1
-                }
-                ctx.w.varint(kept)
-                ctx.w.raw(entries.into_bytes())
+                try ctx.r.copy_string(mut ctx.w, MAX_STRING)
+                try members(registry, ctx.store.down, ctx.store.up, mut ctx.r, mut ctx.w, mut entries)
             }
         }
     }

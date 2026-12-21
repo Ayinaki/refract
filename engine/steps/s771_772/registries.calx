@@ -5,6 +5,7 @@ import nbt.tag.{Form, read, write}
 import std.nbt.{Tag}
 import step.{Ctx, Handler}
 import steps.s771_772.store.{Store}
+import types.tags.{every_member}
 import wire.{MAX_STRING, Writer}
 
 const MAX_LIST: usize = 1048576
@@ -137,7 +138,6 @@ impl Handler<Store> for UpdateTags {
         ctx.w.varint(i32.wrap(n))
         for _ in 0usize..n {
             let registry = try ctx.r.string(MAX_STRING)
-            let item = registry == "minecraft:item"
             let painting = registry == "minecraft:painting_variant"
             let song = registry == "minecraft:jukebox_song"
             ctx.w.string(registry, MAX_STRING)
@@ -146,20 +146,16 @@ impl Handler<Store> for UpdateTags {
             var kept = Writer.new()
             for _ in 0usize..tags {
                 try ctx.r.copy_string(mut ctx.w, MAX_STRING)
+                if not painting and not song {
+                    try every_member(registry, ctx.store.down.ids, mut ctx.r, mut ctx.w)
+                    continue
+                }
                 let ids = try ctx.r.count(MAX_LIST)
                 kept.clear()
                 var count = 0
                 for _ in 0usize..ids {
                     let id = try ctx.r.varint()
-                    let to = if item {
-                        some(try ctx.store.down.ids.item(id))
-                    } else if painting {
-                        try painting_in_tag(ctx.store, id)
-                    } else if song {
-                        try ctx.store.down.ids.song(id)
-                    } else {
-                        some(id)
-                    }
+                    let to = if painting { try painting_in_tag(ctx.store, id) } else { try ctx.store.down.ids.song(id) }
                     if let v = to {
                         kept.varint(v)
                         count += 1

@@ -5,7 +5,7 @@ import nbt.tag.{Form, read, write}
 import std.nbt.{Tag}
 import step.{Ctx, Handler}
 import steps.s774_775.store.{Store}
-import types.tags.{restore}
+import types.tags.{every_member, restore}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
@@ -236,8 +236,6 @@ impl Handler<Store> for UpdateTags {
         var kept = 0
         for _ in 0usize..n {
             let registry = try ctx.r.string(MAX_STRING)
-            let block = registry == "minecraft:block"
-            let item = registry == "minecraft:item"
             let drop = is_new(registry.copy())
             var one = Writer.new()
             one.string(registry, MAX_STRING)
@@ -245,12 +243,7 @@ impl Handler<Store> for UpdateTags {
             one.varint(i32.wrap(tags))
             for _ in 0usize..tags {
                 try ctx.r.copy_string(mut one, MAX_STRING)
-                let ids = try ctx.r.count(MAX_LIST)
-                one.varint(i32.wrap(ids))
-                for _ in 0usize..ids {
-                    let id = try ctx.r.varint()
-                    one.varint(if block { try ctx.store.down.ids.block(id) } else if item { try ctx.store.down.ids.item(id) } else { id })
-                }
+                try every_member(registry, ctx.store.down.ids, mut ctx.r, mut one)
             }
             if not drop {
                 body.raw(one.into_bytes())

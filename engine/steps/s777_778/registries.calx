@@ -7,7 +7,7 @@ import step.{Ctx, Handler}
 import steps.s777_778.clientbound.{round_trips}
 import steps.s777_778.maps.{poi}
 import steps.s777_778.store.{Store, UNKNOWN_Y, new_store}
-import types.tags.{restore}
+import types.tags.{members, restore}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
@@ -279,6 +279,7 @@ impl Handler<Store> for UpdateTags {
             let registry = try ctx.r.string(MAX_STRING)
             let kind = kind_of(registry.copy())
             let drop = is_new(registry.copy())
+            let plain = kind == Kind.Blocks or kind == Kind.Items or kind == Kind.Same
             var one = Writer.new()
             one.string(registry, MAX_STRING)
             let tags = try ctx.r.count(MAX_LIST)
@@ -286,6 +287,10 @@ impl Handler<Store> for UpdateTags {
             var entries = Writer.new()
             for _ in 0usize..tags {
                 try ctx.r.copy_string(mut one, MAX_STRING)
+                if plain {
+                    try members(registry, ctx.store.down.maps.ids, ctx.store.up.maps.ids, mut ctx.r, mut one, mut entries)
+                    continue
+                }
                 let ids = try ctx.r.count(MAX_LIST)
                 entries.clear()
                 var count = 0

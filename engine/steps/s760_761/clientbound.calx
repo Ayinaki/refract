@@ -10,7 +10,7 @@ import step.{LoginHandler, Ctx, Handler}
 import steps.s760_761.store.{CAMEL, CAMEL_FIRST, FALLING_BLOCK, Store, new_store, old_block_entity}
 import types.chunk.{sections_counted}
 import types.substitute.{note}
-import types.tags.{restore}
+import types.tags.{members, restore}
 import types.v119
 import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
 
@@ -102,9 +102,9 @@ impl Handler<Store> for Respawn {
 /// replaced by that string.
 pub fn sound_names(tag: Tag) -> Tag {
     match tag {
-        Tag.Compound(members) => {
+        Tag.Compound(fields) => {
             var out = LinkedMap<String, Tag>()
-            for (k, v) in members {
+            for (k, v) in fields {
                 if k == "sound" or k == "ambient_sound" {
                     if let id = v.get(String("sound_id")) {
                         out.insert(k.copy(), id)
@@ -543,41 +543,13 @@ impl Handler<Store> for UpdateTags {
         ctx.w.varint(i32.wrap(n))
         for _ in 0usize..n {
             let registry = try ctx.r.string(MAX_STRING)
-            let block = registry == "minecraft:block"
-            let item = registry == "minecraft:item"
-            let entity = registry == "minecraft:entity_type"
             ctx.w.string(registry, MAX_STRING)
             let tags = try ctx.r.count(MAX_LIST)
             ctx.w.varint(i32.wrap(tags))
+            var entries = Writer.new()
             for _ in 0usize..tags {
-                ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
-                let ids = try ctx.r.count(MAX_LIST)
-                var kept = List<i32>()
-                for _ in 0usize..ids {
-                    let id = try ctx.r.varint()
-                    if block {
-                        let to = try ctx.store.down.block(id)
-                        if (try ctx.store.up.block(to)) == id {
-                            kept.push(to)
-                        }
-                    } else if item {
-                        let to = try ctx.store.down.item(id)
-                        if (try ctx.store.up.item(to)) == id {
-                            kept.push(to)
-                        }
-                    } else if entity {
-                        let to = try ctx.store.down.entity(id)
-                        if (try ctx.store.up.entity(to)) == id {
-                            kept.push(to)
-                        }
-                    } else {
-                        kept.push(id)
-                    }
-                }
-                ctx.w.varint(i32.wrap(kept.len()))
-                for id in kept {
-                    ctx.w.varint(id)
-                }
+                try ctx.r.copy_string(mut ctx.w, MAX_STRING)
+                try members(registry, ctx.store.down, ctx.store.up, mut ctx.r, mut ctx.w, mut entries)
             }
         }
         try restore(ctx.lo, mut ctx.w)

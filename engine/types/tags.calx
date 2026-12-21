@@ -66,6 +66,10 @@ const LOST: [(i32, str, str, str); 35] = [
     (498, "block", "dirt_like", "8-11 245"),
 ]
 
+/// The lists of a `tags` packet before 1.17, which doesn't name them. Before 1.14 there are only
+/// the first three.
+pub const TAG_LISTS: [str; 4] = ["minecraft:block", "minecraft:item", "minecraft:fluid", "minecraft:entity_type"]
+
 /// Select the maps once per tag. Reuse the caller's scratch writer across tags
 /// so the updated count can precede the retained IDs.
 pub fn members(registry: String, down: Ids, up: Ids, r: mut Reader, w: mut Writer, scratch: mut Writer) ! Error {
@@ -78,14 +82,40 @@ pub fn members(registry: String, down: Ids, up: Ids, r: mut Reader, w: mut Write
         try mapped(n, down.entities, up.entities, "entity type", down.from, up.from, mut r, mut w, mut scratch)
     } else {
         w.varint(i32.wrap(n))
-        for _ in 0usize..n { w.varint(try r.varint()) }
+        try r.copy_varints(mut w, n)
+    }
+}
+
+/// The members of a tag, all of them mapped: for a step whose older side has everything, or where
+/// what stands in for something newer may join its tags.
+pub fn every_member(registry: String, down: Ids, r: mut Reader, w: mut Writer) ! Error {
+    let n = try r.count(MAX_LIST)
+    w.varint(i32.wrap(n))
+    if registry == "minecraft:block" {
+        try every(n, down.blocks, "block", down.from, mut r, mut w)
+    } else if registry == "minecraft:item" {
+        try every(n, down.items, "item", down.from, mut r, mut w)
+    } else if registry == "minecraft:entity_type" {
+        try every(n, down.entities, "entity type", down.from, mut r, mut w)
+    } else {
+        try r.copy_varints(mut w, n)
+    }
+}
+
+fn every(n: usize, map: IdMap, kind: str, from: i32, r: mut Reader, w: mut Writer) ! Error {
+    let taken = r.map_every_id(mut w, n, map.map)
+    for _ in taken..n {
+        let id = try r.varint()
+        let to = map.get(id) else fail "{kind} {id} doesn't exist in protocol {from}"
+        w.varint(to)
     }
 }
 
 fn mapped(n: usize, down: IdMap, up: IdMap, kind: str, from: i32, to: i32, r: mut Reader, w: mut Writer, scratch: mut Writer) ! Error {
     scratch.clear()
-    var kept = 0
-    for _ in 0usize..n {
+    let (taken, exact) = r.map_ids(mut scratch, n, down.map, up.map)
+    var kept = exact
+    for _ in taken..n {
         let id = try r.varint()
         let old = down.get(id) else fail "{kind} {id} doesn't exist in protocol {from}"
         let back = up.get(old) else fail "{kind} {old} doesn't exist in protocol {to}"
@@ -144,24 +174,23 @@ fn restore_group(lo: i32, registry: String, r: mut Reader, w: mut Writer) ! Erro
     let tags = r.mark()
     // Where the members of each wanted tag that was sent begin.
     var sent = Map<String, usize>()
-    for _ in 0usize..n {
-        let name = r.mark()
-        let len = try r.count(MAX_LIST)
-        var known = false
-        for one in wanted {
-            known = known or one.len() == len
+    var lengths = 0u64
+    for one in wanted {
+        lengths = lengths | (1u64 << u64(one.len() & 63usize))
+    }
+    var passed = 0usize
+    loop {
+        passed += r.skip_named_lists(n - passed, lengths)
+        if passed == n {
+            break
         }
-        if known {
-            r.seek(name)
-            let text = try r.string(MAX_STRING)
-            if wanted.contains(text) {
-                sent.insert(text, r.mark())
-            }
-        } else {
-            try r.skip(len)
+        let text = try r.string(MAX_STRING)
+        if wanted.contains(text) {
+            sent.insert(text, r.mark())
         }
         let ids = try r.count(MAX_LIST)
         try r.skip_varints(ids)
+        passed += 1usize
     }
     let end = r.mark()
     if rows.len() == 0usize {

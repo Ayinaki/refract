@@ -23,12 +23,14 @@ pub fn tags(r: mut Reader, w: mut Writer) ! Error {
         for _ in 0usize..count {
             try r.copy_string(mut w, MAX_STRING)
             let ids = try r.count(MAX_LIST)
+            if not events {
+                w.varint(i32.wrap(ids))
+                try r.copy_varints(mut w, ids)
+                continue
+            }
             kept.clear()
             for _ in 0usize..ids {
-                let id = try r.varint()
-                if not events {
-                    kept.push(id)
-                } else if let old = old_game_event(id) {
+                if let old = old_game_event(try r.varint()) {
                     kept.push(old)
                 }
             }

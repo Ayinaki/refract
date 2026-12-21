@@ -6,7 +6,7 @@ import std.nbt.{Tag}
 import step.{Ctx, Handler}
 import steps.s766_767.names.{REGISTRIES_766}
 import steps.s766_767.store.{Store}
-import types.tags.{restore}
+import types.tags.{members, restore}
 import wire.{MAX_STRING, Writer}
 
 const MAX_LIST: usize = 1048576
@@ -88,14 +88,19 @@ impl Handler<Store> for UpdateTags {
             let registry = try ctx.r.string(MAX_STRING)
             let plain = if registry.starts_with("minecraft:") { registry[10usize..registry.len()] } else { registry.copy() }
             let keep = known.contains(plain)
-            let kind = if plain == "item" { 1 } else if plain == "enchantment" { 2 } else if plain == "painting_variant" { 3 } else { 0 }
+            let kind = if plain == "enchantment" { 2 } else if plain == "painting_variant" { 3 } else { 0 }
             var one = Writer.new()
             one.string(registry, MAX_STRING)
             let tags = try ctx.r.count(MAX_LIST)
             one.varint(i32.wrap(tags))
             var entries = List<i32>()
+            var scratch = Writer.new()
             for _ in 0usize..tags {
                 try ctx.r.copy_string(mut one, MAX_STRING)
+                if kind == 0 {
+                    try members(registry, ctx.store.down.ids, ctx.store.up.ids, mut ctx.r, mut one, mut scratch)
+                    continue
+                }
                 let ids = try ctx.r.count(MAX_LIST)
                 entries.clear()
                 for _ in 0usize..ids {
@@ -120,13 +125,8 @@ impl Handler<Store> for UpdateTags {
 }
 
 // Entry `id` of a tag of registry `kind` (see `UpdateTags`) in 1.20.6, or none if 1.20.6 lacks
-// it: an item whose way down and back up doesn't return to it is one of 1.21's new ones; an
-// enchantment or painting is mapped by name only, without a painting's size fallback.
+// it: an enchantment or painting is mapped by name only, without a painting's size fallback.
 fn tag_entry(s: Store, kind: i32, id: i32) -> i32? ! Error {
-    if kind == 1 {
-        let to = try s.down.ids.item(id)
-        return if (try s.up.ids.item(to)) == id { some(to) } else { none }
-    }
     if kind == 2 {
         return try s.down.ids.enchantment(id)
     }

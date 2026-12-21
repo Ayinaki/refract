@@ -11,6 +11,7 @@
 /// checked against a limit the caller gives before anything is allocated for it.
 module wire
 
+import std.bytes.{u64_le}
 import std.text.mutf8
 import std.text.utf8.{decode_lossy}
 
@@ -144,6 +145,23 @@ pub fn angle_to_degrees(angle: u8) -> f32 {
 /// `(byte) floor(degrees * 256 / 360)`.
 pub fn degrees_to_angle(degrees: f32) -> u8 {
     return u8.wrap(i32.saturate(((degrees * 256.0) / 360.0).floor()))
+}
+
+// Whether the bytes from `from` up to `end` are all ASCII, eight at a time.
+fn is_ascii(data: List<u8>, from: usize, end: usize) -> bool {
+    var i = from
+    while i + 8usize <= end {
+        if u64_le(data, i) & 0x8080808080808080 != 0 { return false }
+        i += 8usize
+    }
+    if i < end and end - from >= 8usize {
+        return u64_le(data, end - 8usize) & 0x8080808080808080 == 0
+    }
+    while i < end {
+        if data[i] >= 128 { return false }
+        i += 1usize
+    }
+    return true
 }
 
 /// Takes values out of a packet's bytes, front to back. It owns the bytes, so that a buffer can
@@ -332,12 +350,20 @@ impl Reader {
     /// decoder still handles UTF-16 limits, replacement characters and errors.
     pub fn copy_string(mut self, w: mut Writer, max: i32) ! WireError {
         let start = self.at
+        // An identifier's length is nearly always one byte, copied along with the text.
+        if start < self.data.len() and self.data[start] < 128 {
+            let n = i32(self.data[start])
+            let end = start + 1usize + usize.wrap(n)
+            if n <= max and end <= self.data.len() and is_ascii(self.data, start + 1usize, end) {
+                w.data.extend(self.data[start..end])
+                self.at = end
+                return
+            }
+        }
         let n = try self.varint()
         if n >= 0 and n <= max and usize.wrap(n) <= self.left() {
             let end = self.at + usize.wrap(n)
-            var i = self.at
-            while i < end and self.data[i] < 128 { i += 1usize }
-            if i == end {
+            if is_ascii(self.data, self.at, end) {
                 w.varint(n)
                 w.raw_range(self.data, self.at, end)
                 self.at = end
@@ -346,6 +372,97 @@ impl Reader {
         }
         self.at = start
         w.string(try self.string(max), max)
+    }
+
+    /// Copies `n` VarInts to `w`, each in its shortest form.
+    pub fn copy_varints(mut self, w: mut Writer, n: usize) ! WireError {
+        let size = self.data.len()
+        var at = self.at
+        var taken = 0usize
+        // One or two bytes in their shortest form are copied as they are, all at once.
+        while taken < n and at < size {
+            if self.data[at] >= 128 {
+                if at + 1usize >= size or self.data[at + 1usize] >= 128 or self.data[at + 1usize] == 0 { break }
+                at += 1usize
+            }
+            at += 1usize
+            taken += 1usize
+        }
+        w.raw_range(self.data, self.at, at)
+        self.at = at
+        for _ in taken..n { w.varint(try self.varint()) }
+    }
+
+    /// Copies up to `n` IDs to `w` as `map` maps them. Gives how many it took: it stops where
+    /// `map_ids` does.
+    pub fn map_every_id(mut self, w: mut Writer, n: usize, map: List<i32>) -> usize {
+        w.data.reserve(n * 2usize)
+        var at = self.at
+        var taken = 0usize
+        while taken < n and at + 1usize < self.data.len() {
+            var id = usize(self.data[at])
+            var next = at + 1usize
+            if id >= 128 {
+                let high = usize(self.data[next])
+                if high >= 128 { break }
+                id = (id & 127) | (high << 7)
+                next += 1usize
+            }
+            if id >= map.len() { break }
+            let to = map[id]
+            if to < 0 or to >= 16384 { break }
+            if to >= 128 {
+                w.data.push(u8.wrap(to) | 128)
+                w.data.push(u8.wrap(to >> 7))
+            } else {
+                w.data.push(u8.wrap(to))
+            }
+            at = next
+            taken += 1usize
+        }
+        self.at = at
+        return taken
+    }
+
+    /// Copies up to `n` IDs to `w` as `down` maps them, without those `up` doesn't map back: they
+    /// stand for a fallback. Gives how many it took and how many of them it wrote. It stops before
+    /// an ID it can't take (one that a map lacks, one over two bytes, one cut off, or the packet's
+    /// last byte), which `varint` and the maps handle or refuse.
+    ///
+    /// Everything is in one loop on purpose: in a plugin each function entered and each turn of a
+    /// loop also counts fuel and asks whether the server wants it to stop, and a join puts some
+    /// ten thousand tag members through each step.
+    pub fn map_ids(mut self, w: mut Writer, n: usize, down: List<i32>, up: List<i32>) -> (usize, i32) {
+        w.data.reserve(n * 2usize)
+        var at = self.at
+        var taken = 0usize
+        var kept = 0
+        while taken < n and at + 1usize < self.data.len() {
+            var id = usize(self.data[at])
+            var next = at + 1usize
+            if id >= 128 {
+                let high = usize(self.data[next])
+                if high >= 128 { break }
+                id = (id & 127) | (high << 7)
+                next += 1usize
+            }
+            if id >= down.len() { break }
+            let old = down[id]
+            if old < 0 or old >= 16384 or usize.wrap(old) >= up.len() { break }
+            if up[usize.wrap(old)] == i32.wrap(id) {
+                if old >= 128 {
+                    w.data.push(u8.wrap(old) | 128)
+                    w.data.push(u8.wrap(old >> 7))
+                } else {
+                    w.data.push(u8.wrap(old))
+                }
+                kept += 1
+            }
+            at = next
+            taken += 1usize
+        }
+        self.at = at
+        return (taken, kept)
     }
 
     /// A string as Java's `readUTF` reads it and NBT writes it: its length in bytes as an
@@ -474,6 +591,43 @@ impl Reader {
             at += 1usize
         }
         self.at = at
+    }
+
+    /// Passes over up to `n` lists that each have a name in front, a string and then a list of
+    /// VarInts, as a `tags` packet has them. Gives how many it passed. It stops before one whose
+    /// name has a length that is set in `lengths`, bit 0 to 63 for its length modulo 64, and
+    /// before one it can't pass, which the ordinary reads then handle or refuse. As with
+    /// `skip_varints`, this is for bytes that were read or written before.
+    pub fn skip_named_lists(mut self, n: usize, lengths: u64) -> usize {
+        let size = self.data.len()
+        var passed = 0usize
+        while passed < n and self.at < size {
+            let len = self.data[self.at]
+            if len >= 128 or (lengths >> u64(len & 63)) & 1 == 1 { break }
+            var at = self.at + 1usize + usize(len)
+            if at + 1usize >= size { break }
+            var ids = usize(self.data[at])
+            at += 1usize
+            if ids >= 128 {
+                let high = usize(self.data[at])
+                if high >= 128 { break }
+                ids = (ids & 127) | (high << 7)
+                at += 1usize
+            }
+            // Every byte under 128 ends a VarInt, so eight bytes can't end more than eight.
+            while ids >= 8usize and at + 8usize <= size {
+                ids -= usize.wrap((~u64_le(self.data, at) & 0x8080808080808080).count_ones())
+                at += 8usize
+            }
+            while ids > 0usize and at < size {
+                if self.data[at] < 128 { ids -= 1usize }
+                at += 1usize
+            }
+            if ids > 0usize { break }
+            self.at = at
+            passed += 1usize
+        }
+        return passed
     }
 
     /// Everything that is left.
@@ -946,6 +1100,62 @@ fn numbers_are_big_endian() ! Error {
     assert((try r.f32()) == 1.0)
     assert((try r.f64()) == -2.5)
     assert(r.left() == 0usize)
+}
+
+@test
+fn copy_varints_shortens_only_the_long_ones() ! Error {
+    // 1, 300, an overlong 1 and 0, -1 (five bytes) and 5.
+    for (hex, n, want) in [("01ac02", 2, "01ac02"), ("01ac0281008000ffffffff0f05", 6, "01ac020100ffffffff0f05"), ("7f8001", 1, "7f")] {
+        var r = Reader.new(from_hex(hex))
+        var w = Writer.new()
+        try r.copy_varints(mut w, usize.wrap(n))
+        assert(written(w) == want, hex)
+    }
+    for hex in ["01", "0180", "01ffffffffff0f"] {
+        var r = Reader.new(from_hex(hex))
+        var w = Writer.new()
+        let err(_) = r.copy_varints(mut w, 2usize) else panic("accepted {hex}")
+    }
+}
+
+@test
+fn ids_are_mapped_until_one_that_needs_a_closer_look() {
+    // 0 stays, 1 stands for 0, 2 becomes 300, 3 is one the older side can't write in two bytes.
+    let down: List<i32> = [0, 0, 300, 16384]
+    var up = List<i32>()
+    for i in 0..301 { up.push(if i == 300 { 2 } else { 0 }) }
+    for (hex, n, taken, kept, want, left) in [
+        ("00010200", 3, 3, 2, "00ac02", 1),       // the stand-in is left out
+        ("82008100", 2, 2, 1, "ac02", 0),         // written longer than needed
+        ("0002", 2, 1, 1, "00", 1),               // the packet's last byte is left to `varint`
+        ("0003ff", 3, 1, 1, "00", 2),             // too large, then cut off
+        ("0004ff", 3, 1, 1, "00", 2),             // no such ID
+        ("0080808000", 2, 1, 1, "00", 4),         // more than two bytes
+        ("", 0, 0, 0, "", 0),
+    ] {
+        var r = Reader.new(from_hex(hex))
+        var w = Writer.new()
+        let (t, k) = r.map_ids(mut w, usize.wrap(n), down, up)
+        assert(t == usize.wrap(taken) and k == kept and r.left() == usize.wrap(left) and written(w) == want, "{hex}: {t} {k} {r.left()}")
+    }
+    var r = Reader.new(from_hex("0001020103"))
+    var w = Writer.new()
+    assert(r.map_every_id(mut w, 5usize, down) == 4 and r.left() == 1usize and written(w) == "0000ac0200")
+}
+
+@test
+fn named_lists_are_passed_over_up_to_a_wanted_length() ! Error {
+    // "a" with nine IDs, two of them of two bytes, "bcd" with none, "ef" with one.
+    let hex = "0161 09 01 02 03 8001 05 06 07 ac02 09  03626364 00  026566 01 7f  00".replace(" ", "")
+    var r = Reader.new(from_hex(hex))
+    assert(r.skip_named_lists(3usize, 0) == 3 and r.left() == 1usize)
+    r.seek(0usize)
+    assert(r.skip_named_lists(3usize, 1u64 << 2) == 2 and r.left() == 6usize)
+    r.seek(0usize)
+    assert(r.skip_named_lists(3usize, 1u64 << 1) == 0 and r.left() == hex.len() / 2usize)
+    // One that is cut off is not passed.
+    var short = Reader.new(from_hex("016102ff80"))
+    assert(short.skip_named_lists(1usize, 0) == 0 and short.left() == 5usize)
 }
 
 @test

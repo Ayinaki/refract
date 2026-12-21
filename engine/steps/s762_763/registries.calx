@@ -9,6 +9,7 @@ import steps.s762_763.clientbound.{death_location}
 import steps.s762_763.names.{DRY_MUSIC_763, FOREST_MUSIC_762, FOREST_MUSIC_763, NEW_TEMPLATES_763}
 import steps.s762_763.store.{Store}
 import types.ids.{Ids}
+import types.tags.{members}
 import mappings.lookup.{IdMap}
 import types.tags.{restore}
 import wire.{MAX_STRING, Reader, Writer}
@@ -142,36 +143,24 @@ pub fn tags(down: Ids, up: Ids, events: IdMap, r: mut Reader, w: mut Writer) ! E
     w.varint(i32.wrap(n))
     for _ in 0usize..n {
         let registry = try r.string(MAX_STRING)
-        let blocks = registry == "minecraft:block"
-        let items = registry == "minecraft:item"
         let game_events = registry == "minecraft:game_event"
         w.string(registry, MAX_STRING)
         let count = try r.count(MAX_LIST)
         w.varint(i32.wrap(count))
         var kept = List<i32>()
+        var entries = Writer.new()
         for _ in 0usize..count {
             try r.copy_string(mut w, MAX_STRING)
+            if not game_events {
+                try members(registry, down, up, mut r, mut w, mut entries)
+                continue
+            }
             let ids = try r.count(MAX_LIST)
             kept.clear()
             for _ in 0usize..ids {
-                let id = try r.varint()
-                if blocks {
-                    let old = try down.block(id)
-                    if (try up.block(old)) == id {
-                        kept.push(old)
-                    }
-                } else if items {
-                    let old = try down.item(id)
-                    if (try up.item(old)) == id {
-                        kept.push(old)
-                    }
-                } else if game_events {
-                    let old = events.get(id) ?? -1
-                    if old >= 0 {
-                        kept.push(old)
-                    }
-                } else {
-                    kept.push(id)
+                let old = events.get(try r.varint()) ?? -1
+                if old >= 0 {
+                    kept.push(old)
                 }
             }
             w.varint(i32.wrap(kept.len()))

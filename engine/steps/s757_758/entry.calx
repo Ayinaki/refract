@@ -181,12 +181,10 @@ pub fn old_tags(r: mut Reader, w: mut Writer) ! Error {
         let tags = try r.count(MAX_LIST)
         one.varint(i32.wrap(tags))
         for _ in 0usize..tags {
-            one.string(try r.string(MAX_STRING), MAX_STRING)
+            try r.copy_string(mut one, MAX_STRING)
             let ids = try r.count(MAX_LIST)
             one.varint(i32.wrap(ids))
-            for _ in 0usize..ids {
-                one.varint(try r.varint())
-            }
+            try r.copy_varints(mut one, ids)
         }
         if keep {
             kept.raw(one.into_bytes())

@@ -11,7 +11,7 @@ import nbt.tag.{Form, copy, read, write}
 import step.{Ctx, Handler}
 import steps.s756_757.store.{Store}
 import types.substitute.{note}
-import types.tags.{restore}
+import types.tags.{members, restore}
 import types.v117
 import wire.{MAX_STRING, Reader, Writer}
 
@@ -384,28 +384,12 @@ impl Handler<Store> for UpdateTags {
         for _ in 0usize..n {
             let registry = try ctx.r.string(MAX_STRING)
             ctx.w.string(registry, MAX_STRING)
-            let item = registry == "minecraft:item"
             let tags = try ctx.r.count(MAX_LIST)
+            var entries = Writer.new()
             ctx.w.varint(i32.wrap(tags))
             for _ in 0usize..tags {
                 try ctx.r.copy_string(mut ctx.w, MAX_STRING)
-                let ids = try ctx.r.count(MAX_LIST)
-                var kept = List<i32>()
-                for _ in 0usize..ids {
-                    let id = try ctx.r.varint()
-                    if not item {
-                        kept.push(id)
-                        continue
-                    }
-                    let to = try ctx.store.down.item(id)
-                    if (try ctx.store.up.item(to)) == id {
-                        kept.push(to)
-                    }
-                }
-                ctx.w.varint(i32.wrap(kept.len()))
-                for id in kept {
-                    ctx.w.varint(id)
-                }
+                try members(registry, ctx.store.down, ctx.store.up, mut ctx.r, mut ctx.w, mut entries)
             }
         }
         try restore(ctx.lo, mut ctx.w)
