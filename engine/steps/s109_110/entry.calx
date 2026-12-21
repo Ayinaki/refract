@@ -1,19 +1,243 @@
-/// The step between protocol 109 (1.9.2) and protocol 110 (1.9.4).
-///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// 1.9.3 sends the initial block entity updates inside the chunk and signs as action 9.
 module steps.s109_110.entry
 
-import step.{Step}
+import gen.packets.{packet_names}
+import nbt.tag.{Form, read, write}
+import pipeline.{Atlas, Mode, Output, Translator}
+import session.{Nothing, nothing}
+import state.{Bound, Dir, State}
+import std.json.{Json, parse}
+import std.nbt.{Tag}
+import step.{Ctx, Handler, Step, Table, expect_complete}
+import wire.{Position, Reader, Writer, from_hex, to_hex}
 
+fn action(id: String) -> u8 {
+    return match id {
+        "MobSpawner" => 1,
+        "Control" => 2,
+        "Beacon" => 3,
+        "Skull" => 4,
+        "FlowerPot" => 5,
+        "Banner" => 6,
+        "Structure" => 7,
+        "EndGateway" => 8,
+        "Sign" => 9,
+        // Other blocks, including chests, have no separate update packet in 1.9.2.
+        _ => 0,
+    }
+}
+
+fn coordinate(data: Tag, key: str) -> i32 ! Error {
+    let Tag.Int(value) = data.get(String(key)) else fail "block entity has no integer {key}"
+    return value
+}
+
+// The 1.9 network reader uses strict Gson 2.2.4. Even a quoted string is
+// rejected at the root, though the same string works as the text field.
+fn component(line: String) -> String {
+    let text = match parse(line.copy()) {
+        ok(Json.Object(_)) => return line.copy(),
+        ok(Json.Array(items)) if not items.is_empty() => return line.copy(),
+        ok(Json.Str(value)) => value,
+        ok(Json.Null) | ok(Json.Array(_)) => String(""),
+        _ => line.copy(),
+    }
+    return "\{\"text\":{Json.Str(text)}\}"
+}
+
+fn sign(ctx: mut Ctx<Nothing>, pos: Position, data: Tag) {
+    var body = Writer.new()
+    body.position(pos, ctx.to)
+    for i in 1..5 {
+        let line = match data.get("Text{i}") {
+            some(Tag.String(text)) => component(text),
+            _ => String(#"{"text":""}"#),
+        }
+        body.string(line, 32767)
+    }
+    ctx.to_client("update_sign", body)
+}
+
+struct Chunk {}
+
+impl Handler<Nothing> for Chunk {
+    fn run(ctx: mut Ctx<Nothing>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 9usize)
+        ctx.w.varint(try ctx.r.varint())
+        let size = try ctx.r.count(2097152usize)
+        ctx.w.count(size)
+        try ctx.r.copy_to(mut ctx.w, size)
+
+        // The rewrite reaches the client first. A block must exist before its update.
+        let count = try ctx.r.count(65536usize)
+        for _ in 0usize..count {
+            let data = (try read(mut ctx.r, Form.Named)) else fail "missing chunk block entity"
+            let Tag.String(id) = data.get(String("id")) else fail "missing block entity id"
+            let kind = action(id)
+            if kind == 0 {
+                continue
+            }
+            let pos = Position {
+                x: try coordinate(data, "x"),
+                y: try coordinate(data, "y"),
+                z: try coordinate(data, "z"),
+            }
+            if kind == 9 {
+                sign(mut ctx, pos, data)
+            } else {
+                var body = Writer.new()
+                body.position(pos, ctx.to)
+                body.u8(kind)
+                write(mut body, Form.Named, some(data))
+                ctx.to_client("tile_entity_data", body)
+            }
+        }
+        if ctx.r.left() != 0usize {
+            fail "trailing bytes after chunk block entities"
+        }
+    }
+}
+
+struct Tile {}
+
+impl Handler<Nothing> for Tile {
+    fn run(ctx: mut Ctx<Nothing>) ! Error {
+        let pos = try ctx.r.position(ctx.from)
+        if (try ctx.r.u8()) != 9 {
+            ctx.pass()
+            return
+        }
+        let Tag.Compound(fields) = (try read(mut ctx.r, Form.Named)) else fail "missing sign compound"
+        if ctx.r.left() != 0usize {
+            fail "trailing bytes after sign compound"
+        }
+        sign(mut ctx, pos, Tag.Compound(fields))
+    }
+}
+
+/// Translates chunk and live updates for a 1.9.2 client.
 pub fn step() -> Step {
-    return Step.stub(109, 110)
+    var table = Table<Nothing>.new(109, 110)
+    table.rewrite<Chunk>(Dir.Down, State.Play, Bound.Clientbound, "map_chunk")
+    table.custom<Tile>(Dir.Down, State.Play, Bound.Clientbound, "tile_entity_data")
+    return table.build(nothing)
 }
 
 @test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 109 and made.hi == 110)
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
+}
+
+fn translator() -> Translator ! Error {
+    var atlas = Atlas.new([109, 110], packet_names, |lo, hi| if lo == 109 and hi == 110 { some(step()) } else { none })
+    var t = try Translator.new(mut atlas, 109, 110, Mode.Strict)
+    t.set_state(State.Play)
+    return t
+}
+
+fn tile(id: str) -> Tag {
+    var fields = LinkedMap<String, Tag>()
+    fields.insert("z", Tag.Int(-3))
+    fields.insert("Text2", Tag.String("\"hello\""))
+    fields.insert("y", Tag.Int(64))
+    fields.insert("id", Tag.String(String(id)))
+    fields.insert("x", Tag.Int(2))
+    return Tag.Compound(fields)
+}
+
+fn check_sign(body: own List<u8>) ! Error {
+    var r = Reader.new(body)
+    assert((try r.position(109)) == Position { x: 2, y: 64, z: -3 })
+    let blank = #"{"text":""}"#
+    for expected in [blank, #"{"text":"hello"}"#, blank, blank] {
+        assert((try r.string(32767)) == expected)
+    }
+    assert(r.left() == 0usize)
+}
+
+@test
+fn chunk_precedes_all_applicable_updates() ! Error {
+    var t = try translator()
+    var out = Output.new()
+    var chunk = Writer.new()
+    chunk.raw(from_hex("00000000ffffffff01008002"))
+    chunk.raw([1; 256])
+    let blocks = ["MobSpawner", "Control", "Beacon", "Skull", "FlowerPot", "Banner", "Structure", "EndGateway", "Chest", "Sign"]
+    chunk.count(blocks.len())
+    for id in blocks {
+        write(mut chunk, Form.Named, some(tile(id)))
+    }
+    _ = t.clientbound(0x20, chunk.into_bytes(), mut out)
+    assert(out.problems.is_empty() and out.to_client.len() == 10usize)
+    let first = out.body(out.to_client[0])
+    assert(out.to_client[0].id == 0x20 and first.len() == 268usize)
+    assert(to_hex(first[0..12]) == "00000000ffffffff01008002")
+    assert(first[12..] == [1; 256])
+    for i in 1usize..9usize {
+        let packet = out.to_client[i]
+        assert(packet.id == 9)
+        var r = Reader.new(out.body(packet))
+        assert((try r.position(109)) == Position { x: 2, y: 64, z: -3 })
+        assert((try r.u8()) == u8.wrap(i))
+        assert((try read(mut r, Form.Named)) == some(tile(blocks[i - 1usize])))
+        assert(r.left() == 0usize)
+    }
+    assert(out.to_client[9].id == 0x46)
+    try check_sign(out.body(out.to_client[9]))
+}
+
+@test
+fn only_live_signs_change_and_the_packet_position_wins() ! Error {
+    var t = try translator()
+    var out = Output.new()
+    for kind in [3u8, 9u8] {
+        var update = Writer.new()
+        update.position(Position { x: 2, y: 64, z: -3 }, 110)
+        update.u8(kind)
+        var lines = LinkedMap<String, Tag>()
+        lines.insert("Text2", Tag.String("\"hello\""))
+        write(mut update, Form.Named, some(Tag.Compound(lines)))
+        let body = update.into_bytes()
+        _ = t.clientbound(9, body.copy(), mut out)
+        assert(out.problems.is_empty() and out.to_client.len() == 1usize)
+        let packet = out.to_client[0]
+        if kind == 9 {
+            assert(packet.id == 0x46)
+            try check_sign(out.body(packet))
+        } else {
+            assert(packet.id == 9 and out.body(packet) == body)
+        }
+    }
+}
+
+@test
+fn sign_components_preserve_styles_and_escape_plain_text() {
+    for value in [#"{"text":"hi","color":"red"}"#, #"[{"text":"a"},"b"]"#] {
+        assert(component(String(value)) == value)
+    }
+    assert(component(String("a\"b")) == #"{"text":"a\"b"}"#)
+    assert(component(String("")) == #"{"text":""}"#)
+}
+
+@test
+fn sign_requires_a_complete_compound() ! Error {
+    var t = try translator()
+    var out = Output.new()
+    for tail in ["00", "03000000000000", "0a00000001"] {
+        _ = t.clientbound(9, from_hex("000000000000000009{tail}"), mut out)
+        assert(out.problems.len() == 1usize and out.to_client.is_empty())
+    }
+}
+
+@test
+fn truncated_chunk_emits_no_partial_updates() ! Error {
+    var t = try translator()
+    var out = Output.new()
+    var chunk = Writer.new()
+    chunk.raw([0; 11])
+    chunk.varint(2)
+    write(mut chunk, Form.Named, some(tile("Beacon")))
+    chunk.u8(10)
+    _ = t.clientbound(0x20, chunk.into_bytes(), mut out)
+    assert(out.problems.len() == 1usize and out.to_client.is_empty())
 }

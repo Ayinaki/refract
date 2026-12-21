@@ -1,19 +1,81 @@
-/// The step between protocol 108 (1.9.1) and protocol 109 (1.9.2).
-///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// Protocol 108 checks a VarInt array against the space needed for fixed-width ints.
 module steps.s108_109.entry
 
-import step.{Step}
+import gen.packets.{packet_names}
+import pipeline.{Atlas, Mode, Output, Translator}
+import session.{Nothing, nothing}
+import state.{Bound, Dir, State, states}
+import step.{Ctx, Handler, Step, Table, expect_complete}
+import wire.{Reader, Writer, from_hex, to_hex}
 
+struct Passengers {}
+
+impl Handler<Nothing> for Passengers {
+    fn run(ctx: mut Ctx<Nothing>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        let count = try ctx.r.count(65536usize)
+        ctx.w.count(count)
+        for _ in 0usize..count {
+            // Preserve large and negative IDs. For shorter ones, keep the continuation
+            // bit through byte three and terminate in byte four. Vanilla accepts both.
+            let id = try ctx.r.varint()
+            if id < 0 or id >= (1 << 21) {
+                ctx.w.varint(id)
+            } else {
+                for shift in [0, 7, 14] {
+                    ctx.w.u8(u8.wrap(id >> shift) | 128)
+                }
+                ctx.w.u8(0)
+            }
+        }
+        if ctx.r.left() != 0usize {
+            fail "trailing bytes in passenger list"
+        }
+    }
+}
+
+/// Adapts the only packet using the affected array reader.
 pub fn step() -> Step {
-    return Step.stub(108, 109)
+    var table = Table<Nothing>.new(108, 109)
+    table.rewrite<Passengers>(Dir.Down, State.Play, Bound.Clientbound, "set_passengers")
+    return table.build(nothing)
 }
 
 @test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 108 and made.hi == 109)
+fn every_packet_keeps_its_id() ! Error {
+    try expect_complete(step(), packet_names)
+    for state in states() {
+        for bound in [Bound.Serverbound, Bound.Clientbound] {
+            assert(packet_names(108, state, bound) == packet_names(109, state, bound))
+        }
+    }
+}
+
+@test
+fn passenger_ids_meet_the_191_size_check_without_changing_values() ! Error {
+    var atlas = Atlas.new([108, 109], packet_names, |lo, hi| if lo == 108 and hi == 109 { some(step()) } else { none })
+    var t = try Translator.new(mut atlas, 108, 109, Mode.Strict)
+    t.set_state(State.Play)
+    var out = Output.new()
+    let ids = [3, 300, 16384, 2097151, 2097152, i32.MAX, -1]
+    var body = Writer.new()
+    body.varint(500)
+    body.count(ids.len())
+    for id in ids {
+        body.varint(id)
+    }
+    _ = t.clientbound(0x40, body.into_bytes(), mut out)
+    assert(out.problems.is_empty() and out.to_client.len() == 1usize)
+    var r = Reader.new(out.body(out.to_client[0]))
+    assert((try r.varint()) == 500)
+    assert(r.left() / 4usize >= ids.len())
+    assert((try r.count(100usize)) == ids.len())
+    for id in ids {
+        assert((try r.varint()) == id)
+    }
+    assert(r.left() == 0usize)
+    _ = t.clientbound(0x40, from_hex("0300"), mut out)
+    assert(to_hex(out.body(out.to_client[0])) == "0300")
+    _ = t.clientbound(0x40, from_hex("030201"), mut out)
+    assert(out.problems.len() == 1usize and out.to_client.is_empty())
 }

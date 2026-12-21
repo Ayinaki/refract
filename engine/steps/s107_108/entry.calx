@@ -1,19 +1,108 @@
-/// The step between protocol 107 (1.9) and protocol 108 (1.9.1).
-///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// 1.9.1 widens the join dimension and registers one extra sound.
 module steps.s107_108.entry
 
-import step.{Step}
+import gen.packets.{packet_names}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import session.{Nothing, nothing}
+import state.{Bound, Dir, State}
+import step.{Ctx, Handler, Step, Table, expect_complete}
+import wire.{Reader, Writer, from_hex, to_hex}
 
+struct Join {}
+
+impl Handler<Nothing> for Join {
+    fn run(ctx: mut Ctx<Nothing>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 5usize)
+        let dimension = try ctx.r.i32()
+        let narrow = i8.try_from(dimension) else fail "dimension {dimension} does not fit the 1.9 join packet"
+        ctx.w.i8(narrow)
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+// The release jars register item.elytra.flying immediately before item.firecharge.use.
+const ELYTRA: i32 = 415
+
+struct Sound {}
+
+impl Handler<Nothing> for Sound {
+    fn run(ctx: mut Ctx<Nothing>) ! Error {
+        let id = try ctx.r.varint()
+        if id < ELYTRA {
+            ctx.pass()
+        } else if id > ELYTRA {
+            var sound = Writer.new()
+            sound.varint(id - 1)
+            ctx.r.copy_rest_to(mut sound)
+            ctx.forward("sound_effect", sound)
+        }
+    }
+}
+
+/// Translates play packets for a 1.9 client.
 pub fn step() -> Step {
-    return Step.stub(107, 108)
+    var table = Table<Nothing>.new(107, 108)
+    table.rewrite<Join>(Dir.Down, State.Play, Bound.Clientbound, "login")
+    table.custom<Sound>(Dir.Down, State.Play, Bound.Clientbound, "sound_effect")
+    return table.build(nothing)
 }
 
 @test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 107 and made.hi == 108)
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
+}
+
+fn translator() -> Translator ! Error {
+    var atlas = Atlas.new([107, 108], packet_names, |lo, hi| if lo == 107 and hi == 108 { some(step()) } else { none })
+    var t = try Translator.new(mut atlas, 107, 108, Mode.Strict)
+    t.set_state(State.Play)
+    return t
+}
+
+@test
+fn only_join_narrows_the_dimension() ! Error {
+    var t = try translator()
+    var out = Output.new()
+    let tail = "02140764656661756c7401"
+    for dimension in [-1, 0, 1, 256] {
+        var body = Writer.new()
+        body.i32(90)
+        body.u8(8)
+        body.i32(dimension)
+        body.raw(from_hex(tail))
+        _ = t.clientbound(0x23, body.into_bytes(), mut out)
+        if dimension == 256 {
+            assert(out.problems.len() == 1usize and out.to_client.is_empty())
+            continue
+        }
+        assert(out.problems.is_empty() and out.to_client.len() == 1usize)
+        var r = Reader.new(out.body(out.to_client[0]))
+        assert((try r.i32()) == 90 and (try r.u8()) == 8)
+        assert(i32(try r.i8()) == dimension and to_hex(r.rest()) == tail)
+    }
+    match t.clientbound(0x33, from_hex("ffffffff02000764656661756c74"), mut out) {
+        Routed.Forward(id) => assert(id == 0x33),
+        Routed.Translated => panic("respawn still has a four-byte dimension"),
+    }
+}
+
+@test
+fn sound_order_skips_only_elytra() ! Error {
+    var t = try translator()
+    var out = Output.new()
+    let tail = from_hex("010000000200000003000000043f8000003f")
+    for (id, expected) in [(414, 414), (415, -1), (416, 415), (443, 442)] {
+        var body = Writer.new()
+        body.varint(id)
+        body.raw(tail)
+        _ = t.clientbound(0x47, body.into_bytes(), mut out)
+        assert(out.problems.is_empty())
+        if expected == -1 {
+            assert(out.to_client.is_empty())
+        } else {
+            assert(out.to_client.len() == 1usize and out.to_client[0].id == 0x47)
+            var r = Reader.new(out.body(out.to_client[0]))
+            assert((try r.varint()) == expected and r.rest() == tail)
+        }
+    }
 }

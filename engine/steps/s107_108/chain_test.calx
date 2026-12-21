@@ -1,0 +1,54 @@
+/// Exercise the packet ID collision between signs and sounds across the 1.9 releases.
+module steps.s107_108.chain_test
+
+import gen.packets.{packet_names}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{State}
+import step.{Step}
+import steps.s107_108.entry as base
+import steps.s108_109.entry as passengers
+import steps.s109_110.entry as chunks
+import wire.{Reader, from_hex, to_hex}
+
+fn between(lo: i32, hi: i32) -> Step? {
+    return match (lo, hi) {
+        (107, 108) => some(base.step()),
+        (108, 109) => some(passengers.step()),
+        (109, 110) => some(chunks.step()),
+        _ => none,
+    }
+}
+
+@test
+fn signs_and_sounds_take_different_routes_and_replies_keep_their_ids() ! Error {
+    var atlas = Atlas.new([107, 108, 109, 110], packet_names, between)
+    var t = try Translator.new(mut atlas, 107, 110, Mode.Strict)
+    t.set_state(State.Play)
+    var out = Output.new()
+
+    // Action 9 with a named compound and a single Text1 line.
+    _ = t.clientbound(9, from_hex("0000000000000000090a00000800055465787431000322412200"), mut out)
+    assert(out.problems.is_empty() and out.to_client.len() == 1usize)
+    assert(out.to_client[0].id == 0x46)
+    var sign = Reader.new(out.body(out.to_client[0]))
+    assert((try sign.i64()) == 0)
+    assert((try sign.string(32767)) == #"{"text":"A"}"#)
+    for _ in 0..3 {
+        assert((try sign.string(32767)) == #"{"text":""}"#)
+    }
+    assert(sign.left() == 0usize)
+
+    // item.firecharge.use changes both its packet ID and its sound ID.
+    _ = t.clientbound(0x46, from_hex("a003010000000200000003000000043f8000003f"), mut out)
+    assert(out.problems.is_empty() and out.to_client.len() == 1usize)
+    assert(out.to_client[0].id == 0x47)
+    assert(to_hex(out.body(out.to_client[0])) == "9f03010000000200000003000000043f8000003f")
+
+    // Teleport confirmation, keepalive, sign edit and offhand use.
+    for (id, body) in [(0, "ac02"), (11, "ffffffff0f"), (25, "00000000000000000141000000"), (29, "01")] {
+        match t.serverbound(id, from_hex(String(body)), mut out) {
+            Routed.Forward(dest) => assert(dest == id),
+            Routed.Translated => panic("unexpected rewrite of serverbound packet {id}"),
+        }
+    }
+}
