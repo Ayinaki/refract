@@ -320,7 +320,7 @@ The default matrix uses the release protocols in `bin/refract-e2e.js`. Override 
 runner. The default idle stage lasts 20 seconds. The short example tests disconnect
 and cleanup but does not wait for a full keep-alive interval.
 
-The harness installs only the bundle in `plugins/+raw_packets/`, checks that Calcite
+The harness installs only the bundle in `plugins/`, checks that Calcite
 loaded Refract and runs the bot on the server port. There is no second connection to tap.
 Each report includes the bot stages, a clean-leave check and the log directory. A plugin
 translation error, a plugin time-budget fault, an incomplete bot session or a missing
@@ -523,7 +523,7 @@ prove a matching shape, appearance or behaviour.
 
 On 2026-12-21 a signed-in Modrinth account reached multiplayer on Vanilla 26.3
 and Fabric 26.2, 1.21.10 and 1.21.1 against a local development Calcite 26.4.1
-server with Refract in `plugins/+raw_packets`. Online mode and secure profiles
+server using the earlier `plugins/+raw_packets/` layout. Online mode and secure profiles
 were enabled. These were join checks. The 18 gameplay stages use bots.
 
 To reproduce, launch one profile at a time against the loopback server, check

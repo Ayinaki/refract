@@ -13,7 +13,7 @@ node tests/harness/bin/refract-e2e.js --task modern-gameplay \
 
 Each client gets a fresh offline server. Use the default 20-second idle and
 stage timeout. The normal installation copies only `refract.calcite` into
-`plugins/+raw_packets/`. Leave `REFRACT_EXPLICIT_GRANT` unset. Keep the full
+`plugins/`. Leave `REFRACT_EXPLICIT_GRANT` unset. Keep the full
 summary, including failed attempts. Each client's directory contains the
 packet trace, backend log and detailed stage report.
 

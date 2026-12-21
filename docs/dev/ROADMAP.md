@@ -19,7 +19,8 @@ The standalone proxy has been removed. Fix host API gaps upstream when possible.
 
 ## One-file install
 
-The [compatibility matrix](../COMPATIBILITY.md) tracks the default-budget install on
+The default install uses `plugins/` on [Calcite #1368](https://github.com/ellipog/calcite/pull/1368).
+The [compatibility matrix](../COMPATIBILITY.md) includes earlier runs on
 a host with #1329 and [Calcite #1333](https://github.com/ellipog/calcite/pull/1333).
 The initial Windows run passed 27 of 29 complete gameplay sessions. Clients 1.15.1
 and 1.20.1 timed out during configuration on some attempts. The same issue affected
@@ -82,7 +83,11 @@ default compression threshold, then passed all 268 with compression disabled. Ea
 local session identity and had to reject an invalid session before play.
 A valid session had to return the verified UUID, load terrain and exchange chat.
 [Real-client checks](TESTING.md#real-client-checks) cover four releases on the development host.
-The full gameplay suite in online mode remains unverified.
+A release build on Calcite `d475bfa0` with #1329 (`269e0609`) and #1350 (`c8764993`)
+passed all 318 online checks across 52 protocols using only `plugins/refract.calcite`.
+It used the default capability policy from #1368 without #1333. Separate controls
+verified that an explicit packet denial and strict mode without trust both blocked
+the plugin. The full gameplay suite in online mode remains unverified.
 
 In a concurrent four-server offline run, 51 sessions passed. Protocol 485
 disconnected during idle on a 54.31 ms wall-clock call (50 ms limit). Three

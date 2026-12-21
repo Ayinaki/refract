@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the plugin for this machine and packs it as build/plugin/refract.calcite, ready to copy
-# to a Calcite server's plugins/+raw_packets/ folder. Packing needs a Calcite binary: $CALCITE, or the one in
+# to a Calcite server's plugins/ folder. Packing needs a Calcite binary: $CALCITE, or the one in
 # $REF/calcite-server/calcite/.
 set -euo pipefail
 

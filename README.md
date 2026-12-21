@@ -9,12 +9,12 @@ separate process, forwarding secret or extra port.
 ## Install
 
 On a Calcite 26.4.1 build with [connection heaps](https://github.com/ellipog/calcite/pull/1329)
-and [packet folder support](https://github.com/ellipog/calcite/pull/1333), drop **one**
-`refract.calcite` into `plugins/+raw_packets/` and restart. Placing it there grants
-access to raw network packets. Keep your existing server address and authentication settings.
+and [default capability grants](https://github.com/ellipog/calcite/pull/1368), drop
+**refract.calcite** into `plugins/` and restart. Keep your server address and authentication
+settings. Online login for 1.8 through 26.3 also needs [legacy login](https://github.com/ellipog/calcite/pull/1350).
 
-These are development builds. See the [install guide](plugin/README.md) for the exact
-requirements, platform builds and the fallback for servers with only the first change.
+These are development builds. See the [install guide](plugin/README.md) for platform
+requirements, strict mode and older builds.
 
 ## Compatibility
 

@@ -5,5 +5,5 @@ api_version = "1.7"
 # Raw packet calls name packets by their IDs in these protocols. 779 is Minecraft 26.4.1, the
 # protocol Calcite speaks.
 protocol = [779]
-# Never granted on request: the operator grants it by placement or policy (plugin/README.md).
+# Default Calcite policy grants this on request. See plugin/README.md for strict mode.
 capabilities = ["raw_packets"]

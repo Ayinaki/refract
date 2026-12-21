@@ -10,7 +10,7 @@ heap selected for the native translator. Refract now uses it. See the
 ## Online login from 1.8 through 26.4.1
 
 Run `npm ci` in `tests/harness`, then run these commands from the repository root.
-Use a development host combining [#1329](https://github.com/ellipog/calcite/pull/1329), [#1333](https://github.com/ellipog/calcite/pull/1333) and the extended version of [#1350](https://github.com/ellipog/calcite/pull/1350) for all protocols.
+Use a development host combining [#1329](https://github.com/ellipog/calcite/pull/1329), [#1368](https://github.com/ellipog/calcite/pull/1368) and the extended version of [#1350](https://github.com/ellipog/calcite/pull/1350) for all protocols.
 
 ```sh
 node --test upstream/older-client.test.mjs upstream/legacy-client.test.mjs upstream/online-session.test.mjs
@@ -18,7 +18,7 @@ node upstream/check-online.mjs --calcite <binary> --calcite-src <calcite-source>
 ```
 
 The first command tests the client and mock session service with loopback fixtures.
-The second starts Calcite with the plugin in `plugins/+raw_packets` and makes direct
+The second starts Calcite with the plugin in `plugins/` and makes direct
 connections for all 52 protocols. The older clients use each release's packet definitions
 and the harness's minecraft-protocol dependency for the login exchange. The local service
 matches each client join to exactly one server lookup. Each version must receive an

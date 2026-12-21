@@ -249,7 +249,9 @@ test('one bundle installs without writing any server policy', t => {
       fs.writeFileSync(policy, '[plugins.other]')
     }
     installPlugin(server, bundle, false)
-    assert.equal(fs.readFileSync(path.join(plugins, '+raw_packets', 'refract.calcite'), 'utf8'), 'test')
+    assert.deepEqual(fs.readdirSync(plugins).sort(), existing ? ['capabilities.toml', 'refract.calcite'] : ['refract.calcite'])
+    assert.equal(fs.readFileSync(path.join(plugins, 'refract.calcite'), 'utf8'), 'test')
+    assert.throws(() => installPlugin(server, bundle, false), { code: 'EEXIST' })
     assert.equal(fs.existsSync(policy), existing)
     if (existing) assert.equal(fs.readFileSync(policy, 'utf8'), '[plugins.other]')
   }

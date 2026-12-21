@@ -210,14 +210,21 @@ function recordText (file) {
     .join('\n')
 }
 
-async function withServer (plugin, run) {
+async function withServer (plugin, run, { denyPackets = false, strict = false } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rf-'))
+  if (denyPackets) {
+    fs.mkdirSync(path.join(dir, 'plugins'))
+    fs.writeFileSync(path.join(dir, 'plugins', 'capabilities.toml'), '[plugins.refract]\ndeny = ["raw_packets"]\n')
+  }
   const lines = []
   const server = await startCalcite({
     port,
     dir,
     plugin: plugin ? bundle : null,
-    calciteProperties: plugin && flag('--trusted') ? { 'trusted-plugins': 'refract' } : {},
+    calciteProperties: {
+      ...(strict ? { 'require-trusted-plugins': true } : {}),
+      ...(plugin && flag('--trusted') ? { 'trusted-plugins': 'refract' } : {})
+    },
     onLine: (l) => lines.push(l)
   })
   try {
@@ -249,6 +256,20 @@ await withServer(false, async (server, lines, dir) => {
     check('the 26.4 bot does not join', !/Bot\[[^\]]*\] logged in/.test(lines.join('\n')) && r.text === '', `exit ${r.code}`)
   }
 })
+
+if (!flag('--trusted') && process.env.REFRACT_EXPLICIT_GRANT !== '1') {
+  console.log('# Operator restrictions on the same bundle')
+  await withServer(true, async (server, lines) => {
+    const log = lines.join('\n')
+    check('denying raw_packets prevents translation', /refract.*missing_capability/.test(log) &&
+      !/Loaded plugin refract /.test(log) && await status(778) === '26.4.1/779')
+  }, { denyPackets: true })
+  await withServer(true, async (server, lines) => {
+    const log = lines.join('\n')
+    check('strict mode refuses an untrusted native bundle', /refract.*trusted-plugins/.test(log) &&
+      !/Loaded plugin refract /.test(log) && await status(778) === '26.4.1/779')
+  }, { strict: true })
+}
 
 console.log('# Calcite with the plugin')
 await withServer(true, async (server, lines, dir) => {

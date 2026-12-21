@@ -4,7 +4,7 @@ Each row represents one Java protocol. Releases sharing a protocol are listed to
 
 Join requires reaching the world and receiving chunks. Play requires all 18 stages and a clean disconnect. Both use offline mode. Online login uses a local test session service. See the separate [real-client checks](dev/TESTING.md#real-client-checks) for selected releases.
 
-A dash means the route is unavailable. An open circle means the test is still pending. Results use a development server with [connection heaps](https://github.com/ellipog/calcite/pull/1329), [plugin placement](https://github.com/ellipog/calcite/pull/1333) and the full 1.8–26.3 host login exchange developed for [Calcite #1350](https://github.com/ellipog/calcite/pull/1350). See [test coverage and known limits](dev/CALCITE_LIMITS.md).
+A dash means the route is unavailable. An open circle means the test is still pending. Development builds use [connection heaps](https://github.com/ellipog/calcite/pull/1329) and [legacy login](https://github.com/ellipog/calcite/pull/1350). Earlier runs used a dedicated plugin folder. The [current install](../plugin/README.md) uses `plugins/` directly. See [test coverage and known limits](dev/CALCITE_LIMITS.md).
 
 | Client releases | Protocol | Join | Play | Online login |
 |---|---:|:---:|:---:|:---:|

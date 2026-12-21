@@ -12,16 +12,14 @@ import { onCleanup, startProcess, waitForLine } from './proc.js'
 import { assertFree, waitForPort } from './ports.js'
 import { cacheRoot, refRoot, repoRoot } from './paths.js'
 
-// Exercise the same operator action as the install guide. Use the older explicit
-// policy only when testing a host without the packet folder support.
+// Install in Calcite's standard folder. Only older hosts need an explicit grant.
 export function installPlugin (dir, bundle, explicit = process.env.REFRACT_EXPLICIT_GRANT === '1') {
   const plugins = path.join(dir, 'plugins')
-  const target = explicit ? plugins : path.join(plugins, '+raw_packets')
-  fs.mkdirSync(target, { recursive: true })
+  fs.mkdirSync(plugins, { recursive: true })
   if (explicit) {
     fs.copyFileSync(path.join(repoRoot(), 'plugin', 'capabilities.toml'), path.join(plugins, 'capabilities.toml'), fs.constants.COPYFILE_EXCL)
   }
-  fs.copyFileSync(bundle, path.join(target, 'refract.calcite'), fs.constants.COPYFILE_EXCL)
+  fs.copyFileSync(bundle, path.join(plugins, 'refract.calcite'), fs.constants.COPYFILE_EXCL)
 }
 
 /** A flat world, four blocks deep, the same every time: bedrock, two dirt, grass; plains. */

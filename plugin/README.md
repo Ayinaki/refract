@@ -4,21 +4,23 @@ The development build targets **Calcite 26.4.1, protocol 779** with the native c
 heap from [ellipog/calcite#1329](https://github.com/ellipog/calcite/pull/1329).
 The SDK is pinned to
 [`e62cab00`](https://github.com/TrygveDev/calcite/commit/e62cab00a8bf5fb676e45d4d65093b395d7d063d).
-The one-file install also needs [ellipog/calcite#1333](https://github.com/ellipog/calcite/pull/1333)
-([`9daabd9a`](https://github.com/TrygveDev/calcite/commit/9daabd9aa3f13ef4616ef90c34af138592064c59)).
-Local verification used a release server with both commits. Stock builds without
-the connection heap cannot run this plugin.
+The one-file install uses [Calcite #1368](https://github.com/ellipog/calcite/pull/1368).
+Stock builds without the connection heap cannot run this plugin.
 
 ## Install the bundle for your OS and CPU
 
-Stop Calcite. Create `plugins/+raw_packets/` if necessary, drop **refract.calcite**
-there and restart. This folder explicitly grants Refract access to network traffic,
-including login frames. No separate configuration file is needed. The server reads any
-existing policy for Refract first. Keep only one copy of the plugin.
+Stop Calcite, drop **refract.calcite** directly into `plugins/` and restart. If you
+used the earlier `plugins/+raw_packets/` test folder, move the bundle out of it.
+Keep only one copy. With default settings Calcite grants the requested `raw_packets`
+access, including login frames. An explicit denial prevents Refract from loading.
 
-## Servers with only the heap change
+If you use `require-trusted-plugins=true`, review the native binary before adding
+`refract` to `trusted-plugins` in `calcite.properties`. A capability grant alone
+cannot authorize an untrusted native library in strict mode.
 
-Put `refract.calcite` in `plugins/`. Merge the following
+## Older builds with connection heaps
+
+For a host predating #1368, merge the following
 section into `plugins/capabilities.toml`, preserving other plugins and avoiding a duplicate
 `[plugins.refract]` table.
 

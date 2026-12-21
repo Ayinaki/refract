@@ -7,9 +7,9 @@ used here. Until that change ships, use the exact build in the [install guide](.
 
 ## What the host controls
 
-- With [Calcite #1333](https://github.com/ellipog/calcite/pull/1333), placing the bundle
-  in `plugins/+raw_packets/` grants the requested access. Servers with just #1329 need
-  the explicit policy in the [install guide](../../plugin/README.md).
+- With [Calcite #1368](https://github.com/ellipog/calcite/pull/1368), the default policy
+  grants the bundle in `plugins/` its requested `raw_packets` access unless denied.
+  See the [install guide](../../plugin/README.md) for strict mode and older builds.
 - A native instance is created lazily for each claimed connection. Its memory is bounded by
   the plugin heap limit per connection and the runtime has a finite number of heap slots.
   Treat concurrent player capacity as unmeasured. The heap is released on close, failure or
