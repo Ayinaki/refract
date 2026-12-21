@@ -1,0 +1,157 @@
+// What the files of a pack are made of, and which of the newest client's files a model needs.
+//
+// A pack holds the newest client's files under their own names, as they are, wherever the older
+// client has no file of that name. What an older game can't read is changed where the pack is made,
+// by the edits here: the repository has the edits, never the files.
+
+/** What a file of a pack is made of. The numbers are those of `Make` in recipe.calx. */
+export const text = json => ({ kind: 0, json })
+export const copy = file => ({ kind: 1, file })
+export const tint = (file, color) => ({ kind: 2, file, color })
+export const cut = (file, quarters, json) => ({ kind: 3, file, quarters, json })
+/** `file` with each [from, length, replacement] of `edits` done to its text, in order. */
+export const edit = (file, edits) => edits.length ? { kind: 4, file, edits } : copy(file)
+
+/** A name such as `minecraft:block/stone` or `block/stone` as a path: `block/stone`. */
+export const bare = name => name.replace(/^minecraft:/, '')
+
+/** The protocols that first read a form older games fail on or take for something else. */
+export const SINCE = {
+  // A texture of a model as {"sprite": ..., "force_translucent": ...}, not just its name.
+  sprites: 775,
+  // "shade_direction_override" in place of "shade": false.
+  shade: 777,
+  // How an item looks on a shelf: before 1.21.9 the name fails the whole definition.
+  shelf: 773,
+  // The darker copper of a copper trim on copper armor.
+  darkerCopper: 773
+}
+
+// Finds what `pattern` matches in the text and gives [from, length, replacement] for each.
+const changes = (s, pattern, by) => [...s.matchAll(pattern)].map(m => [m.index, m[0].length, by(m)])
+
+/** The edits that make a model of the newest client readable for `protocol`. */
+function modelEdits (s, protocol) {
+  const out = []
+  if (protocol < SINCE.sprites) {
+    out.push(...changes(s, /\{[^{}]*"sprite"\s*:\s*("[^"]+")[^{}]*\}/g, m => m[1]))
+  }
+  if (protocol < SINCE.shade) {
+    out.push(...changes(s, /"shade_direction_override"\s*:\s*"[a-z]+"/g, () => '"shade": false'))
+  }
+  if (protocol < SINCE.darkerCopper) {
+    out.push(...changes(s, /_copper_darker"/g, () => '_copper"'))
+  }
+  return out.sort((a, b) => a[0] - b[0])
+}
+
+/** The edits that make an item definition of the newest client readable for `protocol`. */
+function definitionEdits (s, protocol) {
+  return protocol < SINCE.shelf ? changes(s, /,\s*"on_shelf"/g, () => '') : []
+}
+
+// A file as text, whose characters edits count and the plugin counts as bytes.
+function source (jar, file) {
+  const bytes = jar.read(file)
+  const s = bytes.toString('utf8')
+  if (s.length !== bytes.length) throw new Error(`${file} has letters of more than one byte`)
+  return s
+}
+
+/** What a model comes to: its textures, elements and the way it is held, parents included. */
+export function resolve (jar, name) {
+  const file = `models/${bare(name)}.json`
+  if (!jar.has(file)) return { builtin: bare(name), textures: {}, display: {} }
+  const m = jar.json(file)
+  const parent = m.parent ? resolve(jar, m.parent) : { textures: {}, display: {} }
+  const textures = Object.fromEntries(Object.entries(m.textures ?? {}).map(([k, v]) => [k, bare(v.sprite ?? v)]))
+  return {
+    ...parent,
+    ...(m.elements && { elements: m.elements.map(plain) }),
+    ...(m.gui_light && { light: m.gui_light }),
+    ...(m.ambientocclusion === false && { flat: true }),
+    textures: { ...parent.textures, ...textures },
+    display: { ...parent.display, ...m.display }
+  }
+}
+
+// An element without what only its author reads, and with the shade written the old way.
+function plain ({ name, __comment, comment, shade_direction_override: up, ...e }) {
+  return up ? { ...e, shade: false } : e
+}
+
+/** Collects the files one pack needs. `newest` and `client` are jars. */
+export class Files {
+  constructor (newest, client, protocol) {
+    Object.assign(this, { newest, client, protocol, files: new Map(), differing: new Map() })
+  }
+
+  /** Puts a file of our own in the pack. */
+  put (path, made) {
+    const old = this.files.get(path)
+    if (old && JSON.stringify(old) !== JSON.stringify(made)) throw new Error(`${path} would be two files in one pack`)
+    this.files.set(path, made)
+  }
+
+  /** Makes sure the client has the model `name` and everything it is made of. */
+  model (name) {
+    const path = bare(name)
+    if (path.startsWith('builtin/') || path.startsWith('refract:')) return
+    const file = `models/${path}.json`
+    const at = `assets/minecraft/${file}`
+    if (this.files.has(at)) return
+    if (this.client.has(file)) {
+      if (!this.newest.has(file)) return
+      const [a, b] = [this.newest, this.client].map(j => JSON.stringify(resolve(j, path)))
+      if (a !== b) this.differing.set(path, [a, b])
+      return
+    }
+    const s = source(this.newest, file)
+    this.files.set(at, edit(file, modelEdits(s, this.protocol)))
+    const m = this.newest.json(file)
+    if (m.parent) this.model(m.parent)
+    for (const t of Object.values(m.textures ?? {})) this.texture(t.sprite ?? t)
+  }
+
+  texture (name) {
+    if (name.startsWith('#') || name.startsWith('refract:')) return
+    const file = `textures/${bare(name)}.png`
+    if (this.client.has(file)) return
+    // Armor trims are colored by the game itself, from a picture it has.
+    if (bare(name).startsWith('trims/items/')) return
+    this.files.set(`assets/minecraft/${file}`, copy(file))
+    // How it moves.
+    if (this.newest.has(`${file}.mcmeta`)) this.files.set(`assets/minecraft/${file}.mcmeta`, copy(`${file}.mcmeta`))
+  }
+
+  /** The definition of item `name`, which games read from 1.21.4 on, with its models. */
+  definition (name) {
+    const file = `items/${name}.json`
+    const { model } = this.newest.json(file)
+    this.files.set(`assets/minecraft/${file}`, edit(file, definitionEdits(source(this.newest, file), this.protocol)))
+    for (const m of modelsOf(model)) this.model(m)
+    for (const t of picturesOf(model)) this.picture(t)
+  }
+
+  /** A picture that code draws with, such as a chest's. */
+  picture (file) {
+    if (!this.client.has(file)) this.files.set(`assets/minecraft/${file}`, copy(file))
+  }
+}
+
+/** Every model an item definition names. */
+export function modelsOf (model) {
+  if (Array.isArray(model)) return model.flatMap(modelsOf)
+  if (!model || typeof model !== 'object') return []
+  if (model.type === 'minecraft:model') return [model.model]
+  return [...(typeof model.base === 'string' ? [model.base] : []), ...Object.values(model).flatMap(modelsOf)]
+}
+
+/** The pictures that what an item definition has drawn by code is drawn with. */
+function picturesOf (model) {
+  if (Array.isArray(model)) return model.flatMap(picturesOf)
+  if (!model || typeof model !== 'object') return []
+  if (model.type === 'minecraft:chest') return [`textures/entity/chest/${bare(model.texture)}.png`]
+  if (model.type === 'minecraft:copper_golem_statue') return [bare(model.texture)]
+  return Object.values(model).flatMap(picturesOf)
+}

@@ -31,13 +31,18 @@ function table (entry) {
   return out
 }
 
-/** What each block state of 26.4 is on `client`, by the steps' tables. */
-export function below (client) {
-  const steps = protocols.filter(p => p >= client && p < 778).sort((a, b) => b - a)
+function compose (client, registry, down) {
+  const steps = protocols.filter(p => p >= client && p < 778).sort((a, b) => down ? b - a : a - b)
   let out
   for (const lo of steps) {
-    const step = table(entries.find(e => e.lo === lo && e.registry === 'block_state' && e.down))
+    const step = table(entries.find(e => e.lo === lo && e.registry === registry && e.down === down))
     out = out ? out.map(id => step[id]) : step
   }
   return out
 }
+
+/** What each block state or item (`registry`) of 26.4 is on `client`, by the steps' tables. */
+export const below = (client, registry = 'block_state') => compose(client, registry, true)
+
+/** What each block state or item of `client` is on 26.4. */
+export const above = (client, registry = 'block_state') => compose(client, registry, false)

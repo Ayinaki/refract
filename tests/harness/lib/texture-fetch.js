@@ -14,10 +14,10 @@ const FAULT = /ran past|budget|plugin-.*\.txt|panicked|disabled/
 
 export const packsIn = dir => path.join(dir, 'plugins', 'refract', 'files', 'textures')
 
-// The packs the engine names: SHA-1s in its table.
+// The packs the engine names, as tools/textures/build.js noted them.
 export function wantedPacks () {
-  const table = fs.readFileSync(new URL('../../../engine/gen/looks.calx', import.meta.url), 'utf8')
-  return [...table.matchAll(/^ +\d+ => some\("([0-9a-f]{40})"\)/gm)].map(m => `${m[1]}.zip`).sort()
+  const made = JSON.parse(fs.readFileSync(new URL('../../../tools/textures/made.json', import.meta.url), 'utf8'))
+  return made.packs.map(p => `${p.sha1}.zip`).sort()
 }
 
 // Servers that stand in for Mojang's and do one thing wrong each. `line` is what the log must say.
@@ -86,12 +86,13 @@ export async function runFetching ({ task, plugin, calcite, logDir, log, only })
   }
 
   const packs = wantedPacks()
-  // From Mojang, for real: a few dozen kilobytes.
+  // From Mojang, for real: two megabytes.
   const first = await go('first', { line: READY, packs })
   if (first) {
     const dead = `newer_textures_source = "${url}"\n`
     // Nothing listens there, so a start that still fetches fails.
     await go('second', { dir: first, config: dead, line: READY, packs })
+    await go('no-memory', { dir: first, config: dead, capabilities: '[plugins.refract]\ndeny = ["persistence"]\n', line: READY, packs })
     fs.writeFileSync(path.join(packsIn(first), packs[0]), 'half a pack')
     fs.writeFileSync(path.join(packsIn(first), `${'0'.repeat(40)}.zip`), 'an older one')
     fs.writeFileSync(path.join(packsIn(first), 'mine.zip'), 'not ours')

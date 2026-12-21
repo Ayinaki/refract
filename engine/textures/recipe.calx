@@ -1,31 +1,37 @@
 /// How the resource packs of `gen.looks` are made out of Minecraft's own client. Nothing of
 /// Mojang's is in Refract: the plugin fetches the parts of the client's jar the recipe names, keeps
-/// the textures' packed bytes one after another (the *source*), and makes each pack from it.
+/// the files' packed bytes one after another (the *source*), adds to it the few files a pack needs
+/// changed, and puts each pack together from that.
 ///
 /// A part that isn't byte for byte what the recipe was made from is refused by its SHA-256, and so
-/// is a finished pack by its SHA-1 in `gen.looks`.
+/// is a finished pack by its SHA-1 in `gen.looks`. A pack is made in slices, because the plugin has
+/// 10 ms for a call: whatever a zip needs to know about a file is in the recipe already.
 ///
 /// `gen/textures.bin` is written by tools/textures/recipe.js. Numbers are VarInts unless it says
-/// otherwise, and texts and bytes have their length first:
+/// otherwise, and texts have their length first:
 ///
 /// ```text
 /// "RFTX", 1 byte format, text version, text address of the jar
-/// parts:  first byte, length, how many textures lie in it, 32 bytes SHA-256
-/// files:  first byte, packed length, length, u32 CRC, 1 byte zip method     (in the jar's order)
-/// texts:  JSON
-/// packs:  bytes: protocol, then for each file its path, 1 byte kind and
-///           0 a text:            text
-///           1 a texture:         file
-///           2 a tinted texture:  file, 3 bytes RGB
-///           3 a cut-out model:   file, 1 byte quarters, text
+/// 6 u32: where each of these sections starts, from the start of the recipe
+/// 1 parts:    first byte, length, how many files lie in it, 32 bytes SHA-256
+///   files:    first byte, packed length                                (in the jar's order)
+/// 2 changes:  bytes: 1 byte kind, where in the source, packed length, length, 1 byte zip method, and
+///               2 a tinted texture:  3 bytes RGB
+///               3 a cut-out model:   1 byte quarters, text
+///               4 an edited text:    edits: bytes since the last, how many to drop, text to put there
+/// 3 index:    u32 for each entry: where it is in section 4
+/// 4 entries:  1 byte zip method, plus 1 if the bytes are in section 5 and not in the source, where,
+///             packed length, length, u32 CRC, text path
+/// 5 our own files, packed
+/// 6 packs:    bytes: its entries, each as the number since the last one
 /// ```
 module textures.recipe
 
 import gen.looks.{RECIPE}
-import std.hash.{sha1, sha256}
+import std.hash.{sha256}
 import textures.picture.{pieces, tinted}
-import textures.zip.{Zip}
-import wire.{MAX_STRING, Reader, WireError, to_hex}
+import textures.zip.{File, central, end, local, unpack}
+import wire.{MAX_STRING, Reader}
 
 /// A stretch of the jar to fetch.
 pub struct Part {
@@ -35,83 +41,78 @@ pub struct Part {
     sha256: List<u8>
 }
 
-struct File {
-    from: usize
-    packed: usize
-    size: u32
-    crc: u32
-    method: u8
-}
-
 pub struct Recipe {
     /// The Minecraft version the textures are from.
     pub version: String
     /// Where Mojang has its client.
     pub url: String
     pub parts: List<Part>
-    files: List<File>
-    texts: List<String>
-    packs: List<List<u8>>
+    // Each file's place in the jar, and its length there.
+    files: List<(usize, usize)>
+    starts: List<usize>
 }
 
-const FORMAT: u8 = 1
+const FORMAT: u8 = 2
 const MOST: usize = 1048576
+
+/// How many files one call changes, and how many files one slice of a pack has. Either takes well
+/// under a millisecond.
+const CHANGES: usize = 128
+const SLICE: usize = 768
+
+// The sections, by their place in `starts`.
+const PARTS: usize = 0
+const CHANGED: usize = 1
+const INDEX: usize = 2
+const ENTRIES: usize = 3
+const OWN: usize = 4
+const PACKS: usize = 5
 
 /// The recipe built into the engine. The data is generated, and a test reads it all, so a fault in
 /// it is a build fault and panics.
 pub fn recipe() -> Recipe {
-    match read(RECIPE[..]) {
+    match read() {
         ok(made) => return made,
-        err(e) => panic("gen/textures.bin: {e.message}. Run node tools/textures/build.js"),
+        err(e) => panic("gen/textures.bin: {e}. Run node tools/textures/build.js"),
     }
 }
 
-fn read(bytes: own List<u8>) -> Recipe ! WireError {
-    var r = Reader.new(bytes)
+fn read() -> Recipe ! Error {
+    var r = Reader.new(RECIPE[..RECIPE.len().min(1024)])
     if (try r.bytes(5)) != [82, 70, 84, 88, FORMAT] {
-        fail WireError { message: "not a recipe of format {FORMAT}" }
+        fail "not a recipe of format {FORMAT}"
     }
     let version = try r.string(MAX_STRING)
     let url = try r.string(MAX_STRING)
+    var starts = List<usize>()
+    for _ in 0..6 {
+        starts.push(try place(mut r))
+    }
+    starts.push(RECIPE.len())
+    var p = Reader.new(RECIPE[starts[PARTS]..starts[CHANGED]])
     var parts = List<Part>()
-    for _ in 0usize..(try r.count(MOST)) {
-        parts.push(Part { from: try number(mut r), len: try number(mut r), files: try number(mut r), sha256: try r.bytes(32) })
+    for _ in 0usize..(try p.count(MOST)) {
+        parts.push(Part { from: try number(mut p), len: try number(mut p), files: try number(mut p), sha256: try p.bytes(32) })
     }
-    var files = List<File>()
-    for _ in 0usize..(try r.count(MOST)) {
-        files.push(File { from: try number(mut r), packed: try number(mut r), size: u32.wrap(try r.varint()), crc: try r.u32(), method: try r.u8() })
+    var files = List<(usize, usize)>()
+    for _ in 0usize..(try p.count(MOST)) {
+        files.push((try number(mut p), try number(mut p)))
     }
-    var texts = List<String>()
-    for _ in 0usize..(try r.count(MOST)) {
-        texts.push(String.from_utf8(try r.byte_array(MOST)) ?? String())
-    }
-    var packs = List<List<u8>>()
-    for _ in 0usize..(try r.count(MOST)) {
-        packs.push(try r.byte_array(MOST))
-    }
-    return Recipe { version: version, url: url, parts: parts, files: files, texts: texts, packs: packs }
+    return Recipe { version: version, url: url, parts: parts, files: files, starts: starts }
 }
 
-fn number(r: mut Reader) -> usize ! WireError {
+fn number(r: mut Reader) -> usize ! Error {
     return usize.wrap(try r.varint())
 }
 
-/// A pack: whom it is for, its bytes and their SHA-1.
-pub struct Made {
-    pub protocol: i32
-    pub hash: String
-    pub bytes: List<u8>
+fn place(r: mut Reader) -> usize ! Error {
+    return usize(try r.u32())
 }
 
 impl Recipe {
-    /// How many packs there are.
-    pub fn len(self) -> usize {
-        return self.packs.len()
-    }
-
     /// The bytes of part `at` that go into the source, from what the server answered, or why the
     /// answer isn't the part.
-    pub fn take(self, at: usize, body: List<u8>) -> List<u8> ! String {
+    pub fn take(self, at: usize, body: List<u8>) -> List<u8> ! Error {
         let part = self.parts[at].copy()
         if body.len() != part.len {
             fail "{body.len()} bytes came for part {at + 1} of {self.parts.len()}, not {part.len}"
@@ -124,100 +125,198 @@ impl Recipe {
             first += before.files
         }
         var out = List<u8>()
-        for f in self.files[first..first + part.files] {
-            let start = f.from - part.from
-            out.extend(body[start..start + f.packed])
+        for (from, packed) in self.files[first..first + part.files] {
+            out.extend(body[from - part.from..from - part.from + packed])
         }
         return out
     }
 
-    /// The length of the whole source.
-    pub fn source_len(self) -> usize {
-        var n = 0usize
-        for f in self.files {
-            n += f.packed
+    /// The next few changed files, to add to the source, or nothing after the last. `turn` counts
+    /// the calls from 0.
+    pub fn change(self, turn: usize, source: List<u8>) -> List<u8>? ! Error {
+        var r = Reader.new(RECIPE[self.starts[CHANGED]..self.starts[INDEX]])
+        var out = List<u8>()
+        for f in try changes(mut r, turn * CHANGES, source) {
+            out.extend(f)
         }
-        return n
+        return if out.is_empty() { none } else { some(out) }
     }
 
-    /// Makes pack number `at` from the source, or says why the source can't be right.
-    pub fn make(self, at: usize, source: List<u8>) -> Made ! String {
-        if source.len() != self.source_len() {
-            fail "the textures are {source.len()} bytes, not {self.source_len()}"
-        }
-        var starts = List<usize>()
-        var n = 0usize
-        for f in self.files {
-            starts.push(n)
-            n += f.packed
-        }
-        match self.files_of(self.packs[at], starts, source) {
-            ok((protocol, bytes)) => {
-                let hash = to_hex(sha1(bytes))
-                return Made { protocol: protocol, hash: hash, bytes: bytes }
-            },
-            err(e) => fail e.message,
+    /// All changed files, one by one.
+    pub fn changed(self, source: List<u8>) -> List<List<u8>> ! Error {
+        var out = List<List<u8>>()
+        var r = Reader.new(RECIPE[self.starts[CHANGED]..self.starts[INDEX]])
+        let start = r.mark()
+        loop {
+            r.seek(start)
+            let more = try changes(mut r, out.len(), source)
+            if more.is_empty() {
+                return out
+            }
+            out.extend(more)
         }
     }
 
-    fn files_of(self, body: List<u8>, starts: List<usize>, source: List<u8>) -> (i32, List<u8>) ! WireError {
-        var r = Reader.new(body.copy())
-        var zip = Zip.new()
-        let protocol = try r.varint()
+    /// Pack `at`, in one go.
+    pub fn whole(self, at: usize, source: List<u8>) -> List<u8> ! Error {
+        var out = List<u8>()
+        var turn = 0usize
+        while let bytes = try self.slice(at, turn, source) {
+            out.extend(bytes)
+            turn += 1
+        }
+        return out
+    }
+
+    /// How many packs there are, in the order of `gen.looks`.
+    pub fn packs(self) -> usize {
+        var r = Reader.new(RECIPE[self.starts[PACKS]..])
+        return r.count(MOST)!
+    }
+
+    // The entries of pack `at`.
+    fn entries(self, at: usize) -> List<usize> ! Error {
+        var r = Reader.new(RECIPE[self.starts[PACKS]..])
+        assert(at < (try r.count(MOST)))
+        for _ in 0usize..at {
+            let n = try number(mut r)
+            try r.skip(n)
+        }
+        _ = try number(mut r)
+        var out = List<usize>()
+        var last = 0usize
         for _ in 0usize..(try r.count(MOST)) {
-            let path = try r.string(MAX_STRING)
-            let kind = try r.u8()
-            if kind == 0 {
-                zip.add(path, self.texts[try number(mut r)].to_bytes())
-                continue
-            }
-            let at = try number(mut r)
-            let f = self.files[at]
-            let packed = source[starts[at]..starts[at] + f.packed].copy()
-            if kind == 1 {
-                zip.add_packed(path, packed, f.method, f.size, f.crc)
-                continue
-            }
-            let picture = match Zip.unpack(packed, f.method, f.size) {
-                ok(b) => b,
-                err(why) => fail WireError { message: "{path}: {why}" },
-            }
-            var made = List<u8>()
-            var fault: String? = none
-            if kind == 2 {
-                match tinted(picture, try r.bytes(3)) {
-                    ok(b) => made = b,
-                    err(why) => fault = some(why),
-                }
-            } else {
-                let quarters = try r.u8()
-                match pieces(picture, quarters, self.texts[try number(mut r)]) {
-                    ok(b) => made = b,
-                    err(why) => fault = some(why),
-                }
-            }
-            if let why = fault {
-                fail WireError { message: "{path}: {why}" }
-            }
-            zip.add(path, made)
+            last += try number(mut r)
+            out.push(last)
         }
-        return (protocol, zip.finish())
+        return out
+    }
+
+    /// Slice `turn` of pack `at`, or nothing after the last.
+    pub fn slice(self, at: usize, turn: usize, source: List<u8>) -> List<u8>? ! Error {
+        let all = try self.entries(at)
+        let from = turn * SLICE
+        if from >= all.len() {
+            return none
+        }
+        let to = all.len().min(from + SLICE)
+        var index = Reader.new(RECIPE[self.starts[INDEX]..self.starts[ENTRIES]])
+        var table = Reader.new(RECIPE[self.starts[ENTRIES]..self.starts[OWN]])
+        let (top, start) = (index.mark(), table.mark())
+        var out = List<u8>()
+        for n in all[from..to] {
+            index.seek(top + n * 4)
+            table.seek(start + (try place(mut index)))
+            let (f, ours, where) = try entry(mut table)
+            out.extend(local(f))
+            let until = where + usize(f.packed)
+            if ours {
+                out.extend(RECIPE[self.starts[OWN] + where..self.starts[OWN] + until])
+            } else {
+                if until > source.len() {
+                    fail "the textures are {source.len()} bytes, and {f.path} is at {until}"
+                }
+                out.extend(source[where..until])
+            }
+        }
+        if to < all.len() {
+            return some(out)
+        }
+        // The last slice closes the zip with the list of all its files.
+        var list = List<u8>()
+        var offset = 0usize
+        for n in all {
+            index.seek(top + n * 4)
+            table.seek(start + (try place(mut index)))
+            let (f, _, _) = try entry(mut table)
+            list.extend(central(f, offset))
+            offset += f.len()
+        }
+        out.extend(list)
+        out.extend(end(all.len(), offset, list.len()))
+        return some(out)
     }
 }
 
+// An entry: the file, whether its bytes are in the recipe, and where they are.
+fn entry(r: mut Reader) -> (File, bool, usize) ! Error {
+    let how = try r.u8()
+    let at = try number(mut r)
+    let packed = u32.wrap(try r.varint())
+    let size = u32.wrap(try r.varint())
+    let crc = try r.u32()
+    return (File { path: try r.string(MAX_STRING), method: how & 0xFE, packed: packed, size: size, crc: crc }, how & 1 == 1, at)
+}
+
+/// Up to `CHANGES` changed files, from number `from`. `r` is at the start of the section.
+fn changes(r: mut Reader, from: usize, source: List<u8>) -> List<List<u8>> ! Error {
+    let all = try r.count(MOST)
+    var out = List<List<u8>>()
+    for i in 0usize..all.min(from + CHANGES) {
+        let len = try number(mut r)
+        if i < from {
+            try r.skip(len)
+            continue
+        }
+        let kind = try r.u8()
+        let (at, packed, size) = (try number(mut r), try number(mut r), try r.varint())
+        let method = try r.u8()
+        if at + packed > source.len() {
+            fail "the textures are {source.len()} bytes, and one is at {at + packed}"
+        }
+        match changed(kind, mut r, try unpack(source[at..at + packed], method, u32.wrap(size))) {
+            ok(bytes) => out.push(bytes),
+            err(e) => fail "file {i} to change: {e}",
+        }
+    }
+    return out
+}
+
+fn changed(kind: u8, r: mut Reader, plain: List<u8>) -> List<u8> ! Error {
+    if kind == 2 {
+        return try tinted(plain, try r.bytes(3))
+    }
+    if kind == 3 {
+        let quarters = try r.u8()
+        return try pieces(plain, quarters, try r.string(MAX_STRING))
+    }
+    if kind != 4 {
+        fail "nothing is done by {kind}"
+    }
+    var out = List<u8>()
+    var at = 0usize
+    for _ in 0usize..(try r.count(MOST)) {
+        let from = at + (try number(mut r))
+        let to = from + (try number(mut r))
+        if to > plain.len() {
+            fail "an edit at {to} of {plain.len()} bytes"
+        }
+        out.extend(plain[at..from])
+        out.extend((try r.string(MAX_STRING)).to_bytes())
+        at = to
+    }
+    out.extend(plain[at..])
+    return out
+}
+
 @test
-fn the_recipe_reads_to_its_end() {
+fn the_recipe_reads_to_its_end() ! Error {
     let r = recipe()
-    assert(r.len() > 0usize and r.url.starts_with("https://piston-data.mojang.com/") and r.url.ends_with("/client.jar"))
+    assert(r.packs() > 0usize and r.url.starts_with("https://piston-data.mojang.com/") and r.url.ends_with("/client.jar"))
     var files = 0usize
     for (i, p) in r.parts.enumerate() {
-        for f in r.files[files..files + p.files] {
-            assert(f.from >= p.from and f.from + f.packed <= p.from + p.len and (f.method == 0 or f.method == 8))
+        for (from, packed) in r.files[files..files + p.files] {
+            assert(from >= p.from and from + packed <= p.from + p.len)
         }
         files += p.files
         assert(i == 0usize or p.from > r.parts[i - 1usize].from)
     }
     assert(files == r.files.len())
+    let count = (r.starts[ENTRIES] - r.starts[INDEX]) / 4
+    for at in 0usize..r.packs() {
+        let list = try r.entries(at)
+        assert(list.len() > 0usize and list.len() < 65536usize and list[list.len() - 1usize] < count)
+    }
 }
 
 @test
@@ -228,7 +327,19 @@ fn a_part_that_is_not_the_clients_is_refused() {
     if let ok(_) = r.take(0, []) { panic("an empty part passed") }
     match r.take(0, zeros) {
         ok(_) => panic("a part of zeros passed"),
-        err(why) => assert(why == "part 1 of {r.parts.len()} isn't what {r.version}'s client has there"),
+        err(e) => assert(e.message() == "part 1 of {r.parts.len()} isn't what {r.version}'s client has there"),
     }
-    if let ok(_) = r.make(0, [0]) { panic("a pack came out of nothing") }
+    if let ok(_) = r.slice(0, 0, [0]) { panic("a pack came out of nothing") }
+}
+
+@test
+fn a_text_is_edited_in_place() ! Error {
+    // Two edits: "b" to "BB" and "d" dropped.
+    let body: List<u8> = [1, 14, 4, 1, 5, 5, 0, 2, 1, 1, 2, 66, 66, 1, 1, 0]
+    let source = "xabcdex".to_bytes()
+    var r = Reader.new(body.copy())
+    let made = try changes(mut r, 0, source)
+    assert(made.len() == 1usize and made[0] == "aBBce".to_bytes())
+    r = Reader.new(body)
+    assert((try changes(mut r, CHANGES, source)).is_empty())
 }

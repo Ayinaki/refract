@@ -1,33 +1,52 @@
-/// Makes every pack from a copy of Minecraft's client, as the plugin does on a server, writes each
-/// to a folder as `<SHA-1>.zip`, and prints a line for it: the protocol, the SHA-1 and the size.
-/// `build.js` runs this to learn the SHA-1s.
+/// Does with a copy of Minecraft's client what the plugin does on a server, for `build.js`:
 ///
 /// ```sh
-/// calx run pack.calx -- <client.jar> <folder>
+/// calx run pack.calx -- changed <client.jar> <folder>   # the changed files, named by their number
+/// calx run pack.calx -- packs <client.jar> <folder>     # every pack, named <SHA-1>.zip
 /// ```
+///
+/// `packs` prints a line for each pack: the first protocol it is for, its SHA-1 and its size.
+import refract.textures.looks.{packs}
 import refract.textures.recipe.{recipe}
+import std.bytes.{hex}
 import std.env.{args}
 import std.fs.{read, write}
+import std.hash.{sha1}
 
-fn main() ! String {
+fn main() ! Error {
     let given = args()
-    if given.len() != 2 {
-        fail String("usage: pack <client.jar> <folder>")
+    if given.len() != 3 or (given[0] != "changed" and given[0] != "packs") {
+        fail "usage: pack changed|packs <client.jar> <folder>"
     }
-    let jar = match read(given[0].copy()) {
+    let jar = match read(given[1].copy()) {
         ok(b) => b,
-        err(e) => fail "{given[0]}: {e}",
+        err(e) => fail "{given[1]}: {e}",
     }
     let r = recipe()
     var source = List<u8>()
     for (i, part) in r.parts.enumerate() {
-        source.extend(try r.take(i, jar[part.from..part.from + part.len].copy()))
+        source.extend(try r.take(i, jar[part.from..part.from + part.len]))
     }
-    for i in 0usize..r.len() {
-        let made = try r.make(i, source)
-        if let err(e) = write("{given[1]}/{made.hash}.zip", made.bytes) {
-            fail "{given[1]}: {e}"
+    let files = try r.changed(source)
+    if given[0] == "changed" {
+        for (i, bytes) in files.enumerate() {
+            try save("{given[2]}/{i}", bytes)
         }
-        print("{made.protocol} {made.hash} {made.bytes.len()}\n")
+        return
+    }
+    for bytes in files {
+        source.extend(bytes)
+    }
+    for (at, pack) in packs().enumerate() {
+        let made = try r.whole(at, source)
+        let hash = hex(sha1(made))
+        try save("{given[2]}/{hash}.zip", made)
+        print("{pack.protocols[0]} {hash} {made.len()}\n")
+    }
+}
+
+fn save(path: String, bytes: List<u8>) ! Error {
+    if let err(e) = write(path.copy(), bytes) {
+        fail "{path}: {e}"
     }
 }

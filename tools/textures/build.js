@@ -1,27 +1,31 @@
-// Makes the engine's part of the packs from looks.js: the table of looks (engine/gen/looks.calx) and
-// the recipe the plugin makes the packs by (engine/gen/textures.bin).
+// Makes the engine's part of the packs: the recipe the plugin makes them by (engine/gen/textures.bin)
+// and what the engine sends as what to a client that has one (engine/gen/looks.bin).
 //
-// The packs' SHA-1s are in the table, so making it needs the packs themselves: Minecraft's client is
-// fetched to build/textures, and pack.calx, the engine's own code, makes them there. `--check` writes
-// nothing, needs no client and fails if anything isn't what it would write.
+// It reads which items and blocks each older game lacks from the engine's own mappings, and what they
+// look like from Minecraft's clients, which it fetches to build/textures. `--check` needs none of them
+// and only says whether something it works by has changed since it last ran.
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
+import { crc32 } from 'node:zlib'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { itemId, items, statesOf } from './data.js'
-import { fetchJar, locate } from './jar.js'
-import { PACKS, modelNumber } from './looks.js'
-import { below } from './mappings.js'
-import { recipe, texturesOf } from './recipe.js'
+import { CLIENTS, meta } from './clients.js'
+import { dataFile, itemId, items, statesOf } from './data.js'
+import { Files, text } from './files.js'
+import { NAMED, dressItems } from './items.js'
+import { Jar, VERSION, fetchJar, locate } from './jar.js'
+import { BLOCKS } from './looks.js'
+import { above, below } from './mappings.js'
+import { Bytes, finish, plan, recipe } from './recipe.js'
+import { faults } from './verify.js'
 
 const HERE = fileURLToPath(new URL('./', import.meta.url))
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const OUT = path.join(ROOT, 'build/textures')
-const TABLE = path.join(ROOT, 'engine/gen/looks.calx')
-const RECIPE = path.join(ROOT, 'engine/gen/textures.bin')
-const JAR = path.join(HERE, 'jar.json')
+const GEN = path.join(ROOT, 'engine/gen')
+const FACTS = path.join(HERE, 'made.json')
 
 /** Pairs of state IDs for `pairs` of looks.js, in order and without those that change nothing. */
 export function resolve (pairs) {
@@ -70,140 +74,187 @@ function strays (shown, cleared, client) {
   return [...out].sort((a, b) => a[0] - b[0])
 }
 
-/** What the engine's table says of each pack, all but its SHA-1. */
-export function check (packs = PACKS) {
-  return packs.map(pack => {
-    // Two sources of one carrier would show one as the other.
-    const shown = resolve(pack.show)
-    const cleared = strays(shown, resolve(pack.clear), below(pack.protocol))
-    const all = [...shown, ...cleared].sort((a, b) => a[0] - b[0])
-    if (new Set(all.map(p => p[0])).size !== all.length) throw new Error(`${pack.protocol}: a state is both shown and cleared`)
-    const carriers = shown.map(p => p[1])
-    if (new Set(carriers).size !== carriers.length) throw new Error(`${pack.protocol}: two looks on one carrier`)
-    const freed = new Set(cleared.map(p => p[0]))
-    for (const id of carriers) if (!freed.has(id)) throw new Error(`${pack.protocol}: real blocks still use state ${id}`)
-    return {
-      protocol: pack.protocol,
-      runs: runs(all),
-      swaps: pack.swaps.map(([from, to]) => [itemId(from), itemId(to), items.get(from).displayName]).sort((a, b) => a[0] - b[0]),
-      models: pack.models.map(itemId).sort((a, b) => a - b)
-    }
-  })
+/** The block states a client with the pack gets as others: pairs of state IDs. */
+export function blockPairs (show, clear, client) {
+  // Two sources of one carrier would show one as the other.
+  const shown = resolve(show)
+  const cleared = strays(shown, resolve(clear), client)
+  const all = [...shown, ...cleared].sort((a, b) => a[0] - b[0])
+  if (new Set(all.map(p => p[0])).size !== all.length) throw new Error('a state is both shown and cleared')
+  const carriers = shown.map(p => p[1])
+  if (new Set(carriers).size !== carriers.length) throw new Error('two looks on one carrier')
+  const freed = new Set(cleared.map(p => p[0]))
+  for (const id of carriers) if (!freed.has(id)) throw new Error(`real blocks still use state ${id}`)
+  return all
 }
 
-// A function that gives a list for each protocol, wrapped at 100 columns as `calx fmt` leaves it.
-function lists (name, type, packs, valuesOfPack) {
-  let out = `pub fn ${name}(protocol: i32) -> List<${type}> {\n`
-  for (const p of packs) {
-    const values = valuesOfPack(p)
-    if (!values.length) continue
-    out += `    if protocol == ${p.protocol} {\n`
-    if (values.join(', ').length < 80) {
-      out += `        return [${values.join(', ')}]\n    }\n`
-      continue
-    }
-    out += '        return [\n'
-    let line = '           '
-    for (const v of values) {
-      if (line.length + v.length + 2 > 100) { out += `${line}\n`; line = '           ' }
-      line += ` ${v},`
-    }
-    out += `${line}\n        ]\n    }\n`
+/** The items a client lacks, each with the client's name for its stand-in. */
+export function missingItems (protocol, names) {
+  const down = below(protocol, 'item')
+  const up = above(protocol, 'item')
+  return [...items.values()].filter(i => up[down[i.id]] !== i.id).map(i => ({ name: i.name, id: i.id, base: names.get(down[i.id]) }))
+}
+
+/** Everything about the pack for one line of clients.js. */
+async function make (entry, newest, minecraftData) {
+  const { version, protocols, format } = entry
+  const protocol = protocols.at(-1)
+  const client = await fetchJar(version, OUT)
+  const files = new Files(newest, client, protocol)
+  files.put('pack.mcmeta', text(meta(format)))
+  let looks = []
+  let lacks = 0
+  if (protocol >= 477) {
+    const names = new Map(dataFile(minecraftData, version, 'items').map(i => [i.id, i.name]))
+    const down = below(protocol, 'item')
+    const missing = missingItems(protocol, names)
+    lacks = missing.length
+    looks = dressItems(files, missing, name => names.get(down[itemId(name)]))
   }
-  return `${out}    return []\n}\n`
+  const blocks = BLOCKS[version]?.(files)
+  if (blocks) looks.push(...blocks.swaps.map(([name, as]) => ({ id: itemId(name), name, as })))
+  if (!looks.length) return null
+  // Before 1.14 an item gets no look of its own, only its block's.
+  for (const registry of protocol < 477 ? ['block_state'] : ['item', 'block_state']) {
+    const own = below(protocol, registry).join()
+    const other = protocols.find(p => below(p, registry).join() !== own)
+    if (other) throw new Error(`${other} and ${protocol} can't share a pack: their tables of ${registry}s differ`)
+  }
+  return {
+    version,
+    protocols,
+    client,
+    files: files.files,
+    items: looks.sort((a, b) => a.id - b.id),
+    lacks,
+    states: runs(blocks ? blockPairs(blocks.show, blocks.clear, below(protocol)) : [])
+  }
 }
 
-export function table (packs, hashes) {
-  return `// GENERATED by tools/textures from its looks.js and data/supplement. Do not edit: change looks.js
-// and run \`node tools/textures/build.js\` again.
+/** How a client with the pack tells its items apart. The numbers are those of `How` in looks.calx. */
+const how = protocol => protocol < 477 ? 0 : protocol < NAMED ? 1 : 2
 
-/// The resource packs that show newer blocks and items to older clients: each pack's SHA-1, and
-/// what a client that has it gets in place of what. IDs are 26.4's.
+/** The engine's table, as engine/textures/looks.calx reads it. */
+export function table (packs, sizes) {
+  const named = new Map()
+  for (const { items: list, protocols } of packs) {
+    for (const { id, name, as } of list) {
+      const known = named.get(id) ?? { key: '', title: '' }
+      if (how(protocols[0]) === 2) known.key = name
+      if (as) known.title = items.get(name).displayName
+      if (known.key || known.title) named.set(id, known)
+    }
+  }
+  const names = new Bytes().varint(named.size)
+  let last = 0
+  for (const [id, { key, title }] of [...named].sort((a, b) => a[0] - b[0])) { names.varint(id - last).text(key).text(title); last = id }
+  const out = new Bytes()
+  out.varint(packs.length)
+  for (const [i, { protocols, items: list, states }] of packs.entries()) {
+    const one = new Bytes().varint(protocols.length)
+    for (const p of protocols) one.varint(p)
+    one.raw(Buffer.from(sizes[i].sha1, 'hex')).varint(sizes[i].size).raw([how(protocols[0])])
+    // The stand-ins of these items when the pack was made. A test compares them with the mappings.
+    const down = below(protocols[0], 'item')
+    one.u32(crc32(list.reduce((b, { id }) => b.varint(down[id]), new Bytes()).done()))
+    one.varint(list.length)
+    last = 0
+    for (const { id, as } of list) { one.varint(id - last).varint(as ? itemId(as) + 1 : 0); last = id }
+    one.varint(states.length)
+    last = 0
+    for (const [first, count, target, step] of states) {
+      if (step < 0) throw new Error('a run of states goes backwards')
+      one.varint(first - last).varint(count).varint(target).varint(step)
+      last = first
+    }
+    out.varint(one.length).raw(one.done())
+  }
+  const head = new Bytes().raw('RFLK').raw([1])
+  return head.u32(head.length + 4 + out.length).raw(out.done()).raw(names.done()).done()
+}
+
+export const embedded = (recipeSize, tableSize) => `// GENERATED by tools/textures from Minecraft's clients and the engine's mappings. Do not edit: run
+// \`node tools/textures/build.js\` again.
+
+/// The resource packs that show newer blocks and items to older clients: how the plugin makes them
+/// (\`textures/recipe.calx\`), and what a client that has one gets in place of what
+/// (\`textures/looks.calx\`).
 module gen.looks
 
-/// The recipe the packs are made by (textures/recipe.calx).
-pub const RECIPE: [u8; ${hashes.size}] = embed("textures.bin")
-
-/// The model number of an item is this plus its ID.
-pub const MODEL_BASE: i32 = ${modelNumber(0)}
-
-/// The protocols with a pack of their own.
-pub const PACKS: [i32; ${packs.length}] = [${packs.map(p => p.protocol).join(', ')}]
-
-/// The SHA-1 of the pack for clients of \`protocol\`, or none. The pack's file is named after it.
-pub fn pack(protocol: i32) -> str? {
-    return match protocol {
-${packs.map(p => `        ${p.protocol} => some("${hashes.packs[p.protocol]}"),\n`).join('')}        _ => none,
-    }
-}
-
-/// Block states to send as others, as (first, count, target, step): \`count\` states from \`first\` on
-/// go to \`target\`, \`target + step\` and so on.
-${lists('states', '(i32, i32, i32, i32)', packs, p => p.runs.map(r => `(${r.join(', ')})`))}
-/// Items to send as others, as (item, the one it is sent as, its English name).
-${lists('swaps', '(i32, i32, str)', packs, p => p.swaps.map(([a, b, n]) => `(${a}, ${b}, ${JSON.stringify(n)})`))}
-/// Items that get a model number.
-${lists('models', 'i32', packs, p => p.models.map(String))}`
-}
-
-// What `--check` can't make again: where the textures lie, and the SHA-1s of the packs a recipe gives.
-const digest = bytes => createHash('sha256').update(bytes).digest('hex')
-
-/** What the files of the repository should be, from jar.json, as `--check` sees it. */
-export function expected () {
-  const jar = JSON.parse(fs.readFileSync(JAR, 'utf8'))
-  const wanted = texturesOf(PACKS).sort()
-  if (jar.files.map(f => f.name).sort().join() !== wanted.join()) throw new Error('jar.json has other textures than looks.js names')
-  const bytes = recipe(jar, PACKS)
-  if (digest(bytes) !== jar.recipe) throw new Error('the packs have changed since their SHA-1s were taken')
-  return { recipe: bytes, table: table(check(), { size: bytes.length, packs: jar.packs }) }
-}
-
-const line = o => JSON.stringify(o)
-const list = l => `[\n${l.map(o => `    ${line(o)}`).join(',\n')}\n  ]`
-const jarText = jar => `{
-  "version": ${line(jar.version)},
-  "url": ${line(jar.url)},
-  "parts": ${list(jar.parts)},
-  "files": ${list(jar.files)},
-  "recipe": ${line(jar.recipe)},
-  "packs": ${line(jar.packs)}
-}
+pub const RECIPE: [u8; ${recipeSize}] = embed("textures.bin")
+pub const LOOKS: [u8; ${tableSize}] = embed("looks.bin")
 `
 
+/** What the generated files depend on, in one hash: this tool, 26.4's names and the mappings. */
+export function inputs () {
+  const hash = createHash('sha256')
+  const own = fs.readdirSync(HERE).filter(f => f.endsWith('.js') && !f.endsWith('.test.js')).sort().map(f => path.join(HERE, f))
+  const data = ['blocks.json', 'items.json'].map(f => path.join(ROOT, 'data/supplement/pc/26.4', f))
+  for (const f of [...own, ...data]) hash.update(fs.readFileSync(f, 'utf8').replaceAll('\r\n', '\n'))
+  return hash.digest('hex')
+}
+
+const run = (...args) => execFileSync('calx', ['run', 'pack.calx', '--', ...args], { cwd: HERE, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
+
+function write (made, packs) {
+  const { bytes, packs: sizes, entries } = recipe(made)
+  const looks = table(packs, sizes.length ? sizes : packs.map(() => ({ sha1: '0'.repeat(40), size: 0 })))
+  fs.writeFileSync(path.join(GEN, 'textures.bin'), bytes)
+  fs.writeFileSync(path.join(GEN, 'looks.bin'), looks)
+  fs.writeFileSync(path.join(GEN, 'looks.calx'), embedded(bytes.length, looks.length))
+  return { sizes, entries, recipe: bytes.length, table: looks.length }
+}
+
 async function main () {
-  const { values: options } = parseArgs({ options: { check: { type: 'boolean' } } })
+  const { values: options } = parseArgs({ options: { check: { type: 'boolean' }, 'minecraft-data': { type: 'string', default: path.join(ROOT, '../refract-ref/minecraft-data') } } })
   if (options.check) {
-    const want = expected()
-    const same = fs.readFileSync(TABLE, 'utf8').replaceAll('\r\n', '\n') === want.table && fs.readFileSync(RECIPE).equals(want.recipe)
-    if (!same) throw new Error('engine/gen/looks.calx or textures.bin is out of date')
+    if (JSON.parse(fs.readFileSync(FACTS, 'utf8')).inputs !== inputs()) throw new Error('what the packs are made from has changed since they were')
     return
   }
-  const packs = check()
-  const client = await fetchJar(OUT)
-  const jar = locate(client, texturesOf(PACKS))
-  const bytes = recipe(jar, PACKS)
-  fs.writeFileSync(RECIPE, bytes)
-  // The engine must compile before pack.calx can make the packs, so the table goes first, with the
-  // SHA-1s still to come.
-  jar.recipe = digest(bytes)
-  jar.packs = Object.fromEntries(packs.map(p => [p.protocol, '0'.repeat(40)]))
-  const write = () => fs.writeFileSync(TABLE, table(packs, { size: bytes.length, packs: jar.packs }))
-  write()
-  const said = execFileSync('calx', ['run', 'pack.calx', '--', path.join(OUT, `client-${jar.version}.jar`), OUT], { cwd: HERE, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
-  for (const [, protocol, hash, size] of said.matchAll(/^(\d+) ([0-9a-f]{40}) (\d+)$/gm)) {
-    jar.packs[protocol] = hash
-    console.log(`${protocol}: ${hash}.zip, ${size} bytes`)
-  }
-  if (Object.values(jar.packs).some(h => /^0+$/.test(h))) throw new Error('pack.calx made no pack for a protocol')
-  write()
-  fs.writeFileSync(JAR, jarText(jar))
-  console.log(`${jar.files.length} textures in ${jar.parts.length} parts, ${jar.parts.reduce((n, p) => n + p.to - p.from, 0)} bytes to fetch`)
+  const newest = await fetchJar(VERSION, OUT)
+  const packs = []
+  for (const entry of CLIENTS) packs.push(await make(entry, newest, options['minecraft-data']))
+  const there = packs.filter(Boolean)
+  const first = plan(newest, locate(newest, there.flatMap(p => [...p.files.values()].map(f => f.file).filter(Boolean))), there)
+  // The files the plugin changes are made by the engine's own code, which must have the recipe for
+  // them first. With those the packs can be laid out, and the engine makes them all as a check.
+  write(first, there)
+  const jar = path.join(OUT, `client-${VERSION}.jar`)
+  const changed = path.join(OUT, 'changed')
+  fs.rmSync(changed, { recursive: true, force: true })
+  fs.mkdirSync(changed, { recursive: true })
+  run('changed', jar, changed)
+  const second = finish(first, first.made.map((_, i) => fs.readFileSync(path.join(changed, String(i)))))
+  const done = write(second, there)
+  const said = new Map([...run('packs', jar, OUT).matchAll(/^(\d+) ([0-9a-f]{40}) (\d+)$/gm)].map(m => [Number(m[1]), m[2]]))
+  const versions = there.map((p, i) => {
+    const { sha1, size, files } = done.sizes[i]
+    if (said.get(p.protocols[0]) !== sha1) throw new Error(`the engine makes another pack for ${p.version}: ${said.get(p.protocols[0])}, not ${sha1}`)
+    return { version: p.version, protocols: p.protocols, missingItems: p.lacks, items: p.items.length, states: p.states.reduce((n, r) => n + r[1], 0), files, size, sha1 }
+  })
+  const wrong = there.flatMap((p, i) => {
+    const zip = new Jar(p.version, '', fs.readFileSync(path.join(OUT, `${done.sizes[i].sha1}.zip`)))
+    return faults(zip, p.client, p.protocols[0]).map(f => `${p.version}: ${f}`)
+  })
+  if (wrong.length) throw new Error(`${wrong.length} faults in the packs:\n${wrong.slice(0, 40).join('\n')}`)
+  const { parts, files } = first.where
+  fs.writeFileSync(FACTS, `{
+  "inputs": ${JSON.stringify(inputs())},
+  "version": ${JSON.stringify(VERSION)},
+  "fetched": ${JSON.stringify({ parts: parts.length, bytes: parts.reduce((n, p) => n + p.to - p.from, 0), files: files.length, used: first.fetched })},
+  "changed": ${first.made.length},
+  "packs": [
+${versions.map(v => `    ${JSON.stringify(v)}`).join(',\n')}
+  ]
+}
+`)
+  for (const v of versions) console.log(`${v.version}: ${v.items} of ${v.missingItems} items, ${v.files} files, ${v.size} bytes`)
+  console.log(`${files.length} files in ${parts.length} parts, ${parts.reduce((n, p) => n + p.to - p.from, 0)} bytes to fetch; ${done.entries} entries; recipe ${done.recipe}, table ${done.table}`)
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch(e => {
-    console.error(`${e.message}\nRun node tools/textures/build.js`)
+    console.error(`${e.stack}\nRun node tools/textures/build.js`)
     process.exit(1)
   })
 }

@@ -16,12 +16,12 @@
 /// The server never sees the answer, so a refusal can't get anyone kicked by it.
 module steps.s777_778.packs
 
-import gen.looks.{pack}
 import nbt.tag.{Form, write}
 import std.nbt.{Tag}
 import step.{Ctx, Handler}
 import steps.s777_778.looks.{ItemLooks, Phase}
 import steps.s777_778.store.{Store}
+import textures.looks.{looks_for, pack_for}
 import wire.{MAX_STRING, Uuid, Writer}
 
 /// The first protocol whose client holds several server packs, each under its UUID: 1.20.3.
@@ -49,7 +49,7 @@ pub fn joined(ctx: mut Ctx<Store>) {
     if ctx.store.look.phase != Phase.Off or ctx.store.look.others or not wanted {
         return
     }
-    if pack(ctx.words.client) == none or ctx.text("newer_textures_url").is_empty() {
+    if pack_for(ctx.words.client) == none or ctx.text("newer_textures_url").is_empty() {
         return
     }
     ctx.store.look.phase = Phase.Due
@@ -65,16 +65,16 @@ impl Handler<Store> for Offer {
         if ctx.store.look.phase != Phase.Due {
             return
         }
-        let hash = pack(ctx.words.client) else return
+        let pack = pack_for(ctx.words.client) else return
         var url = ctx.text("newer_textures_url")
         if not url.ends_with("/") {
             url.push('/')
         }
-        url.push_str("{hash}.zip")
+        url.push_str("{pack.sha1}.zip")
         var w = Writer.new()
         w.uuid(PACK)
         w.string(url, MAX_STRING)
-        w.string(String(hash), 40)
+        w.string(pack.sha1, 40)
         // Not required, and why.
         w.bool(false)
         w.present(true)
@@ -121,9 +121,10 @@ fn finish(ctx: mut Ctx<Store>, loaded: bool) {
     }
     if loaded {
         ctx.store.look.phase = Phase.On
-        ctx.store.look.dress(mut ctx.store.down.maps.ids.states, ctx.words.client)
-        ctx.store.down.looks = some(ItemLooks.of(ctx.words.client))
-        ctx.store.up.looks = some(ItemLooks.of(ctx.words.client))
+        let looks = looks_for(ctx.words.client)
+        ctx.store.look.dress(mut ctx.store.down.maps.ids.states, looks.states)
+        ctx.store.down.looks = some(ItemLooks.of(looks))
+        ctx.store.up.looks = some(ItemLooks.of(looks))
     } else {
         ctx.store.look.phase = Phase.Off
         ctx.store.look.undress(mut ctx.store.down.maps.ids.states)

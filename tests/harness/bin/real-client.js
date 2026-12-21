@@ -13,7 +13,7 @@ import { startDisplay } from '../lib/real-client/display.js'
 import { startGate } from '../lib/real-client/gate.js'
 import { newTroubles, rawKeys, troubles } from '../lib/real-client/logs.js'
 import { install } from '../lib/real-client/mojang.js'
-import { PACKS, READY, answerPack, servePacks } from '../lib/real-client/packs.js'
+import { PACKS, READY, answerPack, newerItems, servePacks } from '../lib/real-client/packs.js'
 import { makePlayer } from '../lib/real-client/player.js'
 import { SCENARIOS, sceneFrom } from '../lib/real-client/scenarios.js'
 import { calciteServer, vanillaServer } from '../lib/real-client/server.js'
@@ -83,7 +83,7 @@ async function session ({ installed, version, kind, scenarios, out, work, port, 
       client.focus()
       const picture = (name) => { display.shot(path.join(out, 'shots', name)); report.shots.push(name) }
       picture('00-the-question.png')
-      await answerPack({ client, display, answer: pack.answer })
+      await answerPack({ client, display, version, answer: pack.answer })
       await sleep(1000)
       picture('00-after-the-answer.png')
     }
@@ -195,7 +195,8 @@ run(async () => {
   const scenarios = values.scenario.split(',').map(s => s.trim()).filter(Boolean).map(s => {
     if (s === 'join') return (t) => SCENARIOS.join(t, { stayMs: Number(values.stay) })
     if (Object.hasOwn(SCENARIOS, s)) return SCENARIOS[s]
-    return sceneFrom(JSON.parse(fs.readFileSync(s, 'utf8')))
+    const scene = JSON.parse(fs.readFileSync(s, 'utf8'))
+    return sceneFrom(scene.items === 'newer' ? { ...scene, items: newerItems(version) } : scene)
   })
   let settings = values.settings ? fs.readFileSync(values.settings, 'utf8') : 'debug = true\ntrace = true\n'
   if (pack) settings += `newer_textures_url = "http://127.0.0.1:${pack.port}/"\n`

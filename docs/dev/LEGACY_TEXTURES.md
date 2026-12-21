@@ -15,9 +15,11 @@ repository, the plugin file, a release, a CI cache or an artifact, screenshots w
 
 ## The short answer
 
-- **It works from 1.13 on, for about a third of the missing blocks and nearly every missing item.** Full
-  cubes, leaves, plants and flat things can get a look of their own. Stairs, slabs, walls, fences and
-  everything a game draws in code can't.
+- **Every missing item has its own look on 1.14 and newer.** 809 items on 1.14.4, 28 on 26.3, with
+  Minecraft's own models and textures.
+- **Blocks are harder, and three have a look so far**, on 1.8 and 1.16.5. From 1.13 on about a third of the missing
+  ones can get one: full cubes, leaves, plants and flat things. Stairs, slabs, walls, fences and everything a game
+  draws in code can't.
 - **On 1.8 to 1.12 there is little to gain.** There are looks to spare for about 60 of 900 missing blocks, and
   items can hardly be told apart.
 - **1.8 has a setting of its own, off.** 1.8.7 to 1.8.9 crash when a player says yes to a server's pack and
@@ -104,8 +106,27 @@ Items are easier:
 |---|---|---|
 | 1.8.9 | By item and damage value only | The six infested blocks. Only good for items that are blocks |
 | 1.9 to 1.13.2 | Also by how worn it is, but only items that wear out | Up to the 117 missing items on 1.12.2 that don't stack |
-| 1.14 and newer | `custom_model_data`, a number on the item | Every missing item |
-| 1.21.2 and newer | Also `item_model`, a name | Every missing item |
+| 1.14 and newer | `custom_model_data`, a number on the item | **Every missing item, done** |
+| 1.21.2 and newer | Also `item_model`, a name | **Every missing item, done** |
+
+| Client | Items with a look | Pack | | Client | Items with a look | Pack |
+|---|---|---|---|---|---|---|
+| 1.14.4 | 809 of 809 | 598 KB | | 1.20.6 | 356 of 356 | 255 KB |
+| 1.15.2 | 802 of 802 | 590 KB | | 1.21.1 | 353 of 353 | 253 KB |
+| 1.16.1 | 711 of 711 | 521 KB | | 1.21.3 | 311 of 311 | 211 KB |
+| 1.16.5 | 710 of 710 | 533 KB | | 1.21.4 | 301 of 301 | 257 KB |
+| 1.17.1 | 586 of 586 | 437 KB | | 1.21.5 | 290 of 290 | 246 KB |
+| 1.18.2 | 585 of 585 | 436 KB | | 1.21.6 | 271 of 271 | 226 KB |
+| 1.19.2 | 534 of 534 | 391 KB | | 1.21.8 | 270 of 270 | 225 KB |
+| 1.19.3 | 500 of 500 | 366 KB | | 1.21.10 | 198 of 198 | 148 KB |
+| 1.19.4 | 458 of 458 | 330 KB | | 1.21.11 | 181 of 181 | 127 KB |
+| 1.20.1 | 431 of 431 | 304 KB | | 26.1.2 | 180 of 180 | 128 KB |
+| 1.20.2 | 431 of 431 | 304 KB | | 26.2 | 149 of 149 | 107 KB |
+| 1.20.4 | 374 of 374 | 273 KB | | 26.3 | 28 of 28 | 20 KB |
+
+Up to 1.21.3 a stand-in has one look, whatever state the item is in: a recovery compass points one way, and a
+bundle doesn't show whether there is something in it. From 1.21.4 the pack has the newest game's own item
+definitions, which say what changes the look.
 
 ## 4. Shape and behaviour
 
@@ -159,10 +180,12 @@ install something, which is what Refract is there to avoid.
 
 | | |
 |---|---|
-| The packs so far | 16.0 KB (1.8.9) and 21.4 KB (1.16.5) |
-| A full pack | Estimate: under 1 MB a version. Mojang's 26.4.1 block and item textures average 264 and 204 bytes |
-| Fetched on the first start | 35.9 KB in four parts, out of a client of 42.6 MB |
-| From the server's start to finished packs | About 1 s here. Not on the tick: starting and joining don't wait |
+| A pack | 15 KB on 1.8.9, 20 to 600 KB on 1.14 and newer |
+| Fetched on the first start | 2.0 MB in ten parts, out of a client of 42.6 MB |
+| On the server's disk | 7.3 MB, every version's pack |
+| In the plugin | 366 KB: the recipe for the packs and the table of what to send as what |
+| From the server's start to finished packs | 10 to 17 s here, most of it waiting for the next tick between steps. Starting and joining don't wait |
+| What a step takes on the tick | Under 1 ms |
 | Limit in the game | 50 MB on 1.8.9, 100 MB on 1.16.5 |
 | Joining, no pack offered | No change |
 | Joining, answered at once | 25 to 90 ms from the offer to the first chunk, with a bot on the same machine |
@@ -174,8 +197,16 @@ that left before the answer would keep the old look until it is loaded again.
 
 ## How it works
 
-So far there are packs for 1.8 to 1.8.9 (47) and for 1.16.4 and 1.16.5 (754). They cover leaf litter with every
-facing and amount, a full block (moss), a plant (torchflower) and, on 1.16.5, an item (amethyst shard).
+**Items.** Every item of 26.4 an older game lacks goes to it as today's stand-in, with a mark that tells the game which
+model to draw. Up to 1.21.1 that is the number 14000000 + the item's 26.4 ID in `custom_model_data`, and the pack
+has the stand-in's own model again with one line more for each number. From 1.21.2 it is the item's name in
+`item_model`. The mark comes off again when the client sends the item back.
+
+The game colors some items by itself, such as leaves and spawn eggs, and draws others by code, such as
+shields. Where the stand-in is one of those, the item goes as another one, under its own name.
+
+**Blocks.** So far there are three, on 1.8 to 1.8.9 (47) and on 1.16.2 to 1.16.5 (751 to 754): leaf litter with
+every facing and amount, a full block (moss) and a plant (torchflower).
 
 | Stand-in | Carrier | The real block then goes as |
 |---|---|---|
@@ -183,12 +214,12 @@ facing and amount, a full block (moss), a plant (torchflower) and, on 1.16.5, an
 | Torchflower | Oak sapling about to grow | Oak sapling |
 | Moss block, 1.16.5 | Note block, note 1 | Note block, note 0 |
 | Moss block, 1.8.9 | Infested mossy stone bricks | Mossy stone bricks |
-| Items, 1.16.5 | The stand-in of today with `custom_model_data` 14000000 + the item's 26.4 ID | Untouched |
 | Leaf litter and moss as items, 1.8.9 | Infested cobblestone and infested mossy stone bricks | The plain block, under its own name |
 
-**The list.** `tools/textures/looks.js` says what gets a look, on what, and which files a pack has. `build.js`
-checks it, refuses two looks on one carrier or a real block that still lands on one, and writes two files for the
-engine: `engine/gen/looks.calx`, what to send as what, and `engine/gen/textures.bin`, the recipe for the packs.
+**Where it comes from.** [`tools/textures`](../../tools/textures/README.md) reads the missing items from the engine's
+mappings and their models from the newest client, and works out for every version which files a pack needs and
+what to change in them. It writes two files for the engine: `engine/gen/looks.bin`, what to send as what, and
+`engine/gen/textures.bin`, the recipe for the packs. Then it makes every pack and reads each as its game would.
 
 **Fetching.** Mojang's client is a zip of 42.6 MB, and a plugin gets 16 MB an answer. The recipe names the
 stretches of it that hold the textures, and `plugin/textures.calx` asks for those with a `Range`. It is a chain
@@ -196,40 +227,59 @@ of asynchronous steps, one a call, because a call has 10 ms and keeps nothing in
 
 1. Look in `plugins/refract/files/textures`. If every pack is there and has the right SHA-1, that was all.
 2. Fetch each part, compare its SHA-256, take the textures out and compare each one's CRC.
-3. Make each pack (`engine/textures`) and compare its SHA-1 with the one the engine offers. The recipe is
-   fixed, so every server makes the same bytes, and the hash can be in the engine.
-4. Delete the packs an older Refract made.
+3. Change the files that need it, 128 a step.
+4. Make each pack (`engine/textures`), 768 files a step, and compare its SHA-1 with the one the engine offers. The
+   recipe is fixed, so every server makes the same bytes, and the hash can be in the engine.
+5. Delete the packs an older Refract made.
 
 Whatever goes wrong ends the chain with one line in the log, and the next start begins again. That
 includes a server that ignores the `Range` and answers 200 with the whole file: it is not read.
 
-**Making a pack.** Most textures are copied as they lie in Mojang's file, still packed. Two need work
-(`engine/textures/picture.calx`): leaf litter is grey in the file and coloured by the biome, so it gets the colour of a
-forest's dry leaves, and because plates are drawn without transparency its model is cut out along the picture's edges.
+Calcite drops a call that takes more than 50 ms by the clock, and skips one when the tick has no time left. Both
+can happen on a busy machine, however little the call does. So a task looks in every 35 seconds and starts the
+chain over if it hasn't moved, three times in all.
+
+**Making a pack.** Most files are copied as they lie in Mojang's file, still packed. The rest need work:
+
+- **Models and item definitions** newer than the game have forms it can't read. The recipe has the edits: where in the
+  file, how much to drop and what to put there.
+- **Items a game draws by code** have no model to copy: copper chests, golem statues, the piglin head, the
+  decorated pot. Refract has its own models for those, made of boxes, which show Mojang's textures.
+- **Pictures** (`engine/textures/picture.calx`): leaf litter is grey in the file and coloured by the biome, so it gets the
+  colour of a forest's dry leaves, and because plates are drawn without transparency its model is cut out along
+  the picture's edges.
 
 **Offering it.** `engine/steps/s777_778/packs.calx` makes the offer and reads the answer, and `looks.calx` changes what is
 sent. All of it is in the top step, in 26.4's IDs. The steps below pass the carriers on like any other
 block. `ctx.hold` and `ctx.release` (`engine/hold.calx`) keep packets back until the answer is there. The
-marks and names of stand-in items are those of `engine/types/patch.calx`. The number comes off
-again when the client sends the item back.
+marks and names of stand-in items are those of `engine/types/patch.calx`.
 
 **In strict mode** (`require-trusted-plugins=true`) a trusted plugin gets every capability it declares, so there is
-nothing more to allow. A plugin that is denied `net_http` or `files` still loads and translates.
+nothing more to allow. A plugin that is denied `net_http`, `files` or `persistence` still loads and translates. Without
+the last one the packs are made as usual, but nothing starts the chain over.
 
 What was looked at:
 
+| | |
+|---|---|
+| Every missing item in chests in Mojang's own client, each picture read (runs 50925712830 and 50927885574) | 1.14.4, 1.16.5, 1.18.2, 1.19.4, 1.21.1, 1.21.3, 1.21.4 and 1.21.11: each item shows its own look. Six were also looked at in the hand |
+| Every item of every pack, there and back through the engine | Unit-tested |
+| Every pack read back as its game would, for names that lead nowhere and forms it doesn't know | Checked by `tools/textures/build.js` |
+| Fetching from Mojang, a second start, a damaged pack, nine ways to fail or be denied, and strict mode (`tests/harness/bin/textures.js`) | Run against Calcite `2d096022` on Windows |
+| A chain that loses a step | Run once with a build that drops one on purpose: it started over and finished |
+| Bots that say yes, late, no, that it failed, or nothing, and a server with its own pack (the same command) | Verified end to end on 1.8.9, 1.14.4, 1.16.5, 1.20.1, 1.21.1 and 1.21.11 |
+
+The blocks, on the two versions that have some:
+
 | | 1.8.9 | 1.16.5 |
 |---|---|---|
-| Fetching from Mojang, a second start, a damaged pack, eight ways to fail and strict mode (`tests/harness/bin/textures.js`) | Run against Calcite `2d096022` on Windows | The same |
-| Bots: yes, a slow yes, no, failed, silent, and a server with its own pack (the same command) | Verified end to end | Verified end to end |
 | Mojang's own client, yes to the pack (run 50917225513, every screenshot read) | Drawn right: all four amounts of leaf litter, a patch with every facing, moss, torchflower, the items in a chest and in the hand. Real dead bushes, plates, saplings, infested bricks and note blocks look as they should. Leaf litter and moss placed by the player stay, and leaf litter dug by the player is gone on the server | The same, and the torchflower and amethyst shard as items |
 | Mojang's own client with 1.8's setting left alone (run 50917919337) | Asked nothing, joined and stayed for 60 seconds | |
 | Yes without a `server-resource-packs` folder (the same run) | **The game crashed** | Logs an error and goes on |
 | No, in a real client (run 50903433349, with an earlier pack) | Plays on with today's stand-ins | The same |
 | Real terrain, view of 10 chunks, answer after 3 s | 473 chunks, all within 0.8 s of the answer, no time-budget fault | The same |
-| All other versions | Unit-tested that no pack is offered to them | |
 
-Not tested: a failed download in a real client, a player's own packs on top, clients with mods such as OptiFine,
+Not tested: the other versions' packs in a real client, a failed download in a real client, a player's own packs on top, clients with mods such as OptiFine,
 and a server in online mode.
 
 Known gaps:
@@ -237,11 +287,13 @@ Known gaps:
 - On 1.8.9 the item is a full block to the game: it won't place it in the space the player stands in, and
   a full block flashes up for one round trip. Torchflower and amethyst shard items keep their old look.
 - A player who takes longer than 30 seconds to answer yes sees the new look only on chunks sent after that.
-- Three stand-ins and one item prove the way, not the amount: a real version needs the full lists.
+- A game puts a server's pack above the player's own, and takes an item's model from one pack only. So on 1.14 to
+  1.21.1 a player whose own pack changes the *model* of a stand-in item sees Minecraft's own model for it. Own
+  textures stay.
 
 ## What comes next
 
 1. Packs served by Calcite itself, so that the operator sets nothing.
 2. On 1.8, a message in the chat that explains the folder and offers the pack to players who have made it.
-3. Lists of carriers for 1.13 to 1.21.11, starting with the blocks and items players meet most. The counts above
-   say how many fit. Then 1.9 to 1.12.
+3. Carriers for the blocks of 1.13 to 1.21.11, those players meet most first. The counts above say how many fit.
+   Then 1.8 to 1.12.

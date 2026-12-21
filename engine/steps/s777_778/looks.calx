@@ -3,12 +3,16 @@
 /// client has twice, whose second copy looks like the newer block in the pack, and a real block of
 /// that state as the first copy. The steps below translate both as the ordinary blocks they are.
 ///
-/// Items work the same way where a client can't tell two items of one kind apart (1.8), and
-/// elsewhere get a number in `custom_model_data`, on which the pack picks the model.
+/// Items work the same way where a client can't tell two items of one kind apart (1.8). Elsewhere
+/// the pack picks the model by a number in `custom_model_data`, and from 1.21.2 by the name in
+/// `item_model`. Where the client would color the usual stand-in, or draw it some other way of its
+/// own, the item goes as another one that it leaves alone.
 module steps.s777_778.looks
 
-import gen.looks.{MODEL_BASE, models, states, swaps}
 import mappings.lookup.{IdMap}
+import textures.looks.{How, Item, Looks, MODEL_BASE, Run}
+import types.patch.{CUSTOM_MODEL_DATA, ITEM_MODEL}
+import wire.{MAX_STRING, Writer}
 
 /// Where a connection is with its pack.
 pub enum Phase {
@@ -32,13 +36,13 @@ pub struct Look {
 }
 
 impl Look {
-    /// Makes `map`, the block states going down from 26.4, show what the pack for `client` has.
-    pub fn dress(mut self, map: mut IdMap, client: i32) {
+    /// Makes `map`, the block states going down from 26.4, show what the pack has in `runs`.
+    pub fn dress(mut self, map: mut IdMap, runs: List<Run>) {
         self.undress(mut map)
         var next = List<(i32, i32)>()
-        for (first, count, target, step) in states(client) {
-            for i in 0..count {
-                let (from, to) = (first + i, target + i * step)
+        for run in runs {
+            for i in 0..run.count {
+                let (from, to) = (run.first + i, run.target + i * run.step)
                 next.push((from, map.get(to) ?? 0))
                 self.plain.push((from, map.get(from) ?? 0))
             }
@@ -63,27 +67,52 @@ fn put(map: mut IdMap, entries: List<(i32, i32)>) {
 
 /// The items of a client that has the pack.
 pub struct ItemLooks {
-    swaps: List<(i32, i32, str)>
-    models: List<i32>
+    how: How
+    // In the order of their IDs.
+    items: List<Item>
 }
 
 impl ItemLooks {
-    pub fn of(client: i32) -> ItemLooks {
-        return ItemLooks { swaps: swaps(client), models: models(client) }
+    pub fn of(looks: Looks) -> ItemLooks {
+        return ItemLooks { how: looks.how, items: looks.items.copy() }
     }
 
-    /// The item `item` is sent as, and its name.
-    pub fn swap(self, item: i32) -> (i32, str)? {
-        for (from, to, name) in self.swaps {
-            if from == item {
-                return some((to, name))
-            }
+    fn find(self, item: i32) -> Item? {
+        var (low, high) = (0usize, self.items.len())
+        while low < high {
+            let mid = (low + high) / 2
+            if self.items[mid].id < item { low = mid + 1 } else { high = mid }
+        }
+        if low < self.items.len() and self.items[low].id == item {
+            return some(self.items[low])
         }
         return none
     }
 
-    /// The number the pack knows `item` by.
-    pub fn model(self, item: i32) -> i32? {
-        return if self.models.contains(item) { some(MODEL_BASE + item) } else { none }
+    /// The item `item` is sent as, and its name, if it isn't sent as its usual stand-in.
+    pub fn goes_as(self, item: i32) -> (i32, String)? {
+        let found = self.find(item) else return none
+        let other = found.goes_as else return none
+        return some((other, found.title()))
+    }
+
+    /// What tells the client which model to draw for `item`: a component and its body.
+    pub fn model(self, item: i32) -> (i32, Writer)? {
+        let found = self.find(item) else return none
+        var w = Writer.new()
+        match self.how {
+            How.Swap => return none,
+            How.Number => {
+                // One float, and no flags, strings or colors.
+                w.varint(1)
+                w.f32(f32.nearest(MODEL_BASE + item))
+                for _ in 0..3 { w.varint(0) }
+                return some((CUSTOM_MODEL_DATA, w))
+            },
+            How.Model => {
+                w.string("minecraft:{found.key()}", MAX_STRING)
+                return some((ITEM_MODEL, w))
+            },
+        }
     }
 }

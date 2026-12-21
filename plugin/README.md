@@ -16,6 +16,7 @@ Keep only one copy. With default settings Calcite grants what Refract asks for:
 |---|---|
 | `raw_packets` | Translating, login frames included. Without it Refract can't translate anything |
 | `net_http` and `files` | [Newer textures](#newer-textures): fetching them from Mojang once, and keeping them in `plugins/refract/files`. Denied, players on older versions see stand-ins and nothing else changes |
+| `persistence` | Noticing when the fetching has come to a stop, to start it over. Only kept until the server stops |
 
 If you use `require-trusted-plugins=true`, review the native binary before adding
 `refract` to `trusted-plugins` in `calcite.properties`. A capability grant alone
@@ -36,7 +37,7 @@ startup and also keeps its default.
 | `trace_skip` | movement, chunks, keep-alives and other constant traffic | Packets the trace leaves out, by name. |
 | `trace_lines_per_tick` | `40` | The most trace lines one connection logs in one server tick, 1 to 1000. |
 | `true_heights` | `false` | Which 256 blocks of the overworld players on 1.16.5 and older see: the lowest 256, shown 64 too high, or y 0 to 255 at the real heights. Not for flat worlds. See [True heights](#true-heights). |
-| `newer_textures` | `true` | Shows players on older versions some newer blocks and items as themselves, with a resource pack they are offered when they join. For now on 1.16.5. See [Newer textures](#newer-textures). |
+| `newer_textures` | `true` | Shows players on older versions some newer blocks and items as themselves, with a resource pack they are offered when they join. All items on 1.14 and newer, few blocks yet. See [Newer textures](#newer-textures). |
 | `newer_textures_1_8` | `false` | The same for players on 1.8. **Read [the notice](#newer-textures-on-18) first:** without a certain folder, a player's game crashes when they say yes. |
 | `newer_textures_url` | `""` | Where players' games fetch the packs. While it is empty, no packs are made or offered. |
 | `newer_textures_source` | `""` | Another address for Minecraft's client file, if the server can't reach Mojang's. |
@@ -102,14 +103,15 @@ in a command such as `/tp` fills in the height the player reads, which is 64 too
 ## Newer textures
 
 An older game has no picture of a newer block, so Refract shows it the closest old one: leaf litter
-reaches 1.8.9 as a dead bush. A resource pack can show some of those blocks and items as themselves, with
-Minecraft's own textures. For now that is leaf litter, moss blocks and torchflowers, and on 1.16.5 amethyst
-shards. The packs exist for 1.8 to 1.8.9 and for 1.16.4 and 1.16.5.
+reaches 1.8.9 as a dead bush. A resource pack shows them as themselves, with Minecraft's own textures:
+
+- **Items: all of them on 1.14 and newer**, in the inventory, in the hand and on the ground.
+- **Blocks: few so far.** Leaf litter, moss blocks and torchflowers on 1.8 to 1.8.9 and on 1.16.2 to 1.16.5.
 
 **Where the textures come from.** They are not in Refract. The first time the server starts, Refract
 fetches them from Mojang's own server, makes the packs and keeps them in
-`plugins/refract/files/textures`. That takes a second or two and holds nothing up: the server starts and
-players join meanwhile. Later starts use what is there, and fetch again only if a file is missing or
+`plugins/refract/files/textures`. That fetches 2 MB, takes 10 to 20 seconds and holds nothing up: the server
+starts and players join meanwhile, and those who join before it is done see the stand-ins. Later starts use what is there, and fetch again only if a file is missing or
 damaged, or a new Refract has other packs. If it fails, the log says why in one line, players see the
 stand-ins, and the next start tries again.
 

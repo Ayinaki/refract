@@ -33,15 +33,29 @@ const SCENE = [
   ['stone', '1:0', 'stone']
 ]
 
-// [item, 1.8.9 with the pack as id:damage, 1.16.5 with the pack as the item and its model number]
+// [item, its number in 26.4, 1.8.9 with the pack as id:damage, what it goes as up to 1.21.3 if that
+// isn't its usual stand-in]. The numbers are the engine's own (engine/textures/looks.calx).
 const ITEMS = [
-  ['leaf_litter', '97:1', 'dead_bush 14000343'],
-  ['moss_block', '97:3', 'green_wool 14000345'],
-  ['torchflower', null, 'poppy 14000326'],
-  ['amethyst_shard', null, 'quartz 14001039'],
-  ['infested_cobblestone', '4:0', 'infested_cobblestone'],
-  ['dead_bush', '32:0', 'dead_bush']
+  ['leaf_litter', 343, '97:1'],
+  ['moss_block', 345, '97:3'],
+  ['torchflower', 326, null],
+  ['amethyst_shard', 1039, null],
+  ['infested_cobblestone', 459, '4:0'],
+  ['copper_nugget', 1482, null],
+  ['dead_bush', 256, '32:0'],
+  ['warden_spawn_egg', 1372, null, 'ghast_spawn_egg']
 ]
+
+// The usual look of an item, with what tells a client that has the pack which model to draw.
+function dressedItem ([item, id, old, other], protocol, usual) {
+  if (protocol < 393) return old ?? usual
+  if (usual === item) return usual
+  const base = protocol < 769 && other ? other : usual
+  return protocol < 768 ? `${base} ${14000000 + id}` : `${base} minecraft:${item}`
+}
+
+// The clients whose packs have blocks.
+const WITH_BLOCKS = [47, 754]
 
 // How a game answers. 1.8 to 1.16.5 send "accepted" when the player says yes, and "loaded" or
 // "failed" once the download is done; "declined" can also come by itself.
@@ -79,8 +93,9 @@ function stackLook (client, slot) {
   const item = client.bot.inventory.slots[slot]
   if (!item) return null
   if (client.protocol < 393) return `${item.type}:${item.metadata}`
-  const number = item.nbt?.value?.CustomModelData?.value
-  return number === undefined ? item.name : `${item.name} ${number}`
+  const component = type => item.components?.find(c => c.type === type)?.data
+  const model = item.nbt?.value?.CustomModelData?.value ?? component('custom_model_data') ?? component('item_model')
+  return model === undefined ? item.name : `${item.name} ${model}`
 }
 
 async function until (check, ms) {
@@ -105,9 +120,9 @@ async function visit ({ server, port, protocol, answer, username, trace, log }) 
   wire.once('login', () => { times.login = Date.now() - started })
   wire.once('map_chunk', () => { times.chunk ??= Date.now() - started })
   wire.once('map_chunk_bulk', () => { times.chunk ??= Date.now() - started })
-  wire.on('resource_pack_send', async offer => {
+  wire.on(protocol < 765 ? 'resource_pack_send' : 'add_resource_pack', async offer => {
     report.offers++
-    const reply = result => wire.write('resource_pack_receive', { hash: offer.hash, result })
+    const reply = result => wire.write('resource_pack_receive', { hash: offer.hash, uuid: offer.uuid, result })
     if (!answer) {
       // The server's own, which Calcite sends before `login` and waits for.
       report.other = offer.url
@@ -166,11 +181,12 @@ async function visit ({ server, port, protocol, answer, username, trace, log }) 
 function expect (report, protocol, dressed, usual) {
   const at = protocol < 393 ? 1 : 2
   for (const row of SCENE) {
-    const want = dressed ? row[at] ?? usual.blocks[row[0]] : usual.blocks[row[0]]
+    const want = (dressed && WITH_BLOCKS.includes(protocol) && row[at]) || usual.blocks[row[0]]
     if (report.blocks?.[row[0]] !== want) report.problems.push(`${row[0]} shows as ${report.blocks?.[row[0]]}, expected ${want}`)
   }
-  for (const [item, ...looks] of ITEMS) {
-    const want = dressed ? looks[at - 1] ?? usual.items[item] : usual.items[item]
+  for (const row of ITEMS) {
+    const [item] = row
+    const want = dressed ? dressedItem(row, protocol, usual.items[item]) : usual.items[item]
     for (const when of ['items', 'moved']) {
       if (report[when]?.[item] !== want) report.problems.push(`${item} (${when}) shows as ${report[when]?.[item]}, expected ${want}`)
     }
@@ -195,6 +211,8 @@ export async function runTextures ({ protocol, task, plugin, calcite, logDir, lo
       const viewOf = username => Object.assign(new ServerView(backend, username), { ask: command => shared.ask(command) })
       // The scene is there before anyone joins, so it reaches them in chunks.
       await shared.order('forceload add 0 -16 31 15')
+      // Or a sapling grows into a tree while the bots look around.
+      await shared.order('gamerule minecraft:random_tick_speed 0')
       await sleep(1000)
       for (const [i, [block, , , ground]] of SCENE.entries()) {
         const p = place(i)
@@ -230,7 +248,7 @@ export async function runTextures ({ protocol, task, plugin, calcite, logDir, lo
     const litter = SCENE[10][protocol < 393 ? 1 : 2]
     for (const [i, answer] of answers.entries()) {
       expect(visits[i], protocol, ANSWERS[answer].look, usual)
-      const want = ANSWERS[answer].look ? litter : usual.later
+      const want = ANSWERS[answer].look && WITH_BLOCKS.includes(protocol) ? litter : usual.later
       if (visits[i].later !== want) visits[i].problems.push(`a later leaf litter shows as ${visits[i].later}, expected ${want}`)
     }
 

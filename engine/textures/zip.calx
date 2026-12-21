@@ -1,6 +1,6 @@
 /// Zip files that come out the same, byte for byte, on every machine: a game knows a pack by its
-/// SHA-1. So nothing is packed here. What came packed out of Minecraft's jar goes in as it is, and
-/// everything else goes in unpacked, all of it dated 1980-01-01.
+/// SHA-1. So nothing is packed here. What came packed out of Minecraft's jar goes in as it is, what
+/// the plugin changes goes in unpacked, and all of it is dated 1980-01-01.
 module textures.zip
 
 import std.bytes.{put_u16_le, put_u32_le}
@@ -13,80 +13,82 @@ const END: u32 = 0x06054B50
 const STORED: u8 = 0
 const DEFLATED: u8 = 8
 
-pub struct Zip {
-    out: List<u8>
-    index: List<u8>
-    count: usize
+/// What a zip says about a file in it.
+pub struct File {
+    pub path: String
+    pub method: u8
+    pub packed: u32
+    pub size: u32
+    pub crc: u32
 }
 
-impl Zip {
-    pub fn new() -> Zip {
-        return Zip { out: [], index: [], count: 0 }
+impl File {
+    /// How much of the zip the file takes, its own header included.
+    pub fn len(self) -> usize {
+        return 30usize + self.path.len() + usize(self.packed)
     }
 
-    /// Adds a file.
-    pub fn add(mut self, path: String, bytes: List<u8>) {
-        self.add_packed(path, bytes, STORED, u32.wrap(bytes.len()), crc32(bytes))
-    }
-
-    /// Adds a file as another zip had it: its packed bytes, and that zip's word on the rest.
-    pub fn add_packed(mut self, path: String, packed: List<u8>, method: u8, size: u32, crc: u32) {
-        let at = u32.wrap(self.out.len())
-        let name = path.to_bytes()
-        // From the version a reader needs to the length of the extra field.
-        var common = List<u8>()
-        put_u16_le(mut common, if method == STORED { 10 } else { 20 })
-        put_u16_le(mut common, 0)
-        put_u16_le(mut common, u16(method))
-        put_u16_le(mut common, 0)
-        put_u16_le(mut common, 0x21)
-        put_u32_le(mut common, crc)
-        put_u32_le(mut common, u32.wrap(packed.len()))
-        put_u32_le(mut common, size)
-        put_u16_le(mut common, u16.wrap(name.len()))
-        put_u16_le(mut common, 0)
-
-        put_u32_le(mut self.out, LOCAL)
-        self.out.extend(common)
-        self.out.extend(name)
-        self.out.extend(packed)
-
-        put_u32_le(mut self.index, CENTRAL)
-        put_u16_le(mut self.index, 20)
-        self.index.extend(common)
-        // No comment, first disk, no attributes.
-        for _ in 0..5 { put_u16_le(mut self.index, 0) }
-        put_u32_le(mut self.index, at)
-        self.index.extend(name)
-        self.count += 1
-    }
-
-    pub fn finish(own self) -> List<u8> {
-        var out = self.out
-        let at = u32.wrap(out.len())
-        out.extend(self.index)
-        put_u32_le(mut out, END)
-        put_u32_le(mut out, 0)
-        put_u16_le(mut out, u16.wrap(self.count))
-        put_u16_le(mut out, u16.wrap(self.count))
-        put_u32_le(mut out, u32.wrap(self.index.len()))
-        put_u32_le(mut out, at)
+    // From the version a reader needs to the length of the extra field.
+    fn common(self, out: mut List<u8>) {
+        put_u16_le(mut out, if self.method == STORED { 10 } else { 20 })
         put_u16_le(mut out, 0)
-        return out
+        put_u16_le(mut out, u16(self.method))
+        put_u16_le(mut out, 0)
+        put_u16_le(mut out, 0x21)
+        put_u32_le(mut out, self.crc)
+        put_u32_le(mut out, self.packed)
+        put_u32_le(mut out, self.size)
+        put_u16_le(mut out, u16.wrap(self.path.len()))
+        put_u16_le(mut out, 0)
     }
+}
 
-    /// The `size` bytes of a file packed by `method`.
-    pub fn unpack(packed: List<u8>, method: u8, size: u32) -> List<u8> ! String {
-        if method == STORED {
-            return packed.copy()
-        }
-        if method != DEFLATED {
-            fail "zip method {method} isn't read"
-        }
-        match decompress(packed, Format.Raw, usize(size)) {
-            ok(bytes) => return bytes,
-            err(e) => fail "{e}",
-        }
+/// What stands before a file's bytes.
+pub fn local(f: File) -> List<u8> {
+    var out = List<u8>()
+    put_u32_le(mut out, LOCAL)
+    f.common(mut out)
+    out.extend(f.path.to_bytes())
+    return out
+}
+
+/// The file's line in the list at the end. `at` is where its header is in the zip.
+pub fn central(f: File, at: usize) -> List<u8> {
+    var out = List<u8>()
+    put_u32_le(mut out, CENTRAL)
+    put_u16_le(mut out, 20)
+    f.common(mut out)
+    // No comment, first disk, no attributes.
+    for _ in 0..5 { put_u16_le(mut out, 0) }
+    put_u32_le(mut out, u32.wrap(at))
+    out.extend(f.path.to_bytes())
+    return out
+}
+
+/// The end of a zip of `count` files whose list, `len` bytes of it, is at `at`.
+pub fn end(count: usize, at: usize, len: usize) -> List<u8> {
+    var out = List<u8>()
+    put_u32_le(mut out, END)
+    put_u32_le(mut out, 0)
+    put_u16_le(mut out, u16.wrap(count))
+    put_u16_le(mut out, u16.wrap(count))
+    put_u32_le(mut out, u32.wrap(len))
+    put_u32_le(mut out, u32.wrap(at))
+    put_u16_le(mut out, 0)
+    return out
+}
+
+/// The `size` bytes of a file packed by `method`.
+pub fn unpack(packed: List<u8>, method: u8, size: u32) -> List<u8> ! String {
+    if method == STORED {
+        return packed.copy()
+    }
+    if method != DEFLATED {
+        fail "zip method {method} isn't read"
+    }
+    match decompress(packed, Format.Raw, usize(size)) {
+        ok(bytes) => return bytes,
+        err(e) => fail "{e}",
     }
 }
 
@@ -95,13 +97,27 @@ fn a_zip_reads_back() ! String {
     // "aaaaaaaaaa", deflated.
     let packed: List<u8> = [0x4B, 0x4C, 0x84, 0x01, 0x00]
     let plain = "aaaaaaaaaa".to_bytes()
-    var zip = Zip.new()
-    zip.add(String("a/one.txt"), "one".to_bytes())
-    zip.add_packed(String("b.txt"), packed, DEFLATED, 10, crc32(plain))
-    let back = try Reading.open(zip.finish())
+    let one = "one".to_bytes()
+    let files = [
+        (File { path: String("a/one.txt"), method: STORED, packed: 3, size: 3, crc: crc32(one) }, one.copy()),
+        (File { path: String("b.txt"), method: DEFLATED, packed: 5, size: 10, crc: crc32(plain) }, packed.copy()),
+    ]
+    var zip = List<u8>()
+    var list = List<u8>()
+    for (f, bytes) in files {
+        let at = zip.len()
+        list.extend(central(f, at))
+        zip.extend(local(f))
+        zip.extend(bytes)
+        assert(zip.len() == at + f.len())
+    }
+    let last = end(2, zip.len(), list.len())
+    zip.extend(list)
+    zip.extend(last)
+    let back = try Reading.open(zip)
     assert(back.len() == 2usize)
-    assert((try back.read_named(String("a/one.txt"))) == "one".to_bytes())
+    assert((try back.read_named(String("a/one.txt"))) == one)
     assert((try back.read_named(String("b.txt"))) == plain)
-    assert((try Zip.unpack(packed, DEFLATED, 10)) == plain)
-    if let ok(_) = Zip.unpack([1, 2, 3], DEFLATED, 3) { panic("what isn't deflated passed") }
+    assert((try unpack(packed, DEFLATED, 10)) == plain)
+    if let ok(_) = unpack([1, 2, 3], DEFLATED, 3) { panic("what isn't deflated passed") }
 }

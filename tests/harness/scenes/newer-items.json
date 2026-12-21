@@ -1,0 +1,30 @@
+{
+  "items": "newer",
+  "steps": [
+    {"command": "item replace entity {player} hotbar.0 with minecraft:copper_spear"},
+    {"command": "item replace entity {player} hotbar.1 with minecraft:mace"},
+    {"command": "item replace entity {player} hotbar.2 with minecraft:copper_chest 5"},
+    {"command": "item replace entity {player} hotbar.3 with minecraft:resin_brick_stairs 5"},
+    {"command": "item replace entity {player} hotbar.4 with minecraft:decorated_pot 5"},
+    {"command": "item replace entity {player} hotbar.5 with minecraft:pale_oak_door 5"},
+    {"stand": [0.5, 0, 0.5], "look": [0.5, 1.6, 10]},
+    {"key": "1"},
+    {"wait": 800},
+    {"shot": "spear in the hand"},
+    {"key": "2"},
+    {"wait": 800},
+    {"shot": "mace in the hand"},
+    {"key": "3"},
+    {"wait": 800},
+    {"shot": "copper chest in the hand"},
+    {"key": "4"},
+    {"wait": 800},
+    {"shot": "stairs in the hand"},
+    {"key": "5"},
+    {"wait": 800},
+    {"shot": "pot in the hand"},
+    {"key": "6"},
+    {"wait": 800},
+    {"shot": "door in the hand"}
+  ]
+}

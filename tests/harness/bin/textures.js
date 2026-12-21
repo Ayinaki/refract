@@ -15,7 +15,7 @@ Lets the plugin fetch its textures from Mojang on a new server, and from servers
 Then joins with bots that accept, decline, lose or ignore the pack, and checks which blocks and items
 reach each and what the server keeps. One server runs at a time.
 
-  --clients <a,b>    default 1.8.9,1.16.5, the two with a pack
+  --clients <a,b>    default 1.8.9,1.14.4,1.16.5,1.20.1,1.21.1,1.21.4,1.21.11, or "none"
   --fetch <a,b>      only these fetches, or "none" (default all)
   --plugin <path>    default build/plugin/refract.calcite
   --calcite <exe>    default $REF/calcite-server/calcite/calcite[.exe]
@@ -26,7 +26,7 @@ run(async () => {
   const { values } = cli(USAGE, {
     task: { type: 'string' },
     slot: { type: 'string' },
-    clients: { type: 'string', default: '1.8.9,1.16.5' },
+    clients: { type: 'string', default: '1.8.9,1.14.4,1.16.5,1.20.1,1.21.1,1.21.4,1.21.11' },
     fetch: { type: 'string' },
     plugin: { type: 'string' },
     calcite: { type: 'string' },

@@ -1,0 +1,45 @@
+// The versions that get a pack: whose client's files it goes on top of, and for whom it is.
+//
+// Protocols share a pack where the game's files and the engine's tables are the same, which `build.js`
+// checks for the tables. `version` is the newest of them, whose client it reads. `format` is what the
+// client calls its resource packs' format (`version.json` in its jar).
+export const CLIENTS = [
+  { version: '1.8.9', protocols: [47], format: 1 },
+  { version: '1.9.4', protocols: [107, 108, 109, 110], format: 2 },
+  { version: '1.10.2', protocols: [210], format: 2 },
+  { version: '1.11.2', protocols: [315, 316], format: 3 },
+  { version: '1.12.2', protocols: [335, 338, 340], format: 3 },
+  { version: '1.13.2', protocols: [393, 401, 404], format: 4 },
+  { version: '1.14.4', protocols: [477, 480, 485, 490, 498], format: 4 },
+  { version: '1.15.2', protocols: [573, 575, 578], format: 5 },
+  { version: '1.16.1', protocols: [735, 736], format: 5 },
+  { version: '1.16.5', protocols: [751, 753, 754], format: 6 },
+  { version: '1.17.1', protocols: [755, 756], format: 7 },
+  { version: '1.18.2', protocols: [757, 758], format: 8 },
+  { version: '1.19.2', protocols: [759, 760], format: 9 },
+  { version: '1.19.3', protocols: [761], format: 12 },
+  { version: '1.19.4', protocols: [762], format: 13 },
+  { version: '1.20.1', protocols: [763], format: 15 },
+  { version: '1.20.2', protocols: [764], format: 18 },
+  { version: '1.20.4', protocols: [765], format: 22 },
+  { version: '1.20.6', protocols: [766], format: 32 },
+  { version: '1.21.1', protocols: [767], format: 34 },
+  { version: '1.21.3', protocols: [768], format: 42 },
+  { version: '1.21.4', protocols: [769], format: 46 },
+  { version: '1.21.5', protocols: [770], format: 55 },
+  { version: '1.21.6', protocols: [771], format: 63 },
+  { version: '1.21.8', protocols: [772], format: 64 },
+  { version: '1.21.10', protocols: [773], format: 69 },
+  { version: '1.21.11', protocols: [774], format: 75 },
+  { version: '26.1.2', protocols: [775], format: 84 },
+  { version: '26.2', protocols: [776], format: 88 },
+  { version: '26.3', protocols: [777], format: 97 }
+]
+
+/** What `pack.mcmeta` must say for a client of `format`. From 1.21.9 it won't have the old key. */
+export const meta = format => ({
+  pack: {
+    ...(format > 64 ? { min_format: format, max_format: format } : { pack_format: format }),
+    description: 'Refract: newer blocks and items'
+  }
+})

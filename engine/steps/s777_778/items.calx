@@ -39,7 +39,7 @@ module steps.s777_778.items
 import nbt.tag.{Form, copy}
 import steps.s777_778.looks.{ItemLooks}
 import steps.s777_778.maps.{DISPENSE_BEHAVIOR, Maps, SILENT_777}
-import types.patch.{CUSTOM_DATA, CUSTOM_MODEL_DATA, ITEM_NAME, Patch}
+import types.patch.{CUSTOM_DATA, ITEM_NAME, Patch}
 import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
 
 /// How deeply stacks may nest inside stacks. Vanilla sets no limit of its own; this one keeps a
@@ -113,29 +113,30 @@ impl Items {
             return try patch.settle(self.maps.ids, item, mapped, named, kinds)
         }
         if self.maps.down() {
-            if let (shown, name) = looks.swap(item) {
+            if let (c, body) = looks.model(item) {
+                patch.give(c, c, body)
+            }
+            if let (shown, name) = looks.goes_as(item) {
                 try patch.stand_for(self.maps.ids.from, item, name, named, kinds)
                 return try self.maps.item(shown)
-            }
-            if let number = looks.model(item) {
-                patch.number(CUSTOM_MODEL_DATA, number)
             }
             return try patch.settle(self.maps.ids, item, mapped, named, kinds)
         }
         // Going up `mapped` is the item the client's stack is of, and the mark may name another.
-        if let real = try patch.marked(self.maps.ids.to) {
-            if let (shown, _) = looks.swap(real) {
+        var real: i32? = none
+        if let meant = try patch.marked(self.maps.ids.to) {
+            if let (shown, _) = looks.goes_as(meant) {
                 if shown == mapped {
                     _ = try patch.restore(self.maps.ids.to, kinds)
-                    return real
+                    real = some(meant)
                 }
             }
         }
-        let real = try patch.settle(self.maps.ids, item, mapped, named, kinds)
-        if let number = looks.model(real) {
-            patch.unnumber(number)
+        let back = real ?? (try patch.settle(self.maps.ids, item, mapped, named, kinds))
+        if let (c, body) = looks.model(back) {
+            patch.take_back(c, body)
         }
-        return real
+        return back
     }
 
     /// An `ItemStackTemplate`.
@@ -170,17 +171,12 @@ impl Items {
         let item = try self.maps.item(try r.varint())
         w.varint(item)
         w.varint(try r.varint())
-        // The server's stack has no model number where `stand_in` added one.
-        let numbered = if let looks = self.looks { looks.model(item) != none } else { false }
         let added = try r.count(MAX_LIST)
         var body = Writer.new()
         var kept = 0
         for _ in 0usize..added {
             let kind = try r.varint()
             let hash = try r.i32()
-            if numbered and (try self.maps.canon(kind)) == CUSTOM_MODEL_DATA {
-                continue
-            }
             if let k = try self.maps.component(kind) {
                 body.varint(k)
                 body.i32(hash)

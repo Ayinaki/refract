@@ -1,0 +1,222 @@
+/// What a client that has its resource pack gets in place of what: the other half of `gen.looks`.
+/// IDs are 26.4's.
+///
+/// `gen/looks.bin` is written by tools/textures/build.js. Numbers are VarInts unless it says
+/// otherwise, texts have their length first, and "since" is the difference from the one before:
+///
+/// ```text
+/// "RFLK", 1 byte format, u32 where the names start
+/// packs: bytes: protocols, 20 bytes SHA-1, size, 1 byte how, u32 of the items' stand-ins, and
+///   items:  item since, 0 or 1 + the item it goes as
+///   states: first since, count, target, step
+/// names: item since, text name in the game's registry or nothing, text English name or nothing
+/// ```
+module textures.looks
+
+import gen.looks.{LOOKS}
+import std.bytes.{hex}
+import wire.{MAX_STRING, Reader, WireError}
+
+/// How a client with the pack tells the items apart that it knows as one.
+pub enum How {
+    /// It can't: an item goes as another one, or gets no look.
+    Swap
+    /// By a number in `custom_model_data`: `MODEL_BASE` and the item's ID.
+    Number
+    /// By `item_model`, which names the model to draw.
+    Model
+}
+
+/// The model number of an item is this plus its ID.
+pub const MODEL_BASE: i32 = 14000000
+
+/// A resource pack.
+pub struct Pack {
+    /// The clients it is for.
+    pub protocols: List<i32>
+    pub sha1: String
+    pub size: usize
+}
+
+/// `count` block states from `first` on go as `target`, `target + step` and so on.
+pub struct Run {
+    pub first: i32
+    pub count: i32
+    pub target: i32
+    pub step: i32
+}
+
+/// An item with a look.
+pub struct Item {
+    pub id: i32
+    /// The item it goes as, if not as its usual stand-in.
+    pub goes_as: i32?
+    // Where its names are.
+    names: usize
+}
+
+impl Item {
+    /// Its name in the game's registry, without a namespace. Empty if no client needs it.
+    pub fn key(self) -> String {
+        return self.texts().0
+    }
+
+    /// Its English name. Empty if no client needs it.
+    pub fn title(self) -> String {
+        return self.texts().1
+    }
+
+    fn texts(self) -> (String, String) {
+        if self.names == 0 {
+            return (String(), String())
+        }
+        var r = Reader.new(LOOKS[self.names..LOOKS.len().min(self.names + 256)])
+        return (r.string(MAX_STRING)!, r.string(MAX_STRING)!)
+    }
+}
+
+/// All a pack changes.
+pub struct Looks {
+    pub how: How
+    /// In the order of their IDs.
+    pub items: List<Item>
+    pub states: List<Run>
+    /// A checksum of the stand-ins these items had when the pack was made, which a test holds against
+    /// the mappings: CRC32 of their IDs in the client, as VarInts.
+    pub bases: u32
+}
+
+const FORMAT: u8 = 1
+const MOST: usize = 65536
+
+// The data is generated, and a test reads it all, so a fault in it is a build fault and panics.
+
+/// Every pack, in the order the recipe has them.
+pub fn packs() -> List<Pack> {
+    match all_packs() {
+        ok(made) => return made,
+        err(e) => panic("gen/looks.bin: {e.message}. Run node tools/textures/build.js"),
+    }
+}
+
+/// The pack for clients of `protocol`, if there is one.
+pub fn pack_for(protocol: i32) -> Pack? {
+    for p in packs() {
+        if p.protocols.contains(protocol) {
+            return some(p.copy())
+        }
+    }
+    return none
+}
+
+/// What the pack for clients of `protocol` changes: nothing if there is none.
+pub fn looks_for(protocol: i32) -> Looks {
+    match looks_of(protocol) {
+        ok(made) => return made,
+        err(e) => panic("gen/looks.bin: {e.message}. Run node tools/textures/build.js"),
+    }
+}
+
+// Reads up to the packs, and gives where the names start.
+fn open(r: mut Reader) -> usize ! WireError {
+    if (try r.bytes(5)) != [82, 70, 76, 75, FORMAT] {
+        fail WireError { message: "not a table of format {FORMAT}" }
+    }
+    return usize(try r.u32())
+}
+
+fn head(r: mut Reader) -> Pack ! WireError {
+    var protocols = List<i32>()
+    for _ in 0usize..(try r.count(MOST)) {
+        protocols.push(try r.varint())
+    }
+    let sha1 = hex(try r.bytes(20))
+    return Pack { protocols: protocols, sha1: sha1, size: usize.wrap(try r.varint()) }
+}
+
+fn all_packs() -> List<Pack> ! WireError {
+    var r = Reader.new(LOOKS[..])
+    _ = try open(mut r)
+    var out = List<Pack>()
+    for _ in 0usize..(try r.count(MOST)) {
+        let next = usize.wrap(try r.varint()) + r.mark()
+        out.push(try head(mut r))
+        r.seek(next)
+    }
+    return out
+}
+
+fn looks_of(protocol: i32) -> Looks ! WireError {
+    var r = Reader.new(LOOKS[..])
+    let names = try open(mut r)
+    for _ in 0usize..(try r.count(MOST)) {
+        let next = usize.wrap(try r.varint()) + r.mark()
+        if (try head(mut r)).protocols.contains(protocol) {
+            return try body(mut r, names)
+        }
+        r.seek(next)
+    }
+    return Looks { how: How.Swap, items: [], states: [], bases: 0 }
+}
+
+fn body(r: mut Reader, names: usize) -> Looks ! WireError {
+    let how = match try r.u8() {
+        0 => How.Swap,
+        1 => How.Number,
+        2 => How.Model,
+        n => fail WireError { message: "items are told apart by {n}" },
+    }
+    let bases = try r.u32()
+    // The names are in the items' order too.
+    var n = Reader.new(LOOKS[names..])
+    let first_name = n.mark()
+    var left = try n.count(MOST)
+    var (named, at) = (0, 0usize)
+    var items = List<Item>()
+    var id = 0
+    for _ in 0usize..(try r.count(MOST)) {
+        id += try r.varint()
+        while named < id and left > 0 {
+            named += try n.varint()
+            at = names + n.mark() - first_name
+            for _ in 0..2 {
+                let len = try n.count(MOST)
+                try n.skip(len)
+            }
+            left -= 1
+        }
+        let other = try r.varint()
+        items.push(Item { id: id, goes_as: if other == 0 { none } else { some(other - 1) }, names: if named == id { at } else { 0 } })
+    }
+    var states = List<Run>()
+    var first = 0
+    for _ in 0usize..(try r.count(MOST)) {
+        first += try r.varint()
+        states.push(Run { first: first, count: try r.varint(), target: try r.varint(), step: try r.varint() })
+    }
+    return Looks { how: how, items: items, states: states, bases: bases }
+}
+
+@test
+fn the_table_reads_to_its_end() {
+    var last = 0usize
+    for p in packs() {
+        assert(p.sha1.len() == 40usize and p.size > 0usize and not p.protocols.is_empty())
+        for protocol in p.protocols {
+            assert(pack_for(protocol)!.sha1 == p.sha1)
+            let looks = looks_for(protocol)
+            assert(not looks.items.is_empty() or not looks.states.is_empty())
+            for (i, item) in looks.items.enumerate() {
+                assert(i == 0usize or item.id > looks.items[i - 1].id)
+                assert(looks.how != How.Model or not item.key().is_empty())
+                assert(item.goes_as == none or not item.title().is_empty())
+                last = last.max(item.names)
+            }
+        }
+    }
+    // The last name is at the end.
+    var r = Reader.new(LOOKS[last..])
+    let (key, title) = (r.string(MAX_STRING)!, r.string(MAX_STRING)!)
+    assert(not (key.is_empty() and title.is_empty()) and r.left() == 0usize)
+    assert(pack_for(779) == none and looks_for(779).items.is_empty())
+}

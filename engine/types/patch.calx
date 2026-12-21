@@ -17,7 +17,8 @@ import wire.{Reader, Writer, from_hex, to_hex}
 pub const CUSTOM_DATA: i32 = 0
 pub const CUSTOM_NAME: i32 = 6
 pub const ITEM_NAME: i32 = 9
-/// The component a resource pack picks a model by.
+/// The components a resource pack picks a model by.
+pub const ITEM_MODEL: i32 = 10
 pub const CUSTOM_MODEL_DATA: i32 = 17
 
 /// A component patch as it is written, with what a stand-in's mark and name need to know of it.
@@ -31,8 +32,9 @@ pub struct Patch {
     // `custom_data`'s own body starts.
     data: (usize, usize, usize)?
     names: List<(usize, usize)>
-    // `custom_model_data`, as `data`.
-    model: (usize, usize, usize)? = none
+    // `item_model` and `custom_model_data`, as `data`, behind their type. One the patch takes away
+    // is there with an empty place.
+    models: List<(i32, usize, usize, usize)> = []
     // The stack has a name of its own, or takes the item's away.
     has_name: bool
 }
@@ -55,8 +57,8 @@ impl Patch {
         self.kept += 1
         if c == CUSTOM_DATA {
             self.data = some((start, inside, self.body.len()))
-        } else if c == CUSTOM_MODEL_DATA {
-            self.model = some((start, inside, self.body.len()))
+        } else if c == CUSTOM_MODEL_DATA or c == ITEM_MODEL {
+            self.models.push((c, start, inside, self.body.len()))
         } else if c == CUSTOM_NAME or c == ITEM_NAME {
             self.names.push((start, self.body.len()))
             self.has_name = true
@@ -79,6 +81,8 @@ impl Patch {
         self.gone_kept += 1
         if c == ITEM_NAME {
             self.has_name = true
+        } else if c == CUSTOM_MODEL_DATA or c == ITEM_MODEL {
+            self.models.push((c, 0, 0, 0))
         }
     }
 
@@ -113,8 +117,9 @@ impl Patch {
         if let (start, inside, end) = self.data {
             self.data = some((moved(out, start), moved(out, inside), moved(out, end)))
         }
-        if let (start, inside, end) = self.model {
-            self.model = some((moved(out, start), moved(out, inside), moved(out, end)))
+        for i in 0usize..self.models.len() {
+            let (c, start, inside, end) = self.models[i]
+            self.models[i] = (c, moved(out, start), moved(out, inside), moved(out, end))
         }
         for i in 0usize..self.names.len() {
             let (start, end) = self.names[i]
@@ -135,7 +140,7 @@ impl Patch {
     pub fn settle(mut self, ids: Ids, item: i32, mapped: i32, named: bool, kinds: (i32, i32)) -> i32 ! Error {
         if ids.down() {
             let known = stand_in(ids.from, item) else return mapped
-            try self.stand_for(ids.from, item, known.name, named, kinds)
+            try self.stand_for(ids.from, item, String(known.name), named, kinds)
             return mapped
         }
         return checked(ids.to, try self.restore(ids.to, kinds), item) ?? mapped
@@ -143,14 +148,14 @@ impl Patch {
 
     /// Marks the stack as standing in for `item` of protocol `hi`, called `name`, which the stack
     /// gets if `named` and it has none of its own.
-    pub fn stand_for(mut self, hi: i32, item: i32, name: str, named: bool, kinds: (i32, i32)) ! Error {
+    pub fn stand_for(mut self, hi: i32, item: i32, name: own String, named: bool, kinds: (i32, i32)) ! Error {
         var fields = try self.custom_data()
-        let naming = named and name != "" and not self.has_name
+        let naming = named and not name.is_empty() and not self.has_name
         put_mark(mut fields, hi, item, naming)
         self.cut_data()
         self.add_nbt(CUSTOM_DATA, kinds.0, Tag.Compound(fields))
         if naming {
-            self.add_nbt(ITEM_NAME, kinds.1, Tag.String(String(name)))
+            self.add_nbt(ITEM_NAME, kinds.1, Tag.String(name))
         }
     }
 
@@ -185,19 +190,22 @@ impl Patch {
         return some(real)
     }
 
-    /// Gives a stack that has no `custom_model_data` of its own `number`, as 1.21.4 and later write
-    /// it: one float. `to` is the component's type in the destination.
-    pub fn number(mut self, to: i32, number: i32) {
-        if self.model == none {
-            self.add(CUSTOM_MODEL_DATA, to, numbered(number))
+    /// Gives a stack that says nothing itself of `c`, `ITEM_MODEL` or `CUSTOM_MODEL_DATA`, the body
+    /// `one` for it. `to` is its type in the destination.
+    pub fn give(mut self, c: i32, to: i32, one: Writer) {
+        if not self.models.any(|m| m.0 == c) {
+            self.add(c, to, one)
         }
     }
 
-    /// Takes `number` off again.
-    pub fn unnumber(mut self, number: i32) {
-        let (start, inside, end) = self.model else return
-        if self.range(inside, end) == numbered(number).into_bytes() {
-            self.model = none
+    /// Takes `c` off again if its body is `one`.
+    pub fn take_back(mut self, c: i32, one: Writer) {
+        let at = self.models.position(|m| m.0 == c) else return
+        let (_, start, inside, end) = self.models[at]
+        var body = List<u8>()
+        one.append_to(mut body)
+        if start < end and self.range(inside, end) == body {
+            _ = self.models.remove(at)
             self.cut([(start, end)])
         }
     }
@@ -215,17 +223,6 @@ impl Patch {
         w.append(self.body)
         w.append(self.gone)
     }
-}
-
-// `custom_model_data` with one float, and no flags, strings or colours.
-fn numbered(number: i32) -> Writer {
-    var w = Writer.new()
-    w.varint(1)
-    w.f32(f32.nearest(number))
-    w.varint(0)
-    w.varint(0)
-    w.varint(0)
-    return w
 }
 
 // Where `at` is once the ranges in `out` are gone.
@@ -278,29 +275,36 @@ fn a_mark_that_names_another_item_is_dropped() ! Error {
 }
 
 @test
-fn a_model_number_goes_in_and_out_around_the_mark() ! Error {
+fn a_model_goes_in_and_out_around_the_mark() ! Error {
     let down = try Ids.between(770, 769)
     let up = try Ids.between(769, 770)
-    // {a: 1b}, in front of a component of three bytes.
-    let data = from_hex("0a0100016101 00".replace(" ", ""))
-    var patch = Patch.new(false)
-    patch.add(CUSTOM_DATA, 0, Writer.on(data))
-    patch.add(3, 3, Writer.on([1, 2, 3]))
-    patch.number(17, 14000343)
-    _ = try patch.settle(down, 260, 206, true, (0, 6))
-    assert(patch.kept == 4 and (try patch.marked(770)) == some(260))
-    assert((try patch.settle(up, 206, 207, false, (0, 6))) == 260)
-    patch.unnumber(1)
-    assert(patch.kept == 3)
-    patch.unnumber(14000343)
-    var after = Writer.new()
-    patch.write(mut after)
-    // The same two components: the data is written again behind the other one.
-    assert(to_hex(after.into_bytes()) == "020003010203000a010001610100")
-    // A number the server gave stays.
-    var own_number = Patch.new(false)
-    own_number.add(CUSTOM_MODEL_DATA, 17, numbered(5))
-    own_number.number(17, 14000343)
-    own_number.unnumber(14000343)
-    assert(own_number.kept == 1)
+    let (ours, theirs) = (Writer.on([1, 97]), Writer.on([1, 98]))
+    for c in [ITEM_MODEL, CUSTOM_MODEL_DATA] {
+        // {a: 1b}, in front of a component of three bytes.
+        var patch = Patch.new(false)
+        patch.add(CUSTOM_DATA, 0, Writer.on(from_hex("0a010001610100")))
+        patch.add(3, 3, Writer.on([1, 2, 3]))
+        patch.give(c, c, ours)
+        _ = try patch.settle(down, 260, 206, true, (0, 6))
+        assert(patch.kept == 4 and (try patch.marked(770)) == some(260))
+        assert((try patch.settle(up, 206, 207, false, (0, 6))) == 260)
+        patch.take_back(c, theirs)
+        assert(patch.kept == 3)
+        patch.take_back(c, ours)
+        var after = Writer.new()
+        patch.write(mut after)
+        // The same two components: the data is written again behind the other one.
+        assert(to_hex(after.into_bytes()) == "020003010203000a010001610100")
+        // What the server gave stays, and what it took away stays away.
+        var own_model = Patch.new(false)
+        own_model.add(c, c, theirs)
+        own_model.give(c, c, ours)
+        own_model.take_back(c, ours)
+        assert(own_model.kept == 1 and own_model.body.len() == 3usize)
+        var none_at_all = Patch.new(false)
+        none_at_all.remove(c, c)
+        none_at_all.give(c, c, ours)
+        none_at_all.take_back(c, ours)
+        assert(none_at_all.kept == 0 and none_at_all.gone_kept == 1)
+    }
 }

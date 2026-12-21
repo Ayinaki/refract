@@ -1,76 +1,51 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
-import { expected, resolve, runs } from './build.js'
-import { PACKS } from './looks.js'
-import { texturesOf } from './recipe.js'
+import { embedded, inputs, resolve, runs } from './build.js'
+import { CLIENTS, meta } from './clients.js'
+import { faults } from './verify.js'
 
-const jar = JSON.parse(fs.readFileSync(new URL('./jar.json', import.meta.url), 'utf8'))
+const HERE = new URL('./', import.meta.url)
 const engine = name => new URL(`../../engine/gen/${name}`, import.meta.url)
+const made = JSON.parse(fs.readFileSync(new URL('made.json', HERE), 'utf8'))
 
-const isJson = f => f.kind === undefined
-const texts = (files, pattern) => Object.entries(files).filter(([p]) => pattern.test(p)).map(([p, f]) => [p, isJson(f) ? f : f.json])
-
-// Every `refract:` model a JSON file names, whatever it is nested in.
-function models (json) {
-  if (!json || typeof json !== 'object') return []
-  return Object.entries(json).flatMap(([k, v]) => {
-    if (k === 'textures') return []
-    if (typeof v === 'string') return ['model', 'parent'].includes(k) && v.startsWith('refract:') ? [v.slice(8)] : []
-    return models(v)
-  })
-}
-
-test('the engine has the table and the recipe these lists give', () => {
-  const want = expected()
-  assert.equal(fs.readFileSync(engine('looks.calx'), 'utf8').replaceAll('\r\n', '\n'), want.table)
-  assert.ok(fs.readFileSync(engine('textures.bin')).equals(want.recipe))
+test('the packs are made from what is here now', () => {
+  assert.equal(made.inputs, inputs(), 'run node tools/textures/build.js')
+  const [recipe, looks] = ['textures.bin', 'looks.bin'].map(f => fs.readFileSync(engine(f)))
+  assert.equal(fs.readFileSync(engine('looks.calx'), 'utf8').replaceAll('\r\n', '\n'), embedded(recipe.length, looks.length))
+  // The engine's table names the packs by the SHA-1s written down here.
+  for (const { sha1 } of made.packs) assert.ok(looks.includes(Buffer.from(sha1, 'hex')), sha1)
 })
 
-test('every model and texture a pack names is in it', () => {
-  for (const { files, protocol } of PACKS) {
-    for (const [path, json] of texts(files, /\/(blockstates|models)\/.*\.json$/)) {
-      // 1.8 looks for the models of block states in the block folder by itself.
-      const folder = path.includes('/blockstates/') && protocol < 393 ? 'models/block/' : 'models/'
-      for (const name of models(json)) {
-        assert.ok(files[`assets/refract/${folder}${name}.json`], `${protocol}: ${path} names ${name}`)
-      }
-      for (const texture of Object.values(json.textures ?? {}).filter(t => t.startsWith('refract:'))) {
-        const name = texture.slice(8)
-        assert.ok(files[`assets/refract/textures/${name}.png`], `${protocol}: ${path} wants ${name}.png`)
-      }
-    }
-  }
+test('every item a game from 1.14 on lacks has a look', () => {
+  const all = CLIENTS.filter(c => c.protocols[0] >= 477)
+  assert.deepEqual(made.packs.filter(p => p.protocols[0] >= 477).map(p => p.version), all.map(c => c.version))
+  for (const p of made.packs.filter(p => p.protocols[0] >= 477)) assert.equal(p.items, p.missingItems, p.version)
 })
 
-test('every state of a block a pack restyles has a look', () => {
-  for (const { files } of PACKS) {
-    for (const [path, json] of texts(files, /minecraft\/blockstates\//)) {
-      const want = path.includes('pressure_plate') ? 16 : path.includes('sapling') ? 2 : path.includes('note_block') ? 50 : 1
-      assert.equal(Object.keys(json.variants).length, want, path)
-    }
-  }
-})
-
-test('every picture is fetched from Mojang, and nothing of theirs is here', () => {
-  assert.match(jar.url, /^https:\/\/piston-data\.mojang\.com\/v1\/objects\/[0-9a-f]{40}\/client\.jar$/)
-  for (const { files } of PACKS) {
-    for (const [path, f] of Object.entries(files)) {
-      if (path.endsWith('.png')) assert.ok(f.texture && jar.files.some(t => t.name === f.texture), path)
-      else assert.match(path, /^(pack\.mcmeta|assets\/(minecraft|refract)\/(blockstates|models)\/.*\.json)$/)
-    }
-  }
-  assert.deepEqual(jar.files.map(f => f.name).sort(), texturesOf(PACKS).sort())
-  const here = fs.readdirSync(new URL('.', import.meta.url), { recursive: true }).filter(f => /\.(png|jar|zip|class)$/.test(f))
+test('nothing of Mojang\'s is here, and it is fetched from them', () => {
+  const recipe = fs.readFileSync(engine('textures.bin')).toString('latin1')
+  assert.match(recipe.slice(0, 200), /https:\/\/piston-data\.mojang\.com\/v1\/objects\/[0-9a-f]{40}\/client\.jar/)
+  assert.equal(recipe.indexOf('PNG'), -1)
+  const here = fs.readdirSync(HERE, { recursive: true }).filter(f => /\.(png|jar|zip|class)$/.test(f))
   assert.deepEqual(here, [])
 })
 
-test('the parts to fetch are small and hold every texture', () => {
-  for (const { from, to, files } of jar.parts) {
-    assert.ok(to - from <= 256 * 1024)
-    assert.equal(jar.files.filter(f => f.from >= from && f.from + f.packed <= to).length, files)
-  }
-  assert.equal(jar.parts.reduce((n, p) => n + p.files, 0), jar.files.length)
+test('a game is told its own format, in the words it knows', () => {
+  assert.deepEqual(Object.keys(meta(6).pack), ['pack_format', 'description'])
+  assert.deepEqual(Object.keys(meta(69).pack), ['min_format', 'max_format', 'description'])
+})
+
+test('what a pack lacks is found', () => {
+  const zip = files => ({ files: new Map(Object.keys(files).map(f => [`assets/minecraft/${f}`, {}])), readPath: p => Buffer.from(JSON.stringify(files[p.slice(17)])) })
+  const client = zip({ 'textures/item/there.png': null, 'atlases/a.json': { sources: [{ textures: ['trims/x'], permutations: { gold: 'y' } }] } })
+  const look = (model, protocol = 754) => faults(zip({ 'models/item/a.json': model }), client, protocol)
+  assert.deepEqual(look({ parent: 'builtin/generated', textures: { layer0: 'item/there', layer1: 'minecraft:trims/x_gold' } }), [])
+  assert.match(look({ parent: 'item/none' })[0], /item\/none, which is nowhere/)
+  assert.match(look({ textures: { layer0: 'item/none' } })[0], /which is nowhere/)
+  assert.match(look({ textures: { layer0: { sprite: 'item/there' } } })[0], /no text/)
+  assert.deepEqual(look({ textures: { layer0: { sprite: 'item/there' } } }, 775), [])
+  assert.match(look({ elements: [{ from: [0, 0, 0], to: [1, 1, 1], faces: {}, rotation: { angle: 30, axis: 'x' } }] })[0], /turned by 30/)
 })
 
 test('runs and pairs say the same', () => {

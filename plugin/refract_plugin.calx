@@ -1,6 +1,6 @@
 /// Calcite owns the socket, transport, authentication and admission checks.
 /// Refract claims only known non-native protocols, with one engine per connection.
-import calcite.{AbiError, CALL_KIND_ASYNC, CALL_KIND_FRAME, CALL_KIND_MESSAGE, CALL_KIND_PACKET, Connection, DIRECTION_CLIENTBOUND, DIRECTION_SERVERBOUND, FRAME_DIRECTION_CLOSED, GlobalCtx, LOG_LEVEL_INFO, LOG_LEVEL_WARN, NetCtx, PRIORITY_EARLY, PROTOCOL_STATE_HANDSHAKE, PROTOCOL_STATE_LOGIN, PROTOCOL_STATE_STATUS, RegionCtx, STATUS_BAD_ARGUMENT, STATUS_OK, TRANSLATE_FLAG_CONNECTION_HEAP, TRANSLATE_FLAG_LEGACY_LOGIN}
+import calcite.{AbiError, CALL_KIND_ASYNC, CALL_KIND_FRAME, CALL_KIND_MESSAGE, CALL_KIND_PACKET, CALL_KIND_TASK, Connection, DIRECTION_CLIENTBOUND, DIRECTION_SERVERBOUND, FRAME_DIRECTION_CLOSED, GlobalCtx, LOG_LEVEL_INFO, LOG_LEVEL_WARN, NetCtx, PRIORITY_EARLY, PROTOCOL_STATE_HANDSHAKE, PROTOCOL_STATE_LOGIN, PROTOCOL_STATE_STATUS, RegionCtx, STATUS_BAD_ARGUMENT, STATUS_OK, TRANSLATE_FLAG_CONNECTION_HEAP, TRANSLATE_FLAG_LEGACY_LOGIN}
 import calcite.abi.{ConnectionFrames, connection_frame}
 import blocks.{answer, ask}
 import calcite.kit.{to_bytes}
@@ -50,9 +50,12 @@ fn call(ctx: u64, kind: u32, target: u64, len: u32) -> i32 {
     if kind == CALL_KIND_ASYNC {
         // A fault here costs the textures and never a connection.
         let g = GlobalCtx { token: ctx }
-        if let err(e) = textures.done(g, target) {
-            say_global(g, LOG_LEVEL_WARN, "Newer textures stopped ({e.name()}). Refract tries again when the server starts")
-        }
+        if let err(e) = textures.done(g, target) { textures.give_up(g, "Calcite answered {e.name()}") }
+        return STATUS_OK
+    }
+    if kind == CALL_KIND_TASK and target == u64(textures.WATCH) {
+        let g = GlobalCtx { token: ctx }
+        if let err(e) = textures.watch(g) { textures.give_up(g, "Calcite answered {e.name()}") }
         return STATUS_OK
     }
     if kind == CALL_KIND_PACKET {
