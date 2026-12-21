@@ -67,7 +67,9 @@ const SLOWNESS: i32 = 1
 const POTIONS_777: i32 = 46
 const POTION_SLOWNESS: i32 = 16
 const POTION_LONG_SLOWNESS: i32 = 17
-const MENU_JUKEBOX: i32 = 8
+pub const MENU_JUKEBOX: i32 = 8
+/// `generic_9x3` in both versions.
+const MENU_9X3: i32 = 2
 const MENUS_777: i32 = 25
 
 /// The ID maps for one direction.
@@ -191,19 +193,19 @@ impl Maps {
         return id
     }
 
-    /// A menu type, or none going down for `jukebox`, which 26.3 lacks.
-    pub fn menu(self, id: i32) -> i32? ! Error {
+    /// A menu type. 26.3 lacks `jukebox`, which has the slots of a chest with three rows.
+    pub fn menu(self, id: i32) -> i32 ! Error {
         let count = if self.down() { MENUS_777 + 1 } else { MENUS_777 }
         if id < 0 or id >= count {
             fail "menu type {id} doesn't exist in protocol {self.ids.from}"
         }
         if not self.down() {
-            return some(if id >= MENU_JUKEBOX { id + 1 } else { id })
+            return if id >= MENU_JUKEBOX { id + 1 } else { id }
         }
         if id == MENU_JUKEBOX {
-            return none
+            return MENU_9X3
         }
-        return some(if id > MENU_JUKEBOX { id - 1 } else { id })
+        return if id > MENU_JUKEBOX { id - 1 } else { id }
     }
 
     /// The fluids one fluid ID stands for in `to`. Going down 26.4's water and lava are 26.3's
@@ -293,8 +295,8 @@ fn small_registries_map_both_ways() ! Error {
         panic("mob effect 40 was accepted going up")
     }
     assert((try d.potion(46)) == 16 and (try d.potion(47)) == 17 and (try d.potion(45)) == 45)
-    assert((try d.menu(8)) == none and (try d.menu(9)) == some(8) and (try d.menu(7)) == some(7))
-    assert((try u.menu(8)) == some(9) and (try d.menu(25)) == some(24))
+    assert((try d.menu(8)) == 2 and (try d.menu(9)) == 8 and (try d.menu(7)) == 7)
+    assert((try u.menu(8)) == 9 and (try d.menu(25)) == 24)
     assert(poi(19) == 20 and poi(20) == 19 and poi(3) == 3)
     assert((try d.fluids(1)) == [1, 2] and (try u.fluids(4)) == [2])
 }

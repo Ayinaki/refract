@@ -30,6 +30,8 @@ pub struct Store {
     /// dimension type, from `login` and `respawn`, -1 until known. They place the fire in chunks.
     pub min_ys: List<i32>
     pub dimension: i32
+    /// The window of the open jukebox, which the client has as a chest. -1 for none.
+    pub jukebox: i32
     /// The fire in the client's world, and the ones the client has punched and the server hasn't
     /// answered yet (`clientbound.BlockChange`).
     pub fires: Fires
@@ -41,7 +43,7 @@ pub fn new_store() -> Store {
     // build fault.
     let down = Items.new(Maps.between(778, 777)!)
     let up = Items.new(Maps.between(777, 778)!)
-    return Store { down: down, up: up, entities: Map<i32, i32>(), me: -1, min_ys: [], dimension: -1, fires: Fires.new(), punched: [] }
+    return Store { down: down, up: up, entities: Map<i32, i32>(), me: -1, min_ys: [], dimension: -1, jukebox: -1, fires: Fires.new(), punched: [] }
 }
 
 impl Store {

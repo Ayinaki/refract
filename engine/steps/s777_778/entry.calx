@@ -16,7 +16,7 @@ module steps.s777_778.entry
 
 import state.{Bound, Dir, State}
 import step.{Step, Table}
-import steps.s777_778.clientbound.{AddEntityMotion, AddTransientBlock, Advancements, AwardStats, BlockAction, BlockChange, Chunk, ChunkBiomes, ContainerContent, ContainerSetSlot, DebugBlockValue, DebugChunkValue, DebugEntityValue, DebugEvent, EntityMetadata, Explode, LevelEvent, LevelParticles, Login, MerchantOffers, MoveEntityPos, MoveEntityPosRot, MultiBlockChange, OpenScreen, PlaceGhostRecipe, RecipeBookAdd, RemoveEntities, RemoveMobEffect, Respawn, SetCursorItem, SetEquipment, SetPlayerInventory, Sound, SoundEntity, SpawnEntity, SyncEntityPosition, Transfer, UnloadChunk, UpdateMobEffect, UpdateRecipes}
+import steps.s777_778.clientbound.{AddEntityMotion, AddTransientBlock, Advancements, AwardStats, BlockAction, BlockChange, Chunk, ChunkBiomes, ContainerContent, ContainerSetSlot, DebugBlockValue, DebugChunkValue, DebugEntityValue, DebugEvent, EntityMetadata, Explode, LevelEvent, LevelParticles, Login, MerchantOffers, MoveEntityPos, MoveEntityPosRot, MultiBlockChange, OpenScreen, PlaceGhostRecipe, RecipeBookAdd, RemoveEntities, RemoveMobEffect, Respawn, SetCursorItem, SetData, SetEquipment, SetPlayerInventory, Sound, SoundEntity, SpawnEntity, SyncEntityPosition, Transfer, UnloadChunk, UpdateMobEffect, UpdateRecipes}
 import steps.s777_778.commands.{Commands}
 import steps.s777_778.login.{LoginFinished, ProxyLogin}
 import steps.s777_778.registries.{RegistryData, UpdateTags}
@@ -82,7 +82,8 @@ pub fn step() -> Step {
     t.rewrite<UpdateRecipes>(down, play, cb, "declare_recipes")
     t.rewrite<RecipeBookAdd>(down, play, cb, "recipe_book_add")
     t.rewrite<PlaceGhostRecipe>(down, play, cb, "craft_recipe_response")
-    t.custom<OpenScreen>(down, play, cb, "open_window")
+    t.rewrite<OpenScreen>(down, play, cb, "open_window")
+    t.custom<SetData>(down, play, cb, "craft_progress_bar")
     t.rewrite<AwardStats>(down, play, cb, "statistics")
     t.rewrite<UpdateMobEffect>(down, play, cb, "entity_effect")
     t.rewrite<RemoveMobEffect>(down, play, cb, "remove_entity_effect")

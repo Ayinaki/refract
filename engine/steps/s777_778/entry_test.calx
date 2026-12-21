@@ -119,14 +119,16 @@ fn a_block_change_gets_its_state_mapped() {
 }
 
 @test
-fn the_jukebox_screen_is_closed_on_the_server() {
+fn the_jukebox_screen_opens_as_a_chest_without_its_number() {
     var t = translator(State.Play)
     // Window 3, menu 8 (26.4's new jukebox), title "" as a string tag.
     let sent = down(mut t, State.Play, "open_window", String("0308080000"))
-    assert(sent == [">{sb("close_window")}:03"], "{sent}")
+    assert(sent == ["{cb("open_window")}:0302080000"], "{sent}")
+    assert(down(mut t, State.Play, "craft_progress_bar", String("0300000005")).is_empty())
     // Menu 9 (26.3's 8) is renumbered.
     let other = down(mut t, State.Play, "open_window", String("0309080000"))
     assert(other == ["{cb("open_window")}:0308080000"], "{other}")
+    assert(down(mut t, State.Play, "craft_progress_bar", String("0300000005")).len() == 1usize)
 }
 
 @test

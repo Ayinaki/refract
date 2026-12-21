@@ -7,7 +7,7 @@ import nbt.tag.{Form, copy}
 import step.{Ctx, Handler}
 import steps.s777_778.chunk.{biome_sections, sections}
 import steps.s777_778.items.{SetOf}
-import steps.s777_778.maps.{FALLING_BLOCK, Maps, PLAYER_778, SILENT_777, is_fire, poi}
+import steps.s777_778.maps.{FALLING_BLOCK, MENU_JUKEBOX, Maps, PLAYER_778, SILENT_777, is_fire, poi}
 import steps.s777_778.store.{Store}
 import steps.s777_778.values.{END, next, particle, recipe_display, slot_display, value}
 import types.lpvec
@@ -733,26 +733,28 @@ impl Handler<Store> for PlaceGhostRecipe {
     }
 }
 
-/// `open_window` (vanilla `open_screen`): the menu type. 26.3 has no `jukebox` menu: the client
-/// isn't told, and the server is told the menu closed, as if the player had closed it
-/// (inferred), so neither side waits on a screen the other doesn't have.
+/// `open_window` (vanilla `open_screen`): the menu type. 26.4's `jukebox` menu is a chest of three
+/// rows with one number of its own (`JukeboxMenu`), so 26.3 gets the chest without the number.
 pub struct OpenScreen {}
 
 impl Handler<Store> for OpenScreen {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let window = try ctx.r.varint()
-        let menu = try ctx.store.down.maps.menu(try ctx.r.varint())
-        if menu == none {
-            var close = Writer.new()
-            close.varint(window)
-            ctx.to_server("close_window", close)
-            return
-        }
-        var out = Writer.new()
-        out.varint(window)
-        out.varint(menu ?? 0)
-        ctx.r.copy_rest_to(mut out)
-        ctx.to_client("open_window", out)
+        let menu = try ctx.r.varint()
+        ctx.store.jukebox = if menu == MENU_JUKEBOX { window } else { -1 }
+        ctx.w.varint(window)
+        ctx.w.varint(try ctx.store.down.maps.menu(menu))
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `craft_progress_bar` (vanilla `container_set_data`): a chest has no numbers, and a client that is
+/// told one for it fails (`AbstractContainerMenu.setData`).
+pub struct SetData {}
+
+impl Handler<Store> for SetData {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        if (try ctx.r.varint()) != ctx.store.jukebox { ctx.pass() }
     }
 }
 
