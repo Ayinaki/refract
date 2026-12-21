@@ -29,7 +29,8 @@ grant = ["raw_packets"]
 ```
 
 The sample grants only raw packet access and leaves the server's time limits intact.
-Some older clients still encounter [intermittent timeouts](../docs/dev/ROADMAP.md#one-file-install).
+The [join tests](../docs/dev/ROADMAP.md#one-file-install) cover both the original
+10 ms frame limit and the proposed 20 ms translator allowance.
 Start Calcite and check for
 `Loaded plugin refract` and `Refract native translator for protocol 779`.
 Use the normal server address. No forwarding or extra listener is needed.

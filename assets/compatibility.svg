@@ -58,8 +58,8 @@
 <g transform="translate(673.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><path d="M-8 0H8" stroke="#747798" stroke-width="4"/></g>
 <path d="M713 119v263" stroke="#404064" stroke-width="1.2"/>
 <text x="752.5" y="158" fill="#e6e3ff" font-size="23" font-weight="700" text-anchor="middle">1.20</text>
-<g transform="translate(752.5 214) scale(1)" stroke-linecap="round" stroke-linejoin="round"><rect x="-25" y="-18" width="50" height="36" rx="10" fill="#483720"/><text x="0" y="7" fill="#ffcf79" font-size="21" font-weight="700" text-anchor="middle">3/4</text></g>
-<g transform="translate(752.5 281) scale(1)" stroke-linecap="round" stroke-linejoin="round"><rect x="-25" y="-18" width="50" height="36" rx="10" fill="#483720"/><text x="0" y="7" fill="#ffcf79" font-size="21" font-weight="700" text-anchor="middle">3/4</text></g>
+<g transform="translate(752.5 214) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
+<g transform="translate(752.5 281) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <g transform="translate(752.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><path d="M-8 0H8" stroke="#747798" stroke-width="4"/></g>
 <path d="M792 119v263" stroke="#404064" stroke-width="1.2"/>
 <text x="831.5" y="158" fill="#e6e3ff" font-size="23" font-weight="700" text-anchor="middle">1.19</text>
@@ -83,13 +83,13 @@
 <g transform="translate(1068.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><path d="M-8 0H8" stroke="#747798" stroke-width="4"/></g>
 <path d="M1108 119v263" stroke="#404064" stroke-width="1.2"/>
 <text x="1147.5" y="158" fill="#e6e3ff" font-size="23" font-weight="700" text-anchor="middle">1.15</text>
-<g transform="translate(1147.5 214) scale(1)" stroke-linecap="round" stroke-linejoin="round"><rect x="-25" y="-18" width="50" height="36" rx="10" fill="#483720"/><text x="0" y="7" fill="#ffcf79" font-size="21" font-weight="700" text-anchor="middle">2/3</text></g>
-<g transform="translate(1147.5 281) scale(1)" stroke-linecap="round" stroke-linejoin="round"><rect x="-25" y="-18" width="50" height="36" rx="10" fill="#483720"/><text x="0" y="7" fill="#ffcf79" font-size="21" font-weight="700" text-anchor="middle">2/3</text></g>
+<g transform="translate(1147.5 214) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
+<g transform="translate(1147.5 281) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <g transform="translate(1147.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><path d="M-8 0H8" stroke="#747798" stroke-width="4"/></g>
 <path d="M1187 119v263" stroke="#404064" stroke-width="1.2"/>
 <text x="1226.5" y="158" fill="#e6e3ff" font-size="23" font-weight="700" text-anchor="middle">1.14</text>
-<g transform="translate(1226.5 214) scale(1)" stroke-linecap="round" stroke-linejoin="round"><rect x="-25" y="-18" width="50" height="36" rx="10" fill="#483720"/><text x="0" y="7" fill="#ffcf79" font-size="21" font-weight="700" text-anchor="middle">3/5</text></g>
-<g transform="translate(1226.5 281) scale(1)" stroke-linecap="round" stroke-linejoin="round"><rect x="-25" y="-18" width="50" height="36" rx="10" fill="#483720"/><text x="0" y="7" fill="#ffcf79" font-size="21" font-weight="700" text-anchor="middle">3/5</text></g>
+<g transform="translate(1226.5 214) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
+<g transform="translate(1226.5 281) scale(1)" stroke-linecap="round" stroke-linejoin="round"><circle r="19" fill="#4fe6a7"/><path d="m-8 0 5.5 5.5L9-6" stroke="#0d3830" fill="none" stroke-width="4.5"/></g>
 <g transform="translate(1226.5 348) scale(1)" stroke-linecap="round" stroke-linejoin="round"><path d="M-8 0H8" stroke="#747798" stroke-width="4"/></g>
 <path d="M1266 119v263" stroke="#404064" stroke-width="1.2"/>
 <text x="1305.5" y="158" fill="#e6e3ff" font-size="23" font-weight="700" text-anchor="middle">1.13</text>

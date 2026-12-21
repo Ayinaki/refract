@@ -27,6 +27,11 @@ export function consoleLiftFor (backendKind, clientProtocol) {
   return backendKind === 'calcite' && clientProtocol <= 754 ? 64 : 0
 }
 
+// A later clean disconnect cannot erase an earlier translator fault.
+export function translationFaults (logText) {
+  return logText.split(/\r?\n/).filter(line => /\[refract\] Translation error|Plugin refract ran (?:out of|over)/.test(line))
+}
+
 export async function runE2E (opts) {
   const log = opts.log || (() => {})
   const port = portsFor(opts.task).backend
@@ -67,7 +72,7 @@ export async function runE2E (opts) {
     if (announced !== protocol) report.error = `Expected handshake protocol ${protocol}, saw ${announced ?? 'none'}`
     const messages = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : ''
     report.backend.leftCleanly = leftCleanly(messages, report.bot.username)
-    const problem = messages.split(/\r?\n/).find(l => /\[refract\] Translation error|Plugin refract ran (?:out of|over)/.test(l))
+    const [problem] = translationFaults(messages)
     if (problem) report.error ??= problem
     if (report.bot.ok && !report.backend.leftCleanly) report.error ??= 'Calcite did not record a clean leave'
   }

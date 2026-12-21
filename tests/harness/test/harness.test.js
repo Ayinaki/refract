@@ -15,7 +15,7 @@ import { parseSessionRecord, convertRecord } from '../lib/capture.js'
 import { buildFixture } from '../lib/fixtures.js'
 import { fixturesRoot } from '../lib/paths.js'
 import { startTap } from '../lib/tap.js'
-import { leftCleanly, consoleLiftFor } from '../lib/e2e.js'
+import { leftCleanly, consoleLiftFor, translationFaults } from '../lib/e2e.js'
 import { startSessionServer, profileFor } from '../lib/session-server.js'
 
 test('VarInt round trip and limits', () => {
@@ -194,6 +194,16 @@ test('the tap follows a 26.4.1 login into compressed configuration and names pac
   assert.equal(r.clientbound.byName['configuration/keep_alive'], 1)
   assert.equal(r.ok, false)
   assert.deepEqual(r.failures.map(f => [f.bound, f.state, f.name]), [['serverbound', 'configuration', 'keep_alive']])
+})
+
+test('direct and concurrent joins detect every translator fault before a clean leave', () => {
+  const failures = [
+    '[Plugin Host/WARN]: Plugin refract ran over its time budget in net: 10.280083 ms / 10 ms',
+    '[Plugin Host/WARN]: Plugin refract ran out of fuel',
+    '[Plugin Host/INFO]: [refract] Translation error'
+  ]
+  const log = [...failures, 'Plugin other ran over its time budget', 'Join477 lost connection: Disconnected'].join('\r\n')
+  assert.deepEqual(translationFaults(log), failures)
 })
 
 test('e2e recognizes only a clean leave from the backend log', () => {

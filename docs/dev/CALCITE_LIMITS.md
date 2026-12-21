@@ -31,9 +31,10 @@ used here. Until that change ships, use the exact build in the [install guide](.
 - [Calcite #1340](https://github.com/ellipog/calcite/pull/1340) adds an opt-in notification
   for translators that own login. Refract still uses host authentication. The callback
   alone cannot make a legacy client answer a modern challenge.
-- [Calcite #1341](https://github.com/ellipog/calcite/pull/1341) separates the optional
-  translator time limit from tick work. The default remains 10 ms. An overrun still
-  disconnects the client. The matrix uses the default, with no policy override.
+- [Calcite #1341](https://github.com/ellipog/calcite/pull/1341) proposes 20 ms per
+  translator frame on a fresh install. Ordinary tick work keeps its 10 ms limit.
+  An explicit per-plugin limit still applies. An overrun disconnects the client.
+  The chart records runs with no operator override.
 - Direct connections are disabled below 1.14 or above 26.4.1. The manifest pins the server to
   779. Translating packets in both directions on one connection does not imply that swapping
   the client and server versions works.

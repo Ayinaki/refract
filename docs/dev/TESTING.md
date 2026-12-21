@@ -326,6 +326,21 @@ Each report includes the bot stages, a clean-leave check and the log directory. 
 translation error, a plugin time-budget fault, an incomplete bot session or a missing
 clean leave fails the run. Use the separate schema validator to check packet layouts.
 
+For the four clients that previously timed out, run the following from the repository
+root. The first command runs three complete sessions per protocol on separate servers.
+The second launches all four clients together on one fresh server per round, rotating
+their start order for three rounds.
+
+```sh
+node tests/harness/bin/refract-e2e.js --task repeated --clients 1.14,1.14.1,1.15.1,1.20.1,1.20.1,1.15.1,1.14.1,1.14,1.15.1,1.14,1.20.1,1.14.1 --out repeated.json
+node tests/harness/bin/join-burst.js --task concurrent
+```
+
+Each concurrent client must send its own protocol number, spawn, receive chunks,
+stay for 20 seconds with a keep-alive and leave cleanly. A translation or budget
+fault fails the round. The concurrent run saves logs, traces and reports for
+diagnosis. Only the full sessions qualify for gameplay checkmarks.
+
 The login probe tests pings and entry into configuration or play against the plugin.
 For a shorter join check on 26.2 and 26.3, run `node plugin/check.mjs` from the root. It reads the
 supplement packet IDs, completes a compressed login, answers configuration and teleport

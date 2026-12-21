@@ -9,8 +9,8 @@ The standalone proxy has been removed. Fix host API gaps upstream when possible.
 ## Remaining work
 
 1. Support authenticated legacy login with identity checks intact, then verify real accounts.
-2. Stabilize the four intermittent joins under the default budget. The remaining
-   steps down to 1.8 have landed. Exercise each route on Calcite before enabling it.
+2. Exercise the remaining routes down to 1.8 on Calcite before enabling each one.
+   Repeat the mixed-version join test as longer routes become available.
 3. Add newer-client routes as protocols appear beyond the server. The existing reverse
    steps alone do not constitute a general older-server implementation.
 4. Measure concurrent joins, per-player memory and frame timings. Cover gameplay outside
@@ -22,12 +22,21 @@ The standalone proxy has been removed. Fix host API gaps upstream when possible.
 The [compatibility matrix](../COMPATIBILITY.md) tracks the default-budget install on
 a host with #1329 and [Calcite #1333](https://github.com/ellipog/calcite/pull/1333).
 The initial Windows run passed 27 of 29 complete gameplay sessions. Clients 1.15.1
-and 1.20.1 timed out during configuration on some attempts. Keep both unconfirmed until
-they pass consistently. In the 1.14 family, configuration timeouts affected 1.14
-and 1.14.1. Earlier reports labeled 1.14.2 actually sent protocol 477 (1.14).
+and 1.20.1 timed out during configuration on some attempts. The same issue affected
+1.14 and 1.14.1. Earlier reports labeled 1.14.2 actually sent protocol 477 (1.14).
 After the handshake correction, three runs announced 485 and completed all 18
 stages with clean disconnects. The 1.14.3 and 1.14.4 runs also passed.
-The run in the next section used a separate 25 ms grant.
+
+After [#97](https://github.com/TrygveDev/refract/pull/97), the four affected clients
+each passed three complete sessions with the original 10 ms frame limit on Windows.
+All 216 stages passed, including a 20-second stay with a keep-alive and a clean leave
+on each attempt. These are the runs recorded in the chart.
+
+The same four clients also joined one server together in three rounds at 10 ms and
+three rounds on the proposed [20 ms host](https://github.com/ellipog/calcite/pull/1341).
+Each round used a fresh server. All clients received chunks and a keep-alive and left
+cleanly. These concurrent probes cover joining and idling, not full gameplay under load.
+See [how to repeat both checks](TESTING.md#direct-plugin-sessions).
 
 All four protocols from 26.2 to 26.4.1 completed all 18 stages in a direct run on
 Windows with the default limits and a 20-second idle. Two earlier runs on 26.3 and
@@ -45,7 +54,7 @@ Run `node tests/harness/bin/refract-e2e.js --task direct` after building the plu
 The 26.2 and 26.3 probes check initial play and chunks separately. The 26.4 bot also
 tests game rules. Online checks use a local session service for 26.4 and 26.4.1.
 
-The Windows x64 run on Calcite `e62cab00` passed all 18 stages and a clean leave
+An earlier Windows x64 run on Calcite `e62cab00` with a 25 ms grant passed all 18 stages and a clean leave
 for each release protocol below. The idle stage was shortened to 400 ms for this run.
 These bot sessions cover the listed actions. Vanilla rendering and real accounts remain untested.
 
