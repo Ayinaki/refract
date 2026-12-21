@@ -19,6 +19,9 @@ import sneak from './sneak.js'
 import effects from './effects.js'
 import vitals from './vitals.js'
 import worlds from './worlds.js'
+import modes from './modes.js'
+import elytra from './elytra.js'
+import bed from './bed.js'
 import guesses from './guesses.js'
 
-export const STAGES = [dig, refused, pickup, drop, names, place, fire, teleport, text, substitute, window, guesses, fastClicks, use, sneak, effects, vitals, worlds, fight, swing]
+export const STAGES = [dig, refused, pickup, drop, names, place, fire, teleport, text, substitute, window, guesses, fastClicks, use, sneak, effects, vitals, worlds, modes, elytra, bed, fight, swing]
