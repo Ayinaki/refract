@@ -1,19 +1,51 @@
-/// The step between protocol 315 (1.11) and protocol 316 (1.11.2).
-///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// 1.11.1 added iron nuggets, sweeping edge, firework boosting and pig
+/// boost duration without changing the surrounding packet definitions.
 module steps.s315_316.entry
 
-import step.{Step}
+import gen.packets.{packet_names}
+import state.{Bound, Dir, State}
+import step.{Ctx, Handler, Step, expect_complete}
+import steps.s316_335.entry.{common}
+import steps.s316_335.store.{Store, make}
 
+fn fresh() -> Store { return make(316, 315) }
+
+/// Remember the active window type before interpreting enchantment properties.
+pub struct Open {}
+impl Handler<Store> for Open {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = i32(try ctx.r.u8())
+        let kind = try ctx.r.string(32)
+        ctx.store.enchanting = if kind == "minecraft:enchanting_table" { window } else { -1 }
+        ctx.pass()
+    }
+}
+
+/// Omit enchantment hints the previous release does not understand.
+pub struct Property {}
+impl Handler<Store> for Property {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = try ctx.r.u8()
+        let property = try ctx.r.i16()
+        let value = try ctx.r.i16()
+        ctx.w.u8(window)
+        ctx.w.i16(property)
+        let missing = if ctx.from == 316 { value == 22 } else { value == 10 or value == 71 }
+        if i32(window) == ctx.store.enchanting and property >= 4 and property <= 6 and missing {
+            ctx.w.i16(-1)
+        } else { ctx.w.i16(value) }
+    }
+}
+
+/// Translate both packet bounds for a 1.11 client on 1.11.1 or 1.11.2.
 pub fn step() -> Step {
-    return Step.stub(315, 316)
+    var t = common(315, 316)
+    t.custom<Open>(Dir.Down, State.Play, Bound.Clientbound, "open_window")
+    t.rewrite<Property>(Dir.Down, State.Play, Bound.Clientbound, "craft_progress_bar")
+    return t.build(fresh)
 }
 
 @test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 315 and made.hi == 316)
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
 }

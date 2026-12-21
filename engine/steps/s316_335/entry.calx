@@ -1,19 +1,70 @@
-/// The step between protocol 316 (1.11.2) and protocol 335 (1.12).
-///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// The 1.12-to-1.11.2 boundary and common handlers for numeric releases.
 module steps.s316_335.entry
 
-import step.{Step}
+import gen.packets.{packet_names}
+import state.{Bound, Dir, State}
+import step.{Ctx, Handler, Step, Table, expect_complete}
+import steps.s316_335.entities.{Destroy, Metadata, Mob, ObjectSpawn, Player}
+import steps.s316_335.items.{Cooldown, Equipment, SetSlot, Trades, Window}
+import steps.s316_335.store.{Store, make}
+import steps.s316_335.world.{Action, Change, Chunk, Event, Join, Multi, Particles, Respawn, Sound, Tile}
 
+/// Register the shared clientbound numeric handlers. 316 changes two
+/// metadata fields and an item, but no block states, particles or sounds.
+pub fn common(lo: i32, hi: i32) -> Table<Store> {
+    var t = Table<Store>.new(lo, hi)
+    let cb = Bound.Clientbound
+    let play = State.Play
+    let down = Dir.Down
+    t.custom<Join>(down, play, cb, "login")
+    t.custom<Respawn>(down, play, cb, "respawn")
+    t.rewrite<ObjectSpawn>(down, play, cb, "spawn_entity")
+    t.rewrite<Mob>(down, play, cb, "spawn_entity_living")
+    t.rewrite<Player>(down, play, cb, "named_entity_spawn")
+    t.rewrite<Metadata>(down, play, cb, "entity_metadata")
+    t.custom<Destroy>(down, play, cb, "entity_destroy")
+    t.rewrite<Equipment>(down, play, cb, "entity_equipment")
+    t.rewrite<Window>(down, play, cb, "window_items")
+    t.rewrite<SetSlot>(down, play, cb, "set_slot")
+    t.rewrite<Cooldown>(down, play, cb, "set_cooldown")
+    t.custom<Trades>(down, play, cb, "custom_payload")
+    t.rewrite<Particles>(down, play, cb, "world_particles")
+    if hi != 316 {
+        t.rewrite<Chunk>(down, play, cb, "map_chunk")
+        t.rewrite<Change>(down, play, cb, "block_change")
+        t.rewrite<Multi>(down, play, cb, "multi_block_change")
+        t.rewrite<Action>(down, play, cb, "block_action")
+        t.rewrite<Event>(down, play, cb, "world_event")
+        t.custom<Tile>(down, play, cb, "tile_entity_data")
+        t.custom<Sound>(down, play, cb, "sound_effect")
+    }
+    return t
+}
+
+struct ClientCommand {}
+impl Handler<Store> for ClientCommand {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let action = try ctx.r.varint()
+        if action == 2 { return }
+        if action != 0 and action != 1 { fail "unknown client command {action}" }
+        ctx.pass()
+    }
+}
+
+fn fresh() -> Store { return make(335, 316) }
+
+/// A client without the recipe book or advancements. Opening its inventory
+/// no longer awards an achievement on the newer server.
 pub fn step() -> Step {
-    return Step.stub(316, 335)
+    var t = common(316, 335)
+    t.custom<ClientCommand>(Dir.Down, State.Play, Bound.Serverbound, "client_command")
+    for name in ["unlock_recipes", "advancements", "select_advancement_tab"] {
+        t.discard(Dir.Down, State.Play, Bound.Clientbound, name)
+    }
+    return t.build(fresh)
 }
 
 @test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 316 and made.hi == 335)
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
 }

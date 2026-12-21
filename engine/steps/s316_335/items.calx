@@ -1,0 +1,364 @@
+/// Legacy slots, item and tile NBT. Numeric IDs and damage survive the
+/// earlier hops unless this step substitutes an item or merges its variants.
+module steps.s316_335.items
+
+import nbt.tag.{Form, copy, read, write}
+import std.nbt.{Tag}
+import step.{Ctx, Handler}
+import steps.s316_335.store.{Store, make}
+import steps.s340_393.items.{durable}
+import wire.{Reader, Writer, from_hex, to_hex}
+
+// The 1.11 name changes (pk and pu) matched to the IDs 1.10 registers.
+// Some mobs split out of a single 1.10 type and are handled below.
+const TILES: [(str, str); 23] = [
+    ("end_portal", "Airportal"), ("banner", "Banner"), ("beacon", "Beacon"), ("brewing_stand", "Cauldron"),
+    ("chest", "Chest"), ("comparator", "Comparator"), ("command_block", "Control"), ("daylight_detector", "DLDetector"),
+    ("dropper", "Dropper"), ("enchanting_table", "EnchantTable"), ("end_gateway", "EndGateway"), ("ender_chest", "EnderChest"),
+    ("flower_pot", "FlowerPot"), ("furnace", "Furnace"), ("hopper", "Hopper"), ("mob_spawner", "MobSpawner"),
+    ("noteblock", "Music"), ("piston", "Piston"), ("jukebox", "RecordPlayer"), ("sign", "Sign"),
+    ("skull", "Skull"), ("structure_block", "Structure"), ("dispenser", "Trap"),
+]
+
+const MOBS: [(str, str); 36] = [
+    ("bat", "Bat"), ("blaze", "Blaze"), ("cave_spider", "CaveSpider"), ("chicken", "Chicken"), ("cow", "Cow"),
+    ("creeper", "Creeper"), ("enderman", "Enderman"), ("endermite", "Endermite"), ("ghast", "Ghast"), ("guardian", "Guardian"),
+    ("horse", "EntityHorse"), ("magma_cube", "LavaSlime"), ("mooshroom", "MushroomCow"), ("ocelot", "Ozelot"),
+    ("pig", "Pig"), ("zombie_pigman", "PigZombie"), ("polar_bear", "PolarBear"), ("rabbit", "Rabbit"), ("sheep", "Sheep"),
+    ("shulker", "Shulker"), ("silverfish", "Silverfish"), ("skeleton", "Skeleton"), ("slime", "Slime"), ("snowman", "SnowMan"),
+    ("spider", "Spider"), ("squid", "Squid"), ("villager", "Villager"), ("villager_golem", "VillagerGolem"), ("witch", "Witch"),
+    ("wither", "WitherBoss"), ("wolf", "Wolf"), ("zombie", "Zombie"), ("armor_stand", "ArmorStand"), ("giant", "Giant"),
+    ("ender_dragon", "EnderDragon"), ("ender_crystal", "EnderCrystal"),
+]
+
+fn tag_key(tag: Tag) -> String {
+    let name = (tag.get(String("id")) ?? Tag.End).as_str() ?? String("")
+    if name.starts_with("minecraft:") { return name[10usize..name.len()].copy() }
+    return name
+}
+
+fn rename(tag: mut Tag, name: str) {
+    _ = tag.insert(String("id"), Tag.String(String(name)))
+}
+
+fn mob(tag: mut Tag, hi: i32, up: bool) {
+    let name = tag_key(tag)
+    if hi == 335 {
+        if name == "parrot" { rename(mut tag, "minecraft:bat") }
+        if name == "illusion_illager" { rename(mut tag, "minecraft:evocation_illager") }
+        return
+    }
+    if hi == 210 {
+        if name == "PolarBear" { rename(mut tag, "Cow") }
+        if name == "Zombie" and (tag.get(String("ZombieType")) ?? Tag.End).as_int() == some(6i64) {
+            _ = tag.remove(String("ZombieType"))
+        }
+        if name == "Skeleton" and (tag.get(String("SkeletonType")) ?? Tag.End).as_int() == some(2i64) {
+            _ = tag.remove(String("SkeletonType"))
+        }
+        return
+    }
+    if hi != 315 { return }
+    // 1.10 stores the subtype in a second NBT field. Consume it only
+    // when it names a variant that became its own entity in 1.11.
+    if up {
+        if name == "EntityHorse" {
+            let variant = (tag.get(String("Type")) ?? Tag.End).as_int() ?? 0i64
+            if variant >= 0i64 and variant <= 4i64 {
+                let kinds = ["horse", "donkey", "mule", "zombie_horse", "skeleton_horse"]
+                _ = tag.remove(String("Type"))
+                _ = tag.insert(String("id"), Tag.String("minecraft:{kinds[usize.wrap(variant)]}"))
+                return
+            }
+        }
+        if name == "Guardian" and ((tag.get(String("Elder")) ?? Tag.End).as_bool() ?? false) {
+            _ = tag.remove(String("Elder"))
+            rename(mut tag, "minecraft:elder_guardian")
+            return
+        }
+        if name == "Skeleton" {
+            let variant = (tag.get(String("SkeletonType")) ?? Tag.End).as_int() ?? 0i64
+            if variant == 1i64 or variant == 2i64 {
+                _ = tag.remove(String("SkeletonType"))
+                rename(mut tag, if variant == 1i64 { "minecraft:wither_skeleton" } else { "minecraft:stray" })
+                return
+            }
+        }
+        if name == "Zombie" {
+            let variant = (tag.get(String("ZombieType")) ?? Tag.End).as_int() ?? 0i64
+            if variant >= 1i64 and variant <= 6i64 {
+                _ = tag.remove(String("ZombieType"))
+                if variant == 6i64 { rename(mut tag, "minecraft:husk") }
+                else {
+                    rename(mut tag, "minecraft:zombie_villager")
+                    _ = tag.insert(String("Profession"), Tag.Int(i32.wrap(variant - 1i64)))
+                }
+                return
+            }
+        }
+    }
+    for (modern, old) in MOBS {
+        if up and name == old {
+            _ = tag.insert(String("id"), Tag.String("minecraft:{modern}"))
+            return
+        }
+        if not up and name == modern {
+            rename(mut tag, old)
+            return
+        }
+    }
+    if up { return }
+    if name == "elder_guardian" {
+        rename(mut tag, "Guardian")
+        _ = tag.insert(String("Elder"), Tag.Byte(1))
+    } else if name == "stray" or name == "wither_skeleton" {
+        rename(mut tag, "Skeleton")
+        _ = tag.insert(String("SkeletonType"), Tag.Byte(if name == "stray" { 2 } else { 1 }))
+    } else if name == "husk" or name == "zombie_villager" {
+        rename(mut tag, "Zombie")
+        let profession = (tag.remove(String("Profession")) ?? Tag.End).as_int() ?? 0i64
+        let variant = if profession >= 0i64 and profession <= 4i64 { i32.wrap(profession) + 1 } else { 1 }
+        _ = tag.insert(String("ZombieType"), Tag.Int(if name == "husk" { 6 } else { variant }))
+    } else if name == "evocation_illager" or name == "vindication_illager" {
+        rename(mut tag, "Witch")
+    } else if name == "vex" { rename(mut tag, "Bat") }
+    else {
+        for (i, horse) in ["donkey", "mule", "zombie_horse", "skeleton_horse", "llama"].enumerate() {
+            if name == horse {
+                rename(mut tag, "EntityHorse")
+                _ = tag.insert(String("Type"), Tag.Int(if i == 4usize { 1 } else { i32.wrap(i) + 1 }))
+            }
+        }
+    }
+}
+
+fn child(parent: mut Tag, field: str, hi: i32, up: bool) {
+    if let value = parent.remove(String(field)) {
+        var tag = value
+        mob(mut tag, hi, up)
+        _ = parent.insert(String(field), tag)
+    }
+}
+
+/// Rename a tile's ID and the spawn data held by a mob spawner. A bed's
+/// tile did not exist before 1.12. The caller must also omit it from the count.
+pub fn tile(data: mut Tag, hi: i32, up: bool) -> bool {
+    let id = tag_key(data)
+    if hi == 335 and id == "bed" { return false }
+    if hi == 315 {
+        if id == "shulker_box" { rename(mut data, "Chest") }
+        for (modern, old) in TILES {
+            if up and id == old { _ = data.insert(String("id"), Tag.String("minecraft:{modern}")) }
+            if not up and id == modern { rename(mut data, old) }
+        }
+    }
+    child(mut data, "SpawnData", hi, up)
+    if let Tag.List(potentials) = data.remove(String("SpawnPotentials")) ?? Tag.End {
+        var list = List<Tag>()
+        for entry in potentials {
+            var item = entry.copy()
+            child(mut item, "Entity", hi, up)
+            list.push(item)
+        }
+        _ = data.insert(String("SpawnPotentials"), Tag.List(list))
+    }
+    return true
+}
+
+fn filter(tag: mut Tag, field: str, hi: i32) {
+    let Tag.List(entries) = tag.remove(String(field)) ?? Tag.End else return
+    var out = List<Tag>()
+    for entry in entries {
+        let id = (entry.get(String("id")) ?? Tag.End).as_int() ?? -1i64
+        if hi == 316 and id == 22i64 { continue }
+        if hi == 315 and (id == 10i64 or id == 71i64) { continue }
+        out.push(entry.copy())
+    }
+    _ = tag.insert(String(field), Tag.List(out))
+}
+
+/// Item ID and damage in a legacy stack or an item particle.
+pub fn legacy(s: Store, id: i32, damage: i32) -> (i32, i32) ! Error {
+    if id < 0 or id > 2267 { fail "invalid numeric item {id}" }
+    if s.ids.from == 335 and id == 355 { return (id, 0) }
+    if durable(id) or id == 358 { return (id, damage) }
+    let key = try s.ids.item(id * 16 + (damage & 15))
+    if key == 0 { return (0, 0) }
+    if (key >> 4) == id { return (id, damage) }
+    return (key >> 4, key & 15)
+}
+
+/// Both network forms use named NBT and a signed short item ID. Only 1.11
+/// changed identifiers inside stacks sent by the client.
+pub fn slot(s: Store, r: mut Reader, w: mut Writer, up: bool) ! Error {
+    let id = i32(try r.i16())
+    if id == -1 {
+        w.i16(-1)
+        return
+    }
+    let count = try r.i8()
+    let damage = i32(try r.i16())
+    let (dst, variant) = if up { (id, damage) } else { try legacy(s, id, damage) }
+    if dst == 0 {
+        w.i16(-1)
+        var discard = Writer.new()
+        try copy(mut r, mut discard, Form.Named, Form.Named)
+        return
+    }
+    w.i16(i16.wrap(dst))
+    w.i8(count)
+    w.i16(i16.wrap(variant))
+    let hi = s.ids.from
+    if (hi == 335 or hi == 210) and id != 383 and id != 52 {
+        try copy(mut r, mut w, Form.Named, Form.Named)
+        return
+    }
+    let raw = try read(mut r, Form.Named) else {
+        w.u8(0)
+        return
+    }
+    var data = raw
+    if not up and (hi == 316 or hi == 315) {
+        filter(mut data, "ench", hi)
+        filter(mut data, "StoredEnchantments", hi)
+    }
+    child(mut data, "EntityTag", hi, up)
+    if let value = data.remove(String("BlockEntityTag")) {
+        var block = value
+        if tile(mut block, hi, up) { _ = data.insert(String("BlockEntityTag"), block) }
+    }
+    write(mut w, Form.Named, some(data))
+}
+
+/// Window content and individual slot changes use the same stack codec.
+pub struct Window {}
+impl Handler<Store> for Window {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.u8(try ctx.r.u8())
+        let n = try ctx.r.i16()
+        if n < 0 or usize.wrap(n) > ctx.r.left() / 2usize { fail "bad slot count {n}" }
+        ctx.w.i16(n)
+        for _ in 0..i32(n) { try slot(ctx.store, mut ctx.r, mut ctx.w, false) }
+    }
+}
+
+/// Rewrite a window and slot prefixed stack.
+pub struct SetSlot {}
+impl Handler<Store> for SetSlot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 3usize)
+        try slot(ctx.store, mut ctx.r, mut ctx.w, false)
+    }
+}
+
+/// Entity equipment uses one stack with a VarInt slot index.
+pub struct Equipment {}
+impl Handler<Store> for Equipment {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.varint(try ctx.r.varint())
+        try slot(ctx.store, mut ctx.r, mut ctx.w, false)
+    }
+}
+
+/// Convert the client-predicted stack in a click.
+pub struct Click {}
+impl Handler<Store> for Click {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 7usize)
+        try slot(ctx.store, mut ctx.r, mut ctx.w, true)
+    }
+}
+
+/// Convert the client-authored stack in a creative write.
+pub struct Creative {}
+impl Handler<Store> for Creative {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        try slot(ctx.store, mut ctx.r, mut ctx.w, true)
+    }
+}
+
+/// A cooldown carries just the item ID.
+pub struct Cooldown {}
+impl Handler<Store> for Cooldown {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let (id, _) = try legacy(ctx.store, try ctx.r.varint(), 0)
+        ctx.w.varint(id)
+        ctx.w.varint(try ctx.r.varint())
+    }
+}
+
+/// The custom trader channel carries two or three full stacks per offer.
+pub struct Trades {}
+impl Handler<Store> for Trades {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let channel = try ctx.r.string(20)
+        if channel != "MC|TrList" {
+            ctx.pass()
+            return
+        }
+        var out = Writer.new()
+        out.string(channel, 20)
+        out.i32(try ctx.r.i32())
+        let n = try ctx.r.u8()
+        out.u8(n)
+        for _ in 0..i32(n) {
+            try slot(ctx.store, mut ctx.r, mut out, false)
+            try slot(ctx.store, mut ctx.r, mut out, false)
+            let extra = try ctx.r.bool()
+            out.bool(extra)
+            if extra { try slot(ctx.store, mut ctx.r, mut out, false) }
+            try ctx.r.copy_to(mut out, 9usize)
+        }
+        ctx.to_client("custom_payload", out)
+    }
+}
+
+@test
+fn older_slots_keep_damage_and_replace_new_content_only_at_its_boundary() ! Error {
+    for (hi, lo, src, dst) in [(335, 316, "00fb01000e00", "002301000e00"), (335, 316, "016301000b00", "016301000000"), (316, 315, "01c401000000", "017301000000"), (315, 210, "011601012c00", "011601012c00"), (210, 110, "00d601000000", "002301000e00")] {
+        var r = Reader.new(from_hex(String(src)))
+        var w = Writer.new()
+        try slot(make(hi, lo), mut r, mut w, false)
+        let result = to_hex(w.into_bytes())
+        assert(result == dst, "{src} became {result}")
+    }
+}
+
+@test
+fn block_and_mob_ids_inside_a_spawner_change_together() {
+    var data = Tag.Compound(LinkedMap<String, Tag>())
+    rename(mut data, "minecraft:mob_spawner")
+    var child_tag = Tag.Compound(LinkedMap<String, Tag>())
+    rename(mut child_tag, "minecraft:creeper")
+    _ = data.insert(String("SpawnData"), child_tag)
+    assert(tile(mut data, 315, false))
+    assert(tag_key(data) == "MobSpawner" and tag_key(data.get(String("SpawnData"))!) == "Creeper")
+    assert(tile(mut data, 315, true))
+    assert(tag_key(data) == "mob_spawner" and tag_key(data.get(String("SpawnData"))!) == "creeper")
+}
+
+@test
+fn old_egg_subtypes_recover_their_names_and_enchantments_filter_by_release() {
+    for kind in ["stray", "elder_guardian", "skeleton_horse", "husk", "zombie_villager"] {
+        var t = Tag.Compound(LinkedMap<String, Tag>())
+        _ = t.insert(String("id"), Tag.String("minecraft:{kind}"))
+        mob(mut t, 315, false)
+        mob(mut t, 315, true)
+        assert(tag_key(t) == kind)
+    }
+    var list = List<Tag>()
+    for id in [10, 16, 22, 71] {
+        var ench = Tag.Compound(LinkedMap<String, Tag>())
+        _ = ench.insert(String("id"), Tag.Short(i16.wrap(id)))
+        list.push(ench)
+    }
+    var book = Tag.Compound(LinkedMap<String, Tag>())
+    _ = book.insert(String("StoredEnchantments"), Tag.List(list))
+    filter(mut book, "StoredEnchantments", 316)
+    assert(book.get(String("StoredEnchantments"))!.len() == 3usize)
+    filter(mut book, "StoredEnchantments", 315)
+    let Tag.List(kept) = book.get(String("StoredEnchantments"))! else panic("missing stored enchantment")
+    assert(kept.len() == 1usize and kept[0].get(String("id")) == some(Tag.Short(16)))
+}

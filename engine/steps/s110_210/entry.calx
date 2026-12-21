@@ -1,19 +1,36 @@
-/// The step between protocol 110 (1.9.4) and protocol 210 (1.10.2).
-///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// A 1.9.4 client on a 1.10 server. The common numeric handlers remove
+/// no-gravity and shift derived entity fields, substitute new content and
+/// write the pre-1.10 sound pitch.
 module steps.s110_210.entry
 
-import step.{Step}
+import gen.packets.{packet_names}
+import state.{Bound, Dir, State}
+import step.{Ctx, Handler, Step, expect_complete}
+import steps.s316_335.entry.{common}
+import steps.s316_335.store.{Store, make}
+import steps.s316_335.world.{NamedSound}
 
+fn fresh() -> Store { return make(210, 110) }
+
+struct PackResult {}
+impl Handler<Store> for PackResult {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        // The newer server identifies its pending pack without a hash.
+        _ = try ctx.r.string(40)
+        ctx.w.varint(try ctx.r.varint())
+    }
+}
+
+/// Translate numeric content and both changed sound formats toward 110,
+/// and the hash-prefixed resource pack acknowledgement toward 210.
 pub fn step() -> Step {
-    return Step.stub(110, 210)
+    var t = common(110, 210)
+    t.rewrite<NamedSound>(Dir.Down, State.Play, Bound.Clientbound, "named_sound_effect")
+    t.rewrite<PackResult>(Dir.Down, State.Play, Bound.Serverbound, "resource_pack_receive")
+    return t.build(fresh)
 }
 
 @test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 110 and made.hi == 210)
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
 }

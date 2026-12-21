@@ -1,19 +1,102 @@
-/// The step between protocol 210 (1.10.2) and protocol 315 (1.11).
-///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// A 1.10 client on a 1.11 server. The common codecs handle the split
+/// entity types and metadata, NBT names, sounds and new numeric content.
 module steps.s210_315.entry
 
-import step.{Step}
+import gen.packets.{packet_names}
+import state.{Bound, Dir, State}
+import step.{Ctx, Handler, Step, expect_complete}
+import steps.s315_316.entry.{Property}
+import steps.s316_335.entry.{common}
+import steps.s316_335.items.{Click, Creative}
+import steps.s316_335.store.{Store, make}
+import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
 
+fn fresh() -> Store { return make(315, 210) }
+
+struct Title {}
+impl Handler<Store> for Title {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let action = try ctx.r.varint()
+        var out = Writer.new()
+        if action == 2 {
+            // 1.10 displays action bar text in chat position 2.
+            out.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            out.u8(2)
+            ctx.to_client("chat", out)
+            return
+        }
+        if action < 0 or action > 5 { fail "unknown title action {action}" }
+        out.varint(if action > 2 { action - 1 } else { action })
+        ctx.r.copy_rest_to(mut out)
+        ctx.to_client("title", out)
+    }
+}
+
+struct Collect {}
+impl Handler<Store> for Collect {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.varint(try ctx.r.varint())
+        _ = try ctx.r.varint()
+    }
+}
+
+struct Window {}
+impl Handler<Store> for Window {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = try ctx.r.u8()
+        let kind = try ctx.r.string(32)
+        ctx.store.enchanting = if kind == "minecraft:enchanting_table" { i32(window) } else { -1 }
+        ctx.w.u8(window)
+        // The three rows and the following player inventory line up.
+        ctx.w.string(if kind == "minecraft:shulker_box" { String("minecraft:chest") } else { kind }, 32)
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+fn place(r: mut Reader, w: mut Writer) ! Error {
+    try r.copy_to(mut w, 8usize)
+    w.varint(try r.varint())
+    w.varint(try r.varint())
+    for _ in 0..3 {
+        let unit = try r.u8()
+        w.f32(f32(unit) / 16.0)
+    }
+}
+
+struct Place {}
+impl Handler<Store> for Place {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try place(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// Translate old placement coordinates and namespaced entity tags in the
+/// client's stacks, as well as the server's changed Play packets.
 pub fn step() -> Step {
-    return Step.stub(210, 315)
+    var t = common(210, 315)
+    let cb = Bound.Clientbound
+    let sb = Bound.Serverbound
+    let play = State.Play
+    t.custom<Title>(Dir.Down, play, cb, "title")
+    t.rewrite<Collect>(Dir.Down, play, cb, "collect")
+    t.rewrite<Window>(Dir.Down, play, cb, "open_window")
+    t.rewrite<Property>(Dir.Down, play, cb, "craft_progress_bar")
+    t.rewrite<Place>(Dir.Down, play, sb, "block_place")
+    t.rewrite<Click>(Dir.Down, play, sb, "window_click")
+    t.rewrite<Creative>(Dir.Down, play, sb, "set_creative_slot")
+    return t.build(fresh)
 }
 
 @test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 210 and made.hi == 315)
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
+}
+
+@test
+fn cursor_units_are_sixteenths_and_include_the_far_face() ! Error {
+    var r = Reader.new(from_hex(String("00000000000000000501000810")))
+    var w = Writer.new()
+    try place(mut r, mut w)
+    assert(to_hex(w.into_bytes()) == "00000000000000000501000000003f0000003f800000")
 }

@@ -1,0 +1,215 @@
+/// Numeric chunk palettes, block changes, particles and sound events.
+module steps.s316_335.world
+
+import nbt.tag.{Form, read, write}
+import std.nbt.{Tag}
+import step.{Ctx, Handler}
+import steps.s316_335.entities.{combined}
+import steps.s316_335.items.{legacy, tile}
+import steps.s316_335.store.{Store, make}
+import steps.s340_393.chunk.{section}
+import wire.{Reader, Writer, from_hex, to_hex}
+
+/// The dimension is the source of the sky light flag, even for partial chunks.
+pub struct Join {}
+impl Handler<Store> for Join {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.skip(5usize)
+        ctx.store.sky = (try ctx.r.i32()) == 0
+        ctx.store.tracked.clear()
+        ctx.pass()
+    }
+}
+
+/// The respawn dimension precedes all other fields.
+pub struct Respawn {}
+impl Handler<Store> for Respawn {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.store.sky = (try ctx.r.i32()) == 0
+        ctx.store.tracked.clear()
+        ctx.pass()
+    }
+}
+
+fn chunk(s: Store, r: mut Reader, w: mut Writer) ! Error {
+    try r.copy_to(mut w, 8usize)
+    let full = try r.bool()
+    let mask = try r.varint()
+    if mask < 0 or mask > 65535 { fail "invalid section mask {mask}" }
+    w.bool(full)
+    w.varint(mask)
+    var data = Reader.new(try r.byte_array(2097152usize))
+    var result = Writer.new()
+    var tiles = Map<i32, i32>()
+    for y in 0..16 {
+        if mask & (1 << y) == 0 { continue }
+        try section(s.ids, mut data, mut result, y * 4096, mut tiles)
+        try data.copy_to(mut result, if s.sky { 4096usize } else { 2048usize })
+    }
+    // The 256 byte biome IDs do not change across these four boundaries.
+    if full { try data.copy_to(mut result, 256usize) }
+    if data.left() != 0usize { fail "unexpected trailing chunk data" }
+    w.byte_array(result.into_bytes())
+    let n = try r.count(65536usize)
+    var count = 0usize
+    var entities = Writer.new()
+    for _ in 0usize..n {
+        var tag = (try read(mut r, Form.Named)) ?? Tag.End
+        let Tag.Compound(_) = tag else { fail "missing block entity compound" }
+        if tile(mut tag, s.ids.from, false) {
+            write(mut entities, Form.Named, some(tag))
+            count += 1usize
+        }
+    }
+    if let problem = entities.problem() { fail problem }
+    w.count(count)
+    w.raw(entities.into_bytes())
+}
+
+/// Reuse the spanning palette codec but rewrite each tile for this hop.
+pub struct Chunk {}
+impl Handler<Store> for Chunk {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try chunk(ctx.store, mut ctx.r, mut ctx.w)
+    }
+}
+
+/// Standalone bed updates, like their chunk counterparts, end at 1.11.2.
+pub struct Tile {}
+impl Handler<Store> for Tile {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        var out = Writer.new()
+        try ctx.r.copy_to(mut out, 8usize)
+        let action = try ctx.r.u8()
+        if ctx.from == 335 and action == 11 { return }
+        out.u8(action)
+        if let t = try read(mut ctx.r, Form.Named) {
+            var data = t
+            if not tile(mut data, ctx.from, false) { return }
+            write(mut out, Form.Named, some(data))
+        } else { out.u8(0) }
+        ctx.to_client("tile_entity_data", out)
+    }
+}
+
+/// A block change carries a numeric state, including the metadata nibble.
+pub struct Change {}
+impl Handler<Store> for Change {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        ctx.w.varint(try ctx.store.ids.state(try ctx.r.varint()))
+    }
+}
+
+/// The high and low coordinate bytes precede each state.
+pub struct Multi {}
+impl Handler<Store> for Multi {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        let n = try ctx.r.count(65536usize)
+        ctx.w.count(n)
+        for _ in 0usize..n {
+            try ctx.r.copy_to(mut ctx.w, 2usize)
+            ctx.w.varint(try ctx.store.ids.state(try ctx.r.varint()))
+        }
+    }
+}
+
+/// 1.12 added five instruments. The older client can play the note on harp.
+pub struct Action {}
+impl Handler<Store> for Action {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        let a = try ctx.r.u8()
+        let b = try ctx.r.u8()
+        let block = try ctx.r.varint()
+        ctx.w.u8(if ctx.from == 335 and block == 25 and a >= 5 { 0u8 } else { a })
+        ctx.w.u8(b)
+        ctx.w.varint(try ctx.store.ids.block(block))
+    }
+}
+
+/// Block break events pack their material differently from chunk states.
+pub struct Event {}
+impl Handler<Store> for Event {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let event = try ctx.r.i32()
+        ctx.w.i32(event)
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        let data = try ctx.r.i32()
+        ctx.w.i32(if event == 2001 { try combined(ctx.store, data) } else { data })
+        ctx.w.bool(try ctx.r.bool())
+    }
+}
+
+/// The number of arguments is determined by the destination particle.
+/// In particular, falling dust has a block argument in 210, red dust in
+/// 110 has none. The old schema omits the argument for particle 46.
+pub struct Particles {}
+impl Handler<Store> for Particles {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.i32()
+        let dst = try ctx.store.ids.particle(id)
+        ctx.w.i32(dst)
+        try ctx.r.copy_to(mut ctx.w, 33usize)
+        if id == 36 {
+            let item = try ctx.r.varint()
+            let damage = try ctx.r.varint()
+            let (mapped, variant) = try legacy(ctx.store, item, damage)
+            ctx.w.varint(mapped)
+            ctx.w.varint(variant)
+        } else if id == 37 or id == 38 or id == 46 {
+            let state = try ctx.r.varint()
+            if dst == 37 or dst == 38 or dst == 46 {
+                ctx.w.varint(try combined(ctx.store, state))
+            }
+        }
+    }
+}
+
+fn pitch(r: mut Reader, w: mut Writer) ! Error {
+    w.varint(try r.varint())
+    try r.copy_to(mut w, 16usize)
+    let scaled = i32.saturate((try r.f32()) * 63.0)
+    w.u8(if scaled < 0 { 0u8 } else if scaled > 255 { 255u8 } else { u8.wrap(scaled) })
+}
+
+/// Numeric sounds change order at three boundaries.
+pub struct Sound {}
+impl Handler<Store> for Sound {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.store.ids.sound(try ctx.r.varint())
+        if id < 0 { return }
+        var out = Writer.new()
+        out.varint(id)
+        if ctx.to == 110 { try pitch(mut ctx.r, mut out) }
+        else { ctx.r.copy_rest_to(mut out) }
+        ctx.to_client("sound_effect", out)
+    }
+}
+
+/// Named sounds have the same tail as their numeric counterparts.
+pub struct NamedSound {}
+impl Handler<Store> for NamedSound {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.string(try ctx.r.string(256), 256)
+        try pitch(mut ctx.r, mut ctx.w)
+    }
+}
+
+@test
+fn omitted_beds_do_not_change_the_following_sign() ! Error {
+    let s = make(335, 316)
+    var r = Reader.new(from_hex(String("0000000000000000000000020a000008000269640003626564000a0000080002696400047369676e00")))
+    var w = Writer.new()
+    try chunk(s, mut r, mut w)
+    assert(to_hex(w.into_bytes()) == "0000000000000000000000010a0000080002696400047369676e00")
+}
+
+@test
+fn pitch_is_a_truncated_unsigned_byte_in_110() ! Error {
+    var r = Reader.new(from_hex(String("010000000000000000000000003f8000003fc00000")))
+    var w = Writer.new()
+    try pitch(mut r, mut w)
+    assert(to_hex(w.into_bytes()) == "010000000000000000000000003f8000005e")
+}

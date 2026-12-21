@@ -1,0 +1,318 @@
+/// Entity type splits in 1.11 and serializer/index changes at the adjacent
+/// numeric boundaries. Consume values even for fields the target cannot use.
+module steps.s316_335.entities
+
+import nbt.tag.{Form, skip}
+import step.{Ctx, Handler}
+import steps.s316_335.items.{legacy, slot}
+import steps.s316_335.store.{Entity, Store, entity, make}
+import steps.s340_393.chunk.{effect_state}
+import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
+
+/// Effects, object data and entity metadata pack the variant above bit 11.
+/// The block state table instead uses the bottom nibble.
+pub fn combined(s: Store, value: i32) -> i32 ! Error {
+    let key = ((value & 4095) << 4) | ((value >> 12) & 15)
+    return effect_state(try s.ids.state(key))
+}
+
+fn index(hi: i32, kind: i32, key: u8) -> u8? {
+    if hi == 335 {
+        if kind == 105 and key >= 12 { return none }
+        if kind == 34 or kind == 37 {
+            if key == 12 { return none }
+            if key == 13 { return some(12u8) }
+        }
+    } else if hi == 316 {
+        if (kind == 90 and key == 14) or (kind == -76 and key == 7) { return none }
+    } else if hi == 315 {
+        match kind {
+            5 | 6 | 51 => { if key == 12 { return some(13u8) } },
+            23 | 27 | 54 | 57 => {
+                if key == 13 and (kind == 23 or kind == 27) { return none }
+                if key == 14 { return some(15u8) }
+                if key == 15 { return some(14u8) }
+            },
+            28 | 29 | 31 | 32 | 100 | 103 => {
+                if key == 14 { return some(16u8) }
+                if key == 16 and kind == 100 { return some(17u8) }
+                if key >= 15 and kind != 100 { return none }
+            },
+            34 | 35 | 36 => { if key >= 12 { return none } },
+            69 => { if key == 15 { return none } },
+            _ => {},
+        }
+    } else if hi == 210 {
+        // 1.10 inserted no-gravity at 5 on the base entity and added the
+        // two arguments to area effect cloud particles.
+        if key == 5 or (kind == -3 and key >= 10) or (kind == 102 and key >= 13) { return none }
+        if key > 5 { return some(key - 1) }
+    }
+    return some(key)
+}
+
+fn integer(w: mut Writer, key: u8, value: i32) {
+    w.u8(key)
+    w.u8(1)
+    w.varint(value)
+}
+
+fn byte_field(w: mut Writer, key: u8, value: u8) {
+    w.u8(key)
+    w.u8(0)
+    w.u8(value)
+}
+
+fn horse(kind: i32) -> i32 {
+    return match kind {
+        31 | 103 => 1,
+        32 => 2,
+        29 => 3,
+        28 => 4,
+        _ => 0,
+    }
+}
+
+fn start(kind: i32, w: mut Writer) {
+    match kind {
+        5 | 6 => integer(mut w, 12, kind - 4),
+        23 => integer(mut w, 13, 6),
+        28 | 29 | 31 | 32 | 103 => integer(mut w, 14, horse(kind)),
+        _ => {},
+    }
+}
+
+fn field_value(s: Store, e: Entity, key: u8, ty: u8, r: mut Reader, w: mut Writer) ! Error {
+    match ty {
+        0 | 6 => try r.copy_to(mut w, 1usize),
+        1 | 10 => {
+            let v = try r.varint()
+            if e.kind == -10 and key == 9 {
+                w.varint(try combined(s, v))
+            } else if s.ids.from == 210 and ((e.kind == 51 and key == 12 and v == 2) or (e.kind == 54 and key == 13 and v == 6)) {
+                w.varint(0)
+            } else { w.varint(v) }
+        },
+        2 => try r.copy_to(mut w, 4usize),
+        3 | 4 => w.string(try r.string(MAX_STRING), MAX_STRING),
+        5 => try slot(s, mut r, mut w, false),
+        7 => try r.copy_to(mut w, 12usize),
+        8 => try r.copy_to(mut w, 8usize),
+        9 | 11 => {
+            let present = try r.present()
+            w.present(present)
+            if present { try r.copy_to(mut w, if ty == 9 { 8usize } else { 16usize }) }
+        },
+        12 => w.varint(try combined(s, try r.varint())),
+        _ => fail "unknown legacy metadata serializer {ty}",
+    }
+}
+
+// The 1.10 client has one byte for the guardian's two booleans, a horse's
+// flags include its chest, and zombie profession is the base zombie variant.
+// Delay these fields so an arbitrary order never writes the same key twice.
+fn metadata(s: Store, e: mut Entity, spawn: bool, r: mut Reader, w: mut Writer) ! Error {
+    let kind = e.kind
+    let hi = s.ids.from
+    if spawn and hi == 315 { start(kind, mut w) }
+    var guardian = spawn and hi == 315 and kind == 4
+    var chest = false
+    var profession = if spawn and hi == 315 and kind == 27 { 1 } else { -1 }
+    var cloud = -1
+    var first: i32? = none
+    var second: i32? = none
+    for _ in 0..256 {
+        let key = try r.u8()
+        if key == 255 {
+            if guardian { byte_field(mut w, 12, e.flags | (if kind == 4 { 4u8 } else { 0u8 })) }
+            if chest { byte_field(mut w, 13, e.flags | (if e.chest { 8u8 } else { 0u8 })) }
+            if profession >= 0 { integer(mut w, 13, profession) }
+            if cloud >= 0 {
+                let mapped = try s.ids.particle(cloud)
+                integer(mut w, if hi == 210 { 8u8 } else { 9u8 }, mapped)
+            }
+            if hi != 210 {
+                if e.particle == 36 and (first != none or second != none) {
+                    let (id, damage) = try legacy(s, e.argument, e.damage)
+                    integer(mut w, 10, id)
+                    integer(mut w, 11, damage)
+                } else {
+                    if let a = first {
+                        let block = e.particle == 37 or e.particle == 38 or e.particle == 46
+                        integer(mut w, 10, if block { try combined(s, a) } else { a })
+                    }
+                    if let b = second { integer(mut w, 11, b) }
+                }
+            }
+            w.u8(255)
+            return
+        }
+        let ty = try r.u8()
+        if hi == 335 and ty == 13 {
+            // Player shoulders are named NBT, absent before 335.
+            try skip(mut r, Form.Named)
+            continue
+        }
+        if kind == -3 and key >= 9 and key <= 11 and ty == 1 {
+            let v = try r.varint()
+            if key == 9 {
+                e.particle = v
+                cloud = v
+            } else if key == 10 {
+                e.argument = v
+                first = some(v)
+            } else {
+                e.damage = v
+                second = some(v)
+            }
+            continue
+        }
+        if hi == 315 {
+            if (kind == 4 or kind == 68) and key == 12 and ty == 6 {
+                e.flags = if try r.bool() { 2u8 } else { 0u8 }
+                guardian = true
+                continue
+            }
+            if kind == 27 and key == 16 and ty == 1 {
+                let v = try r.varint()
+                profession = if v >= 0 and v <= 4 { v + 1 } else { 1 }
+                continue
+            }
+            if kind == 31 or kind == 32 or kind == 103 {
+                if key == 13 and ty == 0 {
+                    e.flags = try r.u8()
+                    chest = true
+                    continue
+                }
+                if key == 15 and ty == 6 {
+                    e.chest = try r.bool()
+                    chest = true
+                    continue
+                }
+            }
+        }
+        if let dst = index(hi, kind, key) {
+            w.u8(dst)
+            w.u8(ty)
+            try field_value(s, e, key, ty, mut r, mut w)
+        } else {
+            var discard = Writer.new()
+            try field_value(s, e, key, ty, mut r, mut discard)
+        }
+    }
+    fail "unterminated legacy metadata"
+}
+
+fn save(s: mut Store, id: i32, e: Entity) ! Error {
+    _ = s.tracked.remove(id)
+    if s.tracked.len() >= 65536usize { fail "too many tracked entities" }
+    s.tracked.insert(id, e)
+}
+
+/// Spawn a living entity, retaining its source type for metadata updates.
+pub struct Mob {}
+impl Handler<Store> for Mob {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.varint()
+        ctx.w.varint(id)
+        try ctx.r.copy_to(mut ctx.w, 16usize)
+        let kind = if ctx.from >= 315 { try ctx.r.varint() } else { i32(try ctx.r.u8()) }
+        let mapped = try ctx.store.ids.entity(kind)
+        if mapped == 0 { fail "unknown legacy mob {kind}" }
+        if ctx.to >= 315 { ctx.w.varint(mapped) } else { ctx.w.u8(u8.wrap(mapped)) }
+        try ctx.r.copy_to(mut ctx.w, 33usize)
+        var e = entity(kind)
+        try metadata(ctx.store, mut e, true, mut ctx.r, mut ctx.w)
+        try save(mut ctx.store, id, e)
+    }
+}
+
+/// Object type IDs are unrelated to living type IDs.
+pub struct ObjectSpawn {}
+impl Handler<Store> for ObjectSpawn {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.varint()
+        ctx.w.varint(id)
+        try ctx.r.copy_to(mut ctx.w, 16usize)
+        let kind = i32(try ctx.r.u8())
+        let dst = ctx.store.objects.get(kind) ?? 0
+        if dst == 0 { fail "unknown legacy object {kind}" }
+        ctx.w.u8(u8.wrap(dst))
+        try ctx.r.copy_to(mut ctx.w, 26usize)
+        let data = try ctx.r.i32()
+        ctx.w.i32(if kind == 70 { try combined(ctx.store, data) } else { data })
+        try ctx.r.copy_to(mut ctx.w, 6usize)
+        try save(mut ctx.store, id, entity(-kind))
+    }
+}
+
+/// Player spawns carry metadata after the UUID and pose.
+pub struct Player {}
+impl Handler<Store> for Player {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.varint()
+        ctx.w.varint(id)
+        try ctx.r.copy_to(mut ctx.w, 42usize)
+        var e = entity(0)
+        try metadata(ctx.store, mut e, true, mut ctx.r, mut ctx.w)
+        _ = ctx.store.tracked.remove(id)
+    }
+}
+
+/// Later packets can update a single member of a combined flag or particle.
+pub struct Metadata {}
+impl Handler<Store> for Metadata {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.varint()
+        ctx.w.varint(id)
+        var e = ctx.store.tracked.get(id) ?? entity(0)
+        try metadata(ctx.store, mut e, false, mut ctx.r, mut ctx.w)
+        if e.kind != 0 { try save(mut ctx.store, id, e) }
+    }
+}
+
+/// Discard stored kinds when IDs become available for reuse.
+pub struct Destroy {}
+impl Handler<Store> for Destroy {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(65536usize)
+        for _ in 0usize..n { _ = ctx.store.tracked.remove(try ctx.r.varint()) }
+        ctx.pass()
+    }
+}
+
+@test
+fn each_version_filters_and_reindexes_its_own_fields() ! Error {
+    for (hi, lo, kind, src, dst) in [
+        (335, 316, 0, "0f0d0a000000100d0a000000ff", "ff"),
+        (335, 316, 37, "0c00010d0003ff", "0c0003ff"),
+        (316, 315, 90, "0d06010e0111ff", "0d0601ff"),
+        (316, 315, -76, "0605ffff070107ff", "0605ffffff"),
+        (315, 210, 5, "0c0601ff", "0c01010d0601ff"),
+        (315, 210, 4, "0c0601ff", "0c0006ff"),
+        (315, 210, 27, "0d01000e06010f0600100103ff", "0f06010e06000d0104ff"),
+        (315, 210, 31, "0f06010d0002ff", "0e01010d000aff"),
+        (210, 110, 102, "0506010c06010d0601ff", "0b0601ff"),
+        (210, 110, -3, "0901250a01010b0100ff", "080125ff")
+    ] {
+        let s = make(hi, lo)
+        var e = entity(kind)
+        var r = Reader.new(from_hex(String(src)))
+        var w = Writer.new()
+        try metadata(s, mut e, true, mut r, mut w)
+        let result = to_hex(w.into_bytes())
+        assert(result == dst and r.left() == 0usize, "{hi} type {kind} yielded {result}")
+    }
+}
+
+@test
+fn changing_only_the_item_particle_variant_keeps_the_item_id() ! Error {
+    var e = entity(-3)
+    let s = make(335, 316)
+    for (src, dst) in [("0b01010a01fb01090124ff", "0901240a01230b0101ff"), ("0b010eff", "0a01230b010eff")] {
+        var r = Reader.new(from_hex(String(src)))
+        var w = Writer.new()
+        try metadata(s, mut e, false, mut r, mut w)
+        assert(to_hex(w.into_bytes()) == dst)
+    }
+}

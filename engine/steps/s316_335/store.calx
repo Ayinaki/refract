@@ -1,0 +1,144 @@
+/// Numeric registry steps from 1.9.4 through 1.12. Each factory builds
+/// the tables for exactly one hop and owns its own entity and dimension state.
+module steps.s316_335.store
+
+import mappings.lookup.{IdMap, Registry, load}
+import types.ids.{Ids}
+
+/// Additional state used when several data fields share one old flag byte.
+pub struct Entity {
+    pub kind: i32
+    pub flags: u8
+    pub chest: bool
+    pub particle: i32
+    pub argument: i32
+    pub damage: i32
+}
+
+/// A negative kind denotes an object, positive denotes a living entity.
+pub fn entity(kind: i32) -> Entity {
+    return Entity { kind: kind, flags: 0, chest: false, particle: 0, argument: 0, damage: 0 }
+}
+
+/// Maps and state owned by one connection at one version boundary.
+pub struct Store {
+    pub ids: Ids
+    pub objects: IdMap
+    pub sky: bool
+    pub enchanting: i32
+    pub tracked: Map<i32, Entity>
+}
+
+// Sound registration in qc.b (335), nm.b (316 and 315) and ni.b (210).
+// A missing event is silent. Two elder guardian entries exchanged places,
+// and experience_orb.touch disappeared in 1.11.
+fn sound(protocol: i32, id: i32) -> i32 {
+    if protocol == 335 {
+        return match id {
+            0..=25 => id,
+            28..=71 => id - 2,
+            76..=79 => id - 6,
+            81..=149 => id - 7,
+            153..=184 => id - 10,
+            185 => 176,
+            186 => 175,
+            187..=194 => id - 10,
+            196..=273 => id - 11,
+            281..=318 => id - 18,
+            352..=367 => id - 51,
+            370..=543 => id - 53,
+            547..=548 => id - 56,
+            _ => -1,
+        }
+    }
+    if protocol == 316 { return id }
+    return match id {
+        0..=84 => id,
+        87..=175 => id - 2,
+        177..=196 => id - 3,
+        205..=206 => id - 11,
+        207..=278 => id - 10,
+        288..=295 => id - 19,
+        297..=389 => id - 20,
+        394..=399 => id - 24,
+        403..=449 => id - 27,
+        451..=454 => id - 28,
+        456..=469 => id - 29,
+        471..=492 => id - 30,
+        _ => -1,
+    }
+}
+
+fn maps(hi: i32, lo: i32) -> Ids ! Error {
+    if hi == 210 { return try Ids.between(hi, lo) }
+    var sounds = List<i32>()
+    let count = if hi == 335 { 549 } else { 493 }
+    for id in 0..count { sounds.push(sound(hi, id)) }
+    let n = if lo == 210 { 463usize } else { 493usize }
+    return try Ids.with_sounds(hi, lo, IdMap { map: sounds, dst_len: n })
+}
+
+fn set_block(ids: mut Ids, id: i32, block: i32, damage: i32) {
+    ids.blocks.map[usize.wrap(id)] = block
+    for meta in 0..16 {
+        let key = usize.wrap(id * 16 + meta)
+        let value = block * 16 + (if damage == -1 { meta } else { damage })
+        ids.states.map[key] = value
+        ids.items.map[key] = value
+    }
+}
+
+/// Build a store for the named adjacent protocols. Repair the gap in the
+/// 1.10 block list locally. Magma through structure void and the polar bear
+/// already exist there. Only downgrade them at the boundary below 210.
+pub fn make(hi: i32, lo: i32) -> Store {
+    var ids = maps(hi, lo)!
+    if hi == 335 {
+        // Preserve the dye colour of concrete and glazed terracotta.
+        for id in 235..251 { set_block(mut ids, id, 159, id - 235) }
+        set_block(mut ids, 251, 35, -1)
+        set_block(mut ids, 252, 12, 0)
+    } else if hi == 315 {
+        for id in 213..=217 { set_block(mut ids, id, id, -1) }
+        ids.entities.map[102] = 102
+        ids.entities.map[30] = 30
+    } else if hi == 210 {
+        set_block(mut ids, 213, 87, 0)
+        set_block(mut ids, 214, 35, 14)
+        set_block(mut ids, 215, 112, 0)
+        set_block(mut ids, 216, 155, 0)
+        set_block(mut ids, 217, 0, 0)
+        ids.entities.map[102] = 92
+        ids.entities.map[30] = 30
+    }
+    return Store { ids: ids, objects: load().table(hi, lo, Registry.ObjectType)!, sky: true, enchanting: -1, tracked: Map<i32, Entity>() }
+}
+
+@test
+fn the_mapping_gap_for_magma_and_polar_bears_is_confined_to_110() ! Error {
+    let older = make(210, 110)
+    let middle = make(315, 210)
+    let newer = make(335, 316)
+    assert((try middle.ids.state(3408)) == 3408 and (try older.ids.state(3408)) == 1392)
+    assert((try middle.ids.entity(102)) == 102 and (try older.ids.entity(102)) == 92)
+    assert((try newer.ids.state(4030)) == 574)
+    assert((try newer.ids.item(249 * 16)) == 159 * 16 + 14)
+    assert((try newer.ids.entity(105)) == 65 and (try newer.ids.entity(37)) == 34)
+    assert((try make(316, 315).ids.item(452 * 16)) == 371 * 16)
+}
+
+@test
+fn every_retained_sound_has_one_source() {
+    for (hi, count, kept) in [(335, 549, 493), (316, 493, 493), (315, 493, 462)] {
+        var seen = Set<i32>()
+        for i in 0..count {
+            let result = sound(hi, i)
+            if result >= 0 {
+                assert(not seen.contains(result))
+                seen.insert(result)
+            }
+        }
+        assert(seen.len() == usize.wrap(kept))
+    }
+    assert(sound(335, 185) == 176 and sound(315, 207) == 197)
+}

@@ -1,0 +1,178 @@
+/// Whole-session tests on real packet names and IDs for 1.9.4–1.12.
+module steps.s316_335.entry_test
+
+import gen.packets.{packet_names}
+import nbt.tag.{Form, read, write}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import std.nbt.{Tag}
+import step.{Step}
+import steps.s110_210.entry as a
+import steps.s210_315.entry as b
+import steps.s315_316.entry as c
+import steps.s316_335.entry as d
+import steps.s340_393.chunk.{unpack}
+import types.v1161.{pack_spanning}
+import wire.{Reader, Writer, from_hex, to_hex}
+
+fn find(lo: i32, hi: i32) -> Step? {
+    return match (lo, hi) {
+        (110, 210) => some(a.step()),
+        (210, 315) => some(b.step()),
+        (315, 316) => some(c.step()),
+        (316, 335) => some(d.step()),
+        _ => none,
+    }
+}
+
+fn session(lo: i32, hi: i32) -> Translator {
+    var atlas = Atlas.new([110, 210, 315, 316, 335], packet_names, find)
+    var t = match Translator.new(mut atlas, lo, hi, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(State.Play)
+    return t
+}
+
+fn id(version: i32, bound: Bound, name: str) -> i32 {
+    for (i, key) in packet_names(version, State.Play, bound).enumerate() {
+        if key == name { return i32.wrap(i) }
+    }
+    panic("{name} missing on {version}")
+}
+
+fn down(t: mut Translator, name: str, body: List<u8>, dst: str) -> List<u8> {
+    let packet = id(335, Bound.Clientbound, name)
+    let expected = id(110, Bound.Clientbound, dst)
+    var out = Output.new()
+    match t.clientbound(packet, body.copy(), mut out) {
+        Routed.Forward(mapped) => {
+            assert(mapped == expected)
+            return body.copy()
+        },
+        Routed.Translated => {},
+    }
+    for problem in out.problems { panic(problem.message) }
+    assert(out.to_client.len() == 1usize and out.to_client[0].id == expected, "{name} missing or wrong ID")
+    return out.body(out.to_client[0])
+}
+
+fn spawn(kind: i32, fields: str) -> List<u8> {
+    var w = Writer.new()
+    w.varint(42)
+    for _ in 0..16 { w.u8(0) }
+    w.varint(kind)
+    for _ in 0..33 { w.u8(0) }
+    w.raw(from_hex(String(fields)))
+    return w.into_bytes()
+}
+
+@test
+fn horse_flags_survive_later_chest_updates_and_entity_id_reuse() ! Error {
+    var t = session(110, 335)
+    var mob = Reader.new(down(mut t, "spawn_entity_living", spawn(31, "0d00020f0601ff"), "spawn_entity_living"))
+    try mob.skip(17usize)
+    assert((try mob.u8()) == 100)
+    try mob.skip(33usize)
+    // Type 1 (donkey) and tamed + chested, each shifted past no-gravity.
+    assert(to_hex(mob.rest()) == "0d01010c000aff")
+    let update = down(mut t, "entity_metadata", from_hex(String("2a0f0600ff")), "entity_metadata")
+    assert(to_hex(update) == "2a0c0002ff")
+    _ = down(mut t, "entity_destroy", [1, 42], "entity_destroy")
+    let again = down(mut t, "entity_metadata", from_hex(String("2a0f0600ff")), "entity_metadata")
+    assert(to_hex(again) == "2a0e0600ff")
+}
+
+@test
+fn item_and_world_variants_survive_or_substitute_at_the_correct_step() {
+    var t = session(110, 335)
+    let slots = down(mut t, "window_items", from_hex(String("00000300fb01000e0001c401000000011601012c00")), "window_items")
+    assert(to_hex(slots) == "000003002301000e00017301000000011601012c00")
+    // Red concrete and magma become red wool and netherrack respectively.
+    let changes = down(mut t, "multi_block_change", from_hex(String("0000000000000000020102be1f0304d01a")), "multi_block_change")
+    assert(to_hex(changes) == "0000000000000000020102be040304f00a")
+    let event = down(mut t, "world_event", from_hex(String("000007d100000000000000000000e0fb00")), "world_event")
+    assert(to_hex(event) == "000007d100000000000000000000e02300")
+}
+
+@test
+fn action_bar_collection_and_pitch_reach_the_old_client() {
+    var t = session(110, 335)
+    assert(to_hex(down(mut t, "title", [2, 3, 34, 97, 34], "chat")) == "0322612202")
+    assert(to_hex(down(mut t, "title", [5], "title")) == "04")
+    assert(to_hex(down(mut t, "collect", [1, 2, 7], "collect")) == "0102")
+    let sound = down(mut t, "sound_effect", from_hex(String("a404010000000000000000000000003f8000003f800000")), "sound_effect")
+    assert(to_hex(sound) == "bb03010000000000000000000000003f8000003f")
+}
+
+@test
+fn the_return_path_converts_click_names_cursor_units_and_pack_results() {
+    var t = session(110, 335)
+    var out = Output.new()
+    for (name, src, dst) in [
+        ("resource_pack_receive", "0361626303", "03"),
+        ("block_place", "00000000000000000100000810", "00000000000000000100000000003f0000003f800000"),
+        ("set_creative_slot", "0001017f0100000a00000a0009456e74697479546167080002696400035069670000", "0001017f0100000a00000a0009456e746974795461670800026964000d6d696e6563726166743a7069670000"),
+        ("window_click", "00000100000200ffff", "00000100000200ffff")
+    ] {
+        _ = t.serverbound(id(110, Bound.Serverbound, name), from_hex(String(src)), mut out)
+        for problem in out.problems { panic(problem.message) }
+        assert(out.to_server.len() == 1usize and out.to_server[0].id == id(335, Bound.Serverbound, name))
+        let result = to_hex(out.body(out.to_server[0]))
+        assert(result == dst, "{name} produced {result}")
+    }
+    _ = t.serverbound(id(110, Bound.Serverbound, "client_command"), [2], mut out)
+    assert(out.to_server.is_empty() and out.problems.is_empty())
+}
+
+@test
+fn direct_chunk_words_lights_and_tile_names_are_all_walked() ! Error {
+    var t = session(110, 335)
+    var entries = List<i32>()
+    for i in 0..4096 { entries.push(if i == 4 { 4030 } else { 3408 }) }
+    var data = Writer.new()
+    data.u8(13)
+    data.varint(0)
+    pack_spanning(mut data, entries, 13)
+    for _ in 0..4096 { data.u8(0xAB) }
+    for _ in 0..256 { data.u8(4) }
+    var packet = Writer.new()
+    packet.i64(0)
+    packet.bool(true)
+    packet.varint(1)
+    packet.byte_array(data.into_bytes())
+    packet.varint(2)
+    for key in ["minecraft:bed", "minecraft:sign"] {
+        var tag = Tag.Compound(LinkedMap<String, Tag>())
+        _ = tag.insert(String("id"), Tag.String(String(key)))
+        _ = tag.insert(String("x"), Tag.Int(-4))
+        write(mut packet, Form.Named, some(tag))
+    }
+    var result = Reader.new(down(mut t, "map_chunk", packet.into_bytes(), "map_chunk"))
+    try result.skip(10usize)
+    var payload = Reader.new(try result.byte_array(65536usize))
+    assert((try payload.u8()) == 13 and (try payload.varint()) == 0)
+    var words = List<i64>()
+    let n = try payload.count(1024usize)
+    for _ in 0usize..n { words.push(try payload.i64()) }
+    let states = try unpack(words, 13)
+    assert(states[4] == 574 and states[5] == 1392 and states[4095] == 1392)
+    for _ in 0..4096 { assert((try payload.u8()) == 0xAB) }
+    for _ in 0..256 { assert((try payload.u8()) == 4) }
+    assert(payload.left() == 0usize and (try result.varint()) == 1)
+    let tag = try read(mut result, Form.Named) else { fail "missing sign" }
+    assert(tag.get(String("id")) == some(Tag.String(String("Sign"))))
+    assert(tag.get(String("x")) == some(Tag.Int(-4)))
+    assert(result.left() == 0usize)
+}
+
+@test
+fn malformed_metadata_and_truncated_chunks_fail_without_partial_output() {
+    var t = session(110, 335)
+    var out = Output.new()
+    _ = t.clientbound(id(335, Bound.Clientbound, "entity_metadata"), [1, 15, 13, 10, 0], mut out)
+    assert(out.problems.len() == 1usize and out.to_client.is_empty())
+    _ = t.clientbound(id(335, Bound.Clientbound, "map_chunk"), from_hex(String("00000000000000000001020d0000")), mut out)
+    assert(out.problems.len() == 1usize and out.to_client.is_empty())
+}
