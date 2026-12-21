@@ -1,0 +1,96 @@
+/// Crafting results for clients up to 1.11.2, which match the recipe themselves whenever a slot of
+/// a crafting grid is set, also when the server sets it, and put what they found in the result slot.
+/// They miss every recipe that came later and still know some that went. From 1.12 on only the
+/// server's answer counts, so it follows each change of the grid once more.
+module steps.s316_335.crafting
+
+import step.{Ctx, Handler, Table}
+import state.{Bound, Dir, State}
+import steps.s316_335.items.{send}
+import steps.s316_335.store.{Store}
+import wire.{Writer}
+
+/// The first slot after the grid, which begins at slot 1. Zero for a window without one.
+fn grid_end(store: Store, window: i32) -> i32 {
+    if window == 0 { return 5 }
+    return if window == store.table { 10 } else { 0 }
+}
+
+fn remember(store: mut Store, window: i32, stack: Writer) {
+    var bytes = List<u8>()
+    stack.append_to(mut bytes)
+    if window == 0 { store.made_by_hand = bytes } else { store.made_at_table = bytes }
+}
+
+// Says again what the server has in the result slot.
+fn repeat(ctx: mut Ctx<Store>, window: i32) {
+    var body = Writer.new()
+    body.u8(u8.wrap(window))
+    body.i16(0)
+    if window == 0 { body.raw(ctx.store.made_by_hand) } else { body.raw(ctx.store.made_at_table) }
+    // Two bytes for no stack. Before the server has named a result there is nothing to repeat.
+    if body.len() > 3usize { ctx.to_client("set_slot", body) }
+}
+
+struct Open {}
+
+impl Handler<Store> for Open {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = i32(try ctx.r.u8())
+        ctx.store.table = if (try ctx.r.string(32)) == "minecraft:crafting_table" { window } else { -1 }
+        ctx.store.made_at_table.clear()
+        ctx.pass()
+    }
+}
+
+struct Contents {}
+
+impl Handler<Store> for Contents {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = i32(try ctx.r.u8())
+        let n = try ctx.r.i16()
+        if n < 0 or usize.wrap(n) > ctx.r.left() / 2usize { fail "bad slot count {n}" }
+        let end = grid_end(ctx.store, window)
+        var filled = false
+        var out = Writer.new()
+        out.u8(u8.wrap(window))
+        out.i16(n)
+        for slot in 0..i32(n) {
+            if slot >= end {
+                try send(mut ctx, mut out)
+                continue
+            }
+            var stack = Writer.new()
+            try send(mut ctx, mut stack)
+            if slot == 0 { remember(mut ctx.store, window, stack) } else if stack.len() > 2usize { filled = true }
+            out.append(stack)
+        }
+        ctx.to_client("window_items", out)
+        if filled { repeat(mut ctx, window) }
+    }
+}
+
+struct Slot {}
+
+impl Handler<Store> for Slot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = i32(try ctx.r.u8())
+        let slot = try ctx.r.i16()
+        var stack = Writer.new()
+        try send(mut ctx, mut stack)
+        var out = Writer.new()
+        out.u8(u8.wrap(window))
+        out.i16(slot)
+        out.append(stack)
+        ctx.to_client("set_slot", out)
+        if slot < 0 or i32(slot) >= grid_end(ctx.store, window) { return }
+        if slot == 0 { remember(mut ctx.store, window, stack) } else { repeat(mut ctx, window) }
+    }
+}
+
+/// Registers the window packets of the one step where the client's side begins to craft by itself.
+pub fn register(t: mut Table<Store>) {
+    t.custom<Open>(Dir.Down, State.Play, Bound.Clientbound, "open_window")
+    t.custom<Contents>(Dir.Down, State.Play, Bound.Clientbound, "window_items")
+    t.custom<Slot>(Dir.Down, State.Play, Bound.Clientbound, "set_slot")
+}

@@ -84,6 +84,46 @@ fn horse_flags_survive_later_chest_updates_and_entity_id_reuse() ! Error {
     assert(to_hex(again) == "2a0e0600ff")
 }
 
+// What a packet becomes, as "name:body" for each packet the client gets.
+fn all_down(t: mut Translator, name: str, body: str) -> List<String> {
+    var out = Output.new()
+    let bytes = from_hex(String(body))
+    var sent = List<String>()
+    if let Routed.Forward(mapped) = t.clientbound(id(335, Bound.Clientbound, name), bytes.copy(), mut out) {
+        sent.push("{packet_names(110, State.Play, Bound.Clientbound)[usize.wrap(mapped)]}:{to_hex(bytes)}")
+    }
+    for problem in out.problems { panic(problem.message) }
+    for packet in out.to_client {
+        sent.push("{packet_names(110, State.Play, Bound.Clientbound)[usize.wrap(packet.id)]}:{to_hex(out.body(packet))}")
+    }
+    return sent
+}
+
+@test
+fn the_result_of_a_recipe_follows_each_change_of_the_grid() {
+    var t = session(110, 335)
+    // Four torches in the player's own result slot, then a stick in the grid. An empty result counts too.
+    let torches = "set_slot:000000003204000000"
+    assert(all_down(mut t, "set_slot", "000000003204000000") == [String(torches)])
+    assert(all_down(mut t, "set_slot", "000001011801000000") == ["set_slot:000001011801000000", String(torches)])
+    assert(all_down(mut t, "set_slot", "000005011801000000").len() == 1usize)
+    _ = all_down(mut t, "set_slot", "000000ffff")
+    assert(all_down(mut t, "set_slot", "000004ffff") == ["set_slot:000004ffff", "set_slot:000000ffff"])
+    // The cursor is no window with a grid.
+    assert(all_down(mut t, "set_slot", "ff0001ffff").len() == 1usize)
+    // Only a crafting table has a grid of nine. Window 2 is one, then a chest.
+    let table = "02186d696e6563726166743a6372616674696e675f7461626c650222220a"
+    let chest = "020f6d696e6563726166743a63686573740222221b"
+    assert(all_down(mut t, "open_window", table).len() == 1usize)
+    let items = "020003003204000000ffff011801000000"
+    assert(all_down(mut t, "window_items", items) == ["window_items:{items}", "set_slot:020000003204000000"])
+    assert(all_down(mut t, "window_items", "020003ffffffffffff").len() == 1usize)
+    assert(all_down(mut t, "set_slot", "020009ffff") == ["set_slot:020009ffff", "set_slot:020000ffff"])
+    assert(all_down(mut t, "set_slot", "02000affff").len() == 1usize)
+    assert(all_down(mut t, "open_window", chest).len() == 1usize)
+    assert(all_down(mut t, "set_slot", "020001ffff").len() == 1usize)
+}
+
 @test
 fn item_and_world_variants_survive_or_substitute_at_the_correct_step() {
     var t = session(110, 335)

@@ -328,13 +328,14 @@ pub fn slot(s: Store, r: mut Reader, w: mut Writer, up: bool, named: bool = true
 
 // Converts the stack that comes next for the client, and tells debug mode if
 // it became another item.
-fn send(ctx: mut Ctx<Store>, w: mut Writer) ! Error {
+pub fn send(ctx: mut Ctx<Store>, w: mut Writer) ! Error {
     if let (source, shown) = try slot(ctx.store, mut ctx.r, mut w, false) {
         ctx.substituted(Registry.Item, source, shown)
     }
 }
 
-/// Window content and individual slot changes use the same stack codec.
+/// Window content and individual slot changes use the same stack codec. The step from 335 has its own
+/// handlers for both in `crafting`.
 pub struct Window {}
 impl Handler<Store> for Window {
     fn run(ctx: mut Ctx<Store>) ! Error {

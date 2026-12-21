@@ -26,6 +26,11 @@ pub struct Store {
     pub objects: IdMap
     pub sky: bool
     pub enchanting: i32
+    /// The open crafting table, and the results the server last gave for the player's own grid and
+    /// the table's, as the client got them. Only the step from 335 keeps them (`crafting`).
+    pub table: i32
+    pub made_by_hand: List<u8>
+    pub made_at_table: List<u8>
     pub tracked: Map<i32, Entity>
 }
 
@@ -116,7 +121,7 @@ pub fn make(hi: i32, lo: i32) -> Store {
         ids.entities.map[102] = 92
         ids.entities.map[30] = 30
     }
-    return Store { ids: ids, objects: load().table(hi, lo, Registry.ObjectType)!, sky: true, enchanting: -1, tracked: Map<i32, Entity>() }
+    return Store { ids: ids, objects: load().table(hi, lo, Registry.ObjectType)!, sky: true, enchanting: -1, table: -1, made_by_hand: [], made_at_table: [], tracked: Map<i32, Entity>() }
 }
 
 @test

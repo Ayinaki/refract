@@ -4,6 +4,7 @@ module steps.s316_335.entry
 import gen.packets.{packet_names}
 import state.{Bound, Dir, State}
 import step.{Ctx, Handler, Step, Table, expect_complete}
+import steps.s316_335.crafting
 import steps.s316_335.entities.{Destroy, Metadata, Mob, ObjectSpawn, Player}
 import steps.s316_335.items.{Click, Cooldown, Creative, Equipment, SetSlot, Trades, Window}
 import steps.s316_335.store.{Store, make}
@@ -24,8 +25,12 @@ pub fn common(lo: i32, hi: i32) -> Table<Store> {
     t.rewrite<Metadata>(down, play, cb, "entity_metadata")
     t.custom<Destroy>(down, play, cb, "entity_destroy")
     t.rewrite<Equipment>(down, play, cb, "entity_equipment")
-    t.rewrite<Window>(down, play, cb, "window_items")
-    t.rewrite<SetSlot>(down, play, cb, "set_slot")
+    if hi == 335 {
+        crafting.register(mut t)
+    } else {
+        t.rewrite<Window>(down, play, cb, "window_items")
+        t.rewrite<SetSlot>(down, play, cb, "set_slot")
+    }
     t.rewrite<Cooldown>(down, play, cb, "set_cooldown")
     t.rewrite<Click>(down, play, Bound.Serverbound, "window_click")
     t.rewrite<Creative>(down, play, Bound.Serverbound, "set_creative_slot")
