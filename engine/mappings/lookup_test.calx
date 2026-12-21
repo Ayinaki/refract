@@ -241,3 +241,16 @@ fn spot_checks_across_many_steps() {
     let old = m.compose(walk(m, 47, 340), Registry.BlockState) ?? identity(0)
     assert(at(old, STONE_112) == STONE_112 and at(old, CHEST_NORTH_112) == CHEST_NORTH_112)
 }
+
+/// Copper before 1.17: a whole block stays a whole block (a stage once made it a chest), stairs and
+/// slabs stay what a pickaxe digs, and the deepslate ore stays an ore.
+@test
+fn copper_goes_to_blocks_like_it() {
+    let m = load()
+    let down = must(m, 755, 754, Registry.BlockState)
+    // exposed_copper and waxed_oxidized_copper to iron_block, deepslate_copper_ore to iron_ore.
+    assert(at(down, 17816) == 1428 and at(down, 18171) == 1428 and at(down, 17819) == 70)
+    // The default states of weathered_cut_copper_stairs and cut_copper_slab: the same stair and slab
+    // of brick.
+    assert(at(down, 17915) == 4867 and at(down, 18165) == 8379)
+}

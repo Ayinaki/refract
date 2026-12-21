@@ -22,15 +22,6 @@ Going up, a legacy name with `§` codes becomes a plain text component. A creati
 stack with a coloured custom name therefore leaves the server with the colourless one. The inverse
 function would fix that.
 
-## For the block mappings: copper blocks shown as chests
-
-`exposed_copper`, `weathered_copper`, `oxidized_copper`, their waxed forms and the chiseled ones are
-shown as a **chest**, both the item and the placed block, on clients before 1.17 (`s754_755`). The
-rule `fallback block copper | copper_chest -> chest | iron_block` is meant for copper chests, and also
-catches `copper` once the word `exposed`, `weathered`, `oxidized` or `chiseled` is stripped. Plain
-copper blocks become iron blocks, so these probably should too. The item follows the block rule,
-so it needs no change of its own.
-
 ## For the engine: a cheap check that diagnostics are on
 
 `note` in `engine/types/substitute.calx` peeks at each stack to tell debug mode whether it becomes a

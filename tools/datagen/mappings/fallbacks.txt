@@ -78,18 +78,26 @@ fallback block weeping_vines | weeping_vines_plant | twisting_vines | twisting_v
 fallback block shroomlight -> glowstone
 fallback block nether_wart_block | warped_wart_block -> red_wool
 
-# Copper weathering and waxing: the plain block.
+# Copper. The stairs, slabs, doors and the rest keep their shape whatever their stage and wax; a
+# whole block goes to the plain one. Bricks are reddish and dug with a pickaxe at two thirds of
+# copper's hardness, near enough for the server to accept a dig timed for them, which stone's half
+# is not. A copper door opens by hand, which an iron one does not on the client.
+fallback block cut_copper_stairs | *cut_copper_stairs -> brick_stairs
+fallback block cut_copper_slab | *cut_copper_slab -> brick_slab
+fallback block cut_copper | *cut_copper -> bricks
+fallback block copper_door | *copper_door -> acacia_door | wooden_door
+fallback block copper_trapdoor | *copper_trapdoor -> acacia_trapdoor | oak_trapdoor | trapdoor
+fallback block copper_lantern | *copper_lantern -> lantern | torch
+fallback block copper_chain | *copper_chain -> iron_chain | chain | iron_bars
+fallback block deepslate_copper_ore -> copper_ore | iron_ore
+fallback block ~grate -> -
 fallback block ~waxed -> -
 fallback block ~exposed -> -
 fallback block ~weathered -> -
 fallback block ~oxidized -> -
 fallback block copper_block -> iron_block
+fallback block copper | chiseled_copper -> copper_block | iron_block -- `copper` is what is left of `exposed_copper`
 fallback block raw_copper_block -> iron_block
-fallback block cut_copper | chiseled_copper | copper_grate -> iron_block
-fallback block cut_copper_stairs -> stone_stairs | cobblestone_stairs
-fallback block cut_copper_slab -> stone_slab | cobblestone_slab
-fallback block copper_door -> iron_door
-fallback block copper_trapdoor -> iron_trapdoor
 fallback block copper_bulb -> redstone_lamp
 fallback block lightning_rod -> end_rod
 fallback block ~copper -> iron
@@ -330,7 +338,7 @@ fallback item *_ingot -> iron_ingot
 
 # Blocks older versions lack, with a near neighbour.
 fallback block pumpkin -> carved_pumpkin -- 1.13 split the old pumpkin (with a face) into carved_pumpkin and a faceless pumpkin
-fallback block copper | copper_chest -> chest | iron_block
+fallback block copper_chest -> chest
 fallback block *_shelf -> bookshelf
 fallback block magma_block -> netherrack
 fallback block end_rod -> torch
