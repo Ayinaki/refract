@@ -1,0 +1,177 @@
+/// Play changes outside the shared item, chunk, entity and recipe codecs.
+module steps.s340_393.play
+
+import step.{Ctx, Handler}
+import steps.s340_393.chunk.{effect_state, state}
+import steps.s340_393.items.{plain}
+import steps.s340_393.store.{Store}
+import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
+
+/// The dimension controls whether each section carries a second light array.
+pub struct Join {}
+impl Handler<Store> for Join {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.skip(5usize)
+        ctx.store.skylight = (try ctx.r.i32()) == 0
+        ctx.store.kinds.clear()
+        ctx.pass()
+    }
+}
+
+/// The respawn dimension is the first field.
+pub struct Respawn {}
+impl Handler<Store> for Respawn {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.store.skylight = (try ctx.r.i32()) == 0
+        ctx.store.kinds.clear()
+        ctx.pass()
+    }
+}
+
+/// Block actions carry a block type instead of a state.
+pub struct Action {}
+impl Handler<Store> for Action {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 10usize)
+        ctx.w.varint(try ctx.store.down.block(try ctx.r.varint()))
+    }
+}
+
+/// A record uses the numeric item ID, break particles a combined state.
+pub struct Event {}
+impl Handler<Store> for Event {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let event = try ctx.r.i32()
+        ctx.w.i32(event)
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        let data = try ctx.r.i32()
+        if event == 2001 {
+            ctx.w.i32(effect_state(try state(ctx.store.down, data)))
+        } else if event == 1010 and data != 0 {
+            ctx.w.i32((try ctx.store.down.item(data)) >> 4)
+        } else { ctx.w.i32(data) }
+        ctx.w.bool(try ctx.r.bool())
+    }
+}
+
+/// The unflattened map packs type and direction into opposite nibbles.
+pub struct Icons {}
+impl Handler<Store> for Icons {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        let n = try ctx.r.count(65536usize)
+        ctx.w.count(n)
+        for _ in 0usize..n {
+            let kind = try ctx.r.varint()
+            let coords = try ctx.r.u16()
+            let dir = i32(try ctx.r.u8())
+            if try ctx.r.present() { _ = try ctx.r.string(262144) }
+            let icon = if kind >= 0 and kind <= 9 { kind } else { 2 }
+            ctx.w.u8(u8.wrap((icon << 4) | (dir & 15)))
+            ctx.w.u16(coords)
+        }
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// Text and render type both changed on creation and update.
+pub struct Objective {}
+impl Handler<Store> for Objective {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.string(try ctx.r.string(16), 16)
+        let mode = try ctx.r.u8()
+        ctx.w.u8(mode)
+        if mode == 0 or mode == 2 {
+            ctx.w.string(plain(try ctx.r.string(262144), 32), 32)
+            let hearts = (try ctx.r.varint()) == 1
+            ctx.w.string(if hearts { String("hearts") } else { String("integer") }, 16)
+        }
+    }
+}
+
+fn team(r: mut Reader, w: mut Writer) ! Error {
+    w.string(try r.string(16), 16)
+    let mode = try r.u8()
+    w.u8(mode)
+    if mode == 0 or mode == 2 {
+        w.string(plain(try r.string(262144), 32), 32)
+        let friendly = try r.u8()
+        let visibility = try r.string(32)
+        let collision = try r.string(32)
+        let color = try r.varint()
+        w.string(plain(try r.string(262144), 16), 16)
+        w.string(plain(try r.string(262144), 16), 16)
+        w.u8(friendly)
+        w.string(visibility, 32)
+        w.string(collision, 32)
+        w.i8(if color < 0 or color >= 16 { -1 } else { i8.wrap(color) })
+    }
+    r.copy_rest_to(mut w)
+}
+
+/// The prefix and suffix precede the visibility fields before 1.13.
+pub struct Teams {}
+impl Handler<Store> for Teams {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try team(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// Issue monotonically increasing transaction IDs. The old request includes
+/// an optional block the new server determines from the player's view.
+pub struct Complete {}
+impl Handler<Store> for Complete {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let text = try ctx.r.string(MAX_STRING)
+        _ = try ctx.r.bool()
+        if try ctx.r.present() { try ctx.r.skip(8usize) }
+        ctx.store.completion += 1
+        ctx.store.slash = text.starts_with("/")
+        ctx.w.varint(ctx.store.completion)
+        ctx.w.string(text, MAX_STRING)
+    }
+}
+
+/// Discard stale completions because 1.12 cannot correlate multiple answers.
+pub struct Matches {}
+impl Handler<Store> for Matches {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.varint()
+        if id != ctx.store.completion { return }
+        let start = try ctx.r.varint()
+        _ = try ctx.r.varint()
+        let n = try ctx.r.count(65536usize)
+        var out = Writer.new()
+        out.count(n)
+        for _ in 0usize..n {
+            let text = try ctx.r.string(MAX_STRING)
+            if ctx.store.slash and start <= 1 and not text.starts_with("/") {
+                out.string("/{text}", MAX_STRING)
+            } else { out.string(text, MAX_STRING) }
+            if try ctx.r.present() { _ = try ctx.r.string(262144) }
+        }
+        ctx.to_client("tab_complete", out)
+    }
+}
+
+/// New sounds have no useful old event. Avoid substituting a UI click.
+pub struct Sound {}
+impl Handler<Store> for Sound {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.store.down.sound(try ctx.r.varint())
+        if id < 0 { return }
+        var out = Writer.new()
+        out.varint(id)
+        ctx.r.copy_rest_to(mut out)
+        ctx.to_client("sound_effect", out)
+    }
+}
+
+@test
+fn a_team_update_reorders_its_text_and_resets_formatting() ! Error {
+    var r = Reader.new(from_hex(String("017402032241220301760163150322422203224322")))
+    var w = Writer.new()
+    try team(mut r, mut w)
+    assert(to_hex(w.into_bytes()) == "0174020141014201430301760163ff")
+}

@@ -1,0 +1,262 @@
+/// Entity spawns and the 1.13 serializer table. Store object types as
+/// negative numbers so that a minecart and a creeper cannot share a kind.
+module steps.s340_393.entities
+
+import nbt.tag.{Form, copy}
+import step.{Ctx, Handler}
+import steps.s340_393.chunk.{effect_state, state}
+import steps.s340_393.items.{down, plain}
+import steps.s340_393.store.{Store, new_store}
+import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
+
+fn particle(s: Store, r: mut Reader, id: i32) -> (i32, i32, i32) ! Error {
+    let old = try s.down.particle(id)
+    if id == 3 or id == 20 {
+        return (old, effect_state(try state(s.down, try r.varint())), 0)
+    }
+    if id == 27 {
+        var discard = Writer.new()
+        let (item, damage) = try down(s, mut r, mut discard)
+        return (old, item, damage)
+    }
+    if id == 11 { _ = try r.bytes(16usize) }
+    return (old, 0, 0)
+}
+
+/// Dust uses the offsets as RGB in a single-particle packet before 1.13.
+pub struct Particles {}
+impl Handler<Store> for Particles {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.i32()
+        let head = try ctx.r.bytes(13usize)
+        let tail = try ctx.r.bytes(20usize)
+        if id == 11 {
+            ctx.w.i32(30)
+            ctx.w.raw(head)
+            let red = try ctx.r.f32()
+            ctx.w.f32(if red == 0.0 { 0.0001 } else { red })
+            try ctx.r.copy_to(mut ctx.w, 8usize)
+            _ = try ctx.r.f32()
+            ctx.w.f32(1.0)
+            ctx.w.i32(0)
+            return
+        }
+        let (old, a, b) = try particle(ctx.store, mut ctx.r, id)
+        ctx.w.i32(old)
+        ctx.w.raw(head)
+        ctx.w.raw(tail)
+        if id == 3 or id == 20 or id == 27 { ctx.w.varint(a) }
+        if id == 27 { ctx.w.varint(b) }
+    }
+}
+
+fn keep(kind: i32, index: u8) -> bool {
+    return match kind {
+        // Fish, dolphin, turtle and phantom become squids or bats.
+        8 | 12 | 52 | 57 | 72 | 73 | 90 => index < 12,
+        // Drowned conversion, trident loyalty and bubble column timer.
+        14 | 30 | 53 | 87 | 89 => index != 15,
+        -94 => index <= 6,
+        -1 => index != 12,
+        _ => true,
+    }
+}
+
+fn metadata(s: Store, kind: i32, r: mut Reader, w: mut Writer) ! Error {
+    for _ in 0..256 {
+        let index = try r.u8()
+        if index == 255 {
+            w.u8(255)
+            return
+        }
+        let ty = try r.varint()
+        if ty == 15 {
+            let particle_id = try r.varint()
+            let (old, first, second) = try particle(s, mut r, particle_id)
+            if kind == -3 {
+                for (i, value) in [old, first, second].enumerate() {
+                    w.u8(9 + u8.wrap(i))
+                    w.u8(1)
+                    w.varint(value)
+                }
+            }
+            continue
+        }
+        var out = Writer.new()
+        match ty {
+            0 => {
+                let flags = try r.u8()
+                out.u8(if index == 0 { flags & 0xEF } else { flags })
+            },
+            1 | 11 => {
+                let v = try r.varint()
+                if kind == 86 and index == 17 {
+                    out.varint(15 - v)
+                } else if kind == -10 and index == 9 {
+                    out.varint(effect_state(try state(s.down, v)))
+                } else { out.varint(v) }
+            },
+            2 => try r.copy_to(mut out, 4usize),
+            3 | 4 => out.string(try r.string(MAX_STRING), MAX_STRING),
+            5 => {
+                if try r.present() {
+                    out.string(plain(try r.string(262144), 256), 256)
+                } else { out.string(String(""), 256) }
+            },
+            6 => { _ = try down(s, mut r, mut out) },
+            7 => out.bool(try r.bool()),
+            8 => try r.copy_to(mut out, 12usize),
+            9 => try r.copy_to(mut out, 8usize),
+            10 | 12 => {
+                let present = try r.present()
+                out.present(present)
+                if present { try r.copy_to(mut out, if ty == 10 { 8usize } else { 16usize }) }
+            },
+            13 => out.varint(effect_state(try state(s.down, try r.varint()))),
+            14 => try copy(mut r, mut out, Form.Named, Form.Named),
+            _ => fail "unknown metadata serializer {ty}",
+        }
+        if not keep(kind, index) { continue }
+        let key = if kind == 89 and index > 15 { index - 1 } else { index }
+        w.u8(key)
+        w.u8(u8.wrap(if ty == 5 { 3 } else if ty > 5 { ty - 1 } else { ty }))
+        if let problem = out.problem() { fail problem }
+        w.raw(out.into_bytes())
+    }
+    fail "unterminated entity metadata"
+}
+
+fn remember(s: mut Store, id: i32, kind: i32) ! Error {
+    _ = s.kinds.remove(id)
+    if s.kinds.len() >= 65536usize { fail "too many tracked entities" }
+    s.kinds.insert(id, kind)
+}
+
+/// A mob's initial metadata is inline, after the position, angles and velocity.
+pub struct Mob {}
+impl Handler<Store> for Mob {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.varint()
+        ctx.w.varint(id)
+        try ctx.r.copy_to(mut ctx.w, 16usize)
+        let kind = try ctx.r.varint()
+        ctx.w.varint(try ctx.store.down.entity(kind))
+        try ctx.r.copy_to(mut ctx.w, 33usize)
+        try metadata(ctx.store, kind, mut ctx.r, mut ctx.w)
+        try remember(mut ctx.store, id, kind)
+    }
+}
+
+/// A player carries its metadata after the UUID, position and two angles.
+pub struct Player {}
+impl Handler<Store> for Player {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.varint()
+        ctx.w.varint(id)
+        try ctx.r.copy_to(mut ctx.w, 42usize)
+        try metadata(ctx.store, 92, mut ctx.r, mut ctx.w)
+        _ = ctx.store.kinds.remove(id)
+    }
+}
+
+/// The falling block's data is a state, while item frames use a face.
+pub struct ObjectSpawn {}
+impl Handler<Store> for ObjectSpawn {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.varint()
+        ctx.w.varint(id)
+        try ctx.r.copy_to(mut ctx.w, 16usize)
+        let kind = i32(try ctx.r.u8())
+        let old = ctx.store.objects.get(kind) ?? 0
+        if old == 0 { fail "unknown object type {kind}" }
+        ctx.w.u8(u8.wrap(old))
+        try ctx.r.copy_to(mut ctx.w, 26usize)
+        let data = try ctx.r.i32()
+        if kind == 70 {
+            ctx.w.i32(effect_state(try state(ctx.store.down, data)))
+        } else if kind == 71 {
+            ctx.w.i32(match data { 2 => 2, 4 => 1, 5 => 3, _ => 0 })
+        } else { ctx.w.i32(data) }
+        try ctx.r.copy_to(mut ctx.w, 6usize)
+        try remember(mut ctx.store, id, -kind)
+    }
+}
+
+/// Subsequent updates use the kind recorded at spawn.
+pub struct Metadata {}
+impl Handler<Store> for Metadata {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.varint()
+        ctx.w.varint(id)
+        try metadata(ctx.store, ctx.store.kinds.get(id) ?? 0, mut ctx.r, mut ctx.w)
+    }
+}
+
+/// Entity IDs can be reused after a destroy.
+pub struct Destroy {}
+impl Handler<Store> for Destroy {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(65536usize)
+        ctx.w.count(n)
+        for _ in 0usize..n {
+            let id = try ctx.r.varint()
+            _ = ctx.store.kinds.remove(id)
+            ctx.w.varint(id)
+        }
+    }
+}
+
+/// Motive names are case-sensitive in 1.12.
+pub struct Painting {}
+impl Handler<Store> for Painting {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        try ctx.r.copy_to(mut ctx.w, 16usize)
+        let names = "Kebab Aztec Alban Aztec2 Bomb Plant Wasteland Pool Courbet Sea Sunset Creebet Wanderer Graham Match Bust Stage Void SkullAndRoses Wither Fighters Pointer Pigscene BurningSkull Skeleton DonkeyKong".split(" ")
+        let id = usize.wrap(try ctx.r.varint())
+        if id >= names.len() { fail "unknown painting {id}" }
+        ctx.w.string(names[id], 13)
+        try ctx.r.copy_to(mut ctx.w, 9usize)
+    }
+}
+
+/// Effects and removals use the same prefix.
+pub struct Effect {}
+impl Handler<Store> for Effect {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        let id = i32(try ctx.r.u8())
+        let mapped = ctx.store.effects.get(id) else { fail "unknown effect {id}" }
+        ctx.w.u8(u8.wrap(mapped))
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+@test
+fn names_stacks_block_states_and_booleans_change_serializers() ! Error {
+    let s = new_store()
+    var r = Reader.new(from_hex(String("02050103224122060600600100070dC908080701ff")))
+    var w = Writer.new()
+    try metadata(s, 18, mut r, mut w)
+    assert(to_hex(w.into_bytes()) == "020301410605002301000e00070ca3c003080601ff")
+}
+
+@test
+fn an_unknown_serializer_fails_even_on_a_substituted_mob() {
+    let s = new_store()
+    var r = Reader.new([13, 16, 255])
+    var w = Writer.new()
+    if let ok = metadata(s, 90, mut r, mut w) { panic("accepted unknown serializer") }
+}
+
+@test
+fn zombie_villager_and_substitute_metadata_do_not_change_client_field_types() ! Error {
+    let s = new_store()
+    for (kind, src, dst) in [(89, "0f0701100700110103ff", "0f0600100103ff"), (90, "0c0101ff", "ff"), (-60, "070103ff", "070103ff"), (-10, "0901c908ff", "0901a3c003ff"), (-3, "090f03c908ff", "0901250a01a3c0030b0100ff")] {
+        var r = Reader.new(from_hex(String(src)))
+        var w = Writer.new()
+        try metadata(s, kind, mut r, mut w)
+        let mapped = to_hex(w.into_bytes())
+        assert(mapped == dst, "kind {kind} produced {mapped}")
+    }
+}

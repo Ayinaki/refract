@@ -1,0 +1,131 @@
+/// Exercise both bounds in the same strict session across all three 1.12 releases.
+module steps.s340_393.entry_test
+
+import gen.packets.{packet_names}
+import nbt.tag.{Form, read}
+import pipeline.{Atlas, Mode, Output, Translator}
+import state.{State}
+import step.{Step}
+import steps.s335_338.entry as grid
+import steps.s338_340.entry as keep
+import steps.s340_393.entry.{step}
+import types.v1161.{pack_spanning}
+import wire.{Reader, Writer, from_hex, to_hex}
+
+fn find(lo: i32, hi: i32) -> Step? {
+    return match (lo, hi) {
+        (335, 338) => some(grid.step()),
+        (338, 340) => some(keep.step()),
+        (340, 393) => some(step()),
+        _ => none,
+    }
+}
+
+fn session(client: i32) -> Translator {
+    var atlas = Atlas.new([335, 338, 340, 393], packet_names, find)
+    var t = match Translator.new(mut atlas, client, 393, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(State.Play)
+    return t
+}
+
+@test
+fn the_server_gets_the_full_keep_alive_and_the_clients_clicked_variant() {
+    var t = session(335)
+    var out = Output.new()
+    _ = t.clientbound(0x21, from_hex(String("fedcba9876543210")), mut out)
+    assert(out.problems.is_empty() and out.to_client.len() == 1usize)
+    assert(out.to_client[0].id == 0x1f)
+    let token = out.body(out.to_client[0])
+    _ = t.serverbound(0x0c, token, mut out)
+    assert(out.to_server.len() == 1usize and out.to_server[0].id == 0x0e)
+    assert(to_hex(out.body(out.to_server[0])) == "fedcba9876543210")
+
+    _ = t.clientbound(0x17, from_hex(String("00000a00600200")), mut out)
+    assert(out.to_client.len() == 1usize and out.to_client[0].id == 0x16)
+    assert(to_hex(out.body(out.to_client[0])) == "00000a002302000e00")
+    _ = t.serverbound(0x08, from_hex(String("00000a00000100002302000e00")), mut out)
+    assert(out.to_server.len() == 1usize and out.to_server[0].id == 0x08)
+    assert(to_hex(out.body(out.to_server[0])) == "00000a0000010000600200")
+}
+
+@test
+fn tab_completion_and_login_queries_use_separate_transaction_ids() {
+    var t = session(340)
+    var out = Output.new()
+    t.set_state(State.Login)
+    _ = t.clientbound(4, [0x89, 1, 1, 97], mut out)
+    assert(out.to_client.is_empty() and out.to_server.len() == 1usize)
+    assert(out.to_server[0].id == 2 and to_hex(out.body(out.to_server[0])) == "890100")
+    t.set_state(State.Play)
+    _ = t.serverbound(1, [2, 47, 104, 0, 0], mut out)
+    assert(out.to_server.len() == 1usize and to_hex(out.body(out.to_server[0])) == "01022f68")
+    _ = t.clientbound(0x10, [0, 1, 1, 0], mut out)
+    assert(out.to_client.is_empty())
+    _ = t.clientbound(0x10, [1, 1, 1, 1, 2, 104, 105, 1, 2, 123, 125], mut out)
+    assert(out.to_client.len() == 1usize and to_hex(out.body(out.to_client[0])) == "01032f6869")
+}
+
+fn full_chunk(sky: bool) -> List<u8> {
+    var section = Writer.new()
+    section.u8(4)
+    section.varint(2)
+    section.varint(1097)
+    section.varint(7078)
+    var values = List<i32>()
+    for i in 0..4096 { values.push(if i == 0x321 { 1 } else { 0 }) }
+    pack_spanning(mut section, values, 4)
+    for _ in 0..2048 { section.u8(0x55) }
+    if sky { for _ in 0..2048 { section.u8(0xAA) } }
+    for _ in 0..256 { section.i32(1) }
+
+    var packet = Writer.new()
+    packet.i32(-2)
+    packet.i32(3)
+    packet.bool(true)
+    packet.varint(4)
+    packet.byte_array(section.into_bytes())
+    packet.varint(0)
+    return packet.into_bytes()
+}
+
+@test
+fn local_palette_keeps_light_and_derives_the_tile_at_signed_chunk_coordinates() ! Error {
+    var t = session(338)
+    var out = Output.new()
+    for sky in [true, false] {
+        if not sky { _ = t.clientbound(0x38, from_hex(String("ffffffff01000764656661756c74")), mut out) }
+        _ = t.clientbound(0x22, full_chunk(sky), mut out)
+        for problem in out.problems { panic(problem.message) }
+        assert(out.to_client.len() == 1usize and out.to_client[0].id == 0x20)
+        var r = Reader.new(out.body(out.to_client[0]))
+        try r.skip(10usize)
+        var data = Reader.new(try r.byte_array(65536usize))
+        assert((try data.u8()) == 4 and (try data.varint()) == 2)
+        assert((try data.varint()) == 574 and (try data.varint()) == 2816)
+        assert((try data.varint()) == 256)
+        try data.skip(2048usize)
+        for _ in 0..2048 { assert((try data.u8()) == 0x55) }
+        if sky { for _ in 0..2048 { assert((try data.u8()) == 0xAA) } }
+        for _ in 0..256 { assert((try data.u8()) == 1) }
+        assert(data.left() == 0usize and (try r.varint()) == 1)
+        let tag = try read(mut r, Form.Named) else { fail "missing banner" }
+        assert(tag.get(String("x"))!.as_int() == some(-31i64))
+        assert(tag.get(String("y"))!.as_int() == some(35i64))
+        assert(tag.get(String("z"))!.as_int() == some(50i64))
+        assert(tag.get(String("Base"))!.as_int() == some(1i64))
+        assert(r.left() == 0usize)
+    }
+}
+
+@test
+fn bad_chunks_and_slots_report_problems_without_emitting_partial_packets() {
+    var t = session(340)
+    var out = Output.new()
+    _ = t.clientbound(0x22, from_hex(String("00000000000000000001010f00")), mut out)
+    assert(out.problems.len() == 1usize and out.to_client.is_empty())
+    _ = t.clientbound(0x15, from_hex(String("000002ffff7fff0100")), mut out)
+    assert(out.problems.len() == 1usize and out.to_client.is_empty())
+}

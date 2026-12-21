@@ -1,0 +1,339 @@
+/// Chunk sections before the heightmap era. Both sides pack across long
+/// boundaries. 1.12 expects a zero palette length before direct data.
+module steps.s340_393.chunk
+
+import mappings.lookup.{IdMap}
+import nbt.tag.{Form, read, write}
+import std.nbt.{Tag}
+import step.{Ctx, Handler}
+import steps.s340_393.items.{patterns, plain}
+import steps.s340_393.store.{Store, new_store}
+import types.ids.{Ids}
+import types.v1161.{pack_spanning}
+import wire.{Position, Reader, Writer}
+
+/// Packed state used by falling blocks, break effects and block particles.
+pub fn effect_state(key: i32) -> i32 {
+    return (key >> 4) | ((key & 15) << 12)
+}
+
+/// The old client gets colour, note, pot contents and skull type from NBT.
+fn extra(id: i32) -> bool {
+    return match id {
+        248..=1003 | 5265..=5286 | 5447..=5566 | 6854..=7173 => true,
+        _ => false,
+    }
+}
+
+/// Correct states whose missing properties live in a legacy block entity.
+pub fn state(ids: Ids, id: i32) -> i32 ! Error {
+    if ids.from == 393 {
+        if id >= 5265 and id <= 5286 { return 140 << 4 }
+        if id >= 5447 and id <= 5566 {
+            let offset = (id - 5447) % 20
+            return (144 << 4) | (if offset < 4 { offset + 2 } else { 1 })
+        }
+        if id >= 6854 and id < 7110 { return (176 << 4) | ((id - 6854) % 16) }
+        if id >= 7110 and id <= 7173 { return (177 << 4) | (2 + (id - 7110) % 4) }
+        if id >= 748 and id <= 1003 { return try ids.state(972 + (id - 748) % 16) }
+    }
+    return try ids.state(id)
+}
+
+/// Read exactly 4096 values from a spanning section, least significant bit first.
+pub fn unpack(words: List<i64>, bits: u8) -> List<i32> ! Error {
+    if bits < 4 or bits > 14 or words.len() != usize(bits) * 64usize {
+        fail "invalid section width {bits} or long count {words.len()}"
+    }
+    let mask = (1i64 << i64(bits)) - 1i64
+    var out = List<i32>()
+    out.reserve(4096usize)
+    for i in 0usize..4096usize {
+        let bit = i * usize(bits)
+        let index = bit / 64usize
+        let shift = i64.wrap(bit % 64usize)
+        var value = u64.wrap(words[index]) >> u64.wrap(shift)
+        if shift + i64(bits) > 64i64 {
+            value |= u64.wrap(words[index + 1usize]) << u64.wrap(64i64 - shift)
+        }
+        out.push(i32.wrap(value & u64.wrap(mask)))
+    }
+    return out
+}
+
+/// Translate a section without its light. The map records YZX offsets which
+/// need a legacy block entity. Numeric-to-numeric steps leave it empty.
+pub fn section(ids: Ids, r: mut Reader, w: mut Writer, base: i32, tiles: mut Map<i32, i32>) ! Error {
+    let bits = try r.u8()
+    let direct = bits > 8
+    let flat = ids.from == 393
+    if bits < 4 or bits > 14 { fail "invalid chunk width {bits}" }
+    var palette = List<i32>()
+    var scan = direct
+    if direct {
+        if not flat and (try r.varint()) != 0 { fail "nonempty global palette" }
+        w.u8(13)
+        w.varint(0)
+    } else {
+        w.u8(bits)
+        let n = try r.count(1usize << usize(bits))
+        if n == 0usize { fail "empty local palette" }
+        w.count(n)
+        for _ in 0usize..n {
+            let id = try r.varint()
+            palette.push(id)
+            if flat and extra(id) { scan = true }
+            w.varint(try state(ids, id))
+        }
+    }
+    let count = try r.count(896usize)
+    if count != usize(bits) * 64usize { fail "invalid section size {count} at {bits} bits" }
+    if not scan {
+        w.count(count)
+        try r.copy_to(mut w, count * 8usize)
+        return
+    }
+    var words = List<i64>()
+    for _ in 0usize..count { words.push(try r.i64()) }
+    let values = try unpack(words, bits)
+    var mapped = List<i32>()
+    for (i, value) in values.enumerate() {
+        var id = value
+        if direct {
+            mapped.push(try state(ids, value))
+        } else {
+            if usize.wrap(value) >= palette.len() { fail "bad palette index {value}" }
+            id = palette[usize.wrap(value)]
+        }
+        if flat and extra(id) {
+            if tiles.len() >= 16384usize { fail "too many legacy block entities" }
+            tiles.insert(base + i32.wrap(i), id)
+        }
+    }
+    if direct {
+        pack_spanning(mut w, mapped, 13)
+    } else {
+        w.count(count)
+        for word in words { w.i64(word) }
+    }
+}
+
+fn pot(id: i32) -> (str, i32) {
+    return match id {
+        5266..=5271 => ("sapling", id - 5266),
+        5272 => ("tallgrass", 2),
+        5273 => ("yellow_flower", 0),
+        5274..=5282 => ("red_flower", id - 5274),
+        5283 => ("red_mushroom", 0),
+        5284 => ("brown_mushroom", 0),
+        5285 => ("deadbush", 0),
+        5286 => ("cactus", 0),
+        _ => ("air", 0),
+    }
+}
+
+fn augment(data: mut Tag, id: i32) -> i32 {
+    var kind = "banner"
+    var action = 6
+    if id <= 747 {
+        kind = "noteblock"
+        action = 0
+        _ = data.insert(String("note"), Tag.Byte(i8.wrap((id - 248) / 2 % 25)))
+        _ = data.insert(String("powered"), Tag.Byte(i8.wrap(1 - id % 2)))
+    } else if id <= 1003 {
+        kind = "bed"
+        action = 11
+        _ = data.insert(String("color"), Tag.Int((id - 748) / 16))
+    } else if id <= 5286 {
+        kind = "flower_pot"
+        action = 5
+        let (item, damage) = pot(id)
+        _ = data.insert(String("Item"), Tag.String("minecraft:{item}"))
+        _ = data.insert(String("Data"), Tag.Int(damage))
+    } else if id <= 5566 {
+        kind = "skull"
+        action = 4
+        let offset = (id - 5447) % 20
+        _ = data.insert(String("SkullType"), Tag.Byte(i8.wrap((id - 5447) / 20)))
+        if offset >= 4 { _ = data.insert(String("Rot"), Tag.Byte(i8.wrap(offset - 4))) }
+    } else {
+        let dye = if id < 7110 { (id - 6854) / 16 } else { (id - 7110) / 4 }
+        _ = data.insert(String("Base"), Tag.Int(15 - dye))
+    }
+    _ = data.insert(String("id"), Tag.String("minecraft:{kind}"))
+    return action
+}
+
+fn create(pos: Position) -> Tag {
+    var t = Tag.Compound(LinkedMap<String, Tag>())
+    _ = t.insert(String("x"), Tag.Int(pos.x))
+    _ = t.insert(String("y"), Tag.Int(pos.y))
+    _ = t.insert(String("z"), Tag.Int(pos.z))
+    return t
+}
+
+fn convert(data: mut Tag) {
+    if let name = (data.get(String("CustomName")) ?? Tag.End).as_str() {
+        _ = data.insert(String("CustomName"), Tag.String(plain(name, 32767)))
+    }
+    patterns(mut data)
+}
+
+fn coord(t: Tag, key: str) -> i32 {
+    return i32.wrap((t.get(String(key)) ?? Tag.End).as_int() ?? -1i64)
+}
+
+/// Shared 1.9.4–1.13 chunk body. Sky light follows the current dimension.
+pub fn chunk(ids: Ids, biomes: IdMap, sky: bool, r: mut Reader, w: mut Writer) ! Error {
+    let x = try r.i32()
+    let z = try r.i32()
+    let full = try r.bool()
+    let mask = try r.varint()
+    if mask < 0 or mask > 65535 { fail "invalid section mask {mask}" }
+    w.i32(x)
+    w.i32(z)
+    w.bool(full)
+    w.varint(mask)
+    var src = Reader.new(try r.byte_array(2097152usize))
+    var dst = Writer.new()
+    var tiles = Map<i32, i32>()
+    for y in 0..16 {
+        if mask & (1 << y) != 0 {
+            try section(ids, mut src, mut dst, y * 4096, mut tiles)
+            try src.copy_to(mut dst, if sky { 4096usize } else { 2048usize })
+        }
+    }
+    if full {
+        for _ in 0..256 {
+            let biome = if ids.from == 393 { try src.i32() } else { i32(try src.u8()) }
+            dst.u8(u8.wrap(biomes.get(biome) ?? 1))
+        }
+    }
+    if src.left() != 0usize { fail "trailing chunk bytes: {src.left()}" }
+    w.byte_array(dst.into_bytes())
+    if ids.from != 393 {
+        r.copy_rest_to(mut w)
+        return
+    }
+    let n = try r.count(65536usize)
+    var entities = Writer.new()
+    for _ in 0usize..n {
+        var data = (try read(mut r, Form.Named)) ?? Tag.End
+        let Tag.Compound(_) = data else { fail "invalid block entity" }
+        convert(mut data)
+        let key = (coord(data, "y") << 8) | ((coord(data, "z") & 15) << 4) | (coord(data, "x") & 15)
+        if let id = tiles.remove(key) { _ = augment(mut data, id) }
+        write(mut entities, Form.Named, some(data))
+    }
+    w.count(n + tiles.len())
+    if let problem = entities.problem() { fail problem }
+    w.raw(entities.into_bytes())
+    for (key, id) in tiles {
+        var data = create(Position { x: x * 16 + (key & 15), y: key >> 8, z: z * 16 + ((key >> 4) & 15) })
+        _ = augment(mut data, id)
+        write(mut w, Form.Named, some(data))
+    }
+}
+
+/// Full or partial chunk including lights, biomes and block entities.
+pub struct Chunk {}
+impl Handler<Store> for Chunk {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try chunk(ctx.store.down, ctx.store.biomes, ctx.store.skylight, mut ctx.r, mut ctx.w)
+    }
+}
+
+/// A single block update followed by its corresponding tile update.
+pub struct Changes {}
+impl Handler<Store> for Changes {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        var body = Writer.new()
+        var updates = List<Writer>()
+        let pos = try ctx.r.position(393)
+        body.position(pos, 340)
+        let id = try ctx.r.varint()
+        body.varint(try state(ctx.store.down, id))
+        try update(mut updates, pos, id)
+        ctx.to_client("block_change", body)
+        for packet in updates { ctx.to_client("tile_entity_data", packet) }
+    }
+}
+
+fn update(updates: mut List<Writer>, pos: Position, id: i32) ! Error {
+    if not extra(id) { return }
+    var tag = create(pos)
+    let action = augment(mut tag, id)
+    if action == 0 { return }
+    if updates.len() >= 4096usize { fail "too many tile updates" }
+    var out = Writer.new()
+    out.position(pos, 340)
+    out.u8(u8.wrap(action))
+    write(mut out, Form.Named, some(tag))
+    updates.push(out)
+}
+
+/// Multiple blocks indexed by packed local XZ and absolute Y.
+pub struct Multi {}
+impl Handler<Store> for Multi {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let x = try ctx.r.i32()
+        let z = try ctx.r.i32()
+        let n = try ctx.r.count(65536usize)
+        var body = Writer.new()
+        body.i32(x)
+        body.i32(z)
+        body.count(n)
+        var updates = List<Writer>()
+        for _ in 0usize..n {
+            let xz = i32(try ctx.r.u8())
+            let y = i32(try ctx.r.u8())
+            let id = try ctx.r.varint()
+            body.u8(u8.wrap(xz))
+            body.u8(u8.wrap(y))
+            body.varint(try state(ctx.store.down, id))
+            try update(mut updates, Position { x: x * 16 + (xz >> 4), y: y, z: z * 16 + (xz & 15) }, id)
+        }
+        ctx.to_client("multi_block_change", body)
+        for packet in updates { ctx.to_client("tile_entity_data", packet) }
+    }
+}
+
+/// Standalone tile updates retain their action except for the new conduit.
+pub struct Tile {}
+impl Handler<Store> for Tile {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        var out = Writer.new()
+        try ctx.r.copy_to(mut out, 8usize)
+        let action = try ctx.r.u8()
+        if action == 12 { return }
+        out.u8(action)
+        if let tag = try read(mut ctx.r, Form.Named) {
+            var data = tag
+            convert(mut data)
+            write(mut out, Form.Named, some(data))
+        } else { out.u8(0) }
+        ctx.to_client("tile_entity_data", out)
+    }
+}
+
+@test
+fn spanning_sections_remap_cross_word_values_and_collect_tile_offsets() ! Error {
+    let s = new_store()
+    var values = List<i32>()
+    for i in 0..4096 { values.push(if i == 4 { 7078 } else { 1097 }) }
+    var src = Writer.new()
+    src.u8(14)
+    pack_spanning(mut src, values, 14)
+    var r = Reader.new(src.into_bytes())
+    var w = Writer.new()
+    var tiles = Map<i32, i32>()
+    try section(s.down, mut r, mut w, 4096, mut tiles)
+    var dst = Reader.new(w.into_bytes())
+    assert((try dst.u8()) == 13 and (try dst.varint()) == 0)
+    let n = try dst.count(896usize)
+    var words = List<i64>()
+    for _ in 0usize..n { words.push(try dst.i64()) }
+    let result = try unpack(words, 13)
+    assert(result[4] == 2816 and result[5] == 574 and result[4095] == 574)
+    assert(tiles.get(4100) == some(7078) and tiles.len() == 1usize)
+}

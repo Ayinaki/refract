@@ -1,19 +1,80 @@
-/// The step between protocol 338 (1.12.1) and protocol 340 (1.12.2).
-///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// 1.12.1 sends a VarInt keep-alive token. 1.12.2 sends a long.
+/// Use connection-local handles so simultaneous probes with equal low
+/// words cannot collide, and stale replies cannot answer a new probe.
 module steps.s338_340.entry
 
-import step.{Step}
+import gen.packets.{packet_names}
+import pipeline.{Atlas, Mode, Output, Translator}
+import state.{Bound, Dir, State}
+import step.{Ctx, Handler, Step, Table, expect_complete}
+import wire.{Reader, Writer}
 
+struct Store {
+    next: i32
+    pending: Map<i32, i64>
+}
+
+fn fresh() -> Store {
+    return Store { next: 0, pending: Map<i32, i64>() }
+}
+
+struct Probe {}
+impl Handler<Store> for Probe {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let value = try ctx.r.i64()
+        ctx.store.next += 1
+        let token = ctx.store.next
+        // Vanilla has only one outstanding challenge. Bound the history
+        // for servers which pipeline several, even if replies never arrive.
+        _ = ctx.store.pending.remove(token - 64)
+        ctx.store.pending.insert(token, value)
+        ctx.w.varint(token)
+    }
+}
+
+struct Reply {}
+impl Handler<Store> for Reply {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let token = try ctx.r.varint()
+        let value = ctx.store.pending.remove(token) else { fail "unknown keep-alive token {token}" }
+        ctx.w.i64(value)
+    }
+}
+
+/// Translate the keep-alive challenge and its matching reply.
 pub fn step() -> Step {
-    return Step.stub(338, 340)
+    var t = Table<Store>.new(338, 340)
+    t.rewrite<Probe>(Dir.Down, State.Play, Bound.Clientbound, "keep_alive")
+    t.rewrite<Reply>(Dir.Down, State.Play, Bound.Serverbound, "keep_alive")
+    return t.build(fresh)
+}
+
+fn only(lo: i32, hi: i32) -> Step? {
+    return if lo == 338 and hi == 340 { some(step()) } else { none }
 }
 
 @test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 338 and made.hi == 340)
+fn matching_replies_restore_both_halves_and_cannot_be_reused() ! Error {
+    try expect_complete(step(), packet_names)
+    var atlas = Atlas.new([338, 340], packet_names, only)
+    var t = try Translator.new(mut atlas, 338, 340, Mode.Strict)
+    t.set_state(State.Play)
+    var out = Output.new()
+    let values = [7i64, i64.MIN + 7i64]
+    for (i, value) in values.enumerate() {
+        var body = Writer.new()
+        body.i64(value)
+        _ = t.clientbound(0x1f, body.into_bytes(), mut out)
+        assert(out.problems.is_empty() and out.to_client.len() == 1usize)
+        var r = Reader.new(out.body(out.to_client[0]))
+        assert((try r.varint()) == i32.wrap(i) + 1 and r.left() == 0usize)
+    }
+    for id in [2, 1] {
+        _ = t.serverbound(0x0b, [u8.wrap(id)], mut out)
+        assert(out.problems.is_empty() and out.to_server.len() == 1usize)
+        var r = Reader.new(out.body(out.to_server[0]))
+        assert((try r.i64()) == values[usize.wrap(id - 1)] and r.left() == 0usize)
+    }
+    _ = t.serverbound(0x0b, [1], mut out)
+    assert(out.problems.len() == 1usize and out.to_server.is_empty())
 }

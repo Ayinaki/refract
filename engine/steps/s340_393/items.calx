@@ -1,0 +1,232 @@
+/// Slots at the flattening boundary. A legacy item key is id * 16 + variant.
+/// Durability and filled-map numbers are independent of the variant.
+module steps.s340_393.items
+
+import nbt.tag.{Form, read, write}
+import std.json.{Json, parse}
+import std.nbt.{Tag}
+import steps.s340_393.store.{Store, new_store}
+import wire.{Reader, Writer, from_hex, to_hex}
+
+/// Plain text for old display names and scoreboard fields, bounded in UTF-16.
+pub fn plain(source: String, limit: i32) -> String {
+    var text = String("")
+    match parse(source.copy()) {
+        ok(tree) => append(tree, mut text),
+        err(_) => text = source.copy(),
+    }
+    var out = String("")
+    var units = 0
+    for ch in text.runes() {
+        units += if u32(ch) > 65535 { 2 } else { 1 }
+        if units > limit { break }
+        out.push(ch)
+    }
+    return out
+}
+
+fn append(tree: Json, text: mut String) {
+    match tree {
+        Json.Str(s) => text.push_str(s),
+        Json.Array(a) => {
+            for part in a { append(part, mut text) }
+        },
+        Json.Object(m) => {
+            for key in ["text", "translate", "with", "extra"] {
+                if let v = m.find(String(key)) { append(v, mut text) }
+            }
+        },
+        _ => {},
+    }
+}
+
+/// Legacy tools, armour, fishing rods, shears, carrot sticks, shields and elytra.
+pub fn durable(id: i32) -> bool {
+    return match id {
+        256..=259 | 261 | 267..=279 | 283..=286 | 290..=294 | 298..=317 | 346 | 359 | 398 | 442 | 443 => true,
+        _ => false,
+    }
+}
+
+const ENCHANTS: [str; 30] = ["protection", "fire_protection", "feather_falling", "blast_protection", "projectile_protection", "respiration", "aqua_affinity", "thorns", "depth_strider", "frost_walker", "binding_curse", "sharpness", "smite", "bane_of_arthropods", "knockback", "fire_aspect", "looting", "sweeping", "efficiency", "silk_touch", "unbreaking", "fortune", "power", "punch", "flame", "infinity", "luck_of_the_sea", "lure", "mending", "vanishing_curse"]
+const NUMBERS: [i16; 30] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 16, 17, 18, 19, 20, 21, 22, 32, 33, 34, 35, 48, 49, 50, 51, 61, 62, 70, 71]
+
+/// The enchantment table's numeric offers. Trident enchantments have no counterpart.
+pub fn offer(id: i32) -> i32 {
+    if id < 0 or id > 33 or (id >= 28 and id <= 31) { return -1 }
+    return i32(NUMBERS[usize.wrap(if id > 31 { id - 4 } else { id })])
+}
+
+fn enchantments(tag: mut Tag, src: str, dst: str, to_old: bool) {
+    let Tag.List(list) = tag.remove(String(src)) ?? Tag.End else return
+    var out = List<Tag>()
+    for entry in list {
+        var value = entry.copy()
+        let old = value.remove(String("id")) else continue
+        for (i, name) in ENCHANTS.enumerate() {
+            if to_old {
+                let key = old.as_str() ?? String("")
+                if key != name and key != "minecraft:{name}" { continue }
+                _ = value.insert(String("id"), Tag.Short(NUMBERS[i]))
+            } else {
+                if (old.as_int() ?? -1i64) != i64(NUMBERS[i]) { continue }
+                _ = value.insert(String("id"), Tag.String("minecraft:{name}"))
+            }
+            out.push(value)
+            break
+        }
+    }
+    _ = tag.insert(String(dst), Tag.List(out))
+}
+
+// Use the 1.12 entity names in EntityTag, including the two illagers.
+const EGGS: [str; 51] = ["bat", "blaze", "cave_spider", "chicken", "cod", "cow", "creeper", "dolphin", "donkey", "drowned", "elder_guardian", "enderman", "endermite", "evocation_illager", "ghast", "guardian", "horse", "husk", "llama", "magma_cube", "mooshroom", "mule", "ocelot", "parrot", "phantom", "pig", "polar_bear", "pufferfish", "rabbit", "salmon", "sheep", "shulker", "silverfish", "skeleton", "skeleton_horse", "slime", "spider", "squid", "stray", "tropical_fish", "turtle", "vex", "villager", "vindication_illager", "witch", "wither_skeleton", "wolf", "zombie", "zombie_horse", "zombie_pigman", "zombie_villager"]
+
+/// Banner pattern colours in 1.12 count from black instead of white.
+pub fn patterns(tag: mut Tag) {
+    let Tag.List(list) = tag.remove(String("Patterns")) ?? Tag.End else return
+    var out = List<Tag>()
+    for pattern in list {
+        var p = pattern.copy()
+        if let color = (p.get(String("Color")) ?? Tag.End).as_int() {
+            _ = p.insert(String("Color"), Tag.Int(15 - i32.wrap(color)))
+        }
+        out.push(p)
+    }
+    _ = tag.insert(String("Patterns"), Tag.List(out))
+}
+
+fn convert(tag: mut Tag, to_old: bool) {
+    if let display = tag.remove(String("display")) {
+        var d = display
+        if let name = (d.get(String("Name")) ?? Tag.End).as_str() {
+            let text = if to_old { plain(name, 32767) } else { "{Json.Str(name)}" }
+            _ = d.insert(String("Name"), Tag.String(text))
+        }
+        _ = tag.insert(String("display"), d)
+    }
+    if let block = tag.remove(String("BlockEntityTag")) {
+        var data = block
+        patterns(mut data)
+        _ = tag.insert(String("BlockEntityTag"), data)
+    }
+    if to_old {
+        enchantments(mut tag, "Enchantments", "ench", true)
+    } else {
+        enchantments(mut tag, "ench", "Enchantments", false)
+    }
+    enchantments(mut tag, "StoredEnchantments", "StoredEnchantments", to_old)
+}
+
+fn empty() -> Tag { return Tag.Compound(LinkedMap<String, Tag>()) }
+
+fn finish(w: mut Writer, tag: own Tag) {
+    if tag.len() == 0usize { w.u8(0) } else { write(mut w, Form.Named, some(tag)) }
+}
+
+/// Write a 1.12.2 slot and also return its numeric ID and damage for particles.
+pub fn down(s: Store, r: mut Reader, w: mut Writer) -> (i32, i32) ! Error {
+    let flat = i32(try r.i16())
+    if flat == -1 {
+        w.i16(-1)
+        return (0, 0)
+    }
+    let key = try s.down.item(flat)
+    let id = key >> 4
+    let count = try r.i8()
+    var data = (try read(mut r, Form.Named)) ?? empty()
+    var damage = key & 15
+    if durable(id) or id == 358 {
+        let field = if id == 358 { "map" } else { "Damage" }
+        damage = i32.wrap((data.remove(String(field)) ?? Tag.End).as_int() ?? 0i64)
+    }
+    if flat >= 634 and flat <= 684 {
+        var entity = data.remove(String("EntityTag")) ?? empty()
+        _ = entity.insert(String("id"), Tag.String("minecraft:{EGGS[usize.wrap(flat - 634)]}"))
+        _ = data.insert(String("EntityTag"), entity)
+    }
+    convert(mut data, true)
+    w.i16(i16.wrap(id))
+    w.i8(count)
+    w.i16(i16.wrap(damage))
+    finish(mut w, data)
+    return (id, damage)
+}
+
+/// A creative, clicked or book stack, headed toward the 1.13 server.
+pub fn up(s: Store, r: mut Reader, w: mut Writer) ! Error {
+    let id = i32(try r.i16())
+    if id == -1 {
+        w.i16(-1)
+        return
+    }
+    let count = try r.i8()
+    let damage = i32(try r.i16())
+    var data = (try read(mut r, Form.Named)) ?? empty()
+    let variant = if durable(id) or id == 358 { 0 } else { damage & 15 }
+    var flat = s.items.get(id * 16 + variant) ?? 0
+    if flat == 0 { fail "unknown legacy item {id}:{damage}" }
+    if id == 358 {
+        _ = data.insert(String("map"), Tag.Int(damage))
+    } else if durable(id) {
+        _ = data.insert(String("Damage"), Tag.Int(damage))
+    } else if id == 383 {
+        var entity = data.remove(String("EntityTag")) ?? empty()
+        let name = (entity.remove(String("id")) ?? Tag.End).as_str() ?? String("")
+        for (i, kind) in EGGS.enumerate() {
+            if name == kind or name == "minecraft:{kind}" { flat = 634 + i32.wrap(i) }
+        }
+        if entity.len() > 0usize { _ = data.insert(String("EntityTag"), entity) }
+    }
+    convert(mut data, false)
+    w.i16(i16.wrap(flat))
+    w.i8(count)
+    finish(mut w, data)
+}
+
+@test
+fn variants_and_high_damage_use_different_fields() ! Error {
+    let s = new_store()
+    for (hi, lo) in [("00600200", "002302000e00"), ("01ea010a000003000644616d6167650000012c00", "011601012c00"), ("0260010a00000300036d6170000007d000", "01660107d000"), ("ffff", "ffff")] {
+        var r = Reader.new(from_hex(String(hi)))
+        var w = Writer.new()
+        _ = try down(s, mut r, mut w)
+        let bytes = w.into_bytes()
+        assert(to_hex(bytes) == lo, "{hi} became {to_hex(bytes)}")
+        var back = Reader.new(bytes)
+        var result = Writer.new()
+        try up(s, mut back, mut result)
+        assert(to_hex(result.into_bytes()) == hi)
+    }
+}
+
+@test
+fn components_are_bounded_without_splitting_unicode() {
+    assert(plain(String("\{\"text\":\"a\",\"extra\":[\"😀x\"]\}"), 3) == "a😀")
+    assert(plain(String("abc"), 2) == "ab")
+    assert(offer(32) == 70 and offer(29) == -1)
+}
+
+@test
+fn enchantment_ids_and_spawn_egg_entity_tags_round_trip() ! Error {
+    let s = new_store()
+    var data = empty()
+    var enchantment = empty()
+    _ = enchantment.insert(String("id"), Tag.String(String("minecraft:sharpness")))
+    _ = enchantment.insert(String("lvl"), Tag.Short(4))
+    _ = data.insert(String("Enchantments"), Tag.List([enchantment]))
+    convert(mut data, true)
+    let Tag.List(list) = data.get(String("ench")) ?? Tag.End else { fail "no legacy enchantments" }
+    assert(list[0].get(String("id")) == some(Tag.Short(16)))
+    assert(list[0].get(String("lvl")) == some(Tag.Short(4)))
+    convert(mut data, false)
+    let Tag.List(restored) = data.get(String("Enchantments")) ?? Tag.End else { fail "no flat enchantments" }
+    assert(restored[0].get(String("id")) == some(Tag.String(String("minecraft:sharpness"))))
+    var egg = Reader.new(from_hex(String("02a90100")))
+    var lo = Writer.new()
+    _ = try down(s, mut egg, mut lo)
+    var legacy = Reader.new(lo.into_bytes())
+    var flat = Writer.new()
+    try up(s, mut legacy, mut flat)
+    assert(to_hex(flat.into_bytes()) == "02a90100")
+}

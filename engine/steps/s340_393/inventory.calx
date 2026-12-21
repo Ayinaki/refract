@@ -1,0 +1,138 @@
+/// The two short-ID slot formats in windows, advancement displays and equipment.
+module steps.s340_393.inventory
+
+import step.{Ctx, Handler}
+import steps.s340_393.items.{down, offer, up}
+import steps.s340_393.store.{Store, new_store}
+import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
+
+/// A window's item count is signed short, not VarInt.
+pub struct Window {}
+impl Handler<Store> for Window {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.u8(try ctx.r.u8())
+        let n = try ctx.r.i16()
+        if n < 0 or usize.wrap(n) > ctx.r.left() / 2usize { fail "bad window size {n}" }
+        ctx.w.i16(n)
+        for _ in 0..i32(n) { _ = try down(ctx.store, mut ctx.r, mut ctx.w) }
+    }
+}
+
+/// The window and slot form a three-byte prefix.
+pub struct Slot {}
+impl Handler<Store> for Slot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 3usize)
+        _ = try down(ctx.store, mut ctx.r, mut ctx.w)
+    }
+}
+
+/// Each equipment packet still contains just one slot.
+pub struct Equipment {}
+impl Handler<Store> for Equipment {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.varint(try ctx.r.varint())
+        _ = try down(ctx.store, mut ctx.r, mut ctx.w)
+    }
+}
+
+/// The old cooldown applies to all variants.
+pub struct Cooldown {}
+impl Handler<Store> for Cooldown {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint((try ctx.store.down.item(try ctx.r.varint())) >> 4)
+        ctx.w.varint(try ctx.r.varint())
+    }
+}
+
+/// A client click includes the client's predicted stack.
+pub struct Click {}
+impl Handler<Store> for Click {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 7usize)
+        try up(ctx.store, mut ctx.r, mut ctx.w)
+    }
+}
+
+/// Creative writes have only a short slot index before the stack.
+pub struct Creative {}
+impl Handler<Store> for Creative {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        try up(ctx.store, mut ctx.r, mut ctx.w)
+    }
+}
+
+/// Property IDs overlap between window types.
+pub struct Open {}
+impl Handler<Store> for Open {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = i32(try ctx.r.u8())
+        let kind = try ctx.r.string(32)
+        ctx.store.enchanting = if kind == "minecraft:enchanting_table" { id } else { -1 }
+        ctx.pass()
+    }
+}
+
+/// The three lapis-table offers are enchantment registry IDs.
+pub struct Property {}
+impl Handler<Store> for Property {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.u8()
+        let key = try ctx.r.i16()
+        let value = try ctx.r.i16()
+        ctx.w.u8(id)
+        ctx.w.i16(key)
+        if i32(id) == ctx.store.enchanting and key >= 4 and key <= 6 {
+            ctx.w.i16(i16.wrap(offer(i32(value))))
+        } else { ctx.w.i16(value) }
+    }
+}
+
+fn strings(r: mut Reader) ! Error {
+    let n = try r.count(65536usize)
+    for _ in 0usize..n { _ = try r.string(MAX_STRING) }
+}
+
+fn advancements(s: Store, r: mut Reader, w: mut Writer) ! Error {
+    var start = r.mark()
+    _ = try r.bool()
+    let n = try r.count(65536usize)
+    for _ in 0usize..n {
+        _ = try r.string(MAX_STRING)
+        if try r.present() { _ = try r.string(MAX_STRING) }
+        if try r.present() {
+            _ = try r.string(262144)
+            _ = try r.string(262144)
+            r.copy_since(start, mut w)
+            _ = try down(s, mut r, mut w)
+            start = r.mark()
+            _ = try r.varint()
+            if (try r.i32()) & 1 != 0 { _ = try r.string(MAX_STRING) }
+            try r.skip(8usize)
+        }
+        try strings(mut r)
+        let groups = try r.count(65536usize)
+        for _ in 0usize..groups { try strings(mut r) }
+    }
+    r.copy_since(start, mut w)
+    r.copy_rest_to(mut w)
+}
+
+/// Only the display icons change. Keep criteria, requirements and progress.
+pub struct Advancements {}
+impl Handler<Store> for Advancements {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try advancements(ctx.store, mut ctx.r, mut ctx.w)
+    }
+}
+
+@test
+fn advancement_icons_do_not_consume_the_next_entry() ! Error {
+    let s = new_store()
+    var r = Reader.new(from_hex(String("0002016100010000006001000000000000000000000000000000000162000000000000")))
+    var w = Writer.new()
+    try advancements(s, mut r, mut w)
+    assert(to_hex(w.into_bytes()) == "0002016100010000002301000e000000000000000000000000000000000162000000000000")
+}

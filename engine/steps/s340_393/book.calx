@@ -1,0 +1,299 @@
+/// Numeric recipes and statistics. These are registry keys, not recipe
+/// definitions. Recipe order is the 1.12.2 server's aku.a registry, matched
+/// to the 1.13 crafting identifiers, including renames such as snow_block.
+module steps.s340_393.book
+
+import step.{Ctx, Handler}
+import steps.s340_393.store.{Store, new_store}
+import wire.{MAX_STRING, Reader, Writer}
+
+const RECIPES: [str; 443] = [
+    "armor_dye", "book_cloning", "map_cloning", "map_extending", "firework_rocket", "repair_item",
+    "tipped_arrow", "banner_duplicate", "banner_add_pattern", "shield_decoration", "shulker_box_coloring", "yellow_wool",
+    "yellow_terracotta", "yellow_stained_glass_pane", "yellow_stained_glass", "yellow_dye_from_sunflower", "yellow_dye_from_dandelion", "yellow_concrete_powder",
+    "yellow_carpet", "yellow_bed_from_white_bed", "yellow_bed", "yellow_banner", "writable_book", "wooden_sword",
+    "wooden_shovel", "oak_pressure_plate", "wooden_pickaxe", "wooden_hoe", "oak_door", "oak_button",
+    "wooden_axe", "white_terracotta", "white_stained_glass_pane", "white_stained_glass", "white_concrete_powder", "white_carpet",
+    "white_bed", "white_banner", "wheat", "tripwire_hook", "trapped_chest", "oak_trapdoor",
+    "torch", "tnt_minecart", "tnt", "sugar", "white_wool_from_string", "stone_bricks",
+    "stone_sword", "cobblestone_stairs", "stone_slab", "stone_shovel", "stone_pressure_plate", "stone_pickaxe",
+    "stone_hoe", "stone_button", "stone_brick_stairs", "stone_brick_slab", "stone_axe", "sticky_piston",
+    "stick", "spruce_slab", "spruce_stairs", "spruce_planks", "spruce_fence_gate", "spruce_fence",
+    "spruce_door", "spruce_boat", "spectral_arrow", "glistering_melon_slice", "snow", "snow_block",
+    "cut_sandstone", "cut_red_sandstone", "slime_ball", "slime_block", "sign", "shield",
+    "shears", "sea_lantern", "sandstone_stairs", "sandstone_slab", "sandstone", "repeater",
+    "redstone_torch", "redstone_lamp", "redstone_block", "redstone", "red_wool", "red_terracotta",
+    "red_stained_glass_pane", "red_stained_glass", "red_sandstone_stairs", "red_sandstone_slab", "red_sandstone", "red_nether_bricks",
+    "red_dye_from_tulip", "red_dye_from_rose_bush", "red_dye_from_poppy", "red_dye_from_beetroot", "red_concrete_powder", "red_carpet",
+    "red_bed_from_white_bed", "red_bed", "red_banner", "rail", "rabbit_stew_from_red_mushroom", "rabbit_stew_from_brown_mushroom",
+    "quartz_stairs", "quartz_slab", "quartz_block", "purpur_stairs", "purpur_slab", "purpur_pillar",
+    "purpur_block", "purple_wool", "purple_terracotta", "purple_stained_glass_pane", "purple_stained_glass", "shulker_box",
+    "purple_dye", "purple_concrete_powder", "purple_carpet", "purple_bed_from_white_bed", "purple_bed", "purple_banner",
+    "pumpkin_seeds", "pumpkin_pie", "prismarine_bricks", "prismarine", "polished_granite", "polished_diorite",
+    "polished_andesite", "piston", "pink_wool", "pink_terracotta", "pink_stained_glass_pane", "pink_stained_glass",
+    "pink_dye_from_red_bonemeal", "pink_dye_from_pink_tulip", "pink_dye_from_peony", "pink_concrete_powder", "pink_carpet", "pink_bed_from_white_bed",
+    "pink_bed", "pink_banner", "quartz_pillar", "paper", "painting", "orange_wool",
+    "orange_terracotta", "orange_stained_glass_pane", "orange_stained_glass", "orange_dye_from_red_yellow", "orange_dye_from_orange_tulip", "orange_concrete_powder",
+    "orange_carpet", "orange_bed_from_white_bed", "orange_bed", "orange_banner", "observer", "oak_slab",
+    "oak_stairs", "oak_planks", "note_block", "nether_wart_block", "nether_brick_stairs", "nether_brick_slab",
+    "nether_brick_fence", "nether_bricks", "mushroom_stew", "mossy_stone_bricks", "mossy_cobblestone_wall", "mossy_cobblestone",
+    "minecart", "melon_seeds", "melon", "map", "magma_cream", "magma_block",
+    "magenta_wool", "magenta_terracotta", "magenta_stained_glass_pane", "magenta_stained_glass", "magenta_dye_from_purple_and_pink", "magenta_dye_from_lilac",
+    "magenta_dye_from_lapis_red_pink", "magenta_dye_from_lapis_ink_bonemeal", "magenta_dye_from_allium", "magenta_concrete_powder", "magenta_carpet", "magenta_bed_from_white_bed",
+    "magenta_bed", "magenta_banner", "jack_o_lantern", "lime_wool", "lime_terracotta", "lime_stained_glass_pane",
+    "lime_stained_glass", "lime_dye", "lime_concrete_powder", "lime_carpet", "lime_bed_from_white_bed", "lime_bed",
+    "lime_banner", "light_weighted_pressure_plate", "light_gray_wool", "light_gray_terracotta", "light_gray_stained_glass_pane", "light_gray_stained_glass",
+    "light_gray_dye_from_white_tulip", "light_gray_dye_from_oxeye_daisy", "light_gray_dye_from_ink_bonemeal", "light_gray_dye_from_gray_bonemeal", "light_gray_dye_from_azure_bluet", "light_gray_concrete_powder",
+    "light_gray_carpet", "light_gray_bed_from_white_bed", "light_gray_bed", "light_gray_banner", "light_blue_wool", "light_blue_terracotta",
+    "light_blue_stained_glass_pane", "light_blue_stained_glass", "light_blue_dye_from_lapis_bonemeal", "light_blue_dye_from_blue_orchid", "light_blue_concrete_powder", "light_blue_carpet",
+    "light_blue_bed_from_white_bed", "light_blue_bed", "light_blue_banner", "lever", "leather_leggings", "leather_helmet",
+    "leather_chestplate", "leather_boots", "leather", "lead", "lapis_lazuli", "lapis_block",
+    "ladder", "jungle_slab", "jungle_stairs", "jungle_planks", "jungle_fence_gate", "jungle_fence",
+    "jungle_door", "jungle_boat", "jukebox", "item_frame", "iron_trapdoor", "iron_sword",
+    "iron_shovel", "iron_pickaxe", "iron_nugget", "iron_leggings", "iron_ingot_from_nuggets", "iron_ingot_from_iron_block",
+    "iron_hoe", "iron_helmet", "iron_door", "iron_chestplate", "iron_boots", "iron_block",
+    "iron_bars", "iron_axe", "hopper_minecart", "hopper", "heavy_weighted_pressure_plate", "hay_block",
+    "green_wool", "green_terracotta", "green_stained_glass_pane", "green_stained_glass", "green_concrete_powder", "green_carpet",
+    "green_bed_from_white_bed", "green_bed", "green_banner", "gray_wool", "gray_terracotta", "gray_stained_glass_pane",
+    "gray_stained_glass", "gray_dye", "gray_concrete_powder", "gray_carpet", "gray_bed_from_white_bed", "gray_bed",
+    "gray_banner", "granite", "golden_sword", "golden_shovel", "powered_rail", "golden_pickaxe",
+    "golden_leggings", "golden_hoe", "golden_helmet", "golden_chestplate", "golden_carrot", "golden_boots",
+    "golden_axe", "golden_apple", "gold_nugget", "gold_ingot_from_nuggets", "gold_ingot_from_gold_block", "gold_block",
+    "glowstone", "glass_pane", "glass_bottle", "furnace_minecart", "furnace", "flower_pot",
+    "flint_and_steel", "fishing_rod", "fire_charge", "fermented_spider_eye", "oak_fence_gate", "oak_fence",
+    "ender_eye", "ender_chest", "end_rod", "end_crystal", "end_stone_bricks", "enchanting_table",
+    "emerald_block", "emerald", "dropper", "dispenser", "diorite", "diamond_sword",
+    "diamond_shovel", "diamond_pickaxe", "diamond_leggings", "diamond_hoe", "diamond_helmet", "diamond_chestplate",
+    "diamond_boots", "diamond_block", "diamond_axe", "diamond", "detector_rail", "daylight_detector",
+    "dark_prismarine", "dark_oak_slab", "dark_oak_stairs", "dark_oak_planks", "dark_oak_fence_gate", "dark_oak_fence",
+    "dark_oak_door", "dark_oak_boat", "cyan_wool", "cyan_terracotta", "cyan_stained_glass_pane", "cyan_stained_glass",
+    "cyan_dye", "cyan_concrete_powder", "cyan_carpet", "cyan_bed_from_white_bed", "cyan_bed", "cyan_banner",
+    "crafting_table", "cookie", "compass", "comparator", "cobblestone_wall", "cobblestone_slab",
+    "coarse_dirt", "coal_block", "coal", "clock", "clay", "chiseled_stone_bricks",
+    "chiseled_sandstone", "chiseled_red_sandstone", "chiseled_quartz_block", "chest_minecart", "chest", "cauldron",
+    "carrot_on_a_stick", "cake", "bucket", "brown_wool", "brown_terracotta", "brown_stained_glass_pane",
+    "brown_stained_glass", "brown_concrete_powder", "brown_carpet", "brown_bed_from_white_bed", "brown_bed", "brown_banner",
+    "brick_stairs", "brick_slab", "bricks", "brewing_stand", "bread", "bowl",
+    "bow", "bookshelf", "book", "bone_meal", "bone_meal_from_bone_block", "bone_block",
+    "oak_boat", "blue_wool", "blue_terracotta", "blue_stained_glass_pane", "blue_stained_glass", "blue_concrete_powder",
+    "blue_carpet", "blue_bed_from_white_bed", "blue_bed", "blue_banner", "blaze_powder", "black_wool",
+    "black_terracotta", "black_stained_glass_pane", "black_stained_glass", "black_concrete_powder", "black_carpet", "black_bed_from_white_bed",
+    "black_bed", "black_banner", "birch_slab", "birch_stairs", "birch_planks", "birch_fence_gate",
+    "birch_fence", "birch_door", "birch_boat", "beetroot_soup", "beacon", "arrow",
+    "armor_stand", "anvil", "andesite", "activator_rail", "acacia_slab", "acacia_stairs",
+    "acacia_planks", "acacia_fence_gate", "acacia_fence", "acacia_door", "acacia_boat",
+]
+
+fn recipe(id: i32) -> String ! Error {
+    if id < 0 or id >= 443 { fail "unknown legacy recipe {id}" }
+    return "minecraft:{RECIPES[usize.wrap(id)]}"
+}
+
+fn index(key: String) -> i32? {
+    let bare = if key.starts_with("minecraft:") { key[10usize..key.len()].copy() } else { key.copy() }
+    if bare.len() > 80usize { return none }
+    for (i, name) in RECIPES.enumerate() {
+        if bare == name { return some(i32.wrap(i)) }
+    }
+    return none
+}
+
+fn list(r: mut Reader, w: mut Writer) ! Error {
+    let n = try r.count(65536usize)
+    var ids = List<i32>()
+    for _ in 0usize..n {
+        if let id = index(try r.string(MAX_STRING)) { ids.push(id) }
+    }
+    w.count(ids.len())
+    for id in ids { w.varint(id) }
+}
+
+/// The legacy book has just the crafting tab and two preferences.
+pub struct Unlock {}
+impl Handler<Store> for Unlock {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let mode = try ctx.r.varint()
+        ctx.w.varint(mode)
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        _ = try ctx.r.bytes(2usize)
+        try list(mut ctx.r, mut ctx.w)
+        if mode == 0 { try list(mut ctx.r, mut ctx.w) }
+    }
+}
+
+/// Only show a ghost recipe the client knows.
+pub struct Response {}
+impl Handler<Store> for Response {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = try ctx.r.u8()
+        let id = index(try ctx.r.string(MAX_STRING)) else return
+        var out = Writer.new()
+        out.u8(window)
+        out.varint(id)
+        ctx.to_client("craft_recipe_response", out)
+    }
+}
+
+/// The placement request carries a VarInt, the seen notification an int.
+pub struct Request {}
+impl Handler<Store> for Request {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.u8(try ctx.r.u8())
+        ctx.w.string(try recipe(try ctx.r.varint()), MAX_STRING)
+        ctx.w.bool(try ctx.r.bool())
+    }
+}
+
+/// Translate a seen notification or set the two new furnace flags to false.
+pub struct Book {}
+impl Handler<Store> for Book {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let mode = try ctx.r.varint()
+        ctx.w.varint(mode)
+        if mode == 0 {
+            ctx.w.string(try recipe(try ctx.r.i32()), MAX_STRING)
+        } else if mode == 1 {
+            try ctx.r.copy_to(mut ctx.w, 2usize)
+            ctx.w.bool(false)
+            ctx.w.bool(false)
+        } else { fail "unknown book action {mode}" }
+    }
+}
+
+// Numeric 1.12 keys from minecraft-data, with records 2256–2267 after 453.
+const KEYS: [str; 466] = [
+    "air", "stone", "grass", "dirt", "cobblestone", "planks",
+    "sapling", "bedrock", "flowing_water", "water", "flowing_lava", "lava",
+    "sand", "gravel", "gold_ore", "iron_ore", "coal_ore", "log",
+    "leaves", "sponge", "glass", "lapis_ore", "lapis_block", "dispenser",
+    "sandstone", "noteblock", "bed", "golden_rail", "detector_rail", "sticky_piston",
+    "web", "tallgrass", "deadbush", "piston", "piston_head", "wool",
+    "piston_extension", "yellow_flower", "red_flower", "brown_mushroom", "red_mushroom", "gold_block",
+    "iron_block", "double_stone_slab", "stone_slab", "brick_block", "tnt", "bookshelf",
+    "mossy_cobblestone", "obsidian", "torch", "fire", "mob_spawner", "oak_stairs",
+    "chest", "redstone_wire", "diamond_ore", "diamond_block", "crafting_table", "wheat",
+    "farmland", "furnace", "lit_furnace", "standing_sign", "wooden_door", "ladder",
+    "rail", "stone_stairs", "wall_sign", "lever", "stone_pressure_plate", "iron_door",
+    "wooden_pressure_plate", "redstone_ore", "lit_redstone_ore", "unlit_redstone_torch", "redstone_torch", "stone_button",
+    "snow_layer", "ice", "snow", "cactus", "clay", "reeds",
+    "jukebox", "fence", "pumpkin", "netherrack", "soul_sand", "glowstone",
+    "portal", "lit_pumpkin", "cake", "unpowered_repeater", "powered_repeater", "stained_glass",
+    "trapdoor", "monster_egg", "stonebrick", "brown_mushroom_block", "red_mushroom_block", "iron_bars",
+    "glass_pane", "melon_block", "pumpkin_stem", "melon_stem", "vine", "fence_gate",
+    "brick_stairs", "stone_brick_stairs", "mycelium", "waterlily", "nether_brick", "nether_brick_fence",
+    "nether_brick_stairs", "nether_wart", "enchanting_table", "brewing_stand", "cauldron", "end_portal",
+    "end_portal_frame", "end_stone", "dragon_egg", "redstone_lamp", "lit_redstone_lamp", "double_wooden_slab",
+    "wooden_slab", "cocoa", "sandstone_stairs", "emerald_ore", "ender_chest", "tripwire_hook",
+    "tripwire", "emerald_block", "spruce_stairs", "birch_stairs", "jungle_stairs", "command_block",
+    "beacon", "cobblestone_wall", "flower_pot", "carrots", "potatoes", "wooden_button",
+    "skull", "anvil", "trapped_chest", "light_weighted_pressure_plate", "heavy_weighted_pressure_plate", "unpowered_comparator",
+    "powered_comparator", "daylight_detector", "redstone_block", "quartz_ore", "hopper", "quartz_block",
+    "quartz_stairs", "activator_rail", "dropper", "stained_hardened_clay", "stained_glass_pane", "leaves2",
+    "log2", "acacia_stairs", "dark_oak_stairs", "slime", "barrier", "iron_trapdoor",
+    "prismarine", "sea_lantern", "hay_block", "carpet", "hardened_clay", "coal_block",
+    "packed_ice", "double_plant", "standing_banner", "wall_banner", "daylight_detector_inverted", "red_sandstone",
+    "red_sandstone_stairs", "double_stone_slab2", "stone_slab2", "spruce_fence_gate", "birch_fence_gate", "jungle_fence_gate",
+    "dark_oak_fence_gate", "acacia_fence_gate", "spruce_fence", "birch_fence", "jungle_fence", "dark_oak_fence",
+    "acacia_fence", "spruce_door", "birch_door", "jungle_door", "acacia_door", "dark_oak_door",
+    "end_rod", "chorus_plant", "chorus_flower", "purpur_block", "purpur_pillar", "purpur_stairs",
+    "purpur_double_slab", "purpur_slab", "end_bricks", "beetroots", "grass_path", "end_gateway",
+    "repeating_command_block", "chain_command_block", "frosted_ice", "magma", "nether_wart_block", "red_nether_brick",
+    "bone_block", "structure_void", "observer", "white_shulker_box", "orange_shulker_box", "magenta_shulker_box",
+    "light_blue_shulker_box", "yellow_shulker_box", "lime_shulker_box", "pink_shulker_box", "gray_shulker_box", "silver_shulker_box",
+    "cyan_shulker_box", "purple_shulker_box", "blue_shulker_box", "brown_shulker_box", "green_shulker_box", "red_shulker_box",
+    "black_shulker_box", "white_glazed_terracotta", "orange_glazed_terracotta", "magenta_glazed_terracotta", "light_blue_glazed_terracotta", "yellow_glazed_terracotta",
+    "lime_glazed_terracotta", "pink_glazed_terracotta", "gray_glazed_terracotta", "silver_glazed_terracotta", "cyan_glazed_terracotta", "purple_glazed_terracotta",
+    "blue_glazed_terracotta", "brown_glazed_terracotta", "green_glazed_terracotta", "red_glazed_terracotta", "black_glazed_terracotta", "concrete",
+    "concrete_powder", "", "", "structure_block", "iron_shovel", "iron_pickaxe",
+    "iron_axe", "flint_and_steel", "apple", "bow", "arrow", "coal",
+    "diamond", "iron_ingot", "gold_ingot", "iron_sword", "wooden_sword", "wooden_shovel",
+    "wooden_pickaxe", "wooden_axe", "stone_sword", "stone_shovel", "stone_pickaxe", "stone_axe",
+    "diamond_sword", "diamond_shovel", "diamond_pickaxe", "diamond_axe", "stick", "bowl",
+    "mushroom_stew", "golden_sword", "golden_shovel", "golden_pickaxe", "golden_axe", "string",
+    "feather", "gunpowder", "wooden_hoe", "stone_hoe", "iron_hoe", "diamond_hoe",
+    "golden_hoe", "wheat_seeds", "wheat", "bread", "leather_helmet", "leather_chestplate",
+    "leather_leggings", "leather_boots", "chainmail_helmet", "chainmail_chestplate", "chainmail_leggings", "chainmail_boots",
+    "iron_helmet", "iron_chestplate", "iron_leggings", "iron_boots", "diamond_helmet", "diamond_chestplate",
+    "diamond_leggings", "diamond_boots", "golden_helmet", "golden_chestplate", "golden_leggings", "golden_boots",
+    "flint", "porkchop", "cooked_porkchop", "painting", "golden_apple", "sign",
+    "wooden_door", "bucket", "water_bucket", "lava_bucket", "minecart", "saddle",
+    "iron_door", "redstone", "snowball", "boat", "leather", "milk_bucket",
+    "brick", "clay_ball", "reeds", "paper", "book", "slime_ball",
+    "chest_minecart", "furnace_minecart", "egg", "compass", "fishing_rod", "clock",
+    "glowstone_dust", "fish", "cooked_fish", "dye", "bone", "sugar",
+    "cake", "bed", "repeater", "cookie", "filled_map", "shears",
+    "melon", "pumpkin_seeds", "melon_seeds", "beef", "cooked_beef", "chicken",
+    "cooked_chicken", "rotten_flesh", "ender_pearl", "blaze_rod", "ghast_tear", "gold_nugget",
+    "nether_wart", "potion", "glass_bottle", "spider_eye", "fermented_spider_eye", "blaze_powder",
+    "magma_cream", "brewing_stand", "cauldron", "ender_eye", "speckled_melon", "spawn_egg",
+    "experience_bottle", "fire_charge", "writable_book", "written_book", "emerald", "item_frame",
+    "flower_pot", "carrot", "potato", "baked_potato", "poisonous_potato", "map",
+    "golden_carrot", "skull", "carrot_on_a_stick", "nether_star", "pumpkin_pie", "fireworks",
+    "firework_charge", "enchanted_book", "comparator", "netherbrick", "quartz", "tnt_minecart",
+    "hopper_minecart", "prismarine_shard", "prismarine_crystals", "rabbit", "cooked_rabbit", "rabbit_stew",
+    "rabbit_foot", "rabbit_hide", "armor_stand", "iron_horse_armor", "golden_horse_armor", "diamond_horse_armor",
+    "lead", "name_tag", "command_block_minecart", "mutton", "cooked_mutton", "banner",
+    "end_crystal", "spruce_door", "birch_door", "jungle_door", "acacia_door", "dark_oak_door",
+    "chorus_fruit", "chorus_fruit_popped", "beetroot", "beetroot_seeds", "beetroot_soup", "dragon_breath",
+    "splash_potion", "spectral_arrow", "tipped_arrow", "lingering_potion", "shield", "elytra",
+    "spruce_boat", "birch_boat", "jungle_boat", "acacia_boat", "dark_oak_boat", "totem_of_undying",
+    "shulker_shell", "", "iron_nugget", "knowledge_book", "record_13", "record_cat",
+    "record_blocks", "record_chirp", "record_far", "record_mall", "record_mellohi", "record_stal",
+    "record_strad", "record_ward", "record_11", "record_wait",
+]
+
+const CUSTOM: [str; 52] = ["leaveGame", "playOneMinute", "timeSinceDeath", "", "sneakTime", "walkOneCm", "crouchOneCm", "sprintOneCm", "swimOneCm", "fallOneCm", "climbOneCm", "flyOneCm", "diveOneCm", "minecartOneCm", "boatOneCm", "pigOneCm", "horseOneCm", "aviateOneCm", "", "jump", "drop", "damageDealt", "damageTaken", "deaths", "mobKills", "animalsBred", "playerKills", "fishCaught", "talkedToVillager", "tradedWithVillager", "cakeSlicesEaten", "cauldronFilled", "cauldronUsed", "armorCleaned", "bannerCleaned", "brewingstandInteraction", "beaconInteraction", "dropperInspected", "hopperInspected", "dispenserInspected", "noteblockPlayed", "noteblockTuned", "flowerPotted", "trappedChestTriggered", "enderchestOpened", "itemEnchanted", "recordPlayed", "furnaceInteraction", "craftingTableInteraction", "chestOpened", "sleepInBed", "shulkerBoxOpened"]
+
+// Living names from the old entity registry (vi), in 1.13 order (aes).
+const MOB: [str; 91] = ["", "ArmorStand", "", "Bat", "Blaze", "", "CaveSpider", "Chicken", "", "Cow", "Creeper", "Donkey", "", "", "", "ElderGuardian", "", "EnderDragon", "Enderman", "Endermite", "", "EvocationIllager", "", "", "", "", "Ghast", "Giant", "Guardian", "Horse", "Husk", "IllusionIllager", "", "", "", "", "Llama", "", "LavaSlime", "", "", "", "", "", "", "", "Mule", "MushroomCow", "Ozelot", "", "Parrot", "Pig", "", "PigZombie", "PolarBear", "", "Rabbit", "", "Sheep", "Shulker", "", "Silverfish", "Skeleton", "SkeletonHorse", "Slime", "", "SnowMan", "", "", "Spider", "Squid", "Stray", "", "", "", "", "", "", "Vex", "Villager", "VillagerGolem", "VindicationIllager", "Witch", "WitherBoss", "WitherSkeleton", "", "Wolf", "Zombie", "ZombieHorse", "ZombieVillager", ""]
+
+fn stat(s: Store, category: i32, id: i32) -> String? ! Error {
+    if category >= 0 and category <= 5 {
+        let prefix = ["mineBlock", "craftItem", "useItem", "breakItem", "pickup", "drop"]
+        let old = if category == 0 { try s.down.block(id) } else { (try s.down.item(id)) >> 4 }
+        let i = usize.wrap(if old >= 2256 { old - 2256 + 454 } else { old })
+        if i >= KEYS.len() or KEYS[i] == "" { return none }
+        return some("stat.{prefix[usize.wrap(category)]}.minecraft.{KEYS[i]}")
+    }
+    let i = usize.wrap(id)
+    if (category == 6 or category == 7) and i < MOB.len() and MOB[i] != "" {
+        let prefix = if category == 6 { "killEntity" } else { "entityKilledBy" }
+        return some("stat.{prefix}.{MOB[i]}")
+    }
+    if category == 8 and i < CUSTOM.len() and CUSTOM[i] != "" { return some("stat.{CUSTOM[i]}") }
+    return none
+}
+
+/// Variants are one statistic on the older client. Sum them within this update.
+pub struct Stats {}
+impl Handler<Store> for Stats {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        var totals = LinkedMap<String, i32>()
+        let n = try ctx.r.count(65536usize)
+        for _ in 0usize..n {
+            let category = try ctx.r.varint()
+            let id = try ctx.r.varint()
+            let value = try ctx.r.varint()
+            if let name = try stat(ctx.store, category, id) {
+                let previous = totals.get(name) ?? 0
+                totals.insert(name, previous + value)
+            }
+        }
+        ctx.w.count(totals.len())
+        for (name, value) in totals {
+            ctx.w.string(name, MAX_STRING)
+            ctx.w.varint(value)
+        }
+    }
+}
+
+@test
+fn recipe_and_stat_keys_match_both_registries() ! Error {
+    for i in 0..443 { assert(index(try recipe(i)) == some(i)) }
+    assert(index(String("minecraft:crafting_table")) == some(360))
+    assert(index(String("minecraft:conduit")) == none)
+    let s = new_store()
+    assert((try stat(s, 2, 96)) == some(String("stat.useItem.minecraft.wool")))
+    assert((try stat(s, 6, 87)) == some(String("stat.killEntity.Zombie")))
+    assert((try stat(s, 8, 19)) == some(String("stat.jump")))
+}

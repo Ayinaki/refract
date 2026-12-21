@@ -1,19 +1,92 @@
-/// The step between protocol 335 (1.12) and protocol 338 (1.12.1).
-///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// The first 1.12 client proposes individual slot transfers for recipe
+/// placement. 1.12.1 instead asks the server to place a named recipe by ID.
+/// The transfer list has no such ID. Reject that predicted transaction
+/// locally without inventing a recipe or moving any server inventory.
 module steps.s335_338.entry
 
-import step.{Step}
+import gen.packets.{packet_names}
+import nbt.tag.{Form, skip}
+import pipeline.{Atlas, Mode, Output, Translator}
+import state.{Bound, Dir, State}
+import step.{Ctx, Handler, Step, Table, expect_complete}
+import wire.{Reader, Writer, to_hex}
 
+struct Store {
+    rejected: i32?
+}
+
+fn fresh() -> Store { return Store { rejected: none } }
+
+fn transfers(r: mut Reader) ! Error {
+    let n = usize(try r.u16())
+    if n > r.left() / 4usize { fail "invalid crafting transfer count {n}" }
+    for _ in 0usize..n {
+        if (try r.i16()) != -1 {
+            try r.skip(3usize)
+            try skip(mut r, Form.Named)
+        }
+        try r.skip(2usize)
+    }
+}
+
+struct Grid {}
+impl Handler<Store> for Grid {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = try ctx.r.u8()
+        let action = try ctx.r.u16()
+        try transfers(mut ctx.r)
+        try transfers(mut ctx.r)
+        var response = Writer.new()
+        response.u8(window)
+        response.u16(action)
+        response.bool(false)
+        ctx.store.rejected = some((i32(window) << 16) | i32(action))
+        ctx.to_client("transaction", response)
+    }
+}
+
+struct Ack {}
+impl Handler<Store> for Ack {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = try ctx.r.u8()
+        let action = try ctx.r.u16()
+        let accepted = try ctx.r.bool()
+        if accepted and ctx.store.rejected == some((i32(window) << 16) | i32(action)) {
+            ctx.store.rejected = none
+            return
+        }
+        ctx.pass()
+    }
+}
+
+/// Manual crafting uses the ordinary window clicks, identical on both sides.
 pub fn step() -> Step {
-    return Step.stub(335, 338)
+    var t = Table<Store>.new(335, 338)
+    t.custom<Grid>(Dir.Down, State.Play, Bound.Serverbound, "prepare_crafting_grid")
+    t.custom<Ack>(Dir.Down, State.Play, Bound.Serverbound, "transaction")
+    // A ghost recipe only answers the placement request 335 cannot send.
+    t.discard(Dir.Down, State.Play, Bound.Clientbound, "craft_recipe_response")
+    return t.build(fresh)
+}
+
+fn only(lo: i32, hi: i32) -> Step? {
+    return if lo == 335 and hi == 338 { some(step()) } else { none }
 }
 
 @test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 335 and made.hi == 338)
+fn grid_rejection_consumes_only_its_own_acknowledgement() ! Error {
+    try expect_complete(step(), packet_names)
+    var atlas = Atlas.new([335, 338], packet_names, only)
+    var t = try Translator.new(mut atlas, 335, 338, Mode.Strict)
+    t.set_state(State.Play)
+    var out = Output.new()
+    _ = t.serverbound(1, [2, 0, 17, 0, 0, 0, 1, 0, 35, 1, 0, 14, 0, 2, 9], mut out)
+    assert(out.problems.is_empty() and out.to_client.len() == 1usize and out.to_server.is_empty())
+    assert(out.to_client[0].id == 0x11 and to_hex(out.body(out.to_client[0])) == "02001100")
+    _ = t.serverbound(6, [2, 0, 16, 1], mut out)
+    assert(out.to_server.len() == 1usize and out.to_server[0].id == 5)
+    _ = t.serverbound(6, [2, 0, 17, 1], mut out)
+    assert(out.problems.is_empty() and out.to_server.is_empty())
+    _ = t.serverbound(1, [2, 0, 17, 255, 255], mut out)
+    assert(out.problems.len() == 1usize and out.to_client.is_empty())
 }

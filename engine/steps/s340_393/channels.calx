@@ -1,0 +1,209 @@
+/// Namespaced plugin channels and the serverbound actions promoted to packets.
+module steps.s340_393.channels
+
+import step.{Ctx, Handler}
+import steps.s340_393.items.{down, up}
+import steps.s340_393.store.{Store}
+import wire.{MAX_STRING, Position, Reader, Writer}
+
+/// A 1.12 client cannot participate in a login query. Decline each by ID.
+pub struct Query {}
+impl Handler<Store> for Query {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        var reply = Writer.new()
+        reply.varint(try ctx.r.varint())
+        _ = try ctx.r.string(MAX_STRING)
+        reply.bool(false)
+        ctx.to_server("login_plugin_response", reply)
+    }
+}
+
+fn channel(name: String, legacy: bool) -> String? {
+    let before = ["MC|Brand", "MC|BOpen", "MC|TrList", "MC|DebugPath", "MC|DebugNeighborsUpdate", "REGISTER", "UNREGISTER", "BungeeCord"]
+    let after = ["minecraft:brand", "minecraft:book_open", "minecraft:trader_list", "minecraft:debug/paths", "minecraft:debug/neighbors_update", "minecraft:register", "minecraft:unregister", "bungeecord:main"]
+    for (i, old) in before.enumerate() {
+        if legacy and name == after[i] and old.len() <= 20usize { return some(String(old)) }
+        if not legacy and name == old { return some(String(after[i])) }
+    }
+    if name.len() > 20usize or name.is_empty() { return none }
+    var colon = false
+    for b in name.to_bytes() {
+        if b == b':' and not colon {
+            colon = true
+            continue
+        }
+        if (b >= b'a' and b <= b'z') or (b >= b'0' and b <= b'9') or b == b'_' or b == b'-' or b == b'.' or (colon and b == b'/') { continue }
+        return none
+    }
+    if name.ends_with(":") { return none }
+    return some(name.copy())
+}
+
+fn registration(r: mut Reader, w: mut Writer, legacy: bool) ! Error {
+    let bytes = try r.rest_at_most(32767usize)
+    let text = String.from_utf8(bytes) else { fail "invalid channel list" }
+    var first = true
+    for part in text.split("\0") {
+        if let mapped = channel(part, legacy) {
+            if not first { w.u8(0) }
+            w.raw(mapped.to_bytes())
+            first = false
+        }
+    }
+}
+
+fn trades(s: Store, r: mut Reader, w: mut Writer) ! Error {
+    w.i32(try r.i32())
+    let n = try r.u8()
+    w.u8(n)
+    for _ in 0..i32(n) {
+        _ = try down(s, mut r, mut w)
+        _ = try down(s, mut r, mut w)
+        let extra = try r.present()
+        w.present(extra)
+        if extra { _ = try down(s, mut r, mut w) }
+        try r.copy_to(mut w, 9usize)
+    }
+}
+
+/// Trades carry slots inside their opaque payload.
+pub struct ClientPayload {}
+impl Handler<Store> for ClientPayload {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let key = try ctx.r.string(MAX_STRING)
+        let old = channel(key, true) else return
+        var out = Writer.new()
+        out.string(old, 20)
+        if old == "MC|TrList" {
+            try trades(ctx.store, mut ctx.r, mut out)
+        } else if old == "REGISTER" or old == "UNREGISTER" {
+            try registration(mut ctx.r, mut out, true)
+        } else { ctx.r.copy_rest_to(mut out) }
+        ctx.to_client("custom_payload", out)
+    }
+}
+
+fn pos(r: mut Reader) -> Position ! Error {
+    let x = try r.i32()
+    let y = try r.i32()
+    let z = try r.i32()
+    return Position { x: x, y: y, z: z }
+}
+
+fn ordinal(r: mut Reader, names: str) -> i32 ! Error {
+    let key = try r.string(32)
+    for (i, name) in names.split(" ").enumerate() {
+        if key == name { return i32.wrap(i) }
+    }
+    fail "unknown block mode {key}"
+}
+
+fn structure(r: mut Reader, w: mut Writer) ! Error {
+    w.position(try pos(mut r), 393)
+    let action = i32(try r.u8())
+    if action < 1 or action > 4 { fail "invalid structure action {action}" }
+    w.varint(action - 1)
+    w.varint(try ordinal(mut r, "SAVE LOAD CORNER DATA"))
+    w.string(try r.string(MAX_STRING), MAX_STRING)
+    for i in 0..6 {
+        let value = try r.i32()
+        let min = if i < 3 { -32 } else { 0 }
+        w.i8(i8.wrap(if value < min { min } else if value > 32 { 32 } else { value }))
+    }
+    w.varint(try ordinal(mut r, "NONE LEFT_RIGHT FRONT_BACK"))
+    w.varint(try ordinal(mut r, "NONE CLOCKWISE_90 CLOCKWISE_180 COUNTERCLOCKWISE_90"))
+    w.string(try r.string(128), 128)
+    var flags = 0
+    for bit in 0..3 { if try r.bool() { flags |= 1 << bit } }
+    w.f32(try r.f32())
+    w.varlong(try r.varlong())
+    w.u8(u8.wrap(flags))
+}
+
+/// The old play handler (pa) distinguishes anvil, beacon, trade, book,
+/// command block, structure block and pick-item requests by MC channel.
+pub struct ServerPayload {}
+impl Handler<Store> for ServerPayload {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let key = try ctx.r.string(20)
+        var out = Writer.new()
+        if key == "MC|ItemName" {
+            let name = if ctx.r.left() == 0usize { String("") } else { try ctx.r.string(MAX_STRING) }
+            out.string(name, MAX_STRING)
+            ctx.to_server("name_item", out)
+        } else if key == "MC|TrSel" {
+            out.varint(try ctx.r.i32())
+            ctx.to_server("select_trade", out)
+        } else if key == "MC|Beacon" {
+            out.varint(try ctx.r.i32())
+            out.varint(try ctx.r.i32())
+            ctx.to_server("set_beacon_effect", out)
+        } else if key == "MC|PickItem" {
+            out.varint(try ctx.r.varint())
+            ctx.to_server("pick_item", out)
+        } else if key == "MC|BEdit" or key == "MC|BSign" {
+            try up(ctx.store, mut ctx.r, mut out)
+            out.bool(key == "MC|BSign")
+            ctx.to_server("edit_book", out)
+        } else if key == "MC|Struct" {
+            try structure(mut ctx.r, mut out)
+            ctx.to_server("update_structure_block", out)
+        } else if key == "MC|AdvCmd" or key == "MC|AutoCmd" {
+            let auto = key == "MC|AutoCmd"
+            let target = if auto { 0u8 } else { try ctx.r.u8() }
+            if target == 1 {
+                out.varint(try ctx.r.i32())
+                out.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                out.bool(try ctx.r.bool())
+                ctx.to_server("update_command_block_minecart", out)
+                return
+            }
+            if target != 0 { fail "unknown command target {target}" }
+            out.position(try pos(mut ctx.r), 393)
+            out.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            var flags = if try ctx.r.bool() { 1 } else { 0 }
+            if auto {
+                out.varint(try ordinal(mut ctx.r, "SEQUENCE AUTO REDSTONE"))
+                if try ctx.r.bool() { flags |= 2 }
+                if try ctx.r.bool() { flags |= 4 }
+            } else { out.varint(2) }
+            out.u8(u8.wrap(flags))
+            ctx.to_server("update_command_block", out)
+        } else {
+            let name = channel(key, false) else { fail "no namespaced channel for {key}" }
+            out.string(name, MAX_STRING)
+            if key == "REGISTER" or key == "UNREGISTER" {
+                try registration(mut ctx.r, mut out, false)
+            } else { ctx.r.copy_rest_to(mut out) }
+            ctx.to_server("custom_payload", out)
+        }
+    }
+}
+
+/// The empty source or key in MC|StopSound denotes all sources or all sounds.
+pub struct Stop {}
+impl Handler<Store> for Stop {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let flags = try ctx.r.u8()
+        let sources = ["master", "music", "record", "weather", "block", "hostile", "neutral", "player", "ambient", "voice"]
+        var out = Writer.new()
+        out.string(String("MC|StopSound"), 20)
+        if flags & 1 != 0 {
+            let source = usize.wrap(try ctx.r.varint())
+            if source >= sources.len() { fail "invalid sound source {source}" }
+            out.string(String(sources[source]), MAX_STRING)
+        } else { out.string(String(""), MAX_STRING) }
+        if flags & 2 != 0 { out.string(try ctx.r.string(MAX_STRING), MAX_STRING) }
+        else { out.string(String(""), MAX_STRING) }
+        ctx.to_client("custom_payload", out)
+    }
+}
+
+@test
+fn registration_translates_each_name_and_omits_unrepresentable_ones() ! Error {
+    var r = Reader.new("minecraft:brand\0test:foo\0much:too_long_for_the_old_client".to_bytes())
+    var w = Writer.new()
+    try registration(mut r, mut w, true)
+    assert(w.into_bytes() == "MC|Brand\0test:foo".to_bytes())
+    assert(channel(String("MC|Brand"), false) == some(String("minecraft:brand")))
+}

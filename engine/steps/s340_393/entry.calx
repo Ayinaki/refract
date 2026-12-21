@@ -1,19 +1,75 @@
-/// The step between protocol 340 (1.12.2) and protocol 393 (1.13).
-///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// A 1.12.2 client on a 1.13 server. Both bounds cross the flattening here.
 module steps.s340_393.entry
 
-import step.{Step}
+import gen.packets.{packet_names}
+import state.{Bound, Dir, State}
+import step.{Step, Table, expect_complete}
+import steps.s340_393.book.{Book, Request, Response, Stats, Unlock}
+import steps.s340_393.channels.{ClientPayload, Query, ServerPayload, Stop}
+import steps.s340_393.chunk.{Changes, Chunk, Multi, Tile}
+import steps.s340_393.entities.{Destroy, Effect, Metadata, Mob, ObjectSpawn, Painting, Particles, Player}
+import steps.s340_393.inventory.{Advancements, Click, Cooldown, Creative, Equipment, Open, Property, Slot, Window}
+import steps.s340_393.play.{Action, Complete, Event, Icons, Join, Matches, Objective, Respawn, Sound, Teams}
+import steps.s340_393.store.{Store, new_store}
 
+/// Translate down from 393 to 340, including legacy actions back to the server.
 pub fn step() -> Step {
-    return Step.stub(340, 393)
+    var t = Table<Store>.new(340, 393)
+    let play = State.Play
+    let cb = Bound.Clientbound
+    let sb = Bound.Serverbound
+    t.custom<Query>(Dir.Down, State.Login, cb, "login_plugin_request")
+    t.rewrite<Stats>(Dir.Down, play, cb, "statistics")
+    t.rewrite<Unlock>(Dir.Down, play, cb, "unlock_recipes")
+    t.custom<Response>(Dir.Down, play, cb, "craft_recipe_response")
+    t.custom<ClientPayload>(Dir.Down, play, cb, "custom_payload")
+    t.custom<Stop>(Dir.Down, play, cb, "stop_sound")
+    t.rewrite<Chunk>(Dir.Down, play, cb, "map_chunk")
+    t.custom<Changes>(Dir.Down, play, cb, "block_change")
+    t.custom<Multi>(Dir.Down, play, cb, "multi_block_change")
+    t.custom<Tile>(Dir.Down, play, cb, "tile_entity_data")
+    t.rewrite<Mob>(Dir.Down, play, cb, "spawn_entity_living")
+    t.rewrite<ObjectSpawn>(Dir.Down, play, cb, "spawn_entity")
+    t.rewrite<Player>(Dir.Down, play, cb, "named_entity_spawn")
+    t.rewrite<Painting>(Dir.Down, play, cb, "spawn_entity_painting")
+    t.rewrite<Metadata>(Dir.Down, play, cb, "entity_metadata")
+    t.rewrite<Destroy>(Dir.Down, play, cb, "entity_destroy")
+    t.rewrite<Particles>(Dir.Down, play, cb, "world_particles")
+    t.rewrite<Effect>(Dir.Down, play, cb, "entity_effect")
+    t.rewrite<Effect>(Dir.Down, play, cb, "remove_entity_effect")
+    t.rewrite<Window>(Dir.Down, play, cb, "window_items")
+    t.rewrite<Slot>(Dir.Down, play, cb, "set_slot")
+    t.custom<Open>(Dir.Down, play, cb, "open_window")
+    t.rewrite<Property>(Dir.Down, play, cb, "craft_progress_bar")
+    t.rewrite<Cooldown>(Dir.Down, play, cb, "set_cooldown")
+    t.rewrite<Equipment>(Dir.Down, play, cb, "entity_equipment")
+    t.rewrite<Advancements>(Dir.Down, play, cb, "advancements")
+    t.custom<Join>(Dir.Down, play, cb, "login")
+    t.custom<Respawn>(Dir.Down, play, cb, "respawn")
+    t.rewrite<Action>(Dir.Down, play, cb, "block_action")
+    t.rewrite<Event>(Dir.Down, play, cb, "world_event")
+    t.rewrite<Icons>(Dir.Down, play, cb, "map")
+    t.rewrite<Objective>(Dir.Down, play, cb, "scoreboard_objective")
+    t.rewrite<Teams>(Dir.Down, play, cb, "teams")
+    t.custom<Sound>(Dir.Down, play, cb, "sound_effect")
+    t.custom<Matches>(Dir.Down, play, cb, "tab_complete")
+
+    // The old client has built-in commands, recipes and tags. It has
+    // no debug NBT query or independent camera targeting packet.
+    for name in ["declare_commands", "declare_recipes", "tags", "nbt_query_response", "face_player"] {
+        t.discard(Dir.Down, play, cb, name)
+    }
+
+    t.rewrite<Request>(Dir.Down, play, sb, "craft_recipe_request")
+    t.rewrite<Book>(Dir.Down, play, sb, "crafting_book_data")
+    t.custom<ServerPayload>(Dir.Down, play, sb, "custom_payload")
+    t.rewrite<Click>(Dir.Down, play, sb, "window_click")
+    t.rewrite<Creative>(Dir.Down, play, sb, "set_creative_slot")
+    t.rewrite<Complete>(Dir.Down, play, sb, "tab_complete")
+    return t.build(new_store)
 }
 
 @test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 340 and made.hi == 393)
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
 }
