@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { repoRoot } from './paths.js'
-import { RELEASES, PROTOCOLS } from './versions.js'
+import { RELEASES, PROTOCOLS, gameVersionOf } from './versions.js'
 
 const file = name => path.join(repoRoot(), name)
 const resultsFile = file('docs/compatibility.json')
@@ -10,6 +10,12 @@ export const minimum = Number(fs.readFileSync(file('plugin/translate.calx'), 'ut
 const columns = ['join', 'play', 'online']
 const labels = ['Offline join', 'Gameplay', 'Online login']
 const stages = 'login spawn chunks move chat blocks inventory entities container weather sign tablist damage death dimension explore stay leave'.split(' ')
+
+// The 18-stage bot ends at protocol 775. Newer clients use the separate
+// plugin and online probes. Include new legacy routes as the gate moves.
+export function directClients () {
+  return PROTOCOLS.filter(id => id >= minimum && id <= 775).reverse().map(gameVersionOf)
+}
 
 export function directResult (client) {
   if (!RELEASES.has(client.protocol) || !Array.isArray(client.stages) || typeof client.ok !== 'boolean') {

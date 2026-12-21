@@ -27,6 +27,6 @@ used here. Until that change ships, use the exact build in the [install guide](.
   that is Y -64 through 191. On 1.15.x piglins, hoglins and striders use older entity models.
 - A bot session covers a finite set of actions. Scripted 26.2 and 26.3 clients only reach
   initial play and chunks. The online checks use a local substitute for Mojang's session service.
-- There are no implemented routes below 1.15 or above 26.4.1. The manifest pins the server to
+- There are no implemented routes below 1.14 or above 26.4.1. The manifest pins the server to
   779. Translating packets in both directions on one connection does not imply that swapping
   the client and server versions works.

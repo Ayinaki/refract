@@ -9,8 +9,8 @@ The standalone proxy has been removed. Fix host API gaps upstream when possible.
 ## Remaining work
 
 1. Support authenticated legacy login with identity checks intact, then verify real accounts.
-2. Implement the 19 older adjacent steps from 1.8 through 1.14.4 to 1.15, starting with
-   the 1.14.4 boundary. Exercise each route against Calcite before advertising it.
+2. Connect the remaining legacy steps through 1.13.2 to 1.14. Exercise each complete
+   route against Calcite before advertising it.
 3. Add newer-client routes as protocols appear beyond the server. The existing reverse
    steps alone do not constitute a general older-server implementation.
 4. Measure concurrent joins, per-player memory and frame timings. Cover gameplay outside
@@ -23,7 +23,9 @@ The [compatibility matrix](../COMPATIBILITY.md) tracks the default-budget instal
 a host with #1329 and [Calcite #1333](https://github.com/ellipog/calcite/pull/1333).
 The initial Windows run passed 27 of 29 complete gameplay sessions. Clients 1.15.1
 and 1.20.1 timed out during configuration on some attempts. Keep both unconfirmed until
-they pass consistently. The earlier run below used a separate 25 ms grant.
+they pass consistently. The 1.14 extension passed for 1.14, 1.14.3 and 1.14.4.
+The same timeout affected 1.14.1 and 1.14.2. The earlier run below used a separate
+25 ms grant.
 
 ## Direct plugin verification
 

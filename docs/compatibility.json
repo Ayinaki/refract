@@ -1,4 +1,9 @@
 {
+  "477": {"join":true,"play":true},
+  "480": {"join":false,"play":false},
+  "485": {"join":false,"play":false},
+  "490": {"join":true,"play":true},
+  "498": {"join":true,"play":true},
   "573": {"join":true,"play":true},
   "575": {"join":false,"play":false},
   "578": {"join":true,"play":true},

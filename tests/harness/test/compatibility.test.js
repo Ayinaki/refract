@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { chart, directResult, directResults, families, refresh, summary } from '../lib/compatibility.js'
-import { PROTOCOLS } from '../lib/versions.js'
+import { chart, directClients, directResult, directResults, families, minimum, refresh, summary } from '../lib/compatibility.js'
+import { PROTOCOLS, toProtocol } from '../lib/versions.js'
 
 test('one column per release family, including distinct 26.4 and native 26.4.1', () => {
   const groups = families()
@@ -39,3 +39,11 @@ test('joining alone never certifies gameplay', () => {
 })
 
 test('the README chart and release table match recorded results', () => refresh({}, true))
+
+test('the direct bot covers the enabled 1.14 releases through protocol 775', () => {
+  const protocols = directClients().map(toProtocol)
+  assert.equal(protocols[0], 775)
+  assert.equal(protocols.at(-1), minimum)
+  assert.equal(new Set(protocols).size, protocols.length)
+  assert.deepEqual(protocols.filter(id => id >= 477 && id <= 498), [498, 490, 485, 480, 477])
+})

@@ -26,7 +26,7 @@ Green means every protocol in that version family passed the indicated test. A f
 counts the passing protocols. Online login uses a local session service.
 
 Clients before 26.4 cannot complete online authentication yet. No real Mojang account has
-been tested. Clients before 1.15, clients newer than 26.4.1, and older server protocols
+been tested. Clients before 1.14, clients newer than 26.4.1, and older server protocols
 are outside this build. Some old clients also need visual substitutions or have a lower
 world ceiling. See [known limits](docs/dev/CALCITE_LIMITS.md).
 
