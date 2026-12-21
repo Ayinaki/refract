@@ -10,6 +10,7 @@ import step.{LoginHandler, Ctx, Handler}
 import steps.s760_761.store.{CAMEL, CAMEL_FIRST, FALLING_BLOCK, Store, new_store, old_block_entity}
 import types.chunk.{sections_counted}
 import types.substitute.{note}
+import types.tags.{restore}
 import types.v119
 import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
 
@@ -579,6 +580,7 @@ impl Handler<Store> for UpdateTags {
                 }
             }
         }
+        try restore(ctx.lo, mut ctx.w)
     }
 }
 

@@ -6,6 +6,7 @@ import std.nbt.{Tag}
 import step.{Ctx, Handler}
 import steps.s768_769.store.{Store}
 import types.item.{trim_index}
+import types.tags.{restore}
 import wire.{MAX_STRING, Writer}
 
 const MAX_LIST: usize = 1048576
@@ -192,6 +193,7 @@ impl Handler<Store> for UpdateTags {
                 }
             }
         }
+        try restore(ctx.lo, mut ctx.w)
     }
 }
 

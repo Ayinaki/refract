@@ -11,6 +11,7 @@ import nbt.tag.{Form, copy, read, write}
 import step.{Ctx, Handler}
 import steps.s756_757.store.{Store}
 import types.substitute.{note}
+import types.tags.{restore}
 import types.v117
 import wire.{MAX_STRING, Reader, Writer}
 
@@ -25,13 +26,6 @@ const EVENT_RECORD: i32 = 1010
 /// types), 8 custom.
 const STAT_CRAFTED: i32 = 1
 const STAT_DROPPED: i32 = 5
-
-/// The one tag a 1.17.1 client needs that 1.18 sends under another name: 1.18 renamed the block
-/// tag `lava_pool_stone_replaceables` to `lava_pool_stone_cannot_replace`, with the same entries
-/// (both capture's `tags`; `BlockTags`, both jars). The client names it in `StaticTags` and
-/// disconnects when a tag it names is missing (`handleUpdateTags`, 1.17.1 client jar).
-const TAG_NEW: str = "minecraft:lava_pool_stone_cannot_replace"
-const TAG_OLD: str = "minecraft:lava_pool_stone_replaceables"
 
 /// The `action` of 1.17.1's `tile_entity_data` for each block entity type that has one, by the
 /// type's name: the client loads the data only when action and type agree
@@ -391,12 +385,10 @@ impl Handler<Store> for UpdateTags {
             let registry = try ctx.r.string(MAX_STRING)
             ctx.w.string(registry, MAX_STRING)
             let item = registry == "minecraft:item"
-            let block = registry == "minecraft:block"
             let tags = try ctx.r.count(MAX_LIST)
             ctx.w.varint(i32.wrap(tags))
             for _ in 0usize..tags {
-                let name = try ctx.r.string(MAX_STRING)
-                ctx.w.string(if block and name == TAG_NEW { String(TAG_OLD) } else { name }, MAX_STRING)
+                try ctx.r.copy_string(mut ctx.w, MAX_STRING)
                 let ids = try ctx.r.count(MAX_LIST)
                 var kept = List<i32>()
                 for _ in 0usize..ids {
@@ -416,6 +408,7 @@ impl Handler<Store> for UpdateTags {
                 }
             }
         }
+        try restore(ctx.lo, mut ctx.w)
     }
 }
 

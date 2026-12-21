@@ -280,10 +280,12 @@ fn the_dead_bush_tag_takes_its_old_name_and_new_blocks_leave_tags() {
     var expected = Writer.new()
     expected.varint(1)
     expected.string("minecraft:block", 32767)
-    expected.varint(1)
-    expected.string("minecraft:dead_bush_may_place_on", 32767)
-    expected.varint(1)
-    expected.varint(37)
+    expected.varint(2)
+    for name in ["dry_vegetation_may_place_on", "dead_bush_may_place_on"] {
+        expected.string("minecraft:{name}", 32767)
+        expected.varint(1)
+        expected.varint(37)
+    }
     let sent = down(mut t, State.Configuration, "tags", to_hex(w.into_bytes()))
     let tags = id_of(769, State.Configuration, Bound.Clientbound, "tags")
     assert(sent == ["{tags}:{to_hex(expected.into_bytes())}"], "{sent}")

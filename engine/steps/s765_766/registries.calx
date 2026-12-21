@@ -13,7 +13,7 @@ import nbt.tag.{Form, read, write_field}
 import std.nbt.{Tag}
 import step.{Ctx, Handler}
 import steps.s765_766.store.{Synced, Store, index_of}
-import types.tags.{members}
+import types.tags.{members, restore}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
@@ -276,6 +276,7 @@ pub fn tags_body(s: Store, r: mut Reader, w: mut Writer) ! Error {
     }
     w.varint(kept)
     w.raw(body.into_bytes())
+    try restore(765, mut w)
 }
 
 /// `encryption_begin` (login): 1.20.5 appended whether the client should authenticate with

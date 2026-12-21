@@ -147,7 +147,9 @@ fn stacks_in_ui_recipes_and_client_actions() {
 @test
 fn registry_membership_excludes_surrogates() {
     var t = translator()
-    check(mut t, "tags", "01016102a40501 01016202ba05bb05 00 010163020405", "0101610101 01016201ba05 00 0101630104")
+    // `dirt_like` (dirt, grass, podzol, coarse dirt and mycelium), which 1.15 dropped, comes back.
+    let dirt_like = "136d696e6563726166743a646972745f6c696b650508090a0bf501"
+    check(mut t, "tags", "01016102a40501 01016202ba05bb05 00 010163020405", "0201610101 {dirt_like} 01016201ba05 00 0101630104")
     check(mut t, "statistics", "05 060401 070502 01bb0503 084404 084505", "03 070402 01ba0503 084404")
 }
 

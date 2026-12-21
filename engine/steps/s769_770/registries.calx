@@ -10,7 +10,7 @@ import std.nbt.{Tag}
 import step.{Ctx, Handler}
 import types.text.{down}
 import steps.s769_770.store.{Store, vanilla_sections, variant_map}
-import types.tags.{members}
+import types.tags.{members, restore}
 import wire.{MAX_STRING, Reader, Writer}
 import words.component.{Words}
 
@@ -194,28 +194,17 @@ impl Handler<Store> for UpdateTags {
             ctx.w.string(registry, MAX_STRING)
             try tags_of(ctx.store, registry, mut ctx.r, mut ctx.w)
         }
+        try restore(ctx.lo, mut ctx.w)
     }
 }
-
-/// The block tag of what a dead bush (and in 1.21.5 the other dry plants) may stand on: named
-/// `dead_bush_may_place_on` in the 1.21.4 capture's tags and `dry_vegetation_may_place_on` in
-/// the 1.21.5 capture's.
-const DEAD_BUSH_769: str = "minecraft:dead_bush_may_place_on"
-const DRY_VEGETATION_770: str = "minecraft:dry_vegetation_may_place_on"
 
 fn tags_of(s: Store, registry: String, r: mut Reader, w: mut Writer) ! Error {
     let tags = try r.count(MAX_LIST)
     w.varint(i32.wrap(tags))
     var kept = Writer.new()
     for _ in 0usize..tags {
-        // Tags 1.21.4 doesn't know stay, as in step s770_771. The one that was renamed takes its
-        // old name: the client checks it when it predicts a dead bush's placement.
-        let name = try r.string(MAX_STRING)
-        if registry == "minecraft:block" and name == DRY_VEGETATION_770 {
-            w.string(DEAD_BUSH_769, MAX_STRING)
-        } else {
-            w.string(name, MAX_STRING)
-        }
+        // Tags 1.21.4 doesn't know stay, as in step s770_771.
+        try r.copy_string(mut w, MAX_STRING)
         try members(registry, s.down.ids, s.up.ids, mut r, mut w, mut kept)
     }
 }

@@ -6,7 +6,7 @@ import std.nbt.{Tag}
 import step.{Ctx, Handler}
 import steps.s770_771.store.{Store}
 import types.ids.{by_name}
-import types.tags.{members}
+import types.tags.{members, restore}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
@@ -108,14 +108,9 @@ impl Handler<Store> for UpdateTags {
         }
         ctx.w.varint(registries)
         ctx.w.raw(body.into_bytes())
+        try restore(ctx.lo, mut ctx.w)
     }
 }
-
-/// The block tag 1.21.5's client plays desert ambience by, and the tag of 1.21.6 with the same
-/// blocks: 1.21.6 split it into one for dry vegetation (sand, red sand and the terracottas, the
-/// blocks 1.21.5's tag lists; 1.21.5 and 1.21.6 captures) and one for sand alone.
-const DESERT_SOUNDS_770: str = "minecraft:plays_ambient_desert_block_sounds"
-const DESERT_SOUNDS_771: str = "minecraft:triggers_ambient_desert_dry_vegetation_block_sounds"
 
 fn tags_of(s: Store, registry: String, r: mut Reader, w: mut Writer) ! Error {
     let tags = try r.count(MAX_LIST)
@@ -124,12 +119,7 @@ fn tags_of(s: Store, registry: String, r: mut Reader, w: mut Writer) ! Error {
     for _ in 0usize..tags {
         // Tags 1.21.5 doesn't know stay: the client keeps whatever tags it is sent, and none of
         // its code asks for them (inferred from the client building its tags from the packet).
-        let name = try r.string(MAX_STRING)
-        if registry == "minecraft:block" and name == DESERT_SOUNDS_771 {
-            w.string(DESERT_SOUNDS_770, MAX_STRING)
-        } else {
-            w.string(name, MAX_STRING)
-        }
+        try r.copy_string(mut w, MAX_STRING)
         if registry == "minecraft:jukebox_song" {
             let ids = try r.count(MAX_LIST)
             kept.clear()

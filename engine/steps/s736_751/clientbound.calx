@@ -11,6 +11,7 @@ import nbt.tag.{Form, copy}
 import step.{Ctx, Handler}
 import steps.s736_751.store.{BRUTE_EGG, FALLING_BLOCK, Kind, PIGLIN, PIGLIN_BRUTE, Store}
 import types.substitute.{note}
+import types.tags.{restore}
 import types.v1161.{MAX_LIST, entry_value, next, particle_data, recipes, sections, skip_value, slot}
 import wire.{MAX_STRING, Reader, Writer}
 
@@ -513,5 +514,6 @@ impl Handler<Store> for Tags {
                 ctx.w.raw(entries.into_bytes())
             }
         }
+        try restore(ctx.lo, mut ctx.w)
     }
 }

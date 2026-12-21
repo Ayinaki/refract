@@ -10,6 +10,7 @@ import std.nbt.{Tag}
 import step.{Step, expect_complete}
 import steps.s756_757.entry.{step}
 import types.short_name
+import types.tags.{restore}
 import wire.{MAX_STRING, Writer, from_hex, to_hex}
 
 @test
@@ -348,11 +349,16 @@ fn tags(block_tag: str, items: List<i32>) -> Writer {
 }
 
 @test
-fn tags_get_the_old_block_tag_name_and_1_17_1_items() {
+fn tags_get_the_old_block_tag_name_and_1_17_1_items() ! Error {
     var t = logged_in()
     // music_disc_otherside (1027) is new in 1.18; pigstep is 1028, 1.17.1's 1027.
     let got = down(mut t, "tags", tags("minecraft:lava_pool_stone_cannot_replace", [1027, 1028]))
-    assert(got == [cb("tags", tags("minecraft:lava_pool_stone_replaceables", [1027]))], "{got}")
+    var want = tags("minecraft:lava_pool_stone_cannot_replace", [1027])
+    try restore(756, mut want)
+    assert(got == [cb("tags", want)], "{got}")
+    var old_name = Writer.new()
+    old_name.string(s("minecraft:lava_pool_stone_replaceables"), MAX_STRING)
+    assert(got[0].contains(to_hex(old_name.into_bytes())), "{got}")
 }
 
 @test

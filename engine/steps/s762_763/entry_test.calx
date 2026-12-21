@@ -10,6 +10,7 @@ import state.{Bound, State}
 import std.nbt.{Tag}
 import step.{Step, expect_complete}
 import steps.s762_763.entry.{step}
+import types.tags.{restore}
 import wire.{MAX_STRING, Writer, from_hex, to_hex}
 
 @test
@@ -391,7 +392,7 @@ fn feature_flags_switch_on_update_1_20() {
 }
 
 @test
-fn tags_and_statistics_leave_out_what_1_19_4_lacks() {
+fn tags_and_statistics_leave_out_what_1_19_4_lacks() ! Error {
     var t = translator()
     var a = Writer.new()
     a.varint(2)
@@ -423,6 +424,7 @@ fn tags_and_statistics_leave_out_what_1_19_4_lacks() {
     b.string(String("minecraft:vibrations"), MAX_STRING)
     b.varint(1)
     b.varint(12)
+    try restore(762, mut b)
     assert(down(mut t, "tags", hex_of(a)) == [cb("tags", b)])
     // Sniffer eggs mined (block 682) go; diamond swords crafted (item 797) are 793.
     var c = Writer.new()

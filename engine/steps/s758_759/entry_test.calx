@@ -10,6 +10,7 @@ import std.nbt.{Tag}
 import step.{Step, expect_complete}
 import steps.s758_759.clientbound.{pack}
 import steps.s758_759.entry.{step}
+import types.tags.{restore}
 import wire.{MAX_STRING, Writer, from_hex, to_hex}
 
 @test
@@ -560,7 +561,7 @@ fn trade_lists_get_their_count_byte_and_second_input_flag() {
 }
 
 @test
-fn tags_keep_1_18_2s_registries() {
+fn tags_keep_1_18_2s_registries() ! Error {
     var t = logged_in()
     var w = Writer.new()
     w.varint(3)
@@ -596,6 +597,7 @@ fn tags_keep_1_18_2s_registries() {
     want.string(s("minecraft:logs"), MAX_STRING)
     want.varint(1)
     want.varint(1)
+    try restore(758, mut want)
     let got = down(mut t, "tags", w)
     assert(got == [cb("tags", want)], "{got}")
 }

@@ -725,8 +725,21 @@ The text sweep sends every translation key of the newest version as a chat messa
 reads what arrives against the client's own language file from minecraft-data, and fails if the client
 would show a key or nothing at all. It covers the clients up to 1.21.4, whose texts are adapted, and says
 nothing about whether a sentence reads well or which packets carry texts:
-`engine/words/chain_test.calx` sends one text in each packet that holds one. All three sweeps run on Linux in
-CI.
+`engine/words/chain_test.calx` sends one text in each packet that holds one.
+
+The tag sweep sends the tags of the committed 26.4.1 capture to every client from 1.13 on and
+looks for what a real client needs of them. From 1.16.2 to 1.18.1 a client disconnects with
+"Incomplete server tags" when a tag its own code names is missing. No packet schema knows those
+names and no bot asks for them, so this went unseen until Mojang's own 1.16.5 client was run. They are in
+`tests/harness/lib/required-tags.json`, read from the client jars. The sweep also checks
+that tags hold IDs the client has, and the members of some that a newer version renamed or dropped.
+
+```sh
+node tests/harness/bin/tags.js build/xlate
+node tests/harness/bin/tags.js build/xlate 754 1.17.1
+```
+
+All four sweeps run on Linux in CI.
 
 The gallery additionally checks the expected ghast model, spikes and pillars,
 all dynamic biome names and selected substitutions in fixed biome registries.

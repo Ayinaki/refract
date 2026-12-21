@@ -7,6 +7,7 @@ import step.{Ctx, Handler}
 import steps.s777_778.clientbound.{round_trips}
 import steps.s777_778.maps.{poi}
 import steps.s777_778.store.{Store, UNKNOWN_Y, new_store}
+import types.tags.{restore}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
@@ -305,6 +306,7 @@ impl Handler<Store> for UpdateTags {
         }
         ctx.w.varint(kept)
         ctx.w.raw(body.into_bytes())
+        try restore(ctx.lo, mut ctx.w)
     }
 }
 

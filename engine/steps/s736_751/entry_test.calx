@@ -11,6 +11,7 @@ import step.{Step, expect_complete}
 import steps.s736_751.codec.{same}
 import steps.s736_751.entry.{step}
 import types.substitute.{json_name, mark, tag_of}
+import types.tags.{restore}
 import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
 
 @test
@@ -476,7 +477,7 @@ fn sounds_go_around_the_brutes() {
 }
 
 @test
-fn tags_leave_out_what_1_16_1_lacks() {
+fn tags_leave_out_what_1_16_1_lacks() ! Error {
     var t = translator()
     var w = Writer.new()
     var e = Writer.new()
@@ -506,5 +507,6 @@ fn tags_leave_out_what_1_16_1_lacks() {
             e.varint(5)
         }
     }
+    try restore(736, mut e)
     assert(down(mut t, "tags", w) == [cb("tags", e)])
 }

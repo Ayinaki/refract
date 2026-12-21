@@ -10,6 +10,7 @@ import steps.s762_763.names.{DRY_MUSIC_763, FOREST_MUSIC_762, FOREST_MUSIC_763, 
 import steps.s762_763.store.{Store}
 import types.ids.{Ids}
 import mappings.lookup.{IdMap}
+import types.tags.{restore}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
@@ -187,6 +188,7 @@ pub struct UpdateTags {}
 impl Handler<Store> for UpdateTags {
     fn run(ctx: mut Ctx<Store>) ! Error {
         try tags(ctx.store.down, ctx.store.up, ctx.store.game_events, mut ctx.r, mut ctx.w)
+        try restore(ctx.lo, mut ctx.w)
     }
 }
 

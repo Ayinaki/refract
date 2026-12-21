@@ -197,5 +197,6 @@ fn tags_get_item_ids_mapped() {
     w.varint(1)
     w.varint(231)
     let sent = down(mut t, State.Play, "tags", to_hex(w.into_bytes()))
-    assert(sent[0].ends_with("01016101e601"), "{sent}")
+    // Then `dyeable`, which 26.1 calls `cauldron_can_remove_dye`: the packet has no such tag to fill it.
+    assert(sent[0].contains("02016101e601116d696e6563726166743a64796561626c6500"), "{sent}")
 }

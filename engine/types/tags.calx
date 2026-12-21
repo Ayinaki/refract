@@ -2,6 +2,9 @@
 /// that only reaches the older side through a fallback must not put that
 /// fallback in a tag. Other registries keep their IDs unless the step handles
 /// them separately.
+///
+/// And the tags a newer version renamed or dropped, which an older client still asks for by their old
+/// names (`restore`).
 module types.tags
 
 import mappings.lookup.{IdMap}
@@ -9,6 +12,59 @@ import types.ids.{Ids}
 import wire.{Reader, Writer, from_hex, to_hex}
 
 const MAX_LIST: usize = 1048576
+const MAX_STRING: i32 = 32767
+
+/// 1.17 names each registry of a `tags` packet. Before it, the packet is these lists in this order.
+const NAMED_FROM: i32 = 755
+const UNNAMED: [str; 4] = ["block", "item", "fluid", "entity_type"]
+
+/// The tags that protocol `lo` has in its own data pack and the next protocol does not, as
+/// `(lo, registry, tag, members)`. The members are the tags and IDs of `lo` that make the old tag, from
+/// the definition in `lo`'s data pack (`data/minecraft/tags` in the client jar): one tag where the
+/// newer version has the same members under another name, otherwise the old tag's own parts.
+///
+/// A client from 1.16.2 to 1.18.1 disconnects when a tag its code names is missing
+/// (`StaticTags.getAllMissingTags`). Older and newer ones take it as empty, and then judge wrongly
+/// what the tag is for: where a plant may stand, what can be replaced.
+///
+/// A row that uses another row's tag comes after it.
+const LOST: [(i32, str, str, str); 35] = [
+    (777, "entity_type", "freeze_immune_entity_types", "105 124 131 149"),
+    (777, "entity_type", "ignores_poison_and_regen", "undead"),
+    (776, "block", "convertable_to_mud", "convertible_to_mud"),
+    (776, "block", "nether_carver_replaceables", "base_stone_overworld base_stone_nether substrate_overworld nylium wart_blocks 286-287"),
+    (776, "block", "overworld_carver_replaceables", "base_stone_overworld substrate_overworld sand terracotta iron_ores copper_ores snow 35 40-41 106 556 595 998-999 1012 1025 1173-1174"),
+    (776, "item", "brewing_fuel", "1153"),
+    (775, "block", "concrete_powder", "concrete_powders"),
+    (774, "block", "bamboo_plantable_on", "supports_bamboo"),
+    (774, "block", "big_dripleaf_placeable", "supports_big_dripleaf"),
+    (774, "block", "dry_vegetation_may_place_on", "supports_dry_vegetation"),
+    (774, "block", "mushroom_grow_block", "overrides_mushroom_light_requirement"),
+    (774, "block", "small_dripleaf_placeable", "supports_small_dripleaf"),
+    (774, "block", "snow_layer_can_survive_on", "support_override_snow_layer"),
+    (774, "block", "snow_layer_cannot_survive_on", "cannot_support_snow_layer"),
+    (774, "item", "dyeable", "cauldron_can_remove_dye"),
+    (773, "item", "enchantable/sword", "swords"),
+    (770, "block", "plays_ambient_desert_block_sounds", "triggers_ambient_desert_dry_vegetation_block_sounds"),
+    (769, "block", "dead_bush_may_place_on", "dry_vegetation_may_place_on"),
+    (768, "block", "tall_flowers", "514-517 621"),
+    (768, "item", "tall_flowers", "239 479-482"),
+    (768, "item", "flowers", "small_flowers tall_flowers 57 187 192 205 240 252 305"),
+    (768, "item", "trim_templates", "1313-1330"),
+    (766, "item", "music_discs", "creeper_drop_music_discs 1180-1183"),
+    (765, "item", "axolotl_tempt_items", "axolotl_food"),
+    (765, "item", "tools", "swords axes pickaxes shovels hoes 1178"),
+    (762, "block", "replaceable_plants", "122-124 316-317 496-501 962"),
+    (760, "block", "non_flammable_wood", "722-725 731-734 743-764"),
+    (760, "item", "overworld_natural_logs", "104-110"),
+    (758, "block", "carpets", "wool_carpets"),
+    (758, "block", "polar_bears_spawnable_on_in_frozen_ocean", "polar_bears_spawnable_on_alternate"),
+    (758, "item", "carpets", "wool_carpets"),
+    (758, "item", "occludes_vibration_signals", "wool"),
+    (756, "block", "lava_pool_stone_replaceables", "lava_pool_stone_cannot_replace"),
+    (736, "item", "furnace_materials", "stone_crafting_materials"),
+    (498, "block", "dirt_like", "8-11 245"),
+]
 
 /// Select the maps once per tag. Reuse the caller's scratch writer across tags
 /// so the updated count can precede the retained IDs.
@@ -42,6 +98,139 @@ fn mapped(n: usize, down: IdMap, up: IdMap, kind: str, from: i32, to: i32, r: mu
     w.append(scratch)
 }
 
+/// Ends a step's `tags` handler: gives the body in `w`, which is in protocol `lo`'s form, every tag
+/// of `LOST` it lacks. A tag the server does send under its old name stays as sent.
+///
+/// The packet is the largest one of a join, and it passes here once for every step with such a tag, so
+/// the bytes are walked once and copied, and only the few tags a row speaks of are read.
+pub fn restore(lo: i32, w: mut Writer) ! Error {
+    // A body that could not be written is the caller's error to report.
+    if w.problem() != none {
+        return
+    }
+    var body = Writer.new()
+    body.append(w)
+    var r = Reader.new(body.into_bytes())
+    w.clear()
+    let named = lo >= NAMED_FROM
+    let groups = if named { try r.count(MAX_LIST) } else { UNNAMED.len() }
+    if named {
+        w.varint(i32.wrap(groups))
+    }
+    for g in 0usize..groups {
+        let registry = if named { try r.string(MAX_STRING) } else { "minecraft:{UNNAMED[g]}" }
+        if named {
+            w.string(registry, MAX_STRING)
+        }
+        try restore_group(lo, registry, mut r, mut w)
+    }
+}
+
+fn restore_group(lo: i32, registry: String, r: mut Reader, w: mut Writer) ! Error {
+    var rows = List<usize>()
+    // The tags the rows speak of, and the lengths of their names: a cheap first look at each tag sent.
+    var wanted = List<String>()
+    for (i, (at, kind, tag, parts)) in LOST.enumerate() {
+        if at == lo and registry == "minecraft:{kind}" {
+            rows.push(i)
+            wanted.push("minecraft:{tag}")
+            for part in parts.split(" ") {
+                wanted.push("minecraft:{part}")
+            }
+        }
+    }
+    let start = r.mark()
+    let n = try r.count(MAX_LIST)
+    let tags = r.mark()
+    // Where the members of each wanted tag that was sent begin.
+    var sent = Map<String, usize>()
+    for _ in 0usize..n {
+        let name = r.mark()
+        let len = try r.count(MAX_LIST)
+        var known = false
+        for one in wanted {
+            known = known or one.len() == len
+        }
+        if known {
+            r.seek(name)
+            let text = try r.string(MAX_STRING)
+            if wanted.contains(text) {
+                sent.insert(text, r.mark())
+            }
+        } else {
+            try r.skip(len)
+        }
+        let ids = try r.count(MAX_LIST)
+        try r.skip_varints(ids)
+    }
+    let end = r.mark()
+    if rows.len() == 0usize {
+        r.copy_since(start, mut w)
+        return
+    }
+    var added = Writer.new()
+    var count = n
+    var made = Map<String, List<i32>>()
+    for i in rows {
+        let (_, _, tag, parts) = LOST[i]
+        let name = "minecraft:{tag}"
+        if sent.contains(name) {
+            continue
+        }
+        var ids = List<i32>()
+        for part in parts.split(" ") {
+            for id in try members_of(part, sent, made, mut r) {
+                if not ids.contains(id) {
+                    ids.push(id)
+                }
+            }
+        }
+        put(mut added, name, ids)
+        made.insert(name, ids)
+        count += 1usize
+    }
+    r.seek(end)
+    w.varint(i32.wrap(count))
+    r.copy_since(tags, mut w)
+    w.append(added)
+}
+
+fn put(w: mut Writer, name: String, ids: List<i32>) {
+    w.string(name, MAX_STRING)
+    w.varint(i32.wrap(ids.len()))
+    for id in ids {
+        w.varint(id)
+    }
+}
+
+// The IDs one part of a row stands for: `7`, `7-9`, or the members of a tag, either one `made` from an
+// earlier row or one the packet has at `sent`. A server may leave a tag out, so an unknown one adds nothing.
+fn members_of(part: String, sent: Map<String, usize>, made: Map<String, List<i32>>, r: mut Reader) -> List<i32> ! Error {
+    var ids = List<i32>()
+    let bounds = part.split("-")
+    if let first = i32.parse(bounds[0]) {
+        let last = if bounds.len() == 2usize { i32.parse(bounds[1]) ?? -1 } else { first }
+        if last < first {
+            fail "`{part}` is no range of IDs"
+        }
+        for id in first..last + 1 {
+            ids.push(id)
+        }
+        return ids
+    }
+    let name = "minecraft:{part}"
+    if let made_ids = made.find(name) {
+        return made_ids.copy()
+    }
+    if let at = sent.get(name) {
+        r.seek(at)
+        for _ in 0usize..try r.count(MAX_LIST) {
+            ids.push(try r.varint())
+        }
+    }
+    return ids
+}
+
 @test
 fn member_counts_handle_collisions_duplicates_and_empty_tags() ! Error {
     var down = try Ids.between(773, 772)
@@ -59,6 +248,60 @@ fn member_counts_handle_collisions_duplicates_and_empty_tags() ! Error {
     try members(String("test:other"), down, up, mut r, mut w, mut scratch)
     assert(r.left() == 0usize)
     assert(to_hex(w.into_bytes()) == "030100010000010002ffffffff0f01")
+}
+
+// A `tags` body: registries with their tags, each a name and its members.
+fn body_of(groups: List<(str, List<(str, List<i32>)>)>, named: bool) -> Writer {
+    var w = Writer.new()
+    if named {
+        w.varint(i32.wrap(groups.len()))
+    }
+    for (registry, tags) in groups {
+        if named {
+            w.string("minecraft:{registry}", MAX_STRING)
+        }
+        w.varint(i32.wrap(tags.len()))
+        for (name, ids) in tags {
+            put(mut w, "minecraft:{name}", ids)
+        }
+    }
+    return w
+}
+
+@test
+fn lost_tags_come_back_after_the_sent_ones() ! Error {
+    // By another name, by the parts of the old definition, and in the registry they belong to.
+    var w = body_of([("block", [("wool_carpets", [5, 6]), ("wool", [1])]), ("item", [("wool", [7, 8]), ("wool_carpets", [9])])], true)
+    try restore(758, mut w)
+    let want = body_of([("block", [("wool_carpets", [5, 6]), ("wool", [1]), ("carpets", [5, 6]), ("polar_bears_spawnable_on_in_frozen_ocean", [])]), ("item", [("wool", [7, 8]), ("wool_carpets", [9]), ("carpets", [9]), ("occludes_vibration_signals", [7, 8])])], true)
+    assert(to_hex(w.into_bytes()) == to_hex(want.into_bytes()))
+    // Tags and IDs together, no member twice; a tag the server sends itself is left alone.
+    var tools = body_of([("item", [("swords", [3, 1178]), ("axes", [3]), ("axolotl_tempt_items", [2])])], true)
+    try restore(765, mut tools)
+    let had = body_of([("item", [("swords", [3, 1178]), ("axes", [3]), ("axolotl_tempt_items", [2]), ("tools", [3, 1178])])], true)
+    assert(to_hex(tools.into_bytes()) == to_hex(had.into_bytes()))
+    // Before 1.17 the four lists have no names.
+    var old = body_of([("block", []), ("item", [("stone_crafting_materials", [14])]), ("fluid", []), ("entity_type", [])], false)
+    try restore(736, mut old)
+    let named = body_of([("block", []), ("item", [("stone_crafting_materials", [14]), ("furnace_materials", [14])]), ("fluid", []), ("entity_type", [])], false)
+    assert(to_hex(old.into_bytes()) == to_hex(named.into_bytes()))
+}
+
+@test
+fn every_lost_tag_has_members_that_can_be_read() ! Error {
+    for (i, (lo, registry, tag, parts)) in LOST.enumerate() {
+        assert(parts != "", "{lo} {tag}")
+        var none_sent = Reader.new(List<u8>())
+        for part in parts.split(" ") {
+            // A number or a range gives IDs by itself; anything else is a tag of the same registry.
+            let ids = try members_of(part, Map<String, usize>(), Map<String, List<i32>>(), mut none_sent)
+            let digits = part.starts_with("0") or i32.parse(part.split("-")[0]) != none
+            assert(digits == (ids.len() > 0usize), "{lo} {tag}: {part}")
+        }
+        for (later_lo, later_registry, later, _) in LOST[i + 1usize..LOST.len()] {
+            assert(not (lo == later_lo and registry == later_registry and parts.split(" ").contains(String(later))), "{tag} uses {later}, which comes after it")
+        }
+    }
 }
 
 @test

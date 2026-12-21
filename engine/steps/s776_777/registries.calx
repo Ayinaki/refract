@@ -6,7 +6,7 @@ import nbt.tag.{Form, read, write}
 import std.nbt.{Tag}
 import step.{Ctx, Handler}
 import steps.s776_777.store.{Store}
-import types.tags.{members}
+import types.tags.{members, restore}
 import wire.{MAX_STRING, Writer}
 
 const MAX_LIST: usize = 1048576
@@ -268,6 +268,7 @@ impl Handler<Store> for UpdateTags {
         }
         ctx.w.varint(kept)
         ctx.w.raw(body.into_bytes())
+        try restore(ctx.lo, mut ctx.w)
     }
 }
 

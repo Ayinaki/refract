@@ -10,7 +10,7 @@ import steps.s758_759.store.{ALLAY, ENCHANTMENT_MENU, FALLING_BLOCK, FROG, GOAT,
 import types.chunk.{sections_counted}
 import types.substitute.{note}
 import types.v119
-import types.tags.{members}
+import types.tags.{members, restore}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
@@ -744,6 +744,7 @@ impl Handler<Store> for UpdateTags {
         }
         ctx.w.varint(registries)
         ctx.w.raw(out.into_bytes())
+        try restore(ctx.lo, mut ctx.w)
     }
 }
 
