@@ -1,0 +1,196 @@
+/// The 1.15 boundary exercised through a strict translator in both packet directions.
+module steps.s498_573.entry_test
+
+import gen.packets.{packet_names}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import step.{Step}
+import steps.s498_573.entry.{step}
+import wire.{Reader, Writer, from_hex, to_hex}
+
+fn only_this_step(lo: i32, hi: i32) -> Step? {
+    if lo == 498 and hi == 573 {
+        return some(step())
+    }
+    return none
+}
+
+fn translator() -> Translator {
+    var atlas = Atlas.new([498, 573], packet_names, only_this_step)
+    var t = match Translator.new(mut atlas, 498, 573, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(State.Play)
+    return t
+}
+
+fn id_of(protocol: i32, bound: Bound, name: str) -> i32 {
+    for (i, n) in packet_names(protocol, State.Play, bound).enumerate() {
+        if n == name {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no {name}")
+}
+
+fn translated(t: mut Translator, bound: Bound, name: str, bytes: List<u8>) -> List<u8>? {
+    var out = Output.new()
+    let cb = bound == Bound.Clientbound
+    let src = id_of(if cb { 573 } else { 498 }, bound, name)
+    let dst = id_of(if cb { 498 } else { 573 }, bound, name)
+    let route = if cb { t.clientbound(src, bytes, mut out) } else { t.serverbound(src, bytes, mut out) }
+    if let Routed.Forward(id) = route {
+        assert(id == dst)
+        return some(bytes.copy())
+    }
+    for problem in out.problems { panic("{name}: {problem.message}") }
+    let packets = if cb { out.to_client.copy() } else { out.to_server.copy() }
+    if packets.is_empty() { return none }
+    assert(packets.len() == 1usize and packets[0].id == dst)
+    return some(out.body(packets[0]))
+}
+
+fn check(t: mut Translator, name: str, src: own String, dst: own String) {
+    let got = translated(mut t, Bound.Clientbound, name, from_hex(src)) else panic("{name} dropped")
+    assert(got == from_hex(dst), "{name}: {to_hex(got)}")
+}
+
+@test
+fn join_and_respawn_keep_the_local_players_metadata() {
+    var t = translator()
+    // PrismarineJS minecraft-packets 1.15.2, login/1.raw, without the ID.
+    check(mut t, "login", "000000d40000000000d722fb6ad9ec59c8140764656661756c740a0001", "000000d40000000000140764656661756c740a00")
+    check(mut t, "respawn", "ffffffff 0000000000000001 01 04666c6174", "ffffffff 01 04666c6174")
+    check(mut t, "entity_metadata", "d401 0c0104 0d0a00 0e0241000000 ff", "d401 0c0a00 0d0241000000 ff")
+    check(mut t, "game_state_change", "0300000000", "0300000000")
+    assert(translated(mut t, Bound.Clientbound, "game_state_change", from_hex("0b3f800000")) == none)
+}
+
+fn zeros(n: usize) -> String {
+    var s = String("")
+    for _ in 0usize..n { s.push_str("00") }
+    return s
+}
+
+@test
+fn spawns_are_immediate_and_later_metadata_uses_the_source_type() {
+    var t = translator()
+    let head = zeros(16usize)
+    let body = zeros(33usize)
+    check(mut t, "spawn_entity_living", "01{head}04{body}", "01{head}35{body}ff")
+    check(mut t, "entity_metadata", "01 0c0101 0f0701 100008 110110 ff", "01 0e0701 ff")
+    check(mut t, "spawn_entity_living", "02{head}5e{body}", "02{head}5d{body}ff")
+    check(mut t, "entity_metadata", "02 080241100000 100004 110c00 120701 13010d ff", "02 080241100000 110241100000 0f0004 100c00 120701 13010d ff")
+    check(mut t, "entity_destroy", "020102", "020102")
+    check(mut t, "entity_metadata", "01 0c0101 ff", "01 0c0101 ff")
+    let player = zeros(42usize)
+    check(mut t, "named_entity_spawn", "01{player}", "01{player}ff")
+    check(mut t, "entity_metadata", "01 100003 ff", "01 0f0003 ff")
+}
+
+@test
+fn object_data_and_embedded_registry_values_are_mapped() {
+    var t = translator()
+    let head = zeros(16usize)
+    let body = zeros(26usize)
+    let speed = zeros(6usize)
+    check(mut t, "spawn_entity", "01{head}1a{body}00002bdf{speed}", "01{head}19{body}00002bcf{speed}")
+    check(mut t, "spawn_entity", "02{head}2a{body}00000000{speed}", "02{head}29{body}00000000{speed}")
+    check(mut t, "entity_metadata", "02 0a01df57 0c0701 ff", "02 0a01cf57 0c0701 ff")
+    check(mut t, "entity_metadata", "03 070601bb050100 080ddf57 090f20 01bb050100 ff", "03 070601ba050100 080dcf57 090f20 01ba050100 ff")
+    let tail = zeros(20usize)
+    check(mut t, "world_particles", "00000003 01 3ff0000000000000 c000000000000000 4008000000000000 {tail}df57", "00000003 01 3f800000 c0000000 40400000 {tail}cf57")
+    check(mut t, "world_particles", "0000003a 00 {zeros(24usize)}{tail}", "0000000c 00 {zeros(12usize)}{tail}")
+}
+
+@test
+fn blocks_sounds_and_digging_use_destination_ids() {
+    var t = translator()
+    let pos = zeros(8usize)
+    check(mut t, "acknowledge_player_digging", "{pos}df570201", "{pos}cf570201")
+    check(mut t, "block_change", "{pos}df57", "{pos}cf57")
+    check(mut t, "multi_block_change", "{pos}020102df57030401", "{pos}020102cf57030401")
+    check(mut t, "block_action", "{pos}01020d", "{pos}01020d")
+    check(mut t, "world_event", "000007d1{pos}00002bdf00", "000007d1{pos}00002bcf00")
+    check(mut t, "world_event", "000003f2{pos}000002bb00", "000003f2{pos}000002ba00")
+    for name in ["sound_effect", "entity_sound_effect"] {
+        let rest = zeros(if name == "sound_effect" { 21usize } else { 10usize })
+        check(mut t, name, "a306{rest}", "9406{rest}")
+    }
+    assert(translated(mut t, Bound.Clientbound, "tile_entity_data", from_hex("{pos}0e00")) == none)
+    check(mut t, "tile_entity_data", "{pos}0100", "{pos}0100")
+}
+
+@test
+fn stacks_in_ui_recipes_and_client_actions() {
+    var t = translator()
+    let src = "01bb050100"
+    let dst = "01ba050100"
+    check(mut t, "window_items", "00000200{src}", "00000200{dst}")
+    check(mut t, "set_slot", "000001{src}", "000001{dst}")
+    check(mut t, "entity_equipment", "0100{src}", "0100{dst}")
+    check(mut t, "set_cooldown", "bb050a", "ba050a")
+    let rest = zeros(29usize)
+    check(mut t, "trade_list", "0101{src}{src}01{src}{rest}", "0101{dst}{dst}01{dst}{rest}")
+    let icon = "000101610001027b7d027b7d"
+    let suffix = zeros(17usize)
+    check(mut t, "advancements", "{icon}{src}{suffix}", "{icon}{dst}{suffix}")
+    let recipe = "01166d696e6563726166743a73746f6e6563757474696e6701610001"
+    check(mut t, "declare_recipes", "{recipe}{src}{src}", "{recipe}{dst}{dst}")
+    for (name, before, after) in [("window_click", "01000200000300", ""), ("set_creative_slot", "0002", ""), ("edit_book", "", "0100")] {
+        let got = translated(mut t, Bound.Serverbound, name, from_hex("{before}01f5050100{after}"))
+        assert(got == some(from_hex("{before}01f6050100{after}")))
+    }
+}
+
+@test
+fn registry_membership_excludes_surrogates() {
+    var t = translator()
+    check(mut t, "tags", "01016102a40501 01016202ba05bb05 00 010163020405", "0101610101 01016201ba05 00 0101630104")
+    check(mut t, "statistics", "05 060401 070502 01bb0503 084404 084505", "03 070402 01ba0503 084404")
+}
+
+@test
+fn whole_and_partial_chunks_only_get_columns_when_full() ! Error {
+    var t = translator()
+    for full in [true, false] {
+        var w = Writer.new()
+        w.i64(3)
+        w.bool(full)
+        w.varint(4)
+        w.raw(from_hex("0a000000"))
+        if full {
+            for i in 0..1024 { w.i32(if i >= 256 and i < 272 { i - 256 } else { 42 }) }
+        }
+        var section = Writer.new()
+        section.raw(from_hex("10000401df578002"))
+        for _ in 0..256 { section.i64(0) }
+        section.u8(0)
+        w.byte_array(section.into_bytes())
+        // A hive with an unrelated field before its ID, then a chest.
+        let chest = "0a000008000269640005636865737400"
+        w.raw(from_hex("02 0a00000100017801080002696400076265656869766500 {chest}"))
+        let bytes = translated(mut t, Bound.Clientbound, "map_chunk", w.into_bytes()) else panic("dropped chunk")
+        var r = Reader.new(bytes)
+        try r.skip(14usize)
+        var data = Reader.new(try r.byte_array(4096usize))
+        assert(to_hex(try data.bytes(8usize)) == "10000401cf578002")
+        try data.skip(2048usize)
+        if full {
+            for i in 0..256 { assert((try data.i32()) == (i / 64) * 4 + (i % 16) / 4) }
+        }
+        assert(data.left() == 0usize)
+        assert(r.rest() == from_hex("01{chest}"))
+    }
+}
+
+@test
+fn bad_lengths_and_ids_are_reported_without_partial_output() {
+    var t = translator()
+    var out = Output.new()
+    for (name, hex) in [("map_chunk", "000000000000000000010a0000000300000e00"), ("set_slot", "00000001ffff010100"), ("entity_metadata", "01 0706 01")] {
+        _ = t.clientbound(id_of(573, Bound.Clientbound, name), from_hex(String(hex)), mut out)
+        assert(out.problems.len() == 1usize and out.to_client.is_empty())
+    }
+}

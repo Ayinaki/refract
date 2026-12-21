@@ -1,19 +1,24 @@
-/// The step between protocol 480 (1.14.1) and protocol 485 (1.14.2).
-///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// The 1.14.1 and 1.14.2 jars agree on packet classes and registries.
+/// See docs/steps/notes/s480_485.md for the jar and capture comparisons.
+/// The engine rewrites the handshake protocol before routing packets.
 module steps.s480_485.entry
 
-import step.{Step}
+import gen.packets.{packet_names}
+import session.{Nothing, nothing}
+import state.{Bound, states}
+import step.{Step, Table, expect_complete}
 
 pub fn step() -> Step {
-    return Step.stub(480, 485)
+    let table = Table<Nothing>.both_ways(480, 485)
+    return table.build(nothing)
 }
 
 @test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 480 and made.hi == 485)
+fn every_packet_keeps_its_id() ! Error {
+    try expect_complete(step(), packet_names)
+    for state in states() {
+        for bound in [Bound.Serverbound, Bound.Clientbound] {
+            assert(packet_names(480, state, bound) == packet_names(485, state, bound))
+        }
+    }
 }

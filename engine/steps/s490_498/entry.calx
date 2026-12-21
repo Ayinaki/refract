@@ -1,19 +1,120 @@
-/// The step between protocol 490 (1.14.3) and protocol 498 (1.14.4).
-///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// Translate 1.14.4 offers and digging corrections for 1.14.3.
 module steps.s490_498.entry
 
-import step.{Step}
+import gen.packets.{packet_names}
+import nbt.tag.{Form, skip}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import session.{Nothing, nothing}
+import state.{Bound, Dir, State}
+import step.{Ctx, Handler, Step, Table, expect_complete}
+import wire.{Reader, Writer, from_hex, to_hex}
 
+/// All serverbound packets and the remaining clientbound packets agree.
 pub fn step() -> Step {
-    return Step.stub(490, 498)
+    var t = Table<Nothing>.new(490, 498)
+    t.rewrite<Trades>(Dir.Down, State.Play, Bound.Clientbound, "trade_list")
+    t.custom<Ack>(Dir.Down, State.Play, Bound.Clientbound, "acknowledge_player_digging")
+    return t.build(nothing)
+}
+
+struct Ack {}
+
+impl Handler<Nothing> for Ack {
+    fn run(ctx: mut Ctx<Nothing>) ! Error {
+        var update = Writer.new()
+        try ctx.r.copy_to(mut update, 8usize)
+        update.varint(try ctx.r.varint())
+        let action = try ctx.r.varint()
+        let success = try ctx.r.bool()
+        // MultiPlayerGameMode.handleBlockBreakAck skips a successful start.
+        // In every other case the authoritative block may repair a prediction.
+        if action != 0 or not success { ctx.to_client("block_change", update) }
+    }
+}
+
+fn slot_count(r: mut Reader) -> i32 ! Error {
+    if not (try r.present()) { return 0 }
+    _ = try r.varint()
+    let count = try r.i8()
+    try skip(mut r, Form.Named)
+    return i32(count)
+}
+
+struct Trades {}
+
+impl Handler<Nothing> for Trades {
+    fn run(ctx: mut Ctx<Nothing>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        let offers = try ctx.r.u8()
+        ctx.w.u8(offers)
+        for _ in 0..i32(offers) {
+            let start = ctx.r.mark()
+            let count = try slot_count(mut ctx.r)
+            _ = try slot_count(mut ctx.r)
+            if try ctx.r.present() { _ = try slot_count(mut ctx.r) }
+            // Disabled, uses, maximum and XP.
+            try ctx.r.skip(13usize)
+            ctx.r.copy_since(start, mut ctx.w)
+            let special = try ctx.r.i32()
+            let multiplier = try ctx.r.f32()
+            let demand = try ctx.r.i32()
+            // MerchantOffer.getCostA applies demand before clamping. The old
+            // client still clamps the total, so include the increase in special.
+            let increase = i32.saturate((f32.nearest(count * demand) * multiplier).floor())
+            ctx.w.i32(special + (if increase > 0 { increase } else { 0 }))
+            ctx.w.f32(multiplier)
+        }
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
 }
 
 @test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 490 and made.hi == 498)
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
+}
+
+fn only_step(lo: i32, hi: i32) -> Step? {
+    if lo == 490 and hi == 498 { return some(step()) }
+    return none
+}
+
+fn translator() -> Translator ! Error {
+    var atlas = Atlas.new([490, 498], packet_names, only_step)
+    var t = try Translator.new(mut atlas, 490, 498, Mode.Strict)
+    t.set_state(State.Play)
+    return t
+}
+
+@test
+fn corrections_use_block_change_except_on_a_successful_start() ! Error {
+    var t = try translator()
+    var out = Output.new()
+    for (action, success) in [(0, true), (0, false), (1, true), (2, false)] {
+        var w = Writer.new()
+        w.i64(31)
+        w.varint(777)
+        w.varint(action)
+        w.bool(success)
+        let Routed.Translated = t.clientbound(0x5c, w.into_bytes(), mut out) else panic("forwarded ack")
+        assert(out.problems.is_empty())
+        if action == 0 and success { assert(out.to_client.is_empty()) }
+        else {
+            assert(out.to_client.len() == 1usize and out.to_client[0].id == 0x0b)
+            assert(to_hex(out.body(out.to_client[0])) == "000000000000001f8906")
+        }
+    }
+}
+
+@test
+fn demand_is_removed_inside_every_offer() ! Error {
+    var t = try translator()
+    var out = Output.new()
+    let first = "0101010001020100010103010a000000"
+    let second = "010101000102010000"
+    let fields = "00000000010000000200000003000000043f800000"
+    let body = from_hex("0102{first}{fields}00000003{second}{fields}ffffffff02000100")
+    _ = t.clientbound(0x27, body, mut out)
+    assert(out.problems.is_empty() and out.to_client.len() == 1usize)
+    let raised = "00000000010000000200000003000000073f800000"
+    assert(out.body(out.to_client[0]) == from_hex("0102{first}{raised}{second}{fields}02000100"))
 }

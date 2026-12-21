@@ -1,19 +1,178 @@
-/// The step between protocol 477 (1.14) and protocol 480 (1.14.1).
-///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// 1.14.1 inserted a merchant head-shake timer at index 15. Villagers and
+/// wandering traders inherit it. Zombie villagers and other mobs do not.
 module steps.s477_480.entry
 
-import step.{Step}
+import gen.packets.{packet_names}
+import mappings.lookup.{identity}
+import pipeline.{Atlas, Mode, Output, Translator}
+import state.{Bound, Dir, State}
+import step.{Ctx, Handler, Step, Table, expect_complete}
+import steps.s498_573.forms.{value}
+import types.ids.{Ids}
+import types.v1161.{MAX_LIST, S_INT, S_VILLAGER_DATA, next}
+import wire.{Reader, Writer, from_hex}
 
+const VILLAGER: i32 = 84
+const TRADER: i32 = 88
+
+struct Store {
+    ids: Ids
+    merchants: Map<i32, i32>
+    dimension: i32?
+}
+
+fn new_store() -> Store {
+    // Sounds do not occur in this era's metadata.
+    return Store { ids: Ids.with_sounds(480, 477, identity(0usize))!, merchants: Map<i32, i32>(), dimension: none }
+}
+
+/// Only merchant spawns and subsequent metadata updates need new bytes.
 pub fn step() -> Step {
-    return Step.stub(477, 480)
+    var t = Table<Store>.new(477, 480)
+    let cb = Bound.Clientbound
+    t.custom<Spawn>(Dir.Down, State.Play, cb, "spawn_entity_living")
+    t.custom<Metadata>(Dir.Down, State.Play, cb, "entity_metadata")
+    t.custom<Destroy>(Dir.Down, State.Play, cb, "entity_destroy")
+    t.custom<Login>(Dir.Down, State.Play, cb, "login")
+    t.custom<Respawn>(Dir.Down, State.Play, cb, "respawn")
+    return t.build(new_store)
+}
+
+fn entries(ids: Ids, kind: i32, r: mut Reader, w: mut Writer) ! Error {
+    while let e = try next(mut r) {
+        if e.index == 15 {
+            if e.serializer != S_INT { fail "merchant timer has serializer {e.serializer}" }
+            _ = try r.varint()
+            continue
+        }
+        if kind == VILLAGER and e.index == 16 {
+            if e.serializer != S_VILLAGER_DATA { fail "villager data has serializer {e.serializer}" }
+            w.u8(15)
+        } else {
+            w.u8(e.index)
+        }
+        w.varint(e.serializer)
+        try value(ids, e.serializer, mut r, mut w)
+    }
+    w.u8(0xff)
+}
+
+struct Spawn {}
+
+impl Handler<Store> for Spawn {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let start = ctx.r.mark()
+        let id = try ctx.r.varint()
+        try ctx.r.skip(16usize)
+        let kind = try ctx.r.varint()
+        if kind != VILLAGER and kind != TRADER {
+            _ = ctx.store.merchants.remove(id)
+            ctx.pass()
+            return
+        }
+        try ctx.r.skip(33usize)
+        var w = Writer.new()
+        ctx.r.copy_since(start, mut w)
+        try entries(ctx.store.ids, kind, mut ctx.r, mut w)
+        ctx.store.merchants.insert(id, kind)
+        ctx.to_client("spawn_entity_living", w)
+    }
+}
+
+struct Metadata {}
+
+impl Handler<Store> for Metadata {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.varint()
+        let kind = ctx.store.merchants.get(id) else {
+            ctx.pass()
+            return
+        }
+        var w = Writer.new()
+        w.varint(id)
+        try entries(ctx.store.ids, kind, mut ctx.r, mut w)
+        ctx.to_client("entity_metadata", w)
+    }
+}
+
+struct Destroy {}
+
+impl Handler<Store> for Destroy {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(MAX_LIST)
+        for _ in 0usize..n { _ = ctx.store.merchants.remove(try ctx.r.varint()) }
+        ctx.pass()
+    }
+}
+
+struct Login {}
+
+impl Handler<Store> for Login {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.skip(5usize)
+        ctx.store.dimension = some(try ctx.r.i32())
+        ctx.store.merchants.clear()
+        ctx.pass()
+    }
+}
+
+struct Respawn {}
+
+impl Handler<Store> for Respawn {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let dimension = try ctx.r.i32()
+        if ctx.store.dimension != some(dimension) {
+            ctx.store.merchants.clear()
+            ctx.store.dimension = some(dimension)
+        }
+        ctx.pass()
+    }
 }
 
 @test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 477 and made.hi == 480)
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
+}
+
+fn only_step(lo: i32, hi: i32) -> Step? {
+    if lo == 477 and hi == 480 { return some(step()) }
+    return none
+}
+
+fn translator() -> Translator ! Error {
+    var atlas = Atlas.new([477, 480], packet_names, only_step)
+    var t = try Translator.new(mut atlas, 477, 480, Mode.Strict)
+    t.set_state(State.Play)
+    return t
+}
+
+fn spawn(kind: i32, tail: own String) -> List<u8> {
+    var w = Writer.new()
+    w.varint(7)
+    w.i64(0)
+    w.i64(0)
+    w.varint(kind)
+    for _ in 0..33 { w.u8(0) }
+    w.raw(from_hex(tail))
+    return w.into_bytes()
+}
+
+@test
+fn inline_and_later_villager_data_move_but_other_mobs_keep_index_15() ! Error {
+    var t = try translator()
+    var out = Output.new()
+    _ = t.clientbound(3, spawn(VILLAGER, "0e0701 0f019001 1010020405 ff"), mut out)
+    assert(out.problems.is_empty() and out.to_client.len() == 1usize)
+    assert(out.body(out.to_client[0]) == spawn(VILLAGER, "0e0701 0f10020405 ff"))
+    _ = t.clientbound(0x43, from_hex("07 1010030702 0f0105 ff"), mut out)
+    assert(out.body(out.to_client[0]) == from_hex("07 0f10030702 ff"))
+    _ = t.clientbound(3, spawn(TRADER, "0f0107ff"), mut out)
+    assert(out.body(out.to_client[0]) == spawn(TRADER, "ff"))
+    _ = t.clientbound(0x43, from_hex("07 0f0101 ff"), mut out)
+    assert(out.body(out.to_client[0]) == from_hex("07ff"))
+    _ = t.clientbound(0x37, from_hex("0107"), mut out)
+    _ = t.clientbound(0x43, from_hex("07 0f0101 ff"), mut out)
+    assert(out.body(out.to_client[0]) == from_hex("07 0f0101 ff"))
+    _ = t.clientbound(3, spawn(96, "0f0101 1210010203 ff"), mut out)
+    assert(out.body(out.to_client[0]) == spawn(96, "0f0101 1210010203 ff"))
 }

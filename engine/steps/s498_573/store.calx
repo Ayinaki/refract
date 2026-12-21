@@ -1,0 +1,74 @@
+/// Registry tables and entity types for one 1.14.4 client.
+module steps.s498_573.store
+
+import types.ids.{Ids}
+
+/// Entity IDs can be reused after a removal or a change of dimension.
+pub struct Store {
+    pub down: Ids
+    pub up: Ids
+    pub kinds: Map<i32, i32>
+    pub player: i32?
+    pub dimension: i32?
+}
+
+/// Start with the two adjacent registry tables.
+pub fn new_store() -> Store {
+    return Store { down: Ids.between(573, 498)!, up: Ids.between(498, 573)!, kinds: Map<i32, i32>(), player: none, dimension: none }
+}
+
+impl Store {
+    /// Tags and statistics describe actual registry membership. A surrogate must
+    /// never inherit a new entry's tags or overwrite its statistics.
+    pub fn member(self, group: i32, id: i32) -> i32? ! Error {
+        match group {
+            0 => {
+                let mapped = try self.down.block(id)
+                if (try self.up.block(mapped)) == id { return some(mapped) }
+            },
+            1 => {
+                let mapped = try self.down.item(id)
+                if (try self.up.item(mapped)) == id { return some(mapped) }
+            },
+            2 => return some(id), // fluids
+            3 => {
+                let mapped = try self.down.entity(id)
+                if (try self.up.entity(mapped)) == id { return some(mapped) }
+            },
+            _ => fail "unknown tag group {group}",
+        }
+        return none
+    }
+}
+
+@test
+fn stand_ins_do_not_join_tags() ! Error {
+    let s = new_store()
+    assert((try s.member(0, 676)) == none)
+    assert((try s.member(1, 698)) == none and (try s.member(1, 699)) == some(698))
+    assert((try s.member(3, 4)) == none and (try s.member(3, 5)) == some(4))
+    assert((try s.down.entity(4)) == 53)
+    assert((try s.down.state(11231)) == 11215)
+}
+
+@test
+fn preexisting_ids_round_trip_and_new_content_uses_known_stand_ins() ! Error {
+    let s = new_store()
+    for id in 0..11271 {
+        assert((try s.down.state(try s.up.state(id))) == id, "block state {id}")
+    }
+    for id in 0..877 {
+        assert((try s.down.item(try s.up.item(id))) == id, "item {id}")
+    }
+    for id in 0..102 {
+        assert((try s.down.entity(try s.up.entity(id))) == id, "entity {id}")
+    }
+    // The bell's powered property doubles each of its old sixteen states.
+    for offset in 0..32 {
+        assert((try s.down.state(11198 + offset)) == 11198 + offset / 2)
+    }
+    for (src, dst) in [(698, 725), (878, 617), (879, 13), (880, 13), (881, 687), (882, 321), (883, 299)] {
+        assert((try s.down.item(src)) == dst, "item {src}")
+        assert((try s.member(1, src)) == none)
+    }
+}

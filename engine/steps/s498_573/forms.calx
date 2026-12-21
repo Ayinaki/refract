@@ -1,0 +1,143 @@
+/// The slot, recipe and metadata formats shared by 1.14 and 1.15.
+/// Callers supply their own adjacent registry maps. Particle payload IDs
+/// 3, 14, 23 and 32 agree across these releases.
+module steps.s498_573.forms
+
+import nbt.tag.{Form, copy}
+import types.ids.{Ids}
+import types.v1161.{MAX_COMPONENT, MAX_LIST, S_BLOCK_POS, S_BLOCK_STATE, S_BOOLEAN, S_BYTE, S_COMPONENT, S_COMPOUND, S_DIRECTION, S_FLOAT, S_INT, S_ITEM, S_OPTIONAL_BLOCK_POS, S_OPTIONAL_COMPONENT, S_OPTIONAL_UNSIGNED_INT, S_OPTIONAL_UUID, S_PARTICLE, S_POSE, S_ROTATIONS, S_STRING, S_VILLAGER_DATA}
+import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
+
+/// Copies an item stack, mapping its item.
+pub fn slot(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+    let present = try r.present()
+    w.present(present)
+    if not present {
+        return
+    }
+    w.varint(try ids.item(try r.varint()))
+    w.i8(try r.i8())
+    try copy(mut r, mut w, Form.Named, Form.Named)
+}
+
+// An ingredient: the stacks it accepts.
+fn ingredient(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+    let n = try r.count(MAX_LIST)
+    w.varint(i32.wrap(n))
+    for _ in 0usize..n {
+        try slot(ids, mut r, mut w)
+    }
+}
+
+/// Copy the payload following a recipe serializer and key.
+pub fn recipe(ids: Ids, kind: String, r: mut Reader, w: mut Writer) ! Error {
+    if kind == "minecraft:crafting_shaped" {
+        let width = try r.varint()
+        let height = try r.varint()
+        if width < 1 or height < 1 or width > 3 or height > 3 {
+            fail "shaped recipe of {width} by {height}"
+        }
+        w.varint(width)
+        w.varint(height)
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        for _ in 0..(width * height) {
+            try ingredient(ids, mut r, mut w)
+        }
+        try slot(ids, mut r, mut w)
+    } else if kind == "minecraft:crafting_shapeless" {
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        let n = try r.count(MAX_LIST)
+        w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try ingredient(ids, mut r, mut w)
+        }
+        try slot(ids, mut r, mut w)
+    } else if kind == "minecraft:smelting" or kind == "minecraft:blasting" or kind == "minecraft:smoking" or kind == "minecraft:campfire_cooking" {
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        try ingredient(ids, mut r, mut w)
+        try slot(ids, mut r, mut w)
+        // Experience, cooking time.
+        try r.copy_to(mut w, 4usize)
+        w.varint(try r.varint())
+    } else if kind == "minecraft:stonecutting" {
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        try ingredient(ids, mut r, mut w)
+        try slot(ids, mut r, mut w)
+    } else if kind.starts_with("minecraft:crafting_special_") {
+        // No data.
+    } else {
+        fail "recipe serializer {kind} doesn't exist in protocol {ids.from}"
+    }
+}
+
+/// Copy the payload following a particle type.
+pub fn particle_data(ids: Ids, id: i32, r: mut Reader, w: mut Writer) ! Error {
+    match id {
+        3 | 23 => w.varint(try ids.state(try r.varint())),
+        14 => try r.copy_to(mut w, 16usize),
+        32 => try slot(ids, mut r, mut w),
+        _ => {},
+    }
+}
+
+/// Copy one metadata value, given the serializer from its header.
+pub fn value(ids: Ids, serializer: i32, r: mut Reader, w: mut Writer) ! Error {
+    match serializer {
+        S_BYTE | S_BOOLEAN => try r.copy_to(mut w, 1usize),
+        S_INT | S_DIRECTION | S_OPTIONAL_UNSIGNED_INT | S_POSE => w.varint(try r.varint()),
+        S_FLOAT => try r.copy_to(mut w, 4usize),
+        S_STRING => w.string(try r.string(MAX_STRING), MAX_STRING),
+        S_COMPONENT => w.string(try r.string(MAX_COMPONENT), MAX_COMPONENT),
+        S_OPTIONAL_COMPONENT => {
+            let has = try r.present()
+            w.present(has)
+            if has {
+                w.string(try r.string(MAX_COMPONENT), MAX_COMPONENT)
+            }
+        },
+        S_ITEM => try slot(ids, mut r, mut w),
+        S_ROTATIONS => try r.copy_to(mut w, 12usize),
+        S_BLOCK_POS => try r.copy_to(mut w, 8usize),
+        S_OPTIONAL_BLOCK_POS => {
+            let has = try r.present()
+            w.present(has)
+            if has {
+                try r.copy_to(mut w, 8usize)
+            }
+        },
+        S_OPTIONAL_UUID => {
+            let has = try r.present()
+            w.present(has)
+            if has {
+                try r.copy_to(mut w, 16usize)
+            }
+        },
+        S_BLOCK_STATE => {
+            // Air (0) stands for none; air maps to air.
+            let state = try r.varint()
+            w.varint(if state == 0 { 0 } else { try ids.state(state) })
+        },
+        S_COMPOUND => try copy(mut r, mut w, Form.Named, Form.Named),
+        S_PARTICLE => {
+            let id = try r.varint()
+            w.varint(try ids.particle(id))
+            try particle_data(ids, id, mut r, mut w)
+        },
+        S_VILLAGER_DATA => {
+            w.varint(try r.varint())
+            w.varint(try r.varint())
+            w.varint(try r.varint())
+        },
+        _ => fail "entity data serializer {serializer} doesn't exist in protocol {ids.from}",
+    }
+}
+
+@test
+fn a_slot_keeps_its_named_tag_and_count() ! Error {
+    let ids = Ids.between(573, 498)!
+    var r = Reader.new(from_hex("01bb05030a00000800016100016200"))
+    var w = Writer.new()
+    try slot(ids, mut r, mut w)
+    assert(to_hex(w.into_bytes()) == "01ba05030a00000800016100016200")
+    assert(r.left() == 0usize)
+}

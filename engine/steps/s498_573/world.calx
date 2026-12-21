@@ -1,0 +1,225 @@
+/// Spanning sections, biome columns and block updates for 1.14.4.
+module steps.s498_573.world
+
+import nbt.tag.{Form, copy, read}
+import std.nbt.{Tag}
+import step.{Ctx, Handler}
+import steps.s498_573.store.{Store}
+import types.ids.{Ids}
+import types.v1161.{MAX_LIST, pack_spanning}
+import wire.{Reader, Writer}
+
+/// Full chunks move biomes inside the section buffer, after the last section.
+pub struct Chunk {}
+
+impl Handler<Store> for Chunk {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        let full = try ctx.r.bool()
+        ctx.w.bool(full)
+        let mask = try ctx.r.varint()
+        if mask < 0 or mask > 65535 { fail "invalid section mask {mask}" }
+        ctx.w.varint(mask)
+        try copy(mut ctx.r, mut ctx.w, Form.Named, Form.Named)
+        var columns = Writer.new()
+        if full { try biomes(mut ctx.r, mut columns) }
+        var data = Reader.new(try ctx.r.byte_array(2097152usize))
+        var out = Writer.new()
+        for y in 0..16 {
+            if mask & (1 << y) != 0 { try section(ctx.store.down, mut data, mut out) }
+        }
+        // Some writers overallocate the section buffer. Never put padding
+        // between the last section and the columns the client reads next.
+        while data.left() > 0usize {
+            if (try data.u8()) != 0 { fail "unexpected bytes after the chunk sections" }
+        }
+        out.raw(columns.into_bytes())
+        ctx.w.byte_array(out.into_bytes())
+        try block_entities(mut ctx.r, mut ctx.w)
+    }
+}
+
+// ChunkBiomeContainer indexes cells by y * 16 + z * 4 + x. Choose the
+// layer at Y=64 for the client's single biome per column.
+fn biomes(r: mut Reader, w: mut Writer) ! Error {
+    try r.skip(16usize * 64usize)
+    for _ in 0..4 {
+        var row = Writer.new()
+        for _ in 0..4 {
+            let biome = try r.i32()
+            for _ in 0..4 { row.i32(biome) }
+        }
+        let bytes = row.into_bytes()
+        for _ in 0..4 { w.raw(bytes) }
+    }
+    try r.skip(47usize * 64usize)
+}
+
+fn section(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+    w.i16(try r.i16())
+    let bits = try r.u8()
+    w.u8(bits)
+    if bits >= 4 and bits <= 8 {
+        let n = try r.count(1usize << usize(bits))
+        if n == 0usize { fail "empty local block palette" }
+        w.count(n)
+        for _ in 0usize..n { w.varint(try ids.state(try r.varint())) }
+        let words = try r.count(512usize)
+        if words != 64usize * usize(bits) { fail "{words} longs in a {bits}-bit section" }
+        w.count(words)
+        try r.copy_to(mut w, words * 8usize)
+        return
+    }
+    if bits != 14 { fail "invalid 1.15 section width {bits}" }
+    // Both registries have 14-bit direct IDs. A single ID can cross a long.
+    let count = try r.count(896usize)
+    if count != 896usize { fail "{count} longs in a direct section" }
+    var states = List<i32>()
+    states.reserve(4096usize)
+    var word = 0u64
+    var left = 0u64
+    for _ in 0..4096 {
+        var state = word
+        if left < 14u64 {
+            word = try r.u64()
+            state = state | (word << left)
+            word = word >> (14u64 - left)
+            left += 50u64
+        } else {
+            word = word >> 14u64
+            left -= 14u64
+        }
+        states.push(try ids.state(i32.wrap(state & 16383u64)))
+    }
+    pack_spanning(mut w, states, bits)
+}
+
+fn block_entities(r: mut Reader, w: mut Writer) ! Error {
+    let n = try r.count(MAX_LIST)
+    var kept = 0
+    var out = Writer.new()
+    for _ in 0usize..n {
+        let start = r.mark()
+        let tag = try read(mut r, Form.Named) else { fail "missing block entity" }
+        let id = (tag.get(String("id")) ?? Tag.End).as_str() ?? String("")
+        if id == "minecraft:beehive" or id == "beehive" { continue }
+        r.copy_since(start, mut out)
+        kept += 1
+    }
+    w.varint(kept)
+    w.raw(out.into_bytes())
+}
+
+/// Hive updates have no target after mapping the block to planks.
+pub struct TileEntity {}
+
+impl Handler<Store> for TileEntity {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.skip(8usize)
+        if (try ctx.r.u8()) != 14 { ctx.pass() }
+    }
+}
+
+/// 1.14.4 always displays the respawn screen.
+pub struct GameState {}
+
+impl Handler<Store> for GameState {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        if (try ctx.r.u8()) != 11 { ctx.pass() }
+    }
+}
+
+/// `acknowledge_player_digging` (vanilla `block_break`): the block state.
+pub struct AckDigging {}
+
+impl Handler<Store> for AckDigging {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        ctx.w.varint(try ctx.store.down.state(try ctx.r.varint()))
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `block_action` (vanilla `block_event`): the block.
+pub struct BlockAction {}
+
+impl Handler<Store> for BlockAction {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 10usize)
+        ctx.w.varint(try ctx.store.down.block(try ctx.r.varint()))
+    }
+}
+
+/// `block_change` (vanilla `block_update`): the block state.
+pub struct BlockChange {}
+
+impl Handler<Store> for BlockChange {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        ctx.w.varint(try ctx.store.down.state(try ctx.r.varint()))
+    }
+}
+
+/// `multi_block_change` (vanilla `chunk_blocks_update`, the same form in both: the chunk, then
+/// each block's position as a short and its state): the states.
+pub struct MultiBlockChange {}
+
+impl Handler<Store> for MultiBlockChange {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        let n = try ctx.r.count(65536usize)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try ctx.r.copy_to(mut ctx.w, 2usize)
+            ctx.w.varint(try ctx.store.down.state(try ctx.r.varint()))
+        }
+    }
+}
+
+/// `world_event` types whose data is a registry ID: 2001 (block broken) a block state, 1010
+/// (a jukebox starts a record) the record's item (`LevelRenderer.levelEvent`, both jars).
+const EVENT_BREAK: i32 = 2001
+const EVENT_RECORD: i32 = 1010
+
+/// `world_event` (vanilla `level_event`): the block state or item of the events that carry one.
+pub struct LevelEvent {}
+
+impl Handler<Store> for LevelEvent {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let event = try ctx.r.i32()
+        ctx.w.i32(event)
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        let data = try ctx.r.i32()
+        if event == EVENT_BREAK {
+            ctx.w.i32(try ctx.store.down.state(data))
+        } else if event == EVENT_RECORD and data != 0 {
+            ctx.w.i32(try ctx.store.down.item(data))
+        } else {
+            ctx.w.i32(data)
+        }
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+@test
+fn direct_ids_cross_word_boundaries() ! Error {
+    let ids = Ids.between(573, 498)!
+    var src = List<i32>()
+    var dst = List<i32>()
+    for i in 0..4096 {
+        src.push(11231 + i % 50)
+        dst.push(11215 + i % 50)
+    }
+    var body = Writer.new()
+    var expected = Writer.new()
+    body.i16(4096)
+    expected.i16(4096)
+    body.u8(14)
+    expected.u8(14)
+    pack_spanning(mut body, src, 14)
+    pack_spanning(mut expected, dst, 14)
+    var r = Reader.new(body.into_bytes())
+    var w = Writer.new()
+    try section(ids, mut r, mut w)
+    assert(r.left() == 0usize and w.into_bytes() == expected.into_bytes())
+}
