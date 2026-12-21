@@ -15,6 +15,8 @@ import { ServerView } from './server.js'
 import { RULES, notReset, resetWorld } from './world.js'
 
 const USERNAME = 'RefractBot'
+// The stages give the server from 1.2 s to act. An answer this late uses up a good part of that.
+const SLOW_MS = 500
 
 /** The driver for a protocol. */
 export function driverFor (protocol) {
@@ -70,6 +72,7 @@ export async function runSurvival ({ client: version, stages, plugin, calcite, t
       const seen = [report.parseErrors.length, report.handlerErrors.length]
       const start = Date.now()
       const line = backend.proc.lines.length
+      server.slowest = 0
       let ctx
       try {
         if (client.ended) { result.rejoined = client.ended; await join() }
@@ -97,6 +100,7 @@ export async function runSurvival ({ client: version, stages, plugin, calcite, t
       }
       result.problems = [...ctx.problems]
       result.advice = ctx.advice
+      if (server.slowest > SLOW_MS) result.advice.push(`the server took up to ${server.slowest} ms to answer the console: the machine is busy, so run this client alone before you trust a failure`)
       if (server.unloaded) result.advice.push(`the server said ${server.unloaded} times that a place beside the bot was not loaded`)
       for (const e of [...report.parseErrors.slice(seen[0]), ...report.handlerErrors.slice(seen[1])]) result.problems.push({ problem: `client error: ${JSON.stringify(e)}` })
       const lines = backend.proc.lines.slice(line)
@@ -108,7 +112,7 @@ export async function runSurvival ({ client: version, stages, plugin, calcite, t
       result.ms = Date.now() - start
       log(`${stage.name}: ${result.status} (${result.ms} ms)${result.rejoined ? `, after a rejoin: ${result.rejoined}` : ''}`)
       if (result.detail?.summary) log(`    ${result.detail.summary}`)
-      if (result.status === 'fail') for (const p of result.problems) log(`    ${p.problem}`)
+      if (result.status === 'fail') for (const p of [...result.problems.map(p => p.problem), ...result.advice]) log(`    ${p}`)
       for (const k of result.known) log(`    known: ${k.reason}`)
       for (const k of result.stale) log(`    STALE known fault, it did not show: ${k.reason}. ${k.remove}`)
     }

@@ -52,6 +52,26 @@ test('console answers are taken up to their own mark and one at a time', async (
   assert.deepEqual(await server.ask('c'), ['answer to c'])
 })
 
+test('an answer that comes after the wait is over is not taken for the next one', async () => {
+  const lines = []
+  const late = []
+  let busy = true
+  const backend = {
+    proc: { lines },
+    command (c) {
+      const line = c.startsWith('data get storage') ? `System chat: Storage ${c.split(' ').at(-1)} has the following contents: {}` : `System chat: answer to ${c}`
+      if (busy) late.push(line)
+      else lines.push(...late.splice(0), line)
+    }
+  }
+  const server = new ServerView(backend, 'Bot')
+  server.patience = 60
+  await assert.rejects(server.ask('first'), /never answered "first"/)
+  assert.ok(server.slowest >= 60)
+  busy = false
+  assert.deepEqual(await server.ask('second'), ['answer to second'])
+})
+
 test('an answer about a place is asked for again while the server is loading it', async () => {
   const lines = []
   let asked = 0

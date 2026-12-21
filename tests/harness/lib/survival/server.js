@@ -31,12 +31,15 @@ export class ServerView {
     this.queue = Promise.resolve()
     this.serial = 0
     this.unloaded = 0
+    this.slowest = 0
+    this.patience = 15000
   }
 
   /**
    * Runs one console command and returns its feedback. The console prints no command IDs, so a
    * read of a storage key nobody else uses follows it and marks where its output ends. Unlike
-   * `say`, that marker never reaches a client.
+   * `say`, that marker never reaches a client. `slowest` keeps the longest wait for an answer,
+   * normally a tick or two.
    */
   ask (command) {
     const run = async () => {
@@ -45,9 +48,15 @@ export class ServerView {
       const mark = `refract:mark${++this.serial}`
       this.backend.command(command)
       this.backend.command(`data get storage ${mark}`)
-      for (const deadline = Date.now() + 5000; ;) {
+      const sent = Date.now()
+      for (const deadline = sent + this.patience; ;) {
         const end = lines.findIndex((l, n) => n >= from && l.includes(mark))
-        if (end >= 0) return feedback(lines.slice(from, end))
+        this.slowest = Math.max(this.slowest, Date.now() - sent)
+        if (end >= 0) {
+          // A command that was given up on may have been answered since, up to its own mark.
+          const late = lines.findLastIndex((l, n) => n >= from && n < end && l.includes('refract:mark'))
+          return feedback(lines.slice(late < 0 ? from : late + 1, end))
+        }
         if (Date.now() > deadline) throw new Error(`the console never answered "${command}"`)
         await sleep(10)
       }

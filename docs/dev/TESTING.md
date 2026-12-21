@@ -543,9 +543,13 @@ Then the failed stages run once more with the plugin's [packet trace](DEBUG.md#t
 The summary's `overview` turns this round: for each problem the protocols that have it, the translation
 keys per protocol, how often `fast-clicks` lost, and the stale entries.
 
-`advice` holds what is worth knowing and does not fail. `rejoined` says why a stage began on a new
-connection: the client had not come back to an empty start, or had been kicked, during the stage
-before. `connections` has the plugin's debug summary of each connection.
+`advice` holds what is worth knowing and does not fail. If the server's console took over half a second
+to answer, it says so: the machine was busy, and a failure in that stage counts only if it repeats when
+the client runs alone.
+
+`rejoined` says why a stage began on a new connection: the client had not come back to an empty start,
+or had been kicked, during the stage before. `connections` has the plugin's debug summary of each
+connection.
 
 Add an entry to `known.js` only for a fault that is understood and reported. Its `matches` covers that
 fault and nothing else, and `remove` says when to take it out. An entry whose fault did not show is
