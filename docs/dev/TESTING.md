@@ -466,8 +466,9 @@ Fix the first step where the target format changes and test both sides.
 
 - From 1.16, inspect registry data at Play login. From 1.20.2, collect
   configuration through `finish_configuration` instead. Check registry membership,
-  duplicates, missing data, required fields for selected codecs, sound names,
-  trim items and armor keys. Tests must decline known packs to see the data.
+  duplicates, missing data, required fields for selected codecs (dimension types
+  among them, as the client jars list them), sound names, trim items and armor
+  keys. Tests must decline known packs to see the data.
   Inline sound resources can be valid without a matching registry entry.
 - Check configuration tag targets against synchronized and built-in registry IDs.
   In Play, check distinct block update states, slot and window items, and spawn

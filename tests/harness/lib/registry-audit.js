@@ -25,6 +25,18 @@ const added = [
 ]
 const key = name => name.includes(':') ? name : 'minecraft:' + name
 const armor = new Set('leather chainmail iron gold diamond turtle netherite armadillo'.split(' ').map(key))
+// The fields a client's `DimensionType` codec requires (`fieldOf`, not `optionalFieldOf`), with the first
+// and last protocol that has them, from the client jars. One missing field in one dimension disconnects.
+const dimension = [
+  [735, Infinity, 'has_skylight has_ceiling infiniburn logical_height ambient_light'],
+  [735, 773, 'ultrawarm natural bed_works respawn_anchor_works piglin_safe has_raids'],
+  [735, 736, 'shrunk'],
+  [751, Infinity, 'coordinate_scale'],
+  [751, 773, 'effects'],
+  [755, Infinity, 'min_y height'],
+  [759, Infinity, 'monster_spawn_light_level monster_spawn_block_light_limit'],
+  [775, Infinity, 'has_ender_dragon_fight']
+]
 const wolf = 'ambient_sound death_sound growl_sound hurt_sound pant_sound whine_sound'.split(' ')
 
 export function targetData (version) {
@@ -220,6 +232,9 @@ export function audit (protocol, { registries, tags }, target) {
         for (const field of fields) {
           if (obj?.[field] == null) issue('missing required field', entry, prefix + field)
         }
+      }
+      if (id === 'minecraft:dimension_type') {
+        for (const [from, to, fields] of dimension) if (protocol >= from && protocol <= to) requireFields(value, '', fields.split(' '))
       }
       if (id === 'minecraft:wolf_sound_variant') {
         if (protocol < 775) requireFields(value, '', wolf)

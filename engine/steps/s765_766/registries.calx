@@ -180,22 +180,39 @@ fn element_765(registry: str, element: own Tag) -> Tag {
         other => return other,
     }
     if registry == "minecraft:trim_material" {
-        if let Tag.Compound(overrides) = out.remove(String("override_armor_materials")) {
-            var plain = LinkedMap<String, Tag>()
-            for (k, v) in overrides {
-                let key = if k.starts_with("minecraft:") { k[10usize..k.len()] } else { k.copy() }
-                plain.insert(key, v.copy())
-            }
-            out.insert(String("override_armor_materials"), Tag.Compound(plain))
+        if let v = out.remove(String("override_armor_materials")) {
+            out.insert(String("override_armor_materials"), plain_keys(v))
         }
     } else if registry == "minecraft:dimension_type" {
-        if let Tag.Compound(level) = out.remove(String("monster_spawn_light_level")) {
-            out.insert(String("monster_spawn_light_level"), Tag.Compound(nested(level)))
-        } else if let v = out.remove(String("monster_spawn_light_level")) {
-            out.insert(String("monster_spawn_light_level"), v)
+        // Taken out whole and always put back: the overworld has a distribution here, the
+        // nether and the end a plain number, and the client requires the field.
+        if let v = out.remove(String("monster_spawn_light_level")) {
+            out.insert(String("monster_spawn_light_level"), light_level(v))
         }
     }
     return Tag.Compound(out)
+}
+
+// A map without `minecraft:` in front of its keys; anything else as it is.
+fn plain_keys(tag: own Tag) -> Tag {
+    let overrides = match tag {
+        Tag.Compound(m) => m,
+        other => return other,
+    }
+    var plain = LinkedMap<String, Tag>()
+    for (k, v) in overrides {
+        let key = if k.starts_with("minecraft:") { k[10usize..k.len()] } else { k.copy() }
+        plain.insert(key, v.copy())
+    }
+    return Tag.Compound(plain)
+}
+
+// An int provider as 1.20.4 reads it: a plain number is the same in both.
+fn light_level(tag: own Tag) -> Tag {
+    return match tag {
+        Tag.Compound(m) => Tag.Compound(nested(m)),
+        other => other,
+    }
 }
 
 // `{type, min_inclusive, max_inclusive}` as `{type, value: {min_inclusive, max_inclusive}}`.

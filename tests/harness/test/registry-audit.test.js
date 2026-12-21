@@ -38,6 +38,25 @@ test('the wolf codec changes shape at 26.1 even when every name resolves', () =>
   assert.ok(check(775, 'wolf_sound_variant', flat).some(i => i.field === 'baby_sounds.whine_sound'))
 })
 
+test('a dimension needs every field of the client it is sent to', () => {
+  const nether = {
+    has_skylight: 0, has_ceiling: 1, infiniburn: '#minecraft:infiniburn_nether', logical_height: 128, ambient_light: 0.1,
+    ultrawarm: 1, natural: 0, bed_works: 0, respawn_anchor_works: 1, piglin_safe: 1, has_raids: 0,
+    coordinate_scale: 8, effects: 'minecraft:the_nether', min_y: 0, height: 256,
+    monster_spawn_light_level: 7, monster_spawn_block_light_limit: 15
+  }
+  for (const protocol of [751, 758, 759, 765, 773]) assert.deepEqual(check(protocol, 'dimension_type', nether, 'the_nether'), [])
+  // What Mojang's own 1.20.4 client refused: Refract had taken out a light level that was a plain number.
+  const { monster_spawn_light_level: _, ...without } = nether
+  assert.deepEqual(check(758, 'dimension_type', without, 'the_nether'), [])
+  for (const protocol of [759, 765, 767]) {
+    assert.deepEqual(check(protocol, 'dimension_type', without, 'the_nether').map(i => [i.entry, i.field, i.reason]),
+      [['minecraft:the_nether', 'monster_spawn_light_level', 'missing required field']])
+  }
+  assert.deepEqual(check(736, 'dimension_type', nether).map(i => i.field), ['shrunk'])
+  assert.deepEqual(check(775, 'dimension_type', nether).map(i => i.field), ['has_ender_dragon_fight'])
+})
+
 test('armor materials and trim template items use different target registries', () => {
   const trim = { ingredient: 'minecraft:copper_ingot', asset_name: 'copper', item_model_index: 0.5, override_armor_materials: { 'minecraft:copper': 'copper_darker', 'minecraft:iron': 'iron_darker' } }
   const issues = check(767, 'trim_material', trim)
