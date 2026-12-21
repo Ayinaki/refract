@@ -1,19 +1,43 @@
-/// The step between protocol 401 (1.13.1) and protocol 404 (1.13.2).
-///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// 1.13.1 clients use a signed short in every stack.
 module steps.s401_404.entry
 
-import step.{Step}
+import gen.packets.{packet_names}
+import state.{Bound, Dir, State}
+import step.{Step, Table, expect_complete}
+import steps.s401_404.entities.{Living, Metadata, Particles, Player}
+import steps.s401_404.items.{Advancements, CreativeSlot, DeclareRecipes, EditBook, Equipment, Payload, SetSlot, WindowClick, WindowItems}
+import steps.s401_404.store.{Store, slots_only}
 
+/// Register every slot location, including the merchant channel. 1.13 uses
+/// these handlers for registry translation with short IDs on both sides.
+pub fn stacks(t: mut Table<Store>) {
+    let cb = Bound.Clientbound
+    let sb = Bound.Serverbound
+    let play = State.Play
+    let down = Dir.Down
+    t.rewrite<Living>(down, play, cb, "spawn_entity_living")
+    t.rewrite<Player>(down, play, cb, "named_entity_spawn")
+    t.rewrite<Metadata>(down, play, cb, "entity_metadata")
+    t.rewrite<Particles>(down, play, cb, "world_particles")
+    t.rewrite<Equipment>(down, play, cb, "entity_equipment")
+    t.rewrite<WindowItems>(down, play, cb, "window_items")
+    t.rewrite<SetSlot>(down, play, cb, "set_slot")
+    t.rewrite<Payload>(down, play, cb, "custom_payload")
+    t.rewrite<Advancements>(down, play, cb, "advancements")
+    t.rewrite<DeclareRecipes>(down, play, cb, "declare_recipes")
+    t.rewrite<WindowClick>(down, play, sb, "window_click")
+    t.rewrite<CreativeSlot>(down, play, sb, "set_creative_slot")
+    t.rewrite<EditBook>(down, play, sb, "edit_book")
+}
+
+/// The change here is representation only.
 pub fn step() -> Step {
-    return Step.stub(401, 404)
+    var t = Table<Store>.new(401, 404)
+    stacks(mut t)
+    return t.build(slots_only)
 }
 
 @test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 401 and made.hi == 404)
+fn all_packets_accounted_for() ! Error {
+    try expect_complete(step(), packet_names)
 }

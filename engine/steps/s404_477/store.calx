@@ -1,0 +1,67 @@
+/// Registry tables and entity types for one 1.13.2 client.
+module steps.s404_477.store
+
+import mappings.lookup.{IdMap, Registry, load}
+import types.ids.{Ids}
+
+/// Only populated sections are stored. Missing skylight defaults to full brightness.
+pub struct Light {
+    pub sky: Map<i32, List<u8>>
+    pub block: Map<i32, List<u8>>
+}
+
+/// Entity IDs can be reused after a removal or a change of dimension.
+pub struct Store {
+    pub down: Ids
+    pub up: Ids
+    pub positions: Map<i32, (f64, f64, f64)>
+    pub kinds: Map<i32, i32>
+    pub player: i32?
+    pub difficulty: u8
+    pub biomes: IdMap
+    pub effects: IdMap
+    pub lights: Map<i64, Light>
+    pub sleeping: Set<i32>
+    pub omitted: Set<String>
+    pub menu: i32
+    pub closed: u8?
+    pub dimension: i32?
+}
+
+/// Start with the two adjacent registry tables.
+pub fn new_store() -> Store {
+    return Store { down: Ids.between(477, 404)!, up: Ids.between(404, 477)!, kinds: Map<i32, i32>(), positions: Map<i32, (f64, f64, f64)>(), player: none, dimension: none, difficulty: 2, biomes: load().table(477, 404, Registry.Biome)!, effects: load().table(477, 404, Registry.Effect)!, lights: Map<i64, Light>(), sleeping: Set<i32>(), omitted: Set<String>(), menu: -1, closed: none }
+}
+
+impl Store {
+    /// Tags and statistics describe actual registry membership. A surrogate must
+    /// never inherit a new entry's tags or overwrite its statistics.
+    pub fn member(self, group: i32, id: i32) -> i32? ! Error {
+        match group {
+            0 => {
+                let mapped = try self.down.block(id)
+                if (try self.up.block(mapped)) == id { return some(mapped) }
+            },
+            1 => {
+                let mapped = try self.down.item(id)
+                if (try self.up.item(mapped)) == id { return some(mapped) }
+            },
+            2 => return some(id), // fluids
+            3 => {
+                let mapped = try self.down.entity(id)
+                if (try self.up.entity(mapped)) == id { return some(mapped) }
+            },
+            _ => fail "unknown tag group {group}",
+        }
+        return none
+    }
+}
+
+@test
+fn registry_tables_are_available() ! Error {
+    let s = new_store()
+    assert((try s.member(3, 6)) == none)
+    assert((try s.member(3, 7)) == some(6))
+    assert(s.biomes.get(168) == some(21))
+    assert(s.effects.get(31) == some(27))
+}

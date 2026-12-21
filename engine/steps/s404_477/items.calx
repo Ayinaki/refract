@@ -1,0 +1,282 @@
+/// Stacks and recipes on the 1.13.2 / 1.14 boundary. Both use the named NBT
+/// slot format, including the item in a book edit and the icons in advancements.
+module steps.s404_477.items
+
+import step.{Ctx, Handler}
+import steps.s498_573.forms.{recipe}
+import steps.s404_477.stacks.{slot}
+import steps.s404_477.store.{Store}
+import types.ids.{Ids}
+import types.v1161.{MAX_COMPONENT, MAX_LIST}
+import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
+
+/// `window_items` (vanilla `container_set_content`).
+pub struct WindowItems {}
+
+impl Handler<Store> for WindowItems {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = try ctx.r.u8()
+        if ctx.store.closed == some(window) { return }
+        var w = Writer.new()
+        w.u8(window)
+        let n = try ctx.r.i16()
+        if n < 0 {
+            fail "a window of {n} slots"
+        }
+        w.i16(n)
+        for _ in 0..i32(n) {
+            try slot(ctx.store.down, mut ctx.r, mut w)
+        }
+        ctx.to_client("window_items", w)
+    }
+}
+
+/// `set_slot` (vanilla `container_set_slot`).
+pub struct SetSlot {}
+
+impl Handler<Store> for SetSlot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = try ctx.r.u8()
+        if ctx.store.closed == some(window) { return }
+        var w = Writer.new()
+        w.u8(window)
+        try ctx.r.copy_to(mut w, 2usize)
+        try slot(ctx.store.down, mut ctx.r, mut w)
+        ctx.to_client("set_slot", w)
+    }
+}
+
+/// `set_cooldown` (vanilla `cooldown`): the item.
+pub struct Cooldown {}
+
+impl Handler<Store> for Cooldown {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.store.down.item(try ctx.r.varint()))
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// Merchant offers moved from a legacy plugin channel into their own packet.
+pub struct TradeList {}
+
+impl Handler<Store> for TradeList {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.string(String("minecraft:trader_list"), MAX_STRING)
+        ctx.w.i32(try ctx.r.varint())
+        let n = try ctx.r.u8()
+        ctx.w.u8(n)
+        for _ in 0..i32(n) {
+            var first = Writer.new()
+            var rest = Writer.new()
+            try slot(ctx.store.down, mut ctx.r, mut first)
+            try slot(ctx.store.down, mut ctx.r, mut rest)
+            let second = try ctx.r.bool()
+            rest.bool(second)
+            if second { try slot(ctx.store.down, mut ctx.r, mut rest) }
+            try ctx.r.copy_to(mut rest, 9usize)
+            _ = try ctx.r.i32()
+            let special = try ctx.r.i32()
+            _ = try ctx.r.f32()
+            // The older client only displays the stack count. Include discounts.
+            var r = Reader.new(first.into_bytes())
+            let present = try r.present()
+            ctx.w.present(present)
+            if present {
+                ctx.w.varint(try r.varint())
+                let count = i64(try r.i8()) + i64(special)
+                ctx.w.i8(i8.wrap(if count < 1i64 { 1i64 } else if count > 64i64 { 64i64 } else { count }))
+                r.copy_rest_to(mut ctx.w)
+            }
+            ctx.w.raw(rest.into_bytes())
+        }
+        _ = try ctx.r.varint()
+        _ = try ctx.r.varint()
+        _ = try ctx.r.bool()
+    }
+}
+
+/// Each equipment update carries exactly one slot.
+pub struct Equipment {}
+
+impl Handler<Store> for Equipment {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.varint()
+        let where = try ctx.r.varint()
+        var w = Writer.new()
+        w.varint(id)
+        if ctx.store.kinds.get(id) == some(31) and where == 4 {
+            // Horse chest equipment used to be an integer metadata field.
+            let item = if try ctx.r.present() { try ctx.r.varint() } else { 0 }
+            w.u8(16)
+            w.varint(1)
+            w.varint(if item >= 792 and item <= 794 { item - 791 } else { 0 })
+            w.u8(255)
+            ctx.to_client("entity_metadata", w)
+            return
+        }
+        w.varint(where)
+        try slot(ctx.store.down, mut ctx.r, mut w)
+        ctx.to_client("entity_equipment", w)
+    }
+}
+
+/// `advancements` (vanilla `update_advancements`): each display's title, description and icon.
+pub struct Advancements {}
+
+impl Handler<Store> for Advancements {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.bool(try ctx.r.bool())
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            let has_parent = try ctx.r.present()
+            ctx.w.present(has_parent)
+            if has_parent {
+                ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            }
+            let has_display = try ctx.r.present()
+            ctx.w.present(has_display)
+            if has_display {
+                ctx.w.string(try ctx.r.string(MAX_COMPONENT), MAX_COMPONENT)
+                ctx.w.string(try ctx.r.string(MAX_COMPONENT), MAX_COMPONENT)
+                try slot(ctx.store.down, mut ctx.r, mut ctx.w)
+                ctx.w.varint(try ctx.r.varint())
+                let flags = try ctx.r.i32()
+                ctx.w.i32(flags)
+                if flags & 1 != 0 {
+                    ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                }
+                try ctx.r.copy_to(mut ctx.w, 8usize)
+            }
+            let criteria = try ctx.r.count(MAX_LIST)
+            ctx.w.varint(i32.wrap(criteria))
+            for _ in 0usize..criteria {
+                ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            }
+            let requirements = try ctx.r.count(MAX_LIST)
+            ctx.w.varint(i32.wrap(requirements))
+            for _ in 0usize..requirements {
+                let k = try ctx.r.count(MAX_LIST)
+                ctx.w.varint(i32.wrap(k))
+                for _ in 0usize..k {
+                    ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                }
+            }
+        }
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `window_click` (vanilla `container_click`): the stack's item.
+pub struct WindowClick {}
+
+impl Handler<Store> for WindowClick {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        // Window, slot, button, action number.
+        try ctx.r.copy_to(mut ctx.w, 7usize)
+        try slot(ctx.store.up, mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `set_creative_slot` (vanilla `set_creative_mode_slot`): the stack's item.
+pub struct CreativeSlot {}
+
+impl Handler<Store> for CreativeSlot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        try slot(ctx.store.up, mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `edit_book`: the book's item.
+pub struct EditBook {}
+
+impl Handler<Store> for EditBook {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try slot(ctx.store.up, mut ctx.r, mut ctx.w)
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// 1.13 reads the key before an unqualified serializer name.
+pub struct DeclareRecipes {}
+
+impl Handler<Store> for DeclareRecipes {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.store.omitted.clear()
+        let n = try ctx.r.count(MAX_LIST)
+        var w = Writer.new()
+        var kept = 0
+        for _ in 0usize..n {
+            let kind = try ctx.r.string(MAX_STRING)
+            let key = try ctx.r.string(MAX_STRING)
+            if kind == "minecraft:blasting" or kind == "minecraft:smoking" or kind == "minecraft:campfire_cooking" or kind == "minecraft:stonecutting" or kind == "minecraft:crafting_special_suspiciousstew" {
+                ctx.store.omitted.insert(key)
+                var skipped = Writer.new()
+                try recipe(ctx.store.down, kind, mut ctx.r, mut skipped)
+                continue
+            }
+            w.string(key, MAX_STRING)
+            if not kind.starts_with("minecraft:") { fail "unexpected serializer {kind}" }
+            w.string(kind[10usize..kind.len()].copy(), MAX_STRING)
+            try recipe(ctx.store.down, kind, mut ctx.r, mut w)
+            kept += 1
+        }
+        ctx.w.varint(kept)
+        ctx.w.raw(w.into_bytes())
+    }
+}
+
+/// Remove unavailable recipes from both the known and highlighted lists.
+pub struct Unlock {}
+
+impl Handler<Store> for Unlock {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let action = try ctx.r.varint()
+        ctx.w.varint(action)
+        try ctx.r.copy_to(mut ctx.w, 4usize)
+        for _ in 0..(if action == 0 { 2 } else { 1 }) {
+            var w = Writer.new()
+            var kept = 0
+            let n = try ctx.r.count(MAX_LIST)
+            for _ in 0usize..n {
+                let key = try ctx.r.string(MAX_STRING)
+                if ctx.store.omitted.contains(key) { continue }
+                w.string(key, MAX_STRING)
+                kept += 1
+            }
+            ctx.w.varint(kept)
+            ctx.w.raw(w.into_bytes())
+        }
+    }
+}
+
+/// Add closed, unfiltered blast furnace and smoker tabs.
+pub struct BookData {}
+impl Handler<Store> for BookData {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let action = try ctx.r.varint()
+        ctx.w.varint(action)
+        ctx.r.copy_rest_to(mut ctx.w)
+        if action == 1 { ctx.w.i32(0) }
+    }
+}
+
+/// Book opening used the book_open custom payload through 1.13.2.
+pub struct OpenBook {}
+impl Handler<Store> for OpenBook {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.string(String("minecraft:book_open"), MAX_STRING)
+        ctx.w.varint(try ctx.r.varint())
+    }
+}
+
+@test
+fn shapeless_recipes_map_each_alternative_and_result() ! Error {
+    let ids = Ids.between(477, 404)!
+    var r = Reader.new(from_hex("000102 01010100 00 01010200"))
+    var w = Writer.new()
+    try recipe(ids, "minecraft:crafting_shapeless", mut r, mut w)
+    assert(to_hex(w.into_bytes()) == "000102010101000001010200")
+}

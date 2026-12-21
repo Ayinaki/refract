@@ -1,0 +1,77 @@
+/// The 1.13 sound packet needs coordinates in eighths of a block.
+module steps.s404_477.sound
+
+import step.{Ctx, Handler}
+import steps.s404_477.store.{Store}
+import wire.{Reader, Writer}
+
+/// Absolute spawn coordinates.
+pub fn coordinates(r: mut Reader) -> (f64, f64, f64) ! Error {
+    return (try r.f64(), try r.f64(), try r.f64())
+}
+
+/// Keep the original bytes when observing movement.
+pub struct Teleport {}
+impl Handler<Store> for Teleport {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.varint()
+        ctx.store.positions.insert(id, try coordinates(mut ctx.r))
+        ctx.pass()
+    }
+}
+
+/// Movement deltas use 4096 units per block.
+pub struct Move {}
+impl Handler<Store> for Move {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.varint()
+        if let pos = ctx.store.positions.get(id) {
+            let (x, y, z) = pos
+            ctx.store.positions.insert(id, (x + f64(try ctx.r.i16()) / 4096.0, y + f64(try ctx.r.i16()) / 4096.0, z + f64(try ctx.r.i16()) / 4096.0))
+        }
+        ctx.pass()
+    }
+}
+
+/// The local player has no spawn packet. Track both moves and corrections.
+pub struct PlayerMove {}
+impl Handler<Store> for PlayerMove {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        if let id = ctx.store.player {
+            let (x, y, z) = try coordinates(mut ctx.r)
+            var flags = 0u8
+            if ctx.from == 477 {
+                try ctx.r.skip(8usize)
+                flags = try ctx.r.u8()
+            }
+            let (a, b, c) = ctx.store.positions.get(id) ?? (0.0, 0.0, 0.0)
+            ctx.store.positions.insert(id, (if flags & 1 != 0 { x + a } else { x }, if flags & 2 != 0 { y + b } else { y }, if flags & 4 != 0 { z + c } else { z }))
+        }
+        ctx.pass()
+    }
+}
+
+fn eighths(n: f64) -> i32 { return i32.saturate(n * 8.0) }
+
+/// Play once at the last known position. There is no moving sound in 1.13.
+pub struct EntitySound {}
+impl Handler<Store> for EntitySound {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        var w = Writer.new()
+        w.varint(try ctx.store.down.sound(try ctx.r.varint()))
+        w.varint(try ctx.r.varint())
+        let id = try ctx.r.varint()
+        let pos = ctx.store.positions.get(id) else { return }
+        let (x, y, z) = pos
+        w.i32(eighths(x))
+        w.i32(eighths(y))
+        w.i32(eighths(z))
+        try ctx.r.copy_to(mut w, 8usize)
+        ctx.to_client("sound_effect", w)
+    }
+}
+
+@test
+fn fixed_point_sound_coordinates() {
+    assert(eighths(-2.49) == -19)
+}

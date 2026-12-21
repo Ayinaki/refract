@@ -1,0 +1,41 @@
+/// The registry changes landed in 1.13.1, but the project's 401 dataset
+/// uses 1.13 registries. Apply the 404/401 maps one boundary earlier.
+module steps.s401_404.store
+
+import mappings.lookup.{identity}
+import types.ids.{Ids}
+
+/// Shared by the two 1.13 patch boundaries.
+pub struct Store {
+    pub down: Ids
+    pub up: Ids
+    pub dimension: i32
+    pub carts: Set<i32>
+}
+
+/// 1.13.1 and 1.13.2 have identical registries in their server reports.
+pub fn slots_only() -> Store {
+    var s = remapping()
+    s.down.items = identity(790usize)
+    s.down.states = identity(8599usize)
+    s.down.blocks = identity(598usize)
+    s.up.items = identity(790usize)
+    s.up.states = identity(8599usize)
+    s.up.blocks = identity(598usize)
+    return s
+}
+
+/// Versions 1.13 and 1.13.1 share a slot format, with different numeric IDs.
+pub fn remapping() -> Store {
+    return Store { down: Ids.with_sounds(404, 401, identity(0usize))!, up: Ids.with_sounds(401, 404, identity(0usize))!, dimension: 0, carts: Set<i32>() }
+}
+
+@test
+fn server_reports_place_the_registry_change_before_the_slot_change() ! Error {
+    let a = slots_only()
+    let b = remapping()
+    assert((try a.down.item(692)) == 692 and (try a.down.state(8595)) == 8595)
+    assert((try b.down.item(692)) == 687 and (try b.down.state(8595)) == 8578)
+    for i in 0..785 { assert((try b.down.item(try b.up.item(i))) == i, "item {i}") }
+    for i in 0..8582 { assert((try b.down.state(try b.up.state(i))) == i, "state {i}") }
+}

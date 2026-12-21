@@ -1,0 +1,155 @@
+/// The original 1.13 client lacks the additional TNT, coral and conduit states.
+module steps.s393_401.world
+
+import step.{Ctx, Handler}
+import steps.s401_404.store.{Store, remapping}
+import steps.s404_477.chunk.{section}
+import types.v1161.{MAX_LIST}
+import wire.{Reader, Writer}
+
+/// Only the overworld has sky light.
+pub struct Login {}
+impl Handler<Store> for Login {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.skip(5usize)
+        ctx.store.dimension = try ctx.r.i32()
+        ctx.store.carts.clear()
+        ctx.pass()
+    }
+}
+
+/// A dimension change also clears tracked minecarts.
+pub struct Respawn {}
+impl Handler<Store> for Respawn {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let dimension = try ctx.r.i32()
+        if ctx.store.dimension != dimension {
+            ctx.store.carts.clear()
+            ctx.store.dimension = dimension
+        }
+        ctx.pass()
+    }
+}
+
+/// Remap palettes or direct states, preserving both light layers, biome columns
+/// and block entity NBT. The section buffer can include trailing zero padding.
+pub struct Chunk {}
+impl Handler<Store> for Chunk {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        let full = try ctx.r.bool()
+        ctx.w.bool(full)
+        let mask = try ctx.r.varint()
+        if mask < 0 or mask > 65535 { fail "invalid section mask {mask}" }
+        ctx.w.varint(mask)
+        var r = Reader.new(try ctx.r.byte_array(2097152usize))
+        var w = Writer.new()
+        let lights = if ctx.store.dimension == 0 { 4096usize } else { 2048usize }
+        for y in 0..16 {
+            if mask & (1 << y) == 0 { continue }
+            try section(ctx.store.down, mut r, mut w)
+            try r.copy_to(mut w, lights)
+        }
+        if full { try r.copy_to(mut w, 1024usize) }
+        while r.left() > 0usize {
+            if (try r.u8()) != 0 { fail "unexpected bytes after chunk data" }
+        }
+        ctx.w.byte_array(w.into_bytes())
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// Object data encodes the block state for a falling block.
+pub struct Spawn {}
+impl Handler<Store> for Spawn {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.varint()
+        ctx.w.varint(id)
+        try ctx.r.copy_to(mut ctx.w, 16usize)
+        let kind = try ctx.r.u8()
+        ctx.w.u8(kind)
+        if kind == 10 { ctx.store.carts.insert(id) } else { ctx.store.carts.remove(id) }
+        try ctx.r.copy_to(mut ctx.w, 26usize)
+        let data = try ctx.r.i32()
+        ctx.w.i32(if kind == 70 { try ctx.store.down.state(data) } else { data })
+        try ctx.r.copy_to(mut ctx.w, 6usize)
+    }
+}
+
+/// Forget destroyed minecarts before runtime IDs are reused.
+pub struct Destroy {}
+impl Handler<Store> for Destroy {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(MAX_LIST)
+        for _ in 0usize..n { ctx.store.carts.remove(try ctx.r.varint()) }
+        ctx.pass()
+    }
+}
+
+/// `block_action` (vanilla `block_event`): the block.
+pub struct BlockAction {}
+
+impl Handler<Store> for BlockAction {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 10usize)
+        ctx.w.varint(try ctx.store.down.block(try ctx.r.varint()))
+    }
+}
+
+/// `block_change` (vanilla `block_update`): the block state.
+pub struct BlockChange {}
+
+impl Handler<Store> for BlockChange {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        ctx.w.varint(try ctx.store.down.state(try ctx.r.varint()))
+    }
+}
+
+/// `multi_block_change` (vanilla `chunk_blocks_update`, the same form in both: the chunk, then
+/// each block's position as a short and its state): the states.
+pub struct MultiBlockChange {}
+
+impl Handler<Store> for MultiBlockChange {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        let n = try ctx.r.count(65536usize)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try ctx.r.copy_to(mut ctx.w, 2usize)
+            ctx.w.varint(try ctx.store.down.state(try ctx.r.varint()))
+        }
+    }
+}
+
+/// `world_event` types whose data is a registry ID: 2001 (block broken) a block state, 1010
+/// (a jukebox starts a record) the record's item (`LevelRenderer.levelEvent`, both jars).
+const EVENT_BREAK: i32 = 2001
+const EVENT_RECORD: i32 = 1010
+
+/// `world_event` (vanilla `level_event`): the block state or item of the events that carry one.
+pub struct LevelEvent {}
+
+impl Handler<Store> for LevelEvent {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let event = try ctx.r.i32()
+        ctx.w.i32(event)
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        let data = try ctx.r.i32()
+        if event == EVENT_BREAK {
+            ctx.w.i32(try ctx.store.down.state(data))
+        } else if event == EVENT_RECORD and data != 0 {
+            ctx.w.i32(try ctx.store.down.item(data))
+        } else {
+            ctx.w.i32(data)
+        }
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+@test
+fn mapping_lands_in_the_older_registry() ! Error {
+    let s = remapping()
+    assert((try s.down.block(597)) == 592)
+    assert((try s.down.state(8598)) == 8581)
+}

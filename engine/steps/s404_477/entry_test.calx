@@ -1,0 +1,189 @@
+/// The 1.14 boundary exercised through a strict translator in both packet directions.
+module steps.s404_477.entry_test
+
+import gen.packets.{packet_names}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import step.{Step}
+import steps.s404_477.entry.{step}
+import wire.{Reader, from_hex, to_hex}
+
+fn only_this_step(lo: i32, hi: i32) -> Step? {
+    if lo == 404 and hi == 477 {
+        return some(step())
+    }
+    return none
+}
+
+fn translator() -> Translator {
+    var atlas = Atlas.new([404, 477], packet_names, only_this_step)
+    var t = match Translator.new(mut atlas, 404, 477, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(State.Play)
+    return t
+}
+
+fn id_of(protocol: i32, bound: Bound, name: str) -> i32 {
+    for (i, n) in packet_names(protocol, State.Play, bound).enumerate() {
+        if n == name {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no {name}")
+}
+
+fn translated(t: mut Translator, bound: Bound, name: str, bytes: List<u8>) -> List<u8>? {
+    var out = Output.new()
+    let cb = bound == Bound.Clientbound
+    let src = id_of(if cb { 477 } else { 404 }, bound, name)
+    let dst = if name == "update_light" { -1 } else { id_of(if cb { 404 } else { 477 }, bound, name) }
+    let route = if cb { t.clientbound(src, bytes, mut out) } else { t.serverbound(src, bytes, mut out) }
+    if let Routed.Forward(id) = route {
+        assert(id == dst)
+        return some(bytes.copy())
+    }
+    for problem in out.problems { panic("{name}: {problem.message}") }
+    let packets = if cb { out.to_client.copy() } else { out.to_server.copy() }
+    if packets.is_empty() { return none }
+    assert(packets.len() == 1usize and packets[0].id == dst)
+    return some(out.body(packets[0]))
+}
+
+fn check(t: mut Translator, name: str, src: own String, dst: own String) {
+    let got = translated(mut t, Bound.Clientbound, name, from_hex(src)) else panic("{name} dropped")
+    assert(got == from_hex(dst), "{name}: {to_hex(got)}")
+}
+
+fn zeros(n: usize) -> String {
+    var s = String("")
+    for _ in 0usize..n { s.push_str("00") }
+    return s
+}
+
+@test
+fn join_difficulty_and_positions() {
+    var t = translator()
+    check(mut t, "login", "00000001 00 00000000 14 04666c6174 0a 00", "00000001 00 00000000 02 14 04666c6174 00")
+    check(mut t, "difficulty", "0301", "03")
+    check(mut t, "respawn", "ffffffff 01 04666c6174", "ffffffff 03 01 04666c6174")
+    check(mut t, "spawn_position", "0000004000003040", "0000004100000003")
+    check(mut t, "block_change", "000000400000304001", "000000410000000301")
+    check(mut t, "block_break_animation", "03000000400000304009", "03000000410000000309")
+    let cursor = zeros(12usize)
+    assert(translated(mut t, Bound.Serverbound, "block_place", from_hex("00000041000000030201{cursor}")) == some(from_hex("01000000400000304002{cursor}00")))
+    assert(translated(mut t, Bound.Serverbound, "block_dig", from_hex("00000000410000000301")) == some(from_hex("00000000400000304001")))
+}
+
+@test
+fn source_mobs_objects_and_reused_ids() {
+    var t = translator()
+    let uuid = zeros(16usize)
+    let mob = zeros(33usize)
+    let obj = zeros(26usize)
+    let velocity = zeros(6usize)
+    check(mut t, "spawn_entity_living", "01{uuid}06{mob} 061200 0c0a00 110101 14010d ff", "01{uuid}56{mob} 11010d ff")
+    check(mut t, "entity_metadata", "01 110100 ff", "01 ff")
+    check(mut t, "entity_destroy", "0101", "0101")
+    check(mut t, "spawn_entity", "01{uuid}2b{obj}00000000{velocity}", "01{uuid}0a{obj}00000006{velocity}")
+    check(mut t, "entity_metadata", "01 0a0101 0c0701 ff", "01 090101 0b0701 ff")
+    check(mut t, "spawn_entity", "02{uuid}02{obj}00000016{velocity}", "02{uuid}3c{obj}00000017{velocity}")
+    check(mut t, "entity_metadata", "02 090002 0a0107 ff", "02 080107 ff")
+}
+
+@test
+fn sleeping_player_is_spawned_before_bed_event() {
+    var t = translator()
+    var out = Output.new()
+    let head = zeros(42usize)
+    let cb = Bound.Clientbound
+    _ = t.clientbound(id_of(477, cb, "named_entity_spawn"), from_hex("05{head}0612020c0a010000004000003040ff"), mut out)
+    assert(out.problems.is_empty() and out.to_client.len() == 2usize)
+    assert(out.to_client[0].id == id_of(404, cb, "named_entity_spawn"))
+    assert(out.to_client[1].id == id_of(404, cb, "bed"))
+    assert(out.body(out.to_client[1]) == from_hex("050000004100000003"))
+    var awake = Output.new()
+    _ = t.clientbound(id_of(477, cb, "entity_metadata"), from_hex("050c0a00ff"), mut awake)
+    assert(awake.to_client.len() == 2usize and awake.body(awake.to_client[1]) == from_hex("0502"))
+    check(mut t, "entity_metadata", "050c0a00ff", "05ff")
+}
+
+@test
+fn slots_travel_both_ways_and_recipes_follow_the_book() {
+    var t = translator()
+    check(mut t, "window_items", "00 0002 01 9104 0100 00", "00 0002 01 e103 0100 00")
+    assert(translated(mut t, Bound.Serverbound, "set_creative_slot", from_hex("000001e1030100")) == some(from_hex("00000191040100")))
+    assert(translated(mut t, Bound.Serverbound, "crafting_book_data", from_hex("0101000100")) == some(from_hex("010100010000000000")))
+    check(mut t, "declare_recipes", "02 126d696e6563726166743a736d656c74696e67 0161 0000000000000001 166d696e6563726166743a73746f6e6563757474696e67 0162 000000", "01 0161 08736d656c74696e67 0000000000000001")
+    check(mut t, "unlock_recipes", "0000000000 0201610162 010162", "0000000000 010161 00")
+}
+
+@test
+fn legacy_menus_and_custom_channels() {
+    var t = translator()
+    check(mut t, "open_window", "010c022222", "011a6d696e6563726166743a656e6368616e74696e675f7461626c65 02222200")
+    check(mut t, "craft_progress_bar", "0100040023", "0100040020")
+    var out = Output.new()
+    _ = t.clientbound(id_of(477, Bound.Clientbound, "open_window"), from_hex("0216022222"), mut out)
+    assert(out.to_client.is_empty() and out.to_server.len() == 1usize)
+    assert(out.to_server[0].id == id_of(477, Bound.Serverbound, "close_window"))
+    assert(translated(mut t, Bound.Clientbound, "set_slot", from_hex("02000100")) == none)
+    var trade = Output.new()
+    _ = t.clientbound(id_of(477, Bound.Clientbound, "trade_list"), from_hex("0101 01010500 01010100 00 00000000000000000a 00000000fffffffe00000000 010001"), mut trade)
+    assert(trade.to_client.len() == 1usize and trade.to_client[0].id == id_of(404, Bound.Clientbound, "custom_payload"))
+    var r = Reader.new(trade.body(trade.to_client[0]))
+    assert(r.string(64)! == "minecraft:trader_list")
+    assert(r.i32()! == 1 and r.u8()! == 1)
+    assert(r.bytes(4usize)! == from_hex("01010300") and r.left() == 14usize)
+}
+
+@test
+fn light_masks_are_merged_then_consumed_and_skylight_is_dimension_specific() {
+    var t = translator()
+    let z = zeros(2048usize)
+    let cb = Bound.Clientbound
+    assert(translated(mut t, cb, "update_light", from_hex("0305 03 00 00 00 8010{z} 8010ab{zeros(2047usize)}")) == none)
+    assert(translated(mut t, cb, "update_light", from_hex("0305 00 02 00 00 8010cd{zeros(2047usize)}")) == none)
+    let head = "00000003 00000005 00 01"
+    let section = "0401018002{z}"
+    let chunk = from_hex("{head} 0a000000 8710 0001{section} 00")
+    let got = translated(mut t, cb, "map_chunk", chunk)!
+    assert(got == from_hex("{head}8530{section}cd{zeros(2047usize)}ab{zeros(2047usize)}00"))
+    check(mut t, "respawn", "ffffffff 01 04666c6174", "ffffffff 02 01 04666c6174")
+    assert(translated(mut t, cb, "map_chunk", chunk) == some(from_hex("{head}8520{section}{z}00")))
+}
+
+@test
+fn villager_professions_and_horse_equipment() {
+    var t = translator()
+    let head = zeros(16usize)
+    let body = zeros(33usize)
+    check(mut t, "spawn_entity_living", "01{head}54{body}0f10010304ff", "01{head}4f{body}0d0101ff")
+    check(mut t, "entity_metadata", "010f10000401ff", "010d0102ff")
+    check(mut t, "spawn_entity_living", "02{head}1f{body}ff", "02{head}1d{body}ff")
+    var armor = Output.new()
+    _ = t.clientbound(id_of(477, Bound.Clientbound, "entity_equipment"), from_hex("0204019a060100"), mut armor)
+    assert(armor.to_client.len() == 1usize)
+    assert(armor.to_client[0].id == id_of(404, Bound.Clientbound, "entity_metadata"))
+    assert(armor.body(armor.to_client[0]) == from_hex("02100103ff"))
+}
+
+@test
+fn sound_tracks_motion_and_forgets_destroyed_entities() {
+    var t = translator()
+    let cb = Bound.Clientbound
+    let body = zeros(42usize)
+    check(mut t, "named_entity_spawn", "05{body}ff", "05{body}ff")
+    check(mut t, "rel_entity_move", "05 1000 e000 0400 00", "05 1000 e000 0400 00")
+    let sound = id_of(477, cb, "entity_sound_effect")
+    let bytes = from_hex("0001053f8000003f800000")
+    var out = Output.new()
+    _ = t.clientbound(sound, bytes, mut out)
+    assert(out.to_client.len() == 1usize and out.to_client[0].id == id_of(404, cb, "sound_effect"))
+    assert(out.body(out.to_client[0]) == from_hex("0001 00000008 fffffff0 00000002 3f8000003f800000"))
+    check(mut t, "entity_destroy", "0105", "0105")
+    var gone = Output.new()
+    _ = t.clientbound(sound, bytes, mut gone)
+    assert(gone.problems.is_empty() and gone.to_client.is_empty())
+}

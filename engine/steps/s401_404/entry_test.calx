@@ -1,0 +1,75 @@
+/// The 1.13.2 boundary exercised through a strict translator in both packet directions.
+module steps.s401_404.entry_test
+
+import gen.packets.{packet_names}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import step.{Step}
+import steps.s401_404.entry.{step}
+import wire.{from_hex, to_hex}
+
+fn only_this_step(lo: i32, hi: i32) -> Step? {
+    if lo == 401 and hi == 404 {
+        return some(step())
+    }
+    return none
+}
+
+fn translator() -> Translator {
+    var atlas = Atlas.new([401, 404], packet_names, only_this_step)
+    var t = match Translator.new(mut atlas, 401, 404, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(State.Play)
+    return t
+}
+
+fn id_of(protocol: i32, bound: Bound, name: str) -> i32 {
+    for (i, n) in packet_names(protocol, State.Play, bound).enumerate() {
+        if n == name {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no {name}")
+}
+
+fn translated(t: mut Translator, bound: Bound, name: str, bytes: List<u8>) -> List<u8>? {
+    var out = Output.new()
+    let cb = bound == Bound.Clientbound
+    let src = id_of(if cb { 404 } else { 401 }, bound, name)
+    let dst = id_of(if cb { 401 } else { 404 }, bound, name)
+    let route = if cb { t.clientbound(src, bytes, mut out) } else { t.serverbound(src, bytes, mut out) }
+    if let Routed.Forward(id) = route {
+        assert(id == dst)
+        return some(bytes.copy())
+    }
+    for problem in out.problems { panic("{name}: {problem.message}") }
+    let packets = if cb { out.to_client.copy() } else { out.to_server.copy() }
+    if packets.is_empty() { return none }
+    assert(packets.len() == 1usize and packets[0].id == dst)
+    return some(out.body(packets[0]))
+}
+
+fn check(t: mut Translator, name: str, src: own String, dst: own String) {
+    let got = translated(mut t, Bound.Clientbound, name, from_hex(src)) else panic("{name} dropped")
+    assert(got == from_hex(dst), "{name}: {to_hex(got)}")
+}
+
+fn zeros(n: usize) -> String {
+    var s = String("")
+    for _ in 0usize..n { s.push_str("00") }
+    return s
+}
+
+@test
+fn flags_varints_and_short_ids() {
+    var t = translator()
+    check(mut t, "window_items", "00 0003 00 01e1030100 01b4050100", "00 0003 ffff 01e10100 02b40100")
+    check(mut t, "entity_metadata", "01 060601e1030100 090f1b00 ff", "01 060601e10100 090f1bffff ff")
+    check(mut t, "world_particles", "0000001b{zeros(33usize)}01e1030100", "0000001b{zeros(33usize)}01e10100")
+    check(mut t, "custom_payload", "156d696e6563726166743a7472616465725f6c697374 0000000101 01e1030100 01010200 0100 {zeros(9usize)}", "156d696e6563726166743a7472616465725f6c697374 0000000101 01e10100 00010200 01ffff {zeros(9usize)}")
+    assert(translated(mut t, Bound.Serverbound, "window_click", from_hex("01000200000100ffff")) == some(from_hex("0100020000010000")))
+    assert(translated(mut t, Bound.Serverbound, "edit_book", from_hex("02b401000001")) == some(from_hex("01b40501000001")))
+    assert(translated(mut t, Bound.Serverbound, "set_creative_slot", from_hex("000001e10100")) == some(from_hex("000001e1030100")))
+}

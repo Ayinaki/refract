@@ -1,0 +1,90 @@
+/// 1.13 menu types are strings and include an explicit slot count.
+module steps.s404_477.menus
+
+import step.{Ctx, Handler}
+import steps.s404_477.store.{Store}
+import types.v1161.{MAX_COMPONENT}
+import wire.{MAX_STRING, Writer}
+
+fn menu(kind: i32) -> (str, u8)? ! Error {
+    match kind {
+        0..=5 => return some(("minecraft:chest", u8.wrap((kind + 1) * 9))),
+        6 => return some(("minecraft:dispenser", 9u8)),
+        7 | 14 | 21 => return some(("minecraft:anvil", 0u8)),
+        8 => return some(("minecraft:beacon", 1u8)),
+        9 | 13 | 20 => return some(("minecraft:furnace", 3u8)),
+        10 => return some(("minecraft:brewing_stand", 5u8)),
+        11 => return some(("minecraft:crafting_table", 0u8)),
+        12 => return some(("minecraft:enchanting_table", 0u8)),
+        15 => return some(("minecraft:hopper", 5u8)),
+        16 | 17 | 22 => return none,
+        18 => return some(("minecraft:villager", 0u8)),
+        19 => return some(("minecraft:shulker_box", 27u8)),
+        _ => fail "unknown 1.14 menu {kind}",
+    }
+}
+
+/// Preserve inventory slot numbering. Close layouts with no equivalent before
+/// the client can click an unrelated slot in its player inventory.
+pub struct Open {}
+impl Handler<Store> for Open {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = try ctx.r.count(255usize)
+        let kind = try ctx.r.varint()
+        let title = try ctx.r.string(MAX_COMPONENT)
+        ctx.store.menu = kind
+        ctx.store.closed = none
+        var w = Writer.new()
+        w.u8(u8.wrap(window))
+        let pair = try menu(kind) else {
+            ctx.store.closed = some(u8.wrap(window))
+            ctx.to_server("close_window", w)
+            return
+        }
+        let (name, size) = pair
+        w.string(String(name), MAX_STRING)
+        w.string(title, MAX_COMPONENT)
+        w.u8(size)
+        ctx.to_client("open_window", w)
+    }
+}
+
+/// Horses were a special case of open_window in 1.13.
+pub struct Horse {}
+impl Handler<Store> for Horse {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.store.menu = -1
+        ctx.store.closed = none
+        ctx.w.u8(try ctx.r.u8())
+        ctx.w.string(String("EntityHorse"), MAX_STRING)
+        ctx.w.string(String("\{\"translate\":\"entity.minecraft.horse\"\}"), MAX_COMPONENT)
+        ctx.w.u8(u8.wrap(try ctx.r.count(255usize)))
+        ctx.w.i32(try ctx.r.i32())
+    }
+}
+
+/// Enchantment clues use numeric registry IDs, unlike enchanted stack NBT.
+pub struct Property {}
+impl Handler<Store> for Property {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = try ctx.r.u8()
+        if ctx.store.closed == some(window) { return }
+        let key = try ctx.r.i16()
+        var value = try ctx.r.i16()
+        if ctx.store.menu == 12 and key >= 4 and key <= 6 {
+            if value >= 32 and value <= 34 { value = -1 }
+            if value >= 35 { value -= 3 }
+        }
+        var w = Writer.new()
+        w.u8(window)
+        w.i16(key)
+        w.i16(value)
+        ctx.to_client("craft_progress_bar", w)
+    }
+}
+
+@test
+fn slot_layouts() ! Error {
+    assert((try menu(5)) == some(("minecraft:chest", 54u8)))
+    assert((try menu(22)) == none)
+}

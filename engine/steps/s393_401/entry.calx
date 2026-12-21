@@ -1,19 +1,105 @@
-/// The step between protocol 393 (1.13) and protocol 401 (1.13.1).
-///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// 1.13 clients on 1.13.1. Slots remain shorts, but the registries changed.
 module steps.s393_401.entry
 
-import step.{Step}
+import gen.packets.{packet_names}
+import state.{Bound, Dir, State}
+import step.{Ctx, Handler, Step, Table, expect_complete}
+import steps.s393_401.world.{BlockAction, BlockChange, Chunk, Destroy, LevelEvent, Login, MultiBlockChange, Respawn, Spawn}
+import steps.s401_404.entry.{stacks}
+import steps.s401_404.items.{Cooldown}
+import steps.s401_404.store.{Store, remapping}
+import types.v1161.{MAX_LIST}
+import wire.{MAX_STRING, Writer}
 
+/// Use the shared stack handlers with the registry maps enabled.
 pub fn step() -> Step {
-    return Step.stub(393, 401)
+    var t = Table<Store>.new(393, 401)
+    stacks(mut t)
+    let cb = Bound.Clientbound
+    let play = State.Play
+    let down = Dir.Down
+    t.custom<Login>(down, play, cb, "login")
+    t.custom<Respawn>(down, play, cb, "respawn")
+    t.custom<Destroy>(down, play, cb, "entity_destroy")
+    t.rewrite<Spawn>(down, play, cb, "spawn_entity")
+    t.rewrite<Chunk>(down, play, cb, "map_chunk")
+    t.rewrite<BlockAction>(down, play, cb, "block_action")
+    t.rewrite<BlockChange>(down, play, cb, "block_change")
+    t.rewrite<MultiBlockChange>(down, play, cb, "multi_block_change")
+    t.rewrite<LevelEvent>(down, play, cb, "world_event")
+    t.rewrite<Cooldown>(down, play, cb, "set_cooldown")
+    t.rewrite<Tags>(down, play, cb, "tags")
+    t.rewrite<Statistics>(down, play, cb, "statistics")
+    return t.build(remapping)
+}
+
+// Do not apply a dead coral's tag or statistic to its live stand-in.
+fn member(s: Store, group: i32, id: i32) -> i32? ! Error {
+    if group == 0 {
+        let mapped = try s.down.block(id)
+        if (try s.up.block(mapped)) == id { return some(mapped) }
+    } else if group == 1 {
+        let mapped = try s.down.item(id)
+        if (try s.up.item(mapped)) == id { return some(mapped) }
+    } else {
+        return some(id)
+    }
+    return none
+}
+
+struct Tags {}
+
+impl Handler<Store> for Tags {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        for group in 0..3 {
+            let n = try ctx.r.count(MAX_LIST)
+            ctx.w.count(n)
+            for _ in 0usize..n {
+                ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                let size = try ctx.r.count(MAX_LIST)
+                var members = Writer.new()
+                var kept = 0
+                for _ in 0usize..size {
+                    if let mapped = try member(ctx.store, group, try ctx.r.varint()) {
+                        members.varint(mapped)
+                        kept += 1
+                    }
+                }
+                ctx.w.varint(kept)
+                ctx.w.raw(members.into_bytes())
+            }
+        }
+    }
+}
+
+struct Statistics {}
+
+impl Handler<Store> for Statistics {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(MAX_LIST)
+        var stats = Writer.new()
+        var kept = 0
+        for _ in 0usize..n {
+            let category = try ctx.r.varint()
+            let id = try ctx.r.varint()
+            let value = try ctx.r.varint()
+            let mapped = match category {
+                0 => try member(ctx.store, 0, id),
+                1..=5 => try member(ctx.store, 1, id),
+                _ => some(id),
+            }
+            let target = mapped else continue
+            stats.varint(category)
+            stats.varint(target)
+            stats.varint(value)
+            kept += 1
+        }
+        ctx.w.varint(kept)
+        ctx.w.raw(stats.into_bytes())
+    }
 }
 
 @test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 393 and made.hi == 401)
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
 }

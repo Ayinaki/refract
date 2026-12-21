@@ -1,0 +1,145 @@
+/// Entity data tracked on the 1.14 side, including inline spawn metadata.
+module steps.s404_477.metadata
+
+import step.{Ctx}
+import steps.s404_477.stacks.{slot}
+import steps.s404_477.store.{Store}
+import steps.s498_573.forms.{value}
+import types.v1161.{S_ITEM, S_INT, S_VILLAGER_DATA, S_OPTIONAL_UNSIGNED_INT, S_BLOCK_POS, S_OPTIONAL_BLOCK_POS, next}
+import wire.{Writer}
+
+pub const PLAYER: i32 = 100
+
+// Registry IDs of the LivingEntity subclasses in 1.14.
+fn living(kind: i32) -> bool {
+    return match kind {
+        1 | 3..=4 | 6..=13 | 15..=16 | 18..=20 | 22 | 27..=33 | 38 | 40 | 48..=50 | 52..=57 | 59..=62 | 64..=67 | 69 | 72..=77 | 83..=91 | 93..=98 | PLAYER => true,
+        _ => false,
+    }
+}
+
+fn legacy_index(kind: i32, i: u8) -> u8? {
+    if i < 6 { return some(i) }
+    if i == 6 { return none } // pose
+    if not living(kind) {
+        match kind {
+            2 | 71 | 82 => {
+                if i == 9 { return none } // piercing
+                if i > 9 { return some(i - 2) }
+            },
+            26 => { if i == 9 { return none } }, // angled fireworks
+            24 | 36 | 68 | 70 | 78..=80 => { if i == 7 { return none } },
+            _ => {},
+        }
+        return some(i - 1)
+    }
+    if i < 12 { return some(i - 1) }
+    if i == 12 { return none } // sleeping position
+    match kind {
+        6 => { // Cats use wolves. Keep tame flags, owner and collar.
+            if i == 20 { return some(17u8) }
+            if i >= 17 { return none }
+        },
+        27 | 49 | 50 | 52 => { if i >= 15 { return none } },
+        22 | 33 | 86 | 87 | 89 | 98 => {
+            if i == 14 or (kind == 87 and i > 14) { return none }
+            if kind == 89 and i == 15 { return some(12u8) }
+        },
+        15 | 32 | 56 | 94 | 96 => {
+            // The older zombie still has hands-up between unused and drowning.
+            if i >= 16 { return some(i - 1) }
+        },
+        _ => {},
+    }
+    return some(i - 2)
+}
+
+// Group new trades by the old profession that offered them.
+fn profession(id: i32) -> i32 {
+    return match id {
+        3 | 9 => 1,
+        4 => 2,
+        1 | 10 | 13 | 14 => 3,
+        2 | 8 => 4,
+        0 | 11 => 5,
+        _ => 0,
+    }
+}
+
+/// Emit bed events only after the client knows the player.
+pub fn entries(ctx: mut Ctx<Store>, id: i32, kind: i32, name: str, w: mut Writer) ! Error {
+    var bed = Writer.new()
+    var wake = false
+    while let e = try next(mut ctx.r) {
+        if kind == PLAYER and e.index == 12 and e.serializer == S_OPTIONAL_BLOCK_POS {
+            if try ctx.r.present() {
+                bed.varint(id)
+                bed.position(try ctx.r.position(ctx.from), ctx.to)
+                ctx.store.sleeping.insert(id)
+            } else if ctx.store.sleeping.contains(id) {
+                ctx.store.sleeping.remove(id)
+                wake = true
+            }
+            continue
+        }
+        let index = legacy_index(kind, e.index) else {
+            var gone = Writer.new()
+            try value(ctx.store.down, e.serializer, mut ctx.r, mut gone)
+            continue
+        }
+        w.u8(index)
+        match e.serializer {
+            S_ITEM => {
+                w.varint(S_ITEM)
+                try slot(ctx.store.down, mut ctx.r, mut w)
+            },
+            S_VILLAGER_DATA => {
+                w.varint(S_INT)
+                _ = try ctx.r.varint()
+                w.varint(profession(try ctx.r.varint()))
+                _ = try ctx.r.varint()
+            },
+            S_OPTIONAL_UNSIGNED_INT => {
+                w.varint(S_INT)
+                let shooter = try ctx.r.varint()
+                w.varint(if shooter > 0 { shooter - 1 } else { 0 })
+            },
+            S_BLOCK_POS | S_OPTIONAL_BLOCK_POS => {
+                w.varint(e.serializer)
+                if e.serializer == S_OPTIONAL_BLOCK_POS {
+                    let has = try ctx.r.present()
+                    w.present(has)
+                    if not has { continue }
+                }
+                w.position(try ctx.r.position(ctx.from), ctx.to)
+            },
+            _ => {
+                w.varint(e.serializer)
+                if kind >= 41 and kind <= 47 and e.index == 10 and e.serializer == S_INT {
+                    w.varint(try ctx.store.down.state(try ctx.r.varint()))
+                } else {
+                    try value(ctx.store.down, e.serializer, mut ctx.r, mut w)
+                }
+            },
+        }
+    }
+    w.u8(255)
+    ctx.to_client(name, w)
+    if bed.len() > 0usize { ctx.to_client("bed", bed) }
+    if wake {
+        var animation = Writer.new()
+        animation.varint(id)
+        animation.u8(2)
+        ctx.to_client("animation", animation)
+    }
+}
+
+@test
+fn indexes_follow_the_class_hierarchy() {
+    assert(legacy_index(PLAYER, 13) == some(11u8))
+    assert(legacy_index(2, 9) == none and legacy_index(2, 10) == some(8u8))
+    assert(legacy_index(96, 18) == some(17u8))
+    assert(legacy_index(84, 15) == some(13u8))
+    assert(legacy_index(6, 17) == none and legacy_index(6, 20) == some(17u8))
+    assert(legacy_index(41, 12) == some(11u8))
+}

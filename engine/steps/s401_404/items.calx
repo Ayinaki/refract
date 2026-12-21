@@ -1,0 +1,241 @@
+/// Stack-bearing packet bodies shared by both 1.13 patch boundaries.
+module steps.s401_404.items
+
+import nbt.tag.{Form, copy}
+import step.{Ctx, Handler}
+import steps.s401_404.store.{Store, slots_only}
+import types.ids.{Ids}
+import types.v1161.{MAX_COMPONENT, MAX_LIST}
+import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
+
+/// 1.13.2 introduced a presence flag and VarInt ID. Earlier versions use
+/// a signed short, with -1 alone denoting an empty slot.
+pub fn slot(ids: Ids, r: mut Reader, w: mut Writer, from: i32, to: i32) ! Error {
+    let item = if from == 404 {
+        if try r.present() { try r.varint() } else { -1 }
+    } else {
+        i32(try r.i16())
+    }
+    if item == -1 {
+        if to == 404 { w.present(false) } else { w.i16(-1) }
+        return
+    }
+    let mapped = try ids.item(item)
+    if to == 404 {
+        w.present(true)
+        w.varint(mapped)
+    } else {
+        w.i16(i16.wrap(mapped))
+    }
+    w.i8(try r.i8())
+    try copy(mut r, mut w, Form.Named, Form.Named)
+}
+
+/// `window_items` (vanilla `container_set_content`).
+pub struct WindowItems {}
+
+impl Handler<Store> for WindowItems {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.u8(try ctx.r.u8())
+        let n = try ctx.r.i16()
+        if n < 0 {
+            fail "a window of {n} slots"
+        }
+        ctx.w.i16(n)
+        for _ in 0..i32(n) {
+            try slot(ctx.store.down, mut ctx.r, mut ctx.w, ctx.from, ctx.to)
+        }
+    }
+}
+
+/// `set_slot` (vanilla `container_set_slot`).
+pub struct SetSlot {}
+
+impl Handler<Store> for SetSlot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 3usize)
+        try slot(ctx.store.down, mut ctx.r, mut ctx.w, ctx.from, ctx.to)
+    }
+}
+
+/// `set_cooldown` (vanilla `cooldown`): the item.
+pub struct Cooldown {}
+
+impl Handler<Store> for Cooldown {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.store.down.item(try ctx.r.varint()))
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// Each equipment update carries exactly one slot.
+pub struct Equipment {}
+
+impl Handler<Store> for Equipment {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.varint(try ctx.r.varint())
+        try slot(ctx.store.down, mut ctx.r, mut ctx.w, ctx.from, ctx.to)
+    }
+}
+
+/// `advancements` (vanilla `update_advancements`): each display's title, description and icon.
+pub struct Advancements {}
+
+impl Handler<Store> for Advancements {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.bool(try ctx.r.bool())
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            let has_parent = try ctx.r.present()
+            ctx.w.present(has_parent)
+            if has_parent {
+                ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            }
+            let has_display = try ctx.r.present()
+            ctx.w.present(has_display)
+            if has_display {
+                ctx.w.string(try ctx.r.string(MAX_COMPONENT), MAX_COMPONENT)
+                ctx.w.string(try ctx.r.string(MAX_COMPONENT), MAX_COMPONENT)
+                try slot(ctx.store.down, mut ctx.r, mut ctx.w, ctx.from, ctx.to)
+                ctx.w.varint(try ctx.r.varint())
+                let flags = try ctx.r.i32()
+                ctx.w.i32(flags)
+                if flags & 1 != 0 {
+                    ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                }
+                try ctx.r.copy_to(mut ctx.w, 8usize)
+            }
+            let criteria = try ctx.r.count(MAX_LIST)
+            ctx.w.varint(i32.wrap(criteria))
+            for _ in 0usize..criteria {
+                ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            }
+            let requirements = try ctx.r.count(MAX_LIST)
+            ctx.w.varint(i32.wrap(requirements))
+            for _ in 0usize..requirements {
+                let k = try ctx.r.count(MAX_LIST)
+                ctx.w.varint(i32.wrap(k))
+                for _ in 0usize..k {
+                    ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                }
+            }
+        }
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `window_click` (vanilla `container_click`): the stack's item.
+pub struct WindowClick {}
+
+impl Handler<Store> for WindowClick {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        // Window, slot, button, action number, mode.
+        try ctx.r.copy_to(mut ctx.w, 7usize)
+        try slot(ctx.store.up, mut ctx.r, mut ctx.w, ctx.from, ctx.to)
+    }
+}
+
+/// `set_creative_slot` (vanilla `set_creative_mode_slot`): the stack's item.
+pub struct CreativeSlot {}
+
+impl Handler<Store> for CreativeSlot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        try slot(ctx.store.up, mut ctx.r, mut ctx.w, ctx.from, ctx.to)
+    }
+}
+
+/// `edit_book`: the book's item.
+pub struct EditBook {}
+
+impl Handler<Store> for EditBook {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try slot(ctx.store.up, mut ctx.r, mut ctx.w, ctx.from, ctx.to)
+        ctx.w.bool(try ctx.r.bool())
+        ctx.w.varint(if ctx.from == 393 { 0 } else { try ctx.r.varint() })
+    }
+}
+
+/// Trades embed stacks inside the trader_list custom payload.
+pub struct Payload {}
+impl Handler<Store> for Payload {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let name = try ctx.r.string(MAX_STRING)
+        ctx.w.string(name.copy(), MAX_STRING)
+        if name != "minecraft:trader_list" {
+            ctx.r.copy_rest_to(mut ctx.w)
+            return
+        }
+        ctx.w.i32(try ctx.r.i32())
+        let n = try ctx.r.u8()
+        ctx.w.u8(n)
+        for _ in 0..i32(n) {
+            try down(mut ctx)
+            try down(mut ctx)
+            let extra = try ctx.r.present()
+            ctx.w.present(extra)
+            if extra { try down(mut ctx) }
+            try ctx.r.copy_to(mut ctx.w, 9usize)
+        }
+    }
+}
+
+fn down(ctx: mut Ctx<Store>) ! Error {
+    try slot(ctx.store.down, mut ctx.r, mut ctx.w, ctx.from, ctx.to)
+}
+
+fn ingredient(ctx: mut Ctx<Store>) ! Error {
+    let count = try ctx.r.count(MAX_LIST)
+    ctx.w.count(count)
+    for _ in 0usize..count { try down(mut ctx) }
+}
+
+/// Recipes use unqualified serializer names in all three releases.
+pub struct DeclareRecipes {}
+impl Handler<Store> for DeclareRecipes {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.count(n)
+        for _ in 0usize..n {
+            ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            let kind = try ctx.r.string(MAX_STRING)
+            ctx.w.string(kind.copy(), MAX_STRING)
+            if kind.starts_with("crafting_special_") { continue }
+            if kind == "crafting_shaped" {
+                let width = try ctx.r.count(3usize)
+                let height = try ctx.r.count(3usize)
+                ctx.w.count(width)
+                ctx.w.count(height)
+                ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                for _ in 0usize..(width * height) { try ingredient(mut ctx) }
+                try down(mut ctx)
+            } else if kind == "crafting_shapeless" {
+                ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                let size = try ctx.r.count(MAX_LIST)
+                ctx.w.count(size)
+                for _ in 0usize..size { try ingredient(mut ctx) }
+                try down(mut ctx)
+            } else if kind == "smelting" {
+                ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                try ingredient(mut ctx)
+                try down(mut ctx)
+                try ctx.r.copy_to(mut ctx.w, 4usize)
+                ctx.w.varint(try ctx.r.varint())
+            } else {
+                fail "unknown 1.13 recipe {kind}"
+            }
+        }
+    }
+}
+
+@test
+fn stacks_keep_their_counts_and_named_nbt() ! Error {
+    let s = slots_only()
+    var r = Reader.new(from_hex("00 01b405010a00000800016100016200"))
+    var w = Writer.new()
+    for _ in 0..2 { try slot(s.down, mut r, mut w, 404, 401) }
+    assert(to_hex(w.into_bytes()) == "ffff02b4010a00000800016100016200")
+}

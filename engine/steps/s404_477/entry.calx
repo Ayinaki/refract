@@ -1,19 +1,163 @@
-/// The step between protocol 404 (1.13.2) and protocol 477 (1.14).
-///
-/// Not written yet. This is the stub every step starts as: packets with the same name on both
-/// sides pass untouched and every other packet is unhandled. `docs/dev/STEPS.md` says how to
-/// write the step. This file stays the folder's entry: `engine/steps/all.calx` imports it and
-/// calls `step()`, and nothing else.
+/// Translate 1.14 play packets for 1.13.2 clients.
 module steps.s404_477.entry
 
-import step.{Step}
+import gen.packets.{packet_names}
+import state.{Bound, Dir, State}
+import step.{Ctx, Handler, Step, Table, expect_complete}
+import steps.s404_477.entities.{Difficulty, Effect, EntityMetadata, LevelParticles, Login, RemoveEntities, Respawn, SpawnEntity, SpawnLiving, SpawnPlayer}
+import steps.s404_477.items.{BookData, OpenBook, Unlock, Advancements, Cooldown, CreativeSlot, DeclareRecipes, EditBook, Equipment, SetSlot, TradeList, WindowClick, WindowItems}
+import steps.s404_477.store.{Store, new_store}
+import steps.s404_477.world.{AfterId, AtPosition, BlockAction, BlockChange, LevelEvent, MapData, MultiBlockChange, Painting, Place, TileEntity}
+import steps.s404_477.chunk.{Chunk, Unload, UpdateLight}
+import steps.s404_477.commands.{Commands}
+import steps.s404_477.menus.{Horse, Open, Property}
+import steps.s404_477.sound.{EntitySound, Move, PlayerMove, Teleport}
+import types.v1161.{MAX_LIST}
+import wire.{MAX_STRING, Writer}
 
+/// Register the changed packets in both packet directions.
 pub fn step() -> Step {
-    return Step.stub(404, 477)
+    var t = Table<Store>.new(404, 477)
+    let down = Dir.Down
+    let play = State.Play
+    let cb = Bound.Clientbound
+    let sb = Bound.Serverbound
+    t.rewrite<Login>(down, play, cb, "login")
+    t.rewrite<Respawn>(down, play, cb, "respawn")
+    t.rewrite<SpawnEntity>(down, play, cb, "spawn_entity")
+    t.custom<SpawnLiving>(down, play, cb, "spawn_entity_living")
+    t.custom<SpawnPlayer>(down, play, cb, "named_entity_spawn")
+    t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
+    t.custom<EntityMetadata>(down, play, cb, "entity_metadata")
+    t.custom<Equipment>(down, play, cb, "entity_equipment")
+    t.custom<TileEntity>(down, play, cb, "tile_entity_data")
+    t.rewrite<Chunk>(down, play, cb, "map_chunk")
+    t.rewrite<MultiBlockChange>(down, play, cb, "multi_block_change")
+    t.rewrite<BlockChange>(down, play, cb, "block_change")
+    t.rewrite<BlockAction>(down, play, cb, "block_action")
+    t.rewrite<LevelEvent>(down, play, cb, "world_event")
+    t.rewrite<LevelParticles>(down, play, cb, "world_particles")
+    t.custom<WindowItems>(down, play, cb, "window_items")
+    t.custom<SetSlot>(down, play, cb, "set_slot")
+    t.rewrite<Cooldown>(down, play, cb, "set_cooldown")
+    t.rewrite_as<TradeList>(down, play, cb, "trade_list", "custom_payload")
+    t.rewrite<Advancements>(down, play, cb, "advancements")
+    t.rewrite<DeclareRecipes>(down, play, cb, "declare_recipes")
+    t.rewrite<Tags>(down, play, cb, "tags")
+    t.rewrite<Statistics>(down, play, cb, "statistics")
+    t.rewrite<Sound>(down, play, cb, "sound_effect")
+    t.custom<EntitySound>(down, play, cb, "entity_sound_effect")
+    t.custom<Move>(down, play, cb, "rel_entity_move")
+    t.custom<Move>(down, play, cb, "entity_move_look")
+    t.custom<Teleport>(down, play, cb, "entity_teleport")
+    t.custom<PlayerMove>(down, play, cb, "position")
+    t.custom<PlayerMove>(down, play, sb, "position")
+    t.custom<PlayerMove>(down, play, sb, "position_look")
+    t.rewrite<Effect>(down, play, cb, "entity_effect")
+    t.rewrite<Effect>(down, play, cb, "remove_entity_effect")
+    t.rewrite<Difficulty>(down, play, cb, "difficulty")
+    t.rewrite<Commands>(down, play, cb, "declare_commands")
+    t.custom<UpdateLight>(down, play, cb, "update_light")
+    t.custom<Unload>(down, play, cb, "unload_chunk")
+    // 1.13 derives the view centre from the player and has no radius packet.
+    t.discard(down, play, cb, "update_view_position")
+    t.discard(down, play, cb, "update_view_distance")
+    t.rewrite<Painting>(down, play, cb, "spawn_entity_painting")
+    t.rewrite<MapData>(down, play, cb, "map")
+    t.rewrite<AfterId>(down, play, cb, "block_break_animation")
+    t.rewrite<AtPosition>(down, play, cb, "open_sign_entity")
+    t.rewrite<AtPosition>(down, play, cb, "spawn_position")
+    t.rewrite<AfterId>(down, play, sb, "block_dig")
+    t.rewrite<AfterId>(down, play, sb, "query_block_nbt")
+    t.rewrite<AtPosition>(down, play, sb, "update_command_block")
+    t.rewrite<AtPosition>(down, play, sb, "update_structure_block")
+    t.rewrite<AtPosition>(down, play, sb, "update_sign")
+    t.rewrite<Place>(down, play, sb, "block_place")
+    t.rewrite_as<Horse>(down, play, cb, "open_horse_window", "open_window")
+    t.rewrite_as<OpenBook>(down, play, cb, "open_book", "custom_payload")
+    t.custom<Open>(down, play, cb, "open_window")
+    t.custom<Property>(down, play, cb, "craft_progress_bar")
+    t.rewrite<Unlock>(down, play, cb, "unlock_recipes")
+    t.rewrite<BookData>(down, play, sb, "crafting_book_data")
+    t.rewrite<WindowClick>(down, play, sb, "window_click")
+    t.rewrite<CreativeSlot>(down, play, sb, "set_creative_slot")
+    t.rewrite<EditBook>(down, play, sb, "edit_book")
+    return t.build(new_store)
+}
+
+/// Positional sound events.
+struct Sound {}
+
+impl Handler<Store> for Sound {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.store.down.sound(try ctx.r.varint()))
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+struct Tags {}
+
+impl Handler<Store> for Tags {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        for group in 0..3 {
+            let n = try ctx.r.count(MAX_LIST)
+            ctx.w.count(n)
+            for _ in 0usize..n {
+                ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                let size = try ctx.r.count(MAX_LIST)
+                var members = Writer.new()
+                var kept = 0
+                for _ in 0usize..size {
+                    if let mapped = try ctx.store.member(group, try ctx.r.varint()) {
+                        members.varint(mapped)
+                        kept += 1
+                    }
+                }
+                ctx.w.varint(kept)
+                ctx.w.raw(members.into_bytes())
+            }
+        }
+        // Entity type tags were added in 1.14.
+        let groups = try ctx.r.count(MAX_LIST)
+        for _ in 0usize..groups {
+            _ = try ctx.r.string(MAX_STRING)
+            let n = try ctx.r.count(MAX_LIST)
+            for _ in 0usize..n { _ = try ctx.r.varint() }
+        }
+    }
+}
+
+struct Statistics {}
+
+impl Handler<Store> for Statistics {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(MAX_LIST)
+        var stats = Writer.new()
+        var kept = 0
+        for _ in 0usize..n {
+            let category = try ctx.r.varint()
+            let id = try ctx.r.varint()
+            let value = try ctx.r.varint()
+            let mapped = match category {
+                0 => try ctx.store.member(0, id),
+                1..=5 => try ctx.store.member(1, id),
+                6 | 7 => try ctx.store.member(3, id),
+                // 1.13.2 ends at open_shulker_box.
+                8 => if id >= 0 and id < 58 { some(id) } else { none },
+                _ => fail "unknown statistic category {category}",
+            }
+            let target = mapped else continue
+            stats.varint(category)
+            stats.varint(target)
+            stats.varint(value)
+            kept += 1
+        }
+        ctx.w.varint(kept)
+        ctx.w.raw(stats.into_bytes())
+    }
 }
 
 @test
-fn joins_its_two_protocols() {
-    let made = step()
-    assert(made.lo == 404 and made.hi == 477)
+fn covers_every_packet() ! Error {
+    try expect_complete(step(), packet_names)
 }

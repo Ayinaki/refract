@@ -1,0 +1,148 @@
+/// Packed coordinates put Y between X and Z through 1.13.2.
+module steps.s404_477.world
+
+import step.{Ctx, Handler}
+import steps.s404_477.store.{Store}
+import wire.{Position, Reader, Writer}
+
+/// A position at the start of a packet in either direction.
+pub struct AtPosition {}
+impl Handler<Store> for AtPosition {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.position(try ctx.r.position(ctx.from), ctx.to)
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// Transaction, digging status or entity ID, then a position.
+pub struct AfterId {}
+impl Handler<Store> for AfterId {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.position(try ctx.r.position(ctx.from), ctx.to)
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// The newer hit result has an inside-block flag.
+pub struct Place {}
+impl Handler<Store> for Place {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let location = try ctx.r.position(ctx.from)
+        let face = try ctx.r.varint()
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.position(location, ctx.to)
+        ctx.w.varint(face)
+        try ctx.r.copy_to(mut ctx.w, 12usize)
+        ctx.w.bool(false)
+    }
+}
+
+/// Painting motives remain in registry order.
+pub struct Painting {}
+impl Handler<Store> for Painting {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        try ctx.r.copy_to(mut ctx.w, 16usize)
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.position(try ctx.r.position(ctx.from), ctx.to)
+        ctx.w.u8(try ctx.r.u8())
+    }
+}
+
+/// Lecterns, jigsaws and campfires have no legacy update action.
+pub struct TileEntity {}
+impl Handler<Store> for TileEntity {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let p = try ctx.r.position(ctx.from)
+        let action = try ctx.r.u8()
+        if action >= 12 { return }
+        var w = Writer.new()
+        w.position(p, ctx.to)
+        w.u8(action)
+        ctx.r.copy_rest_to(mut w)
+        ctx.to_client("tile_entity_data", w)
+    }
+}
+
+/// Remove the map lock flag.
+pub struct MapData {}
+impl Handler<Store> for MapData {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        _ = try ctx.r.bool()
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `block_action` (vanilla `block_event`): the block.
+pub struct BlockAction {}
+
+impl Handler<Store> for BlockAction {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.position(try ctx.r.position(ctx.from), ctx.to)
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        ctx.w.varint(try ctx.store.down.block(try ctx.r.varint()))
+    }
+}
+
+/// `block_change` (vanilla `block_update`): the block state.
+pub struct BlockChange {}
+
+impl Handler<Store> for BlockChange {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.position(try ctx.r.position(ctx.from), ctx.to)
+        ctx.w.varint(try ctx.store.down.state(try ctx.r.varint()))
+    }
+}
+
+/// `multi_block_change` (vanilla `chunk_blocks_update`, the same form in both: the chunk, then
+/// each block's position as a short and its state): the states.
+pub struct MultiBlockChange {}
+
+impl Handler<Store> for MultiBlockChange {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        let n = try ctx.r.count(65536usize)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try ctx.r.copy_to(mut ctx.w, 2usize)
+            ctx.w.varint(try ctx.store.down.state(try ctx.r.varint()))
+        }
+    }
+}
+
+/// `world_event` types whose data is a registry ID: 2001 (block broken) a block state, 1010
+/// (a jukebox starts a record) the record's item (`LevelRenderer.levelEvent`, both jars).
+const EVENT_BREAK: i32 = 2001
+const EVENT_RECORD: i32 = 1010
+
+/// `world_event` (vanilla `level_event`): the block state or item of the events that carry one.
+pub struct LevelEvent {}
+
+impl Handler<Store> for LevelEvent {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let event = try ctx.r.i32()
+        ctx.w.i32(event)
+        ctx.w.position(try ctx.r.position(ctx.from), ctx.to)
+        let data = try ctx.r.i32()
+        if event == EVENT_BREAK {
+            ctx.w.i32(try ctx.store.down.state(data))
+        } else if event == EVENT_RECORD and data != 0 {
+            ctx.w.i32(try ctx.store.down.item(data))
+        } else {
+            ctx.w.i32(data)
+        }
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+@test
+fn negative_coordinates_change_layout() ! Error {
+    let p = Position { x: -40, y: 53, z: -97 }
+    var w = Writer.new()
+    w.position(p, 404)
+    var r = Reader.new(w.into_bytes())
+    assert((try r.position(404)) == p)
+}

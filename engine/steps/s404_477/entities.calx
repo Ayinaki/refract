@@ -1,0 +1,217 @@
+/// Remember source types until removal, so metadata can be translated even
+/// when it arrives several packets after the spawn.
+module steps.s404_477.entities
+
+import step.{Ctx, Handler}
+import steps.s498_573.forms.{particle_data}
+import steps.s404_477.store.{Store}
+import types.v1161.{MAX_LIST}
+import steps.s404_477.metadata.{PLAYER, entries}
+import steps.s404_477.sound.{coordinates}
+import wire.{Reader, Writer}
+
+fn reset(s: mut Store, dimension: i32) {
+    s.kinds.clear()
+    s.positions.clear()
+    s.sleeping.clear()
+    s.lights.clear()
+    s.dimension = some(dimension)
+}
+
+/// Keep the last difficulty for subsequent respawns.
+pub struct Difficulty {}
+impl Handler<Store> for Difficulty {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.store.difficulty = try ctx.r.u8()
+        ctx.w.u8(ctx.store.difficulty)
+        _ = try ctx.r.bool()
+    }
+}
+
+/// The join packet identifies the player, who has no spawn packet of their own.
+pub struct Login {}
+
+impl Handler<Store> for Login {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.i32()
+        ctx.w.i32(id)
+        ctx.w.u8(try ctx.r.u8())
+        let dimension = try ctx.r.i32()
+        ctx.w.i32(dimension)
+        ctx.w.u8(ctx.store.difficulty)
+        ctx.w.u8(try ctx.r.u8())
+        ctx.w.string(try ctx.r.string(16), 16)
+        _ = try ctx.r.varint()
+        ctx.w.bool(try ctx.r.bool())
+        reset(mut ctx.store, dimension)
+        ctx.store.player = some(id)
+    }
+}
+
+/// A same-dimension respawn keeps the client's other entities.
+pub struct Respawn {}
+
+impl Handler<Store> for Respawn {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let dimension = try ctx.r.i32()
+        ctx.w.i32(dimension)
+        ctx.w.u8(ctx.store.difficulty)
+        ctx.w.u8(try ctx.r.u8())
+        ctx.w.string(try ctx.r.string(16), 16)
+        if ctx.store.dimension != some(dimension) {
+            reset(mut ctx.store, dimension)
+        }
+    }
+}
+
+fn object(kind: i32) -> u8 ! Error {
+    match kind {
+        5 => return 1,
+        34 => return 2,
+        0 => return 3,
+        41..=47 => return 10,
+        58 => return 50,
+        17 => return 51,
+        2 => return 60,
+        70 => return 61,
+        78 => return 62,
+        36 => return 63,
+        68 => return 64,
+        79 => return 65,
+        92 => return 66,
+        63 => return 67,
+        39 => return 68,
+        25 => return 70,
+        35 => return 71,
+        24 => return 72,
+        81 => return 73,
+        80 => return 75,
+        26 => return 76,
+        37 => return 77,
+        1 => return 78,
+        21 => return 79,
+        101 => return 90,
+        71 => return 91,
+        14 => return 93,
+        82 => return 94,
+        _ => fail "no 1.13 spawn object for type {kind}",
+    }
+}
+
+fn spawn(s: mut Store, id: i32, kind: i32, r: mut Reader, w: mut Writer) ! Error {
+    s.kinds.insert(id, kind)
+    s.sleeping.remove(id)
+    let start = r.mark()
+    s.positions.insert(id, try coordinates(mut r))
+    r.copy_since(start, mut w)
+}
+
+/// Minecart variants move to object data and arrows use owner ID plus one.
+pub struct SpawnEntity {}
+impl Handler<Store> for SpawnEntity {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.varint()
+        ctx.w.varint(id)
+        try ctx.r.copy_to(mut ctx.w, 16usize)
+        let kind = try ctx.r.varint()
+        ctx.w.u8(try object(kind))
+        try spawn(mut ctx.store, id, kind, mut ctx.r, mut ctx.w)
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        let data = try ctx.r.i32()
+        match kind {
+            41..=47 => ctx.w.i32([0, 1, 6, 2, 5, 4, 3][usize.wrap(kind - 41)]),
+            25 => ctx.w.i32(try ctx.store.down.state(data)),
+            2 | 71 | 82 => ctx.w.i32(if data > 0 and data < 2147483647 { data + 1 } else { data }),
+            _ => ctx.w.i32(data),
+        }
+        try ctx.r.copy_to(mut ctx.w, 6usize)
+    }
+}
+
+/// Living spawns contain the initial metadata list.
+pub struct SpawnLiving {}
+impl Handler<Store> for SpawnLiving {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        var w = Writer.new()
+        let id = try ctx.r.varint()
+        w.varint(id)
+        try ctx.r.copy_to(mut w, 16usize)
+        let kind = try ctx.r.varint()
+        w.varint(try ctx.store.down.entity(kind))
+        try spawn(mut ctx.store, id, kind, mut ctx.r, mut w)
+        try ctx.r.copy_to(mut w, 9usize)
+        try entries(mut ctx, id, kind, "spawn_entity_living", mut w)
+    }
+}
+
+/// Inline player metadata can also put the player to bed.
+pub struct SpawnPlayer {}
+impl Handler<Store> for SpawnPlayer {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        var w = Writer.new()
+        let id = try ctx.r.varint()
+        w.varint(id)
+        try ctx.r.copy_to(mut w, 16usize)
+        try spawn(mut ctx.store, id, PLAYER, mut ctx.r, mut w)
+        try ctx.r.copy_to(mut w, 2usize)
+        try entries(mut ctx, id, PLAYER, "named_entity_spawn", mut w)
+    }
+}
+
+/// Later metadata uses the original server type.
+pub struct EntityMetadata {}
+impl Handler<Store> for EntityMetadata {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.varint()
+        var w = Writer.new()
+        w.varint(id)
+        let kind = if ctx.store.player == some(id) { PLAYER } else { ctx.store.kinds.get(id) ?? -1 }
+        try entries(mut ctx, id, kind, "entity_metadata", mut w)
+    }
+}
+
+/// `entity_destroy` (vanilla `remove_entities`): only watched, to forget the entities whose
+/// metadata the step changes.
+pub struct RemoveEntities {}
+
+impl Handler<Store> for RemoveEntities {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(MAX_LIST)
+        for _ in 0usize..n {
+            let id = try ctx.r.varint()
+            _ = ctx.store.kinds.remove(id)
+            _ = ctx.store.positions.remove(id)
+            ctx.store.sleeping.remove(id)
+        }
+        ctx.pass()
+    }
+}
+
+/// Particle positions and offsets are floats on both sides.
+pub struct LevelParticles {}
+impl Handler<Store> for LevelParticles {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.i32()
+        ctx.w.i32(try ctx.store.down.particle(id))
+        try ctx.r.copy_to(mut ctx.w, 33usize)
+        try particle_data(ctx.store.down, id, mut ctx.r, mut ctx.w)
+    }
+}
+
+/// Effect additions and removals use a byte ID.
+pub struct Effect {}
+impl Handler<Store> for Effect {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        let id = try ctx.r.u8()
+        let effect = ctx.store.effects.get(i32(id)) else { fail "invalid effect {id}" }
+        ctx.w.u8(u8.wrap(effect))
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+@test
+fn objects_use_the_separate_legacy_namespace() ! Error {
+    for kind in 41..=47 { assert((try object(kind)) == 10) }
+    assert((try object(25)) == 70 and (try object(34)) == 2)
+}

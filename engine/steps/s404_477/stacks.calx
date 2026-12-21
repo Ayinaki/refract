@@ -1,0 +1,57 @@
+/// In 1.14 Lore lines became JSON components. Display names already used
+/// components in 1.13.2 and should stay as they are.
+module steps.s404_477.stacks
+
+import nbt.tag.{Form, read, write}
+import std.json.{Json}
+import std.nbt.{Tag}
+import steps.s340_393.items.{plain}
+import types.ids.{Ids}
+import wire.{Reader, Writer, from_hex, to_hex}
+
+fn lore(tag: mut Tag, down: bool) -> bool {
+    let display = tag.remove(String("display")) else return false
+    var d = display
+    let Tag.List(lines) = d.remove(String("Lore")) ?? Tag.End else return false
+    var result = List<Tag>()
+    for line in lines {
+        let text = line.as_str() else return false
+        result.push(Tag.String(if down { plain(text, 32767) } else { "{Json.Str(text)}" }))
+    }
+    _ = d.insert(String("Lore"), Tag.List(result))
+    _ = tag.insert(String("display"), d)
+    return true
+}
+
+/// Keep the original named tag bytes when there is no lore to change.
+pub fn slot(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
+    let present = try r.present()
+    w.present(present)
+    if not present { return }
+    w.varint(try ids.item(try r.varint()))
+    w.i8(try r.i8())
+    let start = r.mark()
+    if let original = try read(mut r, Form.Named) {
+        var tag = original
+        if lore(mut tag, ids.down()) {
+            write(mut w, Form.Named, some(tag))
+            return
+        }
+    }
+    r.copy_since(start, mut w)
+}
+
+@test
+fn plain_lines_round_trip_and_the_display_name_does_not_change() ! Error {
+    let prefix = "0101010a00000a0007646973706c61790800044e616d6500032261220900044c6f72650800000001"
+    let newer = from_hex("{prefix}00032262220000")
+    var r = Reader.new(newer.copy())
+    var w = Writer.new()
+    try slot(Ids.between(477, 404)!, mut r, mut w)
+    let older = w.into_bytes()
+    assert(to_hex(older) == "{prefix}0001620000")
+    var back = Reader.new(older)
+    var out = Writer.new()
+    try slot(Ids.between(404, 477)!, mut back, mut out)
+    assert(out.into_bytes() == newer)
+}
