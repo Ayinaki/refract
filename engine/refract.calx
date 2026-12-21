@@ -113,6 +113,26 @@ fn a_chain_through_a_protocol_without_packet_names_names_it() {
 }
 
 @test
+fn prepared_legacy_routes_work_with_and_without_compression() {
+    var catalog = atlas()
+    for client in [47, 315, 477] {
+        if client != 315 { catalog.prepare_login(client, 779, false)! }
+        catalog.prepare_login(client, 779, true)!
+        catalog.prepare_login(client, 779, true)!
+        var t = Translator.new(mut catalog, client, 779, Mode.Strict)!
+        assert(t.stubs().is_empty() and t.unhandled_packets() == 0usize)
+        t.set_state(State.Configuration)
+        var out = Output.new()
+        // Malformed tags must fail before the step can emit a partial result.
+        _ = t.clientbound(14, [1, 0, 1, 0, 1, 128], mut out)
+        assert(out.problems.len() == 1usize and out.problems[0].kind == ProblemKind.HandlerFailed)
+        assert(out.to_client.is_empty() and out.to_server.is_empty())
+        _ = t.clientbound(14, [0], mut out)
+        assert(out.problems.is_empty())
+    }
+}
+
+@test
 fn the_real_login_puts_the_two_sides_in_different_states() {
     var catalog = atlas()
     var t = match Translator.new(mut catalog, 763, 764, Mode.Lenient) {

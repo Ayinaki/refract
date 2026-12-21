@@ -9,6 +9,7 @@ import step.{Ctx, Handler}
 import steps.s761_762.names.{CHERRY_GROVE_MUSIC_761, CHERRY_GROVE_MUSIC_762, NEW_REGISTRIES_762}
 import steps.s761_762.store.{Store}
 import types.ids.{Ids}
+import types.tags.{members}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
@@ -189,49 +190,29 @@ pub fn tags(down: Ids, up: Ids, events: IdMap, r: mut Reader, w: mut Writer) ! E
     for _ in 0usize..n {
         let registry = try r.string(MAX_STRING)
         let keep = not gone.contains(registry)
-        let blocks = registry == "minecraft:block"
-        let items = registry == "minecraft:item"
-        let entities = registry == "minecraft:entity_type"
-        let game_events = registry == "minecraft:game_event"
         var one = Writer.new()
         one.string(registry, MAX_STRING)
         let count = try r.count(MAX_LIST)
         one.varint(i32.wrap(count))
-        var kept = List<i32>()
+        var entries = Writer.new()
         for _ in 0usize..count {
             try r.copy_string(mut one, MAX_STRING)
+            if registry != "minecraft:game_event" {
+                try members(registry, down, up, mut r, mut one, mut entries)
+                continue
+            }
             let ids = try r.count(MAX_LIST)
-            kept.clear()
+            entries.clear()
+            var kept = 0
             for _ in 0usize..ids {
-                let id = try r.varint()
-                if blocks {
-                    let old = try down.block(id)
-                    if (try up.block(old)) == id {
-                        kept.push(old)
-                    }
-                } else if items {
-                    let old = try down.item(id)
-                    if (try up.item(old)) == id {
-                        kept.push(old)
-                    }
-                } else if entities {
-                    let old = try down.entity(id)
-                    if (try up.entity(old)) == id {
-                        kept.push(old)
-                    }
-                } else if game_events {
-                    let old = events.get(id) ?? -1
-                    if old >= 0 {
-                        kept.push(old)
-                    }
-                } else {
-                    kept.push(id)
+                let old = events.get(try r.varint()) ?? -1
+                if old >= 0 {
+                    entries.varint(old)
+                    kept += 1
                 }
             }
-            one.varint(i32.wrap(kept.len()))
-            for id in kept {
-                one.varint(id)
-            }
+            one.varint(kept)
+            one.append(entries)
         }
         if keep {
             body.raw(one.into_bytes())

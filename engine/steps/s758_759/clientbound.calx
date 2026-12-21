@@ -9,6 +9,7 @@ import step.{Ctx, Handler}
 import steps.s758_759.store.{ALLAY, ENCHANTMENT_MENU, FALLING_BLOCK, FROG, GOAT, Kind, PAINTING, Store, TADPOLE, WARDEN, Waiting, not_living, old_block_entity, old_game_event, old_painting}
 import types.chunk.{sections_counted}
 import types.v119
+import types.tags.{members}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
@@ -618,51 +619,29 @@ impl Handler<Store> for UpdateTags {
         for _ in 0usize..n {
             let registry = try ctx.r.string(MAX_STRING)
             let keep = kept_registries.contains(registry)
-            let block = registry == "minecraft:block"
-            let item = registry == "minecraft:item"
-            let entity = registry == "minecraft:entity_type"
-            let event = registry == "minecraft:game_event"
             var w = Writer.new()
             w.string(registry, MAX_STRING)
             let tags = try ctx.r.count(MAX_LIST)
             w.varint(i32.wrap(tags))
+            var entries = Writer.new()
             for _ in 0usize..tags {
-                w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                try ctx.r.copy_string(mut w, MAX_STRING)
+                if registry != "minecraft:game_event" {
+                    try members(registry, ctx.store.down, ctx.store.up, mut ctx.r, mut w, mut entries)
+                    continue
+                }
                 let ids = try ctx.r.count(MAX_LIST)
-                var kept = List<i32>()
+                entries.clear()
+                var count = 0
                 for _ in 0usize..ids {
-                    let id = try ctx.r.varint()
-                    if not keep {
-                        continue
-                    }
-                    if block {
-                        let to = try ctx.store.down.block(id)
-                        if (try ctx.store.up.block(to)) == id {
-                            kept.push(to)
-                        }
-                    } else if item {
-                        let to = try ctx.store.down.item(id)
-                        if (try ctx.store.up.item(to)) == id {
-                            kept.push(to)
-                        }
-                    } else if entity {
-                        let to = try ctx.store.down.entity(id)
-                        if (try ctx.store.up.entity(to)) == id {
-                            kept.push(to)
-                        }
-                    } else if event {
-                        let to = old_game_event(id)
-                        if to >= 0 {
-                            kept.push(to)
-                        }
-                    } else {
-                        kept.push(id)
+                    let to = old_game_event(try ctx.r.varint())
+                    if to >= 0 {
+                        entries.varint(to)
+                        count += 1
                     }
                 }
-                w.varint(i32.wrap(kept.len()))
-                for id in kept {
-                    w.varint(id)
-                }
+                w.varint(count)
+                w.append(entries)
             }
             if keep {
                 out.raw(w.into_bytes())

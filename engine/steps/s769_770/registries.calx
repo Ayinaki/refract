@@ -10,6 +10,7 @@ import std.nbt.{Tag}
 import step.{Ctx, Handler}
 import types.text.{down}
 import steps.s769_770.store.{Store, vanilla_sections, variant_map}
+import types.tags.{members}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
@@ -95,7 +96,7 @@ impl Handler<Store> for RegistryData {
             body.string(name.copy(), MAX_STRING)
             body.present(has)
             if has {
-                write(mut body, Form.Nameless, old_entry(registry.copy(), name, data))
+                write(mut body, Form.Nameless, old_entry(registry, name, data))
             }
         }
         if patterns {
@@ -140,11 +141,11 @@ fn dimensions(ctx: mut Ctx<Store>) ! Error {
 }
 
 // The 1.21.4 form of entry `name` of `registry`: four registries changed form, and text in any.
-fn old_entry(registry: String, name: String, data: Tag?) -> Tag? {
+fn old_entry(registry: String, name: String, data: own Tag?) -> Tag? {
     let whole = data else return none
     var m = match whole {
-        Tag.Compound(c) => c.copy(),
-        other => return some(down(other.copy())),
+        Tag.Compound(c) => c,
+        other => return some(down(other)),
     }
     if registry == "minecraft:worldgen/biome" {
         // `dry_foliage_color` is new in the effects (both captures: the only difference).
@@ -189,7 +190,7 @@ impl Handler<Store> for UpdateTags {
         ctx.w.varint(i32.wrap(n))
         for _ in 0usize..n {
             let registry = try ctx.r.string(MAX_STRING)
-            ctx.w.string(registry.copy(), MAX_STRING)
+            ctx.w.string(registry, MAX_STRING)
             try tags_of(ctx.store, registry, mut ctx.r, mut ctx.w)
         }
     }
@@ -214,33 +215,8 @@ fn tags_of(s: Store, registry: String, r: mut Reader, w: mut Writer) ! Error {
         } else {
             w.string(name, MAX_STRING)
         }
-        let ids = try r.count(MAX_LIST)
-        kept.clear()
-        var count = 0
-        for _ in 0usize..ids {
-            let id = try r.varint()
-            if let v = try in_tag(s, registry, id) {
-                kept.varint(v)
-                count += 1
-            }
-        }
-        w.varint(count)
-        w.append(kept)
+        try members(registry, s.down.ids, s.up.ids, mut r, mut w, mut kept)
     }
-}
-
-// Tag entry `id` of `registry` for the client, or none if the client lacks the entry.
-fn in_tag(s: Store, registry: String, id: i32) -> i32? ! Error {
-    if registry == "minecraft:item" {
-        return if try s.old_item(id) { some(try s.down.ids.item(id)) } else { none }
-    }
-    if registry == "minecraft:block" {
-        return if try s.old_block(id) { some(try s.down.ids.block(id)) } else { none }
-    }
-    if registry == "minecraft:entity_type" {
-        return if try s.old_entity(id) { some(try s.down.ids.entity(id)) } else { none }
-    }
-    return some(id)
 }
 
 @test

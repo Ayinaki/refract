@@ -6,6 +6,7 @@ import nbt.tag.{Form, read, write}
 import std.nbt.{Tag}
 import step.{Ctx, Handler}
 import steps.s775_776.store.{Store, UNKNOWN_Y}
+import types.tags.{members}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
@@ -140,36 +141,28 @@ impl Handler<Store> for UpdateTags {
         for _ in 0usize..n {
             let registry = try ctx.r.string(MAX_STRING)
             let drop = registry == NEW_REGISTRY
-            let kind = if registry == "minecraft:block" {
-                1
-            } else if registry == "minecraft:item" {
-                2
-            } else if registry == "minecraft:entity_type" {
-                3
-            } else if registry == "minecraft:game_event" {
-                4
-            } else {
-                0
-            }
             var one = Writer.new()
             one.string(registry, MAX_STRING)
             let tags = try ctx.r.count(MAX_LIST)
             one.varint(i32.wrap(tags))
-            var ids = List<i32>()
+            var entries = Writer.new()
             for _ in 0usize..tags {
                 try ctx.r.copy_string(mut one, MAX_STRING)
-                let count = try ctx.r.count(MAX_LIST)
-                ids.clear()
-                for _ in 0usize..count {
-                    let id = try ctx.r.varint()
-                    if let to = try tag_entry(ctx.store, kind, id) {
-                        ids.push(to)
+                if registry == "minecraft:game_event" {
+                    let ids = try ctx.r.count(MAX_LIST)
+                    entries.clear()
+                    var count = 0
+                    for _ in 0usize..ids {
+                        let id = try ctx.r.varint()
+                        if id == BOUNCE { continue }
+                        entries.varint(if id > BOUNCE { id - 1 } else { id })
+                        count += 1
                     }
+                    one.varint(count)
+                    one.append(entries)
+                    continue
                 }
-                one.varint(i32.wrap(ids.len()))
-                for id in ids {
-                    one.varint(id)
-                }
+                try members(registry, ctx.store.down.ids, ctx.store.up.ids, mut ctx.r, mut one, mut entries)
             }
             if not drop {
                 body.raw(one.into_bytes())
@@ -178,17 +171,6 @@ impl Handler<Store> for UpdateTags {
         }
         ctx.w.varint(kept)
         ctx.w.raw(body.into_bytes())
-    }
-}
-
-// Tag entry `id` of a registry of `kind` (see `UpdateTags`) in 26.1, or none to leave it out.
-fn tag_entry(s: Store, kind: i32, id: i32) -> i32? ! Error {
-    return match kind {
-        1 => if try s.has_block(id) { some(try s.down.ids.block(id)) } else { none },
-        2 => if try s.has_item(id) { some(try s.down.ids.item(id)) } else { none },
-        3 => if try s.has_entity(id) { some(try s.down.ids.entity(id)) } else { none },
-        4 => if id == BOUNCE { none } else if id > BOUNCE { some(id - 1) } else { some(id) },
-        _ => some(id),
     }
 }
 

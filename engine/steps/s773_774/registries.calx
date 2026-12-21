@@ -13,6 +13,7 @@ import nbt.tag.{Form, copy, read, write}
 import std.nbt.{Tag}
 import step.{Ctx, Handler}
 import steps.s773_774.store.{Store, sent_down}
+import types.tags.{members}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
@@ -366,29 +367,6 @@ fn tag_of(w: mut Writer, name: str, ids: List<i32>) {
     }
 }
 
-// Where a tag entry of `registry` goes, or none if 1.21.10 gets no entry for it: an entry 1.21.10
-// doesn't have at all (which the mapping data sends to a stand-in, and the stand-in would then be
-// in a tag it doesn't belong to: a camel husk's llama among the undead), or an enchantment it
-// isn't sent.
-fn tag_entry(s: Store, registry: String, id: i32) -> i32? ! Error {
-    if registry == "minecraft:block" {
-        let to = try s.down.ids.block(id)
-        return if (try s.up.ids.block(to)) == id { some(to) } else { none }
-    }
-    if registry == "minecraft:item" {
-        let to = try s.down.ids.item(id)
-        return if (try s.up.ids.item(to)) == id { some(to) } else { none }
-    }
-    if registry == "minecraft:entity_type" {
-        let to = try s.down.ids.entity(id)
-        return if (try s.up.ids.entity(to)) == id { some(to) } else { none }
-    }
-    if registry == "minecraft:enchantment" {
-        return try s.down.ids.enchantment(id)
-    }
-    return some(id)
-}
-
 /// `tags` (configuration and play, vanilla `update_tags`): block, item, entity type and
 /// enchantment IDs mapped, leaving out entries 1.21.10 has no counterpart for; the tags of the
 /// new registries dropped; the two biome tags above added when the server doesn't send them.
@@ -413,18 +391,22 @@ impl Handler<Store> for UpdateTags {
                 music = music or name == UNDERWATER_MUSIC
                 fog = fog or name == CLOSER_WATER_FOG
                 list.string(name, MAX_STRING)
+                written += 1
+                if registry != "minecraft:enchantment" {
+                    try members(registry, ctx.store.down.ids, ctx.store.up.ids, mut ctx.r, mut list, mut entries)
+                    continue
+                }
                 let count = try ctx.r.count(MAX_LIST)
                 entries.clear()
                 var left = 0
                 for _ in 0usize..count {
-                    if let t = try tag_entry(ctx.store, registry, try ctx.r.varint()) {
+                    if let t = try ctx.store.down.ids.enchantment(try ctx.r.varint()) {
                         entries.varint(t)
                         left += 1
                     }
                 }
                 list.varint(left)
                 list.append(entries)
-                written += 1
             }
             if biomes and not music {
                 tag_of(mut list, UNDERWATER_MUSIC, ctx.store.underwater_music.copy())

@@ -10,6 +10,7 @@ import steps.s754_755.store.{FALLING_BLOCK, SHULKER, Store, old_custom_stat, old
 import steps.s754_755.world
 import types.v116
 import types.v117.{slot}
+import types.tags.{members}
 import wire.{MAX_STRING, Position, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
@@ -757,21 +758,10 @@ impl Handler<Store> for UpdateTags {
             var out = Writer.new()
             let tags = try ctx.r.count(MAX_LIST)
             out.varint(i32.wrap(tags))
+            var entries = Writer.new()
             for _ in 0usize..tags {
-                out.string(try ctx.r.string(MAX_STRING), MAX_STRING)
-                let ids = try ctx.r.count(MAX_LIST)
-                var kept = List<i32>()
-                for _ in 0usize..ids {
-                    let id = try ctx.r.varint()
-                    let to = if which == 0 { try own_block(ctx.store, id) } else if which == 1 { try own_item(ctx.store, id) } else if which == 3 { try own_entity(ctx.store, id) } else { some(id) }
-                    if let t = to {
-                        kept.push(t)
-                    }
-                }
-                out.varint(i32.wrap(kept.len()))
-                for id in kept {
-                    out.varint(id)
-                }
+                try ctx.r.copy_string(mut out, MAX_STRING)
+                try members(registry, ctx.store.down, ctx.store.up, mut ctx.r, mut out, mut entries)
             }
             if which < 0 or have[usize.wrap(which)] {
                 continue

@@ -357,9 +357,9 @@ impl Atlas {
     }
 
     /// Precompile half the steps of a long chain during a login callback.
-    /// For pre-configuration clients use the compression callback's spare
-    /// time to decode the older half's registry tables. Leave login success
-    /// free of that work, since the newer half has more packet handlers.
+    /// For pre-configuration clients spread registry decoding over compression,
+    /// login success and first use. The newer steps have larger tables, so
+    /// leave the last third for the first configuration frame.
     /// A login without compression can skip the first half without affecting
     /// correctness. load, node and hops share the same caches as routes_for.
     pub fn prepare_login(mut self, client: i32, server: i32, second: bool) ! ChainError {
@@ -375,7 +375,7 @@ impl Atlas {
             let at = try self.load(a.min(b), a.max(b))
             if self.loaded[at].step.translates(dir) {
                 _ = self.hops(at, dir)
-                if not second and client >= 477 and client <= 763 and dir == Dir.Down and self.loaded[at].ready == none {
+                if client < CONFIGURATION_FROM and dir == Dir.Down and k < end * 2usize / 3usize and self.loaded[at].ready == none {
                     self.loaded[at].ready = some(self.loaded[at].step.factory.instance())
                 }
             }

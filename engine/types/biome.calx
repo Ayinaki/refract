@@ -1,0 +1,32 @@
+/// In 1.18 and 1.19 a biome may name a music track the previous client
+/// lacks. Leave the rest of the effects in place, including unknown data.
+module types.biome
+
+import std.nbt.{Tag}
+
+pub fn omit_music(element: mut LinkedMap<String, Tag>, unsupported: List<String>) {
+    let Tag.Compound(effects) = mut element.find("effects") else return
+    var remove = false
+    if let Tag.Compound(music) = effects.find("music") {
+        if let Tag.String(sound) = music.find("sound") {
+            remove = unsupported.contains(sound)
+        }
+    }
+    if remove {
+        _ = effects.remove("music")
+    }
+}
+
+@test
+fn music_filter_leaves_unknown_fields_and_non_string_sounds_alone() {
+    var music = LinkedMap<String, Tag>()
+    music.insert(String("sound"), Tag.Int(3))
+    var effects = LinkedMap<String, Tag>()
+    effects.insert(String("music"), Tag.Compound(music))
+    effects.insert(String("other"), Tag.Long(42))
+    var biome = LinkedMap<String, Tag>()
+    biome.insert(String("effects"), Tag.Compound(effects))
+    let before = biome.copy()
+    omit_music(mut biome, [String("3")])
+    assert(Tag.Compound(biome) == Tag.Compound(before))
+}

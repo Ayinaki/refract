@@ -31,7 +31,7 @@
 module step
 
 import session.{Call, Effect, Factory, Instance, Io, Nothing, nothing}
-import state.{Bound, Dir, Side, State, bound_name, dir_name, source_side, state_name, states}
+import state.{Bound, Dir, Side, State, bound_name, dir_name, source_side, state_name, states, table_index}
 import version.{step_name}
 import wire.{Reader, Writer, to_hex}
 
@@ -255,8 +255,8 @@ impl<S> Table<S> {
     }
 
     fn put(mut self, dir: Dir, state: State, bound: Bound, source: str, action: Action, dest: str, handler: usize) {
-        let what = "{dir_name(dir)} {state_name(state)} {bound_name(bound)} `{source}`"
         if dir == Dir.Up and not self.two_way {
+            let what = packet_label(dir, state, bound, source)
             self.problems.push("{what}: the step was made with `Table.new`, which translates down only; use `Table.both_ways`")
             return
         }
@@ -268,11 +268,16 @@ impl<S> Table<S> {
                 self.rows[i].handler = handler
                 return
             }
+            let what = packet_label(dir, state, bound, source)
             self.problems.push("{what}: the packet already has an action")
             return
         }
         self.rows.push(Row { dir: dir, state: state, bound: bound, source: String(source), action: action, dest: String(dest), handler: handler })
     }
+}
+
+fn packet_label(dir: Dir, state: State, bound: Bound, source: String) -> String {
+    return "{dir_name(dir)} {state_name(state)} {bound_name(bound)} `{source}`"
 }
 
 fn find_row(rows: List<Row>, dir: Dir, state: State, bound: Bound, source: String) -> usize? {
@@ -468,17 +473,25 @@ pub fn unhandled(step: Step, dir: Dir, names: Names) -> List<Unhandled> {
     return out
 }
 
-fn exists_in_any_state(names: Names, protocol: i32, bound: Bound, name: String) -> bool {
+// Materialize each table once. The generated Names provider constructs a fresh
+// list of strings on every call, including for repeated checks of play rows.
+fn packet_tables(names: Names, protocol: i32) -> List<List<String>> {
+    var tables = List<List<String>>()
     for state in states() {
-        if index_of(names(protocol, state, bound), name) >= 0 {
+        for bound in [Bound.Serverbound, Bound.Clientbound] {
+            tables.push(names(protocol, state, bound))
+        }
+    }
+    return tables
+}
+
+fn exists_in_any_state(tables: List<List<String>>, bound: Bound, name: String) -> bool {
+    for state in states() {
+        if index_of(tables[table_index(state, bound)], name) >= 0 {
             return true
         }
     }
     return false
-}
-
-fn has_packets(names: Names, protocol: i32) -> bool {
-    return names(protocol, State.Login, Bound.Serverbound).len() > 0usize
 }
 
 /// What is wrong with the table of `step` itself, whether or not it is complete: mistakes made
@@ -489,28 +502,34 @@ pub fn mistakes(step: Step, names: Names) -> List<String> {
     for p in step.problems {
         out.push(p.copy())
     }
-    if not has_packets(names, step.lo) {
+    let login = table_index(State.Login, Bound.Serverbound)
+    let lo = packet_tables(names, step.lo)
+    if lo[login].is_empty() {
         out.push("there are no packet names for protocol {step.lo}")
         return out
     }
-    if not has_packets(names, step.hi) {
+    let hi = packet_tables(names, step.hi)
+    if hi[login].is_empty() {
         out.push("there are no packet names for protocol {step.hi}")
         return out
     }
     for row in step.rows {
         let (from, to) = ends(step, row.dir, row.bound)
-        let what = "{dir_name(row.dir)} {state_name(row.state)} {bound_name(row.bound)} `{row.source}`"
-        if index_of(names(from, row.state, row.bound), row.source) < 0 {
+        let t = table_index(row.state, row.bound)
+        let source = if from == step.lo { index_of(lo[t], row.source) } else { index_of(hi[t], row.source) }
+        if source < 0 {
+            let what = packet_label(row.dir, row.state, row.bound, row.source)
             out.push("{what}: protocol {from} has no such packet in that state")
             continue
         }
         if row.action == Action.Drop or row.action == Action.Custom {
             continue
         }
-        // The other side may be in another state when the packet arrives (Configuration and
-        // Play across 763 and 764), so the new name only has to exist in some state.
+        // The other side may be in another state when the packet arrives.
         let dest = if row.dest.len() == 0usize { row.source.copy() } else { row.dest.copy() }
-        if not exists_in_any_state(names, to, row.bound, dest) {
+        let exists = if to == step.lo { exists_in_any_state(lo, row.bound, dest) } else { exists_in_any_state(hi, row.bound, dest) }
+        if not exists {
+            let what = packet_label(row.dir, row.state, row.bound, row.source)
             out.push("{what}: protocol {to} has no {bound_name(row.bound)} packet `{dest}` to send it as")
         }
     }
@@ -677,6 +696,15 @@ fn mistakes_in_a_table_are_found() {
 
     let unknown = mistakes(Step.stub(1, 3), toy_names)
     assert(unknown.len() == 1usize and unknown[0] == "there are no packet names for protocol 3", "{unknown}")
+}
+
+@test
+fn validation_uses_the_source_state_and_all_destination_states() {
+    var t = Table<Nothing>.both_ways(1, 2)
+    // Only the destination may be in a different state.
+    t.rename(State.Play, Bound.Serverbound, "position", "login_start")
+    let wrong = mistakes(t.build(nothing), toy_names)
+    assert(wrong == [String("up play serverbound `login_start`: protocol 2 has no such packet in that state")], "{wrong}")
 }
 
 @test

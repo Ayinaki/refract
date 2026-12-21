@@ -6,6 +6,7 @@ import std.nbt.{Tag}
 import step.{Ctx, Handler}
 import steps.s770_771.store.{Store}
 import types.ids.{by_name}
+import types.tags.{members}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
@@ -98,7 +99,7 @@ impl Handler<Store> for UpdateTags {
         for _ in 0usize..n {
             let registry = try ctx.r.string(MAX_STRING)
             var one = Writer.new()
-            try tags_of(ctx.store, registry.copy(), mut ctx.r, mut one)
+            try tags_of(ctx.store, registry, mut ctx.r, mut one)
             if registry != DIALOG {
                 body.string(registry, MAX_STRING)
                 body.raw(one.into_bytes())
@@ -129,36 +130,22 @@ fn tags_of(s: Store, registry: String, r: mut Reader, w: mut Writer) ! Error {
         } else {
             w.string(name, MAX_STRING)
         }
-        let ids = try r.count(MAX_LIST)
-        kept.clear()
-        var count = 0
-        for _ in 0usize..ids {
-            let id = try r.varint()
-            if let v = try in_tag(s, registry, id) {
-                kept.varint(v)
-                count += 1
+        if registry == "minecraft:jukebox_song" {
+            let ids = try r.count(MAX_LIST)
+            kept.clear()
+            var count = 0
+            for _ in 0usize..ids {
+                if let song = try s.down.ids.song(try r.varint()) {
+                    kept.varint(song)
+                    count += 1
+                }
             }
+            w.varint(count)
+            w.append(kept)
+            continue
         }
-        w.varint(count)
-        w.append(kept)
+        try members(registry, s.down.ids, s.up.ids, mut r, mut w, mut kept)
     }
-}
-
-// Tag entry `id` of `registry` for the client, or none if the client lacks the entry.
-fn in_tag(s: Store, registry: String, id: i32) -> i32? ! Error {
-    if registry == "minecraft:item" {
-        return if try s.old_item(id) { some(try s.down.ids.item(id)) } else { none }
-    }
-    if registry == "minecraft:block" {
-        return if try s.old_block(id) { some(try s.down.ids.block(id)) } else { none }
-    }
-    if registry == "minecraft:entity_type" {
-        return if try s.old_entity(id) { some(try s.down.ids.entity(id)) } else { none }
-    }
-    if registry == "minecraft:jukebox_song" {
-        return try s.down.ids.song(id)
-    }
-    return some(id)
 }
 
 @test

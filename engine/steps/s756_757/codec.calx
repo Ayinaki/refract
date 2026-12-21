@@ -21,6 +21,7 @@ import nbt.tag.{Form, read, write}
 import std.nbt.{Tag}
 import step.{Ctx, Handler}
 import steps.s756_757.store.{Store}
+import types.biome.{omit_music}
 import wire.{MAX_STRING}
 
 const MAX_LIST: usize = 1048576
@@ -86,87 +87,32 @@ pub fn sections_of(element: Tag) -> i32 {
 }
 
 /// The 1.17.1 codec made from the 1.18 codec `all`: the biomes changed, the rest as it is.
-pub fn old_codec(all: Tag) -> Tag {
-    let Tag.Compound(registries) = all else return all.copy()
-    var out = LinkedMap<String, Tag>()
-    for (k, v) in registries {
-        out.insert(k.copy(), if k == "minecraft:worldgen/biome" { old_biomes(v) } else { v.copy() })
+pub fn old_codec(all: own Tag) -> Tag {
+    var root = all
+    if let Tag.Compound(fields) = mut root {
+        if let Tag.Compound(biomes) = mut fields.find("minecraft:worldgen/biome") {
+            if let Tag.List(entries) = mut biomes.find("value") {
+                old_biomes(mut entries)
+            }
+        }
     }
-    return Tag.Compound(out)
+    return root
 }
 
-// The biome registry with each element made 1.17.1's.
-fn old_biomes(registry: Tag) -> Tag {
-    let Tag.Compound(members) = registry else return registry.copy()
-    var out = LinkedMap<String, Tag>()
-    for (k, v) in members {
-        let Tag.List(entries) = v else {
-            out.insert(k.copy(), v.copy())
-            continue
-        }
-        if k != "value" {
-            out.insert(k.copy(), v.copy())
-            continue
-        }
-        var list = List<Tag>()
-        for entry in entries {
-            let Tag.Compound(fields) = entry else {
-                list.push(entry.copy())
-                continue
-            }
-            var mapped = LinkedMap<String, Tag>()
-            for (fk, fv) in fields {
-                mapped.insert(fk.copy(), if fk == "element" { old_biome(fv) } else { fv.copy() })
-            }
-            list.push(Tag.Compound(mapped))
-        }
-        out.insert(k.copy(), Tag.List(list))
-    }
-    return Tag.Compound(out)
-}
-
-/// A 1.18 biome element as 1.17.1 reads it.
-pub fn old_biome(element: Tag) -> Tag {
-    let Tag.Compound(members) = element else return element.copy()
-    var out = LinkedMap<String, Tag>()
-    let new_music = NEW_MUSIC.split(" ")
-    for (k, v) in members {
-        if k == "category" {
-            let category = v.as_str() ?? String("none")
-            out.insert(k.copy(), Tag.String(if category == "mountain" { String("extreme_hills") } else { category }))
-            continue
-        }
-        if k == "effects" {
-            if let Tag.Compound(effects) = v {
-                var kept = LinkedMap<String, Tag>()
-                for (ek, ev) in effects {
-                    if ek == "music" {
-                        let sound = (ev.get(String("sound")) ?? Tag.End).as_str() ?? String("")
-                        if new_music.contains(sound) {
-                            continue
-                        }
-                    }
-                    kept.insert(ek.copy(), ev.copy())
-                }
-                out.insert(k.copy(), Tag.Compound(kept))
-                continue
+fn old_biomes(entries: mut List<Tag>) {
+    let music = NEW_MUSIC.split(" ")
+    for entry in mut entries {
+        let Tag.Compound(fields) = mut entry else continue
+        let Tag.Compound(element) = mut fields.find("element") else continue
+        if let category = mut element.find("category") {
+            if let Tag.String(name) = mut category {
+                if name == "mountain" { name = String("extreme_hills") }
+            } else {
+                category = Tag.String(String("none"))
             }
         }
-        out.insert(k.copy(), v.copy())
+        omit_music(mut element, music)
+        if not element.contains("depth") { element.insert(String("depth"), Tag.Float(DEPTH)) }
+        if not element.contains("scale") { element.insert(String("scale"), Tag.Float(SCALE)) }
     }
-    var has_depth = false
-    var has_scale = false
-    if let _ = out.find(String("depth")) {
-        has_depth = true
-    }
-    if let _ = out.find(String("scale")) {
-        has_scale = true
-    }
-    if not has_depth {
-        out.insert(String("depth"), Tag.Float(DEPTH))
-    }
-    if not has_scale {
-        out.insert(String("scale"), Tag.Float(SCALE))
-    }
-    return Tag.Compound(out)
 }

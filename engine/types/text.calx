@@ -54,7 +54,7 @@ pub fn down(tag: Tag) -> Tag {
         Tag.List(items) => {
             var out = List<Tag>()
             for item in items {
-                out.push(down(item.copy()))
+                out.push(down(item))
             }
             Tag.List(out)
         },
@@ -68,18 +68,18 @@ fn component(m: LinkedMap<String, Tag>) -> LinkedMap<String, Tag> {
     var out = LinkedMap<String, Tag>()
     for (k, v) in m {
         if k == "click_event" {
-            if let event = click(v.copy()) {
+            if let event = click(v) {
                 out.insert(String("clickEvent"), event)
             }
         } else if k == "hover_event" {
-            if let event = hover(v.copy()) {
+            if let event = hover(v) {
                 out.insert(String("hoverEvent"), event)
             }
         } else {
             // Children, translation arguments, a separator, an element of a list of mixed kinds
             // (under ""), and a component anywhere in a larger compound (a registry entry's
             // description, a chat type's style) all get the same.
-            out.insert(k.copy(), down(v.copy()))
+            out.insert(k.copy(), down(v))
         }
     }
     return out
@@ -129,7 +129,7 @@ fn hover(tag: Tag) -> Tag? {
     var contents: Tag? = none
     if action == "show_text" {
         if let v = m.find("value") {
-            contents = some(down(v.copy()))
+            contents = some(down(v))
         }
     } else if action == "show_item" {
         var item = LinkedMap<String, Tag>()
@@ -150,7 +150,7 @@ fn hover(tag: Tag) -> Tag? {
             entity.insert(String("id"), uuid.copy())
         }
         if let name = m.find("name") {
-            entity.insert(String("name"), down(name.copy()))
+            entity.insert(String("name"), down(name))
         }
         contents = some(Tag.Compound(entity))
     }

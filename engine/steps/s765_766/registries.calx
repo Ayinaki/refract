@@ -13,6 +13,7 @@ import nbt.tag.{Form, read, write_field}
 import std.nbt.{Tag}
 import step.{Ctx, Handler}
 import steps.s765_766.store.{Synced, Store, index_of}
+import types.tags.{members}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
@@ -216,25 +217,28 @@ pub fn tags_body(s: Store, r: mut Reader, w: mut Writer) ! Error {
     for _ in 0usize..n {
         let registry = try r.string(MAX_STRING)
         let keep = TAGGED_765.position(|t| registry == t) != none
-        let kind = if registry == "minecraft:block" { 1 } else if registry == "minecraft:item" { 2 } else if registry == "minecraft:entity_type" { 3 } else if registry == "minecraft:banner_pattern" { 4 } else { 0 }
         var one = Writer.new()
         one.string(registry, MAX_STRING)
         let tags = try r.count(MAX_LIST)
         one.varint(i32.wrap(tags))
-        var entries = List<i32>()
+        var entries = Writer.new()
         for _ in 0usize..tags {
             try r.copy_string(mut one, MAX_STRING)
+            if registry != "minecraft:banner_pattern" {
+                try members(registry, s.down, s.up, mut r, mut one, mut entries)
+                continue
+            }
             let ids = try r.count(MAX_LIST)
             entries.clear()
+            var count = 0
             for _ in 0usize..ids {
-                let id = try r.varint()
-                let to = try tag_entry(s, kind, id) else continue
-                entries.push(to)
+                let name = s.entry_name("minecraft:banner_pattern", try r.varint()) else continue
+                let id = index_of(s.banner_names, name) else continue
+                entries.varint(id)
+                count += 1
             }
-            one.varint(i32.wrap(entries.len()))
-            for id in entries {
-                one.varint(id)
-            }
+            one.varint(count)
+            one.append(entries)
         }
         if keep {
             body.raw(one.into_bytes())
@@ -243,28 +247,6 @@ pub fn tags_body(s: Store, r: mut Reader, w: mut Writer) ! Error {
     }
     w.varint(kept)
     w.raw(body.into_bytes())
-}
-
-// Entry `id` of a tag of registry `kind` (see `tags_body`) in 1.20.4, or none if 1.20.4 lacks
-// it: an ID whose way down and back up doesn't return to it is one 1.20.6 added.
-fn tag_entry(s: Store, kind: i32, id: i32) -> i32? ! Error {
-    if kind == 1 {
-        let to = try s.down.block(id)
-        return if (try s.up.block(to)) == id { some(to) } else { none }
-    }
-    if kind == 2 {
-        let to = try s.down.item(id)
-        return if (try s.up.item(to)) == id { some(to) } else { none }
-    }
-    if kind == 3 {
-        let to = try s.down.entity(id)
-        return if (try s.up.entity(to)) == id { some(to) } else { none }
-    }
-    if kind == 4 {
-        let name = s.entry_name("minecraft:banner_pattern", id) else return none
-        return index_of(s.banner_names, name)
-    }
-    return some(id)
 }
 
 /// `encryption_begin` (login): 1.20.5 appended whether the client should authenticate with

@@ -18,6 +18,7 @@ import std.json.{Json}
 import std.nbt.{Tag}
 import step.{Ctx, Handler}
 import steps.s758_759.store.{ChatKind, Decoration, Store}
+import types.biome.{omit_music}
 import wire.{MAX_STRING}
 
 const MAX_LIST: usize = 1048576
@@ -33,16 +34,20 @@ const NEW_MUSIC: str = "minecraft:music.overworld.swamp minecraft:music.overworl
 /// (one a data pack adds) is `none`.
 const CATEGORIES: str = "the_void=none plains=plains sunflower_plains=plains snowy_plains=icy ice_spikes=icy desert=desert swamp=swamp mangrove_swamp=swamp forest=forest flower_forest=forest birch_forest=forest dark_forest=forest old_growth_birch_forest=forest old_growth_pine_taiga=taiga old_growth_spruce_taiga=taiga taiga=taiga snowy_taiga=taiga savanna=savanna savanna_plateau=savanna windswept_hills=extreme_hills windswept_gravelly_hills=extreme_hills windswept_forest=extreme_hills windswept_savanna=savanna jungle=jungle sparse_jungle=jungle bamboo_jungle=jungle badlands=mesa eroded_badlands=mesa wooded_badlands=mesa meadow=mountain grove=forest snowy_slopes=mountain frozen_peaks=mountain jagged_peaks=mountain stony_peaks=mountain river=river frozen_river=river beach=beach snowy_beach=beach stony_shore=beach warm_ocean=ocean lukewarm_ocean=ocean deep_lukewarm_ocean=ocean ocean=ocean deep_ocean=ocean cold_ocean=ocean deep_cold_ocean=ocean frozen_ocean=ocean deep_frozen_ocean=ocean mushroom_fields=mushroom dripstone_caves=underground lush_caves=underground deep_dark=underground nether_wastes=nether warped_forest=nether crimson_forest=nether soul_sand_valley=nether basalt_deltas=nether the_end=the_end end_highlands=the_end end_midlands=the_end small_end_islands=the_end end_barrens=the_end"
 
-/// The category of biome `name`.
-pub fn category(name: String) -> String {
-    let bare = if name.starts_with("minecraft:") { name[10usize..name.len()].copy() } else { name.copy() }
+// Parse the static table once per codec, not once per biome.
+fn categories() -> Map<String, String> {
+    var out = Map<String, String>()
     for pair in CATEGORIES.split(" ") {
         let parts = pair.split("=")
-        if parts[0usize] == bare {
-            return parts[1usize].copy()
-        }
+        out.insert(parts[0usize].copy(), parts[1usize].copy())
     }
-    return String("none")
+    return out
+}
+
+fn category(names: Map<String, String>, name: String) -> String {
+    let bare = name.trim_prefix("minecraft:")
+    let found = names.find(bare) else return String("none")
+    return found.copy()
 }
 
 /// `login`: the codec 1.18.2's way, the dimension type in place of its name, no death place.
@@ -115,106 +120,54 @@ fn skip_death(ctx: mut Ctx<Store>) ! Error {
 
 /// The 1.18.2 codec made from the 1.19 codec `all`, and each dimension type's element in it by
 /// name.
-pub fn old_codec(all: Tag) -> (Tag, Map<String, Tag>) {
+pub fn old_codec(all: own Tag) -> (Tag, Map<String, Tag>) {
     var out = LinkedMap<String, Tag>()
     var dimensions = Map<String, Tag>()
     let Tag.Compound(root) = all else return (Tag.Compound(out), dimensions)
-    if let registry = root.find("minecraft:dimension_type") {
-        out.insert(String("minecraft:dimension_type"), map_entries(registry, mut dimensions, false))
+    var fields = root
+    if let registry = fields.remove("minecraft:dimension_type") {
+        var types = registry
+        dimension_types(mut types, mut dimensions)
+        out.insert(String("minecraft:dimension_type"), types)
     }
-    if let registry = root.find("minecraft:worldgen/biome") {
-        var unused = Map<String, Tag>()
-        out.insert(String("minecraft:worldgen/biome"), map_entries(registry, mut unused, true))
+    if let registry = fields.remove("minecraft:worldgen/biome") {
+        var biomes = registry
+        old_biomes(mut biomes)
+        out.insert(String("minecraft:worldgen/biome"), biomes)
     }
     return (Tag.Compound(out), dimensions)
 }
 
-// A registry of the codec with each element made 1.18.2's: a biome's if `biome`, else a
-// dimension type's, which also go in `elements` by name.
-fn map_entries(registry: Tag, elements: mut Map<String, Tag>, biome: bool) -> Tag {
-    let Tag.Compound(members) = registry else return registry.copy()
-    var out = LinkedMap<String, Tag>()
-    for (k, v) in members {
-        if k != "value" {
-            out.insert(k.copy(), v.copy())
-            continue
-        }
-        let Tag.List(entries) = v else {
-            out.insert(k.copy(), v.copy())
-            continue
-        }
-        var list = List<Tag>()
-        for entry in entries {
-            let Tag.Compound(fields) = entry else {
-                list.push(entry.copy())
-                continue
-            }
-            let name = (entry.get(String("name")) ?? Tag.End).as_str() ?? String("")
-            var mapped = LinkedMap<String, Tag>()
-            for (fk, fv) in fields {
-                if fk != "element" {
-                    mapped.insert(fk.copy(), fv.copy())
-                    continue
-                }
-                let element = if biome { old_biome(name.copy(), fv) } else { old_dimension(fv) }
-                if not biome {
-                    elements.insert(name.copy(), element.copy())
-                }
-                mapped.insert(fk.copy(), element)
-            }
-            list.push(Tag.Compound(mapped))
-        }
-        out.insert(k.copy(), Tag.List(list))
-    }
-    return Tag.Compound(out)
-}
-
-/// A dimension type without the fields 1.19 added.
-pub fn old_dimension(element: Tag) -> Tag {
-    let Tag.Compound(members) = element else return element.copy()
-    var out = LinkedMap<String, Tag>()
+// Keep the dimension type elements by name for respawn.
+fn dimension_types(registry: mut Tag, dimensions: mut Map<String, Tag>) {
+    let Tag.Compound(fields) = mut registry else return
+    let Tag.List(entries) = mut fields.find("value") else return
     let gone = NEW_DIMENSION_FIELDS.split(" ")
-    for (k, v) in members {
-        if gone.contains(k) {
-            continue
+    for entry in mut entries {
+        let name = (entry.get(String("name")) ?? Tag.End).as_str() ?? String("")
+        let Tag.Compound(one) = mut entry else continue
+        let element = mut one.find("element") else continue
+        if let Tag.Compound(m) = mut element {
+            for key in gone { _ = m.remove(key) }
         }
-        out.insert(k.copy(), v.copy())
+        dimensions.insert(name, element.copy())
     }
-    return Tag.Compound(out)
 }
 
-/// Biome `name`'s element with its category, and without music 1.18.2 doesn't have.
-pub fn old_biome(name: String, element: Tag) -> Tag {
-    let Tag.Compound(members) = element else return element.copy()
-    var out = LinkedMap<String, Tag>()
-    let new_music = NEW_MUSIC.split(" ")
-    for (k, v) in members {
-        if k == "effects" {
-            if let Tag.Compound(effects) = v {
-                var kept = LinkedMap<String, Tag>()
-                for (ek, ev) in effects {
-                    if ek == "music" {
-                        let sound = (ev.get(String("sound")) ?? Tag.End).as_str() ?? String("")
-                        if new_music.contains(sound) {
-                            continue
-                        }
-                    }
-                    kept.insert(ek.copy(), ev.copy())
-                }
-                out.insert(k.copy(), Tag.Compound(kept))
-                continue
-            }
+fn old_biomes(registry: mut Tag) {
+    let Tag.Compound(fields) = mut registry else return
+    let Tag.List(entries) = mut fields.find("value") else return
+    let names = categories()
+    let music = NEW_MUSIC.split(" ")
+    for entry in mut entries {
+        let name = (entry.get(String("name")) ?? Tag.End).as_str() ?? String("")
+        let Tag.Compound(one) = mut entry else continue
+        let Tag.Compound(element) = mut one.find("element") else continue
+        omit_music(mut element, music)
+        if not element.contains("category") {
+            element.insert(String("category"), Tag.String(category(names, name)))
         }
-        out.insert(k.copy(), v.copy())
     }
-    var has_category = false
-    if let _ = out.find(String("category")) {
-        has_category = true
-    }
-    if not has_category {
-        out.insert(String("category"), Tag.String(category(name)))
-    }
-    return Tag.Compound(out)
 }
 
 /// The chat types of the codec `all`, by ID (`ChatType`, 1.19 jar): where each is shown, and
@@ -331,10 +284,15 @@ fn the_codec_keeps_two_registries_and_their_ids() {
 @test
 fn known_music_stays() {
     let music = t_compound([(t_s("sound"), Tag.String(t_s("minecraft:music.overworld.meadow")))])
-    let biome = old_biome(t_s("minecraft:meadow"), t_compound([(t_s("effects"), t_compound([(t_s("music"), music)]))]))
+    let meadow = t_compound([(t_s("effects"), t_compound([(t_s("music"), music)]))])
+    var registry = t_registry("minecraft:worldgen/biome", [t_entry("minecraft:meadow", 0, meadow)])
+    old_biomes(mut registry)
+    let entry = (registry.get(t_s("value")) ?? Tag.End).at(0usize) ?? Tag.End
+    let biome = entry.get(t_s("element")) ?? Tag.End
     assert((biome.get(t_s("effects")) ?? Tag.End).keys() == [t_s("music")])
     assert((biome.get(t_s("category")) ?? Tag.End).as_str() == some(t_s("mountain")))
-    assert(category(t_s("minecraft:deep_dark")) == "underground" and category(t_s("custom:thing")) == "none")
+    let names = categories()
+    assert(category(names, t_s("minecraft:deep_dark")) == "underground" and category(names, t_s("custom:thing")) == "none")
 }
 
 @test

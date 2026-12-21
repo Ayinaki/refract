@@ -7,24 +7,10 @@ module steps.s772_773.registries
 
 import step.{Ctx, Handler}
 import steps.s772_773.store.{Store}
+import types.tags.{members}
 import wire.{MAX_STRING, Writer}
 
 const MAX_LIST: usize = 1048576
-
-// Entry `id` of a tag of `registry` in 1.21.8, or none if 1.21.8 has no counterpart (an ID that
-// only reaches 1.21.8 through a fallback, which would put the fallback in the tag).
-fn tag_entry(s: Store, registry: String, id: i32) -> i32? ! Error {
-    if registry == "minecraft:block" {
-        return if try s.has_block(id) { some(try s.down.ids.block(id)) } else { none }
-    }
-    if registry == "minecraft:item" {
-        return if try s.has_item(id) { some(try s.down.ids.item(id)) } else { none }
-    }
-    if registry == "minecraft:entity_type" {
-        return if try s.has_entity(id) { some(try s.down.ids.entity(id)) } else { none }
-    }
-    return some(id)
-}
 
 /// `tags` (configuration and play, vanilla `update_tags`): block, item and entity type IDs
 /// mapped, leaving out entries 1.21.8 has no counterpart for. The tags 1.21.9 added stay; a
@@ -37,23 +23,13 @@ impl Handler<Store> for UpdateTags {
         ctx.w.varint(i32.wrap(n))
         for _ in 0usize..n {
             let registry = try ctx.r.string(MAX_STRING)
-            ctx.w.string(registry.copy(), MAX_STRING)
+            ctx.w.string(registry, MAX_STRING)
             let tags = try ctx.r.count(MAX_LIST)
             ctx.w.varint(i32.wrap(tags))
             var entries = Writer.new()
             for _ in 0usize..tags {
                 try ctx.r.copy_string(mut ctx.w, MAX_STRING)
-                let count = try ctx.r.count(MAX_LIST)
-                entries.clear()
-                var left = 0
-                for _ in 0usize..count {
-                    if let t = try tag_entry(ctx.store, registry, try ctx.r.varint()) {
-                        entries.varint(t)
-                        left += 1
-                    }
-                }
-                ctx.w.varint(left)
-                ctx.w.append(entries)
+                try members(registry, ctx.store.down.ids, ctx.store.up.ids, mut ctx.r, mut ctx.w, mut entries)
             }
         }
     }

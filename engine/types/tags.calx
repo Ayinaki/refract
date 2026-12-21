@@ -1,0 +1,84 @@
+/// Member lists of registry tags, after the tag name. A block, item or entity
+/// that only reaches the older side through a fallback must not put that
+/// fallback in a tag. Other registries keep their IDs unless the step handles
+/// them separately.
+module types.tags
+
+import mappings.lookup.{IdMap}
+import types.ids.{Ids}
+import wire.{Reader, Writer, from_hex, to_hex}
+
+const MAX_LIST: usize = 1048576
+
+/// Select the maps once per tag. Reuse the caller's scratch writer across tags
+/// so the updated count can precede the retained IDs.
+pub fn members(registry: String, down: Ids, up: Ids, r: mut Reader, w: mut Writer, scratch: mut Writer) ! Error {
+    let n = try r.count(MAX_LIST)
+    if registry == "minecraft:block" {
+        try mapped(n, down.blocks, up.blocks, "block", down.from, up.from, mut r, mut w, mut scratch)
+    } else if registry == "minecraft:item" {
+        try mapped(n, down.items, up.items, "item", down.from, up.from, mut r, mut w, mut scratch)
+    } else if registry == "minecraft:entity_type" {
+        try mapped(n, down.entities, up.entities, "entity type", down.from, up.from, mut r, mut w, mut scratch)
+    } else {
+        w.varint(i32.wrap(n))
+        for _ in 0usize..n { w.varint(try r.varint()) }
+    }
+}
+
+fn mapped(n: usize, down: IdMap, up: IdMap, kind: str, from: i32, to: i32, r: mut Reader, w: mut Writer, scratch: mut Writer) ! Error {
+    scratch.clear()
+    var kept = 0
+    for _ in 0usize..n {
+        let id = try r.varint()
+        let old = down.get(id) else fail "{kind} {id} doesn't exist in protocol {from}"
+        let back = up.get(old) else fail "{kind} {old} doesn't exist in protocol {to}"
+        if back == id {
+            scratch.varint(old)
+            kept += 1
+        }
+    }
+    w.varint(kept)
+    w.append(scratch)
+}
+
+@test
+fn member_counts_handle_collisions_duplicates_and_empty_tags() ! Error {
+    var down = try Ids.between(773, 772)
+    var up = try Ids.between(772, 773)
+    // 1 is a fallback for 2. Keep both occurrences of 0 in order and
+    // canonicalize the overlong encodings on the way out.
+    down.blocks = IdMap { map: [1, 0, 0], dst_len: 2usize }
+    up.blocks = IdMap { map: [1, 0], dst_len: 3usize }
+    var r = Reader.new(from_hex("8400 8000 02 01 00  01 02  00  01 01  02 ffffffff0f 8100"))
+    var w = Writer.new()
+    var scratch = Writer.new()
+    for _ in 0..4 {
+        try members(String("minecraft:block"), down, up, mut r, mut w, mut scratch)
+    }
+    try members(String("test:other"), down, up, mut r, mut w, mut scratch)
+    assert(r.left() == 0usize)
+    assert(to_hex(w.into_bytes()) == "030100010000010002ffffffff0f01")
+}
+
+@test
+fn malformed_members_keep_the_original_error_and_cursor() ! Error {
+    var down = try Ids.between(773, 772)
+    let up = try Ids.between(772, 773)
+    down.blocks.map[0] = -1
+    var scratch = Writer.new()
+    let cases = [
+        ("minecraft:block", "0100", "block -1 doesn't exist in protocol 772"),
+        ("minecraft:item", "01ffffffff0f", "item -1 doesn't exist in protocol 773"),
+        ("minecraft:entity_type", "01ffffffff07", "entity type 2147483647 doesn't exist in protocol 773"),
+        ("minecraft:block", "0180", "not enough bytes: 1 wanted, 0 left"),
+        ("minecraft:block", "ffffffff0f", "-1 elements is negative"),
+        ("test:other", "818040", "1048577 elements exceeded max size of: 1048576"),
+    ]
+    for (key, hex, message) in cases {
+        var r = Reader.new(from_hex(hex))
+        var w = Writer.new()
+        let err(e) = members(String(key), down, up, mut r, mut w, mut scratch) else panic("accepted {hex}")
+        assert("{e}" == message and r.left() == 0usize, "{e}")
+    }
+}

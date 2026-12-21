@@ -186,6 +186,7 @@ pub fn load() -> Mappings {
     }
     var entries: List<Entry> = []
     let n_entries = size(mut at)
+    entries.reserve(n_entries)
     for _ in 0usize..n_entries {
         let lo = size(mut at)
         let reg = usize(BYTES[at])
@@ -201,26 +202,28 @@ pub fn load() -> Mappings {
 }
 
 fn decode(e: Entry, body: usize) -> IdMap {
-    var out: List<i32> = []
-    out.reserve(e.src_len)
+    var out: List<i32> = [0; e.src_len]
+    var start = 0usize
     var at = body + e.offset
     let end = at + e.length
     while at < end {
         let head = varint(mut at)
-        let n = usize.wrap(head >> 1)
+        let stop = start + usize.wrap(head >> 1)
         let v = varint(mut at)
         if head & 1 == 0 {
             let delta = if v & 1 == 1 { -i64.wrap(v >> 1) - 1 } else { i64.wrap(v >> 1) }
-            for _ in 0usize..n {
-                out.push(i32.wrap(i64.wrap(out.len()) + delta))
+            for i in start..stop {
+                out[i] = i32.wrap(i64.wrap(i) + delta)
             }
         } else {
             let to = i32.wrap(v)
-            for _ in 0usize..n {
-                out.push(to)
+            for i in start..stop {
+                out[i] = to
             }
         }
+        start = stop
     }
+    assert(start == e.src_len)
     return IdMap { map: out, dst_len: e.dst_len }
 }
 
