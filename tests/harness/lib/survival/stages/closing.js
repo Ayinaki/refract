@@ -1,10 +1,12 @@
 import { at } from '../context.js'
 import { containerDiff, holdings, openScreen } from '../containers.js'
 
+const WINDOWS = 105
+
 // Every way a window ends, with a stack still on the cursor.
 export default {
   name: 'closing',
-  timeoutMs: 90000,
+  timeoutMs: 120000,
   async run (ctx) {
     const { server, client } = ctx
     const pos = at(0, 0, 2)
@@ -54,6 +56,16 @@ export default {
       if (second) for (const d of await containerDiff(ctx, second, [{ pos: beside, slots: 27 }])) ctx.problem(`a second window: ${d}`)
       client.closeWindow()
       await after('a second window', false)
+    }
+
+    // Windows are numbered to 100 and then from 1 again. The title of a crafting table is short.
+    await server.order(`clear ${ctx.username}`)
+    await ctx.put(pos, 'crafting_table')
+    for (let n = 1; n <= WINDOWS; n++) {
+      const { opened } = client.screens
+      client.use(pos)
+      if (!await ctx.until(() => client.screens.opened !== opened && client.screen, 2000)) { ctx.problem(`window ${n} of ${WINDOWS} in a row: it did not open`); break }
+      client.closeWindow()
     }
 
     // Dying drops everything, the cursor's stack too.

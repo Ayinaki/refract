@@ -1,0 +1,114 @@
+/// The stonecutter. 1.21.1 looks for what a stack can be cut into among the recipes it has, sorted
+/// by the name of the result, and tells the server the row that was pressed (`RecipeManager.getRecipesFor`
+/// and `StonecutterMenu`, 1.21.1 jar). From 1.21.2 the server sends the stonecutter's recipes alone, and
+/// both sides count rows in the order they came in (`SelectableRecipe$SingleInputSet.selectByInput`).
+/// So the step gives the client those recipes and counts the rows of the open window over.
+module steps.s767_768.cutting
+
+/// The stonecutter's ID in 1.21.3's menu registry (registry report).
+pub const MENU: i32 = 24
+
+/// One recipe, in the server's order.
+struct Cut {
+    /// The items it takes: 1.21.3's IDs, and what the client has for each.
+    takes: List<i32>
+    shown: List<i32>
+    /// The name of the result the client has.
+    name: String
+}
+
+pub struct Cutter {
+    cuts: List<Cut>
+    /// The window of the open stonecutter, -1 for none, and its last state ID.
+    pub window: i32
+    pub state: i32
+    /// The item in its first slot, 1.21.3's ID and what the client has for it. -1 for none.
+    item: i32
+    seen: i32
+}
+
+impl Cutter {
+    pub fn new() -> Cutter {
+        return Cutter { cuts: [], window: -1, state: 0, item: -1, seen: -1 }
+    }
+
+    /// The server is about to name all its recipes.
+    pub fn clear(mut self) {
+        self.cuts.clear()
+    }
+
+    pub fn add(mut self, takes: List<i32>, shown: List<i32>, name: String) {
+        self.cuts.push(Cut { takes: takes.copy(), shown: shown.copy(), name: name.copy() })
+    }
+
+    /// A window opened, `cuts` if it is a stonecutter.
+    pub fn open(mut self, window: i32, cuts: bool) {
+        self.window = if cuts { window } else { -1 }
+        self.put(-1, -1)
+    }
+
+    pub fn put(mut self, item: i32, seen: i32) {
+        self.item = item
+        self.seen = seen
+    }
+
+    // The places in `cuts` of the server's rows for the item.
+    fn server(self) -> List<usize> {
+        var rows = List<usize>()
+        for (i, cut) in self.cuts.enumerate() {
+            if cut.takes.contains(self.item) { rows.push(i) }
+        }
+        return rows
+    }
+
+    // The same for the client's rows. All results are blocks, so their translation keys, which it
+    // compares, sort as the names do. Rows of the same name keep their order.
+    fn client(self) -> List<usize> {
+        var rows = List<(String, usize)>()
+        for (i, cut) in self.cuts.enumerate() {
+            if cut.shown.contains(self.seen) { rows.push((cut.name.copy(), i)) }
+        }
+        rows.sort()
+        return rows.map(|row| row.1)
+    }
+
+    /// The server's row for the client's, or none if the server can't cut its item into that: a
+    /// stand-in's own recipes are in the client's list too.
+    pub fn up(self, row: i32) -> i32? {
+        return carry(self.client(), self.server(), row)
+    }
+
+    /// The client's row for the server's.
+    pub fn down(self, row: i32) -> i32? {
+        return carry(self.server(), self.client(), row)
+    }
+}
+
+fn carry(from: List<usize>, to: List<usize>, row: i32) -> i32? {
+    if row < 0 or usize.wrap(row) >= from.len() { return none }
+    let cut = from[usize.wrap(row)]
+    let at = to.position(|other| other == cut) else return none
+    return some(i32.wrap(at))
+}
+
+@test
+fn rows_are_counted_over_in_both_directions() {
+    var cutter = Cutter.new()
+    // Stone (1) into stairs, bricks and a slab, granite (2) into its slab. The client lacks item 9
+    // and has stone for it, which the server cuts into a wall.
+    cutter.add([1], [1], String("stone_stairs"))
+    cutter.add([2], [2], String("granite_slab"))
+    cutter.add([1], [1], String("stone_bricks"))
+    cutter.add([9], [1], String("stone_brick_wall"))
+    cutter.add([1], [1], String("stone_slab"))
+    cutter.open(4, true)
+    assert(cutter.up(0) == none)
+    // The client sees stone_brick_wall, stone_bricks, stone_slab, stone_stairs.
+    cutter.put(1, 1)
+    assert([0, 1, 2, 3, 4].map(|row| cutter.up(row)) == [none, some(1), some(2), some(0), none])
+    assert([-1, 0, 1, 2, 3].map(|row| cutter.down(row)) == [none, some(3), some(1), some(2), none])
+    cutter.put(9, 1)
+    assert(cutter.up(0) == some(0) and cutter.up(1) == none and cutter.down(0) == some(0))
+    cutter.open(5, false)
+    assert(cutter.window == -1 and cutter.down(0) == none)
+}

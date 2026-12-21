@@ -20,8 +20,9 @@ export default {
     if (screen.props.get(0) !== 1) ctx.problem(`the window shows ${screen.props.get(0)} pyramid levels, not 1`)
     await act(ctx, 'pay with iron', screen, [], () => { client.clickAs(screen.at(36), 0, 0, screen); client.clickAs(0, 1, 0, screen); client.clickAs(screen.at(36), 0, 0, screen) }, { exact: false })
     const speed = protocol > 775 ? 0 : minecraftData(clientLibrary(protocol).version).effectsByName.Speed.id
+    // No second effect: 0 up to 1.16.1, -1 up to 1.18.2, then left out.
     if (protocol < 393) client.write('custom_payload', { channel: 'MC|Beacon', data: payload.ints(speed, 0) })
-    else if (protocol < 759) client.write('set_beacon_effect', { primary_effect: speed, secondary_effect: 0 })
+    else if (protocol < 759) client.write('set_beacon_effect', { primary_effect: speed, secondary_effect: protocol >= 751 ? -1 : 0 })
     else client.write('set_beacon_effect', { primary_effect: speed, secondary_effect: undefined })
     // The client closes the window itself after the button.
     client.closeWindow()
