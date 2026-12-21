@@ -1,0 +1,67 @@
+// Reads a client's log for trouble, and says which of it a run without Refract does not have.
+
+const HEAD = /^(?:\[stderr\] )?\[[^\]]*\d{1,2}:\d\d:\d\d[^\]]*\] \[([^\]]*)\/(TRACE|DEBUG|INFO|WARN|ERROR|FATAL)\](?: \[[^\]]*\])?: ?(.*)$/
+
+/** Whether a line belongs to the one before it: the frames and causes of a stack trace. */
+const more = (line) => /^(?:\[stderr\] )?(\s+at |\s*Caused by: |\s*\.\.\. \d+ more|\s+Suppressed: )/.test(line)
+
+/** What stays the same from run to run in a line: no numbers, hashes, addresses or folders. */
+export function shape (text) {
+  return text
+    .replace(/[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}/gi, '<uuid>')
+    .replace(/\/[^\s:'"]*\/([^\s/:'"]+)/g, '<dir>/$1')
+    .replace(/@[0-9a-f]{4,}/gi, '@<id>')
+    .replace(/-?\d+(?:[.,]\d+)*/g, '#')
+    .trim()
+}
+
+/**
+ * The warnings, errors and exceptions in a client's log, in order: `{ level, text, trace, count }`,
+ * one for each distinct shape. A line that is not in the log's own form, such as an exception
+ * printed straight to the terminal, counts when it names an exception or error.
+ */
+export function troubles (lines) {
+  const found = new Map()
+  let current = null
+  const add = (level, text) => {
+    const key = `${level} ${shape(text)}`
+    current = found.get(key)
+    if (current) { current.count++; current = { trace: [] }; return }
+    current = { level, text, shape: shape(text), trace: [], count: 1 }
+    found.set(key, current)
+  }
+  for (const line of lines) {
+    const head = HEAD.exec(line)
+    if (head) {
+      current = null
+      const [, , level, text] = head
+      if (level === 'WARN' || level === 'ERROR' || level === 'FATAL') add(level, text)
+      continue
+    }
+    if (more(line)) { if (current && current.trace.length < 40) current.trace.push(line.trim()); continue }
+    const bare = line.replace(/^\[stderr\] /, '')
+    // The line after a logged error is often the exception itself.
+    if (/^[\w.$]+(?:Exception|Error)\b/.test(bare)) {
+      if (current && !current.trace.length) current.trace.push(bare)
+      else add('EXCEPTION', bare)
+    } else if (/^\[stderr\] /.test(line) && bare.trim()) add('STDERR', bare)
+  }
+  return [...found.values()]
+}
+
+/** The troubles of `lines` whose shape `baseline`, a list of shapes, does not have. */
+export function newTroubles (lines, baseline) {
+  const known = new Set(baseline)
+  return troubles(lines).filter(t => !known.has(t.shape))
+}
+
+/** Keys the client had no text for and showed raw, in chat lines: `death.attack.x`, `block.minecraft.y`. */
+export function rawKeys (lines) {
+  const keys = new Set()
+  for (const line of lines) {
+    const chat = /\[CHAT\] (.*)$/.exec(line)?.[1]
+    if (!chat) continue
+    for (const m of chat.matchAll(/(?<![\w./:-])[a-z][a-zA-Z_]*(?:\.[a-zA-Z0-9_]+){1,}(?![\w/:])/g)) keys.add(m[0])
+  }
+  return [...keys]
+}

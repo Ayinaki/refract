@@ -1,0 +1,119 @@
+# Real clients in CI
+
+The `real-client` workflow starts Mojang's own client on a hidden display, joins a disposable
+Calcite server with Refract and plays a scenario or a scene. You get its log and screenshots back.
+Use it to see what a player sees, which no bot can tell you.
+
+It is not part of `ci`. Nothing waits for it, and a red run does not block a merge.
+
+## Ask for a run
+
+From any machine with `gh`, on a branch or on `main`:
+
+```sh
+gh workflow run real-client.yml -f versions=1.8.9,1.16.5                      # join, then the survival actions
+gh workflow run real-client.yml -f versions=1.8.9 -f ref=steps/my-branch      # with the plugin built from that branch
+gh workflow run real-client.yml -f versions=1.8.9 -f control=false -f scene='{"blocks":["leaf_litter","dead_bush"]}'
+gh run list -w real-client -L 3
+gh run download <run id> -D out        # one folder per version
+```
+
+| Input | What it is |
+|---|---|
+| `versions` | Game versions, separated by commas, or `all` for the newest of each protocol. One job each, twelve at a time. |
+| `ref` | The branch, tag or commit to build Refract from. Empty means the branch the workflow runs on. |
+| `scenario` | `join`, `survival` or both, or the path of a scene file on the workflow's branch, such as `tests/harness/scenes/leaves.json`. |
+| `scene` | A scene as JSON, played instead of the scenario. |
+| `settings` | Refract's `config.toml`, with `\n` between lines. Empty means debug mode with the packet trace. |
+| `latency` | How many milliseconds late each way is. Real players are not on the server's own machine, and some faults only show then. |
+| `control` | Also run the client on Mojang's own server of its version. Turn it off to save two minutes when you only want pictures. |
+
+## Scenes
+
+A scene is a JSON object. Every part is optional, and they are played in this order:
+
+| Key | What it does |
+|---|---|
+| `commands` | Server commands, in 26.4.1's syntax and without the slash. `{player}` is the player's name. |
+| `blocks` | Block names, with states if you like (`oak_log[axis=x]`). Seven a picture, in a row on `on` (default `grass_block`). |
+| `items` | Items, with components if you like. Put in a chest that the player opens, 27 a picture. With `"names": true` there is also a picture of each item's tooltip. |
+| `steps` | Actions, below. |
+| `shots` | `{ "name", "from", "look" }`: stand at `from`, look at the point `look`, take a picture. |
+
+Positions in `steps` and `shots` are relative to the middle of the scene: x is east, z is south,
+y 0 is the height of the player's feet on the grass. Commands take the server's coordinates,
+where that is `0 -60 0`. The world is flat, and the player is in survival mode.
+
+| Step | Does |
+|---|---|
+| `{"command": "summon cow 3 -60 3"}` | Types a server command. |
+| `{"stand": [0.5, 0, 0.5], "look": [2.5, 0.5, 0.5]}` | Puts the player there, looking at that point. |
+| `{"left": 3000}`, `{"right": 80}` | Holds a mouse button for so many milliseconds. |
+| `{"key": "e"}`, `{"hold": "w", "ms": 800}` | Presses or holds a key, by its X name (`Escape`, `F5`, `space`). |
+| `{"click": "chest", "slot": {"chest": 0}}` | Clicks a slot of the open window: `chest` or `inventory`, and `chest`, `main` or `hotbar` with a number from 0. |
+| `{"say": "hello"}` | Says it in chat. |
+| `{"wait": 1000}`, `{"shot": "name"}` | Waits; takes a picture. |
+| `{"expect": "block 2 -60 0 minecraft:air"}` | Asks the server `execute if ...` and fails if it says no. |
+
+## What comes back
+
+The run's page ends with a table, one line a version: joined and stayed, refused, dropped, crashed, or not run
+when the harness itself failed. The same table is the artifact `table`.
+
+Each version's folder has `summary.md`, which is also on the run's page, and one folder per session:
+`refract`, and `control` for Mojang's own server.
+
+| File | What is in it |
+|---|---|
+| `shots/` | Screenshots, numbered in order |
+| `client.log` | Everything the client printed |
+| `server.log` | The server's log, with Refract's [debug summary and trace](DEBUG.md) |
+| `report.json` | Checks, times, warnings, crash reports and translation faults |
+| `windows.txt` | Only after a failure: the windows on the display |
+
+The control joins, chats, walks and stays for 15 seconds on a server of the client's own version. If the
+control did not get in either, the run says nothing about Refract. Warnings
+in the Refract session that the control did not have are listed by themselves. Numbers and
+addresses are ignored in that comparison. A warning can still be the client's own, because the
+control does less, so read it before you call it a fault.
+
+## What a run covers
+
+`join` stands in the world, opens the debug screen, chats, walks a few blocks and stays for a minute. `survival` digs six
+kinds of block by hand, picks up, drops, places, moves items in and out of a chest, puts out a fire
+and opens the inventory. The server's console confirms each result, and after a pickup, a drop and
+the chest, the slots that look full on the screen are compared with the server's.
+
+A pass means those things worked in a flat world, for one player with no latency, with the picture
+drawn by the processor. It does not mean the version works. Nobody has looked at the screenshots unless
+somebody says so: look at them.
+
+Known limits:
+
+- There is no sound to hear. Sound is played to a device that throws it away, so missing sounds show
+  only as warnings in the log.
+- The player is made up and the server is in offline mode. Online login is not tested here.
+- The screen is 1280x720 at interface scale 2, with a view of 4 chunks.
+
+## How it works
+
+`tests/harness/bin/real-client.js` runs one version, and only on Linux. The parts are in
+`tests/harness/lib/real-client/`.
+
+1. The `build` job builds Calcite at the commit `plugin/get-sdk.sh` pins and Refract from `ref`.
+   Calcite's nightlies cannot be used until one is newer than that commit.
+2. Each client job reads Mojang's version manifest and downloads the client, its libraries, natives, assets
+   and Java from Mojang's servers, as the launcher does. Every file is checked against its SHA-1.
+3. Xvfb gives a display, Mesa draws on the processor and `xdotool` moves the mouse and presses keys.
+4. The client joins by its own start arguments: `--server` and `--port`, or quick play from 1.20. It
+   connects through a small gate that passes the bytes on. Clients from 1.14 to 1.19.4 connect while they
+   still load their textures, and on a slow machine that crashes them on Mojang's server too, so the gate
+   opens when they are done. The gate also adds the latency you ask for.
+   1.17 crashes on any server when it is started that way, so it joins through Multiplayer, Direct Connection.
+
+**Mojang's files stay on the runner.** They go in a folder outside the repository and outside what is
+uploaded. Do not add a cache for them, and do not widen the upload patterns: the uploads take only
+text files and our own screenshots. The harness refuses a download folder inside the output folder.
+
+Calcite goes to the client jobs through the build cache and is not uploaded either: a build of it may only be
+passed on with its licence and notices.

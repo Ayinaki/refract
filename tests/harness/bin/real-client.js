@@ -1,0 +1,203 @@
+#!/usr/bin/env node
+// Mojang's own client, on a hidden display, against a disposable server. Runs in CI only:
+// .github/workflows/real-client.yml, and docs/dev/REAL_CLIENTS.md on how to ask for a run.
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { cli, need, run } from '../lib/cli.js'
+import { translationFaults, leftCleanly } from '../lib/e2e.js'
+import { portsFor } from '../lib/ports.js'
+import { toProtocol } from '../lib/versions.js'
+import { LOADED, REFUSED, sleep, startClient } from '../lib/real-client/client.js'
+import { startDisplay } from '../lib/real-client/display.js'
+import { startGate } from '../lib/real-client/gate.js'
+import { newTroubles, rawKeys, troubles } from '../lib/real-client/logs.js'
+import { install } from '../lib/real-client/mojang.js'
+import { makePlayer } from '../lib/real-client/player.js'
+import { SCENARIOS, sceneFrom } from '../lib/real-client/scenarios.js'
+import { calciteServer, vanillaServer } from '../lib/real-client/server.js'
+
+const USAGE = `usage: node bin/real-client.js --version <game version> --out <dir> [options]
+
+Starts Mojang's client for one version on a display of its own, joins a server and plays the
+scenarios. Linux only. Writes logs, screenshots, report.json and summary.md to --out.
+
+  --scenario <a,b,...>  join, survival, or the path of a scene file (default join)
+  --no-control          skip the first run, on Mojang's own server of that version without
+                        Refract, whose log says which warnings are the client's own
+  --plugin <path>       default build/plugin/refract.calcite
+  --calcite <exe>       default $REF/calcite-server/calcite/calcite
+  --settings <file>     a config.toml for Refract (default: debug mode with the packet trace)
+  --stay <ms>           how long the join scenario stays, default 60000
+  --size <w>x<h>        the screen, default 1280x720
+  --downloads <dir>     where Mojang's files go; never upload or cache it (default: a temporary folder)
+  --latency <ms>        how late each way is, default 0
+  --slot <n>            picks the ports, default 100`
+
+const NAME = 'RefractReal'
+
+const minorOf = (version) => {
+  const [major, minor] = version.split('.').map(Number)
+  return major === 1 ? minor : major
+}
+
+/** One client on one server. Everything it finds goes in the report it returns. */
+async function session ({ installed, version, kind, scenarios, out, work, port, size, latencyMs, startServer, baseline, log }) {
+  const report = { version, server: kind, java: installed.java.name, ok: false, error: null, joinedMs: null, checks: [], shots: [], troubles: [], rawKeys: [], faults: [], crashes: [], cleanLeave: null }
+  fs.mkdirSync(out, { recursive: true })
+  const clientLog = path.join(out, 'client.log')
+  const serverLog = path.join(out, 'server.log')
+  let display, server, client, gate
+  try {
+    server = await startServer({ port, dir: path.join(work, `server-${kind}`), logFile: serverLog })
+    for (const line of ['time set 6000', 'weather clear']) server.command(line)
+    display = await startDisplay({ ...size, dir: path.join(work, 'display') })
+    const began = Date.now()
+    log(`starting the client on ${installed.java.name}`)
+    // The client gives up on a silent server after 30 seconds, so the gate opens before that.
+    const open = async () => { await client.waitFor(LOADED, 25000).catch(() => {}); await sleep(1000) }
+    gate = await startGate({ port: port + 1, to: port, latencyMs, open })
+    client = startClient(installed, { display, dir: path.join(work, `client-${kind}`), logFile: clientLog, name: NAME, server: { host: '127.0.0.1', port: gate.port } })
+    await client.joinByMenu()
+    // Some versions show why they left and log nothing, so the server's word counts too. The
+    // reason is then in the picture.
+    const left = new RegExp(`${NAME}.* lost connection: `)
+    const gaveUp = () => client.lines.find(l => REFUSED.test(l)) ?? server.lines.find(l => left.test(l))
+    const joined = new RegExp(`${NAME}.* joined the game`)
+    while (!server.lines.some(l => joined.test(l))) {
+      if (!client.alive()) throw new Error('the client ended before it joined')
+      if (gaveUp()) throw new Error(`the client did not get in: ${gaveUp().slice(0, 400)}`)
+      if (Date.now() - began > 300000) throw new Error('the client did not join within 5 minutes')
+      await sleep(200)
+    }
+    // A word from the server that comes out in the client's own log: the client is in the game,
+    // reads what it is sent and shows it.
+    let heard = false
+    for (let i = 0; i < 30 && !heard; i++) {
+      server.command(`say ready ${i}`)
+      heard = await client.waitFor(/\[CHAT\].*ready \d/, 2000).then(() => true, () => false)
+      if (!client.alive()) throw new Error('the client ended as it joined')
+      if (gaveUp()) throw new Error(`the client left again: ${gaveUp().slice(0, 400)}`)
+    }
+    report.joinedMs = Date.now() - began
+    if (!heard) throw new Error('the client joined, but never showed what the server said')
+    client.focus()
+    await sleep(1500)
+    log(`in the game after ${Math.round(report.joinedMs / 1000)} s`)
+    const player = makePlayer({ client, server, display, shotsDir: path.join(out, 'shots'), report, log })
+    for (const scenario of scenarios) await scenario(player)
+  } catch (e) {
+    report.error = e.message
+    log(`FAIL: ${e.message}`)
+    try { display?.shot(path.join(out, 'shots', '99-at-the-failure.png')); report.shots.push('99-at-the-failure.png') } catch {}
+    if (display) fs.writeFileSync(path.join(out, 'windows.txt'), display.tree())
+  } finally {
+    if (client) {
+      for (const file of client.crashes()) {
+        report.crashes.push(path.basename(file))
+        fs.copyFileSync(file, path.join(out, `${path.basename(file).replace(/\.\w+$/, '')}.txt`))
+      }
+      await client.stop()
+      await sleep(1000)
+    }
+    await gate?.stop()
+    await server?.stop()
+    await display?.stop()
+  }
+  report.troubles = baseline ? newTroubles(client?.lines ?? [], baseline) : troubles(client?.lines ?? [])
+  report.rawKeys = rawKeys(client?.lines ?? [])
+  const serverText = fs.existsSync(serverLog) ? fs.readFileSync(serverLog, 'utf8') : ''
+  report.faults = translationFaults(serverText)
+  report.cleanLeave = leftCleanly(serverText, NAME)
+  report.gaveUp = client?.lines.find(l => REFUSED.test(l)) ?? (/did not get in|left again/.test(report.error ?? '') ? report.error : null)
+  report.ok = !report.error && !report.crashes.length && !report.faults.length && report.checks.every(c => c.ok) && (kind === 'vanilla' || report.cleanLeave)
+  fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 2) + '\n')
+  return report
+}
+
+function summary (version, reports) {
+  const out = [`## ${version}`, '']
+  for (const r of reports) {
+    out.push(`### ${r.server === 'calcite' ? 'Calcite with Refract' : 'Control: Mojang\'s server, no Refract'}: ${r.ok ? 'every check passed' : 'something failed'}`, '')
+    out.push(`Java ${r.java}. ${r.joinedMs === null ? 'Did not join.' : `In the game after ${Math.round(r.joinedMs / 1000)} s.`} ${r.error ?? ''}`, '')
+    if (r.checks.length) {
+      out.push('| Check | Result | Notes |', '|---|---|---|')
+      for (const c of r.checks) out.push(`| ${c.name.replaceAll('|', '\\|')} | ${c.ok ? 'pass' : `**${c.error.replaceAll('|', '\\|')}**`} | ${Object.entries(c.notes).map(([k, v]) => `${k} ${v}`).join(', ')} |`)
+      out.push('')
+    }
+    if (r.joinedMs !== null && r.server === 'calcite') out.push(r.cleanLeave ? 'Left cleanly.' : '**Did not leave cleanly.**', '')
+    if (r.crashes.length) out.push(`Crash reports: ${r.crashes.join(', ')}`, '')
+    if (r.faults.length) out.push('Translation faults:', '', '```', ...r.faults.slice(0, 20), '```', '')
+    if (r.rawKeys.length) out.push(`Possible raw keys in chat: ${r.rawKeys.map(k => `\`${k}\``).join(', ')}`, '')
+    out.push(`${r.server === 'calcite' && reports.length > 1 ? 'In the client\'s log and not in the control\'s' : 'Trouble in the client\'s log'}: ${r.troubles.length}`, '')
+    if (r.troubles.length) out.push('```', ...r.troubles.slice(0, 40).flatMap(t => [`${t.count}x ${t.level} ${t.text}`.slice(0, 300), ...t.trace.slice(0, 3).map(l => `    ${l}`.slice(0, 300))]), '```', '')
+  }
+  return out.join('\n') + '\n'
+}
+
+run(async () => {
+  const { values } = cli(USAGE, {
+    version: { type: 'string' },
+    out: { type: 'string' },
+    scenario: { type: 'string', default: 'join' },
+    'no-control': { type: 'boolean' },
+    plugin: { type: 'string', default: 'build/plugin/refract.calcite' },
+    calcite: { type: 'string' },
+    settings: { type: 'string' },
+    stay: { type: 'string', default: '60000' },
+    size: { type: 'string', default: '1280x720' },
+    downloads: { type: 'string' },
+    latency: { type: 'string', default: '0' },
+    // Low, so its ports lie below the ones Linux hands out to outgoing connections.
+    slot: { type: 'string', default: '100' }
+  })
+  need(values, ['version', 'out'], USAGE)
+  const { version } = values
+  toProtocol(version)
+  const out = path.resolve(values.out)
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'refract-real-client-'))
+  const downloads = values.downloads ? path.resolve(values.downloads) : path.join(work, 'mojang')
+  if (!path.relative(out, downloads).startsWith('..')) throw new Error('--downloads must be outside --out: what is in --out gets uploaded')
+  const log = (m) => process.stderr.write(`[real-client ${version}] ${m}\n`)
+  const [width, height] = values.size.split('x').map(Number)
+  const port = portsFor(values.slot).backend
+  const control = !values['no-control']
+  const scenarios = values.scenario.split(',').map(s => s.trim()).filter(Boolean).map(s => {
+    if (s === 'join') return (t) => SCENARIOS.join(t, { stayMs: Number(values.stay) })
+    if (Object.hasOwn(SCENARIOS, s)) return SCENARIOS[s]
+    return sceneFrom(JSON.parse(fs.readFileSync(s, 'utf8')))
+  })
+  const settings = values.settings ? fs.readFileSync(values.settings, 'utf8') : 'debug = true\ntrace = true\n'
+
+  const began = Date.now()
+  const installed = await install(version, downloads, { server: control, log })
+  log(`downloaded and checked in ${Math.round((Date.now() - began) / 1000)} s`)
+  const common = { installed, version, work, port, size: { width, height }, latencyMs: Number(values.latency), log }
+  const reports = []
+  let baseline = null
+  if (control) {
+    const r = await session({
+      ...common,
+      kind: 'vanilla',
+      out: path.join(out, 'control'),
+      scenarios: [(t) => SCENARIOS.join(t, { stayMs: 15000 })],
+      startServer: (o) => vanillaServer({ ...o, installed, minor: minorOf(version) })
+    })
+    reports.push(r)
+    baseline = r.troubles.map(t => t.shape)
+  }
+  const main = await session({
+    ...common,
+    kind: 'calcite',
+    out: path.join(out, 'refract'),
+    scenarios,
+    baseline,
+    startServer: (o) => calciteServer({ ...o, calcite: values.calcite, plugin: path.resolve(values.plugin), settings })
+  })
+  reports.push(main)
+  const text = summary(version, reports)
+  fs.writeFileSync(path.join(out, 'summary.md'), text)
+  process.stdout.write(text)
+  if (!values.downloads) fs.rmSync(work, { recursive: true, force: true })
+  return main.ok ? 0 : 1
+})

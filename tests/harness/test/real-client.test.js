@@ -1,0 +1,109 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import net from 'node:net'
+import { allowed, fill, librariesOf, offlineUuid, startLine } from '../lib/real-client/mojang.js'
+import { startGate } from '../lib/real-client/gate.js'
+import { newTroubles, rawKeys, shape, troubles } from '../lib/real-client/logs.js'
+import { aim, slotPoint } from '../lib/real-client/player.js'
+
+test('library rules are read as the launcher reads them', () => {
+  assert.equal(allowed(undefined), true)
+  assert.equal(allowed([{ action: 'allow' }, { action: 'disallow', os: { name: 'osx' } }]), true)
+  assert.equal(allowed([{ action: 'allow', os: { name: 'osx' } }]), false)
+  assert.equal(allowed([{ action: 'allow' }, { action: 'disallow', os: { name: 'linux' } }]), false)
+  assert.equal(allowed([{ action: 'allow', features: { is_demo_user: true } }]), false)
+  assert.equal(allowed([{ action: 'allow', features: { is_demo_user: true } }], { features: { is_demo_user: true } }), true)
+})
+
+test('natives of older versions are unpacked and the rest goes on the classpath', () => {
+  const found = librariesOf({
+    libraries: [
+      { name: 'a', downloads: { artifact: { path: 'a.jar' } } },
+      { name: 'b', natives: { linux: 'natives-linux', windows: 'natives-windows-${arch}' }, downloads: { artifact: { path: 'b.jar' }, classifiers: { 'natives-linux': { path: 'b-linux.jar' }, 'natives-windows-64': { path: 'b-win.jar' } } } },
+      { name: 'c', rules: [{ action: 'allow', os: { name: 'windows' } }], downloads: { artifact: { path: 'c.jar' } } }
+    ]
+  })
+  assert.deepEqual(found.classpath.map(a => a.path), ['a.jar', 'b.jar'])
+  assert.deepEqual(found.natives.map(a => a.path), ['b-linux.jar'])
+})
+
+const values = { auth_player_name: 'Someone', natives_directory: '/n', classpath: '/a.jar' }
+const server = { host: '127.0.0.1', port: 30001 }
+
+test('an older version is told the server and port', () => {
+  const line = startLine({ mainClass: 'Main', minecraftArguments: '--username ${auth_player_name}' }, { values, jvm: ['-Xmx1G'], server, width: 1280, height: 720 })
+  assert.deepEqual(line, ['-Xmx1G', '-Djava.library.path=/n', '-cp', '/a.jar', 'Main', '--username', 'Someone', '--width', '1280', '--height', '720', '--server', '127.0.0.1', '--port', '30001'])
+})
+
+test('a newer version joins by quick play', () => {
+  const version = {
+    mainClass: 'Main',
+    arguments: {
+      jvm: ['-cp', '${classpath}', { rules: [{ action: 'allow', os: { name: 'osx' } }], value: '-XstartOnFirstThread' }],
+      game: ['--username', '${auth_player_name}',
+        { rules: [{ action: 'allow', features: { is_demo_user: true } }], value: '--demo' },
+        { rules: [{ action: 'allow', features: { is_quick_play_multiplayer: true } }], value: ['--quickPlayMultiplayer', '${quickPlayMultiplayer}'] }]
+    }
+  }
+  const line = startLine(version, { values, server, width: 1280, height: 720 })
+  assert.deepEqual(line, ['-cp', '/a.jar', 'Main', '--username', 'Someone', '--quickPlayMultiplayer', '127.0.0.1:30001'])
+})
+
+test('an argument without a value is an error', () => {
+  assert.throws(() => fill('${nothing}', {}), /has no value/)
+})
+
+test('an offline name has the UUID a server gives it', () => {
+  assert.equal(offlineUuid('Notch'), 'b50ad385-829d-3141-a216-7e7d7539ba7f')
+})
+
+const LOG = [
+  '[12:00:00] [Client thread/INFO]: Setting user: Someone',
+  '[12:00:01] [Client thread/WARN]: Skipping entity with id 42',
+  '[12:00:02] [Client thread/WARN]: Skipping entity with id 43',
+  '[12:00:03] [Render thread/ERROR]: Could not read packet',
+  'java.lang.IndexOutOfBoundsException: Index 5',
+  '\tat a.b(SourceFile:12)',
+  '[12:00:04] [Client thread/INFO]: [CHAT] death.attack.fall and minecraft:stone at 1.5'
+]
+
+test('warnings and exceptions are found once each, with their trace', () => {
+  const found = troubles(LOG)
+  assert.deepEqual(found.map(t => [t.level, t.count, t.trace.length]), [['WARN', 2, 0], ['ERROR', 1, 2]])
+  assert.deepEqual(newTroubles(LOG, [shape('Skipping entity with id 7')]).map(t => t.level), ['ERROR'])
+})
+
+test('raw translation keys are found in chat', () => {
+  assert.deepEqual(rawKeys(LOG), ['death.attack.fall'])
+})
+
+test('the player looks where it should', () => {
+  assert.deepEqual(aim([0.5, 0, 0.5], [2.5, 1.62, 0.5]), [-90, 0])
+  assert.deepEqual(aim([0, 0, 0], [0, 1.62, 5]).map(Math.abs), [0, 0])
+  assert.equal(aim([0, 0, 0], [0, 0, 1.62])[1], 45)
+})
+
+test('slots are where the interface draws them', () => {
+  const display = { width: 1280, height: 720 }
+  assert.deepEqual(slotPoint(display, 'chest', { chest: 0 }), [(232 + 16) * 2, (96 + 26) * 2])
+  assert.deepEqual(slotPoint(display, 'chest', { hotbar: 0 }), [(232 + 16) * 2, (96 + 152) * 2])
+  assert.deepEqual(slotPoint(display, 'inventory', { hotbar: 8 }), [(232 + 160) * 2, (97 + 150) * 2])
+})
+
+test('the gate holds the client until it opens, then passes bytes both ways', async () => {
+  const echo = net.createServer(s => s.on('data', d => s.write(Buffer.concat([Buffer.from('>'), d]))))
+  await new Promise(resolve => echo.listen(0, '127.0.0.1', resolve))
+  let open
+  const gate = await startGate({ port: 0, to: echo.address().port, latencyMs: 20, open: () => new Promise(resolve => { open = resolve }) })
+  const client = net.connect({ port: gate.port, host: '127.0.0.1' })
+  let heard = ''
+  client.on('data', d => { heard += d })
+  client.write('knock')
+  await new Promise(resolve => setTimeout(resolve, 150))
+  assert.equal(heard, '')
+  open()
+  await new Promise(resolve => setTimeout(resolve, 300))
+  assert.equal(heard, '>knock')
+  await gate.stop()
+  echo.close()
+})

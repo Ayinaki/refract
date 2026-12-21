@@ -722,6 +722,9 @@ These tests do not compare pixels or collision boxes.
 
 ## Real-client checks
 
+[Real clients in CI](REAL_CLIENTS.md) runs Mojang's own client for any version, unattended, and gives
+you its log and screenshots. What follows is an older check by hand.
+
 On 2026-12-21 a signed-in Modrinth account reached multiplayer on Vanilla 26.3
 and Fabric 26.2, 1.21.10 and 1.21.1 against a local development Calcite 26.4.1
 server using the earlier `plugins/+raw_packets/` layout. Online mode and secure profiles
