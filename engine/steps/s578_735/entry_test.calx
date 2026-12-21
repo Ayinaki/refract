@@ -463,6 +463,48 @@ fn attributes_get_their_old_names() {
     assert(down(mut t, "entity_update_attributes", w) == [cb("entity_update_attributes", e)])
 }
 
+// The player of `login_735`.
+const PLAYER: i32 = 7
+
+// One attribute of `entity` without modifiers.
+fn one_attribute(entity: i32, name: str, value: f64) -> Writer {
+    var w = Writer.new()
+    w.varint(entity)
+    w.i32(1)
+    w.string(s(name), MAX_STRING)
+    w.f64(value)
+    w.varint(0)
+    return w
+}
+
+@test
+fn a_player_keeps_their_attributes_in_another_dimension() {
+    var t = translator()
+    _ = down(mut t, "login", login_735("minecraft:overworld", "minecraft:overworld", false))
+    _ = down(mut t, "entity_update_attributes", one_attribute(PLAYER, "minecraft:generic.max_health", 40.0))
+    _ = down(mut t, "entity_update_attributes", one_attribute(PLAYER, "minecraft:generic.movement_speed", 0.1))
+    // The last value counts, and another entity's don't.
+    _ = down(mut t, "entity_update_attributes", one_attribute(PLAYER, "minecraft:generic.max_health", 30.0))
+    _ = down(mut t, "entity_update_attributes", one_attribute(PLAYER + 1, "minecraft:generic.armor", 5.0))
+    var kept = Writer.new()
+    kept.varint(PLAYER)
+    kept.i32(2)
+    kept.string(s("generic.maxHealth"), MAX_STRING)
+    kept.f64(30.0)
+    kept.varint(0)
+    kept.string(s("generic.movementSpeed"), MAX_STRING)
+    kept.f64(0.1)
+    kept.varint(0)
+    assert(down(mut t, "respawn", respawn_735("minecraft:the_nether", "minecraft:the_nether")) == [cb("respawn", respawn_578(-1)), cb("entity_update_attributes", kept)])
+    // After a death the player starts over: the server tells what the new one has.
+    var died = respawn_735("minecraft:the_nether", "minecraft:the_nether").into_bytes()
+    died[died.len() - 1usize] = 0
+    var w = Writer.new()
+    w.raw(died)
+    assert(down(mut t, "respawn", w) == [cb("respawn", respawn_578(-1))])
+    assert(down(mut t, "respawn", respawn_735("minecraft:overworld", "minecraft:overworld")) == [cb("respawn", respawn_578(0))])
+}
+
 @test
 fn the_uuid_parser_becomes_a_word() {
     var t = translator()

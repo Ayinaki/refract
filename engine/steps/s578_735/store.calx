@@ -148,6 +148,10 @@ pub struct Store {
     /// puts a fire out (`serverbound.Dig`).
     pub fires: Fires
     pub mode: i32
+    /// The player, and the attributes the server told of them, as 1.15.2 names them: for a respawn
+    /// that keeps them (`codec.Respawn`).
+    pub player: i32
+    pub attributes: LinkedMap<String, List<u8>>
 }
 
 impl Store {
@@ -166,7 +170,7 @@ impl Store {
 }
 
 pub fn new_store() -> Store {
-    return Store { down: Ids.between(735, 578)!, up: Ids.between(578, 735)!, dimension: 0, world: String(""), types: Map<String, i32>(), kinds: Map<i32, Kind>(), enchanting: [], sneaking: false, fires: Fires.new(), mode: 0 }
+    return Store { down: Ids.between(735, 578)!, up: Ids.between(578, 735)!, dimension: 0, world: String(""), types: Map<String, i32>(), kinds: Map<i32, Kind>(), enchanting: [], sneaking: false, fires: Fires.new(), mode: 0, player: 0, attributes: LinkedMap<String, List<u8>>() }
 }
 
 @test

@@ -16,6 +16,11 @@
 /// respawn into another world that is shown as the same dimension would leave the client in the
 /// old world's chunks (the server unloads none of them), so the step first sends the client to
 /// another dimension, as the wiki's note on `Respawn` says a server must.
+///
+/// A respawn makes a new player on the client. 1.16 gives it the old one's attributes when the packet
+/// says so, as on the way to another dimension; 1.15.2 never does (`handleRespawn`, both jars), and
+/// the server doesn't tell of them again. The step does, or the player would lose the hearts, the
+/// speed and the armor points that came with them.
 module steps.s578_735.codec
 
 import nbt.tag.{Form, read}
@@ -93,7 +98,10 @@ pub struct Login {}
 
 impl Handler<Store> for Login {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.w.i32(try ctx.r.i32())
+        let player = try ctx.r.i32()
+        ctx.w.i32(player)
+        ctx.store.player = player
+        ctx.store.attributes.clear()
         let mode = try ctx.r.u8()
         ctx.w.u8(mode)
         // The bit above the mode says the world is hardcore.
@@ -139,7 +147,7 @@ impl Handler<Store> for Respawn {
         _ = try ctx.r.u8()
         let debug = try ctx.r.bool()
         let flat = try ctx.r.bool()
-        _ = try ctx.r.bool()
+        let keep = try ctx.r.bool()
         let dimension = shown(ctx.store, kind)
         if world != ctx.store.world and dimension == ctx.store.dimension {
             ctx.to_client("respawn", respawn(if dimension == OVERWORLD { NETHER } else { OVERWORLD }, seed, mode, debug, flat))
@@ -147,7 +155,24 @@ impl Handler<Store> for Respawn {
         ctx.store.dimension = dimension
         ctx.store.world = world
         ctx.to_client("respawn", respawn(dimension, seed, mode, debug, flat))
+        if not keep {
+            ctx.store.attributes.clear()
+        } else if ctx.store.attributes.len() > 0usize {
+            let w = attributes(ctx.store)
+            ctx.to_client("entity_update_attributes", w)
+        }
     }
+}
+
+fn attributes(store: Store) -> Writer {
+    var w = Writer.new()
+    w.varint(store.player)
+    w.i32(i32.wrap(store.attributes.len()))
+    for (name, value) in store.attributes {
+        w.string(name, MAX_STRING)
+        w.raw(value)
+    }
+    return w
 }
 
 fn respawn(dimension: i32, seed: i64, mode: u8, debug: bool, flat: bool) -> Writer {

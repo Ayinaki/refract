@@ -115,3 +115,89 @@ export function registry (client, name) {
   if (client.bot) return client.bot.registry[`${name}Array`]
   return JSON.parse(fs.readFileSync(path.join(client.version.dataDir, `${name}.json`), 'utf8'))
 }
+
+// Where a player's extra hearts are in the metadata, by the first protocol that has them there, for
+// versions whose data doesn't name the entries.
+const HEARTS = [[755, 15], [573, 14], [477, 13], [210, 11], [107, 10], [47, 17]]
+const WORLDS = { 0: 'minecraft:overworld', '-1': 'minecraft:the_nether', 1: 'minecraft:the_end' }
+const bare = name => name.replace(/^minecraft:/, '').replace(/^(?:generic|player|horse|zombie)\./, '').replace(/([A-Z])/g, '_$1').toLowerCase()
+
+/** What an attribute comes to: the base, then the sums, then the two kinds of factor. */
+export function total ({ value, modifiers = [] }) {
+  const op = m => ({ add_value: 0, add_multiplied_base: 1, add_multiplied_total: 2 })[m.operation] ?? m.operation
+  const sum = modifiers.filter(m => op(m) === 0).reduce((n, m) => n + m.amount, value)
+  const more = modifiers.filter(m => op(m) === 1).reduce((n, m) => n + sum * m.amount, sum)
+  return modifiers.filter(m => op(m) === 2).reduce((n, m) => n * (1 + m.amount), more)
+}
+
+/**
+ * What the client believes about its own player, from the packets it gets: health, food, experience,
+ * attributes, effects, metadata, dimension and inventory. A `respawn` makes a new player, and what the
+ * new one keeps is up to the version: read in the clients' `handleRespawn`.
+ */
+export class Mirror {
+  constructor (client) {
+    this.client = client
+    this.attributes = new Map()
+    this.effects = new Map()
+    this.data = new Map()
+    this.respawns = 0
+    this.stop = listen(client, (name, p) => this.read(name, p))
+  }
+
+  /** The totals of the attributes, by the names of today without a namespace. */
+  attribute (name) { return this.attributes.get(name) }
+  air () { return this.data.get(1) ?? 300 }
+
+  extraHearts () {
+    this.hearts ??= registry(this.client, 'entities').find(e => e.name === 'player')?.metadataKeys?.indexOf('player_absorption') ??
+      HEARTS.find(([from]) => this.client.protocol >= from)[1]
+    return this.data.get(this.hearts)
+  }
+
+  read (name, p) {
+    const { client } = this
+    switch (name) {
+      case 'update_health': Object.assign(this, { health: p.health, food: p.food, saturation: p.foodSaturation }); return
+      case 'experience': Object.assign(this, { bar: p.experienceBar, level: p.level, points: p.totalExperience }); return
+      case 'login': this.world = client.protocol >= 766 ? p.worldState.name : client.protocol >= 735 ? p.worldName : WORLDS[p.dimension]; return
+      case 'window_items': if (p.windowId === 0) this.hasItems = true; return
+      case 'abilities': this.abilities = { flags: p.flags & 15, fly: p.flyingSpeed, walk: p.walkingSpeed }; return
+      case 'game_state_change': if (p.reason === 'win_game' || p.reason === 4) this.won = true; return
+      case 'held_item_slot': this.slot = p.slot ?? p.slotId; return
+      case 'respawn': {
+        this.world = client.protocol >= 766 ? p.worldState.name : client.protocol >= 735 ? p.worldName : WORLDS[p.dimension]
+        this.respawns++
+        this.effects.clear()
+        // Up to 1.15.2 there is no word of what to keep, and the attributes always start over.
+        if (client.protocol <= 578 || !(p.copyMetadata === true || p.copyMetadata & 1)) this.attributes.clear()
+        Object.assign(this, { food: 20, saturation: 5, bar: 0, level: 0, points: 0, slot: 0, hasItems: false, abilities: null })
+        return
+      }
+    }
+    if (p?.entityId !== client.selfId()) return
+    // The name is `key` or `name`, by version.
+    if (name === 'entity_update_attributes' || name === 'update_attributes') for (const a of p.properties) this.attributes.set(bare(String(a.key ?? a.name)), total(a))
+    if (name === 'entity_effect') this.effects.set(p.effectId, p.amplifier)
+    if (name === 'remove_entity_effect') this.effects.delete(p.effectId)
+    if (name === 'entity_metadata') for (const m of p.metadata) this.data.set(m.key, m.value)
+  }
+}
+
+const alike = ([s, c]) => typeof s === 'number' && typeof c === 'number' ? Math.abs(s - c) < 0.011 : s === c
+
+/**
+ * Asks `values()` for pairs of what the server and the client have until all agree, and records those
+ * that never do. Returns the last pairs, readable.
+ */
+export async function agree (ctx, when, values, ms = 1500) {
+  let last
+  await ctx.until(async () => Object.values(last = await values()).every(alike), ms)
+  for (const [what, pair] of Object.entries(last)) if (!alike(pair)) ctx.problem(`${when}: ${what} is ${pair[0]} on the server and ${pair[1]} on the client`)
+  return { when, ...Object.fromEntries(Object.entries(last).map(([k, [s, c]]) => [k, `${s} / ${c}`])) }
+}
+
+/** The value of one of the player's attributes on the server. */
+export async function attribute (server, name) {
+  return Number(/is ([-\d.]+)/.exec((await server.ask(`attribute ${server.username} minecraft:${name} get`)).join(' '))?.[1])
+}

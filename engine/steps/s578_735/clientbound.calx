@@ -667,24 +667,33 @@ impl Handler<Store> for WindowProperty {
     }
 }
 
-/// `entity_update_attributes` (vanilla `update_attributes`): the keys as 1.15.2 names them.
+/// `entity_update_attributes` (vanilla `update_attributes`): the keys as 1.15.2 names them. The
+/// player's own are kept for a respawn (`codec.Respawn`).
 pub struct Attributes {}
 
 impl Handler<Store> for Attributes {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.w.varint(try ctx.r.varint())
+        let entity = try ctx.r.varint()
+        ctx.w.varint(entity)
         let n = try ctx.r.i32()
         if n < 0 {
             fail "{n} attributes"
         }
         ctx.w.i32(n)
         for _ in 0..n {
-            ctx.w.string(attribute(try ctx.r.string(MAX_STRING)), MAX_STRING)
-            try ctx.r.copy_to(mut ctx.w, 8usize)
+            let name = attribute(try ctx.r.string(MAX_STRING))
+            var one = Writer.new()
+            try ctx.r.copy_to(mut one, 8usize)
             let k = try ctx.r.count(MAX_LIST)
-            ctx.w.varint(i32.wrap(k))
+            one.varint(i32.wrap(k))
             // Each modifier: its UUID, amount and operation.
-            try ctx.r.copy_to(mut ctx.w, k * 25usize)
+            try ctx.r.copy_to(mut one, k * 25usize)
+            let told = one.into_bytes()
+            ctx.w.string(name, MAX_STRING)
+            ctx.w.raw(told)
+            if entity == ctx.store.player {
+                ctx.store.attributes.insert(name, told)
+            }
         }
     }
 }
