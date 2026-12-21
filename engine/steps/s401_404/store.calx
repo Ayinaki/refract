@@ -11,6 +11,36 @@ pub struct Store {
     pub up: Ids
     pub dimension: i32
     pub carts: Set<i32>
+    /// Whether the slot handlers record the client's hotbar. Only s393_401 needs it: its 1.13
+    /// client leaves a dropped item in its hotbar, where 1.13.1 removes it itself.
+    pub hotbar_tracked: bool = false
+    /// The client's hotbar as last sent to it, in the client's slot form; `[]` is unknown.
+    pub hotbar: List<List<u8>> = []
+    /// The hotbar slot the client holds, 0 to 8.
+    pub held: i32 = 0
+}
+
+/// Records what the client was told hotbar slot `index` (0 to 8) holds, in its own slot form.
+pub fn remember_hotbar(store: mut Store, index: i32, bytes: List<u8>) {
+    if not store.hotbar_tracked or index < 0 or index > 8 {
+        return
+    }
+    while store.hotbar.len() < 9usize {
+        store.hotbar.push([])
+    }
+    store.hotbar[usize.wrap(index)] = bytes.copy()
+}
+
+/// The hotbar index of slot `slot` of window `window`: window 0 counts the hotbar from 36, the
+/// inventory's own numbering (window -2) from 0. -1 for any other slot.
+pub fn hotbar_index(window: i32, slot: i32) -> i32 {
+    if window == 0 and slot >= 36 and slot <= 44 {
+        return slot - 36
+    }
+    if window == -2 and slot >= 0 and slot <= 8 {
+        return slot
+    }
+    return -1
 }
 
 /// 1.13.1 and 1.13.2 have identical registries in their server reports.

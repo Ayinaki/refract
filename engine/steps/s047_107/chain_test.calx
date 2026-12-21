@@ -190,3 +190,17 @@ fn signs_sounds_effects_and_unloads_reach_legacy_packet_ids() ! Error {
     _ = t.clientbound(0x21, from_hex("000007d10000000000000000000000c900"), mut out)
     client(out, 0x28, "000007d100000000000000000000007900")
 }
+
+/// What a modern server sends when it puts the cursor stack or the crafting grid
+/// back into the inventory. The 1.8.9 client ignores window -2.
+@test
+fn slots_of_the_stored_inventory_reach_window_zero() ! Error {
+    var t = try translator(107)
+    var out = Output.new()
+    _ = t.clientbound(0x16, from_hex("fe0002 001105000200"), mut out)
+    client(out, 0x2f, "000026 001105000200")
+    _ = t.clientbound(0x16, from_hex("fe0009 ffff"), mut out)
+    client(out, 0x2f, "000009 ffff")
+    _ = t.clientbound(0x16, from_hex("fe0027 012a01000000"), mut out)
+    client(out, 0x2f, "000005 012a01000000")
+}

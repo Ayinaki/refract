@@ -4,10 +4,11 @@ module steps.s393_401.entry
 import gen.packets.{packet_names}
 import state.{Bound, Dir, State}
 import step.{Ctx, Handler, Step, Table, expect_complete}
+import steps.s393_401.drops.{Dig, HeldByClient, HeldByServer, tracking}
 import steps.s393_401.world.{BlockAction, BlockChange, Chunk, Destroy, LevelEvent, Login, MultiBlockChange, Respawn, Spawn}
 import steps.s401_404.entry.{stacks}
 import steps.s401_404.items.{Cooldown}
-import steps.s401_404.store.{Store, remapping}
+import steps.s401_404.store.{Store}
 import types.v1161.{MAX_LIST}
 import wire.{MAX_STRING, Writer}
 
@@ -30,7 +31,10 @@ pub fn step() -> Step {
     t.rewrite<Cooldown>(down, play, cb, "set_cooldown")
     t.rewrite<Tags>(down, play, cb, "tags")
     t.rewrite<Statistics>(down, play, cb, "statistics")
-    return t.build(remapping)
+    t.custom<HeldByServer>(down, play, cb, "held_item_slot")
+    t.custom<HeldByClient>(down, play, Bound.Serverbound, "held_item_slot")
+    t.custom<Dig>(down, play, Bound.Serverbound, "block_dig")
+    return t.build(tracking)
 }
 
 // Do not apply a dead coral's tag or statistic to its live stand-in.

@@ -90,3 +90,73 @@ fn palettes_falling_blocks_and_tracked_minecarts() {
     let rest = zeros(4096usize)
     check(mut t, "map_chunk", "{pos}00018620040193438002{rest}00", "{pos}00018620040182438002{rest}00")
 }
+
+/// Sends one packet through `t` and returns everything the engine made of it.
+fn send(t: mut Translator, bound: Bound, name: str, hex: String) -> Output {
+    var out = Output.new()
+    let cb = bound == Bound.Clientbound
+    let src = id_of(if cb { 401 } else { 393 }, bound, name)
+    let bytes = from_hex(hex.copy())
+    _ = if cb { t.clientbound(src, bytes, mut out) } else { t.serverbound(src, bytes, mut out) }
+    for problem in out.problems { panic("{name}: {problem.message}") }
+    return out
+}
+
+/// The `set_slot` bodies a packet made toward the 1.13 client, in hex.
+fn slots_sent(out: Output) -> List<String> {
+    var found = List<String>()
+    let id = id_of(393, Bound.Clientbound, "set_slot")
+    for p in out.to_client {
+        if p.id == id { found.push(to_hex(out.body(p))) }
+    }
+    return found
+}
+
+/// A drop as a 1.13 client sends it: status, position 0, face down.
+fn dig(status: str) -> String {
+    return "{status}000000000000000000"
+}
+
+@test
+fn a_dropped_item_leaves_the_1_13_hotbar_as_1_13_1_predicts() {
+    var t = translator()
+    // Ten of item 481 (1.13.1), 476 to the 1.13 client, in the first hotbar slot.
+    assert(slots_sent(send(mut t, Bound.Clientbound, "set_slot", "00002401e10a00")) == [String("00002401dc0a00")])
+    let one = send(mut t, Bound.Serverbound, "block_dig", dig("04"))
+    assert(one.to_server.len() == 1usize and to_hex(one.body(one.to_server[0])) == dig("04"))
+    assert(slots_sent(one) == [String("00002401dc0900")])
+    let all = send(mut t, Bound.Serverbound, "block_dig", dig("03"))
+    assert(all.to_server.len() == 1usize)
+    assert(slots_sent(all) == [String("000024ffff")])
+    // Nothing is left to drop, so nothing is predicted.
+    assert(slots_sent(send(mut t, Bound.Serverbound, "block_dig", dig("04"))).is_empty())
+}
+
+@test
+fn the_drop_follows_the_held_slot_window_contents_and_inventory_numbering() {
+    var t = translator()
+    var items = String("00002e")
+    for i in 0..46 { items.push_str(if i == 38 { "01e10500" } else { "ffff" }) }
+    _ = send(mut t, Bound.Clientbound, "window_items", items)
+    _ = send(mut t, Bound.Clientbound, "held_item_slot", "02")
+    assert(slots_sent(send(mut t, Bound.Serverbound, "block_dig", dig("04"))) == [String("00002601dc0400")])
+    // Container -2 counts the hotbar from 0.
+    _ = send(mut t, Bound.Clientbound, "set_slot", "fe000301e10200")
+    _ = send(mut t, Bound.Serverbound, "held_item_slot", "0003")
+    assert(slots_sent(send(mut t, Bound.Serverbound, "block_dig", dig("03"))) == [String("000027ffff")])
+}
+
+@test
+fn a_creative_stack_can_be_dropped_and_digging_predicts_nothing() {
+    var t = translator()
+    _ = send(mut t, Bound.Serverbound, "set_creative_slot", "002801dc0100")
+    _ = send(mut t, Bound.Serverbound, "held_item_slot", "0004")
+    for status in ["00", "01", "02", "05", "06"] {
+        let out = send(mut t, Bound.Serverbound, "block_dig", dig(status))
+        assert(slots_sent(out).is_empty() and out.to_server.len() == 1usize, status)
+    }
+    assert(slots_sent(send(mut t, Bound.Serverbound, "block_dig", dig("04"))) == [String("000028ffff")])
+    // A slot never sent to the client is unknown: nothing is predicted for it.
+    _ = send(mut t, Bound.Serverbound, "held_item_slot", "0005")
+    assert(slots_sent(send(mut t, Bound.Serverbound, "block_dig", dig("04"))).is_empty())
+}

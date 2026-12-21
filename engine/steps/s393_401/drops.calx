@@ -1,0 +1,90 @@
+/// The drop key. A 1.13.1 client takes a dropped item out of its hotbar slot itself when it sends
+/// `block_dig` with status 3 (the whole stack) or 4 (one item): `LocalPlayer.drop` calls the
+/// inventory's `removeItem` after sending (1.13.1, 1.13.2, 1.14 and 1.14.4 client jars). A 1.13
+/// client only sends the packet (1.13 jar; also 1.8.9 to 1.12.2), and a 1.13 server answered
+/// with the slot. Servers from 1.17 rely on the client's removal and send nothing back
+/// (`ServerPlayer.drop` sets the menu's remote slot to what is left; Calcite's `drop_held`).
+/// So this step removes the item from the 1.13 client's slot in the server's place, with the
+/// `set_slot` a 1.13 server would have sent.
+module steps.s393_401.drops
+
+import step.{Ctx, Handler}
+import steps.s401_404.store.{Store, remapping}
+import wire.{Writer}
+
+/// `block_dig` statuses 3 and 4, the same in 1.13 and 1.13.1.
+const DROP_ALL: i32 = 3
+const DROP_ONE: i32 = 4
+
+/// What a stack in 1.13's slot form (short ID, byte count, NBT) becomes when one item of it, or
+/// `all` of it, is dropped. None for an empty or unknown stack, which has nothing to drop.
+pub fn remainder(stack: List<u8>, all: bool) -> List<u8>? {
+    if stack.len() < 4usize or (stack[0] == 0xFF and stack[1] == 0xFF) {
+        return none
+    }
+    let count = i32(i8.wrap(i32(stack[2])))
+    if all or count <= 1 {
+        return some([0xFF, 0xFF])
+    }
+    var left = stack.copy()
+    left[2] = u8.wrap(count - 1)
+    return some(left)
+}
+
+/// The store this step uses: the 1.13 registry maps, with the hotbar recorded.
+pub fn tracking() -> Store {
+    var s = remapping()
+    s.hotbar_tracked = true
+    return s
+}
+
+/// Clientbound `held_item_slot`: the server picks the held slot.
+pub struct HeldByServer {}
+
+impl Handler<Store> for HeldByServer {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let slot = i32(try ctx.r.i8())
+        if slot >= 0 and slot <= 8 {
+            ctx.store.held = slot
+        }
+        ctx.pass()
+    }
+}
+
+/// Serverbound `held_item_slot`: the client picks the held slot.
+pub struct HeldByClient {}
+
+impl Handler<Store> for HeldByClient {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let slot = i32(try ctx.r.i16())
+        if slot >= 0 and slot <= 8 {
+            ctx.store.held = slot
+        }
+        ctx.pass()
+    }
+}
+
+/// Serverbound `block_dig`: passed on, and for the two drop statuses the held slot is sent to
+/// the client as it is once the server has taken the item.
+pub struct Dig {}
+
+impl Handler<Store> for Dig {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let status = try ctx.r.varint()
+        ctx.pass()
+        if status != DROP_ALL and status != DROP_ONE {
+            return
+        }
+        let held = ctx.store.held
+        if usize.wrap(held) >= ctx.store.hotbar.len() {
+            return
+        }
+        let left = remainder(ctx.store.hotbar[usize.wrap(held)], status == DROP_ALL) else return
+        ctx.store.hotbar[usize.wrap(held)] = left.copy()
+        var slot = Writer.new()
+        slot.i8(0)
+        slot.i16(i16.wrap(36 + held))
+        slot.raw(left)
+        ctx.to_client("set_slot", slot)
+    }
+}

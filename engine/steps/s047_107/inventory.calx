@@ -109,6 +109,15 @@ impl Handler<Store> for Contents {
     }
 }
 
+/// Window -2 numbers the player's inventory as it is stored. The 1.8.9 client
+/// has no such window, so this gives the slot of window 0, or -1 for none.
+fn stored_slot(index: i32) -> i32 {
+    if index >= 0 and index < 9 { return 36 + index }
+    if index >= 9 and index < 36 { return index }
+    if index >= 36 and index < 40 { return 44 - index }
+    return -1
+}
+
 struct Slot {}
 
 impl Handler<Store> for Slot {
@@ -123,8 +132,15 @@ impl Handler<Store> for Slot {
             return
         }
         var body = Writer.new()
-        body.i8(window)
-        body.i16(if omit >= 0 and i32(index) > omit { index - 1 } else { index })
+        if window == -2 {
+            let slot = stored_slot(i32(index))
+            if slot < 0 { return }
+            body.i8(0)
+            body.i16(i16.wrap(slot))
+        } else {
+            body.i8(window)
+            body.i16(if omit >= 0 and i32(index) > omit { index - 1 } else { index })
+        }
         try down(mut ctx.store, mut ctx.r, mut body)
         ctx.forward("set_slot", body)
     }
@@ -281,4 +297,12 @@ fn brewing_fuel_is_omitted_but_inventory_follows_it() ! Error {
 @test
 fn editing_strips_json_but_keeps_extra_text() {
     assert(plain(#"{"text":"a","extra":[{"text":"b"},"c"]}"#) == "abc")
+}
+
+@test
+fn the_stored_inventory_maps_onto_the_slots_of_window_zero() {
+    assert(stored_slot(0) == 36 and stored_slot(8) == 44)
+    assert(stored_slot(9) == 9 and stored_slot(35) == 35)
+    assert(stored_slot(36) == 8 and stored_slot(39) == 5)
+    assert(stored_slot(40) == -1 and stored_slot(-1) == -1)
 }
