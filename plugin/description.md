@@ -12,7 +12,7 @@ The plugin requests `raw_packets` to translate traffic. Default Calcite settings
 
 ## Compatibility
 
-This first release targets 52 Java protocols from 1.8 to 26.4.1 on a 26.4.1 server. Older clients see substitutes for newer blocks, items and mobs. Clients through 1.16.5 see only the bottom 256 blocks of a dimension. Some interfaces, animations and interactions differ from a native client. Test your world's builds and gameplay before a production rollout.
+Refract supports 52 Java protocols from 1.8 to 26.4.1 on a 26.4.1 server. Older clients see substitutes for newer blocks, items and mobs. Clients through 1.16.5 see 256 blocks of the overworld's height, and a setting picks which. Some interfaces, animations and interactions differ from a native client. Test your world's builds and gameplay before a production rollout.
 
 [Compatibility matrix](https://github.com/TrygveDev/refract/blob/main/docs/COMPATIBILITY.md) · [Known limits](https://github.com/TrygveDev/refract/blob/main/docs/dev/CALCITE_LIMITS.md) · [Report a problem](https://github.com/TrygveDev/refract/issues)
 

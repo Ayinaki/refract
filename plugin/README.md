@@ -1,9 +1,9 @@
 # Refract for Calcite
 
-Refract 0.1.0 targets **Calcite 26.4.1, protocol 779**. The native SDK and test server
+Refract 0.1.1 targets **Calcite 26.4.1, protocol 779**. The native SDK and test server
 come from [Calcite main at 2d096022](https://github.com/ellipog/calcite/commit/2d096022f2814e5f1076a280b05485ad2e218412).
 Use a server with API 1.7, connection heaps, default packet grants and legacy login.
-The [release bundle](https://github.com/TrygveDev/refract/releases/download/v0.1.0/refract.calcite)
+The [release bundle](https://github.com/TrygveDev/refract/releases/download/v0.1.1/refract.calcite)
 contains Linux x64 and Windows x64 libraries. Calcite selects the matching library.
 
 ## Install the bundle for your OS and CPU

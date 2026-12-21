@@ -8,12 +8,12 @@ separate process, forwarding secret or extra port.
 
 ## Install
 
-[Download **refract.calcite** for Linux x64 and Windows x64](https://github.com/TrygveDev/refract/releases/download/v0.1.0/refract.calcite).
+[Download **refract.calcite** for Linux x64 and Windows x64](https://github.com/TrygveDev/refract/releases/download/v0.1.1/refract.calcite).
 Stop Calcite, put the file in `plugins/` and restart. Keep your server address and
 authentication settings. Players don't need a mod.
 
 Use **Calcite 26.4.1** with plugin API 1.7 and [legacy login](https://github.com/ellipog/calcite/pull/1350).
-The first release targets [Calcite main at 65934228](https://github.com/ellipog/calcite/commit/65934228c9394d88e962f681c6020c9caa084b75).
+The oldest build that fits is [Calcite main at 65934228](https://github.com/ellipog/calcite/commit/65934228c9394d88e962f681c6020c9caa084b75).
 See the [install guide](plugin/README.md) for strict mode and supported builds.
 
 ## How it works
@@ -35,13 +35,12 @@ reverse. A packet that needs no change goes through untouched.
 A check mark means every protocol in that version family passed the indicated test. A fraction
 counts the passing protocols. Online login uses a local session service.
 
-On Calcite 26.4.1, one representative client for each of the 52 Java protocols from
-1.8 through 26.4.1 has passed both the 18 offline gameplay stages and the local
-online login tests. The development server includes the full 1.8–26.3 exchange
-developed for [Calcite #1350](https://github.com/ellipog/calcite/pull/1350).
-A signed-in account also joined on Vanilla 26.3 and Fabric 26.2, 1.21.10 and 1.21.1.
-See [real-client checks](docs/dev/TESTING.md#real-client-checks) and the
-[translation audit](docs/dev/TESTING.md#translation-audit).
+These tests use bots, not Minecraft itself. A bot speaks one version's protocol and can
+miss what the game would draw wrong or refuse. On Calcite 26.4.1, a bot for each of the 52
+Java protocols from 1.8 through 26.4.1 has passed both the 18 offline gameplay stages and
+the local online login tests. Mojang's own client is run for selected versions, see
+[real clients](docs/dev/REAL_CLIENTS.md), [real-client checks](docs/dev/TESTING.md#real-client-checks)
+and the [translation audit](docs/dev/TESTING.md#translation-audit).
 
 The server must run the supported Calcite build. Old clients have limits on world
 height, blocks, entities and controls. See [known limits](docs/dev/CALCITE_LIMITS.md).

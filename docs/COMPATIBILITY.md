@@ -1,8 +1,8 @@
 # Client compatibility on Calcite 26.4.1
 
-Each row represents one Java protocol. Releases sharing a protocol are listed together. The tests use one representative client per protocol. Protocol 779 is native.
+Each row represents one Java protocol. Releases sharing a protocol are listed together. The tests use bots, one release per protocol, and not Minecraft itself. Protocol 779 is native.
 
-Join requires reaching the world and receiving chunks. Play requires all 18 stages and a clean disconnect. Both use offline mode. Online login uses a local test session service. See the separate [real-client checks](dev/TESTING.md#real-client-checks) for selected releases.
+Join requires reaching the world and receiving chunks. Play requires all 18 stages and a clean disconnect. Both use offline mode. Online login uses a local test session service. A bot can miss what the game itself would draw wrong or refuse. Mojang's own client is run for [selected releases](dev/REAL_CLIENTS.md).
 
 A dash means the route is unavailable. An open circle means the test is still pending. Development builds use [connection heaps](https://github.com/ellipog/calcite/pull/1329) and [legacy login](https://github.com/ellipog/calcite/pull/1350). Earlier runs used a dedicated plugin folder. The [current install](../plugin/README.md) uses `plugins/` directly. See [test coverage and known limits](dev/CALCITE_LIMITS.md).
 
