@@ -77,9 +77,14 @@ const CATEGORY_736: str = "ocean=0 plains=1 desert=2 extreme_hills=3 forest=4 ta
 /// Plains, for a biome with no category 1.16.1 knows (`none`, or none given).
 pub const PLAINS: i32 = 1
 
+// Dynamic registries can carry later vanilla names to this first fixed registry.
+// Match vegetation and climate before falling back to a generic category.
+const NEW_BIOMES: str = "dappled_forest=4 cherry_grove=132 pale_garden=29 ice_caves=12 lush_caves=21"
+
 /// The 1.16.1 ID of biome `name` (with or without the `minecraft` namespace), or none.
 pub fn biome_736(name: String) -> i32? {
-    return look_up(BIOMES_736, name)
+    if let id = look_up(BIOMES_736, name) { return some(id) }
+    return look_up(NEW_BIOMES, name)
 }
 
 /// The 1.16.1 biome that stands for one of category `category`.
@@ -173,5 +178,8 @@ fn sounds_go_around_the_brute() {
 fn biomes_by_name_and_by_category() {
     assert(biome_736(String("minecraft:basalt_deltas")) == some(173) and biome_736(String("plains")) == some(1))
     assert(biome_736(String("minecraft:made_up")) == none)
+    assert(biome_736(String("minecraft:cherry_grove")) == some(132))
+    assert(biome_736(String("ice_caves")) == some(12))
+    assert(biome_736(String("custom:ice_caves")) == none)
     assert(category_736(String("nether")) == 8 and category_736(String("none")) == PLAINS)
 }

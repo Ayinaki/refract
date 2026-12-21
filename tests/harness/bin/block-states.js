@@ -1,7 +1,6 @@
 // Replay each native block state as a single-block update through the actual plugin engine.
-import fs from 'node:fs'
-import path from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { blockIndex, properties, stateProblem } from '../lib/accuracy.js'
+import { translate } from '../lib/sweep.js'
 import { encodeVarInt, framePacket, readVarInt, splitFrames } from '../lib/framing.js'
 import { loadVersion, PROTOCOLS, toProtocol } from '../lib/versions.js'
 import { packetTable } from '../lib/protocol.js'
@@ -10,13 +9,13 @@ import { targetData } from '../lib/registry-audit.js'
 const [xlate, ...clients] = process.argv.slice(2)
 if (!xlate) throw new Error('usage: block-states.js path/to/xlate [clients ...]')
 const server = loadVersion(779)
-const registry = JSON.parse(fs.readFileSync(path.join(server.dataDir, 'blocks.json'), 'utf8'))
+const registry = targetData(server).blockRows
 const source = []
 const input = []
 const update = packetTable(server, 'play', 'toClient').byName.get('block_change')
 for (const block of registry) {
   for (let id = block.minStateId; id <= block.maxStateId; id++) {
-    source.push({ name: block.name, id })
+    source.push({ name: block.name, id, props: properties(block, id) })
     // Set X to the source ID. Its 26 high bits survive both position layouts,
     // so a missing, duplicate or reordered update cannot pass as another state.
     const position = Buffer.alloc(8)
@@ -29,16 +28,10 @@ const air = new Set(['air', 'void_air', 'cave_air'])
 const protocols = clients.length ? clients.map(toProtocol) : PROTOCOLS
 for (const protocol of protocols) {
   const version = loadVersion(protocol)
-  const { states, airStates } = targetData(version)
+  const { states, airStates, blockRows } = targetData(version)
+  const indexById = blockIndex(protocol, blockRows)
   const packet = packetTable(version, 'play', 'toClient').byName.get('block_change')
-  let output = stream
-  if (protocol !== 779) {
-    const args = ['--server', '779', '--client', String(protocol), '--state', 'play', '--bound', 'clientbound', '--strict']
-    const run = spawnSync(xlate, args, { input: stream, maxBuffer: 16 * 1024 * 1024 })
-    if (run.error) throw run.error
-    if (run.status !== 0) throw new Error(protocol + ': ' + run.stderr.toString().slice(0, 300))
-    output = run.stdout
-  }
+  const output = translate(xlate, protocol, stream)
   // Numeric clients get extra tile updates for flower pots, banners and skulls.
   const tile = packetTable(version, 'play', 'toClient').byName.get('tile_entity_data')
   const frames = splitFrames(output).filter(p => p.id !== tile)
@@ -51,8 +44,10 @@ for (const protocol of protocols) {
     const { name, id } = source[index]
     const x = Number(p.payload.readBigUInt64BE(p.idSize) >> 38n)
     if (x !== id) throw new Error(`Protocol ${protocol} sent X=${x} for state ${id}`)
-    if (!states.has(state.value) || airStates.has(state.value) !== air.has(name)) {
-      errors.push({ protocol, name, id, target: state.value })
+    const target = indexById.states.get(state.value)
+    const problem = stateProblem(protocol, source[index], target, indexById.names)
+    if (problem || !states.has(state.value) || airStates.has(state.value) !== air.has(name)) {
+      errors.push({ protocol, name, id, target: state.value, actual: target?.name, problem: problem || 'air mismatch' })
     }
   }
   if (errors.length) {

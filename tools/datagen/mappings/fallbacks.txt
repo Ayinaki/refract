@@ -24,6 +24,39 @@ value low -> true
 value tall -> true
 value none -> false
 
+# Retain useful shape, placement direction and colour in the 26.x additions.
+fallback item *_map -> filled_map
+fallback item ~cushion -> carpet
+fallback block brittle_ice -> ice
+fallback block ice_crystal -> amethyst_cluster
+fallback block icicle | sulfur_spike -> pointed_dripstone
+fallback block shelf_mushroom -> brown_mushroom
+fallback block calcite_pillar -> quartz_pillar
+fallback block polished_calcite_bricks -> quartz_bricks
+fallback block chiseled_soulshale -> chiseled_deepslate
+fallback block snow_bricks -> snow_block
+fallback block packed_ice_bricks -> packed_ice
+fallback block sulfur | potent_sulfur -> yellow_terracotta
+fallback block polished_sulfur -> smooth_sandstone
+fallback block sulfur_bricks -> cut_sandstone
+fallback block chiseled_sulfur -> chiseled_sandstone
+fallback block cinnabar -> red_terracotta
+fallback block polished_cinnabar -> smooth_red_sandstone
+fallback block cinnabar_bricks -> bricks
+fallback block chiseled_cinnabar -> chiseled_red_sandstone
+fallback block ~sulfur_brick -> sandstone
+fallback block ~sulfur -> sandstone
+fallback block ~cinnabar_brick -> brick
+fallback block ~cinnabar -> red_sandstone
+fallback block ~polished_sulfur -> smooth_sandstone
+fallback block ~polished_cinnabar -> smooth_red_sandstone
+fallback block ~calcite -> diorite
+fallback block ~polished_calcite_brick -> diorite
+fallback block ~snow_brick -> diorite
+fallback block ~packed_ice_brick -> prismarine
+fallback block straw_bed -> yellow_bed
+fallback block ~poplar -> oak
+
 # Wood types that older versions lack.
 fallback block ~pale_oak -> dark_oak -- pale oak looks closest to dark oak's shape, birch's colour
 fallback block ~cherry -> birch -- pink wood, light like birch
@@ -239,6 +272,7 @@ fallback item spyglass -> compass
 fallback item bundle -> leather
 fallback item *_bundle -> bundle | leather
 fallback item *_harness -> saddle
+fallback item happy_ghast_spawn_egg -> ghast_spawn_egg
 fallback item *_spawn_egg -> pig_spawn_egg | spawn_egg
 fallback item *_boat -> oak_boat | boat
 fallback item *_chest_boat -> oak_chest_boat | oak_boat | boat
@@ -375,7 +409,8 @@ fallback entity_type stray | wither_skeleton | bogged | parched -> skeleton | Sk
 fallback entity_type phantom -> bat | Bat
 fallback entity_type warden -> iron_golem | villager_golem | VillagerGolem
 fallback entity_type breeze -> blaze | Blaze
-fallback entity_type sniffer | armadillo | happy_ghast -> cow | Cow
+fallback entity_type happy_ghast -> ghast
+fallback entity_type sniffer | armadillo -> cow | Cow
 fallback entity_type creaking | creaking_transient -> creaking | iron_golem | villager_golem | VillagerGolem
 fallback entity_type copper_golem -> iron_golem | villager_golem | VillagerGolem
 fallback entity_type shulker -> endermite | Endermite

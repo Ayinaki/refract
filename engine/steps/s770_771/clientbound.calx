@@ -42,7 +42,7 @@ const STAT_DROPPED: i32 = 5
 const STAT_KILLED_BY: i32 = 7
 const STAT_CUSTOM: i32 = 8
 
-/// `spawn_entity`: the entity type (a happy ghast is a cow for the client, mapping data) and a
+/// `spawn_entity`: the entity type (a happy ghast uses the ghast model) and a
 /// falling block's state; the type is remembered for the metadata.
 pub struct SpawnEntity {}
 

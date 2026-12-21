@@ -83,9 +83,12 @@ In order, a source ID maps:
 5. to the registry's last resort (`@default-empty` for a block without a collision box, then
    `@default`).
 
-A block state then picks, among the destination block's states, the one with the same property
-values, else the nearest: most properties equal (after `value` aliases such as a wall's `true`
-for `low`), then most at the destination block's default, then the lowest ID. Every block whose
+The generator prefers exact state matches. For numeric blocks, preserving the
+half and attachment face takes priority. It ignores the derived power field
+on trapdoors and the horizontal direction of floor and ceiling buttons. An
+upright lever keeps its axis. Otherwise the nearest state wins by equal
+properties (including aliases like a wall's `true` for `low`), then defaults
+and finally the lowest ID. Every block whose
 property sets differ is listed in its step's report.
 
 An ID that is nothing on the source side (a gap in the numbering, called a hole in the reports)

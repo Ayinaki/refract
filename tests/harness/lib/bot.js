@@ -84,24 +84,24 @@ function traceValue (data) {
 }
 
 /**
- * Writes one line per packet the client sends or receives to `file`: milliseconds since the
+ * Always record the handshake. With a file, log each sent or received packet with milliseconds since the
  * start, direction (`C>S` sent, `S>C` received), state, name and fields (shortened).
  */
 function traceClient (client, file, identity) {
   const t0 = Date.now()
-  const fd = fs.openSync(file, 'w')
+  const fd = file ? fs.openSync(file, 'w') : null
   const line = (dir, state, name, data) => {
     const fields = TRACE_BRIEF.has(name) ? '' : ' ' + traceValue(data)
     fs.writeSync(fd, `${String(Date.now() - t0).padStart(6)} ${dir} ${state} ${name}${fields}\n`)
   }
-  client.on('packet', (data, meta) => line('S>C', meta.state, meta.name, data))
+  if (file) client.on('packet', (data, meta) => line('S>C', meta.state, meta.name, data))
   const write = client.write
   client.write = function (name, params) {
     if (name === 'set_protocol') identity.announced = params.protocolVersion
-    line('C>S', client.state, name, params)
+    if (file) line('C>S', client.state, name, params)
     return write.call(this, name, params)
   }
-  client.once('end', () => { try { fs.closeSync(fd) } catch {} })
+  if (file) client.once('end', () => { try { fs.closeSync(fd) } catch {} })
 }
 
 // The pre-flattening registry uses mixed-case mob names and 1.13 has
@@ -175,7 +175,7 @@ const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms))
  * CONSOLE_STAGES are left out), `consoleLift` (how far the bot's Y lies above the server's, taken
  * off the Y of every console command; default 0). Never throws: returns the report.
  */
-export async function runBot ({ host = '127.0.0.1', port, version, username = 'RefractBot', timeoutMs = 20000, stages = STAGES, stayMs = 20000, log = () => {}, trace = null, console: serverConsole = null, consoleLift = 0, observe, inspectWorld }) {
+export async function runBot ({ host = '127.0.0.1', port, version, username = 'RefractBot', timeoutMs = 20000, stages = STAGES, stayMs = 20000, log = () => {}, trace = null, console: serverConsole = null, consoleLift = 0, observe, inspectWorld, inspectPlayers }) {
   if (!serverConsole) stages = stages.filter(s => !CONSOLE_STAGES.includes(s))
   const protocol = toProtocol(version)
   const gameVersion = gameVersionOf(protocol)
@@ -205,7 +205,8 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
   const watch = state => watchParser(client.deserializer, { versionData, state }, report.parseErrors)
   watch(client.state)
   client.on('state', watch)
-  if (trace) traceClient(client, trace, report.client)
+  // Verify the announced protocol even in multiplayer runs without packet logs.
+  traceClient(client, trace, report.client)
   // A listener that throws (mineflayer decoding a chunk, say) would otherwise take the process
   // down: record it against the packet's name and carry on.
   const emit = client.emit
@@ -290,6 +291,7 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
     return { columns, blockBelow: below.name }
   })
   await stage('gallery', () => inspectWorld({ bot, consoleLift }))
+  await stage('multiplayer', () => orDead(inspectPlayers(bot)))
   await stage('move', async () => {
     const start = bot.entity.position.clone()
     // The server's own teleports come as forced moves; a refused move is one that puts the bot

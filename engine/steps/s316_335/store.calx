@@ -78,13 +78,13 @@ fn maps(hi: i32, lo: i32) -> Ids ! Error {
     return try Ids.with_sounds(hi, lo, IdMap { map: sounds, dst_len: n })
 }
 
-fn set_block(ids: mut Ids, id: i32, block: i32, damage: i32) {
+fn set_block(ids: mut Ids, id: i32, block: i32, damage: i32, map_item: bool = true) {
     ids.blocks.map[usize.wrap(id)] = block
     for meta in 0..16 {
         let key = usize.wrap(id * 16 + meta)
         let value = block * 16 + (if damage == -1 { meta } else { damage })
         ids.states.map[key] = value
-        ids.items.map[key] = value
+        if map_item { ids.items.map[key] = value }
     }
 }
 
@@ -106,9 +106,13 @@ pub fn make(hi: i32, lo: i32) -> Store {
         set_block(mut ids, 213, 87, 0)
         set_block(mut ids, 214, 35, 14)
         set_block(mut ids, 215, 112, 0)
-        set_block(mut ids, 216, 155, 0)
+        // Bone block axes Y/X/Z correspond to quartz pillar metadata 2/3/4.
+        set_block(mut ids, 216, 155, 2)
+        ids.states.map[216 * 16 + 4] = 155 * 16 + 3
+        ids.states.map[216 * 16 + 8] = 155 * 16 + 4
         // A string marker remains passable and can be targeted on pre-1.10 clients.
-        set_block(mut ids, 217, 132, 0)
+        // Tripwire (132) has no inventory form. Keep the generated barrier item.
+        set_block(mut ids, 217, 132, 0, false)
         ids.entities.map[102] = 92
         ids.entities.map[30] = 30
     }
@@ -121,8 +125,12 @@ fn the_mapping_gap_for_magma_and_polar_bears_is_confined_to_110() ! Error {
     let middle = make(315, 210)
     let newer = make(335, 316)
     assert((try middle.ids.state(3408)) == 3408 and (try older.ids.state(3408)) == 1392)
+    assert((try older.ids.state(216 * 16 + 4)) == 155 * 16 + 3)
+    assert((try older.ids.state(216 * 16 + 8)) == 155 * 16 + 4)
     assert((try middle.ids.state(217 * 16)) == 217 * 16)
     assert((try older.ids.state(217 * 16)) == 132 * 16)
+    assert((try middle.ids.item(217 * 16)) == 217 * 16)
+    assert((try older.ids.item(217 * 16)) == 166 * 16)
     assert((try middle.ids.entity(102)) == 102 and (try older.ids.entity(102)) == 92)
     assert((try newer.ids.state(4030)) == 574)
     assert((try newer.ids.item(249 * 16)) == 159 * 16 + 14)

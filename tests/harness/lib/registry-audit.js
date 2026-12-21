@@ -44,11 +44,13 @@ export function targetData (version) {
   // Vanilla's 1.8.9, 1.9 and 1.10.2 entity lists register ArmorStand as
   // living ID 30. These minecraft-data versions list only its object ID 78.
   if (version.protocol <= 210) mobs.add(30)
-  const names = name => new Set(rows(name).map(row => key(row.name)))
-  const ids = name => new Set(rows(name).map(row => row.id))
+  const names = list => new Set(list.map(row => key(row.name)))
+  const ids = list => new Set(list.map(row => row.id))
+  const blockRows = rows('blocks')
+  const itemRows = rows('items')
   const states = new Set()
   const airStates = new Set()
-  for (const block of rows('blocks')) {
+  for (const block of blockRows) {
     const air = ['air', 'void_air', 'cave_air'].includes(block.name)
     for (let n = block.minStateId; n <= block.maxStateId; n++) {
       states.add(n)
@@ -67,18 +69,18 @@ export function targetData (version) {
   const delta = soundDeltas[version.protocol]
   const sounds = version.protocol < 751 ? new Set() : delta
     ? new Set(minecraftData(gameVersionOf(delta.base)).soundsArray.map(row => key(row.name)))
-    : names('sounds')
+    : names(rows('sounds'))
   if (delta) {
     for (const name of delta.remove) sounds.delete(name)
     for (const name of delta.add) sounds.add(name)
   }
   return {
-    states, airStates,
+    states, airStates, blockRows, itemRows,
     objects: old ? index(md.objects) : null,
     mobs,
     sounds,
-    items: names('items'),
-    ids: new Map([['minecraft:block', ids('blocks')], ['minecraft:item', ids('items')], ['minecraft:entity_type', ids('entities')]])
+    items: names(itemRows),
+    ids: new Map([['minecraft:block', ids(blockRows)], ['minecraft:item', ids(itemRows)], ['minecraft:entity_type', ids(rows('entities'))]])
   }
 }
 

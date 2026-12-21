@@ -104,26 +104,25 @@ fn sounds_move_down_new_ones_go_quiet_and_ui_plays_as_master() {
     assert(zombie == ["{cb("sound_effect")}:8d0d00{rest}"], "{zombie}")
     // entity.ghastling.ambient (627, holder 628) falls back to ui.button.click: dropped.
     assert(down(mut t, State.Play, "sound_effect", "f40406{rest}").len() == 0usize)
-    // entity.happy_ghast.ambient (699, holder 700) is the cow's (369, holder 370), as the ghast
-    // itself is a cow for the client (mapping data).
+    // entity.happy_ghast.ambient (699, holder 700) becomes ghast ambient (612, holder 613).
     let ghast = down(mut t, State.Play, "sound_effect", "bc0506{rest}")
-    assert(ghast == ["{cb("sound_effect")}:f20206{rest}"], "{ghast}")
+    assert(ghast == ["{cb("sound_effect")}:e50406{rest}"], "{ghast}")
     // ui.button.click itself (1507, holder 1508) stays: 1483, holder 1484.
     let click = down(mut t, State.Play, "sound_effect", "e40b0a{rest}")
     assert(click == ["{cb("sound_effect")}:cc0b00{rest}"], "{click}")
 }
 
 @test
-fn a_happy_ghast_is_a_cow_and_frames_lose_their_direction_entry() {
+fn a_happy_ghast_uses_a_ghast_and_frames_lose_their_direction_entry() {
     var t = translator(State.Play)
     let zeros = "00000000000000000000000000000000"
     let place = "{zeros}{zeros}{zeros}"
-    // spawn_entity 5: happy_ghast (56) is a cow (28) for the client.
+    // spawn_entity 5: happy_ghast (56) is a ghast (55) for the client.
     let ghast = down(mut t, State.Play, "spawn_entity", "05{zeros}38{place}00000000000000000000")
-    assert(ghast == ["{cb("spawn_entity")}:05{zeros}1c{place}00000000000000000000"], "{ghast}")
-    // Its baby flag (16, bool) stays; its own "stays still" (18, bool) goes.
-    let ghast_meta = down(mut t, State.Play, "entity_metadata", String("05100801120801ff"))
-    assert(ghast_meta == ["{cb("entity_metadata")}:05100801ff"], "{ghast_meta}")
+    assert(ghast == ["{cb("spawn_entity")}:05{zeros}37{place}00000000000000000000"], "{ghast}")
+    // Keep mob flags, but never turn a baby (16) into a charging ghast.
+    let ghast_meta = down(mut t, State.Play, "entity_metadata", String("050f0001100801120801ff"))
+    assert(ghast_meta == ["{cb("entity_metadata")}:050f0001ff"], "{ghast_meta}")
     // spawn_entity 6: item_frame (71) is 70; its direction (8, direction 12) goes and its
     // rotation (10, int) is 9.
     let frame = down(mut t, State.Play, "spawn_entity", "06{zeros}47{place}00000000000000000000")

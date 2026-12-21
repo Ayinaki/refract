@@ -17,6 +17,27 @@ The standalone proxy has been removed. Fix host API gaps upstream when possible.
    the existing bot scenarios, including old-client height and entity substitutions.
 5. Pin the merged host revision, build platform bundles and verify the public release.
 
+## Translation and multiplayer checks
+
+On Windows x64 with a release build of Calcite `d33a4341`, the one-file
+plugin passed the [gallery](TESTING.md) and 318 local-session checks across
+52 protocols. The initial run passed 936 offline gameplay stages. After the
+final numeric button and trapdoor adjustment, all 11 affected protocols
+passed another 198 stages.
+
+The previous translator failed 8,129 block and 1,616 inventory checks when
+counting each source and client protocol pair separately. The revised build
+passed all 1,967,680 block updates and 87,620 plain inventory stacks.
+The [sweeps](TESTING.md#block-state-and-inventory-sweeps) describe what is
+checked and where a stand-in is still approximate.
+
+Three rounds of ten simultaneous joins passed. Separate tests added one player
+every 250 ms on a fresh flat world at each size. Groups of 10, 50, 100 and
+200 players passed player list, group chat, keep-alive and disconnect checks
+with zero reported translator faults. These tests rotated ten protocols from
+47 to 775. Heavy gameplay, world generation, sustained memory use and real
+accounts at these player counts are still unmeasured.
+
 ## One-file install
 
 The default install uses `plugins/` on [Calcite #1368](https://github.com/ellipog/calcite/pull/1368).

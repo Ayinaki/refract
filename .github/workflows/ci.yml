@@ -89,6 +89,22 @@ jobs:
         working-directory: plugin
         run: calx build --plugin --plugin-interrupt --release refract_plugin.calx
 
+      - name: Set up Node for translation sweeps
+        if: runner.os == 'Linux'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: tests/harness/package-lock.json
+
+      - name: Verify block states and inventory slots across every release protocol
+        if: runner.os == 'Linux'
+        run: |
+          npm ci --prefix tests/harness --no-audit --no-fund
+          calx build --release tools/xlate/xlate.calx -o "$RUNNER_TEMP/xlate"
+          node tests/harness/bin/block-states.js "$RUNNER_TEMP/xlate"
+          node tests/harness/bin/items.js "$RUNNER_TEMP/xlate"
+
   harness:
     name: Harness unit tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

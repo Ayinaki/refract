@@ -349,6 +349,22 @@ node tests/harness/bin/join-burst.js --task early --clients 47,107,108,109,110,2
 node tests/harness/bin/join-burst.js --task later --clients 316,335,338,340,393,401,404
 ```
 
+For a larger group, use the mixed-version player test. It starts a disposable
+offline server and assigns protocols in rotation. It adds one player every
+250 ms until the requested count is reached, up to 200. The run stops adding
+players on a client failure or if the machine has less than 2 GiB free.
+
+```sh
+node tests/harness/bin/multiplayer.js --task group --players 10
+```
+
+Every client must load terrain, see every test account on its tab list and
+receive the first player's chat message. They then stay for 20 seconds with
+keep-alives, and each must disconnect cleanly. Reports include the announced
+handshake, stage timings and any translator faults. This measures a gradual
+join and idle workload on loopback. It does not measure capacity during
+exploration, combat or world generation.
+
 Each bot tracks parser errors on its own connection. The 1.8 dropped item stack
 is at metadata index 10. For 1.13.1, the bot uses the block and item IDs from
 1.13.2 while retaining the [1.13.1 packet format](../steps/notes/s401_404.md).
@@ -499,7 +515,7 @@ samples one placement per block type, without exercising every property,
 mob behaviour, item, rendering path or interaction. For inventory and block changes also run the translation
 audit above. Online authentication is tested separately.
 
-## Block state sweep
+## Block state and inventory sweeps
 
 From the repository root, build the release translator and send a distinct
 block update for every state in the server registry.
@@ -507,17 +523,33 @@ block update for every state in the server registry.
 ```sh
 calx build --release tools/xlate/xlate.calx -o build/xlate
 node tests/harness/bin/block-states.js build/xlate
+node tests/harness/bin/items.js build/xlate
 ```
 
-On Windows use `build/xlate.exe` for both paths. Append release names or
+On Windows use `build/xlate.exe` throughout. Append release names or
 protocol IDs to limit the sweep. Each state has its own X coordinate so the
 reader can detect dropped, duplicated and reordered updates. The test checks
 packet framing, target registry membership and preservation of air versus
-non-air. The native protocol provides a control. Older clients can receive
+non-air. It also compares block names where available, stair and slab geometry,
+door halves, beds, gate and trapdoor position, mounted controls, pillar axes,
+spike orientation and waterlogging where the destination encodes it. Numeric
+door halves are checked separately. The upper half holds hinge and power,
+the lower half holds facing and open. The native protocol provides a control. Older clients can receive
 extra block entity packets, which are excluded from the one-update count.
 Use the world gallery to exercise actual chunk delivery and the translation
 audit to check inventory and interactions. A valid state ID alone cannot
 prove a matching shape, appearance or behaviour.
+
+The inventory sweep sends a `set_slot` for each non-air server item. It checks
+the decoded packet boundary, window, slot, count, target registry and shared
+names, including numeric variants. It also checks selected substitutes such
+as explorer maps, coloured cushions and spawn eggs. These are plain stacks.
+Arbitrary component patches, creative edits, use actions and round trips need
+separate gameplay tests. Both sweeps run on Linux in CI.
+
+The gallery additionally checks the expected ghast model, spikes and pillars,
+all dynamic biome names and selected substitutions in fixed biome registries.
+These tests do not compare pixels or collision boxes.
 
 ## Real-client checks
 

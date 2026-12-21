@@ -10,8 +10,8 @@
 /// 5. to the registry's default.
 ///
 /// A block state then picks, among the destination block's states, the one with the same
-/// properties, or else the nearest: most properties equal, then most at the destination block's
-/// default, then the lowest ID.
+/// properties, or else the nearest. Numeric halves and attachment faces take priority
+/// over derived fields. Other ties use matching properties, defaults and the lowest ID.
 import regdata.{BLOCK_STATE, ENTITY_TYPE, Space, parse_state, state_key}
 import maprules.{Fallback, Pattern, Rules}
 
@@ -271,12 +271,26 @@ pub fn nearest(props: List<(String, String)>, target: String, dst: Space, rules:
     var best: i32 = -1
     var best_score: i32 = -1
     var best_pref = false
+    var best_form = -1
     for t in ids {
+        // Numeric door halves store different fields. A placeholder facing on an
+        // upper half must never outweigh the half itself. Likewise buttons and
+        // levers need the attachment face before their horizontal direction.
+        var form = 0
         var score: i32 = 0
         for (k, v) in dst.props[usize.wrap(t)] {
+            // legacy.json fills in derived properties that have no bit in the
+            // metadata. A hand-opened trapdoor must stay open without power.
+            if dst.numeric and k == "powered" and target.ends_with("_trapdoor") { continue }
+            if dst.numeric and k == "facing" and target.ends_with("_button") and prop_of(props, "face") != some(String("wall")) { continue }
             if let sv = prop_of(props, k) {
                 if sv == v {
+                    if dst.numeric and (k == "half" or k == "face") { form += 1 }
                     score += 4
+                } else if dst.numeric and target == "lever" and k == "facing" and
+                    ((sv == "west" and v == "east") or (sv == "south" and v == "north")) {
+                    // A vertical mount only has an axis in the four metadata bits.
+                    score += 2
                 } else if rules.values.contains((sv.copy(), v.copy())) {
                     score += 3
                 }
@@ -285,7 +299,8 @@ pub fn nearest(props: List<(String, String)>, target: String, dst: Space, rules:
             }
         }
         let pref = dst.numeric and prefer.contains(t / 16)
-        if score > best_score or (score == best_score and pref and not best_pref) {
+        if form > best_form or (form == best_form and (score > best_score or (score == best_score and pref and not best_pref))) {
+            best_form = form
             best = t
             best_score = score
             best_pref = pref

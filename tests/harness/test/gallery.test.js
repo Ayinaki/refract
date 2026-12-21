@@ -31,6 +31,9 @@ test('native names must match and missing samples fail even for old clients', ()
   seen.blocks.crafter = 'air'
   seen.animals.allay = 'bat'
   assert.equal(auditGallery(779, seen).issues.length, 2)
+  seen.animals.happy_ghast = 'Ghast'
+  Object.assign(seen.blocks, { calcite_pillar: 'quartz_block', icicle: 'cobblestone_wall', sulfur_spike: 'cobblestone_wall' })
+  Object.assign(seen.biomes, { dappled_forest: 'forest', cherry_grove: 'flower_forest', pale_garden: 'dark_forest', ice_caves: 'snowy_tundra', lush_caves: 'jungle' })
   const legacy = auditGallery(47, seen)
   assert.deepEqual(legacy.issues, ['blocks.crafter became air'])
   assert.deepEqual(legacy.air, ['crafter'])
@@ -45,6 +48,16 @@ test('native names must match and missing samples fail even for old clients', ()
   seen.biomes.badlands = '#300'
   seen.ready = false
   assert.equal(auditGallery(47, seen).issues.length, 4)
+})
+
+test('valid IDs still fail when the model, shape or biome is wrong', () => {
+  const seen = native()
+  seen.animals.happy_ghast = 'cow'
+  seen.biomes.cherry_grove = 'plains'
+  seen.blocks.icicle = 'stone'
+  seen.blocks.calcite_pillar = 'quartz_pillar'
+  seen.blocks.sulfur_spike = 'pointed_dripstone'
+  assert.equal(auditGallery(770, seen).issues.length, 3)
 })
 
 test('only the known missing 1.10 registry IDs have supplemental names', () => {

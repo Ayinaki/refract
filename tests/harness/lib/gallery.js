@@ -80,7 +80,26 @@ export function mobName (protocol, entity) {
 
 const airBlocks = new Set(['air', 'cave_air', 'void_air'])
 
+// The dynamic biome registry can keep newer names down to 1.16.2.
+// Earlier clients need a named substitute in their fixed biome list.
+function expectedSamples (protocol) {
+  const spike = protocol >= 755 ? 'pointed_dripstone' : 'cobblestone_wall'
+  return {
+    animals: { happy_ghast: protocol >= 771 ? 'happy_ghast' : protocol >= 315 ? 'ghast' : 'Ghast' },
+    blocks: {
+      calcite_pillar: protocol >= 778 ? 'calcite_pillar' : protocol >= 393 ? 'quartz_pillar' : 'quartz_block',
+      icicle: protocol >= 778 ? 'icicle' : spike,
+      sulfur_spike: protocol >= 776 ? 'sulfur_spike' : spike
+    },
+    biomes: protocol >= 751 ? {} : {
+      dappled_forest: 'forest', cherry_grove: 'flower_forest', pale_garden: 'dark_forest',
+      ice_caves: 'snowy_tundra', lush_caves: 'jungle'
+    }
+  }
+}
+
 export function auditGallery (protocol, seen) {
+  const samplesByGroup = expectedSamples(protocol)
   const issues = []
   const counts = {}
   const air = []
@@ -94,7 +113,8 @@ export function auditGallery (protocol, seen) {
         issues.push(`${group}.${name} missing or unknown (${actual})`)
         continue
       }
-      if (protocol === 779 && actual !== name) issues.push(`${group}.${name} became ${actual}`)
+      const expected = protocol === 779 || (group === 'biomes' && protocol >= 751) ? name : samplesByGroup[group][name]
+      if (expected && actual !== expected) issues.push(`${group}.${name} became ${actual}, expected ${expected}`)
       if (group === 'blocks') {
         const wasAir = airBlocks.has(name)
         const isAir = airBlocks.has(actual)
