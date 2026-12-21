@@ -15,7 +15,8 @@
 ///   (`remove_entity`) one.
 /// - Serverbound `window_click` gained the state ID, which the client copies from the last
 ///   `window_items` or `set_slot` of that window (`ClientPacketListener` of the 1.17.1 client).
-///   The step remembers it per window and fills it in.
+///   The step remembers it per window and fills it in. A click of a client that can't say what
+///   its click did (`types.v117.unknown_result`) gets one that makes the server send the window.
 /// - Serverbound `edit_book` sends the pages and the title instead of a whole book stack.
 module steps.s755_756.entry
 
@@ -23,7 +24,7 @@ import nbt.tag.{Form, read}
 import state.{Bound, Dir, State}
 import std.nbt.{Tag}
 import step.{Ctx, Handler, Step, Table}
-import types.v117.{copy_slot}
+import types.v117.{copy_slot, is_unknown_result}
 import wire.{Writer}
 
 /// The most items a window holds: the 1.17 count is a short.
@@ -129,14 +130,35 @@ impl Handler<Store> for DestroyEntities {
 /// `window_click` from the client: the state ID the server last sent for the window goes in
 /// after the window ID. The click mode is a VarInt enum in both (`writeEnum`), whatever
 /// minecraft-data says of 1.17.
+///
+/// A click whose result is unknown (`unknown_result`, from clients up to 1.16.5) gets a state ID
+/// no server has instead, and an empty cursor. The server runs the click all the same, then
+/// sends all of the window and the cursor (`handleContainerClick`, `broadcastFullState`, 1.17.1
+/// and 26.4.1 jars) and not only what it thinks the client has wrong.
 pub struct WindowClick {}
+
+/// A server's state IDs are 15 bits (`AbstractContainerMenu.incrementStateId`), so this is none.
+const NO_STATE: i32 = -1
 
 impl Handler<Store> for WindowClick {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let window = try ctx.r.u8()
+        var click = Writer.new()
+        // Slot, button.
+        try ctx.r.copy_to(mut click, 3usize)
+        click.varint(try ctx.r.varint())
+        let result = ctx.r.rest()
         ctx.w.u8(window)
+        if is_unknown_result(result) {
+            ctx.w.varint(NO_STATE)
+            ctx.w.raw(click.into_bytes())
+            ctx.w.varint(0)
+            ctx.w.present(false)
+            return
+        }
         ctx.w.varint(ctx.store.state_ids[usize(window)])
-        ctx.r.copy_rest_to(mut ctx.w)
+        ctx.w.raw(click.into_bytes())
+        ctx.w.raw(result)
     }
 }
 

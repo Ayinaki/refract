@@ -109,6 +109,23 @@ pub fn copy_slot(r: mut Reader, w: mut Writer) ! Error {
     try copy(mut r, mut w, Form.Named, Form.Named)
 }
 
+/// Writes the changed slots and the cursor of a 1.17 `window_click` whose client can't say what
+/// its click did: no slots, and air with a count of 0. No client sends such a stack, and 1.17
+/// reads it as an empty one (`ItemStack.isEmpty`), so the packet stays valid. Step s754_755 does
+/// this for clients up to 1.16.5, and s755_756 then makes the server send the whole window.
+pub fn unknown_result(w: mut Writer) {
+    w.varint(0)
+    w.present(true)
+    w.varint(0)
+    w.i8(0)
+    w.u8(0)
+}
+
+/// Whether the bytes after a 1.17 `window_click`'s mode are an `unknown_result`.
+pub fn is_unknown_result(rest: List<u8>) -> bool {
+    return rest == [0, 1, 0, 0, 0]
+}
+
 /// Copies an item stack from `ids.from` to `ids.to`, mapping its item.
 pub fn slot(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
     try check(ids)

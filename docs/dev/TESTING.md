@@ -517,6 +517,7 @@ part of CI: it needs a Calcite executable and takes about two minutes per client
 | `text` | An advancement and a death by a zombie show no translation key the client's own language file lacks, and no key as plain text. |
 | `substitute` | An item the client does not have looks the same in a slot, on the ground and after a pickup, merges, and can be placed. |
 | `window` | A number key swaps two stacks, and a log becomes four planks in the 2x2 grid. |
+| `guesses` | A client up to 1.16.5 has guessed three things wrong before a click. The answer to each kind of click, from the left button to a drag, puts all of them right, and the server has as many items as before. |
 | `fast-clicks` | Seven quick clicks, sent without waiting for the server's answers, leave no stack behind on the cursor. Nine tries. |
 | `use` | Bread fills the food bar and one is used up; an axe loses one point for one log. |
 
@@ -561,9 +562,9 @@ npm run survival -- --task <name> --clients 754 --stages fast-clicks --latency 2
 npm run survival -- --task <name> --clients 47 --stages teleport --latency 100
 ```
 
-On 1.16.5 the first left a ghost stack on the cursor in nine tries out of nine on 2026-12-21, and the
-default (no latency, 30 ms between clicks) in three out of nine. `--click-tries` sets the number of tries.
-Judge a fix by the first command.
+Until the fix of 2026-12-21 the first left a ghost stack on the cursor in six to nine tries out of nine
+on 1.8.9 to 1.16.5, and the default (no latency, 30 ms between clicks) in three to seven.
+`--click-tries` sets the number of tries. Judge a change to clicks by the first command.
 
 ### Adding a stage
 

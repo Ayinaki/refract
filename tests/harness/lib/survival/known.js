@@ -7,12 +7,6 @@ const TEXT_FIX = 'Remove when chat keys the client lacks are translated, one ent
 
 export const KNOWN = [
   {
-    stage: 'fast-clicks', from: 47, to: 754, race: true,
-    matches: /^a ghost stack stays on the cursor|^the client still holds 15 birch_log(?::2)? on its cursor$/,
-    reason: 's754_755 sends each click with an empty cursor, so the server never corrects a cursor that ends empty',
-    remove: 'Remove when --latency 200 --click-gap 200 leaves no ghost on any version up to 754. Without the fix that hits every time.'
-  },
-  {
     stage: 'teleport', from: 47, to: 47, race: true,
     matches: /^the server takes moves from before a teleport for new ones/,
     reason: 's047_107 confirms a teleport as it passes, before the client has heard of it',

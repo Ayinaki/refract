@@ -329,7 +329,8 @@ fn a_click_reports_no_changed_slots_and_is_accepted() {
         Routed.Translated => {},
     }
     let server = sent(out, false)
-    assert(server == ["{sb("window_click")}:00002400000000"], "{server}")
+    // Window, slot, button and mode, then a result that says nothing.
+    assert(server == ["{sb("window_click")}:00002400000001000000"], "{server}")
     // The client hears that click 1 of window 0 was accepted, as a 1.16.5 server would say.
     let client = sent(out, true)
     assert(client == ["{cb("transaction")}:00000101"], "{client}")

@@ -13,5 +13,6 @@ import substitute from './substitute.js'
 import window from './window.js'
 import use from './use.js'
 import fastClicks from './fast-clicks.js'
+import guesses from './guesses.js'
 
-export const STAGES = [dig, refused, pickup, drop, names, place, fire, teleport, text, substitute, window, fastClicks, use]
+export const STAGES = [dig, refused, pickup, drop, names, place, fire, teleport, text, substitute, window, guesses, fastClicks, use]

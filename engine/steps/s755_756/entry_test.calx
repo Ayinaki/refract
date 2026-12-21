@@ -119,6 +119,18 @@ fn a_click_gets_the_state_id_of_its_window() {
 }
 
 @test
+fn a_click_with_an_unknown_result_asks_for_the_whole_window() {
+    var t = translator()
+    _ = down(mut t, "window_items", "00070000")
+    // Window 0, slot 36, button 1, mode 0, and what `unknown_result` writes: state ID -1, which no
+    // server has, no changed slots and an empty cursor.
+    let got = up(mut t, "window_click", String("00002401000001000000"))
+    assert(got == ["{sb("window_click")}:00ffffffff0f002401000000"], "{got}")
+    // A 1.17 client's own empty cursor is a result like any other.
+    assert(up(mut t, "window_click", String("00002401000000")) == ["{sb("window_click")}:0007002401000000"])
+}
+
+@test
 fn entities_are_destroyed_one_by_one() {
     var t = translator()
     let got = down(mut t, "entity_destroy", "0305ac0201")

@@ -3,26 +3,6 @@
 Faults that [the survival suite](../TESTING.md#survival-gameplay) finds and that need a change in the engine.
 Each has an entry in `tests/harness/lib/survival/known.js`: take it out with the fix.
 
-## For `s754_755`: the cursor after a click
-
-`WindowClick` sends every click of 1.16.5 and older with no changed slots and an empty cursor, so that
-the server sends back whatever differs. When the click really leaves the cursor empty, nothing
-differs and nothing comes back. If the answer to an earlier click is still on its way, the client
-then shows that stack on its cursor for good:
-
-```
-C>S window_click slot -999 button 1        the client's cursor: 16 to 15
-C>S window_click slot 23   button 0        15 to empty
-S>C set_slot -1/-1 15 birch_log            the answer to the first click; none follows
-```
-
-The server is right throughout. The click has to claim a cursor that is always wrong, or the step has to
-send the cursor after each click itself. To check a fix, on every client from 47 to 754:
-
-```sh
-npm run survival -- --task <name> --clients 754 --stages fast-clicks --latency 200 --click-gap 200
-```
-
 ## For `s047_107`: moves already on their way when a teleport comes
 
 `Position` answers `teleport_confirm` to the server as the teleport passes through. The moves a 1.8 client

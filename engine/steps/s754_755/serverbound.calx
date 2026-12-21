@@ -5,7 +5,7 @@ module steps.s754_755.serverbound
 import step.{Ctx, Handler}
 import steps.s754_755.store.{Store}
 import steps.s754_755.world
-import types.v117.{copy_slot, slot}
+import types.v117.{copy_slot, slot, unknown_result}
 import wire.{Writer}
 
 /// `position`, `position_look` and `vehicle_move`: a position of `f64`s first, whose y moves
@@ -57,19 +57,19 @@ impl Handler<Store> for Settings {
 }
 
 /// `window_click` (vanilla `container_click`): 1.16.5 sends a number for the click and the stack
-/// it thinks is in the slot; 1.17 sends the slots the click changed on the client, and the stack
-/// on the cursor. The step sends no changed slots and an empty cursor: a 1.17 server takes the
-/// click as it would take any, compares what the client reported with its own result and sends
-/// every slot that differs (`ServerGamePacketListenerImpl.handleContainerClick`,
-/// `AbstractContainerMenu.broadcastChanges`, 1.17 jar), so the client gets the right contents
-/// after each click.
+/// it thinks is in the slot; 1.17 sends what the click changed on the client. A server only
+/// corrects what differs from that report, and a 1.16.5 client doesn't make one: it shows the
+/// result at once and says nothing about it. Whatever the step claimed for it could happen to be
+/// the server's own result, and then nothing comes back, although the client may show something
+/// else, or may be about to receive the answer to an earlier click. So the step says that the
+/// result is unknown (`unknown_result`), and the server answers every click with the whole window
+/// and the cursor. The answer to the last click is the last word.
 ///
 /// A 1.16.5 server answers every click with a `transaction` (vanilla `container_ack`) of the
 /// window and the click's number before its slot updates: accepted if the stack the client
 /// reported matches its result, otherwise not, and then the whole window (`handleContainerClick`,
-/// 1.16.5 jar). The step can't know what the 1.17 server makes of the click, so it accepts each
-/// one and leaves the corrections to the 1.17 server's slot updates. The vanilla 1.16.5 client
-/// does nothing with an accepted `transaction`; other clients wait for one.
+/// 1.16.5 jar). The step accepts each one, as the server runs every click it is sent. The vanilla
+/// 1.16.5 client does nothing with an accepted `transaction`; other clients wait for one.
 pub struct WindowClick {}
 
 impl Handler<Store> for WindowClick {
@@ -84,8 +84,7 @@ impl Handler<Store> for WindowClick {
         w.varint(try ctx.r.varint())
         var gone = Writer.new()
         try copy_slot(mut ctx.r, mut gone)
-        w.varint(0)
-        w.present(false)
+        unknown_result(mut w)
         ctx.to_server("window_click", w)
         var ack = Writer.new()
         ack.u8(window)
