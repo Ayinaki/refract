@@ -87,6 +87,9 @@ const S_SNIFFER_STATE: i32 = 25
 const S_VECTOR3: i32 = 26
 const S_QUATERNION: i32 = 27
 
+/// How many poses 1.20.2 has.
+const POSES_764: i32 = 15
+
 fn check(ids: Ids) ! Error {
     let known = (ids.from == 765 and ids.to == 764) or (ids.from == 764 and ids.to == 765) or (ids.from == 764 and ids.to == 763) or (ids.from == 763 and ids.to == 764) or (ids.from == 763 and ids.to == 762) or (ids.from == 762 and ids.to == 763) or (ids.from == 762 and ids.to == 761) or (ids.from == 761 and ids.to == 762)
     if not known {
@@ -205,6 +208,14 @@ pub fn sound(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
     w.varint(1 + (try ids.sound(id - 1)))
 }
 
+/// Pose `p` of `ids.from` in `ids.to` (`Pose`, the enum's own number): 1.20.3 added `SLIDING`,
+/// `SHOOTING` and `INHALING` (15 to 17) for the breeze. They are standing (0) for 1.20.2, whose
+/// client reads the number straight out of the enum's values (`FriendlyByteBuf.readEnum`) and
+/// disconnects on one it has no value for (1.20.2 and 1.20.4 jars).
+pub fn pose(ids: Ids, p: i32) -> i32 {
+    return if ids.to <= 764 and p >= POSES_764 { 0 } else { p }
+}
+
 /// One entry of an entity's metadata: its index and serializer, or none at the end.
 pub struct Entry {
     pub index: u8
@@ -242,7 +253,8 @@ pub fn value(ids: Ids, serializer: i32, r: mut Reader, w: mut Writer) ! Error {
     let json_to = ids.to <= 764
     match serializer {
         S_BYTE | S_BOOLEAN => try r.copy_to(mut w, 1usize),
-        S_INT | S_DIRECTION | S_OPTIONAL_UNSIGNED_INT | S_POSE | S_CAT_VARIANT | S_FROG_VARIANT | S_PAINTING_VARIANT | S_SNIFFER_STATE => w.varint(try r.varint()),
+        S_INT | S_DIRECTION | S_OPTIONAL_UNSIGNED_INT | S_CAT_VARIANT | S_FROG_VARIANT | S_PAINTING_VARIANT | S_SNIFFER_STATE => w.varint(try r.varint()),
+        S_POSE => w.varint(pose(ids, try r.varint())),
         S_LONG => w.varlong(try r.varlong()),
         S_FLOAT => try r.copy_to(mut w, 4usize),
         S_STRING => w.string(try r.string(MAX_STRING), MAX_STRING),

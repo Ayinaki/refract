@@ -1,0 +1,89 @@
+/// Every pose of a 26.4.1 server, sent to every client from 1.14. A client up to 1.20.4 reads the
+/// number straight out of its enum's values (`FriendlyByteBuf.readEnum`), so a pose it doesn't
+/// have disconnects it.
+module steps.pose_test
+
+import gen.packets.{packet_names}
+import gen.versions.{protocols}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import steps.all.{step_between}
+import wire.{Reader, Writer}
+
+const SERVER: i32 = 779
+
+/// `pig` in 26.4.1 (registry report). Every entity has a pose.
+const PIG: i32 = 103
+
+/// `Pose` in every version that has it, in order (`Pose` of each jar). 26.4.1's is 1.20.4's.
+const POSES_765: str = "standing fall_flying sleeping swimming spin_attack crouching long_jumping dying croaking using_tongue sitting roaring sniffing emerging digging sliding shooting inhaling"
+const POSES_761: str = "standing fall_flying sleeping swimming spin_attack crouching long_jumping dying croaking using_tongue sitting roaring sniffing emerging digging"
+const POSES_759: str = "standing fall_flying sleeping swimming spin_attack crouching long_jumping dying croaking using_tongue roaring sniffing emerging digging"
+const POSES_755: str = "standing fall_flying sleeping swimming spin_attack crouching long_jumping dying"
+const POSES_477: str = "standing fall_flying sleeping swimming spin_attack crouching dying"
+
+fn poses(protocol: i32) -> List<String> {
+    let names = if protocol >= 765 { POSES_765 } else if protocol >= 761 { POSES_761 } else if protocol >= 759 { POSES_759 } else if protocol >= 755 { POSES_755 } else { POSES_477 }
+    return names.split(" ")
+}
+
+fn id_of(protocol: i32, packet: str) -> i32 {
+    for (i, name) in packet_names(protocol, State.Play, Bound.Clientbound).enumerate() {
+        if name == packet {
+            return i32.wrap(i)
+        }
+    }
+    panic("protocol {protocol} has no {packet}")
+}
+
+@test
+fn every_pose_is_one_the_client_has() ! Error {
+    var atlas = Atlas.new(protocols(), packet_names, step_between)
+    var wrong = List<String>()
+    for client in protocols() {
+        // 1.13.2 and older have no pose.
+        if client < 477 or client == SERVER {
+            continue
+        }
+        var t = try Translator.new(mut atlas, client, SERVER, Mode.Strict)
+        t.set_state(State.Play)
+        var out = Output.new()
+        var spawn = Writer.new()
+        spawn.varint(7)
+        spawn.raw([0u8; 16])
+        spawn.varint(PIG)
+        // The position, no velocity, three angles and no data.
+        spawn.raw([0u8; 29])
+        _ = t.clientbound(id_of(SERVER, "spawn_entity"), spawn.into_bytes(), mut out)
+        let theirs = poses(client)
+        for (p, name) in poses(SERVER).enumerate() {
+            var data = Writer.new()
+            data.varint(7)
+            // Entry 6, serializer 20 (pose).
+            data.u8(6)
+            data.varint(20)
+            data.varint(i32.wrap(p))
+            data.u8(0xFF)
+            let bytes = data.into_bytes()
+            let sent = match t.clientbound(id_of(SERVER, "entity_metadata"), bytes, mut out) {
+                Routed.Forward(_) => bytes.copy(),
+                Routed.Translated => out.body(out.to_client[0]).copy(),
+            }
+            var r = Reader.new(sent)
+            _ = try r.varint()
+            _ = try r.u8()
+            _ = try r.varint()
+            let got = try r.varint()
+            var want = 0
+            for (i, known) in theirs.enumerate() {
+                if known == name {
+                    want = i32.wrap(i)
+                }
+            }
+            if got != want {
+                wrong.push("{client}: {name} is {got}, not {want}")
+            }
+        }
+    }
+    assert(wrong.is_empty(), "{wrong}")
+}

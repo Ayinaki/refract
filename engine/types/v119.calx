@@ -32,6 +32,11 @@
 /// Y offset (`VibrationPath`, `EntityPositionSource`, 1.18.2 jar). Entity metadata: 1.18.2 has the
 /// first 19 serializers of 1.19 (`BYTE` to `POSE`) in the same order; `CAT_VARIANT`,
 /// `FROG_VARIANT`, `OPTIONAL_GLOBAL_POS` and `PAINTING_VARIANT` are new in 1.19.
+///
+/// **Poses** (`Pose`, the enum's own number): 1.19 added `CROAKING` (8) to `DIGGING` (13) after
+/// 1.18.2's eight, and 1.19.3 put `SITTING` at 10, so its `ROARING` to `DIGGING` are 11 to 14 (all
+/// four jars). A client reads the number straight out of the enum's values
+/// (`FriendlyByteBuf.readEnum`), so one it has no value for disconnects it.
 module types.v119
 
 import nbt.tag.{Form, copy}
@@ -55,6 +60,10 @@ const DATA: [i32; 9] = [2, 3, 14, 15, 25, 30, 39, 40, 92]
 /// dust_color_transition, falling_dust, item and vibration (registry report and
 /// `ParticleTypes`, 1.18.2 jar).
 const DATA_758: [i32; 9] = [2, 3, 14, 15, 24, -1, 35, 36, -1]
+
+/// `Pose.SITTING` of 1.19.3, and how many poses 1.18.2 has.
+const POSE_SITTING: i32 = 10
+const POSES_758: i32 = 8
 
 // The kinds of particle data, in the order of `DATA`.
 const BLOCK: usize = 0
@@ -240,6 +249,17 @@ pub fn serializer_in(protocol: i32, serializer: i32) -> i32? {
     return some(serializer - 1)
 }
 
+/// Pose `p` of `ids.from` in `ids.to`: a pose that side lacks is standing (0).
+pub fn pose(ids: Ids, p: i32) -> i32 {
+    if ids.from == 761 {
+        return if p == POSE_SITTING { 0 } else if p > POSE_SITTING { p - 1 } else { p }
+    }
+    if ids.to == 761 {
+        return if p >= POSE_SITTING { p + 1 } else { p }
+    }
+    return if ids.to == 758 and p >= POSES_758 { 0 } else { p }
+}
+
 /// One entry of an entity's metadata: its index and serializer, the serializer numbered as
 /// 1.19.3 numbers them; or none at the end.
 pub struct Entry {
@@ -278,7 +298,8 @@ pub fn value(ids: Ids, serializer: i32, r: mut Reader, w: mut Writer) ! Error {
     try check(ids)
     match serializer {
         S_BYTE | S_BOOLEAN => try r.copy_to(mut w, 1usize),
-        S_INT | S_DIRECTION | S_OPTIONAL_UNSIGNED_INT | S_POSE | S_CAT_VARIANT | S_FROG_VARIANT | S_PAINTING_VARIANT => w.varint(try r.varint()),
+        S_INT | S_DIRECTION | S_OPTIONAL_UNSIGNED_INT | S_CAT_VARIANT | S_FROG_VARIANT | S_PAINTING_VARIANT => w.varint(try r.varint()),
+        S_POSE => w.varint(pose(ids, try r.varint())),
         S_LONG => w.varlong(try r.varlong()),
         S_FLOAT => try r.copy_to(mut w, 4usize),
         S_STRING => w.string(try r.string(MAX_STRING), MAX_STRING),
