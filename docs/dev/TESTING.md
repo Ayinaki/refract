@@ -801,7 +801,7 @@ gh workflow run real-client.yml -f versions=none -f bots='textures.js --restarts
 one with a player on 1.16.5 on, and after a stop and a start in the same folder. Each time each version must be
 offered its pack and get it, and the textures may be fetched only the first time. On Linux and macOS the first
 `restart` must be hot: a new process takes over the packs from the old one, which must not take them with it as
-it ends. Calcite doesn't restart in place on Windows, or with a player on whose version a plugin translates. It
+it ends. With the 1.16.5 player on, only that player has to join again. Calcite doesn't restart in place on Windows. It
 tells the players to join again and ends, and the test starts it again, as a host's start script or service does.
 Hence the run on Linux, in the [real client workflow](REAL_CLIENTS.md).
 
