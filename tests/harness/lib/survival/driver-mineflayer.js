@@ -428,6 +428,8 @@ export class MineflayerDriver {
   closeInventory () {
     this.closeWindow()
     this.wire.write('close_window', { windowId: 0 })
+    // A game drops what is at the cursor.
+    this.setCursor(null)
   }
 
   /** Item entities the client has, with their wire stacks. */
