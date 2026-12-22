@@ -195,11 +195,11 @@ install something, which is what Refract is there to avoid.
 
 | | |
 |---|---|
-| A pack | 15 KB on 1.8.9, 20 to 600 KB on 1.14 and newer |
+| A pack | 15 KB on 1.8.9, 20 to 600 KB on 1.14 and newer with items alone. The blocks take 1.16.5 from 545 to 981 KB and 1.21.1 from 263 to 334 KB |
 | Fetched on the first start | 2.0 MB in ten parts, out of a client of 42.6 MB |
-| On the server's disk | 7.3 MB, every version's pack |
-| In the plugin | 366 KB: the recipe for the packs and the table of what to send as what |
-| From the server's start to finished packs | 10 to 17 s here, most of it waiting for the next tick between steps. Starting and joining don't wait |
+| On the server's disk | 7.9 MB, every version's pack |
+| In the plugin | 468 KB: the recipe for the packs and the table of what to send as what |
+| From the server's start to finished packs | 10 to 17 s here, 11 to 12 with the blocks of two versions, most of it waiting for the next tick between steps. Starting and joining don't wait |
 | What a step takes on the tick | Under 1 ms |
 | Limit in the game | 50 MB on 1.8.9, 100 MB on 1.16.5 |
 | Joining, no pack offered | No change |
@@ -289,6 +289,7 @@ What was looked at:
 | Fetching from Mojang, a second start, a damaged pack, nine ways to fail or be denied, and strict mode (`tests/harness/bin/textures.js`) | Run against Calcite `a72680fb` on Windows, with a look at what Calcite hands out each time |
 | Calcite serving the packs to Mojang's own client (run 50929079972, each picture read) | 1.16.5 and 1.21.4: the pack loaded, and each missing item shows its own look in a chest |
 | The same with Calcite `4a01b34d` (run 50933843575, each picture read) | 1.8.9 and 1.16.5: the game asked, downloaded the pack from Calcite and loaded it. On 1.16.5 all 710 missing items show a look of their own, and six were right in the hand. On 1.8.9 leaf litter and the moss block show theirs, and the rest their stand-ins. Two faults, neither in how the pack gets there: `dirt_path` on 1.8.9 becomes an item the game has no picture for, and `cherry_leaves` and `pale_oak_leaves` on 1.16.5 look tinted green |
+| **Every look of every block** beside the same block in 26.4.1, in Mojang's own client (run 50946196659, scene `new-blocks.json`, each picture read and compared with `compare-gallery.js`) | Right on both: 1,203 looks on 1.16.5 and 669 on 1.21.1. What differs is where in its place a plant stands and the sparks of a vault. The 84 and 79 kinds of blocks that lend a state look as they always did |
 | A chain that loses a step | Run once with a build that drops one on purpose: it started over and finished |
 | Bots that say yes, late, no, that it failed, or nothing, and a server with its own pack (the same command) | Verified end to end on 1.8.9, 1.14.4, 1.16.5, 1.20.1, 1.21.1, 1.21.4 and 1.21.11, with Calcite `4a01b34d` serving the packs |
 
@@ -333,7 +334,7 @@ What is off, all of it in the items and none in how a pack gets there:
 The copper golem statues, which have Refract's own model, lack the tip of the antenna up to 1.21.8. It is a few pixels and
 not counted above.
 
-The blocks, on the two versions that have some:
+The first three blocks, leaf litter, moss and torchflower, before there was a tool that finds them:
 
 | | 1.8.9 | 1.16.5 |
 |---|---|---|
@@ -343,7 +344,7 @@ The blocks, on the two versions that have some:
 | No, in a real client (run 50903433349, with an earlier pack) | Plays on with today's stand-ins | The same |
 | Real terrain, view of 10 chunks, answer after 3 s | 473 chunks, all within 0.8 s of the answer, no time-budget fault | The same |
 
-Not tested yet: the versions the table says so of (under way), a failed download in a real client, a player's own packs on top, clients with mods such as OptiFine,
+Not tested yet: the versions the table says so of (under way), 1.16.2, 1.16.3 and 1.21 with blocks (they share a pack with 1.16.5 and 1.21.1), a failed download in a real client, a player's own packs on top, clients with mods such as OptiFine,
 and a server in online mode.
 
 Known gaps:
