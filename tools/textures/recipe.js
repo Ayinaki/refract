@@ -113,7 +113,7 @@ function madeTable (p) {
       for (const [start, length, by] of f.edits) { body.varint(start - at).varint(length).text(by); at = start + length }
     }
     if (f.kind === 5) {
-      body.raw([f.how]).varint(f.pictures.length)
+      body.varint(f.how).varint(f.pictures.length)
       for (const { key, name, file } of f.pictures) place(body.text(key).text(name), file ? p.raw.get(file) : { at: 0, packed: 0, size: 0, method: STORED })
     }
     out.varint(body.length).raw(body.done())

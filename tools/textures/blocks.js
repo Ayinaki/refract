@@ -3,7 +3,7 @@ import { carriers, idle } from './carriers.js'
 import { stateOf } from './data.js'
 import { bare, lastOf, resolve, text, tint } from './files.js'
 import { match, prepare } from './match.js'
-import { drawings, holed } from './states.js'
+import { drawings, holed, locks } from './states.js'
 import { COLORS, tintOf } from './tint.js'
 import { inOrder, wanted } from './wanted.js'
 
@@ -82,11 +82,12 @@ export function dressBlocks (files, shown) {
       const color = look.shape.tinted && tintOf(block.name, block.facts)
       const colored = color && !carrier.facts.tinted && color
       const bleached = look.shape.tinted && !color && carrier.facts.tinted
-      const dress = how === 'pieces'
-        ? model => inPieces(files, model, colored, bleached)
-        : model => colored ? painted(files, model, colored) : bleached ? files.untinted(model) : named(files, model)
+      const dress = model => colored ? painted(files, model, colored) : bleached ? files.untinted(model) : named(files, model)
       const drawn = parts.map(p => {
-        const all = [p].flat().map(({ model, ...turned }) => ({ model: dress(model), ...turned }))
+        const all = [p].flat().map(({ model, ...turned }) => {
+          const { uvlock, ...free } = turned
+          return how === 'pieces' ? { model: inPieces(files, model, colored, bleached, uvlock && free), ...free } : { model: dress(model), ...turned }
+        })
         return all.length > 1 ? all : all[0]
       })
       if (!own.has(carrier.block)) own.set(carrier.block, new Map())
@@ -162,13 +163,14 @@ function painted (files, name, kind) {
   return `refract:${path}`
 }
 
-// A model cut along the holes in its pictures, in one color if `kind` names one.
-function inPieces (files, name, kind, plain) {
+// A model cut along the holes in its pictures, in one color if `kind` names one. `locked`: how the model is turned,
+// if its pictures aren't to turn with it.
+function inPieces (files, name, kind, plain, locked) {
   const model = resolve(files.newest, name)
   if (!model.elements) return named(files, name)
   const keys = kind ? gray(model) : new Set()
   const as = keys.size ? { as: (t, key) => keys.has(key) ? paint(files, t, kind) : `minecraft:${t}`, mark: `_${kind}` } : {}
-  return files.pieces(name, t => holed(files.newest, t), { plain, ...as })
+  return files.pieces(name, t => holed(files.newest, t), { plain, lock: locked && locks(locked), ...as })
 }
 
 function nothing (files) {

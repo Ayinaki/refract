@@ -18,6 +18,9 @@ export const edit = (file, edits) => edits.length ? { kind: 4, file, edits } : c
  */
 export const pieces = (file, how, pictures) => ({ kind: 5, file, how, pictures })
 
+// In the order the engine has them.
+const SIDES = ['down', 'up', 'north', 'south', 'west', 'east']
+
 /** A name such as `minecraft:block/stone` or `block/stone` as a path: `block/stone`. */
 export const bare = name => name.replace(/^minecraft:/, '')
 
@@ -190,10 +193,10 @@ export class Files {
 
   /**
    * The model `name` cut along the holes in its pictures, for blocks the client draws without. `holed` says
-   * of a picture whether it has any, `as` gives the name of another picture in place of one, for `mark`, and `plain` leaves out what the game colors by the biome. Returns
-   * the model's name.
+   * of a picture whether it has any, `as` gives the name of another picture in place of one, for `mark`, and `plain`
+   * leaves out what the game colors by the biome. `lock` is what `locks` of states.js gives. Returns the model's name.
    */
-  pieces (name, holed, { plain = false, as = t => `minecraft:${t}`, mark = '' } = {}) {
+  pieces (name, holed, { plain = false, as = t => `minecraft:${t}`, mark = '', lock = {} } = {}) {
     const { elements, textures, flat } = resolve(this.newest, name)
     const keys = [...new Set([...elements.flatMap(e => Object.values(e.faces).map(f => f.texture.slice(1))), ...textures.particle ? ['particle'] : []])]
     const pictures = keys.map(key => {
@@ -203,8 +206,10 @@ export class Files {
       if (own === `minecraft:${t}`) this.texture(t)
       return { key, name: own, file: key !== 'particle' && holed(t) ? `textures/${t}.png` : null }
     })
-    const path = `${bare(name)}_pieces${mark}${plain ? '_plain' : ''}`
-    this.put(`assets/refract/models/${path}.json`, pieces(shaped(this.newest, name), (plain ? 1 : 0) + (flat ? 2 : 0), pictures))
+    const turned = SIDES.map(side => elements.some(e => e.faces[side]) ? lock[side] ?? 0 : 0)
+    const path = `${bare(name)}_pieces${mark}${plain ? '_plain' : ''}${turned.some(Boolean) ? `_${turned.join('')}` : ''}`
+    const how = turned.reduce((all, quarters, i) => all + (quarters << 2 + i * 2), (plain ? 1 : 0) + (flat ? 2 : 0))
+    this.put(`assets/refract/models/${path}.json`, pieces(shaped(this.newest, name), how, pictures))
     return `refract:${path}`
   }
 

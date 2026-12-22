@@ -157,8 +157,11 @@ const NEAR = {
   boat: ['boat'], 'music disc': ['music disc']
 }
 
-/** Why `shown` isn't the same sort of thing as `item` to the player's own game: a list of `[class, detail]`. */
-export function differences (item, shown, protocol) {
+/**
+ * Why `shown` isn't the same sort of thing as `item` to the player's own game: a list of `[class, detail]`.
+ * `limit` is how many go in a slot if the stack says so itself.
+ */
+export function differences (item, shown, protocol, limit) {
   const out = []
   const [real, fake] = [kind(item), kind(shown)]
   if (real !== fake && !NEAR[real]?.includes(fake)) out.push(['kind', `${real} as ${fake}`])
@@ -172,7 +175,7 @@ export function differences (item, shown, protocol) {
     else if (HELD.has(does) && !HELD.has(seems)) out.push(['use', `can't ${does}`])
     else out.push(['use', `${does ?? 'nothing'} as ${seems ?? 'nothing'}`])
   }
-  const [most, allowed] = [FACTS[item].stack ?? 64, FACTS[shown].stack ?? 64]
+  const [most, allowed] = [FACTS[item].stack ?? 64, limit ?? FACTS[shown].stack ?? 64]
   if (most !== allowed) out.push(['stack', `${most} as ${allowed}`])
   if (Boolean(FACTS[item].wears) !== Boolean(FACTS[shown].wears)) out.push(['wear', FACTS[item].wears ? 'no durability bar' : 'wears for nothing'])
   return out
@@ -238,7 +241,8 @@ export function sweep (xlate, protocol, cases) {
       rows.set(c.item, { shown: today, native, name: shown.customName ?? shown.itemName })
       if (native && today !== c.item) fault('replaced', `has it, but gets ${today}`)
       if (!native) {
-        for (const [kind, detail] of differences(c.item, today, protocol)) fault(kind, detail)
+        const limit = stack.components?.find(x => x.type === 'max_stack_size')?.data
+        for (const [kind, detail] of differences(c.item, today, protocol, limit)) fault(kind, detail)
         const english = ids.get(c.item).displayName
         const name = shown.customName ?? shown.itemName
         const key = knownKey(c.item, protocol)
