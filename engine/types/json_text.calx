@@ -25,6 +25,7 @@
 module types.json_text
 
 import nbt.tag.{Form, read, write}
+import std.bytes.{u64_le}
 import std.json.{Json}
 import std.nbt.{Tag}
 import std.text.mutf8
@@ -39,6 +40,9 @@ const MAX_STORED: usize = 65535
 
 // The work (`wire.Reader.work`) for a text and for each part of it. Measured.
 const PART_WORK: i64 = 150
+
+const TOP: u64 = 0x8080808080808080
+const LOW: u64 = 0x7F7F7F7F7F7F7F7F
 
 const QUOTE: u8 = 0x22
 const BACKSLASH: u8 = 0x5C
@@ -122,12 +126,15 @@ pub fn copy_optional_as_json(r: mut Reader, w: mut Writer) ! Error {
 
 /// The component in `tag` as compact JSON text.
 pub fn json_text(tag: Tag) -> String {
-    return "{component(tag)}"
+    var out = String()
+    add(mut out, "", tag)
+    return out
 }
 
 /// Whether `text` fits in an NBT string.
 pub fn fits_nbt(text: String) -> bool {
-    return mutf8.encoded_len(text) <= MAX_STORED
+    // No character takes more than twice its bytes there, so only a long text has to be counted.
+    return text.len() <= MAX_STORED / 2 or mutf8.encoded_len(text) <= MAX_STORED
 }
 
 /// `json_text` for a component that NBT stores as a string.
@@ -136,76 +143,98 @@ pub fn stored_json(tag: Tag) -> String {
     return if fits_nbt(text) { text } else { json_text(start_of(tag)) }
 }
 
-/// The component in `tag` as a JSON tree.
-pub fn component(tag: Tag) -> Json {
-    return value("", tag)
-}
-
-// `tag`, found under `key` (the empty string for a list element or the root).
-fn value(key: String, tag: Tag) -> Json {
+// Adds `tag`, found under `key` (the empty string for a list element or the root).
+fn add(out: mut String, key: String, tag: Tag) {
     match tag {
-        Tag.End => return Json.Null,
-        Tag.Byte(b) => {
-            if is_flag(key) {
-                return Json.Bool(b != 0)
-            }
-            return Json.Int(i64(b))
-        },
-        Tag.Short(n) => return Json.Int(i64(n)),
-        Tag.Int(n) => return Json.Int(i64(n)),
-        Tag.Long(n) => return Json.Int(n),
-        Tag.Float(f) => return Json.Float(f64(f)),
-        Tag.Double(f) => return Json.Float(f),
-        Tag.String(s) => return Json.Str(s.copy()),
-        Tag.ByteArray(bytes) => {
-            var out = List<Json>()
-            for b in bytes {
-                out.push(Json.Int(i64(b)))
-            }
-            return Json.Array(out)
-        },
+        Tag.End => out.push_str("null"),
+        Tag.Byte(b) => out.push_str(if not is_flag(key) { "{b}" } else if b != 0 { "true" } else { "false" }),
+        Tag.Short(n) => out.push_str("{n}"),
+        Tag.Int(n) => out.push_str("{n}"),
+        Tag.Long(n) => out.push_str("{n}"),
+        Tag.Float(f) => add_number(mut out, f64(f)),
+        Tag.Double(f) => add_number(mut out, f),
+        Tag.String(s) => add_string(mut out, s),
+        Tag.ByteArray(bytes) => out.push_str("[{bytes.map(|b| "{b}").join(",")}]"),
         Tag.IntArray(ints) => {
             if key == "id" and ints.len() == 4usize {
                 let most = (i64(ints[0]) << 32) | (i64(ints[1]) & 0xFFFFFFFF)
                 let least = (i64(ints[2]) << 32) | (i64(ints[3]) & 0xFFFFFFFF)
-                return Json.Str(Uuid { most: most, least: least }.hyphenated())
+                add_string(mut out, Uuid { most: most, least: least }.hyphenated())
+                return
             }
-            var out = List<Json>()
-            for n in ints {
-                out.push(Json.Int(i64(n)))
-            }
-            return Json.Array(out)
+            out.push_str("[{ints.map(|n| "{n}").join(",")}]")
         },
-        Tag.LongArray(longs) => {
-            var out = List<Json>()
-            for n in longs {
-                out.push(Json.Int(n))
-            }
-            return Json.Array(out)
-        },
+        Tag.LongArray(longs) => out.push_str("[{longs.map(|n| "{n}").join(",")}]"),
         Tag.List(items) => {
-            var out = List<Json>()
-            for item in items {
-                out.push(value("", item))
+            out.push('[')
+            for (i, item) in items.enumerate() {
+                if i > 0usize { out.push(',') }
+                add(mut out, "", item)
             }
-            return Json.Array(out)
+            out.push(']')
         },
         Tag.Compound(m) => {
             if m.len() == 1usize {
                 if let inner = m.find("") {
-                    return value("", inner)
+                    add(mut out, "", inner)
+                    return
                 }
             }
-            var out = LinkedMap<String, Json>()
+            out.push('{')
+            var first = true
             for (k, v) in m {
                 if k == "type" and is_kind(v) {
                     continue
                 }
-                out.insert(k.copy(), value(k, v))
+                if not first { out.push(',') }
+                first = false
+                add_string(mut out, k)
+                out.push(':')
+                add(mut out, k, v)
             }
-            return Json.Object(out)
+            out.push('}')
         },
     }
+}
+
+// JSON has no infinity and nothing that isn't a number.
+fn add_number(out: mut String, f: f64) {
+    out.push_str(if f - f == 0.0 { "{f}" } else { "null" })
+}
+
+/// Adds `s` to `out` as a JSON string, as `std.json` writes one. A page of a book is a long text with little to escape, so
+/// eight bytes are looked at together, and what is between two escapes is copied whole.
+pub fn add_string(out: mut String, s: String) {
+    let bytes = s.to_bytes()
+    out.reserve(bytes.len() + 2usize)
+    out.push('"')
+    var start = 0usize
+    var i = 0usize
+    while i < bytes.len() {
+        if i + 8usize <= bytes.len() {
+            let x = u64_le(bytes, i)
+            let quote = x ^ 0x2222222222222222
+            let backslash = x ^ 0x5C5C5C5C5C5C5C5C
+            // No byte below 0x20, and none that is zero in the other two: see `wire.is_same_in_java`.
+            if ((x & 0x6060606060606060) + LOW | x) & ((quote & LOW) + LOW | quote) & ((backslash & LOW) + LOW | backslash) & TOP == TOP {
+                i += 8usize
+                continue
+            }
+        }
+        let end = (i + 8usize).min(bytes.len())
+        while i < end {
+            let b = bytes[i]
+            if b < 0x20 or b == QUOTE or b == BACKSLASH {
+                out.push_str(s[start..i])
+                let escaped = "{Json.Str(s[i..i + 1usize].copy())}"
+                out.push_str(escaped[1usize..escaped.len() - 1usize])
+                start = i + 1usize
+            }
+            i += 1usize
+        }
+    }
+    out.push_str(s[start..])
+    out.push('"')
 }
 
 fn is_flag(key: String) -> bool {
@@ -329,4 +358,19 @@ fn a_component_is_read_from_the_wire() ! Error {
     let bytes = w.into_bytes()
     // The JSON string `"ok"` behind its VarInt length.
     assert(bytes == [4, 0x22, 0x6F, 0x6B, 0x22])
+}
+
+@test
+fn a_string_is_escaped_as_the_library_does() {
+    // Each character that is escaped, and some that aren't, at every place of the first two eights.
+    for special in ["\"", "\\", "\n", "\t", "\u{1}", "\u{1F}", " ", "!", "#", "[", "]", "\u{7F}", "é", "漢", "😀"] {
+        for before in 0usize..17usize {
+            for after in [0usize, 1usize, 9usize] {
+                let text = "{String("a").repeat(before)}{special}{String("ø").repeat(after)}{special}"
+                var out = String()
+                add_string(mut out, text)
+                assert(out == "{Json.Str(text.copy())}", "{out}")
+            }
+        }
+    }
 }

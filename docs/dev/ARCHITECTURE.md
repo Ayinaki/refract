@@ -289,6 +289,10 @@ the recipe book, of advancements and of its commands goes that way from where it
 Full shulker boxes are shortened for the same reason, before the first step sees them ([MAPPINGS.md](MAPPINGS.md), "Creative
 stacks").
 
+A long text goes through every step, and a book is a hundred of them. So nothing looks at a text letter by letter when there
+is another way: `Reader.java_string`, `Writer.java_string` and `json_text.add_string` look at eight bytes at once, in the loop
+itself, and copy what needs no change whole.
+
 One thing is not a step's: a client that shows a mob as another one is sent the mob's name with it.
 The engine adds that packet where the spawn enters the chain, and the steps translate it like the
 server's own ([MAPPINGS.md](MAPPINGS.md), "Stand-ins and their names").

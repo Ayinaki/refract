@@ -27,6 +27,10 @@ used here and has merged. See the [install guide](../../plugin/README.md) for bu
   `connection_server_steers` ([Calcite #1447](https://github.com/ellipog/calcite/pull/1447), plugin API 1.12), and the
   server moves the mount by vanilla's own rules from the keys the player holds. The rider then sees each move a
   round trip later than their key.
+- **Calcite leaves out the rest of a click that a block or a mob took.** An older client is shown another block in the place of one
+  it doesn't know. Its game goes on after a click that the real one took, and uses the item in the hand as well. Only the server knows
+  better, so Refract calls `connection_use_once` ([Calcite #1457](https://github.com/ellipog/calcite/pull/1457)) for every
+  client it translates. What takes time, such as eating or drawing a bow, the client starts to show until the server stops it.
 - **Behind a [Velocity proxy](TESTING.md#behind-velocity)**, clients from 1.13 on are let in on the same proof as
   26.4.1: Calcite asks the proxy who the player is and checks its signature with the shared secret. Refract
   passes the question and the answer through. This needs [Calcite #1436](https://github.com/ellipog/calcite/pull/1436),
@@ -64,8 +68,8 @@ used here and has merged. See the [install guide](../../plugin/README.md) for bu
   translator frame on a fresh install. Ordinary tick work keeps its 10 ms limit.
   An explicit per-plugin limit still applies. An overrun disconnects the client, and five in
   a minute switch the plugin off for everybody. Calcite counts the processor time of the call, so a slower
-  processor matters and a busy machine doesn't, and loop turns, 20 million a frame. A million of
-  Refract's turns take about 2.5 ms, so the time runs out first. What an owner can set is in the
+  processor matters and a busy machine doesn't, and loop turns, 20 million a frame. A call of a function
+  counts as a turn too. A million of Refract's turns take 0.5 to 2.5 ms, so the time runs out first. What an owner can set is in the
   [plugin's README](../../plugin/README.md#when-the-log-says-refract-ran-over-its-time-budget).
   The chart records runs with no operator override.
 - Direct clients range from 1.8 (47) through native 26.4.1 (779). The manifest pins

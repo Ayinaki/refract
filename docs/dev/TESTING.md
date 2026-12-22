@@ -902,6 +902,10 @@ From 1.20.3 on a refused text costs the player the connection. No bot notices th
 what each version reads. It was held to the games themselves: `tools/texts` asks thirteen of them about the same texts. The bots of every
 other suite read all they are sent with it as well, and fail with "a text the game refuses".
 
+Clients up to 1.15.2 make up an attribute their game doesn't have for that mob, fail on it, and lose the rest of the packet, such as
+how many hearts a horse has. `lib/strict-attributes.js` knows which mob has which, and every bot fails with "an attribute the game
+makes up".
+
 ```sh
 node tests/harness/bin/texts.js build/xlate                      # every client, half a minute
 node tests/harness/bin/texts.js build/xlate 1.20.6 1.21.10
