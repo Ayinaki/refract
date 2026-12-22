@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { half, writeWhole } from '../places.js'
+import { BRIEF, half, writeWhole } from '../places.js'
 import { clientOf } from './mojang.mjs'
 
 const PROGRAM = fileURLToPath(new URL('./OldLooks.java', import.meta.url))
@@ -18,7 +18,7 @@ const read = file => JSON.parse(fs.readFileSync(file, 'utf8'))
 for (const version of asked.length ? asked : ['1.8.9', '1.9.4', '1.10.2', '1.11.2', '1.12.2']) {
   const { jars } = await clientOf(version)
   const drawn = half(path.join(folder, `${version}-looks.json`))
-  execFileSync('java', ['-Xmx700m', PROGRAM, drawn, ...jars], { cwd: folder, stdio: ['ignore', 'pipe', 'pipe'] })
+  execFileSync('java', [...BRIEF, '-Xmx700m', PROGRAM, drawn, ...jars], { cwd: folder, stdio: ['ignore', 'pipe', 'pipe'] })
   const looks = read(drawn)
   fs.rmSync(drawn)
   const { blocks, shapes } = read(path.join(old, `${version}.json`))
