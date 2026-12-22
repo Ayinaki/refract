@@ -328,7 +328,9 @@ async function main () {
   const wrong = there.flatMap((p, i) => {
     const zip = new Jar(p.version, '', fs.readFileSync(path.join(OUT, `${done.sizes[i].sha1}.zip`)))
     const seen = p.chosen ? strangers(zip, p.client, newest, p.chosen.shown, p.list) : []
-    return [...faults(zip, p.client, p.protocols[0]), ...seen].map(f => `${p.version}: ${f}`)
+    // From 1.21.2 an item names a model of its own, so looks for items alone change nothing the game has.
+    const hides = p.protocols[0] >= NAMED && !p.states.length ? [...zip.files.keys()].filter(f => f.startsWith('assets/') && p.client.files.has(f)) : []
+    return [...faults(zip, p.client, p.protocols[0]), ...seen, ...hides.map(f => `${f} is the game's own`)].map(f => `${p.version}: ${f}`)
   })
   if (wrong.length) throw new Error(`${wrong.length} faults in the packs:\n${wrong.slice(0, 40).join('\n')}`)
   const { parts, files } = first.where
