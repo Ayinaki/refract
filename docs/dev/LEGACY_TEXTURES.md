@@ -84,7 +84,6 @@ gets, and if nothing, why; and what each kind of carrier gives. Before there was
 | 1.8.9 | 909 | 56 |
 | 1.12.2 | 860 | 60 |
 | 1.13.2 | 710 | 196 |
-| 1.21.11 | 145 | 31 |
 
 ### Which states are carriers
 
