@@ -40,6 +40,7 @@ import nbt.tag.{Form, copy}
 import std.nbt.{Tag}
 import steps.s777_778.looks.{ItemLooks}
 import steps.s777_778.maps.{DISPENSE_BEHAVIOR, Maps, SILENT_777}
+import types.parts.{Parts}
 import types.patch.{CUSTOM_DATA, ITEM_NAME, Patch}
 import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
 
@@ -187,6 +188,27 @@ impl Items {
         w.varint(kept)
         w.raw(body.into_bytes())
         try self.removed(mut r, mut w)
+    }
+
+    /// The `Slot` that comes next, taken apart and otherwise as it is. None if it is empty.
+    pub fn split(self, r: mut Reader) -> Parts? ! Error {
+        let count = try r.varint()
+        if count <= 0 { return none }
+        var stack = Parts { count: count, item: try r.varint(), added: [], removed: [] }
+        let added = try r.count(MAX_LIST)
+        let removed = try r.count(MAX_LIST)
+        for _ in 0usize..added {
+            let kind = try r.varint()
+            let c = try self.maps.canon(kind)
+            let start = r.mark()
+            var unused = Writer.new()
+            try self.component(c, mut r, mut unused, 0)
+            var body = Writer.new()
+            r.copy_since(start, mut body)
+            stack.added.push((kind, body.into_bytes()))
+        }
+        for _ in 0usize..removed { stack.removed.push(try r.varint()) }
+        return some(stack)
     }
 
     /// `UntrustedSlot` from `set_creative_mode_slot`: a `Slot` whose component bodies each have a

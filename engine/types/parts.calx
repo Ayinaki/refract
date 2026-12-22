@@ -1,0 +1,193 @@
+/// An item stack of 1.20.5 or later taken apart: its components as they are on the wire, each by its type.
+module types.parts
+
+import nbt.tag.{Form, read, write}
+import std.nbt.{Tag}
+import wire.{Reader, Writer, from_hex, to_hex}
+
+/// `custom_data` has the same number in every version.
+const CUSTOM_DATA: i32 = 0
+/// The most components of a stack that are read.
+const MAX_LIST: usize = 65536
+
+pub struct Parts {
+    pub count: i32
+    pub item: i32
+    /// Component types, each with its body.
+    pub added: List<(i32, List<u8>)>
+    /// The types whose default the stack takes away.
+    pub removed: List<i32>
+}
+
+impl Parts {
+    /// A stack from `set_creative_slot` from 1.21.5 on, where each body has its length in front. None if it
+    /// is empty.
+    pub fn read_lengths(r: mut Reader) -> Parts? ! Error {
+        let count = try r.varint()
+        if count <= 0 { return none }
+        var stack = Parts { count: count, item: try r.varint(), added: [], removed: [] }
+        let added = try r.count(MAX_LIST)
+        let removed = try r.count(MAX_LIST)
+        for _ in 0usize..added {
+            let kind = try r.varint()
+            let left = r.left()
+            let len = try r.length(left)
+            stack.added.push((kind, try r.bytes(len)))
+        }
+        for _ in 0usize..removed { stack.removed.push(try r.varint()) }
+        return some(stack)
+    }
+
+    /// Writes the stack as a `Slot`, or with `lengths` as `read_lengths` reads it.
+    pub fn write(self, w: mut Writer, lengths: bool) {
+        w.varint(self.count)
+        w.varint(self.item)
+        w.varint(i32.wrap(self.added.len()))
+        w.varint(i32.wrap(self.removed.len()))
+        for (kind, body) in self.added {
+            w.varint(kind)
+            if lengths { w.varint(i32.wrap(body.len())) }
+            w.raw(body)
+        }
+        for kind in self.removed { w.varint(kind) }
+    }
+
+    /// A copy of it.
+    pub fn whole(self) -> Parts {
+        return Parts { count: self.count, item: self.item, added: self.added.copy(), removed: self.removed.copy() }
+    }
+
+    /// The body of component `kind`, or none if the stack doesn't have it.
+    pub fn body(self, kind: i32) -> List<u8>? {
+        for (k, body) in self.added {
+            if k == kind { return some(body.copy()) }
+        }
+        return none
+    }
+
+    /// How many bytes its components take.
+    pub fn size(self) -> usize {
+        var size = 0usize
+        for (_, body) in self.added { size += body.len() }
+        return size
+    }
+
+    fn data(self) -> LinkedMap<String, Tag> ! Error {
+        let body = self.body(CUSTOM_DATA) else return LinkedMap<String, Tag>()
+        var r = Reader.new(body)
+        return match try read(mut r, Form.Nameless) {
+            some(Tag.Compound(fields)) => fields,
+            _ => fail "custom data must be a compound",
+        }
+    }
+
+    fn set_data(mut self, fields: own LinkedMap<String, Tag>) {
+        let at = self.added.position(|c| c.0 == CUSTOM_DATA)
+        if fields.is_empty() {
+            if let i = at { _ = self.added.remove(i) }
+            return
+        }
+        var w = Writer.new()
+        write(mut w, Form.Nameless, some(Tag.Compound(fields)))
+        if let i = at {
+            self.added[i] = (CUSTOM_DATA, w.into_bytes())
+        } else {
+            self.added.push((CUSTOM_DATA, w.into_bytes()))
+        }
+    }
+
+    /// Puts `value` under `key` in the stack's own data, where every version keeps what it doesn't know.
+    pub fn put(mut self, key: str, value: i64) ! Error {
+        var fields = try self.data()
+        fields.insert(String(key), Tag.Long(value))
+        self.set_data(fields)
+    }
+
+    /// Takes it out again.
+    pub fn take(mut self, key: str) -> i64? ! Error {
+        var fields = try self.data()
+        let found = fields.remove(String(key)) else return none
+        self.set_data(fields)
+        return match found {
+            Tag.Long(value) => some(value),
+            _ => none,
+        }
+    }
+}
+
+/// Whether two bodies of component `kind` say the same. A game keeps the fields of a compound, enchantments
+/// and the like in an order of its own and sends them back in that.
+pub fn alike(kind: i32, a: List<u8>?, b: List<u8>?) -> bool {
+    let one = a else return b == none
+    let other = b else return false
+    if one == other { return true }
+    if one.len() != other.len() { return false }
+    if kind == CUSTOM_DATA {
+        var (left, right) = (Reader.new(one.copy()), Reader.new(other.copy()))
+        let x = match read(mut left, Form.Nameless) { ok(some(tag)) => tag, _ => return false }
+        let y = match read(mut right, Form.Nameless) { ok(some(tag)) => tag, _ => return false }
+        return same_tag(x, y)
+    }
+    var (left, right) = (one.copy(), other.copy())
+    left.sort()
+    right.sort()
+    return left == right
+}
+
+fn same_tag(a: Tag, b: Tag) -> bool {
+    if let Tag.Compound(x) = a {
+        let Tag.Compound(y) = b else return false
+        if x.len() != y.len() { return false }
+        for (key, value) in x {
+            let other = y.find(key) else return false
+            if not same_tag(value, other) { return false }
+        }
+        return true
+    }
+    if let Tag.List(x) = a {
+        let Tag.List(y) = b else return false
+        if x.len() != y.len() { return false }
+        for (i, value) in x.enumerate() {
+            if not same_tag(value, y[i]) { return false }
+        }
+        return true
+    }
+    return a == b
+}
+
+fn stack_of(bytes: str) -> Parts {
+    var r = Reader.new(from_hex(String(bytes)))
+    return Parts.read_lengths(mut r)!!
+}
+
+fn shown(stack: Parts) -> String {
+    var w = Writer.new()
+    stack.write(mut w, true)
+    return to_hex(w.into_bytes())
+}
+
+@test
+fn a_stack_is_taken_apart_and_put_together() ! Error {
+    // Item 5, twice, with damage (3) of 9, a component 6 of two bytes and without its component 11.
+    let plain = "0205020103010906020a0b0b"
+    var stack = stack_of(plain)
+    assert(shown(stack) == plain and stack.body(3) == some([9]) and stack.body(4) == none and stack.size() == 3usize)
+    var w = Writer.new()
+    stack.write(mut w, false)
+    assert(to_hex(w.into_bytes()) == "020502010309060a0b0b")
+    // A note in its data comes and goes with the component.
+    try stack.put("k", 7)
+    // Compound (0a), a long (04) called "k", and the end: 14 bytes.
+    assert(shown(stack) == "0205030103010906020a0b000e0a0400016b0000000000000007000b")
+    assert((try stack.take("k")) == some(7) and shown(stack) == plain and (try stack.take("k")) == none)
+}
+
+@test
+fn a_new_order_says_the_same() {
+    // {a: 1b, b: 2b} and {b: 2b, a: 1b}, and one with the numbers changed about.
+    let (one, other, changed) = (from_hex("0a0100016101010001620200"), from_hex("0a0100016202010001610100"), from_hex("0a0100016102010001620100"))
+    assert(alike(0, some(one.copy()), some(other.copy())) and not alike(0, some(one.copy()), some(changed)))
+    // Two enchantments in either order.
+    assert(alike(14, some([2, 5, 1, 9, 3]), some([2, 9, 3, 5, 1])) and not alike(14, some([1, 5, 1]), some([1, 5, 2])))
+    assert(alike(3, none, none) and not alike(3, some(one), none))
+}

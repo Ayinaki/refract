@@ -177,6 +177,7 @@ impl Handler<Store> for DestroyEntity {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let entity = try ctx.r.varint()
         _ = ctx.store.kinds.remove(entity)
+        if ctx.store.mount == some(entity) { ctx.store.mount = none }
         var w = Writer.new()
         w.varint(1)
         w.varint(entity)
