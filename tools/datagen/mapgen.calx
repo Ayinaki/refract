@@ -5,7 +5,7 @@
 import std.fs.{is_dir, list, read_text}
 import std.json.{Json, parse}
 import emit.{HEADER}
-import itemnames.{ItemStep, collect, display_names, durabilities, egg_names, item_step, names_source}
+import itemnames.{ItemStep, collect, display_names, egg_names, item_step, names_source, numbers_of}
 import mapbuild.{Built, build, find_key, nearest, refine_up}
 import mapfmt.{Entry, data_source, encode}
 import maprules.{Rules, parse_rules}
@@ -464,7 +464,7 @@ pub fn generate_mappings(root: String, mcdata: String, supplement: String) -> Ma
     let newest = find_file(mcdata, supplement, paths, versions[last], FILES[ITEM]) else { fail "the newest version has no items" }
     let shown_names = try display_names(newest)
     let eggs = try egg_names(item_steps, flat_items, shown_names)
-    files.insert(String(NAMES_PATH), names_source(try collect(item_steps, shown_names, try durabilities(newest)), eggs))
+    files.insert(String(NAMES_PATH), names_source(try collect(item_steps, shown_names, try numbers_of(newest, "maxDurability"), try numbers_of(newest, "stackSize")), eggs))
     let types = find_file(mcdata, supplement, paths, versions[last], FILES[ENTITY_TYPE]) else { fail "the newest version has no entities" }
     files.insert(String(MOBS_PATH), mobs_source(try read_mobs(types), mob_steps, PROTOCOLS[last]))
     let data = encode(protocols, entries)
