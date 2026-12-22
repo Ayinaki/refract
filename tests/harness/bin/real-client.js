@@ -14,7 +14,7 @@ import { galleryOf } from '../lib/real-client/gallery.js'
 import { startGate } from '../lib/real-client/gate.js'
 import { errors, newTroubles, rawKeys, troubles } from '../lib/real-client/logs.js'
 import { install } from '../lib/real-client/mojang.js'
-import { ANSWERS, OWN_SENT, READY, SAYS_IT_FAILED, THINKS_MS, answerPack, expected, itemsOf, ownPack, serveOwn } from '../lib/real-client/packs.js'
+import { ANSWERS, BY_CHAT, OWN_SENT, READY, SAYS_IT_FAILED, THINKS_MS, answerPack, expected, itemsOf, ownPack, putInByHand, serveOwn } from '../lib/real-client/packs.js'
 import { fromMiddle, makePlayer } from '../lib/real-client/player.js'
 import { SCENARIOS, sceneFrom } from '../lib/real-client/scenarios.js'
 import { calciteServer, freshServer, vanillaServer, worldOf } from '../lib/real-client/server.js'
@@ -38,7 +38,8 @@ scenarios. Linux only. Writes logs, screenshots, report.json and summary.md to -
   --latency <ms>        how late each way is, default 0
   --pack <what>         wait for Refract's resource packs, and when the game asks about one say yes or
                         no. broken: say yes, and the download fails. own: say yes, on a server that
-                        has a pack of its own, with pink diamonds. The settings have to turn the
+                        has a pack of its own, with pink diamonds. asked and by-hand: for scenes about
+                        the message on 1.8. The settings have to turn the
                         packs on for the version, and trace what is sent
   --slot <n>            picks the ports, default 100`
 
@@ -71,17 +72,19 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
     const open = async () => { await client.waitFor(LOADED, 25000).catch(() => {}); await sleep(1000) }
     gate = await startGate({ port: port + 1, to: port, latencyMs, open, losePacks: pack?.answer === 'broken' })
     // 1.8.7 to 1.8.9 crash on their first server pack if this folder is missing (docs/dev/LEGACY_TEXTURES.md).
-    if (pack && !untouched && minorOf(version) === 8) fs.mkdirSync(path.join(work, `client-${kind}`, 'game', 'server-resource-packs'), { recursive: true })
+    const game = path.join(work, `client-${kind}`, 'game')
+    const makeFolder = () => fs.mkdirSync(path.join(game, 'server-resource-packs'), { recursive: true })
+    if (pack && !untouched && minorOf(version) === 8 && !BY_CHAT.includes(pack.answer)) makeFolder()
     // From 1.20 on the game finds the server it joins at first in the list, and keeps the yes to its pack there. Up
     // to 1.16.5 it crashes on a yes to any server's pack if it joined that way and the list has a server in it.
     const usesList = untouched && toProtocol(version) >= 763
     const writeList = () => {
-      const game = path.join(work, `client-${kind}`, 'game')
       fs.mkdirSync(game, { recursive: true })
       fs.writeFileSync(path.join(game, 'servers.dat'), serverList('Refract', `127.0.0.1:${gate.port}`))
     }
     if (usesList) writeList()
-    client = startClient(installed, { display, dir: path.join(work, `client-${kind}`), logFile: clientLog, name: NAME, server: { host: '127.0.0.1', port: gate.port }, options })
+    const byHand = pack?.answer === 'by-hand' ? await putInByHand({ version, port, game }) : {}
+    client = startClient(installed, { display, dir: path.join(work, `client-${kind}`), logFile: clientLog, name: NAME, server: { host: '127.0.0.1', port: gate.port }, options: { ...options, ...byHand } })
     await client.joinByMenu()
     const picture = (name) => { display.shot(path.join(out, 'shots', name)); report.shots.push(name) }
     let questions = 0
@@ -160,7 +163,14 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
     client.focus()
     await sleep(1500)
     log(`in the game after ${Math.round(report.joinedMs / 1000)} s`)
-    const player = makePlayer({ client, server, display, shotsDir: path.join(out, 'shots'), report, log, lost: gaveUp })
+    // A player who has read the message makes the folder while the game runs, and then says yes.
+    const question = async () => {
+      makeFolder()
+      const before = gate.packs.length
+      await reply()
+      if (gate.packs.length !== before + 1) throw new Error('the client did not fetch the pack')
+    }
+    const player = makePlayer({ client, server, display, shotsDir: path.join(out, 'shots'), report, log, question, lost: gaveUp })
     // Out by the last button of the game's menu, and in again by the first server of the list it then shows.
     player.leaveAndJoin = async () => {
       const middle = [0, Math.floor(size.height / GUI_SCALE / 4) + 114 - size.height / GUI_SCALE / 2]
@@ -304,7 +314,9 @@ run(async () => {
     if (scene.own && pack) pack.changes = scene.own
     return sceneFrom(scene)
   })
-  const settings = values.settings ? fs.readFileSync(values.settings, 'utf8') : 'debug = true\ntrace = true\ntrace_lines_per_tick = 200\n'
+  // 1.8 is offered the pack only if its player asks for it, or the server's owner turns it on.
+  const on18 = values.pack && !BY_CHAT.includes(values.pack) ? 'newer_textures_1_8 = true\n' : ''
+  const settings = values.settings ? fs.readFileSync(values.settings, 'utf8') : `debug = true\ntrace = true\ntrace_lines_per_tick = 200\n${on18}`
   if (values.pack && !/^trace = true\s*$/m.test(settings)) throw new Error('--pack reads the trace, so the settings need `trace = true`')
 
   const began = Date.now()

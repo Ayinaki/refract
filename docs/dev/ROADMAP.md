@@ -32,8 +32,8 @@ Take an entry out in the pull request that fixes it, and add what you find.
   said yes to it. What it would win, hide and cost is in [LEGACY_TEXTURES](LEGACY_TEXTURES.md#an-idea-one-pack-out-of-the-servers-and-ours).
 - **The packs behind a proxy** are not tried. Calcite serves them on the address the player joined on, which with Velocity in
   front is the proxy's.
-- **On 1.8 the server list has to allow resource packs first**, and nothing tells the player so. A chat message at the first join
-  would. *Read in code.*
+- **After a yes in 1.8's chat, blocks already in sight keep their old look** until the player joins again. *Measured* with bots.
+  Sending the chunks once more would mend it. Start: `settle` in `engine/steps/s777_778/packs.calx`.
 - **Three items are lit a little differently in a slot** up to 1.16.5: `calibrated_sculk_sensor`, `shelf_mushroom` and `decorated_pot`.
   *Seen in Mojang's own client.* Those games can't light them from the front, see [LEGACY_TEXTURES](LEGACY_TEXTURES.md).
 

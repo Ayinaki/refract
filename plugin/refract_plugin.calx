@@ -4,12 +4,14 @@ import calcite.{AbiError, CALL_KIND_ASYNC, CALL_KIND_FRAME, CALL_KIND_MESSAGE, C
 import calcite.abi.{ConnectionFrames, connection_frame}
 import blocks.{answer, ask}
 import calcite.kit.{to_bytes}
+import memory
 import debug.{Debug, Sent, client_fields, quiet_summary, server_fields, summary, trace_line}
 import refract.diag.{loss_name}
 import refract.pipeline.{Atlas, Mode, Output, Translator}
 import refract.refract.{atlas}
 import refract.settings.{Settings, default_text}
 import refract.state.{Bound, State}
+import refract.step.{NO_MEMORY}
 import refract.version.{CONFIGURATION_FROM}
 import refract.wire.{Reader}
 import std.nbt.{Tag}
@@ -69,6 +71,7 @@ fn call(ctx: u64, kind: u32, target: u64, len: u32) -> i32 {
             if let err(_) = theirs.asked(GlobalCtx { token: ctx }) { return STATUS_OK }
         } else {
             answer(RegionCtx { token: ctx }, target)
+            memory.serve(RegionCtx { token: ctx }, target)
         }
     }
     return STATUS_OK
@@ -309,7 +312,12 @@ fn relay(net: NetCtx, t: mut Translator, out: mut Output, dbg: mut Debug, player
         let problem = out.problems[0].copy()
         try net.log(LOG_LEVEL_WARN, "Translation error in {problem.step} for {problem.name} on {problem.protocol}: {problem.message}")
     }
-    try emit(net, protocol, out, direction)
+    try emit(net, protocol, out, direction, false)
+    if out.recall and not memory.recall(net, CURRENT) {
+        // Nobody to ask, and the step waits for an answer.
+        _ = t.clientbound(i32.wrap(memory.custom_payload()), memory.told(String(NO_MEMORY)), mut out)
+        try emit(net, protocol, out, direction, true)
+    }
     return problems
 }
 
@@ -443,8 +451,9 @@ fn trace_output(net: NetCtx, t: Translator, player: String, protocol: i32, way: 
     say(net, LOG_LEVEL_INFO, trace_line(player, way == Bound.Clientbound, input.state, input.id, input.name, input.size, outs, fields))
 }
 
-fn emit(net: NetCtx, protocol: i32, out: Output, direction: u32) ! AbiError {
-    var replaced = false
+// `more`: the packet that arrived has been dealt with, and these come on top of it.
+fn emit(net: NetCtx, protocol: i32, out: Output, direction: u32, more: bool) ! AbiError {
+    var replaced = more
     for packet in out.to_client {
         if not replaced and direction == DIRECTION_CLIENTBOUND {
             try net.frame_replace(u32.wrap(packet.id), out.body(packet))
@@ -463,6 +472,7 @@ fn emit(net: NetCtx, protocol: i32, out: Output, direction: u32) ! AbiError {
     }
     if not replaced { try net.packet_cancel() }
     ask(net, CURRENT, protocol, out.asks.copy(), out.around.copy(), out.digs.copy())
+    if let what = out.remember { memory.remember(net, CURRENT, what) }
     theirs.ask_packs(net, CURRENT, protocol, out.packs)
     if let on = out.steers {
         // The packets themselves are fine without it: the mount then stands still.

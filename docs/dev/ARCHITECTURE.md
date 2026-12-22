@@ -278,6 +278,10 @@ ways, as the two ends are once the logins are over.
   answer is a `custom_payload` on `dig_speed.CHANNEL` with the block and the tool, which goes no
   further than the engine.
 
+  `remember` and `recall` are what a step wants remembered about the player, and that it wants to know it
+  (`ctx.remember(what)`, `ctx.recall()`). The host answers a `recall` with a `custom_payload` on the engine's own
+  channel, which the step takes. The plugin keeps the text with the world, under the player's UUID (`plugin/memory.calx`).
+
 A step can also say that a packet may wait (`Ctx.to_client_later`). Calcite gives one call 20 ms, and
 a player's whole recipe book is written anew by up to 40 steps. So are the advancements. Those of the recipes, which
 the game never shows, end in step s772_773, but a data pack can have a thousand of its own. So `engine/later.calx` keeps it and

@@ -42,6 +42,10 @@ import words.component.{Words}
 /// `gen.packets.packet_names` does.
 pub type Names = fn(i32, State, Bound) -> List<String>
 
+/// The channel of the host's answer to `Ctx.recall`, and the answer of one that can't remember.
+pub const MEMORY: str = "refract:memory"
+pub const NO_MEMORY: str = "?"
+
 /// What happens to a packet at a step.
 pub enum Action {
     Same
@@ -184,6 +188,19 @@ impl<S> Ctx<S> {
     /// no world to look in (`xlate`), and the plugin answers only for blocks within reach.
     pub fn ask_block(mut self, at: Position) {
         self.effects.push(Effect.AskBlock(at))
+    }
+
+    /// Asks the host for what it remembers about this player (`remember`). The answer comes later, as a
+    /// `custom_payload` of the server's on the channel `MEMORY` with one string: what was remembered, nothing
+    /// if nothing was, or `NO_MEMORY` if the host can't remember. A host without players never answers.
+    pub fn recall(mut self) {
+        self.effects.push(Effect.Recall)
+    }
+
+    /// Has the host remember `what` about this player, also when they come back another day, in place of what
+    /// it remembered before.
+    pub fn remember(mut self, what: String) {
+        self.effects.push(Effect.Remember(what.copy()))
     }
 
     /// Asks the host to send the client, as `ask_block` does, those of the six blocks beside `at` that
