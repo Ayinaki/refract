@@ -3,6 +3,7 @@ module steps.s340_393.play
 
 import step.{Ctx, Handler}
 import steps.s340_393.chunk.{effect_state, state}
+import steps.s340_393.counted.{Counted}
 import steps.s340_393.sidebar.{Board}
 import steps.s340_393.store.{Store}
 import types.sound.{numbered}
@@ -18,6 +19,7 @@ impl Handler<Store> for Join {
         ctx.store.kinds.clear()
         ctx.store.tiles.clear()
         ctx.store.board = Board.new()
+        ctx.store.counted = Counted.new()
         ctx.pass()
     }
 }

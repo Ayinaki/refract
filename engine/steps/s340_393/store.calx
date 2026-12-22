@@ -3,6 +3,7 @@
 module steps.s340_393.store
 
 import mappings.lookup.{IdMap, Registry, load}
+import steps.s340_393.counted.{Counted}
 import steps.s340_393.recipes.{Recipes}
 import steps.s340_393.sidebar.{Board}
 import types.ids.{Ids}
@@ -25,6 +26,7 @@ pub struct Store {
     /// state. Their type or colour is in the block entity up to 1.12.2, and the server's own data for
     /// it, which takes the place of what is there, doesn't say.
     pub tiles: Map<i64, Map<i32, i32>> = Map<i64, Map<i32, i32>>()
+    pub counted: Counted
 }
 
 /// Resolve embedded tables once per connection.
@@ -36,6 +38,6 @@ pub fn new_store() -> Store {
         biomes: maps.table(393, 340, Registry.Biome)!,
         effects: maps.table(393, 340, Registry.Effect)!,
         objects: maps.table(393, 340, Registry.ObjectType)!,
-        skylight: true, kinds: Map<i32, i32>(), completion: 0, slash: false, enchanting: -1, recipes: Recipes.new(), board: Board.new(),
+        skylight: true, kinds: Map<i32, i32>(), completion: 0, slash: false, enchanting: -1, recipes: Recipes.new(), board: Board.new(), counted: Counted.new(),
     }
 }

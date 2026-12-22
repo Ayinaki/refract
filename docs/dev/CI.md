@@ -20,7 +20,7 @@ All jobs of `ci` start at the same time but the last:
 | Calx check | `calx check` and `fmt --check`, four files at a time (`.github/scripts/calx-ci.sh`) | Linux, Windows |
 | Calx test | `calx test` for every file with tests, four at a time, on two machines with Linux and three with Windows | Linux, Windows |
 | Plugin | `calx doctor` and the native plugin | Linux, Windows |
-| Every packet on every version | The sweeps over blocks, slots, texts, tags, commands, entities, sounds and the slowest call, and the generated tables, nine programs at a time (`together.sh`) | Linux |
+| Every packet on every version | The sweeps over blocks, slots, texts, tags, statistics, commands, entities, sounds and the slowest call, and the generated tables, ten programs at a time (`together.sh`) | Linux |
 | Every item (1 to 3) | Every item to a third of the versions and back | Linux |
 | Every item, the page | Puts the three thirds together, fails if a version is missing, and compares `docs/ITEMS.md` | Linux |
 | Harness unit tests | The Node tests | Linux, Windows |

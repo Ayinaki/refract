@@ -1013,6 +1013,18 @@ node tests/harness/bin/tags.js build/xlate
 node tests/harness/bin/tags.js build/xlate 754 1.17.1
 ```
 
+The statistics sweep sends a count for everything 26.4.1 counts, 10,145 things and each count another number, to every client. A client
+keeps one count for each thing, the last it gets, so the count of a newer block under its stand-in's name would hide the
+stand-in's own. Until 22 December 2026 that happened from 1.13 to 1.21.10: a player with 5,000 oak planks and 3 of pale oak could read either.
+The sweep fails when a client is told a count twice, under another thing's name, or not at all though it has the thing.
+What the client lacks is left out (`engine/types/stats.calx`). Before 1.13 the variants of a block are one count, and the sweep sees
+only that none comes twice; the sum is unit-tested in `engine/steps/s340_393/entry_test.calx`.
+
+```sh
+node tests/harness/bin/statistics.js build/xlate
+node tests/harness/bin/statistics.js build/xlate 1.16.5 1.20.4
+```
+
 The command sweep sends every argument a command of 26.4.1 can have to every client from 1.13 on: all 63 parsers with each form
 of what follows them, with and without suggestions, at the end of a command and before another word. It reads the result as
 strictly as the game does (`lib/survival/command-tree.js`). A client that meets a parser it lacks, or from 1.19.3 to 26.3 a
