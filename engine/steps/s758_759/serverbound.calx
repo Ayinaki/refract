@@ -3,26 +3,47 @@
 module steps.s758_759.serverbound
 
 import step.{Ctx, Handler}
+import steps.s758_759.digs.{START, STOP, Unfinished}
 import steps.s758_759.store.{Store}
 import types.v119
+import wire.{Writer}
 
 const MAX_LIST: usize = 128
 
 /// `block_dig` (vanilla `player_action`): action, position, face; and the number `Sequenced`
-/// gives. The step remembers the dig until the server has answered it (`digs`).
+/// gives. The step remembers the dig until the server has answered it, and before the next one
+/// starts it finishes those the client did not (`digs`).
 pub struct Dig {}
 
 impl Handler<Store> for Dig {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let action = try ctx.r.varint()
         let at = try ctx.r.i64()
-        let sequence = ctx.store.next_sequence()
-        ctx.store.digs.client(action, at, sequence)
-        ctx.w.varint(action)
-        ctx.w.i64(at)
-        ctx.r.copy_rest_to(mut ctx.w)
-        ctx.w.varint(sequence)
+        let face = try ctx.r.u8()
+        if action == START {
+            let left = ctx.store.digs.unfinished()
+            finish(mut ctx, left)
+        }
+        dig(mut ctx, action, at, face)
     }
+}
+
+/// Sends the finish of digs the client left without one.
+pub fn finish(ctx: mut Ctx<Store>, left: List<Unfinished>) {
+    for d in left {
+        dig(mut ctx, STOP, d.at, d.face)
+    }
+}
+
+fn dig(ctx: mut Ctx<Store>, action: i32, at: i64, face: u8) {
+    let sequence = ctx.store.next_sequence()
+    ctx.store.digs.client(action, at, face, sequence)
+    var w = Writer.new()
+    w.varint(action)
+    w.i64(at)
+    w.u8(face)
+    w.varint(sequence)
+    ctx.to_server("block_dig", w)
 }
 
 /// `arm_animation` (vanilla `swing`), unchanged: a client swings its arm every tick while it digs.
@@ -31,6 +52,18 @@ pub struct Swing {}
 impl Handler<Store> for Swing {
     fn run(ctx: mut Ctx<Store>) ! Error {
         ctx.store.digs.swing()
+        ctx.pass()
+    }
+}
+
+/// `position`, `position_look`, `look` and `flying`, unchanged. The step sees by them that a client
+/// no longer digs.
+pub struct Move {}
+
+impl Handler<Store> for Move {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let left = ctx.store.digs.moved()
+        finish(mut ctx, left)
         ctx.pass()
     }
 }

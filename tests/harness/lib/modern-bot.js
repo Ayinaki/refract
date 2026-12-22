@@ -307,7 +307,7 @@ export async function runModernBot ({
       async function trip (dimension) {
         const count = respawns
         const moves = teleports
-        command(`calcite dimension minecraft:${dimension} ${username}`)
+        command(`dimension minecraft:${dimension} ${username}`)
         await wait('respawn and teleport to ' + dimension, () => respawns > count && teleports > moves)
         check(world.dimension === 'minecraft:' + dimension, 'wrong destination ' + world.dimension)
         const result = await loaded()

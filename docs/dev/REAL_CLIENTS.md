@@ -49,9 +49,10 @@ where that is `0 -60 0`. The world is flat, and the player is in survival mode.
 |---|---|
 | `{"command": "summon cow 3 -60 3"}` | Types a server command. |
 | `{"stand": [0.5, 0, 0.5], "look": [2.5, 0.5, 0.5]}` | Puts the player there, looking at that point. |
-| `{"left": 3000}`, `{"right": 80}` | Holds a mouse button for so many milliseconds. |
+| `{"left": 3000}`, `{"right": 80}` | Holds a mouse button for so many milliseconds. `"held": "shift"` holds a key meanwhile. |
 | `{"key": "e"}`, `{"hold": "w", "ms": 800}` | Presses or holds a key, by its X name (`Escape`, `F5`, `space`). |
-| `{"click": "chest", "slot": {"chest": 0}}` | Clicks a slot of the open window: `chest` or `inventory`, and `chest`, `main` or `hotbar` with a number from 0. |
+| `{"click": "chest", "slot": {"chest": 0}}` | Clicks a slot of the open window: `chest` or `inventory`, and `chest`, `main` or `hotbar` with a number from 0. `"rows"` is how many rows the chest has, if not 3; a hopper is one of 1 row whose first slot is number 2. `"held"` holds a key here too, and `"button": 3` is the right one. |
+| `{"point": [-73, -40]}` | Clicks so many interface pixels right of and below the middle of the screen, for what is not a slot. |
 | `{"say": "hello"}` | Says it in chat. |
 | `{"wait": 1000}`, `{"shot": "name"}` | Waits; takes a picture. |
 | `{"expect": "block 2 -60 0 minecraft:air"}` | Asks the server `execute if ...` and fails if it says no. |
@@ -73,11 +74,29 @@ Each version's folder has `summary.md`, which is also on the run's page, and one
 | `server-*.txt` | The server's crash reports, with the ones it writes when the plugin runs over its time budget |
 | `windows.txt` | Only after a failure: the windows on the display |
 
+With `pack`, the check `pack: ...` in `report.json` says how many questions there were and how many
+milliseconds after each yes the game had loaded the pack (`loadedMs`). The scene starts after that.
+
 The control joins, chats, walks and stays for 15 seconds on a server of the client's own version. If the
 control did not get in either, the run says nothing about Refract. Warnings
 in the Refract session that the control did not have are listed by themselves. Numbers and
 addresses are ignored in that comparison. A warning can still be the client's own, because the
 control does less, so read it before you call it a fault.
+
+## Compare the items with the newest game
+
+An item can look wrong without looking missing. `tests/harness/bin/item-looks.js` cuts every item out of the chest
+pictures and compares it with the same item in the newest game's own pictures:
+
+```sh
+gh workflow run real-client.yml -f versions=26.4.1 -f control=false -f scene='{"items":"newer 1.14.4"}'
+node tests/harness/bin/item-looks.js --with out/client-26.4.1/26.4.1/refract --out looks.png \
+  out/client-1.16.5/1.16.5/refract out/client-1.20.1/1.20.1/refract
+```
+
+It prints how many items are the same and lists the ones that are far apart, and `looks.png` shows those, one row an
+item: the newest game first, then each version. From 1.21.10 on, most are the same to the pixel. Older games light a
+block in a slot a little differently, so there a number is only a reason to look.
 
 ## What a run covers
 
@@ -110,7 +129,8 @@ Known limits:
 4. The client joins by its own start arguments: `--server` and `--port`, or quick play from 1.20. It
    connects through a small gate that passes the bytes on. Clients from 1.14 to 1.19.4 connect while they
    still load their textures, and on a slow machine that crashes them on Mojang's server too, so the gate
-   opens when they are done. The gate also adds the latency you ask for.
+   opens when they are done. Only the first connection waits: the game also fetches its resource packs
+   through the gate. The gate also adds the latency you ask for.
    1.17 crashes on any server when it is started that way, so it joins through Multiplayer, Direct Connection.
 
 **Mojang's files stay on the runner.** They go in a folder outside the repository and outside what is

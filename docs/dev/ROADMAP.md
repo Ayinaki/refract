@@ -34,8 +34,11 @@ Take an entry out in the pull request that fixes it, and add what you find.
 [ITEMS](../ITEMS.md) lists what every item becomes on every version and what a creative player's stack loses. *Measured* in the
 packets. Its rows marked "Open" are what is left:
 
-- **Stand-ins that place, stack or act like something else**: raw metals as ore, bundles as leather that stacks to 64, cushions as
-  carpets. A spear can't be charged on 1.9 to 1.21.10. Start: `tools/datagen/mappings/fallbacks.txt`.
+- **Items used by holding the button do nothing** where the stand-in isn't held: spears on 1.9 to 1.21.10, tridents on 1.9 to
+  1.12.2, bundles, spyglasses, goat horns and brushes on the versions without them. The server never hears that the button was let go. *Read in
+  the packets.*
+- **Stand-ins stack higher or lower than the real item**, and a tool worn past the stand-in's durability looks broken. From 1.20.5 a
+  stack can say both itself. Start: `engine/types/patch.calx`.
 - **A creative player's stack comes back without what the version doesn't know**: an item model, a maximum stack size, a book's
   colours. Only when that player moves it. Start: the marks in `engine/types/substitute.calx` and `patch.calx`.
 - **Items newer than the client have no look of their own before 1.14.** They show as their stand-in.
@@ -45,40 +48,35 @@ packets. Its rows marked "Open" are what is left:
 
 ### Blocks
 
-- **Blocks that break at one click for the client but not for the server** (lanterns, candles, amethyst, bamboo, eggs) can't be
-  broken on 1.18.2 and older. *Measured.* Fixed in #163. What stays: of several such blocks clicked within about half a second of
-  each other, one can come back once, because the server finishes one block at a time (*measured* in Mojang's own 1.8.9 and
-  1.12.2). Start: `engine/steps/s758_759/digs.calx`, which could keep the lost dig and send it again.
+- **Several slow blocks clicked away quickly in a row** on 1.18.2 and older, blocks that break at one click for the client
+  only (lanterns, candles, amethyst, bamboo, eggs). Of those clicked within about half a second of each other one can come
+  back once, because the server finishes one block at a time. *Measured* in Mojang's own 1.8.9 and 1.12.2. One at a time they
+  break. Start: `engine/steps/s758_759/digs.calx`, which could keep the lost dig and send it again.
 - **Digs that end too early for the server**: deepslate as stone, a copper bulb as a redstone lamp, bells, some slabs. The server
   now finishes the dig, so the block can flash back for a moment. Deepslate redstone ore may come back when it is hit early.
   *Read in code.*
 - **Stand-ins that are solid where the block is not.** Powder snow can be stood on up to 1.16.5. *Read in code.* Start: the block tables ([MAPPINGS](MAPPINGS.md)).
 - **Stand-ins that are not solid where the block is.** A campfire is fire up to 1.13.2, so it can't be aimed at, broken or cooked
-  on. A soul campfire is fire and a soul lantern a torch on 1.14 to 1.15.2, though those clients have the plain ones. The same
-  goes for lanterns, candles, amethyst, bamboo, sea pickles, rods and wall hanging signs on versions without them. *Read in
-  code*, and not known whether the server puts the player back.
+  on. The same goes for lanterns, candles, amethyst, bamboo, sea pickles, rods and wall hanging signs on versions without them.
+  *Read in code*, and not known whether the server puts the player back.
 - **Small plants as a lily pad**: big and small dripleaf, its stem and frogspawn. They look and stand wrong. *Read in code.*
 - **Block states the client doesn't know.** On 1.8.9 `26:4-7`, `137:2-5`, `137:8-13` and `175:12-13`, on 1.12.2 `26:4-7` and
   `175:12-13`. *Read in the tables*, the effect on screen is not known.
-- **Leaf litter can't be placed on grass** on 1.8.9: the client takes the item for a dead bush and refuses by itself. *Measured* in
-  Mojang's own client. Other items with a pickier stand-in are likely to do the same.
 - **Placing and using has not been gone through**: both halves of doors, beds and tall plants after a refusal, slabs onto slabs,
   blocks that turn by the player's look, placing against a stand-in, buckets and waterlogging before 1.13, and every block that
   answers a click. `place`, `use` and `refused` in the survival suite cover samples.
-- **The biome may be read at the wrong height** on 1.14.4 and older, whose world is shown 64 blocks higher. Water, grass and rain
-  would have the wrong colour in places. *Read in code.*
 - Known from #147: a hole dug from more than 5.5 blocks away stays open on the client, a sign put back has no text, and a bucket
   emptied under spawn protection can leave water only the client sees. *Read in code.*
 
 ### Movement
 
 - **Blocks that are lower or narrower on the client than on the server.** On 1.8.9 the barrel, shulker boxes and soul soil are 1/8
-  lower, a lily pad 1/64 high instead of 3/32, a ladder 1/8 thick instead of 3/16, a hopper's floor 5/8 instead of 11/16. Sculk
+  lower, and a hopper's floor is 5/8 instead of 11/16. Sculk
   sensors, candle cakes and big dripleaf differ too, and the blocks above that are not solid have no box at all. A player on or
   beside one may be put back again and again. *Read in the client's files.* Not tried against Calcite, and the other versions
-  are not compared. minecraft-data's 1.8 boxes are those of 1.9, so a 1.8 bot can't show it by walking.
-  Idea for a fix: a step that remembers where such blocks are, as `engine/types/fires.calx` does for fire, and lifts the player's
-  height to the server's on the way up.
+  are not compared.
+  Idea for a fix: better stand-ins, or a step that remembers where such blocks are, as `engine/steps/s047_107/thin.calx` does for
+  ladders and lily pads, and gives the server a place outside of them.
 - **Beds, elytra and game modes** have stages on the branch `steps/modes`, which found no fault. They need rows in
   [TESTING](TESTING.md) and a pull request. More kinds of teleport are on `harness/teleport-kinds`.
 
@@ -87,7 +85,6 @@ packets. Its rows marked "Open" are what is left:
 - **The recipe book on 1.12.0** shows what the player knows, but a click on a recipe does nothing. That version moves the items
   itself and tells the server of it in one packet (`prepare_crafting_grid`), which `engine/steps/s335_338` refuses. From
   1.12.1 on the server fills the grid. Idea: turn the moves into ordinary clicks.
-- **The smithing table doesn't open** on clients older than 1.19.4. *Read in code.* It needs a stand-in window.
 - **The second beacon effect and the ender chest** are not checked.
 - **Other windows**: storage, crafting, furnaces, brewing, anvil, enchanting, beacon, trading, riding, lectern, workshops. The
   stages for them are in #167. 1.11.2, 1.18.2, 1.20.1, 1.20.4 and 1.21.1 were never gone through, nor brewing on 1.20.6 and
@@ -98,20 +95,16 @@ packets. Its rows marked "Open" are what is left:
 
 ### Entities
 
-Nothing here throws a client out. All *read in the client's files* unless it says otherwise.
+[ENTITIES](../ENTITIES.md) has every entity on every client, with its stand-in, size, name and what is lost. Nothing here throws a client
+out. All *read in the client's files* unless it says otherwise.
 
-- **Horses on 1.8 to 1.10.2**: rearing shows as eating, an open mouth as rearing, and a bred donkey or mule wears a chest. 1.11 moved
-  the flags. **A sheared snow golem** keeps its pumpkin there. Start: `engine/steps/s210_315`.
-- **Skeletons don't aim, zombies and illagers don't raise their arms** on 1.9 to 1.13.2. 1.14 moved the flag. Start:
-  `engine/steps/s404_477/metadata.calx`.
-- **A lingering potion's cloud starts too small** on 1.9 to 1.19.2, whose default radius is 0.5 and not 3. Start:
-  `engine/steps/s760_761`.
+- **Stand-ins that could be closer**, *measured* with the table. A strider is a small magma cube up to 1.15.2, a ravager a witch or a vindicator, a copper golem an iron golem three times
+  its height, and fish, turtles, frogs and axolotls are squid. Start: `tools/datagen/mappings/fallbacks.txt`.
+- **Not shown at all**: text, block and item displays before 1.19.4, and cushions before 26.3. An ominous item spawner is an armour stand
+  up to 1.20.4, which it should not be. *Measured.*
 - **A thrown potion can lose its colour** on 1.9 to 1.9.4. Vanilla has the same fault.
 - **Steering on 1.8**: how such a client rides and steers has not been designed yet.
-- **Not looked at**: angry wolves, tamed cats, text displays before 1.19.4, the wood of a boat in Mojang's own client, and
-  hitting a mob with Mojang's own 1.8.9.
-- **A `NullPointerException` in the log** of 1.8.9 to 1.10.2 when a mob appears. *Measured*, and the player notices nothing. The
-  metadata list in `spawn_entity_living` is empty, and one entry in it avoids the line.
+- **Not looked at**: the wood of a boat in Mojang's own client, and hitting a mob with Mojang's own 1.8.9.
 
 ### Interface
 
@@ -164,6 +157,11 @@ Nothing here throws a client out. All *read in the client's files* unless it say
   of the configuration and login, and biomes with a particle the client lacks.
 - **Reading our packets with the client's own code**: `harness/client-decode` has the Java half, never compiled. Missing: the script
   that fetches the client, translates and reports, and the docs.
+- **The bot can send two positions in one tick** after a respawn on 1.21.2 and newer, and the server then removes it with
+  `invalid_player_movement`, as vanilla would. *Seen once* on 1.21.4 on a busy machine. Mineflayer sends a `position_look` of its own
+  with no `tick_end` after it. Start: `tests/harness/lib/bot.js`.
+- **A Velocity in online mode**, with real accounts, and the resource packs behind a proxy are not tried
+  ([Behind Velocity](TESTING.md#behind-velocity)).
 - **CI** runs no survival session and has no check for slow packets.
 - **Scenes not run in Mojang's own client** ([REAL_CLIENTS](REAL_CLIENTS.md)): a camel on 1.18.2, a mooshroom on 1.21.1, a small salmon
   on 1.21.3, the scoreboard and `stopsound` for `ui`, and an operator on 1.16.5 or 1.18.1.

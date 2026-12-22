@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { itemReport, versions } from '../lib/item-report.js'
-import { FACTS, itemName, kind, places } from '../lib/item-kinds.js'
+import { FACTS, heldBack, itemName, kind, places } from '../lib/item-kinds.js'
 import { stacks } from '../lib/item-sweep.js'
 
 test('neighbouring protocols are one range of versions', () => {
@@ -19,6 +19,14 @@ test('every item has a kind, and a block is told from an item', () => {
   for (const item of Object.keys(FACTS)) assert.ok(kind(item), item)
   assert.equal(places('stone'), true)
   assert.equal(places('stick'), false)
+})
+
+test('an old game holds back a block it thinks can\'t go there', () => {
+  assert.equal(heldBack('lantern', 'torch', 340), 'a floor or a wall')
+  assert.equal(heldBack('lantern', 'torch', 393), null, 'from 1.13 the server is always told')
+  assert.equal(heldBack('lantern', 'glowstone_dust', 340), null, 'not a block')
+  assert.equal(heldBack('cherry_sapling', 'birch_sapling', 47), null, 'the same needs')
+  assert.equal(heldBack('barrel', 'cobblestone', 47), null)
 })
 
 test('the sweep has every item once as it is, and no air', () => {

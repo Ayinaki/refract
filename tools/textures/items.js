@@ -15,13 +15,15 @@ export const NUMBERS = 14000000
 
 // Items the game colors by itself, whatever model they have, up to 1.21.3 (`ItemColors`). A picture
 // that has its colors already would get them twice, so those go on another item.
-const COLORED = /^(vine|lily_pad|(short_|tall_)?grass|(large_)?fern|(oak|spruce|birch|jungle|acacia|dark_oak|mangrove)_leaves)$/
+const COLORED = /^(vine|lily_pad|(short_|tall_)?grass|(large_)?fern|(oak|spruce|birch|jungle|acacia|dark_oak|mangrove)_leaves|leather_\w+)$/
 
 // The item of 26.4 to send in place of the stand-in `base`, if that one's colors would be wrong.
 function uncolored (base, definition, flat) {
   // Eggs come in two colors the game picks. The ghast's are nearly white.
   if (base.endsWith('_spawn_egg')) return 'ghast_spawn_egg'
   if (definition.model.tints?.[0].type === 'minecraft:grass') return 'short_grass'
+  // The game colors every potion. Milk is drunk too, one to a slot.
+  if (base === 'potion') return 'milk_bucket'
   return flat && COLORED.test(base) ? 'paper' : null
 }
 
