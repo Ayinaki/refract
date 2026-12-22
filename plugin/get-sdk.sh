@@ -7,7 +7,7 @@ set -euo pipefail
 
 # The Calcite commit the plugin is built and tested against. Change it together with
 # docs/dev/CALCITE_LIMITS.md, which was checked against the same commit.
-COMMIT=4a01b34d5bcfe2e5567e1c19461c1e6edda6111b
+COMMIT=9a5fc47c708d1a16b3c73da0b9615a949a1b4e5b
 REPO=https://github.com/ellipog/calcite.git
 
 here="$(cd "$(dirname "$0")" && pwd)"

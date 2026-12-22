@@ -723,21 +723,47 @@ fn a_dig_refused_without_a_word_asks_for_the_block() {
     assert(asked(mut t, "update_time", time()) == [here])
     _ = down(mut t, "block_change", block(1))
     assert(asked(mut t, "update_time", time()) == [])
-    // A block the client broke at once: only the start, and an arm that rests.
-    _ = up(mut t, "block_dig", digs(0))
-    assert(asked(mut t, "acknowledge_player_digging", number(3)) == [])
-    assert(asked(mut t, "update_time", time()) == [])
-    assert(asked(mut t, "update_time", time()) == [here])
-    _ = down(mut t, "block_change", block(1))
+}
+
+// The server's `block_dig` for `digs(action)`.
+fn dig_of(action: i32, sequence: i32) -> Writer {
+    var w = digs(action)
+    w.varint(sequence)
+    return w
+}
+
+@test
+fn a_dig_the_client_leaves_without_a_finish_gets_one() {
+    var t = logged_in()
     // While the arm swings the client still digs.
     _ = up(mut t, "block_dig", digs(0))
-    assert(asked(mut t, "acknowledge_player_digging", number(4)) == [])
-    for _ in 0..3 {
+    for _ in 0..8 {
         let swing = up(mut t, "arm_animation", number(0))
         assert(swing == [sb("arm_animation", number(0))], "{swing}")
         let clock = down(mut t, "update_time", time())
         assert(clock == [cb("update_time", time())], "{clock}")
+        let move = up(mut t, "flying", number(1))
+        assert(move == [sb("flying", number(1))], "{move}")
     }
+    // The next dig starts.
+    let next = up(mut t, "block_dig", digs(0))
+    assert(next == [sb("block_dig", dig_of(2, 2)), sb("block_dig", dig_of(0, 3))], "{next}")
+    // The client walks on.
+    for _ in 1..5 {
+        let move = up(mut t, "flying", number(1))
+        assert(move == [sb("flying", number(1))], "{move}")
+    }
+    let left = up(mut t, "flying", number(1))
+    assert(left.len() == 2 and left.contains(sb("block_dig", dig_of(2, 4))), "{left}")
+    let after = up(mut t, "flying", number(1))
+    assert(after == [sb("flying", number(1))], "{after}")
+    // The client stands still, and says so too seldom.
+    _ = up(mut t, "block_dig", digs(0))
+    _ = down(mut t, "update_time", time())
+    var out = Output.new()
+    _ = t.clientbound(id_of(759, State.Play, Bound.Clientbound, "update_time"), time().into_bytes(), mut out)
+    let rested = out.to_server.map(|p| "{p.id}:{to_hex(out.body(p))}")
+    assert(rested == [sb("block_dig", dig_of(2, 6))], "{rested}")
 }
 
 @test

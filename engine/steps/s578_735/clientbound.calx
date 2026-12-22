@@ -10,12 +10,12 @@ module steps.s578_735.clientbound
 
 import nbt.tag.{Form, read, write}
 import step.{Ctx, Handler}
-import steps.s578_735.store.{FALLING_BLOCK, FIRE_FIRST, FIRE_LAST, FISHING_BOBBER, HOGLIN, Kind, LIGHTNING_BOLT, MENU_ENCHANTMENT, PIGLIN, SPECTRAL_ARROW, STRIDER, Store, TRIDENT, WOLF, ARROW, attribute, biome, custom_stat, enchantment, is_fire, menu}
+import steps.s578_735.store.{ANGRY, FALLING_BLOCK, FIRE_FIRST, FIRE_LAST, FISHING_BOBBER, HOGLIN, Kind, LIGHTNING_BOLT, MENU_ENCHANTMENT, PIGLIN, SPECTRAL_ARROW, STRIDER, Store, TRIDENT, Temper, WOLF, WOLF_ANGER, WOLF_FLAGS, ARROW, attribute, biome, custom_stat, enchantment, is_fire, menu}
 import steps.s578_735.text
 import types.fires.{Burning}
 import types.substitute.{note}
 import types.tags.{TAG_LISTS, members}
-import types.v1161.{MAX_LIST, S_COMPONENT, S_OPTIONAL_COMPONENT, entry_value, heightmaps_spanning, next, particle_data, recipes, sections_burning, skip_value, slot}
+import types.v1161.{MAX_LIST, S_BYTE, S_COMPONENT, S_INT, S_OPTIONAL_COMPONENT, entry_value, heightmaps_spanning, next, particle_data, recipes, sections_burning, skip_value, slot}
 import wire.{MAX_STRING, Position, Reader, Writer}
 
 /// `world_event` types whose data is a registry ID: 2001 (block broken) a block state, 1010
@@ -84,6 +84,7 @@ impl Handler<Store> for SpawnLiving {
         let kind = try ctx.r.varint()
         if kind == WOLF {
             ctx.store.kinds.insert(id, Kind.Wolf)
+            ctx.store.wolves.insert(id, Temper { flags: 0, angry: false })
         } else if kind == PIGLIN {
             ctx.store.kinds.insert(id, Kind.Piglin)
         } else if kind == HOGLIN {
@@ -106,7 +107,9 @@ impl Handler<Store> for RemoveEntities {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let n = try ctx.r.count(MAX_LIST)
         for _ in 0usize..n {
-            _ = ctx.store.kinds.remove(try ctx.r.varint())
+            let id = try ctx.r.varint()
+            _ = ctx.store.kinds.remove(id)
+            _ = ctx.store.wolves.remove(id)
         }
         ctx.pass()
     }
@@ -162,7 +165,19 @@ impl Handler<Store> for EntityMetadata {
         let id = try ctx.r.varint()
         ctx.w.varint(id)
         let kind = kind_number(ctx.store.kinds.get(id))
+        var temper = ctx.store.wolves.get(id) ?? Temper { flags: 0, angry: false }
+        var changed = false
         while let entry = try next(mut ctx.r) {
+            if kind == 3 and entry.index == WOLF_FLAGS and entry.serializer == S_BYTE {
+                temper.flags = try ctx.r.u8()
+                changed = true
+                continue
+            }
+            if kind == 3 and entry.index == WOLF_ANGER and entry.serializer == S_INT {
+                temper.angry = (try ctx.r.varint()) > 0
+                changed = true
+                continue
+            }
             let index = index_578(kind, entry.index) else {
                 try skip_value(ctx.store.down, entry.serializer, mut ctx.r)
                 continue
@@ -176,6 +191,12 @@ impl Handler<Store> for EntityMetadata {
             } else {
                 try entry_value(ctx.store.down, entry, mut ctx.r, mut ctx.w)
             }
+        }
+        if changed {
+            ctx.w.u8(WOLF_FLAGS)
+            ctx.w.varint(S_BYTE)
+            ctx.w.u8(temper.flags | (if temper.angry { ANGRY } else { 0u8 }))
+            ctx.store.wolves.insert(id, temper)
         }
         ctx.w.u8(0xFF)
     }

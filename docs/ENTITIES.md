@@ -192,7 +192,7 @@ These are themselves, but their game is older than the look or the behaviour, so
 | Trident | glint (1.13 to 1.14.4) |
 | Vindicator | celebrating (1.11 to 1.13.2) |
 | Witch | celebrating (1.8 to 1.13.2) |
-| Wolf | anger (1.8 to 1.15.2); breed, armour (1.8 to 1.20.4) |
+| Wolf | breed, armour (1.8 to 1.20.4) |
 | Zombie | shaking before it is a drowned (1.8 to 1.12.2); shaking before it is a frostbite (1.8 to 26.3) |
 | Zombie Horse | armour (1.8 to 1.21.10); saddle (1.11 to 1.21.4) |
 | Zombie Villager | kind (1.8 to 1.10.2); shaking before it is a drowned (1.8 to 1.12.2); shaking before it is a frostbite (1.8 to 26.3) |

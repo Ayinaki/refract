@@ -380,6 +380,20 @@ fn metadata_entries_move_back_or_go() {
 }
 
 @test
+fn an_angry_wolf_shows_it_in_its_flags() {
+    var t = translator()
+    _ = down(mut t, "spawn_entity_living", spawn_living(3, 99))
+    // Flags at 16 (a byte, 0) and the anger time at 20 (an int, 1), in one packet and apart.
+    for (src, dst) in [("03 1401 9003 ff", "03 100002 ff"), ("03 100001 ff", "03 100003 ff"), ("03 1401 00 130105 ff", "03 130105 100001 ff"), ("03 100000 1401 9003 ff", "03 100002 ff")] {
+        var w = Writer.new()
+        w.raw(from_hex(String(src)))
+        var e = Writer.new()
+        e.raw(from_hex(String(dst)))
+        assert(down(mut t, "entity_metadata", w) == [cb("entity_metadata", e)], "{src}")
+    }
+}
+
+@test
 fn chat_loses_its_sender_and_its_hex_colours() {
     var t = translator()
     var w = Writer.new()

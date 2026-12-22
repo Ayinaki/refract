@@ -25,6 +25,7 @@ Refract installed, and compares the client with the server after every stage.
   --jobs <n>           clients at the same time, default 1. Each takes a port slot from the task's up
   --trace              log the plugin's packet trace. A failed stage is always run once more with it
   --no-rerun           leave that second run out
+  --packs              the player says yes to Refract's resource pack, and has it from the start
   --latency <ms>       play through a relay with this round trip, default 0
   --click-gap <ms>     fast-clicks: time between clicks, default 30
   --click-tries <n>    fast-clicks: how often, default 9
@@ -43,6 +44,7 @@ run(async () => {
     jobs: { type: 'string', default: '1' },
     trace: { type: 'boolean' },
     'no-rerun': { type: 'boolean' },
+    packs: { type: 'boolean' },
     latency: { type: 'string', default: '0' },
     'click-gap': { type: 'string', default: String(DEFAULTS.gap) },
     'click-tries': { type: 'string', default: String(DEFAULTS.tries) },
@@ -67,7 +69,7 @@ run(async () => {
     const label = gameVersionOf(protocol)
     log(`${label} (${protocol})`)
     const once = (suffix, options = {}) => runSurvival({
-      client: protocol, stages, plugin, calcite: values.calcite, task: slot, trace: values.trace,
+      client: protocol, stages, plugin, calcite: values.calcite, task: slot, trace: values.trace, packs: values.packs,
       latency: Number(values.latency), clicks: { gap: Number(values['click-gap']), tries: Number(values['click-tries']) },
       logDir: path.join(logDir, `${protocol}${suffix}`), log: m => log(`  ${label} ${m}`), ...options
     })
