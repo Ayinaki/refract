@@ -100,10 +100,7 @@ packets. Its rows marked "Open" are what is left:
 [ENTITIES](../ENTITIES.md) has every entity on every client, with its stand-in, size, name and what is lost. Nothing here throws a client
 out. All *read in the client's files* unless it says otherwise.
 
-- **Stand-ins that could be closer**, *measured* with the table. A bamboo raft with a chest is a plain boat on 1.19 to 1.21.1, and a
-  poplar boat with a chest on 1.19 to 26.2, though those clients have boats with chests. A camel husk is a llama where the client has
-  the camel, and a camel a llama where a horse is closer and can be ridden. A cat is a wolf up to 1.13.2, whose tamed ocelot is
-  the cat. A strider is a small magma cube up to 1.15.2, a ravager a witch or a vindicator, a copper golem an iron golem three times
+- **Stand-ins that could be closer**, *measured* with the table. A strider is a small magma cube up to 1.15.2, a ravager a witch or a vindicator, a copper golem an iron golem three times
   its height, and fish, turtles, frogs and axolotls are squid. Start: `tools/datagen/mappings/fallbacks.txt`.
 - **Not shown at all**: text, block and item displays before 1.19.4, and cushions before 26.3. An ominous item spawner is an armour stand
   up to 1.20.4, which it should not be. *Measured.*

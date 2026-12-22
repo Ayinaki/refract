@@ -8,7 +8,7 @@
 export const SEEN = {
   young: { 'AgeableMob.baby': 'baby', 'Zombie.baby': 'baby', 'Piglin.baby': 'baby', 'Zoglin.baby': 'baby' },
   kind: {
-    'Axolotl.variant': 'colour', 'Bogged.sheared': 'sheared', 'Cat.variant': 'breed', 'Chicken.variant': 'climate variant', 'CopperGolem.weather_state': 'weathering',
+    'Axolotl.variant': 'colour', 'Bogged.sheared': 'sheared', 'Cat.variant': 'breed', 'Cat.collar_color': 'collar', 'Wolf.collar_color': 'collar', 'Chicken.variant': 'climate variant', 'CopperGolem.weather_state': 'weathering',
     'Cow.variant': 'climate variant', 'Fox.type': 'colour', 'Frog.variant': 'colour', 'Goat.has_left_horn': 'missing horn', 'Goat.has_right_horn': 'missing horn',
     'Horse.type_variant': 'colour', 'Llama.variant': 'colour', 'Mannequin.profile': 'skin', 'MushroomCow.type': 'colour', 'Painting.painting_variant': 'picture',
     'Panda.hidden_gene': 'personality', 'Panda.main_gene': 'personality', 'Parrot.variant': 'colour', 'Phantom.size': 'size', 'Pig.variant': 'climate variant',
@@ -68,6 +68,7 @@ export const KINDS = [
   { type: 'zombified_piglin', as: 'zombie_pigman', to: 735 },
   { type: 'oak_boat', as: 'boat', to: 107 },
   { type: 'splash_potion', as: 'potion', to: 770 },
+  { type: 'cat', as: 'ocelot', field: 'Ocelot.cat_type', value: 1, to: 477 },
   { type: 'lingering_potion', as: 'potion', from: 107, to: 770 },
   { type: 'elder_guardian', as: 'guardian', field: 'Guardian.guardian_flags', value: 4, to: 315 },
   ...['donkey', 'mule', 'zombie_horse', 'skeleton_horse'].map((type, i) => ({ type, as: 'horse', field: 'Horse.horse_type', value: i + 1, to: 315 })),

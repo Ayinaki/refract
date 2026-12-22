@@ -19,25 +19,25 @@ if neither its width nor its height is more than 35 % off, so that aiming and hi
 
 | Client | Itself | Stand-in of its size | Stand-in of another size | Not shown |
 |---|---|---|---|---|
-| 1.8 to 1.8.9 | 70 | 57 | 31 | 5 |
-| 1.9 to 1.9.4 | 81 | 49 | 28 | 5 |
-| 1.10 to 1.10.2 | 84 | 48 | 26 | 5 |
-| 1.11 to 1.11.2 | 90 | 45 | 23 | 5 |
-| 1.12 to 1.12.2 | 92 | 43 | 23 | 5 |
-| 1.13 to 1.13.2 | 101 | 39 | 18 | 5 |
+| 1.8 to 1.8.9 | 71 | 56 | 31 | 5 |
+| 1.9 to 1.9.4 | 82 | 48 | 28 | 5 |
+| 1.10 to 1.10.2 | 85 | 47 | 26 | 5 |
+| 1.11 to 1.11.2 | 91 | 44 | 23 | 5 |
+| 1.12 to 1.12.2 | 93 | 42 | 23 | 5 |
+| 1.13 to 1.13.2 | 102 | 38 | 18 | 5 |
 | 1.14 to 1.14.4 | 108 | 33 | 17 | 5 |
 | 1.15 to 1.15.2 | 109 | 33 | 16 | 5 |
 | 1.16 to 1.16.1 | 113 | 32 | 13 | 5 |
 | 1.16.2 to 1.16.5 | 114 | 31 | 13 | 5 |
 | 1.17 to 1.18.2 | 119 | 28 | 11 | 5 |
 | 1.19 to 1.19.2 | 131 | 20 | 7 | 5 |
-| 1.19.3 | 133 | 19 | 6 | 5 |
-| 1.19.4 to 1.20.2 | 140 | 17 | 5 | 1 |
-| 1.20.3 to 1.20.4 | 142 | 15 | 5 | 1 |
-| 1.20.5 to 1.21.1 | 146 | 13 | 3 | 1 |
-| 1.21.2 to 1.21.5 | 150 | 10 | 2 | 1 |
-| 1.21.6 to 1.21.8 | 151 | 9 | 2 | 1 |
-| 1.21.9 to 1.21.10 | 153 | 8 | 1 | 1 |
+| 1.19.3 | 134 | 19 | 5 | 5 |
+| 1.19.4 to 1.20.2 | 141 | 17 | 4 | 1 |
+| 1.20.3 to 1.20.4 | 143 | 15 | 4 | 1 |
+| 1.20.5 to 1.21.1 | 147 | 13 | 2 | 1 |
+| 1.21.2 to 1.21.5 | 150 | 11 | 1 | 1 |
+| 1.21.6 to 1.21.8 | 151 | 10 | 1 | 1 |
+| 1.21.9 to 1.21.10 | 153 | 9 | 0 | 1 |
 | 1.21.11 to 26.1.2 | 157 | 5 | 0 | 1 |
 | 26.2 | 158 | 4 | 0 | 1 |
 | 26.3 | 161 | 2 | 0 | 0 |
@@ -45,7 +45,7 @@ if neither its width nor its height is more than 35 % off, so that aiming and hi
 
 ## What each one is shown as
 
-70 are themselves on every client: Armor Stand, Arrow, Bat, Blaze, Cave Spider, Chicken, Cow, Creeper, Donkey, Elder Guardian, End Crystal, Ender Dragon, Enderman, Endermite, Experience Orb, Eye of Ender, Falling Block, Fireball, Firework Rocket, Fishing Bobber, Ghast, Giant, Guardian, Horse, Iron Golem, Item, Item Frame, Leash Knot, Lightning Bolt, Magma Cube, Minecart, Minecart with Chest, Minecart with Command Block, Minecart with Furnace, Minecart with Hopper, Minecart with Monster Spawner, Minecart with TNT, Mooshroom, Mule, Oak Boat, Ocelot, Painting, Pig, Player, Primed TNT, Rabbit, Sheep, Silverfish, Skeleton, Skeleton Horse, Slime, Small Fireball, Snow Golem, Snowball, Spider, Splash Potion, Squid, Thrown Bottle o' Enchanting, Thrown Egg, Thrown Ender Pearl, Villager, Witch, Wither, Wither Skeleton, Wither Skull, Wolf, Zombie, Zombie Horse, Zombie Villager, Zombified Piglin.
+71 are themselves on every client: Armor Stand, Arrow, Bat, Blaze, Cat, Cave Spider, Chicken, Cow, Creeper, Donkey, Elder Guardian, End Crystal, Ender Dragon, Enderman, Endermite, Experience Orb, Eye of Ender, Falling Block, Fireball, Firework Rocket, Fishing Bobber, Ghast, Giant, Guardian, Horse, Iron Golem, Item, Item Frame, Leash Knot, Lightning Bolt, Magma Cube, Minecart, Minecart with Chest, Minecart with Command Block, Minecart with Furnace, Minecart with Hopper, Minecart with Monster Spawner, Minecart with TNT, Mooshroom, Mule, Oak Boat, Ocelot, Painting, Pig, Player, Primed TNT, Rabbit, Sheep, Silverfish, Skeleton, Skeleton Horse, Slime, Small Fireball, Snow Golem, Snowball, Spider, Splash Potion, Squid, Thrown Bottle o' Enchanting, Thrown Egg, Thrown Ender Pearl, Villager, Witch, Wither, Wither Skeleton, Wither Skull, Wolf, Zombie, Zombie Horse, Zombie Villager, Zombified Piglin.
 
 The rest have a stand-in on the clients older than the version in the third column. A stand-in of another size has its own in
 bold. **Name** says whether the player reads the real name when they aim at it, as a name tag. Only mobs and boats get one.
@@ -59,16 +59,15 @@ bold. **Name** says whether the player reads the real name when they aim at it, 
 | Armadillo | 0.7 × 0.65 | 1.20.5 | Cow, **0.9 × 1.3** (1.8 to 1.8.9); Cow, **0.9 × 1.4** (1.9 to 1.20.4) | yes |
 | Axolotl | 0.75 × 0.42 | 1.17 | Squid, **0.95 × 0.95** (1.8 to 1.8.9); Squid, **0.8 × 0.8** (1.9 to 1.16.5) | yes |
 | Bamboo Raft | 1.38 × 0.56 | 1.19.3 | Oak Boat (1.8 to 1.19.2) | yes |
-| Bamboo Raft with Chest | 1.38 × 0.56 | 1.21.2 | Oak Boat (1.8 to 1.21.1) | 1.8 to 1.19.2 |
+| Bamboo Raft with Chest | 1.38 × 0.56 | 1.19.3 | Oak Boat (1.8 to 1.18.2); Oak Boat with Chest (1.19 to 1.19.2) | yes |
 | Bee | 0.55 × 0.5 | 1.15 | Bat, **0.5 × 0.9** (1.8 to 1.11.2); Parrot, **0.5 × 0.9** (1.12 to 1.14.4) | yes |
 | Birch Boat | 1.38 × 0.56 | 1.9 | Oak Boat (1.8 to 1.8.9) |  |
 | Birch Boat with Chest | 1.38 × 0.56 | 1.19 | Oak Boat (1.8 to 1.18.2) | yes |
 | Block Display | 0 × 0 | 1.19.4 | **not shown** (1.8 to 1.19.3) |  |
 | Bogged | 0.6 × 1.99 | 1.20.5 | Skeleton (1.8 to 1.20.4) | yes |
 | Breeze | 0.6 × 1.77 | 1.20.3 | Blaze (1.8 to 1.20.2) | yes |
-| Camel | 1.7 × 2.38 | 1.19.3 | Horse, **1.4 × 1.6** (1.8 to 1.10.2); Llama, **0.9 × 1.87** (1.11 to 1.19.2) | yes |
-| Camel Husk | 1.7 × 2.38 | 1.21.11 | Horse, **1.4 × 1.6** (1.8 to 1.10.2); Llama, **0.9 × 1.87** (1.11 to 1.21.10) | yes |
-| Cat | 0.6 × 0.7 | 1.14 | Wolf (1.8 to 1.13.2) | yes |
+| Camel | 1.7 × 2.38 | 1.19.3 | Horse, **1.4 × 1.6** (1.8 to 1.19.2) | yes |
+| Camel Husk | 1.7 × 2.38 | 1.21.11 | Horse, **1.4 × 1.6** (1.8 to 1.19.2); Camel (1.19.3 to 1.21.10) | yes |
 | Cherry Boat | 1.38 × 0.56 | 1.19.4 | Oak Boat (1.8 to 1.19.3) | yes |
 | Cherry Boat with Chest | 1.38 × 0.56 | 1.19.4 | Oak Boat (1.8 to 1.18.2); Oak Boat with Chest (1.19 to 1.19.3) | yes |
 | Cod | 0.5 × 0.3 | 1.13 | Squid, **0.95 × 0.95** (1.8 to 1.8.9); Squid, **0.8 × 0.8** (1.9 to 1.12.2) | yes |
@@ -118,7 +117,7 @@ bold. **Name** says whether the player reads the real name when they aim at it, 
 | Pillager | 0.6 × 1.95 | 1.14 | Witch (1.8 to 1.10.2); Vindicator (1.11 to 1.13.2) | yes |
 | Polar Bear | 1.4 × 1.4 | 1.10 | Cow, **0.9 × 1.3** (1.8 to 1.8.9); Cow, **0.9 × 1.4** (1.9 to 1.9.4) | yes |
 | Poplar Boat | 1.38 × 0.56 | 26.3 | Oak Boat (1.8 to 26.2) | yes |
-| Poplar Boat with Chest | 1.38 × 0.56 | 26.3 | Oak Boat (1.8 to 26.2) | yes |
+| Poplar Boat with Chest | 1.38 × 0.56 | 26.3 | Oak Boat (1.8 to 1.18.2); Oak Boat with Chest (1.19 to 26.2) | yes |
 | Pufferfish | 0.7 × 0.7 | 1.13 | Squid, **0.95 × 0.95** (1.8 to 1.8.9); Squid (1.9 to 1.12.2) | yes |
 | Ravager | 1.95 × 2.2 | 1.14 | Witch, **0.6 × 1.95** (1.8 to 1.10.2); Vindicator, **0.6 × 1.95** (1.11 to 1.13.2) | yes |
 | Salmon | 0.7 × 0.4 | 1.13 | Squid, **0.95 × 0.95** (1.8 to 1.8.9); Squid, **0.8 × 0.8** (1.9 to 1.12.2) | yes |
@@ -155,6 +154,7 @@ These are themselves, but their game is older than the look or the behaviour, so
 | Acacia Boat | shaking over bubbles (1.9 to 1.12.2) |
 | Arrow | colour of its effect (1.8 to 1.8.9) |
 | Birch Boat | shaking over bubbles (1.9 to 1.12.2) |
+| Cat | lying down, relaxing, collar (1.8 to 1.13.2) |
 | Chicken | climate variant (1.8 to 1.21.4) |
 | Cow | climate variant (1.8 to 1.21.4) |
 | Creaking | falling apart (1.21.2 to 1.21.3) |
@@ -214,9 +214,8 @@ These are themselves, but their game is older than the look or the behaviour, so
 | Birch Boat | shaking over bubbles (1.8 to 1.8.9) |
 | Birch Boat with Chest | shaking over bubbles (1.8 to 1.12.2) |
 | Bogged | sheared (1.8 to 1.20.4) |
-| Camel | dash, sitting (1.8 to 1.19.2); saddle (1.11 to 1.19.2) |
-| Camel Husk | dash, sitting (1.8 to 1.21.10); saddle (1.11 to 1.21.10) |
-| Cat | breed, lying down, relaxing (1.8 to 1.13.2) |
+| Camel | dash, sitting (1.8 to 1.19.2) |
+| Camel Husk | dash, sitting (1.8 to 1.19.2) |
 | Cherry Boat | shaking over bubbles (1.8 to 1.12.2) |
 | Cherry Boat with Chest | shaking over bubbles (1.8 to 1.12.2) |
 | Copper Golem | weathering, handling items, what it holds (1.8 to 1.21.8) |

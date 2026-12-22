@@ -83,8 +83,10 @@ fn source_mobs_objects_and_reused_ids() {
     let mob = zeros(33usize)
     let obj = zeros(26usize)
     let velocity = zeros(6usize)
-    check(mut t, "spawn_entity_living", "01{uuid}06{mob} 061200 0c0a00 110101 14010d ff", "01{uuid}56{mob} 11010d ff")
-    check(mut t, "entity_metadata", "01 110100 ff", "01 ff")
+    // A cat (6) is an ocelot (48): black and white (1) until its coat comes, red (2) for the tabby (0), siamese (3) for the
+    // persian (6). It keeps the tame flags (15 → 13) and loses its collar (20).
+    check(mut t, "spawn_entity_living", "01{uuid}06{mob} 061200 0c0a00 110100 14010d ff", "01{uuid}30{mob} 0f0101 0f0102 ff")
+    check(mut t, "entity_metadata", "01 0f0004 110106 ff", "01 0d0004 0f0103 ff")
     check(mut t, "entity_destroy", "0101", "0101")
     check(mut t, "spawn_entity", "01{uuid}2b{obj}00000000{velocity}", "01{uuid}0a{obj}00000006{velocity}")
     check(mut t, "entity_metadata", "01 0a0101 0c0701 ff", "01 090101 0b0701 ff")
