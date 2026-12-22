@@ -508,15 +508,17 @@ world. Up to 1.20.2 no player is offered Refract's beside it. In Mojang's own 1.
 were stand-ins, in the chest and in the hand. 1.8.9, 1.12.2, 1.16.5 and 1.20.1 were also left at the question for almost five minutes, and
 stayed (run 50967698805). Up to 1.20.1 the game used to leave after 30 seconds, see [the step's notes](../steps/notes/s763_764.md).
 
-From 1.21.2 on the player gets both. In Mojang's own 1.21.3, 1.21.4, 1.21.11 and 26.3 (scene `beside-own.json`, run 50976462442, the question, the chest and both
-hands read on each) the game asked once, about the server's pack, and the player said yes after 35 seconds. The server's diamond was pink in the chest, in the hand and in the
-toast, and the newer items beside it looked like themselves.
-
-On 1.20.3 to 1.21.1 the server's pack lies on top. In Mojang's own 1.20.4, 1.20.6 and 1.21.1 (scene `beneath-own.json`, run 50980829723, the question, the blocks, the chest
+From 1.20.3 on the player gets both, with the server's on top. In Mojang's own 1.20.4, 1.20.6 and 1.21.1 (scene `beneath-own.json`, run 50980829723, the question, the blocks, the chest
 and both hands read on each) the game asked once about both packs. The server's pack there makes the diamond, the saddle, the poppy and the TNT block pink:
 
 - The two harnesses are pink like the saddle, and the red shrub and the open eyeblossom like the poppy, each under its own name. The other 18 newer items show their own look.
 - On 1.21.1 a resin block, which is lent a state of TNT, stands as red terracotta, as it does without a pack. Sulfur, pale moss, resin bricks and poplar planks show their own look.
+
+The same on 1.21.3, 1.21.4, 1.21.11 and 26.3 (scene `beneath-own-newer.json`, run 50989240954, all 28 pictures read), where the server's pack changes the saddle, the TNT block and two slabs:
+
+- The diamond and the saddle are pink in the chest, in the hand and in the toast, and every newer item shows its own look, the harnesses too: from 1.21.2 on an item has a model of its own name.
+- Poplar planks and either sulfur (1.21.3) or cinnabar (1.21.4 and 1.21.11) are lent a state of those slabs and stand as spruce planks and terracotta, and on 26.3 chiseled packed ice stands as packed ice. The other newer blocks show their own look.
+- The TNT block is pink up to 1.21.4 and checkered on 1.21.11 and 26.3. That was our test pack: those games don't give a block an item's picture. It has a picture for blocks now.
 
 Not tested yet: 1.16.2, 1.16.3 and 1.21 with blocks (they share a pack with 1.16.5 and 1.21.1), a player's own packs on top, clients with mods such as OptiFine,
 and a server in online mode.
