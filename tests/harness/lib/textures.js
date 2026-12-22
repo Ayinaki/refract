@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import minecraftData from 'minecraft-data'
 import { removeDir, startCalcite } from './backend.js'
 import { isState, looksOf, stateId } from './block-looks.js'
 import { repoRoot } from './paths.js'
@@ -19,9 +20,7 @@ import { ModernDriver } from './survival/driver-modern.js'
 import { ServerView } from './survival/server.js'
 import { packsIn, slowMojang } from './texture-fetch.js'
 import { gameVersionOf } from './versions.js'
-import { lackedWorn } from '../../../tools/textures/build.js'
-import { items as newest } from '../../../tools/textures/data.js'
-import { staysFor } from '../../../tools/textures/items.js'
+import { itemId } from '../../../tools/textures/data.js'
 import { below } from '../../../tools/textures/mappings.js'
 import { shownOn, stateText } from '../../../tools/textures/shown.js'
 
@@ -59,23 +58,21 @@ function lentOn (protocol) {
   return [...all.values()]
 }
 
-// [item, its number in 26.4, 1.8.9 with the pack as id:damage, what it goes as up to 1.21.3 if that
-// isn't its usual stand-in]. The numbers are the engine's own (engine/textures/looks.calx).
+// [item, its number in 26.4]. The numbers are the engine's own (engine/textures/looks.calx).
 export const ITEMS = [
-  ['leaf_litter', 343, '97:1'],
-  ['moss_block', 345, '97:3'],
-  ['torchflower', 326, null],
-  ['amethyst_shard', 1039, null],
-  ['infested_cobblestone', 459, '4:0'],
-  ['copper_nugget', 1482, null],
-  ['dead_bush', 256, '32:0'],
-  ['warden_spawn_egg', 1372, null, 'ghast_spawn_egg']
+  ['leaf_litter', 343],
+  ['moss_block', 345],
+  ['torchflower', 326],
+  ['amethyst_shard', 1039],
+  ['infested_cobblestone', 459],
+  ['copper_nugget', 1482],
+  ['dead_bush', 256],
+  ['warden_spawn_egg', 1372]
 ]
 
 // From 1.9 to 1.13.2 how worn an item is tells its look (tools/textures/worn.js). What stacks goes as a diamond sword.
 const byWear = protocol => protocol > 47 && protocol < 477
 const STACK = /^diamond_sword:[1-9]\d* unbreakable$/
-const hasLook = (item, protocol) => lackedWorn(protocol).some(i => i.name === item && !staysFor(i, newest))
 
 // [item, what it goes as with how much wear, what the server must still have]. The disc's number depends on what
 // else goes as a stone sword.
@@ -90,13 +87,19 @@ const WORN = [
   ['netherite_helmet[damage=406]', /^diamond_helmet:348$/, { damage: 406 }]
 ]
 
-// The usual look of an item, with what tells a client that has the pack which model to draw.
-export function dressedItem ([item, id, old, other], protocol, usual) {
-  if (byWear(protocol)) return hasLook(item, protocol) ? STACK : usual
-  if (protocol < 393) return old ?? usual
-  if (usual === item) return usual
-  const base = protocol < 769 && other ? other : usual
-  return protocol < 768 ? `${base} ${14000000 + id}` : `${base} minecraft:${item}`
+// The usual look of an item, with what tells a client that has the pack which model to draw. Up to 1.12.2 a few of the
+// stones with a silverfish in them lend theirs, and what goes as another item is read from the table, as with the blocks.
+export function dressedItem ([item, id], protocol, usual) {
+  const as = shownOn(protocol).items.get(item)
+  if (byWear(protocol) && as === 'diamond_sword') return STACK
+  if (protocol < 393) {
+    if (!as) return usual
+    const number = below(protocol, 'item')[itemId(as)]
+    const [type, damage] = [number >> 4, number & 15]
+    return protocol === 47 ? `${type}:${damage}` : `${minecraftData(gameVersionOf(protocol)).items[type].name}:${damage}`
+  }
+  if (byWear(protocol) || usual === item) return usual
+  return protocol < 768 ? `${as ?? usual} ${14000000 + id}` : `${as ?? usual} minecraft:${item}`
 }
 
 // What is wrong with `seen` for a client that has the pack, or null.
