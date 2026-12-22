@@ -11,8 +11,10 @@ import { crc32 } from 'node:zlib'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+import { chooseBlocks, dressBlocks } from './blocks.js'
 import { CLIENTS, meta } from './clients.js'
 import { dataFile, itemId, items, statesOf } from './data.js'
+import { factsOf } from './facts.js'
 import { Files, text } from './files.js'
 import { NAMED, dressItems } from './items.js'
 import { Jar, VERSION, fetchJar, locate } from './jar.js'
@@ -20,12 +22,15 @@ import { BLOCKS } from './looks.js'
 import { above, below } from './mappings.js'
 import { Bytes, finish, plan, recipe } from './recipe.js'
 import { faults } from './verify.js'
+import { met } from './wanted.js'
 
 const HERE = fileURLToPath(new URL('./', import.meta.url))
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const OUT = path.join(ROOT, 'build/textures')
 const GEN = path.join(ROOT, 'engine/gen')
-const FACTS = path.join(HERE, 'made.json')
+const MADE = path.join(HERE, 'made.json')
+// What facts/fetch.mjs wrote.
+const FACTS = path.join(OUT, 'facts')
 
 /** Pairs of state IDs for `pairs` of looks.js, in order and without those that change nothing. */
 export function resolve (pairs) {
@@ -95,8 +100,9 @@ export function missingItems (protocol, names) {
   return [...items.values()].filter(i => up[down[i.id]] !== i.id).map(i => ({ name: i.name, id: i.id, base: names.get(down[i.id]) }))
 }
 
-/** Everything about the pack for one line of clients.js. */
-async function make (entry, newest, minecraftData) {
+/** Everything about the pack for one line of clients.js. `world` is what is known of the newest version. */
+async function make (entry, world, minecraftData) {
+  const newest = world.jar
   const { version, protocols, format } = entry
   const protocol = protocols.at(-1)
   const client = await fetchJar(version, OUT)
@@ -113,6 +119,16 @@ async function make (entry, newest, minecraftData) {
   }
   const blocks = BLOCKS[version]?.(files)
   if (blocks) looks.push(...blocks.swaps.map(([name, as]) => ({ id: itemId(name), name, as })))
+  const chosen = entry.blocks && chooseBlocks({
+    ...world,
+    newest: world,
+    client: { jar: client, facts: factsOf(FACTS, version, client) },
+    list: dataFile(minecraftData, version, 'blocks'),
+    protocol,
+    down: below(protocol),
+    up: above(protocol)
+  })
+  if (chosen) dressBlocks(files, chosen.shown)
   if (!looks.length) return null
   // Before 1.14 an item gets no look of its own, only its block's.
   for (const registry of protocol < 477 ? ['block_state'] : ['item', 'block_state']) {
@@ -127,7 +143,8 @@ async function make (entry, newest, minecraftData) {
     files: files.files,
     items: looks.sort((a, b) => a.id - b.id),
     lacks,
-    states: runs(blocks ? blockPairs(blocks.show, blocks.clear, below(protocol)) : [])
+    chosen,
+    states: runs(chosen?.pairs ?? (blocks ? blockPairs(blocks.show, blocks.clear, below(protocol)) : []))
   }
 }
 
@@ -208,12 +225,13 @@ function write (made, packs) {
 async function main () {
   const { values: options } = parseArgs({ options: { check: { type: 'boolean' }, 'minecraft-data': { type: 'string', default: path.join(ROOT, '../refract-ref/minecraft-data') } } })
   if (options.check) {
-    if (JSON.parse(fs.readFileSync(FACTS, 'utf8')).inputs !== inputs()) throw new Error('what the packs are made from has changed since they were')
+    if (JSON.parse(fs.readFileSync(MADE, 'utf8')).inputs !== inputs()) throw new Error('what the packs are made from has changed since they were')
     return
   }
   const newest = await fetchJar(VERSION, OUT)
+  const world = { jar: newest, facts: factsOf(FACTS, VERSION, newest), often: met(newest) }
   const packs = []
-  for (const entry of CLIENTS) packs.push(await make(entry, newest, options['minecraft-data']))
+  for (const entry of CLIENTS) packs.push(await make(entry, world, options['minecraft-data']))
   const there = packs.filter(Boolean)
   const first = plan(newest, locate(newest, there.flatMap(p => [...p.files.values()].map(f => f.file).filter(Boolean))), there)
   // The files the plugin changes are made by the engine's own code, which must have the recipe for
@@ -238,7 +256,7 @@ async function main () {
   })
   if (wrong.length) throw new Error(`${wrong.length} faults in the packs:\n${wrong.slice(0, 40).join('\n')}`)
   const { parts, files } = first.where
-  fs.writeFileSync(FACTS, `{
+  fs.writeFileSync(MADE, `{
   "inputs": ${JSON.stringify(inputs())},
   "version": ${JSON.stringify(VERSION)},
   "fetched": ${JSON.stringify({ parts: parts.length, bytes: parts.reduce((n, p) => n + p.to - p.from, 0), files: files.length, used: first.fetched })},
