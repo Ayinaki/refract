@@ -218,11 +218,25 @@ impl Patch {
         return true
     }
 
-    /// Takes `c`, one of `LOOKED_AT`, out of the stack's own components.
-    pub fn take_out(mut self, c: i32) {
-        let at = self.models.position(|m| m.0 == c and m.1 < m.3) else return
+    /// Takes back all the stack says of `c`, one of `LOOKED_AT` and of type `to` in the destination: that
+    /// it has it, or that it hasn't.
+    pub fn take_out(mut self, c: i32, to: i32) ! Error {
+        let at = self.models.position(|m| m.0 == c) else return
         let (_, start, _, end) = self.models.remove(at)
-        self.cut([(start, end)])
+        if start < end {
+            self.cut([(start, end)])
+            return
+        }
+        var bytes = List<u8>()
+        self.gone.append_to(mut bytes)
+        var r = Reader.new(bytes)
+        var left = Writer.new()
+        for _ in 0..self.gone_kept {
+            let one = try r.varint()
+            if one != to { left.varint(one) }
+        }
+        self.gone = left
+        self.gone_kept -= 1
     }
 
     /// Notes `value` under `key` in the stack's custom data, which is of type `to` in the destination.
@@ -359,4 +373,17 @@ fn a_model_goes_in_and_out_around_the_mark() ! Error {
         none_at_all.take_back(c, ours)
         assert(none_at_all.kept == 0 and none_at_all.gone_kept == 1)
     }
+}
+
+@test
+fn what_a_stack_says_of_a_component_is_taken_back() ! Error {
+    var patch = Patch.new(false)
+    patch.add(DAMAGE, DAMAGE, Writer.on([7]))
+    patch.remove(ATTRIBUTE_MODIFIERS, ATTRIBUTE_MODIFIERS)
+    patch.remove(1, 1)
+    for c in [ATTRIBUTE_MODIFIERS, DAMAGE, UNBREAKABLE] { try patch.take_out(c, c) }
+    assert(not patch.says(ATTRIBUTE_MODIFIERS) and not patch.says(DAMAGE))
+    var after = Writer.new()
+    patch.write(mut after)
+    assert(to_hex(after.into_bytes()) == "000101")
 }

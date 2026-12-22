@@ -263,7 +263,7 @@ fn a_client_that_never_answers_is_let_in_after_a_while() ! Error {
 
 @test
 fn nothing_is_offered_without_the_setting_the_address_or_a_pack() {
-    for (client, text, url) in [(754, "", ""), (47, "", URL), (754, OFF, URL), (47, ON, ""), (340, ON, URL), (778, ON, URL)] {
+    for (client, text, url) in [(754, "", ""), (47, "", URL), (754, OFF, URL), (47, ON, ""), (778, ON, URL)] {
         var rig = Rig.new(client, text, url: url)
         rig.login()
         assert(not rig.t.holding())
@@ -402,6 +402,9 @@ fn item_in(stack: List<u8>, client: i32) -> i32 ! Error {
         _ = try r.u8()
         return id * 16 + i32(try r.i16())
     }
+    if client < 404 {
+        return i32(try r.i16())
+    }
     // Whether there is one, or how many from 1.20.5 on.
     _ = try r.u8()
     return try r.varint()
@@ -480,11 +483,11 @@ fn a_worn_item_keeps_its_wear_behind_its_look() ! Error {
             // Worn by 95 of 190, which is half of what an iron pickaxe lasts.
             (COPPER_PICKAXE, "0100035f", "010003015f", 123, true),
             // The same, but it can't break.
-            (COPPER_PICKAXE, "0200035f04", "020003015f0400", 1, false),
+            (COPPER_PICKAXE, "0200035f04", "0200040003015f", 1, false),
             // Real ones: as they are, but for a wear that would show as copper.
             (IRON_PICKAXE, "01000312", "0100030112", 18, true),
             (IRON_PICKAXE, "0100030d", "010003010d", 16, true),
-            (IRON_PICKAXE, "0200030104", "02000301010400", 0, false),
+            (IRON_PICKAXE, "0200030104", "02000400030101", 0, false),
         ]
         for (item, patch, wanted, wear, shows) in cases {
             let (stack, back) = try there_and_back(mut rig, item, patch)

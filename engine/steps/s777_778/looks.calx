@@ -172,7 +172,7 @@ impl ItemLooks {
                 return
             }
         }
-        patch.take_out(DAMAGE)
+        try patch.take_out(DAMAGE, DAMAGE)
         _ = patch.give(DAMAGE, DAMAGE, count(shown))
         try patch.note(NOTE, wear * 16 | changed, CUSTOM_DATA)
     }
@@ -183,13 +183,13 @@ impl ItemLooks {
             return
         }
         let note = (try patch.noted(NOTE, CUSTOM_DATA)) else return
-        patch.take_out(DAMAGE)
+        try patch.take_out(DAMAGE, DAMAGE)
         if note & HAD_WEAR != 0 {
             _ = patch.give(DAMAGE, DAMAGE, count((note / 16).max(0)))
         }
         for (flag, c) in [(NOW_UNBREAKABLE, UNBREAKABLE), (NOW_PLAIN, ATTRIBUTE_MODIFIERS), (NOW_HIDDEN, TOOLTIP_DISPLAY)] {
             if note & flag != 0 {
-                patch.take_out(c)
+                try patch.take_out(c, c)
             }
         }
     }
