@@ -7,8 +7,8 @@
 /// good part of that. Until the last has left, new ones queue behind it.
 module hold
 
-/// The most packets one call lets go, and the bytes after which it lets go no more. One always
-/// leaves.
+/// The most packets and bytes one call lets go. One always leaves, so a chunk larger than that goes
+/// alone.
 const MAX_PACKETS: usize = 16
 const MAX_BYTES: usize = 32768
 
@@ -77,8 +77,12 @@ impl Held {
     pub fn take(mut self) -> List<Kept> {
         var out = List<Kept>()
         var size = 0usize
-        while out.len() < MAX_PACKETS and size < MAX_BYTES {
+        while out.len() < MAX_PACKETS {
             let next = self.kept.pop_first() else break
+            if not out.is_empty() and size + next.body.len() > MAX_BYTES {
+                self.kept.push_first(next)
+                break
+            }
             size += next.body.len()
             out.push(next)
         }
@@ -101,7 +105,8 @@ fn packets_leave_in_order_a_few_at_a_time() {
     let first = h.take()
     assert(first.len() == 16usize and first[15].id == 15 and not h.done())
     let second = h.take()
-    assert(second.len() == 5usize and second[4].id == 20)
+    assert(second.len() == 4usize and second[3].id == 19)
+    assert(h.take().len() == 1usize and not h.done())
     assert(h.take().len() == 1usize and h.done() and h.bytes == 0usize)
 }
 
