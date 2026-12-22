@@ -40,7 +40,7 @@ How much of 26.4.1 they see or hear as itself, once they said yes to the pack:
 | 1.17 to 1.18.2 | ✅ | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 61 % | 🟩 95 % | The same |
 | 1.14 to 1.16.5 | ✅ | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 89 % | The same, and players see 256 of the world's 384 blocks of height; candles, amethyst and other small blocks break at one click and come back until the server is through, and who walks into one is put back |
 | 1.13 to 1.13.2 | ✅ | 🟧 64 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟨 86 % | The same, and lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows |
-| 1.9 to 1.12.2 | ✅ | 🟥 28 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟨 82 % | The same |
+| 1.9 to 1.12.2 | ✅ | 🟥 32 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟨 82 % | The same |
 | 1.8 to 1.8.9 | ✅ | 🟥 27 % | 🟥 32 % | 🟥 43 % | not counted | 🟨 80 % | The same, and the pack is off until the player turns it on; there is no off hand and no attack cooldown to see; a mount shows one rider, and elytra can't be steered |
 
 🟩 90 % or more · 🟨 75 % or more · 🟧 50 % or more · 🟥 less, rounded down. A row has the number of its lowest version. **Use** is how many of all blocks, items and windows work just like on 26.4.1.
@@ -48,7 +48,7 @@ How much of 26.4.1 they see or hear as itself, once they said yes to the pack:
 <!-- End of the table of versions. -->
 
 **Red means that much looks different, not that it doesn't work.** Up to 1.13.2 the pack shows [most newer items that aren't blocks](../docs/ITEMS.md#with-the-pack-on-19-to-1132), and
-up to 1.12.2 no newer blocks yet. Players who say no to it get the closest old one everywhere, and have the same mobs and sounds.
+up to 1.12.2 some fifty newer blocks. Players who say no to it get the closest old one everywhere, and have the same mobs and sounds.
 
 What becomes what: [items](../docs/ITEMS.md), [blocks](../docs/BLOCK_LOOKS.md), [mobs](../docs/ENTITIES.md), [sounds](../docs/SOUNDS.md), [windows](../docs/WINDOWS.md), and [how each block acts](../docs/BLOCKS.md).
 Every single version, how each number is counted, and what was played in Mojang's own game: [compatibility](../docs/COMPATIBILITY.md). It is about the newest code, and 0.2.0 is a little behind.
@@ -118,7 +118,8 @@ The server can't tell who has the folder. So when a player on 1.8 joins, the cha
 
 Who has answered doesn't get the message again, and who said yes is offered the pack at each join. If a game closes before it has the pack, its player gets
 the message the next time and not the pack. `/refract textures` brings the message back. After a yes, items change at once, and blocks
-already in sight at the next join. What they get for it is few things: leaf litter, moss blocks and torchflowers.
+already in sight at the next join. What they get for it is [56 newer blocks](../docs/BLOCK_LOOKS.md#18-to-189), such as leaf litter, moss, deepslate and
+copper ore, and six of them as items too.
 
 `newer_textures_1_8_message = false` turns the message off, and then nobody on 1.8 gets the pack. `newer_textures_1_8 = true` offers it to all of
 them as they join, without the message: only for a server where everyone on 1.8 has the folder.

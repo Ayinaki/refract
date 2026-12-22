@@ -6,6 +6,7 @@
 // then what a click does, then what is aimed at. Blocks come in the order of wanted.js, and one that
 // can't have all of its looks gets none.
 import { apart, atRest, missed } from './facts.js'
+import { FLAT } from './old.js'
 import { reach } from './states.js'
 import { tintOf } from './tint.js'
 
@@ -131,7 +132,7 @@ export function cost (block, look, carrier, now, protocol, slowly = false) {
   if (bump[0] > before[0] + 1e-6 || bump[1] > Math.max(before[1], 0.05) + 1e-6) return 'shape'
   // What the biome colors can't go on what is colored by something else.
   const tint = look.shape.tinted ? mine.tint : null
-  if (tint && its.tint && tint !== its.tint) return 'shape'
+  if (tint && tint !== its.tint && (its.tint || tint === 'own')) return 'shape'
   // A player clicks what they see. What goes past the carrier hits the block behind it, and digs that. How the stand-in
   // does is no excuse, because that one looks like what it is.
   const past = missed(atRest(real), atRest(is))
@@ -163,6 +164,13 @@ export function cost (block, look, carrier, now, protocol, slowly = false) {
 
 // From here on what a player feels and aims at has little to do with what they see.
 const MOST = 14
+// The games before 1.13 have so little to lend that two things wait there until everything else has had its turn: what has
+// a stand-in of its own kind, as a jungle button is a button already and a cornflower a flower, and what fits badly.
+const BADLY = 9
+const kindred = (block, now) => block.looks.every(l => {
+  const { is, facts } = now(l)
+  return !is.solid && facts.class.replace(/^(Wood|Stone)(?=Button)/, '') === block.facts.class
+})
 
 
 // Sounds that pass for each other, by the names of their kinds.
@@ -207,9 +215,10 @@ export function match (blocks, spare, now, protocol) {
   const kinds = [...free].map(([kind, list]) => [kind, list[0]])
   const shared = new Map()
   const [shown, left, later] = [[], [], []]
-  const give = (block, slowly) => {
-    const found = block.why ? block : choose(block, kinds, free, shared, now, protocol, slowly)
-    if (found.why) return (slowly || block.why ? left : later).push({ block, why: found.why })
+  const give = (block, last) => {
+    const found = block.why ? block : choose(block, kinds, free, shared, now, protocol, last)
+    if (found.why) return (last || block.why ? left : later).push({ block, why: found.why })
+    if (!last && protocol < FLAT && (found.cost > BADLY || kindred(block, now))) return later.push({ block })
     for (const { look, carrier } of found.looks) {
       const list = free.get(kindOf(carrier))
       if (list.includes(carrier)) list.splice(list.indexOf(carrier), 1)
@@ -220,7 +229,8 @@ export function match (blocks, spare, now, protocol) {
     for (const l of found.looks) l.how = way(l.look, l.carrier, protocol)
     shown.push({ block, ...found })
   }
-  // What only a carrier can show that is far too slow to dig by itself waits until the others have had their turn.
+  // What only a carrier can show that is far too slow to dig by itself waits until the others have had their turn, and on
+  // the oldest games what BADLY says.
   for (const block of blocks) give(block, false)
   for (const { block } of later) give(block, true)
   return { shown, left, free: [...free.values()].flat() }
