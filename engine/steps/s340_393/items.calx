@@ -7,7 +7,7 @@ import nbt.tag.{Form, read, write}
 import std.json.{Json, parse}
 import std.nbt.{Tag}
 import steps.s340_393.store.{Store, new_store}
-import types.substitute.{egg_name, fields_of, json_name, legacy_name, mark, mark_key, stand_in, unmark}
+import types.substitute.{egg_name, fields_of, json_name, legacy_name, mark, mark_key, stand_in, unmark, wear_back, wear_down}
 import wire.{Reader, Writer, from_hex, to_hex}
 
 /// Plain text for old display names and scoreboard fields, bounded in UTF-16.
@@ -176,6 +176,7 @@ pub fn down(s: Store, r: mut Reader, w: mut Writer, named: bool = true) -> (i32,
     if let known = stand_in(393, flat) {
         var fields = try fields_of(some(data))
         mark(mut fields, 393, flat, if named and known.name != "" { legacy_name(known.name) } else { String() })
+        if durable(id) { damage = wear_down(mut fields, 393, flat, damage) }
         data = Tag.Compound(fields)
     }
     w.i16(i16.wrap(id))
@@ -193,7 +194,7 @@ pub fn up(s: Store, r: mut Reader, w: mut Writer) ! Error {
         return
     }
     let count = try r.i8()
-    let damage = i32(try r.i16())
+    var damage = i32(try r.i16())
     var data = (try read(mut r, Form.Named)) ?? empty()
     let variant = if durable(id) or id == 358 { 0 } else { damage & 15 }
     var flat = s.items.get(id * 16 + variant) ?? 0
@@ -201,7 +202,10 @@ pub fn up(s: Store, r: mut Reader, w: mut Writer) ! Error {
     if data.get(mark_key(393)) != none {
         var fields = try fields_of(some(data))
         if let real = unmark(mut fields, 393) {
-            if stand_in(393, real) != none and (try s.down.item(real)) == id * 16 + variant { flat = real }
+            if stand_in(393, real) != none and (try s.down.item(real)) == id * 16 + variant {
+                flat = real
+                if durable(id) { damage = wear_back(mut fields, 393, real, damage) }
+            }
         }
         data = Tag.Compound(fields)
     }

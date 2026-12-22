@@ -210,7 +210,7 @@ The game takes its limit from the stand-in, and doesn't let the player stack pas
 
 ### Durability
 
-Whether the item has a durability bar.
+Whether the item has a durability bar, and whether the bar is as long as the real one, new, worn and about to break.
 
 | Items | What | Shown as | Versions | Why |
 |---|---|---|---|---|

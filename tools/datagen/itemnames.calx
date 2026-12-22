@@ -7,6 +7,11 @@
 /// rename. The name is the newest version's `displayName`, reached by following the item up
 /// through every later step's table: what a dirt path is called today, not what 1.16 called it.
 /// It is empty where the stand-in is called the same.
+///
+/// The list also has how many uses a tool or a piece of armor lasts (`maxDurability`) where the stand-in
+/// lasts longer or shorter, for the bar that shows how worn it is. That is the newest version's too, for
+/// both: it is the server's item, and no older one had another number, but for the crossbow, which
+/// is a stand-in for nothing.
 import std.fs.{read_text}
 import std.json.{Json, parse}
 import emit.{HEADER}
@@ -30,6 +35,8 @@ pub struct Listed {
     pub id: i32
     pub shown: i32
     pub name: String
+    /// How many uses the item lasts, and what it is shown as, if that differs, or two zeros.
+    pub wear: (i32, i32) = (0, 0)
 }
 
 // The stand-ins a step picks in its code, because `minecraft-data` doesn't tell the variants of a
@@ -89,6 +96,35 @@ pub fn display_names(f: Found) -> List<String> ! Error {
     return out
 }
 
+/// The `maxDurability` of each item in an `items.json`, by ID, 0 for one that doesn't wear out.
+pub fn durabilities(f: Found) -> List<i32> ! Error {
+    let text = try read_text(f.file).context("reading {f.file}") ?? String()
+    let Json.Array(items) = try parse(text).context("parsing {f.file}") else {
+        fail "{f.file} isn't a list"
+    }
+    var out: List<i32> = []
+    for item in items {
+        let Json.Int(id) = item.get(String("id")) ?? Json.Null else continue
+        let Json.Int(uses) = item.get(String("maxDurability")) ?? Json.Null else continue
+        while out.len() <= usize.wrap(id) {
+            out.push(0)
+        }
+        out[usize.wrap(id)] = i32.wrap(uses)
+    }
+    return out
+}
+
+fn uses_at(uses: List<i32>, id: i32) -> i32 {
+    return if id < 0 or usize.wrap(id) >= uses.len() { 0 } else { uses[usize.wrap(id)] }
+}
+
+// How long both last, or two zeros if there is nothing to tell apart: they last as long, or one of them
+// doesn't wear out.
+fn wear(uses: List<i32>, item: i32, shown: i32) -> (i32, i32) {
+    let (real, other) = (uses_at(uses, item), uses_at(uses, shown))
+    return if real == other or real == 0 or other == 0 { (0, 0) } else { (real, other) }
+}
+
 fn climb(start: i32, steps: List<ItemStep>, from: usize) -> i32 {
     var id = start
     for k in from..steps.len() {
@@ -104,9 +140,9 @@ fn name_at(names: List<String>, id: i32) -> String {
     return if id < 0 or usize.wrap(id) >= names.len() { String() } else { names[usize.wrap(id)].copy() }
 }
 
-/// Each step's stand-ins with their names, by ID. A numeric item is listed once, under damage 0,
+/// Each step's stand-ins with their names and how long they last, by ID. A numeric item is listed once, under damage 0,
 /// and again for each damage value that has another name.
-pub fn collect(steps: List<ItemStep>, newest: List<String>) -> List<(i32, List<Listed>)> ! Error {
+pub fn collect(steps: List<ItemStep>, newest: List<String>, uses: List<i32>) -> List<(i32, List<Listed>)> ! Error {
     var out: List<(i32, List<Listed>)> = []
     for (at, s) in steps.enumerate() {
         var found: List<Listed> = []
@@ -115,12 +151,13 @@ pub fn collect(steps: List<ItemStep>, newest: List<String>) -> List<(i32, List<L
                 continue
             }
             let shown = s.down[usize.wrap(id)]
-            let name = name_at(newest, climb(id, steps, at + 1usize))
+            let (item, other) = (climb(id, steps, at + 1usize), climb(shown, steps, at))
+            let name = name_at(newest, item)
             if name.is_empty() {
                 fail "item {id} of protocol {s.hi} has no name in the newest version"
             }
-            let same = name_at(newest, climb(shown, steps, at)) == name
-            found.push(Listed { id: id, shown: shown, name: if same { String() } else { name } })
+            let same = name_at(newest, other) == name
+            found.push(Listed { id: id, shown: shown, name: if same { String() } else { name }, wear: wear(uses, item, other) })
         }
         for (hi, id, shown) in picked_by_hand() {
             if hi == s.hi {
@@ -227,6 +264,17 @@ pub fn names_source(all: List<(i32, List<Listed>)>, eggs: List<String>) -> Strin
             s.push_str("    {quoted(e.name)},\n")
         }
     }
+    var worn: List<(i32, i32, i32, i32)> = []
+    for (hi, found) in all {
+        for e in found {
+            if e.wear != (0, 0) { worn.push((hi, e.id, e.wear.0, e.wear.1)) }
+        }
+    }
+    s.push_str("]\n\n/// The stand-ins that last longer or shorter than the item: the newer protocol, the item, how many\n/// uses it lasts, and how many what it is shown as does.\n")
+    s.push_str("pub const WEAR: [(i32, i32, i32, i32); {worn.len()}] = [\n")
+    for (hi, id, real, shown) in worn {
+        s.push_str("    ({hi}, {id}, {real}, {shown}),\n")
+    }
     s.push_str("]\n\n/// The names of 1.13's spawn eggs in the order of their IDs.\npub const EGGS: [str; {eggs.len()}] = [\n")
     for name in eggs {
         s.push_str("    {quoted(name)},\n")
@@ -244,7 +292,9 @@ fn a_stand_in_gets_the_newest_name_and_a_rename_none() ! Error {
         ItemStep { hi: 3, up: [0, 1, 2], down: [0, 1, 2], fallen: [], numeric: false },
         ItemStep { hi: 4, up: [0, 1, 2], down: [0, 1, 2, 1], fallen: [3], numeric: false },
     ]
-    let all = try collect(steps, newest)
+    // The path lasts 5 uses and the bush 9, and litter doesn't wear out.
+    let all = try collect(steps, newest, [0, 9, 5])
+    assert(all[0].1[0].wear == (5, 9) and all[1].1[0].wear == (0, 0))
     assert(all.len() == 2usize and all[0].0 == 2 and all[1].0 == 4)
     let path = all[0].1[0].copy()
     assert(all[0].1.len() == 1usize and path.id == 2 and path.shown == 1 and path.name == "Dirt Path")
@@ -265,7 +315,7 @@ fn a_numeric_item_is_listed_once_per_name() ! Error {
         ItemStep { hi: 2, up: [0; 16], down: [0; 32], fallen: fallen, numeric: true },
         ItemStep { hi: 3, up: up, down: [0, 16, 31], fallen: [], numeric: false },
     ]
-    let all = try collect(steps, newest)
+    let all = try collect(steps, newest, [])
     assert(all.len() == 1usize and all[0].1.len() == 2usize)
     assert(all[0].1[0].id == 16 and all[0].1[0].name == "White Concrete")
     assert(all[0].1[1].id == 31 and all[0].1[1].name == "Black Concrete")
