@@ -10,8 +10,16 @@ import std.json.{Json, parse}
 
 const COLOURS: [str; 16] = ["black", "dark_blue", "dark_green", "dark_aqua", "dark_red", "dark_purple", "gold", "gray", "dark_gray", "blue", "green", "aqua", "red", "light_purple", "yellow", "white"]
 const COLOUR_CODES: [rune; 16] = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f']
+// The longest text NBT holds, if every letter takes two bytes.
+const MAX_TEXT: usize = 32767
 const STYLES: [str; 5] = ["obfuscated", "bold", "strikethrough", "underlined", "italic"]
 const STYLE_CODES: [rune; 5] = ['k', 'l', 'm', 'n', 'o']
+
+/// How many UTF-16 units a team's prefix or suffix has room for, and a score's owner (`SPacketTeams`, `SPacketUpdateScore`,
+/// 1.12.2 jar), and how many letters a line of the sidebar has at most in all three.
+pub const TEXT: usize = 16
+pub const OWNER: usize = 40
+const ROW: usize = 72
 
 /// What letters look like: the code of their colour, and a bit for each of `STYLES`.
 pub struct Look {
@@ -32,6 +40,38 @@ pub fn legacy(source: String, limit: usize) -> String {
     return out.text
 }
 
+// What the client puts before an item's name of its own and a line of its lore (`ItemStack.getTooltip`, 1.12.2 jar).
+// 1.13 draws both in the same way, but there a component's colour leaves it slanted.
+fn slanted(colour: rune?) -> Look {
+    return Look { colour: colour, styles: 16 }
+}
+
+/// An item's name. It starts with a reset if it isn't slanted, as those the game gives aren't.
+pub fn item_name(source: String) -> String {
+    return written(source, slanted(none), some(slanted(none)), MAX_TEXT).text
+}
+
+/// A line of an item's lore, which is letters up to 1.13.2.
+pub fn lore(source: String) -> String {
+    return written(source, slanted(some('5')), some(slanted(some('5'))), MAX_TEXT).text
+}
+
+/// `text` without its codes.
+pub fn uncoded(text: String) -> String {
+    var out = String()
+    var code = false
+    for ch in text.runes() {
+        if code {
+            code = false
+        } else if ch == '§' {
+            code = true
+        } else {
+            out.push(ch)
+        }
+    }
+    return out
+}
+
 /// A team's prefix for names in the look `team`. It leaves the names behind it in that look.
 pub fn prefix(source: String, team: Look, limit: usize) -> String {
     // White and not a reset: the colour a glowing player gets is the last one here.
@@ -50,6 +90,60 @@ pub fn suffix(source: String, team: Look, limit: usize) -> String {
     return written(source, team, some(team), limit).text
 }
 
+/// A line of the sidebar in the three strings an old client puts after each other.
+pub struct Row {
+    pub prefix: String
+    /// What goes behind the score's owner.
+    pub tail: String = ""
+    pub suffix: String = ""
+}
+
+/// The prefix and suffix of a team around `owner`, a name of colour codes alone, which draws nothing. So the text can go
+/// on from one string to the next: 16 units, then what `owner` leaves of its 40, then 16. The middle one
+/// stays empty as long as the other two are enough, because a new owner is a new score.
+pub fn row(before: String, behind: String, team: Look, owner: String) -> Row {
+    var all = styled(before, team, ROW)
+    for it in styled(behind, team, ROW) { all.push(it) }
+    var first = Written { limit: TEXT, now: some(Look {}) }
+    let one = pour(all, 0usize, mut first)
+    if one == all.len() { return Row { prefix: first.text } }
+    let after = look_after(owner, first.now ?? Look {})
+    var last = Written { limit: TEXT, now: some(after) }
+    if pour(all, one, mut last) == all.len() { return Row { prefix: first.text, suffix: last.text } }
+    let had = owner.utf16_len()
+    var middle = Written { limit: if had < OWNER { OWNER - had } else { 0usize }, now: some(after) }
+    let two = pour(all, one, mut middle)
+    last = Written { limit: TEXT, now: middle.now }
+    _ = pour(all, two, mut last)
+    return Row { prefix: first.text, tail: middle.text, suffix: last.text }
+}
+
+/// Whether `owner` draws nothing: codes and no letters.
+pub fn is_blank(owner: String) -> bool {
+    var code = false
+    for ch in owner.runes() {
+        if code {
+            code = false
+        } else if ch == '§' {
+            code = true
+        } else { return false }
+    }
+    return owner != "" and not code
+}
+
+fn look_after(owner: String, before: Look) -> Look {
+    var now = before
+    for ch in owner.runes() {
+        if ch != '§' { now = coded(ch, now, Look {}) }
+    }
+    return now
+}
+
+struct Letter {
+    ch: rune
+    look: Look
+}
+
 struct Written {
     text: String = ""
     units: usize = 0
@@ -61,31 +155,56 @@ struct Written {
 
 fn written(source: String, base: Look, now: Look?, limit: usize) -> Written {
     var out = Written { limit: limit, now: now }
+    // One more than there can be room for, to know if it is cut.
+    _ = pour(styled(source, base, limit + 1usize), 0usize, mut out)
+    return out
+}
+
+// Writes the letters from `start` on, as many as there is room for, and returns where it stopped.
+fn pour(all: List<Letter>, start: usize, out: mut Written) -> usize {
+    for i in start..all.len() {
+        let before = codes(out.now, all[i].look)
+        let units = before.utf16_len() + (if u32(all[i].ch) > 0xffff { 2usize } else { 1usize })
+        if out.units + units > out.limit {
+            out.cut = true
+            return i
+        }
+        out.text.push_str(before)
+        out.text.push(all[i].ch)
+        out.units += units
+        out.now = some(all[i].look)
+    }
+    return all.len()
+}
+
+// The first `most` letters of component `source`, each with its look.
+fn styled(source: String, base: Look, most: usize) -> List<Letter> {
+    var out = List<Letter>()
     match parse(source.copy()) {
-        ok(tree) => append(tree, base, mut out),
-        err(_) => letters(source, base, mut out),
+        ok(tree) => append(tree, base, most, mut out),
+        err(_) => letters(source, base, most, mut out),
     }
     return out
 }
 
-fn append(tree: Json, base: Look, out: mut Written) {
+fn append(tree: Json, base: Look, most: usize, out: mut List<Letter>) {
     match tree {
-        Json.Str(s) => letters(s, base, mut out),
+        Json.Str(s) => letters(s, base, most, mut out),
         Json.Array(parts) => {
             // The first part is what the others hang on.
             for i in 0usize..parts.len() {
-                append(parts[i], if i == 0usize { base } else { own_look(parts[0], base) }, mut out)
+                append(parts[i], if i == 0usize { base } else { own_look(parts[0], base) }, most, mut out)
             }
         },
         Json.Object(m) => {
             let look = own_look(tree, base)
             for key in ["text", "translate"] {
-                if let v = m.find(String(key)) { append(v, look, mut out) }
+                if let v = m.find(String(key)) { append(v, look, most, mut out) }
             }
             for key in ["with", "extra"] {
                 if let v = m.find(String(key)) {
                     if let Json.Array(parts) = v {
-                        for part in parts { append(part, look, mut out) }
+                        for part in parts { append(part, look, most, mut out) }
                     }
                 }
             }
@@ -116,30 +235,19 @@ fn own_look(tree: Json, base: Look) -> Look {
 }
 
 // Letters in `look`, with the codes that text itself can have.
-fn letters(text: String, look: Look, out: mut Written) {
+fn letters(text: String, look: Look, most: usize, out: mut List<Letter>) {
     var wanted = look
     var code = false
     for ch in text.runes() {
-        if out.cut { return }
+        if out.len() >= most { return }
         if code {
             code = false
             wanted = coded(ch, wanted, look)
-            continue
-        }
-        if ch == '§' {
+        } else if ch == '§' {
             code = true
-            continue
+        } else {
+            out.push(Letter { ch: ch, look: wanted })
         }
-        let before = codes(out.now, wanted)
-        let units = before.utf16_len() + (if u32(ch) > 0xffff { 2usize } else { 1usize })
-        if out.units + units > out.limit {
-            out.cut = true
-            return
-        }
-        out.text.push_str(before)
-        out.text.push(ch)
-        out.units += units
-        out.now = some(wanted)
     }
 }
 
@@ -198,6 +306,22 @@ fn a_component_becomes_codes() {
 }
 
 @test
+fn an_item_s_name_and_lore_keep_their_looks() {
+    for (source, name, line) in [
+        ("\{\"text\":\"a\"\}", "a", "a"),
+        ("\{\"text\":\"a\",\"italic\":false\}", "§ra", "§5a"),
+        ("\{\"text\":\"a\",\"color\":\"gray\",\"italic\":false\}", "§7a", "§7a"),
+        ("\{\"text\":\"a\",\"color\":\"red\",\"bold\":true\}", "§c§l§oa", "§c§l§oa"),
+        ("\{\"text\":\"\",\"italic\":false,\"extra\":[\{\"text\":\"Click\",\"color\":\"green\"\},\" me\"]\}", "§aClick§r me", "§aClick§5 me"),
+        ("\"§6Old\"", "§6Old", "§6Old"),
+    ] {
+        assert(item_name(String(source)) == name, "{source}: {item_name(String(source))}")
+        assert(lore(String(source)) == line, "{source}: {lore(String(source))}")
+    }
+    assert(uncoded(String("§rLeaf §c§lLitter§")) == "Leaf Litter")
+}
+
+@test
 fn a_cut_name_has_no_half_letters_or_loose_codes() {
     assert(legacy(String("\{\"text\":\"ab\",\"extra\":[\{\"text\":\"cd\",\"color\":\"red\"\}]\}"), 4) == "ab")
     assert(legacy(String("\{\"text\":\"ab\",\"extra\":[\{\"text\":\"cd\",\"color\":\"red\"\}]\}"), 5) == "ab§cc")
@@ -217,4 +341,30 @@ fn a_team_colours_the_names_between_its_prefix_and_suffix() {
     assert(prefix(String("\"\""), team_look(17), 16) == "§f§l")
     assert(suffix(String("\"\""), red, 16) == "" and suffix(String("\" (dead)\""), red, 16) == "§c (dead)")
     assert(suffix(String("\"sixteen letters.\""), none_at_all, 16) == "sixteen letters.")
+}
+
+@test
+fn a_long_row_goes_on_in_the_owner_and_the_suffix() {
+    let plain = team_look(21)
+    let empty = String("\"\"")
+    let owner = String("§0§0§0§r")
+    for (source, expected) in [
+        ("\"short\"", ("short", "", "")),
+        ("\{\"text\":\"Coins earned: \",\"color\":\"gold\",\"extra\":[\{\"text\":\"1 234 567\",\"color\":\"white\"\}]\}", ("§6Coins earned: ", "", "§f1 234 567")),
+        ("\"abcdefghijklmnopqrstuvwxyz0123456789\"", ("abcdefghijklmnop", "qrstuvwxyz0123456789", "")),
+        ("\{\"text\":\"abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ+-*/\",\"color\":\"red\"\}", ("§cabcdefghijklmn", "§copqrstuvwxyz0123456789ABCDEFGH", "IJKLMNOPQRSTUVWX")),
+    ] {
+        let got = row(String(source), empty, plain, owner)
+        let (one, two, three) = expected
+        assert(got.prefix == one and got.tail == two and got.suffix == three, "{source}: {got.prefix}|{got.tail}|{got.suffix}")
+    }
+    // A colour that the owner's codes leave on is not said again, and the suffix begins in the team's own.
+    let got = row(String("\{\"text\":\"sixteen letters.\",\"color\":\"red\"\}"), String("\"!\""), team_look(10), String("§1§a"))
+    assert(got.prefix == "§csixteen letter" and got.suffix == "§cs.§a!", "{got.prefix}|{got.suffix}")
+}
+
+@test
+fn codes_alone_draw_nothing() {
+    for owner in ["§0", "§0§r", "§1§2§3"] { assert(is_blank(String(owner)), owner) }
+    for owner in ["", "Steve", "§aSteve", "§a ", "§"] { assert(not is_blank(String(owner)), owner) }
 }

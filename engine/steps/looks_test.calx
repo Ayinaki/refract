@@ -143,7 +143,8 @@ fn below(client: i32, registry: Registry) -> List<i32> {
     var out = List<i32>()
     for i in 1usize..all.len() {
         let at = all.len() - i
-        if all[at] <= client {
+        // 1.13.1 has 1.13.2's blocks and items: its tables are used a step further down.
+        if all[at] <= (if client == 401 { 404 } else { client }) {
             break
         }
         if all[at] == SERVER {

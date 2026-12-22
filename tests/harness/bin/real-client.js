@@ -14,7 +14,7 @@ import { galleryOf } from '../lib/real-client/gallery.js'
 import { startGate } from '../lib/real-client/gate.js'
 import { newTroubles, rawKeys, troubles } from '../lib/real-client/logs.js'
 import { install } from '../lib/real-client/mojang.js'
-import { ANSWERS, OWN_SENT, READY, answerPack, expected, itemsOf, ownPack, serveOwn } from '../lib/real-client/packs.js'
+import { ANSWERS, OWN_SENT, READY, SAYS_IT_FAILED, THINKS_MS, answerPack, expected, itemsOf, ownPack, serveOwn } from '../lib/real-client/packs.js'
 import { makePlayer } from '../lib/real-client/player.js'
 import { SCENARIOS, sceneFrom } from '../lib/real-client/scenarios.js'
 import { calciteServer, vanillaServer, worldOf } from '../lib/real-client/server.js'
@@ -74,8 +74,8 @@ async function session ({ installed, version, kind, scenarios, out, work, port, 
     const picture = (name) => { display.shot(path.join(out, 'shots', name)); report.shots.push(name) }
     let questions = 0
     const loadedMs = []
-    const reply = async () => {
-      await sleep(3000)
+    const reply = async (thinksMs = 3000) => {
+      await sleep(thinksMs)
       client.focus()
       questions++
       picture(`00-question-${questions}.png`)
@@ -83,7 +83,13 @@ async function session ({ installed, version, kind, scenarios, out, work, port, 
       await answerPack({ client, display, version, answer: pack.answer })
       await sleep(1000)
       picture(`00-question-${questions}-answered.png`)
-      if (pack.answer === 'no' || pack.answer === 'broken') return
+      if (pack.answer === 'no') return
+      if (pack.answer === 'broken') {
+        await sleep(1500)
+        picture('00-download-failed.png')
+        if (SAYS_IT_FAILED(version)) await answerPack({ client, display, version, answer: 'yes' })
+        return
+      }
       // What follows is about the game with the pack, so not before it has it.
       await client.waitFor(LOADED, 60000, from).catch(() => { throw new Error('the client said yes and had not loaded the pack a minute later') })
       loadedMs.push(Date.now() - asked)
@@ -91,7 +97,7 @@ async function session ({ installed, version, kind, scenarios, out, work, port, 
     }
     if (want?.early) {
       await server.waitFor(OWN_SENT, 300000)
-      await reply()
+      await reply(THINKS_MS)
     }
     // Some versions show why they left and log nothing, so the server's word counts too. The
     // reason is then in the picture.
@@ -134,6 +140,8 @@ async function session ({ installed, version, kind, scenarios, out, work, port, 
     log(`in the game after ${Math.round(report.joinedMs / 1000)} s`)
     const player = makePlayer({ client, server, display, shotsDir: path.join(out, 'shots'), report, log })
     for (const scenario of scenarios) await scenario(player)
+    // A client that was put out of the game still draws, and most of a scene's steps ask nothing of it.
+    await player.check('still in the game', async () => { if (gaveUp()) throw new Error(gaveUp().slice(0, 400)) })
   } catch (e) {
     report.error = e.message
     log(`FAIL: ${e.message}`)
@@ -230,6 +238,7 @@ run(async () => {
     return sceneFrom(scene)
   })
   const settings = values.settings ? fs.readFileSync(values.settings, 'utf8') : 'debug = true\ntrace = true\n'
+  if (values.pack && !/^trace = true\s*$/m.test(settings)) throw new Error('--pack reads the trace, so the settings need `trace = true`')
 
   const began = Date.now()
   const installed = await install(version, downloads, { server: control, log })

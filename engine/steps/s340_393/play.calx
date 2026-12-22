@@ -3,17 +3,19 @@ module steps.s340_393.play
 
 import step.{Ctx, Handler}
 import steps.s340_393.chunk.{effect_state, state}
-import steps.s340_393.legacy.{legacy, prefix, suffix, team_look}
+import steps.s340_393.sidebar.{Board}
 import steps.s340_393.store.{Store}
-import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
+import wire.{MAX_STRING, Writer}
 
-/// The dimension controls whether each section carries a second light array.
+/// The dimension controls whether each section carries a second light array. The client starts with an empty scoreboard
+/// (`NetHandlerPlayClient.handleJoinGame`, 1.12.2 jar), which a respawn keeps.
 pub struct Join {}
 impl Handler<Store> for Join {
     fn run(ctx: mut Ctx<Store>) ! Error {
         try ctx.r.skip(5usize)
         ctx.store.skylight = (try ctx.r.i32()) == 0
         ctx.store.kinds.clear()
+        ctx.store.board = Board.new()
         ctx.pass()
     }
 }
@@ -75,50 +77,6 @@ impl Handler<Store> for Icons {
     }
 }
 
-/// Text and render type both changed on creation and update.
-pub struct Objective {}
-impl Handler<Store> for Objective {
-    fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.w.string(try ctx.r.string(16), 16)
-        let mode = try ctx.r.u8()
-        ctx.w.u8(mode)
-        if mode == 0 or mode == 2 {
-            ctx.w.string(legacy(try ctx.r.string(262144), 32), 32)
-            let hearts = (try ctx.r.varint()) == 1
-            ctx.w.string(if hearts { String("hearts") } else { String("integer") }, 16)
-        }
-    }
-}
-
-fn team(r: mut Reader, w: mut Writer) ! Error {
-    w.string(try r.string(16), 16)
-    let mode = try r.u8()
-    w.u8(mode)
-    if mode == 0 or mode == 2 {
-        w.string(legacy(try r.string(262144), 32), 32)
-        let friendly = try r.u8()
-        let visibility = try r.string(32)
-        let collision = try r.string(32)
-        let color = try r.varint()
-        let look = team_look(color)
-        w.string(prefix(try r.string(262144), look, 16), 16)
-        w.string(suffix(try r.string(262144), look, 16), 16)
-        w.u8(friendly)
-        w.string(visibility, 32)
-        w.string(collision, 32)
-        w.i8(if color < 0 or color >= 16 { -1 } else { i8.wrap(color) })
-    }
-    r.copy_rest_to(mut w)
-}
-
-/// The prefix and suffix precede the visibility fields before 1.13.
-pub struct Teams {}
-impl Handler<Store> for Teams {
-    fn run(ctx: mut Ctx<Store>) ! Error {
-        try team(mut ctx.r, mut ctx.w)
-    }
-}
-
 /// Issue monotonically increasing transaction IDs. The old request includes
 /// an optional block the new server determines from the player's view.
 pub struct Complete {}
@@ -167,12 +125,4 @@ impl Handler<Store> for Sound {
         ctx.r.copy_rest_to(mut out)
         ctx.to_client("sound_effect", out)
     }
-}
-
-@test
-fn a_team_update_reorders_its_text_and_resets_formatting() ! Error {
-    var r = Reader.new(from_hex(String("017402032241220301760163150322422203224322")))
-    var w = Writer.new()
-    try team(mut r, mut w)
-    assert(to_hex(w.into_bytes()) == "0174020141014204c2a772430301760163ff")
 }

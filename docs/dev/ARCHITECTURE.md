@@ -91,6 +91,7 @@ engine/                 Calx package `refract`. The translation engine. No I/O, 
   pipeline.calx         Chain building, dispatch, the passthrough table, the host API.
   pipeline_test.calx    The engine tested on a made-up chain of three protocols.
   stand_ins.calx        The real names of mobs a client only has a stand-in for.
+  dig_speed.calx        The server's digging speed for blocks a client only has a stand-in for.
   session.calx          Per-connection storage and per-side protocol states.
   settings.calx         The operator's settings: the catalog, and one connection's values.
   diag.calx             What one connection lost, consumed or substituted, for debug mode.
@@ -114,6 +115,7 @@ tools/datagen/          Calx package `refract_datagen`. Reads minecraft-data and
                         docs/dev/MAPPINGS.md describes the mapping side.
 tools/supplement/       Scripts that build data/supplement from Mojang's data reports.
 tools/words/            Makes the table of translation keys in engine/words.
+tools/displays/         Makes the table of what an armor stand wears for a block display, in engine/steps/s761_762.
 tools/semantics/        Reads from the jars what the numbers mean, for data/semantics.
 tools/brand/            Draws the pictures in assets/brand, and the lettering of the chart.
 tools/xlate/            Calx package `refract_xlate`. Command-line translator for tests.
@@ -267,6 +269,10 @@ ways, as the two ends are once the logins are over.
   itself. There the plugin tells only those the pack uses that way and that have air beside them, so nothing a server
   hides from its players is given away.
 
+  Its `digs` are blocks the player has started to dig, asked for in the same way. For these the
+  answer is a `custom_payload` on `dig_speed.CHANNEL` with the block and the tool, which goes no
+  further than the engine.
+
 A step can also say that a packet may wait (`Ctx.to_client_later`). Calcite gives one call 20 ms, and
 a player's whole recipe book is written anew by up to 40 steps. So `engine/later.calx` keeps it and
 takes it a few steps further in each call, up to `later.WORK` bytes, while other packets pass it.
@@ -276,6 +282,14 @@ the recipe book goes that way from where it enters the chain (`pipeline.IN_STAGE
 One thing is not a step's: a client that shows a mob as another one is sent the mob's name with it.
 The engine adds that packet where the spawn enters the chain, and the steps translate it like the
 server's own ([MAPPINGS.md](MAPPINGS.md), "Stand-ins and their names").
+
+Another is how fast a block is dug. The client works that out from the block it is shown, so for a
+stand-in it is wrong by up to five times. While such a dig lasts, `engine/dig_speed.calx` gives the client a
+digging speed that makes both take as long: a modifier on `block_break_speed` from 1.20.5 on, haste
+and mining fatigue without a picture before. It writes these packets as the server would and
+the steps translate them. It watches the server's own effects and modifiers to put them
+back afterwards, so the host has to tell the engine the time (`clock`) while `times` says so. How hard
+every block of every version is comes from the games ([tools/blocks](../../tools/blocks/README.md)).
 
 A handler that fails drops its packet and reports it. Nothing a client or a server sends makes
 the engine panic or loop: handlers that keep answering each other are cut off, and a packet from

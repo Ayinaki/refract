@@ -34,9 +34,11 @@
 ///   in 1.16.1 and 17,112 in 1.16.2, both 15 bits wide in a direct palette.
 module types.v1161
 
+import nbt.tag as nbt
 import nbt.tag.{Form, copy}
 import std.nbt.{Tag}
 import mappings.lookup.{IdMap}
+import steps.s578_735.text.{on_item}
 import types.chunk.{bits_for}
 import types.fires.{Burning}
 import types.ids.{Ids}
@@ -104,7 +106,26 @@ pub fn slot(ids: Ids, r: mut Reader, w: mut Writer, named: bool = true) ! Error 
         return
     }
     let item = try r.varint()
-    try copy_stack(ids, item, Shape { hi: ids.from.max(ids.to), named: named }, mut r, mut w)
+    let shape = Shape { hi: ids.from.max(ids.to), named: named }
+    if ids.from != 735 or ids.to != 578 {
+        try copy_stack(ids, item, shape, mut r, mut w)
+        return
+    }
+    // 1.15.2 knows 16 colours in names and lore.
+    var mapped = Writer.new()
+    try copy_stack(ids, item, shape, mut r, mut mapped)
+    var stack = Reader.new(mapped.into_bytes())
+    w.varint(try stack.varint())
+    w.i8(try stack.i8())
+    let start = stack.mark()
+    if let original = try nbt.read(mut stack, Form.Named) {
+        var data = original
+        if on_item(mut data) {
+            nbt.write(mut w, Form.Named, some(data))
+            return
+        }
+    }
+    stack.copy_since(start, mut w)
 }
 
 /// Copies the data of a particle of type `id` (the type was read already; it maps to itself,

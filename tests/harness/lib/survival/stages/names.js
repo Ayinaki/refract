@@ -8,7 +8,9 @@ const VARIANTS = ['birch_log', 'birch_planks', 'dark_oak_log', 'birch_leaves', '
 const NAMED = [
   ['iron_sword[custom_name="Excalibur",lore=["Forged in fire","Second line"]]', 1],
   ['birch_planks[custom_name={text:"Red plank",color:"red",italic:false}]', 5],
-  ['iron_pickaxe[damage=100,custom_name="Worn"]', 1]
+  ['iron_pickaxe[damage=100,custom_name="Worn"]', 1],
+  ['compass[custom_name={text:"",italic:false,extra:[{text:"Server ",color:"#ff5556",bold:true},{text:"menu",color:"gold"}]},' +
+    'lore=[{text:"Click to open",color:"gray",italic:false},{text:"",extra:[{text:"» ",color:"dark_gray"},{text:"12 online",color:"#40ff40"}]},"Slanted"]]', 1]
 ]
 
 export default {

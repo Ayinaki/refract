@@ -5,7 +5,7 @@ module steps.s404_477.stacks
 import nbt.tag.{Form, read, write}
 import std.json.{Json}
 import std.nbt.{Tag}
-import steps.s340_393.items.{plain}
+import steps.s340_393.legacy
 import types.ids.{Ids}
 import types.substitute.{Shape, copy_stack}
 import wire.{Reader, Writer, from_hex, to_hex}
@@ -17,7 +17,7 @@ fn lore(tag: mut Tag, down: bool) -> bool {
     var result = List<Tag>()
     for line in lines {
         let text = line.as_str() else return false
-        result.push(Tag.String(if down { plain(text, 32767) } else { "{Json.Str(text)}" }))
+        result.push(Tag.String(if down { legacy.lore(text) } else { "{Json.Str(text)}" }))
     }
     _ = d.insert(String("Lore"), Tag.List(result))
     _ = tag.insert(String("display"), d)

@@ -37,6 +37,7 @@
 module steps.s777_778.items
 
 import nbt.tag.{Form, copy}
+import std.nbt.{Tag}
 import steps.s777_778.looks.{ItemLooks}
 import steps.s777_778.maps.{DISPENSE_BEHAVIOR, Maps, SILENT_777}
 import types.patch.{CUSTOM_DATA, ITEM_NAME, Patch}
@@ -117,7 +118,7 @@ impl Items {
                 patch.give(c, c, body)
             }
             if let (shown, name) = looks.goes_as(item) {
-                try patch.stand_for(self.maps.ids.from, item, name, named, kinds)
+                try patch.stand_for(self.maps.ids.from, item, Tag.String(name), named, kinds)
                 return try self.maps.item(shown)
             }
             return try patch.settle(self.maps.ids, item, mapped, named, kinds)

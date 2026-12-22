@@ -4,7 +4,7 @@ import minecraftData from 'minecraft-data'
 import { targetData } from '../registry-audit.js'
 import { itemIndex, itemProblem } from '../accuracy.js'
 import { loadVersion } from '../versions.js'
-import { component, plainText } from './text.js'
+import { component, looks, plainText } from './text.js'
 
 const nbt = createRequire(import.meta.url)('prismarine-nbt')
 const registries = new Map()
@@ -76,6 +76,34 @@ export function clientStack (protocol, raw) {
   return out
 }
 
+// What every client draws before a name of the stack's own and before a line of lore.
+const SLANTED = { italic: true }
+const LORE = { color: 'dark_purple', italic: true }
+
+/** What the client draws a stack's name and lore from: letters with codes, or components. */
+export function written (protocol, raw) {
+  if (protocol >= 766) {
+    const patch = new Map((raw.components ?? []).map(c => [String(c.type).replace(/^minecraft:/, ''), c.data]))
+    const lore = patch.get('lore') ?? []
+    return { name: component(patch.get('custom_name')), lore: (Array.isArray(lore) ? lore : lore.lines ?? []).map(component) }
+  }
+  const display = simple(raw.nbtData)?.display ?? {}
+  return { name: protocol >= 393 ? component(display.Name) : display.Name, lore: (display.Lore ?? []).map(line => protocol >= 477 ? component(line) : line) }
+}
+
+// Where the name and the lore look otherwise than the server's, whose words they have.
+function lookProblems (protocol, server, raw) {
+  const [theirs, ours] = [written(protocol, raw), { name: server.components['minecraft:custom_name'], lore: server.components['minecraft:lore'] ?? [] }]
+  const out = []
+  const compare = (what, want, got, base) => {
+    const [a, b] = [JSON.stringify(looks(want, base, protocol < 735)), JSON.stringify(looks(got, base))]
+    if (a !== b) out.push(`the ${what} should look like ${a}, and is ${b}`)
+  }
+  if (ours.name != null) compare('name', ours.name, theirs.name, SLANTED)
+  ours.lore.forEach((line, i) => compare(`lore ${i + 1}`, line, theirs.lore[i], LORE))
+  return out
+}
+
 /** The names and lore a server stack asks for. */
 export function serverText (stack) {
   const c = stack.components
@@ -109,5 +137,6 @@ export function stackProblems (protocol, server, raw) {
   if ((text.lore.length || isNative(protocol, server.name)) && text.lore.join('\n') !== client.lore.join('\n')) {
     out.push(`server lore ${JSON.stringify(text.lore)}, client lore ${JSON.stringify(client.lore)}`)
   }
+  if (!out.length && !client.badText.length) out.push(...lookProblems(protocol, server, raw))
   return out.concat(client.badText)
 }

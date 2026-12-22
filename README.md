@@ -30,7 +30,7 @@ reverse. A packet that needs no change goes through untouched.
 
 [![Refract client compatibility on Calcite 26.4.1. Open the table for every release and protocol.](assets/compatibility.svg)](docs/COMPATIBILITY.md)
 
-[All client releases and test results](docs/COMPATIBILITY.md) · [Every item](docs/ITEMS.md) · [Every entity](docs/ENTITIES.md) · [How the chart updates](docs/dev/TESTING.md#recording-compatibility)
+[All client releases and test results](docs/COMPATIBILITY.md) · [Every item](docs/ITEMS.md) · [Every entity](docs/ENTITIES.md) · [Every window](docs/WINDOWS.md) · [How the chart updates](docs/dev/TESTING.md#recording-compatibility)
 
 A check mark means every protocol in that version family passed the indicated test. A fraction
 counts the passing protocols. Online login uses a local session service.

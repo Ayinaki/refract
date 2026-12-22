@@ -45,6 +45,9 @@ pub struct Words {
     /// The keys that ended up as something nobody wrote, each once: a key without a text of ours,
     /// or one that isn't the game's. `MAX_NOTED` at most.
     pub missing: List<String>
+    /// The client's game keeps the text as letters, as it does the name of an item before 1.13. It looks no key up there,
+    /// so every key of the newest version is written out in English, also one the client knows.
+    pub letters: bool = false
     // What is left of `REPEATS`.
     left: i64
 }
@@ -105,7 +108,12 @@ fn rewritten(m: LinkedMap<String, Tag>, parts: own LinkedMap<String, Tag>, words
     var out = parts
     let key = text_at(m, "translate") else return out
     let own_fallback = text_at(m, "fallback")
-    match find(key, words.client) {
+    let known = match find(key, words.client) {
+        Known.Foreign => Known.Foreign,
+        _ if words.letters => Known.Lost,
+        other => other,
+    }
+    match known {
         Known.Same => {},
         Known.As { key: old, order } => {
             out.insert(String("translate"), Tag.String(old))
@@ -488,6 +496,21 @@ fn a_packet_notes_a_limited_number_of_keys() {
     var words = Words.new(47)
     _ = words.adapt(Tag.List(texts))
     assert(words.missing.len() == MAX_NOTED, "{words.missing.len()}")
+}
+
+@test
+fn letters_keep_no_key() {
+    let block = "block.minecraft.stone"
+    for letters in [false, true] {
+        var m = LinkedMap<String, Tag>()
+        m.insert(String("translate"), Tag.String(String(block)))
+        m.insert(String("color"), Tag.String(String("red")))
+        var words = Words.new(404)
+        words.letters = letters
+        let Tag.Compound(out) = words.adapt(Tag.Compound(m)) else panic("not a component")
+        assert(text_at(out, "translate") == (if letters { none } else { some(String(block)) }))
+        assert(text_at(out, "text") == (if letters { some(String("Stone")) } else { none }) and text_at(out, "color") == some(String("red")))
+    }
 }
 
 @test

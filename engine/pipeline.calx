@@ -63,6 +63,7 @@
 module pipeline
 
 import diag.{Diagnostics, Loss}
+import dig_speed.{DigSpeeds, Digger, Sent, Watched, dig_speeds}
 import frame.{put_packet}
 import gen.packets.{packet_names}
 import hold.{Held, Kept}
@@ -202,6 +203,8 @@ struct Routes {
     fast: List<List<i32>>
     // The mobs the client only has stand-ins for, if there are any.
     stand_ins: StandIns?
+    // The digs the client needs help with, or none if it digs as the server does.
+    dig_speeds: DigSpeeds?
     // The IDs of `IN_STAGES` in play on the server's side.
     in_stages: List<i32>
     unhandled: List<Unhandled>
@@ -468,7 +471,15 @@ impl Atlas {
                 fast[play][usize.wrap(id)] = -1
             }
         }
-        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, stand_ins: mobs, in_stages: in_stages, unhandled: missing, stubs: stubs })
+        let up = table_index(State.Play, Bound.Serverbound)
+        let digs = dig_speeds(client, server, nodes[nodes.len() - 1usize].value.names[play], nodes[nodes.len() - 1usize].value.names[up])
+        if let d = digs {
+            for id in d.watched() {
+                if id >= 0 { fast[play][usize.wrap(id)] = -1 }
+            }
+            if let at = nodes[0].value.names[up].position(|n| n == "block_dig") { fast[up][at] = -1 }
+        }
+        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, stand_ins: mobs, dig_speeds: digs, in_stages: in_stages, unhandled: missing, stubs: stubs })
         self.route_keys.push(key)
         self.routes.push(routes.copy())
         return routes
@@ -571,12 +582,17 @@ pub struct Output {
     /// Places a handler asked for the blocks around (`Ctx.ask_around`): of the six beside each, send
     /// the client those `textures.looks.turns` names, in the same way.
     pub around: List<Position>
+    /// The blocks the player has started to dig and the engine wants to know of (`dig_speed`): send the
+    /// client a `custom_payload` on `dig_speed.CHANNEL`, as a packet of the server's, with the place as
+    /// it was packed, the block state there (varint) and the name of the item in the player's hand. A
+    /// host without a world leaves them, and need not answer for a player who doesn't dig in survival.
+    pub digs: List<Position>
     pub problems: List<Problem>
 }
 
 impl Output {
     pub fn new() -> Output {
-        return Output { bytes: [], to_client: [], to_server: [], close: none, asks: [], around: [], problems: [] }
+        return Output { bytes: [], to_client: [], to_server: [], close: none, asks: [], around: [], digs: [], problems: [] }
     }
 
     /// Empties it and keeps its buffers.
@@ -587,6 +603,7 @@ impl Output {
         self.close = none
         self.asks.clear()
         self.around.clear()
+        self.digs.clear()
         self.problems.clear()
     }
 
@@ -694,6 +711,8 @@ pub struct Translator {
     // Large packets on their way to the client, and the work left for them while one is in hand.
     later: Later
     late_work: i64? = none
+    // What the player digs with, for `dig_speeds`.
+    digger: Digger = Digger {}
 }
 
 impl Translator {
@@ -873,9 +892,42 @@ impl Translator {
             }
         } else {
             self.enter(way, id, body, mut out)
+            if way == Bound.Serverbound {
+                self.follow_digs(mut out)
+            }
         }
         self.let_go(mut out)
         self.carry_on(mut out)
+    }
+
+    // Looks for digs among the packets that go to the server, and sends the client the speed they need
+    // or its own again.
+    fn follow_digs(mut self, out: mut Output) {
+        let routes = self.routes.copy()
+        let digs = routes.value.dig_speeds else return
+        if out.to_server.is_empty() or self.server_state(Bound.Serverbound) != State.Play {
+            return
+        }
+        for i in 0usize..out.to_server.len() {
+            let packet = out.to_server[i]
+            if packet.id != digs.dig {
+                continue
+            }
+            var r = Reader.new(out.body(packet))
+            // The server is the one to complain of a dig that can't be read.
+            let ok(told) = digs.follow(mut self.digger, mut r) else continue
+            self.send_all(told.after, mut out)
+            if let at = told.ask { out.digs.push(at) }
+        }
+    }
+
+    // Sends the client packets of the engine's own, written as the server would.
+    fn send_all(mut self, packets: List<Sent>, out: mut Output) {
+        let entry = self.entry(Bound.Clientbound)
+        for p in packets {
+            self.hops_left = MAX_HOPS
+            self.deliver(entry, Bound.Clientbound, p.id, p.body.copy(), 0, mut out)
+        }
     }
 
     // Takes the packets that can wait some steps further.
@@ -914,10 +966,35 @@ impl Translator {
                 self.later.add(Late { node: entry, state: State.Play, id: id, body: body, fresh: false }, false)
                 return
             }
-            self.deliver_named(entry, id, body, mut out)
+            self.deliver_watched(entry, id, body, mut out)
         } else {
             self.deliver(entry, way, id, body, 0, mut out)
         }
+    }
+
+    // Delivers a play packet from the server, with what it changes of the speed the client digs at.
+    fn deliver_watched(mut self, entry: usize, id: i32, body: own List<u8>, out: mut Output) {
+        let routes = self.routes.copy()
+        let digs = routes.value.dig_speeds else {
+            self.deliver_named(entry, id, body, mut out)
+            return
+        }
+        if not digs.watches(id) {
+            self.deliver_named(entry, id, body, mut out)
+            return
+        }
+        var r = Reader.new(body)
+        // A packet that can't be read is reported by the step that reads it.
+        let told = match digs.watch(mut self.digger, id, mut r) {
+            ok(w) => w,
+            err(_) => Watched {},
+        }
+        self.send_all(told.before, mut out)
+        if not told.taken {
+            self.deliver_named(entry, id, r.into_bytes(), mut out)
+        }
+        self.send_all(told.after, mut out)
+        if let at = told.ask { out.digs.push(at) }
     }
 
     // Delivers a play packet from the server, and after it the name of the mob it spawns if the
@@ -949,8 +1026,15 @@ impl Translator {
         return self.held != none
     }
 
-    /// The host's clock, in server ticks. Call it before a packet while `holding`.
+    /// Whether the engine needs the host's clock: it keeps packets back, or it may have to give the
+    /// player an effect again with the time it has left.
+    pub fn times(self) -> bool {
+        return self.held != none or self.routes.value.dig_speeds != none
+    }
+
+    /// The host's clock, in server ticks. Call it before a packet while `times`.
     pub fn clock(mut self, tick: i64) {
+        self.digger.now = tick
         if let h = mut self.held {
             h.clock(tick)
         }
