@@ -41,7 +41,7 @@
     {"shot": "disc used on grass"},
     {"expect": "block 2 -61 0 minecraft:grass_block"},
     {"command": "setblock 2 -60 0 minecraft:cobweb"},
-    {"look": [2.5, 0.5, 0.5]},
+    {"stand": [0.5, 0, 0.5], "look": [2.5, 0.5, 0.5]},
     {"wait": 700},
     {"left": 1200},
     {"wait": 1000},
