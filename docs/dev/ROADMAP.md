@@ -64,8 +64,8 @@ packets. What is left:
 - **Digs of a stand-in take as long as the real block's**, since the client gets the server's speed for them
   (`engine/dig_speed.calx`). What is left of blocks that go too early or too slowly:
   - A block the client breaks with one click and the server doesn't: a lantern, a candle or an amethyst cluster as a plant or a
-    torch, and infested stone on 1.13 to 1.16.5. The player sees it go, come back, and go for good when the server is through. No
-    speed helps against a hardness of 0, only another stand-in. For infested stone that could be plain stone.
+    torch. The player sees it go, come back, and go for good when the server is through. No speed helps against a hardness of 0,
+    only another stand-in, which is why infested stone is plain stone from 1.13 to 1.16.5.
   - A block that takes the client four ticks or less by itself can be gone before the help is there. It comes back once.
   - While a dig is hurried, the arm of a client before 1.20.5 swings too fast to be seen, from about twice the speed on. *Seen* in
     Mojang's clients.

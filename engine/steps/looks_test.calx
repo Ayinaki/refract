@@ -15,6 +15,7 @@ import state.{Bound, State}
 import steps.all.{step_between}
 import steps.s777_778.packs.{PACK}
 import std.zlib.{crc32}
+import textures.alike.{sent_as}
 import textures.looks.{How, MODEL_BASE, looks_for, pack_for, packs}
 import types.patch.{MAX_STACK_SIZE}
 import wire.{MAX_STRING, Position, Reader, Uuid, Writer, from_hex, to_hex}
@@ -459,6 +460,29 @@ fn pairs_of(client: i32) -> (List<(i32, i32)>, List<(i32, i32)>) {
         }
     }
     return (shown, cleared)
+}
+
+@test
+fn a_stone_with_a_silverfish_is_sent_as_the_plain_stone_where_one_click_breaks_it() ! Error {
+    let stones = sent_as(754)
+    for client in protocols() {
+        // 26.4 gets every block as it is.
+        if client >= 778 { continue }
+        let plain = below(client, Registry.BlockState)
+        var rig = Rig.new(client, "newer_textures = false\nnewer_textures_1_8 = false")
+        rig.login()
+        let instead = client >= 393 and client < 755
+        assert(sent_as(client).len() == (if instead { 9usize } else { 0usize }))
+        for (stone, same) in stones {
+            assert(rig.block(stone) == ["block_change"] and (try rig.shown()) == plain[usize.wrap(if instead { same } else { stone })], "{client}: {stone}")
+        }
+        // The pack can't lend a state that is gone.
+        for run in looks_for(client).states {
+            for i in 0..run.count {
+                for (stone, _) in sent_as(client) { assert(run.target + i * run.step != stone, "{client}: {stone}") }
+            }
+        }
+    }
 }
 
 @test
