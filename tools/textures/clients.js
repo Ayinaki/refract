@@ -25,16 +25,16 @@ export const CLIENTS = [
   { version: '1.20.4', protocols: [765], format: 22, blocks: true },
   { version: '1.20.6', protocols: [766], format: 32, blocks: true },
   { version: '1.21.1', protocols: [767], format: 34, blocks: true },
-  { version: '1.21.3', protocols: [768], format: 42 },
-  { version: '1.21.4', protocols: [769], format: 46 },
-  { version: '1.21.5', protocols: [770], format: 55 },
-  { version: '1.21.6', protocols: [771], format: 63 },
-  { version: '1.21.8', protocols: [772], format: 64 },
-  { version: '1.21.10', protocols: [773], format: 69 },
-  { version: '1.21.11', protocols: [774], format: 75 },
-  { version: '26.1.2', protocols: [775], format: 84 },
-  { version: '26.2', protocols: [776], format: 88 },
-  { version: '26.3', protocols: [777], format: 97 }
+  { version: '1.21.3', protocols: [768], format: 42, blocks: true },
+  { version: '1.21.4', protocols: [769], format: 46, blocks: true },
+  { version: '1.21.5', protocols: [770], format: 55, blocks: true },
+  { version: '1.21.6', protocols: [771], format: 63, blocks: true },
+  { version: '1.21.8', protocols: [772], format: 64, blocks: true },
+  { version: '1.21.10', protocols: [773], format: 69, blocks: true },
+  { version: '1.21.11', protocols: [774], format: 75, blocks: true },
+  { version: '26.1.2', protocols: [775], format: 84, blocks: true },
+  { version: '26.2', protocols: [776], format: 88, blocks: true },
+  { version: '26.3', protocols: [777], format: 97, blocks: true }
 ]
 
 /** What `pack.mcmeta` must say for a client of `format`. From 1.21.9 it won't have the old key. */

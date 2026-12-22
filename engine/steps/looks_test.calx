@@ -17,7 +17,7 @@ import steps.all.{step_between}
 import steps.s777_778.packs.{PACK}
 import std.zlib.{crc32}
 import textures.alike.{sent_as}
-import textures.looks.{How, MODEL_BASE, looks_for, pack_for, packs}
+import textures.looks.{How, Item, MODEL_BASE, looks_for, pack_for, packs}
 import textures.theirs.{Hidden, left_message}
 import types.patch.{MAX_STACK_SIZE}
 import types.substitute.{rarity_color}
@@ -512,29 +512,36 @@ fn left_of(hidden: Hidden?) -> Writer {
     return w
 }
 
-// Whether `item` has its number on the way to a client of 1.20.3 to 1.21.1, and is itself again afterwards.
-fn has_look(rig: mut Rig, item: i32) -> bool ! Error {
-    let (there, back) = try there_and_back(mut rig, item)
-    assert(back == untouched(item), back)
-    var number = Writer.new()
-    if rig.client < 766 { number.i32(MODEL_BASE + item) } else { number.varint(MODEL_BASE + item) }
-    return to_hex(there).contains(to_hex(number.into_bytes()))
+// Whether `item` has its number, or its model's name, on the way to a client from 1.20.3 on, and is itself
+// again afterwards.
+fn has_look(rig: mut Rig, item: Item) -> bool ! Error {
+    let (there, back) = try there_and_back(mut rig, item.id)
+    assert(back == untouched(item.id), back)
+    var mark = Writer.new()
+    if rig.client < 766 {
+        mark.i32(MODEL_BASE + item.id)
+    } else if rig.client < 768 {
+        mark.varint(MODEL_BASE + item.id)
+    } else {
+        mark.string("minecraft:{item.key()}", MAX_STRING)
+    }
+    return to_hex(there).contains(to_hex(mark.into_bytes()))
 }
 
-// The carrier of leaf litter in 1.21.1's pack, by its place among the states.
-fn run_of(client: i32, state: i32) -> i32 {
-    return i32.wrap(looks_for(client).states.position(|r| state >= r.first and state < r.first + r.count)!)
+// The clients that hold several packs, each with one of Refract's.
+fn holding_several() -> List<i32> {
+    return protocols().filter(|p| p >= 765 and p < 778)
 }
 
-// On 1.20.3 to 1.21.1 Refract's lies beneath, without what stands on a file of the server's.
+// Refract's lies beneath, without what stands on a file of the server's.
 @test
 fn refracts_pack_lies_beneath_the_servers_own_where_that_may_change_the_same_files() ! Error {
-    for client in [765, 766, 767] {
-        assert(not looks_for(client).only_adds())
-        let stand_in = below(client, Registry.BlockState)[usize.wrap(LITTER)]
+    for client in holding_several() {
+        let looks = looks_for(client)
+        let (shown, not_shown) = (looks.items[0], looks.items[1])
         for (early, heard_first) in [(false, false), (false, true), (true, false)] {
             var rig = try beneath(client, early)
-            let hidden = Hidden { items: [MOSS_ITEM], runs: [] }
+            let hidden = Hidden { items: [not_shown.id], runs: [] }
             rig.t.set_state(State.Play)
             rig.login()
             // The plugin can answer a client in the world only, so it is asked again, and the first chunks
@@ -551,21 +558,22 @@ fn refracts_pack_lies_beneath_the_servers_own_where_that_may_change_the_same_fil
                 }
             }
             assert(not rig.t.holding())
-            assert(try has_look(mut rig, LITTER_ITEM), "{client}: no look")
-            assert(not try has_look(mut rig, MOSS_ITEM), "{client}: a look on a file of the server's")
+            assert(try has_look(mut rig, shown), "{client}: no look")
+            assert(not try has_look(mut rig, not_shown), "{client}: a look on a file of the server's")
             // Of a pack that comes later nobody knows the files.
             _ = rig.server("add_resource_pack", theirs(Uuid { most: 3, least: 4 }))
-            assert(not try has_look(mut rig, LITTER_ITEM), "{client}: a look under a pack nobody read")
+            assert(not try has_look(mut rig, shown), "{client}: a look under a pack nobody read")
         }
         // A block whose carrier the server's pack changes, and a pack that couldn't be read.
-        if looks_for(client).states.is_empty() { continue }
-        for (hidden, dressed) in [(some(Hidden {}), true), (some(Hidden { items: [], runs: [run_of(client, LITTER)] }), false), (none, false)] {
+        let block = looks.states[0].first
+        let stand_in = below(client, Registry.BlockState)[usize.wrap(block)]
+        for (hidden, dressed) in [(some(Hidden {}), true), (some(Hidden { items: [], runs: [0] }), false), (none, false)] {
             var rig = try beneath(client, true)
             rig.t.set_state(State.Play)
             rig.login()
             _ = rig.server("custom_payload", left_of(hidden))
             assert(not rig.t.holding())
-            _ = rig.block(LITTER)
+            _ = rig.block(block)
             assert(((try rig.shown()) != stand_in) == dressed, "{client}: {try rig.shown()}")
         }
     }
@@ -580,7 +588,7 @@ fn nothing_is_shown_beneath_a_pack_nobody_read() ! Error {
     _ = rig.answer(DECLINED)
     assert(not rig.t.holding())
     _ = rig.server("custom_payload", left_of(some(Hidden {})))
-    assert(not try has_look(mut rig, LITTER_ITEM))
+    assert(not try has_look(mut rig, looks_for(767).items[0]))
 
     // A plugin's, which Calcite sends right after `login`, when there was none before.
     var other = Rig.new(767, ON)
@@ -590,30 +598,22 @@ fn nothing_is_shown_beneath_a_pack_nobody_read() ! Error {
     assert(not other.server("chunk_batch_start", Writer.new()).contains(String("add_resource_pack")))
 }
 
-// From 1.21.2 on Refract's pack only adds files, so it goes beside the server's.
+// Another pack beside the server's own, and all of the server's taken away: Refract's isn't one of them.
 @test
-fn the_servers_own_pack_and_refracts_stand_side_by_side_where_neither_hides_the_other() ! Error {
+fn refracts_pack_stays_when_the_server_takes_its_own_away() ! Error {
     let (first, second) = (Uuid { most: 1, least: 2 }, Uuid { most: 3, least: 4 })
-    for client in [768, 769, 774, 777] {
-        assert(looks_for(client).only_adds(), "{client}")
-        var rig = Rig.new(client, ON)
-        rig.t.set_state(State.Configuration)
-        assert(rig.setup("add_resource_pack", theirs(first)).len() == 1usize and rig.out.packs.is_empty())
+    for client in holding_several() {
+        var rig = try beneath(client, true)
         rig.t.set_state(State.Play)
         rig.login()
-        assert(rig.t.holding(), "{client}")
-        assert(rig.server("chunk_batch_start", Writer.new()).contains(String("add_resource_pack")), "{client}: {rig.names()}")
-        assert(rig.answer(LOADED).is_empty() and not rig.t.holding())
-        // The server's answer goes to the server, and Refract's look stays with a second one of theirs.
+        _ = rig.server("custom_payload", left_of(some(Hidden {})))
+        // The client's answer about another one goes to the server.
         assert(rig.server("add_resource_pack", theirs(second)).contains(String("add_resource_pack")))
         var w = Writer.new()
         w.uuid(second)
         w.varint(LOADED)
         _ = rig.t.serverbound(id_of(client, Bound.Serverbound, "resource_pack_receive"), w.into_bytes(), mut rig.out)
         assert(rig.out.to_server.len() == 1usize)
-        let (dressed, _) = try there_and_back(mut rig, LITTER_ITEM)
-        assert(to_hex(dressed).contains(hex_text("minecraft:leaf_litter")) == (client < 770), "{client}: {to_hex(dressed)}")
-        // All of the server's packs are taken away, and Refract's isn't one of them.
         var all = Writer.new()
         all.bool(false)
         _ = rig.server("remove_resource_pack", all)

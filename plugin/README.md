@@ -24,8 +24,7 @@ With [a small resource pack](#newer-textures) from your server, much of it is sh
 | Players on | Newer items | Newer blocks | What else is different |
 |---|---|---|---|
 | 26.4, 26.4.1 | their own game has them | their own game has them | nothing, Refract leaves them alone |
-| 1.21.2 to 26.3 | as themselves | the closest old one | |
-| 1.19 to 1.21.1 | as themselves | [some as themselves](../docs/BLOCK_LOOKS.md) | |
+| 1.19 to 26.3 | as themselves | [some as themselves](../docs/BLOCK_LOOKS.md) | |
 | 1.17 to 1.18.2 | as themselves | [many as themselves](../docs/BLOCK_LOOKS.md) | |
 | 1.14 to 1.16.5 | as themselves | [many as themselves](../docs/BLOCK_LOOKS.md) | 256 of the world's 384 blocks of height |
 | 1.9 to 1.13.2 | tools, spears and others that don't stack as themselves | the closest old one | the same |
@@ -88,10 +87,10 @@ them as they join, without the message: only for a server where everyone on 1.8 
 
 Keep it as it is, with `resource-pack` in `calcite.properties`. It always wins.
 
-- **1.20.3 to 26.3** get yours and Refract's, and are asked once. Up to 1.21.1 a newer item or block keeps its stand-in where your pack changes a file it needs. To
+- **1.20.3 to 26.3** get yours and Refract's, and are asked once. A newer item or block keeps its stand-in where your pack changes a file it needs. To
   know that, Refract reads the list of files in your pack from its address, once while the server runs.
 - **1.20.2 and older** get yours alone, and see the closest old blocks and items. Those games hold one server pack.
-- **A pack from another plugin** is treated like yours, but 1.20.3 to 1.21.1 get stand-ins for everything then.
+- **A pack from another plugin** is treated like yours, but 1.20.3 to 26.3 get stand-ins for everything then.
 
 ## A Velocity proxy
 
