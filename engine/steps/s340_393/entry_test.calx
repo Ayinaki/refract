@@ -2,15 +2,16 @@
 module steps.s340_393.entry_test
 
 import gen.packets.{packet_names}
-import nbt.tag.{Form, read}
+import nbt.tag.{Form, read, write}
 import pipeline.{Atlas, Mode, Output, Translator}
-import state.{State}
+import state.{Bound, State}
+import std.nbt.{Tag}
 import step.{Step}
 import steps.s335_338.entry as grid
 import steps.s338_340.entry as keep
 import steps.s340_393.entry.{step}
 import types.v1161.{pack_spanning}
-import wire.{Reader, Writer, from_hex, to_hex}
+import wire.{Position, Reader, Writer, from_hex, to_hex}
 
 fn find(lo: i32, hi: i32) -> Step? {
     return match (lo, hi) {
@@ -118,6 +119,64 @@ fn local_palette_keeps_light_and_derives_the_tile_at_signed_chunk_coordinates() 
         assert(tag.get(String("Base"))!.as_int() == some(1i64))
         assert(r.left() == 0usize)
     }
+}
+
+fn id_of(protocol: i32, packet: str) -> i32 {
+    for (i, name) in packet_names(protocol, State.Play, Bound.Clientbound).enumerate() {
+        if name == packet { return i32.wrap(i) }
+    }
+    panic("protocol {protocol} has no {packet}")
+}
+
+// What a 1.12.2 client gets when the server sends `at` its data, which has nothing but the position.
+fn data_at(t: mut Translator, at: Position, action: u8) -> Tag ! Error {
+    var fields = LinkedMap<String, Tag>()
+    for (key, value) in [("x", at.x), ("y", at.y), ("z", at.z)] { fields.insert(String(key), Tag.Int(value)) }
+    var w = Writer.new()
+    w.position(at, 393)
+    w.u8(action)
+    write(mut w, Form.Named, some(Tag.Compound(fields)))
+    var out = Output.new()
+    _ = t.clientbound(id_of(393, "tile_entity_data"), w.into_bytes(), mut out)
+    assert(out.problems.is_empty() and out.to_client.len() == 1usize)
+    var r = Reader.new(out.body(out.to_client[0]))
+    assert((try r.position(340)) == at and (try r.u8()) == action)
+    return (try read(mut r, Form.Named))!
+}
+
+fn number(data: Tag, key: str) -> i64? {
+    let v = data.get(String(key)) else return none
+    return v.as_int()
+}
+
+@test
+fn a_head_and_a_banner_keep_their_kind_when_the_server_sends_their_data() ! Error {
+    var t = session(340)
+    var out = Output.new()
+    // The banner of `full_chunk`, a dark one.
+    _ = t.clientbound(id_of(393, "map_chunk"), full_chunk(true), mut out)
+    let banner = Position { x: -31, y: 35, z: 50 }
+    let hung = try data_at(mut t, banner, 6)
+    assert(number(hung, "Base") == some(1i64) and number(hung, "x") == some(-31i64))
+    // A creeper's head on the ground, turned by five sixteenths.
+    let head = Position { x: 4, y: 70, z: -9 }
+    var change = Writer.new()
+    change.position(head, 393)
+    change.varint(5447 + 4 * 20 + 4 + 5)
+    _ = t.clientbound(id_of(393, "block_change"), change.into_bytes(), mut out)
+    let placed = try data_at(mut t, head, 4)
+    assert(number(placed, "SkullType") == some(4i64) and number(placed, "Rot") == some(5i64) and number(placed, "y") == some(70i64))
+    // Broken, and the chunk of the other gone: nothing is kept.
+    var gone = Writer.new()
+    gone.position(head, 393)
+    gone.varint(0)
+    _ = t.clientbound(id_of(393, "block_change"), gone.into_bytes(), mut out)
+    assert(number(try data_at(mut t, head, 4), "SkullType") == none)
+    var unload = Writer.new()
+    unload.i32(-2)
+    unload.i32(3)
+    _ = t.clientbound(id_of(393, "unload_chunk"), unload.into_bytes(), mut out)
+    assert(out.problems.is_empty() and number(try data_at(mut t, banner, 6), "Base") == none)
 }
 
 @test

@@ -6,7 +6,7 @@ import state.{Bound, Dir, State}
 import step.{Step, Table, expect_complete}
 import steps.s340_393.book.{Book, Request, Response, Stats, Unlock}
 import steps.s340_393.channels.{ClientPayload, Query, ServerPayload, Stop}
-import steps.s340_393.chunk.{Changes, Chunk, Multi, Tile}
+import steps.s340_393.chunk.{Changes, Chunk, Multi, Tile, Unload}
 import steps.s340_393.entities.{Destroy, Effect, EffectEnd, Metadata, Mob, ObjectSpawn, Painting, Particles, Player}
 import steps.s340_393.inventory.{Advancements, Click, Cooldown, Creative, Equipment, Open, Property, Slot, Window}
 import steps.s340_393.play.{Action, Complete, Event, Icons, Join, Matches, Respawn, Sound}
@@ -29,6 +29,7 @@ pub fn step() -> Step {
     t.custom<Changes>(Dir.Down, play, cb, "block_change")
     t.custom<Multi>(Dir.Down, play, cb, "multi_block_change")
     t.custom<Tile>(Dir.Down, play, cb, "tile_entity_data")
+    t.custom<Unload>(Dir.Down, play, cb, "unload_chunk")
     t.rewrite<Mob>(Dir.Down, play, cb, "spawn_entity_living")
     t.rewrite<ObjectSpawn>(Dir.Down, play, cb, "spawn_entity")
     t.rewrite<Player>(Dir.Down, play, cb, "named_entity_spawn")

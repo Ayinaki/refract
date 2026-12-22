@@ -217,9 +217,6 @@ fn entities_take_1_19_3_types_and_metadata() {
     // the owner.
     assert(down(mut t, "spawn_entity", "07{UUID}31{SPAWN_AT}00000000000000") == [cb("spawn_entity", "07{UUID}29{SPAWN_AT}00000000000000")])
     assert(down(mut t, "entity_metadata", String("07120105ff")) == [cb("entity_metadata", String("07130105ff"))])
-    // An interaction (52), entity 8: not spawned, its metadata gone.
-    assert(down(mut t, "spawn_entity", "08{UUID}34{SPAWN_AT}00000000000000").len() == 0usize)
-    assert(down(mut t, "entity_metadata", String("080e0000ff")).len() == 0usize)
     // A sniffer (90) is a polar bear (72): its state (17, sniffer state) goes, `baby` (16) stays.
     assert(down(mut t, "spawn_entity", "09{UUID}5a{SPAWN_AT}00000000000000") == [cb("spawn_entity", "09{UUID}48{SPAWN_AT}00000000000000")])
     assert(down(mut t, "entity_metadata", String("09100800111901ff")) == [cb("entity_metadata", String("09100800ff"))])
@@ -522,4 +519,97 @@ fn a_text_display_goes_where_its_transformation_puts_it() {
     assert(down(mut t, "entity_metadata", data_of(8, "0b1a{scale}")).contains(named(8, words("Shop"), false)))
     assert(down(mut t, "entity_metadata", data_of(8, "190005")) == [moved_to(8, 70.0), named(8, String(), false)])
     assert(down(mut t, "entity_metadata", data_of(8, "1900ff")) == [moved_to(8, 69.9), named(8, words("Shop"), false)])
+}
+
+// A falling block nobody sees, the first of a click area, on the stand it rides.
+fn cube(id: i32, y: f64) -> List<String> {
+    let at = spawned(id, String("1111111111111110eeeeeeeeeeeeeeee"), "1e", y)
+    // The block is 2012 in 1.19.3, and the things of an area look north like all stands.
+    return [
+        cb("spawn_entity", "{at[0usize..(at.len() - 20usize)]}008080{varint(2012)}000000000000"),
+        cb("entity_metadata", "{varint(id)}000020050801ff"),
+    ]
+}
+
+fn sized(index: str, size: f32) -> String {
+    var w = Writer.new()
+    w.f32(size)
+    return "{index}03{hex_of(w)}"
+}
+
+@test
+fn a_click_area_is_made_of_things_to_click() {
+    var t = translator()
+    let same = "11".repeat(16usize)
+    // One block of it: a stand where a player would sit, and a falling block that stays in the air.
+    let made = down(mut t, "spawn_entity", spawned(8, same, "34", 70.0))
+    var expected: List<String> = [stand(8, same, 70.75), named(8, String(), true)]
+    expected.extend(cube(FURTHER, 70.02))
+    assert(made == expected, "{made}")
+    // It moves, with all of it.
+    assert(down(mut t, "rel_entity_move", String("0800001000000000")) == [moved_to(8, 71.75), moved_to(FURTHER, 71.02)])
+    // A button: a silverfish, by its type in 1.19.3. A size of nothing: nothing to click.
+    let button = down(mut t, "entity_metadata", data_of(8, "{sized("08", 0.4)}{sized("09", 0.3)}"))
+    assert(button.len() == 4usize and button[1] == cb("entity_destroy", "01{varint(FURTHER)}"), "{button}")
+    assert(button[3] == cb("entity_metadata", "{varint(FURTHER + 1)}000020040801ff"), "{button}")
+    let none_left = down(mut t, "entity_metadata", data_of(8, sized("09", 0.0)))
+    assert(none_left == [moved_to(8, 70.75), cb("entity_destroy", "01{varint(FURTHER + 1)}")], "{none_left}")
+    // On a mob nothing of it can be clicked, and off it again it can.
+    _ = down(mut t, "entity_metadata", data_of(8, "{sized("08", 1.0)}{sized("09", 1.0)}"))
+    let on = down(mut t, "set_passengers", String("070108"))
+    assert(on == [cb("entity_destroy", "01{varint(FURTHER + 2)}"), cb("set_passengers", String("070108"))], "{on}")
+    let off = down(mut t, "set_passengers", String("0700"))
+    assert(off.contains(cb("entity_metadata", "{varint(FURTHER + 3)}000020050801ff")), "{off}")
+    // Removed, all of it goes.
+    assert(down(mut t, "entity_destroy", String("0108")) == [cb("entity_destroy", "0208{varint(FURTHER + 3)}")])
+}
+
+@test
+fn a_click_area_on_a_display_is_where_that_is() {
+    var t = translator()
+    let same = "11".repeat(16usize)
+    _ = down(mut t, "spawn_entity", spawned(7, "22".repeat(16usize), "64", 80.0))
+    _ = down(mut t, "spawn_entity", spawned(8, same, "34", 70.0))
+    let on = down(mut t, "set_passengers", String("070108"))
+    assert(on == [moved_to(8, 80.75), moved_to(FURTHER, 80.02)], "{on}")
+    // The display gets on a mob: who knows where the area is now.
+    assert(down(mut t, "set_passengers", String("050107")).contains(cb("entity_destroy", "01{varint(FURTHER)}")))
+    // A display on an area is on top of it.
+    _ = down(mut t, "spawn_entity", spawned(9, same, "34", 60.0))
+    _ = down(mut t, "spawn_entity", spawned(10, same, "64", 50.0))
+    assert(down(mut t, "set_passengers", String("09010a")) == [moved_to(10, 61.0)])
+}
+
+@test
+fn a_click_on_what_an_area_is_made_of_is_a_click_on_the_area() {
+    var t = translator()
+    _ = down(mut t, "spawn_entity", spawned(8, "11".repeat(16usize), "34", 70.0))
+    let cube_hit = varint(FURTHER)
+    // A blow, with the sneaking at the end.
+    assert(up(mut t, "use_entity", "{cube_hit}0101") == [sb("use_entity", String("080101"))])
+    // The right button: where on it, from the area's middle, and then plainly.
+    var on_it = Writer.new()
+    for v in [0.25f32, 0.5f32, 0.0f32] { on_it.f32(v) }
+    var on_all = Writer.new()
+    for v in [0.25f32, 0.52f32, 0.0f32] { on_all.f32(v) }
+    let hit = up(mut t, "use_entity", "{cube_hit}02{hex_of(on_it)}0000")
+    assert(hit == [sb("use_entity", "0802{hex_of(on_all)}0000")], "{hit}")
+    assert(up(mut t, "use_entity", "{cube_hit}000000") == [sb("use_entity", String("08000000"))])
+    // The item in the hand isn't used, whether the client says first where it looks or not. It is told what it still has.
+    let look = "00".repeat(9usize)
+    assert(up(mut t, "look", look.copy()) == [sb("look", look.copy())])
+    assert(up(mut t, "use_item", String("0005")) == [cb("acknowledge_player_digging", String("05")), sb("window_click", String("00ffffffff0ffc1900000000"))])
+    // Nor does the other hand do anything.
+    assert(up(mut t, "use_entity", "{cube_hit}000100").is_empty())
+    assert(up(mut t, "use_item", String("0106")).len() == 2usize)
+    // Three moves later it is another click.
+    for _ in 0..3 { _ = up(mut t, "look", look.copy()) }
+    assert(up(mut t, "use_item", String("0007")) == [sb("use_item", String("0007"))])
+    // And so it is with another item in the hand, or after a click on something else.
+    _ = up(mut t, "use_entity", "{cube_hit}000000")
+    _ = up(mut t, "held_item_slot", String("0003"))
+    assert(up(mut t, "use_item", String("0008")) == [sb("use_item", String("0008"))])
+    _ = up(mut t, "use_entity", "{cube_hit}000000")
+    assert(up(mut t, "use_entity", String("05000000")) == [sb("use_entity", String("05000000"))])
+    assert(up(mut t, "use_item", String("0009")) == [sb("use_item", String("0009"))])
 }

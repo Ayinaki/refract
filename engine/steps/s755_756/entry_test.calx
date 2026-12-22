@@ -90,7 +90,7 @@ fn window_items_split_off_the_cursor() {
     var t = translator()
     // Window 0, state ID 3, two stacks (64 stone, none), and a cursor of one dirt with no NBT.
     let got = down(mut t, "window_items", "000302010140000001090100")
-    assert(got == ["{cb("window_items")}:0000020101400000", "{cb("set_slot")}:ffffff01090100"], "{got}")
+    assert(got == ["{cb("window_items")}:0000020101400000", "{cb("set_slot")}:ffffff01090100", "{cb("ping")}:{ping(1)}"], "{got}")
 }
 
 @test
@@ -98,24 +98,41 @@ fn set_slot_loses_its_state_id() {
     var t = translator()
     // Window 0, state ID 300, slot 36, no item.
     let got = down(mut t, "set_slot", "00ac02002400")
-    assert(got == ["{cb("set_slot")}:00002400"], "{got}")
+    assert(got == ["{cb("set_slot")}:00002400", "{cb("ping")}:{ping(1)}"], "{got}")
+}
+
+// The ping behind the `n`th packet with a state ID.
+fn ping(n: i32) -> String {
+    var w = Writer.new()
+    w.i32(0x52460000 | n)
+    return to_hex(w.into_bytes())
 }
 
 @test
-fn a_click_gets_the_state_id_of_its_window() {
+fn a_click_gets_the_state_id_the_client_has_seen() {
     var t = translator()
     // Window 0, slot 36, button 0, mode 0 (pick up), no changed slots, an empty cursor.
     let click = String("00002400000000")
+    let clicked = "{sb("window_click")}:"
     // Nothing seen yet: 0.
-    assert(up(mut t, "window_click", click.copy()) == ["{sb("window_click")}:0000002400000000"])
-    _ = down(mut t, "window_items", "00070000")
-    _ = down(mut t, "set_slot", "02ac02000000")
-    // Window 0 is at 7, window 2 at 300, and the cursor's and the inventory's IDs don't count.
-    _ = down(mut t, "set_slot", "ff0aff0000")
-    _ = down(mut t, "set_slot", "fe0b000000")
-    assert(up(mut t, "window_click", click.copy()) == ["{sb("window_click")}:0007002400000000"])
-    let other = up(mut t, "window_click", String("02000000000000"))
-    assert(other == ["{sb("window_click")}:02ac02000000000000"], "{other}")
+    assert(up(mut t, "window_click", click.copy()) == ["{clicked}0000002400000000"])
+    let items = down(mut t, "window_items", "00070000")
+    assert(items[items.len() - 1usize] == "{cb("ping")}:{ping(1)}", "{items}")
+    let slot = down(mut t, "set_slot", "02ac02000000")
+    assert(slot == ["{cb("set_slot")}:02000000", "{cb("ping")}:{ping(2)}"], "{slot}")
+    // The cursor's and the inventory's IDs don't count.
+    assert(down(mut t, "set_slot", "ff0aff0000").len() == 1usize)
+    assert(down(mut t, "set_slot", "fe0b000000").len() == 1usize)
+    // Window 0 is at 7 and window 2 at 300, but only once the client has answered.
+    assert(up(mut t, "window_click", click.copy()) == ["{clicked}0000002400000000"])
+    assert(up(mut t, "pong", ping(1)) == [])
+    assert(up(mut t, "window_click", click.copy()) == ["{clicked}0007002400000000"])
+    assert(up(mut t, "window_click", String("02000000000000")) == ["{clicked}0200000000000000"])
+    assert(up(mut t, "pong", ping(2)) == [])
+    assert(up(mut t, "window_click", String("02000000000000")) == ["{clicked}02ac02000000000000"])
+    // The server's own ping is answered to the server.
+    assert(up(mut t, "pong", String("00000005")) == ["{sb("pong")}:00000005"])
+    assert(up(mut t, "pong", ping(2)) == ["{sb("pong")}:{ping(2)}"])
 }
 
 @test
@@ -127,6 +144,7 @@ fn a_click_with_an_unknown_result_asks_for_the_whole_window() {
     let got = up(mut t, "window_click", String("00002401000001000000"))
     assert(got == ["{sb("window_click")}:00ffffffff0f002401000000"], "{got}")
     // A 1.17 client's own empty cursor is a result like any other.
+    _ = up(mut t, "pong", ping(1))
     assert(up(mut t, "window_click", String("00002401000000")) == ["{sb("window_click")}:0007002401000000"])
 }
 

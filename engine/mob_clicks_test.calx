@@ -1,0 +1,291 @@
+/// A click on a mob with a stand-in in the hand, through the real steps (`mob_clicks`).
+module mob_clicks_test
+
+import gen.packets.{packet_names}
+import gen.versions.{protocols}
+import mappings.lookup.{Registry, load}
+import mappings.mobs.{MOBS}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import steps.all.{step_between}
+import steps.s765_766.names.{ITEMS_765}
+import types.substitute.{stand_in}
+import wire.{Writer, from_hex, to_hex}
+
+const SERVER: i32 = 779
+const MOB: i32 = 5
+
+fn id_of(protocol: i32, bound: Bound, packet: str) -> i32 {
+    for (i, name) in packet_names(protocol, State.Play, bound).enumerate() {
+        if name == packet { return i32.wrap(i) }
+    }
+    panic("protocol {protocol} has no {packet}")
+}
+
+fn session(client: i32) -> Translator ! Error {
+    var atlas = Atlas.new(protocols(), packet_names, step_between)
+    var t = try Translator.new(mut atlas, client, SERVER, Mode.Strict)
+    t.set_state(State.Play)
+    return t
+}
+
+// The server's number of the item that protocol `hi` brought and that is called `name`.
+fn newer(hi: i32, name: str) -> i32 {
+    let maps = load()
+    let map = maps.compose(maps.chain(hi, SERVER)!, Registry.Item)!
+    for id in 0..i32.wrap(map.len()) {
+        if let s = stand_in(hi, id) {
+            if s.name == name { return map.get(id)! }
+        }
+    }
+    panic("{hi} brought no {name}")
+}
+
+fn kind_of(name: str) -> i32 {
+    for (id, entry) in MOBS.enumerate() {
+        if entry.0 == name { return i32.wrap(id) }
+    }
+    panic("no {name}")
+}
+
+// What the client gets of a packet from the server: each packet's name and its body.
+fn down(t: mut Translator, client: i32, packet: str, body: Writer) -> List<String> {
+    var out = Output.new()
+    var copy = Writer.new()
+    copy.append(body)
+    let bytes = copy.into_bytes()
+    let id = id_of(SERVER, Bound.Clientbound, packet)
+    if let Routed.Forward(far) = t.clientbound(id, bytes, mut out) { return ["{packet_names(client, State.Play, Bound.Clientbound)[usize.wrap(far)]} {to_hex(bytes)}"] }
+    return shown(client, out)
+}
+
+fn shown(client: i32, out: Output) -> List<String> {
+    for p in out.problems { panic("{p.step}: {p.message}") }
+    let names = packet_names(client, State.Play, Bound.Clientbound)
+    var all = List<String>()
+    for p in out.to_client { all.push("{names[usize.wrap(p.id)]} {to_hex(out.body(p))}") }
+    return all
+}
+
+// What the client gets back for a packet it sends.
+fn up(t: mut Translator, client: i32, packet: str, body: Writer) -> List<String> {
+    var out = Output.new()
+    var copy = Writer.new()
+    copy.append(body)
+    _ = t.serverbound(id_of(client, Bound.Serverbound, packet), copy.into_bytes(), mut out)
+    return shown(client, out)
+}
+
+// The server puts `count` of `item` in slot `slot`, counted from the hotbar on.
+fn give(t: mut Translator, client: i32, slot: i32, item: i32, count: i32) -> List<String> {
+    var w = Writer.new()
+    w.varint(slot)
+    w.varint(count)
+    if count > 0 {
+        w.varint(item)
+        w.varint(0)
+        w.varint(0)
+    }
+    return down(mut t, client, "set_player_inventory", w)
+}
+
+fn spawn(t: mut Translator, client: i32, name: str) {
+    var w = Writer.new()
+    w.varint(MOB)
+    w.i64(0)
+    w.i64(0)
+    w.varint(kind_of(name))
+    for _ in 0..3 { w.f64(0.0) }
+    // The speed, the three angles and the data.
+    for _ in 0..5 { w.u8(0) }
+    _ = down(mut t, client, "spawn_entity", w)
+}
+
+fn select(t: mut Translator, client: i32, slot: i32) {
+    var w = Writer.new()
+    w.i16(i16.wrap(slot))
+    assert(up(mut t, client, "held_item_slot", w).is_empty())
+}
+
+// The client uses what is in hand `hand` on the mob.
+fn click(t: mut Translator, client: i32, hand: i32) -> List<String> {
+    var w = Writer.new()
+    w.varint(MOB)
+    if client < 775 { w.varint(0) }
+    if client >= 107 { w.varint(hand) }
+    if client >= 775 { w.raw([0]) }
+    if client >= 735 { w.bool(false) }
+    return up(mut t, client, "use_entity", w)
+}
+
+@test
+fn the_stack_comes_again_after_a_click_on_a_mob() ! Error {
+    // Dyes, a bucket and wheat for what each version lacks.
+    for (client, hi, name) in [(47, 755, "Orange Candle"), (110, 755, "Orange Candle"), (340, 765, "Trial Key"), (404, 755, "Powder Snow Bucket"), (498, 755, "Orange Candle"), (578, 755, "Orange Candle"), (754, 755, "Powder Snow Bucket"), (758, 770, "Short Dry Grass"), (763, 770, "Short Dry Grass"), (767, 770, "Short Dry Grass"), (769, 770, "Short Dry Grass")] {
+        var t = try session(client)
+        let it = newer(hi, name)
+        spawn(mut t, client, "cow")
+        let given = give(mut t, client, 3, it, 2)
+        assert(given.len() == 1usize)
+        // Something the client has in the hand, and nothing.
+        assert(click(mut t, client, 0).is_empty())
+        select(mut t, client, 4)
+        _ = give(mut t, client, 4, 1, 1)
+        assert(click(mut t, client, 0).is_empty())
+        select(mut t, client, 3)
+        let again = click(mut t, client, 0)
+        assert(again == given, "{client}: {given} but {again}")
+        // The server took one, and then it is gone.
+        let less = give(mut t, client, 3, it, 1)
+        assert(less != given and click(mut t, client, 0) == less)
+        _ = give(mut t, client, 3, it, 0)
+        assert(click(mut t, client, 0).is_empty())
+        if client >= 107 {
+            let beside = give(mut t, client, 40, it, 2)
+            assert(click(mut t, client, 1) == beside and click(mut t, client, 0).is_empty())
+        }
+    }
+}
+
+@test
+fn a_sheep_gets_its_color_and_a_pig_its_saddle_again() ! Error {
+    let candle = newer(755, "Orange Candle")
+    for (client, wool, plain) in [(47, "100b7f", "10007f"), (340, "0d000bff", "0d0000ff"), (404, "0d000bff", "0d0000ff"), (578, "10000bff", "100000ff")] {
+        var t = try session(client)
+        spawn(mut t, client, "sheep")
+        let given = give(mut t, client, 0, candle, 2)
+        var first = click(mut t, client, 0)
+        assert(first.len() == 2usize and first[0] == given[0], "{client}: {first}")
+        assert(first[1].starts_with("entity_metadata") and first[1].contains(plain), "{client}: {first}")
+        // A blue one in the air, with its name in front.
+        var w = Writer.new()
+        w.varint(MOB)
+        w.raw(from_hex("02060108000141"))
+        w.raw(from_hex("12000bff"))
+        _ = down(mut t, client, "entity_metadata", w)
+        first = click(mut t, client, 0)
+        assert(first.len() == 2usize and first[1].contains(wool), "{client}: {first}")
+        // It is gone, and another mob has its number.
+        spawn(mut t, client, "cow")
+        assert(click(mut t, client, 0) == given)
+        spawn(mut t, client, "pig")
+        let bare = click(mut t, client, 0)
+        var saddle = Writer.new()
+        saddle.varint(MOB)
+        saddle.u8(7)
+        saddle.varint(1)
+        saddle.varint(old_item("saddle"))
+        saddle.varint(0)
+        saddle.varint(0)
+        let put_on = down(mut t, client, "entity_equipment", saddle)
+        let saddled = click(mut t, client, 0)
+        assert(bare.len() == 2usize and put_on.len() == 1usize and saddled.len() == 2usize)
+        assert(saddled[1] == put_on[0] and bare[1] != saddled[1], "{client}: {bare} {put_on} {saddled}")
+    }
+    // From 1.16 on the game leaves the sheep alone.
+    var t = try session(754)
+    spawn(mut t, 754, "sheep")
+    let given = give(mut t, 754, 0, candle, 2)
+    assert(click(mut t, 754, 0) == given)
+}
+
+// The server's number of an item every client has.
+fn old_item(name: str) -> i32 {
+    var id = 0
+    for known in ITEMS_765.split(" ") {
+        if known == name { return load().compose(load().chain(765, SERVER)!, Registry.Item)!.get(id)! }
+        id += 1
+    }
+    panic("no {name}")
+}
+
+@test
+fn what_the_player_does_with_the_stack_counts() ! Error {
+    let candle = newer(755, "Orange Candle")
+    for client in [340, 754] {
+        var t = try session(client)
+        spawn(mut t, client, "cow")
+        _ = give(mut t, client, 0, candle, 3)
+        // One is thrown away, and then the rest. The server says nothing of it.
+        throw_away(mut t, client, 4)
+        let two = click(mut t, client, 0)
+        assert(two == give(mut t, client, 0, candle, 2), "{client}: {two}")
+        throw_away(mut t, client, 3)
+        assert(click(mut t, client, 0).is_empty())
+    }
+    // 1.21.4 says itself what a click in a window changes: the stack goes from the first slot to the pointer.
+    var t = try session(769)
+    let grass = newer(770, "Short Dry Grass")
+    spawn(mut t, 769, "cow")
+    let given = give(mut t, 769, 0, grass, 3)
+    assert(click(mut t, 769, 0) == given)
+    var w = Writer.new()
+    w.varint(0)
+    w.varint(0)
+    w.i16(36)
+    w.u8(0)
+    w.varint(0)
+    w.varint(1)
+    w.i16(36)
+    w.varint(0)
+    w.varint(0)
+    _ = up(mut t, 769, "window_click", w)
+    assert(click(mut t, 769, 0).is_empty())
+}
+
+fn throw_away(t: mut Translator, client: i32, action: i32) {
+    var w = Writer.new()
+    w.varint(action)
+    w.i64(0)
+    w.u8(0)
+    _ = up(mut t, client, "block_dig", w)
+}
+
+@test
+fn a_window_shows_the_hotbar_at_its_end() ! Error {
+    let candle = newer(755, "Orange Candle")
+    var t = try session(340)
+    spawn(mut t, 340, "cow")
+    // A chest of 27 slots and the player's 36, with two candles in the third slot of the hotbar.
+    var w = Writer.new()
+    w.varint(7)
+    w.varint(0)
+    w.varint(63)
+    for i in 0..64 {
+        if i != 56 {
+            w.varint(0)
+            continue
+        }
+        w.varint(2)
+        w.varint(candle)
+        w.varint(0)
+        w.varint(0)
+    }
+    _ = down(mut t, 340, "window_items", w)
+    assert(click(mut t, 340, 0).is_empty())
+    select(mut t, 340, 2)
+    assert(click(mut t, 340, 0) == give(mut t, 340, 2, candle, 2))
+    // The server picks the slot in the hand too.
+    var c = Writer.new()
+    c.varint(1)
+    _ = down(mut t, 340, "held_item_slot", c)
+    assert(click(mut t, 340, 0).is_empty())
+}
+
+// A name tag names a mob, a lead ties it and a bowl takes stew from a mooshroom, all before the server has answered,
+// and nothing sent after it puts that right. So no other item is shown as one of them.
+@test
+fn nothing_newer_is_shown_as_what_cant_be_undone() ! Error {
+    let maps = load()
+    for client in protocols() {
+        if client >= SERVER { continue }
+        let down_to = maps.compose(maps.chain(SERVER, client)!, Registry.Item) else { continue }
+        for name in ["name_tag", "lead", "bowl"] {
+            let real = old_item(name)
+            let theirs = down_to.get(real)
+            for id in 0..i32.wrap(down_to.len()) {
+                assert(id == real or down_to.get(id) != theirs, "{client}: {id} is shown as a {name}")
+            }
+        }
+    }
+}

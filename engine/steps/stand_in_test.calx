@@ -11,7 +11,7 @@ import pipeline.{Atlas, Mode, Output, Routed, Translator}
 import state.{Bound, State}
 import steps.all.{step_between}
 import types.patch.{MAX_STACK_SIZE, own_word}
-import types.substitute.{StandIn, listed_under, numeric_stand_in, rarity_color, stand_in}
+import types.substitute.{StandIn, numeric_stand_in, rarity_color, stand_in}
 import wire.{Reader, Writer, to_hex}
 
 const SERVER: i32 = 779
@@ -42,12 +42,7 @@ fn stand_ins(client: i32, count: i32) -> List<StandIn?> ! Error {
         if all[at] <= client {
             break
         }
-        // 1.13.1's new items are in the data one step too high (`listed_under`).
-        steps.push((all[at], match all[at] {
-            404 => none,
-            401 => maps.table(404, 401, Registry.Item),
-            _ => maps.table(all[at], all[at - 1usize], Registry.Item),
-        }))
+        steps.push((all[at], maps.table(all[at], all[at - 1usize], Registry.Item)))
     }
     var out = List<StandIn?>()
     for item in 0..count {
@@ -58,7 +53,7 @@ fn stand_ins(client: i32, count: i32) -> List<StandIn?> ! Error {
             if hi < 393 {
                 found = numeric_stand_in(hi, id >> 4, id & 15)
             } else {
-                found = stand_in(listed_under(hi), id)
+                found = stand_in(hi, id)
                 if let table = ids { id = table.get(id) ?? 0 }
             }
             if found != none {
@@ -127,7 +122,8 @@ fn every_item_comes_back_from_every_client_as_itself() ! Error {
             let sent = match t.clientbound(to_client, bytes, mut out) {
                 Routed.Forward(_) => bytes.copy(),
                 Routed.Translated => {
-                    assert(out.problems.is_empty() and out.to_client.len() == 1usize, "client {client}, item {item}")
+                    // 1.17 gets a ping behind it (`steps.s755_756`).
+                    assert(out.problems.is_empty() and out.to_client.len() == (if client == 755 { 2usize } else { 1usize }), "client {client}, item {item}")
                     out.body(out.to_client[0]).copy()
                 },
             }
