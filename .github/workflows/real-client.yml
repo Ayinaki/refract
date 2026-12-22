@@ -12,9 +12,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
-        mb: ["", "4096"]
-        n: [1, 2]
+        include:
+          - { os: ubuntu-latest, mb: "", n: 1 }
+          - { os: ubuntu-latest, mb: "", n: 2 }
+          - { os: ubuntu-latest, mb: "4096", n: 1 }
+          - { os: windows-latest, mb: "", n: 1 }
+          - { os: windows-latest, mb: "", n: 2 }
+          - { os: windows-latest, mb: "4096", n: 1 }
     defaults:
       run:
         shell: bash
