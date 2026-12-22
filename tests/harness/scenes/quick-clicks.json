@@ -12,6 +12,8 @@
     {"wait": 1500},
     {"shot": "after"},
     {"expect": "items block 2 -60 0 container.9 minecraft:stone[count=20]"},
+    {"expect": "items block 2 -60 0 container.10 minecraft:dirt[count=21]"},
+    {"expect": "items block 2 -60 0 container.11 minecraft:oak_planks[count=22]"},
     {"expect": "items block 2 -60 0 container.12 minecraft:sand[count=23]"},
     {"key": "Escape"}
   ]
