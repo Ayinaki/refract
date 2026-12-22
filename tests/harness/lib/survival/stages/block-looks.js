@@ -3,7 +3,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { shownOn, stateText } from '../../../../../tools/textures/shown.js'
-import { stateOf } from '../../../../../tools/textures/data.js'
+import { isState } from '../../block-looks.js'
 import { loadVersion } from '../../versions.js'
 import { at, spot } from '../context.js'
 
@@ -18,18 +18,15 @@ const PATIENCE = 4000
 const family = carrier => /_(door|trapdoor|slab|stairs|sapling|fence_gate|leaves|plate)$/.exec(carrier)?.[1] ?? carrier.replace(/^waxed_/, '')
 const name = state => stateText(state).replace(/\[.*$/, '')
 
-/** What tells whether the client has 26.4's state `id`: the block's name, and those properties it knows. */
-function isState (client, pos, id) {
-  const [wanted, props] = stateOf(id)
-  const seen = client.block(pos)
-  if (!seen || seen.name !== wanted) return false
-  const known = client.bot.blockAt(client.toClient(pos)).getProperties()
-  return Object.entries(props).every(([key, value]) => !(key in known) || String(known[key]) === String(value))
+const seenAt = (client, pos) => {
+  const block = client.block(pos)
+  return block && { name: block.name, props: client.bot.blockAt(client.toClient(pos)).getProperties() }
 }
+const shows = (client, pos, id) => isState(seenAt(client, pos), id)
 
 const readable = (client, pos) => {
-  const block = client.block(pos)
-  return block ? `${block.name} ${JSON.stringify(client.bot.blockAt(client.toClient(pos)).getProperties())}` : 'nothing'
+  const block = seenAt(client, pos)
+  return block ? `${block.name} ${JSON.stringify(block.props)}` : 'nothing'
 }
 
 export default {
@@ -50,7 +47,7 @@ export default {
     await server.order(`tp ${ctx.username} ${x0 + wide / 2} ${y + 12} ${(z0 + last) / 2}`)
     await server.order(`effect give ${ctx.username} minecraft:slow_falling 60 0 true`)
     await ctx.until(() => all.every(({ pos }) => client.block(pos) && !client.block(pos).air), 20000)
-    const wrong = all.filter(({ shown, pos }) => !isState(client, pos, shown))
+    const wrong = all.filter(({ shown, pos }) => !shows(client, pos, shown))
     for (const { state, shown, pos } of wrong.slice(0, 12)) ctx.problem(`${stateText(state)} in a chunk shows as ${readable(client, pos)}, not ${stateText(shown)}`)
     if (wrong.length > 12) ctx.problem(`and ${wrong.length - 12} more in chunks`)
     await server.order(`fill ${x0} ${y} ${z0} ${x0 + wide} ${y} ${last} minecraft:air strict`)
@@ -113,13 +110,13 @@ export default {
         if (!pair) continue
         const beside = { ...HERE, z: HERE.z + 1 }
         await server.order(`setblock ${spot(HERE)} minecraft:${stateText(pair[0])} strict`)
-        await ctx.until(() => isState(client, HERE, pair[1]))
+        await ctx.until(() => shows(client, HERE, pair[1]))
         await ctx.give(36, 'cobblestone', 8)
         await client.select(0)
-        const before = isState(client, HERE, pair[1])
+        const before = shows(client, HERE, pair[1])
         await client.place({ ...beside, y: beside.y - 1 }, 1)
         client.bot._updateBlockState(client.toClient(HERE), 1)
-        const back = await ctx.until(() => isState(client, HERE, pair[1]), 2000)
+        const back = await ctx.until(() => shows(client, HERE, pair[1]), 2000)
         told.push({ block: name(pair[0]), kind, before, back: !!back })
         if (!before || !back) ctx.problem(`${stateText(pair[0])} beside a placed block shows as ${readable(client, HERE)} on the client`)
         for (const pos of [beside, HERE]) await server.setBlock(pos, 'air')
