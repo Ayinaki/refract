@@ -47,6 +47,7 @@ import closing from './closing.js'
 import pockets from './pockets.js'
 import bundle from './bundle.js'
 import holding from './holding.js'
+import otherHand from './other-hand.js'
 
 export const STAGES = [
   dig,
@@ -95,5 +96,6 @@ export const STAGES = [
   closing,
   pockets,
   bundle,
-  holding
+  holding,
+  otherHand
 ]
