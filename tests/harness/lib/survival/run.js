@@ -7,7 +7,7 @@ import { repoRoot } from '../paths.js'
 import { portsFor } from '../ports.js'
 import { gameVersionOf, toProtocol } from '../versions.js'
 import { StageContext } from './context.js'
-import { faultLines, pluginConfig, summaries, traceLines } from './diagnostics.js'
+import { faultLines, overBudget, pluginConfig, summaries, traceLines } from './diagnostics.js'
 import { MineflayerDriver } from './driver-mineflayer.js'
 import { ModernDriver } from './driver-modern.js'
 import { judge } from './known.js'
@@ -127,6 +127,11 @@ export async function runSurvival ({ client: version, stages, plugin, calcite, t
       result.pluginFaults = faultLines(lines, USERNAME)
       if (trace) result.trace = traceLines(lines)
       for (const f of result.pluginFaults) result.problems.push({ problem: `plugin fault: ${f}` })
+      const late = overBudget(lines)
+      if (late) {
+        result.overBudget = { said: late }
+        result.problems.push({ problem: `a packet took the plugin too long, and the player lost the connection: ${late}` })
+      }
       Object.assign(result, judge(stage.name, protocol, result.problems))
       if (result.detail === 'skipped' || result.detail?.skipped) result.status = 'skipped'
       result.ms = Date.now() - start
@@ -155,9 +160,4 @@ export async function runSurvival ({ client: version, stages, plugin, calcite, t
   report.ok = !report.error && report.stages.length > 0 && report.stages.every(s => s.status !== 'fail')
   fs.writeFileSync(path.join(logDir, 'report.json'), JSON.stringify(report, null, 2) + '\n')
   return report
-}
-
-/** A run lost to the translator's time budget, which a busy machine can cause by itself. */
-export function lostToBudget (report) {
-  return report.faults.some(f => /Plugin refract ran (?:out of|over)/.test(f))
 }
