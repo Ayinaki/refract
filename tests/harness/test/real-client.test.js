@@ -5,7 +5,7 @@ import { allowed, fill, librariesOf, offlineUuid, startLine } from '../lib/real-
 import { LOADED } from '../lib/real-client/client.js'
 import { startGate } from '../lib/real-client/gate.js'
 import { newTroubles, rawKeys, shape, troubles } from '../lib/real-client/logs.js'
-import { aim, slotPoint } from '../lib/real-client/player.js'
+import { aim, fromMiddle, slotPoint } from '../lib/real-client/player.js'
 
 test('library rules are read as the launcher reads them', () => {
   assert.equal(allowed(undefined), true)
@@ -89,6 +89,7 @@ test('slots are where the interface draws them', () => {
   assert.deepEqual(slotPoint(display, 'chest', { chest: 0 }), [(232 + 16) * 2, (96 + 26) * 2])
   assert.deepEqual(slotPoint(display, 'chest', { hotbar: 0 }), [(232 + 16) * 2, (96 + 152) * 2])
   assert.deepEqual(slotPoint(display, 'inventory', { hotbar: 8 }), [(232 + 160) * 2, (97 + 150) * 2])
+  assert.deepEqual(fromMiddle(display, [-73, -40]), [640 - 146, 360 - 80])
 })
 
 test('the gate holds the client until it opens, then passes bytes both ways', async () => {

@@ -1,6 +1,6 @@
 // What a real client is made to do. Each scenario gets the player from player.js.
 
-import { expect, slotPoint } from './player.js'
+import { expect, fromMiddle, slotPoint } from './player.js'
 
 /** Looks around, says something, walks a little and stays for a minute. */
 export async function join (t, { stayMs = 60000 } = {}) {
@@ -266,6 +266,7 @@ async function play (t, steps) {
         case 'left': await client.leftClick(step.left); break
         case 'right': await client.rightClick(step.right); break
         case 'click': await t.click(step.click, step.slot, step.button, step); break
+        case 'point': await t.clickAt(fromMiddle(display, step.point), step.button, step); break
         case 'say': await client.say(step.say); break
         case 'expect': expect(await t.test(step.expect.replaceAll('{player}', t.name)), 'the server says no'); break
         default: throw new Error(`unknown step ${kind}`)
