@@ -21,6 +21,10 @@ pub struct Store {
     pub enchanting: i32
     pub recipes: Recipes
     pub board: Board
+    /// The heads, banners and beds the client has, by chunk (`chunk_key`) and place in it: their 1.13
+    /// state. Their type or colour is in the block entity up to 1.12.2, and the server's own data for
+    /// it, which takes the place of what is there, doesn't say.
+    pub tiles: Map<i64, Map<i32, i32>> = Map<i64, Map<i32, i32>>()
 }
 
 /// The sound registration orders in 1.13 (wh.b) and 1.12.2 (qe.b).

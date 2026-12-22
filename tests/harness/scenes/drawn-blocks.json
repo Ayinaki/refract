@@ -1,0 +1,238 @@
+{
+ "steps": [
+  {
+   "stand": [
+    0.5,
+    0,
+    2.5
+   ],
+   "look": [
+    0.5,
+    1.2,
+    -2.5
+   ]
+  },
+  {
+   "wait": 2000
+  },
+  {
+   "command": "fill -1 -61 -13 1 -61 -11 minecraft:iron_block"
+  },
+  {
+   "command": "setblock 0 -60 -12 minecraft:beacon"
+  },
+  {
+   "command": "fill 6 -60 -16 10 -56 -12 minecraft:prismarine"
+  },
+  {
+   "command": "fill 7 -59 -15 9 -57 -13 minecraft:water"
+  },
+  {
+   "command": "fill 7 -59 -12 9 -57 -12 minecraft:glass"
+  },
+  {
+   "command": "setblock 8 -58 -14 minecraft:conduit[waterlogged=true]"
+  },
+  {
+   "command": "setblock -4 -60 -3 minecraft:red_banner[rotation=0]{patterns:[{pattern:\"minecraft:creeper\",color:\"yellow\"}]}"
+  },
+  {
+   "command": "setblock -3 -60 -3 minecraft:creeper_head[rotation=0]"
+  },
+  {
+   "command": "setblock -2 -60 -3 minecraft:wither_skeleton_skull[rotation=0]"
+  },
+  {
+   "command": "setblock -1 -60 -3 minecraft:dragon_head[rotation=0]"
+  },
+  {
+   "command": "setblock 0 -60 -3 minecraft:player_head[rotation=0]"
+  },
+  {
+   "command": "setblock 1 -60 -3 minecraft:spawner{SpawnData:{entity:{id:\"minecraft:cow\"}},MaxNearbyEntities:0s}"
+  },
+  {
+   "command": "setblock 2 -60 -3 minecraft:oak_sign[rotation=0]"
+  },
+  {
+   "command": "data merge block 2 -60 -3 {front_text:{messages:[\"written\",\"after it\",\"was placed\",\"\"]}}"
+  },
+  {
+   "command": "setblock 3 -60 -3 minecraft:campfire{Items:[{Slot:0b,id:\"minecraft:porkchop\",count:1},{Slot:1b,id:\"minecraft:cod\",count:1}]}"
+  },
+  {
+   "command": "setblock 4 -60 -3 minecraft:bell[attachment=floor,facing=south]"
+  },
+  {
+   "command": "setblock -10 -60 -3 minecraft:bell[attachment=floor,facing=east]"
+  },
+  {
+   "command": "setblock 5 -60 -3 minecraft:enchanting_table"
+  },
+  {
+   "command": "setblock -5 -60 -3 minecraft:chest[facing=south]"
+  },
+  {
+   "wait": 6000
+  },
+  {
+   "command": "setblock -8 -60 -14 minecraft:end_gateway"
+  },
+  {
+   "wait": 1500
+  },
+  {
+   "shot": "placed while the player looks"
+  },
+  {
+   "stand": [
+    8.5,
+    0,
+    -6.5
+   ],
+   "look": [
+    8.5,
+    2.4,
+    -13.5
+   ]
+  },
+  {
+   "wait": 1500
+  },
+  {
+   "shot": "conduit placed while the player looks"
+  },
+  {
+   "command": "tp {player} 600 -60 600"
+  },
+  {
+   "wait": 6000
+  },
+  {
+   "command": "setblock -8 -60 -14 minecraft:air"
+  },
+  {
+   "stand": [
+    0.5,
+    0,
+    2.5
+   ],
+   "look": [
+    0.5,
+    1.2,
+    -2.5
+   ]
+  },
+  {
+   "wait": 1500
+  },
+  {
+   "wait": 5000
+  },
+  {
+   "command": "setblock -8 -60 -14 minecraft:end_gateway"
+  },
+  {
+   "wait": 1500
+  },
+  {
+   "shot": "come with the chunk"
+  },
+  {
+   "stand": [
+    8.5,
+    0,
+    -6.5
+   ],
+   "look": [
+    8.5,
+    2.4,
+    -13.5
+   ]
+  },
+  {
+   "wait": 1500
+  },
+  {
+   "shot": "conduit come with the chunk"
+  },
+  {
+   "stand": [
+    4.5,
+    0,
+    -0.5
+   ],
+   "look": [
+    4.5,
+    0.6,
+    -2.5
+   ]
+  },
+  {
+   "wait": 800
+  },
+  {
+   "right": 80
+  },
+  {
+   "wait": 350
+  },
+  {
+   "shot": "bell just rung"
+  },
+  {
+   "stand": [
+    -9.5,
+    0,
+    -0.8
+   ],
+   "look": [
+    -9.5,
+    0.6,
+    -2.5
+   ]
+  },
+  {
+   "wait": 1500
+  },
+  {
+   "shot": "bell at rest from the side"
+  },
+  {
+   "command": "setblock -10 -60 -4 minecraft:redstone_block"
+  },
+  {
+   "wait": 150
+  },
+  {
+   "shot": "bell rung from the side"
+  },
+  {
+   "stand": [
+    -4.5,
+    0,
+    -0.5
+   ],
+   "look": [
+    -4.5,
+    0.5,
+    -2.5
+   ]
+  },
+  {
+   "wait": 800
+  },
+  {
+   "right": 80
+  },
+  {
+   "wait": 900
+  },
+  {
+   "shot": "chest open"
+  },
+  {
+   "key": "Escape"
+  }
+ ]
+}
