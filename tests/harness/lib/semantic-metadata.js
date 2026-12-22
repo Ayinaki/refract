@@ -75,7 +75,8 @@ export function spawnPacket (version, type, living) {
   return ['spawn_entity', id]
 }
 
-function spawned (packet, to) {
+/** The type of entity a spawn packet, parsed as `to` has it, puts in the world, or undefined for another packet. */
+export function spawned (packet, to) {
   const { name, data } = packet
   if (name === 'named_entity_spawn') return 'player'
   if (name === 'spawn_entity_experience_orb') return 'experience_orb'
