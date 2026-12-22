@@ -40,6 +40,15 @@ const sources = {
   'tests/harness/test/page.test.js': "// docs/quiet.md says why\nconst page = read('docs/PAGE.md')\nconst steps = read(path.join(repoRoot(), 'engine', 'wire.calx'))\n",
   'tests/harness/bin/item-table.js': program,
   ...Object.fromEntries(SWEEPS.map(name => [`tests/harness/bin/${name}.js`, program])),
+  '.github/actions/calx/action.yml': 'run: bash "$GITHUB_ACTION_PATH/../../scripts/install-calx.sh"\n',
+  '.github/actions/screen/action.yml': '',
+  '.github/scripts/install-calx.sh': '',
+  '.github/scripts/nobody.sh': '',
+  '.github/scripts/plan.mjs': '// Like night.yml.\n',
+  '.github/scripts/plan.test.mjs': "import { plan } from './plan.mjs'\n",
+  '.github/scripts/visit.sh': '',
+  '.github/workflows/ci.yml': '# night.yml calls this\nuses: ./.github/actions/calx\nrun: node .github/scripts/plan.mjs\n',
+  '.github/workflows/night.yml': 'uses: ./.github/workflows/ci.yml\nuses: ./.github/actions/screen\nrun: bash .github/scripts/visit.sh\n',
   'data/registries/item.txt': null,
   'data/new/list.txt': null,
   'docs/PAGE.md': null,
@@ -67,12 +76,18 @@ test('what the plugin itself uses reaches every version', () => {
 })
 
 test('what it cannot judge reaches everything, and says why', () => {
-  for (const file of ['engine/gone.calx', 'plugin/get-sdk.sh', 'tests/harness/package.json', '.github/workflows/ci.yml', 'tests/harness/lib/reach.js', 'engine/calx.toml', 'data/new/list.txt', 'something/new.toml']) {
+  for (const file of ['engine/gone.calx', 'plugin/get-sdk.sh', 'tests/harness/package.json', '.github/workflows/ci.yml', '.github/actions/calx/action.yml', '.github/scripts/install-calx.sh', '.github/scripts/plan.mjs', '.github/scripts/nobody.sh', '.github/scripts/gone.sh', '.github/', 'tests/harness/lib/reach.js', 'engine/calx.toml', 'data/new/list.txt', 'something/new.toml']) {
     const r = of('docs/quiet.md', file)
     assert.equal(r.all, true, file)
     assert.match(r.why.join(), new RegExp(`^${RegExp.escape(file)}: `))
-    assert.deepEqual([r.tests.length, r.sweeps.length, r.versions.length, r.node.length, r.plugin, r.docs], [3, SWEEPS.length + 1, 5, 2, true, true])
+    assert.deepEqual([r.tests.length, r.sweeps.length, r.versions.length, r.node.length, r.plugin, r.docs], [3, SWEEPS.length + 1, 5, 3, true, true])
   }
+})
+
+test('a workflow that is not ci, and what only that uses, reaches no check of ci', () => {
+  const other = of('.github/workflows/night.yml', '.github/actions/screen/action.yml', '.github/scripts/visit.sh')
+  assert.deepEqual([other.all, other.node, other.sweeps, other.tests, other.versions], [false, [], [], [], []])
+  assert.deepEqual(of('.github/scripts/plan.test.mjs').node, ['.github/scripts/plan.test.mjs'])
 })
 
 test('a test reaches itself, and a doc nobody reads reaches nothing', () => {

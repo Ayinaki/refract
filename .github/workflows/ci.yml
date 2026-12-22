@@ -1,5 +1,6 @@
-# Runs on every pull request and every push to main:
-#   reach   what the change can turn red. A pull request runs only that, main always everything (docs/dev/CI.md, "Only what a change reaches")
+# Runs on every pull request and every push to main, and as a part of nightly.yml:
+#   reach   what can be red now. A pull request runs what its change reaches, main what has changed since all was green there, and the
+#           nightly everything (docs/dev/CI.md, "Only what a change reaches")
 #   check   calx check and fmt --check for engine/, plugin/ and tools/ (xlate and datagen included)
 #   test    calx test for the same, shared between machines
 #   plugin  the native plugin, on both systems
@@ -15,10 +16,13 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Everything, whatever has changed: the nightly, and the round before a release.
+  workflow_call:
+  workflow_dispatch:
 
 # A new push to a pull request replaces the run in progress; runs on main always finish.
 concurrency:
-  group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -37,6 +41,10 @@ jobs:
     name: What the change reaches
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      # To find the last commit of main where all was green.
+      actions: read
     outputs:
       check: ${{ steps.plan.outputs.check }}
       calx: ${{ steps.plan.outputs.calx }}
@@ -56,11 +64,21 @@ jobs:
         with:
           fetch-depth: 2
       - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          base="" since=()
+          case "$GITHUB_EVENT_NAME" in
+            pull_request) base="HEAD^1" ;;
+            push)
+              # Whoever is green there has seen everything, itself or by the green commit before it. No answer, and everything runs.
+              green="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" -q '.workflow_runs[0].head_sha')" || green=""
+              if [[ "$green" =~ ^[0-9a-f]{40}$ ]] && git fetch -q --depth=1 origin "$green"; then base="$green" since=(--since "$green"); fi ;;
+          esac
           reached=()
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            reached=("$RUNNER_TEMP/reach.json")
-            node tests/harness/bin/reach.js --base HEAD^1 > "${reached[0]}" || echo "reach.js failed" > "${reached[0]}"
+          if [ -n "$base" ]; then
+            reached=("$RUNNER_TEMP/reach.json" "${since[@]}")
+            node tests/harness/bin/reach.js --base "$base" --head HEAD > "${reached[0]}" || echo "reach.js failed" > "${reached[0]}"
           fi
           node .github/scripts/ci-plan.mjs "${reached[@]}" >> "$GITHUB_OUTPUT"
 
@@ -200,7 +218,7 @@ jobs:
         env:
           NODE_OPTIONS: ${{ env.NOTE_READS }}
           COMMANDS: ${{ matrix.commands }}
-        run: bash .github/scripts/together.sh <<< "$COMMANDS"
+        run: bash .github/scripts/together.sh 4 <<< "$COMMANDS"
 
       - name: Compare what they opened with what reach.js says
         shell: bash
@@ -217,9 +235,10 @@ jobs:
           path: ${{ runner.temp }}/calx-cache
           key: ${{ steps.calx.outputs.key }}
 
-  # Sends every item with its components to every client and back. It keeps four processors busy for two to four minutes,
-  # so three machines share the versions. The last one puts the three reports together. It fails when docs/ITEMS.md no longer
-  # says what the engine does, and when a version is missing. "Every item" in docs/dev/TESTING.md.
+  # Sends every item with its components to every client and back. It keeps four processors busy for two minutes, so three
+  # machines share the versions. The last one puts the three reports together. It fails when docs/ITEMS.md no longer says what
+  # the engine does, and when a version is missing. "Every item" in docs/dev/TESTING.md. When a pull request reaches only some
+  # versions, one machine takes them and holds what the page says of those to what it found.
   items:
     name: Every item (${{ matrix.part }})
     needs: reach
@@ -254,19 +273,27 @@ jobs:
           echo "REFRACT_READS=$RUNNER_TEMP/reads" >> "$GITHUB_ENV"
           echo "NOTE_READS=--import=$(node -p 'url.pathToFileURL(path.resolve("tests/harness/lib/reads.js")).href')" >> "$GITHUB_ENV"
       - name: Send every item to these versions and back
-        env: { NODE_OPTIONS: "${{ env.NOTE_READS }}" }
-        run: mkdir -p "$RUNNER_TEMP/items" && node tests/harness/bin/item-table.js "$RUNNER_TEMP/xlate" --part ${{ matrix.part }} --out "$RUNNER_TEMP/items/items-${{ matrix.number }}.json"
+        env:
+          NODE_OPTIONS: ${{ env.NOTE_READS }}
+          PART: ${{ matrix.part }}
+          VERSIONS: ${{ matrix.versions }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/items"
+          if [ -n "$VERSIONS" ]; then what=($VERSIONS --check)
+          else what=(--part "$PART" --out "$RUNNER_TEMP/items/items-${{ matrix.number }}.json"); fi
+          node tests/harness/bin/item-table.js "$RUNNER_TEMP/xlate" "${what[@]}"
       - name: Compare what they opened with what reach.js says
         shell: bash
         run: node tests/harness/bin/reach.js --verify "$REFRACT_READS"
       - uses: actions/upload-artifact@v4
+        if: "!matrix.versions"
         with:
           name: items-${{ matrix.number }}
           path: ${{ runner.temp }}/items/items-${{ matrix.number }}.json
           if-no-files-found: error
           retention-days: 1
       - name: Compare docs/ITEMS.md with all three parts
-        if: matrix.last
+        if: matrix.last && !matrix.versions
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

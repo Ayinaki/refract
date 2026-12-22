@@ -1,6 +1,6 @@
-# Has the code of every game from 1.14.4 on read every value a server can send, as Refract passes it on: "What the games
+# Has the code of every game from 1.8 on read every value a server can send, as Refract passes it on: "What the games
 # themselves read" in docs/dev/TESTING.md. It runs every night (nightly.yml) and before a release (release-file.yml), and by hand
-# for a branch. At four to five minutes it is too long for `ci`.
+# for a branch. It is too long for `ci`.
 #
 # The games come from Mojang into a folder that is deleted again before the job ends: nothing of them may go in a cache or an
 # artifact.
@@ -33,9 +33,13 @@ defaults:
 
 jobs:
   reads:
-    name: Every value, read by the games
+    name: Every value, read by the games (${{ matrix.part }}/2)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -73,4 +77,4 @@ jobs:
         env:
           REFRACT_CALCITE: ${{ github.workspace }}/calcite-bin/calcite
           REFRACT_HARNESS_CACHE: ${{ runner.temp }}/harness-cache
-        run: node workflow/tests/harness/bin/every-value.js "$RUNNER_TEMP/xlate" --jobs 4
+        run: node workflow/tests/harness/bin/every-value.js "$RUNNER_TEMP/xlate" --jobs 4 --part ${{ matrix.part }}/2

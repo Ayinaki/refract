@@ -37,7 +37,9 @@ const READS = [
 /** They ask about the repository as it is, so they open every file. A change to what they test reaches them by its ties. */
 export const ASKS_ALL = new Set(['tests/harness/test/reach.test.js', 'tests/harness/test/check.test.js', '.github/scripts/ci-plan.test.mjs'])
 // Whatever decides how the checks themselves run, and this program.
-const EVERYTHING = /^\.github\/|^\.git|(^|\/)(package(-lock)?\.json|calx\.toml|calx\.lock)$|^plugin\/get-sdk\.sh$|^tests\/harness\/(lib\/(reach|reads)|bin\/reach)\.js$/
+const EVERYTHING = /^\.git(?!hub\/)|(^|\/)(package(-lock)?\.json|calx\.toml|calx\.lock)$|^plugin\/get-sdk\.sh$|^tests\/harness\/(lib\/(reach|reads)|bin\/reach)\.js$/
+const ON_GITHUB = /^\.github\//
+const CI = '.github/workflows/ci.yml'
 // Read by people. A program that does read one names it, and then it counts.
 const FOR_PEOPLE = /^(docs|assets)\/|\.md$|\.java$|^upstream\/probe\/|(^|\/)\.gitignore$/
 
@@ -56,6 +58,12 @@ const withoutComments = (text) => text.replace(/^\s*(\/\/|\/\*|\*).*$/gm, '').re
 // Nor does an import in the text of a file that a Calx program writes.
 const withoutTexts = (text) => text.replace(/#"\r?\n[^]*?\n[ \t]*"#/g, '""')
 const named = (text) => new Set([...withoutComments(text).matchAll(/[\w@.-]+(?:\/[\w@.-]+)*\.\w+/g)].map(([name]) => name.replace(/^(\.{1,2}\/)+/, '')))
+
+// One client of each kind, by the way they are spoken to, and how many versions are as quick as that.
+const KINDS = [47, 340, 404, 498, 578, 754, 758, 763, 767, 769, 774, 777]
+const QUICK = 16
+/** Those of `protocols`, oldest first, that stand for the rest: one of each kind, and the newest, which is nearest to the change. */
+export const oneOfEach = (protocols) => protocols.filter((p, i) => KINDS.includes(p) || i === protocols.length - 1)
 
 const known = new WeakMap()
 /**
@@ -78,7 +86,7 @@ export function graph (sources) {
   const namesOf = (file, text, wanted = () => true) => { for (const name of named(text)) if (wanted(name)) for (const one of byEnd.get(name) ?? []) uses(file, one) }
 
   for (const [file, text] of Object.entries(sources)) {
-    if (text === null || EVERYTHING.test(file)) continue
+    if (text === null || EVERYTHING.test(file) || (ON_GITHUB.test(file) && !isNodeTest(file))) continue
     if (inCi(file)) {
       const root = packages.find(p => file.startsWith(`${p}/`))
       if (!root) throw new Error(`${file} is in no package`)
@@ -148,6 +156,31 @@ const turned = new WeakMap()
 /** Those of `calx` that no other of them imports. The compiler checks all of what a file imports, tests and unused things too. */
 const entries = (calx, users) => calx.filter(f => !users[f].some(user => inCi(user) && calx.includes(user)))
 
+const onGithub = new WeakMap()
+/** The files `ci.yml` uses, and those the other workflows use, as two sets. */
+function githubFiles (sources) {
+  if (!onGithub.has(sources)) {
+    const ofCi = usedOnGithub([CI], sources)
+    onGithub.set(sources, { ofCi, ofOthers: usedOnGithub(Object.keys(sources).filter(f => /^\.github\/workflows\//.test(f) && !ofCi.has(f)), sources) })
+  }
+  return onGithub.get(sources)
+}
+
+/** The files under `.github` that the workflows in `from` use, themselves included: what each names, and what that names. */
+export function usedOnGithub (from, sources) {
+  const there = Object.keys(sources).filter(f => ON_GITHUB.test(f))
+  const seen = new Set(from.filter(f => f in sources))
+  for (const file of seen) {
+    // A comment that only tells of another file doesn't use it.
+    const text = (sources[file] ?? '').split('\n').filter(line => !/^\s*(#|\/\/|\*|\/\*)/.test(line)).join('\n')
+    for (const one of there) {
+      const name = one.endsWith('/action.yml') ? path.posix.dirname(one) : path.posix.basename(one)
+      if (text.includes(name)) seen.add(one)
+    }
+  }
+  return seen
+}
+
 /** The newest release of each protocol, oldest first, from the table in versions.js: `[[47, '1.8.9'], ...]`. */
 export function releases (table) {
   return [...table.matchAll(/^ {2}\[(\d+), \[.*'([\d.]+)'\]\],?\r?$/gm)].map(([, protocol, version]) => [Number(protocol), version]).sort((a, b) => a[0] - b[0])
@@ -170,6 +203,8 @@ export function reach (changed, sources) {
     tests: files.filter(f => inCi(f) && hasTests(sources[f])),
     sweeps: [...SWEEPS, 'refract_datagen'],
     sweepVersions: every.map(([, v]) => v),
+    sweepSome: [],
+    sweepWhole: [],
     itemTable: true,
     plugin: true,
     harness: true,
@@ -181,9 +216,13 @@ export function reach (changed, sources) {
 
   const why = []
   try { users = graph(sources) } catch (e) { return all([e.message]) }
+  const { ofCi, ofOthers } = githubFiles(sources)
   for (const file of changed) {
     const known = file in sources
-    if (EVERYTHING.test(file)) why.push(`${file}: decides how the checks run`)
+    if (EVERYTHING.test(file) || ofCi.has(file)) why.push(`${file}: decides how the checks run`)
+    // The other workflows and what only they use. A Node test that reads one names it.
+    else if (known && (ofOthers.has(file) || (ON_GITHUB.test(file) && isNodeTest(file)))) continue
+    else if (ON_GITHUB.test(file)) why.push(`${file}: ${known ? 'nothing says who uses it' : 'is gone, and nobody can say who used it'}`)
     else if (!known && !FOR_PEOPLE.test(file) && !isTest(file)) why.push(`${file}: is gone, and nobody can say who used it`)
     else if (known && !inCi(file) && !isCode(file) && !FOR_PEOPLE.test(file) && !users[file].length) why.push(`${file}: nothing says who reads it`)
   }
@@ -194,11 +233,17 @@ export function reach (changed, sources) {
   const serves = closure(changed.filter(f => /^(engine|plugin)\//.test(f) && f in sources && !f.endsWith('.md') && !isTest(f)), users,
     (user) => !inCi(user) || isCalxTest(user) || user === LISTS_THEM || !/^(engine|plugin)\//.test(user))
   const newest = Math.max(0, ...[...serves].map(file => servedBy(file) ?? Infinity))
-  const versions = every.filter(([protocol]) => protocol <= newest).map(([, v]) => v)
+  const served = every.filter(([protocol]) => protocol <= newest).map(([protocol]) => protocol)
+  const named = (protocols) => every.filter(([protocol]) => protocols.includes(protocol)).map(([, v]) => v)
+  const versions = named(served)
   // A sweep that is itself another one now has to see every version again.
   const itself = closure(changed.filter(f => f in sources), users, (user, used) => used === XLATE)
   const swept = [...SWEEPS.map(sweepFile), ITEMS]
+  // Nor does another translator say which versions it treats as before.
+  const translator = closure(changed.filter(f => f in sources && !/^(engine|plugin)\//.test(f)), users).has(XLATE)
   const node = files.filter(f => isNodeTest(f) && reached.has(f))
+  // Only steps say which clients are far from them. What else a sweep uses can touch all of them.
+  const some = newest !== Infinity && !translator && swept.some(f => reached.has(f)) ? named(served.length > QUICK ? oneOfEach(served) : served) : []
   return {
     all: false,
     why: changed.map(file => {
@@ -209,7 +254,10 @@ export function reach (changed, sources) {
     calx: entries(files.filter(f => inCi(f) && reached.has(f)), users),
     tests: files.filter(f => inCi(f) && reached.has(f) && hasTests(sources[f])),
     sweeps: [...SWEEPS.filter(name => reached.has(sweepFile(name))), ...reached.has(DATAGEN) ? ['refract_datagen'] : []],
-    sweepVersions: swept.some(f => itself.has(f)) || changed.includes(XLATE) ? every.map(([, v]) => v) : swept.some(f => reached.has(f)) ? versions : [],
+    sweepVersions: swept.some(f => itself.has(f)) || translator ? every.map(([, v]) => v) : swept.some(f => reached.has(f)) ? versions : [],
+    // The versions a pull request's sweeps look at, `[]` for all of them, and the sweeps that see all anyhow, as they are another program now.
+    sweepSome: some,
+    sweepWhole: some.length ? [...SWEEPS.filter(name => itself.has(sweepFile(name))), ...itself.has(ITEMS) ? ['item-table'] : []] : [],
     itemTable: reached.has(ITEMS),
     plugin: reached.has(PLUGIN),
     harness: node.length > 0,
@@ -226,7 +274,7 @@ const git = (root, ...args) => execFileSync('git', args, { cwd: root, encoding: 
 export function readSources (root) {
   const listed = new Set(git(root, '-c', 'core.quotepath=off', 'ls-files', '--cached', '--others', '--exclude-standard'))
   const there = [...listed].filter(f => fs.existsSync(path.join(root, f))).sort()
-  return Object.fromEntries(there.map(f => [f, inCi(f) || isCode(f) ? fs.readFileSync(path.join(root, f), 'utf8') : null]))
+  return Object.fromEntries(there.map(f => [f, inCi(f) || isCode(f) || (ON_GITHUB.test(f) && /\.(yml|sh)$/.test(f)) ? fs.readFileSync(path.join(root, f), 'utf8') : null]))
 }
 
 /** The files that differ between `base` and `head`, or between `base` and what is on disk. A renamed one is there under both names. */
