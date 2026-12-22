@@ -86,12 +86,12 @@ export function withoutUnread (lines, gone) {
 
 /**
  * What the game's sound engine now and then logs as the player changes worlds, word for word, and the versions that did so on
- * Mojang's own server, with no Refract near. From 1.14 on it came 9 times in 2,000 changes there, and on 1.13.2 the two lines once
- * in 200 (runs 51070342787 and 51074217805). Another version is added when it has done so there too, and not before.
+ * Mojang's own server, with no Refract near. From 1.14 on it came 10 times in 2,200 changes there, and on 1.13.2 the two lines once
+ * in 200 (runs 51070342787, 51074217805 and 51077097785). Another version is added when it has done so there too, and not before.
  */
 const SOUND_ENGINE = [
   { words: ["Error in class 'Source'", "Channel null in method 'stop'"], versions: ['1.13', '1.13.1', '1.13.2'] },
-  { words: ['Stop: Invalid name parameter.'], versions: ['1.14.1', '1.14.3', '1.16.3', '1.16.5'] }
+  { words: ['Stop: Invalid name parameter.'], versions: ['1.14.1', '1.14.3', '1.16.3', '1.16.5', '1.19.3'] }
 ]
 /** How many seconds from a change of world those lines may be. */
 const NEAR = 5

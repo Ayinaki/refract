@@ -143,7 +143,7 @@ test('a visit with nothing wrong but a line of the sound engine says where that 
     const { kept, heard } = withoutSoundEngine(lines, [13 * 3600 + 59 * 60 + 50], version)
     return inWords(errors(troubles(kept)), heard, version)
   }
-  assert.deepEqual(judge([line], '1.21.4'), { error: 'Stop: Invalid name parameter. (seen without Refract on 1.14.1, 1.14.3, 1.16.3, 1.16.5, not on this one)', onlySound: true })
+  assert.deepEqual(judge([line], '1.21.4'), { error: 'Stop: Invalid name parameter. (seen without Refract on 1.14.1, 1.14.3, 1.16.3, 1.16.5, 1.19.3, not on this one)', onlySound: true })
   assert.deepEqual(judge([line], '1.16.5'), { error: null, onlySound: false })
   assert.deepEqual(judge([], '1.21.4'), { error: null, onlySound: false })
   // Not with another error, and not when it came at another time as well.
