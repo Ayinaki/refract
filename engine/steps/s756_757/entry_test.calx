@@ -11,7 +11,7 @@ import step.{Step, expect_complete}
 import steps.s756_757.entry.{step}
 import types.short_name
 import types.tags.{restore}
-import wire.{MAX_STRING, Writer, from_hex, to_hex}
+import wire.{Position, MAX_STRING, Writer, from_hex, to_hex}
 
 @test
 fn covers_every_packet() ! Error {
@@ -285,9 +285,20 @@ fn block_entity_data_gets_its_action_or_goes() {
     var want = Writer.new()
     want.i64(5i64)
     want.u8(9u8)
-    nbt(mut want, compound([(s("Text1"), Tag.String(s("a")))]))
+    nbt(mut want, compound([(s("id"), Tag.String(s("minecraft:sign"))), (s("x"), Tag.Int(0)), (s("y"), Tag.Int(5)), (s("z"), Tag.Int(0)), (s("Text1"), Tag.String(s("a")))]))
     let got = down(mut t, "tile_entity_data", w)
     assert(got == [cb("tile_entity_data", want)], "{got}")
+    // A head without an owner (type 14) has no data at all in 1.18.
+    var head = Writer.new()
+    head.position(Position { x: -3, y: -60, z: 7 }, 757)
+    head.varint(14)
+    head.u8(0u8)
+    var bare = Writer.new()
+    bare.position(Position { x: -3, y: -60, z: 7 }, 756)
+    bare.u8(4u8)
+    nbt(mut bare, compound([(s("id"), Tag.String(s("minecraft:skull"))), (s("x"), Tag.Int(-3)), (s("y"), Tag.Int(-60)), (s("z"), Tag.Int(7))]))
+    let without = down(mut t, "tile_entity_data", head)
+    assert(without == [cb("tile_entity_data", bare)], "{without}")
     // A chest (type 1) has no action.
     var chest = Writer.new()
     chest.i64(5i64)

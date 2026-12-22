@@ -157,6 +157,10 @@ stand-in is chosen by what that game does with it:
    above it made. From 1.13 the server is always told, and all that an item costs there is that the block shows up
    when the server has answered.
 2. **It does nothing the real one doesn't**: puts no block down, isn't thrown or eaten, lights no fire, fills at no water.
+   What it does to a mob counts too, but less: the engine gives the stack back after such a click, and up to 1.15.2 the
+   sheep its color and the pig its saddle (`engine/mob_clicks.calx`). It can't take a name off again, nor a stew that a bowl
+   became, so a name tag, a lead and a bowl stand in for nothing that is no such thing
+   (a test in `engine/mob_clicks_test.calx` holds that).
 3. **It stacks as high**, and wears out if the real one does.
 4. **It looks like it.** From 1.14 the packs give it its own look. The game colors potions, leather and some plants by itself,
    and would do so with that look too (`tools/textures/items.js`).
@@ -297,7 +301,7 @@ reads them (`OldRegistries.java`). It takes a minute and needs Java 25. `tools/r
 reads the files.
 
 What the first comparison found (December 2026): from 1.14 on every block, state, item, entity and particle is as in the
-game. Before that 1.10's blocks and its polar bear were missing, 1.13.1 has 1.13's blocks and items, and 1.11 one
+game. Before that 1.10's blocks and its polar bear were missing, 1.13.1 had the lists of 1.13, and 1.11 has one
 enchantment too many. The sound lists that are missing or another version's are all in `sound.txt`, for whoever needs them.
 
 ## The data format

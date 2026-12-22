@@ -91,8 +91,7 @@ export default {
       watch = null
       await server.ask(`scoreboard objectives remove ${OBJECTIVE}`)
       await server.ask(`team remove ${TEAM}`)
-      await ctx.idle(300)
-      if (board.objectives.size || board.teams.size) ctx.problem(`removed on the server, still on the client: ${[...board.objectives, ...board.teams.keys()].join(', ')}`)
+      if (!await ctx.until(() => !board.objectives.size && !board.teams.size, 1500)) ctx.problem(`removed on the server, still on the client: ${[...board.objectives, ...board.teams.keys()].join(', ')}`)
       for (const p of new Set(board.problems)) ctx.problem(p)
       stop()
     }

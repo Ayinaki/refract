@@ -2,6 +2,7 @@ import { at } from '../context.js'
 import { act, closeChecked, holdings, openBlock } from '../containers.js'
 import { clientStack, describe, isEmpty, isNative } from '../items.js'
 import { BOOK_FROM } from '../recipe-book.js'
+import { MOVES_ITSELF, recipeMoves } from '../recipe-moves.js'
 
 // `recipe` is the server's name for it, `have` what the player carries, `grid` how many the click puts in
 // the grid or the furnace, and `makes` what a shift click on the result then gives. `all` clicks with shift.
@@ -45,6 +46,16 @@ async function teach (ctx, recipe) {
   return id || id === 0 ? id : null
 }
 
+/** The packet a click on a recipe sends. */
+function click ({ client, protocol }, screen, id, all = false) {
+  const { book } = client
+  if (protocol !== MOVES_ITSELF) return client.write('craft_recipe_request', book.click(id, screen.id, all))
+  const moves = recipeMoves(id, screen.view(), { wide: screen.id ? 3 : 2, held: client.held(), all })
+  // This client shows what is missing without asking.
+  if (!moves.prepareEntry.length) book.ghosts.push({ windowId: screen.id, recipe: id })
+  if (moves.returnEntry.length || moves.prepareEntry.length) client.write('prepare_crafting_grid', { windowId: screen.id, actionNumber: 0, ...moves })
+}
+
 /** Clicks one recipe in the book and checks what came of it. `parts` as for `act`. */
 async function pick (ctx, screen, { recipe, have, all, grid, makes, ghost, quiet }, { cells, parts = [] }) {
   const { client, server, protocol } = ctx
@@ -69,7 +80,7 @@ async function pick (ctx, screen, { recipe, have, all, grid, makes, ghost, quiet
   const before = await holdings(ctx, parts.map(p => p.pos))
   const inGrid = () => cells.map(n => screen.read(n))
   const ghosts = book.ghosts.length
-  await act(ctx, `${what}, click the recipe`, screen, parts, () => client.write('craft_recipe_request', book.click(id, screen.id, all)), { exact: false })
+  await act(ctx, `${what}, click the recipe`, screen, parts, () => click(ctx, screen, id, all), { exact: false })
   if (ghost) {
     if (book.ghosts.length === ghosts) ctx.problem(`${what}: the client never saw what is missing`)
     else if (book.ghosts.at(-1).windowId !== screen.id) ctx.problem(`${what}: what is missing is shown in window ${book.ghosts.at(-1).windowId}, not ${screen.id}`)
@@ -115,7 +126,8 @@ export default {
     const { book } = client
     const detail = {}
 
-    // Learned by holding an ingredient, as players learn them.
+    // Learned by holding an ingredient, as players learn them. That happens once, so whatever an earlier stage gave is forgotten.
+    await server.ask(`advancement revoke ${ctx.username} everything`)
     await server.order(`recipe take ${ctx.username} *`)
     await ctx.idle(300)
     book.noted = []
@@ -135,13 +147,26 @@ export default {
       await closeChecked(ctx, `${recipe.recipe}, close the table`, left)
     }
 
+    // The same recipe three times puts three in each slot.
+    const table = await openBlock(ctx, pos, 'crafting_table', 'crafting')
+    if (table) {
+      const once = await pick(ctx, table, { recipe: 'furnace', have: { cobblestone: 30 }, grid: 8 }, { cells })
+      for (const grid of [16, 24]) {
+        if (!once) break
+        await act(ctx, `a furnace again, ${grid} in the grid`, table, [], () => click(ctx, table, once.id), { exact: false })
+        const inGrid = () => cells.map(n => table.read(n))
+        if (!await ctx.until(() => total(inGrid()) === grid)) ctx.problem(`a furnace again: ${total(inGrid())} items in the grid, not ${grid}`)
+      }
+      if (once) await closeChecked(ctx, 'a furnace three times, close the table', once.before)
+    }
+
     // A second recipe over the first: what was in the grid goes back.
     const screen = await openBlock(ctx, pos, 'crafting_table', 'crafting')
     if (screen) {
       const first = await pick(ctx, screen, { recipe: 'furnace', have: { cobblestone: 8, oak_planks: 2 }, grid: 8 }, { cells })
       const second = first && await teach(ctx, 'stick')
       if (second !== null && first) {
-        await act(ctx, 'a stick over a furnace', screen, [], () => client.write('craft_recipe_request', book.click(second, screen.id)), { exact: false })
+        await act(ctx, 'a stick over a furnace', screen, [], () => click(ctx, screen, second), { exact: false })
         const held = cells.map(n => screen.read(n))
         if (!await ctx.until(() => total(cells.map(n => screen.read(n))) === 2)) ctx.problem(`a stick over a furnace: ${total(held)} items in the grid, not 2`)
         if (await server.count('cobblestone') !== 8) ctx.problem(`a stick over a furnace: the player has ${await server.count('cobblestone')} cobblestone back, not 8`)

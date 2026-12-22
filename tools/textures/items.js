@@ -15,6 +15,9 @@ export const DEFINED = 769
 /** An item's `custom_model_data` is this plus its ID. */
 export const NUMBERS = 14000000
 
+// The parts of a set of armor: the slot each is worn in, as an `equippable` numbers them, and the layer it is drawn on.
+const PARTS = { boots: [1, 'humanoid'], leggings: [2, 'humanoid_leggings'], chestplate: [3, 'humanoid'], helmet: [4, 'humanoid'], horse_armor: [6, 'horse_body'] }
+
 // Items the game colors by itself, whatever model they have, up to 1.21.3 (`ItemColors`). A picture
 // that has its colors already would get them twice, so those go on another item.
 const COLORED = /^(vine|lily_pad|(short_|tall_)?grass|(large_)?fern|(oak|spruce|birch|jungle|acacia|dark_oak|mangrove)_leaves|leather_\w+)$/
@@ -27,6 +30,35 @@ function uncolored (base, definition, flat) {
   // The game colors every potion. Milk is drunk too, one to a slot.
   if (base === 'potion') return 'milk_bucket'
   return flat && COLORED.test(base) ? 'paper' : null
+}
+
+/**
+ * The model of a block that keeps its own colors on the stand-in `base`: where the game would color it by
+ * that one, it gets a copy the game leaves alone. A color of the item's own is put on its picture.
+ */
+function kept (files, name, base, model, definition) {
+  const colored = resolve(files.newest, model).elements?.some(e => Object.values(e.faces).some(f => f.tintindex !== undefined))
+  if (!COLORED.test(base) || !colored) return model
+  const own = definition.model.tints?.[0]
+  if (!own) return files.untinted(model)
+  if (own.type !== 'minecraft:constant') throw new Error(`${name} has the color ${own.type} on ${base}`)
+  const { parent, textures } = files.newest.json(`models/${bare(model)}.json`)
+  const [key, picture] = Object.entries(textures)[0]
+  files.put(`assets/refract/textures/item/${name}.png`, tint(`textures/${bare(picture)}.png`, own.value & 0xFFFFFF))
+  files.put(`assets/refract/models/item/${name}.json`, text({ parent: files.untinted(parent), textures: { [key]: `refract:item/${name}` } }))
+  return `refract:item/${name}`
+}
+
+/**
+ * How item `name` looks when worn, for a stack that says so itself: `[slot, equipment asset]`, or nothing. The asset gets
+ * its place in the pack.
+ */
+function worn (files, name) {
+  const [, asset, part] = /^(\w+?)_(boots|leggings|chestplate|helmet|horse_armor)$/.exec(name) ?? []
+  if (!part || files.protocol < NAMED) return
+  const [slot, layer] = PARTS[part]
+  const id = files.equipment(asset, layer)
+  return id && [slot, id]
 }
 
 /** The one model of an item definition that shows best what the item is. */
@@ -48,8 +80,9 @@ function shown (select) {
 
 /**
  * Gives the items `missing` ([{ name, id, base }]) their look, puts what that takes in `files`, and
- * returns what the engine must know: [{ id, name, as }], the items with a look, and the item of 26.4 one
- * goes as where that isn't its usual stand-in. `named` gives the client's name for an item of 26.4.
+ * returns what the engine must know: [{ id, name, as, worn }], the items with a look, the item of 26.4 one
+ * goes as where that isn't its usual stand-in, and what `worn` says. `named` gives the client's name for an
+ * item of 26.4.
  */
 export function dressItems (files, missing, named) {
   const { newest, client, protocol } = files
@@ -59,15 +92,16 @@ export function dressItems (files, missing, named) {
     const definition = newest.json(`items/${name}.json`)
     if (protocol >= DEFINED) {
       define(files, name, definition)
-      out.push({ id, name })
+      out.push({ id, name, worn: worn(files, name) })
       continue
     }
-    const model = shape(files, name, definition.model) ?? mainModel(definition.model).model
+    let model = shape(files, name, definition.model)
+    if (!model) model = kept(files, name, base, mainModel(definition.model).model, definition)
     files.model(model)
     const flat = !model.startsWith('refract:') && !resolve(newest, model).elements
     const other = uncolored(base, definition, flat)
     const shownAs = other ? named(other) : base
-    out.push({ id, name, ...(other && { as: other }) })
+    out.push({ id, name, ...(other && { as: other }), worn: worn(files, name) })
     if (protocol >= NAMED) {
       const own = `models/item/${name}.json`
       if (bare(model) !== `item/${name}`) files.put(`assets/minecraft/${own}`, text({ parent: model }))

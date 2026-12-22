@@ -35,7 +35,16 @@ export function faults (pack, client, protocol) {
       out.push(`${path}: ${e.message}`)
       continue
     }
-    if (path.includes('/models/')) {
+    if (path.includes('/equipment/')) {
+      const folder = path.slice(0, path.lastIndexOf('/') + 1)
+      if (folder.includes('/models/') !== protocol < SINCE.equipment) out.push(`${path} is where this game doesn't look`)
+      const theirs = folder.replace(/^assets\/\w+\//, 'assets/minecraft/')
+      const known = new Set([...client.files.keys()].filter(f => f.startsWith(theirs)).flatMap(f => Object.keys(JSON.parse(client.readPath(f)).layers)))
+      for (const [layer, list] of Object.entries(json.layers)) {
+        if (!known.has(layer)) out.push(`${path}: this game has no layer ${layer}`)
+        for (const { texture } of list) need(path, texture.replace(/^(\w+:)?/, `$1entity/equipment/${layer}/`), 'textures', '.png')
+      }
+    } else if (path.includes('/models/')) {
       if (json.parent) model(path, json.parent)
       for (const o of json.overrides ?? []) model(path, o.model)
       for (const [key, t] of Object.entries(json.textures ?? {})) {
@@ -43,6 +52,7 @@ export function faults (pack, client, protocol) {
         const name = t.sprite ?? t
         if (!name.startsWith('#')) need(path, name, 'textures', '.png')
       }
+      if (json.elements && json.gui_light === 'front' && protocol < SINCE.front) out.push(`${path} is lit from the front`)
       for (const e of json.elements ?? []) {
         if (e.shade_direction_override && protocol < SINCE.shade) out.push(`${path}: its light is written the new way`)
         if ([...e.from, ...e.to].some(v => v < -16 || v > 32)) out.push(`${path}: an element is too large`)

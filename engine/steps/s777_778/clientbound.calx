@@ -7,10 +7,12 @@ import nbt.tag.{Form, copy}
 import step.{Ctx, Handler}
 import steps.s777_778.chunk.{biome_sections, sections}
 import steps.s777_778.items.{SetOf}
+import steps.s777_778.looks.{send_alike}
 import steps.s777_778.maps.{FALLING_BLOCK, MENU_JUKEBOX, Maps, PLAYER_778, SILENT_777, is_fire, poi}
 import steps.s777_778.packs.{joined}
 import steps.s777_778.store.{Store}
 import steps.s777_778.values.{END, next, particle, recipe_display, slot_display, value}
+import textures.alike.{sent_as}
 import types.cutting.{Cuts, item_set}
 import types.lpvec
 import types.substitute.{note}
@@ -83,6 +85,7 @@ impl Handler<Store> for Login {
         ctx.store.enter(try spawn_info(mut ctx.r, mut ctx.w))
         // Online mode, enforces secure chat.
         try ctx.r.copy_to(mut ctx.w, 2usize)
+        send_alike(mut ctx.store.down.maps.ids.states, sent_as(ctx.words.client))
         joined(mut ctx)
     }
 }
