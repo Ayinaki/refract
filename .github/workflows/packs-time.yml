@@ -7,6 +7,7 @@ permissions:
   contents: read
 env:
   CALX_NO_UPDATE_CHECK: "1"
+  NODE_OPTIONS: --network-family-autoselection-attempt-timeout=5000
   CALX_RELEASE: v0.1.0-nightly.202612201104
 jobs:
   time:
