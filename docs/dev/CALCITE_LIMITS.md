@@ -1,7 +1,7 @@
 # Compatibility boundaries
 
 Refract is an in-process plugin for Calcite 26.4.1 (779). The release SDK and test host
-are pinned to [1fe34cec](https://github.com/ellipog/calcite/commit/1fe34cecc82611364120aa51e3d54500521fa626). The original login wait bug
+are pinned to [326e10a2](https://github.com/ellipog/calcite/commit/326e10a2f9eb14104a5392b84776d567d4201525). The original login wait bug
 was fixed in [Calcite #1296](https://github.com/ellipog/calcite/pull/1296).
 [Calcite #1329](https://github.com/ellipog/calcite/pull/1329) adds the per-connection heap
 used here and has merged. See [Building Refract](BUILDING.md) for the builds.
@@ -33,6 +33,9 @@ used here and has merged. See [Building Refract](BUILDING.md) for the builds.
   client it translates. What takes time, such as eating or drawing a bow, the client starts to show until the server stops it.
   From a boat it holds for 1.17 to 1.20.1 since [Calcite #1487](https://github.com/ellipog/calcite/pull/1487), which the pinned commit has. On the
   nightly of 22 December 2026, built before that was merged, a click there can still use the item as well.
+- **Calcite sends a client its chunks and items once more** when Refract calls `connection_resend` ([Calcite #1517](https://github.com/ellipog/calcite/pull/1517), plugin API 1.16), for one that got
+  the newer textures while it was in the world ([LEGACY_TEXTURES](LEGACY_TEXTURES.md#how-it-works)). Two small things are left there: with a view distance over 32 the near chunks wait for all the
+  far ones, and a torch placed in the tick its chunk goes again can come with the light from before. On an older Calcite Refract doesn't call it, and the player gets the pack at the next join.
 - **Calcite compares a stack of an older client by its item and count.** A click says since 1.21.5 what the client has in each slot, with
   a checksum for each component, and Refract can't make the server's checksums for an older client's stack. It gives none and calls
   `connection_clicks_by_item` ([Calcite #1452](https://github.com/ellipog/calcite/pull/1452)). Without it Calcite sends an

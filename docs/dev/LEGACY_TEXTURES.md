@@ -414,9 +414,10 @@ an empty one, and they are let in with the usual stand-ins. Who was let in for t
 | Joins while the packs are made, and it takes longer | In the world, as soon as theirs is there. After a yes the blocks around them and the items they have change (below). On a Calcite before plugin API 1.16: at the next join |
 | Joins on 1.8, where the chat tells of the pack | The message comes when the pack is there, and the offer after a yes |
 | Joins a server with a pack of its own, on 1.20.3 or newer, while the packs are made | At the next join. The two have to go out together, and the server's own isn't kept waiting |
+| Joins a server with a pack of its own, on 1.20.2 or older | The first player of a version at the next join, everyone after them at once: the two are [made into one](#one-pack-out-of-the-servers-and-ours) then |
 
 **A pack that comes in the world.** What the game has by then was sent with the usual stand-ins, and would keep them. So once the game has the pack, Refract calls `connection_resend`
-([Calcite #1517](https://github.com/ellipog/calcite/pull/1517), plugin API 1.16), and Calcite sends the chunks around the player and the items they have once more, the nearest chunks first and at
+([Calcite #1517](https://github.com/ellipog/calcite/pull/1517), plugin API 1.16), and Calcite sends the chunks around the player and the items they have once more, the nearest chunks first, at most 64 a tick and at
 the pace the game takes them. They go through every step as they did the first time (`ctx.resend()`). The same happens after a yes in 1.8's chat, and when another plugin's pack takes the place of Refract's. An older Calcite can't do it.
 There Refract offers no pack in the world, but for a yes in 1.8's chat, where the blocks change at the next join and the message says so.
 
@@ -582,7 +583,7 @@ in every run and stayed in, and the first chest, the mace's lines and the mace i
 | Yes, and the download fails (run 50964652772) | Says nothing and plays on with the stand-ins | The same | Asks "Server resource pack couldn't be applied": *Proceed* or *Disconnect*. After *Proceed* the player plays on with the stand-ins | Says "1 out of 1 pack(s) failed to download" in the corner and plays on with the stand-ins |
 
 **A server with a pack of its own** (`resource-pack` in `server.properties`, here with a pink diamond) asks before the player is in the
-world. Up to 1.20.2 no player is offered Refract's beside it. In Mojang's own 1.8.9, 1.12.2, 1.16.5 and 1.20.1 (run 50968969409), 1.14.4 and
+world. Before the two were [made into one](#one-pack-out-of-the-servers-and-ours) players up to 1.20.2 got the server's alone. In Mojang's own 1.8.9, 1.12.2, 1.16.5 and 1.20.1 (run 50968969409), 1.14.4 and
 1.18.2 (run 50969586583) and 1.20.2 (run 50970973162), the player took 35 seconds to say yes and then joined. The diamond was pink and the newer items
 were stand-ins, in the chest and in the hand. 1.8.9, 1.12.2, 1.16.5 and 1.20.1 were also left at the question for almost five minutes, and
 stayed (run 50967698805). Up to 1.20.1 the game used to leave after 30 seconds, see [the step's notes](../steps/notes/s763_764.md).
