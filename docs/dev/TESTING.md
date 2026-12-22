@@ -1148,10 +1148,10 @@ node tests/harness/bin/every-value.js build/xlate 1.20.4 --packet '^sound' --gam
 ```
 
 It needs Java 25 and, for the packets of a login, Calcite. The games are fetched from Mojang into a folder that is deleted again, or kept in
-`--games`; they may not go in the repository, a cache or an artifact. It runs every night. To run it for a branch:
+`--games`; they may not go in the repository, a cache or an artifact. It runs every night and in the round before a release. To run it for a branch, four to five minutes on one machine:
 
 ```sh
-gh workflow run nightly.yml --ref <branch> -f visits=false
+gh workflow run reads.yml --ref <branch>
 ```
 
 A value counts when 26.4.1's own code reads it. One it takes for another value isn't something a server sends, and is left out, and so is what the rules in
@@ -1326,7 +1326,7 @@ To import existing direct reports, pass their JSON paths in chronological order 
 Reports without a matching `announced` value for each client must be rerun.
 New reports record their installation mode. The importer rejects `explicit-grant`
 reports. For older reports, verify the install mode before importing.
-The last column of the page is Mojang's own client. Give the script the `report.json` of a [tour](REAL_CLIENTS.md),
+The column "Mojang's own game" is Mojang's own client. Give the script the `report.json` of a [tour](REAL_CLIENTS.md),
 `client-<version>/<version>/refract/report.json` in the run's artifact. Only a tour that passed whole counts, and one that
 failed is written down as failed, so wait with a fault that is being mended.
 The chart summarizes recorded protocol results. It does not infer a pass from packet
@@ -1336,3 +1336,22 @@ Commit `docs/compatibility.json`, `assets/compatibility.svg` and `docs/COMPATIBI
 together with the code. Running `node tests/harness/bin/compatibility.js` without
 arguments rebuilds both views. PR and main CI check them against the recorded results
 and publish the table in the run summary. CI does not launch a Minecraft server.
+
+### The numbers on that page
+
+Nobody types them. `tests/harness/lib/how-much.js` counts them from what Refract sends by, and reads the rest from the other generated pages. So a
+pull request that changes one of these has to run `node tests/harness/bin/compatibility.js` as well, after its own generator, and `ci` says so if it
+didn't:
+
+| Column | Counted from |
+|---|---|
+| Blocks | `engine/mappings/mappings.bin`, and `blocks` in `tools/textures/made.json`: those the pack shows, and those that look right already. 1.8 without the pack, as it is off there |
+| Items | "Not in that game" in [ITEMS](../ITEMS.md), and `items` in `made.json` |
+| Mobs, sounds | "Itself" in [ENTITIES](../ENTITIES.md), "The same recordings" in [SOUNDS](../SOUNDS.md) |
+| Use: items | "Used alike" in ITEMS |
+| Use: windows | The two lists at the top of [WINDOWS](../WINDOWS.md), which are written by hand. ▸ comes from its table of what bots have played |
+
+**What works differently** is `docs/what-differs.json`, one line for each thing a player notices: `up_to` is the newest version it goes for, `from` the oldest
+if that isn't 1.8, `how` one of `measured`, `read in code` and `its own game`, and `readme` is for the few that the README has room for. Write `what` as part of a sentence.
+Who mends something changes or takes out its line in the same pull request and runs the script again. While the last release still has the fault, the line says so:
+"with Refract 0.2.0 ...". It goes when the next one is out.

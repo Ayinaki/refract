@@ -59,18 +59,25 @@ Without that call a translator has the defaults.
 2. **The file, and everything that plays it**, is one run of GitHub's workflow, from one commit of `main` on which `ci` is green:
 
    ```sh
-   gh workflow run release-file.yml -f ref=$(git rev-parse origin/main) -f calcite=nightly-2026-12-22 -f before=v0.1.0
+   gh workflow run release-file.yml -f ref=$(git rev-parse origin/main) -f calcite=nightly-2026-12-22 -f before=v0.2.0
    ```
 
    It builds both libraries, packs them with the public Calcite named there, and checks that the Linux one runs wherever Calcite's own nightly does. Then **that very file**
    is played on that Calcite: on Linux and Windows dropped into a server nobody has set up, after a restart, after an update from the version before,
-   and in a whole session with each of the 52 versions, four at a time on four machines for each system. And Mojang's own client visits it with all 52.
+   and in a whole session with each of the 52 versions, four at a time on four machines for each system. And Mojang's own client visits it with all 52. Beside that,
+   the code of 24 games reads every value a server can send, as Refract of that commit passes it on.
    The artifact `refract-release` has `refract.calcite`, `SHA256SUMS` and `BUILD.txt`. The run takes all 40 machines GitHub gives the account, so ask first when others work
    ([CI](CI.md#the-round-before-a-release)).
 3. **The pictures** of the 52 visits have to be looked at. [REAL_CLIENTS](REAL_CLIENTS.md#all-52-before-a-release) says what to look for.
-4. **The release** is a draft until somebody has read it: `gh release create v<version> --draft --target <commit> --title "Refract <version> for Calcite 26.4.1" --notes-file docs/dev/releases/<version>/github.md refract.calcite SHA256SUMS`.
+   Play what the version fixes with the same file too, as `tests/harness/scenes/fixed-since-0.2.0.json` does for five faults: `real-client.yml` with `file_run=<the round's run id>`.
+4. **Online login** is in no workflow yet: `node upstream/check-online.mjs --legacy-online --calcite <the public Calcite> --bundle refract.calcite`.
+5. **The release** is a draft until somebody has read it: `gh release create v<version> --draft --target <commit> --title "Refract <version> for Calcite 26.4.1" --notes-file docs/dev/releases/<version>/github.md refract.calcite SHA256SUMS`.
    A draft makes no tag. Publishing it does.
-5. **Calcite's plugin directory** takes the same file, see [below](#the-plugin-directory).
+6. **Calcite's plugin directory** takes the same file, see [below](#the-plugin-directory).
+
+**Only a few fixes on top of a release**, while `main` has moved on: `release/<version>` begins at the last commit of `main` that holds nothing else, and takes the rest with `git cherry-pick -x`.
+Version, picture and texts go on it. `ci` runs for pull requests only, so open a draft one to a branch at that first commit (`release/<version>-base`). It is never merged: close it when the version is out.
+The round's `ref` is then the branch's commit, and its `--ref` a branch of `main` whose harness still fits the older plugin. What was tested goes to `main` in a pull request of its own.
 
 ### The plugin directory
 

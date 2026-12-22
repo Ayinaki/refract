@@ -3,6 +3,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { repoRoot } from './paths.js'
 import { RELEASES, PROTOCOLS, gameVersionOf } from './versions.js'
+import { howMuch } from './how-much.js'
+import { page, whatDiffers } from './compatibility-page.js'
 import { Canvas, place, rect, text, textWidth } from '../../../tools/brand/pixel.js'
 
 const file = name => path.join(repoRoot(), name)
@@ -157,27 +159,6 @@ export function chart (results) {
   return svg.join('\n') + '\n</svg>\n'
 }
 
-function table (results) {
-  const lines = [
-    '# Which versions can join a Calcite 26.4.1 server with Refract', '',
-    'Releases in one row speak the same protocol. 26.4.1 is the server\'s own version and needs no translation.', '',
-    '**Join**, **Play** and **Online login** are played by bots: programs that speak a version\'s protocol, compared with the server at every step.', '',
-    '- **Join**: the bot reaches the world and gets its chunks.',
-    '- **Play**: it goes through 18 stages of ordinary play, such as moving, chat, blocks, chests, mobs, death and the Nether, and leaves cleanly.',
-    '- **Online login**: it logs in with an account, at a login service of our own and not Mojang\'s.', '',
-    '**Mojang\'s own client** is the game itself. The release named there played a whole visit on a server with nothing set up: it took the texture pack if its version gets one, dug and placed newer blocks, opened a chest, crafted, hit a mob, died, went through a portal, left and joined again, with no error in its log. ○ means that no release has passed the visit yet, or that nobody has tried. *Failed* means that a step of it went wrong, not that the version can\'t join: on 1.19 to 1.19.3 it is one block, leaf litter, that can\'t be clicked. [What a player sees](../plugin/README.md#what-your-players-see) and [what doesn\'t work yet](../plugin/README.md#what-doesnt-work-yet) are in the guide.', '',
-    '| Client releases | Protocol | Join | Play | Online login | Mojang\'s own client |', '|---|---:|:---:|:---:|:---:|:---:|'
-  ]
-  for (const id of [...PROTOCOLS].reverse()) {
-    const names = RELEASES.get(id)
-    const name = names.length === 1 ? names[0] : names[0] + '–' + names.at(-1)
-    const cells = columns.map(key => ({ pass: '✅', failed: 'Failed', unavailable: '—', pending: '○' })[summary(results, [id], key)])
-    const client = results[id]?.client
-    lines.push(`| ${name} | ${id} | ${cells.join(' | ')} | ${client ? `✅ ${client}` : client === false ? 'Failed' : '○'} |`)
-  }
-  return lines.join('\n') + '\n'
-}
-
 export function refresh (updates = {}, check = false) {
   if (!check && process.env.REFRACT_EXPLICIT_GRANT === '1' && Object.keys(updates).length) {
     throw new Error('Record results using the default one-file installation')
@@ -194,7 +175,7 @@ export function refresh (updates = {}, check = false) {
   for (const [target, content] of [
     [resultsFile, '{\n' + rows.join(',\n') + '\n}\n'],
     [file('assets/compatibility.svg'), chart(results)],
-    [file('docs/COMPATIBILITY.md'), table(results)]
+    [file('docs/COMPATIBILITY.md'), page(results, howMuch(), whatDiffers())]
   ]) {
     if (check) {
       if (!fs.existsSync(target) || fs.readFileSync(target, 'utf8').replaceAll('\r\n', '\n') !== content.replaceAll('\r\n', '\n')) {
