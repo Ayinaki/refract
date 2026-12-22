@@ -17,8 +17,8 @@ repository, the plugin file, a release, a CI cache or an artifact, screenshots w
 
 - **Every missing item has its own look on 1.14 and newer.** 809 items on 1.14.4, 28 on 26.3, with
   Minecraft's own models and textures.
-- **On 1.9 to 1.13.2 most items that don't stack have theirs**: 94 to 99 on each, such as copper tools, spears,
-  bundles and harnesses. Items that stack are still stand-ins there.
+- **On 1.9 to 1.13.2 most items that aren't blocks have theirs**: 274 of 896 on 1.13.2, 309 to 328 of about 1,050 on the older ones, such as
+  copper tools, spears, bundles, ingots, templates, sherds and spawn eggs. Most of the rest are blocks, which a player has to be able to put down.
 - **Blocks are harder.** A game has only so many states to spare. 1.14.4 shows 242 of the 635 blocks it lacks as they are, 1.16.5
   211 of 548, 1.18.2 155 of 413 and 1.21.1 68 of 251: full cubes, leaves, plants, flat things, doors, trapdoors and fence gates. Most stairs
   and slabs, all walls and fences, and everything a game draws in code can't have their look. [BLOCK_LOOKS](../BLOCK_LOOKS.md) lists every
@@ -145,7 +145,7 @@ Items are easier:
 | Client | How a stand-in item is told apart | How many |
 |---|---|---|
 | 1.8.9 | By item and damage value only | The six infested blocks. Only good for items that are blocks |
-| 1.9 to 1.13.2 | Also by how worn it is, but only items that wear out | **94 to 99 of the missing items that don't stack, done.** [How](#how-it-works) |
+| 1.9 to 1.13.2 | Also by how worn it is, but only items that wear out | **Most missing items that aren't blocks, done.** [How](#how-it-works) |
 | 1.14 and newer | `custom_model_data`, a number on the item | **Every missing item, done** |
 | 1.21.2 and newer | Also `item_model`, a name | **Every missing item, done** |
 
@@ -166,13 +166,18 @@ Items are easier:
 
 | Client | Items with a look | Pack | | Client | Items with a look | Pack |
 |---|---|---|---|---|---|---|
-| 1.9.4 | 99 of 1117 | 89 KB | | 1.12.2 | 97 of 1042 | 88 KB |
-| 1.10.2 | 99 of 1111 | 89 KB | | 1.13.2 | 94 of 896 | 85 KB |
-| 1.11.2 | 98 of 1091 | 89 KB | | | | |
+@@TABLE@@
 
-Left out there among those that don't stack: shulker boxes, boats and rafts, and buckets and bowls with something in
-them. Their stand-ins do something of their own when they are used, and none of the items that wear out does. Being
-usable goes before the look.
+What keeps its stand-in there (`staysFor` in [`items.js`](../../tools/textures/items.js)), because being usable goes before the look.
+[ITEMS](../ITEMS.md) counts them:
+
+- **Blocks that go as a block.** The game puts one down at once, and a sword would show none until the server has. A block that goes as something
+  else anyway loses nothing, such as a lantern (glowstone dust), a plain candle (a bone) or, up to 1.12.2, a coral (a dye). Those have their look.
+- **Food and drink**, which the player's own game holds to the mouth.
+- **Maps**, which show their picture in the hand.
+- **Wind charges**, which rest after each throw. The game shows that on every item of a kind, so on every stack that goes as a sword.
+- **Shulker boxes, boats and rafts, and buckets and bowls with something in them.** Their stand-ins do something of their own when they
+  are used, and none of the items that wear out does.
 
 Up to 1.21.3 a stand-in has one look, whatever state the item is in: a recovery compass points one way, and a
 bundle doesn't show whether there is something in it. From 1.21.4 the pack has the newest game's own item
@@ -180,8 +185,7 @@ definitions, which say what changes the look.
 
 **A stack of an item that wears out.** Most missing items stack, and 1.9 to 1.13.2 only tell items apart that wear out
 and so don't stack themselves. What these games do with such a stack was tried in Mojang's own 1.12.2 and 1.13.2 on 22 December 2026
-(`tests/harness/scenes/stacks.json`, run 50959157353, 500 ms late each way, each picture of the swords read): ten stone swords that
-can't break, beside the same clicks with cobblestone.
+(run 50959157353, 500 ms late each way, each picture of the swords read): ten stone swords that can't break, beside the same clicks with cobblestone.
 
 | | What the player sees |
 |---|---|
@@ -189,10 +193,7 @@ can't break, beside the same clicks with cobblestone.
 | Putting on more of the same, one or all, shift click onto the same | Wrong until the server has answered, such as 9 for 10, then right. Refract has the server answer every click there with the whole window |
 | Spreading by dragging | The same: one in each slot until the answer, then the right numbers |
 | Use on a block, with an empty other hand | Nothing by itself, and the server hears of it |
-| Use on a block, with a torch in the other hand | **The torch is placed too**, in the same click. The game goes on to the other hand when the first one's item did nothing |
-
-So it can be done for items that aren't blocks, once Refract drops the use of the other hand where the real item took the
-click. Blocks are better off with a stand-in that is a block: a sword shows none until the server has placed it.
+| Use on a block, with a torch in the other hand | The game goes on to the other hand, because the first one's item did nothing. Calcite leaves that out where the real item took the click ([CALCITE_LIMITS](CALCITE_LIMITS.md)) |
 
 ## 4. Shape and behaviour
 
@@ -269,8 +270,8 @@ model to draw. Up to 1.21.1 that is the number 14000000 + the item's 26.4 ID in 
 has the stand-in's own model again with one line more for each number. From 1.21.2 it is the item's name in
 `item_model`. The mark comes off again when the client sends the item back.
 
-From 1.9 to 1.13.2 a model can only go by how worn a stack is, and only for an item that wears out. So an item that
-doesn't stack goes as another that does wear out, its *base*, with a number of its own
+From 1.9 to 1.13.2 a model can only go by how worn a stack is, and only for an item that wears out. So an item
+goes as another that does wear out, its *base*, with a number of its own
 ([`worn.js`](../../tools/textures/worn.js), [`worn.calx`](../../engine/textures/worn.calx)):
 
 - **It has no wear:** the stack can't break, so the game shows no bar, and its wear is the item's number. "Unbreakable" is
