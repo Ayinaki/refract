@@ -21,7 +21,7 @@ import { packsIn, slowMojang } from './texture-fetch.js'
 import { gameVersionOf } from './versions.js'
 import { lackedWorn } from '../../../tools/textures/version.js'
 import { items as newest } from '../../../tools/textures/data.js'
-import { staysFor } from '../../../tools/textures/items.js'
+import { restsFor, staysFor } from '../../../tools/textures/items.js'
 import { stateText } from '../../../tools/textures/shown.js'
 
 const FACINGS = ['north', 'east', 'south', 'west']
@@ -56,10 +56,15 @@ export const ITEMS = [
   ['warden_spawn_egg', 1372, null, 'ghast_spawn_egg']
 ]
 
-// From 1.9 to 1.13.2 how worn an item is tells its look (tools/textures/worn.js). What stacks goes as a diamond sword.
+// From 1.9 to 1.13.2 how worn an item is tells its look (tools/textures/worn.js). What stacks goes as a diamond sword, or
+// as a tool if it is its usual stand-in in the hand.
 const byWear = protocol => protocol > 47 && protocol < 477
 const STACK = /^diamond_sword:[1-9]\d* unbreakable$/
-const hasLook = (item, protocol) => lackedWorn(protocol).some(i => i.name === item && !staysFor(i, newest))
+const RESTING = /^diamond_(pickaxe|axe|shovel|hoe):[1-9]\d* unbreakable$/
+const wornLook = (item, protocol) => {
+  const lacked = lackedWorn(protocol).find(i => i.name === item)
+  return !lacked || staysFor(lacked) ? null : restsFor(lacked, newest) ? RESTING : STACK
+}
 
 // [item, what it goes as with how much wear, what the server must still have]. The disc's number depends on what
 // else goes as a stone sword.
@@ -76,7 +81,7 @@ const WORN = [
 
 // The usual look of an item, with what tells a client that has the pack which model to draw.
 export function dressedItem ([item, id, old, other], protocol, usual) {
-  if (byWear(protocol)) return hasLook(item, protocol) ? STACK : usual
+  if (byWear(protocol)) return wornLook(item, protocol) ?? usual
   if (protocol < 393) return old ?? usual
   if (usual === item) return usual
   const base = protocol < 769 && other ? other : usual
@@ -215,13 +220,47 @@ async function visit ({ server, port, protocol, answer, hides, username, trace, 
       if (got?.name !== item || got.count !== 3 || Object.keys(got.components).length) report.problems.push(`after a click the server has ${JSON.stringify(got)}, not 3 ${item}`)
     }
     report.moved = Object.fromEntries(ITEMS.map(([item], i) => [item, stackLook(client, 9 + i)]))
-    if (byWear(protocol) && answer && ANSWERS[answer].look) await wornItems(client, server, report, hides)
+    if (byWear(protocol) && answer && ANSWERS[answer].look) {
+      await handItems(client, server, report)
+      await wornItems(client, server, report, hides)
+    }
     client.alive()
     return { client, report }
   } catch (e) {
     report.problems.push(e.message)
     return { client, report }
   }
+}
+
+// A block that is its usual stand-in in either hand and itself everywhere else, as the player takes another slot, throws
+// one away, and moves it. `report.hand` gets [when, what is seen, whether it is in a hand].
+const IN_HAND = 'moss_block'
+async function handItems (client, server, report) {
+  const look = slot => stackLook(client, slot)
+  const hand = report.hand = []
+  const see = async (when, slots) => {
+    await sleep(400)
+    for (const [slot, held] of slots) hand.push([`${when}, slot ${slot}`, look(slot), held])
+  }
+  await client.select(0)
+  for (const slot of [36, 37, 45]) await server.setSlot(slot, IN_HAND, 3)
+  await see('at first', [[36, true], [37, false], [45, true]])
+  await client.select(1)
+  await see('with the next slot in the hand', [[36, false], [37, true], [45, true]])
+  client.dropHeld(false)
+  await client.select(0)
+  await see('once one is thrown away', [[36, true], [37, false]])
+  const left = client.bot.inventory.slots[37]?.count
+  await client.click(36)
+  await sleep(120)
+  await client.click(27)
+  await see('moved to the pack', [[27, false]])
+  const has = await server.inventory()
+  for (const [slot, count] of [[27, 3], [37, 2], [45, 3]]) {
+    if (has[slot]?.name !== IN_HAND || has[slot].count !== count || Object.keys(has[slot].components).length) report.problems.push(`the server has ${JSON.stringify(has[slot])} in slot ${slot}, not ${count} ${IN_HAND}`)
+  }
+  if (left !== 2) report.problems.push(`${left} ${IN_HAND} are left of 3 once one is thrown away`)
+  for (const slot of [27, 37, 45]) await server.setSlot(slot, 'air', 1)
 }
 
 // The same for items told by their wear, which must not change what the server has.
@@ -265,7 +304,12 @@ function expect (report, protocol, dressed, usual, plain = new Set()) {
       if (want instanceof RegExp ? !want.test(seen) : seen !== want) report.problems.push(`${item} (${when}) shows as ${seen}, expected ${want}`)
     }
   }
-  const worn = Object.values(report.items ?? {}).filter(seen => STACK.test(seen))
+  if (dressed) {
+    for (const [when, seen, held] of report.hand ?? []) {
+      if (held ? seen !== usual.items[IN_HAND] : !RESTING.test(seen)) report.problems.push(`${IN_HAND} ${when} shows as ${seen}, expected ${held ? usual.items[IN_HAND] : RESTING}`)
+    }
+  }
+  const worn = Object.values(report.items ?? {}).filter(seen => STACK.test(seen) || RESTING.test(seen))
   if (new Set(worn).size !== worn.length) report.problems.push(`two items share a look: ${worn.join(', ')}`)
 }
 
