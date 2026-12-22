@@ -7,7 +7,9 @@ import { execFileSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 
 const MAIN = 'refs/heads/main'
-const BUILDS = /^calx-build-([^-]+)-/
+const BUILDS = /^calx-build-/
+// Calx's builds have one line for each system and kind, see .github/actions/calx.
+const LINE = /^calx-build-([^-]+-(?:tests_\d+_\d+|plugin|xlate))-/
 // A run takes the newest, and one that has just begun may still be fetching the one before.
 const KEPT = 2
 
@@ -16,8 +18,8 @@ export function unread (caches) {
   const main = caches.filter(c => c.ref === MAIN)
   const keys = new Set(main.map(c => c.key))
   const kept = new Set()
-  for (const system of new Set(main.map(c => BUILDS.exec(c.key)?.[1]).filter(Boolean))) {
-    const builds = main.filter(c => BUILDS.exec(c.key)?.[1] === system)
+  for (const line of new Set(main.map(c => LINE.exec(c.key)?.[1]).filter(Boolean))) {
+    const builds = main.filter(c => LINE.exec(c.key)?.[1] === line)
     builds.sort((a, b) => b.created_at.localeCompare(a.created_at))
     for (const c of builds.slice(0, KEPT)) kept.add(c.id)
   }
