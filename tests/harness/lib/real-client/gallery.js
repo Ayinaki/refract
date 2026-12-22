@@ -55,6 +55,8 @@ export async function showGallery (t, versions) {
   t.display.key('F1')
   for (const { name, states } of all) {
     await t.check(`${name}: ${states.length} blocks`, async notes => {
+      // The newest game shows every pack's pages, and would see the sun go down.
+      t.command('time set noon')
       for (let i = 0; i < PICTURE; i++) t.command(`setblock ${t.at(spot(i))} minecraft:air strict`)
       for (const [i, state] of states.entries()) t.command(`setblock ${t.at(spot(i))} minecraft:${state} strict`)
       await t.sleep(2500)
