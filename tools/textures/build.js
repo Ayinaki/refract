@@ -3,7 +3,7 @@
 // blocks in docs/BLOCK_LOOKS.md.
 //
 // It reads which items and blocks each older game lacks from the engine's own mappings, and what they
-// look like from Minecraft's clients, which it fetches to build/textures. `--check` needs none of them
+// look like from Minecraft's clients, which it fetches to the folder of places.js. `--check` needs none of them
 // and only says whether something it works by has changed since it last ran. `--only 1.16.5,1.21.1` makes those
 // packs alone, to try something: what it leaves in engine/gen is not to be committed.
 import fs from 'node:fs'
@@ -20,22 +20,20 @@ import { dataFile, itemId, items, rarity } from './data.js'
 import { factsOf } from './facts.js'
 import { Files, text } from './files.js'
 import { NAMED, dressItems, dressWorn, staysFor } from './items.js'
-import { Jar, VERSION, fetchJar, locate } from './jar.js'
+import { FACTS, facts } from './facts/all.mjs'
+import { Jar, VERSION, clientFile, fetchJar, locate } from './jar.js'
 import { above, below } from './mappings.js'
 import { FLAT, dressStones, oldStates } from './old.js'
 import { ASKS } from './match.js'
+import { MINECRAFT_DATA, OUT, ROOT } from './places.js'
 import { Bytes, finish, plan, recipe } from './recipe.js'
 import { counts, report } from './report.js'
 import { faults, oldStrangers, strangers } from './verify.js'
 import { met } from './wanted.js'
 
 const HERE = fileURLToPath(new URL('./', import.meta.url))
-const ROOT = fileURLToPath(new URL('../../', import.meta.url))
-const OUT = path.join(ROOT, 'build/textures')
 const GEN = path.join(ROOT, 'engine/gen')
 const MADE = path.join(HERE, 'made.json')
-// What facts/fetch.mjs wrote.
-const FACTS = path.join(OUT, 'facts')
 const PAGE = path.join(ROOT, 'docs/BLOCK_LOOKS.md')
 const AIMS = path.join(HERE, 'aims.json')
 
@@ -95,7 +93,7 @@ export async function make (entry, world, minecraftData) {
   const newest = world.jar
   const { version, protocols, format } = entry
   const protocol = protocols.at(-1)
-  const client = await fetchJar(version, OUT)
+  const client = await fetchJar(version)
   const files = new Files(newest, client, protocol)
   files.put('pack.mcmeta', text(meta(format)))
   let looks = []
@@ -164,7 +162,7 @@ export async function make (entry, world, minecraftData) {
 // What the first game without numbers and damages knows of its blocks, for the games before it.
 let after
 async function flattened (minecraftData) {
-  after ??= { facts: factsOf(FACTS, '1.13.2', await fetchJar('1.13.2', OUT)), list: dataFile(minecraftData, '1.13.2', 'blocks'), down: below(404) }
+  after ??= { facts: factsOf(FACTS, '1.13.2', await fetchJar('1.13.2')), list: dataFile(minecraftData, '1.13.2', 'blocks'), down: below(404) }
   return after
 }
 
@@ -293,22 +291,24 @@ function write (made, packs) {
 const listed = all => `{\n${Object.entries(all).map(e => `  ${e.map(v => JSON.stringify(v)).join(': ')}`).join(',\n')}\n}\n`
 
 async function main () {
-  const { values: options } = parseArgs({ options: { check: { type: 'boolean' }, only: { type: 'string' }, 'minecraft-data': { type: 'string', default: path.join(ROOT, '../refract-ref/minecraft-data') } } })
+  const { values: options } = parseArgs({ options: { check: { type: 'boolean' }, only: { type: 'string' }, 'minecraft-data': { type: 'string', default: MINECRAFT_DATA } } })
   if (options.check) {
     if (JSON.parse(fs.readFileSync(MADE, 'utf8')).inputs !== inputs()) throw new Error('what the packs are made from has changed since they were')
     return
   }
-  const newest = await fetchJar(VERSION, OUT)
+  const asked = options.only?.split(',')
+  const entries = CLIENTS.filter(c => !asked || asked.includes(c.version))
+  await facts([VERSION, ...entries.map(c => c.version), ...entries.some(c => c.protocols.at(-1) < FLAT) ? ['1.13.2'] : []])
+  const newest = await fetchJar(VERSION)
   const world = { jar: newest, facts: factsOf(FACTS, VERSION, newest), often: met(newest) }
   const packs = []
-  const asked = options.only?.split(',')
-  for (const entry of CLIENTS.filter(c => !asked || asked.includes(c.version))) packs.push(await make(entry, world, options['minecraft-data']))
+  for (const entry of entries) packs.push(await make(entry, world, options['minecraft-data']))
   const there = packs.filter(Boolean)
   const first = plan(newest, locate(newest, there.flatMap(p => [...p.files.values()].flatMap(filesOf))), there)
   // The files the plugin changes are made by the engine's own code, which must have the recipe for
   // them first. With those the packs can be laid out, and the engine makes them all as a check.
   write(first, there)
-  const jar = path.join(OUT, `client-${VERSION}.jar`)
+  const jar = await clientFile(VERSION)
   const changed = path.join(OUT, 'changed')
   fs.rmSync(changed, { recursive: true, force: true })
   fs.mkdirSync(changed, { recursive: true })

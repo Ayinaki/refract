@@ -17,36 +17,26 @@ npm test --prefix tools/textures
 ```
 
 `build.js` reads which blocks and items each older game lacks from the engine's own mappings, and what they look like
-from the newest client. It fetches that client and one for each version with a pack to `build/textures`,
-which git ignores (some 700 MB the first time). Then it makes every pack there with the engine's own code,
+from the newest client. It fetches that client and one for each version with a pack to a folder that all worktrees of
+a machine share (some 800 MB the first time): `textures` in the `cache` of the reference folder beside the checkout, or `build/textures`
+where there is none, or what `REFRACT_TEXTURES` names. Then it makes every pack in `build/textures` with the engine's own code,
 because a game knows a pack by its SHA-1 and those must be in the engine, and reads each one back the way its game
 does: a model or texture that isn't there, or a form that game doesn't know, stops it.
 
 For the blocks it also has to know what each block state is to a player in that version: what they bump into and aim
 at, how long it digs, its sound and light. The game itself says so. `facts/BlockFacts.java` starts a client's registries, without a
-window, and writes it down. That takes a Java of 25 or newer and is done once for each version:
-
-```sh
-node tools/textures/facts/fetch.mjs <a folder outside the repository> [version...]
-```
+window, and writes it down. That takes a Java of 25 or newer.
 
 1.13 and 1.13.2 can't be asked that way, because Mojang has no list of the names in their code. Theirs come from
-1.14.4's answers and what `tools/blocks` reads from the old games:
+1.14.4's answers and what `tools/blocks` reads from the old games. 1.8 to 1.12.2 take a third way. Their states are numbers,
+and the client's code says which line of a file draws each. `facts/OldLooks.java` asks it, and the rest comes from `tools/blocks` again.
+
+`build.js` sees to all of that by itself, several games at a time, the first time and again when one of these programs
+has changed. The answers lie in the shared folder, under `facts`. To have them without a pack:
 
 ```sh
-node tools/blocks/old-facts.mjs <another folder> 1.13 1.13.2
-node tools/textures/facts/thirteen.mjs <the first folder> <the other>
+node tools/textures/facts/all.mjs [version...]    # says in which folder they are
 ```
-
-1.8 to 1.12.2 take a third way. Their states are numbers, and the client's code says which line of a file draws each.
-`facts/OldLooks.java` asks it, and the rest comes from `tools/blocks` again:
-
-```sh
-node tools/blocks/old-facts.mjs <another folder>
-node tools/textures/facts/old.mjs <the first folder> <the other>
-```
-
-`build.js` looks for the answers in `build/textures/facts`: make that a link to the folder, or copy them there.
 
 **For a new Minecraft version:** change `VERSION` in `jar.js` and the folder in `data.js`, give the version that
 is now the second newest its line in `clients.js`, run `build.js`, and commit `made.json` with what it
@@ -70,6 +60,8 @@ wrote in `engine/gen`. A new kind of item model stops it with the item's name.
 | `old.js` | What `carriers.js` does, for 1.8 to 1.12.2: whole lines of a file in place of states, and the six items these games can spare |
 | `verify.js` | Reads a finished pack as its game does |
 | `jar.js` | Fetches a client and finds files in it |
+| `places.js` | Where what is fetched and what is made lies |
+| `facts/all.mjs` | Asks every game what its blocks are to the player |
 | `recipe.js` | Writes `engine/gen/textures.bin`, the recipe the plugin makes the packs by |
 | `pack.calx` | Makes the packs as the plugin does (`engine/textures`) |
 | `data.js`, `mappings.js` | Read the block states, the items and the engine's mappings |
