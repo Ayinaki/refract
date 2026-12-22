@@ -149,9 +149,14 @@ export class EveningPlayer {
   /** On foot over land of its own. */
   async land () {
     const { client } = this
-    const a = this.away() * Math.PI / 180
-    const far = 150 + this.random() * 350
-    const answer = await this.ask(`spreadplayers ${Math.round(Math.cos(a) * far)} ${Math.round(Math.sin(a) * far)} 0 8 false ${this.name}`)
+    let answer
+    for (let tries = 0; tries < 5; tries++) {
+      const a = this.away() * Math.PI / 180
+      const far = 150 + this.random() * 350
+      answer = await this.ask(`spreadplayers ${Math.round(Math.cos(a) * far)} ${Math.round(Math.sin(a) * far)} 0 48 false ${this.name}`)
+      // Out at sea there is nowhere to stand.
+      if (!/could not spread/i.test(answer.join(' '))) break
+    }
     if (!await this.until(() => client.position().y < FLOOR && client.block({ ...client.position(), ...floor(client.position()) }), 15000)) throw new Error(`never came down on land: ${answer.join(' ').slice(0, 120)}`)
     await sleep(500)
     this.report.far += await roam(client, this.away(), 30000, this.random)
