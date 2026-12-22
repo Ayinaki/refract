@@ -12,8 +12,8 @@
 ///           times 2, plus 1 if it is only carried by that item, and how many uses it has
 ///   bases:  only there: item, uses, items that go as it, and how many of them wear out
 ///   states: first since, count, target, step
-/// names: item since, text name in the game's registry or nothing, text English name or nothing, slot it is
-///   worn in or 0, and with a slot: text what it looks like there
+/// names: item since, text name in the game's registry or nothing, text English name or nothing, how rare it is,
+///   slot it is worn in or 0, and with a slot: text what it looks like there
 /// ```
 module textures.looks
 
@@ -79,6 +79,16 @@ impl Item {
         return self.texts().1
     }
 
+    /// How rare it is, from 1 for a common one to 4, or 0 if it and what it goes as are common.
+    pub fn rarity(self) -> i32 {
+        if self.names == 0 {
+            return 0
+        }
+        var r = self.text()
+        for _ in 0..2 { _ = r.string(MAX_STRING)! }
+        return r.varint()!
+    }
+
     /// The slot it is worn in, as `equippable` numbers them, and what it looks like there, if the client
     /// needs to hear of it: the name of an equipment asset the pack has.
     pub fn worn(self) -> (i32, String)? {
@@ -87,6 +97,7 @@ impl Item {
         }
         var r = self.text()
         for _ in 0..2 { _ = r.string(MAX_STRING)! }
+        _ = r.varint()!
         let slot = r.varint()!
         return if slot == 0 { none } else { some((slot, r.string(MAX_STRING)!)) }
     }
@@ -128,7 +139,7 @@ impl Looks {
     }
 }
 
-const FORMAT: u8 = 3
+const FORMAT: u8 = 4
 const MOST: usize = 65536
 
 // The data is generated, and a test reads it all, so a fault in it is a build fault and panics.
@@ -263,6 +274,7 @@ fn body(r: mut Reader, names: usize) -> Looks ! WireError {
                 let len = try n.count(MOST)
                 try n.skip(len)
             }
+            _ = try n.varint()
             if (try n.varint()) != 0 {
                 let len = try n.count(MOST)
                 try n.skip(len)
@@ -302,6 +314,7 @@ fn the_table_reads_to_its_end() {
                 assert(i == 0usize or item.id > looks.items[i - 1].id)
                 assert(looks.how != How.Model or not item.key().is_empty())
                 assert(item.goes_as == none or not item.title().is_empty())
+                assert(item.rarity() >= 0 and item.rarity() <= 4)
                 if looks.how == How.Worn {
                     let base = looks.worn[looks.worn.position(|b| some(b.id) == item.goes_as)!]
                     assert(item.look >= 1 and item.look <= base.looks and (item.uses > 0) == (item.look <= base.worn))
@@ -314,6 +327,7 @@ fn the_table_reads_to_its_end() {
     var r = Reader.new(LOOKS[last..])
     let (key, title) = (r.string(MAX_STRING)!, r.string(MAX_STRING)!)
     assert(not (key.is_empty() and title.is_empty()))
+    _ = r.varint()!
     if r.varint()! != 0 { _ = r.string(MAX_STRING)! }
     assert(r.left() == 0usize)
     assert(pack_for(779) == none and looks_for(779).items.is_empty())

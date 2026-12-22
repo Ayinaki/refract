@@ -19,6 +19,7 @@ import textures.alike.{sent_as}
 import textures.looks.{How, MODEL_BASE, looks_for, pack_for, packs}
 import textures.theirs.{Hidden, left_message}
 import types.patch.{MAX_STACK_SIZE}
+import types.substitute.{rarity_color}
 import wire.{MAX_STRING, Position, Reader, Uuid, Writer, from_hex, to_hex}
 
 const SERVER: i32 = 779
@@ -779,6 +780,8 @@ fn every_item_there_and_back(client: i32) ! Error {
         assert((try item_in(stack, client)) == wanted, "{client}: {item} is sent as {sent}")
         if look.goes_as != none {
             assert(sent.contains(to_hex(look.title().to_bytes())), "{client}: {item} has no name in {sent}")
+            let (tint, code) = rarity_color(look.rarity(), false)
+            assert(sent.contains(hex_text(if client < 393 { code } else { tint })), "{client}: the name of {item} isn't {tint} in {sent}")
         }
         var w = Writer.new()
         match looks.how {
@@ -848,6 +851,22 @@ fn a_worn_item_keeps_its_wear_behind_its_look() ! Error {
             assert(sent.contains(worn_by(wear, client)), "{client}: {item} with {patch} is sent as {sent}")
             assert(sent.contains(hex_text("Unbreakable")) == not shows, "{client}: {item} with {patch} is sent as {sent}")
         }
+    }
+}
+
+@test
+fn an_enchanted_item_has_the_colour_of_one_behind_its_look() ! Error {
+    // The same item as it comes, and with the first enchantment there is at level 1.
+    for (client, name) in [(110, "§r§bCopper Pickaxe"), (316, "§r§bCopper Pickaxe"), (340, "§r§bCopper Pickaxe"), (404, "Copper Pickaxe")] {
+        var rig = Rig.new(client, ON)
+        rig.login()
+        _ = rig.server("chunk_batch_start", Writer.new())
+        assert(rig.answer(LOADED).is_empty())
+        let (plain, _) = try there_and_back(mut rig, COPPER_PICKAXE)
+        assert(to_hex(plain).contains(hex_text("Copper Pickaxe")) and not to_hex(plain).contains(hex_text("§b")))
+        let (stack, back) = try there_and_back(mut rig, COPPER_PICKAXE, "01000d010001")
+        assert(to_hex(stack).contains(hex_text(name)), "{client}: {to_hex(stack)}")
+        assert(back == untouched(COPPER_PICKAXE, "01000d03010001"), "{client}: came back as {back}")
     }
 }
 
