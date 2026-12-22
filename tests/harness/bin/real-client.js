@@ -301,7 +301,8 @@ run(async () => {
     if (scene.own && pack) pack.changes = scene.own
     return sceneFrom(scene)
   })
-  const settings = values.settings ? fs.readFileSync(values.settings, 'utf8') : 'debug = true\ntrace = true\ntrace_lines_per_tick = 200\n'
+  // The pack for 1.8 is off until the server's owner turns it on.
+  const settings = values.settings ? fs.readFileSync(values.settings, 'utf8') : `debug = true\ntrace = true\ntrace_lines_per_tick = 200\n${values.pack ? 'newer_textures_1_8 = true\n' : ''}`
   if (values.pack && !/^trace = true\s*$/m.test(settings)) throw new Error('--pack reads the trace, so the settings need `trace = true`')
 
   const began = Date.now()
