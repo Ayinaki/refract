@@ -4,7 +4,7 @@
 // client sends them, so a stage does not depend on what mineflayer happens to do.
 import { createRequire } from 'node:module'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { droppedItem, entityName, prepareRegistry, traceClient, watchParser } from '../bot.js'
+import { correctPackets, droppedItem, entityName, prepareRegistry, traceClient, watchParser } from '../bot.js'
 import { clientLibrary, loadVersion } from '../versions.js'
 import { consoleLiftFor } from '../lift.js'
 import { predictClick } from './clicks.js'
@@ -111,6 +111,7 @@ export class MineflayerDriver {
     if (lib.derived) options.protocolVersion = lib.announce
     this.Item = require('prismarine-item')(bot.registry)
     const client = this.wire = bot._client
+    correctPackets(client, protocol)
     let versionData = null
     try { versionData = loadVersion(protocol) } catch {}
     const watch = state => watchParser(client.deserializer, { versionData, state }, report.parseErrors)
