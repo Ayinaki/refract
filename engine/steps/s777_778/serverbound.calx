@@ -86,9 +86,14 @@ impl Handler<Store> for SetCreativeModeSlot {
 
 /// `window_click` (vanilla `container_click`): the hashed stacks' item and component IDs.
 ///
-/// The server can't check a stack that is shown as another item, and sends it on the cursor again. That can
-/// come too late (`steps.s769_770.serverbound.ContainerClick`), so the first click whose cursor it can check
-/// asks for the whole window. Every client up to 26.3 goes through this step, so the others leave it.
+/// The server often can't check a filled bundle (`types.item.Items.hashed_from_slot`), and sends it on the cursor
+/// again. That is late: the client may have put the bundle down since, and says so in its next click. The server
+/// then finds the client right and sends nothing, and the bundle that was on its way shows on the cursor as well as
+/// in its slot. A drag does that every time, as its clicks leave together when the button is let go. So the first
+/// click whose cursor the server can check again asks for the whole window, with the cursor (`broadcastFullState`,
+/// 1.21.5 and 26.4.1 jars). For a slot the server does so itself: each one it sends has a new state ID, which that
+/// click doesn't have yet. `set_cursor_item` has none. Every client up to 26.3 goes through this step, so the
+/// others leave it.
 pub struct ContainerClick {}
 
 /// A server's state IDs are 15 bits (`AbstractContainerMenu.incrementStateId`), so this is none.

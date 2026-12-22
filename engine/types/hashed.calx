@@ -1,0 +1,97 @@
+/// What a click tells the server of a stack since 1.21.5 (`HashedSlot`): the item, the count and a hash of each
+/// component, so that the server can send again what the client has wrong.
+///
+/// The hash of a value whose form has changed isn't the server's, and the steps below 1.21.5 can't
+/// make one at all. So a stack goes up with the item and the count alone, and the server compares it by
+/// these (`connection_clicks_by_item`, which the plugin asks for). A click changes nothing else about a stack, with
+/// two exceptions that keep their hashes:
+///
+/// - **A filled bundle.** What a click does to it the client works out by its own rules, so the server
+///   has to see that.
+/// - **A stack with `custom_data`** from 1.21.5 on. It may stand in for another item (`types.substitute`), and
+///   the mark that names it can't be read in a hash.
+///
+/// Up to 1.21.4 the mark can be read. It goes up as a component no game has, of type `MARK + hi` and with the item
+/// as its hash, until the step that replaced the item takes it off.
+module types.hashed
+
+import wire.{Writer, to_hex}
+
+/// Far above the number of any component.
+const MARK: i32 = 1000000
+
+pub struct Hashed {
+    /// The item this step's own mark names.
+    pub real: i32? = none
+    /// The marks for steps further up, as they are written.
+    pub marks: List<(i32, i32)> = []
+    kept: List<(i32, i32)> = []
+    keeps: bool = false
+}
+
+impl Hashed {
+    pub fn new() -> Hashed {
+        return Hashed {}
+    }
+
+    /// Notes that the step below `hi` shows item `id` as another one.
+    pub fn mark(mut self, hi: i32, id: i32) {
+        self.marks.push((MARK + hi, id))
+    }
+
+    /// Whether `kind` is a mark, which is then taken: as `real` if it is for the step up to `hi`.
+    pub fn takes_mark(mut self, kind: i32, hash: i32, hi: i32) -> bool {
+        if kind < MARK { return false }
+        if kind == MARK + hi { self.real = some(hash) } else { self.marks.push((kind, hash)) }
+        return true
+    }
+
+    /// Adds a component, of type `kind` where the stack goes. With one that `tells`, the stack keeps them all.
+    pub fn add(mut self, kind: i32, hash: i32, tells: bool) {
+        self.kept.push((kind, hash))
+        self.keeps = self.keeps or tells
+    }
+
+    /// Writes the stack as `count` of `item`. `gone` are the removed types, with how many there are. Returns whether the
+    /// item and the count are all it says, so that the server can check it.
+    pub fn write(self, w: mut Writer, item: i32, count: i32, gone: Writer) -> bool {
+        w.varint(item)
+        w.varint(count)
+        var told = if self.keeps { self.kept.copy() } else { [] }
+        told.extend(self.marks)
+        w.varint(i32.wrap(told.len()))
+        for (kind, hash) in told {
+            w.varint(kind)
+            w.i32(hash)
+        }
+        if self.keeps { w.append(gone) } else { w.varint(0) }
+        return not self.keeps
+    }
+}
+
+@test
+fn a_stack_goes_up_as_its_item_and_count() {
+    var click = Hashed.new()
+    click.add(3, 7, false)
+    var gone = Writer.new()
+    gone.varint(1)
+    gone.varint(4)
+    var w = Writer.new()
+    assert(click.write(mut w, 1, 5, gone))
+    assert(to_hex(w.into_bytes()) == "01050000")
+    // One that tells keeps them all, with what was removed.
+    click.add(0, 8, true)
+    var again = Writer.new()
+    assert(not click.write(mut again, 1, 5, gone))
+    assert(to_hex(again.into_bytes()) == "010502030000000700000000080104")
+}
+
+@test
+fn a_mark_goes_up_to_its_own_step() {
+    var click = Hashed.new()
+    assert(not click.takes_mark(0, 9, 778))
+    assert(click.takes_mark(MARK + 774, 9, 774))
+    assert(click.takes_mark(MARK + 778, 8, 774))
+    assert(click.real == some(9))
+    assert(click.marks == [(MARK + 778, 8)])
+}

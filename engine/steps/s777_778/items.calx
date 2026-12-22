@@ -40,8 +40,10 @@ import nbt.tag.{Form, copy}
 import std.nbt.{Tag}
 import steps.s777_778.looks.{ItemLooks}
 import steps.s777_778.maps.{DISPENSE_BEHAVIOR, Maps, SILENT_777}
+import types.hashed.{Hashed}
 import types.parts.{Parts}
 import types.patch.{CUSTOM_DATA, ITEM_NAME, Patch}
+import types.substitute.{checked}
 import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
 
 /// How deeply stacks may nest inside stacks. Vanilla sets no limit of its own; this one keeps a
@@ -51,6 +53,7 @@ const MAX_LIST: usize = 1048576
 
 // Data component types in 26.4's numbering (registry report).
 const TOOLTIP_DISPLAY: i32 = 18
+const BUNDLE_CONTENTS: i32 = 53
 const CONSUMABLE: i32 = 24
 const EQUIPPABLE: i32 = 32
 const WRITTEN_BOOK: i32 = 58
@@ -199,32 +202,35 @@ impl Items {
     }
 
     /// `HashedSlot` from `container_click`: item, count, then component types with the hash of
-    /// each value, and removed types. The hashes are passed on as they are; a hash over a
-    /// component whose persistent form changed (the four above) won't match what the server
-    /// computes, and the server then sends the slot again, as it does for any mismatch. So it does for
-    /// a stand-in, whose real item is in its `custom_data`. Returns whether the stack has none.
+    /// each value, and removed types. `types.hashed` says what of it goes on. Returns whether the server
+    /// can check the stack.
     pub fn hashed(self, r: mut Reader, w: mut Writer) -> bool ! Error {
-        let item = try self.maps.item(try r.varint())
-        w.varint(item)
-        w.varint(try r.varint())
+        let item = try r.varint()
+        let count = try r.varint()
         let added = try r.count(MAX_LIST)
-        var body = Writer.new()
-        var kept = 0
-        var itself = true
+        var click = Hashed.new()
         for _ in 0usize..added {
             let kind = try r.varint()
             let hash = try r.i32()
-            itself = itself and (try self.maps.canon(kind)) != CUSTOM_DATA
-            if let k = try self.maps.component(kind) {
-                body.varint(k)
-                body.i32(hash)
-                kept += 1
+            if click.takes_mark(kind, hash, self.maps.ids.to) { continue }
+            let c = try self.maps.canon(kind)
+            if let k = try self.maps.component(kind) { click.add(k, hash, c == BUNDLE_CONTENTS or c == CUSTOM_DATA) }
+        }
+        var gone = Writer.new()
+        try self.removed(mut r, mut gone)
+        let mapped = try self.maps.item(item)
+        var real = checked(self.maps.ids.to, click.real, item)
+        // Some items go as another one for their look alone.
+        if let looks = self.looks {
+            if let meant = click.real {
+                if let (shown, _) = looks.goes_as(meant) {
+                    if shown == mapped { real = some(meant) }
+                }
             }
         }
-        w.varint(kept)
-        w.raw(body.into_bytes())
-        try self.removed(mut r, mut w)
-        return itself
+        // The server knows no marks, and every step has had its turn.
+        click.marks = []
+        return click.write(mut w, real ?? mapped, count, gone)
     }
 
     /// The `Slot` that comes next, taken apart and otherwise as it is, and what a game shows of it if it is a
@@ -1208,8 +1214,10 @@ fn templates_inside_components_are_mapped() ! Error {
 
 @test
 fn hashed_and_untrusted_slots_go_up() ! Error {
-    // A hashed snowball with stored_enchantments (45 in 26.3) hashed, removing map_id (48).
-    assert((try run(up(), "ec08 01 01 2d 01020304 01 30".replace(" ", ""), 2)) == "8309 01 01 2e 01020304 01 31".replace(" ", ""))
+    // A hashed snowball with stored_enchantments (45 in 26.3) hashed, removing map_id (48): the item and the count.
+    assert((try run(up(), "ec08 01 01 2d 01020304 01 30".replace(" ", ""), 2)) == "8309 01 00 00".replace(" ", ""))
+    // With bundle_contents (52) instead it keeps them.
+    assert((try run(up(), "ec08 01 01 34 01020304 01 30".replace(" ", ""), 2)) == "8309 01 01 35 01020304 01 31".replace(" ", ""))
     // A creative stack: tooltip_display (18) gains split_lines, and its length grows by one.
     let lo = "01 ec08 01 00 12 03 00 01 0b".replace(" ", "")
     assert((try run(up(), lo, 3)) == "01 8309 01 00 12 04 01 00 01 0b".replace(" ", ""), try run(up(), lo, 3))

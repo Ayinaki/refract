@@ -149,6 +149,20 @@ export function supplementVersions (root = supplementRoot()) {
 }
 
 /**
+ * minecraft-data of a game version, with its known mistakes put right in the object that minecraft-protocol
+ * reads too. 1.21.3 writes the push of an explosion as three doubles (`Vec3.STREAM_CODEC` in its jar), where
+ * minecraft-data has floats.
+ */
+function gameData (gameVersion) {
+  const md = minecraftData(gameVersion)
+  if (md?.version?.version === 768) {
+    const push = md.protocol.play.toClient.types.packet_explosion[1].find(f => f.name === 'playerKnockback')
+    push.type = ['option', 'vec3f64']
+  }
+  return md
+}
+
+/**
  * Loads the version data for a protocol or game version:
  * `{ protocol, gameVersion, source, dataName, protocolJson }`. minecraft-data is used when it has
  * the version, and `data/supplement/pc` otherwise. `prefer: 'supplement'` reverses that.
@@ -160,7 +174,7 @@ export function loadVersion (v, { prefer = 'minecraft-data' } = {}) {
   const fromMcData = () => {
     for (const gv of [...RELEASES.get(protocol)].reverse().concat(MCDATA_ALIASES.get(protocol) ?? [])) {
       let md = null
-      try { md = minecraftData(gv) } catch { md = null }
+      try { md = gameData(gv) } catch { md = null }
       if (md && md.protocol && md.version && md.version.version === protocol) {
         // A copy: minecraft-protocol, in the same process, may change minecraft-data's object.
         return { protocol, gameVersion, source: 'minecraft-data', dataName: md.version.minecraftVersion, protocolJson: structuredClone(md.protocol) }
@@ -191,7 +205,7 @@ export function loadVersion (v, { prefer = 'minecraft-data' } = {}) {
 export function clientLibrary (protocol) {
   const gameVersion = gameVersionOf(protocol)
   let md = null
-  try { md = minecraftData(gameVersion) } catch { md = null }
+  try { md = gameData(gameVersion) } catch { md = null }
   if (md && md.protocol && md.version?.version === protocol) return { version: gameVersion, announce: protocol, derived: false }
   for (const version of MCDATA_ALIASES.get(protocol) ?? []) {
     if (minecraftData(version)?.version?.version === protocol) return { version, announce: protocol, derived: false }

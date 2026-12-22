@@ -32,6 +32,9 @@ const EVENT_FIRE_OUT: i32 = 1009
 /// 26.3's `explosion` particle, for an explosion whose 26.4 packet has none (registry report).
 const EXPLOSION_777: i32 = 30
 
+/// The height of an explosion that only pushes, where no player is.
+const FAR: f64 = 10000000.0
+
 /// Whether `id` (of `a.ids.from`) comes back as itself through `b` after `a`: false for an ID
 /// that `a` sends to a fallback. A tag or a statistic must not claim a fallback block, item or
 /// entity is the thing it stands in for.
@@ -170,14 +173,14 @@ impl Handler<Store> for EntityMetadata {
 }
 
 /// `add_entity_motion` (26.4 only; minecraft-data has it unnamed in 26.3's tables): an impulse
-/// added to an entity's velocity. 26.4 sends it for the player's knockback from damage and
-/// explosions (the capture has it right after `damage_event`), where 26.3 sent the velocity
-/// with `entity_velocity` (vanilla `set_entity_motion`) or the explosion's
-/// `player_knockback`. For the player's own entity the impulse goes out as `entity_velocity`
-/// (inferred: it replaces the velocity where 26.3's server added the impulse to its own copy of
-/// it first, so a player already moving is pushed a little differently). Other entities'
-/// velocities a 26.3 client doesn't simulate from this (the server moves them), so they are
-/// dropped (inferred), as is an impulse of zero.
+/// the client adds to an entity's motion. 26.4 sends it for a player's knockback from an explosion
+/// (`ServerExplosion.hurtEntities`). Every older game adds nothing but the push in its `explosion` packet
+/// (`handleExplosion` of the jars from 1.8.9 to 26.3), and `entity_velocity` would replace the
+/// player's own motion: who falls or runs into a wind charge would fly higher or stop. So the
+/// impulse goes out as an explosion of nothing, silent and too far off (`FAR`) to be heard or seen by
+/// the games up to 1.20.2, which give every explosion a sound and a puff of smoke. Other entities'
+/// motion a 26.3 client doesn't simulate (the server moves them), so theirs is dropped (inferred), as
+/// is an impulse of zero.
 pub struct AddEntityMotion {}
 
 impl Handler<Store> for AddEntityMotion {
@@ -186,16 +189,27 @@ impl Handler<Store> for AddEntityMotion {
         if entity != ctx.store.me {
             return
         }
-        var impulse = Writer.new()
-        try lpvec.copy(mut ctx.r, mut impulse)
-        let bytes = impulse.into_bytes()
-        if bytes.len() == 1usize and bytes[0] == 0 {
+        let (x, y, z) = try lpvec.read(mut ctx.r)
+        if x == 0.0 and y == 0.0 and z == 0.0 {
             return
         }
         var out = Writer.new()
-        out.varint(entity)
-        out.raw(bytes)
-        ctx.to_client("entity_velocity", out)
+        out.f64(0.0)
+        out.f64(FAR)
+        out.f64(0.0)
+        // No radius and no blocks.
+        out.f32(0.0)
+        out.i32(0)
+        out.present(true)
+        out.f64(x)
+        out.f64(y)
+        out.f64(z)
+        out.varint(EXPLOSION_777)
+        out.varint(SILENT_777 + 1)
+        // No flying bits, and no sound to play.
+        out.varint(0)
+        out.bool(false)
+        ctx.to_client("explosion", out)
     }
 }
 

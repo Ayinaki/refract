@@ -21,7 +21,7 @@ data · 11 testing · 12 unsafe · 13 attributes · 14 performance · 15 the com
 ---
 
 The original examples mentioning the standalone proxy refer to the historical
-checkout at `e423d0c`. See [the current build instructions](../../plugin/README.md)
+checkout at `e423d0c`. See [the current build instructions](BUILDING.md)
 for the native plugin.
 
 ## 1. Project layout, modules and commands

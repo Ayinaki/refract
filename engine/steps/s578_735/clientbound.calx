@@ -12,7 +12,7 @@ import nbt.tag.{Form, read, write}
 import std.bytes.{find}
 import std.nbt.{Tag}
 import step.{Ctx, Handler}
-import steps.s578_735.store.{ANGRY, FALLING_BLOCK, FIRE_FIRST, FIRE_LAST, FISHING_BOBBER, HOGLIN, Kind, LIGHTNING_BOLT, MENU_ENCHANTMENT, PIGLIN, SPECTRAL_ARROW, STRIDER, Store, TRIDENT, Temper, WOLF, WOLF_ANGER, WOLF_FLAGS, ARROW, attribute, biome, custom_stat, enchantment, is_fire, menu}
+import steps.s578_735.store.{ANGRY, FALLING_BLOCK, FIRE_FIRST, FIRE_LAST, FISHING_BOBBER, HOGLIN, Kind, LIGHTNING_BOLT, MENU_ENCHANTMENT, PIGLIN, SPECTRAL_ARROW, STRIDER, Store, TRIDENT, Temper, WOLF, WOLF_ANGER, WOLF_FLAGS, ARROW, BEE, PARROT, attribute, biome, custom_stat, enchantment, has_attribute, is_fire, jumps, menu}
 import steps.s578_735.text
 import types.commands.{StandIn, tree, word}
 import types.fires.{Burning}
@@ -95,6 +95,10 @@ impl Handler<Store> for SpawnLiving {
             ctx.store.kinds.insert(id, Kind.Hoglin)
         } else if kind == STRIDER {
             ctx.store.kinds.insert(id, Kind.Strider)
+        } else if jumps(kind) {
+            ctx.store.kinds.insert(id, Kind.Jumper)
+        } else if kind == PARROT or kind == BEE {
+            ctx.store.kinds.insert(id, Kind.Flier)
         } else {
             _ = ctx.store.kinds.remove(id)
         }
@@ -153,7 +157,7 @@ fn kind_number(k: Kind?) -> i32 {
         some(Kind.Piglin) => 5,
         some(Kind.Hoglin) => 6,
         some(Kind.Strider) => 7,
-        none => 0,
+        _ => 0,
     }
 }
 
@@ -691,19 +695,22 @@ impl Handler<Store> for WindowProperty {
     }
 }
 
-/// `entity_update_attributes` (vanilla `update_attributes`): the keys as 1.15.2 names them. The
-/// player's own are kept for a respawn (`codec.Respawn`).
+/// `entity_update_attributes` (vanilla `update_attributes`): the keys as 1.15.2 names them, without those the
+/// client's game doesn't have on that entity (`store.has_attribute`). The player's own are kept for a respawn
+/// (`codec.Respawn`).
 pub struct Attributes {}
 
 impl Handler<Store> for Attributes {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let entity = try ctx.r.varint()
-        ctx.w.varint(entity)
         let n = try ctx.r.i32()
         if n < 0 {
             fail "{n} attributes"
         }
-        ctx.w.i32(n)
+        let kind = ctx.store.kinds.get(entity)
+        let client = ctx.words.client
+        var body = Writer.new()
+        var kept = 0
         for _ in 0..n {
             let name = attribute(try ctx.r.string(MAX_STRING))
             var one = Writer.new()
@@ -712,13 +719,21 @@ impl Handler<Store> for Attributes {
             one.varint(i32.wrap(k))
             // Each modifier: its UUID, amount and operation.
             try ctx.r.copy_to(mut one, k * 25usize)
+            if not has_attribute(name, kind, client) { continue }
             let told = one.into_bytes()
-            ctx.w.string(name, MAX_STRING)
-            ctx.w.raw(told)
+            body.string(name, MAX_STRING)
+            body.raw(told)
+            kept += 1
             if entity == ctx.store.player {
                 ctx.store.attributes.insert(name, told)
             }
         }
+        if kept == 0 and n > 0 { return }
+        var w = Writer.new()
+        w.varint(entity)
+        w.i32(kept)
+        w.raw(body.into_bytes())
+        ctx.to_client("entity_update_attributes", w)
     }
 }
 

@@ -39,9 +39,11 @@ module types.item
 import nbt.tag.{Form, copy, read, write}
 import mappings.lookup.{IdMap}
 import std.nbt.{Tag}
+import types.hashed.{Hashed}
 import types.ids.{Ids, by_name}
 import types.parts.{Parts}
 import types.patch.{CUSTOM_DATA, ITEM_NAME, Patch}
+import types.substitute.{checked}
 import types.text.{copy_down, copy_nbt_down}
 import types.modifier.{id_for, uuid_for}
 import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
@@ -530,30 +532,23 @@ impl Items {
     }
 
     /// `HashedSlot` from `container_click`: item, count, then component types with the hash of
-    /// each value, and removed types. The hashes are passed on as they are: they are taken over
-    /// the value's persistent form, which the protocol bump didn't change for the components
-    /// both sides have, but for some stacks inside a stack in 26.1. Returns whether the stack holds none.
+    /// each value, and removed types. `types.hashed` says what of it goes on. Returns whether the server
+    /// can check the stack.
     pub fn hashed(self, r: mut Reader, w: mut Writer) -> bool ! Error {
-        w.varint(try self.ids.item(try r.varint()))
-        w.varint(try r.varint())
+        let item = try r.varint()
+        let count = try r.varint()
         let added = try r.count(MAX_LIST)
-        var body = Writer.new()
-        var kept = 0
-        var alone = true
+        var click = Hashed.new()
         for _ in 0usize..added {
             let kind = try r.varint()
             let hash = try r.i32()
-            alone = alone and not [CONTAINER, BUNDLE_CONTENTS, CHARGED_PROJECTILES].contains(try self.canon(kind))
-            if let k = try self.kind(kind) {
-                body.varint(k)
-                body.i32(hash)
-                kept += 1
-            }
+            if click.takes_mark(kind, hash, self.ids.to) { continue }
+            let c = try self.canon(kind)
+            if let k = try self.kind(kind) { click.add(k, hash, c == BUNDLE_CONTENTS or c == CUSTOM_DATA) }
         }
-        w.varint(kept)
-        w.raw(body.into_bytes())
-        try self.removed(mut r, mut w)
-        return alone
+        var gone = Writer.new()
+        try self.removed(mut r, mut gone)
+        return click.write(mut w, checked(self.ids.to, click.real, item) ?? (try self.ids.item(item)), count, gone)
     }
 
     /// `UntrustedSlot` from `set_creative_mode_slot`: a `Slot` whose component bodies each have a
@@ -626,27 +621,27 @@ impl Items {
         patch.write(mut w)
     }
 
-    /// A 1.21.4 `Slot` from `container_click` as 1.21.5's optional `HashedSlot`: item and count,
-    /// and no components. The client's patch is read past rather than hashed: 1.21.5 hashes each
-    /// component's persistent (codec) form, which this engine doesn't build. The server takes a
-    /// hashed stack only as the client's view of the slot (`setRemoteSlotUnsafe`, 1.21.5 jar), so
-    /// a stack whose real patch isn't empty compares unequal and the server sends the slot again:
-    /// the click itself is not affected. Returns whether the stack had no components, so that the
-    /// server can check it.
-    pub fn hashed_from_slot(self, r: mut Reader, w: mut Writer) -> bool ! Error {
+    /// A 1.21.4 `Slot` from `container_click` as 1.21.5's optional `HashedSlot` (`types.hashed`). 1.21.5 hashes
+    /// each component's persistent (codec) form, which this engine doesn't build. So a filled bundle says that it has
+    /// something in it with a hash that isn't the server's, and the server sends it again. The server takes a
+    /// hashed stack only as the client's view of the slot (`setRemoteSlotUnsafe`, 1.21.5 jar), so the click
+    /// itself is not affected.
+    pub fn hashed_from_slot(self, r: mut Reader, w: mut Writer) ! Error {
         let count = try r.varint()
         if count <= 0 {
             w.present(false)
-            return true
+            return
         }
         w.present(true)
         let item = try r.varint()
         var patch = try self.patch(mut r, 0)
-        w.varint(try self.stand_in(item, mut patch, false))
-        w.varint(count)
-        w.varint(0)
-        w.varint(0)
-        return patch.is_empty()
+        let real = try self.stand_in(item, mut patch, false)
+        var click = Hashed.new()
+        if patch.filled { click.add(self.kinds_out[usize.wrap(BUNDLE_CONTENTS)], 0, true) }
+        for (hi, id) in try patch.marks_left() { click.mark(hi, id) }
+        var gone = Writer.new()
+        gone.varint(0)
+        _ = click.write(mut w, real, count, gone)
     }
 
     /// An exact component matcher (`DataComponentExactPredicate`): a count, then components as a
@@ -730,6 +725,8 @@ impl Items {
             if going_down and has_flag(c) {
                 flagged.push((c, one))
             } else {
+                // How many there are comes first, and is all of an empty one.
+                if c == BUNDLE_CONTENTS and one.len() > 1usize { patch.filled = true }
                 patch.add(c, to, one)
             }
         }
@@ -2784,8 +2781,10 @@ fn sounds_inside_components_are_mapped() ! Error {
 
 @test
 fn hashed_and_untrusted_slots_go_up() ! Error {
-    // Hashed: item 230, count 1, dyed_color (42 → 44) with hash 7, removed lore (11).
-    assert((try run(up(), "e60101012a00000007010b", 2)) == "e70101012c00000007010b")
+    // Hashed: item 230, count 1, dyed_color (42) with hash 7, removed lore (11). Only the item and the count go on.
+    assert((try run(up(), "e60101012a00000007010b", 2)) == "e701010000")
+    // The same with bundle_contents (48 → 50) and hash 7 keeps it all.
+    assert((try run(up(), "e60101013000000007010b", 2)) == "e70101013200000007010b", try run(up(), "e60101013000000007010b", 2))
     // Untrusted: dyed_color with a 4-byte body.
     assert((try run(up(), "01e60101002a0400ff0000", 3)) == "01e70101002c0400ff0000")
 }
