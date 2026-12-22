@@ -6,6 +6,7 @@ import path from 'node:path'
 import { onCleanup, startProcess, waitForLine } from '../proc.js'
 import { assertFree, waitForPort } from '../ports.js'
 import { startCalcite } from '../backend.js'
+import { offlineUuid } from './mojang.js'
 
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms))
 
@@ -49,10 +50,15 @@ export function worldOf (name) {
   return { 'level-type': 'minecraft:normal', 'generator-settings': '{}', 'generate-structures': true, 'view-distance': 8, 'simulation-distance': 4 }
 }
 
-export async function calciteServer ({ port, dir, calcite, plugin, settings, logFile, properties }) {
+export async function calciteServer ({ port, dir, calcite, plugin, settings, operator, logFile, properties }) {
   if (settings) {
     fs.mkdirSync(path.join(dir, 'plugins', 'refract'), { recursive: true })
     fs.writeFileSync(path.join(dir, 'plugins', 'refract', 'config.toml'), settings)
+  }
+  // Not with `op`: a server that has never seen the name takes it for another player's, in lower case.
+  if (operator) {
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, 'ops.json'), JSON.stringify([{ uuid: offlineUuid(operator), name: operator, level: 4, bypassesPlayerLimit: false }]))
   }
   const backend = await startCalcite({ port, calcite, plugin, dir, gamemode: 'survival', copyLogTo: logFile, properties })
   if (plugin && !backend.proc.lines.some(l => /Loaded plugin refract /.test(l))) {

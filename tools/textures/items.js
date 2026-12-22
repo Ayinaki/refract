@@ -2,9 +2,11 @@
 //
 // Up to 1.21.1 the stand-in item gets a number, its `custom_model_data`, on which the stand-in's own
 // model picks another. From 1.21.2 a stack names its model itself (`item_model`), and from 1.21.4 the
-// name is that of an item definition, which the pack can take from the newest client as it is.
-import { bare, edit, resolve, text } from './files.js'
+// name is that of an item definition, which the pack can take from the newest client as it is. From 1.9
+// to 1.13.2 there is only how worn an item is (worn.js).
+import { bare, edit, resolve, text, tint } from './files.js'
 import { shape } from './shapes.js'
+import { wornModel } from './worn.js'
 
 /** The first protocol whose stacks name their model, and the first with item definitions. */
 export const NAMED = 768
@@ -85,6 +87,61 @@ function define (files, name, { model }) {
   const own = known(files, model) ? null : shape(files, name, model)
   if (own) files.put(`assets/minecraft/items/${name}.json`, text({ model: { type: 'minecraft:model', model: own } }))
   else files.definition(name)
+}
+
+// What an item goes as from 1.9 to 1.13.2 that doesn't wear out: a sword does nothing on a right click
+// there, and tells the server of each. The others dig, till, or are put on.
+const CARRIER = 'stone_sword'
+
+// Not shown as themselves from 1.9 to 1.13.2, because their stand-in does in the player's hand what they do
+// and the carrier can't: put a block or a boat down, fill or empty a bucket, be eaten.
+const KEPT = /(^|_)(shulker_box|boat|raft|bucket|stew)$/
+
+/**
+ * The same for 1.9 to 1.13.2, for the items `missing` ([{ name, id, base }], `base` an item of 26.4)
+ * that don't stack. `uses` gives how often the client lets an item of 26.4 be used, 0 if it doesn't wear
+ * out. Returns { looks: [{ id, name, as, look, uses, carried }], bases: [{ id, name, uses, looks, worn }] }: what each
+ * goes as, its number there, how long it lasts itself and whether the two have nothing in common, and what the
+ * numbers of each base are.
+ */
+export function dressWorn (files, missing, named, uses, items) {
+  const { newest } = files
+  const groups = new Map()
+  for (const { name, id, base } of missing) {
+    const { stackSize, maxDurability = 0 } = items.get(name)
+    if (stackSize > 1 || KEPT.test(name)) continue
+    const as = maxDurability && uses(base) ? base : CARRIER
+    if (!groups.has(as)) groups.set(as, [])
+    groups.get(as).push({ id, name, as, uses: maxDurability, carried: as !== base })
+  }
+  const looks = []
+  const bases = []
+  for (const [as, group] of groups) {
+    // Those that wear out come first.
+    group.sort((a, b) => (b.uses > 0) - (a.uses > 0) || a.id - b.id)
+    const worn = group.filter(i => i.uses).length
+    const models = group.map(({ name }) => {
+      const definition = newest.json(`items/${name}.json`)
+      const model = dyed(files, name, definition.model) ?? shape(files, name, definition.model) ?? mainModel(definition.model).model
+      files.model(model)
+      return model
+    })
+    files.files.set(`assets/minecraft/models/item/${named(as)}.json`, wornModel(files, named(as), uses(as), models, worn))
+    looks.push(...group.map((i, n) => ({ ...i, look: n + 1 })))
+    bases.push({ id: items.get(as).id, name: as, uses: uses(as), looks: group.length, worn })
+  }
+  return { looks, bases: bases.sort((a, b) => a.id - b.id) }
+}
+
+// A model of an item that is dyed, in the color it has undyed: these games only color leather armor.
+function dyed (files, name, { type, model, tints }) {
+  if (bare(type) !== 'model' || bare(tints?.[0].type ?? '') !== 'dye') return null
+  const { textures: { layer0, ...others }, elements } = resolve(files.newest, model)
+  if (elements || tints.length > 1) throw new Error(`${name} is dyed another way now`)
+  for (const t of Object.values(others)) files.texture(t)
+  files.put(`assets/refract/textures/item/${name}.png`, tint(`textures/${layer0}.png`, tints[0].default & 0xFFFFFF))
+  files.put(`assets/refract/models/item/${name}.json`, text({ parent: 'item/generated', textures: { layer0: `refract:item/${name}`, ...others } }))
+  return `refract:item/${name}`
 }
 
 // Whether the client can draw all of an item definition.

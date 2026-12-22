@@ -18,7 +18,7 @@ import { CLIENTS, meta } from './clients.js'
 import { dataFile, itemId, items, statesOf } from './data.js'
 import { factsOf } from './facts.js'
 import { Files, text } from './files.js'
-import { NAMED, dressItems } from './items.js'
+import { NAMED, dressItems, dressWorn } from './items.js'
 import { Jar, VERSION, fetchJar, locate } from './jar.js'
 import { BLOCKS } from './looks.js'
 import { above, below } from './mappings.js'
@@ -36,6 +36,9 @@ const MADE = path.join(HERE, 'made.json')
 // What facts/fetch.mjs wrote.
 const FACTS = path.join(OUT, 'facts')
 const PAGE = path.join(ROOT, 'docs/BLOCK_LOOKS.md')
+
+/** The first protocol whose models can go by how worn an item is. */
+const WORN = 107
 
 /** Pairs of state IDs for `pairs` of looks.js, in order and without those that change nothing. */
 export function resolve (pairs) {
@@ -105,8 +108,20 @@ export function missingItems (protocol, names) {
   return [...items.values()].filter(i => up[down[i.id]] !== i.id).map(i => ({ name: i.name, id: i.id, base: names.get(down[i.id]) }))
 }
 
+/** The items by the IDs the mappings have: before 1.13 those are the ID times 16, plus the variant. */
+const nameOf = (list, protocol) => {
+  const names = new Map(list.map(i => [i.id, i.name]))
+  return { get: id => names.get(protocol < 393 ? id >> 4 : id) }
+}
+
+// The items a client lacks that don't stack, each with its stand-in as an item of 26.4.
+const unstacked = protocol => {
+  const [down, up] = [below(protocol, 'item'), above(protocol, 'item')]
+  return missingItems(protocol, new Map()).filter(i => items.get(i.name).stackSize === 1).map(i => [i.id, up[down[i.id]]])
+}
+
 /** Everything about the pack for one line of clients.js. `world` is what is known of the newest version. */
-async function make (entry, world, minecraftData) {
+export async function make (entry, world, minecraftData) {
   const newest = world.jar
   const { version, protocols, format } = entry
   const protocol = protocols.at(-1)
@@ -115,12 +130,22 @@ async function make (entry, world, minecraftData) {
   files.put('pack.mcmeta', text(meta(format)))
   let looks = []
   let lacks = 0
-  if (protocol >= 477) {
-    const names = new Map(dataFile(minecraftData, version, 'items').map(i => [i.id, i.name]))
-    const down = below(protocol, 'item')
+  let bases = []
+  const down = below(protocol, 'item')
+  if (protocol >= WORN) {
+    const list = dataFile(minecraftData, version, 'items')
+    const names = nameOf(list, protocol)
     const missing = missingItems(protocol, names)
     lacks = missing.length
-    looks = dressItems(files, missing, name => names.get(down[itemId(name)]))
+    const named = name => names.get(down[itemId(name)])
+    if (protocol >= 477) looks = dressItems(files, missing, named)
+    else {
+      const up = above(protocol, 'item')
+      const all = [...items.values()]
+      const usual = missing.map(i => ({ ...i, base: all[up[down[i.id]]].name }))
+      const lasts = new Map(list.map(i => [i.name, i.maxDurability ?? 0]))
+      ;({ looks, bases } = dressWorn(files, usual, named, name => lasts.get(named(name)), items))
+    }
   }
   const blocks = BLOCKS[version]?.(files)
   if (blocks) looks.push(...blocks.swaps.map(([name, as]) => ({ id: itemId(name), name, as })))
@@ -136,10 +161,11 @@ async function make (entry, world, minecraftData) {
   })
   if (chosen) dressBlocks(files, chosen.shown)
   if (!looks.length) return null
-  // Before 1.14 an item gets no look of its own, only its block's.
-  for (const registry of protocol < 477 ? ['block_state'] : ['item', 'block_state']) {
-    const own = below(protocol, registry).join()
-    const other = protocols.find(p => below(p, registry).join() !== own)
+  // On 1.8 an item gets no look of its own, only its block's, and up to 1.13.2 only one that doesn't stack.
+  const table = (p, registry) => registry === 'block_state' || protocol >= 477 ? below(p, registry) : unstacked(p)
+  for (const registry of [...(protocol < WORN ? [] : ['item']), ...(blocks || chosen ? ['block_state'] : [])]) {
+    const own = table(protocol, registry).join()
+    const other = protocols.find(p => table(p, registry).join() !== own)
     if (other) throw new Error(`${other} and ${protocol} can't share a pack: their tables of ${registry}s differ`)
   }
   const pairs = chosen?.pairs ?? (blocks ? blockPairs(blocks.show, blocks.clear, below(protocol)) : [])
@@ -149,6 +175,7 @@ async function make (entry, world, minecraftData) {
     client,
     files: files.files,
     items: looks.sort((a, b) => a.id - b.id),
+    bases,
     lacks,
     list,
     chosen,
@@ -183,7 +210,7 @@ function spoken (protocols, newest, folder) {
 }
 
 /** How a client with the pack tells its items apart. The numbers are those of `How` in looks.calx. */
-const how = protocol => protocol < 477 ? 0 : protocol < NAMED ? 1 : 2
+const how = protocol => protocol < WORN ? 0 : protocol < 477 ? 3 : protocol < NAMED ? 1 : 2
 
 /** The engine's table, as engine/textures/looks.calx reads it. */
 export function table (packs, sizes) {
@@ -201,7 +228,7 @@ export function table (packs, sizes) {
   for (const [id, { key, title }] of [...named].sort((a, b) => a[0] - b[0])) { names.varint(id - last).text(key).text(title); last = id }
   const out = new Bytes()
   out.varint(packs.length)
-  for (const [i, { protocols, items: list, states, turns = [] }] of packs.entries()) {
+  for (const [i, { protocols, items: list, bases, states, turns = [] }] of packs.entries()) {
     const one = new Bytes().varint(protocols.length)
     for (const p of protocols) one.varint(p)
     one.raw(Buffer.from(sizes[i].sha1, 'hex')).varint(sizes[i].size)
@@ -209,12 +236,21 @@ export function table (packs, sizes) {
     last = 0
     for (const [first, count] of turns) { one.varint(first - last).varint(count); last = first + count }
     one.raw([how(protocols[0])])
-    // The stand-ins of these items when the pack was made. A test compares them with the mappings.
-    const down = below(protocols[0], 'item')
-    one.u32(crc32(list.reduce((b, { id }) => b.varint(down[id]), new Bytes()).done()))
+    // The stand-ins of these items when the pack was made, as items of 26.4 where the protocols that share
+    // it number them differently. A test compares them with the mappings.
+    const [down, up] = [below(protocols[0], 'item'), above(protocols[0], 'item')]
+    one.u32(crc32(list.reduce((b, { id }) => b.varint(how(protocols[0]) === 3 ? up[down[id]] : down[id]), new Bytes()).done()))
     one.varint(list.length)
     last = 0
-    for (const { id, as } of list) { one.varint(id - last).varint(as ? itemId(as) + 1 : 0); last = id }
+    for (const { id, as, look, carried, uses } of list) {
+      one.varint(id - last).varint(as ? itemId(as) + 1 : 0)
+      if (how(protocols[0]) === 3) one.varint(look * 2 + (carried ? 1 : 0)).varint(uses)
+      last = id
+    }
+    if (how(protocols[0]) === 3) {
+      one.varint(bases.length)
+      for (const { id, uses, looks, worn } of bases) one.varint(id).varint(uses).varint(looks).varint(worn)
+    }
     one.varint(states.length)
     last = 0
     for (const [first, count, target, step] of states) {
@@ -292,7 +328,9 @@ async function main () {
   const wrong = there.flatMap((p, i) => {
     const zip = new Jar(p.version, '', fs.readFileSync(path.join(OUT, `${done.sizes[i].sha1}.zip`)))
     const seen = p.chosen ? strangers(zip, p.client, newest, p.chosen.shown, p.list) : []
-    return [...faults(zip, p.client, p.protocols[0]), ...seen].map(f => `${p.version}: ${f}`)
+    // From 1.21.2 an item names a model of its own, so looks for items alone change nothing the game has.
+    const hides = p.protocols[0] >= NAMED && !p.states.length ? [...zip.files.keys()].filter(f => f.startsWith('assets/') && p.client.files.has(f)) : []
+    return [...faults(zip, p.client, p.protocols[0]), ...seen, ...hides.map(f => `${f} is the game's own`)].map(f => `${p.version}: ${f}`)
   })
   if (wrong.length) throw new Error(`${wrong.length} faults in the packs:\n${wrong.slice(0, 40).join('\n')}`)
   const { parts, files } = first.where

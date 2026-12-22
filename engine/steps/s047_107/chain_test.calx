@@ -252,12 +252,38 @@ fn local_passenger_has_priority_and_dismount_stops_boat_input() ! Error {
     assert(out.to_server[0].id == 21 and out.to_server[1].id == 17)
     assert(to_hex(out.body(out.to_server[1])) == "0101")
     _ = t.clientbound(0x29, [0; 32], mut out)
-    client(out, 24, "01000000000000000000000000000001")
+    client(out, 24, "01000000000000000000000000c00001")
     server(out, 16, "0000000000000000000000000000000000000000000000000000000000000000")
     _ = t.clientbound(0x40, from_hex("0100"), mut out)
     client(out, 27, "0000007bffffffff00")
     _ = t.serverbound(12, from_hex("000000003f80000000"), mut out)
     server(out, 21, "000000003f80000000")
+}
+
+// The one packet the client got.
+fn only(out: Output) -> String {
+    assert(out.problems.is_empty() and out.to_client.len() == 1usize)
+    return "{out.to_client[0].id} {to_hex(out.body(out.to_client[0]))}"
+}
+
+@test
+fn a_boat_lies_the_way_it_goes() ! Error {
+    var t = try translator(107)
+    var out = Output.new()
+    // Yaw 0x16. A minecart keeps it, a boat has 0x40 less on each packet that tells.
+    for (kind, turned, further) in [(10u8, "16", "20"), (1u8, "d6", "e0")] {
+        _ = t.clientbound(0, spawn(kind), mut out)
+        assert(to_hex(out.body(out.to_client[0])).contains("05{turned}00000000"), to_hex(out.body(out.to_client[0])))
+        // Turned, moved with a turn, and moved too far for a small step.
+        _ = t.clientbound(0x27, from_hex("01200501"), mut out)
+        assert(only(out) == "22 01{further}0501")
+        _ = t.clientbound(0x26, from_hex("0101000000000016 0501"), mut out)
+        assert(only(out) == "23 01020000{turned}0501")
+        _ = t.clientbound(0x25, from_hex("0180000000000001"), mut out)
+        assert(only(out) == "24 01ffffff020000000000000000{turned}0501")
+        _ = t.clientbound(0x4a, from_hex("01{"00".repeat(24usize)}200501"), mut out)
+        assert(only(out) == "24 01{"00".repeat(12usize)}{further}0501")
+    }
 }
 
 fn mob(id: i32) -> List<u8> {

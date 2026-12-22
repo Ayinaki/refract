@@ -450,3 +450,16 @@ fn all_of_1_13_dig_a_chest_at_the_same_speed() ! Error {
         assert(pace > 4.0)
     }
 }
+
+@test
+fn the_blocks_1_10_has_are_dug_at_its_own_speed() ! Error {
+    // Magma, nether wart block, red nether bricks, bone block. A quartz block takes less than half as long as bone.
+    for state in [17655, 17656, 17657, 17659] {
+        for client in [210, 315, 340] {
+            var p = try Player.join(client)
+            try p.dig(0)
+            try p.answer(state, "minecraft:iron_pickaxe")
+            assert(p.plain(), "{client} is told another speed for {state}")
+        }
+    }
+}

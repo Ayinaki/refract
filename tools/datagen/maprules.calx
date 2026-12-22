@@ -57,6 +57,17 @@ pub struct Borrow {
     pub why: String
 }
 
+/// Differences between the data and the game's own list that are looked into: the entries `first` to `last` of a
+/// registry in the protocols `from` to `to`.
+pub struct Known {
+    pub from: i32
+    pub to: i32
+    pub reg: usize
+    pub first: i32
+    pub last: i32
+    pub why: String
+}
+
 pub struct Rules {
     pub renames: List<Rename>
     pub fallbacks: List<Fallback>
@@ -72,13 +83,15 @@ pub struct Rules {
     /// `(first protocol, last protocol, id * 16 + meta)`: numeric block states the data has and the
     /// game doesn't.
     pub absent: List<(i32, i32, i32)>
+    /// Where the data differs from the game's own list, and why that is all right.
+    pub known: List<Known>
     /// Registries whose fallbacks also try another registry's rules: item tries block.
     pub inherit: List<(usize, usize)>
 }
 
 impl Rules {
     pub fn new() -> Rules {
-        return Rules { renames: [], fallbacks: [], values: [], prefer: [], overrides: [], borrows: [], distrust: [], absent: [], inherit: [] }
+        return Rules { renames: [], fallbacks: [], values: [], prefer: [], overrides: [], borrows: [], distrust: [], absent: [], known: [], inherit: [] }
     }
 }
 
@@ -251,6 +264,17 @@ pub fn parse_rules(rules: mut Rules, file: String, text: String) ! String {
                     rules.absent.push((from, to, id * 16 + meta))
                 }
             }
+        } else if kind == "known" {
+            let usage = "{where_}: write `known <protocol>-<protocol> <registry> <ID>[-<ID>],... or * -- <why>`"
+            if w.len() != 4 or why.is_empty() { fail usage }
+            let (from, to) = span(w[1]) else { fail usage }
+            for reg in try regs_of(w[2], where_) {
+                for part in w[3].split(",") {
+                    let (first, last) = if part == "*" { (0, i32.MAX) } else { span(part) ?? (1, 0) }
+                    if last < first { fail usage }
+                    rules.known.push(Known { from, to, reg, first, last, why: why.copy() })
+                }
+            }
         } else if kind == "inherit" {
             if w.len() != 3 {
                 fail "{where_}: write `inherit <registry> <registry it also uses>`"
@@ -259,7 +283,7 @@ pub fn parse_rules(rules: mut Rules, file: String, text: String) ! String {
             let b = try regs_of(w[2], where_)
             rules.inherit.push((a[0], b[0]))
         } else {
-            fail "{where_}: unknown rule `{kind}`; one of rename, fallback, shape, value, prefer, override, borrow, distrust, absent, inherit"
+            fail "{where_}: unknown rule `{kind}`; one of rename, fallback, shape, value, prefer, override, borrow, distrust, absent, known, inherit"
         }
     }
 }

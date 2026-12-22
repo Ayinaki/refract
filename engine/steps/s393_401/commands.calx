@@ -1,0 +1,30 @@
+/// `declare_commands` (vanilla `commands`) for 1.13, which lacks two of 1.13.1's parsers
+/// (`ArgumentTypes`, both server jars).
+module steps.s393_401.commands
+
+import step.{Ctx, Handler}
+import steps.s401_404.store.{Store}
+import types.commands.{StandIn, hex_argument, hex_text, hex_tree, other, tree}
+
+pub struct Commands {}
+
+impl Handler<Store> for Commands {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try tree(parser, mut ctx.r, mut ctx.w)
+    }
+}
+
+// A column is two numbers, as a `vec2` is, but whole ones. 1.13 would suggest a `vec2` with
+// decimals, which the server refuses for a column, so the server is asked.
+fn parser(name: String) -> StandIn? {
+    if name == "minecraft:column_pos" { return some(other("minecraft:vec2")) }
+    if name == "minecraft:dimension" { return some(other("minecraft:resource_location")) }
+    return none
+}
+
+@test
+fn the_parsers_of_1_13_1_become_what_1_13_has() ! Error {
+    let ask = hex_text(String("minecraft:ask_server"))
+    assert((try hex_tree(parser, hex_argument("02", hex_text(String("minecraft:column_pos"))))) == hex_argument("12", "{hex_text(String("minecraft:vec2"))} {ask}"))
+    assert((try hex_tree(parser, hex_argument("02", hex_text(String("minecraft:dimension"))))) == hex_argument("12", "{hex_text(String("minecraft:resource_location"))} {ask}"))
+}

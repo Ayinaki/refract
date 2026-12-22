@@ -1,0 +1,101 @@
+/// How worn an item is sent to a client from 1.9 to 1.13.2 that has its resource pack.
+///
+/// These clients pick a model only by how worn a stack is, and only for items that wear out, so an item
+/// they lack goes as one of those, its base, with a number of its own. tools/textures/worn.js makes the
+/// base's model for the same numbers, and says how they are laid out.
+module textures.worn
+
+/// How many uses a look has in a stretch: the client itself wears an item by up to two before the
+/// server has said so, and may not show it as something else meanwhile.
+const WIDE: i32 = 3
+/// More stretches than the bar's 13 pixels.
+const MOST: i32 = 24
+
+/// An item of the client that others go as.
+pub struct Base {
+    /// Its ID in 26.4.
+    pub id: i32
+    /// How many uses it has in the client.
+    pub uses: i32
+    /// How many items go as it. An item that isn't worn has its number, from 1, and can't break.
+    pub looks: i32
+    /// How many of them, the first ones, wear out.
+    pub worn: i32
+}
+
+impl Base {
+    // How many stretches its uses are cut in, and how long one is.
+    fn stretches(self) -> (i32, i32) {
+        let count = MOST.min(self.uses / (WIDE * (self.worn + 1) + 1))
+        return if count < 1 { (1, self.uses) } else { (count, self.uses / count) }
+    }
+
+    /// What to send for the item with the number `look`, which lasts `uses` and is worn by `wear`.
+    pub fn shown(self, look: i32, wear: i32, uses: i32) -> i32 {
+        let (count, long) = self.stretches()
+        let at = i64(wear.max(0)) * i64(count) / i64(uses.max(1))
+        return i32.wrap(at.min(i64(count - 1))) * long + WIDE * look
+    }
+
+    /// What to send for a real one that is worn by `wear`, so that it shows as itself and stays so if
+    /// the client wears it a little more.
+    pub fn itself(self, wear: i32, unbreakable: bool) -> i32 {
+        if unbreakable {
+            return if wear <= self.looks { 0 } else { wear }
+        }
+        if self.worn == 0 {
+            return wear
+        }
+        let (count, long) = self.stretches()
+        let (at, rest) = (wear / long, wear % long)
+        let free = WIDE * (self.worn + 1)
+        if at >= count or rest == 0 or rest >= free {
+            return wear
+        }
+        return at * long + (if at > 0 and rest * 2 < free { 0 } else { free })
+    }
+}
+
+@test
+fn every_look_keeps_its_numbers() {
+    // As the pack's models read them: the last mark at or below a number says what it shows.
+    let bases = [(32, 1), (59, 1), (131, 2), (250, 5), (1561, 3), (25, 1), (384, 1)]
+    for (uses, worn) in bases {
+        let base = Base { id: 0, uses: uses, looks: worn, worn: worn }
+        let (count, long) = base.stretches()
+        assert(count * long <= uses)
+        var shows = List<i32>()
+        for n in 0..uses + 1 {
+            let (at, rest) = (n / long, n % long)
+            shows.push(if at < count and rest >= WIDE and rest / WIDE <= worn { rest / WIDE } else { 0 })
+        }
+        for look in 1..worn + 1 {
+            var last = 0
+            for wear in 1..500 {
+                let n = base.shown(look, wear, 500)
+                assert(n >= last and n + 2 <= uses, "{uses}: {wear} is {n}")
+                last = n
+                for more in 0..3 {
+                    assert(shows[usize.wrap(n + more)] == look, "{uses}: {n + more} shows {shows[usize.wrap(n + more)]}, not {look}")
+                }
+                // The bar is off by one stretch at most.
+                let (is, meant) = (n * 100 / uses, wear * 100 / 500)
+                assert((is - meant).max(meant - is) <= 100 / count + 1, "{uses}: {wear} of 500 is {n}")
+            }
+        }
+        for wear in 1..uses - 2 {
+            let n = base.itself(wear, false)
+            assert(n > 0 and (n - wear).max(wear - n) <= WIDE * (worn + 1), "{uses}: {wear} is {n}")
+            for more in 0..3 {
+                assert(shows[usize.wrap(n + more)] == 0, "{uses}: a real one worn by {wear} shows {shows[usize.wrap(n + more)]}")
+            }
+        }
+    }
+}
+
+@test
+fn a_real_one_that_cannot_break_shows_as_itself() {
+    let base = Base { id: 0, uses: 131, looks: 70, worn: 2 }
+    assert(base.itself(0, true) == 0 and base.itself(70, true) == 0 and base.itself(71, true) == 71)
+    assert(Base { id: 0, uses: 131, looks: 70, worn: 0 }.itself(12, false) == 12)
+}

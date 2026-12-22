@@ -37,6 +37,8 @@ pub struct Store {
     /// answered yet (`clientbound.BlockChange`).
     pub fires: Fires
     pub punched: List<Position>
+    /// Whether the server found the cursor of the last click wrong, and sent it (`serverbound.ContainerClick`).
+    pub cursor_sent: bool
     /// Refract's resource pack for this client (`packs`).
     pub look: Look = Look {}
 }
@@ -46,7 +48,7 @@ pub fn new_store() -> Store {
     // build fault.
     let down = Items.new(Maps.between(778, 777)!)
     let up = Items.new(Maps.between(777, 778)!)
-    return Store { down: down, up: up, entities: Map<i32, i32>(), me: -1, min_ys: [], dimension: -1, jukebox: -1, fires: Fires.new(), punched: [] }
+    return Store { down: down, up: up, entities: Map<i32, i32>(), me: -1, min_ys: [], dimension: -1, jukebox: -1, fires: Fires.new(), punched: [], cursor_sent: false }
 }
 
 impl Store {

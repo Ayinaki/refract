@@ -436,6 +436,13 @@ function buildFoods (ctx) {
   return out
 }
 
+/** The items whose name has another colour than white, and which. minecraft-data has no such file. */
+function buildRarities (ctx) {
+  return registryEntries(ctx.registries, 'minecraft:item')
+    .map(({ id, name }) => ({ id, name, rarity: ctx.components(name)['minecraft:rarity'] ?? 'common' }))
+    .filter(i => i.rarity !== 'common')
+}
+
 /** materials.json keys tool items by ID: carried from the previous version with IDs remapped by name. */
 function buildMaterials (ctx, prevVersion) {
   const prevDir = versionDataDir(prevVersion)
@@ -466,6 +473,7 @@ export const BUILDERS = {
   biomes: buildBiomes,
   enchantments: buildEnchantments,
   foods: buildFoods,
+  rarities: buildRarities,
   materials: buildMaterials
 }
 
