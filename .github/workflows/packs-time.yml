@@ -7,14 +7,13 @@ permissions:
   contents: read
 env:
   CALX_NO_UPDATE_CHECK: "1"
+  CALX_RELEASE: v0.1.0-nightly.202612201104
 jobs:
   time:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - name: Read the Calx release
-        run: grep -hoE '^  CALX_RELEASE: .*' .github/workflows/ci.yml | head -1 | sed -E 's/^ *CALX_RELEASE: *"?([^" ]*)"?.*/CALX_RELEASE=\1/' >> "$GITHUB_ENV"
       - uses: ./.github/actions/calx
       - uses: actions/setup-node@v4
         with:
