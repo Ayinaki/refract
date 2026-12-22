@@ -2,6 +2,7 @@
 /// have one: when it is offered, what the answer changes, and what each client then gets.
 module steps.looks_test
 
+import dig_speed.{CHANNEL}
 import gen.packets.{packet_names}
 import gen.versions.{protocols}
 import hold.{HOLD_TICKS}
@@ -16,7 +17,7 @@ import steps.s777_778.packs.{PACK}
 import std.zlib.{crc32}
 import textures.looks.{How, MODEL_BASE, looks_for, pack_for, packs}
 import types.patch.{MAX_STACK_SIZE}
-import wire.{MAX_STRING, Position, Reader, Writer, to_hex}
+import wire.{MAX_STRING, Position, Reader, Uuid, Writer, to_hex}
 
 const SERVER: i32 = 779
 
@@ -25,6 +26,9 @@ const CLIENTS: [i32; 2] = [47, 754]
 
 // 26.4 states and items.
 const LITTER: i32 = 35813
+const CHERRY_PLANKS: i32 = 20
+const POLISHED_DEEPSLATE: i32 = 36304
+const SULFUR_BRICKS: i32 = 29712
 const DEAD_BUSH_ITEM: i32 = 256
 const LITTER_ITEM: i32 = 343
 const MOSS_ITEM: i32 = 345
@@ -320,6 +324,53 @@ fn the_blocks_around_an_action_are_asked_for_once_it_is_done() {
             _ = rig.server("acknowledge_player_digging", w)
             assert(rig.out.around.len() == (if turns { places.len() } else { 0 }), "{client}: {rig.out.around.len()} places after action {number}")
             for (i, p) in rig.out.around.enumerate() { assert(p == places[i]) }
+        }
+    }
+}
+
+// Whether the client gets a digging speed for the block `state` that it digs with `tool`.
+fn hurried(rig: mut Rig, state: i32, tool: str) -> bool {
+    let at = Position { x: 3, y: 64, z: -5 }
+    act(mut rig, "block_dig", 0, at, [1])
+    assert(rig.out.digs.len() == 1usize, "{rig.client}: the host isn't asked for the block")
+    var w = Writer.new()
+    w.string(String(CHANNEL), MAX_STRING)
+    w.i64(at.pack_xzy())
+    w.varint(state)
+    w.string(String(tool), MAX_STRING)
+    let told = rig.server("custom_payload", w)
+    act(mut rig, "block_dig", 1, at, [1])
+    assert(told.len() == rig.out.to_client.len(), "{rig.client}: what was given isn't taken back")
+    return not told.is_empty()
+}
+
+// With a pack the client digs a newer block as fast as the one that has its look, not as the stand-in.
+@test
+fn a_block_with_a_look_is_dug_at_the_speed_of_its_carrier() {
+    let (axe, pickaxe) = ("minecraft:iron_axe", "minecraft:iron_pickaxe")
+    for (client, state, tool, plain, dressed) in [(754, CHERRY_PLANKS, axe, false, true), (754, POLISHED_DEEPSLATE, pickaxe, true, false), (767, SULFUR_BRICKS, pickaxe, true, false)] {
+        for (answer, helped) in [(DECLINED, plain), (LOADED, dressed)] {
+            var rig = Rig.new(client, ON)
+            rig.login()
+            _ = rig.server("chunk_batch_start", Writer.new())
+            _ = rig.answer(answer)
+            assert(hurried(mut rig, state, tool) == helped, "{client}: {state} after the answer {answer}")
+            // The client keeps its pack when it is sent to another server.
+            if answer == LOADED {
+                rig.login()
+                assert(hurried(mut rig, state, tool) == helped, "{client}: {state} after another login")
+            }
+            // A client before 1.20.3 loses the pack to another one.
+            if client < 765 {
+                var w = Writer.new()
+                w.uuid(Uuid { most: 1, least: 2 })
+                w.string(String("http://packs.example/other.zip"), MAX_STRING)
+                w.string(String(), 40)
+                w.bool(false)
+                w.present(false)
+                _ = rig.server("add_resource_pack", w)
+                assert(hurried(mut rig, state, tool) == plain, "{client}: {state} after another pack")
+            }
         }
     }
 }

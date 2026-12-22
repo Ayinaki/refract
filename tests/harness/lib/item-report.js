@@ -30,10 +30,33 @@ export function versions (protocols) {
   }).join(', ')
 }
 
+const table = (head, body) => [`| ${head.join(' | ')} |`, `|${head.map(() => '---').join('|')}|`, ...body.map(r => `| ${r.join(' | ')} |`), '']
+
+// What the items that became usable look like now. Read in Mojang's 1.8.9, 1.10.2 and 1.12.2: which picture each
+// stand-in has. All of them, new and old, are flat pictures in the inventory and in the hand.
+const TRADE = [
+  '**What that costs in looks.** Being usable goes before looks. Up to 1.12.2 a lantern shown as a torch could never be hung from a ceiling,',
+  'so it is dust now, which looks less like one. Each still has its own name, and once placed the block looks as it did. In the',
+  'inventory, in the hand and on the ground the game draws the stand-in, a flat picture. These are the same on 1.8, 1.9 to 1.11.2 and 1.12.2:', '',
+  ...table(['Item', 'Looks like', 'Looked like', 'Better or worse'], [
+    ['Lanterns, also soul and copper ones', 'A heap of glowstone dust', 'A torch', '**Worse.** All ten looked alike before too'],
+    ['`candle`', 'A bone, held like a tool from 1.9 on', 'A torch', '**Worse**'],
+    ['Colored candles', 'A dye of their color', 'A torch', 'The shape is worse. The color is right now, and tells the 16 apart'],
+    ['Corals and their fans', 'A dye of their color', 'A flower of about that color', '**Worse**: the shape is gone, the color stays'],
+    ['Dead corals and their fans', 'Gray dye', 'A dead bush', '**Worse**'],
+    ['`crimson_roots`, `warped_roots`, `nether_sprouts`', 'Red or cyan dye', 'A dead bush', 'The shape is worse, the color better'],
+    ['`hanging_roots`', 'A stick, held like a tool from 1.9 on', 'A dead bush', '**Worse**'],
+    ['`weeping_vines`, `twisting_vines`', 'Red or cyan dye', 'Green vines', 'The shape is worse, the color better'],
+    ['Campfires', 'Blaze powder', 'A torch', '**Worse**']
+  ]),
+  'Refract\'s resource pack changes this from 1.14 on, where every item looks like itself. The pack for 1.8, which is off by default, has none of',
+  'these items, and 1.9 to 1.13.2 have no look for them: those games can only give one to items that don\'t stack.', ''
+]
+
 // The faults of a stand-in, each with its heading and what it means to a player.
 const OF_A_STAND_IN = {
   kind: ['Another kind of thing', 'What the item is and what it is shown as.'],
-  places: ['A block for an item, or an item for a block', 'The game puts a block down by itself before the server has answered, or doesn\'t.'],
+  places: ['A block for an item, or an item for a block', 'The game puts a block down by itself before the server has answered, or doesn\'t.', TRADE],
   'held back': ['Not let go everywhere', 'Up to 1.12.2 the game says nothing to the server of a block it thinks can\'t go there.'],
   use: ['Used another way', 'What holding the use button does in the player\'s own game.'],
   stack: ['Another stack size', 'The game takes its limit from the stand-in, and doesn\'t let the player stack past it.'],
@@ -68,8 +91,6 @@ function rows (reports, wanted, keyOf) {
   return [...joined.values()].sort((a, b) => b.items.length * b.protocols - a.items.length * a.protocols || (a.key < b.key ? -1 : 1))
 }
 
-const table = (head, body) => [`| ${head.join(' | ')} |`, `|${head.map(() => '---').join('|')}|`, ...body.map(r => `| ${r.join(' | ')} |`), '']
-
 export function itemReport (reports, stacks, reasons) {
   const items = new Set(stacks.map(s => s.item)).size
   const plain = (r, c) => r.faults.filter(f => f.class === c && f.variant === 'plain').length
@@ -95,14 +116,14 @@ export function itemReport (reports, stacks, reasons) {
   const broken = rows(reports, f => BROKEN.includes(f.class), f => `${f.class}\t${f.variant}: ${f.detail}`)
   if (broken.length) out.push('## Broken', '', ...table(['Items', 'What', 'Versions'], broken.map(r => [grouped(r.items), r.key.split('\t').join(', '), r.span])))
   out.push('## Stand-ins that aren\'t like the real thing', '')
-  for (const [name, [title, text]] of Object.entries(OF_A_STAND_IN)) {
+  for (const [name, [title, text, note = []]] of Object.entries(OF_A_STAND_IN)) {
     const found = rows(reports, f => f.class === name && f.variant === 'plain', (f, shown) => `${f.detail}\t${FAMILY(shown)}`)
     if (!found.length) continue
     const body = found.map(r => {
       const [detail, shown] = r.key.split('\t')
       return [grouped(r.items), detail, `\`${shown}\``, r.span, reasons(name, r.items, shown) ?? 'Open']
     })
-    out.push(`### ${title}`, '', ...(text ? [text, ''] : []), ...table(['Items', 'What', 'Shown as', 'Versions', 'Why'], body))
+    out.push(`### ${title}`, '', ...(text ? [text, ''] : []), ...table(['Items', 'What', 'Shown as', 'Versions', 'Why'], body), ...note)
   }
   out.push('## What a creative player\'s stack loses', '',
     'In survival the server keeps every stack itself, and none of this happens. A server in creative mode keeps the stack the player\'s game sends.', '')
