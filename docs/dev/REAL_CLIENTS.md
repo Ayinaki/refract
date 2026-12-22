@@ -51,7 +51,8 @@ where that is `0 -60 0`. The world is flat, and the player is in survival mode.
 | `{"stand": [0.5, 0, 0.5], "look": [2.5, 0.5, 0.5]}` | Puts the player there, looking at that point. |
 | `{"left": 3000}`, `{"right": 80}` | Holds a mouse button for so many milliseconds. `"held": "shift"` holds a key meanwhile. |
 | `{"key": "e"}`, `{"hold": "w", "ms": 800}` | Presses or holds a key, by its X name (`Escape`, `F5`, `space`). |
-| `{"click": "chest", "slot": {"chest": 0}}` | Clicks a slot of the open window: `chest` or `inventory`, and `chest`, `main` or `hotbar` with a number from 0. `"rows"` is how many rows the chest has, if not 3; a hopper is one of 1 row whose first slot is number 2. `"held"` holds a key here too, and `"button": 3` is the right one. |
+| `{"click": "chest", "slot": {"chest": 0}}` | Clicks a slot of the open window: `chest` or `inventory`, and `chest`, `main` or `hotbar` with a number from 0. `"rows"` is how many rows the chest has, if not 3; a hopper is one of 1 row whose first slot is number 2. `"held"` holds a key here too, and `"button": 3` is the right one. `"times": 2` is a double click. |
+| `{"drag": "inventory", "slots": [{"main": 0}, {"main": 1}]}` | Holds the button while the pointer goes over the slots, which spreads what it carries. |
 | `{"point": [-73, -40]}` | Clicks so many interface pixels right of and below the middle of the screen, for what is not a slot. |
 | `{"say": "hello"}` | Says it in chat. |
 | `{"wait": 1000}`, `{"shot": "name"}` | Waits; takes a picture. |
