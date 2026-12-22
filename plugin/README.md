@@ -56,7 +56,7 @@ What each version was tested with, and which ones were played in Mojang's own ga
 
 The pack shows newer blocks and items with Minecraft's own textures. They are not in Refract. On its first start your server
 fetches them from Mojang (2 MB), makes the packs and keeps them in `plugins/refract/files/textures`. That takes a few seconds.
-Who joins before it is done waits up to ten seconds for theirs. If it takes longer, they are let in with the old blocks and items, and get the pack the next time they join. If it fails, the log says why in one line and the next start tries again.
+Who joins before it is done waits up to ten seconds for theirs. If it takes longer, they are let in with the old blocks and items, and the game asks about the pack as soon as it is there. After a yes the blocks and items around them change. (A Calcite older than its plugin API 1.16 can't do that: there they get the pack the next time they join.) If it fails, the log says why in one line and the next start tries again.
 
 Players get the pack from your server, on the address and port they play on.
 
@@ -80,8 +80,8 @@ The server can't tell who has the folder. So when a player on 1.8 joins, the cha
 - **No thanks** ends it.
 
 Who has answered doesn't get the message again, and who said yes is offered the pack at each join. If a game closes before it has the pack, its player gets
-the message the next time and not the pack. `/refract textures` brings the message back. After a yes, items change at once, and blocks
-already in sight at the next join. What they get for it is few things: leaf litter, moss blocks and torchflowers.
+the message the next time and not the pack. `/refract textures` brings the message back. After a yes, items and blocks change at once.
+On a Calcite older than its plugin API 1.16 the blocks already in sight change at the next join. What they get for it is few things: leaf litter, moss blocks and torchflowers.
 
 `newer_textures_1_8_message = false` turns the message off, and then nobody on 1.8 gets the pack. `newer_textures_1_8 = true` offers it to all of
 them as they join, without the message: only for a server where everyone on 1.8 has the folder.

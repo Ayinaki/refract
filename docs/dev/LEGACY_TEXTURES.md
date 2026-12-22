@@ -394,14 +394,19 @@ marks and names of stand-in items are those of `engine/types/patch.calx`.
 **Who comes while the packs are made** waits for theirs. Asked for the address, Calcite says then that there is no such pack. The step in the engine holds
 the world back all the same (`ctx.await_pack()`), and the connection asks the plugin's global part, which knows how far the chain is (`stands` in
 `making.calx`). As soon as that player's pack is served it sends them the address, and the offer goes out as usual. After ten seconds, or if the chain has ended, it sends
-an empty one, and they are let in with the usual stand-ins. It is the same on every version:
+an empty one, and they are let in with the usual stand-ins. Who was let in for the time it took is sent the address later, in the world. It is the same on every version:
 
 | Who | Gets the pack |
 |---|---|
 | Joins while the packs are made, and theirs is there within ten seconds | At once, before the world |
-| Joins while the packs are made, and it takes longer | At the next join. By then the world is there, and blocks in sight would keep their old look, because Calcite has no way to send chunks once more |
+| Joins while the packs are made, and it takes longer | In the world, as soon as theirs is there. After a yes the blocks around them and the items they have change (below). On a Calcite before plugin API 1.16: at the next join |
 | Joins on 1.8, where the chat tells of the pack | The message comes when the pack is there, and the offer after a yes |
 | Joins a server with a pack of its own, on 1.20.3 or newer, while the packs are made | At the next join. The two have to go out together, and the server's own isn't kept waiting |
+
+**A pack that comes in the world.** What the game has by then was sent with the usual stand-ins, and would keep them. So once the game has the pack, Refract calls `connection_resend`
+([Calcite #1517](https://github.com/ellipog/calcite/pull/1517), plugin API 1.16), and Calcite sends the chunks around the player and the items they have once more, the nearest chunks first and at
+the pace the game takes them. They go through every step as they did the first time (`ctx.resend()`). The same happens after a yes in 1.8's chat, and when another plugin's pack takes the place of Refract's. An older Calcite can't do it.
+There Refract offers no pack in the world, but for a yes in 1.8's chat, where the blocks change at the next join and the message says so.
 
 **The message on 1.8** (`engine/steps/s777_778/invite.calx`). With `newer_textures_1_8` off, which is the default, the
 offer waits for the player's own word:
@@ -619,6 +624,5 @@ What the right size is should be measured, not guessed.
 
 ## What comes next
 
-1. After a yes in 1.8's chat, the chunks once more, so that the blocks in sight change too.
-2. The blocks of the other versions, with the same tool: 1.13 first, then 1.8 to 1.12.2.
-3. A block picked with the middle mouse button in creative mode comes as the item of its carrier up to 1.21.3, a note block for deepslate, because the client works that out by itself.
+1. The blocks of the other versions, with the same tool: 1.13 first, then 1.8 to 1.12.2.
+2. A block picked with the middle mouse button in creative mode comes as the item of its carrier up to 1.21.3, a note block for deepslate, because the client works that out by itself.
