@@ -87,9 +87,11 @@ packets. What is left:
 - **Stand-ins that are not solid where the block is**: lanterns, candles, amethyst, bamboo, rods, wall hanging signs and pitcher
   crops on versions without them. Who walks into one is put back until they turn away. *Measured* with bots on 1.8.9, 1.13.2 and
   1.16.5. Those versions have nothing small and solid that looks like them.
-- **Placing and using has not been gone through**: both halves of doors, beds and tall plants after a refusal, slabs onto slabs,
-  blocks that turn by the player's look, placing against a stand-in, buckets and waterlogging before 1.13, and every block that
-  answers a click. `place`, `use` and `refused` in the survival suite cover samples.
+- **A refused placing is only tried on samples**: both halves of doors, beds and tall plants, slabs onto slabs and buckets when the
+  server says no (`refused` in the survival suite). What is allowed has been gone through: every item placed on land and in water, and
+  every block clicked with an empty hand and 29 items, does on 1.8.9, 1.12.2, 1.13.2, 1.16.5 and 1.21.1 what it does on 26.4.1
+  ([how](TESTING.md#placing-and-using-every-block)). *Verified end to end* with bots; on 1.12.2 and 1.16.5 also with 100 ms of
+  latency, but for the clicks with something in the hand.
 - Known from #147: a hole dug from more than 5.5 blocks away stays open on the client, a sign put back has no text, and a bucket
   emptied under spawn protection can leave water only the client sees. *Read in code.*
 
