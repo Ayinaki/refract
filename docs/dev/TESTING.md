@@ -1253,7 +1253,8 @@ passed the scan on all 52 protocols. A concurrent encrypted run lost protocol
 ## What can't be tested automatically
 
 - **Real accounts.** `upstream/check-online.mjs` uses a local session service. Its
-  responses do not establish that a real Mojang account can join.
+  responses do not establish that a real Mojang account can join. With `--secure-chat` it also has a chat key for each
+  bot, made for the run, and the server asks for signed chat as it does by default.
 - **What a real client does with a packet.** `validate` checks layout; the bot checks what
   mineflayer understands. Neither renders the world, plays sounds, runs the client's own
   prediction or checks that a translated block looks right. Rendering, particles, sounds,

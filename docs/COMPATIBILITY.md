@@ -32,7 +32,7 @@ This page is about the newest code, on `main`. The last release, 0.2.0, is a lit
 | 1.20 to 1.20.1 | 763 | ✅ | ✅ 1.20.1 | 🟨 83 % | 🟩 100 % | 🟨 86 % | 🟧 73 % | 🟩 96 % | 🟩 97 % | 🟨 87 % ▸ | |
 | 1.19.4 | 762 | ✅ | ✅ 1.19.4 | 🟨 84 % | 🟩 100 % | 🟨 86 % | 🟧 73 % | 🟩 96 % | 🟩 97 % | 🟨 87 % | |
 | 1.19.3 | 761 | ✅ | ✅ 1.19.3 | 🟨 82 % | 🟩 100 % | 🟨 82 % | 🟧 72 % | 🟩 96 % | 🟩 97 % | 🟨 83 % ▸ | The smithing table opens as a hopper; with Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps (1.19 to 1.19.3); your game doesn't show a brush at work |
-| 1.19.1 to 1.19.2 | 760 | ✅ | ✅ 1.19.2 | 🟨 79 % | 🟩 100 % | 🟨 80 % | 🟧 66 % | 🟩 94 % | 🟩 97 % | 🟨 83 % | Who walks into a hanging sign on a wall is put back; a worn piglin head looks like a skeleton skull |
+| 1.19.1 to 1.19.2 | 760 | ✅ | ✅ 1.19.2 | 🟨 79 % | 🟩 100 % | 🟨 80 % | 🟧 66 % | 🟩 94 % | 🟩 97 % | 🟨 83 % | Who walks into a hanging sign on a wall is put back; on a server in online mode nobody sees your chat until its owner sets `enforce-secure-profile=false`; a worn piglin head looks like a skeleton skull |
 | 1.19 | 759 | ✅ | ✅ 1.19 | 🟨 79 % | 🟩 100 % | 🟨 80 % | 🟧 66 % | 🟩 94 % | 🟩 97 % | 🟨 83 % | |
 | 1.18.2 | 758 | ✅ | ✅ 1.18.2 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 62 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | Your game doesn't show a goat horn being blown |
 | 1.18 to 1.18.1 | 757 | ✅ | ✅ 1.18.1 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 62 % | 🟩 93 % | 🟩 97 % | 🟨 83 % | |
@@ -51,10 +51,10 @@ This page is about the newest code, on `main`. The last release, 0.2.0, is a lit
 | 1.14.2 | 485 | ✅ | ✅ 1.14.2 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 83 % | 🟩 94 % | 🟨 83 % | |
 | 1.14.1 | 480 | ✅ | ✅ 1.14.1 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 83 % | 🟩 94 % | 🟨 83 % | |
 | 1.14 | 477 | ✅ | ✅ 1.14 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 83 % | 🟩 94 % | 🟨 83 % | |
-| 1.13.2 | 404 | ✅ | ✅ 1.13.2 | 🟥 45 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟨 81 % | 🟩 92 % | 🟧 54 % ▸ | Lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows; you can stand on powder snow; with the pack, a stack shows a wrong count for a moment when you put more on it (1.9 to 1.13.2) |
-| 1.13.1 | 401 | ✅ | ✅ 1.13.1 | 🟥 45 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟨 81 % | 🟩 92 % | 🟧 54 % | |
-| 1.13 | 393 | ✅ | ✅ 1.13 | 🟥 45 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟨 81 % | 🟩 92 % | 🟧 54 % | |
-| 1.12.2 | 340 | ✅ | ✅ 1.12.2 | 🟥 34 % | 🟧 58 % | 🟧 57 % | 🟥 29 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | A mooshroom you brush is gone until you have been away; your game doesn't show a trident being aimed |
+| 1.13.2 | 404 | ✅ | ✅ 1.13.2 | 🟧 64 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟨 80 % | 🟩 92 % | 🟧 54 % ▸ | Lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows; with the pack, a stack shows a wrong count for a moment when you put more on it (1.9 to 1.13.2) |
+| 1.13.1 | 401 | ✅ | ✅ 1.13.1 | 🟧 64 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟨 80 % | 🟩 92 % | 🟧 54 % | |
+| 1.13 | 393 | ✅ | ✅ 1.13 | 🟧 64 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟨 79 % | 🟩 92 % | 🟧 54 % | |
+| 1.12.2 | 340 | ✅ | ✅ 1.12.2 | 🟥 34 % | 🟧 58 % | 🟧 57 % | 🟥 29 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | You can stand on powder snow; a mooshroom you brush is gone until you have been away; your game doesn't show a trident being aimed |
 | 1.12.1 | 338 | ✅ | ✅ 1.12.1 | 🟥 34 % | 🟧 58 % | 🟧 57 % | 🟥 29 % | 🟧 72 % | 🟩 91 % | 🟧 54 % | |
 | 1.12 | 335 | ✅ | ✅ 1.12 | 🟥 34 % | 🟧 58 % | 🟧 57 % | 🟥 29 % | 🟧 72 % | 🟩 91 % | 🟧 54 % | |
 | 1.11.1 to 1.11.2 | 316 | ✅ | ✅ 1.11.2 | 🟥 30 % | 🟧 54 % | 🟧 55 % | 🟥 28 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | There is no recipe book |
@@ -104,6 +104,7 @@ has seen every one of them there. What was played is in the two columns behind t
 | With Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps | 1.19 to 1.19.3 | measured |
 | Your game doesn't show a brush at work | 1.8 to 1.19.3 | read in code |
 | Who walks into a hanging sign on a wall is put back | 1.8 to 1.19.2 | read in code |
+| On a server in online mode nobody sees your chat until its owner sets `enforce-secure-profile=false` | 1.8 to 1.19.2 | measured |
 | A worn piglin head looks like a skeleton skull | 1.8 to 1.19.2 | measured |
 | Your game doesn't show a goat horn being blown | 1.8 to 1.18.2 | read in code |
 | You see 256 of the world's 384 blocks of height | 1.8 to 1.16.5 | measured |
@@ -113,8 +114,8 @@ has seen every one of them there. What was played is in the two columns behind t
 | With Refract 0.2.0 any stack jumps back for a moment when you click quickly on a slow connection | 1.8 to 1.16.5 | measured |
 | Lanterns are among those small blocks | 1.8 to 1.13.2 | measured |
 | Lecterns, looms, stonecutters, grindstones and cartography tables open as other windows | 1.8 to 1.13.2 | measured |
-| You can stand on powder snow | 1.8 to 1.13.2 | read in code |
 | With the pack, a stack shows a wrong count for a moment when you put more on it | 1.9 to 1.13.2 | measured |
+| You can stand on powder snow | 1.8 to 1.12.2 | read in code |
 | A mooshroom you brush is gone until you have been away | 1.8 to 1.12.2 | measured |
 | Your game doesn't show a trident being aimed | 1.8 to 1.12.2 | read in code |
 | There is no recipe book | 1.8 to 1.11.2 | its own game |

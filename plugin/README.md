@@ -29,7 +29,8 @@ With [a small resource pack](#newer-textures) from your server, much of it is sh
 | 1.19 to 26.3 | as themselves | [some as themselves](../docs/BLOCK_LOOKS.md) | |
 | 1.17 to 1.18.2 | as themselves | [many as themselves](../docs/BLOCK_LOOKS.md) | |
 | 1.14 to 1.16.5 | as themselves | [many as themselves](../docs/BLOCK_LOOKS.md) | 256 of the world's 384 blocks of height |
-| 1.9 to 1.13.2 | [most that aren't blocks](../docs/ITEMS.md#with-the-pack-on-19-to-1132) as themselves | the closest old one | the same |
+| 1.13 to 1.13.2 | [most that aren't blocks](../docs/ITEMS.md#with-the-pack-on-19-to-1132) as themselves | [many as themselves](../docs/BLOCK_LOOKS.md) | the same |
+| 1.9 to 1.12.2 | [most that aren't blocks](../docs/ITEMS.md#with-the-pack-on-19-to-1132) as themselves | the closest old one | the same |
 | 1.8 | the closest old one | the closest old one | the same, and no off hand or attack cooldown to see |
 
 Players who say no to the pack get the closest old one everywhere. Newer mobs are always the closest old one.
@@ -44,6 +45,9 @@ What each version was tested with, and which ones were played in Mojang's own ga
 - **1.8** shows one rider on a mount, and can't steer with elytra.
 - **Small blocks shown as something you can walk through**, such as a lantern shown as a torch up to 1.13.2: players who walk into one are put back.
 - **Up to 1.18.2 such a block breaks at one click** for the player, and comes back until the server is through with it.
+- **On a server in online mode, players on 1.19.2 and older can't chat**, and commands such as `/msg` and `/me` are refused, until you set
+  `enforce-secure-profile=false` in `server.properties` and restart. The server takes only signed chat, as Minecraft's own does, and those
+  versions can't sign it the way 26.4 asks. Accounts are still checked with Mojang, and players on 1.19.3 and newer go on signing.
 - **On a slow connection** a stack can jump back for a moment while a player on 1.16.5 or older clicks quickly. From 1.21.5 on this happens with items shown
   as another one.
 - **Not tried yet**: many players at once, and real accounts on more than four versions. Online login on the others was tested with
