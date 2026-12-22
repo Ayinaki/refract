@@ -146,9 +146,10 @@ export function oldCarriers (jar, all, down) {
 }
 
 // A silverfish makes a stone quick to dig. Few of those are met, and one that is sent as plain stone is dug as the
-// server says: the game shows it dug a little early or late.
+// server says: the game shows it dug a little early or late. The oak slab from before 1.3 sounds like stone, and only a
+// command gives one.
 function same (a, b) {
-  return felt(a) === felt(b) && a.facts.sound === b.facts.sound && a.facts.layer === b.facts.layer && !a.facts.tinted === !b.facts.tinted &&
+  return felt(a) === felt(b) && (a.facts.sound === b.facts.sound || a.block === 'petrified_oak_slab') && a.facts.layer === b.facts.layer && !a.facts.tinted === !b.facts.tinted &&
     (alike(a.is.hard, b.is.hard) || a.facts.class === 'InfestedBlock')
 }
 

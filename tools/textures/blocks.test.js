@@ -66,6 +66,13 @@ test('a block with something inside goes as the plain one, also when that one is
   assert.deepEqual(spare.map(s => [s.id, s.to]).sort((a, b) => a[0] - b[0]), [[0, 1], [2, 1], [3, 1], [4, 5]])
 })
 
+test('the oak slab only a command gives lends its states though it sounds like stone', () => {
+  const slab = { class: 'SlabBlock', states: { type: ['top', 'bottom', 'double'] }, look: p => `oak_${p.type}` }
+  const spare = other => spareOf(game({ oak_slab: { ...slab, sound: 'wood' }, [other]: slab })).spare.map(s => [s.id, s.to])
+  assert.deepEqual(spare('petrified_oak_slab'), [[3, 0], [4, 1], [5, 2]])
+  assert.deepEqual(spare('waxed_oak_slab'), [])
+})
+
 test('blocks get a look in their order, all of it or none', () => {
   const { spare } = spareOf(game({ target: TARGET }))
   const three = ['a', 'b', 'c'].map(name => look({ name }))

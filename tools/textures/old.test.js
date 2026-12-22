@@ -38,6 +38,10 @@ test('a line lends itself when all its states have a twin that looks and acts th
   const [spare, ...more] = slabs()
   assert.equal(more.length, 0)
   assert.deepEqual([spare.line, spare.ids, [...spare.twins], spare.as, spare.by], ['slab#all', [8], [[8, 16]], 2, 'two slabs'])
+  // One that sounds otherwise doesn't, but for the oak slab only a command gives.
+  const wood = { facts: facts({ class: 'SlabBlock', sound: 'wood' }) }
+  assert.deepEqual(slabs(wood), [])
+  assert.equal(slabs({ ...wood, block: 'petrified_oak_slab' }).length, 1)
   // Not one that takes twice as long to dig, and none whose looks depend on the blocks beside it.
   assert.deepEqual(slabs({ is: is({ hard: 2 }) }), [])
   assert.deepEqual(slabs({ placed: true }), [])
