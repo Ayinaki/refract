@@ -1,8 +1,12 @@
 // The rules of their own that 1.8 to 1.12.2 have, on made-up blocks: none of the games is here.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { wetness } from './carriers.js'
+import { CLIENTS } from './clients.js'
+import { blocks, stateOf } from './data.js'
 import { match } from './match.js'
 import { joined, oldCarriers, partsOfLine, upright } from './old.js'
+import { shownOn } from './shown.js'
 import { inOrder } from './wanted.js'
 
 const CUBE = [[0, 0, 0, 16, 16, 16]]
@@ -82,4 +86,11 @@ test('what has a stand-in of its own kind waits until the others have had their 
   const now = l => ({ block: 'any', props: {}, wet: false, ...l === flower.looks[0] ? { is: is({ solid: false }), facts: facts({ class: 'FlowerBlock' }) } : { is: is(), facts: facts() } })
   const first = protocol => match([flower, ore], [spare], now, protocol).shown.map(s => s.block.name)
   assert.deepEqual([first(340), first(404)], [['ore'], ['flower']])
+})
+
+test('what grows in water stays water, and is no plant in a hole in the sea', () => {
+  for (const { protocols: [protocol] } of CLIENTS.filter(c => c.protocols[0] < 393)) {
+    const dry = shownOn(protocol).looks.map(([id]) => stateOf(id)[0]).filter(name => wetness(blocks.get(name), {}))
+    assert.deepEqual([protocol, ...new Set(dry)], [protocol])
+  }
 })

@@ -4,7 +4,7 @@ Refract translates Minecraft Java packets inside Calcite. A 1.8 player and a 26.
 
 ## Install
 
-1. Use Calcite 26.4.1 with plugin API 1.12: any nightly build newer than 22 December 2026.
+1. Use Calcite 26.4.1 with plugin API 1.14: any nightly build newer than 22 December 2026.
 2. Stop the server and put one copy of `refract.calcite` in `plugins/`.
 3. Restart the server. Look for `Loaded plugin refract` in the log.
 

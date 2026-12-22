@@ -3,6 +3,7 @@
 // use one.
 import { paths, registriesIn, unreadable } from '../command-tree.js'
 import { listen, send } from '../player.js'
+import { takePacks } from '../packs.js'
 import { component, plainText } from '../text.js'
 
 const NAME = 'RefractOp'
@@ -25,6 +26,13 @@ class Guest {
       if (name === 'declare_commands') this.trees.push(data)
       if (name === 'tab_complete') this.answers.push(data)
     })
+  }
+
+  /** Joins, and says yes to a pack as the player did: the world waits for the answer. */
+  async join () {
+    const joined = this.client.connect()
+    if (this.ctx.options.packs) takePacks(this.client)
+    await joined
   }
 
   until (ready, ms) {
@@ -81,7 +89,7 @@ export default {
     }
     let guest = new Guest(ctx)
     try {
-      await guest.client.connect()
+      await guest.join()
       const short = old ? null : commands(await guest.tree(0, 'a player'))
       await server.order(`op ${NAME}`)
       const big = old ? null : commands(await guest.tree(1, 'a player made an operator'))
@@ -95,7 +103,7 @@ export default {
       await server.order(`op ${NAME}`)
       await ctx.idle(500)
       guest = new Guest(ctx)
-      await guest.client.connect()
+      await guest.join()
       const joined = old ? null : commands(await guest.tree(0, 'a player who joins as an operator'))
       if (joined !== big) ctx.problem(`an operator who joins has ${joined} commands, and one made while playing ${big}`)
       await use(guest)

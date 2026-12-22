@@ -1,5 +1,6 @@
 // What a version lacks of the newest game's blocks, and which of them its players meet most.
 import { gunzipSync } from 'node:zlib'
+import { wetness } from './carriers.js'
 import { blocks, states } from './data.js'
 import { partsOf, shapeOf } from './states.js'
 
@@ -21,7 +22,7 @@ export function wanted (jar, facts, down, up, idle) {
     for (const [id, props] of all) {
       const parts = partsOf(definition, props)
       const is = own.at(id - block.minStateId)
-      const wet = props.waterlogged === 'true'
+      const wet = wetness(block, props)
       const drawn = JSON.stringify(parts)
       const key = [drawn, wet, is.key, still && JSON.stringify({ ...props, ...Object.fromEntries(still.map(k => [k, 0])) })].join('|')
       if (!looks.has(key)) looks.set(key, { drawn, parts, wet, is, props, shape: shapeOf(jar, parts), states: [], usual: false })
