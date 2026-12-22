@@ -494,7 +494,23 @@ run(async () => {
       ...common,
       kind: 'vanilla',
       out: path.join(out, 'control'),
-      scenarios: [(t) => SCENARIOS.join(t, { stayMs: 15000 })],
+      // Never for main: whether 1.8.9 says that an item has no item when items come into sight, with no Refract near.
+      scenarios: [(t) => SCENARIOS.join(t, { stayMs: 1000 }), async (t) => {
+        const y = t.server.feet
+        t.server.command(`gamemode 1 ${t.name}`)
+        t.server.command('gamerule doMobSpawning false')
+        for (let i = 0; i < 12; i++) t.server.command(`summon Item ${i % 4 - 1.5} ${y + 1} ${3 + Math.floor(i / 4)} {Item:{id:"minecraft:stone",Count:1b},Age:-32768s,PickupDelay:32767s}`)
+        await t.sleep(1000)
+        for (let n = 0; n < 120; n++) {
+          t.server.command(`tp ${t.name} 400 ${y + 20} 400`)
+          await t.sleep(700)
+          t.server.command(`tp ${t.name} 0.5 ${y} 0.5 0 30`)
+          await t.sleep(700 + (n * 37) % 300)
+          if (n === 60) t.shot('the items')
+        }
+        const said = t.client.lines.filter(l => /has no item/.test(l))
+        log(`saw 12 items come 120 times, ${said.length} lines, of ${new Set(said.map(l => /entity (\d+)/.exec(l)?.[1])).size} items: ${said.slice(0, 12).join(' // ')}`)
+      }],
       startServer: (o) => vanillaServer({ ...o, installed, minor: minorOf(version) })
     })
     reports.push(r)
