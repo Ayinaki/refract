@@ -272,7 +272,7 @@ async function play (t, steps) {
         case 'left':
         case 'right':
           if (step.held) { display.keyDown(step.held); await t.sleep(300) }
-          await (kind === 'left' ? client.leftClick(step.left) : client.rightClick(step.right))
+          await client[`${kind}Click`](step[kind], step.shot && (() => t.shot(step.shot)))
           if (step.held) display.keyUp(step.held)
           break
         case 'click': await t.click(step.click, step.slot, step.button, step); break

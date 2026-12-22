@@ -134,6 +134,12 @@ test('metadata variants are told apart before 1.13', () => {
   assert.match(stackProblems(47, null, legacy(3, 1))[0], /server has nothing/)
   assert.deepEqual(stackProblems(47, null, { blockId: -1 }), [])
   assert.match(stackProblems(47, stack('iron_axe', 1, { 'minecraft:damage': 4 }), legacy(258, 1, 3))[0], /damage/)
+  // A pack that tells items apart by their wear moves it a little, and notes the real one.
+  const noted = (shown, real) => ({ ...legacy(278, 1, shown), nbtData: { type: 'compound', name: '', value: { 'Refract|worn': { type: 'int', value: real * 16 } } } })
+  const worn = stack('diamond_pickaxe', 1, { 'minecraft:damage': 1 })
+  assert.deepEqual(stackProblems(340, worn, noted(6, 1)), [])
+  assert.match(stackProblems(340, worn, noted(6, 2))[0], /server damage 1, client damage 2/)
+  assert.match(stackProblems(340, worn, noted(200, 1))[0], /the bar shows 200/)
 })
 
 test('names and lore must be in the form the version reads', () => {

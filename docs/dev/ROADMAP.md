@@ -33,7 +33,7 @@ Take an entry out in the pull request that fixes it, and add what you find.
   front is the proxy's.
 - **On 1.8 the server list has to allow resource packs first**, and nothing tells the player so. A chat message at the first join
   would. *Read in code.*
-- **A handful of items have the wrong tint, light or shimmer** below 1.21.5: `cherry_leaves`, `pale_oak_leaves`, `ominous_bottle` and a few
+- **A handful of items have the wrong tint, light or shimmer** below 1.21.5: `cherry_leaves`, `pale_oak_leaves` and a few
   more. *Measured.* The list per version is under the table in [LEGACY_TEXTURES](LEGACY_TEXTURES.md).
 
 ### Items
@@ -46,7 +46,9 @@ packets. What is left:
 - **Stand-ins stack higher or lower than the real item** up to 1.20.4, where a stack can't say its limit itself.
 - **A creative player who picks an item off a frame** on 1.21.3 or older gets it without what the version doesn't know. The game
   does that by itself, from the frame's metadata, which `engine/whole.calx` doesn't mark. *Read in code.*
-- **Items newer than the client have no look of their own before 1.14.** They show as their stand-in.
+- **Items that stack have no look of their own before 1.14**, and on 1.8 none has. They show as their stand-in. From 1.9 to 1.13.2 a
+  stack of an item that wears out would do, which #205 tried in Mojang's own client. Boats, rafts, and buckets and bowls with something in
+  them wait for the same fix there: the game would use the other hand too.
 
 ### Blocks
 

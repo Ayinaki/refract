@@ -224,9 +224,14 @@ fn damage_key(hi: i32) -> String {
     return "Refract|{hi}|Damage"
 }
 
+/// The note on a stack whose wear says which picture a client's resource pack shows (`steps.s777_778.looks`),
+/// and not how worn it is. It goes on as it is.
+pub const LOOK_NOTE: str = "Refract|worn"
+
 /// The damage to show for item `id` of `hi` with `damage`. If that is another number, the real one goes
 /// into `fields`, beside the mark.
 pub fn wear_down(fields: mut LinkedMap<String, Tag>, hi: i32, id: i32, damage: i32) -> i32 {
+    if fields.contains(String(LOOK_NOTE)) { return damage }
     let (real, shown) = wear(hi, id) else return damage
     let there = worn(damage, real, shown)
     if there != damage { fields.insert(damage_key(hi), Tag.Int(damage)) }
@@ -236,6 +241,7 @@ pub fn wear_down(fields: mut LinkedMap<String, Tag>, hi: i32, id: i32, damage: i
 /// The damage of item `id` of `hi` that is shown with `damage`, and takes the number beside the mark off.
 /// Where the client changed what it was shown, that counts.
 pub fn wear_back(fields: mut LinkedMap<String, Tag>, hi: i32, id: i32, damage: i32) -> i32 {
+    if fields.contains(String(LOOK_NOTE)) { return damage }
     let kept = fields.remove(damage_key(hi))
     let (real, shown) = wear(hi, id) else return damage
     // Without a number beside the mark it was the same one.

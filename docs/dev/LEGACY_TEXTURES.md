@@ -17,11 +17,12 @@ repository, the plugin file, a release, a CI cache or an artifact, screenshots w
 
 - **Every missing item has its own look on 1.14 and newer.** 809 items on 1.14.4, 28 on 26.3, with
   Minecraft's own models and textures.
+- **On 1.9 to 1.13.2 most items that don't stack have theirs**: 94 to 99 on each, such as copper tools, spears,
+  bundles and harnesses. Items that stack are still stand-ins there.
 - **Blocks are harder.** A game has only so many states to spare. 1.16.5 shows 211 of the 548 blocks it lacks as they are, and
   1.21.1 65 of 251: full cubes, leaves, plants, flat things, doors, trapdoors and fence gates. Most stairs and slabs, all walls and fences,
   and everything a game draws in code can't have their look. [BLOCK_LOOKS](../BLOCK_LOOKS.md) lists every block with the reason. The other versions follow.
-- **On 1.8 to 1.12 there is little to gain.** There are looks to spare for about 60 of 900 missing blocks, and
-  items can hardly be told apart.
+- **For blocks there is little to gain on 1.8 to 1.12.** There are looks to spare for about 60 of 900 missing ones.
 - **1.8 has a setting of its own, off.** 1.8.7 to 1.8.9 crash when a player says yes to a server's pack and
   their game folder has no `server-resource-packs`. That is a fault in Mojang's code.
 - **The operator sets nothing.** The plugin makes the packs and Calcite serves them on the game's own port.
@@ -120,7 +121,7 @@ Items are easier:
 | Client | How a stand-in item is told apart | How many |
 |---|---|---|
 | 1.8.9 | By item and damage value only | The six infested blocks. Only good for items that are blocks |
-| 1.9 to 1.13.2 | Also by how worn it is, but only items that wear out | Up to the 117 missing items on 1.12.2 that don't stack |
+| 1.9 to 1.13.2 | Also by how worn it is, but only items that wear out | **94 to 99 of the missing items that don't stack, done.** [How](#how-it-works) |
 | 1.14 and newer | `custom_model_data`, a number on the item | **Every missing item, done** |
 | 1.21.2 and newer | Also `item_model`, a name | **Every missing item, done** |
 
@@ -138,6 +139,16 @@ Items are easier:
 | 1.20.1 | 431 of 431 | 304 KB | | 26.1.2 | 180 of 180 | 128 KB |
 | 1.20.2 | 431 of 431 | 304 KB | | 26.2 | 149 of 149 | 107 KB |
 | 1.20.4 | 374 of 374 | 273 KB | | 26.3 | 28 of 28 | 20 KB |
+
+| Client | Items with a look | Pack | | Client | Items with a look | Pack |
+|---|---|---|---|---|---|---|
+| 1.9.4 | 99 of 1117 | 89 KB | | 1.12.2 | 97 of 1042 | 88 KB |
+| 1.10.2 | 99 of 1111 | 89 KB | | 1.13.2 | 94 of 896 | 85 KB |
+| 1.11.2 | 98 of 1091 | 89 KB | | | | |
+
+Left out there among those that don't stack: shulker boxes, boats and rafts, and buckets and bowls with something in
+them. Their stand-ins do something of their own when they are used, and none of the items that wear out does. Being
+usable goes before the look.
 
 Up to 1.21.3 a stand-in has one look, whatever state the item is in: a recovery compass points one way, and a
 bundle doesn't show whether there is something in it. From 1.21.4 the pack has the newest game's own item
@@ -234,6 +245,40 @@ model to draw. Up to 1.21.1 that is the number 14000000 + the item's 26.4 ID in 
 has the stand-in's own model again with one line more for each number. From 1.21.2 it is the item's name in
 `item_model`. The mark comes off again when the client sends the item back.
 
+From 1.9 to 1.13.2 a model can only go by how worn a stack is, and only for an item that wears out. So an item that
+doesn't stack goes as another that does wear out, its *base*, with a number of its own
+([`worn.js`](../../tools/textures/worn.js), [`worn.calx`](../../engine/textures/worn.calx)):
+
+- **It has no wear:** the stack can't break, so the game shows no bar, and its wear is the item's number. "Unbreakable" is
+  kept out of the tooltip. The base is a stone sword, which does nothing by itself when it is used. An empty list of
+  attributes takes a sword's strength and speed away.
+- **It is worn:** the base is the stand-in it has without the pack, such as an iron pickaxe for a copper one. The base's
+  uses are cut in up to 24 stretches, more than the bar has pixels. Which stretch says how worn the item is, and where
+  in the stretch says which item it is. Each has three uses there, because the game itself takes up to two off before the server
+  says so.
+- **It is a real one of that base:** it goes as it is, but for a wear that would show it as another item. That is moved
+  by a few uses, for this client only.
+
+The stack's own wear, and what was put on it, is noted in the stack and undone when the client sends it back.
+
+What else a stone sword is, for the items that aren't a sword (read in the 1.12.2 jar, and played in Mojang's own 1.9.4, 1.11.2, 1.12.2 and
+1.13.2 but for the crafting grid and the cooldown):
+
+| | In that game | What is done |
+|---|---|---|
+| Hitting | 5 damage, slower than a hand | An empty list of attributes: a hand's |
+| Wear bar, breaking | Wears by one or two at each hit or dig | Can't break, so neither |
+| Tooltip | "Unbreakable", its damage and speed | Hidden, and none |
+| Digging | Cobwebs 15 times faster, leaves and plants 1.5 times | Nothing. The server decides, and the block comes back: a cobweb after one to two seconds |
+| Creative | A sword breaks no block | Nothing. The click reaches the server, which breaks it, so it goes one round trip later |
+| Two in a crafting grid | Up to 1.11.2 the game shows a repaired sword by itself | Nothing. The server says at once what the grid gives |
+| Right click | Nothing, on a block, on an animal or in the air | Then the other hand acts, as with any stand-in that does nothing |
+| Cooldown | A goat horn's is the horn's, not the sword's | Not shown. The server keeps it |
+
+Up to 1.12.2 the game reads its pictures with Java's own reader. That makes a gray one too bright, and one that names a single
+color as see-through black there. The pack has those anew, with the same pixels in full color (`readable` in
+[`files.js`](../../tools/textures/files.js)). Iron nautilus armor is one.
+
 The game colors some items by itself, such as leaves and spawn eggs, and draws others by code, such as
 shields. Where the stand-in is one of those, the item goes as another one, under its own name.
 
@@ -302,7 +347,7 @@ What was looked at:
 | | |
 |---|---|
 | Every missing item in chests in Mojang's own client | The table below, version by version |
-| **Drag and drop**: a server nobody has set up, started once, then `refract.calcite` in its `plugins/` and a restart (`tests/harness/bin/textures.js --clients none --fetch none`, on Windows, Calcite `57cfa37cb`) | Verified end to end with bots on all 52 protocols: `calcite.properties` as Calcite wrote it, no setting of Refract's changed, packs ready 10 seconds after the restart. 1.14 to 26.3 are each offered their own pack on the address they joined on, and download it. 1.8 to 1.13.2, 26.4 and 26.4.1 are asked nothing |
+| **Drag and drop**: a server nobody has set up, started once, then `refract.calcite` in its `plugins/` and a restart (`tests/harness/bin/textures.js --clients none --fetch none`, on Windows, Calcite `57cfa37cb`) | Verified end to end with bots on all 52 protocols: `calcite.properties` as Calcite wrote it, no setting of Refract's changed, packs ready 10 seconds after the restart. 1.14 to 26.3 are each offered their own pack on the address they joined on, and download it. 1.8 to 1.13.2, 26.4 and 26.4.1 are asked nothing. That was before 1.9 to 1.13.2 had packs |
 | Every item of every pack, there and back through the engine | Unit-tested |
 | Every pack read back as its game would, for names that lead nowhere and forms it doesn't know | Checked by `tools/textures/build.js` |
 | Fetching from Mojang, a second start, a damaged pack, nine ways to fail or be denied, and strict mode (`tests/harness/bin/textures.js`) | Run against Calcite `a72680fb` on Windows, with a look at what Calcite hands out each time |
@@ -316,6 +361,14 @@ What was looked at:
 | An empty server that pauses after 1 second | The chain went on, and the packs were ready after 10 seconds |
 | Bots that say yes, late, no, that it failed, or nothing, and a server with its own pack (the same command) | Verified end to end on 1.8.9, 1.14.4, 1.16.5, 1.20.1, 1.21.1, 1.21.4 and 1.21.11, with Calcite `4a01b34d` serving the packs |
 
+**Worn items and what a sword does otherwise**, in Mojang's own 1.9.4, 1.11.2, 1.12.2 and 1.13.2 (scene `worn-items.json`, runs 50973038349 and
+50974927028, the pictures of the hands and the chest read on each, and the tooltips on 1.9.4 and 1.13.2):
+
+- New, a little worn, half worn and nearly broken, 27 kinds and states show the right item with a bar as long as it should be, also the real
+  tools beside them. A copper pickaxe that digs a stone is worn by one on the server and stays a copper pickaxe all the while.
+- A harness has no sword's lines in its tooltip. A harness and a mace hit a pig, and a disc used on grass does nothing.
+- In creative a disc in the hand breaks a block. In survival it breaks a cobweb for the player alone, and the server puts it back after one to two seconds.
+
 The items in Mojang's own client, version by version. Each run's scene is `tests/harness/scenes/newer-items.json`: the
 pack is accepted, everything the version lacks lies in chests, and six things are held in the hand. "Compared" is
 `tests/harness/bin/item-looks.js` against the same items in 26.4.1 (run 50937453409); "read" means that somebody looked at
@@ -324,6 +377,8 @@ the pictures. How a pack is shared is in `tools/textures/made.json`.
 | Version | Run | Seen |
 |---|---|---|
 | 1.8.9 | 50933843575 | Read. Leaf litter and moss show their own look, the rest their stand-ins; `dirt_path` has no picture |
+| 1.9.4, 1.12.2 | 50971665624, 50975597760 | 99 and 97 items with a look, read. Right. In the first run iron nautilus armor was too bright and black behind |
+| 1.11.2, 1.13.2 | 50971665624 | 98 and 94 with a look, read. Right on 1.13.2, and on 1.11.2 but for the same armor, which has the same file as on 1.12.2 now |
 | 1.14, 1.14.1, 1.14.2, 1.14.3 | 50942480813 | 809 items compared on each, the four the same but for what shimmers. The first twelve chests of 1.14 and all hands read. Off: 1, 2, 3, 4, 5 and 6 below |
 | 1.14.4 | 50925712830, 50927885574 | Read, before there was a comparison |
 | 1.15, 1.15.1 | 50943336720 | 802 compared on each. 25 of 30 chests are the same to the pixel as on 1.15.2, and the other five, eight chests of 1.15 and the hands were read. Off: 1, 2, 3, 4 |
@@ -356,8 +411,8 @@ What is off, all of it in the items and none in how a pack gets there:
 1. As items, `cherry_leaves` (up to 1.19.3), `pale_oak_leaves` (up to 1.20.6) and `mangrove_leaves` (up to 1.18.2) are tinted green.
 2. The light falls on `calibrated_sculk_sensor` (up to 1.16.5) and `shelf_mushroom` (1.15 to 1.16.5) from another side.
 3. `piglin_head` (up to 1.19.2) is Refract's own model and has its ears closer to the head; `decorated_pot` (up to 1.19.3) is darker.
-4. `ominous_bottle` shimmers as if enchanted, up to 1.20.4.
-5. `honey_bottle` is red and purple.
+4. `ominous_bottle` shimmered as if enchanted, up to 1.20.4. Right now that it goes as another bottle: read on 1.14.3 and 1.20.4 (run 50975597760).
+5. `honey_bottle` was red and purple. Right now, in the same run on 1.14.3.
 6. `honey_block` is paler.
 
 The copper golem statues, which have Refract's own model, lack the tip of the antenna up to 1.21.8. It is a few pixels and

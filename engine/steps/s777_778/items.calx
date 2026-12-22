@@ -116,14 +116,16 @@ impl Items {
         }
         if self.maps.down() {
             if let (c, body) = looks.model(item) {
-                patch.give(c, c, body)
+                _ = patch.give(c, c, body)
             }
+            try looks.wear(item, mut patch)
             if let (shown, name) = looks.goes_as(item) {
                 try patch.stand_for(self.maps.ids.from, item, Tag.String(name), named, kinds)
                 return try self.maps.item(shown)
             }
             return try patch.settle(self.maps.ids, item, mapped, named, kinds)
         }
+        try looks.unwear(mut patch)
         // Going up `mapped` is the item the client's stack is of, and the mark may name another.
         var real: i32? = none
         if let meant = try patch.marked(self.maps.ids.to) {
