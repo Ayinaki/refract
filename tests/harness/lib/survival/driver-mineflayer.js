@@ -236,6 +236,9 @@ export class MineflayerDriver {
 
   lookAt (pos, dy = 0.5) { return this.bot.lookAt(this.toClient(pos).offset(0.5, dy, 0.5), true) }
 
+  /** Turns to a point of the world at once. */
+  lookAtPoint (p) { return this.bot.lookAt(this.toClient(p), true) }
+
   /**
    * Digs as a client does: start, a swing each tick, then the finish and its own removal. The game adds up its
    * progress tick by tick, so an effect that comes during the dig counts from then on.

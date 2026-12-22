@@ -597,6 +597,7 @@ with the thirteen stages from `storage` on.
 | `floating-text` | A text display of two lines reaches 1.19.4 and newer as itself. An older client has an invisible stand for each line, with the line as a name that always shows, at the height 1.19.4 draws it. Other text, text that is too wide, a move, a transformation, a ride and the end of it follow. |
 | `displays` | Before 1.19.4 a block display is a stand that wears the block, with the middle where the display has it, also at half the size, moved and turned, and one display carries another. An item display is a dropped item that hovers there. From 1.19.4 on the client has them itself. |
 | `click-areas` | An `interaction` takes both mouse buttons wherever the player aims at it: one block, around a barrier (which would take the click if nothing stood out from it), three by three, as big as a player, and the upper one of two flat buttons. Nothing of it is beside it or above it. An ender pearl in the hand stays there. On a display it goes along, and who sits on it is as high as for the server. Before 1.19.4 the bot aims as that game does, at the entities it has. |
+| `cushion` | A right click on a cushion sits the player down, for the server and the client, the sneak key gets them up, and a hit breaks it. The bot aims at what its version has there: the cushion, an `interaction`, or before 1.19.4 a falling carpet. |
 | `swing` | A second client sees the player's arm move once for a click into the air, a hit, a placed block and a dropped item, and again and again while the player digs. |
 | `mob-names` | 21 mobs, from a cow to a frostbite. One the client lacks comes with its real name, and not as a name that always shows. One it has comes without. A name tag wins, before and after the client meets the mob, and the real name returns when it is taken away. |
 | `riders` | A chicken on a pig and a cow in a boat sit where they should as they come into view, and again when they have been away. |
@@ -1050,6 +1051,44 @@ node tests/harness/bin/semantics.js 404 --packet boss_bar  # one step, by its lo
 
 It is a tool for the person who works on a step, not a check. Many of its lines are right: the values are made up, so handlers refuse
 some, and a changed number is often the point of the step. Read the ones about your packet.
+
+## Placing and using every block
+
+The survival suite plays with chosen blocks. This one goes through all of them: players of an old version
+place every item that places a block (on the ground, on two walls, under a ceiling, on itself and at their
+feet) and click every block with an empty hand and with the items that do something to it. A 26.4.1 client
+looks on and says what became of the blocks, and that is compared with the same clicks by a 26.4.1 player.
+
+Each click goes where that version's own client would send it: along the line from the eye to the first outline
+it meets, with the outlines of the blocks it is shown. Those come from Mojang's servers
+([tools/blocks](../../tools/blocks/README.md)) and are not in the repository.
+
+```sh
+cd tests/harness
+# What 26.4.1 does. Twice, so what depends on chance is known and left out.
+node bin/block-use.js --task <name> --facts <folders> --reference <file> --clients 26.4.1
+node bin/block-use.js --task <name> --facts <folders> --reference <file> --clients 26.4.1
+node bin/block-use.js --task <name> --facts <folders> --reference <file> --clients 1.8.9,1.12.2,1.16.5
+```
+
+Thirty players (`--players 30`) take about twenty minutes for the first reference, and five to ten for each run after, which only
+tries what did something. A state is told as if the player looked east, since the same block may stand on another side of the
+player from run to run.
+
+`--what place`, `water`, `hand` or `tools` plays one part, and `--only <regex>` some blocks. With `--trace` every
+player's packets are in the log folder. The bots don't guess
+ahead as a client does. Instead each click is checked for the server's word on the two places a client may have
+changed by itself, and a click without it is a block that stays wrong.
+
+A case that differs is played once more at the end, by at most eight players, and told only if it differs again: when the machine stands still
+for some seconds, a hundred answers come too late. `<protocol>-once.json` in the log folder has those that differed only the first time. The same
+case there in every run is worth a look.
+
+What is left out, as it isn't a fault: a second click that meets another side of the block just placed, because the
+stand-in has another form there (the log says how many), where a dragon egg jumps to, how old a fire is and where it goes on to, what lies around from the click before, the light a daylight
+detector measures and the age a vine starts with. A block an old client can't point at at all, such as water, is
+only told if a click does something to it on 26.4.1. Water plants before 1.13 and fire before 1.16 are not clicked: those clients have nothing there to aim at. TNT
+doesn't go off in these runs, or it would take the blocks of the players beside it.
 
 ## Real-client checks
 

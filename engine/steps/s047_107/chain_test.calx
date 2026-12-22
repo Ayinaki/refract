@@ -223,9 +223,9 @@ fn object_motion_retains_fractions_and_reuses_orientation_for_large_moves() ! Er
     var t = try translator(107)
     var out = Output.new()
     _ = t.clientbound(0, spawn(2), mut out)
-    assert(out.problems.is_empty() and out.to_client.len() == 2usize)
-    assert(out.to_client[0].id == 14 and out.to_client[1].id == 18)
-    assert(to_hex(out.body(out.to_client[1])) == "01000100020003")
+    // Its speed follows in an `entity_velocity` of its own (`s769_770`), so 1.8 needs none here.
+    assert(out.problems.is_empty() and out.to_client.len() == 1usize)
+    assert(out.to_client[0].id == 14)
     _ = t.clientbound(0x39, from_hex("010505000101000000ff"), mut out)
     client(out, 28, "01aa0001010000007f")
     for expected in ["0100000001", "0101000001"] {

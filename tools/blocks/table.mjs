@@ -35,7 +35,9 @@ export function readFacts (file) {
     const old = !Array.isArray(b.states)
     const about = { name, needsTool: b.tool, dug: b.dug?.split(' ') ?? [], use: /_stairs$/.test(name) ? false : old ? b.use : !!(b.does.use || b.does.useWithoutItem || b.does.useItemOn), attack: old ? b.attack : !!b.does.attack }
     const put = (id, hit, aim, hardness, replaced) => states.set(id, { block: about, hit: shapes[hit], aim: shapes[aim], hardness, replaced: !!replaced })
-    if (old) for (const [id, s] of Object.entries(b.states)) put(Number(id), s[0], s[1], s[2], s[3])
+    // Up to 1.12.2 stairs name one whole block as what is aimed at, and then look at the boxes of the
+    // steps after all (`BlockStairs.collisionRayTrace`).
+    if (old) for (const [id, s] of Object.entries(b.states)) put(Number(id), s[0], /_stairs$/.test(name) ? s[0] : s[1], s[2], s[3])
     else {
       let id = b.first
       for (const [count, s] of b.states) for (let n = 0; n < count; n++) put(id++, s[0], s[1], s[5], s[7])

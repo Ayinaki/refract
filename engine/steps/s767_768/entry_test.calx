@@ -272,6 +272,25 @@ fn keys_held_while_riding_are_let_go_on_foot() {
 }
 
 @test
+fn a_rider_who_uses_an_item_keeps_their_keys() {
+    var t = translator(State.Play)
+    // A client from 1.17 to 1.20.6 says where it is before each hand's use of an item by itself.
+    let moved = "{"00".repeat(32)}00"
+    _ = up(mut t, State.Play, "steer_vehicle", String("000000003f80000000"))
+    for hand in ["00", "01"] {
+        assert(up(mut t, State.Play, "position_look", moved) == ["{sb("position_look")}:{moved}", "{sb("tick_end")}:"])
+        let used = up(mut t, State.Play, "use_item", "{hand}000000000000000000")
+        assert(used == ["{sb("use_item")}:{hand}000000000000000000"], "{used}")
+    }
+    _ = up(mut t, State.Play, "look", String("000000000000000000"))
+    assert(up(mut t, State.Play, "steer_vehicle", String("000000003f80000000")).len() == 0usize)
+    // Off the mount it goes on on foot, and then the keys are let go.
+    assert(up(mut t, State.Play, "position_look", moved).len() == 2usize)
+    let on = up(mut t, State.Play, "position_look", moved)
+    assert(on == ["{sb("player_input")}:00", "{sb("position_look")}:{moved}", "{sb("tick_end")}:"], "{on}")
+}
+
+@test
 fn a_new_player_holds_no_key() {
     // Dimension, its name, seed, game modes, debug and flat, no death place, portal cooldown.
     let world = "000161000000000000000000ff00000000"
