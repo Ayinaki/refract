@@ -68,8 +68,8 @@ used here and has merged. See the [install guide](../../plugin/README.md) for bu
   translator frame on a fresh install. Ordinary tick work keeps its 10 ms limit.
   An explicit per-plugin limit still applies. An overrun disconnects the client, and five in
   a minute switch the plugin off for everybody. Calcite counts the processor time of the call, so a slower
-  processor matters and a busy machine doesn't, and loop turns, 20 million a frame. A million of
-  Refract's turns take about 2.5 ms, so the time runs out first. What an owner can set is in the
+  processor matters and a busy machine doesn't, and loop turns, 20 million a frame. A call of a function
+  counts as a turn too. A million of Refract's turns take 0.5 to 2.5 ms, so the time runs out first. What an owner can set is in the
   [plugin's README](../../plugin/README.md#when-the-log-says-refract-ran-over-its-time-budget).
   The chart records runs with no operator override.
 - Direct clients range from 1.8 (47) through native 26.4.1 (779). The manifest pins
