@@ -139,8 +139,9 @@ takes to dig, the sound, and what a click does before the server has answered. T
 - **see-through blocks on solid carriers**, above.
 
 A plant can stand anywhere, though: the game leaves it to the server to break one on the wrong ground.
-And the carrier can do better than today's stand-in. A 1.8.9 player can't place leaf litter on grass today,
-because the game takes it for a dead bush and refuses by itself. With the pack it works.
+An item's carrier has to be one the game lets be put down where the real one goes. A 1.8.9 game takes no dead
+bush on grass and refuses by itself, which is why leaf litter is a brown dye there without the pack
+([MAPPINGS.md](MAPPINGS.md)). The pack's carrier can be put down as well.
 
 It also shows in small ways. Moss on a note block digs at a note block's speed (hardness 0.8, not 0.1)
 and sounds like wood. Leaf litter on a pressure plate has a thin outline where the real one has a slightly

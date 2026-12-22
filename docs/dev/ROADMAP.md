@@ -34,8 +34,11 @@ Take an entry out in the pull request that fixes it, and add what you find.
 [ITEMS](../ITEMS.md) lists what every item becomes on every version and what a creative player's stack loses. *Measured* in the
 packets. Its rows marked "Open" are what is left:
 
-- **Stand-ins that place, stack or act like something else**: raw metals as ore, bundles as leather that stacks to 64, cushions as
-  carpets. A spear can't be charged on 1.9 to 1.21.10. Start: `tools/datagen/mappings/fallbacks.txt`.
+- **Items used by holding the button do nothing** where the stand-in isn't held: spears on 1.9 to 1.21.10, tridents on 1.9 to
+  1.12.2, bundles, spyglasses, goat horns and brushes on the versions without them. The server never hears that the button was let go. *Read in
+  the packets.*
+- **Stand-ins stack higher or lower than the real item**, and a tool worn past the stand-in's durability looks broken. From 1.20.5 a
+  stack can say both itself. Start: `engine/types/patch.calx`.
 - **A creative player's stack comes back without what the version doesn't know**: an item model, a maximum stack size, a book's
   colours. Only when that player moves it. Start: the marks in `engine/types/substitute.calx` and `patch.calx`.
 - **Items newer than the client have no look of their own before 1.14.** They show as their stand-in.
@@ -54,14 +57,11 @@ packets. Its rows marked "Open" are what is left:
   *Read in code.*
 - **Stand-ins that are solid where the block is not.** Powder snow can be stood on up to 1.16.5. *Read in code.* Start: the block tables ([MAPPINGS](MAPPINGS.md)).
 - **Stand-ins that are not solid where the block is.** A campfire is fire up to 1.13.2, so it can't be aimed at, broken or cooked
-  on. A soul campfire is fire and a soul lantern a torch on 1.14 to 1.15.2, though those clients have the plain ones. The same
-  goes for lanterns, candles, amethyst, bamboo, sea pickles, rods and wall hanging signs on versions without them. *Read in
-  code*, and not known whether the server puts the player back.
+  on. The same goes for lanterns, candles, amethyst, bamboo, sea pickles, rods and wall hanging signs on versions without them.
+  *Read in code*, and not known whether the server puts the player back.
 - **Small plants as a lily pad**: big and small dripleaf, its stem and frogspawn. They look and stand wrong. *Read in code.*
 - **Block states the client doesn't know.** On 1.8.9 `26:4-7`, `137:2-5`, `137:8-13` and `175:12-13`, on 1.12.2 `26:4-7` and
   `175:12-13`. *Read in the tables*, the effect on screen is not known.
-- **Leaf litter can't be placed on grass** on 1.8.9: the client takes the item for a dead bush and refuses by itself. *Measured* in
-  Mojang's own client. Other items with a pickier stand-in are likely to do the same.
 - **Placing and using has not been gone through**: both halves of doors, beds and tall plants after a refusal, slabs onto slabs,
   blocks that turn by the player's look, placing against a stand-in, buckets and waterlogging before 1.13, and every block that
   answers a click. `place`, `use` and `refused` in the survival suite cover samples.
