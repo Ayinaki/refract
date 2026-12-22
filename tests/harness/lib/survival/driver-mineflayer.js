@@ -460,6 +460,31 @@ export class MineflayerDriver {
     await sleep(100)
   }
 
+  /** Jumps, and calls `falling` with the height above the ground on every tick of the way down. */
+  async jump (falling) {
+    this.bot.setControlState('jump', true)
+    await sleep(75)
+    this.bot.setControlState('jump', false)
+    await this.fall(falling)
+  }
+
+  /** Falls to the ground, from wherever the player is, and calls `falling` as `jump` does. */
+  async fall (falling, timeoutMs = 5000) {
+    const { entity } = this.bot
+    const floor = () => { let y = Math.floor(entity.position.y); while (y > -80 && this.bot.blockAt(new Vec3(entity.position.x, y - 1, entity.position.z))?.boundingBox !== 'block') y--; return y }
+    let last = entity.position.y
+    let down = false
+    for (const deadline = Date.now() + timeoutMs; Date.now() < deadline;) {
+      await new Promise(resolve => this.bot.once('move', resolve))
+      this.alive()
+      const { y } = entity.position
+      if (y < last) down = true
+      if (down && entity.onGround) return
+      if (down && y !== last) await falling(y - floor())
+      last = y
+    }
+  }
+
   /** Uses the held item on the face of a block, then swings. */
   async place (against, face = 1) {
     const normal = [new Vec3(0, -1, 0), new Vec3(0, 1, 0), new Vec3(0, 0, -1), new Vec3(0, 0, 1), new Vec3(-1, 0, 0), new Vec3(1, 0, 0)][face]

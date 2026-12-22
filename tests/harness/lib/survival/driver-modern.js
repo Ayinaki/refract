@@ -17,6 +17,7 @@ import { shownText } from './text.js'
 
 const AIR = new Set(['air', 'cave_air', 'void_air'])
 const GROUND = { onGround: true, hasHorizontalCollision: false }
+const FLYING = { onGround: false, hasHorizontalCollision: false }
 const EMPTY = { itemCount: 0 }
 // Only plain stacks. The checksums of others' components are left out.
 const hashed = s => isEmpty(s)
@@ -177,9 +178,10 @@ export class ModernDriver {
       this.send('player_loaded')
     }
     if (this.move) {
-      this.at = { ...this.at, ...this.move }
+      const { air, ...to } = this.move
+      this.at = { ...this.at, ...to }
       this.move = null
-      this.send('position_look', { ...this.at, flags: GROUND })
+      this.send('position_look', { ...this.at, flags: air ? FLYING : GROUND })
     }
     this.send('tick_end')
   }
@@ -374,6 +376,25 @@ export class ModernDriver {
     }
     await sleep(100)
   }
+
+  /** Jumps, and calls `falling` with the height above the ground on every tick of the way down. */
+  jump (falling) { return this.fall(falling, 0.42) }
+
+  /** Falls to the ground, from wherever the player is, and calls `falling` as `jump` does. */
+  async fall (falling, speed = 0) {
+    let floor = Math.floor(this.at.y)
+    while (floor > -80 && !this.solid(floor - 1)) floor--
+    for (let v = speed; ; v = (v - 0.08) * 0.98) {
+      this.alive()
+      const y = Math.max(floor, this.at.y + v)
+      this.move = { y, air: y > floor }
+      while (this.move) await sleep(5)
+      if (y === floor) return
+      if (v < 0) await falling(y - floor)
+    }
+  }
+
+  solid (y) { const b = this.block({ x: Math.floor(this.at.x), y, z: Math.floor(this.at.z) }); return Boolean(b && !b.air) }
 
   async place (against, face = 1) {
     this.send('block_place', {
