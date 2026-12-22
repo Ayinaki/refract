@@ -26,7 +26,7 @@ export const WHY = {
 const DRAWS = { solid: 0, cutout: 1, translucent: 2, tripwire: 2, undefined: 2 }
 
 /** The most of what is behind it a carrier can show, as `veil` of states.js counts it. */
-export const draws = carrier => /Leaves/.test(carrier.facts.class) ? 1 : DRAWS[carrier.facts.layer]
+export const draws = carrier => about(carrier.block, carrier.facts).draws
 
 // How fast a tool digs: of stone, of iron, and a good one of diamond with a spell on it.
 const SPEEDS = [4, 6, 18]
@@ -182,10 +182,11 @@ const SOUNDS = [
   /wool|bed|slime|honey|sponge|ghast/
 ]
 
-const abouts = new Map()
+const abouts = new WeakMap()
 function about (name, facts) {
   if (!abouts.has(facts)) {
     abouts.set(facts, {
+      draws: /Leaves/.test(facts.class) ? 1 : DRAWS[facts.layer],
       type: facts.class.replace(/^WeatheringCopper/, ''),
       tint: tintOf(name, facts),
       climbs: /Ladder|Vine|Scaffolding/.test(facts.class),
@@ -242,14 +243,20 @@ const sameness = look => look.drawn
 function choose (block, kinds, free, shared, now, protocol, slowly) {
   const options = block.looks.map(look => {
     const state = now(look)
-    const said = kinds.map(([kind, one]) => ({ kind, one, cost: cost(block, look, one, state, protocol, slowly) }))
-    const fits = said.filter(o => typeof o.cost === 'number').sort((a, b) => a.cost - b.cost)
+    const fits = []
+    const said = new Set()
+    for (const [kind, one] of kinds) {
+      const sum = cost(block, look, one, state, protocol, slowly)
+      if (typeof sum === 'number') fits.push({ kind, one, cost: sum })
+      else said.add(sum)
+    }
+    fits.sort((a, b) => a.cost - b.cost)
     const known = new Map(fits.map(o => [o.kind, o.cost]))
     const both = [...shared.get(sameness(look)) ?? []].filter(c => known.has(kindOf(c)))
     return { look, said, known, fits: fits.filter(o => free.get(o.kind).length), both }
   })
   const bare = options.find(o => !o.fits.length && !o.both.length)
-  if (bare) return { why: bare.known.size ? 'room' : ['light', 'quick', 'clear', 'shape'].find(w => bare.said.some(o => o.cost === w)) }
+  if (bare) return { why: bare.known.size ? 'room' : ['light', 'quick', 'clear', 'shape'].find(w => bare.said.has(w)) }
   // One kind of block for all of them if there is one, so that every side of a log digs alike.
   const families = new Set(options.flatMap(o => [...o.fits.map(f => f.one), ...o.both]).map(familyOf))
   let best = null

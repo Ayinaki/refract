@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
-import { embedded, inputs, lackedWorn, runs } from './build.js'
+import { embedded, stale } from './build.js'
 import { CLIENTS, meta } from './clients.js'
 import { items } from './data.js'
 import { Files } from './files.js'
 import { staysFor } from './items.js'
 import { faults } from './verify.js'
+import { lackedWorn, runs } from './version.js'
 import { wornModel } from './worn.js'
 
 const HERE = new URL('./', import.meta.url)
@@ -14,7 +15,7 @@ const engine = name => new URL(`../../engine/gen/${name}`, import.meta.url)
 const made = JSON.parse(fs.readFileSync(new URL('made.json', HERE), 'utf8'))
 
 test('the packs are made from what is here now', () => {
-  assert.equal(made.inputs, inputs(), 'run node tools/textures/build.js')
+  assert.deepEqual(stale(made), [], 'run node tools/textures/build.js')
   const [recipe, looks] = ['textures.bin', 'looks.bin'].map(f => fs.readFileSync(engine(f)))
   assert.equal(fs.readFileSync(engine('looks.calx'), 'utf8').replaceAll('\r\n', '\n'), embedded(recipe.length, looks.length))
   // The engine's table names the packs by the SHA-1s written down here.

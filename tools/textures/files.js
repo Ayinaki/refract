@@ -105,8 +105,16 @@ function source (jar, file) {
   return s
 }
 
+const resolved = new WeakMap()
 /** What a model comes to: its textures, elements and the way it is held, parents included. */
 export function resolve (jar, name) {
+  if (!resolved.has(jar)) resolved.set(jar, new Map())
+  const known = resolved.get(jar)
+  if (!known.has(name)) known.set(name, whole(jar, name))
+  return known.get(name)
+}
+
+function whole (jar, name) {
   const file = `models/${bare(name)}.json`
   if (!jar.has(file)) return { builtin: bare(name), textures: {}, display: {} }
   const m = jar.json(file)

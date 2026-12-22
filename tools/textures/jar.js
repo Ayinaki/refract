@@ -59,7 +59,7 @@ export async function about (version) {
   return JSON.parse(bytes)
 }
 
-/** The path of the client of `version`. */
+/** The path of the client of `version`, which may lie in the shared folder already. */
 export async function clientFile (version) {
   const { url, sha1: wanted } = (await about(version)).downloads.client
   if (ADDRESS.exec(url)?.[2] !== wanted) throw new Error(`the client's address has changed its form: ${url}`)
