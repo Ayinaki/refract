@@ -4,7 +4,7 @@
 |---|---|---|
 | `ci.yml` | Every pull request and every push to `main` | Checks, formatting, unit tests on Linux and Windows, and the sweeps over every version ([TESTING](TESTING.md)) |
 | `real-client.yml` | By hand | Mojang's own client ([REAL_CLIENTS](REAL_CLIENTS.md)) |
-| `nightly.yml` | Every night at 01:23 UTC, and by hand | Mojang's own client in all 52 versions on what is on `main`. A red one is somebody's to look at the next morning: a branch only plays what [its change reaches](REAL_CLIENTS.md#only-what-a-change-reaches) |
+| `nightly.yml` | Every night at 01:23 UTC, and by hand | Mojang's own client in all 52 versions on what is on `main`, and the code of 24 of them on [every value a server can send](TESTING.md#what-the-games-themselves-read). A red one is somebody's to look at the next morning: a branch only plays what [its change reaches](REAL_CLIENTS.md#only-what-a-change-reaches) |
 | `release-file.yml` | By hand | The round before a release: builds its one file and plays it in every way there is, on both systems ([below](#the-round-before-a-release)) |
 
 The account runs 40 jobs at once, all workflows and branches together. More than that wait in line. Look at what is

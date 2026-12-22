@@ -6,7 +6,7 @@ import { faults, plain } from '../lib/strict-text.js'
 import { missing } from '../lib/text-places.js'
 
 const refused = JSON.parse(fs.readFileSync(new URL('../../../tools/texts/refused.json', import.meta.url)))
-const ASKED = [765, 766, 767, 768, 769, 770, 772, 773, 774, 775, 776, 777, 779]
+const ASKED = [765, 766, 767, 768, 769, 770, 771, 772, 773, 774, 775, 776, 777, 778, 779]
 
 for (const protocol of ASKED) {
   test(`the strict reader refuses what the game of protocol ${protocol} refuses`, () => {
