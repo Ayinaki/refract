@@ -130,8 +130,7 @@ out. All *read in the client's files* unless it says otherwise.
 - **A cushion before 1.19.4** is a falling carpet: a quarter as high as it should be, and a click finds it a whole block high. Laid on a carpet, it
   takes that one out of the client's view until its block is told again.
 - **A thrown potion can lose its colour** on 1.9 to 1.9.4. Vanilla has the same fault.
-- **Wind charges burn** on 1.8 to 1.9.4, where they are small fireballs. A snowball would look right, but it falls there: these games have no
-  gravity to switch off.
+- **Wind charges burn** on 1.8, where they are small fireballs, and a player can't hit one away. Nothing white flies there without falling.
 
 ### Interface
 

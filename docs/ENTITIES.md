@@ -140,8 +140,8 @@ bold. **Name** says whether the player reads the real name when they aim at it, 
 | Vindicator | 0.6 × 1.95 | 1.11 | Witch (1.8 to 1.10.2) | yes |
 | Wandering Trader | 0.6 × 1.95 | 1.14 | Villager (1.8 to 1.13.2) | yes |
 | Warden | 0.9 × 2.9 | 1.19 | Iron Golem, **1.4 × 2.9** (1.8 to 1.8.9); Iron Golem, **1.4 × 2.7** (1.9 to 1.18.2) | yes |
-| Wind Charge | 0.31 × 0.31 | 1.20.3 | Small Fireball (1.8 to 1.9.4); Snowball (1.10 to 1.20.2) |  |
-| Wind Charge of a breeze | 0.31 × 0.31 | 1.20.5 | Small Fireball (1.8 to 1.9.4); Snowball (1.10 to 1.20.2); Wind Charge (1.20.3 to 1.20.4) |  |
+| Wind Charge | 0.31 × 0.31 | 1.20.3 | Small Fireball (1.8 to 1.8.9); Shulker Bullet (1.9 to 1.20.2) |  |
+| Wind Charge of a breeze | 0.31 × 0.31 | 1.20.5 | Small Fireball (1.8 to 1.8.9); Shulker Bullet (1.9 to 1.20.2); Wind Charge (1.20.3 to 1.20.4) |  |
 | Zoglin | 1.4 × 1.4 | 1.16 | Cow, **0.9 × 1.3** (1.8 to 1.8.9); Cow, **0.9 × 1.4** (1.9 to 1.9.4); Polar Bear (1.10 to 1.15.2) | yes |
 | Zombie Nautilus | 0.88 × 0.95 | 1.21.11 | Squid (1.8 to 1.21.10) | yes |
 

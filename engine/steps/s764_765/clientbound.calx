@@ -6,9 +6,8 @@ module steps.s764_765.clientbound
 import nbt.tag.{Form, copy, skip}
 import step.{Ctx, Handler}
 import steps.s764_765.crafter.{RESULT, pane}
-import steps.s764_765.store.{FALLING_BLOCK, SNOWBALL_764, Store, TNT, TNT_BLOCK_STATE, WIND_CHARGE}
+import steps.s764_765.store.{FALLING_BLOCK, SHULKER_BULLET_764, Store, TNT, TNT_BLOCK_STATE, WIND_CHARGE}
 import types.chunk.{sections}
-import types.metadata
 import types.sound.{sound_held}
 import types.substitute.{note}
 import types.v120
@@ -35,19 +34,15 @@ const STAT_KILLED_BY: i32 = 7
 /// (`ClientboundGameEventPacket`, 1.20.2 and 1.20.4 jars).
 const LEVEL_CHUNKS_LOAD_START: u8 = 13
 
-/// The oldest client whose entities can do without gravity (`Entity.hasNoGravity`, 1.10.2 jar: a
-/// snowball asks it before it falls).
-const FLOATS: i32 = 210
-
-/// The metadata entry that switches gravity off (`Entity.DATA_NO_GRAVITY`), and its serializer.
-const NO_GRAVITY: u8 = 5
-const BOOLEAN: i32 = 8
+/// The oldest client that has shulker bullets.
+const HAS_BULLETS: i32 = 107
 
 /// `spawn_entity` (vanilla `add_entity`): remembers the entity's type, maps the type and a
 /// falling block's state.
 ///
-/// A wind charge is a snowball without gravity, white, without fire and flying on as it was thrown. A
-/// client before 1.10 has no gravity to switch off, and gets a small fireball.
+/// A wind charge is a shulker's bullet: white, of its size, never on fire, flying on as it was thrown, and
+/// to be hit away as a wind charge is (`ShulkerBullet.isPickable` and `isOnFire`, 1.20.1 jar; the same in
+/// 1.9.4's). 1.8 has no shulkers, and gets a small fireball.
 pub struct SpawnEntity {}
 
 impl Handler<Store> for SpawnEntity {
@@ -57,8 +52,8 @@ impl Handler<Store> for SpawnEntity {
         out.varint(id)
         try ctx.r.copy_to(mut out, 16usize)
         let kind = try ctx.r.varint()
-        let floats = kind == WIND_CHARGE and ctx.words.client >= FLOATS
-        out.varint(if floats { SNOWBALL_764 } else { try ctx.store.down.entity(kind) })
+        let bullet = kind == WIND_CHARGE and ctx.words.client >= HAS_BULLETS
+        out.varint(if bullet { SHULKER_BULLET_764 } else { try ctx.store.down.entity(kind) })
         ctx.store.entities.insert(id, kind)
         // Position, pitch, yaw, head yaw.
         try ctx.r.copy_to(mut out, 27usize)
@@ -66,15 +61,6 @@ impl Handler<Store> for SpawnEntity {
         out.varint(if kind == FALLING_BLOCK { try ctx.store.down.state(data) } else { data })
         try ctx.r.copy_to(mut out, 6usize)
         ctx.forward("spawn_entity", out)
-        if floats {
-            var w = Writer.new()
-            w.varint(id)
-            w.u8(NO_GRAVITY)
-            w.varint(BOOLEAN)
-            w.bool(true)
-            w.u8(metadata.END)
-            ctx.to_client("entity_metadata", w)
-        }
     }
 }
 
