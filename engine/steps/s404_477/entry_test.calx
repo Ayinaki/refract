@@ -63,6 +63,26 @@ fn zeros(n: usize) -> String {
 }
 
 @test
+fn who_dies_and_comes_back_gets_a_new_world() {
+    var t = translator()
+    _ = translated(mut t, Bound.Clientbound, "login", from_hex("00000001 00 00000000 14 04666c6174 0a 00"))
+    let respawn = id_of(404, Bound.Clientbound, "respawn")
+    // The overworld again: the nether first. Then the nether, which is new, and then the nether again.
+    for (to, through) in [("00000000", some("ffffffff")), ("ffffffff", none), ("ffffffff", some("00000000"))] {
+        var out = Output.new()
+        _ = t.clientbound(id_of(477, Bound.Clientbound, "respawn"), from_hex("{to} 01 04666c6174"), mut out)
+        var expected = List<String>()
+        if let other = through { expected.push("{other}020104666c6174") }
+        expected.push("{to}020104666c6174")
+        let sent = out.to_client.copy()
+        assert(sent.len() == expected.len())
+        for (i, packet) in sent.enumerate() {
+            assert(packet.id == respawn and to_hex(out.body(packet)) == expected[i])
+        }
+    }
+}
+
+@test
 fn join_difficulty_and_positions() {
     var t = translator()
     check(mut t, "login", "00000001 00 00000000 14 04666c6174 0a 00", "00000001 00 00000000 02 14 04666c6174 00")

@@ -10,23 +10,14 @@ on:
     # When nobody waits for a machine.
     - cron: "23 1 * * *"
   workflow_dispatch:
-    inputs:
-      visits:
-        description: Let Mojang's own client visit too. Without it only the games' code reads, on the branch the run is started for
-        type: boolean
-        default: true
 
 permissions:
   contents: read
   actions: read
 
-env:
-  CALX_NO_UPDATE_CHECK: "1"
-
 jobs:
   visits:
     name: Visits
-    if: github.event_name == 'schedule' || inputs.visits
     uses: ./.github/workflows/real-client.yml
     with:
       versions: all
@@ -38,42 +29,9 @@ jobs:
       at_once: "25"
       per_machine: "1"
 
-  # "What the games themselves read" in docs/dev/TESTING.md. The games come from Mojang into a folder that is deleted
-  # again before the job ends: nothing of them may go in a cache or an artifact.
   reads:
-    name: Every value, read by the games
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v4
-      # ci.yml is the one place that names the Calx release, and get-sdk.sh the one that names the Calcite commit.
-      - run: |
-          echo "CALX_RELEASE=$(sed -n 's/^  CALX_RELEASE: //p' .github/workflows/ci.yml)" >> "$GITHUB_ENV"
-          echo "CALCITE_COMMIT=$(sed -n 's/^COMMIT=//p' plugin/get-sdk.sh)" >> "$GITHUB_ENV"
-      - uses: ./.github/actions/calx
-        with:
-          builds: xlate
-      - uses: ./.github/actions/calcite
-        with:
-          commit: ${{ env.CALCITE_COMMIT }}
-      # The newest games need Java 25, and the older ones run on it.
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 25
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: tests/harness/package-lock.json
-      - run: npm ci --prefix tests/harness --no-audit --no-fund
-      - name: Build the translator
-        run: calx build --release --fuel tools/xlate/xlate.calx -o "$RUNNER_TEMP/xlate"
-      - name: Have each game read every value
-        env:
-          REFRACT_CALCITE: ${{ github.workspace }}/calcite-bin/calcite
-          REFRACT_HARNESS_CACHE: ${{ runner.temp }}/harness-cache
-        run: node tests/harness/bin/every-value.js "$RUNNER_TEMP/xlate" --jobs 4
+    name: Reads
+    uses: ./.github/workflows/reads.yml
+    with:
+      ref: ""
+      calcite: ""

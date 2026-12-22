@@ -6,6 +6,7 @@ import state.{Bound, Dir, State}
 import std.json.{Json}
 import step.{Ctx, Handler, Table}
 import steps.s047_107.inventory.{plain}
+import steps.s047_107.off_hand.{SHIELD}
 import steps.s047_107.store.{Boss, Entity, Store}
 import steps.s340_393.legacy.{legacy}
 import wire.{Reader, Writer, from_hex, to_hex}
@@ -250,7 +251,7 @@ impl Handler<Store> for Use {
             // A legacy sword block can use a shield already equipped by the
             // server. Never swap or invent an item in the player's inventory.
             let sword = item == 267 or item == 268 or item == 272 or item == 276 or item == 283
-            body.varint(if sword and ctx.store.shield { 1 } else { 0 })
+            body.varint(if sword and ctx.store.pockets.off_hand == SHIELD { 1 } else { 0 })
             ctx.forward("use_item", body)
         } else {
             if face > 5 { fail "invalid placement face {face}" }

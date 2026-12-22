@@ -58,7 +58,9 @@ export async function olderSessionClient (protocol, port, attempt, timeoutMs = 2
       expect(attempt.matches(), 'missing or mismatched session lookup')
       if (name === 'disconnect') {
         expect(client.compressionThreshold < 0 && !identity, 'login advanced before refusal')
-        expect(JSON.parse(data.reason)?.translate === 'multiplayer.disconnect.unverified_username', 'wrong login refusal')
+        // 1.8 to 1.11.2 don't know the key, so Refract sends them the words.
+        const reason = JSON.parse(data.reason)
+        expect(protocol < 335 ? /couldn't verify your account/.test(reason?.text) : reason?.translate === 'multiplayer.disconnect.unverified_username', 'wrong login refusal')
         refused = true
         return
       }
@@ -73,6 +75,10 @@ export async function olderSessionClient (protocol, port, attempt, timeoutMs = 2
     }
     expect(identity && name !== 'kick_disconnect' && name !== 'disconnect', 'unexpected disconnect in ' + state)
     attempt.observe?.(name, data)
+    // Refract asks about its textures once they are made, and what the server sends waits for the answer. This player says no.
+    if (name === 'resource_pack_send' || name === 'add_resource_pack') {
+      client.write('resource_pack_receive', { hash: data.hash, uuid: data.uuid, result: 1 })
+    }
     if (name === 'login') {
       expect(state === 'play' && !play && client.uuid === attempt.uuid, 'expected one verified Play login')
       play = true

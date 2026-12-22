@@ -1,6 +1,7 @@
 # Builds the one file a release has, refract.calcite for Linux x64 and Windows x64, from one commit, and plays
 # that very file on Calcite's public nightly on both systems: dropped into a server nobody has set up, updated from
-# the version before, and every version through a whole session. Mojang's own client visits it too (real-client.yml).
+# the version before, and every version through a whole session. Mojang's own client visits it too (real-client.yml), and the
+# games' own code reads every value a server can send (reads.yml).
 # Started by hand. It publishes nothing: the file is an artifact of the run, and docs/dev/BUILDING.md ("A release") says
 # what comes next.
 name: release-file
@@ -176,9 +177,18 @@ jobs:
       ref: ${{ inputs.ref }}
       calcite: ${{ inputs.calcite }}
       file_run: ${{ github.run_id }}
-      # The account has 40 machines, and the jobs below take ten of them.
-      at_once: "30"
+      # The account has 40 machines, and the jobs below take eleven of them.
+      at_once: "29"
       per_machine: ${{ inputs.per_machine }}
+
+  # Takes Refract from the same commit as the file, so it needn't wait for it.
+  reads:
+    name: Reads
+    if: inputs.play
+    uses: ./.github/workflows/reads.yml
+    with:
+      ref: ${{ inputs.ref }}
+      calcite: ${{ inputs.calcite }}
 
   drop-in:
     name: Drag and drop (${{ matrix.os }})
