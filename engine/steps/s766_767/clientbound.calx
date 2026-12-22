@@ -6,7 +6,7 @@ module steps.s766_767.clientbound
 import nbt.tag.{Form, copy, read, write}
 import std.nbt.{Tag}
 import step.{Ctx, Handler}
-import steps.s766_767.store.{ENCHANTMENT_MENU, Motion, PAINTING, Store, fallback_painting}
+import steps.s766_767.store.{ENCHANTMENT_MENU, Motion, PAINTING, Store, WIND_CHARGES, fallback_painting}
 import types.metadata
 import types.modifier.{uuid_for}
 import types.particle.{particle}
@@ -40,24 +40,37 @@ const PARTIALLY_FILTERED: i32 = 2
 const PARAM_SENDER: i32 = 0
 const PARAM_TARGET: i32 = 1
 
-/// `spawn_entity` (vanilla `add_entity`): only watched, for the velocity of hurting projectiles
+/// The oldest client that shows a wind charge as something without a thrust of its own (`s764_765`).
+const COASTS: i32 = 210
+
+/// `spawn_entity` (vanilla `add_entity`): watched for the velocity of hurting projectiles
 /// (`set_projectile_power`) and for paintings (`BundleDelimiter`). Entity types, block states and the rest are the same in both.
+///
+/// For a hurting projectile 1.20.6 takes the speed in here for its thrust, 0.1 a tick that way
+/// (`AbstractHurtingProjectile.recreateFromPacket`, 1.20.6 jar), and its server sends a wind charge's,
+/// which is none. 1.21 sends the speed itself. So a wind charge is spawned at rest, and gets its speed
+/// from the `entity_velocity` behind it (`s769_770`). The small fireball that a client before 1.10 is shown can't do without.
 pub struct SpawnEntity {}
 
 impl Handler<Store> for SpawnEntity {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let id = try ctx.r.varint()
-        try ctx.r.skip(16usize)
+        ctx.w.varint(id)
+        try ctx.r.copy_to(mut ctx.w, 16usize)
         let kind = try ctx.r.varint()
-        // Position, pitch, yaw, head yaw, data.
-        try ctx.r.skip(27usize)
-        _ = try ctx.r.varint()
+        ctx.w.varint(kind)
+        // Position, pitch, yaw, head yaw.
+        try ctx.r.copy_to(mut ctx.w, 27usize)
+        ctx.w.varint(try ctx.r.varint())
         let motion = Motion { x: try ctx.r.i16(), y: try ctx.r.i16(), z: try ctx.r.i16() }
         ctx.store.spawned(id, kind, motion)
         if kind == PAINTING {
             ctx.store.bare = id
         }
-        ctx.pass()
+        let sent = if WIND_CHARGES.contains(kind) and ctx.words.client >= COASTS { Motion { x: 0, y: 0, z: 0 } } else { motion }
+        ctx.w.i16(sent.x)
+        ctx.w.i16(sent.y)
+        ctx.w.i16(sent.z)
     }
 }
 

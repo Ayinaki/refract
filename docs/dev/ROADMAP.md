@@ -126,8 +126,8 @@ out. All *read in the client's files* unless it says otherwise.
 - **A cushion before 1.19.4** is a falling carpet: a quarter as high as it should be, and a click finds it a whole block high. Laid on a carpet, it
   takes that one out of the client's view until its block is told again.
 - **A thrown potion can lose its colour** on 1.9 to 1.9.4. Vanilla has the same fault.
-- **Wind charges burn** from 1.8 to 1.20.2, where they are small fireballs. They fly as they should. *Seen in Mojang's client* 1.16.5 and 1.20.1. A snowball would look
-  right, but it falls on 1.8 and 1.9, which have no gravity to switch off.
+- **Wind charges burn** on 1.8 to 1.9.4, where they are small fireballs. A snowball would look right, but it falls there: these games have no
+  gravity to switch off.
 
 ### Interface
 
@@ -169,8 +169,8 @@ out. All *read in the client's files* unless it says otherwise.
 - **A Velocity in online mode**, with real accounts, and the resource packs behind a proxy are not tried
   ([Behind Velocity](TESTING.md#behind-velocity)).
 - **CI** runs no survival session.
-- **Scenes not run in Mojang's own client** ([REAL_CLIENTS](REAL_CLIENTS.md)): a camel on 1.18.2, a mooshroom on 1.21.1, a small salmon
-  on 1.21.3, the scoreboard and `stopsound` for `ui`.
+- **Scenes not run in Mojang's own client** ([REAL_CLIENTS](REAL_CLIENTS.md)): the scoreboard and `stopsound`
+  for `ui`.
 
 ## Translation and multiplayer checks
 

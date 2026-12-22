@@ -583,7 +583,7 @@ fallback entity_type *_chest_boat | *_chest_raft -> oak_chest_boat | chest_boat 
 fallback entity_type *_boat | *_raft -> oak_boat | boat
 fallback entity_type chest_boat -> boat
 fallback entity_type lingering_potion | splash_potion -> potion | splash_potion
-fallback entity_type wind_charge | breeze_wind_charge -> small_fireball
+fallback entity_type wind_charge | breeze_wind_charge -> wind_charge | small_fireball
 fallback entity_type *_minecart -> minecart
 fallback entity_type *_arrow -> arrow
 fallback entity_type trident -> arrow
