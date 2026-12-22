@@ -10,13 +10,16 @@ module steps.s767_768.entry
 
 import state.{Bound, Dir, State}
 import step.{Step, Table}
-import steps.s767_768.clientbound.{Advancements, BlockAction, BlockChange, BlockEntityData, Chunk, ContainerClose, ContainerContent, ContainerSetData, ContainerSetSlot, EntityLook, EntityMetadata, EntityMoveLook, EntityStatus, EntityTeleport, Explode, HorseScreenOpen, LevelEvent, LevelParticles, Login, MerchantOffers, MoveMinecart, MultiBlockChange, OpenScreen, PlayerInfo, PlayerRotation, Position, RelEntityMove, RemoveEntities, Respawn, SetCooldown, SetCursorItem, SetEquipment, SetPlayerInventory, Sound, SpawnEntity, SpawnExperienceOrb, Statistics, SyncEntityPosition, UpdateAttributes, UpdateRecipes, UpdateTime}
+import steps.s767_768.clientbound.{Advancements, BlockAction, BlockChange, BlockEntityData, Chunk, ContainerClose, ContainerContent, ContainerSetData, ContainerSetSlot, EntityLook, EntityMetadata, EntityMoveLook, EntityStatus, EntityTeleport, Explode, HeldByServer, HorseScreenOpen, LevelEvent, LevelParticles, Login, MerchantOffers, MoveMinecart, MultiBlockChange, OpenScreen, PlayerInfo, PlayerRotation, Position, RelEntityMove, RemoveEntities, Respawn, SetCooldown, SetCursorItem, SetEquipment, SetPlayerInventory, Sound, SpawnEntity, SpawnExperienceOrb, Statistics, SyncEntityPosition, UpdateAttributes, UpdateRecipes, UpdateTime}
 import steps.s767_768.recipes.{ChangeSettings, PlaceGhostRecipe, PlaceRecipe, RecipeBookAdd, RecipeBookRemove, RecipeBookSettings, SeenRecipe}
 import steps.s767_768.registries.{RegistryData, UpdateTags}
-import steps.s767_768.serverbound.{ClientInformation, ContainerButtonClick, ContainerClick, ContainerClose as ContainerCloseUp, Moved, PlayerCommand, SetCreativeModeSlot, SteerVehicle, TeleportConfirm, UseItemOn}
+import steps.s767_768.serverbound.{ClientInformation, ContainerButtonClick, ContainerClick, ContainerClose as ContainerCloseUp, HeldByClient, Moved, PlayerCommand, SetCreativeModeSlot, SteerVehicle, TeleportConfirm, UseItemOn}
 import steps.s767_768.store.{Store, new_store, serve}
 
-pub fn step() -> Step {
+pub fn step() -> Step { return table().build_serving(new_store, serve) }
+
+/// The step's table, which a test builds for a client of its own.
+pub fn table() -> Table<Store> {
     var t = Table<Store>.new(767, 768)
     let down = Dir.Down
     let config = State.Configuration
@@ -58,9 +61,10 @@ pub fn step() -> Step {
     t.rewrite<ContainerClose>(down, play, cb, "close_window")
     t.custom<OpenScreen>(down, play, cb, "open_window")
     t.rewrite<HorseScreenOpen>(down, play, cb, "open_horse_window")
-    t.rewrite<ContainerSetData>(down, play, cb, "craft_progress_bar")
-    t.rewrite<ContainerContent>(down, play, cb, "window_items")
-    t.rewrite<ContainerSetSlot>(down, play, cb, "set_slot")
+    t.custom<ContainerSetData>(down, play, cb, "craft_progress_bar")
+    t.custom<ContainerContent>(down, play, cb, "window_items")
+    t.custom<ContainerSetSlot>(down, play, cb, "set_slot")
+    t.custom<HeldByServer>(down, play, cb, "held_item_slot")
     t.custom<SetCursorItem>(down, play, cb, "set_cursor_item")
     t.custom<SetPlayerInventory>(down, play, cb, "set_player_inventory")
     t.rewrite<MerchantOffers>(down, play, cb, "trade_list")
@@ -93,7 +97,8 @@ pub fn step() -> Step {
     }
     t.rewrite<UseItemOn>(down, play, sb, "block_place")
     t.rewrite<ContainerCloseUp>(down, play, sb, "close_window")
-    t.rewrite<ContainerClick>(down, play, sb, "window_click")
+    t.custom<ContainerClick>(down, play, sb, "window_click")
+    t.custom<HeldByClient>(down, play, sb, "held_item_slot")
     t.custom<ContainerButtonClick>(down, play, sb, "enchant_item")
     t.custom<SetCreativeModeSlot>(down, play, sb, "set_creative_slot")
     t.custom<TeleportConfirm>(down, play, sb, "teleport_confirm")
@@ -102,5 +107,5 @@ pub fn step() -> Step {
     t.custom<PlaceRecipe>(down, play, sb, "craft_recipe_request")
     t.custom<SeenRecipe>(down, play, sb, "displayed_recipe")
     t.custom<ChangeSettings>(down, play, sb, "recipe_book")
-    return t.build_serving(new_store, serve)
+    return t
 }

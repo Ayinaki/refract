@@ -260,6 +260,39 @@ fn local_passenger_has_priority_and_dismount_stops_boat_input() ! Error {
     server(out, 21, "000000003f80000000")
 }
 
+fn mob(id: i32) -> List<u8> {
+    var raw = Writer.new()
+    raw.varint(id)
+    raw.raw([0; 16])
+    // A zombie, its place, angles and speed, and no data.
+    raw.u8(54)
+    raw.raw([0; 33])
+    raw.u8(255)
+    return raw.into_bytes()
+}
+
+@test
+fn a_rider_sits_down_once_the_client_has_it_and_its_mount() ! Error {
+    var t = try translator(107)
+    var out = Output.new()
+    // In view the mount comes first and then its rider, or the other way around. The server names
+    // the riders after each of them.
+    for (first, second) in [(1, 2), (4, 3)] {
+        let riding = if first == 1 { "010102" } else { "030104" }
+        _ = t.clientbound(3, mob(first), mut out)
+        _ = t.clientbound(0x40, from_hex(riding), mut out)
+        assert(out.problems.is_empty() and out.to_client.is_empty())
+        _ = t.clientbound(3, mob(second), mut out)
+        _ = t.clientbound(0x40, from_hex(riding), mut out)
+        client(out, 27, if first == 1 { "000000020000000100" } else { "000000040000000300" })
+    }
+    // Out of view and back.
+    _ = t.clientbound(0x30, from_hex("0102"), mut out)
+    _ = t.clientbound(3, mob(2), mut out)
+    _ = t.clientbound(0x40, from_hex("010102"), mut out)
+    client(out, 27, "000000020000000100")
+}
+
 @test
 fn signs_sounds_effects_and_unloads_reach_legacy_packet_ids() ! Error {
     var t = try translator(110)
@@ -289,6 +322,55 @@ fn slots_of_the_stored_inventory_reach_window_zero() ! Error {
     client(out, 0x2f, "000009 ffff")
     _ = t.clientbound(0x16, from_hex("fe0027 012a01000000"), mut out)
     client(out, 0x2f, "000005 012a01000000")
+}
+
+@test
+fn the_button_is_let_go_when_the_client_stops_using_a_stand_in() ! Error {
+    // What the client sends, a use of an item in the air by its ID and damage or a tick (`flying`), and
+    // the server's word that the player (entity 1) uses something. The tick at which the server hears that
+    // the button is up, or -1.
+    let compass = "8:ffffffffffffffffff0159010000000000 00".replace(" ", "")
+    let bow = "8:ffffffffffffffffff0105010000000000 00".replace(" ", "")
+    let on = "S:01050001ff"
+    let off = "S:01050000ff"
+    for (sent, expected) in [
+        // One click, and the server's word comes two ticks later.
+        ("{compass} . . {on} . . . . . .", 6),
+        // Held for nine ticks.
+        ("{compass} {on} . . . . {compass} . . . . {compass} . . . . . . .", 14),
+        // A slow connection: the word comes after the button is up.
+        ("{compass} . . . . . . . . {on} . .", 9),
+        // Nothing is used, or no longer.
+        ("{compass} . . . . . . .", -1),
+        ("{compass} {on} . . {off} . . . .", -1),
+        // The client says so itself.
+        ("{bow} {on} . . . . . . . .", -1),
+    ] {
+        var t = try translator(107)
+        var out = Output.new()
+        _ = t.clientbound(0x23, from_hex("00000001 00 00 01 14 0764656661756c74 00"), mut out)
+        assert(out.problems.is_empty())
+        var tick = 0
+        var heard = -1
+        for packet in sent.split(" ") {
+            if packet == "." {
+                tick += 1
+                _ = t.serverbound(3, from_hex("01"), mut out)
+                for p in out.to_server {
+                    if p.id == 0x13 {
+                        assert(heard == -1 and to_hex(out.body(p)) == "05000000000000000000")
+                        heard = tick
+                    }
+                }
+            } else if packet.starts_with("S:") {
+                _ = t.clientbound(0x39, from_hex(packet[2..].copy()), mut out)
+            } else {
+                _ = t.serverbound(8, from_hex(packet[2..].copy()), mut out)
+            }
+            assert(out.problems.is_empty())
+        }
+        assert(heard == expected, "{sent}: let go at {heard}")
+    }
 }
 
 @test
