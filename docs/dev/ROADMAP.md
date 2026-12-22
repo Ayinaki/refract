@@ -152,6 +152,11 @@ out. All *read in the client's files* unless it says otherwise.
 - **Newer clients on an older server** are not supported. Add routes as protocols appear beyond the server. The steps that lead up
   don't make a general implementation.
 - **Many players at once**: joins at the same moment, memory per player and frame times during heavy play are not measured.
+- **A call that took too long on 1.21.1**, *seen once* and ours until shown otherwise: 20.262 ms of 20 in `net`, which cost the player the
+  connection. There were ten bots, the machine was busy to 94 to 99 %, and the player was flying over new land. The packet isn't
+  known, as Calcite's report went with the server's folder. By loop turns nothing stands out: in three recorded visits to the same server, 197,000 packets,
+  the dearest on 1.21.1 is the registries at the join with 548,000 (1.21.8: 320,000), and a chunk in flight takes at most 74,000 (60,000).
+  A million is 0.5 to 1.7 ms ([how](TESTING.md#the-slowest-call)).
 
 ### Tools and tests
 
