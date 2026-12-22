@@ -136,7 +136,6 @@ export function cost (block, look, carrier, now, protocol, slowly = false) {
   // A player clicks what they see. What goes past the carrier hits the block behind it, and digs that. How the stand-in
   // does is no excuse, because that one looks like what it is.
   const past = missed(atRest(real), atRest(is))
-  if (past > PAST) return 'shape'
   if (mine.climbs !== its.climbs) return 'shape'
   if (facts.friction !== block.facts.friction && now.facts.friction === block.facts.friction) return 'shape'
   // Redstone ore that is lit gives 9, and nobody lights a room with it.
