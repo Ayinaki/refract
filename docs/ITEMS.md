@@ -16,7 +16,7 @@ stacks that don't come back whole when a creative player moves them.
 
 | Version | Not in that game | Broken | Another kind | Block or item | Held back | Used another way | Stack size | Durability | Material | Known word in English | Changed on the way back |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 1.8 to 1.8.9 | 1134 | 0 | 160 | 106 | 0 | 30 | 51 | 1 | 131 | 2 | 0 of 31000 |
+| 1.8 to 1.8.9 | 1135 | 0 | 160 | 106 | 0 | 30 | 51 | 1 | 131 | 2 | 0 of 31000 |
 | 1.9 | 1097 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 137 | 3 | 0 of 31000 |
 | 1.9.1 | 1097 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 137 | 3 | 0 of 31000 |
 | 1.9.2 | 1097 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 137 | 3 | 0 of 31000 |
@@ -186,27 +186,27 @@ What holding the use button does in the player's own game.
 | Items | What | Shown as | Versions | Why |
 |---|---|---|---|---|
 | `bundle`, `*_bundle` (16) | can't empty | `saddle` | 1.8 to 1.16.5 | The game repeats the use while the button is down, and the server hears when it is let go. |
-| `diamond_spear` | can't charge | `diamond_sword` | 1.9 to 1.21.10 | 1.8 guards with every weapon. |
-| `golden_spear` | can't charge | `golden_sword` | 1.9 to 1.21.10 | 1.8 guards with every weapon. |
-| `iron_spear` | can't charge | `iron_sword` | 1.9 to 1.21.10 | 1.8 guards with every weapon. |
-| `stone_spear` | can't charge | `stone_sword` | 1.9 to 1.21.10 | 1.8 guards with every weapon. |
-| `wooden_spear` | can't charge | `wooden_sword` | 1.9 to 1.21.10 | 1.8 guards with every weapon. |
-| `copper_spear` | can't charge | `iron_sword` | 1.9 to 1.21.8 | 1.8 guards with every weapon. |
+| `diamond_spear` | can't charge | `diamond_sword` | 1.9 to 1.21.10 | A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go. |
+| `golden_spear` | can't charge | `golden_sword` | 1.9 to 1.21.10 | A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go. |
+| `iron_spear` | can't charge | `iron_sword` | 1.9 to 1.21.10 | A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go. |
+| `stone_spear` | can't charge | `stone_sword` | 1.9 to 1.21.10 | A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go. |
+| `wooden_spear` | can't charge | `wooden_sword` | 1.9 to 1.21.10 | A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go. |
+| `copper_spear` | can't charge | `iron_sword` | 1.9 to 1.21.8 | A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go. |
 | `brush` | can't brush | `shears` | 1.8 to 1.19.3 | The game repeats the use while the button is down, and the server hears when it is let go. |
 | `goat_horn` | can't blow | `bone` | 1.8 to 1.18.2 | The game repeats the use while the button is down, and the server hears when it is let go. |
 | `spyglass` | can't look | `compass` | 1.8 to 1.16.5 | The game repeats the use while the button is down, and the server hears when it is let go. |
-| `netherite_spear` | can't charge | `netherite_sword` | 1.16 to 1.21.10 | 1.8 guards with every weapon. |
-| `netherite_spear` | can't charge | `diamond_sword` | 1.9 to 1.15.2 | 1.8 guards with every weapon. |
-| `trident` | can't aim | `iron_sword` | 1.9 to 1.12.2 | 1.8 guards with every weapon. |
+| `netherite_spear` | can't charge | `netherite_sword` | 1.16 to 1.21.10 | A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go. |
+| `netherite_spear` | can't charge | `diamond_sword` | 1.9 to 1.15.2 | A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go. |
+| `trident` | can't aim | `iron_sword` | 1.9 to 1.12.2 | A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go. |
 | `knowledge_book` | read as nothing | `enchanted_book` | 1.8 to 1.11.2 | The game has no recipe book to show. The server learns that it was used. |
-| `diamond_spear`, `netherite_spear` | charge as guard | `diamond_sword` | 1.8 to 1.8.9 | 1.8 guards with every weapon. |
-| `copper_spear`, `iron_spear` | charge as guard | `iron_sword` | 1.8 to 1.8.9 | 1.8 guards with every weapon. |
-| `trident` | aim as guard | `iron_sword` | 1.8 to 1.8.9 | 1.8 guards with every weapon. |
-| `copper_spear` | can't charge | `copper_sword` | 1.21.9 to 1.21.10 | 1.8 guards with every weapon. |
-| `golden_spear` | charge as guard | `golden_sword` | 1.8 to 1.8.9 | 1.8 guards with every weapon. |
-| `stone_spear` | charge as guard | `stone_sword` | 1.8 to 1.8.9 | 1.8 guards with every weapon. |
-| `wooden_spear` | charge as guard | `wooden_sword` | 1.8 to 1.8.9 | 1.8 guards with every weapon. |
-| `mace` | guard for nothing (no use) | `iron_sword` | 1.8 to 1.8.9 | 1.8 guards with every weapon. |
+| `diamond_spear`, `netherite_spear` | charge as guard | `diamond_sword` | 1.8 to 1.8.9 | A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go. |
+| `copper_spear`, `iron_spear` | charge as guard | `iron_sword` | 1.8 to 1.8.9 | A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go. |
+| `trident` | aim as guard | `iron_sword` | 1.8 to 1.8.9 | A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go. |
+| `copper_spear` | can't charge | `copper_sword` | 1.21.9 to 1.21.10 | A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go. |
+| `golden_spear` | charge as guard | `golden_sword` | 1.8 to 1.8.9 | A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go. |
+| `stone_spear` | charge as guard | `stone_sword` | 1.8 to 1.8.9 | A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go. |
+| `wooden_spear` | charge as guard | `wooden_sword` | 1.8 to 1.8.9 | A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go. |
+| `mace` | guard for nothing (no use) | `iron_sword` | 1.8 to 1.8.9 | A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go. |
 
 ### Another stack size
 
@@ -237,20 +237,20 @@ Whether the item has a durability bar, and whether the bar is as long as the rea
 
 ### Another material
 
-Told by the tool that digs it best. It decides how the block looks and how long the game thinks digging takes.
+Told by the tool that digs it best. The game hears from Refract how fast the server digs it, so what differs is how it looks and sounds.
 
 | Items | What | Shown as | Versions | Why |
 |---|---|---|---|---|
-| `copper_chest` (8) | pickaxe as axe | `trapped_chest` | 1.8 to 1.21.8 | Open |
-| `copper_door` (8) | pickaxe as axe | `acacia_door` | 1.8 to 1.20.2 | Open |
-| `copper_bulb` (8) | pickaxe as nothing special | `redstone_lamp` | 1.8 to 1.20.2 | Open |
-| `copper_trapdoor` (8) | pickaxe as axe | `acacia_trapdoor` | 1.13 to 1.20.2 | Open |
-| `lightning_rod` (8) | pickaxe as nothing special | `end_rod` | 1.9 to 1.16.5 | Open |
-| `*_concrete` (16) | pickaxe as nothing special | `*_wool` | 1.8 to 1.11.2 | Open |
-| `shulker_box`, `*_shulker_box` (16) | pickaxe as axe | `trapped_chest` | 1.8 to 1.10.2 | Open |
+| `copper_chest` (8) | pickaxe as axe | `trapped_chest` | 1.8 to 1.21.8 | Dug at the server's speed. |
+| `copper_door` (8) | pickaxe as axe | `acacia_door` | 1.8 to 1.20.2 | Dug at the server's speed. |
+| `copper_bulb` (8) | pickaxe as nothing special | `redstone_lamp` | 1.8 to 1.20.2 | Dug at the server's speed. |
+| `copper_trapdoor` (8) | pickaxe as axe | `acacia_trapdoor` | 1.13 to 1.20.2 | Dug at the server's speed. |
+| `lightning_rod` (8) | pickaxe as nothing special | `end_rod` | 1.9 to 1.16.5 | The game breaks it with one click. It comes back until the server is through. |
+| `*_concrete` (16) | pickaxe as nothing special | `*_wool` | 1.8 to 1.11.2 | Dug at the server's speed. |
+| `shulker_box`, `*_shulker_box` (16) | pickaxe as axe | `trapped_chest` | 1.8 to 1.10.2 | Dug at the server's speed. |
 | `gray_wool_slab`, `black_wool_slab` | nothing special as axe | `dark_oak_slab` | 1.8 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `gray_wool_stairs`, `black_wool_stairs` | nothing special as axe | `dark_oak_stairs` | 1.8 to 26.2 | Wool has none then, and wood has them in the most colors. |
-| `copper_trapdoor` (8) | pickaxe as axe | `oak_trapdoor` | 1.8 to 1.12.2 | Open |
+| `copper_trapdoor` (8) | pickaxe as axe | `oak_trapdoor` | 1.8 to 1.12.2 | Dug at the server's speed. |
 | `light_blue_wool_slab`, `cyan_wool_slab`, `blue_wool_slab` | nothing special as axe | `warped_slab` | 1.16 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `light_blue_wool_stairs`, `cyan_wool_stairs`, `blue_wool_stairs` | nothing special as axe | `warped_stairs` | 1.16 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `white_wool_slab`, `light_gray_wool_slab` | nothing special as axe | `birch_slab` | 1.8 to 1.21.1 | Wool has none then, and wood has them in the most colors. |
@@ -259,13 +259,13 @@ Told by the tool that digs it best. It decides how the block looks and how long 
 | `yellow_wool_stairs`, `lime_wool_stairs` | nothing special as axe | `oak_stairs` | 1.8 to 1.19.2 | Wool has none then, and wood has them in the most colors. |
 | `light_blue_wool_slab`, `cyan_wool_slab`, `blue_wool_slab` | nothing special as axe | `spruce_slab` | 1.8 to 1.15.2 | Wool has none then, and wood has them in the most colors. |
 | `light_blue_wool_stairs`, `cyan_wool_stairs`, `blue_wool_stairs` | nothing special as axe | `spruce_stairs` | 1.8 to 1.15.2 | Wool has none then, and wood has them in the most colors. |
-| `sculk`, `sculk_catalyst` | hoe as nothing special | `*_wool` | 1.8 to 1.18.2 | Open |
+| `sculk`, `sculk_catalyst` | hoe as nothing special | `*_wool` | 1.8 to 1.18.2 | Dug at the server's speed. |
 | `magenta_wool_slab`, `purple_wool_slab` | nothing special as axe | `crimson_slab` | 1.16 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `magenta_wool_stairs`, `purple_wool_stairs` | nothing special as axe | `crimson_stairs` | 1.16 to 26.2 | Wool has none then, and wood has them in the most colors. |
-| `azalea`, `flowering_azalea` | nothing special as hoe | `oak_leaves` | 1.8 to 1.16.5 | Open |
+| `azalea`, `flowering_azalea` | nothing special as hoe | `oak_leaves` | 1.8 to 1.16.5 | Dug at the server's speed. |
 | `snow_brick_slab` | shovel as pickaxe | `quartz_slab` | 1.8 to 26.3 | Snow has no such shape then, and this is the whitest. |
 | `snow_brick_stairs` | shovel as pickaxe | `quartz_stairs` | 1.8 to 26.3 | Snow has no such shape then, and this is the whitest. |
-| `straw_bed` | hoe as nothing special | `*_bed` | 1.8 to 26.2 | Open |
+| `straw_bed` | hoe as nothing special | `*_bed` | 1.8 to 26.2 | Dug at the server's speed. |
 | `orange_wool_slab` | nothing special as axe | `acacia_slab` | 1.8 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `orange_wool_stairs` | nothing special as axe | `acacia_stairs` | 1.8 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `green_wool_slab` | nothing special as axe | `oak_slab` | 1.8 to 26.2 | Wool has none then, and wood has them in the most colors. |
@@ -274,45 +274,45 @@ Told by the tool that digs it best. It decides how the block looks and how long 
 | `brown_wool_stairs` | nothing special as axe | `spruce_stairs` | 1.8 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `magenta_wool_slab`, `purple_wool_slab` | nothing special as axe | `dark_oak_slab` | 1.8 to 1.15.2 | Wool has none then, and wood has them in the most colors. |
 | `magenta_wool_stairs`, `purple_wool_stairs` | nothing special as axe | `dark_oak_stairs` | 1.8 to 1.15.2 | Wool has none then, and wood has them in the most colors. |
-| `dried_ghast` | nothing special as hoe | `hay_block` | 1.8 to 1.21.5 | Open |
-| `resin_block` | nothing special as pickaxe | `*_terracotta` | 1.8 to 1.21.3 | Open |
-| `pale_moss_carpet` | hoe as nothing special | `*_carpet` | 1.8 to 1.21.1 | Open |
-| `pale_moss_block` | hoe as nothing special | `*_wool` | 1.8 to 1.21.1 | Open |
-| `vault` | nothing special as pickaxe | `spawner` | 1.8 to 1.20.4 | Open |
-| `trial_spawner` | nothing special as pickaxe | `spawner` | 1.8 to 1.20.2 | Open |
+| `dried_ghast` | nothing special as hoe | `hay_block` | 1.8 to 1.21.5 | Dug at the server's speed. |
+| `resin_block` | nothing special as pickaxe | `*_terracotta` | 1.8 to 1.21.3 | Dug at the server's speed. |
+| `pale_moss_carpet` | hoe as nothing special | `*_carpet` | 1.8 to 1.21.1 | Dug at the server's speed. |
+| `pale_moss_block` | hoe as nothing special | `*_wool` | 1.8 to 1.21.1 | Dug at the server's speed. |
+| `vault` | nothing special as pickaxe | `spawner` | 1.8 to 1.20.4 | Dug at the server's speed. |
+| `trial_spawner` | nothing special as pickaxe | `spawner` | 1.8 to 1.20.2 | Dug at the server's speed. |
 | `snow_brick_wall` | shovel as pickaxe | `diorite_wall` | 1.14 to 26.3 | Snow has no such shape then, and this is the whitest. |
-| `calibrated_sculk_sensor` | hoe as axe | `daylight_detector` | 1.8 to 1.19.4 | Open |
+| `calibrated_sculk_sensor` | hoe as axe | `daylight_detector` | 1.8 to 1.19.4 | Dug at the server's speed. |
 | `sniffer_egg` | nothing special as axe | `*_mushroom_block` | 1.8 to 1.19.4 | The block is shown as this too. It is at least as big as the real one, because the server puts a player back who walks into more than they see. |
 | `pink_wool_slab` | nothing special as axe | `birch_slab` | 1.8 to 1.19.3 | Wool has none then, and wood has them in the most colors. |
 | `pink_wool_stairs` | nothing special as axe | `birch_stairs` | 1.8 to 1.19.3 | Wool has none then, and wood has them in the most colors. |
 | `decorated_pot` | nothing special as pickaxe | `terracotta` | 1.8 to 1.19.3 | The block is shown as this too. It is at least as big as the real one, because the server puts a player back who walks into more than they see. |
 | `yellow_wool_slab`, `lime_wool_slab` | nothing special as axe | `bamboo_slab` | 1.19.3 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `yellow_wool_stairs`, `lime_wool_stairs` | nothing special as axe | `bamboo_stairs` | 1.19.3 to 26.2 | Wool has none then, and wood has them in the most colors. |
-| `mangrove_roots` | axe as shovel | `dirt` | 1.8 to 1.18.2 | Open |
-| `sculk_shrieker` | hoe as pickaxe | `stone` | 1.8 to 1.18.2 | Open |
+| `mangrove_roots` | axe as shovel | `dirt` | 1.8 to 1.18.2 | Dug at the server's speed. |
+| `sculk_shrieker` | hoe as pickaxe | `stone` | 1.8 to 1.18.2 | Dug at the server's speed. |
 | `red_wool_slab` | nothing special as axe | `jungle_slab` | 1.8 to 1.18.2 | Wool has none then, and wood has them in the most colors. |
 | `red_wool_stairs` | nothing special as axe | `jungle_stairs` | 1.8 to 1.18.2 | Wool has none then, and wood has them in the most colors. |
-| `reinforced_deepslate` | nothing special as pickaxe | `stone` | 1.8 to 1.18.2 | Open |
-| `packed_mud` | pickaxe as shovel | `dirt` | 1.8 to 1.18.2 | Open |
-| `sculk_sensor` | hoe as axe | `daylight_detector` | 1.8 to 1.16.5 | Open |
-| `moss_carpet` | hoe as nothing special | `*_carpet` | 1.8 to 1.16.5 | Open |
-| `moss_block` | hoe as nothing special | `*_wool` | 1.8 to 1.16.5 | Open |
-| `warped_wart_block` | hoe as nothing special | `*_wool` | 1.8 to 1.15.2 | Open |
-| `shroomlight` | hoe as nothing special | `glowstone` | 1.8 to 1.15.2 | Open |
-| `honeycomb_block` | nothing special as hoe | `hay_block` | 1.8 to 1.14.4 | Open |
+| `reinforced_deepslate` | nothing special as pickaxe | `stone` | 1.8 to 1.18.2 | Dug at the server's speed. |
+| `packed_mud` | pickaxe as shovel | `dirt` | 1.8 to 1.18.2 | Dug at the server's speed. |
+| `sculk_sensor` | hoe as axe | `daylight_detector` | 1.8 to 1.16.5 | Dug at the server's speed. |
+| `moss_carpet` | hoe as nothing special | `*_carpet` | 1.8 to 1.16.5 | Dug at the server's speed. |
+| `moss_block` | hoe as nothing special | `*_wool` | 1.8 to 1.16.5 | Dug at the server's speed. |
+| `warped_wart_block` | hoe as nothing special | `*_wool` | 1.8 to 1.15.2 | Dug at the server's speed. |
+| `shroomlight` | hoe as nothing special | `glowstone` | 1.8 to 1.15.2 | Dug at the server's speed. |
+| `honeycomb_block` | nothing special as hoe | `hay_block` | 1.8 to 1.14.4 | Dug at the server's speed. |
 | `red_wool_slab` | nothing special as axe | `mangrove_slab` | 1.19 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `red_wool_stairs` | nothing special as axe | `mangrove_stairs` | 1.19 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `white_wool_slab`, `light_gray_wool_slab` | nothing special as axe | `pale_oak_slab` | 1.21.2 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `white_wool_stairs`, `light_gray_wool_stairs` | nothing special as axe | `pale_oak_stairs` | 1.21.2 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `pink_wool_slab` | nothing special as axe | `cherry_slab` | 1.19.4 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `pink_wool_stairs` | nothing special as axe | `cherry_stairs` | 1.19.4 to 26.2 | Wool has none then, and wood has them in the most colors. |
-| `bamboo` | axe as nothing special | `sugar_cane` | 1.8 to 1.13.2 | Open |
-| `composter` | axe as pickaxe | `cauldron` | 1.8 to 1.13.2 | Open |
+| `bamboo` | axe as nothing special | `sugar_cane` | 1.8 to 1.13.2 | The game breaks it with one click. It comes back until the server is through. |
+| `composter` | axe as pickaxe | `cauldron` | 1.8 to 1.13.2 | Dug at the server's speed. |
 | `snow_brick_wall` | shovel as pickaxe | `cobblestone_wall` | 1.8 to 1.13.2 | Snow has no such shape then, and this is the whitest. |
-| `petrified_oak_slab` | pickaxe as axe | `oak_slab` | 1.8 to 1.12.2 | Open |
-| `conduit` | pickaxe as nothing special | `beacon` | 1.8 to 1.12.2 | Open |
-| `nether_wart_block` | hoe as nothing special | `*_wool` | 1.8 to 1.9.4 | Open |
-| `chorus_plant`, `chorus_flower` | axe as pickaxe | `end_stone` | 1.8 to 1.8.9 | Open |
+| `petrified_oak_slab` | pickaxe as axe | `oak_slab` | 1.8 to 1.12.2 | Dug at the server's speed. |
+| `conduit` | pickaxe as nothing special | `beacon` | 1.8 to 1.12.2 | Dug at the server's speed. |
+| `nether_wart_block` | hoe as nothing special | `*_wool` | 1.8 to 1.9.4 | Dug at the server's speed. |
+| `chorus_plant`, `chorus_flower` | axe as pickaxe | `end_stone` | 1.8 to 1.8.9 | Dug at the server's speed. |
 
 ### A name the game has a word for
 
@@ -325,16 +325,10 @@ It is shown in English.
 | `smooth_sandstone` | tile.sandStone.smooth.name is known | `sandstone` | 1.8 to 1.12.2 | Up to 1.12.2 a name on an item is plain text, which the game can't translate. |
 | `piglin_banner_pattern` | item.minecraft.globe_banner_pattern is known | `globe_banner_pattern` | 1.14 to 1.15.2 | The game calls every pattern the same then. The English name says which one it is. |
 | `shulker_box` | container.shulkerBox is known | `*_shulker_box` | 1.11 to 1.12.2 | Up to 1.12.2 a name on an item is plain text, which the game can't translate. |
-| `wayfinder_armor_trim_smithing_template`, `shaper_armor_trim_smithing_template`, `silence_armor_trim_smithing_template`, `raiser_armor_trim_smithing_template`, `host_armor_trim_smithing_template` | item.minecraft.smithing_template is known | `brick` | 1.19.4 | Open |
-| `flow_armor_trim_smithing_template`, `bolt_armor_trim_smithing_template` | item.minecraft.eye_armor_trim_smithing_template is known | `brick` | 1.20.2 to 1.20.4 | Open |
-| `flow_armor_trim_smithing_template`, `bolt_armor_trim_smithing_template` | item.minecraft.smithing_template is known | `brick` | 1.19.4 to 1.20.1 | Open |
+| `wayfinder_armor_trim_smithing_template`, `shaper_armor_trim_smithing_template`, `silence_armor_trim_smithing_template`, `raiser_armor_trim_smithing_template`, `host_armor_trim_smithing_template` | item.minecraft.smithing_template is known | `brick` | 1.19.4 | The game calls every template the same then. The English name says which one it is. |
+| `flow_armor_trim_smithing_template`, `bolt_armor_trim_smithing_template` | item.minecraft.eye_armor_trim_smithing_template is known | `brick` | 1.20.2 to 1.20.4 | The game calls every template the same then. The English name says which one it is. |
+| `flow_armor_trim_smithing_template`, `bolt_armor_trim_smithing_template` | item.minecraft.smithing_template is known | `brick` | 1.19.4 to 1.20.1 | The game calls every template the same then. The English name says which one it is. |
 | `structure_block` | tile.structureBlock.name is known | `command_block` | 1.9 to 1.9.4 | Up to 1.12.2 a name on an item is plain text, which the game can't translate. |
-
-### Has the item, and gets another
-
-| Items | What | Shown as | Versions | Why |
-|---|---|---|---|---|
-| `dragon_head` | has it, but gets wither_skeleton_skull | `wither_skeleton_skull` | 1.8 to 1.8.9 | Open |
 
 ## What a creative player's stack loses
 

@@ -40,6 +40,7 @@ wrote in `engine/gen`. A new kind of item model stops it with the item's name.
 |---|---|
 | `clients.js` | The versions that get a pack, and which protocols share one |
 | `items.js` | How every missing item gets its look, for each way a game can tell items apart |
+| `worn.js` | The models of items that 1.9 to 1.13.2 tell apart by how worn they are |
 | `shapes.js` | Models of our own for the few items a game draws by code, such as chests and heads |
 | `files.js` | Which files of the newest client a model needs, and the edits that make them readable for an older game |
 | `blocks.js` | The blocks of one pack: which states they go on, and the files for their looks |

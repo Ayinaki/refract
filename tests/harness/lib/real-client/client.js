@@ -96,10 +96,13 @@ export function startClient (installed, { display, dir, logFile, name, server, o
     }
   })
 
-  const press = async (button, ms) => {
+  /** `last` is called with the button still down. */
+  const press = async (button, ms, last) => {
     display.buttonDown(button)
-    await sleep(ms)
-    display.buttonUp(button)
+    try {
+      await sleep(ms)
+      last?.()
+    } finally { display.buttonUp(button) }
   }
   return {
     proc,
@@ -139,8 +142,8 @@ export function startClient (installed, { display, dir, logFile, name, server, o
       if (!id) throw new Error('the client has no window')
       display.focus(id)
     },
-    leftClick: (ms = 80) => press(1, ms),
-    rightClick: (ms = 80) => press(3, ms),
+    leftClick: (ms = 80, last) => press(1, ms, last),
+    rightClick: (ms = 80, last) => press(3, ms, last),
     async say (text) {
       display.key('t')
       await sleep(400)

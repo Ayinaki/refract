@@ -26,6 +26,17 @@
 ///   1 available_sounds, 2 summonable_entities, 3 post_effects, 4 literal with a list of
 ///   strings); 26.3 the identifier. A `literal` list becomes `minecraft:ask_server`: 26.3 has no
 ///   way to carry the list, and the server answers from it (inferred).
+/// - **Registries.** `resource` and `resource_or_tag` name a registry. 26.4 only keeps the name
+///   (`ResourceArgument`, 26.4.1 jar), and its own tree uses them for advancements, recipes and
+///   structures, which no client is told of. 1.19.3 to 26.3 look the registry up as they read the
+///   tree and throw if they don't have it (`holderLookup`, 1.19.3 to 1.20.4 jars; `lookupOrThrow`,
+///   1.21.1 to 26.3). 1.21.11 and 26.3 then leave with "Network Protocol Error"; 1.20.1 logs it and
+///   keeps the tree it had, without the operator's commands (Mojang's own clients). Their
+///   `resource_key` and `resource_or_tag_key` read the same text and look nothing up, so an argument
+///   of a registry the client at the end of the chain lacks becomes one of those, with the server
+///   asked for suggestions. A plugin's command may name any registry, also one of its own. A
+///   `resource_selector` looks its registry up too (1.21.5 to 26.3 jars) and becomes any word. That
+///   client may be older than 26.3, which is why it is settled here once.
 ///
 /// The configuration `commands` packet, new in 26.4, is dropped by the table: 26.3 only takes
 /// the tree in play.
@@ -48,14 +59,33 @@ const PARSERS_778: str = "angle block_pos block_predicate block_state bool colum
 const SUGGESTIONS_778: [str; 4] = ["minecraft:ask_server", "minecraft:available_sounds", "minecraft:summonable_entities", "minecraft:post_effects"]
 const LITERAL: i32 = 4
 
+/// The registries with entries a command can name that every client from 1.19.3 on has: the ones
+/// built into the game (registry reports) and the ones it is sent when it joins.
+const REGISTRIES: str = "attribute banner_pattern block block_entity_type cat_variant chat_type custom_stat dimension_type enchantment entity_type fluid frog_variant game_event instrument item menu mob_effect painting_variant particle_type point_of_interest_type potion sound_event villager_profession villager_type worldgen/biome"
+/// The others, by the first protocol whose client has them. One that is in neither list is treated
+/// as unknown, which costs the client only its own check of the name.
+const LATER_REGISTRIES: [(i32, str); 8] = [
+    (762, "damage_type trim_material trim_pattern"),
+    (766, "wolf_variant"),
+    (767, "jukebox_song"),
+    (770, "chicken_variant cow_variant pig_variant test_environment test_instance wolf_sound_variant"),
+    (771, "dialog"),
+    (774, "game_rule timeline zombie_nautilus_variant"),
+    (775, "cat_sound_variant chicken_sound_variant cow_sound_variant pig_sound_variant world_clock"),
+    (776, "sulfur_cube_archetype"),
+]
+
 /// 26.4 parser ID → 26.3 parser ID, built once per connection.
 pub struct Parsers {
     names: List<String>
     to: List<i32>
+    /// The registries the client has.
+    registries: Set<String>
 }
 
 impl Parsers {
-    pub fn new() -> Parsers {
+    /// For the client of protocol `client`, at the end of the chain.
+    pub fn new(client: i32) -> Parsers {
         let old = PARSERS_777.split(" ")
         let names = PARSERS_778.split(" ")
         var to = List<i32>()
@@ -71,7 +101,18 @@ impl Parsers {
                 none => -1,
             })
         }
-        return Parsers { names: names, to: to }
+        var registries = Set<String>()
+        for name in REGISTRIES.split(" ") {
+            registries.insert("minecraft:{name}")
+        }
+        for (from, later) in LATER_REGISTRIES {
+            if client >= from {
+                for name in later.split(" ") {
+                    registries.insert("minecraft:{name}")
+                }
+            }
+        }
+        return Parsers { names: names, to: to, registries: registries }
     }
 }
 
@@ -130,7 +171,6 @@ fn properties(id: i32, leaf: bool, r: mut Reader, w: mut Writer) ! Error {
             }
             w.i32(min)
         },
-        RESOURCE | RESOURCE_OR_TAG | RESOURCE_SELECTOR => w.string(try r.string(MAX_STRING), MAX_STRING),
         CONTEXT_FLOAT_PROVIDER | CONTEXT_INT_PROVIDER | LOOT_MODIFIER | LOOT_PREDICATE | LOOT_TABLE | SLOT_SOURCE => _ = try r.varint(),
         _ => {},
     }
@@ -182,8 +222,30 @@ fn node(p: Parsers, r: mut Reader, w: mut Writer) ! Error {
         if to < 0 {
             fail "command argument type {p.names[usize.wrap(id)]} has no 26.3 parser"
         }
-        body.varint(to)
-        try properties(id, children == 0usize, mut r, mut body)
+        var asks = id == PATTERN
+        if id == RESOURCE or id == RESOURCE_OR_TAG {
+            let registry = try r.string(MAX_STRING)
+            asks = not p.registries.contains(registry)
+            // 26.3's `resource_key` comes right after `resource`, and `resource_or_tag_key` after
+            // `resource_or_tag`.
+            body.varint(if asks { to + 1 } else { to })
+            body.string(registry, MAX_STRING)
+        } else if id == RESOURCE_SELECTOR {
+            let registry = try r.string(MAX_STRING)
+            asks = not p.registries.contains(registry)
+            if asks {
+                // A selector is an ID with `*` and `?` in it. A score holder may be any text up to
+                // the next space, and no other parser of 26.3's takes one.
+                body.varint(p.to[usize.wrap(SCORE_HOLDER)])
+                body.u8(0)
+            } else {
+                body.varint(to)
+                body.string(registry, MAX_STRING)
+            }
+        } else {
+            body.varint(to)
+            try properties(id, children == 0usize, mut r, mut body)
+        }
         if (flags & SUGGESTS) != 0 {
             let suggestion = try r.varint()
             if suggestion == LITERAL {
@@ -195,9 +257,10 @@ fn node(p: Parsers, r: mut Reader, w: mut Writer) ! Error {
             } else if suggestion >= 0 and suggestion < LITERAL {
                 body.string(SUGGESTIONS_778[usize.wrap(suggestion)], MAX_STRING)
             } else {
-                fail "command suggestion type {suggestion} doesn't exist in protocol 778"
+                // One nobody has told us of: the server knows it.
+                body.string(SUGGESTIONS_778[0], MAX_STRING)
             }
-        } else if id == PATTERN {
+        } else if asks {
             flags = flags | SUGGESTS
             body.string(SUGGESTIONS_778[0], MAX_STRING)
         }
@@ -211,7 +274,7 @@ pub struct Commands {}
 
 impl Handler<Store> for Commands {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try tree(Parsers.new(), mut ctx.r, mut ctx.w)
+        try tree(Parsers.new(ctx.words.client), mut ctx.r, mut ctx.w)
     }
 }
 
@@ -220,9 +283,13 @@ impl Handler<Store> for Commands {
 // vec3 61, time 58, resource 43, loot_table 32.
 
 fn run(hex: String) -> String ! Error {
+    return try run_for(777, hex)
+}
+
+fn run_for(client: i32, hex: String) -> String ! Error {
     var r = Reader.new(from_hex(hex.replace(" ", "")))
     var w = Writer.new()
-    try tree(Parsers.new(), mut r, mut w)
+    try tree(Parsers.new(client), mut r, mut w)
     if r.left() != 0usize {
         fail "{r.left()} bytes left"
     }
@@ -244,7 +311,7 @@ fn arg(flags: str, rest: String) -> String {
 
 @test
 fn every_26_4_parser_has_a_26_3_form() {
-    let p = Parsers.new()
+    let p = Parsers.new(777)
     assert(p.names.len() == 63usize)
     var missing = 0
     for t in p.to {
@@ -271,8 +338,45 @@ fn properties_26_3_lacks_are_dropped() ! Error {
     assert((try run(arg("02", "20 07"))) == arg("02", "34").replace(" ", ""))
     assert((try run(arg("02", "3a 02 00000064"))) == arg("02", "2b 00000000").replace(" ", ""))
     assert((try run(arg("02", "3a 01 00000014"))) == arg("02", "2b 00000014").replace(" ", ""))
-    // resource keeps its registry.
-    assert((try run(arg("02", "2b 0161"))) == arg("02", "2e 0161").replace(" ", ""))
+}
+
+@test
+fn a_registry_the_client_has_stays_a_resource() ! Error {
+    let effects = text("minecraft:mob_effect")
+    assert((try run(arg("02", "2b {effects}"))) == arg("02", "2e {effects}"))
+    assert((try run(arg("02", "2d {effects}"))) == arg("02", "2c {effects}"))
+}
+
+@test
+fn a_registry_the_client_lacks_is_a_key_the_server_suggests() ! Error {
+    let ask = text("minecraft:ask_server")
+    // No client is told of the advancements or the structures.
+    let advancements = text("minecraft:advancement")
+    let structures = text("minecraft:worldgen/structure")
+    assert((try run(arg("02", "2b {advancements}"))) == arg("12", "2f {advancements} {ask}"))
+    assert((try run(arg("02", "2d {structures}"))) == arg("12", "2d {structures} {ask}"))
+    // What the tree says about suggestions is kept: 0 asks the server.
+    assert((try run(arg("12", "2b {advancements} 00"))) == arg("12", "2f {advancements} {ask}"))
+    // Clocks came with 26.1, damage types with 1.19.4.
+    let clocks = text("minecraft:world_clock")
+    let damage = text("minecraft:damage_type")
+    assert((try run_for(775, arg("02", "2b {clocks}"))) == arg("02", "2e {clocks}"))
+    assert((try run_for(774, arg("02", "2b {clocks}"))) == arg("12", "2f {clocks} {ask}"))
+    assert((try run_for(762, arg("02", "2b {damage}"))) == arg("02", "2e {damage}"))
+    assert((try run_for(761, arg("02", "2b {damage}"))) == arg("12", "2f {damage} {ask}"))
+}
+
+@test
+fn a_registry_nobody_thought_of_costs_only_its_argument() ! Error {
+    let ask = text("minecraft:ask_server")
+    let things = text("shop:things")
+    // An argument of a plugin's own registry, then a selector of one.
+    assert((try run(arg("02", "2b {things}"))) == arg("12", "2f {things} {ask}"))
+    assert((try run(arg("02", "2e {things}"))) == arg("12", "1f 00 {ask}"))
+    let tests = text("minecraft:test_instance")
+    assert((try run(arg("02", "2e {tests}"))) == arg("02", "30 {tests}"))
+    // A kind of suggestion that 26.4.1 doesn't have.
+    assert((try run(arg("12", "3e 09"))) == arg("12", "05 00 {ask}"))
 }
 
 @test
