@@ -47,6 +47,13 @@ packets. What is left:
   before the server has made a cow of it. It is back when the player has been away. *Seen in Mojang's own client.* Everything else a stand-in does
   to a mob is put right (`engine/mob_clicks.calx`), but for hearts over an animal that wasn't fed.
 - **Stand-ins stack higher or lower than the real item** up to 1.20.4, where a stack can't say its limit itself.
+- **The tooltip of a closed shulker box leaves out what the client's version lacks**, on 1.20.4 and older, and shows names in
+  quotes on 1.12.2 and older. *Measured* in Mojang's own 1.12.2: a box of netherite things shows only how many more there are.
+  What is in the box travels as NBT below 1.20.5, and no step translates it there. The window of an open box is right. A box
+  comes back with the server's own contents, so what is in it can be shown as anything. Start: `contents` in
+  `engine/steps/s777_778/items.calx`.
+- **A hotbar saved in creative mode forgets enchantments in full boxes** if it was saved while many boxes were in sight and is loaded
+  on another day. *Read in code.* Why is in [MAPPINGS](MAPPINGS.md), "Creative stacks".
 - **A creative player who picks an item off a frame** on 1.21.3 or older gets it without what the version doesn't know. The game
   does that by itself, from the frame's metadata, which `engine/whole.calx` doesn't mark. *Read in code.*
 - **Items that stack have no look of their own before 1.14**, and on 1.8 none has. They show as their stand-in. From 1.9 to 1.13.2 a
