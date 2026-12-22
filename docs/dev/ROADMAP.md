@@ -90,9 +90,6 @@ packets. What is left:
     the server is. From 1.20.5 on the stack could say so itself, in `tool`. *Read in code.*
   - Conduit power doesn't hurry a client before 1.13, which has no such effect. *Read in code.*
 - **Stand-ins that are solid where the block is not.** Powder snow can be stood on up to 1.16.5 by who has no pack, on 1.8 by who has not turned it on. *Read in code.* [BLOCKS](../BLOCKS.md) has them all, on every version. Start: the block tables ([MAPPINGS](MAPPINGS.md)).
-- **Stand-ins that are not solid where the block is**: lanterns, candles, amethyst, bamboo, rods, wall hanging signs and pitcher
-  crops on versions without them. Who walks into one is put back until they turn away. *Measured* with bots on 1.8.9, 1.13.2 and
-  1.16.5. Those versions have nothing small and solid that looks like them.
 - **A refused placing is only tried on samples**: both halves of doors, beds and tall plants, slabs onto slabs and buckets when the
   server says no (`refused` in the survival suite). What is allowed has been gone through: every item placed on land and in water, and
   every block clicked with an empty hand and 29 items, does on 1.8.9, 1.12.2, 1.13.2, 1.16.5 and 1.21.1 what it does on 26.4.1
@@ -106,11 +103,9 @@ packets. What is left:
 
 ### Movement
 
-- **Blocks that are lower or narrower on the client than on the server.** The candle on a cake puts the player back up to 1.16.5
-  (*measured*). A sculk sensor is 2/16 lower, a piglin head and pointed dripstone 1/16 narrower, a hopper's floor 1/16 lower and a
-  chain that lies down has the post of an upright one: bots walked over and into the first four without being put back.
-  Idea for a fix: a step that remembers where such blocks are, as `engine/steps/s047_107/thin.calx` does for
-  ladders and lily pads, and gives the server a place outside of them.
+- **Small blocks an older game has less of, on a mount.** On foot the player is led over or around a lantern the client walks through
+  (`engine/steps/s777_778/obstacles.calx`). A horse or a boat steered into one is put back. *Read in code.* Players who crouch, swim or glide are
+  taken to stand, so one who crawls under a hanging lantern is led around it. *Read in code.*
 - **Beds, elytra and game modes** have stages on the branch `steps/modes`, which found no fault. They need rows in
   [TESTING](TESTING.md) and a pull request. More kinds of teleport are on `harness/teleport-kinds`.
 
