@@ -329,6 +329,20 @@ export class MineflayerDriver {
   /** Uses the held item on nothing. */
   useItem () { this.bot.activateItem() }
 
+  /** What the game sends for one hand of a right click (from 1.9): on the block at `pos`, or in the air without it. */
+  press (hand, pos, face = 1) {
+    const sequence = this.protocol >= 759 ? this.sequence() : 0
+    if (!pos) return this.write('use_item', { hand, sequence, rotation: { x: 0, y: 0 } })
+    const [side, top] = this.protocol < 315 ? [8, 16] : [0.5, 1]
+    this.write('block_place', {
+      hand, location: this.toClient(pos), direction: face, cursorX: side, cursorY: top, cursorZ: side,
+      insideBlock: false, worldBorderHit: false, sequence
+    })
+  }
+
+  /** Takes one off the stack in `slot`, as the game does at once when it puts a block down or throws. */
+  takeOne (slot) { const s = this.bot.inventory.slots[slot]; if (--s.count < 1) this.bot.inventory.slots[slot] = null }
+
   /** Lets go of the use button. */
   letGo () { this.bot.deactivateItem() }
 

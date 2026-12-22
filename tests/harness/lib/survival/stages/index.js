@@ -52,6 +52,7 @@ import wearing from './wearing.js'
 import bundle from './bundle.js'
 import holding from './holding.js'
 import creative from './creative.js'
+import otherHand from './other-hand.js'
 
 export const STAGES = [
   dig,
@@ -105,5 +106,6 @@ export const STAGES = [
   wearing,
   bundle,
   holding,
-  creative
+  creative,
+  otherHand
 ]
