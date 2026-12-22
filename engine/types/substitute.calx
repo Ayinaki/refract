@@ -307,7 +307,7 @@ pub struct Shape {
     pub to: Form = Form.Named
     /// The item ID is a signed short, as before 1.13.2.
     pub short: bool = false
-    /// The step's newer protocol in `mappings.names` (`listed_under`). 0: it replaces nothing.
+    /// The step's newer protocol in `mappings.names`.
     pub hi: i32
     /// Whether a stand-in gets its name. Not in entity metadata: an item frame shows the name of an
     /// item that has one.
@@ -368,17 +368,6 @@ pub fn peek(r: mut Reader, from: i32) -> i32? ! Error {
     return if id == -1 { none } else { some(id) }
 }
 
-/// The protocol `mappings.names` lists the stand-ins of the step below `hi` under, or 0 if it has
-/// none. That is `hi`, but for 1.13.1's: the project's 401 data has 1.13's registries, so the data
-/// has them at 404, one step too high (`steps.s401_404.store`).
-pub fn listed_under(hi: i32) -> i32 {
-    return match hi {
-        404 => 0,
-        401 => 404,
-        _ => hi,
-    }
-}
-
 /// Tells debug mode if the stack that comes next in `ctx.r` gets a stand-in. Reads nothing: call it
 /// before a stack of 1.13 or later is copied down.
 pub fn note<S>(ctx: mut Ctx<S>) {
@@ -389,7 +378,7 @@ pub fn note<S>(ctx: mut Ctx<S>) {
     }
     ctx.r.seek(start)
     if let item = next {
-        if let known = stand_in(listed_under(ctx.from), item) {
+        if let known = stand_in(ctx.from, item) {
             ctx.substituted(Registry.Item, item, known.shown)
         }
     }

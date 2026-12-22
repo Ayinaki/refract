@@ -297,7 +297,7 @@ reads them (`OldRegistries.java`). It takes a minute and needs Java 25. `tools/r
 reads the files.
 
 What the first comparison found (December 2026): from 1.14 on every block, state, item, entity and particle is as in the
-game. Before that 1.10's blocks and its polar bear were missing, 1.13.1 has 1.13's blocks and items, and 1.11 one
+game. Before that 1.10's blocks and its polar bear were missing, 1.13.1 had the lists of 1.13, and 1.11 has one
 enchantment too many. The sound lists that are missing or another version's are all in `sound.txt`, for whoever needs them.
 
 ## The data format

@@ -178,8 +178,7 @@ pub fn dig_speeds(client: i32, server: i32, clientbound: List<String>, serverbou
         return none
     }
     let maps = load()
-    // The data has 1.13's blocks for 1.13.1, whose own are 1.13.2's (`types.substitute.listed_under`).
-    let chain = maps.chain(server, if client == 401 { 404 } else { client }) else return none
+    let chain = maps.chain(server, client) else return none
     let shown = maps.compose(chain, Registry.BlockState) else return none
     let (profiles, ours, theirs) = facts(server, client)
     // The client's profile for each of the server's states, without the pack and with it.

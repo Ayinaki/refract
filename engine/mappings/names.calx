@@ -13,7 +13,7 @@ pub const STEPS: [(i32, u32, u32); 31] = [
     (316, 54, 55),
     (335, 55, 119),
     (393, 119, 218),
-    (404, 218, 223),
+    (401, 218, 223),
     (477, 223, 310),
     (573, 310, 317),
     (735, 317, 408),
@@ -435,7 +435,7 @@ pub const NAMES: [str; 1119] = [
     "Phantom Membrane",
     "Nautilus Shell",
     "Heart of the Sea",
-    // 404
+    // 401
     "Dead Brain Coral",
     "Dead Bubble Coral",
     "Dead Fire Coral",
