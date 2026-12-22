@@ -78,14 +78,14 @@ fn spawns_are_immediate_and_later_metadata_uses_the_source_type() {
     var t = translator()
     let head = zeros(16usize)
     let body = zeros(33usize)
-    check(mut t, "spawn_entity_living", "01{head}04{body}", "01{head}35{body}ff")
+    check(mut t, "spawn_entity_living", "01{head}04{body}", "01{head}35{body}000000ff")
     check(mut t, "entity_metadata", "01 0c0101 0f0701 100008 110110 ff", "01 0e0701 ff")
-    check(mut t, "spawn_entity_living", "02{head}5e{body}", "02{head}5d{body}ff")
+    check(mut t, "spawn_entity_living", "02{head}5e{body}", "02{head}5d{body}000000ff")
     check(mut t, "entity_metadata", "02 080241100000 100004 110c00 120701 13010d ff", "02 080241100000 110241100000 0f0004 100c00 120701 13010d ff")
     check(mut t, "entity_destroy", "020102", "020102")
     check(mut t, "entity_metadata", "01 0c0101 ff", "01 0c0101 ff")
     let player = zeros(42usize)
-    check(mut t, "named_entity_spawn", "01{player}", "01{player}ff")
+    check(mut t, "named_entity_spawn", "01{player}", "01{player}000000ff")
     check(mut t, "entity_metadata", "01 100003 ff", "01 0f0003 ff")
 }
 

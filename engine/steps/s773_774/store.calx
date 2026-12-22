@@ -82,16 +82,13 @@ impl Store {
 }
 
 /// Whether metadata index `index` of an entity of 1.21.11 type `kind` (-1 if unknown) goes to the
-/// client. The four new types show as a fallback type (the mapping data: camel husk as a llama,
-/// nautilus and zombie nautilus as a squid, parched as a skeleton), which gets only the entries
-/// the two types share (minecraft-data `metadataKeys` of both versions): the base and living
-/// entries, `mob_flags` (15), and `baby` (16) and the horse flags (17) where the fallback has them
-/// at the same index. Every other entity has the same indexes on both sides.
+/// client. Three of the four new types show as one that shares less than all their entries (the mapping
+/// data: nautilus and zombie nautilus as a squid, parched as a skeleton), which gets only those
+/// both have (minecraft-data `metadataKeys` of both versions): the base and living entries,
+/// `mob_flags` (15), and the squid's `baby` (16). A camel husk is a camel, which has all of its.
+/// Every other entity has the same indexes on both sides.
 pub fn keeps(kind: i32, index: u8) -> bool {
     let i = i32(index)
-    if kind == CAMEL_HUSK {
-        return i < 18
-    }
     if kind == NAUTILUS or kind == ZOMBIE_NAUTILUS {
         return i < 17
     }
@@ -110,7 +107,7 @@ pub fn is_anger(kind: i32, index: u8) -> bool {
 
 @test
 fn new_entities_keep_only_what_their_fallback_shares() {
-    assert(keeps(CAMEL_HUSK, 17) and not keeps(CAMEL_HUSK, 18))
+    assert(keeps(CAMEL_HUSK, 19))
     assert(keeps(NAUTILUS, 16) and not keeps(ZOMBIE_NAUTILUS, 20))
     assert(keeps(PARCHED, 15) and not keeps(PARCHED, 16))
     assert(keeps(WOLF, 23) and keeps(-1, 30))

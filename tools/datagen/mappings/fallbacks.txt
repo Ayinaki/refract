@@ -473,7 +473,8 @@ fallback entity_type piglin | piglin_brute | zombified_piglin -> zombified_pigli
 fallback entity_type zombie_pigman -> PigZombie
 fallback entity_type hoglin | zoglin -> pig | Pig
 fallback entity_type strider -> magma_cube | LavaSlime
-fallback entity_type fox | cat -> wolf | ocelot | Ozelot
+fallback entity_type fox -> wolf | Wolf
+fallback entity_type cat -> ocelot | Ozelot -- before 1.14 a tamed ocelot is the cat
 fallback entity_type ocelot -> Ozelot
 fallback entity_type wolf -> Wolf
 fallback entity_type panda | polar_bear -> polar_bear | cow | Cow
@@ -482,7 +483,8 @@ fallback entity_type vex -> bat | Bat
 fallback entity_type pillager | vindicator | evoker | illusioner | ravager -> vindicator | vindication_illager | witch | Witch
 fallback entity_type wandering_trader -> villager | Villager
 fallback entity_type villager -> Villager
-fallback entity_type trader_llama | camel | camel_husk -> llama | horse | EntityHorse
+fallback entity_type trader_llama -> llama | horse | EntityHorse
+fallback entity_type camel | camel_husk -> camel | horse | EntityHorse -- a player can't steer a llama
 fallback entity_type llama | donkey | mule | skeleton_horse | zombie_horse | horse -> horse | EntityHorse
 fallback entity_type goat | sheep -> sheep | Sheep
 fallback entity_type glow_squid | squid -> squid | Squid
@@ -508,8 +510,8 @@ fallback entity_type cave_spider -> CaveSpider
 fallback entity_type elder_guardian -> guardian | Guardian
 fallback entity_type glow_item_frame -> item_frame
 fallback entity_type marker | interaction | block_display | item_display | text_display | ominous_item_spawner -> armor_stand | area_effect_cloud
-fallback entity_type *_chest_boat -> chest_boat | boat
-fallback entity_type *_boat | *_raft | *_chest_raft -> oak_boat | boat
+fallback entity_type *_chest_boat | *_chest_raft -> oak_chest_boat | chest_boat | oak_boat | boat
+fallback entity_type *_boat | *_raft -> oak_boat | boat
 fallback entity_type chest_boat -> boat
 fallback entity_type lingering_potion | splash_potion -> potion | splash_potion
 fallback entity_type wind_charge | breeze_wind_charge -> small_fireball

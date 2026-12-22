@@ -73,6 +73,23 @@ fn horse(kind: i32) -> i32 {
     }
 }
 
+// A horse's flags. 1.11 took the chest out of them, the bit of 8, and moved every flag above it one
+// down: bred, eating, standing and an open mouth. Tamed and saddled stayed.
+fn horse_flags(flags: u8) -> u8 {
+    return (flags & 7) | u8.wrap(i32(flags & 120) << 1)
+}
+
+// A byte field that 1.11 kept in its place but gave other bits.
+fn bits(hi: i32, kind: i32, key: u8, value: u8) -> u8 {
+    if hi != 315 { return value }
+    return match kind {
+        28 | 29 | 31 | 32 | 100 | 103 => if key == 13 { horse_flags(value) } else { value },
+        // A snow golem's bit says it has its pumpkin, and up to 1.10.2 that it lost it.
+        97 => if key == 12 { value ^ 16 } else { value },
+        _ => value,
+    }
+}
+
 fn start(kind: i32, w: mut Writer) {
     match kind {
         5 | 6 => integer(mut w, 12, kind - 4),
@@ -84,7 +101,8 @@ fn start(kind: i32, w: mut Writer) {
 
 fn field_value(s: Store, e: Entity, key: u8, ty: u8, r: mut Reader, w: mut Writer) ! Error {
     match ty {
-        0 | 6 => try r.copy_to(mut w, 1usize),
+        0 => w.u8(bits(s.ids.from, e.kind, key, try r.u8())),
+        6 => try r.copy_to(mut w, 1usize),
         1 | 10 => {
             let v = try r.varint()
             if e.kind == -10 and key == 9 {
@@ -180,7 +198,7 @@ fn metadata(s: Store, e: mut Entity, spawn: bool, r: mut Reader, w: mut Writer) 
             }
             if kind == 31 or kind == 32 or kind == 103 {
                 if key == 13 and ty == 0 {
-                    e.flags = try r.u8()
+                    e.flags = horse_flags(try r.u8())
                     chest = true
                     continue
                 }
@@ -292,6 +310,13 @@ fn each_version_filters_and_reindexes_its_own_fields() ! Error {
         (315, 210, 4, "0c0601ff", "0c0006ff"),
         (315, 210, 27, "0d01000e06010f0600100103ff", "0f06010e06000d0104ff"),
         (315, 210, 31, "0f06010d0002ff", "0e01010d000aff"),
+        (315, 210, 31, "0d000aff", "0e01010d0012ff"),
+        (315, 210, 100, "0d0026ff", "0d0046ff"),
+        (315, 210, 28, "0d0052ff", "0e01040d00a2ff"),
+        (315, 210, 97, "0c0000ff", "0c0010ff"),
+        (315, 210, 97, "0c0010ff", "0c0000ff"),
+        (335, 316, 97, "0c0000ff", "0c0000ff"),
+        (335, 316, 100, "0d0026ff", "0d0026ff"),
         (210, 110, 102, "0506010c06010d0601ff", "0b0601ff"),
         (210, 110, -3, "0901250a01010b0100ff", "080125ff")
     ] {
