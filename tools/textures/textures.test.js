@@ -5,7 +5,7 @@ import { embedded, inputs, resolve, runs } from './build.js'
 import { CLIENTS, meta } from './clients.js'
 import { items } from './data.js'
 import { Files } from './files.js'
-import { goesWorn } from './items.js'
+import { staysFor } from './items.js'
 import { faults } from './verify.js'
 import { wornModel } from './worn.js'
 
@@ -28,7 +28,7 @@ test('every item a game from 1.14 on lacks has a look', () => {
 })
 
 test('from 1.9 to 1.13.2 an item has a look unless its stand-in does more in the hand than a sword', () => {
-  const goes = (name, base) => goesWorn({ name, base }, items)
+  const goes = (name, base) => !staysFor({ name, base }, items)
   // Not a block, or shown as something that isn't one.
   for (const [name, base] of [['copper_ingot', 'iron_ingot'], ['lantern', 'glowstone_dust'], ['white_cushion', 'white_carpet'], ['blue_egg', 'egg'], ['bee_spawn_egg', 'pig_spawn_egg'], ['music_disc_pigstep', 'music_disc_cat']]) assert.ok(goes(name, base), name)
   // Put down at once, eaten, drunk, a map to look at, a rest between two, and a boat.
