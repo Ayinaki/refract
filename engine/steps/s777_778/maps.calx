@@ -23,7 +23,11 @@
 module steps.s777_778.maps
 
 import mappings.lookup.{IdMap, Registry, load}
+import nbt.tag.{Form, copy}
 import types.ids.{Ids}
+import types.text.{copy_newest}
+import wire.{Reader, Writer}
+import words.component.{Words}
 
 /// The 26.4 data component type `dispense_behavior`, which 26.3 lacks.
 pub const DISPENSE_BEHAVIOR: i32 = 45
@@ -94,6 +98,17 @@ impl Maps {
     /// Whether these maps go from 26.4 to 26.3.
     pub fn down(self) -> bool {
         return self.ids.from == 778
+    }
+
+    /// Copies a text component, or data that may hold some, for the client (`types.text.copy_newest`). What
+    /// a client sends goes back as it is.
+    pub fn text(self, r: mut Reader, w: mut Writer) ! Error {
+        if self.down() {
+            var words = Words.new(self.ids.client)
+            try copy_newest(mut r, mut w, mut words)
+        } else {
+            try copy(mut r, mut w, Form.Nameless, Form.Nameless)
+        }
     }
 
     pub fn state(self, id: i32) -> i32 ! Error {

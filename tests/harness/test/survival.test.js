@@ -8,7 +8,7 @@ import { plainText, component, looks, rawKeys } from '../lib/survival/text.js'
 import { clientStack, isEmpty, isNative, stackProblems } from '../lib/survival/items.js'
 import { blockProblem, compareState, inventoryDiff } from '../lib/survival/compare.js'
 import { KNOWN, judge } from '../lib/survival/known.js'
-import { faultLines, pluginConfig, summaries, traceLines } from '../lib/survival/diagnostics.js'
+import { faultLines, largestPackets, overBudget, pluginConfig, summaries, traceLines } from '../lib/survival/diagnostics.js'
 import { confirmsLast, inventoryIndexToWindow, predictsDrop, readsWindowMinusTwo } from '../lib/survival/driver-mineflayer.js'
 import { breakMs, digStatus } from '../lib/survival/driver-modern.js'
 import { predictClick } from '../lib/survival/clicks.js'
@@ -296,6 +296,23 @@ test('the plugin\'s debug lines are read back', () => {
   assert.equal(one.lines.length, 2)
   assert.match(pluginConfig({ trace: true, username: 'Bot' }), /^debug = true\ntrace = true\ntrace_players = \["Bot"\]\n/)
   assert.equal(pluginConfig({ username: 'Bot' }), 'debug = true\n')
+})
+
+test('a packet that took the plugin too long is told with the largest packets of the stage', () => {
+  const log = [
+    '[06:59:28] [Plugin Host/INFO]: [refract] trace Bot S>C play open_window 0x3d 39B => open_window 0x14 56B',
+    '[06:59:28] [Plugin Host/WARN]: Plugin refract ran over its time budget in net: ran past its 20 ms budget: 21.6 ms on the CPU, 21.7 ms on the wall clock (fault 1 of 5); report: C:\\Temp\\crash-reports/plugin-1.txt'
+  ]
+  assert.equal(overBudget(log), 'Plugin refract ran over its time budget in net: ran past its 20 ms budget: 21.6 ms on the CPU, 21.7 ms on the wall clock')
+  assert.match(overBudget(['[06:58:22] [Plugin Host/WARN]: Plugin refract ran out of its budget in net: ran past its 3 ms budget (fault 1 of 5); report: x']), /3 ms budget$/)
+  assert.equal(overBudget(log.slice(0, 1)), null)
+  const trace = traceLines([
+    ...log,
+    '[06:59:29] [Plugin Host/INFO]: [refract] trace Bot S>C play window_items 0x12 214312B => window_items 0x15 180000B | window 1',
+    '[06:59:30] [Plugin Host/INFO]: [refract] trace Bot S>C play window_items 0x12 900B => window_items 0x15 900B | window 0',
+    '[06:59:29] [Plugin Host/INFO]: [refract] trace Bot C>S play window_click 0x12 90B => nothing'
+  ])
+  assert.deepEqual(largestPackets(trace, 2), ['window_items to the client, 214,312 bytes', 'window_click to the server, 90 bytes'])
 })
 
 test('version differences of the clients', () => {

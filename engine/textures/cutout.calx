@@ -18,12 +18,15 @@ pub struct Cloth {
 }
 
 /// How a cut-out model differs from its source besides: nothing colors it by the biome (1), and its corners
-/// aren't darkened (2).
-const PLAIN: u8 = 1
-const FLAT: u8 = 2
+/// aren't darkened (2). From the third bit on come two for each side of `SIDES`: how many quarters its picture is
+/// turned clockwise. That is what "uvlock" in a blockstates file does, which would turn the picture and leave the
+/// holes where they are.
+const PLAIN: u32 = 1
+const FLAT: u32 = 2
+const SIDES: [str; 6] = ["down", "up", "north", "south", "west", "east"]
 
 /// The model of `source`, which has elements, with each face whose cloth has holes as the pieces between them.
-pub fn cut_out(source: List<u8>, how: u8, cloths: List<Cloth>) -> List<u8> ! String {
+pub fn cut_out(source: List<u8>, how: u32, cloths: List<Cloth>) -> List<u8> ! String {
     let text = String.from_utf8(source.copy()) else fail String("a model isn't text")
     let model = match parse(text) {
         ok(json) => json,
@@ -53,8 +56,9 @@ pub fn cut_out(source: List<u8>, how: u8, cloths: List<Cloth>) -> List<u8> ! Str
         for (side, face) in faces {
             let name = (face.get("texture") ?? Json.Null).as_str() ?? ""
             let at = cloths.position(|c| "#{c.key}" == name) else fail "nothing is known of {name}"
-            let uv = if let given = face.get("uv") { try numbers(given, 4) } else { usual(side, from, to) }
-            let turn = usize.wrap((face.get("rotation") ?? Json.Int(0)).as_i64() ?? 0) / 90 % 4
+            let place = SIDES.position(|s| s == side) else fail "a block has no side {side}"
+            let given = if let said = face.get("uv") { try numbers(said, 4) } else { usual(side, from, to) }
+            let (uv, turn) = locked(given, usize.wrap((face.get("rotation") ?? Json.Int(0)).as_i64() ?? 0) / 90 % 4, how >> u32.wrap(2 + place * 2) & 3)
             var more = ",\"texture\":\"{name}\""
             if turn != 0 { more.push_str(",\"rotation\":{turn * 90}") }
             if let hidden = face.get("cullface") { more.push_str(",\"cullface\":{hidden}") }
@@ -118,6 +122,17 @@ fn along(side: String) -> (usize, bool, usize, bool) {
         "south" => (0, false, 1, true),
         "west" => (2, false, 1, true),
         _ => (2, true, 1, true),
+    }
+}
+
+// The part `uv` of a picture and the way it is turned on its side, once the picture has turned `quarters` clockwise
+// around its middle.
+fn locked(uv: own List<f64>, turn: usize, quarters: u32) -> (List<f64>, usize) {
+    return match quarters {
+        0 => (uv, turn),
+        1 => ([uv[1], 16.0 - uv[2], uv[3], 16.0 - uv[0]], (turn + 1) % 4),
+        2 => ([16.0 - uv[0], 16.0 - uv[1], 16.0 - uv[2], 16.0 - uv[3]], turn),
+        _ => ([16.0 - uv[3], uv[0], 16.0 - uv[1], uv[2]], (turn + 3) % 4),
     }
 }
 
@@ -221,7 +236,7 @@ fn bar() -> List<u8> {
     return encode(4, 4, 4, dots)
 }
 
-fn cut_with(faces: String, how: u8) -> String {
+fn cut_with(faces: String, how: u32) -> String {
     let model = "\{\"elements\":[\{\"from\":[0,0,8],\"to\":[16,16,8],\"rotation\":\{\"origin\":[8,8,8],\"axis\":\"y\",\"angle\":45\},\"shade\":false,\"faces\":\{{faces}\}\}]\}"
     let made = cut_out(model.to_bytes(), how, [Cloth { key: "a", name: "block/a", png: some(bar()) }, Cloth { key: "b", name: "block/b", png: none }])!
     return String.from_utf8(made)!
@@ -248,6 +263,18 @@ fn a_piece_follows_a_picture_that_is_turned_or_mirrored() {
     assert(turned.contains("\"from\":[8,4,8],\"to\":[12,12,8]") and turned.contains("\"uv\":[4,4,12,8],\"texture\":\"#a\",\"rotation\":90"))
     let mirrored = cut_with("\"south\":\{\"uv\":[16,0,4,16],\"texture\":\"#a\"\}", 0)
     assert(mirrored.contains("\"uv\":[12,4,4,8]") and mirrored.contains("\"from\":[5.3333,8,8],\"to\":[16,12,8]"))
+}
+
+@test
+fn a_picture_is_turned_before_the_holes_are_cut() {
+    // The bar is in the second row, from the second dot on. South has the bits from the ninth on.
+    let turned = |quarters: u32| cut_with("\"south\":\{\"uv\":[0,0,16,16],\"texture\":\"#a\"\}", quarters << 8)
+    assert(turned(0).contains("\"from\":[4,8,8],\"to\":[12,12,8]") and turned(0).contains("\"uv\":[4,4,12,8],\"texture\":\"#a\"\}"))
+    // Upside down: the row that lies third from the top now shows the bar, from its other end.
+    assert(turned(2).contains("\"from\":[4,4,8],\"to\":[12,8,8]") and turned(2).contains("\"uv\":[12,8,4,4],\"texture\":\"#a\"\}"))
+    // A quarter: the bar stands, in the third column. Three quarters: in the second.
+    assert(turned(1).contains("\"from\":[8,4,8],\"to\":[12,12,8]"), turned(1))
+    assert(turned(3).contains("\"from\":[4,4,8],\"to\":[8,12,8]"), turned(3))
 }
 
 @test

@@ -33,6 +33,8 @@ import steps.s777_778.looks.{ItemLooks, Phase}
 import steps.s777_778.store.{Store}
 import textures.looks.{looks_for, pack_for}
 import textures.theirs.{CHANNEL, hear}
+import types.text.{NEW_FORM_FROM}
+import types.text_packets.{ResourcePackPush}
 import wire.{MAX_STRING, Uuid, Writer}
 
 /// The first protocol whose client holds several server packs, each under its UUID: 1.20.3.
@@ -130,13 +132,22 @@ impl Handler<Store> for OtherPack {
             if client >= SEVERAL_PACKS and first and ctx.state == State.Configuration and has_one(ctx) {
                 offer(mut ctx)
                 ctx.store.look.beneath = true
-                ctx.store.look.url = url
+                ctx.store.look.url = url.copy()
                 wonder(mut ctx)
             } else {
                 finish(mut ctx, false)
             }
         }
-        ctx.pass()
+        if client < NEW_FORM_FROM {
+            ctx.pass()
+            return
+        }
+        // With the prompt written for the client.
+        var w = Writer.new()
+        w.uuid(id)
+        w.string(url, MAX_STRING)
+        try ResourcePackPush.copy_rest(mut ctx.r, mut w, mut ctx.words)
+        ctx.to_client("add_resource_pack", w)
     }
 }
 

@@ -1,0 +1,68 @@
+/// The world border's times, going down. 1.21.11 counts them in ticks and 1.21.10 in real time: the
+/// movement in milliseconds (`WorldBorder.MovingBorderExtent`, both jars) and the warning in seconds
+/// (`Gui.renderVignette`: 1.21.10 multiplies it by 1000, 1.21.11 doesn't). The packets look alike, so
+/// a border that takes ten seconds jumped there in a fifth of one, and the red edge came 20 times too
+/// early.
+module steps.s773_774.border
+
+import step.{Ctx, Handler}
+import steps.s773_774.store.{Store}
+
+const TICK_MS: i64 = 50
+const TICKS_A_SECOND: i32 = 20
+
+fn milliseconds(ticks: i64) -> i64 {
+    // Beyond this a border doesn't get anywhere in a lifetime.
+    let most = i64.MAX / TICK_MS
+    return if ticks > most { most * TICK_MS } else if ticks < 0 { 0 } else { ticks * TICK_MS }
+}
+
+// Rounded up: no warning at all is something else than a short one.
+fn seconds(ticks: i32) -> i32 {
+    if ticks <= 0 {
+        return 0
+    }
+    return (ticks - 1) / TICKS_A_SECOND + 1
+}
+
+/// `initialize_world_border`: the centre, both sizes, the time left, the largest size there is, the
+/// warning distance and the warning time.
+pub struct BorderInitialize {}
+
+impl Handler<Store> for BorderInitialize {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 32usize)
+        ctx.w.varlong(milliseconds(try ctx.r.varlong()))
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.varint(seconds(try ctx.r.varint()))
+    }
+}
+
+/// `world_border_lerp_size`: both sizes and the time between them.
+pub struct BorderLerpSize {}
+
+impl Handler<Store> for BorderLerpSize {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 16usize)
+        ctx.w.varlong(milliseconds(try ctx.r.varlong()))
+    }
+}
+
+/// `world_border_warning_delay`: the warning time.
+pub struct BorderWarningDelay {}
+
+impl Handler<Store> for BorderWarningDelay {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(seconds(try ctx.r.varint()))
+    }
+}
+
+@test
+fn ticks_become_real_time() {
+    assert(milliseconds(200) == 10000 and milliseconds(0) == 0)
+    assert(milliseconds(i64.MAX) > 0)
+    // The game's own warning time, 300 ticks, was 15 seconds.
+    assert(seconds(300) == 15 and seconds(0) == 0 and seconds(1) == 1 and seconds(21) == 2)
+    assert(seconds(i32.MAX) == 107374183)
+}

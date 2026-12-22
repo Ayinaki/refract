@@ -66,7 +66,7 @@ const OF_A_STAND_IN = {
   name: ['Another name', ''],
   replaced: ['Has the item, and gets another', '']
 }
-const BROKEN = ['failed', 'unreadable', 'unknown', 'count', 'text']
+const BROKEN = ['failed', 'unreadable', 'unknown', 'count', 'text', 'inside', 'unread']
 const BACK = ['lost', 'changed', 'added', 'other item', 'other count']
 
 // Rows of the same fault, items and versions together.

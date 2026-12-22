@@ -19,9 +19,10 @@ Take an entry out in the pull request that fixes it, and add what you find.
 
 ### Textures
 
-- **Most newer blocks have no look of their own.** With the texture pack, 1.16.2 to 1.16.5 shows 211 of the 548 blocks it lacks as
-  themselves, 1.21 and 1.21.1 65 of 251, and 1.8 three. Every other version shows none yet. *Measured.* Which blocks, and why not the others,
-  is in [BLOCK_LOOKS](../BLOCK_LOOKS.md). Next: the other versions from 1.13 to 26.3, then 1.8 to 1.12.2.
+- **Most newer blocks have no look of their own.** With the texture pack, 1.14.4 shows 242 of the 635 blocks it lacks as themselves,
+  1.16.5 211 of 548, 1.18.2 155 of 413, 1.21.1 68 of 251, and 1.8 three. 1.9 to 1.13.2, 1.19 to 1.20.6 and 1.21.2 to 26.3 show none
+  yet. *Measured.* Which blocks, and why not the others, is in [BLOCK_LOOKS](../BLOCK_LOOKS.md). Next: 1.13, 1.19 to 1.20.6 and 1.21.2 to
+  26.3, then 1.8 to 1.12.2.
 - **A block with its own look can be picked as its carrier.** In creative on 1.21.3 and older a middle click on deepslate gives a note
   block, because the game picks by itself. *Read in code.* Start: `engine/steps/s777_778/looks.calx`.
 - **After a plugin's resource pack** players on 1.20.3 to 1.21.1 see stand-ins, because nobody knows which files that pack has. From 1.21.2 on they
@@ -47,11 +48,8 @@ packets. What is left:
   before the server has made a cow of it. It is back when the player has been away. *Seen in Mojang's own client.* Everything else a stand-in does
   to a mob is put right (`engine/mob_clicks.calx`), but for hearts over an animal that wasn't fed.
 - **Stand-ins stack higher or lower than the real item** up to 1.20.4, where a stack can't say its limit itself.
-- **The tooltip of a closed shulker box leaves out what the client's version lacks**, on 1.20.4 and older, and shows names in
-  quotes on 1.12.2 and older. *Measured* in Mojang's own 1.12.2: a box of netherite things shows only how many more there are.
-  What is in the box travels as NBT below 1.20.5, and no step translates it there. The window of an open box is right. A box
-  comes back with the server's own contents, so what is in it can be shown as anything. Start: `contents` in
-  `engine/steps/s777_778/items.calx`.
+- **A rare newer item has a colored name in the list on a closed box** on 1.20.5 to 1.21.11, where the game writes them all in one
+  color. *Read in code.* On older versions `uncolor` in `engine/steps/s765_766/items.calx` takes the color off.
 - **A hotbar saved in creative mode forgets enchantments in full boxes** if it was saved while many boxes were in sight and is loaded
   on another day. *Read in code.* Why is in [MAPPINGS](MAPPINGS.md), "Creative stacks".
 - **A creative player who picks an item off a frame** on 1.21.3 or older gets it without what the version doesn't know. The game
@@ -122,9 +120,6 @@ out. All *read in the client's files* unless it says otherwise.
 
 ### Interface
 
-- **The world border moves 20 times too fast** on 1.21.10 and older. *Read in code.* 1.21.11 counts its times in ticks, 1.21.10 the
-  movement in milliseconds and the warning in seconds. `s773_774` has to convert `initialize_world_border`,
-  `world_border_lerp_size` and `world_border_warning_delay`, and its [notes](../steps/notes/s773_774.md) need the answer.
 - **Sounds**: some newer sounds have a poor stand-in, and deepslate, copper and tuff are silent on clients without them. Stopping a
   sound by name does nothing when an older client knows it by another. *Read in the tables.* A `sounds` stage is on the branch
   `steps/stop-ui-sound`.
@@ -132,8 +127,7 @@ out. All *read in the client's files* unless it says otherwise.
   have `0xA080A0` and darken it themselves. Start: `engine/steps/s773_774/registries.calx`. On 1.21.8 and older the End also
   says it has sky light, more ambient light and another monster light level than that version's own. Check first whether a
   lower step reads the sky light for its chunks. *Read in code.*
-- **Texts.** 1.21.5 to 26.3 show the raw key of a text newer than they are, and answers to commands show the words of their key on older
-  ones. The list is in the [request](requests/legacy-texts.md), and `text/commands` has a start.
+- **Texts.** Answers to commands show the words of their key on versions without it. The list is in the [request](requests/legacy-texts.md), and `text/commands` has a start.
 - **Coordinates completed in a command are 64 too high** on 1.13 to 1.16.5. *Read in code.* It waits for command completion in Calcite.
 
 ### Joining and tags

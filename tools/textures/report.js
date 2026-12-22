@@ -34,7 +34,6 @@ const SHORT = {
   shape: 'None of its shape',
   clear: 'None see-through',
   light: 'Gives light',
-  slow: 'Too slow to dig',
   quick: 'Break at a touch',
   room: 'All taken'
 }
