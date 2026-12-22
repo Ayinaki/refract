@@ -124,6 +124,17 @@ fn text_components_become_json() {
 }
 
 @test
+fn a_door_is_dug_like_copper_and_a_lamp_like_a_lamp() {
+    var t = translator(State.Configuration)
+    let (pickaxe, stone, other) = (text("minecraft:mineable/pickaxe"), text("minecraft:needs_stone_tool"), text("test:other"))
+    // Stone, a copper bulb (998) and a copper door (974); a lamp (339) and a bulb; a bulb.
+    let sent = "01{text("minecraft:block")}03{pickaxe}0301e607ce07{stone}02d302e607{other}01e607"
+    let id = id_of(764, State.Configuration, Bound.Clientbound, "tags")
+    let got = down(mut t, State.Configuration, "tags", sent)
+    assert(got == ["{id}:01{text("minecraft:block")}03{pickaxe}0201ca04{stone}01d302{other}01d302"], "{got}")
+}
+
+@test
 fn a_pack_answer_names_the_pack() {
     var t = translator(State.Configuration)
     let uuid = "11111111111111111111111111111111"

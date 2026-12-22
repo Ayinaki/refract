@@ -25,7 +25,7 @@ pub fn step() -> Step {
     let cb = Bound.Clientbound
     let sb = Bound.Serverbound
     t.rewrite<Login>(down, play, cb, "login")
-    t.rewrite<Respawn>(down, play, cb, "respawn")
+    t.custom<Respawn>(down, play, cb, "respawn")
     t.rewrite<SpawnEntity>(down, play, cb, "spawn_entity")
     t.custom<SpawnLiving>(down, play, cb, "spawn_entity_living")
     t.custom<SpawnPlayer>(down, play, cb, "named_entity_spawn")
