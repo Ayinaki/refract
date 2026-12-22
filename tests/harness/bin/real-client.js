@@ -138,7 +138,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       await client.waitFor(LOADED, 60000, from).catch(() => { throw new Error(why) })
       loadedAt = client.lines.findIndex((l, i) => i >= from && LOADED.test(l)) + 1
     }
-    const reply = async (thinksMs = 3000) => {
+    const reply = async (thinksMs = 2000) => {
       await sleep(thinksMs)
       client.focus()
       questions++
@@ -164,7 +164,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       // What follows is about the game with the pack, so not before it has it.
       await loads(from, 'the client said yes and had not loaded the pack a minute later')
       loadedMs.push(Date.now() - asked)
-      await sleep(2000)
+      await sleep(500)
     }
     if (want?.early) {
       await server.waitFor(OWN_SENT, 300000, before)

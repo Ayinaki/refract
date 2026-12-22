@@ -200,7 +200,7 @@ export async function tour (t) {
     await t.until('the player being in the Nether', where, 30000)
     t.worldChanged()
     // The server is there first. The game hears of this when it is there too, and then still loads the world.
-    await t.tell('weather clear', 'Set the weather', 2000)
+    await t.tell('weather clear', '(Set the weather|The sky clears)', 2000)
     await t.seesGame()
     await t.sleep(1000)
     t.shot('the Nether')
