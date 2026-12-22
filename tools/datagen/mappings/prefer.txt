@@ -3,8 +3,8 @@
 #   prefer <step> <numeric block id> ...
 #   override <step> <registry> <up|down> <source> -> <destination> -- <why>
 #
-# A source or destination is a name, `name[k=v,...]` for one block state, or `id:meta` on the
-# numeric side. An override wins over everything else and is listed in its step's report.
+# A source or destination is a name, `name[k=v,...]` for the block states with these properties, or
+# `id:meta` on the numeric side. An override wins over everything else and is listed in its step's report.
 
 # Flowing and still water and lava have the same flattened names; send them to the still ones.
 prefer s340_393 9 11
@@ -12,3 +12,28 @@ prefer s340_393 9 11
 # A stem beside its fruit is a grown one. Before 1.13 the client turns it to the fruit by itself.
 override s340_393 block down attached_pumpkin_stem -> 104:7 -- the sprout is the stem's default state
 override s340_393 block down attached_melon_stem -> 105:7 -- as above
+
+# Before 1.11 there are no shulker boxes. A chest is smaller than a whole block, and the server puts back who walks over one.
+override s210_315 block down white_shulker_box -> 159:0 -- a whole block of its colour
+override s210_315 block down orange_shulker_box -> 159:1 -- a whole block of its colour
+override s210_315 block down magenta_shulker_box -> 159:2 -- a whole block of its colour
+override s210_315 block down light_blue_shulker_box -> 159:3 -- a whole block of its colour
+override s210_315 block down yellow_shulker_box -> 159:4 -- a whole block of its colour
+override s210_315 block down lime_shulker_box -> 159:5 -- a whole block of its colour
+override s210_315 block down pink_shulker_box -> 159:6 -- a whole block of its colour
+override s210_315 block down gray_shulker_box -> 159:7 -- a whole block of its colour
+override s210_315 block down light_gray_shulker_box -> 159:8 -- a whole block of its colour
+override s210_315 block down cyan_shulker_box -> 159:9 -- a whole block of its colour
+override s210_315 block down purple_shulker_box -> 159:10 -- a whole block of its colour
+override s210_315 block down blue_shulker_box -> 159:11 -- a whole block of its colour
+override s210_315 block down brown_shulker_box -> 159:12 -- a whole block of its colour
+override s210_315 block down green_shulker_box -> 159:13 -- a whole block of its colour
+override s210_315 block down red_shulker_box -> 159:14 -- a whole block of its colour
+override s210_315 block down black_shulker_box -> 159:15 -- a whole block of its colour
+
+override s754_755 block down big_dripleaf[tilt=full] -> fern -- the leaf hangs down and the player falls through it
+override s340_393 block down sea_pickle[waterlogged=false] -> 140:0 -- on land it is small and solid, not water
+
+# The upper half of these two would otherwise become a second lower half.
+override s340_393 block down rose_bush[half=upper] -> 175:11 -- any upper half will do, the client draws the kind of the lower one
+override s340_393 block down peony[half=upper] -> 175:11 -- as above

@@ -11,7 +11,7 @@ module steps.s761_762.entry
 
 import state.{Bound, Dir, State}
 import step.{Step, Table}
-import steps.s761_762.clientbound.{Advancements, BlockAction, BlockChange, BlockEntityData, Chunk, ContainerContent, ContainerSetData, ContainerSetSlot, Cooldown, DamageEvent, EntityEffect, EntityMetadata, EntitySoundEffect, LevelEvent, LevelParticles, MerchantOffers, MultiBlockChange, OpenWindow, Position, RemoveEntities, Respawn, ServerData, SetEquipment, SoundEffect, SpawnEntity, Statistics, UpdateRecipes}
+import steps.s761_762.clientbound.{Advancements, BlockAction, BlockChange, BlockEntityData, Chunk, ContainerContent, ContainerSetData, ContainerSetSlot, Cooldown, DamageEvent, EntityEffect, EntityLook, EntityMetadata, EntityMoveLook, EntitySoundEffect, EntityTeleport, LevelEvent, LevelParticles, MerchantOffers, MultiBlockChange, OpenWindow, Passengers, Position, RelEntityMove, RemoveEntities, Respawn, ServerData, SetEquipment, SoundEffect, SpawnEntity, Statistics, UpdateRecipes}
 import steps.s761_762.commands.{Commands}
 import steps.s761_762.registries.{Login, UpdateTags}
 import steps.s761_762.serverbound.{ContainerClick, SetCreativeModeSlot}
@@ -50,7 +50,12 @@ pub fn step() -> Step {
 
     // Entities.
     t.custom<SpawnEntity>(down, play, cb, "spawn_entity")
-    t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
+    t.rewrite<RemoveEntities>(down, play, cb, "entity_destroy")
+    t.custom<RelEntityMove>(down, play, cb, "rel_entity_move")
+    t.custom<EntityMoveLook>(down, play, cb, "entity_move_look")
+    t.custom<EntityLook>(down, play, cb, "entity_look")
+    t.custom<EntityTeleport>(down, play, cb, "entity_teleport")
+    t.custom<Passengers>(down, play, cb, "set_passengers")
     t.custom<EntityMetadata>(down, play, cb, "entity_metadata")
     t.rewrite<EntityEffect>(down, play, cb, "entity_effect")
 

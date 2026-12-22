@@ -40,6 +40,22 @@ impl Handler<Store> for Collect {
     }
 }
 
+// 1.10 shows a llama as a donkey, whose chest has 5 columns however many the llama's has
+// (`ContainerHorseInventory`, 1.10.2 jar).
+const LLAMA: i32 = 103
+const DONKEY_COLUMNS: i32 = 5
+const DONKEY_SLOTS: u8 = 17
+
+// The llama's slot for each of the donkey's: saddle, carpet, and the chest row by row.
+fn llama_as_donkey(columns: i32) -> List<i32> {
+    var out: List<i32> = [0, 1]
+    for row in 0..3 {
+        for column in 0..DONKEY_COLUMNS { out.push(if column < columns { 2 + row * columns + column } else { -1 }) }
+    }
+    return out
+}
+
+/// `open_window`: a shulker box is a chest, and a llama's chest is laid out as a donkey's.
 struct Window {}
 impl Handler<Store> for Window {
     fn run(ctx: mut Ctx<Store>) ! Error {
@@ -48,8 +64,22 @@ impl Handler<Store> for Window {
         ctx.store.enchanting = if kind == "minecraft:enchanting_table" { i32(window) } else { -1 }
         ctx.w.u8(window)
         // The three rows and the following player inventory line up.
-        ctx.w.string(if kind == "minecraft:shulker_box" { String("minecraft:chest") } else { kind }, 32)
-        ctx.r.copy_rest_to(mut ctx.w)
+        ctx.w.string(if kind == "minecraft:shulker_box" { String("minecraft:chest") } else { kind.copy() }, 32)
+        ctx.store.mount.close()
+        if kind != "EntityHorse" {
+            ctx.r.copy_rest_to(mut ctx.w)
+            return
+        }
+        ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        let size = try ctx.r.u8()
+        let id = try ctx.r.i32()
+        var shown = size
+        if let e = ctx.store.tracked.find(id) {
+            if e.kind == LLAMA and size > 2 and size < DONKEY_SLOTS { shown = DONKEY_SLOTS }
+        }
+        if shown != size { ctx.store.mount.open(i32(window), llama_as_donkey((i32(size) - 2) / 3), i32(size)) }
+        ctx.w.u8(shown)
+        ctx.w.i32(id)
     }
 }
 

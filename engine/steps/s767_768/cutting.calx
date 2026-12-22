@@ -18,7 +18,8 @@ import mappings.lookup.{IdMap, Registry, load}
 /// The stonecutter's ID in 1.21.3's menu registry (registry report).
 pub const MENU: i32 = 24
 
-/// The first version with a stonecutter, 1.14.
+/// The first version that is told its recipes, 1.13, and the first with a stonecutter, 1.14.
+const RECIPES_FROM: i32 = 393
 const STONECUTTER_FROM: i32 = 477
 
 /// One recipe, in the server's order.
@@ -32,7 +33,9 @@ struct Cut {
 
 pub struct Cutter {
     cuts: List<Cut>
-    /// 1.21.3's items to the client's, and back. None if the client has no stonecutter.
+    /// Whether the client has a stonecutter.
+    pub wanted: bool
+    /// 1.21.3's items to the client's, and back. None if the client is told no recipes.
     to_client: IdMap?
     from_client: IdMap?
     /// The client's item to the 1.21.3 item whose recipes it lists for it.
@@ -46,12 +49,13 @@ pub struct Cutter {
 
 impl Cutter {
     pub fn new() -> Cutter {
-        return Cutter { cuts: [], to_client: none, from_client: none, lists: Map<i32, i32>(), window: -1, state: 0, item: -1 }
+        return Cutter { cuts: [], wanted: false, to_client: none, from_client: none, lists: Map<i32, i32>(), window: -1, state: 0, item: -1 }
     }
 
     /// Learns which client there is at the end of the chain.
     pub fn serve(mut self, client: i32) {
-        if client < STONECUTTER_FROM { return }
+        self.wanted = client >= STONECUTTER_FROM
+        if client < RECIPES_FROM { return }
         let maps = load()
         let chain = maps.chain(768, client) else return
         self.to_client = maps.compose(chain, Registry.Item)
@@ -59,13 +63,8 @@ impl Cutter {
         self.from_client = maps.compose(back, Registry.Item)
     }
 
-    /// Whether the client has a stonecutter.
-    pub fn wanted(self) -> bool {
-        return self.to_client != none
-    }
-
-    // The item the client has for 1.21.3's `item`.
-    fn seen(self, item: i32) -> i32 {
+    /// The item the client has for 1.21.3's `item`.
+    pub fn seen(self, item: i32) -> i32 {
         let map = self.to_client else return item
         return map.get(item) ?? -1
     }
@@ -267,9 +266,9 @@ fn rows_that_look_like_nothing_keep_their_shape_or_make_the_rest() {
 fn a_client_without_a_stonecutter_gets_no_recipes() {
     var c = Cutter.new()
     c.serve(404)
-    assert(not c.wanted())
+    assert(not c.wanted)
     c.serve(477)
-    assert(c.wanted())
+    assert(c.wanted)
 }
 
 // `String.hashCode` in Java.

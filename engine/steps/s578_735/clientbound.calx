@@ -134,10 +134,7 @@ pub fn index_578(kind: i32, index: u8) -> u8? {
     if kind == 5 and index > 15u8 {
         return none
     }
-    if kind == 6 and index > 15u8 {
-        return none
-    }
-    if kind == 7 and index >= 15u8 {
+    if (kind == 6 or kind == 7) and index > 15u8 {
         return none
     }
     return some(index)

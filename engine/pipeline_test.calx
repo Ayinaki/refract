@@ -853,6 +853,49 @@ fn the_host_can_name_any_packet_of_the_chain() {
     assert(t.packet_name(9usize, State.Play, Bound.Clientbound, 0) == none)
 }
 
+fn book_names(_protocol: i32, state: State, bound: Bound) -> List<String> {
+    if state == State.Login and bound == Bound.Serverbound {
+        return [String("login_start")]
+    }
+    if state == State.Play and bound == Bound.Clientbound {
+        return [String("time"), String("recipe_book_add"), String("recipe_book_remove")]
+    }
+    return []
+}
+
+struct Copied {}
+
+impl Handler<Nothing> for Copied {
+    fn run(ctx: mut Ctx<Nothing>) ! Error { ctx.r.copy_rest_to(mut ctx.w) }
+}
+
+fn book_steps(lo: i32, hi: i32) -> Step? {
+    var t = Table<Nothing>.new(lo, hi)
+    t.rewrite<Copied>(Dir.Down, State.Play, Bound.Clientbound, "recipe_book_add")
+    return some(t.build(nothing))
+}
+
+@test
+fn a_full_recipe_book_goes_down_a_few_steps_in_each_call_and_nothing_of_the_book_passes_it() {
+    var a = Atlas.new([760, 761, 762, 763, 764, 765], book_names, book_steps)
+    var t = in_play(mut a, 760, 765)
+    var out = Output.new()
+    var full = List<u8>()
+    for _ in 0..50000 { full.push(7) }
+    // Three of its five steps, then the last two after a packet that needn't wait.
+    _ = t.clientbound(1, full, mut out)
+    assert(out.to_client.is_empty() and out.problems.is_empty())
+    _ = t.clientbound(0, [1], mut out)
+    assert(out.to_client.map(|p| p.id) == [0, 1])
+    assert(out.to_client[1].end - out.to_client[1].start == full.len())
+    _ = t.clientbound(1, full, mut out)
+    _ = t.clientbound(2, [2], mut out)
+    assert(out.to_client.map(|p| p.id) == [1, 2])
+    // A small one goes all the way at once.
+    _ = t.clientbound(1, [3], mut out)
+    assert(out.to_client.map(|p| p.id) == [1])
+}
+
 fn probe_names(_protocol: i32, state: State, bound: Bound) -> List<String> {
     if state == State.Login and bound == Bound.Serverbound {
         return [String("login_start")]

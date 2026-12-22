@@ -82,6 +82,15 @@ export const KINDS = [
   ...boats(761, 762, 'oak spruce birch jungle acacia dark_oak mangrove bamboo'),
   ...boats(762, 768, 'oak spruce birch jungle acacia cherry dark_oak mangrove bamboo')
 ]
+/**
+ * What the steps make out of other entities, for a client that has nothing like it: `{ as, called, lost }`,
+ * with `as` what the entity itself is spawned as, and in `lost` what the player misses. It has the size of
+ * the real one: these stands are markers, which nobody can hit.
+ */
+export const MADE = {
+  text_display: { as: 'armor_stand', called: 'Name of an invisible Armor Stand for each line', lost: 'size, turning, alignment, background, shadow and see-through letters' }
+}
+
 const HUMANS = list('armor_stand bogged drowned frostbite giant husk mannequin parched piglin piglin_brute player skeleton stray wither_skeleton zombie zombie_villager zombified_piglin')
 /** What a player can see on the entities of the newest version, by the slots of `entity_equipment`. */
 export const WEARS = Object.fromEntries([

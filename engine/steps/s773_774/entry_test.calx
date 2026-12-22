@@ -397,3 +397,44 @@ fn tags_leave_out_what_has_no_counterpart() {
     let sent = down(mut t, State.Play, "tags", w)
     assert(sent == ["{cb("tags")}:{hex(want)}"], "{sent}")
 }
+
+fn bytes(text: str) -> Writer {
+    var w = Writer.new()
+    w.raw(from_hex(String(text)))
+    return w
+}
+
+@test
+fn a_nautilus_opens_as_a_hopper() {
+    var t = translator(State.Play)
+    let opened = id_of(773, State.Play, Bound.Clientbound, "open_window")
+    let content = id_of(773, State.Play, Bound.Clientbound, "window_items")
+    let slot = id_of(773, State.Play, Bound.Clientbound, "set_slot")
+    let click = id_of(774, State.Play, Bound.Serverbound, "window_click")
+    _ = down(mut t, State.Play, "spawn_entity", spawn(300, 88))
+    // Entity 300 gets the name tag "Shelly".
+    _ = down(mut t, State.Play, "entity_metadata", bytes("ac020206010800065368656c6c79ff"))
+    // Window 3: a hopper (16) with that title.
+    assert(down(mut t, State.Play, "open_horse_window", bytes("03000000012c")) == ["{opened}:03100800065368656c6c79"])
+    // Two slots of its own and one of the player's, which holds 5 stone; nothing on the cursor. The three
+    // others hold a pane (553) with the name " ".
+    let pane = "01a90401000608000120"
+    assert(down(mut t, State.Play, "window_items", bytes("03070300000501000000")) == ["{content}:0307060000{pane}{pane}{pane}0501000000"])
+    assert(down(mut t, State.Play, "set_slot", bytes("0308000205010000")) == ["{slot}:0308000505010000"])
+    // A click on the armor, on a pane with the drop key, and on the player's first slot. None says what it
+    // did, and the state isn't one of the server's.
+    assert(up(mut t, "window_click", bytes("030700010000000000")) == ["{click}:03ffffffff0f000100000000"])
+    assert(up(mut t, "window_click", bytes("030700030004000000")) == ["{click}:03ffffffff0fffff00000000"])
+    assert(up(mut t, "window_click", bytes("030700050001000000")) == ["{click}:03ffffffff0f000200010000"])
+    // The next window is an ordinary one.
+    _ = down(mut t, State.Play, "open_window", bytes("030208000161"))
+    assert(down(mut t, State.Play, "set_slot", bytes("0308000205010000")) == ["{slot}:0308000205010000"])
+}
+
+@test
+fn a_mount_the_client_has_opens_as_itself() {
+    var t = translator(State.Play)
+    let opened = id_of(773, State.Play, Bound.Clientbound, "open_horse_window")
+    _ = down(mut t, State.Play, "spawn_entity", spawn(300, 20))
+    assert(down(mut t, State.Play, "open_horse_window", bytes("03000000012c")) == ["{opened}:03000000012c"])
+}

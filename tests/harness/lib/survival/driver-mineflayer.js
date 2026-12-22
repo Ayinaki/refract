@@ -12,6 +12,7 @@ import { blockNames } from './compare.js'
 import { OwnScreen, Screens, craftsItself, dragClicks, localResult, predictDrag, predictIn } from './menu.js'
 import { isEmpty } from './items.js'
 import { BlockPredictions } from './predictions.js'
+import { RecipeBook } from './recipe-book.js'
 import { shownText } from './text.js'
 
 const require = createRequire(import.meta.url)
@@ -93,6 +94,7 @@ export class MineflayerDriver {
     this.clicks = 0
     this.stateId = 0
     this.recipes = null
+    this.book = new RecipeBook(protocol)
     // How often the server has put the player somewhere.
     this.moved = 0
     this.ended = null
@@ -155,6 +157,7 @@ export class MineflayerDriver {
   observe (name, data) {
     for (const t of shownText(name, data)) this.texts.push(t)
     if (name === 'declare_recipes') this.recipes = data
+    this.book.observe(name, data)
     if (name === 'position') this.moved++
     if (name === 'collect') this.collects.push({ item: data.collectedEntityId, collector: data.collectorEntityId, count: data.pickupItemCount ?? null })
     if (/^(block_change|multi_block_change|acknowledge_player_digging|set_slot|set_player_inventory|window_items|set_cursor_item|transaction|collect|open_window|open_horse_window|close_window|craft_progress_bar|trade_list)$/.test(name)) {
@@ -337,7 +340,12 @@ export class MineflayerDriver {
     return near[0]?.id ?? null
   }
 
-  async useEntity (id) { await this.bot.activateEntity(this.bot.entities[id]) }
+  async useEntity (id, sneaking = false) {
+    // As mineflayer's activateEntity, which always says that nobody sneaks. 1.16 and newer say it in this packet.
+    const at = this.bot.entities[id].position.offset(0, 1, 0)
+    await this.bot.lookAt(at, false)
+    this.write('use_entity', { target: id, mouse: 0, sneaking, hand: 0, location: at.scaled(0) })
+  }
 
   /** Closes the open window as the client does: at once, with nothing left on the cursor. */
   closeWindow () {
