@@ -486,7 +486,6 @@ export async function runEarly ({ protocols, task, plugin, calcite, logDir, log,
       const ready = () => backend.proc.lines.some(l => /Newer textures are ready/.test(l))
       const stays = when === 'late' && !once ? ready : undefined
       const all = (name, given) => Promise.all(protocols.map(protocol => dropIn({ protocol, port, backend, packs: given, logDir, log, name, on18: true, stays })))
-      if (stays) backend.command(`setblock ${LATER.x} ${LATER.y} ${LATER.z} minecraft:${SCENE[10][0]}`)
       if (ready()) report.problems.push(`${when}: the packs were there before the players`)
       if (when === 'never' && !await until(() => backend.proc.lines.some(l => /No newer textures for/.test(l)), READY_WITHIN)) throw new Error('the plugin did not give up')
       const runs = await all(when, when === 'soon' || stays ? packs : [])
@@ -653,10 +652,13 @@ async function dropIn ({ protocol, port, backend, packs, logDir, log, name = 'Fr
   }
   // The player has a block in sight and an item in the hand when the packs are ready, and both come once more.
   const changes = async (own) => {
-    const [item, block] = [ITEMS.find(([item]) => item === 'amethyst_shard'), SCENE[10]]
-    await own.setSlot(36, item[0], 3)
-    await until(look, 5000)
+    // 26.3 has the amethyst shard itself.
+    const [item, block] = [modern ? ['ice_crystal'] : ITEMS.find(([item]) => item === 'amethyst_shard'), SCENE[10]]
     const seen = () => ({ item: look(), block: modern ? null : shown(client, LATER) })
+    // The others may have set it already. Nothing is there before somebody is in the world.
+    backend.command(`setblock ${LATER.x} ${LATER.y} ${LATER.z} minecraft:${block[0]}`)
+    await own.setSlot(36, item[0], 3)
+    await until(() => look() && (modern || !/^(0:0|air)$/.test(shown(client, LATER) ?? 'air')), 5000)
     const before = seen()
     if (report.offers || stays()) report.problems.push('the pack was there before the player had looked around')
     if (!await until(stays, READY_WITHIN)) throw new Error('the plugin made no packs')
