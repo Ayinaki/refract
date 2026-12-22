@@ -6,7 +6,8 @@ import gen.packets.{packet_names}
 import pipeline.{Atlas, Mode, Output, Routed, Translator}
 import state.{Bound, State}
 import step.{Step, expect_complete}
-import steps.s767_768.entry.{step}
+import steps.s767_768.entry.{step, table}
+import steps.s767_768.store.{Store, new_store, serve}
 import wire.{Reader, Writer, from_hex, to_hex}
 
 @test
@@ -21,8 +22,18 @@ fn only_this_step(lo: i32, hi: i32) -> Step? {
     return none
 }
 
-fn translator(state: State) -> Translator {
-    var atlas = Atlas.new([767, 768], packet_names, only_this_step)
+// The same for a 1.13.2 client at the end of the chain.
+fn serve_404(s: mut Store, client: i32) {
+    assert(client == 767)
+    serve(mut s, 404)
+}
+
+fn for_404(lo: i32, hi: i32) -> Step? {
+    return if lo == 767 and hi == 768 { some(table().build_serving(new_store, serve_404)) } else { none }
+}
+
+fn translator(state: State, old: bool = false) -> Translator {
+    var atlas = Atlas.new([767, 768], packet_names, if old { for_404 } else { only_this_step })
     var t = match Translator.new(mut atlas, 767, 768, Mode.Strict) {
         ok(made) => made,
         err(e) => panic(e.message),
@@ -422,4 +433,68 @@ fn recipes_the_book_has_no_place_for_are_left_out() {
     let sent = down(mut t, State.Play, "recipe_book_add", plain("04 {cut} {smithed} {bare} {good} 01"))
     let one = "{text("refract:r1/00004")} 01 00 00 01 01 01010000 01020000"
     assert(body_of(sent, "declare_recipes") == plain("01 {one}"), body_of(sent, "declare_recipes"))
+}
+
+// Every packet that came of a packet, both ways.
+fn exchange(t: mut Translator, bound: Bound, name: str, hex: String) -> List<String> {
+    var out = Output.new()
+    let from = if bound == Bound.Clientbound { 768 } else { 767 }
+    let id = id_of(from, State.Play, bound, name)
+    _ = if bound == Bound.Clientbound { t.clientbound(id, from_hex(plain(hex)), mut out) } else { t.serverbound(id, from_hex(plain(hex)), mut out) }
+    for p in out.problems { panic("{name}: {p.message}") }
+    var sent = List<String>()
+    for p in out.to_client { sent.push("<{p.id}:{to_hex(out.body(p))}") }
+    for p in out.to_server { sent.push(">{p.id}:{to_hex(out.body(p))}") }
+    return sent
+}
+
+@test
+fn a_client_without_a_stonecutter_chooses_from_a_chest() ! Error {
+    var t = translator(State.Play, true)
+    // The recipes of the test above. The client has nowhere to put them.
+    _ = down(mut t, State.Play, "declare_recipes", String("010161010103020103010500000201030209000002020301050000"))
+    assert(down(mut t, State.Play, "open_window", String("0718080000")) == ["{cb("open_window")}:0705080000"])
+    // The row that is chosen is not told: a chest has no such thing.
+    assert(down(mut t, State.Play, "craft_progress_bar", String("0700000001")).is_empty())
+    // Stone in the input, nothing in the result, a stick (873) in the player's first slot, nothing on the cursor.
+    let sent = down(mut t, State.Play, "window_items", plain("07 03 26 01010000 00 01e9060000 {"00".repeat(35usize)} 00"))
+    let pane = "01ef0301000608000120"
+    let row = "01010000 {pane.repeat(7usize)} 00"
+    let made = "01050000 02090000 {"00".repeat(43usize)}"
+    assert(sent.len() == 1usize)
+    let stacks = body_of(sent, "window_items")
+    assert(stacks.starts_with(plain("07 03 5a {row} {made} 01")), stacks)
+    // A shift click on the second choice: its button, and a click that only asks for the window again.
+    let chosen = exchange(mut t, Bound.Serverbound, "window_click", String("07 03 000a 00 01 00 00"))
+    assert(chosen == [">{sb("enchant_item")}:0701", ">{sb("window_click")}:07ffffffff0fffff00000000"], "{chosen}")
+    // The result is the server's slot 1, and the player's first is slot 2.
+    assert(exchange(mut t, Bound.Serverbound, "window_click", String("07 03 0008 00 01 00 00")) == [">{sb("window_click")}:07ffffffff0f000100010000"])
+    assert(exchange(mut t, Bound.Serverbound, "window_click", String("07 03 0036 02 02 00 00")) == [">{sb("window_click")}:07ffffffff0f000202020000"])
+    // Granite in its place: the choices are others.
+    let changed = down(mut t, State.Play, "set_slot", String("07040000 01020000"))
+    assert(changed.len() == 46usize and changed[0].ends_with(plain(":07 04 0000 01020000")) and changed[1].ends_with(plain(":07 04 0009 01050000")), changed[1])
+    assert(changed[2].ends_with(plain(":07 04 000a 00")), changed[2])
+    // The next window is an ordinary one.
+    _ = down(mut t, State.Play, "open_window", String("0802080000"))
+    assert(exchange(mut t, Bound.Serverbound, "window_click", String("08 03 000a 00 00 00 00")) == [">{sb("window_click")}:0803000a00000000"])
+}
+
+@test
+fn a_client_without_a_lectern_reads_the_book_in_its_hand() {
+    var t = translator(State.Play, true)
+    assert(exchange(mut t, Bound.Clientbound, "held_item_slot", String("04")) == ["<{cb("held_item_slot")}:04"])
+    assert(exchange(mut t, Bound.Serverbound, "held_item_slot", String("0002")) == [">{sb("held_item_slot")}:0002"])
+    assert(down(mut t, State.Play, "open_window", String("0711080000")).is_empty())
+    assert(down(mut t, State.Play, "craft_progress_bar", String("0700000000")).is_empty())
+    // A written book without pages.
+    let sent = exchange(mut t, Bound.Clientbound, "window_items", String("07 01 01 01ed080000 00"))
+    assert(sent == [
+        "<{cb("set_slot")}:fe00000201c4080000",
+        "<{cb("open_book")}:00",
+        ">{sb("close_window")}:07",
+        ">{sb("window_click")}:00ffffffff0fffff00000000",
+    ], "{sent}")
+    // Window 7 again, a chest this time.
+    assert(down(mut t, State.Play, "open_window", String("0702080000")).len() == 1usize)
+    assert(down(mut t, State.Play, "window_items", String("0701000000")).len() == 1usize)
 }

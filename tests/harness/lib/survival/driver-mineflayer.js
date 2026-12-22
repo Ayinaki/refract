@@ -91,6 +91,8 @@ export class MineflayerDriver {
     this.texts = []
     this.collects = []
     this.packets = []
+    /** The stacks in the hand each time the client opened a book. */
+    this.read = []
     this.clicks = 0
     this.stateId = 0
     this.recipes = null
@@ -158,6 +160,7 @@ export class MineflayerDriver {
     for (const t of shownText(name, data)) this.texts.push(t)
     if (name === 'declare_recipes') this.recipes = data
     this.book.observe(name, data)
+    if (name === 'open_book' || (name === 'custom_payload' && /^(?:MC\|BOpen|minecraft:book_open)$/.test(data.channel))) this.read.push(this.slots()[36 + this.held()])
     if (name === 'position') this.moved++
     if (name === 'collect') this.collects.push({ item: data.collectedEntityId, collector: data.collectorEntityId, count: data.pickupItemCount ?? null })
     if (/^(block_change|multi_block_change|acknowledge_player_digging|set_slot|set_player_inventory|window_items|set_cursor_item|transaction|collect|open_window|open_horse_window|close_window|craft_progress_bar|trade_list)$/.test(name)) {

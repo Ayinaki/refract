@@ -12,7 +12,12 @@ export default {
     const book = `{Page:0,Book:{id:"minecraft:written_book",count:1,components:{"minecraft:written_book_content":{title:{raw:"Tale"},author:"Someone",pages:[${['one', 'two', 'three'].map(page).join(',')}]}}}}`
     const screen = await openBlock(ctx, pos, `lectern[facing=south,has_book=true]${book}`, 'lectern')
     if (!screen) {
-      // No window: the player must still be able to do other things.
+      // No window: the book opens in the hand, which then is as it was.
+      const pages = raw => ctx.client.stack(raw)?.nbt?.value.pages?.value.value.length ?? 0
+      if (!await ctx.until(() => client.read.length, 1500)) ctx.problem('the book on the lectern never opened')
+      else if (pages(client.read[0]) !== 3) ctx.problem(`the client opened ${ctx.shownRaw(client.read[0])} with ${pages(client.read[0])} pages, not a book with 3`)
+      await ctx.compare(300)
+      // The player must still be able to do other things.
       await ctx.put(at(2, 0, 2), 'chest[facing=south]')
       ctx.touched.clear()
       await openBlock(ctx, at(2, 0, 2), 'chest[facing=south]', 'generic_9x3')

@@ -61,6 +61,8 @@ export class ModernDriver {
     this.texts = []
     this.collects = []
     this.packets = []
+    /** The stacks in the hand each time the client opened a book. */
+    this.read = []
     this.watchers = new Set()
     // How often the server has put the player somewhere.
     this.moved = 0
@@ -82,6 +84,7 @@ export class ModernDriver {
     for (const t of shownText(name, p)) this.texts.push(t)
     if (name === 'declare_recipes') this.recipes = p
     this.book.observe(name, p)
+    if (name === 'open_book') this.read.push(this.slots()[36 + this.held()])
     if (/^(?:block_change|multi_block_change|acknowledge_player_digging|set_slot|set_player_inventory|window_items|set_cursor_item|collect|open_window|open_horse_window|close_window|craft_progress_bar|trade_list)$/.test(name)) {
       this.packets.push({ at: Date.now(), way: 'S>C', name, data: p })
     }
