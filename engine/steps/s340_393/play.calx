@@ -5,6 +5,7 @@ import step.{Ctx, Handler}
 import steps.s340_393.chunk.{effect_state, state}
 import steps.s340_393.sidebar.{Board}
 import steps.s340_393.store.{Store}
+import types.sound.{numbered}
 import wire.{MAX_STRING, Writer}
 
 /// The dimension controls whether each section carries a second light array. The client starts with an empty scoreboard
@@ -116,15 +117,11 @@ impl Handler<Store> for Matches {
     }
 }
 
-/// New sounds have no useful old event. Avoid substituting a UI click.
+/// `sound_effect`: nothing if 1.12.2 has nothing like it.
 pub struct Sound {}
 impl Handler<Store> for Sound {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let id = try ctx.store.down.sound(try ctx.r.varint())
-        if id < 0 { return }
-        var out = Writer.new()
-        out.varint(id)
-        ctx.r.copy_rest_to(mut out)
+        let out = (try numbered(ctx.store.down, mut ctx.r)) else { return }
         ctx.to_client("sound_effect", out)
     }
 }

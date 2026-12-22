@@ -348,6 +348,15 @@ fn entities_move_down_and_tnt_loses_its_block_state() {
 }
 
 @test
+fn a_wind_charge_is_a_snowball_that_does_not_fall() {
+    var t = translator(State.Play)
+    // A wind charge (113) thrown along -z: a snowball (92), and then no gravity (5, boolean 8).
+    let tail = "{zeros(24)}00000000{zeros(4)}f060"
+    let sent = down(mut t, State.Play, "spawn_entity", "07{zeros(16)}71{tail}")
+    assert(sent == ["{cb("spawn_entity")}:07{zeros(16)}5c{tail}", "{cb("entity_metadata")}:07050801ff"], "{sent}")
+}
+
+@test
 fn a_crafter_opens_as_a_dispenser() {
     var t = translator(State.Play)
     _ = down(mut t, State.Play, "open_window", String("030708000163"))

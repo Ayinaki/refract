@@ -10,6 +10,7 @@ module steps.s756_757.clientbound
 import nbt.tag.{Form, copy, read, write}
 import step.{Ctx, Handler}
 import steps.s756_757.store.{Store}
+import types.sound.{numbered}
 import types.substitute.{note}
 import types.tags.{members, restore}
 import types.v117
@@ -180,36 +181,23 @@ impl Handler<Store> for LevelEvent {
     }
 }
 
-/// `sound_effect` (vanilla `sound`): the event mapped, left out where the mapping data gives
-/// 1.17.1 nothing.
+/// `sound_effect` (vanilla `sound`): the sound event; nothing if 1.17.1 has nothing like it.
 pub struct Sound {}
 
 impl Handler<Store> for Sound {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let id = try ctx.store.down.sound(try ctx.r.varint())
-        if id < 0 {
-            return
-        }
-        var w = Writer.new()
-        w.varint(id)
-        ctx.r.copy_rest_to(mut w)
-        ctx.to_client("sound_effect", w)
+        let out = (try numbered(ctx.store.down, mut ctx.r)) else { return }
+        ctx.to_client("sound_effect", out)
     }
 }
 
-/// `entity_sound_effect` (vanilla `sound_entity`): as `Sound`.
+/// `entity_sound_effect` (vanilla `sound_entity`): the same.
 pub struct EntitySound {}
 
 impl Handler<Store> for EntitySound {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let id = try ctx.store.down.sound(try ctx.r.varint())
-        if id < 0 {
-            return
-        }
-        var w = Writer.new()
-        w.varint(id)
-        ctx.r.copy_rest_to(mut w)
-        ctx.to_client("entity_sound_effect", w)
+        let out = (try numbered(ctx.store.down, mut ctx.r)) else { return }
+        ctx.to_client("entity_sound_effect", out)
     }
 }
 

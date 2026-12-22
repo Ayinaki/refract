@@ -7,7 +7,7 @@ Refract lets players on Minecraft Java 1.8 to 26.3 join your Calcite 26.4.1 serv
 
 ## Install
 
-1. Use **Calcite 26.4.1**, a nightly build from after 22 December 2026. An older one can't load Refract.
+1. Use **Calcite 26.4.1**, the nightly build of 22 December 2026 or a newer one. An older one can't load Refract.
 2. Stop the server and put **refract.calcite** in `plugins/`. Keep only one copy.
 3. Start the server. The log says `Loaded plugin refract`.
 
@@ -32,7 +32,7 @@ With [a small resource pack](#newer-textures) from your server, much of it is sh
 | 1.8 | the closest old one | the closest old one | the same, and no off hand or attack cooldown to see |
 
 Players who say no to the pack get the closest old one everywhere. Newer mobs are always the closest old one.
-What becomes what: [items](../docs/ITEMS.md), [blocks](../docs/BLOCK_LOOKS.md), [mobs](../docs/ENTITIES.md), [windows](../docs/WINDOWS.md).
+What becomes what: [items](../docs/ITEMS.md), [blocks](../docs/BLOCK_LOOKS.md), [mobs](../docs/ENTITIES.md), [sounds](../docs/SOUNDS.md), [windows](../docs/WINDOWS.md).
 What each version was tested with, and which ones were played in Mojang's own game: [compatibility](../docs/COMPATIBILITY.md).
 
 ## What doesn't work yet

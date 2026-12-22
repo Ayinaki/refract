@@ -162,14 +162,17 @@ fn composed_equals_stepping() {
     assert(m.compose([763], Registry.Item) == none)
 }
 
-/// A chain that crosses a protocol with no data for a registry has no composed table for it,
-/// even when both ends have tables: 760 and 764 have sounds, 761 and 762 don't.
+/// A chain with one step that has no data for a registry has no composed table for it, even when
+/// the other steps have: 1.8 (47) has no list of sounds, and 1.14 (477) no object types.
 @test
 fn chains_through_missing_data_have_no_table() {
     let m = load()
-    assert(m.table(759, 760, Registry.Sound) != none and m.table(763, 764, Registry.Sound) != none)
-    assert(m.table(760, 761, Registry.Sound) == none)
-    assert(m.compose(walk(m, 760, 764), Registry.Sound) == none)
+    assert(m.table(47, 107, Registry.Sound) == none and m.table(107, 108, Registry.Sound) != none)
+    assert(m.compose(walk(m, 47, 109), Registry.Sound) == none)
+    assert(m.table(401, 404, Registry.ObjectType) != none and m.table(404, 477, Registry.ObjectType) == none)
+    assert(m.compose(walk(m, 393, 480), Registry.ObjectType) == none)
+    // 1.19.3 and 1.19.4 (761 and 762) have sounds too, so a chain through them composes.
+    assert(m.compose(walk(m, 760, 764), Registry.Sound) != none)
     // 776 to 779 have data now, so the newest chain composes.
     assert(m.compose(walk(m, 775, 779), Registry.BlockState) != none)
 }

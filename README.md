@@ -7,7 +7,7 @@ install nothing and join on the address they always use.
 
 ## Install
 
-1. Use **Calcite 26.4.1**, a nightly build from after 22 December 2026.
+1. Use **Calcite 26.4.1**, the nightly build of 22 December 2026 or a newer one.
 2. Stop the server and put [**refract.calcite**](https://github.com/TrygveDev/refract/releases/download/v0.1.0/refract.calcite) in `plugins/`.
 3. Start the server.
 
@@ -25,7 +25,7 @@ With a small resource pack that your server makes and hands out by itself, playe
 1.13.2 most of those that aren't blocks, and many [newer blocks](docs/BLOCK_LOOKS.md) on some versions. The game asks each player once, and who says no plays on without. On 1.8
 [each player turns it on themselves](plugin/README.md#newer-textures-on-18), because of a bug in that game.
 
-[By version](plugin/README.md#what-your-players-see) · [Every item](docs/ITEMS.md) · [Every block with its own look](docs/BLOCK_LOOKS.md) · [Every mob](docs/ENTITIES.md) · [Every window](docs/WINDOWS.md) · [What doesn't work yet](plugin/README.md#what-doesnt-work-yet)
+[By version](plugin/README.md#what-your-players-see) · [Every item](docs/ITEMS.md) · [Every block with its own look](docs/BLOCK_LOOKS.md) · [Every mob](docs/ENTITIES.md) · [Every sound](docs/SOUNDS.md) · [Every window](docs/WINDOWS.md) · [What doesn't work yet](plugin/README.md#what-doesnt-work-yet)
 
 ## Compatibility
 

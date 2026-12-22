@@ -11,6 +11,7 @@ import steps.s761_762.displays.{board, displayed, metadata, remove, spawn, step_
 import steps.s761_762.names.{DROWN, FIRE, FREEZE, SWEET_BERRY_BUSH, THORNS}
 import steps.s761_762.store.{BOAT_WOOD, FALLING_BLOCK, KIND_BOAT, KIND_HORSE, KIND_SNIFFER, Store, kind_of, old_menu, old_wood}
 import types.chunk.{sections_counted}
+import types.sound.{sound_held}
 import types.substitute.{note}
 import types.v120
 import types.window.{NOWHERE}
@@ -535,7 +536,7 @@ impl Handler<Store> for LevelParticles {
 }
 
 /// `sound_effect` (vanilla `sound`) and `entity_sound_effect` (vanilla `sound_entity`): the
-/// sound event (`store.sounds_down`). A sound played as none (`intentionally_empty`) isn't sent.
+/// sound event; nothing if 1.19.3 has nothing like it.
 pub struct SoundEffect {}
 
 impl Handler<Store> for SoundEffect {
@@ -553,16 +554,8 @@ impl Handler<Store> for EntitySoundEffect {
 }
 
 fn sound(ctx: mut Ctx<Store>, name: str) ! Error {
-    let start = ctx.r.mark()
-    let id = try ctx.r.varint()
-    if id > 0 and ctx.store.down.sounds.get(id - 1) == some(-1) {
-        return
-    }
-    ctx.r.seek(start)
-    var w = Writer.new()
-    try v120.sound(ctx.store.down, mut ctx.r, mut w)
-    ctx.r.copy_rest_to(mut w)
-    ctx.to_client(name, w)
+    let out = (try sound_held(ctx.store.down, mut ctx.r)) else { return }
+    ctx.to_client(name, out)
 }
 
 /// `window_items` (vanilla `container_set_content`).

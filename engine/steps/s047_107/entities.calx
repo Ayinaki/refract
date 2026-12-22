@@ -100,6 +100,9 @@ impl Handler<Store> for ObjectSpawn {
         let extra = match shown {
             60 if data > 0 => data - 1, // 1.9 adds one to the shooter's ID
             70 => packed(ctx.store, data),
+            // 1.8 flies a fireball by the speed in here, which it reads only behind data above 0, and one without a
+            // thrower is nowhere without it (`EntityFireball` divides by its length, 1.8.9 jar). It forgets the data.
+            63 | 64 | 66 => if data > 0 { data } else { 1 },
             _ => if data > 0 { data } else { 0 },
         }
         ctx.w.varint(id)

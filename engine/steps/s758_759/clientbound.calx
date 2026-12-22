@@ -558,10 +558,7 @@ pub struct Sound {}
 
 impl Handler<Store> for Sound {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let id = try ctx.store.down.sound(try ctx.r.varint())
-        if id < 0 {
-            return
-        }
+        let id = (try ctx.store.down.played(try ctx.r.varint())) else { return }
         var w = Writer.new()
         w.varint(id)
         // Category, position, volume, pitch.
@@ -576,10 +573,7 @@ pub struct EntitySound {}
 
 impl Handler<Store> for EntitySound {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let id = try ctx.store.down.sound(try ctx.r.varint())
-        if id < 0 {
-            return
-        }
+        let id = (try ctx.store.down.played(try ctx.r.varint())) else { return }
         var w = Writer.new()
         w.varint(id)
         // Category, entity, volume, pitch.

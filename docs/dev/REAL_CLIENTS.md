@@ -48,6 +48,33 @@ on each, so all of a version can be read in a minute. That still has to be done:
 
 It says what went wrong, not why: with nothing set up there is no trace. Play the same part as a scene with the usual settings for that.
 
+### All 52 before a release
+
+Four groups of 13. `REF` is the commit to be released, and the workflow itself comes from `main`:
+
+```sh
+REF=$(git rev-parse origin/main)
+tour() { gh workflow run real-client.yml --ref main -f scenario=tour -f control=false -f ref="$REF" -f at_once=4 -f versions="$1"; }
+
+tour 1.8.9,1.9,1.9.1,1.9.2,1.9.4,1.10.2,1.11,1.11.2,1.12,1.12.1,1.12.2,1.13,1.13.1
+tour 1.13.2,1.14,1.14.1,1.14.2,1.14.3,1.14.4,1.15,1.15.1,1.15.2,1.16,1.16.1,1.16.2,1.16.3
+tour 1.16.5,1.17,1.17.1,1.18.1,1.18.2,1.19,1.19.2,1.19.3,1.19.4,1.20.1,1.20.2,1.20.4,1.20.6
+tour 1.21.1,1.21.3,1.21.4,1.21.5,1.21.6,1.21.8,1.21.10,1.21.11,26.1.2,26.2,26.3,26.4,26.4.1
+```
+
+- **Start a group when the one before it is done.** A visit takes about three minutes, so a group takes 10 to 15 with four at a time.
+  When nobody else needs the machines, `at_once=13` does a group in about five. The first run after the Calcite commit in `plugin/get-sdk.sh` has changed builds Calcite too.
+- **Read the table** on each run's page (`gh run view <id>`, `gh run list -w real-client -L 4`). Green means that every part of the visit was done, the connection held, no packet
+  was lost and the client logged no error.
+- **Look at the sheets.** One line downloads a run: `gh run download <id> -D out`. The pictures are `out/client-<version>/<version>/refract/shots/sheet-*.png`. What to look for: newer blocks and items as
+  in the table in [plugin/README.md](../../plugin/README.md#what-your-players-see), nothing purple and black, a chest and a crafting grid with the right things in them, the world and the hotbar still there after death, the portal and the second join.
+- **A red one**: its `summary.md` says which part, and `client.log` and `server.log` lie beside it. Play that version once more before you call it a fault, with `-f versions=<version>`.
+  If it says the client never started or a download failed, it says nothing about Refract. A lost connection is a reason to hold the release back.
+- **Record it**: `node tests/harness/bin/compatibility.js out/client-*/*/refract/report.json` writes the last column of [COMPATIBILITY](../COMPATIBILITY.md), passed and failed.
+  Record a version when its sheets have been read.
+
+The pack for 1.8 isn't in the visit, since a server offers it to nobody there by itself. `tests/harness/scenes/asked-on-1.8.json` with `pack=asked` plays that.
+
 ## Scenes
 
 A scene is a JSON object. Every part is optional, and they are played in this order:
