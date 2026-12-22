@@ -247,7 +247,7 @@ install something, which is what Refract is there to avoid.
 | A pack | 15 KB on 1.8.9, about 90 on 1.9 to 1.12.2, 20 to 615 KB on 1.14 and newer with items alone. The blocks take 1.13.2 from 85 to 780 KB, 1.14.4 from 615 to 1,082, 1.16.1 from 538 to 972, 1.18.2 from 444 to 669, 1.20.1 from 315 to 422 and 1.21.11 from 128 to 161. 1.21.1 has 348 |
 | Fetched on the first start | 2.0 MB in eleven parts, out of a client of 42.6 MB |
 | On the server's disk | 12.8 MB, every version's pack |
-| In the plugin | 803 KB: the recipe for the packs and the table of what to send as what |
+| In the plugin | 804 KB: the recipe for the packs and the table of what to send as what |
 | From the server's start to finished packs | 14 to 17 s here, most of it waiting for the next tick between steps. Starting and joining don't wait |
 | What a step of making them takes on the tick | 2.6 ms of CPU time at most on the machine this was written on, of the 10 Calcite gives a plugin. It was 4.4 until the steps were made smaller, too close for a slow server: after five faults Calcite turns a plugin off |
 | Limit in the game | 50 MB on 1.8.9, 100 MB on 1.16.5 |
