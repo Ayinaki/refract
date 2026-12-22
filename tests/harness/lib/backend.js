@@ -82,7 +82,7 @@ function sharedCacheDir () {
  *
  * Returns `{ port, dir, logFile, secret, proc, command(line), stop() }`. The process is killed if
  * the harness exits, and `stop()` always ends it and removes the folder unless `keep` is set. With a plugin, `stop()`
- * first asks how long its calls took and leaves the answer in `profile`.
+ * first asks how long its calls took and leaves the answer in `profile`. `askProfile()` does so meanwhile.
  */
 export async function startCalcite (opts) {
   const exe = opts.calcite || defaultCalcite()
@@ -163,6 +163,7 @@ export async function startCalcite (opts) {
     secret,
     proc,
     profile: null,
+    askProfile: () => askProfile(),
     command: (line) => { if (proc.alive()) proc.child.stdin.write(`${line}\n`) },
     async stop () {
       if (stopping) return stopping
