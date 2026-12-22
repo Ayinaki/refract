@@ -10,6 +10,7 @@ import fire from './fire.js'
 import text from './text.js'
 import kick from './kick.js'
 import teleport from './teleport.js'
+import teleportKinds from './teleport-kinds.js'
 import substitute from './substitute.js'
 import window from './window.js'
 import use from './use.js'
@@ -27,4 +28,4 @@ import scoreboard from './scoreboard.js'
 import protectedArea from './protected.js'
 import stonecutter from './stonecutter.js'
 
-export const STAGES = [dig, refused, pickup, drop, names, place, fire, teleport, text, kick, substitute, window, guesses, fastClicks, use, sneak, effects, vitals, worlds, fight, swing, mobNames, mobLooks, scoreboard, protectedArea, stonecutter]
+export const STAGES = [dig, refused, pickup, drop, names, place, fire, teleport, teleportKinds, text, kick, substitute, window, guesses, fastClicks, use, sneak, effects, vitals, worlds, fight, swing, mobNames, mobLooks, scoreboard, protectedArea, stonecutter]
