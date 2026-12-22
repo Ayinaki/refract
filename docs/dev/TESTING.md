@@ -1379,12 +1379,12 @@ reports. For older reports, verify the install mode before importing.
 The column "Mojang's own game" is Mojang's own client. Give the script the `report.json` of a [tour](REAL_CLIENTS.md),
 `client-<version>/<version>/refract/report.json` in the run's artifact. Only a tour that passed whole counts, and one that
 failed is written down as failed, so wait with a fault that is being mended.
-The chart summarizes recorded protocol results. It does not infer a pass from packet
-schema checks, a merged step, or the availability of a protocol number.
+A check mark comes from these records only, never from packet schema checks, a merged step or
+the availability of a protocol number.
 
 Commit `docs/compatibility.json`, `assets/compatibility.svg` and `docs/COMPATIBILITY.md`
 together with the code. Running `node tests/harness/bin/compatibility.js` without
-arguments rebuilds both views. PR and main CI check them against the recorded results
+arguments rebuilds them all. PR and main CI check them against the recorded results
 and publish the table in the run summary. CI does not launch a Minecraft server.
 
 ### The numbers on that page
@@ -1402,8 +1402,13 @@ didn't:
 | Use: items | "Used alike" in ITEMS |
 | Use: windows | The two lists at the top of [WINDOWS](../WINDOWS.md), which are written by hand. ▸ comes from its table of what bots have played |
 
+The same script writes the short table between its two marks in [README](../../README.md#compatibility) and [plugin/README](../../plugin/README.md#what-your-players-see).
+A row there stands for a family of versions and has the number of the lowest of them. "Joins and plays" is a check mark only when the bots did all of it and Mojang's own
+game was played on every protocol of the family. "Use" is blocks, items and windows together. The picture above it, `assets/compatibility.svg`, is drawn from
+the same rows (`lib/compatibility-chart.js`). Look at it about 850 and 340 pixels wide after changing how it is drawn: that is GitHub on a computer and on a phone.
+
 **What works differently** is `docs/what-differs.json`, one line for each thing a player notices: `up_to` is the newest version it goes for, `from` the oldest
-if that isn't 1.8, `how` one of `measured`, `read in code` and `its own game`, and `readme` is for the few that the README has room for. Write `what` as part of a sentence.
+if that isn't 1.8, `how` one of `measured`, `read in code` and `its own game`, and `readme` is for the few that the short table has room for. Write `what` as part of a sentence.
 A sentence about blocks can name one and what it does, such as `"while": "touch candle"` (the words are in
 `tests/harness/lib/block-acts.js`). The script then stops when the tables no longer say so for just those versions.
 Who mends something changes or takes out its line in the same pull request and runs the script again. While the last release still has the fault, the line says so:

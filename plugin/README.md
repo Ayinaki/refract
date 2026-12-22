@@ -23,19 +23,33 @@ something. There is no need to: with the newer Calcite it works by itself, unles
 Everyone plays in the same world. What a game doesn't know is shown as the closest thing it has, under its real name.
 With [a small resource pack](#newer-textures) from your server, much of it is shown as itself.
 
-| Players on | Newer items | Newer blocks | What else is different |
-|---|---|---|---|
-| 26.4, 26.4.1 | their own game has them | their own game has them | nothing, Refract leaves them alone |
-| 1.19 to 26.3 | as themselves | [some as themselves](../docs/BLOCK_LOOKS.md) | |
-| 1.17 to 1.18.2 | as themselves | [many as themselves](../docs/BLOCK_LOOKS.md) | |
-| 1.14 to 1.16.5 | as themselves | [many as themselves](../docs/BLOCK_LOOKS.md) | 256 of the world's 384 blocks of height |
-| 1.13 to 1.13.2 | [most that aren't blocks](../docs/ITEMS.md#with-the-pack-on-19-to-1132) as themselves | [many as themselves](../docs/BLOCK_LOOKS.md) | the same |
-| 1.9 to 1.12.2 | [most that aren't blocks](../docs/ITEMS.md#with-the-pack-on-19-to-1132) as themselves | the closest old one | the same |
-| 1.8 | the closest old one | the closest old one | the same, and no off hand or attack cooldown to see |
+How much of 26.4.1 they see or hear as itself, once they said yes to the pack:
 
-Players who say no to the pack get the closest old one everywhere. Newer mobs are always the closest old one.
-What becomes what: [items](../docs/ITEMS.md), [blocks](../docs/BLOCK_LOOKS.md), [mobs](../docs/ENTITIES.md), [sounds](../docs/SOUNDS.md), [windows](../docs/WINDOWS.md).
-What each version was tested with, and which ones were played in Mojang's own game: [compatibility](../docs/COMPATIBILITY.md).
+<!-- The table of versions is made by tests/harness/bin/compatibility.js. Do not edit it by hand. -->
+
+| Version | Joins and plays | Blocks | Items | Mobs | Sounds | Use | What works differently |
+|---|:---:|---:|---:|---:|---:|---:|---|
+| 26.4 to 26.4.1 | ✅ | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | Nothing |
+| 26.1 to 26.3 | ✅ | 🟩 92 % | 🟩 100 % | 🟩 96 % | 🟩 93 % | 🟩 99 % | After a restart of the server players have to join again themselves; on a slow connection a filled bundle jumps back for a moment after a click (1.17 to 26.3) |
+| 1.21.9 to 1.21.11 | ✅ | 🟩 92 % | 🟩 100 % | 🟩 93 % | 🟨 87 % | 🟩 98 % | The same, and the game doesn't show a spear being charged (up to 1.21.10) |
+| 1.21.2 to 1.21.8 | ✅ | 🟨 86 % | 🟩 100 % | 🟩 92 % | 🟨 80 % | 🟩 97 % | The same |
+| 1.19.4 to 1.21.1 | ✅ | 🟨 83 % | 🟩 100 % | 🟨 86 % | 🟧 73 % | 🟩 97 % | The same |
+| 1.19 to 1.19.3 | ✅ | 🟨 79 % | 🟩 100 % | 🟨 80 % | 🟧 66 % | 🟩 96 % | The same, and the smithing table opens as a hopper; with Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps (1.19 to 1.19.3); on a server in online mode nobody sees their chat until the owner sets `enforce-secure-profile=false` (up to 1.19.2) |
+| 1.17 to 1.18.2 | ✅ | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 61 % | 🟩 95 % | The same |
+| 1.14 to 1.16.5 | ✅ | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 89 % | The same, and players see 256 of the world's 384 blocks of height; candles, amethyst and other small blocks break at one click and come back until the server is through, and who walks into one is put back |
+| 1.13 to 1.13.2 | ✅ | 🟧 64 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟨 86 % | The same, and lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows |
+| 1.9 to 1.12.2 | ✅ | 🟥 28 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟨 82 % | The same |
+| 1.8 to 1.8.9 | ✅ | 🟥 27 % | 🟥 32 % | 🟥 43 % | not counted | 🟨 80 % | The same, and the pack is off until the player turns it on; there is no off hand and no attack cooldown to see; a mount shows one rider, and elytra can't be steered |
+
+🟩 90 % or more · 🟨 75 % or more · 🟧 50 % or more · 🟥 less, rounded down. A row has the number of its lowest version. **Use** is how many of all blocks, items and windows work just like on 26.4.1.
+
+<!-- End of the table of versions. -->
+
+**Red means that much looks different, not that it doesn't work.** Up to 1.13.2 the pack shows [most newer items that aren't blocks](../docs/ITEMS.md#with-the-pack-on-19-to-1132), and
+up to 1.12.2 no newer blocks yet. Players who say no to it get the closest old one everywhere, and have the same mobs and sounds.
+
+What becomes what: [items](../docs/ITEMS.md), [blocks](../docs/BLOCK_LOOKS.md), [mobs](../docs/ENTITIES.md), [sounds](../docs/SOUNDS.md), [windows](../docs/WINDOWS.md), and [how each block acts](../docs/BLOCKS.md).
+Every single version, how each number is counted, and what was played in Mojang's own game: [compatibility](../docs/COMPATIBILITY.md). It is about the newest code, and 0.2.0 is a little behind.
 
 ## What doesn't work yet
 
@@ -43,13 +57,13 @@ What each version was tested with, and which ones were played in Mojang's own ga
   whatever runs your server has to start it again.
 - **1.16.5 and older see 256 blocks of height**, from the bottom of the world up, or [from y 0](#true-heights).
 - **1.8** shows one rider on a mount, and can't steer with elytra.
-- **Small blocks shown as something you can walk through**, such as a lantern shown as a torch up to 1.13.2: players who walk into one are put back.
-- **Up to 1.18.2 such a block breaks at one click** for the player, and comes back until the server is through with it.
 - **On a server in online mode, players on 1.19.2 and older can't chat**, and commands such as `/msg` and `/me` are refused, until you set
   `enforce-secure-profile=false` in `server.properties` and restart. The server takes only signed chat, as Minecraft's own does, and those
   versions can't sign it the way 26.4 asks. Accounts are still checked with Mojang, and players on 1.19.3 and newer go on signing.
-- **On a slow connection** a stack can jump back for a moment while a player on 1.16.5 or older clicks quickly. From 1.21.5 on this happens with items shown
-  as another one.
+- **Small blocks shown as something you can walk through**, such as a lantern shown as a torch up to 1.13.2, or a candle up to 1.16.5: players who walk into one are
+  put back. It also breaks at one click for them, and comes back until the server is through with it.
+- **On a slow connection** a filled bundle can jump back for a moment when a player on 1.17 to 26.3 clicks it. With 0.2.0 other items can too: any stack on 1.16.5 and
+  older, when the player clicks quickly, and items shown as another one on 1.21.5 to 26.3. The version after 0.2.0 has that mended.
 - **Not tried yet**: many players at once, and real accounts on more than four versions. Online login on the others was tested with
   a login service of our own.
 

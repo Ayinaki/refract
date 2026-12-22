@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { colourOf, howMuch, lowest, percent, protocolsOf, rowsOf } from '../lib/how-much.js'
 import { blocksPage, everyBlock } from '../lib/block-acts-page.js'
-import { bots, holds, page, share, whatDiffers, wordsFor } from '../lib/compatibility-page.js'
+import { bots, familyRows, holds, page, share, shortTable, whatDiffers, withTable, wordsFor } from '../lib/compatibility-page.js'
+import { chart } from '../lib/compatibility-chart.js'
 import { PROTOCOLS } from '../lib/versions.js'
 
 const acts = everyBlock()
@@ -66,6 +67,55 @@ test('a row says what the bots did, and nothing passes that did not', () => {
   assert.equal(text.split('\n').filter(l => /^\| [\d.]+( to [\d.]+)? \| \d+ \|/.test(l)).length, PROTOCOLS.length)
   assert.match(text, /\| 1\.8 to 1\.8\.9 \| 47 \| ✅ \| failed \|/)
   assert.match(text, /\| 1\.12\.2 \| 340 \| join not tried, play not tried, online login not tried \| not played \|/)
+})
+
+test('a family has the numbers of its lowest version, and passes only when every version did', () => {
+  const passed = Object.fromEntries(PROTOCOLS.map(id => [id, { join: true, play: true, online: true, client: 'yes' }]))
+  const facts = whatDiffers([
+    { up_to: '26.3', what: 'a is so', how: 'measured', readme: true },
+    { up_to: '1.21.1', what: 'b is so', how: 'measured' },
+    { up_to: '1.16.5', what: 'c is so', how: 'measured', readme: true }
+  ])
+  const rows = familyRows(passed, numbers, facts)
+  assert.equal(rows.length, 11)
+  const row = name => rows.find(r => r.name === name)
+  for (const r of rows) {
+    assert.ok(r.plays)
+    for (const what of ['blocks', 'items', 'mobs']) for (const id of r.ids) assert.ok(percent(r[what]) <= percent(numbers.get(id)[what]), `${what} on ${id}`)
+  }
+  assert.equal(row('1.8 to 1.8.9').sounds, null)
+  assert.equal(row('26.4 to 26.4.1').use.count, row('26.4 to 26.4.1').use.of)
+  const line = name => shortTable(rows).split('\n').find(l => l.startsWith(`| ${name} |`))
+  assert.match(line('26.4 to 26.4.1'), /\| Nothing \|$/)
+  assert.match(line('26.1 to 26.3'), /\| A is so \|$/)
+  assert.match(line('1.19.4 to 1.21.1'), /\| The same \|$/)
+  assert.match(line('1.14 to 1.16.5'), /\| The same, and c is so \|$/)
+  assert.equal(familyRows({ ...passed, 47: { ...passed[47], client: false } }, numbers, facts).at(-1).plays, false)
+  assert.equal(familyRows({ ...passed, 47: { ...passed[47], play: false } }, numbers, facts).at(-1).plays, false)
+})
+
+test('the picture has a number and a bar for every field, and says in words what it shows', () => {
+  const rows = familyRows({}, numbers, whatDiffers())
+  const svg = chart(rows, 51, 52)
+  assert.match(svg, /51 of 52 protocols join and play/)
+  assert.match(chart(rows, 52, 52), /Every version from 1\.8 to 26\.4\.1 joins and plays/)
+  assert.equal(svg.match(/<title>\d+ %<\/title>/g).length, rows.length * 5 - 1)
+  assert.equal(svg.match(/<title>\?<\/title>/g).length, 1) // the sounds of 1.8
+  const said = svg.match(/<desc id="description">([^<]+)</)[1]
+  for (const { name } of rows) assert.ok(said.includes(`${name}: blocks `), name)
+  assert.match(said, /1\.8 to 1\.8\.9: .*sounds not counted, use \d+ %/)
+  // Nothing is drawn past the right edge.
+  for (const [, x, w] of svg.matchAll(/d="M([\d.]+) [\d.]+h([\d.]+)v/g)) assert.ok(Number(x) + Number(w) <= 880)
+})
+
+test('the short table takes only the place between its two marks', () => {
+  const [start, end] = ['<!-- The table of versions is made by tests/harness/bin/compatibility.js. Do not edit it by hand. -->', '<!-- End of the table of versions. -->']
+  const text = `Before\n\n${start}\n\nold\n\n${end}\n\nAfter\n`
+  const made = withTable(text, 'new')
+  assert.equal(made, text.replace('old', 'new'))
+  assert.equal(withTable(made, 'new'), made)
+  assert.throws(() => withTable('Before\n', 'new'), /two marks/)
+  assert.throws(() => withTable(`${end}\n${start}`, 'new'), /two marks/)
 })
 
 test('how blocks act is told from the shapes of both games', () => {
