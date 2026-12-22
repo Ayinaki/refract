@@ -7,7 +7,7 @@ import nbt.tag.{Form, copy, write}
 import std.bytes.{base64}
 import std.nbt.{Tag}
 import step.{Ctx, Handler}
-import steps.s761_762.labels.{TEXT_DISPLAY, board, metadata, remove, spawn, step_by, teleport, turn}
+import steps.s761_762.displays.{board, displayed, metadata, remove, spawn, step_by, teleport}
 import steps.s761_762.names.{DROWN, FIRE, FREEZE, SWEET_BERRY_BUSH, THORNS}
 import steps.s761_762.store.{BOAT_WOOD, FALLING_BLOCK, KIND_BOAT, KIND_HIDDEN, KIND_HORSE, KIND_SNIFFER, Store, kind_of, old_menu, old_wood}
 import types.chunk.{sections_counted}
@@ -303,9 +303,9 @@ fn pane() -> List<u8> {
     return w.into_bytes()
 }
 
-/// `spawn_entity` (vanilla `add_entity`): the entity type, and a falling block's state. A text
-/// display is a stand for each line (`labels`). The other displays and `interaction` aren't spawned
-/// (`store.HIDDEN_762`); the step remembers the entities whose metadata it changes.
+/// `spawn_entity` (vanilla `add_entity`): the entity type, and a falling block's state. The
+/// displays are shown with armor stands (`displays`). `interaction` isn't spawned (`store.HIDDEN_762`);
+/// the step remembers the entities whose metadata it changes.
 pub struct SpawnEntity {}
 
 impl Handler<Store> for SpawnEntity {
@@ -313,8 +313,8 @@ impl Handler<Store> for SpawnEntity {
         let entity = try ctx.r.varint()
         let uuid = try ctx.r.uuid()
         let kind = try ctx.r.varint()
-        if kind == TEXT_DISPLAY {
-            try spawn(mut ctx, entity, uuid)
+        if let what = displayed(kind) {
+            try spawn(mut ctx, entity, uuid, what)
             return
         }
         let special = kind_of(kind)
@@ -349,7 +349,7 @@ impl Handler<Store> for RemoveEntities {
             let entity = try ctx.r.varint()
             _ = ctx.store.entities.remove(entity)
             gone.push(entity)
-            gone.extend(remove(mut ctx, entity))
+            gone.extend(try remove(mut ctx, entity))
         }
         ctx.w.count(gone.len())
         for entity in gone {
@@ -360,14 +360,14 @@ impl Handler<Store> for RemoveEntities {
 
 /// `rel_entity_move` (vanilla `move_entity_pos`), `entity_move_look` (`move_entity_pos_rot`),
 /// `entity_look` (`move_entity_rot`) and `entity_teleport` (`teleport_entity`): the same in both, but
-/// a text display is more than one stand, and they aren't where it is.
+/// a display is one or more stands, and they aren't where it is.
 pub struct RelEntityMove {}
 
 impl Handler<Store> for RelEntityMove {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let entity = try ctx.r.varint()
-        if ctx.store.labels.has(entity) {
-            try step_by(mut ctx, entity, false)
+        if ctx.store.displays.has(entity) {
+            try step_by(mut ctx, entity, true, false)
         } else {
             ctx.pass()
         }
@@ -379,8 +379,8 @@ pub struct EntityMoveLook {}
 impl Handler<Store> for EntityMoveLook {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let entity = try ctx.r.varint()
-        if ctx.store.labels.has(entity) {
-            try step_by(mut ctx, entity, true)
+        if ctx.store.displays.has(entity) {
+            try step_by(mut ctx, entity, true, true)
         } else {
             ctx.pass()
         }
@@ -392,8 +392,8 @@ pub struct EntityLook {}
 impl Handler<Store> for EntityLook {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let entity = try ctx.r.varint()
-        if ctx.store.labels.has(entity) {
-            try turn(mut ctx, entity)
+        if ctx.store.displays.has(entity) {
+            try step_by(mut ctx, entity, false, true)
         } else {
             ctx.pass()
         }
@@ -405,7 +405,7 @@ pub struct EntityTeleport {}
 impl Handler<Store> for EntityTeleport {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let entity = try ctx.r.varint()
-        if ctx.store.labels.has(entity) {
+        if ctx.store.displays.has(entity) {
             try teleport(mut ctx, entity)
         } else {
             ctx.pass()
@@ -424,8 +424,9 @@ impl Handler<Store> for Passengers {
         for _ in 0usize..n {
             on.push(try ctx.r.varint())
         }
-        try board(mut ctx, vehicle, on)
-        ctx.pass()
+        if not (try board(mut ctx, vehicle, on)) {
+            ctx.pass()
+        }
     }
 }
 
@@ -438,7 +439,7 @@ pub struct EntityMetadata {}
 impl Handler<Store> for EntityMetadata {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let entity = try ctx.r.varint()
-        if ctx.store.labels.has(entity) {
+        if ctx.store.displays.has(entity) {
             try metadata(mut ctx, entity)
             return
         }

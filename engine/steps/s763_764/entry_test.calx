@@ -121,11 +121,13 @@ fn configuration_folds_into_the_login() {
     // (44) has no 1.20.1 ID, resonate_1 (45) is the same in both.
     let tags = "01146d696e6563726166743a67616d655f6576656e740101780414152c2d"
     assert(down(mut t, config, "tags", String(tags)).len() == 0usize)
-    // The registries, an empty compound to keep it short; the server's keep-alive and ping are
-    // answered for the client.
+    // The registries, an empty compound to keep it short; the server's ping is answered for the
+    // client, which answers a keep-alive itself.
     assert(down(mut t, config, "registry_data", String("0a00")).len() == 0usize)
     let alive = down(mut t, config, "keep_alive", String("0000000000000007"))
-    assert(alive == ["s {sb(config, "keep_alive")}:0000000000000007"], "{alive}")
+    assert(alive == ["c {cb("keep_alive")}:0000000000000007"], "{alive}")
+    let answer = up(mut t, State.Play, "keep_alive", String("0000000000000007"))
+    assert(answer == ["s {sb(config, "keep_alive")}:0000000000000007"], "{answer}")
     let ping = down(mut t, config, "ping", String("00000005"))
     assert(ping == ["s {sb(config, "pong")}:00000005"], "{ping}")
     let finish = down(mut t, config, "finish_configuration", String(""))

@@ -22,7 +22,7 @@ export const CLIENTS = [
   [764, '1.20.2'], [765, '1.20.4'], [766, '1.20.6'], [767, '1.21.1'], [768, '1.21.3'], [769, '1.21.4'], [770, '1.21.5'], [771, '1.21.6'],
   [772, '1.21.8'], [773, '1.21.10'], [774, '1.21.11'], [775, '26.1.2'], [776, '26.2'], [777, '26.3']
 ]
-const TOOLS = ['pickaxe', 'axe', 'shovel', 'hoe']
+export const TOOLS = ['pickaxe', 'axe', 'shovel', 'hoe']
 
 /**
  * Facts by state: `{ block, hit, aim, hardness, needsTool, dug, use }`, boxes in sixteenths. Stairs pass a click on to
@@ -102,7 +102,7 @@ const DERIVED = ({ block, props }) => /_door$/.test(block.name) || Object.entrie
   (k === 'waterlogged' && v === 'true') || (k === 'type' && /^(left|right)$/.test(v)))
 
 /** The blocks each tool digs, by ID, from a tags packet: from 1.17 on the server says so. */
-function digs (protocol, packet) {
+export function digs (protocol, packet) {
   const groups = tagGroups(parsePacket(loadVersion(protocol), 'play', 'toClient', packet).data).get('minecraft:block')
   return new Map(TOOLS.map(t => [t, new Set(groups.get('minecraft:mineable/' + t) ?? [])]))
 }

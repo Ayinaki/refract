@@ -19,6 +19,7 @@ import mobNames from './mob-names.js'
 import mobLooks from './mob-looks.js'
 import floatingText from './floating-text.js'
 import riders from './riders.js'
+import displays from './displays.js'
 import fastClicks from './fast-clicks.js'
 import sneak from './sneak.js'
 import effects from './effects.js'
@@ -26,6 +27,7 @@ import vitals from './vitals.js'
 import worlds from './worlds.js'
 import guesses from './guesses.js'
 import scoreboard from './scoreboard.js'
+import sidebar from './sidebar.js'
 import protectedArea from './protected.js'
 import stonecutter from './stonecutter.js'
 import newBlocks from './new-blocks.js'
@@ -78,7 +80,9 @@ export const STAGES = [
   mobLooks,
   floatingText,
   riders,
+  displays,
   scoreboard,
+  sidebar,
   protectedArea,
   stonecutter,
   storage,

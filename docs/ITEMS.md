@@ -16,56 +16,56 @@ stacks that don't come back whole when a creative player moves them.
 
 | Version | Not in that game | Broken | Another kind | Block or item | Held back | Used another way | Stack size | Durability | Material | Known word in English | Changed on the way back |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 1.8 to 1.8.9 | 1134 | 0 | 160 | 106 | 0 | 30 | 51 | 1 | 131 | 21 | 15362 of 31000 |
-| 1.9 | 1097 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 137 | 22 | 15351 of 31000 |
-| 1.9.1 | 1097 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 137 | 22 | 15351 of 31000 |
-| 1.9.2 | 1097 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 137 | 22 | 15351 of 31000 |
-| 1.9.3 to 1.9.4 | 1097 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 137 | 22 | 15351 of 31000 |
-| 1.10 to 1.10.2 | 1090 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 136 | 21 | 15351 of 31000 |
-| 1.11 | 1058 | 0 | 130 | 97 | 0 | 29 | 34 | 1 | 119 | 22 | 15349 of 31000 |
-| 1.11.1 to 1.11.2 | 1057 | 0 | 130 | 97 | 0 | 29 | 34 | 1 | 119 | 22 | 15348 of 31000 |
-| 1.12 | 992 | 0 | 130 | 97 | 0 | 28 | 34 | 1 | 103 | 22 | 15348 of 31000 |
-| 1.12.1 | 992 | 0 | 130 | 97 | 0 | 28 | 34 | 1 | 103 | 22 | 15348 of 31000 |
-| 1.12.2 | 992 | 0 | 130 | 97 | 0 | 28 | 34 | 1 | 103 | 22 | 15348 of 31000 |
-| 1.13 | 901 | 0 | 110 | 77 | 0 | 27 | 33 | 1 | 101 | 13 | 13498 of 31000 |
-| 1.13.1 | 896 | 0 | 110 | 77 | 0 | 27 | 33 | 1 | 101 | 13 | 13498 of 31000 |
-| 1.13.2 | 896 | 0 | 110 | 77 | 0 | 27 | 33 | 1 | 101 | 13 | 13498 of 31000 |
-| 1.14 | 809 | 0 | 93 | 64 | 0 | 27 | 23 | 1 | 99 | 15 | 11813 of 31000 |
-| 1.14.1 | 809 | 0 | 93 | 64 | 0 | 27 | 23 | 1 | 99 | 15 | 11813 of 31000 |
-| 1.14.2 | 809 | 0 | 93 | 64 | 0 | 27 | 23 | 1 | 99 | 15 | 11813 of 31000 |
-| 1.14.3 | 809 | 0 | 93 | 64 | 0 | 27 | 23 | 1 | 99 | 15 | 11813 of 31000 |
-| 1.14.4 | 809 | 0 | 93 | 64 | 0 | 27 | 23 | 1 | 99 | 15 | 11813 of 31000 |
-| 1.15 | 802 | 0 | 93 | 64 | 0 | 27 | 22 | 1 | 98 | 15 | 11813 of 31000 |
-| 1.15.1 | 802 | 0 | 93 | 64 | 0 | 27 | 22 | 1 | 98 | 15 | 11813 of 31000 |
-| 1.15.2 | 802 | 0 | 93 | 64 | 0 | 27 | 22 | 1 | 98 | 15 | 11813 of 31000 |
-| 1.16 | 711 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 96 | 13 | 11813 of 31000 |
-| 1.16.1 | 711 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 96 | 13 | 11813 of 31000 |
-| 1.16.2 | 710 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 96 | 13 | 11813 of 31000 |
-| 1.16.3 | 710 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 96 | 13 | 11813 of 31000 |
-| 1.16.4 to 1.16.5 | 710 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 96 | 13 | 11813 of 31000 |
-| 1.17 | 586 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 83 | 13 | 11813 of 31000 |
-| 1.17.1 | 586 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 83 | 13 | 11813 of 31000 |
-| 1.18 to 1.18.1 | 585 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 83 | 12 | 11813 of 31000 |
-| 1.18.2 | 585 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 83 | 12 | 11813 of 31000 |
-| 1.19 | 534 | 0 | 27 | 25 | 0 | 8 | 19 | 1 | 77 | 11 | 11813 of 31000 |
-| 1.19.1 to 1.19.2 | 534 | 0 | 27 | 25 | 0 | 8 | 19 | 1 | 77 | 11 | 11813 of 31000 |
-| 1.19.3 | 500 | 0 | 27 | 25 | 0 | 8 | 19 | 1 | 77 | 11 | 11813 of 31000 |
-| 1.19.4 | 458 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 76 | 18 | 11813 of 31000 |
-| 1.20 to 1.20.1 | 431 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 74 | 12 | 11813 of 31000 |
-| 1.20.2 | 431 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 74 | 17 | 11813 of 31000 |
-| 1.20.3 to 1.20.4 | 374 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 49 | 17 | 11813 of 31000 |
-| 1.20.5 to 1.20.6 | 356 | 0 | 26 | 24 | 0 | 7 | 0 | 0 | 48 | 13 | 5066 of 31000 |
-| 1.21 to 1.21.1 | 353 | 0 | 26 | 24 | 0 | 7 | 0 | 0 | 48 | 10 | 5066 of 31000 |
-| 1.21.2 to 1.21.3 | 311 | 0 | 25 | 23 | 0 | 7 | 0 | 0 | 46 | 10 | 3381 of 31000 |
-| 1.21.4 | 301 | 0 | 24 | 22 | 0 | 7 | 0 | 0 | 45 | 10 | 1696 of 31000 |
-| 1.21.5 | 290 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 45 | 10 | 1696 of 31000 |
-| 1.21.6 | 271 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 44 | 9 | 1696 of 31000 |
-| 1.21.7 to 1.21.8 | 270 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 44 | 8 | 1696 of 31000 |
-| 1.21.9 to 1.21.10 | 198 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 36 | 8 | 1695 of 31000 |
-| 1.21.11 | 181 | 0 | 19 | 17 | 0 | 0 | 0 | 0 | 36 | 8 | 9 of 31000 |
-| 26.1 to 26.1.2 | 180 | 0 | 19 | 17 | 0 | 0 | 0 | 0 | 36 | 8 | 9 of 31000 |
-| 26.2 | 149 | 0 | 19 | 17 | 0 | 0 | 0 | 0 | 36 | 7 | 9 of 31000 |
-| 26.3 | 28 | 0 | 2 | 0 | 0 | 0 | 0 | 0 | 3 | 1 | 8 of 31000 |
+| 1.8 to 1.8.9 | 1134 | 0 | 160 | 106 | 0 | 30 | 51 | 1 | 131 | 2 | 15362 of 31000 |
+| 1.9 | 1097 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 137 | 3 | 15351 of 31000 |
+| 1.9.1 | 1097 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 137 | 3 | 15351 of 31000 |
+| 1.9.2 | 1097 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 137 | 3 | 15351 of 31000 |
+| 1.9.3 to 1.9.4 | 1097 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 137 | 3 | 15351 of 31000 |
+| 1.10 to 1.10.2 | 1090 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 136 | 2 | 15351 of 31000 |
+| 1.11 | 1058 | 0 | 130 | 97 | 0 | 29 | 34 | 1 | 119 | 3 | 15349 of 31000 |
+| 1.11.1 to 1.11.2 | 1057 | 0 | 130 | 97 | 0 | 29 | 34 | 1 | 119 | 3 | 15348 of 31000 |
+| 1.12 | 992 | 0 | 130 | 97 | 0 | 28 | 34 | 1 | 103 | 3 | 15348 of 31000 |
+| 1.12.1 | 992 | 0 | 130 | 97 | 0 | 28 | 34 | 1 | 103 | 3 | 15348 of 31000 |
+| 1.12.2 | 992 | 0 | 130 | 97 | 0 | 28 | 34 | 1 | 103 | 3 | 15348 of 31000 |
+| 1.13 | 901 | 0 | 110 | 77 | 0 | 27 | 33 | 1 | 101 | 0 | 13498 of 31000 |
+| 1.13.1 | 896 | 0 | 110 | 77 | 0 | 27 | 33 | 1 | 101 | 0 | 13498 of 31000 |
+| 1.13.2 | 896 | 0 | 110 | 77 | 0 | 27 | 33 | 1 | 101 | 0 | 13498 of 31000 |
+| 1.14 | 809 | 0 | 93 | 64 | 0 | 27 | 23 | 1 | 99 | 3 | 11813 of 31000 |
+| 1.14.1 | 809 | 0 | 93 | 64 | 0 | 27 | 23 | 1 | 99 | 3 | 11813 of 31000 |
+| 1.14.2 | 809 | 0 | 93 | 64 | 0 | 27 | 23 | 1 | 99 | 3 | 11813 of 31000 |
+| 1.14.3 | 809 | 0 | 93 | 64 | 0 | 27 | 23 | 1 | 99 | 3 | 11813 of 31000 |
+| 1.14.4 | 809 | 0 | 93 | 64 | 0 | 27 | 23 | 1 | 99 | 3 | 11813 of 31000 |
+| 1.15 | 802 | 0 | 93 | 64 | 0 | 27 | 22 | 1 | 98 | 3 | 11813 of 31000 |
+| 1.15.1 | 802 | 0 | 93 | 64 | 0 | 27 | 22 | 1 | 98 | 3 | 11813 of 31000 |
+| 1.15.2 | 802 | 0 | 93 | 64 | 0 | 27 | 22 | 1 | 98 | 3 | 11813 of 31000 |
+| 1.16 | 711 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 96 | 2 | 11813 of 31000 |
+| 1.16.1 | 711 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 96 | 2 | 11813 of 31000 |
+| 1.16.2 | 710 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 96 | 2 | 11813 of 31000 |
+| 1.16.3 | 710 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 96 | 2 | 11813 of 31000 |
+| 1.16.4 to 1.16.5 | 710 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 96 | 2 | 11813 of 31000 |
+| 1.17 | 586 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 83 | 2 | 11813 of 31000 |
+| 1.17.1 | 586 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 83 | 2 | 11813 of 31000 |
+| 1.18 to 1.18.1 | 585 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 83 | 2 | 11813 of 31000 |
+| 1.18.2 | 585 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 83 | 2 | 11813 of 31000 |
+| 1.19 | 534 | 0 | 27 | 25 | 0 | 8 | 19 | 1 | 77 | 2 | 11813 of 31000 |
+| 1.19.1 to 1.19.2 | 534 | 0 | 27 | 25 | 0 | 8 | 19 | 1 | 77 | 2 | 11813 of 31000 |
+| 1.19.3 | 500 | 0 | 27 | 25 | 0 | 8 | 19 | 1 | 77 | 2 | 11813 of 31000 |
+| 1.19.4 | 458 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 76 | 9 | 11813 of 31000 |
+| 1.20 to 1.20.1 | 431 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 74 | 4 | 11813 of 31000 |
+| 1.20.2 | 431 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 74 | 4 | 11813 of 31000 |
+| 1.20.3 to 1.20.4 | 374 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 49 | 4 | 11813 of 31000 |
+| 1.20.5 to 1.20.6 | 356 | 0 | 26 | 24 | 0 | 7 | 0 | 0 | 48 | 0 | 5066 of 31000 |
+| 1.21 to 1.21.1 | 353 | 0 | 26 | 24 | 0 | 7 | 0 | 0 | 48 | 0 | 5066 of 31000 |
+| 1.21.2 to 1.21.3 | 311 | 0 | 25 | 23 | 0 | 7 | 0 | 0 | 46 | 0 | 3381 of 31000 |
+| 1.21.4 | 301 | 0 | 24 | 22 | 0 | 7 | 0 | 0 | 45 | 0 | 1696 of 31000 |
+| 1.21.5 | 290 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 45 | 0 | 1696 of 31000 |
+| 1.21.6 | 271 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 44 | 0 | 1696 of 31000 |
+| 1.21.7 to 1.21.8 | 270 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 44 | 0 | 1696 of 31000 |
+| 1.21.9 to 1.21.10 | 198 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 36 | 0 | 1695 of 31000 |
+| 1.21.11 | 181 | 0 | 19 | 17 | 0 | 0 | 0 | 0 | 36 | 0 | 9 of 31000 |
+| 26.1 to 26.1.2 | 180 | 0 | 19 | 17 | 0 | 0 | 0 | 0 | 36 | 0 | 9 of 31000 |
+| 26.2 | 149 | 0 | 19 | 17 | 0 | 0 | 0 | 0 | 36 | 0 | 9 of 31000 |
+| 26.3 | 28 | 0 | 2 | 0 | 0 | 0 | 0 | 0 | 3 | 0 | 8 of 31000 |
 | 26.4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 of 31000 |
 
 Broken: a packet the game can't read, an item it doesn't have, a wrong count, or a stack Refract failed to translate.
@@ -301,46 +301,15 @@ It is shown in English.
 
 | Items | What | Shown as | Versions | Why |
 |---|---|---|---|---|
-| `music_disc_bounce`, `music_disc_creator`, `music_disc_creator_music_box`, `music_disc_flurry`, `music_disc_lava_chicken`, `music_disc_relic`, `music_disc_5`, `music_disc_precipice`, `music_disc_tears` | item.minecraft.music_disc_11 is known | `music_disc_13` | 1.13 to 1.18.2 | Open |
-| `music_disc_bounce`, `music_disc_creator`, `music_disc_creator_music_box`, `music_disc_flurry`, `music_disc_lava_chicken`, `music_disc_otherside`, `music_disc_relic`, `music_disc_5`, `music_disc_pigstep`, `music_disc_precipice`, `music_disc_tears` | item.record.name is known | `music_disc_13` | 1.8 to 1.12.2 | Open |
-| `flow_banner_pattern`, `guster_banner_pattern` | item.minecraft.globe_banner_pattern is known | `globe_banner_pattern` | 1.14 to 1.20.4 | Open |
-| `buried_treasure_map` | filled_map.buried_treasure is known | `filled_map` | 1.13 to 26.2 | Open |
-| `music_disc_creator`, `music_disc_creator_music_box`, `music_disc_precipice` | item.minecraft.music_disc_5 is known | `music_disc_13` | 1.19 to 1.20.6 | Open |
-| `music_disc_flurry` | item.minecraft.music_disc_5 is known | `music_disc_13` | 1.19 to 26.3 | Open |
-| `music_disc_otherside` | item.minecraft.music_disc_11 is known | `music_disc_13` | 1.13 to 1.17.1 | Open |
-| `music_disc_bounce` | item.minecraft.music_disc_5 is known | `music_disc_13` | 1.19 to 26.1.2 | Open |
-| `desert_village_map` | filled_map.village_desert is known | `filled_map` | 1.20.2 to 26.2 | Open |
-| `plains_village_map` | filled_map.village_plains is known | `filled_map` | 1.20.2 to 26.2 | Open |
-| `savanna_village_map` | filled_map.village_savanna is known | `filled_map` | 1.20.2 to 26.2 | Open |
-| `snowy_village_map` | filled_map.village_snowy is known | `filled_map` | 1.20.2 to 26.2 | Open |
-| `taiga_village_map` | filled_map.village_taiga is known | `filled_map` | 1.20.2 to 26.2 | Open |
-| `music_disc_lava_chicken` | item.minecraft.music_disc_5 is known | `music_disc_13` | 1.19 to 1.21.6 | Open |
-| `music_disc_tears` | item.minecraft.music_disc_5 is known | `music_disc_13` | 1.19 to 1.21.5 | Open |
-| `music_disc_pigstep` | item.minecraft.music_disc_11 is known | `music_disc_13` | 1.13 to 1.15.2 | Open |
-| `acacia_wood` | tile.log.acacia.name is known | `acacia_log` | 1.8 to 1.12.2 | Open |
-| `dark_oak_wood` | tile.log.big_oak.name is known | `dark_oak_log` | 1.8 to 1.12.2 | Open |
-| `birch_wood` | tile.log.birch.name is known | `birch_log` | 1.8 to 1.12.2 | Open |
-| `jungle_wood` | tile.log.jungle.name is known | `jungle_log` | 1.8 to 1.12.2 | Open |
-| `oak_wood` | tile.log.oak.name is known | `oak_log` | 1.8 to 1.12.2 | Open |
-| `spruce_wood` | tile.log.spruce.name is known | `spruce_log` | 1.8 to 1.12.2 | Open |
-| `pumpkin` | tile.pumpkin.name is known | `carved_pumpkin` | 1.8 to 1.12.2 | Open |
-| `smooth_red_sandstone` | tile.redSandStone.smooth.name is known | `*_sandstone` | 1.8 to 1.12.2 | Open |
-| `smooth_sandstone` | tile.sandStone.smooth.name is known | `sandstone` | 1.8 to 1.12.2 | Open |
-| `stone_slab` | tile.stoneSlab.name is known | `smooth_stone_slab` | 1.8 to 1.12.2 | Open |
-| `piglin_banner_pattern` | item.minecraft.globe_banner_pattern is known | `globe_banner_pattern` | 1.14 to 1.15.2 | Open |
-| `shulker_box` | container.shulkerBox is known | `*_shulker_box` | 1.11 to 1.12.2 | Open |
+| `flow_banner_pattern`, `guster_banner_pattern` | item.minecraft.globe_banner_pattern is known | `globe_banner_pattern` | 1.14 to 1.20.4 | The game calls every pattern the same then. The English name says which one it is. |
+| `smooth_red_sandstone` | tile.redSandStone.smooth.name is known | `*_sandstone` | 1.8 to 1.12.2 | Up to 1.12.2 a name on an item is plain text, which the game can't translate. |
+| `smooth_sandstone` | tile.sandStone.smooth.name is known | `sandstone` | 1.8 to 1.12.2 | Up to 1.12.2 a name on an item is plain text, which the game can't translate. |
+| `piglin_banner_pattern` | item.minecraft.globe_banner_pattern is known | `globe_banner_pattern` | 1.14 to 1.15.2 | The game calls every pattern the same then. The English name says which one it is. |
+| `shulker_box` | container.shulkerBox is known | `*_shulker_box` | 1.11 to 1.12.2 | Up to 1.12.2 a name on an item is plain text, which the game can't translate. |
 | `wayfinder_armor_trim_smithing_template`, `shaper_armor_trim_smithing_template`, `silence_armor_trim_smithing_template`, `raiser_armor_trim_smithing_template`, `host_armor_trim_smithing_template` | item.minecraft.smithing_template is known | `brick` | 1.19.4 | Open |
 | `flow_armor_trim_smithing_template`, `bolt_armor_trim_smithing_template` | item.minecraft.eye_armor_trim_smithing_template is known | `brick` | 1.20.2 to 1.20.4 | Open |
-| `music_disc_relic` | item.minecraft.music_disc_5 is known | `music_disc_13` | 1.19 to 1.19.4 | Open |
 | `flow_armor_trim_smithing_template`, `bolt_armor_trim_smithing_template` | item.minecraft.smithing_template is known | `brick` | 1.19.4 to 1.20.1 | Open |
-| `structure_block` | tile.structureBlock.name is known | `command_block` | 1.9 to 1.9.4 | Open |
-| `stone_slab` | block.minecraft.stone_slab is known | `smooth_stone_slab` | 1.13 to 1.13.2 | Open |
-
-### Another name
-
-| Items | What | Shown as | Versions | Why |
-|---|---|---|---|---|
-| `red_bed` | Red Bed is called white_bed | `*_bed` | 1.8 to 1.11.2 | Open |
+| `structure_block` | tile.structureBlock.name is known | `command_block` | 1.9 to 1.9.4 | Up to 1.12.2 a name on an item is plain text, which the game can't translate. |
 
 ### Has the item, and gets another
 

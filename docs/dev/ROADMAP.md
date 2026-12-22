@@ -25,10 +25,17 @@ Take an entry out in the pull request that fixes it, and add what you find.
   26.3, then 1.8 to 1.12.2.
 - **A block with its own look can be picked as its carrier.** In creative on 1.21.3 and older a middle click on deepslate gives a note
   block, because the game picks by itself. *Read in code.* Start: `engine/steps/s777_778/looks.calx`.
+- **On a server with a resource pack of its own** no player is offered Refract's. From 1.20.3 the game could hold both.
+  *Seen in Mojang's own 1.21.4* (run 50966247999). Refract's would lie on top, so it may only be offered where it replaces no file
+  of the game: a server's own custom items and blocks replace the same ones. Compared with the game's jars that is so for the
+  packs from 1.21.2 on, while those of 1.20.3 to 1.21.1 replace 176 to 255 files. Looks for blocks replace files too, so go by what
+  a pack holds and not by the version. Start: `joined` in `engine/steps/s777_778/packs.calx`.
+- **The packs behind a proxy** are not tried. Calcite serves them on the address the player joined on, which with Velocity in
+  front is the proxy's.
 - **On 1.8 the server list has to allow resource packs first**, and nothing tells the player so. A chat message at the first join
   would. *Read in code.*
-- **Packs not seen in Mojang's own client** on 1.15, 1.15.1, 1.16, 1.16.2, 1.16.3, 1.17, 1.18 and 1.19. Each shares its pack with a
-  version that was ([LEGACY_TEXTURES](LEGACY_TEXTURES.md#how-it-works)).
+- **A handful of items have the wrong tint, light or shimmer** below 1.21.5: `cherry_leaves`, `pale_oak_leaves`, `ominous_bottle` and a few
+  more. *Measured.* The list per version is under the table in [LEGACY_TEXTURES](LEGACY_TEXTURES.md).
 
 ### Items
 
@@ -41,10 +48,6 @@ packets. Its rows marked "Open" are what is left:
 - **A creative player's stack comes back without what the version doesn't know**: an item model, a maximum stack size, a book's
   colours. Only when that player moves it. Start: the marks in `engine/types/substitute.calx` and `patch.calx`.
 - **Items newer than the client have no look of their own before 1.14.** They show as their stand-in.
-- **Names and lore of items lose their colours** on 1.12.2 and older, and a coloured name is gone for everyone once a creative player on
-  such a client moves the item. *Measured.* The two functions to replace are named in the
-  [request](requests/steps-legacy-items.md). `legacy` in `engine/steps/s340_393/legacy.calx` writes a component as the codes those versions have; it does
-  that for entities and teams already.
 
 ### Blocks
 
@@ -52,9 +55,16 @@ packets. Its rows marked "Open" are what is left:
   only (lanterns, candles, amethyst, bamboo, eggs). Of those clicked within about half a second of each other one can come
   back once, because the server finishes one block at a time. *Measured* in Mojang's own 1.8.9 and 1.12.2. One at a time they
   break. Start: `engine/steps/s758_759/digs.calx`, which could keep the lost dig and send it again.
-- **Digs that end too early for the server**: deepslate as stone, a copper bulb as a redstone lamp, bells, some slabs. The server
-  now finishes the dig, so the block can flash back for a moment. Deepslate redstone ore may come back when it is hit early.
-  *Read in code.*
+- **Digs of a stand-in take as long as the real block's**, since the client gets the server's speed for them
+  (`engine/dig_speed.calx`). What is left of blocks that go too early or too slowly:
+  - A block the client breaks with one click and the server doesn't: a lantern, a candle or an amethyst cluster as a plant or a
+    torch, and infested stone on 1.13 to 1.16.5. The player sees it go, come back, and go for good when the server is through. No
+    speed helps against a hardness of 0, only another stand-in. For infested stone that could be plain stone.
+  - A block that takes the client four ticks or less by itself can be gone before the help is there. It comes back once.
+  - While a dig is hurried, the arm of a client before 1.20.5 swings too fast to be seen, from about twice the speed on. *Seen* in
+    Mojang's clients.
+  - What a tool may harvest is not looked at, only what it digs: a wooden pickaxe on copper is as slow as the stand-in lets it be.
+  - Conduit power doesn't hurry a client before 1.13, which has no such effect. *Read in code.*
 - **Stand-ins that are solid where the block is not.** Powder snow can be stood on up to 1.16.5. *Read in code.* Start: the block tables ([MAPPINGS](MAPPINGS.md)).
 - **Stand-ins that are not solid where the block is**: lanterns, candles, amethyst, bamboo, rods, wall hanging signs and pitcher
   crops on versions without them. Who walks into one is put back until they turn away. *Measured* with bots on 1.8.9, 1.13.2 and
@@ -80,11 +90,13 @@ packets. Its rows marked "Open" are what is left:
 - **The recipe book on 1.12.0** shows what the player knows, but a click on a recipe does nothing. That version moves the items
   itself and tells the server of it in one packet (`prepare_crafting_grid`), which `engine/steps/s335_338` refuses. From
   1.12.1 on the server fills the grid. Idea: turn the moves into ordinary clicks.
-- **Other windows**: storage, crafting, furnaces, brewing, anvil, enchanting, beacon, trading, riding, lectern, workshops. The
-  stages for them are in #167. 1.11.2, 1.18.2, 1.20.1, 1.20.4 and 1.21.1 were never gone through, nor brewing on 1.20.6 and
-  1.21.1.
-- *Suspected*: stacks with components on 1.17.1 to 26.4, the window's state number on 1.17, renaming an item that has a stand-in's
-  name in the anvil, and flicker on a slow connection.
+- **Windows**: [WINDOWS](../WINDOWS.md) has what opens as what, and which checks each version has passed and which it is owed. 1.11.2
+  was never gone through, nor brewing on 1.20.6.
+- **A click on a slow connection shows its result, then the old picture, then the result again**: for every stack up to 1.16.5, and
+  for one with components from 1.17 on. Nothing is lost. The server can't check what such a client says it shows, and sends it all again.
+  *Measured* with `fast-clicks` at 100 ms each way. Calcite is to get a switch to compare by item and count alone. On 1.17 a slot
+  can also stay wrong until the next click, as its clicks have no state number (*read in code*).
+- *Suspected*: renaming an item that has a stand-in's name in the anvil.
 
 ### Entities
 
@@ -93,8 +105,8 @@ out. All *read in the client's files* unless it says otherwise.
 
 - **Stand-ins of another size**, *measured* with the table, where the old game has nothing closer that also moves and answers as the entity does: a turtle is a squid and a phantom a bat up to 1.12.2, a bee a
   parrot or a bat up to 1.14.4, a warden an iron golem up to 1.18.2, a camel a horse up to 1.19.2 so that it can be ridden, a llama a horse up to 1.10.2. Start: `tools/datagen/mappings/fallbacks.txt`.
-- **Not shown at all**: block and item displays before 1.19.4, and cushions before 26.3. An ominous item spawner is an armour stand
-  up to 1.20.4, which it should not be. *Measured.*
+- **Not shown at all**: cushions before 26.3, and `interaction` before 1.19.4, which nobody sees but which has to take clicks.
+  An ominous item spawner is an armour stand up to 1.20.4, which it should not be. *Measured.*
 - **A thrown potion can lose its colour** on 1.9 to 1.9.4. Vanilla has the same fault.
 - **Steering on 1.8**: how such a client rides and steers has not been designed yet.
 - **Not looked at**: the wood of a boat in Mojang's own client, and hitting a mob with Mojang's own 1.8.9.
@@ -322,7 +334,7 @@ old proxy are historical. The current test path is the plugin.
 | s758_759 | 1.18.2 to 1.19 | verified end to end: mineflayer 1.18.2 passed all 18 `refract-e2e` stages against Calcite 26.4.1 through the whole chain. Schema-checked: a vanilla 1.19 capture gives 39,414 of 39,414 play packets valid in 1.18.2, a vanilla 1.21.8 capture down the whole chain 37,163 of 37,163; chunks, block entities and item stacks walked. 1.19's codec, chat as 1.18.2 `chat` (unsigned, as D11), mob spawns, paintings, metadata, particles, sounds, effects, trades, tags (down only) | written where the client sends something that changes: chat as unsigned `chat_message` or `chat_command`, block sequences, beacon effects, item IDs, login start; the rest not written |
 | s759_760 | 1.19 to 1.19.2 | verified end to end in the chains of the clients at and below this step (End-to-end matrix): the whole session against Calcite 26.4.1. Schema-checked: a vanilla 1.19.2 capture translates with 49,045 of 49,051 play packets valid in 1.19 (the 6 are metadata serializers minecraft-data 1.19 lacks; the vanilla 1.19 capture fails the same way), and a 1.19.3 capture through `s760_761` and this step with 44,966 of 44,968; a mineflayer 1.19 client through the proxy on vanilla 1.19.2, and on vanilla 1.19.3 through both steps (proxy patched to log into those backends), passed the bot session with console chat, not yet Calcite (`s761_762` and `s765_766` are stubs). Chat crosses unsigned, 1.19's chat types in the codec | not written (only chat converted from the client) |
 | s760_761 | 1.19.2 to 1.19.3 | verified end to end in the chains of the clients at and below this step (End-to-end matrix): the whole session against Calcite 26.4.1. Schema-checked: a vanilla 1.19.3 capture translates with 44,968 of 44,968 play packets valid in 1.19.2 (and its login), chunks read by the dimension's section count (1.19.3 pads them), every registry ID walked; a mineflayer 1.19.2 client through the proxy on vanilla 1.19.3 (proxy patched to log into a 1.19.3 backend) passed the bot session with console chat, not yet Calcite (`s761_762` and `s765_766` are stubs). Chat crosses unsigned, `enforcesSecureChat` false | not written (only chat, `set_creative_slot` and `window_click` converted from the client) |
-| s761_762 | 1.19.3 to 1.19.4 | verified end to end in the chains of the clients at and below this step (End-to-end matrix): the whole session against Calcite 26.4.1. Schema-checked: a vanilla 1.19.4 capture (with `update_1_20`) translates with 44,946 of 44,946 packets valid in 1.19.3, and a 1.20.1 capture through `s762_763` and this step with 54,455 of 54,455; chunks by section count, every registry ID walked; a mineflayer 1.19.3 client through the proxy on vanilla 1.20.2 (with `s763_764` and `s762_763`) passed the bot session, not yet Calcite (`s765_766` is a stub). Damage events as hurt statuses, biome codec in 1.19.3's form, display entities not spawned, the template smithing table closed | not written (only `set_creative_slot` and `window_click` converted from the client) |
+| s761_762 | 1.19.3 to 1.19.4 | verified end to end in the chains of the clients at and below this step (End-to-end matrix): the whole session against Calcite 26.4.1. Schema-checked: a vanilla 1.19.4 capture (with `update_1_20`) translates with 44,946 of 44,946 packets valid in 1.19.3, and a 1.20.1 capture through `s762_763` and this step with 54,455 of 54,455; chunks by section count, every registry ID walked; a mineflayer 1.19.3 client through the proxy on vanilla 1.20.2 (with `s763_764` and `s762_763`) passed the bot session, not yet Calcite (`s765_766` is a stub). Damage events as hurt statuses, biome codec in 1.19.3's form, displays as armour stands, `interaction` not spawned, the template smithing table closed | not written (only `set_creative_slot` and `window_click` converted from the client) |
 | s762_763 | 1.19.4 to 1.20 | verified end to end in the chains of the clients at and below this step (End-to-end matrix): the whole session against Calcite 26.4.1. Schema-checked: a vanilla 1.20.1 capture translates with 55,482 of 55,482 packets valid in 1.19.4, chunks read by the dimension's section count (1.20.1 pads them); a mineflayer 1.19.4 client through the proxy on vanilla 1.20.2 (with `s763_764`) passed the bot session, not yet Calcite (`s765_766` is a stub). Signs and pots in the old form, `update_1_20` flag added | not written (only `update_sign`, `set_creative_slot` and `window_click` converted from the client) |
 | s763_764 | 1.20.1 to 1.20.2 | verified end to end in the chains of 1.20.1 and older clients (End-to-end matrix): the whole session against Calcite 26.4.1. Before that, against vanilla servers: a mineflayer 1.20.1 client through the proxy on vanilla 1.20.2, and on vanilla 1.20.4 through `s764_765` too, passed the bot session without the stages that need Calcite's console. Configuration folded into play. Schema-checked: a 1.20.2 capture translates with 34,013 of 34,013 play packets valid in 1.20.1, and a 1.20.4 capture through both steps with 25,977 of 25,977 (down only) | not written |
 | s764_765 | 1.20.2 to 1.20.4 | verified end to end against vanilla 1.20.4 (a mineflayer 1.20.2 client through the proxy, the bot session without the console stages), and since then against Calcite 26.4.1 in the chains of 1.20.2 and older clients (End-to-end matrix); schema-checked: a 1.20.4 capture translates with its login, 6 configuration and 25,986 of 25,986 play packets valid in 1.20.2 (down only) | not written |

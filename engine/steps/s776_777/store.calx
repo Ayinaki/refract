@@ -58,6 +58,11 @@ pub struct Store {
     pub used: bool
 }
 
+/// Tells the item codec which client the names of its stand-ins are for.
+pub fn serve(store: mut Store, client: i32) {
+    store.down.ids.client = client
+}
+
 pub fn new_store() -> Store {
     // The mapping data is generated and checked by its own tests, so a missing table is a
     // build fault.
