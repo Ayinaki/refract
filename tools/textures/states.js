@@ -257,14 +257,44 @@ const PLACES = {
   east: ({ from: f, to: t }, a, b) => [t[0], t[1] - b * (t[1] - f[1]), t[2] - a * (t[2] - f[2])]
 }
 
+// The other way: where a picture's dot is, of 16 by 16, that lies at a point of a side.
+const SPOTS = {
+  down: ([x, , z]) => [x, 16 - z],
+  up: ([x, , z]) => [x, z],
+  north: ([x, y]) => [16 - x, 16 - y],
+  south: ([x, y]) => [x, 16 - y],
+  west: ([, y, z]) => [z, 16 - y],
+  east: ([, y, z]) => [16 - z, 16 - y]
+}
+const BLOCK = { from: [0, 0, 0], to: [16, 16, 16] }
+
+// What a blockstates file's "uvlock" does with a side's picture: it lies on the side the model's turn brings it to
+// as if that had not been turned. Gives the place in the picture for one before it, and the way back.
+function lock (side, turn) {
+  const to = facing(side, turn)
+  return {
+    on: ([u, v]) => SPOTS[to](turned(PLACES[side](BLOCK, u / 16, v / 16), turn)),
+    back: ([u, v]) => SPOTS[side](turned(turned(PLACES[to](BLOCK, u / 16, v / 16), { y: 360 - (turn.y ?? 0) }), { x: 360 - (turn.x ?? 0) }))
+  }
+}
+
+// How an element is turned, seen from outside the model.
+function leaning (r, turn) {
+  if (!r?.axis) return r && [r, turn]
+  const axis = turned(['x', 'y', 'z'].map(a => a === r.axis ? 1 : 0), turn, 0)
+  const sign = axis.reduce((a, b) => a + b)
+  return [turned(r.origin, turn), axis.map(n => Math.abs(n)), r.angle * sign, r.rescale ?? false]
+}
+
 /**
- * Every dot that shows of a look, with its place, as a text: the same for a model and for that model cut in
- * pieces. `jar` has the models, `newest` the pictures. `plain`: without what the biome colors.
+ * Every dot that shows of a look, with its place in the world, as a text: the same for a model and for that model
+ * cut in pieces. `jar` has the models, `newest` the pictures. `plain`: without what the biome colors.
  */
 export function dots (jar, newest, parts, plain = false) {
   const own = name => bare(name).replace(/^refract:(.*)_(grass|leaves|litter)$/, '$1')
-  return JSON.stringify(parts.map(p => [p].flat().map(({ model, ...turn }) => {
+  return JSON.stringify(parts.map(p => [p].flat().map(({ model, x: tilt = 0, y: spin = 0, uvlock, ...rest }) => {
     const { elements, textures, flat } = resolve(jar, model)
+    const turn = { x: tilt, y: spin }
     const out = []
     for (const e of elements) {
       for (const [side, face] of Object.entries(e.faces)) {
@@ -272,20 +302,32 @@ export function dots (jar, newest, parts, plain = false) {
         const { width, height, at } = alphaOf(newest, name)
         const uv = face.uv ?? UV[side](e)
         const size = width / 16
-        const [u, v] = [0, 1].map(i => [Math.min(uv[i], uv[i + 2]) * size, Math.max(uv[i], uv[i + 2]) * size])
-        const how = JSON.stringify([side, name, e.rotation, e.shade !== false, face.cullface, plain ? undefined : face.tintindex])
+        const { on, back } = uvlock ? lock(side, turn) : { on: p => p, back: p => p }
+        const ends = [on([uv[0], uv[1]]), on([uv[2], uv[3]])]
+        const [u, v] = [0, 1].map(i => [Math.min(ends[0][i], ends[1][i]) * size, Math.max(ends[0][i], ends[1][i]) * size])
+        const how = JSON.stringify([facing(side, turn), name, leaning(e.rotation, turn), e.shade !== false, face.cullface && facing(face.cullface, turn), plain ? undefined : face.tintindex])
         for (let y = Math.floor(v[0]); y < Math.min(Math.ceil(v[1]), height); y++) {
           for (let x = Math.floor(u[0]); x < Math.ceil(u[1]); x++) {
             if (at[y * width + x] < 128) continue
             // The middle of what the side has of the dot, first in the picture and then on the side.
-            const middle = [[x, u], [y, v]].map(([n, [low, high]]) => (Math.max(n, low) + Math.min(n + 1, high)) / 2 / size)
+            const middle = back([[x, u], [y, v]].map(([n, [low, high]]) => (Math.max(n, low) + Math.min(n + 1, high)) / 2 / size))
             const [s, t] = middle.map((n, i) => (n - uv[i]) / (uv[i + 2] - uv[i]))
             const [a, b] = [[s, t], [1 - t, s], [1 - s, 1 - t], [t, 1 - s]][(face.rotation ?? 0) / 90]
-            out.push(`${how} ${x} ${y} ${PLACES[side](e, a, b).map(n => Math.round(n * 100) / 100 + 0).join(' ')}`)
+            out.push(`${how} ${x} ${y} ${turned(PLACES[side](e, a, b), turn).map(n => Math.round(n * 100) / 100 + 0).join(' ')}`)
           }
         }
       }
     }
-    return [turn, flat, out.sort()]
+    return [rest, flat, out.sort()]
   })))
 }
+
+/**
+ * How many quarters clockwise "uvlock" turns the picture on each side of a model that `turn` turns: { side: 0 to 3 }.
+ * A model in pieces has its pictures turned before they are cut, because the lock turns a picture and not its holes.
+ */
+export const locks = turn => Object.fromEntries(SIDES.map(side => {
+  // Which part of the picture the middle of its left edge shows then. Turned clockwise it is the lower one.
+  const [u, v] = lock(side, turn).on([0, 8])
+  return [side, u === 0 ? 0 : v === 16 ? 1 : u === 16 ? 2 : 3]
+}))

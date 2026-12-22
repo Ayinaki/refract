@@ -123,6 +123,32 @@ test('what a pack lacks is found', () => {
   assert.match(look({ elements: [{ from: [0, 0, 0], to: [1, 1, 1], faces: {}, rotation: { angle: 30, axis: 'x' } }] })[0], /turned by 30/)
 })
 
+const jar = files => {
+  const texts = new Map(Object.entries(files).map(([f, json]) => [`models/${f}.json`, JSON.stringify(json)]))
+  return { has: f => texts.has(f), read: f => Buffer.from(texts.get(f)), json: f => JSON.parse(texts.get(f)) }
+}
+
+test('a model that reaches far out of its block has no soft shadow', () => {
+  const petal = (angle, own) => ({ elements: [{ from: [8, 15.7, 0], to: [24, 15.7, 16], faces: {}, rotation: { origin: [8, 16, 0], axis: 'z', angle } }], ...own })
+  const newest = jar({ 'block/far': petal(-22.5), 'block/up': petal(-90), 'block/said': petal(0, { ambientocclusion: true }) })
+  const files = new Files(newest, jar({}), 754)
+  const edits = name => { files.model(name); return files.files.get(`assets/minecraft/models/${name}.json`).edits }
+  assert.deepEqual(edits('block/far'), [[1, 0, '"ambientocclusion": false,']])
+  assert.equal(edits('block/up'), undefined)
+  assert.equal(edits('block/said'), undefined)
+})
+
+test('what is made of a model that has changed shape since gets the newer one', () => {
+  const bed = height => ({ elements: [{ from: [0, 0, 0], to: [16, height, 16], faces: {} }] })
+  const newest = jar({ 'block/bed': bed(2), 'block/same': bed(1), 'block/a': { parent: 'minecraft:block/bed' }, 'block/b': { parent: 'block/same' } })
+  const files = new Files(newest, jar({ 'block/bed': bed(1), 'block/same': bed(1) }), 763)
+  files.model('block/a')
+  files.model('block/b')
+  assert.deepEqual([...files.files.keys()].sort(), ['assets/minecraft/models/block/a.json', 'assets/minecraft/models/block/b.json', 'assets/refract/models/block/bed.json'])
+  assert.match(JSON.stringify(files.files.get('assets/minecraft/models/block/a.json').edits), /refract:block\/bed/)
+  assert.equal(files.files.get('assets/minecraft/models/block/b.json').kind, 1)
+})
+
 test('runs and pairs say the same', () => {
   const pairs = [[1, 9], [2, 9], [3, 9], [7, 20], [8, 21], [9, 22], [10, 5]]
   const back = runs(pairs).flatMap(([first, count, target, step]) => Array.from({ length: count }, (_, i) => [first + i, target + i * step]))

@@ -50,11 +50,17 @@ export async function showGallery (t, versions) {
   for (let row = 0; row < ROWS + 2; row++) {
     t.command(`fill ${t.at([-wide, row - 1, -1 - row])} ${t.at([wide, row - 1, -ROWS - 3])} minecraft:light_gray_concrete`)
   }
+  // Among the lenders are saplings, and a grown tree hides every picture after it.
+  t.command('gamerule minecraft:random_tick_speed 0')
   t.command(`setblock ${t.at([0, 8, 2])} minecraft:barrier`)
   await t.stand(FROM, LOOK)
   t.display.key('F1')
   for (const { name, states } of all) {
     await t.check(`${name}: ${states.length} blocks`, async notes => {
+      // The newest game shows every pack's pages, and would see the sun go down.
+      t.command('time set noon')
+      // A sheep may have walked in, and a cactus with no sand under it drops itself.
+      t.command('kill @e[type=!minecraft:player]')
       for (let i = 0; i < PICTURE; i++) t.command(`setblock ${t.at(spot(i))} minecraft:air strict`)
       for (const [i, state] of states.entries()) t.command(`setblock ${t.at(spot(i))} minecraft:${state} strict`)
       await t.sleep(2500)

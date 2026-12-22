@@ -18,7 +18,6 @@ export const WHY = {
   shape: 'no spare state of its shape',
   clear: 'no spare state that lets light through',
   light: 'it gives light, and no spare state does',
-  slow: 'the spare states of its shape take too long to dig',
   quick: 'the spare states of its shape break at a touch',
   room: 'the spare states of its shape are taken'
 }
@@ -45,10 +44,11 @@ function ticks (is, facts, tool, speed) {
 
 const digging = (...args) => Math.max(ticks(...args), 1)
 
-// What a wrong digging time costs. Too slow is dull. Too fast is worse: from under 0.7 of the time on the
-// block comes back until the server is done with it, and one that breaks at a touch sends no finish. 'slow' for
-// one that takes over three seconds, and four times as long as it should, with every tool.
-function pace (real, facts, is, by, protocol) {
+// What a wrong digging time costs. The engine gives the client the server's speed (engine/dig_speed.calx), but only once
+// the dig has begun, so the right time is still the best. Too fast is worse than too slow: from under 0.7 of the time on
+// the block comes back if the help is late, and one that breaks at a touch sends no finish. 'slow' for one that takes over
+// three seconds by itself, and four times as long as it should, with every tool, unless `slowly`.
+function pace (real, facts, is, by, protocol, slowly) {
   if (real.hard < 0 || is.hard < 0) return real.hard === is.hard ? 0 : 3
   const tool = facts.dug[0]
   if (protocol >= ASKS && real.hard > 0) {
@@ -63,7 +63,7 @@ function pace (real, facts, is, by, protocol) {
     slow &&= ratio > 4 && given > 60
     return ratio >= 0.7 ? Math.abs(Math.log2(ratio)) : 0.7 - Math.log2(ratio) + (given === 1 ? 1 : 0)
   })
-  return slow ? 'slow' : each.reduce((a, b) => a + b) / each.length
+  return slow && !slowly ? 'slow' : each.reduce((a, b) => a + b) / each.length
 }
 
 const volume = ([missing, extra]) => missing * 4 + extra
@@ -113,9 +113,9 @@ function hidden (outline, side) {
 /**
  * What it costs to show `look` of `block` on `carrier`, or the reason (a key of WHY) why it can't be.
  * `now` is the state the version shows for it today, as an entry of `carriers().states`, and `protocol`
- * the version's.
+ * the version's. `slowly`: also one that is far too slow to dig by itself, which is 'slow' otherwise.
  */
-export function cost (block, look, carrier, now, protocol) {
+export function cost (block, look, carrier, now, protocol, slowly = false) {
   const { is, facts } = carrier
   const real = look.is
   const [mine, its] = [about(block.name, block.facts), about(carrier.block, facts)]
@@ -138,7 +138,7 @@ export function cost (block, look, carrier, now, protocol) {
   if (real.light > 9 && Math.abs(real.light - is.light) > Math.abs(real.light - now.is.light)) return 'light'
 
   let sum = 0
-  const digs = pace(real, block.facts, is, facts, protocol)
+  const digs = pace(real, block.facts, is, facts, protocol, slowly)
   if (typeof digs === 'string') return digs
   sum += digs
   if (facts.sound !== block.facts.sound) sum += mine.sound === its.sound ? 0.2 : 1
@@ -202,10 +202,10 @@ export function match (blocks, spare, now, protocol) {
   }
   const kinds = [...free].map(([kind, list]) => [kind, list[0]])
   const shared = new Map()
-  const [shown, left] = [[], []]
-  for (const block of blocks) {
-    const found = block.why ? block : choose(block, kinds, free, shared, now, protocol)
-    if (found.why) { left.push({ block, why: found.why }); continue }
+  const [shown, left, later] = [[], [], []]
+  const give = (block, slowly) => {
+    const found = block.why ? block : choose(block, kinds, free, shared, now, protocol, slowly)
+    if (found.why) return (slowly || block.why ? left : later).push({ block, why: found.why })
     for (const { look, carrier } of found.looks) {
       const list = free.get(kindOf(carrier))
       if (list.includes(carrier)) list.splice(list.indexOf(carrier), 1)
@@ -216,23 +216,26 @@ export function match (blocks, spare, now, protocol) {
     for (const l of found.looks) l.how = way(l.look, l.carrier, protocol)
     shown.push({ block, ...found })
   }
+  // What only a carrier can show that is far too slow to dig by itself waits until the others have had their turn.
+  for (const block of blocks) give(block, false)
+  for (const { block } of later) give(block, true)
   return { shown, left, free: [...free.values()].flat() }
 }
 
 // Two blocks may share a carrier when it shows both of them right: copper with wax and without.
 const sameness = look => look.drawn
 
-function choose (block, kinds, free, shared, now, protocol) {
+function choose (block, kinds, free, shared, now, protocol, slowly) {
   const options = block.looks.map(look => {
     const state = now(look)
-    const said = kinds.map(([kind, one]) => ({ kind, one, cost: cost(block, look, one, state, protocol) }))
+    const said = kinds.map(([kind, one]) => ({ kind, one, cost: cost(block, look, one, state, protocol, slowly) }))
     const fits = said.filter(o => typeof o.cost === 'number').sort((a, b) => a.cost - b.cost)
     const known = new Map(fits.map(o => [o.kind, o.cost]))
     const both = [...shared.get(sameness(look)) ?? []].filter(c => known.has(kindOf(c)))
     return { look, said, known, fits: fits.filter(o => free.get(o.kind).length), both }
   })
   const bare = options.find(o => !o.fits.length && !o.both.length)
-  if (bare) return { why: bare.known.size ? 'room' : ['light', 'quick', 'slow', 'clear', 'shape'].find(w => bare.said.some(o => o.cost === w)) }
+  if (bare) return { why: bare.known.size ? 'room' : ['light', 'quick', 'clear', 'shape'].find(w => bare.said.some(o => o.cost === w)) }
   // One kind of block for all of them if there is one, so that every side of a log digs alike.
   const families = new Set(options.flatMap(o => [...o.fits.map(f => f.one), ...o.both]).map(familyOf))
   let best = null

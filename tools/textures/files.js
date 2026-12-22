@@ -18,6 +18,9 @@ export const edit = (file, edits) => edits.length ? { kind: 4, file, edits } : c
  */
 export const pieces = (file, how, pictures) => ({ kind: 5, file, how, pictures })
 
+// In the order the engine has them.
+const SIDES = ['down', 'up', 'north', 'south', 'west', 'east']
+
 /** A name such as `minecraft:block/stone` or `block/stone` as a path: `block/stone`. */
 export const bare = name => name.replace(/^minecraft:/, '')
 
@@ -60,6 +63,8 @@ function modelEdits (s, protocol) {
   if (protocol < SINCE.darkerCopper) {
     out.push(...changes(s, /_copper_darker"/g, () => '_copper"'))
   }
+  const { elements, ambientocclusion } = JSON.parse(s)
+  if (ambientocclusion === undefined && reachesOut(elements)) out.push([s.indexOf('{') + 1, 0, '"ambientocclusion": false,'])
   return out.sort((a, b) => a[0] - b[0])
 }
 
@@ -87,10 +92,30 @@ export function resolve (jar, name) {
     ...parent,
     ...(m.elements && { elements: m.elements.map(plain) }),
     ...(m.gui_light && { light: m.gui_light }),
-    ...(m.ambientocclusion === false && { flat: true }),
+    ...((m.ambientocclusion === false || m.ambientocclusion === undefined && reachesOut(m.elements)) && { flat: true }),
     textures: { ...parent.textures, ...textures },
     display: { ...parent.display, ...m.display }
   }
+}
+
+// Whether a model reaches more than a quarter of a block out of its own. 1.16.5 works out the soft shadow of such a
+// side past its end, where it turns black: the petals of a spore blossom did. The game's own pitcher plant goes without
+// that shadow, so every such model does.
+function reachesOut (elements = []) {
+  return elements.some(({ from, to, rotation: r }) => {
+    const turn = r?.axis && [Math.cos(r.angle * Math.PI / 180), Math.sin(r.angle * Math.PI / 180), ...{ x: [1, 2], y: [2, 0], z: [0, 1] }[r.axis]]
+    for (let n = 0; n < 8; n++) {
+      const p = [0, 1, 2].map(i => (n >> i & 1 ? to : from)[i])
+      if (turn) {
+        const [cos, sin, i, j] = turn
+        const [a, b] = [p[i] - r.origin[i], p[j] - r.origin[j]]
+        p[i] = r.origin[i] + a * cos - b * sin
+        p[j] = r.origin[j] + a * sin + b * cos
+      }
+      if (p.some(v => v < -4.01 || v > 20.01)) return true
+    }
+    return false
+  })
 }
 
 // An element without what only its author reads, and with the shade written the old way.
@@ -131,11 +156,30 @@ export class Files {
       if (a !== b) this.differing.set(path, [a, b])
       return
     }
+    this.files.set(at, this.copied(file))
+  }
+
+  // The newest game's model in `file`, with what it is made of in the pack or in the client.
+  copied (file) {
     const s = source(this.newest, file)
-    this.files.set(at, edit(file, modelEdits(s, this.protocol)))
     const m = this.newest.json(file)
-    if (m.parent) this.model(m.parent)
+    const parent = m.parent && this.reshaped(m.parent)
+    if (m.parent && !parent) this.model(m.parent)
     for (const t of Object.values(m.textures ?? {})) this.texture(t.sprite ?? t)
+    const edits = [...modelEdits(s, this.protocol), ...parent ? changes(s, /("parent"\s*:\s*)"[^"]+"/g, x => `${x[1]}"${parent}"`) : []]
+    return edit(file, edits.sort((a, b) => a[0] - b[0]))
+  }
+
+  // A model may have got another shape since the client: `flowerbed_3` did after 1.20.1. What is made of it gets a
+  // copy of the newer one. Returns the copy's name, or null where the client's own will do.
+  reshaped (name) {
+    const path = bare(name)
+    const file = `models/${path}.json`
+    if (!this.client.has(file) || !this.newest.has(file)) return null
+    const [a, b] = [this.newest, this.client].map(j => JSON.stringify(resolve(j, path).elements))
+    if (a === b) return null
+    this.put(`assets/refract/models/${path}.json`, this.copied(file))
+    return `refract:${path}`
   }
 
   /**
@@ -161,10 +205,10 @@ export class Files {
 
   /**
    * The model `name` cut along the holes in its pictures, for blocks the client draws without. `holed` says
-   * of a picture whether it has any, `as` gives the name of another picture in place of one, for `mark`, and `plain` leaves out what the game colors by the biome. Returns
-   * the model's name.
+   * of a picture whether it has any, `as` gives the name of another picture in place of one, for `mark`, and `plain`
+   * leaves out what the game colors by the biome. `lock` is what `locks` of states.js gives. Returns the model's name.
    */
-  pieces (name, holed, { plain = false, as = t => `minecraft:${t}`, mark = '' } = {}) {
+  pieces (name, holed, { plain = false, as = t => `minecraft:${t}`, mark = '', lock = {} } = {}) {
     const { elements, textures, flat } = resolve(this.newest, name)
     const keys = [...new Set([...elements.flatMap(e => Object.values(e.faces).map(f => f.texture.slice(1))), ...textures.particle ? ['particle'] : []])]
     const pictures = keys.map(key => {
@@ -174,8 +218,10 @@ export class Files {
       if (own === `minecraft:${t}`) this.texture(t)
       return { key, name: own, file: key !== 'particle' && holed(t) ? `textures/${t}.png` : null }
     })
-    const path = `${bare(name)}_pieces${mark}${plain ? '_plain' : ''}`
-    this.put(`assets/refract/models/${path}.json`, pieces(shaped(this.newest, name), (plain ? 1 : 0) + (flat ? 2 : 0), pictures))
+    const turned = SIDES.map(side => elements.some(e => e.faces[side]) ? lock[side] ?? 0 : 0)
+    const path = `${bare(name)}_pieces${mark}${plain ? '_plain' : ''}${turned.some(Boolean) ? `_${turned.join('')}` : ''}`
+    const how = turned.reduce((all, quarters, i) => all + (quarters << 2 + i * 2), (plain ? 1 : 0) + (flat ? 2 : 0))
+    this.put(`assets/refract/models/${path}.json`, pieces(shaped(this.newest, name), how, pictures))
     return `refract:${path}`
   }
 
