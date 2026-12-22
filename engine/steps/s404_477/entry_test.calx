@@ -179,6 +179,17 @@ fn villager_professions_and_horse_equipment() {
 }
 
 @test
+fn a_mob_that_attacks_raises_its_arms_and_lowers_them() {
+    var t = translator()
+    // Skeleton, zombie, vindicator, and a spider, which has none to raise.
+    for (kind, up, down) in [("41", "0c0701", "0c0700"), ("5e", "0e0701", "0e0700"), ("56", "0c0001", "0c0000"), ("48", "", "")] {
+        _ = translated(mut t, Bound.Clientbound, "spawn_entity_living", from_hex("01{zeros(16usize)}{kind}{zeros(33usize)}ff"))
+        check(mut t, "entity_metadata", "010d0006ff", "010b0006{up}ff")
+        check(mut t, "entity_metadata", "010d0002ff", "010b0002{down}ff")
+    }
+}
+
+@test
 fn sound_tracks_motion_and_forgets_destroyed_entities() {
     var t = translator()
     let cb = Bound.Clientbound

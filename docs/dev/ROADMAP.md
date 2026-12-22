@@ -104,10 +104,6 @@ out. All *read in the client's files* unless it says otherwise.
   its height, and fish, turtles, frogs and axolotls are squid. Start: `tools/datagen/mappings/fallbacks.txt`.
 - **Not shown at all**: text, block and item displays before 1.19.4, and cushions before 26.3. An ominous item spawner is an armour stand
   up to 1.20.4, which it should not be. *Measured.*
-- **Horses on 1.8 to 1.10.2**: rearing shows as eating, an open mouth as rearing, and a bred donkey or mule wears a chest. 1.11 moved
-  the flags. **A sheared snow golem** keeps its pumpkin there. Start: `engine/steps/s210_315`.
-- **Skeletons don't aim, zombies and illagers don't raise their arms** on 1.9 to 1.13.2. 1.14 moved the flag. Start:
-  `engine/steps/s404_477/metadata.calx`.
 - **A lingering potion's cloud starts too small** on 1.9 to 1.19.2, whose default radius is 0.5 and not 3. Start:
   `engine/steps/s760_761`.
 - **A thrown potion can lose its colour** on 1.9 to 1.9.4. Vanilla has the same fault.
