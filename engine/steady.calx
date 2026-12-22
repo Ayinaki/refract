@@ -18,7 +18,8 @@
 ///
 /// **What the client does by itself in the world**, such as taking one off a stack for a block the server then
 /// refuses, nobody tells. An answer kept back after that could leave the wrong number standing, so the client
-/// gets its own window again when the player closes it (`owed`).
+/// gets its own window again when the player closes it (`owed`). It gets that too if the server had another
+/// word for a click in a window the player has closed since: a client doesn't look at that answer.
 module steady
 
 import dig_speed.{Sent}
@@ -119,8 +120,8 @@ pub struct Shown {
     due: bool = false
     next: i16 = 0
     selected: i32 = 0
-    /// Whether the player did something in the world since the client last got its own window, whether an answer
-    /// was kept back after that, and whether the player has closed the window since.
+    /// Whether the player did something in the world since the client last got its own window, whether the client
+    /// has to get that again, and whether the player has closed the window it was about.
     acted: bool = false
     owed: bool = false
     left: bool = false
@@ -479,17 +480,18 @@ fn fill(s: mut Shown, body: List<u8>, behind: List<List<u8>>, reply: bool) -> bo
     }
     // Whatever the client did since goes when this gets there.
     s.lose()
-    if window != 0 and window != s.screen.open {
-        // A client doesn't look at the slots of a window it has closed, and may show others than these.
-        if waited { s.forget() }
-        s.set(CURSOR, [])
-        s.due = true
-        return true
-    }
     s.passed()
     if window == 0 {
         s.acted = false
         s.owed = false
+    } else if window != s.screen.open {
+        // A client doesn't look at the slots of a window it has closed, so its own has to say what is where.
+        if not waited {
+            s.set(CURSOR, [])
+            return true
+        }
+        s.owed = true
+        s.left = true
     }
     if body.len() > MAX_WINDOW or s.notes.len() >= MAX_NOTES {
         s.forget()

@@ -455,6 +455,26 @@ fn a_window_closed_before_the_answer_leaves_the_rest_known() ! Error {
 }
 
 @test
+fn a_wrong_guess_in_a_window_closed_since_is_put_right_in_the_own_window() ! Error {
+    for client in CLIENTS {
+        var p = try at_home(client, [(9, (STONE, 20))])
+        p.open(CHEST, 27)
+        _ = p.answer(NOTHING, [(0, (DIRT, 5)), (27, (STONE, 20))])
+        while not p.asks.is_empty() { _ = p.reply() }
+        // The server lets nobody take the dirt, and the player has closed the window by the time it says so.
+        p.press(0, 0, 1)
+        assert(p.close().is_empty(), "{client}")
+        assert(p.fill() == ["window_items", "set_slot", "window_items", "ask"], "{client}")
+        assert(p.reply().is_empty())
+        p.window = 0
+        p.slots = [(0, 0); 46]
+        p.slots[9] = (STONE, 20)
+        p.press(9, 0, 1)
+        assert(p.answer(NOTHING, [(9, NOTHING), (36, (STONE, 20))]).is_empty(), "{client}")
+    }
+}
+
+@test
 fn a_ping_of_the_servers_still_gets_its_answer() ! Error {
     for client in CLIENTS {
         var p = try at_chest(client, [(0, (STONE, 20))])
