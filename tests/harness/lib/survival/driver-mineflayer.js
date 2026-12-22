@@ -10,6 +10,7 @@ import { consoleLiftFor } from '../lift.js'
 import { predictClick } from './clicks.js'
 import { blockNames } from './compare.js'
 import { OwnScreen, Screens, craftsItself, dragClicks, localResult, predictDrag, predictIn } from './menu.js'
+import { hashed } from './checksum.js'
 import { isEmpty, tellable } from './items.js'
 import { BlockPredictions } from './predictions.js'
 import { RecipeBook } from './recipe-book.js'
@@ -328,8 +329,9 @@ export class MineflayerDriver {
       const reports = mode === 0 ? slot >= 0 : mode === 1 && slot in next.slots && (protocol < 335 || next.slots[slot])
       Object.assign(packet, { action: ++this.clicks, item: wire(reports ? before[slot] : null) })
     } else {
-      packet.changedSlots = Object.entries(next.slots).map(([n, stack]) => ({ location: Number(n), item: wire(stack) }))
-      packet.cursorItem = wire(next.cursor)
+      const say = protocol < 770 ? wire : hashed
+      packet.changedSlots = Object.entries(next.slots).map(([n, stack]) => ({ location: Number(n), item: say(stack) }))
+      packet.cursorItem = say(next.cursor)
       if (protocol >= 756) packet.stateId = tellable(protocol, [next.cursor, ...Object.values(next.slots)]) ? screen?.stateId ?? this.stateId : -1
     }
     this.write('window_click', packet)

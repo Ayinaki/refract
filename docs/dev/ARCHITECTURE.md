@@ -96,6 +96,7 @@ engine/                 Calx package `refract`. The translation engine. No I/O, 
   mob_clicks.calx       What an older game does by itself to a stand-in and a mob it is used on, put right.
   steady.calx           Keeps back the answer to a click if a client up to 1.16.5 shows just that already.
   guess.calx            What such a client shows after a click, by the rules of its own game.
+  checksums.calx        What a client from 1.21.5 on means by the checksum of a stand-in it clicks on.
   session.calx          Per-connection storage and per-side protocol states.
   settings.calx         The operator's settings: the catalog, and one connection's values.
   diag.calx             What one connection lost, consumed or substituted, for debug mode.
@@ -325,6 +326,10 @@ click with the whole window. That is as old as the way back is long, and undoes 
 same to the byte. If the two differ, or it isn't sure, the answer goes out as before. To know which clicks were made before something
 got to the client it sends a `transaction` behind each change of a window, and takes the client's answer. How many of an item go in a slot in each game comes
 from minecraft-data (`mappings/stack_sizes.calx`).
+
+From 1.17 on a click says what the client shows, and the server is quiet if that is right. Since 1.21.5 it says so with a checksum of each component. The
+mark that names the item behind a stand-in is one of them, and no step can read it there. So `engine/checksums.calx` notes the marks on their way to the client under
+the checksum the client will make of them, and puts what they say in the place of the checksum in a click. The steps then take the marks off as they do up to 1.21.4.
 
 A handler that fails drops its packet and reports it. Nothing a client or a server sends makes
 the engine panic or loop: handlers that keep answering each other are cut off, and a packet from

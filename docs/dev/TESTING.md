@@ -532,6 +532,11 @@ of how many of an item go in a slot.
 
 With 100 ms there and back it was at most 176 ms, and most kinds never did it.
 
+From 1.21.5 on only stand-ins did it, for which there is the kind "sorting stand-ins": six stacks of items these versions lack.
+With 200 ms there and back an older picture stood for 1450 ms on 1.21.8 and 1252 ms on 1.21.11 (run 51065827532). With `engine/checksums.calx` none ever does (run 51065081087).
+`calx test engine/checksums.calx` compares the checksums with 17 the 26.4.1 jar made, and `calx test engine/steps/stand_in_test.calx` clicks on every item a client
+from 1.17.1 to 26.3 has a stand-in for. `tests/harness/scenes/quick-stand-ins.json` shows it in Mojang's own client.
+
 What a player sees is in `tests/harness/scenes/quick-clicks.json`, for [Mojang's own client](REAL_CLIENTS.md): four stacks sorted with eight clicks, a picture after each,
 with 100 ms each way. Without (run 51014371823) the window of 1.8.9 jumped back between the clicks and the dirt ended in the wrong slot, and 1.16.5 swallowed the last click.
 With (run 51020248875) every picture of 1.8.9, 1.12.2 and 1.16.5 shows what was clicked, and the server has all four stacks where they were put.
@@ -748,8 +753,8 @@ npm run survival -- --task <name> --clients 47 --stages teleport --latency 100
 
 Until the fix of 2026-12-21 the first left a ghost stack on the cursor in six to nine tries out of nine
 on 1.8.9 to 1.16.5, and the default (no latency, 30 ms between clicks) in three to seven.
-`--click-tries` sets the number of tries. Judge a change to clicks by the first command, and by `steady-clicks` with 100 and 200 ms: up to 1.16.5
-no older picture may show at all.
+`--click-tries` sets the number of tries. Judge a change to clicks by the first command, and by `steady-clicks` with 100 and 200 ms: no older picture may show at all,
+but for a filled bundle from 1.17 on.
 
 ### Commands of other plugins
 
@@ -1355,10 +1360,13 @@ didn't:
 | Blocks | `engine/mappings/mappings.bin`, and `blocks` in `tools/textures/made.json`: those the pack shows, and those that look right already. 1.8 without the pack, as it is off there |
 | Items | "Not in that game" in [ITEMS](../ITEMS.md), and `items` in `made.json` |
 | Mobs, sounds | "Itself" in [ENTITIES](../ENTITIES.md), "The same recordings" in [SOUNDS](../SOUNDS.md) |
+| Use: blocks | [BLOCKS](../BLOCKS.md), which the same script writes: the shape and hardness of every version's blocks (`tools/blocks/shapes.bin`), what each block goes as (`mappings.bin` and `engine/textures/alike.calx`) and what the pack shows (`engine/gen/looks.bin`) |
 | Use: items | "Used alike" in ITEMS |
 | Use: windows | The two lists at the top of [WINDOWS](../WINDOWS.md), which are written by hand. ▸ comes from its table of what bots have played |
 
 **What works differently** is `docs/what-differs.json`, one line for each thing a player notices: `up_to` is the newest version it goes for, `from` the oldest
 if that isn't 1.8, `how` one of `measured`, `read in code` and `its own game`, and `readme` is for the few that the README has room for. Write `what` as part of a sentence.
+A sentence about blocks can name one and what it does, such as `"while": "touch candle"` (the words are in
+`tests/harness/lib/block-acts.js`). The script then stops when the tables no longer say so for just those versions.
 Who mends something changes or takes out its line in the same pull request and runs the script again. While the last release still has the fault, the line says so:
 "with Refract 0.2.0 ...". It goes when the next one is out.
