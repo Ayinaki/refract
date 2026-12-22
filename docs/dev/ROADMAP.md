@@ -58,9 +58,9 @@ packets. What is left:
   on another day. *Read in code.* Why is in [MAPPINGS](MAPPINGS.md), "Creative stacks".
 - **A creative player who picks an item off a frame** on 1.21.3 or older gets it without what the version doesn't know. The game
   does that by itself, from the frame's metadata, which `engine/whole.calx` doesn't mark. *Read in code.*
-- **Items that stack have no look of their own before 1.14**, and on 1.8 none has. They show as their stand-in. From 1.9 to 1.13.2 a
-  stack of an item that wears out would do, which #205 tried in Mojang's own client. Boats, rafts, and buckets and bowls with something in
-  them wait for the same fix there: the game would use the other hand too.
+- **On 1.8 no item has a look of its own**, because that game can't tell two of one kind apart. From 1.9 to 1.13.2 blocks, food, maps, boats and
+  full buckets keep their stand-in, which does what they do. Why is in [ITEMS](../ITEMS.md). Boats, rafts and buckets could have
+  theirs since Calcite leaves out the rest of a click that was taken, but would show late when they are used.
 
 ### Blocks
 

@@ -17,7 +17,7 @@ repository, the plugin file, a release, a CI cache or an artifact, screenshots w
 
 - **Every missing item has its own look on 1.14 and newer.** 809 items on 1.14.4, 28 on 26.3, with
   Minecraft's own models and textures.
-- **On 1.9 to 1.13.2 most items that aren't blocks have theirs**: 274 of 896 on 1.13.2, 309 to 328 of about 1,050 on the older ones, such as
+- **On 1.9 to 1.13.2 most items that aren't blocks have theirs**: 276 of 896 on 1.13.2, 314 to 333 of about 1,050 on the older ones, such as
   copper tools, spears, bundles, ingots, templates, sherds and spawn eggs. Most of the rest are blocks, which a player has to be able to put down.
 - **Blocks are harder.** A game has only so many states to spare. 1.14.4 shows 242 of the 635 blocks it lacks as they are, 1.16.5
   211 of 548, 1.18.2 155 of 413, 1.20.1 95 of 308 and 1.21.1 68 of 251: full cubes, leaves, plants, flat things, doors, trapdoors and fence gates. Most stairs
@@ -173,7 +173,8 @@ What keeps its stand-in there (`staysFor` in [`items.js`](../../tools/textures/i
 [ITEMS](../ITEMS.md) counts them:
 
 - **Blocks that go as a block.** The game puts one down at once, and a sword would show none until the server has. A block that goes as something
-  else anyway loses nothing, such as a lantern (glowstone dust), a plain candle (a bone) or, up to 1.12.2, a coral (a dye). Those have their look.
+  else anyway loses nothing, such as a lantern (glowstone dust), a candle (a bone or a dye), leaf litter (cocoa beans) or, up to 1.12.2, a coral
+  (a dye). Those have their look.
 - **Food and drink**, which the player's own game holds to the mouth.
 - **Maps**, which show their picture in the hand.
 - **Wind charges**, which rest after each throw. The game shows that on every item of a kind, so on every stack that goes as a sword.
@@ -276,8 +277,9 @@ goes as another that does wear out, its *base*, with a number of its own
 ([`worn.js`](../../tools/textures/worn.js), [`worn.calx`](../../engine/textures/worn.calx)):
 
 - **It has no wear:** the stack can't break, so the game shows no bar, and its wear is the item's number. "Unbreakable" is
-  kept out of the tooltip. The base is a stone sword, which does nothing by itself when it is used. An empty list of
-  attributes takes a sword's strength and speed away.
+  kept out of the tooltip. The base is a stone sword, which does nothing by itself when it is used, or for an item that
+  stacks a diamond sword: there are 182 to 234 of those, and a stone one lasts 131 uses. An empty list of attributes takes a sword's
+  strength and speed away.
 - **It is worn:** the base is the stand-in it has without the pack, such as an iron pickaxe for a copper one. The base's
   uses are cut in up to 24 stretches, more than the bar has pixels. Which stretch says how worn the item is, and where
   in the stretch says which item it is. Each has three uses there, because the game itself takes up to two off before the server
@@ -287,18 +289,18 @@ goes as another that does wear out, its *base*, with a number of its own
 
 The stack's own wear, and what was put on it, is noted in the stack and undone when the client sends it back.
 
-What else a stone sword is, for the items that aren't a sword (read in the 1.12.2 jar, and played in Mojang's own 1.9.4, 1.11.2, 1.12.2 and
+What else a sword is, for the items that aren't one (read in the 1.12.2 jar, and played in Mojang's own 1.9.4, 1.11.2, 1.12.2 and
 1.13.2 but for the crafting grid and the cooldown):
 
 | | In that game | What is done |
 |---|---|---|
-| Hitting | 5 damage, slower than a hand | An empty list of attributes: a hand's |
+| Hitting | 5 or 7 damage, slower than a hand | An empty list of attributes: a hand's |
 | Wear bar, breaking | Wears by one or two at each hit or dig | Can't break, so neither |
 | Tooltip | "Unbreakable", its damage and speed | Hidden, and none |
 | Digging | Cobwebs 15 times faster, leaves and plants 1.5 times | Nothing. The server decides, and the block comes back: a cobweb after one to two seconds |
 | Creative | A sword breaks no block | Nothing. The click reaches the server, which breaks it, so it goes one round trip later |
 | Two in a crafting grid | Up to 1.11.2 the game shows a repaired sword by itself | Nothing. The server says at once what the grid gives |
-| Right click | Nothing, on a block, on an animal or in the air | Then the other hand acts, as with any stand-in that does nothing |
+| Right click | Nothing, on a block, on an animal or in the air | The game goes on to the other hand, as with any stand-in that does nothing. Calcite leaves that out where the real item took the click |
 | Cooldown | A goat horn's is the horn's, not the sword's | Not shown. The server keeps it |
 
 Up to 1.12.2 the game reads its pictures with Java's own reader. That makes a gray one too bright, and one that names a single
