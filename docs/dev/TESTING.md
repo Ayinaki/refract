@@ -1013,6 +1013,26 @@ script until it gets a place. A change that is meant to change a stand-in runs t
 This is a schema check. It can't see whether a value that arrives means the same to the client: 1.10.2 has a horse's
 flags in other bits, and the page says nothing about that. Nor does it know what anything looks like.
 
+## The slowest call
+
+Calcite ends a player's connection when the plugin takes more than 20 ms of processor time, or 20 million loop turns, for one
+packet. `slowest.js` sends each client version what a large server has: a join with 120 biomes of a data pack, 200 players with
+skins, 1,000 commands of plugins, a double chest and an inventory of full shulker boxes, a hall of signs, every statistic, and so
+on (`lib/large-server.js`). Then the player clicks a full box and a full book, hands them back in creative mode and closes a book
+with 100 pages, each in that version's own format (`lib/large-client.js`). It prints the slowest packet of each version and fails when one is over its limit.
+
+```sh
+calx build --release --fuel tools/xlate/xlate.calx -o build/xlate
+node tests/harness/bin/slowest.js build/xlate               # every version, ten seconds
+node tests/harness/bin/slowest.js build/xlate --all 1.8.9   # every case of one version
+node tests/harness/bin/slowest.js build/xlate --ms 1.8.9    # in milliseconds, on a machine with nothing else to do
+```
+
+It goes by loop turns, which are the same on every machine, so it runs in `ci`. A million of them take 0.5 to 1.7 ms on the
+machine the limits were set on, depending on the work. The limit is 4 million for a packet, a fifth of Calcite's own, and 1.6
+million for one that comes many times a minute. What a player sends stays below 0.9 million. What is over it and known to be is in `KNOWN` with a limit of its own. Add a case when you find
+something else that grows with a server's age, its players or its plugins.
+
 ## The meaning of every field
 
 `semantics.js` sends every value of every field of every packet through one step at a time, both ways, and compares what each
