@@ -4,7 +4,7 @@
 |---|---|---|
 | `ci.yml` | Every pull request and every push to `main` | Checks, formatting, unit tests on Linux and Windows, and the sweeps over every version ([TESTING](TESTING.md)) |
 | `real-client.yml` | By hand | Mojang's own client ([REAL_CLIENTS](REAL_CLIENTS.md)) |
-| `nightly.yml` | Every night at 01:23 UTC, and by hand | Mojang's own client in all 52 versions on what is on `main`, and the code of 24 of them on [every value a server can send](TESTING.md#what-the-games-themselves-read). A red one is somebody's to look at the next morning: a branch only plays what [its change reaches](REAL_CLIENTS.md#only-what-a-change-reaches) |
+| `nightly.yml` | Every night at 01:23 UTC, and by hand | Mojang's own client in all 52 versions on what is on `main`, the code of 24 of them on [every value a server can send](TESTING.md#what-the-games-themselves-read), and [online login](TESTING.md#online-login). A red one is somebody's to look at the next morning: a branch only plays what [its change reaches](REAL_CLIENTS.md#only-what-a-change-reaches) |
 | `reads.yml` | By `nightly.yml` and `release-file.yml`, and by hand for a branch | The games' own code on [every value a server can send](TESTING.md#what-the-games-themselves-read) |
 | `release-file.yml` | By hand | The round before a release: builds its one file and plays it in every way there is, on both systems ([below](#the-round-before-a-release)) |
 
@@ -43,7 +43,8 @@ One run of `release-file.yml` ([BUILDING](BUILDING.md#a-release) has the command
 | Drag and drop | A server nobody has set up, a restart, and an update from the version before, at the same time | 2 |
 | Sessions 0 to 3 | A whole session of a bot on each of the 52 versions, four at a time | 8 |
 | Reads | The code of the 24 games from 1.14.4 on reads every value a server can send (`reads.yml`, [TESTING](TESTING.md#what-the-games-themselves-read)), beside the rest from the start | 1 |
-| Visits | Mojang's own client on each of the 52 versions ([REAL_CLIENTS](REAL_CLIENTS.md#all-52-before-a-release)) | 29, and the other 23 visits as soon as a machine is free |
+| Visits | Mojang's own client on each of the 52 versions ([REAL_CLIENTS](REAL_CLIENTS.md#all-52-before-a-release)) | 28, and the other 24 visits as soon as a machine is free |
+| Online login | A session that is valid and one that isn't, on each of the 50 versions up to 26.3 ([TESTING](TESTING.md#online-login)). It is the job `Bots` of the visits, and runs without any visits too | 1 |
 
 After the build that is all 40 machines there are. What waits in line makes the round longer, so tell the others first. For a round that leaves them room:
 `-f visits=eras` plays 12 versions of Mojang's client instead of all, and `-f visits=none` none of them.

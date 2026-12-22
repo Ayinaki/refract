@@ -254,6 +254,9 @@ if (!flag('--heap-only') && !flag('--expect-mismatch')) {
         }
         if (results.slice(start).every(Boolean)) authenticated[protocol] = { online: true }
       }
+      // How long its calls took, for whoever reads this.
+      proc.child.stdin.write('profile plugins\n')
+      await waitForLine(proc, /refract .* over budget/, 5000, 'the profile').then(line => console.log(line), () => {})
       const faults = translationFaults(proc.lines.join('\n'))
       check('no translation errors or plugin budget faults', !faults.length, faults[0])
     })

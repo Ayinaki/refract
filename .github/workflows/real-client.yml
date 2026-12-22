@@ -66,6 +66,7 @@ on:
       file_run: { type: string, required: true }
       at_once: { type: string, required: true }
       per_machine: { type: string, required: true }
+      bots: { type: string, required: true }
 
 permissions:
   contents: read
