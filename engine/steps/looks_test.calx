@@ -15,6 +15,7 @@ import steps.all.{step_between}
 import steps.s777_778.packs.{PACK}
 import std.zlib.{crc32}
 import textures.looks.{How, MODEL_BASE, looks_for, pack_for, packs}
+import types.patch.{MAX_STACK_SIZE}
 import wire.{MAX_STRING, Position, Reader, Writer, to_hex}
 
 const SERVER: i32 = 779
@@ -335,7 +336,8 @@ fn there_and_back(rig: mut Rig, item: i32) -> (List<u8>, String) ! Error {
 }
 
 // A stack as a creative client sends it from 1.21.5 on: each component with its length in front.
-// Refract gives a stack only NBT and a model's name, which is longer than NBT has kinds of tags.
+// Refract gives a stack only NBT, how many go in a slot, and a model's name, which is longer than NBT
+// has kinds of tags.
 fn with_lengths(stack: List<u8>) -> List<u8> ! Error {
     var r = Reader.new(stack.copy())
     var w = Writer.new()
@@ -345,12 +347,15 @@ fn with_lengths(stack: List<u8>) -> List<u8> ! Error {
     w.varint(n)
     w.varint(try r.varint())
     for _ in 0..n {
-        w.varint(try r.varint())
+        let c = try r.varint()
+        w.varint(c)
         var one = Writer.new()
         let at = r.mark()
         let first = try r.u8()
         r.seek(at)
-        if first > 12 {
+        if c == MAX_STACK_SIZE {
+            one.varint(try r.varint())
+        } else if first > 12 {
             one.string(try r.string(MAX_STRING), MAX_STRING)
         } else {
             write(mut one, Form.Nameless, try read(mut r, Form.Nameless))

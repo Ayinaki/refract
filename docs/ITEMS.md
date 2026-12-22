@@ -54,17 +54,17 @@ stacks that don't come back whole when a creative player moves them.
 | 1.20 to 1.20.1 | 431 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 74 | 12 | 11813 of 31000 |
 | 1.20.2 | 431 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 74 | 17 | 11813 of 31000 |
 | 1.20.3 to 1.20.4 | 374 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 49 | 17 | 11813 of 31000 |
-| 1.20.5 to 1.20.6 | 356 | 0 | 26 | 24 | 0 | 7 | 18 | 0 | 48 | 13 | 5066 of 31000 |
-| 1.21 to 1.21.1 | 353 | 0 | 26 | 24 | 0 | 7 | 18 | 0 | 48 | 10 | 5066 of 31000 |
-| 1.21.2 to 1.21.3 | 311 | 0 | 25 | 23 | 0 | 7 | 18 | 0 | 46 | 10 | 3381 of 31000 |
-| 1.21.4 | 301 | 0 | 24 | 22 | 0 | 7 | 18 | 0 | 45 | 10 | 1696 of 31000 |
-| 1.21.5 | 290 | 0 | 19 | 17 | 0 | 7 | 18 | 0 | 45 | 10 | 1696 of 31000 |
-| 1.21.6 | 271 | 0 | 19 | 17 | 0 | 7 | 18 | 0 | 44 | 9 | 1696 of 31000 |
-| 1.21.7 to 1.21.8 | 270 | 0 | 19 | 17 | 0 | 7 | 18 | 0 | 44 | 8 | 1696 of 31000 |
-| 1.21.9 to 1.21.10 | 198 | 0 | 19 | 17 | 0 | 7 | 18 | 0 | 36 | 8 | 1695 of 31000 |
-| 1.21.11 | 181 | 0 | 19 | 17 | 0 | 0 | 18 | 0 | 36 | 8 | 9 of 31000 |
-| 26.1 to 26.1.2 | 180 | 0 | 19 | 17 | 0 | 0 | 18 | 0 | 36 | 8 | 9 of 31000 |
-| 26.2 | 149 | 0 | 19 | 17 | 0 | 0 | 17 | 0 | 36 | 7 | 9 of 31000 |
+| 1.20.5 to 1.20.6 | 356 | 0 | 26 | 24 | 0 | 7 | 0 | 0 | 48 | 13 | 5066 of 31000 |
+| 1.21 to 1.21.1 | 353 | 0 | 26 | 24 | 0 | 7 | 0 | 0 | 48 | 10 | 5066 of 31000 |
+| 1.21.2 to 1.21.3 | 311 | 0 | 25 | 23 | 0 | 7 | 0 | 0 | 46 | 10 | 3381 of 31000 |
+| 1.21.4 | 301 | 0 | 24 | 22 | 0 | 7 | 0 | 0 | 45 | 10 | 1696 of 31000 |
+| 1.21.5 | 290 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 45 | 10 | 1696 of 31000 |
+| 1.21.6 | 271 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 44 | 9 | 1696 of 31000 |
+| 1.21.7 to 1.21.8 | 270 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 44 | 8 | 1696 of 31000 |
+| 1.21.9 to 1.21.10 | 198 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 36 | 8 | 1695 of 31000 |
+| 1.21.11 | 181 | 0 | 19 | 17 | 0 | 0 | 0 | 0 | 36 | 8 | 9 of 31000 |
+| 26.1 to 26.1.2 | 180 | 0 | 19 | 17 | 0 | 0 | 0 | 0 | 36 | 8 | 9 of 31000 |
+| 26.2 | 149 | 0 | 19 | 17 | 0 | 0 | 0 | 0 | 36 | 7 | 9 of 31000 |
 | 26.3 | 28 | 0 | 2 | 0 | 0 | 0 | 0 | 0 | 3 | 1 | 8 of 31000 |
 | 26.4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 of 31000 |
 
@@ -195,11 +195,11 @@ The game takes its limit from the stand-in, and doesn't let the player stack pas
 
 | Items | What | Shown as | Versions | Why |
 |---|---|---|---|---|
-| `*_cushion` (16) | 16 as 64 | `*_carpet` | 1.8 to 26.2 | Nothing colored has a limit of 16. The server takes the rest back. |
+| `*_cushion` (16) | 16 as 64 | `*_carpet` | 1.8 to 1.20.4 | Nothing colored has a limit of 16. The server takes the rest back. |
 | `flower_banner_pattern`, `creeper_banner_pattern`, `skull_banner_pattern`, `mojang_banner_pattern`, `globe_banner_pattern`, `piglin_banner_pattern`, `flow_banner_pattern`, `guster_banner_pattern`, `field_masoned_banner_pattern`, `bordure_indented_banner_pattern` | 1 as 64 | `paper` | 1.8 to 1.13.2 | Nothing like paper has a limit of one then. The server doesn't let two of them stay together. |
 | `shulker_box`, `*_shulker_box` (16) | 1 as 64 | `trapped_chest` | 1.8 to 1.10.2 | No block of the time has a limit of one. The server doesn't let two of them stay together. |
-| `straw_bed` | 16 as 1 | `*_bed` | 1.8 to 26.2 | No other bed stacks. |
-| `sulfur_cube_bucket` | 1 as 16 | `bucket` | 1.8 to 26.1.2 | Every other bucket pours something out or is drunk. |
+| `sulfur_cube_bucket` | 1 as 16 | `bucket` | 1.8 to 1.20.4 | Every other bucket pours something out or is drunk. |
+| `straw_bed` | 16 as 1 | `*_bed` | 1.8 to 1.20.4 | No other bed stacks. |
 | `goat_horn` | 1 as 64 | `bone` | 1.8 to 1.18.2 | What has a limit of one then is a tool, is worn, or is ridden. The server doesn't let two of them stay together. |
 | `powder_snow_bucket` | 1 as 16 | `bucket` | 1.8 to 1.16.5 | Every other bucket pours something out or is drunk. |
 | `spyglass` | 1 as 64 | `compass` | 1.8 to 1.16.5 | What has a limit of one then is a tool, is worn, or is ridden. The server doesn't let two of them stay together. |

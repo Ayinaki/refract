@@ -196,6 +196,9 @@ a stack a step sends down as a stand-in:
   last differently, from the newest version's `maxDurability` (`WEAR` in `engine/mappings/names.calx`). A
   stack that says itself how many uses it lasts (`max_damage`) stays as it is from 1.20.5 on, since the
   client reads that.
+- **It says how many go in a slot**, in `max_stack_size` from 1.20.5 on, where the stand-in's own limit is another
+  (`LIMITS` in `engine/mappings/names.calx`, from the newest version's `stackSize`). An older game can't be told and
+  goes by the stand-in.
 
 On the way up the same step reads the mark, restores the item and removes them all. The server never sees
 them: a creative client's stack is kept as it is sent, and a renamed brown dye would not stack with
