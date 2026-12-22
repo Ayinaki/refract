@@ -43,12 +43,16 @@ function has (kind, id, protocol) {
   return (list.get(at).names ??= new Set(list.get(at).list.filter(Boolean).map(n => n.split(':')[0]))).has(name)
 }
 
-/** An NBT tag as minecraft-protocol gives it, as plain values. The members of a mixed list come out of their wrapping. */
+/**
+ * An NBT tag as minecraft-protocol gives it, as plain values. The members of a mixed list come out of their wrapping,
+ * and a long, which it has as two halves, is one number.
+ */
 export function plain (tag) {
   if (tag == null || typeof tag !== 'object' || !('type' in tag)) return tag
   const one = (type, value) => {
     if (type === 'compound') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, plain(v)]))
     if (type === 'list') return value.value.map(v => unwrapped(one(value.type, v)))
+    if (type === 'long' && Array.isArray(value)) return Number((BigInt(value[0]) << 32n) | BigInt(value[1] >>> 0))
     return value
   }
   return one(tag.type, tag.value)

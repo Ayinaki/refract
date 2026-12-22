@@ -593,6 +593,7 @@ impl Handler<Store> for Teams {
         ctx.w.u8(mode)
         if mode == 0 or mode == 2 {
             // Display name, flags, the two options, colour, prefix and suffix.
+            ctx.words.naming()
             try copy_down(mut ctx.r, mut ctx.w, mut ctx.words)
             try ctx.r.copy_to(mut ctx.w, 1usize)
             ctx.w.string(try option_name(VISIBILITY, try ctx.r.varint()), MAX_STRING)
