@@ -152,22 +152,24 @@ Items are easier:
 
 | Client | Items with a look | Pack | | Client | Items with a look | Pack |
 |---|---|---|---|---|---|---|
-| 1.14.4 | 809 of 809 | 598 KB | | 1.20.6 | 356 of 356 | 255 KB |
-| 1.15.2 | 802 of 802 | 590 KB | | 1.21.1 | 353 of 353 | 253 KB |
-| 1.16.1 | 711 of 711 | 521 KB | | 1.21.3 | 311 of 311 | 211 KB |
-| 1.16.5 | 710 of 710 | 533 KB | | 1.21.4 | 301 of 301 | 257 KB |
-| 1.17.1 | 586 of 586 | 437 KB | | 1.21.5 | 290 of 290 | 246 KB |
-| 1.18.2 | 585 of 585 | 436 KB | | 1.21.6 | 271 of 271 | 226 KB |
-| 1.19.2 | 534 of 534 | 391 KB | | 1.21.8 | 270 of 270 | 225 KB |
-| 1.19.3 | 500 of 500 | 366 KB | | 1.21.10 | 198 of 198 | 148 KB |
-| 1.19.4 | 458 of 458 | 330 KB | | 1.21.11 | 181 of 181 | 127 KB |
-| 1.20.1 | 431 of 431 | 304 KB | | 26.1.2 | 180 of 180 | 128 KB |
-| 1.20.2 | 431 of 431 | 304 KB | | 26.2 | 149 of 149 | 107 KB |
-| 1.20.4 | 374 of 374 | 273 KB | | 26.3 | 28 of 28 | 20 KB |
+| 1.14.4 | 809 of 809 | 1077 KB | | 1.20.6 | 356 of 356 | 348 KB |
+| 1.15.2 | 802 of 802 | 1057 KB | | 1.21.1 | 353 of 353 | 348 KB |
+| 1.16.1 | 711 of 711 | 972 KB | | 1.21.3 | 311 of 311 | 215 KB |
+| 1.16.5 | 710 of 710 | 971 KB | | 1.21.4 | 301 of 301 | 261 KB |
+| 1.17.1 | 586 of 586 | 669 KB | | 1.21.5 | 290 of 290 | 250 KB |
+| 1.18.2 | 585 of 585 | 669 KB | | 1.21.6 | 271 of 271 | 230 KB |
+| 1.19.2 | 534 of 534 | 548 KB | | 1.21.8 | 270 of 270 | 229 KB |
+| 1.19.3 | 500 of 500 | 514 KB | | 1.21.10 | 198 of 198 | 150 KB |
+| 1.19.4 | 458 of 458 | 473 KB | | 1.21.11 | 181 of 181 | 128 KB |
+| 1.20.1 | 431 of 431 | 422 KB | | 26.1.2 | 180 of 180 | 128 KB |
+| 1.20.2 | 431 of 431 | 422 KB | | 26.2 | 149 of 149 | 107 KB |
+| 1.20.4 | 374 of 374 | 365 KB | | 26.3 | 28 of 28 | 20 KB |
 
 | Client | Items with a look | Pack | | Client | Items with a look | Pack |
 |---|---|---|---|---|---|---|
-@@TABLE@@
+| 1.9.4 | 333 of 1090 | 260 KB | | 1.12.2 | 314 of 1000 | 247 KB |
+| 1.10.2 | 332 of 1083 | 260 KB | | 1.13.2 | 276 of 896 | 221 KB |
+| 1.11.2 | 316 of 1050 | 249 KB | | | | |
 
 What keeps its stand-in there (`staysFor` in [`items.js`](../../tools/textures/items.js)), because being usable goes before the look.
 [ITEMS](../ITEMS.md) counts them:
@@ -250,10 +252,10 @@ install something, which is what Refract is there to avoid.
 
 | | |
 |---|---|
-| A pack | 15 KB on 1.8.9, 20 to 615 KB on 1.14 and newer with items alone. The blocks take 1.14.4 from 615 to 1,077 KB, 1.16.1 from 538 to 972, 1.18.2 from 444 to 669 and 1.20.1 from 315 to 422. 1.21.1 has 348 |
+| A pack | 15 KB on 1.8.9, 221 to 260 KB on 1.9 to 1.13.2, 20 to 615 KB on 1.14 and newer with items alone. The blocks take 1.14.4 from 615 to 1,077 KB, 1.16.1 from 538 to 972, 1.18.2 from 444 to 669 and 1.20.1 from 315 to 422. 1.21.1 has 348 |
 | Fetched on the first start | 2.0 MB in eleven parts, out of a client of 42.6 MB |
-| On the server's disk | 11.0 MB, every version's pack |
-| In the plugin | 712 KB: the recipe for the packs and the table of what to send as what |
+| On the server's disk | 11.8 MB, every version's pack |
+| In the plugin | 748 KB: the recipe for the packs and the table of what to send as what |
 | From the server's start to finished packs | 10 to 17 s here, 11 to 12 with the blocks of two versions, most of it waiting for the next tick between steps. Starting and joining don't wait |
 | What a step takes on the tick | Under 1 ms |
 | Limit in the game | 50 MB on 1.8.9, 100 MB on 1.16.5 |

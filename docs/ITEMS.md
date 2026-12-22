@@ -332,12 +332,12 @@ It is shown in English.
 ## With the pack on 1.9 to 1.13.2
 
 From 1.14 on Refract's resource pack shows every item as itself. These games choose a picture only by how worn an item is, so there an item goes
-as a sword, a tool or a piece of armor whose wear stands for it. That gives 274 to 335 of the 896 to 1097 missing items their own look. The others keep the
+as a sword, a tool or a piece of armor whose wear stands for it. That gives 276 to 333 of the 896 to 1090 missing items their own look. The others keep the
 stand-in they have without the pack, because their stand-in does something in the player's hand that a sword doesn't, and being usable goes before looks:
 
 | Item | How many | Why |
 |---|---|---|
-| A block shown as a block | 580 to 698 | The game puts it down at once. A sword would show nothing until the server has answered. |
+| A block shown as a block | 578 to 693 | The game puts it down at once. A sword would show nothing until the server has answered. |
 | Food and drink | 4 to 5 | The game itself holds it to the mouth. |
 | A map | 16 | The game draws the map in the hand. |
 | A wind charge | 1 | It rests between two, which every other item shown as a sword would show too. |
