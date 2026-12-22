@@ -1011,6 +1011,29 @@ does, the server is started again, and they come back, and join a server that ha
 1.20.3 on and not at all up to 1.20.2. The server's changes a stand-in and a block there, and only what
 stands on those may lose its look. The same again with a pack that can't be read, which must leave every stand-in. [LEGACY_TEXTURES.md](LEGACY_TEXTURES.md) says what they showed.
 
+## On a processor without AVX2
+
+Calcite's Legacy build is for these, and Refract has to run on it ([why it does](BUILDING.md#build)). On Linux, qemu takes the place of such a processor. This starts the harness's
+servers as a Nehalem of 2008, which has neither AVX nor AVX2:
+
+```sh
+sudo apt-get install -y qemu-user
+cat > as-older.sh <<'END'
+#!/usr/bin/env bash
+echo 'crash-guard=false' >> calcite.properties
+if [ -d plugins ]; then printf '[plugins.refract]\ntick-budget-ms = 2000\nframe-budget-ms = 2000\n' > plugins/capabilities.toml; fi
+exec qemu-x86_64 -cpu Nehalem /path/to/legacy/calcite "$@"
+END
+chmod +x as-older.sh
+REFRACT_CALCITE="$PWD/as-older.sh" node tests/harness/bin/refract-e2e.js --task older --plugin build/plugin/refract.calcite --clients 1.8.9,1.12.2,1.16.5,1.21.4 --at-once 4 --timeout 180000
+```
+
+The Legacy build is `calcite-linux-x64-v2.tar.gz` of a Calcite release. The crash guard is off because it runs the server as a second process, which would be on the machine's own processor. The
+budgets are wide because everything takes longer in qemu. `textures.js --task fresh` works the same way, and then only says that `calcite.properties` changed, which the script does.
+
+*Verified end to end* on `nightly-2026-12-22` (run 51193835073): 1.8.9, 1.12.2, 1.16.5 and 1.21.4 each played a whole session, the packs were made, and 1.16.5 and 1.21.4 wore them. The same source at Calx's
+own level ended that server as it started. [A release](BUILDING.md#a-release) counts the AVX instructions in both libraries.
+
 ## World gallery
 
 Run from the repo root with `REFRACT_CALCITE` set to a compatible development
