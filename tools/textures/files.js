@@ -48,6 +48,8 @@ function modelEdits (s, protocol) {
   if (protocol < SINCE.darkerCopper) {
     out.push(...changes(s, /_copper_darker"/g, () => '_copper"'))
   }
+  const { elements, ambientocclusion } = JSON.parse(s)
+  if (ambientocclusion === undefined && reachesOut(elements)) out.push([s.indexOf('{') + 1, 0, '"ambientocclusion": false,'])
   return out.sort((a, b) => a[0] - b[0])
 }
 
@@ -75,10 +77,30 @@ export function resolve (jar, name) {
     ...parent,
     ...(m.elements && { elements: m.elements.map(plain) }),
     ...(m.gui_light && { light: m.gui_light }),
-    ...(m.ambientocclusion === false && { flat: true }),
+    ...((m.ambientocclusion === false || m.ambientocclusion === undefined && reachesOut(m.elements)) && { flat: true }),
     textures: { ...parent.textures, ...textures },
     display: { ...parent.display, ...m.display }
   }
+}
+
+// Whether a model reaches more than a quarter of a block out of its own. 1.16.5 works out the soft shadow of such a
+// side past its end, where it turns black: the petals of a spore blossom did. The game's own pitcher plant goes without
+// that shadow, so every such model does.
+function reachesOut (elements = []) {
+  return elements.some(({ from, to, rotation: r }) => {
+    const turn = r?.axis && [Math.cos(r.angle * Math.PI / 180), Math.sin(r.angle * Math.PI / 180), ...{ x: [1, 2], y: [2, 0], z: [0, 1] }[r.axis]]
+    for (let n = 0; n < 8; n++) {
+      const p = [0, 1, 2].map(i => (n >> i & 1 ? to : from)[i])
+      if (turn) {
+        const [cos, sin, i, j] = turn
+        const [a, b] = [p[i] - r.origin[i], p[j] - r.origin[j]]
+        p[i] = r.origin[i] + a * cos - b * sin
+        p[j] = r.origin[j] + a * sin + b * cos
+      }
+      if (p.some(v => v < -4.01 || v > 20.01)) return true
+    }
+    return false
+  })
 }
 
 // An element without what only its author reads, and with the shade written the old way.
