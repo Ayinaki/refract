@@ -192,7 +192,14 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       player.shot('the server list')
       gone.at(-1)[1] = client.lines.length
       since = { client: client.lines.length, server: server.lines.length }
-      await player.clickAt(fromMiddle(display, [0, 54 - size.height / GUI_SCALE / 2]), 1, { times: 2 })
+      // Out of the game its pack goes, and on a slow machine the list is still under the loading screen, which takes no
+      // clicks. A player clicks again. The game says "Connecting to" as soon as it has taken one.
+      const connects = () => client.lines.slice(since.client).some(l => /Connecting to /.test(l))
+      for (let n = 0; n < 6 && !connects(); n++) {
+        if (n) log('the game took no click on the server, so once more')
+        await player.clickAt(fromMiddle(display, [0, 54 - size.height / GUI_SCALE / 2]), 1, { times: 2 })
+        for (let waited = 0; waited < 4000 && !connects(); waited += 100) await sleep(100)
+      }
       await server.waitFor(joined, 60000, since.server)
       if (questions && !usesList) await reply()
       await hears()
