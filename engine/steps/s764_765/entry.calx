@@ -64,7 +64,7 @@ pub fn step() -> Step {
     t.rewrite<Explode>(down, play, cb, "explosion")
     t.rewrite<Commands>(down, play, cb, "declare_commands")
     t.rewrite<UpdateRecipes>(down, play, cb, "declare_recipes")
-    t.rewrite<SpawnEntity>(down, play, cb, "spawn_entity")
+    t.custom<SpawnEntity>(down, play, cb, "spawn_entity")
     t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
     t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")
     t.custom<ContainerClose>(down, play, cb, "close_window")

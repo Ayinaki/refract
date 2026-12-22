@@ -43,7 +43,7 @@ pub fn step() -> Step {
     t.discard(down, play, cb, "server_links")
 
     // Clientbound play: watched.
-    t.custom<SpawnEntity>(down, play, cb, "spawn_entity")
+    t.rewrite<SpawnEntity>(down, play, cb, "spawn_entity")
     t.custom<BundleDelimiter>(down, play, cb, "bundle_delimiter")
     t.custom<EntityVelocity>(down, play, cb, "entity_velocity")
     t.custom<RemoveEntities>(down, play, cb, "entity_destroy")

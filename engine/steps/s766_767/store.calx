@@ -16,6 +16,9 @@ pub const SOUNDS_767: usize = 1611
 /// fireball, small_fireball, wind_charge and wither_skull.
 const HURTING_PROJECTILES: [i32; 6] = [13, 26, 62, 94, 117, 121]
 
+/// Those of them without a thrust: breeze_wind_charge and wind_charge (`AbstractWindCharge`, both jars).
+pub const WIND_CHARGES: [i32; 2] = [13, 117]
+
 /// The entity type painting (73 in both, registry reports).
 pub const PAINTING: i32 = 73
 

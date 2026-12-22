@@ -31,6 +31,9 @@ used here and has merged. See [Building Refract](BUILDING.md) for the builds.
   it doesn't know. Its game goes on after a click that the real one took, and uses the item in the hand as well. Only the server knows
   better, so Refract calls `connection_use_once` ([Calcite #1457](https://github.com/ellipog/calcite/pull/1457)) for every
   client it translates. What takes time, such as eating or drawing a bow, the client starts to show until the server stops it.
+  From a boat it doesn't hold yet for 1.17 to 1.20.1: a click there can still use the item as well. That is fixed in
+  [Calcite #1487](https://github.com/ellipog/calcite/pull/1487), merged after the nightly of 22 December 2026 was built. The commit in
+  `plugin/get-sdk.sh` moves when a public nightly has it (`fe4946d2`). Then play `tests/harness/scenes/rider-clicks.json` in Mojang's own 1.18.2 and 1.20.1.
 - **Calcite compares a stack of an older client by its item and count.** A click says since 1.21.5 what the client has in each slot, with
   a checksum for each component, and Refract can't make the server's checksums for an older client's stack. It gives none and calls
   `connection_clicks_by_item` ([Calcite #1452](https://github.com/ellipog/calcite/pull/1452)). Without it Calcite sends an

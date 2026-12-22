@@ -352,11 +352,20 @@ of asynchronous steps, one a call, because a call has 10 ms and keeps nothing in
 Whatever goes wrong ends the chain with one line in the log, and the next start begins again. That
 includes a server that ignores the `Range` and answers 200 with the whole file: it is not read.
 
-Calcite drops a call that takes more than 50 ms by the clock, and skips one when the tick has no time left. Both
+Calcite drops a call that takes more than 10 ms of the processor or 50 ms by the clock, and skips one when the tick has no time left. The last two
 can happen on a busy machine, however little the call does. So a task looks in every 5 seconds and starts the
 chain over if it hasn't moved for 15, or for 35 while it waits for a fetch, three times in all. It has to be that
 soon: a server nobody has joined stops its tasks after a minute (`pause-when-empty-seconds`), though the chain itself
 goes on then.
+
+**A dropped call can't switch Refract off by itself.** Calcite does that after five faults within 60 seconds. A dropped call starts no next step, so each try has one fault at most, and there are three tries.
+After the third the chain gives up with a line in the log, players see stand-ins, and the next start of the server tries again. That is what a slow server risks.
+
+**What fills a step is reading.** An operation reads a file whole, so each step that changes files or makes a slice reads the whole source, 841 KB, and the check of a finished pack
+reads that, up to 1,082 KB. Up to and with the Calcite Refract is built against, the plugin kit goes through those bytes one at a time, twice. On GitHub's machines one such read took 1.8 to 6.1 ms of the
+processor for the same bytes (run 51020346176), and one step went over the 10 ms there with the smaller steps in (run 51025400464, on 1.20.4's server, 14 of some 18 seconds in). Calcite's report doesn't name the step. By the clock it was one
+that makes a slice. The try after it finished the packs. Smaller slices wouldn't help, since each would read the same 841 KB, and no single step is larger than the rest by its bytes.
+[Calcite #1491](https://github.com/ellipog/calcite/pull/1491) copies the bytes in one go. It isn't merged yet, and Refract needs a build with it.
 
 **Making a pack.** Most files are copied as they lie in Mojang's file, still packed. The rest need work:
 
@@ -424,6 +433,7 @@ What was looked at:
 | **The same on 1.19.2, 1.19.3, 1.19.4, 1.20.1, 1.20.4 and 1.20.6** (the first seven stages) | Verified end to end, with 4,117, 3,943, 3,648, 3,185, 1,717 and 1,714 states in the chunks. On 1.19.2 the bot first let go of cherry planks too early, because it didn't go by the slowness Refract gives while it digs. It does now, as the game does |
 | **The same on 1.21.3 to 26.3** (ten clients, on Calcite `40bfc3f8`) | Verified end to end, with 1,377 states in the chunks on 1.21.3, 1,146 on 1.21.4, 1,060 on 1.21.5, 1,012 on 1.21.6 and 1.21.8, 1,020 on 1.21.10 and 1.21.11, 1,016 on 26.1.2, 990 on 26.2 and 578 on 26.3. On 1.21.3 and 1.21.10 one step of making the packs was held up while the machine was busy, which the harness counts as a fault. All seven stages passed there too |
 | **A server with a pack of its own**, bots on 1.20.4 and 1.20.6 now that their packs have blocks (`textures.js`) | Verified end to end: the server's pack on top, the block it changes as its stand-in, everything else as itself, and only stand-ins where the server's pack can't be read |
+| **The same on 1.21.4 and 1.21.11**, whose packs have blocks too now | Verified end to end. The block the server's pack changes stays its stand-in. A copper nugget on 1.21.4 stays itself although that pack changes the iron nugget it goes as: from 1.21.2 on it names a model of its own |
 | **Chunks of deepslate** through the engine: 1,000 of them, each with eight sections of deepslate, its ores, tuff and what else lies there (five runs each, the median) | Not slower. 1.8.9: 250 ms before the blocks, 251 with them. 1.16.5 with the pack: 133 and 127 |
 | A chain that loses a step | Seen once for real, on a busy machine: a call of 1.3 ms took 184 ms by the clock and was dropped, and the chain stood still for the two and a half minutes the test waited, because the empty server had stopped the task that looks in on it. Run since with a build that drops a fetch's result on purpose, the longest wait there is: it started over by itself, and the packs were ready 50 seconds after the start. On 22 December, with several test servers and builds on one machine, 6 of 24 starts had a step like that while the packs were made: 55 to 330 ms by the clock and under 4 ms of the processor, one or two a start. The packs were ready every time. Calcite counts them, and turns a plugin off at five in its window |
 | An empty server that pauses after 1 second | The chain went on, and the packs were ready after 10 seconds |

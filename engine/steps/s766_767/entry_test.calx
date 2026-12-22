@@ -225,6 +225,21 @@ fn projectile_power_follows_the_velocity() {
 }
 
 @test
+fn a_wind_charge_is_spawned_without_a_thrust() {
+    var t = translator(State.Play)
+    let still = "00000000000000000000000000000000"
+    let at = "000000000000000000000000000000000000000000000000"
+    // One of the player's (117) and one of a breeze (13), thrown along -z at 4000/8000.
+    for kind in ["75", "0d"] {
+        let sent = down(mut t, State.Play, "spawn_entity", "07{still}{kind}{at}0000000000000000f060")
+        assert(sent == ["{cb("spawn_entity")}:07{still}{kind}{at}00000000000000000000"], "{sent}")
+        // Its speed goes as it is.
+        let speed = down(mut t, State.Play, "entity_velocity", String("0700000000f060"))
+        assert(speed == ["{cb("entity_velocity")}:0700000000f060"], "{speed}")
+    }
+}
+
+@test
 fn attribute_modifiers_get_their_uuids() {
     var t = translator(State.Play)
     // burning_time (7) goes; entity_interaction_range (9) is 7, with modifier "minecraft:test",
