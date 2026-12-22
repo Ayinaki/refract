@@ -51,6 +51,10 @@ pub enum Effect {
     Close(String)
     /// Have the host send the client the block at a position of the server's world.
     AskBlock(Position)
+    /// Have the host say what it remembers about the player (`Ctx.recall`).
+    Recall
+    /// Have the host remember this about the player (`Ctx.remember`).
+    Remember(String)
     /// Have the host send the client the blocks beside a position that the client changes by itself.
     AskAround(Position)
     /// Have the host look into the server's own resource pack at an address (`textures.theirs`).

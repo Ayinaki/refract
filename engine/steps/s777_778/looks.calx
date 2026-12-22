@@ -29,6 +29,10 @@ const NOW_HIDDEN: i32 = 8
 pub enum Phase {
     /// No pack, or the client didn't take it.
     Off
+    /// Only on 1.8, whose players decide in the chat: the host is to be asked with the first chunks what this
+    /// one decided, and has been asked.
+    Unasked
+    Asked
     /// To be offered with the first chunks.
     Due
     /// Offered, not answered yet.
@@ -50,6 +54,9 @@ pub struct Look {
     pub hidden: Hidden? = none
     /// Where the server's own is.
     pub url: String = ""
+    /// The player decides in the chat (`invite`), and has just clicked, so they are waiting to hear.
+    pub invited: bool = false
+    pub clicked: bool = false
     /// Whether the client changes some of the blocks it has from the pack by itself, when the player
     /// digs or builds beside them.
     pub turns: bool = false

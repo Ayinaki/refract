@@ -19,7 +19,7 @@ import step.{Step, Table}
 import steps.s777_778.clientbound.{ActionsDone, AddEntityMotion, AddTransientBlock, Advancements, AwardStats, BlockAction, BlockChange, BlockEntityData, Chunk, ChunkBiomes, ContainerContent, ContainerSetSlot, DebugBlockValue, DebugChunkValue, DebugEntityValue, DebugEvent, EntityMetadata, Explode, LevelEvent, LevelParticles, Login, MerchantOffers, MoveEntityPos, MoveEntityPosRot, MultiBlockChange, OpenScreen, PlaceGhostRecipe, PlayerChat, RecipeBookAdd, RemoveEntities, RemoveMobEffect, Respawn, SetCursorItem, SetData, SetEquipment, SetPlayerInventory, Sound, SoundEntity, SpawnEntity, SyncEntityPosition, Teams, Transfer, UnloadChunk, UpdateMobEffect, UpdateRecipes}
 import steps.s777_778.commands.{Commands}
 import steps.s777_778.login.{LoginFinished, ProxyLogin}
-import steps.s777_778.packs.{Answer, Left, Offer, OtherPack, PackGone}
+import steps.s777_778.packs.{Answer, Click, Offer, OtherPack, PackGone, Told}
 import steps.s777_778.registries.{RegistryData, UpdateTags}
 import steps.s777_778.serverbound.{ContainerClick, PlayerAction, SetCreativeModeSlot, UseItemOn}
 import steps.s777_778.store.{Store, new_store, serve}
@@ -104,8 +104,10 @@ pub fn step() -> Step {
     t.custom<Offer>(down, play, cb, "chunk_batch_start")
     t.custom<OtherPack>(down, play, cb, "add_resource_pack")
     t.custom<PackGone>(down, play, cb, "remove_resource_pack")
-    t.custom<Left>(down, play, cb, "custom_payload")
+    t.custom<Told>(down, play, cb, "custom_payload")
     t.custom<Answer>(down, play, sb, "resource_pack_receive")
+    t.custom<Click>(down, play, sb, "chat_command")
+    t.custom<Click>(down, play, sb, "chat_command_signed")
 
     // Texts, for clients whose own step would leave them as they are (`types.text_packets`). The handlers
     // above that carry one write it themselves.

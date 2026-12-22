@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import net from 'node:net'
 import { allowed, fill, librariesOf, offlineUuid, startLine } from '../lib/real-client/mojang.js'
+import { chatPoint, rowsOf } from '../lib/real-client/chat.js'
 import { LOADED, serverList } from '../lib/real-client/client.js'
 import { PICTURE, galleryOf, pictures, spot } from '../lib/real-client/gallery.js'
 import { startGate } from '../lib/real-client/gate.js'
@@ -16,6 +17,18 @@ test('library rules are read as the launcher reads them', () => {
   assert.equal(allowed([{ action: 'allow' }, { action: 'disallow', os: { name: 'linux' } }]), false)
   assert.equal(allowed([{ action: 'allow', features: { is_demo_user: true } }]), false)
   assert.equal(allowed([{ action: 'allow', features: { is_demo_user: true } }], { features: { is_demo_user: true } }), true)
+})
+
+test('a text in the chat of 1.8 is found by the rows under it', () => {
+  const display = { width: 1280, height: 720 }
+  const log = ['[Client thread/INFO]: [CHAT] first', 'something else', '[Client thread/INFO]: [CHAT] [One] [Two]']
+  const [x, y] = chatPoint(display, log, '[Two]')
+  // "[One] " is 4 + 6 + 6 + 6 + 4 + 4 wide, "[Two]" 4 + 6 + 6 + 6 + 4, and the text starts at 2.
+  assert.deepEqual([x, y], [2 * (2 + 30 + 13), 720 - 2 * 31])
+  assert.equal(chatPoint(display, log, 'first')[1], y - 18)
+  assert.throws(() => chatPoint(display, log, 'none'), /has no none/)
+  // 60 letters of 6 don't fit in 320.
+  assert.deepEqual(rowsOf(`${'a'.repeat(30)} ${'b'.repeat(30)}`), ['a'.repeat(30), 'b'.repeat(30)])
 })
 
 test('natives of older versions are unpacked and the rest goes on the classpath', () => {
