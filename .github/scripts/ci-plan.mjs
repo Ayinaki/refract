@@ -36,11 +36,16 @@ export const SWEEPS = {
 // A machine has four processors, and each program uses one.
 const AT_ONCE = 4
 
-// How many machines share all the tests of Calx. Windows compiles slower, so it gets more. A few files need one.
+// How many machines share the tests of Calx. Windows compiles slower, so it gets more. A few files need only one.
 const PARTS = { 'ubuntu-latest': 2, 'windows-latest': 3 }
-const FEW = 40
+const FEW = 8
 
-const EVERYTHING = { all: true, why: [], calx: null, fmt: null, tests: null, sweeps: Object.keys(SWEEPS), itemTable: true, plugin: true, harness: true, node: null }
+/** The Node tests, which `node --test` finds by these patterns. */
+export const NODE_TESTS = ['tests/harness/test/*.test.js', '.github/scripts/*.test.mjs', 'tools/textures/*.test.js', 'tools/registries/*.test.js', 'upstream/*.test.mjs']
+
+// `all` in a list is what calx-ci.sh takes for every file there is.
+const ALL = ['all']
+const EVERYTHING = { all: true, why: [], calx: ALL, fmt: ALL, tests: ALL, sweeps: Object.keys(SWEEPS), itemTable: true, plugin: true, harness: true, node: NODE_TESTS, docs: true }
 
 /** The answer as it is, or why it can't be used. */
 export function understood (answer) {
@@ -48,14 +53,17 @@ export function understood (answer) {
   for (const field of files.concat('sweeps', 'why')) {
     if (!Array.isArray(answer[field]) || answer[field].some(f => typeof f !== 'string' || !f || /[\r\n]/.test(f))) throw new Error(`${field} is not a list of names`)
   }
-  for (const field of ['all', 'itemTable', 'plugin', 'harness']) if (typeof answer[field] !== 'boolean') throw new Error(`${field} is not true or false`)
+  for (const field of ['all', 'itemTable', 'plugin', 'harness', 'docs']) if (typeof answer[field] !== 'boolean') throw new Error(`${field} is not true or false`)
   for (const field of files) {
     const wrong = answer[field].find(f => !/^[\w./-]+$/.test(f) || f.startsWith('-') || f.split('/').includes('..'))
     if (wrong) throw new Error(`${field} has ${wrong}, which is no path of ours`)
   }
   const unknown = answer.sweeps.find(name => !Object.hasOwn(SWEEPS, name))
   if (unknown) throw new Error(`nobody knows the sweep ${unknown}`)
-  if (answer.tests.length && !answer.calx.length) throw new Error('there are tests to run and no files to check')
+  for (const field of ['fmt', 'tests']) {
+    const left = answer[field].find(f => !answer.calx.includes(f))
+    if (left) throw new Error(`${field} has ${left}, and calx doesn't`)
+  }
   if (answer.harness !== answer.node.length > 0) throw new Error('harness and node don\'t agree')
   return answer.all ? { ...EVERYTHING, why: answer.why } : answer
 }
@@ -66,25 +74,33 @@ export function dealt (names) {
   for (const name of [...names].sort((a, b) => SWEEPS[b][0] - SWEEPS[a][0])) {
     machines.filter(m => m.length < AT_ONCE).sort((a, b) => a.length - b.length)[0].push(name)
   }
-  return machines.map((of, i) => ({ number: i + 1, names: of.join(', '), commands: of.map(name => SWEEPS[name][1]).join('\n') }))
+  return machines.map((of, i) => ({
+    number: i + 1,
+    names: of.join(', '),
+    commands: of.map(name => SWEEPS[name][1]).join('\n'),
+    // The others only need the translator, which is mostly built already.
+    calx: of.some(name => SWEEPS[name][1].startsWith('calx '))
+  }))
 }
 
-/** The outputs of the job, by name. A list of files that is empty means all of them. */
+/** The outputs of the job, by name: the machines of each job, where an empty list means it doesn't run, and the files they take. */
 export function plan (reached) {
-  const some = list => list === null || list.length > 0
-  const parts = os => reached.tests && reached.tests.length <= FEW ? 1 : PARTS[os]
+  // What Calx built for part 1 of main is the nearest there is to a few files from all parts.
+  const parts = os => reached.all || reached.tests.length > FEW
+    ? Array.from({ length: PARTS[os] }, (_, i) => `${i + 1}/${PARTS[os]}`).map(part => ({ os, part, builds: part }))
+    : [{ os, part: '1/1', builds: `1/${PARTS[os]}` }]
   return {
-    check: some(reached.calx) || some(reached.fmt) ? BOTH : [],
-    calx: reached.calx ?? [],
-    fmt: reached.fmt ?? [],
-    only_fmt: reached.calx?.length === 0,
-    test: some(reached.tests) ? BOTH.flatMap(os => Array.from({ length: parts(os) }, (_, i) => ({ os, part: `${i + 1}/${parts(os)}` }))) : [],
-    tests: reached.tests ?? [],
+    check: reached.calx.length ? BOTH : [],
+    calx: reached.calx,
+    fmt: reached.fmt,
+    test: reached.tests.length ? BOTH.flatMap(parts) : [],
+    tests: reached.tests,
     plugin: reached.plugin ? BOTH : [],
     sweeps: dealt(reached.sweeps),
-    items: reached.itemTable ? [1, 2, 3].map(n => ({ number: n, part: `${n}/3` })) : [],
-    harness: reached.harness ? BOTH : [],
-    node: reached.node ?? []
+    items: reached.itemTable ? [1, 2, 3].map(n => ({ number: n, part: `${n}/3`, last: n === 3 })) : [],
+    harness: reached.harness || reached.docs ? BOTH : [],
+    node: reached.node,
+    docs: reached.docs
   }
 }
 
@@ -98,13 +114,15 @@ export function inWords (jobs, reached) {
     [jobs.plugin.length, 'the plugin'],
     [jobs.sweeps.length, `the sweeps ${reached.sweeps.join(', ')}`],
     [jobs.items.length, 'every item'],
-    [jobs.harness.length, `${count(reached.node, 'file')} of Node tests`]
+    [reached.node.length, `${count(reached.node, 'file')} of Node tests`],
+    [reached.docs, 'the compatibility chart']
   ]
-  const said = on => lines.filter(([n]) => Boolean(n) === on).map(([, what]) => what)
-  return [`**Runs:** ${said(true).join('; ') || 'nothing, as the change reaches no check'}.`,
-    `**Not reached, so not run:** ${['`calx check`', '`calx test`', 'the plugin', 'the sweeps', 'every item', 'the Node tests'].filter((_, i) => !lines[i][0]).join(', ') || 'nothing'}. ` +
-    `Of the sweeps: ${Object.keys(SWEEPS).filter(name => !reached.sweeps.includes(name)).join(', ') || 'none left out'}.`,
-    '`main` runs everything when this is merged, and so does every night.', ...reached.why.slice(0, 20).map(w => `- ${w}`)]
+  const runs = lines.filter(([n]) => n).map(([, what]) => what)
+  const left = ['`calx check`', '`calx test`', 'the plugin', 'the sweeps', 'every item', 'the Node tests', 'the compatibility chart'].filter((_, i) => !lines[i][0])
+  if (reached.sweeps.length) left.push(...Object.keys(SWEEPS).filter(name => !reached.sweeps.includes(name)).map(name => `the sweep ${name}`))
+  return [`**Runs:** ${runs.join('; ') || 'nothing, as the change reaches no check'}.`,
+    `**Not reached, so not run:** ${left.join(', ') || 'nothing'}.`,
+    '`main` runs everything when this is merged.', ...reached.why.slice(0, 20).map(w => `- ${w}`)]
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

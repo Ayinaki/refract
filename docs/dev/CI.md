@@ -13,25 +13,47 @@ running (`gh run list`) before you start something large.
 
 ## The checks of a pull request
 
-All jobs of `ci` start at the same time but the last:
+The first job, "What the change reaches", takes some seconds and says which of the others run ([below](#only-what-a-change-reaches)). They start at the same time:
 
 | Job | What | On |
 |---|---|---|
 | Calx check | `calx check` and `fmt --check`, four files at a time (`.github/scripts/calx-ci.sh`) | Linux, Windows |
 | Calx test | `calx test` for every file with tests, four at a time, on two machines with Linux and three with Windows | Linux, Windows |
 | Plugin | `calx doctor` and the native plugin | Linux, Windows |
-| Every packet on every version | The sweeps over blocks, slots, texts, tags, statistics, commands, entities, sounds and the slowest call, and the generated tables, ten programs at a time (`together.sh`) | Linux |
-| Every item (1 to 3) | Every item to a third of the versions and back | Linux |
-| Every item, the page | Puts the three thirds together, fails if a version is missing, and compares `docs/ITEMS.md` | Linux |
-| Harness unit tests | The Node tests | Linux, Windows |
+| Every packet on every version (1 to 3) | The sweeps over blocks, slots, texts, tags, statistics, commands, entities, sounds and the slowest call, and the generated tables, up to four programs on a machine (`together.sh`) | Linux |
+| Every item (1 to 3) | Every item to a third of the versions and back. The last also puts the three together, fails if a version is missing, and compares `docs/ITEMS.md` | Linux |
+| Harness unit tests | The Node tests, all files side by side | Linux, Windows |
+| ci | Red when one of the others is, green when each passed or wasn't reached. The one name that is there in every run | Linux |
 
 A new check goes where it fits, and into a job of its own when that job would take longer than the others. Take a program that uses one processor
-into the list of `together.sh`. A new push to a pull request stops the run of the one before.
+into `SWEEPS` of `.github/scripts/ci-plan.mjs`, and tell `tests/harness/lib/reach.js` of it. A new push to a pull request stops the run of the one before.
 
 Which machine runs a test file follows from the file's name. To run one machine's share yourself: `calx-ci.sh test 1/3`; without a part it runs
 them all. A test of the harness fails when `ci.yml` leaves a part out. If a test takes more than about ten seconds, name it in `slow` in that script.
 
 To run a part of the item sweep yourself: `item-table.js <xlate> --part 1/3 --out part-1.json`, and `item-table.js --from <folder> --check` for the whole.
+
+
+### Only what a change reaches
+
+A pull request runs what its change can turn red and nothing else. `main` runs everything after each merge, so what a pull request left out is still played once.
+
+`tests/harness/bin/reach.js` compares the pull request with `main` and follows who uses whom ([how](TESTING.md#what-a-change-reaches)). `.github/scripts/ci-plan.mjs` makes the
+jobs of it, and the run's page says what runs, what doesn't, and why. Everything runs when the change touches a workflow, a script of `ci`, a `package.json` or a kind of file nobody has told
+`reach.js` about, and also when the answer can't be read. A sweep that is reached runs whole.
+
+Which of `ci` runs for a change in one file, for example:
+
+| File | What runs |
+|---|---|
+| A page of `docs/` that no program compares | Nothing |
+| A scene of `real-client.yml` | Nothing: only the visits play it |
+| `tests/harness/lib/real-client/logs.js` | 4 files of Node tests |
+| `plugin/refract_plugin.calx` | `calx check` of one file, the plugin, 1 file of Node tests |
+| `engine/steps/s107_108/entry.calx` | `calx check` of 36 files and `calx test` of 34, the plugin, 9 of 10 sweeps, every item, 5 files of Node tests |
+| `engine/wire.calx` | `calx test` of 249 files, and all the rest |
+
+A tie that `reach.js` doesn't know would leave out a check that matters. So every run notes which files the sweeps and Node tests open, and is red when one of them isn't known.
 
 ## The round before a release
 

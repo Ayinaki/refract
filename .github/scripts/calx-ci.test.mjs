@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 // What calx-ci.sh makes of the answers a stand-in for calx gives, one for each time the file is started.
-function play(...answers) {
+const play = (...answers) => run(['test'], undefined, answers)
+
+function run(mode, only, answers) {
   const root = mkdtempSync(join(tmpdir(), 'calx-ci-'))
   const write = (name, text) => { writeFileSync(join(root, name), text); chmodSync(join(root, name), 0o755) }
   try {
@@ -15,9 +17,11 @@ function play(...answers) {
     copyFileSync(fileURLToPath(new URL('calx-ci.sh', import.meta.url)), join(root, 'calx-ci.sh'))
     write('plugin/get-sdk.sh', 'exit 0\n')
     write('engine/a.calx', '@test\nfn a() {\n}\n')
+    write('engine/b.calx', 'fn b() {\n}\n')
     write('there', '')
     answers.forEach((said, i) => write(`answer${i + 1}`, `${said}\n`))
     write('bin/calx', `#!/usr/bin/env bash
+echo "$*" >> asked
 [ "$1" = test ] || exit 0
 echo >> started
 answer="answer$(grep -c '' started)"
@@ -28,8 +32,11 @@ cat "$answer"
     git('init', '-q')
     git('add', 'engine', 'plugin')
     const env = { ...process.env, PATH: join(root, 'bin') + delimiter + process.env.PATH, GITHUB_STEP_SUMMARY: '' }
-    const { status, stdout } = spawnSync('bash', ['calx-ci.sh', 'test'], { cwd: root, env, encoding: 'utf8' })
-    return { green: status === 0, said: stdout, starts: readFileSync(join(root, 'started'), 'utf8').length }
+    if (only === undefined) delete env.ONLY
+    else env.ONLY = only
+    const { status, stdout } = spawnSync('bash', ['calx-ci.sh', ...mode], { cwd: root, env, encoding: 'utf8' })
+    const lines = name => existsSync(join(root, name)) ? readFileSync(join(root, name), 'utf8').split('\n').slice(0, -1) : []
+    return { green: status === 0, said: stdout, starts: lines('started').length, asked: lines('asked').filter(l => l !== '--version').sort() }
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
@@ -71,4 +78,27 @@ test('a file that passes is started once', () => {
   const { green, said, starts } = play(passed)
   assert.deepEqual([green, starts], [true, 1], said)
   assert.doesNotMatch(said, /::warning/)
+})
+
+test('with ONLY it looks at the files it names and no others', () => {
+  const all = ['check engine/a.calx', 'check engine/b.calx']
+  assert.deepEqual(run(['check'], undefined, []).asked, all)
+  assert.deepEqual(run(['check'], 'all', []).asked, all)
+  assert.deepEqual(run(['check'], 'engine/b.calx', []).asked, [all[1]])
+  assert.deepEqual(run(['fmt'], 'engine/b.calx', []).asked, ['fmt --check engine/b.calx'])
+  assert.deepEqual(run(['test'], 'engine/a.calx', [passed]).asked, ['test --verbose engine/a.calx'])
+})
+
+test('with ONLY each part has its own files, and one without any is green', () => {
+  const parts = ['1/2', '2/2'].map(part => run(['test', part], 'engine/a.calx', [passed]))
+  assert.deepEqual(parts.map(p => p.green), [true, true])
+  assert.deepEqual(parts.map(p => p.starts).sort(), [0, 1])
+  assert.match(parts.find(p => !p.starts).said, /none of the 1 files belongs to part/)
+})
+
+test('a list that is empty, or has a file that isn\'t there or has no tests, is red', () => {
+  for (const [mode, only] of [['check', ''], ['check', 'engine/a.calx engine/gone.calx'], ['fmt', ' '], ['test', ''], ['test', 'engine/a.calx engine/b.calx']]) {
+    const { green, said, asked } = run([mode], only, [passed])
+    assert.deepEqual([green, asked], [false, []], said)
+  }
 })
