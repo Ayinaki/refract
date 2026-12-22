@@ -28,8 +28,8 @@ const CLICKS = [
   { item: 'copper_axe', on: 'oak_log', becomes: 'stripped_oak_log' },
   { item: 'copper_shovel', on: 'grass_block', becomes: 'dirt_path' },
   { item: 'bone_meal', on: 'grass_block', becomes: 'grass_block' },
-  { item: 'glow_ink_sac', on: 'oak_sign{front_text:{messages:["a","","",""]}}', becomes: 'oak_sign{front_text:{has_glowing_text:1b}}' },
-  { item: 'red_dye', on: 'oak_sign{front_text:{messages:["a","","",""]}}', becomes: 'oak_sign{front_text:{color:"red"}}' },
+  { item: 'glow_ink_sac', on: 'oak_sign[rotation=4]{front_text:{messages:["a","","",""]}}', becomes: 'oak_sign{front_text:{has_glowing_text:1b}}' },
+  { item: 'red_dye', on: 'oak_sign[rotation=4]{front_text:{messages:["a","","",""]}}', becomes: 'oak_sign{front_text:{color:"red"}}' },
   { item: 'raw_copper', on: null, other: true },
   { item: 'goat_horn', on: null },
   { item: 'spyglass', on: null }
