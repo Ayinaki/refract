@@ -12,6 +12,7 @@ import nbt.tag.{Form, read, write}
 import pipeline.{Atlas, Mode, Output, Routed, Translator}
 import settings.{Settings}
 import state.{Bound, State}
+import step.{MEMORY, NO_MEMORY}
 import steps.all.{step_between}
 import steps.s777_778.packs.{PACK}
 import std.zlib.{crc32}
@@ -105,6 +106,36 @@ impl Rig {
         return self.names()
     }
 
+    // The host's answer about what it remembers.
+    fn remembered(mut self, said: String) -> List<String> {
+        var w = Writer.new()
+        w.string(String(MEMORY), MAX_STRING)
+        w.string(said, MAX_STRING)
+        return self.server("custom_payload", w)
+    }
+
+    // A line the player of a 1.8 client sends, which a click on a message does too. Returns what reached
+    // the server.
+    fn says(mut self, line: String) -> usize {
+        var w = Writer.new()
+        w.string(line, 100)
+        _ = self.t.serverbound(id_of(self.client, Bound.Serverbound, "chat"), w.into_bytes(), mut self.out)
+        assert(self.out.problems.is_empty())
+        return self.out.to_server.len()
+    }
+
+    // The texts of the chat messages in the last output.
+    fn chat(self) -> String {
+        var all = String()
+        for p in self.out.to_client {
+            if packet_names(self.client, State.Play, Bound.Clientbound)[usize.wrap(p.id)] == "chat" {
+                var r = Reader.new(self.out.body(p))
+                all.push_str(r.string(MAX_STRING)!)
+            }
+        }
+        return all
+    }
+
     // `login`, as far as this step reads it. The steps below want registries, and fail on it.
     fn login(mut self) {
         var w = Writer.new()
@@ -127,8 +158,11 @@ impl Rig {
 
     // The state the client gets for a block change.
     fn shown(self) -> i32 ! Error {
-        for p in self.out.to_client {
-            var r = Reader.new(self.out.body(p))
+        for (i, name) in self.names().enumerate() {
+            if name != "block_change" {
+                continue
+            }
+            var r = Reader.new(self.out.body(self.out.to_client[i]))
             _ = try r.position(self.client)
             return try r.varint()
         }
@@ -284,7 +318,7 @@ fn a_client_that_never_answers_is_let_in_after_a_while() ! Error {
 
 @test
 fn nothing_is_offered_without_the_setting_the_address_or_a_pack() {
-    for (client, text, url) in [(754, "", ""), (47, "", URL), (754, OFF, URL), (47, ON, ""), (778, ON, URL)] {
+    for (client, text, url) in [(754, "", ""), (47, "newer_textures_1_8_message = false", URL), (754, OFF, URL), (47, ON, ""), (778, ON, URL)] {
         var rig = Rig.new(client, text, url: url)
         rig.login()
         assert(not rig.t.holding())
@@ -331,6 +365,118 @@ fn the_servers_own_pack_comes_first() ! Error {
             assert(rig.out.to_server.len() == 1usize)
         }
     }
+}
+
+// A 1.8 client whose server only tells about the pack, up to where the host is asked.
+fn rig_told(text: str = "") -> Rig {
+    var rig = Rig.new(47, text)
+    rig.login()
+    assert(rig.t.holding())
+    _ = rig.block(LITTER)
+    assert(rig.server("chunk_batch_start", Writer.new()).is_empty() and rig.out.recall)
+    return rig
+}
+
+@test
+fn on_1_8_a_player_is_asked_in_the_chat() ! Error {
+    let plain = below(47, Registry.BlockState)
+    var rig = rig_told()
+    assert(rig.remembered(String()) == ["chat", "chat", "chat", "block_change"] and not rig.t.holding())
+    assert((try rig.shown()) == plain[usize.wrap(LITTER)] and rig.out.remember == none)
+    let message = rig.chat()
+    assert(message.contains("crashes") and message.contains("\"/refract textures folder\"") and message.contains("\"/refract textures no\""), "{message}")
+    // The way with the folder. Nothing of it reaches the server.
+    assert(rig.says(String("/refract textures folder")) == 0usize and rig.names().len() == 4usize)
+    assert(rig.chat().contains("server-resource-packs") and rig.chat().contains("\"/refract textures on\""))
+    assert(rig.says(String("/refract textures on")) == 0usize and rig.names() == ["resource_pack_send"])
+    assert(rig.out.remember == some(String("trying")))
+    // It goes on while the game loads the pack.
+    assert(rig.block(LITTER) == ["block_change"] and (try rig.shown()) == plain[usize.wrap(LITTER)])
+    assert(rig.answer(ACCEPTED).is_empty() and rig.out.remember == none)
+    assert(rig.answer(LOADED) == ["chat"] and rig.out.remember == some(String("yes")))
+    _ = rig.block(LITTER)
+    assert((try rig.shown()) != plain[usize.wrap(LITTER)])
+    assert(rig.says(String("/refract textures on")) == 0usize and rig.names() == ["chat"])
+}
+
+@test
+fn on_1_8_a_player_can_put_the_pack_in_by_hand() ! Error {
+    let plain = below(47, Registry.BlockState)
+    let hand = "hand {pack_for(47)!.sha1}"
+    var rig = rig_told()
+    _ = rig.remembered(String())
+    assert(rig.says(String("/refract textures download")) == 0usize and rig.chat().contains("\"open_url\"") and rig.chat().contains(URL))
+    assert(rig.says(String("/refract textures hand")) == 0usize and rig.names() == ["chat"] and rig.out.remember == some(hand.copy()))
+    _ = rig.block(LITTER)
+    assert((try rig.shown()) != plain[usize.wrap(LITTER)])
+    // The next time without a word, until there is another pack.
+    var again = rig_told()
+    assert(again.remembered(hand) == ["block_change"] and (try again.shown()) != plain[usize.wrap(LITTER)])
+    var newer = rig_told()
+    assert(newer.remembered(String("hand 0123456789012345678901234567890123456789")) == ["chat", "chat", "block_change"])
+    assert((try newer.shown()) == plain[usize.wrap(LITTER)] and newer.chat().contains("new version"))
+}
+
+@test
+fn on_1_8_an_answer_is_remembered() ! Error {
+    let plain = below(47, Registry.BlockState)
+    // No is no, and a host that can't remember can't ask at every join.
+    for said in ["no", NO_MEMORY] {
+        var rig = rig_told()
+        assert(rig.remembered(String(said)) == ["block_change"] and not rig.t.holding())
+        assert((try rig.shown()) == plain[usize.wrap(LITTER)])
+        // It can still be asked for.
+        assert(rig.says(String("/refract textures")) == 0usize and rig.names() == ["chat", "chat", "chat"])
+        assert(rig.says(String("/refract textures no")) == 0usize and rig.names() == ["chat"] and rig.out.remember == some(String("no")))
+    }
+    // A game that had the pack last time is offered it while the world waits, and one that never said so
+    // is not: it may have crashed.
+    var yes = rig_told()
+    assert(yes.remembered(String("yes")) == ["resource_pack_send"] and yes.t.holding() and yes.out.remember == some(String("trying")))
+    assert(yes.answer(LOADED) == ["block_change"] and yes.out.remember == some(String("yes")))
+    assert((try yes.shown()) != plain[usize.wrap(LITTER)])
+    var crashed = rig_told()
+    assert(crashed.remembered(String("trying")) == ["chat", "chat", "block_change"] and crashed.chat().contains("closed last time"))
+    // Declined in the game's own question, and a download that fails, which is tried again.
+    var declined = rig_told()
+    _ = declined.remembered(String("yes"))
+    assert(declined.answer(DECLINED) == ["block_change"] and declined.out.remember == some(String("no")))
+    var failed = rig_told()
+    _ = failed.remembered(String("yes"))
+    assert(failed.answer(2) == ["chat", "block_change"] and failed.out.remember == some(String("yes")))
+}
+
+@test
+fn a_host_that_never_says_what_it_remembers_holds_nobody_up() {
+    var rig = rig_told()
+    rig.t.clock(50)
+    assert(rig.block(LITTER).is_empty())
+    rig.t.clock(50 + HOLD_TICKS)
+    assert(rig.block(LITTER) == ["block_change", "block_change", "block_change"] and not rig.t.holding())
+    assert(rig.says(String("/refract textures on")) == 0usize and rig.names() == ["resource_pack_send"])
+}
+
+@test
+fn the_chat_is_left_alone_where_nobody_is_asked() {
+    for (text, url) in [("newer_textures_1_8_message = false", URL), ("", ""), (ON, URL)] {
+        var rig = Rig.new(47, text, url: url)
+        rig.login()
+        _ = rig.server("chunk_batch_start", Writer.new())
+        assert(not rig.out.recall and rig.out.remember == none)
+        assert(rig.says(String("/refract textures on")) == 1usize)
+    }
+    var rig = rig_told()
+    _ = rig.remembered(String("no"))
+    assert(rig.says(String("/refractor")) == 1usize and rig.says(String("/refract texturespack")) == 1usize)
+    assert(rig.says(String("hello")) == 1usize)
+}
+
+@test
+fn on_1_8_a_servers_own_pack_comes_first() {
+    var rig = rig_told()
+    _ = rig.remembered(String())
+    assert(rig.server("add_resource_pack", theirs(Uuid { most: 1, least: 2 })) == ["resource_pack_send"])
+    assert(rig.says(String("/refract textures on")) == 0usize and rig.names() == ["chat"] and rig.chat().contains("of its own"))
 }
 
 // A client with a pack of Refract's beneath the server's own, up to its answer: the answer comes before
@@ -592,7 +738,7 @@ fn a_stone_with_a_silverfish_is_sent_as_the_plain_stone_where_one_click_breaks_i
         // 26.4 gets every block as it is.
         if client >= 778 { continue }
         let plain = below(client, Registry.BlockState)
-        var rig = Rig.new(client, "newer_textures = false\nnewer_textures_1_8 = false")
+        var rig = Rig.new(client, "newer_textures = false\nnewer_textures_1_8 = false\nnewer_textures_1_8_message = false")
         rig.login()
         let instead = client >= 393 and client < 755
         assert(sent_as(client).len() == (if instead { 9usize } else { 0usize }))

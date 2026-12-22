@@ -136,18 +136,21 @@ const STACKS = 'diamond_sword'
 const SOWN = { wheat_seeds: ['torchflower_seeds', 'pitcher_pod'], cocoa_beans: [] }
 
 // Why an item is not shown as itself from 1.9 to 1.13.2: its stand-in does in the player's hand what it does, and a
-// sword can't. The first are those that stack. `base` is the stand-in, both are named as in 26.4.
+// sword can't. The first are those that stack. `base` is the stand-in, both are named as in 26.4. Refract itself shows the
+// loom to these games, in a chest, and has to know what lies in it (engine/steps/s767_768/choices.calx).
 const STAYS = {
   block: (name, base) => places(name) && places(base) && (SOWN[base]?.includes(name) ?? true),
   food: name => ['eat', 'drink'].includes(use(name)),
   map: (name, base) => base === 'filled_map',
-  rest: name => name === 'wind_charge'
+  rest: name => name === 'wind_charge',
+  loom: name => name.endsWith('_dye')
 }
 const STAYS_ALONE = {
   box: name => name.endsWith('shulker_box'),
   boat: name => /_(boat|raft)$/.test(name),
   bucket: name => name.endsWith('bucket'),
-  stew: name => name.endsWith('_stew')
+  stew: name => name.endsWith('_stew'),
+  loom: name => name.endsWith('_banner_pattern')
 }
 
 /** Which of these an item of 26.4 is where `base` is its stand-in, or undefined if it gets a look there. */

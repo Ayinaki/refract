@@ -61,6 +61,7 @@ const KEEPS = {
   food: ['Food and drink', 'The game itself holds it to the mouth.'],
   map: ['A map', 'The game draws the map in the hand.'],
   rest: ['A wind charge', 'It rests between two, which every other item shown as a sword would show too.'],
+  loom: ['A dye or a banner pattern', 'These games have no loom. Refract shows it in a chest, and has to know what lies in it. The dyes look right as they are.'],
   boat: ['A boat or raft', 'The game puts it down at once.'],
   bucket: ['A bucket with something in it', 'The game pours it out or drinks it by itself.'],
   box: ['A shulker box', 'A block, which the game puts down at once.'],

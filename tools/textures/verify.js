@@ -2,7 +2,7 @@
 // the pack or in the client, in a form that client knows. It only reads the zip, so it also finds what
 // the rest of the tool got wrong.
 import { states } from './data.js'
-import { SINCE } from './files.js'
+import { inner, SINCE } from './files.js'
 import { drawer, dots, drawings, partsOf } from './states.js'
 
 /** The first protocol that turns a model's element by any angle, and not just by steps of 22.5. */
@@ -52,6 +52,7 @@ export function faults (pack, client, protocol) {
         const name = t.sprite ?? t
         if (!name.startsWith('#')) need(path, name, 'textures', '.png')
       }
+      if (protocol < SINCE.inner) for (const key of inner(json.textures ?? {})) out.push(`${path}: ${key} names a picture through another`)
       if (json.elements && json.gui_light === 'front' && protocol < SINCE.front) out.push(`${path} is lit from the front`)
       for (const e of json.elements ?? []) {
         if (e.shade_direction_override && protocol < SINCE.shade) out.push(`${path}: its light is written the new way`)
