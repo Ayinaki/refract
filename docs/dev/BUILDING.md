@@ -88,6 +88,7 @@ from a creator the store has verified is public at once**, so it is the last ste
 3. **Release notes**: paste `docs/dev/releases/<version>/directory.txt`. **Git tag**: `v<version>`.
 4. **Upload**. The version, the systems and the plugin API come from the file. Look at the store's page afterwards.
 5. Pictures go up on the project's **Media** tab. [The list](../../assets/brand/README.md) says which.
+   With the release after 0.2.0, on the owner's word, picture 3 is replaced by [how much each version gets](../../assets/compatibility.svg), as a 1920 x 1080 PNG drawn from that release's commit.
 
 An agent can do the same from a small script, as was done for 0.2.0: it calls `upload_release` of the directory's MCP with the project, its `revision` (`get_project` has it), the file as base64, the
 notes and the tag, and afterwards `get_release` with the file's SHA-256 should say `approved`. That needs the owner's word and a creator key they make in the Studio and give for that one upload. The key goes in no file of the repository.
