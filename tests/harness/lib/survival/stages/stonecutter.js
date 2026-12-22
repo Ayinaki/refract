@@ -69,7 +69,9 @@ export default {
         const last = clientStack(protocol, screen.read(result))
         await act(ctx, 'take the result', screen, [], () => { click(result); click(screen.at(20)) }, { exact: false })
         const got = (await server.inventory())[20]
-        if (got?.name !== last?.name || got?.count !== last?.count) ctx.problem(`the server has ${describe(got)} after taking ${describe(last)}`)
+        // A stand-in has the name of what it is.
+        const named = (last?.customName ?? last?.itemName)?.toLowerCase().replaceAll(' ', '_')
+        if (![last?.name, named].includes(got?.name) || got?.count !== last?.count) ctx.problem(`the server has ${describe(got)} after taking ${describe(last)}`)
         if ((await holdings(ctx)).stone !== before.stone) ctx.problem('taking the result changed the stone the player carries')
       }
     }
