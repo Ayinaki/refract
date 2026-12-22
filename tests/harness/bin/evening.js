@@ -11,6 +11,7 @@ import { startCalcite } from '../lib/backend.js'
 import { cli, run, writeJson } from '../lib/cli.js'
 import { FLOOR, PORTAL, homeOf } from '../lib/evening/player.js'
 import { machineLoad, watchProcess } from '../lib/evening/measure.js'
+import { summarize, told } from '../lib/evening/summary.js'
 import { cacheRoot, repoRoot } from '../lib/paths.js'
 import { portsFor, taskFrom } from '../lib/ports.js'
 import { overBudget } from '../lib/survival/diagnostics.js'
@@ -131,7 +132,9 @@ run(async () => {
   report.faults = text.filter(l => /refract/i.test(l) && /WARN|ERROR|error|fault/.test(l)).slice(0, 200)
   report.overBudget = overBudget(text)
   if (lines.length) fs.writeFileSync(path.join(dir, 'players.log'), lines.join(''))
+  report.summary = summarize(report)
   writeJson(path.join(dir, 'report.json'), report)
+  for (const l of told(report.summary)) log(l)
   log(`in ${dir}`)
   return 0
 })

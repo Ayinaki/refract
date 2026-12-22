@@ -61,7 +61,7 @@ export class EveningPlayer {
 
   async goHome () {
     const { client, home } = this
-    await this.ask(`execute in minecraft:overworld run tp ${this.name} ${home.x}.5 ${home.y} ${home.z}.5 0 0`)
+    await this.ask(`execute in minecraft:overworld run tp ${this.name} ${home.x + 0.5} ${home.y} ${home.z + 0.5} 0 0`)
     if (!await this.until(() => { const p = client.position(); return Math.hypot(p.x - home.x - 0.5, p.z - home.z - 0.5) < 1 && Math.abs(p.y - home.y) < 1 && client.block({ ...home, y: FLOOR })?.air === false }, 15000)) throw new Error('never got home')
     await sleep(300)
   }
@@ -137,7 +137,7 @@ export class EveningPlayer {
     if (this.protocol < 107) return this.land()
     const { client, home } = this
     const yaw = this.away()
-    await this.ask(`tp ${this.name} ${home.x}.5 ${FLOOR + 60} ${home.z}.5 ${yaw} 20`)
+    await this.ask(`tp ${this.name} ${home.x + 0.5} ${FLOOR + 60} ${home.z + 0.5} ${yaw} 20`)
     if (!await this.until(() => client.position().y > FLOOR + 40, 5000)) throw new Error('never got up into the air')
     const far = await fly(client, yaw, 25000)
     this.report.far += far
