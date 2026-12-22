@@ -329,6 +329,22 @@ fn press(t: mut Translator, hex: str) -> List<String> {
 }
 
 @test
+fn the_items_a_slot_takes_become_a_recipe_for_each() {
+    var t = translator(State.Play)
+    let set = |name: str, items: str| "{text(name)}{items}"
+    // A furnace takes stone (1) and granite (2), a smithing table a template of stone, granite to change and
+    // stone as material. No stonecutter recipes.
+    let sets = "04{set("minecraft:furnace_input", "020102")}{set("minecraft:smithing_template", "0101")}{set("minecraft:smithing_base", "0102")}{set("minecraft:smithing_addition", "0101")}"
+    let sent = down(mut t, State.Play, "declare_recipes", "{sets}00")
+    let furnace = "{text("refract:furnace_input")}0f00020201010000010200000101000000000000c801"
+    let smithing = "{text("refract:smithing")}15010101000001010200000101010000"
+    assert(sent.len() == 1usize and sent[0].ends_with(":02{furnace}{smithing}"), "{sent}")
+    // Without all three there is nothing to smith.
+    let less = down(mut t, State.Play, "declare_recipes", "01{set("minecraft:smithing_base", "0102")}00")
+    assert(less.len() == 1usize and less[0].ends_with(":00"), "{less}")
+}
+
+@test
 fn a_stonecutter_offers_the_servers_cuts_in_the_clients_order() ! Error {
     var t = translator(State.Play)
     // One property set, then stone (1) into polished diorite (5) and two cobbled deepslate (9), and
