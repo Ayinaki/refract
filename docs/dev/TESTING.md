@@ -568,7 +568,7 @@ with the thirteen stages from `storage` on.
 | Stage | Passes when |
 |---|---|
 | `dig` | Every block breaks after the time the client itself needs, is gone on the server within 1.2 s and stays gone on the client for a second. Birch and oak logs and planks by hand and every other wood with an iron axe; leaves of every kind, soil, glass, wool and plants by hand; stone and ores with an iron pickaxe. |
-| `new-blocks` | Fifteen blocks the client may be shown another for, such as a lantern and an amethyst cluster, are dug as long as the client thinks it takes, which can be one click. Each is gone on both sides within four seconds. So are three in a row, and a lantern the player clicks in passing. |
+| `new-blocks` | Nineteen blocks the client may be shown another for, such as a lantern and an amethyst cluster, are dug as long as the client thinks it takes, which can be one click. Each is gone on both sides within four seconds. So are three in a row, and a lantern the player clicks in passing. |
 | `block-looks` | Only with `--packs`, and on versions whose pack has blocks. Every state that has its own look, and every real one that lends its own, reaches the client in a chunk as the pack expects. One block for each kind of borrowed state is placed by the player, shows its look, and is gone on both sides within four seconds of the dig the client thinks it takes. Up to 1.18.2 a block the client changed by itself, beside one it placed, is put right. |
 | `stand` | The player walks over fifteen blocks in the floor and into twenty-one in the way, each one a kind the client may have another shape for, with that client's own boxes, and climbs a ladder. The server never puts them back. |
 | `refused` | A dig outside the world border leaves the block where it was on both sides. |
@@ -583,6 +583,7 @@ with the thirteen stages from `storage` on.
 | `substitute` | An item the client does not have looks the same in a slot, on the ground and after a pickup, merges, and can be placed. |
 | `window` | A number key swaps two stacks, and a log becomes four planks in the 2x2 grid. |
 | `guesses` | A client up to 1.16.5 has guessed three things wrong before a click. The answer to each kind of click, from the left button to a drag, puts all of them right, and the server has as many items as before. |
+| `crossing` | The server changes a stack just as the player clicks it, and the bot hears of it only after the click. Five kinds of click leave client and server with the same stacks. |
 | `fast-clicks` | Seven quick clicks, sent without waiting for the server's answers, leave no stack behind on the cursor. Nine tries. |
 | `use` | Bread fills the food bar and one is used up; an axe loses one point for one log. |
 | `sneak` | The server and a second client see when the player sneaks and sprints, and when they stop. Sneaking places a block on a crafting table and a chest and opens neither; without it the table opens. The sneak key gets the player off a minecart, a boat and a horse, and they don't sneak afterwards. |
@@ -619,7 +620,7 @@ with the thirteen stages from `storage` on.
 | `operator` | A second player joins, is made an operator, loses it, and joins again as an operator. Each time the client can read the whole tree of commands: every argument is one its version has, and 1.19.3 to 26.3 know every registry the tree makes them look up. An advancement is completed and `/time` works. 1.8 to 1.12.2 have no tree and complete `/tim`. |
 | `pockets` | Armor and the off hand by click, shift click and the swap key; dragging, collecting and throwing in the player's own window; items picked up with a chest open and with a full inventory. |
 | `wearing` | Copper and netherite armor, a turtle helmet, elytra, trimmed and dyed armor, heads and a shield go on with the use button, by hand and with a shift click, and come off again. A helmet used with another one on changes places with it. A second client sees each of them on the player as it should, and sees them gone. |
-| `bundle` | A bundle in the player's own window takes in stone and logs, gives them back on a right click, also from the cursor, and keeps what it holds as it is moved. |
+| `bundle` | A bundle in the player's own window takes in stone and logs with the button the client's version has for it, gives them back on a right click, also from the cursor, changes round with a stack from 1.17 on, and keeps what it holds as it is moved. |
 | `creative` | A creative player moves stacks with a model, a stack size, colors, data of a plugin's own and more, and splits one. The server has them afterwards exactly as they were. |
 
 A stage fails with the exact difference, and every fault the plugin logged during it is a failure too.
@@ -799,7 +800,8 @@ take too long. The report says how many it dropped; on GitHub's machines that ha
 
 The other parts let the plugin fetch its textures from servers that get it wrong, and join with bots that accept,
 decline, lose or ignore the pack, and with a server that has a pack of its own: there Refract's must come beside it from
-1.21.2 on and not at all before. [LEGACY_TEXTURES.md](LEGACY_TEXTURES.md) says what they showed.
+1.21.2 on and not at all up to 1.20.2. On 1.20.3 to 1.21.1 it must come beneath it. The server's changes a stand-in and a block there, and only what
+stands on those may lose its look. The same again with a pack that can't be read, which must leave every stand-in. [LEGACY_TEXTURES.md](LEGACY_TEXTURES.md) says what they showed.
 
 ## World gallery
 

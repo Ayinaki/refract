@@ -95,7 +95,7 @@ const HEAD: usize = 3
 
 @test
 fn a_moved_stack_comes_back_whole() ! Error {
-    for client in [47, 340, 404, 765] {
+    for client in [47, 340, 404, 755, 756, 765] {
         var t = try session(client)
         let shown = try down(mut t, client, stack_of(ROCK))
         let back = try up(mut t, client, shown)

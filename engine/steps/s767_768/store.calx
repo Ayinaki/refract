@@ -4,6 +4,7 @@ module steps.s767_768.store
 
 import mappings.lookup.{IdMap}
 import steps.s767_768.book.{Book}
+import steps.s767_768.bundles.{Bundles}
 import steps.s767_768.choices.{Choices}
 import steps.s767_768.cutting.{Cutter}
 import steps.s767_768.names.{ATTRIBUTES_767, ATTRIBUTES_768, BLOCK_ENTITIES_767, BLOCK_ENTITIES_768, ITEMS_767}
@@ -88,6 +89,8 @@ pub struct Store {
     pub book: Book
     /// The stonecutter and the loom of a client that has neither.
     pub choices: Choices
+    /// Where a client that has bundles sees one.
+    pub bundles: Bundles
     /// The window of a lectern such a client is about to read, -1 for none, and the hotbar slot it
     /// holds.
     pub lectern: i32
@@ -128,7 +131,7 @@ pub fn new_store() -> Store {
     down_ids.particles.map[BLOCK_CRUMBLE] = BLOCK
     let down = Items.new(down_ids)!
     let up = Items.new(ids(767, 768)!)!
-    return Store { down: down, up: up, entities: Map<i32, Mob>(), issued: [], next_teleport: -1, input: 0, sneaking: false, sprinting: false, inventory_state: 0, item_names: ITEMS_767.split(" "), cutter: Cutter.new(), book: Book.new(), choices: Choices.new(), lectern: -1, held: 0 }
+    return Store { down: down, up: up, entities: Map<i32, Mob>(), issued: [], next_teleport: -1, input: 0, sneaking: false, sprinting: false, inventory_state: 0, item_names: ITEMS_767.split(" "), cutter: Cutter.new(), book: Book.new(), choices: Choices.new(), bundles: Bundles.new(), lectern: -1, held: 0 }
 }
 
 /// Tells the stonecutter which client counts its rows, the recipe book which one reads it, and the windows
@@ -137,6 +140,7 @@ pub fn serve(store: mut Store, client: i32) {
     store.cutter.serve(client)
     store.book.serve(client)
     store.choices.serve(client)
+    store.bundles.serve(client)
 }
 
 impl Store {

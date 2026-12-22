@@ -620,12 +620,16 @@ pub struct Output {
     /// it was packed, the block state there (varint) and the name of the item in the player's hand. A
     /// host without a world leaves them, and need not answer for a player who doesn't dig in survival.
     pub digs: List<Position>
+    /// The addresses of the server's own resource packs a handler asked about (`Ctx.ask_pack`): send the
+    /// client what `textures.theirs.left_message` makes of each, as a packet of the server's. A host that can't
+    /// look leaves them, and the client then keeps the usual stand-ins.
+    pub packs: List<String>
     pub problems: List<Problem>
 }
 
 impl Output {
     pub fn new() -> Output {
-        return Output { bytes: [], to_client: [], to_server: [], close: none, asks: [], around: [], digs: [], problems: [] }
+        return Output { bytes: [], to_client: [], to_server: [], close: none, asks: [], around: [], digs: [], packs: [], problems: [] }
     }
 
     /// Empties it and keeps its buffers.
@@ -637,6 +641,7 @@ impl Output {
         self.asks.clear()
         self.around.clear()
         self.digs.clear()
+        self.packs.clear()
         self.problems.clear()
     }
 
@@ -1125,7 +1130,8 @@ impl Translator {
         self.hops_left = MAX_HOPS
         self.deliver(entry, Bound.Clientbound, p.slot, leaving(stack), 0, mut out)
         var back: Parts? = none
-        if out.to_client.len() == 1usize and out.to_client[0].id == p.shown {
+        // A step may have something to say behind it (`steps.s755_756`), which waits for the stack itself.
+        if not out.to_client.is_empty() and out.to_client[0].id == p.shown {
             if let ok(reply) = whole.turn(p, out.body(out.to_client[0])) {
                 out.clear()
                 self.hops_left = MAX_HOPS
@@ -1649,6 +1655,7 @@ impl Translator {
                 },
                 Effect.AskBlock(place) => out.asks.push(place),
                 Effect.AskAround(place) => out.around.push(place),
+                Effect.AskPack(url) => out.packs.push(url.copy()),
                 Effect.Substituted(_) => {},
                 Effect.Untranslated(_) => {},
             }

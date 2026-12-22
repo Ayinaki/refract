@@ -13,6 +13,7 @@ module steps.s777_778.looks
 
 import mappings.lookup.{IdMap}
 import textures.looks.{How, Item, Looks, MODEL_BASE, Run}
+import textures.theirs.{Hidden}
 import textures.worn.{Base}
 import types.patch.{ATTRIBUTE_MODIFIERS, CUSTOM_DATA, CUSTOM_MODEL_DATA, DAMAGE, ITEM_MODEL, MAX_DAMAGE, Patch, TOOLTIP_DISPLAY, UNBREAKABLE}
 import types.substitute.{LOOK_NOTE}
@@ -32,6 +33,8 @@ pub enum Phase {
     Due
     /// Offered, not answered yet.
     Offered
+    /// The client has it beneath the server's own, and what that one leaves of it isn't known yet.
+    Beneath
     /// The client has it.
     On
 }
@@ -41,6 +44,12 @@ pub struct Look {
     pub phase: Phase = Phase.Off
     /// The packs the server, or another plugin, sent of its own.
     pub others: List<Uuid> = []
+    /// Whether it lies beneath one of those (`textures.theirs`), and what stays hidden then, once the
+    /// plugin has looked.
+    pub beneath: bool = false
+    pub hidden: Hidden? = none
+    /// Where the server's own is.
+    pub url: String = ""
     /// Whether the client changes some of the blocks it has from the pack by itself, when the player
     /// digs or builds beside them.
     pub turns: bool = false
@@ -92,6 +101,13 @@ impl Look {
         put(mut map, self.plain)
         self.plain.clear()
     }
+}
+
+/// Makes `map` show the first state of each pair as the second, for good (`textures.alike`).
+pub fn send_alike(map: mut IdMap, pairs: List<(i32, i32)>) {
+    var next = List<(i32, i32)>()
+    for (from, to) in pairs { next.push((from, map.get(to) ?? 0)) }
+    put(mut map, next)
 }
 
 fn put(map: mut IdMap, entries: List<(i32, i32)>) {

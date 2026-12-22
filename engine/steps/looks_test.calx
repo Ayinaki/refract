@@ -15,7 +15,9 @@ import state.{Bound, State}
 import steps.all.{step_between}
 import steps.s777_778.packs.{PACK}
 import std.zlib.{crc32}
+import textures.alike.{sent_as}
 import textures.looks.{How, MODEL_BASE, looks_for, pack_for, packs}
+import textures.theirs.{Hidden, left_message}
 import types.patch.{MAX_STACK_SIZE}
 import wire.{MAX_STRING, Position, Reader, Uuid, Writer, from_hex, to_hex}
 
@@ -72,6 +74,17 @@ impl Rig {
             Routed.Forward(_) => return [String("forwarded")],
             Routed.Translated => return self.names(),
         }
+    }
+
+    // A packet of the server's before `login`, and the names of what the client gets.
+    fn setup(mut self, name: str, body: own Writer) -> List<String> {
+        let id = packet_names(SERVER, State.Configuration, Bound.Clientbound)[..].position(|n| n == name)!
+        match self.t.clientbound(i32.wrap(id), body.into_bytes(), mut self.out) {
+            Routed.Forward(_) => return [String("forwarded")],
+            Routed.Translated => {},
+        }
+        let names = packet_names(self.client, State.Configuration, Bound.Clientbound)
+        return self.out.to_client.map(|p| names[usize.wrap(p.id)].copy())
     }
 
     // The client's answer about a pack. Nothing about it may reach the server.
@@ -317,22 +330,130 @@ fn the_servers_own_pack_comes_first() ! Error {
     }
 }
 
+// A client with a pack of Refract's beneath the server's own, up to its answer: the answer comes before
+// `login` if `early`.
+fn beneath(client: i32, early: bool) -> Rig ! Error {
+    var rig = Rig.new(client, ON)
+    rig.t.set_state(State.Configuration)
+    let sent = rig.setup("add_resource_pack", theirs(Uuid { most: 1, least: 2 }))
+    assert(sent == ["add_resource_pack", "add_resource_pack"], "{client}: {sent}")
+    // The last one lies on top.
+    var ids = List<Uuid>()
+    for p in rig.out.to_client {
+        var r = Reader.new(rig.out.body(p))
+        ids.push(try r.uuid())
+    }
+    assert(ids == [PACK, Uuid { most: 1, least: 2 }] and rig.out.packs == ["http://theirs/a.zip"])
+    if early {
+        let id = packet_names(client, State.Configuration, Bound.Serverbound)[..].position(|n| n == "resource_pack_receive")!
+        for action in [ACCEPTED, LOADED] {
+            var w = Writer.new()
+            w.uuid(PACK)
+            w.varint(action)
+            _ = rig.t.serverbound(i32.wrap(id), w.into_bytes(), mut rig.out)
+            assert(rig.out.to_server.is_empty() and rig.out.to_client.is_empty() and rig.out.problems.is_empty())
+        }
+    }
+    return rig
+}
+
+fn left_of(hidden: Hidden?) -> Writer {
+    var w = Writer.new()
+    w.raw(left_message(hidden))
+    return w
+}
+
+// Whether `item` has its number on the way to a client of 1.20.3 to 1.21.1, and is itself again afterwards.
+fn has_look(rig: mut Rig, item: i32) -> bool ! Error {
+    let (there, back) = try there_and_back(mut rig, item)
+    assert(back == untouched(item), back)
+    var number = Writer.new()
+    if rig.client < 766 { number.i32(MODEL_BASE + item) } else { number.varint(MODEL_BASE + item) }
+    return to_hex(there).contains(to_hex(number.into_bytes()))
+}
+
+// The carrier of leaf litter in 1.21.1's pack, by its place among the states.
+fn run_of(client: i32, state: i32) -> i32 {
+    return i32.wrap(looks_for(client).states.position(|r| state >= r.first and state < r.first + r.count)!)
+}
+
+// On 1.20.3 to 1.21.1 Refract's lies beneath, without what stands on a file of the server's.
+@test
+fn refracts_pack_lies_beneath_the_servers_own_where_that_may_change_the_same_files() ! Error {
+    for client in [765, 766, 767] {
+        assert(not looks_for(client).only_adds())
+        let stand_in = below(client, Registry.BlockState)[usize.wrap(LITTER)]
+        for (early, heard_first) in [(false, false), (false, true), (true, false)] {
+            var rig = try beneath(client, early)
+            let hidden = Hidden { items: [MOSS_ITEM], runs: [] }
+            rig.t.set_state(State.Play)
+            rig.login()
+            // The plugin can answer a client in the world only, so it is asked again, and the first chunks
+            // wait until all is known.
+            assert(rig.out.packs.len() == 1usize and rig.t.holding())
+            assert(not rig.server("chunk_batch_start", Writer.new()).contains(String("add_resource_pack")))
+            assert(rig.out.packs.len() == 1usize)
+            for hear in [heard_first, not heard_first] {
+                assert(rig.t.holding())
+                if hear {
+                    assert(rig.server("custom_payload", left_of(some(hidden.copy()))).is_empty())
+                } else if not early {
+                    assert(rig.answer(LOADED).is_empty())
+                }
+            }
+            assert(not rig.t.holding())
+            assert(try has_look(mut rig, LITTER_ITEM), "{client}: no look")
+            assert(not try has_look(mut rig, MOSS_ITEM), "{client}: a look on a file of the server's")
+            // Of a pack that comes later nobody knows the files.
+            _ = rig.server("add_resource_pack", theirs(Uuid { most: 3, least: 4 }))
+            assert(not try has_look(mut rig, LITTER_ITEM), "{client}: a look under a pack nobody read")
+        }
+        // A block whose carrier the server's pack changes, and a pack that couldn't be read.
+        if looks_for(client).states.is_empty() { continue }
+        for (hidden, dressed) in [(some(Hidden {}), true), (some(Hidden { items: [], runs: [run_of(client, LITTER)] }), false), (none, false)] {
+            var rig = try beneath(client, true)
+            rig.t.set_state(State.Play)
+            rig.login()
+            _ = rig.server("custom_payload", left_of(hidden))
+            assert(not rig.t.holding())
+            _ = rig.block(LITTER)
+            assert(((try rig.shown()) != stand_in) == dressed, "{client}: {try rig.shown()}")
+        }
+    }
+}
+
+// A client that says no, and one that hears of another pack before it is in the world.
+@test
+fn nothing_is_shown_beneath_a_pack_nobody_read() ! Error {
+    var rig = try beneath(767, false)
+    rig.t.set_state(State.Play)
+    rig.login()
+    _ = rig.answer(DECLINED)
+    assert(not rig.t.holding())
+    _ = rig.server("custom_payload", left_of(some(Hidden {})))
+    assert(not try has_look(mut rig, LITTER_ITEM))
+
+    // A plugin's, which Calcite sends right after `login`, when there was none before.
+    var other = Rig.new(767, ON)
+    other.login()
+    assert(other.t.holding() and other.server("add_resource_pack", theirs(Uuid { most: 3, least: 4 })).contains(String("add_resource_pack")))
+    assert(not other.t.holding() and other.out.packs.is_empty())
+    assert(not other.server("chunk_batch_start", Writer.new()).contains(String("add_resource_pack")))
+}
+
 // From 1.21.2 on Refract's pack only adds files, so it goes beside the server's.
 @test
 fn the_servers_own_pack_and_refracts_stand_side_by_side_where_neither_hides_the_other() ! Error {
     let (first, second) = (Uuid { most: 1, least: 2 }, Uuid { most: 3, least: 4 })
-    for (client, both) in [(765, false), (767, false), (768, true), (769, true), (774, true), (777, true)] {
-        assert(looks_for(client).only_adds() == both, "{client}")
+    for client in [768, 769, 774, 777] {
+        assert(looks_for(client).only_adds(), "{client}")
         var rig = Rig.new(client, ON)
         rig.t.set_state(State.Configuration)
-        let id = packet_names(SERVER, State.Configuration, Bound.Clientbound)[..].position(|n| n == "add_resource_pack")!
-        _ = rig.t.clientbound(i32.wrap(id), theirs(first).into_bytes(), mut rig.out)
+        assert(rig.setup("add_resource_pack", theirs(first)).len() == 1usize and rig.out.packs.is_empty())
         rig.t.set_state(State.Play)
         rig.login()
-        assert(rig.t.holding() == both, "{client}")
-        let offered = rig.server("chunk_batch_start", Writer.new()).contains(String("add_resource_pack"))
-        assert(offered == both, "{client}: {rig.names()}")
-        if not both { continue }
+        assert(rig.t.holding(), "{client}")
+        assert(rig.server("chunk_batch_start", Writer.new()).contains(String("add_resource_pack")), "{client}: {rig.names()}")
         assert(rig.answer(LOADED).is_empty() and not rig.t.holding())
         // The server's answer goes to the server, and Refract's look stays with a second one of theirs.
         assert(rig.server("add_resource_pack", theirs(second)).contains(String("add_resource_pack")))
@@ -462,6 +583,29 @@ fn pairs_of(client: i32) -> (List<(i32, i32)>, List<(i32, i32)>) {
 }
 
 @test
+fn a_stone_with_a_silverfish_is_sent_as_the_plain_stone_where_one_click_breaks_it() ! Error {
+    let stones = sent_as(754)
+    for client in protocols() {
+        // 26.4 gets every block as it is.
+        if client >= 778 { continue }
+        let plain = below(client, Registry.BlockState)
+        var rig = Rig.new(client, "newer_textures = false\nnewer_textures_1_8 = false")
+        rig.login()
+        let instead = client >= 393 and client < 755
+        assert(sent_as(client).len() == (if instead { 9usize } else { 0usize }))
+        for (stone, same) in stones {
+            assert(rig.block(stone) == ["block_change"] and (try rig.shown()) == plain[usize.wrap(if instead { same } else { stone })], "{client}: {stone}")
+        }
+        // The pack can't lend a state that is gone.
+        for run in looks_for(client).states {
+            for i in 0..run.count {
+                for (stone, _) in sent_as(client) { assert(run.target + i * run.step != stone, "{client}: {stone}") }
+            }
+        }
+    }
+}
+
+@test
 fn no_real_block_looks_like_a_stand_in() {
     for pack in packs() {
         for client in pack.protocols {
@@ -524,7 +668,8 @@ fn there_and_back(rig: mut Rig, item: i32, patch: str = "0000") -> (List<u8>, St
     body.varint(1)
     body.varint(item)
     body.raw(from_hex(patch))
-    assert(rig.server("set_slot", body) == ["set_slot"] and rig.out.problems.is_empty())
+    // 1.17 gets a ping behind it (`steps.s755_756`).
+    assert(rig.server("set_slot", body) == (if rig.client == 755 { ["set_slot", "ping"] } else { ["set_slot"] }) and rig.out.problems.is_empty())
     // The window, its state from 1.17.1 on, and the slot.
     let stack = rig.out.body(rig.out.to_client[0])[(if rig.client < 756 { 3usize } else { 4usize })..].copy()
     var back = Writer.new()

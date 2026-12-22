@@ -24,6 +24,7 @@ module dig_speed
 import gen.digging.{DIGGING}
 import mappings.lookup.{Registry, load}
 import mappings.mobs.{NEWEST}
+import textures.alike.{sent_as}
 import textures.looks.{looks_for}
 import wire.{Position, Reader, WireError, Writer}
 
@@ -188,6 +189,7 @@ pub fn dig_speeds(client: i32, server: i32, clientbound: List<String>, serverbou
         let to = usize.wrap(shown.get(i32.wrap(state)) ?? 0)
         plain.push(if to < theirs.len() { theirs[to] } else { a })
     }
+    for (from, to) in sent_as(client) { plain[usize.wrap(from)] = plain[usize.wrap(to)] }
     var dressed = plain.copy()
     for run in looks_for(client).states {
         for i in 0..run.count {

@@ -122,7 +122,8 @@ fn every_item_comes_back_from_every_client_as_itself() ! Error {
             let sent = match t.clientbound(to_client, bytes, mut out) {
                 Routed.Forward(_) => bytes.copy(),
                 Routed.Translated => {
-                    assert(out.problems.is_empty() and out.to_client.len() == 1usize, "client {client}, item {item}")
+                    // 1.17 gets a ping behind it (`steps.s755_756`).
+                    assert(out.problems.is_empty() and out.to_client.len() == (if client == 755 { 2usize } else { 1usize }), "client {client}, item {item}")
                     out.body(out.to_client[0]).copy()
                 },
             }

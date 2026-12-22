@@ -13,7 +13,9 @@ const DIGS = [
   ['bamboo', AXE], ['campfire', AXE], ['lectern', AXE],
   ['candle', null], ['big_dripleaf', null], ['turtle_egg', null], ['moss_block', null],
   // With their own look (`--packs`) these three are other blocks to the client, moss a note block.
-  ['leaf_litter', null], ['torchflower', null]
+  ['leaf_litter', null], ['torchflower', null],
+  // Clients from 1.13 on break their own infested stone at one click.
+  ['infested_stone', PICK], ['infested_deepslate', PICK]
 ]
 // One after the other without a rest, as a player digs a tunnel.
 const ROW = [at(2, 0, -1), HERE, at(2, 0, 1)]
@@ -59,6 +61,7 @@ export default {
         await server.setBlock(pos, 'air')
       }
       await server.ask('kill @e[type=minecraft:item]')
+      if (what.startsWith('infested')) await server.ask('kill @e[type=minecraft:silverfish]')
     }
     for (const [block, wanted] of DIGS) await dig(block, [[HERE, block]], wanted)
     await dig('three deepslate', ROW.map(pos => [pos, 'deepslate']), PICK)

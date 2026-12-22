@@ -165,3 +165,13 @@ export function serializePacket (versionData, state, direction, name, params, op
   proto.write(packet, buf, 0, 'packet')
   return buf
 }
+
+/**
+ * `payloads` for `version` without the pings Refract puts behind each change of a slot for 1.17
+ * (docs/steps/notes/s755_756.md), for a sweep that wants one packet for one.
+ */
+export function withoutPings (version, payloads) {
+  if (version.protocol !== 755) return payloads
+  const ping = packetTable(version, 'play', 'toClient').byName.get('ping')
+  return payloads.filter(p => p[0] !== ping)
+}
