@@ -65,3 +65,10 @@ export function rawKeys (lines) {
   }
   return [...keys]
 }
+
+// What a client says by itself on a runner: it has no account, no voice to read aloud with, and no
+// packs from before to tidy.
+const ITS_OWN = [/yggdrasil public key/i, /fetch user properties/i, /profile key pair/i, /Realms/, /narrator/i, /deleting old server resource pack/]
+
+/** Those of `troubles` that are errors and not the client's own business. */
+export const errors = (found) => found.filter(t => ['ERROR', 'FATAL', 'EXCEPTION'].includes(t.level) && !ITS_OWN.some(re => re.test(t.text)))
