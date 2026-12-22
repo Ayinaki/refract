@@ -2,6 +2,7 @@
 module steps.s777_778.store
 
 import steps.s777_778.bundles.{NOTHING}
+import steps.s777_778.hand.{Hand}
 import steps.s777_778.items.{Items}
 import steps.s777_778.looks.{Look}
 import steps.s777_778.maps.{DROWNED_778, FROSTBITE_778, HUSK_778, Maps, ZOMBIE_778, ZOMBIE_VILLAGER_778, ZOMBIFIED_PIGLIN_778}
@@ -44,6 +45,8 @@ pub struct Store {
     pub held: u8 = NOTHING
     /// Refract's resource pack for this client (`packs`).
     pub look: Look = Look {}
+    /// What the player holds, for a client whose pack can't show all of it there.
+    pub hand: Hand = Hand {}
 }
 
 pub fn new_store() -> Store {
@@ -57,6 +60,7 @@ pub fn new_store() -> Store {
 /// Tells the storage which client it is for, whose texts the codecs write.
 pub fn serve(store: mut Store, client: i32) {
     store.down.maps.ids.client = client
+    store.hand.serve(client)
 }
 
 impl Store {
@@ -65,6 +69,7 @@ impl Store {
         self.dimension = dimension
         self.fires.clear()
         self.punched.clear()
+        self.hand.start()
     }
 
     /// The lowest block Y of the player's dimension, or none until it is known.
