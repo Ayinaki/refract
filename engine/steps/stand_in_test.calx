@@ -114,7 +114,7 @@ fn checked_by(item: i32) -> String {
 @test
 fn every_item_comes_back_from_every_client_as_itself() ! Error {
     var atlas = Atlas.new(protocols(), packet_names, step_between)
-    let count = load().table(779, 778, Registry.Item)!.map.len()
+    let count = load().table(779, 778, Registry.Item)!.len()
     for client in protocols() {
         if client == SERVER {
             continue

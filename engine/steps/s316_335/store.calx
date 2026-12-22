@@ -88,12 +88,12 @@ fn maps(hi: i32, lo: i32) -> Ids ! Error {
 
 fn set_block(ids: mut Ids, id: i32, block: i32, damage: i32, map_item: bool = true) {
     ids.blocks.map[usize.wrap(id)] = block
+    var all = List<(i32, i32)>()
     for meta in 0..16 {
-        let key = usize.wrap(id * 16 + meta)
-        let value = block * 16 + (if damage == -1 { meta } else { damage })
-        ids.states.map[key] = value
-        if map_item { ids.items.map[key] = value }
+        all.push((id * 16 + meta, block * 16 + (if damage == -1 { meta } else { damage })))
     }
+    ids.states.change(all)
+    if map_item { ids.items.change(all) }
 }
 
 /// Build a store for the named adjacent protocols. The data lacks 1.10's polar bear,
@@ -111,8 +111,7 @@ pub fn make(hi: i32, lo: i32) -> Store {
         set_block(mut ids, 215, 112, 0)
         // Bone block axes Y/X/Z correspond to quartz pillar metadata 2/3/4.
         set_block(mut ids, 216, 155, 2)
-        ids.states.map[216 * 16 + 4] = 155 * 16 + 3
-        ids.states.map[216 * 16 + 8] = 155 * 16 + 4
+        ids.states.change([(216 * 16 + 4, 155 * 16 + 3), (216 * 16 + 8, 155 * 16 + 4)])
         // A string marker remains passable and can be targeted on pre-1.10 clients.
         // Tripwire (132) has no inventory form. Keep the generated barrier item.
         set_block(mut ids, 217, 132, 0, false)

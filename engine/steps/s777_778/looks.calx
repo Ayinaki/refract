@@ -104,12 +104,12 @@ impl Look {
                 self.plain.push((from, map.get(from) ?? 0))
             }
         }
-        put(mut map, next)
+        map.change(next)
     }
 
     /// Makes `map` what it was.
     pub fn undress(mut self, map: mut IdMap) {
-        put(mut map, self.plain)
+        map.change(self.plain)
         self.plain.clear()
     }
 }
@@ -118,15 +118,7 @@ impl Look {
 pub fn send_alike(map: mut IdMap, pairs: List<(i32, i32)>) {
     var next = List<(i32, i32)>()
     for (from, to) in pairs { next.push((from, map.get(to) ?? 0)) }
-    put(mut map, next)
-}
-
-fn put(map: mut IdMap, entries: List<(i32, i32)>) {
-    for (id, to) in entries {
-        if id >= 0 and usize.wrap(id) < map.map.len() {
-            map.map[usize.wrap(id)] = to
-        }
-    }
+    map.change(next)
 }
 
 /// The items of a client that has the pack.

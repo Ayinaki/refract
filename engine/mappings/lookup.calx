@@ -75,37 +75,166 @@ pub fn registry_name(r: Registry) -> str {
     }
 }
 
+/// A table of more IDs than this stays folded: its runs, as the data has them, in place of a list. Every player has the
+/// tables of all their steps, and the block states alone came to 7 MiB for a player on 1.8.9.
+pub const FOLD_FROM: usize = 4096
+
+// Where a run begins is looked up from the first ID of each stretch of this many.
+const STRETCH: usize = 64
+
 /// Source ID to destination ID, for one registry from one protocol to another.
 pub struct IdMap {
-    /// `map[s]` is where source ID `s` goes. Every value is below `dst_len`.
+    /// `map[s]` is where source ID `s` goes. Every value is below `dst_len`. Empty for a folded table (`folded`), which
+    /// only block states are and, before 1.13, items: read those with `get` and change them with `change`.
     pub map: List<i32>
     /// How many IDs the destination side has: a palette needs `bits_for(dst_len)` bits.
     pub dst_len: usize
+    // A folded table: how many IDs it has, the ID each run begins at, where the run goes (twice what to add to the ID, or
+    // twice the one ID all of it goes to, plus 1), and the run that the first ID of each stretch is in, with the last run
+    // once more at the end.
+    count: usize = 0
+    begins: List<i32> = []
+    goes: List<i32> = []
+    first: List<i32> = []
 }
 
+fn moved(by: i32) -> i32 { return by * 2 }
+
+fn all_to(id: i32) -> i32 { return id * 2 + 1 }
+
+fn follow(goes: i32, id: i32) -> i32 { return if goes & 1 == 0 { id + (goes >> 1) } else { goes >> 1 } }
+
 impl IdMap {
+    /// The table that sends `s` to `to[s]`, folded if it is a large one.
+    pub fn of(to: own List<i32>, dst_len: usize) -> IdMap {
+        if to.len() <= FOLD_FROM {
+            return IdMap { map: to, dst_len: dst_len }
+        }
+        var out = IdMap { map: [], dst_len: dst_len, count: to.len() }
+        var s = 0usize
+        while s < to.len() {
+            let by = to[s] - i32.wrap(s)
+            var end = s + 1usize
+            while end < to.len() and to[end] - i32.wrap(end) == by { end += 1usize }
+            var same = s + 1usize
+            while same < to.len() and to[same] == to[s] { same += 1usize }
+            if same > end {
+                out.add(s, all_to(to[s]))
+                s = same
+            } else {
+                out.add(s, moved(by))
+                s = end
+            }
+        }
+        out.index()
+        return out
+    }
+
+    // Adds a run that begins at `start`, behind the others.
+    fn add(mut self, start: usize, goes: i32) {
+        if self.goes.len() > 0usize and self.goes[self.goes.len() - 1usize] == goes { return }
+        self.begins.push(i32.wrap(start))
+        self.goes.push(goes)
+    }
+
+    fn index(mut self) {
+        let last = self.begins.len() - 1usize
+        self.first.reserve(self.count / STRETCH + 2usize)
+        var run = 0usize
+        var at = 0usize
+        while at < self.count {
+            while run < last and usize.wrap(self.begins[run + 1usize]) <= at { run += 1usize }
+            self.first.push(i32.wrap(run))
+            at += STRETCH
+        }
+        self.first.push(i32.wrap(last))
+    }
+
+    // The run of a folded table that `id`, one of its own, is in.
+    fn run_of(self, id: i32) -> usize {
+        let stretch = usize.wrap(id) / STRETCH
+        var low = usize.wrap(self.first[stretch])
+        var high = usize.wrap(self.first[stretch + 1usize])
+        while low < high {
+            let middle = (low + high + 1usize) / 2usize
+            if self.begins[middle] <= id { low = middle } else { high = middle - 1usize }
+        }
+        return low
+    }
+
+    /// Whether the table is folded, and `map` empty.
+    pub fn folded(self) -> bool {
+        return self.count > 0usize
+    }
+
     /// Where `id` goes, or none if the source side has no such ID: a peer sent a bad ID.
     pub fn get(self, id: i32) -> i32? {
-        if id < 0 or usize.wrap(id) >= self.map.len() {
+        if id < 0 or usize.wrap(id) >= self.len() {
             return none
         }
-        return some(self.map[usize.wrap(id)])
+        if self.count == 0usize {
+            return some(self.map[usize.wrap(id)])
+        }
+        return some(follow(self.goes[self.run_of(id)], id))
     }
 
     /// How many IDs the source side has.
     pub fn len(self) -> usize {
-        return self.map.len()
+        return if self.count == 0usize { self.map.len() } else { self.count }
+    }
+
+    /// The whole table as a list.
+    pub fn to_list(self) -> List<i32> {
+        if self.count == 0usize { return self.map.copy() }
+        var out = List<i32>()
+        out.reserve(self.count)
+        for (run, goes) in self.goes.enumerate() {
+            let end = if run + 1usize < self.begins.len() { self.begins[run + 1usize] } else { i32.wrap(self.count) }
+            for id in self.begins[run]..end { out.push(follow(goes, id)) }
+        }
+        return out
+    }
+
+    /// Sends the first ID of each pair to the second. IDs the source side doesn't have are passed over. A large table is
+    /// written anew, so give it all that changes at once.
+    pub fn change(mut self, entries: List<(i32, i32)>) {
+        if entries.is_empty() { return }
+        var to = self.to_list()
+        for (id, new) in entries {
+            if id >= 0 and usize.wrap(id) < to.len() { to[usize.wrap(id)] = new }
+        }
+        self = IdMap.of(to, self.dst_len)
     }
 
     /// This map, then `next`: `a.then(b).get(x) == b.get(a.get(x))`. `next` must start where
     /// this one ends.
     pub fn then(self, next: IdMap) -> IdMap {
-        var out: List<i32> = []
-        out.reserve(self.map.len())
-        for t in self.map {
-            out.push(next.map[usize.wrap(t)])
+        if self.count == 0usize or next.count == 0usize {
+            var out: List<i32> = []
+            out.reserve(self.len())
+            for t in self.to_list() { out.push(next.get(t) ?? panic("{t} is past the next table")) }
+            return IdMap.of(out, next.dst_len)
         }
-        return IdMap { map: out, dst_len: next.dst_len }
+        // Run by run: a run that moves is cut where the next table's runs begin.
+        var out = IdMap { map: [], dst_len: next.dst_len, count: self.count }
+        for (run, goes) in self.goes.enumerate() {
+            var at = self.begins[run]
+            let end = if run + 1usize < self.begins.len() { self.begins[run + 1usize] } else { i32.wrap(self.count) }
+            if goes & 1 == 1 {
+                out.add(usize.wrap(at), all_to(next.get(goes >> 1) ?? panic("{goes >> 1} is past the next table")))
+                continue
+            }
+            let by = goes >> 1
+            var there = next.run_of(at + by)
+            while at < end {
+                let then = next.goes[there]
+                out.add(usize.wrap(at), if then & 1 == 1 { then } else { moved(by + (then >> 1)) })
+                there += 1usize
+                at = if there < next.begins.len() { next.begins[there] - by } else { end }
+            }
+        }
+        out.index()
+        return out
     }
 }
 
@@ -116,7 +245,7 @@ pub fn identity(n: usize) -> IdMap {
     for i in 0usize..n {
         out.push(i32.wrap(i))
     }
-    return IdMap { map: out, dst_len: n }
+    return IdMap.of(out, n)
 }
 
 /// One table's place in the data.
@@ -228,6 +357,7 @@ fn index_matches_embedded_directory() {
 }
 
 fn decode(e: Entry, body: usize) -> IdMap {
+    if e.src_len > FOLD_FROM { return decode_folded(e, body) }
     var out: List<i32> = [0; e.src_len]
     var start = 0usize
     var at = body + e.offset
@@ -251,6 +381,27 @@ fn decode(e: Entry, body: usize) -> IdMap {
     }
     assert(start == e.src_len)
     return IdMap { map: out, dst_len: e.dst_len }
+}
+
+// The same for a large table, whose runs are the data's own.
+fn decode_folded(e: Entry, body: usize) -> IdMap {
+    var out = IdMap { map: [], dst_len: e.dst_len, count: e.src_len }
+    var start = 0usize
+    var at = body + e.offset
+    let end = at + e.length
+    while at < end {
+        let head = varint(mut at)
+        let v = varint(mut at)
+        out.add(start, if head & 1 == 1 {
+            all_to(i32.wrap(v))
+        } else {
+            moved(i32.wrap(if v & 1 == 1 { -i64.wrap(v >> 1) - 1 } else { i64.wrap(v >> 1) }))
+        })
+        start += usize.wrap(head >> 1)
+    }
+    assert(start == e.src_len)
+    out.index()
+    return out
 }
 
 impl Mappings {

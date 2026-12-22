@@ -58,7 +58,7 @@ fn every_id_maps_to_a_valid_id() {
                     for t in [u, d] {
                         tables += 1usize
                         assert(t.len() > 0usize)
-                        for v in t.map {
+                        for v in t.to_list() {
                             assert(v >= 0 and usize.wrap(v) < t.dst_len)
                         }
                     }
@@ -77,7 +77,7 @@ fn injective(t: IdMap) -> bool {
     for _ in 0usize..t.dst_len {
         seen.push(false)
     }
-    for v in t.map {
+    for v in t.to_list() {
         if seen[usize.wrap(v)] {
             return false
         }
@@ -103,8 +103,8 @@ fn bijective_tables_round_trip() {
                 continue
             }
             assert(injective(d))
-            for (s, t) in u.map.enumerate() {
-                assert(d.map[usize.wrap(t)] == i32.wrap(s))
+            for (s, t) in u.to_list().enumerate() {
+                assert(at(d, t) == i32.wrap(s))
             }
             pairs += 1usize
         }
@@ -150,9 +150,9 @@ fn composed_equals_stepping() {
         for s in 0usize..c.len() {
             var x = i32.wrap(s)
             for t in tables {
-                x = t.map[usize.wrap(x)]
+                x = at(t, x)
             }
-            assert(c.map[s] == x)
+            assert(at(c, i32.wrap(s)) == x)
         }
     }
     // Composing one step is that step; the identity changes nothing.
@@ -278,4 +278,39 @@ fn the_blocks_of_1_10_stay_themselves_there() {
     // The observer came a version later.
     let observer = step_through(m, down, Registry.BlockState, OBSERVER_264)
     assert(observer / 16 == 23)
+}
+
+/// A folded table says the same as the list it was made of, whatever its runs, and after a change too.
+@test
+fn a_folded_table_says_what_its_list_says() {
+    // Stretches moved, sent to one ID, sent back and forth, and left alone.
+    var to = List<i32>()
+    for id in 0..9000 {
+        to.push(match id % 1000 {
+            0..=299 => id + 7,
+            300..=399 => 42,
+            400..=463 => if id % 2 == 0 { 5 } else { id },
+            464..=470 => id - 464,
+            _ => id,
+        })
+    }
+    var folded = IdMap.of(to.copy(), 10000usize)
+    assert(folded.folded() and folded.len() == 9000usize and folded.map.is_empty())
+    assert(folded.to_list() == to)
+    for (id, want) in to.enumerate() { assert(folded.get(i32.wrap(id)) == some(want), "{id}") }
+    assert(folded.get(-1) == none and folded.get(9000) == none)
+    folded.change([(0, 1), (63, 2), (64, 3), (8999, 4), (9000, 5), (-1, 6)])
+    to[0] = 1
+    to[63] = 2
+    to[64] = 3
+    to[8999] = 4
+    assert(folded.to_list() == to and folded.len() == 9000usize)
+    // The next table is folded in one case and a list in the other, and says what looking up twice says.
+    var next = List<i32>()
+    for id in 0..10000 { next.push(if id % 700 < 90 { 3 } else { (id * 3) % 4000 }) }
+    let twice = folded.then(IdMap.of(next.copy(), 4000usize))
+    for (id, over) in to.enumerate() { assert(twice.get(i32.wrap(id)) == some(next[usize.wrap(over)]), "{id}") }
+    assert(twice.dst_len == 4000usize and twice.len() == 9000usize)
+    // A small one stays a list.
+    assert(not IdMap.of(next[0usize..100usize].copy(), 4000usize).folded())
 }
