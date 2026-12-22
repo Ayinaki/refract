@@ -45,7 +45,7 @@ export const NODE_TESTS = ['tests/harness/test/*.test.js', '.github/scripts/*.te
 
 // `all` in a list is what calx-ci.sh takes for every file there is.
 const ALL = ['all']
-const EVERYTHING = { all: true, why: [], calx: ALL, fmt: ALL, tests: ALL, sweeps: Object.keys(SWEEPS), itemTable: true, plugin: true, harness: true, node: NODE_TESTS, docs: true }
+const EVERYTHING = { all: true, why: [], calx: ALL, fmt: ALL, tests: ALL, sweeps: Object.keys(SWEEPS), itemTable: true, plugin: true, harness: true, node: NODE_TESTS, docs: true, packs: true }
 
 /** The answer as it is, or why it can't be used. */
 export function understood (answer) {
@@ -53,7 +53,7 @@ export function understood (answer) {
   for (const field of files.concat('sweeps', 'why')) {
     if (!Array.isArray(answer[field]) || answer[field].some(f => typeof f !== 'string' || !f || /[\r\n]/.test(f))) throw new Error(`${field} is not a list of names`)
   }
-  for (const field of ['all', 'itemTable', 'plugin', 'harness', 'docs']) if (typeof answer[field] !== 'boolean') throw new Error(`${field} is not true or false`)
+  for (const field of ['all', 'itemTable', 'plugin', 'harness', 'docs', 'packs']) if (typeof answer[field] !== 'boolean') throw new Error(`${field} is not true or false`)
   for (const field of files) {
     const wrong = answer[field].find(f => !/^[\w./-]+$/.test(f) || f.startsWith('-') || f.split('/').includes('..'))
     if (wrong) throw new Error(`${field} has ${wrong}, which is no path of ours`)
@@ -100,7 +100,8 @@ export function plan (reached) {
     items: reached.itemTable ? [1, 2, 3].map(n => ({ number: n, part: `${n}/3`, last: n === 3 })) : [],
     harness: reached.harness || reached.docs ? BOTH : [],
     node: reached.node,
-    docs: reached.docs
+    docs: reached.docs,
+    packs: reached.packs
   }
 }
 
@@ -115,10 +116,11 @@ export function inWords (jobs, reached) {
     [jobs.sweeps.length, `the sweeps ${reached.sweeps.join(', ')}`],
     [jobs.items.length, 'every item'],
     [reached.node.length, `${count(reached.node, 'file')} of Node tests`],
-    [reached.docs, 'the compatibility chart']
+    [reached.docs, 'the compatibility chart'],
+    [reached.packs, 'every resource pack']
   ]
   const runs = lines.filter(([n]) => n).map(([, what]) => what)
-  const left = ['`calx check`', '`calx test`', 'the plugin', 'the sweeps', 'every item', 'the Node tests', 'the compatibility chart'].filter((_, i) => !lines[i][0])
+  const left = ['`calx check`', '`calx test`', 'the plugin', 'the sweeps', 'every item', 'the Node tests', 'the compatibility chart', 'the resource packs'].filter((_, i) => !lines[i][0])
   if (reached.sweeps.length) left.push(...Object.keys(SWEEPS).filter(name => !reached.sweeps.includes(name)).map(name => `the sweep ${name}`))
   return [`**Runs:** ${runs.join('; ') || 'nothing, as the change reaches no check'}.`,
     `**Not reached, so not run:** ${left.join(', ') || 'nothing'}.`,

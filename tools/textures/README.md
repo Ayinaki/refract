@@ -10,8 +10,9 @@ jar each file lies and what to change in it. The plugin fetches those bytes from
 starts.
 
 ```sh
-node tools/textures/build.js            # after any change here, and for a new Minecraft version
-node tools/textures/build.js --check    # fails if something here changed since. Needs no client
+node tools/textures/build.js            # after any change here or in the mappings, and for a new Minecraft version
+node tools/textures/build.js --check    # fails if something they are made from changed since, and says what. Needs no client
+node tools/textures/build.js --fresh    # works through every version again, as `ci` does
 node tools/textures/build.js --only 1.16.5,1.21.1   # while working: just these packs. Never commit what it leaves
 npm test --prefix tools/textures
 ```
@@ -37,6 +38,16 @@ has changed. The answers lie in the shared folder, under `facts`. To have them w
 ```sh
 node tools/textures/facts/all.mjs [version...]    # says in which folder they are
 ```
+
+**Only what changed is made again.** `build.js` works through several versions at once, as many as there are processors and
+memory for (4 GB stay free), each in a thread of its own. What came of a version is kept in the shared folder under a hash of all it goes by: the
+programs, 26.4's names, what the mappings say of that version, its facts, its lists and its client (`kept.js`). A new stand-in that only 1.16.5
+sees has one pack made again, and a change in `match.js` all of them. A pack that was read back once isn't read back again. What nobody has asked for
+in a week is deleted. `made.json` has the hash of each of these under `from`, by which `--check` and the tests say what is
+another one now.
+
+GitHub keeps nothing of it. On `main`, every night, and for a pull request that reaches the packs, `packs.yml` fetches the games, asks them for their
+facts, makes every pack from nothing and is red if anything comes out differently from what is in the repository.
 
 **For a new Minecraft version:** change `VERSION` in `jar.js` and the folder in `data.js`, give the version that
 is now the second newest its line in `clients.js`, run `build.js`, and commit `made.json` with what it
@@ -65,8 +76,11 @@ wrote in `engine/gen`. A new kind of item model stops it with the item's name.
 | `recipe.js` | Writes `engine/gen/textures.bin`, the recipe the plugin makes the packs by |
 | `pack.calx` | Makes the packs as the plugin does (`engine/textures`) |
 | `data.js`, `mappings.js` | Read the block states, the items and the engine's mappings |
+| `version.js` | What one version's pack is made of |
+| `lanes.js`, `lane.js` | The threads the versions are worked through in |
+| `kept.js` | What the packs are made from, and what was made from it before |
 | `build.js` | Runs it all, and writes `engine/gen/looks.bin`: what the engine sends as what |
-| `made.json` | What came out: each pack's items, size and SHA-1, and a hash of what it was made from |
+| `made.json` | What came out: each pack's items, size and SHA-1, and the hash of everything they were made from |
 
 To see a change in a game, build the plugin and run `node tests/harness/bin/textures.js --task <name>`. That
 fetches from Mojang and checks what reaches a bot and what the server keeps. Only a real client shows what is

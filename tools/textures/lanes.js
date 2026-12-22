@@ -50,5 +50,6 @@ export class Lanes {
     return lane
   }
 
-  close () { for (const lane of this.all) lane.terminate() }
+  /** Lets each lane come to its end by itself. */
+  close () { for (const lane of this.all) lane.postMessage('done') }
 }

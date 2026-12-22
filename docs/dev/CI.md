@@ -50,6 +50,7 @@ Which of `ci` runs for a change in one file, for example:
 | A scene of `real-client.yml` | Nothing: only the visits play it |
 | `tests/harness/lib/real-client/logs.js` | 4 files of Node tests |
 | `plugin/refract_plugin.calx` | `calx check` of one file, the plugin, 1 file of Node tests |
+| `tools/textures/match.js` | Every resource pack made from nothing (`packs.yml`), and the Node tests that read what it makes |
 | `engine/steps/s107_108/entry.calx` | `calx check` of 36 files and `calx test` of 34, the plugin, 9 of 10 sweeps, every item, 5 files of Node tests |
 | `engine/wire.calx` | `calx test` of 249 files, and all the rest |
 

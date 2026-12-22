@@ -48,7 +48,9 @@ async function check (entry, bytes) {
   return [...faults(zip, p.client, p.protocols[0]), ...seen, ...hides.map(f => `${f} is the game's own`)].map(f => `${p.version}: ${f}`)
 }
 
-parentPort.on('message', async ({ entry, zip }) => {
+parentPort.on('message', async message => {
+  if (message === 'done') return parentPort.close()
+  const { entry, zip } = message
   try {
     parentPort.postMessage({ said: zip ? await check(entry, zip) : told(await made(entry)) })
   } catch (error) {

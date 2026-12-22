@@ -17,7 +17,7 @@ const HERE = fileURLToPath(new URL('./', import.meta.url))
 // The mappings count by what they say of a version (`tables`), or a new one for 1.21.5 would have all of them made again.
 const MAPPINGS = 'engine/mappings/mappings.bin'
 // What of the engine puts a pack together, as pack.calx does.
-const ENGINE = ['recipe', 'cutout', 'picture', 'zip'].map(f => path.join(ROOT, `engine/textures/${f}.calx`))
+const ENGINE = ['tools/textures/pack.calx', 'engine/textures/recipe.calx', 'engine/textures/cutout.calx', 'engine/textures/picture.calx', 'engine/textures/zip.calx']
 
 /** The first 16 digits of the SHA-256 of `parts`, texts or bytes. */
 export function hashOf (...parts) {
@@ -56,7 +56,7 @@ export function sources (program) {
 }
 
 /** What of the engine makes the packs, as `sources`. */
-export const engine = () => Object.fromEntries([path.join(HERE, 'pack.calx'), ...ENGINE].map(f => [named(f), hashFile(f)]))
+export const engine = () => Object.fromEntries(ENGINE.map(f => [f, hashFile(path.join(ROOT, f))]))
 
 /** The hash of what the mappings say of the items and blocks of `protocols`. */
 export const tables = protocols => hashOf(...protocols.flatMap(p => ['item', 'block_state'].flatMap(r => [below(p, r), above(p, r)])).map(t => t.join()))

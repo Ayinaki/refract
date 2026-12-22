@@ -5,6 +5,7 @@
 #   plugin  the native plugin, on both systems
 #   sweeps and items: every packet and every item on every version
 #   harness the Node harness's unit tests (not `npm run selftest`, which starts Calcite)
+#   packs   every resource pack made from nothing, and compared with what the engine has of them
 #   calcite and tidy, on main only: the caches every other run reads (docs/dev/CI.md)
 #
 # Nothing here uses a secret or deploys anything.
@@ -48,6 +49,7 @@ jobs:
       harness: ${{ steps.plan.outputs.harness }}
       node: ${{ steps.plan.outputs.node }}
       docs: ${{ steps.plan.outputs.docs }}
+      packs: ${{ steps.plan.outputs.packs }}
     steps:
       # The pull request merged into main, and main, which is its first parent.
       - uses: actions/checkout@v4
@@ -323,11 +325,17 @@ jobs:
       - name: Compare what they opened with what reach.js says
         run: node tests/harness/bin/reach.js --verify "$REFRACT_READS"
 
+  packs:
+    name: Resource packs
+    needs: reach
+    if: needs.reach.outputs.packs == 'true'
+    uses: ./.github/workflows/packs.yml
+
   # One answer for all of it, as the jobs above have other names from one change to the next: red when one of them is red or was
   # stopped, green when each passed or wasn't reached.
   answer:
     name: ci
-    needs: [reach, check, test, plugin, sweeps, items, harness]
+    needs: [reach, check, test, plugin, sweeps, items, harness, packs]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -38,8 +38,8 @@ if (values.verify) {
     if (['tests/harness/test/reach.test.js', '.github/scripts/ci-plan.test.mjs'].includes(check)) continue
     for (const file of opened.filter(f => f in sources && f !== check)) {
       if (!known.has(file)) {
-        const { node, sweeps, itemTable, docs } = reach([file], sources)
-        known.set(file, new Set([...node, ...[...sweeps, itemTable && 'item-table', docs && 'compatibility'].map(program => `tests/harness/bin/${program}.js`)]))
+        const { node, sweeps, itemTable, docs, packs } = reach([file], sources)
+        known.set(file, new Set([...node, packs && 'tools/textures/build.js', ...[...sweeps, itemTable && 'item-table', docs && 'compatibility'].map(program => `tests/harness/bin/${program}.js`)]))
       }
       ties++
       if (!known.get(file).has(check)) missed.add(`${check} opens ${file}`)
