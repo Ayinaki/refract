@@ -86,12 +86,13 @@ packets. Its rows marked "Open" are what is left:
 
 - **The recipe book is empty** on 1.12 to 1.21.1. *Read in code.* From 1.13 its recipes go out in the same packet as the
   stonecutter's (`engine/steps/s767_768/cutting.calx`), so time a first join before and after.
-- **The smithing table doesn't open** on clients older than 1.19.4. *Read in code.* It needs a stand-in window.
+- **The second beacon effect and the ender chest** are not checked.
 - **Other windows**: storage, crafting, furnaces, brewing, anvil, enchanting, beacon, trading, riding, lectern, workshops. The
   stages for them are in #167. 1.11.2, 1.18.2, 1.20.1, 1.20.4 and 1.21.1 were never gone through, nor brewing on 1.20.6 and
   1.21.1.
 - *Suspected*: stacks with components on 1.17.1 to 26.4, the window's state number on 1.17, renaming an item that has a stand-in's
-  name in the anvil, and flicker on a slow connection.
+  name in the anvil, windows of mounts the client lacks, the title of a horse's window on 1.13.2 and older, and flicker on a
+  slow connection.
 
 ### Entities
 
@@ -107,8 +108,6 @@ out. All *read in the client's files* unless it says otherwise.
 - **A thrown potion can lose its colour** on 1.9 to 1.9.4. Vanilla has the same fault.
 - **Steering on 1.8**: how such a client rides and steers has not been designed yet.
 - **Not looked at**: angry wolves, the wood of a boat in Mojang's own client, and hitting a mob with Mojang's own 1.8.9.
-- **A `NullPointerException` in the log** of 1.8.9 to 1.10.2 when a mob appears. *Measured*, and the player notices nothing. The
-  metadata list in `spawn_entity_living` is empty, and one entry in it avoids the line.
 
 ### Interface
 
