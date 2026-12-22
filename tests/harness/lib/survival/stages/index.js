@@ -52,10 +52,12 @@ import closing from './closing.js'
 import pockets from './pockets.js'
 import wearing from './wearing.js'
 import bundle from './bundle.js'
+import stacks from './stacks.js'
 import holding from './holding.js'
 import creative from './creative.js'
 import otherHand from './other-hand.js'
 import operator from './operator.js'
+import hoard from './hoard.js'
 
 export const STAGES = [
   dig,
@@ -94,6 +96,7 @@ export const STAGES = [
   protectedArea,
   stonecutter,
   storage,
+  hoard,
   crafting,
   recipeBook,
   furnaces,
@@ -110,6 +113,7 @@ export const STAGES = [
   pockets,
   wearing,
   bundle,
+  stacks,
   holding,
   creative,
   otherHand,

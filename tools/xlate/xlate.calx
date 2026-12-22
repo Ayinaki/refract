@@ -2,7 +2,7 @@
 ///
 /// ```
 /// xlate --server <protocol> --client <protocol> --state <state> --bound <bound>
-///       [--reverse-out <file>] [--settings <toml>] [--strict]
+///       [--reverse-out <file>] [--times <file>] [--settings <toml>] [--strict]
 /// ```
 ///
 /// Standard input is a stream of packets going `bound`, in the format of the side they come
@@ -25,6 +25,9 @@
 ///
 /// Standard error gets one JSON object per line for each problem (README.md has the fields).
 ///
+/// `--times` writes how long the engine worked on each input packet: the processor time in microseconds, and the
+/// loop turns and calls if xlate was built with `calx build --fuel`. Calcite counts a plugin's work in both.
+///
 /// Exit status: 0 if no handler failed, 1 if a handler failed or the input wasn't a stream of
 /// frames, 2 if the arguments were wrong or the chain couldn't be built.
 module xlate
@@ -41,6 +44,7 @@ import std.cli.{cli}
 import std.fs
 import std.io.{flush, read, write}
 import std.process.{exit}
+import std.time.{ThreadClock}
 
 /// Translates a stream of Minecraft packets between two protocol versions.
 @cli(name: "xlate")
@@ -55,6 +59,8 @@ struct Args {
     bound: String
     /// A file for the packets the engine sends the other way.
     reverse_out: String?
+    /// A file for what each input packet took: microseconds and loop turns, one line per packet.
+    times: String?
     /// The plugin's settings, as in its config.toml: `true_heights = true`.
     settings: String?
     /// Refuse to start if any step of the chain leaves a packet unhandled.
@@ -69,6 +75,19 @@ struct Tally {
     consumed: usize
     // Why the stream can't be read further, if it can't.
     broken: String?
+}
+
+// The runtime counts turns down from what it is given, in a build with `--fuel`.
+extern "C" fn cx_fuel_set(fuel: i64)
+extern "C" fn cx_fuel_left() -> i64
+
+// More turns than any packet takes.
+const TURNS: i64 = 1000000000000
+
+// The processor time the engine took for each packet, in nanoseconds, and its turns, if anyone wants to know.
+struct Times {
+    wanted: bool
+    spent: List<(u64, i64)>
 }
 
 // `text` as a JSON string. It is built as bytes because the text is UTF-8 and only single
@@ -143,7 +162,7 @@ fn put_labelled(to: mut List<u8>, frames: List<u8>, way: Bound, number: i64) {
 // `same`, packets sent the other way to `reverse`, and one line per problem to `lines`.
 // Without `only` each packet says which way it goes, and all of them end up labelled in `same`.
 // `first_packet` is the number of the first packet in `input`.
-fn translate(t: mut Translator, only: Bound?, input: List<u8>, first_packet: i64, same: mut List<u8>, reverse: mut List<u8>, lines: mut List<String>) -> Tally {
+fn translate(t: mut Translator, only: Bound?, input: List<u8>, first_packet: i64, same: mut List<u8>, reverse: mut List<u8>, lines: mut List<String>, times: mut Times) -> Tally {
     var tally = Tally { packets: 0, failed: 0, consumed: 0usize, broken: none }
     var out = Output.new()
     loop {
@@ -181,7 +200,13 @@ fn translate(t: mut Translator, only: Bound?, input: List<u8>, first_packet: i64
             },
         }
         let body = input[body_start..span_end]
+        if times.wanted { unsafe { cx_fuel_set(TURNS) } }
+        let began = if times.wanted { some(unsafe { ThreadClock.now() }) } else { none }
         let routed = if bound == Bound.Clientbound { t.clientbound(id, body, mut out) } else { t.serverbound(id, body, mut out) }
+        if let from = began {
+            let turns = TURNS - unsafe { cx_fuel_left() }
+            times.spent.push((unsafe { ThreadClock.now() }.nanos_since(from), turns))
+        }
         match routed {
             Routed.Forward(new_id) => {
                 var frame = List<u8>()
@@ -280,11 +305,12 @@ fn main() {
     var packets: i64 = 0
     var failed: i64 = 0
     var broken: String? = none
+    var times = Times { wanted: args.times != none, spent: [] }
     loop {
         let got = read(mut input, 65536usize)
         var same = List<u8>()
         var lines = List<String>()
-        let tally = translate(mut translator, bound, input, packets, mut same, mut reverse, mut lines)
+        let tally = translate(mut translator, bound, input, packets, mut same, mut reverse, mut lines, mut times)
         packets += tally.packets
         failed += tally.failed
         write(same)
@@ -307,6 +333,16 @@ fn main() {
     if let path = args.reverse_out {
         if let err(e) = fs.write(path, reverse) {
             eprintln(note_line("reverse_out", -1, "couldn't write `{path}`: {e}"))
+            exit(2)
+        }
+    }
+    if let path = args.times {
+        var text = List<u8>()
+        for (ns, turns) in times.spent {
+            text.extend("{ns / 1000} {turns}\n".to_bytes())
+        }
+        if let err(e) = fs.write(path, text) {
+            eprintln(note_line("times", -1, "couldn't write `{path}`: {e}"))
             exit(2)
         }
     }
@@ -340,7 +376,8 @@ fn translates_a_stream_and_reports_what_it_dropped() {
     var same = List<u8>()
     var reverse = List<u8>()
     var lines = List<String>()
-    let tally = translate(mut t, some(Bound.Clientbound), input, 0, mut same, mut reverse, mut lines)
+    var times = Times { wanted: false, spent: [] }
+    let tally = translate(mut t, some(Bound.Clientbound), input, 0, mut same, mut reverse, mut lines, mut times)
     assert(tally.packets == 3 and tally.failed == 0 and tally.broken == none)
     assert(tally.consumed == 10usize)
     // keep_alive is ID 0x00 in 1.8.
@@ -358,7 +395,8 @@ fn the_handshake_goes_out_with_the_servers_protocol() {
     var same = List<u8>()
     var reverse = List<u8>()
     var lines = List<String>()
-    let tally = translate(mut t, some(Bound.Serverbound), input, 0, mut same, mut reverse, mut lines)
+    var times = Times { wanted: false, spent: [] }
+    let tally = translate(mut t, some(Bound.Serverbound), input, 0, mut same, mut reverse, mut lines, mut times)
     assert(tally.packets == 2 and lines.len() == 0usize)
     // 107 is 0x6B.
     assert(same == from_hex("0f006b096c6f63616c686f737463dd01 0100"))
@@ -371,7 +409,8 @@ fn a_stream_that_is_not_frames_stops() {
     var same = List<u8>()
     var reverse = List<u8>()
     var lines = List<String>()
-    let tally = translate(mut t, some(Bound.Clientbound), from_hex("021f05 00 021f05"), 0, mut same, mut reverse, mut lines)
+    var times = Times { wanted: false, spent: [] }
+    let tally = translate(mut t, some(Bound.Clientbound), from_hex("021f05 00 021f05"), 0, mut same, mut reverse, mut lines, mut times)
     assert(tally.packets == 1)
     assert((tally.broken ?? String("")) == "Frame length cannot be zero")
     assert(same == from_hex("020005"))
@@ -391,7 +430,8 @@ fn a_connection_goes_both_ways_and_says_which_packet_came_of_what() {
     var same = List<u8>()
     var reverse = List<u8>()
     var lines = List<String>()
-    let tally = translate(mut t, none, from_hex("03001f05 03010005"), 0, mut same, mut reverse, mut lines)
+    var times = Times { wanted: false, spent: [] }
+    let tally = translate(mut t, none, from_hex("03001f05 03010005"), 0, mut same, mut reverse, mut lines, mut times)
     assert(tally.packets == 2 and tally.consumed == 8usize and lines.len() == 0usize and reverse.len() == 0usize)
     // To the client as 0x00, of packet 0; to the server as 1.9's 0x0B, of packet 1.
     assert(to_hex(same) == "04000000050401010b05", to_hex(same))

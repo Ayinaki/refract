@@ -156,6 +156,116 @@ fn a_client_that_gives_lengths_gets_its_stack_back_whole() ! Error {
     assert(back == "0024{stack}", "{back}")
 }
 
+// A box (78) with 27 stacks of "Rock" with a model, each of another size.
+fn full_box() -> Parts {
+    var w = Writer.new()
+    w.varint(27)
+    for i in 1..28 {
+        w.present(true)
+        w.varint(1)
+        w.varint(i)
+        w.raw(from_hex(String("020006080004526f636b0a03613a62")))
+    }
+    return Parts { count: 1, item: 1, added: [(6, from_hex(String("080003426f78"))), (78, w.into_bytes())], removed: [] }
+}
+
+// The stack the client gets if the server fills `n` slots of its inventory with `stack`.
+fn many_down(t: mut Translator, client: i32, stack: Parts, n: i32) -> List<u8> ! Error {
+    var w = Writer.new()
+    w.varint(0)
+    w.varint(0)
+    w.varint(n)
+    for _ in 0..n { stack.write(mut w, false) }
+    w.varint(0)
+    var out = Output.new()
+    match t.clientbound(id_of(SERVER, Bound.Clientbound, "window_items"), w.into_bytes(), mut out) {
+        Routed.Forward(_) => panic("nothing was noted"),
+        Routed.Translated => {},
+    }
+    for p in out.problems { panic("{p.step}: {p.message}") }
+    let sent = out.body(out.to_client[0])
+    // The window, the state from 1.17.1 on, the count, and at the end an empty cursor from 1.17.1 on.
+    let head = 3usize
+    let tail = if client >= 756 { 1usize } else { 0usize }
+    let one = (sent.len() - head - tail) / usize.wrap(n)
+    assert(one * usize.wrap(n) == sent.len() - head - tail, "{client}: {sent.len()} bytes for {n}")
+    return sent[head..head + one]
+}
+
+@test
+fn a_full_box_comes_back_with_all_that_is_in_it() ! Error {
+    let box = full_box()
+    var w = Writer.new()
+    w.i16(36)
+    box.write(mut w, true)
+    let whole = to_hex(w.into_bytes())
+    for client in [47, 110, 210, 315, 340, 404, 498, 578, 754, 758, 763, 765, 767, 769] {
+        // One goes down with everything, more of them with less and less.
+        var (first, last) = (0usize, 65536usize)
+        for n in [1, 12, 40] {
+            var t = try session(client)
+            let shown = try many_down(mut t, client, box, n)
+            assert(shown.len() <= last, "{client}: {n} boxes of {shown.len()}")
+            last = shown.len()
+            if n == 1 { first = last }
+            let back = try up(mut t, client, shown)
+            assert(back == whole, "{client}, {n} boxes: {to_hex(shown)} -> {back}")
+        }
+        assert(last * 3usize < first * 2usize, "{client}: {last} of {first}")
+    }
+}
+
+@test
+fn a_player_may_name_a_full_box() ! Error {
+    var t = try session(765)
+    let shown = try many_down(mut t, 765, full_box(), 40)
+    var fields = try fields_in(shown)
+    var display = LinkedMap<String, Tag>()
+    display.insert(String("Name"), Tag.String(String("\"Mine\"")))
+    fields.insert(String("display"), Tag.Compound(display))
+    var renamed = full_box()
+    renamed.added[0] = (6, from_hex(String("0800044d696e65")))
+    var w = Writer.new()
+    w.i16(36)
+    renamed.write(mut w, true)
+    let back = try up(mut t, 765, with_fields(shown, fields))
+    assert(back == to_hex(w.into_bytes()), back)
+}
+
+@test
+fn more_than_one_call_can_try_out_still_comes_back() ! Error {
+    // Forty stacks that all differ, each with 2 KB of its own data: too many trips for one packet.
+    for client in [47, 404, 765] {
+        var t = try session(client)
+        var w = Writer.new()
+        w.varint(0)
+        w.varint(0)
+        w.varint(40)
+        let long = String("x").repeat(2000usize)
+        var last = stack_of(ROCK)
+        for i in 0..40 {
+            last = stack_of(ROCK)
+            last.count = 1
+            var data = LinkedMap<String, Tag>()
+            data.insert(String("k"), Tag.String("{i}{long}"))
+            var body = Writer.new()
+            write(mut body, Form.Nameless, some(Tag.Compound(data)))
+            last.added[0] = (0, body.into_bytes())
+            last.write(mut w, false)
+        }
+        w.varint(0)
+        var out = Output.new()
+        _ = t.clientbound(id_of(SERVER, Bound.Clientbound, "window_items"), w.into_bytes(), mut out)
+        for p in out.problems { panic("{p.step}: {p.message}") }
+        // The last one again, as the client got it.
+        let shown = try down(mut t, client, last)
+        var want = Writer.new()
+        want.i16(36)
+        last.write(mut want, true)
+        assert((try up(mut t, client, shown)) == to_hex(want.into_bytes()), "{client}")
+    }
+}
+
 @test
 fn a_stack_that_loses_nothing_gets_no_note() ! Error {
     // Three stone called "Rock".

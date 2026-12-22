@@ -221,9 +221,13 @@ impl MobClicks {
 
     /// Slot `slot` of window `window` gets `stack` from the server, or from a creative player.
     pub fn put(self, h: mut Hands, window: i32, slot: i32, stack: Parts?) {
+        if let held = stack { self.fill(mut h, window, slot, held) } else { h.empty(window, slot) }
+    }
+
+    /// The slot gets `held`.
+    pub fn fill(self, h: mut Hands, window: i32, slot: i32, held: Parts) {
         let at = h.place(window, slot) else return
         h.slots[at] = none
-        let held = stack else return
         let other = held.item >= 0 and usize.wrap(held.item) < self.stand_ins.len() and self.stand_ins[usize.wrap(held.item)]
         if not other or held.size() > MAX_STACK { return }
         var w = Writer.new()
@@ -321,6 +325,12 @@ impl Hands {
 
     fn select(mut self, slot: i32) {
         if slot >= 0 and slot < 9 { self.selected = usize.wrap(slot) }
+    }
+
+    /// Slot `slot` of window `window` gets nothing.
+    pub fn empty(mut self, window: i32, slot: i32) {
+        let at = self.place(window, slot) else return
+        self.slots[at] = none
     }
 
     // Where in `slots` slot `slot` of window `window` is.
