@@ -37,7 +37,7 @@ const OF_A_STAND_IN = {
   'held back': ['Not let go everywhere', 'Up to 1.12.2 the game says nothing to the server of a block it thinks can\'t go there.'],
   use: ['Used another way', 'What holding the use button does in the player\'s own game.'],
   stack: ['Another stack size', 'The game takes its limit from the stand-in, and doesn\'t let the player stack past it.'],
-  wear: ['Durability', 'Whether the item has a durability bar.'],
+  wear: ['Durability', 'Whether the item has a durability bar, and whether the bar is as long as the real one, new, worn and about to break.'],
   'made of': ['Another material', 'Told by the tool that digs it best. It decides how the block looks and how long the game thinks digging takes.'],
   language: ['A name the game has a word for', 'It is shown in English.'],
   name: ['Another name', ''],

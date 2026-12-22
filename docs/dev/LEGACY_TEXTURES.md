@@ -17,7 +17,7 @@ repository, the plugin file, a release, a CI cache or an artifact, screenshots w
 
 - **Every missing item has its own look on 1.14 and newer.** 809 items on 1.14.4, 28 on 26.3, with
   Minecraft's own models and textures.
-- **Blocks are harder.** A game has only so many states to spare. 1.16.5 shows 209 of the 548 blocks it lacks as they are, and
+- **Blocks are harder.** A game has only so many states to spare. 1.16.5 shows 211 of the 548 blocks it lacks as they are, and
   1.21.1 65 of 251: full cubes, leaves, plants, flat things, doors, trapdoors and fence gates. Most stairs and slabs, all walls and fences,
   and everything a game draws in code can't have their look. [BLOCK_LOOKS](../BLOCK_LOOKS.md) lists every block with the reason. The other versions follow.
 - **On 1.8 to 1.12 there is little to gain.** There are looks to spare for about 60 of 900 missing blocks, and
@@ -142,6 +142,22 @@ Items are easier:
 Up to 1.21.3 a stand-in has one look, whatever state the item is in: a recovery compass points one way, and a
 bundle doesn't show whether there is something in it. From 1.21.4 the pack has the newest game's own item
 definitions, which say what changes the look.
+
+**A stack of an item that wears out.** Most missing items stack, and 1.9 to 1.13.2 only tell items apart that wear out
+and so don't stack themselves. What these games do with such a stack was tried in Mojang's own 1.12.2 and 1.13.2 on 22 December 2026
+(`tests/harness/scenes/stacks.json`, run 50959157353, 500 ms late each way, each picture of the swords read): ten stone swords that
+can't break, beside the same clicks with cobblestone.
+
+| | What the player sees |
+|---|---|
+| The count, picking up all or half, putting in an empty slot, number keys, throwing one | As with cobblestone |
+| Putting on more of the same, one or all, shift click onto the same | Wrong until the server has answered, such as 9 for 10, then right. Refract has the server answer every click there with the whole window |
+| Spreading by dragging | The same: one in each slot until the answer, then the right numbers |
+| Use on a block, with an empty other hand | Nothing by itself, and the server hears of it |
+| Use on a block, with a torch in the other hand | **The torch is placed too**, in the same click. The game goes on to the other hand when the first one's item did nothing |
+
+So it can be done for items that aren't blocks, once Refract drops the use of the other hand where the real item took the
+click. Blocks are better off with a stand-in that is a block: a sword shows none until the server has placed it.
 
 ## 4. Shape and behaviour
 
@@ -290,7 +306,7 @@ What was looked at:
 | Fetching from Mojang, a second start, a damaged pack, nine ways to fail or be denied, and strict mode (`tests/harness/bin/textures.js`) | Run against Calcite `a72680fb` on Windows, with a look at what Calcite hands out each time |
 | Calcite serving the packs to Mojang's own client (run 50929079972, each picture read) | 1.16.5 and 1.21.4: the pack loaded, and each missing item shows its own look in a chest |
 | The same with Calcite `4a01b34d` (run 50933843575, each picture read) | 1.8.9 and 1.16.5: the game asked, downloaded the pack from Calcite and loaded it. On 1.16.5 all 710 missing items show a look of their own, and six were right in the hand. On 1.8.9 leaf litter and the moss block show theirs, and the rest their stand-ins. Two faults, neither in how the pack gets there: `dirt_path` on 1.8.9 becomes an item the game has no picture for, and `cherry_leaves` and `pale_oak_leaves` on 1.16.5 look tinted green |
-| **Every look of every block** beside the same block in 26.4.1, in Mojang's own client (run 50946196659, scene `new-blocks.json`, each picture read and compared with `compare-gallery.js`) | Right on both: 1,203 looks on 1.16.5 and 669 on 1.21.1. What differs is where in its place a plant stands and the sparks of a vault. The 84 and 79 kinds of blocks that lend a state look as they always did |
+| **Every look of every block** beside the same block in 26.4.1, in Mojang's own client (run 50963510619, scene `new-blocks.json`, each picture read and compared with `compare-gallery.js`) | Right on both: 1,199 looks on 1.16.5 and 669 on 1.21.1. What differs is where in its place a plant stands, the sparks of a vault, and water: some looks sit on a state that can't stand in it, so they show dry. A big dripleaf on 1.16.5 is one of them. It sits on leaves, so that players can stand on it. One petal of the spore blossom is black on 1.16.5 where there is a block below: the game works out its soft shadow too far. The fix comes with the versions from 1.14 on. The kinds of blocks that lend a state look as they always did |
 | **Natural terrain** in Mojang's own client, beside 26.4.1 (run 50959347616, scene `natural.json`, all 14 pictures of each read): lush, dripstone and sulfur caves, the deep dark, a cherry grove, a pale garden, a poplar forest and a mangrove swamp | Right on 1.16.5 and 1.21.1: stone, ores, trees, leaves, moss, roots, petals and cave vines look as in 26.4.1. What stands out are the blocks without a look, for which the game has no spare state: moss carpets as wool ones on both (pale moss only on 1.21.1), and on 1.16.5 sculk veins and glow lichen as green vines and pointed dripstone as a wall |
 | **Playing with the pack**: bots on 1.16.5 and 1.21.1, on Calcite `9a5fc47c` with the packed plugin (`survival --packs`, stages `dig`, `new-blocks`, `block-looks`, `refused`, `place`, `substitute` and `use`, and on 1.16.5 `stand`, `pickup`, `drop` and `guesses`) | Verified end to end. Every state with a look and every real one that lends its own arrives as it should in a chunk: 3,936 on 1.16.5 and 1,679 on 1.21.1. 21 and 24 blocks were dug, one for each kind of carrier, and placed where they have an item |
 | **Chunks of deepslate** through the engine: 1,000 of them, each with eight sections of deepslate, its ores, tuff and what else lies there (five runs each, the median) | Not slower. 1.8.9: 250 ms before the blocks, 251 with them. 1.16.5 with the pack: 133 and 127 |

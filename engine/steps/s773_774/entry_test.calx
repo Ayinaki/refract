@@ -8,6 +8,7 @@ import pipeline.{Atlas, Mode, Output, Routed, Translator}
 import state.{Bound, State}
 import step.{Step, expect_complete}
 import steps.s773_774.entry.{step}
+import steps.s773_774.store.{new_store, serve}
 import wire.{MAX_STRING, Writer, from_hex, to_hex}
 
 @test
@@ -398,6 +399,117 @@ fn tags_leave_out_what_has_no_counterpart() {
     assert(sent == ["{cb("tags")}:{hex(want)}"], "{sent}")
 }
 
+fn slot_with(window: i32, slot: i16, item: i32) -> Writer {
+    var w = Writer.new()
+    w.varint(window)
+    w.varint(1)
+    w.i16(slot)
+    w.varint(1)
+    w.varint(item)
+    w.varint(0)
+    w.varint(0)
+    return w
+}
+
+fn sent_as(text: str) -> Writer {
+    return Writer.on(from_hex(text))
+}
+
+// A player (entity 7) with an iron spear (1299 in 1.21.11) in the first hotbar slot.
+fn with_a_spear() -> Translator {
+    var t = translator(State.Play)
+    var login = Writer.new()
+    login.i32(7)
+    login.bool(false)
+    _ = down(mut t, State.Play, "login", login)
+    _ = down(mut t, State.Play, "set_slot", slot_with(0, 36, 1299))
+    return t
+}
+
+fn sb(name: str) -> i32 {
+    return id_of(774, State.Play, Bound.Serverbound, name)
+}
+
+// `player_action` of kind `kind` without a block.
+fn act(kind: str) -> String {
+    return "{sb("block_dig")}:{kind}00000000000000000000"
+}
+
+@test
+fn a_click_with_a_spear_is_a_stab() {
+    var t = with_a_spear()
+    // An attack on entity 9 and the swing behind it.
+    assert(up(mut t, "use_entity", sent_as("090100")).len() == 0usize)
+    assert(up(mut t, "arm_animation", sent_as("00")) == [act("07")])
+    _ = up(mut t, "tick_end", Writer.new())
+    // An empty click, and a use of a block with its swing.
+    assert(up(mut t, "arm_animation", sent_as("00")) == [act("07")])
+    assert(up(mut t, "use_entity", sent_as("09000000")) == ["{sb("use_entity")}:09000000"])
+    assert(up(mut t, "arm_animation", sent_as("00")) == ["{sb("arm_animation")}:00"])
+    // Another slot, and a real sword.
+    assert(up(mut t, "held_item_slot", sent_as("0001")) == ["{sb("held_item_slot")}:0001"])
+    assert(up(mut t, "use_entity", sent_as("090100")) == ["{sb("use_entity")}:090100"])
+    assert(up(mut t, "arm_animation", sent_as("00")) == ["{sb("arm_animation")}:00"])
+    _ = down(mut t, State.Play, "set_player_inventory", sent_as("01010001000000"))
+    assert(up(mut t, "use_entity", sent_as("090100")) == ["{sb("use_entity")}:090100"])
+}
+
+@test
+fn a_charge_with_a_spear_does_not_slow_the_client_and_ends_with_the_button() {
+    var t = with_a_spear()
+    let use = "00010000000000000000"
+    assert(up(mut t, "use_item", sent_as(use)) == ["{sb("use_item")}:{use}"])
+    // The player's living flags (8): uses something. Another player's stay.
+    assert(down(mut t, State.Play, "entity_metadata", sent_as("07080001ff")) == ["{cb("entity_metadata")}:07080000ff"])
+    assert(down(mut t, State.Play, "entity_metadata", sent_as("08080001ff")) == ["{cb("entity_metadata")}:08080001ff"])
+    let end = "{sb("tick_end")}:"
+    for _ in 0..5 { assert(up(mut t, "tick_end", Writer.new()) == [end.copy()]) }
+    assert(up(mut t, "tick_end", Writer.new()) == [act("05"), end.copy()])
+    assert(up(mut t, "tick_end", Writer.new()) == [end.copy()])
+    // Nobody stabs while they charge.
+    _ = up(mut t, "use_item", sent_as(use))
+    _ = down(mut t, State.Play, "entity_metadata", sent_as("07080001ff"))
+    _ = up(mut t, "tick_end", Writer.new())
+    assert(up(mut t, "arm_animation", sent_as("00")) == [act("05"), act("07")])
+    // With an empty hand the client is told.
+    _ = down(mut t, State.Play, "set_player_inventory", sent_as("0000"))
+    assert(down(mut t, State.Play, "entity_metadata", sent_as("07080001ff")) == ["{cb("entity_metadata")}:07080001ff"])
+}
+
+@test
+fn a_1_8_client_is_told_that_it_charges() {
+    var s = new_store()
+    serve(mut s, 47)
+    s.spears.put(0, 36, true)
+    s.spears.used(0)
+    assert(s.spears.flags(1u8) == 1u8)
+    serve(mut s, 107)
+    assert(s.spears.flags(1u8) == 0u8)
+}
+
+@test
+fn a_creative_client_puts_a_spear_in_its_own_hand() {
+    var t = with_a_spear()
+    _ = up(mut t, "held_item_slot", sent_as("0001"))
+    assert(up(mut t, "arm_animation", sent_as("00")) == ["{sb("arm_animation")}:00"])
+    // Slot 37: one iron sword (931), with custom_data (0) of 20 bytes: {"Refract|774": 2598}, twice 1299.
+    assert(up(mut t, "set_creative_slot", sent_as("002501a307010000140a03000b526566726163747c37373400000a2600")).len() == 1usize)
+    assert(up(mut t, "arm_animation", sent_as("00")) == [act("07")])
+    // The same slot emptied.
+    _ = up(mut t, "set_creative_slot", sent_as("002500"))
+    assert(up(mut t, "arm_animation", sent_as("00")) == ["{sb("arm_animation")}:00"])
+}
+
+@test
+fn a_slot_a_click_changes_holds_no_spear_until_the_server_says_so() {
+    var t = with_a_spear()
+    // Window 0, state 1, slot 36, button 0, a click, one slot changed: 36, now empty; nothing carried.
+    _ = up(mut t, "window_click", sent_as("0001002400000100240000"))
+    assert(up(mut t, "arm_animation", sent_as("00")) == ["{sb("arm_animation")}:00"])
+    _ = down(mut t, State.Play, "set_slot", slot_with(0, 36, 1299))
+    assert(up(mut t, "arm_animation", sent_as("00")) == [act("07")])
+}
+
 fn bytes(text: str) -> Writer {
     var w = Writer.new()
     w.raw(from_hex(String(text)))
@@ -429,6 +541,23 @@ fn a_nautilus_opens_as_a_hopper() {
     // The next window is an ordinary one.
     _ = down(mut t, State.Play, "open_window", bytes("030208000161"))
     assert(down(mut t, State.Play, "set_slot", bytes("0308000205010000")) == ["{slot}:0308000205010000"])
+}
+
+@test
+fn a_spear_is_known_in_a_nautilus_s_window() {
+    var t = translator(State.Play)
+    _ = down(mut t, State.Play, "spawn_entity", spawn(300, 88))
+    _ = down(mut t, State.Play, "open_horse_window", bytes("03000000012c"))
+    // Two slots of its own and the player's 36, by the server's count. The first hotbar slot is the 30th.
+    var content = Writer.new()
+    content.raw([3, 7, 38])
+    for i in 0..38 { content.raw(if i == 29 { from_hex(String("01930a0000")) } else { [0] }) }
+    content.u8(0)
+    _ = down(mut t, State.Play, "window_items", content)
+    assert(up(mut t, "arm_animation", sent_as("00")) == [act("07")])
+    // The server takes it out of that slot again.
+    _ = down(mut t, State.Play, "set_slot", bytes("0308001d00"))
+    assert(up(mut t, "arm_animation", sent_as("00")) == ["{sb("arm_animation")}:00"])
 }
 
 @test

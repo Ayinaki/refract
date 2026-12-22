@@ -9,12 +9,14 @@ module types.patch
 import nbt.tag.{Form, read, write}
 import std.nbt.{Tag}
 import types.ids.{Ids}
-import types.substitute.{checked, fields_of, put_mark, stand_in, take_mark}
+import types.substitute.{checked, fields_of, put_mark, stand_in, take_mark, wear_back, wear_down}
 import wire.{Reader, Writer, from_hex, to_hex}
 
 /// The components the mark and the name live in, in 26.1's numbering, which 26.4 has too. Codecs
 /// name a component by it whatever the versions they translate between call it.
 pub const CUSTOM_DATA: i32 = 0
+pub const MAX_DAMAGE: i32 = 2
+pub const DAMAGE: i32 = 3
 pub const CUSTOM_NAME: i32 = 6
 pub const ITEM_NAME: i32 = 9
 /// The components a resource pack picks a model by.
@@ -35,6 +37,10 @@ pub struct Patch {
     // `item_model` and `custom_model_data`, as `data`, behind their type. One the patch takes away
     // is there with an empty place.
     models: List<(i32, usize, usize, usize)> = []
+    // The type of `damage` in the destination, and where it is, as `data`.
+    damage: (i32, usize, usize, usize)? = none
+    // The stack says itself how many uses it lasts, and the client reads that.
+    own_uses: bool = false
     // The stack has a name of its own, or takes the item's away.
     has_name: bool
 }
@@ -57,6 +63,10 @@ impl Patch {
         self.kept += 1
         if c == CUSTOM_DATA {
             self.data = some((start, inside, self.body.len()))
+        } else if c == DAMAGE {
+            self.damage = some((to, start, inside, self.body.len()))
+        } else if c == MAX_DAMAGE {
+            self.own_uses = true
         } else if c == CUSTOM_MODEL_DATA or c == ITEM_MODEL {
             self.models.push((c, start, inside, self.body.len()))
         } else if c == CUSTOM_NAME or c == ITEM_NAME {
@@ -121,6 +131,9 @@ impl Patch {
             let (c, start, inside, end) = self.models[i]
             self.models[i] = (c, moved(out, start), moved(out, inside), moved(out, end))
         }
+        if let (to, start, inside, end) = self.damage {
+            self.damage = some((to, moved(out, start), moved(out, inside), moved(out, end)))
+        }
         for i in 0usize..self.names.len() {
             let (start, end) = self.names[i]
             self.names[i] = (moved(out, start), moved(out, end))
@@ -131,6 +144,22 @@ impl Patch {
         if let (start, _, end) = self.data.take() {
             self.cut([(start, end)])
         }
+    }
+
+    fn damaged(self) -> i32? ! Error {
+        let (_, _, inside, end) = self.damage else return none
+        var r = Reader.new(self.range(inside, end))
+        return some(try r.varint())
+    }
+
+    // Writes `damage` where the stack says `before`.
+    fn wear(mut self, damage: i32, before: i32) {
+        if damage == before { return }
+        let (to, start, _, end) = self.damage.take() else return
+        self.cut([(start, end)])
+        var one = Writer.new()
+        one.varint(damage)
+        self.add(DAMAGE, to, one)
     }
 
     /// The item to send for `item`, which the step maps to `mapped`. Going down, a stand-in's patch
@@ -152,6 +181,9 @@ impl Patch {
         var fields = try self.custom_data()
         let naming = named and not name.is_empty() and not self.has_name
         put_mark(mut fields, hi, item, naming)
+        if let damage = try self.damaged() {
+            if not self.own_uses { self.wear(wear_down(mut fields, hi, item, damage), damage) }
+        }
         self.cut_data()
         self.add_nbt(CUSTOM_DATA, kinds.0, Tag.Compound(fields))
         if naming {
@@ -177,6 +209,9 @@ impl Patch {
         }
         var fields = try self.custom_data()
         let (real, given) = take_mark(mut fields, hi) else return none
+        if let damage = try self.damaged() {
+            if not self.own_uses { self.wear(wear_back(mut fields, hi, real, damage), damage) }
+        }
         self.cut_data()
         if given {
             let names = self.names.copy()
@@ -255,6 +290,30 @@ fn a_mark_goes_in_and_out_of_prefixed_and_plain_patches() ! Error {
         patch.write(mut after)
         assert(to_hex(after.into_bytes()) == to_hex(before.into_bytes()))
     }
+}
+
+@test
+fn a_worn_stand_in_gets_its_own_damage_and_gives_it_back() ! Error {
+    // 1.21.9's copper pickaxe (918) lasts 190 uses, and an iron one 250.
+    let down = try Ids.between(773, 772)
+    let up = try Ids.between(772, 773)
+    let shown = try down.item(918)
+    for prefixed in [false, true] {
+        var patch = Patch.new(prefixed)
+        patch.add(CUSTOM_DATA, 0, Writer.on(from_hex("0a010001610100")))
+        patch.add(DAMAGE, 3, Writer.on([95]))
+        patch.add(6, 6, Writer.on([1, 2]))
+        assert((try patch.settle(down, 918, shown, true, (0, 6))) == shown)
+        assert((try patch.damaged()) == some(125) and patch.kept == 3)
+        assert((try patch.settle(up, shown, 0, false, (0, 6))) == 918)
+        assert((try patch.damaged()) == some(95) and patch.kept == 3)
+    }
+    // A stack that says how long it lasts is read by the client itself.
+    var own_uses = Patch.new(false)
+    own_uses.add(MAX_DAMAGE, 2, Writer.on([100]))
+    own_uses.add(DAMAGE, 3, Writer.on([95]))
+    _ = try own_uses.settle(down, 918, shown, true, (0, 6))
+    assert((try own_uses.damaged()) == some(95))
 }
 
 @test

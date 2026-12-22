@@ -39,7 +39,13 @@ export default {
       }
       const click = (slot, button = 0, mode = 0) => client.clickAs(slot, button, mode, screen)
       await act(ctx, `put in ${item}`, screen, [], () => { click(screen.at(36)); click(0) }, { exact: false })
-      const rows = stonecutterRows(protocol, client.recipes, screen.read(0))
+      // Before 1.14 the rows are stacks in a chest, and a click on one presses it.
+      const chest = screen.kind === 'generic_9x6'
+      const result = chest ? 8 : 1
+      if (chest) await ctx.until(() => screen.read(9), 1500)
+      const rows = chest
+        ? Array.from({ length: 45 }, (_v, n) => clientStack(protocol, screen.read(9 + n))).filter(Boolean)
+        : stonecutterRows(protocol, client.recipes, screen.read(0))
       seen[item] = rows.map(r => r.name)
       if (!rows.length) { ctx.problem(`${item}: the stonecutter offers nothing`); continue }
       const own = isNative(protocol, item)
@@ -47,11 +53,12 @@ export default {
       const wrong = []
       let makes = 0
       for (const [n, row] of rows.entries()) {
-        client.write('enchant_item', { windowId: screen.id, enchantment: n })
-        const made = () => clientStack(protocol, screen.read(1))
-        const right = await ctx.until(() => made()?.name === row.name && made().count === row.count && screen.props.get(0) === n, 700)
+        if (chest) click(9 + n)
+        else client.write('enchant_item', { windowId: screen.id, enchantment: n })
+        const made = () => clientStack(protocol, screen.read(result))
+        const right = await ctx.until(() => made()?.name === row.name && made().count === row.count && made().variant === row.variant && (chest ? !client.cursor() : screen.props.get(0) === n), 700)
         // A block the client lacks has the rows of the one it is shown as, and may make something else.
-        const other = !own && (made() ? screen.props.get(0) === n : screen.props.get(0) === -1)
+        const other = !chest && !own && (made() ? screen.props.get(0) === n : screen.props.get(0) === -1)
         if (made()) makes++
         if (!right && !other) wrong.push(`row ${n} shows ${row.count} ${row.name}, and pressing it makes ${describe(made())} with row ${screen.props.get(0)} chosen`)
       }
@@ -59,10 +66,12 @@ export default {
       if (wrong.length) ctx.problem(`${item}: ${wrong.length} of ${rows.length} rows are wrong: ${wrong.slice(0, 4).join('; ')}`)
       if (item === 'stone') {
         const before = await holdings(ctx)
-        const last = clientStack(protocol, screen.read(1))
-        await act(ctx, 'take the result', screen, [], () => { click(1); click(screen.at(20)) }, { exact: false })
+        const last = clientStack(protocol, screen.read(result))
+        await act(ctx, 'take the result', screen, [], () => { click(result); click(screen.at(20)) }, { exact: false })
         const got = (await server.inventory())[20]
-        if (got?.name !== last?.name || got?.count !== last?.count) ctx.problem(`the server has ${describe(got)} after taking ${describe(last)}`)
+        // A stand-in has the name of what it is.
+        const named = (last?.customName ?? last?.itemName)?.toLowerCase().replaceAll(' ', '_')
+        if (![last?.name, named].includes(got?.name) || got?.count !== last?.count) ctx.problem(`the server has ${describe(got)} after taking ${describe(last)}`)
         if ((await holdings(ctx)).stone !== before.stone) ctx.problem('taking the result changed the stone the player carries')
       }
     }

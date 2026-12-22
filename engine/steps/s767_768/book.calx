@@ -42,7 +42,8 @@ pub struct Book {
     bytes: List<u8>
     /// Whether each of the four books is open and shows only what can be made.
     pub settings: List<u8>
-    /// The stonecutter's recipes as `declare_recipes` has them, and how many.
+    /// The stonecutter's recipes as `declare_recipes` has them, after those for the property sets, and how
+    /// many these are together.
     cuts: List<u8>
     cut_count: i32
     /// The item tags, in 1.21.3's IDs, and as ingredients.
@@ -81,7 +82,7 @@ impl Book {
         self.tags.insert(name, items)
     }
 
-    /// The stonecutter's recipes, `count` of them, as `declare_recipes` has them.
+    /// The recipes that are in no book, `count` of them, as `declare_recipes` has them.
     pub fn cut(mut self, count: i32, written: own List<u8>) {
         self.cut_count = count
         self.cuts = written
