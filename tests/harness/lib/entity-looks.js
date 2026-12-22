@@ -48,6 +48,12 @@ export const KNOWN = [
   { about: /^Painting\.painting_variant$/, clients: [47, 777], why: 'The sweep makes up a painting that is in no registry, and our 26.4.1 protocol data writes its size as two ints where the jar has varints. Paintings of the registry arrive.' }
 ]
 
+/** What a player does see, though not by the entity's data, which is all the table looks at. */
+export const ELSEWHERE = [
+  // `engine/steps/s770_771/ghastlings.calx`: a small ghast by an attribute, and before 1.20.5 a squid.
+  { type: 'happy_ghast', field: 'AgeableMob.baby' }
+]
+
 /** Fields that change nothing a player sees, or only on a client that has them. */
 export const UNSEEN = [
   /^AbstractArrow\.(in_ground|pierce_level)$/, /\.from_bucket$/, /\.age_locked$/, /\.sound_variant$/, /\.villager_data_finalized$/, /\.immune_to_zombification$/,

@@ -5,7 +5,8 @@ module steps.s770_771.clientbound
 
 import nbt.tag.{Form, copy}
 import step.{Ctx, Handler}
-import steps.s770_771.store.{FALLING_BLOCK, Store, custom_stat}
+import steps.s770_771.ghastlings
+import steps.s770_771.store.{FALLING_BLOCK, Ghast, HAPPY_GHAST, SCALE_770, Store, custom_stat}
 import types.chunk.{sections}
 import types.item.{SetOf}
 import types.metadata
@@ -51,12 +52,20 @@ impl Handler<Store> for SpawnEntity {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let id = try ctx.r.varint()
         ctx.w.varint(id)
-        try ctx.r.copy_to(mut ctx.w, 16usize)
+        let uuid = try ctx.r.bytes(16usize)
+        ctx.w.raw(uuid)
         let kind = try ctx.r.varint()
         ctx.w.varint(try ctx.store.down.ids.entity(kind))
         ctx.store.entities.insert(id, kind)
-        // Position and the three angles.
-        try ctx.r.copy_to(mut ctx.w, 27usize)
+        let at = (try ctx.r.f64(), try ctx.r.f64(), try ctx.r.f64())
+        ctx.w.f64(at.0)
+        ctx.w.f64(at.1)
+        ctx.w.f64(at.2)
+        let turn = try ctx.r.bytes(3usize)
+        ctx.w.raw(turn)
+        if kind == HAPPY_GHAST {
+            ctx.store.ghasts.insert(id, Ghast { uuid: uuid, at: at, turn: turn, baby: false, scale: 1.0, kept: LinkedMap<u8, List<u8>>() })
+        }
         let data = try ctx.r.varint()
         ctx.w.varint(if kind == FALLING_BLOCK { try ctx.store.down.ids.state(data) } else { data })
         ctx.r.copy_rest_to(mut ctx.w)
@@ -70,7 +79,37 @@ impl Handler<Store> for RemoveEntities {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let n = try ctx.r.count(MAX_LIST)
         for _ in 0usize..n {
-            _ = ctx.store.entities.remove(try ctx.r.varint())
+            let id = try ctx.r.varint()
+            _ = ctx.store.entities.remove(id)
+            _ = ctx.store.ghasts.remove(id)
+        }
+        ctx.pass()
+    }
+}
+
+/// `rel_entity_move` and `entity_move_look`: only watched, for happy ghasts.
+pub struct StepBy {}
+
+impl Handler<Store> for StepBy {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        if not ctx.store.ghasts.is_empty() {
+            let id = try ctx.r.varint()
+            let by = (try ctx.r.i16(), try ctx.r.i16(), try ctx.r.i16())
+            ghastlings.moves(mut ctx.store, id, by)
+        }
+        ctx.pass()
+    }
+}
+
+/// `sync_entity_position`: only watched, for happy ghasts.
+pub struct SyncEntityPosition {}
+
+impl Handler<Store> for SyncEntityPosition {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        if not ctx.store.ghasts.is_empty() {
+            let id = try ctx.r.varint()
+            let at = (try ctx.r.f64(), try ctx.r.f64(), try ctx.r.f64())
+            ghastlings.moved(mut ctx.store, id, at)
         }
         ctx.pass()
     }
@@ -78,26 +117,41 @@ impl Handler<Store> for RemoveEntities {
 
 /// `entity_metadata`: the entries of item frames, paintings and happy ghasts placed as 1.21.5
 /// has them (`Store.metadata_index`), and the IDs in the values mapped. The serializers are the
-/// same on both sides.
+/// same on both sides. Whether a happy ghast is a baby goes its own way (`ghastlings`).
 pub struct EntityMetadata {}
 
 impl Handler<Store> for EntityMetadata {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let entity = try ctx.r.varint()
-        ctx.w.varint(entity)
+        let ghast = ctx.store.ghasts.contains(entity)
+        var baby: bool? = none
+        var out = Writer.new()
+        out.varint(entity)
         loop {
             let entry = try metadata.next(mut ctx.r) else break
-            let index = ctx.store.metadata_index(entity, entry.index)
-            if index < 0 {
-                var scrap = Writer.new()
-                try metadata.value(ctx.store.down, entry.serializer, mut ctx.r, mut scrap)
+            if ghast and entry.index == ghastlings.BABY and entry.serializer == ghastlings.BOOLEAN {
+                baby = some(try ctx.r.bool())
                 continue
             }
-            ctx.w.u8(u8.wrap(index))
-            ctx.w.varint(entry.serializer)
-            try metadata.value(ctx.store.down, entry.serializer, mut ctx.r, mut ctx.w)
+            let index = ctx.store.metadata_index(entity, entry.index)
+            var one = Writer.new()
+            one.varint(entry.serializer)
+            try metadata.value(ctx.store.down, entry.serializer, mut ctx.r, mut one)
+            if index < 0 {
+                continue
+            }
+            let body = one.into_bytes()
+            out.u8(u8.wrap(index))
+            out.raw(body)
+            if ghast {
+                ghastlings.keep(mut ctx.store, entity, u8.wrap(index), body)
+            }
         }
-        ctx.w.u8(metadata.END)
+        out.u8(metadata.END)
+        if let b = baby {
+            ghastlings.grow(mut ctx, entity, b)
+        }
+        ctx.to_client("entity_metadata", out)
     }
 }
 
@@ -107,14 +161,16 @@ pub struct UpdateAttributes {}
 
 impl Handler<Store> for UpdateAttributes {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.w.varint(try ctx.r.varint())
+        let entity = try ctx.r.varint()
+        ctx.w.varint(entity)
         let n = try ctx.r.count(MAX_LIST)
         var body = Writer.new()
         var kept = 0
         for _ in 0usize..n {
             let attribute = try ctx.store.down.ids.attribute(try ctx.r.varint())
             var one = Writer.new()
-            try ctx.r.copy_to(mut one, 8usize)
+            let base = try ctx.r.f64()
+            one.f64(if attribute == some(SCALE_770) { ghastlings.resize(mut ctx.store, entity, base) } else { base })
             let modifiers = try ctx.r.count(MAX_LIST)
             one.varint(i32.wrap(modifiers))
             for _ in 0usize..modifiers {
