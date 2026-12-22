@@ -31,7 +31,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # ci.yml is the one place that names the Calx release.
-      - run: echo "CALX_RELEASE=$(sed -n 's/^  CALX_RELEASE: //p' .github/workflows/ci.yml)" >> "$GITHUB_ENV"
+      - run: |
+          echo "CALX_RELEASE=$(sed -n 's/^  CALX_RELEASE: //p' .github/workflows/ci.yml)" >> "$GITHUB_ENV"
       - uses: ./.github/actions/calx
       # The games say themselves what their blocks are, and the newest need Java 25.
       - uses: actions/setup-java@v4
