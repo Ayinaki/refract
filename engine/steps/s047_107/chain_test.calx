@@ -3,7 +3,7 @@ module steps.s047_107.chain_test
 
 import gen.packets.{packet_names}
 import pipeline.{Atlas, Mode, Output, Routed, Translator}
-import state.{State}
+import state.{Bound, State}
 import step.{Step}
 import steps.s047_107.entry as legacy
 import steps.s107_108.entry as dimension
@@ -447,4 +447,59 @@ fn a_climber_stands_outside_the_servers_thicker_ladder() ! Error {
     assert(out.problems.is_empty())
     _ = t.serverbound(4, from_hex("{against}00"), mut out)
     server(out, 12, "40252666666666664051800000000000c00400000000000000")
+}
+
+// The line above the hotbar the client is left with after a packet of the server's, "" for an empty one, or none if none came.
+fn above_hotbar(t: mut Translator, name: str, body: String) -> String? ! Error {
+    let id = packet_names(110, State.Play, Bound.Clientbound).position(|n| n == name)!
+    var out = Output.new()
+    _ = t.clientbound(i32.wrap(id), from_hex(body), mut out)
+    assert(out.problems.is_empty())
+    var line: String? = none
+    for p in out.to_client {
+        if p.id != 2 { continue }
+        var r = Reader.new(out.body(p))
+        let text = try r.string(32767)
+        if try r.u8() == 2 { line = some(text.replace("\{\"text\":\"", "").replace("\"\}", "")) }
+    }
+    return line
+}
+
+fn title(text: str) -> String {
+    var w = Writer.new()
+    w.string("\"{text}\"", 32767)
+    return to_hex(w.into_bytes())
+}
+
+@test
+fn a_boss_bar_stays_above_the_hotbar_and_gives_way_to_the_servers_own_line() ! Error {
+    var t = try translator(110)
+    let (one, two) = ("00000000000000000000000000000001", "00000000000000000000000000000002")
+    let second = String("00000000000000010000000000000001")
+    // No bar: the time brings no line.
+    assert(try above_hotbar(mut t, "update_time", second.copy()) == none)
+    // Added, half full, and there again each second.
+    assert(try above_hotbar(mut t, "boss_bar", "{one}00{title("One")}3f000000000000") == some("One§r 50%"))
+    for _ in 0..4 { assert(try above_hotbar(mut t, "update_time", second.copy()) == some("One§r 50%")) }
+    // The one that changed last is shown.
+    assert(try above_hotbar(mut t, "boss_bar", "{two}00{title("Two")}3f800000000000") == some("Two§r 100%"))
+    assert(try above_hotbar(mut t, "boss_bar", "{one}023e800000") == some("One§r 25%"))
+    // The server's own line has its three seconds, whatever the bar does.
+    var line = Writer.new()
+    line.string("\{\"text\":\"Coins\"\}", 32767)
+    line.u8(2)
+    assert(try above_hotbar(mut t, "chat", to_hex(line.into_bytes())) == some("Coins"))
+    assert(try above_hotbar(mut t, "boss_bar", "{one}023f800000") == none)
+    assert(try above_hotbar(mut t, "update_time", second.copy()) == none)
+    assert(try above_hotbar(mut t, "update_time", second.copy()) == none)
+    assert(try above_hotbar(mut t, "update_time", second.copy()) == some("One§r 100%"))
+    // A bar that isn't shown goes without a word, the shown one makes room for the other.
+    assert(try above_hotbar(mut t, "boss_bar", "{one}01") == some("Two§r 100%"))
+    assert(try above_hotbar(mut t, "boss_bar", "{one}00{title("One")}3f000000000000") == some("One§r 50%"))
+    assert(try above_hotbar(mut t, "boss_bar", "{two}01") == none)
+    // It outlives a death, and leaves an empty line behind.
+    _ = try above_hotbar(mut t, "respawn", String("0000000000000764656661756c74"))
+    assert(try above_hotbar(mut t, "update_time", second.copy()) == some("One§r 50%"))
+    assert(try above_hotbar(mut t, "boss_bar", "{one}01") == some(""))
+    assert(try above_hotbar(mut t, "update_time", second) == none)
 }
