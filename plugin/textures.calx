@@ -46,19 +46,25 @@ const GONE: u32 = 11
 /// A slice's place: the pack's number times this, and the slice's.
 const TURNS: usize = 1024
 
-/// `watch`'s own callback number, and how many ticks lie between two looks. A fetch may take 30
-/// seconds and still come through.
+/// `watch`'s own callback number, and how many ticks lie between two looks.
 pub const WATCH: u32 = 0x55000000
-const LOOK_EVERY: u32 = 700
+const LOOK_EVERY: u32 = 100
+/// How many looks in a row may find the chain where it was: 15 seconds, and 35 while it waits for a
+/// fetch, which may take 30 and still come through. An empty server stands still after a minute,
+/// and nothing looks then, so a chain that stopped has to be under way again by that time.
+const PATIENCE: u64 = 3
+const PATIENCE_FETCHING: u64 = 7
 /// How many times the chain is started in all.
 const TRIES: u64 = 3
 
 /// What the plugin remembers while the server runs: how many steps the chain has taken, with the
 /// number of the try above them. 0 when no chain runs, or when Refract may remember nothing: then
-/// nothing looks in on it either. `SEEN` is what it was at the last look, and `LOOKS` the task that
-/// looks.
+/// nothing looks in on it either. `SEEN` is what it was at the last look, `STILL` how many looks in a
+/// row have found it so, `FETCHING` whether it waits for a fetch, and `LOOKS` the task that looks.
 const BEAT: str = "textures"
 const SEEN: str = "textures_seen"
+const STILL: str = "textures_still"
+const FETCHING: str = "textures_fetching"
 const LOOKS: str = "textures_looks"
 const ONE_TRY: u64 = 1 << 32
 
@@ -101,7 +107,7 @@ fn begin(g: GlobalCtx) ! AbiError {
     _ = try file(g, FileOp.List, String(FOLDER), [], callback(g, LISTED, 0))
 }
 
-/// Looks whether the chain has moved since last time, and starts it over if it hasn't.
+/// Looks whether the chain has moved since last time, and starts it over if it has stood still for long.
 pub fn watch(g: GlobalCtx) ! AbiError {
     let now = beat(g)
     if now == 0 {
@@ -109,11 +115,20 @@ pub fn watch(g: GlobalCtx) ! AbiError {
         if let err(_) = cancel_task(g, Task { raw: recall(g.token, String(LOOKS)) ?? 0 }) { return }
         return
     }
-    let turn = now / ONE_TRY
     if now != (recall(g.token, String(SEEN)) ?? 0) {
         keep(g, SEEN, now)
-    } else if turn < TRIES {
+        keep(g, STILL, 0)
+        return
+    }
+    let still = (recall(g.token, String(STILL)) ?? 0) + 1
+    keep(g, STILL, still)
+    if still < (if (recall(g.token, String(FETCHING)) ?? 0) == 0 { PATIENCE } else { PATIENCE_FETCHING }) {
+        return
+    }
+    let turn = now / ONE_TRY
+    if turn < TRIES {
         keep(g, BEAT, (turn + 1) * ONE_TRY)
+        keep(g, FETCHING, 0)
         try begin(g)
     } else {
         give_up(g, "the server was too busy to finish them in {TRIES} tries")
@@ -133,6 +148,7 @@ pub fn done(g: GlobalCtx, target: u64) -> bool ! AbiError {
     }
     if now != 0 {
         keep(g, BEAT, now + 1)
+        keep(g, FETCHING, 0)
     }
     let r = try result(g, AsyncOp { raw: u64_le(try input(g)) })
     let at = usize(number & 0xFFFF)
@@ -205,7 +221,7 @@ fn fetch(g: GlobalCtx, at: usize) ! AbiError {
     var ask = Request.get(if other.is_empty() { r.url.copy() } else { other })
     ask.headers.push((String("Range"), range(r.parts[at])))
     match http(g, ask, callback(g, FETCHED, at)) {
-        ok(_) => return,
+        ok(_) => keep(g, FETCHING, 1),
         err(e) => give_up(g, "the address in newer_textures_source can't be asked ({e.name()})"),
     }
 }

@@ -12,12 +12,13 @@ module steps.s773_774.clientbound
 import nbt.tag.{Form, copy, write}
 import std.nbt.{Tag}
 import step.{Ctx, Handler}
+import steps.s773_774.spears.{is_spear}
 import steps.s773_774.store.{Anger, PLAYER, Store, ZOMBIE_NAUTILUS, is_anger, keeps, new_mount}
 import types.item.{SetOf}
 import types.metadata
 import types.particle.{particle}
 import types.recipe.{recipe_display, slot_display}
-import types.substitute.{note}
+import types.substitute.{note, peek}
 import types.window.{NOWHERE}
 import wire.{MAX_STRING, Reader, Writer}
 
@@ -48,6 +49,9 @@ const NAUTILUS_ONE_CM: i32 = 22
 /// remaining time as an `int` (1); and `humanoid_arm` (38), which the main hand of players and
 /// mannequins uses where 1.21.10 has a `byte` (0).
 const SER_BYTE: i32 = 0
+
+/// Where a living entity says that it uses something (minecraft-data `metadataKeys`).
+const LIVING_FLAGS: u8 = 8
 const SER_INT: i32 = 1
 const SER_LONG: i32 = 2
 const SER_ARM_774: i32 = 38
@@ -77,6 +81,21 @@ fn remaining(end: i64, now: i64) -> i32 {
 /// angry", which 1.21.11's client works out itself and 1.21.10's is told.
 pub struct SetTime {}
 
+/// Tells the server that the client let go of what it uses (`RELEASE_USE_ITEM`).
+pub fn let_go(ctx: mut Ctx<Store>) {
+    action(mut ctx, 5)
+}
+
+/// Sends the server the `player_action` `kind`, for one that has no block.
+pub fn action(ctx: mut Ctx<Store>, kind: i32) {
+    var body = Writer.new()
+    body.varint(kind)
+    body.i64(0)
+    body.u8(0)
+    body.varint(0)
+    ctx.to_server("block_dig", body)
+}
+
 impl Handler<Store> for SetTime {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let game = try ctx.r.i64()
@@ -102,15 +121,20 @@ impl Handler<Store> for SetTime {
             calm.u8(metadata.END)
             ctx.to_client("entity_metadata", calm)
         }
+        if ctx.store.spears.second() {
+            let_go(mut ctx)
+        }
     }
 }
 
-/// `login`: only watched, for the player's entity.
+/// `login`: only watched, for the player's entity and its ID.
 pub struct Login {}
 
 impl Handler<Store> for Login {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.store.entities.insert(try ctx.r.i32(), PLAYER)
+        let id = try ctx.r.i32()
+        ctx.store.entities.insert(id, PLAYER)
+        ctx.store.player = id
         ctx.pass()
     }
 }
@@ -183,6 +207,12 @@ impl Handler<Store> for EntityMetadata {
                 ctx.w.u8(entry.index)
                 ctx.w.varint(SER_INT)
                 ctx.w.varint(remaining(end, now))
+                continue
+            }
+            if entity == ctx.store.player and entry.index == LIVING_FLAGS and entry.serializer == SER_BYTE {
+                ctx.w.u8(entry.index)
+                ctx.w.varint(SER_BYTE)
+                ctx.w.u8(ctx.store.spears.flags(try ctx.r.u8()))
                 continue
             }
             let serializer = try metadata.serializer(774, 773, entry.serializer) else {
@@ -364,6 +394,14 @@ impl Handler<Store> for SoundEntity {
     }
 }
 
+/// Whether the stack that comes next in `ctx.r` is a spear. Reads nothing.
+fn spear_next(ctx: mut Ctx<Store>) -> bool ! Error {
+    let start = ctx.r.mark()
+    let item = try peek(mut ctx.r, 774)
+    ctx.r.seek(start)
+    return is_spear(item)
+}
+
 // Keeps the name tag of entity `id`, which comes next. Reads nothing.
 fn name_tag(ctx: mut Ctx<Store>, id: i32) ! Error {
     let start = ctx.r.mark()
@@ -431,7 +469,8 @@ fn pane() -> List<u8> {
     return w.into_bytes()
 }
 
-/// `window_items` (vanilla `container_set_content`).
+/// `window_items` (vanilla `container_set_content`). Watched for spears, as every packet that puts something
+/// in the player's inventory (see `spears`).
 pub struct ContainerContent {}
 
 impl Handler<Store> for ContainerContent {
@@ -440,10 +479,13 @@ impl Handler<Store> for ContainerContent {
         ctx.w.varint(window)
         ctx.w.varint(try ctx.r.varint())
         let n = try ctx.r.count(MAX_LIST)
+        ctx.store.spears.opened(window, i32.wrap(n))
         if ctx.store.mount.is(window) {
             var stacks = List<List<u8>>()
-            for _ in 0usize..n {
+            for i in 0usize..n {
                 note(mut ctx)
+                let spear = try spear_next(mut ctx)
+                ctx.store.spears.put(window, i32.wrap(i), spear)
                 var stack = Writer.new()
                 try ctx.store.down.slot(mut ctx.r, mut stack)
                 stacks.push(stack.into_bytes())
@@ -453,8 +495,10 @@ impl Handler<Store> for ContainerContent {
             for stack in shown { ctx.w.raw(stack) }
         } else {
             ctx.w.varint(i32.wrap(n))
-            for _ in 0usize..n {
+            for i in 0usize..n {
                 note(mut ctx)
+                let spear = try spear_next(mut ctx)
+                ctx.store.spears.put(window, i32.wrap(i), spear)
                 try ctx.store.down.slot(mut ctx.r, mut ctx.w)
             }
         }
@@ -474,6 +518,8 @@ impl Handler<Store> for ContainerSetSlot {
         let slot = try ctx.r.i16()
         // A mount shown as a hopper has no slot without a place in it.
         ctx.w.i16(if ctx.store.mount.is(window) { i16.wrap(ctx.store.mount.down(i32(slot)) ?? NOWHERE) } else { slot })
+        let spear = try spear_next(mut ctx)
+        ctx.store.spears.put(window, i32(slot), spear)
         note(mut ctx)
         try ctx.store.down.slot(mut ctx.r, mut ctx.w)
     }
@@ -494,9 +540,22 @@ pub struct SetPlayerInventory {}
 
 impl Handler<Store> for SetPlayerInventory {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.w.varint(try ctx.r.varint())
+        let slot = try ctx.r.varint()
+        ctx.w.varint(slot)
+        let spear = try spear_next(mut ctx)
+        ctx.store.spears.keep(slot, spear)
         note(mut ctx)
         try ctx.store.down.slot(mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `held_item_slot` (vanilla `set_held_slot`): only watched, for the slot in the hand.
+pub struct SetSelectedSlot {}
+
+impl Handler<Store> for SetSelectedSlot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.store.spears.select(try ctx.r.varint())
+        ctx.pass()
     }
 }
 

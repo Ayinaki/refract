@@ -5,7 +5,8 @@ module steps.s340_393.entities
 import nbt.tag.{Form, copy}
 import step.{Ctx, Handler}
 import steps.s340_393.chunk.{effect_state, state}
-import steps.s340_393.items.{down, plain}
+import steps.s340_393.items.{down}
+import steps.s340_393.legacy.{legacy}
 import steps.s340_393.store.{Store, new_store}
 import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
 
@@ -100,7 +101,7 @@ fn metadata(s: Store, kind: i32, r: mut Reader, w: mut Writer) ! Error {
             3 | 4 => out.string(try r.string(MAX_STRING), MAX_STRING),
             5 => {
                 if try r.present() {
-                    out.string(plain(try r.string(262144), 256), 256)
+                    out.string(legacy(try r.string(262144), 256), 256)
                 } else { out.string(String(""), 256) }
             },
             6 => { _ = try down(s, mut r, mut out, named: false) },

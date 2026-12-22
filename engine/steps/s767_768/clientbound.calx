@@ -9,7 +9,7 @@ import step.{Ctx, Handler}
 import steps.s767_768.choices.{CHEST, CHOICES, FIRST}
 import steps.s767_768.cutting.{MENU, recipe_name}
 import steps.s767_768.lectern.{LECTERN, readable}
-import steps.s767_768.recipes.{declare}
+import steps.s767_768.recipes.{declare, sets_as_recipes}
 import steps.s767_768.store.{ARROW, CREAKING, CREAKING_TRANSIENT, DOLPHIN, FALLING_BLOCK, GLOW_SQUID, MINECART_BLOCK, Mob, SALMON, SPECTRAL_ARROW, SQUID, Store, TRIDENT, boat_type, minecart}
 import types.chunk.{sections}
 import types.cutting.{item_set}
@@ -1203,15 +1203,18 @@ const ITEM_STACK: i32 = 3
 /// `declare_recipes` (vanilla `update_recipes`): from 1.21.2 the server sends item property sets
 /// and the stonecutter's recipes only, and 1.21.1 wants every recipe by name, which the 1.21.3
 /// packets never carry. The client gets the stonecutter's, under names of the step's own, and with them
-/// those in its recipe book (`steps.s767_768.book`). One without a stonecutter chooses from stacks
-/// (`steps.s767_768.choices`).
+/// those in its recipe book (`steps.s767_768.book`) and one for each property set it has slots for. One
+/// without a stonecutter chooses from stacks (`steps.s767_768.choices`).
 pub struct UpdateRecipes {}
 
 impl Handler<Store> for UpdateRecipes {
     fn run(ctx: mut Ctx<Store>) ! Error {
+        var sets = Map<String, List<i32>>()
         for _ in 0usize..try ctx.r.count(MAX_LIST) {
-            _ = try ctx.r.string(MAX_STRING)
-            for _ in 0usize..try ctx.r.count(MAX_LIST) { _ = try ctx.r.varint() }
+            let name = try ctx.r.string(MAX_STRING)
+            var items = List<i32>()
+            for _ in 0usize..try ctx.r.count(MAX_LIST) { items.push(try ctx.r.varint()) }
+            sets.insert(name, items)
         }
         ctx.store.cutter.clear()
         ctx.store.choices.clear_cuts()
@@ -1246,6 +1249,7 @@ impl Handler<Store> for UpdateRecipes {
             if not takes.is_empty() { sent.push((i, takes)) }
         }
         var out = Writer.new()
+        let made_up = if ctx.store.book.declares() { try sets_as_recipes(ctx.store, sets, mut out) } else { 0 }
         for (n, (i, takes)) in sent.enumerate() {
             out.string(recipe_name(n), MAX_STRING)
             out.varint(STONECUTTING)
@@ -1259,7 +1263,7 @@ impl Handler<Store> for UpdateRecipes {
             }
             out.raw(results[i])
         }
-        ctx.store.book.cut(i32.wrap(sent.len()), out.into_bytes())
+        ctx.store.book.cut(made_up + i32.wrap(sent.len()), out.into_bytes())
         declare(mut ctx)
     }
 }

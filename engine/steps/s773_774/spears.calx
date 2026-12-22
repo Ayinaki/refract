@@ -1,0 +1,297 @@
+/// Spears in the hand of a client up to 1.21.10, which is shown a sword.
+///
+/// A 1.21.11 client stabs with a spear at every click, whatever it points at: it sends the action
+/// `STAB` and leaves the rest to the server (`Minecraft.startAttack`, `piercingAttack`). A server
+/// refuses an ordinary attack with one. And it lets a player who charges with a spear walk at full
+/// speed, which is the item's `use_effects`.
+///
+/// An older client knows none of it. It hits with its sword, so nothing would ever be hurt. From 1.9
+/// on it is told by its own metadata that it uses something, and then walks at a fifth of its speed,
+/// where a charge does nothing on foot. So:
+///
+/// - A click with a spear becomes a stab. The client's own swing goes with it: the server swings the
+///   arm itself, and a click that comes too early must not empty the charge, as a swing does.
+/// - The client isn't told that it uses a spear. It then repeats the use every fourth tick for as
+///   long as the button is down, as it does for anything that isn't held, and the step tells the
+///   server when that stops.
+///
+/// 1.8 blocks with the sword by itself. It slows down for that, and says when the button is let go.
+module steps.s773_774.spears
+
+/// The spears' item IDs in 1.21.11, wood to netherite (registry report).
+const FIRST: i32 = 1296
+const LAST: i32 = 1302
+
+/// The player's own slots at the end of every window that has them: 27 and the hotbar.
+const OWN: i32 = 36
+
+/// Client ticks without a use after which the button is up. A use comes every fourth.
+const LET_GO: i32 = 6
+
+/// Client ticks to wait for the server's word that the use began, on a slow connection.
+const PATIENCE: i32 = 40
+
+pub struct Spears {
+    /// Which hotbar slots hold one.
+    hotbar: [bool; 9]
+    offhand: bool = false
+    selected: i32 = 0
+    /// The last window the server filled, and how many slots it has.
+    window: i32 = 0
+    size: i32 = 0
+    /// The client holds a use of it by itself (1.8).
+    pub guards: bool = false
+    /// The server says that the player charges with one.
+    charging: bool = false
+    /// Client ticks since the last use of one, or -1.
+    since: i32 = -1
+    /// Times the server told the time since then. A client before 1.21.2 that stands still sends
+    /// something only once a second.
+    seconds: i32 = 0
+    /// The swing that comes next belongs to a use or a drop.
+    acted: bool = false
+    /// The client digs, and whether its first swing for that has come.
+    digging: bool = false
+    begun: bool = false
+    /// It swung in this tick.
+    swung: bool = false
+}
+
+/// What a swing of the main hand is.
+pub enum Click {
+    Swing,
+    Stab,
+}
+
+pub fn is_spear(item: i32?) -> bool {
+    let id = item else return false
+    return id >= FIRST and id <= LAST
+}
+
+impl Spears {
+    pub fn new() -> Spears {
+        return Spears { hotbar: [false; 9] }
+    }
+
+    pub fn main(self) -> bool {
+        return self.hotbar[usize.wrap(self.selected)]
+    }
+
+    /// Slot `slot` of the player's inventory, as `set_player_inventory` counts: the hotbar first,
+    /// the off hand 40.
+    pub fn keep(mut self, slot: i32, spear: bool) {
+        if slot >= 0 and slot < 9 {
+            self.hotbar[usize.wrap(slot)] = spear
+        } else if slot == 40 {
+            self.offhand = spear
+        }
+    }
+
+    /// The server fills window `window` of `size` slots.
+    pub fn opened(mut self, window: i32, size: i32) {
+        self.window = window
+        self.size = size
+    }
+
+    /// Slot `slot` of window `window`: the player's own has the hotbar at 36 and the off hand at 45,
+    /// any other that shows the player's slots has the hotbar last.
+    pub fn put(mut self, window: i32, slot: i32, spear: bool) {
+        if window == 0 {
+            self.keep(if slot == 45 { 40 } else { slot - OWN }, spear)
+        } else if window == self.window and self.size > OWN and slot < self.size {
+            let first = self.size - 9
+            self.keep(slot - first, spear)
+        }
+    }
+
+    /// The hotbar slot in the hand. The server ends a use of the one before.
+    pub fn select(mut self, slot: i32) {
+        if slot < 0 or slot > 8 { return }
+        self.selected = slot
+        self.since = -1
+        self.digging = false
+    }
+
+    /// The player's own living flags: 1 uses something, 2 with the off hand. Gives those the client is told.
+    pub fn flags(mut self, flags: u8) -> u8 {
+        let offhand = (flags & 2u8) != 0u8
+        self.charging = (flags & 1u8) != 0u8 and (if offhand { self.offhand } else { self.main() })
+        if not self.charging or self.guards { return flags }
+        if self.since < 0 { self.since = 0 }
+        return flags & ~3u8
+    }
+
+    /// The client uses what is in hand `hand`.
+    pub fn used(mut self, hand: i32) {
+        self.acted = true
+        if not self.guards and (if hand == 1 { self.offhand } else { self.main() }) {
+            self.since = 0
+            self.seconds = 0
+        }
+    }
+
+    /// It uses a block or an entity, or drops something.
+    pub fn did(mut self) { self.acted = true }
+
+    /// It dropped what is in its hand. Spears don't stack, so none is left, and the server says nothing of it.
+    pub fn dropped(mut self) {
+        self.acted = true
+        self.hotbar[usize.wrap(self.selected)] = false
+    }
+
+    /// It starts on a block. The game does that once for a click, and again for each block while
+    /// the button stays down.
+    pub fn dig(mut self) {
+        self.acted = false
+        if not self.digging { self.begun = false }
+        self.digging = true
+    }
+
+    /// It leaves the block alone.
+    pub fn stop_digging(mut self) { self.digging = false }
+
+    /// It lets go of what it uses.
+    pub fn let_go(mut self) {
+        self.since = -1
+        self.charging = false
+    }
+
+    /// It swings hand `hand`.
+    pub fn swing(mut self, hand: i32) -> Click {
+        self.swung = true
+        let click = hand == 0 and self.main() and not self.acted and not (self.digging and self.begun)
+        self.begun = true
+        self.acted = false
+        return if click { Click.Stab } else { Click.Swing }
+    }
+
+    /// The server is to be told that the button was let go before a stab, as nobody stabs while they
+    /// charge: the client let go a moment ago.
+    pub fn must_let_go(self) -> bool { return self.charging and not self.guards }
+
+    /// A tick of the client is over. Whether the button was let go.
+    pub fn tick(mut self) -> bool {
+        self.acted = false
+        if not self.swung { self.digging = false }
+        self.swung = false
+        if self.since < 0 { return false }
+        self.since += 1
+        if self.since < LET_GO { return false }
+        if self.charging {
+            self.let_go()
+            return true
+        }
+        if self.since >= PATIENCE { self.since = -1 }
+        return false
+    }
+
+    /// The server told the time, which it does once a second. Whether the button was let go.
+    pub fn second(mut self) -> bool {
+        if self.since < 0 or not self.charging { return false }
+        self.seconds += 1
+        if self.seconds < 2 { return false }
+        self.let_go()
+        return true
+    }
+}
+
+fn holding() -> Spears {
+    var s = Spears.new()
+    s.put(0, 37, true)
+    s.select(1)
+    return s
+}
+
+fn stabs(s: mut Spears) -> bool {
+    return match s.swing(0) {
+        Click.Stab => true,
+        Click.Swing => false,
+    }
+}
+
+@test
+fn a_slot_is_found_in_every_window() {
+    var s = Spears.new()
+    s.keep(3, true)
+    s.select(3)
+    assert(s.main())
+    // A chest of 27 slots: the hotbar is 54 to 62.
+    s.opened(7, 63)
+    s.put(7, 57, false)
+    assert(not s.main())
+    s.put(7, 57, true)
+    s.put(7, 30, false)
+    s.put(8, 57, false)
+    assert(s.main())
+    // A lectern has one slot and none of the player's.
+    s.opened(9, 1)
+    s.put(9, 0, true)
+    s.select(0)
+    assert(not s.main())
+    s.put(0, 45, true)
+    assert(s.offhand and not s.main())
+    s.select(9)
+    assert(s.selected == 0)
+}
+
+@test
+fn a_click_stabs_and_a_use_a_drop_and_a_dig_swing() {
+    var s = holding()
+    assert(stabs(mut s))
+    _ = s.tick()
+    s.did()
+    assert(not stabs(mut s))
+    // The first swing of a dig is the click.
+    _ = s.tick()
+    s.dig()
+    assert(stabs(mut s))
+    _ = s.tick()
+    assert(not stabs(mut s))
+    // The next block, with the button still down.
+    s.dig()
+    assert(not stabs(mut s))
+    _ = s.tick()
+    // Let go: a tick without a swing.
+    _ = s.tick()
+    assert(stabs(mut s))
+    s.dropped()
+    assert(not s.main() and not stabs(mut s))
+    _ = s.tick()
+    assert(not stabs(mut s))
+}
+
+@test
+fn a_charge_is_hidden_and_ends_when_the_uses_stop() {
+    var s = holding()
+    s.used(0)
+    assert(s.flags(1u8) == 0u8 and s.must_let_go())
+    for _ in 0..5 {
+        for _ in 0..4 { assert(not s.tick()) }
+        s.used(0)
+    }
+    for _ in 0..5 { assert(not s.tick()) }
+    assert(s.tick() and not s.tick() and not s.must_let_go())
+    // The server's word comes late.
+    s.used(0)
+    for _ in 0..10 { assert(not s.tick()) }
+    _ = s.flags(1u8)
+    assert(s.tick())
+    // Something else is used, or nothing.
+    s.select(2)
+    assert(s.flags(1u8) == 1u8 and s.flags(0u8) == 0u8 and not s.must_let_go())
+    // A client that stands still.
+    s.select(1)
+    s.used(0)
+    _ = s.flags(1u8)
+    assert(not s.second() and not s.tick() and s.second())
+}
+
+@test
+fn a_1_8_client_guards_by_itself() {
+    var s = holding()
+    s.guards = true
+    s.used(0)
+    assert(s.flags(1u8) == 1u8 and not s.must_let_go())
+    for _ in 0..50 { assert(not s.tick()) }
+    assert(not s.second())
+}

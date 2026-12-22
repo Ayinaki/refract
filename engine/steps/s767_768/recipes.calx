@@ -82,6 +82,49 @@ fn skip(s: Store, r: mut Reader) ! Error {
     try items_of(s, mut r, 0, mut gone)
 }
 
+/// The sets that say what goes in a furnace's first slot, with the serializer (1.21.1's registry report) and
+/// the category of a recipe for each, and those of a smithing table's three slots.
+const COOKED: [(str, i32); 3] = [("minecraft:furnace_input", 15), ("minecraft:blast_furnace_input", 16), ("minecraft:smoker_input", 17)]
+const SMITHED: [str; 3] = ["minecraft:smithing_template", "minecraft:smithing_base", "minecraft:smithing_addition"]
+const SMITHING_TRIM: i32 = 21
+const MISC: i32 = 2
+
+/// Item property sets as recipes. From 1.21.2 the server says which items a furnace's and a smithing
+/// table's slots take. 1.21.1's client looks for a recipe that has the item (`AbstractFurnaceMenu.canSmelt`
+/// and `SmithingMenu.createInputSlotDefinitions`, 1.21.1 jar), and without one it doesn't move a stack there
+/// before the server does. So each furnace gets one recipe that takes them all, and the smithing table a
+/// trim. The player knows none of them, so none is in the book. Returns how many it wrote.
+pub fn sets_as_recipes(s: Store, sets: Map<String, List<i32>>, w: mut Writer) -> i32 ! Error {
+    var count = 0
+    for (name, serializer) in COOKED {
+        let items = sets.find(String(name)) else continue
+        if items.is_empty() { continue }
+        w.string("refract:{name[10..]}", MAX_STRING)
+        w.varint(serializer)
+        // No group, and a category every furnace has.
+        w.string("", MAX_STRING)
+        w.varint(MISC)
+        try write_ingredient(s, items, mut w)
+        // What comes out doesn't matter, but it has to be something.
+        w.varint(1)
+        w.varint(try s.down.ids.item(items[0]))
+        w.raw([0, 0])
+        w.f32(0.0)
+        w.varint(200)
+        count += 1
+    }
+    var trim = Writer.new()
+    trim.string("refract:smithing", MAX_STRING)
+    trim.varint(SMITHING_TRIM)
+    for name in SMITHED {
+        let items = sets.find(String(name)) else return count
+        if items.is_empty() { return count }
+        try write_ingredient(s, items, mut trim)
+    }
+    w.append(trim)
+    return count + 1
+}
+
 // An ingredient of 1.21.1: every item that will do, as stacks. Those the client shows alike go as one, as
 // the item it has itself if that is among them.
 fn write_ingredient(s: Store, items: List<i32>, w: mut Writer) ! Error {

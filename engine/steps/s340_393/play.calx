@@ -3,7 +3,7 @@ module steps.s340_393.play
 
 import step.{Ctx, Handler}
 import steps.s340_393.chunk.{effect_state, state}
-import steps.s340_393.items.{plain}
+import steps.s340_393.legacy.{legacy, prefix, suffix, team_look}
 import steps.s340_393.store.{Store}
 import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
 
@@ -83,7 +83,7 @@ impl Handler<Store> for Objective {
         let mode = try ctx.r.u8()
         ctx.w.u8(mode)
         if mode == 0 or mode == 2 {
-            ctx.w.string(plain(try ctx.r.string(262144), 32), 32)
+            ctx.w.string(legacy(try ctx.r.string(262144), 32), 32)
             let hearts = (try ctx.r.varint()) == 1
             ctx.w.string(if hearts { String("hearts") } else { String("integer") }, 16)
         }
@@ -95,13 +95,14 @@ fn team(r: mut Reader, w: mut Writer) ! Error {
     let mode = try r.u8()
     w.u8(mode)
     if mode == 0 or mode == 2 {
-        w.string(plain(try r.string(262144), 32), 32)
+        w.string(legacy(try r.string(262144), 32), 32)
         let friendly = try r.u8()
         let visibility = try r.string(32)
         let collision = try r.string(32)
         let color = try r.varint()
-        w.string(plain(try r.string(262144), 16), 16)
-        w.string(plain(try r.string(262144), 16), 16)
+        let look = team_look(color)
+        w.string(prefix(try r.string(262144), look, 16), 16)
+        w.string(suffix(try r.string(262144), look, 16), 16)
         w.u8(friendly)
         w.string(visibility, 32)
         w.string(collision, 32)
@@ -173,5 +174,5 @@ fn a_team_update_reorders_its_text_and_resets_formatting() ! Error {
     var r = Reader.new(from_hex(String("017402032241220301760163150322422203224322")))
     var w = Writer.new()
     try team(mut r, mut w)
-    assert(to_hex(w.into_bytes()) == "0174020141014201430301760163ff")
+    assert(to_hex(w.into_bytes()) == "0174020141014204c2a772430301760163ff")
 }
