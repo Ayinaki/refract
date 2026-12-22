@@ -23,7 +23,7 @@ repository, the plugin file, a release, a CI cache or an artifact, screenshots w
   211 of 548, 1.18.2 155 of 413, 1.20.1 95 of 308, 1.21.1 68 of 251, 1.21.11 42 of 145 and 26.3 15 of 25: full cubes, leaves, plants, flat things, doors, trapdoors and fence gates. Most stairs
   and slabs, all walls and fences, and everything a game draws in code can't have their look. [BLOCK_LOOKS](../BLOCK_LOOKS.md) lists every
   block with the reason.
-- **On 1.8 to 1.12.2 there is room for few.** 1.8.9 shows 51 of the 948 blocks it lacks and 1.12.2 47 of 863, those that
+- **On 1.8 to 1.12.2 there is room for few.** 1.8.9 shows 49 of the 948 blocks it lacks and 1.12.2 47 of 863, those that
   players meet most in the wild: deepslate and its ores, blackstone, basalt, mud, sculk, nylium.
 - **1.8 has a setting of its own, off.** 1.8.7 to 1.8.9 crash when a player says yes to a server's pack and
   their game folder has no `server-resource-packs`. That is a fault in Mojang's code.
@@ -274,7 +274,7 @@ install something, which is what Refract is there to avoid.
 
 | | |
 |---|---|
-| A pack | With items alone about 90 KB on 1.9 to 1.12.2 and 20 to 615 on 1.14 and newer. The blocks take 1.12.2 from 88 to 303 KB, 1.13.2 from 85 to 776, 1.14.4 from 615 to 1,077, 1.16.1 from 538 to 972, 1.18.2 from 444 to 669, 1.20.1 from 315 to 422 and 1.21.11 from 128 to 161. 1.21.1 has 348, and 1.8.9 has 166 |
+| A pack | With items alone about 90 KB on 1.9 to 1.12.2 and 20 to 615 on 1.14 and newer. The blocks take 1.12.2 from 88 to 307 KB, 1.13.2 from 85 to 780, 1.14.4 from 615 to 1,077, 1.16.1 from 538 to 972, 1.18.2 from 444 to 669, 1.20.1 from 315 to 422 and 1.21.11 from 128 to 161. 1.21.1 has 348, and 1.8.9 has 178 |
 | Fetched on the first start | 2.0 MB in eleven parts, out of a client of 42.6 MB |
 | On the server's disk | 13.8 MB, every version's pack |
 | In the plugin | 820 KB: the recipe for the packs and the table of what to send as what |
