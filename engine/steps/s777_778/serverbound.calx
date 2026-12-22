@@ -75,6 +75,43 @@ impl Handler<Store> for UseItemOn {
     }
 }
 
+/// `position` and `position_look` (vanilla `move_player_pos` and `move_player_pos_rot`): the player's place, or one near it where
+/// the server lets them be, and the way there (`obstacles`). What comes behind it is the same: where the player looks, in the
+/// second, and a byte of flags.
+pub struct Move {}
+
+impl Handler<Store> for Move {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let to = (try ctx.r.f64(), try ctx.r.f64(), try ctx.r.f64())
+        let way = ctx.store.obstacles.lead(to)
+        let rest = ctx.r.rest()
+        for (i, place) in way.enumerate() {
+            let last = i + 1usize == way.len()
+            if last and place == to {
+                ctx.pass()
+                return
+            }
+            var w = Writer.new()
+            w.f64(place.0)
+            w.f64(place.1)
+            w.f64(place.2)
+            if last { w.raw(rest) } else { w.u8(rest[rest.len() - 1usize]) }
+            ctx.to_server(if last and rest.len() > 1usize { "position_look" } else { "position" }, w)
+        }
+    }
+}
+
+/// `teleport_confirm` (vanilla `accept_teleportation`), unchanged: the server has the player where it put them, which the client's
+/// next move says.
+pub struct Arrived {}
+
+impl Handler<Store> for Arrived {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.store.obstacles.put()
+        ctx.pass()
+    }
+}
+
 /// `set_creative_slot` (vanilla `set_creative_mode_slot`): the slot, then an `UntrustedSlot`.
 pub struct SetCreativeModeSlot {}
 

@@ -292,6 +292,7 @@ impl Handler<Store> for BlockChange {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let at = try ctx.r.position(ctx.from)
         let state = try ctx.r.varint()
+        ctx.store.obstacles.set(at, state)
         if ctx.store.changed(at, is_fire(state)) {
             fire_out(mut ctx, at)
         }
@@ -352,6 +353,7 @@ impl Handler<Store> for MultiBlockChange {
             let state = i32.wrap(record >> 12)
             let within = i32.wrap(record & 0xFFF)
             let at = Position { x: x * 16 + (within >> 8), y: y * 16 + (within & 15), z: z * 16 + ((within >> 4) & 15) }
+            ctx.store.obstacles.set(at, state)
             if ctx.store.changed(at, is_fire(state)) {
                 fire_out(mut ctx, at)
             }
@@ -361,7 +363,8 @@ impl Handler<Store> for MultiBlockChange {
 }
 
 /// `map_chunk` (vanilla `level_chunk_with_light`): the sections' block states (`chunk.calx`).
-/// Heightmaps, block entities and light are the same. Its fire is remembered (`BlockChange`).
+/// Heightmaps, block entities and light are the same. Its fire is remembered (`BlockChange`), and so
+/// are its obstacles (`obstacles`).
 pub struct Chunk {}
 
 impl Handler<Store> for Chunk {
@@ -381,14 +384,19 @@ impl Handler<Store> for Chunk {
         let size = try ctx.r.count(MAX_LIST * 8usize)
         var data = Reader.new(try ctx.r.bytes(size))
         var out = Writer.new()
-        var fires = try sections(ctx.store.down.maps.ids, mut data, mut out)
+        var (fires, obstacles) = try sections(ctx.store.down.maps.ids, ctx.words.client, mut data, mut out)
         if let bottom = ctx.store.min_y() {
             for i in 0usize..fires.len() {
                 fires[i].section += bottom >> 4
             }
             ctx.store.fires.load(x, z, fires)
+            for i in 0usize..obstacles.len() {
+                obstacles[i].section += bottom >> 4
+            }
+            ctx.store.obstacles.load(x, z, obstacles)
         } else {
             ctx.store.fires.unload(x, z)
+            ctx.store.obstacles.unload(x, z)
         }
         let bytes = out.into_bytes()
         ctx.w.varint(i32.wrap(bytes.len()))
@@ -486,7 +494,9 @@ pub struct UnloadChunk {}
 impl Handler<Store> for UnloadChunk {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let z = try ctx.r.i32()
-        ctx.store.fires.unload(try ctx.r.i32(), z)
+        let x = try ctx.r.i32()
+        ctx.store.fires.unload(x, z)
+        ctx.store.obstacles.unload(x, z)
         ctx.pass()
     }
 }

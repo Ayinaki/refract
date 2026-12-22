@@ -1,0 +1,507 @@
+/// The blocks the server has more of to bump into than the client, for step s777_778: a lantern, which 1.13.2 is shown as
+/// a torch, or a candle on a cake, which 1.16.5 only has the cake of.
+///
+/// The client walks into such a block, and the server takes no move into a block the player did not touch before. It puts
+/// the player back, again and again, until they turn away. So this remembers where these blocks are
+/// (`gen.obstacles`), and where the server has the player. While the client is inside one, the server is told a place a
+/// 26.4.1 player could be at: on top of a low block, as anybody who walks over a lantern, beside a high one, or under one
+/// that hangs. A client that comes out at the other side is led there around the block, in moves the server can take. The
+/// client isn't told: it is off by half a block at most, and only while it is in there.
+///
+/// The server still judges every one of these moves, by all the blocks it has. This knows only its own, so where a wall
+/// leaves no way around, the player is put back as before.
+///
+/// What a player rides is not looked at, and neither is a pose: a player is taken to stand. `types.fires` is alike, for
+/// fire.
+module steps.s777_778.obstacles
+
+import gen.obstacles.{BOXES, OBSTACLES, SHAPES}
+import wire.{Position}
+
+/// Where the middle of a player's feet is: x, y and z.
+pub type Place = (f64, f64, f64)
+
+/// Half the width of a player, and their height.
+const HALF: f64 = 0.3
+const HEIGHT: f64 = 1.8
+
+/// How high a player steps without a jump (`Attributes.STEP_HEIGHT`).
+const STEP: f64 = 0.6
+
+/// Room for what gets lost when the client adds up its moves, and how far beside a block the server is told a player is.
+const SLACK: f64 = 0.00001
+const MARGIN: f64 = 0.0001
+
+/// The longest move that is looked at, in blocks along each axis. A fall is never faster.
+const FAR: f64 = 4.0
+
+/// How far around a move blocks are looked for, and the longest way around them, in blocks.
+const AROUND: f64 = 1.2
+const LONGEST: f64 = 4.0
+
+/// So many boxes are looked at in one move.
+const MOST: usize = 24
+
+/// What a block of the way costs, and what one up or down does, where one beside the client costs 1.
+const WAY_COST: f64 = 0.1
+const HEIGHT_COST: f64 = 0.3
+
+/// The obstacles in one section.
+pub struct Found {
+    /// The section's number: its lowest block's y over 16.
+    pub section: i32
+    /// Each block's place in the order chunk data has them, `(y * 16 + z) * 16 + x`, over 8 bits of its shape's number.
+    blocks: List<i32>
+}
+
+impl Found {
+    pub fn new(section: i32) -> Found { return Found { section: section, blocks: [] } }
+
+    /// Adds the block at `index`, whose shape is `shape`.
+    pub fn add(mut self, index: usize, shape: i32) { self.blocks.push((i32.wrap(index) << 8) | shape) }
+
+    pub fn is_empty(self) -> bool { return self.blocks.is_empty() }
+}
+
+/// Where the middle of a player's feet can't be because of one box: the box, made larger by half a player on each side and
+/// a whole one below.
+struct Room {
+    west: f64
+    down: f64
+    north: f64
+    east: f64
+    up: f64
+    south: f64
+}
+
+pub struct Obstacles {
+    chunks: Map<i64, List<Found>>
+    /// Where the server has the player, as far as is known.
+    last: Place?
+    /// The client's protocol.
+    client: i32
+}
+
+/// The number of the shape of block state `state` (26.4), or -1 if a client of protocol `client` has all of it.
+pub fn shape_of(client: i32, state: i32) -> i32 {
+    var (low, high) = (0usize, OBSTACLES.len())
+    while low < high {
+        let middle = (low + high) / 2usize
+        if OBSTACLES[middle].0 <= state { low = middle + 1usize } else { high = middle }
+    }
+    if low == 0usize { return -1 }
+    let (first, count, shape, until) = OBSTACLES[low - 1usize]
+    return if state < first + count and client <= until { shape } else { -1 }
+}
+
+/// A chunk's key.
+fn chunk_key(x: i32, z: i32) -> i64 {
+    return (i64(x) << 32) | (i64(z) & 0xFFFFFFFF)
+}
+
+/// How far the game puts a block that leans from the middle of its place, along x and z, at most `most`
+/// (`BlockBehaviour.Properties.offsetType` and `Mth.getSeed`, 26.4.1 jar).
+fn lean(x: i32, z: i32, most: f64) -> (f64, f64) {
+    let spread = i64(i32.wrap(i64(x) * 3129871)) ^ (i64(z) * 116129781)
+    let seed = spread.wrapping_mul(spread).wrapping_mul(42317861).wrapping_add(spread.wrapping_mul(11)) >> 16
+    return (leaning(seed, most), leaning(seed >> 8, most))
+}
+
+fn leaning(seed: i64, most: f64) -> f64 {
+    return ((f64(i32.wrap(seed & 15)) / 15.0 - 0.5) * 0.5).max(-most).min(most)
+}
+
+/// The room of box `number` in `BOXES`, of a block at `x`, `y` and `z`.
+fn room_of(number: usize, x: f64, y: f64, z: f64) -> Room {
+    let b = BOXES[number]
+    return Room {
+        west: x + f64(b[0]) / 64.0 - HALF, down: y + f64(b[1]) / 64.0 - HEIGHT, north: z + f64(b[2]) / 64.0 - HALF,
+        east: x + f64(b[3]) / 64.0 + HALF, up: y + f64(b[4]) / 64.0, south: z + f64(b[5]) / 64.0 + HALF,
+    }
+}
+
+fn inside(r: Room, p: Place) -> bool {
+    return crosses(r, p, p)
+}
+
+/// Whether the box around `a` and `b` reaches into the room.
+fn crosses(r: Room, a: Place, b: Place) -> bool {
+    return a.0.max(b.0) > r.west + SLACK and a.0.min(b.0) < r.east - SLACK and a.1.max(b.1) > r.down + SLACK and a.1.min(b.1) < r.up - SLACK and a.2.max(b.2) > r.north + SLACK and a.2.min(b.2) < r.south - SLACK
+}
+
+/// Whether the server takes a move from `a` to `b`, as far as these go.
+fn clear(rooms: List<Room>, a: Place, b: Place) -> bool {
+    return not rooms.any(|r| crosses(r, a, b))
+}
+
+fn length(from: Place, way: List<Place>) -> f64 {
+    var (sum, at) = (0.0, from)
+    for p in way {
+        sum += (p.0 - at.0).abs() + (p.1 - at.1).abs() + (p.2 - at.2).abs()
+        at = p
+    }
+    return sum
+}
+
+/// What it costs to have the server think the player at `p` when they are at `to`.
+fn away(p: Place, to: Place) -> f64 {
+    return (p.0 - to.0).abs() + (p.2 - to.2).abs() + (p.1 - to.1).abs() * HEIGHT_COST
+}
+
+/// The places just outside a room that `p` is in: beside it, on it if that is no more than a step up from `p`, and under it for
+/// a player who comes from below, at `floor`.
+fn exits(r: Room, p: Place, floor: f64) -> List<Place> {
+    var out: List<Place> = [(r.west - MARGIN, p.1, p.2), (r.east + MARGIN, p.1, p.2), (p.0, p.1, r.north - MARGIN), (p.0, p.1, r.south + MARGIN)]
+    if r.up <= p.1 + STEP + SLACK { out.push((p.0, r.up, p.2)) }
+    if r.down >= floor - SLACK { out.push((p.0, r.down, p.2)) }
+    return out
+}
+
+/// The places to tell the server when the player is at `to`, best or not: that one, or the ones just outside what is there.
+fn goals(rooms: List<Room>, floor: f64, to: Place) -> List<Place> {
+    var out = List<Place>()
+    for r in rooms {
+        if not inside(r, to) { continue }
+        for exit in exits(r, to, floor) {
+            var free = true
+            for other in rooms {
+                if not inside(other, exit) { continue }
+                free = false
+                for next in exits(other, exit, floor) {
+                    if clear(rooms, next, next) { out.push(next) }
+                }
+            }
+            if free { out.push(exit) }
+        }
+    }
+    return if clear(rooms, to, to) { [to] } else { out }
+}
+
+/// The shortest way from `a` to `b` the server takes, as far as these go, without `a`: straight, over a low block, or around
+/// the corners of some. None if there is no such way.
+fn route(rooms: List<Room>, a: Place, b: Place) -> List<Place>? {
+    if clear(rooms, a, b) { return some([b]) }
+    var heights: List<f64> = [a.1]
+    if b.1 != a.1 { heights.push(b.1) }
+    for r in rooms {
+        if crosses(r, a, b) and r.up > a.1.max(b.1) and r.up <= a.1.max(b.1) + STEP + SLACK and not heights.contains(r.up) { heights.push(r.up) }
+    }
+    var best: List<Place>? = none
+    var least = 0.0
+    for h in heights {
+        let (first, last) = ((a.0, h, a.2), (b.0, h, b.2))
+        if not clear(rooms, a, first) or not clear(rooms, last, b) { continue }
+        var way = around(rooms, first, last) else continue
+        if h != b.1 { way.push(b) }
+        if h != a.1 { way.insert(0usize, first) }
+        let long = length(a, way)
+        if best == none or long < least {
+            best = some(way)
+            least = long
+        }
+    }
+    return best
+}
+
+/// How far a place is on the shortest way there that is known, which place comes before it, and whether there is no shorter one.
+struct Stop {
+    far: f64
+    before: usize
+    done: bool
+}
+
+/// The shortest way from `a` to `b` along the corners of the rooms at their height, without `a`. None if it is longer than `LONGEST`.
+fn around(rooms: List<Room>, a: Place, b: Place) -> List<Place>? {
+    if clear(rooms, a, b) { return some([b]) }
+    var places: List<Place> = [a, b]
+    for r in rooms {
+        for (x, z) in [(r.west - MARGIN, r.north - MARGIN), (r.east + MARGIN, r.north - MARGIN), (r.east + MARGIN, r.south + MARGIN), (r.west - MARGIN, r.south + MARGIN)] {
+            let corner = (x, a.1, z)
+            if a.1 > r.down and a.1 < r.up and not places.contains(corner) and clear(rooms, corner, corner) { places.push(corner) }
+        }
+    }
+    // Dijkstra's way: from the nearest place not looked at yet to those that can be reached from it.
+    var stops: List<Stop> = []
+    for _ in places { stops.push(Stop { far: LONGEST + SLACK, before: 0, done: false }) }
+    stops[0].far = 0.0
+    loop {
+        var next: usize? = none
+        for i in 0usize..places.len() {
+            if stops[i].done or stops[i].far > LONGEST { continue }
+            if let n = next { if stops[n].far <= stops[i].far { continue } }
+            next = some(i)
+        }
+        let at = next else return none
+        if at == 1usize { break }
+        stops[at].done = true
+        for i in 1usize..places.len() {
+            let long = stops[at].far + (places[i].0 - places[at].0).abs() + (places[i].2 - places[at].2).abs()
+            if not stops[i].done and long < stops[i].far and clear(rooms, places[at], places[i]) {
+                stops[i].far = long
+                stops[i].before = at
+            }
+        }
+    }
+    var way = List<Place>()
+    var at = 1usize
+    while at != 0usize {
+        way.insert(0usize, places[at])
+        at = stops[at].before
+    }
+    return some(way)
+}
+
+/// Where the server is told the player goes from `from`, one place after another, when the client is at `to`.
+fn way_to(rooms: List<Room>, from: Place, to: Place) -> List<Place> {
+    var best: List<Place>? = none
+    var least = 0.0
+    for goal in goals(rooms, from.1.min(to.1), to) {
+        let off = away(goal, to)
+        if best != none and off >= least { continue }
+        let way = route(rooms, from, goal) else continue
+        let cost = off + length(from, way) * WAY_COST
+        if best == none or cost < least {
+            best = some(way)
+            least = cost
+        }
+    }
+    // Without a way the server decides, once the client is through. Until then the player stays where the server has them.
+    return best ?? [if clear(rooms, to, to) { to } else { from }]
+}
+
+impl Obstacles {
+    pub fn new() -> Obstacles {
+        return Obstacles { chunks: Map<i64, List<Found>>(), last: none, client: 0 }
+    }
+
+    /// Says which client it is for.
+    pub fn serve(mut self, client: i32) { self.client = client }
+
+    /// The number of the shape of block state `state`, or -1 if the client has all of it.
+    pub fn shape(self, state: i32) -> i32 { return shape_of(self.client, state) }
+
+    /// The block at `at` is `state` now.
+    pub fn set(mut self, at: Position, state: i32) {
+        let key = chunk_key(at.x >> 4, at.z >> 4)
+        let shape = self.shape(state)
+        // Nearly every change is of another block, in a chunk without any of these.
+        if shape < 0 and not self.chunks.contains(key) { return }
+        var sections = self.chunks.remove(key) ?? List<Found>()
+        let index = (((at.y & 15) << 8) | ((at.z & 15) << 4)) | (at.x & 15)
+        let i = sections.position(|s| s.section == at.y >> 4) ?? sections.len()
+        if i == sections.len() { sections.push(Found.new(at.y >> 4)) }
+        sections[i].blocks.retain(|b| b >> 8 != index)
+        if shape >= 0 { sections[i].add(usize.wrap(index), shape) }
+        if sections[i].is_empty() { _ = sections.remove(i) }
+        if not sections.is_empty() { self.chunks.insert(key, sections) }
+    }
+
+    /// A chunk arrived whole, with these.
+    pub fn load(mut self, x: i32, z: i32, found: own List<Found>) {
+        self.unload(x, z)
+        if not found.is_empty() { self.chunks.insert(chunk_key(x, z), found) }
+    }
+
+    /// The client forgot a chunk.
+    pub fn unload(mut self, x: i32, z: i32) { _ = self.chunks.remove(chunk_key(x, z)) }
+
+    /// The client forgot the world.
+    pub fn clear(mut self) {
+        self.chunks.clear()
+        self.last = none
+    }
+
+    /// The client is where the server put it, and says so next.
+    pub fn put(mut self) { self.last = none }
+
+    /// The client is at `to`. Where the server is to be told the player goes, one place after another.
+    pub fn lead(mut self, to: Place) -> List<Place> {
+        let from = self.last ?? to
+        self.last = some(to)
+        if self.chunks.is_empty() or (to.0 - from.0).abs() > FAR or (to.1 - from.1).abs() > FAR or (to.2 - from.2).abs() > FAR { return [to] }
+        var rooms = self.near(from, to)
+        // The server lets a player move on in a block they are in already.
+        rooms.retain(|r| not inside(r, from))
+        if clear(rooms, from, to) { return [to] }
+        let way = way_to(rooms, from, to)
+        self.last = some(way[way.len() - 1usize])
+        return way
+    }
+
+    /// The rooms in and around a move.
+    fn near(self, a: Place, b: Place) -> List<Room> {
+        var out = List<Room>()
+        let low = (a.0.min(b.0) - AROUND, a.1.min(b.1) - STEP, a.2.min(b.2) - AROUND)
+        let high = (a.0.max(b.0) + AROUND, a.1.max(b.1) + STEP, a.2.max(b.2) + AROUND)
+        let block = |v: f64| i32.saturate(v.floor())
+        let (west, east, north, south) = (block(low.0 - HALF), block(high.0 + HALF), block(low.2 - HALF), block(high.2 + HALF))
+        // A piston's head reaches a quarter into the block above, and a pitcher crop a sixteenth into the one below.
+        let (down, up) = (block(low.1 - 0.25), block(high.1 + HEIGHT + 0.0625))
+        for cx in (west >> 4)..=(east >> 4) {
+            for cz in (north >> 4)..=(south >> 4) {
+                let sections = self.chunks.find(chunk_key(cx, cz)) else continue
+                for s in sections {
+                    if s.section < down >> 4 or s.section > up >> 4 { continue }
+                    for packed in s.blocks {
+                        let at = Position { x: cx * 16 + ((packed >> 8) & 15), y: s.section * 16 + (packed >> 16), z: cz * 16 + ((packed >> 12) & 15) }
+                        if at.x < west or at.x > east or at.z < north or at.z > south or at.y < down or at.y > up { continue }
+                        let (first, count, most) = SHAPES[usize.wrap(packed & 255)]
+                        let (dx, dz) = if most == 0 { (0.0, 0.0) } else { lean(at.x, at.z, f64(most) / 64.0) }
+                        for i in first..first + count {
+                            let room = room_of(usize.wrap(i), f64(at.x) + dx, f64(at.y), f64(at.z) + dz)
+                            if crosses(room, low, high) and out.len() < MOST { out.push(room) }
+                        }
+                    }
+                }
+            }
+        }
+        return out
+    }
+}
+
+// Block states of 26.4: of a lantern that stands and one that hangs, a candle, a bamboo, and a hanging
+// sign on a wall whose board goes from north to south.
+const LANTERN: i32 = 25026
+const HANGING: i32 = 25024
+const CANDLE: i32 = 27285
+const BAMBOO: i32 = 19465
+const SIGN: i32 = 8342
+
+// What a client of protocol 404 has around it, with `state` at `x`, `y` and `z`.
+fn world(blocks: List<(i32, i32, i32, i32)>) -> Obstacles {
+    var o = Obstacles.new()
+    o.serve(404)
+    for (x, y, z, state) in blocks { o.set(Position { x: x, y: y, z: z }, state) }
+    return o
+}
+
+// Walks from `from` in steps of `by` and gives every place the server is told. Fails if a move goes through a box, by vanilla's
+// order: up or down first, then along the longer way, then along the other.
+fn walk(o: mut Obstacles, from: Place, by: (f64, f64), steps: i32) -> List<Place> {
+    var out = o.lead(from)
+    var at = from
+    for i in 1..=steps {
+        let to = (from.0 + by.0 * f64(i), from.1, from.2 + by.1 * f64(i))
+        for p in o.lead(to) {
+            assert(takes(o, at, p), "from {at.0} {at.1} {at.2} to {p.0} {p.1} {p.2}")
+            at = p
+            out.push(p)
+        }
+    }
+    return out
+}
+
+fn takes(o: Obstacles, a: Place, b: Place) -> bool {
+    let rooms = o.near(a, b)
+    let up = (a.0, b.1, a.2)
+    let turn = if (b.0 - a.0).abs() >= (b.2 - a.2).abs() { (b.0, b.1, a.2) } else { (a.0, b.1, b.2) }
+    // Down is stopped by what is below, and the server takes the rest if it is less than half a block.
+    return clear(rooms, a, up) and clear(rooms, up, turn) and clear(rooms, turn, b)
+}
+
+fn highest(way: List<Place>) -> f64 {
+    var top = way[0].1
+    for p in way { top = top.max(p.1) }
+    return top
+}
+
+@test
+fn a_client_walks_over_a_lantern_as_the_server_would() {
+    var o = world([(2, 64, 0, LANTERN)])
+    let way = walk(mut o, (0.5, 64.0, 0.5), (0.2156, 0.0), 18)
+    assert(highest(way) == 64.5625)
+    let last = way[way.len() - 1usize]
+    assert(last.1 == 64.0 and last.0 > 4.3 and last.2 == 0.5)
+}
+
+@test
+fn a_client_is_led_around_what_is_too_high_to_step_on() {
+    for (y, state) in [(65, HANGING), (64, BAMBOO)] {
+        var o = world([(2, y, 0, state)])
+        let way = walk(mut o, (0.5, 64.0, 0.5), (0.2156, 0.0), 18)
+        assert(highest(way) == 64.0)
+        assert(way.any(|p| (p.2 - 0.5).abs() > 0.3))
+        let last = way[way.len() - 1usize]
+        assert(last.0 > 4.3 and last.2 == 0.5)
+    }
+}
+
+@test
+fn a_client_goes_past_the_end_of_a_sign() {
+    var o = world([(2, 64, 0, SIGN)])
+    let way = walk(mut o, (0.5, 64.0, 0.5), (0.2156, 0.0), 18)
+    assert(way.any(|p| p.2 > 1.29 or p.2 < -0.29))
+    assert(way[way.len() - 1usize].0 > 4.3)
+}
+
+@test
+fn a_place_the_client_stands_in_stays_the_same() {
+    var o = world([(2, 65, 0, HANGING)])
+    _ = walk(mut o, (0.5, 64.0, 0.5), (0.2, 0.0), 8)
+    let there = o.lead((2.1, 64.0, 0.5))
+    let again = o.lead((2.1, 64.0, 0.5))
+    assert(again.len() == 1usize and again[0] == there[there.len() - 1usize] and again[0].0 < 2.02)
+}
+
+@test
+fn a_client_that_jumps_under_a_lantern_is_stopped_by_it() {
+    var o = world([(0, 66, 0, HANGING)])
+    var at = (0.5, 64.0, 0.5)
+    _ = o.lead(at)
+    for y in [64.42, 64.75, 65.0, 65.17, 65.25, 65.24, 65.15, 64.99, 64.75, 64.4, 64.0] {
+        for p in o.lead((0.5, y, 0.5)) {
+            assert(takes(o, at, p), "to {p.0} {p.1} {p.2}")
+            at = p
+        }
+    }
+    assert(at == (0.5, 64.0, 0.5))
+}
+
+@test
+fn nothing_changes_away_from_them() {
+    var o = world([(2, 64, 0, LANTERN)])
+    for p in [(9.0, 64.0, 3.0), (9.2, 64.4, 3.1), (0.9, 65.0, 0.5), (2.5, 65.0, 0.5), (300.0, 80.0, -20.0)] { assert(o.lead(p) == [p]) }
+    // And where the server put the player, it lets them be.
+    o.put()
+    assert(o.lead((2.5, 64.0, 0.5)) == [(2.5, 64.0, 0.5)])
+    assert(o.lead((2.6, 64.0, 0.5)) == [(2.6, 64.0, 0.5)])
+}
+
+@test
+fn a_client_that_has_the_block_is_left_alone() {
+    var o = Obstacles.new()
+    o.serve(498)
+    o.set(Position { x: 2, y: 64, z: 0 }, LANTERN)
+    assert(o.chunks.is_empty())
+    o.set(Position { x: 2, y: 64, z: 0 }, CANDLE)
+    assert(not o.chunks.is_empty())
+    o.set(Position { x: 2, y: 64, z: 0 }, 0)
+    assert(o.chunks.is_empty())
+}
+
+@test
+fn a_thicket_is_no_trap() {
+    var o = Obstacles.new()
+    o.serve(404)
+    for x in 2..8 {
+        for z in -4..5 {
+            for y in 64..67 { if (x * 7 + z * 5) % 3 == 0 { o.set(Position { x: x, y: y, z: z }, BAMBOO) } }
+        }
+    }
+    let way = walk(mut o, (0.5, 64.0, 0.5), (0.2156, 0.03), 50)
+    assert(way[way.len() - 1usize].0 > 11.0)
+}
+
+@test
+fn every_shape_is_found() {
+    var count = 0
+    for (first, n, shape, until) in OBSTACLES {
+        for state in first..first + n {
+            assert(shape_of(until, state) == shape and shape_of(until + 1, state) == -1)
+            count += 1
+        }
+        let (box, boxes, _) = SHAPES[usize.wrap(shape)]
+        assert(boxes > 0 and usize.wrap(box + boxes) <= BOXES.len())
+    }
+    assert(count > 1000 and shape_of(47, 0) == -1 and shape_of(47, 1) == -1 and shape_of(47, 1 << 20) == -1)
+}
