@@ -118,6 +118,12 @@ impl Items {
             if let (c, body) = looks.model(item) {
                 _ = patch.give(c, c, body)
             }
+            if let (c, body) = looks.dressed(item) {
+                var given = Reader.new(body.into_bytes())
+                var sent = Writer.new()
+                try self.component(c, mut given, mut sent, 0)
+                _ = patch.give(c, c, sent)
+            }
             try looks.wear(item, mut patch)
             if let (shown, name) = looks.goes_as(item) {
                 try patch.stand_for(self.maps.ids.from, item, Tag.String(name), named, kinds)
@@ -138,6 +144,9 @@ impl Items {
         }
         let back = real ?? (try patch.settle(self.maps.ids, item, mapped, named, kinds))
         if let (c, body) = looks.model(back) {
+            patch.take_back(c, body)
+        }
+        if let (c, body) = looks.dressed(back) {
             patch.take_back(c, body)
         }
         return back

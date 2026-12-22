@@ -271,3 +271,21 @@ fn a_window_shows_the_hotbar_at_its_end() ! Error {
     _ = down(mut t, 340, "held_item_slot", c)
     assert(click(mut t, 340, 0).is_empty())
 }
+
+// A name tag names a mob, a lead ties it and a bowl takes stew from a mooshroom, all before the server has answered,
+// and nothing sent after it puts that right. So no other item is shown as one of them.
+@test
+fn nothing_newer_is_shown_as_what_cant_be_undone() ! Error {
+    let maps = load()
+    for client in protocols() {
+        if client >= SERVER { continue }
+        let down_to = maps.compose(maps.chain(SERVER, client)!, Registry.Item) else { continue }
+        for name in ["name_tag", "lead", "bowl"] {
+            let real = old_item(name)
+            let theirs = down_to.get(real)
+            for id in 0..i32.wrap(down_to.len()) {
+                assert(id == real or down_to.get(id) != theirs, "{client}: {id} is shown as a {name}")
+            }
+        }
+    }
+}

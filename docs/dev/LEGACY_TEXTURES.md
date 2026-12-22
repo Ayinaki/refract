@@ -304,6 +304,16 @@ color as see-through black there. The pack has those anew, with the same pixels 
 The game colors some items by itself, such as leaves and spawn eggs, and draws others by code, such as
 shields. Where the stand-in is one of those, the item goes as another one, under its own name.
 
+What armor looks like on a player or a horse is another matter: the game goes by the item, so copper armor is iron armor as
+soon as someone puts it on. From 1.21.2 a stack can say it itself, in `equippable`, by the name of a file that lists a
+picture for each layer. The pack has the newest game's files for copper (up to 1.21.8) and for the horse's layer of
+netherite (up to 1.21.10), with only the layers the game knows, because it drops a file with one it doesn't. The stand-in
+says `minecraft:copper`, and that comes off again too. Whatever else a server gives that look by name gets it as well. The
+game has a `minecraft:netherite` of its own, for armor, and that stays: the horse's is `refract:netherite`.
+
+Up to 1.21.1 the look goes with the item and nothing in the stack changes it, except an armor trim, from 1.20 on. A trim
+that covers the whole piece could show copper there. It isn't done: a piece with a trim of its own could show only one of the two.
+
 **Blocks.** On 1.16.2 to 1.16.5 and 1.21 to 1.21.1 a tool finds which block goes on which carrier (section 3). On 1.8 to 1.8.9 there are three, chosen by hand: leaf
 litter with every facing and amount, a full block (moss) and a plant (torchflower).
 
@@ -429,17 +439,40 @@ the pictures. How a pack is shared is in `tools/textures/made.json`.
 | 26.1.2, 26.2, 26.3 | 50939973582 | 180, 149 and 28 compared, each the same to the pixel. Hands read |
 | 26.4, 26.4.1 | 50937453409 | Offered nothing, joined as before |
 
-What is off, all of it in the items and none in how a pack gets there:
+What was off in those runs, all of it in the items and none in how a pack gets there:
 
-1. As items, `cherry_leaves` (up to 1.19.3), `pale_oak_leaves` (up to 1.20.6) and `mangrove_leaves` (up to 1.18.2) are tinted green.
-2. The light falls on `calibrated_sculk_sensor` (up to 1.16.5) and `shelf_mushroom` (1.15 to 1.16.5) from another side.
-3. `piglin_head` (up to 1.19.2) is Refract's own model and has its ears closer to the head; `decorated_pot` (up to 1.19.3) is darker.
-4. `ominous_bottle` shimmered as if enchanted, up to 1.20.4. Right now that it goes as another bottle: read on 1.14.3 and 1.20.4 (run 50975597760).
-5. `honey_bottle` was red and purple. Right now, in the same run on 1.14.3.
-6. `honey_block` is paler.
+1. As items, `cherry_leaves` (up to 1.19.3), `pale_oak_leaves` (up to 1.20.6) and `mangrove_leaves` (up to 1.18.2) were tinted green:
+   the game colors a model by the item it is sent. *Right since.*
+2. The light falls on `calibrated_sculk_sensor` (up to 1.16.5) and `shelf_mushroom` (1.15 to 1.16.5) from another side. 26.4.1 lights
+   them from the front. 1.14 to 1.15.1 don't know that, and 1.15.2 to 1.16.5 light the wrong sides then, so up to
+   1.16.5 the packs leave it out. *A little darker on one side.*
+3. `piglin_head` (up to 1.19.2) is Refract's own model and had its ears closer to the head and sat a pixel too high;
+   `decorated_pot` (up to 1.19.3) was darker. *Right since*, but for the pot up to 1.16.5, for the same reason as 2.
+4. `ominous_bottle` shimmered as if enchanted, up to 1.20.4. *Right since.*
+5. `honey_bottle` was red and purple. *Right since.*
+6. `honey_block` was paler. *Right since.*
 
-The copper golem statues, which have Refract's own model, lack the tip of the antenna up to 1.21.8. It is a few pixels and
-not counted above.
+The copper golem statues, which have Refract's own model, lacked the tip of the antenna up to 1.21.8, and the straw bed its
+loose straws. `wind_charge` shines a little purple up to 1.20.4, as the experience bottle it is there always does.
+
+Seen again the same way since. The number is how many items are 6 or more apart from 26.4.1, where 0 is the same picture and 255 is
+black against white. Most of those are blocks such as calcite, which 1.15 to 1.16.5 light a shade darker on every side.
+
+| Version | Run | Compared | 6 or more apart | Seen |
+|---|---|---|---|---|
+| 1.14.4 | 50971830103 | 809, of which 328 are the same to the pixel | 4 | Leaves, honey and the bottles as in 26.4.1 |
+| 1.15.2 | 50974390117 | 802 | 13 | Leaves, the ominous bottle and the piglin head as in 26.4.1. The pot and the sculk sensor are darker on one side |
+| 1.16.5 | 50974390117 | 710 | 11 | The same |
+| 1.19.2 | 50974390117 | 534 | 1, the wind charge | The same, and the pot as in 26.4.1 |
+| 1.20.4 | 50971830103 | 374 | 0 | Leaves and the ominous bottle as in 26.4.1 |
+| 1.21.3 | 50979986993 | 311 | 0 | The statues have their antenna and the straw bed its straws, as in 26.4.1 |
+| 1.21.4 | 50979986993 | 301 | 0 | The same |
+| 1.21.8 | 50979986993 | 270 | 0 | The same |
+| 1.21.10 | 50979986993 | 198 | 0 | The same |
+
+Worn armor in Mojang's own 1.21.3, 1.21.4, 1.21.8 and 1.21.10 (run 50979986993, scene `worn.json`, each picture read): copper is
+copper on the player, in the player's own window, on armor stands, with a trim, and on a horse. Netherite is netherite on a horse. Iron, gold,
+chain, turtle, elytra and netherite on a stand look as they always did.
 
 The first three blocks, leaf litter, moss and torchflower, before there was a tool that finds them:
 

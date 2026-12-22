@@ -499,6 +499,9 @@ why the engine does this, since no bot changes a mob by itself. Seen before and 
 | 1.15.2 | 50976351040 | 50978713394 | The same, but for the horn and the mooshroom, and took the ingot for the golem |
 | 1.16.5 | 50976351040 | 50978713394 | Took the item it fed, or the ingot for the golem, and made milk and stew |
 
+The name and the stew stayed even so, because nothing sent afterwards takes them back. Since a trial key is shown as leather and a shelf mushroom
+as rabbit hide, both are gone too, with the packs and without (runs 50981907506 and 50982712896).
+
 ## Translation audit
 
 Run from `tests/harness` with the same host and bundle as the direct tests.
