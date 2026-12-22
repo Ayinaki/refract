@@ -29,6 +29,18 @@ const readable = (client, pos) => {
   return block ? `${block.name} ${JSON.stringify(block.props)}` : 'nothing'
 }
 
+// The first of `pairs` whose block stays when one is put beside it.
+async function firstKept (server, pairs) {
+  const beside = { ...HERE, z: HERE.z + 1 }
+  for (const pair of pairs) {
+    await server.order(`setblock ${spot(HERE)} minecraft:${stateText(pair[0])} strict`)
+    await server.order(`setblock ${spot(beside)} minecraft:cobblestone`)
+    const stays = await server.hasBlock(HERE, stateText(pair[0]))
+    for (const pos of [beside, HERE]) await server.setBlock(pos, 'air')
+    if (stays) return pair
+  }
+}
+
 export default {
   name: 'block-looks',
   timeoutMs: 280000,
@@ -100,13 +112,18 @@ export default {
       }
       if (tool !== wanted) { if (wanted) await ctx.give(36, wanted); tool = wanted }
       await client.select(wanted ? 0 : 8)
+      // Digging takes five times as long in the air.
+      await ctx.until(() => client.bot.entity.onGround, 2000)
       const start = Date.now()
       row.clientMs = client.digMs(HERE)
       await client.dig(HERE, { ms: row.clientMs })
       const gone = await ctx.until(() => server.hasBlock(HERE, 'air'), PATIENCE)
       row.ms = gone ? Date.now() - start : null
       const how = `${block} as ${carrier} (${row.tool}, ${row.clientMs} ms)`
-      if (!gone) ctx.problem(`${how}: the server still has it, the client shows ${client.block(HERE)?.name}`, ctx.packets(/block_dig|block_change|acknowledge/, start, 14))
+      if (!gone) {
+        const { position, onGround } = client.bot.entity
+        ctx.problem(`${how}: the server still has it, the client shows ${client.block(HERE)?.name}; the player is at ${position}, ${onGround ? 'on the ground' : 'in the air'}, with ${client.bot.heldItem?.name ?? 'nothing'}`, ctx.packets(/block_dig|block_change|acknowledge|held_item|position$/, start, 24))
+      }
       else if (!await ctx.until(() => client.block(HERE)?.air, 1500)) ctx.problem(`${how}: broken on the server, the client shows ${client.block(HERE)?.name}`)
       for (const dy of [0, 1]) await server.setBlock({ ...HERE, y: HERE.y + dy }, 'air')
       await server.ask('kill @e[type=minecraft:item]')
@@ -118,7 +135,10 @@ export default {
     if (protocol < 759) {
       // A note block that plays the harp keeps its state whatever is below, so the look of one is never spoiled.
       for (const [kind, spoils] of [['note_block', /instrument=(?!harp)/], ['tripwire', /./]]) {
-        const pair = looks.find(([, shown]) => name(shown) === kind && spoils.test(stateText(shown)))
+        const pairs = new Map()
+        for (const pair of looks) if (name(pair[1]) === kind && spoils.test(stateText(pair[1])) && !pairs.has(name(pair[0]))) pairs.set(name(pair[0]), pair)
+        // Some hang from a block that isn't here, and are gone on the server too once one is put beside them.
+        const pair = await firstKept(server, [...pairs.values()])
         if (!pair) continue
         const beside = { ...HERE, z: HERE.z + 1 }
         await server.order(`setblock ${spot(HERE)} minecraft:${stateText(pair[0])} strict`)
