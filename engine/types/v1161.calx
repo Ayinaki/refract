@@ -43,6 +43,7 @@ import types.chunk.{bits_for}
 import types.fires.{Burning}
 import types.heads.{stack_down, stack_up}
 import types.ids.{Ids}
+import types.modifiers.{modifiers_down, modifiers_up}
 import types.substitute.{Shape, copy_stack}
 import wire.{MAX_STRING, Reader, Writer, from_hex}
 
@@ -112,7 +113,7 @@ pub fn slot(ids: Ids, r: mut Reader, w: mut Writer, named: bool = true) ! Error 
         try copy_stack(ids, item, shape, mut r, mut w)
         return
     }
-    // 1.15.2 knows 16 colours in names and lore, and has the id of a head's owner as a string.
+    // 1.15.2 knows 16 colours in names and lore, and has the owner of a head and attribute modifiers in another form.
     var mapped = Writer.new()
     try copy_stack(ids, item, shape, mut r, mut mapped)
     var stack = Reader.new(mapped.into_bytes())
@@ -121,8 +122,10 @@ pub fn slot(ids: Ids, r: mut Reader, w: mut Writer, named: bool = true) ! Error 
     let start = stack.mark()
     if let original = try nbt.read(mut stack, Form.Named) {
         var data = original
-        let changed = if ids.to == 578 { stack_down(mut data) } else { stack_up(mut data) }
-        if (ids.to == 578 and on_item(mut data)) or changed {
+        let down = ids.to == 578
+        let owner = if down { stack_down(mut data) } else { stack_up(mut data) }
+        let modifiers = if down { modifiers_down(mut data) } else if ids.from == 578 { modifiers_up(mut data) } else { false }
+        if (down and on_item(mut data)) or owner or modifiers {
             nbt.write(mut w, Form.Named, some(data))
             return
         }

@@ -13,6 +13,7 @@ module steps.s765_766.up
 import nbt.tag.{Form, read, write}
 import std.json.{Json, parse}
 import std.nbt.{Tag}
+import steps.s765_766.items.{egg_tag}
 import steps.s765_766.store.{Store, index_of}
 import types.heads.{has_made_id}
 import types.json_text.{parsing_work}
@@ -670,11 +671,22 @@ fn block_entity(s: Store, tag: own LinkedMap<String, Tag>, p: mut Patch, depth: 
 // A stack stored in NBT (`id`, `Count`, `tag`) as a 1.20.6 `Slot`.
 fn nested(s: Store, w: mut Writer, c: LinkedMap<String, Tag>, depth: i32) ! Error {
     let name = text_in(c, "id") ?? String("minecraft:air")
-    let item = s.item_id(name) ?? 0
+    var item = s.item_id(name) ?? 0
     let count = int_or(field(c, "Count"), 1)
     var tag = LinkedMap<String, Tag>()
     if let Tag.Compound(t) = field(c, "tag") ?? Tag.End {
         tag = t
+    }
+    // What the way down put another item for. A client in creative mode may send any mark.
+    if let real = unmark(mut tag, s.inside.from) {
+        if let (id, held) = s.held(real) {
+            if id == name {
+                item = real
+                if let mob = egg_tag(held) {
+                    if field(tag, "EntityTag") == some(mob) { _ = tag.remove(String("EntityTag")) }
+                }
+            }
+        }
     }
     if item == 0 {
         w.varint(0)

@@ -59,8 +59,13 @@ export class StageContext {
 
   /** Gives a stack in a known slot and waits for the client to show it. */
   async give (slot, item, count = 1) {
+    // What lay there before would pass for the new stack until the server's answer is here.
+    if (this.shown(slot)) {
+      await this.server.setSlot(slot, 'air')
+      if (!await this.until(() => !this.shown(slot), 2000)) this.problem(`slot ${slot} was emptied, and the client still shows ${this.shownRaw(this.client.slots()[slot])}`)
+    }
     await this.server.setSlot(slot, item, count)
-    const shown = await this.until(() => { const s = this.client.slots()[slot]; return s && clientStack(this.protocol, s) }, 2000)
+    const shown = await this.until(() => this.shown(slot), 2000)
     if (!shown) this.problem(`${count} ${item} put in slot ${slot} never reached the client`, this.packets(/set_slot|set_player_inventory|window_items/))
     return shown
   }

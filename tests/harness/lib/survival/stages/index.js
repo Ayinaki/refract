@@ -8,6 +8,7 @@ import names from './names.js'
 import place from './place.js'
 import fire from './fire.js'
 import text from './text.js'
+import newerTexts from './newer-texts.js'
 import kick from './kick.js'
 import teleport from './teleport.js'
 import substitute from './substitute.js'
@@ -45,6 +46,8 @@ import enchanting from './enchanting.js'
 import beacon from './beacon.js'
 import trading from './trading.js'
 import riding from './riding.js'
+import mounts from './mounts.js'
+import longRide from './long-ride.js'
 import lectern from './lectern.js'
 import workshop from './workshop.js'
 import smithing from './smithing.js'
@@ -56,6 +59,7 @@ import stacks from './stacks.js'
 import holding from './holding.js'
 import creative from './creative.js'
 import operator from './operator.js'
+import border from './border.js'
 import hoard from './hoard.js'
 
 export const STAGES = [
@@ -71,6 +75,7 @@ export const STAGES = [
   fire,
   teleport,
   text,
+  newerTexts,
   kick,
   substitute,
   window,
@@ -105,6 +110,8 @@ export const STAGES = [
   beacon,
   trading,
   riding,
+  mounts,
+  longRide,
   lectern,
   workshop,
   smithing,
@@ -115,5 +122,6 @@ export const STAGES = [
   stacks,
   holding,
   creative,
-  operator
+  operator,
+  border
 ]

@@ -10,7 +10,9 @@ import { encodeVarInt, frame, readVarInt, splitFrames } from './framing.js'
 import { CASES } from './item-cases.js'
 import { FACTS, heldBack, HELD, itemName, kind, places, use } from './item-kinds.js'
 import { repoRoot } from './paths.js'
+import { parse } from '../../../tools/registries/lists.mjs'
 import { packetTable, parsePacket, protoFor, serializePacket, withoutPings } from './protocol.js'
+import { capture } from './semantic-prelude.js'
 import { clientStack, itemRegistry } from './survival/items.js'
 import { loadVersion } from './versions.js'
 
@@ -80,16 +82,15 @@ export function converse (xlate, protocol, packets) {
   return out
 }
 
-const capture = name => splitFrames(fs.readFileSync(path.join(repoRoot(), 'tests/fixtures/779/capture', name))).map(f => f.payload)
-
 // The server's registries, which later packets' numbers point into, and the move to play on both sides.
 function joined (protocol) {
-  const packets = capture('configuration-clientbound.bin').map(p => [0, p])
+  const { out, configuration } = capture()
+  const packets = out.slice(0, configuration).map(p => [0, p])
   const ends = packetTable(server, 'configuration', 'toClient').byName.get('finish_configuration')
   if (readVarInt(packets.at(-1)[1]).value !== ends) packets.push([0, encodeVarInt(ends)])
   if (protocol >= 764) packets.push([1, encodeVarInt(packetTable(loadVersion(protocol), 'configuration', 'toServer').byName.get('finish_configuration'))])
   const login = packetTable(server, 'play', 'toClient').byName.get('login')
-  packets.push(...capture('play-clientbound.bin').filter(p => readVarInt(p).value === login).map(p => [0, p]))
+  packets.push(...out.slice(configuration).filter(p => readVarInt(p).value === login).map(p => [0, p]))
   return packets
 }
 
@@ -176,9 +177,71 @@ const notYet = (item, protocol) => (protocol < 335 && item.endsWith('_bed')) || 
 function egg (protocol, stack) {
   const mob = protocol === 47
     ? minecraftData('1.8.8').entitiesArray.find(e => e.id === stack.itemDamage && e.type === 'mob')?.name
-    : nbt.simplify(stack.nbtData ?? nbt.comp({})).EntityTag?.id
+    : (stack.nbtData?.value ? nbt.simplify(stack.nbtData) : stack.nbtData)?.EntityTag?.id
   const name = mob?.replace(/^minecraft:/, '').replace(/(?<=[a-z])(?=[A-Z])/g, '_').toLowerCase()
   return { pig_zombie: 'zombified_piglin', zombie_pigman: 'zombified_piglin', lava_slime: 'magma_cube', mushroom_cow: 'mooshroom', ozelot: 'ocelot', evocation_illager: 'evoker', vindication_illager: 'vindicator', entity_horse: 'horse' }[name]?.concat('_spawn_egg') ?? `${name}_spawn_egg`
+}
+
+const LISTS = parse(fs.readFileSync(path.join(repoRoot(), 'data/registries/item.txt'), 'utf8'))
+
+/**
+ * What lies in a box or a bundle, each as `{ place, stack }` for `clientStack`, or `{ place, unknown }` with a name the
+ * game doesn't have. Up to 1.20.4 a stack holds others under their names, and before 1.13 under one with a variant.
+ */
+function contents (protocol, stack) {
+  if (protocol >= 766) {
+    // An empty place is an empty stack, or from 26.1 on nothing at all.
+    const held = stack.components.find(c => c.type === 'container' || c.type === 'bundle_contents')?.data.contents ?? []
+    return held.map((stack, place) => ({ place, stack })).filter(({ stack }) => stack?.itemCount)
+  }
+  const tag = nbt.simplify(stack.nbtData ?? nbt.comp({}))
+  return (tag.BlockEntityTag?.Items ?? tag.Items ?? []).map(({ Slot, id, Count, Damage, tag }, i) => {
+    const name = String(id).replace(/^minecraft:/, '')
+    const place = Slot ?? i
+    const { list } = LISTS.get(protocol)
+    // Up to 1.12.2 a name the game doesn't know is read as a number (`Item.getByNameOrId`).
+    const nr = protocol < 393 && /^\d+$/.test(name) ? Number(name) : list.indexOf(name)
+    if (!list[nr]) return { place, unknown: id }
+    const itemId = protocol < 393 ? nr : numbered(protocol).get(name)
+    return { place, stack: { itemId, itemCount: Count, itemDamage: Damage, nbtData: tag } }
+  })
+}
+const numbers = new Map()
+function numbered (protocol) {
+  if (!numbers.has(protocol)) numbers.set(protocol, new Map([...itemRegistry(protocol).items].map(([id, name]) => [name, id])))
+  return numbers.get(protocol)
+}
+
+/** What a player calls the item `shown`, a client's stack, today. */
+function todays (protocol, stack, shown) {
+  if (protocol < 393 && shown.id === 383) return egg(protocol, stack)
+  // 1.8 has one potion, and a bit of its data says that it's thrown.
+  if (protocol === 47 && shown.id === 373 && stack.itemDamage & 16384) return 'splash_potion'
+  return itemName(shown.name, protocol)
+}
+
+/** What is wrong with what a player reads on a box with `held` in it: each `[item, detail]`. `rows` is what they have in the hand. */
+function wrongInside (protocol, stack, held, rows) {
+  const out = []
+  const got = new Map(contents(protocol, stack).map(x => [x.place, x]))
+  for (const [place, real] of held.entries()) {
+    if (!real) continue
+    const [item, own] = [names779.get(real.itemId), real.components.find(c => c.type === 'custom_name')?.data]
+    const { stack, unknown } = got.get(place) ?? {}
+    if (!stack) {
+      out.push([item, unknown ? `as ${unknown}, which that game doesn't have` : 'is gone'])
+      continue
+    }
+    const shown = clientStack(protocol, stack)
+    if (shown.count !== real.itemCount) out.push([item, `${real.itemCount} as ${shown.count}`])
+    for (const text of shown.badText) out.push([item, text])
+    const hand = rows.get(item)
+    if (!hand) continue
+    const [today, name] = [todays(protocol, stack, shown), shown.customName ?? shown.itemName]
+    if (today !== hand.shown) out.push([item, `${today} in a box, ${hand.shown} in the hand`])
+    if (name !== (own ? nbt.simplify(own).text ?? nbt.simplify(own) : hand.name)) out.push([item, `called ${name} in a box, ${hand.name} in the hand`])
+  }
+  return out
 }
 
 // Stand-ins of one kind for another that are as near as that game gets.
@@ -211,6 +274,18 @@ export function differences (item, shown, protocol, limit) {
   return out
 }
 
+const WORDS = [...KEYS].filter(([key]) => key.startsWith('attribute.name.')).flatMap(([, ranges]) => ranges)
+// Only horses jumped by an attribute then, so today's key has none of these before it.
+WORDS.push({ from: 47, to: 578, key: 'attribute.name.horse.jumpStrength' })
+/** Up to 1.15.2: why the client's game takes no notice of a modifier on the stack, or has no word for it (`ItemStack.getAttributeModifiers`). */
+function unreadModifiers (protocol, stack) {
+  if (protocol > 578 || !stack.nbtData?.value) return []
+  return (nbt.simplify(stack.nbtData).AttributeModifiers ?? []).flatMap(({ AttributeName, UUIDMost, UUIDLeast }) => [
+    ...(UUIDMost && UUIDLeast ? [] : ['a modifier without an id']),
+    ...(WORDS.some(w => w.key === `attribute.name.${AttributeName}` && protocol >= w.from && protocol <= w.to) ? [] : [`no word for ${AttributeName}`])
+  ])
+}
+
 /** How many of its 13 pixels the bar has left: `ItemStack.getBarWidth`, the same in every version. */
 const bar = (damage, lasts) => Math.round(13 - damage * 13 / lasts)
 
@@ -236,6 +311,8 @@ export function sweep (xlate, protocol, cases) {
   })
   const before = joined(protocol)
   const first = converse(xlate, protocol, [...before, ...down])
+  const failed = first.slice(0, before.length).flatMap(p => p.problems).find(p => p.kind === 'handler_failed')
+  if (failed) throw new Error(`the player doesn't get in: ${failed.step}: ${failed.message}`)
   const faults = []
   const rows = new Map()
   const names = itemRegistry(protocol)
@@ -259,14 +336,17 @@ export function sweep (xlate, protocol, cases) {
     }
     if (shown.count !== c.count) fault('count', `${c.count} as ${shown.count}`)
     for (const text of shown.badText) fault('text', text)
-    // 1.8 has one potion, and a bit of its data says that it's thrown.
-    const today = protocol < 393 && shown.id === 383
-      ? egg(protocol, stack)
-      : protocol === 47 && shown.id === 373 && stack.itemDamage & 16384 ? 'splash_potion' : itemName(shown.name, protocol)
+    for (const text of unreadModifiers(protocol, stack)) fault('unread', text)
+    const today = todays(protocol, stack, shown)
     const native = today === c.item || (names.names.has(c.item) && !notYet(c.item, protocol))
     if (c.variant === 'worn' && !native && !stack.components?.some(x => x.type === 'max_damage')) {
       const wrong = wrongBar(c.item, c.components[0].data, today, shown.damage)
       if (wrong && !faults.some(f => f.item === c.item && f.class === 'wear')) faults.push({ item: c.item, variant: 'plain', nr: 0, class: 'wear', detail: wrong })
+    }
+    // Boxes came in 1.11 and bundles in 1.17. Their stand-ins before that don't say what is in them.
+    const held = c.components.find(x => x.type === 'container' || x.type === 'bundle_contents')?.data.contents
+    if (held && protocol >= 315 && /(shulker_box|bundle)$/.test(today)) {
+      for (const [item, detail] of wrongInside(protocol, stack, held, rows)) faults.push({ item, variant: c.variant, nr: c.nr, class: 'inside', detail })
     }
     if (c.variant === 'plain') {
       rows.set(c.item, { shown: today, native, name: shown.customName ?? shown.itemName })

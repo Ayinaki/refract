@@ -1,0 +1,82 @@
+/// The attribute modifiers on a stack, `AttributeModifiers`, for the games up to 1.15.2.
+///
+/// 1.16 changed two things about them. The attributes got their names of today (`generic.attack_damage`, before that
+/// `generic.attackDamage`), and an id became four ints, `UUID`, where it was two longs, `UUIDMost` and `UUIDLeast`. An older game
+/// takes a modifier without the longs for one that isn't there (`ItemStack.getAttributeModifiers`), so a sword a
+/// plugin had made stronger said nothing of it.
+module types.modifiers
+
+import std.nbt.{Tag, parse_snbt}
+import steps.s578_735.store.{attribute, attribute_up}
+
+const LIST: str = "AttributeModifiers"
+
+/// Writes the modifiers in `data`, a stack's NBT, as 1.15.2 and older read them. False if it has none.
+pub fn modifiers_down(data: mut Tag) -> bool { return each(mut data, true) }
+
+/// The other way: as 1.16 and newer read them.
+pub fn modifiers_up(data: mut Tag) -> bool { return each(mut data, false) }
+
+// The attributes a game shows a modifier of, but has no word for: up to which protocol. 1.16 and newer skip an attribute
+// they don't know, and an older game writes its key.
+const NO_WORD: [(str, i32); 7] = [
+    ("generic.attack_knockback", 578), ("generic.flying_speed", 578), ("generic.max_absorption", 578), ("generic.armor_toughness", 107),
+    ("generic.armor", 47), ("generic.attack_speed", 47), ("generic.luck", 47),
+]
+
+/// Whether the game of protocol `client` can name the attribute 1.20.4 calls `name`. A modifier of one it can't is left out, for
+/// the player would read a key.
+pub fn has_word(name: String, client: i32) -> bool {
+    for (nameless, last) in NO_WORD {
+        if name == "minecraft:{nameless}" or name == nameless { return client > last }
+    }
+    return true
+}
+
+fn each(data: mut Tag, down: bool) -> bool {
+    let Tag.List(list) = data.get(String(LIST)) ?? Tag.End else return false
+    if list.len() == 0usize { return false }
+    var out: List<Tag> = []
+    for held in list {
+        var one = held.copy()
+        if let name = (one.get(String("AttributeName")) ?? Tag.End).as_str() {
+            _ = one.insert(String("AttributeName"), Tag.String(if down { attribute(name) } else { attribute_up(name) }))
+        }
+        if down { halves(mut one) } else { ints(mut one) }
+        out.push(one)
+    }
+    _ = data.insert(String(LIST), Tag.List(out))
+    return true
+}
+
+fn halves(one: mut Tag) {
+    let Tag.IntArray(id) = one.get(String("UUID")) ?? Tag.End else return
+    if id.len() != 4usize { return }
+    _ = one.remove(String("UUID"))
+    _ = one.insert(String("UUIDMost"), Tag.Long((i64(id[0]) << 32) | (i64(id[1]) & 0xFFFF_FFFF)))
+    _ = one.insert(String("UUIDLeast"), Tag.Long((i64(id[2]) << 32) | (i64(id[3]) & 0xFFFF_FFFF)))
+}
+
+fn ints(one: mut Tag) {
+    let Tag.Long(most) = one.get(String("UUIDMost")) ?? Tag.End else return
+    let Tag.Long(least) = one.get(String("UUIDLeast")) ?? Tag.End else return
+    _ = one.remove(String("UUIDMost"))
+    _ = one.remove(String("UUIDLeast"))
+    _ = one.insert(String("UUID"), Tag.IntArray([i32.wrap(most >> 32), i32.wrap(most), i32.wrap(least >> 32), i32.wrap(least)]))
+}
+
+@test
+fn a_modifier_is_what_1_15_2_reads() ! Error {
+    let newer = "\{AttributeModifiers:[\{Amount:3.0d,AttributeName:\"minecraft:generic.attack_damage\",Name:\"strong\",Operation:0,Slot:\"mainhand\",UUID:[I;110787060,-1156138790,-1514210135,238594805]\}]\}"
+    let older = "\{AttributeModifiers:[\{Amount:3.0d,AttributeName:\"generic.attackDamage\",Name:\"strong\",Operation:0,Slot:\"mainhand\",UUIDLeast:-6503483008858150155L,UUIDMost:475826802658818266L\}]\}"
+    var data = try parse_snbt(newer)
+    assert(modifiers_down(mut data))
+    assert(data.to_snbt() == older, "{data}")
+    assert(modifiers_up(mut data))
+    assert(data.to_snbt() == newer, "{data}")
+    for plain in ["\{Damage:3\}", "\{AttributeModifiers:[]\}"] {
+        var other = try parse_snbt(plain)
+        assert(has_word(String("minecraft:generic.armor"), 107) and not has_word(String("minecraft:generic.armor"), 47))
+        assert(not modifiers_down(mut other) and not modifiers_up(mut other) and other.to_snbt() == plain)
+    }
+}

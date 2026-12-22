@@ -61,6 +61,20 @@ function losses (table, which) {
   })
 }
 
+// What a player rides and steers, the kinds of one sort once. Their own game moves it when it knows how, and
+// it does with any of these. 1.8 never moves a mount (engine/mounts.calx).
+const RIDDEN = ['horse', 'camel', 'pig', 'strider', 'oak_boat', 'bamboo_raft', 'happy_ghast', 'nautilus']
+const STEERS = new Set([...RIDDEN, 'donkey', 'mule', 'boat'])
+
+/** `[mount, whose game moves it, for which the server does]`, from what each client has it as. */
+export function movers (table) {
+  return RIDDEN.map(type => {
+    const as = p => table.get(p).find(r => r.type === type)?.as
+    const own = [...table.keys()].filter(p => p >= 107 && STEERS.has(as(p)))
+    return [called(type), clients(own), clients([...table.keys()].filter(p => !own.includes(p)))]
+  })
+}
+
 export function page (table) {
   const groups = []
   for (const [protocol, rows] of table) {
@@ -125,6 +139,23 @@ ${lines(['Entity', 'Lost'], losses(table, r => r.itself))}
 ## What a stand-in doesn't show
 
 ${lines(['Entity', 'Lost'], losses(table, r => r.spawned && !r.itself))}
+
+## Riding
+
+Since 1.9 a player's own game moves what they steer and tells the server where it is. Where that game can't, the server moves
+the mount by the same rules, from the keys held and the way the player looks.
+
+${lines(['Mount', 'The player\'s game moves it', 'The server moves it'], movers(table))}
+
+What the server moves goes as far, as fast and as high as in the newest game, but it answers a key one round trip later. A
+minecart is moved by the server for everyone. Measured on 1.8.9 from the key to the first move the player sees: 0.06 to 0.16
+seconds without delay, and mostly 0.15 to 0.27 with a round trip of 100 ms. A horse always answered that late on a 1.8 server.
+A boat didn't, because 1.8 moved its own.
+
+On 1.8:
+
+- A boat turns with the left and right keys, as in the newest game, and not with the player's look as it did in 1.8.
+- A camel walks and dashes, but doesn't run: 1.8 doesn't tell the server of the sprint key in a saddle.
 
 ## Poses
 
