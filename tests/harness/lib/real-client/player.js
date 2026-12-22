@@ -54,8 +54,11 @@ export function fromMiddle (display, [x, y]) {
   return [display.width / 2 + x * GUI_SCALE, display.height / 2 + y * GUI_SCALE]
 }
 
-/** `lost` gives the line that says the player is out of the game, if one does. */
-export function makePlayer ({ client, server, display, shotsDir, report, log, question, lost = () => null }) {
+/**
+ * `lost` gives the line that says the player is out of the game, if one does. `fits` tells whether a picture with places
+ * shows what was recorded, and `lateMs` is how long a game on a busy machine may take to draw what the server has told it.
+ */
+export function makePlayer ({ client, server, display, shotsDir, report, log, question, lost = () => null, fits = () => true, lateMs = 8000 }) {
   const name = client.name
   const y0 = server.feet
   const block = (p) => `${p[0]} ${p[1] + y0} ${p[2]}`
@@ -86,11 +89,35 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, qu
       await sleep(500)
     },
 
-    /** A picture of the client's screen. */
+    /** The pictures with `places`, for `looksOf`. */
+    judged: [],
+    /** The ones a person has to look at. */
+    toSee: [],
+
+    /** A picture of the client's screen, for a person to look at. */
     shot (label) {
       const file = nextShot(label)
       display.shot(path.join(shotsDir, file))
+      t.toSee.push(file)
       return file
+    },
+
+    /**
+     * A picture with `places` in it that always look the same, which are compared with what was recorded (looks.js). Then
+     * nobody has to look at it, unless something `moves` in it. One that doesn't fit is taken again for some seconds,
+     * because a game on a busy machine draws late. A look that is wrong doesn't come right by that.
+     */
+    async judge (label, places, { moves = false } = {}) {
+      const shot = { label, file: nextShot(label), places }
+      const began = Date.now()
+      while (true) {
+        display.shot(path.join(shotsDir, shot.file))
+        shot.lateMs = Date.now() - began
+        if (fits(shot) || shot.lateMs > lateMs) break
+        await sleep(300)
+      }
+      t.judged.push(shot)
+      if (moves) t.toSee.push(shot.file)
     },
 
     /** Whether the server has `name` at a position. */
@@ -190,7 +217,9 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, qu
         display.buttonUp(1)
         if (label) {
           await sleep(due + gap * 0.7 - Date.now())
-          pictures.push(display.shotNow(path.join(shotsDir, nextShot(`${label} ${n + 1}`))))
+          const file = nextShot(`${label} ${n + 1}`)
+          t.toSee.push(file)
+          pictures.push(display.shotNow(path.join(shotsDir, file)))
         }
         due += gap
         await sleep(due - Date.now())
