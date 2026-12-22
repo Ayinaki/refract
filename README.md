@@ -37,7 +37,7 @@ Every version from 1.8 to 26.4.1 joins and plays. How much of 26.4.1 a player on
 | Version | Joins and plays | Blocks | Items | Mobs | Sounds | Use | What works differently |
 |---|:---:|---:|---:|---:|---:|---:|---|
 | 26.4 to 26.4.1 | ✅ | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | Nothing |
-| 26.1 to 26.3 | ✅ | 🟩 92 % | 🟩 100 % | 🟩 96 % | 🟩 93 % | 🟩 99 % | After a restart of the server players have to join again themselves; on a slow connection a filled bundle jumps back for a moment after a click (1.17 to 26.3) |
+| 26.1 to 26.3 | ✅ | 🟩 92 % | 🟩 100 % | 🟩 96 % | 🟩 93 % | 🟩 99 % | After a restart of the server players have to join again themselves |
 | 1.21.9 to 1.21.11 | ✅ | 🟩 92 % | 🟩 100 % | 🟩 93 % | 🟨 87 % | 🟩 98 % | The same, and the game doesn't show a spear being charged (up to 1.21.10) |
 | 1.21.2 to 1.21.8 | ✅ | 🟨 86 % | 🟩 100 % | 🟩 92 % | 🟨 80 % | 🟩 97 % | The same |
 | 1.19.4 to 1.21.1 | ✅ | 🟨 83 % | 🟩 100 % | 🟨 86 % | 🟧 73 % | 🟩 97 % | The same |
