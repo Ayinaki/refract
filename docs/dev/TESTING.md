@@ -744,6 +744,12 @@ it ends. Calcite doesn't restart in place on Windows, or with a player on whose 
 tells the players to join again and ends, and the test starts it again, as a host's start script or service does.
 Hence the run on Linux, in the [real client workflow](REAL_CLIENTS.md).
 
+`--empty` and `--busy` are the first start as an owner may meet it. With the first, nobody joins until the server
+has stood empty for a minute and paused, and then for 15 seconds more. With the second, the machine has eight times as many
+programs as cores running from before the start until the packs are ready, which is when Calcite may drop calls of the plugin that
+take too long. The report says how many it dropped; on GitHub's machines that has been none so far. Then the versions named join one after another, and each must be offered its pack and get it.
+`--busy` loads every core, so run it in the workflow and never on a machine someone is using.
+
 The other parts let the plugin fetch its textures from servers that get it wrong, and join with bots that accept,
 decline, lose or ignore the pack. [LEGACY_TEXTURES.md](LEGACY_TEXTURES.md) says what they showed.
 

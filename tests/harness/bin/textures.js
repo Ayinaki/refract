@@ -6,7 +6,7 @@ import { cli, run, writeJson } from '../lib/cli.js'
 import { cacheRoot, repoRoot } from '../lib/paths.js'
 import { slotFor, taskFrom } from '../lib/ports.js'
 import { runFetching } from '../lib/texture-fetch.js'
-import { runFresh, runRestarts, runTextures } from '../lib/textures.js'
+import { runFirstStart, runFresh, runRestarts, runTextures } from '../lib/textures.js'
 import { PROTOCOLS, toProtocol } from '../lib/versions.js'
 
 const USAGE = `usage: node bin/textures.js (--task <name> | --slot <n>) [options]
@@ -21,6 +21,10 @@ keeps. One server runs at a time.
   --fresh <a,b>      which join the server nobody has set up, default "all", or "none"
   --restarts <a,b>   also join a server that is restarted, hot where the system can, and then stopped
                      and started (default "none")
+  --empty <a,b>      also join a server that has just got Refract and stood empty until it paused
+                     (default "none")
+  --busy <a,b>       also join one on a machine that had far too much to do while the packs were made.
+                     It loads every core, so run it where nobody else works (default "none")
   --fetch <a,b>      only these fetches, or "none" (default all)
   --plugin <path>    default build/plugin/refract.calcite
   --calcite <exe>    default $REF/calcite-server/calcite/calcite[.exe]
@@ -34,6 +38,8 @@ run(async () => {
     clients: { type: 'string', default: '1.8.9,1.14.4,1.16.5,1.20.1,1.21.1,1.21.4,1.21.11' },
     fresh: { type: 'string', default: 'all' },
     restarts: { type: 'string', default: 'none' },
+    empty: { type: 'string', default: 'none' },
+    busy: { type: 'string', default: 'none' },
     fetch: { type: 'string' },
     plugin: { type: 'string' },
     calcite: { type: 'string' },
@@ -59,6 +65,14 @@ run(async () => {
     log(`a server that restarts: ${restarts.ok ? 'PASS' : 'FAIL'} ${restarts.problems.join(' | ')} ${JSON.stringify(restarts.took)}, ${restarts.hot} hot`)
     for (const r of restarts.runs) log(`  ${r.answer}: ${r.problems.length ? r.problems.slice(0, 6).join(' | ') : 'ok'}`)
   }
+  const firstStarts = []
+  for (const when of ['empty', 'busy']) {
+    if (values[when] === 'none') continue
+    const first = await runFirstStart({ when, protocols: values[when].split(',').map(v => toProtocol(v.trim())), task: slot, plugin, calcite: values.calcite, logDir: path.join(logDir, when), log })
+    firstStarts.push(first)
+    log(`a first start, ${when}: ${first.ok ? 'PASS' : 'FAIL'} ${first.problems.join(' | ')} up after ${first.startedAfter} ms, packs ${first.packsAfter} ms later${first.pausedFirst ? ', after the pause' : ''}, ${first.dropped} calls dropped`)
+    for (const r of first.runs) log(`  ${r.answer}: ${r.problems.length ? r.problems.slice(0, 6).join(' | ') : 'ok'}`)
+  }
   const fetching = values.fetch === 'none' ? { ok: true, cases: [] } : await runFetching({ task: slot, plugin, calcite: values.calcite, logDir: path.join(logDir, 'fetch'), log, only })
   const clients = []
   for (const client of values.clients.split(',').filter(c => c !== 'none')) {
@@ -73,7 +87,7 @@ run(async () => {
     log(`${c.protocol}: ${c.ok ? 'PASS' : 'FAIL'}${c.error ? ` ${c.error}` : ''}`)
     for (const r of c.runs) log(`  ${r.answer}: ${r.problems.length ? r.problems.slice(0, 6).join(' | ') : 'ok'} ${JSON.stringify(r.times)}`)
   }
-  const summary = { ok: fresh.ok && restarts.ok && fetching.ok && clients.every(c => c.ok), logDir, fresh, restarts, fetching, clients }
+  const summary = { ok: fresh.ok && restarts.ok && firstStarts.every(f => f.ok) && fetching.ok && clients.every(c => c.ok), logDir, fresh, restarts, firstStarts, fetching, clients }
   writeJson(values.out, summary)
   return summary.ok ? 0 : 1
 })
