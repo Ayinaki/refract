@@ -133,8 +133,7 @@ out. All *read in the client's files* unless it says otherwise.
   have `0xA080A0` and darken it themselves. Start: `engine/steps/s773_774/registries.calx`. On 1.21.8 and older the End also
   says it has sky light, more ambient light and another monster light level than that version's own. Check first whether a
   lower step reads the sky light for its chunks. *Read in code.*
-- **Texts.** 1.21.5 to 26.3 show the raw key of a text newer than they are, and answers to commands show the words of their key on older
-  ones. The list is in the [request](requests/legacy-texts.md), and `text/commands` has a start.
+- **Texts.** Answers to commands show the words of their key on versions without it. The list is in the [request](requests/legacy-texts.md), and `text/commands` has a start.
 - **Coordinates completed in a command are 64 too high** on 1.13 to 1.16.5. *Read in code.* It waits for command completion in Calcite.
 
 ### Joining and tags

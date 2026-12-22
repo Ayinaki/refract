@@ -427,10 +427,11 @@ impl Items {
     // The body of the component whose 26.4 ID is `c`.
     fn component(self, c: i32, r: mut Reader, w: mut Writer, depth: i32) ! Error {
         match c {
-            // custom_data, custom_name, item_name, intangible_projectile, dispense_behavior,
-            // map_decorations, debug_stick_state, bucket_entity_data, recipes, lock,
-            // container_loot
-            0 | 6 | 9 | 22 | DISPENSE_BEHAVIOR | 50 | 60 | 62 | 69 | 82 | 83 => try nbt(mut r, mut w),
+            // custom_data, intangible_projectile, dispense_behavior, map_decorations,
+            // debug_stick_state, recipes, lock, container_loot
+            0 | 22 | DISPENSE_BEHAVIOR | 50 | 60 | 69 | 82 | 83 => try nbt(mut r, mut w),
+            // custom_name, item_name, bucket_entity_data
+            6 | 9 | 62 => try self.text(mut r, mut w),
             // Numbers and IDs of registries that are the same on both sides (damage types,
             // enchantable, repair cost, rarity, dyes, map IDs, variants, block transformers,
             // pottery patterns...)
@@ -450,7 +451,7 @@ impl Items {
             11 => {
                 let n = try list(mut r, mut w)
                 for _ in 0usize..n {
-                    try nbt(mut r, mut w)
+                    try self.text(mut r, mut w)
                 }
             },
             // enchantments, stored_enchantments
@@ -479,7 +480,7 @@ impl Items {
                     _ = try varint(mut r, mut w)
                     // Display: 0 default, 1 hidden, 2 override with a text component.
                     if (try varint(mut r, mut w)) == 2 {
-                        try nbt(mut r, mut w)
+                        try self.text(mut r, mut w)
                     }
                 }
             },
@@ -680,9 +681,9 @@ impl Items {
                 try titled(mut r, mut w)
                 let n = try list(mut r, mut w)
                 for _ in 0usize..n {
-                    try nbt(mut r, mut w)
+                    try self.text(mut r, mut w)
                     if try present(mut r, mut w) {
-                        try nbt(mut r, mut w)
+                        try self.text(mut r, mut w)
                     }
                 }
                 try r.copy_to(mut w, 1usize)
@@ -695,12 +696,12 @@ impl Items {
             // entity_data: an entity type, then its data
             61 => {
                 w.varint(try self.maps.entity(try r.varint()))
-                try nbt(mut r, mut w)
+                try self.text(mut r, mut w)
             },
             // block_entity_data: a block entity type (the same on both sides), then its data
             63 => {
                 _ = try varint(mut r, mut w)
-                try nbt(mut r, mut w)
+                try self.text(mut r, mut w)
             },
             64 => try self.holder(mut r, mut w, Inline.Instrument),
             65 => try self.holder(mut r, mut w, Inline.TrimMaterial),
@@ -755,7 +756,7 @@ impl Items {
             80 => {
                 let n = try list(mut r, mut w)
                 for _ in 0usize..n {
-                    try nbt(mut r, mut w)
+                    try self.text(mut r, mut w)
                     _ = try varint(mut r, mut w)
                     _ = try varint(mut r, mut w)
                 }
@@ -778,11 +779,11 @@ impl Items {
             // colour, the glow flag
             119 | 120 => {
                 for _ in 0..4 {
-                    try nbt(mut r, mut w)
+                    try self.text(mut r, mut w)
                 }
                 if try present(mut r, mut w) {
                     for _ in 0..4 {
-                        try nbt(mut r, mut w)
+                        try self.text(mut r, mut w)
                     }
                 }
                 _ = try varint(mut r, mut w)
@@ -790,6 +791,11 @@ impl Items {
             },
             _ => fail "data component {c} is not handled",
         }
+    }
+
+    // A text component, or data that may hold some.
+    fn text(self, r: mut Reader, w: mut Writer) ! Error {
+        try self.maps.text(mut r, mut w)
     }
 
     /// An ID set (`ByteBufCodecs.holderSet`): VarInt 0 and a tag name, or the entry count plus one
@@ -883,22 +889,22 @@ impl Items {
                 try self.sound(mut r, mut w)
                 try r.copy_to(mut w, 8usize)
                 _ = try varint(mut r, mut w)
-                try nbt(mut r, mut w)
+                try self.text(mut r, mut w)
             },
             Inline.Song => {
                 try self.sound(mut r, mut w)
-                try nbt(mut r, mut w)
+                try self.text(mut r, mut w)
                 try r.copy_to(mut w, 4usize)
                 _ = try varint(mut r, mut w)
             },
             Inline.TrimMaterial => {
                 // Palette ID and description (`TrimMaterial.DIRECT_STREAM_CODEC`, 26.4 jar).
                 try string(mut r, mut w)
-                try nbt(mut r, mut w)
+                try self.text(mut r, mut w)
             },
             Inline.TrimPattern => {
                 try string(mut r, mut w)
-                try nbt(mut r, mut w)
+                try self.text(mut r, mut w)
                 try r.copy_to(mut w, 1usize)
             },
             Inline.BannerPattern => {
@@ -910,10 +916,10 @@ impl Items {
                 _ = try varint(mut r, mut w)
                 try string(mut r, mut w)
                 if try present(mut r, mut w) {
-                    try nbt(mut r, mut w)
+                    try self.text(mut r, mut w)
                 }
                 if try present(mut r, mut w) {
-                    try nbt(mut r, mut w)
+                    try self.text(mut r, mut w)
                 }
             },
         }

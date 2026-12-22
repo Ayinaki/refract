@@ -581,6 +581,7 @@ with the thirteen stages from `storage` on.
 | `place` | Six blocks are placed, stay for a second, and cost one item each. |
 | `fire` | Fire goes out on both sides, by the click that version makes: up to 1.15.2 on the top face of the block below, from 1.16 on the fire itself. |
 | `teleport` | A walking player is teleported six times and stays there. The server refuses none of the moves the client sent before it heard of the teleport. |
+| `newer-texts` | Texts with what came after 1.20.4 in them arrive and leave the player in the game: hovers with a spear and a mace, buttons for a dialog and a plugin, a picture, a head and a key, in chat, in a title, on a sign, as a name and in a dialog. So do four deaths, by a bogged, a parched, a breeze and a creaking, after which the player respawns. |
 | `text` | An advancement and seven deaths, alone, by a mob and on the run from one, show no translation key the client's own language file lacks, and no key as plain text. |
 | `kick` | A second player is kicked, banned while playing and refused at login, and each time told why, without a key as in `text`. |
 | `substitute` | An item the client does not have looks the same in a slot, on the ground and after a pickup, merges, and can be placed. |
@@ -889,9 +890,22 @@ separate gameplay tests.
 
 The text sweep sends every translation key of the newest version as a chat message with two arguments. It
 reads what arrives against the client's own language file from minecraft-data, and fails if the client
-would show a key or nothing at all. It covers the clients up to 1.21.4, whose texts are adapted, and says
-nothing about whether a sentence reads well or which packets carry texts:
-`engine/words/chain_test.calx` sends one text in each packet that holds one.
+would show a key or nothing at all. 26.x has no language file there, so for those it says so and checks no keys. It says nothing
+about whether a sentence reads well.
+
+Then it sends each text of `lib/text-cases.js`, with every kind of hover, click, picture and content a text can have, in each place of
+`lib/text-places.js`, every packet field of 26.4.1 that holds a text. It fails if anything arrives that the client's game would refuse.
+From 1.20.3 on a refused text costs the player the connection. No bot notices that by itself, so `lib/strict-text.js` knows
+what each version reads. It was held to the games themselves: `tools/texts` asks thirteen of them about the same texts. The bots of every
+other suite read all they are sent with it as well, and fail with "a text the game refuses".
+
+```sh
+node tests/harness/bin/texts.js build/xlate                      # every client, half a minute
+node tests/harness/bin/texts.js build/xlate 1.20.6 1.21.10
+node tests/harness/bin/texts.js build/xlate 767 --dump dumped     # and writes what arrived, for tools/texts/ask.mjs
+```
+
+What a player sees of it is in `tests/harness/scenes/newer-texts.json`, for [Mojang's own client](REAL_CLIENTS.md).
 
 The tag sweep sends the tags of the committed 26.4.1 capture to every client from 1.13 on and
 looks for what a real client needs of them. From 1.16.2 to 1.18.1 a client disconnects with

@@ -150,3 +150,14 @@ export async function runInGame (xlate, server, client, packets) {
   }
   return results
 }
+
+/**
+ * `runInGame` for a server of 26.4.1 through the whole chain at once, as the plugin runs it for any client. What a step
+ * writes for the client at the end of the chain, such as a text, is only right that way.
+ */
+export async function runWhole (xlate, client, packets) {
+  const { packets: start } = await prelude(xlate, 779, 779)
+  // The answer that starts the game is the client's own, and one without a configuration state has none.
+  const before = start.flatMap(p => p.way === TO_CLIENT ? [p] : client < 764 ? [] : [{ way: TO_SERVER, payload: pack(loadVersion(client), 'configuration', 'finish_configuration') }])
+  return (await runBoth(xlate, 779, client, 'join', [...before, ...packets])).slice(before.length)
+}

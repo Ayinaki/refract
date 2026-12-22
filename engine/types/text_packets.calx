@@ -1,0 +1,353 @@
+/// The packets that change between versions only in the texts they carry. Each type here copies one
+/// packet and writes its texts for the client (`words.component`), in the form the client reads
+/// (`types.text`). `texts` declares them all in a step's table.
+///
+/// The layouts are the same from 1.21.5 to 26.4 (`docs/steps/diff`), so two steps use them: `s769_770` for
+/// clients up to 1.21.4, and `s777_778` for the newer ones, which no step below it would translate for. They
+/// are every packet field minecraft-data types as NBT that holds a component, less those of the packets
+/// that change in more ways (`player_chat`, `teams`, `advancements`, entity metadata, items, chunks and block
+/// entities, registries), whose handlers write theirs where they are.
+module types.text_packets
+
+import state.{State}
+import step.{Table, Texts}
+import types.text.{copy_down, copy_nbt_down, copy_optional_down, json_down}
+import wire.{MAX_STRING, Reader, Writer}
+import words.component.{Words}
+
+const MAX_LIST: usize = 1048576
+
+// The longest JSON text vanilla reads (`ClientboundLoginDisconnectPacket`: 262144 characters).
+const MAX_JSON: i32 = 262144
+
+/// Declares every packet of this module in step `t`, for clients from protocol `since` on. `open_window`
+/// and `add_resource_pack` are not here: the newest step does more to them.
+pub fn texts<S>(t: mut Table<S>, since: i32) {
+    t.text<LoginDisconnect>(State.Login, "disconnect", since)
+    for state in [State.Configuration, State.Play] {
+        t.text<ServerLinks>(state, "server_links", since)
+    }
+    t.text<OneText>(State.Configuration, "disconnect", since)
+    for source in ["kick_disconnect", "system_chat", "action_bar", "set_title_text", "set_title_subtitle", "server_data"] {
+        t.text<OneText>(State.Play, source, since)
+    }
+    t.text<TabList>(State.Play, "playerlist_header", since)
+    t.text<BossBar>(State.Play, "boss_bar", since)
+    t.text<DeathMessage>(State.Play, "death_combat_event", since)
+    t.text<MapData>(State.Play, "map", since)
+    t.text<TagQuery>(State.Play, "nbt_query_response", since)
+    t.text<PlayerInfo>(State.Play, "player_info", since)
+    t.text<DisguisedChat>(State.Play, "profileless_chat", since)
+    t.text<SetObjective>(State.Play, "scoreboard_objective", since)
+    t.text<SetScore>(State.Play, "scoreboard_score", since)
+    t.text<CommandSuggestions>(State.Play, "tab_complete", since)
+}
+
+/// A packet that is one component and then whatever follows unchanged: `action_bar`,
+/// `set_title_text`, `set_title_subtitle`, `kick_disconnect`, the configuration `disconnect`,
+/// `system_chat` (then the action bar flag) and `server_data` (then the icon).
+pub struct OneText {}
+
+impl Texts for OneText {
+    fn copy(r: mut Reader, w: mut Writer, words: mut Words) ! Error {
+        try copy_down(mut r, mut w, mut words)
+        r.copy_rest_to(mut w)
+    }
+}
+
+/// `playerlist_header` (vanilla `tab_list`): header and footer.
+pub struct TabList {}
+
+impl Texts for TabList {
+    fn copy(r: mut Reader, w: mut Writer, words: mut Words) ! Error {
+        try copy_down(mut r, mut w, mut words)
+        try copy_down(mut r, mut w, mut words)
+    }
+}
+
+/// The login `disconnect`: its reason is JSON text, not NBT (`ClientboundLoginDisconnectPacket`,
+/// both jars).
+pub struct LoginDisconnect {}
+
+impl Texts for LoginDisconnect {
+    fn copy(r: mut Reader, w: mut Writer, words: mut Words) ! Error {
+        w.string(json_down(try r.string(MAX_JSON), mut words), MAX_JSON)
+    }
+}
+
+/// `boss_bar`: the title, in the actions that send one (0, add; 3, rename).
+pub struct BossBar {}
+
+impl Texts for BossBar {
+    fn copy(r: mut Reader, w: mut Writer, words: mut Words) ! Error {
+        try r.copy_to(mut w, 16usize)
+        let action = try r.varint()
+        w.varint(action)
+        if action == 0 or action == 3 {
+            try copy_down(mut r, mut w, mut words)
+        }
+        r.copy_rest_to(mut w)
+    }
+}
+
+/// `death_combat_event` (vanilla `player_combat_kill`): the death message.
+pub struct DeathMessage {}
+
+impl Texts for DeathMessage {
+    fn copy(r: mut Reader, w: mut Writer, words: mut Words) ! Error {
+        w.varint(try r.varint())
+        try copy_down(mut r, mut w, mut words)
+    }
+}
+
+/// `open_window` (vanilla `open_screen`): the title.
+pub struct OpenScreen {}
+
+impl Texts for OpenScreen {
+    fn copy(r: mut Reader, w: mut Writer, words: mut Words) ! Error {
+        w.varint(try r.varint())
+        w.varint(try r.varint())
+        try copy_down(mut r, mut w, mut words)
+    }
+}
+
+/// `map` (vanilla `map_item_data`): each decoration's name.
+pub struct MapData {}
+
+impl Texts for MapData {
+    fn copy(r: mut Reader, w: mut Writer, words: mut Words) ! Error {
+        w.varint(try r.varint())
+        try r.copy_to(mut w, 2usize)
+        let icons = try r.present()
+        w.present(icons)
+        if icons {
+            let n = try r.count(MAX_LIST)
+            w.varint(i32.wrap(n))
+            for _ in 0usize..n {
+                w.varint(try r.varint())
+                try r.copy_to(mut w, 3usize)
+                try copy_optional_down(mut r, mut w, mut words)
+            }
+        }
+        r.copy_rest_to(mut w)
+    }
+}
+
+/// `nbt_query_response` (vanilla `tag_query`): block entity or entity data, with its stored
+/// text as 1.21.4 stores it.
+pub struct TagQuery {}
+
+impl Texts for TagQuery {
+    fn copy(r: mut Reader, w: mut Writer, words: mut Words) ! Error {
+        w.varint(try r.varint())
+        try copy_nbt_down(mut r, mut w, mut words)
+    }
+}
+
+/// `player_info` (vanilla `player_info_update`): each entry's display name. The actions come in
+/// the order of `ClientboundPlayerInfoUpdatePacket.Action` (1.21.5 jar), whose ordinals are the
+/// bits: add, chat session, game mode, listed, latency, display name, list order, hat.
+pub struct PlayerInfo {}
+
+impl Texts for PlayerInfo {
+    fn copy(r: mut Reader, w: mut Writer, words: mut Words) ! Error {
+        let actions = try r.u8()
+        w.u8(actions)
+        let n = try r.count(MAX_LIST)
+        w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try r.copy_to(mut w, 16usize)
+            if (actions & 1u8) != 0u8 {
+                w.string(try r.string(MAX_STRING), MAX_STRING)
+                let properties = try r.count(MAX_LIST)
+                w.varint(i32.wrap(properties))
+                for _ in 0usize..properties {
+                    w.string(try r.string(MAX_STRING), MAX_STRING)
+                    w.string(try r.string(MAX_STRING), MAX_STRING)
+                    let signed = try r.present()
+                    w.present(signed)
+                    if signed {
+                        w.string(try r.string(MAX_STRING), MAX_STRING)
+                    }
+                }
+            }
+            if (actions & 2u8) != 0u8 {
+                let session = try r.present()
+                w.present(session)
+                if session {
+                    try r.copy_to(mut w, 24usize)
+                    for _ in 0..2 {
+                        let size = try r.count(MAX_LIST)
+                        w.varint(i32.wrap(size))
+                        try r.copy_to(mut w, size)
+                    }
+                }
+            }
+            if (actions & 4u8) != 0u8 {
+                w.varint(try r.varint())
+            }
+            if (actions & 8u8) != 0u8 {
+                try r.copy_to(mut w, 1usize)
+            }
+            if (actions & 16u8) != 0u8 {
+                w.varint(try r.varint())
+            }
+            if (actions & 32u8) != 0u8 {
+                try copy_optional_down(mut r, mut w, mut words)
+            }
+            if (actions & 64u8) != 0u8 {
+                w.varint(try r.varint())
+            }
+            if (actions & 128u8) != 0u8 {
+                try r.copy_to(mut w, 1usize)
+            }
+        }
+    }
+}
+
+/// A chat type: a registry ID plus one, or 0 and the type inline, whose two decorations each
+/// have a style (`ChatType`, `ChatTypeDecoration`).
+pub fn chat_type(r: mut Reader, w: mut Writer, words: mut Words) ! Error {
+    let id = try r.varint()
+    w.varint(id)
+    if id != 0 {
+        return
+    }
+    for _ in 0..2 {
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        let n = try r.count(MAX_LIST)
+        w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            w.varint(try r.varint())
+        }
+        try copy_down(mut r, mut w, mut words)
+    }
+}
+
+/// `profileless_chat` (vanilla `disguised_chat`): the message, its chat type, the name and the
+/// target.
+pub struct DisguisedChat {}
+
+impl Texts for DisguisedChat {
+    fn copy(r: mut Reader, w: mut Writer, words: mut Words) ! Error {
+        try copy_down(mut r, mut w, mut words)
+        try chat_type(mut r, mut w, mut words)
+        try copy_down(mut r, mut w, mut words)
+        try copy_optional_down(mut r, mut w, mut words)
+    }
+}
+
+// A score's number format: none, or 0 (blank), 1 (styled: a style) or 2 (fixed: a component).
+fn number_format(r: mut Reader, w: mut Writer, words: mut Words) ! Error {
+    let has = try r.present()
+    w.present(has)
+    if not has {
+        return
+    }
+    let format = try r.varint()
+    w.varint(format)
+    if format == 1 or format == 2 {
+        try copy_down(mut r, mut w, mut words)
+    }
+}
+
+/// `scoreboard_objective` (vanilla `set_objective`): the display name and number format of
+/// the modes that send them (0, add; 2, change).
+pub struct SetObjective {}
+
+impl Texts for SetObjective {
+    fn copy(r: mut Reader, w: mut Writer, words: mut Words) ! Error {
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        let mode = try r.u8()
+        w.u8(mode)
+        if mode == 0u8 or mode == 2u8 {
+            try copy_down(mut r, mut w, mut words)
+            w.varint(try r.varint())
+            try number_format(mut r, mut w, mut words)
+        }
+    }
+}
+
+/// `scoreboard_score` (vanilla `set_score`): the display name and number format.
+pub struct SetScore {}
+
+impl Texts for SetScore {
+    fn copy(r: mut Reader, w: mut Writer, words: mut Words) ! Error {
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        w.varint(try r.varint())
+        try copy_optional_down(mut r, mut w, mut words)
+        try number_format(mut r, mut w, mut words)
+    }
+}
+
+/// `tab_complete` (vanilla `command_suggestions`): each suggestion's tooltip.
+pub struct CommandSuggestions {}
+
+impl Texts for CommandSuggestions {
+    fn copy(r: mut Reader, w: mut Writer, words: mut Words) ! Error {
+        for _ in 0..3 {
+            w.varint(try r.varint())
+        }
+        let n = try r.count(MAX_LIST)
+        w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            w.string(try r.string(MAX_STRING), MAX_STRING)
+            try copy_optional_down(mut r, mut w, mut words)
+        }
+    }
+}
+
+/// `add_resource_pack` (vanilla `resource_pack_push`, configuration and play): the prompt.
+pub struct ResourcePackPush {}
+
+impl Texts for ResourcePackPush {
+    fn copy(r: mut Reader, w: mut Writer, words: mut Words) ! Error {
+        try r.copy_to(mut w, 16usize)
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        try ResourcePackPush.copy_rest(mut r, mut w, mut words)
+    }
+}
+
+impl ResourcePackPush {
+    /// What follows the pack's UUID and address: its hash, whether it is required, and the prompt.
+    pub fn copy_rest(r: mut Reader, w: mut Writer, words: mut Words) ! Error {
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        try r.copy_to(mut w, 1usize)
+        try copy_optional_down(mut r, mut w, mut words)
+    }
+}
+
+/// `show_dialog` in play: a dialog's ID plus one, or 0 and the dialog. In configuration it is the dialog
+/// alone (`OneText`). Only the newest step has it: a client that isn't told of dialogs has none.
+pub struct ShowDialog {}
+
+impl Texts for ShowDialog {
+    fn copy(r: mut Reader, w: mut Writer, words: mut Words) ! Error {
+        let id = try r.varint()
+        w.varint(id)
+        if id == 0 {
+            try copy_down(mut r, mut w, mut words)
+        }
+    }
+}
+
+/// `server_links` (configuration and play): the label of each link of no known type.
+pub struct ServerLinks {}
+
+impl Texts for ServerLinks {
+    fn copy(r: mut Reader, w: mut Writer, words: mut Words) ! Error {
+        let n = try r.count(MAX_LIST)
+        w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            let known = try r.bool()
+            w.bool(known)
+            if known {
+                w.varint(try r.varint())
+            } else {
+                try copy_down(mut r, mut w, mut words)
+            }
+            w.string(try r.string(MAX_STRING), MAX_STRING)
+        }
+    }
+}

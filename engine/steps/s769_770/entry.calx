@@ -24,12 +24,11 @@ import steps.s769_770.commands.{Commands}
 import steps.s769_770.registries.{RegistryData, UpdateTags}
 import steps.s769_770.serverbound.{ChatCommandSigned, ChatMessage, ContainerClick, SetCreativeModeSlot}
 import steps.s769_770.store.{Store, new_store, serve}
-import steps.s769_770.text.{BossBar, CommandSuggestions, DeathMessage, DisguisedChat, LoginDisconnect, MapData, OneText, OpenScreen, PlayerInfo, ResourcePackPush, ServerLinks, SetObjective, SetScore, TabList, TagQuery}
+import types.text_packets.{OpenScreen, ResourcePackPush, texts}
 
 pub fn step() -> Step {
     var t = Table<Store>.new(769, 770)
     let down = Dir.Down
-    let login = State.Login
     let config = State.Configuration
     let play = State.Play
     let cb = Bound.Clientbound
@@ -39,32 +38,13 @@ pub fn step() -> Step {
     t.custom<RegistryData>(down, config, cb, "registry_data")
     t.rewrite<UpdateTags>(down, config, cb, "tags")
 
-    // Text components (`steps.s769_770.text`): 1.21.4 reads `clickEvent` and `hoverEvent` where
+    // Text components (`types.text_packets`): 1.21.4 reads `clickEvent` and `hoverEvent` where
     // 1.21.5 writes `click_event` and `hover_event`, with other fields in them. These packets
     // change in nothing else; the rest that carry text convert it in their own handlers.
-    t.rewrite<LoginDisconnect>(down, login, cb, "disconnect")
-    t.rewrite<OneText>(down, config, cb, "disconnect")
-    t.rewrite<ResourcePackPush>(down, config, cb, "add_resource_pack")
-    t.rewrite<ServerLinks>(down, config, cb, "server_links")
-    t.rewrite<ResourcePackPush>(down, play, cb, "add_resource_pack")
-    t.rewrite<ServerLinks>(down, play, cb, "server_links")
-    t.rewrite<OneText>(down, play, cb, "kick_disconnect")
-    t.rewrite<OneText>(down, play, cb, "system_chat")
-    t.rewrite<OneText>(down, play, cb, "action_bar")
-    t.rewrite<OneText>(down, play, cb, "set_title_text")
-    t.rewrite<OneText>(down, play, cb, "set_title_subtitle")
-    t.rewrite<OneText>(down, play, cb, "server_data")
-    t.rewrite<TabList>(down, play, cb, "playerlist_header")
-    t.rewrite<BossBar>(down, play, cb, "boss_bar")
-    t.rewrite<DeathMessage>(down, play, cb, "death_combat_event")
-    t.rewrite<OpenScreen>(down, play, cb, "open_window")
-    t.rewrite<MapData>(down, play, cb, "map")
-    t.rewrite<TagQuery>(down, play, cb, "nbt_query_response")
-    t.rewrite<PlayerInfo>(down, play, cb, "player_info")
-    t.rewrite<DisguisedChat>(down, play, cb, "profileless_chat")
-    t.rewrite<SetObjective>(down, play, cb, "scoreboard_objective")
-    t.rewrite<SetScore>(down, play, cb, "scoreboard_score")
-    t.rewrite<CommandSuggestions>(down, play, cb, "tab_complete")
+    texts(mut t, 0)
+    t.text<ResourcePackPush>(config, "add_resource_pack", 0)
+    t.text<ResourcePackPush>(play, "add_resource_pack", 0)
+    t.text<OpenScreen>(play, "open_window", 0)
 
     // Clientbound play: a packet 1.21.4 doesn't have.
     t.discard(down, play, cb, "test_instance_block_status")

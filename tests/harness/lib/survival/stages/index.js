@@ -8,6 +8,7 @@ import names from './names.js'
 import place from './place.js'
 import fire from './fire.js'
 import text from './text.js'
+import newerTexts from './newer-texts.js'
 import kick from './kick.js'
 import teleport from './teleport.js'
 import substitute from './substitute.js'
@@ -71,6 +72,7 @@ export const STAGES = [
   fire,
   teleport,
   text,
+  newerTexts,
   kick,
   substitute,
   window,
