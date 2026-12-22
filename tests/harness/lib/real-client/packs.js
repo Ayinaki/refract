@@ -57,10 +57,11 @@ export const looksIntoOwn = (pack) => besideOwn(pack) && (pack.protocols[0] < 76
 /**
  * What `version` ought to do in such a run: how many questions come before the player is in the
  * world and how many after, how many packs the game then loads without a question, and how many of
- * Refract's packs it fetches.
+ * Refract's packs it fetches. 1.8 is offered none unless the settings say so: `untouched` for a server whose
+ * settings are as they came.
  */
-export function expected (version, answer) {
-  const pack = packFor(version)
+export function expected (version, answer, { untouched = false } = {}) {
+  const pack = untouched && toProtocol(version) === 47 ? undefined : packFor(version)
   const one = pack ? 1 : 0
   if (answer !== 'own') return { early: 0, late: one, unasked: 0, fetched: answer === 'no' ? 0 : one }
   // Every version is asked about the server's own before it is in the world. That yes counts for the server,

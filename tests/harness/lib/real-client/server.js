@@ -61,15 +61,30 @@ export async function calciteServer ({ port, dir, calcite, plugin, settings, ope
     fs.writeFileSync(path.join(dir, 'ops.json'), JSON.stringify([{ uuid: offlineUuid(operator), name: operator, level: 4, bypassesPlayerLimit: false }]))
   }
   const backend = await startCalcite({ port, calcite, plugin, dir, gamemode: 'survival', copyLogTo: logFile, properties })
-  if (plugin && !backend.proc.lines.some(l => /Loaded plugin refract /.test(l))) {
+  return translating(backend, { port, dir, feet: -60 })
+}
+
+/**
+ * A server nobody has set up: Calcite has run there once by itself, then its owner put `refract.calcite` in
+ * `plugins/` and started it again. Only the port, the login and the seed are ours. The world is an ordinary one.
+ */
+export async function freshServer ({ port, dir, calcite, plugin, feet, logFile }) {
+  const common = { port, calcite, dir, fresh: true, properties: { 'level-seed': 'refract' } }
+  const first = await startCalcite({ ...common, keep: true })
+  await first.stop()
+  return translating(await startCalcite({ ...common, plugin, copyLogTo: logFile }), { port, dir, feet })
+}
+
+/** The server's handle, once Refract has loaded. `feet` is the height of the player's feet where the scene is. */
+async function translating (backend, { port, dir, feet }) {
+  if (!backend.proc.lines.some(l => /Loaded plugin refract /.test(l))) {
     await backend.stop()
     throw new Error('Refract did not load')
   }
   return withConsole({
     kind: 'calcite',
     port,
-    // The height the player's feet have on the grass, by the server's own count.
-    feet: -60,
+    feet,
     modern: true,
     lines: backend.proc.lines,
     command: backend.command,

@@ -485,6 +485,24 @@ fn attributes_get_their_old_names() {
     assert(down(mut t, "entity_update_attributes", w) == [cb("entity_update_attributes", e)])
 }
 
+@test
+fn attributes_the_game_lacks_on_an_entity_stay_behind() {
+    var t = translator()
+    assert(down(mut t, "entity_update_attributes", one_attribute(9, "minecraft:horse.jump_strength", 0.7)).is_empty())
+    _ = down(mut t, "spawn_entity_living", spawn_living(9, 33))
+    assert(down(mut t, "entity_update_attributes", one_attribute(9, "minecraft:horse.jump_strength", 0.7)) == [cb("entity_update_attributes", one_attribute(9, "horse.jumpStrength", 0.7))])
+    // What follows it in the packet is told all the same.
+    var two = Writer.new()
+    two.varint(9)
+    two.i32(2)
+    for name in ["minecraft:generic.flying_speed", "minecraft:horse.jump_strength"] {
+        two.string(s(name), MAX_STRING)
+        two.f64(0.7)
+        two.varint(0)
+    }
+    assert(down(mut t, "entity_update_attributes", two) == [cb("entity_update_attributes", one_attribute(9, "horse.jumpStrength", 0.7))])
+}
+
 // The player of `login_735`.
 const PLAYER: i32 = 7
 

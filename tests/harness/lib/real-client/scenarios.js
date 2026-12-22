@@ -2,6 +2,7 @@
 
 import { showGallery } from './gallery.js'
 import { expect, fromMiddle, slotPoint } from './player.js'
+import { tour } from './tour.js'
 
 /** Looks around, says something, walks a little and stays for a minute. */
 export async function join (t, { stayMs = 60000 } = {}) {
@@ -286,4 +287,4 @@ async function play (t, steps) {
   }
 }
 
-export const SCENARIOS = { join, survival }
+export const SCENARIOS = { join, survival, tour }

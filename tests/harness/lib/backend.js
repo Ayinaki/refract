@@ -62,7 +62,7 @@ function sharedCacheDir () {
  * - `pluginConfig`: the text of plugins/refract/config.toml (docs/dev/DEBUG.md lists what the trace
  *   and debug mode print); without it the plugin writes its defaults;
  * - `fresh`: a server nobody has set up. `server.properties` gets only what a test can't do without
- *   (where to listen, and no login with Mojang) and there is no `calcite.properties` until Calcite
+ *   (where to listen, no login with Mojang, and what `properties` says) and there is no `calcite.properties` until Calcite
  *   writes its own. Stop such a server within three minutes: after that Calcite counts it as a live
  *   one at calcitemc.com. Its look for a newer build is off, as in any CI;
  * - `dir`: use this folder instead of a fresh one under the system's temp folder;
@@ -88,7 +88,7 @@ export async function startCalcite (opts) {
   fs.writeFileSync(path.join(dir, 'eula.txt'), 'eula=true\n')
   const needed = { 'server-ip': '127.0.0.1', 'server-port': opts.port, 'online-mode': false }
   // A second start in the same folder finds the file Calcite has written since.
-  if (!opts.fresh || !fs.existsSync(path.join(dir, 'server.properties'))) writeProps(path.join(dir, 'server.properties'), opts.fresh ? needed : {
+  if (!opts.fresh || !fs.existsSync(path.join(dir, 'server.properties'))) writeProps(path.join(dir, 'server.properties'), opts.fresh ? { ...needed, ...opts.properties } : {
     ...needed,
     'enforce-secure-profile': false,
     'level-name': 'world',

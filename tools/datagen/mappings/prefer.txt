@@ -34,6 +34,15 @@ override s210_315 block down black_shulker_box -> 159:15 -- a whole block of its
 override s754_755 block down big_dripleaf[tilt=full] -> fern -- the leaf hangs down and the player falls through it
 override s340_393 block down sea_pickle[waterlogged=false] -> 140:0 -- on land it is small and solid, not water
 
+# A vine on no side is one sheet that nobody can hit from 1.13 to 1.16.5, and all four from 1.17 on.
+override s578_735 block down weeping_vines -> vine[north=true,east=true,south=true,west=true,up=false] -- it hangs or stands free, seen and hit from every side
+override s578_735 block down weeping_vines_plant -> vine[north=true,east=true,south=true,west=true,up=false] -- it hangs or stands free, seen and hit from every side
+override s578_735 block down twisting_vines -> vine[north=true,east=true,south=true,west=true,up=false] -- it hangs or stands free, seen and hit from every side
+override s578_735 block down twisting_vines_plant -> vine[north=true,east=true,south=true,west=true,up=false] -- it hangs or stands free, seen and hit from every side
+override s754_755 block down glow_lichen[down=true,north=false,east=false,south=false,west=false,up=false] -> light_gray_carpet -- a vine has no side for the floor, and slows down who walks through it
+override s758_759 block down sculk_vein[down=true,north=false,east=false,south=false,west=false,up=false] -> black_carpet -- a vine has no side for the floor, and slows down who walks through it
+override s768_769 block down resin_clump[down=true,north=false,east=false,south=false,west=false,up=false] -> orange_carpet -- a vine has no side for the floor, and slows down who walks through it
+
 # The upper half of these two would otherwise become a second lower half.
 override s340_393 block down rose_bush[half=upper] -> 175:11 -- any upper half will do, the client draws the kind of the lower one
 override s340_393 block down peony[half=upper] -> 175:11 -- as above

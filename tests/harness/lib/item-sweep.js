@@ -18,7 +18,7 @@ import { loadVersion } from './versions.js'
 
 const nbt = createRequire(import.meta.url)('prismarine-nbt')
 const SERVER = 779
-const SLOT = 36
+export const SLOT = 36
 const server = loadVersion(SERVER)
 
 /** Which protocols can show a translation key, and under what key: `engine/words/keys.txt`. */
@@ -62,7 +62,7 @@ export function stacks (variants) {
   return out
 }
 
-const both = (way, payload) => frame(Buffer.concat([Buffer.from([way]), payload]))
+export const both = (way, payload) => frame(Buffer.concat([Buffer.from([way]), payload]))
 
 /** Runs `packets`, `[way, payload]` with 0 for clientbound, through one session. Returns per packet what came of it. */
 export function converse (xlate, protocol, packets) {
@@ -83,7 +83,7 @@ export function converse (xlate, protocol, packets) {
 }
 
 // The server's registries, which later packets' numbers point into, and the move to play on both sides.
-function joined (protocol) {
+export function joined (protocol) {
   const { out, configuration } = capture()
   const packets = out.slice(0, configuration).map(p => [0, p])
   const ends = packetTable(server, 'configuration', 'toClient').byName.get('finish_configuration')
@@ -153,7 +153,7 @@ const turnedFields = fields => Object.fromEntries(Object.entries(fields).reverse
  * components, in an order of its own, so here they come the other way round. From 1.15 to 1.20.4 the game writes down how worn a
  * thing is as soon as it holds it (`ItemStack.setTag`), and from 1.21.5 each component goes with its length.
  */
-function echo (protocol, version, payload, header, stack) {
+export function echo (protocol, version, payload, header, stack) {
   const packet = item => serializePacket(version, 'play', 'toServer', 'set_creative_slot', { slot: SLOT, item })
   if (protocol >= 770) {
     return packet(withLengths(version, { ...stack, components: stack.components.toReversed().map(c => c.type === 'custom_data' ? { ...c, data: turned(c.data) } : c) }))
