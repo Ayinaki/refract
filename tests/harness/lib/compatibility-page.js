@@ -11,6 +11,19 @@ const at = version => {
   if (i < 0) throw new Error(`docs/what-differs.json: no version ${version}`)
   return i
 }
+/** A sentence about blocks can name one with what it does in docs/BLOCKS.md, and then has to go for just the versions the block does it on. */
+export function holds (facts, acts) {
+  for (const { what, as, last } of facts) {
+    if (!as) continue
+    const [kind, name] = as.split(' ')
+    const newest = Math.max(0, ...[...acts].filter(([, found]) => found.get(name)?.includes(kind)).map(([id]) => id))
+    if (RELEASES.get(newest)?.at(-1) !== last) {
+      throw new Error(`docs/what-differs.json says "${what}" up to ${last}, and by the tables ${newest ? `it is up to ${RELEASES.get(newest).at(-1)}` : 'no version does that any more'}. Change or take out that line`)
+    }
+  }
+  return facts
+}
+
 const HOW = {
   measured: 'seen in Mojang\'s own game or with a bot, or counted in what is sent',
   'read in code': 'follows from the tables or the game\'s own files, not tried in play',
@@ -20,11 +33,11 @@ const HOW = {
 /** What a player notices beside the numbers, newest first: docs/what-differs.json, with the versions each goes for. */
 export function whatDiffers (list = JSON.parse(fs.readFileSync(path.join(repoRoot(), 'docs/what-differs.json'), 'utf8'))) {
   const facts = list.map(f => {
-    const { up_to: last, from: first = releases[0], what, how, readme = false, ...rest } = f
+    const { up_to: last, from: first = releases[0], what, how, readme = false, while: as, ...rest } = f
     if (typeof what !== 'string' || !(how in HOW) || typeof readme !== 'boolean' || Object.keys(rest).length) throw new Error(`docs/what-differs.json: ${JSON.stringify(f)}`)
     if (at(first) > at(last)) throw new Error(`docs/what-differs.json: ${first} is newer than ${last}`)
     if (!/^[a-z1-9]/.test(what) || /[.;|]$/.test(what) || what.includes('|')) throw new Error(`docs/what-differs.json: write "${what}" as part of a sentence`)
-    return { first, last, what, how, readme }
+    return { first, last, what, how, readme, as }
   })
   if (facts.some((f, i) => i && at(facts[i - 1].last) < at(f.last))) throw new Error('docs/what-differs.json: the newest versions go first')
   return facts
@@ -57,7 +70,7 @@ export function page (results, numbers, facts) {
     const n = numbers.get(id)
     const names = RELEASES.get(id)
     const windows = share(n.use.windows) + (n.use.windows.played ? ' ▸' : '')
-    return [range(names), id, bots(results[id]), own(results[id]?.client), ...[n.blocks, n.items, n.mobs, n.sounds, n.use.items].map(share), windows, sentence(wordsFor(facts, names))]
+    return [range(names), id, bots(results[id]), own(results[id]?.client), ...[n.blocks, n.items, n.mobs, n.sounds, n.use.blocks, n.use.items].map(share), windows, sentence(wordsFor(facts, names))]
   })
   const line = cells => `| ${cells.join(' | ')} |`.replaceAll('|  |', '| |')
   const colours = COLOURS.map(([, from, sign], i) => i === COLOURS.length - 1 ? `${sign} less` : `${sign} ${from} % or more`).join(' · ')
@@ -67,10 +80,11 @@ export function page (results, numbers, facts) {
     'Players on every version from 1.8 to 26.4.1 join the same Calcite 26.4.1 server and play in the same world. An older game doesn\'t know everything',
     'in it. What it lacks is shown as the nearest thing it has, and most of that works like the real one.', '',
     '**A red field means "looks or sounds different", not "doesn\'t work".** The percentage is how much of 26.4.1 a player sees or hears as itself, once they said',
-    `yes to [the resource pack](../plugin/README.md#newer-textures) the server offers: ${colours}. It is rounded down.`, '',
+    `yes to [the resource pack](../plugin/README.md#newer-textures) the server offers: ${colours}. It is rounded down.`,
+    'In the three columns called "Use" it is how much works just like on 26.4.1.', '',
     'This page is about the newest code, on `main`. The last release, 0.2.0, is a little behind it: the lines that name it say where a player notices.', '',
-    line(['Version', 'Protocol', 'Bots', 'Mojang\'s own game', 'Blocks', 'Items', 'Mobs', 'Sounds', 'Use: items', 'Use: windows', 'What works differently, from here down']),
-    '|---|---:|:---:|---|---:|---:|---:|---:|---:|---:|---|',
+    line(['Version', 'Protocol', 'Bots', 'Mojang\'s own game', 'Blocks', 'Items', 'Mobs', 'Sounds', 'Use: blocks', 'Use: items', 'Use: windows', 'What works differently, from here down']),
+    '|---|---:|:---:|---|---:|---:|---:|---:|---:|---:|---:|---|',
     ...rows.map(line), '',
     'Versions in one row speak the same protocol. The last column adds up: a player on 1.12.2 has what stands in that row and in every row above it, but for what names',
     'other versions. 26.4 and 26.4.1 have all of it.', '',
@@ -83,11 +97,12 @@ export function page (results, numbers, facts) {
     `- **Items**: of the ${count(of.items.of)} items, those that look like themselves in a slot and in the hand. [Every item](ITEMS.md).`,
     `- **Mobs**: of the ${count(of.mobs.of)} kinds of mobs, boats, arrows and everything else that moves, those that are themselves. The pack changes none. [Every one](ENTITIES.md).`,
     `- **Sounds**: of the ${count(of.sounds.of)} sounds, those that play the same recordings. On 1.8 nobody can count them, because it calls its sounds something else. [Every sound](SOUNDS.md).`,
+    `- **Use: blocks**: of the ${count(of.use.blocks.of)} blocks, those a player bumps into, aims at and breaks just as the server does, to the pixel. [What the others do](BLOCKS.md).`,
     `- **Use: items**: of the ${count(of.use.items.of)} items, those that place, stack, wear out and are used like the real one. [What the others do](ITEMS.md#stand-ins-that-arent-like-the-real-thing).`,
     `- **Use: windows**: of the ${of.use.windows.of} kinds of window, such as a chest or an anvil, those that open as themselves. The others open as another one and work. ▸ means that bots also played`,
     '  [every check of windows](WINDOWS.md#what-has-been-tried) on a release of that row.', '',
     'Blocks, items, mobs and sounds are counted in the tables Refract sends by, and read back as each version reads them. That is **schema-checked**: it says what reaches the game, not that somebody',
-    'has seen every one of them there. How blocks act in use, such as what you bump into, isn\'t counted yet.', '',
+    'has seen every one of them there. What was played is in the two columns behind the version, and on more pages than this one: [REAL_CLIENTS](dev/REAL_CLIENTS.md), [TESTING](dev/TESTING.md).', '',
     '## What works differently', '',
     line(['What', 'Versions', 'How sure']), '|---|---|---|',
     ...facts.map(f => line([sentence(f.what), range([f.first, f.last]), f.how])), '',

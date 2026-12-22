@@ -4,7 +4,8 @@ import path from 'node:path'
 import { repoRoot } from './paths.js'
 import { RELEASES, PROTOCOLS, gameVersionOf } from './versions.js'
 import { howMuch } from './how-much.js'
-import { page, whatDiffers } from './compatibility-page.js'
+import { blocksPage, everyBlock } from './block-acts-page.js'
+import { holds, page, whatDiffers } from './compatibility-page.js'
 import { Canvas, place, rect, text, textWidth } from '../../../tools/brand/pixel.js'
 
 const file = name => path.join(repoRoot(), name)
@@ -172,10 +173,12 @@ export function refresh (updates = {}, check = false) {
         (record.play && !record.join) || (record.join && Number(id) < minimum)) throw new Error(`Invalid compatibility result for ${id}`)
     rows.push(`  "${id}": ${JSON.stringify(Object.fromEntries(fields.filter(k => k in record).map(k => [k, record[k]])))}`)
   }
+  const acts = everyBlock()
   for (const [target, content] of [
     [resultsFile, '{\n' + rows.join(',\n') + '\n}\n'],
     [file('assets/compatibility.svg'), chart(results)],
-    [file('docs/COMPATIBILITY.md'), page(results, howMuch(), whatDiffers())]
+    [file('docs/BLOCKS.md'), blocksPage(acts)],
+    [file('docs/COMPATIBILITY.md'), page(results, howMuch(acts), holds(whatDiffers(), acts))]
   ]) {
     if (check) {
       if (!fs.existsSync(target) || fs.readFileSync(target, 'utf8').replaceAll('\r\n', '\n') !== content.replaceAll('\r\n', '\n')) {
