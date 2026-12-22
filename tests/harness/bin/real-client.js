@@ -50,7 +50,7 @@ const minorOf = (version) => {
 }
 
 /** One client on one server. Everything it finds goes in the report it returns. */
-async function session ({ installed, version, kind, scenarios, out, work, port, size, latencyMs, startServer, baseline, pack = null, untouched = false, log }) {
+async function session ({ installed, version, kind, options = {}, scenarios, out, work, port, size, latencyMs, startServer, baseline, pack = null, untouched = false, log }) {
   const report = { version, server: kind, java: installed.java.name, ok: false, error: null, joinedMs: null, checks: [], shots: [], troubles: [], rawKeys: [], faults: [], crashes: [], cleanLeave: null }
   fs.mkdirSync(out, { recursive: true })
   const clientLog = path.join(out, 'client.log')
@@ -81,7 +81,7 @@ async function session ({ installed, version, kind, scenarios, out, work, port, 
       fs.writeFileSync(path.join(game, 'servers.dat'), serverList('Refract', `127.0.0.1:${gate.port}`))
     }
     if (usesList) writeList()
-    client = startClient(installed, { display, dir: path.join(work, `client-${kind}`), logFile: clientLog, name: NAME, server: { host: '127.0.0.1', port: gate.port } })
+    client = startClient(installed, { display, dir: path.join(work, `client-${kind}`), logFile: clientLog, name: NAME, server: { host: '127.0.0.1', port: gate.port }, options })
     await client.joinByMenu()
     const picture = (name) => { display.shot(path.join(out, 'shots', name)); report.shots.push(name) }
     let questions = 0
@@ -290,6 +290,8 @@ run(async () => {
   // What the server is told of its world, by a scene that isn't played on the flat one.
   const world = {}
   let operator = null
+  // The client's own settings, where a scene asks for others.
+  const options = {}
   const scenarios = values.scenario.split(',').map(s => s.trim()).filter(Boolean).map(s => {
     if (s === 'join') return (t) => SCENARIOS.join(t, { stayMs: Number(values.stay) })
     if (Object.hasOwn(SCENARIOS, s)) return SCENARIOS[s]
@@ -298,6 +300,7 @@ run(async () => {
     if (scene.gallery) scene.gallery = galleryOf(scene.gallery, version)
     if (scene.world) Object.assign(world, worldOf(scene.world))
     if (scene.operator) operator = NAME
+    if (scene.subtitles) options.showSubtitles = true
     if (scene.own && pack) pack.changes = scene.own
     return sceneFrom(scene)
   })
@@ -324,6 +327,7 @@ run(async () => {
   const main = await session({
     ...common,
     kind: 'calcite',
+    options,
     out: path.join(out, 'refract'),
     scenarios,
     baseline,
