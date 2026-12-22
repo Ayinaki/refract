@@ -341,7 +341,7 @@ run(async () => {
     if (Object.hasOwn(SCENARIOS, s)) return SCENARIOS[s]
     const scene = JSON.parse(fs.readFileSync(s, 'utf8'))
     if (scene.items) scene.items = itemsOf(scene.items, version)
-    if (scene.gallery) scene.gallery = galleryOf(scene.gallery, version)
+    for (const part of ['gallery', 'clicks']) if (scene[part]) scene[part] = galleryOf(scene[part], version)
     if (scene.world) Object.assign(world, worldOf(scene.world))
     if (scene.operator) operator = NAME
     if (scene.subtitles) options.showSubtitles = true

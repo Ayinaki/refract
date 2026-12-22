@@ -19,8 +19,8 @@ Take an entry out in the pull request that fixes it, and add what you find.
 
 ### Textures
 
-- **Most newer blocks have no look of their own.** With the texture pack, 1.14.4 shows 242 of the 635 blocks it lacks as themselves,
-  1.16.5 211 of 548, 1.18.2 155 of 413, 1.20.1 95 of 308, 1.21.1 68 of 251, 1.21.11 42 of 145, 26.3 15 of 25, and 1.8 three. 1.9 to 1.13.2 show
+- **Most newer blocks have no look of their own.** With the texture pack, 1.14.4 shows 239 of the 635 blocks it lacks as themselves,
+  1.16.5 206 of 548, 1.18.2 159 of 413, 1.20.1 95 of 308, 1.21.1 68 of 251, 1.21.11 41 of 145, 26.3 15 of 25, and 1.8 three. 1.9 to 1.13.2 show
   none yet. *Measured.* Which blocks, and why not the others, is in [BLOCK_LOOKS](../BLOCK_LOOKS.md). Next: 1.13, then 1.8 to 1.12.2.
 - **A block with its own look can be picked as its carrier.** In creative on 1.21.3 and older a middle click on deepslate gives a note
   block, because the game picks by itself. *Read in code.* Start: `engine/steps/s777_778/looks.calx`.
@@ -83,10 +83,6 @@ packets. What is left:
     diamond and emerald ore, where it gets nothing, the client is through four times too soon, and the ore comes back until
     the server is. From 1.20.5 on the stack could say so itself, in `tool`. *Read in code.*
   - Conduit power doesn't hurry a client before 1.13, which has no such effect. *Read in code.*
-- **A click goes through leaf litter on 1.19 to 1.19.3** to the ground below, and digging that takes the leaves with it. *Measured* in Mojang's own
-  1.19, 1.19.2 and 1.19.3, twice on each, so their visits fail at the step after it. With the texture pack it goes as a hanging mangrove propagule there, which has a thin shape
-  higher up, and on the versions around them as tripwire. A resin clump goes as one too: *read in code*. Start: `aim` in `cost` of `tools/textures/match.js`,
-  which lets a carrier with little of the block to hit through when the stand-in, here a dead bush, is further off still.
 - **Stand-ins that are solid where the block is not.** Powder snow can be stood on up to 1.16.5. *Read in code.* Start: the block tables ([MAPPINGS](MAPPINGS.md)).
 - **Stand-ins that are not solid where the block is**: lanterns, candles, amethyst, bamboo, rods, wall hanging signs and pitcher
   crops on versions without them. Who walks into one is put back until they turn away. *Measured* with bots on 1.8.9, 1.13.2 and

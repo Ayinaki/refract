@@ -326,9 +326,11 @@ fn the_table_reads_to_its_end() {
 
 @test
 fn a_client_up_to_1_18_2_turns_what_goes_as_a_note_block() {
-    // 26.4's note blocks and cherry planks, which 1.16.5 has as one of them; and stone.
-    let (note_block, planks, stone) = (680, 20, 1)
-    assert(looks_for(754).turns and turns(754, note_block) and turns(754, planks) and not turns(754, stone))
+    // 26.4's first note block, stone, and what 1.16.5 has as one of the 800 note blocks it knows.
+    let (note_block, stone) = (680, 1)
+    let looks = looks_for(754)
+    let shown = looks.states[looks.states.position(|r| r.target >= note_block and r.target < note_block + 800)!].first
+    assert(looks.turns and turns(754, note_block) and turns(754, shown) and not turns(754, stone))
     // 1.21.1 asks the server about each dig, and 26.4 has no pack.
     assert(not looks_for(767).turns and not turns(767, note_block) and not turns(778, note_block))
 }

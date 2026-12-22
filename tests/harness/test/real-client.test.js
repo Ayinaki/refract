@@ -7,12 +7,14 @@ import path from 'node:path'
 import { allowed, fill, librariesOf, offlineUuid, startLine } from '../lib/real-client/mojang.js'
 import { chatPoint, rowsOf } from '../lib/real-client/chat.js'
 import { LOADED, serverList } from '../lib/real-client/client.js'
+import { SPOT, off, place, targets } from '../lib/real-client/clicks.js'
 import { toolsReady } from '../lib/real-client/display.js'
 import { PICTURE, galleryOf, pictures, spot } from '../lib/real-client/gallery.js'
 import { startGate } from '../lib/real-client/gate.js'
 import { errors, newTroubles, rawKeys, shape, troubles, withoutUnread } from '../lib/real-client/logs.js'
 import { expected } from '../lib/real-client/packs.js'
 import { aim, fromMiddle, slotPoint } from '../lib/real-client/player.js'
+import { statesOf } from '../../../tools/textures/data.js'
 
 test('library rules are read as the launcher reads them', () => {
   assert.equal(allowed(undefined), true)
@@ -230,6 +232,29 @@ test('a gallery has every look of a pack once, and each block has a place of its
   }
   assert.equal(new Set(Array.from({ length: PICTURE }, (_, i) => spot(i).join())).size, PICTURE)
   assert.deepEqual(pictures('1.12.2'), [])
+})
+
+test('a block to click has a place where the game moves no plant, and the player on its open side', () => {
+  // Read in Mojang's own clients: a plant at 0 0 stands a quarter of a block to the west and north.
+  assert.deepEqual(off(0, 0), [-0.25, -0.25])
+  assert.ok(off(...SPOT).every(n => Math.abs(n) < 0.02))
+  assert.deepEqual(['d', 'u', 'w', 'n', 'weds', ''].map(place), [
+    { way: [0, 1], up: 0 }, { way: [0, 1], up: 2 }, { way: [1, 0], up: 1 }, { way: [0, 1], up: 1 }, { way: [0, -1], up: 0 }, { way: [0, 1], up: 1 }
+  ])
+})
+
+test('each block is clicked in a few places on each kind of block it goes as', () => {
+  const [litter] = statesOf('leaf_litter', { facing: 'north', segment_amount: '1' })[0]
+  const [wire] = statesOf('tripwire', {})[0]
+  const [stone] = statesOf('stone', {})[0]
+  const aims = { leaf_litter: [[1, [4, 0.5, 4], 'd'], [1, [4, 0.5, 8], 'd'], [2, [8, 0.5, 8], 'd'], [12]] }
+  const looks = Array.from({ length: 16 }, (_, i) => [litter + i, wire + i])
+  const found = targets('1.19.2', { looks: [...looks, [stone, wire + 20]] }, aims)
+  assert.deepEqual(found.map(f => [f.state, f.point, f.sides]), [
+    ['leaf_litter[segment_amount=1,facing=north]', [0.25, 0.03125, 0.25], 'd'],
+    ['leaf_litter[segment_amount=2,facing=north]', [0.25, 0.03125, 0.5], 'd'],
+    ['leaf_litter[segment_amount=3,facing=north]', [0.5, 0.03125, 0.5], 'd']
+  ])
 })
 
 test('the display is started when it is installed, and a failed installation is told', async () => {
