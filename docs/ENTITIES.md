@@ -159,14 +159,14 @@ These are themselves, but their game is older than the look or the behaviour, so
 | Cow | climate variant (1.8 to 1.21.4) |
 | Creaking | falling apart (1.21.2 to 1.21.3) |
 | Dark Oak Boat | shaking over bubbles (1.9 to 1.12.2) |
-| Dolphin | baby (1.13 to 1.21.1) |
+| Dolphin | baby (1.13 to 1.20.4) |
 | Drowned | shaking before it is a frostbite (1.13 to 26.3) |
 | End Crystal | beam (1.8 to 1.8.9) |
 | Ender Dragon | phase (1.8 to 1.8.9) |
 | Evoker | celebrating (1.11 to 1.13.2) |
 | Eye of Ender | item (1.8 to 1.13.2) |
 | Fireball | item (1.8 to 1.13.2) |
-| Glow Squid | baby (1.17 to 1.21.1) |
+| Glow Squid | baby (1.17 to 1.20.4) |
 | Goat | missing horn (1.17 to 1.18.2) |
 | Husk | kind (1.10 to 1.10.2); shaking before it is a drowned (1.10 to 1.12.2); shaking before it is a frostbite (1.10 to 26.3) |
 | Illusioner | celebrating (1.12 to 1.13.2) |
@@ -177,7 +177,7 @@ These are themselves, but their game is older than the look or the behaviour, so
 | Painting | picture (1.8 to 1.18.2) |
 | Pig | climate variant (1.8 to 1.21.4) |
 | Primed TNT | fuse (1.8 to 1.8.9); block (1.8 to 1.20.2) |
-| Salmon | size (1.13 to 1.21.1) |
+| Salmon | size (1.13 to 1.20.4) |
 | Shulker | colour (1.9 to 1.10.2) |
 | Skeleton Horse | armour (1.8 to 1.21.10); saddle (1.11 to 1.21.4) |
 | Slime | baby (1.8 to 26.1.2) |
@@ -185,7 +185,7 @@ These are themselves, but their game is older than the look or the behaviour, so
 | Snowball | item (1.8 to 1.13.2) |
 | Splash Potion | item (1.8 to 1.8.9) |
 | Spruce Boat | shaking over bubbles (1.9 to 1.12.2) |
-| Squid | baby (1.8 to 1.21.1) |
+| Squid | baby (1.8 to 1.20.4) |
 | Thrown Bottle o' Enchanting | item (1.8 to 1.13.2) |
 | Thrown Egg | item (1.8 to 1.13.2) |
 | Thrown Ender Pearl | item (1.8 to 1.13.2) |
