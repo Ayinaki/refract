@@ -34,9 +34,8 @@ Take an entry out in the pull request that fixes it, and add what you find.
 [ITEMS](../ITEMS.md) lists what every item becomes on every version and what a creative player's stack loses. *Measured* in the
 packets. Its rows marked "Open" are what is left:
 
-- **Items used by holding the button do nothing** where the stand-in isn't held: spears on 1.9 to 1.21.10, tridents on 1.9 to
-  1.12.2, bundles, spyglasses, goat horns and brushes on the versions without them. The server never hears that the button was let go. *Read in
-  the packets.*
+- **A spear's charge on foot does nothing on 1.8**, because the game walks slowly while it blocks with the sword it is shown. On
+  a mount it should work, which was not played. Up to 1.21.10 a shield in the off hand goes up with every use of a spear, and slows the player too. *Read in the jars.*
 - **Stand-ins stack higher or lower than the real item.** From 1.20.5 a stack can say its limit itself. Start:
   `engine/types/patch.calx`.
 - **A creative player's stack comes back without what the version doesn't know**: an item model, a maximum stack size, a book's

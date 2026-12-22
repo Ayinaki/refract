@@ -326,6 +326,9 @@ export class MineflayerDriver {
   /** Uses the held item on nothing. */
   useItem () { this.bot.activateItem() }
 
+  /** Lets go of the use button. */
+  letGo () { this.bot.deactivateItem() }
+
   /** The swap key, from 1.9: what is held goes to the off hand and back. */
   swapHands () { this.action(6, new Vec3(0, 0, 0), 0) }
 
@@ -394,7 +397,7 @@ export class MineflayerDriver {
   hasEntity (id) { return Boolean(this.bot.entities[id]) }
 
   /** Walks in a straight line until `done()` or within 0.3 blocks of the target's column. */
-  async walkTo (x, z, done = () => false, timeoutMs = 6000) {
+  async walkTo (x, z, done = () => false, timeoutMs = 6000, { run = false } = {}) {
     const deadline = Date.now() + timeoutMs
     try {
       while (!done() && Date.now() < deadline) {
@@ -403,10 +406,12 @@ export class MineflayerDriver {
         if (Math.hypot(p.x - x, p.z - z) < 0.3) break
         await this.bot.lookAt(new Vec3(x, p.y + 1.62, z), true)
         this.bot.setControlState('forward', true)
+        this.bot.setControlState('sprint', run)
         await sleep(50)
       }
     } finally {
       this.bot.setControlState('forward', false)
+      this.bot.setControlState('sprint', false)
     }
     await sleep(100)
   }

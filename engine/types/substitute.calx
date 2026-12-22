@@ -299,7 +299,7 @@ pub fn copy_stack(ids: Ids, item: i32, shape: Shape, r: mut Reader, w: mut Write
 }
 
 // The item ID of the stack that comes next in protocol `from`, or none for an empty one.
-fn peek(r: mut Reader, from: i32) -> i32? ! Error {
+pub fn peek(r: mut Reader, from: i32) -> i32? ! Error {
     if from >= 766 {
         return if (try r.varint()) > 0 { some(try r.varint()) } else { none }
     }

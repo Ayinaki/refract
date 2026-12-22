@@ -166,16 +166,16 @@ What holding the use button does in the player's own game.
 
 | Items | What | Shown as | Versions | Why |
 |---|---|---|---|---|
-| `bundle`, `*_bundle` (16) | can't empty | `saddle` | 1.8 to 1.16.5 | Open |
+| `bundle`, `*_bundle` (16) | can't empty | `saddle` | 1.8 to 1.16.5 | The game repeats the use while the button is down, and the server hears when it is let go. |
 | `diamond_spear` | can't charge | `diamond_sword` | 1.9 to 1.21.10 | 1.8 guards with every weapon. |
 | `golden_spear` | can't charge | `golden_sword` | 1.9 to 1.21.10 | 1.8 guards with every weapon. |
 | `iron_spear` | can't charge | `iron_sword` | 1.9 to 1.21.10 | 1.8 guards with every weapon. |
 | `stone_spear` | can't charge | `stone_sword` | 1.9 to 1.21.10 | 1.8 guards with every weapon. |
 | `wooden_spear` | can't charge | `wooden_sword` | 1.9 to 1.21.10 | 1.8 guards with every weapon. |
 | `copper_spear` | can't charge | `iron_sword` | 1.9 to 1.21.8 | 1.8 guards with every weapon. |
-| `brush` | can't brush | `shears` | 1.8 to 1.19.3 | Open |
-| `goat_horn` | can't blow | `bone` | 1.8 to 1.18.2 | Open |
-| `spyglass` | can't look | `compass` | 1.8 to 1.16.5 | Open |
+| `brush` | can't brush | `shears` | 1.8 to 1.19.3 | The game repeats the use while the button is down, and the server hears when it is let go. |
+| `goat_horn` | can't blow | `bone` | 1.8 to 1.18.2 | The game repeats the use while the button is down, and the server hears when it is let go. |
+| `spyglass` | can't look | `compass` | 1.8 to 1.16.5 | The game repeats the use while the button is down, and the server hears when it is let go. |
 | `netherite_spear` | can't charge | `netherite_sword` | 1.16 to 1.21.10 | 1.8 guards with every weapon. |
 | `netherite_spear` | can't charge | `diamond_sword` | 1.9 to 1.15.2 | 1.8 guards with every weapon. |
 | `trident` | can't aim | `iron_sword` | 1.9 to 1.12.2 | 1.8 guards with every weapon. |
