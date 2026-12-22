@@ -44,7 +44,8 @@ scenarios. Linux only. Writes logs, screenshots, report.json and summary.md to -
   --pack <what>         wait for Refract's resource packs, and when the game asks about one say yes or
                         no. broken: say yes, and the download fails. own: say yes, on a server that
                         has a pack of its own, with pink diamonds. early: say yes, and join while the
-                        packs are still being made. asked and by-hand: for scenes about
+                        packs are still being made. late: the same, and they take so long that the game asks
+                        in the middle of the scene, at its step 'question'. asked and by-hand: for scenes about
                         the message on 1.8. The settings have to turn the
                         packs on for the version, and trace what is sent
   --slot <n>            picks the ports, default 100`
@@ -73,9 +74,12 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
     const joined = new RegExp(`${NAME}.* joined the game`)
     // The last parts of the file the packs are made from are there two seconds after the player, who waits for the
     // pack until then. All of it at that point is too much for a machine that draws the game with its processor.
-    const early = pack?.answer === 'early'
+    // `late`: each of them takes nine seconds, so the player is let in and looks around before the pack is there.
+    const late = pack?.answer === 'late'
+    const early = late || pack?.answer === 'early'
     let comes
-    if (early) mojang = await slowMojang(port + 2, new Promise(resolve => { comes = resolve }).then(() => sleep(2000)), { atOnce: 8 })
+    const came = new Promise(resolve => { comes = resolve })
+    if (early) mojang = await slowMojang(port + 2, () => came.then(() => sleep(late ? 9000 : 2000)), { atOnce: 8 })
     server = await startServer({ port, dir, logFile: serverLog, properties: own?.properties, source: mojang?.source })
     if (early) server.waitFor(joined, 600000).then(comes, () => {})
     else if (pack) await server.waitFor(READY, 60000)
@@ -149,7 +153,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       await sleep(200)
     }
     if (pack) {
-      if (early) await server.waitFor(OFFERED_LATE, 60000).catch(() => { throw new Error('the client was let in without a pack: they took too long to make') })
+      if (early && !late) await server.waitFor(OFFERED_LATE, 60000).catch(() => { throw new Error('the client was let in without a pack: they took too long to make') })
       for (let i = 0; i < want.late; i++) await reply()
       for (let i = 0; i < want.unasked; i++) await loads(loadedAt, 'the client had not loaded the pack beside the server\'s own a minute after it joined')
       if (!questions) {
@@ -174,7 +178,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       const wrong = []
       if (gate.packs.length !== want.fetched) wrong.push(`the client fetched ${gate.packs.length} of Refract's packs, not ${want.fetched}`)
       const at = (line) => server.lines.findIndex(l => line.test(l))
-      if (early && at(READY) < at(joined)) wrong.push('the packs were ready before the client joined')
+      if (early && at(READY) >= 0 && at(READY) < at(joined)) wrong.push('the packs were ready before the client joined')
       if (own && own.asked() !== 1) wrong.push(`the client asked ${own.asked()} times for the server's own pack`)
       report.checks.push({ name: `pack: ${pack.answer}`, ok: !wrong.length, error: wrong.join('; ') || null, notes: { questions, loadedMs } })
     }
@@ -184,6 +188,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
     // A player who has read the message makes the folder while the game runs, and then says yes.
     const question = async () => {
       makeFolder()
+      if (late) await server.waitFor(OFFERED_LATE, 90000).catch(() => { throw new Error('the client was not offered the pack in the world') })
       const before = gate.packs.length
       await reply()
       if (gate.packs.length !== before + 1) throw new Error('the client did not fetch the pack')

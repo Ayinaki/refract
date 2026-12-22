@@ -23,10 +23,11 @@ export const OFFERED_LATE = /S>C play custom_payload .*=> .*(?:resource_pack_sen
 
 /**
  * What a run can be about. `yes` and `no`: what the player says. `broken`: yes, and the download is
- * not there. `own`: yes, on a server that has a pack of its own. `asked`, on 1.8: nothing at join, and yes
+ * not there. `own`: yes, on a server that has a pack of its own. `early`: yes, and the player comes while the packs are
+ * made. `late`: the same, and that takes so long that the question comes in the middle of the scene. `asked`, on 1.8: nothing at join, and yes
  * once the scene has clicked its way there in the chat. `by-hand`, on 1.8: the player has put the pack in themselves.
  */
-export const ANSWERS = ['yes', 'no', 'broken', 'own', 'early', 'asked', 'by-hand']
+export const ANSWERS = ['yes', 'no', 'broken', 'own', 'early', 'late', 'asked', 'by-hand']
 /** Those that begin with the message in 1.8's chat, on a server with the settings it comes with. */
 export const BY_CHAT = ['asked', 'by-hand']
 
@@ -69,7 +70,7 @@ export const looksIntoOwn = (pack) => besideOwn(pack) && (pack.protocols[0] < 76
 export function expected (version, answer, { untouched = false } = {}) {
   const pack = untouched && toProtocol(version) === 47 ? undefined : packFor(version)
   const one = pack ? 1 : 0
-  if (BY_CHAT.includes(answer)) return { early: 0, late: 0, unasked: 0, fetched: 0 }
+  if (answer === 'late' || BY_CHAT.includes(answer)) return { early: 0, late: 0, unasked: 0, fetched: 0 }
   if (answer !== 'own') return { early: 0, late: one, unasked: 0, fetched: answer === 'no' ? 0 : one }
   // Every version is asked about the server's own before it is in the world. That yes counts for the server,
   // so where Refract offers its pack as well the game asks no more. Where Refract's lies beneath, both come
