@@ -129,7 +129,7 @@ export async function make (entry, world, minecraftData) {
   })
   if (chosen) dressBlocks(files, chosen.shown)
   // Among those told apart by their wear these have no number: they go as another item, and that is all.
-  const stones = chosen && flat ? dressStones(files, chosen.shown) : []
+  const stones = chosen && flat ? dressStones(files, chosen.shown, new Set(looks.map(i => i.name))) : []
   looks.push(...stones.map(({ name, as }) => ({ id: itemId(name), name, as, look: 0, uses: 0 })))
   if (!looks.length && !chosen?.shown.length) return null
   // On 1.8 an item gets no look of its own, only its block's, and up to 1.13.2 only some do. What an older one of

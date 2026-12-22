@@ -39,7 +39,9 @@ test('from 1.9 to 1.13.2 an item has a look unless its stand-in does more in the
   const looks = protocol => lackedWorn(protocol).filter(i => !staysFor(i, items)).map(i => i.name)
   for (const { version, protocols, items: count } of packs) {
     const has = looks(protocols.at(-1))
-    assert.equal(has.length, count, version)
+    // Before 1.13 up to six blocks go as a stone with a silverfish in it.
+    const stones = count - has.length
+    assert.ok(stones >= 0 && stones <= (protocols[0] < 393 ? 6 : 0), `${version}: ${count} of ${has.length}`)
     // 1.11 shares its pack with 1.11.2, which has iron nuggets.
     for (const p of protocols) assert.deepEqual(looks(p).filter(name => !has.includes(name)), p === 315 ? ['iron_nugget'] : [], `${p} in the pack of ${version}`)
   }

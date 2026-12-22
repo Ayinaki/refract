@@ -175,11 +175,15 @@ const STONES = [
 // guess at what the player puts down is right.
 const CARRIED = { infested_cobblestone: 'leaf_litter', infested_mossy_stone_bricks: 'moss_block' }
 
-/** Puts the looks of the items in `files` and returns [{ name, as }]: each item with what it is sent as. */
-export function dressStones (files, shown) {
+/**
+ * Puts the looks of the items in `files` and returns [{ name, as }]: each item with what it is sent as. Those in `dressed`
+ * have a look by their wear already.
+ */
+export function dressStones (files, shown, dressed = new Set()) {
   const out = []
   for (const [stone, file, plain] of STONES) {
-    const name = CARRIED[stone] ?? shown.find(s => s.looks.some(l => l.carrier.block === stone) && items.has(s.block.name))?.block.name
+    const those = [CARRIED[stone], ...shown.filter(s => s.looks.some(l => l.carrier.block === stone)).map(s => s.block.name)]
+    const name = those.find(n => items.has(n) && !dressed.has(n))
     const model = name && posed(files, name)
     if (!model) continue
     files.put(`assets/minecraft/models/item/${file}.json`, text(model))
