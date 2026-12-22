@@ -193,6 +193,12 @@ impl<S> Ctx<S> {
         self.effects.push(Effect.AskAround(at))
     }
 
+    /// Asks the host which files the server's own resource pack at `url` has. What that means for
+    /// Refract's comes back as a `custom_payload` of the server's on `textures.theirs.CHANNEL`, or never.
+    pub fn ask_pack(mut self, url: String) {
+        self.effects.push(Effect.AskPack(url.copy()))
+    }
+
     /// The state `side` of this step was in for packets going `bound` when the handler started.
     pub fn state_at(self, side: Side, bound: Bound) -> State {
         match side {

@@ -2,7 +2,7 @@
 // first that fits every item of a row counts. A row without one is open.
 const NOT_HELD_BACK = 'Up to 1.12.2 the game says nothing to the server of a block it thinks can\'t go there, and an old plant or torch goes few places. ' +
   'So it is an item, which the game lets be used anywhere. The block shows up when the server has answered.'
-const AS_ITEM = /_dye$|^(apple|blaze_powder|blaze_rod|bone|bone_meal|bowl|cocoa_beans|flint|glowstone_dust|ink_sac|lapis_lazuli|nether_wart|stick|sugar_cane|wheat)$/
+const AS_ITEM = /_dye$|^(apple|blaze_powder|blaze_rod|bone|bone_meal|cocoa_beans|flint|glowstone_dust|ink_sac|lapis_lazuli|nether_wart|rabbit_hide|stick|sugar_cane|wheat)$/
 const PLACED = /candle$|lantern$|campfire$|_rod$|coral(_fan)?$|roots$|vines$|sprouts$|_bud$|dripleaf$|petals$|_dry_grass$|_fungus$|_berries$|^(ice_crystal|light|scaffolding|pointed_dripstone|sculk_vein|glow_lichen|leaf_litter|spore_blossom|amethyst_cluster|pale_hanging_moss|resin_clump|wildflowers|cactus_flower|shelf_mushroom|wither_rose|sulfur_spike|icicle)$/
 const REASONS = [
   ['places', /_cushion$/, /_carpet$/, 'Looks like one, and there is one of each color. The carpet is gone when the server has answered.'],

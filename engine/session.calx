@@ -53,6 +53,8 @@ pub enum Effect {
     AskBlock(Position)
     /// Have the host send the client the blocks beside a position that the client changes by itself.
     AskAround(Position)
+    /// Have the host look into the server's own resource pack at an address (`textures.theirs`).
+    AskPack(String)
     /// A registry entry was shown as another (`Ctx.substituted`). Only asked for while the
     /// translator keeps diagnostics, which take it out again before the others are carried out.
     Substituted(Substitution)

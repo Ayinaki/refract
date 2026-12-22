@@ -183,8 +183,35 @@ fn coord(t: Tag, key: str) -> i32 {
     return i32.wrap((t.get(String(key)) ?? Tag.End).as_int() ?? -1i64)
 }
 
-/// Shared 1.9.4–1.13 chunk body. Sky light follows the current dimension.
-pub fn chunk(ids: Ids, biomes: IdMap, sky: bool, r: mut Reader, w: mut Writer) ! Error {
+/// The number of the chunk that has block `x`, `z`.
+fn chunk_key(x: i32, z: i32) -> i64 {
+    return (i64(x >> 4) << 32) | (i64(z >> 4) & 0xffff_ffffi64)
+}
+
+fn place_key(x: i32, y: i32, z: i32) -> i32 {
+    return (y << 8) | ((z & 15) << 4) | (x & 15)
+}
+
+/// A state whose type or colour the server's own data for it would take away.
+fn kept(id: i32) -> bool {
+    return match id {
+        748..=1003 | 5447..=5566 | 6854..=7173 => true,
+        _ => false,
+    }
+}
+
+// What the client has at `pos` from now on.
+fn keep(store: mut Store, pos: Position, id: i32) {
+    let (column, place) = (chunk_key(pos.x, pos.z), place_key(pos.x, pos.y, pos.z))
+    if not kept(id) and not store.tiles.contains(column) { return }
+    var tiles = store.tiles.remove(column) ?? Map<i32, i32>()
+    if kept(id) { tiles.insert(place, id) } else { _ = tiles.remove(place) }
+    if not tiles.is_empty() { store.tiles.insert(column, tiles) }
+}
+
+/// Shared 1.9.4–1.13 chunk body. Sky light follows the current dimension. Returns the blocks of a
+/// 1.13 chunk whose data is made here, by `place_key`.
+pub fn chunk(ids: Ids, biomes: IdMap, sky: bool, r: mut Reader, w: mut Writer) -> Map<i32, i32> ! Error {
     let x = try r.i32()
     let z = try r.i32()
     let full = try r.bool()
@@ -213,15 +240,16 @@ pub fn chunk(ids: Ids, biomes: IdMap, sky: bool, r: mut Reader, w: mut Writer) !
     w.byte_array(dst.into_bytes())
     if ids.from != 393 {
         r.copy_rest_to(mut w)
-        return
+        return tiles
     }
+    let all = tiles.copy()
     let n = try r.count(65536usize)
     var entities = Writer.new()
     for _ in 0usize..n {
         var data = (try read(mut r, Form.Named)) ?? Tag.End
         let Tag.Compound(_) = data else { fail "invalid block entity" }
         convert(mut data)
-        let key = (coord(data, "y") << 8) | ((coord(data, "z") & 15) << 4) | (coord(data, "x") & 15)
+        let key = place_key(coord(data, "x"), coord(data, "y"), coord(data, "z"))
         if let id = tiles.remove(key) { _ = augment(mut data, id) }
         write(mut entities, Form.Named, some(data))
     }
@@ -233,13 +261,23 @@ pub fn chunk(ids: Ids, biomes: IdMap, sky: bool, r: mut Reader, w: mut Writer) !
         _ = augment(mut data, id)
         write(mut w, Form.Named, some(data))
     }
+    return all
 }
 
 /// Full or partial chunk including lights, biomes and block entities.
 pub struct Chunk {}
 impl Handler<Store> for Chunk {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try chunk(ctx.store.down, ctx.store.biomes, ctx.store.skylight, mut ctx.r, mut ctx.w)
+        let start = ctx.r.mark()
+        let key = chunk_key((try ctx.r.i32()) << 4, (try ctx.r.i32()) << 4)
+        let full = try ctx.r.bool()
+        ctx.r.seek(start)
+        var tiles = if full { Map<i32, i32>() } else { ctx.store.tiles.remove(key) ?? Map<i32, i32>() }
+        for (place, id) in try chunk(ctx.store.down, ctx.store.biomes, ctx.store.skylight, mut ctx.r, mut ctx.w) {
+            if kept(id) { tiles.insert(place, id) }
+        }
+        _ = ctx.store.tiles.remove(key)
+        if not tiles.is_empty() { ctx.store.tiles.insert(key, tiles) }
     }
 }
 
@@ -254,6 +292,7 @@ impl Handler<Store> for Changes {
         let id = try ctx.r.varint()
         body.varint(try state(ctx.store.down, id))
         try update(mut updates, pos, id)
+        keep(mut ctx.store, pos, id)
         ctx.to_client("block_change", body)
         for packet in updates { ctx.to_client("tile_entity_data", packet) }
     }
@@ -291,25 +330,41 @@ impl Handler<Store> for Multi {
             body.u8(u8.wrap(xz))
             body.u8(u8.wrap(y))
             body.varint(try state(ctx.store.down, id))
-            try update(mut updates, Position { x: x * 16 + (xz >> 4), y: y, z: z * 16 + (xz & 15) }, id)
+            let pos = Position { x: x * 16 + (xz >> 4), y: y, z: z * 16 + (xz & 15) }
+            try update(mut updates, pos, id)
+            keep(mut ctx.store, pos, id)
         }
         ctx.to_client("multi_block_change", body)
         for packet in updates { ctx.to_client("tile_entity_data", packet) }
     }
 }
 
-/// Standalone tile updates retain their action except for the new conduit.
+/// `unload_chunk`: what is kept of the chunk goes with it.
+pub struct Unload {}
+impl Handler<Store> for Unload {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        _ = ctx.store.tiles.remove(chunk_key((try ctx.r.i32()) << 4, (try ctx.r.i32()) << 4))
+        ctx.pass()
+    }
+}
+
+/// Standalone tile updates retain their action except for the new conduit. A head, a banner and a
+/// bed keep their type or colour.
 pub struct Tile {}
 impl Handler<Store> for Tile {
     fn run(ctx: mut Ctx<Store>) ! Error {
+        let pos = try ctx.r.position(393)
         var out = Writer.new()
-        try ctx.r.copy_to(mut out, 8usize)
+        out.position(pos, 340)
         let action = try ctx.r.u8()
         if action == 12 { return }
         out.u8(action)
         if let tag = try read(mut ctx.r, Form.Named) {
             var data = tag
             convert(mut data)
+            if let tiles = ctx.store.tiles.find(chunk_key(pos.x, pos.z)) {
+                if let id = tiles.get(place_key(pos.x, pos.y, pos.z)) { _ = augment(mut data, id) }
+            }
             write(mut out, Form.Named, some(data))
         } else { out.u8(0) }
         ctx.to_client("tile_entity_data", out)

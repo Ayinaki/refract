@@ -207,6 +207,8 @@ export class ModernDriver {
     return () => this.watchers.delete(watcher)
   }
 
+  /** Whether the client reads what arrives. What came meanwhile is read, in order, once it does again. */
+  listen (on) { on ? this.client.socket.resume() : this.client.socket.pause() }
   slots () { return this.inventory.slice(0, 46) }
 
   /** Puts a stack in a slot of the player's own, as the game does when it moves one in creative mode. */
@@ -310,8 +312,8 @@ export class ModernDriver {
     this.wave()
   }
 
-  entityAt (pos, within = 1.5) {
-    const near = [...this.world.mobs.values()].filter(m => m.kind?.name !== 'item')
+  entityAt (pos, within = 1.5, only = null) {
+    const near = [...this.world.mobs.values()].filter(m => only ? m.kind?.name === only : m.kind?.name !== 'item')
       .map(m => ({ id: m.entityId, d: Math.hypot(m.x - pos.x, m.y - pos.y, m.z - pos.z) })).filter(m => m.d < within).sort((a, b) => a.d - b.d)
     return near[0]?.id ?? null
   }

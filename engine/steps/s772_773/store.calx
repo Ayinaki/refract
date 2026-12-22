@@ -50,6 +50,18 @@ pub struct Store {
     /// The server's code of conduct, accepted for the client in configuration, to show it in chat
     /// once play starts.
     pub conduct: String?
+    /// The advancements that are never shown, most of which the client wasn't told of.
+    pub hidden: Hidden = Hidden {}
+}
+
+/// The advancements the game never shows, as hashes of their names (`steps.s772_773.advancements`).
+pub struct Hidden {
+    /// The roots without a display, which the client knows.
+    pub roots: Set<u64> = Set<u64>()
+    /// Everything without a display below them, which it wasn't told of.
+    pub left_out: Set<u64> = Set<u64>()
+    /// One of the roots.
+    pub root: String = ""
 }
 
 pub fn new_store() -> Store {

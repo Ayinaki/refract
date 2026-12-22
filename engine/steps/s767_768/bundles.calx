@@ -1,0 +1,134 @@
+/// The clicks that fill a bundle, for clients from 1.17 to 1.21.1.
+///
+/// With a bundle in the slot and a stack on the cursor, or the other way about, their right button puts the stack
+/// into the bundle and their left one changes the two round. 1.21.2 gave the buttons each other's place
+/// (`BundleItem.overrideStackedOnOther` and `overrideOtherStackedOnMe` of the two jars). So the step keeps
+/// track of where the client sees a bundle, a stack or nothing, and gives the server the other button when a
+/// bundle and a stack meet. Taking something out is a right click with nothing on the other side, in both.
+///
+/// Older clients see a saddle. Both their buttons change the two round, so theirs stay as they are, and the
+/// left one fills the bundle.
+module steps.s767_768.bundles
+
+/// 1.17, the first version with a bundle.
+const BUNDLE_FROM: i32 = 755
+
+/// `bundle` in 1.21.1, and `bundle` to `yellow_bundle`, the 17 of them, in 1.21.3 (registry reports).
+const OLD_BUNDLE: i32 = 930
+const FIRST_BUNDLE: i32 = 954
+const LAST_BUNDLE: i32 = 970
+
+/// What lies in a slot.
+const NOTHING: u8 = 0
+const STACK: u8 = 1
+const BUNDLE: u8 = 2
+
+/// The slots of the player's own window, and those of the inventory that end every other one.
+const OWN: usize = 46
+const SHARED: usize = 36
+const FIRST_SHARED: usize = 9
+
+pub struct Bundles {
+    /// Whether the client has bundles.
+    pub wanted: bool
+    player: List<u8>
+    // The other window that is open, -1 for none, and its slots before the inventory's.
+    window: i32
+    top: List<u8>
+    cursor: u8
+}
+
+fn empty(n: usize) -> List<u8> {
+    var all = List<u8>()
+    for _ in 0usize..n { all.push(NOTHING) }
+    return all
+}
+
+/// What the item `id` of 1.21.3 is to a click, -1 for no item.
+pub fn newer(id: i32) -> u8 {
+    return if id < 0 { NOTHING } else if id >= FIRST_BUNDLE and id <= LAST_BUNDLE { BUNDLE } else { STACK }
+}
+
+/// The same for an item of 1.21.1.
+pub fn older(id: i32) -> u8 {
+    return if id < 0 { NOTHING } else if id == OLD_BUNDLE { BUNDLE } else { STACK }
+}
+
+impl Bundles {
+    pub fn new() -> Bundles { return Bundles { wanted: false, player: empty(OWN), window: -1, top: [], cursor: NOTHING } }
+
+    pub fn serve(mut self, client: i32) { self.wanted = client >= BUNDLE_FROM }
+
+    /// The server sends all `n` slots of `window`.
+    pub fn open(mut self, window: i32, n: usize) {
+        if window == 0 { return }
+        self.window = window
+        self.top = empty(if n < SHARED { n } else { n - SHARED })
+    }
+
+    pub fn close(mut self) {
+        self.window = -1
+        self.cursor = NOTHING
+    }
+
+    pub fn carry(mut self, there: u8) { self.cursor = there }
+
+    // Where slot `slot` of `window` is kept: in `top` or not, and the place.
+    fn place(self, window: i32, slot: i32) -> (bool, usize)? {
+        if slot < 0 { return none }
+        let n = usize.wrap(slot)
+        if window == 0 { return if n < OWN { some((false, n)) } else { none } }
+        if window != self.window { return none }
+        if n < self.top.len() { return some((true, n)) }
+        let shared = n - self.top.len()
+        return if shared < SHARED { some((false, FIRST_SHARED + shared)) } else { none }
+    }
+
+    pub fn put(mut self, window: i32, slot: i32, there: u8) {
+        let (above, n) = self.place(window, slot) else return
+        if above { self.top[n] = there } else { self.player[n] = there }
+    }
+
+    /// Something in slot `slot` of the inventory, which counts from the hotbar, then the armor from the feet up
+    /// and the off hand.
+    pub fn stow(mut self, slot: i32, there: u8) {
+        self.put(0, if slot < 9 { slot + 36 } else if slot < 36 { slot } else if slot < 40 { 44 - slot } else { slot + 5 }, there)
+    }
+
+    /// Whether a click on slot `slot` of `window` brings a bundle and a stack together.
+    pub fn meet(self, window: i32, slot: i32) -> bool {
+        if not self.wanted or self.cursor == NOTHING { return false }
+        let (above, n) = self.place(window, slot) else return false
+        let there = if above { self.top[n] } else { self.player[n] }
+        return there != NOTHING and (there == BUNDLE or self.cursor == BUNDLE)
+    }
+}
+
+@test
+fn a_bundle_and_a_stack_meet_in_any_window() {
+    var b = Bundles.new()
+    b.serve(767)
+    b.put(0, 36, newer(960))
+    b.put(0, 37, newer(1))
+    // Nothing on the cursor.
+    assert(not b.meet(0, 36))
+    b.carry(older(1))
+    assert(b.meet(0, 36) and not b.meet(0, 37) and not b.meet(0, 38) and not b.meet(0, -999))
+    b.carry(older(930))
+    assert(b.meet(0, 36) and b.meet(0, 37) and not b.meet(0, 38))
+    // A chest of 27 slots, with the hotbar at 54.
+    assert(not b.meet(5, 54))
+    b.open(5, 63)
+    b.put(5, 3, newer(2))
+    assert(b.meet(5, 54) and b.meet(5, 55) and b.meet(5, 3) and not b.meet(5, 4) and not b.meet(5, 63) and not b.meet(6, 54))
+    b.stow(8, newer(7))
+    assert(b.meet(5, 62) and b.meet(0, 44))
+    b.stow(40, newer(7))
+    assert(b.meet(0, 45))
+    b.close()
+    assert(not b.meet(0, 36) and not b.meet(5, 54))
+    // 1.16.5 knows no bundle.
+    b.serve(754)
+    b.carry(older(1))
+    assert(not b.meet(0, 36))
+}
