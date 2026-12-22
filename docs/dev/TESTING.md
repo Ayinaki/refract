@@ -924,6 +924,9 @@ node tests/harness/bin/texts.js build/xlate 767 --dump dumped     # and writes w
 What a player sees of it is in `tests/harness/scenes/newer-texts.json`, and of the answers to commands and of names from the language file in
 `tests/harness/scenes/command-answers.json`, for [Mojang's own client](REAL_CLIENTS.md).
 
+What a client is told its game has is unit-tested through the whole chain (`engine/steps/features_test.calx`). What becomes of a client that isn't
+told is in `tests/harness/scenes/pale-garden.json`, for [Mojang's own client](REAL_CLIENTS.md) 1.21.3.
+
 The tag sweep sends the tags of the committed 26.4.1 capture to every client from 1.13 on and
 looks for what a real client needs of them. From 1.16.2 to 1.18.1 a client disconnects with
 "Incomplete server tags" when a tag its own code names is missing. No packet schema knows those

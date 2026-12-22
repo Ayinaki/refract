@@ -9,6 +9,7 @@ import step.{Ctx, Handler}
 import steps.s762_763.blocks.{block_entity_nbt}
 import steps.s762_763.store.{Store, old_menu}
 import types.chunk.{sections_counted}
+import types.features.{copy_features}
 import types.substitute.{note}
 import types.v120
 import wire.{MAX_STRING, Reader, Writer}
@@ -26,11 +27,6 @@ const EVENT_BREAK: i32 = 2001
 const EVENT_BRUSHED: i32 = 3008
 const EVENT_RECORD: i32 = 1010
 const EVENT_EGG_CRACK: i32 = 3009
-
-/// The feature flag 1.19.4 keeps the 1.20 blocks and items behind (`FeatureFlags.UPDATE_1_20`,
-/// 1.19.4 jar); 1.20.1 made them vanilla and has no such flag.
-const UPDATE_1_20: str = "minecraft:update_1_20"
-const VANILLA: str = "minecraft:vanilla"
 
 /// The `stat_type` registry, the same nine in both (registry reports): `mined` counts blocks,
 /// `crafted` to `dropped` items, `killed` and `killed_by` entity types, `custom` its own.
@@ -459,25 +455,12 @@ impl Handler<Store> for Advancements {
     }
 }
 
-/// `feature_flags` (vanilla `update_enabled_features`): with the vanilla flag, 1.19.4's
-/// `update_1_20` too, so the client has the 1.20 blocks and items the server uses (inferred: a
-/// 1.19.4 client without it hides them from its creative menu and its recipe book).
+/// `feature_flags`: with 1.19.4's `update_1_20`, so the client has the 1.20 blocks and items the server uses.
 pub struct FeatureFlags {}
 
 impl Handler<Store> for FeatureFlags {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let n = try ctx.r.count(MAX_LIST)
-        var flags = List<String>()
-        for _ in 0usize..n {
-            flags.push(try ctx.r.string(MAX_STRING))
-        }
-        if flags.contains(String(VANILLA)) and not flags.contains(String(UPDATE_1_20)) {
-            flags.push(String(UPDATE_1_20))
-        }
-        ctx.w.varint(i32.wrap(flags.len()))
-        for f in flags {
-            ctx.w.string(f, MAX_STRING)
-        }
+        try copy_features(762, mut ctx.r, mut ctx.w)
     }
 }
 
