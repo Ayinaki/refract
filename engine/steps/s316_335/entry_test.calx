@@ -86,8 +86,12 @@ fn horse_flags_survive_later_chest_updates_and_entity_id_reuse() ! Error {
 
 // What a packet becomes, as "name:body" for each packet the client gets.
 fn all_down(t: mut Translator, name: str, body: str) -> List<String> {
+    return got(mut t, name, String(body))
+}
+
+fn got(t: mut Translator, name: str, body: String) -> List<String> {
     var out = Output.new()
-    let bytes = from_hex(String(body))
+    let bytes = from_hex(body)
     var sent = List<String>()
     if let Routed.Forward(mapped) = t.clientbound(id(335, Bound.Clientbound, name), bytes.copy(), mut out) {
         sent.push("{packet_names(110, State.Play, Bound.Clientbound)[usize.wrap(mapped)]}:{to_hex(bytes)}")
@@ -223,4 +227,41 @@ fn malformed_metadata_and_truncated_chunks_fail_without_partial_output() {
     assert(out.problems.len() == 1usize and out.to_client.is_empty())
     _ = t.clientbound(id(335, Bound.Clientbound, "map_chunk"), from_hex(String("00000000000000000001020d0000")), mut out)
     assert(out.problems.len() == 1usize and out.to_client.is_empty())
+}
+
+// The clicks the server gets for a client's.
+fn clicked(t: mut Translator, body: str) -> List<String> {
+    var out = Output.new()
+    let bytes = from_hex(String(body))
+    var sent = List<String>()
+    if let Routed.Forward(_) = t.serverbound(id(110, Bound.Serverbound, "window_click"), bytes.copy(), mut out) { sent.push(to_hex(bytes)) }
+    for problem in out.problems { panic(problem.message) }
+    for packet in out.to_server { sent.push(to_hex(out.body(packet))) }
+    return sent
+}
+
+@test
+fn a_llamas_chest_is_laid_out_as_a_donkeys() {
+    var t = session(110, 335)
+    _ = down(mut t, "spawn_entity_living", spawn(103, "0f0601ff"), "spawn_entity_living")
+    // A chest of two columns: 8 slots, and 17 for the client. The title is `a`.
+    let head = "030b456e74697479486f72736503226122"
+    assert(got(mut t, "open_window", "{head}080000002a") == ["open_window:{head}110000002a"])
+    // Stone in the first slot of the second row, the server's 4, and in the player's first, its 8.
+    let n = "ffff"
+    let stone = "000101000000"
+    let sent = got(mut t, "window_items", "030009{n}{n}{n}{n}{stone}{n}{n}{n}{stone}")
+    assert(sent.len() == 1usize and sent[0].starts_with("window_items:030012{n}{n}{n}{n}00a0010007"), "{sent[0]}")
+    assert(sent[0].ends_with(stone))
+    assert(got(mut t, "set_slot", "030004{stone}") == ["set_slot:030007{stone}"])
+    assert(got(mut t, "set_slot", "030008{stone}") == ["set_slot:030011{stone}"])
+    // The first slot of the second row, a pane with a shift click, and the player's first slot.
+    assert(clicked(mut t, "03000700000100ffff") == ["03000400000100ffff"])
+    assert(clicked(mut t, "03000400000201ffff") == ["03ffff00000200ffff"])
+    assert(clicked(mut t, "03001101000300ffff") == ["03000801000300ffff"])
+    // A donkey's window stays as it is.
+    _ = down(mut t, "entity_destroy", [1, 42], "entity_destroy")
+    _ = down(mut t, "spawn_entity_living", spawn(31, "0f0601ff"), "spawn_entity_living")
+    assert(got(mut t, "open_window", "{head}110000002a") == ["open_window:{head}110000002a"])
+    assert(got(mut t, "set_slot", "030004{stone}") == ["set_slot:030004{stone}"])
 }
