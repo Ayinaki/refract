@@ -189,18 +189,8 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       if (gate.packs.length !== before + 1) throw new Error('the client did not fetch the pack')
     }
     const player = makePlayer({ client, server, display, shotsDir: path.join(out, 'shots'), report, log, question, lost: gaveUp })
-    // Out by the last button of the game's menu, and in again by the first server of the list it then shows.
-    player.leaveAndJoin = async () => {
-      const middle = [0, Math.floor(size.height / GUI_SCALE / 4) + 114 - size.height / GUI_SCALE / 2]
-      const from = server.lines.length
-      if (!usesList) writeList()
-      display.key('Escape')
-      await sleep(1000)
-      player.shot('the game\'s menu')
-      since = { client: client.lines.length, server: Infinity }
-      gone.push([client.lines.length, Infinity])
-      await player.clickAt(fromMiddle(display, middle))
-      await server.waitFor(new RegExp(`${NAME} lost connection: Disconnected`), 10000, from)
+    // In by the first server of the list, which is on the screen.
+    const enter = async () => {
       await sleep(5000)
       player.shot('the server list')
       gone.at(-1)[1] = client.lines.length
@@ -217,7 +207,32 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       if (questions && !usesList) await reply()
       await hears()
       await sleep(2000)
+    }
+    // Out by the last button of the game's menu, and in again.
+    player.leaveAndJoin = async () => {
+      const middle = [0, Math.floor(size.height / GUI_SCALE / 4) + 114 - size.height / GUI_SCALE / 2]
+      const from = server.lines.length
+      if (!usesList) writeList()
+      display.key('Escape')
+      await sleep(1000)
+      player.shot('the game\'s menu')
+      since = { client: client.lines.length, server: Infinity }
+      gone.push([client.lines.length, Infinity])
+      await player.clickAt(fromMiddle(display, middle))
+      await server.waitFor(new RegExp(`${NAME} lost connection: Disconnected`), 10000, from)
+      await enter()
       player.shot('joined again')
+    }
+    // In again after the game has given up: whether that works, or the player is thrown out once more.
+    player.returnAndSee = async () => {
+      if (!usesList) writeList()
+      gone.push([client.lines.length, Infinity])
+      display.key('Tab')
+      await sleep(300)
+      display.key('Return')
+      const why = await enter().then(() => gaveUp(), e => gaveUp() ?? e.message)
+      player.shot(why ? 'thrown out again' : 'in again')
+      return why ? `thrown out again: ${why.slice(0, 300)}` : 'in again'
     }
     for (const scenario of scenarios) await scenario(player)
     // A client that was put out of the game still draws, and most of a scene's steps ask nothing of it.
