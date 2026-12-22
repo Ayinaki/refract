@@ -287,8 +287,8 @@ install something, which is what Refract is there to avoid.
 |---|---|
 | A pack | With items alone 212 to 251 KB on 1.9 to 1.13.2 and 20 to 615 KB on 1.14 and newer. 1.8.9 has 516 KB, nearly all of it blocks. The blocks take 1.12.2 from 238 to 764 KB, 1.13.2 from 212 to 843, 1.14.4 from 615 to 978, 1.16.1 from 538 to 907, 1.18.2 from 444 to 641, 1.20.1 from 315 to 421 and 1.21.11 from 128 to 160. 1.21.1 has 347 |
 | Fetched on the first start | 2.0 MB in eleven parts, out of a client of 42.6 MB |
-| On the server's disk | 12.1 MB, every version's pack |
-| In the plugin | 786 KB: the recipe for the packs and the table of what to send as what |
+| On the server's disk | 15.9 MB, every version's pack |
+| In the plugin | 846 KB: the recipe for the packs and the table of what to send as what |
 | From the server's start to finished packs | 2.3 s on GitHub's machines, some fifty ticks, and 2.8 s with eight times as many programs running as the machine has cores (run 51060302527). It was 18 s up to 0.2.0. Starting and joining don't wait |
 | What a step of making them takes on the tick | 1.8 ms at most (run 51060297444), of the 10 ms Calcite gives a plugin. After five faults in a minute Calcite turns a plugin off, and [a step that is lost](#how-it-works) is taken again in smaller ones |
 | Limit in the game | 50 MB on 1.8.9, 100 MB on 1.16.5 |
@@ -392,8 +392,8 @@ made before stays. An answer that comes twice is used once, because its number i
 ends the chain with a line in the log, and the next start of the server tries again. A server nobody has joined stops its tasks after a minute (`pause-when-empty-seconds`), the one that looks
 too. Then a lost step waits until somebody joins.
 
-**What fills a step.** What the packs are made of, 851 KB, is in eleven pieces of at most 84 KB, each a file. In every pack the files lie in the same order as in the pieces, so a step
-reads one piece and adds what is in it to all of the packs. The changed files are made from 35 KB of their own. So nothing is read over and over: all steps together read 1.2 MB, and none more than 84 KB.
+**What fills a step.** What the packs are made of, 1397 KB, is in 19 pieces of at most 86 KB, each a file. In every pack the files lie in the same order as in the pieces, so a step
+reads one piece and adds what is in it to all of the packs. The changed files are made from 45 KB of their own. So nothing is read over and over, and no step reads more than 86 KB.
 Until 22 December each step read everything, which took a millisecond of the processor on GitHub's machines before any work was done, and up to 0.2.0, when the plugin kit still went through the bytes one at a time, 1.8 to 6.1
 ([Calcite #1491](https://github.com/ellipog/calcite/pull/1491) mended that). The work itself is counted in loop turns (`ROOM` in `making.calx`), some 200,000 a step.
 
@@ -467,6 +467,9 @@ What was looked at:
 | **The same on 1.19.2, 1.19.3, 1.19.4, 1.20.1, 1.20.4 and 1.20.6** (the first seven stages) | Verified end to end, with 4,117, 3,943, 3,648, 3,185, 1,717 and 1,714 states in the chunks. On 1.19.2 the bot first let go of cherry planks too early, because it didn't go by the slowness Refract gives while it digs. It does now, as the game does |
 | **The same on 1.13, 1.13.1 and 1.13.2**, before the items that stack were in that pack too (Calcite `40bfc3f8`) | Verified end to end, with 4,108, 4,124 and 4,124 states in the chunks. Making the packs again with those items changed no block's look and no carrier, compared state by state |
 | **The same on 1.21.3 to 26.3** (ten clients, on Calcite `40bfc3f8`) | Verified end to end, with 1,377 states in the chunks on 1.21.3, 1,146 on 1.21.4, 1,060 on 1.21.5, 1,012 on 1.21.6 and 1.21.8, 1,020 on 1.21.10 and 1.21.11, 1,016 on 26.1.2, 990 on 26.2 and 578 on 26.3. On 1.21.3 and 1.21.10 one step of making the packs was held up while the machine was busy, which the harness counts as a fault. All seven stages passed there too |
+| **A click on every block that isn't a whole one**, up to four places of it on each kind of block it goes as, in Mojang's own client with stone behind it (scene `clicks-on-looks.json`, runs 51054364636, 51057747923 and 51060544250) | Every click landed on it: 75 blocks on 1.14.4, 71 on 1.16.5, 76 on 1.18.2, 61 on 1.19.2 and 1.19.3 and 57 on 1.20.4. The same places in 26.4.1 land too, so the test points right |
+| **What that changed in the packs**, beside 26.4.1 (runs 51057747923 and 51060544250, each block that changed read in up to four of its states, and the 60 least alike looks of each game; compared: 1,090 looks on 1.14.4, 1,173 on 1.16.5, 1,321 on 1.18.2, 1,190 on 1.19.2, 1,177 on 1.19.3 and 679 on 1.20.4) | Right, with the same differences as before |
+| **Playing with those packs**: bots on 1.14.4, 1.16.5, 1.18.2, 1.19.2 and 1.19.3 (run 51055620235, the first seven stages) | Verified end to end, with 3,798, 3,858, 4,445, 3,886 and 3,712 states in the chunks, none wrong |
 | **A server with a pack of its own**, bots on 1.20.4 and 1.20.6 now that their packs have blocks (`textures.js`) | Verified end to end: the server's pack on top, the block it changes as its stand-in, everything else as itself, and only stand-ins where the server's pack can't be read |
 | **The same on 1.21.4 and 1.21.11**, whose packs have blocks too now | Verified end to end. The block the server's pack changes stays its stand-in. A copper nugget on 1.21.4 stays itself although that pack changes the iron nugget it goes as: from 1.21.2 on it names a model of its own |
 | **Chunks of deepslate** through the engine: 1,000 of them, each with eight sections of deepslate, its ores, tuff and what else lies there (five runs each, the median) | Not slower. 1.8.9: 250 ms before the blocks, 251 with them. 1.16.5 with the pack: 133 and 127 |

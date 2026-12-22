@@ -34,7 +34,7 @@ const FETCHED = 2
  */
 const PIECE = 84 * 1024
 /** How many of them the plugin has numbers for (`making.calx`). */
-const MOST_PIECES = 14
+const MOST_PIECES = 30
 
 const textOf = json => JSON.stringify(json) + '\n'
 const keyOf = f => JSON.stringify(f)
