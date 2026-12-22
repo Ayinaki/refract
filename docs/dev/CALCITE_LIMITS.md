@@ -1,7 +1,7 @@
 # Compatibility boundaries
 
 Refract is an in-process plugin for Calcite 26.4.1 (779). The release SDK and test host
-are pinned to [aa345d4b](https://github.com/ellipog/calcite/commit/aa345d4bef8013f6613122c3f49559a5ba606431). The original login wait bug
+are pinned to [6bfbf5c3](https://github.com/ellipog/calcite/commit/6bfbf5c37cf63735936027f4c68e2987d6812013). The original login wait bug
 was fixed in [Calcite #1296](https://github.com/ellipog/calcite/pull/1296).
 [Calcite #1329](https://github.com/ellipog/calcite/pull/1329) adds the per-connection heap
 used here and has merged. See the [install guide](../../plugin/README.md) for builds and login support.
@@ -27,6 +27,10 @@ used here and has merged. See the [install guide](../../plugin/README.md) for bu
   `connection_server_steers` ([Calcite #1447](https://github.com/ellipog/calcite/pull/1447), plugin API 1.12), and the
   server moves the mount by vanilla's own rules from the keys the player holds. The rider then sees each move a
   round trip later than their key.
+- **Calcite leaves out the rest of a click that a block or a mob took.** An older client is shown another block in the place of one
+  it doesn't know. Its game goes on after a click that the real one took, and uses the item in the hand as well. Only the server knows
+  better, so Refract calls `connection_use_once` ([Calcite #1457](https://github.com/ellipog/calcite/pull/1457)) for every
+  client it translates. What takes time, such as eating or drawing a bow, the client starts to show until the server stops it.
 - **Behind a [Velocity proxy](TESTING.md#behind-velocity)**, clients from 1.13 on are let in on the same proof as
   26.4.1: Calcite asks the proxy who the player is and checks its signature with the shared secret. Refract
   passes the question and the answer through. This needs [Calcite #1436](https://github.com/ellipog/calcite/pull/1436),
@@ -34,12 +38,13 @@ used here and has merged. See the [install guide](../../plugin/README.md) for bu
   older than 26.4 at the handshake, with no message to the player and no line in the log.
   1.8 to 1.12.2 can't join there. They have no login packet to ask with, Velocity's signed forwarding refuses them
   itself, and its two older ways don't sign what they say about the player.
-- **A `restart` with an older player on stops the server.** Calcite's hot restart, on Linux and macOS, hands its
-  players to a new process, but not those whose version a plugin translates. It then tells everyone to join
-  again and ends, unless `restart-transfer-address` names another server, and whatever runs it has to start
-  it again, such as a systemd unit with `Restart=always`. Windows always does the same. With nobody older on,
-  the restart is hot and Refract and its texture packs come along
-  ([how it's tested](TESTING.md#drag-and-drop-and-the-resource-packs)).
+- **Older players have to join again after a `restart`.** Calcite's hot restart, on Linux and macOS, hands its
+  players to a new process, but not those whose version a plugin translates: what the plugin knows of them stays
+  in the old one. They are told to join again, and everyone else stays on
+  ([Calcite #1453](https://github.com/ellipog/calcite/pull/1453)). Refract and its texture packs come along
+  ([how it's tested](TESTING.md#drag-and-drop-and-the-resource-packs)). Windows has no hot restart: the server tells
+  everyone to join again and ends, unless `restart-transfer-address` names another server, and whatever runs it has
+  to start it again.
 - The native client is left alone. The plugin claims implemented older release protocols,
   using the announced version for status. Other versions follow Calcite's built-in refusal.
 
@@ -63,8 +68,8 @@ used here and has merged. See the [install guide](../../plugin/README.md) for bu
   translator frame on a fresh install. Ordinary tick work keeps its 10 ms limit.
   An explicit per-plugin limit still applies. An overrun disconnects the client, and five in
   a minute switch the plugin off for everybody. Calcite counts the processor time of the call, so a slower
-  processor matters and a busy machine doesn't, and loop turns, 20 million a frame. A million of
-  Refract's turns take about 2.5 ms, so the time runs out first. What an owner can set is in the
+  processor matters and a busy machine doesn't, and loop turns, 20 million a frame. A call of a function
+  counts as a turn too. A million of Refract's turns take 0.5 to 2.5 ms, so the time runs out first. What an owner can set is in the
   [plugin's README](../../plugin/README.md#when-the-log-says-refract-ran-over-its-time-budget).
   The chart records runs with no operator override.
 - Direct clients range from 1.8 (47) through native 26.4.1 (779). The manifest pins

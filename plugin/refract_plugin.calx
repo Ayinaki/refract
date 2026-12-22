@@ -1,6 +1,6 @@
 /// Calcite owns the socket, transport, authentication and admission checks.
 /// Refract claims only known non-native protocols, with one engine per connection.
-import calcite.{AbiError, CALL_KIND_ASYNC, CALL_KIND_FRAME, CALL_KIND_MESSAGE, CALL_KIND_PACKET, CALL_KIND_TASK, Connection, DIRECTION_CLIENTBOUND, DIRECTION_SERVERBOUND, FRAME_DIRECTION_CLOSED, GlobalCtx, LOG_LEVEL_INFO, LOG_LEVEL_WARN, NetCtx, PRIORITY_EARLY, PROTOCOL_STATE_HANDSHAKE, PROTOCOL_STATE_LOGIN, PROTOCOL_STATE_STATUS, RegionCtx, STATUS_BAD_ARGUMENT, STATUS_OK, TRANSLATE_FLAG_CONNECTION_HEAP, TRANSLATE_FLAG_LEGACY_LOGIN}
+import calcite.{AbiError, CALL_KIND_ASYNC, CALL_KIND_FRAME, CALL_KIND_MESSAGE, CALL_KIND_PACKET, CALL_KIND_TASK, Connection, DIRECTION_CLIENTBOUND, DIRECTION_SERVERBOUND, FRAME_DIRECTION_CLOSED, GlobalCtx, LOG_LEVEL_INFO, LOG_LEVEL_WARN, NetCtx, PRIORITY_EARLY, PROTOCOL_STATE_HANDSHAKE, PROTOCOL_STATE_LOGIN, PROTOCOL_STATE_PLAY, PROTOCOL_STATE_STATUS, RegionCtx, STATUS_BAD_ARGUMENT, STATUS_OK, TRANSLATE_FLAG_CONNECTION_HEAP, TRANSLATE_FLAG_LEGACY_LOGIN}
 import calcite.abi.{ConnectionFrames, connection_frame}
 import blocks.{answer, ask}
 import calcite.kit.{to_bytes}
@@ -105,6 +105,8 @@ struct Session {
     debug: Debug = Debug {}
     // Every problem the translator reported.
     problems: u64 = 0
+    // Whether Calcite was told how this client clicks.
+    told: bool = false
 }
 
 fn create() -> dyn ConnectionFrames { return Session { output: Output.new() } }
@@ -173,6 +175,10 @@ impl Session {
                 }
             }
             self.translator = some(t)
+        }
+        if state == PROTOCOL_STATE_PLAY and not self.told {
+            self.told = true
+            tell_of_clicks(net)
         }
         if let t = mut self.translator {
             let n = try relay(net, mut t, mut self.output, mut self.debug, self.player, self.protocol, direction, packet, self.reported)
@@ -246,6 +252,15 @@ impl Session {
                 try net.frame_emit(CURRENT, DIRECTION_SERVERBOUND, 3, [])
             }
         }
+    }
+}
+
+// An older client is shown another block in the place of one it doesn't know, such as a bookshelf for a shelf.
+// It then goes on with a click that the real one took, and uses the item in the hand as well. Calcite knows
+// what took the click and leaves out the rest of it.
+fn tell_of_clicks(net: NetCtx) {
+    if let err(e) = net.connection_use_once(CURRENT, true) {
+        say(net, LOG_LEVEL_WARN, "The server can't end this player's clicks where a block took them: {e.name()}")
     }
 }
 

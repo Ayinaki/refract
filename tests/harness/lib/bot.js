@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 import { clientLibrary, gameVersionOf, toProtocol, loadVersion } from './versions.js'
 import { packetTable } from './protocol.js'
 import { textFaults } from './strict-text.js'
+import { Attributes } from './strict-attributes.js'
 
 const require = createRequire(import.meta.url)
 const mineflayer = require('mineflayer')
@@ -57,6 +58,12 @@ export function watchParser (parser, tracked, parseProblems) {
     if (tracked?.versionData) {
       for (const error of textFaults(tracked.versionData.protocol, tracked.state, r.data?.name, r.data?.params)) {
         parseProblems.push({ kind: 'a text the game refuses', state: tracked.state, name: r.data?.name ?? null, size: buffer.length, error })
+      }
+    }
+    if (tracked?.versionData && tracked.state === 'play') {
+      tracked.attributes ??= new Attributes(tracked.versionData.protocol)
+      for (const error of tracked.attributes.faults(r.data?.name, r.data?.params)) {
+        parseProblems.push({ kind: 'an attribute the game makes up', state: tracked.state, name: r.data?.name ?? null, size: buffer.length, error })
       }
     }
     return r

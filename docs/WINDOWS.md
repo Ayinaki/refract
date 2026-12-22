@@ -61,6 +61,9 @@ The anvil shows the real name of an item the client has a stand-in for, and give
 ## Blocks that take items without a window
 
 Decorated pots before 1.19.4, chiselled bookshelves before 1.20 and shelves before 1.21.9 are shown as a plain block. Putting items in and taking them out works,
-also in the right one of a bookshelf's six spots. But the player's own game doesn't know that the block took the click, and
-**uses the held item as well**: a pearl put in a pot is followed by one that is thrown, and a lava bucket taken off a shelf is poured
-out. *Seen* in Mojang's 1.8.9, 1.12.2, 1.18.2 and 1.21.4. Only the server can tell, so Calcite is getting a switch for it.
+also in the right one of a bookshelf's six spots.
+
+The player's own game doesn't know that the block took the click, and goes on: it uses the held item as well, or the one in the other hand.
+Only the server knows better, so Refract has Calcite leave the rest of such a click out. That goes for every block and mob that takes a click
+in 26.4 and that an older game has as another one, such as a lectern, copper that is waxed or a loom. Without it a pearl put in a pot is
+followed by one that is thrown, and a lava bucket taken off a shelf is poured out.

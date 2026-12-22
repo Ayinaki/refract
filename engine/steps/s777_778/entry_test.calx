@@ -10,7 +10,8 @@ import std.nbt.{Tag}
 import step.{Step, expect_complete}
 import steps.s777_778.entry.{step}
 import steps.s777_778.maps.{FIRE_FIRST, FIRE_LAST, Maps, SILENT_777}
-import wire.{MAX_STRING, Position, Writer, from_hex, to_hex}
+import types.lpvec
+import wire.{MAX_STRING, Position, Reader, Writer, from_hex, to_hex}
 
 @test
 fn covers_every_packet() ! Error {
@@ -154,6 +155,45 @@ fn a_sound_26_3_lacks_is_not_played() {
 fn motion_for_another_entity_is_dropped() {
     var t = translator(State.Play)
     assert(down(mut t, State.Play, "add_entity_motion", String("2100")).len() == 0usize)
+}
+
+@test
+fn a_push_is_added_to_the_players_motion() ! Error {
+    var t = translator(State.Play)
+    // The player is entity 1, in the overworld.
+    var login = Writer.new()
+    login.i32(1)
+    login.bool(false)
+    for _ in 0..4 { login.varint(0) }
+    for _ in 0..3 { login.bool(false) }
+    login.varint(0)
+    login.string("minecraft:overworld", MAX_STRING)
+    login.varint(0)
+    login.varint(0)
+    login.bool(false)
+    login.bool(false)
+    login.varint(0)
+    login.varint(63)
+    login.bool(false)
+    login.bool(false)
+    assert(down(mut t, State.Play, "login", to_hex(login.into_bytes())).len() > 0usize)
+    var push = Writer.new()
+    push.varint(1)
+    lpvec.write(mut push, 0.5, 1.25, -0.25)
+    let sent = down(mut t, State.Play, "add_entity_motion", to_hex(push.into_bytes()))
+    let head = "{id_of(777, State.Play, Bound.Clientbound, "explosion")}:"
+    assert(sent.len() == 1usize and sent[0].starts_with(head), sent.join(" "))
+    var r = Reader.new(from_hex(sent[0][head.len()..]))
+    // Far above everything, without a radius or blocks.
+    assert(try r.f64() == 0.0 and try r.f64() == 10000000.0 and try r.f64() == 0.0)
+    assert(try r.f32() == 0.0 and try r.i32() == 0 and try r.present())
+    for want in [0.5, 1.25, -0.25] {
+        let got = try r.f64()
+        assert(got > want - 0.0002 and got < want + 0.0002, "{got}")
+    }
+    // Its particle, a silent sound, no bits and nothing to play.
+    assert(try r.varint() == 30 and try r.varint() == SILENT_777 + 1 and try r.varint() == 0 and not try r.bool())
+    assert(down(mut t, State.Play, "add_entity_motion", String("0100")).len() == 0usize)
 }
 
 @test

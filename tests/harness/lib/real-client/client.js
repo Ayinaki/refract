@@ -37,6 +37,16 @@ const OPTIONS = {
   soundCategory_music: '0.0'
 }
 
+/** The game's `servers.dat` with one server in it, as the multiplayer screen lists it. */
+export function serverList (name, address) {
+  const text = (s) => { const b = Buffer.alloc(2); b.writeUInt16BE(Buffer.byteLength(s)); return Buffer.concat([b, Buffer.from(s)]) }
+  const string = (key, value) => Buffer.concat([Buffer.from([8]), text(key), text(value)])
+  return Buffer.concat([
+    Buffer.from([10]), text(''), Buffer.from([9]), text('servers'), Buffer.from([10, 0, 0, 0, 1]),
+    string('name', name), string('ip', address), Buffer.from([0, 0])
+  ])
+}
+
 /**
  * Starts the client `installed` describes and lets it join `server` ("host", "port") by itself.
  * Returns a handle with its log lines and the player's hands.
