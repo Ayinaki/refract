@@ -300,6 +300,16 @@ struct Loaded {
     up: Shared<StepHops>?
 }
 
+// How much of a chain is built once a call of the login is over, in percent (`Atlas.prepare_login`): the one with the
+// compression, the one with the success, and that one where nothing came before it.
+const FIRST_SHARE: i32 = 36
+const SECOND_SHARE: i32 = 70
+const ONLY_SHARE: i32 = 60
+
+// What building the step from `protocol` on costs, next to the others: the newer games have far more in their registries,
+// and more packets. In loop turns it is 30,000 for a step before 1.18.2 and 110,000 for one after.
+fn weight(protocol: i32) -> i32 { return if protocol < 758 { 1 } else { 4 } }
+
 fn pair_key(a: i32, b: i32) -> i64 {
     return (i64(a) << 32) | i64(b)
 }
@@ -406,28 +416,27 @@ impl Atlas {
         fail chain_error("there is no chain from {client} to {server}")
     }
 
-    /// Precompile half the steps of a long chain during a login callback.
-    /// For pre-configuration clients spread registry decoding over compression,
-    /// login success and first use. The newer steps have larger tables, so
-    /// leave the last third for the first configuration frame.
-    /// A login without compression can skip the first half without affecting
-    /// correctness. load, node and hops share the same caches as routes_for.
-    pub fn prepare_login(mut self, client: i32, server: i32, second: bool) ! ChainError {
+    /// Builds a part of the chain's steps ahead, in a call during the login. Calcite gives each call 20 ms, and a player on
+    /// 1.8 has 51 steps, so the work is shared between the calls there are: the one with the server's compression, the one
+    /// with its success (`success`), and the first after the login, which builds what is left (`Translator.new`). A server
+    /// without compression has only two of them. Nothing depends on this having been called.
+    pub fn prepare_login(mut self, client: i32, server: i32, success: bool) ! ChainError {
         let chain = try self.chain(client, server)
         let dir = if client <= server { Dir.Down } else { Dir.Up }
-        let end = chain.len() - 1usize
-        let start = if second { end / 2usize } else { 0usize }
-        let until = if second { end } else { end / 2usize }
-        for k in start..until {
-            let a = chain[k]
-            let b = chain[k + 1usize]
+        let share = if not success { FIRST_SHARE } else if self.loaded.is_empty() { ONLY_SHARE } else { SECOND_SHARE }
+        var all = 0
+        for k in 1usize..chain.len() { all += weight(chain[k - 1usize]) }
+        var done = 0
+        for k in 1usize..chain.len() {
+            let (a, b) = (chain[k - 1usize], chain[k])
+            done += weight(a)
+            if done * 100 > all * share { break }
             _ = try self.node(a)
             let at = try self.load(a.min(b), a.max(b))
-            if self.loaded[at].step.translates(dir) {
-                _ = self.hops(at, dir)
-                if client < CONFIGURATION_FROM and dir == Dir.Down and k < end * 2usize / 3usize and self.loaded[at].ready == none {
-                    self.loaded[at].ready = some(self.loaded[at].step.factory.instance())
-                }
+            if not self.loaded[at].step.translates(dir) { continue }
+            _ = self.hops(at, dir)
+            if self.loaded[at].ready == none {
+                self.loaded[at].ready = some(self.loaded[at].step.factory.instance())
             }
         }
     }

@@ -383,8 +383,11 @@ clears the byte buffer. The SDK then retains an ordinary Calx session in the con
 Status requests use the announced protocol without constructing a chain; the server list's text is
 adapted on its own. A refusal at login gets a chain for that one text. For logins,
 Calcite checks the profile. The plugin adapts the hello, compression, success and
-acknowledgement where needed. Compression setup and login success prepare the two halves
-of the chain. The first configuration frame finishes setup and drops the temporary catalog.
+acknowledgement where needed. Building a chain is the longest thing the plugin does for a player, and each call has 20 ms.
+So it is shared out: a third with the compression, a third with the login's success and the rest with the first
+configuration frame, which drops the temporary catalog (`Atlas.prepare_login`). Without compression there are two calls to
+share it. What a chain needs only for one block or one item, such as its digging speed, is looked up when the player comes to it
+and not here. `slowest.js` counts these calls on every version ([TESTING.md](TESTING.md#the-slowest-call)).
 Each session owns its translator and reuses one output buffer. A forwarded frame whose ID
 is unchanged needs no replacement. The first output in the current direction replaces the
 frame, further packets use ordered emissions and an empty result cancels the frame.

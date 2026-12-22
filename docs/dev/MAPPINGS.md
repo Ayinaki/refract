@@ -45,6 +45,8 @@ let items = maps.table(764, 763, Registry.Item)         // down: 1.20.2 to 1.20.
 - `m.compose(chain, reg) -> IdMap?`: one table for a whole chain, ascending or descending, equal
   to looking each ID up in each step's table in turn. For chunk sections, built once per client
   and server pair. `m.chain(from, to)` gives the protocols in between, both ends included.
+- `m.trace(chain, reg, id) -> i32?`: what `compose` gives for one ID, without unfolding a table. For something that comes
+  now and then, such as the block a player digs. All block states through a long chain take 3 million loop turns, one takes up to 29,000.
 - `a.then(b)` composes two maps by hand; `identity(n)` is the map that changes nothing.
 
 ```calx

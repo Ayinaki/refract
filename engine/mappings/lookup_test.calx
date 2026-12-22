@@ -153,7 +153,10 @@ fn composed_equals_stepping() {
                 x = t.map[usize.wrap(x)]
             }
             assert(c.map[s] == x)
+            // The same for an ID by itself. Some of them are enough: this reads every table from its start.
+            if s % 97usize == 0usize or s + 1usize == c.len() { assert(m.trace(chain, reg, i32.wrap(s)) == some(x)) }
         }
+        assert(m.trace(chain, reg, i32.wrap(c.len())) == none and m.trace(chain, reg, -1) == none)
     }
     // Composing one step is that step; the identity changes nothing.
     let one = must(m, 763, 764, Registry.Item)
