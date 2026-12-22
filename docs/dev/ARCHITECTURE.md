@@ -114,6 +114,7 @@ tools/datagen/          Calx package `refract_datagen`. Reads minecraft-data and
                         docs/dev/MAPPINGS.md describes the mapping side.
 tools/supplement/       Scripts that build data/supplement from Mojang's data reports.
 tools/words/            Makes the table of translation keys in engine/words.
+tools/displays/         Makes the table of what an armor stand wears for a block display, in engine/steps/s761_762.
 tools/semantics/        Reads from the jars what the numbers mean, for data/semantics.
 tools/brand/            Draws the pictures in assets/brand, and the lettering of the chart.
 tools/xlate/            Calx package `refract_xlate`. Command-line translator for tests.

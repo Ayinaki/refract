@@ -19,19 +19,19 @@ if neither its width nor its height is more than 35 % off, so that aiming and hi
 
 | Client | Itself | Stand-in of its size | Stand-in of another size | Not shown |
 |---|---|---|---|---|
-| 1.8 to 1.8.9 | 71 | 63 | 25 | 4 |
-| 1.9 to 1.9.4 | 82 | 56 | 21 | 4 |
-| 1.10 to 1.10.2 | 85 | 57 | 17 | 4 |
-| 1.11 to 1.11.2 | 91 | 56 | 12 | 4 |
-| 1.12 to 1.12.2 | 93 | 54 | 12 | 4 |
-| 1.13 to 1.13.2 | 102 | 49 | 8 | 4 |
-| 1.14 to 1.14.4 | 108 | 44 | 7 | 4 |
-| 1.15 to 1.15.2 | 109 | 44 | 6 | 4 |
-| 1.16 to 1.16.1 | 113 | 40 | 6 | 4 |
-| 1.16.2 to 1.16.5 | 114 | 39 | 6 | 4 |
-| 1.17 to 1.18.2 | 119 | 35 | 5 | 4 |
-| 1.19 to 1.19.2 | 131 | 24 | 4 | 4 |
-| 1.19.3 | 134 | 23 | 2 | 4 |
+| 1.8 to 1.8.9 | 71 | 65 | 25 | 2 |
+| 1.9 to 1.9.4 | 82 | 58 | 21 | 2 |
+| 1.10 to 1.10.2 | 85 | 59 | 17 | 2 |
+| 1.11 to 1.11.2 | 91 | 58 | 12 | 2 |
+| 1.12 to 1.12.2 | 93 | 56 | 12 | 2 |
+| 1.13 to 1.13.2 | 102 | 51 | 8 | 2 |
+| 1.14 to 1.14.4 | 108 | 46 | 7 | 2 |
+| 1.15 to 1.15.2 | 109 | 46 | 6 | 2 |
+| 1.16 to 1.16.1 | 113 | 42 | 6 | 2 |
+| 1.16.2 to 1.16.5 | 114 | 41 | 6 | 2 |
+| 1.17 to 1.18.2 | 119 | 37 | 5 | 2 |
+| 1.19 to 1.19.2 | 131 | 26 | 4 | 2 |
+| 1.19.3 | 134 | 25 | 2 | 2 |
 | 1.19.4 to 1.20.2 | 141 | 20 | 1 | 1 |
 | 1.20.3 to 1.20.4 | 143 | 18 | 1 | 1 |
 | 1.20.5 to 1.21.1 | 147 | 15 | 0 | 1 |
@@ -63,7 +63,7 @@ bold. **Name** says whether the player reads the real name when they aim at it, 
 | Bee | 0.55 × 0.5 | 1.15 | Bat, **0.5 × 0.9** (1.8 to 1.11.2); Parrot, **0.5 × 0.9** (1.12 to 1.14.4) | yes |
 | Birch Boat | 1.38 × 0.56 | 1.9 | Oak Boat (1.8 to 1.8.9) |  |
 | Birch Boat with Chest | 1.38 × 0.56 | 1.19 | Oak Boat (1.8 to 1.18.2) | yes |
-| Block Display | 0 × 0 | 1.19.4 | **not shown** (1.8 to 1.19.3) |  |
+| Block Display | 0 × 0 | 1.19.4 | its item on the head of an invisible Armor Stand (1.8 to 1.19.3) |  |
 | Bogged | 0.6 × 1.99 | 1.20.5 | Skeleton (1.8 to 1.20.4) | yes |
 | Breeze | 0.6 × 1.77 | 1.20.3 | Blaze (1.8 to 1.20.2) | yes |
 | Camel | 1.7 × 2.38 | 1.19.3 | Horse, **1.4 × 1.6** (1.8 to 1.19.2) | yes |
@@ -93,7 +93,7 @@ bold. **Name** says whether the player reads the real name when they aim at it, 
 | Ice Ball | 0.25 × 0.25 | 26.4 | Snowball (1.8 to 26.3) |  |
 | Illusioner | 0.6 × 1.95 | 1.12 | Witch (1.8 to 1.10.2); Evoker (1.11 to 1.11.2) | yes |
 | Interaction | 0 × 0 | 1.19.4 | **not shown** (1.8 to 1.19.3) |  |
-| Item Display | 0 × 0 | 1.19.4 | **not shown** (1.8 to 1.19.3) |  |
+| Item Display | 0 × 0 | 1.19.4 | a dropped item on an invisible Armor Stand, or worn by it (1.8 to 1.19.3) |  |
 | Jungle Boat | 1.38 × 0.56 | 1.9 | Oak Boat (1.8 to 1.8.9) |  |
 | Jungle Boat with Chest | 1.38 × 0.56 | 1.19 | Oak Boat (1.8 to 1.18.2) | yes |
 | Lingering Potion | 0.25 × 0.25 | 1.9 | Splash Potion (1.8 to 1.8.9) |  |
@@ -213,6 +213,7 @@ These are themselves, but their game is older than the look or the behaviour, so
 | Bee | baby (1.8 to 1.11.2); anger, nectar and stinger (1.8 to 1.14.4) |
 | Birch Boat | shaking over bubbles (1.8 to 1.8.9) |
 | Birch Boat with Chest | shaking over bubbles (1.8 to 1.12.2) |
+| Block Display | the exact size, all of its state but the way it faces, sliding, glowing and anything under a fifth of a block (1.8 to 1.19.3) |
 | Bogged | sheared (1.8 to 1.20.4) |
 | Camel | dash, sitting (1.8 to 1.19.2) |
 | Camel Husk | dash, sitting (1.8 to 1.19.2) |
@@ -234,6 +235,7 @@ These are themselves, but their game is older than the look or the behaviour, so
 | Husk | kind, shaking before it is a drowned, shaking before it is a frostbite (1.8 to 1.9.4) |
 | Ice Ball | item (1.8 to 1.13.2) |
 | Illusioner | celebrating (1.8 to 1.11.2); casting (1.8 to 1.10.2); what it holds (1.11 to 1.11.2) |
+| Item Display | the exact size, sliding, and turning unless it is a block (1.8 to 1.19.3) |
 | Jungle Boat | shaking over bubbles (1.8 to 1.8.9) |
 | Jungle Boat with Chest | shaking over bubbles (1.8 to 1.12.2) |
 | Lingering Potion | item (1.8 to 1.8.9) |
