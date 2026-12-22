@@ -13,9 +13,13 @@ on:
       ref:
         description: The branch, tag or commit to take Refract from (empty for the workflow's own)
         default: ""
+      calcite:
+        description: A public Calcite release to record a login on, such as nightly-2026-12-22 (empty for the commit the SDK comes from)
+        default: ""
   workflow_call:
     inputs:
       ref: { type: string, required: true }
+      calcite: { type: string, required: true }
 
 permissions:
   contents: read
@@ -47,8 +51,10 @@ jobs:
       - uses: ./workflow/.github/actions/calx
         with:
           builds: xlate
+      # It only sends the packets of a login. A commit that isn't main's has to be built, which takes five minutes.
       - uses: ./workflow/.github/actions/calcite
         with:
+          release: ${{ inputs.calcite }}
           commit: ${{ env.CALCITE_COMMIT }}
       # The newest games need Java 25, and the older ones run on it.
       - uses: actions/setup-java@v4

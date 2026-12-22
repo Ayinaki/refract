@@ -16,14 +16,9 @@ permissions:
   actions: read
 
 jobs:
-  reads:
-    name: Reads
-    uses: ./.github/workflows/reads.yml
-    with:
-      ref: ""
-
   older:
     name: Reads 0.2.1
     uses: ./.github/workflows/reads.yml
     with:
       ref: facac0b333d50f7d66d04e0e3f888dfaa07622e2
+      calcite: nightly-2026-12-22
