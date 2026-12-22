@@ -1,6 +1,7 @@
 /// What step s764_765 remembers for one connection.
 module steps.s764_765.store
 
+import steps.s764_765.crafter.{Crafter}
 import types.ids.{Ids}
 import wire.{Uuid}
 
@@ -19,10 +20,6 @@ pub const TNT_BLOCK_STATE: u8 = 9
 pub const CRAFTER_3X3: i32 = 7
 pub const GENERIC_3X3: i32 = 6
 
-/// The crafter's menu: nine grid slots, the 36 of the inventory, then the result at 45, which
-/// the dispenser's menu doesn't have (`CrafterMenu`, 1.20.4 jar: `addSlots`).
-pub const CRAFTER_RESULT: i32 = 45
-
 pub struct Store {
     /// Registry IDs from 1.20.4 to 1.20.2.
     pub down: Ids
@@ -33,14 +30,14 @@ pub struct Store {
     /// The resource packs the client was told about and hasn't finished with yet, oldest first:
     /// a 1.20.2 client answers without saying which pack it means.
     pub packs: List<Uuid>
-    /// The window ID of the crafter the client has open as a dispenser, if any.
-    pub crafter: i32?
+    /// The crafter the client has open as a dispenser.
+    pub crafter: Crafter
 }
 
 pub fn new_store() -> Store {
     // The mapping data is generated and checked by its own tests, so a missing table is a
     // build fault.
-    return Store { down: Ids.between(765, 764)!, up: Ids.between(764, 765)!, entities: Map<i32, i32>(), packs: [], crafter: none }
+    return Store { down: Ids.between(765, 764)!, up: Ids.between(764, 765)!, entities: Map<i32, i32>(), packs: [], crafter: Crafter.new() }
 }
 
 /// A 1.20.4 menu type as 1.20.2 has it: the crafter is shown as a dispenser.

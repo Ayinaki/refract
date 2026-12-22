@@ -85,13 +85,11 @@ packets. Its rows marked "Open" are what is left:
 - **The recipe book on 1.12.0** shows what the player knows, but a click on a recipe does nothing. That version moves the items
   itself and tells the server of it in one packet (`prepare_crafting_grid`), which `engine/steps/s335_338` refuses. From
   1.12.1 on the server fills the grid. Idea: turn the moves into ordinary clicks.
-- **The second beacon effect and the ender chest** are not checked.
 - **Other windows**: storage, crafting, furnaces, brewing, anvil, enchanting, beacon, trading, riding, lectern, workshops. The
   stages for them are in #167. 1.11.2, 1.18.2, 1.20.1, 1.20.4 and 1.21.1 were never gone through, nor brewing on 1.20.6 and
   1.21.1.
 - *Suspected*: stacks with components on 1.17.1 to 26.4, the window's state number on 1.17, renaming an item that has a stand-in's
-  name in the anvil, windows of mounts the client lacks, the title of a horse's window on 1.13.2 and older, and flicker on a
-  slow connection.
+  name in the anvil, windows of mounts the client lacks, and flicker on a slow connection.
 
 ### Entities
 

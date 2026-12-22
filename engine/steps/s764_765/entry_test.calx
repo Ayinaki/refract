@@ -192,11 +192,35 @@ fn a_crafter_opens_as_a_dispenser() {
     assert(down(mut t, State.Play, "set_slot", String("0301002d00")).len() == 0usize)
     let first = down(mut t, State.Play, "set_slot", String("0301000000"))
     assert(first == ["{cb("set_slot")}:0301000000"], "{first}")
-    assert(down(mut t, State.Play, "craft_progress_bar", String("0300000001")).len() == 0usize)
+    // The last of its data says whether it is powered.
+    assert(down(mut t, State.Play, "craft_progress_bar", String("0300090001")).len() == 0usize)
     // Once it is closed, window 3's data passes again.
     _ = down(mut t, State.Play, "close_window", String("03"))
     let data = down(mut t, State.Play, "craft_progress_bar", String("0300000001"))
     assert(data == ["{cb("craft_progress_bar")}:0300000001"], "{data}")
+}
+
+@test
+fn a_crafters_slots_go_off_and_on_by_a_click() {
+    var t = translator(State.Play)
+    let (slot, click, switch) = (cb("set_slot"), sb("window_click"), sb("set_slot_state"))
+    // A gray pane (472) with a blank name.
+    let pane = "01d803010a0a0007646973706c61790800044e616d6500{text("\{\"text\":\" \"\}")}0000"
+    _ = down(mut t, State.Play, "open_window", String("030708000163"))
+    // Stone in slot 1 and in the first hotbar slot, nothing on the cursor.
+    let stone = "01010100"
+    _ = down(mut t, State.Play, "window_items", "03012e00{stone}{zeros(34)}{stone}{zeros(9)}00")
+    // The server has slot 2 off.
+    assert(down(mut t, State.Play, "craft_progress_bar", String("0300020001")) == ["{slot}:03010002{pane}"])
+    assert(down(mut t, State.Play, "craft_progress_bar", String("0300020001")).len() == 0usize)
+    assert(down(mut t, State.Play, "set_slot", String("0302000200")) == ["{slot}:03020002{pane}"])
+    // A click on slot 0, empty and with an empty cursor, switches it off. One on the stone only takes it.
+    assert(up(mut t, State.Play, "window_click", String("0302000000000000")) == ["{switch}:000300", "{click}:0302000000000000"])
+    assert(up(mut t, State.Play, "window_click", "03020001000001000100{stone}") == ["{click}:03020001000001000100{stone}"])
+    // With the stone on the cursor, the pane in slot 2 goes and the server says what became of it.
+    assert(up(mut t, State.Play, "window_click", "03020002000001000200{stone}") == ["{switch}:020301", "{click}:03ffffffff0f000200000000"])
+    // Nothing is switched before the server has said what the cursor holds.
+    assert(up(mut t, State.Play, "window_click", String("0302000300000000")) == ["{click}:0302000300000000"])
 }
 
 @test

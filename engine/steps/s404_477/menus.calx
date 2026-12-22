@@ -2,6 +2,7 @@
 module steps.s404_477.menus
 
 import step.{Ctx, Handler}
+import steps.s404_477.metadata.{mount}
 import steps.s404_477.store.{Store}
 import types.v1161.{MAX_COMPONENT}
 import types.text.{json_adapted}
@@ -58,7 +59,8 @@ impl Handler<Store> for Open {
     }
 }
 
-/// Horses were a special case of open_window in 1.13.
+/// Horses were a special case of open_window in 1.13, which had the mount's name as its title. 1.14 takes
+/// it from the entity: its name tag, or what it is.
 pub struct Horse {}
 impl Handler<Store> for Horse {
     fn run(ctx: mut Ctx<Store>) ! Error {
@@ -66,9 +68,14 @@ impl Handler<Store> for Horse {
         ctx.store.closed = none
         ctx.w.u8(try ctx.r.u8())
         ctx.w.string(String("EntityHorse"), MAX_STRING)
-        ctx.w.string(json_adapted(String("\{\"translate\":\"entity.minecraft.horse\"\}"), mut ctx.words), MAX_COMPONENT)
-        ctx.w.u8(try small(mut ctx.r))
-        ctx.w.i32(try ctx.r.i32())
+        let size = try small(mut ctx.r)
+        let id = try ctx.r.i32()
+        let kind = mount(ctx.store.kinds.get(id) ?? -1) ?? "horse"
+        var title = json_adapted("\{\"translate\":\"entity.minecraft.{kind}\"\}", mut ctx.words)
+        if let name = ctx.store.names.find(id) { title = name.copy() }
+        ctx.w.string(title, MAX_COMPONENT)
+        ctx.w.u8(size)
+        ctx.w.i32(id)
     }
 }
 

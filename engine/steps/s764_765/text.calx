@@ -187,7 +187,7 @@ impl Handler<Store> for OpenScreen {
         ctx.w.varint(window)
         let menu = try ctx.r.varint()
         ctx.w.varint(old_menu(menu))
-        ctx.store.crafter = if menu == CRAFTER_3X3 { some(window) } else { none }
+        if menu == CRAFTER_3X3 { ctx.store.crafter.open(window) } else { ctx.store.crafter.close() }
         try copy_as_json(mut ctx.r, mut ctx.w)
     }
 }
