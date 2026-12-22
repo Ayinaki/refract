@@ -53,7 +53,8 @@
 /// `Translator.clock` while `holding`, so that a client that never answers isn't held for ever.
 ///
 /// **Later.** A large packet that can wait goes down a few steps in each call
-/// (`step.Ctx.to_client_later`, `later.calx`), in the `Output`s of the packets after it.
+/// (`step.Ctx.to_client_later`, `later.calx`), in the `Output`s of the packets after it. So does what
+/// the server tells of the recipe book (`IN_STAGES`).
 ///
 /// **Failures.** Nothing a client or a server sends makes the engine panic or loop: IDs are
 /// checked against the tables, a handler that fails drops its packet and is reported in
@@ -186,6 +187,10 @@ fn compile(step: Step, dir: Dir, names: Names) -> StepHops {
 }
 
 // Everything about a (client, server) pair that doesn't change with the connection.
+// The server's packets that go a few steps at a time from the start: the first names every recipe a
+// player knows, and the others must not pass it.
+const IN_STAGES: [str; 3] = ["recipe_book_add", "recipe_book_remove", "recipe_book_settings"]
+
 struct Routes {
     dir: Dir
     // Node 0 is the client's protocol, the last node the server's.
@@ -197,6 +202,8 @@ struct Routes {
     fast: List<List<i32>>
     // The mobs the client only has stand-ins for, if there are any.
     stand_ins: StandIns?
+    // The IDs of `IN_STAGES` in play on the server's side.
+    in_stages: List<i32>
     unhandled: List<Unhandled>
     stubs: List<String>
 }
@@ -449,13 +456,19 @@ impl Atlas {
         var fast = build_fast(nodes, steps)
         let play = table_index(State.Play, Bound.Clientbound)
         let mobs = stand_ins(client, server, nodes[nodes.len() - 1usize].value.names[play])
+        var in_stages = List<i32>()
+        for (id, name) in nodes[nodes.len() - 1usize].value.names[play].enumerate() {
+            for staged in IN_STAGES {
+                if name == staged { in_stages.push(i32.wrap(id)) }
+            }
+        }
         if let m = mobs {
             // The packets the names hang on must not pass the translator by.
             for id in [m.spawn, m.metadata, m.removed] {
                 fast[play][usize.wrap(id)] = -1
             }
         }
-        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, stand_ins: mobs, unhandled: missing, stubs: stubs })
+        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, stand_ins: mobs, in_stages: in_stages, unhandled: missing, stubs: stubs })
         self.route_keys.push(key)
         self.routes.push(routes.copy())
         return routes
@@ -893,6 +906,10 @@ impl Translator {
     fn enter(mut self, way: Bound, id: i32, body: own List<u8>, out: mut Output) {
         let entry = self.entry(way)
         if way == Bound.Clientbound and self.session.state(entry, way) == State.Play {
+            if self.routes.value.in_stages.contains(id) {
+                self.later.add(Late { node: entry, state: State.Play, id: id, body: body, fresh: false }, false)
+                return
+            }
             self.deliver_named(entry, id, body, mut out)
         } else {
             self.deliver(entry, way, id, body, 0, mut out)
