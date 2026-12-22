@@ -9,10 +9,10 @@ const TAGLINE = 'Many versions. One server.'
 const ON_BAND = [INK, INK, INK, WHITE]
 const SOFT = BANDS[1]
 
-// Protocols, newest first, from the generated compatibility table. `passed` is about the bots' three columns, which the protocols picture speaks of.
+// Protocols, newest first, from the generated compatibility table. `passed` is about the bots, which the protocols picture speaks of.
 const PROTOCOLS = fs.readFileSync(new URL('../../docs/COMPATIBILITY.md', import.meta.url), 'utf8')
-  .split('\n').map(line => line.match(/^\| ([\d.]+)(?:–([\d.]+))? \| (\d+) \| (.+) \|$/)).filter(Boolean)
-  .map(([, first, last, id, checks]) => ({ first, last: last ?? first, id: Number(id), passed: checks.split(' | ').slice(0, 3).every(c => c === '✅') }))
+  .split('\n').map(line => line.match(/^\| ([\d.]+)(?: to ([\d.]+))? \| (\d+) \| ([^|]+) \|/)).filter(Boolean)
+  .map(([, first, last, id, bots]) => ({ first, last: last ?? first, id: Number(id), passed: bots === '✅' }))
 const release = v => v.split('.').map(Number)
 const between = (v, lo, hi) => {
   const order = (a, b) => [0, 1, 2].map(i => (a[i] ?? 0) - (b[i] ?? 0)).find(Boolean) ?? 0

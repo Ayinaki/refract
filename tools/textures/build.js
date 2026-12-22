@@ -13,6 +13,7 @@ import { crc32 } from 'node:zlib'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+import { aims } from './aims.js'
 import { chooseBlocks, dressBlocks } from './blocks.js'
 import { CLIENTS, meta } from './clients.js'
 import { dataFile, itemId, items, rarity, statesOf } from './data.js'
@@ -36,6 +37,7 @@ const MADE = path.join(HERE, 'made.json')
 // What facts/fetch.mjs wrote.
 const FACTS = path.join(OUT, 'facts')
 const PAGE = path.join(ROOT, 'docs/BLOCK_LOOKS.md')
+const AIMS = path.join(HERE, 'aims.json')
 
 /** The first protocol whose models can go by how worn an item is. */
 const WORN = 107
@@ -317,6 +319,8 @@ function write (made, packs) {
   return { sizes, entries, pieces, recipe: bytes.length, table: looks.length }
 }
 
+const listed = all => `{\n${Object.entries(all).map(e => `  ${e.map(v => JSON.stringify(v)).join(': ')}`).join(',\n')}\n}\n`
+
 async function main () {
   const { values: options } = parseArgs({ options: { check: { type: 'boolean' }, only: { type: 'string' }, 'minecraft-data': { type: 'string', default: path.join(ROOT, '../refract-ref/minecraft-data') } } })
   if (options.check) {
@@ -356,6 +360,7 @@ async function main () {
   if (wrong.length) throw new Error(`${wrong.length} faults in the packs:\n${wrong.slice(0, 40).join('\n')}`)
   const { parts, files } = first.where
   if (!asked) fs.writeFileSync(PAGE, report(there.filter(p => p.chosen).map(p => ({ versions: spoken(p.protocols, p.version, options['minecraft-data']), chosen: p.chosen }))))
+  if (!asked) fs.writeFileSync(AIMS, listed(aims(world.facts, new Set(there.flatMap(p => p.chosen?.shown ?? []).filter(s => s.looks.some(l => !l.carrier.only)).map(s => s.block.name)))))
   if (!asked) fs.writeFileSync(MADE, `{
   "inputs": ${JSON.stringify(inputs())},
   "version": ${JSON.stringify(VERSION)},

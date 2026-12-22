@@ -63,6 +63,10 @@ fn call(ctx: u64, kind: u32, target: u64, len: u32) -> i32 {
         if let err(e) = textures.watch(g) { textures.give_up(g, "Calcite answered {e.name()}") }
         return STATUS_OK
     }
+    if kind == CALL_KIND_TASK and target == u64(theirs.WATCH) {
+        theirs.watch(GlobalCtx { token: ctx })
+        return STATUS_OK
+    }
     if kind == CALL_KIND_PACKET {
         if let err(e) = claim(NetCtx { token: ctx }) { return e.code }
     }

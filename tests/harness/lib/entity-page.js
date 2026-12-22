@@ -157,6 +157,8 @@ On 1.8:
 - A boat turns with the left and right keys, as in the newest game, and not with the player's look as it did in 1.8.
 - A camel walks and dashes, but doesn't run: 1.8 doesn't tell the server of the sprint key in a saddle.
 
+From 1.9 to 1.19.2 a camel is a horse to the player's own game, so the jump key makes it hop as a horse does, and not dash.
+
 ## Poses
 
 A pose the client doesn't have is sent as standing. Clients before 1.14 have no poses, but flags for sneaking, swimming (1.13 on)

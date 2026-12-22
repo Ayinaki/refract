@@ -1,6 +1,8 @@
 # Lets Mojang's own client in all 52 versions visit what is on main, every night. A branch only has to play the versions
 # its change can reach (`versions=reached` of real-client.yml), and this finds what that, or two merges together, missed.
 # On the Calcite that main is pinned to: the newest public nightly may be older than what Refract asks for.
+#
+# And it has the code of every game from 1.14.4 on read every value a server can send.
 name: nightly
 
 on:
@@ -26,3 +28,10 @@ jobs:
       file_run: ""
       at_once: "25"
       per_machine: "1"
+
+  reads:
+    name: Reads
+    uses: ./.github/workflows/reads.yml
+    with:
+      ref: ""
+      calcite: ""

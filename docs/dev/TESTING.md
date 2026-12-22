@@ -675,7 +675,7 @@ with the thirteen stages from `storage` on.
 | `map` | A map drawn over 29 kinds of ground, one for each color a map got since 1.12 and three older ones. Every pixel has a color the client's own game knows, and the server's where it does: an older client stops at an unknown one, and the map stays blank. |
 | `explorer-map` | Maps to seven kinds of place, from a monument to an abandoned camp. The goal is marked where the server has it, with the client's own mark or a cross, and no item names a mark the client can't read. |
 | `sounds` | A note block, a cherry door, an armadillo that eats and a vault, played by name, and a cow and a sniffer that are hurt: the client hears the sound itself if it has it, by number or by name, else the nearest, and nothing for the vault. Stopping a sound reaches it with the name and source it knows. |
-| `pockets` | Armor and the off hand by click, shift click and the swap key; dragging, collecting and throwing in the player's own window; items picked up with a chest open and with a full inventory. |
+| `pockets` | Armor and the off hand by click, shift click and the swap key; a shield, which 1.8 moves as the sword it shows, since it has no off hand; dragging, collecting and throwing in the player's own window; items picked up with a chest open and with a full inventory. |
 | `stacks` | Sixteen stacks with all they carry: an enchanted, named and worn sword, a filled shulker box and bundle, potions, tipped arrows, books, trimmed armor, rockets, a loaded crossbow, netherite, a mace, wind charges and a goat horn. Each is taken, put down, shift-clicked, swapped with number keys and the off hand, split, dragged, collected with a double click, thrown out and picked up. The server's stack is the same afterwards to the last component. The report counts the clicks the server had to correct. |
 | `wearing` | Copper and netherite armor, a turtle helmet, elytra, trimmed and dyed armor, heads and a shield go on with the use button, by hand and with a shift click, and come off again. A helmet used with another one on changes places with it. A second client sees each of them on the player as it should, and sees them gone. |
 | `bundle` | A bundle in the player's own window takes in stone and logs with the button the client's version has for it, gives them back on a right click, also from the cursor, changes round with a stack from 1.17 on, and keeps what it holds as it is moved. |
@@ -868,6 +868,13 @@ script or service does. Hence the run on Linux, in the [real client workflow](RE
 it. The server waits for that before it lets them in, and a game leaves that hears nothing for 30 seconds, so the longest
 silence each bot met is measured.
 
+```sh
+gh workflow run real-client.yml -f versions=none -f bots='own-pack.js --clients 1.20.4,1.21.1 --files 100,40000'
+```
+
+`own-pack.js` starts a server with a resource pack of its own, of so many files, and lets a player join. It prints how long Refract looked into that pack, in how many calls, and how long
+the longest took. That one ran on a machine of GitHub's, so it says little about a slower one, but shows when a call grows with the owner's pack.
+
 `--empty`, `--busy` and `--tight` are the first start as an owner may meet it. With the first, nobody joins until the server
 has stood empty for a minute and paused, and then for 15 seconds more. With the second, the machine has eight times as many
 programs as cores running from before the start until the packs are ready, which is when Calcite may drop calls of the plugin that
@@ -986,7 +993,13 @@ looks for what a real client needs of them. From 1.16.2 to 1.18.1 a client disco
 "Incomplete server tags" when a tag its own code names is missing. No packet schema knows those
 names and no bot asks for them, so this went unseen until Mojang's own 1.16.5 client was run. They are in
 `tests/harness/lib/required-tags.json`, read from the client jars. The sweep also checks
-that tags hold IDs the client has, and the members of some that a newer version renamed or dropped.
+that tags hold IDs the client has, and the members of some that a newer version renamed, dropped or cut down.
+
+Every tag of the server was compared with the client's own once, on all 43 versions (1.13 to 26.4). What a player
+notices of the differences is in the sweep: `dirt`, which decides whether a flower is planted at once, the blocks that are heard
+when walking through them, and the lamp that stands in for copper bulbs and was dug with their tools. The rest are the server's own newer
+rules, which it goes by whatever the client believes, or tags only a server reads. What planting looks and sounds like is in
+`tests/harness/scenes/planting.json`, for [Mojang's own client](REAL_CLIENTS.md).
 
 ```sh
 node tests/harness/bin/tags.js build/xlate
@@ -1131,6 +1144,33 @@ node tests/harness/bin/semantics.js 404 --packet boss_bar  # one step, by its lo
 It is a tool for the person who works on a step, not a check. Many of its lines are right: the values are made up, so handlers refuse
 some, and a changed number is often the point of the step. Read the ones about your packet.
 
+## What the games themselves read
+
+`every-value.js` makes a packet for each value a server of 26.4.1 can send: every number of every registry and enum, in every packet, item
+component, entity field, particle, recipe and block entity. It sends them through Refract, and then the code of each older game, taken from
+Mojang's jar, reads what comes out. A client that refuses a packet closes the connection, so each complaint is a player thrown out.
+
+```sh
+node tests/harness/bin/every-value.js build/xlate                                    # all 24 games, two to four minutes
+node tests/harness/bin/every-value.js build/xlate 1.20.4 --packet '^sound' --games ~/games    # one game and some packets
+```
+
+It needs Java 25 and, for the packets of a login, Calcite. The games are fetched from Mojang into a folder that is deleted again, or kept in
+`--games`; they may not go in the repository, a cache or an artifact. It runs every night and in the round before a release. To run it for a branch, four to five minutes on one machine:
+
+```sh
+gh workflow run reads.yml --ref <branch>
+```
+
+A value counts when 26.4.1's own code reads it. One it takes for another value isn't something a server sends, and is left out, and so is what the rules in
+`lib/every-value.js` say no server does, such as a recipe that makes air.
+
+**What it doesn't show:** 1.8 to 1.13.2, whose code has no published names; whether the value means the same after the way down, only that the game can read it; and
+two values that only go wrong together. What Refract drops because it couldn't read it shows as a fault of its own.
+
+`--own` turns it round, and has each game read what is made from the schema the bots have of it. That is how the
+[mistakes in minecraft-data](#known-faults-in-the-libraries) were found.
+
 ## Placing and using every block
 
 The survival suite plays with chosen blocks. This one goes through all of them: players of an old version
@@ -1208,6 +1248,41 @@ passed the scan on all 52 protocols. A concurrent encrypted run lost protocol
 
 ## Known faults in the libraries
 
+**minecraft-data gives these fields another form than the game does.** `CORRECTIONS` in `lib/versions.js` and the code above it put them right for the
+harness and its bots. The supplement of 26.2 to 26.4.1 was made from minecraft-data and has the same ones. Another tool that
+reads either has them wrong, and until 22 December 2026 the bots had most of them wrong too: what they said of these fields before that proves nothing.
+
+| Versions | Field | minecraft-data | The game |
+|---|---|---|---|
+| 1.17 to 1.18.2 | `sculk_vibration_signal.destination` | For the names `block` and `entityId` | For `minecraft:block` and `minecraft:entity` |
+| 1.19 to 1.20.2 | The vibration particle on its way to an entity | Three varints: the entity, its eye height, the destination | A varint and a float: the entity and the height |
+| 1.19 | The variants of cats, frogs and paintings in entity metadata | Missing, so nothing after them can be read | A varint |
+| 1.19 to 1.21.8 | `optional_global_pos` in entity metadata | A name | The dimension's name and a position |
+| 1.20.3, 1.20.4 | A particle in entity metadata | Only its kind | The kind and what belongs to it, such as a block |
+| 1.20.3, 1.20.4 | `explosion.sound` | A number | A name, and a range if it has one |
+| 1.20.3, 1.20.4 | `positionType` of the vibration particle | A name | A number |
+| 1.20.5 to 1.21.1 | `potion_contents.customName` | There | Came with 1.21.2 |
+| 1.20.5 to 1.21.1 | `declare_recipes`, the type | Has `crafting_special_banneraddpattern`, so each type after it is one too high | Hasn't |
+| 1.20.5, 1.20.6 | `wolf_variant` and `painting_variant` in entity metadata | The number and one, or the variant written out after 0 | The number |
+| 1.20.5 to 1.21.1 | `food.effects[].effect` | The effect's number | The number, and then how strong and how long it is and how it shows |
+| 1.20.5 to 1.21.1 | `food.usingConvertsTo` | A slot | Came with 1.21, with a flag in front |
+| 1.20.5 to 1.21.1 | An instrument written out | `useDuration` is a float, with a description at the end | A varint, and no description |
+| 1.20.5 to 1.21.3 | A trim material written out | No `itemModelIndex` | A float after `ingredientId` |
+| 1.20.5 to 1.21.1 | The same, `overrideArmorAssets[].key` | A name | A number |
+| 1.20.5 to 1.21.4 | `can_place_on` and `can_break`: the least and the most a property may be | Texts | Each has a flag in front |
+| 1.21, 1.21.1 | `title` and `author` of a painting variant written out in entity metadata | There | Came with 1.21.2 |
+| 1.21 to 26.4.1 | `width` and `height` of a painting variant written out in entity metadata | Four bytes | A varint |
+| 1.21.2, 1.21.3 | `custom_model_data` | The lists of 1.21.4 | One number |
+| 1.21.2, 1.21.3 | `explosion.playerKnockback` | Floats | Doubles |
+| 1.21.2 to 26.4.1 | `move_minecart.steps[]`: the position and the movement | Floats | Doubles |
+| 1.21.2 to 26.4.1 | `move_minecart.steps[]`: `yaw` and `pitch` | A float | A byte |
+| 1.21.9 to 26.4.1 | `bees.bees[]` | Begins with the bee's NBT | The number of the entity type comes first |
+| 26.1 | `instrument`, `jukebox_playable`, `provides_trim_material`, `damage_type` | A flag in front, and a name without it | No flag |
+| 26.1 to 26.4.1 | `damage_resistant`, `provides_banner_patterns`, `blocks_attacks.bypassedBy` | The name of a tag | A set: a tag, or a list of numbers |
+| 26.1 to 26.4.1 | `chicken/variant`, `chicken/sound_variant`, `zombie_nautilus/variant` | The number and one, or a name after 0 | The number |
+| 26.3 to 26.4.1 | `teleport_randomly` of what eating does | Only the diameter | `directional_particles` after it |
+
+
 - minecraft-protocol 1.68.0's writer for `registryEntryHolder` skips the 0 byte that marks an
   inline value instead of writing it, into a buffer from `Buffer.allocUnsafe`, so the byte is
   whatever was in memory. The harness serializes into zeroed buffers to stay deterministic. A
@@ -1259,7 +1334,7 @@ To import existing direct reports, pass their JSON paths in chronological order 
 Reports without a matching `announced` value for each client must be rerun.
 New reports record their installation mode. The importer rejects `explicit-grant`
 reports. For older reports, verify the install mode before importing.
-The last column of the page is Mojang's own client. Give the script the `report.json` of a [tour](REAL_CLIENTS.md),
+The column "Mojang's own game" is Mojang's own client. Give the script the `report.json` of a [tour](REAL_CLIENTS.md),
 `client-<version>/<version>/refract/report.json` in the run's artifact. Only a tour that passed whole counts, and one that
 failed is written down as failed, so wait with a fault that is being mended.
 The chart summarizes recorded protocol results. It does not infer a pass from packet
@@ -1269,3 +1344,22 @@ Commit `docs/compatibility.json`, `assets/compatibility.svg` and `docs/COMPATIBI
 together with the code. Running `node tests/harness/bin/compatibility.js` without
 arguments rebuilds both views. PR and main CI check them against the recorded results
 and publish the table in the run summary. CI does not launch a Minecraft server.
+
+### The numbers on that page
+
+Nobody types them. `tests/harness/lib/how-much.js` counts them from what Refract sends by, and reads the rest from the other generated pages. So a
+pull request that changes one of these has to run `node tests/harness/bin/compatibility.js` as well, after its own generator, and `ci` says so if it
+didn't:
+
+| Column | Counted from |
+|---|---|
+| Blocks | `engine/mappings/mappings.bin`, and `blocks` in `tools/textures/made.json`: those the pack shows, and those that look right already. 1.8 without the pack, as it is off there |
+| Items | "Not in that game" in [ITEMS](../ITEMS.md), and `items` in `made.json` |
+| Mobs, sounds | "Itself" in [ENTITIES](../ENTITIES.md), "The same recordings" in [SOUNDS](../SOUNDS.md) |
+| Use: items | "Used alike" in ITEMS |
+| Use: windows | The two lists at the top of [WINDOWS](../WINDOWS.md), which are written by hand. ▸ comes from its table of what bots have played |
+
+**What works differently** is `docs/what-differs.json`, one line for each thing a player notices: `up_to` is the newest version it goes for, `from` the oldest
+if that isn't 1.8, `how` one of `measured`, `read in code` and `its own game`, and `readme` is for the few that the README has room for. Write `what` as part of a sentence.
+Who mends something changes or takes out its line in the same pull request and runs the script again. While the last release still has the fault, the line says so:
+"with Refract 0.2.0 ...". It goes when the next one is out.

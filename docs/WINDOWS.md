@@ -8,8 +8,13 @@ that has been tried on.
 The server's window opens as the nearest one the client knows. The slots are counted over both ways, so what goes in and
 what comes out is the server's.
 
+Every kind of window: chest, dispenser, furnace, blast furnace, smoker, brewing stand, crafting table, crafter, enchanting table, anvil, grindstone, smithing table, stonecutter, loom, cartography table, lectern, beacon, hopper, shulker box, jukebox, villager, horse, llama, nautilus.
+
+A client opens those as themselves, but for these:
+
 | Window | Clients | Opens as |
 |---|---|---|
+| Jukebox | before 26.4 | A chest of three rows |
 | Smithing table | before 1.19.4 | A hopper: template, item, material, a gray pane, result |
 | Stonecutter, loom | before 1.14 | A chest of six rows: what goes in at the left of the first row, the result at its right end, and the choices from the second row down. A click on a choice picks it |
 | Lectern | before 1.14 | The book, to read. The player can't turn the page for others or take the book out. Breaking the lectern gives it back |
@@ -20,7 +25,8 @@ what comes out is the server's.
 | Llama | before 1.11 | A donkey's window, with gray panes where the llama has no slot |
 | Nautilus | before 1.21.11 | A hopper: saddle, armor, three gray panes. The player opens it with the sneak key held, because their client shows a squid |
 
-Barrels and copper chests are chests to every client.
+Barrels and copper chests are chests to every client, and a dropper is a dispenser. The [table of all versions](COMPATIBILITY.md) counts from
+the two lists above, so a new kind of window goes in both ([how](dev/TESTING.md#the-numbers-on-that-page)).
 
 ## The recipe book
 
