@@ -361,6 +361,14 @@ What was looked at:
 | An empty server that pauses after 1 second | The chain went on, and the packs were ready after 10 seconds |
 | Bots that say yes, late, no, that it failed, or nothing, and a server with its own pack (the same command) | Verified end to end on 1.8.9, 1.14.4, 1.16.5, 1.20.1, 1.21.1, 1.21.4 and 1.21.11, with Calcite `4a01b34d` serving the packs |
 
+**Worn items and what a sword does otherwise**, in Mojang's own 1.9.4, 1.11.2, 1.12.2 and 1.13.2 (scene `worn-items.json`, runs 50973038349 and
+50974927028, the pictures of the hands and the chest read on each, and the tooltips on 1.9.4 and 1.13.2):
+
+- New, a little worn, half worn and nearly broken, 27 kinds and states show the right item with a bar as long as it should be, also the real
+  tools beside them. A copper pickaxe that digs a stone is worn by one on the server and stays a copper pickaxe all the while.
+- A harness has no sword's lines in its tooltip. A harness and a mace hit a pig, and a disc used on grass does nothing.
+- In creative a disc in the hand breaks a block. In survival it breaks a cobweb for the player alone, and the server puts it back after one to two seconds.
+
 The items in Mojang's own client, version by version. Each run's scene is `tests/harness/scenes/newer-items.json`: the
 pack is accepted, everything the version lacks lies in chests, and six things are held in the hand. "Compared" is
 `tests/harness/bin/item-looks.js` against the same items in 26.4.1 (run 50937453409); "read" means that somebody looked at
@@ -369,6 +377,8 @@ the pictures. How a pack is shared is in `tools/textures/made.json`.
 | Version | Run | Seen |
 |---|---|---|
 | 1.8.9 | 50933843575 | Read. Leaf litter and moss show their own look, the rest their stand-ins; `dirt_path` has no picture |
+| 1.9.4, 1.12.2 | 50971665624, 50975597760 | 99 and 97 items with a look, read. Right. In the first run iron nautilus armor was too bright and black behind |
+| 1.11.2, 1.13.2 | 50971665624 | 98 and 94 with a look, read. Right on 1.13.2, and on 1.11.2 but for the same armor, which has the same file as on 1.12.2 now |
 | 1.14, 1.14.1, 1.14.2, 1.14.3 | 50942480813 | 809 items compared on each, the four the same but for what shimmers. The first twelve chests of 1.14 and all hands read. Off: 1, 2, 3, 4, 5 and 6 below |
 | 1.14.4 | 50925712830, 50927885574 | Read, before there was a comparison |
 | 1.15, 1.15.1 | 50943336720 | 802 compared on each. 25 of 30 chests are the same to the pixel as on 1.15.2, and the other five, eight chests of 1.15 and the hands were read. Off: 1, 2, 3, 4 |
@@ -401,8 +411,8 @@ What is off, all of it in the items and none in how a pack gets there:
 1. As items, `cherry_leaves` (up to 1.19.3), `pale_oak_leaves` (up to 1.20.6) and `mangrove_leaves` (up to 1.18.2) are tinted green.
 2. The light falls on `calibrated_sculk_sensor` (up to 1.16.5) and `shelf_mushroom` (1.15 to 1.16.5) from another side.
 3. `piglin_head` (up to 1.19.2) is Refract's own model and has its ears closer to the head; `decorated_pot` (up to 1.19.3) is darker.
-4. `ominous_bottle` shimmers as if enchanted, up to 1.20.4.
-5. `honey_bottle` is red and purple.
+4. `ominous_bottle` shimmered as if enchanted, up to 1.20.4. Right now that it goes as another bottle: read on 1.14.3 and 1.20.4 (run 50975597760).
+5. `honey_bottle` was red and purple. Right now, in the same run on 1.14.3.
 6. `honey_block` is paler.
 
 The copper golem statues, which have Refract's own model, lack the tip of the antenna up to 1.21.8. It is a few pixels and
