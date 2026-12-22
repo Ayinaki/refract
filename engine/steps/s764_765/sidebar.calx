@@ -1,0 +1,250 @@
+/// The scoreboard of a 1.20.2 client, and what its sidebar should say.
+///
+/// 1.20.3 gave a score a name of its own to show (`PlayerScoreEntry.display`), and a number format to it and to
+/// its objective: none at all, in a style, or a fixed text. Servers build their sidebar of these. Up to 1.20.2 a
+/// line is the score's owner between the prefix and suffix of its team, with the number in red (`Gui.displayScoreboardSidebar`).
+///
+/// So an objective with such scores has a second one for the client, which only the sidebar shows. Its scores
+/// belong to nobody: each owner is a few colour codes, which draw nothing, in a team of its own whose prefix is the whole
+/// line. A line that changes only changes its team, so nothing flickers. The objective itself stays as it is with its
+/// scores, for the player list and under the names, and no player's team is touched.
+///
+/// A number can't be left out before 1.20.3, nor get a style, and a fixed text goes behind the line.
+module steps.s764_765.sidebar
+
+import std.json.{Json}
+import types.json_text.{MAX_JSON}
+
+/// How many lines a sidebar has, in both.
+pub const LINES: usize = 15
+
+/// The slots of `scoreboard_display_objective` (`DisplaySlot`, both jars): the player list, the sidebar, under the
+/// names, and from 3 to 18 a sidebar for the teams of each colour.
+const LIST: i32 = 0
+const BELOW_NAME: i32 = 2
+
+/// A team's colour (`ChatFormatting`): 16 colours and five styles. What comes after is none.
+const COLOURS: [str; 16] = ["black", "dark_blue", "dark_green", "dark_aqua", "dark_red", "dark_purple", "gold", "gray", "dark_gray", "blue", "green", "aqua", "red", "light_purple", "yellow", "white"]
+const STYLES: [str; 5] = ["obfuscated", "bold", "strikethrough", "underlined", "italic"]
+pub const NO_COLOUR: i32 = 21
+
+/// What the client is to show for a score's value.
+pub enum Numbers {
+    /// The number. It can't be hidden or get a style.
+    Plain
+    /// A component instead of it.
+    Fixed(String)
+}
+
+/// A score. All texts here are components in JSON.
+pub struct Score {
+    pub value: i32
+    pub name: String? = none
+    /// Its own format, which goes before the objective's.
+    pub numbers: Numbers? = none
+}
+
+pub struct Objective {
+    pub title: String
+    /// The text in place of every number that has no format of its own.
+    pub fixed: String? = none
+    pub scores: Map<String, Score> = Map<String, Score>()
+}
+
+pub struct Team {
+    pub prefix: String = "\"\""
+    pub suffix: String = "\"\""
+    pub colour: i32 = NO_COLOUR
+    pub members: Set<String> = Set<String>()
+}
+
+pub struct Line {
+    pub value: i32
+    pub text: String
+}
+
+/// The objective made for the sidebar: its number, and what the client has of it.
+pub struct Made {
+    pub id: i32
+    pub title: String
+    pub lines: List<Line> = []
+}
+
+pub struct Board {
+    pub objectives: Map<String, Objective>
+    pub teams: Map<String, Team>
+    /// The team of each owner that has one.
+    pub team_of: Map<String, String>
+    /// Which objective each slot shows.
+    pub slots: Map<i32, String>
+    /// The objectives that have another one for the sidebar.
+    pub made: Map<String, Made>
+}
+
+impl Board {
+    pub fn new() -> Board {
+        return Board { objectives: Map<String, Objective>(), teams: Map<String, Team>(), team_of: Map<String, String>(), slots: Map<i32, String>(), made: Map<String, Made>() }
+    }
+
+    /// The sidebars that show `objective`.
+    pub fn sidebars(self, objective: String) -> List<i32> {
+        var out = List<i32>()
+        for (slot, shown) in self.slots {
+            if slot != LIST and slot != BELOW_NAME and shown == objective { out.push(slot) }
+        }
+        return out
+    }
+
+    /// A number for a new objective, the first that is free. There are 17 sidebars, and each shows one.
+    pub fn free(self) -> i32 {
+        var id = 0
+        loop {
+            var used = false
+            for (_, made) in self.made {
+                if made.id == id { used = true }
+            }
+            if not used { return id }
+            id += 1
+        }
+    }
+
+    pub fn join(mut self, team: String, owner: String) {
+        self.leave(owner)
+        var it = self.teams.remove(team) else return
+        it.members.insert(owner.copy())
+        self.teams.insert(team.copy(), it)
+        self.team_of.insert(owner.copy(), team.copy())
+    }
+
+    pub fn is_in(self, team: String, owner: String) -> bool {
+        let its = self.team_of.find(owner) else return false
+        return its == team
+    }
+
+    pub fn leave(mut self, owner: String) {
+        let team = self.team_of.remove(owner) else return
+        var it = self.teams.remove(team) else return
+        it.members.remove(owner)
+        self.teams.insert(team, it)
+    }
+
+    /// The lines of the sidebar that shows `objective`, from the top, and whether 1.20.2 can't make them of the scores
+    /// themselves. The highest scores come first, and among those with the same one the owner's name decides
+    /// (`Gui.SCORE_DISPLAY_ORDER`, 1.20.4 jar). An owner that begins with `#` is hidden.
+    pub fn lines(self, objective: String) -> (List<Line>, bool) {
+        var out = List<Line>()
+        var needed = false
+        let it = self.objectives.find(objective) else return (out, false)
+        var top = List<(i32, String, String)>()
+        for (owner, score) in it.scores {
+            if owner.starts_with("#") { continue }
+            if top.len() == LINES and score.value < top[LINES - 1usize].0 { continue }
+            let key = owner.to_lower_root()
+            var at = top.len()
+            while at > 0usize and (score.value > top[at - 1usize].0 or (score.value == top[at - 1usize].0 and key < top[at - 1usize].1)) { at -= 1 }
+            if at == LINES { continue }
+            top.insert(at, (score.value, key, owner.copy()))
+            if top.len() > LINES { _ = top.pop() }
+        }
+        for i in 0usize..top.len() {
+            let owner = top[i].2.copy()
+            let score = it.scores.find(owner) else continue
+            let name = match score.name {
+                some(given) => given.copy(),
+                none => "{Json.Str(owner.copy())}",
+            }
+            let fixed = match score.numbers {
+                some(Numbers.Fixed(words)) => some(words.copy()),
+                some(Numbers.Plain) => none,
+                none => it.fixed.copy(),
+            }
+            var text = self.in_team(owner, name)
+            if let words = fixed { text = "\{\"text\":\"\",\"extra\":[{text},\" \",{words}]\}" }
+            needed = needed or score.name != none or fixed != none
+            if text.utf16_len() > usize.wrap(MAX_JSON) { text = "{Json.Str(owner)}" }
+            out.push(Line { value: top[i].0, text: text })
+        }
+        return (out, needed)
+    }
+
+    // `PlayerTeam.formatNameForTeam`.
+    fn in_team(self, owner: String, name: String) -> String {
+        let team = self.team_of.find(owner) else return name.copy()
+        let it = self.teams.find(team.copy()) else return name.copy()
+        var look = String()
+        if it.colour >= 0 and it.colour < 16 {
+            look = ",\"color\":\"{COLOURS[usize.wrap(it.colour)]}\""
+        } else if it.colour >= 16 and it.colour < NO_COLOUR {
+            look = ",\"{STYLES[usize.wrap(it.colour - 16)]}\":true"
+        }
+        return "\{\"text\":\"\"{look},\"extra\":[{it.prefix},{name},{it.suffix}]\}"
+    }
+}
+
+/// The name of the client's objective `id`, of the team of its line `i`, and of that line's owner, whose codes also sort the lines
+/// with the same score. No name is over 16 characters (`types.short_name`).
+pub fn objective_name(id: i32) -> String {
+    return "refract.side.{id}"
+}
+
+pub fn team_name(id: i32, i: usize) -> String {
+    return "refract.{id}.{i}"
+}
+
+pub fn owner_name(id: i32, i: usize) -> String {
+    let digits = "0123456789abcdef"
+    let digit = digits[i..i + 1usize]
+    return "§{digit}§{id / 10}§{id % 10}§r"
+}
+
+fn scored(value: i32) -> Score {
+    return Score { value: value }
+}
+
+@test
+fn the_highest_scores_come_first_and_the_name_decides_between_equals() {
+    var board = Board.new()
+    var it = Objective { title: "\"t\"" }
+    for i in 0..20 { it.scores.insert("p{i}", scored(i)) }
+    it.scores.insert(String("#hidden"), scored(99))
+    it.scores.insert(String("b"), scored(19))
+    it.scores.insert(String("C"), scored(19))
+    it.scores.insert(String("a"), scored(19))
+    board.objectives.insert(String("o"), it)
+    let (lines, needed) = board.lines(String("o"))
+    assert(not needed and lines.len() == LINES)
+    for (i, wanted) in ["\"a\"", "\"b\"", "\"C\"", "\"p19\"", "\"p18\"", "\"p17\""].enumerate() {
+        assert(lines[i].text == wanted, "{i}: {lines[i].text}")
+    }
+    assert(lines[14usize].value == 8)
+}
+
+@test
+fn a_line_has_its_own_name_in_its_owners_team() {
+    var board = Board.new()
+    board.teams.insert(String("red"), Team { prefix: "\"[R] \"", suffix: "\"!\"", colour: 12 })
+    board.join(String("red"), String("Steve"))
+    var it = Objective { title: "\"t\"", fixed: some("\"-\"") }
+    it.scores.insert(String("Steve"), scored(3))
+    it.scores.insert(String("line"), Score { value: 2, name: some("\{\"text\":\"Coins\"\}"), numbers: some(Numbers.Plain) })
+    board.objectives.insert(String("o"), it)
+    let (lines, needed) = board.lines(String("o"))
+    assert(needed)
+    assert(lines[0usize].text == "\{\"text\":\"\",\"extra\":[\{\"text\":\"\",\"color\":\"red\",\"extra\":[\"[R] \",\"Steve\",\"!\"]\},\" \",\"-\"]\}", lines[0usize].text)
+    assert(lines[1usize].text == "\{\"text\":\"Coins\"\}", lines[1usize].text)
+    board.leave(String("Steve"))
+    let (after, _) = board.lines(String("o"))
+    assert(after[0usize].text == "\{\"text\":\"\",\"extra\":[\"Steve\",\" \",\"-\"]\}", after[0usize].text)
+}
+
+@test
+fn names_fit_and_sort() {
+    assert(objective_name(16).len() <= 16usize and team_name(16, 14usize).len() <= 16usize)
+    var before = String()
+    for i in 0usize..LINES {
+        let name = owner_name(3, i)
+        assert(before < name and name.utf16_len() == 8usize)
+        before = name
+    }
+    assert(owner_name(16, 14usize) == "§e§1§6§r")
+}

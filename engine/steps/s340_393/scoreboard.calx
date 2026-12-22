@@ -1,0 +1,210 @@
+/// The scoreboard packets of step s340_393, going down: names in 1.12.2's strings. A line of the sidebar that is too long for
+/// one of those goes on in the next (`sidebar`).
+module steps.s340_393.scoreboard
+
+import step.{Ctx, Handler}
+import steps.s340_393.legacy.{is_blank, legacy}
+import steps.s340_393.sidebar.{Team}
+import steps.s340_393.store.{Store}
+import wire.{Writer}
+
+const MAX_JSON: i32 = 262144
+const MAX_MEMBERS: usize = 1048576
+/// How many UTF-16 units 1.12.2 reads: the names of objectives and teams, a prefix or suffix, a title, and a score's owner.
+const NAME: i32 = 16
+const TITLE: i32 = 32
+const OWNER: i32 = 40
+
+/// Modes of `scoreboard_objective` (0 to 2) and `teams`: create, remove, update, add members, remove members.
+const CREATE: u8 = 0
+const REMOVE: u8 = 1
+const UPDATE: u8 = 2
+const JOIN: u8 = 3
+const LEAVE: u8 = 4
+
+/// Actions of `scoreboard_score`.
+const CHANGE: i32 = 0
+const RESET: i32 = 1
+
+/// Text and render type both changed on creation and update.
+pub struct Objective {}
+
+impl Handler<Store> for Objective {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let name = try ctx.r.string(NAME)
+        let mode = try ctx.r.u8()
+        ctx.w.string(name, NAME)
+        ctx.w.u8(mode)
+        if mode == CREATE or mode == UPDATE {
+            ctx.w.string(legacy(try ctx.r.string(MAX_JSON), usize.wrap(TITLE)), TITLE)
+            let hearts = (try ctx.r.varint()) == 1
+            ctx.w.string(if hearts { String("hearts") } else { String("integer") }, 16)
+        } else {
+            var owners = List<String>()
+            for (owner, its) in ctx.store.board.scores {
+                if its.contains(name) { owners.push(owner.copy()) }
+            }
+            for owner in owners { ctx.store.board.forget(owner, name) }
+        }
+    }
+}
+
+/// `scoreboard_score`, for the owner as the client knows it.
+pub struct Score {}
+
+impl Handler<Store> for Score {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let owner = try ctx.r.string(OWNER)
+        let action = try ctx.r.varint()
+        let objective = try ctx.r.string(NAME)
+        ctx.w.string(ctx.store.board.shown(owner), OWNER)
+        ctx.w.varint(action)
+        ctx.w.string(objective, NAME)
+        if action == RESET {
+            ctx.store.board.forget(owner, objective)
+            return
+        }
+        let value = try ctx.r.varint()
+        ctx.w.varint(value)
+        if is_blank(owner) {
+            var its = ctx.store.board.scores.remove(owner) ?? Map<String, i32>()
+            its.insert(objective, value)
+            ctx.store.board.scores.insert(owner, its)
+        }
+    }
+}
+
+/// `teams`. The prefix and suffix precede the visibility fields before 1.13.
+pub struct Teams {}
+
+impl Handler<Store> for Teams {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let name = try ctx.r.string(NAME)
+        let mode = try ctx.r.u8()
+        var it = Team {}
+        if mode == CREATE or mode == UPDATE {
+            it.title = legacy(try ctx.r.string(MAX_JSON), usize.wrap(TITLE))
+            it.friendly = try ctx.r.u8()
+            it.visibility = try ctx.r.string(TITLE)
+            it.collision = try ctx.r.string(TITLE)
+            it.colour = try ctx.r.varint()
+            it.prefix = try ctx.r.string(MAX_JSON)
+            it.suffix = try ctx.r.string(MAX_JSON)
+        }
+        var owners = List<String>()
+        if mode != REMOVE and mode != UPDATE {
+            let n = try ctx.r.count(MAX_MEMBERS)
+            for _ in 0usize..n { owners.push(try ctx.r.string(OWNER)) }
+        } else if mode == REMOVE {
+            if let old = ctx.store.board.teams.find(name) {
+                for owner in old.members { owners.push(owner.copy()) }
+            }
+        }
+        // The client is to know them by their own names while they change teams.
+        for owner in owners { retail(mut ctx, owner, String()) }
+
+        if mode == CREATE or mode == UPDATE {
+            if let old = ctx.store.board.teams.remove(name) {
+                it.members = old.members.copy()
+                it.told = old.told.copy()
+            }
+            ctx.store.board.teams.insert(name.copy(), it)
+        }
+        for owner in owners {
+            if mode == CREATE or mode == JOIN {
+                ctx.store.board.join(name, owner)
+            } else if mode == REMOVE or ctx.store.board.is_in(name, owner) {
+                ctx.store.board.leave(owner)
+            }
+        }
+        if mode == REMOVE { _ = ctx.store.board.teams.remove(name) }
+
+        if mode == CREATE or mode == UPDATE {
+            tell(mut ctx, name, mode, owners)
+        } else {
+            var w = Writer.new()
+            w.string(name, NAME)
+            w.u8(mode)
+            if mode != REMOVE { members(mut w, owners) }
+            ctx.to_client("teams", w)
+            var changed = false
+            if let now = ctx.store.board.teams.find(name) { changed = not now.is_told() }
+            if changed { tell(mut ctx, name, UPDATE, []) }
+        }
+        rest(mut ctx, name)
+    }
+}
+
+fn members(w: mut Writer, owners: List<String>) {
+    w.count(owners.len())
+    for owner in owners { w.string(owner, OWNER) }
+}
+
+// The team's own fields, to make it or to change it.
+fn tell(ctx: mut Ctx<Store>, name: String, mode: u8, owners: List<String>) {
+    var it = ctx.store.board.teams.remove(name) else return
+    let strings = it.strings()
+    var w = Writer.new()
+    w.string(name, NAME)
+    w.u8(mode)
+    w.string(it.title, TITLE)
+    w.string(strings.prefix, NAME)
+    w.string(strings.suffix, NAME)
+    w.u8(it.friendly)
+    w.string(it.visibility, TITLE)
+    w.string(it.collision, TITLE)
+    w.i8(if it.colour < 0 or it.colour >= 16 { -1 } else { i8.wrap(it.colour) })
+    if mode == CREATE { members(mut w, owners) }
+    ctx.to_client("teams", w)
+    it.told = strings
+    ctx.store.board.teams.insert(name.copy(), it)
+}
+
+// The part of the text that goes behind the owners.
+fn rest(ctx: mut Ctx<Store>, name: String) {
+    var tail = String()
+    var owners = List<String>()
+    if let it = ctx.store.board.teams.find(name) {
+        tail = it.told.tail.copy()
+        for owner in it.members {
+            if ctx.store.board.shown(owner) != "{owner}{tail}" { owners.push(owner.copy()) }
+        }
+    }
+    for owner in owners { retail(mut ctx, owner, tail) }
+}
+
+// The client knows `owner` with `tail` behind it from now on, in its team and its scores.
+fn retail(ctx: mut Ctx<Store>, owner: String, tail: String) {
+    let old = ctx.store.board.shown(owner)
+    let new = "{owner}{tail}"
+    if new == old { return }
+    if tail == "" { _ = ctx.store.board.tails.remove(owner) } else { ctx.store.board.tails.insert(owner.copy(), tail.copy()) }
+    let team = ctx.store.board.team(owner)
+    if team != "" { one(mut ctx, team, JOIN, new) }
+    var scores = List<(String, i32)>()
+    if let its = ctx.store.board.scores.find(owner) {
+        for (objective, value) in its { scores.push((objective.copy(), value)) }
+    }
+    for (objective, value) in scores {
+        score(mut ctx, new, CHANGE, objective, value)
+        score(mut ctx, old, RESET, objective, 0)
+    }
+    if team != "" { one(mut ctx, team, LEAVE, old) }
+}
+
+fn one(ctx: mut Ctx<Store>, team: String, mode: u8, owner: String) {
+    var w = Writer.new()
+    w.string(team, NAME)
+    w.u8(mode)
+    members(mut w, [owner.copy()])
+    ctx.to_client("teams", w)
+}
+
+fn score(ctx: mut Ctx<Store>, owner: String, action: i32, objective: String, value: i32) {
+    var w = Writer.new()
+    w.string(owner, OWNER)
+    w.varint(action)
+    w.string(objective, NAME)
+    if action != RESET { w.varint(value) }
+    ctx.to_client("scoreboard_score", w)
+}

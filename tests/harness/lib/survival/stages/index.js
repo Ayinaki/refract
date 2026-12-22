@@ -26,6 +26,7 @@ import vitals from './vitals.js'
 import worlds from './worlds.js'
 import guesses from './guesses.js'
 import scoreboard from './scoreboard.js'
+import sidebar from './sidebar.js'
 import protectedArea from './protected.js'
 import stonecutter from './stonecutter.js'
 import newBlocks from './new-blocks.js'
@@ -79,6 +80,7 @@ export const STAGES = [
   floatingText,
   riders,
   scoreboard,
+  sidebar,
   protectedArea,
   stonecutter,
   storage,
