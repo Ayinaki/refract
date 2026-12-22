@@ -15,6 +15,8 @@ import mappings.stack_sizes.{FROM, SIZES}
 
 /// The first protocol (1.12) whose game leaves the result of a recipe to the server.
 const LEAVES_RECIPES_FROM: i32 = 335
+/// The first protocol (1.12) whose game says nothing of a stack that a shift click moved all of.
+const TELLS_LEFTOVERS_FROM: i32 = 335
 /// The first protocol (1.13.2) whose stacks begin with a byte that says whether there is one.
 const FLAGGED_FROM: i32 = 404
 
@@ -279,8 +281,8 @@ impl Rules {
         let there = s.look(cell) else return none
         // The slots it can go to, and whether the last comes first.
         let (first, after, back) = reach(s, press) else return none
-        let l = self.pile(there) else return some([])
-        if self.over(some(l)) or (press.item != -1 and press.item != l.item) { return none }
+        let l = self.pile(there) else return if press.item == -1 { some([]) } else { none }
+        if self.over(some(l)) { return none }
         let size = self.size(l.item)
         var left = l.count
         var changes: List<Change> = []
@@ -306,6 +308,9 @@ impl Rules {
                 left = 0
             }
         }
+        // The client says what it had there if any of it went. From 1.12 on only if some of it is left, too.
+        let tells = left != l.count and (left > 0 or self.client < TELLS_LEFTOVERS_FROM)
+        if (press.item, press.count) != (if tells { (l.item, l.count) } else { (-1, 0) }) { return none }
         if left != l.count { changes.push(Change { cell: cell, stack: self.with(there, l, left) }) }
         return some(changes)
     }

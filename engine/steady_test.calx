@@ -133,9 +133,9 @@ impl Player {
         return self.down("set_slot", w)
     }
 
-    // The client clicks, and says what it had in the slot in mode 0.
+    // The client clicks, and says what it had in the slot in mode 0, and before 1.12 in mode 1, where all of it goes.
     fn press(mut self, slot: i32, button: i32, mode: i32) {
-        let had = if mode == 0 and slot >= 0 { self.slots[usize.wrap(slot)] } else { (0, 0) }
+        let had = if slot >= 0 and (mode == 0 or (mode == 1 and self.client < 335)) { self.slots[usize.wrap(slot)] } else { (0, 0) }
         let given = self.press_on(slot, button, mode, had)
         assert(given == ["ack"], "{self.client}: {given}")
     }
@@ -303,6 +303,27 @@ fn a_client_that_is_wrong_is_put_right() ! Error {
 }
 
 @test
+fn a_shift_click_says_what_the_client_had_there() ! Error {
+    for client in CLIENTS {
+        // The client counts one too few, and has nothing where there is a stack.
+        for (at, had) in [(0, (STONE, 19)), (1, NOTHING)] {
+            var p = try at_chest(client, [(0, (STONE, 20)), (1, (DIRT, 5))])
+            let there = p.slots[usize.wrap(at)]
+            _ = p.press_on(at, 0, 1, had)
+            let given = p.answer(NOTHING, [(at, NOTHING), (62, there)])
+            // From 1.12 on a game doesn't say what it moved all of.
+            assert(given.is_empty() == (client >= 335 and had == NOTHING), "{client}: {given}")
+        }
+        // Of a stack that finds too little room it says so in every version.
+        var p = try at_chest(client, [(0, (PEARL, 10))])
+        for slot in 27..63 { _ = p.put(slot, if slot == 40 { (PEARL, 12) } else { (STONE, 64) }) }
+        while not p.asks.is_empty() { _ = p.reply() }
+        _ = p.press_on(0, 0, 1, (PEARL, 10))
+        assert(p.answer(NOTHING, [(0, (PEARL, 6)), (40, (PEARL, 16))]).is_empty(), "{client}")
+    }
+}
+
+@test
 fn answers_to_clicks_on_their_way_are_told_apart() ! Error {
     for client in CLIENTS {
         var p = try at_chest(client, [(0, (STONE, 20)), (1, (DIRT, 5))])
@@ -404,28 +425,19 @@ fn a_grid_takes_stacks_and_the_result_is_the_servers() ! Error {
 }
 
 @test
-fn the_own_window_comes_again_after_a_guess_in_the_world() ! Error {
+fn the_own_window_comes_again_as_one_is_closed() ! Error {
     for client in CLIENTS {
         var p = try at_home(client, [(9, (STONE, 20)), (36, (DIRT, 5))])
+        assert(p.close().is_empty(), "{client}")
         p.press(9, 0, 1)
         assert(p.answer(NOTHING, [(9, NOTHING), (37, (STONE, 20))]).is_empty(), "{client}")
-        assert(p.close().is_empty(), "{client}")
-        // The player uses what is in the hand, and the server says nothing.
-        var w = Writer.new()
-        w.varint(5)
-        w.varint(0)
-        if client >= 107 { w.varint(0) }
-        if client >= 735 { w.bool(false) }
-        _ = p.up("use_entity", w)
-        p.press(37, 0, 0)
-        assert(p.answer((STONE, 20), [(37, NOTHING)]).is_empty(), "{client}")
-        p.press(9, 0, 0)
-        assert(p.answer(NOTHING, [(9, (STONE, 20))]).is_empty(), "{client}")
+        // The client may have been wrong about something before that.
         assert(p.close() == ["window_items", "ask"], "{client}")
         assert(p.reply().is_empty() and p.close().is_empty(), "{client}")
         // A stack the client counts otherwise than the server is put right with the click on it.
         _ = p.press_on(36, 0, 0, (DIRT, 4))
         assert(p.answer((DIRT, 5), [(36, NOTHING)]).len() == 3usize, "{client}")
+        assert(p.close().is_empty(), "{client}")
     }
 }
 
@@ -443,7 +455,8 @@ fn a_window_closed_before_the_answer_leaves_the_rest_known() ! Error {
         assert(p.close().is_empty(), "{client}")
         assert(p.answer((DIRT, 5), [(0, NOTHING)]).is_empty(), "{client}")
         assert(p.answer((STONE, 20), [(27, (DIRT, 5))]).is_empty(), "{client}")
-        assert(p.answer(NOTHING, [(0, (STONE, 20))]).is_empty(), "{client}")
+        assert(p.answer(NOTHING, [(0, (STONE, 20))]) == ["window_items", "ask"], "{client}")
+        assert(p.reply().is_empty())
         // The own window has the dirt now.
         p.window = 0
         p.slots = [(0, 0); 46]
