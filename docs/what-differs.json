@@ -4,6 +4,7 @@
   {"up_to": "26.3", "from": "1.17", "what": "on a slow connection a filled bundle jumps back for a moment after a click", "how": "measured", "readme": true},
   {"up_to": "1.21.10", "what": "the game doesn't show a spear being charged", "how": "read in code", "readme": true},
   {"up_to": "1.21.10", "what": "a nautilus opens its window only with the sneak key held", "how": "measured"},
+  {"up_to": "1.21.5", "what": "a dialog the server opens doesn't show", "how": "measured"},
   {"up_to": "1.21.3", "what": "in creative, picking a newer block can give another one", "how": "read in code"},
   {"up_to": "1.21.1", "what": "worn copper armor looks like iron armor", "how": "read in code"},
   {"up_to": "1.20.4", "what": "a few newer items stack higher or lower than they should", "how": "measured"},
