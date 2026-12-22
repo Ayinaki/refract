@@ -1,5 +1,6 @@
-# Runs on every pull request and every push to main:
-#   reach   what the change can turn red. A pull request runs only that, main always everything (docs/dev/CI.md, "Only what a change reaches")
+# Runs on every pull request and every push to main, and as a part of nightly.yml:
+#   reach   what can be red now. A pull request runs what its change reaches, main what has changed since all was green there, and the
+#           nightly everything (docs/dev/CI.md, "Only what a change reaches")
 #   check   calx check and fmt --check for engine/, plugin/ and tools/ (xlate and datagen included)
 #   test    calx test for the same, shared between machines
 #   plugin  the native plugin, on both systems
@@ -15,10 +16,13 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Everything, whatever has changed: the nightly, and the round before a release.
+  workflow_call:
+  workflow_dispatch:
 
 # A new push to a pull request replaces the run in progress; runs on main always finish.
 concurrency:
-  group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -37,6 +41,10 @@ jobs:
     name: What the change reaches
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      # To find the last commit of main where all was green.
+      actions: read
     outputs:
       check: ${{ steps.plan.outputs.check }}
       calx: ${{ steps.plan.outputs.calx }}
@@ -56,11 +64,21 @@ jobs:
         with:
           fetch-depth: 2
       - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          base="" since=()
+          case "$GITHUB_EVENT_NAME" in
+            pull_request) base="HEAD^1" ;;
+            push)
+              # Whoever is green there has seen everything, itself or by the green commit before it. No answer, and everything runs.
+              green="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" -q '.workflow_runs[0].head_sha')" || green=""
+              if [[ "$green" =~ ^[0-9a-f]{40}$ ]] && git fetch -q --depth=1 origin "$green"; then base="$green" since=(--since "$green"); fi ;;
+          esac
           reached=()
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            reached=("$RUNNER_TEMP/reach.json")
-            node tests/harness/bin/reach.js --base HEAD^1 > "${reached[0]}" || echo "reach.js failed" > "${reached[0]}"
+          if [ -n "$base" ]; then
+            reached=("$RUNNER_TEMP/reach.json" "${since[@]}")
+            node tests/harness/bin/reach.js --base "$base" --head HEAD > "${reached[0]}" || echo "reach.js failed" > "${reached[0]}"
           fi
           node .github/scripts/ci-plan.mjs "${reached[@]}" >> "$GITHUB_OUTPUT"
 

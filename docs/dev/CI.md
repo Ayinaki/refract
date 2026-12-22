@@ -2,9 +2,9 @@
 
 | Workflow | When | What |
 |---|---|---|
-| `ci.yml` | Every pull request and every push to `main` | Checks, formatting, unit tests on Linux and Windows, and the sweeps over every version ([TESTING](TESTING.md)) |
+| `ci.yml` | Every pull request, every push to `main`, by `nightly.yml`, and by hand | Checks, formatting, unit tests on Linux and Windows, and the sweeps over every version ([TESTING](TESTING.md)) |
 | `real-client.yml` | By hand | Mojang's own client ([REAL_CLIENTS](REAL_CLIENTS.md)) |
-| `nightly.yml` | Every night at 01:23 UTC, and by hand | Mojang's own client in all 52 versions on what is on `main`, the code of 51 of them on [every value a server can send](TESTING.md#what-the-games-themselves-read), [online login](TESTING.md#online-login), and [a bot's whole session](TESTING.md#direct-plugin-sessions) on each version. A red one is somebody's to look at the next morning: a branch only plays what [its change reaches](REAL_CLIENTS.md#only-what-a-change-reaches) |
+| `nightly.yml` | Every night at 01:23 UTC, and by hand | Mojang's own client in all 52 versions on what is on `main`, the code of 51 of them on [every value a server can send](TESTING.md#what-the-games-themselves-read), [online login](TESTING.md#online-login), [a bot's whole session](TESTING.md#direct-plugin-sessions) on each version, and all of `ci`. A red one is somebody's to look at the next morning: a branch only plays what [its change reaches](REAL_CLIENTS.md#only-what-a-change-reaches) |
 | `reads.yml` | By `nightly.yml` and `release-file.yml`, and by hand for a branch | The games' own code on [every value a server can send](TESTING.md#what-the-games-themselves-read) |
 | `release-file.yml` | By hand | The round before a release: builds its one file and plays it in every way there is, on both systems ([below](#the-round-before-a-release)) |
 
@@ -36,11 +36,17 @@ To run a part of the item sweep yourself: `item-table.js <xlate> --part 1/3 --ou
 
 ### Only what a change reaches
 
-A pull request runs what its change can turn red and nothing else. `main` runs everything after each merge, so what a pull request left out is still played once.
+A pull request runs what its change can turn red and nothing else, and so does `main` after a merge:
 
-`tests/harness/bin/reach.js` compares the pull request with `main` and follows who uses whom ([how](TESTING.md#what-a-change-reaches)). `.github/scripts/ci-plan.mjs` makes the
-jobs of it, and the run's page says what runs, what doesn't, and why. Everything runs when the change touches a workflow, a script of `ci`, a `package.json` or a kind of file nobody has told
-`reach.js` about, and also when the answer can't be read.
+| Where | Compared with | Versions the sweeps look at |
+|---|---|---|
+| A pull request | `main` | Those the change reaches |
+| `main` | The last commit of `main` where every check was green. After a red run that stays the commit before it, so what was red runs until it is green | All |
+| The nightly, and `gh workflow run ci.yml --ref <branch>` | Nothing: everything runs | All |
+
+`tests/harness/bin/reach.js` compares the two and follows who uses whom ([how](TESTING.md#what-a-change-reaches)). `.github/scripts/ci-plan.mjs` makes the
+jobs of it, and the run's page says what runs, what doesn't, and why. Everything runs when the change touches `ci.yml`, a script or an action that it uses, a `package.json` or a kind of file nobody has told
+`reach.js` about, and also when the answer can't be read. The other workflows, and what only they use, reach no check of `ci`: only a run of theirs says whether they work.
 
 **The versions.** A step only touches clients older than itself. So when only steps have changed, the sweeps and "Every item" look at the versions those steps reach. Are there more than 16 of
 them, one of each kind stands for the rest (`KINDS` in `lib/reach.js`) with the newest that is reached. **A fault that only shows on one of the others is then found by `main`, minutes after the merge**, and
@@ -53,7 +59,7 @@ Which of `ci` runs for a change in one file, for example:
 | File | What runs |
 |---|---|
 | A page of `docs/` that no program compares | Nothing |
-| A scene of `real-client.yml` | Nothing: only the visits play it |
+| A scene of `real-client.yml`, or that workflow itself | Nothing: only the visits play it |
 | `tests/harness/lib/real-client/logs.js` | 4 files of Node tests |
 | `plugin/refract_plugin.calx` | `calx check` of one file, the plugin, 2 files of Node tests |
 | `tools/textures/match.js` | Every resource pack made from nothing (`packs.yml`), and the Node tests that read what it makes |

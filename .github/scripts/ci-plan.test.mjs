@@ -14,11 +14,12 @@ const nothing = { all: false, why: [], calx: [], fmt: [], tests: [], versions: [
 const jobs = ['check', 'test', 'plugin', 'sweeps', 'items', 'harness']
 
 // What the program itself prints, given the text of reach.js or no file at all.
-function printed(text) {
+function printed(text, ...more) {
   const folder = mkdtempSync(join(tmpdir(), 'ci-plan-'))
   try {
     const args = [fileURLToPath(new URL('ci-plan.mjs', import.meta.url))]
     if (text !== undefined) writeFileSync(args[1] = join(folder, 'reach.json'), text)
+    args.push(...more)
     const { status, stdout, stderr } = spawnSync(process.execPath, args, { encoding: 'utf8', env: { ...process.env, GITHUB_STEP_SUMMARY: '' } })
     assert.equal(status, 0, stderr)
     return { stderr, ...Object.fromEntries(stdout.trimEnd().split('\n').map(line => [line.slice(0, line.indexOf('=')), JSON.parse(line.slice(line.indexOf('=') + 1))])) }
@@ -43,6 +44,21 @@ test('without an answer, or with one it can\'t use, everything runs', () => {
   }
   // The same when reach.js itself says so.
   assert.deepEqual(plan(understood(reach(['.github/workflows/ci.yml'], sources))), whole)
+})
+
+test('main leaves out what was green and is the same, and looks at every version of the rest', () => {
+  const since = '0123456789abcdef0123456789abcdef01234567'
+  const step = JSON.stringify(reach(['engine/steps/s774_775/entry.calx'], sources))
+  const [there, here] = [printed(step), printed(step, '--since', since)]
+  const some = (jobs) => jobs.sweeps.some(m => / 1\.8\.9 /.test(m.commands))
+  assert.deepEqual([some(there), some(here)], [true, false])
+  assert.deepEqual(here.sweeps.flatMap(m => m.names.split(', ')).sort(), there.sweeps.flatMap(m => m.names.split(', ')).sort())
+  assert.deepEqual([here.items, here.tests, here.node], [printed().items, there.tests, there.node])
+  assert.match(inWords(plan(understood(nothing)), nothing, since).join('\n'), new RegExp(`changed since ${since}, .* The nightly runs everything`))
+  // What can't be read runs everything here too.
+  const { stderr, ...whole } = printed('reach.js failed', '--since', since)
+  assert.deepEqual({ stderr: '', ...whole }, { ...printed(), stderr: '' })
+  assert.match(stderr, /^::warning::/)
 })
 
 test('a change that reaches nothing starts no job', () => {
