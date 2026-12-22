@@ -12,7 +12,7 @@ import { isState, looksOf, stateId } from './block-looks.js'
 import { repoRoot } from './paths.js'
 import { portsFor } from './ports.js'
 import { onCleanup } from './proc.js'
-import { besideOwn, looksIntoOwn, ownPack, packFor, serveOwn } from './real-client/packs.js'
+import { JOINED, besideOwn, looksIntoOwn, ownPack, packFor, serveOwn } from './real-client/packs.js'
 import { faultLines } from './survival/diagnostics.js'
 import { MineflayerDriver } from './survival/driver-mineflayer.js'
 import { ModernDriver } from './survival/driver-modern.js'
@@ -153,8 +153,9 @@ const place = i => ({ x: 2 + (i % 8) * 2, y: -60, z: 3 + Math.floor(i / 8) * 2 }
 // Placed while the bots watch, so it comes as a block change and not in a chunk.
 const LATER = { x: 2, y: -60, z: -3 }
 
-// One bot from join to leave. `answer` is a key of ANSWERS, or null where no offer may come.
-async function visit ({ server, port, protocol, answer, username, trace, log }) {
+// One bot from join to leave. `answer` is a key of ANSWERS, or null where no offer may come. `hides` is an item whose
+// look the server's own pack changes.
+async function visit ({ server, port, protocol, answer, hides, username, trace, log }) {
   const report = { answer: answer ?? 'none expected', problems: [], parseErrors: [], handlerErrors: [], offers: 0 }
   const client = new MineflayerDriver({ port, protocol, username, trace, report, log })
   const started = Date.now()
@@ -181,7 +182,7 @@ async function visit ({ server, port, protocol, answer, username, trace, log }) 
         const response = await fetch(offer.url)
         const bytes = Buffer.from(await response.arrayBuffer())
         const sha1 = crypto.createHash('sha1').update(bytes).digest('hex')
-        report.pack = { status: response.status, bytes: bytes.length, sha1 }
+        report.pack = { url: offer.url, status: response.status, bytes: bytes.length, sha1 }
         if (response.status !== 200 || sha1 !== offer.hash) report.problems.push(`the pack at ${offer.url} is not the one offered`)
       })
     } catch (e) {
@@ -214,7 +215,7 @@ async function visit ({ server, port, protocol, answer, username, trace, log }) 
       if (got?.name !== item || got.count !== 3 || Object.keys(got.components).length) report.problems.push(`after a click the server has ${JSON.stringify(got)}, not 3 ${item}`)
     }
     report.moved = Object.fromEntries(ITEMS.map(([item], i) => [item, stackLook(client, 9 + i)]))
-    if (byWear(protocol) && answer && ANSWERS[answer].look) await wornItems(client, server, report)
+    if (byWear(protocol) && answer && ANSWERS[answer].look) await wornItems(client, server, report, hides)
     client.alive()
     return { client, report }
   } catch (e) {
@@ -224,7 +225,7 @@ async function visit ({ server, port, protocol, answer, username, trace, log }) 
 }
 
 // The same for items told by their wear, which must not change what the server has.
-async function wornItems (client, server, report) {
+async function wornItems (client, server, report, hides) {
   for (const [i, [item]] of WORN.entries()) await server.setSlot(36 + i, item, 1)
   await until(() => WORN.every((_, i) => client.bot.inventory.slots[36 + i]), 5000)
   const look = from => WORN.map((_, i) => stackLook(client, from + i))
@@ -242,7 +243,9 @@ async function wornItems (client, server, report) {
     const got = kept[18 + i]
     const left = Object.fromEntries(Object.entries(got?.components ?? {}).map(([k, v]) => [k.replace('minecraft:', ''), v]))
     if (got?.name !== item.split('[')[0] || JSON.stringify(left) !== JSON.stringify(has)) report.problems.push(`after a click the server has ${JSON.stringify(got)}, not ${item}`)
-    for (const seen of [report.worn[i], moved[i]]) if (!want.test(seen)) report.problems.push(`${item} shows as ${seen}, expected ${want}`)
+    // What would go as that item for its look goes as its usual stand-in.
+    const hidden = hides && want.source.startsWith(`^${hides}:`) && !item.startsWith(hides)
+    for (const seen of [report.worn[i], moved[i]]) if (want.test(seen) === !!hidden) report.problems.push(`${item} shows as ${seen}, expected ${hidden ? 'its usual stand-in' : want}`)
   }
 }
 
@@ -726,9 +729,6 @@ async function dropIn ({ protocol, port, backend, packs, logDir, log, name = 'Fr
  * nothing for 30 seconds, so none may be left that long without a word.
  */
 export async function runSlowAnswer ({ protocols, task, plugin, calcite, logDir, log }) {
-  // Mineflayer answers a question that comes in the configuration phase by itself.
-  const newer = protocols.filter(p => p >= 764)
-  if (newer.length) throw new Error(`no slow answer for ${newer.map(gameVersionOf).join(', ')}: the bot answers those at once`)
   const { backend: port } = portsFor(task)
   fs.mkdirSync(logDir, { recursive: true })
   const report = { ok: false, runs: [] }
@@ -796,9 +796,9 @@ export async function runTextures ({ protocol, task, plugin, calcite, logDir, lo
         await shared.setBlock(p, block)
       }
       const visits = await run((answer, n) => visit({
-        server: viewOf(`Refract${answer ?? name}${n ?? ''}`), port: ports.backend, protocol, answer,
+        server: viewOf(`Refract${answer ?? name}${n ?? ''}`), port: ports.backend, protocol, answer, hides: options.hides,
         username: `Refract${answer ?? name}${n ?? ''}`, trace: path.join(logDir, `${name}-${answer ?? 'none'}.txt`), log
-      }))
+      }), backend)
       await shared.setBlock(LATER, SCENE[10][0])
       await sleep(500)
       for (const { client, report: r } of visits) {
@@ -834,13 +834,13 @@ export async function runTextures ({ protocol, task, plugin, calcite, logDir, lo
     expect(visited, protocol, dressed, usual, plain)
   }
   const nowhere = { 'resource-pack': OWN, 'resource-pack-sha1': '0'.repeat(40) }
+  const looks = looksOf(protocol)
+  const goesAs = block => looks.has(stateId(block)) ? stateText(looks.get(stateId(block))).split('[')[0] : null
   if (!looksIntoOwn(pack)) await withOwn('own', nowhere, besideOwn(pack))
   else {
     // The server's changes a stand-in and a block that Refract's needs. From 1.21.2 on an item with a look names a
     // model of its own, so what the server does to the stand-in's takes nothing from it.
     const item = usual.items.copper_nugget
-    const looks = looksOf(protocol)
-    const goesAs = block => looks.has(stateId(block)) ? stateText(looks.get(stateId(block))).split('[')[0] : null
     const block = pack.states ? goesAs(LITTER[0]) : 'stone'
     const items = protocol < 768 ? ITEMS.map(row => row[0]).filter(name => usual.items[name] === item) : []
     const plain = new Set([...items, ...SCENE.map(row => row[0]).filter(name => goesAs(name) === block)])
@@ -854,6 +854,58 @@ export async function runTextures ({ protocol, task, plugin, calcite, logDir, lo
     }
     await withOwn('unread', nowhere, false)
   }
-  report.ok = report.runs.length === (looksIntoOwn(pack) ? 8 : 7) && report.runs.every(r => r.problems.length === 0)
+  const joined = protocol < 765 ? await withJoined() : 0
+  report.ok = report.runs.length === (looksIntoOwn(pack) ? 8 : 7) + joined && report.runs.every(r => r.problems.length === 0)
   return report
+
+  // These games hold only one pack. The first player gets the server's own as it is, and Refract makes one of both
+  // for the next. Returns how many players that takes.
+  async function withJoined () {
+    const item = protocol >= 477 ? usual.items.copper_nugget : byWear(protocol) ? 'stone_sword' : 'diamond'
+    // The block that leaf litter goes as, where the game's files have today's names.
+    const block = (protocol >= 393 && goesAs(LITTER[0])) || 'stone'
+    const items = protocol >= 477 ? ITEMS.map(row => row[0]).filter(name => usual.items[name] === item) : []
+    const plain = new Set([...items, ...SCENE.map(row => row[0]).filter(name => goesAs(name) === block)])
+    const theirs = ownPack(gameVersionOf(protocol), { items: [item], blocks: [block] })
+    const files = await serveOwn(ports.spare[0], theirs)
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'refract-joined-'))
+    const options = { pluginConfig: on, properties: files.properties, hides: byWear(protocol) ? item : undefined, dir, keep: true }
+    const problem = why => report.runs.at(-1).problems.push(why)
+    const check = (visited, own, dressed) => {
+      if ((visited.own ?? 0) !== own) visited.problems.push(`the server's own pack came ${visited.own ?? 0} times, not ${own}`)
+      expect(visited, protocol, dressed, usual, plain)
+    }
+    try {
+      const [first, yes, no, failed] = await withServer('joined', options, async (go, backend) => {
+        const visits = [await go(null, 1)]
+        if (!await until(() => backend.proc.lines.some(l => JOINED.test(l)), 30000)) visits[0].report.problems.push('no pack of both was made')
+        for (const answer of ['yes', 'no', 'failed']) visits.push(await go(answer))
+        const { url } = visits[1].report.pack ?? {}
+        if (url) {
+          const both = Buffer.from(await (await fetch(url)).arrayBuffer())
+          const files = theirs.readUInt32LE(theirs.length - 6)
+          if (!both.subarray(0, files).equals(theirs.subarray(0, files))) visits[1].report.problems.push("the server's own files are not in it as they were")
+        }
+        return visits
+      })
+      check(first, 1, false)
+      check(yes, 0, true)
+      check(no, 0, false)
+      // A game that couldn't fetch it is given the server's own after all.
+      check(failed, 1, false)
+      // All of it once, but for the 22 bytes a zip ends with: those it had when it looked into it.
+      const fetched = () => files.asked() * theirs.length + files.inParts()
+      const once = theirs.length - 22
+      if (fetched() !== once) problem(`Refract fetched ${fetched()} bytes of the server's own pack, not ${once}`)
+      // It is there for the first player after a restart, without fetching the server's own again.
+      await removeDir(path.join(dir, 'world'))
+      const [again] = await withServer('joined-again', { ...options, plugin: undefined }, async go => { await sleep(3000); return [await go('yes')] })
+      check(again, 0, true)
+      if (fetched() !== once) problem(`Refract fetched ${fetched()} bytes with the restart, not ${once}`)
+      return 5
+    } finally {
+      await files.stop()
+      await removeDir(dir)
+    }
+  }
 }

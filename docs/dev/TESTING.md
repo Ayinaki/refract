@@ -887,6 +887,14 @@ gh workflow run real-client.yml -f versions=none -f bots='own-pack.js --clients 
 
 `own-pack.js` starts a server with a resource pack of its own, of so many files, and lets a player join. It prints how long Refract looked into that pack, in how many calls, and how long
 the longest took. That one ran on a machine of GitHub's, so it says little about a slower one, but shows when a call grows with the owner's pack.
+On 1.20.2 and older it waits until the two packs are one. `none` among the numbers of files is a server without a pack of its own, which shows what of it is the join itself.
+
+```sh
+gh workflow run real-client.yml -f versions=none -f bots='joined-load.js --sizes 1,5,10,15'
+```
+
+`joined-load.js` is about what one pack of the two costs a server, for packs of so many megabytes: how long making it takes, and what 48 players who fetch it at once do to the server's ticks,
+to its memory and to somebody who joins meanwhile. Run it on GitHub's machines.
 
 `--empty`, `--busy` and `--tight` are the first start as an owner may meet it. With the first, nobody joins until the server
 has stood empty for a minute and paused, and then for 15 seconds more. With the second, the machine has eight times as many

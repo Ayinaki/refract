@@ -115,7 +115,17 @@ export class MineflayerDriver {
   async connect (timeoutMs = 20000) {
     const { protocol, report } = this
     const lib = clientLibrary(protocol)
-    const options = { host: '127.0.0.1', port: this.port, username: this.username, version: lib.version, auth: 'offline', hideErrors: true, checkTimeoutInterval: 60000 }
+    const options = {
+      host: '127.0.0.1',
+      port: this.port,
+      username: this.username,
+      version: lib.version,
+      auth: 'offline',
+      hideErrors: true,
+      checkTimeoutInterval: 60000,
+      // It says yes by itself to a pack that is offered in the configuration phase. Whoever joins with a pack about answers it (`takePacks`).
+      plugins: { resource_pack: false }
+    }
     const bot = this.bot = mineflayer.createBot(options)
     prepareRegistry(bot.registry, protocol)
     if (lib.derived) options.protocolVersion = lib.announce

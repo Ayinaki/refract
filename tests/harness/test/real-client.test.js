@@ -180,6 +180,11 @@ test('only a server whose settings say so offers 1.8 a pack', () => {
   assert.equal(expected('1.16.5', 'yes', { untouched: true }).late, 1)
 })
 
+test('a server with a pack of its own hands out one of both where the game holds only one', () => {
+  for (const version of ['1.8.9', '1.12.2', '1.16.5', '1.20.2']) assert.deepEqual(expected(version, 'own'), { early: 1, late: 0, unasked: 0, fetched: 1, own: 0 }, version)
+  for (const version of ['1.20.4', '1.21.4']) assert.deepEqual(expected(version, 'own'), { early: 1, late: 0, unasked: 0, fetched: 1, own: 1 }, version)
+})
+
 test("the server's own pack is written as each game reads it", () => {
   const changes = { items: ['saddle'], blocks: ['tnt'] }
   const [older, newer] = ['1.12.2', '1.16.5'].map(version => ownPack(version, changes).toString('latin1'))

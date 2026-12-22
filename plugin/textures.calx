@@ -9,6 +9,7 @@
 module textures
 
 import calcite.{AbiError, AsyncOp, CAP_FILES, CAP_NET_HTTP, CAP_PERSISTENCE, Connection, DATA_OWNER_GLOBAL, FEATURE_ASYNC_IO, GlobalCtx, LIFETIME_SESSION, LOG_LEVEL_INFO, LOG_LEVEL_WARN, MESSAGE_TARGET_GLOBAL, NetCtx, STATUS_DENIED, STATUS_NOT_FOUND, Task}
+import kept.{keep_as, kept_as}
 import calcite.kit.{FileOp, PackSource, Request, TaskOn, cancel_task, compound, file, from_bytes, http, input, publish_pack, recall, remember, result, schedule, to_bytes, u64_le}
 import refract.settings.{Settings}
 import refract.steps.s777_778.packs.{ready_message, setting_for}
@@ -18,7 +19,8 @@ import refract.textures.making.{Answer, Ask, FOLDER, Host, path_of}
 import refract.textures.recipe.{Changed, Part, Taken, recipe}
 import refract.wire.{Reader, Writer}
 import std.nbt.{Tag}
-import theirs.{handle_of, keep_as, kept_as, say}
+import theirs
+import theirs.{handle_of, say}
 
 /// The message of a connection whose client waits for its pack: `blocks` and `theirs` have the numbers before it.
 pub const WAITS: u64 = 5
@@ -94,6 +96,10 @@ impl Host for Server {
     fn rest(mut self) {
         // One that is gone already is as good.
         if let err(_) = cancel_task(self.g, Task { raw: recall(self.g.token, String(LOOKS)) ?? 0 }) { return }
+    }
+
+    fn done(mut self) {
+        if let err(_) = theirs.prepare(self.g) { return }
     }
 
     fn packs(self) -> usize {

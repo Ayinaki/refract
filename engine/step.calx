@@ -34,6 +34,7 @@ import mappings.lookup.{Registry}
 import session.{Call, Codec, Effect, Factory, Instance, Io, Nothing, Substitution, nothing}
 import settings.{Settings}
 import state.{Bound, Dir, Side, State, bound_name, dir_name, source_side, state_name, states, table_index}
+import textures.joined.{Joined, mark_of}
 import version.{step_name}
 import wire.{Position, Reader, Writer, to_hex}
 import words.component.{Words}
@@ -301,6 +302,17 @@ impl<S> Ctx<S> {
             return s.value.pack_coming
         }
         return false
+    }
+
+    /// The pack made of the server's own at `url` and Refract's for this client, if the host has it.
+    pub fn joined_pack(self, url: String) -> Joined? {
+        if let s = self.settings {
+            let mark = mark_of(url)
+            for j in s.value.joined {
+                if j.mark == mark { return some(j.copy()) }
+            }
+        }
+        return none
     }
 
     // A body whose writer refused a value is not a packet, so the handler has failed.

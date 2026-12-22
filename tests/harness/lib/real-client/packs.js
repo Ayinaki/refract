@@ -15,6 +15,8 @@ import { GUI_SCALE, sleep } from './client.js'
 
 /** What Refract logs when the server hands them all out. */
 export const READY = /Newer textures are ready/
+/** What it logs when it has made one pack out of the server's own and its own, for a game that holds only one. */
+export const JOINED = /own resource pack and the newer textures in one/
 
 /** The server's own pack on its way to the game, in Refract's trace. */
 export const OWN_SENT = /S>C \w+ add_resource_pack/
@@ -57,13 +59,19 @@ export function packFor (version) {
  */
 export const besideOwn = (pack) => pack.protocols[0] >= SEVERAL_PACKS
 
-/** Whether Refract looks into the server's own pack for that. */
+/**
+ * Whether Refract makes one pack of the server's own and `pack` there: where the game holds only one. The first
+ * player with such a game still gets the server's alone.
+ */
+export const oneOfBoth = (pack) => !besideOwn(pack)
+
+/** Whether Refract looks into the server's own pack for what the two have in common. */
 export const looksIntoOwn = (pack) => besideOwn(pack) && (pack.protocols[0] < 768 || pack.states > 0)
 
 /**
  * What `version` ought to do in such a run: how many questions come before the player is in the
- * world and how many after, how many packs the game then loads without a question, and how many of
- * Refract's packs it fetches. 1.8 is offered none unless the settings say so: `untouched` for a server whose
+ * world and how many after, how many packs the game then loads without a question, how many of
+ * Refract's packs it fetches, and with `own` how often it asks for the server's. 1.8 is offered none unless the settings say so: `untouched` for a server whose
  * settings are as they came.
  */
 export function expected (version, answer, { untouched = false } = {}) {
@@ -73,9 +81,8 @@ export function expected (version, answer, { untouched = false } = {}) {
   if (answer !== 'own') return { early: 0, late: one, unasked: 0, fetched: answer === 'no' ? 0 : one }
   // Every version is asked about the server's own before it is in the world. That yes counts for the server,
   // so where Refract offers its pack as well the game asks no more. Where Refract's lies beneath, both come
-  // with that question and are loaded at once.
-  const beside = pack && besideOwn(pack) ? 1 : 0
-  return { early: 1, late: 0, unasked: beside && !looksIntoOwn(pack) ? 1 : 0, fetched: beside }
+  // with that question and are loaded at once. A game that holds only one gets one of both.
+  return { early: 1, late: 0, unasked: pack && besideOwn(pack) && !looksIntoOwn(pack) ? 1 : 0, fetched: one, own: pack && oneOfBoth(pack) ? 0 : 1 }
 }
 
 /**
@@ -197,8 +204,8 @@ export function ownPack (version, changes = {}) {
     ...Array.from({ length: changes.files ?? 0 }, (_, i) => i % 2
       ? [`assets/minecraft/models/item/custom/weapon_${i}.json`, json({ parent: flat, textures: { layer0: `own:item/weapon_${i}` } })]
       : [`assets/own/textures/item/weapon_${i}.png`, pink]),
-    // Files nothing uses, 64 KB each, to make the pack as large as an owner's.
-    ...Array.from({ length: Math.ceil((changes.megabytes ?? 0) * 1e6 / 65536) }, (_, i) => [`assets/own/textures/${i}.png`, crypto.randomBytes(65536)])
+    // Files nothing uses, 64 KB each, to make the pack as large as an owner's, a little under so many megabytes.
+    ...Array.from({ length: Math.floor((changes.megabytes ?? 0) * 1e6 / 66000) }, (_, i) => [`assets/own/textures/${i}.png`, crypto.randomBytes(65536)])
   ])
 }
 

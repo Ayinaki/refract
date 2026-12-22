@@ -110,7 +110,12 @@ Keep it as it is, with `resource-pack` in `calcite.properties`. It always wins.
 
 - **1.20.3 to 26.3** get yours and Refract's, and are asked once. A newer item or block keeps its stand-in where your pack changes a file it needs. To
   know that, Refract reads the list of files in your pack from its address, once while the server runs.
-- **1.20.2 and older** get yours alone, and see the closest old blocks and items. Those games hold one server pack.
+- **1.20.2 and older** hold one server pack, so your server makes one file out of yours and Refract's and offers that. Your players are asked once, about your pack, and
+  your files are in it as they are. A newer item or block keeps its stand-in where your pack changes a file it needs. The first player of each version still gets yours alone,
+  because that is when the file is made: it takes a few seconds, stays in `plugins/refract/files/textures/joined`, and is there from the start after a restart.
+  - Only for a pack of up to 10 MB. Your server hands the file out itself, on the port you play on. `newer_textures_joined_mb` changes the limit, up to 15, and 0 turns this off.
+  - Only up to 1 MB if the web server your pack is on can't hand out parts of a file. Most can. The log says so if yours can't.
+  - If anything goes wrong, those players get your pack alone, from its own address, and the log says why. The same goes for a larger pack.
 - **A pack from another plugin** is treated like yours, but 1.20.3 to 26.3 get stand-ins for everything then.
 
 ## A Velocity proxy
@@ -152,6 +157,7 @@ startup. New settings are added to your file by themselves.
 | `newer_textures` | `true` | Offers players on older versions a resource pack that shows [newer blocks and items](#newer-textures) as themselves. |
 | `newer_textures_1_8` | `false` | Offers the pack to everyone on 1.8 as they join. **Read [the notice](#newer-textures-on-18) first:** without a certain folder, a player's game crashes when they say yes. |
 | `newer_textures_1_8_message` | `true` | While `newer_textures_1_8` is `false`, tells players on 1.8 about the pack in the chat and lets [each of them turn it on](#newer-textures-on-18). |
+| `newer_textures_joined_mb` | `10` | How large [your own resource pack](#a-resource-pack-of-your-own) may be, in MB, for players on 1.20.2 and older to get it and the newer textures in one file. 0 to 15, and 0 turns it off. |
 | `newer_textures_source` | `""` | Another address for Minecraft's client file, if the server can't reach Mojang's. |
 | `true_heights` | `false` | Which 256 blocks of the overworld players on 1.16.5 and older see: the lowest 256, shown 64 too high, or y 0 to 255 at the real heights. Not for flat worlds. See [True heights](#true-heights). |
 | `debug` | `false` | [Debug mode](#debug-mode). |
@@ -228,7 +234,7 @@ With Calcite's default settings Refract is granted what it asks for:
 | Capability | What for |
 |---|---|
 | `raw_packets` | Translating, login included. Without it Refract can't translate anything |
-| `net_http` and `files` | [Newer textures](#newer-textures): fetching them from Mojang once, reading the list of files in your own pack, and keeping what was made in `plugins/refract/files`. Denied, players see the old blocks and items and nothing else changes |
+| `net_http` and `files` | [Newer textures](#newer-textures): fetching them from Mojang once, reading your own pack, and keeping what was made in `plugins/refract/files`. Denied, players see the old blocks and items and nothing else changes |
 | `persistence` | Noticing when the fetching has come to a stop, to start it over, which is only kept until the server stops. And remembering what a player on 1.8 answered about the [textures](#newer-textures-on-18): one word, kept with the world |
 
 If you use `require-trusted-plugins=true`, review the library and add `refract` to `trusted-plugins` in `calcite.properties`. A grant in

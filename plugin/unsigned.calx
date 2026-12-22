@@ -3,7 +3,7 @@
 ///
 /// A connection can't tell whether another has said it, so it asks the global part, as `textures` does.
 import calcite.{GlobalCtx, LOG_LEVEL_WARN, MESSAGE_TARGET_GLOBAL, NetCtx}
-import theirs.{keep_as, kept_as}
+import kept.{keep_as, kept_as}
 
 /// The message of a connection whose player isn't heard. `textures` has the number before it.
 pub const REFUSED: u64 = 6

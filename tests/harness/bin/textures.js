@@ -24,7 +24,7 @@ keeps, and with 1.8 bots that are asked in the chat. One server runs at a time.
                      and started (default "none")
   --update-from <file>  also put this older refract.calcite on a server, play on it, and put the new one in its place
   --slow-answer <a,b>  also join a server with a resource pack of its own and take 35 seconds to answer,
-                     all at once. For 1.8 to 1.20.1, which have no configuration phase (default "none")
+                     all at once (default "none")
   --empty <a,b>      also join a server that has just got Refract and stood empty until it paused
                      (default "none")
   --busy <a,b>       also join one on a machine that had far too much to do while the packs were made.

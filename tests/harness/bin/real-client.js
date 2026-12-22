@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { cli, need, run } from '../lib/cli.js'
 import { translationFaults, leftCleanly } from '../lib/e2e.js'
+import { visit } from '../lib/pack-visitor.js'
 import { portsFor } from '../lib/ports.js'
 import { toProtocol } from '../lib/versions.js'
 import { GUI_SCALE, LOADED, REFUSED, serverList, sleep, startClient } from '../lib/real-client/client.js'
@@ -15,7 +16,7 @@ import { startGate } from '../lib/real-client/gate.js'
 import { asDrawn, compareLooks, looksOf, recordedLooks } from '../lib/real-client/looks.js'
 import { errors, inWords, newTroubles, rawKeys, troubles, withoutSoundEngine, withoutUnread } from '../lib/real-client/logs.js'
 import { install } from '../lib/real-client/mojang.js'
-import { ANSWERS, BY_CHAT, OFFERED_LATE, OWN_SENT, READY, SAYS_IT_FAILED, THINKS_MS, answerPack, expected, itemsOf, ownPack, putInByHand, serveOwn } from '../lib/real-client/packs.js'
+import { ANSWERS, BY_CHAT, JOINED, OFFERED_LATE, OWN_SENT, READY, SAYS_IT_FAILED, THINKS_MS, answerPack, expected, itemsOf, ownPack, putInByHand, serveOwn } from '../lib/real-client/packs.js'
 import { fromMiddle, makePlayer } from '../lib/real-client/player.js'
 import { SCENARIOS, sceneFrom } from '../lib/real-client/scenarios.js'
 import { calciteServer, freshServer, vanillaServer, worldOf } from '../lib/real-client/server.js'
@@ -47,10 +48,10 @@ scenarios. Linux only. Writes logs, screenshots, report.json and summary.md to -
   --latency <ms>        how late each way is, default 0
   --pack <what>         wait for Refract's resource packs, and when the game asks about one say yes or
                         no. broken: say yes, and the download fails. own: say yes, on a server that
-                        has a pack of its own, with pink diamonds. early: say yes, and join while the
-                        packs are still being made. asked and by-hand: for scenes about
-                        the message on 1.8. The settings have to turn the
-                        packs on for the version, and trace what is sent
+                        has a pack of its own, with pink diamonds, and where a player with a game that
+                        holds only one pack has been before. early: say yes, and join while the packs are
+                        still being made. asked and by-hand: for scenes about the message on 1.8. The
+                        settings have to turn the packs on for the version, and trace what is sent
   --slot <n>            picks the ports, default 100`
 
 const NAME = 'RefractReal'
@@ -87,11 +88,19 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
     server = await startServer({ port, dir, logFile: serverLog, properties: own?.properties, source: mojang?.source })
     if (early) server.waitFor(joined, 600000).then(comes, () => {})
     else if (pack) await server.waitFor(READY, 60000)
+    if (want?.own === 0) {
+      // The pack of both is made for the first player with such a game, who doesn't have it yet.
+      const { bot } = await visit({ port, protocol: toProtocol(version), name: 'First' })
+      await server.waitFor(JOINED, 60000).catch(() => { throw new Error('no pack of both was made') })
+      await bot.quit()
+    }
     if (tools) await toolsReady(tools)
     for (const line of ['time set 6000', 'weather clear']) server.command(line)
     display = await startDisplay({ ...size, dir: path.join(work, 'display'), number })
     await turn?.begin
     const began = Date.now()
+    // Another player may have been there. What is said of the client begins here.
+    const before = server.lines.length
     log(`starting the client on ${installed.java.name}`)
     // The client gives up on a silent server after 30 seconds, so the gate opens before that.
     const open = async () => { await client.waitFor(LOADED, 25000).catch(() => {}); await sleep(1000) }
@@ -142,7 +151,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       await sleep(2000)
     }
     if (want?.early) {
-      await server.waitFor(OWN_SENT, 300000)
+      await server.waitFor(OWN_SENT, 300000, before)
       await reply(THINKS_MS)
     }
     // Some versions show why they left and log nothing, so the server's word counts too. The
@@ -184,7 +193,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       if (gate.packs.length !== want.fetched) wrong.push(`the client fetched ${gate.packs.length} of Refract's packs, not ${want.fetched}`)
       const at = (line) => server.lines.findIndex(l => line.test(l))
       if (early && at(READY) < at(joined)) wrong.push('the packs were ready before the client joined')
-      if (own && own.asked() !== 1) wrong.push(`the client asked ${own.asked()} times for the server's own pack`)
+      if (own && own.asked() !== want.own) wrong.push(`the client asked ${own.asked()} times for the server's own pack, not ${want.own}`)
       report.checks.push({ name: `pack: ${pack.answer}`, ok: !wrong.length, error: wrong.join('; ') || null, notes: { questions, loadedMs } })
     }
     client.focus()

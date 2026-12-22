@@ -17,6 +17,7 @@ import refract.version.{CONFIGURATION_FROM}
 import refract.wire.{Reader}
 import std.nbt.{Tag}
 import textures
+import joined
 import theirs
 import translate.{Handshake, NEW, hello, legacy_login, read_handshake, status_for, success, translates, write_handshake}
 import unsigned
@@ -56,12 +57,17 @@ fn call(ctx: u64, kind: u32, target: u64, len: u32) -> i32 {
         // A fault here costs the textures and never a connection.
         let g = GlobalCtx { token: ctx }
         if let ok(true) = theirs.done(g, target) { return STATUS_OK }
+        if let ok(true) = joined.done(g, target) { return STATUS_OK }
         if let err(e) = textures.done(g, target) { textures.give_up(g, "Calcite answered {e.name()}") }
         return STATUS_OK
     }
     if kind == CALL_KIND_TASK and target == u64(textures.WATCH) {
         let g = GlobalCtx { token: ctx }
         if let err(e) = textures.watch(g) { textures.give_up(g, "Calcite answered {e.name()}") }
+        return STATUS_OK
+    }
+    if kind == CALL_KIND_TASK and target == u64(joined.WATCH) {
+        joined.watch(GlobalCtx { token: ctx })
         return STATUS_OK
     }
     if kind == CALL_KIND_TASK and target == u64(theirs.WATCH) {
@@ -178,6 +184,7 @@ impl Session {
             if not t.stubs().is_empty() { fail invalid() }
             var settings = self.settings.take() ?? Settings.defaults()
             textures.find(net, CURRENT, self.protocol, mut settings)
+            settings.joined = joined.for_client(net, CURRENT, self.protocol, settings)
             t.configure(settings)
             if self.debug.on { t.diagnose() }
             t.set_state(State.Configuration)
