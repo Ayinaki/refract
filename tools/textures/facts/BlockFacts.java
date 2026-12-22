@@ -332,7 +332,10 @@ public class BlockFacts {
         return out + "\"shapes\": [\n" + String.join(",\n", shapes) + "\n]\n}\n";
     }
 
-    /** [collision, outline, light given, light taken, hides its neighbours, hardness, moved about, replaceable] */
+    /**
+     * [collision, outline, light given, light taken, hides its neighbours, hardness, moved about, replaceable,
+     * hides a neighbour's side that one of its own covers]
+     */
     static String facts(Object state, Object nowhere, Object zero) throws Exception {
         StringJoiner j = new StringJoiner(",", "[", "]");
         j.add("" + shape(call(state, "getCollisionShape", nowhere, zero)));
@@ -348,6 +351,7 @@ public class BlockFacts {
         Object replaced = any(state, new String[] {"canBeReplaced"});
         if (replaced == null) replaced = call(call(state, "getMaterial"), "isReplaceable");
         j.add((Boolean) replaced ? "1" : "0");
+        j.add((Boolean) call(state, "canOcclude") ? "1" : "0");
         return j.toString();
     }
 

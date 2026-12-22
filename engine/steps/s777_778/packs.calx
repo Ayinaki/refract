@@ -123,10 +123,12 @@ fn finish(ctx: mut Ctx<Store>, loaded: bool) {
         ctx.store.look.phase = Phase.On
         let looks = looks_for(ctx.words.client)
         ctx.store.look.dress(mut ctx.store.down.maps.ids.states, looks.states)
+        ctx.store.look.turns = looks.turns
         ctx.store.down.looks = some(ItemLooks.of(looks))
         ctx.store.up.looks = some(ItemLooks.of(looks))
     } else {
         ctx.store.look.phase = Phase.Off
+        ctx.store.look.turns = false
         ctx.store.look.undress(mut ctx.store.down.maps.ids.states)
         ctx.store.down.looks = none
         ctx.store.up.looks = none

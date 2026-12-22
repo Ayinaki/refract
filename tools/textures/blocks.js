@@ -1,9 +1,9 @@
 // The blocks of one version's pack: which states they go on, and the files that give those their looks.
 import { carriers, idle } from './carriers.js'
 import { stateOf } from './data.js'
-import { bare, resolve, text, tint } from './files.js'
+import { bare, lastOf, resolve, text, tint } from './files.js'
 import { match, prepare } from './match.js'
-import { drawings } from './states.js'
+import { drawings, holed } from './states.js'
 import { COLORS, tintOf } from './tint.js'
 import { inOrder, wanted } from './wanted.js'
 
@@ -32,7 +32,7 @@ export function chooseBlocks ({ newest, client, list, protocol, down, up, often 
     else if (!b.why && b.looks.some(l => !reads(newest.jar, l, protocol))) b.why = 'unread'
   }
   const found = match(missing, usable, now, protocol)
-  return { ...found, spare: usable, missing, pairs: pairsOf(found.shown, down, up) }
+  return { ...found, spare: usable, states, missing, pairs: pairsOf(found.shown, down, up) }
 }
 
 // Whether a look is what the client draws of the stand-in anyway: a cauldron of water where water has no
@@ -77,11 +77,16 @@ const keyOf = props => Object.entries(props).map(p => p.join('=')).join(',')
 export function dressBlocks (files, shown) {
   const own = new Map()
   for (const { block, looks } of shown) {
-    for (const { look, carrier } of looks) {
+    for (const { look, carrier, how } of looks) {
       const parts = look.parts.length ? look.parts : [{ model: nothing(files) }]
-      const colored = look.shape.tinted && !carrier.facts.tinted && tintOf(block.name, block.facts)
+      const color = look.shape.tinted && tintOf(block.name, block.facts)
+      const colored = color && !carrier.facts.tinted && color
+      const bleached = look.shape.tinted && !color && carrier.facts.tinted
+      const dress = how === 'pieces'
+        ? model => inPieces(files, model, colored, bleached)
+        : model => colored ? painted(files, model, colored) : bleached ? files.untinted(model) : named(files, model)
       const drawn = parts.map(p => {
-        const all = [p].flat().map(({ model, ...turned }) => ({ model: colored ? painted(files, model, colored) : named(files, model), ...turned }))
+        const all = [p].flat().map(({ model, ...turned }) => ({ model: dress(model), ...turned }))
         return all.length > 1 ? all : all[0]
       })
       if (!own.has(carrier.block)) own.set(carrier.block, new Map())
@@ -131,30 +136,39 @@ function named (files, model) {
   return `minecraft:${bare(model)}`
 }
 
+// The keys of a model's pictures that the game colors by the biome.
+function gray ({ elements = [], textures }) {
+  return new Set(elements.flatMap(e => Object.values(e.faces)).filter(f => f.tintindex !== undefined).map(f => lastOf(textures, f.texture.slice(1))))
+}
+
+// The picture `name` painted in one color.
+function paint (files, name, kind) {
+  const picture = `${name}_${kind}`
+  files.put(`assets/refract/textures/${picture}.png`, tint(`textures/${name}.png`, COLORS[kind]))
+  return `refract:${picture}`
+}
+
 // A model with what the game would color by the biome painted in one color.
 function painted (files, name, kind) {
-  const { elements = [], textures } = resolve(files.newest, name)
-  const gray = new Set()
-  for (const e of elements) for (const f of Object.values(e.faces)) if (f.tintindex !== undefined) gray.add(last(textures, f.texture))
-  if (!gray.size) return named(files, name)
+  const model = resolve(files.newest, name)
+  const keys = gray(model)
+  if (!keys.size) return named(files, name)
   files.model(name)
   const path = `${bare(name)}_${kind}`
   files.put(`assets/refract/models/${path}.json`, text({
     parent: `minecraft:${bare(name)}`,
-    textures: Object.fromEntries([...gray].map(key => {
-      const picture = `${textures[key]}_${kind}`
-      files.put(`assets/refract/textures/${picture}.png`, tint(`textures/${textures[key]}.png`, COLORS[kind]))
-      return [key, `refract:${picture}`]
-    }))
+    textures: Object.fromEntries([...keys].map(key => [key, paint(files, model.textures[key], kind)]))
   }))
   return `refract:${path}`
 }
 
-// The name a face's texture goes by that has a picture, and no other name, behind it.
-function last (textures, name) {
-  let key = name.slice(1)
-  while (textures[key]?.startsWith('#')) key = textures[key].slice(1)
-  return key
+// A model cut along the holes in its pictures, in one color if `kind` names one.
+function inPieces (files, name, kind, plain) {
+  const model = resolve(files.newest, name)
+  if (!model.elements) return named(files, name)
+  const keys = kind ? gray(model) : new Set()
+  const as = keys.size ? { as: (t, key) => keys.has(key) ? paint(files, t, kind) : `minecraft:${t}`, mark: `_${kind}` } : {}
+  return files.pieces(name, t => holed(files.newest, t), { plain, ...as })
 }
 
 function nothing (files) {

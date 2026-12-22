@@ -6,6 +6,7 @@
 // then what a click does, then what is aimed at. Blocks come in the order of wanted.js, and one that
 // can't have all of its looks gets none.
 import { apart } from './facts.js'
+import { reach } from './states.js'
 import { tintOf } from './tint.js'
 
 /** Why a block has no look, as the report counts them. */
@@ -35,7 +36,7 @@ const BEST = [35, 49]
 // The first protocol whose client asks the server about each dig and puts back what it wasn't granted. A
 // block that breaks at a touch is asked for once, without a finish, so if the real one takes longer it never
 // breaks. For older clients the engine sends the finish (engine/steps/s758_759/digs.calx).
-const ASKS = 759
+export const ASKS = 759
 
 // Ticks to dig a state with `tool`, or by hand without one. One that takes less than a tick breaks at a touch.
 function ticks (is, facts, tool, speed) {
@@ -67,6 +68,48 @@ function pace (real, facts, is, by, protocol) {
 
 const volume = ([missing, extra]) => missing * 4 + extra
 
+// The first protocol whose client leaves out the dots of a hole where it draws what is see-through. Older ones
+// draw nothing there, but nothing behind it either: of two crossed planes half of one is gone.
+const LEAVES_OUT = 755
+
+/**
+ * How `look` goes on `carrier`: 'whole', as its model is; 'pieces', cut along the holes in its pictures; or the
+ * reason (a key of WHY) why it can't.
+ */
+export function way (look, carrier, protocol) {
+  const { is, only } = carrier
+  const { shape, veil, still, covers } = look.shape
+  if (is.solid && !look.opaque) return shape === 'cube' ? 'clear' : 'shape'
+  const can = draws(carrier)
+  const cut = veil === 1 && (can === 0 || (can === 2 && protocol < LEAVES_OUT))
+  if (cut ? !still : veil > can) return 'clear'
+  // A block next to it isn't drawn on the side the carrier covers. If the look leaves that open, one sees
+  // through the world there.
+  if (is.hides && !is.solid && !only && SIDES.some(side => hidden(is.outline, side) & ~covers[side])) return 'shape'
+  return cut ? 'pieces' : 'whole'
+}
+
+const SIDES = ['down', 'up', 'north', 'south', 'west', 'east']
+const LINE = Array.from({ length: 16 }, (_, i) => 1n << BigInt(i))
+const ACROSS = LINE.reduce((a, b) => a | b)
+const DOWN = LINE.reduce((a, _, i) => a | 1n << BigInt(i * 16), 0n)
+const EDGES = [ACROSS, ACROSS << 240n, DOWN, DOWN << 15n]
+
+// What of a neighbor's side a carrier hides, as `reach` counts it. The game leaves a side out if all of it is
+// covered. Those of blocks, slabs, stairs and snow go from edge to edge, so a carrier that has none of the edges
+// to itself, such as a cactus, hides nothing that shows.
+const sides = new Map()
+function hidden (outline, side) {
+  if (!sides.has(outline)) {
+    const boxes = outline.map(b => [b.slice(0, 3), b.slice(3)])
+    sides.set(outline, Object.fromEntries(SIDES.map(s => {
+      const all = reach(boxes, s)
+      return [s, EDGES.some(e => (all & e) === e) ? all : 0n]
+    })))
+  }
+  return sides.get(outline)[side]
+}
+
 /**
  * What it costs to show `look` of `block` on `carrier`, or the reason (a key of WHY) why it can't be.
  * `now` is the state the version shows for it today, as an entry of `carriers().states`, and `protocol`
@@ -76,8 +119,8 @@ export function cost (block, look, carrier, now, protocol) {
   const { is, facts } = carrier
   const real = look.is
   const [mine, its] = [about(block.name, block.facts), about(carrier.block, facts)]
-  if (is.solid && !look.opaque) return look.shape.shape === 'cube' ? 'clear' : 'shape'
-  if (look.shape.veil > draws(carrier)) return 'clear'
+  const how = way(look, carrier, protocol)
+  if (how !== 'whole' && how !== 'pieces') return how
   if (carrier.only && !(mine.type === its.type && Object.entries(carrier.props).every(([k, v]) => carrier.free?.includes(k) || (look.props[k] ?? v) === v))) return 'shape'
   if (carrier.wet !== look.wet && carrier.wet !== now.wet) return 'shape'
   // Where the server has something and the client nothing, a step ends with a jerk back.
@@ -107,6 +150,8 @@ export function cost (block, look, carrier, now, protocol) {
   // One color in every biome.
   if (tint && !its.tint) sum += 0.5
   sum += Math.abs(real.light - is.light) / 15
+  // More to draw than a model has.
+  if (how === 'pieces') sum += 0.3
   // Leaves and the like are few, and the only ones for what light gets through.
   if (!is.solid && look.opaque) sum += 2.5
   return sum > MOST ? 'shape' : sum
@@ -168,6 +213,7 @@ export function match (blocks, spare, now, protocol) {
       if (!shared.has(key)) shared.set(key, new Set())
       shared.get(key).add(carrier)
     }
+    for (const l of found.looks) l.how = way(l.look, l.carrier, protocol)
     shown.push({ block, ...found })
   }
   return { shown, left, free: [...free.values()].flat() }

@@ -16,12 +16,12 @@ module steps.s777_778.entry
 
 import state.{Bound, Dir, State}
 import step.{Step, Table}
-import steps.s777_778.clientbound.{AddEntityMotion, AddTransientBlock, Advancements, AwardStats, BlockAction, BlockChange, Chunk, ChunkBiomes, ContainerContent, ContainerSetSlot, DebugBlockValue, DebugChunkValue, DebugEntityValue, DebugEvent, EntityMetadata, Explode, LevelEvent, LevelParticles, Login, MerchantOffers, MoveEntityPos, MoveEntityPosRot, MultiBlockChange, OpenScreen, PlaceGhostRecipe, RecipeBookAdd, RemoveEntities, RemoveMobEffect, Respawn, SetCursorItem, SetData, SetEquipment, SetPlayerInventory, Sound, SoundEntity, SpawnEntity, SyncEntityPosition, Transfer, UnloadChunk, UpdateMobEffect, UpdateRecipes}
+import steps.s777_778.clientbound.{ActionsDone, AddEntityMotion, AddTransientBlock, Advancements, AwardStats, BlockAction, BlockChange, Chunk, ChunkBiomes, ContainerContent, ContainerSetSlot, DebugBlockValue, DebugChunkValue, DebugEntityValue, DebugEvent, EntityMetadata, Explode, LevelEvent, LevelParticles, Login, MerchantOffers, MoveEntityPos, MoveEntityPosRot, MultiBlockChange, OpenScreen, PlaceGhostRecipe, RecipeBookAdd, RemoveEntities, RemoveMobEffect, Respawn, SetCursorItem, SetData, SetEquipment, SetPlayerInventory, Sound, SoundEntity, SpawnEntity, SyncEntityPosition, Transfer, UnloadChunk, UpdateMobEffect, UpdateRecipes}
 import steps.s777_778.commands.{Commands}
 import steps.s777_778.login.{LoginFinished, ProxyLogin}
 import steps.s777_778.packs.{Answer, Offer, OtherPack}
 import steps.s777_778.registries.{RegistryData, UpdateTags}
-import steps.s777_778.serverbound.{ContainerClick, PlayerAction, SetCreativeModeSlot}
+import steps.s777_778.serverbound.{ContainerClick, PlayerAction, SetCreativeModeSlot, UseItemOn}
 import steps.s777_778.store.{Store, new_store}
 
 pub fn step() -> Step {
@@ -94,6 +94,8 @@ pub fn step() -> Step {
     t.custom<DebugEntityValue>(down, play, cb, "debug_entity_value")
     t.custom<DebugEvent>(down, play, cb, "debug_event")
 
+    t.rewrite<ActionsDone>(down, play, cb, "acknowledge_player_digging")
+
     // Refract's own resource pack (`packs.calx`).
     t.custom<Offer>(down, play, cb, "chunk_batch_start")
     t.custom<OtherPack>(down, play, cb, "add_resource_pack")
@@ -101,6 +103,7 @@ pub fn step() -> Step {
 
     // Serverbound play.
     t.rewrite<PlayerAction>(down, play, sb, "block_dig")
+    t.rewrite<UseItemOn>(down, play, sb, "block_place")
     t.rewrite<SetCreativeModeSlot>(down, play, sb, "set_creative_slot")
     t.rewrite<ContainerClick>(down, play, sb, "window_click")
     return t.build(new_store)

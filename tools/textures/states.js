@@ -1,6 +1,6 @@
 // How the newest client draws each block state: which models, turned which way, and what shape that is.
 import { inflateSync } from 'node:zlib'
-import { resolve } from './files.js'
+import { bare, resolve } from './files.js'
 
 const pairsOf = key => key ? key.split(',').map(p => p.split('=')) : []
 const holds = (props, when) => Object.entries(when).every(([key, wanted]) => String(wanted).split('|').includes(props[key]))
@@ -64,8 +64,10 @@ export function drawer (jar, loose = false) {
   }
 }
 
-const seen = new Map()
+const pictures = new WeakMap()
 function alphaOf (jar, name) {
+  if (!pictures.has(jar)) pictures.set(jar, new Map())
+  const seen = pictures.get(jar)
   if (!seen.has(name)) seen.set(name, jar.has(`textures/${name}.png`) ? alpha(jar.read(`textures/${name}.png`)) : null)
   return seen.get(name)
 }
@@ -136,6 +138,22 @@ function veil (jar, name, element, side) {
   return most
 }
 
+/**
+ * Whether the holes in the picture `name` stay where they are and all else in it hides what is behind, so that
+ * a model can be cut along them. A moving picture may have them elsewhere in its next frame.
+ */
+export function still (jar, name) {
+  const picture = alphaOf(jar, name)
+  if (!picture) return false
+  const { width, height, at } = picture
+  if (height % width) return false
+  const frame = width * width
+  return at.every((a, i) => (a === 0 || a === 255) && a === at[i % frame])
+}
+
+/** Whether the picture `name` has a dot that shows what is behind it. */
+export const holed = (jar, name) => alphaOf(jar, name).at.some(a => a < 255)
+
 const texture = (textures, name) => {
   for (let i = 0; name?.startsWith('#') && i < 10; i++) name = textures[name.slice(1)]
   return name
@@ -151,7 +169,8 @@ const full = e => e.from.every(n => n === 0) && e.to.every(n => n === 16) && !e.
 export function shapeOf (jar, parts) {
   const models = parts.flat().map(p => ({ ...p, ...resolve(jar, p.model) }))
   const elements = models.flatMap(m => (m.elements ?? []).map(e => ({ ...e, textures: m.textures })))
-  if (!elements.length) return { shape: 'none', names: [], veil: 0 }
+  if (!elements.length) return { shape: 'none', names: [], veil: 0, still: true, covers: coversOf([], () => []) }
+  // What each face shows of what is behind it.
   const veils = new Map(elements.map(e => [e, Object.keys(e.faces).map(side => veil(jar, texture(e.textures, e.faces[side].texture), e, side))]))
   const faces = elements.flatMap(e => Object.values(e.faces).map(f => ({ ...f, texture: texture(e.textures, f.texture) })))
   const box = [0, 1, 2].map(i => [Math.min(...elements.map(e => Math.min(e.from[i], e.to[i]))), Math.max(...elements.map(e => Math.max(e.from[i], e.to[i])))])
@@ -161,9 +180,112 @@ export function shapeOf (jar, parts) {
     names: [...new Set(faces.map(f => f.texture))],
     veil: Math.max(...[...veils.values()].flat())
   }
+  most.still = most.names.every(name => still(jar, name))
+  most.covers = coversOf(parts, model => (resolve(jar, model).elements ?? []).filter(e => {
+    const { textures } = resolve(jar, model)
+    return !(e.rotation?.angle) && Object.keys(e.faces).every(side => !veil(jar, texture(textures, e.faces[side].texture), e, side))
+  }))
   // Every model it may be drawn with must be whole for it to hide what is behind it.
   const whole = parts.every(p => [p].flat().every(({ model }) => (resolve(jar, model).elements ?? []).some(full)))
   if (whole) return { shape: elements.some(e => full(e) && veils.get(e).some(v => v > 0)) ? 'clear cube' : 'cube', ...most }
   const flat = elements.every(e => [0, 1, 2].some(i => e.from[i] === e.to[i]))
   return { shape: flat ? 'planes' : 'boxes', ...most }
+}
+
+const AXIS = { down: 1, up: 1, north: 2, south: 2, west: 0, east: 0 }
+const OTHER = { down: 'up', up: 'down', north: 'south', south: 'north', west: 'east', east: 'west' }
+
+/** Which of the 16 by 16 dots of `side` of a block the boxes reach that lie against it, a bit for each. */
+export function reach (boxes, side) {
+  const axis = AXIS[side]
+  const [a, b] = [0, 1, 2].filter(i => i !== axis)
+  let out = 0n
+  for (const [from, to] of boxes) {
+    if (side === 'down' || side === 'north' || side === 'west' ? from[axis] !== 0 : to[axis] !== 16) continue
+    for (let i = Math.max(0, Math.ceil(from[a])); i < Math.min(16, Math.floor(to[a])); i++) {
+      for (let j = Math.max(0, Math.ceil(from[b])); j < Math.min(16, Math.floor(to[b])); j++) out |= 1n << BigInt(i * 16 + j)
+    }
+  }
+  return out
+}
+
+// A point or a direction turned as a blockstates file turns a model: around x, then around y.
+const TURNS = [([x, y, z]) => [x, z, -y], ([x, y, z]) => [-z, y, x]]
+function turned (point, { x = 0, y = 0 }, middle = 8) {
+  let p = point.map(n => n - middle)
+  for (const [i, angle] of [x, y].entries()) for (let n = 0; n < angle / 90; n++) p = TURNS[i](p)
+  return p.map(n => n + middle)
+}
+
+// How much of each side of its space a look covers from within, whichever model the game picks for it: `reach`
+// of the boxes `whole` gives for a model, which let nothing through.
+function coversOf (parts, whole) {
+  const out = {}
+  for (const side of SIDES) {
+    out[side] = 0n
+    for (const p of parts) {
+      let all = -1n
+      for (const { model, z = 0, ...turn } of [p].flat()) {
+        const boxes = whole(model).filter(e => {
+          // A plane hides what is behind it from one side only.
+          const flat = [0, 1, 2].find(i => e.from[i] === e.to[i])
+          return flat === undefined || SIDES.some(s => AXIS[s] === flat && e.faces[s] && facing(s, turn) === OTHER[side])
+        }).map(({ from, to }) => {
+          const [p, q] = [turned(from, turn), turned(to, turn)]
+          return [p.map((n, i) => Math.min(n, q[i])), p.map((n, i) => Math.max(n, q[i]))]
+        })
+        all &= z ? 0n : reach(boxes, side)
+      }
+      out[side] |= all
+    }
+  }
+  return out
+}
+
+function facing (side, turn) {
+  const to = turned([0, 1, 2].map(i => i === AXIS[side] ? (side === 'down' || side === 'north' || side === 'west' ? -1 : 1) : 0), turn, 0)
+  return SIDES.find(s => to[AXIS[s]] === (s === 'down' || s === 'north' || s === 'west' ? -1 : 1))
+}
+
+// Along a side: where the picture's left and top are, from the element's corners. As UV above has it.
+const PLACES = {
+  down: ({ from: f, to: t }, a, b) => [f[0] + a * (t[0] - f[0]), f[1], t[2] - b * (t[2] - f[2])],
+  up: ({ from: f, to: t }, a, b) => [f[0] + a * (t[0] - f[0]), t[1], f[2] + b * (t[2] - f[2])],
+  north: ({ from: f, to: t }, a, b) => [t[0] - a * (t[0] - f[0]), t[1] - b * (t[1] - f[1]), f[2]],
+  south: ({ from: f, to: t }, a, b) => [f[0] + a * (t[0] - f[0]), t[1] - b * (t[1] - f[1]), t[2]],
+  west: ({ from: f, to: t }, a, b) => [f[0], t[1] - b * (t[1] - f[1]), f[2] + a * (t[2] - f[2])],
+  east: ({ from: f, to: t }, a, b) => [t[0], t[1] - b * (t[1] - f[1]), t[2] - a * (t[2] - f[2])]
+}
+
+/**
+ * Every dot that shows of a look, with its place, as a text: the same for a model and for that model cut in
+ * pieces. `jar` has the models, `newest` the pictures. `plain`: without what the biome colors.
+ */
+export function dots (jar, newest, parts, plain = false) {
+  const own = name => bare(name).replace(/^refract:(.*)_(grass|leaves|litter)$/, '$1')
+  return JSON.stringify(parts.map(p => [p].flat().map(({ model, ...turn }) => {
+    const { elements, textures, flat } = resolve(jar, model)
+    const out = []
+    for (const e of elements) {
+      for (const [side, face] of Object.entries(e.faces)) {
+        const name = own(texture(textures, face.texture))
+        const { width, height, at } = alphaOf(newest, name)
+        const uv = face.uv ?? UV[side](e)
+        const size = width / 16
+        const [u, v] = [0, 1].map(i => [Math.min(uv[i], uv[i + 2]) * size, Math.max(uv[i], uv[i + 2]) * size])
+        const how = JSON.stringify([side, name, e.rotation, e.shade !== false, face.cullface, plain ? undefined : face.tintindex])
+        for (let y = Math.floor(v[0]); y < Math.min(Math.ceil(v[1]), height); y++) {
+          for (let x = Math.floor(u[0]); x < Math.ceil(u[1]); x++) {
+            if (at[y * width + x] < 128) continue
+            // The middle of what the side has of the dot, first in the picture and then on the side.
+            const middle = [[x, u], [y, v]].map(([n, [low, high]]) => (Math.max(n, low) + Math.min(n + 1, high)) / 2 / size)
+            const [s, t] = middle.map((n, i) => (n - uv[i]) / (uv[i + 2] - uv[i]))
+            const [a, b] = [[s, t], [1 - t, s], [1 - s, 1 - t], [t, 1 - s]][(face.rotation ?? 0) / 90]
+            out.push(`${how} ${x} ${y} ${PLACES[side](e, a, b).map(n => Math.round(n * 100) / 100 + 0).join(' ')}`)
+          }
+        }
+      }
+    }
+    return [turn, flat, out.sort()]
+  })))
 }

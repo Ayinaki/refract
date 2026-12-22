@@ -16,10 +16,14 @@ the one the run was made from: it says which block is where.
   --newest <version>   the game to compare with, default 26.4.1
   --runs <dir>         where \`gh run download\` put the run: a folder for each version
   --out <dir>          gets worst.png, the least alike in pairs, the older game's on the left, and
-                       scores.tsv, a line for every block
+                       scores.tsv, a line for every block. Those in water come last: on most states
+                       of an older game there is none
   --most <n>           how many pairs worst.png has, default 60`
 
 const TILE = 96
+
+// Whether the block stands in water, which few carriers can. Those come last.
+const wet = c => c.state.includes('waterlogged=true')
 
 // Copies a stretch of a picture to a tile of the sheet, as large as it fits.
 function paste (sheet, picture, { x, y, w, h }, left, top) {
@@ -59,7 +63,7 @@ run(async () => {
       const [x, y] = [coarse(a, at), coarse(b, at)]
       return { state, picture: name, column: i % COLUMNS + 1, row: Math.floor(i / COLUMNS) + 1, at, a, b, score: x.reduce((n, v, j) => n + Math.abs(v - y[j]), 0) / x.length }
     })
-  }).sort((p, q) => q.score - p.score)
+  }).sort((p, q) => wet(p) - wet(q) || q.score - p.score)
   fs.mkdirSync(out, { recursive: true })
   fs.writeFileSync(path.join(out, 'scores.tsv'), all.map(c => [c.score.toFixed(1), c.picture, `column ${c.column}, row ${c.row} from below`, c.state].join('\t')).join('\n') + '\n')
   const worst = all.slice(0, Number(values.most))

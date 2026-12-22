@@ -18,6 +18,7 @@ export function shownOn (protocol, table = fs.readFileSync(TABLE)) {
     if (!protocols.includes(protocol)) { at = next; continue }
     at += 20
     varint()
+    for (let turns = varint(); turns > 0; turns--) { varint(); varint() }
     at += 5
     for (let items = varint(); items > 0; items--) { varint(); varint() }
     const pairs = []

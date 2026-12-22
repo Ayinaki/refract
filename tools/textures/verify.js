@@ -3,7 +3,7 @@
 // the rest of the tool got wrong.
 import { states } from './data.js'
 import { SINCE } from './files.js'
-import { drawer, drawings, partsOf } from './states.js'
+import { drawer, dots, drawings, partsOf } from './states.js'
 
 /** The first protocol that turns a model's element by any angle, and not just by steps of 22.5. */
 const ANY_ANGLE = 776
@@ -83,12 +83,15 @@ class Layers {
 export function strangers (pack, client, newest, shown, list) {
   const out = []
   const known = new Map(list.map(b => [b.name, b]))
-  const both = drawer(new Layers(pack, client), true)
+  const files = new Layers(pack, client)
+  const both = drawer(files, true)
   const [older, newer] = [drawings(client, true), drawings(newest, true)]
   // A picture painted in one color stands for the gray one.
   const plain = drawn => drawn && drawn.replace(/refract:([a-z0-9_/]+)_(grass|leaves|litter)\b/g, '$1')
   const looks = new Map()
-  for (const { block, looks: all } of shown) for (const { look, carrier } of all) looks.set(carrier.id, [block.name, look.props])
+  for (const { block, looks: all } of shown) for (const { look, carrier, how } of all) looks.set(carrier.id, { look: [block.name, look.props], colored: block.facts?.tinted, colors: carrier.facts.tinted, cut: how === 'pieces' && look.parts })
+  // What the game colors: faces with a number there. In the text of `drawings` it comes after the turn.
+  const gray = drawn => drawn && drawn.replace(/,(\d+),\d+,(\\"[a-z0-9_/]+\\"\])/g, ',$1,null,$2')
   let found = 0
   for (const path of pack.files.keys()) {
     const [, name] = /^assets\/minecraft\/blockstates\/(\w+)\.json$/.exec(path) ?? []
@@ -105,9 +108,15 @@ export function strangers (pack, client, newest, shown, list) {
       const said = file.variants ? partsOf({ variants: file.variants }, props) : []
       const parts = said.length || !file.multipart ? said : partsOf({ multipart: file.multipart }, props)
       const drawn = parts.length ? both(parts) : file.multipart ? null : older(name, props)
-      const look = looks.get(id)
+      const { look, colored, colors, cut } = looks.get(id) ?? {}
       if (look) found++
-      const wanted = look ? newer(...look) : older(name, props)
+      // A model in pieces shows dot for dot what the whole one does.
+      if (cut) {
+        if (dots(files, newest, parts) !== dots(newest, newest, cut, colors && !colored)) out.push(`${path}: ${JSON.stringify(props)} doesn't show ${look[0]} ${JSON.stringify(look[1])} dot for dot`)
+        continue
+      }
+      // Nothing colors a block that has no color, whatever its model says.
+      const wanted = !look ? older(name, props) : colors && !colored ? gray(newer(...look)) : newer(...look)
       if (plain(drawn) !== wanted) out.push(`${path}: ${JSON.stringify(props)} isn't drawn as ${look ? `${look[0]} ${JSON.stringify(look[1])}` : 'the client does'}`)
     }
   }

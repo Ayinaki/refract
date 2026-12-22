@@ -3,7 +3,8 @@
 //
 // It reads which items and blocks each older game lacks from the engine's own mappings, and what they
 // look like from Minecraft's clients, which it fetches to build/textures. `--check` needs none of them
-// and only says whether something it works by has changed since it last ran.
+// and only says whether something it works by has changed since it last ran. `--only 1.16.5,1.21.1` makes those
+// packs alone, to try something: what it leaves in engine/gen is not to be committed.
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
@@ -20,6 +21,7 @@ import { NAMED, dressItems } from './items.js'
 import { Jar, VERSION, fetchJar, locate } from './jar.js'
 import { BLOCKS } from './looks.js'
 import { above, below } from './mappings.js'
+import { ASKS } from './match.js'
 import { Bytes, finish, plan, recipe } from './recipe.js'
 import { faults, strangers } from './verify.js'
 import { met } from './wanted.js'
@@ -137,6 +139,7 @@ async function make (entry, world, minecraftData) {
     const other = protocols.find(p => below(p, registry).join() !== own)
     if (other) throw new Error(`${other} and ${protocol} can't share a pack: their tables of ${registry}s differ`)
   }
+  const pairs = chosen?.pairs ?? (blocks ? blockPairs(blocks.show, blocks.clear, below(protocol)) : [])
   return {
     version,
     protocols,
@@ -146,9 +149,28 @@ async function make (entry, world, minecraftData) {
     lacks,
     list,
     chosen,
-    states: runs(chosen?.pairs ?? (blocks ? blockPairs(blocks.show, blocks.clear, below(protocol)) : []))
+    states: runs(pairs),
+    turns: chosen && protocol < ASKS ? turning(chosen, pairs, below(protocol)) : []
   }
 }
+
+// The states, as [first, count], that a client without the server's word on each dig changes by itself
+// when a block beside them changes: those it gets as a block that turns and lends a state here.
+function turning ({ shown, states }, pairs, down) {
+  const kinds = new Set(shown.flatMap(s => s.looks).filter(l => l.carrier.turns).map(l => l.carrier.block))
+  const to = new Map(pairs)
+  const out = []
+  for (let id = 0; id < down.length; id++) {
+    if (!kinds.has(states[down[to.get(id) ?? id]]?.block)) continue
+    const last = out.at(-1)
+    if (last && last[0] + last[1] === id) last[1]++
+    else out.push([id, 1])
+  }
+  return out
+}
+
+// The files of the client that `made` of files.js is made from.
+const filesOf = ({ file, pictures = [] }) => [file, ...pictures.map(p => p.file)].filter(Boolean)
 
 /** How a client with the pack tells its items apart. The numbers are those of `How` in looks.calx. */
 const how = protocol => protocol < 477 ? 0 : protocol < NAMED ? 1 : 2
@@ -169,10 +191,14 @@ export function table (packs, sizes) {
   for (const [id, { key, title }] of [...named].sort((a, b) => a[0] - b[0])) { names.varint(id - last).text(key).text(title); last = id }
   const out = new Bytes()
   out.varint(packs.length)
-  for (const [i, { protocols, items: list, states }] of packs.entries()) {
+  for (const [i, { protocols, items: list, states, turns = [] }] of packs.entries()) {
     const one = new Bytes().varint(protocols.length)
     for (const p of protocols) one.varint(p)
-    one.raw(Buffer.from(sizes[i].sha1, 'hex')).varint(sizes[i].size).raw([how(protocols[0])])
+    one.raw(Buffer.from(sizes[i].sha1, 'hex')).varint(sizes[i].size)
+    one.varint(turns.length)
+    last = 0
+    for (const [first, count] of turns) { one.varint(first - last).varint(count); last = first + count }
+    one.raw([how(protocols[0])])
     // The stand-ins of these items when the pack was made. A test compares them with the mappings.
     const down = below(protocols[0], 'item')
     one.u32(crc32(list.reduce((b, { id }) => b.varint(down[id]), new Bytes()).done()))
@@ -188,7 +214,7 @@ export function table (packs, sizes) {
     }
     out.varint(one.length).raw(one.done())
   }
-  const head = new Bytes().raw('RFLK').raw([1])
+  const head = new Bytes().raw('RFLK').raw([2])
   return head.u32(head.length + 4 + out.length).raw(out.done()).raw(names.done()).done()
 }
 
@@ -225,7 +251,7 @@ function write (made, packs) {
 }
 
 async function main () {
-  const { values: options } = parseArgs({ options: { check: { type: 'boolean' }, 'minecraft-data': { type: 'string', default: path.join(ROOT, '../refract-ref/minecraft-data') } } })
+  const { values: options } = parseArgs({ options: { check: { type: 'boolean' }, only: { type: 'string' }, 'minecraft-data': { type: 'string', default: path.join(ROOT, '../refract-ref/minecraft-data') } } })
   if (options.check) {
     if (JSON.parse(fs.readFileSync(MADE, 'utf8')).inputs !== inputs()) throw new Error('what the packs are made from has changed since they were')
     return
@@ -233,9 +259,10 @@ async function main () {
   const newest = await fetchJar(VERSION, OUT)
   const world = { jar: newest, facts: factsOf(FACTS, VERSION, newest), often: met(newest) }
   const packs = []
-  for (const entry of CLIENTS) packs.push(await make(entry, world, options['minecraft-data']))
+  const asked = options.only?.split(',')
+  for (const entry of CLIENTS.filter(c => !asked || asked.includes(c.version))) packs.push(await make(entry, world, options['minecraft-data']))
   const there = packs.filter(Boolean)
-  const first = plan(newest, locate(newest, there.flatMap(p => [...p.files.values()].map(f => f.file).filter(Boolean))), there)
+  const first = plan(newest, locate(newest, there.flatMap(p => [...p.files.values()].flatMap(filesOf))), there)
   // The files the plugin changes are made by the engine's own code, which must have the recipe for
   // them first. With those the packs can be laid out, and the engine makes them all as a check.
   write(first, there)
@@ -259,7 +286,7 @@ async function main () {
   })
   if (wrong.length) throw new Error(`${wrong.length} faults in the packs:\n${wrong.slice(0, 40).join('\n')}`)
   const { parts, files } = first.where
-  fs.writeFileSync(MADE, `{
+  if (!asked) fs.writeFileSync(MADE, `{
   "inputs": ${JSON.stringify(inputs())},
   "version": ${JSON.stringify(VERSION)},
   "fetched": ${JSON.stringify({ parts: parts.length, bytes: parts.reduce((n, p) => n + p.to - p.from, 0), files: files.length, used: first.fetched })},

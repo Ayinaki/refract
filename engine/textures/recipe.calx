@@ -19,6 +19,9 @@
 ///               2 a tinted texture:  3 bytes RGB
 ///               3 a cut-out model:   1 byte quarters, text
 ///               4 an edited text:    edits: bytes since the last, how many to drop, text to put there
+///               5 a model in pieces: 1 byte how (`cutout.calx`), pictures: text key, text name, then as the
+///                                    file itself where in the source, packed length, length and method,
+///                                    with a length of 0 for one without holes
 /// 3 index:    u32 for each entry: where it is in section 4
 /// 4 entries:  1 byte zip method, plus 1 if the bytes are in section 5 and not in the source, where,
 ///             packed length, length, u32 CRC, text path
@@ -29,6 +32,7 @@ module textures.recipe
 
 import gen.looks.{RECIPE}
 import std.hash.{sha256}
+import textures.cutout.{Cloth, cut_out}
 import textures.picture.{pieces, tinted}
 import textures.zip.{File, central, end, local, unpack}
 import wire.{MAX_STRING, Reader}
@@ -52,12 +56,12 @@ pub struct Recipe {
     starts: List<usize>
 }
 
-const FORMAT: u8 = 2
+const FORMAT: u8 = 3
 const MOST: usize = 1048576
 
-/// How many files one call changes, and how many files one slice of a pack has. Either takes well
-/// under a millisecond.
-const CHANGES: usize = 128
+/// How many files one call changes, and how many files one slice of a pack has. Either takes about a
+/// millisecond.
+const CHANGES: usize = 16
 const SLICE: usize = 768
 
 // The sections, by their place in `starts`.
@@ -259,12 +263,8 @@ fn changes(r: mut Reader, from: usize, source: List<u8>) -> List<List<u8>> ! Err
             continue
         }
         let kind = try r.u8()
-        let (at, packed, size) = (try number(mut r), try number(mut r), try r.varint())
-        let method = try r.u8()
-        if at + packed > source.len() {
-            fail "the textures are {source.len()} bytes, and one is at {at + packed}"
-        }
-        match changed(kind, mut r, try unpack(source[at..at + packed], method, u32.wrap(size))) {
+        let plain = try original(mut r, source)
+        match changed(kind, mut r, plain, source) {
             ok(bytes) => out.push(bytes),
             err(e) => fail "file {i} to change: {e}",
         }
@@ -272,13 +272,33 @@ fn changes(r: mut Reader, from: usize, source: List<u8>) -> List<List<u8>> ! Err
     return out
 }
 
-fn changed(kind: u8, r: mut Reader, plain: List<u8>) -> List<u8> ! Error {
+// A file the client has, unpacked. `r` is where a change says which.
+fn original(r: mut Reader, source: List<u8>) -> List<u8> ! Error {
+    let (at, packed, size) = (try number(mut r), try number(mut r), try r.varint())
+    let method = try r.u8()
+    if at + packed > source.len() {
+        fail "the textures are {source.len()} bytes, and one is at {at + packed}"
+    }
+    return try unpack(source[at..at + packed], method, u32.wrap(size))
+}
+
+fn changed(kind: u8, r: mut Reader, plain: List<u8>, source: List<u8>) -> List<u8> ! Error {
     if kind == 2 {
         return try tinted(plain, try r.bytes(3))
     }
     if kind == 3 {
         let quarters = try r.u8()
         return try pieces(plain, quarters, try r.string(MAX_STRING))
+    }
+    if kind == 5 {
+        let how = try r.u8()
+        var cloths = List<Cloth>()
+        for _ in 0usize..(try r.count(MOST)) {
+            let (key, name) = (try r.string(MAX_STRING), try r.string(MAX_STRING))
+            let png = try original(mut r, source)
+            cloths.push(Cloth { key: key, name: name, png: if png.is_empty() { none } else { some(png) } })
+        }
+        return try cut_out(plain, how, cloths)
     }
     if kind != 4 {
         fail "nothing is done by {kind}"

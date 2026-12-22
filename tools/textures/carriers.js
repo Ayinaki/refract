@@ -16,7 +16,7 @@ import { drawings } from './states.js'
  * `clicks`: the client takes a click for its own (it opens, it is tuned), so it sends the click but
  *   does nothing more by itself: what the player holds in the other hand isn't used.
  * `turns`: up to 1.18.2 the client itself changes such a state when a block next to it changes, and
- *   keeps the change. The engine has the neighbors sent again (`docs/dev/LEGACY_TEXTURES.md`).
+ *   keeps the change. The engine has the neighbors sent again (`turns` of engine/textures/looks.calx).
  * `only`: carries nothing but blocks of the same class, because the client does something with it that only
  *   fits those: a door opens.
  */
@@ -37,7 +37,7 @@ export const FREE = {
   HugeMushroomBlock: { free: [] },
   // What is on a tripwire, and what it is tied to, shows in no way or in one several others share.
   TripWireBlock: { free: ['powered', 'disarmed', 'attached', 'north', 'east', 'south', 'west'], turns: true },
-  WeightedPressurePlateBlock: { free: ['power'], turns: true },
+  WeightedPressurePlateBlock: { free: ['power'] },
   SugarCaneBlock: { free: ['age'] },
   SaplingBlock: { free: ['stage'], turns: true },
   MangrovePropaguleBlock: { free: ['stage', 'age'], turns: true },
@@ -59,7 +59,8 @@ export const FREE = {
   WeatheringCopperDoorBlock: { free: ['powered'], only: true },
   TrapDoorBlock: { free: ['powered'], only: true },
   WeatheringCopperTrapDoorBlock: { free: ['powered'], only: true },
-  FenceGateBlock: { free: ['powered'], only: true, turns: true },
+  // Whether it stands in a wall the client works out by itself, and right.
+  FenceGateBlock: { free: ['powered'], only: true },
   TntBlock: { free: ['unstable'] },
   CreakingHeartBlock: { free: ['natural'] }
 }

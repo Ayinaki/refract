@@ -3,7 +3,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-const KEYS = ['collision', 'outline', 'light', 'dims', 'solid', 'hard', 'moved', 'replaced']
+const KEYS = ['collision', 'outline', 'light', 'dims', 'solid', 'hard', 'moved', 'replaced', 'hides']
 
 /** The blocks of `version` by name, each with `at(n)`: what its `n`th state is. */
 export function factsOf (folder, version, jar) {

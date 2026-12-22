@@ -278,7 +278,7 @@ fn relay(net: NetCtx, t: mut Translator, out: mut Output, dbg: mut Debug, player
         let problem = out.problems[0].copy()
         try net.log(LOG_LEVEL_WARN, "Translation error in {problem.step} for {problem.name} on {problem.protocol}: {problem.message}")
     }
-    try emit(net, out, direction)
+    try emit(net, protocol, out, direction)
     return problems
 }
 
@@ -412,7 +412,7 @@ fn trace_output(net: NetCtx, t: Translator, player: String, protocol: i32, way: 
     say(net, LOG_LEVEL_INFO, trace_line(player, way == Bound.Clientbound, input.state, input.id, input.name, input.size, outs, fields))
 }
 
-fn emit(net: NetCtx, out: Output, direction: u32) ! AbiError {
+fn emit(net: NetCtx, protocol: i32, out: Output, direction: u32) ! AbiError {
     var replaced = false
     for packet in out.to_client {
         if not replaced and direction == DIRECTION_CLIENTBOUND {
@@ -431,6 +431,6 @@ fn emit(net: NetCtx, out: Output, direction: u32) ! AbiError {
         }
     }
     if not replaced { try net.packet_cancel() }
-    if not out.asks.is_empty() { ask(net, CURRENT, out.asks) }
+    ask(net, CURRENT, protocol, out.asks.copy(), out.around.copy())
     if let reason = out.close { try net.connection_disconnect(CURRENT, to_bytes(Tag.String(reason.copy()))) }
 }

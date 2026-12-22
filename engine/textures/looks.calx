@@ -6,7 +6,8 @@
 ///
 /// ```text
 /// "RFLK", 1 byte format, u32 where the names start
-/// packs: bytes: protocols, 20 bytes SHA-1, size, 1 byte how, u32 of the items' stand-ins, and
+/// packs: bytes: protocols, 20 bytes SHA-1, size, turns, 1 byte how, u32 of the items' stand-ins, and
+///   turns:  states the client changes by itself: first since the end of the last, count
 ///   items:  item since, 0 or 1 + the item it goes as
 ///   states: first since, count, target, step
 /// names: item since, text name in the game's registry or nothing, text English name or nothing
@@ -81,12 +82,14 @@ pub struct Looks {
     /// In the order of their IDs.
     pub items: List<Item>
     pub states: List<Run>
+    /// Whether the client changes some of what these states go as by itself, see `turns`.
+    pub turns: bool
     /// A checksum of the stand-ins these items had when the pack was made, which a test holds against
     /// the mappings: CRC32 of their IDs in the client, as VarInts.
     pub bases: u32
 }
 
-const FORMAT: u8 = 1
+const FORMAT: u8 = 2
 const MOST: usize = 65536
 
 // The data is generated, and a test reads it all, so a fault in it is a build fault and panics.
@@ -115,6 +118,39 @@ pub fn looks_for(protocol: i32) -> Looks {
         ok(made) => return made,
         err(e) => panic("gen/looks.bin: {e.message}. Run node tools/textures/build.js"),
     }
+}
+
+/// Whether a client of `protocol` that has its pack changes block state `state` by itself when a block
+/// beside it changes. Up to 1.18.2 a client works out what the player's own digging and building does
+/// to the blocks around, and the server says nothing of those that stay as they were. That is right for
+/// the block the client has there, a note block or a tripwire, which then shows another newer block
+/// or none.
+pub fn turns(protocol: i32, state: i32) -> bool {
+    match turns_of(protocol, state) {
+        ok(said) => return said,
+        err(e) => panic("gen/looks.bin: {e.message}. Run node tools/textures/build.js"),
+    }
+}
+
+fn turns_of(protocol: i32, state: i32) -> bool ! WireError {
+    var r = Reader.new(LOOKS[..])
+    _ = try open(mut r)
+    for _ in 0usize..(try r.count(MOST)) {
+        let next = usize.wrap(try r.varint()) + r.mark()
+        if (try head(mut r)).protocols.contains(protocol) {
+            var end = 0
+            for _ in 0usize..(try r.count(MOST)) {
+                let first = end + (try r.varint())
+                end = first + (try r.varint())
+                if state >= first and state < end {
+                    return true
+                }
+            }
+            return false
+        }
+        r.seek(next)
+    }
+    return false
 }
 
 // Reads up to the packs, and gives where the names start.
@@ -156,10 +192,14 @@ fn looks_of(protocol: i32) -> Looks ! WireError {
         }
         r.seek(next)
     }
-    return Looks { how: How.Swap, items: [], states: [], bases: 0 }
+    return Looks { how: How.Swap, items: [], states: [], turns: false, bases: 0 }
 }
 
 fn body(r: mut Reader, names: usize) -> Looks ! WireError {
+    let turning = try r.count(MOST)
+    for _ in 0usize..turning * 2 {
+        _ = try r.varint()
+    }
     let how = match try r.u8() {
         0 => How.Swap,
         1 => How.Number,
@@ -194,7 +234,7 @@ fn body(r: mut Reader, names: usize) -> Looks ! WireError {
         first += try r.varint()
         states.push(Run { first: first, count: try r.varint(), target: try r.varint(), step: try r.varint() })
     }
-    return Looks { how: how, items: items, states: states, bases: bases }
+    return Looks { how: how, items: items, states: states, turns: turning > 0usize, bases: bases }
 }
 
 @test
@@ -219,4 +259,13 @@ fn the_table_reads_to_its_end() {
     let (key, title) = (r.string(MAX_STRING)!, r.string(MAX_STRING)!)
     assert(not (key.is_empty() and title.is_empty()) and r.left() == 0usize)
     assert(pack_for(779) == none and looks_for(779).items.is_empty())
+}
+
+@test
+fn a_client_up_to_1_18_2_turns_what_goes_as_a_note_block() {
+    // 26.4's note blocks and cherry planks, which 1.16.5 has as one of them; and stone.
+    let (note_block, planks, stone) = (680, 20, 1)
+    assert(looks_for(754).turns and turns(754, note_block) and turns(754, planks) and not turns(754, stone))
+    // 1.21.1 asks the server about each dig, and 26.4 has no pack.
+    assert(not looks_for(767).turns and not turns(767, note_block) and not turns(778, note_block))
 }

@@ -5,8 +5,10 @@ module steps.s777_778.serverbound
 
 import step.{Ctx, Handler}
 import steps.s777_778.store.{Store}
+import types.fires.{beside}
 
 const START_DESTROY_BLOCK: i32 = 0
+const STOP_DESTROY_BLOCK: i32 = 2
 
 const MAX_LIST: usize = 65536
 
@@ -22,7 +24,9 @@ const LAST_ACTION: i32 = 8
 /// stops the item in use and a stab swaps hands. An action 26.3 doesn't have is refused here:
 /// a server closes the connection over one.
 ///
-/// The start of a dig is also watched, for a fire being put out (`clientbound.BlockChange`).
+/// The start of a dig is also watched, for a fire being put out (`clientbound.BlockChange`), and
+/// both ends of one for a client that then changes the blocks around by itself (`Look.turns`): it takes
+/// a block away at the start if that breaks it, and else when it is done.
 pub struct PlayerAction {}
 
 impl Handler<Store> for PlayerAction {
@@ -37,7 +41,35 @@ impl Handler<Store> for PlayerAction {
             ctx.store.punch(at)
         }
         ctx.w.position(at, ctx.to)
-        ctx.r.copy_rest_to(mut ctx.w)
+        ctx.w.u8(try ctx.r.u8())
+        let sequence = try ctx.r.varint()
+        ctx.w.varint(sequence)
+        if action == START_DESTROY_BLOCK or action == STOP_DESTROY_BLOCK {
+            ctx.store.look.touched(at, sequence)
+        }
+    }
+}
+
+/// `block_place` (vanilla `use_item_on`), unchanged: the hand, the block and the side of it. The
+/// client may have opened a door, or built on that side, and changed the blocks around either
+/// (`Look.turns`).
+pub struct UseItemOn {}
+
+impl Handler<Store> for UseItemOn {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        let at = try ctx.r.position(ctx.from)
+        ctx.w.position(at, ctx.to)
+        let side = try ctx.r.varint()
+        ctx.w.varint(side)
+        // Where on the side, whether the player's head is in the block, and whether it is the world's border.
+        ctx.w.raw(try ctx.r.bytes(14))
+        let sequence = try ctx.r.varint()
+        ctx.w.varint(sequence)
+        ctx.store.look.touched(at, sequence)
+        if let built = beside(at, side) {
+            ctx.store.look.touched(built, sequence)
+        }
     }
 }
 

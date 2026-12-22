@@ -2,9 +2,11 @@
 // so the blocks are made up: the rules are the same.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { deflateSync } from 'node:zlib'
 import { carriers } from './carriers.js'
-import { match } from './match.js'
+import { match, way } from './match.js'
 import { shownOn } from './shown.js'
+import { dots, reach, shapeOf, still } from './states.js'
 import { strangers } from './verify.js'
 
 const CUBE = [[0, 0, 0, 16, 16, 16]]
@@ -92,6 +94,73 @@ test('no carrier is worse than the stand-in where the player would feel it', () 
   // From 1.19 on nobody finishes the dig of a block that breaks at a touch.
   assert.equal(why({ is: () => is({ hard: 0 }) }, {}, {}, 754), undefined)
   assert.equal(why({ is: () => is({ hard: 0 }) }, {}, {}, 767), 'quick')
+})
+
+// A picture two dots wide, each row's dots said as how much of them shows.
+function picture (...rows) {
+  const chunk = (type, body) => { const head = Buffer.alloc(8); head.writeUInt32BE(body.length); head.write(type, 4, 'latin1'); return Buffer.concat([head, body, Buffer.alloc(4)]) }
+  const size = Buffer.from([0, 0, 0, 2, 0, 0, 0, rows.length, 8, 6, 0, 0, 0])
+  const data = Buffer.from(rows.flatMap(([a, b]) => [0, 9, 9, 9, a, 9, 9, 9, b]))
+  return Buffer.concat([Buffer.alloc(8), chunk('IHDR', size), chunk('IDAT', deflateSync(data))])
+}
+
+/** A jar with `models` and `pictures`, each by its name after `block/`. */
+function jarOf (models, pictures) {
+  return {
+    has: f => /^models/.test(f) ? f.slice(13, -5) in models : f.slice(15, -4) in pictures,
+    json: f => models[f.slice(13, -5)],
+    read: f => pictures[f.slice(15, -4)]
+  }
+}
+
+test('holes are cut out where the carrier has none, and where they would hide what is behind', () => {
+  const plant = { opaque: false, shape: { shape: 'planes', veil: 1, still: true, covers: {} } }
+  const carrier = (layer, own = {}) => ({ facts: facts({ layer }), is: is({ solid: false, ...own }) })
+  assert.equal(way(plant, carrier('cutout'), 754), 'whole')
+  assert.equal(way(plant, carrier('solid'), 754), 'pieces')
+  assert.equal(way(plant, carrier('tripwire'), 754), 'pieces')
+  assert.equal(way(plant, carrier('tripwire'), 767), 'whole')
+  assert.equal(way({ ...plant, shape: { ...plant.shape, still: false } }, carrier('solid'), 754), 'clear')
+  assert.equal(way({ ...plant, shape: { ...plant.shape, veil: 2 } }, carrier('solid'), 754), 'clear')
+})
+
+test('a look covers what its carrier keeps the game from drawing', () => {
+  const plate = { hides: 1, solid: false, outline: [[0, 0, 0, 16, 8, 16]] }
+  const carrier = own => ({ facts: facts({ layer: 'cutout' }), is: is({ ...plate, ...own }) })
+  const box = (from, to, faces = FACES) => jarOf({ a: { textures: { all: 'block/a' }, elements: [{ from, to, faces }] } }, { a: picture([255, 255], [255, 255]) })
+  const on = (jar, own, turn = {}) => way({ opaque: false, shape: shapeOf(jar, [{ model: 'block/a', ...turn }]) }, carrier(own), 767)
+  assert.equal(on(box([0, 0, 0], [16, 8, 16])), 'whole')
+  assert.equal(on(box([0, 0, 0], [16, 12, 16])), 'whole')
+  assert.equal(on(box([0, 0, 0], [16, 7, 16])), 'shape')
+  assert.equal(on(box([1, 0, 0], [16, 8, 16])), 'shape')
+  assert.equal(on(box([1, 0, 0], [16, 8, 16]), { hides: 0 }), 'whole')
+  // Nothing that stands in the middle of a block hides a side of the next.
+  assert.equal(on(box([4, 4, 4], [8, 8, 8]), { outline: [[1, 0, 1, 15, 16, 15]] }), 'whole')
+  // Turned as the file with its states turns it: what faces north goes down, and east by a turn around y.
+  const north = box([0, 0, 0], [16, 16, 3])
+  const sides = turn => Object.entries(shapeOf(north, [{ model: 'block/a', ...turn }]).covers).filter(([, dots]) => dots === (1n << 256n) - 1n).map(([side]) => side)
+  assert.deepEqual([{}, { x: 90 }, { x: 270 }, { y: 90 }, { x: 90, y: 90 }].map(sides), [['north'], ['down'], ['up'], ['east'], ['down']])
+  assert.equal(reach([[[0, 0, 0], [16, 1, 1]]], 'down'), 0x0001000100010001000100010001000100010001000100010001000100010001n)
+})
+
+test('a model in pieces is the whole one dot for dot', () => {
+  const pictures = { a: picture([255, 0], [255, 255]), moves: picture([255, 0], [255, 255], [255, 255], [255, 255]), glass: picture([255, 99], [255, 255]) }
+  const face = (uv, own = {}) => ({ south: { uv, texture: '#all', ...own } })
+  const model = (...elements) => ({ textures: { all: 'block/a' }, elements })
+  const whole = model({ from: [0, 0, 8], to: [16, 16, 8], faces: face([0, 0, 16, 16]) })
+  const jar = jarOf({
+    whole,
+    pieces: model({ from: [0, 0, 8], to: [8, 16, 8], faces: face([0, 0, 8, 16]) }, { from: [8, 0, 8], to: [16, 8, 8], faces: face([8, 8, 16, 16]) }),
+    moved: model({ from: [0, 0, 8], to: [8, 16, 8], faces: face([0, 0, 8, 16]) }, { from: [8, 8, 8], to: [16, 16, 8], faces: face([8, 8, 16, 16]) }),
+    mirrored: model({ from: [0, 0, 8], to: [8, 16, 8], faces: face([8, 0, 0, 16]) }, { from: [8, 0, 8], to: [16, 8, 8], faces: face([8, 8, 16, 16]) }),
+    colored: model({ from: [0, 0, 8], to: [16, 16, 8], faces: face([0, 0, 16, 16], { tintindex: 0 }) })
+  }, pictures)
+  const of = (name, plain) => dots(jar, jar, [{ model: `block/${name}` }], plain)
+  assert.equal(of('pieces'), of('whole'))
+  assert.notEqual(of('moved'), of('whole'))
+  assert.notEqual(of('colored'), of('whole'))
+  assert.equal(of('colored', true), of('whole'))
+  assert.deepEqual(['a', 'moves', 'glass'].map(name => still(jar, `block/${name}`)), [true, false, false])
 })
 
 test('a pack that changes a real block, or misses a look, is found', () => {
