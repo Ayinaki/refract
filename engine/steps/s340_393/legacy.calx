@@ -1,0 +1,220 @@
+/// Names as 1.12.2 and older have them: one string, where `§` and a character set the colour or a style for
+/// what follows, up to the next colour or `§r` (`TextFormatting`, 1.12.2 jar). A colour ends the styles.
+///
+/// 1.13 has components instead: the name of an entity, an objective or a team, and a team's prefix and suffix.
+/// It also draws a team's names in the team's colour. Before it, a prefix that ends in the colour does that,
+/// and the outline of a glowing player takes its colour from there too (`Render.getTeamColor`).
+module steps.s340_393.legacy
+
+import std.json.{Json, parse}
+
+const COLOURS: [str; 16] = ["black", "dark_blue", "dark_green", "dark_aqua", "dark_red", "dark_purple", "gold", "gray", "dark_gray", "blue", "green", "aqua", "red", "light_purple", "yellow", "white"]
+const COLOUR_CODES: [rune; 16] = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f']
+const STYLES: [str; 5] = ["obfuscated", "bold", "strikethrough", "underlined", "italic"]
+const STYLE_CODES: [rune; 5] = ['k', 'l', 'm', 'n', 'o']
+
+/// What letters look like: the code of their colour, and a bit for each of `STYLES`.
+pub struct Look {
+    pub colour: rune? = none
+    pub styles: u32 = 0
+}
+
+/// How a team draws its names: `colour` as 1.13 sends it, the 16 colours, the five styles, and none.
+pub fn team_look(colour: i32) -> Look {
+    if colour >= 0 and colour < 16 { return Look { colour: some(COLOUR_CODES[usize.wrap(colour)]) } }
+    if colour >= 16 and colour < 21 { return Look { styles: 1u32 << u32.wrap(colour - 16) } }
+    return Look {}
+}
+
+/// Component `source` as a string of at most `limit` UTF-16 units, cut where it has to be.
+pub fn legacy(source: String, limit: usize) -> String {
+    let out = written(source, Look {}, some(Look {}), limit)
+    return out.text
+}
+
+/// A team's prefix for names in the look `team`. It leaves the names behind it in that look.
+pub fn prefix(source: String, team: Look, limit: usize) -> String {
+    // White and not a reset: the colour a glowing player gets is the last one here.
+    let after = Look { colour: some(team.colour ?? 'f'), styles: team.styles }
+    let whole = written(source, team, some(Look {}), limit)
+    if whole.now == some(team) { return whole.text }
+    let room = written(source, team, some(Look {}), limit - size(after))
+    return "{room.text}{codes(room.now, after)}"
+}
+
+/// Its suffix. What the name before it ends in isn't known, as a line of the sidebar can have codes of its own, so
+/// this begins with its own look if there is room for that.
+pub fn suffix(source: String, team: Look, limit: usize) -> String {
+    let whole = written(source, team, none, limit)
+    if not whole.cut { return whole.text }
+    return written(source, team, some(team), limit).text
+}
+
+struct Written {
+    text: String = ""
+    units: usize = 0
+    limit: usize
+    /// What a letter written next would look like, if that is known.
+    now: Look?
+    cut: bool = false
+}
+
+fn written(source: String, base: Look, now: Look?, limit: usize) -> Written {
+    var out = Written { limit: limit, now: now }
+    match parse(source.copy()) {
+        ok(tree) => append(tree, base, mut out),
+        err(_) => letters(source, base, mut out),
+    }
+    return out
+}
+
+fn append(tree: Json, base: Look, out: mut Written) {
+    match tree {
+        Json.Str(s) => letters(s, base, mut out),
+        Json.Array(parts) => {
+            // The first part is what the others hang on.
+            for i in 0usize..parts.len() {
+                append(parts[i], if i == 0usize { base } else { own_look(parts[0], base) }, mut out)
+            }
+        },
+        Json.Object(m) => {
+            let look = own_look(tree, base)
+            for key in ["text", "translate"] {
+                if let v = m.find(String(key)) { append(v, look, mut out) }
+            }
+            for key in ["with", "extra"] {
+                if let v = m.find(String(key)) {
+                    if let Json.Array(parts) = v {
+                        for part in parts { append(part, look, mut out) }
+                    }
+                }
+            }
+        },
+        _ => {},
+    }
+}
+
+fn own_look(tree: Json, base: Look) -> Look {
+    var look = base
+    if let Json.Object(m) = tree {
+        if let named = m.find(String("color")) {
+            if let Json.Str(name) = named {
+                for i in 0usize..16 {
+                    if name == COLOURS[i] { look.colour = some(COLOUR_CODES[i]) }
+                }
+                if name == "reset" { look.colour = none }
+            }
+        }
+        for i in 0usize..5 {
+            let bit = 1u32 << u32.wrap(i)
+            if let set = m.find(String(STYLES[i])) {
+                if let Json.Bool(on) = set { look.styles = if on { look.styles | bit } else { look.styles & ~bit } }
+            }
+        }
+    }
+    return look
+}
+
+// Letters in `look`, with the codes that text itself can have.
+fn letters(text: String, look: Look, out: mut Written) {
+    var wanted = look
+    var code = false
+    for ch in text.runes() {
+        if out.cut { return }
+        if code {
+            code = false
+            wanted = coded(ch, wanted, look)
+            continue
+        }
+        if ch == '§' {
+            code = true
+            continue
+        }
+        let before = codes(out.now, wanted)
+        let units = before.utf16_len() + (if u32(ch) > 0xffff { 2usize } else { 1usize })
+        if out.units + units > out.limit {
+            out.cut = true
+            return
+        }
+        out.text.push_str(before)
+        out.text.push(ch)
+        out.units += units
+        out.now = some(wanted)
+    }
+}
+
+fn coded(ch: rune, now: Look, look: Look) -> Look {
+    for i in 0usize..16 {
+        if COLOUR_CODES[i] == ch { return Look { colour: some(ch) } }
+    }
+    for i in 0usize..5 {
+        if STYLE_CODES[i] == ch { return Look { colour: now.colour, styles: now.styles | (1u32 << u32.wrap(i)) } }
+    }
+    return if ch == 'r' { look } else { now }
+}
+
+// What takes letters from the look `from` to `to`.
+fn codes(from: Look?, to: Look) -> String {
+    if from == some(to) { return String() }
+    var out = String()
+    var had = 0u32
+    match from {
+        some(f) if f.colour == to.colour and (f.styles & ~to.styles) == 0 => { had = f.styles },
+        _ => {
+            out.push('§')
+            out.push(to.colour ?? 'r')
+        },
+    }
+    for i in 0usize..5 {
+        let bit = 1u32 << u32.wrap(i)
+        if (to.styles & bit) != 0 and (had & bit) == 0 {
+            out.push('§')
+            out.push(STYLE_CODES[i])
+        }
+    }
+    return out
+}
+
+// The most units it takes to get to `look`.
+fn size(look: Look) -> usize {
+    return codes(none, look).utf16_len()
+}
+
+@test
+fn a_component_becomes_codes() {
+    for (source, expected) in [
+        ("\"plain\"", "plain"),
+        ("not json \{", "not json \{"),
+        ("\{\"text\":\"Shop\",\"color\":\"gold\",\"bold\":true\}", "§6§lShop"),
+        ("\{\"text\":\"\",\"extra\":[\{\"text\":\"a\",\"color\":\"red\"\},\"b\",\{\"text\":\"c\",\"italic\":true\}]\}", "§ca§rb§oc"),
+        ("\{\"text\":\"a\",\"color\":\"red\",\"extra\":[\{\"text\":\"b\",\"bold\":true\},\{\"text\":\"c\",\"color\":\"blue\"\},\"d\"]\}", "§ca§lb§9c§cd"),
+        ("[\{\"text\":\"a\",\"color\":\"aqua\"\},\"b\",\{\"text\":\"c\",\"color\":\"reset\"\}]", "§bab§rc"),
+        // Codes in the text itself, and what they mean for the text after it.
+        ("\{\"text\":\"§aup §lbig§r off\",\"color\":\"red\",\"extra\":[\"!\"]\}", "§aup §lbig§c off!"),
+    ] {
+        let got = legacy(String(source), 64)
+        assert(got == expected, "{source}: {got}")
+    }
+}
+
+@test
+fn a_cut_name_has_no_half_letters_or_loose_codes() {
+    assert(legacy(String("\{\"text\":\"ab\",\"extra\":[\{\"text\":\"cd\",\"color\":\"red\"\}]\}"), 4) == "ab")
+    assert(legacy(String("\{\"text\":\"ab\",\"extra\":[\{\"text\":\"cd\",\"color\":\"red\"\}]\}"), 5) == "ab§cc")
+    assert(legacy(String("\"a😀\""), 2) == "a")
+}
+
+@test
+fn a_team_colours_the_names_between_its_prefix_and_suffix() {
+    let red = team_look(12)
+    let none_at_all = team_look(21)
+    let admin = String("\{\"text\":\"[Admin] \",\"color\":\"gold\"\}")
+    assert(prefix(admin.copy(), red, 16) == "§6[Admin] §c")
+    assert(prefix(admin.copy(), none_at_all, 16) == "§6[Admin] §f")
+    assert(prefix(String("\"\""), red, 16) == "§c" and prefix(String("\"\""), none_at_all, 16) == "")
+    assert(prefix(String("\"[VIP] \""), red, 16) == "§c[VIP] " and prefix(String("\"[VIP] \""), none_at_all, 16) == "[VIP] ")
+    assert(prefix(String("\{\"text\":\"A very long prefix\",\"color\":\"gold\"\}"), red, 16) == "§6A very long §c")
+    assert(prefix(String("\"\""), team_look(17), 16) == "§f§l")
+    assert(suffix(String("\"\""), red, 16) == "" and suffix(String("\" (dead)\""), red, 16) == "§c (dead)")
+    assert(suffix(String("\"sixteen letters.\""), none_at_all, 16) == "sixteen letters.")
+}

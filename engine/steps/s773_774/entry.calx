@@ -14,10 +14,10 @@ module steps.s773_774.entry
 
 import state.{Bound, Dir, State}
 import step.{Step, Table}
-import steps.s773_774.clientbound.{Advancements, AwardStats, ContainerContent, ContainerSetData, ContainerSetSlot, EntityEffect, EntityMetadata, Explode, LevelParticles, Login, MerchantOffers, MountScreenOpen, OpenScreen, PlaceGhostRecipe, RecipeBookAdd, RemoveEntities, RemoveEntityEffect, SetCursorItem, SetEquipment, SetPlayerInventory, SetTime, Sound, SoundEntity, SpawnEntity, UpdateRecipes}
+import steps.s773_774.clientbound.{Advancements, AwardStats, ContainerContent, ContainerSetData, ContainerSetSlot, EntityEffect, EntityMetadata, Explode, LevelParticles, Login, MerchantOffers, MountScreenOpen, OpenScreen, PlaceGhostRecipe, RecipeBookAdd, RemoveEntities, RemoveEntityEffect, SetCursorItem, SetEquipment, SetPlayerInventory, SetSelectedSlot, SetTime, Sound, SoundEntity, SpawnEntity, UpdateRecipes}
 import steps.s773_774.registries.{RegistryData, UpdateTags}
-import steps.s773_774.serverbound.{ContainerClick, SetCreativeModeSlot}
-import steps.s773_774.store.{Store, new_store}
+import steps.s773_774.serverbound.{ContainerClick, Dig, HeldItemSlot, SetCreativeModeSlot, Swing, TickEnd, UseEntity, UseItem, UseItemOn}
+import steps.s773_774.store.{Store, new_store, serve}
 
 pub fn step() -> Step {
     var t = Table<Store>.new(773, 774)
@@ -55,6 +55,7 @@ pub fn step() -> Step {
     t.rewrite<ContainerSetSlot>(down, play, cb, "set_slot")
     t.rewrite<SetCursorItem>(down, play, cb, "set_cursor_item")
     t.rewrite<SetPlayerInventory>(down, play, cb, "set_player_inventory")
+    t.custom<SetSelectedSlot>(down, play, cb, "held_item_slot")
     t.rewrite<SetEquipment>(down, play, cb, "entity_equipment")
     t.rewrite<MerchantOffers>(down, play, cb, "trade_list")
     t.rewrite<Advancements>(down, play, cb, "advancements")
@@ -65,5 +66,14 @@ pub fn step() -> Step {
     // Serverbound play.
     t.rewrite<SetCreativeModeSlot>(down, play, sb, "set_creative_slot")
     t.rewrite<ContainerClick>(down, play, sb, "window_click")
-    return t.build(new_store)
+
+    // Serverbound play: what is done with a spear.
+    t.custom<HeldItemSlot>(down, play, sb, "held_item_slot")
+    t.custom<UseEntity>(down, play, sb, "use_entity")
+    t.custom<UseItemOn>(down, play, sb, "block_place")
+    t.custom<UseItem>(down, play, sb, "use_item")
+    t.custom<Dig>(down, play, sb, "block_dig")
+    t.custom<Swing>(down, play, sb, "arm_animation")
+    t.custom<TickEnd>(down, play, sb, "tick_end")
+    return t.build_serving(new_store, serve)
 }

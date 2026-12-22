@@ -91,6 +91,8 @@ export class MineflayerDriver {
     this.texts = []
     this.collects = []
     this.packets = []
+    /** The stacks in the hand each time the client opened a book. */
+    this.read = []
     this.clicks = 0
     this.stateId = 0
     this.recipes = null
@@ -158,6 +160,7 @@ export class MineflayerDriver {
     for (const t of shownText(name, data)) this.texts.push(t)
     if (name === 'declare_recipes') this.recipes = data
     this.book.observe(name, data)
+    if (name === 'open_book' || (name === 'custom_payload' && /^(?:MC\|BOpen|minecraft:book_open)$/.test(data.channel))) this.read.push(this.slots()[36 + this.held()])
     if (name === 'position') this.moved++
     if (name === 'collect') this.collects.push({ item: data.collectedEntityId, collector: data.collectorEntityId, count: data.pickupItemCount ?? null })
     if (/^(block_change|multi_block_change|acknowledge_player_digging|set_slot|set_player_inventory|window_items|set_cursor_item|transaction|collect|open_window|open_horse_window|close_window|craft_progress_bar|trade_list)$/.test(name)) {
@@ -323,6 +326,9 @@ export class MineflayerDriver {
   /** Uses the held item on nothing. */
   useItem () { this.bot.activateItem() }
 
+  /** Lets go of the use button. */
+  letGo () { this.bot.deactivateItem() }
+
   /** The swap key, from 1.9: what is held goes to the off hand and back. */
   swapHands () { this.action(6, new Vec3(0, 0, 0), 0) }
 
@@ -391,7 +397,7 @@ export class MineflayerDriver {
   hasEntity (id) { return Boolean(this.bot.entities[id]) }
 
   /** Walks in a straight line until `done()` or within 0.3 blocks of the target's column. */
-  async walkTo (x, z, done = () => false, timeoutMs = 6000) {
+  async walkTo (x, z, done = () => false, timeoutMs = 6000, { run = false } = {}) {
     const deadline = Date.now() + timeoutMs
     try {
       while (!done() && Date.now() < deadline) {
@@ -400,10 +406,12 @@ export class MineflayerDriver {
         if (Math.hypot(p.x - x, p.z - z) < 0.3) break
         await this.bot.lookAt(new Vec3(x, p.y + 1.62, z), true)
         this.bot.setControlState('forward', true)
+        this.bot.setControlState('sprint', run)
         await sleep(50)
       }
     } finally {
       this.bot.setControlState('forward', false)
+      this.bot.setControlState('sprint', false)
     }
     await sleep(100)
   }

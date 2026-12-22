@@ -1,0 +1,181 @@
+/// The stonecutter and the loom for clients before 1.14, which have no such windows. They get a chest of
+/// six rows: what goes in at the left of the first row, what comes out at its right end, and in the other
+/// rows everything that can be made of it, as stacks to click. A click on one is the button the window has for
+/// it (`container_button_click`), and is answered as any click in a window shown as another is
+/// (`types.window`).
+///
+/// The server counts a stonecutter's recipes as it sent them (`types.cutting`), and a loom's patterns as the
+/// tag of the pattern item has them, or `no_item_required` (`LoomMenu.getSelectablePatterns`, 1.21.3 jar).
+module steps.s767_768.choices
+
+import types.window.{NOWHERE, ShownAs}
+import wire.{Writer}
+
+/// 1.21.3's menu types (registry report): what is shown, and as what.
+const LOOM: i32 = 18
+const STONECUTTER: i32 = 24
+pub const CHEST: i32 = 5
+
+/// The first version with these windows, 1.14.
+const HAS_THEM: i32 = 477
+
+/// The chest's slots. The choices start under the first row.
+const SLOTS: usize = 54
+pub const FIRST: usize = 9
+pub const CHOICES: usize = SLOTS - FIRST
+
+/// 1.21.3's items (registry report): 16 dyes and banners from white to black, and the pattern items, whose
+/// tags are `pattern_item/<name>`.
+const DYES: i32 = 984
+const BANNERS: i32 = 1175
+const COLOURS: i32 = 16
+const PATTERN_ITEMS: i32 = 1236
+const PATTERNS: [str; 10] = ["flower", "creeper", "skull", "mojang", "globe", "piglin", "flow", "guster", "field_masoned", "bordure_indented"]
+
+/// `banner_patterns` among 1.21.3's component types (registry report).
+const BANNER_PATTERNS: i32 = 59
+
+pub struct Choices {
+    /// Whether the client lacks the windows, and so the lectern's too.
+    pub wanted: bool
+    /// The open window, if it is one of them.
+    pub shown: ShownAs
+    loom: bool
+    /// The items in the window's own slots before the result, in 1.21.3's IDs, -1 for none.
+    inputs: List<i32>
+    /// What each of the stonecutter's recipes takes, and the stack it makes in 1.21.3's form.
+    cuts: List<(List<i32>, List<u8>)>
+    /// The banner pattern tags.
+    patterns: Map<String, List<i32>>
+}
+
+impl Choices {
+    pub fn new() -> Choices {
+        return Choices { wanted: false, shown: ShownAs.new(), loom: false, inputs: [], cuts: [], patterns: Map<String, List<i32>>() }
+    }
+
+    /// Learns which client there is at the end of the chain.
+    pub fn serve(mut self, client: i32) {
+        self.wanted = client < HAS_THEM
+    }
+
+    /// The server is about to name the stonecutter's recipes.
+    pub fn clear_cuts(mut self) { self.cuts.clear() }
+
+    /// The stonecutter's next recipe.
+    pub fn cut(mut self, takes: own List<i32>, makes: own List<u8>) { self.cuts.push((takes, makes)) }
+
+    /// A tag of banner patterns.
+    pub fn pattern_tag(mut self, name: String, patterns: own List<i32>) { self.patterns.insert(name.copy(), patterns) }
+
+    /// Window `window` of type `menu` opened. True if it is shown as a chest.
+    pub fn open(mut self, window: i32, menu: i32) -> bool {
+        if not self.wanted or (menu != LOOM and menu != STONECUTTER) {
+            self.shown.close()
+            return false
+        }
+        self.loom = menu == LOOM
+        let own_slots: usize = if self.loom { 3 } else { 1 }
+        var slots = List<i32>()
+        for n in 0usize..SLOTS { slots.push(if n < own_slots { i32.wrap(n) } else if n == FIRST - 1usize { i32.wrap(own_slots) } else { NOWHERE }) }
+        self.shown.open(window, slots, i32.wrap(own_slots) + 1)
+        self.inputs = [-1, -1, -1]
+        return true
+    }
+
+    /// Item `item` lies in the server's slot `slot`. True if the choices may be others now.
+    pub fn put(mut self, slot: i32, item: i32) -> bool {
+        if slot < 0 or usize.wrap(slot) >= self.inputs.len() or slot >= (if self.loom { 3 } else { 1 }) { return false }
+        let at = usize.wrap(slot)
+        if self.inputs[at] == item { return false }
+        self.inputs[at] = item
+        return true
+    }
+
+    /// The choice in the chest's slot `slot`, as the server counts them, or none for another slot or an
+    /// empty one.
+    pub fn chosen(self, slot: i32) -> i32? {
+        if slot < i32.wrap(FIRST) or slot >= i32.wrap(SLOTS) { return none }
+        let n = slot - i32.wrap(FIRST)
+        return if usize.wrap(n) < self.offered().len() { some(n) } else { none }
+    }
+
+    /// The choices as stacks in 1.21.3's form.
+    pub fn offered(self) -> List<List<u8>> {
+        var out = List<List<u8>>()
+        if not self.loom {
+            for (takes, makes) in self.cuts {
+                if takes.contains(self.inputs[0]) and out.len() < CHOICES { out.push(makes.copy()) }
+            }
+            return out
+        }
+        let banner = self.inputs[0]
+        let colour = self.inputs[1] - DYES
+        if banner < BANNERS or banner >= BANNERS + COLOURS or colour < 0 or colour >= COLOURS { return out }
+        let item = self.inputs[2]
+        let tag = if item < 0 { String("no_item_required") } else {
+            let n = item - PATTERN_ITEMS
+            if n < 0 or usize.wrap(n) >= PATTERNS.len() { return out }
+            "pattern_item/{PATTERNS[usize.wrap(n)]}"
+        }
+        let patterns = self.patterns.find("minecraft:{tag}") else return out
+        for pattern in patterns {
+            if out.len() >= CHOICES { break }
+            // The banner with this one pattern on it, in the colour of the dye.
+            var w = Writer.new()
+            w.varint(1)
+            w.varint(banner)
+            w.varint(1)
+            w.varint(0)
+            w.varint(BANNER_PATTERNS)
+            w.varint(1)
+            w.varint(pattern + 1)
+            w.varint(colour)
+            out.push(w.into_bytes())
+        }
+        return out
+    }
+}
+
+@test
+fn a_stonecutter_offers_what_the_item_can_be_cut_into() {
+    var c = Choices.new()
+    assert(not c.open(3, STONECUTTER))
+    c.serve(404)
+    c.cut([1, 7], [1u8])
+    c.cut([2], [2u8])
+    c.cut([1], [3u8])
+    assert(c.open(3, STONECUTTER) and c.shown.is(3) and c.offered().is_empty())
+    assert(c.put(0, 1) and not c.put(0, 1) and not c.put(1, 9))
+    assert(c.offered() == [[1u8], [3u8]])
+    assert([0, 8, 9, 10, 11, 54].map(|slot| c.chosen(slot)) == [none, none, some(0), some(1), none, none])
+    // The input, the result, and the player's first slot.
+    assert([0, 1, 8, 9, 54].map(|slot| c.shown.up(slot)) == [0, NOWHERE, 1, NOWHERE, 2])
+    assert(not c.open(4, 0) and not c.shown.is(3))
+}
+
+@test
+fn a_loom_offers_the_patterns_for_what_is_in_it() {
+    var c = Choices.new()
+    c.serve(47)
+    c.pattern_tag(String("minecraft:no_item_required"), [4, 9])
+    c.pattern_tag(String("minecraft:pattern_item/creeper"), [30])
+    assert(c.open(1, LOOM))
+    assert([0, 1, 2, 3, 8, 54].map(|slot| c.shown.up(slot)) == [0, 1, 2, NOWHERE, 3, 4])
+    _ = c.put(0, BANNERS)
+    assert(c.offered().is_empty())
+    _ = c.put(1, DYES + 14)
+    assert(c.offered().len() == 2usize and c.chosen(10) == some(1))
+    _ = c.put(2, PATTERN_ITEMS + 1)
+    // One banner (1175) with pattern 30 in red (14).
+    assert(c.offered() == [[1u8, 0x97u8, 0x09u8, 1u8, 0u8, 59u8, 1u8, 31u8, 14u8]])
+    _ = c.put(1, -1)
+    assert(c.offered().is_empty())
+}
+
+@test
+fn a_client_with_the_windows_keeps_them() {
+    var c = Choices.new()
+    c.serve(477)
+    assert(not c.open(3, STONECUTTER) and not c.open(3, LOOM))
+}

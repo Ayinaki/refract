@@ -1,0 +1,110 @@
+/// The lectern for clients before 1.14, which have no such window. They get the book in their hands: the
+/// held slot shows it, `open_book` opens it as the server does for one that is held, and then the server is
+/// asked for the player's own stacks again. The client keeps the pages it opened. The server's window closes
+/// at once, so such a player can't turn the lectern's page for others or take the book with a button, but
+/// breaking the lectern gives it back.
+module steps.s767_768.lectern
+
+import nbt.tag.{Form, skip, write}
+import std.nbt.{Tag}
+import wire.{MAX_STRING, Reader, Writer}
+
+/// 1.21.3's lectern among the menu types (registry report).
+pub const LECTERN: i32 = 17
+
+/// 1.21.3's items and component types (registry reports).
+const WRITABLE_BOOK: i32 = 1132
+const WRITTEN_BOOK: i32 = 1133
+const CUSTOM_DATA: i32 = 0
+const CUSTOM_NAME: i32 = 5
+const ITEM_NAME: i32 = 6
+const WRITABLE_CONTENT: i32 = 43
+const WRITTEN_CONTENT: i32 = 44
+
+const MAX_PAGES: usize = 1024
+
+// The pages of a book and quill among the `n` components that come next.
+fn pages(r: mut Reader, n: usize) -> List<String> ! Error {
+    var out = List<String>()
+    for _ in 0usize..n {
+        match try r.varint() {
+            CUSTOM_DATA | CUSTOM_NAME | ITEM_NAME => try skip(mut r, Form.Nameless),
+            WRITABLE_CONTENT => {
+                for _ in 0usize..try r.count(MAX_PAGES) {
+                    out.push(try r.string(MAX_STRING))
+                    if try r.present() { _ = try r.string(MAX_STRING) }
+                }
+                return out
+            },
+            // What an anvil or a command may add besides. The book then opens empty.
+            _ => return out,
+        }
+    }
+    return out
+}
+
+/// The stack that comes next, in 1.21.3's form, as a book the client opens: a written book as it is, and a
+/// book and quill, which would open to be written in, as a written one with its pages. None if it is
+/// neither.
+pub fn readable(r: mut Reader) -> List<u8>? ! Error {
+    let start = r.mark()
+    if (try r.varint()) < 1 { return none }
+    let item = try r.varint()
+    if item == WRITTEN_BOOK {
+        r.seek(start)
+        return some(r.rest())
+    }
+    if item != WRITABLE_BOOK { return none }
+    let added = try r.count(MAX_PAGES)
+    _ = try r.varint()
+    let text = try pages(mut r, added)
+    var w = Writer.new()
+    w.varint(1)
+    w.varint(WRITTEN_BOOK)
+    w.varint(1)
+    w.varint(0)
+    w.varint(WRITTEN_CONTENT)
+    // The title, the author and the generation, none of which the pages show.
+    w.string("Book", MAX_STRING)
+    w.present(false)
+    w.string("", MAX_STRING)
+    w.varint(0)
+    w.count(text.len())
+    for page in text {
+        write(mut w, Form.Nameless, some(Tag.String(page.copy())))
+        w.present(false)
+    }
+    w.bool(true)
+    return some(w.into_bytes())
+}
+
+@test
+fn a_book_and_quill_opens_as_a_written_one() ! Error {
+    var w = Writer.new()
+    w.raw([1u8])
+    w.varint(WRITABLE_BOOK)
+    // Named "x", and two pages.
+    w.raw([2u8, 0u8, 5u8, 8u8, 0u8, 1u8, 120u8, 43u8, 2u8, 1u8, 65u8, 0u8, 1u8, 66u8, 0u8])
+    var r = Reader.new(w.into_bytes())
+    let book = try readable(mut r)
+    var want = Writer.new()
+    want.raw([1u8])
+    want.varint(WRITTEN_BOOK)
+    want.raw([1u8, 0u8, 44u8, 4u8, 66u8, 111u8, 111u8, 107u8, 0u8, 0u8, 0u8, 2u8, 8u8, 0u8, 1u8, 65u8, 0u8, 8u8, 0u8, 1u8, 66u8, 0u8, 1u8])
+    assert(book == some(want.into_bytes()))
+}
+
+@test
+fn only_books_are_read() ! Error {
+    var w = Writer.new()
+    w.varint(1)
+    w.varint(WRITTEN_BOOK)
+    w.raw([0u8, 0u8])
+    let plain = w.into_bytes()
+    var written = Reader.new(plain.copy())
+    assert((try readable(mut written)) == some(plain))
+    var stone = Reader.new([1u8, 1u8, 0u8, 0u8])
+    assert((try readable(mut stone)) == none)
+    var empty = Reader.new([0u8])
+    assert((try readable(mut empty)) == none)
+}

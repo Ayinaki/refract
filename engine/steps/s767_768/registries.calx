@@ -121,8 +121,10 @@ impl Handler<Store> for UpdateTags {
             var entries = Writer.new()
             let kept = registry == "minecraft:item" and ctx.store.book.wanted()
             if kept { ctx.store.book.clear_tags() }
+            let patterns = registry == "minecraft:banner_pattern" and ctx.store.choices.wanted
             for _ in 0usize..tags {
                 if kept { try book_tag(mut ctx) }
+                if patterns { try pattern_tag(mut ctx) }
                 try ctx.r.copy_string(mut ctx.w, MAX_STRING)
                 if registry != "minecraft:instrument" {
                     try members(registry, ctx.store.down.ids, ctx.store.up.ids, mut ctx.r, mut ctx.w, mut entries)
@@ -143,14 +145,26 @@ impl Handler<Store> for UpdateTags {
     }
 }
 
-// Keeps the item tag that comes next for the recipe book, whose ingredients name tags. Reads nothing.
-fn book_tag(ctx: mut Ctx<Store>) ! Error {
+// The name of the tag that comes next and the IDs in it. Reads nothing.
+fn next_tag(ctx: mut Ctx<Store>) -> (String, List<i32>) ! Error {
     let start = ctx.r.mark()
     let name = try ctx.r.string(MAX_STRING)
-    var items = List<i32>()
-    for _ in 0usize..try ctx.r.count(MAX_LIST) { items.push(try ctx.r.varint()) }
-    ctx.store.book.tag(name, items)
+    var ids = List<i32>()
+    for _ in 0usize..try ctx.r.count(MAX_LIST) { ids.push(try ctx.r.varint()) }
     ctx.r.seek(start)
+    return (name, ids)
+}
+
+// Keeps the item tag that comes next for the recipe book, whose ingredients name tags.
+fn book_tag(ctx: mut Ctx<Store>) ! Error {
+    let (name, items) = try next_tag(mut ctx)
+    ctx.store.book.tag(name, items)
+}
+
+// Keeps the tag that comes next for the loom, which offers its patterns.
+fn pattern_tag(ctx: mut Ctx<Store>) ! Error {
+    let (name, patterns) = try next_tag(mut ctx)
+    ctx.store.choices.pattern_tag(name, patterns)
 }
 
 @test

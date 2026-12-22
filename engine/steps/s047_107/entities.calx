@@ -291,11 +291,15 @@ impl Handler<Store> for Passengers {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let vehicle = try ctx.r.varint()
         let count = try ctx.r.count(65536usize)
+        let known = ctx.store.entities.get(vehicle) != none
         var selected = -1
-        for i in 0usize..count {
+        for _ in 0usize..count {
             let rider = try ctx.r.varint()
+            // The server names the riders of a mount as it comes into view, before the client has
+            // them, and once more after each of them. 1.8 forgets a rider it doesn't know.
+            if not known or ctx.store.entities.get(rider) == none { continue }
             // 1.8 can display one passenger. Keep the local player mounted.
-            if i == 0usize or rider == ctx.store.player { selected = rider }
+            if selected == -1 or rider == ctx.store.player { selected = rider }
         }
         let previous = ctx.store.riders.get(vehicle) ?? -1
         if selected == previous { return }

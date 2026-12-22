@@ -92,6 +92,7 @@ impl Handler<Store> for Moved {
         for id in ctx.store.teleports.moved() { confirm(mut ctx, id) }
         swing(mut ctx)
         ctx.pass()
+        let_go(mut ctx)
     }
 }
 
@@ -194,6 +195,38 @@ impl Handler<Store> for Interact {
     }
 }
 
+// Whether 1.8's own game holds an item for as long as the button is down, and says when it is let go: swords,
+// the bow, food and what is drunk (`Item.getItemUseAction`, 1.8.9 jar).
+fn held(item: i32, damage: i32) -> bool {
+    return match item {
+        373 => (damage & 16384) == 0,
+        267 | 268 | 272 | 276 | 283 | 261 | 335 => true,
+        260 | 282 | 297 | 319 | 320 | 322 | 349 | 350 | 357 | 360 | 363..=367 | 375 | 391..=394 | 396 | 400 | 411..=413 | 423 | 424 => true,
+        _ => false,
+    }
+}
+
+/// Once per client tick: tells the server that the button was let go, for an item 1.8 shows as one that
+/// isn't held, such as a spyglass as a compass. From 1.9 on the server's word that the player uses something
+/// makes the client say so itself. 1.8 knows nothing of that, but sends a use every fourth tick while the
+/// button is down, so it is up when the fifth goes by without one. One more is waited for, as a horn let
+/// go too early can't be blown again for seven seconds.
+fn let_go(ctx: mut Ctx<Store>) {
+    if ctx.store.loose < 0 { return }
+    ctx.store.loose += 1
+    if ctx.store.loose < 6 { return }
+    let using = if let player = ctx.store.entities.get(ctx.store.player) { player.using_item } else { false }
+    if using {
+        var body = Writer.new()
+        body.varint(5)
+        body.i64(0)
+        body.u8(0)
+        ctx.to_server("block_dig", body)
+    }
+    // The server's word can be on its way for as long as the connection is slow.
+    if using or ctx.store.loose >= 40 { ctx.store.loose = -1 }
+}
+
 struct Use {}
 
 impl Handler<Store> for Use {
@@ -201,13 +234,16 @@ impl Handler<Store> for Use {
         let pos = try ctx.r.position(47)
         let face = try ctx.r.u8()
         let item = try ctx.r.i16()
+        var long = true
         if item != -1 {
-            try ctx.r.skip(3usize)
+            _ = try ctx.r.u8()
+            long = held(i32(item), i32(try ctx.r.i16()))
             try skip(mut ctx.r, Form.Named)
         }
         swing(mut ctx)
         var body = Writer.new()
         if face == 255 {
+            ctx.store.loose = if long { -1 } else { 0 }
             try ctx.r.skip(3usize)
             // A legacy sword block can use a shield already equipped by the
             // server. Never swap or invent an item in the player's inventory.
