@@ -131,10 +131,14 @@ const CARRIER = 'stone_sword'
 // What a stack goes as. It needs a number for each of some 250 items, and a stone sword lasts 131 uses.
 const STACKS = 'diamond_sword'
 
+// Stand-ins the game puts down in one place only, farmland or a jungle log, and the items that go there too. Any other
+// item loses nothing as a sword.
+const SOWN = { wheat_seeds: ['torchflower_seeds', 'pitcher_pod'], cocoa_beans: [] }
+
 // Why an item is not shown as itself from 1.9 to 1.13.2: its stand-in does in the player's hand what it does, and a
 // sword can't. The first are those that stack. `base` is the stand-in, both are named as in 26.4.
 const STAYS = {
-  block: (name, base) => places(name) && places(base),
+  block: (name, base) => places(name) && places(base) && (SOWN[base]?.includes(name) ?? true),
   food: name => ['eat', 'drink'].includes(use(name)),
   map: (name, base) => base === 'filled_map',
   rest: name => name === 'wind_charge'
