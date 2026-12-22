@@ -9,7 +9,7 @@ import { readPng, coarse, project } from './picture.js'
 import { slotPoint } from './player.js'
 
 const PARTS = 3
-/** Two runs of the same version differ by less than 3 of 255. The two nearest tools, an axe and a pickaxe, by more than 14. */
+/** Of 255. Two visits of the same version have been 5 apart at most, and a copper axe and a copper pickaxe are 26 apart. */
 const MOST = 7
 
 /** A slot of the hotbar while the player is in the world, from 0. */

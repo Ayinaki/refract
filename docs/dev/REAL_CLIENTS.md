@@ -47,10 +47,23 @@ sulfur and leaf litter with newer tools, places three newer blocks, empties a ch
 cow, dies and comes back, goes through a portal, leaves by the game's menu, joins again from the server list, and plays on.
 
 The server is asked what came of each part. The run also fails when the connection is lost, when Refract reports a packet it couldn't translate, and on any error
-in the client's log but those a client without an account always has (`ITS_OWN` in `lib/real-client/logs.js`). `sheet-1.png` and so on in `shots/` hold all pictures of a visit, nine
-on each, so all of a version can be read in a minute. That still has to be done: a stand-in in the wrong color fails nothing.
+in the client's log but those a client without an account always has (`ITS_OWN` in `lib/real-client/logs.js`). It says what went wrong, not why: with nothing set up there is no trace. Play the same part as a scene with the usual settings for that.
 
-It says what went wrong, not why: with nothing set up there is no trace. Play the same part as a scene with the usual settings for that.
+#### What the pictures are compared with
+
+Blocks and items look the same in every visit of a version, to the pixel. So 22 places in nine of the pictures are compared with what somebody has seen there before and found right: the blocks that are
+broken and placed, and the items in the hotbar, the chest and the crafting table. `tests/harness/looks.json` has them, nine colors a place, each the mean of a ninth of it. That is far too coarse to
+see a texture in. The check fails when one of the nine is more than 7 of 255 away from what it was. Two visits of the same version have been 5 apart at most, a copper axe and a copper pickaxe are 26 apart, and a block that wasn't placed more than 50.
+
+**The rest a person has to look at**, because it moves or is never the same twice: mobs, the world, the Nether, the sky, chat, menus, and what the player holds. `summary.md` names those pictures, and `sheet-1.png` and `sheet-2.png`
+in `shots/` hold them, nine on each.
+
+When a look changes on purpose, or for a new version, look at the pictures in `shots/` and record them. Versions of which another part failed are left as they are:
+
+```sh
+gh run download <id> -D out
+node tests/harness/bin/looks.js out/client-*/*/refract/report.json
+```
 
 ### All 52 before a release
 
@@ -65,8 +78,8 @@ gh workflow run real-client.yml -f versions=all -f scenario=tour -f control=fals
   Calcite comes [from the cache](CI.md#caches). Only a branch that moves the commit in `plugin/get-sdk.sh` builds it itself, once, in about five minutes.
 - **Read the table** on each run's page (`gh run view <id>`). Green means that every part of the visit was done, the connection held, no packet
   was lost and the client logged no error.
-- **Look at the sheets.** One line downloads a run: `gh run download <id> -D out`. The pictures are `out/client-<version>/<version>/refract/shots/sheet-*.png`. What to look for: newer blocks and items as
-  in the table in [plugin/README.md](../../plugin/README.md#what-your-players-see), nothing purple and black, a chest and a crafting grid with the right things in them, the world and the hotbar still there after death, the portal and the second join.
+- **Look at the sheets.** One line downloads a run: `gh run download <id> -D out`. The pictures are `out/client-<version>/<version>/refract/shots/sheet-*.png`. What to look for: nothing purple and black,
+  no hole in the world, the cow and the golem's stand-in, the inventory, and the world and the hotbar still there after death, the portal and the second join.
 - **A red one**: its `summary.md` says which part, and `client.log` and `server.log` lie beside it. Play that version once more before you call it a fault, with `-f versions=<version>`.
   If it says the client never started or a download failed, it says nothing about Refract. A lost connection is a reason to hold the release back.
 - **Record it**: `node tests/harness/bin/compatibility.js out/client-*/*/refract/report.json` writes the last column of [COMPATIBILITY](../COMPATIBILITY.md), passed and failed.
