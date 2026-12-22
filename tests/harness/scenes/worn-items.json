@@ -5,6 +5,7 @@
   "steps": [
     {"stand": [0.5, 0, 0.5], "look": [2.5, 0.5, 0.5]},
     {"key": "1"},
+    {"command": "fill 3 -61 0 5 -61 0 minecraft:bedrock"},
     {"command": "setblock 2 -60 0 minecraft:stone"},
     {"command": "item replace entity {player} hotbar.0 with minecraft:copper_pickaxe[damage=94]"},
     {"wait": 700},
