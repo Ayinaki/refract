@@ -50,9 +50,9 @@ This page is about the newest code, on `main`. The last release, 0.2.0, is a lit
 | 1.14.2 | 485 | ✅ | ✅ 1.14.2 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟩 94 % | 🟨 83 % | |
 | 1.14.1 | 480 | ✅ | ✅ 1.14.1 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟩 94 % | 🟨 83 % | |
 | 1.14 | 477 | ✅ | ✅ 1.14 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟩 94 % | 🟨 83 % | |
-| 1.13.2 | 404 | ✅ | ✅ 1.13.2 | 🟥 45 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟩 92 % | 🟧 54 % ▸ | Lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows; you can stand on powder snow; with the pack, a stack shows a wrong count for a moment when you put more on it (1.9 to 1.13.2) |
-| 1.13.1 | 401 | ✅ | ✅ 1.13.1 | 🟥 45 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟩 92 % | 🟧 54 % | |
-| 1.13 | 393 | ✅ | ✅ 1.13 | 🟥 45 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟩 92 % | 🟧 54 % | |
+| 1.13.2 | 404 | ✅ | ✅ 1.13.2 | 🟧 64 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟩 92 % | 🟧 54 % ▸ | Lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows; you can stand on powder snow; with the pack, a stack shows a wrong count for a moment when you put more on it (1.9 to 1.13.2) |
+| 1.13.1 | 401 | ✅ | ✅ 1.13.1 | 🟧 64 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟩 92 % | 🟧 54 % | |
+| 1.13 | 393 | ✅ | ✅ 1.13 | 🟧 64 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟩 92 % | 🟧 54 % | |
 | 1.12.2 | 340 | ✅ | ✅ 1.12.2 | 🟥 34 % | 🟧 58 % | 🟧 57 % | 🟥 29 % | 🟩 91 % | 🟧 54 % ▸ | A mooshroom you brush is gone until you have been away; your game doesn't show a trident being aimed |
 | 1.12.1 | 338 | ✅ | ✅ 1.12.1 | 🟥 34 % | 🟧 58 % | 🟧 57 % | 🟥 29 % | 🟩 91 % | 🟧 54 % | |
 | 1.12 | 335 | ✅ | ✅ 1.12 | 🟥 34 % | 🟧 58 % | 🟧 57 % | 🟥 29 % | 🟩 91 % | 🟧 54 % | |
