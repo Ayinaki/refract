@@ -8,6 +8,7 @@ import { ModernClient } from '../modern-wire.js'
 import { World, chunk, key } from '../modern-world.js'
 import { loadVersion } from '../versions.js'
 import { predictClick } from './clicks.js'
+import { hashed } from './checksum.js'
 import { inventoryIndexToWindow } from './driver-mineflayer.js'
 import { isEmpty, tellable } from './items.js'
 import { OwnScreen, Screens, dragClicks, predictDrag, predictIn } from './menu.js'
@@ -19,10 +20,6 @@ const AIR = new Set(['air', 'cave_air', 'void_air'])
 const GROUND = { onGround: true, hasHorizontalCollision: false }
 const FLYING = { onGround: false, hasHorizontalCollision: false }
 const EMPTY = { itemCount: 0 }
-// Only plain stacks. The checksums of others' components are left out.
-const hashed = s => isEmpty(s)
-  ? null
-  : { itemId: s.itemId, itemCount: s.itemCount, components: (s.components ?? []).map(({ type }) => ({ type, hash: 0 })), removeComponents: s.removeComponents ?? [] }
 
 /**
  * Milliseconds to break a block by vanilla's formula, with the hand or an iron tool of kind `tool`
