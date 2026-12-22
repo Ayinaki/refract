@@ -129,6 +129,8 @@ export class ModernClient {
       throw new Error('kicked: ' + this.report.kicked)
     }
     if (name === 'compress') this.threshold = data.threshold
+    // As the game does with a question it doesn't know, such as a proxy's.
+    if (name === 'login_plugin_request') this.send('login_plugin_response', { messageId: data.messageId, data: undefined })
     if (name === 'setup_compression') this.deferred = data.threshold
     if (name === 'success') {
       if (data.username !== this.report.username) throw new Error('wrong profile at login')

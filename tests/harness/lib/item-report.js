@@ -4,7 +4,8 @@ import { gameVersionOf, PROTOCOLS, RELEASES } from './versions.js'
 const COLORS = 'light_blue|light_gray|white|orange|magenta|yellow|lime|pink|gray|cyan|purple|blue|brown|green|red|black'
 const COLOR = new RegExp(`^(${COLORS})_`)
 const COPPER = /^(waxed_)?((exposed|weathered|oxidized)_)?(?=(cut_|chiseled_)?copper|lightning_rod)/
-const list = names => {
+/** Names in one line, colours and stages of copper together when there are many. */
+export const grouped = names => {
   const groups = new Map()
   for (const name of names) {
     const key = name.replace(COLOR, '*_').replace(COPPER, '')
@@ -91,14 +92,14 @@ export function itemReport (reports, stacks, reasons) {
     'Broken: a packet the game can\'t read, an item it doesn\'t have, a wrong count, or a stack Refract failed to translate.', ''
   ]
   const broken = rows(reports, f => BROKEN.includes(f.class), f => `${f.class}\t${f.variant}: ${f.detail}`)
-  if (broken.length) out.push('## Broken', '', ...table(['Items', 'What', 'Versions'], broken.map(r => [list(r.items), r.key.split('\t').join(', '), r.span])))
+  if (broken.length) out.push('## Broken', '', ...table(['Items', 'What', 'Versions'], broken.map(r => [grouped(r.items), r.key.split('\t').join(', '), r.span])))
   out.push('## Stand-ins that aren\'t like the real thing', '')
   for (const [name, [title, text]] of Object.entries(OF_A_STAND_IN)) {
     const found = rows(reports, f => f.class === name && f.variant === 'plain', (f, shown) => `${f.detail}\t${FAMILY(shown)}`)
     if (!found.length) continue
     const body = found.map(r => {
       const [detail, shown] = r.key.split('\t')
-      return [list(r.items), detail, `\`${shown}\``, r.span, reasons(name, r.items, shown) ?? 'Open']
+      return [grouped(r.items), detail, `\`${shown}\``, r.span, reasons(name, r.items, shown) ?? 'Open']
     })
     out.push(`### ${title}`, '', ...(text ? [text, ''] : []), ...table(['Items', 'What', 'Shown as', 'Versions', 'Why'], body))
   }
@@ -107,7 +108,7 @@ export function itemReport (reports, stacks, reasons) {
   const back = rows(reports, f => BACK.includes(f.class), f => `${f.variant}\t${f.class}\t${f.class === 'lost' ? f.detail : f.detail.split(':')[0]}`)
   out.push(...table(['Stack', 'What', 'Component', 'Items', 'Versions'], back.map(r => {
     const [variant, what, detail] = r.key.split('\t')
-    return [variant, what, detail, r.items.length > 20 ? r.items.length : list(r.items), r.span]
+    return [variant, what, detail, r.items.length > 20 ? r.items.length : grouped(r.items), r.span]
   })))
   return out.join('\n').trimEnd() + '\n'
 }

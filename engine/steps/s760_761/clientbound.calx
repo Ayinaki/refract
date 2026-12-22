@@ -7,7 +7,7 @@ import nbt.tag.{Form, copy, skip}
 import std.nbt.{Tag}
 import session.{Codec}
 import step.{LoginHandler, Ctx, Handler}
-import steps.s760_761.store.{BAMBOO_WOOD, BOAT, BOAT_WOOD, CAMEL, CAMEL_FIRST, CHEST_BOAT, FALLING_BLOCK, OAK_WOOD, Store, new_store, old_block_entity}
+import steps.s760_761.store.{BAMBOO_WOOD, BOAT, BOAT_WOOD, CAMEL, CAMEL_COAT, CAMEL_FIRST, CHEST_BOAT, CLOUD_RADIUS, EFFECT_CLOUD, FALLING_BLOCK, OAK_WOOD, Store, new_store, old_block_entity}
 import types.chunk.{sections_counted}
 import types.substitute.{note}
 import types.tags.{members, restore}
@@ -127,26 +127,46 @@ pub fn sound_names(tag: Tag) -> Tag {
 }
 
 /// `spawn_entity` (vanilla `add_entity`): the type, a falling block's state, and the camels and
-/// boats remembered for their metadata.
+/// boats remembered for their metadata. A camel gets its coat right after, and an effect cloud its size.
 pub struct SpawnEntity {}
 
 impl Handler<Store> for SpawnEntity {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let id = try ctx.r.varint()
-        ctx.w.varint(id)
-        try ctx.r.copy_to(mut ctx.w, 16usize)
+        var out = Writer.new()
+        out.varint(id)
+        try ctx.r.copy_to(mut out, 16usize)
         let kind = try ctx.r.varint()
         if kind == CAMEL {
             ctx.store.camels.insert(id, true)
         } else if kind == BOAT or kind == CHEST_BOAT {
             ctx.store.boats.insert(id, true)
         }
-        ctx.w.varint(try ctx.store.down.entity(kind))
+        out.varint(try ctx.store.down.entity(kind))
         // Position, pitch, yaw, head yaw.
-        try ctx.r.copy_to(mut ctx.w, 27usize)
+        try ctx.r.copy_to(mut out, 27usize)
         let data = try ctx.r.varint()
-        ctx.w.varint(if kind == FALLING_BLOCK { try ctx.store.down.state(data) } else { data })
-        ctx.r.copy_rest_to(mut ctx.w)
+        out.varint(if kind == FALLING_BLOCK { try ctx.store.down.state(data) } else { data })
+        ctx.r.copy_rest_to(mut out)
+        ctx.to_client("spawn_entity", out)
+        if kind == CAMEL {
+            var coat = Writer.new()
+            coat.varint(id)
+            coat.u8(CAMEL_FIRST)
+            coat.varint(v119.S_INT)
+            coat.varint(CAMEL_COAT)
+            coat.u8(v119.END)
+            ctx.to_client("entity_metadata", coat)
+        } else if kind == EFFECT_CLOUD {
+            var size = Writer.new()
+            size.varint(id)
+            size.u8(CLOUD_RADIUS)
+            // 1.19.2's float: 1.19.3 put the long before it.
+            size.varint(v119.S_FLOAT - 1)
+            size.f32(3.0)
+            size.u8(v119.END)
+            ctx.to_client("entity_metadata", size)
+        }
     }
 }
 

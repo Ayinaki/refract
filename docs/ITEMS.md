@@ -16,55 +16,55 @@ stacks that don't come back whole when a creative player moves them.
 
 | Version | Not in that game | Broken | Another kind | Block or item | Used another way | Stack size | Durability | Material | Known word in English | Changed on the way back |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 1.8 to 1.8.9 | 1135 | 0 | 92 | 28 | 43 | 72 | 3 | 242 | 21 | 15362 of 31000 |
-| 1.9 | 1097 | 0 | 79 | 27 | 36 | 71 | 2 | 239 | 22 | 15351 of 31000 |
-| 1.9.1 | 1097 | 0 | 79 | 27 | 36 | 71 | 2 | 239 | 22 | 15351 of 31000 |
-| 1.9.2 | 1097 | 0 | 79 | 27 | 36 | 71 | 2 | 239 | 22 | 15351 of 31000 |
-| 1.9.3 to 1.9.4 | 1097 | 0 | 79 | 27 | 36 | 71 | 2 | 239 | 22 | 15351 of 31000 |
-| 1.10 to 1.10.2 | 1090 | 0 | 79 | 27 | 36 | 71 | 2 | 238 | 21 | 15351 of 31000 |
-| 1.11 | 1058 | 0 | 60 | 27 | 35 | 53 | 2 | 221 | 22 | 15349 of 31000 |
-| 1.11.1 to 1.11.2 | 1057 | 0 | 60 | 27 | 35 | 53 | 2 | 221 | 22 | 15348 of 31000 |
-| 1.12 | 992 | 0 | 60 | 27 | 34 | 52 | 2 | 205 | 22 | 15348 of 31000 |
-| 1.12.1 | 992 | 0 | 60 | 27 | 34 | 52 | 2 | 205 | 22 | 15348 of 31000 |
-| 1.12.2 | 992 | 0 | 60 | 27 | 34 | 52 | 2 | 205 | 22 | 15348 of 31000 |
-| 1.13 | 901 | 0 | 59 | 26 | 32 | 51 | 2 | 194 | 13 | 13498 of 31000 |
-| 1.13.1 | 896 | 0 | 59 | 26 | 32 | 51 | 2 | 189 | 13 | 13498 of 31000 |
-| 1.13.2 | 896 | 0 | 59 | 26 | 32 | 51 | 2 | 189 | 13 | 13498 of 31000 |
-| 1.14 | 809 | 0 | 53 | 24 | 32 | 46 | 2 | 156 | 15 | 11813 of 31000 |
-| 1.14.1 | 809 | 0 | 53 | 24 | 32 | 46 | 2 | 156 | 15 | 11813 of 31000 |
-| 1.14.2 | 809 | 0 | 53 | 24 | 32 | 46 | 2 | 156 | 15 | 11813 of 31000 |
-| 1.14.3 | 809 | 0 | 53 | 24 | 32 | 46 | 2 | 156 | 15 | 11813 of 31000 |
-| 1.14.4 | 809 | 0 | 53 | 24 | 32 | 46 | 2 | 156 | 15 | 11813 of 31000 |
-| 1.15 | 802 | 0 | 53 | 24 | 32 | 45 | 2 | 155 | 15 | 11813 of 31000 |
-| 1.15.1 | 802 | 0 | 53 | 24 | 32 | 45 | 2 | 155 | 15 | 11813 of 31000 |
-| 1.15.2 | 802 | 0 | 53 | 24 | 32 | 45 | 2 | 155 | 15 | 11813 of 31000 |
-| 1.16 | 711 | 0 | 52 | 24 | 32 | 44 | 2 | 143 | 13 | 11813 of 31000 |
-| 1.16.1 | 711 | 0 | 52 | 24 | 32 | 44 | 2 | 143 | 13 | 11813 of 31000 |
-| 1.16.2 | 710 | 0 | 52 | 24 | 32 | 44 | 2 | 143 | 13 | 11813 of 31000 |
-| 1.16.3 | 710 | 0 | 52 | 24 | 32 | 44 | 2 | 143 | 13 | 11813 of 31000 |
-| 1.16.4 to 1.16.5 | 710 | 0 | 52 | 24 | 32 | 44 | 2 | 143 | 13 | 11813 of 31000 |
-| 1.17 | 586 | 0 | 25 | 20 | 11 | 25 | 2 | 118 | 13 | 11813 of 31000 |
-| 1.17.1 | 586 | 0 | 25 | 20 | 11 | 25 | 2 | 118 | 13 | 11813 of 31000 |
-| 1.18 to 1.18.1 | 585 | 0 | 25 | 20 | 11 | 25 | 2 | 118 | 12 | 11813 of 31000 |
-| 1.18.2 | 585 | 0 | 25 | 20 | 11 | 25 | 2 | 118 | 12 | 11813 of 31000 |
-| 1.19 | 534 | 0 | 24 | 20 | 10 | 24 | 2 | 111 | 11 | 11813 of 31000 |
-| 1.19.1 to 1.19.2 | 534 | 0 | 24 | 20 | 10 | 24 | 2 | 111 | 11 | 11813 of 31000 |
-| 1.19.3 | 500 | 0 | 24 | 20 | 10 | 24 | 2 | 111 | 11 | 11813 of 31000 |
-| 1.19.4 | 458 | 0 | 23 | 19 | 9 | 23 | 1 | 111 | 18 | 11813 of 31000 |
-| 1.20 to 1.20.1 | 431 | 0 | 23 | 19 | 9 | 23 | 1 | 110 | 12 | 11813 of 31000 |
-| 1.20.2 | 431 | 0 | 23 | 19 | 9 | 23 | 1 | 110 | 17 | 11813 of 31000 |
-| 1.20.3 to 1.20.4 | 374 | 0 | 22 | 18 | 9 | 23 | 1 | 83 | 17 | 11813 of 31000 |
-| 1.20.5 to 1.20.6 | 356 | 0 | 19 | 17 | 7 | 20 | 0 | 82 | 13 | 5066 of 31000 |
-| 1.21 to 1.21.1 | 353 | 0 | 19 | 17 | 7 | 20 | 0 | 82 | 10 | 5066 of 31000 |
-| 1.21.2 to 1.21.3 | 311 | 0 | 19 | 17 | 7 | 18 | 0 | 80 | 10 | 3381 of 31000 |
-| 1.21.4 | 301 | 0 | 18 | 16 | 7 | 18 | 0 | 77 | 10 | 1696 of 31000 |
-| 1.21.5 | 290 | 0 | 18 | 16 | 7 | 18 | 0 | 77 | 10 | 1696 of 31000 |
-| 1.21.6 | 271 | 0 | 18 | 16 | 7 | 18 | 0 | 76 | 9 | 1696 of 31000 |
-| 1.21.7 to 1.21.8 | 270 | 0 | 18 | 16 | 7 | 18 | 0 | 76 | 8 | 1696 of 31000 |
-| 1.21.9 to 1.21.10 | 198 | 0 | 18 | 16 | 7 | 18 | 0 | 68 | 8 | 1695 of 31000 |
-| 1.21.11 | 181 | 0 | 18 | 16 | 0 | 18 | 0 | 68 | 8 | 9 of 31000 |
-| 26.1 to 26.1.2 | 180 | 0 | 18 | 16 | 0 | 18 | 0 | 68 | 8 | 9 of 31000 |
-| 26.2 | 149 | 0 | 18 | 16 | 0 | 17 | 0 | 68 | 7 | 9 of 31000 |
+| 1.8 to 1.8.9 | 1135 | 0 | 91 | 27 | 43 | 72 | 3 | 169 | 21 | 15362 of 31000 |
+| 1.9 | 1097 | 0 | 78 | 26 | 36 | 71 | 2 | 167 | 22 | 15351 of 31000 |
+| 1.9.1 | 1097 | 0 | 78 | 26 | 36 | 71 | 2 | 167 | 22 | 15351 of 31000 |
+| 1.9.2 | 1097 | 0 | 78 | 26 | 36 | 71 | 2 | 167 | 22 | 15351 of 31000 |
+| 1.9.3 to 1.9.4 | 1097 | 0 | 78 | 26 | 36 | 71 | 2 | 167 | 22 | 15351 of 31000 |
+| 1.10 to 1.10.2 | 1090 | 0 | 78 | 26 | 36 | 71 | 2 | 166 | 21 | 15351 of 31000 |
+| 1.11 | 1058 | 0 | 59 | 26 | 35 | 53 | 2 | 149 | 22 | 15349 of 31000 |
+| 1.11.1 to 1.11.2 | 1057 | 0 | 59 | 26 | 35 | 53 | 2 | 149 | 22 | 15348 of 31000 |
+| 1.12 | 992 | 0 | 59 | 26 | 34 | 52 | 2 | 133 | 22 | 15348 of 31000 |
+| 1.12.1 | 992 | 0 | 59 | 26 | 34 | 52 | 2 | 133 | 22 | 15348 of 31000 |
+| 1.12.2 | 992 | 0 | 59 | 26 | 34 | 52 | 2 | 133 | 22 | 15348 of 31000 |
+| 1.13 | 901 | 0 | 58 | 25 | 32 | 51 | 2 | 121 | 13 | 13498 of 31000 |
+| 1.13.1 | 896 | 0 | 58 | 25 | 32 | 51 | 2 | 121 | 13 | 13498 of 31000 |
+| 1.13.2 | 896 | 0 | 58 | 25 | 32 | 51 | 2 | 121 | 13 | 13498 of 31000 |
+| 1.14 | 809 | 0 | 52 | 23 | 32 | 46 | 2 | 108 | 15 | 11813 of 31000 |
+| 1.14.1 | 809 | 0 | 52 | 23 | 32 | 46 | 2 | 108 | 15 | 11813 of 31000 |
+| 1.14.2 | 809 | 0 | 52 | 23 | 32 | 46 | 2 | 108 | 15 | 11813 of 31000 |
+| 1.14.3 | 809 | 0 | 52 | 23 | 32 | 46 | 2 | 108 | 15 | 11813 of 31000 |
+| 1.14.4 | 809 | 0 | 52 | 23 | 32 | 46 | 2 | 108 | 15 | 11813 of 31000 |
+| 1.15 | 802 | 0 | 52 | 23 | 32 | 45 | 2 | 107 | 15 | 11813 of 31000 |
+| 1.15.1 | 802 | 0 | 52 | 23 | 32 | 45 | 2 | 107 | 15 | 11813 of 31000 |
+| 1.15.2 | 802 | 0 | 52 | 23 | 32 | 45 | 2 | 107 | 15 | 11813 of 31000 |
+| 1.16 | 711 | 0 | 51 | 23 | 32 | 44 | 2 | 101 | 13 | 11813 of 31000 |
+| 1.16.1 | 711 | 0 | 51 | 23 | 32 | 44 | 2 | 101 | 13 | 11813 of 31000 |
+| 1.16.2 | 710 | 0 | 51 | 23 | 32 | 44 | 2 | 101 | 13 | 11813 of 31000 |
+| 1.16.3 | 710 | 0 | 51 | 23 | 32 | 44 | 2 | 101 | 13 | 11813 of 31000 |
+| 1.16.4 to 1.16.5 | 710 | 0 | 51 | 23 | 32 | 44 | 2 | 101 | 13 | 11813 of 31000 |
+| 1.17 | 586 | 0 | 24 | 19 | 11 | 25 | 2 | 82 | 13 | 11813 of 31000 |
+| 1.17.1 | 586 | 0 | 24 | 19 | 11 | 25 | 2 | 82 | 13 | 11813 of 31000 |
+| 1.18 to 1.18.1 | 585 | 0 | 24 | 19 | 11 | 25 | 2 | 82 | 12 | 11813 of 31000 |
+| 1.18.2 | 585 | 0 | 24 | 19 | 11 | 25 | 2 | 82 | 12 | 11813 of 31000 |
+| 1.19 | 534 | 0 | 23 | 19 | 10 | 24 | 2 | 75 | 11 | 11813 of 31000 |
+| 1.19.1 to 1.19.2 | 534 | 0 | 23 | 19 | 10 | 24 | 2 | 75 | 11 | 11813 of 31000 |
+| 1.19.3 | 500 | 0 | 23 | 19 | 10 | 24 | 2 | 75 | 11 | 11813 of 31000 |
+| 1.19.4 | 458 | 0 | 23 | 19 | 9 | 23 | 1 | 75 | 18 | 11813 of 31000 |
+| 1.20 to 1.20.1 | 431 | 0 | 23 | 19 | 9 | 23 | 1 | 74 | 12 | 11813 of 31000 |
+| 1.20.2 | 431 | 0 | 23 | 19 | 9 | 23 | 1 | 74 | 17 | 11813 of 31000 |
+| 1.20.3 to 1.20.4 | 374 | 0 | 22 | 18 | 9 | 23 | 1 | 49 | 17 | 11813 of 31000 |
+| 1.20.5 to 1.20.6 | 356 | 0 | 19 | 17 | 7 | 20 | 0 | 48 | 13 | 5066 of 31000 |
+| 1.21 to 1.21.1 | 353 | 0 | 19 | 17 | 7 | 20 | 0 | 48 | 10 | 5066 of 31000 |
+| 1.21.2 to 1.21.3 | 311 | 0 | 19 | 17 | 7 | 18 | 0 | 46 | 10 | 3381 of 31000 |
+| 1.21.4 | 301 | 0 | 18 | 16 | 7 | 18 | 0 | 45 | 10 | 1696 of 31000 |
+| 1.21.5 | 290 | 0 | 18 | 16 | 7 | 18 | 0 | 45 | 10 | 1696 of 31000 |
+| 1.21.6 | 271 | 0 | 18 | 16 | 7 | 18 | 0 | 44 | 9 | 1696 of 31000 |
+| 1.21.7 to 1.21.8 | 270 | 0 | 18 | 16 | 7 | 18 | 0 | 44 | 8 | 1696 of 31000 |
+| 1.21.9 to 1.21.10 | 198 | 0 | 18 | 16 | 7 | 18 | 0 | 36 | 8 | 1695 of 31000 |
+| 1.21.11 | 181 | 0 | 18 | 16 | 0 | 18 | 0 | 36 | 8 | 9 of 31000 |
+| 26.1 to 26.1.2 | 180 | 0 | 18 | 16 | 0 | 18 | 0 | 36 | 8 | 9 of 31000 |
+| 26.2 | 149 | 0 | 18 | 16 | 0 | 17 | 0 | 36 | 7 | 9 of 31000 |
 | 26.3 | 28 | 0 | 2 | 0 | 0 | 0 | 0 | 3 | 1 | 8 of 31000 |
 | 26.4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 of 31000 |
 
@@ -89,7 +89,6 @@ What the item is and what it is shown as.
 | `ominous_bottle` | drink as item | `experience_bottle` | 1.8 to 1.20.4 | Open |
 | `ominous_trial_key` | item as plant or flat block | `tripwire_hook` | 1.8 to 1.20.4 | Open |
 | `trial_key` | item as plant or flat block | `tripwire_hook` | 1.8 to 1.20.2 | Open |
-| `skull_pottery_sherd` | item as block | `skeleton_skull` | 1.8 to 1.19.3 | Open |
 | `mangrove_propagule` | plant or flat block as sapling | `oak_sapling` | 1.8 to 1.18.2 | Open |
 | `ice_crystal` | block as plant or flat block | `allium` | 1.8 to 1.16.5 | Open |
 | `light` | block as torch | `torch` | 1.8 to 1.16.5 | Open |
@@ -125,7 +124,6 @@ The game puts a block down by itself before the server has answered, or doesn't.
 | `resin_clump` | an item as a block | `vine` | 1.8 to 1.21.3 | Open |
 | `ominous_trial_key` | an item as a block | `tripwire_hook` | 1.8 to 1.20.4 | Open |
 | `trial_key` | an item as a block | `tripwire_hook` | 1.8 to 1.20.2 | Open |
-| `skull_pottery_sherd` | an item as a block | `skeleton_skull` | 1.8 to 1.19.3 | Open |
 | `glow_berries` | a block as an item | `apple` | 1.8 to 1.16.5 | Open |
 | `raw_gold` | an item as a block | `gold_ore` | 1.8 to 1.16.5 | Open |
 | `sweet_berries` | a block as an item | `apple` | 1.8 to 1.13.2 | Open |
@@ -215,49 +213,60 @@ Told by the tool that digs it best. It decides how the block looks and how long 
 
 | Items | What | Shown as | Versions | Why |
 |---|---|---|---|---|
-| `*_wool_slab` (16) | nothing special as axe | `oak_slab` | 1.8 to 26.2 | Open |
-| `*_wool_stairs` (16) | nothing special as axe | `oak_stairs` | 1.8 to 26.2 | Open |
-| `*_concrete_slab` (16) | pickaxe as axe | `oak_slab` | 1.8 to 26.2 | Open |
-| `*_concrete_stairs` (16) | pickaxe as axe | `oak_stairs` | 1.8 to 26.2 | Open |
 | `copper_chest` (8) | pickaxe as axe | `chest` | 1.8 to 1.21.8 | Open |
 | `copper_door` (8) | pickaxe as axe | `acacia_door` | 1.8 to 1.20.2 | Open |
 | `copper_bulb` (8) | pickaxe as nothing special | `redstone_lamp` | 1.8 to 1.20.2 | Open |
 | `copper_trapdoor` (8) | pickaxe as axe | `acacia_trapdoor` | 1.13 to 1.20.2 | Open |
 | `lightning_rod` (8) | pickaxe as nothing special | `end_rod` | 1.9 to 1.16.5 | Open |
-| `calcite_stairs`, `polished_calcite_stairs`, `polished_calcite_brick_stairs`, `tuff_stairs`, `polished_granite_stairs`, `polished_diorite_stairs`, `stone_stairs`, `granite_stairs`, `andesite_stairs`, `polished_andesite_stairs`, `diorite_stairs` | pickaxe as axe | `oak_stairs` | 1.8 to 1.13.2 | Open |
 | `small_amethyst_bud`, `medium_amethyst_bud`, `large_amethyst_bud`, `amethyst_cluster`, `ice_crystal` | pickaxe as nothing special | `allium` | 1.8 to 1.16.5 | Open |
 | `*_concrete` (16) | pickaxe as nothing special | `*_wool` | 1.8 to 1.11.2 | Open |
-| `calcite_slab`, `polished_calcite_slab`, `polished_calcite_brick_slab`, `polished_granite_slab`, `polished_diorite_slab`, `granite_slab`, `andesite_slab`, `polished_andesite_slab`, `diorite_slab` | pickaxe as axe | `oak_slab` | 1.8 to 1.13.2 | Open |
 | `lantern`, `copper_lantern` (8) | pickaxe as nothing special | `torch` | 1.8 to 1.13.2 | Open |
+| `dead_brain_coral`, `dead_bubble_coral`, `dead_fire_coral`, `dead_horn_coral`, `dead_tube_coral`, `dead_tube_coral_fan`, `dead_brain_coral_fan`, `dead_bubble_coral_fan`, `dead_fire_coral_fan`, `dead_horn_coral_fan` | pickaxe as nothing special | `dead_bush` | 1.8 to 1.12.2 | Open |
 | `shulker_box`, `*_shulker_box` (16) | pickaxe as axe | `chest` | 1.8 to 1.10.2 | Open |
+| `gray_wool_slab`, `black_wool_slab` | nothing special as axe | `dark_oak_slab` | 1.8 to 26.2 | Open |
+| `gray_wool_stairs`, `black_wool_stairs` | nothing special as axe | `dark_oak_stairs` | 1.8 to 26.2 | Open |
 | `copper_trapdoor` (8) | pickaxe as axe | `oak_trapdoor` | 1.8 to 1.12.2 | Open |
-| `cobbled_deepslate_slab`, `polished_deepslate_slab`, `deepslate_tile_slab` | pickaxe as axe | `oak_slab` | 1.8 to 1.16.5 | Open |
-| `cobbled_deepslate_stairs`, `polished_deepslate_stairs`, `deepslate_tile_stairs` | pickaxe as axe | `oak_stairs` | 1.8 to 1.16.5 | Open |
+| `light_blue_wool_slab`, `cyan_wool_slab`, `blue_wool_slab` | nothing special as axe | `warped_slab` | 1.16 to 26.2 | Open |
+| `light_blue_wool_stairs`, `cyan_wool_stairs`, `blue_wool_stairs` | nothing special as axe | `warped_stairs` | 1.16 to 26.2 | Open |
+| `white_wool_slab`, `light_gray_wool_slab` | nothing special as axe | `birch_slab` | 1.8 to 1.21.1 | Open |
+| `white_wool_stairs`, `light_gray_wool_stairs` | nothing special as axe | `birch_stairs` | 1.8 to 1.21.1 | Open |
+| `yellow_wool_slab`, `lime_wool_slab` | nothing special as axe | `oak_slab` | 1.8 to 1.19.2 | Open |
+| `yellow_wool_stairs`, `lime_wool_stairs` | nothing special as axe | `oak_stairs` | 1.8 to 1.19.2 | Open |
+| `light_blue_wool_slab`, `cyan_wool_slab`, `blue_wool_slab` | nothing special as axe | `spruce_slab` | 1.8 to 1.15.2 | Open |
+| `light_blue_wool_stairs`, `cyan_wool_stairs`, `blue_wool_stairs` | nothing special as axe | `spruce_stairs` | 1.8 to 1.15.2 | Open |
 | `sculk`, `sculk_catalyst` | hoe as nothing special | `*_wool` | 1.8 to 1.18.2 | Open |
-| `dead_tube_coral_fan`, `dead_brain_coral_fan`, `dead_bubble_coral_fan`, `dead_fire_coral_fan`, `dead_horn_coral_fan` | pickaxe as nothing special | `dead_bush` | 1.8 to 1.12.2 | Open |
+| `magenta_wool_slab`, `purple_wool_slab` | nothing special as axe | `crimson_slab` | 1.16 to 26.2 | Open |
+| `magenta_wool_stairs`, `purple_wool_stairs` | nothing special as axe | `crimson_stairs` | 1.16 to 26.2 | Open |
 | `azalea`, `flowering_azalea` | nothing special as hoe | `oak_leaves` | 1.8 to 1.16.5 | Open |
+| `snow_brick_slab` | shovel as pickaxe | `quartz_slab` | 1.8 to 26.3 | Open |
+| `snow_brick_stairs` | shovel as pickaxe | `quartz_stairs` | 1.8 to 26.3 | Open |
 | `straw_bed` | hoe as nothing special | `*_bed` | 1.8 to 26.2 | Open |
+| `orange_wool_slab` | nothing special as axe | `acacia_slab` | 1.8 to 26.2 | Open |
+| `orange_wool_stairs` | nothing special as axe | `acacia_stairs` | 1.8 to 26.2 | Open |
+| `green_wool_slab` | nothing special as axe | `oak_slab` | 1.8 to 26.2 | Open |
+| `green_wool_stairs` | nothing special as axe | `oak_stairs` | 1.8 to 26.2 | Open |
+| `brown_wool_slab` | nothing special as axe | `spruce_slab` | 1.8 to 26.2 | Open |
+| `brown_wool_stairs` | nothing special as axe | `spruce_stairs` | 1.8 to 26.2 | Open |
+| `magenta_wool_slab`, `purple_wool_slab` | nothing special as axe | `dark_oak_slab` | 1.8 to 1.15.2 | Open |
+| `magenta_wool_stairs`, `purple_wool_stairs` | nothing special as axe | `dark_oak_stairs` | 1.8 to 1.15.2 | Open |
 | `weeping_vines`, `twisting_vines` | nothing special as axe | `vine` | 1.8 to 1.15.2 | Open |
-| `polished_blackstone_slab`, `polished_blackstone_brick_slab` | pickaxe as axe | `oak_slab` | 1.8 to 1.15.2 | Open |
-| `polished_blackstone_stairs`, `polished_blackstone_brick_stairs` | pickaxe as axe | `oak_stairs` | 1.8 to 1.15.2 | Open |
 | `dried_ghast` | nothing special as hoe | `hay_block` | 1.8 to 1.21.5 | Open |
 | `resin_block` | nothing special as pickaxe | `*_terracotta` | 1.8 to 1.21.3 | Open |
-| `resin_brick_slab` | pickaxe as axe | `oak_slab` | 1.8 to 1.21.3 | Open |
-| `resin_brick_stairs` | pickaxe as axe | `oak_stairs` | 1.8 to 1.21.3 | Open |
 | `pale_moss_carpet` | hoe as nothing special | `*_carpet` | 1.8 to 1.21.1 | Open |
 | `pale_moss_block` | hoe as nothing special | `*_wool` | 1.8 to 1.21.1 | Open |
 | `vault` | nothing special as pickaxe | `spawner` | 1.8 to 1.20.4 | Open |
 | `trial_spawner` | nothing special as pickaxe | `spawner` | 1.8 to 1.20.2 | Open |
-| `polished_tuff_slab` | pickaxe as axe | `oak_slab` | 1.8 to 1.20.2 | Open |
-| `polished_tuff_stairs` | pickaxe as axe | `oak_stairs` | 1.8 to 1.20.2 | Open |
-| `snow_brick_slab` | shovel as pickaxe | `diorite_slab` | 1.14 to 26.3 | Open |
-| `snow_brick_stairs` | shovel as pickaxe | `diorite_stairs` | 1.14 to 26.3 | Open |
 | `snow_brick_wall` | shovel as pickaxe | `diorite_wall` | 1.14 to 26.3 | Open |
 | `calibrated_sculk_sensor` | hoe as axe | `daylight_detector` | 1.8 to 1.19.4 | Open |
-| `packed_ice_brick_stairs`, `prismarine_stairs`, `dark_prismarine_stairs` | pickaxe as axe | `oak_stairs` | 1.8 to 1.12.2 | Open |
+| `pink_wool_slab` | nothing special as axe | `birch_slab` | 1.8 to 1.19.3 | Open |
+| `pink_wool_stairs` | nothing special as axe | `birch_stairs` | 1.8 to 1.19.3 | Open |
+| `yellow_wool_slab`, `lime_wool_slab` | nothing special as axe | `bamboo_slab` | 1.19.3 to 26.2 | Open |
+| `yellow_wool_stairs`, `lime_wool_stairs` | nothing special as axe | `bamboo_stairs` | 1.19.3 to 26.2 | Open |
 | `mangrove_roots` | axe as shovel | `dirt` | 1.8 to 1.18.2 | Open |
 | `sculk_vein` | hoe as axe | `vine` | 1.8 to 1.18.2 | Open |
 | `sculk_shrieker` | hoe as pickaxe | `stone` | 1.8 to 1.18.2 | Open |
+| `red_wool_slab` | nothing special as axe | `jungle_slab` | 1.8 to 1.18.2 | Open |
+| `red_wool_stairs` | nothing special as axe | `jungle_stairs` | 1.8 to 1.18.2 | Open |
 | `reinforced_deepslate` | nothing special as pickaxe | `stone` | 1.8 to 1.18.2 | Open |
 | `packed_mud` | pickaxe as shovel | `dirt` | 1.8 to 1.18.2 | Open |
 | `big_dripleaf` | axe as nothing special | `lily_pad` | 1.8 to 1.16.5 | Open |
@@ -267,33 +276,24 @@ Told by the tool that digs it best. It decides how the block looks and how long 
 | `soul_campfire` | axe as nothing special | `torch` | 1.8 to 1.15.2 | Open |
 | `warped_wart_block` | hoe as nothing special | `*_wool` | 1.8 to 1.15.2 | Open |
 | `shroomlight` | hoe as nothing special | `glowstone` | 1.8 to 1.15.2 | Open |
-| `polished_blackstone_button` | pickaxe as axe | `oak_button` | 1.8 to 1.15.2 | Open |
-| `polished_blackstone_pressure_plate` | pickaxe as axe | `oak_pressure_plate` | 1.8 to 1.15.2 | Open |
-| `petrified_oak_slab`, `dark_prismarine_slab` | pickaxe as axe | `oak_slab` | 1.8 to 1.12.2 | Open |
 | `soul_lantern` | pickaxe as nothing special | `torch` | 1.8 to 1.15.2 | Open |
 | `honeycomb_block` | nothing special as hoe | `hay_block` | 1.8 to 1.14.4 | Open |
+| `red_wool_slab` | nothing special as axe | `mangrove_slab` | 1.19 to 26.2 | Open |
+| `red_wool_stairs` | nothing special as axe | `mangrove_stairs` | 1.19 to 26.2 | Open |
+| `white_wool_slab`, `light_gray_wool_slab` | nothing special as axe | `pale_oak_slab` | 1.21.2 to 26.2 | Open |
+| `white_wool_stairs`, `light_gray_wool_stairs` | nothing special as axe | `pale_oak_stairs` | 1.21.2 to 26.2 | Open |
+| `pink_wool_slab` | nothing special as axe | `cherry_slab` | 1.19.4 to 26.2 | Open |
+| `pink_wool_stairs` | nothing special as axe | `cherry_stairs` | 1.19.4 to 26.2 | Open |
 | `bamboo` | axe as nothing special | `sugar_cane` | 1.8 to 1.13.2 | Open |
 | `campfire` | axe as nothing special | `torch` | 1.8 to 1.13.2 | Open |
 | `composter` | axe as pickaxe | `cauldron` | 1.8 to 1.13.2 | Open |
 | `scaffolding` | nothing special as axe | `ladder` | 1.8 to 1.13.2 | Open |
-| `snow_brick_slab` | shovel as axe | `oak_slab` | 1.8 to 1.13.2 | Open |
-| `snow_brick_stairs` | shovel as axe | `oak_stairs` | 1.8 to 1.13.2 | Open |
 | `snow_brick_wall` | shovel as pickaxe | `cobblestone_wall` | 1.8 to 1.13.2 | Open |
-| `dead_tube_coral` | pickaxe as nothing special | `*_orchid` | 1.8 to 1.12.2 | Open |
-| `dead_brain_coral` | pickaxe as nothing special | `*_tulip` | 1.8 to 1.12.2 | Open |
-| `dead_bubble_coral` | pickaxe as nothing special | `allium` | 1.8 to 1.12.2 | Open |
+| `petrified_oak_slab` | pickaxe as axe | `oak_slab` | 1.8 to 1.12.2 | Open |
 | `conduit` | pickaxe as nothing special | `beacon` | 1.8 to 1.12.2 | Open |
-| `dead_horn_coral` | pickaxe as nothing special | `dandelion` | 1.8 to 1.12.2 | Open |
-| `dead_fire_coral` | pickaxe as nothing special | `poppy` | 1.8 to 1.12.2 | Open |
 | `lightning_rod` (8) | pickaxe as nothing special | `torch` | 1.8 to 1.8.9 | Open |
 | `nether_wart_block` | hoe as nothing special | `*_wool` | 1.8 to 1.9.4 | Open |
 | `chorus_plant`, `chorus_flower` | axe as pickaxe | `end_stone` | 1.8 to 1.8.9 | Open |
-| `purpur_stairs` | pickaxe as axe | `oak_stairs` | 1.8 to 1.8.9 | Open |
-| `dead_brain_coral` | pickaxe as nothing special | `brain_coral` | 1.13 | Open |
-| `dead_bubble_coral` | pickaxe as nothing special | `bubble_coral` | 1.13 | Open |
-| `dead_fire_coral` | pickaxe as nothing special | `fire_coral` | 1.13 | Open |
-| `dead_horn_coral` | pickaxe as nothing special | `horn_coral` | 1.13 | Open |
-| `dead_tube_coral` | pickaxe as nothing special | `tube_coral` | 1.13 | Open |
 
 ### A name the game has a word for
 

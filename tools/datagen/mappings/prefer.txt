@@ -8,3 +8,7 @@
 
 # Flowing and still water and lava have the same flattened names; send them to the still ones.
 prefer s340_393 9 11
+
+# A stem beside its fruit is a grown one. Before 1.13 the client turns it to the fruit by itself.
+override s340_393 block down attached_pumpkin_stem -> 104:7 -- the sprout is the stem's default state
+override s340_393 block down attached_melon_stem -> 105:7 -- as above

@@ -5,10 +5,24 @@ import step.{Ctx}
 import steps.s404_477.stacks.{slot}
 import steps.s404_477.store.{Store}
 import steps.s498_573.forms.{value}
-import types.v1161.{S_ITEM, S_INT, S_VILLAGER_DATA, S_OPTIONAL_UNSIGNED_INT, S_BLOCK_POS, S_OPTIONAL_BLOCK_POS, next}
+import types.v1161.{S_BOOLEAN, S_BYTE, S_ITEM, S_INT, S_VILLAGER_DATA, S_OPTIONAL_UNSIGNED_INT, S_BLOCK_POS, S_OPTIONAL_BLOCK_POS, next}
 import wire.{Writer}
 
 pub const PLAYER: i32 = 100
+
+/// The cat, which 1.13 has as a tamed ocelot. Its coat is an int behind the owner on both sides
+/// (`Cat` in 1.14, `EntityOcelot` in 1.13.2).
+const CAT: i32 = 6
+const CAT_COAT: u8 = 17
+const OCELOT_COAT: u8 = 15
+
+/// 1.13's coats: 0 is the wild ocelot, 1 black with white paws, 2 red, 3 siamese. By 1.14's: tabby, black
+/// and white, red, siamese, british shorthair, calico, persian, ragdoll, white, jellie, all black.
+const COATS: [i32; 11] = [2, 1, 2, 3, 1, 2, 3, 3, 3, 1, 1]
+
+fn coat(id: i32) -> i32 {
+    return if id >= 0 and id < 11 { COATS[usize.wrap(id)] } else { 1 }
+}
 
 // Registry IDs of the LivingEntity subclasses in 1.14.
 fn living(kind: i32) -> bool {
@@ -36,10 +50,7 @@ fn legacy_index(kind: i32, i: u8) -> u8? {
     if i < 12 { return some(i - 1) }
     if i == 12 { return none } // sleeping position
     match kind {
-        6 => { // Cats use wolves. Keep tame flags, owner and collar.
-            if i == 20 { return some(17u8) }
-            if i >= 17 { return none }
-        },
+        CAT => { if i > CAT_COAT { return none } }, // lying, relaxing and the collar
         27 | 49 | 50 | 52 => { if i >= 15 { return none } },
         22 | 33 | 86 | 87 | 89 | 98 => {
             if i == 14 or (kind == 87 and i > 14) { return none }
@@ -52,6 +63,17 @@ fn legacy_index(kind: i32, i: u8) -> u8? {
         _ => {},
     }
     return some(i - 2)
+}
+
+// Mobs with something to do with their arms: the field that raised them up to 1.13.2, and its
+// serializer. 1.14 has one flag for all of them, in the byte every mob has.
+fn arms(kind: i32) -> (u8, i32)? {
+    return match kind {
+        65 | 74 | 91 => some((12u8, S_BOOLEAN)), // skeletons aim
+        15 | 32 | 56 | 94 | 96 => some((14u8, S_BOOLEAN)), // zombies reach out
+        22 | 33 | 86 | 87 => some((12u8, S_BYTE)), // illagers uncross them
+        _ => none,
+    }
 }
 
 // Group new trades by the old profession that offered them.
@@ -70,6 +92,12 @@ fn profession(id: i32) -> i32 {
 pub fn entries(ctx: mut Ctx<Store>, id: i32, kind: i32, name: str, w: mut Writer) ! Error {
     var bed = Writer.new()
     var wake = false
+    // A cat's coat only arrives if it isn't the default one, and an ocelot's default is the wild one.
+    if kind == CAT and name == "spawn_entity_living" {
+        w.u8(OCELOT_COAT)
+        w.varint(S_INT)
+        w.varint(coat(1))
+    }
     while let e = try next(mut ctx.r) {
         if kind == PLAYER and e.index == 12 and e.serializer == S_OPTIONAL_BLOCK_POS {
             if try ctx.r.present() {
@@ -88,6 +116,17 @@ pub fn entries(ctx: mut Ctx<Store>, id: i32, kind: i32, name: str, w: mut Writer
             continue
         }
         w.u8(index)
+        if living(kind) and e.index == 13 and e.serializer == S_BYTE {
+            let flags = try ctx.r.u8()
+            w.varint(S_BYTE)
+            w.u8(flags)
+            if let (field, serializer) = arms(kind) {
+                w.u8(field)
+                w.varint(serializer)
+                w.u8(if flags & 4 != 0 { 1u8 } else { 0u8 })
+            }
+            continue
+        }
         match e.serializer {
             S_ITEM => {
                 w.varint(S_ITEM)
@@ -115,7 +154,9 @@ pub fn entries(ctx: mut Ctx<Store>, id: i32, kind: i32, name: str, w: mut Writer
             },
             _ => {
                 w.varint(e.serializer)
-                if kind >= 41 and kind <= 47 and e.index == 10 and e.serializer == S_INT {
+                if kind == CAT and e.index == CAT_COAT {
+                    w.varint(coat(try ctx.r.varint()))
+                } else if kind >= 41 and kind <= 47 and e.index == 10 and e.serializer == S_INT {
                     w.varint(try ctx.store.down.state(try ctx.r.varint()))
                 } else {
                     try value(ctx.store.down, e.serializer, mut ctx.r, mut w)
@@ -140,6 +181,7 @@ fn indexes_follow_the_class_hierarchy() {
     assert(legacy_index(2, 9) == none and legacy_index(2, 10) == some(8u8))
     assert(legacy_index(96, 18) == some(17u8))
     assert(legacy_index(84, 15) == some(13u8))
-    assert(legacy_index(6, 17) == none and legacy_index(6, 20) == some(17u8))
+    assert(legacy_index(CAT, 15) == some(13u8) and legacy_index(CAT, CAT_COAT) == some(OCELOT_COAT))
+    assert(legacy_index(CAT, 18) == none and legacy_index(CAT, 20) == none)
     assert(legacy_index(41, 12) == some(11u8))
 }

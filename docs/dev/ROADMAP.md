@@ -31,25 +31,28 @@ Take an entry out in the pull request that fixes it, and add what you find.
 
 ### Items
 
-- **Items newer than the client have no look of their own before 1.14.** They show as their stand-in. *Measured.* Under way in
-  #165, which checks every item on every version.
-- **Polished tuff stairs and slabs look like oak** on 1.20.2 and older. *Measured.* The choice comes from the item tables, see
-  [MAPPINGS](MAPPINGS.md).
+[ITEMS](../ITEMS.md) lists what every item becomes on every version and what a creative player's stack loses. *Measured* in the
+packets. Its rows marked "Open" are what is left:
+
+- **Stand-ins that place, stack or act like something else**: raw metals as ore, bundles as leather that stacks to 64, cushions as
+  carpets. A spear can't be charged on 1.9 to 1.21.10. Start: `tools/datagen/mappings/fallbacks.txt`.
+- **A creative player's stack comes back without what the version doesn't know**: an item model, a maximum stack size, a book's
+  colours. Only when that player moves it. Start: the marks in `engine/types/substitute.calx` and `patch.calx`.
+- **Items newer than the client have no look of their own before 1.14.** They show as their stand-in.
 - **Names and lore lose their colours** on 1.12.2 and older, and a coloured name is gone for everyone once a creative player on
   such a client moves the item. *Measured.* The two functions to replace are named in the
   [request](requests/steps-legacy-items.md).
 
 ### Blocks
 
-- **Blocks that break at one click for the client but not for the server** (lanterns, candles, amethyst, bamboo, eggs) can't be
-  broken on 1.18.2 and older. *Measured.* Fixed in #163. What stays: of several such blocks clicked within about half a second of
-  each other, one can come back once, because the server finishes one block at a time (*measured* in Mojang's own 1.8.9 and
-  1.12.2). Start: `engine/steps/s758_759/digs.calx`, which could keep the lost dig and send it again.
+- **Several slow blocks clicked away quickly in a row** on 1.18.2 and older, blocks that break at one click for the client
+  only (lanterns, candles, amethyst, bamboo, eggs). Of those clicked within about half a second of each other one can come
+  back once, because the server finishes one block at a time. *Measured* in Mojang's own 1.8.9 and 1.12.2. One at a time they
+  break. Start: `engine/steps/s758_759/digs.calx`, which could keep the lost dig and send it again.
 - **Digs that end too early for the server**: deepslate as stone, a copper bulb as a redstone lamp, bells, some slabs. The server
   now finishes the dig, so the block can flash back for a moment. Deepslate redstone ore may come back when it is hit early.
   *Read in code.*
-- **Stand-ins that are solid where the block is not.** Stems attached to a melon or pumpkin are logs on 1.8 to 1.12.2, powder
-  snow can be stood on up to 1.16.5. *Read in code.* Start: the block tables ([MAPPINGS](MAPPINGS.md)).
+- **Stand-ins that are solid where the block is not.** Powder snow can be stood on up to 1.16.5. *Read in code.* Start: the block tables ([MAPPINGS](MAPPINGS.md)).
 - **Stand-ins that are not solid where the block is.** A campfire is fire up to 1.13.2, so it can't be aimed at, broken or cooked
   on. A soul campfire is fire and a soul lantern a torch on 1.14 to 1.15.2, though those clients have the plain ones. The same
   goes for lanterns, candles, amethyst, bamboo, sea pickles, rods and wall hanging signs on versions without them. *Read in
@@ -94,20 +97,16 @@ Take an entry out in the pull request that fixes it, and add what you find.
 
 ### Entities
 
-Nothing here throws a client out. All *read in the client's files* unless it says otherwise.
+[ENTITIES](../ENTITIES.md) has every entity on every client, with its stand-in, size, name and what is lost. Nothing here throws a client
+out. All *read in the client's files* unless it says otherwise.
 
-- **Horses on 1.8 to 1.10.2**: rearing shows as eating, an open mouth as rearing, and a bred donkey or mule wears a chest. 1.11 moved
-  the flags. **A sheared snow golem** keeps its pumpkin there. Start: `engine/steps/s210_315`.
-- **Skeletons don't aim, zombies and illagers don't raise their arms** on 1.9 to 1.13.2. 1.14 moved the flag. Start:
-  `engine/steps/s404_477/metadata.calx`.
-- **A lingering potion's cloud starts too small** on 1.9 to 1.19.2, whose default radius is 0.5 and not 3. Start:
-  `engine/steps/s760_761`.
+- **Stand-ins that could be closer**, *measured* with the table. A strider is a small magma cube up to 1.15.2, a ravager a witch or a vindicator, a copper golem an iron golem three times
+  its height, and fish, turtles, frogs and axolotls are squid. Start: `tools/datagen/mappings/fallbacks.txt`.
+- **Not shown at all**: text, block and item displays before 1.19.4, and cushions before 26.3. An ominous item spawner is an armour stand
+  up to 1.20.4, which it should not be. *Measured.*
 - **A thrown potion can lose its colour** on 1.9 to 1.9.4. Vanilla has the same fault.
 - **Steering on 1.8**: how such a client rides and steers has not been designed yet.
-- **Not looked at**: angry wolves, tamed cats, text displays before 1.19.4, the wood of a boat in Mojang's own client, and
-  hitting a mob with Mojang's own 1.8.9.
-- **A `NullPointerException` in the log** of 1.8.9 to 1.10.2 when a mob appears. *Measured*, and the player notices nothing. The
-  metadata list in `spawn_entity_living` is empty, and one entry in it avoids the line.
+- **Not looked at**: the wood of a boat in Mojang's own client, and hitting a mob with Mojang's own 1.8.9.
 
 ### Interface
 
@@ -160,6 +159,11 @@ Nothing here throws a client out. All *read in the client's files* unless it say
   of the configuration and login, and biomes with a particle the client lacks.
 - **Reading our packets with the client's own code**: `harness/client-decode` has the Java half, never compiled. Missing: the script
   that fetches the client, translates and reports, and the docs.
+- **The bot can send two positions in one tick** after a respawn on 1.21.2 and newer, and the server then removes it with
+  `invalid_player_movement`, as vanilla would. *Seen once* on 1.21.4 on a busy machine. Mineflayer sends a `position_look` of its own
+  with no `tick_end` after it. Start: `tests/harness/lib/bot.js`.
+- **A Velocity in online mode**, with real accounts, and the resource packs behind a proxy are not tried
+  ([Behind Velocity](TESTING.md#behind-velocity)).
 - **CI** runs no survival session and has no check for slow packets.
 - **Scenes not run in Mojang's own client** ([REAL_CLIENTS](REAL_CLIENTS.md)): a camel on 1.18.2, a mooshroom on 1.21.1, a small salmon
   on 1.21.3, the scoreboard and `stopsound` for `ui`, and an operator on 1.16.5 or 1.18.1.

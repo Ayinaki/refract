@@ -6,14 +6,15 @@
 ///    stable, and new ones were only ever added;
 /// 2. to the entry of the same name;
 /// 3. through a rename the rules give for this step;
-/// 4. through the fallback rules, searched breadth first;
+/// 4. through the fallback rules, searched breadth first, and only if they lead nowhere through
+///    the `shape` rules with them;
 /// 5. to the registry's default.
 ///
 /// A block state then picks, among the destination block's states, the one with the same
 /// properties, or else the nearest. Numeric halves and attachment faces take priority
 /// over derived fields. Other ties use matching properties, defaults and the lowest ID.
 import regdata.{BLOCK_STATE, ENTITY_TYPE, Space, parse_state, state_key}
-import maprules.{Fallback, Pattern, Rules}
+import maprules.{Fallback, Pattern, Rules, parse_rules}
 
 /// A fallback the table uses, for the report.
 pub struct Fell {
@@ -132,18 +133,18 @@ fn applies(f: Fallback, regs: List<usize>) -> bool {
 }
 
 /// The candidates one round of the rules makes from `n`, each with the rule that made it.
-fn candidates(n: String, reg: usize, rules: Rules) -> List<(String, String)> {
+fn candidates(n: String, reg: usize, rules: Rules, shapes: bool) -> List<(String, String)> {
     let regs = rule_regs(reg, rules)
     var out: List<(String, String)> = []
     for f in rules.fallbacks {
-        if f.pattern == Pattern.Exact and f.from == n and applies(f, regs) {
+        if f.pattern == Pattern.Exact and f.from == n and (shapes or not f.shape) and applies(f, regs) {
             for c in f.to {
                 out.push((c.copy(), String("listed")))
             }
         }
     }
     for f in rules.fallbacks {
-        if not applies(f, regs) {
+        if (f.shape and not shapes) or not applies(f, regs) {
             continue
         }
         match f.pattern {
@@ -162,7 +163,8 @@ fn candidates(n: String, reg: usize, rules: Rules) -> List<(String, String)> {
             Pattern.Prefix => {
                 if n.starts_with(f.from) {
                     for c in f.to {
-                        out.push((c.copy(), "{f.from}*"))
+                        let made: String = if c.ends_with("*") { "{c[..c.len() - 1]}{n[f.from.len()..]}" } else { c.copy() }
+                        out.push((made, "{f.from}*"))
                     }
                 }
             },
@@ -170,7 +172,7 @@ fn candidates(n: String, reg: usize, rules: Rules) -> List<(String, String)> {
                 if n.starts_with("entity.") {
                     let rest = n[7..]
                     if let (who, tail) = rest.split_once(".") {
-                        for (c, _) in candidates(who, ENTITY_TYPE, rules) {
+                        for (c, _) in candidates(who, ENTITY_TYPE, rules, shapes) {
                             out.push(("entity.{c}.{tail}", "@entity {who}"))
                         }
                     }
@@ -197,6 +199,31 @@ fn rename_of(name: String, reg: usize, step: String, down: bool, rules: Rules, d
     return none
 }
 
+/// The first name `dst` has that the rules lead to from `name`, breadth first and at most four deep.
+fn search(name: String, reg: usize, rules: Rules, dst: Space, shapes: bool) -> Resolved? {
+    var level: List<(String, String)> = [(name.copy(), String())]
+    var seen = Set<String>()
+    seen.insert(name.copy())
+    for _ in 0..4 {
+        var next: List<(String, String)> = []
+        for (n, path) in level {
+            for (c, rule) in candidates(n, reg, rules, shapes) {
+                if seen.contains(c) {
+                    continue
+                }
+                seen.insert(c.copy())
+                let p: String = if path.is_empty() { "{rule}" } else { "{path}, `{n}` {rule}" }
+                if dst.index.contains(c) {
+                    return some(Resolved { name: c.copy(), how: How.Fallback, text: p })
+                }
+                next.push((c.copy(), p))
+            }
+        }
+        level = next
+    }
+    return none
+}
+
 /// The name in `dst` that `name` maps to.
 pub fn resolve(name: String, solid: bool, reg: usize, step: String, down: bool, rules: Rules, dst: Space) -> Resolved {
     if dst.index.contains(name) {
@@ -205,25 +232,12 @@ pub fn resolve(name: String, solid: bool, reg: usize, step: String, down: bool, 
     if let r = rename_of(name, reg, step, down, rules, dst) {
         return r
     }
-    var level: List<(String, String)> = [(name.copy(), String())]
-    var seen = Set<String>()
-    seen.insert(name.copy())
-    for _ in 0..4 {
-        var next: List<(String, String)> = []
-        for (n, path) in level {
-            for (c, rule) in candidates(n, reg, rules) {
-                if seen.contains(c) {
-                    continue
-                }
-                seen.insert(c.copy())
-                let p: String = if path.is_empty() { "{rule}" } else { "{path}, `{n}` {rule}" }
-                if dst.index.contains(c) {
-                    return Resolved { name: c.copy(), how: How.Fallback, text: p }
-                }
-                next.push((c.copy(), p))
-            }
+    // A name can take several rules to get right: polished tuff stairs lose "polished" before they are
+    // stone stairs. The plain stairs one rule away must not end that search.
+    for shapes in [false, true] {
+        if let found = search(name, reg, rules, dst, shapes) {
+            return found
         }
-        level = next
     }
     let regs = rule_regs(reg, rules)
     for empty_first in [true, false] {
@@ -490,4 +504,32 @@ fn replaces_tokens() {
     assert(replace_token("pale_oak_log", "pale_oak", "birch") == some(String("birch_log")))
     assert(replace_token("block.copper_bulb.break", "copper_bulb", "copper") == some(String("block.copper.break")))
     assert(replace_token("deepslate", "deepslate", "") == none)
+}
+
+fn space_of(names: List<String>) -> Space {
+    var index = SortedMap<String, List<i32>>()
+    for i in 0usize..names.len() {
+        index.insert(names[i].copy(), [i32.wrap(i)])
+    }
+    return Space { names: names.copy(), props: [], real: [], target: [], numeric: false, index, default: SortedMap<String, i32>(), solid: SortedMap<String, bool>(), origin: String() }
+}
+
+@test
+fn a_shape_rule_waits_for_the_others() {
+    var rules = Rules.new()
+    parse_rules(mut rules, "t", "fallback block ~tuff -> stone\nfallback block ~polished -> -\nfallback block granite_* | polished_granite_* -> brick_*\nshape block *_stairs -> oak_stairs\nfallback block @default -> stone\n")!
+    let dst = space_of(["stone", "oak_stairs", "stone_stairs", "brick_stairs"])
+    let expected = [
+        // Two rules away, past the oak stairs that are one away.
+        ("polished_tuff_stairs", "stone_stairs"),
+        // The rest of the name goes along.
+        ("polished_granite_stairs", "brick_stairs"),
+        // Nothing gives the material, so the plain shape; and what isn't a shape is the default.
+        ("honey_stairs", "oak_stairs"),
+        ("granite_wall", "stone"),
+    ]
+    for (name, to) in expected {
+        let found = resolve(String(name), true, BLOCK_STATE, "s000_001", true, rules, dst)
+        assert(found.name == to, "{name} is {found.name}")
+    }
 }

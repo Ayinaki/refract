@@ -163,13 +163,13 @@ fn the_clients_chat_goes_up_unsigned() {
 }
 
 @test
-fn a_camel_is_a_llama_without_its_own_data() {
+fn a_camel_is_a_horse_without_its_own_data() {
     var t = translator(State.Play)
-    // A camel (11) is a llama (49 in 1.19.2); a falling block (30 → 29) of chest (state
+    // A camel (11) is a horse (40 in 1.19.2) with a creamy coat (1 at 19); a falling block (30 → 29) of chest (state
     // 2954 in 1.19.3) keeps a state ID 1.19.2 has.
     let tail = "{zeros(27)}00{zeros(6)}"
     let camel = down(mut t, "spawn_entity", "09{zeros(16)}0b{tail}")
-    assert(camel == ["{cb("spawn_entity")}:09{zeros(16)}31{tail}"], "{camel}")
+    assert(camel == ["{cb("spawn_entity")}:09{zeros(16)}28{tail}", "{cb("entity_metadata")}:09130101ff"], "{camel}")
     // Its flags (0, byte), dashing (19, boolean) and last pose change (20, long) → the flags.
     let meta = down(mut t, "entity_metadata", String("09000000130801140205ff"))
     assert(meta == ["{cb("entity_metadata")}:09000000ff"], "{meta}")
@@ -181,6 +181,14 @@ fn a_camel_is_a_llama_without_its_own_data() {
     _ = down(mut t, "entity_destroy", String("0109"))
     let other = down(mut t, "entity_metadata", String("09130801ff"))
     assert(other == ["{cb("entity_metadata")}:09130701ff"], "{other}")
+}
+
+@test
+fn an_effect_cloud_starts_at_the_size_a_new_one_has() {
+    var t = translator(State.Play)
+    let tail = "{zeros(27)}00{zeros(6)}"
+    let cloud = down(mut t, "spawn_entity", "09{zeros(16)}01{tail}")
+    assert(cloud == ["{cb("spawn_entity")}:09{zeros(16)}01{tail}", "{cb("entity_metadata")}:09080240400000ff"], "{cloud}")
 }
 
 @test
@@ -202,8 +210,10 @@ fn sounds_move_down_and_new_ones_go() {
     let rest = "00{zeros(12)}3f8000003f800000{zeros(8)}"
     let click = down(mut t, "sound_effect", "d809{rest}")
     assert(click == ["{cb("sound_effect")}:9009{rest}"], "{click}")
-    // entity.camel.ambient (192 + 1) has nothing like it.
-    assert(down(mut t, "sound_effect", "c101{rest}").len() == 0usize)
+    // entity.camel.ambient (192 + 1) is entity.horse.ambient (532), entity.camel.sit (199 + 1) nothing.
+    let camel = down(mut t, "sound_effect", "c101{rest}")
+    assert(camel == ["{cb("sound_effect")}:9404{rest}"], "{camel}")
+    assert(down(mut t, "sound_effect", "c801{rest}").len() == 0usize)
     // A sound by name, with a fixed range: named_sound_effect, without the range.
     let named = down(mut t, "sound_effect", "00{text("x:y")}0142000000{rest}")
     assert(named == ["{cb("named_sound_effect")}:{text("x:y")}{rest}"], "{named}")
