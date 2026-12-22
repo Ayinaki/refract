@@ -56,6 +56,18 @@ test('on foot a player steps up one block and never stands in one', async () => 
   for (const p of walker.sent) for (const dz of [-0.3, 0.3]) assert.ok(open(walker, p.x, p.y + 0.01, p.z + dz), JSON.stringify(p))
 })
 
+test('a walker who died goes on from the spawn', async () => {
+  const walker = clientOn((x, y, z) => y < 0, { x: 0.5, y: 0, z: 0.5 })
+  const { soar } = walker
+  let died = null
+  walker.soar = function (p, onGround) {
+    soar.call(this, p, onGround)
+    if (!died && this.sent.length === 10) { died = 10; this.at = { x: 100.5, y: 0, z: 0.5 } }
+  }
+  await roam(walker, 0, 1000, () => 0)
+  assert.ok(walker.sent.slice(died).every(p => p.x > 100), JSON.stringify(walker.sent[died]))
+})
+
 test('every player has a house of their own, and the same evening each time', () => {
   assert.equal(new Set(Array.from({ length: 60 }, (_, n) => JSON.stringify(homeOf(n)))).size, 60)
   const [a, b] = [numbers(7), numbers(7)]

@@ -19,6 +19,12 @@ const FEET = [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]]
 const fits = (client, p, tall = 1.8) => FEET.every(([dx, dz]) => { for (let y = p.y + 0.01; y < p.y + tall; y += 0.8) if (!open(client, p.x + dx, y, p.z + dz)) return false; return true })
 const stands = (client, p) => FEET.some(([dx, dz]) => open(client, p.x + dx, p.y - 0.01, p.z + dz) === false)
 
+/** Where the server has put the player since they were at `at`: back after a move too quick for it, or at the spawn after a death. */
+const moved = (client, at) => {
+  const now = client.position()
+  return Math.hypot(now.x - at.x, now.y - at.y, now.z - at.z) > 0.01 ? now : null
+}
+
 /**
  * Flies from where the player is, in the air, toward `yaw`, until something is in the way, the land isn't there yet for
  * two seconds, or `ms` are over. Returns how far it went.
@@ -34,9 +40,8 @@ export async function fly (client, yaw, ms) {
     const start = Date.now()
     for (let n = 1; Date.now() - start < ms && waited < 40; n++) {
       client.alive()
-      // Where the server puts a player who went too fast for it, the player is, and stands still.
-      const now = client.position()
-      if (Math.hypot(now.x - at.x, now.y - at.y, now.z - at.z) > 0.01) { at = now; motion = { x: 0, y: -0.1, z: 0 } }
+      const put = moved(client, at)
+      if (put) { at = put; motion = { x: 0, y: -0.1, z: 0 } }
       // Down for speed at first, then level.
       const pitch = n < 25 ? 35 : 4
       const next = glide(motion, yaw, pitch)
@@ -69,6 +74,8 @@ async function onFoot (client, yaw, ms, random) {
   try {
     for (let n = 1; Date.now() - start < ms; n++) {
       client.alive()
+      const put = moved(client, at)
+      if (put) { at = put; fall = 0 }
       const ground = stands(client, at)
       if (ground && fall <= 0) fall = 0
       const way = flat(yaw)
