@@ -188,8 +188,8 @@ fn longs(entries: usize, bits: u8) -> usize {
 
 // The count of longs in front of them: read where the source has one (`counted`), and then
 // it must be `n`, what the bits need (0 for a single value); written where the destination has
-// one (`lengths`).
-fn long_count(r: mut Reader, w: mut Writer, n: usize, counted: bool, lengths: bool) ! Error {
+// one (`lengths`), as `to`, what its own bits need.
+fn long_count(r: mut Reader, w: mut Writer, n: usize, to: usize, counted: bool, lengths: bool) ! Error {
     if counted {
         let got = try r.count(BLOCKS)
         if got != n {
@@ -197,14 +197,16 @@ fn long_count(r: mut Reader, w: mut Writer, n: usize, counted: bool, lengths: bo
         }
     }
     if lengths {
-        w.varint(i32.wrap(n))
+        w.varint(i32.wrap(to))
     }
 }
 
 // Copies a section's block states and returns how many longs they take.
 fn states(ids: Ids, r: mut Reader, w: mut Writer, marked: List<bool>, section: i32, found: mut List<i32>, counted: bool, lengths: bool) -> usize ! Error {
     let bits = try r.u8()
-    w.u8(bits)
+    // A direct palette has as many bits as the version's states need: 16 in 26.3, 15 in 26.2.
+    let to_bits = if bits <= BLOCK_INDIRECT_MAX { bits } else { bits_for(ids.states.dst_len) }
+    w.u8(to_bits)
     if bits == 0 {
         let state = try r.varint()
         if is_marked(marked, state) {
@@ -213,7 +215,7 @@ fn states(ids: Ids, r: mut Reader, w: mut Writer, marked: List<bool>, section: i
             }
         }
         w.varint(try ids.state(state))
-        try long_count(mut r, mut w, 0usize, counted, lengths)
+        try long_count(mut r, mut w, 0usize, 0usize, counted, lengths)
         return 0usize
     }
     if bits <= BLOCK_INDIRECT_MAX {
@@ -228,7 +230,7 @@ fn states(ids: Ids, r: mut Reader, w: mut Writer, marked: List<bool>, section: i
             any = any or m
             w.varint(try ids.state(state))
         }
-        try long_count(mut r, mut w, longs(BLOCKS, bits), counted, lengths)
+        try long_count(mut r, mut w, longs(BLOCKS, bits), longs(BLOCKS, bits), counted, lengths)
         if not any {
             try r.copy_to(mut w, longs(BLOCKS, bits) * 8usize)
             return longs(BLOCKS, bits)
@@ -243,31 +245,27 @@ fn states(ids: Ids, r: mut Reader, w: mut Writer, marked: List<bool>, section: i
         return longs(BLOCKS, bits)
     }
     // Direct: each entry is a global ID, so each one is mapped and packed again.
-    if bits != bits_for(ids.states.len()) or bits != bits_for(ids.states.dst_len) {
-        fail "a direct block palette of {bits} bits, where protocol {ids.from} has {ids.states.len()} states and {ids.to} has {ids.states.dst_len}"
+    if bits != bits_for(ids.states.len()) {
+        fail "a direct block palette of {bits} bits, where protocol {ids.from} has {ids.states.len()} states"
     }
-    let per = 64usize / usize(bits)
+    let (per, to_per) = (64usize / usize(bits), 64usize / usize(to_bits))
     let mask = (1i64 << i64(bits)) - 1
-    try long_count(mut r, mut w, longs(BLOCKS, bits), counted, lengths)
-    var left = BLOCKS
-    var i = 0
-    for _ in 0usize..longs(BLOCKS, bits) {
-        let packed = try r.i64()
-        var out = 0i64
-        for j in 0usize..per {
-            if left == 0usize {
-                break
-            }
-            left -= 1usize
-            let shift = i64.wrap(j * usize(bits))
-            let id = i32.wrap((packed >> shift) & mask)
-            if is_marked(marked, id) {
-                found.push(section * 4096 + i)
-            }
-            i += 1
-            out = out | (i64(try ids.state(id)) << shift)
+    try long_count(mut r, mut w, longs(BLOCKS, bits), longs(BLOCKS, to_bits), counted, lengths)
+    var (packed, out) = (0i64, 0i64)
+    for i in 0usize..BLOCKS {
+        if i % per == 0usize {
+            packed = try r.i64()
         }
-        w.i64(out)
+        let id = i32.wrap((packed >> i64.wrap((i % per) * usize(bits))) & mask)
+        if is_marked(marked, id) {
+            found.push(section * 4096 + i32.wrap(i))
+        }
+        let place = i % to_per
+        out = out | (i64(try ids.state(id)) << i64.wrap(place * usize(to_bits)))
+        if place + 1usize == to_per or i + 1usize == BLOCKS {
+            w.i64(out)
+            out = 0
+        }
     }
     return longs(BLOCKS, bits)
 }
@@ -279,7 +277,7 @@ fn container(r: mut Reader, w: mut Writer, entries: usize, indirect_max: u8, cou
     w.u8(bits)
     if bits == 0 {
         w.varint(try r.varint())
-        try long_count(mut r, mut w, 0usize, counted, lengths)
+        try long_count(mut r, mut w, 0usize, 0usize, counted, lengths)
         return 0usize
     }
     if bits <= indirect_max {
@@ -289,7 +287,7 @@ fn container(r: mut Reader, w: mut Writer, entries: usize, indirect_max: u8, cou
             w.varint(try r.varint())
         }
     }
-    try long_count(mut r, mut w, longs(entries, bits), counted, lengths)
+    try long_count(mut r, mut w, longs(entries, bits), longs(entries, bits), counted, lengths)
     try r.copy_to(mut w, longs(entries, bits) * 8usize)
     return longs(entries, bits)
 }
@@ -363,6 +361,41 @@ fn a_direct_palette_is_unpacked_mapped_and_packed() ! Error {
     assert((try out.u8()) == 15)
     assert((try out.i64()) == (1i64 | (9799i64 << 15) | (2i64 << 30) | (9800i64 << 45)))
     assert(out.left() == 1023usize * 8usize + 2usize)
+}
+
+@test
+fn a_direct_palette_of_26_3_loses_a_bit() ! Error {
+    let ids = try Ids.between(777, 776)
+    let (from, to) = (bits_for(ids.states.len()), bits_for(ids.states.dst_len))
+    assert(from == 16 and to == 15)
+    // Every block of the section another state, the highest ones among them.
+    let first = i32.wrap(ids.states.len()) - 4096
+    var hi = Writer.new()
+    hi.i16(4096)
+    hi.i16(7)
+    hi.u8(from)
+    for long in 0..1024 {
+        var packed = 0i64
+        for j in 0..4 { packed = packed | (i64(first + long * 4 + j) << i64(j * 16)) }
+        hi.i64(packed)
+    }
+    hi.u8(0)
+    hi.varint(1)
+    var r = Reader.new(hi.into_bytes())
+    var w = Writer.new()
+    try sections(ids, mut r, mut w)
+    var out = Reader.new(w.into_bytes())
+    assert((try out.i16()) == 4096 and (try out.i16()) == 7 and (try out.u8()) == 15)
+    var i = 0
+    for _ in 0..1024 {
+        let packed = try out.i64()
+        for j in 0..4 {
+            let state = i32.wrap((packed >> i64(j * 15)) & 32767)
+            assert(state == try ids.state(first + i), "block {i} is {state}")
+            i += 1
+        }
+    }
+    assert((try out.u8()) == 0 and (try out.varint()) == 1 and out.left() == 0usize)
 }
 
 @test

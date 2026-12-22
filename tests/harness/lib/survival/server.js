@@ -121,9 +121,9 @@ export class ServerView {
     return hit ? parseSnbt(hit[1]) : null
   }
 
-  /** What a container block holds, by slot. */
+  /** What a container block holds, by slot, or the player's ender chest for `{ ender: true }`. */
   async items (pos) {
-    return new Map((await this.blockData(pos, 'Items') ?? []).map(tag => [tag.Slot, serverStack(tag)]))
+    return new Map((await (pos.ender ? this.data('EnderItems') : this.blockData(pos, 'Items')) ?? []).map(tag => [tag.Slot, serverStack(tag)]))
   }
 
   /** The first of `candidates` the server has at `pos`, or null: no command names a block. */

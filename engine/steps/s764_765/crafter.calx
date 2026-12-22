@@ -1,0 +1,122 @@
+/// A crafter's window, which a 1.20.2 client has as a dispenser's: the same nine slots, without the
+/// result and without the switches that turn an empty slot off. A slot that is off shows a gray pane,
+/// and the clicks that switch one in a crafter do it here too (`CrafterScreen.slotClicked`, 1.20.4 jar):
+///
+/// - an empty slot clicked with an empty cursor goes off,
+/// - one that is off goes on when it is clicked, and when a number key puts a stack there.
+module steps.s764_765.crafter
+
+import nbt.tag.{Form, write}
+import std.nbt.{Tag}
+import wire.{Writer}
+
+/// The slots of the grid, and of the window with the player's after them. The result comes last in the
+/// crafter's own menu, at 45, and the dispenser's has no place for it (`CrafterMenu.addSlots`, 1.20.4 jar).
+pub const GRID: i32 = 9
+pub const RESULT: i32 = 45
+const HOTBAR: i32 = 36
+
+/// `gray_stained_glass_pane` in 1.20.2 (registry report), with a blank name.
+const PANE: i32 = 472
+const PANE_NAME: str = "\{\"text\":\" \"\}"
+
+/// How a click is made: with a mouse button, or with a number key.
+const PICKUP: i32 = 0
+const SWAP: i32 = 2
+
+pub struct Crafter {
+    window: i32
+    /// The state the server last gave the window, for a slot the step sets itself.
+    pub state: i32
+    /// Which slots are off, and which hold a stack.
+    off: List<bool>
+    filled: List<bool>
+    /// Whether the cursor holds a stack, or none while the server's answer to a click will tell.
+    pub carried: bool?
+}
+
+impl Crafter {
+    /// No crafter is open.
+    pub fn new() -> Crafter {
+        return Crafter { window: -1, state: 0, off: [], filled: [], carried: none }
+    }
+
+    pub fn open(mut self, window: i32) {
+        self.window = window
+        self.state = 0
+        self.off = []
+        for _ in 0..GRID { self.off.push(false) }
+        self.filled = []
+        for _ in 0..RESULT { self.filled.push(false) }
+        self.carried = none
+    }
+
+    pub fn close(mut self) {
+        self.window = -1
+    }
+
+    pub fn is(self, window: i32) -> bool {
+        return window == self.window and window >= 0
+    }
+
+    /// Slot `slot` holds a stack, or none.
+    pub fn fill(mut self, slot: i32, some_stack: bool) {
+        if slot >= 0 and slot < RESULT { self.filled[usize.wrap(slot)] = some_stack }
+    }
+
+    /// Whether slot `slot` shows a pane.
+    pub fn barred(self, slot: i32) -> bool {
+        return slot >= 0 and slot < GRID and self.off[usize.wrap(slot)] and not self.filled[usize.wrap(slot)]
+    }
+
+    /// The server has slot `slot` off, or on. Whether the client has to be shown.
+    pub fn set(mut self, slot: i32, off: bool) -> bool {
+        if slot < 0 or slot >= GRID or self.off[usize.wrap(slot)] == off { return false }
+        self.off[usize.wrap(slot)] = off
+        return not self.filled[usize.wrap(slot)]
+    }
+
+    /// What a click on slot `slot` switches it to: on, off, or none if it leaves it.
+    pub fn switched(self, slot: i32, button: i32, mode: i32) -> bool? {
+        if slot < 0 or slot >= GRID or self.filled[usize.wrap(slot)] { return none }
+        let off = self.off[usize.wrap(slot)]
+        if mode == PICKUP {
+            if off { return some(true) }
+            return if self.carried == some(false) { some(false) } else { none }
+        }
+        if mode == SWAP and off and button >= 0 and button < GRID and self.filled[usize.wrap(HOTBAR + button)] { return some(true) }
+        return none
+    }
+}
+
+/// The pane in a slot that is off, as a stack of 1.20.2.
+pub fn pane(w: mut Writer) {
+    var name = LinkedMap<String, Tag>()
+    name.insert(String("Name"), Tag.String(String(PANE_NAME)))
+    var fields = LinkedMap<String, Tag>()
+    fields.insert(String("display"), Tag.Compound(name))
+    w.present(true)
+    w.varint(PANE)
+    w.i8(1)
+    write(mut w, Form.Nameless, some(Tag.Compound(fields)))
+}
+
+@test
+fn a_click_switches_an_empty_slot() {
+    var crafter = Crafter.new()
+    assert(not crafter.is(-1))
+    crafter.open(3)
+    crafter.fill(2, true)
+    crafter.fill(37, true)
+    // Nothing is known of the cursor yet, then it is empty.
+    assert(crafter.switched(0, 0, PICKUP) == none)
+    crafter.carried = some(false)
+    assert(crafter.switched(0, 0, PICKUP) == some(false) and crafter.switched(2, 0, PICKUP) == none and crafter.switched(9, 0, PICKUP) == none)
+    assert(crafter.set(0, true) and not crafter.set(0, true) and crafter.barred(0))
+    crafter.carried = some(true)
+    assert(crafter.switched(0, 1, PICKUP) == some(true) and crafter.switched(1, 0, PICKUP) == none)
+    // The first number key has nothing, the second a stack. A shift click switches nothing.
+    assert(crafter.switched(0, 0, SWAP) == none and crafter.switched(0, 1, SWAP) == some(true) and crafter.switched(0, 0, 1) == none)
+    // One with a stack in it shows the stack.
+    assert(not crafter.set(2, true) and not crafter.barred(2))
+}

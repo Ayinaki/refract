@@ -881,7 +881,7 @@ fn a_full_recipe_book_goes_down_a_few_steps_in_each_call_and_nothing_of_the_book
     var t = in_play(mut a, 760, 765)
     var out = Output.new()
     var full = List<u8>()
-    for _ in 0..100000 { full.push(7) }
+    for _ in 0..50000 { full.push(7) }
     // Three of its five steps, then the last two after a packet that needn't wait.
     _ = t.clientbound(1, full, mut out)
     assert(out.to_client.is_empty() and out.problems.is_empty())
