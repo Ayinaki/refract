@@ -50,6 +50,14 @@ UUID and they stack. So for older clients Refract offers nothing when the server
 pack, and gives up its own look if one comes later. Calcite sends the server's pack before `login`
 and its plugins' right after it, so Refract knows when it has to choose.
 
+From 1.21.2 Refract's pack goes beside the server's. The one that comes last lies on top (read in the 26.3 jar,
+`DownloadedPackSource` and `ServerPackManager`), and that is Refract's. It may only be offered where it replaces no file of the
+game: the server's own items and blocks replace the same ones, and would be hidden. The packs with looks for items alone are like that
+from 1.21.2 on, and `tools/textures/build.js` stops if one isn't. Those of 1.20.3 to 1.21.1 replace the models of 176 to 255 stand-in items,
+and looks for blocks replace block states on any version. The engine goes by what a pack holds (`only_adds` in
+`engine/textures/looks.calx`). After a yes to the server's pack the game fetches Refract's without a question, and after a no it turns it
+down by itself (the same jar). When the server takes all packs away, the engine names the server's one by one, so that Refract's stays.
+
 | Client | The question | A no | A failed download |
 |---|---|---|---|
 | 1.8 to 1.16.5 | The game's own words, yes or no. The answer is remembered per server | The player stays | The player stays |
@@ -437,10 +445,15 @@ in every run and stayed in, and the first chest, the mace's lines and the mace i
 | Yes, and the download fails (run 50964652772) | Says nothing and plays on with the stand-ins | The same | Asks "Server resource pack couldn't be applied": *Proceed* or *Disconnect*. After *Proceed* the player plays on with the stand-ins | Says "1 out of 1 pack(s) failed to download" in the corner and plays on with the stand-ins |
 
 **A server with a pack of its own** (`resource-pack` in `server.properties`, here with a pink diamond) asks before the player is in the
-world, and no player is offered Refract's beside it. In Mojang's own 1.8.9, 1.12.2, 1.16.5 and 1.20.1 (run 50968969409), and 1.14.4,
-1.18.2 and 1.21.4 (run 50969586583), the player took 35 seconds to say yes and then joined. The diamond was pink and the newer items
+world. Up to 1.21.1 no player is offered Refract's beside it. In Mojang's own 1.8.9, 1.12.2, 1.16.5 and 1.20.1 (run 50968969409), and 1.14.4,
+1.18.2 and 1.21.4 (run 50969586583, before Refract's went beside the server's there), and 1.20.2, 1.20.4, 1.20.6 and 1.21.1 (run
+50970973162), the player took 35 seconds to say yes and then joined. The diamond was pink and the newer items
 were stand-ins, in the chest and in the hand. 1.8.9, 1.12.2, 1.16.5 and 1.20.1 were also left at the question for almost five minutes, and
 stayed (run 50967698805). Up to 1.20.1 the game used to leave after 30 seconds, see [the step's notes](../steps/notes/s763_764.md).
+
+From 1.21.2 on the player gets both. In Mojang's own 1.21.3, 1.21.4, 1.21.11 and 26.3 (scene `beside-own.json`, run 50976462442, the question, the chest and both
+hands read on each) the game asked once, about the server's pack, and the player said yes after 35 seconds. The server's diamond was pink in the chest, in the hand and in the
+toast, and the newer items beside it looked like themselves.
 
 Not tested yet: 1.16.2, 1.16.3 and 1.21 with blocks (they share a pack with 1.16.5 and 1.21.1), a player's own packs on top, clients with mods such as OptiFine,
 and a server in online mode.
@@ -453,6 +466,43 @@ Known gaps:
 - A game puts a server's pack above the player's own, and takes an item's model from one pack only. So on 1.14 to
   1.21.1 a player whose own pack changes the *model* of a stand-in item sees Minecraft's own model for it. Own
   textures stay.
+
+## An idea: one pack out of the server's and ours
+
+*Not built. Reasoned from what is written above and from the engine's code; what is marked "to check" was not looked up.*
+
+Many servers have a resource pack of their own, and their players on 1.21.1 and older get none of Refract's looks. From 1.21.2 on that needs no joining: Refract's
+pack replaces no file of the game there, and is offered beside the server's. Up to 1.21.1 it replaces the models of 176 to 294 stand-in
+items, and up to 1.20.2 the game holds only one server pack. There the plugin could make one pack out of the two: fetch the server's, put
+Refract's files in, keep the result in its folder, and change the address and the checksum in the server's own offer on its way to an older
+player. The player is asked once, and the answer goes to the server as the answer about its own pack, so a pack that is required stays required.
+
+| Both have | What the joined pack takes | What that hides or breaks |
+|---|---|---|
+| The same texture | The server's. A newer item with the owner's own art then shows it on older versions too | Nothing |
+| A model of a stand-in item (1.14 to 1.21.1) | The server's, with Refract's lines added to its list. A game takes the last line whose number is reached, and Refract's start at 14000000, so they go last, with one more at the end that leads back to the server's own | An item is left out, and keeps its plain stand-in, if the server's model for it uses numbers that high |
+| A model of an item that wears out (1.9 to 1.13.2) | The server's, and no looks on that item | The items told apart on it are plain stand-ins. Servers of that time put their own items on just these numbers |
+| A model or a block state of a newer block or item | Refract's: the server's is written for the newest game, and an older one may not be able to read it | The owner's change to that model isn't seen on older versions, as today |
+| The block states of a carrier, such as a note block | The server's, and none of Refract's blocks on that carrier | Those blocks keep their stand-ins. The engine has to know which ones for each server, where its table is fixed today |
+
+What it costs, and what speaks against it:
+
+- **The server's own port hands out the whole pack.** An owner with a pack of 50 MB has it somewhere made for that. Joined, every older player
+  fetches it from the game server, which slows the game for everyone while it lasts. This is the strongest reason against doing it for large packs.
+- **Disk and time.** Up to 1.21.1 there are 19 packs of Refract's. A server's pack of 30 MB would take 570 MB joined with each. Making one only when
+  the first player of a version comes keeps that down, but that player gets the server's pack alone.
+- **The limits of the old games** hold for the joined pack: 50 MB on 1.8.9 and 100 MB on 1.16.5.
+- **A new pack at the same address** has to be noticed, so the server's is fetched again at each start, and its checksum compared if the owner gave one.
+- **What can go wrong is the owner's pack.** If fetching, reading or joining fails, the player gets the server's pack as it is, and the log says so.
+- **A plugin's pack**, sent in play, comes after the server's and takes its place up to 1.20.2. Those would stay without Refract's looks.
+
+From 1.20.3 to 1.21.1 the game holds several packs, and the last one lies on top (read in the 26.3 jar). Offering Refract's beneath the server's isn't enough: where the
+server's model for paper has its own numbers from 1 to 50, Refract's 14000123 reaches the 50 there, and a newer item would look like the owner's
+number 50. So it needs the same joining, or has to leave out the items the server's pack changes. For that, reading the list of files in the server's pack is
+enough, and nothing large is handed out. That makes these versions the ones to try first.
+
+**Turning it off**: one setting in `config.toml`, on by default only up to a size that doesn't hurt, such as 10 MB. `newer_textures = false` turns it off with the rest.
+What the right size is should be measured, not guessed.
 
 ## What comes next
 

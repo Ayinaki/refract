@@ -9,7 +9,10 @@
 /// The offer goes out with the server's first chunks. By then a server or plugin with a pack of its
 /// own has sent it: Calcite sends the server's in configuration and its plugins' right after
 /// `login` (its `push_plugin_resource_pack`). A client before 1.20.3 holds one server pack, so
-/// Refract offers those nothing then, and takes its own look back if another pack comes later.
+/// Refract offers those nothing then, and takes its own look back if another pack comes later. The
+/// later ones hold several, and the last to come lies on top. From 1.21.2 on Refract's replaces no file
+/// of the game (`Looks.only_adds`), so it is offered beside the server's and hides nothing of it. On
+/// 1.20.3 to 1.21.1 it holds models of the game's own items, which the server's may have changed.
 ///
 /// From `login` until the client has answered, the engine keeps back what the server sends
 /// (`Ctx.hold`): a chunk that left before the answer would show the old stand-ins until the client
@@ -51,10 +54,14 @@ pub fn setting_for(client: i32) -> str {
 
 /// After `login`: whether there is a pack to offer.
 pub fn joined(ctx: mut Ctx<Store>) {
-    if ctx.store.look.phase != Phase.Off or ctx.store.look.others or not ctx.flag(setting_for(ctx.words.client)) {
+    let client = ctx.words.client
+    if ctx.store.look.phase != Phase.Off or not ctx.flag(setting_for(client)) {
         return
     }
-    if pack_for(ctx.words.client) == none or ctx.pack_url().is_empty() {
+    if pack_for(client) == none or ctx.pack_url().is_empty() {
+        return
+    }
+    if not ctx.store.look.others.is_empty() and not looks_for(client).only_adds() {
         return
     }
     ctx.store.look.phase = Phase.Due
@@ -89,11 +96,35 @@ pub struct OtherPack {}
 
 impl Handler<Store> for OtherPack {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.store.look.others = true
+        let id = try ctx.r.uuid()
+        if not ctx.store.look.others.contains(id) { ctx.store.look.others.push(id) }
         if ctx.words.client < SEVERAL_PACKS {
             finish(mut ctx, false)
         }
         ctx.pass()
+    }
+}
+
+/// `remove_resource_pack` (configuration and play): one of the others is gone, or all are. The server
+/// doesn't know of Refract's, so that one stays.
+pub struct PackGone {}
+
+impl Handler<Store> for PackGone {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        if try ctx.r.bool() {
+            let id = try ctx.r.uuid()
+            ctx.store.look.others.retain(|other| other != id)
+            ctx.pass()
+            return
+        }
+        let gone = ctx.store.look.others.copy()
+        ctx.store.look.others.clear()
+        for id in gone {
+            var w = Writer.new()
+            w.bool(true)
+            w.uuid(id)
+            ctx.to_client("remove_resource_pack", w)
+        }
     }
 }
 

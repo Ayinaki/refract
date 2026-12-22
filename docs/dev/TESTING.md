@@ -784,7 +784,8 @@ take too long. The report says how many it dropped; on GitHub's machines that ha
 `--busy` loads every core, so run it in the workflow and never on a machine someone is using.
 
 The other parts let the plugin fetch its textures from servers that get it wrong, and join with bots that accept,
-decline, lose or ignore the pack. [LEGACY_TEXTURES.md](LEGACY_TEXTURES.md) says what they showed.
+decline, lose or ignore the pack, and with a server that has a pack of its own: there Refract's must come beside it from
+1.21.2 on and not at all before. [LEGACY_TEXTURES.md](LEGACY_TEXTURES.md) says what they showed.
 
 ## World gallery
 
