@@ -777,7 +777,7 @@ node tests/harness/bin/tags.js build/xlate
 node tests/harness/bin/tags.js build/xlate 754 1.17.1
 ```
 
-These sweeps run on Linux in CI, and so does the next one.
+These sweeps run on Linux in CI, and so do the next two.
 
 The gallery additionally checks the expected ghast model, spikes and pillars,
 all dynamic biome names and selected substitutions in fixed biome registries.
@@ -822,6 +822,42 @@ node tests/harness/bin/stand-ins.js build/xlate-new --compare build/before.json
 
 This is a schema check. It doesn't show what the game does with a stack, and only sends it back the creative
 way: clicks, drops and books are the survival suite's.
+
+## Every entity
+
+`entities.js` sends the spawn of every entity type of 26.4.1, every value of all its data and what it can wear to every
+older client, and reads what arrives as that client's own entity. It takes about 25 seconds.
+
+```sh
+node tests/harness/bin/entities.js build/xlate            # writes docs/ENTITIES.md
+node tests/harness/bin/entities.js build/xlate --check    # what CI runs
+node tests/harness/bin/entities.js build/xlate --json build/entities.json
+```
+
+[docs/ENTITIES.md](../ENTITIES.md) is the result: what each entity is shown as, whether the stand-in has its size, whether it gets
+the real name, and which looks and behaviour are lost. The check fails when the page no longer fits what the engine does, and
+when a client would get data at an index or of a type its own entity doesn't have. A wrong type throws it out, and from
+1.20.5 on so does an index too many. The few such cases that are right are in `KNOWN` in `lib/entity-looks.js`, each with its reason.
+
+`lib/entity-looks.js` also says what each field shows a player. A new version's field in neither of its lists stops the
+script until it gets a place. A change that is meant to change a stand-in runs the script and commits the page.
+
+This is a schema check. It can't see whether a value that arrives means the same to the client: 1.10.2 has a horse's
+flags in other bits, and the page says nothing about that. Nor does it know what anything looks like.
+
+## The meaning of every field
+
+`semantics.js` sends every value of every field of every packet through one step at a time, both ways, and compares what each
+side means by it with the tables in `data/semantics` ([tools/semantics](../../tools/semantics/README.md)). It finds enums and IDs that
+are passed on by number, fields that don't arrive, and packets a step makes up.
+
+```sh
+node tests/harness/bin/semantics.js                        # all 51 steps, about a minute with four jobs
+node tests/harness/bin/semantics.js 404 --packet boss_bar  # one step, by its lower protocol
+```
+
+It is a tool for the person who works on a step, not a check. Many of its lines are right: the values are made up, so handlers refuse
+some, and a changed number is often the point of the step. Read the ones about your packet.
 
 ## Real-client checks
 
