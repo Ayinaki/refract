@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
-import { embedded, inputs, resolve, runs } from './build.js'
+import { embedded, inputs, runs } from './build.js'
 import { CLIENTS, meta } from './clients.js'
 import { Files } from './files.js'
 import { faults } from './verify.js'
@@ -95,6 +95,4 @@ test('runs and pairs say the same', () => {
   const pairs = [[1, 9], [2, 9], [3, 9], [7, 20], [8, 21], [9, 22], [10, 5]]
   const back = runs(pairs).flatMap(([first, count, target, step]) => Array.from({ length: count }, (_, i) => [first + i, target + i * step]))
   assert.deepEqual(back, pairs)
-  assert.throws(() => resolve([[['stone', {}], ['dirt', {}]], [['stone', {}], ['gravel', {}]]]), /two states/)
-  assert.throws(() => resolve([[['leaf_litter', { facing: 'up' }], ['dirt', {}]]]), /no facing=up/)
 })

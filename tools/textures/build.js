@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chooseBlocks, dressBlocks } from './blocks.js'
 import { CLIENTS, meta } from './clients.js'
-import { dataFile, itemId, items, statesOf } from './data.js'
+import { dataFile, itemId, items } from './data.js'
 import { factsOf } from './facts.js'
 import { Files, text } from './files.js'
 import { NAMED, dressItems } from './items.js'
@@ -37,22 +37,6 @@ const MADE = path.join(HERE, 'made.json')
 const FACTS = path.join(OUT, 'facts')
 const PAGE = path.join(ROOT, 'docs/BLOCK_LOOKS.md')
 
-/** Pairs of state IDs for `pairs` of looks.js, in order and without those that change nothing. */
-export function resolve (pairs) {
-  const map = new Map()
-  for (const [[from, having], [to, wanted]] of pairs) {
-    for (const [id, props] of statesOf(from, having)) {
-      const kept = from === to ? { ...props, ...wanted } : wanted
-      const found = statesOf(to, kept)
-      if (found.length !== 1) throw new Error(`${to} ${JSON.stringify(kept)} is ${found.length} states`)
-      if (found[0][0] === id) continue
-      if (map.has(id)) throw new Error(`${from} ${JSON.stringify(props)} is sent as two states`)
-      map.set(id, found[0][0])
-    }
-  }
-  return [...map].sort((a, b) => a[0] - b[0])
-}
-
 /** [first, count, target, step]: `count` states from `first` go to `target`, `target + step`... */
 export function runs (pairs) {
   const out = []
@@ -69,33 +53,6 @@ export function runs (pairs) {
     out.push([from, 1, to, 0])
   }
   return out
-}
-
-// `cleared` with the states added that only end up on a carrier on their way down: 1.8 has no pale
-// oak, so a pale oak sapling about to grow is sent as an oak one about to grow.
-function strays (shown, cleared, client) {
-  const twin = new Map(cleared)
-  const out = new Map(cleared)
-  const sources = new Set(shown.map(p => p[0]))
-  const taken = new Map(shown.map(([, carrier]) => [client[carrier], twin.get(carrier)]))
-  for (const [id, end] of client.entries()) {
-    if (taken.has(end) && !sources.has(id) && !out.has(id)) out.set(id, taken.get(end))
-  }
-  return [...out].sort((a, b) => a[0] - b[0])
-}
-
-/** The block states a client with the pack gets as others: pairs of state IDs. */
-export function blockPairs (show, clear, client) {
-  // Two sources of one carrier would show one as the other.
-  const shown = resolve(show)
-  const cleared = strays(shown, resolve(clear), client)
-  const all = [...shown, ...cleared].sort((a, b) => a[0] - b[0])
-  if (new Set(all.map(p => p[0])).size !== all.length) throw new Error('a state is both shown and cleared')
-  const carriers = shown.map(p => p[1])
-  if (new Set(carriers).size !== carriers.length) throw new Error('two looks on one carrier')
-  const freed = new Set(cleared.map(p => p[0]))
-  for (const id of carriers) if (!freed.has(id)) throw new Error(`real blocks still use state ${id}`)
-  return all
 }
 
 /** The items a client lacks, each with the client's name for its stand-in. */

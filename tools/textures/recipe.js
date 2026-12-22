@@ -102,11 +102,6 @@ function madeTable (p) {
     const place = (to, { at, packed, size, method }) => to.varint(at).varint(packed).varint(size).raw([method])
     const body = place(new Bytes().raw([f.kind]), p.raw.get(f.file))
     if (f.kind === 2) body.raw([f.color >> 16, (f.color >> 8) & 255, f.color & 255])
-    if (f.kind === 3) {
-      const s = textOf(f.json)
-      if (s.split('"elements":[]').length !== 2) throw new Error(`${f.file}: a cut-out model needs one empty "elements"`)
-      body.raw([f.quarters]).text(s)
-    }
     if (f.kind === 4) {
       body.varint(f.edits.length)
       let at = 0
