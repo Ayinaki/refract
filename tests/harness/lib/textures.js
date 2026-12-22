@@ -646,13 +646,15 @@ export async function runTextures ({ protocol, task, plugin, calcite, logDir, lo
   const nowhere = { 'resource-pack': OWN, 'resource-pack-sha1': '0'.repeat(40) }
   if (!looksIntoOwn(pack)) await withOwn('own', nowhere, besideOwn(pack))
   else {
-    // The server's changes a stand-in and a block that Refract's needs.
+    // The server's changes a stand-in and a block that Refract's needs. From 1.21.2 on an item with a look names a
+    // model of its own, so what the server does to the stand-in's takes nothing from it.
     const item = usual.items.copper_nugget
     const looks = looksOf(protocol)
     const goesAs = block => looks.has(stateId(block)) ? stateText(looks.get(stateId(block))).split('[')[0] : null
     const block = pack.states ? goesAs(LITTER[0]) : 'stone'
-    const plain = new Set([...ITEMS.map(row => row[0]).filter(name => usual.items[name] === item), ...SCENE.map(row => row[0]).filter(name => goesAs(name) === block)])
-    if (!item || !plain.has('copper_nugget')) throw new Error(`a copper nugget is no stand-in on ${gameVersionOf(protocol)}`)
+    const items = protocol < 768 ? ITEMS.map(row => row[0]).filter(name => usual.items[name] === item) : []
+    const plain = new Set([...items, ...SCENE.map(row => row[0]).filter(name => goesAs(name) === block)])
+    if (!item) throw new Error(`a copper nugget is no stand-in on ${gameVersionOf(protocol)}`)
     const files = await serveOwn(ports.spare[0], ownPack(gameVersionOf(protocol), { items: [item], blocks: [block] }))
     try {
       await withOwn('own', files.properties, true, plain)
