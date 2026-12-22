@@ -37,8 +37,15 @@ export function drawings (jar, loose = false) {
   }
 }
 
+const drawers = [new WeakMap(), new WeakMap()]
 /** What `drawings` says of the parts that draw a state, with `jar`'s models. */
 export function drawer (jar, loose = false) {
+  const all = drawers[loose ? 1 : 0]
+  if (!all.has(jar)) all.set(jar, newDrawer(jar, loose))
+  return all.get(jar)
+}
+
+function newDrawer (jar, loose) {
   const models = new Map()
   const model = name => {
     if (!models.has(name)) {
@@ -163,11 +170,20 @@ const texture = (textures, name) => {
 const SIDES = ['down', 'up', 'north', 'south', 'west', 'east']
 const full = e => e.from.every(n => n === 0) && e.to.every(n => n === 16) && !e.rotation && SIDES.every(s => e.faces[s])
 
+const shapes = new WeakMap()
 /**
  * The shape of a look and what is on it: { shape, tinted, box, names, veil, wrapped }, where `veil` is the most any
  * of its faces shows of what is behind, and `wrapped` whether one can't look into its space from any side.
  */
 export function shapeOf (jar, parts) {
+  if (!shapes.has(jar)) shapes.set(jar, new Map())
+  const known = shapes.get(jar)
+  const key = JSON.stringify(parts)
+  if (!known.has(key)) known.set(key, newShape(jar, parts))
+  return known.get(key)
+}
+
+function newShape (jar, parts) {
   const models = parts.flat().map(p => ({ ...p, ...resolve(jar, p.model) }))
   const elements = models.flatMap(m => (m.elements ?? []).map(e => ({ ...e, textures: m.textures })))
   if (!elements.length) return { shape: 'none', names: [], veil: 0, still: true, covers: coversOf([], () => []), wrapped: false }

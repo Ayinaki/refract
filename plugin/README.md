@@ -32,7 +32,7 @@ How much of 26.4.1 they see or hear as itself, once they said yes to the pack:
 | Version | Joins and plays | Blocks | Items | Mobs | Sounds | Use | What works differently |
 |---|:---:|---:|---:|---:|---:|---:|---|
 | 26.4 to 26.4.1 | ✅ | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | Nothing |
-| 26.1 to 26.3 | ✅ | 🟩 92 % | 🟩 100 % | 🟩 96 % | 🟩 93 % | 🟩 99 % | After a restart of the server players have to join again themselves; on a slow connection a filled bundle jumps back for a moment after a click (1.17 to 26.3) |
+| 26.1 to 26.3 | ✅ | 🟩 92 % | 🟩 100 % | 🟩 96 % | 🟩 93 % | 🟩 99 % | After a restart of the server players have to join again themselves |
 | 1.21.9 to 1.21.11 | ✅ | 🟩 92 % | 🟩 100 % | 🟩 93 % | 🟨 87 % | 🟩 98 % | The same, and the game doesn't show a spear being charged (up to 1.21.10) |
 | 1.21.2 to 1.21.8 | ✅ | 🟨 86 % | 🟩 100 % | 🟩 92 % | 🟨 80 % | 🟩 97 % | The same |
 | 1.19.4 to 1.21.1 | ✅ | 🟨 83 % | 🟩 100 % | 🟨 86 % | 🟧 73 % | 🟩 97 % | The same |
@@ -62,8 +62,9 @@ Every single version, how each number is counted, and what was played in Mojang'
 - **On a server in online mode, players on 1.19.2 and older can't chat** until you [change one setting](#chat-on-a-server-in-online-mode).
 - **Small blocks shown as something you can walk through**, such as a lantern shown as a torch up to 1.13.2, or a candle up to 1.16.5: players who walk into one are
   put back. It also breaks at one click for them, and comes back until the server is through with it.
-- **On a slow connection** a filled bundle can jump back for a moment when a player on 1.17 to 26.3 clicks it. With 0.2.0 other items can too: any stack on 1.16.5 and
-  older, when the player clicks quickly, and items shown as another one on 1.21.5 to 26.3. The version after 0.2.0 has that mended.
+- **On a slow connection** a filled bundle can jump back for a moment when a player on 1.17 to 26.3 puts something in it or takes something out. With 0.2.0 it does so when it
+  is only moved too, and so do other items: any stack on 1.16.5 and older, when the player clicks quickly, and items shown as another one on 1.21.5 to 26.3. The version after
+  0.2.0 has all of that mended.
 - **Not tried yet**: many players at once, and real accounts on more than four versions. Online login on the others was tested with
   a login service of our own.
 
