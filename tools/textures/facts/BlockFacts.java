@@ -230,10 +230,43 @@ public class BlockFacts {
             try {
                 if (((Number) call(stack, "getDestroySpeed", state)).doubleValue() > 1) out.add(tool);
             } catch (IllegalStateException e) {
-                // Shears and swords ask for tags from 1.16 on.
+                // Shears and swords ask for tags from 1.16 on, and every tool from 1.17 on.
+                if (tool.equals("pickaxe")) return "";
             }
         }
         return out.toString();
+    }
+
+    /**
+     * What the game draws the block with: `solid` has no holes, `cutout` has, and `translucent` lets through what
+     * is behind it. Leaves count as `solid`, as they are with fast graphics. Nothing from 26.1 on, where the
+     * pictures decide.
+     */
+    static String layer(Object state) throws Exception {
+        Class<?> types;
+        try {
+            types = find("net.minecraft.client.renderer.ItemBlockRenderTypes");
+        } catch (ClassNotFoundException e) {
+            Object layer = any(any(state, new String[] {"getBlock"}), new String[] {"getRenderLayer"});
+            return layer == null ? "" : layer.toString().toLowerCase().replaceFirst("^mipped ", "");
+        }
+        Object layer = call(types, "getChunkRenderType", state);
+        String name = layer instanceof Enum<?> e ? e.name() : (String) field(layer.getClass(), layer, "name");
+        return name.toLowerCase().replaceFirst("_mipped$", "");
+    }
+
+    static Object colors;
+
+    /** Whether the game colors parts of the block by where it stands or by its state. */
+    static boolean tinted(Object registry, Object block) throws Exception {
+        Class<?> type = find("net.minecraft.client.color.block.BlockColors");
+        if (colors == null) colors = call(type, "createDefault");
+        for (String name : new String[] {"blockColors", "sources"}) {
+            Object all = field(type, colors, name);
+            if (all instanceof Map<?, ?> m) return m.containsKey(block);
+            if (all != null) return call(all, "byId", call(registry, "getId", block)) != null;
+        }
+        throw new NoSuchFieldException("BlockColors");
     }
 
     static final Map<String, Object> STACKS = new HashMap<>();
@@ -286,6 +319,9 @@ public class BlockFacts {
             Object drops = any(any, new String[] {"requiresCorrectToolForDrops"});
             if (drops == null) drops = !(Boolean) call(call(any, "getMaterial"), "isAlwaysDestroyable");
             b.add("\"tool\": " + drops);
+            String layer = layer(any);
+            if (!layer.isEmpty()) b.add("\"layer\": " + quote(layer));
+            if (tinted(blocks, block)) b.add("\"tinted\": true");
             String dug = tools(any);
             if (!dug.isEmpty()) b.add("\"dug\": " + quote(dug));
             b.add("\"states\": " + list);
