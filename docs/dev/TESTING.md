@@ -632,6 +632,11 @@ A stage fails with the exact difference, and every fault the plugin logged durin
 Then the failed stages run once more with the plugin's [packet trace](DEBUG.md#the-trace) on, under
 `traced` in the report. The verdict stays the first run's.
 
+A stage in which one packet took Refract longer than Calcite's 20 ms fails too, also when all else was right. The player lost the
+connection, and Calcite counts processor time, so a busy machine is no excuse. The run with the trace then has a second for
+each packet, and the log names the largest packets of the stage (`overBudget` in the report). `xlate --times`
+([README](../../tools/xlate/README.md)) says what each packet takes.
+
 ### Reading the report
 
 `--out` gets one entry per client, and each client's folder under `--log-dir` has the same as
