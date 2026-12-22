@@ -84,6 +84,29 @@ export function withoutUnread (lines, gone) {
   return kept
 }
 
+const SOUND_STOP = /^\[[^\]]*?(\d\d):(\d\d):(\d\d)[^\]]*\] \[Sound engine\/ERROR\](?: \[[^\]]*\])?: Stop: Invalid name parameter\.$/
+/** How many seconds from a change of world that line may be. */
+const NEAR = 5
+const DAY = 24 * 60 * 60
+
+/** The time of day in seconds, as the game's log has it. */
+export const timeOfDay = (at = new Date()) => at.getHours() * 3600 + at.getMinutes() * 60 + at.getSeconds()
+
+/**
+ * `lines` without one the game's sound engine now and then logs as the player changes worlds, and how often it was there:
+ * `{ kept, stops }`. It is the game's own. On Mojang's server, with no Refract near, it came 9 times in 2,000 changes, on 1.14.1,
+ * 1.14.3, 1.16.3 and 1.16.5 (runs 51070342787 and 51074217805). `changes` are the times of day of the changes. Away from them it
+ * is an error like any other, and so is everything else the sound engine says.
+ */
+export function withoutSoundStops (lines, changes) {
+  const apart = (a, b) => Math.min((a - b + DAY) % DAY, (b - a + DAY) % DAY)
+  const kept = lines.filter(line => {
+    const at = SOUND_STOP.exec(line)?.slice(1).map(Number)
+    return !at || !changes.some(c => apart(c, at[0] * 3600 + at[1] * 60 + at[2]) <= NEAR)
+  })
+  return { kept, stops: lines.length - kept.length }
+}
+
 /** Those of `troubles` that are errors and not the client's own business. */
 export function errors (found) {
   // A virtual display has no hand to point with. The game says so in three lines of its own.

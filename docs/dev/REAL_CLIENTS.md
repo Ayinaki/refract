@@ -60,7 +60,9 @@ sulfur and leaf litter with newer tools, places three newer blocks, empties a ch
 cow, dies and comes back, goes through a portal, leaves by the game's menu, joins again from the server list, and plays on.
 
 The server is asked what came of each part. The run also fails when the connection is lost, when Refract reports a packet it couldn't translate, and on any error
-in the client's log but those a client without an account always has (`ITS_OWN` in `lib/real-client/logs.js`). It says what went wrong, not why: with nothing set up there is no trace. Play the same part as a scene with the usual settings for that.
+in the client's log but those a client without an account always has (`ITS_OWN` in `lib/real-client/logs.js`), and `Stop: Invalid name parameter.` from the game's sound engine within five seconds of a change of world.
+That line is the game's own: on Mojang's server, without Refract, it came 9 times in 2,000 changes, on 1.14.1, 1.14.3, 1.16.3 and 1.16.5 (runs 51070342787 and 51074217805). The report counts it, and the run's table says how often
+it came in all visits together, so that one can see if it becomes more. A visit says what went wrong, not why: with nothing set up there is no trace. Play the same part as a scene with the usual settings for that.
 
 #### What the pictures are compared with
 

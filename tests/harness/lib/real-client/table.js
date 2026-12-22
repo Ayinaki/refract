@@ -30,6 +30,7 @@ export function outcome (refract, control) {
     control: other,
     passed: refract ? `${refract.checks.length - failed.length} of ${refract.checks.length}` : '',
     log: refract?.troubles.length ?? '',
+    soundEngine: refract?.soundEngine,
     why: why.join('<br>')
   }
 }
@@ -44,5 +45,12 @@ export function table (rows) {
   const counts = new Map()
   for (const r of rows) counts.set(r.result, (counts.get(r.result) ?? 0) + 1)
   out.push('', [...counts].map(([k, n]) => `${k}: ${n}`).join(', '))
+  // The game says that by itself, about once in 220 changes of world (logs.js). If it comes more often, look at why.
+  const heard = rows.filter(r => r.soundEngine?.changes)
+  const sum = (key) => heard.reduce((n, r) => n + r.soundEngine[key], 0)
+  if (heard.length) {
+    const where = heard.filter(r => r.soundEngine.stops).map(r => r.version)
+    out.push('', `The sound engine's own "Stop: Invalid name parameter.": ${sum('stops')} times in ${sum('changes')} changes of world${where.length ? `, on ${where.join(', ')}` : ''}`)
+  }
   return out.join('\n') + '\n'
 }

@@ -13,7 +13,7 @@ import { startDisplay, toolsReady } from '../lib/real-client/display.js'
 import { galleryOf } from '../lib/real-client/gallery.js'
 import { startGate } from '../lib/real-client/gate.js'
 import { asDrawn, compareLooks, looksOf, recordedLooks } from '../lib/real-client/looks.js'
-import { errors, newTroubles, rawKeys, troubles, withoutUnread } from '../lib/real-client/logs.js'
+import { errors, newTroubles, rawKeys, troubles, withoutSoundStops, withoutUnread } from '../lib/real-client/logs.js'
 import { install } from '../lib/real-client/mojang.js'
 import { ANSWERS, BY_CHAT, OFFERED_LATE, OWN_SENT, READY, SAYS_IT_FAILED, THINKS_MS, answerPack, expected, itemsOf, ownPack, putInByHand, serveOwn } from '../lib/real-client/packs.js'
 import { fromMiddle, makePlayer } from '../lib/real-client/player.js'
@@ -205,6 +205,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       since = { client: client.lines.length, server: Infinity }
       gone.push([client.lines.length, Infinity])
       await player.clickAt(fromMiddle(display, middle))
+      player.worldChanged()
       await server.waitFor(new RegExp(`${NAME} lost connection: Disconnected`), 10000, from)
       await sleep(5000)
       player.shot('the server list')
@@ -265,8 +266,11 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
     report.checks.push({ name: 'newer blocks and items look as they should', ok: !wrong.length, error: wrong.join('; ') || null, notes: { places, most, lateMs } })
   }
   if (untouched) {
-    const found = errors(troubles(withoutUnread((client?.lines ?? []).slice(0, played), gone)))
-    report.checks.push({ name: 'no error in the client\'s log', ok: !found.length, error: found.map(t => t.text.slice(0, 200)).join('; ') || null, notes: {} })
+    const changes = player?.worldChanges ?? []
+    const { kept, stops } = withoutSoundStops(withoutUnread((client?.lines ?? []).slice(0, played), gone), changes)
+    const found = errors(troubles(kept))
+    report.soundEngine = { stops, changes: changes.length }
+    report.checks.push({ name: 'no error in the client\'s log', ok: !found.length, error: found.map(t => t.text.slice(0, 200)).join('; ') || null, notes: stops ? { 'the sound engine\'s own line': stops } : {} })
   }
   const serverText = fs.existsSync(serverLog) ? fs.readFileSync(serverLog, 'utf8') : ''
   report.faults = translationFaults(serverText)
