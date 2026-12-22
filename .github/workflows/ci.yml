@@ -147,13 +147,14 @@ jobs:
       - run: npm ci --prefix tests/harness --no-audit --no-fund
       - name: Build the translator
         run: calx build --release --fuel tools/xlate/xlate.calx -o "$RUNNER_TEMP/xlate"
-      - name: Verify block states, slots, texts, tags, commands, entities, sounds, the slowest call and the tables
+      - name: Verify block states, slots, texts, tags, statistics, commands, entities, sounds, the slowest call and the tables
         run: |
           bash .github/scripts/together.sh <<'COMMANDS'
           node tests/harness/bin/block-states.js "$RUNNER_TEMP/xlate"
           node tests/harness/bin/items.js "$RUNNER_TEMP/xlate"
           node tests/harness/bin/texts.js "$RUNNER_TEMP/xlate"
           node tests/harness/bin/tags.js "$RUNNER_TEMP/xlate"
+          node tests/harness/bin/statistics.js "$RUNNER_TEMP/xlate"
           node tests/harness/bin/commands.js "$RUNNER_TEMP/xlate"
           node tests/harness/bin/entities.js "$RUNNER_TEMP/xlate" --check
           node tests/harness/bin/sounds.js "$RUNNER_TEMP/xlate" --check

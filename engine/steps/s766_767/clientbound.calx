@@ -11,6 +11,7 @@ import types.metadata
 import types.modifier.{uuid_for}
 import types.particle.{particle}
 import types.sound.{sound_held}
+import types.stats
 import types.substitute.{note}
 import wire.{MAX_STRING, Reader, Writer}
 import words.component.{Words}
@@ -31,8 +32,6 @@ const EVENT_JUKEBOX: i32 = 1010
 
 /// The `stat_type` registry IDs (the same in both reports): `crafted` (1) to `dropped` (5) count
 /// items.
-const STAT_CRAFTED: i32 = 1
-const STAT_DROPPED: i32 = 5
 
 /// `FilterMask` types: `partially_filtered` (2) is followed by a bit set.
 const PARTIALLY_FILTERED: i32 = 2
@@ -456,21 +455,12 @@ impl Handler<Store> for LevelEvent {
     }
 }
 
-/// `statistics` (vanilla `award_stats`): the item statistics' items. Blocks and entity types are
-/// the same in both.
+/// `statistics` (vanilla `award_stats`): `types.stats`. The custom ones are the same on both sides.
 pub struct Statistics {}
 
 impl Handler<Store> for Statistics {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let n = try ctx.r.count(MAX_LIST)
-        ctx.w.varint(i32.wrap(n))
-        for _ in 0usize..n {
-            let category = try ctx.r.varint()
-            ctx.w.varint(category)
-            let id = try ctx.r.varint()
-            ctx.w.varint(if category >= STAT_CRAFTED and category <= STAT_DROPPED { try ctx.store.down.ids.item(id) } else { id })
-            ctx.w.varint(try ctx.r.varint())
-        }
+        try stats.rewrite(mut ctx.r, mut ctx.w, ctx.store.down.ids, ctx.store.up.ids, stats.same)
     }
 }
 

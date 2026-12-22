@@ -18,6 +18,7 @@ import types.cutting.{item_set}
 import types.metadata
 import types.particle.{particle}
 import types.sound.{sound_held}
+import types.stats
 import types.substitute.{note}
 import types.window.{NOWHERE, NO_STATE}
 import wire.{MAX_STRING, Reader, Writer}
@@ -31,11 +32,6 @@ const EVENT_BRUSHED: i32 = 3008
 
 /// The `stat_type` registry IDs (the same in both reports): `mined` (0) counts blocks,
 /// `crafted` (1) to `dropped` (5) items, `killed` (6) and `killed_by` (7) entity types.
-const STAT_MINED: i32 = 0
-const STAT_CRAFTED: i32 = 1
-const STAT_DROPPED: i32 = 5
-const STAT_KILLED: i32 = 6
-const STAT_KILLED_BY: i32 = 7
 
 /// `player_info` actions (`ClientboundPlayerInfoUpdatePacket.Action` of the 1.21.3 jar, bit =
 /// 1 << ordinal): 1.21.2 appended `update_list_order` (0x40, a VarInt) to 1.21.1's six.
@@ -769,28 +765,12 @@ impl Handler<Store> for BlockAction {
     }
 }
 
-/// `statistics` (vanilla `award_stats`): the block, item or entity type each statistic counts.
+/// `statistics` (vanilla `award_stats`): `types.stats`. The custom ones are the same on both sides.
 pub struct Statistics {}
 
 impl Handler<Store> for Statistics {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let n = try ctx.r.count(MAX_LIST)
-        ctx.w.varint(i32.wrap(n))
-        for _ in 0usize..n {
-            let category = try ctx.r.varint()
-            ctx.w.varint(category)
-            let id = try ctx.r.varint()
-            ctx.w.varint(if category == STAT_MINED {
-                try ctx.store.down.ids.block(id)
-            } else if category >= STAT_CRAFTED and category <= STAT_DROPPED {
-                try ctx.store.down.ids.item(id)
-            } else if category == STAT_KILLED or category == STAT_KILLED_BY {
-                try ctx.store.down.ids.entity(id)
-            } else {
-                id
-            })
-            ctx.w.varint(try ctx.r.varint())
-        }
+        try stats.rewrite(mut ctx.r, mut ctx.w, ctx.store.down.ids, ctx.store.up.ids, stats.same)
     }
 }
 

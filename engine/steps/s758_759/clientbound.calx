@@ -9,6 +9,7 @@ import step.{Ctx, Handler}
 import steps.s758_759.serverbound.{finish}
 import steps.s758_759.store.{ALLAY, BOAT, BOAT_WOOD, CHEST_BOAT, ENCHANTMENT_MENU, FALLING_BLOCK, FROG, GOAT, JUNGLE_WOOD, Kind, MANGROVE_WOOD, PAINTING, Painting, Store, TADPOLE, WARDEN, not_living, old_block_entity, old_game_event, old_painting}
 import types.chunk.{sections_counted}
+import types.stats
 import types.substitute.{note}
 import types.v119
 import types.tags.{members, restore}
@@ -26,10 +27,6 @@ const EVENT_SCULK_CHARGE: i32 = 3006
 const EVENT_SCULK_SHRIEK: i32 = 3007
 
 /// The `stat_type` registry, the same in both (registry reports).
-const STAT_MINED: i32 = 0
-const STAT_DROPPED: i32 = 5
-const STAT_KILLED: i32 = 6
-const STAT_KILLED_BY: i32 = 7
 
 /// The tag registries a 1.18.2 server sends (the 1.18.2 capture's `tags`); 1.19 adds
 /// `banner_pattern`, `cat_variant`, `instrument`, `painting_variant` and
@@ -759,20 +756,12 @@ impl Handler<Store> for BlockAction {
     }
 }
 
-/// `statistics` (vanilla `award_stats`): each statistic's ID is in the registry its type names.
+/// `statistics` (vanilla `award_stats`): `types.stats`. The custom ones are the same on both sides.
 pub struct Statistics {}
 
 impl Handler<Store> for Statistics {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let n = try ctx.r.count(MAX_LIST)
-        ctx.w.varint(i32.wrap(n))
-        for _ in 0usize..n {
-            let kind = try ctx.r.varint()
-            let id = try ctx.r.varint()
-            ctx.w.varint(kind)
-            ctx.w.varint(if kind == STAT_MINED { try ctx.store.down.block(id) } else if kind > STAT_MINED and kind <= STAT_DROPPED { try ctx.store.down.item(id) } else if kind == STAT_KILLED or kind == STAT_KILLED_BY { try ctx.store.down.entity(id) } else { id })
-            ctx.w.varint(try ctx.r.varint())
-        }
+        try stats.rewrite(mut ctx.r, mut ctx.w, ctx.store.down, ctx.store.up, stats.same)
     }
 }
 
