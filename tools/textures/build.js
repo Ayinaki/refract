@@ -144,7 +144,8 @@ const filesOf = ({ file, pictures = [], more = [] }) => [file, ...pictures.map(p
 // The games that speak `protocols`, as `1.16.2 to 1.16.5`.
 function spoken (protocols, newest, folder) {
   const all = JSON.parse(fs.readFileSync(path.join(folder, 'data/pc/common/protocolVersions.json'), 'utf8'))
-  const names = all.filter(v => protocols.includes(v.version) && /^\d+(\.\d+)+$/.test(v.minecraftVersion)).sort((a, b) => a.dataVersion - b.dataVersion).map(v => v.minecraftVersion)
+  // The numbers started over with 1.7: 47 was 1.4.2 as well.
+  const names = all.filter(v => protocols.includes(v.version) && v.usesNetty && /^\d+(\.\d+)+$/.test(v.minecraftVersion)).sort((a, b) => a.dataVersion - b.dataVersion).map(v => v.minecraftVersion)
   return !names.length || names[0] === newest ? newest : `${names[0]} to ${newest}`
 }
 

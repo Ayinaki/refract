@@ -21,8 +21,8 @@ repository, the plugin file, a release, a CI cache or an artifact, screenshots w
   211 of 548, 1.18.2 155 of 413 and 1.21.1 65 of 251: full cubes, leaves, plants, flat things, doors, trapdoors and fence gates. Most stairs
   and slabs, all walls and fences, and everything a game draws in code can't have their look. [BLOCK_LOOKS](../BLOCK_LOOKS.md) lists every
   block with the reason. The other versions follow.
-- **On 1.8 to 1.12 there is little to gain.** There are looks to spare for about 60 of 900 missing blocks, and
-  items can hardly be told apart.
+- **On 1.8 to 1.12.2 there is room for few.** 1.8.9 shows 51 of the 948 blocks it lacks and 1.12.2 47 of 863, those that
+  players meet most in the wild: deepslate and its ores, blackstone, basalt, mud, sculk, nylium. Items can hardly be told apart.
 - **1.8 has a setting of its own, off.** 1.8.7 to 1.8.9 crash when a player says yes to a server's pack and
   their game folder has no `server-resource-packs`. That is a fault in Mojang's code.
 - **The operator sets nothing.** The plugin makes the packs and Calcite serves them on the game's own port.
@@ -76,14 +76,7 @@ that look and act the same. Real blocks go out as the one, the stand-in as the o
 that other. An oak sapling, for example, has a hidden growth stage that nobody can see.
 
 **[BLOCK_LOOKS](../BLOCK_LOOKS.md) has the counts and the lists**, written by the tool that makes the packs: for each version what every missing block
-gets, and if nothing, why; and what each kind of carrier gives. Before there was a tool the carriers were counted by hand, as an upper limit: 182 blocks on 1.16.5, 60 on
-1.21.1. The tool finds more, because it looks at every state of every block. For the versions it hasn't done yet the hand count still stands:
-
-| Client | Missing blocks | Can get a look | | Client | Missing blocks | Can get a look |
-|---|---|---|---|---|---|---|
-| 1.8.9 | 909 | 56 | | 1.19.2 | 378 | 125 |
-| 1.12.2 | 860 | 60 | | 1.20.1 | 308 | 107 |
-| 1.13.2 | 710 | 196 | | 1.21.11 | 145 | 31 |
+gets, and if nothing, why; and what each kind of carrier gives.
 
 ### Which states are carriers
 
@@ -117,11 +110,43 @@ The order is a rule too (`wanted.js`): first what the ground is made of, then wh
 then what is crafted, then the rest. Within each, the more of those files name a block for each state it takes, the earlier it comes: a crystal that needs twelve states waits for twelve plants
 that need one.
 
+### 1.8 to 1.12.2
+
+These games have no spare states, only spare *lines*. The client's code says which line of a blockstates file draws a state, and leaves out what it
+finds doesn't show. So a pack can't give one state a look of its own, and all states of a line have to lend themselves together. `facts/OldLooks.java`
+asks each client for its lines and `old.js` finds the spare ones by the same measure as above: 102 on 1.8.9, 98 on 1.12.2. Only 23 to 28 of them are
+full cubes:
+
+| Lines | The real block then goes as |
+|---|---|
+| Two slabs on each other: wood, cobblestone, brick, stone brick, nether brick, and purpur from 1.9 | The whole block, which looks the same |
+| Stone with a silverfish in it | The stone |
+| Mushroom blocks with pores or stem on all sides, and the numbers that mean nothing | A mushroom block that looks the same |
+| Plates with a signal, farmland that is a little wet, saplings about to grow, crops between two pictures (1.8), the age of a chorus flower (1.9 and newer) | The same without |
+| Daylight detectors with a signal | One without. Only the straw bed lies as low |
+
+Because there are so few, three rules are other than on 1.13 and newer:
+
+- **The wild goes first.** What only a village or a trial chamber has waits for what the world itself is made of (`wanted.js`).
+- **Stone that lies on its side stands up.** Basalt, deepslate and their like take one line and not three. They are the same on every side but
+  two, and hardly anyone lays them down. A trunk keeps all three or gets none, because its rings would be on the wrong side.
+- **What has a stand-in of its own kind waits**: a jungle button that shows as another button, a flower that shows as a flower. So does what fits badly.
+
+A line has room for one model. Where the newest game puts several together, such as the parts of a sculk shrieker, the plugin joins them if they
+lie alike and don't mean two pictures by one name. 1.8 to 1.8.9 take a model's parent or its elements but not both, so the pack has them joined there.
+
+Real blocks lose nothing that can be seen. Stone with a silverfish in it goes as plain stone, which the game digs more slowly, and the engine makes
+up for that (`engine/dig_speed.calx`).
+
+**Six items.** Before 1.14 nothing tells two stacks of one item apart but its number and its damage, so only an item nobody has can be lent. Those are
+the six stones with a silverfish in them. Leaf litter and moss, which players pick up a lot of, take two. The other four go to the blocks that borrow
+the look of the same stone, so that the game's guess at what the player puts down is right. The stones themselves go as the plain ones, under their own names.
+
 Items are easier:
 
 | Client | How a stand-in item is told apart | How many |
 |---|---|---|
-| 1.8.9 | By item and damage value only | The six infested blocks. Only good for items that are blocks |
+| 1.8 to 1.13.2 | By item and damage value | The six infested blocks. Only good for items that are blocks |
 | 1.9 to 1.13.2 | Also by how worn it is, but only items that wear out | Up to the 117 missing items on 1.12.2 that don't stack |
 | 1.14 and newer | `custom_model_data`, a number on the item | **Every missing item, done** |
 | 1.21.2 and newer | Also `item_model`, a name | **Every missing item, done** |
@@ -239,15 +264,7 @@ has the stand-in's own model again with one line more for each number. From 1.21
 The game colors some items by itself, such as leaves and spawn eggs, and draws others by code, such as
 shields. Where the stand-in is one of those, the item goes as another one, under its own name.
 
-**Blocks.** On 1.14 to 1.18.2 and 1.21 to 1.21.1 a tool finds which block goes on which carrier (section 3). On 1.8 to 1.8.9 there are three, chosen by hand: leaf
-litter with every facing and amount, a full block (moss) and a plant (torchflower).
-
-| Stand-in on 1.8.9 | Carrier | The real block then goes as |
-|---|---|---|
-| Leaf litter, 16 states | The two weighted pressure plates with a signal of 2 to 15 | Signal 1, which looks the same |
-| Torchflower | Oak sapling about to grow | Oak sapling |
-| Moss block | Infested mossy stone bricks | Mossy stone bricks |
-| Leaf litter and moss as items | Infested cobblestone and infested mossy stone bricks | The plain block, under its own name |
+**Blocks.** A tool finds which block goes on which carrier (section 3).
 
 **Where it comes from.** [`tools/textures`](../../tools/textures/README.md) reads the missing items from the engine's
 mappings and their models from the newest client, and works out for every version which files a pack needs and
