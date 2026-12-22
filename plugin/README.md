@@ -135,11 +135,11 @@ What players notice:
   and asks a player whose download failed whether to go on: *Proceed* is the right answer.
 - What the server sends waits until the player has answered, 30 seconds at most.
 - If the server has a resource pack of its own (`resource-pack` in `calcite.properties`), players on 1.20.3 to 26.3 get that one
-  and Refract's, and are asked once. Everything in the server's pack looks as it should. On 1.20.3 to 1.21.1 a newer item or block keeps its stand-in
+  and Refract's, and are asked once. Everything in the server's pack looks as it should. A newer item or block keeps its stand-in
   where the server's pack changes a file it needs. To know that, Refract reads the list of files at the end of the server's pack from its address,
   once while the server runs. The game asks about the server's own pack as always, and the player may take as long as they like to answer.
 - Players on 1.20.2 and older get the server's pack alone there, and see the stand-ins: those games hold one server pack at a time. Players on 1.20.3
-  to 1.21.1 see them after a pack from another plugin.
+  to 26.3 see them after a pack from another plugin.
 - A player who said no is not asked again: the game remembers the answer for the server and gives it
   to every later pack, the server's own included. It is changed in the game, by editing the server in
   the multiplayer list.
