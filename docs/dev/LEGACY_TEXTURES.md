@@ -256,8 +256,10 @@ Whatever goes wrong ends the chain with one line in the log, and the next start 
 includes a server that ignores the `Range` and answers 200 with the whole file: it is not read.
 
 Calcite drops a call that takes more than 50 ms by the clock, and skips one when the tick has no time left. Both
-can happen on a busy machine, however little the call does. So a task looks in every 35 seconds and starts the
-chain over if it hasn't moved, three times in all.
+can happen on a busy machine, however little the call does. So a task looks in every 5 seconds and starts the
+chain over if it hasn't moved for 15, or for 35 while it waits for a fetch, three times in all. It has to be that
+soon: a server nobody has joined stops its tasks after a minute (`pause-when-empty-seconds`), though the chain itself
+goes on then.
 
 **Making a pack.** Most files are copied as they lie in Mojang's file, still packed. The rest need work:
 
@@ -290,7 +292,8 @@ What was looked at:
 | Fetching from Mojang, a second start, a damaged pack, nine ways to fail or be denied, and strict mode (`tests/harness/bin/textures.js`) | Run against Calcite `a72680fb` on Windows, with a look at what Calcite hands out each time |
 | Calcite serving the packs to Mojang's own client (run 50929079972, each picture read) | 1.16.5 and 1.21.4: the pack loaded, and each missing item shows its own look in a chest |
 | The same with Calcite `4a01b34d` (run 50933843575, each picture read) | 1.8.9 and 1.16.5: the game asked, downloaded the pack from Calcite and loaded it. On 1.16.5 all 710 missing items show a look of their own, and six were right in the hand. On 1.8.9 leaf litter and the moss block show theirs, and the rest their stand-ins. Two faults, neither in how the pack gets there: `dirt_path` on 1.8.9 becomes an item the game has no picture for, and `cherry_leaves` and `pale_oak_leaves` on 1.16.5 look tinted green |
-| A chain that loses a step | Run once with a build that drops one on purpose: it started over and finished |
+| A chain that loses a step | Seen once for real, on a busy machine: a call of 1.3 ms took 184 ms by the clock and was dropped, and the chain stood still for the two and a half minutes the test waited, because the empty server had stopped the task that looks in on it. Run since with a build that drops a fetch's result on purpose, the longest wait there is: it started over by itself, and the packs were ready 50 seconds after the start |
+| An empty server that pauses after 1 second | The chain went on, and the packs were ready after 10 seconds |
 | Bots that say yes, late, no, that it failed, or nothing, and a server with its own pack (the same command) | Verified end to end on 1.8.9, 1.14.4, 1.16.5, 1.20.1, 1.21.1, 1.21.4 and 1.21.11, with Calcite `4a01b34d` serving the packs |
 
 The items in Mojang's own client, version by version. Each run's scene is `tests/harness/scenes/newer-items.json`: the
