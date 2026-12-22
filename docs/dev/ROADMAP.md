@@ -57,9 +57,16 @@ packets. Its rows marked "Open" are what is left:
   only (lanterns, candles, amethyst, bamboo, eggs). Of those clicked within about half a second of each other one can come
   back once, because the server finishes one block at a time. *Measured* in Mojang's own 1.8.9 and 1.12.2. One at a time they
   break. Start: `engine/steps/s758_759/digs.calx`, which could keep the lost dig and send it again.
-- **Digs that end too early for the server**: deepslate as stone, a copper bulb as a redstone lamp, bells, some slabs. The server
-  now finishes the dig, so the block can flash back for a moment. Deepslate redstone ore may come back when it is hit early.
-  *Read in code.*
+- **Digs of a stand-in take as long as the real block's**, since the client gets the server's speed for them
+  (`engine/dig_speed.calx`). What is left of blocks that go too early or too slowly:
+  - A block the client breaks with one click and the server doesn't: a lantern, a candle or an amethyst cluster as a plant or a
+    torch, and infested stone on 1.13 to 1.16.5. The player sees it go, come back, and go for good when the server is through. No
+    speed helps against a hardness of 0, only another stand-in. For infested stone that could be plain stone.
+  - A block that takes the client four ticks or less by itself can be gone before the help is there. It comes back once.
+  - While a dig is hurried, the arm of a client before 1.20.5 swings too fast to be seen, from about twice the speed on. *Seen* in
+    Mojang's clients.
+  - What a tool may harvest is not looked at, only what it digs: a wooden pickaxe on copper is as slow as the stand-in lets it be.
+  - Conduit power doesn't hurry a client before 1.13, which has no such effect. *Read in code.*
 - **Stand-ins that are solid where the block is not.** Powder snow can be stood on up to 1.16.5. *Read in code.* Start: the block tables ([MAPPINGS](MAPPINGS.md)).
 - **Stand-ins that are not solid where the block is**: lanterns, candles, amethyst, bamboo, rods, wall hanging signs and pitcher
   crops on versions without them. Who walks into one is put back until they turn away. *Measured* with bots on 1.8.9, 1.13.2 and

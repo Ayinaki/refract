@@ -471,6 +471,21 @@ window contents. An unconfirmed local inventory prediction fails the test. Movem
 can still occur automatically, so the s768_769 unit test also checks the exact packet
 order after login and respawn. Only full runs can update the chart.
 
+## How long a dig takes
+
+`node tests/harness/bin/dig-speed.js --task dig-speed` lets one bot of each of eleven versions dig at the speed its own game would, by
+the block it is shown and what it has been told: a copper chest, which its game digs five times too slowly, a creaking heart, which it digs
+five times too fast, and stone. The server's console says whether each block is gone when the bot's game says so. `--players 60`
+puts more of them on the server, `--latency 100` makes them late. It prints the ticks with and without the help, how
+many packets the help took, how long it took to come, and whether the bot has its own speed back.
+
+On a server with 60 players who all start in the same tick the help came after 55 to 80 ms. It costs two packets a dig, or four with two
+effects, and none for a block both sides dig alike. One dig keeps the translator busy for 2 to 11 microseconds in all, in calls that may each take 20 ms.
+
+What a player sees is in `tests/harness/scenes/dig-speed.json`, for [Mojang's own client](REAL_CLIENTS.md): the same digs with haste and
+mining fatigue of the server's own, under water with and without Aqua Affinity, on a ladder, with another tool halfway, the first hit on a cow after a dig, and an
+ordinary block after a dig that was broken off, ended by a change of world, or by death.
+
 ## Translation audit
 
 Run from `tests/harness` with the same host and bundle as the direct tests.
