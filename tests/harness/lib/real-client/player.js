@@ -59,6 +59,12 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, lo
   const y0 = server.feet
   const block = (p) => `${p[0]} ${p[1] + y0} ${p[2]}`
   let shots = 0
+  const nextShot = (label) => {
+    // A file name has 255 letters at most, and an item with all its components more.
+    const file = `${String(++shots).padStart(2, '0')}-${label.replace(/[^a-z0-9]+/gi, '-').toLowerCase().slice(0, 200)}.png`
+    report.shots.push(file)
+    return file
+  }
   const t = {
     client,
     server,
@@ -79,10 +85,8 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, lo
 
     /** A picture of the client's screen. */
     shot (label) {
-      // A file name has 255 letters at most, and an item with all its components more.
-      const file = `${String(++shots).padStart(2, '0')}-${label.replace(/[^a-z0-9]+/gi, '-').toLowerCase().slice(0, 200)}.png`
+      const file = nextShot(label)
       display.shot(path.join(shotsDir, file))
-      report.shots.push(file)
       return file
     },
 
@@ -157,6 +161,27 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, lo
       }
       if (held) display.keyUp(held)
       await sleep(400)
+    },
+    /**
+     * Clicks one slot after another, `gap` ms from one to the next, as somebody who sorts a chest does. With a
+     * `label`, a picture is taken late in each gap: what the player sees before the next click.
+     */
+    async quick (screen, slots, gap, label, options) {
+      const pictures = []
+      let due = Date.now()
+      for (const [n, slot] of slots.entries()) {
+        display.pointer(...slotPoint(display, screen, slot, options))
+        display.buttonDown(1)
+        await sleep(30)
+        display.buttonUp(1)
+        if (label) {
+          await sleep(due + gap * 0.7 - Date.now())
+          pictures.push(display.shotNow(path.join(shotsDir, nextShot(`${label} ${n + 1}`))))
+        }
+        due += gap
+        await sleep(due - Date.now())
+      }
+      await Promise.all(pictures)
     },
     /** Holds a mouse button while the pointer goes over `slots`, which spreads what it carries. */
     async drag (screen, slots, button = 1, options) {

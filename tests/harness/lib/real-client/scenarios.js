@@ -278,6 +278,7 @@ async function play (t, steps) {
           break
         case 'click': await t.click(step.click, step.slot, step.button, step); break
         case 'point': await t.clickAt(fromMiddle(display, step.point), step.button, step); break
+        case 'quick': await t.quick(step.quick, step.slots, step.gap ?? 150, step.shot, step); break
         case 'drag': await t.drag(step.drag, step.slots, step.button, step); break
         case 'say': await client.say(step.say); break
         case 'expect': expect(await t.test(step.expect.replaceAll('{player}', t.name)), 'the server says no'); break
