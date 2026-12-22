@@ -432,19 +432,21 @@ fn rig_told(text: str = "") -> Rig {
     return rig
 }
 
+// A client that was let into the world before its pack was there.
+fn rig_late(client: i32) -> Rig {
+    var rig = Rig.new(client, ON, url: COMING, resends: true)
+    rig.login()
+    _ = rig.server("chunk_batch_start", Writer.new())
+    _ = rig.block(LITTER)
+    assert(rig.ready("") == ["block_change"] and not rig.t.holding() and not rig.out.resend)
+    return rig
+}
+
 @test
 fn a_pack_that_takes_long_is_offered_in_the_world() ! Error {
     for client in CLIENTS {
         let plain = below(client, Registry.BlockState)
-        let late = || -> Rig {
-            var rig = Rig.new(client, ON, url: COMING, resends: true)
-            rig.login()
-            _ = rig.server("chunk_batch_start", Writer.new())
-            _ = rig.block(LITTER)
-            assert(rig.ready("") == ["block_change"] and not rig.t.holding() and not rig.out.resend)
-            return rig
-        }
-        var rig = late()
+        var rig = rig_late(client)
         assert((try rig.shown()) == plain[usize.wrap(LITTER)])
         assert(rig.ready(URL) == ["resource_pack_send"] and not rig.t.holding())
         // Nothing waits for the answer.
@@ -458,24 +460,25 @@ fn a_pack_that_takes_long_is_offered_in_the_world() ! Error {
         assert(rig.server("add_resource_pack", theirs(Uuid { most: 1, least: 2 })) == ["resource_pack_send"] and rig.out.resend)
         assert(rig.block(LITTER) == ["block_change"] and (try rig.shown()) == plain[usize.wrap(LITTER)])
         // One that says no keeps what it has.
-        rig = late()
+        rig = rig_late(client)
         _ = rig.ready(URL)
         assert(rig.answer(DECLINED).is_empty() and not rig.out.resend)
         // Another pack came first, or it never gets made.
-        rig = late()
+        rig = rig_late(client)
         _ = rig.server("add_resource_pack", theirs(Uuid { most: 1, least: 2 }))
         assert(rig.ready(URL).is_empty() and rig.ready(URL).is_empty())
-        rig = late()
+        rig = rig_late(client)
         assert(rig.ready("").is_empty() and rig.ready(URL).is_empty())
     }
     // Who is only told of it, on 1.8, hears of it then. A yes from another day still counts.
-    for (said, names) in [("", ["chat", "chat", "chat"]), ("yes", ["resource_pack_send"]), ("no", [])] {
+    for (said, names) in [("", "chat chat chat"), ("yes", "resource_pack_send"), ("no", "")] {
         var told = Rig.new(47, "", url: COMING, resends: true)
         told.login()
         _ = told.server("chunk_batch_start", Writer.new())
         _ = told.ready("")
         assert(told.ready(URL).is_empty() and told.out.recall)
-        assert(told.remembered(String(said)) == names, "{said}: {told.names().join(" ")}")
+        let sent = told.remembered(String(said)).join(" ")
+        assert(sent == names, "{said}: {sent}")
     }
 }
 

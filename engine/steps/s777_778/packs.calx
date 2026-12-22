@@ -280,7 +280,8 @@ impl Handler<Store> for Click {
                 ctx.dressed(true)
                 ctx.resend()
             }
-            tell(mut ctx, invite.done(ctx.resends()))
+            let again = ctx.resends()
+            tell(mut ctx, invite.done(again))
         } else if word == invite.ON {
             if phase == Phase.On {
                 tell(mut ctx, invite.already())
@@ -415,7 +416,8 @@ fn settle(ctx: mut Ctx<Store>, action: i32) {
     ctx.remember(String(if action == DECLINED { NO } else { YES }))
     if action == LOADED {
         if ctx.store.look.clicked {
-            tell(mut ctx, invite.done(ctx.resends()))
+            let again = ctx.resends()
+            tell(mut ctx, invite.done(again))
         }
     } else if action != DECLINED {
         tell(mut ctx, invite.failed())

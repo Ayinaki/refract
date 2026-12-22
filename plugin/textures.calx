@@ -313,7 +313,7 @@ pub fn resend(net: NetCtx, connection: Connection) {
 /// if there is none yet.
 pub fn find(net: NetCtx, connection: Connection, protocol: i32, settings: mut Settings) {
     let pack = pack_for(protocol) else return
-    settings.resends = (net.abi_version() ?? 0) >= RESENDS
+    if let ok(version) = net.abi_version() { settings.resends = version >= RESENDS }
     let e = match net.resource_pack_url(connection, name_of(pack)) {
         ok(url) => {
             settings.pack_url = url
