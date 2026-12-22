@@ -16,21 +16,14 @@ permissions:
   actions: read
 
 jobs:
-  visits:
-    name: Visits
-    uses: ./.github/workflows/real-client.yml
-    with:
-      versions: all
-      scenario: tour
-      control: false
-      ref: ""
-      calcite: ""
-      file_run: ""
-      at_once: "25"
-      per_machine: "1"
-
   reads:
     name: Reads
     uses: ./.github/workflows/reads.yml
     with:
       ref: ""
+
+  older:
+    name: Reads 0.2.1
+    uses: ./.github/workflows/reads.yml
+    with:
+      ref: facac0b333d50f7d66d04e0e3f888dfaa07622e2
