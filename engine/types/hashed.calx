@@ -6,8 +6,8 @@
 /// these (`connection_clicks_by_item`, which the plugin asks for). A click changes nothing else about a stack, with
 /// two exceptions that keep their hashes:
 ///
-/// - **A filled bundle.** What a click does to it the client works out by its own rules, so the server
-///   has to see that.
+/// - **A filled bundle**, where the click puts something in or takes something out. The client works that out by its own
+///   rules, so the server has to see it. The last step leaves the hash out where a click only moves the bundle (`steps.s777_778.bundles`).
 /// - **A stack with `custom_data`** from 1.21.5 on. It may stand in for another item (`types.substitute`), and
 ///   the mark that names it can't be read in a hash. If the client got that stack from Refract, `checksums` has put what the mark says
 ///   in the place of the hash.

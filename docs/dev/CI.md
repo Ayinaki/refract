@@ -43,10 +43,10 @@ One run of `release-file.yml` ([BUILDING](BUILDING.md#a-release) has the command
 | Drag and drop | A server nobody has set up, a restart, and an update from the version before, at the same time | 2 |
 | Sessions 0 to 3 | A whole session of a bot on each of the 52 versions, four at a time | 8 |
 | Reads | The code of the 24 games from 1.14.4 on reads every value a server can send (`reads.yml`, [TESTING](TESTING.md#what-the-games-themselves-read)), beside the rest from the start | 1 |
-| Visits | Mojang's own client on each of the 52 versions ([REAL_CLIENTS](REAL_CLIENTS.md#all-52-before-a-release)) | 28, and the other 24 visits as soon as a machine is free |
+| Visits | Mojang's own client on each of the 52 versions ([REAL_CLIENTS](REAL_CLIENTS.md#all-52-before-a-release)) | 26, with two visits on each |
 | Online login | A session that is valid and one that isn't, on each of the 50 versions up to 26.3, and then what a player says where the server asks for signed chat, on the 48 below 26.2 ([TESTING](TESTING.md#online-login)). It is the job `Bots` of the visits, and runs without any visits too | 1 |
 
-After the build that is all 40 machines there are. What waits in line makes the round longer, so tell the others first. For a round that leaves them room:
+After the build that is 38 of the 40 machines there are. What waits in line makes the round longer, so tell the others first. For a round that leaves them room:
 `-f visits=eras` plays 12 versions of Mojang's client instead of all, and `-f visits=none` none of them.
 
 **The last whole round** is run 51062524840 of 22 December, on `e861a999` with #336 and #339, before #348 made the packs in smaller steps. It took 9 minutes and 40 seconds. All 104 sessions went through every stage,
@@ -54,14 +54,13 @@ drag and drop, restarts and the update from 0.2.0 passed on both systems, and 47
 session (1.14.1 on Windows) and two visits, 1.21.5 and 26.4.1, which were whole the second time (run 51065905400). What had been fixed since 0.2.0 was right in Mojang's client on seven versions (run 51064534752), but for a disc
 with a song of its own, which wasn't played. Online login passed on 1.8 to 26.3.
 
-**Two visits on a machine** (`-f per_machine=2`) fit all 52 on 26 machines, in one go. That is off because it makes Refract's calls slower: in run 51054082592 three
-visits of eight had a call of 10.2 to 11.6 ms while the packs were made, and Calcite takes a call over 10 ms of CPU time for a fault. It is the making of the packs alone, so turn it on when
-that takes smaller steps.
+**Two visits share a machine**, an old version and a new one, so all 52 start at once on 26 machines. Three rounds of all 52 like that had no call of Refract over Calcite's limit (runs 51064638100, 51067464342 and
+51071217092). By the clock the slowest call of a visit is longer, 25 ms in the middle of the 52 and 73 at most, against 12 and 44 with a machine each (run 51067470540), but Calcite counts processor time. Before #348 made the packs in small steps, three
+visits of eight went over it. A visit takes about 190 seconds that way instead of 150, which is far less than waiting for a second turn. `-f per_machine=1` gives each its own machine again.
 
-**Four bots on a machine** (`-f at_once`) make such a call more frequent as well: 1 of 104 sessions had one with one bot at a time (run 51053771322), 2, 4
-and 0 of 104 with four (runs 51053766867, 51057492203 and 51058637869). Those come some seconds after the player joined, while the packs are made. The session is red all the same, and stays so until
-somebody has looked: `backend.log` says when it was, and a call over the limit during a login is another fault and keeps players out. Play the version again with `-f at_once=1`, which
-takes 9 minutes for all of them and not 4. Each report says how long the slowest call took.
+**Four bots on a machine** (`-f at_once`) play all 104 sessions in 4 minutes instead of 9. Since #348 no call has gone over the limit that way: 52 of 52 sessions on one Linux machine (run 51074810877), and the slowest call until the packs
+were ready took 1.4 to 2.3 ms with one bot (runs 51073682085 and 51074373749). On Windows it isn't measured yet. Before #348, 2, 4 and 0 of 104 sessions had such a call (runs 51053766867, 51057492203 and 51058637869), some seconds after
+the player joined. A session with one is red: `backend.log` says when it was, and during a login it keeps players out. `-f at_once=1` plays them one after the other. Each report says how long the slowest call took.
 
 **What finds a slow login.** `slowest.js` in `ci` counts loop turns, so it finds one on every machine, every time. The round finds it when a machine is slow enough: with the
 login of before #324 put back, run 51058637869 lost a 1.8.9 player in drag and drop on Windows (20.6 ms of 20), and all 104 sessions of the bots passed.

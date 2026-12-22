@@ -1,6 +1,7 @@
 /// What step s777_778 remembers for one connection.
 module steps.s777_778.store
 
+import steps.s777_778.bundles.{NOTHING}
 import steps.s777_778.items.{Items}
 import steps.s777_778.looks.{Look}
 import steps.s777_778.maps.{DROWNED_778, FROSTBITE_778, HUSK_778, Maps, ZOMBIE_778, ZOMBIE_VILLAGER_778, ZOMBIFIED_PIGLIN_778}
@@ -39,6 +40,8 @@ pub struct Store {
     pub punched: List<Position>
     /// Whether the server found the cursor of the last click wrong, and sent it (`serverbound.ContainerClick`).
     pub cursor_sent: bool
+    /// What the client has on the cursor (`bundles`).
+    pub held: u8 = NOTHING
     /// Refract's resource pack for this client (`packs`).
     pub look: Look = Look {}
 }

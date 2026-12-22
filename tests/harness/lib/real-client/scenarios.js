@@ -285,6 +285,7 @@ async function play (t, steps) {
         case 'quick': await t.quick(step.quick, step.slots, step.gap ?? 150, step.shot, step); break
         case 'drag': await t.drag(step.drag, step.slots, step.button, step); break
         case 'say': await client.say(step.say); break
+        case 'type': display.type(step.type); await t.sleep(300); break
         case 'chat': await t.clickInChat(step.chat); break
         case 'question': await t.question(); break
         case 'rejoin': for (let n = 0; n < step.rejoin; n++) await t.leaveAndJoin(); break

@@ -28,7 +28,7 @@ on:
         default: all
       per_machine:
         description: How many of those visits share a machine, one or two (docs/dev/CI.md)
-        default: "1"
+        default: "2"
       at_once:
         description: How many versions the bots play at the same time on each machine
         default: "4"

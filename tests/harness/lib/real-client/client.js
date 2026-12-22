@@ -7,6 +7,16 @@ import { offlineUuid, startLine } from './mojang.js'
 
 export const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms))
 
+/** Whether `done()` comes true in the next `ms`. */
+export async function within (ms, done) {
+  const end = Date.now() + ms
+  while (!done()) {
+    if (Date.now() > end) return false
+    await sleep(100)
+  }
+  return true
+}
+
 /** Lines that say the client gave up on the server, or the server on it. */
 export const REFUSED = /disconnected with reason|Incomplete server tags|Couldn't connect to server|Failed to (?:decode|load) registr|Network Protocol Error/i
 
