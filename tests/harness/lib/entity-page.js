@@ -50,7 +50,7 @@ function losses (table, which) {
   for (const [protocol, rows] of table) {
     for (const row of rows.filter(which)) {
       const words = new Set(Object.entries(row.lost).flatMap(([kind, list]) => list.map(l => kind === 'wears' ? gear(row.type, l) : SEEN[kind][l.field])))
-      if (row.made) words.add(row.made.lost)
+      if (row.made?.lost) words.add(row.made.lost)
       for (const w of words) (all.get(row.type) ?? all.set(row.type, []).get(row.type)).push([w, protocol])
     }
   }
