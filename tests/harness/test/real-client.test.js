@@ -8,6 +8,7 @@ import { allowed, fill, librariesOf, offlineUuid, startLine } from '../lib/real-
 import { chatPoint, rowsOf } from '../lib/real-client/chat.js'
 import { LOADED, serverList } from '../lib/real-client/client.js'
 import { SPOT, off, place, targets } from '../lib/real-client/clicks.js'
+import { itemsOf } from '../lib/real-client/packs.js'
 import { toolsReady } from '../lib/real-client/display.js'
 import { PICTURE, galleryOf, pictures, spot } from '../lib/real-client/gallery.js'
 import { startGate } from '../lib/real-client/gate.js'
@@ -239,6 +240,13 @@ test('a gallery has every look of a pack once, and each block has a place of its
   }
   assert.equal(new Set(Array.from({ length: PICTURE }, (_, i) => spot(i).join())).size, PICTURE)
   assert.deepEqual(pictures('26.4.1'), [])
+})
+
+test('a scene shows the items a game lacks, and the newest game lacks none', () => {
+  assert.deepEqual(itemsOf('newer', '26.4.1'), [])
+  assert.ok(itemsOf('newer', '1.12.2').includes('trident'))
+  assert.deepEqual(itemsOf('newer 1.12.2', '26.4.1'), itemsOf('newer', '1.12.2'))
+  assert.deepEqual(itemsOf(['stone'], '26.4.1'), ['stone'])
 })
 
 test('a block to click has a place where the game moves no plant, and the player on its open side', () => {
