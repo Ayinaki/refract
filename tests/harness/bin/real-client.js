@@ -10,6 +10,7 @@ import { portsFor } from '../lib/ports.js'
 import { toProtocol } from '../lib/versions.js'
 import { LOADED, REFUSED, sleep, startClient } from '../lib/real-client/client.js'
 import { startDisplay } from '../lib/real-client/display.js'
+import { galleryOf } from '../lib/real-client/gallery.js'
 import { startGate } from '../lib/real-client/gate.js'
 import { newTroubles, rawKeys, troubles } from '../lib/real-client/logs.js'
 import { install } from '../lib/real-client/mojang.js'
@@ -214,7 +215,9 @@ run(async () => {
     if (s === 'join') return (t) => SCENARIOS.join(t, { stayMs: Number(values.stay) })
     if (Object.hasOwn(SCENARIOS, s)) return SCENARIOS[s]
     const scene = JSON.parse(fs.readFileSync(s, 'utf8'))
-    return sceneFrom(scene.items ? { ...scene, items: itemsOf(scene.items, version) } : scene)
+    if (scene.items) scene.items = itemsOf(scene.items, version)
+    if (scene.gallery) scene.gallery = galleryOf(scene.gallery, version)
+    return sceneFrom(scene)
   })
   const settings = values.settings ? fs.readFileSync(values.settings, 'utf8') : 'debug = true\ntrace = true\n'
 
