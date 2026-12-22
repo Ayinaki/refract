@@ -252,8 +252,8 @@ install something, which is what Refract is there to avoid.
 | Fetched on the first start | 2.0 MB in eleven parts, out of a client of 42.6 MB |
 | On the server's disk | 11.0 MB, every version's pack |
 | In the plugin | 712 KB: the recipe for the packs and the table of what to send as what |
-| From the server's start to finished packs | 10 to 17 s here, 11 to 12 with the blocks of two versions, most of it waiting for the next tick between steps. Starting and joining don't wait |
-| What a step takes on the tick | Under 1 ms |
+| From the server's start to finished packs | 14 to 17 s here, most of it waiting for the next tick between steps. Starting and joining don't wait |
+| What a step of making them takes on the tick | 2.6 ms of CPU time at most on the machine this was written on, of the 10 Calcite gives a plugin. It was 4.4 until the steps were made smaller, too close for a slow server: after five faults Calcite turns a plugin off |
 | Limit in the game | 50 MB on 1.8.9, 100 MB on 1.16.5 |
 | Joining, no pack offered | No change |
 | Joining, answered at once | 25 to 90 ms from the offer to the first chunk, with a bot on the same machine |
@@ -338,8 +338,8 @@ of asynchronous steps, one a call, because a call has 10 ms and keeps nothing in
 
 1. Look in `plugins/refract/files/textures`. If every pack is there, go on to step 5.
 2. Fetch each part, compare its SHA-256, take the textures out and compare each one's CRC.
-3. Change the files that need it, 16 a step.
-4. Make each pack (`engine/textures`), 768 files a step, and compare its SHA-1 with the one the engine offers. The
+3. Change the files that need it, 8 a step.
+4. Make each pack (`engine/textures`), 768 files a step and the list that closes a large one by itself, and compare its SHA-1 with the one the engine offers. The
    recipe is fixed, so every server makes the same bytes, and the hash can be in the engine.
 5. Publish each pack. Calcite takes a copy and its SHA-1, which has to be the engine's. If one is damaged they are all
    made again.

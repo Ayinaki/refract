@@ -232,7 +232,7 @@ These are themselves, but their game is older than the look or the behaviour, so
 | Frostbite | shaking before it is a drowned (1.8 to 1.12.2); shaking before it is a frostbite (1.8 to 26.3) |
 | Glow Squid | baby, going dark when hit (1.8 to 1.16.5) |
 | Goat | missing horn (1.8 to 1.16.5) |
-| Happy Ghast | baby, harness (1.8 to 1.21.5) |
+| Happy Ghast | harness (1.8 to 1.21.5) |
 | Husk | kind, shaking before it is a drowned, shaking before it is a frostbite (1.8 to 1.9.4) |
 | Ice Ball | item (1.8 to 1.13.2) |
 | Illusioner | celebrating (1.8 to 1.11.2); casting (1.8 to 1.10.2); what it holds (1.11 to 1.11.2) |
@@ -328,3 +328,17 @@ and gliding.
 | sliding | 1.20.3 |
 | shooting | 1.20.3 |
 | inhaling | 1.20.3 |
+
+## Fighting
+
+The server decides every fight by the newest game's rules, for players on every version alike. Refract only translates. So the
+same blow does the same damage from 1.8 as from 26.4, and these differ from what an old game taught its players:
+
+- **A weapon charges between blows on 1.8 too**, and a quick second blow does little. 1.8 has no meter for it. A sword takes
+  about 0.6 seconds, an axe a second or more.
+- **Guarding with a sword doesn't help.** A shield does: 1.8 shows one as a sword, and holding the right button raises it. With
+  a shield in the off hand, the right button raises that one, whatever sword is in the main hand.
+- **A spear only hits from 2 to 3 blocks away** up to 1.21.10. It hits from 2 to 4.5, but the older game picks what
+  is within 3. Its charge is on [the page of items](ITEMS.md).
+- Critical hits, sweeps, the mace's fall, knockback, arrows, crossbows, tridents, wind charges, potions and the fishing rod do what they do in
+  the newest game, and other players see them.

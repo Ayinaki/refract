@@ -9,12 +9,16 @@ import place from './place.js'
 import fire from './fire.js'
 import text from './text.js'
 import newerTexts from './newer-texts.js'
+import commands from './commands.js'
 import kick from './kick.js'
 import teleport from './teleport.js'
 import substitute from './substitute.js'
 import window from './window.js'
 import use from './use.js'
 import fight from './fight.js'
+import blows from './blows.js'
+import shield from './shield.js'
+import missiles from './missiles.js'
 import swing from './swing.js'
 import mobNames from './mob-names.js'
 import mobLooks from './mob-looks.js'
@@ -81,6 +85,7 @@ export const STAGES = [
   text,
   newerTexts,
   kick,
+  commands,
   substitute,
   window,
   guesses,
@@ -92,6 +97,9 @@ export const STAGES = [
   vitals,
   worlds,
   fight,
+  blows,
+  shield,
+  missiles,
   swing,
   mobNames,
   mobLooks,
