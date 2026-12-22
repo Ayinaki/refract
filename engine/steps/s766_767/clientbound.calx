@@ -6,7 +6,7 @@ module steps.s766_767.clientbound
 import nbt.tag.{Form, copy, read, write}
 import std.nbt.{Tag}
 import step.{Ctx, Handler}
-import steps.s766_767.store.{ENCHANTMENT_MENU, Motion, Store, fallback_painting}
+import steps.s766_767.store.{ENCHANTMENT_MENU, Motion, PAINTING, Store, fallback_painting}
 import types.metadata
 import types.modifier.{uuid_for}
 import types.particle.{particle}
@@ -19,6 +19,9 @@ const MAX_LIST: usize = 1048576
 /// The `painting_variant` metadata serializer (26 in both, `EntityDataSerializers` of the 1.20.6
 /// and 1.21.1 jars): a holder in 1.21.1, a registry ID in 1.20.6.
 const SERIALIZER_PAINTING: i32 = 26
+
+/// The metadata entry with a painting's variant (`Painting.DATA_PAINTING_VARIANT_ID`, both jars).
+const PAINTING_VARIANT: u8 = 8
 
 /// `level_event` 1010: a jukebox starts playing. 1.20.6's data is the disc's item ID
 /// (`LevelRenderer.levelEvent` of the 1.20.6 client jar plays a `RecordItem`'s sound); 1.21's is
@@ -38,7 +41,7 @@ const PARAM_SENDER: i32 = 0
 const PARAM_TARGET: i32 = 1
 
 /// `spawn_entity` (vanilla `add_entity`): only watched, for the velocity of hurting projectiles
-/// (`set_projectile_power`). Entity types, block states and the rest are the same in both.
+/// (`set_projectile_power`) and for paintings (`BundleDelimiter`). Entity types, block states and the rest are the same in both.
 pub struct SpawnEntity {}
 
 impl Handler<Store> for SpawnEntity {
@@ -51,8 +54,38 @@ impl Handler<Store> for SpawnEntity {
         _ = try ctx.r.varint()
         let motion = Motion { x: try ctx.r.i16(), y: try ctx.r.i16(), z: try ctx.r.i16() }
         ctx.store.spawned(id, kind, motion)
+        if kind == PAINTING {
+            ctx.store.bare = id
+        }
         ctx.pass()
     }
+}
+
+/// `bundle_delimiter`: the end of a spawn with all that belongs to it (`ServerEntity.addPairing`,
+/// 1.21.1 jar). A server doesn't say what the client takes for granted. Of a painting that is the
+/// first picture of the server's registry from 1.21 on, vanilla's `alban`, and `kebab` before
+/// (`Painting.defineSynchedData`, 1.20.6 and 1.21.1 jars). So 1.20.6 is told of the first.
+pub struct BundleDelimiter {}
+
+impl Handler<Store> for BundleDelimiter {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        if ctx.store.bare >= 0 {
+            var w = Writer.new()
+            w.varint(ctx.store.bare)
+            try first_picture(ctx.store, mut w)
+            w.u8(metadata.END)
+            ctx.store.bare = -1
+            ctx.to_client("entity_metadata", w)
+        }
+        ctx.pass()
+    }
+}
+
+// The metadata entry of a painting with the first picture of the server's registry.
+fn first_picture(s: Store, w: mut Writer) ! Error {
+    w.u8(PAINTING_VARIANT)
+    w.varint(SERIALIZER_PAINTING)
+    w.varint((try s.down.ids.painting(0)) ?? 0)
 }
 
 /// `entity_velocity` (vanilla `set_entity_motion`): only watched, as `spawn_entity`.
@@ -117,16 +150,24 @@ pub struct EntityMetadata {}
 
 impl Handler<Store> for EntityMetadata {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.w.varint(try ctx.r.varint())
+        let entity = try ctx.r.varint()
+        ctx.w.varint(entity)
         loop {
             let entry = try metadata.next(mut ctx.r) else break
             ctx.w.u8(entry.index)
             ctx.w.varint(entry.serializer)
             if entry.serializer == SERIALIZER_PAINTING {
+                if entity == ctx.store.bare {
+                    ctx.store.bare = -1
+                }
                 ctx.w.varint(try painting(ctx.store, mut ctx.r))
             } else {
                 try metadata.value(ctx.store.down, entry.serializer, mut ctx.r, mut ctx.w)
             }
+        }
+        if entity == ctx.store.bare {
+            ctx.store.bare = -1
+            try first_picture(ctx.store, mut ctx.w)
         }
         ctx.w.u8(metadata.END)
     }

@@ -577,7 +577,8 @@ fallback entity_type wither -> WitherBoss
 fallback entity_type cave_spider -> CaveSpider
 fallback entity_type elder_guardian -> guardian | Guardian
 fallback entity_type glow_item_frame -> item_frame
-fallback entity_type marker | interaction | block_display | item_display | text_display | ominous_item_spawner -> armor_stand | area_effect_cloud
+fallback entity_type marker | interaction | block_display | item_display | text_display -> armor_stand | area_effect_cloud
+fallback entity_type ominous_item_spawner -> item_display | armor_stand | area_effect_cloud -- an item in the air
 fallback entity_type *_chest_boat | *_chest_raft -> oak_chest_boat | chest_boat | oak_boat | boat
 fallback entity_type *_boat | *_raft -> oak_boat | boat
 fallback entity_type chest_boat -> boat
