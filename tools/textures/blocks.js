@@ -1,7 +1,9 @@
 // The blocks of one version's pack: which states they go on, and the files that give those their looks.
 import { carriers, idle } from './carriers.js'
+import { stateOf } from './data.js'
 import { bare, resolve, text, tint } from './files.js'
 import { match, prepare } from './match.js'
+import { drawings } from './states.js'
 import { COLORS, tintOf } from './tint.js'
 import { inOrder, wanted } from './wanted.js'
 
@@ -22,10 +24,26 @@ export function chooseBlocks ({ newest, client, list, protocol, down, up, often 
   const { spare, states } = carriers(client.jar, client.facts, list)
   // A state the mappings never give, or give as another, is no use.
   const usable = spare.filter(s => down[up[s.id]] === s.id && down[up[s.to]] === s.to)
+  const now = look => states[down[look.states[0]]]
   const missing = inOrder(wanted(newest.jar, newest.facts, down, up, idle).map(prepare), often)
-  for (const b of missing) if (!b.why && b.looks.some(l => !reads(newest.jar, l, protocol))) b.why = 'unread'
-  const found = match(missing, usable, look => states[down[look.states[0]]])
+  const right = alreadyRight(newest.jar, client.jar, now, up)
+  for (const b of missing) {
+    if (b.looks.every(l => right(b, l))) b.why = 'same'
+    else if (!b.why && b.looks.some(l => !reads(newest.jar, l, protocol))) b.why = 'unread'
+  }
+  const found = match(missing, usable, now, protocol)
   return { ...found, spare: usable, missing, pairs: pairsOf(found.shown, down, up) }
+}
+
+// Whether a look is what the client draws of the stand-in anyway: a cauldron of water where water has no
+// cauldron of its own yet, or copper with wax where it is known without.
+function alreadyRight (newest, client, now, up) {
+  const [theirs, its] = [drawings(newest, true), drawings(client, true)]
+  return (block, look) => {
+    const drawn = theirs(block.name, look.props)
+    const { id, block: name, props } = now(look)
+    return drawn !== null && (drawn === its(name, props) || drawn === theirs(...stateOf(up[id])))
+  }
 }
 
 // Whether the game of `protocol` can read what draws a look.

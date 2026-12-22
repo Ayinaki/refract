@@ -10,6 +10,7 @@ import { tintOf } from './tint.js'
 
 /** Why a block has no look, as the report counts them. */
 export const WHY = {
+  same: 'looks right as it is',
   code: 'drawn by the game\'s code, not by a model',
   nothing: 'nothing to see',
   unread: 'its model has a form the game can\'t read',
@@ -17,6 +18,7 @@ export const WHY = {
   clear: 'no spare state that lets light through',
   light: 'it gives light, and no spare state does',
   slow: 'the spare states of its shape take too long to dig',
+  quick: 'the spare states of its shape break at a touch',
   room: 'the spare states of its shape are taken'
 }
 
@@ -27,19 +29,31 @@ export const draws = carrier => /Leaves/.test(carrier.facts.class) ? 1 : DRAWS[c
 
 // How fast a tool digs: of stone, of iron, and a good one of diamond with a spell on it.
 const SPEEDS = [4, 6, 18]
+// The best there is, of netherite with every spell, by itself and with a beacon near.
+const BEST = [35, 49]
 
-// Ticks to dig a state with the tool made for the real block, or by hand if there is none.
-function digging (is, facts, tool, speed) {
-  const right = tool && facts.dug.includes(tool)
-  return Math.max(is.hard * (right ? 30 / speed : facts.tool ? 100 : 30), 1)
+// The first protocol whose client asks the server about each dig and puts back what it wasn't granted. A
+// block that breaks at a touch is asked for once, without a finish, so if the real one takes longer it never
+// breaks. For older clients the engine sends the finish (engine/steps/s758_759/digs.calx).
+const ASKS = 759
+
+// Ticks to dig a state with `tool`, or by hand without one. One that takes less than a tick breaks at a touch.
+function ticks (is, facts, tool, speed) {
+  return is.hard * (tool && facts.dug.includes(tool) ? 30 / speed : facts.tool ? 100 : 30)
 }
 
+const digging = (...args) => Math.max(ticks(...args), 1)
+
 // What a wrong digging time costs. Too slow is dull. Too fast is worse: from under 0.7 of the time on the
-// block comes back until the server is done with it, and one that breaks at a touch sends no finish. Null for
+// block comes back until the server is done with it, and one that breaks at a touch sends no finish. 'slow' for
 // one that takes over three seconds, and four times as long as it should, with every tool.
-function pace (real, facts, is, by) {
+function pace (real, facts, is, by, protocol) {
   if (real.hard < 0 || is.hard < 0) return real.hard === is.hard ? 0 : 3
   const tool = facts.dug[0]
+  if (protocol >= ASKS && real.hard > 0) {
+    const all = ['pickaxe', 'axe', 'shovel', 'hoe', null]
+    if (all.some(t => [...SPEEDS, ...BEST].some(speed => ticks(is, by, t, speed) <= 1 && ticks(real, facts, t, speed) > 1))) return 'quick'
+  }
   // By hand as well what is dug by hand.
   let slow = true
   const each = [...tool ? SPEEDS : [], ...facts.tool ? [] : [0]].map(speed => {
@@ -48,16 +62,17 @@ function pace (real, facts, is, by) {
     slow &&= ratio > 4 && given > 60
     return ratio >= 0.7 ? Math.abs(Math.log2(ratio)) : 0.7 - Math.log2(ratio) + (given === 1 ? 1 : 0)
   })
-  return slow ? null : each.reduce((a, b) => a + b) / each.length
+  return slow ? 'slow' : each.reduce((a, b) => a + b) / each.length
 }
 
 const volume = ([missing, extra]) => missing * 4 + extra
 
 /**
  * What it costs to show `look` of `block` on `carrier`, or the reason (a key of WHY) why it can't be.
- * `now` is the state the version shows for it today, as an entry of `carriers().states`.
+ * `now` is the state the version shows for it today, as an entry of `carriers().states`, and `protocol`
+ * the version's.
  */
-export function cost (block, look, carrier, now) {
+export function cost (block, look, carrier, now, protocol) {
   const { is, facts } = carrier
   const real = look.is
   const [mine, its] = [about(block.name, block.facts), about(carrier.block, facts)]
@@ -80,8 +95,8 @@ export function cost (block, look, carrier, now) {
   if (real.light > 9 && Math.abs(real.light - is.light) > Math.abs(real.light - now.is.light)) return 'light'
 
   let sum = 0
-  const digs = pace(real, block.facts, is, facts)
-  if (digs === null) return 'slow'
+  const digs = pace(real, block.facts, is, facts, protocol)
+  if (typeof digs === 'string') return digs
   sum += digs
   if (facts.sound !== block.facts.sound) sum += mine.sound === its.sound ? 0.2 : 1
   if (carrier.clicks && !mine.clicked) sum += 1.5
@@ -132,7 +147,7 @@ const familyOf = c => [c.block, c.by].join()
  * { shown: [{ block, looks: [{ look, carrier, cost }], cost }], left: [{ block, why }], free } for
  * `blocks` in their order. `now(look)` is the state the version shows for a look today.
  */
-export function match (blocks, spare, now) {
+export function match (blocks, spare, now, protocol) {
   // Kind of carrier => those of it nothing is on yet.
   const free = new Map()
   for (const c of spare) {
@@ -144,7 +159,7 @@ export function match (blocks, spare, now) {
   const shared = new Map()
   const [shown, left] = [[], []]
   for (const block of blocks) {
-    const found = block.why ? block : choose(block, kinds, free, shared, now)
+    const found = block.why ? block : choose(block, kinds, free, shared, now, protocol)
     if (found.why) { left.push({ block, why: found.why }); continue }
     for (const { look, carrier } of found.looks) {
       const list = free.get(kindOf(carrier))
@@ -161,17 +176,17 @@ export function match (blocks, spare, now) {
 // Two blocks may share a carrier when it shows both of them right: copper with wax and without.
 const sameness = look => look.drawn
 
-function choose (block, kinds, free, shared, now) {
+function choose (block, kinds, free, shared, now, protocol) {
   const options = block.looks.map(look => {
     const state = now(look)
-    const said = kinds.map(([kind, one]) => ({ kind, one, cost: cost(block, look, one, state) }))
+    const said = kinds.map(([kind, one]) => ({ kind, one, cost: cost(block, look, one, state, protocol) }))
     const fits = said.filter(o => typeof o.cost === 'number').sort((a, b) => a.cost - b.cost)
     const known = new Map(fits.map(o => [o.kind, o.cost]))
     const both = [...shared.get(sameness(look)) ?? []].filter(c => known.has(kindOf(c)))
     return { look, said, known, fits: fits.filter(o => free.get(o.kind).length), both }
   })
   const bare = options.find(o => !o.fits.length && !o.both.length)
-  if (bare) return { why: bare.known.size ? 'room' : ['light', 'slow', 'clear', 'shape'].find(w => bare.said.some(o => o.cost === w)) }
+  if (bare) return { why: bare.known.size ? 'room' : ['light', 'quick', 'slow', 'clear', 'shape'].find(w => bare.said.some(o => o.cost === w)) }
   // One kind of block for all of them if there is one, so that every side of a log digs alike.
   const families = new Set(options.flatMap(o => [...o.fits.map(f => f.one), ...o.both]).map(familyOf))
   let best = null

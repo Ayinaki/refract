@@ -24,15 +24,22 @@ export function partsOf (definition, props) {
 
 /**
  * A function that says how `jar`'s game draws a state, as a text that is the same for two states drawn
- * the same, whatever their models are called. Null for one it draws nothing of, or by code.
+ * the same, whatever their models are called. Null for one it draws nothing of, or by code. With `loose`
+ * the text leaves out which faces another block hides, which only spares the game some work.
  */
-export function drawings (jar) {
+export function drawings (jar, loose = false) {
   const models = new Map()
   const model = name => {
     if (!models.has(name)) {
       const { elements, textures, flat } = resolve(jar, name)
-      const named = elements?.map(e => [e, Object.entries(e.faces).map(([side, f]) => [side, texture(textures, f.texture)])])
-      models.set(name, elements?.length ? JSON.stringify([named, flat]) : null)
+      const all = elements?.map(({ from, to, rotation: r, shade = true, faces }) => [
+        from, to, r && [r.origin, r.axis, r.angle, r.rescale ?? false], shade,
+        SIDES.filter(side => faces[side]).map(side => {
+          const { uv, cullface, rotation = 0, tintindex, texture: t } = faces[side]
+          return [side, uv, loose || cullface, rotation, tintindex, texture(textures, t)]
+        })
+      ])
+      models.set(name, elements?.length ? JSON.stringify([all, flat]) : null)
     }
     return models.get(name)
   }
