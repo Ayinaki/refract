@@ -21,12 +21,14 @@
 /// of its 2031 uses gone is a diamond one with half of its 1561 gone. The real number waits beside the
 /// mark, in `Refract|<hi>|Damage`.
 ///
+/// From 1.20.5 on it also says **how many go in a slot** (`max_stack_size`), where that differs.
+///
 /// Several steps may mark one stack: 1.21.5's leaf litter lands on 1.8 marked once, and an item of
 /// 26.4 may be replaced twice. Each step reads its own mark, and only the first adds a name.
 module types.substitute
 
 import mappings.lookup.{Registry}
-import mappings.names.{EGGS, IDS, NAMES, SHOWN, STEPS, WEAR}
+import mappings.names.{EGGS, IDS, LIMITS, NAMES, SHOWN, STEPS, WEAR}
 import nbt.tag.{Form, copy, read, write}
 import std.json.{Json}
 import std.nbt.{Tag}
@@ -157,6 +159,15 @@ pub fn remove_name(fields: mut LinkedMap<String, Tag>) {
 pub fn wear(hi: i32, id: i32) -> (i32, i32)? {
     for (step, item, real, shown) in WEAR {
         if step == hi and item == id { return some((real, shown)) }
+    }
+    return none
+}
+
+/// How many of item `id` of protocol `hi` go in a slot, if more or fewer of what it is shown as do and the
+/// client can be told.
+pub fn limit(hi: i32, id: i32) -> i32? {
+    for (step, item, most) in LIMITS {
+        if step == hi and item == id { return some(most) }
     }
     return none
 }

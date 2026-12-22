@@ -9,12 +9,13 @@ module types.patch
 import nbt.tag.{Form, read, write}
 import std.nbt.{Tag}
 import types.ids.{Ids}
-import types.substitute.{checked, fields_of, put_mark, stand_in, take_mark, wear_back, wear_down}
+import types.substitute.{checked, fields_of, limit, put_mark, stand_in, take_mark, wear_back, wear_down}
 import wire.{Reader, Writer, from_hex, to_hex}
 
 /// The components the mark and the name live in, in 26.1's numbering, which 26.4 has too. Codecs
 /// name a component by it whatever the versions they translate between call it.
 pub const CUSTOM_DATA: i32 = 0
+pub const MAX_STACK_SIZE: i32 = 1
 pub const MAX_DAMAGE: i32 = 2
 pub const DAMAGE: i32 = 3
 pub const CUSTOM_NAME: i32 = 6
@@ -39,6 +40,8 @@ pub struct Patch {
     models: List<(i32, usize, usize, usize)> = []
     // The type of `damage` in the destination, and where it is, as `data`.
     damage: (i32, usize, usize, usize)? = none
+    // Where `max_stack_size` is, from the type to the end, and where its own body starts.
+    limit: (usize, usize, usize)? = none
     // The stack says itself how many uses it lasts, and the client reads that.
     own_uses: bool = false
     // The stack has a name of its own, or takes the item's away.
@@ -65,6 +68,8 @@ impl Patch {
             self.data = some((start, inside, self.body.len()))
         } else if c == DAMAGE {
             self.damage = some((to, start, inside, self.body.len()))
+        } else if c == MAX_STACK_SIZE {
+            self.limit = some((start, inside, self.body.len()))
         } else if c == MAX_DAMAGE {
             self.own_uses = true
         } else if c == CUSTOM_MODEL_DATA or c == ITEM_MODEL {
@@ -131,6 +136,9 @@ impl Patch {
             let (c, start, inside, end) = self.models[i]
             self.models[i] = (c, moved(out, start), moved(out, inside), moved(out, end))
         }
+        if let (start, inside, end) = self.limit {
+            self.limit = some((moved(out, start), moved(out, inside), moved(out, end)))
+        }
         if let (to, start, inside, end) = self.damage {
             self.damage = some((to, moved(out, start), moved(out, inside), moved(out, end)))
         }
@@ -148,6 +156,12 @@ impl Patch {
 
     fn damaged(self) -> i32? ! Error {
         let (_, _, inside, end) = self.damage else return none
+        var r = Reader.new(self.range(inside, end))
+        return some(try r.varint())
+    }
+
+    fn limited(self) -> i32? ! Error {
+        let (_, inside, end) = self.limit else return none
         var r = Reader.new(self.range(inside, end))
         return some(try r.varint())
     }
@@ -189,6 +203,14 @@ impl Patch {
         if naming {
             self.add_nbt(ITEM_NAME, kinds.1, Tag.String(name))
         }
+        // `max_stack_size` has the same number in every version from 1.20.5 on.
+        if let most = limit(hi, item) {
+            if self.limit == none {
+                var one = Writer.new()
+                one.varint(most)
+                self.add(MAX_STACK_SIZE, MAX_STACK_SIZE, one)
+            }
+        }
     }
 
     /// The item the mark for protocol `hi` names, if there is one. A client in creative mode may
@@ -221,6 +243,13 @@ impl Patch {
         }
         if not fields.is_empty() {
             self.add_nbt(CUSTOM_DATA, kinds.0, Tag.Compound(fields))
+        }
+        // A server never sends an item's own limit, so this is the one that came with the mark.
+        if let most = limit(hi, real) {
+            if (try self.limited()) == some(most) {
+                let (start, _, end) = self.limit.take()!
+                self.cut([(start, end)])
+            }
         }
         return some(real)
     }
@@ -314,6 +343,29 @@ fn a_worn_stand_in_gets_its_own_damage_and_gives_it_back() ! Error {
     own_uses.add(DAMAGE, 3, Writer.on([95]))
     _ = try own_uses.settle(down, 918, shown, true, (0, 6))
     assert((try own_uses.damaged()) == some(95))
+}
+
+@test
+fn a_stand_in_says_how_many_go_in_a_slot() ! Error {
+    // 26.3's straw bed (1235) stacks to 16, and the bed it is shown as not at all.
+    let down = try Ids.between(777, 776)
+    let up = try Ids.between(776, 777)
+    let shown = try down.item(1235)
+    for prefixed in [false, true] {
+        var patch = Patch.new(prefixed)
+        patch.add(11, 11, Writer.on([1, 2]))
+        assert((try patch.settle(down, 1235, shown, true, (0, 9))) == shown)
+        assert((try patch.limited()) == some(16) and patch.kept == 4)
+        assert((try patch.settle(up, shown, 0, false, (0, 9))) == 1235)
+        assert(patch.limit == none and patch.kept == 1)
+    }
+    // A limit of its own stays, both ways.
+    var own_limit = Patch.new(false)
+    own_limit.add(MAX_STACK_SIZE, 1, Writer.on([5]))
+    _ = try own_limit.settle(down, 1235, shown, true, (0, 9))
+    assert((try own_limit.limited()) == some(5) and own_limit.kept == 3)
+    _ = try own_limit.settle(up, shown, 0, false, (0, 9))
+    assert((try own_limit.limited()) == some(5) and own_limit.kept == 1)
 }
 
 @test

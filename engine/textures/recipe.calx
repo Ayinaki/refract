@@ -19,7 +19,7 @@
 ///               2 a tinted texture:  3 bytes RGB
 ///               3 a cut-out model:   1 byte quarters, text
 ///               4 an edited text:    edits: bytes since the last, how many to drop, text to put there
-///               5 a model in pieces: 1 byte how (`cutout.calx`), pictures: text key, text name, then as the
+///               5 a model in pieces: how (`cutout.calx`), pictures: text key, text name, then as the
 ///                                    file itself where in the source, packed length, length and method,
 ///                                    with a length of 0 for one without holes
 /// 3 index:    u32 for each entry: where it is in section 4
@@ -291,7 +291,7 @@ fn changed(kind: u8, r: mut Reader, plain: List<u8>, source: List<u8>) -> List<u
         return try pieces(plain, quarters, try r.string(MAX_STRING))
     }
     if kind == 5 {
-        let how = try r.u8()
+        let how = u32.wrap(try r.varint())
         var cloths = List<Cloth>()
         for _ in 0usize..(try r.count(MOST)) {
             let (key, name) = (try r.string(MAX_STRING), try r.string(MAX_STRING))

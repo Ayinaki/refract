@@ -36,7 +36,7 @@ set that.
 
 Behind Velocity's forwarding Calcite can't know the address. By its code and its own unit test
 (`an_address_is_the_operators_or_the_players` in `src/plugin/packs.calx`) it then answers `denied` until
-`plugin-resource-pack-url` is set, and Refract offers nothing and says in the log what to set. **Not seen in play**: older games get in behind Velocity only on a Calcite with #1436 ([limits](CALCITE_LIMITS.md#what-the-host-controls)), and that was tried without the packs.
+`plugin-resource-pack-url` is set, and Refract offers nothing and says in the log what to set. **Not seen in play**: older games have been let in behind Velocity since Calcite #1436 ([limits](CALCITE_LIMITS.md#what-the-host-controls)), and that was tried without the packs.
 
 The other way Calcite has, one pack for every plugin and every client (`assets/` in the bundle), can't be used: a plugin
 can't choose by version there, the pack's `pack.mcmeta` lacks what older games need, and it would change the game
@@ -269,8 +269,10 @@ Whatever goes wrong ends the chain with one line in the log, and the next start 
 includes a server that ignores the `Range` and answers 200 with the whole file: it is not read.
 
 Calcite drops a call that takes more than 50 ms by the clock, and skips one when the tick has no time left. Both
-can happen on a busy machine, however little the call does. So a task looks in every 35 seconds and starts the
-chain over if it hasn't moved, three times in all.
+can happen on a busy machine, however little the call does. So a task looks in every 5 seconds and starts the
+chain over if it hasn't moved for 15, or for 35 while it waits for a fetch, three times in all. It has to be that
+soon: a server nobody has joined stops its tasks after a minute (`pause-when-empty-seconds`), though the chain itself
+goes on then.
 
 **Making a pack.** Most files are copied as they lie in Mojang's file, still packed. The rest need work:
 
@@ -283,7 +285,8 @@ chain over if it hasn't moved, three times in all.
   the picture's edges.
 
 - **Models in pieces** (`engine/textures/cutout.calx`): the plugin reads the model and its pictures and cuts each face along the holes. The recipe says only which files. The most any block gets
-  is 110 faces.
+  is 110 faces. Where a blockstates file turns a model and keeps its picture upright (`uvlock`), the recipe has the picture turned
+  before it is cut. The game would turn the picture alone and leave the holes where they were: the sculk veins of 1.18.2 were half black on top.
 
 **Offering it.** The plugin asks Calcite for the address as the connection's translator is made and hands it over with
 the settings (`Settings.pack_url`). `engine/steps/s777_778/packs.calx` makes the offer and reads the answer, and `looks.calx` changes what is
@@ -310,7 +313,8 @@ What was looked at:
 | **Natural terrain** in Mojang's own client, beside 26.4.1 (run 50959347616, scene `natural.json`, all 14 pictures of each read): lush, dripstone and sulfur caves, the deep dark, a cherry grove, a pale garden, a poplar forest and a mangrove swamp | Right on 1.16.5 and 1.21.1: stone, ores, trees, leaves, moss, roots, petals and cave vines look as in 26.4.1. What stands out are the blocks without a look, for which the game has no spare state: moss carpets as wool ones on both (pale moss only on 1.21.1), and on 1.16.5 sculk veins and glow lichen as green vines and pointed dripstone as a wall |
 | **Playing with the pack**: bots on 1.16.5 and 1.21.1, on Calcite `9a5fc47c` with the packed plugin (`survival --packs`, stages `dig`, `new-blocks`, `block-looks`, `refused`, `place`, `substitute` and `use`, and on 1.16.5 `stand`, `pickup`, `drop` and `guesses`) | Verified end to end. Every state with a look and every real one that lends its own arrives as it should in a chunk: 3,936 on 1.16.5 and 1,679 on 1.21.1. 21 and 24 blocks were dug, one for each kind of carrier, and placed where they have an item |
 | **Chunks of deepslate** through the engine: 1,000 of them, each with eight sections of deepslate, its ores, tuff and what else lies there (five runs each, the median) | Not slower. 1.8.9: 250 ms before the blocks, 251 with them. 1.16.5 with the pack: 133 and 127 |
-| A chain that loses a step | Run once with a build that drops one on purpose: it started over and finished |
+| A chain that loses a step | Seen once for real, on a busy machine: a call of 1.3 ms took 184 ms by the clock and was dropped, and the chain stood still for the two and a half minutes the test waited, because the empty server had stopped the task that looks in on it. Run since with a build that drops a fetch's result on purpose, the longest wait there is: it started over by itself, and the packs were ready 50 seconds after the start |
+| An empty server that pauses after 1 second | The chain went on, and the packs were ready after 10 seconds |
 | Bots that say yes, late, no, that it failed, or nothing, and a server with its own pack (the same command) | Verified end to end on 1.8.9, 1.14.4, 1.16.5, 1.20.1, 1.21.1, 1.21.4 and 1.21.11, with Calcite `4a01b34d` serving the packs |
 
 The items in Mojang's own client, version by version. Each run's scene is `tests/harness/scenes/newer-items.json`: the
