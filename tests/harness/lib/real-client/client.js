@@ -74,7 +74,7 @@ export function startClient (installed, { display, dir, logFile, name, server, a
   // answers, and it carries on as it does offline. With an `account` a service of ours answers (account.js).
   const nobody = 'http://127.0.0.1:9'
   const jvm = [
-    `-Xmx${memory}`,
+    `-Xmx${memory}`, '-XX:TieredStopAtLevel=1',
     ...['auth', 'account', 'session', 'services', 'profiles'].map(s => `-Dminecraft.api.${s}.host=${account && ['session', 'services'].includes(s) ? account.origin : nobody}`),
     '-Dminecraft.api.env=custom'
   ]
