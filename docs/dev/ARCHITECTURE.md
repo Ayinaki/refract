@@ -330,6 +330,8 @@ from minecraft-data (`mappings/stack_sizes.calx`).
 From 1.17 on a click says what the client shows, and the server is quiet if that is right. Since 1.21.5 it says so with a checksum of each component. The
 mark that names the item behind a stand-in is one of them, and no step can read it there. So `engine/checksums.calx` notes the marks on their way to the client under
 the checksum the client will make of them, and puts what they say in the place of the checksum in a click. The steps then take the marks off as they do up to 1.21.4.
+What is in a bundle also goes up as a checksum, because the client works out by its own rules what a click puts in. The server mostly can't match it, and sends the bundle again. So the last step
+leaves it out where a click only moves the bundle (`engine/steps/s777_778/bundles.calx`).
 
 A handler that fails drops its packet and reports it. Nothing a client or a server sends makes
 the engine panic or loop: handlers that keep answering each other are cut off, and a packet from

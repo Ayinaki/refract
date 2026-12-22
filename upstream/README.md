@@ -34,6 +34,8 @@ Add `--secure-chat` to leave `enforce-secure-profile` on, as Calcite and vanilla
 key of its own and certifies a chat key for each bot, as Mojang does for an account. From 1.19.3 on what the bots sign must
 come through. Through 1.19.2 the server must refuse it, tell the player why and keep them in, and the log must say once what the
 owner can set. It takes protocols below 776 and records nothing.
+`--any-chat` in its place turns the setting off, as the plugin's README tells that owner to. What the older games say must then come through,
+marked as not secure, and what the newer ones sign must still come through as signed.
 Use `--no-compression` to exercise login without the compression packet.
 This run cannot update the chart. Use `--heap-only` on a host without
 [Calcite #1350](https://github.com/ellipog/calcite/pull/1350) to require a local

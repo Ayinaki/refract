@@ -9,7 +9,7 @@ import { translationFaults, leftCleanly } from '../lib/e2e.js'
 import { visit } from '../lib/pack-visitor.js'
 import { portsFor } from '../lib/ports.js'
 import { toProtocol } from '../lib/versions.js'
-import { GUI_SCALE, LOADED, REFUSED, serverList, sleep, startClient } from '../lib/real-client/client.js'
+import { GUI_SCALE, LOADED, REFUSED, serverList, sleep, startClient, within } from '../lib/real-client/client.js'
 import { startDisplay, toolsReady } from '../lib/real-client/display.js'
 import { galleryOf } from '../lib/real-client/gallery.js'
 import { startGate } from '../lib/real-client/gate.js'
@@ -134,8 +134,15 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       client.focus()
       questions++
       picture(`00-question-${questions}.png`)
-      const [from, asked] = [client.lines.length, Date.now()]
+      const [from, asked, fetched] = [client.lines.length, Date.now(), gate.packs.length]
       await answerPack({ client, display, version, answer: pack.answer })
+      // On a busy machine the question can come after the answer, which then goes nowhere. One that arrived shows: the
+      // client fetches the pack, or loads the one it has. The server's own pack doesn't come through the gate.
+      const taken = () => gate.packs.length > fetched || client.lines.slice(from).some(l => LOADED.test(l))
+      for (let again = 0; !['no', 'own'].includes(pack.answer) && !await within(6000, taken) && again < 5; again++) {
+        log('the client does not fetch the pack, answering again')
+        await answerPack({ client, display, version, answer: pack.answer })
+      }
       await sleep(1000)
       picture(`00-question-${questions}-answered.png`)
       if (pack.answer === 'no') return
