@@ -131,6 +131,9 @@ takes no state from anyone. One slab alone stays a stand-in, so such a slab isn'
 What a real block loses by lending states: a note block's particle keeps its color, but up to 1.18.2 nothing else says what its instrument is. Leaves, honey,
 signals and ages show nowhere.
 
+**Fire carries only fire.** A fire counts up to its end without showing it, so fire on the ground has 15 states to spare up to 26.3. Soul fire has one of them on 1.13 to 1.15.2, and is blue there. It gives fire's light,
+15 and not 10, as its stand-in always did. Nothing else goes there, because the game has it crackle, smoke and glow.
+
 ### Which look goes where
 
 A block gets its look only if all its states can have one, and if on no point it is worse than its stand-in of today in what a player bumps into, swims in, climbs, slides on or sees by.
