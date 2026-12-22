@@ -1,0 +1,24 @@
+{
+  "world": "natural",
+  "commands": [
+    "gamemode spectator {player}",
+    "effect give {player} minecraft:night_vision infinite 0 true"
+  ],
+  "steps": [
+    { "key": "F1" },
+    { "command": "tp {player} 218 7 -561 200 10" }, { "wait": 15000 }, { "shot": "lush cave 1" },
+    { "command": "tp {player} 218 7 -561 20 -20" }, { "wait": 3000 }, { "shot": "lush cave 2" },
+    { "command": "tp {player} 212 23 -555 90 15" }, { "wait": 5000 }, { "shot": "lush cave 3" },
+    { "command": "spreadplayers 380 180 0 4 false {player}" }, { "wait": 5000 },
+    { "command": "execute as {player} at @s run tp @s ~ ~4 ~ 45 25" }, { "wait": 15000 }, { "shot": "cherry grove 1" },
+    { "command": "execute as {player} at @s run tp @s ~ ~10 ~ 225 45" }, { "wait": 5000 }, { "shot": "cherry grove 2" },
+    { "command": "spreadplayers 668 332 0 4 false {player}" }, { "wait": 5000 },
+    { "command": "execute as {player} at @s run tp @s ~ ~4 ~ 45 25" }, { "wait": 15000 }, { "shot": "pale garden 1" },
+    { "command": "execute as {player} at @s run tp @s ~ ~10 ~ 225 45" }, { "wait": 5000 }, { "shot": "pale garden 2" },
+    { "command": "spreadplayers 1052 -45 0 4 false {player}" }, { "wait": 5000 },
+    { "command": "execute as {player} at @s run tp @s ~ ~4 ~ 45 25" }, { "wait": 15000 }, { "shot": "dappled forest 1" },
+    { "command": "execute as {player} at @s run tp @s ~ ~10 ~ 225 45" }, { "wait": 5000 }, { "shot": "dappled forest 2" },
+    { "command": "tp {player} -1245 -28 616 0 10" }, { "wait": 15000 }, { "shot": "deep dark" },
+    { "command": "tp {player} 0 0 32 0 10" }, { "wait": 15000 }, { "shot": "sulfur cave" }
+  ]
+}
