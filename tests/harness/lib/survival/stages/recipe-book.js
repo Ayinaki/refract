@@ -9,7 +9,7 @@ const TABLE = [
   { recipe: 'furnace', have: { cobblestone: 10 }, grid: 8, makes: ['furnace', 1] },
   { recipe: 'stick', have: { oak_planks: 9 }, all: true, grid: 8, makes: ['stick', 16] },
   // More than a stack of one kind, and an ingredient that may be many things.
-  { recipe: 'chest', have: { spruce_planks: 64, birch_planks: 20 }, all: true, grid: 64, makes: ['chest', 8] },
+  { recipe: 'chest', have: { spruce_planks: 64, birch_planks: 20 }, all: true, grid: 80, makes: ['chest', 10] },
   { recipe: 'white_bed', have: { white_wool: 3, oak_planks: 2, birch_planks: 2, jungle_planks: 3 }, grid: 6, makes: ['white_bed', 1] },
   { recipe: 'furnace', have: { cobblestone: 5 }, ghost: true },
   // Newer than the oldest clients with a book.
@@ -18,7 +18,8 @@ const TABLE = [
   { recipe: 'barrel', have: { oak_planks: 6, oak_slab: 2 }, grid: 8, makes: ['barrel', 1] }
 ]
 const HAND = [
-  { recipe: 'crafting_table', have: { oak_planks: 5 }, grid: 4, makes: ['crafting_table', 1] },
+  // Vanilla shows no note for this one (`show_notification`).
+  { recipe: 'crafting_table', have: { oak_planks: 5 }, grid: 4, makes: ['crafting_table', 1], quiet: true },
   { recipe: 'spruce_planks', have: { spruce_log: 5 }, all: true, grid: 5, makes: ['spruce_planks', 20] }
 ]
 const COOKED = [
@@ -45,7 +46,7 @@ async function teach (ctx, recipe) {
 }
 
 /** Clicks one recipe in the book and checks what came of it. `parts` as for `act`. */
-async function pick (ctx, screen, { recipe, have, all, grid, makes, ghost }, { cells, parts = [] }) {
+async function pick (ctx, screen, { recipe, have, all, grid, makes, ghost, quiet }, { cells, parts = [] }) {
   const { client, server, protocol } = ctx
   const { book } = client
   const what = `${recipe}${all ? ' with shift' : ''}${ghost ? ' with too little' : ''}${screen.id ? '' : ' by hand'}`
@@ -57,7 +58,7 @@ async function pick (ctx, screen, { recipe, have, all, grid, makes, ghost }, { c
     if (protocol >= 393 || Object.keys(have).concat(makes?.[0] ?? []).every(name => isNative(protocol, name))) ctx.problem(`${what}: the book does not have it`)
     return false
   }
-  if (!book.noted.includes(id)) ctx.problem(`${what}: the client shows no note for the new recipe`)
+  if (book.noted.includes(id) === Boolean(quiet)) ctx.problem(`${what}: the client shows ${quiet ? 'a' : 'no'} note for the new recipe`)
   const shown = book.makes(id)
   const name = makes?.[0] ?? recipe
   if (shown && isNative(protocol, name) && makes && shown.name !== name) ctx.problem(`${what}: the book shows ${shown.name}`)
