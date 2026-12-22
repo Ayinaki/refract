@@ -45,10 +45,10 @@ packets. Its rows marked "Open" are what is left:
 
 ### Blocks
 
-- **Blocks that break at one click for the client but not for the server** (lanterns, candles, amethyst, bamboo, eggs) can't be
-  broken on 1.18.2 and older. *Measured.* Fixed in #163. What stays: of several such blocks clicked within about half a second of
-  each other, one can come back once, because the server finishes one block at a time (*measured* in Mojang's own 1.8.9 and
-  1.12.2). Start: `engine/steps/s758_759/digs.calx`, which could keep the lost dig and send it again.
+- **Several slow blocks clicked away quickly in a row** on 1.18.2 and older, blocks that break at one click for the client
+  only (lanterns, candles, amethyst, bamboo, eggs). Of those clicked within about half a second of each other one can come
+  back once, because the server finishes one block at a time. *Measured* in Mojang's own 1.8.9 and 1.12.2. One at a time they
+  break. Start: `engine/steps/s758_759/digs.calx`, which could keep the lost dig and send it again.
 - **Digs that end too early for the server**: deepslate as stone, a copper bulb as a redstone lamp, bells, some slabs. The server
   now finishes the dig, so the block can flash back for a moment. Deepslate redstone ore may come back when it is hit early.
   *Read in code.*
