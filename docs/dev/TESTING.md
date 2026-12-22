@@ -735,6 +735,7 @@ with the thirteen stages from `storage` on.
 | `teleport` | A walking player is teleported six times and stays there. The server refuses none of the moves the client sent before it heard of the teleport. |
 | `newer-texts` | Texts with what came after 1.20.4 in them arrive and leave the player in the game: hovers with a spear and a mace, buttons for a dialog and a plugin, a picture, a head and a key, in chat, in a title, on a sign, as a name and in a dialog. So do four deaths, by a bogged, a parched, a breeze and a creaking, after which the player respawns. |
 | `text` | An advancement and seven deaths, alone, by a mob and on the run from one, show no translation key the client's own language file lacks, and no key as plain text. |
+| `question` | Up to 1.21.5 a dialog with a text to write, a choice and two buttons is asked in the chat. The bot writes, picks and clicks as a player would, the server hears both in the command the button runs, and words of an older question do nothing. |
 | `commands` | The player, an operator by then, types about 95 commands: what one does on an ordinary evening, scoreboards, teams, boss bars, data and ticks, and a mistake in each. Every one is answered, and no answer shows a key as in `text`. |
 | `kick` | A second player is kicked, banned while playing and refused at login, and each time told why, without a key as in `text`. |
 | `substitute` | An item the client does not have looks the same in a slot, on the ground and after a pickup, merges, and can be placed. |

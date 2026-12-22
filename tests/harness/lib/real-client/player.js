@@ -223,7 +223,7 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, qu
     },
     /** Points at `label` in the chat, which has to be open, and clicks. Pictures of before and after. */
     async clickInChat (label) {
-      display.pointer(...chatPoint(display, client.lines, label))
+      display.pointer(...chatPoint(display, client.lines, label, client.version))
       await pause(400)
       t.shot(`on ${label}`)
       await client.leftClick()

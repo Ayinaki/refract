@@ -28,13 +28,16 @@ test('library rules are read as the launcher reads them', () => {
   assert.equal(allowed([{ action: 'allow', features: { is_demo_user: true } }], { features: { is_demo_user: true } }), true)
 })
 
-test('a text in the chat of 1.8 is found by the rows under it', () => {
+test('a text in the chat is found by the rows under it', () => {
   const display = { width: 1280, height: 720 }
   const log = ['[Client thread/INFO]: [CHAT] first', 'something else', '[Client thread/INFO]: [CHAT] [One] [Two]']
   const [x, y] = chatPoint(display, log, '[Two]')
   // "[One] " is 4 + 6 + 6 + 6 + 4 + 4 wide, "[Two]" 4 + 6 + 6 + 6 + 4, and the text starts at 2.
   assert.deepEqual([x, y], [2 * (2 + 30 + 13), 720 - 2 * 31])
   assert.equal(chatPoint(display, log, 'first')[1], y - 18)
+  // Twelve higher since 1.9, and behind a bar since 1.19.
+  assert.deepEqual(chatPoint(display, log, '[Two]', '1.12.2'), [x, y - 24])
+  assert.deepEqual(chatPoint(display, log, '[Two]', '1.21.1'), [x + 4, y - 24])
   assert.throws(() => chatPoint(display, log, 'none'), /has no none/)
   // 60 letters of 6 don't fit in 320.
   assert.deepEqual(rowsOf(`${'a'.repeat(30)} ${'b'.repeat(30)}`), ['a'.repeat(30), 'b'.repeat(30)])

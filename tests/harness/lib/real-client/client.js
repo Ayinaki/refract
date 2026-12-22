@@ -130,6 +130,7 @@ export function startClient (installed, { display, dir, logFile, name, server, a
     proc,
     game,
     name,
+    version: installed.values.version_name,
     startLine: line,
     /** Multiplayer, Direct Connection, Join Server, for a client that was not told to join at start. */
     async joinByMenu () {
