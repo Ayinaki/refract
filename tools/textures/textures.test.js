@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
-import { embedded, inputs, resolve, runs } from './build.js'
+import { embedded, inputs, lackedWorn, resolve, runs } from './build.js'
 import { CLIENTS, meta } from './clients.js'
 import { items } from './data.js'
 import { Files } from './files.js'
@@ -34,7 +34,15 @@ test('from 1.9 to 1.13.2 an item has a look unless its stand-in does more in the
   // Put down at once, eaten, drunk, a map to look at, a rest between two, and a boat.
   for (const [name, base] of [['deepslate', 'stone'], ['lantern', 'torch'], ['sweet_berries', 'apple'], ['honey_bottle', 'potion'], ['jungle_pyramid_map', 'filled_map'], ['wind_charge', 'experience_bottle'], ['cherry_boat', 'oak_boat']]) assert.ok(!goes(name, base), name)
   const all = CLIENTS.filter(c => c.protocols[0] > 47 && c.protocols[0] < 477)
-  assert.deepEqual(made.packs.filter(p => p.protocols[0] > 47 && p.protocols[0] < 477).map(p => p.version), all.map(c => c.version))
+  const packs = made.packs.filter(p => p.protocols[0] > 47 && p.protocols[0] < 477)
+  assert.deepEqual(packs.map(p => p.version), all.map(c => c.version))
+  const looks = protocol => lackedWorn(protocol).filter(i => !staysFor(i, items)).map(i => i.name)
+  for (const { version, protocols, items: count } of packs) {
+    const has = looks(protocols.at(-1))
+    assert.equal(has.length, count, version)
+    // 1.11 shares its pack with 1.11.2, which has iron nuggets.
+    for (const p of protocols) assert.deepEqual(looks(p).filter(name => !has.includes(name)), p === 315 ? ['iron_nugget'] : [], `${p} in the pack of ${version}`)
+  }
 })
 
 test('a model goes by how worn a stack is, and a real one looks like itself', () => {
