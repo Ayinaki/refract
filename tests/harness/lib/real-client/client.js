@@ -10,8 +10,9 @@ export const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms))
 /** Lines that say the client gave up on the server, or the server on it. */
 export const REFUSED = /disconnected with reason|Incomplete server tags|Couldn't connect to server|Failed to (?:decode|load) registr|Network Protocol Error/i
 
-/** The last thing a client logs about loading what it draws with. Before 1.14 that is over before it connects. */
-export const LOADED = /Created: .*(?:textures-atlas|mob_effects)/
+/** The last thing a client logs about loading what it draws with: `gui` where there is no `mob_effects`, as in
+ *  1.21.10 and newer. Before 1.14 that is over before it connects. */
+export const LOADED = /Created: .*(?:textures-atlas|mob_effects|\/gui\.png)/
 
 /** How many screen pixels one of the interface's own pixels takes. */
 export const GUI_SCALE = 2

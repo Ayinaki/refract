@@ -17,6 +17,7 @@ fn world(store: mut Store, dimension: i32) {
     store.brewing = -1
     store.enchanting = -1
     store.bosses.clear()
+    store.thin.clear()
 }
 
 struct Join {}
@@ -91,6 +92,36 @@ impl Handler<Store> for Moved {
         for id in ctx.store.teleports.moved() { confirm(mut ctx, id) }
         swing(mut ctx)
         ctx.pass()
+    }
+}
+
+/// A move with a place in it goes to the server's side of the blocks the client has thinner.
+fn placed(ctx: mut Ctx<Store>, name: str) ! Error {
+    for id in ctx.store.teleports.moved() { confirm(mut ctx, id) }
+    swing(mut ctx)
+    let (x, y, z) = (try ctx.r.f64(), try ctx.r.f64(), try ctx.r.f64())
+    let (sx, sy, sz) = ctx.store.thin.outside(x, y, z)
+    var body = Writer.new()
+    body.f64(sx)
+    body.f64(sy)
+    body.f64(sz)
+    ctx.r.copy_rest_to(mut body)
+    ctx.to_server(name, body)
+}
+
+struct MovedTo {}
+
+impl Handler<Store> for MovedTo {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try placed(mut ctx, "position")
+    }
+}
+
+struct MovedAndTurned {}
+
+impl Handler<Store> for MovedAndTurned {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try placed(mut ctx, "position_look")
     }
 }
 
@@ -310,9 +341,11 @@ pub fn register(t: mut Table<Store>) {
     t.custom<Respawn>(Dir.Down, State.Play, Bound.Clientbound, "respawn")
     t.custom<Position>(Dir.Down, State.Play, Bound.Clientbound, "position")
     t.custom<Answer>(Dir.Down, State.Play, Bound.Serverbound, "transaction")
-    for name in ["flying", "position", "look", "position_look"] {
+    for name in ["flying", "look"] {
         t.custom<Moved>(Dir.Down, State.Play, Bound.Serverbound, name)
     }
+    t.custom<MovedTo>(Dir.Down, State.Play, Bound.Serverbound, "position")
+    t.custom<MovedAndTurned>(Dir.Down, State.Play, Bound.Serverbound, "position_look")
     t.rewrite_as<Teams>(Dir.Down, State.Play, Bound.Clientbound, "teams", "scoreboard_team")
     t.rename(State.Play, Bound.Clientbound, "update_attributes", "entity_update_attributes")
     t.custom<Bar>(Dir.Down, State.Play, Bound.Clientbound, "boss_bar")
