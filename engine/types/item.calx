@@ -40,6 +40,7 @@ import nbt.tag.{Form, copy, read, write}
 import mappings.lookup.{IdMap}
 import std.nbt.{Tag}
 import types.ids.{Ids, by_name}
+import types.parts.{Parts}
 import types.patch.{CUSTOM_DATA, ITEM_NAME, Patch}
 import types.text.{copy_down, copy_nbt_down}
 import types.modifier.{id_for, uuid_for}
@@ -584,6 +585,27 @@ impl Items {
         try self.removals(mut r, removed, mut patch)
         w.varint(try self.stand_in(item, mut patch, false))
         patch.write(mut w)
+    }
+
+    /// The `Slot` that comes next, taken apart and otherwise as it is. None if it is empty.
+    pub fn split(self, r: mut Reader) -> Parts? ! Error {
+        let count = try r.varint()
+        if count <= 0 { return none }
+        var stack = Parts { count: count, item: try r.varint(), added: [], removed: [] }
+        let added = try r.count(MAX_LIST)
+        let removed = try r.count(MAX_LIST)
+        for _ in 0usize..added {
+            let kind = try r.varint()
+            let c = try self.canon(kind)
+            let start = r.mark()
+            var unused = Writer.new()
+            _ = try self.component(c, mut r, mut unused, 0)
+            var body = Writer.new()
+            r.copy_since(start, mut body)
+            stack.added.push((kind, body.into_bytes()))
+        }
+        for _ in 0usize..removed { stack.removed.push(try r.varint()) }
+        return some(stack)
     }
 
     /// A 1.21.4 `Slot` from `set_creative_mode_slot` as 1.21.5's `UntrustedSlot`: the same, with

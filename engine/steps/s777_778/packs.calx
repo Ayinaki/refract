@@ -133,5 +133,6 @@ fn finish(ctx: mut Ctx<Store>, loaded: bool) {
         ctx.store.down.looks = none
         ctx.store.up.looks = none
     }
+    ctx.dressed(loaded)
     ctx.release()
 }

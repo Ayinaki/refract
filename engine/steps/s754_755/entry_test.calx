@@ -873,3 +873,24 @@ fn other_packets_pass_untouched() {
         Routed.Translated => panic("keep_alive was decoded"),
     }
 }
+
+@test
+fn a_rider_stays_in_the_saddle_when_the_server_turns_them() {
+    var t = translator()
+    let turn = "{"00".repeat(24usize)}42b40000000000000705"
+    let turned = "{cb("position")}:{turn}"
+    let seated = "{cb("set_passengers")}:09020007"
+    // The player's own ID is 0 here, as no login came. On foot they are only turned.
+    assert(down(mut t, "position", "{turn}00") == [turned.copy()])
+    // On entity 9 with another they are put back, as a 1.16.5 client gets off.
+    assert(down(mut t, "set_passengers", String("09020007")) == [seated.copy()])
+    assert(down(mut t, "position", "{turn}00") == [turned.copy(), seated.copy()])
+    // Not when the server wants them off, nor after they got off or their mount is gone.
+    assert(down(mut t, "position", "{turn}01") == [turned.copy()] and down(mut t, "position", "{turn}00") == [turned.copy()])
+    _ = down(mut t, "set_passengers", String("09020007"))
+    _ = down(mut t, "set_passengers", String("090107"))
+    assert(down(mut t, "position", "{turn}00") == [turned.copy()])
+    _ = down(mut t, "set_passengers", String("090100"))
+    _ = down(mut t, "destroy_entity", String("09"))
+    assert(down(mut t, "position", "{turn}00") == [turned.copy()])
+}

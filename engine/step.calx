@@ -166,6 +166,12 @@ impl<S> Ctx<S> {
         self.effects.push(Effect.Release)
     }
 
+    /// Tells the engine whether the client is shown newer blocks as its pack from Refract has them
+    /// (`textures.looks`), which decides how fast it digs them (`dig_speed`).
+    pub fn dressed(mut self, on: bool) {
+        self.effects.push(Effect.Dressed(on))
+    }
+
     /// Asks the host to close the connection. Packets sent before and after this call in the
     /// same handler are still delivered.
     pub fn close(mut self, reason: String) {

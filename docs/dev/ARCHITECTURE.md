@@ -91,6 +91,7 @@ engine/                 Calx package `refract`. The translation engine. No I/O, 
   pipeline.calx         Chain building, dispatch, the passthrough table, the host API.
   pipeline_test.calx    The engine tested on a made-up chain of three protocols.
   stand_ins.calx        The real names of mobs a client only has a stand-in for.
+  whole.calx            What an older game can't keep of a stack, given back when a creative player hands it back.
   dig_speed.calx        The server's digging speed for blocks a client only has a stand-in for.
   session.calx          Per-connection storage and per-side protocol states.
   settings.calx         The operator's settings: the catalog, and one connection's values.
@@ -284,7 +285,8 @@ The engine adds that packet where the spawn enters the chain, and the steps tran
 server's own ([MAPPINGS.md](MAPPINGS.md), "Stand-ins and their names").
 
 Another is how fast a block is dug. The client works that out from the block it is shown, so for a
-stand-in it is wrong by up to five times. While such a dig lasts, `engine/dig_speed.calx` gives the client a
+stand-in it is wrong by up to five times. With Refract's pack it goes by the block that carries the
+look instead (`textures.looks`). While such a dig lasts, `engine/dig_speed.calx` gives the client a
 digging speed that makes both take as long: a modifier on `block_break_speed` from 1.20.5 on, haste
 and mining fatigue without a picture before. It writes these packets as the server would and
 the steps translate them. It watches the server's own effects and modifiers to put them

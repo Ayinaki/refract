@@ -1,0 +1,368 @@
+/// What an older game can't keep of an item stack, given back when a creative player hands the stack back.
+///
+/// In survival the server keeps every stack itself. In creative mode it keeps the stack the player's game
+/// sends, and an older game sends it as it knows it: without an item model before 1.21.2, without a maximum
+/// stack size before 1.20.5, with the closest potion for one it doesn't have. Moving such a stack in the
+/// creative inventory would change it for everyone.
+///
+/// One place mends that for every step, at the server's end of the chain:
+///
+/// - **Going down**, a stack takes a trip first: through the steps to the client's version and back up, as a
+///   game that changes nothing would send it. If it comes back as it was, it goes down as it is. If not, it
+///   gets a note in its own data, `Refract|whole`, and the connection keeps the stack and what came back.
+///   The note is a number made from the stack, so equal stacks still go on one pile.
+/// - **Going up** in `set_creative_slot`, a stack with a note is compared with what came back from the trip.
+///   What is the same then was only moved, and gets the server's own value again. What differs is the
+///   player's doing, and stays.
+///
+/// A stack is taken on the trip once, however often it is sent. A note the connection doesn't know, as in a
+/// hotbar the player saved on another day, is taken off and the stack passes as the steps made it.
+module whole
+
+import steps.s777_778.items.{Items as NewItems}
+import steps.s777_778.maps.{Maps}
+import types.ids.{Ids}
+import types.item.{Items}
+import types.parts.{Parts, alike}
+import wire.{Reader, Writer, from_hex}
+
+/// The first protocol whose `set_creative_slot` has a length in front of each component.
+const LENGTHS_FROM: i32 = 770
+
+/// The first client protocol that gives every stack without components back as it was. Before 1.13 every
+/// map has a number, and one without comes back as map 0.
+const PLAIN_FROM: i32 = 393
+
+const NOTE: str = "Refract|whole"
+
+/// A window the server never opens (its numbers end at 100), for the way down of the trip. On the way up the
+/// stack is dropped, which is slot -1. So no step takes it for something in the player's inventory.
+const NOWHERE: i32 = 120
+const DROPPED: i16 = -1
+
+/// How many bytes of stacks a connection keeps before it forgets the ones it hasn't sent for longest, and
+/// how many of the stacks that need no keeping it knows.
+const MAX_KEPT: usize = 1048576
+const MAX_FINE: usize = 4096
+/// A stack larger than this goes down as it is.
+const MAX_STACK: usize = 262144
+
+/// The packets of one (client, server) pair that carry stacks of the player's inventory.
+pub struct Packets {
+    client: i32
+    server: i32
+    /// The server's.
+    pub slot: i32
+    pub items: i32
+    pub inventory: i32
+    pub cursor: i32
+    pub creative: i32
+    /// The client's `set_slot` and `set_creative_slot`.
+    pub shown: i32
+    pub given: i32
+}
+
+fn id_in(names: List<String>, name: str) -> i32 {
+    return if let i = names.position(|n| n == name) { i32.wrap(i) } else { -1 }
+}
+
+/// The packets for a client of protocol `client` on a server of protocol `server`, given the names of each
+/// one's play packets. None if the client is no older, or the server is one that this doesn't read.
+pub fn stack_packets(client: i32, server: i32, server_down: List<String>, server_up: List<String>, client_down: List<String>, client_up: List<String>) -> Packets? {
+    if client >= server or server < LENGTHS_FROM { return none }
+    let found = Packets {
+        client: client,
+        server: server,
+        slot: id_in(server_down, "set_slot"),
+        items: id_in(server_down, "window_items"),
+        inventory: id_in(server_down, "set_player_inventory"),
+        cursor: id_in(server_down, "set_cursor_item"),
+        creative: id_in(server_up, "set_creative_slot"),
+        shown: id_in(client_down, "set_slot"),
+        given: id_in(client_up, "set_creative_slot"),
+    }
+    return if found.slot < 0 or found.creative < 0 or found.shown < 0 or found.given < 0 { none } else { some(found) }
+}
+
+impl Packets {
+    /// Whether the server's packet `id` carries stacks.
+    pub fn carries(self, id: i32) -> bool {
+        return id == self.slot or id == self.items or id == self.inventory or id == self.cursor
+    }
+
+    /// Copies what is in front of the stacks of packet `id`. Gives how many stacks follow.
+    pub fn head(self, id: i32, r: mut Reader, w: mut Writer) -> usize ! Error {
+        if id == self.cursor { return 1usize }
+        w.varint(try r.varint())
+        if id == self.inventory { return 1usize }
+        w.varint(try r.varint())
+        if id == self.slot {
+            w.i16(try r.i16())
+            return 1usize
+        }
+        let n = try r.count(65536usize)
+        w.varint(i32.wrap(n))
+        return n + 1usize
+    }
+
+    /// Whether the stack that comes next can need a note. Reads nothing.
+    pub fn may_lose(self, r: mut Reader) -> bool ! Error {
+        let start = r.mark()
+        var may = false
+        if (try r.varint()) > 0 {
+            _ = try r.varint()
+            let changes = (try r.varint()) + (try r.varint())
+            may = changes > 0 or self.client < PLAIN_FROM
+        }
+        r.seek(start)
+        return may
+    }
+}
+
+/// The server's `set_slot` with which `stack` starts its trip.
+pub fn leaving(stack: Parts) -> List<u8> {
+    var w = Writer.new()
+    w.varint(NOWHERE)
+    w.varint(0)
+    w.i16(0)
+    stack.write(mut w, false)
+    return w.into_bytes()
+}
+
+// Takes stacks of one protocol apart. 26.3 and 26.4 have a codec of their own.
+enum Codec {
+    Older(Items)
+    Newer(NewItems)
+}
+
+impl Codec {
+    // `beside` is a protocol next to `protocol` in the chain, which a codec needs as its other side.
+    fn of(protocol: i32, beside: i32) -> Codec ! Error {
+        return match protocol {
+            779 | 778 => Codec.Newer(NewItems.new(try Maps.between(778, 777))),
+            777 => Codec.Newer(NewItems.new(try Maps.between(777, 778))),
+            _ => Codec.Older(try Items.new(try Ids.between(protocol, beside))),
+        }
+    }
+
+    fn split(self, r: mut Reader) -> Parts? ! Error {
+        return match self {
+            Codec.Older(items) => try items.split(mut r),
+            Codec.Newer(items) => try items.split(mut r),
+        }
+    }
+}
+
+struct Kept {
+    item: Parts
+    back: Parts
+}
+
+/// What a connection knows of the stacks it has sent.
+pub struct Whole {
+    // Takes the server's stacks apart, and the client's if its packets need that.
+    server: Codec
+    client: Codec?
+    // By the number in the note, in two halves. When the first is full, the second is forgotten and the
+    // first takes its place.
+    kept: List<Map<i64, Kept>>
+    size: usize = 0
+    // The stacks that come back as they were, in the same way.
+    fine: List<Set<i64>>
+}
+
+pub enum Known {
+    New
+    Fine
+    Loses
+}
+
+impl Whole {
+    /// `below` is the protocol under the server's in the chain, `above` the one over the client's.
+    pub fn new(p: Packets, below: i32, above: i32) -> Whole ! Error {
+        var client: Codec? = none
+        if p.client >= LENGTHS_FROM { client = some(try Codec.of(p.client, above)) }
+        return Whole { server: try Codec.of(p.server, below), client: client, kept: [Map<i64, Kept>(), Map<i64, Kept>()], fine: [Set<i64>(), Set<i64>()] }
+    }
+
+    /// The server's stack that comes next.
+    pub fn read(self, r: mut Reader) -> Parts? ! Error {
+        return try self.server.split(mut r)
+    }
+
+    /// What is known of `stack`, whose number is `key`.
+    pub fn known(mut self, key: i64, stack: Parts) -> Known {
+        if self.fine[0].contains(key) { return Known.Fine }
+        if self.fine[1].contains(key) {
+            self.settle(key)
+            return Known.Fine
+        }
+        if let k = self.kept[0].find(key) { return if same(k.item, stack) { Known.Loses } else { Known.Fine } }
+        if let k = self.kept[1].remove(key) {
+            let loses = same(k.item, stack)
+            self.add(key, k)
+            return if loses { Known.Loses } else { Known.Fine }
+        }
+        return Known.New
+    }
+
+    /// Keeps what came back of `stack` from its trip.
+    pub fn learn(mut self, key: i64, stack: own Parts, back: own Parts) -> Known {
+        if same(stack, back) {
+            self.settle(key)
+            return Known.Fine
+        }
+        self.add(key, Kept { item: stack, back: back })
+        return Known.Loses
+    }
+
+    fn settle(mut self, key: i64) {
+        if self.fine[0].len() >= MAX_FINE {
+            _ = self.fine.pop()
+            self.fine.insert(0, Set<i64>())
+        }
+        self.fine[0].insert(key)
+    }
+
+    fn add(mut self, key: i64, one: own Kept) {
+        let size = one.item.size() + one.back.size() + 64usize
+        if self.size + size > MAX_KEPT {
+            _ = self.kept.pop()
+            self.kept.insert(0, Map<i64, Kept>())
+            self.size = 0usize
+        }
+        self.size += size
+        self.kept[0].insert(key, one)
+    }
+
+    /// The client's `set_slot`, `body`, as the `set_creative_slot` with which its game would hand the stack back.
+    pub fn turn(self, p: Packets, body: own List<u8>) -> List<u8> ! Error {
+        var r = Reader.new(body)
+        // The window, which is a byte or a VarInt of one, and the state from 1.17.1 on.
+        _ = try r.u8()
+        if p.client >= 756 { _ = try r.varint() }
+        _ = try r.i16()
+        var w = Writer.new()
+        w.i16(DROPPED)
+        if let items = self.client {
+            let stack = (try items.split(mut r)) else { fail "the client got no stack" }
+            stack.write(mut w, true)
+        } else {
+            r.copy_rest_to(mut w)
+        }
+        return w.into_bytes()
+    }
+}
+
+/// `body`, the server's `set_creative_slot` as the steps made it, with what the client's game couldn't keep.
+/// None if the stack has no note. `whole` is what the connection knows, if it has sent any stack yet.
+pub fn mend(whole: Whole?, body: own List<u8>) -> List<u8>? ! Error {
+    var r = Reader.new(body)
+    let slot = try r.i16()
+    var stack = (try Parts.read_lengths(mut r)) else return none
+    let key = (try stack.take(NOTE)) else return none
+    var w = Writer.new()
+    w.i16(slot)
+    if let known = whole {
+        for half in known.kept {
+            let k = half.find(key) else continue
+            if k.back.item == stack.item {
+                merge(k.item, k.back, stack).write(mut w, true)
+                return some(w.into_bytes())
+            }
+        }
+    }
+    stack.write(mut w, true)
+    return some(w.into_bytes())
+}
+
+/// The number of `stack`: FNV-1a of all of it but the count. None for a stack that is too large to keep.
+pub fn number(stack: Parts) -> i64? {
+    if stack.size() > MAX_STACK { return none }
+    var h = 14695981039346656037u64
+    var w = Writer.new()
+    var alone = stack.whole()
+    alone.count = 1
+    alone.write(mut w, true)
+    for b in w.into_bytes() { h = (h ^ u64(b)).wrapping_mul(1099511628211u64) }
+    return some(i64.wrap(h))
+}
+
+/// `stack` with its note.
+pub fn noted(stack: Parts, key: i64) -> Parts ! Error {
+    var out = stack.whole()
+    try out.put(NOTE, key)
+    return out
+}
+
+/// What came back from the trip, from the server's `set_creative_slot`.
+pub fn arrived(body: own List<u8>) -> Parts? ! Error {
+    var r = Reader.new(body)
+    _ = try r.i16()
+    var stack = (try Parts.read_lengths(mut r)) else return none
+    return if (try stack.take(NOTE)) == none { none } else { some(stack) }
+}
+
+fn same(a: Parts, b: Parts) -> bool {
+    if a.item != b.item or a.added.len() != b.added.len() or a.removed.len() != b.removed.len() { return false }
+    for (kind, body) in a.added {
+        if not alike(kind, some(body.copy()), b.body(kind)) { return false }
+    }
+    for kind in a.removed {
+        if not b.removed.contains(kind) { return false }
+    }
+    return true
+}
+
+// `now` with everything of `item` that the trip left as it left `back`.
+fn merge(item: Parts, back: Parts, now: Parts) -> Parts {
+    var out = Parts { count: now.count, item: item.item, added: [], removed: [] }
+    for (kind, body) in item.added {
+        let given = now.body(kind)
+        if alike(kind, back.body(kind), given) {
+            out.added.push((kind, body.copy()))
+        } else if let own_value = given {
+            out.added.push((kind, own_value))
+        }
+    }
+    for (kind, body) in now.added {
+        if item.body(kind) == none and not alike(kind, back.body(kind), some(body.copy())) {
+            out.added.push((kind, body.copy()))
+        }
+    }
+    for kind in item.removed {
+        if out.body(kind) == none and back.removed.contains(kind) == now.removed.contains(kind) { out.removed.push(kind) }
+    }
+    for kind in now.removed {
+        if out.body(kind) == none and not item.removed.contains(kind) and not back.removed.contains(kind) { out.removed.push(kind) }
+    }
+    return out
+}
+
+fn stack_of(bytes: str) -> Parts {
+    var r = Reader.new(from_hex(String(bytes)))
+    return Parts.read_lengths(mut r)!!
+}
+
+@test
+fn what_the_player_changed_stays_and_the_rest_is_as_it_was() {
+    // Item 5 with components 3, 10 and 20 and without 30. The trip loses 10 and 30, turns 20 into 21 and
+    // adds 6.
+    let item = stack_of("010503010301090a01021401031e")
+    let back = stack_of("01050300030109150104060107")
+    // Two of it, only moved.
+    let moved = merge(item, back, stack_of("02050300030109150104060107"))
+    assert(same(moved, item) and moved.count == 2)
+    // 3 changed, 21 gone, 6 changed and 7 new.
+    let changed = merge(item, back, stack_of("0105030003010806010807010a"))
+    assert(changed.body(3) == some([8]) and changed.body(6) == some([8]) and changed.body(7) == some([10]))
+    // What the trip lost stays, for no player can have taken it away.
+    assert(changed.body(10) == some([2]) and changed.body(20) == some([3]) and changed.removed == [30])
+    assert(changed.body(21) == none and changed.added.len() == 5usize)
+}
+
+@test
+fn equal_stacks_have_the_same_number() {
+    assert(number(stack_of("01050100030109")) == number(stack_of("40050100030109")))
+    assert(number(stack_of("01050100030109")) != number(stack_of("01050100030108")))
+}
