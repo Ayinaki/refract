@@ -38,7 +38,7 @@ This page is about the newest code, on `main`. The last release, 0.2.0, is a lit
 | 1.18 to 1.18.1 | 757 | ✅ | ✅ 1.18.1 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 62 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
 | 1.17.1 | 756 | ✅ | ✅ 1.17.1 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 61 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
 | 1.17 | 755 | ✅ | ✅ 1.17 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 61 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
-| 1.16.4 to 1.16.5 | 754 | ✅ | ✅ 1.16.5 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | Players see 256 of the world's 384 blocks of height; candles, amethyst and other small blocks break at one click and come back until the server is through; with Refract 0.2.0 who walks into one of those small blocks is put back; a spyglass doesn't zoom, and using a bundle doesn't empty it; with Refract 0.2.0 a click goes through spore blossoms (1.14 to 1.16.5); with Refract 0.2.0 any stack jumps back for a moment after quick clicks on a slow connection |
+| 1.16.4 to 1.16.5 | 754 | ✅ | ✅ 1.16.5 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | Players see 256 of the world's 384 blocks of height; one click is enough to break candles, amethyst and other small blocks, which are gone when the server is through; with Refract 0.2.0 who walks into one of those small blocks is put back; a spyglass doesn't zoom, and using a bundle doesn't empty it; with Refract 0.2.0 a click goes through spore blossoms (1.14 to 1.16.5); with Refract 0.2.0 any stack jumps back for a moment after quick clicks on a slow connection |
 | 1.16.3 | 753 | ✅ | ✅ 1.16.3 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | |
 | 1.16.2 | 751 | ✅ | ✅ 1.16.2 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | |
 | 1.16.1 | 736 | ✅ | ✅ 1.16.1 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟨 87 % | 🟩 94 % | 🟨 83 % ▸ | |
@@ -109,7 +109,7 @@ has seen every one of them there. What was played is in the two columns behind t
 | A worn piglin head looks like a skeleton skull | 1.8 to 1.19.2 | measured |
 | The game doesn't show a goat horn being blown | 1.8 to 1.18.2 | read in code |
 | Players see 256 of the world's 384 blocks of height | 1.8 to 1.16.5 | measured |
-| Candles, amethyst and other small blocks break at one click and come back until the server is through | 1.8 to 1.16.5 | measured |
+| One click is enough to break candles, amethyst and other small blocks, which are gone when the server is through | 1.8 to 1.16.5 | measured |
 | With Refract 0.2.0 who walks into one of those small blocks is put back | 1.8 to 1.16.5 | measured |
 | A spyglass doesn't zoom, and using a bundle doesn't empty it | 1.8 to 1.16.5 | read in code |
 | With Refract 0.2.0 a click goes through spore blossoms | 1.14 to 1.16.5 | measured |
