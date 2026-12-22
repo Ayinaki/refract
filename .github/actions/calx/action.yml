@@ -52,6 +52,10 @@ runs:
         # GITHUB_PATH takes a path the next steps' shells understand; on Windows that is C:\...
         if command -v cygpath > /dev/null; then cygpath -w "$HOME/.calx/bin" >> "$GITHUB_PATH"; else echo "$HOME/.calx/bin" >> "$GITHUB_PATH"; fi
         echo "CALX_CACHE=$RUNNER_TEMP/calx-cache" >> "$GITHUB_ENV"
+        # Calx keeps 64 programs and clears the others out as it builds, and each machine tests more than a hundred files.
+        # Now and then one was gone as it was about to start (run 51177697921). So nothing is cleared out in a run, and
+        # main does it before it keeps its builds (keep-calx-builds.sh).
+        echo "CALX_CACHE_MB=8192" >> "$GITHUB_ENV"
     # What calx compiled, so a pull request that changes one file builds little more than what hangs on it. Only main
     # keeps its builds: 400 to 500 MB for each push of each branch pushed everything else out of GitHub's 10 GB.
     - id: line
