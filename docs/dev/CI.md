@@ -47,7 +47,12 @@ After the build that is all 40 machines there are. What waits in line makes the 
 
 **Two visits on a machine** (`-f per_machine=2`) fit all 52 on 26 machines, in one go. That is off because it makes Refract's calls slower: in run 51054082592 three
 visits of eight had a call of 10.2 to 11.6 ms while the packs were made, and Calcite takes a call over 10 ms of CPU time for a fault. It is the making of the packs alone, so turn it on when
-that takes smaller steps. Four bots on a machine have not made such a call more frequent: 1 of 104 sessions had one with one at a time, and 2 of 104 with four. Each report says how long the slowest call took.
+that takes smaller steps.
+
+**Four bots on a machine** (`-f at_once`) make such a call more frequent as well: 1 of 104 sessions had one with one bot at a time (run 51053771322), 2 and
+4 of 104 with four (runs 51053766867 and 51057492203). Those come some seconds after the player joined, while the packs are made. The session is red all the same, and stays so until
+somebody has looked: `backend.log` says when it was, and a call over the limit during a login is another fault and keeps players out. Play the version again with `-f at_once=1`, which
+takes 9 minutes for all of them and not 4. Each report says how long the slowest call took.
 
 ## Caches
 
