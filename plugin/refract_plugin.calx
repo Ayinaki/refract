@@ -258,9 +258,16 @@ impl Session {
 // An older client is shown another block in the place of one it doesn't know, such as a bookshelf for a shelf.
 // It then goes on with a click that the real one took, and uses the item in the hand as well. Calcite knows
 // what took the click and leaves out the rest of it.
+//
+// Such a client also can't tell the server which components a stack in a window has, as the server's are of another
+// version (`types.hashed`). So Calcite compares it by the item and the count, and doesn't send an
+// enchanted sword again after every click.
 fn tell_of_clicks(net: NetCtx) {
     if let err(e) = net.connection_use_once(CURRENT, true) {
         say(net, LOG_LEVEL_WARN, "The server can't end this player's clicks where a block took them: {e.name()}")
+    }
+    if let err(e) = net.connection_clicks_by_item(CURRENT, true) {
+        say(net, LOG_LEVEL_WARN, "The server can't compare this player's stacks by their item: {e.name()}")
     }
 }
 

@@ -316,7 +316,7 @@ export class MineflayerDriver {
     } else {
       packet.changedSlots = Object.entries(next.slots).map(([n, stack]) => ({ location: Number(n), item: wire(stack) }))
       packet.cursorItem = wire(next.cursor)
-      if (protocol >= 756) packet.stateId = protocol < 770 || tellable([next.cursor, ...Object.values(next.slots)]) ? screen?.stateId ?? this.stateId : -1
+      if (protocol >= 756) packet.stateId = tellable(protocol, [next.cursor, ...Object.values(next.slots)]) ? screen?.stateId ?? this.stateId : -1
     }
     this.write('window_click', packet)
   }

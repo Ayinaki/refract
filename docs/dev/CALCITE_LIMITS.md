@@ -31,6 +31,10 @@ used here and has merged. See the [install guide](../../plugin/README.md) for bu
   it doesn't know. Its game goes on after a click that the real one took, and uses the item in the hand as well. Only the server knows
   better, so Refract calls `connection_use_once` ([Calcite #1457](https://github.com/ellipog/calcite/pull/1457)) for every
   client it translates. What takes time, such as eating or drawing a bow, the client starts to show until the server stops it.
+- **Calcite compares a stack of an older client by its item and count.** A click says since 1.21.5 what the client has in each slot, with
+  a checksum for each component, and Refract can't make the server's checksums for an older client's stack. It gives none and calls
+  `connection_clicks_by_item` ([Calcite #1452](https://github.com/ellipog/calcite/pull/1452)). Without it Calcite sends an
+  enchanted or named stack again after every click, and with latency it jumps back onto the cursor for a moment.
 - **Behind a [Velocity proxy](TESTING.md#behind-velocity)**, clients from 1.13 on are let in on the same proof as
   26.4.1: Calcite asks the proxy who the player is and checks its signature with the shared secret. Refract
   passes the question and the answer through. This needs [Calcite #1436](https://github.com/ellipog/calcite/pull/1436),
