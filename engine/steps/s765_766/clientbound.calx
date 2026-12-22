@@ -12,6 +12,7 @@ import steps.s765_766.particles.{ENTITY_EFFECT_765, EXPLOSION_765, Particle, rea
 import steps.s765_766.store.{AREA_EFFECT_CLOUD_766, BOGGED_766, FALLING_BLOCK_766, HORSE_766, LLAMA_766, OMINOUS_ITEM_SPAWNER_766, Store, TRADER_LLAMA_766, named, plain}
 import steps.s765_766.names.{DYES, RECIPE_SERIALIZERS}
 import types.chunk.{sections}
+import types.map_marks.{older_mark}
 import types.sound.{sound_held}
 import types.substitute.{note}
 import wire.{MAX_STRING, Reader, Writer}
@@ -987,7 +988,7 @@ fn ingredient(s: Store, r: mut Reader, w: mut Writer) ! Error {
     }
 }
 
-/// `map` (vanilla `map_item_data`): decorations of the type 1.20.4 lacks (`trial_chambers`) go.
+/// `map` (vanilla `map_item_data`): the mark 1.20.4 lacks (`trial_chambers`) becomes a red cross.
 pub struct MapData {}
 
 impl Handler<Store> for MapData {
@@ -998,25 +999,17 @@ impl Handler<Store> for MapData {
         ctx.w.present(has)
         if has {
             let n = try ctx.r.count(MAX_LIST)
-            var body = Writer.new()
-            var kept = 0
+            ctx.w.varint(i32.wrap(n))
             for _ in 0usize..n {
-                let kind = try ctx.r.varint()
-                var one = Writer.new()
-                one.varint(kind)
-                try ctx.r.copy_to(mut one, 3usize)
+                ctx.w.varint(older_mark(try ctx.r.varint(), MAP_DECORATIONS_765))
+                // X, Z, rotation.
+                try ctx.r.copy_to(mut ctx.w, 3usize)
                 let named_icon = try ctx.r.present()
-                one.present(named_icon)
+                ctx.w.present(named_icon)
                 if named_icon {
-                    try copy(mut ctx.r, mut one, Form.Nameless, Form.Nameless)
-                }
-                if kind >= 0 and kind < MAP_DECORATIONS_765 {
-                    body.raw(one.into_bytes())
-                    kept += 1
+                    try copy(mut ctx.r, mut ctx.w, Form.Nameless, Form.Nameless)
                 }
             }
-            ctx.w.varint(kept)
-            ctx.w.raw(body.into_bytes())
         }
         ctx.r.copy_rest_to(mut ctx.w)
     }

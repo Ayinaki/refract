@@ -40,6 +40,7 @@ import nbt.tag.{Form, copy, read, write}
 import mappings.lookup.{IdMap}
 import std.nbt.{Tag}
 import types.hashed.{Hashed}
+import types.map_marks.{older_marks}
 import types.ids.{Ids, by_name}
 import types.parts.{Parts}
 import types.patch.{CUSTOM_DATA, ITEM_NAME, Patch}
@@ -207,6 +208,7 @@ const KINETIC_WEAPON: i32 = 39
 const SWING_ANIMATION: i32 = 40
 const STORED_ENCHANTMENTS: i32 = 42
 const DYED_COLOR: i32 = 44
+const MAP_DECORATIONS: i32 = 47
 const CHARGED_PROJECTILES: i32 = 49
 const BUNDLE_CONTENTS: i32 = 50
 const POTION_CONTENTS: i32 = 51
@@ -1185,9 +1187,9 @@ impl Items {
             }
         }
         match c {
-            // custom_data, intangible_projectile, map_decorations, debug_stick_state, recipes, lock,
-            // container_loot
-            0 | 22 | 47 | 57 | 66 | 78 | 79 => try nbt(mut r, mut w),
+            // custom_data, intangible_projectile, debug_stick_state, recipes, lock, container_loot
+            0 | 22 | 57 | 66 | 78 | 79 => try nbt(mut r, mut w),
+            MAP_DECORATIONS => if self.ids.from == 777 { try older_marks(mut r, mut w) } else { try nbt(mut r, mut w) },
             // custom_name, item_name
             // A name is letters before 1.13, and lore before 1.14.
             6 | 9 => try self.text(mut r, mut w, 393),

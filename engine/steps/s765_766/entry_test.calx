@@ -825,7 +825,7 @@ fn recipes_name_their_serializer_first() {
 }
 
 @test
-fn map_decorations_1_20_4_lacks_go() {
+fn a_map_mark_1_20_4_lacks_is_a_red_cross() {
     var t = translator(State.Play)
     // Map 1, scale 0, unlocked; a player (0) and a trial chambers mark (34); no colours.
     var w = Writer.new()
@@ -839,8 +839,8 @@ fn map_decorations_1_20_4_lacks_go() {
     want.varint(1)
     want.raw(from_hex(String("0000")))
     want.present(true)
-    want.varint(1)
-    want.raw(from_hex(String("0001020300")))
+    want.varint(2)
+    want.raw(from_hex(String("00010203001a04050600")))
     want.u8(0)
     assert(down(mut t, State.Play, "map", w) == [play("map", want)])
 }
