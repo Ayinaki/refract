@@ -21,7 +21,7 @@ import { hitsFire } from '../lib/survival/stages/fire.js'
 import { hit, listen } from '../lib/survival/entities.js'
 import { isSwing, moves } from '../lib/survival/stages/swing.js'
 import { nameOf, says } from '../lib/survival/stages/mob-names.js'
-import { woodOf, woods } from '../lib/survival/stages/mob-looks.js'
+import { bow, woodOf, woods } from '../lib/survival/stages/mob-looks.js'
 import { seats } from '../lib/survival/stages/riders.js'
 import { mapOrder, stonecutterRows } from '../lib/survival/recipes.js'
 import { Screen, menuNames, menuOf } from '../lib/survival/menu.js'
@@ -374,6 +374,13 @@ test('a mob\'s name is read from either driver, and only a client from 1.13 on m
   assert.ok(says('{"translate":"entity.minecraft.husk"}', 'Husk', 'husk', 754))
   assert.ok(!says('entity.minecraft.husk', 'Husk', 'husk', 340))
   assert.ok(!says(null, 'Husk', 'husk', 754))
+})
+
+test('a 1.8 boat has the yaw of its stern, counted from east', () => {
+  // 40 degrees and 90 less, in 256ths of a turn.
+  assert.equal(Math.round(bow(107, { yaw: 28 })), 39)
+  assert.equal(Math.round(bow(47, { yaw: -36 })), 39)
+  assert.equal(bow(47, { yaw: -64 }), 0)
 })
 
 test('a boat\'s wood is read where and as each version has it', () => {
