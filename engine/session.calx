@@ -61,6 +61,8 @@ pub enum Effect {
     AskPack(String)
     /// Have the host say when this client's pack is served (`Ctx.await_pack`).
     AwaitPack
+    /// Have the host send the client its chunks and items once more (`Ctx.resend`).
+    Resend
     /// A registry entry was shown as another (`Ctx.substituted`). Only asked for while the
     /// translator keeps diagnostics, which take it out again before the others are carried out.
     Substituted(Substitution)

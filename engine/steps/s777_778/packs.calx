@@ -31,7 +31,11 @@
 /// The server never sees the answer, so a refusal can't get anyone kicked by it.
 ///
 /// On a server's first start the packs are made while players may already come. Who comes then waits for theirs in the same way: the host is
-/// asked (`Ctx.await_pack`), and says where it is as soon as it is served, or after a few seconds that it takes too long.
+/// asked (`Ctx.await_pack`), and says where it is as soon as it is served, or after a few seconds that it takes too long. Then the client is
+/// let in, and offered the pack in the world when it is there.
+///
+/// A client that takes a pack in the world has chunks and items with the look from before. The host sends them once more (`Ctx.resend`).
+/// One that can't leaves them as they are until they come again by themselves, so a pack that comes late isn't offered there.
 module steps.s777_778.packs
 
 import nbt.tag.{Form, write}
@@ -153,11 +157,18 @@ pub fn ready_message(url: String) -> List<u8> {
 // The host's answer.
 fn arrived(ctx: mut Ctx<Store>) ! Error {
     let url = try ctx.r.string(MAX_STRING)
-    if ctx.store.look.phase != Phase.Waiting {
+    let late = ctx.store.look.late
+    ctx.store.look.late = false
+    if not late and ctx.store.look.phase != Phase.Waiting {
         return
     }
     if url.is_empty() {
+        ctx.store.look.late = not late and ctx.resends()
         finish(mut ctx, false)
+        return
+    }
+    // Another pack can have come since.
+    if not ctx.store.look.others.is_empty() {
         return
     }
     ctx.store.look.at = url
@@ -266,8 +277,10 @@ impl Handler<Store> for Click {
             ctx.remember(what)
             if phase != Phase.On {
                 wear(mut ctx)
+                ctx.dressed(true)
+                ctx.resend()
             }
-            tell(mut ctx, invite.done())
+            tell(mut ctx, invite.done(ctx.resends()))
         } else if word == invite.ON {
             if phase == Phase.On {
                 tell(mut ctx, invite.already())
@@ -402,7 +415,7 @@ fn settle(ctx: mut Ctx<Store>, action: i32) {
     ctx.remember(String(if action == DECLINED { NO } else { YES }))
     if action == LOADED {
         if ctx.store.look.clicked {
-            tell(mut ctx, invite.done())
+            tell(mut ctx, invite.done(ctx.resends()))
         }
     } else if action != DECLINED {
         tell(mut ctx, invite.failed())
@@ -417,6 +430,7 @@ fn finish(ctx: mut Ctx<Store>, loaded: bool) {
     if ctx.store.look.phase == Phase.Off {
         return
     }
+    let had = ctx.store.look.phase == Phase.On
     if loaded {
         wear(mut ctx)
     } else {
@@ -427,6 +441,7 @@ fn finish(ctx: mut Ctx<Store>, loaded: bool) {
         ctx.store.up.looks = none
     }
     ctx.dressed(loaded)
+    if loaded != had { ctx.resend() }
     ctx.release()
 }
 

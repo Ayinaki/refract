@@ -24,8 +24,13 @@ import theirs.{handle_of, keep_as, kept_as, say}
 pub const WAITS: u64 = 5
 /// How many ticks it waits at most: 10 seconds.
 const PATIENCE: i64 = 200
-/// Where those that wait are remembered: the connection, its pack, and the tick it came.
+/// Where those that wait are remembered: the connection, its pack, and the tick it came. One that was let in without its pack
+/// is told when it is there, and has `LET_IN` for the tick.
 const WAITING: str = "textures waiting"
+const LET_IN: i64 = -1
+
+/// The first version of Calcite's plugin API with `connection_resend`, which sends a client its chunks and items once more.
+const RESENDS: u32 = (1 << 16) | 16
 
 /// The callback number of `watch`, and how many ticks lie between two looks.
 pub const WATCH: u32 = 0x55000000
@@ -259,6 +264,7 @@ fn answer(g: GlobalCtx, s: Server) {
     }
     let ok(now) = g.server_tick() else return
     var left = List<Waiting>()
+    var changed = false
     for one in all {
         match making.stands(s, one.pack) {
             Served => {
@@ -269,16 +275,18 @@ fn answer(g: GlobalCtx, s: Server) {
                 say(g, one.connection, ready_message(url))
             },
             Coming => {
-                if now - one.since < PATIENCE and now >= one.since {
+                if one.since == LET_IN or (now - one.since < PATIENCE and now >= one.since) {
                     left.push(one)
                 } else {
                     say(g, one.connection, ready_message(String()))
+                    changed = true
+                    left.push(Waiting { connection: one.connection, pack: one.pack, since: LET_IN })
                 }
             },
             Never => say(g, one.connection, ready_message(String())),
         }
     }
-    if left.len() != all.len() { _ = keep_as(g, String(WAITING), written(left)) }
+    if changed or left.len() != all.len() { _ = keep_as(g, String(WAITING), written(left)) }
 }
 
 /// Ends it with a line in the log that says why.
@@ -295,10 +303,17 @@ fn name_of(pack: Pack) -> String {
     return "{pack.protocols[0]}"
 }
 
+/// Has Calcite send the client what it has once more. One before 1.16 of the plugin API can't.
+pub fn resend(net: NetCtx, connection: Connection) {
+    // Nor before the client is in the world, and then everything is still to come.
+    if let err(_) = net.connection_resend(connection) { return }
+}
+
 /// Puts in `settings` where the client of `connection`, on `protocol`, gets its pack, and whether there may be one later
 /// if there is none yet.
 pub fn find(net: NetCtx, connection: Connection, protocol: i32, settings: mut Settings) {
     let pack = pack_for(protocol) else return
+    settings.resends = (net.abi_version() ?? 0) >= RESENDS
     let e = match net.resource_pack_url(connection, name_of(pack)) {
         ok(url) => {
             settings.pack_url = url
