@@ -4,13 +4,13 @@ Refract is an in-process plugin for Calcite 26.4.1 (779). The release SDK and te
 are pinned to [6bfbf5c3](https://github.com/ellipog/calcite/commit/6bfbf5c37cf63735936027f4c68e2987d6812013). The original login wait bug
 was fixed in [Calcite #1296](https://github.com/ellipog/calcite/pull/1296).
 [Calcite #1329](https://github.com/ellipog/calcite/pull/1329) adds the per-connection heap
-used here and has merged. See the [install guide](../../plugin/README.md) for builds and login support.
+used here and has merged. See [Building Refract](BUILDING.md) for the builds.
 
 ## What the host controls
 
 - With [Calcite #1368](https://github.com/ellipog/calcite/pull/1368), the default policy
   grants the bundle in `plugins/` its requested `raw_packets` access unless denied.
-  See the [install guide](../../plugin/README.md) for strict mode and older builds.
+  See [the guide](../../plugin/README.md#servers-with-strict-trust) for strict mode.
 - A native instance is created lazily for each claimed connection. Its memory is bounded by
   the plugin heap limit per connection and the runtime has a finite number of heap slots.
   Treat concurrent player capacity as unmeasured. The heap is released on close, failure or
@@ -74,7 +74,7 @@ used here and has merged. See the [install guide](../../plugin/README.md) for bu
   a minute switch the plugin off for everybody. Calcite counts the processor time of the call, so a slower
   processor matters and a busy machine doesn't, and loop turns, 20 million a frame. A call of a function
   counts as a turn too. A million of Refract's turns take 0.5 to 2.5 ms, so the time runs out first. What an owner can set is in the
-  [plugin's README](../../plugin/README.md#when-the-log-says-refract-ran-over-its-time-budget).
+  [plugin's README](../../plugin/README.md#a-slow-server).
   The chart records runs with no operator override.
 - Direct clients range from 1.8 (47) through native 26.4.1 (779). The manifest pins
   the server to 779. Older server protocols are outside this build.

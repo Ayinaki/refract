@@ -2,9 +2,9 @@
 
 Use the existing direct runner with explicit client versions. It dispatches
 protocols 776–779 to a scripted client and leaves earlier releases on Mineflayer.
-Build the [plugin](../../plugin/README.md), run `npm ci` in `tests/harness`,
+Build the [plugin](../../docs/dev/BUILDING.md), run `npm ci` in `tests/harness`,
 and run this command from the repository root with `REFRACT_CALCITE` pointing
-to a Calcite executable with the two host changes in the install guide.
+to a Calcite executable of the commit named there.
 
 ```sh
 node tests/harness/bin/refract-e2e.js --task modern-gameplay \

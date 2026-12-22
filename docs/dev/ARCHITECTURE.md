@@ -384,7 +384,7 @@ is unchanged needs no replacement. The first output in the current direction rep
 frame, further packets use ordered emissions and an empty result cancels the frame.
 Calcite frees the heap after close or a failed call.
 
-See [current limits](CALCITE_LIMITS.md) and the [install guide](../../plugin/README.md).
+See [current limits](CALCITE_LIMITS.md) and [how to build it](BUILDING.md).
 
 ## `xlate`: the test seam
 

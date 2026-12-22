@@ -9,6 +9,8 @@ const file = name => path.join(repoRoot(), name)
 const resultsFile = file('docs/compatibility.json')
 export const minimum = Number(fs.readFileSync(file('plugin/translate.calx'), 'utf8').match(/const MIN_CLIENT: i32 = (\d+)/)[1])
 const columns = ['join', 'play', 'online']
+// Beside those: the release of Mojang's own client that played a whole visit, or false if it failed.
+const fields = [...columns, 'client']
 const labels = ['Offline join', 'Gameplay', 'Online login']
 const stages = 'login spawn chunks move chat blocks inventory entities container weather sign tablist damage death dimension explore stay leave'.split(' ')
 
@@ -47,6 +49,19 @@ export function directResults (clients, installation) {
       : result
   }
   return updates
+}
+
+// The last check of the tour in `real-client.js`, so a report without it is of something shorter.
+const LAST_OF_TOUR = 'play on after joining again'
+
+/** What the report of a tour in Mojang's own client says of its protocol. */
+export function realClientResult (report) {
+  const [protocol] = [...RELEASES].find(([, versions]) => versions.includes(report.version)) ?? []
+  if (!protocol || report.server !== 'calcite' || !Array.isArray(report.checks) || typeof report.ok !== 'boolean') {
+    throw new Error('Expected the report of a real client on Calcite')
+  }
+  if (report.ok && !report.checks.some(c => c.name === LAST_OF_TOUR)) throw new Error(`The client of ${report.version} did not play the whole tour`)
+  return { [protocol]: { client: report.ok ? report.version : false } }
 }
 
 export function families () {
@@ -144,17 +159,21 @@ export function chart (results) {
 
 function table (results) {
   const lines = [
-    '# Client compatibility on Calcite 26.4.1', '',
-    'Each row represents one Java protocol. Releases sharing a protocol are listed together. The tests use one representative client per protocol. Protocol 779 is native.', '',
-    'Join requires reaching the world and receiving chunks. Play requires all 18 stages and a clean disconnect. Both use offline mode. Online login uses a local test session service. See the separate [real-client checks](dev/TESTING.md#real-client-checks) for selected releases.', '',
-    'A dash means the route is unavailable. An open circle means the test is still pending. Development builds use [connection heaps](https://github.com/ellipog/calcite/pull/1329) and [legacy login](https://github.com/ellipog/calcite/pull/1350). Earlier runs used a dedicated plugin folder. The [current install](../plugin/README.md) uses `plugins/` directly. See [test coverage and known limits](dev/CALCITE_LIMITS.md).', '',
-    '| Client releases | Protocol | Join | Play | Online login |', '|---|---:|:---:|:---:|:---:|'
+    '# Which versions can join a Calcite 26.4.1 server with Refract', '',
+    'Releases in one row speak the same protocol. 26.4.1 is the server\'s own version and needs no translation.', '',
+    '**Join**, **Play** and **Online login** are played by bots: programs that speak a version\'s protocol, compared with the server at every step.', '',
+    '- **Join**: the bot reaches the world and gets its chunks.',
+    '- **Play**: it goes through 18 stages of ordinary play, such as moving, chat, blocks, chests, mobs, death and the Nether, and leaves cleanly.',
+    '- **Online login**: it logs in with an account, at a login service of our own and not Mojang\'s.', '',
+    '**Mojang\'s own client** is the game itself. The release named there played a whole visit on a server with nothing set up: it took the texture pack if its version gets one, dug and placed newer blocks, opened a chest, crafted, hit a mob, died, went through a portal, left and joined again, with no error in its log. ○ means that no release has passed the visit yet, or that nobody has tried. [What a player sees](../plugin/README.md#what-your-players-see) and [what doesn\'t work yet](../plugin/README.md#what-doesnt-work-yet) are in the guide.', '',
+    '| Client releases | Protocol | Join | Play | Online login | Mojang\'s own client |', '|---|---:|:---:|:---:|:---:|:---:|'
   ]
   for (const id of [...PROTOCOLS].reverse()) {
     const names = RELEASES.get(id)
     const name = names.length === 1 ? names[0] : names[0] + '–' + names.at(-1)
     const cells = columns.map(key => ({ pass: '✅', failed: 'Failed', unavailable: '—', pending: '○' })[summary(results, [id], key)])
-    lines.push(`| ${name} | ${id} | ${cells.join(' | ')} |`)
+    const client = results[id]?.client
+    lines.push(`| ${name} | ${id} | ${cells.join(' | ')} | ${client ? `✅ ${client}` : client === false ? 'Failed' : '○'} |`)
   }
   return lines.join('\n') + '\n'
 }
@@ -168,9 +187,9 @@ export function refresh (updates = {}, check = false) {
   const rows = []
   for (const [id, record] of Object.entries(results)) {
     if (!RELEASES.has(Number(id)) || String(Number(id)) !== id ||
-        Object.entries(record).some(([key, value]) => !columns.includes(key) || typeof value !== 'boolean') ||
+        Object.entries(record).some(([key, value]) => !fields.includes(key) || (typeof value !== 'boolean' && !(key === 'client' && RELEASES.get(Number(id)).includes(value)))) || record.client === true ||
         (record.play && !record.join) || (record.join && Number(id) < minimum)) throw new Error(`Invalid compatibility result for ${id}`)
-    rows.push(`  "${id}": ${JSON.stringify(Object.fromEntries(columns.filter(k => k in record).map(k => [k, record[k]])))}`)
+    rows.push(`  "${id}": ${JSON.stringify(Object.fromEntries(fields.filter(k => k in record).map(k => [k, record[k]])))}`)
   }
   for (const [target, content] of [
     [resultsFile, '{\n' + rows.join(',\n') + '\n}\n'],

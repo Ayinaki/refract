@@ -142,8 +142,6 @@ out. All *read in the client's files* unless it says otherwise.
 - **Real accounts.** Mojang's own client has joined and stayed on all 52 versions, but offline. In online mode only four releases
   were tried by hand ([real-client checks](TESTING.md#real-client-checks)), the rest are bots. 1.21.2 was never started: it shares its
   protocol with 1.21.3.
-- **[COMPATIBILITY](../COMPATIBILITY.md) and the README** should say that the client in each session is a bot, and which versions
-  Mojang's own client was seen on. The page is made by `tests/harness/bin/compatibility.js`.
 - **Join time.** The slowest parts are the end of the login, compression, the first configuration frame (4 to 7 ms on two cores)
   and the tags packet (2 to 3 ms). *Measured.* The aim is 1 ms a frame. `s763_764` lets 64 chunks through a tick, which
   nobody has tuned.
