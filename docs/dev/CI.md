@@ -46,6 +46,11 @@ One run of `release-file.yml` ([BUILDING](BUILDING.md#a-release) has the command
 After the build that is all 40 machines there are. What waits in line makes the round longer, so tell the others first. For a round that leaves them room:
 `-f visits=eras` plays 12 versions of Mojang's client instead of all, and `-f visits=none` only the bots.
 
+**The last whole round** is run 51062524840 of 22 December, on `e861a999` with #336 and #339, before #348 made the packs in smaller steps. It took 9 minutes and 40 seconds. All 104 sessions went through every stage,
+drag and drop, restarts and the update from 0.2.0 passed on both systems, and 47 of 52 visits were whole. Red were Leaf Litter on 1.19, 1.19.2 and 1.19.3, and a call of 10.3 to 11.6 ms while the packs were made: in one
+session (1.14.1 on Windows) and two visits, 1.21.5 and 26.4.1, which were whole the second time (run 51065905400). What had been fixed since 0.2.0 was right in Mojang's client on seven versions (run 51064534752), but for a disc
+with a song of its own, which wasn't played. Online login passed on 1.8 to 26.3.
+
 **Two visits on a machine** (`-f per_machine=2`) fit all 52 on 26 machines, in one go. That is off because it makes Refract's calls slower: in run 51054082592 three
 visits of eight had a call of 10.2 to 11.6 ms while the packs were made, and Calcite takes a call over 10 ms of CPU time for a fault. It is the making of the packs alone, so turn it on when
 that takes smaller steps.
