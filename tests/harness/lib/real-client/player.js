@@ -2,10 +2,12 @@
 // screen and the server's own answers. Positions are relative to the middle of the scene: x is
 // east, z is south and y 0 is the height of the player's feet on the grass.
 
+import fs from 'node:fs'
 import path from 'node:path'
 import { chatPoint } from './chat.js'
 import { GUI_SCALE, sleep } from './client.js'
 import { timeOfDay } from './logs.js'
+import { pixels, readPng } from './picture.js'
 
 const EYES = 1.62
 
@@ -76,7 +78,22 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, qu
     report.shots.push(file)
     return file
   }
+  // Two frames, and with them a step of the game itself. After that it has done what it was last told.
+  const DONE = 100
   const t = {
+    /**
+     * Whether the player is an operator. The game of one is told of what the console does, after everything the server sent
+     * before that, and writes it in its log: then it has got there, and nobody has to guess how long that takes.
+     */
+    operator: false,
+    /** Has the console do something, and waits until the player's game has it, or for `most` ms if the player isn't told. */
+    async tell (command, said, most) {
+      const from = client.lines.length
+      server.command(command)
+      if (!t.operator) return pause(most)
+      const heard = await client.waitFor(new RegExp(`\\[CHAT\\] \\[Server: ${said}`), most, from).then(() => true, () => false)
+      if (heard) await pause(DONE)
+    },
     isOut: () => Boolean(lost()),
     client,
     server,
@@ -93,8 +110,7 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, qu
     /** Puts the player at `from`, looking at `to`, a point. */
     async stand (from, to) {
       const [yaw, pitch] = aim(from, to)
-      server.command(`tp ${name} ${from[0]} ${from[1] + y0} ${from[2]} ${yaw} ${pitch}`)
-      await pause(500)
+      await t.tell(`tp ${name} ${from[0]} ${from[1] + y0} ${from[2]} ${yaw} ${pitch}`, 'Teleported', 500)
     },
 
     /** The pictures with `places`, for `looksOf`. */
@@ -113,9 +129,11 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, qu
     /**
      * A picture with `places` in it that always look the same, which are compared with what was recorded (looks.js). Then
      * nobody has to look at it, unless something `moves` in it. One that doesn't fit is taken again for some seconds,
-     * because a game on a busy machine draws late. A look that is wrong doesn't come right by that.
+     * because a game on a busy machine draws late. A look that is wrong doesn't come right by that. Without a record nothing
+     * says when the game is done, so then it first gets the time it `settles` in.
      */
-    async judge (label, places, { moves = false } = {}) {
+    async judge (label, places, { moves = false, settles = 0 } = {}) {
+      if (settles && !fits.knows?.(label)) await pause(settles)
       const shot = { label, file: nextShot(label), places }
       const began = Date.now()
       while (true) {
@@ -138,6 +156,14 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, qu
     },
     async test (condition) {
       return (await server.ask(`execute if ${condition}`, /Test (passed|failed)/)).includes('passed')
+    },
+    /** The same of many conditions, asked all at once. */
+    async tests (conditions) {
+      const from = server.lines.length
+      const answers = () => server.lines.slice(from).filter(l => /Test (passed|failed)/.test(l))
+      for (const condition of conditions) server.command(`execute if ${condition}`)
+      await t.until('an answer to every question', () => answers().length >= conditions.length, 10000)
+      return answers().map(l => l.includes('passed'))
     },
     /** How many of an item the player has, by the server's count. */
     async count (item) {
@@ -164,8 +190,7 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, qu
       t.shot(`clicked ${label}`)
     },
     async give (slot, item) {
-      server.command(`item replace entity ${name} ${slot} with minecraft:${item}`)
-      await pause(400)
+      await t.tell(`item replace entity ${name} ${slot} with minecraft:${item}`, 'Slots filled', 400)
     },
     /**
      * Opens the inventory and compares which slots hold something on the screen with which hold
@@ -180,31 +205,29 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, qu
       display.key('Escape')
       await pause(400)
       const slots = [...Array(27).keys()].map(main => ({ main })).concat([...Array(9).keys()].map(hotbar => ({ hotbar })))
-      const looks = slots.map(slot => {
-        const [x, y] = slotPoint(display, 'inventory', slot)
-        return display.pixels(file, x - 8 * GUI_SCALE, y - 8 * GUI_SCALE, 16 * GUI_SCALE, 16 * GUI_SCALE)
-      })
+      const picture = readPng(fs.readFileSync(file))
+      const looks = slots.map(slot => pixels(picture, ...slotPoint(display, 'inventory', slot).map(v => v - 8 * GUI_SCALE), 16 * GUI_SCALE, 16 * GUI_SCALE))
       // An empty slot is the look most slots share. Scenarios leave most of them empty.
       const times = new Map()
       for (const look of looks) times.set(look, (times.get(look) ?? 0) + 1)
       const [empty, n] = [...times].sort((a, b) => b[1] - a[1])[0]
       if (n < slots.length / 2) throw new Error('the inventory did not open, or it is too full to compare')
-      const wrong = []
-      for (const [i, slot] of slots.entries()) {
-        const where = slot.main === undefined ? `hotbar.${slot.hotbar}` : `inventory.${slot.main}`
-        const seen = looks[i] !== empty
-        if (seen !== await t.test(`items entity ${name} ${where} *`)) wrong.push(`${where} looks ${seen ? 'full' : 'empty'}`)
-      }
+      const where = slots.map(slot => slot.main === undefined ? `hotbar.${slot.hotbar}` : `inventory.${slot.main}`)
+      const full = await t.tests(where.map(one => `items entity ${name} ${one} *`))
+      const wrong = where.map((one, i) => [one, looks[i] !== empty, full[i]]).filter(([, seen, is]) => seen !== is).map(([one, seen]) => `${one} looks ${seen ? 'full' : 'empty'}`)
       if (wrong.length) throw new Error(`the client and the server disagree: ${wrong.join(', ')}`)
     },
     /** Clicks a slot of the open window. */
     async click (screen, slot, button = 1, options) {
       await t.clickAt(slotPoint(display, screen, slot, options), button, options)
     },
-    /** Clicks a point of the screen `times` times in a row, with a key held if `held` names one. */
-    async clickAt (point, button = 1, { held, times = 1 } = {}) {
+    /**
+     * Clicks a point of the screen `times` times in a row, with a key held if `held` names one, and rests for `rest` ms. As
+     * long as that the server's answer may take, for a picture of what came of it.
+     */
+    async clickAt (point, button = 1, { held, times = 1, rest = 400 } = {}) {
       display.pointer(...point)
-      await pause(200)
+      await pause(Math.min(200, rest))
       if (held) display.keyDown(held)
       for (let n = 0; n < times; n++) {
         if (n) await pause(50)
@@ -213,7 +236,7 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, qu
         display.buttonUp(button)
       }
       if (held) display.keyUp(held)
-      await pause(400)
+      await pause(rest)
     },
     /**
      * Clicks one slot after another, `gap` ms from one to the next, as somebody who sorts a chest does. With a

@@ -24,7 +24,7 @@ async function pictures () {
     judge: async (label, places) => { shots.push({ label, file: `${label}.png`, places }) },
     // A part ends where it asks the server what came of it, which is after its pictures.
     check: async (name, part) => { try { await part({}) } catch {} },
-    ...Object.fromEntries(['sleep', 'stand', 'give', 'until', 'has', 'test', 'count', 'click', 'clickAt', 'sameInventory', 'leaveAndJoin', 'worldChanged'].map(n => [n, nothing]))
+    ...Object.fromEntries(['sleep', 'tell', 'stand', 'give', 'until', 'has', 'test', 'count', 'click', 'clickAt', 'sameInventory', 'leaveAndJoin', 'worldChanged'].map(n => [n, nothing]))
   }
   await tour(t)
   return shots
@@ -96,4 +96,28 @@ test('a picture is taken again while the game has not drawn what was recorded, a
   await wrong.judge('chest', { sword: () => {} }, { moves: true })
   assert.ok(taken.length > 2 && wrong.judged[0].lateMs > 1000)
   assert.deepEqual([wrong.judged.length, wrong.toSee.length], [1, 1])
+})
+
+test('an operator\'s game says when it has got to a command, and any other gets the time it may need', async () => {
+  const player = (says) => {
+    const lines = []
+    const waitFor = async (re, ms, from) => { if (!lines.slice(from).some(l => re.test(l))) throw new Error('silence') }
+    const commands = []
+    const client = { name: 'Nobody', lines, waitFor }
+    const server = { feet: 0, lines: [], command: (c) => { commands.push(c); if (says) lines.push(`[12:00:00] [Render thread/INFO]: [System] [CHAT] [Server: Teleported Nobody to 0.5`) } }
+    return { commands, t: makePlayer({ client, server, display: {}, shotsDir: 'shots', report: { shots: [], checks: [] }, log: () => {} }) }
+  }
+  const lasts = async (t) => { const began = Date.now(); await t.stand([0.5, 0, 0.5], [2, 0, 0]); return Date.now() - began }
+  const told = player(true)
+  told.t.operator = true
+  assert.ok(await lasts(told.t) < 300)
+  assert.match(told.commands[0], /^tp Nobody /)
+  assert.ok(await lasts(player(true).t) >= 490)
+})
+
+test('many questions to the server get their answers in order', async () => {
+  const lines = ['[Server thread/INFO]: Test passed']
+  const server = { feet: 0, lines, command: (c) => { setTimeout(() => lines.push(/hotbar\.[02] /.test(c) ? 'Test passed, count: 1' : 'Test failed'), 20) } }
+  const t = makePlayer({ client: { name: 'Nobody', lines: [] }, server, display: {}, shotsDir: 'shots', report: { shots: [] } })
+  assert.deepEqual(await t.tests([0, 1, 2].map(n => `items entity Nobody hotbar.${n} *`)), [true, false, true])
 })

@@ -154,7 +154,7 @@ export function startClient (installed, { display, dir, logFile, name, server, a
         if (hit) return hit
         if (!proc.alive()) throw new Error(`the client ended while waiting for ${re}`)
         if (Date.now() > deadline) throw new Error(`no ${re} in the client's log within ${timeoutMs} ms`)
-        await sleep(100)
+        await sleep(25)
       }
     },
     focus () {

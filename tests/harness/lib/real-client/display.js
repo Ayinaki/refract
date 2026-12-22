@@ -71,8 +71,6 @@ export async function startDisplay ({ width, height, dir, number = 99 }) {
       p.on('error', reject)
       p.on('close', code => code === 0 ? resolve() : reject(new Error(`import ${file}: status ${code}`)))
     }),
-    /** A fingerprint of the pixels in a part of a picture: equal pixels, equal fingerprint. */
-    pixels: (file, x, y, w, h) => tool('convert', [file, '-crop', `${w}x${h}+${x}+${y}`, '+repage', '-format', '%#', 'info:']).trim(),
     key: (name) => { tool('xdotool', ['key', '--delay', '60', name]) },
     keyDown: (name) => { tool('xdotool', ['keydown', name]) },
     keyUp: (name) => { tool('xdotool', ['keyup', name]) },

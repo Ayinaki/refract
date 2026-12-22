@@ -227,8 +227,12 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
     // Without a record there is nothing to wait for.
     player = makePlayer({ client, server, display, shotsDir, report, log, question, lost: gaveUp, fits: asDrawn(recorded, shotsDir) })
     const seesList = async () => {
-      // Several games on one machine take longer to get there.
-      await sleep(turn ? 9000 : 5000)
+      // The game takes the server's pack off first, and says when it has read its own things again. The loading screen goes
+      // away slowly then and takes no clicks. Several games on one machine take longer to get there.
+      const [began, most, from] = [Date.now(), turn ? 9000 : 5000, gone.at(-1)[0]]
+      const reloads = () => client.lines.findIndex((l, i) => i >= from && /Reloading ResourceManager/.test(l))
+      if (!turn && await within(1500, () => reloads() >= 0)) await client.waitFor(LOADED, most, reloads()).catch(() => {})
+      await sleep(turn ? most : Math.min(1500, Math.max(0, most - (Date.now() - began))))
       player.shot('the server list')
       gone.at(-1)[1] = client.lines.length
       since = { client: client.lines.length, server: server.lines.length }
