@@ -1,0 +1,164 @@
+/// The recipe book. From 1.21.2 the server tells a player only the recipes they know, each by a number
+/// with what the book shows of it (`recipe_book_add`), and the client asks by that number. 1.21.1 knows
+/// recipes by name: `declare_recipes` says what they all are, `unlock_recipes` which of them the player
+/// knows (`ClientPacketListener.handleUpdateRecipes` and `handleAddOrRemoveRecipes`, 1.21.1 jar).
+///
+/// So the step declares the recipes the player knows, named after their numbers, and unlocks them. A
+/// new one means that all are declared anew, because `declare_recipes` replaces what the client had. A
+/// full book is a large packet for 40 steps, so both go a few steps at a time
+/// (`Ctx.to_client_later`).
+///
+/// 1.12 has its recipes built in and is told only which it knows. For it the names say what a recipe makes
+/// and of what (`refract:r0/00012/oak_planks/oak_log`), and `steps.s340_393.book` finds its own by that.
+///
+/// The special recipes, such as dyeing armour, are in no book: the server doesn't tell of them.
+module steps.s767_768.book
+
+import wire.{MAX_STRING, Writer}
+
+/// The first version with a recipe book, 1.12, and the first that has to be told its recipes, 1.13.
+const BOOK_FROM: i32 = 335
+const DECLARED_FROM: i32 = 393
+
+/// `unlock_recipes` actions (`ClientboundRecipePacket.State`, 1.21.1 jar).
+pub const KNOWN: i32 = 0
+pub const LEARNED: i32 = 1
+pub const FORGOTTEN: i32 = 2
+
+struct Entry {
+    // The serializer and its data for 1.21.1, in `Book.bytes`.
+    start: usize
+    end: usize
+    // What the name for a 1.12 client ends in.
+    hint: String
+}
+
+pub struct Book {
+    /// The client at the end of the chain.
+    client: i32
+    /// Counts the server's whole lists, which may number the recipes anew.
+    round: i32
+    known: LinkedMap<i32, Entry>
+    bytes: List<u8>
+    /// Whether each of the four books is open and shows only what can be made.
+    pub settings: List<u8>
+    /// The stonecutter's recipes as `declare_recipes` has them, and how many.
+    cuts: List<u8>
+    cut_count: i32
+    /// The item tags, in 1.21.3's IDs, and as ingredients.
+    pub tags: Map<String, List<i32>>
+    pub ready: Map<String, List<u8>>
+    /// The recipe the client last asked for.
+    pub asked: i32
+}
+
+impl Book {
+    pub fn new() -> Book {
+        return Book { client: 767, round: 0, known: LinkedMap<i32, Entry>(), bytes: [], settings: [0; 8], cuts: [], cut_count: 0, tags: Map<String, List<i32>>(), ready: Map<String, List<u8>>(), asked: -1 }
+    }
+
+    /// Learns which client there is at the end of the chain.
+    pub fn serve(mut self, client: i32) {
+        self.client = client
+    }
+
+    /// Whether the client has a recipe book.
+    pub fn wanted(self) -> bool {
+        return self.client >= BOOK_FROM
+    }
+
+    pub fn declares(self) -> bool {
+        return self.client >= DECLARED_FROM
+    }
+
+    /// The server is about to name all item tags.
+    pub fn clear_tags(mut self) {
+        self.tags.clear()
+        self.ready.clear()
+    }
+
+    pub fn tag(mut self, name: own String, items: own List<i32>) {
+        self.tags.insert(name, items)
+    }
+
+    /// The stonecutter's recipes, `count` of them, as `declare_recipes` has them.
+    pub fn cut(mut self, count: i32, written: own List<u8>) {
+        self.cut_count = count
+        self.cuts = written
+    }
+
+    /// A book the client opened or closed, and whether it shows only what can be made. The client takes
+    /// both from every `unlock_recipes`.
+    pub fn set(mut self, book: i32, open: bool, filtering: bool) {
+        if book < 0 or book > 3 { return }
+        let at = usize.wrap(book) * 2usize
+        self.settings[at] = if open { 1 } else { 0 }
+        self.settings[at + 1usize] = if filtering { 1 } else { 0 }
+    }
+
+    pub fn name(self, id: i32) -> String {
+        var number = "{id}"
+        // Clients from 1.20.5 on sort by name.
+        while number.len() < 5usize { number = "0{number}" }
+        let name = "refract:r{self.round}/{number}"
+        if self.declares() { return name }
+        let entry = self.known.find(id) else return name
+        return "{name}/{entry.hint}"
+    }
+
+    /// The number in a name the step gave, if the player still knows that recipe.
+    pub fn number(self, name: String) -> i32? {
+        let parts = name.split("/")
+        if parts.len() < 2usize or parts[0] != "refract:r{self.round}" { return none }
+        let id = i32.parse(parts[1]) ?? -1
+        return if self.known.contains(id) { some(id) } else { none }
+    }
+
+    /// `declare_recipes`: the stonecutter's recipes and those the player knows.
+    pub fn declaration(self) -> Writer {
+        var w = Writer.new()
+        w.varint(self.cut_count + i32.wrap(self.known.len()))
+        w.raw(self.cuts)
+        for (id, entry) in self.known {
+            w.string(self.name(id), MAX_STRING)
+            w.raw_range(self.bytes, entry.start, entry.end)
+        }
+        return w
+    }
+
+    pub fn unlock(self, action: i32, names: List<i32>, highlights: List<i32>) -> Writer {
+        var w = Writer.new()
+        w.varint(action)
+        w.raw(self.settings)
+        w.count(names.len())
+        for id in names { w.string(self.name(id), MAX_STRING) }
+        if action == KNOWN {
+            w.count(highlights.len())
+            for id in highlights { w.string(self.name(id), MAX_STRING) }
+        }
+        return w
+    }
+
+    pub fn knows(self, id: i32) -> bool {
+        return self.known.contains(id)
+    }
+
+    /// Keeps a recipe the player knows: what `declare_recipes` says of it after its name, and the end of
+    /// its name for a 1.12 client.
+    pub fn keep(mut self, id: i32, written: List<u8>, hint: own String) {
+        let start = self.bytes.len()
+        self.bytes.extend(written)
+        self.known.insert(id, Entry { start: start, end: self.bytes.len(), hint: hint })
+    }
+
+    pub fn forget(mut self, id: i32) {
+        _ = self.known.remove(id)
+    }
+
+    /// The server is about to name all the player knows.
+    pub fn start_over(mut self) {
+        self.known.clear()
+        self.bytes.clear()
+        self.round += 1
+    }
+}

@@ -12,6 +12,7 @@ import { inventoryIndexToWindow } from './driver-mineflayer.js'
 import { isEmpty } from './items.js'
 import { OwnScreen, Screens, dragClicks, predictDrag, predictIn } from './menu.js'
 import { BlockPredictions } from './predictions.js'
+import { RecipeBook } from './recipe-book.js'
 import { shownText } from './text.js'
 
 const AIR = new Set(['air', 'cave_air', 'void_air'])
@@ -50,6 +51,7 @@ export class ModernDriver {
     this.carried = EMPTY
     const own = { get: n => this.inventory[n], set: (n, raw) => { this.inventory[n] = raw ?? EMPTY } }
     this.screens = new Screens(protocol, own)
+    this.book = new RecipeBook(protocol)
     this.mine = new OwnScreen(protocol, own, () => this.stateId)
     this.quickBar = 0
     this.serial = 0
@@ -59,6 +61,8 @@ export class ModernDriver {
     this.texts = []
     this.collects = []
     this.packets = []
+    /** The stacks in the hand each time the client opened a book. */
+    this.read = []
     this.watchers = new Set()
     this.predictions = new BlockPredictions(p => this.block(p)?.state, (p, state) => this.show(p, state))
     this.swing = this.version.protocolJson.play.toServer.types.packet_arm_animation ? 'arm_animation' : 'punch'
@@ -77,6 +81,8 @@ export class ModernDriver {
     if (before) [...this.watchers].forEach((w, i) => { const b = this.block(w.pos); if (b && b.state !== before[i]) w.fn(b) })
     for (const t of shownText(name, p)) this.texts.push(t)
     if (name === 'declare_recipes') this.recipes = p
+    this.book.observe(name, p)
+    if (name === 'open_book') this.read.push(this.slots()[36 + this.held()])
     if (/^(?:block_change|multi_block_change|acknowledge_player_digging|set_slot|set_player_inventory|window_items|set_cursor_item|collect|open_window|open_horse_window|close_window|craft_progress_bar|trade_list)$/.test(name)) {
       this.packets.push({ at: Date.now(), way: 'S>C', name, data: p })
     }
