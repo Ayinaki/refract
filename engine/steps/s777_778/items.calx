@@ -222,7 +222,7 @@ impl Items {
         // Some items go as another one for their look alone.
         if let looks = self.looks {
             if let meant = click.real {
-                if let (shown, _) = looks.goes_as(meant) {
+                if let (shown, _, _) = looks.goes_as(meant) {
                     if shown == mapped { real = some(meant) }
                 }
             }
