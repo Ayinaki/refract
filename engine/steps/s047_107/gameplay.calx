@@ -7,6 +7,7 @@ import std.json.{Json}
 import step.{Ctx, Handler, Table}
 import steps.s047_107.inventory.{plain}
 import steps.s047_107.store.{Boss, Entity, Store}
+import steps.s340_393.legacy.{legacy}
 import wire.{Reader, Writer, from_hex, to_hex}
 
 fn world(store: mut Store, dimension: i32) {
@@ -335,7 +336,7 @@ impl Handler<Store> for Bar {
         let action = try ctx.r.varint()
         match action {
             0 => {
-                let title = plain(try ctx.r.string(32767))
+                let title = legacy(try ctx.r.string(32767), 32767)
                 let health = try ctx.r.f32()
                 _ = try ctx.r.varint()
                 _ = try ctx.r.varint()
@@ -352,7 +353,7 @@ impl Handler<Store> for Bar {
                 if let bar = mut ctx.store.bosses.find(key.copy()) { bar.health = health } else { return }
             },
             3 => {
-                let title = plain(try ctx.r.string(32767))
+                let title = legacy(try ctx.r.string(32767), 32767)
                 if let bar = mut ctx.store.bosses.find(key.copy()) { bar.title = title } else { return }
             },
             // Styling and environment flags have no action bar equivalent.
@@ -362,7 +363,7 @@ impl Handler<Store> for Bar {
         var body = Writer.new()
         let text = if let bar = ctx.store.bosses.find(key) {
             let percent = i32.saturate(bar.health * 100.0)
-            "{bar.title} {percent}%"
+            "{bar.title}§r {percent}%"
         } else { String("") }
         body.string("\{\"text\":{Json.Str(text)}\}", 32767)
         body.u8(2)

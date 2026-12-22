@@ -583,6 +583,7 @@ with the thirteen stages from `storage` on.
 | `teleport` | A walking player is teleported six times and stays there. The server refuses none of the moves the client sent before it heard of the teleport. |
 | `newer-texts` | Texts with what came after 1.20.4 in them arrive and leave the player in the game: hovers with a spear and a mace, buttons for a dialog and a plugin, a picture, a head and a key, in chat, in a title, on a sign, as a name and in a dialog. So do four deaths, by a bogged, a parched, a breeze and a creaking, after which the player respawns. |
 | `text` | An advancement and seven deaths, alone, by a mob and on the run from one, show no translation key the client's own language file lacks, and no key as plain text. |
+| `commands` | The player, an operator by then, types about 95 commands: what one does on an ordinary evening, scoreboards, teams, boss bars, data and ticks, and a mistake in each. Every one is answered, and no answer shows a key as in `text`. |
 | `kick` | A second player is kicked, banned while playing and refused at login, and each time told why, without a key as in `text`. |
 | `substitute` | An item the client does not have looks the same in a slot, on the ground and after a pickup, merges, and can be placed. |
 | `window` | A number key swaps two stacks, and a log becomes four planks in the 2x2 grid. |
@@ -602,11 +603,11 @@ with the thirteen stages from `storage` on.
 | `click-areas` | An `interaction` takes both mouse buttons wherever the player aims at it: one block, around a barrier (which would take the click if nothing stood out from it), three by three, as big as a player, and the upper one of two flat buttons. Nothing of it is beside it or above it. An ender pearl in the hand stays there. On a display it goes along, and who sits on it is as high as for the server. Before 1.19.4 the bot aims as that game does, at the entities it has. |
 | `cushion` | A right click on a cushion sits the player down, for the server and the client, the sneak key gets them up, and a hit breaks it. The bot aims at what its version has there: the cushion, an `interaction`, or before 1.19.4 a falling carpet. |
 | `swing` | A second client sees the player's arm move once for a click into the air, a hit, a placed block and a dropped item, and again and again while the player digs. |
-| `mob-names` | 21 mobs, from a cow to a frostbite. One the client lacks comes with its real name, and not as a name that always shows. One it has comes without. A name tag wins, before and after the client meets the mob, and the real name returns when it is taken away. |
+| `mob-names` | 21 mobs, from a cow to a frostbite. One the client lacks comes with its real name, and not as a name that always shows. One it has comes without. A name tag wins, before and after the client meets the mob, and the real name returns when it is taken away. A cow named after a zombie is called that on every version. |
 | `riders` | A chicken on a pig and a cow in a boat sit where they should as they come into view, and again when they have been away. |
 | `vitals` | Health, max health, extra hearts, food, experience, air, armor points and speed are the same on both sides when the player is hurt, fed, given levels, dressed or put under water. |
 | `worlds` | Through a Nether portal, an End portal, the credits and a death. After each the client has the place, the bars, the attributes, the effects, the game mode and the items the server has, stands on loaded ground, and the server follows it again. |
-| `scoreboard` | Objectives and teams whose names share their first 16 characters, and score owners that share 40, arrive short enough for a client up to 1.17.1 to read, stay apart, and match between the scores and the teams. A title and a team's prefix keep their colours. Removing them works too. |
+| `scoreboard` | Objectives and teams whose names share their first 16 characters, and score owners that share 40, arrive short enough for a client up to 1.17.1 to read, stay apart, and match between the scores and the teams. A title and a team's prefix keep their colours, and a title that is the name of a block says so in words up to 1.12.2. Removing them works too. |
 | `sidebar` | Scores with a name of their own, two of them the same, one of sixty letters and one with a fixed text for its number: the sidebar says so on every version (up to 1.12.2 the longest is cut). Twenty new names for a line change its team and nothing else, and no line is ever missing. The player's own team and the player list stay as they are, and nothing is left when the objective goes. |
 | `protected` | Under spawn protection a block dug by hand, a flower, three flowers in a row and four blocks dug fast are all shown again. Next to the area the same digs go through, and no block comes back for a moment. |
 | `stonecutter` | Eleven blocks are cut into everything their list offers, and each row makes what it shows. That covers blocks other blocks are shown as, and blocks the client lacks: those must make something, and it may look different from the row. The result can be taken. Before 1.14 the rows are stacks in a chest. |
@@ -920,7 +921,8 @@ node tests/harness/bin/texts.js build/xlate 1.20.6 1.21.10
 node tests/harness/bin/texts.js build/xlate 767 --dump dumped     # and writes what arrived, for tools/texts/ask.mjs
 ```
 
-What a player sees of it is in `tests/harness/scenes/newer-texts.json`, for [Mojang's own client](REAL_CLIENTS.md).
+What a player sees of it is in `tests/harness/scenes/newer-texts.json`, and of the answers to commands and of names from the language file in
+`tests/harness/scenes/command-answers.json`, for [Mojang's own client](REAL_CLIENTS.md).
 
 The tag sweep sends the tags of the committed 26.4.1 capture to every client from 1.13 on and
 looks for what a real client needs of them. From 1.16.2 to 1.18.1 a client disconnects with
