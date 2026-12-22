@@ -150,6 +150,39 @@ fn shield_only_changes_sword_use_in_air_while_equipped() ! Error {
 }
 
 @test
+fn a_shift_clicked_shield_stays_out_of_the_off_hand() ! Error {
+    var t = try translator(107)
+    var out = Output.new()
+    // Nothing but a shield in the first hotbar slot, which 1.8 shows as an iron sword.
+    var contents = Writer.new()
+    contents.raw(from_hex("00002e"))
+    contents.raw([255; 72])
+    contents.raw(from_hex("01ba01000000"))
+    contents.raw([255; 18])
+    _ = t.clientbound(0x14, contents.into_bytes(), mut out)
+    assert(out.problems.is_empty() and out.to_client.len() == 1usize)
+    var window = Reader.new(out.body(out.to_client[0]))
+    try window.skip(75usize)
+    let left = window.left()
+    let sword = try window.bytes(left - 16usize)
+    assert(to_hex(sword).starts_with("010b010000"), to_hex(sword))
+    // The server puts it in the off hand, and from there in the first free slot of the main inventory.
+    var click = Writer.new()
+    click.raw(from_hex("00002400000501"))
+    click.raw(sword)
+    _ = t.serverbound(14, click.into_bytes(), mut out)
+    assert(out.problems.is_empty() and out.to_server.len() == 2usize)
+    let sent = [to_hex(out.body(out.to_server[0])), to_hex(out.body(out.to_server[1]))]
+    assert(sent[0] == "0000240000050101ba01000000" and sent[1] == "00002d0000050101ba01000000", "{sent}")
+    // Back again, before the server has said a thing.
+    var back = Writer.new()
+    back.raw(from_hex("00000900000601"))
+    back.raw(sword)
+    _ = t.serverbound(14, back.into_bytes(), mut out)
+    server(out, 7, "0000090000060201ba01000000")
+}
+
+@test
 fn brewing_inventory_click_reverses_the_slot_shift_and_the_item() ! Error {
     var t = try translator(107)
     var out = Output.new()

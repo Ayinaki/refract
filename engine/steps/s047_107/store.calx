@@ -3,6 +3,7 @@
 module steps.s047_107.store
 
 import mappings.lookup.{IdMap, Registry, load}
+import steps.s047_107.off_hand.{Pockets}
 import steps.s047_107.teleports.{Teleports}
 import steps.s047_107.thin.{ThinBlocks}
 
@@ -37,7 +38,8 @@ pub struct Store {
     /// The open enchanting table, and the enchantment and level it hints at for each offer, -1 for none.
     pub enchanting: i32 = -1
     pub hints: [i32; 6] = [-1, -1, -1, -1, -1, -1]
-    pub shield: bool = false
+    /// What the player has in the off hand, and which of their slots are free.
+    pub pockets: Pockets
     /// The client swung its arm, and the server hasn't been told yet (see `gameplay.Swing`).
     pub swing: bool = false
     /// Client ticks since it used an item its game doesn't hold, or -1 (see `gameplay.let_go`).
@@ -62,6 +64,7 @@ pub fn create() -> Store {
         particles: maps.table(107, 47, Registry.Particle) ?? panic("missing particles"),
         entities: Map<i32, Entity>(),
         riders: Map<i32, i32>(),
+        pockets: Pockets {},
         bosses: LinkedMap<String, Boss>(),
         boss: String(""),
         teleports: Teleports.new(),
