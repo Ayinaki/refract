@@ -44,7 +44,7 @@ runs:
       if: steps.need.outputs.calx == 'true'
       with:
         path: ~/.calx
-        key: calx-${{ runner.os }}-${{ env.CALX_RELEASE }}
+        key: calx-${{ runner.os }}-${{ runner.arch }}-${{ env.CALX_RELEASE }}
     - if: steps.need.outputs.calx == 'true'
       shell: bash
       run: |
@@ -70,9 +70,9 @@ runs:
       uses: actions/cache/restore@v4
       with:
         path: ${{ runner.temp }}/calx-cache
-        key: calx-build-${{ runner.os }}-${{ steps.line.outputs.name }}-${{ env.CALX_RELEASE }}-${{ hashFiles('engine/**/*.calx', 'plugin/**/*.calx', 'tools/**/*.calx') }}
+        key: calx-build-${{ runner.os }}-${{ runner.arch }}-${{ steps.line.outputs.name }}-${{ env.CALX_RELEASE }}-${{ hashFiles('engine/**/*.calx', 'plugin/**/*.calx', 'tools/**/*.calx') }}
         restore-keys: |
-          calx-build-${{ runner.os }}-${{ steps.line.outputs.name }}-${{ env.CALX_RELEASE }}-
+          calx-build-${{ runner.os }}-${{ runner.arch }}-${{ steps.line.outputs.name }}-${{ env.CALX_RELEASE }}-
     # Several jobs may need the same one at the same time. Then each builds it, and the first that is done keeps it.
     - if: inputs.xlate != '' && steps.xlate.outputs.cache-hit != 'true'
       shell: bash

@@ -1,7 +1,7 @@
-# Builds the one file a release has, refract.calcite for Linux x64 and Windows x64, from one commit, and plays
-# that very file on Calcite's public nightly on both systems: dropped into a server nobody has set up, updated from
-# the version before, and every version through a whole session. Mojang's own client visits it too (real-client.yml), and the
-# games' own code reads every value a server can send (reads.yml).
+# Builds the one file a release has, refract.calcite for Linux x64, Linux ARM64 and Windows x64, from one commit, and
+# plays that very file on Calcite's public nightly on Linux and Windows: dropped into a server nobody has set up (also on
+# Linux ARM64), updated from the version before, and every version through a whole session. Mojang's own client visits it
+# too (real-client.yml), and the games' own code reads every value a server can send (reads.yml).
 # Started by hand. It publishes nothing: the file is an artifact of the run, and docs/dev/BUILDING.md ("A release") says
 # what comes next.
 name: release-file
@@ -20,7 +20,7 @@ on:
         description: The version to update from, such as v0.1.0 (empty for none)
         default: ""
       play:
-        description: Play the file on both systems
+        description: Play the file after it is built
         type: boolean
         default: true
       visits:
@@ -49,8 +49,8 @@ defaults:
     shell: bash
 
 jobs:
-  # Both libraries are built at the same time, from what `ci` compiled on main where nothing has changed since, and
-  # the second job packs them when the first is done.
+  # The libraries are built at the same time, from what `ci` compiled on main where nothing has changed since, and
+  # the file job packs them when the others are done.
   windows:
     name: Windows library
     runs-on: windows-latest
@@ -84,6 +84,42 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  linux-arm64:
+    name: Linux ARM64 library
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      # What the workflow brings along itself, which an older commit may not have.
+      - uses: actions/checkout@v4
+        with:
+          path: workflow
+          sparse-checkout: .github
+      # ci.yml is the one place that names the Calx release.
+      - run: |
+          echo "CALX_RELEASE=$(sed -n 's/^  CALX_RELEASE: //p' .github/workflows/ci.yml)" >> "$GITHUB_ENV"
+      - uses: ./workflow/.github/actions/calx
+        with:
+          builds: plugin
+      - name: Build
+        run: |
+          bash plugin/get-sdk.sh
+          cd plugin
+          calx build --plugin --plugin-interrupt --release refract_plugin.calx
+          mkdir library
+          lib=refract_plugin.so
+          [ -f "$lib" ] || lib=librefract_plugin.so
+          mv "$lib" library/linux-arm64.so
+          git rev-parse HEAD > library/commit
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-arm64-library
+          path: plugin/library
+          if-no-files-found: error
+          retention-days: 3
+
   file:
     name: refract.calcite
     runs-on: ubuntu-24.04
@@ -108,28 +144,32 @@ jobs:
           release: ${{ inputs.calcite }}
       - name: Build
         run: CALCITE="$GITHUB_WORKSPACE/calcite-bin/calcite" bash plugin/build.sh
-      - name: Pack it with the Windows library
+      - name: Pack it with the Windows and Linux ARM64 libraries
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           bash workflow/.github/scripts/wait-for-artifact.sh windows-library "$RUNNER_TEMP/library" "Windows library"
-          # A branch may have moved between the two jobs.
+          bash workflow/.github/scripts/wait-for-artifact.sh linux-arm64-library "$RUNNER_TEMP/library-arm64" "Linux ARM64 library"
+          # A branch may have moved between the jobs.
           [ "$(cat "$RUNNER_TEMP/library/commit")" = "$COMMIT" ] || { echo "::error::the Windows library is of another commit, start the run again"; exit 1; }
+          [ "$(cat "$RUNNER_TEMP/library-arm64/commit")" = "$COMMIT" ] || { echo "::error::the Linux ARM64 library is of another commit, start the run again"; exit 1; }
           # Calx has compiled everything by now, so this mostly packs.
-          CALCITE="$GITHUB_WORKSPACE/calcite-bin/calcite" bash plugin/build.sh "$RUNNER_TEMP/library/windows-x64.dll"
+          CALCITE="$GITHUB_WORKSPACE/calcite-bin/calcite" bash plugin/build.sh "$RUNNER_TEMP/library/windows-x64.dll" "$RUNNER_TEMP/library-arm64/linux-arm64.so"
           mkdir release && cp build/plugin/refract.calcite release/
           (cd release && sha256sum refract.calcite > SHA256SUMS)
       - name: Look at what is in it
         run: |
           mkdir "$RUNNER_TEMP/look" && cd "$RUNNER_TEMP/look" && unzip -q "$GITHUB_WORKSPACE/release/refract.calcite"
           find . -type f -printf '%s %P\n' | sort -k2
-          test -f native/linux-x64.so && test -f native/windows-x64.dll
+          test -f native/linux-x64.so && test -f native/linux-arm64.so && test -f native/windows-x64.dll
           # A library says where its sources lay as it was built. That may be a runner's folder and nobody's own.
           if strings -a native/* | grep -oiE '(/home/|[/\\]Users[/\\])[[:alnum:]._-]+' | sort -u | grep -vxE '/home/runner|[/\\]Users[/\\]runneradmin'; then echo "::error::a library names somebody's own folder"; exit 1; fi
-          # The oldest Linux it runs on. Calcite's own nightlies ask for 2.34, and a plugin that asks for more shuts servers out.
-          glibc="$(objdump -T native/linux-x64.so | grep -o 'GLIBC_2\.[0-9.]*' | sort -Vu | tail -1)"
-          echo "newest glibc symbol: $glibc"
-          [ "$(printf '%s\nGLIBC_2.34\n' "$glibc" | sort -V | tail -1)" = GLIBC_2.34 ] || { echo "::error::linux-x64.so needs $glibc"; exit 1; }
+          # The oldest Linux each runs on. Calcite's own nightlies ask for 2.34, and a plugin that asks for more shuts servers out.
+          for lib in native/linux-x64.so native/linux-arm64.so; do
+            glibc="$(readelf --version-info "$lib" | grep -o 'GLIBC_2\.[0-9.]*' | sort -Vu | tail -1)"
+            echo "newest glibc symbol of $lib: $glibc"
+            [ "$(printf '%s\nGLIBC_2.34\n' "$glibc" | sort -V | tail -1)" = GLIBC_2.34 ] || { echo "::error::$lib needs $glibc"; exit 1; }
+          done
           {
             echo "Refract $(sed -n 's/^version = "\(.*\)"/\1/p' plugin.toml), commit $COMMIT, plugin API $(sed -n 's/^api_version = "\(.*\)"/\1/p' plugin.toml)"
             echo "SHA-256 $(cut -d' ' -f1 "$GITHUB_WORKSPACE/release/SHA256SUMS"), $(stat -c %s "$GITHUB_WORKSPACE/release/refract.calcite") bytes"
@@ -200,7 +240,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/release-bench

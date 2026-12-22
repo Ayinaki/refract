@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs one pinned Calx release and its clang/lld toolchain, on a Linux or Windows x64 runner.
+# Installs one pinned Calx release and its clang/lld toolchain, on a Linux or Windows x64 or ARM64 runner.
 #
 #   CALX_RELEASE   the release tag to install, such as v0.1.0-nightly.202612171854 (required)
 #   CALX_DEST      where to put it (default: ~/.calx, where `calx` looks for its std and runtime)
@@ -15,13 +15,22 @@ dest="${CALX_DEST:-$HOME/.calx}"
 base="https://github.com/ellipog/calx/releases/download/$release"
 
 case "$(uname -s)" in
-  Linux*) target=linux-x64; ext=tar.gz; exe=calx ;;
-  MINGW* | MSYS* | CYGWIN*) target=windows-x64; ext=zip; exe=calx.exe ;;
+  Linux*) os=linux; ext=tar.gz; exe=calx ;;
+  MINGW* | MSYS* | CYGWIN*) os=windows; ext=zip; exe=calx.exe ;;
   *)
     echo "::error::No Calx release is used on $(uname -s) here."
     exit 1
     ;;
 esac
+case "$(uname -m)" in
+  x86_64 | amd64) arch=x64 ;;
+  arm64 | aarch64) arch=arm64 ;;
+  *)
+    echo "::error::No Calx release is used on $(uname -m) here."
+    exit 1
+    ;;
+esac
+target="$os-$arch"
 
 if [ -x "$dest/bin/$exe" ] && [ -d "$dest/toolchain" ] && [ "$(tr -d '\r\n' < "$dest/VERSION" 2>/dev/null)" = "$version" ]; then
   echo "Calx $version is already in $dest."

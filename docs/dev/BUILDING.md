@@ -19,8 +19,8 @@ CALCITE=/absolute/path/to/calcite bash plugin/build.sh
 The script fetches the pinned SDK, builds a safe-only plugin with interrupt polling,
 and packs `build/plugin/refract.calcite` for the local OS and CPU. No compiler is needed to install it.
 
-A file for both x64 platforms is built by the workflow of [a release](#a-release). By hand: build the other library with the pinned compiler and
-SDK from the same source revision, name it `linux-x64.so` or `windows-x64.dll`, and give its path to `bash plugin/build.sh`.
+A file for Linux x64, Linux ARM64 and Windows x64 is built by the workflow of [a release](#a-release). By hand: build the other libraries with the pinned compiler and
+SDK from the same source revision, name them `linux-x64.so`, `linux-arm64.so` or `windows-x64.dll`, and give their paths to `bash plugin/build.sh`.
 
 ## Verify
 
@@ -62,8 +62,8 @@ Without that call a translator has the defaults.
    gh workflow run release-file.yml -f ref=$(git rev-parse origin/main) -f calcite=nightly-2026-12-22 -f before=v0.2.0
    ```
 
-   It builds both libraries, packs them with the public Calcite named there, and checks that the Linux one runs wherever Calcite's own nightly does. Then **that very file**
-   is played on that Calcite: on Linux and Windows dropped into a server nobody has set up, after a restart, after an update from the version before,
+   It builds all three libraries, packs them with the public Calcite named there, and checks that the Linux ones run wherever Calcite's own nightly does. Then **that very file**
+   is played on that Calcite: dropped into a server nobody has set up, after a restart, after an update from the version before, on Linux, Linux ARM64 and Windows,
    and in a whole session with each of the 52 versions, four at a time on four machines for each system. And Mojang's own client visits it with all 52. Beside that,
    the code of the 51 older games reads every value a server can send, as Refract of that commit passes it on, and every version logs in online.
    The artifact `refract-release` has `refract.calcite`, `SHA256SUMS` and `BUILD.txt`. The run takes all 40 machines GitHub gives the account, so ask first when others work

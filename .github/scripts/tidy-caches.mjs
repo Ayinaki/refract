@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url'
 const MAIN = 'refs/heads/main'
 const BUILDS = /^calx-build-/
 // Calx's builds have one line for each system and kind, see .github/actions/calx.
-const LINE = /^calx-build-([^-]+-(?:tests_\d+_\d+|plugin|xlate))-/
+const LINE = /^calx-build-([^-]+-[^-]+-(?:tests_\d+_\d+|plugin|xlate))-/
 // A run takes the newest, and one that has just begun may still be fetching the one before.
 const KEPT = 2
 // A finished refract.calcite or translator, see built-key.sh. They are small, and a branch has its own.
