@@ -273,7 +273,7 @@ install something, which is what Refract is there to avoid.
 | Later joins | The file is kept under its hash or address and not downloaded again. The game still reloads |
 
 Refract holds back what the server sends between the offer and the answer, 30 seconds at most. A chunk
-that left before the answer would keep the old look until it is loaded again.
+that left before the answer would keep the old look until it is loaded again, or sent once more ([below](#how-it-works)).
 
 ## How it works
 

@@ -675,6 +675,8 @@ async function dropIn ({ protocol, port, backend, packs, logDir, log, name = 'Fr
     }
     await until(() => !wrong().length, 5000)
     report.problems.push(...wrong())
+    await own.setSlot(36, 'air')
+    await until(() => !look(), 5000)
   }
   try {
     await joined
