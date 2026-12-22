@@ -27,6 +27,8 @@
   {"up_to": "1.13.2", "from": "1.9", "what": "with the pack, a stack shows a wrong count for a moment when more is put on it", "how": "measured"},
   {"up_to": "1.12.2", "what": "a mooshroom is gone for the player who brushed it until they have been away", "how": "measured"},
   {"up_to": "1.12.2", "what": "the game doesn't show a trident being aimed", "how": "read in code"},
+  {"up_to": "1.11.2", "from": "1.9", "what": "with Refract 0.2.0 a chest with a name, or a title, boss bar or chat line without a colour or style, throws the player out", "how": "measured", "readme": true},
+  {"up_to": "1.11.2", "from": "1.9", "what": "with Refract 0.2.0 a sign without a colour or style is blank, and a book without them has its words in quotes", "how": "measured"},
   {"up_to": "1.11.2", "what": "there is no recipe book", "how": "its own game"},
   {"up_to": "1.10.2", "what": "a shulker box opens as a chest", "how": "measured"},
   {"up_to": "1.8.9", "what": "the pack is off until the player turns it on", "how": "measured", "readme": true},

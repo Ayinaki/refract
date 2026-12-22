@@ -17,9 +17,9 @@ import { parseArgs } from 'node:util'
 import { repoRoot } from '../lib/paths.js'
 import { startProcess } from '../lib/proc.js'
 import { takeTurn } from '../lib/queue.js'
-import { ASKS_ALL, changedFiles, graph, mergeBase, needs, reach, readSources } from '../lib/reach.js'
+import { ASKS_ALL, changedFiles, graph, mergeBase, needs, oneOfEach, reach, readSources } from '../lib/reach.js'
 import { bash, calx, calxRelease, hasPassed, passedBefore, sumOf, tidy, unchanged } from '../lib/shared.js'
-import { toProtocol } from '../lib/versions.js'
+import { PROTOCOLS, toProtocol } from '../lib/versions.js'
 
 const { values } = parseArgs({
   options: {
@@ -34,8 +34,6 @@ const { values } = parseArgs({
   }
 })
 
-// One of each kind of client: where the way they are spoken to changes most.
-const ERAS = [47, 340, 404, 498, 578, 754, 758, 763, 767, 769, 774, 777]
 // More than this many takes longer than half a minute, and waits for its turn on a machine that has a queue.
 const SHORT = 80
 // They take many times as long as the others, so they begin at once.
@@ -86,14 +84,14 @@ for (const file of nearest(answer.node)) add(tests, `node --test ${file}`, node(
 if (answer.docs) add(tests, 'compatibility.js --check', node('tests/harness/bin/compatibility.js', '--check'), 'tests/harness/bin/compatibility.js')
 
 const reached = answer.sweepVersions.map(toProtocol).filter(p => p !== 779)
-const some = values['every-version'] || values.all || reached.length <= 4 ? reached : reached.filter(p => ERAS.includes(p) || p === reached.at(-1))
+const some = values['every-version'] || values.all || reached.length <= 4 ? reached : oneOfEach(reached)
 const xlate = path.join(root, 'build', 'check', process.platform === 'win32' ? 'xlate.exe' : 'xlate')
 const build = { name: 'xlate', command: exe, args: ['build', '--no-line', '--release', '--fuel', 'tools/xlate/xlate.calx', '-o', xlate] }
 for (const name of answer.sweeps.filter(s => s !== 'refract_datagen')) {
   const page = PAGES.includes(name)
   add(sweeps, `${name}.js${page ? ' --check' : ''}`, { ...node(`tests/harness/bin/${name}.js`, ...page ? ['--check'] : some.map(String)), xlate: true }, `tests/harness/bin/${name}.js`)
 }
-if (answer.itemTable) add(sweeps, 'item-table.js', { ...node('tests/harness/bin/item-table.js', ...some.map(String)), xlate: true }, 'tests/harness/bin/item-table.js')
+if (answer.itemTable) add(sweeps, 'item-table.js', { ...node('tests/harness/bin/item-table.js', '--check', ...some.length < PROTOCOLS.length - 1 ? some.map(String) : []), xlate: true }, 'tests/harness/bin/item-table.js')
 if (answer.sweeps.includes('refract_datagen')) {
   add(sweeps, 'refract_datagen --check', { command: exe, args: ['run', '--no-line', 'tools/datagen/refract_datagen.calx', '--', '--minecraft-data', 'tests/harness/node_modules/minecraft-data/minecraft-data', '--check'] }, 'tools/datagen/refract_datagen.calx')
 }

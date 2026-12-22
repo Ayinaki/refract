@@ -33,6 +33,8 @@ export const SWEEPS = {
   commands: [8, `node tests/harness/bin/commands.js ${XLATE}`],
   tags: [7, `node tests/harness/bin/tags.js ${XLATE}`]
 }
+// These hold a whole page or table to what they find, so they look at every version always.
+const WHOLE = ['entities', 'refract_datagen', 'sounds']
 // A machine has four processors, and each program uses one.
 const AT_ONCE = 4
 
@@ -45,20 +47,23 @@ export const NODE_TESTS = ['tests/harness/test/*.test.js', '.github/scripts/*.te
 
 // `all` in a list is what calx-ci.sh takes for every file there is.
 const ALL = ['all']
-const EVERYTHING = { all: true, why: [], calx: ALL, fmt: ALL, tests: ALL, sweeps: Object.keys(SWEEPS), itemTable: true, plugin: true, harness: true, node: NODE_TESTS, docs: true }
+const EVERYTHING = { all: true, why: [], calx: ALL, fmt: ALL, tests: ALL, sweeps: Object.keys(SWEEPS), versions: [], sweepSome: [], sweepWhole: [], itemTable: true, plugin: true, harness: true, node: NODE_TESTS, docs: true, packs: true }
 
 /** The answer as it is, or why it can't be used. */
 export function understood (answer) {
   const files = ['calx', 'fmt', 'tests', 'node']
-  for (const field of files.concat('sweeps', 'why')) {
+  const versions = ['versions', 'sweepSome']
+  for (const field of files.concat(versions, 'sweeps', 'sweepWhole', 'why')) {
     if (!Array.isArray(answer[field]) || answer[field].some(f => typeof f !== 'string' || !f || /[\r\n]/.test(f))) throw new Error(`${field} is not a list of names`)
   }
-  for (const field of ['all', 'itemTable', 'plugin', 'harness', 'docs']) if (typeof answer[field] !== 'boolean') throw new Error(`${field} is not true or false`)
+  for (const field of ['all', 'itemTable', 'plugin', 'harness', 'docs', 'packs']) if (typeof answer[field] !== 'boolean') throw new Error(`${field} is not true or false`)
   for (const field of files) {
     const wrong = answer[field].find(f => !/^[\w./-]+$/.test(f) || f.startsWith('-') || f.split('/').includes('..'))
     if (wrong) throw new Error(`${field} has ${wrong}, which is no path of ours`)
   }
-  const unknown = answer.sweeps.find(name => !Object.hasOwn(SWEEPS, name))
+  const strange = versions.flatMap(field => answer[field]).find(v => !/^\d+(\.\d+)+$/.test(v)) ?? answer.sweepSome.find(v => !answer.versions.includes(v))
+  if (strange) throw new Error(`${strange} is no version a sweep is reached with`)
+  const unknown = answer.sweeps.find(name => !Object.hasOwn(SWEEPS, name)) ?? answer.sweepWhole.find(name => name !== 'item-table' && !Object.hasOwn(SWEEPS, name))
   if (unknown) throw new Error(`nobody knows the sweep ${unknown}`)
   // `calx` has the files nobody else imports, as `calx check` of one checks all it imports.
   if (answer.fmt.length && !answer.calx.length) throw new Error('fmt has files, and calx has none')
@@ -66,19 +71,45 @@ export function understood (answer) {
   return answer.all ? { ...EVERYTHING, why: answer.why } : answer
 }
 
-/** The sweeps dealt out to as few machines as keep every program on a processor of its own, the longest first. */
-export function dealt (names) {
-  const machines = Array.from({ length: Math.ceil(names.length / AT_ONCE) }, () => [])
-  for (const name of [...names].sort((a, b) => SWEEPS[b][0] - SWEEPS[a][0])) {
-    machines.filter(m => m.length < AT_ONCE).sort((a, b) => a.length - b.length)[0].push(name)
-  }
+// About how many versions there are, for how long some of them take.
+const VERSIONS = 50
+
+/** How long programs of so many seconds take when `processors` do them, the longest first, each as soon as one is free. */
+function lasts (seconds, processors) {
+  const busy = Array(processors).fill(0)
+  for (const s of seconds) { busy.sort((a, b) => a - b); busy[0] += s }
+  return Math.max(...busy)
+}
+
+/**
+ * The sweeps dealt out to as few machines as take hardly longer than the longest of them, which goes first. With `some` versions
+ * each program looks at those alone, but for the ones in `whole`.
+ */
+export function dealt (names, some = [], whole = []) {
+  const sweeps = names.map(name => {
+    const [seconds, command] = SWEEPS[name]
+    const every = !some.length || WHOLE.includes(name) || whole.includes(name)
+    return { name, seconds: every ? seconds : seconds * some.length / VERSIONS, command: every ? command : `${command} ${some.join(' ')}` }
+  }).sort((a, b) => b.seconds - a.seconds)
+  if (!sweeps.length) return []
+  let count = 1
+  while (lasts(sweeps.map(s => s.seconds), count * AT_ONCE) > sweeps[0].seconds + 5) count++
+  const machines = Array.from({ length: count }, () => [])
+  const load = of => of.reduce((sum, s) => sum + s.seconds, 0)
+  for (const sweep of sweeps) [...machines].sort((a, b) => load(a) - load(b))[0].push(sweep)
   return machines.map((of, i) => ({
     number: i + 1,
-    names: of.join(', '),
-    commands: of.map(name => SWEEPS[name][1]).join('\n'),
+    names: of.map(s => s.name).join(', '),
+    commands: of.map(s => s.command).join('\n'),
     // The others only need the translator, which is mostly built already.
-    calx: of.some(name => SWEEPS[name][1].startsWith('calx '))
+    calx: of.some(s => s.command.startsWith('calx '))
   }))
+}
+
+/** The machines that send every item: three for every version, and one for some. */
+function items (some, whole) {
+  if (!some.length || whole.includes('item-table')) return [1, 2, 3].map(n => ({ number: n, part: `${n}/3`, last: n === 3, versions: '' }))
+  return [{ number: 1, part: `${some.length} version${some.length === 1 ? '' : 's'}`, last: true, versions: some.join(' ') }]
 }
 
 /** The outputs of the job, by name: the machines of each job, where an empty list means it doesn't run, and the files they take. */
@@ -94,11 +125,12 @@ export function plan (reached) {
     test: reached.tests.length ? BOTH.flatMap(parts) : [],
     tests: reached.tests,
     plugin: reached.plugin ? BOTH : [],
-    sweeps: dealt(reached.sweeps),
-    items: reached.itemTable ? [1, 2, 3].map(n => ({ number: n, part: `${n}/3`, last: n === 3 })) : [],
+    sweeps: dealt(reached.sweeps, reached.sweepSome, reached.sweepWhole),
+    items: reached.itemTable ? items(reached.sweepSome, reached.sweepWhole) : [],
     harness: reached.harness || reached.docs ? BOTH : [],
     node: reached.node,
-    docs: reached.docs
+    docs: reached.docs,
+    packs: reached.packs
   }
 }
 
@@ -113,13 +145,22 @@ export function inWords (jobs, reached) {
     [jobs.sweeps.length, `the sweeps ${reached.sweeps.join(', ')}`],
     [jobs.items.length, 'every item'],
     [reached.node.length, `${count(reached.node, 'file')} of Node tests`],
-    [reached.docs, 'the compatibility chart']
+    [reached.docs, 'the compatibility chart'],
+    [reached.packs, 'every resource pack']
   ]
   const runs = lines.filter(([n]) => n).map(([, what]) => what)
-  const left = ['`calx check`', '`calx test`', 'the plugin', 'the sweeps', 'every item', 'the Node tests', 'the compatibility chart'].filter((_, i) => !lines[i][0])
+  const left = ['`calx check`', '`calx test`', 'the plugin', 'the sweeps', 'every item', 'the Node tests', 'the compatibility chart', 'the resource packs'].filter((_, i) => !lines[i][0])
   if (reached.sweeps.length) left.push(...Object.keys(SWEEPS).filter(name => !reached.sweeps.includes(name)).map(name => `the sweep ${name}`))
+  const [some, reaches] = [reached.sweepSome, reached.versions]
+  // These look at every version all the same.
+  const whole = [...reached.sweeps, ...reached.itemTable ? ['item-table'] : []].filter(name => WHOLE.includes(name) || reached.sweepWhole.includes(name))
+  const versions = some.length && jobs.sweeps.length + jobs.items.length
+    ? [`**Versions the sweeps and items look at:** ${some.join(', ')}. ${some.length < reaches.length
+      ? `They stand for the ${reaches.length} this change reaches, up to ${reaches.at(-1)}, one of each kind`
+      : 'This change reaches no newer one'}. ${whole.length ? `Every version all the same: ${whole.join(', ')}.` : ''}`.trim()]
+    : []
   return [`**Runs:** ${runs.join('; ') || 'nothing, as the change reaches no check'}.`,
-    `**Not reached, so not run:** ${left.join(', ') || 'nothing'}.`,
+    `**Not reached, so not run:** ${left.join(', ') || 'nothing'}.`, ...versions,
     '`main` runs everything when this is merged.', ...reached.why.slice(0, 20).map(w => `- ${w}`)]
 }
 

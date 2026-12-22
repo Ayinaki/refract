@@ -32,11 +32,10 @@ export default {
   timeoutMs: 120000,
   async run (ctx) {
     const { server, client } = ctx
+    if (ctx.protocol > 775) return { skipped: 'the bot for 26.1 and newer knows no walls, so it walks into every block' }
     const latency = ctx.options.latency ?? 0
     const rows = []
     for (const [how, what, blocks] of WAYS) {
-      // The driver for 26.1 and newer jumps on the spot only.
-      if (how === JUMP && ctx.protocol > 775) continue
       await server.order(`tp ${ctx.username} ${HOME.x + 0.5} ${HOME.y} ${HOME.z + 0.5} -90 0`)
       await ctx.until(() => Math.hypot(client.position().x - HOME.x - 0.5, client.position().z - HOME.z - 0.5) < 0.1, 2000)
       for (const [block, x, y, z] of blocks) await ctx.put(at(x, y, z), block)

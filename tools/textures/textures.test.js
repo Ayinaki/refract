@@ -1,12 +1,18 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import test from 'node:test'
-import { embedded, inputs, lackedWorn, runs } from './build.js'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { embedded, stale } from './build.js'
 import { CLIENTS, meta } from './clients.js'
 import { items } from './data.js'
 import { Files } from './files.js'
 import { staysFor } from './items.js'
+import { sources } from './kept.js'
 import { faults } from './verify.js'
+import { lackedWorn, runs } from './version.js'
 import { wornModel } from './worn.js'
 
 const HERE = new URL('./', import.meta.url)
@@ -14,11 +20,32 @@ const engine = name => new URL(`../../engine/gen/${name}`, import.meta.url)
 const made = JSON.parse(fs.readFileSync(new URL('made.json', HERE), 'utf8'))
 
 test('the packs are made from what is here now', () => {
-  assert.equal(made.inputs, inputs(), 'run node tools/textures/build.js')
+  assert.deepEqual(stale(made), [], 'run node tools/textures/build.js')
   const [recipe, looks] = ['textures.bin', 'looks.bin'].map(f => fs.readFileSync(engine(f)))
   assert.equal(fs.readFileSync(engine('looks.calx'), 'utf8').replaceAll('\r\n', '\n'), embedded(recipe.length, looks.length))
   // The engine's table names the packs by the SHA-1s written down here.
   for (const { sha1 } of made.packs) assert.ok(looks.includes(Buffer.from(sha1, 'hex')), sha1)
+})
+
+test('what the packs were made from and is another now is named', () => {
+  const from = { ...made.from, 'tools/textures/match.js': '0', 'the mappings of 1.16.5': '0', 'tools/textures/gone.js': '0' }
+  assert.deepEqual(stale({ from }).sort(), ['the mappings of 1.16.5', 'tools/textures/gone.js', 'tools/textures/match.js'])
+})
+
+test('a version is made again for a change in any file its pack goes by', t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'refract-reads-'))
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }))
+  // What the programs of lane.js open while they start. What they open for one version is in `keyOf`.
+  const reads = pathToFileURL(fileURLToPath(new URL('../../tests/harness/lib/reads.js', HERE))).href
+  const env = { ...process.env, NODE_OPTIONS: `--import=${reads}`, REFRACT_READS: folder, REFRACT_READS_FOR: 'lane.js' }
+  const programs = ['version.js', 'verify.js', 'report.js'].map(f => `import '${new URL(f, HERE).href}'`).join('\n')
+  execFileSync(process.execPath, ['--input-type=module', '-e', programs], { env })
+  const opened = fs.readdirSync(folder).flatMap(f => fs.readFileSync(path.join(folder, f), 'utf8').split('\n').slice(1).filter(Boolean))
+  assert.ok(opened.includes('tools/textures/match.js'))
+  const known = sources('lane.js')
+  // The mappings count by version, and the programs that ask for the facts by the folder of their answers.
+  const apart = f => f === 'engine/mappings/mappings.bin' || /^tools\/(textures\/facts|blocks)\//.test(f) || f === 'tests/harness/lib/reads.js' || f === '.git'
+  assert.deepEqual(opened.filter(f => !(f in known) && !apart(f)), [])
 })
 
 test('every item a game from 1.14 on lacks has a look', () => {

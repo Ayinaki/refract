@@ -57,7 +57,7 @@ This page is about the newest code, on `main`. The last release, 0.2.0, is a lit
 | 1.12.2 | 340 | ✅ | ✅ 1.12.2 | 🟥 38 % | 🟧 58 % | 🟧 57 % | 🟥 29 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | A mooshroom is gone for the player who brushed it until they have been away; the game doesn't show a trident being aimed |
 | 1.12.1 | 338 | ✅ | ✅ 1.12.1 | 🟥 38 % | 🟧 58 % | 🟧 57 % | 🟥 29 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | |
 | 1.12 | 335 | ✅ | ✅ 1.12 | 🟥 38 % | 🟧 58 % | 🟧 57 % | 🟥 29 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | |
-| 1.11.1 to 1.11.2 | 316 | ✅ | ✅ 1.11.2 | 🟥 34 % | 🟧 55 % | 🟧 55 % | 🟥 28 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | There is no recipe book |
+| 1.11.1 to 1.11.2 | 316 | ✅ | ✅ 1.11.2 | 🟥 34 % | 🟧 55 % | 🟧 55 % | 🟥 28 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | With Refract 0.2.0 a chest with a name, or a title, boss bar or chat line without a colour or style, throws the player out (1.9 to 1.11.2); with Refract 0.2.0 a sign without a colour or style is blank, and a book without them has its words in quotes (1.9 to 1.11.2); there is no recipe book |
 | 1.11 | 315 | ✅ | ✅ 1.11 | 🟥 34 % | 🟧 55 % | 🟧 55 % | 🟥 28 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | |
 | 1.10 to 1.10.2 | 210 | ✅ | ✅ 1.10.2 | 🟥 33 % | 🟧 54 % | 🟧 52 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | A shulker box opens as a chest |
 | 1.9.3 to 1.9.4 | 110 | ✅ | ✅ 1.9.4 | 🟥 32 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | |
@@ -119,6 +119,8 @@ has seen every one of them there. What was played is in the two columns behind t
 | With the pack, a stack shows a wrong count for a moment when more is put on it | 1.9 to 1.13.2 | measured |
 | A mooshroom is gone for the player who brushed it until they have been away | 1.8 to 1.12.2 | measured |
 | The game doesn't show a trident being aimed | 1.8 to 1.12.2 | read in code |
+| With Refract 0.2.0 a chest with a name, or a title, boss bar or chat line without a colour or style, throws the player out | 1.9 to 1.11.2 | measured |
+| With Refract 0.2.0 a sign without a colour or style is blank, and a book without them has its words in quotes | 1.9 to 1.11.2 | measured |
 | There is no recipe book | 1.8 to 1.11.2 | its own game |
 | A shulker box opens as a chest | 1.8 to 1.10.2 | measured |
 | The pack is off until the player turns it on | 1.8 to 1.8.9 | measured |
