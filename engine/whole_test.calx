@@ -1,0 +1,165 @@
+/// A creative player's stacks through the real steps: what the client only moved comes back as it was
+/// (`whole`).
+module whole_test
+
+import gen.packets.{packet_names}
+import gen.versions.{protocols}
+import nbt.tag.{Form, read, write}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import std.nbt.{Tag}
+import steps.all.{step_between}
+import types.ids.{Ids}
+import types.item.{Items}
+import types.parts.{Parts}
+import wire.{Reader, Writer, from_hex, to_hex}
+
+const SERVER: i32 = 779
+
+fn id_of(protocol: i32, bound: Bound, packet: str) -> i32 {
+    for (i, name) in packet_names(protocol, State.Play, bound).enumerate() {
+        if name == packet { return i32.wrap(i) }
+    }
+    panic("protocol {protocol} has no {packet}")
+}
+
+fn session(client: i32) -> Translator ! Error {
+    var atlas = Atlas.new(protocols(), packet_names, step_between)
+    var t = try Translator.new(mut atlas, client, SERVER, Mode.Strict)
+    t.set_state(State.Play)
+    return t
+}
+
+// The stack the client gets in slot 36 of its inventory.
+fn down(t: mut Translator, client: i32, stack: Parts) -> List<u8> ! Error {
+    var w = Writer.new()
+    w.varint(0)
+    w.varint(0)
+    w.i16(36)
+    stack.write(mut w, false)
+    var out = Output.new()
+    let body = w.into_bytes()
+    let sent = match t.clientbound(id_of(SERVER, Bound.Clientbound, "set_slot"), body, mut out) {
+        Routed.Forward(_) => body,
+        Routed.Translated => {
+            for p in out.problems { panic("{p.step}: {p.message}") }
+            out.body(out.to_client[0]).copy()
+        },
+    }
+    return sent[(if client >= 756 { 4usize } else { 3usize })..]
+}
+
+// What the server gets if the client puts `stack`, in its own form, in slot 36.
+fn up(t: mut Translator, client: i32, stack: List<u8>) -> String ! Error {
+    var w = Writer.new()
+    w.i16(36)
+    w.raw(stack)
+    var out = Output.new()
+    let body = w.into_bytes()
+    return match t.serverbound(id_of(client, Bound.Serverbound, "set_creative_slot"), body, mut out) {
+        Routed.Forward(_) => to_hex(body),
+        Routed.Translated => {
+            for p in out.problems { panic("{p.step}: {p.message}") }
+            to_hex(out.body(out.to_server[0]))
+        },
+    }
+}
+
+fn stack_of(bytes: str) -> Parts {
+    var r = Reader.new(from_hex(String(bytes)))
+    return Parts.read_lengths(mut r)!!
+}
+
+// Three stone (1) with {k: 1b} of their own (0), that stack to 16 (1), are called "Rock" (6) and have the
+// model a:b (10).
+const ROCK: str = "0301040000070a0100016b01000101100607080004526f636b0a0403613a62"
+
+// The fields of a 1.20.4 stack, and the stack with others in their place.
+fn fields_in(stack: List<u8>) -> LinkedMap<String, Tag> ! Error {
+    var r = Reader.new(stack[HEAD..])
+    return match try read(mut r, Form.Nameless) {
+        some(Tag.Compound(fields)) => fields,
+        _ => fail "the stack has no fields",
+    }
+}
+
+fn with_fields(stack: List<u8>, fields: own LinkedMap<String, Tag>) -> List<u8> {
+    var w = Writer.new()
+    w.raw(stack[..HEAD])
+    write(mut w, Form.Nameless, some(Tag.Compound(fields)))
+    return w.into_bytes()
+}
+
+// A bool, the item and how many: one byte each for stone.
+const HEAD: usize = 3
+
+@test
+fn a_moved_stack_comes_back_whole() ! Error {
+    for client in [47, 340, 404, 765] {
+        var t = try session(client)
+        let shown = try down(mut t, client, stack_of(ROCK))
+        let back = try up(mut t, client, shown)
+        assert(back == "0024{ROCK}", "{client}: {to_hex(shown)} -> {back}")
+    }
+}
+
+@test
+fn the_fields_may_come_back_in_another_order_and_part_of_the_stack_alone() ! Error {
+    var t = try session(765)
+    let shown = try down(mut t, 765, stack_of(ROCK))
+    var turned: List<(String, Tag)> = []
+    for (key, value) in try fields_in(shown) { turned.insert(0, (key.copy(), value.copy())) }
+    assert(turned.len() == 3usize)
+    var fields = LinkedMap<String, Tag>()
+    for (key, value) in turned { fields.insert(key.copy(), value.copy()) }
+    var one = with_fields(shown, fields)
+    one[2] = 1
+    assert((try up(mut t, 765, one)) == "002401{ROCK[2..]}")
+}
+
+@test
+fn a_name_the_player_changes_stays_and_the_rest_comes_back() ! Error {
+    var t = try session(765)
+    let shown = try down(mut t, 765, stack_of(ROCK))
+    var fields = try fields_in(shown)
+    var display = LinkedMap<String, Tag>()
+    display.insert(String("Name"), Tag.String(String("\"Pebble\"")))
+    fields.insert(String("display"), Tag.Compound(display))
+    let back = try up(mut t, 765, with_fields(shown, fields))
+    assert(back == "0024{ROCK}".replace("0607080004526f636b", "0609080006506562626c65"), "{back}")
+}
+
+@test
+fn a_note_from_another_day_is_taken_off() ! Error {
+    var before = try session(765)
+    let saved = try down(mut before, 765, stack_of(ROCK))
+    var t = try session(765)
+    // The model and the stack size are gone, as they are without a note.
+    let back = try up(mut t, 765, saved)
+    assert(not back.contains(to_hex(String("Refract").to_bytes())) and not back.contains("0a0403613a62"), "{back}")
+    // Once the server has sent an equal stack, the saved one is whole again.
+    _ = try down(mut t, 765, stack_of(ROCK))
+    assert((try up(mut t, 765, saved)) == "0024{ROCK}")
+}
+
+@test
+fn a_client_that_gives_lengths_gets_its_stack_back_whole() ! Error {
+    // A stone whose attack needs half a charge (7), which 1.21.8 doesn't know.
+    let stack = "0101010007043f000000"
+    var t = try session(772)
+    let shown = try down(mut t, 772, stack_of(stack))
+    var r = Reader.new(shown)
+    var w = Writer.new()
+    let items = try Items.new(try Ids.between(772, 773))
+    (try items.split(mut r))!.write(mut w, true)
+    let back = try up(mut t, 772, w.into_bytes())
+    assert(back == "0024{stack}", "{back}")
+}
+
+@test
+fn a_stack_that_loses_nothing_gets_no_note() ! Error {
+    // Three stone called "Rock".
+    var t = try session(765)
+    let shown = try down(mut t, 765, stack_of("030101000607080004526f636b"))
+    assert((try fields_in(shown)).len() == 1usize)
+}

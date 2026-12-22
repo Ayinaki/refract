@@ -212,7 +212,17 @@ mark is added: what a trade costs from 1.20.5 and slot displays that hold only a
 has room for components. From 1.21.5 a click carries hashes of the client's stacks and is not
 restored: the server compares them with its own and sends the slot again if they differ.
 
-`note` in the same file tells debug mode ([DEBUG.md](DEBUG.md)). `engine/steps/stand_in_test.calx`
+### Creative stacks
+
+A server in creative mode keeps the stack the player's game sends, and an older game only sends what it knows. So each
+stack the server sends is first translated down and back up once, as if the client handed it back unchanged. If it
+doesn't come back as it was, the connection keeps it with what came back, and the stack goes down with a note, the long
+`Refract|whole` in its own data. In `set_creative_slot` every component that is as it came back then gets the server's
+own value again, and what differs is the player's own change and stays. `engine/whole.calx` does this at the server's end
+of the chain, so a step only has to translate a stack as well as its version allows. The note is a hash of the stack:
+equal stacks have the same one and still go on one pile. One the connection doesn't know is taken off.
+
+`note` in `substitute.calx` tells debug mode ([DEBUG.md](DEBUG.md)). `engine/steps/stand_in_test.calx`
 sends every item of a 26.4.1 server to every client and back.
 
 Mobs and boats get their real names too, so that a warden shown as an iron golem is called "Warden".
