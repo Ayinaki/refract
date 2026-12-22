@@ -50,6 +50,8 @@ export async function showGallery (t, versions) {
   for (let row = 0; row < ROWS + 2; row++) {
     t.command(`fill ${t.at([-wide, row - 1, -1 - row])} ${t.at([wide, row - 1, -ROWS - 3])} minecraft:light_gray_concrete`)
   }
+  // Among the lenders are saplings, and a grown tree hides every picture after it.
+  t.command('gamerule minecraft:random_tick_speed 0')
   t.command(`setblock ${t.at([0, 8, 2])} minecraft:barrier`)
   await t.stand(FROM, LOOK)
   t.display.key('F1')
