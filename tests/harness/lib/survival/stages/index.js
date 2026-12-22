@@ -52,6 +52,7 @@ import closing from './closing.js'
 import pockets from './pockets.js'
 import wearing from './wearing.js'
 import bundle from './bundle.js'
+import stacks from './stacks.js'
 import holding from './holding.js'
 import creative from './creative.js'
 import operator from './operator.js'
@@ -109,6 +110,7 @@ export const STAGES = [
   pockets,
   wearing,
   bundle,
+  stacks,
   holding,
   creative,
   operator
