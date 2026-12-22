@@ -486,6 +486,19 @@ What a player sees is in `tests/harness/scenes/dig-speed.json`, for [Mojang's ow
 mining fatigue of the server's own, under water with and without Aqua Affinity, on a ladder, with another tool halfway, the first hit on a cow after a dig, and an
 ordinary block after a dig that was broken off, ended by a change of world, or by death.
 
+### Clicks on mobs
+
+`calx test engine/mob_clicks_test.calx` sends a click on a mob with a stand-in in the hand through the real steps, from 1.8 to 1.21.4, and looks
+for the stack, the sheep's color and the pig's saddle that have to come after it. What a player sees is in
+`tests/harness/scenes/mobs.json`, for [Mojang's own client](REAL_CLIENTS.md): thirteen such clicks, each with a picture. Only the client itself shows
+why the engine does this, since no bot changes a mob by itself. Seen before and after:
+
+| Version | Run without | Run with | What the game did by itself |
+|---|---|---|---|
+| 1.8.9, 1.12.2 | 50976351040 | 50978713394 | Dyed the sheep, saddled and named the pig, took the item, made milk and stew, took the mooshroom away |
+| 1.15.2 | 50976351040 | 50978713394 | The same, but for the horn and the mooshroom, and took the ingot for the golem |
+| 1.16.5 | 50976351040 | 50978713394 | Took the item it fed, or the ingot for the golem, and made milk and stew |
+
 ## Translation audit
 
 Run from `tests/harness` with the same host and bundle as the direct tests.
@@ -578,6 +591,7 @@ with the thirteen stages from `storage` on.
 | `mob-looks` | Thirteen boats and rafts have their own wood, and one of a wood the client lacks has the wood its boat item gets. 1.8 has only the oak boat. Each points the way it does on the server. |
 | `floating-text` | A text display of two lines reaches 1.19.4 and newer as itself. An older client has an invisible stand for each line, with the line as a name that always shows, at the height 1.19.4 draws it. Other text, text that is too wide, a move, a transformation, a ride and the end of it follow. |
 | `displays` | Before 1.19.4 a block display is a stand that wears the block, with the middle where the display has it, also at half the size, moved and turned, and one display carries another. An item display is a dropped item that hovers there. From 1.19.4 on the client has them itself. |
+| `click-areas` | An `interaction` takes both mouse buttons wherever the player aims at it: one block, around a barrier (which would take the click if nothing stood out from it), three by three, as big as a player, and the upper one of two flat buttons. Nothing of it is beside it or above it. An ender pearl in the hand stays there. On a display it goes along, and who sits on it is as high as for the server. Before 1.19.4 the bot aims as that game does, at the entities it has. |
 | `swing` | A second client sees the player's arm move once for a click into the air, a hit, a placed block and a dropped item, and again and again while the player digs. |
 | `mob-names` | 21 mobs, from a cow to a frostbite. One the client lacks comes with its real name, and not as a name that always shows. One it has comes without. A name tag wins, before and after the client meets the mob, and the real name returns when it is taken away. |
 | `riders` | A chicken on a pig and a cow in a boat sit where they should as they come into view, and again when they have been away. |
@@ -589,7 +603,7 @@ with the thirteen stages from `storage` on.
 | `stonecutter` | Eleven blocks are cut into everything their list offers, and each row makes what it shows. That covers blocks other blocks are shown as, and blocks the client lacks: those must make something, and it may look different from the row. The result can be taken. Before 1.14 the rows are stacks in a chest. |
 | `storage` | Eleven blocks that store, from a chest to an ender chest, a hopper, a dropper and a copper chest, open in the right window with their items. In each a stack is taken, halved, shared out one by one, shift-clicked both ways, swapped with a number key, dragged and collected with a double click. After every click both sides have the same in every slot, and nothing is lost or doubled as it closes. |
 | `crafting` | Eleven recipes in the 2x2 grid and a crafting table, by click and by shift click: the result shows and is what the server makes, also for one a client up to 1.11.2 doesn't know or knows from its own time only. Forty logs become 160 planks in one shift click. A grid that is full when the window closes comes back. |
-| `recipe-book` | On 1.12 to 1.21.1: the player learns a recipe and forgets it again, with the note where vanilla shows one. A click on it, and one with shift, fills the 2x2 grid, a crafting table, a furnace, a blast furnace or a smoker with the right items, and the result can be taken. With too little the client shows what is missing. The server keeps that the book is open and that it shows only what can be made. |
+| `recipe-book` | On 1.12 to 1.21.1: the player learns a recipe and forgets it again, with the note where vanilla shows one. A click on it, and one with shift, fills the 2x2 grid, a crafting table, a furnace, a blast furnace or a smoker with the right items, and the result can be taken. The same recipe again adds one to each slot, and another one puts the first back. The 1.12.0 bot works out the moves itself, as that client does. With too little the client shows what is missing. The server keeps that the book is open and that it shows only what can be made. |
 | `furnaces` | A furnace, a blast furnace and a smoker take food and fuel by shift click, show fire and progress as the server has them, and give the result. |
 | `brewing` | A stand takes blaze powder and wart, shows its fuel and time, and turns water into awkward potions. 1.8 has no fuel slot. |
 | `anvil` | A sword is renamed and a pickaxe mended for the levels the window asks. An axe with a colored name that just lies in it is not offered as renamed. What lies in it comes back as it closes. |
@@ -784,7 +798,8 @@ take too long. The report says how many it dropped; on GitHub's machines that ha
 `--busy` loads every core, so run it in the workflow and never on a machine someone is using.
 
 The other parts let the plugin fetch its textures from servers that get it wrong, and join with bots that accept,
-decline, lose or ignore the pack. [LEGACY_TEXTURES.md](LEGACY_TEXTURES.md) says what they showed.
+decline, lose or ignore the pack, and with a server that has a pack of its own: there Refract's must come beside it from
+1.21.2 on and not at all before. [LEGACY_TEXTURES.md](LEGACY_TEXTURES.md) says what they showed.
 
 ## World gallery
 

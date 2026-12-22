@@ -20,6 +20,7 @@ import mobLooks from './mob-looks.js'
 import floatingText from './floating-text.js'
 import riders from './riders.js'
 import displays from './displays.js'
+import clickAreas from './click-areas.js'
 import fastClicks from './fast-clicks.js'
 import sneak from './sneak.js'
 import effects from './effects.js'
@@ -85,6 +86,7 @@ export const STAGES = [
   floatingText,
   riders,
   displays,
+  clickAreas,
   scoreboard,
   sidebar,
   protectedArea,

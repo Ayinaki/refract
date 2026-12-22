@@ -595,7 +595,7 @@ fn option_name(names: str, id: i32) -> String ! Error {
     return all[usize.wrap(id)].copy()
 }
 
-/// `advancements` (vanilla `update_advancements`): each display's icon, and 1.21.5's last field
+/// `advancements` (vanilla `update_advancements`): each display's icon and background, and 1.21.5's last field
 /// (`show_advancements`, whether to open the screen) left out.
 pub struct Advancements {}
 
@@ -622,7 +622,7 @@ impl Handler<Store> for Advancements {
                 let flags = try ctx.r.i32()
                 ctx.w.i32(flags)
                 if (flags & 1) != 0 {
-                    ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                    ctx.w.string(texture_file(try ctx.r.string(MAX_STRING)), MAX_STRING)
                 }
                 try ctx.r.copy_to(mut ctx.w, 8usize)
             }
@@ -659,6 +659,12 @@ impl Handler<Store> for Advancements {
         }
         _ = try ctx.r.bool()
     }
+}
+
+// The file of a texture that 1.21.5 names without `textures/` and `.png`.
+fn texture_file(texture: String) -> String {
+    let (space, path) = texture.split_once(":") ?? (String("minecraft"), texture.copy())
+    return "{space}:textures/{path}.png"
 }
 
 /// `entity_update_attributes` (vanilla `update_attributes`): attribute IDs mapped; the same on

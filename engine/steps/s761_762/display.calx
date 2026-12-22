@@ -11,6 +11,7 @@
 module steps.s761_762.display
 
 import std.math
+import steps.s761_762.area.{Offset, Sort}
 import steps.s761_762.heads.{Heads}
 import wire.{Uuid, angle_to_degrees}
 
@@ -49,6 +50,9 @@ const SMALL_JOINT: f64 = 0.72575
 /// the size a stand can wear they would hide it.
 const LEAST: f64 = 0.2
 
+/// How deep displays may ride on displays.
+pub const MOST_DEEP: i32 = 16
+
 /// How big a block is in each `ItemDisplayContext`: none, the four hands, head, gui, ground, fixed (`block/block.json`).
 const CONTEXTS: [f64; 9] = [1.0, 0.375, 0.375, 0.4, 0.4, 1.0, 0.625, 0.25, 0.5]
 
@@ -56,7 +60,13 @@ pub type Vec3 = (f64, f64, f64)
 /// x, y, z and w.
 pub type Quat = (f64, f64, f64, f64)
 
-pub enum Kind { Text, Item, Block }
+pub enum Kind {
+    Text
+    Item
+    Block
+    /// An `interaction`, which has nothing to see but takes clicks (`area`).
+    Area
+}
 
 /// What the client is shown.
 pub enum Form {
@@ -67,6 +77,15 @@ pub enum Form {
     Dropped
     /// On the head of a stand, a small one or not.
     Worn(bool)
+}
+
+/// A thing of a click area that the client has.
+pub struct Placed {
+    pub id: i32
+    /// The stand it rides, which keeps it from falling.
+    pub under: i32?
+    pub sort: Sort
+    pub at: Vec3
 }
 
 /// A display the client knows as armor stands.
@@ -93,8 +112,12 @@ pub struct Shown {
     /// How the state of a block turns its model about the middle.
     pub state: Quat = (0.0, 0.0, 0.0, 1.0)
     pub context: u8 = 0
+    /// How wide and how high a click area is (`Interaction.DEFAULT_WIDTH`, `DEFAULT_HEIGHT`, 1.19.4 jar).
+    pub size: (f64, f64) = (1.0, 1.0)
     /// What it rides, if that isn't a display. One that rides a display is where that is.
     pub vehicle: i32? = none
+    /// The display it rides.
+    pub on: i32? = none
     /// Who rides it and isn't a display.
     pub riders: List<i32> = []
 
@@ -106,6 +129,7 @@ pub struct Shown {
     pub dropped: i32? = none
     pub wears: bool = false
     pub posed: (bool, Vec3) = (false, (0.0, 0.0, 0.0))
+    pub tiles: List<Placed> = []
 }
 
 /// The displays of one connection.
@@ -116,21 +140,38 @@ pub struct Displays {
     /// The next ID for what the server doesn't know of.
     pub next: i32
     pub heads: Heads
+    /// The things click areas are made of, by their own IDs: whose each is, and how far from the area's place.
+    pub tiles: Map<i32, (i32, Offset)>
 }
 
 impl Displays {
     pub fn new() -> Displays {
-        return Displays { known: Map<i32, Shown>(), carried: Map<i32, List<i32>>(), next: i32.MIN, heads: Heads.new() }
+        return Displays { known: Map<i32, Shown>(), carried: Map<i32, List<i32>>(), next: i32.MIN, heads: Heads.new(), tiles: Map<i32, (i32, Offset)>() }
     }
 
     /// Forgets them all: the client has dropped its entities.
     pub fn clear(mut self) {
         self.known = Map<i32, Shown>()
         self.carried = Map<i32, List<i32>>()
+        self.tiles = Map<i32, (i32, Offset)>()
     }
 
     pub fn has(self, entity: i32) -> bool {
         return self.known.contains(entity)
+    }
+
+    /// Whether `shown` stays where the server says it is: neither it nor what carries it rides something that moves
+    /// by itself.
+    pub fn rests(self, shown: Shown) -> bool {
+        if shown.vehicle != none { return false }
+        var under = shown.on
+        for _ in 0..MOST_DEEP {
+            let id = under else return true
+            let it = self.known.find(id) else return true
+            if it.vehicle != none { return false }
+            under = it.on
+        }
+        return false
     }
 
     pub fn id(mut self) -> i32 {
@@ -140,6 +181,18 @@ impl Displays {
 }
 
 impl Shown {
+    /// Where the things are that ride it: on top of a click area, and in the place of a display, which has no size.
+    pub fn top(self) -> Vec3 {
+        return if self.kind == Kind.Area { add(self.at, (0.0, self.size.1, 0.0)) } else { self.at }
+    }
+
+    /// Where the first stand of a click area is, for a player who sits on it. The server has a rider's feet 0.6 below the top
+    /// (`Avatar.DEFAULT_VEHICLE_ATTACHMENT`, 26.4.1 jar), the client 0.35 below the stand (`Player.getMyRidingOffset`,
+    /// 1.19.3 jar).
+    pub fn seat(self) -> Vec3 {
+        return add(self.top(), (0.0, -0.25, 0.0))
+    }
+
     /// The ID of the stand of line `i`.
     pub fn id(self, entity: i32, i: usize) -> i32 {
         return if i == 0usize { entity } else { self.others[i - 1usize] }
@@ -147,7 +200,7 @@ impl Shown {
 
     pub fn form(self) -> Form {
         let (x, y, z) = self.scale
-        if not (self.view_range > 0.0) { return Form.Nothing }
+        if self.kind == Kind.Area or not (self.view_range > 0.0) { return Form.Nothing }
         if self.kind == Kind.Text {
             let drawn = x != 0.0 and y != 0.0 and (self.opacity < UNSEEN_FROM or self.opacity > UNSEEN_TO)
             return if drawn { Form.Lines } else { Form.Nothing }
@@ -259,7 +312,7 @@ fn radians(angle: u8) -> f64 {
     return f64(angle_to_degrees(angle)) * math.PI / 180.0
 }
 
-fn add(a: Vec3, b: Vec3) -> Vec3 {
+pub fn add(a: Vec3, b: Vec3) -> Vec3 {
     let (ax, ay, az) = a
     let (bx, by, bz) = b
     return (ax + bx, ay + by, az + bz)

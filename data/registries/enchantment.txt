@@ -1,0 +1,59 @@
+# What each version of the game calls its enchantments, by number, as the game itself says.
+# Written by tools/registries/collect.mjs, which has the format. Do not edit.
+= 47 1.8.9
+at 0 put protection fire_protection feather_falling blast_protection projectile_protection respiration aqua_affinity thorns depth_strider ~7
+  sharpness smite bane_of_arthropods knockback fire_aspect looting ~10 efficiency silk_touch unbreaking fortune ~12 power punch flame
+  infinity ~9 luck_of_the_sea lure
+= 107 1.9
+at 9 drop 7 put frost_walker ~6
+at 63 put ~7 mending
+= 108 1.9.1
+= 109 1.9.2
+= 110 1.9.4
+= 210 1.10.2
+= 315 1.11
+at 10 drop 6 put binding_curse ~5
+at 71 put vanishing_curse
+= 316 1.11.2
+at 22 drop 10 put sweeping ~9
+= 335 1.12
+= 338 1.12.1
+= 340 1.12.2
+= 393 1.13
+at 11 drop 5
+at 18 drop 9
+at 22 drop 12
+at 26 drop 9
+at 28 drop 7 put loyalty impaling riptide channeling
+= 401 1.13.1
+= 404 1.13.2
+= 477 1.14
+at 32 put multishot quick_charge piercing
+= 480 1.14.1
+= 485 1.14.2
+= 490 1.14.3
+= 498 1.14.4
+= 573 1.15
+= 575 1.15.1
+= 578 1.15.2
+= 735 1.16
+at 11 put soul_speed
+= 736 1.16.1
+= 751 1.16.2
+= 753 1.16.3
+= 754 1.16.5
+= 755 1.17
+= 756 1.17.1
+= 757 1.18.1
+= 758 1.18.2
+= 759 1.19
+at 12 put swift_sneak
+= 760 1.19.2
+= 761 1.19.3
+= 762 1.19.4
+= 763 1.20.1
+= 764 1.20.2
+= 765 1.20.4
+= 766 1.20.6
+at 19 drop 1 put sweeping_edge
+at 37 put density breach wind_burst

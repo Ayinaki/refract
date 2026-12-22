@@ -16,7 +16,7 @@ import textures.looks.{How, Item, Looks, MODEL_BASE, Run}
 import textures.worn.{Base}
 import types.patch.{ATTRIBUTE_MODIFIERS, CUSTOM_DATA, CUSTOM_MODEL_DATA, DAMAGE, ITEM_MODEL, MAX_DAMAGE, Patch, TOOLTIP_DISPLAY, UNBREAKABLE}
 import types.substitute.{LOOK_NOTE}
-import wire.{MAX_STRING, Position, Reader, Writer}
+import wire.{MAX_STRING, Position, Reader, Uuid, Writer}
 
 // What a stack with a look has noted (`LOOK_NOTE`): its own wear times 16, and what was put on it.
 const HAD_WEAR: i32 = 1
@@ -39,8 +39,8 @@ pub enum Phase {
 /// The pack of one connection.
 pub struct Look {
     pub phase: Phase = Phase.Off
-    /// The server, or another plugin, sent a pack of its own.
-    pub others: bool = false
+    /// The packs the server, or another plugin, sent of its own.
+    pub others: List<Uuid> = []
     /// Whether the client changes some of the blocks it has from the pack by itself, when the player
     /// digs or builds beside them.
     pub turns: bool = false

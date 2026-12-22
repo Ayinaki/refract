@@ -1,0 +1,113 @@
+# What each version of the game calls its particles, by number, as the game itself says.
+# Written by tools/registries/collect.mjs, which has the format. Do not edit.
+= 47 1.8.9
+at 0 put explode largeexplode hugeexplosion fireworksSpark bubble splash wake suspended depthsuspend crit magicCrit smoke largesmoke spell
+  instantSpell mobSpell mobSpellAmbient witchMagic dripWater dripLava angryVillager happyVillager townaura note portal enchantmenttable flame
+  lava footstep cloud reddust snowballpoof snowshovel slime heart barrier iconcrack_ blockcrack_ blockdust_ droplet take mobappearance
+= 107 1.9
+at 36 drop 3 put iconcrack blockcrack blockdust
+at 42 put dragonbreath endRod damageIndicator sweepAttack
+= 108 1.9.1
+= 109 1.9.2
+= 110 1.9.4
+= 210 1.10.2
+at 46 put fallingdust
+= 315 1.11
+at 47 put totem spit
+= 316 1.11.2
+= 335 1.12
+= 338 1.12.1
+= 340 1.12.2
+= 393 1.13
+at 0 drop 4 put ambient_entity_effect angry_villager barrier block
+at 5 drop 4 put cloud
+at 7 drop 1 put damage_indicator dragon_breath dripping_lava dripping_water dust effect elder_guardian enchanted_hit enchant end_rod
+  entity_effect explosion_emitter explosion falling_dust firework fishing flame happy_villager heart instant_effect item item_slime
+  item_snowball large_smoke lava mycelium note poof portal rain
+at 38 drop 36
+at 39 put squid_ink sweep_attack totem_of_undying underwater splash witch bubble_pop current_down bubble_column_up nautilus dolphin
+= 401 1.13.1
+= 404 1.13.2
+= 477 1.14
+at 10 put falling_lava landing_lava
+at 13 put falling_water
+at 27 put flash
+at 29 put composter
+at 43 put sneeze
+at 56 put campfire_cosy_smoke campfire_signal_smoke
+= 480 1.14.1
+= 485 1.14.2
+= 490 1.14.3
+= 498 1.14.4
+= 573 1.15
+at 58 put dripping_honey falling_honey landing_honey falling_nectar
+= 575 1.15.1
+= 578 1.15.2
+= 735 1.16
+at 27 put soul_fire_flame soul
+at 64 put ash crimson_spore warped_spore dripping_obsidian_tear falling_obsidian_tear landing_obsidian_tear reverse_portal white_ash
+= 736 1.16.1
+= 751 1.16.2
+= 753 1.16.3
+= 754 1.16.5
+= 755 1.17
+at 3 put light
+at 16 put dust_color_transition
+at 37 put vibration
+at 67 put falling_spore_blossom
+at 71 put spore_blossom_air
+at 77 put small_flame snowflake dripping_dripstone_lava falling_dripstone_lava dripping_dripstone_water falling_dripstone_water
+  glow_squid_ink glow wax_on wax_off electric_spark scrape
+= 756 1.17.1
+= 757 1.18.1
+at 2 drop 2
+at 3 put block_marker
+= 758 1.18.2
+= 759 1.19
+at 24 put sonic_boom
+at 29 put sculk_soul sculk_charge sculk_charge_pop
+at 92 put shriek
+= 760 1.19.2
+= 761 1.19.3
+= 762 1.19.4
+at 29 put dripping_cherry_leaves falling_cherry_leaves landing_cherry_leaves
+= 763 1.20.1
+at 29 drop 3 put cherry_leaves
+at 94 put egg_crack
+= 764 1.20.2
+= 765 1.20.4
+at 24 put gust gust_emitter
+at 54 put white_smoke
+at 98 put dust_plume gust_dust trial_spawner_detection
+= 766 1.20.6
+at 0 drop 1
+at 24 drop 1 put small_gust gust_emitter_large gust_emitter_small
+at 32 put infested
+at 47 put item_cobweb
+at 102 drop 1
+at 103 put trial_spawner_detection_ominous vault_connection dust_pillar ominous_spawning raid_omen trial_omen
+= 767 1.21.1
+= 768 1.21.3
+at 46 put trail
+at 110 put block_crumble
+= 769 1.21.4
+at 34 put pale_oak_leaves
+= 770 1.21.5
+at 35 put tinted_leaves
+at 113 put firefly
+= 771 1.21.6
+= 772 1.21.8
+= 773 1.21.10
+at 5 put copper_fire_flame
+= 774 1.21.11
+= 775 26.1.2
+at 50 put pause_mob_growth reset_mob_growth
+= 776 26.2
+at 4 put sulfur_bubbles noxious_gas noxious_gas_cloud geyser geyser_base geyser_poof geyser_plume
+at 124 put sulfur_cube_goo
+= 777 26.3
+at 43 put red_poplar_leaves orange_poplar_leaves yellow_poplar_leaves
+= 778 26.4
+at 31 put freezing
+at 65 drop 1
+= 779 26.4.1

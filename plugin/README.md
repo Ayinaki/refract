@@ -134,9 +134,11 @@ What players notice:
   on as before and is never kicked for it. From 1.17 to 1.20.2 the game says that the pack couldn't be applied
   and asks a player whose download failed whether to go on: *Proceed* is the right answer.
 - What the server sends waits until the player has answered, 30 seconds at most.
-- If the server or another plugin has a resource pack, Refract offers these players none: a game older
-  than 1.20.3 holds one server pack at a time. The game asks about the server's own pack as always, and the player
-  may take as long as they like to answer.
+- If the server or another plugin has a resource pack, players on 1.21.2 to 26.3 get that one and Refract's: Refract's
+  changes nothing the game has there, so everything in the server's pack looks as it should. A player who said yes
+  to the server's isn't asked again. Players on 1.21.1 and older get the server's alone, and see the stand-ins: a game
+  older than 1.20.3 holds one server pack at a time, and up to 1.21.1 Refract's could hide the server's own items. The game
+  asks about the server's own pack as always, and the player may take as long as they like to answer.
 - A player who said no is not asked again: the game remembers the answer for the server and gives it
   to every later pack, the server's own included. It is changed in the game, by editing the server in
   the multiplayer list.

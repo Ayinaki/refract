@@ -9,7 +9,7 @@ const NUMBERED_FROM = 768
 
 // 1.12 has its recipes built in, by number: 11 special ones, then the files of `assets/minecraft/recipes` in
 // the 1.12, 1.12.1 and 1.12.2 jars from last to first. These are the ones the stages click.
-const BUILT_IN = new Map([[42, 'torch'], [60, 'stick'], [63, 'spruce_planks'], [163, 'oak_planks'], [310, 'furnace'], [360, 'crafting_table']])
+const BUILT_IN = new Map([[42, 'torch'], [60, 'stick'], [63, 'spruce_planks'], [163, 'oak_planks'], [310, 'furnace'], [360, 'crafting_table'], [376, 'chest']])
 
 const idOf = raw => raw.itemId ?? raw.blockId ?? raw.id
 const countOf = raw => raw.itemCount ?? raw.count ?? 1

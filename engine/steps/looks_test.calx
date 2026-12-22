@@ -276,6 +276,17 @@ fn nothing_is_offered_without_the_setting_the_address_or_a_pack() {
     }
 }
 
+// A pack of the server's own, required.
+fn theirs(id: Uuid) -> Writer {
+    var w = Writer.new()
+    w.uuid(id)
+    w.string(String("http://theirs/a.zip"), MAX_STRING)
+    w.string(String(), 40)
+    w.bool(true)
+    w.bool(false)
+    return w
+}
+
 @test
 fn the_servers_own_pack_comes_first() ! Error {
     for client in CLIENTS {
@@ -289,14 +300,7 @@ fn the_servers_own_pack_comes_first() ! Error {
                 _ = rig.server("chunk_batch_start", Writer.new())
                 _ = rig.answer(LOADED)
             }
-            var theirs = Writer.new()
-            theirs.i64(1)
-            theirs.i64(2)
-            theirs.string(String("http://theirs/a.zip"), MAX_STRING)
-            theirs.string(String(), 40)
-            theirs.bool(true)
-            theirs.bool(false)
-            let sent = rig.server("add_resource_pack", theirs)
+            let sent = rig.server("add_resource_pack", theirs(Uuid { most: 1, least: 2 }))
             assert(sent[0] == "resource_pack_send" and sent.len() == (if late { 1usize } else { 2usize }), "{sent}")
             assert(not rig.server("chunk_batch_start", Writer.new()).contains(String("resource_pack_send")))
             _ = rig.block(LITTER)
@@ -310,6 +314,46 @@ fn the_servers_own_pack_comes_first() ! Error {
             _ = rig.t.serverbound(id_of(client, Bound.Serverbound, "resource_pack_receive"), w.into_bytes(), mut rig.out)
             assert(rig.out.to_server.len() == 1usize)
         }
+    }
+}
+
+// From 1.21.2 on Refract's pack only adds files, so it goes beside the server's.
+@test
+fn the_servers_own_pack_and_refracts_stand_side_by_side_where_neither_hides_the_other() ! Error {
+    let (first, second) = (Uuid { most: 1, least: 2 }, Uuid { most: 3, least: 4 })
+    for (client, both) in [(765, false), (767, false), (768, true), (769, true), (774, true), (777, true)] {
+        assert(looks_for(client).only_adds() == both, "{client}")
+        var rig = Rig.new(client, ON)
+        rig.t.set_state(State.Configuration)
+        let id = packet_names(SERVER, State.Configuration, Bound.Clientbound)[..].position(|n| n == "add_resource_pack")!
+        _ = rig.t.clientbound(i32.wrap(id), theirs(first).into_bytes(), mut rig.out)
+        rig.t.set_state(State.Play)
+        rig.login()
+        assert(rig.t.holding() == both, "{client}")
+        let offered = rig.server("chunk_batch_start", Writer.new()).contains(String("add_resource_pack"))
+        assert(offered == both, "{client}: {rig.names()}")
+        if not both { continue }
+        assert(rig.answer(LOADED).is_empty() and not rig.t.holding())
+        // The server's answer goes to the server, and Refract's look stays with a second one of theirs.
+        assert(rig.server("add_resource_pack", theirs(second)).contains(String("add_resource_pack")))
+        var w = Writer.new()
+        w.uuid(second)
+        w.varint(LOADED)
+        _ = rig.t.serverbound(id_of(client, Bound.Serverbound, "resource_pack_receive"), w.into_bytes(), mut rig.out)
+        assert(rig.out.to_server.len() == 1usize)
+        let (dressed, _) = try there_and_back(mut rig, LITTER_ITEM)
+        assert(to_hex(dressed).contains(hex_text("minecraft:leaf_litter")) == (client < 770), "{client}: {to_hex(dressed)}")
+        // All of the server's packs are taken away, and Refract's isn't one of them.
+        var all = Writer.new()
+        all.bool(false)
+        _ = rig.server("remove_resource_pack", all)
+        var gone = List<Uuid>()
+        for p in rig.out.to_client {
+            var r = Reader.new(rig.out.body(p))
+            assert(try r.bool())
+            gone.push(try r.uuid())
+        }
+        assert(gone == [first, second], "{client}")
     }
 }
 

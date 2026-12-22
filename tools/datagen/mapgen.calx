@@ -10,6 +10,7 @@ import mapbuild.{Built, build, find_key, nearest, refine_up}
 import mapfmt.{Entry, data_source, encode}
 import maprules.{Rules, parse_rules}
 import mobnames.{MobStep, mobs_source, read_mobs}
+import games.{LISTS_DIR, Lists, differences, read_lists}
 import regdata.{BLOCK, BLOCK_STATE, ENTITY_TYPE, FILES, add_air, FLATTENING, Found, ITEM, Legacy, NO_OBJECTS, OBJECT_TYPE, REGISTRIES, SOUND, Space, find_file, read_legacy, space_of, read_numeric, read_plain, read_states, forget}
 import report.{step_name}
 import sources.{PROTOCOLS, game_versions}
@@ -100,7 +101,7 @@ fn distrusted(rules: Rules, protocol: i32, reg: usize) -> String? {
 
 /// The registries of the protocol at `i`, `none` where it has no data, with a note for each
 /// borrowed or missing one.
-fn load(i: usize, mcdata: String, supplement: String, paths: Json, versions: List<List<String>>, legacy: Legacy, rules: Rules, notes: mut List<String>) -> List<Space?> ! Error {
+fn load(i: usize, mcdata: String, supplement: String, paths: Json, versions: List<List<String>>, legacy: Legacy, rules: Rules, lists: List<Lists>, wrong: mut List<String>, met: mut Set<usize>, notes: mut List<String>) -> List<Space?> ! Error {
     let p = PROTOCOLS[i]
     var out: List<Space?> = []
     for reg in 0usize..REGISTRIES.len() {
@@ -143,6 +144,16 @@ fn load(i: usize, mcdata: String, supplement: String, paths: Json, versions: Lis
                     forget(mut space, id / 16)
                 }
             }
+        }
+        for (id, what) in differences(reg, p, space, lists) {
+            var fine = false
+            for (k, one) in rules.known.enumerate() {
+                if one.reg == reg and p >= one.from and p <= one.to and id >= one.first and id <= one.last {
+                    fine = true
+                    met.insert(k)
+                }
+            }
+            if not fine { wrong.push("{p} {REGISTRIES[reg]} {id}: {what}") }
         }
         out.push(some(space))
     }
@@ -373,6 +384,10 @@ pub fn generate_mappings(root: String, mcdata: String, supplement: String) -> Ma
     let paths_file = "{mcdata}/data/dataPaths.json"
     let paths = try parse(try read_text(paths_file).context("reading {paths_file}") ?? String()).context("parsing {paths_file}")
     let legacy = try read_legacy(mcdata)
+    let lists = try read_lists(root)
+    // What the games themselves say otherwise, and the `known` rules that were needed.
+    var wrong: List<String> = []
+    var met = Set<usize>()
     var notes: List<String> = []
     var files = SortedMap<String, String>()
     var entries: List<Entry> = []
@@ -385,9 +400,9 @@ pub fn generate_mappings(root: String, mcdata: String, supplement: String) -> Ma
     var item_steps: List<ItemStep> = []
     var mob_steps: List<MobStep> = []
     var flat_items: List<String> = []
-    var lo_sp = try load(0, mcdata, supplement, paths, versions, legacy, rules, mut notes)
+    var lo_sp = try load(0, mcdata, supplement, paths, versions, legacy, rules, lists, mut wrong, mut met, mut notes)
     for i in 1usize..PROTOCOLS.len() {
-        let hi_sp = try load(i, mcdata, supplement, paths, versions, legacy, rules, mut notes)
+        let hi_sp = try load(i, mcdata, supplement, paths, versions, legacy, rules, lists, mut wrong, mut met, mut notes)
         let lo = PROTOCOLS[i - 1]
         let hi = PROTOCOLS[i]
         let step = step_name(lo, hi)
@@ -466,6 +481,13 @@ pub fn generate_mappings(root: String, mcdata: String, supplement: String) -> Ma
         files.insert("{MAP_DIR}/{step}.md", step_report(lo, hi, lo_sp, hi_sp, done, missing))
         index.push_str("| [{step}]({step}.md) | {cells.join(" | ")} |\n")
         lo_sp = hi_sp
+    }
+    for k in 0usize..rules.known.len() {
+        if not met.contains(k) { wrong.push("`known {rules.known[k].from}-{rules.known[k].to} {REGISTRIES[rules.known[k].reg]} {rules.known[k].first}-{rules.known[k].last}` in borrow.txt fits nothing any more") }
+    }
+    if not wrong.is_empty() {
+        let more: String = if wrong.len() > 40 { "\nand {wrong.len() - 40} more" } else { String() }
+        fail "{wrong.len()} entries of the data are not as {LISTS_DIR} has them from the games:\n{wrong[..wrong.len().min(40)].join("\n")}{more}"
     }
     index.push_str("\nA cell is the number of IDs mapped by fallback up / down. Every other ID maps to an entry of the same name, through a sourced rename, or to itself (numeric IDs before 1.13).\n")
     files.insert("{MAP_DIR}/README.md", index)

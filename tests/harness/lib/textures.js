@@ -12,6 +12,7 @@ import { isState, looksOf, stateId } from './block-looks.js'
 import { repoRoot } from './paths.js'
 import { portsFor } from './ports.js'
 import { onCleanup } from './proc.js'
+import { besideOwn, packFor } from './real-client/packs.js'
 import { faultLines } from './survival/diagnostics.js'
 import { MineflayerDriver } from './survival/driver-mineflayer.js'
 import { ModernDriver } from './survival/driver-modern.js'
@@ -136,6 +137,9 @@ const READY_WITHIN = 150000
 // Calcite's word when nobody has been on for `pause-when-empty-seconds`, a minute if nobody changed it.
 const PAUSED = /Server empty for \d+ seconds, pausing/
 
+// The pack of a server that has its own. Nothing is there: only a game would fetch it.
+const OWN = 'http://127.0.0.1:1/own.zip'
+
 const place = i => ({ x: 2 + (i % 8) * 2, y: -60, z: 3 + Math.floor(i / 8) * 2 })
 // Placed while the bots watch, so it comes as a block change and not in a chunk.
 const LATER = { x: 2, y: -60, z: -3 }
@@ -152,15 +156,16 @@ async function visit ({ server, port, protocol, answer, username, trace, log }) 
   wire.once('map_chunk', () => { times.chunk ??= Date.now() - started })
   wire.once('map_chunk_bulk', () => { times.chunk ??= Date.now() - started })
   wire.on(protocol < 765 ? 'resource_pack_send' : 'add_resource_pack', async offer => {
-    report.offers++
     const reply = result => wire.write('resource_pack_receive', { hash: offer.hash, uuid: offer.uuid, result })
-    if (!answer) {
+    if (offer.url === OWN) {
       // The server's own, which Calcite sends before `login` and waits for.
-      report.other = offer.url
+      report.own = (report.own ?? 0) + 1
       reply(3)
       reply(0)
       return
     }
+    report.offers++
+    if (!answer) return
     times.offer = Date.now() - started
     try {
       await ANSWERS[answer].sends(reply, async () => {
@@ -178,8 +183,7 @@ async function visit ({ server, port, protocol, answer, username, trace, log }) 
     await joined
     times.spawn = Date.now() - started
     report.times = times
-    if (answer && report.offers !== 1) report.problems.push(`${report.offers} offers, expected one`)
-    if (!answer && report.offers !== (report.other ? 1 : 0)) report.problems.push(`${report.offers} offers`)
+    if (report.offers !== (answer ? 1 : 0)) report.problems.push(`${report.offers} offers of Refract's, expected ${answer ? 'one' : 'none'}`)
     await sleep(500)
     report.blocks = Object.fromEntries(SCENE.map(([block], i) => [block, shown(client, place(i))]))
     await server.order(`gamemode survival ${username}`)
@@ -505,9 +509,8 @@ export async function runSlowAnswer ({ protocols, task, plugin, calcite, logDir,
   if (newer.length) throw new Error(`no slow answer for ${newer.map(gameVersionOf).join(', ')}: the bot answers those at once`)
   const { backend: port } = portsFor(task)
   fs.mkdirSync(logDir, { recursive: true })
-  const url = 'http://127.0.0.1:1/own.zip'
   const report = { ok: false, runs: [] }
-  const backend = await startCalcite({ port, plugin, calcite, copyLogTo: path.join(logDir, 'server.log'), properties: { 'resource-pack': url, 'resource-pack-sha1': '0'.repeat(40) } })
+  const backend = await startCalcite({ port, plugin, calcite, copyLogTo: path.join(logDir, 'server.log'), properties: { 'resource-pack': OWN, 'resource-pack-sha1': '0'.repeat(40) } })
   try {
     report.runs = await Promise.all(protocols.map(async protocol => {
       const run = { protocol, answer: `${gameVersionOf(protocol)}, answers after 35 s`, problems: [], parseErrors: [], handlerErrors: [], offers: [] }
@@ -528,7 +531,7 @@ export async function runSlowAnswer ({ protocols, task, plugin, calcite, logDir,
       })
       try {
         await joined
-        if (run.offers.join() !== url) run.problems.push(`asked about ${run.offers.join(' and ') || 'nothing'}`)
+        if (run.offers.join() !== OWN) run.problems.push(`asked about ${run.offers.join(' and ') || 'nothing'}`)
         if (run.silence > 25000) run.problems.push(`heard nothing for ${run.silence} ms, and the game leaves after 30000`)
         await sleep(2000)
         client.alive()
@@ -601,11 +604,11 @@ export async function runTextures ({ protocol, task, plugin, calcite, logDir, lo
     if (why) visits[i].problems.push(`a later leaf litter shows as ${visits[i].later}, ${why}`)
   }
 
-  // A server with a pack of its own: that one reaches the game, and nothing of Refract's.
-  const own = 'http://127.0.0.1:1/own.zip'
-  const [other] = await withServer('own', { pluginConfig: on, properties: { 'resource-pack': own, 'resource-pack-sha1': '0'.repeat(40) } }, async go => [await go(null)])
-  if (other.other !== own || other.offers !== 1) other.problems.push(`${other.offers} offers, the last ${other.other}; expected only the server's own`)
-  expect(other, protocol, false, usual)
+  // A server with a pack of its own: that one reaches the game, and Refract's only where it goes beside it.
+  const beside = besideOwn(packFor(gameVersionOf(protocol)))
+  const [other] = await withServer('own', { pluginConfig: on, properties: { 'resource-pack': OWN, 'resource-pack-sha1': '0'.repeat(40) } }, async go => [await go(beside ? 'yes' : null)])
+  if (other.own !== 1) other.problems.push(`the server's own pack came ${other.own ?? 0} times`)
+  expect(other, protocol, beside, usual)
   report.ok = report.runs.length === 7 && report.runs.every(r => r.problems.length === 0)
   return report
 }

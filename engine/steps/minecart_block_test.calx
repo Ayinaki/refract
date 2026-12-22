@@ -6,7 +6,7 @@ module steps.minecart_block_test
 
 import gen.packets.{packet_names}
 import gen.versions.{protocols}
-import mappings.lookup.{IdMap, Registry, load}
+import mappings.lookup.{Registry, load}
 import pipeline.{Atlas, Mode, Output, Translator}
 import state.{Bound, State}
 import steps.all.{step_between}
@@ -37,13 +37,7 @@ fn furnace(client: i32) -> i32 {
         if all[at] <= client {
             break
         }
-        // 1.13.1's new blocks are in the data one step too high (`types.substitute.listed_under`).
-        let table: IdMap? = match all[at] {
-            404 => none,
-            401 => maps.table(404, 401, Registry.BlockState),
-            _ => maps.table(all[at], all[at - 1usize], Registry.BlockState),
-        }
-        if let ids = table { state = ids.get(state)! }
+        if let ids = maps.table(all[at], all[at - 1usize], Registry.BlockState) { state = ids.get(state)! }
     }
     return state
 }

@@ -24,11 +24,13 @@ Take an entry out in the pull request that fixes it, and add what you find.
   is in [BLOCK_LOOKS](../BLOCK_LOOKS.md). Next: the other versions from 1.13 to 26.3, then 1.8 to 1.12.2.
 - **A block with its own look can be picked as its carrier.** In creative on 1.21.3 and older a middle click on deepslate gives a note
   block, because the game picks by itself. *Read in code.* Start: `engine/steps/s777_778/looks.calx`.
-- **On a server with a resource pack of its own** no player is offered Refract's. From 1.20.3 the game could hold both.
-  *Seen in Mojang's own 1.21.4* (run 50966247999). Refract's would lie on top, so it may only be offered where it replaces no file
-  of the game: a server's own custom items and blocks replace the same ones. Compared with the game's jars that is so for the
-  packs from 1.21.2 on, while those of 1.20.3 to 1.21.1 replace 176 to 255 files. Looks for blocks replace files too, so go by what
-  a pack holds and not by the version. Start: `joined` in `engine/steps/s777_778/packs.calx`.
+- **On a server with a resource pack of its own** players on 1.21.1 and older are not offered Refract's. From 1.20.3 the game could hold
+  both, but Refract's would lie on top and hide the server's models of the 176 to 255 stand-in items it changes. Reading which files the server's pack has
+  would tell which items to leave out. Next. Start: `joined` in `engine/steps/s777_778/packs.calx`.
+- **Looks for blocks on 1.21.2 to 26.3 will take those packs away again on such a server**, because they replace files of the game.
+  A second pack with the items alone, for those servers, keeps them. Start: `only_adds` in `engine/textures/looks.calx`.
+- **One pack out of the server's and Refract's** is the only way up to 1.20.2, where a game holds one. Not built, and the owner hasn't
+  said yes to it. What it would win, hide and cost is in [LEGACY_TEXTURES](LEGACY_TEXTURES.md#an-idea-one-pack-out-of-the-servers-and-ours).
 - **The packs behind a proxy** are not tried. Calcite serves them on the address the player joined on, which with Velocity in
   front is the proxy's.
 - **On 1.8 the server list has to allow resource packs first**, and nothing tells the player so. A chat message at the first join
@@ -43,6 +45,9 @@ packets. What is left:
 
 - **A spear's charge on foot does nothing on 1.8**, because the game walks slowly while it blocks with the sword it is shown. On
   a mount it should work, which was not played. Up to 1.21.10 a shield in the off hand goes up with every use of a spear, and slows the player too. *Read in the jars.*
+- **A brush makes a mooshroom vanish** for the player who clicks it, up to 1.12.2: the game shears it, and takes the mooshroom away
+  before the server has made a cow of it. It is back when the player has been away. *Seen in Mojang's own client.* Everything else a stand-in does
+  to a mob is put right (`engine/mob_clicks.calx`), but for hearts over an animal that wasn't fed.
 - **Stand-ins stack higher or lower than the real item** up to 1.20.4, where a stack can't say its limit itself.
 - **A creative player who picks an item off a frame** on 1.21.3 or older gets it without what the version doesn't know. The game
   does that by itself, from the frame's metadata, which `engine/whole.calx` doesn't mark. *Read in code.*
@@ -91,11 +96,8 @@ packets. What is left:
 
 ### Containers and crafting
 
-- **The recipe book on 1.12.0** shows what the player knows, but a click on a recipe does nothing. That version moves the items
-  itself and tells the server of it in one packet (`prepare_crafting_grid`), which `engine/steps/s335_338` refuses. From
-  1.12.1 on the server fills the grid. Idea: turn the moves into ordinary clicks.
 - **Windows**: [WINDOWS](../WINDOWS.md) has what opens as what, and which checks each version has passed and which it is owed. 1.11.2
-  was never gone through, nor brewing on 1.20.6.
+  was never gone through, nor brewing on 1.20.4 and 1.20.6.
 - **A click on a slow connection shows its result, then the old picture, then the result again**: for every stack up to 1.16.5, and
   for one with components from 1.17 on. Nothing is lost. The server can't check what such a client says it shows, and sends it all again.
   *Measured* with `fast-clicks` at 100 ms each way. Calcite is to get a switch to compare by item and count alone. On 1.17 a slot
@@ -109,7 +111,7 @@ out. All *read in the client's files* unless it says otherwise.
 
 - **Stand-ins of another size**, *measured* with the table, where the old game has nothing closer that also moves and answers as the entity does: a turtle is a squid and a phantom a bat up to 1.12.2, a bee a
   parrot or a bat up to 1.14.4, a warden an iron golem up to 1.18.2, a camel a horse up to 1.19.2 so that it can be ridden, a llama a horse up to 1.10.2. Start: `tools/datagen/mappings/fallbacks.txt`.
-- **Not shown at all**: cushions before 26.3, and `interaction` before 1.19.4, which nobody sees but which has to take clicks.
+- **Not shown at all**: cushions before 26.3.
   An ominous item spawner is an armour stand up to 1.20.4, which it should not be. *Measured.*
 - **A thrown potion can lose its colour** on 1.9 to 1.9.4. Vanilla has the same fault.
 - **Steering on 1.8**: how such a client rides and steers has not been designed yet.

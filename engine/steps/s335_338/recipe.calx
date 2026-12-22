@@ -1,0 +1,236 @@
+/// A click on a recipe in the book. The 1.12 client works out itself which item goes where, moves them on its
+/// side, and tells the server each item's way in `prepare_crafting_grid` (read in the client's and the server's
+/// 1.12 jar): first what is in the grid back to the inventory, then what the recipe takes into the grid. From
+/// 1.12.1 on the client names the recipe and the server fills the grid.
+///
+/// The packet doesn't say which recipe it is, so the step makes the same moves with ordinary clicks. The server
+/// carries them out and answers them like any others, which also puts right what the client got wrong.
+module steps.s335_338.recipe
+
+import nbt.tag.{Form, skip}
+import step.{Ctx, Handler}
+import wire.{Reader, Writer}
+
+/// Outside the window: a click there drops the cursor's stack, and a drag starts and ends there.
+const OUTSIDE: i32 = -999
+/// The other hand among the inventory's numbers, and its slot in the player's own window.
+const OTHER_HAND: i32 = 40
+const OTHER_HAND_SLOT: i32 = 45
+/// The hotbar's nine, then the 27 above it.
+const INVENTORY: usize = 36
+const HOTBAR: i32 = 9
+
+/// What the step knows of the player's inventory, from the server's own words.
+pub struct Store {
+    // How many items are in each place of the inventory, and on the cursor.
+    counts: List<i32>
+    cursor: i32
+    // The open window, and its slot for the inventory's ninth place, which comes first in every window.
+    window: i32
+    first: i32
+}
+
+pub fn fresh() -> Store {
+    var counts = List<i32>()
+    for _ in 0usize..INVENTORY { counts.push(0) }
+    return Store { counts: counts, cursor: 0, window: 0, first: HOTBAR }
+}
+
+impl Store {
+    // Slot `at` of a window whose slots for the inventory start at `first` has `count` items.
+    fn told(mut self, first: i32, at: i32, count: i32) {
+        let i = at - first
+        if i < 0 or i >= i32.wrap(INVENTORY) { return }
+        self.counts[usize.wrap(if i < 27 { i + HOTBAR } else { i - 27 })] = count
+    }
+}
+
+// How many items a stack has, read past.
+fn stack(r: mut Reader) -> i32 ! Error {
+    if (try r.i16()) == -1 { return 0 }
+    let count = i32(try r.i8())
+    try r.skip(2usize)
+    try skip(mut r, Form.Named)
+    return count
+}
+
+/// `window_items`: only watched.
+pub struct Window {}
+impl Handler<Store> for Window {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = i32(try ctx.r.u8())
+        let n = i32(try ctx.r.i16())
+        ctx.store.window = window
+        let first = if window == 0 { HOTBAR } else { n - i32.wrap(INVENTORY) }
+        ctx.store.first = first
+        for at in 0..n {
+            let count = try stack(mut ctx.r)
+            ctx.store.told(first, at, count)
+        }
+        ctx.pass()
+    }
+}
+
+/// `set_slot`: only watched. Window -1 is the cursor.
+pub struct Slot {}
+impl Handler<Store> for Slot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = i32(try ctx.r.i8())
+        let at = i32(try ctx.r.i16())
+        let count = try stack(mut ctx.r)
+        if window == -1 { ctx.store.cursor = count }
+        if window == 0 or window == ctx.store.window {
+            let first = if window == 0 { HOTBAR } else { ctx.store.first }
+            ctx.store.told(first, at, count)
+        }
+        ctx.pass()
+    }
+}
+
+// `n` items between slot `grid` of the window and place `held` of the inventory.
+struct Move {
+    grid: i32
+    held: i32
+    n: i32
+}
+
+// The client names one item at a time. Those that go the same way one after the other are one move here.
+fn moves(r: mut Reader, cells: i32) -> List<Move> ! Error {
+    let n = usize(try r.u16())
+    if n > r.left() / 4usize { fail "invalid crafting transfer count {n}" }
+    var all = List<Move>()
+    for _ in 0usize..n {
+        let count = try stack(mut r)
+        let grid = i32(try r.i8())
+        let held = i32(try r.i8())
+        if grid < 1 or grid > cells { fail "crafting slot {grid} of {cells}" }
+        if held != -1 and held != OTHER_HAND and (held < 0 or held >= i32.wrap(INVENTORY)) { fail "inventory place {held}" }
+        if count <= 0 { continue }
+        let last = all.len()
+        if last > 0usize and all[last - 1usize].grid == grid and all[last - 1usize].held == held {
+            all[last - 1usize].n += count
+        } else {
+            all.push(Move { grid: grid, held: held, n: count })
+        }
+    }
+    return all
+}
+
+// The slot of place `held`, in a window whose slots for the inventory start at `first`. -1 is thrown out.
+fn slot(first: i32, held: i32) -> i32 {
+    if held < 0 { return OUTSIDE }
+    if held == OTHER_HAND { return OTHER_HAND_SLOT }
+    return if held < HOTBAR { first + 27 + held } else { first + held - HOTBAR }
+}
+
+// Slot, button and mode of a click.
+type Click = (i32, u8, i32)
+
+fn left(at: i32) -> Click { return (at, 0, 0) }
+
+fn right(at: i32) -> Click { return (at, 1, 0) }
+
+fn shift(at: i32) -> Click { return (at, 0, 1) }
+
+// The clicks that put a stack of `held` from the cursor into the grid as `to` says, and what is left back in `source`.
+fn fill(held: i32, to: List<Move>, source: i32) -> List<Click> {
+    var clicks = List<Click>()
+    var rest = held
+    let k = i32.wrap(to.len())
+    let n = to[0usize].n
+    // A drag with the left button gives each slot the same, as much as there is.
+    if n * k > k + 2 and k > 1 and held / k == n and to.all(|m| m.n == n) {
+        clicks.push((OUTSIDE, 0, 5))
+        for m in to { clicks.push((m.grid, 1, 5)) }
+        clicks.push((OUTSIDE, 2, 5))
+        rest -= n * k
+    } else {
+        for m in to {
+            if m.n == rest {
+                clicks.push(left(m.grid))
+            } else {
+                for _ in 0..m.n { clicks.push(right(m.grid)) }
+            }
+            rest -= m.n
+        }
+    }
+    if rest != 0 { clicks.push(left(source)) }
+    return clicks
+}
+
+/// `prepare_crafting_grid`: the moves as clicks.
+pub struct Grid {}
+impl Handler<Store> for Grid {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = try ctx.r.u8()
+        let action = try ctx.r.u16()
+        let cells = if window == 0 { 4 } else { 9 }
+        let back = try moves(mut ctx.r, cells)
+        let taken = try moves(mut ctx.r, cells)
+        if back.is_empty() and taken.is_empty() { return }
+        // The inventory comes after the result and the grid, and in the player's own window after the armor.
+        let first = if window == 0 { HOTBAR } else { cells + 1 }
+        var counts = ctx.store.counts.copy()
+        var clicks = List<Click>()
+
+        // What the cursor holds waits in an empty place that none of the moves is about.
+        var aside: i32? = none
+        if ctx.store.cursor > 0 {
+            for i in 0..i32.wrap(INVENTORY) {
+                if aside == none and counts[usize.wrap(i)] == 0 and not back.any(|m| m.held == i) { aside = some(i) }
+            }
+            // With none, the server says at the next click what is where.
+            let empty = aside else return
+            clicks.push(left(slot(first, empty)))
+        }
+
+        var from = 0
+        for m in back {
+            // A crafting table's window doesn't have the other hand.
+            let hidden = window != 0 and back.any(|o| o.grid == m.grid and o.held == OTHER_HAND)
+            if m.grid != from { clicks.push(if hidden { shift(m.grid) } else { left(m.grid) }) }
+            from = m.grid
+            if hidden { continue }
+            clicks.push(left(slot(first, m.held)))
+            if m.held >= 0 and m.held != OTHER_HAND { counts[usize.wrap(m.held)] += m.n }
+        }
+
+        var done = List<i32>()
+        for m in taken {
+            if m.held < 0 or m.held == OTHER_HAND or done.contains(m.held) { continue }
+            done.push(m.held)
+            var to = List<Move>()
+            var total = 0
+            for o in taken {
+                if o.held != m.held { continue }
+                to.push(Move { grid: o.grid, held: o.held, n: o.n })
+                total += o.n
+            }
+            let source = slot(first, m.held)
+            let has = counts[usize.wrap(m.held)]
+            clicks.push(left(source))
+            // Put into the grid from the whole stack, or first put back what the recipe doesn't need.
+            var ways = fill(if has > total { has } else { total }, to, source)
+            if has > total {
+                var other = List<Click>()
+                for _ in 0..has - total { other.push(right(source)) }
+                other.extend(fill(total, to, source))
+                if other.len() < ways.len() { ways = other }
+            }
+            clicks.extend(ways)
+        }
+        if let empty = aside { clicks.push(left(slot(first, empty))) }
+
+        for (at, button, mode) in clicks {
+            var click = Writer.new()
+            click.u8(window)
+            click.i16(i16.wrap(at))
+            click.u8(button)
+            click.u16(action)
+            click.varint(mode)
+            // The stack the client saw there. No server from 1.17 on asks.
+            click.i16(-1)
+            ctx.to_server("window_click", click)
+        }
+    }
+}

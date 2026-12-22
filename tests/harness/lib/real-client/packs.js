@@ -45,16 +45,22 @@ export function packFor (version) {
   return made.packs.find(p => p.protocols.includes(toProtocol(version)))
 }
 
+/** Whether Refract offers `pack`, one of made.json, beside the server's own: from 1.21.2, if it lends no block state. */
+export const besideOwn = (pack) => pack.protocols[0] >= 768 && !pack.states
+
 /**
  * What `version` ought to do in such a run: how many questions come before the player is in the
- * world and how many after, and how many of Refract's packs the game fetches.
+ * world and how many after, how many packs the game then loads without a question, and how many of
+ * Refract's packs it fetches.
  */
 export function expected (version, answer) {
-  const protocol = toProtocol(version)
-  const pack = packFor(version) ? 1 : 0
-  if (answer !== 'own') return { early: 0, late: pack, fetched: answer === 'no' ? 0 : pack }
-  // Every version is asked about the server's own before it is in the world, and Refract offers none beside it.
-  return { early: 1, late: 0, fetched: 0 }
+  const pack = packFor(version)
+  const one = pack ? 1 : 0
+  if (answer !== 'own') return { early: 0, late: one, unasked: 0, fetched: answer === 'no' ? 0 : one }
+  // Every version is asked about the server's own before it is in the world. That yes counts for the server,
+  // so where Refract offers its pack as well the game asks no more.
+  const beside = pack && besideOwn(pack) ? 1 : 0
+  return { early: 1, late: 0, unasked: beside, fetched: beside }
 }
 
 /**

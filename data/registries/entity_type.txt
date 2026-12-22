@@ -1,0 +1,178 @@
+# What each version of the game calls its entity types, by number, as the game itself says.
+# Written by tools/registries/collect.mjs, which has the format. Do not edit.
+= 47 1.8.9
+at 0 put ~1 Item XPOrb ~4 ThrownEgg LeashKnot Painting Arrow Snowball Fireball SmallFireball ThrownEnderpearl EyeOfEnderSignal ThrownPotion
+  ThrownExpBottle ItemFrame WitherSkull PrimedTnt FallingSand FireworksRocketEntity ~7 ArmorStand ~9 MinecartCommandBlock Boat
+  MinecartRideable MinecartChest MinecartFurnace MinecartTNT MinecartHopper MinecartSpawner Mob Monster Creeper Skeleton Spider Giant Zombie
+  Slime Ghast PigZombie Enderman CaveSpider Silverfish Blaze LavaSlime EnderDragon WitherBoss Bat Witch Endermite Guardian ~21 Pig Sheep Cow
+  Chicken Squid Wolf MushroomCow SnowMan Ozelot VillagerGolem EntityHorse Rabbit ~18 Villager ~79 EnderCrystal
+= 107 1.9
+at 3 drop 4 put AreaEffectCloud ~3
+at 24 drop 6 put SpectralArrow ShulkerBullet DragonFireball ~3
+at 69 drop 21 put Shulker ~20
+= 108 1.9.1
+= 109 1.9.2
+= 110 1.9.4
+= 210 1.10.2
+at 102 drop 18 put PolarBear ~17
+= 315 1.11
+at 1 drop 200 put item xp_orb area_effect_cloud elder_guardian wither_skeleton stray egg leash_knot painting arrow snowball fireball
+  small_fireball ender_pearl eye_of_ender_signal potion xp_bottle item_frame wither_skull tnt falling_block fireworks_rocket husk
+  spectral_arrow shulker_bullet dragon_fireball zombie_villager skeleton_horse zombie_horse armor_stand donkey mule evocation_fangs
+  evocation_illager vex vindication_illager ~3 commandblock_minecart boat minecart chest_minecart furnace_minecart tnt_minecart
+  hopper_minecart spawner_minecart ~2 creeper skeleton spider giant zombie slime ghast zombie_pigman enderman cave_spider silverfish blaze
+  magma_cube ender_dragon wither bat witch endermite guardian shulker ~20 pig sheep cow chicken squid wolf mooshroom snowman ocelot
+  villager_golem horse rabbit polar_bear llama llama_spit ~15 villager ~79 ender_crystal
+= 316 1.11.2
+= 335 1.12
+at 37 drop 3 put illusion_illager ~2
+at 105 drop 15 put parrot ~14
+= 338 1.12.1
+= 340 1.12.2
+= 393 1.13
+at 0 drop 3
+at 1 drop 6 put armor_stand
+at 3 drop 15 put bat blaze boat cave_spider chicken cod cow creeper donkey dolphin
+at 14 drop 31 put drowned elder_guardian end_crystal ender_dragon
+at 19 drop 8
+at 20 put evoker_fangs evoker experience_orb eye_of_ender falling_block firework_rocket ghast giant
+at 29 put horse husk illusioner item item_frame fireball leash_knot llama llama_spit magma_cube minecart chest_minecart
+  command_block_minecart furnace_minecart hopper_minecart spawner_minecart tnt_minecart mule mooshroom ocelot painting parrot pig pufferfish
+  zombie_pigman polar_bear tnt rabbit salmon sheep
+at 60 drop 24 put shulker_bullet silverfish skeleton skeleton_horse slime small_fireball snow_golem snowball spectral_arrow spider
+at 71 put stray tropical_fish turtle egg ender_pearl experience_bottle potion vex villager iron_golem vindicator witch wither wither_skeleton
+  wither_skull
+at 87 drop 105 put zombie zombie_horse zombie_villager phantom lightning_bolt player fishing_bobber trident
+= 401 1.13.1
+= 404 1.13.2
+= 477 1.14
+at 6 put cat
+at 27 put fox
+at 52 put panda
+at 75 put trader_llama
+at 82 put trident
+at 87 put pillager wandering_trader
+at 98 put ravager
+at 102 drop 1
+= 480 1.14.1
+= 485 1.14.2
+= 490 1.14.3
+= 498 1.14.4
+= 573 1.15
+at 4 put bee
+= 575 1.15.1
+= 578 1.15.2
+= 735 1.16
+at 13 put dolphin
+at 15 drop 1
+at 22 put evoker
+at 24 drop 1
+at 32 put hoglin
+at 36 put iron_golem
+at 41 put lightning_bolt
+at 58 put phantom
+at 60 put piglin pillager polar_bear tnt
+at 65 drop 3
+at 66 put ravager
+at 82 drop 3 put strider
+at 88 put trader_llama tropical_fish turtle
+at 93 drop 1
+at 94 drop 1
+at 100 put zoglin
+at 104 drop 3 put zombified_piglin
+= 736 1.16.1
+= 751 1.16.2
+at 61 put piglin_brute
+= 753 1.16.3
+= 754 1.16.5
+= 755 1.17
+at 3 put axolotl
+at 32 put glow_item_frame glow_squid goat
+at 49 put marker
+= 756 1.17.1
+= 757 1.18.1
+= 758 1.18.2
+= 759 1.19
+at 0 put allay
+at 9 put chest_boat
+at 32 put frog
+at 92 put tadpole
+at 105 put warden
+= 760 1.19.2
+= 761 1.19.3
+at 11 put camel
+= 762 1.19.4
+at 8 put block_display
+at 10 drop 1 put camel
+at 12 drop 1
+at 13 put chest_boat chest_minecart
+at 17 put command_block_minecart
+at 24 put egg
+at 28 put ender_pearl
+at 33 put experience_bottle
+at 40 put furnace_minecart
+at 48 put hopper_minecart
+at 52 put interaction
+at 55 put item_display
+at 65 drop 6 put mooshroom
+at 67 drop 1
+at 77 drop 1 put potion
+at 90 put sniffer
+at 93 put spawner_minecart
+at 100 drop 4 put text_display tnt tnt_minecart trader_llama
+at 105 drop 1
+= 763 1.20.1
+= 764 1.20.2
+= 765 1.20.4
+at 10 put breeze
+at 113 put wind_charge
+= 766 1.20.6
+at 2 put armadillo
+at 11 put bogged
+at 13 put breeze_wind_charge
+at 61 put ominous_item_spawner
+= 767 1.21.1
+= 768 1.21.3
+at 0 put acacia_boat acacia_chest_boat
+at 8 put bamboo_chest_raft bamboo_raft
+at 12 put birch_boat birch_chest_boat
+at 16 drop 1
+at 22 drop 1 put cherry_boat cherry_chest_boat
+at 29 put creaking creaking_transient
+at 32 put dark_oak_boat dark_oak_chest_boat
+at 40 drop 1 put enderman endermite
+at 44 drop 2 put end_crystal
+at 51 put fireball
+at 72 drop 2 put jungle_boat jungle_chest_boat
+at 79 put mangrove_boat mangrove_chest_boat
+at 85 put oak_boat oak_chest_boat
+at 88 put ominous_item_spawner
+at 90 put pale_oak_boat pale_oak_chest_boat
+at 114 put snowball
+at 116 drop 1
+at 119 put spruce_boat spruce_chest_boat
+= 769 1.21.4
+at 30 drop 1
+= 770 1.21.5
+at 99 drop 1 put splash_potion lingering_potion
+= 771 1.21.6
+at 56 put happy_ghast
+= 772 1.21.8
+= 773 1.21.10
+at 27 put copper_golem
+at 82 put mannequin
+= 774 1.21.11
+at 20 put camel_husk
+at 88 put nautilus
+at 97 put parched
+at 152 put zombie_nautilus
+= 775 26.1.2
+= 776 26.2
+at 130 put sulfur_cube
+= 777 26.3
+at 33 put cushion
+at 106 put poplar_boat poplar_chest_boat
+= 778 26.4
+at 57 put frostbite
+at 70 put ice_ball
+= 779 26.4.1
