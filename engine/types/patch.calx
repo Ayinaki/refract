@@ -238,7 +238,7 @@ fn moved(out: List<(usize, usize)>, at: usize) -> usize {
 
 @test
 fn a_mark_goes_in_and_out_of_prefixed_and_plain_patches() ! Error {
-    // Leaf litter (260 in 1.21.5) as dead bush (206), with a component of three bytes on it.
+    // Leaf litter (260 in 1.21.5) as brown dye (1005), with a component of three bytes on it.
     let down = try Ids.between(770, 769)
     let up = try Ids.between(769, 770)
     for prefixed in [false, true] {
@@ -248,9 +248,9 @@ fn a_mark_goes_in_and_out_of_prefixed_and_plain_patches() ! Error {
         patch.remove(5, -1)
         var before = Writer.new()
         patch.write(mut before)
-        assert((try patch.settle(down, 260, 206, true, (0, 6))) == 206)
+        assert((try patch.settle(down, 260, 1005, true, (0, 6))) == 1005)
         assert(patch.has_name and patch.kept == 3 and patch.gone_kept == 1)
-        assert((try patch.settle(up, 206, 207, false, (0, 6))) == 260)
+        assert((try patch.settle(up, 1005, 1016, false, (0, 6))) == 260)
         var after = Writer.new()
         patch.write(mut after)
         assert(to_hex(after.into_bytes()) == to_hex(before.into_bytes()))
@@ -261,7 +261,7 @@ fn a_mark_goes_in_and_out_of_prefixed_and_plain_patches() ! Error {
 fn a_stack_that_loses_its_item_name_gets_none() ! Error {
     var patch = Patch.new(false)
     patch.remove(ITEM_NAME, 6)
-    _ = try patch.settle(try Ids.between(770, 769), 260, 206, true, (0, 6))
+    _ = try patch.settle(try Ids.between(770, 769), 260, 1005, true, (0, 6))
     assert(patch.kept == 1 and patch.names.is_empty())
 }
 
@@ -270,7 +270,7 @@ fn a_mark_that_names_another_item_is_dropped() ! Error {
     // {"Refract|770": 2}: stone, which 1.21.4 has.
     var patch = Patch.new(false)
     patch.add(CUSTOM_DATA, 0, Writer.on(from_hex("0a03000b526566726163747c3737300000000200")))
-    assert((try patch.settle(try Ids.between(769, 770), 206, 207, false, (0, 6))) == 207)
+    assert((try patch.settle(try Ids.between(769, 770), 1005, 1016, false, (0, 6))) == 1016)
     assert(patch.kept == 0 and patch.body.len() == 0usize)
 }
 
@@ -285,9 +285,9 @@ fn a_model_goes_in_and_out_around_the_mark() ! Error {
         patch.add(CUSTOM_DATA, 0, Writer.on(from_hex("0a010001610100")))
         patch.add(3, 3, Writer.on([1, 2, 3]))
         patch.give(c, c, ours)
-        _ = try patch.settle(down, 260, 206, true, (0, 6))
+        _ = try patch.settle(down, 260, 1005, true, (0, 6))
         assert(patch.kept == 4 and (try patch.marked(770)) == some(260))
-        assert((try patch.settle(up, 206, 207, false, (0, 6))) == 260)
+        assert((try patch.settle(up, 1005, 1016, false, (0, 6))) == 260)
         patch.take_back(c, theirs)
         assert(patch.kept == 3)
         patch.take_back(c, ours)

@@ -8,8 +8,7 @@ import { describe } from '../items.js'
 const KINDS = [
   { what: 'grindstone', menu: 'grindstone', block: 'grindstone[face=floor]', slots: [['iron_sword[enchantments={sharpness:2}]', 1]], out: 2, result: 'iron_sword', min: 47 },
   { what: 'loom', menu: 'loom', block: 'loom', slots: [['white_banner', 1], ['red_dye', 1]], button: 1, out: 3, result: 'white_banner', min: 477 },
-  { what: 'cartography table', menu: 'cartography_table', block: 'cartography_table', slots: ['filled_map', 'paper'], out: 2, result: 'filled_map', min: 47 },
-  { what: 'smithing table', menu: 'smithing', block: 'smithing_table', slots: [['netherite_upgrade_smithing_template', 1], ['diamond_sword', 1], ['netherite_ingot', 1]], out: 3, result: 'netherite_sword', min: 762 }
+  { what: 'cartography table', menu: 'cartography_table', block: 'cartography_table', slots: ['filled_map', 'paper'], out: 2, result: 'filled_map', min: 47 }
 ]
 
 export default {

@@ -244,8 +244,10 @@ fallback block loom -> crafting_table
 fallback block lectern -> bookshelf
 fallback block chiseled_bookshelf -> bookshelf
 fallback block bell -> stone
-fallback block lantern | soul_lantern -> torch
-fallback block campfire | soul_campfire -> fire
+fallback block soul_lantern -> lantern
+fallback block lantern -> torch
+fallback block soul_campfire -> campfire
+fallback block campfire -> fire
 fallback block scaffolding -> ladder
 fallback block sweet_berry_bush -> dead_bush
 fallback block cornflower | lily_of_the_valley | wither_rose | torchflower | open_eyeblossom | closed_eyeblossom -> poppy
@@ -254,7 +256,8 @@ fallback block wildflowers -> dandelion
 fallback block leaf_litter -> dead_bush
 fallback block red_shrub -> poppy
 fallback block pitcher_plant | pitcher_crop | torchflower_crop -> tall_grass | air
-fallback block cactus_flower | firefly_bush | bush | short_dry_grass | tall_dry_grass -> dead_bush | air
+fallback block bush | firefly_bush -> fern
+fallback block cactus_flower | short_dry_grass | tall_dry_grass -> dead_bush | air
 fallback block decorated_pot -> flower_pot
 fallback block suspicious_sand -> sand
 fallback block suspicious_gravel -> gravel
@@ -316,6 +319,7 @@ shape block *_carpet -> white_carpet
 shape block *_bed -> red_bed
 shape block *_wall_banner -> white_wall_banner
 shape block *_banner -> white_banner
+shape item *_shulker_box | shulker_box -> purple_shulker_box | trapped_chest
 shape block *_shulker_box -> purple_shulker_box | chest
 shape block shulker_box -> purple_shulker_box | chest
 shape block *_glazed_terracotta -> terracotta
@@ -329,15 +333,68 @@ shape block *_lantern -> torch
 shape block *_golem_statue -> stone
 
 # Items with no block. Item rules also try the block rules above.
+#
+# A stand-in should do in the player's own game what the item does: put a block down or not, be thrown,
+# drunk or held, stack as high. The game acts before the server has answered.
+
+# Up to 1.12.2 the client doesn't tell the server of a placement it thinks impossible. A lantern shown
+# as a torch could never hang from a ceiling, scaffolding shown as a ladder never stand on the
+# ground. These are items the client lets be used anywhere, and what is placed looks as the block
+# rules say.
+fallback item lantern -> glowstone_dust
+fallback item soul_lantern -> lantern
+fallback item scaffolding -> sugar_cane
+fallback item end_rod -> blaze_rod
+fallback item pointed_dripstone -> flint
+fallback item soul_campfire -> campfire
+fallback item campfire -> blaze_powder
+fallback item barrel | copper_chest | *_copper_chest -> trapped_chest -- two chests side by side take no third
+fallback item leaf_litter -> brown_dye
+fallback item short_dry_grass | tall_dry_grass -> wheat
+fallback item cactus_flower | spore_blossom | pink_petals | brain_coral | brain_coral_fan -> pink_dye
+fallback item bubble_coral | bubble_coral_fan -> purple_dye
+fallback item fire_coral | fire_coral_fan | crimson_roots | weeping_vines -> red_dye | rose_red
+fallback item horn_coral | horn_coral_fan | wildflowers -> yellow_dye | dandelion_yellow
+fallback item tube_coral | tube_coral_fan -> blue_dye | lapis_lazuli
+fallback item dead_brain_coral_fan | dead_bubble_coral_fan | dead_fire_coral_fan | dead_horn_coral_fan | dead_tube_coral_fan -> gray_dye
+fallback item warped_roots | warped_fungus | nether_sprouts | twisting_vines -> cyan_dye
+fallback item crimson_fungus -> nether_wart -- a mushroom isn't put down in daylight
+fallback item wither_rose -> black_dye | ink_sac -- it grows on netherrack too, a flower doesn't
+fallback item pale_hanging_moss -> light_gray_dye
+fallback item hanging_roots -> stick
+fallback item big_dripleaf | small_dripleaf -> green_dye
+fallback item amethyst_cluster | large_amethyst_bud | medium_amethyst_bud | small_amethyst_bud -> purple_dye
+fallback item glow_lichen | light -> glowstone_dust
+fallback item resin_clump -> orange_dye
+fallback item sculk_vein -> black_dye
+fallback item shelf_mushroom -> bowl
+fallback item candle -> bone -- a second candle goes on top of the first, a torch doesn't
+fallback item white_candle -> white_dye
+fallback item orange_candle -> orange_dye
+fallback item magenta_candle -> magenta_dye
+fallback item light_blue_candle -> light_blue_dye
+fallback item yellow_candle -> yellow_dye
+fallback item lime_candle -> lime_dye
+fallback item pink_candle -> pink_dye
+fallback item gray_candle -> gray_dye
+fallback item light_gray_candle -> light_gray_dye
+fallback item cyan_candle -> cyan_dye
+fallback item purple_candle -> purple_dye
+fallback item blue_candle -> blue_dye
+fallback item brown_candle -> brown_dye
+fallback item green_candle -> green_dye
+fallback item red_candle -> red_dye
+fallback item black_candle -> black_dye
 fallback item ~netherite -> diamond
 fallback item netherite_ingot | netherite_scrap -> diamond
 fallback item ~copper -> iron
 fallback item ~raw -> -
-fallback item raw_iron -> iron_ore
-fallback item raw_gold -> gold_ore
+fallback item raw_iron -> clay_ball -- a lump that can be smelted, and not a block like the ore
+fallback item raw_copper -> brick
+fallback item raw_gold -> glowstone_dust
 fallback item amethyst_shard -> quartz
 fallback item spyglass -> compass
-fallback item bundle -> leather
+fallback item bundle -> saddle -- leather, one to a slot, and does nothing when used
 fallback item *_bundle -> bundle | leather
 fallback item *_harness -> saddle
 fallback item happy_ghast_spawn_egg -> ghast_spawn_egg
@@ -350,7 +407,8 @@ shape item *_chest_boat -> oak_chest_boat | oak_boat | boat
 shape item *_raft -> oak_boat | boat
 shape item *_chest_raft -> oak_chest_boat | oak_boat | boat
 fallback item music_disc_* -> music_disc_13
-fallback item *_pottery_sherd | *_smithing_template | *_banner_pattern -> brick | paper
+fallback item *_banner_pattern -> globe_banner_pattern | paper -- the loom lets the player put one in
+fallback item *_pottery_sherd | *_smithing_template -> brick | paper
 fallback item *_armor_trim_smithing_template -> paper
 shape item *_horse_armor -> iron_horse_armor | saddle
 fallback item blue_dye -> lapis_lazuli -- the dyes before 1.14
@@ -363,27 +421,26 @@ fallback item glow_ink_sac -> ink_sac
 fallback item goat_horn -> bone
 fallback item echo_shard | disc_fragment_5 -> flint
 fallback item recovery_compass -> compass
-fallback item brush -> feather
+fallback item brush -> shears -- wears out, one to a slot, and does nothing to sand
 fallback item mace -> iron_sword
 fallback item breeze_rod -> blaze_rod
-fallback item wind_charge -> fire_charge
-fallback item ominous_trial_key | trial_key -> tripwire_hook
-fallback item ominous_bottle -> experience_bottle
-fallback item wolf_armor -> leather
+fallback item wind_charge -> experience_bottle -- thrown, and 64 to a slot; a fire charge sets the ground on fire
+fallback item ominous_trial_key | trial_key -> name_tag
+fallback item ominous_bottle -> honey_bottle | potion -- drunk, not thrown
+fallback item wolf_armor -> iron_horse_armor -- the game colors leather
 fallback item armadillo_scute | turtle_scute | scute -> leather
 fallback item crossbow -> bow
 fallback item trident -> iron_sword
-fallback item shield -> leather
-fallback item totem_of_undying -> golden_apple
+fallback item shield -> iron_sword -- 1.8 guards with a sword
+fallback item totem_of_undying -> golden_horse_armor -- gold, one to a slot, and can't be eaten
 fallback item phantom_membrane -> leather
 fallback item nautilus_shell | heart_of_the_sea -> prismarine_shard
 fallback item tropical_fish | pufferfish | salmon | cod -> cod | raw_fish | fish
 fallback item tropical_fish_bucket | pufferfish_bucket | salmon_bucket | cod_bucket | axolotl_bucket | tadpole_bucket -> water_bucket
-fallback item powder_snow_bucket -> snowball
 fallback item ice_ball -> snowball
 fallback item sweet_berries | glow_berries -> apple
 fallback item suspicious_stew -> mushroom_stew
-fallback item knowledge_book -> book
+fallback item knowledge_book -> enchanted_book
 fallback item debug_stick -> stick
 shape item *_bucket -> bucket
 shape item *_sword -> iron_sword
@@ -421,7 +478,6 @@ fallback block frosted_ice -> ice
 fallback block void_air | cave_air -> air
 
 # Items first where the block rule below would give an item that means something else.
-fallback item turtle_egg -> egg
 fallback item structure_void -> barrier
 fallback item mushroom_stem -> brown_mushroom_block
 fallback item smooth_quartz -> quartz_block -- without "smooth" it is the mineral
@@ -430,14 +486,16 @@ fallback item birch_wood -> birch_log
 fallback item jungle_wood -> jungle_log
 fallback item acacia_wood -> acacia_log
 fallback item dark_oak_wood -> dark_oak_log
-fallback item kelp | dried_kelp | seagrass | sea_pickle -> wheat_seeds
-fallback item beetroot -> carrot
+fallback item kelp | seagrass | sea_pickle -> wheat_seeds
+fallback item dried_kelp -> cookie
+fallback item beetroot -> apple
 fallback item beetroot_seeds | torchflower_seeds | pitcher_pod -> wheat_seeds
 fallback item beetroot_soup -> mushroom_stew
-fallback item chorus_fruit | popped_chorus_fruit -> apple
-fallback item dragon_breath -> glass_bottle
+fallback item chorus_fruit -> apple
+fallback item popped_chorus_fruit -> nether_brick
+fallback item dragon_breath -> magenta_dye -- an empty bottle is filled at water
 fallback item elytra -> leather_chestplate -- worn in the chest slot
-fallback item end_crystal -> ender_eye
+fallback item end_crystal -> nether_star
 fallback item shulker_shell -> purple_dye
 fallback item lingering_potion | splash_potion -> potion
 fallback item spectral_arrow | tipped_arrow -> arrow
@@ -456,7 +514,6 @@ fallback block *_coral | *_coral_fan | *_coral_wall_fan -> dead_bush | poppy
 fallback block sea_pickle -> water
 fallback block beetroots -> wheat
 fallback block end_gateway -> end_portal
-fallback block campfire | soul_campfire -> fire | torch
 fallback block candle_cake -> cake
 fallback block copper_torch -> torch
 fallback block copper_wall_torch -> wall_torch | torch

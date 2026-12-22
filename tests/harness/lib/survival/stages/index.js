@@ -28,6 +28,7 @@ import protectedArea from './protected.js'
 import stonecutter from './stonecutter.js'
 import newBlocks from './new-blocks.js'
 import blockLooks from './block-looks.js'
+import stand from './stand.js'
 import storage from './storage.js'
 import crafting from './crafting.js'
 import furnaces from './furnaces.js'
@@ -39,8 +40,52 @@ import trading from './trading.js'
 import riding from './riding.js'
 import lectern from './lectern.js'
 import workshop from './workshop.js'
+import smithing from './smithing.js'
 import closing from './closing.js'
 import pockets from './pockets.js'
 
-export const STAGES = [dig, newBlocks, blockLooks, refused, pickup, drop, names, place, fire, teleport, text, kick, substitute, window, guesses, fastClicks, use, sneak, effects, vitals, worlds, fight, swing, mobNames, mobLooks, scoreboard, protectedArea,
-  stonecutter, storage, crafting, furnaces, brewing, anvil, enchanting, beacon, trading, riding, lectern, workshop, closing, pockets]
+export const STAGES = [
+  dig,
+  newBlocks,
+  blockLooks,
+  stand,
+  refused,
+  pickup,
+  drop,
+  names,
+  place,
+  fire,
+  teleport,
+  text,
+  kick,
+  substitute,
+  window,
+  guesses,
+  fastClicks,
+  use,
+  sneak,
+  effects,
+  vitals,
+  worlds,
+  fight,
+  swing,
+  mobNames,
+  mobLooks,
+  scoreboard,
+  protectedArea,
+  stonecutter,
+  storage,
+  crafting,
+  furnaces,
+  brewing,
+  anvil,
+  enchanting,
+  beacon,
+  trading,
+  riding,
+  lectern,
+  workshop,
+  smithing,
+  closing,
+  pockets
+]

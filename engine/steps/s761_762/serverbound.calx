@@ -6,6 +6,7 @@ module steps.s761_762.serverbound
 import step.{Ctx, Handler}
 import steps.s761_762.store.{Store}
 import types.v120
+import types.window.{NOWHERE, NO_STATE}
 
 const MAX_LIST: usize = 128
 
@@ -19,15 +20,35 @@ impl Handler<Store> for SetCreativeModeSlot {
     }
 }
 
-/// `window_click` (vanilla `container_click`): the changed slots' stacks and the carried one.
+/// `window_click` (vanilla `container_click`): the changed slots' stacks and the carried one. In a
+/// smithing table shown as a hopper the slot is counted over, and what the client thinks the click did
+/// is left out, so that the server sends the whole window (`types.window`).
 pub struct ContainerClick {}
 
 impl Handler<Store> for ContainerClick {
     fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = try ctx.r.u8()
+        ctx.w.u8(window)
+        let state = try ctx.r.varint()
+        let slot = try ctx.r.i16()
+        if ctx.store.smithing.is(i32(window)) {
+            let server = ctx.store.smithing.up(i32(slot))
+            ctx.w.varint(NO_STATE)
+            ctx.w.i16(i16.wrap(server))
+            // Button and mode. Nothing is thrown, swapped or dragged at a pane: a plain click there does
+            // nothing.
+            let button = try ctx.r.u8()
+            let mode = try ctx.r.varint()
+            ctx.w.u8(if server == NOWHERE { 0 } else { button })
+            ctx.w.varint(if server == NOWHERE { 0 } else { mode })
+            _ = ctx.r.rest()
+            ctx.w.varint(0)
+            ctx.w.present(false)
+            return
+        }
+        ctx.w.varint(state)
+        ctx.w.i16(slot)
         try ctx.r.copy_to(mut ctx.w, 1usize)
-        ctx.w.varint(try ctx.r.varint())
-        // Slot, button.
-        try ctx.r.copy_to(mut ctx.w, 3usize)
         ctx.w.varint(try ctx.r.varint())
         let n = try ctx.r.count(MAX_LIST)
         ctx.w.varint(i32.wrap(n))

@@ -1,0 +1,106 @@
+/// A window the client has no menu for, shown in one that it has with more slots. The client numbers
+/// the slots as its own menu lays them out, and the server knows only those of the window it opened,
+/// so slots are counted over both ways. A slot the server doesn't have holds a pane (`FILLER`) and
+/// takes nothing.
+///
+/// The client works out by its own menu's rules what a click does, which are not the server's. So the
+/// step sends such a click with a state ID the server never gave, and the server answers with the whole
+/// window (`handleContainerClick`, `broadcastFullState`, 1.17.1 and 26.4.1 jars), as it does for clients
+/// up to 1.16.5 (`types.v117.unknown_result`).
+module types.window
+
+/// No server's state ID: they are 15 bits (`AbstractContainerMenu.incrementStateId`).
+pub const NO_STATE: i32 = -1
+
+/// Outside every slot, where a click throws what the cursor holds.
+pub const OUTSIDE: i32 = -999
+
+/// Outside too, but nothing happens. Vanilla takes a click there and does nothing with it
+/// (`isValidSlotIndex` and `doClick`, 1.17.1 and 26.4.1 jars), and then answers it.
+pub const NOWHERE: i32 = -1
+
+/// The container's part of an open window that is shown as another. The player's slots come after it.
+pub struct ShownAs {
+    window: i32
+    /// The server's slot for each of the client's, -1 for one with a pane.
+    slots: List<i32>
+    /// How many slots the server's window has before the player's.
+    size: i32
+}
+
+impl ShownAs {
+    /// No such window is open.
+    pub fn new() -> ShownAs {
+        return ShownAs { window: -1, slots: [], size: 0 }
+    }
+
+    /// Window `window` of the server, with `size` slots before the player's, is open as one with the
+    /// slots `slots`.
+    pub fn open(mut self, window: i32, slots: own List<i32>, size: i32) {
+        self.window = window
+        self.slots = slots
+        self.size = size
+    }
+
+    /// Another window opened, or none is open any more.
+    pub fn close(mut self) {
+        self.window = -1
+    }
+
+    /// Whether `window` is the one shown as another.
+    pub fn is(self, window: i32) -> bool {
+        return window == self.window and window >= 0
+    }
+
+    /// The client's slot `slot` as the server counts, `NOWHERE` for a pane.
+    pub fn up(self, slot: i32) -> i32 {
+        if slot < 0 { return slot }
+        let mine = i32.wrap(self.slots.len())
+        if slot >= mine { return slot - mine + self.size }
+        return self.slots[usize.wrap(slot)]
+    }
+
+    /// The server's slot `slot` as the client counts, or none if the client has no place for it.
+    pub fn down(self, slot: i32) -> i32? {
+        if slot < 0 { return some(slot) }
+        if slot >= self.size { return some(slot - self.size + i32.wrap(self.slots.len())) }
+        let at = self.slots.position(|s| s == slot) else return none
+        return some(i32.wrap(at))
+    }
+
+    /// All `stacks` of the server's window, each written out, as the client's window has them. `pane` is
+    /// what fills the other slots.
+    pub fn fill(self, stacks: List<List<u8>>, pane: List<u8>) -> List<List<u8>> {
+        var out = List<List<u8>>()
+        for slot in self.slots {
+            let at = usize.wrap(slot)
+            out.push(if slot >= 0 and at < stacks.len() { stacks[at].copy() } else { pane.copy() })
+        }
+        for (n, stack) in stacks.enumerate() {
+            if i32.wrap(n) >= self.size { out.push(stack.copy()) }
+        }
+        return out
+    }
+}
+
+@test
+fn slots_are_counted_over_both_ways() {
+    var shown = ShownAs.new()
+    assert(not shown.is(-1) and not shown.is(3))
+    // Four slots in a window of five: a pane before the last.
+    shown.open(3, [0, 1, 2, -1, 3], 4)
+    assert(shown.is(3) and not shown.is(0))
+    assert([0, 2, 3, 4, 5, 40, OUTSIDE].map(|s| shown.up(s)) == [0, 2, NOWHERE, 3, 4, 39, OUTSIDE])
+    assert([0, 2, 3, 4, 39, -1].map(|s| shown.down(s)) == [some(0), some(2), some(4), some(5), some(40), some(-1)])
+    let stacks: List<List<u8>> = [[10u8], [11u8], [12u8], [13u8], [14u8], [15u8]]
+    assert(shown.fill(stacks, [99u8]) == [[10u8], [11u8], [12u8], [99u8], [13u8], [14u8], [15u8]])
+    shown.close()
+    assert(not shown.is(3))
+}
+
+@test
+fn a_slot_without_a_place_is_left_out() {
+    var shown = ShownAs.new()
+    shown.open(1, [0, 2], 3)
+    assert(shown.down(1) == none and shown.down(2) == some(1) and shown.down(3) == some(2))
+}

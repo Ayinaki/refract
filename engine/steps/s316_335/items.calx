@@ -499,7 +499,7 @@ fn a_substitute_says_what_it_is_and_goes_back_as_itself() ! Error {
         (335, 316, "016301000000", "0163010000", "§rWhite Bed"),
         (316, 315, "01c405000000", "0173050000", "§rIron Nugget"),
         (315, 210, "00da40000000", "0017400000", "§rObserver"),
-        (315, 210, "01c101000000", "0142010000", "§rTotem of Undying"),
+        (315, 210, "01c101000000", "01a2010000", "§rTotem of Undying"),
         (210, 110, "00d602000000", "002302000e", "§rNether Wart Block"),
     ]
     for (hi, lo, stack, head, label) in cases {

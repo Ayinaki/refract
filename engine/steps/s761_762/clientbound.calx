@@ -3,14 +3,16 @@
 /// Both write NBT with a root name and block entity data alike.
 module steps.s761_762.clientbound
 
-import nbt.tag.{Form, copy}
+import nbt.tag.{Form, copy, write}
 import std.bytes.{base64}
+import std.nbt.{Tag}
 import step.{Ctx, Handler}
 import steps.s761_762.names.{DROWN, FIRE, FREEZE, SWEET_BERRY_BUSH, THORNS}
 import steps.s761_762.store.{BOAT_WOOD, FALLING_BLOCK, KIND_BOAT, KIND_HIDDEN, KIND_HORSE, KIND_SNIFFER, Store, kind_of, old_menu, old_wood}
 import types.chunk.{sections_counted}
 import types.substitute.{note}
 import types.v120
+import types.window.{NOWHERE}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
@@ -244,27 +246,60 @@ impl Handler<Store> for BlockEntityData {
     }
 }
 
-/// `open_window` (vanilla `open_screen`): the menu type (`store.old_menu`). 1.19.3 has no
-/// smithing table with a template slot, so that one isn't opened, and the server is told it was
-/// closed: the player can't use it (a 1.20 server's smithing table always has the slot).
+/// 1.19.3's `hopper` menu (registry report): five plain slots, on every client from 1.8 on.
+const HOPPER: i32 = 15
+
+/// The hopper's slots as a smithing table's: template, base, addition, a pane, result (`SmithingMenu`,
+/// 1.19.4 jar).
+const SMITHING_AS_HOPPER: [i32; 5] = [0, 1, 2, -1, 3]
+const SMITHING_SLOTS: i32 = 4
+
+/// A light gray pane with a blank name, which fills the slot between the materials and the result.
+const PANE: i32 = 457
+const PANE_NAME: str = "\{\"text\":\" \"\}"
+
+/// `open_window` (vanilla `open_screen`): the menu type (`store.old_menu`). 1.19.3's smithing table has
+/// no slot for a template, which every upgrade and trim of a 1.20 server takes. So it opens as a hopper,
+/// under its own title.
 pub struct OpenWindow {}
 
 impl Handler<Store> for OpenWindow {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let window = try ctx.r.varint()
-        let menu = try ctx.r.varint()
-        let old = old_menu(menu) else {
-            var close = Writer.new()
-            close.u8(u8.wrap(window))
-            ctx.to_server("close_window", close)
-            return
+        ctx.w.varint(window)
+        if let old = old_menu(try ctx.r.varint()) {
+            ctx.store.smithing.close()
+            ctx.w.varint(old)
+        } else {
+            ctx.store.smithing.open(window, SMITHING_AS_HOPPER.to_list(), SMITHING_SLOTS)
+            ctx.w.varint(HOPPER)
         }
-        var w = Writer.new()
-        w.varint(window)
-        w.varint(old)
-        ctx.r.copy_rest_to(mut w)
-        ctx.to_client("open_window", w)
+        ctx.r.copy_rest_to(mut ctx.w)
     }
+}
+
+/// `craft_progress_bar` (vanilla `container_set_data`): a smithing table's says that the items make
+/// nothing (`SmithingMenu.hasRecipeError`, 1.19.4 jar). A hopper has none, and the client fails on it.
+pub struct ContainerSetData {}
+
+impl Handler<Store> for ContainerSetData {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        if ctx.store.smithing.is(i32(try ctx.r.u8())) { return }
+        ctx.pass()
+    }
+}
+
+fn pane() -> List<u8> {
+    var name = LinkedMap<String, Tag>()
+    name.insert(String("Name"), Tag.String(String(PANE_NAME)))
+    var fields = LinkedMap<String, Tag>()
+    fields.insert(String("display"), Tag.Compound(name))
+    var w = Writer.new()
+    w.present(true)
+    w.varint(PANE)
+    w.i8(1)
+    write(mut w, Form.Named, some(Tag.Compound(fields)))
+    return w.into_bytes()
 }
 
 /// `spawn_entity` (vanilla `add_entity`): the entity type, and a falling block's state. The
@@ -452,13 +487,27 @@ pub struct ContainerContent {}
 
 impl Handler<Store> for ContainerContent {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try ctx.r.copy_to(mut ctx.w, 1usize)
+        let window = try ctx.r.u8()
+        ctx.w.u8(window)
         ctx.w.varint(try ctx.r.varint())
         let n = try ctx.r.count(MAX_LIST)
-        ctx.w.varint(i32.wrap(n))
-        for _ in 0usize..n {
-            note(mut ctx)
-            try v120.slot(ctx.store.down, mut ctx.r, mut ctx.w)
+        if ctx.store.smithing.is(i32(window)) {
+            var stacks = List<List<u8>>()
+            for _ in 0usize..n {
+                note(mut ctx)
+                var stack = Writer.new()
+                try v120.slot(ctx.store.down, mut ctx.r, mut stack)
+                stacks.push(stack.into_bytes())
+            }
+            let shown = ctx.store.smithing.fill(stacks, pane())
+            ctx.w.count(shown.len())
+            for stack in shown { ctx.w.raw(stack) }
+        } else {
+            ctx.w.count(n)
+            for _ in 0usize..n {
+                note(mut ctx)
+                try v120.slot(ctx.store.down, mut ctx.r, mut ctx.w)
+            }
         }
         note(mut ctx)
         try v120.slot(ctx.store.down, mut ctx.r, mut ctx.w)
@@ -470,9 +519,12 @@ pub struct ContainerSetSlot {}
 
 impl Handler<Store> for ContainerSetSlot {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try ctx.r.copy_to(mut ctx.w, 1usize)
+        let window = try ctx.r.u8()
+        ctx.w.u8(window)
         ctx.w.varint(try ctx.r.varint())
-        try ctx.r.copy_to(mut ctx.w, 2usize)
+        let slot = try ctx.r.i16()
+        // A smithing table has no slot without a place in the hopper.
+        ctx.w.i16(if ctx.store.smithing.is(i32(window)) { i16.wrap(ctx.store.smithing.down(i32(slot)) ?? NOWHERE) } else { slot })
         note(mut ctx)
         try v120.slot(ctx.store.down, mut ctx.r, mut ctx.w)
     }

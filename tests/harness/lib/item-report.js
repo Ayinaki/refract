@@ -34,6 +34,7 @@ export function versions (protocols) {
 const OF_A_STAND_IN = {
   kind: ['Another kind of thing', 'What the item is and what it is shown as.'],
   places: ['A block for an item, or an item for a block', 'The game puts a block down by itself before the server has answered, or doesn\'t.'],
+  'held back': ['Not let go everywhere', 'Up to 1.12.2 the game says nothing to the server of a block it thinks can\'t go there.'],
   use: ['Used another way', 'What holding the use button does in the player\'s own game.'],
   stack: ['Another stack size', 'The game takes its limit from the stand-in, and doesn\'t let the player stack past it.'],
   wear: ['Durability', 'Whether the item has a durability bar.'],
@@ -84,10 +85,10 @@ export function itemReport (reports, stacks, reasons) {
     '## By version', '',
     'The columns from "Another kind" on count stand-ins that differ from the real item in a way a player can notice. The last column counts',
     'stacks that don\'t come back whole when a creative player moves them.', '',
-    ...table(['Version', 'Not in that game', 'Broken', 'Another kind', 'Block or item', 'Used another way', 'Stack size', 'Durability', 'Material', 'Known word in English', 'Changed on the way back'],
+    ...table(['Version', 'Not in that game', 'Broken', 'Another kind', 'Block or item', 'Held back', 'Used another way', 'Stack size', 'Durability', 'Material', 'Known word in English', 'Changed on the way back'],
       reports.map(r => [
         versions([r.protocol]), r.rows.filter(([, x]) => !x.native).length, r.faults.filter(f => BROKEN.includes(f.class)).length,
-        ...['kind', 'places', 'use', 'stack', 'wear', 'made of', 'language'].map(c => plain(r, c)), `${wrongBack(r)} of ${r.sent}`
+        ...['kind', 'places', 'held back', 'use', 'stack', 'wear', 'made of', 'language'].map(c => plain(r, c)), `${wrongBack(r)} of ${r.sent}`
       ])),
     'Broken: a packet the game can\'t read, an item it doesn\'t have, a wrong count, or a stack Refract failed to translate.', ''
   ]

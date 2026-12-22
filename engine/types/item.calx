@@ -3253,28 +3253,28 @@ fn there_and_back(hi: i32, lo: i32, stack: str, named: bool = true) -> (String, 
 
 @test
 fn a_stand_in_is_named_and_marked_and_comes_back_as_it_was() ! Error {
-    // 64 leaf litter (260) of 1.21.5 is dead bush (206) in 1.21.4: custom_data {"Refract|770":
+    // 64 leaf litter (260) of 1.21.5 is brown dye (1005) in 1.21.4: custom_data {"Refract|770":
     // 521}, the item times two and one for the name, and item_name "Leaf Litter".
     let (shown, back) = try there_and_back(770, 769, "4084020000")
-    assert(shown == "40ce010200000a03000b526566726163747c37373000000209000608000b4c656166204c6974746572", "{shown}")
+    assert(shown == "40ed070200000a03000b526566726163747c37373000000209000608000b4c656166204c6974746572", "{shown}")
     assert(back == "4084020000", "{back}")
-    // A real dead bush stays bare.
-    let (bush, same) = try there_and_back(770, 769, "40cf010000")
-    assert(bush == "40ce010000" and same == "40cf010000")
+    // A real brown dye stays bare.
+    let (dye, same) = try there_and_back(770, 769, "40f8070000")
+    assert(dye == "40ed070000" and same == "40f8070000")
 }
 
 @test
 fn a_stand_in_keeps_its_own_name_and_data() ! Error {
     // custom_data {a: 1b}: the mark goes in beside it, and it is what is left.
     let (data, data_back) = try there_and_back(770, 769, "0184020100000a010001610100")
-    assert(data == "01ce010200000a010001610103000b526566726163747c37373000000209000608000b4c656166204c6974746572", "{data}")
+    assert(data == "01ed070200000a010001610103000b526566726163747c37373000000209000608000b4c656166204c6974746572", "{data}")
     assert(data_back == "018402010000070a010001610100", "{data_back}")
     // custom_name "x" (5 in both): no other name is added.
     let (custom, custom_back) = try there_and_back(770, 769, "01840201000508000178")
-    assert(custom == "01ce0102000508000178000a03000b526566726163747c3737300000020800", "{custom}")
+    assert(custom == "01ed0702000508000178000a03000b526566726163747c3737300000020800", "{custom}")
     assert(custom_back == "0184020100050408000178", "{custom_back}")
     // Entity metadata: the mark alone.
     let (frame, frame_back) = try there_and_back(770, 769, "0184020000", false)
-    assert(frame == "01ce010100000a03000b526566726163747c3737300000020800", "{frame}")
+    assert(frame == "01ed070100000a03000b526566726163747c3737300000020800", "{frame}")
     assert(frame_back == "0184020000", "{frame_back}")
 }

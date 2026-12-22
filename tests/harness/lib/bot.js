@@ -123,7 +123,25 @@ export function entityName (name) {
 // The 1.13.1 server reports use 1.13.2 block and item IDs, while
 // minecraft-data assigns 1.13.0 IDs to both 393 and 401. Keep the 401
 // wire codec (short slots) and change only this bot's registry indexes.
+// Boxes Mojang's 1.8.9 has and minecraft-data gives as those of 1.9, by metadata (tools/blocks reads them from the game).
+const BOXES_1_8 = {
+  ladder: Array.from({ length: 16 }, (_, side) => [side === 3 ? [0, 0, 0, 1, 1, 0.125] : side === 4 ? [0.875, 0, 0, 1, 1, 1] : side === 5 ? [0, 0, 0, 0.125, 1, 1] : [0, 0, 0.875, 1, 1, 1]]),
+  waterlily: Array(16).fill([[0, 0, 0, 1, 0.015625, 1]]),
+  farmland: Array(16).fill([[0, 0, 0, 1, 1, 1]])
+}
+
+// Before 1.13 prismarine-block gives every ladder, door or bed the box of metadata 0, although the data has one for each.
+function boxesByMetadata (registry, protocol) {
+  const { blocks, shapes } = registry.blockCollisionShapes
+  for (const block of Object.values(registry.blocks)) {
+    const own = blocks[block.name]
+    if (Array.isArray(own)) block.stateShapes = own.map(id => shapes[id])
+    if (protocol === 47 && BOXES_1_8[block.name]) block.stateShapes = BOXES_1_8[block.name]
+  }
+}
+
 export function prepareRegistry (registry, protocol) {
+  if (protocol < 393) boxesByMetadata(registry, protocol)
   if (protocol !== 401) return
   const ids = require('minecraft-data')('1.13.2')
   for (const key of ['blocks', 'blocksByName', 'blocksByStateId', 'blocksArray', 'items', 'itemsByName', 'itemsArray']) {

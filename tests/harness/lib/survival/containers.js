@@ -17,8 +17,8 @@ export function shownMenu (protocol, menu) {
     case 'lectern':
     case 'loom':
     case 'stonecutter': return before(477, null)
-    // The template of 1.20's smithing table has no slot in the older window.
-    case 'smithing': return before(762, null)
+    // The older smithing table has no slot for the template, and the oldest clients have no such table.
+    case 'smithing': return before(762, 'hopper')
     case 'crafter_3x3': return before(765, 'generic_3x3')
     case 'jukebox': return before(778, 'generic_9x3')
     default: return menu
