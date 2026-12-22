@@ -477,7 +477,7 @@ fallback block end_stone_bricks -> end_stone
 fallback block purpur_block | purpur_pillar -> end_stone
 fallback block quartz_bricks -> quartz_block
 fallback block resin_block -> red_terracotta | terracotta | red_sandstone
-fallback block resin_bricks | chiseled_resin_bricks -> bricks
+fallback block resin_bricks | chiseled_resin_bricks -> nether_bricks
 fallback block polished_blackstone_bricks | deepslate_bricks | deepslate_tiles -> stone_bricks
 fallback block cracked_polished_blackstone_bricks | cracked_deepslate_bricks | cracked_deepslate_tiles -> cracked_stone_bricks
 fallback block nether_gold_ore -> gold_ore
@@ -511,6 +511,7 @@ fallback item glow_item_frame -> item_frame
 fallback item warped_fungus_on_a_stick -> carrot_on_a_stick
 fallback item blue_egg | brown_egg -> egg
 fallback item resin_brick -> brick
+fallback item copper_axe -> golden_axe
 fallback item pottery_shard_* -> brick -- 1.19.4's experimental shards are fired clay
 fallback item ~spear -> sword -- 1.21.11 spears are melee weapons of the same tiers
 fallback item ~nautilus -> horse -- nautilus armour is the nautilus's horse armour
