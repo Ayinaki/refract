@@ -17,6 +17,12 @@ pub const CAMEL_FIRST: u8 = 19
 /// The coat a camel gets as a horse: 1, creamy (`Horse.DATA_ID_TYPE_VARIANT` and `Variant`, 1.19.2 jar).
 pub const CAMEL_COAT: i32 = 1
 
+/// An effect cloud and the radius at 8, a float. A new one's is 3 from 1.19.3 on and 0.5 before
+/// (`AreaEffectCloud.defineSynchedData`, 1.19.2 and 1.19.3 jars), and a server doesn't send what a
+/// new one has.
+pub const EFFECT_CLOUD: i32 = 1
+pub const CLOUD_RADIUS: u8 = 8
+
 /// The boat and the boat with chest. Their wood is an int entry (`Boat.DATA_ID_TYPE`, both jars).
 /// 1.19.3 added bamboo, 7. 1.19.2 gets oak for it, as for the bamboo raft item (mapping report).
 pub const BOAT: i32 = 8

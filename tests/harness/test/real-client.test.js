@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import net from 'node:net'
 import { allowed, fill, librariesOf, offlineUuid, startLine } from '../lib/real-client/mojang.js'
+import { LOADED } from '../lib/real-client/client.js'
 import { startGate } from '../lib/real-client/gate.js'
 import { newTroubles, rawKeys, shape, troubles } from '../lib/real-client/logs.js'
 import { aim, slotPoint } from '../lib/real-client/player.js'
@@ -104,8 +105,22 @@ test('the gate holds the client until it opens, then passes bytes both ways', as
   open()
   await new Promise(resolve => setTimeout(resolve, 300))
   assert.equal(heard, '>knock')
+  // Such as the game fetching a pack. Nobody opens for this one, and it must not wait.
+  const second = net.connect({ port: gate.port, host: '127.0.0.1' })
+  const answer = new Promise(resolve => second.once('data', d => resolve(String(d))))
+  second.write('again')
+  assert.equal(await answer, '>again')
   await gate.stop()
   echo.close()
+})
+
+test('every version says when it has loaded what it draws with', () => {
+  for (const line of [
+    'Created: 512x512 textures-atlas',
+    'Created: 256x128x0 minecraft:textures/atlas/mob_effects.png-atlas',
+    'Created: 1024x1024x0 minecraft:textures/atlas/gui.png-atlas'
+  ]) assert.match(line, LOADED)
+  assert.doesNotMatch('Created: 512x256x0 minecraft:textures/atlas/particles.png-atlas', LOADED)
 })
 
 test('the gate lists the packs a client asks for', async () => {

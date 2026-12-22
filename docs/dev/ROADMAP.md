@@ -45,10 +45,10 @@ packets. Its rows marked "Open" are what is left:
 
 ### Blocks
 
-- **Blocks that break at one click for the client but not for the server** (lanterns, candles, amethyst, bamboo, eggs) can't be
-  broken on 1.18.2 and older. *Measured.* Fixed in #163. What stays: of several such blocks clicked within about half a second of
-  each other, one can come back once, because the server finishes one block at a time (*measured* in Mojang's own 1.8.9 and
-  1.12.2). Start: `engine/steps/s758_759/digs.calx`, which could keep the lost dig and send it again.
+- **Several slow blocks clicked away quickly in a row** on 1.18.2 and older, blocks that break at one click for the client
+  only (lanterns, candles, amethyst, bamboo, eggs). Of those clicked within about half a second of each other one can come
+  back once, because the server finishes one block at a time. *Measured* in Mojang's own 1.8.9 and 1.12.2. One at a time they
+  break. Start: `engine/steps/s758_759/digs.calx`, which could keep the lost dig and send it again.
 - **Digs that end too early for the server**: deepslate as stone, a copper bulb as a redstone lamp, bells, some slabs. The server
   now finishes the dig, so the block can flash back for a moment. Deepslate redstone ore may come back when it is hit early.
   *Read in code.*
@@ -65,20 +65,18 @@ packets. Its rows marked "Open" are what is left:
 - **Placing and using has not been gone through**: both halves of doors, beds and tall plants after a refusal, slabs onto slabs,
   blocks that turn by the player's look, placing against a stand-in, buckets and waterlogging before 1.13, and every block that
   answers a click. `place`, `use` and `refused` in the survival suite cover samples.
-- **The biome may be read at the wrong height** on 1.14.4 and older, whose world is shown 64 blocks higher. Water, grass and rain
-  would have the wrong colour in places. *Read in code.*
 - Known from #147: a hole dug from more than 5.5 blocks away stays open on the client, a sign put back has no text, and a bucket
   emptied under spawn protection can leave water only the client sees. *Read in code.*
 
 ### Movement
 
 - **Blocks that are lower or narrower on the client than on the server.** On 1.8.9 the barrel, shulker boxes and soul soil are 1/8
-  lower, a lily pad 1/64 high instead of 3/32, a ladder 1/8 thick instead of 3/16, a hopper's floor 5/8 instead of 11/16. Sculk
+  lower, and a hopper's floor is 5/8 instead of 11/16. Sculk
   sensors, candle cakes and big dripleaf differ too, and the blocks above that are not solid have no box at all. A player on or
   beside one may be put back again and again. *Read in the client's files.* Not tried against Calcite, and the other versions
-  are not compared. minecraft-data's 1.8 boxes are those of 1.9, so a 1.8 bot can't show it by walking.
-  Idea for a fix: a step that remembers where such blocks are, as `engine/types/fires.calx` does for fire, and lifts the player's
-  height to the server's on the way up.
+  are not compared.
+  Idea for a fix: better stand-ins, or a step that remembers where such blocks are, as `engine/steps/s047_107/thin.calx` does for
+  ladders and lily pads, and gives the server a place outside of them.
 - **Beds, elytra and game modes** have stages on the branch `steps/modes`, which found no fault. They need rows in
   [TESTING](TESTING.md) and a pull request. More kinds of teleport are on `harness/teleport-kinds`.
 
@@ -86,7 +84,6 @@ packets. Its rows marked "Open" are what is left:
 
 - **The recipe book is empty** on 1.12 to 1.21.1. *Read in code.* From 1.13 its recipes go out in the same packet as the
   stonecutter's (`engine/steps/s767_768/cutting.calx`), so time a first join before and after.
-- **The smithing table doesn't open** on clients older than 1.19.4. *Read in code.* It needs a stand-in window.
 - **The second beacon effect and the ender chest** are not checked.
 - **Other windows**: storage, crafting, furnaces, brewing, anvil, enchanting, beacon, trading, riding, lectern, workshops. The
   stages for them are in #167. 1.11.2, 1.18.2, 1.20.1, 1.20.4 and 1.21.1 were never gone through, nor brewing on 1.20.6 and
@@ -104,13 +101,9 @@ out. All *read in the client's files* unless it says otherwise.
   its height, and fish, turtles, frogs and axolotls are squid. Start: `tools/datagen/mappings/fallbacks.txt`.
 - **Not shown at all**: text, block and item displays before 1.19.4, and cushions before 26.3. An ominous item spawner is an armour stand
   up to 1.20.4, which it should not be. *Measured.*
-- **A lingering potion's cloud starts too small** on 1.9 to 1.19.2, whose default radius is 0.5 and not 3. Start:
-  `engine/steps/s760_761`.
 - **A thrown potion can lose its colour** on 1.9 to 1.9.4. Vanilla has the same fault.
 - **Steering on 1.8**: how such a client rides and steers has not been designed yet.
-- **Not looked at**: angry wolves, the wood of a boat in Mojang's own client, and hitting a mob with Mojang's own 1.8.9.
-- **A `NullPointerException` in the log** of 1.8.9 to 1.10.2 when a mob appears. *Measured*, and the player notices nothing. The
-  metadata list in `spawn_entity_living` is empty, and one entry in it avoids the line.
+- **Not looked at**: the wood of a boat in Mojang's own client, and hitting a mob with Mojang's own 1.8.9.
 
 ### Interface
 

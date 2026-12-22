@@ -6,7 +6,7 @@ module steps.s758_759.clientbound
 
 import nbt.tag.{Form, copy, skip}
 import step.{Ctx, Handler}
-import steps.s758_759.digs.{Kept}
+import steps.s758_759.serverbound.{finish}
 import steps.s758_759.store.{ALLAY, BOAT, BOAT_WOOD, CHEST_BOAT, ENCHANTMENT_MENU, FALLING_BLOCK, FROG, GOAT, JUNGLE_WOOD, Kind, MANGROVE_WOOD, PAINTING, Store, TADPOLE, WARDEN, Waiting, not_living, old_block_entity, old_game_event, old_painting}
 import types.chunk.{sections_counted}
 import types.substitute.{note}
@@ -327,8 +327,12 @@ pub struct BlockChangedAck {}
 
 impl Handler<Store> for BlockChangedAck {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let kept = ctx.store.digs.answered(try ctx.r.varint())
-        try give_back(mut ctx, kept)
+        for kept in ctx.store.digs.answered(try ctx.r.varint()) {
+            var w = Writer.new()
+            w.i64(kept.at)
+            w.varint(try ctx.store.down.state(kept.state))
+            ctx.to_client("block_change", w)
+        }
     }
 }
 
@@ -340,23 +344,12 @@ impl Handler<Store> for Clock {
     fn run(ctx: mut Ctx<Store>) ! Error {
         ctx.pass()
         if not ctx.store.digs.is_empty() {
-            let kept = ctx.store.digs.clock()
-            try give_back(mut ctx, kept)
-        }
-    }
-}
-
-// Shows the client the blocks it took away and the server kept. Of one the server never spoke of
-// only the host can tell.
-fn give_back(ctx: mut Ctx<Store>, kept: List<Kept>) ! Error {
-    for k in kept {
-        if let state = k.told {
-            var w = Writer.new()
-            w.i64(k.at)
-            w.varint(try ctx.store.down.state(state))
-            ctx.to_client("block_change", w)
-        } else {
-            ctx.ask_block(Position.unpack_xzy(k.at))
+            let left = ctx.store.digs.rested()
+            finish(mut ctx, left)
+            // Only the host can tell what the server never spoke of.
+            for at in ctx.store.digs.owed() {
+                ctx.ask_block(Position.unpack_xzy(at))
+            }
         }
     }
 }
