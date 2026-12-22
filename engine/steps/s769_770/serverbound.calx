@@ -4,7 +4,6 @@ module steps.s769_770.serverbound
 
 import step.{Ctx, Handler}
 import steps.s769_770.store.{Store}
-import wire.{Writer}
 
 const MAX_LIST: usize = 65536
 
@@ -46,39 +45,22 @@ impl Handler<Store> for SetCreativeModeSlot {
 }
 
 /// `window_click` (vanilla `container_click`): the changed slots and the carried stack, full
-/// stacks in 1.21.4, become 1.21.5's optional hashed stacks (`Items.hashed_from_slot`, which
-/// says why a stack with components makes the server send its slot again).
-///
-/// The server sends such a stack on the cursor again too. That is late: the client may have put the
-/// stack down since, and says so in its next click. The server then finds the client right and sends
-/// nothing, and the stack that was on its way shows on the cursor as well as in its slot. A drag does
-/// that every time, as its clicks leave together when the button is let go. So the first click whose
-/// cursor the server can check again asks for the whole window, with the cursor (`broadcastFullState`,
-/// 1.21.5 and 26.4.1 jars). For a slot the server does so itself: each one it sends has a new state ID,
-/// which that click doesn't have yet. `set_cursor_item` has none.
+/// stacks in 1.21.4, become 1.21.5's optional hashed stacks (`Items.hashed_from_slot`).
 pub struct ContainerClick {}
-
-/// A server's state IDs are 15 bits (`AbstractContainerMenu.incrementStateId`), so this is none.
-const NO_STATE: i32 = -1
 
 impl Handler<Store> for ContainerClick {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let window = try ctx.r.varint()
-        let state = try ctx.r.varint()
-        var click = Writer.new()
+        ctx.w.varint(try ctx.r.varint())
+        ctx.w.varint(try ctx.r.varint())
         // Slot, button.
-        try ctx.r.copy_to(mut click, 3usize)
-        click.varint(try ctx.r.varint())
+        try ctx.r.copy_to(mut ctx.w, 3usize)
+        ctx.w.varint(try ctx.r.varint())
         let n = try ctx.r.count(MAX_LIST)
-        click.varint(i32.wrap(n))
+        ctx.w.varint(i32.wrap(n))
         for _ in 0usize..n {
-            try ctx.r.copy_to(mut click, 2usize)
-            _ = try ctx.store.up.hashed_from_slot(mut ctx.r, mut click)
+            try ctx.r.copy_to(mut ctx.w, 2usize)
+            try ctx.store.up.hashed_from_slot(mut ctx.r, mut ctx.w)
         }
-        let whole = try ctx.store.up.hashed_from_slot(mut ctx.r, mut click)
-        ctx.w.varint(window)
-        ctx.w.varint(if whole and ctx.store.cursor_sent { NO_STATE } else { state })
-        ctx.w.raw(click.into_bytes())
-        ctx.store.cursor_sent = not whole
+        try ctx.store.up.hashed_from_slot(mut ctx.r, mut ctx.w)
     }
 }

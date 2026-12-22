@@ -306,6 +306,10 @@ test('a packet that took the plugin too long is told with the largest packets of
   assert.equal(overBudget(log), 'Plugin refract ran over its time budget in net: ran past its 20 ms budget: 21.6 ms on the CPU, 21.7 ms on the wall clock')
   assert.match(overBudget(['[06:58:22] [Plugin Host/WARN]: Plugin refract ran out of its budget in net: ran past its 3 ms budget (fault 1 of 5); report: x']), /3 ms budget$/)
   assert.equal(overBudget(log.slice(0, 1)), null)
+  const by = packet => overBudget([`[06:58:22] [Plugin Host/WARN]: Plugin refract ran over its time budget in net: ran past its 20 ms budget, in ${packet} (fault 1 of 5); report: x`]).split(', in ')[1]
+  assert.equal(by('play/minecraft:container_set_content to Bot, 214312 bytes'), 'play/minecraft:container_set_content to Bot, 214312 bytes')
+  assert.equal(by('play packet 14 of protocol 47 from Bot, 12 bytes'), 'play packet 14 of protocol 47 (window_click) from Bot, 12 bytes')
+  assert.equal(by('play packet 250 of protocol 47 from Bot, 0 bytes'), 'play packet 250 of protocol 47 from Bot, 0 bytes')
   const trace = traceLines([
     ...log,
     '[06:59:29] [Plugin Host/INFO]: [refract] trace Bot S>C play window_items 0x12 214312B => window_items 0x15 180000B | window 1',

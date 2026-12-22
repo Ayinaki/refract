@@ -308,7 +308,7 @@ report has `client`, `server`, `stages` (each with `ok`, `ms`, `error`, `detail`
 
 ## Direct plugin sessions
 
-Build the [plugin](../../plugin/README.md) first. In `tests/harness`, set
+Build the [plugin](BUILDING.md) first. In `tests/harness`, set
 `REFRACT_CALCITE` to the host build with the connection heap, then run:
 
 ```sh
@@ -588,7 +588,7 @@ with the thirteen stages from `storage` on.
 | `window` | A number key swaps two stacks, and a log becomes four planks in the 2x2 grid. |
 | `guesses` | A client up to 1.16.5 has guessed three things wrong before a click. The answer to each kind of click, from the left button to a drag, puts all of them right, and the server has as many items as before. |
 | `crossing` | The server changes a stack just as the player clicks it, and the bot hears of it only after the click. Five kinds of click leave client and server with the same stacks. |
-| `fast-clicks` | Seven quick clicks, sent without waiting for the server's answers, leave no stack behind on the cursor. Nine tries with a plain stack and nine with a named one. The report has how often the cursor changed back on the way. |
+| `fast-clicks` | Seven quick clicks, sent without waiting for the server's answers, leave no stack behind on the cursor. Nine tries each with a plain stack, a named one and an item that clients up to 1.21.8 show as another one. The report has how often the cursor changed back on the way. |
 | `use` | Bread fills the food bar and one is used up; an axe loses one point for one log. |
 | `sneak` | The server and a second client see when the player sneaks and sprints, and when they stop. Sneaking places a block on a crafting table and a chest and opens neither; without it the table opens. The sneak key gets the player off a minecart, a boat and a horse, and they don't sneak afterwards. |
 | `fight` | A charged iron sword does 6 damage to a cow and sweeps 1 off the chicken beside it, three times, and the client is told that the cow was hurt. After a zombie's blow both sides have the same health and the player is pushed. A wind charge beside the player adds the same push to their motion as in the newest game. |
@@ -680,7 +680,8 @@ other ones to the game, so digging, placing and moving them is worth a second ru
 ### Playing with latency
 
 `--budget <ms>` lowers the time the server lets the plugin take for one packet, which is 20 ms on a normal server. With 5
-a packet that is slow here fails the run, before it throws out a player on a slower machine.
+a packet that is slow here fails the run, before it throws out a player on a slower machine. A server built from a Calcite with
+[#1465](https://github.com/ellipog/calcite/pull/1465) says which packet it was, for whom and how large, and the harness adds the name of an older client's.
 
 `--latency <ms>` puts a relay with that round trip between the client and the server. It is for
 `fast-clicks`, where a late answer can overtake the next click, and `teleport`, where moves are still on
@@ -1107,7 +1108,7 @@ assets.
 
 ## Recording compatibility
 
-Use a server built with both changes in the [install guide](../../plugin/README.md).
+Use a server of the commit in [Building Refract](BUILDING.md), or a newer one.
 With the plugin built, the harness dependencies installed, `REF` set and
 `REFRACT_CALCITE` pointing to that executable, run the relevant probes.
 
@@ -1137,6 +1138,9 @@ To import existing direct reports, pass their JSON paths in chronological order 
 Reports without a matching `announced` value for each client must be rerun.
 New reports record their installation mode. The importer rejects `explicit-grant`
 reports. For older reports, verify the install mode before importing.
+The last column of the page is Mojang's own client. Give the script the `report.json` of a [tour](REAL_CLIENTS.md),
+`client-<version>/<version>/refract/report.json` in the run's artifact. Only a tour that passed whole counts, and one that
+failed is written down as failed, so wait with a fault that is being mended.
 The chart summarizes recorded protocol results. It does not infer a pass from packet
 schema checks, a merged step, or the availability of a protocol number.
 

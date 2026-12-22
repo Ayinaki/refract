@@ -19,7 +19,9 @@ const AIR = new Set(['air', 'cave_air', 'void_air'])
 const GROUND = { onGround: true, hasHorizontalCollision: false }
 const EMPTY = { itemCount: 0 }
 // Only plain stacks. The checksums of others' components are left out.
-const hashed = s => isEmpty(s) ? null : { itemId: s.itemId, itemCount: s.itemCount, components: [], removeComponents: [] }
+const hashed = s => isEmpty(s)
+  ? null
+  : { itemId: s.itemId, itemCount: s.itemCount, components: (s.components ?? []).map(({ type }) => ({ type, hash: 0 })), removeComponents: s.removeComponents ?? [] }
 
 /**
  * Milliseconds to break a block by vanilla's formula, with the hand or an iron tool of kind `tool`
@@ -280,7 +282,7 @@ export class ModernDriver {
       else this.inventory[n] = stack ?? EMPTY
     }
     this.carried = next.cursor ?? EMPTY
-    const checked = tellable([this.carried, ...Object.values(next.slots)])
+    const checked = tellable(this.protocol, [this.carried, ...Object.values(next.slots)])
     this.write('window_click', {
       windowId: screen?.id ?? 0, stateId: checked ? screen?.stateId ?? this.stateId : -1, slot, mouseButton: button, mode,
       changedSlots: Object.entries(next.slots).map(([n, stack]) => ({ location: Number(n), item: hashed(stack) })),

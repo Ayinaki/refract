@@ -45,8 +45,6 @@ pub struct Store {
     pub clocks: Map<i32, Clock>
     /// Entity and hand of the last "interact at" the client sent, until its next `use_entity`.
     pub interacted_at: (i32, i32)?
-    /// Whether the server found the cursor of the last click wrong, and sent it (`serverbound.ContainerClick`).
-    pub cursor_sent: bool
 }
 
 pub fn new_store() -> Store {
@@ -54,7 +52,7 @@ pub fn new_store() -> Store {
     // build fault.
     let down = Items.new(Ids.between(775, 774)!)!
     let up = Items.new(Ids.between(774, 775)!)!
-    return Store { down: down, up: up, entities: Map<i32, i32>(), game_mode: -1, clock_names: [], dimension_clocks: [], dimension: -1, clocks: Map<i32, Clock>(), interacted_at: none, cursor_sent: false }
+    return Store { down: down, up: up, entities: Map<i32, i32>(), game_mode: -1, clock_names: [], dimension_clocks: [], dimension: -1, clocks: Map<i32, Clock>(), interacted_at: none }
 }
 
 impl Store {

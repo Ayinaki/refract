@@ -107,9 +107,11 @@ packets. What is left:
 
 - **Windows**: [WINDOWS](../WINDOWS.md) has what opens as what, and which checks each version has passed and which it is owed. 1.11.2
   was never gone through, nor brewing on 1.20.4 and 1.20.6.
-- **A click on a slow connection shows its result, then the old picture, then the result again**: for every stack up to 1.16.5, and
-  for one with components from 1.17 on. Nothing is lost. The server can't check what such a client says it shows, and sends it all again.
-  *Measured* with `fast-clicks` at 100 ms each way. Calcite is to get a switch to compare by item and count alone.
+- **A click on a slow connection shows its result, then the old picture, then the result again**: for every stack up to 1.16.5, whose
+  clicks never say what the client shows, so the server sends it all again. From 1.17 on only for a filled bundle, and from 1.21.5 on for an
+  item the client has a stand-in for, such as a copper sword on 1.21.8: the click names it only by a checksum. Nothing is lost.
+  *Measured* with `fast-clicks` with 200 ms there and back. For the stand-ins each step could note the checksum of the `custom_data` it sends down, with the
+  real item, and look a click up in that.
 
 ### Entities
 
@@ -140,8 +142,6 @@ out. All *read in the client's files* unless it says otherwise.
 - **Real accounts.** Mojang's own client has joined and stayed on all 52 versions, but offline. In online mode only four releases
   were tried by hand ([real-client checks](TESTING.md#real-client-checks)), the rest are bots. 1.21.2 was never started: it shares its
   protocol with 1.21.3.
-- **[COMPATIBILITY](../COMPATIBILITY.md) and the README** should say that the client in each session is a bot, and which versions
-  Mojang's own client was seen on. The page is made by `tests/harness/bin/compatibility.js`.
 - **Join time.** The slowest parts are the end of the login, compression, the first configuration frame (4 to 7 ms on two cores)
   and the tags packet (2 to 3 ms). *Measured.* The aim is 1 ms a frame. `s763_764` lets 64 chunks through a tick, which
   nobody has tuned.
