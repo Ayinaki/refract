@@ -96,11 +96,8 @@ packets. What is left:
 
 ### Containers and crafting
 
-- **The recipe book on 1.12.0** shows what the player knows, but a click on a recipe does nothing. That version moves the items
-  itself and tells the server of it in one packet (`prepare_crafting_grid`), which `engine/steps/s335_338` refuses. From
-  1.12.1 on the server fills the grid. Idea: turn the moves into ordinary clicks.
 - **Windows**: [WINDOWS](../WINDOWS.md) has what opens as what, and which checks each version has passed and which it is owed. 1.11.2
-  was never gone through, nor brewing on 1.20.6.
+  was never gone through, nor brewing on 1.20.4 and 1.20.6.
 - **A click on a slow connection shows its result, then the old picture, then the result again**: for every stack up to 1.16.5, and
   for one with components from 1.17 on. Nothing is lost. The server can't check what such a client says it shows, and sends it all again.
   *Measured* with `fast-clicks` at 100 ms each way. Calcite is to get a switch to compare by item and count alone. On 1.17 a slot

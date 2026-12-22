@@ -1,70 +1,19 @@
-/// The first 1.12 client proposes individual slot transfers for recipe
-/// placement. 1.12.1 instead asks the server to place a named recipe by ID.
-/// The transfer list has no such ID. Reject that predicted transaction
-/// locally without inventing a recipe or moving any server inventory.
+/// 1.12 and 1.12.1 differ in the click on a recipe only (`steps.s335_338.recipe`).
 module steps.s335_338.entry
 
 import gen.packets.{packet_names}
-import nbt.tag.{Form, skip}
 import pipeline.{Atlas, Mode, Output, Translator}
 import state.{Bound, Dir, State}
-import step.{Ctx, Handler, Step, Table, expect_complete}
-import wire.{Reader, Writer, to_hex}
+import step.{Step, Table, expect_complete}
+import steps.s335_338.recipe.{Grid, Slot, Store, Window, fresh}
+import wire.{Reader, Writer, from_hex, to_hex}
 
-struct Store {
-    rejected: i32?
-}
-
-fn fresh() -> Store { return Store { rejected: none } }
-
-fn transfers(r: mut Reader) ! Error {
-    let n = usize(try r.u16())
-    if n > r.left() / 4usize { fail "invalid crafting transfer count {n}" }
-    for _ in 0usize..n {
-        if (try r.i16()) != -1 {
-            try r.skip(3usize)
-            try skip(mut r, Form.Named)
-        }
-        try r.skip(2usize)
-    }
-}
-
-struct Grid {}
-impl Handler<Store> for Grid {
-    fn run(ctx: mut Ctx<Store>) ! Error {
-        let window = try ctx.r.u8()
-        let action = try ctx.r.u16()
-        try transfers(mut ctx.r)
-        try transfers(mut ctx.r)
-        var response = Writer.new()
-        response.u8(window)
-        response.u16(action)
-        response.bool(false)
-        ctx.store.rejected = some((i32(window) << 16) | i32(action))
-        ctx.to_client("transaction", response)
-    }
-}
-
-struct Ack {}
-impl Handler<Store> for Ack {
-    fn run(ctx: mut Ctx<Store>) ! Error {
-        let window = try ctx.r.u8()
-        let action = try ctx.r.u16()
-        let accepted = try ctx.r.bool()
-        if accepted and ctx.store.rejected == some((i32(window) << 16) | i32(action)) {
-            ctx.store.rejected = none
-            return
-        }
-        ctx.pass()
-    }
-}
-
-/// Manual crafting uses the ordinary window clicks, identical on both sides.
 pub fn step() -> Step {
     var t = Table<Store>.new(335, 338)
     t.custom<Grid>(Dir.Down, State.Play, Bound.Serverbound, "prepare_crafting_grid")
-    t.custom<Ack>(Dir.Down, State.Play, Bound.Serverbound, "transaction")
-    // A ghost recipe only answers the placement request 335 cannot send.
+    t.custom<Window>(Dir.Down, State.Play, Bound.Clientbound, "window_items")
+    t.custom<Slot>(Dir.Down, State.Play, Bound.Clientbound, "set_slot")
+    // What a recipe lacks. 1.12 works that out itself and never asks.
     t.discard(Dir.Down, State.Play, Bound.Clientbound, "craft_recipe_response")
     return t.build(fresh)
 }
@@ -73,20 +22,107 @@ fn only(lo: i32, hi: i32) -> Step? {
     return if lo == 335 and hi == 338 { some(step()) } else { none }
 }
 
-@test
-fn grid_rejection_consumes_only_its_own_acknowledgement() ! Error {
-    try expect_complete(step(), packet_names)
+fn translator() -> Translator {
     var atlas = Atlas.new([335, 338], packet_names, only)
-    var t = try Translator.new(mut atlas, 335, 338, Mode.Strict)
+    var t = match Translator.new(mut atlas, 335, 338, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
     t.set_state(State.Play)
+    return t
+}
+
+// The server says that slot `at` of `window` has `count` of item 5.
+fn told(t: mut Translator, window: i32, at: i32, count: i32) {
+    var w = Writer.new()
+    w.i8(i8.wrap(window))
+    w.i16(i16.wrap(at))
+    if count == 0 { w.i16(-1) } else { w.raw([0, 5, u8.wrap(count), 0, 0, 0]) }
     var out = Output.new()
-    _ = t.serverbound(1, [2, 0, 17, 0, 0, 0, 1, 0, 35, 1, 0, 14, 0, 2, 9], mut out)
-    assert(out.problems.is_empty() and out.to_client.len() == 1usize and out.to_server.is_empty())
-    assert(out.to_client[0].id == 0x11 and to_hex(out.body(out.to_client[0])) == "02001100")
-    _ = t.serverbound(6, [2, 0, 16, 1], mut out)
-    assert(out.to_server.len() == 1usize and out.to_server[0].id == 5)
-    _ = t.serverbound(6, [2, 0, 17, 1], mut out)
-    assert(out.problems.is_empty() and out.to_server.is_empty())
-    _ = t.serverbound(1, [2, 0, 17, 255, 255], mut out)
-    assert(out.problems.len() == 1usize and out.to_client.is_empty())
+    _ = t.clientbound(0x16, w.into_bytes(), mut out)
+    assert(out.problems.is_empty())
+}
+
+// The clicks that become of a recipe click in `window`, as slot, button and mode. Each move is a grid slot, a
+// place in the inventory and how many items go.
+fn clicked(t: mut Translator, window: u8, back: own List<(i32, i32, i32)>, taken: own List<(i32, i32, i32)>) -> String {
+    var w = Writer.new()
+    w.u8(window)
+    w.u16(17)
+    for moves in [back, taken] {
+        w.u16(u16.wrap(moves.map(|m| m.2).sum()))
+        for (grid, held, n) in moves {
+            for _ in 0..n { w.raw([0, 5, 1, 0, 0, 0, u8.wrap(grid), u8.wrap(held)]) }
+        }
+    }
+    var out = Output.new()
+    _ = t.serverbound(1, w.into_bytes(), mut out)
+    assert(out.problems.is_empty() and out.to_client.is_empty())
+    var said = List<String>()
+    for p in out.to_server {
+        assert(p.id == 7, "{p.id}")
+        var r = Reader.new(out.body(p))
+        assert(r.u8()! == window)
+        let (at, button) = (r.i16()!, r.u8()!)
+        assert(r.u16()! == 17u16)
+        said.push("{at}/{button}/{r.varint()!}")
+        assert(to_hex(r.rest()) == "ffff")
+    }
+    return said.join(" ")
+}
+
+@test
+fn a_recipe_click_becomes_the_clicks_of_a_player() ! Error {
+    try expect_complete(step(), packet_names)
+    var t = translator()
+    // By hand: 4 of the 5 planks in the hotbar's first slot, one in each slot of the grid.
+    told(mut t, 0, 36, 5)
+    let table = clicked(mut t, 0, [], [(1, 0, 1), (2, 0, 1), (3, 0, 1), (4, 0, 1)])
+    assert(table == "36/0/0 1/1/0 2/1/0 3/1/0 4/1/0 36/0/0", table)
+    // Two slots with 4 each of 9: a drag, and the last one goes back.
+    told(mut t, 0, 9, 9)
+    let sticks = clicked(mut t, 0, [], [(1, 9, 4), (3, 9, 4)])
+    assert(sticks == "9/0/0 -999/0/5 1/1/5 3/1/5 -999/2/5 9/0/0", sticks)
+    // A whole stack, and 60 of 64: 4 go back first.
+    told(mut t, 0, 10, 64)
+    assert(clicked(mut t, 0, [], [(1, 10, 64)]) == "10/0/0 1/0/0")
+    let most = clicked(mut t, 0, [], [(1, 10, 60)])
+    assert(most == "10/0/0 10/1/0 10/1/0 10/1/0 10/1/0 1/0/0", most)
+}
+
+@test
+fn what_is_in_the_grid_goes_back_first() {
+    var t = translator()
+    // A crafting table, window 3: 46 slots, of which the hotbar's second (38) has 62 and the rest nothing.
+    var w = Writer.new()
+    w.u8(3)
+    w.i16(46)
+    for at in 0..46 {
+        if at == 38 { w.raw([0, 5, 62, 0, 0, 0]) } else { w.i16(-1) }
+    }
+    var out = Output.new()
+    _ = t.clientbound(0x14, w.into_bytes(), mut out)
+    assert(out.problems.is_empty())
+    // The first slot's 3 fill the stack in the hotbar and start another above it, from which 2 are taken again.
+    let again = clicked(mut t, 3, [(1, 1, 2), (1, 9, 1), (2, 9, 1)], [(5, 9, 2)])
+    assert(again == "1/0/0 38/0/0 10/0/0 2/0/0 10/0/0 10/0/0 5/0/0", again)
+    // A stack on the cursor waits in the first empty place meanwhile.
+    told(mut t, -1, -1, 7)
+    let held = clicked(mut t, 3, [], [(1, 1, 1)])
+    assert(held == "37/0/0 38/0/0 1/1/0 38/0/0 37/0/0", held)
+    told(mut t, -1, -1, 0)
+    // The other hand isn't in this window, and a full inventory throws out what is left.
+    assert(clicked(mut t, 3, [(4, 40, 5)], []) == "4/0/1")
+    assert(clicked(mut t, 3, [(4, -1, 5)], []) == "4/0/0 -999/0/0")
+    assert(clicked(mut t, 3, [], []) == "")
+}
+
+@test
+fn a_recipe_click_that_names_no_slot_of_the_grid_is_refused() {
+    var t = translator()
+    for body in ["02001100000001ffff0a00", "020011ffff", "0000110000000100050100000500"] {
+        var out = Output.new()
+        _ = t.serverbound(1, from_hex(body), mut out)
+        assert(out.problems.len() == 1usize and out.to_server.is_empty(), body)
+    }
 }

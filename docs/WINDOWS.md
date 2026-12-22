@@ -27,13 +27,13 @@ Barrels and copper chests are chests to every client.
 | Client | Recipes it can show, when the player knows all of them |
 |---|---:|
 | 1.8 to 1.11.2 | none: the game had no recipe book |
-| 1.12.2 | 434 of the 443 it was made with |
+| 1.12 to 1.12.2 | 434 of the 443 it was made with |
 | 1.13.2 | 1342 |
 | 1.14.4 to 1.21.1 | 1385 |
 
 The server has 1639 recipes for its book. 254 of them are the stonecutter's, which these clients never showed there.
-1.13.2 also lacks the 43 for blast furnaces, smokers and campfires. On 1.12.0 the book shows what the player knows, but a click on a
-recipe does nothing yet. From 1.21.2 on the client gets the server's own packets.
+1.13.2 also lacks the 43 for blast furnaces, smokers and campfires. 1.12.0 moves the items into the grid itself, and Refract
+makes the same moves on the server with clicks. From 1.21.2 on the client gets the server's own packets.
 
 ## What has been tried
 
