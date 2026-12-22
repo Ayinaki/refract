@@ -40,6 +40,7 @@ export function blockIndex (protocol, blocks) {
   return { states, names }
 }
 
+const TALL_PLANTS = new Set(['sunflower', 'lilac', 'tall_grass', 'large_fern', 'rose_bush', 'peony'])
 const shapes = ['stairs', 'slab', 'door', 'trapdoor', 'button', 'bed', 'fence_gate']
 function shape (name) {
   return shapes.find(s => name.endsWith('_' + s))
@@ -51,6 +52,8 @@ export function stateProblem (protocol, source, target, names) {
   if (!target) return 'unrecognised state or metadata'
   const { name, props } = source
   const numeric = protocol < 393
+  // An old client takes the kind of a tall plant's upper half from the half below it.
+  if (numeric && props.half === 'upper' && TALL_PLANTS.has(name) && TALL_PLANTS.has(target.name) && target.props.half === 'upper') return
   if (name !== target.name && names.has(name) && !(numeric && name.startsWith('potted_'))) return 'changed native block'
   const kind = shape(name)
   if (kind && kind !== shape(target.name)) return 'changed shape'
@@ -70,6 +73,7 @@ export function stateProblem (protocol, source, target, names) {
   else if (kind === 'fence_gate') fields = ['open', 'facing']
   else if (props.axis && target.props.axis) fields = ['axis']
   else if (target.name === 'pointed_dripstone') fields = ['vertical_direction', 'thickness']
+  else if (name === 'command_block' && protocol < 107) fields = [] // it got a direction in 1.9
   else if (name === target.name && props.facing && target.props.facing) fields = ['facing']
   for (const key of fields) {
     if (props[key] !== target.props[key]) return key + ': ' + props[key] + ' -> ' + target.props[key]

@@ -59,8 +59,6 @@ packets. Its rows marked "Open" are what is left:
 - **Stand-ins that are not solid where the block is**: lanterns, candles, amethyst, bamboo, rods, wall hanging signs and pitcher
   crops on versions without them. Who walks into one is put back until they turn away. *Measured* with bots on 1.8.9, 1.13.2 and
   1.16.5. Those versions have nothing small and solid that looks like them.
-- **Block states the client doesn't know.** On 1.8.9 `26:4-7`, `137:2-5`, `137:8-13` and `175:12-13`, on 1.12.2 `26:4-7` and
-  `175:12-13`. *Read in the tables*, the effect on screen is not known.
 - **Placing and using has not been gone through**: both halves of doors, beds and tall plants after a refusal, slabs onto slabs,
   blocks that turn by the player's look, placing against a stand-in, buckets and waterlogging before 1.13, and every block that
   answers a click. `place`, `use` and `refused` in the survival suite cover samples.

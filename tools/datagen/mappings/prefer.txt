@@ -33,3 +33,7 @@ override s210_315 block down black_shulker_box -> 159:15 -- a whole block of its
 
 override s754_755 block down big_dripleaf[tilt=full] -> fern -- the leaf hangs down and the player falls through it
 override s340_393 block down sea_pickle[waterlogged=false] -> 140:0 -- on land it is small and solid, not water
+
+# The upper half of these two would otherwise become a second lower half.
+override s340_393 block down rose_bush[half=upper] -> 175:11 -- any upper half will do, the client draws the kind of the lower one
+override s340_393 block down peony[half=upper] -> 175:11 -- as above
