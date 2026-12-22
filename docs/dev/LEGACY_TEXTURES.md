@@ -17,7 +17,7 @@ repository, the plugin file, a release, a CI cache or an artifact, screenshots w
 
 - **Every missing item has its own look on 1.14 and newer.** 809 items on 1.14.4, 28 on 26.3, with
   Minecraft's own models and textures.
-- **Blocks are harder.** A game has only so many states to spare. 1.14.4 shows 242 of the 635 blocks it lacks as they are, 1.16.5
+- **Blocks are harder.** A game has only so many states to spare. 1.13.2 shows 243 of the 713 blocks it lacks as they are, 1.14.4 242 of 635, 1.16.5
   211 of 548, 1.18.2 155 of 413, 1.20.1 95 of 308, 1.21.1 68 of 251, 1.21.11 42 of 145 and 26.3 15 of 25: full cubes, leaves, plants, flat things, doors, trapdoors and fence gates. Most stairs
   and slabs, all walls and fences, and everything a game draws in code can't have their look. [BLOCK_LOOKS](../BLOCK_LOOKS.md) lists every
   block with the reason. The other versions follow.
@@ -83,7 +83,6 @@ gets, and if nothing, why; and what each kind of carrier gives. Before there was
 |---|---|---|
 | 1.8.9 | 909 | 56 |
 | 1.12.2 | 860 | 60 |
-| 1.13.2 | 710 | 196 |
 
 ### Which states are carriers
 
@@ -215,10 +214,10 @@ install something, which is what Refract is there to avoid.
 
 | | |
 |---|---|
-| A pack | 15 KB on 1.8.9, 20 to 600 KB on 1.14 and newer with items alone. The blocks take 1.14.4 from 610 to 1,072 KB, 1.16.5 from 545 to 967, 1.18.2 from 442 to 668, 1.20.1 from 314 to 422, 1.21.1 from 263 to 348 and 1.21.11 from 127 to 161 |
+| A pack | 15 KB on 1.8.9, 20 to 600 KB on 1.14 and newer with items alone. 1.13.2 has blocks alone, 688 KB. The blocks take 1.14.4 from 610 to 1,072 KB, 1.16.5 from 545 to 967, 1.18.2 from 442 to 668, 1.20.1 from 314 to 422, 1.21.1 from 263 to 348 and 1.21.11 from 127 to 161 |
 | Fetched on the first start | 2.0 MB in ten parts, out of a client of 42.6 MB |
-| On the server's disk | 10.9 MB, every version's pack |
-| In the plugin | 693 KB: the recipe for the packs and the table of what to send as what |
+| On the server's disk | 12.3 MB, every version's pack |
+| In the plugin | 745 KB: the recipe for the packs and the table of what to send as what |
 | From the server's start to finished packs | 10 to 17 s here, 11 to 12 with the blocks of two versions, most of it waiting for the next tick between steps. Starting and joining don't wait |
 | What a step takes on the tick | Under 1 ms |
 | Limit in the game | 50 MB on 1.8.9, 100 MB on 1.16.5 |
@@ -240,7 +239,7 @@ has the stand-in's own model again with one line more for each number. From 1.21
 The game colors some items by itself, such as leaves and spawn eggs, and draws others by code, such as
 shields. Where the stand-in is one of those, the item goes as another one, under its own name.
 
-**Blocks.** On 1.14 to 26.3 a tool finds which block goes on which carrier (section 3). On 1.8 to 1.8.9 there are three, chosen by hand: leaf
+**Blocks.** On 1.13 to 26.3 a tool finds which block goes on which carrier (section 3). On 1.8 to 1.8.9 there are three, chosen by hand: leaf
 litter with every facing and amount, a full block (moss) and a plant (torchflower).
 
 | Stand-in on 1.8.9 | Carrier | The real block then goes as |
@@ -408,5 +407,5 @@ Known gaps:
 ## What comes next
 
 1. On 1.8, a message in the chat that explains the folder and offers the pack to players who have made it.
-2. The blocks of the other versions, with the same tool: 1.13 first, then 1.8 to 1.12.2.
+2. The blocks of the other versions, with the same tool: 1.8 to 1.12.2.
 3. A block picked with the middle mouse button in creative mode comes as the item of its carrier up to 1.21.3, a note block for deepslate, because the client works that out by itself.

@@ -45,7 +45,7 @@ startup and also keeps its default.
 | `trace_skip` | movement, chunks, keep-alives and other constant traffic | Packets the trace leaves out, by name. |
 | `trace_lines_per_tick` | `40` | The most trace lines one connection logs in one server tick, 1 to 1000. |
 | `true_heights` | `false` | Which 256 blocks of the overworld players on 1.16.5 and older see: the lowest 256, shown 64 too high, or y 0 to 255 at the real heights. Not for flat worlds. See [True heights](#true-heights). |
-| `newer_textures` | `true` | Shows players on older versions some newer blocks and items as themselves, with a resource pack they are offered when they join. All items on 1.14 and newer, and many blocks on 1.14 to 26.3. See [Newer textures](#newer-textures). |
+| `newer_textures` | `true` | Shows players on older versions some newer blocks and items as themselves, with a resource pack they are offered when they join. All items on 1.14 and newer, and many blocks on 1.13 to 26.3. See [Newer textures](#newer-textures). |
 | `newer_textures_1_8` | `false` | The same for players on 1.8. **Read [the notice](#newer-textures-on-18) first:** without a certain folder, a player's game crashes when they say yes. |
 | `newer_textures_source` | `""` | Another address for Minecraft's client file, if the server can't reach Mojang's. |
 
@@ -113,8 +113,8 @@ An older game has no picture of a newer block, so Refract shows it the closest o
 reaches 1.8.9 as a dead bush. A resource pack shows them as themselves, with Minecraft's own textures:
 
 - **Items: all of them on 1.14 and newer**, in the inventory, in the hand and on the ground.
-- **Blocks: as many as the game has room for.** Deepslate, copper, cherry, pale oak and many more: 242 of the 635 that 1.14
-  lacks, 211 of 548 on 1.16, 155 of 413 on 1.17 and 1.18, 95 of 308 on 1.20.1, 68 of 251 on 1.21 and 1.21.1, 42 of 145 on 1.21.9 to 1.21.11, and 15 of 25 on 26.3. On 1.8 leaf litter, moss blocks and
+- **Blocks: as many as the game has room for.** Deepslate, copper, cherry, pale oak and many more: 243 of the 713 that 1.13.2
+  lacks, 242 of 635 on 1.14, 211 of 548 on 1.16, 155 of 413 on 1.17 and 1.18, 95 of 308 on 1.20.1, 68 of 251 on 1.21 and 1.21.1, 42 of 145 on 1.21.9 to 1.21.11, and 15 of 25 on 26.3. On 1.8 leaf litter, moss blocks and
   torchflowers. The other versions have none yet. [Which blocks, and why not the others](../docs/BLOCK_LOOKS.md).
 
 **Where the textures come from.** They are not in Refract. The first time the server starts, Refract
