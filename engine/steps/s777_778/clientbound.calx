@@ -4,6 +4,7 @@
 module steps.s777_778.clientbound
 
 import step.{Ctx, Handler}
+import steps.s777_778.bundles.{next_kind}
 import steps.s777_778.chunk.{biome_sections, sections}
 import steps.s777_778.items.{SetOf}
 import steps.s777_778.looks.{send_alike}
@@ -621,6 +622,7 @@ impl Handler<Store> for ContainerContent {
             note(mut ctx)
             try ctx.store.down.slot(mut ctx.r, mut ctx.w)
         }
+        ctx.store.held = try next_kind(mut ctx.r)
         note(mut ctx)
         try ctx.store.down.slot(mut ctx.r, mut ctx.w)
     }
@@ -644,6 +646,7 @@ pub struct SetCursorItem {}
 
 impl Handler<Store> for SetCursorItem {
     fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.store.held = try next_kind(mut ctx.r)
         note(mut ctx)
         try ctx.store.down.slot(mut ctx.r, mut ctx.w)
     }

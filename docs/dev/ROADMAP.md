@@ -113,8 +113,9 @@ packets. What is left:
 
 - **Windows**: [WINDOWS](../WINDOWS.md) has what opens as what, and which versions bots have played every check on. The versions
   in between are left, and so are the ones it names as not played with latency.
-- **A click on a filled bundle shows its result, then the old picture, then the result again**, from 1.17 on on a slow connection. Nothing is lost.
-  *Measured* with `fast-clicks` with 200 ms there and back. Every other stack stays as the player clicked it (`engine/steady.calx`, `engine/checksums.calx`).
+- **A click that fills or empties a bundle is answered with the bundle again**, from 1.17 on. On a slow connection the player may have clicked on by then, sees an older picture for a moment, and a click
+  made in it can go missing. *Read in the code.* One that only moves the bundle isn't (`engine/steps/s777_778/bundles.calx`), nor is one on any other stack (`engine/steady.calx`, `engine/checksums.calx`).
+  Idea: make the server's own checksum of `bundle_contents`, which takes that of every component a stack in it can have.
 
 ### Entities
 
