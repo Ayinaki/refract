@@ -79,11 +79,11 @@ that other. An oak sapling, for example, has a hidden growth stage that nobody c
 gets, and if nothing, why; and what each kind of carrier gives. Before there was a tool the carriers were counted by hand, as an upper limit: 182 blocks on 1.16.5, 60 on
 1.21.1. The tool finds more, because it looks at every state of every block. For the versions it hasn't done yet the hand count still stands:
 
-| Client | Missing blocks | Can get a look | | Client | Missing blocks | Can get a look |
-|---|---|---|---|---|---|---|
-| 1.8.9 | 909 | 56 | | 1.19.2 | 378 | 125 |
-| 1.12.2 | 860 | 60 | | 1.20.1 | 308 | 107 |
-| 1.13.2 | 710 | 196 | | 1.21.11 | 145 | 31 |
+| Client | Missing blocks | Can get a look |
+|---|---|---|
+| 1.8.9 | 909 | 56 |
+| 1.12.2 | 860 | 60 |
+| 1.13.2 | 710 | 196 |
 
 ### Which states are carriers
 
