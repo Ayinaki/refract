@@ -11,6 +11,14 @@
 ///   game that changes nothing would send it. If it comes back as it was, it goes down as it is. If not, it
 ///   gets a note in its own data, `Refract|whole`, and the connection keeps the stack and what came back.
 ///   The note is a number made from the stack, so equal stacks still go on one pile.
+/// - **A trip costs three times what sending the stack does**, and somebody's storage is full of stacks the
+///   connection hasn't seen. So one call takes trips worth `TRIP_WORK` at most. The stacks after that get a
+///   note as if they lost something, and take their trip when the player hands them back.
+/// - **A box full of things** always gets a note, and what is in it takes no trip. No game can change what is
+///   in a closed box, so the box gets the server's own contents again whatever comes back.
+/// - **Many full boxes** in one packet, as in somebody's storage room, would take longer than a server gives one
+///   packet. They go down with what a game shows of them (`Boxes`): the names of the first five stacks and how
+///   many there are.
 /// - **Going up** in `set_creative_slot`, a stack with a note is compared with what came back from the trip.
 ///   What is the same then was only moved, and gets the server's own value again. What differs is the
 ///   player's doing, and stays.
@@ -20,7 +28,7 @@
 module whole
 
 import mob_clicks.{PLAYER}
-import steps.s777_778.items.{Items as NewItems}
+import steps.s777_778.items.{Closed, Items as NewItems}
 import steps.s777_778.maps.{Maps}
 import types.ids.{Ids}
 import types.item.{Items}
@@ -43,15 +51,31 @@ const DROPPED: i16 = -1
 
 /// How many bytes of stacks a connection keeps before it forgets the ones it hasn't sent for longest, and
 /// how many of the stacks that need no keeping it knows.
-const MAX_KEPT: usize = 1048576
+const MAX_KEPT: usize = 4194304
 const MAX_FINE: usize = 4096
 /// A stack larger than this goes down as it is.
-const MAX_STACK: usize = 262144
+const MAX_STACK: usize = 1048576
+
+/// What the trips of one call may cost, in bytes times steps. This much takes about a millisecond.
+pub const TRIP_WORK: usize = 65536
+/// What a trip costs however small the stack is, in bytes.
+const TRIP_BASE: usize = 56
+/// A box with more bytes in it than this never takes a trip.
+const SMALL_BOX: usize = 64
+/// How much the boxes of one packet may be to go down with all that is in them, in bytes times steps, and how
+/// much for every stack in them to be there, in stacks times steps. Either takes one to two milliseconds.
+const FULL_WORK: usize = 262144
+const LISTED_WORK: usize = 16384
+/// What a stack in a box costs on top of its bytes, in bytes.
+const STACK_BASE: usize = 32
+/// The first client protocol with shulker boxes. No game before it shows what is in a closed box.
+const SHOWN_FROM: i32 = 315
 
 /// The packets of one (client, server) pair that carry stacks of the player's inventory.
 pub struct Packets {
     client: i32
     server: i32
+    steps: usize
     /// The server's.
     pub slot: i32
     pub items: i32
@@ -68,12 +92,13 @@ fn id_in(names: List<String>, name: str) -> i32 {
 }
 
 /// The packets for a client of protocol `client` on a server of protocol `server`, given the names of each
-/// one's play packets. None if the client is no older, or the server is one that this doesn't read.
-pub fn stack_packets(client: i32, server: i32, server_down: List<String>, server_up: List<String>, client_down: List<String>, client_up: List<String>) -> Packets? {
+/// one's play packets, with `steps` steps between them. None if the client is no older, or the server is one that this doesn't read.
+pub fn stack_packets(client: i32, server: i32, steps: usize, server_down: List<String>, server_up: List<String>, client_down: List<String>, client_up: List<String>) -> Packets? {
     if client >= server or server < LENGTHS_FROM { return none }
     let found = Packets {
         client: client,
         server: server,
+        steps: steps,
         slot: id_in(server_down, "set_slot"),
         items: id_in(server_down, "window_items"),
         inventory: id_in(server_down, "set_player_inventory"),
@@ -119,6 +144,18 @@ impl Packets {
         return Head { window: place, first: 0, count: n + 1usize }
     }
 
+    /// What the trip of a stack as large as `stack` costs.
+    pub fn trip(self, stack: Parts) -> usize {
+        return (stack.size() + TRIP_BASE) * self.steps
+    }
+
+    /// How the boxes in one packet go down, with `bytes` in all of them together, in `stacks`.
+    pub fn boxes(self, bytes: usize, stacks: usize) -> Boxes {
+        if (bytes + stacks * STACK_BASE) * self.steps <= FULL_WORK { return Boxes.Full }
+        if self.client < SHOWN_FROM { return Boxes.Shut }
+        return if stacks * self.steps <= LISTED_WORK { Boxes.Listed } else { Boxes.Brief }
+    }
+
     /// Whether the stack that comes next can need a note. Reads nothing.
     pub fn may_lose(self, r: mut Reader) -> bool ! Error {
         let start = r.mark()
@@ -131,6 +168,18 @@ impl Packets {
         r.seek(start)
         return may
     }
+}
+
+/// How much of what is in them the boxes of one packet go down with.
+pub enum Boxes {
+    /// All of it.
+    Full
+    /// Every stack, with nothing but the names of the first five: what a game shows.
+    Listed
+    /// Four stacks with their names and one that stands for the others.
+    Brief
+    /// Nothing, for a game that shows nothing of it.
+    Shut
 }
 
 /// The server's `set_slot` with which `stack` starts its trip.
@@ -159,9 +208,18 @@ impl Codec {
         }
     }
 
-    fn split(self, r: mut Reader) -> Parts? ! Error {
+    // Whether component `kind` is what is in a box. Only the codec of 26.3 and later can shorten one.
+    fn holds(self, kind: i32) -> bool ! Error {
         return match self {
-            Codec.Older(items) => try items.split(mut r),
+            Codec.Older(_) => false,
+            Codec.Newer(items) => try items.holds(kind),
+        }
+    }
+
+    // The stack that comes next, and what a game shows of it if it is a closed box and the codec can shorten one.
+    fn split(self, r: mut Reader) -> (Parts, Closed?)? ! Error {
+        return match self {
+            Codec.Older(items) => if let stack = try items.split(mut r) { some((stack, none)) } else { none },
             Codec.Newer(items) => try items.split(mut r),
         }
     }
@@ -169,7 +227,10 @@ impl Codec {
 
 struct Kept {
     item: Parts
-    back: Parts
+    // None until it has taken its trip.
+    back: Parts?
+    // The component with what is in it, if it is a box.
+    box: i32?
 }
 
 /// What a connection knows of the stacks it has sent.
@@ -183,6 +244,31 @@ pub struct Whole {
     size: usize = 0
     // The stacks that come back as they were, in the same way.
     fine: List<Set<i64>>
+}
+
+/// A stack of the server's on its way to the client.
+pub struct Stack {
+    pub parts: Parts
+    /// The component with what is in it, if it is a box with more in it than a trip should carry.
+    pub box: i32?
+    closed: Closed?
+    /// How much is in that box, in bytes and in slots.
+    pub bytes: usize
+    pub inside: usize
+}
+
+impl Stack {
+    /// The stack as it goes down in a packet whose boxes go down as `boxes`.
+    pub fn shown(self, boxes: Boxes) -> Parts {
+        if self.box == none { return self.parts.whole() }
+        let look = self.closed else return self.parts.whole()
+        return match boxes {
+            Boxes.Full => self.parts.whole(),
+            Boxes.Listed => with_box(self.parts, self.box, some(look.listed.copy())),
+            Boxes.Brief => with_box(self.parts, self.box, some(look.brief.copy())),
+            Boxes.Shut => with_box(self.parts, self.box, none),
+        }
+    }
 }
 
 pub enum Known {
@@ -200,8 +286,20 @@ impl Whole {
     }
 
     /// The server's stack that comes next.
-    pub fn read(self, r: mut Reader) -> Parts? ! Error {
-        return try self.server.split(mut r)
+    pub fn read(self, r: mut Reader) -> Stack? ! Error {
+        let (parts, closed) = (try self.server.split(mut r)) else return none
+        var box: i32? = none
+        var (bytes, inside) = (0usize, 0usize)
+        if closed != none {
+            for (kind, body) in parts.added {
+                if body.len() <= SMALL_BOX or not (try self.server.holds(kind)) { continue }
+                var inner = Reader.new(body.copy())
+                box = some(kind)
+                bytes = body.len()
+                inside = try inner.length(bytes)
+            }
+        }
+        return some(Stack { parts: parts, box: box, closed: closed, bytes: bytes, inside: inside })
     }
 
     /// What is known of `stack`, whose number is `key`.
@@ -220,13 +318,44 @@ impl Whole {
         return Known.New
     }
 
+    /// Keeps `stack` without knowing what would come back of it. `box` is the component with what is in it.
+    pub fn keep(mut self, key: i64, stack: own Parts, box: i32?) {
+        self.add(key, Kept { item: stack, back: none, box: box })
+    }
+
+    /// The stack in the server's `set_creative_slot`, `body`, as the server has it, and its number, if it still
+    /// has to take its trip. A box comes empty.
+    pub fn waiting(self, body: List<u8>) -> (i64, Parts)? ! Error {
+        var r = Reader.new(body.copy())
+        _ = try r.i16()
+        var stack = (try Parts.read_lengths(mut r)) else return none
+        let key = (try stack.take(NOTE)) else return none
+        for half in self.kept {
+            let k = half.find(key) else continue
+            if k.back != none { return none }
+            return some((key, with_box(k.item, k.box, none)))
+        }
+        return none
+    }
+
+    /// What came back of the stack with the number `key`.
+    pub fn arrived(mut self, key: i64, back: own Parts) {
+        for i in 0usize..self.kept.len() {
+            if let k = self.kept[i].remove(key) {
+                self.size += back.size()
+                self.kept[i].insert(key, Kept { item: k.item, back: some(back), box: k.box })
+                return
+            }
+        }
+    }
+
     /// Keeps what came back of `stack` from its trip.
     pub fn learn(mut self, key: i64, stack: own Parts, back: own Parts) -> Known {
         if same(stack, back) {
             self.settle(key)
             return Known.Fine
         }
-        self.add(key, Kept { item: stack, back: back })
+        self.add(key, Kept { item: stack, back: some(back), box: none })
         return Known.Loses
     }
 
@@ -239,7 +368,7 @@ impl Whole {
     }
 
     fn add(mut self, key: i64, one: own Kept) {
-        let size = one.item.size() + one.back.size() + 64usize
+        let size = one.item.size() + (if let back = one.back { back.size() } else { 0usize }) + 64usize
         if self.size + size > MAX_KEPT {
             _ = self.kept.pop()
             self.kept.insert(0, Map<i64, Kept>())
@@ -259,7 +388,7 @@ impl Whole {
         var w = Writer.new()
         w.i16(DROPPED)
         if let items = self.client {
-            let stack = (try items.split(mut r)) else { fail "the client got no stack" }
+            let (stack, _) = (try items.split(mut r)) else { fail "the client got no stack" }
             stack.write(mut w, true)
         } else {
             r.copy_rest_to(mut w)
@@ -280,8 +409,9 @@ pub fn mend(whole: Whole?, body: own List<u8>) -> List<u8>? ! Error {
     if let known = whole {
         for half in known.kept {
             let k = half.find(key) else continue
-            if k.back.item == stack.item {
-                merge(k.item, k.back, stack).write(mut w, true)
+            let back = k.back else continue
+            if back.item == stack.item {
+                merge(k.item, back, stack, k.box).write(mut w, true)
                 return some(w.into_bytes())
             }
         }
@@ -309,6 +439,19 @@ pub fn noted(stack: Parts, key: i64) -> Parts ! Error {
     return out
 }
 
+// `stack` with `body` as what is in it.
+fn with_box(stack: Parts, kind: i32?, body: List<u8>?) -> Parts {
+    var out = Parts { count: stack.count, item: stack.item, added: [], removed: stack.removed.copy() }
+    for (k, own_body) in stack.added {
+        if some(k) != kind {
+            out.added.push((k, own_body.copy()))
+        } else if let other = body {
+            out.added.push((k, other.copy()))
+        }
+    }
+    return out
+}
+
 /// What came back from the trip, from the server's `set_creative_slot`.
 pub fn arrived(body: own List<u8>) -> Parts? ! Error {
     var r = Reader.new(body)
@@ -328,12 +471,12 @@ fn same(a: Parts, b: Parts) -> bool {
     return true
 }
 
-// `now` with everything of `item` that the trip left as it left `back`.
-fn merge(item: Parts, back: Parts, now: Parts) -> Parts {
+// `now` with everything of `item` that the trip left as it left `back`, and with its `box`, what is in it.
+fn merge(item: Parts, back: Parts, now: Parts, box: i32?) -> Parts {
     var out = Parts { count: now.count, item: item.item, added: [], removed: [] }
     for (kind, body) in item.added {
         let given = now.body(kind)
-        if alike(kind, back.body(kind), given) {
+        if box == some(kind) or alike(kind, back.body(kind), given) {
             out.added.push((kind, body.copy()))
         } else if let own_value = given {
             out.added.push((kind, own_value))
@@ -365,14 +508,23 @@ fn what_the_player_changed_stays_and_the_rest_is_as_it_was() {
     let item = stack_of("010503010301090a01021401031e")
     let back = stack_of("01050300030109150104060107")
     // Two of it, only moved.
-    let moved = merge(item, back, stack_of("02050300030109150104060107"))
+    let moved = merge(item, back, stack_of("02050300030109150104060107"), none)
     assert(same(moved, item) and moved.count == 2)
     // 3 changed, 21 gone, 6 changed and 7 new.
-    let changed = merge(item, back, stack_of("0105030003010806010807010a"))
+    let changed = merge(item, back, stack_of("0105030003010806010807010a"), none)
     assert(changed.body(3) == some([8]) and changed.body(6) == some([8]) and changed.body(7) == some([10]))
     // What the trip lost stays, for no player can have taken it away.
     assert(changed.body(10) == some([2]) and changed.body(20) == some([3]) and changed.removed == [30])
     assert(changed.body(21) == none and changed.added.len() == 5usize)
+}
+
+@test
+fn a_box_has_what_the_server_put_in_it() {
+    // Item 5 with 3 and with 20, what is in it, which came back as something else or not at all.
+    let item = stack_of("0105020003010914020102")
+    let back = stack_of("01050100030109")
+    assert(same(merge(item, back, stack_of("0105020003010914020909"), some(20)), item))
+    assert(same(merge(item, back, stack_of("01050100030109"), some(20)), item))
 }
 
 @test

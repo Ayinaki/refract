@@ -19,6 +19,7 @@ module steps.s765_766.items
 import nbt.tag.{Form, read, write}
 import std.nbt.{Tag}
 import steps.s765_766.store.{Store, named}
+import types.heads.{give_id}
 import types.json_text.{stored_json}
 import types.substitute.{rarity_color, has_enchantments, json_name, mark, stand_in}
 import wire.{MAX_STRING, Reader, Writer}
@@ -870,6 +871,7 @@ fn profile(r: mut Reader) -> Tag ! Error {
     if props.len() > 0 {
         out.insert(String("Properties"), Tag.Compound(props))
     }
+    give_id(mut out)
     return Tag.Compound(out)
 }
 

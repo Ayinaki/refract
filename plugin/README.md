@@ -180,6 +180,26 @@ Turn it off again when you are done: the trace writes a lot. With `debug` off Re
 translation error of a connection and, if it lost any packets, one line of counts when the player
 leaves. A connection without losses logs nothing.
 
+## When the log says Refract ran over its time budget
+
+```
+Plugin refract ran over its time budget in net: ran past its 20 ms budget: 32.32 ms on the CPU, ... (fault 1 of 5); report: crash-reports/plugin-...
+```
+
+One packet took Refract longer than Calcite lets a plugin work, and the player it was for lost the connection. That is a fault in
+Refract, so please [report it](https://github.com/TrygveDev/refract/issues) with the player's Minecraft version, what they were doing and the
+line from the log. Until it is fixed you can give Refract more time in `plugins/capabilities.toml`, which also helps on a server with a
+slow processor:
+
+```toml
+[plugins.refract]
+frame-budget-ms = 60
+```
+
+Leave the other lines of that section as they are, and restart the server. After five such faults in a minute Calcite switches Refract off for
+everybody until the next restart. In a Calcite from 22 December 2026 or later, `fault-limit = 0` in the same section prevents that:
+the one player still loses the connection, and nobody else does.
+
 ## Older builds with connection heaps
 
 For a host predating #1368, merge the following

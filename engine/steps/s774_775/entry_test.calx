@@ -220,3 +220,12 @@ fn a_filled_shulker_box_put_down_asks_for_the_whole_window() {
     let after = up(mut t, "window_click", String("0103000600000100060101010103000000070000"))
     assert(after == ["{name}:0103000600000100060101010103000000070000"], "{after}")
 }
+
+@test
+fn statistics_name_the_same_things() {
+    var t = translator(State.Play)
+    // Mined golden dandelions (block 158, new) and block 159, used golden dandelion (item 230, new)
+    // and item 231, killed the last entity type and the last custom statistic: 7 of each.
+    let sent = down(mut t, State.Play, "statistics", String("06009e0107009f010703e6010703e70107069c0107084c07"))
+    assert(sent == ["{cb("statistics")}:04009e010703e60107069c0107084c07"], "{sent}")
+}

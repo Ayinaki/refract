@@ -1,0 +1,98 @@
+/// The statistics screen: what a player mined, crafted, used, broke, picked up, dropped and killed,
+/// by the number of the block, the item or the mob. The numbers change with nearly every version, so
+/// each step from 1.14 up gets every one of them and has to name the same thing below, or leave out
+/// what the older game lacks.
+module steps.statistics_test
+
+import gen.packets.{packet_names}
+import gen.versions.{protocols}
+import mappings.lookup.{IdMap, Mappings, Registry, load}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import steps.all.{step_between}
+import wire.{Reader, Writer}
+
+/// 1.14: before it the packet, or the list of things to count, had another form.
+const FIRST: i32 = 477
+
+fn statistics(protocol: i32) -> i32 {
+    for (i, name) in packet_names(protocol, State.Play, Bound.Clientbound).enumerate() {
+        if name == "statistics" { return i32.wrap(i) }
+    }
+    panic("protocol {protocol} has no statistics")
+}
+
+// How many things `registry` has in `hi`, counted by the map down.
+fn count(map: IdMap?) -> i32 {
+    let ids = map else { return 0 }
+    var n = 0
+    while ids.get(n) != none { n += 1 }
+    return n
+}
+
+// What the client of `lo` gets for each of the first `n` things of `category`, by its number in `hi`.
+fn told(lo: i32, hi: i32, category: i32, n: i32) -> List<i32?> ! Error {
+    var atlas = Atlas.new([lo, hi], packet_names, step_between)
+    var t = try Translator.new(mut atlas, lo, hi, Mode.Strict)
+    t.set_state(State.Play)
+    var w = Writer.new()
+    w.varint(n)
+    for id in 0..n {
+        w.varint(category)
+        w.varint(id)
+        // The value says which one it was.
+        w.varint(id + 1)
+    }
+    let packet = w.into_bytes()
+    var out = Output.new()
+    var body = packet.copy()
+    if t.clientbound(statistics(hi), packet, mut out) == Routed.Translated {
+        for p in out.problems { fail "{p.message}" }
+        body = out.body(out.to_client[0]).copy()
+    }
+    var r = Reader.new(body)
+    var got = List<i32?>()
+    for _ in 0..n { got.push(none) }
+    for _ in 0..(try r.varint()) {
+        let of = try r.varint()
+        let id = try r.varint()
+        let value = try r.varint()
+        if of != category { fail "category {category} became {of}" }
+        got[usize.wrap(value - 1)] = some(id)
+    }
+    return got
+}
+
+fn compare(maps: Mappings, lo: i32, hi: i32, category: i32, registry: Registry) -> List<String> ! Error {
+    var wrong = List<String>()
+    let down = maps.table(hi, lo, registry)
+    let up = maps.table(lo, hi, registry)
+    for (i, got) in (try told(lo, hi, category, count(down))).enumerate() {
+        let id = i32.wrap(i)
+        let below = (down?.get(id)) ?? -1
+        // A stand-in comes back as itself, not as the thing it stood for.
+        let same = ((up?.get(below)) ?? -1) == id
+        if let given = got {
+            if given != below { wrong.push("{lo}_{hi}: category {category}, {id} became {given}, not {below}") }
+        } else if same {
+            wrong.push("{lo}_{hi}: category {category}, {id} is left out, and {lo} has it as {below}")
+        }
+    }
+    return wrong
+}
+
+@test
+fn every_step_counts_the_same_things_below() ! Error {
+    let maps = load()
+    let all = protocols()
+    var wrong = List<String>()
+    for i in 1usize..all.len() {
+        let (lo, hi) = (all[i - 1usize], all[i])
+        if lo < FIRST { continue }
+        for (category, registry) in [(0, Registry.Block), (1, Registry.Item), (3, Registry.Item), (6, Registry.EntityType), (7, Registry.EntityType)] {
+            let some_wrong = try compare(maps, lo, hi, category, registry)
+            if some_wrong.len() > 0usize { wrong.push("{some_wrong[0]}, one of {some_wrong.len()}") }
+        }
+    }
+    assert(wrong.len() == 0usize, "{wrong}")
+}
