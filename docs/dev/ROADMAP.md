@@ -147,9 +147,10 @@ out. All *read in the client's files* unless it says otherwise.
 - **Real accounts.** Mojang's own client has joined and stayed on all 52 versions, but offline. In online mode only four releases
   were tried by hand ([real-client checks](TESTING.md#real-client-checks)), the rest are bots. 1.21.2 was never started: it shares its
   protocol with 1.21.3.
-- **Join time.** Building the chain is the slowest part. On 1.8.9 it came to 8.5 million loop turns in one call. That is the likeliest
-  reason, not a proven one, why a player was thrown out at the first login once, by a call of 21 ms whose packet isn't known. Now no call of a login takes more than 1.2 million, or 1.7 on a
-  server without compression. *Counted*, not timed. Then comes the tags packet (2 to 3 ms, *measured*). The aim is 1 ms a frame. `s763_764` lets 64 chunks through a tick, which
+- **Join time.** Building the chain is the slowest part. On 1.8.9 it came to 8.5 million loop turns in one call, the first configuration
+  frame (`custom_payload`). On one of GitHub's machines Calcite stopped that call at 21.7 ms, and the player was out. Now no call of a login takes
+  more than 1.2 million, or 1.7 on a server without compression. *Counted.* The one that was also timed to its end, 0.9 million on 1.15.2, took
+  5.2 ms there while two servers started at once, so the largest may take 7 to 10 of the 20 ms on such a machine. Then comes the tags packet (2 to 3 ms, *measured*). The aim is 1 ms a frame. `s763_764` lets 64 chunks through a tick, which
   nobody has tuned.
 - **Tags with the right name and other members** than the client's own version: `dirt`, `enderman_holdable`, `mineable/axe`,
   `inside_step_sound_blocks`, `deepslate_ore_replaceables`, `goats_spawnable_on`, `snow_layer_cannot_survive_on` and
