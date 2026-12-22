@@ -159,3 +159,5 @@ line. Neither are login packets.
 `engine/diag.calx` keeps the record, `Translator.diagnose` starts it, and `plugin/debug.calx` turns it into
 lines and decodes the trace's fields. Everything is off until `diagnose` is called. A step says it
 picked a substitute with `ctx.substituted(registry, source, shown)`.
+
+A line that no check reads.
