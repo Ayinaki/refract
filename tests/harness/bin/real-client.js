@@ -37,6 +37,8 @@ scenarios. Linux only. Writes logs, screenshots, report.json and summary.md to -
   --size <w>x<h>        the screen, default 1280x720
   --downloads <dir>     where Mojang's files go; never upload or cache it (default: a temporary folder)
   --tools <file>        wait for this file before the display is started: install-display.sh is still at work
+  --slot <n>            which ports and which hidden display to use, default 100. Two at once need one each
+  --budget <ms>         on a tour: count a call of Refract that takes longer than this as a fault
   --latency <ms>        how late each way is, default 0
   --pack <what>         wait for Refract's resource packs, and when the game asks about one say yes or
                         no. broken: say yes, and the download fails. own: say yes, on a server that
@@ -53,7 +55,7 @@ const minorOf = (version) => {
 }
 
 /** One client on one server. Everything it finds goes in the report it returns. */
-async function session ({ installed, version, kind, options = {}, scenarios, out, work, port, size, latencyMs, startServer, tools, baseline, pack = null, untouched = false, log }) {
+async function session ({ installed, version, kind, options = {}, scenarios, out, work, port, number, size, latencyMs, startServer, tools, baseline, pack = null, untouched = false, log }) {
   const report = { version, server: kind, java: installed.java.name, ok: false, error: null, joinedMs: null, checks: [], shots: [], troubles: [], rawKeys: [], faults: [], crashes: [], cleanLeave: null }
   fs.mkdirSync(out, { recursive: true })
   const clientLog = path.join(out, 'client.log')
@@ -70,7 +72,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
     if (pack) await server.waitFor(READY, 60000)
     if (tools) await toolsReady(tools)
     for (const line of ['time set 6000', 'weather clear']) server.command(line)
-    display = await startDisplay({ ...size, dir: path.join(work, 'display') })
+    display = await startDisplay({ ...size, dir: path.join(work, 'display'), number })
     const began = Date.now()
     log(`starting the client on ${installed.java.name}`)
     // The client gives up on a silent server after 30 seconds, so the gate opens before that.
@@ -231,6 +233,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       fs.copyFileSync(file, path.join(out, `server-${path.basename(file).replace(/\.\w+$/, '')}.txt`))
     }
     await server?.stop()
+    report.profile = server?.profile?.() ?? null
     await own?.stop()
     if (display && untouched) sheets(display, path.join(out, 'shots'))
     await display?.stop()
@@ -269,6 +272,7 @@ function summary (version, reports) {
       out.push('')
     }
     if (r.joinedMs !== null && r.server === 'calcite') out.push(r.cleanLeave ? 'Left cleanly.' : '**Did not leave cleanly.**', '')
+    if (r.profile) out.push(`${r.profile.calls} calls of Refract, ${r.profile.meanUs} µs each, the slowest ${r.profile.slowestMs} ms.`, '')
     if (r.crashes.length) out.push(`Crash reports: ${r.crashes.join(', ')}`, '')
     if (r.faults.length) out.push('Translation faults:', '', '```', ...r.faults.slice(0, 20), '```', '')
     if (r.rawKeys.length) out.push(`Possible raw keys in chat: ${r.rawKeys.map(k => `\`${k}\``).join(', ')}`, '')
@@ -293,6 +297,7 @@ run(async () => {
     tools: { type: 'string' },
     latency: { type: 'string', default: '0' },
     pack: { type: 'string' },
+    budget: { type: 'string' },
     // Low, so its ports lie below the ones Linux hands out to outgoing connections.
     slot: { type: 'string', default: '100' }
   })
@@ -305,11 +310,13 @@ run(async () => {
   if (!path.relative(out, downloads).startsWith('..')) throw new Error('--downloads must be outside --out: what is in --out gets uploaded')
   const log = (m) => process.stderr.write(`[real-client ${version}] ${m}\n`)
   const [width, height] = values.size.split('x').map(Number)
-  const { backend: port } = portsFor(values.slot)
+  // The hidden display has the slot's number, so two games on one machine have one each.
+  const { backend: port, slot: number } = portsFor(values.slot)
   if (values.pack && !ANSWERS.includes(values.pack)) throw new Error(`--pack is one of ${ANSWERS.join(', ')}`)
   const untouched = values.scenario.trim() === 'tour'
   if (!untouched && values.scenario.split(',').some(s => s.trim() === 'tour')) throw new Error('the tour goes alone: it is about a server with nothing set up')
   if (untouched && (values.settings || values.pack)) throw new Error('the tour takes no --settings and no --pack')
+  if (values.budget && !untouched) throw new Error('--budget is for the tour')
   const pack = untouched ? { answer: 'yes' } : values.pack ? { answer: values.pack } : null
   const control = !values['no-control']
   // What the server is told of its world, by a scene that isn't played on the flat one.
@@ -335,7 +342,7 @@ run(async () => {
   const settings = values.settings ? fs.readFileSync(values.settings, 'utf8') : `debug = true\ntrace = true\ntrace_lines_per_tick = 200\n${packs}`
   if (values.pack && !/^trace = true\s*$/m.test(settings)) throw new Error('--pack reads the trace, so the settings need `trace = true`')
 
-  const startServer = (o) => untouched ? freshServer({ ...o, calcite: values.calcite, plugin: path.resolve(values.plugin), feet: FEET }) : calciteServer({ ...o, calcite: values.calcite, plugin: path.resolve(values.plugin), settings, operator, properties: { ...world, ...o.properties } })
+  const startServer = (o) => untouched ? freshServer({ ...o, calcite: values.calcite, plugin: path.resolve(values.plugin), feet: FEET, budgetMs: values.budget }) : calciteServer({ ...o, calcite: values.calcite, plugin: path.resolve(values.plugin), settings, operator, properties: { ...world, ...o.properties } })
   // The server takes 20 seconds until it has its packs, and the game is downloaded meanwhile. Not when another server
   // comes first, or when it has to be told of a pack that isn't made yet. The session waits for it and says what went wrong.
   let early = null
@@ -357,7 +364,7 @@ run(async () => {
   const began = Date.now()
   const installed = await install(version, downloads, { server: control, log })
   log(`downloaded and checked in ${Math.round((Date.now() - began) / 1000)} s`)
-  const common = { installed, version, work, port, size: { width, height }, latencyMs: Number(values.latency), tools: values.tools, log }
+  const common = { installed, version, work, port, number, size: { width, height }, latencyMs: Number(values.latency), tools: values.tools, log }
   const reports = []
   let baseline = null
   if (control) {

@@ -68,11 +68,12 @@ export async function calciteServer ({ port, dir, calcite, plugin, settings, ope
  * A server nobody has set up: Calcite has run there once by itself, then its owner put `refract.calcite` in
  * `plugins/` and started it again. Only the port, the login and the seed are ours. The world is an ordinary one.
  */
-export async function freshServer ({ port, dir, calcite, plugin, feet, logFile }) {
+export async function freshServer ({ port, dir, calcite, plugin, feet, budgetMs, logFile }) {
   const common = { port, calcite, dir, fresh: true, properties: { 'level-seed': 'refract' } }
   const first = await startCalcite({ ...common, keep: true })
   await first.stop()
-  return translating(await startCalcite({ ...common, plugin, copyLogTo: logFile }), { port, dir, feet })
+  const capabilities = budgetMs && `[plugins.refract]\ntick-budget-ms = ${Number(budgetMs)}\n`
+  return translating(await startCalcite({ ...common, plugin, capabilities, copyLogTo: logFile }), { port, dir, feet })
 }
 
 /** The server's handle, once Refract has loaded. `feet` is the height of the player's feet where the scene is. */
@@ -89,6 +90,8 @@ async function translating (backend, { port, dir, feet }) {
     lines: backend.proc.lines,
     command: backend.command,
     crashes: () => crashReports(dir),
+    /** How long Refract's calls took, once the server has stopped. */
+    profile: () => backend.profile,
     stop: () => backend.stop()
   })
 }

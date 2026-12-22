@@ -4,7 +4,7 @@
 |---|---|---|
 | `ci.yml` | Every pull request and every push to `main` | Checks, formatting, unit tests on Linux and Windows, and the sweeps over every version ([TESTING](TESTING.md)) |
 | `real-client.yml` | By hand | Mojang's own client ([REAL_CLIENTS](REAL_CLIENTS.md)) |
-| `release-file.yml` | By hand | Builds the one file of a release and plays it on both systems ([BUILDING](BUILDING.md#a-release)) |
+| `release-file.yml` | By hand | The round before a release: builds its one file and plays it in every way there is, on both systems ([below](#the-round-before-a-release)) |
 
 The account runs 40 jobs at once, all workflows and branches together. More than that wait in line. Look at what is
 running (`gh run list`) before you start something large.
@@ -30,6 +30,29 @@ Which machine runs a test file follows from the file's name. To run one machine'
 them all. A test of the harness fails when `ci.yml` leaves a part out. If a test takes more than about ten seconds, name it in `slow` in that script.
 
 To run a part of the item sweep yourself: `item-table.js <xlate> --part 1/3 --out part-1.json`, and `item-table.js --from <folder> --check` for the whole.
+
+## The round before a release
+
+One run of `release-file.yml` ([BUILDING](BUILDING.md#a-release) has the command):
+
+| Job | What | Machines |
+|---|---|---|
+| Windows library, refract.calcite | Both libraries at the same time, starting from what `ci` compiled on `main`. The second job packs the file once the first is done (`wait-for-artifact.sh`) | 2 |
+| Drag and drop | A server nobody has set up, a restart, and an update from the version before, at the same time | 2 |
+| Sessions 0 to 3 | A whole session of a bot on each of the 52 versions, four at a time | 8 |
+| Visits | Mojang's own client on each of the 52 versions ([REAL_CLIENTS](REAL_CLIENTS.md#all-52-before-a-release)) | 30, and the other 22 visits as soon as a machine is free |
+
+After the build that is all 40 machines there are. What waits in line makes the round longer, so tell the others first. For a round that leaves them room:
+`-f visits=eras` plays 12 versions of Mojang's client instead of all, and `-f visits=none` only the bots.
+
+**Two visits on a machine** (`-f per_machine=2`) fit all 52 on 26 machines, in one go. That is off because it makes Refract's calls slower: in run 51054082592 three
+visits of eight had a call of 10.2 to 11.6 ms while the packs were made, and Calcite takes a call over 10 ms of CPU time for a fault. It is the making of the packs alone, so turn it on when
+that takes smaller steps.
+
+**Four bots on a machine** (`-f at_once`) make such a call more frequent as well: 1 of 104 sessions had one with one bot at a time (run 51053771322), 2 and
+4 of 104 with four (runs 51053766867 and 51057492203). Those come some seconds after the player joined, while the packs are made. The session is red all the same, and stays so until
+somebody has looked: `backend.log` says when it was, and a call over the limit during a login is another fault and keeps players out. Play the version again with `-f at_once=1`, which
+takes 9 minutes for all of them and not 4. Each report says how long the slowest call took.
 
 ## Caches
 

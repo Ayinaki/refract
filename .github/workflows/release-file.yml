@@ -1,7 +1,8 @@
 # Builds the one file a release has, refract.calcite for Linux x64 and Windows x64, from one commit, and plays
 # that very file on Calcite's public nightly on both systems: dropped into a server nobody has set up, updated from
-# the version before, and every version through a whole session. Started by hand. It publishes nothing: the file
-# is an artifact of the run, and docs/dev/BUILDING.md ("A release") says what comes next.
+# the version before, and every version through a whole session. Mojang's own client visits it too (real-client.yml).
+# Started by hand. It publishes nothing: the file is an artifact of the run, and docs/dev/BUILDING.md ("A release") says
+# what comes next.
 name: release-file
 run-name: ${{ inputs.ref || github.ref_name }} on ${{ inputs.calcite }}
 
@@ -21,8 +22,14 @@ on:
         description: Play the file on both systems
         type: boolean
         default: true
+      visits:
+        description: The versions Mojang's own client visits it with, separated by commas, eras, all or none
+        default: all
+      per_machine:
+        description: How many of those visits share a machine, one or two (docs/dev/CI.md)
+        default: "1"
       at_once:
-        description: How many versions play at the same time on each machine
+        description: How many versions the bots play at the same time on each machine
         default: "4"
       budget:
         description: Count a call of Refract that takes more milliseconds than this as a fault (empty for Calcite's own limits)
@@ -156,6 +163,22 @@ jobs:
             const parts = [[], [], [], []]
             directClients().forEach((v, i) => parts[i % 4].push(v))
             console.log('parts=' + JSON.stringify(parts.map(p => p.join(','))))" | tee -a "$GITHUB_OUTPUT"
+
+  # Begins beside the build, and its clients start as soon as there is a file.
+  visits:
+    name: Visits
+    if: inputs.play && inputs.visits != 'none'
+    uses: ./.github/workflows/real-client.yml
+    with:
+      versions: ${{ inputs.visits }}
+      scenario: tour
+      control: false
+      ref: ${{ inputs.ref }}
+      calcite: ${{ inputs.calcite }}
+      file_run: ${{ github.run_id }}
+      # The account has 40 machines, and the jobs below take ten of them.
+      at_once: "30"
+      per_machine: ${{ inputs.per_machine }}
 
   drop-in:
     name: Drag and drop (${{ matrix.os }})
