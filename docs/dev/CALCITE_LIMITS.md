@@ -67,6 +67,12 @@ used here and has merged. See [Building Refract](BUILDING.md) for the builds.
   protocols. They do not establish compatibility with every official client build,
   live account, profile policy, item, block or entity. Separate [real-client checks](TESTING.md#real-client-checks)
   used one account with secure profiles enabled on four releases.
+- With `online-mode=true` and `enforce-secure-profile=true`, which is Calcite's default as it is vanilla's, the server refuses every
+  unsigned chat message and every command with a signed argument (`/msg`, `/me`, `/say` and the like). Games through 1.18.2 sign nothing, and what 1.19 to
+  1.19.2 sign is made another way than 26.4.1 checks, so [step 760_761](../../engine/steps/s760_761/chat.calx) drops it. Those players get in
+  and play, but nobody hears them. Nobody can sign for them, and Refract doesn't go around the owner's setting: the
+  log says once what to set (`plugin/unsigned.calx`). Chat of 1.19.3 through 1.21.11 keeps its signature through every step.
+  `check-online.mjs --secure-chat` tests both. Servers with `online-mode=false`, such as those behind a proxy, aren't affected.
 - [Calcite #1340](https://github.com/ellipog/calcite/pull/1340) adds an opt-in notification
   for translators that own login. Refract still uses host authentication. The callback
   alone cannot make a legacy client answer a modern challenge.

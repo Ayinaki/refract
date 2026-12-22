@@ -32,7 +32,7 @@ This page is about the newest code, on `main`. The last release, 0.2.0, is a lit
 | 1.20 to 1.20.1 | 763 | ✅ | ✅ 1.20.1 | 🟨 83 % | 🟩 100 % | 🟨 86 % | 🟧 73 % | 🟩 96 % | 🟩 97 % | 🟨 87 % ▸ | |
 | 1.19.4 | 762 | ✅ | ✅ 1.19.4 | 🟨 84 % | 🟩 100 % | 🟨 86 % | 🟧 73 % | 🟩 96 % | 🟩 97 % | 🟨 87 % | |
 | 1.19.3 | 761 | ✅ | ✅ 1.19.3 | 🟨 82 % | 🟩 100 % | 🟨 82 % | 🟧 72 % | 🟩 96 % | 🟩 97 % | 🟨 83 % ▸ | The smithing table opens as a hopper; with Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps (1.19 to 1.19.3); your game doesn't show a brush at work |
-| 1.19.1 to 1.19.2 | 760 | ✅ | ✅ 1.19.2 | 🟨 79 % | 🟩 100 % | 🟨 80 % | 🟧 66 % | 🟩 94 % | 🟩 97 % | 🟨 83 % | Who walks into a hanging sign on a wall is put back; a worn piglin head looks like a skeleton skull |
+| 1.19.1 to 1.19.2 | 760 | ✅ | ✅ 1.19.2 | 🟨 79 % | 🟩 100 % | 🟨 80 % | 🟧 66 % | 🟩 94 % | 🟩 97 % | 🟨 83 % | Who walks into a hanging sign on a wall is put back; on a server in online mode nobody sees your chat until its owner sets `enforce-secure-profile=false`; a worn piglin head looks like a skeleton skull |
 | 1.19 | 759 | ✅ | ✅ 1.19 | 🟨 79 % | 🟩 100 % | 🟨 80 % | 🟧 66 % | 🟩 94 % | 🟩 97 % | 🟨 83 % | |
 | 1.18.2 | 758 | ✅ | ✅ 1.18.2 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 62 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | Your game doesn't show a goat horn being blown |
 | 1.18 to 1.18.1 | 757 | ✅ | ✅ 1.18.1 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 62 % | 🟩 93 % | 🟩 97 % | 🟨 83 % | |
@@ -104,6 +104,7 @@ has seen every one of them there. What was played is in the two columns behind t
 | With Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps | 1.19 to 1.19.3 | measured |
 | Your game doesn't show a brush at work | 1.8 to 1.19.3 | read in code |
 | Who walks into a hanging sign on a wall is put back | 1.8 to 1.19.2 | read in code |
+| On a server in online mode nobody sees your chat until its owner sets `enforce-secure-profile=false` | 1.8 to 1.19.2 | measured |
 | A worn piglin head looks like a skeleton skull | 1.8 to 1.19.2 | measured |
 | Your game doesn't show a goat horn being blown | 1.8 to 1.18.2 | read in code |
 | You see 256 of the world's 384 blocks of height | 1.8 to 1.16.5 | measured |

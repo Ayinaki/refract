@@ -19,6 +19,7 @@ import std.nbt.{Tag}
 import textures
 import theirs
 import translate.{Handshake, NEW, hello, legacy_login, read_handshake, status_for, success, translates, write_handshake}
+import unsigned
 
 const CURRENT: Connection = Connection { raw: 0x0900000000000000 }
 
@@ -76,6 +77,8 @@ fn call(ctx: u64, kind: u32, target: u64, len: u32) -> i32 {
             if let err(_) = theirs.asked(GlobalCtx { token: ctx }) { return STATUS_OK }
         } else if target == textures.WAITS {
             if let err(_) = textures.asked(GlobalCtx { token: ctx }) { return STATUS_OK }
+        } else if target == unsigned.REFUSED {
+            unsigned.told(GlobalCtx { token: ctx })
         } else {
             answer(RegionCtx { token: ctx }, target)
             memory.serve(RegionCtx { token: ctx }, target)
@@ -325,6 +328,7 @@ fn relay(net: NetCtx, t: mut Translator, out: mut Output, dbg: mut Debug, player
         _ = t.clientbound(i32.wrap(memory.custom_payload()), memory.told(String(NO_MEMORY)), mut out)
         try emit(net, protocol, out, direction, true)
     }
+    if out.chat_refused { unsigned.tell(net) }
     if out.awaits and not textures.await_pack(net, CURRENT, protocol) {
         _ = t.clientbound(i32.wrap(memory.custom_payload()), ready_message(String()), mut out)
         try emit(net, protocol, out, direction, true)

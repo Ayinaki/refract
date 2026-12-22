@@ -222,6 +222,12 @@ impl<S> Ctx<S> {
         self.effects.push(Effect.AwaitPack)
     }
 
+    /// Tells the host that the server takes only signed chat and that this client can't sign what it writes, so
+    /// that whoever runs the server can hear of it.
+    pub fn chat_refused(mut self) {
+        self.effects.push(Effect.ChatRefused)
+    }
+
     /// The state `side` of this step was in for packets going `bound` when the handler started.
     pub fn state_at(self, side: Side, bound: Bound) -> State {
         match side {

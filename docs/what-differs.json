@@ -12,6 +12,7 @@
   {"up_to": "1.19.3", "from": "1.19", "what": "with Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps", "how": "measured", "readme": true},
   {"up_to": "1.19.3", "what": "your game doesn't show a brush at work", "how": "read in code"},
   {"up_to": "1.19.2", "what": "who walks into a hanging sign on a wall is put back", "how": "read in code", "while": "open oak_wall_hanging_sign"},
+  {"up_to": "1.19.2", "what": "on a server in online mode nobody sees your chat until its owner sets `enforce-secure-profile=false`", "how": "measured", "readme": true},
   {"up_to": "1.19.2", "what": "a worn piglin head looks like a skeleton skull", "how": "measured"},
   {"up_to": "1.18.2", "what": "your game doesn't show a goat horn being blown", "how": "read in code"},
   {"up_to": "1.16.5", "what": "you see 256 of the world's 384 blocks of height", "how": "measured", "readme": true},
