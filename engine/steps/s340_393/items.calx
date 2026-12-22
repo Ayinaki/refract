@@ -5,7 +5,7 @@ module steps.s340_393.items
 
 import nbt.tag.{Form, read, write}
 import std.json.{Json, parse}
-import std.nbt.{Tag}
+import std.nbt.{Tag, parse_snbt}
 import steps.s340_393.legacy.{item_name}
 import steps.s340_393.store.{Store, new_store}
 import types.substitute.{rarity_color, egg_name, has_enchantments, fields_of, json_name, legacy_name, mark, mark_key, stand_in, unmark, wear_back, wear_down}
@@ -124,6 +124,10 @@ fn convert(tag: mut Tag, to_old: bool) {
     if let block = tag.remove(String("BlockEntityTag")) {
         var data = block
         patterns(mut data)
+        // A shield's own color counts the same way.
+        if let color = (data.get(String("Base")) ?? Tag.End).as_int() {
+            _ = data.insert(String("Base"), Tag.Int(15 - i32.wrap(color)))
+        }
         _ = tag.insert(String("BlockEntityTag"), data)
     }
     if to_old {
@@ -265,6 +269,17 @@ fn enchantment_ids_and_spawn_egg_entity_tags_round_trip() ! Error {
     var flat = Writer.new()
     try up(s, mut legacy, mut flat)
     assert(to_hex(flat.into_bytes()) == "02a90100")
+}
+
+@test
+fn a_shield_keeps_its_colors() ! Error {
+    // Red with a white creeper is 14 and 0 in 1.13, and 1 and 15 in 1.12.
+    let newer = "\{BlockEntityTag:\{Base:14,Patterns:[\{Color:0,Pattern:\"cre\"\}]\}\}"
+    var shield = try parse_snbt(newer)
+    convert(mut shield, true)
+    assert(shield.to_snbt() == "\{BlockEntityTag:\{Base:1,Patterns:[\{Color:15,Pattern:\"cre\"\}]\}\}", "{shield}")
+    convert(mut shield, false)
+    assert(shield.to_snbt() == newer, "{shield}")
 }
 
 @test

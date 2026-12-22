@@ -3,10 +3,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { startCalcite } from '../backend.js'
 import { leftCleanly, translationFaults } from '../e2e.js'
+import { repoRoot } from '../paths.js'
 import { portsFor } from '../ports.js'
 import { gameVersionOf, toProtocol } from '../versions.js'
 import { StageContext } from './context.js'
-import { faultLines, pluginConfig, summaries, traceLines } from './diagnostics.js'
+import { faultLines, overBudget, pluginConfig, summaries, traceLines } from './diagnostics.js'
 import { MineflayerDriver } from './driver-mineflayer.js'
 import { ModernDriver } from './driver-modern.js'
 import { judge } from './known.js'
@@ -45,7 +46,7 @@ async function soon (check, ms) {
  * resource pack Refract offers, and the stages start once it is loaded. `beside` are other plugins
  * on the server.
  */
-export async function runSurvival ({ client: version, stages, plugin, calcite, task, logDir, log = () => {}, trace = false, latency = 0, clicks, packs = false, beside = [] }) {
+export async function runSurvival ({ client: version, stages, plugin, calcite, task, logDir, log = () => {}, trace = false, latency = 0, clicks, packs = false, beside = [], budget }) {
   const protocol = toProtocol(version)
   fs.mkdirSync(logDir, { recursive: true })
   const report = {
@@ -60,6 +61,7 @@ export async function runSurvival ({ client: version, stages, plugin, calcite, t
       port: portsFor(task).backend, calcite, plugin, beside, gamemode: 'survival',
       // Without an op the area protects nothing. Stage `protected` makes one for a while.
       properties: { difficulty: 'easy', 'spawn-protection': 16 }, copyLogTo: logFile,
+      ...budget && { capabilities: `${fs.readFileSync(path.join(repoRoot(), 'plugin', 'capabilities.toml'), 'utf8')}frame-budget-ms = ${budget}\n` },
       pluginConfig: pluginConfig({ trace, username: USERNAME }) + (packs ? PACKS_ON : PACKS_OFF)
     })
     if (!backend.proc.lines.some(l => /Loaded plugin refract /.test(l))) throw new Error('Refract failed to load')
@@ -125,6 +127,11 @@ export async function runSurvival ({ client: version, stages, plugin, calcite, t
       result.pluginFaults = faultLines(lines, USERNAME)
       if (trace) result.trace = traceLines(lines)
       for (const f of result.pluginFaults) result.problems.push({ problem: `plugin fault: ${f}` })
+      const late = overBudget(lines)
+      if (late) {
+        result.overBudget = { said: late }
+        result.problems.push({ problem: `a packet took the plugin too long, and the player lost the connection: ${late}` })
+      }
       Object.assign(result, judge(stage.name, protocol, result.problems))
       if (result.detail === 'skipped' || result.detail?.skipped) result.status = 'skipped'
       result.ms = Date.now() - start
@@ -153,9 +160,4 @@ export async function runSurvival ({ client: version, stages, plugin, calcite, t
   report.ok = !report.error && report.stages.length > 0 && report.stages.every(s => s.status !== 'fail')
   fs.writeFileSync(path.join(logDir, 'report.json'), JSON.stringify(report, null, 2) + '\n')
   return report
-}
-
-/** A run lost to the translator's time budget, which a busy machine can cause by itself. */
-export function lostToBudget (report) {
-  return report.faults.some(f => /Plugin refract ran (?:out of|over)/.test(f))
 }

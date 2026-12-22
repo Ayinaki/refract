@@ -9,7 +9,7 @@ import { World, chunk, key } from '../modern-world.js'
 import { loadVersion } from '../versions.js'
 import { predictClick } from './clicks.js'
 import { inventoryIndexToWindow } from './driver-mineflayer.js'
-import { isEmpty } from './items.js'
+import { isEmpty, tellable } from './items.js'
 import { OwnScreen, Screens, dragClicks, predictDrag, predictIn } from './menu.js'
 import { BlockPredictions } from './predictions.js'
 import { RecipeBook } from './recipe-book.js'
@@ -18,7 +18,7 @@ import { shownText } from './text.js'
 const AIR = new Set(['air', 'cave_air', 'void_air'])
 const GROUND = { onGround: true, hasHorizontalCollision: false }
 const EMPTY = { itemCount: 0 }
-// Only plain stacks: the components of others are left out, so the server corrects those.
+// Only plain stacks. The checksums of others' components are left out.
 const hashed = s => isEmpty(s) ? null : { itemId: s.itemId, itemCount: s.itemCount, components: [], removeComponents: [] }
 
 /**
@@ -280,8 +280,9 @@ export class ModernDriver {
       else this.inventory[n] = stack ?? EMPTY
     }
     this.carried = next.cursor ?? EMPTY
+    const checked = tellable([this.carried, ...Object.values(next.slots)])
     this.write('window_click', {
-      windowId: screen?.id ?? 0, stateId: screen?.stateId ?? this.stateId, slot, mouseButton: button, mode,
+      windowId: screen?.id ?? 0, stateId: checked ? screen?.stateId ?? this.stateId : -1, slot, mouseButton: button, mode,
       changedSlots: Object.entries(next.slots).map(([n, stack]) => ({ location: Number(n), item: hashed(stack) })),
       cursorItem: hashed(this.carried)
     })

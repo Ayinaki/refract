@@ -9,11 +9,14 @@
 module steps.s578_735.clientbound
 
 import nbt.tag.{Form, read, write}
+import std.bytes.{find}
+import std.nbt.{Tag}
 import step.{Ctx, Handler}
 import steps.s578_735.store.{ANGRY, FALLING_BLOCK, FIRE_FIRST, FIRE_LAST, FISHING_BOBBER, HOGLIN, Kind, LIGHTNING_BOLT, MENU_ENCHANTMENT, PIGLIN, SPECTRAL_ARROW, STRIDER, Store, TRIDENT, Temper, WOLF, WOLF_ANGER, WOLF_FLAGS, ARROW, attribute, biome, custom_stat, enchantment, is_fire, menu}
 import steps.s578_735.text
 import types.commands.{StandIn, tree, word}
 import types.fires.{Burning}
+import types.heads.{placed_down}
 import types.substitute.{note}
 import types.tags.{TAG_LISTS, members}
 import types.v1161.{MAX_LIST, S_BYTE, S_COMPONENT, S_INT, S_OPTIONAL_COMPONENT, entry_value, heightmaps_spanning, next, particle_data, recipes, sections_burning, skip_value, slot}
@@ -360,7 +363,36 @@ impl Handler<Store> for Chunk {
         let bytes = out.into_bytes()
         ctx.w.varint(i32.wrap(bytes.len()))
         ctx.w.raw(bytes)
-        ctx.r.copy_rest_to(mut ctx.w)
+        // The block entities' data. Only a chunk with a head in it is read.
+        let rest = ctx.r.rest()
+        if find(rest, "SkullOwner".to_bytes()) == none {
+            ctx.w.raw(rest)
+            return
+        }
+        var tiles = Reader.new(rest)
+        let n = try tiles.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try tile(mut tiles, mut ctx.w)
+        }
+        tiles.copy_rest_to(mut ctx.w)
+    }
+}
+
+// A block entity's data: 1.15.2 has a head's owner under another name, and its id as a string.
+fn tile(r: mut Reader, w: mut Writer) ! Error {
+    var data = (try read(mut r, Form.Named)) ?? Tag.End
+    _ = placed_down(mut data)
+    write(mut w, Form.Named, some(data))
+}
+
+/// `tile_entity_data` (vanilla `block_entity_data`): the position, the kind, and the data.
+pub struct TileData {}
+
+impl Handler<Store> for TileData {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 9usize)
+        try tile(mut ctx.r, mut ctx.w)
     }
 }
 
