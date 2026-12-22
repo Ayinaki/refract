@@ -96,7 +96,7 @@ export async function clientRows (xlate, protocol) {
   return rows.map(r => {
     const lost = {}
     const unread = new Set(refusals(r, protocol).filter(p => p.known >= 0).map(p => p.field))
-    for (const { field, has } of r.lost.filter(l => !l.instead.length && !ELSEWHERE.some(e => e.type === r.type && e.field === l.field) && !(l.has && unread.has(l.field)))) {
+    for (const { field, has } of r.lost.filter(l => !l.instead.length && !ELSEWHERE.some(e => e.type === r.type && e.field === l.field && (!e.clients || protocol >= e.clients[0] && protocol <= e.clients[1])) && !(l.has && unread.has(l.field)))) {
       const kind = group(field)
       if (kind) (lost[kind] ??= []).push({ field, has })
       else if (!UNSEEN.some(u => u.test(field))) throw new Error(`${field} is in neither list of lib/entity-looks.js`)
