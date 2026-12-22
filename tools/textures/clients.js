@@ -2,7 +2,8 @@
 //
 // Protocols share a pack where the game's files and the engine's tables are the same, which `build.js`
 // checks for the tables. `version` is the newest of them, whose client it reads. `format` is what the
-// client calls its resource packs' format (`version.json` in its jar).
+// client calls its resource packs' format (`version.json` in its jar). With `blocks` the pack has looks
+// for blocks as well, which blocks.js finds; without, only for items.
 export const CLIENTS = [
   { version: '1.8.9', protocols: [47], format: 1 },
   { version: '1.9.4', protocols: [107, 108, 109, 110], format: 2 },
@@ -13,7 +14,7 @@ export const CLIENTS = [
   { version: '1.14.4', protocols: [477, 480, 485, 490, 498], format: 4 },
   { version: '1.15.2', protocols: [573, 575, 578], format: 5 },
   { version: '1.16.1', protocols: [735, 736], format: 5 },
-  { version: '1.16.5', protocols: [751, 753, 754], format: 6 },
+  { version: '1.16.5', protocols: [751, 753, 754], format: 6, blocks: true },
   { version: '1.17.1', protocols: [755, 756], format: 7 },
   { version: '1.18.2', protocols: [757, 758], format: 8 },
   { version: '1.19.2', protocols: [759, 760], format: 9 },
@@ -23,7 +24,7 @@ export const CLIENTS = [
   { version: '1.20.2', protocols: [764], format: 18 },
   { version: '1.20.4', protocols: [765], format: 22 },
   { version: '1.20.6', protocols: [766], format: 32 },
-  { version: '1.21.1', protocols: [767], format: 34 },
+  { version: '1.21.1', protocols: [767], format: 34, blocks: true },
   { version: '1.21.3', protocols: [768], format: 42 },
   { version: '1.21.4', protocols: [769], format: 46 },
   { version: '1.21.5', protocols: [770], format: 55 },

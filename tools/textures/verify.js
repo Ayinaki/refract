@@ -1,7 +1,9 @@
 // Looks a finished pack through the way the game it is for reads it: everything a file names must be in
 // the pack or in the client, in a form that client knows. It only reads the zip, so it also finds what
 // the rest of the tool got wrong.
+import { states } from './data.js'
 import { SINCE } from './files.js'
+import { drawer, dots, drawings, partsOf } from './states.js'
 
 /** The first protocol that turns a model's element by any angle, and not just by steps of 22.5. */
 const ANY_ANGLE = 776
@@ -55,6 +57,70 @@ export function faults (pack, client, protocol) {
       walk(json, (key, value) => { if (key === 'model') model(path, protocol < 393 ? value.replace(/^(\w+:)?/, '$1block/') : value) })
     }
   }
+  return out
+}
+
+// The files of a pack on top of the client's, as resolve of files.js asks for them.
+class Layers {
+  constructor (pack, client) { Object.assign(this, { pack, client }) }
+
+  find (file) {
+    const own = file.match(/^(\w+)\/refract:(.*)$/)
+    const path = own ? `assets/refract/${own[1]}/${own[2]}` : `assets/minecraft/${file}`
+    return [this.pack, this.client].find(j => j.files.has(path))?.readPath(path)
+  }
+
+  has (file) { return this.find(file) !== undefined }
+  json (file) { return JSON.parse(this.find(file)) }
+}
+
+/**
+ * Reads the blocks of a finished pack back as the game does, state by state: the topmost file that says
+ * something of a state wins, and in one file `variants` wins over `multipart`. Each carrier must be drawn as
+ * the newest game draws its look, and every other state as the client draws it. `shown` is match.js's, `list`
+ * the client's blocks as minecraft-data has them.
+ */
+export function strangers (pack, client, newest, shown, list) {
+  const out = []
+  const known = new Map(list.map(b => [b.name, b]))
+  const files = new Layers(pack, client)
+  const both = drawer(files, true)
+  const [older, newer] = [drawings(client, true), drawings(newest, true)]
+  // A picture painted in one color stands for the gray one.
+  const plain = drawn => drawn && drawn.replace(/refract:([a-z0-9_/]+)_(grass|leaves|litter)\b/g, '$1')
+  const looks = new Map()
+  for (const { block, looks: all } of shown) for (const { look, carrier, how } of all) looks.set(carrier.id, { look: [block.name, look.props], colored: block.facts?.tinted, colors: carrier.facts.tinted, cut: how === 'pieces' && look.parts })
+  // What the game colors: faces with a number there. In the text of `drawings` it comes after the turn.
+  const gray = drawn => drawn && drawn.replace(/,(\d+),\d+,(\\"[a-z0-9_/]+\\"\])/g, ',$1,null,$2')
+  let found = 0
+  for (const path of pack.files.keys()) {
+    const [, name] = /^assets\/minecraft\/blockstates\/(\w+)\.json$/.exec(path) ?? []
+    if (!name) continue
+    const block = known.get(name)
+    if (!block) { out.push(`${path} is for a block the game doesn't have`); continue }
+    const every = [...states(block)]
+    const file = JSON.parse(pack.readPath(path))
+    for (const key of Object.keys(file.variants ?? {})) {
+      const wanted = key ? key.split(',').map(p => p.split('=')) : []
+      if (!every.some(([, props]) => wanted.every(([k, v]) => props[k] === v))) out.push(`${path}: the block is never ${key}`)
+    }
+    for (const [id, props] of every) {
+      const said = file.variants ? partsOf({ variants: file.variants }, props) : []
+      const parts = said.length || !file.multipart ? said : partsOf({ multipart: file.multipart }, props)
+      const drawn = parts.length ? both(parts) : file.multipart ? null : older(name, props)
+      const { look, colored, colors, cut } = looks.get(id) ?? {}
+      if (look) found++
+      // A model in pieces shows dot for dot what the whole one does.
+      if (cut) {
+        if (dots(files, newest, parts) !== dots(newest, newest, cut, colors && !colored)) out.push(`${path}: ${JSON.stringify(props)} doesn't show ${look[0]} ${JSON.stringify(look[1])} dot for dot`)
+        continue
+      }
+      // Nothing colors a block that has no color, whatever its model says.
+      const wanted = !look ? older(name, props) : colors && !colored ? gray(newer(...look)) : newer(...look)
+      if (plain(drawn) !== wanted) out.push(`${path}: ${JSON.stringify(props)} isn't drawn as ${look ? `${look[0]} ${JSON.stringify(look[1])}` : 'the client does'}`)
+    }
+  }
+  if (found !== looks.size) out.push(`${looks.size - found} carriers have no file`)
   return out
 }
 

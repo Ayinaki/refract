@@ -43,6 +43,12 @@ function crashReports (dir) {
   return fs.existsSync(at) ? fs.readdirSync(at).map(f => path.join(at, f)) : []
 }
 
+/** The settings for a scene's `world`: `natural` is one the game makes itself, always the same. */
+export function worldOf (name) {
+  if (name !== 'natural') throw new Error(`no world ${name}: leave it out for the flat one, or say natural`)
+  return { 'level-type': 'minecraft:normal', 'generator-settings': '{}', 'generate-structures': true, 'view-distance': 8, 'simulation-distance': 4 }
+}
+
 export async function calciteServer ({ port, dir, calcite, plugin, settings, logFile, properties }) {
   if (settings) {
     fs.mkdirSync(path.join(dir, 'plugins', 'refract'), { recursive: true })

@@ -29,6 +29,7 @@ import scoreboard from './scoreboard.js'
 import protectedArea from './protected.js'
 import stonecutter from './stonecutter.js'
 import newBlocks from './new-blocks.js'
+import blockLooks from './block-looks.js'
 import stand from './stand.js'
 import storage from './storage.js'
 import crafting from './crafting.js'
@@ -51,6 +52,7 @@ import holding from './holding.js'
 export const STAGES = [
   dig,
   newBlocks,
+  blockLooks,
   stand,
   refused,
   pickup,

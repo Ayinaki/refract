@@ -180,6 +180,13 @@ impl<S> Ctx<S> {
         self.effects.push(Effect.AskBlock(at))
     }
 
+    /// Asks the host to send the client, as `ask_block` does, those of the six blocks beside `at` that
+    /// the client changes by itself when a block next to them changes, by what the client's resource
+    /// pack has on them (`textures.looks.turns`).
+    pub fn ask_around(mut self, at: Position) {
+        self.effects.push(Effect.AskAround(at))
+    }
+
     /// The state `side` of this step was in for packets going `bound` when the handler started.
     pub fn state_at(self, side: Side, bound: Bound) -> State {
         match side {

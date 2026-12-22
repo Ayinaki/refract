@@ -31,6 +31,19 @@ const KEYS = new Map(fs.readFileSync(path.join(repoRoot(), 'engine/words/keys.tx
 /** The key `protocol`'s own language file has for the item's name, or null. */
 export const knownKey = (name, protocol) => KEYS.get(FACTS[name].key)?.find(r => protocol >= r.from && protocol <= r.to)?.key ?? null
 
+// What a block was called before another got its name, and until which protocol.
+const WORDS_BEFORE = {
+  ...Object.fromEntries(['oak', 'spruce', 'birch', 'jungle', 'acacia', 'dark_oak'].map(wood => [`${wood}_log`, [340, `${wood}_wood`]])),
+  carved_pumpkin: [340, 'pumpkin'],
+  white_bed: [316, 'red_bed'],
+  smooth_stone_slab: [404, 'stone_slab']
+}
+/** The client's own word for an item, in English. */
+function word (name, protocol) {
+  const [until, other] = WORDS_BEFORE[name] ?? [0]
+  return ids.get(protocol <= until ? other : name)?.displayName ?? name
+}
+
 const ids = new Map(JSON.parse(fs.readFileSync(path.join(repoRoot(), 'data/supplement/pc/26.4.1/items.json'))).map(row => [row.name, row]))
 
 /** `{ item, variant, components }` of every stack the sweep sends. `variants` limits it to some. */
@@ -246,8 +259,11 @@ export function sweep (xlate, protocol, cases) {
         const english = ids.get(c.item).displayName
         const name = shown.customName ?? shown.itemName
         const key = knownKey(c.item, protocol)
-        if (key && !name?.includes(`<${key}>`)) fault('language', `${key} is known`)
-        else if (!key && name !== english && FACTS[today]?.key !== FACTS[c.item].key) fault('name', `${english} is called ${name ?? today}`)
+        // Without a name of ours the client shows its own word for what it sees.
+        if (!name) {
+          if (word(today, protocol) !== english) fault('name', `${english} is called ${word(today, protocol)}`)
+        } else if (key && !name.includes(`<${key}>`)) fault('language', `${key} is known`)
+        else if (!key && name !== english) fault('name', `${english} is called ${name}`)
       }
     }
     const header = packetTable(version, 'play', 'toClient').byName.get('set_slot') > 127 ? 2 : 1
