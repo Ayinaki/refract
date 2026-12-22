@@ -245,7 +245,7 @@ install something, which is what Refract is there to avoid.
 
 | | |
 |---|---|
-| A pack | 15 KB on 1.8.9, 20 to 615 KB on 1.14 and newer with items alone. The blocks take 1.14.4 from 615 to 1,077 KB, 1.16.1 from 538 to 972, 1.18.2 from 444 to 669, 1.20.1 from 315 to 422 and 1.21.11 from 128 to NaN. 1.21.1 has 348 |
+| A pack | 15 KB on 1.8.9, 20 to 615 KB on 1.14 and newer with items alone. The blocks take 1.14.4 from 615 to 1,077 KB, 1.16.1 from 538 to 972, 1.18.2 from 444 to 669, 1.20.1 from 315 to 422 and 1.21.11 from 128 to 161. 1.21.1 has 348 |
 | Fetched on the first start | 2.0 MB in eleven parts, out of a client of 42.6 MB |
 | On the server's disk | 11.4 MB, every version's pack |
 | In the plugin | 750 KB: the recipe for the packs and the table of what to send as what |
