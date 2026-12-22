@@ -285,7 +285,8 @@ goes on then.
   the picture's edges.
 
 - **Models in pieces** (`engine/textures/cutout.calx`): the plugin reads the model and its pictures and cuts each face along the holes. The recipe says only which files. The most any block gets
-  is 110 faces.
+  is 110 faces. Where a blockstates file turns a model and keeps its picture upright (`uvlock`), the recipe has the picture turned
+  before it is cut. The game would turn the picture alone and leave the holes where they were: the sculk veins of 1.18.2 were half black on top.
 
 **Offering it.** The plugin asks Calcite for the address as the connection's translator is made and hands it over with
 the settings (`Settings.pack_url`). `engine/steps/s777_778/packs.calx` makes the offer and reads the answer, and `looks.calx` changes what is
