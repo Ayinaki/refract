@@ -1355,10 +1355,13 @@ didn't:
 | Blocks | `engine/mappings/mappings.bin`, and `blocks` in `tools/textures/made.json`: those the pack shows, and those that look right already. 1.8 without the pack, as it is off there |
 | Items | "Not in that game" in [ITEMS](../ITEMS.md), and `items` in `made.json` |
 | Mobs, sounds | "Itself" in [ENTITIES](../ENTITIES.md), "The same recordings" in [SOUNDS](../SOUNDS.md) |
+| Use: blocks | [BLOCKS](../BLOCKS.md), which the same script writes: the shape and hardness of every version's blocks (`tools/blocks/shapes.bin`), what each block goes as (`mappings.bin` and `engine/textures/alike.calx`) and what the pack shows (`engine/gen/looks.bin`) |
 | Use: items | "Used alike" in ITEMS |
 | Use: windows | The two lists at the top of [WINDOWS](../WINDOWS.md), which are written by hand. ▸ comes from its table of what bots have played |
 
 **What works differently** is `docs/what-differs.json`, one line for each thing a player notices: `up_to` is the newest version it goes for, `from` the oldest
 if that isn't 1.8, `how` one of `measured`, `read in code` and `its own game`, and `readme` is for the few that the README has room for. Write `what` as part of a sentence.
+A sentence about blocks can name one and what it does, such as `"while": "touch candle"` (the words are in
+`tests/harness/lib/block-acts.js`). The script then stops when the tables no longer say so for just those versions.
 Who mends something changes or takes out its line in the same pull request and runs the script again. While the last release still has the fault, the line says so:
 "with Refract 0.2.0 ...". It goes when the next one is out.

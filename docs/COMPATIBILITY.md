@@ -7,63 +7,64 @@ in it. What it lacks is shown as the nearest thing it has, and most of that work
 
 **A red field means "looks or sounds different", not "doesn't work".** The percentage is how much of 26.4.1 a player sees or hears as itself, once they said
 yes to [the resource pack](../plugin/README.md#newer-textures) the server offers: 🟩 90 % or more · 🟨 75 % or more · 🟧 50 % or more · 🟥 less. It is rounded down.
+In the three columns called "Use" it is how much works just like on 26.4.1.
 
 This page is about the newest code, on `main`. The last release, 0.2.0, is a little behind it: the lines that name it say where a player notices.
 
-| Version | Protocol | Bots | Mojang's own game | Blocks | Items | Mobs | Sounds | Use: items | Use: windows | What works differently, from here down |
-|---|---:|:---:|---|---:|---:|---:|---:|---:|---:|---|
-| 26.4.1 | 779 | ✅ | ✅ 26.4.1 | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % ▸ | |
-| 26.4 | 778 | ✅ | ✅ 26.4 | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | |
-| 26.3 | 777 | ✅ | ✅ 26.3 | 🟩 99 % | 🟩 100 % | 🟩 98 % | 🟩 97 % | 🟩 100 % | 🟩 95 % ▸ | After a restart of the server you have to join again yourself; on a slow connection an item shown as another one jumps back for a moment when you click it (1.21.5 to 26.3); on a slow connection a filled bundle jumps back for a moment when you click it (1.17 to 26.3) |
-| 26.2 | 776 | ✅ | ✅ 26.2 | 🟩 93 % | 🟩 100 % | 🟩 96 % | 🟩 96 % | 🟩 98 % | 🟩 95 % | |
-| 26.1 to 26.1.2 | 775 | ✅ | ✅ 26.1.2 | 🟩 92 % | 🟩 100 % | 🟩 96 % | 🟩 93 % | 🟩 98 % | 🟩 95 % | |
-| 1.21.11 | 774 | ✅ | ✅ 1.21.11 | 🟩 92 % | 🟩 100 % | 🟩 96 % | 🟩 90 % | 🟩 98 % | 🟩 95 % ▸ | |
-| 1.21.9 to 1.21.10 | 773 | ✅ | ✅ 1.21.10 | 🟩 92 % | 🟩 100 % | 🟩 93 % | 🟨 87 % | 🟩 98 % | 🟩 91 % | Your game doesn't show a spear being charged; a nautilus opens its window only with the sneak key held |
-| 1.21.7 to 1.21.8 | 772 | ✅ | ✅ 1.21.8 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟨 85 % | 🟩 98 % | 🟩 91 % ▸ | |
-| 1.21.6 | 771 | ✅ | ✅ 1.21.6 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟨 85 % | 🟩 98 % | 🟩 91 % | |
-| 1.21.5 | 770 | ✅ | ✅ 1.21.5 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟨 84 % | 🟩 98 % | 🟩 91 % | |
-| 1.21.4 | 769 | ✅ | ✅ 1.21.4 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟨 81 % | 🟩 98 % | 🟩 91 % ▸ | |
-| 1.21.2 to 1.21.3 | 768 | ✅ | ✅ 1.21.3 | 🟨 86 % | 🟩 100 % | 🟩 92 % | 🟨 80 % | 🟩 98 % | 🟩 91 % | In creative, picking a newer block can give you another one |
-| 1.21 to 1.21.1 | 767 | ✅ | ✅ 1.21.1 | 🟨 86 % | 🟩 100 % | 🟩 90 % | 🟨 79 % | 🟩 98 % | 🟩 91 % ▸ | Worn copper armor looks like iron armor |
-| 1.20.5 to 1.20.6 | 766 | ✅ | ✅ 1.20.6 | 🟨 86 % | 🟩 100 % | 🟩 90 % | 🟨 79 % | 🟩 98 % | 🟩 91 % ▸ | |
-| 1.20.3 to 1.20.4 | 765 | ✅ | ✅ 1.20.4 | 🟨 86 % | 🟩 100 % | 🟨 87 % | 🟨 77 % | 🟩 97 % | 🟩 91 % ▸ | A few newer items stack higher or lower than they should |
-| 1.20.2 | 764 | ✅ | ✅ 1.20.2 | 🟨 83 % | 🟩 100 % | 🟨 86 % | 🟧 73 % | 🟩 97 % | 🟨 87 % | A crafter opens as a dispenser |
-| 1.20 to 1.20.1 | 763 | ✅ | ✅ 1.20.1 | 🟨 83 % | 🟩 100 % | 🟨 86 % | 🟧 73 % | 🟩 97 % | 🟨 87 % ▸ | |
-| 1.19.4 | 762 | ✅ | ✅ 1.19.4 | 🟨 84 % | 🟩 100 % | 🟨 86 % | 🟧 73 % | 🟩 97 % | 🟨 87 % | |
-| 1.19.3 | 761 | ✅ | failed | 🟨 82 % | 🟩 100 % | 🟨 82 % | 🟧 72 % | 🟩 97 % | 🟨 83 % ▸ | The smithing table opens as a hopper; with Refract 0.2.0 a click goes through leaf litter and resin clumps (1.19 to 1.19.3); your game doesn't show a brush at work |
-| 1.19.1 to 1.19.2 | 760 | ✅ | failed | 🟨 79 % | 🟩 100 % | 🟨 80 % | 🟧 66 % | 🟩 97 % | 🟨 83 % | Who walks into a hanging sign on a wall is put back; a worn piglin head looks like a skeleton skull |
-| 1.19 | 759 | ✅ | failed | 🟨 79 % | 🟩 100 % | 🟨 80 % | 🟧 66 % | 🟩 97 % | 🟨 83 % | |
-| 1.18.2 | 758 | ✅ | ✅ 1.18.2 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 62 % | 🟩 97 % | 🟨 83 % ▸ | Your game doesn't show a goat horn being blown |
-| 1.18 to 1.18.1 | 757 | ✅ | ✅ 1.18.1 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 62 % | 🟩 97 % | 🟨 83 % | |
-| 1.17.1 | 756 | ✅ | ✅ 1.17.1 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 61 % | 🟩 97 % | 🟨 83 % ▸ | |
-| 1.17 | 755 | ✅ | ✅ 1.17 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 61 % | 🟩 97 % | 🟨 83 % | |
-| 1.16.4 to 1.16.5 | 754 | ✅ | ✅ 1.16.5 | 🟧 73 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟩 94 % | 🟨 83 % ▸ | You see 256 of the world's 384 blocks of height; candles, amethyst and other small blocks break at one click and come back until the server is through, and who walks into one is put back; a spyglass doesn't zoom, and using a bundle doesn't empty it; with Refract 0.2.0 any stack jumps back for a moment when you click quickly on a slow connection |
-| 1.16.3 | 753 | ✅ | ✅ 1.16.3 | 🟧 73 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟩 94 % | 🟨 83 % | |
-| 1.16.2 | 751 | ✅ | ✅ 1.16.2 | 🟧 73 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟩 94 % | 🟨 83 % | |
-| 1.16.1 | 736 | ✅ | ✅ 1.16.1 | 🟧 73 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟩 94 % | 🟨 83 % | |
-| 1.16 | 735 | ✅ | ✅ 1.16 | 🟧 73 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟩 94 % | 🟨 83 % | |
-| 1.15.2 | 578 | ✅ | ✅ 1.15.2 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 43 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.15.1 | 575 | ✅ | ✅ 1.15.1 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 43 % | 🟩 94 % | 🟨 83 % | |
-| 1.15 | 573 | ✅ | ✅ 1.15 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 43 % | 🟩 94 % | 🟨 83 % | |
-| 1.14.4 | 498 | ✅ | ✅ 1.14.4 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.14.3 | 490 | ✅ | ✅ 1.14.3 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟩 94 % | 🟨 83 % | |
-| 1.14.2 | 485 | ✅ | ✅ 1.14.2 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟩 94 % | 🟨 83 % | |
-| 1.14.1 | 480 | ✅ | ✅ 1.14.1 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟩 94 % | 🟨 83 % | |
-| 1.14 | 477 | ✅ | ✅ 1.14 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟩 94 % | 🟨 83 % | |
-| 1.13.2 | 404 | ✅ | ✅ 1.13.2 | 🟥 45 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟩 92 % | 🟧 54 % ▸ | Lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows; you can stand on powder snow; with the pack, a stack shows a wrong count for a moment when you put more on it (1.9 to 1.13.2) |
-| 1.13.1 | 401 | ✅ | ✅ 1.13.1 | 🟥 45 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟩 92 % | 🟧 54 % | |
-| 1.13 | 393 | ✅ | ✅ 1.13 | 🟥 45 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟩 92 % | 🟧 54 % | |
-| 1.12.2 | 340 | ✅ | ✅ 1.12.2 | 🟥 34 % | 🟧 58 % | 🟧 57 % | 🟥 29 % | 🟩 91 % | 🟧 54 % ▸ | A mooshroom you brush is gone until you have been away; your game doesn't show a trident being aimed |
-| 1.12.1 | 338 | ✅ | ✅ 1.12.1 | 🟥 34 % | 🟧 58 % | 🟧 57 % | 🟥 29 % | 🟩 91 % | 🟧 54 % | |
-| 1.12 | 335 | ✅ | ✅ 1.12 | 🟥 34 % | 🟧 58 % | 🟧 57 % | 🟥 29 % | 🟩 91 % | 🟧 54 % | |
-| 1.11.1 to 1.11.2 | 316 | ✅ | ✅ 1.11.2 | 🟥 30 % | 🟧 54 % | 🟧 55 % | 🟥 28 % | 🟩 91 % | 🟧 54 % ▸ | There is no recipe book |
-| 1.11 | 315 | ✅ | ✅ 1.11 | 🟥 30 % | 🟧 54 % | 🟧 55 % | 🟥 28 % | 🟩 91 % | 🟧 54 % | |
-| 1.10 to 1.10.2 | 210 | ✅ | ✅ 1.10.2 | 🟥 29 % | 🟧 53 % | 🟧 52 % | 🟥 26 % | 🟩 90 % | 🟥 45 % | A shulker box opens as a chest |
-| 1.9.3 to 1.9.4 | 110 | ✅ | ✅ 1.9.4 | 🟥 28 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟩 90 % | 🟥 45 % | |
-| 1.9.2 | 109 | ✅ | ✅ 1.9.2 | 🟥 28 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟩 90 % | 🟥 45 % | |
-| 1.9.1 | 108 | ✅ | ✅ 1.9.1 | 🟥 28 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟩 90 % | 🟥 45 % | |
-| 1.9 | 107 | ✅ | ✅ 1.9 | 🟥 28 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟩 90 % | 🟥 45 % | |
-| 1.8 to 1.8.9 | 47 | ✅ | ✅ 1.8.9 | 🟥 27 % | 🟥 32 % | 🟥 43 % | not counted | 🟨 89 % | 🟥 45 % ▸ | The pack is off until you turn it on yourself; there is no off hand and no attack cooldown to see; a mount shows one rider, and elytra can't be steered |
+| Version | Protocol | Bots | Mojang's own game | Blocks | Items | Mobs | Sounds | Use: blocks | Use: items | Use: windows | What works differently, from here down |
+|---|---:|:---:|---|---:|---:|---:|---:|---:|---:|---:|---|
+| 26.4.1 | 779 | ✅ | ✅ 26.4.1 | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % ▸ | |
+| 26.4 | 778 | ✅ | ✅ 26.4 | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | |
+| 26.3 | 777 | ✅ | ✅ 26.3 | 🟩 99 % | 🟩 100 % | 🟩 98 % | 🟩 97 % | 🟩 99 % | 🟩 100 % | 🟩 95 % ▸ | After a restart of the server you have to join again yourself; on a slow connection an item shown as another one jumps back for a moment when you click it (1.21.5 to 26.3); on a slow connection a filled bundle jumps back for a moment when you click it (1.17 to 26.3) |
+| 26.2 | 776 | ✅ | ✅ 26.2 | 🟩 93 % | 🟩 100 % | 🟩 96 % | 🟩 96 % | 🟩 99 % | 🟩 98 % | 🟩 95 % | |
+| 26.1 to 26.1.2 | 775 | ✅ | ✅ 26.1.2 | 🟩 92 % | 🟩 100 % | 🟩 96 % | 🟩 93 % | 🟩 99 % | 🟩 98 % | 🟩 95 % | |
+| 1.21.11 | 774 | ✅ | ✅ 1.21.11 | 🟩 92 % | 🟩 100 % | 🟩 96 % | 🟩 90 % | 🟩 99 % | 🟩 98 % | 🟩 95 % ▸ | |
+| 1.21.9 to 1.21.10 | 773 | ✅ | ✅ 1.21.10 | 🟩 92 % | 🟩 100 % | 🟩 93 % | 🟨 87 % | 🟩 99 % | 🟩 98 % | 🟩 91 % | Your game doesn't show a spear being charged; a nautilus opens its window only with the sneak key held |
+| 1.21.7 to 1.21.8 | 772 | ✅ | ✅ 1.21.8 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟨 85 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | |
+| 1.21.6 | 771 | ✅ | ✅ 1.21.6 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟨 85 % | 🟩 97 % | 🟩 98 % | 🟩 91 % | |
+| 1.21.5 | 770 | ✅ | ✅ 1.21.5 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟨 84 % | 🟩 97 % | 🟩 98 % | 🟩 91 % | |
+| 1.21.4 | 769 | ✅ | ✅ 1.21.4 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟨 81 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | |
+| 1.21.2 to 1.21.3 | 768 | ✅ | ✅ 1.21.3 | 🟨 86 % | 🟩 100 % | 🟩 92 % | 🟨 80 % | 🟩 97 % | 🟩 98 % | 🟩 91 % | In creative, picking a newer block can give you another one |
+| 1.21 to 1.21.1 | 767 | ✅ | ✅ 1.21.1 | 🟨 86 % | 🟩 100 % | 🟩 90 % | 🟨 79 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | Worn copper armor looks like iron armor |
+| 1.20.5 to 1.20.6 | 766 | ✅ | ✅ 1.20.6 | 🟨 86 % | 🟩 100 % | 🟩 90 % | 🟨 79 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | |
+| 1.20.3 to 1.20.4 | 765 | ✅ | ✅ 1.20.4 | 🟨 86 % | 🟩 100 % | 🟨 87 % | 🟨 77 % | 🟩 96 % | 🟩 97 % | 🟩 91 % ▸ | A few newer items stack higher or lower than they should |
+| 1.20.2 | 764 | ✅ | ✅ 1.20.2 | 🟨 83 % | 🟩 100 % | 🟨 86 % | 🟧 73 % | 🟩 96 % | 🟩 97 % | 🟨 87 % | A crafter opens as a dispenser |
+| 1.20 to 1.20.1 | 763 | ✅ | ✅ 1.20.1 | 🟨 83 % | 🟩 100 % | 🟨 86 % | 🟧 73 % | 🟩 96 % | 🟩 97 % | 🟨 87 % ▸ | |
+| 1.19.4 | 762 | ✅ | ✅ 1.19.4 | 🟨 84 % | 🟩 100 % | 🟨 86 % | 🟧 73 % | 🟩 96 % | 🟩 97 % | 🟨 87 % | |
+| 1.19.3 | 761 | ✅ | ✅ 1.19.3 | 🟨 82 % | 🟩 100 % | 🟨 82 % | 🟧 72 % | 🟩 96 % | 🟩 97 % | 🟨 83 % ▸ | The smithing table opens as a hopper; with Refract 0.2.0 a click goes through leaf litter and resin clumps (1.19 to 1.19.3); your game doesn't show a brush at work |
+| 1.19.1 to 1.19.2 | 760 | ✅ | ✅ 1.19.2 | 🟨 79 % | 🟩 100 % | 🟨 80 % | 🟧 66 % | 🟩 94 % | 🟩 97 % | 🟨 83 % | Who walks into a hanging sign on a wall is put back; a worn piglin head looks like a skeleton skull |
+| 1.19 | 759 | ✅ | ✅ 1.19 | 🟨 79 % | 🟩 100 % | 🟨 80 % | 🟧 66 % | 🟩 94 % | 🟩 97 % | 🟨 83 % | |
+| 1.18.2 | 758 | ✅ | ✅ 1.18.2 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 62 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | Your game doesn't show a goat horn being blown |
+| 1.18 to 1.18.1 | 757 | ✅ | ✅ 1.18.1 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 62 % | 🟩 93 % | 🟩 97 % | 🟨 83 % | |
+| 1.17.1 | 756 | ✅ | ✅ 1.17.1 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 61 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
+| 1.17 | 755 | ✅ | ✅ 1.17 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 61 % | 🟩 93 % | 🟩 97 % | 🟨 83 % | |
+| 1.16.4 to 1.16.5 | 754 | ✅ | ✅ 1.16.5 | 🟧 73 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | You see 256 of the world's 384 blocks of height; candles, amethyst and other small blocks break at one click and come back until the server is through, and who walks into one is put back; a spyglass doesn't zoom, and using a bundle doesn't empty it; with Refract 0.2.0 any stack jumps back for a moment when you click quickly on a slow connection |
+| 1.16.3 | 753 | ✅ | ✅ 1.16.3 | 🟧 73 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟨 88 % | 🟩 94 % | 🟨 83 % | |
+| 1.16.2 | 751 | ✅ | ✅ 1.16.2 | 🟧 73 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟨 88 % | 🟩 94 % | 🟨 83 % | |
+| 1.16.1 | 736 | ✅ | ✅ 1.16.1 | 🟧 73 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟨 87 % | 🟩 94 % | 🟨 83 % | |
+| 1.16 | 735 | ✅ | ✅ 1.16 | 🟧 73 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟨 87 % | 🟩 94 % | 🟨 83 % | |
+| 1.15.2 | 578 | ✅ | ✅ 1.15.2 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 43 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.15.1 | 575 | ✅ | ✅ 1.15.1 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 43 % | 🟨 83 % | 🟩 94 % | 🟨 83 % | |
+| 1.15 | 573 | ✅ | ✅ 1.15 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 43 % | 🟨 83 % | 🟩 94 % | 🟨 83 % | |
+| 1.14.4 | 498 | ✅ | ✅ 1.14.4 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.14.3 | 490 | ✅ | ✅ 1.14.3 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 83 % | 🟩 94 % | 🟨 83 % | |
+| 1.14.2 | 485 | ✅ | ✅ 1.14.2 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 83 % | 🟩 94 % | 🟨 83 % | |
+| 1.14.1 | 480 | ✅ | ✅ 1.14.1 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 83 % | 🟩 94 % | 🟨 83 % | |
+| 1.14 | 477 | ✅ | ✅ 1.14 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 83 % | 🟩 94 % | 🟨 83 % | |
+| 1.13.2 | 404 | ✅ | ✅ 1.13.2 | 🟥 45 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟨 81 % | 🟩 92 % | 🟧 54 % ▸ | Lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows; you can stand on powder snow; with the pack, a stack shows a wrong count for a moment when you put more on it (1.9 to 1.13.2) |
+| 1.13.1 | 401 | ✅ | ✅ 1.13.1 | 🟥 45 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟨 81 % | 🟩 92 % | 🟧 54 % | |
+| 1.13 | 393 | ✅ | ✅ 1.13 | 🟥 45 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟨 81 % | 🟩 92 % | 🟧 54 % | |
+| 1.12.2 | 340 | ✅ | ✅ 1.12.2 | 🟥 34 % | 🟧 58 % | 🟧 57 % | 🟥 29 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | A mooshroom you brush is gone until you have been away; your game doesn't show a trident being aimed |
+| 1.12.1 | 338 | ✅ | ✅ 1.12.1 | 🟥 34 % | 🟧 58 % | 🟧 57 % | 🟥 29 % | 🟧 72 % | 🟩 91 % | 🟧 54 % | |
+| 1.12 | 335 | ✅ | ✅ 1.12 | 🟥 34 % | 🟧 58 % | 🟧 57 % | 🟥 29 % | 🟧 72 % | 🟩 91 % | 🟧 54 % | |
+| 1.11.1 to 1.11.2 | 316 | ✅ | ✅ 1.11.2 | 🟥 30 % | 🟧 54 % | 🟧 55 % | 🟥 28 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | There is no recipe book |
+| 1.11 | 315 | ✅ | ✅ 1.11 | 🟥 30 % | 🟧 54 % | 🟧 55 % | 🟥 28 % | 🟧 72 % | 🟩 91 % | 🟧 54 % | |
+| 1.10 to 1.10.2 | 210 | ✅ | ✅ 1.10.2 | 🟥 29 % | 🟧 53 % | 🟧 52 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % | A shulker box opens as a chest |
+| 1.9.3 to 1.9.4 | 110 | ✅ | ✅ 1.9.4 | 🟥 28 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % | |
+| 1.9.2 | 109 | ✅ | ✅ 1.9.2 | 🟥 28 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % | |
+| 1.9.1 | 108 | ✅ | ✅ 1.9.1 | 🟥 28 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % | |
+| 1.9 | 107 | ✅ | ✅ 1.9 | 🟥 28 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % | |
+| 1.8 to 1.8.9 | 47 | ✅ | ✅ 1.8.9 | 🟥 27 % | 🟥 32 % | 🟥 43 % | not counted | 🟧 69 % | 🟨 89 % | 🟥 45 % ▸ | The pack is off until you turn it on yourself; there is no off hand and no attack cooldown to see; a mount shows one rider, and elytra can't be steered |
 
 Versions in one row speak the same protocol. The last column adds up: a player on 1.12.2 has what stands in that row and in every row above it, but for what names
 other versions. 26.4 and 26.4.1 have all of it.
@@ -78,12 +79,13 @@ other versions. 26.4 and 26.4.1 have all of it.
 - **Items**: of the 1,685 items, those that look like themselves in a slot and in the hand. [Every item](ITEMS.md).
 - **Mobs**: of the 163 kinds of mobs, boats, arrows and everything else that moves, those that are themselves. The pack changes none. [Every one](ENTITIES.md).
 - **Sounds**: of the 2,049 sounds, those that play the same recordings. On 1.8 nobody can count them, because it calls its sounds something else. [Every sound](SOUNDS.md).
+- **Use: blocks**: of the 1,311 blocks, those a player bumps into, aims at and breaks just as the server does, to the pixel. [What the others do](BLOCKS.md).
 - **Use: items**: of the 1,685 items, those that place, stack, wear out and are used like the real one. [What the others do](ITEMS.md#stand-ins-that-arent-like-the-real-thing).
 - **Use: windows**: of the 24 kinds of window, such as a chest or an anvil, those that open as themselves. The others open as another one and work. ▸ means that bots also played
   [every check of windows](WINDOWS.md#what-has-been-tried) on a release of that row.
 
 Blocks, items, mobs and sounds are counted in the tables Refract sends by, and read back as each version reads them. That is **schema-checked**: it says what reaches the game, not that somebody
-has seen every one of them there. How blocks act in use, such as what you bump into, isn't counted yet.
+has seen every one of them there. What was played is in the two columns behind the version, and on more pages than this one: [REAL_CLIENTS](dev/REAL_CLIENTS.md), [TESTING](dev/TESTING.md).
 
 ## What works differently
 

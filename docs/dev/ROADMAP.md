@@ -84,7 +84,7 @@ packets. What is left:
     diamond and emerald ore, where it gets nothing, the client is through four times too soon, and the ore comes back until
     the server is. From 1.20.5 on the stack could say so itself, in `tool`. *Read in code.*
   - Conduit power doesn't hurry a client before 1.13, which has no such effect. *Read in code.*
-- **Stand-ins that are solid where the block is not.** Powder snow can be stood on up to 1.16.5. *Read in code.* Start: the block tables ([MAPPINGS](MAPPINGS.md)).
+- **Stand-ins that are solid where the block is not.** Powder snow can be stood on up to 1.13.2, and up to 1.16.5 by who has no pack. *Read in code.* [BLOCKS](../BLOCKS.md) has them all, on every version. Start: the block tables ([MAPPINGS](MAPPINGS.md)).
 - **Stand-ins that are not solid where the block is**: lanterns, candles, amethyst, bamboo, rods, wall hanging signs and pitcher
   crops on versions without them. Who walks into one is put back until they turn away. *Measured* with bots on 1.8.9, 1.13.2 and
   1.16.5. Those versions have nothing small and solid that looks like them.
