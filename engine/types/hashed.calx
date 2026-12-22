@@ -20,6 +20,11 @@ import wire.{Writer, to_hex}
 /// Far above the number of any component.
 const MARK: i32 = 1000000
 
+/// The type of the component that says which item the step below `hi` shows as another one.
+pub fn mark_kind(hi: i32) -> i32 {
+    return MARK + hi
+}
+
 pub struct Hashed {
     /// The item this step's own mark names.
     pub real: i32? = none
@@ -36,7 +41,7 @@ impl Hashed {
 
     /// Notes that the step below `hi` shows item `id` as another one.
     pub fn mark(mut self, hi: i32, id: i32) {
-        self.marks.push((MARK + hi, id))
+        self.marks.push((mark_kind(hi), id))
     }
 
     /// Whether `kind` is a mark, which is then taken: as `real` if it is for the step up to `hi`.
