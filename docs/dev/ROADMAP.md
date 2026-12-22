@@ -133,9 +133,9 @@ out. All *read in the client's files* unless it says otherwise.
 
 ### Interface
 
-- **Sounds**: some newer sounds have a poor stand-in, and deepslate, copper and tuff are silent on clients without them. Stopping a
-  sound by name does nothing when an older client knows it by another. *Read in the tables.* A `sounds` stage is on the branch
-  `steps/stop-ui-sound`.
+- **Some sounds have a poor stand-in**: [SOUNDS](../SOUNDS.md) has them all. Deepslate, copper and tuff sound like stone where they
+  could be nearer, a baby cat and most kinds of wolf sound like any mob, and ice breaks like stone. 1.8's own table is made by hand and
+  misses 17 sounds that 1.8 has.
 - **Coordinates completed in a command are 64 too high** on 1.13 to 1.16.5. *Read in code.* It waits for command completion in Calcite.
 
 ### Joining and tags
@@ -176,8 +176,7 @@ out. All *read in the client's files* unless it says otherwise.
 - **A Velocity in online mode**, with real accounts, and the resource packs behind a proxy are not tried
   ([Behind Velocity](TESTING.md#behind-velocity)).
 - **CI** runs no survival session.
-- **Scenes not run in Mojang's own client** ([REAL_CLIENTS](REAL_CLIENTS.md)): the scoreboard and `stopsound`
-  for `ui`.
+- **Scenes not run in Mojang's own client** ([REAL_CLIENTS](REAL_CLIENTS.md)): the scoreboard.
 
 ## Translation and multiplayer checks
 

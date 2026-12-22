@@ -12,6 +12,7 @@ import types.item.{SetOf}
 import types.metadata
 import types.particle.{particle}
 import types.recipe.{recipe_display, slot_display}
+import types.sound.{sound_held}
 import types.substitute.{note}
 import wire.{MAX_STRING, Reader, Writer}
 
@@ -359,14 +360,23 @@ impl Handler<Store> for Explode {
     }
 }
 
-/// `sound_effect` (vanilla `sound`) and `entity_sound_effect` (vanilla `sound_entity`): the sound
-/// event. The 15 new ones fall back as the mapping data says.
+/// `sound_effect` (vanilla `sound`): the sound event; nothing if 1.21.3 has nothing like it.
 pub struct Sound {}
 
 impl Handler<Store> for Sound {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try ctx.store.down.sound(mut ctx.r, mut ctx.w)
-        ctx.r.copy_rest_to(mut ctx.w)
+        let out = (try sound_held(ctx.store.down.ids, mut ctx.r)) else { return }
+        ctx.to_client("sound_effect", out)
+    }
+}
+
+/// `entity_sound_effect` (vanilla `sound_entity`): the same.
+pub struct SoundEntity {}
+
+impl Handler<Store> for SoundEntity {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let out = (try sound_held(ctx.store.down.ids, mut ctx.r)) else { return }
+        ctx.to_client("entity_sound_effect", out)
     }
 }
 

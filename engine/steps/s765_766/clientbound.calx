@@ -12,6 +12,7 @@ import steps.s765_766.particles.{ENTITY_EFFECT_765, EXPLOSION_765, Particle, rea
 import steps.s765_766.store.{AREA_EFFECT_CLOUD_766, BOGGED_766, FALLING_BLOCK_766, HORSE_766, LLAMA_766, OMINOUS_ITEM_SPAWNER_766, Store, TRADER_LLAMA_766, named, plain}
 import steps.s765_766.names.{DYES, RECIPE_SERIALIZERS}
 import types.chunk.{sections}
+import types.sound.{sound_held}
 import types.substitute.{note}
 import wire.{MAX_STRING, Reader, Writer}
 
@@ -311,8 +312,12 @@ impl Handler<Store> for LevelParticles {
     }
 }
 
-/// `explosion` (vanilla `explode`): the two particles. One that doesn't fit becomes 1.20.4's
-/// `explosion`.
+/// The sounds of a bursting wind charge, by their 1.20.6 numbers. 1.20.4 has their recordings under these
+/// names, but no number for them (`mappings.sounds`, `BY_NAME`). 1.20.2 and older play one sound for every explosion.
+const WIND_BURSTS: [(i32, str); 2] = [(198, "minecraft:entity.breeze.wind_burst"), (1526, "minecraft:entity.wind_charge.wind_burst")]
+
+/// `explosion` (vanilla `explode`): the two particles and the sound. A particle that doesn't fit
+/// becomes 1.20.4's `explosion`.
 pub struct Explode {}
 
 impl Handler<Store> for Explode {
@@ -327,45 +332,41 @@ impl Handler<Store> for Explode {
             let p = (try read_particle(ctx.store, mut ctx.r)) ?? Particle { id: EXPLOSION_765, data: [], colour: none }
             write_particle(mut ctx.w, p)
         }
-        try sound(ctx.store, mut ctx.r, mut ctx.w)
-    }
-}
-
-/// Copies a sound event holder (VarInt 0 and an inline event, or the registry ID + 1, in both):
-/// a sound 1.20.4 lacks goes inline by name, with no fixed range.
-pub fn sound(s: Store, r: mut Reader, w: mut Writer) ! Error {
-    let id = try r.varint()
-    if id == 0 {
-        w.varint(0)
-        w.string(try r.string(MAX_STRING), MAX_STRING)
-        let ranged = try r.present()
-        w.present(ranged)
-        if ranged {
-            try r.copy_to(mut w, 4usize)
+        let v = try ctx.r.varint()
+        for (id, name) in WIND_BURSTS {
+            if v == id + 1 {
+                ctx.w.varint(0)
+                ctx.w.string(name, MAX_STRING)
+                ctx.w.present(false)
+                return
+            }
         }
-        return
+        if v == 0 {
+            ctx.w.varint(0)
+            ctx.r.copy_rest_to(mut ctx.w)
+        } else {
+            ctx.w.varint(1 + (try ctx.store.down.sound(v - 1)))
+        }
     }
-    let to = try s.down.sound(id - 1)
-    if to >= 0 {
-        w.varint(to + 1)
-        return
-    }
-    let name = s.new_sound_name(id - 1) else {
-        fail "sound event {id - 1} has no 1.20.4 counterpart and no name"
-    }
-    w.varint(0)
-    w.string(name, MAX_STRING)
-    w.present(false)
 }
 
-/// `sound_effect` (vanilla `sound`) and `entity_sound_effect` (vanilla `sound_entity`): the
-/// sound event.
+/// `sound_effect` (vanilla `sound`): the sound event; nothing if 1.20.4 has nothing like it.
 pub struct Sound {}
 
 impl Handler<Store> for Sound {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try sound(ctx.store, mut ctx.r, mut ctx.w)
-        ctx.r.copy_rest_to(mut ctx.w)
+        let out = (try sound_held(ctx.store.down, mut ctx.r)) else { return }
+        ctx.to_client("sound_effect", out)
+    }
+}
+
+/// `entity_sound_effect` (vanilla `sound_entity`): the same.
+pub struct SoundEntity {}
+
+impl Handler<Store> for SoundEntity {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let out = (try sound_held(ctx.store.down, mut ctx.r)) else { return }
+        ctx.to_client("entity_sound_effect", out)
     }
 }
 

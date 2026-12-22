@@ -25,7 +25,6 @@
 ///   JSON string before 765 and an NBT component from 765 (`types.json_text`).
 module types.v120
 
-import mappings.lookup.{IdMap}
 import nbt.tag.{copy, form_of}
 import types.ids.{Ids}
 import types.json_text.{copy_as_json, copy_optional_as_json}
@@ -548,7 +547,7 @@ fn a_shaped_recipe_takes_the_order_of_its_destination() ! Error {
 
 @test
 fn recipes_1_19_3_lacks_go_and_the_toast_flag_too() ! Error {
-    let ids = try Ids.with_sounds(762, 761, IdMap { map: [], dst_len: 0usize })
+    let ids = try Ids.between(762, 761)
     // A trim recipe of three empty ingredients, then a shaped 1x1 recipe "a" of stone (1 in
     // both) giving one stone, no group, category 0, with the toast.
     var input = Writer.new()
