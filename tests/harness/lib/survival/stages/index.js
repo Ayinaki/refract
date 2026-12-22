@@ -59,6 +59,7 @@ import stacks from './stacks.js'
 import holding from './holding.js'
 import creative from './creative.js'
 import otherHand from './other-hand.js'
+import riderClicks from './rider-clicks.js'
 import operator from './operator.js'
 import border from './border.js'
 import hoard from './hoard.js'
@@ -123,7 +124,7 @@ export const STAGES = [
   stacks,
   holding,
   creative,
-  otherHand,
+  otherHand, riderClicks,
   operator,
   border
 ]

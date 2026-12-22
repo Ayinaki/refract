@@ -355,10 +355,10 @@ export class MineflayerDriver {
    * What the game sends for one hand of a right click (from 1.9): on the block at `pos`, or in the air without it.
    * From 1.17 to 1.20.6 it says where it is right before each use in the air.
    */
-  press (hand, pos, face = 1) {
+  press (hand, pos, face = 1, { place = this.wire.lastMove } = {}) {
     const sequence = this.protocol >= 759 ? this.sequence() : 0
     if (!pos) {
-      if (this.protocol >= 755 && this.protocol <= 766) this.write('position_look', { ...this.wire.lastMove })
+      if (this.protocol >= 755 && this.protocol <= 766) this.write('position_look', { ...place })
       return this.write('use_item', { hand, sequence, rotation: { x: 0, y: 0 } })
     }
     const [side, top] = this.protocol < 315 ? [8, 16] : [0.5, 1]
