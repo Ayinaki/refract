@@ -34,6 +34,9 @@ pub enum Effect {
     ToClient { name: str, start: usize, end: usize }
     /// The same toward the server.
     ToServer { name: str, start: usize, end: usize }
+    /// The same toward the client, but a few steps at a time (`Ctx.to_client_later`). It `replaces`
+    /// the last one of that name still waiting.
+    ToClientLater { name: str, start: usize, end: usize, replaces: bool }
     /// Send the packet being handled on unchanged.
     Pass
     /// Put one side of the step in another state.

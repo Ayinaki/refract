@@ -197,11 +197,13 @@ fallback block ~bricks -> stone_bricks
 fallback block ancient_debris -> obsidian
 fallback block netherite_block -> diamond_block
 fallback block crying_obsidian | respawn_anchor -> obsidian
-fallback block soul_soil -> soul_sand
+# The server puts a player back who walks into a block that is bigger there than on the client. Soul sand is 2/16 lower and slows.
+fallback block soul_soil -> coarse_dirt
 fallback block soul_fire -> fire
 fallback block ~soul -> -
 fallback block lodestone -> stone_bricks | stone
-fallback block chain | iron_chain -> iron_bars
+# Bars are thinner than a chain, a fence post is thicker.
+fallback block chain | iron_chain -> nether_brick_fence
 
 # Ores, minerals, and new blocks with an older relative.
 fallback block amethyst_block | budding_amethyst -> purpur_block | purple_stained_glass | stone
@@ -224,7 +226,10 @@ fallback block glow_lichen | sculk_vein | resin_clump -> vine | air
 fallback block hanging_roots -> dead_bush
 fallback block cave_vines | cave_vines_plant | pale_hanging_moss -> fern
 fallback block spore_blossom -> pink_tulip
-fallback block big_dripleaf | big_dripleaf_stem | small_dripleaf -> lily_pad | air
+# A player stands on the leaf, 15/16 up. Once it hangs down it holds no one: see prefer.txt.
+fallback block big_dripleaf -> jungle_leaves
+fallback block big_dripleaf_stem -> sugar_cane
+fallback block small_dripleaf -> fern
 fallback block powder_snow -> snow_block
 fallback block sculk | sculk_catalyst -> black_wool | obsidian
 fallback block sculk_sensor | calibrated_sculk_sensor -> daylight_detector
@@ -236,7 +241,8 @@ fallback block honeycomb_block -> hay_block
 fallback block beehive | bee_nest -> oak_planks
 fallback block target -> hay_block
 fallback block composter -> cauldron
-fallback block barrel -> chest
+# A chest is 1/16 narrower and 2/16 lower than a whole block.
+fallback block barrel -> crafting_table
 fallback block smoker | blast_furnace -> furnace
 fallback block cartography_table | fletching_table | smithing_table -> crafting_table
 fallback block grindstone | stonecutter -> stone
@@ -247,7 +253,8 @@ fallback block bell -> stone
 fallback block soul_lantern -> lantern
 fallback block lantern -> torch
 fallback block soul_campfire -> campfire
-fallback block campfire -> fire
+# Solid and 7/16 high, where fire is neither.
+fallback block campfire -> spruce_slab
 fallback block scaffolding -> ladder
 fallback block sweet_berry_bush -> dead_bush
 fallback block cornflower | lily_of_the_valley | wither_rose | torchflower | open_eyeblossom | closed_eyeblossom -> poppy
@@ -258,10 +265,10 @@ fallback block red_shrub -> poppy
 fallback block pitcher_plant | pitcher_crop | torchflower_crop -> tall_grass | air
 fallback block bush | firefly_bush -> fern
 fallback block cactus_flower | short_dry_grass | tall_dry_grass -> dead_bush | air
-fallback block decorated_pot -> flower_pot
+fallback block decorated_pot -> terracotta
 fallback block suspicious_sand -> sand
 fallback block suspicious_gravel -> gravel
-fallback block sniffer_egg -> turtle_egg
+fallback block sniffer_egg -> red_mushroom_block
 fallback block turtle_egg -> flower_pot
 fallback block crafter | vault | trial_spawner -> spawner | dispenser
 fallback block heavy_core -> stone
@@ -525,19 +532,20 @@ fallback block @default-empty -> air
 fallback block @default -> stone
 fallback item @default -> stone
 
-# Entities.
+# Entities. Closest in size first, for a player aims at what they see, then in how it moves and behaves.
 fallback entity_type piglin | piglin_brute | zombified_piglin -> zombified_piglin | zombie_pigman | PigZombie
 fallback entity_type zombie_pigman -> PigZombie
-fallback entity_type hoglin | zoglin -> pig | Pig
-fallback entity_type strider -> magma_cube | LavaSlime
+fallback entity_type hoglin | zoglin -> polar_bear -- as wide and as high
+fallback entity_type strider -> cow | Cow
 fallback entity_type fox -> wolf | Wolf
 fallback entity_type cat -> ocelot | Ozelot -- before 1.14 a tamed ocelot is the cat
 fallback entity_type ocelot -> Ozelot
 fallback entity_type wolf -> Wolf
-fallback entity_type panda | polar_bear -> polar_bear | cow | Cow
-fallback entity_type bee | parrot | allay -> parrot | bat | Bat
+fallback entity_type panda | polar_bear | sniffer -> polar_bear | cow | Cow -- a horse is wider, but takes the right click a sword or a shield needs
+fallback entity_type bee | parrot -> parrot | bat | Bat
+fallback entity_type allay | copper_golem -> vex -- it holds things too
 fallback entity_type vex -> bat | Bat
-fallback entity_type pillager | vindicator | evoker | illusioner | ravager -> vindicator | vindication_illager | witch | Witch
+fallback entity_type pillager | vindicator | evoker | illusioner -> vindicator | vindication_illager | witch | Witch
 fallback entity_type wandering_trader -> villager | Villager
 fallback entity_type villager -> Villager
 fallback entity_type trader_llama -> llama | horse | EntityHorse
@@ -545,17 +553,19 @@ fallback entity_type camel | camel_husk -> camel | horse | EntityHorse -- a play
 fallback entity_type llama | donkey | mule | skeleton_horse | zombie_horse | horse -> horse | EntityHorse
 fallback entity_type goat | sheep -> sheep | Sheep
 fallback entity_type glow_squid | squid -> squid | Squid
-fallback entity_type dolphin | turtle | axolotl | tadpole | frog -> squid | Squid
-fallback entity_type cod | salmon | pufferfish | tropical_fish -> squid | Squid
+fallback entity_type axolotl -> salmon
+fallback entity_type tadpole -> cod
+fallback entity_type frog -> rabbit
+fallback entity_type dolphin | turtle | pufferfish -> squid | Squid
+fallback entity_type cod | salmon | tropical_fish -> silverfish -- it wriggles as a fish does
 fallback entity_type drowned | husk | zombie_villager -> zombie | Zombie
 fallback entity_type stray | wither_skeleton | bogged | parched -> skeleton | Skeleton
 fallback entity_type phantom -> bat | Bat
-fallback entity_type warden -> iron_golem | villager_golem | VillagerGolem
+fallback entity_type warden | ravager -> iron_golem | villager_golem | VillagerGolem
 fallback entity_type breeze -> blaze | Blaze
 fallback entity_type happy_ghast -> ghast
-fallback entity_type sniffer | armadillo -> cow | Cow
-fallback entity_type creaking | creaking_transient -> creaking | iron_golem | villager_golem | VillagerGolem
-fallback entity_type copper_golem -> iron_golem | villager_golem | VillagerGolem
+fallback entity_type armadillo -> ocelot
+fallback entity_type creaking | creaking_transient -> creaking | wither_skeleton
 fallback entity_type shulker -> endermite | Endermite
 fallback entity_type mooshroom -> MushroomCow
 fallback entity_type snow_golem | snowman -> snowman | SnowMan

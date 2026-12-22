@@ -52,7 +52,7 @@ impl Handler<Store> for Particles {
 
 fn keep(kind: i32, index: u8) -> bool {
     return match kind {
-        // Fish, dolphin, turtle and phantom become squids or bats.
+        // Fish become silverfish, a dolphin and a turtle squids and a phantom a bat.
         8 | 12 | 52 | 57 | 72 | 73 | 90 => index < 12,
         // Drowned conversion, trident loyalty and bubble column timer.
         14 | 30 | 53 | 87 | 89 => index != 15,

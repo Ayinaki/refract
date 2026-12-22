@@ -7,6 +7,7 @@ import nbt.tag.{Form, copy, write}
 import std.bytes.{base64}
 import std.nbt.{Tag}
 import step.{Ctx, Handler}
+import steps.s761_762.labels.{TEXT_DISPLAY, board, metadata, remove, spawn, step_by, teleport, turn}
 import steps.s761_762.names.{DROWN, FIRE, FREEZE, SWEET_BERRY_BUSH, THORNS}
 import steps.s761_762.store.{BOAT_WOOD, FALLING_BLOCK, KIND_BOAT, KIND_HIDDEN, KIND_HORSE, KIND_SNIFFER, Store, kind_of, old_menu, old_wood}
 import types.chunk.{sections_counted}
@@ -43,8 +44,8 @@ const S_PAINTING_VARIANT_762: i32 = 24
 /// 1.19.4 removed (`AbstractHorse.DATA_ID_OWNER_UUID`, 1.19.3 jar), so every later entry of a
 /// horse is one higher in 1.19.3. The client keeps its default for the owner, none.
 const HORSE_OWNER_761: u8 = 18
-/// The sniffer falls back to a cow, whose last entry is `baby` (16).
-const COW_LAST: u8 = 16
+/// The sniffer falls back to a polar bear. They share the entries up to `baby` (16).
+const BEAR_BABY: u8 = 16
 
 /// `entity_status` events of 1.19.3 for a living entity that was hurt (`LivingEntity.hurt`,
 /// 1.19.3 jar).
@@ -302,16 +303,20 @@ fn pane() -> List<u8> {
     return w.into_bytes()
 }
 
-/// `spawn_entity` (vanilla `add_entity`): the entity type, and a falling block's state. The
-/// display entities and `interaction` aren't spawned (`store.HIDDEN_762`); the step remembers
-/// the entities whose metadata it changes.
+/// `spawn_entity` (vanilla `add_entity`): the entity type, and a falling block's state. A text
+/// display is a stand for each line (`labels`). The other displays and `interaction` aren't spawned
+/// (`store.HIDDEN_762`); the step remembers the entities whose metadata it changes.
 pub struct SpawnEntity {}
 
 impl Handler<Store> for SpawnEntity {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let entity = try ctx.r.varint()
-        let uuid = try ctx.r.bytes(16usize)
+        let uuid = try ctx.r.uuid()
         let kind = try ctx.r.varint()
+        if kind == TEXT_DISPLAY {
+            try spawn(mut ctx, entity, uuid)
+            return
+        }
         let special = kind_of(kind)
         if special != 0 {
             ctx.store.entities.insert(entity, special)
@@ -321,7 +326,7 @@ impl Handler<Store> for SpawnEntity {
         }
         var w = Writer.new()
         w.varint(entity)
-        w.raw(uuid)
+        w.uuid(uuid)
         w.varint(try ctx.store.down.entity(kind))
         // Position, pitch, yaw, head yaw.
         try ctx.r.copy_to(mut w, 27usize)
@@ -332,28 +337,111 @@ impl Handler<Store> for SpawnEntity {
     }
 }
 
-/// `entity_destroy` (vanilla `remove_entities`): the same in both; the step forgets the entities.
+/// `entity_destroy` (vanilla `remove_entities`): the same in both, and with a text display all its
+/// stands; the step forgets the entities.
 pub struct RemoveEntities {}
 
 impl Handler<Store> for RemoveEntities {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let n = try ctx.r.count(MAX_LIST)
+        var gone = List<i32>()
         for _ in 0usize..n {
-            _ = ctx.store.entities.remove(try ctx.r.varint())
+            let entity = try ctx.r.varint()
+            _ = ctx.store.entities.remove(entity)
+            gone.push(entity)
+            gone.extend(remove(mut ctx, entity))
         }
+        ctx.w.count(gone.len())
+        for entity in gone {
+            ctx.w.varint(entity)
+        }
+    }
+}
+
+/// `rel_entity_move` (vanilla `move_entity_pos`), `entity_move_look` (`move_entity_pos_rot`),
+/// `entity_look` (`move_entity_rot`) and `entity_teleport` (`teleport_entity`): the same in both, but
+/// a text display is more than one stand, and they aren't where it is.
+pub struct RelEntityMove {}
+
+impl Handler<Store> for RelEntityMove {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let entity = try ctx.r.varint()
+        if ctx.store.labels.has(entity) {
+            try step_by(mut ctx, entity, false)
+        } else {
+            ctx.pass()
+        }
+    }
+}
+
+pub struct EntityMoveLook {}
+
+impl Handler<Store> for EntityMoveLook {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let entity = try ctx.r.varint()
+        if ctx.store.labels.has(entity) {
+            try step_by(mut ctx, entity, true)
+        } else {
+            ctx.pass()
+        }
+    }
+}
+
+pub struct EntityLook {}
+
+impl Handler<Store> for EntityLook {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let entity = try ctx.r.varint()
+        if ctx.store.labels.has(entity) {
+            try turn(mut ctx, entity)
+        } else {
+            ctx.pass()
+        }
+    }
+}
+
+pub struct EntityTeleport {}
+
+impl Handler<Store> for EntityTeleport {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let entity = try ctx.r.varint()
+        if ctx.store.labels.has(entity) {
+            try teleport(mut ctx, entity)
+        } else {
+            ctx.pass()
+        }
+    }
+}
+
+/// `set_passengers`: the same in both; the text of a display that rides is one line.
+pub struct Passengers {}
+
+impl Handler<Store> for Passengers {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let vehicle = try ctx.r.varint()
+        let n = try ctx.r.count(MAX_LIST)
+        var on = List<i32>()
+        for _ in 0usize..n {
+            on.push(try ctx.r.varint())
+        }
+        try board(mut ctx, vehicle, on)
         ctx.pass()
     }
 }
 
 /// `entity_metadata` (vanilla `set_entity_data`): serializers renumbered, block states, items and
 /// particles mapped, and the entries 1.19.3 lacks left out: those of a serializer it doesn't have
-/// (only new entities use them), a sniffer's own (it is a cow), and a horse's after its flags
+/// (only new entities use them), a sniffer's own (it is a polar bear), and a horse's after its flags
 /// moved up past the owner. A boat's wood is renumbered. A hidden entity's metadata goes.
 pub struct EntityMetadata {}
 
 impl Handler<Store> for EntityMetadata {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let entity = try ctx.r.varint()
+        if ctx.store.labels.has(entity) {
+            try metadata(mut ctx, entity)
+            return
+        }
         let kind = ctx.store.entities.get(entity) ?? 0
         if kind == KIND_HIDDEN {
             return
@@ -363,7 +451,7 @@ impl Handler<Store> for EntityMetadata {
         loop {
             let entry = try v120.next(mut ctx.r) else break
             let s = entry.serializer
-            let keep = s != S_BLOCK_STATE_762 and s <= S_PAINTING_VARIANT_762 and not (kind == KIND_SNIFFER and entry.index > COW_LAST)
+            let keep = s != S_BLOCK_STATE_762 and s <= S_PAINTING_VARIANT_762 and not (kind == KIND_SNIFFER and entry.index > BEAR_BABY)
             if not keep {
                 var gone = Writer.new()
                 try v120.value(ctx.store.down, s, mut ctx.r, mut gone)

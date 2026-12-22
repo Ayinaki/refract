@@ -1,112 +1,9 @@
-/// Numeric recipes and statistics. These are registry keys, not recipe
-/// definitions. Recipe order is the 1.12.2 server's aku.a registry, matched
-/// to the 1.13 crafting identifiers, including renames such as snow_block.
+/// The packets of the recipe book, and statistics, which 1.12 names.
 module steps.s340_393.book
 
 import step.{Ctx, Handler}
 import steps.s340_393.store.{Store, new_store}
-import wire.{MAX_STRING, Reader, Writer}
-
-const RECIPES: [str; 443] = [
-    "armor_dye", "book_cloning", "map_cloning", "map_extending", "firework_rocket", "repair_item",
-    "tipped_arrow", "banner_duplicate", "banner_add_pattern", "shield_decoration", "shulker_box_coloring", "yellow_wool",
-    "yellow_terracotta", "yellow_stained_glass_pane", "yellow_stained_glass", "yellow_dye_from_sunflower", "yellow_dye_from_dandelion", "yellow_concrete_powder",
-    "yellow_carpet", "yellow_bed_from_white_bed", "yellow_bed", "yellow_banner", "writable_book", "wooden_sword",
-    "wooden_shovel", "oak_pressure_plate", "wooden_pickaxe", "wooden_hoe", "oak_door", "oak_button",
-    "wooden_axe", "white_terracotta", "white_stained_glass_pane", "white_stained_glass", "white_concrete_powder", "white_carpet",
-    "white_bed", "white_banner", "wheat", "tripwire_hook", "trapped_chest", "oak_trapdoor",
-    "torch", "tnt_minecart", "tnt", "sugar", "white_wool_from_string", "stone_bricks",
-    "stone_sword", "cobblestone_stairs", "stone_slab", "stone_shovel", "stone_pressure_plate", "stone_pickaxe",
-    "stone_hoe", "stone_button", "stone_brick_stairs", "stone_brick_slab", "stone_axe", "sticky_piston",
-    "stick", "spruce_slab", "spruce_stairs", "spruce_planks", "spruce_fence_gate", "spruce_fence",
-    "spruce_door", "spruce_boat", "spectral_arrow", "glistering_melon_slice", "snow", "snow_block",
-    "cut_sandstone", "cut_red_sandstone", "slime_ball", "slime_block", "sign", "shield",
-    "shears", "sea_lantern", "sandstone_stairs", "sandstone_slab", "sandstone", "repeater",
-    "redstone_torch", "redstone_lamp", "redstone_block", "redstone", "red_wool", "red_terracotta",
-    "red_stained_glass_pane", "red_stained_glass", "red_sandstone_stairs", "red_sandstone_slab", "red_sandstone", "red_nether_bricks",
-    "red_dye_from_tulip", "red_dye_from_rose_bush", "red_dye_from_poppy", "red_dye_from_beetroot", "red_concrete_powder", "red_carpet",
-    "red_bed_from_white_bed", "red_bed", "red_banner", "rail", "rabbit_stew_from_red_mushroom", "rabbit_stew_from_brown_mushroom",
-    "quartz_stairs", "quartz_slab", "quartz_block", "purpur_stairs", "purpur_slab", "purpur_pillar",
-    "purpur_block", "purple_wool", "purple_terracotta", "purple_stained_glass_pane", "purple_stained_glass", "shulker_box",
-    "purple_dye", "purple_concrete_powder", "purple_carpet", "purple_bed_from_white_bed", "purple_bed", "purple_banner",
-    "pumpkin_seeds", "pumpkin_pie", "prismarine_bricks", "prismarine", "polished_granite", "polished_diorite",
-    "polished_andesite", "piston", "pink_wool", "pink_terracotta", "pink_stained_glass_pane", "pink_stained_glass",
-    "pink_dye_from_red_bonemeal", "pink_dye_from_pink_tulip", "pink_dye_from_peony", "pink_concrete_powder", "pink_carpet", "pink_bed_from_white_bed",
-    "pink_bed", "pink_banner", "quartz_pillar", "paper", "painting", "orange_wool",
-    "orange_terracotta", "orange_stained_glass_pane", "orange_stained_glass", "orange_dye_from_red_yellow", "orange_dye_from_orange_tulip", "orange_concrete_powder",
-    "orange_carpet", "orange_bed_from_white_bed", "orange_bed", "orange_banner", "observer", "oak_slab",
-    "oak_stairs", "oak_planks", "note_block", "nether_wart_block", "nether_brick_stairs", "nether_brick_slab",
-    "nether_brick_fence", "nether_bricks", "mushroom_stew", "mossy_stone_bricks", "mossy_cobblestone_wall", "mossy_cobblestone",
-    "minecart", "melon_seeds", "melon", "map", "magma_cream", "magma_block",
-    "magenta_wool", "magenta_terracotta", "magenta_stained_glass_pane", "magenta_stained_glass", "magenta_dye_from_purple_and_pink", "magenta_dye_from_lilac",
-    "magenta_dye_from_lapis_red_pink", "magenta_dye_from_lapis_ink_bonemeal", "magenta_dye_from_allium", "magenta_concrete_powder", "magenta_carpet", "magenta_bed_from_white_bed",
-    "magenta_bed", "magenta_banner", "jack_o_lantern", "lime_wool", "lime_terracotta", "lime_stained_glass_pane",
-    "lime_stained_glass", "lime_dye", "lime_concrete_powder", "lime_carpet", "lime_bed_from_white_bed", "lime_bed",
-    "lime_banner", "light_weighted_pressure_plate", "light_gray_wool", "light_gray_terracotta", "light_gray_stained_glass_pane", "light_gray_stained_glass",
-    "light_gray_dye_from_white_tulip", "light_gray_dye_from_oxeye_daisy", "light_gray_dye_from_ink_bonemeal", "light_gray_dye_from_gray_bonemeal", "light_gray_dye_from_azure_bluet", "light_gray_concrete_powder",
-    "light_gray_carpet", "light_gray_bed_from_white_bed", "light_gray_bed", "light_gray_banner", "light_blue_wool", "light_blue_terracotta",
-    "light_blue_stained_glass_pane", "light_blue_stained_glass", "light_blue_dye_from_lapis_bonemeal", "light_blue_dye_from_blue_orchid", "light_blue_concrete_powder", "light_blue_carpet",
-    "light_blue_bed_from_white_bed", "light_blue_bed", "light_blue_banner", "lever", "leather_leggings", "leather_helmet",
-    "leather_chestplate", "leather_boots", "leather", "lead", "lapis_lazuli", "lapis_block",
-    "ladder", "jungle_slab", "jungle_stairs", "jungle_planks", "jungle_fence_gate", "jungle_fence",
-    "jungle_door", "jungle_boat", "jukebox", "item_frame", "iron_trapdoor", "iron_sword",
-    "iron_shovel", "iron_pickaxe", "iron_nugget", "iron_leggings", "iron_ingot_from_nuggets", "iron_ingot_from_iron_block",
-    "iron_hoe", "iron_helmet", "iron_door", "iron_chestplate", "iron_boots", "iron_block",
-    "iron_bars", "iron_axe", "hopper_minecart", "hopper", "heavy_weighted_pressure_plate", "hay_block",
-    "green_wool", "green_terracotta", "green_stained_glass_pane", "green_stained_glass", "green_concrete_powder", "green_carpet",
-    "green_bed_from_white_bed", "green_bed", "green_banner", "gray_wool", "gray_terracotta", "gray_stained_glass_pane",
-    "gray_stained_glass", "gray_dye", "gray_concrete_powder", "gray_carpet", "gray_bed_from_white_bed", "gray_bed",
-    "gray_banner", "granite", "golden_sword", "golden_shovel", "powered_rail", "golden_pickaxe",
-    "golden_leggings", "golden_hoe", "golden_helmet", "golden_chestplate", "golden_carrot", "golden_boots",
-    "golden_axe", "golden_apple", "gold_nugget", "gold_ingot_from_nuggets", "gold_ingot_from_gold_block", "gold_block",
-    "glowstone", "glass_pane", "glass_bottle", "furnace_minecart", "furnace", "flower_pot",
-    "flint_and_steel", "fishing_rod", "fire_charge", "fermented_spider_eye", "oak_fence_gate", "oak_fence",
-    "ender_eye", "ender_chest", "end_rod", "end_crystal", "end_stone_bricks", "enchanting_table",
-    "emerald_block", "emerald", "dropper", "dispenser", "diorite", "diamond_sword",
-    "diamond_shovel", "diamond_pickaxe", "diamond_leggings", "diamond_hoe", "diamond_helmet", "diamond_chestplate",
-    "diamond_boots", "diamond_block", "diamond_axe", "diamond", "detector_rail", "daylight_detector",
-    "dark_prismarine", "dark_oak_slab", "dark_oak_stairs", "dark_oak_planks", "dark_oak_fence_gate", "dark_oak_fence",
-    "dark_oak_door", "dark_oak_boat", "cyan_wool", "cyan_terracotta", "cyan_stained_glass_pane", "cyan_stained_glass",
-    "cyan_dye", "cyan_concrete_powder", "cyan_carpet", "cyan_bed_from_white_bed", "cyan_bed", "cyan_banner",
-    "crafting_table", "cookie", "compass", "comparator", "cobblestone_wall", "cobblestone_slab",
-    "coarse_dirt", "coal_block", "coal", "clock", "clay", "chiseled_stone_bricks",
-    "chiseled_sandstone", "chiseled_red_sandstone", "chiseled_quartz_block", "chest_minecart", "chest", "cauldron",
-    "carrot_on_a_stick", "cake", "bucket", "brown_wool", "brown_terracotta", "brown_stained_glass_pane",
-    "brown_stained_glass", "brown_concrete_powder", "brown_carpet", "brown_bed_from_white_bed", "brown_bed", "brown_banner",
-    "brick_stairs", "brick_slab", "bricks", "brewing_stand", "bread", "bowl",
-    "bow", "bookshelf", "book", "bone_meal", "bone_meal_from_bone_block", "bone_block",
-    "oak_boat", "blue_wool", "blue_terracotta", "blue_stained_glass_pane", "blue_stained_glass", "blue_concrete_powder",
-    "blue_carpet", "blue_bed_from_white_bed", "blue_bed", "blue_banner", "blaze_powder", "black_wool",
-    "black_terracotta", "black_stained_glass_pane", "black_stained_glass", "black_concrete_powder", "black_carpet", "black_bed_from_white_bed",
-    "black_bed", "black_banner", "birch_slab", "birch_stairs", "birch_planks", "birch_fence_gate",
-    "birch_fence", "birch_door", "birch_boat", "beetroot_soup", "beacon", "arrow",
-    "armor_stand", "anvil", "andesite", "activator_rail", "acacia_slab", "acacia_stairs",
-    "acacia_planks", "acacia_fence_gate", "acacia_fence", "acacia_door", "acacia_boat",
-]
-
-fn recipe(id: i32) -> String ! Error {
-    if id < 0 or id >= 443 { fail "unknown legacy recipe {id}" }
-    return "minecraft:{RECIPES[usize.wrap(id)]}"
-}
-
-fn index(key: String) -> i32? {
-    let bare = if key.starts_with("minecraft:") { key[10usize..key.len()].copy() } else { key.copy() }
-    if bare.len() > 80usize { return none }
-    for (i, name) in RECIPES.enumerate() {
-        if bare == name { return some(i32.wrap(i)) }
-    }
-    return none
-}
-
-fn list(r: mut Reader, w: mut Writer) ! Error {
-    let n = try r.count(65536usize)
-    var ids = List<i32>()
-    for _ in 0usize..n {
-        if let id = index(try r.string(MAX_STRING)) { ids.push(id) }
-    }
-    w.count(ids.len())
-    for id in ids { w.varint(id) }
-}
+import wire.{MAX_STRING, Writer}
 
 /// The legacy book has just the crafting tab and two preferences.
 pub struct Unlock {}
@@ -116,8 +13,8 @@ impl Handler<Store> for Unlock {
         ctx.w.varint(mode)
         try ctx.r.copy_to(mut ctx.w, 2usize)
         _ = try ctx.r.bytes(2usize)
-        try list(mut ctx.r, mut ctx.w)
-        if mode == 0 { try list(mut ctx.r, mut ctx.w) }
+        try ctx.store.recipes.list(mut ctx.r, mut ctx.w, mode == 2)
+        if mode == 0 { try ctx.store.recipes.list(mut ctx.r, mut ctx.w, false) }
     }
 }
 
@@ -126,7 +23,7 @@ pub struct Response {}
 impl Handler<Store> for Response {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let window = try ctx.r.u8()
-        let id = index(try ctx.r.string(MAX_STRING)) else return
+        let id = ctx.store.recipes.number(try ctx.r.string(MAX_STRING)) else return
         var out = Writer.new()
         out.u8(window)
         out.varint(id)
@@ -138,9 +35,13 @@ impl Handler<Store> for Response {
 pub struct Request {}
 impl Handler<Store> for Request {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.w.u8(try ctx.r.u8())
-        ctx.w.string(try recipe(try ctx.r.varint()), MAX_STRING)
-        ctx.w.bool(try ctx.r.bool())
+        let window = try ctx.r.u8()
+        let name = ctx.store.recipes.name(try ctx.r.varint()) else return
+        var out = Writer.new()
+        out.u8(window)
+        out.string(name, MAX_STRING)
+        out.bool(try ctx.r.bool())
+        ctx.to_server("craft_recipe_request", out)
     }
 }
 
@@ -149,14 +50,17 @@ pub struct Book {}
 impl Handler<Store> for Book {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let mode = try ctx.r.varint()
-        ctx.w.varint(mode)
+        var out = Writer.new()
+        out.varint(mode)
         if mode == 0 {
-            ctx.w.string(try recipe(try ctx.r.i32()), MAX_STRING)
+            let name = ctx.store.recipes.name(try ctx.r.i32()) else return
+            out.string(name, MAX_STRING)
         } else if mode == 1 {
-            try ctx.r.copy_to(mut ctx.w, 2usize)
-            ctx.w.bool(false)
-            ctx.w.bool(false)
+            try ctx.r.copy_to(mut out, 2usize)
+            out.bool(false)
+            out.bool(false)
         } else { fail "unknown book action {mode}" }
+        ctx.to_server("crafting_book_data", out)
     }
 }
 
@@ -288,10 +192,7 @@ impl Handler<Store> for Stats {
 }
 
 @test
-fn recipe_and_stat_keys_match_both_registries() ! Error {
-    for i in 0..443 { assert(index(try recipe(i)) == some(i)) }
-    assert(index(String("minecraft:crafting_table")) == some(360))
-    assert(index(String("minecraft:conduit")) == none)
+fn stat_keys_match_both_registries() ! Error {
     let s = new_store()
     assert((try stat(s, 2, 96)) == some(String("stat.useItem.minecraft.wool")))
     assert((try stat(s, 6, 87)) == some(String("stat.killEntity.Zombie")))

@@ -13,6 +13,7 @@ const REASONS = [
   ['*', /^(brown|black|blue|white)_dye$/, /^(cocoa_beans|ink_sac|lapis_lazuli|bone_meal)$/, 'This was the dye before 1.14.'],
   ['kind', /_bundle$|^bundle$/, /^saddle$/, 'Leather, one to a slot, and nothing happens when it is used.'],
   ['kind', /azalea$/, /_leaves$/, 'The block is shown as leaves too.'],
+  ['*', /_chain$|^(sniffer_egg|decorated_pot)$/, /^(nether_brick_fence|.*_mushroom_block|terracotta)$/, 'The block is shown as this too. It is at least as big as the real one, because the server puts a player back who walks into more than they see.'],
   ['kind', /^mangrove_propagule$/, /_sapling$/, 'It is a sapling.'],
   ['kind', /^(ice_crystal|icicle|sulfur_spike)$/, /^(amethyst_cluster|pointed_dripstone)$/, 'The same shape.'],
   ['kind', /^totem_of_undying$/, /^golden_horse_armor$/, 'Gold, one to a slot, and nothing happens when it is used.'],

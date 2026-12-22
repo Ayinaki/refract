@@ -102,6 +102,19 @@ impl<S> Ctx<S> {
         self.effects.push(Effect.ToClient { name: name, start: start, end: self.bytes.len() })
     }
 
+    /// Sends a packet toward the client that is large and can wait: the steps between take turns with
+    /// the packets that come after it (`later.calx`). Everything sent this way arrives in the order it
+    /// was sent in. With `replaces`, it takes the place of the last such packet of the same name if
+    /// that one still waits at this step.
+    pub fn to_client_later(mut self, name: str, body: Writer, replaces: bool) {
+        if self.refused(body) {
+            return
+        }
+        let start = self.bytes.len()
+        body.append_to(mut self.bytes)
+        self.effects.push(Effect.ToClientLater { name: name, start: start, end: self.bytes.len(), replaces: replaces })
+    }
+
     /// Sends a packet toward the server. `name` is the packet's name in the protocol of this
     /// step's server side (`hi` going down, `lo` going up), in the state that side is in for
     /// serverbound packets when the packet is sent. The packet still passes through the steps

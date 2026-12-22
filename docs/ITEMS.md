@@ -16,41 +16,41 @@ stacks that don't come back whole when a creative player moves them.
 
 | Version | Not in that game | Broken | Another kind | Block or item | Held back | Used another way | Stack size | Durability | Material | Known word in English | Changed on the way back |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 1.8 to 1.8.9 | 1134 | 0 | 151 | 106 | 0 | 30 | 51 | 1 | 129 | 21 | 15362 of 31000 |
-| 1.9 | 1097 | 0 | 140 | 97 | 0 | 29 | 51 | 1 | 135 | 22 | 15351 of 31000 |
-| 1.9.1 | 1097 | 0 | 140 | 97 | 0 | 29 | 51 | 1 | 135 | 22 | 15351 of 31000 |
-| 1.9.2 | 1097 | 0 | 140 | 97 | 0 | 29 | 51 | 1 | 135 | 22 | 15351 of 31000 |
-| 1.9.3 to 1.9.4 | 1097 | 0 | 140 | 97 | 0 | 29 | 51 | 1 | 135 | 22 | 15351 of 31000 |
-| 1.10 to 1.10.2 | 1090 | 0 | 140 | 97 | 0 | 29 | 51 | 1 | 134 | 21 | 15351 of 31000 |
-| 1.11 | 1058 | 0 | 121 | 97 | 0 | 29 | 34 | 1 | 117 | 22 | 15349 of 31000 |
-| 1.11.1 to 1.11.2 | 1057 | 0 | 121 | 97 | 0 | 29 | 34 | 1 | 117 | 22 | 15348 of 31000 |
-| 1.12 | 992 | 0 | 121 | 97 | 0 | 28 | 34 | 1 | 101 | 22 | 15348 of 31000 |
-| 1.12.1 | 992 | 0 | 121 | 97 | 0 | 28 | 34 | 1 | 101 | 22 | 15348 of 31000 |
-| 1.12.2 | 992 | 0 | 121 | 97 | 0 | 28 | 34 | 1 | 101 | 22 | 15348 of 31000 |
-| 1.13 | 901 | 0 | 101 | 77 | 0 | 27 | 33 | 1 | 99 | 13 | 13498 of 31000 |
-| 1.13.1 | 896 | 0 | 101 | 77 | 0 | 27 | 33 | 1 | 99 | 13 | 13498 of 31000 |
-| 1.13.2 | 896 | 0 | 101 | 77 | 0 | 27 | 33 | 1 | 99 | 13 | 13498 of 31000 |
-| 1.14 | 809 | 0 | 84 | 64 | 0 | 27 | 23 | 1 | 97 | 15 | 11813 of 31000 |
-| 1.14.1 | 809 | 0 | 84 | 64 | 0 | 27 | 23 | 1 | 97 | 15 | 11813 of 31000 |
-| 1.14.2 | 809 | 0 | 84 | 64 | 0 | 27 | 23 | 1 | 97 | 15 | 11813 of 31000 |
-| 1.14.3 | 809 | 0 | 84 | 64 | 0 | 27 | 23 | 1 | 97 | 15 | 11813 of 31000 |
-| 1.14.4 | 809 | 0 | 84 | 64 | 0 | 27 | 23 | 1 | 97 | 15 | 11813 of 31000 |
-| 1.15 | 802 | 0 | 84 | 64 | 0 | 27 | 22 | 1 | 96 | 15 | 11813 of 31000 |
-| 1.15.1 | 802 | 0 | 84 | 64 | 0 | 27 | 22 | 1 | 96 | 15 | 11813 of 31000 |
-| 1.15.2 | 802 | 0 | 84 | 64 | 0 | 27 | 22 | 1 | 96 | 15 | 11813 of 31000 |
-| 1.16 | 711 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 94 | 13 | 11813 of 31000 |
-| 1.16.1 | 711 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 94 | 13 | 11813 of 31000 |
-| 1.16.2 | 710 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 94 | 13 | 11813 of 31000 |
-| 1.16.3 | 710 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 94 | 13 | 11813 of 31000 |
-| 1.16.4 to 1.16.5 | 710 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 94 | 13 | 11813 of 31000 |
-| 1.17 | 586 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 81 | 13 | 11813 of 31000 |
-| 1.17.1 | 586 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 81 | 13 | 11813 of 31000 |
-| 1.18 to 1.18.1 | 585 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 81 | 12 | 11813 of 31000 |
-| 1.18.2 | 585 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 81 | 12 | 11813 of 31000 |
-| 1.19 | 534 | 0 | 27 | 25 | 0 | 8 | 19 | 1 | 75 | 11 | 11813 of 31000 |
-| 1.19.1 to 1.19.2 | 534 | 0 | 27 | 25 | 0 | 8 | 19 | 1 | 75 | 11 | 11813 of 31000 |
-| 1.19.3 | 500 | 0 | 27 | 25 | 0 | 8 | 19 | 1 | 75 | 11 | 11813 of 31000 |
-| 1.19.4 | 458 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 75 | 18 | 11813 of 31000 |
+| 1.8 to 1.8.9 | 1134 | 0 | 160 | 106 | 0 | 30 | 51 | 1 | 131 | 21 | 15362 of 31000 |
+| 1.9 | 1097 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 137 | 22 | 15351 of 31000 |
+| 1.9.1 | 1097 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 137 | 22 | 15351 of 31000 |
+| 1.9.2 | 1097 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 137 | 22 | 15351 of 31000 |
+| 1.9.3 to 1.9.4 | 1097 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 137 | 22 | 15351 of 31000 |
+| 1.10 to 1.10.2 | 1090 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 136 | 21 | 15351 of 31000 |
+| 1.11 | 1058 | 0 | 130 | 97 | 0 | 29 | 34 | 1 | 119 | 22 | 15349 of 31000 |
+| 1.11.1 to 1.11.2 | 1057 | 0 | 130 | 97 | 0 | 29 | 34 | 1 | 119 | 22 | 15348 of 31000 |
+| 1.12 | 992 | 0 | 130 | 97 | 0 | 28 | 34 | 1 | 103 | 22 | 15348 of 31000 |
+| 1.12.1 | 992 | 0 | 130 | 97 | 0 | 28 | 34 | 1 | 103 | 22 | 15348 of 31000 |
+| 1.12.2 | 992 | 0 | 130 | 97 | 0 | 28 | 34 | 1 | 103 | 22 | 15348 of 31000 |
+| 1.13 | 901 | 0 | 110 | 77 | 0 | 27 | 33 | 1 | 101 | 13 | 13498 of 31000 |
+| 1.13.1 | 896 | 0 | 110 | 77 | 0 | 27 | 33 | 1 | 101 | 13 | 13498 of 31000 |
+| 1.13.2 | 896 | 0 | 110 | 77 | 0 | 27 | 33 | 1 | 101 | 13 | 13498 of 31000 |
+| 1.14 | 809 | 0 | 93 | 64 | 0 | 27 | 23 | 1 | 99 | 15 | 11813 of 31000 |
+| 1.14.1 | 809 | 0 | 93 | 64 | 0 | 27 | 23 | 1 | 99 | 15 | 11813 of 31000 |
+| 1.14.2 | 809 | 0 | 93 | 64 | 0 | 27 | 23 | 1 | 99 | 15 | 11813 of 31000 |
+| 1.14.3 | 809 | 0 | 93 | 64 | 0 | 27 | 23 | 1 | 99 | 15 | 11813 of 31000 |
+| 1.14.4 | 809 | 0 | 93 | 64 | 0 | 27 | 23 | 1 | 99 | 15 | 11813 of 31000 |
+| 1.15 | 802 | 0 | 93 | 64 | 0 | 27 | 22 | 1 | 98 | 15 | 11813 of 31000 |
+| 1.15.1 | 802 | 0 | 93 | 64 | 0 | 27 | 22 | 1 | 98 | 15 | 11813 of 31000 |
+| 1.15.2 | 802 | 0 | 93 | 64 | 0 | 27 | 22 | 1 | 98 | 15 | 11813 of 31000 |
+| 1.16 | 711 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 96 | 13 | 11813 of 31000 |
+| 1.16.1 | 711 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 96 | 13 | 11813 of 31000 |
+| 1.16.2 | 710 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 96 | 13 | 11813 of 31000 |
+| 1.16.3 | 710 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 96 | 13 | 11813 of 31000 |
+| 1.16.4 to 1.16.5 | 710 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 96 | 13 | 11813 of 31000 |
+| 1.17 | 586 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 83 | 13 | 11813 of 31000 |
+| 1.17.1 | 586 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 83 | 13 | 11813 of 31000 |
+| 1.18 to 1.18.1 | 585 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 83 | 12 | 11813 of 31000 |
+| 1.18.2 | 585 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 83 | 12 | 11813 of 31000 |
+| 1.19 | 534 | 0 | 27 | 25 | 0 | 8 | 19 | 1 | 77 | 11 | 11813 of 31000 |
+| 1.19.1 to 1.19.2 | 534 | 0 | 27 | 25 | 0 | 8 | 19 | 1 | 77 | 11 | 11813 of 31000 |
+| 1.19.3 | 500 | 0 | 27 | 25 | 0 | 8 | 19 | 1 | 77 | 11 | 11813 of 31000 |
+| 1.19.4 | 458 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 76 | 18 | 11813 of 31000 |
 | 1.20 to 1.20.1 | 431 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 74 | 12 | 11813 of 31000 |
 | 1.20.2 | 431 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 74 | 17 | 11813 of 31000 |
 | 1.20.3 to 1.20.4 | 374 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 49 | 17 | 11813 of 31000 |
@@ -81,6 +81,7 @@ What the item is and what it is shown as.
 | `*_cushion` (16) | item as carpet | `*_carpet` | 1.8 to 26.2 | Looks like one, and there is one of each color. An armor stand is put down the same way, but all 16 would look alike. |
 | `bundle`, `*_bundle` (16) | bundle as animal gear | `saddle` | 1.8 to 1.16.5 | Leather, one to a slot, and nothing happens when it is used. |
 | `*_candle` (12) | candle as dye | `*_dye` | 1.8 to 1.16.5 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `iron_chain`, `copper_chain` (8) | block as fence | `nether_brick_fence` | 1.8 to 1.15.2 | The block is shown as this too. It is at least as big as the real one, because the server puts a player back who walks into more than they see. |
 | `brain_coral`, `bubble_coral`, `fire_coral`, `horn_coral`, `dead_brain_coral`, `dead_bubble_coral`, `dead_fire_coral`, `dead_horn_coral`, `dead_tube_coral`, `brain_coral_fan`, `bubble_coral_fan`, `fire_coral_fan`, `horn_coral_fan`, `dead_tube_coral_fan`, `dead_brain_coral_fan`, `dead_bubble_coral_fan`, `dead_fire_coral_fan`, `dead_horn_coral_fan` | plant or flat block as dye | `*_dye` | 1.8 to 1.12.2 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
 | `spore_blossom`, `big_dripleaf`, `small_dripleaf`, `small_amethyst_bud`, `medium_amethyst_bud`, `large_amethyst_bud`, `amethyst_cluster` | plant or flat block as dye | `*_dye` | 1.8 to 1.16.5 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
 | `lantern`, `soul_lantern`, `copper_lantern` (8) | lantern as item | `glowstone_dust` | 1.8 to 1.13.2 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
@@ -262,8 +263,10 @@ Told by the tool that digs it best. It decides how the block looks and how long 
 | `trial_spawner` | nothing special as pickaxe | `spawner` | 1.8 to 1.20.2 | Open |
 | `snow_brick_wall` | shovel as pickaxe | `diorite_wall` | 1.14 to 26.3 | Snow has no such shape then, and this is the whitest. |
 | `calibrated_sculk_sensor` | hoe as axe | `daylight_detector` | 1.8 to 1.19.4 | Open |
+| `sniffer_egg` | nothing special as axe | `*_mushroom_block` | 1.8 to 1.19.4 | The block is shown as this too. It is at least as big as the real one, because the server puts a player back who walks into more than they see. |
 | `pink_wool_slab` | nothing special as axe | `birch_slab` | 1.8 to 1.19.3 | Wool has none then, and wood has them in the most colors. |
 | `pink_wool_stairs` | nothing special as axe | `birch_stairs` | 1.8 to 1.19.3 | Wool has none then, and wood has them in the most colors. |
+| `decorated_pot` | nothing special as pickaxe | `terracotta` | 1.8 to 1.19.3 | The block is shown as this too. It is at least as big as the real one, because the server puts a player back who walks into more than they see. |
 | `yellow_wool_slab`, `lime_wool_slab` | nothing special as axe | `bamboo_slab` | 1.19.3 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `yellow_wool_stairs`, `lime_wool_stairs` | nothing special as axe | `bamboo_stairs` | 1.19.3 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `mangrove_roots` | axe as shovel | `dirt` | 1.8 to 1.18.2 | Open |

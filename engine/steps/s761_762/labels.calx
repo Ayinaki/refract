@@ -1,0 +1,263 @@
+/// Text displays for a client that has none: floating text, as servers use it over shops and signs.
+///
+/// 1.19.3 and older get what such text was made of before 1.19.4: an armor stand for each line,
+/// invisible and a marker, with the line as a name that always shows. A marker has no size, so nobody
+/// can hit it or click it. The first stand has the display's own ID, so that what the server says of
+/// the display (its moves, its removal, what it rides) finds it. The others get IDs from far below any
+/// the server gives out.
+///
+/// A name has one size, always faces the player and shows through walls. So a display's scale only says
+/// where the middle of its text is, and its rotation, alignment, background, opacity and shadow are lost.
+/// Lines keep a name's distance, whatever the scale. A display nobody would see (a scale or view
+/// range of zero, or letters all but transparent) shows no name.
+///
+/// While the display rides something, its text is one line: only the first stand can ride along.
+module steps.s761_762.labels
+
+import step.{Ctx}
+import steps.s761_762.label.{FIXED, Label}
+import steps.s761_762.lines.{lines}
+import steps.s761_762.store.{Store}
+import types.json_text.{parsing_work}
+import types.v120
+import wire.{MAX_STRING, Uuid, Writer}
+
+/// `text_display` in 1.19.4's registry.
+pub const TEXT_DISPLAY: i32 = 100
+
+/// The entries of a text display (`Display`, `Display.TextDisplay`, 1.19.4 jar) that its stands
+/// show something of.
+const TRANSLATION: u8 = 10
+const SCALE: u8 = 11
+const BILLBOARD: u8 = 14
+const VIEW_RANGE: u8 = 16
+const TEXT: u8 = 22
+const LINE_WIDTH: u8 = 23
+const TEXT_OPACITY: u8 = 25
+
+/// A stand's entries in 1.19.3: `Entity`'s flags, name and whether it always shows, and
+/// `ArmorStand`'s flags.
+const FLAGS: u8 = 0
+const NAME: u8 = 2
+const NAME_SHOWS: u8 = 3
+const STAND_FLAGS: u8 = 15
+const INVISIBLE: u8 = 0x20
+const MARKER: u8 = 0x10
+
+/// `spawn_entity` of a text display, read up to and with its type.
+pub fn spawn(ctx: mut Ctx<Store>, entity: i32, uuid: Uuid) ! Error {
+    let x = try ctx.r.f64()
+    let y = try ctx.r.f64()
+    let z = try ctx.r.f64()
+    let pitch = try ctx.r.angle()
+    let yaw = try ctx.r.angle()
+    // The entries' defaults (`Display.defineSynchedData`, `TextDisplay.defineSynchedData`).
+    let label = Label {
+        uuid: uuid, x: x, y: y, z: z, yaw: yaw, pitch: pitch,
+        translation: (0.0, 0.0, 0.0), scale: (1.0, 1.0), billboard: FIXED, view_range: 1.0, opacity: 255,
+        text: String(), width: 200, vehicle: none, lines: [String()], others: [],
+    }
+    try stand(mut ctx, entity, uuid, label.place(0usize, 1usize))
+    try name(mut ctx, entity, "", true)
+    ctx.store.labels.known.insert(entity, label)
+}
+
+/// `entity_metadata` of label `entity`, read up to its entries.
+pub fn metadata(ctx: mut Ctx<Store>, entity: i32) ! Error {
+    var label = ctx.store.labels.known.remove(entity) else return
+    var moved = false
+    var changed = false
+    loop {
+        let entry = try v120.next(mut ctx.r) else break
+        let s = entry.serializer
+        if entry.index == TRANSLATION and s == v120.S_VECTOR3 {
+            label.translation = (try ctx.r.f32(), try ctx.r.f32(), try ctx.r.f32())
+            moved = true
+        } else if entry.index == SCALE and s == v120.S_VECTOR3 {
+            label.scale = (try ctx.r.f32(), try ctx.r.f32())
+            _ = try ctx.r.f32()
+            moved = true
+            changed = true
+        } else if entry.index == BILLBOARD and s == v120.S_BYTE {
+            label.billboard = try ctx.r.u8()
+            moved = true
+        } else if entry.index == VIEW_RANGE and s == v120.S_FLOAT {
+            label.view_range = try ctx.r.f32()
+            changed = true
+        } else if entry.index == TEXT and s == v120.S_COMPONENT {
+            label.text = try ctx.r.string(MAX_STRING)
+            changed = true
+        } else if entry.index == LINE_WIDTH and s == v120.S_INT {
+            label.width = try ctx.r.varint()
+            changed = true
+        } else if entry.index == TEXT_OPACITY and s == v120.S_BYTE {
+            label.opacity = try ctx.r.u8()
+            changed = true
+        } else {
+            var gone = Writer.new()
+            try v120.value(ctx.store.down, s, mut ctx.r, mut gone)
+        }
+    }
+    try show(mut ctx, entity, mut label, moved, changed)
+    ctx.store.labels.known.insert(entity, label)
+}
+
+/// `rel_entity_move` or `entity_move_look` (`turns`) of label `entity`, read up to the move.
+pub fn step_by(ctx: mut Ctx<Store>, entity: i32, turns: bool) ! Error {
+    var label = ctx.store.labels.known.remove(entity) else return
+    let start = ctx.r.mark()
+    label.x += f64(try ctx.r.i16()) / 4096.0
+    label.y += f64(try ctx.r.i16()) / 4096.0
+    label.z += f64(try ctx.r.i16()) / 4096.0
+    if turns {
+        label.yaw = try ctx.r.angle()
+        label.pitch = try ctx.r.angle()
+    }
+    if turns and label.turns_text() {
+        try show(mut ctx, entity, mut label, true, false)
+    } else {
+        for i in 0usize..label.lines.len() {
+            ctx.r.seek(start)
+            var w = Writer.new()
+            w.varint(label.id(entity, i))
+            ctx.r.copy_rest_to(mut w)
+            ctx.to_client(if turns { "entity_move_look" } else { "rel_entity_move" }, w)
+        }
+    }
+    ctx.store.labels.known.insert(entity, label)
+}
+
+/// `entity_look` of label `entity`, read up to the angles.
+pub fn turn(ctx: mut Ctx<Store>, entity: i32) ! Error {
+    var label = ctx.store.labels.known.remove(entity) else return
+    label.yaw = try ctx.r.angle()
+    label.pitch = try ctx.r.angle()
+    if label.turns_text() {
+        try show(mut ctx, entity, mut label, true, false)
+    }
+    ctx.store.labels.known.insert(entity, label)
+}
+
+/// `entity_teleport` of label `entity`, read up to the place.
+pub fn teleport(ctx: mut Ctx<Store>, entity: i32) ! Error {
+    var label = ctx.store.labels.known.remove(entity) else return
+    label.x = try ctx.r.f64()
+    label.y = try ctx.r.f64()
+    label.z = try ctx.r.f64()
+    label.yaw = try ctx.r.angle()
+    label.pitch = try ctx.r.angle()
+    try show(mut ctx, entity, mut label, true, false)
+    ctx.store.labels.known.insert(entity, label)
+}
+
+/// `set_passengers` of `vehicle`: which labels ride it now, `riders` of them all.
+pub fn board(ctx: mut Ctx<Store>, vehicle: i32, riders: List<i32>) ! Error {
+    var changed = List<i32>()
+    for (entity, label) in ctx.store.labels.known {
+        if (label.vehicle == some(vehicle)) != riders.contains(entity) {
+            changed.push(entity)
+        }
+    }
+    for entity in changed {
+        var label = ctx.store.labels.known.remove(entity) else continue
+        label.vehicle = if riders.contains(entity) { some(vehicle) } else { none }
+        try show(mut ctx, entity, mut label, true, true)
+        ctx.store.labels.known.insert(entity, label)
+    }
+}
+
+/// Forgets label `entity`, which is removed; returns the stands that go with it.
+pub fn remove(ctx: mut Ctx<Store>, entity: i32) -> List<i32> {
+    let label = ctx.store.labels.known.remove(entity) else return []
+    return label.others.copy()
+}
+
+// Brings the client's stands in line with `label`: `moved` if they may be elsewhere now, `changed` if
+// the lines may be others.
+fn show(ctx: mut Ctx<Store>, entity: i32, label: mut Label, moved: bool, changed: bool) ! Error {
+    let had = label.lines.len()
+    var wanted = label.lines.copy()
+    if changed {
+        try ctx.r.work(parsing_work(label.text))
+        wanted = if label.seen() { lines(label.text, label.width, label.vehicle != none) } else { [String()] }
+    }
+    let n = wanted.len()
+    if n < had {
+        var gone = Writer.new()
+        gone.varint(i32.wrap(had - n))
+        while label.others.len() >= n {
+            gone.varint(label.others.remove(n - 1usize))
+        }
+        ctx.to_client("entity_destroy", gone)
+    }
+    for i in 0usize..n {
+        let fresh = i >= had
+        if fresh {
+            let next = ctx.store.labels.next
+            ctx.store.labels.next += 1
+            label.others.push(next)
+            try stand(mut ctx, next, Uuid { most: label.uuid.most ^ i64.wrap(i), least: ~label.uuid.least }, label.place(i, n))
+        } else if (moved or n != had) and label.vehicle == none {
+            let (x, y, z) = label.place(i, n)
+            var w = Writer.new()
+            w.varint(label.id(entity, i))
+            w.f64(x)
+            w.f64(y)
+            w.f64(z)
+            w.angle(label.yaw)
+            w.angle(label.pitch)
+            w.bool(false)
+            ctx.to_client("entity_teleport", w)
+        }
+        if fresh or label.lines[i] != wanted[i] {
+            try name(mut ctx, label.id(entity, i), wanted[i], fresh)
+        }
+    }
+    label.lines = wanted
+}
+
+// A stand comes into the world.
+fn stand(ctx: mut Ctx<Store>, entity: i32, uuid: Uuid, at: (f64, f64, f64)) ! Error {
+    let (x, y, z) = at
+    var w = Writer.new()
+    w.varint(entity)
+    w.uuid(uuid)
+    w.varint(try ctx.store.down.entity(TEXT_DISPLAY))
+    w.f64(x)
+    w.f64(y)
+    w.f64(z)
+    // Its angles and its head's, no data, no speed.
+    for _ in 0..3 {
+        w.angle(0)
+    }
+    w.varint(0)
+    for _ in 0..3 {
+        w.i16(0)
+    }
+    ctx.to_client("spawn_entity", w)
+}
+
+// Its name, and what makes it a line of text if the client doesn't know yet (`fresh`).
+fn name(ctx: mut Ctx<Store>, entity: i32, line: String, fresh: bool) ! Error {
+    var w = Writer.new()
+    w.varint(entity)
+    if fresh {
+        w.u8(FLAGS)
+        w.varint(v120.S_BYTE)
+        w.u8(INVISIBLE)
+        w.u8(STAND_FLAGS)
+        w.varint(v120.S_BYTE)
+        w.u8(MARKER)
+    }
+    w.u8(NAME)
+    w.varint(v120.S_OPTIONAL_COMPONENT)
+    w.present(line != "")
+    if line != "" {
+        w.string(line, MAX_STRING)
+    }
+    w.u8(NAME_SHOWS)
+    w.varint(v120.S_BOOLEAN)
+    w.bool(line != "")
+    w.u8(v120.END)
+    ctx.to_client("entity_metadata", w)
+}

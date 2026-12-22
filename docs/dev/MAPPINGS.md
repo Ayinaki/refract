@@ -340,6 +340,7 @@ prefer <step> <numeric block id> ...
 override <step> <registry> <up|down> <source> -> <destination> -- <why>
 borrow <protocol> <registries> <from protocol> -- <why>
 distrust <protocol>,... <registries> -- <why>
+absent <protocol>[-<protocol>] <id>:<meta>[-<meta>] ... -- <why>
 ```
 
 - **rename** (`renames.txt`): the game renamed an entry in this step. Applies both ways, before
@@ -363,6 +364,8 @@ distrust <protocol>,... <registries> -- <why>
 - **override** (`prefer.txt`): a hand fix. Wins over everything, is listed in its step's report,
   and the generator fails if either side doesn't have what it names.
 - **borrow** and **distrust** (`borrow.txt`): see "Data that isn't a version's own" above.
+- **absent** (`borrow.txt`): numeric block states the data lists and the game of these protocols doesn't have. A client draws such a
+  state as air, so nothing is mapped to it. `tools/blocks` reads from the game which ones it has.
 
 ### Overriding a fallback by hand
 
@@ -372,7 +375,7 @@ Never edit generated files. Say s761_762 shows `cherry_log` down as `birch_log` 
 
 ```text
 override s761_762 block down cherry_log -> jungle_log -- reddish bark is closer than birch
-override s761_762 block down cherry_log[axis=x] -> jungle_log[axis=x] -- one state only
+override s761_762 block down cherry_log[axis=x] -> jungle_log[axis=x] -- only the states with these properties
 override s340_393 block up 35:14 -> red_wool -- a numeric side takes id:meta
 ```
 
