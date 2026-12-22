@@ -51,10 +51,10 @@ This page is about the newest code, on `main`. The last release, 0.2.0, is a lit
 | 1.14.2 | 485 | ✅ | ✅ 1.14.2 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 83 % | 🟩 94 % | 🟨 83 % | |
 | 1.14.1 | 480 | ✅ | ✅ 1.14.1 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 83 % | 🟩 94 % | 🟨 83 % | |
 | 1.14 | 477 | ✅ | ✅ 1.14 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 83 % | 🟩 94 % | 🟨 83 % | |
-| 1.13.2 | 404 | ✅ | ✅ 1.13.2 | 🟥 45 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟨 81 % | 🟩 92 % | 🟧 54 % ▸ | Lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows; you can stand on powder snow; with the pack, a stack shows a wrong count for a moment when you put more on it (1.9 to 1.13.2) |
-| 1.13.1 | 401 | ✅ | ✅ 1.13.1 | 🟥 45 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟨 81 % | 🟩 92 % | 🟧 54 % | |
-| 1.13 | 393 | ✅ | ✅ 1.13 | 🟥 45 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟨 81 % | 🟩 92 % | 🟧 54 % | |
-| 1.12.2 | 340 | ✅ | ✅ 1.12.2 | 🟥 34 % | 🟧 58 % | 🟧 57 % | 🟥 29 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | A mooshroom you brush is gone until you have been away; your game doesn't show a trident being aimed |
+| 1.13.2 | 404 | ✅ | ✅ 1.13.2 | 🟧 64 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟨 80 % | 🟩 92 % | 🟧 54 % ▸ | Lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows; with the pack, a stack shows a wrong count for a moment when you put more on it (1.9 to 1.13.2) |
+| 1.13.1 | 401 | ✅ | ✅ 1.13.1 | 🟧 64 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟨 80 % | 🟩 92 % | 🟧 54 % | |
+| 1.13 | 393 | ✅ | ✅ 1.13 | 🟧 64 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟨 79 % | 🟩 92 % | 🟧 54 % | |
+| 1.12.2 | 340 | ✅ | ✅ 1.12.2 | 🟥 34 % | 🟧 58 % | 🟧 57 % | 🟥 29 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | You can stand on powder snow; a mooshroom you brush is gone until you have been away; your game doesn't show a trident being aimed |
 | 1.12.1 | 338 | ✅ | ✅ 1.12.1 | 🟥 34 % | 🟧 58 % | 🟧 57 % | 🟥 29 % | 🟧 72 % | 🟩 91 % | 🟧 54 % | |
 | 1.12 | 335 | ✅ | ✅ 1.12 | 🟥 34 % | 🟧 58 % | 🟧 57 % | 🟥 29 % | 🟧 72 % | 🟩 91 % | 🟧 54 % | |
 | 1.11.1 to 1.11.2 | 316 | ✅ | ✅ 1.11.2 | 🟥 30 % | 🟧 54 % | 🟧 55 % | 🟥 28 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | There is no recipe book |
@@ -113,8 +113,8 @@ has seen every one of them there. What was played is in the two columns behind t
 | With Refract 0.2.0 any stack jumps back for a moment when you click quickly on a slow connection | 1.8 to 1.16.5 | measured |
 | Lanterns are among those small blocks | 1.8 to 1.13.2 | measured |
 | Lecterns, looms, stonecutters, grindstones and cartography tables open as other windows | 1.8 to 1.13.2 | measured |
-| You can stand on powder snow | 1.8 to 1.13.2 | read in code |
 | With the pack, a stack shows a wrong count for a moment when you put more on it | 1.9 to 1.13.2 | measured |
+| You can stand on powder snow | 1.8 to 1.12.2 | read in code |
 | A mooshroom you brush is gone until you have been away | 1.8 to 1.12.2 | measured |
 | Your game doesn't show a trident being aimed | 1.8 to 1.12.2 | read in code |
 | There is no recipe book | 1.8 to 1.11.2 | its own game |

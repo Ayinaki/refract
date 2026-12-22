@@ -19,7 +19,7 @@ repository, the plugin file, a release, a CI cache or an artifact, screenshots w
   Minecraft's own models and textures.
 - **On 1.9 to 1.13.2 most items that aren't blocks have theirs**: 262 of 896 on 1.13.2, 300 to 319 of about 1,050 on the older ones, such as
   copper tools, spears, bundles, ingots, templates, sherds and spawn eggs. Most of the rest are blocks, which a player has to be able to put down.
-- **Blocks are harder.** A game has only so many states to spare. 1.14.4 shows 239 of the 635 blocks it lacks as they are, 1.16.5
+- **Blocks are harder.** A game has only so many states to spare. 1.13.2 shows 248 of the 713 blocks it lacks as they are, 1.14.4 239 of 635, 1.16.5
   206 of 548, 1.18.2 159 of 413, 1.20.1 95 of 308, 1.21.1 68 of 251, 1.21.11 41 of 145 and 26.3 15 of 25: full cubes, leaves, plants, flat things, doors, trapdoors and fence gates. Most stairs
   and slabs, all walls and fences, and everything a game draws in code can't have their look. [BLOCK_LOOKS](../BLOCK_LOOKS.md) lists every
   block with the reason. The other versions follow.
@@ -106,7 +106,6 @@ gets, and if nothing, why; and what each kind of carrier gives. Before there was
 |---|---|---|
 | 1.8.9 | 909 | 56 |
 | 1.12.2 | 860 | 60 |
-| 1.13.2 | 710 | 196 |
 
 ### Which states are carriers
 
@@ -173,7 +172,7 @@ Items are easier:
 | Client | Items with a look | Pack | | Client | Items with a look | Pack |
 |---|---|---|---|---|---|---|
 | 1.9.4 | 319 of 1090 | 251 KB | | 1.12.2 | 300 of 1000 | 238 KB |
-| 1.10.2 | 318 of 1083 | 250 KB | | 1.13.2 | 262 of 896 | 212 KB |
+| 1.10.2 | 318 of 1083 | 250 KB | | 1.13.2 | 262 of 896 | 843 KB |
 | 1.11.2 | 302 of 1050 | 240 KB | | | | |
 
 What keeps its stand-in there (`staysFor` in [`items.js`](../../tools/textures/items.js)), because being usable goes before the look.
@@ -259,10 +258,10 @@ install something, which is what Refract is there to avoid.
 
 | | |
 |---|---|
-| A pack | 15 KB on 1.8.9, 212 to 251 KB on 1.9 to 1.13.2, 20 to 615 KB on 1.14 and newer with items alone. The blocks take 1.14.4 from 615 to 978 KB, 1.16.1 from 538 to 907, 1.18.2 from 444 to 641, 1.20.1 from 315 to 421 and 1.21.11 from 128 to 160. 1.21.1 has 347 |
+| A pack | 15 KB on 1.8.9, 212 to 251 KB on 1.9 to 1.13.2, 20 to 615 KB on 1.14 and newer with items alone. The blocks take 1.13.2 from 212 to 843 KB, 1.14.4 from 615 to 978, 1.16.1 from 538 to 907, 1.18.2 from 444 to 641, 1.20.1 from 315 to 421 and 1.21.11 from 128 to 160. 1.21.1 has 347 |
 | Fetched on the first start | 2.0 MB in eleven parts, out of a client of 42.6 MB |
-| On the server's disk | 11.7 MB, every version's pack |
-| In the plugin | 774 KB: the recipe for the packs and the table of what to send as what |
+| On the server's disk | 13.3 MB, every version's pack |
+| In the plugin | 828 KB: the recipe for the packs and the table of what to send as what |
 | From the server's start to finished packs | 2.3 s on GitHub's machines, some fifty ticks, and 2.8 s with eight times as many programs running as the machine has cores (run 51060302527). It was 18 s up to 0.2.0. Starting and joining don't wait |
 | What a step of making them takes on the tick | 1.8 ms at most (run 51060297444), of the 10 ms Calcite gives a plugin. After five faults in a minute Calcite turns a plugin off, and [a step that is lost](#how-it-works) is taken again in smaller ones |
 | Looking into a server's own pack, on 1.20.4 and 1.21.1 (`own-pack.js`, run 51072477745) | 0.7 seconds after the player joined for a pack with 100 to 2,000 files, 1 second with 10,000 and 2 with 40,000. The longest call took 4.4 ms. In one call, as it was before, it took 5.2 to 6.6 ms with up to 10,000 files, and with 40,000 it was dropped and the player waited 30 seconds for nothing (run 51068821391) |
@@ -330,7 +329,7 @@ game has a `minecraft:netherite` of its own, for armor, and that stays: the hors
 Up to 1.21.1 the look goes with the item and nothing in the stack changes it, except an armor trim, from 1.20 on. A trim
 that covers the whole piece could show copper there. It isn't done: a piece with a trim of its own could show only one of the two.
 
-**Blocks.** On 1.14 to 26.3 a tool finds which block goes on which carrier (section 3). On 1.8 to 1.8.9 there are three, chosen by hand: leaf
+**Blocks.** On 1.13 to 26.3 a tool finds which block goes on which carrier (section 3). On 1.8 to 1.8.9 there are three, chosen by hand: leaf
 litter with every facing and amount, a full block (moss) and a plant (torchflower).
 
 | Stand-in on 1.8.9 | Carrier | The real block then goes as |
@@ -375,8 +374,8 @@ made before stays. An answer that comes twice is used once, because its number i
 ends the chain with a line in the log, and the next start of the server tries again. A server nobody has joined stops its tasks after a minute (`pause-when-empty-seconds`), the one that looks
 too. Then a lost step waits until somebody joins.
 
-**What fills a step.** What the packs are made of, 730 KB, is in ten pieces of at most 86 KB, each a file. In every pack the files lie in the same order as in the pieces, so a step
-reads one piece and adds what is in it to all of the packs. The changed files are made from 33 KB of their own. So nothing is read over and over, and no step reads more than 86 KB.
+**What fills a step.** What the packs are made of, 945 KB, is in thirteen pieces of at most 86 KB, each a file. In every pack the files lie in the same order as in the pieces, so a step
+reads one piece and adds what is in it to all of the packs. The changed files are made from 39 KB of their own. So nothing is read over and over, and no step reads more than 86 KB.
 Until 22 December each step read everything, which took a millisecond of the processor on GitHub's machines before any work was done, and up to 0.2.0, when the plugin kit still went through the bytes one at a time, 1.8 to 6.1
 ([Calcite #1491](https://github.com/ellipog/calcite/pull/1491) mended that). The work itself is counted in loop turns (`ROOM` in `making.calx`), some 200,000 a step.
 
@@ -451,13 +450,16 @@ What was looked at:
 | **The same on 1.21.1, 1.21.3 and 1.21.4** (run 50977841812, each picture read; compared: 687, 558 and 456 looks) | Right, with the same differences. While the packs were made at the start, one step took 10.05 ms of the 10 a plugin has, on a test machine that ran a game as well. Nothing was lost |
 | **The same on 1.21.5, 1.21.8 and 1.21.11**, whose looks 1.21.6 and 1.21.10 have too (run 50979904997, each picture read; compared: 409, 392 and 400 looks) | Right, with the same differences. Prismarine changes its color all the time, so it is never the same in two pictures |
 | **The same on 26.1.2, 26.2 and 26.3** (run 50980898110, each picture read; compared: 396, 378 and 242 looks) | Right |
+| **The same on 1.13 and 1.13.2** (run 50982233808, each picture read, and since a click has to land, run 51069300566: every block once and the 77 pairs that differ most of each read, the others compared) | Right but for one thing: a lectern with a book in it shows none. The game draws the book by code, which 1.13 doesn't have, and the blocks' own file says nothing of it. Without a look it is a bookshelf |
 | **Natural terrain** in Mojang's own client, beside 26.4.1 (run 50959347616, scene `natural.json`, all 14 pictures of each read): lush, dripstone and sulfur caves, the deep dark, a cherry grove, a pale garden, a poplar forest and a mangrove swamp | Right on 1.16.5 and 1.21.1: stone, ores, trees, leaves, moss, roots, petals and cave vines look as in 26.4.1. What stands out are the blocks without a look, for which the game has no spare state: moss carpets as wool ones on both (pale moss only on 1.21.1), and on 1.16.5 sculk veins and glow lichen as green vines and pointed dripstone as a wall |
 | **The same terrain on 1.14.4, 1.15.2, 1.16.1 and 1.18.2** (run 50974297879, all 14 pictures of each read beside each other) | Right: what has a look has it everywhere, on 1.14.4 too, where some solid blocks have to sit on leaves. A spectator inside the rock sees the dark back of such blocks. A player in the cave doesn't. Without a look are, up to 1.16.1, moss carpets, sculk veins, glow lichen and pointed dripstone as on 1.16.5, and on 1.14.4 and 1.15.2 also cave vines, which are ferns there. 1.18.2 has all of these but the carpet of pale moss. The grass has another color on each version: that is the biome the game is told, not the pack |
 | **The same terrain on 1.21.3, 1.21.5, 1.21.11 and 26.2** (run 51017298202, all 14 pictures of each read beside 26.4.1) | Right: trees, stone, ores, moss, vines, sculk and sulfur look as they do there. Leaf litter on 1.21.3 has a forest's brown in every biome, where 26.4.1 gives it the biome's own: the game doesn't color the block whose place it takes |
+| **The same terrain on 1.13.2** (run 51015900388, all 14 pictures read beside 26.4.1) | Right, with what 1.14.4 has too: glow lichen, sculk veins and cave vines are vines and ferns, pointed dripstone is a wall, and some of the pale moss carpets are white wool. A geode seen from inside the rock is black, because its blocks sit on leaves |
 | **Playing with the pack**: bots on 1.14.4, 1.15.2, 1.16.5, 1.17.1, 1.18.2 and 1.21.1, on Calcite `9a5fc47c` with the packed plugin (`survival --packs`, stages `dig`, `new-blocks`, `block-looks`, `refused`, `place`, `substitute` and `use`, and on 1.16.5 `stand`, `pickup`, `drop` and `guesses`) | Verified end to end. Every state with a look and every real one that lends its own arrives as it should in a chunk: 3,906 on 1.14.4, 3,831 on 1.15.2, 3,944 on 1.16.5, 4,640 on 1.17.1 and 1.18.2, and 1,679 on 1.21.1. One block for each kind of carrier was dug, 17 to 29 on each, and placed where it has an item. `stand` has the differences on 1.16.5 it had before: the client takes some blocks for smaller than they are, such as a candle, an amethyst cluster and a pitcher crop, and the server puts a player back who walks into one |
 | **The same on 1.19.2, 1.19.3, 1.19.4, 1.20.1, 1.20.4 and 1.20.6** (the first seven stages) | Verified end to end, with 4,117, 3,943, 3,648, 3,185, 1,717 and 1,714 states in the chunks. On 1.19.2 the bot first let go of cherry planks too early, because it didn't go by the slowness Refract gives while it digs. It does now, as the game does |
+| **The same on 1.13, 1.13.1 and 1.13.2** (run 51069300566) | Verified end to end, with 4,057, 4,041 and 4,041 states in the chunks |
 | **The same on 1.21.3 to 26.3** (ten clients, on Calcite `40bfc3f8`) | Verified end to end, with 1,377 states in the chunks on 1.21.3, 1,146 on 1.21.4, 1,060 on 1.21.5, 1,012 on 1.21.6 and 1.21.8, 1,020 on 1.21.10 and 1.21.11, 1,016 on 26.1.2, 990 on 26.2 and 578 on 26.3. On 1.21.3 and 1.21.10 one step of making the packs was held up while the machine was busy, which the harness counts as a fault. All seven stages passed there too |
-| **A click on every block that isn't a whole one**, up to four places of it on each kind of block it goes as, in Mojang's own client with stone around it, which has to be whole afterwards (scene `clicks-on-looks.json`, runs 51073581908 and 51074564254) | Every click landed on it and on nothing else: 75 blocks on 1.14.4, 71 on 1.16.5, 76 on 1.18.2, 61 on 1.19.2 and 1.19.3, 53 on 1.19.4, 57 on 1.20.4 and 56 on 1.21.1. The 31 of 1.21.11 were gone after the click too (run 51064670278), but there the stone wasn't looked at |
+| **A click on every block that isn't a whole one**, up to four places of it on each kind of block it goes as, in Mojang's own client with stone around it, which has to be whole afterwards (scene `clicks-on-looks.json`, runs 51073581908, 51074564254 and 51075546029) | Every click landed on it and on nothing else: 89 blocks on 1.13, 86 on 1.13.2, 75 on 1.14.4, 71 on 1.16.5, 76 on 1.18.2, 61 on 1.19.2 and 1.19.3, 53 on 1.19.4, 57 on 1.20.4, 56 on 1.21.1 and 31 on 1.21.11 |
 | **The same on 0.2.0's packs**, to see that the test finds a miss (run 51071200542) | It names three of four places of leaf litter and both ages of a torchflower crop on 1.19.2, and the spore blossom on 1.16.5. The same places in 26.4.1 all land, so the test points right |
 | **What that changed in the packs**, beside 26.4.1 (runs 51057747923, 51060544250 and 51064670278, each block that changed read in up to four of its states, and the 60 least alike looks of each game; compared: 1,090 looks on 1.14.4, 1,173 on 1.16.5, 1,321 on 1.18.2, 1,190 on 1.19.2, 1,177 on 1.19.3, 1,086 on 1.19.4, 679 on 1.20.4, 685 on 1.21.1 and 396 on 1.21.11) | Right, with the same differences as before |
 | **Playing with those packs**: bots on 1.14.4, 1.16.5, 1.18.2, 1.19.2 and 1.19.3 (run 51055620235, the first seven stages) | Verified end to end, with 3,798, 3,858, 4,445, 3,886 and 3,712 states in the chunks, none wrong. So are 1.14.4, 1.15.2, 1.19.4, 1.20.4, 1.21.1 and 1.21.11 with the packs in the recipe's new form (run 51064670278), with 3,798, 3,724, 3,431, 1,716, 1,714 and 1,016 |
@@ -633,5 +635,5 @@ What the right size is should be measured, not guessed.
 ## What comes next
 
 1. After a yes in 1.8's chat, the chunks once more, so that the blocks in sight change too.
-2. The blocks of the other versions, with the same tool: 1.13 first, then 1.8 to 1.12.2.
+2. The blocks of the other versions, with the same tool: 1.8 to 1.12.2.
 3. A block picked with the middle mouse button in creative mode comes as the item of its carrier up to 1.21.3, a note block for deepslate, because the client works that out by itself.
