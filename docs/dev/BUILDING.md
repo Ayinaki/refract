@@ -64,7 +64,7 @@ Without that call a translator has the defaults.
 
    It builds both libraries, packs them with the public Calcite named there, and checks that the Linux one runs wherever Calcite's own nightly does. Then it plays
    **that very file** on that Calcite, on Linux and Windows: dropped into a server nobody has set up, after a restart, after an update from the version before,
-   and a whole session with each of the 52 versions. The artifact `refract-release` has `refract.calcite`, `SHA256SUMS` and `BUILD.txt`.
+   and a whole session with each of the 52 versions, four at a time on four machines for each system. The artifact `refract-release` has `refract.calcite`, `SHA256SUMS` and `BUILD.txt`.
 3. **Mojang's own client** plays the same file on all 52 versions, in four groups. [REAL_CLIENTS](REAL_CLIENTS.md#all-52-before-a-release) has the groups and what to look for in the pictures.
 4. **The release** is a draft until somebody has read it: `gh release create v<version> --draft --target <commit> --title "Refract <version> for Calcite 26.4.1" --notes-file docs/dev/releases/<version>/github.md refract.calcite SHA256SUMS`.
    A draft makes no tag. Publishing it does.
