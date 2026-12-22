@@ -1,0 +1,174 @@
+/// What a player on 1.8 is told in the chat about Refract's resource pack, and what they can click
+/// (`packs`, which decides what to say when).
+///
+/// On that version nobody gets the pack without asking for it. 1.8.7, 1.8.8 and 1.8.9 crash on
+/// a server's pack when the game folder has no `server-resource-packs`
+/// (docs/dev/LEGACY_TEXTURES.md), and a server can't see which 1.8 it talks to nor whether the folder is
+/// there. So the player gets the choice in words: make the folder, or put the pack in by hand, where the
+/// game doesn't need it.
+///
+/// A click in 1.8's chat can run a command, put text in the chat's line or open a web address, and
+/// can't open a folder. The game does have a button that opens one next to the folder that matters
+/// (Options, Resource Packs, Open resource pack folder), and both ways start there.
+module steps.s777_778.invite
+
+import std.nbt.{Tag}
+
+/// The command behind the clicks, without its slash. The words after it are below.
+pub const COMMAND: str = "refract textures"
+
+pub const FOLDER: str = "folder"
+pub const DOWNLOAD: str = "download"
+pub const ON: str = "on"
+pub const HAND: str = "hand"
+pub const NO: str = "no"
+
+const FOLDER_NAME: str = "server-resource-packs"
+
+/// The first message, and what `/refract textures` answers.
+pub fn invitation() -> List<Tag> {
+    return [
+        line([gold("Newer blocks and items can look like themselves here, with a small texture pack.")]),
+        warning(),
+        choices(),
+    ]
+}
+
+/// In place of the first line, when the game got as far as the pack last time and never said it had it.
+pub fn cut_short() -> List<Tag> {
+    return [
+        line([gold("Your game closed last time before it had the texture pack. If it crashed, the folder "), white(FOLDER_NAME), gold(" is missing or has another name.")]),
+        choices(),
+    ]
+}
+
+/// The player put a pack in by hand, and this server has another one by now.
+pub fn out_of_date() -> List<Tag> {
+    return [
+        line([gold("There is a new version of the texture pack you downloaded for this server.")]),
+        choices(),
+    ]
+}
+
+pub fn folder() -> List<Tag> {
+    return [
+        line([gold("1. "), white("Press Esc, then Options, Resource Packs, Open resource pack folder.")]),
+        line([gold("2. "), white("In the window that opens, go up one folder. You see folders such as saves and logs there.")]),
+        line([gold("3. "), white("Make a new folder there, and name it exactly "), named(), white(".")]),
+        line([gold("4. "), button("I made it, turn the textures on", command(ON), "green", "Only when the folder is there."), white(" Then say yes when your game asks.")]),
+    ]
+}
+
+pub fn download(url: String) -> List<Tag> {
+    return [
+        line([gold("1. "), button("Download the pack", open(url), "green", "Opens your browser."), white(" and leave it as a zip file.")]),
+        line([gold("2. "), white("Press Esc, then Options, Resource Packs, Open resource pack folder. Put the file there.")]),
+        line([gold("3. "), white("Back in the game, click the arrow on the pack so it moves to the right, then Done.")]),
+        line([gold("4. "), button("I'm using it now", command(HAND), "green", "The server then sends you the newer looks.")]),
+    ]
+}
+
+/// The game has the pack, or the player says so. What it drew before stays as it was.
+pub fn done() -> List<Tag> {
+    return [line([green("Newer textures are on. "), white("What you already see around you changes when you join again.")])]
+}
+
+pub fn already() -> List<Tag> {
+    return [line([green("Newer textures are on already.")])]
+}
+
+/// The game said no to the pack: the player did, or it remembers a no for this server.
+pub fn declined() -> List<Tag> {
+    return [line([gold("Your game said no to the pack. "), white("To change that: Multiplayer, pick this server, Edit, and set Server Resource Packs to Enabled. Then join and type /{COMMAND} {ON}")])]
+}
+
+pub fn failed() -> List<Tag> {
+    return [line([gold("Your game could not download the pack. "), white("It tries again the next time you join.")])]
+}
+
+pub fn refused() -> List<Tag> {
+    return [line([white("All right. If you change your mind, type /{COMMAND}")])]
+}
+
+/// The server or a plugin has a pack of its own.
+pub fn others() -> List<Tag> {
+    return [line([gold("This server has a texture pack of its own, and Minecraft 1.8 can only use one from a server.")])]
+}
+
+fn warning() -> Tag {
+    return line([
+        colored("Careful: ", "red"),
+        white("Minecraft 1.8.7 to 1.8.9 has a bug. The game crashes on a server's pack if it has no folder named "),
+        colored(FOLDER_NAME, "yellow"),
+        white(". Make that folder first, or download the pack yourself."),
+    ])
+}
+
+fn choices() -> Tag {
+    return line([
+        button("Make the folder", command(FOLDER), "green", "Shows how. Then the server can give you the pack."),
+        white(" "),
+        button("Download it myself", command(DOWNLOAD), "aqua", "Needs no folder. Shows how."),
+        white(" "),
+        button("No thanks", command(NO), "gray", "Everything stays as it is, and you aren't asked again."),
+    ])
+}
+
+// The folder's name. A click puts it in the chat's line, where it can be copied.
+fn named() -> Tag {
+    let event = compound([("action", text("suggest_command")), ("command", text(FOLDER_NAME))])
+    return clickable(FOLDER_NAME, event, "yellow", "Click to put the name in your chat line. Copy it with Ctrl+A and Ctrl+C.")
+}
+
+fn command(word: str) -> Tag {
+    return compound([("action", text("run_command")), ("command", text("/{COMMAND} {word}"))])
+}
+
+fn open(url: String) -> Tag {
+    return compound([("action", text("open_url")), ("url", text(url))])
+}
+
+fn button(label: str, event: own Tag, color: str, about: str) -> Tag {
+    return clickable("[{label}]", event, color, about)
+}
+
+fn clickable(shown: String, event: own Tag, color: str, about: str) -> Tag {
+    return compound([
+        ("text", text(shown)),
+        ("color", text(color)),
+        ("click_event", event),
+        ("hover_event", compound([("action", text("show_text")), ("value", compound([("text", text(about))]))])),
+    ])
+}
+
+fn white(shown: String) -> Tag {
+    return colored(shown, "white")
+}
+
+fn gold(shown: String) -> Tag {
+    return colored(shown, "gold")
+}
+
+fn green(shown: String) -> Tag {
+    return colored(shown, "green")
+}
+
+fn colored(shown: String, color: str) -> Tag {
+    return compound([("text", text(shown)), ("color", text(color))])
+}
+
+fn line(parts: own List<Tag>) -> Tag {
+    return compound([("text", text("")), ("extra", Tag.List(parts))])
+}
+
+fn text(s: String) -> Tag {
+    return Tag.String(s.copy())
+}
+
+fn compound(fields: List<(str, Tag)>) -> Tag {
+    var m = LinkedMap<String, Tag>()
+    for (key, value) in fields {
+        m.insert(String(key), value.copy())
+    }
+    return Tag.Compound(m)
+}

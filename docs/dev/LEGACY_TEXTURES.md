@@ -25,7 +25,7 @@ repository, the plugin file, a release, a CI cache or an artifact, screenshots w
   block with the reason. The other versions follow.
 - **For blocks there is little to gain on 1.8 to 1.12.** There are looks to spare for about 60 of 900 missing ones.
 - **1.8 has a setting of its own, off.** 1.8.7 to 1.8.9 crash when a player says yes to a server's pack and
-  their game folder has no `server-resource-packs`. That is a fault in Mojang's code.
+  their game folder has no `server-resource-packs`. That is a fault in Mojang's code. So each player on 1.8 chooses, in the chat.
 - **The operator sets nothing.** The plugin makes the packs and Calcite serves them on the game's own port.
 
 ## 1. Getting a pack to the player
@@ -374,6 +374,20 @@ sent. All of it is in the top step, in 26.4's IDs. The steps below pass the carr
 block. `ctx.hold` and `ctx.release` (`engine/hold.calx`) keep packets back until the answer is there. The
 marks and names of stand-in items are those of `engine/types/patch.calx`.
 
+**The message on 1.8** (`engine/steps/s777_778/invite.calx`). With `newer_textures_1_8` off, which is the default, the
+offer waits for the player's own word:
+
+1. After `login` the step holds the world back as usual, and at the first `chunk_batch_start` asks the host what it remembers
+   about the player (`ctx.recall()`). The answer takes a tick or two.
+2. Nothing remembered: the message. `yes`, which is a game that had the pack last time: the offer. `no`: nothing. A SHA-1, for a
+   pack the player put in by hand: its look at once, or a word about the new version if the pack is another by now.
+3. The offer itself is remembered as `trying` until the game says that it has the pack. So a game that crashes leaves
+   `trying` behind, and its player gets the message at the next join and not the offer.
+
+A click in 1.8's chat can run a command, put text in the chat line or open a web address. It can't open a folder, but the game
+has a button that opens the one beside it, and both ways start there. The command is `/refract textures <word>`. It
+is taken out of the stream in the top step, for these players only, so the server never sees it.
+
 **In strict mode** (`require-trusted-plugins=true`) a trusted plugin gets every capability it declares, so there is
 nothing more to allow. A plugin that is denied `net_http`, `files` or `persistence` still loads and translates. Without
 the last one the packs are made as usual, but nothing starts the chain over.
@@ -389,6 +403,8 @@ What was looked at:
 | Fetching from Mojang, a second start, a damaged pack, nine ways to fail or be denied, and strict mode (`tests/harness/bin/textures.js`) | Run against Calcite `a72680fb` on Windows, with a look at what Calcite hands out each time |
 | Calcite serving the packs to Mojang's own client (run 50929079972, each picture read) | 1.16.5 and 1.21.4: the pack loaded, and each missing item shows its own look in a chest |
 | The same with Calcite `4a01b34d` (run 50933843575, each picture read) | 1.8.9 and 1.16.5: the game asked, downloaded the pack from Calcite and loaded it. On 1.16.5 all 710 missing items show a look of their own, and six were right in the hand. On 1.8.9 leaf litter and the moss block show theirs, and the rest their stand-ins. Two faults, neither in how the pack gets there: `dirt_path` on 1.8.9 becomes an item the game has no picture for, and `cherry_leaves` and `pale_oak_leaves` on 1.16.5 look tinted green |
+| The message on 1.8 (`tests/harness/bin/textures.js`, Calcite `9a5fc47c`, on Windows) | Verified end to end with bots: five players make the folder, download by hand, say no, say nothing and crash, and come back after the server was started again |
+| The message in Mojang's own 1.8.9, each picture read | Making the folder (run 50945576655): the message, the steps, the folder's name put in the chat line, the game's own question after the last click, and the pack loaded in 1.7 s. By hand (run 50946656297): the game asks before it opens the pack's address. The harness put the file among the game's packs itself, as a player would after the download. Leaf litter and moss then showed as themselves, as blocks and as items |
 | **Every look of every block** beside the same block in 26.4.1, in Mojang's own client (run 50963510619, scene `new-blocks.json`, each picture read and compared with `compare-gallery.js`) | Right on both: 1,199 looks on 1.16.5 and 669 on 1.21.1. What differs is where in its place a plant stands, the sparks of a vault, and water: some looks sit on a state that can't stand in it, so they show dry. A big dripleaf on 1.16.5 is one of them. It sits on leaves, so that players can stand on it. The kinds of blocks that lend a state look as they always did |
 | **The same on 1.14.4, 1.15.2 and 1.18.2**, which has 1.17.1's looks (run 50964423485, each picture read; compared: 1,121, 1,117 and 1,399 looks) | Right but for the sculk vein on 1.18.2, whose top was half black. That is put right and was looked at again in Mojang's 1.17.1 and 1.18.2 (run 50972336605, the two pages with veins read beside 26.4.1; nothing else had changed). What the pictures of 1.14.4 and 1.15.2 had shown before is put right: one petal of the spore blossom was black where there is a block below, because up to 1.16.5 the game works out the soft shadow too far on a model that reaches out of its place. Such a model goes without that shadow now, as the game's own pitcher plant does |
 | **The same on 1.19.2, 1.19.3 and 1.19.4** (run 50975193319, each picture read; compared: 1,295, 1,282 and 1,177 looks) | Right. What differs is what differed before: where in its place a plant stands, water on states that can't stand in it, and trial spawners, which the server changes by itself |
@@ -563,6 +579,6 @@ What the right size is should be measured, not guessed.
 
 ## What comes next
 
-1. On 1.8, a message in the chat that explains the folder and offers the pack to players who have made it.
+1. After a yes in 1.8's chat, the chunks once more, so that the blocks in sight change too.
 2. The blocks of the other versions, with the same tool: 1.13 and 1.21.2 to 26.3 first, then 1.8 to 1.12.2.
 3. A block picked with the middle mouse button in creative mode comes as the item of its carrier up to 1.21.3, a note block for deepslate, because the client works that out by itself.
