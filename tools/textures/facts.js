@@ -112,43 +112,45 @@ export function atRest ({ outline, moved }) {
   return rests.get(outline)
 }
 
-const seen = new Map()
-/**
- * How often a player who aims at `real` misses `shown`, 0 to 1, and so hits what is behind it. Both are outlines. They
- * look from all sides that are open, mostly at the middle of what they see.
- */
-export function missed (real, shown) {
-  if (real === shown || !real.length) return 0
-  if (!seen.has(real)) seen.set(real, new Map())
-  const those = seen.get(real)
-  if (those.has(shown)) return those.get(shown)
+// Every line a player looks along who aims at `real`, from all sides that are open and mostly at the middle of what they
+// see: [eye, way, how often].
+function sights (real) {
   const shut = held(real)
-  let [all, past] = [0, 0]
+  const out = []
   for (const eye of EYES) {
     // The directions to the corners, as how far they are to the right of the block's middle, and up.
     const ahead = Math.atan2(8 - eye[2], 8 - eye[0])
-    const turns = real.flatMap(b => [0, 3].flatMap(x => [0, 3].flatMap(z => [1, 4].map(y => {
-      const [dx, dy, dz] = [b[x] - eye[0], b[y] - eye[1], b[z + 2] - eye[2]]
+    const corners = real.flatMap(b => [0, 3].flatMap(x => [2, 5].flatMap(z => [1, 4].map(y => {
+      const [dx, dy, dz] = [b[x] - eye[0], b[y] - eye[1], b[z] - eye[2]]
       const turn = Math.atan2(dz, dx) - ahead
       return [Math.atan2(Math.sin(turn), Math.cos(turn)), Math.atan2(dy, Math.hypot(dx, dz))]
     }))))
-    const [mid, half] = [0, 1].map(i => turns.map(t => t[i])).map(l => [Math.min(...l), Math.max(...l)]).reduce(([m, h], [low, high]) => [[...m, (low + high) / 2], [...h, (high - low) / 2]], [[], []])
+    const [[left, right], [low, high]] = [0, 1].map(i => corners.map(c => c[i])).map(l => [Math.min(...l), Math.max(...l)])
     for (let i = 0; i < ACROSS; i++) {
       for (let j = 0; j < ACROSS; j++) {
-        const [u, v] = [i, j].map(n => (n + 0.5) / ACROSS * 2 - 1)
-        const [turn, up] = [ahead + mid[0] + u * half[0], mid[1] + v * half[1]]
+        const [u, v] = [(i + 0.5) / ACROSS, (j + 0.5) / ACROSS]
+        const [turn, up] = [ahead + left + u * (right - left), low + v * (high - low)]
         const way = [Math.cos(turn) * Math.cos(up), Math.sin(up), Math.sin(turn) * Math.cos(up)]
         if (!real.some(b => enters(b, eye, way))) continue
         // What reaches out of its space, such as a fence, may be hit out there.
         const by = enters(SPACE, eye, way)?.[1]
         if (shut.includes(by * 2 + (way[by] < 0 ? 1 : 0))) continue
-        const often = Math.exp(-2 * (u * u + v * v))
-        all += often
-        if (!shown.some(b => enters(b, eye, way))) past += often
+        out.push([eye, way, Math.exp(-8 * ((u - 0.5) ** 2 + (v - 0.5) ** 2))])
       }
     }
   }
-  const out = all ? past / all : 0
-  those.set(shown, out)
   return out
+}
+
+const seen = new Map()
+/** How often a player who aims at `real` misses `shown`, 0 to 1, and so hits what is behind it. Both are outlines. */
+export function missed (real, shown) {
+  if (real === shown || !real.length) return 0
+  if (!seen.has(real)) seen.set(real, { lines: sights(real), past: new Map() })
+  const { lines, past } = seen.get(real)
+  if (!past.has(shown)) {
+    const all = lines.reduce((n, l) => n + l[2], 0)
+    past.set(shown, all && lines.filter(([eye, way]) => !shown.some(b => enters(b, eye, way))).reduce((n, l) => n + l[2], 0) / all)
+  }
+  return past.get(shown)
 }

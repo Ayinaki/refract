@@ -36,6 +36,7 @@ import guesses from './guesses.js'
 import crossing from './crossing.js'
 import scoreboard from './scoreboard.js'
 import sidebar from './sidebar.js'
+import bossBar from './boss-bar.js'
 import protectedArea from './protected.js'
 import stonecutter from './stonecutter.js'
 import newBlocks from './new-blocks.js'
@@ -113,6 +114,7 @@ export const STAGES = [
   clickAreas, cushion,
   scoreboard,
   sidebar,
+  bossBar,
   protectedArea,
   stonecutter,
   storage,
