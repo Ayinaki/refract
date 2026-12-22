@@ -24,12 +24,10 @@ Take an entry out in the pull request that fixes it, and add what you find.
   is in [BLOCK_LOOKS](../BLOCK_LOOKS.md). Next: the other versions from 1.13 to 26.3, then 1.8 to 1.12.2.
 - **A block with its own look can be picked as its carrier.** In creative on 1.21.3 and older a middle click on deepslate gives a note
   block, because the game picks by itself. *Read in code.* Start: `engine/steps/s777_778/looks.calx`.
-- **On a server with a resource pack of its own** players on 1.21.1 and older are not offered Refract's. From 1.20.3 the game could hold
-  both, but Refract's would lie on top and hide the server's models of the 176 to 255 stand-in items it changes. Reading which files the server's pack has
-  would tell which items to leave out. Next. Start: `joined` in `engine/steps/s777_778/packs.calx`.
-- **Looks for blocks on 1.21.2 to 26.3 will take those packs away again on such a server**, because they replace files of the game.
-  A second pack with the items alone, for those servers, keeps them. Start: `only_adds` in `engine/textures/looks.calx`.
-- **One pack out of the server's and Refract's** is the only way up to 1.20.2, where a game holds one. Not built, and the owner hasn't
+- **After a plugin's resource pack** players on 1.20.3 to 1.21.1 see stand-ins, because nobody knows which files that pack has. From 1.21.2 on they
+  will too, once the packs there have looks for blocks. Calcite knows the files of the pack it makes from its plugins' assets, and
+  could tell. *Read in code.* Start: `OtherPack` in `engine/steps/s777_778/packs.calx`.
+- **One pack out of the server's and Refract's** is the only way on a server with a resource pack of its own up to 1.20.2, where a game holds one. Not built, and the owner hasn't
   said yes to it. What it would win, hide and cost is in [LEGACY_TEXTURES](LEGACY_TEXTURES.md#an-idea-one-pack-out-of-the-servers-and-ours).
 - **The packs behind a proxy** are not tried. Calcite serves them on the address the player joined on, which with Velocity in
   front is the proxy's.

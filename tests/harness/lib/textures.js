@@ -12,7 +12,7 @@ import { isState, looksOf, stateId } from './block-looks.js'
 import { repoRoot } from './paths.js'
 import { portsFor } from './ports.js'
 import { onCleanup } from './proc.js'
-import { besideOwn, packFor } from './real-client/packs.js'
+import { besideOwn, looksIntoOwn, ownPack, packFor, serveOwn } from './real-client/packs.js'
 import { faultLines } from './survival/diagnostics.js'
 import { MineflayerDriver } from './survival/driver-mineflayer.js'
 import { ModernDriver } from './survival/driver-modern.js'
@@ -137,8 +137,9 @@ const READY_WITHIN = 150000
 // Calcite's word when nobody has been on for `pause-when-empty-seconds`, a minute if nobody changed it.
 const PAUSED = /Server empty for \d+ seconds, pausing/
 
-// The pack of a server that has its own. Nothing is there: only a game would fetch it.
+// The pack of a server that has its own. Nothing is there, where only a game would fetch it.
 const OWN = 'http://127.0.0.1:1/own.zip'
+const isOwn = url => url.endsWith('/own.zip')
 
 const place = i => ({ x: 2 + (i % 8) * 2, y: -60, z: 3 + Math.floor(i / 8) * 2 })
 // Placed while the bots watch, so it comes as a block change and not in a chunk.
@@ -157,7 +158,7 @@ async function visit ({ server, port, protocol, answer, username, trace, log }) 
   wire.once('map_chunk_bulk', () => { times.chunk ??= Date.now() - started })
   wire.on(protocol < 765 ? 'resource_pack_send' : 'add_resource_pack', async offer => {
     const reply = result => wire.write('resource_pack_receive', { hash: offer.hash, uuid: offer.uuid, result })
-    if (offer.url === OWN) {
+    if (isOwn(offer.url)) {
       // The server's own, which Calcite sends before `login` and waits for.
       report.own = (report.own ?? 0) + 1
       reply(3)
@@ -237,16 +238,17 @@ async function wornItems (client, server, report) {
   }
 }
 
-function expect (report, protocol, dressed, usual) {
+// `plain` holds the items and blocks that keep their usual look all the same.
+function expect (report, protocol, dressed, usual, plain = new Set()) {
   for (const row of SCENE) {
     const [block] = row
     const seen = report.blocks?.[block]
-    const why = dressed ? dressedProblem(row, protocol, seen, usual.blocks[block]) : seen === usual.blocks[block] ? null : `expected ${usual.blocks[block]}`
+    const why = dressed && !plain.has(block) ? dressedProblem(row, protocol, seen, usual.blocks[block]) : seen === usual.blocks[block] ? null : `expected ${usual.blocks[block]}`
     if (why) report.problems.push(`${block} shows as ${seen}, ${why}`)
   }
   for (const row of ITEMS) {
     const [item] = row
-    const want = dressed ? dressedItem(row, protocol, usual.items[item]) : usual.items[item]
+    const want = dressed && !plain.has(item) ? dressedItem(row, protocol, usual.items[item]) : usual.items[item]
     for (const when of ['items', 'moved']) {
       if (report[when]?.[item] !== want) report.problems.push(`${item} (${when}) shows as ${report[when]?.[item]}, expected ${want}`)
     }
@@ -605,10 +607,31 @@ export async function runTextures ({ protocol, task, plugin, calcite, logDir, lo
   }
 
   // A server with a pack of its own: that one reaches the game, and Refract's only where it goes beside it.
-  const beside = besideOwn(packFor(gameVersionOf(protocol)))
-  const [other] = await withServer('own', { pluginConfig: on, properties: { 'resource-pack': OWN, 'resource-pack-sha1': '0'.repeat(40) } }, async go => [await go(beside ? 'yes' : null)])
-  if (other.own !== 1) other.problems.push(`the server's own pack came ${other.own ?? 0} times`)
-  expect(other, protocol, beside, usual)
-  report.ok = report.runs.length === 7 && report.runs.every(r => r.problems.length === 0)
+  const pack = packFor(gameVersionOf(protocol))
+  const withOwn = async (name, properties, dressed, plain) => {
+    const [visited] = await withServer(name, { pluginConfig: on, properties }, async go => [await go(besideOwn(pack) ? 'yes' : null)])
+    if (visited.own !== 1) visited.problems.push(`the server's own pack came ${visited.own ?? 0} times`)
+    expect(visited, protocol, dressed, usual, plain)
+  }
+  const nowhere = { 'resource-pack': OWN, 'resource-pack-sha1': '0'.repeat(40) }
+  if (!looksIntoOwn(pack)) await withOwn('own', nowhere, besideOwn(pack))
+  else {
+    // The server's changes a stand-in and a block that Refract's needs.
+    const item = usual.items.copper_nugget
+    const looks = looksOf(protocol)
+    const goesAs = block => looks.has(stateId(block)) ? stateText(looks.get(stateId(block))).split('[')[0] : null
+    const block = pack.states ? goesAs(LITTER[0]) : 'stone'
+    const plain = new Set([...ITEMS.map(row => row[0]).filter(name => usual.items[name] === item), ...SCENE.map(row => row[0]).filter(name => goesAs(name) === block)])
+    if (!item || !plain.has('copper_nugget')) throw new Error(`a copper nugget is no stand-in on ${gameVersionOf(protocol)}`)
+    const files = await serveOwn(ports.spare[0], ownPack(gameVersionOf(protocol), { items: [item], blocks: [block] }))
+    try {
+      await withOwn('own', files.properties, true, plain)
+      if (files.ends() !== 1) report.runs.at(-1).problems.push(`Refract looked into the server's pack ${files.ends()} times`)
+    } finally {
+      await files.stop()
+    }
+    await withOwn('unread', nowhere, false)
+  }
+  report.ok = report.runs.length === (looksIntoOwn(pack) ? 8 : 7) && report.runs.every(r => r.problems.length === 0)
   return report
 }

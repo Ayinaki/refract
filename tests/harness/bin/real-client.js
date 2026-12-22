@@ -57,7 +57,7 @@ async function session ({ installed, version, kind, scenarios, out, work, port, 
   const want = pack ? expected(version, pack.answer) : null
   try {
     const dir = path.join(work, `server-${kind}`)
-    if (pack?.answer === 'own') own = await serveOwn(port + 2, ownPack(version))
+    if (pack?.answer === 'own') own = await serveOwn(port + 2, ownPack(version, pack.changes))
     server = await startServer({ port, dir, logFile: serverLog, properties: own?.properties })
     if (pack) await server.waitFor(READY, 60000)
     for (const line of ['time set 6000', 'weather clear']) server.command(line)
@@ -244,6 +244,7 @@ run(async () => {
     if (scene.gallery) scene.gallery = galleryOf(scene.gallery, version)
     if (scene.world) Object.assign(world, worldOf(scene.world))
     if (scene.operator) operator = NAME
+    if (scene.own && pack) pack.changes = scene.own
     return sceneFrom(scene)
   })
   const settings = values.settings ? fs.readFileSync(values.settings, 'utf8') : 'debug = true\ntrace = true\ntrace_lines_per_tick = 200\n'

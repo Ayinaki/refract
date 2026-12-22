@@ -800,7 +800,8 @@ take too long. The report says how many it dropped; on GitHub's machines that ha
 
 The other parts let the plugin fetch its textures from servers that get it wrong, and join with bots that accept,
 decline, lose or ignore the pack, and with a server that has a pack of its own: there Refract's must come beside it from
-1.21.2 on and not at all before. [LEGACY_TEXTURES.md](LEGACY_TEXTURES.md) says what they showed.
+1.21.2 on and not at all up to 1.20.2. On 1.20.3 to 1.21.1 it must come beneath it. The server's changes a stand-in and a block there, and only what
+stands on those may lose its look. The same again with a pack that can't be read, which must leave every stand-in. [LEGACY_TEXTURES.md](LEGACY_TEXTURES.md) says what they showed.
 
 ## World gallery
 
