@@ -114,7 +114,7 @@ reaches 1.8.9 as a dead bush. A resource pack shows them as themselves, with Min
 
 - **Items: all of them on 1.14 and newer**, in the inventory, in the hand and on the ground.
 - **Blocks: as many as the game has room for.** Deepslate, copper, cherry, pale oak and many more: 242 of the 635 that 1.14
-  lacks, 211 of 548 on 1.16, 155 of 413 on 1.17 and 1.18, and 65 of 251 on 1.21 and 1.21.1. On 1.8 leaf litter, moss blocks and
+  lacks, 211 of 548 on 1.16, 155 of 413 on 1.17 and 1.18, and 68 of 251 on 1.21 and 1.21.1. On 1.8 leaf litter, moss blocks and
   torchflowers. The other versions have none yet. [Which blocks, and why not the others](../docs/BLOCK_LOOKS.md).
 
 **Where the textures come from.** They are not in Refract. The first time the server starts, Refract

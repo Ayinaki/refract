@@ -20,7 +20,7 @@ Take an entry out in the pull request that fixes it, and add what you find.
 ### Textures
 
 - **Most newer blocks have no look of their own.** With the texture pack, 1.14.4 shows 242 of the 635 blocks it lacks as themselves,
-  1.16.5 211 of 548, 1.18.2 155 of 413, 1.21.1 65 of 251, and 1.8 three. 1.9 to 1.13.2, 1.19 to 1.20.6 and 1.21.2 to 26.3 show none
+  1.16.5 211 of 548, 1.18.2 155 of 413, 1.21.1 68 of 251, and 1.8 three. 1.9 to 1.13.2, 1.19 to 1.20.6 and 1.21.2 to 26.3 show none
   yet. *Measured.* Which blocks, and why not the others, is in [BLOCK_LOOKS](../BLOCK_LOOKS.md). Next: 1.13, 1.19 to 1.20.6 and 1.21.2 to
   26.3, then 1.8 to 1.12.2.
 - **A block with its own look can be picked as its carrier.** In creative on 1.21.3 and older a middle click on deepslate gives a note
@@ -45,8 +45,8 @@ packets. Its rows marked "Open" are what is left:
 - **A spear's charge on foot does nothing on 1.8**, because the game walks slowly while it blocks with the sword it is shown. On
   a mount it should work, which was not played. Up to 1.21.10 a shield in the off hand goes up with every use of a spear, and slows the player too. *Read in the jars.*
 - **Stand-ins stack higher or lower than the real item** up to 1.20.4, where a stack can't say its limit itself.
-- **A creative player's stack comes back without what the version doesn't know**: an item model, a maximum stack size, a book's
-  colours. Only when that player moves it. Start: the marks in `engine/types/substitute.calx` and `patch.calx`.
+- **A creative player who picks an item off a frame** on 1.21.3 or older gets it without what the version doesn't know. The game
+  does that by itself, from the frame's metadata, which `engine/whole.calx` doesn't mark. *Read in code.*
 - **Items newer than the client have no look of their own before 1.14.** They show as their stand-in.
 
 ### Blocks

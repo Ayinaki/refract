@@ -55,8 +55,10 @@ pub struct Login {}
 
 impl LoginHandler<Store> for Login {
     fn run(ctx: mut Ctx<Store>, registry: mut Codec) ! Error {
-        // Entity ID, hardcore, game mode, previous game mode.
-        try ctx.r.copy_to(mut ctx.w, 7usize)
+        ctx.store.player = try ctx.r.i32()
+        ctx.w.i32(ctx.store.player)
+        // Hardcore, game mode, previous game mode.
+        try ctx.r.copy_to(mut ctx.w, 3usize)
         let worlds = try ctx.r.count(MAX_LIST)
         ctx.w.varint(i32.wrap(worlds))
         for _ in 0usize..worlds {
@@ -69,6 +71,7 @@ impl LoginHandler<Store> for Login {
         ctx.r.copy_rest_to(mut ctx.w)
         ctx.store.kinds.clear()
         ctx.store.decorations.clear()
+        ctx.store.mount = none
     }
 }
 
@@ -81,6 +84,7 @@ impl Handler<Store> for Respawn {
         try world.dimension(mut ctx.store, true_heights, mut ctx.r, mut ctx.w)
         ctx.r.copy_rest_to(mut ctx.w)
         ctx.store.kinds.clear()
+        ctx.store.mount = none
     }
 }
 
@@ -365,29 +369,65 @@ impl Handler<Store> for Attributes {
     }
 }
 
+/// `set_passengers`: the same in both. The step remembers what the player rides.
+pub struct Passengers {}
+
+impl Handler<Store> for Passengers {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.pass()
+        let vehicle = try ctx.r.varint()
+        let n = try ctx.r.count(MAX_LIST)
+        var riders = List<i32>()
+        for _ in 0usize..n { riders.push(try ctx.r.varint()) }
+        if riders.contains(ctx.store.player) {
+            ctx.store.mount = some(vehicle)
+            ctx.store.riders = riders
+        } else if ctx.store.mount == some(vehicle) {
+            ctx.store.mount = none
+        }
+    }
+}
+
 /// `position` (vanilla `player_position`): 1.17's last field, whether to dismount, goes. A y
 /// that isn't relative (flag 2, `ClientboundPlayerPositionPacket$RelativeArgument.Y`) moves up
 /// by the lift.
+///
+/// A 1.16 client gets off whatever it rides with every one of these (`ClientPacketListener.handleMovePlayer`, 1.16.5 jar;
+/// 1.15.2 doesn't). The server sends one to a player who stays in the saddle when it turns them or puts their mount
+/// somewhere else, so the client is told again who rides it.
 pub struct PlayerPosition {}
 
 const RELATIVE_Y: i8 = 2
 
+/// 1.16, the first that gets off.
+const GETS_OFF: i32 = 735
+
 impl Handler<Store> for PlayerPosition {
     fn run(ctx: mut Ctx<Store>) ! Error {
+        var w = Writer.new()
         let x = try ctx.r.f64()
         let y = try ctx.r.f64()
         let z = try ctx.r.f64()
         let yaw = try ctx.r.f32()
         let pitch = try ctx.r.f32()
         let flags = try ctx.r.i8()
-        ctx.w.f64(x)
-        ctx.w.f64(if (flags & RELATIVE_Y) != 0i8 { y } else { y + f64(world.lift(ctx.store)) })
-        ctx.w.f64(z)
-        ctx.w.f32(yaw)
-        ctx.w.f32(pitch)
-        ctx.w.i8(flags)
-        ctx.w.varint(try ctx.r.varint())
-        _ = try ctx.r.bool()
+        w.f64(x)
+        w.f64(if (flags & RELATIVE_Y) != 0i8 { y } else { y + f64(world.lift(ctx.store)) })
+        w.f64(z)
+        w.f32(yaw)
+        w.f32(pitch)
+        w.i8(flags)
+        w.varint(try ctx.r.varint())
+        ctx.to_client("position", w)
+        let dismounts = try ctx.r.bool()
+        if dismounts { ctx.store.mount = none }
+        let mount = ctx.store.mount else return
+        if ctx.words.client < GETS_OFF { return }
+        var again = Writer.new()
+        again.varint(mount)
+        again.count(ctx.store.riders.len())
+        for rider in ctx.store.riders { again.varint(rider) }
+        ctx.to_client("set_passengers", again)
     }
 }
 
