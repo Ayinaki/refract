@@ -80,9 +80,14 @@ test('an error in the log counts, but not what a client without an account says 
   const own = [
     '[12:00:05] [Yggdrasil Key Fetcher/ERROR]: Failed to request yggdrasil public key',
     'com.mojang.authlib.exceptions.MinecraftClientException: Failed to read from http://127.0.0.1:9/publickeys',
-    '[12:00:06] [Render thread/ERROR]: Error while loading the narrator'
+    '[12:00:06] [Render thread/ERROR]: Error while loading the narrator',
+    '[12:00:07] [Render thread/ERROR]: ########## GL ERROR ##########',
+    '[12:00:07] [Render thread/ERROR]: @ Render',
+    '[12:00:07] [Render thread/ERROR]: 65547: X11: Standard cursor shape unavailable'
   ]
   assert.deepEqual(errors(troubles([...own, ...LOG])).map(t => t.text), ['Could not read packet'])
+  // Another fault of the drawing is one.
+  assert.equal(errors(troubles([own[own.length - 3], own[own.length - 2], '[12:00:07] [Render thread/ERROR]: 1281: Invalid value'])).length, 3)
 })
 
 test('only a server whose settings say so offers 1.8 a pack', () => {
