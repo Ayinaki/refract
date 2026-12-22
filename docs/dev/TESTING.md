@@ -797,6 +797,15 @@ that is meant to change stand-ins or components runs `--write` and commits the d
 request shows what players of each version get instead. A stand-in nothing can be done about gets its reason in
 `lib/item-reasons.js`; the others say "Open".
 
+`stand-ins.js` is shorter: what each block and item is shown as on each version, without a judgement. Before a
+change to the [mapping rules](MAPPINGS.md) take the list, and after it compare. What it prints belongs in the
+pull request, and every line of it needs a look: a rule for one material can move another.
+
+```sh
+node tests/harness/bin/stand-ins.js build/xlate --out build/before.json
+node tests/harness/bin/stand-ins.js build/xlate-new --compare build/before.json
+```
+
 This is a schema check. It doesn't show what the game does with a stack, and only sends it back the creative
 way: clicks, drops and books are the survival suite's.
 

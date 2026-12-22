@@ -21,7 +21,7 @@ pub enum Pattern: u8 {
     Token
     /// `*a`: a name that ends with `a`.
     Suffix
-    /// `a*`: a name that starts with `a`.
+    /// `a*`: a name that starts with `a`. A candidate `b*` takes the rest of the name.
     Prefix
     /// `@default`: anything, last.
     Default
@@ -34,6 +34,8 @@ pub enum Pattern: u8 {
 pub struct Fallback {
     pub regs: List<usize>
     pub pattern: Pattern
+    /// A `shape` rule, which gives the plain one of a kind. Tried when no other rule leads anywhere.
+    pub shape: bool
     pub from: String
     pub to: List<String>
     pub why: String
@@ -128,10 +130,10 @@ pub fn parse_rules(rules: mut Rules, file: String, text: String) ! String {
                 fail "{where_}: the only word allowed after the names is `?`"
             }
             rules.renames.push(Rename { step: w[1].copy(), regs: try regs_of(w[2], where_), lo: w[3].copy(), hi: w[4].copy(), unsure, source: why })
-        } else if kind == "fallback" {
+        } else if kind == "fallback" or kind == "shape" {
             let arrow = w.position(|x| x == "->") ?? 0
             if arrow < 3 or arrow + 1 >= w.len() {
-                fail "{where_}: write `fallback <registries> <name or pattern> | ... -> <candidate> | <candidate> ...`"
+                fail "{where_}: write `{kind} <registries> <name or pattern> | ... -> <candidate> | <candidate> ...`"
             }
             var to: List<String> = []
             for k in arrow + 1..w.len() {
@@ -168,10 +170,15 @@ pub fn parse_rules(rules: mut Rules, file: String, text: String) ! String {
                 if pattern == Pattern.Token and cands.len() == 1 and cands[0] == "-" {
                     cands = [String()]
                 }
+                for c in cands {
+                    if c.ends_with("*") and pattern != Pattern.Prefix {
+                        fail "{where_}: only `name*` leaves a rest for `{c}` to take"
+                    }
+                }
                 if pattern == Pattern.Token and cands.len() != 1 {
                     fail "{where_}: a token is replaced by exactly one token, or `-`"
                 }
-                rules.fallbacks.push(Fallback { regs: regs.copy(), pattern, from, to: cands, why: why.copy() })
+                rules.fallbacks.push(Fallback { regs: regs.copy(), pattern, shape: kind == "shape", from, to: cands, why: why.copy() })
             }
         } else if kind == "value" {
             if w.len() != 4 or w[2] != "->" {
@@ -227,7 +234,7 @@ pub fn parse_rules(rules: mut Rules, file: String, text: String) ! String {
             let b = try regs_of(w[2], where_)
             rules.inherit.push((a[0], b[0]))
         } else {
-            fail "{where_}: unknown rule `{kind}`; one of rename, fallback, value, prefer, override, borrow, distrust, inherit"
+            fail "{where_}: unknown rule `{kind}`; one of rename, fallback, shape, value, prefer, override, borrow, distrust, inherit"
         }
     }
 }
@@ -249,6 +256,17 @@ fn reads_rules() {
     parse_rules(mut r, "t", "distrust 477,480 enchantment -- wrong list\n")!
     assert(r.distrust.len() == 2 and r.distrust[1].0 == 480 and r.distrust[1].2 == "wrong list")
     assert(r.fallbacks.len() == 6 and r.fallbacks[5].from == "cat" and r.fallbacks[5].to.len() == 2)
+    parse_rules(mut r, "t", "shape block *_slab -> oak_slab\nfallback block granite_* -> brick_*\n")!
+    assert(r.fallbacks[6].shape and not r.fallbacks[7].shape and r.fallbacks[7].to[0] == "brick_*")
+}
+
+@test
+fn refuses_a_rest_where_there_is_none() {
+    var r = Rules.new()
+    match parse_rules(mut r, "t", "fallback block *_stairs -> oak_*\n") {
+        ok => panic("parsed"),
+        err(e) => assert(e.contains("rest")),
+    }
 }
 
 @test

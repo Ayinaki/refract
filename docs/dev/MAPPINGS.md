@@ -81,7 +81,8 @@ In order, a source ID maps:
    stable, and new ones were only ever added;
 2. to the entry of the same name;
 3. through a rename in `renames.txt` for this step;
-4. through the fallback rules in `fallbacks.txt`, searched breadth first (below);
+4. through the fallback rules in `fallbacks.txt`, searched breadth first (below), and only if they
+   lead nowhere through the shape rules with them;
 5. to the registry's last resort (`@default-empty` for a block without a collision box, then
    `@default`).
 
@@ -134,6 +135,19 @@ stand-in that looks and behaves as close as possible: a cherry stair shows as a 
 as water before 1.13, a spear as a sword of the same tier. Fallbacks may be many to one, so those
 tables don't round-trip. Every fallback a table uses is listed in its step's report with the
 rules that produced it, for review.
+
+What to look for in a stand-in, in this order:
+
+1. **It keeps the shape and where it points**: stairs for stairs, with their half and facing. An item stays in
+   the same slot, and a block stays a block.
+2. **It is dug with the same tool in about the same time.** A client that thinks a block takes longer has to be
+   waited for: stone stairs shown as oak ones take a pickaxe ten times too long. The other way round is
+   milder, because the server finishes a dig that ends too early by itself.
+3. **It is the material its whole block is shown as**, so that a wall and its stairs go together. Where that
+   has no such shape (concrete, wool), the nearest colour.
+
+`tests/harness/bin/stand-ins.js` lists every stand-in on every version and what a change to the rules changes
+([TESTING.md](TESTING.md#every-item)).
 
 What is left on a last resort, by registry: sounds go to `ui.button.click` (a step may prefer to
 drop such a sound; the report lists each one), particles to `poof` or `explode`, entities to `pig`
@@ -304,6 +318,7 @@ themselves.
 ```text
 rename <step> <registries> <name in lo> <name in hi> [?] -- <source>
 fallback <registries> <name or pattern> | ... -> <candidate> | <candidate> ... [-- <why>]
+shape <registries> <name or pattern> | ... -> <candidate> | <candidate> ... [-- <why>]
 value <from> -> <to>
 inherit <registry> <registry it also uses>
 prefer <step> <numeric block id> ...
@@ -321,7 +336,11 @@ distrust <protocol>,... <registries> -- <why>
   or, for sounds, `@entity` (`entity.<mob>.<x>` through the entity rules for `<mob>`). All the
   rules that match a name give candidates, exact rules first, then the rest in file order. The
   first candidate the other side has wins. Candidates that don't exist become names to search
-  from in turn, up to four rounds deep.
+  from in turn, up to four rounds deep. After `prefix*` a candidate may end in `*` too and takes the
+  rest of the name: `granite_* -> brick_*` makes `granite_stairs` into `brick_stairs`.
+- **shape** (`fallbacks.txt`): a fallback that gives the plain one of a kind, such as `*_stairs -> oak_stairs`
+  or `*_sword -> iron_sword`. The whole search runs without these first, and with them only if it found
+  nothing. Every kind of stairs is one rule away from oak, while polished tuff stairs are two from stone.
 - **value**: a block state property value that stands in for another, for the nearest state.
 - **inherit**: `inherit item block` lets items use the block rules too. Exact item rules sit
   before the block rules where both would match and the block's answer means something else as an

@@ -31,10 +31,14 @@ Take an entry out in the pull request that fixes it, and add what you find.
 
 ### Items
 
-- **Items newer than the client have no look of their own before 1.14.** They show as their stand-in. *Measured.* Under way in
-  #165, which checks every item on every version.
-- **Polished tuff stairs and slabs look like oak** on 1.20.2 and older. *Measured.* The choice comes from the item tables, see
-  [MAPPINGS](MAPPINGS.md).
+[ITEMS](../ITEMS.md) lists what every item becomes on every version and what a creative player's stack loses. *Measured* in the
+packets. Its rows marked "Open" are what is left:
+
+- **Stand-ins that place, stack or act like something else**: raw metals as ore, bundles as leather that stacks to 64, cushions as
+  carpets. A spear can't be charged on 1.9 to 1.21.10. Start: `tools/datagen/mappings/fallbacks.txt`.
+- **A creative player's stack comes back without what the version doesn't know**: an item model, a maximum stack size, a book's
+  colours. Only when that player moves it. Start: the marks in `engine/types/substitute.calx` and `patch.calx`.
+- **Items newer than the client have no look of their own before 1.14.** They show as their stand-in.
 - **Names and lore lose their colours** on 1.12.2 and older, and a coloured name is gone for everyone once a creative player on
   such a client moves the item. *Measured.* The two functions to replace are named in the
   [request](requests/steps-legacy-items.md).
@@ -48,8 +52,7 @@ Take an entry out in the pull request that fixes it, and add what you find.
 - **Digs that end too early for the server**: deepslate as stone, a copper bulb as a redstone lamp, bells, some slabs. The server
   now finishes the dig, so the block can flash back for a moment. Deepslate redstone ore may come back when it is hit early.
   *Read in code.*
-- **Stand-ins that are solid where the block is not.** Stems attached to a melon or pumpkin are logs on 1.8 to 1.12.2, powder
-  snow can be stood on up to 1.16.5. *Read in code.* Start: the block tables ([MAPPINGS](MAPPINGS.md)).
+- **Stand-ins that are solid where the block is not.** Powder snow can be stood on up to 1.16.5. *Read in code.* Start: the block tables ([MAPPINGS](MAPPINGS.md)).
 - **Stand-ins that are not solid where the block is.** A campfire is fire up to 1.13.2, so it can't be aimed at, broken or cooked
   on. A soul campfire is fire and a soul lantern a torch on 1.14 to 1.15.2, though those clients have the plain ones. The same
   goes for lanterns, candles, amethyst, bamboo, sea pickles, rods and wall hanging signs on versions without them. *Read in

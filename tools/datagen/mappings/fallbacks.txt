@@ -5,7 +5,8 @@
 #   fallback <registries> <name> -> <candidate> | <candidate> ...   listed candidates, in order
 #   fallback <registries> ~<token> -> <token> | -                   replace or drop a whole token
 #   fallback <registries> *<suffix> -> <candidate> ...              names that end with the suffix
-#   fallback <registries> <prefix>* -> <candidate> ...              names that start with the prefix
+#   fallback <registries> <prefix>* -> <candidate> ...              names that start with the prefix; a candidate `<other>*` keeps the rest
+#   shape <registries> ...                                          as fallback, tried only when no fallback leads anywhere
 #   fallback <registries> @default-empty -> <candidate> ...         last resort, blocks without a collision box
 #   fallback <registries> @default -> <candidate> ...               last resort
 #   fallback sound @entity -> entity                                entity.<mob>.<x> through the entity rules for <mob>
@@ -13,7 +14,9 @@
 #   inherit <registry> <registry>                                   also use another registry's rules
 #
 # Candidates are tried breadth first, up to four rules deep, in this file's order. The first one
-# that exists on the other side wins.
+# that exists on the other side wins. The search runs without the shape rules first, and with them
+# only if it found nothing: the plain oak stairs are one rule away from every kind of stairs, and
+# would end the search before the right material is found two rules away.
 
 inherit item block
 
@@ -47,25 +50,79 @@ fallback block chiseled_cinnabar -> chiseled_red_sandstone
 fallback block ~sulfur_brick -> sandstone
 fallback block ~sulfur -> sandstone
 fallback block ~cinnabar_brick -> brick
-fallback block ~cinnabar -> red_sandstone
+fallback block ~cinnabar -> brick
 fallback block ~polished_sulfur -> smooth_sandstone
 fallback block ~polished_cinnabar -> smooth_red_sandstone
 fallback block ~calcite -> diorite
 fallback block ~polished_calcite_brick -> diorite
-fallback block ~snow_brick -> diorite
+fallback block snow_brick_wall -> diorite_wall
+fallback block snow_brick_* -> quartz_*
 fallback block ~packed_ice_brick -> prismarine
 fallback block straw_bed -> yellow_bed
 fallback block ~poplar -> oak
 
+# Shapes come in fewer materials than whole blocks do. A shape takes the material its whole block
+# takes, and where that has no shapes the nearest colour among those dug with the same tool in about
+# the same time. Time matters most when the stand-in takes longer: the server waits for the client.
+fallback block stone_stairs -> stone_brick_stairs
+fallback block granite_* | polished_granite_* -> brick_*
+fallback block diorite_* | polished_diorite_* -> quartz_*
+fallback block andesite_slab | polished_andesite_slab -> stone_slab
+fallback block andesite_* | polished_andesite_* -> stone_brick_*
+fallback block end_stone_brick_* -> sandstone_*
+fallback block dark_prismarine_* -> stone_brick_*
+fallback block polished_blackstone_* -> stone_*
+fallback block cobbled_deepslate_* -> cobblestone_*
+fallback block polished_deepslate_* -> polished_andesite_*
+fallback block deepslate_brick_* | deepslate_tile_* -> stone_brick_*
+fallback block tuff_wall -> andesite_wall
+fallback block resin_brick_* -> brick_*
+fallback block white_concrete_* -> smooth_quartz_*
+fallback block orange_concrete_* -> smooth_red_sandstone_*
+fallback block magenta_concrete_* | purple_concrete_* | blue_concrete_* | pink_concrete_* -> purpur_*
+fallback block light_blue_concrete_* -> prismarine_brick_*
+fallback block yellow_concrete_* | lime_concrete_* -> smooth_sandstone_*
+fallback block gray_concrete_* -> polished_blackstone_*
+fallback block light_gray_concrete_* -> stone_*
+fallback block cyan_concrete_* -> prismarine_*
+fallback block brown_concrete_* -> mud_brick_*
+fallback block green_concrete_* -> dark_prismarine_*
+fallback block red_concrete_* -> red_nether_brick_*
+fallback block black_concrete_* -> nether_brick_*
+# Wool is dug by hand, which of all stairs and slabs only wooden ones can be.
+fallback block white_wool_* | light_gray_wool_* -> pale_oak_*
+fallback block orange_wool_* -> acacia_*
+fallback block magenta_wool_* | purple_wool_* -> crimson_*
+fallback block light_blue_wool_* | cyan_wool_* | blue_wool_* -> warped_*
+fallback block yellow_wool_* | lime_wool_* -> bamboo_*
+fallback block pink_wool_* -> cherry_*
+fallback block red_wool_* -> mangrove_*
+fallback block gray_wool_* | black_wool_* -> dark_oak_*
+fallback block brown_wool_* -> spruce_*
+fallback block green_wool_* -> oak_*
+
 # Wood types that older versions lack.
-fallback block ~pale_oak -> dark_oak -- pale oak looks closest to dark oak's shape, birch's colour
+fallback block pale_oak_log -> dark_oak_log
+fallback block pale_oak_wood -> dark_oak_wood
+fallback block pale_oak_leaves -> dark_oak_leaves
+fallback block pale_oak_sapling -> dark_oak_sapling
+fallback block potted_pale_oak_sapling -> potted_dark_oak_sapling
+fallback block potted_mangrove_propagule -> potted_oak_sapling
+fallback block ~pale_oak -> birch -- the planks are nearly white; its bark, leaves and sapling are dark oak's
 fallback block ~cherry -> birch -- pink wood, light like birch
 fallback block ~mangrove -> jungle -- reddish wood
 fallback block ~bamboo -> oak -- bamboo planks are yellow
 fallback block ~crimson -> dark_oak -- nether wood, red
 fallback block ~warped -> spruce -- nether wood, teal
-fallback block ~stem -> log -- nether stems are logs
+fallback block crimson_stem -> dark_oak_log -- nether stems are logs
+fallback block warped_stem -> spruce_log
+fallback block stripped_crimson_stem -> stripped_dark_oak_log
+fallback block stripped_warped_stem -> stripped_spruce_log
+fallback block attached_pumpkin_stem -> pumpkin_stem -- before 1.13 a stem turned to its fruit by itself
+fallback block attached_melon_stem -> melon_stem
 fallback block ~hyphae -> wood -- nether hyphae are wood
+fallback block ~stripped -> -
+fallback block ~hanging_sign -> sign
 fallback block bamboo -> sugar_cane
 fallback block bamboo_sapling -> sugar_cane
 fallback block bamboo_block -> oak_log
@@ -123,7 +180,6 @@ fallback block mud | packed_mud -> dirt
 fallback block muddy_mangrove_roots | mangrove_roots -> dirt
 fallback block ~prismarine -> stone
 fallback block sea_lantern -> glowstone
-fallback block ~end_stone_brick -> stone_brick
 fallback block ~purpur -> stone
 fallback block ~smooth -> -
 fallback block ~cut -> -
@@ -219,7 +275,11 @@ fallback block bubble_column -> water
 fallback block conduit -> beacon
 fallback block blue_ice -> packed_ice
 # Never strip "coral" from fire_coral. Fire renders flames and suggests a hazard.
-fallback block ~dead -> -
+fallback block dead_tube_coral -> dead_tube_coral_fan -- 1.13 has the dead fans and not the dead corals
+fallback block dead_brain_coral -> dead_brain_coral_fan
+fallback block dead_bubble_coral -> dead_bubble_coral_fan
+fallback block dead_fire_coral -> dead_fire_coral_fan
+fallback block dead_horn_coral -> dead_horn_coral_fan
 fallback block *_coral_block -> stone
 fallback block dead_tube_coral* | dead_brain_coral* | dead_bubble_coral* | dead_fire_coral* | dead_horn_coral* -> dead_bush
 fallback block tube_coral* -> blue_orchid
@@ -227,46 +287,46 @@ fallback block brain_coral* -> pink_tulip
 fallback block bubble_coral* -> allium
 fallback block fire_coral* -> poppy
 fallback block horn_coral* -> dandelion
-fallback block stripped_* -> oak_log
+shape block stripped_* -> oak_log
 fallback block shelf -> bookshelf
 
-# Shapes: the oak or stone one where the material is new.
-fallback block *_stairs -> oak_stairs
-fallback block *_slab -> oak_slab | stone_slab
-fallback block *_wall -> cobblestone_wall
-fallback block *_fence_gate -> oak_fence_gate | fence_gate
-fallback block *_fence -> oak_fence | fence
-fallback block *_trapdoor -> oak_trapdoor | trapdoor
-fallback block *_door -> oak_door | wooden_door
-fallback block *_button -> oak_button | stone_button
-fallback block *_pressure_plate -> oak_pressure_plate | stone_pressure_plate
-fallback block *_wall_hanging_sign -> oak_wall_sign | wall_sign
-fallback block *_hanging_sign -> oak_sign | sign
-fallback block *_wall_sign -> oak_wall_sign | wall_sign
-fallback block *_sign -> oak_sign | sign
-fallback block *_leaves -> oak_leaves
-fallback block *_log -> oak_log
-fallback block *_wood -> oak_wood | oak_log
-fallback block *_planks -> oak_planks
-fallback block *_sapling -> oak_sapling | air
-fallback block *_propagule -> oak_sapling | air
-fallback block *_candle_cake -> cake
-fallback block candle | *_candle -> torch | air
-fallback block *_carpet -> white_carpet
-fallback block *_bed -> red_bed
-fallback block *_wall_banner -> white_wall_banner
-fallback block *_banner -> white_banner
-fallback block *_shulker_box -> purple_shulker_box | chest
-fallback block shulker_box -> purple_shulker_box | chest
-fallback block *_glazed_terracotta -> terracotta
-fallback block *_concrete_powder -> sand
-fallback block *_concrete -> white_wool
-fallback block *_wall_head | *_wall_skull -> skeleton_wall_skull
-fallback block *_head | *_skull -> skeleton_skull
-fallback block *_ore -> stone
-fallback block *_bars -> iron_bars
-fallback block *_lantern -> torch
-fallback block *_golem_statue -> stone
+# Shapes: the oak or stone one where nothing above gives the material.
+shape block *_stairs -> oak_stairs
+shape block *_slab -> oak_slab | stone_slab
+shape block *_wall -> cobblestone_wall
+shape block *_fence_gate -> oak_fence_gate | fence_gate
+shape block *_fence -> oak_fence | fence
+shape block *_trapdoor -> oak_trapdoor | trapdoor
+shape block *_door -> oak_door | wooden_door
+shape block *_button -> oak_button | stone_button
+shape block *_pressure_plate -> oak_pressure_plate | stone_pressure_plate
+shape block *_wall_hanging_sign -> oak_wall_sign | wall_sign
+shape block *_hanging_sign -> oak_sign | sign
+shape block *_wall_sign -> oak_wall_sign | wall_sign
+shape block *_sign -> oak_sign | sign
+shape block *_leaves -> oak_leaves
+shape block *_log -> oak_log
+shape block *_wood -> oak_wood | oak_log
+shape block *_planks -> oak_planks
+shape block *_sapling -> oak_sapling | air
+shape block *_propagule -> oak_sapling | air
+shape block *_candle_cake -> cake
+shape block candle | *_candle -> torch | air
+shape block *_carpet -> white_carpet
+shape block *_bed -> red_bed
+shape block *_wall_banner -> white_wall_banner
+shape block *_banner -> white_banner
+shape block *_shulker_box -> purple_shulker_box | chest
+shape block shulker_box -> purple_shulker_box | chest
+shape block *_glazed_terracotta -> terracotta
+shape block *_concrete_powder -> sand
+shape block *_concrete -> white_wool
+shape block *_wall_head | *_wall_skull -> skeleton_wall_skull
+shape block *_head | *_skull -> skeleton_skull
+shape block *_ore -> stone
+shape block *_bars -> iron_bars
+shape block *_lantern -> torch
+shape block *_golem_statue -> stone
 
 # Items with no block. Item rules also try the block rules above.
 fallback item ~netherite -> diamond
@@ -282,19 +342,21 @@ fallback item *_bundle -> bundle | leather
 fallback item *_harness -> saddle
 fallback item happy_ghast_spawn_egg -> ghast_spawn_egg
 fallback item frostbite_spawn_egg -> zombie_spawn_egg -- a frostbite is shown as a zombie
-fallback item *_spawn_egg -> pig_spawn_egg | spawn_egg
-fallback item *_boat -> oak_boat | boat
-fallback item *_chest_boat -> oak_chest_boat | oak_boat | boat
-fallback item *_raft -> oak_boat | boat
-fallback item *_chest_raft -> oak_chest_boat | oak_boat | boat
+shape item *_spawn_egg -> pig_spawn_egg | spawn_egg
+fallback item ~chest_boat -> boat
+fallback item ~chest_raft -> raft
+shape item *_boat -> oak_boat | boat
+shape item *_chest_boat -> oak_chest_boat | oak_boat | boat
+shape item *_raft -> oak_boat | boat
+shape item *_chest_raft -> oak_chest_boat | oak_boat | boat
 fallback item music_disc_* -> music_disc_13
 fallback item *_pottery_sherd | *_smithing_template | *_banner_pattern -> brick | paper
 fallback item *_armor_trim_smithing_template -> paper
-fallback item *_horse_armor -> iron_horse_armor | saddle
+shape item *_horse_armor -> iron_horse_armor | saddle
 fallback item blue_dye -> lapis_lazuli -- the dyes before 1.14
 fallback item brown_dye -> cocoa_beans
 fallback item black_dye -> ink_sac
-fallback item *_dye -> white_dye | bone_meal
+shape item *_dye -> white_dye | bone_meal
 fallback item honey_bottle -> potion
 fallback item honeycomb -> slime_ball
 fallback item glow_ink_sac -> ink_sac
@@ -323,18 +385,18 @@ fallback item sweet_berries | glow_berries -> apple
 fallback item suspicious_stew -> mushroom_stew
 fallback item knowledge_book -> book
 fallback item debug_stick -> stick
-fallback item *_bucket -> bucket
-fallback item *_sword -> iron_sword
-fallback item *_shovel -> iron_shovel
-fallback item *_pickaxe -> iron_pickaxe
-fallback item *_axe -> iron_axe
-fallback item *_hoe -> iron_hoe
-fallback item *_helmet -> iron_helmet
-fallback item *_chestplate -> iron_chestplate
-fallback item *_leggings -> iron_leggings
-fallback item *_boots -> iron_boots
-fallback item *_nugget -> gold_nugget
-fallback item *_ingot -> iron_ingot
+shape item *_bucket -> bucket
+shape item *_sword -> iron_sword
+shape item *_shovel -> iron_shovel
+shape item *_pickaxe -> iron_pickaxe
+shape item *_axe -> iron_axe
+shape item *_hoe -> iron_hoe
+shape item *_helmet -> iron_helmet
+shape item *_chestplate -> iron_chestplate
+shape item *_leggings -> iron_leggings
+shape item *_boots -> iron_boots
+shape item *_nugget -> gold_nugget
+shape item *_ingot -> iron_ingot
 
 # Blocks older versions lack, with a near neighbour.
 fallback block pumpkin -> carved_pumpkin -- 1.13 split the old pumpkin (with a face) into carved_pumpkin and a faceless pumpkin
@@ -351,7 +413,9 @@ fallback block purpur_block | purpur_pillar -> end_stone
 fallback block quartz_bricks -> quartz_block
 fallback block resin_block -> red_terracotta | terracotta | red_sandstone
 fallback block resin_bricks | chiseled_resin_bricks -> bricks
-fallback block polished_blackstone_bricks | cracked_polished_blackstone_bricks | deepslate_tiles | cracked_deepslate_tiles -> stone_bricks
+fallback block polished_blackstone_bricks | deepslate_bricks | deepslate_tiles -> stone_bricks
+fallback block cracked_polished_blackstone_bricks | cracked_deepslate_bricks | cracked_deepslate_tiles -> cracked_stone_bricks
+fallback block nether_gold_ore -> gold_ore
 fallback block water_cauldron | lava_cauldron | powder_snow_cauldron -> cauldron
 fallback block frosted_ice -> ice
 fallback block void_air | cave_air -> air
