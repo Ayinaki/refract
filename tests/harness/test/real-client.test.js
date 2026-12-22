@@ -11,7 +11,7 @@ import { SPOT, off, place, targets } from '../lib/real-client/clicks.js'
 import { toolsReady } from '../lib/real-client/display.js'
 import { PICTURE, galleryOf, pictures, spot } from '../lib/real-client/gallery.js'
 import { startGate } from '../lib/real-client/gate.js'
-import { errors, newTroubles, rawKeys, shape, troubles, withoutUnread, withoutSoundEngine } from '../lib/real-client/logs.js'
+import { errors, newTroubles, rawKeys, shape, troubles, withoutUnread, inWords, withoutSoundEngine } from '../lib/real-client/logs.js'
 import { outcome, table } from '../lib/real-client/table.js'
 import { expected, ownPack } from '../lib/real-client/packs.js'
 import { aim, fromMiddle, slotPoint } from '../lib/real-client/player.js'
@@ -135,6 +135,22 @@ test('what the sound engine says by itself at a change of world is let through, 
   for (const [lines, version] of [[[start(2), start(6), ...pair(2)], '1.13.1'], [pair(6), '1.13.1'], [[start(6), ...pair(6)], '1.12.2']]) {
     assert.deepEqual(withoutSoundEngine(lines, left, version).kept, lines)
   }
+})
+
+test('a visit with nothing wrong but a line of the sound engine says where that was seen without Refract', () => {
+  const line = '[13:59:49] [Sound engine/ERROR]: Stop: Invalid name parameter.'
+  const judge = (lines, version) => {
+    const { kept, heard } = withoutSoundEngine(lines, [13 * 3600 + 59 * 60 + 50], version)
+    return inWords(errors(troubles(kept)), heard, version)
+  }
+  assert.deepEqual(judge([line], '1.21.4'), { error: 'Stop: Invalid name parameter. (seen without Refract on 1.14.1, 1.14.3, 1.16.3, 1.16.5, not on this one)', onlySound: true })
+  assert.deepEqual(judge([line], '1.16.5'), { error: null, onlySound: false })
+  assert.deepEqual(judge([], '1.21.4'), { error: null, onlySound: false })
+  // Not with another error, and not when it came at another time as well.
+  assert.equal(judge([line, '[13:59:50] [Render thread/ERROR]: Something else'], '1.21.4').onlySound, false)
+  const later = line.replace('13:59:49', '14:10:00')
+  assert.deepEqual(judge([line, later], '1.21.4'), { error: 'Stop: Invalid name parameter.', onlySound: false })
+  assert.deepEqual(judge([line, later], '1.16.5'), { error: 'Stop: Invalid name parameter.', onlySound: false })
 })
 
 test('the table counts how often the sound engine said it, and where', () => {

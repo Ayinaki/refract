@@ -123,6 +123,19 @@ export function withoutSoundEngine (lines, changes, version) {
   return { kept, heard }
 }
 
+/**
+ * What is wrong in `found`, in words, for a visit whose sound engine said `heard`: `{ error, onlySound }`. A line of the sound engine
+ * at a change of world, on a version that hasn't said it without Refract, says so. `onlySound` is whether there is nothing else.
+ */
+export function inWords (found, heard, version) {
+  const knownOn = (t) => {
+    const versions = heard[t.text] === t.count ? SOUND_ENGINE.find(s => s.words.includes(t.text)).versions : []
+    return versions.includes(version) ? [] : versions
+  }
+  const error = found.map(t => t.text.slice(0, 200) + (knownOn(t).length ? ` (seen without Refract on ${knownOn(t).join(', ')}, not on this one)` : '')).join('; ')
+  return { error: error || null, onlySound: found.length > 0 && found.every(t => knownOn(t).length) }
+}
+
 /** Those of `troubles` that are errors and not the client's own business. */
 export function errors (found) {
   // A virtual display has no hand to point with. The game says so in three lines of its own.
