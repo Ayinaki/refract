@@ -8,9 +8,11 @@ import types.ids.{Ids}
 
 /// 1.16 entity types the step treats on their own (registry report).
 pub const ARROW: i32 = 2
+pub const BEE: i32 = 4
 pub const FALLING_BLOCK: i32 = 26
 pub const HOGLIN: i32 = 32
 pub const LIGHTNING_BOLT: i32 = 41
+pub const PARROT: i32 = 57
 pub const PIGLIN: i32 = 60
 pub const SPECTRAL_ARROW: i32 = 78
 pub const STRIDER: i32 = 82
@@ -18,6 +20,15 @@ pub const TRIDENT: i32 = 87
 pub const WOLF: i32 = 99
 pub const ZOGLIN: i32 = 100
 pub const FISHING_BOBBER: i32 = 106
+
+/// The horses, donkeys, mules and llamas (registry report): donkey, horse, llama, mule, skeleton_horse,
+/// trader_llama and zombie_horse. 1.8 to 1.10.2 are shown a llama as a horse.
+pub fn jumps(kind: i32) -> bool {
+    return match kind {
+        14 | 33 | 42 | 52 | 73 | 88 | 102 => true,
+        _ => false,
+    }
+}
 
 /// The block states of `fire` and, after it, `soul_fire` in 1.16 (registry report).
 pub const FIRE_FIRST: i32 = 1440
@@ -51,6 +62,10 @@ pub enum Kind {
     Hoglin
     /// A strider, shown as a cow: its baby (15) is the cow's, which has nothing after it.
     Strider
+    /// A horse or one of its kin (`jumps`): only for `has_attribute`, like the next.
+    Jumper
+    /// A parrot or a bee, which is shown as a parrot on 1.12 to 1.14.4.
+    Flier
 }
 
 /// A wolf's flags (`TamableAnimal`) and anger time in 1.16. 1.15.2 shows a wolf that is not tame as
@@ -215,6 +230,58 @@ fn registries_the_data_lacks() {
     assert(enchantment(10) == 10 and enchantment(11) == -1 and enchantment(12) == 11 and enchantment(37) == 36)
     assert(menu(19) == 19 and menu(20) == 7 and menu(21) == 20 and menu(23) == 22)
     assert(biome(169) == 169 and biome(170) == NETHER and biome(173) == NETHER and biome(127) == 127)
+}
+
+/// The first protocols with armor, with armor toughness and with parrots: 1.9, 1.9.1 and 1.12.
+const ARMOR: i32 = 107
+const TOUGHNESS: i32 = 108
+const PARROTS: i32 = 335
+
+/// Whether the game of `client`, 1.15.2 or older, has the attribute it calls `name` on what it shows an entity of kind
+/// `kind` as. For one it lacks it makes up its own, whose default is below its least value, and throws
+/// (`ClientPacketListener.handleUpdateAttributes` and `RangedAttribute`, 1.8 to 1.15.2 alike): what follows in
+/// the packet is lost. Which entity has which was read from the calls that register them, in every jar from 1.8 to 1.15.2.
+/// 26.4 doesn't send attack damage, follow range, knockback and reinforcements, which only some mobs have.
+pub fn has_attribute(name: String, kind: Kind?, client: i32) -> bool {
+    return match name {
+        "generic.maxHealth" | "generic.movementSpeed" | "generic.knockbackResistance" => true,
+        "generic.armor" => client >= ARMOR,
+        "generic.armorToughness" => client >= TOUGHNESS,
+        // The server has these for players alone, and so does the client.
+        "generic.attackSpeed" | "generic.luck" => client >= ARMOR,
+        "generic.flyingSpeed" => client >= PARROTS and is_flier(kind),
+        "horse.jumpStrength" => is_jumper(kind),
+        _ => false,
+    }
+}
+
+fn is_flier(kind: Kind?) -> bool {
+    match kind {
+        some(Kind.Flier) => return true,
+        _ => return false,
+    }
+}
+
+fn is_jumper(kind: Kind?) -> bool {
+    match kind {
+        some(Kind.Jumper) => return true,
+        _ => return false,
+    }
+}
+
+@test
+fn an_old_game_gets_only_the_attributes_it_has() {
+    assert(has("generic.maxHealth", none, 47) and has("generic.movementSpeed", some(Kind.Jumper), 47))
+    assert(not has("generic.armor", none, 47) and has("generic.armor", none, 107))
+    assert(not has("generic.armorToughness", none, 107) and has("generic.armorToughness", none, 108))
+    assert(not has("generic.attackSpeed", none, 47) and has("generic.attackSpeed", none, 578))
+    assert(has("horse.jumpStrength", some(Kind.Jumper), 47) and not has("horse.jumpStrength", none, 578))
+    assert(has("generic.flyingSpeed", some(Kind.Flier), 335) and not has("generic.flyingSpeed", some(Kind.Flier), 316) and not has("generic.flyingSpeed", none, 578))
+    assert(not has("generic.attackDamage", none, 578))
+}
+
+fn has(name: str, kind: own Kind?, client: i32) -> bool {
+    return has_attribute(String(name), kind, client)
 }
 
 @test

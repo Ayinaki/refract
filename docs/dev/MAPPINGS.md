@@ -274,6 +274,9 @@ the boats 1.21.2 did the same with. `engine/stand_ins.calx` adds the name:
   sent again.
 - The server never hears of it: death messages and the mob itself don't change.
 
+The same module tells the client a mount's most health where its own game has another for the mob it shows, so a camel
+has 16 hearts and not a horse's 26. The server leaves an attribute nothing has touched to the client.
+
 A type the client has gets nothing, and neither does any other packet.
 `engine/steps/mob_names_test.calx` spawns every type of a 26.4.1 server for every client.
 

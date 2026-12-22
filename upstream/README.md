@@ -5,7 +5,7 @@
 The login fix [#1296](https://github.com/ellipog/calcite/pull/1296) merged.
 [PR #1329](https://github.com/ellipog/calcite/pull/1329) implements the connection
 heap selected for the native translator. Refract now uses it. See the
-[install guide](../plugin/README.md) and [current limits](../docs/dev/CALCITE_LIMITS.md).
+[guide](../plugin/README.md) and [current limits](../docs/dev/CALCITE_LIMITS.md).
 
 ## Online login from 1.8 through 26.4.1
 

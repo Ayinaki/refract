@@ -287,9 +287,11 @@ fn a_camel_husk_shows_as_a_camel_with_all_its_data() {
     var t = translator(State.Play)
     let spawned = down(mut t, State.Play, "spawn_entity", spawn(3, 20))
     // camel: 19 in 1.21.10.
-    assert(spawned.len() == 2usize and spawned[0].contains("0000000013"), "{spawned}")
+    assert(spawned.len() == 3usize and spawned[0].contains("0000000013"), "{spawned}")
+    // Its hearts are told: max_health (19) is 32.
+    assert(spawned[1] == "{cb("entity_update_attributes")}:030113404000000000000000", "{spawned}")
     // Its real name follows as a custom name (2), an optional component (6).
-    assert(spawned[1].starts_with("{cb("entity_metadata")}:03020601") and spawned[1].contains(to_hex("entity.minecraft.camel_husk".to_bytes())), "{spawned}")
+    assert(spawned[2].starts_with("{cb("entity_metadata")}:03020601") and spawned[2].contains(to_hex("entity.minecraft.camel_husk".to_bytes())), "{spawned}")
     var w = Writer.new()
     w.varint(3)
     // 16 baby (boolean 8) true, 18 dash (boolean) true.

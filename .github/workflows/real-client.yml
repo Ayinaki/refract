@@ -13,10 +13,10 @@ on:
   workflow_dispatch:
     inputs:
       versions:
-        description: Game versions, separated by commas, or all for the newest of each protocol, or none
+        description: Game versions, separated by commas, or eras for one of each kind, all for the newest of each protocol, or none
         default: 1.8.9
       scenario:
-        description: "join, survival (or both: join,survival), or the path of a scene file"
+        description: "join, survival (or both: join,survival), the path of a scene file, or tour: a visit to a server with nothing set up"
         default: join,survival
       scene:
         description: A scene as JSON, played instead of the scenario
@@ -37,6 +37,9 @@ on:
         description: Also run each client on Mojang's own server, to tell its own warnings apart
         type: boolean
         default: true
+      at_once:
+        description: How many versions to play at the same time. The repository's other workflows share the machines
+        default: "4"
       bots:
         description: "Also run this program of tests/harness/bin on Linux, with its options, such as: textures.js --restarts 1.16.5"
         default: ""
@@ -66,6 +69,8 @@ jobs:
           VERSIONS: ${{ inputs.versions }}
           REF: ${{ inputs.ref }}
         run: |
+          # One of each kind of client: where the way they are spoken to, or what they can show, changes most.
+          if [ "$VERSIONS" = eras ]; then VERSIONS=1.8.9,1.12.2,1.13.2,1.14.4,1.15.2,1.16.5,1.18.2,1.20.1,1.21.1,1.21.4,1.21.11,26.3; fi
           if [ "$VERSIONS" = all ]; then
             # The last release in each line of the table in versions.js, which has one line a protocol.
             VERSIONS="$(sed -n "s/^  \[[0-9]*, \[.*'\([0-9.]*\)'\]\],\{0,1\}$/\1/p" harness/tests/harness/lib/versions.js | paste -sd,)"
@@ -140,7 +145,7 @@ jobs:
     strategy:
       fail-fast: false
       # The repository's other workflows share the same runners.
-      max-parallel: 12
+      max-parallel: ${{ fromJSON(inputs.at_once) }}
       matrix:
         version: ${{ fromJSON(needs.build.outputs.versions) }}
     steps:

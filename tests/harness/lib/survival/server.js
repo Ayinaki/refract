@@ -144,7 +144,7 @@ export class ServerView {
 
   /** Puts a stack in a slot of the player's own window. */
   setSlot (slot, item, count = 1) {
-    const at = slot >= 36 ? `hotbar.${slot - 36}` : `inventory.${slot - 9}`
+    const at = slot === 45 ? 'weapon.offhand' : slot >= 36 ? `hotbar.${slot - 36}` : `inventory.${slot - 9}`
     return this.order(`item replace entity ${this.username} ${at} with minecraft:${item} ${count}`)
   }
 }

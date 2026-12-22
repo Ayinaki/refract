@@ -10,7 +10,8 @@ import std.nbt.{Tag}
 import step.{Step, expect_complete}
 import steps.s777_778.entry.{step}
 import steps.s777_778.maps.{FIRE_FIRST, FIRE_LAST, Maps, SILENT_777}
-import wire.{MAX_STRING, Position, Writer, from_hex, to_hex}
+import types.lpvec
+import wire.{MAX_STRING, Position, Reader, Writer, from_hex, to_hex}
 
 @test
 fn covers_every_packet() ! Error {
@@ -154,6 +155,45 @@ fn a_sound_26_3_lacks_is_not_played() {
 fn motion_for_another_entity_is_dropped() {
     var t = translator(State.Play)
     assert(down(mut t, State.Play, "add_entity_motion", String("2100")).len() == 0usize)
+}
+
+@test
+fn a_push_is_added_to_the_players_motion() ! Error {
+    var t = translator(State.Play)
+    // The player is entity 1, in the overworld.
+    var login = Writer.new()
+    login.i32(1)
+    login.bool(false)
+    for _ in 0..4 { login.varint(0) }
+    for _ in 0..3 { login.bool(false) }
+    login.varint(0)
+    login.string("minecraft:overworld", MAX_STRING)
+    login.varint(0)
+    login.varint(0)
+    login.bool(false)
+    login.bool(false)
+    login.varint(0)
+    login.varint(63)
+    login.bool(false)
+    login.bool(false)
+    assert(down(mut t, State.Play, "login", to_hex(login.into_bytes())).len() > 0usize)
+    var push = Writer.new()
+    push.varint(1)
+    lpvec.write(mut push, 0.5, 1.25, -0.25)
+    let sent = down(mut t, State.Play, "add_entity_motion", to_hex(push.into_bytes()))
+    let head = "{id_of(777, State.Play, Bound.Clientbound, "explosion")}:"
+    assert(sent.len() == 1usize and sent[0].starts_with(head), sent.join(" "))
+    var r = Reader.new(from_hex(sent[0][head.len()..]))
+    // Far above everything, without a radius or blocks.
+    assert(try r.f64() == 0.0 and try r.f64() == 10000000.0 and try r.f64() == 0.0)
+    assert(try r.f32() == 0.0 and try r.i32() == 0 and try r.present())
+    for want in [0.5, 1.25, -0.25] {
+        let got = try r.f64()
+        assert(got > want - 0.0002 and got < want + 0.0002, "{got}")
+    }
+    // Its particle, a silent sound, no bits and nothing to play.
+    assert(try r.varint() == 30 and try r.varint() == SILENT_777 + 1 and try r.varint() == 0 and not try r.bool())
+    assert(down(mut t, State.Play, "add_entity_motion", String("0100")).len() == 0usize)
 }
 
 @test
@@ -323,11 +363,11 @@ fn a_fire_in_a_chunk_hisses() {
 }
 
 @test
-fn a_stand_in_put_down_asks_for_the_whole_window() {
+fn what_the_server_cannot_check_asks_for_the_whole_window() {
     var t = translator(State.Play)
     let name = sb("window_click")
-    // A stone (1) with `custom_data` (0) and its hash 7.
-    let (held, gone) = ("01010101000000000700", "01010101000000000700")
+    // A bundle (1153, 26.4's 1177) with `bundle_contents` (52, 26.4's 53) and its hash 7.
+    let (held, gone) = ("01810901013400000007 00".replace(" ", ""), "01990901013500000007 00".replace(" ", ""))
     // Taken from slot 5 with state 2, and the start of a drag.
     let taken = up(mut t, "window_click", "01020005000001000500{held}")
     assert(taken == ["{name}:01020005000001000500{gone}"], "{taken}")
@@ -336,8 +376,12 @@ fn a_stand_in_put_down_asks_for_the_whole_window() {
     // The end: slot 6 has it, the cursor nothing. No server has state -1.
     let end = up(mut t, "window_click", "0102fc190205010006{held}00")
     assert(end == ["{name}:01ffffffff0ffc190205010006{gone}00"], "{end}")
-    // Only once, and never for a stack the server can check: stone with `damage` (3).
+    // So does what may stand in for another item: a stone (1) with `custom_data` (0) and its hash 7.
+    _ = up(mut t, "window_click", String("0103000500000100050001010101000000000700"))
+    let other = up(mut t, "window_click", String("0103000600000100060101010100000000070000"))
+    assert(other == ["{name}:01ffffffff0f000600000100060101010100000000070000"], "{other}")
+    // Only once, and never for another stack: stone with `damage` (3), of which the item and the count go on.
     _ = up(mut t, "window_click", String("0103000500000100050001010101030000000700"))
     let after = up(mut t, "window_click", String("0103000600000100060101010103000000070000"))
-    assert(after == ["{name}:0103000600000100060101010103000000070000"], "{after}")
+    assert(after == ["{name}:010300060000010006010101000000"], "{after}")
 }

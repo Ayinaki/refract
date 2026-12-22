@@ -27,6 +27,7 @@
 /// hotbar the player saved on another day, is taken off and the stack passes as the steps made it.
 module whole
 
+import std.bytes.{u64_le}
 import mob_clicks.{PLAYER}
 import steps.s777_778.items.{Closed, Items as NewItems}
 import steps.s777_778.maps.{Maps}
@@ -420,17 +421,33 @@ pub fn mend(whole: Whole?, body: own List<u8>) -> List<u8>? ! Error {
     return some(w.into_bytes())
 }
 
-/// The number of `stack`: FNV-1a of all of it but the count. None for a stack that is too large to keep.
+/// The number of `stack`, made from all of it but the count. None for a stack that is too large to keep.
 pub fn number(stack: Parts) -> i64? {
     if stack.size() > MAX_STACK { return none }
-    var h = 14695981039346656037u64
     var w = Writer.new()
     var alone = stack.whole()
     alone.count = 1
     alone.write(mut w, true)
-    for b in w.into_bytes() { h = (h ^ u64(b)).wrapping_mul(1099511628211u64) }
-    return some(i64.wrap(h))
+    return some(i64.wrap(hash(w.into_bytes())))
 }
+
+// A stack can be a book of a hundred pages, so it goes eight bytes at a time. Each eight are mixed so that a
+// difference in any of them reaches all the bits, and what doesn't fill eight goes last, with zeros before it.
+fn hash(bytes: List<u8>) -> u64 {
+    var h = 14695981039346656037u64 ^ u64(bytes.len())
+    var at = 0usize
+    while at + 8usize <= bytes.len() {
+        h = (h ^ u64_le(bytes, at)).wrapping_mul(MIX)
+        h ^= h >> 32
+        at += 8usize
+    }
+    var rest = 0u64
+    for b in bytes[at..] { rest = (rest << 8) | u64(b) }
+    h = (h ^ rest).wrapping_mul(MIX)
+    return h ^ (h >> 32)
+}
+
+const MIX: u64 = 0x9E3779B97F4A7C15
 
 /// `stack` with its note.
 pub fn noted(stack: Parts, key: i64) -> Parts ! Error {
@@ -531,4 +548,23 @@ fn a_box_has_what_the_server_put_in_it() {
 fn equal_stacks_have_the_same_number() {
     assert(number(stack_of("01050100030109")) == number(stack_of("40050100030109")))
     assert(number(stack_of("01050100030109")) != number(stack_of("01050100030108")))
+}
+
+@test
+fn every_byte_of_a_stack_counts_for_its_number() {
+    var bytes = List<u8>()
+    for k in 0..21 { bytes.push(u8.wrap(k)) }
+    var seen = Set<u64>()
+    seen.insert(hash(bytes))
+    for i in 0usize..bytes.len() {
+        for bit in 0..8 {
+            var other = bytes.copy()
+            other[i] = other[i] ^ u8.wrap(1u32 << bit)
+            assert(not seen.contains(hash(other)), "byte {i}, bit {bit}")
+            seen.insert(hash(other))
+        }
+        // A stack that ends sooner is another one, even if only zeros are missing.
+        assert(not seen.contains(hash(bytes[..i])), "{i} bytes")
+        seen.insert(hash(bytes[..i]))
+    }
 }
