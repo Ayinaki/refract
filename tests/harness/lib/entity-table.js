@@ -12,7 +12,7 @@ import { casesFor } from './semantic-cases.js'
 import { runInGame, TO_CLIENT } from './semantic-prelude.js'
 import { spawnPacket, sweepMetadata } from './semantic-metadata.js'
 import { entityFields, entityTypes, oldBox, registry } from './semantics.js'
-import { draws, KINDS, KNOWN, MADE, SEEN, SLOTS, UNSEEN, WEARS, WORN } from './entity-looks.js'
+import { draws, ELSEWHERE, KINDS, KNOWN, MADE, SEEN, SLOTS, UNSEEN, WEARS, WORN } from './entity-looks.js'
 
 const minecraftData = createRequire(import.meta.url)('minecraft-data')
 export const NEWEST = PROTOCOLS.at(-1)
@@ -96,7 +96,7 @@ export async function clientRows (xlate, protocol) {
   return rows.map(r => {
     const lost = {}
     const unread = new Set(refusals(r, protocol).filter(p => p.known >= 0).map(p => p.field))
-    for (const { field, has } of r.lost.filter(l => !l.instead.length && !(l.has && unread.has(l.field)))) {
+    for (const { field, has } of r.lost.filter(l => !l.instead.length && !ELSEWHERE.some(e => e.type === r.type && e.field === l.field) && !(l.has && unread.has(l.field)))) {
       const kind = group(field)
       if (kind) (lost[kind] ??= []).push({ field, has })
       else if (!UNSEEN.some(u => u.test(field))) throw new Error(`${field} is in neither list of lib/entity-looks.js`)

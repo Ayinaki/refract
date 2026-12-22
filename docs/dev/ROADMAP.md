@@ -3,7 +3,7 @@
 ## Current target
 
 One native plugin on current Calcite. See the [install guide](../../plugin/README.md).
-Version 0.1.0 is [released](https://github.com/TrygveDev/refract/releases) as one `refract.calcite`, and
+Every [version](https://github.com/TrygveDev/refract/releases) is one `refract.calcite`, and
 `plugin/get-sdk.sh` pins the host revision the plugin is built and tested against. The next goal is that every item
 and block of 26.4.1 looks right and works on every client from 1.8 to 26.4.
 
@@ -29,6 +29,8 @@ Take an entry out in the pull request that fixes it, and add what you find.
   could tell. *Read in code.* Start: `OtherPack` in `engine/steps/s777_778/packs.calx`.
 - **One pack out of the server's and Refract's** is the only way on a server with a resource pack of its own up to 1.20.2, where a game holds one. Not built, and the owner hasn't
   said yes to it. What it would win, hide and cost is in [LEGACY_TEXTURES](LEGACY_TEXTURES.md#an-idea-one-pack-out-of-the-servers-and-ours).
+- **A slow server can fail to make the packs** if a step runs past Calcite's 10 ms in each of three tries. [Why, and what is under way in Calcite](LEGACY_TEXTURES.md#how-it-works). In Refract two things
+  would help beside that: starting again at the step that was dropped and not from the first, and leaving the check of a finished pack to `published`, which has its SHA-1 from Calcite.
 - **The packs behind a proxy** are not tried. Calcite serves them on the address the player joined on, which with Velocity in
   front is the proxy's.
 - **After a yes in 1.8's chat, blocks already in sight keep their old look** until the player joins again. *Measured* with bots.
@@ -57,9 +59,9 @@ packets. What is left:
   on another day. *Read in code.* Why is in [MAPPINGS](MAPPINGS.md), "Creative stacks".
 - **A creative player who picks an item off a frame** on 1.21.3 or older gets it without what the version doesn't know. The game
   does that by itself, from the frame's metadata, which `engine/whole.calx` doesn't mark. *Read in code.*
-- **Items that stack have no look of their own before 1.14**, and on 1.8 none has. They show as their stand-in. From 1.9 to 1.13.2 a
-  stack of an item that wears out would do, which #205 tried in Mojang's own client. Boats, rafts, and buckets and bowls with something in
-  them wait for the same fix there: the game would use the other hand too.
+- **On 1.8 no item has a look of its own**, because that game can't tell two of one kind apart. From 1.9 to 1.13.2 blocks, food, maps, boats and
+  full buckets keep their stand-in, which does what they do. Why is in [ITEMS](../ITEMS.md). Boats, rafts and buckets could have
+  theirs since Calcite leaves out the rest of a click that was taken, but would show late when they are used.
 
 ### Blocks
 
@@ -91,6 +93,9 @@ packets. What is left:
   every block clicked with an empty hand and 29 items, does on 1.8.9, 1.12.2, 1.13.2, 1.16.5 and 1.21.1 what it does on 26.4.1
   ([how](TESTING.md#placing-and-using-every-block)). *Verified end to end* with bots; on 1.12.2 and 1.16.5 also with 100 ms of
   latency, but for the clicks with something in the hand.
+  On 1.9.4 and 1.14.4, each gone through once, one case of some 15,700 differs, and why hasn't been looked into: on 1.9.4 a bucket of powder snow
+  does nothing on a chiseled bookshelf, and on 1.14.4 black concrete powder has become concrete after a click on it with an oak sign.
+  1.17.1, 1.19.4 and 1.20.4 are still to be gone through.
 - Known from #147: a hole dug from more than 5.5 blocks away stays open on the client, a sign put back has no text, and a bucket
   emptied under spawn protection can leave water only the client sees. *Read in code.*
 
@@ -121,18 +126,17 @@ out. All *read in the client's files* unless it says otherwise.
 
 - **Stand-ins of another size**, *measured* with the table, where the old game has nothing closer that also moves and answers as the entity does: a turtle is a squid and a phantom a bat up to 1.12.2, a bee a
   parrot or a bat up to 1.14.4, a warden an iron golem up to 1.18.2, a camel a horse up to 1.19.2 so that it can be ridden, a llama a horse up to 1.10.2. Start: `tools/datagen/mappings/fallbacks.txt`.
-- **An ominous item spawner** is an armour stand up to 1.20.4, which it should not be. *Measured.*
 - **A cushion before 1.19.4** is a falling carpet: a quarter as high as it should be, and a click finds it a whole block high. Laid on a carpet, it
   takes that one out of the client's view until its block is told again.
 - **A thrown potion can lose its colour** on 1.9 to 1.9.4. Vanilla has the same fault.
-- **Not looked at**: the wood of a boat in Mojang's own client, and hitting a mob with Mojang's own 1.8.9.
+- **Wind charges burn** on 1.8 to 1.9.4, where they are small fireballs. A snowball would look right, but it falls there: these games have no
+  gravity to switch off.
 
 ### Interface
 
-- **Sounds**: some newer sounds have a poor stand-in, and deepslate, copper and tuff are silent on clients without them. Stopping a
-  sound by name does nothing when an older client knows it by another. *Read in the tables.* A `sounds` stage is on the branch
-  `steps/stop-ui-sound`.
-- **Texts.** Answers to commands show the words of their key on versions without it. The list is in the [request](requests/legacy-texts.md), and `text/commands` has a start.
+- **Some sounds have a poor stand-in**: [SOUNDS](../SOUNDS.md) has them all. Deepslate, copper and tuff sound like stone where they
+  could be nearer, a baby cat and most kinds of wolf sound like any mob, and ice breaks like stone. 1.8's own table is made by hand and
+  misses 17 sounds that 1.8 has.
 - **Coordinates completed in a command are 64 too high** on 1.13 to 1.16.5. *Read in code.* It waits for command completion in Calcite.
 
 ### Joining and tags
@@ -140,22 +144,30 @@ out. All *read in the client's files* unless it says otherwise.
 - **Real accounts.** Mojang's own client has joined and stayed on all 52 versions, but offline. In online mode only four releases
   were tried by hand ([real-client checks](TESTING.md#real-client-checks)), the rest are bots. 1.21.2 was never started: it shares its
   protocol with 1.21.3.
-- **Join time.** The slowest parts are the end of the login, compression, the first configuration frame (4 to 7 ms on two cores)
-  and the tags packet (2 to 3 ms). *Measured.* The aim is 1 ms a frame. `s763_764` lets 64 chunks through a tick, which
+- **Join time.** Building the chain is the slowest part. On 1.8.9 it came to 8.5 million loop turns in one call, the first configuration
+  frame (`custom_payload`). On one of GitHub's machines Calcite stopped that call at 21.7 ms, and the player was out. Now no call of a login takes
+  more than 1.2 million, or 1.7 on a server without compression. *Counted.* The one that was also timed to its end, 0.9 million on 1.15.2, took
+  5.2 ms there while two servers started at once, so the largest may take 7 to 10 of the 20 ms on such a machine. Then comes the tags packet (2 to 3 ms, *measured*). The aim is 1 ms a frame. `s763_764` lets 64 chunks through a tick, which
   nobody has tuned.
 - **Tags with the right name and other members** than the client's own version: `dirt`, `enderman_holdable`, `mineable/axe`,
   `inside_step_sound_blocks`, `deepslate_ore_replaceables`, `goats_spawnable_on`, `snow_layer_cannot_survive_on` and
   `azalea_root_replaceable`. *Measured* in the packets, the effect in play is not known.
 - **Tags that hold a stand-in**: `mineable/pickaxe` has oak doors in it, `needs_stone_tool` something like it. `s768_769` and
   `s774_775` map their members without the check that `types.tags.members` makes. *Read in code.*
-- **Lines in the client's log**: `Unknown feature flag: minecraft:update_1_21` on 1.19.3 to 1.20.2, and `Received expired chat packet`
-  on 1.19. *Measured*, no effect seen.
 - **Newer clients on an older server** are not supported. Add routes as protocols appear beyond the server. The steps that lead up
   don't make a general implementation.
 - **Many players at once**: joins at the same moment, memory per player and frame times during heavy play are not measured.
+- **A call that took too long on 1.21.1**, *seen once* and ours until shown otherwise: 20.262 ms of 20 in `net`, which cost the player the
+  connection. There were ten bots, the machine was busy to 94 to 99 %, and the player was flying over new land. The packet isn't
+  known, as Calcite's report went with the server's folder. By loop turns nothing stands out: in three recorded visits to the same server, 197,000 packets,
+  the dearest on 1.21.1 is the registries at the join with 548,000 (1.21.8: 320,000), and a chunk in flight takes at most 74,000 (60,000).
+  A million is 0.5 to 1.7 ms ([how](TESTING.md#the-slowest-call)).
 
 ### Tools and tests
 
+- **Processors without AVX2 can't run Refract.** Both libraries are built for x86-64-v3, and with one in `plugins/` Calcite's Legacy build ends with an illegal instruction as it
+  starts. *Measured* on Linux, with qemu as an Ivy Bridge: without Refract it starts. A bundle holds one library for each system, so a file for both needs help from
+  Calcite, or a second file built with `--cpu x86-64-v2`. Or one built that way for everybody: what that costs in speed isn't measured.
 - **The log shows a lost packet only once per connection.** One line for each new kind in a server run would tell an owner more. Start:
   `plugin/refract_plugin.calx` and `plugin/debug.calx`.
 - **The audit of meanings** on the branch `audit/semantics` compares what a packet's values mean in each version. It needs its
@@ -170,8 +182,9 @@ out. All *read in the client's files* unless it says otherwise.
 - **A Velocity in online mode**, with real accounts, and the resource packs behind a proxy are not tried
   ([Behind Velocity](TESTING.md#behind-velocity)).
 - **CI** runs no survival session.
-- **Scenes not run in Mojang's own client** ([REAL_CLIENTS](REAL_CLIENTS.md)): a camel on 1.18.2, a mooshroom on 1.21.1, a small salmon
-  on 1.21.3, the scoreboard and `stopsound` for `ui`.
+- **The check of online login is older than our texts** on 1.8 to 1.11.2. Since #145 a refused login says so in words there, as those games don't know the key, and `upstream/older-client.mjs` still
+  expects the key. All else passes on 1.8 to 26.3. No workflow runs it: `release-file.yml` plays with `online-mode=false` only, so before a release it has to be run by hand.
+- **Scenes not run in Mojang's own client** ([REAL_CLIENTS](REAL_CLIENTS.md)): the scoreboard.
 
 ## Translation and multiplayer checks
 

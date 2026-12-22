@@ -18,6 +18,9 @@ import { MineflayerDriver } from './survival/driver-mineflayer.js'
 import { ModernDriver } from './survival/driver-modern.js'
 import { ServerView } from './survival/server.js'
 import { gameVersionOf } from './versions.js'
+import { lackedWorn } from '../../../tools/textures/build.js'
+import { items as newest } from '../../../tools/textures/data.js'
+import { staysFor } from '../../../tools/textures/items.js'
 import { stateText } from '../../../tools/textures/shown.js'
 
 const FACINGS = ['north', 'east', 'south', 'west']
@@ -52,10 +55,13 @@ export const ITEMS = [
   ['warden_spawn_egg', 1372, null, 'ghast_spawn_egg']
 ]
 
-// From 1.9 to 1.13.2 only items that don't stack have a look, and what tells it is how worn they are
-// (tools/textures/worn.js). [item, what it goes as with how much wear, what the server must still have].
-// The disc's number depends on what else goes as a stone sword.
+// From 1.9 to 1.13.2 how worn an item is tells its look (tools/textures/worn.js). What stacks goes as a diamond sword.
 const byWear = protocol => protocol > 47 && protocol < 477
+const STACK = /^diamond_sword:[1-9]\d* unbreakable$/
+const hasLook = (item, protocol) => lackedWorn(protocol).some(i => i.name === item && !staysFor(i, newest))
+
+// [item, what it goes as with how much wear, what the server must still have]. The disc's number depends on what
+// else goes as a stone sword.
 const WORN = [
   ['copper_pickaxe', /^iron_pickaxe:1 unbreakable$/, {}],
   ['copper_pickaxe[damage=95]', /^iron_pickaxe:123$/, { damage: 95 }],
@@ -69,7 +75,7 @@ const WORN = [
 
 // The usual look of an item, with what tells a client that has the pack which model to draw.
 export function dressedItem ([item, id, old, other], protocol, usual) {
-  if (byWear(protocol)) return usual
+  if (byWear(protocol)) return hasLook(item, protocol) ? STACK : usual
   if (protocol < 393) return old ?? usual
   if (usual === item) return usual
   const base = protocol < 769 && other ? other : usual
@@ -250,9 +256,12 @@ function expect (report, protocol, dressed, usual, plain = new Set()) {
     const [item] = row
     const want = dressed && !plain.has(item) ? dressedItem(row, protocol, usual.items[item]) : usual.items[item]
     for (const when of ['items', 'moved']) {
-      if (report[when]?.[item] !== want) report.problems.push(`${item} (${when}) shows as ${report[when]?.[item]}, expected ${want}`)
+      const seen = report[when]?.[item]
+      if (want instanceof RegExp ? !want.test(seen) : seen !== want) report.problems.push(`${item} (${when}) shows as ${seen}, expected ${want}`)
     }
   }
+  const worn = Object.values(report.items ?? {}).filter(seen => STACK.test(seen))
+  if (new Set(worn).size !== worn.length) report.problems.push(`two items share a look: ${worn.join(', ')}`)
 }
 
 /**
@@ -294,6 +303,56 @@ export async function runFresh ({ protocols, task, plugin, calcite, logDir, log 
     await removeDir(dir)
   }
   report.runs.sort((a, b) => a.protocol - b.protocol)
+  report.ok = report.problems.length === 0 && report.runs.length === protocols.length && report.runs.every(r => r.problems.length === 0)
+  return report
+}
+
+/** What the guide of 0.1.0 had owners of older Calcite builds write into `plugins/capabilities.toml`. */
+const GRANT_OF_0_1_0 = '[plugins.refract]\ngrant = ["raw_packets"]\n'
+
+/**
+ * An update: a server that has run and been played on with an older `refract.calcite`, then the new file in the
+ * place of the old one and a start in the same folder. With `grant` its owner had also written down what 0.1.0 asked
+ * for. One player of each protocol joins, on every version that has a pack with it.
+ */
+export async function runUpdate ({ protocols, before, plugin, grant, task, calcite, logDir, log }) {
+  const { backend: port } = portsFor(task)
+  fs.mkdirSync(logDir, { recursive: true })
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'refract-update-'))
+  const packs = JSON.parse(fs.readFileSync(path.join(repoRoot(), 'tools', 'textures', 'made.json'))).packs
+  const report = { grant: !!grant, ok: false, problems: [], runs: [] }
+  const loaded = backend => backend.proc.lines.find(l => /Loaded plugin refract/.test(l))?.replace(/^.*?Loaded/, 'Loaded')
+  const start = (name, options) => startCalcite({ port, calcite, dir, keep: true, copyLogTo: path.join(logDir, `${name}.log`), ...options })
+  try {
+    let backend = await start('before', { plugin: before, capabilities: grant ? GRANT_OF_0_1_0 : undefined })
+    try {
+      report.before = loaded(backend)
+      if (!report.before) report.problems.push('the older version did not load')
+      for (const protocol of protocols.filter(p => p <= 775)) {
+        const bot = new MineflayerDriver({ port, protocol, username: `Update${protocol}`, trace: path.join(logDir, `before-${protocol}.txt`), report: { parseErrors: [], handlerErrors: [] }, log })
+        await bot.connect(45000)
+        await bot.quit()
+      }
+    } finally {
+      await backend.stop()
+    }
+    fs.rmSync(path.join(dir, 'plugins', 'refract.calcite'))
+    backend = await start('after', { plugin })
+    try {
+      const began = Date.now()
+      if (!await until(() => backend.proc.lines.some(l => /Newer textures are ready/.test(l)), READY_WITHIN)) report.problems.push('the plugin made no packs')
+      report.packsAfter = Date.now() - began
+      report.after = loaded(backend)
+      if (!report.after || report.after === report.before) report.problems.push(`the server says "${report.after}" after the update`)
+      for (const protocol of protocols) report.runs.push(await dropIn({ protocol, port, backend, packs, logDir, log, name: 'Update' }))
+    } finally {
+      await backend.stop()
+    }
+  } catch (e) {
+    report.problems.push(e.message)
+  } finally {
+    await removeDir(dir)
+  }
   report.ok = report.problems.length === 0 && report.runs.length === protocols.length && report.runs.every(r => r.problems.length === 0)
   return report
 }
@@ -517,10 +576,11 @@ async function dropIn ({ protocol, port, backend, packs, logDir, log, name = 'Fr
     report.shard = look()
     const [item, id] = ITEMS.find(([item]) => item === 'amethyst_shard')
     const dressed = protocol < 768 ? ` ${14000000 + id}` : ` minecraft:${item}`
-    // Before 1.14 an item that stacks has no look of its own, with the pack or without.
-    const bare = !pack || protocol < 477
+    // On 1.8 no item has a look of its own, with the pack or without.
+    const bare = !pack || protocol === 47
     const isMissing = !bare && !report.shard?.startsWith(item)
-    if (!report.shard || (isMissing && !report.shard.endsWith(dressed)) || (bare && report.shard.includes(' '))) report.problems.push(`${item} shows as ${report.shard}`)
+    const right = byWear(protocol) ? STACK.test(report.shard) : report.shard?.endsWith(dressed)
+    if (!report.shard || (isMissing && !right) || (bare && report.shard.includes(' '))) report.problems.push(`${item} shows as ${report.shard}`)
     client.alive()
     report.problems.push(...faultLines(backend.proc.lines, username), ...report.parseErrors.map(e => `parse error: ${JSON.stringify(e)}`), ...report.handlerErrors.map(e => `handler: ${JSON.stringify(e)}`))
   } catch (e) {
@@ -646,13 +706,15 @@ export async function runTextures ({ protocol, task, plugin, calcite, logDir, lo
   const nowhere = { 'resource-pack': OWN, 'resource-pack-sha1': '0'.repeat(40) }
   if (!looksIntoOwn(pack)) await withOwn('own', nowhere, besideOwn(pack))
   else {
-    // The server's changes a stand-in and a block that Refract's needs.
+    // The server's changes a stand-in and a block that Refract's needs. From 1.21.2 on an item with a look names a
+    // model of its own, so what the server does to the stand-in's takes nothing from it.
     const item = usual.items.copper_nugget
     const looks = looksOf(protocol)
     const goesAs = block => looks.has(stateId(block)) ? stateText(looks.get(stateId(block))).split('[')[0] : null
     const block = pack.states ? goesAs(LITTER[0]) : 'stone'
-    const plain = new Set([...ITEMS.map(row => row[0]).filter(name => usual.items[name] === item), ...SCENE.map(row => row[0]).filter(name => goesAs(name) === block)])
-    if (!item || !plain.has('copper_nugget')) throw new Error(`a copper nugget is no stand-in on ${gameVersionOf(protocol)}`)
+    const items = protocol < 768 ? ITEMS.map(row => row[0]).filter(name => usual.items[name] === item) : []
+    const plain = new Set([...items, ...SCENE.map(row => row[0]).filter(name => goesAs(name) === block)])
+    if (!item) throw new Error(`a copper nugget is no stand-in on ${gameVersionOf(protocol)}`)
     const files = await serveOwn(ports.spare[0], ownPack(gameVersionOf(protocol), { items: [item], blocks: [block] }))
     try {
       await withOwn('own', files.properties, true, plain)

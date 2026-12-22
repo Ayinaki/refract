@@ -176,8 +176,7 @@ inventory, in the hand and on the ground the game draws the stand-in, a flat pic
 | `weeping_vines`, `twisting_vines` | Red or cyan dye | Green vines | The shape is worse, the color better |
 | Campfires | Blaze powder | A torch | **Worse** |
 
-Refract's resource pack changes this from 1.14 on, where every item looks like itself. The pack for 1.8, which is off by default, has none of
-these items, and 1.9 to 1.13.2 have no look for them: those games can only give one to items that don't stack.
+Refract's resource pack changes this from 1.9 on, where all of these look like themselves. The pack for 1.8, which is off by default, has none of them.
 
 ### Used another way
 
@@ -329,6 +328,24 @@ It is shown in English.
 | `flow_armor_trim_smithing_template`, `bolt_armor_trim_smithing_template` | item.minecraft.eye_armor_trim_smithing_template is known | `brick` | 1.20.2 to 1.20.4 | The game calls every template the same then. The English name says which one it is. |
 | `flow_armor_trim_smithing_template`, `bolt_armor_trim_smithing_template` | item.minecraft.smithing_template is known | `brick` | 1.19.4 to 1.20.1 | The game calls every template the same then. The English name says which one it is. |
 | `structure_block` | tile.structureBlock.name is known | `command_block` | 1.9 to 1.9.4 | Up to 1.12.2 a name on an item is plain text, which the game can't translate. |
+
+## With the pack on 1.9 to 1.13.2
+
+From 1.14 on Refract's resource pack shows every item as itself. These games choose a picture only by how worn an item is, so there an item goes
+as a sword, a tool or a piece of armor whose wear stands for it. That gives 262 to 319 of the 896 to 1090 missing items their own look. The others keep the
+stand-in they have without the pack, because their stand-in does something in the player's hand that a sword doesn't, and being usable goes before looks:
+
+| Item | How many | Why |
+|---|---|---|
+| A block shown as a block | 578 to 693 | The game puts it down at once. A sword would show nothing until the server has answered. |
+| Food and drink | 4 to 5 | The game itself holds it to the mouth. |
+| A map | 16 | The game draws the map in the hand. |
+| A wind charge | 1 | It rests between two, which every other item shown as a sword would show too. |
+| A dye or a banner pattern | 14 | These games have no loom. Refract shows it in a chest, and has to know what lies in it. The dyes look right as they are. |
+| A boat or raft | 16 | The game puts it down at once. |
+| A bucket with something in it | 4 to 8 | The game pours it out or drinks it by itself. |
+| A shulker box | 0 to 17 | A block, which the game puts down at once. |
+| Suspicious stew | 1 | The game itself holds it to the mouth. |
 
 ## What a creative player's stack loses
 

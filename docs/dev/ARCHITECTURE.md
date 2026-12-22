@@ -358,6 +358,8 @@ clients on 1.21.5 to 26.3. The other step leaves the text alone.
   it doesn't know, and closes the connection: a click action or a picture from 1.20.3 on, and from 1.20.5 on a mob, an item, a component or an
   enchantment named in a hover, so that a death by a newer mob would have thrown the player out. A mob in a hover becomes what the
   player sees it as, an item its name and enchantments written out, a picture its fallback, a keybind its name. The file's header has the list.
+- Up to 1.12.2 the name of an item, a mob, an objective and a team is letters, and no key is looked up in it. For those `Words.letters`
+  writes every key out in English, also one the client knows (`Words.naming`). 1.8 sees the title of a boss bar the same way.
 - The packets that only carry texts are declared once, in `engine/types/text_packets.calx`, and both steps use it. A new packet with a
   text in it goes there, and in `tests/harness/lib/text-places.js`, whose test fails until it does.
 - A step that makes a text itself, such as the chat frames of `s758_759`, runs it through
@@ -381,8 +383,11 @@ clears the byte buffer. The SDK then retains an ordinary Calx session in the con
 Status requests use the announced protocol without constructing a chain; the server list's text is
 adapted on its own. A refusal at login gets a chain for that one text. For logins,
 Calcite checks the profile. The plugin adapts the hello, compression, success and
-acknowledgement where needed. Compression setup and login success prepare the two halves
-of the chain. The first configuration frame finishes setup and drops the temporary catalog.
+acknowledgement where needed. Building a chain is the longest thing the plugin does for a player, and each call has 20 ms.
+So it is shared out: a third with the compression, a third with the login's success and the rest with the first
+configuration frame, which drops the temporary catalog (`Atlas.prepare_login`). Without compression there are two calls to
+share it. What a chain needs only for one block or one item, such as its digging speed, is looked up when the player comes to it
+and not here. `slowest.js` counts these calls on every version ([TESTING.md](TESTING.md#the-slowest-call)).
 Each session owns its translator and reuses one output buffer. A forwarded frame whose ID
 is unchanged needs no replacement. The first output in the current direction replaces the
 frame, further packets use ordered emissions and an empty result cancels the frame.

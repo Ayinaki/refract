@@ -346,10 +346,7 @@ impl Handler<Store> for Sound {
             ctx.to_client("named_sound_effect", w)
             return
         }
-        let id = try ctx.store.down.sound(holder - 1)
-        if id < 0 {
-            return
-        }
+        let id = (try ctx.store.down.played(holder - 1)) else { return }
         w.varint(id)
         ctx.r.copy_rest_to(mut w)
         ctx.to_client("sound_effect", w)
@@ -367,10 +364,7 @@ impl Handler<Store> for EntitySound {
         if holder == 0 {
             return
         }
-        let id = try ctx.store.down.sound(holder - 1)
-        if id < 0 {
-            return
-        }
+        let id = (try ctx.store.down.played(holder - 1)) else { return }
         var w = Writer.new()
         w.varint(id)
         ctx.r.copy_rest_to(mut w)

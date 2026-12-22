@@ -2,19 +2,21 @@
 
 Refract lets players on Minecraft Java 1.8 to 26.3 join your Calcite 26.4.1 server, next to those on 26.4 and 26.4.1.
 
-> This page is about the next version. [0.1.0](https://github.com/TrygveDev/refract/releases/tag/v0.1.0), the one to download today, has none
-> of the newer textures yet, nor what was put right after 21 December 2026.
-
 ## Install
 
-1. Use **Calcite 26.4.1**, a nightly build from after 22 December 2026. An older one can't load Refract.
-2. Stop the server and put **refract.calcite** in `plugins/`. Keep only one copy.
-3. Start the server. The log says `Loaded plugin refract`.
+1. Use **Calcite 26.4.1**, the nightly build of 22 December 2026 or a newer one, on a processor with AVX2: most from Intel since 2013 and from AMD since 2015.
+   An older Calcite doesn't load Refract. **On an older processor, where you run Calcite's Legacy build, leave Refract out**: the server crashes as it starts.
+2. Stop the server and put [**refract.calcite**](https://github.com/TrygveDev/refract/releases/latest/download/refract.calcite) in `plugins/`. Keep only one copy.
+3. Start the server. The log says `Loaded plugin refract 0.2.0`.
 
 That's it. Players join on the address they always use, with the game as Mojang made it. There is no proxy, port or folder to set up, and your
 login and whitelist work as before. The file is for Linux x64 and Windows x64.
 
-To update, stop the server and replace the file.
+To update, stop the server and replace the file. Your world and settings stay as they are. From 0.1.0, update Calcite first.
+
+**Only players on 26.4 and 26.4.1 can join?** Then Refract didn't load, and the log has a line that begins with `Plugin refract didn't load`. Most often Calcite is
+too old: `version` in the console shows which build you have, and `update` gets the newest. An older one may say `missing_capability` there and ask you to grant
+something. There is no need to: with the newer Calcite it works by itself, unless you have [strict trust](#servers-with-strict-trust) on.
 
 ## What your players see
 
@@ -27,12 +29,12 @@ With [a small resource pack](#newer-textures) from your server, much of it is sh
 | 1.19 to 26.3 | as themselves | [some as themselves](../docs/BLOCK_LOOKS.md) | |
 | 1.17 to 1.18.2 | as themselves | [many as themselves](../docs/BLOCK_LOOKS.md) | |
 | 1.14 to 1.16.5 | as themselves | [many as themselves](../docs/BLOCK_LOOKS.md) | 256 of the world's 384 blocks of height |
-| 1.13 to 1.13.2 | tools, spears and others that don't stack as themselves | [many as themselves](../docs/BLOCK_LOOKS.md) | the same |
-| 1.9 to 1.12.2 | tools, spears and others that don't stack as themselves | [a few as themselves](../docs/BLOCK_LOOKS.md) | the same |
+| 1.13 to 1.13.2 | [most that aren't blocks](../docs/ITEMS.md#with-the-pack-on-19-to-1132) as themselves | [many as themselves](../docs/BLOCK_LOOKS.md) | the same |
+| 1.9 to 1.12.2 | [most that aren't blocks](../docs/ITEMS.md#with-the-pack-on-19-to-1132) as themselves | [a few as themselves](../docs/BLOCK_LOOKS.md) | the same |
 | 1.8 | the closest old one | the closest old one, or [a few as themselves](#newer-textures-on-18) for those who turn it on | the same, and no off hand or attack cooldown to see |
 
 Players who say no to the pack get the closest old one everywhere. Newer mobs are always the closest old one.
-What becomes what: [items](../docs/ITEMS.md), [blocks](../docs/BLOCK_LOOKS.md), [mobs](../docs/ENTITIES.md), [windows](../docs/WINDOWS.md).
+What becomes what: [items](../docs/ITEMS.md), [blocks](../docs/BLOCK_LOOKS.md), [mobs](../docs/ENTITIES.md), [sounds](../docs/SOUNDS.md), [windows](../docs/WINDOWS.md).
 What each version was tested with, and which ones were played in Mojang's own game: [compatibility](../docs/COMPATIBILITY.md).
 
 ## What doesn't work yet
@@ -43,7 +45,8 @@ What each version was tested with, and which ones were played in Mojang's own ga
 - **1.8** shows one rider on a mount, and can't steer with elytra.
 - **Small blocks shown as something you can walk through**, such as a lantern shown as a torch up to 1.13.2: players who walk into one are put back.
 - **Up to 1.18.2 such a block breaks at one click** for the player, and comes back until the server is through with it.
-- **Answers to commands** newer than the player's game show a few English words of the text's name instead of the sentence.
+- **On a slow connection** a stack can jump back for a moment while a player on 1.16.5 or older clicks quickly. From 1.21.5 on this happens with items shown
+  as another one.
 - **Not tried yet**: many players at once, and real accounts on more than four versions. Online login on the others was tested with
   a login service of our own.
 

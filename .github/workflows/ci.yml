@@ -1,6 +1,10 @@
 # Runs on every pull request and every push to main:
-#   calx    check, fmt --check and test for engine/, plugin/ and tools/ (xlate and datagen included)
+#   check   calx check and fmt --check for engine/, plugin/ and tools/ (xlate and datagen included)
+#   test    calx test for the same, shared between machines
+#   plugin  the native plugin, on both systems
+#   sweeps, items and items-page: every packet and every item on every version
 #   harness the Node harness's unit tests (not `npm run selftest`, which starts Calcite)
+#   calcite and tidy, on main only: the caches every other run reads (docs/dev/CI.md)
 #
 # Nothing here uses a secret or deploys anything.
 name: ci
@@ -26,8 +30,8 @@ env:
   CALX_NO_UPDATE_CHECK: "1"
 
 jobs:
-  calx:
-    name: Calx (${{ matrix.os }})
+  check:
+    name: Calx check (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -39,97 +43,186 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
-
-      # The compiler and its clang/lld toolchain, 100 MB or so, which only a new release changes.
-      - name: Cache Calx
-        id: calx-cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.calx
-          key: calx-${{ runner.os }}-${{ env.CALX_RELEASE }}
-
-      - name: Install Calx
-        run: |
-          bash .github/scripts/install-calx.sh
-          # GITHUB_PATH takes a path the next steps' shells understand; on Windows that is C:\...
-          if command -v cygpath > /dev/null; then cygpath -w "$HOME/.calx/bin" >> "$GITHUB_PATH"; else echo "$HOME/.calx/bin" >> "$GITHUB_PATH"; fi
-
-      # What calx compiled: its runtime, and a test program for each file, so a pull request that
-      # changes one file builds that file's test again and takes the others from here.
-      - name: Cache Calx's builds
-        uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/calx-cache
-          key: calx-build-${{ runner.os }}-${{ env.CALX_RELEASE }}-${{ hashFiles('engine/**/*.calx', 'plugin/**/*.calx', 'tools/**/*.calx') }}
-          restore-keys: |
-            calx-build-${{ runner.os }}-${{ env.CALX_RELEASE }}-
-
-      - name: Point Calx at that cache
-        run: echo "CALX_CACHE=$RUNNER_TEMP/calx-cache" >> "$GITHUB_ENV"
-
-      - name: Calx doctor
-        run: calx doctor
-
-      # The three steps below run even when an earlier one failed, so one run shows every kind of
-      # failure at once.
+      - uses: ./.github/actions/calx
       - name: calx check
         run: bash .github/scripts/calx-ci.sh check
-
+      # Also when the one above failed, so one run shows every kind of failure at once.
       - name: calx fmt --check
         if: ${{ !cancelled() }}
         run: bash .github/scripts/calx-ci.sh fmt
 
-      # Each file with @test functions, from the repository's root, which is where the tests that
-      # read a file expect to be run.
+  # Each file with @test functions, from the repository's root, which is where the tests that read a file expect to be
+  # run. Windows compiles slower, so it gets more machines.
+  test:
+    name: Calx test (${{ matrix.os }}, ${{ matrix.part }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, part: 1/2 }
+          - { os: ubuntu-latest, part: 2/2 }
+          - { os: windows-latest, part: 1/3 }
+          - { os: windows-latest, part: 2/3 }
+          - { os: windows-latest, part: 3/3 }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/calx
+        id: calx
+        with:
+          builds: tests ${{ matrix.part }}
       - name: calx test
-        if: ${{ !cancelled() }}
-        run: bash .github/scripts/calx-ci.sh test
+        run: bash .github/scripts/calx-ci.sh test ${{ matrix.part }}
+
+      - name: Keep Calx's builds
+        if: github.event_name == 'push' && steps.calx.outputs.hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/calx-cache
+          key: ${{ steps.calx.outputs.key }}
+
+  plugin:
+    name: Plugin (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/calx
+        id: calx
+        with:
+          builds: plugin
+
+      - name: Calx doctor
+        run: calx doctor
 
       - name: Build native plugin with the pinned SDK
-        working-directory: plugin
-        run: calx build --plugin --plugin-interrupt --release refract_plugin.calx
+        run: |
+          bash plugin/get-sdk.sh
+          cd plugin
+          calx build --plugin --plugin-interrupt --release refract_plugin.calx
 
-      - name: Set up Node for translation sweeps
-        if: runner.os == 'Linux'
-        uses: actions/setup-node@v4
+      - name: Keep Calx's builds
+        if: github.event_name == 'push' && steps.calx.outputs.hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/calx-cache
+          key: ${{ steps.calx.outputs.key }}
+
+  # What each of these looks for is in docs/dev/TESTING.md. Each uses one processor, so they run at the same time.
+  #   block-states to commands: "Block state and inventory sweeps"
+  #   entities: fails when docs/ENTITIES.md no longer says what the engine does, and when a client would get data its
+  #     own entity has no place for. "Every entity"
+  #   sounds: fails when docs/SOUNDS.md no longer says what the engine does, and when a client would hear another sound
+  #     for one it has, or one it doesn't know. "Every sound"
+  #   slowest: fails when one packet of a large server takes so much work that a player would lose the connection. It
+  #     counts loop turns, which xlate has when it is built with --fuel and which are the same on a busy machine. "The slowest call"
+  #   refract_datagen: fails when a table or report of tools/datagen is out of date, and when the data they are made from
+  #     is not what the game itself has (data/registries). "Data that isn't a version's own" in docs/dev/MAPPINGS.md
+  sweeps:
+    name: Every packet on every version
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/calx
+        id: calx
+        with:
+          builds: xlate
+      - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: tests/harness/package-lock.json
-
-      - name: Verify block states, inventory slots, texts, tags and commands across every release protocol
-        if: runner.os == 'Linux'
+      - run: npm ci --prefix tests/harness --no-audit --no-fund
+      - name: Build the translator
+        run: calx build --release --fuel tools/xlate/xlate.calx -o "$RUNNER_TEMP/xlate"
+      - name: Verify block states, slots, texts, tags, commands, entities, sounds, the slowest call and the tables
         run: |
-          npm ci --prefix tests/harness --no-audit --no-fund
-          calx build --release --fuel tools/xlate/xlate.calx -o "$RUNNER_TEMP/xlate"
+          bash .github/scripts/together.sh <<'COMMANDS'
           node tests/harness/bin/block-states.js "$RUNNER_TEMP/xlate"
           node tests/harness/bin/items.js "$RUNNER_TEMP/xlate"
           node tests/harness/bin/texts.js "$RUNNER_TEMP/xlate"
           node tests/harness/bin/tags.js "$RUNNER_TEMP/xlate"
           node tests/harness/bin/commands.js "$RUNNER_TEMP/xlate"
+          node tests/harness/bin/entities.js "$RUNNER_TEMP/xlate" --check
+          node tests/harness/bin/sounds.js "$RUNNER_TEMP/xlate" --check
+          node tests/harness/bin/slowest.js "$RUNNER_TEMP/xlate"
+          calx run tools/datagen/refract_datagen.calx -- --minecraft-data tests/harness/node_modules/minecraft-data/minecraft-data --check
+          COMMANDS
 
-      # Fails when a table or report of tools/datagen is out of date, and when the data they are made from is not
-      # what the game itself has (data/registries). "Data that isn't a version's own" in docs/dev/MAPPINGS.md.
-      - name: Compare the tables and their data with the games' own lists
-        if: runner.os == 'Linux'
-        run: calx run tools/datagen/refract_datagen.calx -- --minecraft-data tests/harness/node_modules/minecraft-data/minecraft-data --check
+      - name: Keep Calx's builds
+        if: github.event_name == 'push' && steps.calx.outputs.hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/calx-cache
+          key: ${{ steps.calx.outputs.key }}
 
-      # Fails when docs/ITEMS.md no longer says what the engine does. "Every item" in docs/dev/TESTING.md.
-      - name: Send every item with its components to every client and back
-        if: runner.os == 'Linux'
-        run: node tests/harness/bin/item-table.js "$RUNNER_TEMP/xlate" --check
+  # Sends every item with its components to every client and back. It keeps four processors busy for two to four minutes,
+  # so three machines share the versions. "Every item" in docs/dev/TESTING.md.
+  items:
+    name: Every item (${{ matrix.part }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { number: 1, part: 1/3 }
+          - { number: 2, part: 2/3 }
+          - { number: 3, part: 3/3 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/calx
+        id: calx
+        with:
+          builds: xlate
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: tests/harness/package-lock.json
+      - run: npm ci --prefix tests/harness --no-audit --no-fund
+      - name: Build the translator
+        run: calx build --release --fuel tools/xlate/xlate.calx -o "$RUNNER_TEMP/xlate"
+      - name: Send every item to these versions and back
+        run: node tests/harness/bin/item-table.js "$RUNNER_TEMP/xlate" --part ${{ matrix.part }} --out "$RUNNER_TEMP/items-${{ matrix.number }}.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: items-${{ matrix.number }}
+          path: ${{ runner.temp }}/items-${{ matrix.number }}.json
+          if-no-files-found: error
+          retention-days: 1
 
-      # Fails when docs/ENTITIES.md no longer says what the engine does, and when a client would get data
-      # its own entity has no place for. "Every entity" in docs/dev/TESTING.md.
-      - name: Send every entity with its data to every client
-        if: runner.os == 'Linux'
-        run: node tests/harness/bin/entities.js "$RUNNER_TEMP/xlate" --check
-
-      # Fails when one packet of a large server takes so much work that a player would lose the connection. It
-      # counts loop turns, which xlate has when it is built with --fuel. "The slowest call" in docs/dev/TESTING.md.
-      - name: Keep the slowest call short on every client version
-        if: runner.os == 'Linux'
-        run: node tests/harness/bin/slowest.js "$RUNNER_TEMP/xlate"
+  # Fails when docs/ITEMS.md no longer says what the engine does, and when a version is missing from the three parts.
+  items-page:
+    name: Every item, the page
+    needs: items
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: tests/harness/package-lock.json
+      - run: npm ci --prefix tests/harness --no-audit --no-fund
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: items-*
+          path: ${{ runner.temp }}/items
+      - run: node tests/harness/bin/item-table.js --from "$RUNNER_TEMP/items" --check
 
   harness:
     name: Harness unit tests (${{ matrix.os }})
@@ -158,6 +251,9 @@ jobs:
       - name: npm test
         run: npm test
 
+      - name: Test which caches are thrown away
+        run: node --test ../../.github/scripts/tidy-caches.test.mjs
+
       - name: Test the texture packs and their table in the engine
         run: npm test --prefix ../../tools/textures
 
@@ -172,3 +268,41 @@ jobs:
         run: |
           node bin/compatibility.js --check
           cat ../../docs/COMPATIBILITY.md >> "$GITHUB_STEP_SUMMARY"
+
+  # A branch can read what main has in the cache and nothing of another branch's. So the server at the commit
+  # plugin/get-sdk.sh pins is built here, once for each new commit, and every run of real-client.yml finds it.
+  calcite:
+    name: Calcite for the other workflows
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/.calx
+          key: calx-${{ runner.os }}-${{ env.CALX_RELEASE }}
+      - name: Install Calx
+        run: |
+          bash .github/scripts/install-calx.sh
+          echo "$HOME/.calx/bin" >> "$GITHUB_PATH"
+          echo "COMMIT=$(sed -n 's/^COMMIT=//p' plugin/get-sdk.sh)" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/calcite
+        with:
+          commit: ${{ env.COMMIT }}
+
+  tidy:
+    name: Throw away old caches
+    needs: [test, plugin, sweeps, calcite]
+    # Also after a red run: what it left behind takes the same room.
+    if: github.event_name == 'push' && !cancelled()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: node .github/scripts/tidy-caches.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}

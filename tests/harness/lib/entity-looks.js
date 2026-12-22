@@ -42,9 +42,16 @@ export const KNOWN = [
   { about: /^Allay\.(dancing|can_duplicate)$/, clients: [759, 759], why: 'The 1.19 allay lacks both, and a client up to 1.20.4 skips an index its entity does not have (`SynchedEntityData.assignValues`).' },
   { about: /^ThrowableItemProjectile\.item_stack$/, clients: [107, 110], why: 'As the servers of 1.9 did. The client skips the index and takes the colour from the item in the spawn.' },
   { about: /^(Cat|Frog|Painting)\.(painting_)?variant$/, clients: [759, 759], why: 'minecraft-data 1.19 cannot read these variants. The 1.19.2 jar takes the plain ID we send.' },
+  { type: /^painting$/, clients: [759, 759], why: 'The same with whatever a painting says first: its variant always comes with it.' },
   { about: /^Wolf\.variant$/, clients: [766, 766], why: 'minecraft-data 1.20.5 takes the variant for a holder. A capture of a 1.20.6 server has the plain ID.' },
   { about: /^AreaEffectCloud\.particle$/, clients: [759, 765], why: 'minecraft-data cannot read a vibration that follows an entity, nor the data of any particle on 1.20.4.' },
   { about: /^Painting\.painting_variant$/, clients: [47, 777], why: 'The sweep makes up a painting that is in no registry, and our 26.4.1 protocol data writes its size as two ints where the jar has varints. Paintings of the registry arrive.' }
+]
+
+/** What a player does see, though not by the entity's data, which is all the table looks at. */
+export const ELSEWHERE = [
+  // `engine/steps/s770_771/ghastlings.calx`: a small ghast by an attribute, and before 1.20.5 a squid.
+  { type: 'happy_ghast', field: 'AgeableMob.baby' }
 ]
 
 /** Fields that change nothing a player sees, or only on a client that has them. */
@@ -92,6 +99,10 @@ export const MADE = {
   block_display: [{ as: 'armor_stand', called: 'its item on the head of an invisible Armor Stand', lost: 'the exact size, all of its state but the way it faces, sliding, glowing and anything under a fifth of a block' }],
   item_display: [{ as: 'armor_stand', called: 'a dropped item on an invisible Armor Stand, or worn by it', lost: 'the exact size, sliding, and turning unless it is a block' }],
   interaction: [{ as: 'armor_stand', called: 'nothing to see, but invisible entities to click all over its area', lost: 'clicks on it while it rides a mob or a player' }],
+  ominous_item_spawner: [
+    { as: 'armor_stand', called: 'a dropped item on an invisible Armor Stand', lost: 'growing' },
+    { as: 'item_display', called: 'an Item Display of its item, as large as a dropped one', lost: 'growing and turning' }
+  ],
   cushion: [
     { as: 'armor_stand', called: 'a Falling Block of a carpet in its color, a quarter as high and clicked a whole block high, with an invisible seat', lost: 'three quarters of its height' },
     { as: 'interaction', called: 'a Block Display of a carpet in its color, four times as high as a carpet' }

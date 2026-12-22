@@ -1,4 +1,7 @@
 // docs/ITEMS.md, out of what the item sweep found.
+import { lackedWorn } from '../../../tools/textures/build.js'
+import { items as newest } from '../../../tools/textures/data.js'
+import { staysFor } from '../../../tools/textures/items.js'
 import { gameVersionOf, PROTOCOLS, RELEASES } from './versions.js'
 
 const COLORS = 'light_blue|light_gray|white|orange|magenta|yellow|lime|pink|gray|cyan|purple|blue|brown|green|red|black'
@@ -49,9 +52,37 @@ const TRADE = [
     ['`weeping_vines`, `twisting_vines`', 'Red or cyan dye', 'Green vines', 'The shape is worse, the color better'],
     ['Campfires', 'Blaze powder', 'A torch', '**Worse**']
   ]),
-  'Refract\'s resource pack changes this from 1.14 on, where every item looks like itself. The pack for 1.8, which is off by default, has none of',
-  'these items, and 1.9 to 1.13.2 have no look for them: those games can only give one to items that don\'t stack.', ''
+  'Refract\'s resource pack changes this from 1.9 on, where all of these look like themselves. The pack for 1.8, which is off by default, has none of them.', ''
 ]
+
+// Why an item keeps its stand-in with the pack on 1.9 to 1.13.2, by what `staysFor` calls it.
+const KEEPS = {
+  block: ['A block shown as a block', 'The game puts it down at once. A sword would show nothing until the server has answered.'],
+  food: ['Food and drink', 'The game itself holds it to the mouth.'],
+  map: ['A map', 'The game draws the map in the hand.'],
+  rest: ['A wind charge', 'It rests between two, which every other item shown as a sword would show too.'],
+  loom: ['A dye or a banner pattern', 'These games have no loom. Refract shows it in a chest, and has to know what lies in it. The dyes look right as they are.'],
+  boat: ['A boat or raft', 'The game puts it down at once.'],
+  bucket: ['A bucket with something in it', 'The game pours it out or drinks it by itself.'],
+  box: ['A shulker box', 'A block, which the game puts down at once.'],
+  stew: ['Suspicious stew', 'The game itself holds it to the mouth.']
+}
+
+/** What the pack leaves as it is on 1.9 to 1.13.2, and why. From 1.14 on it has every item. */
+function kept (reports) {
+  const some = reports.map(r => r.protocol).filter(p => p > 47 && p < 477)
+  if (!some.length) return []
+  const missing = some.map(p => lackedWorn(p).map(i => ({ why: staysFor(i, newest) })))
+  const range = counts => Math.min(...counts) === Math.max(...counts) ? `${counts[0]}` : `${Math.min(...counts)} to ${Math.max(...counts)}`
+  const per = why => range(missing.map(m => m.filter(i => i.why === why).length))
+  return [
+    '## With the pack on 1.9 to 1.13.2', '',
+    'From 1.14 on Refract\'s resource pack shows every item as itself. These games choose a picture only by how worn an item is, so there an item goes',
+    `as a sword, a tool or a piece of armor whose wear stands for it. That gives ${range(missing.map(m => m.filter(i => !i.why).length))} of the ${range(missing.map(m => m.length))} missing items their own look. The others keep the`,
+    'stand-in they have without the pack, because their stand-in does something in the player\'s hand that a sword doesn\'t, and being usable goes before looks:', '',
+    ...table(['Item', 'How many', 'Why'], Object.entries(KEEPS).map(([why, [what, because]]) => [what, per(why), because]))
+  ]
+}
 
 // The faults of a stand-in, each with its heading and what it means to a player.
 const OF_A_STAND_IN = {
@@ -125,6 +156,7 @@ export function itemReport (reports, stacks, reasons) {
     })
     out.push(`### ${title}`, '', ...(text ? [text, ''] : []), ...table(['Items', 'What', 'Shown as', 'Versions', 'Why'], body), ...note)
   }
+  out.push(...kept(reports))
   out.push('## What a creative player\'s stack loses', '',
     'In survival the server keeps every stack itself, and none of this happens. A server in creative mode keeps the stack the player\'s game sends.', '')
   const back = rows(reports, f => BACK.includes(f.class), f => `${f.variant}\t${f.class}\t${f.class === 'lost' ? f.detail : f.detail.split(':')[0]}`)

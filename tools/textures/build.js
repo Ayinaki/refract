@@ -13,12 +13,13 @@ import { crc32 } from 'node:zlib'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+import { aims } from './aims.js'
 import { chooseBlocks, dressBlocks } from './blocks.js'
 import { CLIENTS, meta } from './clients.js'
 import { dataFile, itemId, items, rarity } from './data.js'
 import { factsOf } from './facts.js'
 import { Files, text } from './files.js'
-import { NAMED, dressItems, dressWorn } from './items.js'
+import { NAMED, dressItems, dressWorn, staysFor } from './items.js'
 import { Jar, VERSION, fetchJar, locate } from './jar.js'
 import { above, below } from './mappings.js'
 import { FLAT, dressStones, oldStates } from './old.js'
@@ -36,6 +37,7 @@ const MADE = path.join(HERE, 'made.json')
 // What facts/fetch.mjs wrote.
 const FACTS = path.join(OUT, 'facts')
 const PAGE = path.join(ROOT, 'docs/BLOCK_LOOKS.md')
+const AIMS = path.join(HERE, 'aims.json')
 
 /** The first protocol whose models can go by how worn an item is. */
 const WORN = 107
@@ -71,10 +73,21 @@ const nameOf = (list, protocol) => {
   return { get: id => names.get(protocol < 393 ? id >> 4 : id) }
 }
 
-// The items a client lacks that don't stack, each with its stand-in as an item of 26.4.
-const unstacked = protocol => {
+// Before 1.13 there is one spawn egg, and its data says of which mob. The mappings only have the egg, so these are the
+// mobs the games up to 1.12.2 have one for, by the first protocol that has them.
+const EGGS = [
+  [107, 'creeper skeleton spider zombie slime ghast zombified_piglin enderman cave_spider silverfish blaze magma_cube bat witch endermite guardian shulker pig sheep cow chicken squid wolf mooshroom ocelot horse rabbit villager'],
+  [210, 'polar_bear'],
+  [315, 'elder_guardian wither_skeleton stray husk zombie_villager skeleton_horse zombie_horse donkey mule evoker vex vindicator llama'],
+  [335, 'parrot']
+].flatMap(([since, mobs]) => mobs.split(' ').map(mob => [`${mob}_spawn_egg`, since]))
+
+/** The items a client from 1.9 to 1.13.2 lacks, each with its stand-in as an item of 26.4: [{ name, id, base }]. */
+export function lackedWorn (protocol) {
   const [down, up] = [below(protocol, 'item'), above(protocol, 'item')]
-  return missingItems(protocol, new Map()).filter(i => items.get(i.name).stackSize === 1).map(i => [i.id, up[down[i.id]]])
+  const all = [...items.values()]
+  const own = new Set(EGGS.filter(([, since]) => protocol >= since).map(([egg]) => egg))
+  return missingItems(protocol, new Map()).filter(i => !own.has(i.name)).map(i => ({ ...i, base: all[up[down[i.id]]].name }))
 }
 
 /** Everything about the pack for one line of clients.js. `world` is what is known of the newest version. */
@@ -92,16 +105,13 @@ export async function make (entry, world, minecraftData) {
   if (protocol >= WORN) {
     const list = dataFile(minecraftData, version, 'items')
     const names = nameOf(list, protocol)
-    const missing = missingItems(protocol, names)
+    const missing = protocol >= 477 ? missingItems(protocol, names) : lackedWorn(protocol)
     lacks = missing.length
     const named = name => names.get(down[itemId(name)])
     if (protocol >= 477) looks = dressItems(files, missing, named)
     else {
-      const up = above(protocol, 'item')
-      const all = [...items.values()]
-      const usual = missing.map(i => ({ ...i, base: all[up[down[i.id]]].name }))
       const lasts = new Map(list.map(i => [i.name, i.maxDurability ?? 0]))
-      ;({ looks, bases } = dressWorn(files, usual, named, name => lasts.get(named(name)), items))
+      ;({ looks, bases } = dressWorn(files, missing, named, name => lasts.get(named(name)), items))
     }
   }
   const flat = protocol < FLAT
@@ -122,8 +132,12 @@ export async function make (entry, world, minecraftData) {
   const stones = chosen && flat ? dressStones(files, chosen.shown) : []
   looks.push(...stones.map(({ name, as }) => ({ id: itemId(name), name, as, look: 0, uses: 0 })))
   if (!looks.length && !chosen?.shown.length) return null
-  // On 1.8 an item gets no look of its own, only its block's, and up to 1.13.2 only one that doesn't stack.
-  const table = (p, registry) => registry === 'block_state' || protocol >= 477 ? below(p, registry) : unstacked(p)
+  // On 1.8 an item gets no look of its own, only its block's, and up to 1.13.2 only some do. What an older one of
+  // these games lacks besides, such as 1.11's iron nugget, stays its stand-in there. All that stack go as the same sword
+  // whatever their stand-in is, which on 1.11 is a gold nugget for a copper one.
+  const dressed = new Set(looks.map(i => i.id))
+  const worn = p => lackedWorn(p).filter(i => dressed.has(i.id)).map(i => [i.id, staysFor(i, items) ?? (items.get(i.name).stackSize > 1 || i.base)])
+  const table = (p, registry) => registry === 'block_state' || protocol >= 477 ? below(p, registry) : worn(p)
   for (const registry of [...(protocol < WORN ? [] : ['item']), ...(chosen ? ['block_state'] : [])]) {
     const own = table(protocol, registry).join()
     const other = protocols.find(p => table(p, registry).join() !== own)
@@ -276,6 +290,8 @@ function write (made, packs) {
   return { sizes, entries, recipe: bytes.length, table: looks.length }
 }
 
+const listed = all => `{\n${Object.entries(all).map(e => `  ${e.map(v => JSON.stringify(v)).join(': ')}`).join(',\n')}\n}\n`
+
 async function main () {
   const { values: options } = parseArgs({ options: { check: { type: 'boolean' }, only: { type: 'string' }, 'minecraft-data': { type: 'string', default: path.join(ROOT, '../refract-ref/minecraft-data') } } })
   if (options.check) {
@@ -315,6 +331,7 @@ async function main () {
   if (wrong.length) throw new Error(`${wrong.length} faults in the packs:\n${wrong.slice(0, 40).join('\n')}`)
   const { parts, files } = first.where
   if (!asked) fs.writeFileSync(PAGE, report(there.filter(p => p.chosen).map(p => ({ versions: spoken(p.protocols, p.version, options['minecraft-data']), chosen: p.chosen }))))
+  if (!asked) fs.writeFileSync(AIMS, listed(aims(world.facts, new Set(there.flatMap(p => p.chosen?.shown ?? []).filter(s => s.looks.some(l => !l.carrier.only)).map(s => s.block.name)))))
   if (!asked) fs.writeFileSync(MADE, `{
   "inputs": ${JSON.stringify(inputs())},
   "version": ${JSON.stringify(VERSION)},
