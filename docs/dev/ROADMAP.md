@@ -84,7 +84,6 @@ packets. Its rows marked "Open" are what is left:
 
 - **The recipe book is empty** on 1.12 to 1.21.1. *Read in code.* From 1.13 its recipes go out in the same packet as the
   stonecutter's (`engine/steps/s767_768/cutting.calx`), so time a first join before and after.
-- **The smithing table doesn't open** on clients older than 1.19.4. *Read in code.* It needs a stand-in window.
 - **The second beacon effect and the ender chest** are not checked.
 - **Other windows**: storage, crafting, furnaces, brewing, anvil, enchanting, beacon, trading, riding, lectern, workshops. The
   stages for them are in #167. 1.11.2, 1.18.2, 1.20.1, 1.20.4 and 1.21.1 were never gone through, nor brewing on 1.20.6 and
