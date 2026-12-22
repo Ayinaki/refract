@@ -5,7 +5,8 @@ module steps.s764_765.clientbound
 
 import nbt.tag.{Form, copy, skip}
 import step.{Ctx, Handler}
-import steps.s764_765.store.{CRAFTER_RESULT, FALLING_BLOCK, Store, TNT, TNT_BLOCK_STATE}
+import steps.s764_765.crafter.{RESULT, pane}
+import steps.s764_765.store.{FALLING_BLOCK, Store, TNT, TNT_BLOCK_STATE}
 import types.chunk.{sections}
 import types.substitute.{note}
 import types.v120
@@ -287,22 +288,41 @@ impl Handler<Store> for GameEvent {
     }
 }
 
+/// Whether the stack that comes next is one. Reads nothing.
+pub fn holds(ctx: mut Ctx<Store>) -> bool ! Error {
+    let start = ctx.r.mark()
+    let there = try ctx.r.present()
+    ctx.r.seek(start)
+    return there
+}
+
 /// `window_items` (vanilla `container_set_content`). The crafter's result slot, the last,
-/// goes.
+/// goes, and a slot that is off shows a pane (`crafter`).
 pub struct ContainerContent {}
 
 impl Handler<Store> for ContainerContent {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let window = try ctx.r.u8()
         ctx.w.u8(window)
-        ctx.w.varint(try ctx.r.varint())
-        let crafter = ctx.store.crafter == some(i32(window))
+        let state = try ctx.r.varint()
+        ctx.w.varint(state)
+        let crafter = ctx.store.crafter.is(i32(window))
         let n = try ctx.r.count(MAX_LIST)
-        let kept = if crafter and n > usize.wrap(CRAFTER_RESULT) { usize.wrap(CRAFTER_RESULT) } else { n }
+        let kept = if crafter and n > usize.wrap(RESULT) { usize.wrap(RESULT) } else { n }
         ctx.w.varint(i32.wrap(kept))
+        if crafter { ctx.store.crafter.state = state }
         var scrap = Writer.new()
         for i in 0usize..n {
             if i < kept {
+                if crafter {
+                    let there = try holds(mut ctx)
+                    ctx.store.crafter.fill(i32.wrap(i), there)
+                    if ctx.store.crafter.barred(i32.wrap(i)) {
+                        _ = try ctx.r.present()
+                        pane(mut ctx.w)
+                        continue
+                    }
+                }
                 note(mut ctx)
                 try v120.slot(ctx.store.down, mut ctx.r, mut ctx.w)
             } else {
@@ -310,12 +330,14 @@ impl Handler<Store> for ContainerContent {
                 try v120.slot(ctx.store.down, mut ctx.r, mut scrap)
             }
         }
+        if crafter { ctx.store.crafter.carried = some(try holds(mut ctx)) }
         note(mut ctx)
         try v120.slot(ctx.store.down, mut ctx.r, mut ctx.w)
     }
 }
 
-/// `set_slot` (vanilla `container_set_slot`). The crafter's result slot goes.
+/// `set_slot` (vanilla `container_set_slot`). The crafter's result slot goes, and one that is off shows
+/// a pane while it is empty.
 pub struct ContainerSetSlot {}
 
 impl Handler<Store> for ContainerSetSlot {
@@ -323,29 +345,55 @@ impl Handler<Store> for ContainerSetSlot {
         let window = try ctx.r.i8()
         let state = try ctx.r.varint()
         let slot = try ctx.r.i16()
-        if ctx.store.crafter == some(i32(window)) and i32(slot) == CRAFTER_RESULT {
+        let crafter = ctx.store.crafter.is(i32(window))
+        if crafter and i32(slot) == RESULT {
             return
         }
         var out = Writer.new()
         out.i8(window)
         out.varint(state)
         out.i16(slot)
+        if window == -1 { ctx.store.crafter.carried = some(try holds(mut ctx)) }
+        if crafter {
+            ctx.store.crafter.state = state
+            let there = try holds(mut ctx)
+            ctx.store.crafter.fill(i32(slot), there)
+            if ctx.store.crafter.barred(i32(slot)) {
+                pane(mut out)
+                ctx.to_client("set_slot", out)
+                return
+            }
+        }
         note(mut ctx)
         try v120.slot(ctx.store.down, mut ctx.r, mut out)
         ctx.to_client("set_slot", out)
     }
 }
 
-/// `craft_progress_bar` (vanilla `container_set_data`): the crafter's data (which slots are
-/// disabled, whether it is powered) goes, as a dispenser has none.
+/// Shows whether slot `slot` of the open crafter, an empty one, is off.
+pub fn show_switch(ctx: mut Ctx<Store>, window: i32, slot: i32) {
+    var out = Writer.new()
+    out.i8(i8.wrap(window))
+    out.varint(ctx.store.crafter.state)
+    out.i16(i16.wrap(slot))
+    if ctx.store.crafter.barred(slot) { pane(mut out) } else { out.present(false) }
+    ctx.to_client("set_slot", out)
+}
+
+/// `craft_progress_bar` (vanilla `container_set_data`): a dispenser has none. The crafter's first nine say
+/// which slots are off, and the last whether it is powered.
 pub struct ContainerSetData {}
 
 impl Handler<Store> for ContainerSetData {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let window = try ctx.r.u8()
-        if ctx.store.crafter != some(i32(window)) {
+        let window = i32(try ctx.r.u8())
+        if not ctx.store.crafter.is(window) {
             ctx.pass()
+            return
         }
+        let slot = i32(try ctx.r.i16())
+        let off = (try ctx.r.i16()) != 0
+        if ctx.store.crafter.set(slot, off) { show_switch(mut ctx, window, slot) }
     }
 }
 
@@ -355,9 +403,7 @@ pub struct ContainerClose {}
 impl Handler<Store> for ContainerClose {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let window = try ctx.r.u8()
-        if ctx.store.crafter == some(i32(window)) {
-            ctx.store.crafter = none
-        }
+        if ctx.store.crafter.is(i32(window)) { ctx.store.crafter.close() }
         ctx.pass()
     }
 }

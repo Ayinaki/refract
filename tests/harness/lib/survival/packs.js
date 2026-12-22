@@ -11,6 +11,8 @@ export const READY_WITHIN = 150000
 
 /** Turns the packs on for every version that has one. */
 export const PACKS_ON = 'newer_textures = true\nnewer_textures_1_8 = true\n'
+/** Turns them off. A bot that joins again once they are made would be asked, and the world waits for its answer. */
+export const PACKS_OFF = 'newer_textures = false\n'
 
 /** Whether Refract makes a pack for this version. */
 export function hasPack (protocol) {
