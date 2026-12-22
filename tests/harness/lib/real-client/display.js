@@ -3,7 +3,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { startProcess } from '../proc.js'
 
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms))
@@ -64,6 +64,13 @@ export async function startDisplay ({ width, height, dir, number = 99 }) {
     tool,
     /** The whole screen, as a PNG. */
     shot: (file) => { fs.mkdirSync(path.dirname(file), { recursive: true }); tool('import', ['-window', 'root', file]) },
+    /** The same without waiting for it: the picture is of now, and the promise is for the file. */
+    shotNow: (file) => new Promise((resolve, reject) => {
+      fs.mkdirSync(path.dirname(file), { recursive: true })
+      const p = spawn('import', ['-window', 'root', file], { env: { ...process.env, ...env }, stdio: 'ignore' })
+      p.on('error', reject)
+      p.on('close', code => code === 0 ? resolve() : reject(new Error(`import ${file}: status ${code}`)))
+    }),
     /** A fingerprint of the pixels in a part of a picture: equal pixels, equal fingerprint. */
     pixels: (file, x, y, w, h) => tool('convert', [file, '-crop', `${w}x${h}+${x}+${y}`, '+repage', '-format', '%#', 'info:']).trim(),
     key: (name) => { tool('xdotool', ['key', '--delay', '60', name]) },

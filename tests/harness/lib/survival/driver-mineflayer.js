@@ -324,8 +324,9 @@ export class MineflayerDriver {
     const wire = stack => stack ?? Item.toNotch(null)
     const packet = { windowId: screen?.id ?? 0, slot, mouseButton: button, mode }
     if (protocol <= 754) {
-      // The stack the click found, which only a plain click reports.
-      Object.assign(packet, { action: ++this.clicks, item: wire(mode === 0 && slot >= 0 ? before[slot] : null) })
+      // The stack the click found. Of a shift click a game reports it if any of it went, from 1.12 on only if some is left.
+      const reports = mode === 0 ? slot >= 0 : mode === 1 && slot in next.slots && (protocol < 335 || next.slots[slot])
+      Object.assign(packet, { action: ++this.clicks, item: wire(reports ? before[slot] : null) })
     } else {
       packet.changedSlots = Object.entries(next.slots).map(([n, stack]) => ({ location: Number(n), item: wire(stack) }))
       packet.cursorItem = wire(next.cursor)
@@ -457,6 +458,8 @@ export class MineflayerDriver {
   closeInventory () {
     this.closeWindow()
     this.wire.write('close_window', { windowId: 0 })
+    // A game drops what is at the cursor.
+    this.setCursor(null)
   }
 
   /** Item entities the client has, with their wire stacks. */
