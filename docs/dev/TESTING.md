@@ -680,7 +680,8 @@ other ones to the game, so digging, placing and moving them is worth a second ru
 ### Playing with latency
 
 `--budget <ms>` lowers the time the server lets the plugin take for one packet, which is 20 ms on a normal server. With 5
-a packet that is slow here fails the run, before it throws out a player on a slower machine.
+a packet that is slow here fails the run, before it throws out a player on a slower machine. A server built from a Calcite with
+[#1465](https://github.com/ellipog/calcite/pull/1465) says which packet it was, for whom and how large, and the harness adds the name of an older client's.
 
 `--latency <ms>` puts a relay with that round trip between the client and the server. It is for
 `fast-clicks`, where a late answer can overtake the next click, and `teleport`, where moves are still on

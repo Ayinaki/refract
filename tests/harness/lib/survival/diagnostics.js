@@ -1,5 +1,8 @@
 // The plugin's own account of a run: the lines debug mode writes to the server log.
 // docs/dev/DEBUG.md describes them.
+import { packetTable } from '../protocol.js'
+import { loadVersion } from '../versions.js'
+
 const LINE = /\[refract\] (.*)$/
 
 export function pluginConfig ({ trace = false, username }) {
@@ -24,7 +27,17 @@ export function traceLines (lines, re = /./) {
  */
 export function overBudget (lines) {
   const line = lines.find(l => /Plugin refract ran (?:out of|over)/.test(l))
-  return line ? line.slice(line.indexOf('Plugin refract ran')).replace(/ \(fault \d+ of \d+\).*$/, '') : null
+  return line ? withPacketName(line.slice(line.indexOf('Plugin refract ran')).replace(/ \(fault \d+ of \d+\).*$/, '')) : null
+}
+
+/** Calcite names the packets of its own version. For an older client's it has only the number: `in play packet 14 of protocol 393`. */
+function withPacketName (said) {
+  return said.replace(/\bin (\w+) packet (\d+) of protocol (\d+)/, (all, state, id, protocol) => {
+    try {
+      const name = packetTable(loadVersion(Number(protocol)), state, 'toServer').byId.get(Number(id))
+      return name ? `${all} (${name})` : all
+    } catch { return all }
+  })
 }
 
 /** The `n` packets with the largest bodies in these trace lines, each name once: `window_items to the client, 214,312 bytes`. */
