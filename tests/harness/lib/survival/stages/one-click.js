@@ -30,12 +30,14 @@ export default {
       await ctx.put(HERE, block)
       await ctx.idle(300)
       const ms = client.digMs(HERE)
-      const due = Math.max(ticks * TICK, ms)
+      const due = ticks * TICK
+      // A game that has the block digs it itself, and the levels of haste that hurry it only come close to the server's speed.
+      const latest = due * (ms > 0 ? 1.2 : 1) + slack
       const wait = ticks <= PATIENCE
       const start = Date.now()
       await client.dig(HERE, { ms })
       let [back, gone, clear] = [null, null, null]
-      for (let asked = 0; Date.now() - start < (wait ? due : 0) + slack && !(gone && clear);) {
+      for (let asked = 0; Date.now() - start < (wait ? latest : slack) && !(gone && clear);) {
         const shown = !client.block(HERE)?.air
         if (shown) { back ??= Date.now() - start; clear = null } else clear ??= Date.now() - start
         if (!gone && Date.now() - asked > 100) {
@@ -48,7 +50,7 @@ export default {
       const evidence = () => ctx.packets(/block_dig|block_change|acknowledge/, start, 14)
       rows.push(`${what} ${ms}/${due} ms: ${back == null ? 'not back' : `back ${back}`}, ${gone == null ? 'not through' : `through ${gone}`}`)
       if (ms === 0 && ticks > LONG && (back ?? Infinity) > slack) ctx.problem(`${what}: takes the server ${due} ms, and the client ${back == null ? 'never shows it again' : `shows it again after ${back} ms`}`, evidence())
-      if (wait && gone == null) ctx.problem(`${what}: takes the server ${due} ms, and is still there after ${due + slack} ms`, evidence())
+      if (wait && gone == null) ctx.problem(`${what}: takes the server ${due} ms, and is still there after ${latest} ms`, evidence())
       else if (wait && clear == null) ctx.problem(`${what}: broken on the server after ${gone} ms, but the client still shows it`, evidence())
       else if (gone != null && gone < due * 0.7 - TICK) ctx.problem(`${what}: takes the server ${due} ms, and is gone after ${gone} ms`, evidence())
       await server.setBlock(HERE, 'air')
