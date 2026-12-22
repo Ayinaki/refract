@@ -627,6 +627,8 @@ with the thirteen stages from `storage` on.
 | `stacks` | Fifteen stacks with all they carry: an enchanted, named and worn sword, a filled shulker box and bundle, potions, tipped arrows, books, trimmed armor, rockets, a loaded crossbow, netherite, a mace, wind charges and a goat horn. Each is taken, put down, shift-clicked, swapped with number keys and the off hand, split, dragged, collected with a double click, thrown out and picked up. The server's stack is the same afterwards to the last component. The report counts the clicks the server had to correct. |
 | `wearing` | Copper and netherite armor, a turtle helmet, elytra, trimmed and dyed armor, heads and a shield go on with the use button, by hand and with a shift click, and come off again. A helmet used with another one on changes places with it. A second client sees each of them on the player as it should, and sees them gone. |
 | `bundle` | A bundle in the player's own window takes in stone and logs with the button the client's version has for it, gives them back on a right click, also from the cursor, changes round with a stack from 1.17 on, and keeps what it holds as it is moved. |
+| `shelves` | Books go into all six spots of a chiselled bookshelf and out again, six kinds of item into a decorated pot that is then broken, and stacks are swapped on the three spots of a shelf, one at a time and all at once with power. On a version without the block the bot uses the item in hand as well, as that game does. Nothing is lost, doubled, thrown or eaten. |
+| `used-once` | 28 blocks that an older client has as another one are clicked with a pearl, a lava or water bucket, a snowball, a bow or food in the hand: once as a click that ends there, and once as the older game does it, which goes on and uses the item too. The player and the block are the same afterwards. Where a block takes no click, the item works. The same with a pearl in the other hand, and with mobs that take an item: an allay, an axolotl, a tadpole, a goat and a happy ghast. |
 | `creative` | A creative player moves stacks with a model, a stack size, colors, data of a plugin's own and more, and splits one. The server has them afterwards exactly as they were. |
 | `hoard` | A double chest of full shulker boxes with 27 more in the inventory opens five times in a row with every box in it. The player takes one out by hand, one with a shift click and one with a number key, and moves one in creative mode there and back: each is the same box with the same things in it. Then an ender chest of full boxes, a full box opened with boxes in the inventory, a hopper that fills an open chest, and a full box picked up from the ground. |
 | `mounts` | Horse, camel, pig, strider, boat, raft, minecart, happy ghast and nautilus: got on with a right click, ridden ahead by that version's own rules, and got off with the sneak key. The distance is the one the game's formulas give, and server and client have the mount in the same place. On 1.8 a horse and a camel also go where the player looks, the horse jumps as high as its jump strength says, and the camel dashes. Where the server moves the mount, the row says how long after the key the client sees it move. |
@@ -816,8 +818,9 @@ programs as cores running from before the start until the packs are ready, which
 take too long. The report says how many it dropped; on GitHub's machines that has been none so far. Then the versions named join one after another, and each must be offered its pack and get it.
 `--busy` loads every core, so run it in the workflow and never on a machine someone is using.
 
-The other parts let the plugin fetch its textures from servers that get it wrong, and join with bots that accept,
-decline, lose or ignore the pack, and with a server that has a pack of its own: there Refract's must come beside it from
+The other parts let the plugin fetch its textures from servers that get it wrong, join with bots that accept,
+decline, lose or ignore the pack, try the message on 1.8 (`lib/textures-asked.js`), where five players click in it as a game
+does, the server is started again, and they come back, and join a server that has a pack of its own: there Refract's must come beside it from
 1.21.2 on and not at all up to 1.20.2. On 1.20.3 to 1.21.1 it must come beneath it. The server's changes a stand-in and a block there, and only what
 stands on those may lose its look. The same again with a pack that can't be read, which must leave every stand-in. [LEGACY_TEXTURES.md](LEGACY_TEXTURES.md) says what they showed.
 
@@ -1047,6 +1050,44 @@ node tests/harness/bin/semantics.js 404 --packet boss_bar  # one step, by its lo
 
 It is a tool for the person who works on a step, not a check. Many of its lines are right: the values are made up, so handlers refuse
 some, and a changed number is often the point of the step. Read the ones about your packet.
+
+## Placing and using every block
+
+The survival suite plays with chosen blocks. This one goes through all of them: players of an old version
+place every item that places a block (on the ground, on two walls, under a ceiling, on itself and at their
+feet) and click every block with an empty hand and with the items that do something to it. A 26.4.1 client
+looks on and says what became of the blocks, and that is compared with the same clicks by a 26.4.1 player.
+
+Each click goes where that version's own client would send it: along the line from the eye to the first outline
+it meets, with the outlines of the blocks it is shown. Those come from Mojang's servers
+([tools/blocks](../../tools/blocks/README.md)) and are not in the repository.
+
+```sh
+cd tests/harness
+# What 26.4.1 does. Twice, so what depends on chance is known and left out.
+node bin/block-use.js --task <name> --facts <folders> --reference <file> --clients 26.4.1
+node bin/block-use.js --task <name> --facts <folders> --reference <file> --clients 26.4.1
+node bin/block-use.js --task <name> --facts <folders> --reference <file> --clients 1.8.9,1.12.2,1.16.5
+```
+
+Thirty players (`--players 30`) take about twenty minutes for the first reference, and five to ten for each run after, which only
+tries what did something. A state is told as if the player looked east, since the same block may stand on another side of the
+player from run to run.
+
+`--what place`, `water`, `hand` or `tools` plays one part, and `--only <regex>` some blocks. With `--trace` every
+player's packets are in the log folder. The bots don't guess
+ahead as a client does. Instead each click is checked for the server's word on the two places a client may have
+changed by itself, and a click without it is a block that stays wrong.
+
+A case that differs is played once more at the end, by at most eight players, and told only if it differs again: when the machine stands still
+for some seconds, a hundred answers come too late. `<protocol>-once.json` in the log folder has those that differed only the first time. The same
+case there in every run is worth a look.
+
+What is left out, as it isn't a fault: a second click that meets another side of the block just placed, because the
+stand-in has another form there (the log says how many), where a dragon egg jumps to, how old a fire is and where it goes on to, what lies around from the click before, the light a daylight
+detector measures and the age a vine starts with. A block an old client can't point at at all, such as water, is
+only told if a click does something to it on 26.4.1. Water plants before 1.13 and fire before 1.16 are not clicked: those clients have nothing there to aim at. TNT
+doesn't go off in these runs, or it would take the blocks of the players beside it.
 
 ## Real-client checks
 

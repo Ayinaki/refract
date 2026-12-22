@@ -7,4 +7,4 @@
 module gen.looks
 
 pub const RECIPE: [u8; 540176] = embed("textures.bin")
-pub const LOOKS: [u8; 172124] = embed("looks.bin")
+pub const LOOKS: [u8; 172521] = embed("looks.bin")

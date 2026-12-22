@@ -304,10 +304,18 @@ export class ModernDriver {
   useItem () { this.send('use_item', { hand: 'main_hand', sequence: ++this.serial, rotation: { x: this.at.yaw, y: this.at.pitch } }) }
   /** Lets go of the use button. */
   letGo () { this.action(digStatus(this.protocol).letGo, { x: 0, y: 0, z: 0 }, 0) }
+  useOtherHand (pos, face) {
+    this.send('block_place', {
+      hand: 'off_hand', location: pos, direction: face, cursorX: 0.5, cursorY: 0.5, cursorZ: face === 2 ? 0 : 0.5,
+      insideBlock: false, worldBorderHit: false, sequence: ++this.serial
+    })
+    this.send('use_item', { hand: 'off_hand', sequence: ++this.serial, rotation: { x: this.at.yaw, y: this.at.pitch } })
+  }
+
   swapHands () { this.action(digStatus(this.protocol).swap, { x: 0, y: 0, z: 0 }, 0) }
 
-  async use (pos, face = 1) {
-    const normal = [[0.5, 0, 0.5], [0.5, 1, 0.5], [0.5, 0.5, 0], [0.5, 0.5, 1], [0, 0.5, 0.5], [1, 0.5, 0.5]][face]
+  async use (pos, face = 1, point = null) {
+    const normal = point ? [point.x, point.y, point.z] : [[0.5, 0, 0.5], [0.5, 1, 0.5], [0.5, 0.5, 0], [0.5, 0.5, 1], [0, 0.5, 0.5], [1, 0.5, 0.5]][face]
     this.send('block_place', {
       hand: 'main_hand', location: pos, direction: face, cursorX: normal[0], cursorY: normal[1], cursorZ: normal[2],
       insideBlock: false, worldBorderHit: false, sequence: ++this.serial
@@ -320,6 +328,9 @@ export class ModernDriver {
       .map(m => ({ id: m.entityId, d: Math.hypot(m.x - pos.x, m.y - pos.y, m.z - pos.z) })).filter(m => m.d < within).sort((a, b) => a.d - b.d)
     return near[0]?.id ?? null
   }
+
+  /** What the client has entity `id` as. */
+  mobName (id) { return this.world.mobs.get(id)?.kind?.name }
 
   async useEntity (id, sneaking = false) {
     this.send('use_entity', { target: id, hand: 'main_hand', location: { x: 0, y: 1, z: 0 }, sneaking })

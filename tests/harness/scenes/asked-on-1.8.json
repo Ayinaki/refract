@@ -1,0 +1,24 @@
+{
+  "steps": [
+    { "command": "setblock 2 -60 0 minecraft:leaf_litter[facing=south,segment_amount=3]" },
+    { "shot": "the message as it comes" },
+    { "key": "t" },
+    { "shot": "the message with the chat open" },
+    { "chat": "[Make the folder]" },
+    { "chat": "server-resource-packs" },
+    { "chat": "turn the textures on" },
+    { "question": 1 },
+    { "shot": "the pack is on" },
+    { "command": "clear {player}" },
+    { "command": "item replace entity {player} hotbar.0 with minecraft:leaf_litter 5" },
+    { "command": "item replace entity {player} hotbar.1 with minecraft:moss_block 5" },
+    { "command": "setblock 3 -60 0 minecraft:leaf_litter[facing=south,segment_amount=3]" },
+    { "command": "setblock 3 -60 2 minecraft:moss_block" },
+    { "stand": [0.5, 0, 0.5], "look": [3.5, 0, 1] },
+    { "wait": 1000 },
+    { "shot": "blocks set before and after" },
+    { "say": "/refract textures" },
+    { "wait": 1000 },
+    { "shot": "asked for again" }
+  ]
+}

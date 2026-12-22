@@ -6,6 +6,7 @@ import { cli, run, writeJson } from '../lib/cli.js'
 import { cacheRoot, repoRoot } from '../lib/paths.js'
 import { slotFor, taskFrom } from '../lib/ports.js'
 import { runFetching } from '../lib/texture-fetch.js'
+import { runAsked } from '../lib/textures-asked.js'
 import { runFirstStart, runFresh, runRestarts, runSlowAnswer, runTextures } from '../lib/textures.js'
 import { PROTOCOLS, toProtocol } from '../lib/versions.js'
 
@@ -15,7 +16,7 @@ Puts refract.calcite in the plugins folder of a server nobody has set up, restar
 every version: each gets its pack, with no setting, address or port given. Then lets the plugin fetch
 its textures on a new server, and from servers that get it wrong. Last it joins with bots that accept,
 decline, lose or ignore the pack, and checks which blocks and items reach each and what the server
-keeps. One server runs at a time.
+keeps, and with 1.8 bots that are asked in the chat. One server runs at a time.
 
   --clients <a,b>    default 1.8.9,1.14.4,1.16.5,1.20.1,1.21.1,1.21.4,1.21.11, or "none"
   --fresh <a,b>      which join the server nobody has set up, default "all", or "none"
@@ -28,6 +29,7 @@ keeps. One server runs at a time.
   --busy <a,b>       also join one on a machine that had far too much to do while the packs were made.
                      It loads every core, so run it where nobody else works (default "none")
   --fetch <a,b>      only these fetches, or "none" (default all)
+  --no-asked         leave out the message on 1.8
   --plugin <path>    default build/plugin/refract.calcite
   --calcite <exe>    default $REF/calcite-server/calcite/calcite[.exe]
   --log-dir <dir>    default tests/harness/.cache/textures/<time>
@@ -44,6 +46,7 @@ run(async () => {
     empty: { type: 'string', default: 'none' },
     busy: { type: 'string', default: 'none' },
     fetch: { type: 'string' },
+    'no-asked': { type: 'boolean' },
     plugin: { type: 'string' },
     calcite: { type: 'string' },
     'log-dir': { type: 'string' },
@@ -92,6 +95,7 @@ run(async () => {
       clients.push({ protocol, ok: false, error: e.stack, runs: [] })
     }
   }
+  if (!values['no-asked']) clients.push(await runAsked({ task: slot, plugin, calcite: values.calcite, logDir: path.join(logDir, 'asked'), log }).catch(e => ({ protocol: 47, ok: false, error: e.stack, runs: [] })))
   for (const c of clients) {
     log(`${c.protocol}: ${c.ok ? 'PASS' : 'FAIL'}${c.error ? ` ${c.error}` : ''}`)
     for (const r of c.runs) log(`  ${r.answer}: ${r.problems.length ? r.problems.slice(0, 6).join(' | ') : 'ok'} ${JSON.stringify(r.times)}`)

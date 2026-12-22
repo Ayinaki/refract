@@ -37,7 +37,6 @@
 module steps.s777_778.items
 
 import nbt.tag.{Form, copy}
-import std.nbt.{Tag}
 import steps.s777_778.looks.{ItemLooks}
 import steps.s777_778.maps.{DISPENSE_BEHAVIOR, Maps, SILENT_777}
 import types.hashed.{Hashed}
@@ -150,8 +149,8 @@ impl Items {
                 _ = patch.give(c, c, sent)
             }
             try looks.wear(item, mut patch)
-            if let (shown, name) = looks.goes_as(item) {
-                try patch.stand_for(self.maps.ids.from, item, Tag.String(name), named, kinds)
+            if let (shown, name, rarity) = looks.goes_as(item) {
+                try patch.stand_for(self.maps.ids, item, name, rarity, named, kinds)
                 return try self.maps.item(shown)
             }
             return try patch.settle(self.maps.ids, item, mapped, named, kinds)
@@ -160,7 +159,7 @@ impl Items {
         // Going up `mapped` is the item the client's stack is of, and the mark may name another.
         var real: i32? = none
         if let meant = try patch.marked(self.maps.ids.to) {
-            if let (shown, _) = looks.goes_as(meant) {
+            if let (shown, _, _) = looks.goes_as(meant) {
                 if shown == mapped {
                     _ = try patch.restore(self.maps.ids.to, kinds)
                     real = some(meant)
@@ -223,7 +222,7 @@ impl Items {
         // Some items go as another one for their look alone.
         if let looks = self.looks {
             if let meant = click.real {
-                if let (shown, _) = looks.goes_as(meant) {
+                if let (shown, _, _) = looks.goes_as(meant) {
                     if shown == mapped { real = some(meant) }
                 }
             }

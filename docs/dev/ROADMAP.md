@@ -32,8 +32,8 @@ Take an entry out in the pull request that fixes it, and add what you find.
   said yes to it. What it would win, hide and cost is in [LEGACY_TEXTURES](LEGACY_TEXTURES.md#an-idea-one-pack-out-of-the-servers-and-ours).
 - **The packs behind a proxy** are not tried. Calcite serves them on the address the player joined on, which with Velocity in
   front is the proxy's.
-- **On 1.8 the server list has to allow resource packs first**, and nothing tells the player so. A chat message at the first join
-  would. *Read in code.*
+- **After a yes in 1.8's chat, blocks already in sight keep their old look** until the player joins again. *Measured* with bots.
+  Sending the chunks once more would mend it. Start: `settle` in `engine/steps/s777_778/packs.calx`.
 - **Three items are lit a little differently in a slot** up to 1.16.5: `calibrated_sculk_sensor`, `shelf_mushroom` and `decorated_pot`.
   *Seen in Mojang's own client.* Those games can't light them from the front, see [LEGACY_TEXTURES](LEGACY_TEXTURES.md).
 
@@ -87,9 +87,11 @@ packets. What is left:
 - **Stand-ins that are not solid where the block is**: lanterns, candles, amethyst, bamboo, rods, wall hanging signs and pitcher
   crops on versions without them. Who walks into one is put back until they turn away. *Measured* with bots on 1.8.9, 1.13.2 and
   1.16.5. Those versions have nothing small and solid that looks like them.
-- **Placing and using has not been gone through**: both halves of doors, beds and tall plants after a refusal, slabs onto slabs,
-  blocks that turn by the player's look, placing against a stand-in, buckets and waterlogging before 1.13, and every block that
-  answers a click. `place`, `use` and `refused` in the survival suite cover samples.
+- **A refused placing is only tried on samples**: both halves of doors, beds and tall plants, slabs onto slabs and buckets when the
+  server says no (`refused` in the survival suite). What is allowed has been gone through: every item placed on land and in water, and
+  every block clicked with an empty hand and 29 items, does on 1.8.9, 1.12.2, 1.13.2, 1.16.5 and 1.21.1 what it does on 26.4.1
+  ([how](TESTING.md#placing-and-using-every-block)). *Verified end to end* with bots; on 1.12.2 and 1.16.5 also with 100 ms of
+  latency, but for the clicks with something in the hand.
 - Known from #147: a hole dug from more than 5.5 blocks away stays open on the client, a sign put back has no text, and a bucket
   emptied under spawn protection can leave water only the client sees. *Read in code.*
 
@@ -105,8 +107,8 @@ packets. What is left:
 
 ### Containers and crafting
 
-- **Windows**: [WINDOWS](../WINDOWS.md) has what opens as what, and which checks each version has passed and which it is owed. 1.11.2
-  was never gone through, nor brewing on 1.20.4 and 1.20.6.
+- **Windows**: [WINDOWS](../WINDOWS.md) has what opens as what, and which versions bots have played every check on. The versions
+  in between are left, and so are the ones it names as not played with latency.
 - **A click on a slow connection shows its result, then the old picture, then the result again**: for every stack up to 1.16.5, whose
   clicks never say what the client shows, so the server sends it all again. From 1.17 on only for a filled bundle, and from 1.21.5 on for an
   item the client has a stand-in for, such as a copper sword on 1.21.8: the click names it only by a checksum. Nothing is lost.
@@ -130,10 +132,6 @@ out. All *read in the client's files* unless it says otherwise.
 - **Sounds**: some newer sounds have a poor stand-in, and deepslate, copper and tuff are silent on clients without them. Stopping a
   sound by name does nothing when an older client knows it by another. *Read in the tables.* A `sounds` stage is on the branch
   `steps/stop-ui-sound`.
-- **The End's fog is probably nearly black** on 1.21.10 and older. The biome's colour arrives as `0x181318`, where those clients
-  have `0xA080A0` and darken it themselves. Start: `engine/steps/s773_774/registries.calx`. On 1.21.8 and older the End also
-  says it has sky light, more ambient light and another monster light level than that version's own. Check first whether a
-  lower step reads the sky light for its chunks. *Read in code.*
 - **Texts.** Answers to commands show the words of their key on versions without it. The list is in the [request](requests/legacy-texts.md), and `text/commands` has a start.
 - **Coordinates completed in a command are 64 too high** on 1.13 to 1.16.5. *Read in code.* It waits for command completion in Calcite.
 

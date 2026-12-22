@@ -238,7 +238,7 @@ async function showItems (t, items, names) {
  * each part optional and played in that order. See docs/dev/REAL_CLIENTS.md.
  */
 export function sceneFrom (scene) {
-  const known = ['world', 'operator', 'own', 'commands', 'gallery', 'blocks', 'on', 'items', 'names', 'steps', 'shots']
+  const known = ['world', 'operator', 'subtitles', 'own', 'commands', 'gallery', 'blocks', 'on', 'items', 'names', 'steps', 'shots']
   const odd = Object.keys(scene).filter(k => !known.includes(k))
   if (odd.length) throw new Error(`a scene has no ${odd.join(', ')}; it has ${known.join(', ')}`)
   const before = (scene.commands ?? []).map(command => ({ command }))
@@ -281,6 +281,8 @@ async function play (t, steps) {
         case 'quick': await t.quick(step.quick, step.slots, step.gap ?? 150, step.shot, step); break
         case 'drag': await t.drag(step.drag, step.slots, step.button, step); break
         case 'say': await client.say(step.say); break
+        case 'chat': await t.clickInChat(step.chat); break
+        case 'question': await t.question(); break
         case 'expect': expect(await t.test(step.expect.replaceAll('{player}', t.name)), 'the server says no'); break
         default: throw new Error(`unknown step ${kind}`)
       }

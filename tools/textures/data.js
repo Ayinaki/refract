@@ -8,6 +8,15 @@ const NEWEST = fileURLToPath(new URL('../../data/supplement/pc/26.4/', import.me
 export const blocks = new Map(load(path.join(NEWEST, 'blocks.json')).map(b => [b.name, b]))
 export const items = new Map(load(path.join(NEWEST, 'items.json')).map(i => [i.name, i]))
 
+const RARITIES = ['common', 'uncommon', 'rare', 'epic']
+const rarities = new Map(load(path.join(NEWEST, 'rarities.json')).map(i => [i.name, RARITIES.indexOf(i.rarity) + 1]))
+
+/** How rare an item is, from 1 for a common one to 4, or 0 if it and `other`, which it goes as, are common. */
+export function rarity (name, other) {
+  const [real, shown] = [name, other].map(n => rarities.get(n) ?? 1)
+  return real === 1 && shown === 1 ? 0 : real
+}
+
 export function itemId (name) {
   if (!items.has(name)) throw new Error(`26.4 has no item ${name}`)
   return items.get(name).id
