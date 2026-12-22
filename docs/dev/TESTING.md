@@ -501,7 +501,8 @@ npm run survival -- --task <name> --jobs 4 --out survival.json  # every client t
 Each client gets its own server with the plugin installed as in "Direct plugin sessions".
 `--jobs` runs several at once on neighbouring port slots. Mineflayer plays 47 to 775, and the scripted
 client of [modern-gameplay.md](../../tests/harness/modern-gameplay.md) plays 776 to 779. This suite is not
-part of CI: it needs a Calcite executable and takes about two minutes per client.
+part of CI: it needs a Calcite executable and takes about two minutes per client, and six
+with the thirteen stages from `storage` on.
 
 ### What each stage proves
 
@@ -533,6 +534,19 @@ part of CI: it needs a Calcite executable and takes about two minutes per client
 | `scoreboard` | Objectives and teams whose names share their first 16 characters, and score owners that share 40, arrive short enough for a client up to 1.17.1 to read, stay apart, and match between the scores and the teams. Removing them works too. |
 | `protected` | Under spawn protection a block dug by hand, a flower, three flowers in a row and four blocks dug fast are all shown again. Next to the area the same digs go through, and no block comes back for a moment. |
 | `stonecutter` | Eleven blocks are cut into everything their list offers, and each row makes what it shows. That covers blocks other blocks are shown as, and blocks the client lacks: those must make something, and it may look different from the row. The result can be taken. |
+| `storage` | Ten blocks that store, from a chest to a hopper, a dropper and a copper chest, open in the right window with their items. In each a stack is taken, halved, shared out one by one, shift-clicked both ways, swapped with a number key, dragged and collected with a double click. After every click both sides have the same in every slot, and nothing is lost or doubled as it closes. |
+| `crafting` | Eleven recipes in the 2x2 grid and a crafting table, by click and by shift click: the result shows and is what the server makes, also for one a client up to 1.11.2 doesn't know or knows from its own time only. Forty logs become 160 planks in one shift click. A grid that is full when the window closes comes back. |
+| `furnaces` | A furnace, a blast furnace and a smoker take food and fuel by shift click, show fire and progress as the server has them, and give the result. |
+| `brewing` | A stand takes blaze powder and wart, shows its fuel and time, and turns water into awkward potions. 1.8 has no fuel slot. |
+| `anvil` | A sword is renamed and a pickaxe mended for the levels the window asks. What lies in it comes back as it closes. |
+| `enchanting` | With fifteen shelves the table makes three offers, the hint of the third is what the sword gets, and it costs three levels. |
+| `beacon` | One iron pays for speed, on the server and in the window when it is opened again. |
+| `trading` | A villager's four offers show with the right items. Choosing one puts the payment in, and a click and a shift click on the result pay the right price. |
+| `riding` | From the saddle, a horse's window takes its armor and a donkey's chest gives its stone. |
+| `lectern` | The page turns and the book can be taken. A client without the window can open a chest right after. |
+| `workshop` | A grindstone, loom, cartography table and smithing table do their work in the client's own window or a stand-in, or keep nothing. A crafter shows its preview and switches a slot off. A chest on a jukebox opens. |
+| `closing` | A window closed by the player, a chest or a full crafting table that breaks, a player taken far away, a second window straight after the first and a death: the stack on the cursor is never lost or doubled. 105 windows in a row open. |
+| `pockets` | Armor and the off hand by click, shift click and the swap key; dragging, collecting and throwing in the player's own window; items picked up with a chest open and with a full inventory. |
 
 A stage fails with the exact difference, and every fault the plugin logged during it is a failure too.
 Then the failed stages run once more with the plugin's [packet trace](DEBUG.md#the-trace) on, under
@@ -654,7 +668,7 @@ Several branches can add stages at once if each keeps to its own file:
 - **Text** can be checked against a language file only up to 775. For 776 to 779 only a key sent as plain text is found.
 - **Races.** A clean `fast-clicks` run without latency does not prove there is no race.
 - **Mob spawning, random ticks, time and weather are off,** so the ground stays as each stage left it.
-- One player, one flat world. Enchantments, chests, other players, bows, riding, looks and sounds are not covered.
+- One player, one flat world. Bows, looks, sounds and windows two players share are not covered.
 
 ## Drag and drop, and the resource packs
 
