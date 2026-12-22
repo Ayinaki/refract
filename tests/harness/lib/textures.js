@@ -13,7 +13,7 @@ import { repoRoot } from './paths.js'
 import { portsFor } from './ports.js'
 import { onCleanup } from './proc.js'
 import { JOINED, besideOwn, looksIntoOwn, ownPack, packFor, serveOwn } from './real-client/packs.js'
-import { faultLines } from './survival/diagnostics.js'
+import { faultLines, overBudget } from './survival/diagnostics.js'
 import { MineflayerDriver } from './survival/driver-mineflayer.js'
 import { ModernDriver } from './survival/driver-modern.js'
 import { ServerView } from './survival/server.js'
@@ -454,7 +454,10 @@ async function joinWithPack (bot) {
   await joined
 }
 
-const TIGHT = `${fs.readFileSync(path.join(repoRoot(), 'plugin', 'capabilities.toml'), 'utf8')}tick-budget-ms = 1\nframe-budget-ms = 10\n`
+const GRANTED = fs.readFileSync(path.join(repoRoot(), 'plugin', 'capabilities.toml'), 'utf8')
+const TIGHT = `${GRANTED}tick-budget-ms = 1\nframe-budget-ms = 10\n`
+// Half the usual time for a packet: nobody may come near what gets a player thrown out.
+const HALF = `${GRANTED}frame-budget-ms = 10\n`
 
 /** Keeps every core busy eight times over until it is stopped. */
 function keepBusy () {
@@ -521,7 +524,7 @@ export async function runEarly ({ protocols, task, plugin, calcite, logDir, log,
     const mojang = await slowMojang(spare[0], delay)
     let backend
     try {
-      backend = await startCalcite({ port, plugin, calcite, pluginConfig: `newer_textures_1_8 = true\nnewer_textures_source = "${mojang.source}"\n`, copyLogTo: path.join(logDir, `${when}.log`) })
+      backend = await startCalcite({ port, plugin, calcite, pluginConfig: `newer_textures_1_8 = true\nnewer_textures_source = "${mojang.source}"\n`, capabilities: HALF, copyLogTo: path.join(logDir, `${when}.log`) })
       const ready = () => backend.proc.lines.some(l => /Newer textures are ready/.test(l))
       const stays = when === 'late' && !once ? ready : undefined
       const all = (name, given) => Promise.all(protocols.map(protocol => dropIn({ protocol, port, backend, packs: given, logDir, log, name, on18: true, stays })))
@@ -545,6 +548,10 @@ export async function runEarly ({ protocols, task, plugin, calcite, logDir, log,
       await backend?.stop()
       await mojang.stop()
     }
+    // A step of making the packs that Calcite drops is taken again. A packet throws the player out.
+    const over = overBudget(backend?.proc.lines.filter(l => /packet/.test(l)) ?? [])
+    if (over) report.problems.push(`${when}: ${over}`)
+    report.slowestMs = { ...report.slowestMs, [when]: backend?.profile?.slowestMs }
   }
   report.ok = report.problems.length === 0 && report.runs.length === (once ? 4 : 3) * protocols.length && report.runs.every(r => r.problems.length === 0)
   return report
