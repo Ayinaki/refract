@@ -250,10 +250,10 @@ install something, which is what Refract is there to avoid.
 
 | | |
 |---|---|
-| A pack | 15 KB on 1.8.9, 212 to 251 KB on 1.9 to 1.13.2, 20 to 615 KB on 1.14 and newer with items alone. The blocks take 1.14.4 from 615 to 1,082 KB, 1.16.1 from 538 to 972, 1.18.2 from 444 to 669, 1.20.1 from 315 to 422 and 1.21.11 from 128 to 161. 1.21.1 has 348 |
+| A pack | 15 KB on 1.8.9, 212 to 251 KB on 1.9 to 1.13.2, 20 to 615 KB on 1.14 and newer with items alone. The blocks take 1.13.2 from 212 to 890 KB, 1.14.4 from 615 to 1,082, 1.16.1 from 538 to 972, 1.18.2 from 444 to 669, 1.20.1 from 315 to 422 and 1.21.11 from 128 to 161. 1.21.1 has 348 |
 | Fetched on the first start | 2.0 MB in eleven parts, out of a client of 42.6 MB |
-| On the server's disk | 12.1 MB, every version's pack |
-| In the plugin | 783 KB: the recipe for the packs and the table of what to send as what |
+| On the server's disk | 13.7 MB, every version's pack |
+| In the plugin | 837 KB: the recipe for the packs and the table of what to send as what |
 | From the server's start to finished packs | 14 to 17 s here, most of it waiting for the next tick between steps. Starting and joining don't wait |
 | What a step of making them takes on the tick | 2.6 ms of CPU time at most on the machine this was written on, of the 10 Calcite gives a plugin. It was 4.4 until the steps were made smaller, too close for a slow server: after five faults Calcite turns a plugin off |
 | Limit in the game | 50 MB on 1.8.9, 100 MB on 1.16.5 |
@@ -432,6 +432,7 @@ What was looked at:
 | **The same terrain on 1.13.2** (run 51015900388, all 14 pictures read beside 26.4.1) | Right, with what 1.14.4 has too: glow lichen, sculk veins and cave vines are vines and ferns, pointed dripstone is a wall, and some of the pale moss carpets are white wool. A geode seen from inside the rock is black, because its blocks sit on leaves |
 | **Playing with the pack**: bots on 1.14.4, 1.15.2, 1.16.5, 1.17.1, 1.18.2 and 1.21.1, on Calcite `9a5fc47c` with the packed plugin (`survival --packs`, stages `dig`, `new-blocks`, `block-looks`, `refused`, `place`, `substitute` and `use`, and on 1.16.5 `stand`, `pickup`, `drop` and `guesses`) | Verified end to end. Every state with a look and every real one that lends its own arrives as it should in a chunk: 3,906 on 1.14.4, 3,831 on 1.15.2, 3,944 on 1.16.5, 4,640 on 1.17.1 and 1.18.2, and 1,679 on 1.21.1. One block for each kind of carrier was dug, 17 to 29 on each, and placed where it has an item. `stand` has the differences on 1.16.5 it had before: the client takes some blocks for smaller than they are, such as a candle, an amethyst cluster and a pitcher crop, and the server puts a player back who walks into one |
 | **The same on 1.19.2, 1.19.3, 1.19.4, 1.20.1, 1.20.4 and 1.20.6** (the first seven stages) | Verified end to end, with 4,117, 3,943, 3,648, 3,185, 1,717 and 1,714 states in the chunks. On 1.19.2 the bot first let go of cherry planks too early, because it didn't go by the slowness Refract gives while it digs. It does now, as the game does |
+| **The same on 1.13, 1.13.1 and 1.13.2**, before the items that stack were in that pack too (Calcite `40bfc3f8`) | Verified end to end, with 4,108, 4,124 and 4,124 states in the chunks. Making the packs again with those items changed no block's look and no carrier, compared state by state |
 | **The same on 1.21.3 to 26.3** (ten clients, on Calcite `40bfc3f8`) | Verified end to end, with 1,377 states in the chunks on 1.21.3, 1,146 on 1.21.4, 1,060 on 1.21.5, 1,012 on 1.21.6 and 1.21.8, 1,020 on 1.21.10 and 1.21.11, 1,016 on 26.1.2, 990 on 26.2 and 578 on 26.3. On 1.21.3 and 1.21.10 one step of making the packs was held up while the machine was busy, which the harness counts as a fault. All seven stages passed there too |
 | **A server with a pack of its own**, bots on 1.20.4 and 1.20.6 now that their packs have blocks (`textures.js`) | Verified end to end: the server's pack on top, the block it changes as its stand-in, everything else as itself, and only stand-ins where the server's pack can't be read |
 | **The same on 1.21.4 and 1.21.11**, whose packs have blocks too now | Verified end to end. The block the server's pack changes stays its stand-in. A copper nugget on 1.21.4 stays itself although that pack changes the iron nugget it goes as: from 1.21.2 on it names a model of its own |
