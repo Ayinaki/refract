@@ -91,6 +91,26 @@ fn echoed(stack: List<u8>, client: i32) -> List<u8> ! Error {
     return w.into_bytes()
 }
 
+// What the server hears of the stack on the cursor when a client of 1.17.1 to 1.21.4 clicks slot 9 with it.
+fn clicked(t: mut Translator, client: i32, stack: List<u8>) -> String {
+    var w = Writer.new()
+    // Window 0, state 1, the slot, button 0, mode 0 and no changed slots.
+    w.raw([0u8, 1u8, 0u8, 9u8, 0u8, 0u8, 0u8])
+    w.raw(stack)
+    var out = Output.new()
+    _ = t.serverbound(id_of(client, Bound.Serverbound, "window_click"), w.into_bytes(), mut out)
+    return if out.to_server.len() == 1usize { to_hex(out.body(out.to_server[0])) } else { "nothing" }
+}
+
+// One of `item` as the server compares it: no components and none removed.
+fn checked_by(item: i32) -> String {
+    var w = Writer.new()
+    w.raw([0u8, 1u8, 0u8, 9u8, 0u8, 0u8, 0u8, 1u8])
+    w.varint(item)
+    w.raw([1u8, 0u8, 0u8])
+    return to_hex(w.into_bytes())
+}
+
 @test
 fn every_item_comes_back_from_every_client_as_itself() ! Error {
     var atlas = Atlas.new(protocols(), packet_names, step_between)
@@ -154,6 +174,11 @@ fn every_item_comes_back_from_every_client_as_itself() ! Error {
             }
             if got != "0024{to_hex(want)}" {
                 wrong.push("{item}: {to_hex(sent)} -> {got}")
+            }
+            // A click tells the server the item it has there too, or it would send its own again.
+            if lacking[usize.wrap(item)] != none and client >= 756 and client < 770 {
+                let told = clicked(mut t, client, sent[4usize..].copy())
+                if told != checked_by(item) { wrong.push("{item} clicked: {to_hex(sent)} -> {told}") }
             }
         }
         assert(wrong.is_empty(), "client {client}, {wrong.len()} items: {wrong}")

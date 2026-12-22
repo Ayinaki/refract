@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { chart, directClients, directResult, directResults, families, minimum, refresh, summary } from '../lib/compatibility.js'
+import { chart, directClients, directResult, directResults, families, minimum, realClientResult, refresh, summary } from '../lib/compatibility.js'
 import { PROTOCOLS, toProtocol } from '../lib/versions.js'
 
 test('one column per release family, including distinct 26.4 and native 26.4.1', () => {
@@ -53,6 +53,15 @@ test('joining alone never certifies gameplay', () => {
   assert.equal(directResults([report], 'drop-in')[573].play, true)
   const failed = { ...report, ok: false, stages: [] }
   assert.deepEqual(directResults([failed, report])[573], { join: false, play: false })
+})
+
+test('only a whole tour in Mojang\'s own client counts as one', () => {
+  const report = { version: '1.12.2', server: 'calcite', ok: true, checks: [{ name: 'pack: yes', ok: true }, { name: 'play on after joining again', ok: true }] }
+  assert.deepEqual(realClientResult(report), { 340: { client: '1.12.2' } })
+  assert.deepEqual(realClientResult({ ...report, ok: false, checks: [] }), { 340: { client: false } })
+  assert.throws(() => realClientResult({ ...report, checks: report.checks.slice(0, 1) }), /whole tour/)
+  assert.throws(() => realClientResult({ ...report, server: 'vanilla' }), /on Calcite/)
+  assert.throws(() => realClientResult({ ...report, version: '1.7.10' }), /on Calcite/)
 })
 
 test('the README chart and release table match recorded results', () => refresh({}, true))

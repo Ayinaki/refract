@@ -90,7 +90,7 @@ engine/                 Calx package `refract`. The translation engine. No I/O, 
   step.calx             The Step contract and what a handler may do.
   pipeline.calx         Chain building, dispatch, the passthrough table, the host API.
   pipeline_test.calx    The engine tested on a made-up chain of three protocols.
-  stand_ins.calx        The real names of mobs a client only has a stand-in for.
+  stand_ins.calx        The real names of mobs a client only has a stand-in for, and the hearts of mounts.
   whole.calx            What an older game can't keep of a stack, given back when a creative player hands it back.
   dig_speed.calx        The server's digging speed for blocks a client only has a stand-in for.
   mob_clicks.calx       What an older game does by itself to a stand-in and a mob it is used on, put right.
@@ -284,7 +284,8 @@ the game never shows, end in step s772_773, but a data pack can have a thousand 
 takes it a few steps further in each call, up to `later.WORK` bytes, while other packets pass it.
 It leaves in the `Output` of a later packet, whichever way that one goes. What the server tells of
 the recipe book, of advancements and of its commands goes that way from where it enters the chain
-(`pipeline.IN_STAGES`). An operator's commands are 35 KB.
+(`pipeline.IN_STAGES`). An operator's commands are 35 KB, and more with every plugin. A test keeps an eye on the slowest call of
+each version ([TESTING.md](TESTING.md#the-slowest-call)).
 
 Full shulker boxes are shortened for the same reason, before the first step sees them ([MAPPINGS.md](MAPPINGS.md), "Creative
 stacks").
@@ -383,7 +384,7 @@ is unchanged needs no replacement. The first output in the current direction rep
 frame, further packets use ordered emissions and an empty result cancels the frame.
 Calcite frees the heap after close or a failed call.
 
-See [current limits](CALCITE_LIMITS.md) and the [install guide](../../plugin/README.md).
+See [current limits](CALCITE_LIMITS.md) and [how to build it](BUILDING.md).
 
 ## `xlate`: the test seam
 

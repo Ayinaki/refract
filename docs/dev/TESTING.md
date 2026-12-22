@@ -308,7 +308,7 @@ report has `client`, `server`, `stages` (each with `ok`, `ms`, `error`, `detail`
 
 ## Direct plugin sessions
 
-Build the [plugin](../../plugin/README.md) first. In `tests/harness`, set
+Build the [plugin](BUILDING.md) first. In `tests/harness`, set
 `REFRACT_CALCITE` to the host build with the connection heap, then run:
 
 ```sh
@@ -588,7 +588,7 @@ with the thirteen stages from `storage` on.
 | `window` | A number key swaps two stacks, and a log becomes four planks in the 2x2 grid. |
 | `guesses` | A client up to 1.16.5 has guessed three things wrong before a click. The answer to each kind of click, from the left button to a drag, puts all of them right, and the server has as many items as before. |
 | `crossing` | The server changes a stack just as the player clicks it, and the bot hears of it only after the click. Five kinds of click leave client and server with the same stacks. |
-| `fast-clicks` | Seven quick clicks, sent without waiting for the server's answers, leave no stack behind on the cursor. Nine tries with a plain stack and nine with a named one. The report has how often the cursor changed back on the way. |
+| `fast-clicks` | Seven quick clicks, sent without waiting for the server's answers, leave no stack behind on the cursor. Nine tries each with a plain stack, a named one and an item that clients up to 1.21.8 show as another one. The report has how often the cursor changed back on the way. |
 | `use` | Bread fills the food bar and one is used up; an axe loses one point for one log. |
 | `sneak` | The server and a second client see when the player sneaks and sprints, and when they stop. Sneaking places a block on a crafting table and a chest and opens neither; without it the table opens. The sneak key gets the player off a minecart, a boat and a horse, and they don't sneak afterwards. |
 | `fight` | A charged iron sword does 6 damage to a cow and sweeps 1 off the chicken beside it, three times, and the client is told that the cow was hurt. After a zombie's blow both sides have the same health and the player is pushed. A wind charge beside the player adds the same push to their motion as in the newest game. |
@@ -680,7 +680,8 @@ other ones to the game, so digging, placing and moving them is worth a second ru
 ### Playing with latency
 
 `--budget <ms>` lowers the time the server lets the plugin take for one packet, which is 20 ms on a normal server. With 5
-a packet that is slow here fails the run, before it throws out a player on a slower machine.
+a packet that is slow here fails the run, before it throws out a player on a slower machine. A server built from a Calcite with
+[#1465](https://github.com/ellipog/calcite/pull/1465) says which packet it was, for whom and how large, and the harness adds the name of an older client's.
 
 `--latency <ms>` puts a relay with that round trip between the client and the server. It is for
 `fast-clicks`, where a late answer can overtake the next click, and `teleport`, where moves are still on
@@ -797,13 +798,13 @@ one. It shows that the packs reach the players, not how they look: that takes th
 gh workflow run real-client.yml -f versions=none -f bots='textures.js --restarts 1.8.9,1.16.5,1.21.4 --fresh none --clients none --fetch none'
 ```
 
-`--restarts` joins one server four times with each version: as it starts, after a `restart` with nobody on, after
-one with a player on 1.16.5 on, and after a stop and a start in the same folder. Each time each version must be
-offered its pack and get it, and the textures may be fetched only the first time. On Linux and macOS the first
-`restart` must be hot: a new process takes over the packs from the old one, which must not take them with it as
-it ends. With the 1.16.5 player on, only that player has to join again. Calcite doesn't restart in place on Windows. It
-tells the players to join again and ends, and the test starts it again, as a host's start script or service does.
-Hence the run on Linux, in the [real client workflow](REAL_CLIENTS.md).
+`--restarts` joins one server five times with each version: as it starts, after a `restart` with nobody on, after one with
+players on, after a `restart transfer` with older players on, and after a stop and a start in the same folder. Each time
+each version must be offered its pack and get it, and the textures may be fetched only the first time. On Linux and macOS
+all three restarts must be hot: a new process takes over the packs from the old one, which must not take them with it as
+it ends. The players on 1.16.5 and 1.20.1 must be told to join again, and the one on 26.4.1 must stay on. Calcite doesn't
+restart in place on Windows. It tells the players to join again and ends, and the test starts it again, as a host's start
+script or service does. Hence the run on Linux, in the [real client workflow](REAL_CLIENTS.md).
 
 `--slow-answer 1.8.9,1.12.2,1.16.5,1.20.1` gives the server a resource pack of its own, and the bots take 35 seconds to say yes to
 it. The server waits for that before it lets them in, and a game leaves that hears nothing for 30 seconds, so the longest
@@ -1013,6 +1014,26 @@ script until it gets a place. A change that is meant to change a stand-in runs t
 This is a schema check. It can't see whether a value that arrives means the same to the client: 1.10.2 has a horse's
 flags in other bits, and the page says nothing about that. Nor does it know what anything looks like.
 
+## The slowest call
+
+Calcite ends a player's connection when the plugin takes more than 20 ms of processor time, or 20 million loop turns, for one
+packet. `slowest.js` sends each client version what a large server has: a join with 120 biomes of a data pack, 200 players with
+skins, 1,000 commands of plugins, a double chest and an inventory of full shulker boxes, a hall of signs, every statistic, and so
+on (`lib/large-server.js`). Then the player clicks a full box and a full book, hands them back in creative mode and closes a book
+with 100 pages, each in that version's own format (`lib/large-client.js`). It prints the slowest packet of each version and fails when one is over its limit.
+
+```sh
+calx build --release --fuel tools/xlate/xlate.calx -o build/xlate
+node tests/harness/bin/slowest.js build/xlate               # every version, ten seconds
+node tests/harness/bin/slowest.js build/xlate --all 1.8.9   # every case of one version
+node tests/harness/bin/slowest.js build/xlate --ms 1.8.9    # in milliseconds, on a machine with nothing else to do
+```
+
+It goes by loop turns, which are the same on every machine, so it runs in `ci`. A million of them take 0.5 to 1.7 ms on the
+machine the limits were set on, depending on the work. The limit is 4 million for a packet, a fifth of Calcite's own, and 1.6
+million for one that comes many times a minute. What a player sends stays below 0.9 million. What is over it and known to be is in `KNOWN` with a limit of its own. Add a case when you find
+something else that grows with a server's age, its players or its plugins.
+
 ## The meaning of every field
 
 `semantics.js` sends every value of every field of every packet through one step at a time, both ways, and compares what each
@@ -1087,7 +1108,7 @@ assets.
 
 ## Recording compatibility
 
-Use a server built with both changes in the [install guide](../../plugin/README.md).
+Use a server of the commit in [Building Refract](BUILDING.md), or a newer one.
 With the plugin built, the harness dependencies installed, `REF` set and
 `REFRACT_CALCITE` pointing to that executable, run the relevant probes.
 
@@ -1117,6 +1138,9 @@ To import existing direct reports, pass their JSON paths in chronological order 
 Reports without a matching `announced` value for each client must be rerun.
 New reports record their installation mode. The importer rejects `explicit-grant`
 reports. For older reports, verify the install mode before importing.
+The last column of the page is Mojang's own client. Give the script the `report.json` of a [tour](REAL_CLIENTS.md),
+`client-<version>/<version>/refract/report.json` in the run's artifact. Only a tour that passed whole counts, and one that
+failed is written down as failed, so wait with a fault that is being mended.
 The chart summarizes recorded protocol results. It does not infer a pass from packet
 schema checks, a merged step, or the availability of a protocol number.
 

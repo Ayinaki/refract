@@ -101,7 +101,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           npm ci --prefix tests/harness --no-audit --no-fund
-          calx build --release tools/xlate/xlate.calx -o "$RUNNER_TEMP/xlate"
+          calx build --release --fuel tools/xlate/xlate.calx -o "$RUNNER_TEMP/xlate"
           node tests/harness/bin/block-states.js "$RUNNER_TEMP/xlate"
           node tests/harness/bin/items.js "$RUNNER_TEMP/xlate"
           node tests/harness/bin/texts.js "$RUNNER_TEMP/xlate"
@@ -124,6 +124,12 @@ jobs:
       - name: Send every entity with its data to every client
         if: runner.os == 'Linux'
         run: node tests/harness/bin/entities.js "$RUNNER_TEMP/xlate" --check
+
+      # Fails when one packet of a large server takes so much work that a player would lose the connection. It
+      # counts loop turns, which xlate has when it is built with --fuel. "The slowest call" in docs/dev/TESTING.md.
+      - name: Keep the slowest call short on every client version
+        if: runner.os == 'Linux'
+        run: node tests/harness/bin/slowest.js "$RUNNER_TEMP/xlate"
 
   harness:
     name: Harness unit tests (${{ matrix.os }})

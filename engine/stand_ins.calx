@@ -1,4 +1,4 @@
-/// The real names of mobs and boats a client only has a stand-in for.
+/// The real names of mobs and boats a client only has a stand-in for, and the hearts of mounts.
 ///
 /// 1.18 shows a warden as an iron golem, because its step maps the type to one it has
 /// (docs/dev/MAPPINGS.md, "Fallbacks"). So that the player can tell, the stand-in gets the warden's
@@ -14,6 +14,12 @@
 ///
 /// A name of the mob's own comes with the server's metadata, which is later and so replaces ours. Only
 /// when the server takes such a name away does the client get ours again.
+///
+/// Who rides a mob sees its hearts: its health, out of the most it can have. A server only tells of an
+/// attribute something has touched, and leaves the rest to the client, which has them by the mob's kind.
+/// A camel's 16 hearts were a horse's 26 to 1.8, with ten of them empty. So a mount whose kind has
+/// another most health in the client's game is followed by the real one, as an
+/// `entity_update_attributes`. What the server tells itself comes later and so wins.
 module stand_ins
 
 import mappings.lookup.{IdMap, Registry, load}
@@ -29,6 +35,25 @@ const FROM: i32 = 770
 /// The first client protocol (1.13) whose custom names are components.
 const COMPONENTS_FROM: i32 = 393
 
+/// What a player rides and its kind's most health (`createAttributes` of the 26.4.1 jar), and the first
+/// client protocol whose own game has it so. The horses are of a horse's kind up to 1.10.2, and a zombie
+/// horse had 15 up to 1.21.10 (the jars). The others are stand-ins before that protocol.
+const HEALTHS: [(str, f64, i32); 8] = [
+    ("camel", 32.0, 761),
+    ("camel_husk", 32.0, 774),
+    ("happy_ghast", 20.0, 771),
+    ("nautilus", 15.0, 774),
+    ("skeleton_horse", 15.0, 315),
+    ("strider", 20.0, 735),
+    ("zombie_horse", 25.0, 774),
+    ("zombie_nautilus", 15.0, 774),
+]
+
+/// The ID of `max_health` in the attributes of a server of protocol `server` (registry reports).
+fn max_health(server: i32) -> i32 {
+    return if server >= 776 { 23 } else if server >= 771 { 19 } else { 18 }
+}
+
 /// The metadata entries of every entity that come first, and their serializers.
 const FLAGS: u8 = 0
 const AIR: u8 = 1
@@ -42,13 +67,17 @@ const END: u8 = 0xFF
 /// its real name if its name tag is taken away.
 const MAX_KNOWN: usize = 65536
 
-/// What a (client, server) pair needs for the names. Made once and shared by its connections.
+/// What a (client, server) pair needs for the names and hearts. Made once and shared by its connections.
 pub struct StandIns {
     /// By the server's entity type: its place in `MOBS`, or -1 if it needs no name.
     names: List<i32>
     /// Whether the client can translate a name.
     translates: bool
-    /// The server's IDs of the three packets.
+    /// By the server's entity type: the most health to tell of, or 0.
+    healths: List<f64>
+    max_health: i32
+    /// The server's IDs of the four packets.
+    attributes: i32
     pub spawn: i32
     pub metadata: i32
     pub removed: i32
@@ -70,6 +99,7 @@ pub fn stand_ins(client: i32, server: i32, packets: List<String>) -> StandIns? {
         }
     }
     var names = List<i32>()
+    var healths = List<f64>()
     var any = false
     for id in 0usize..MOBS.len() {
         var at = i32.wrap(id)
@@ -79,14 +109,16 @@ pub fn stand_ins(client: i32, server: i32, packets: List<String>) -> StandIns? {
         let needed = at >= 0 and client < MOBS[usize.wrap(at)].2
         any = any or needed
         names.push(if needed { at } else { -1 })
+        healths.push(if at >= 0 { health(MOBS[usize.wrap(at)].0, client) } else { 0.0 })
     }
     let spawn = packets.position(|p| p == "spawn_entity") else return none
     let metadata = packets.position(|p| p == "entity_metadata") else return none
+    let attributes = packets.position(|p| p == "entity_update_attributes") else return none
     let removed = packets.position(|p| p == "entity_destroy") else return none
     if not any {
         return none
     }
-    return some(StandIns { names: names, translates: client >= COMPONENTS_FROM, spawn: i32.wrap(spawn), metadata: i32.wrap(metadata), removed: i32.wrap(removed) })
+    return some(StandIns { names: names, healths: healths, max_health: max_health(server), attributes: i32.wrap(attributes), translates: client >= COMPONENTS_FROM, spawn: i32.wrap(spawn), metadata: i32.wrap(metadata), removed: i32.wrap(removed) })
 }
 
 impl StandIns {
@@ -95,34 +127,57 @@ impl StandIns {
         return id == self.spawn or id == self.metadata or id == self.removed
     }
 
-    /// The body of the `entity_metadata` to send right after the server's packet `id`, which `r` is at
-    /// the start of. None if there is nothing to send. `known` has the connection's stand-ins by
-    /// entity ID.
-    pub fn follow_up(self, known: mut Map<i32, i32>, id: i32, r: mut Reader) -> List<u8>? ! WireError {
+    /// The packets to send right after the server's packet `id`, which `r` is at the start of: their
+    /// IDs and bodies. `known` has the connection's stand-ins by entity ID.
+    pub fn follow_up(self, known: mut Map<i32, i32>, id: i32, r: mut Reader) -> List<(i32, List<u8>)> ! WireError {
+        var out = List<(i32, List<u8>)>()
         if id == self.spawn {
             let entity = try r.varint()
             try r.skip(16usize)
             let kind = try r.varint()
-            let name = if kind >= 0 and usize.wrap(kind) < self.names.len() { self.names[usize.wrap(kind)] } else { -1 }
+            if kind < 0 or usize.wrap(kind) >= self.names.len() {
+                _ = known.remove(entity)
+                return out
+            }
+            let most = self.healths[usize.wrap(kind)]
+            if most > 0.0 {
+                out.push((self.attributes, self.most_health(entity, most)))
+            }
+            let name = self.names[usize.wrap(kind)]
             if name < 0 {
                 _ = known.remove(entity)
-                return none
+                return out
             }
             if known.len() >= MAX_KNOWN {
                 known.clear()
             }
             known.insert(entity, name)
-            return some(self.named(entity, name))
+            out.push((self.metadata, self.named(entity, name)))
+            return out
         }
         if id == self.metadata {
             let entity = try r.varint()
-            let name = known.get(entity) else return none
-            return if try loses_name(mut r) { some(self.named(entity, name)) } else { none }
+            let name = known.get(entity) else return out
+            if try loses_name(mut r) {
+                out.push((self.metadata, self.named(entity, name)))
+            }
+            return out
         }
         for _ in 0usize..try r.count(MAX_KNOWN) {
             _ = known.remove(try r.varint())
         }
-        return none
+        return out
+    }
+
+    // The attributes that give `entity` the most health `most`, with no modifiers.
+    fn most_health(self, entity: i32, most: f64) -> List<u8> {
+        var w = Writer.new()
+        w.varint(entity)
+        w.varint(1)
+        w.varint(self.max_health)
+        w.f64(most)
+        w.varint(0)
+        return w.into_bytes()
     }
 
     // The metadata that gives `entity` the name at `name` in `MOBS`.
@@ -144,6 +199,16 @@ impl StandIns {
         w.u8(END)
         return w.into_bytes()
     }
+}
+
+// The most health of a mob `kind` for a client whose own game has it otherwise, or 0.
+fn health(kind: str, client: i32) -> f64 {
+    for (name, most, from) in HEALTHS {
+        if name == kind {
+            return if client < from { most } else { 0.0 }
+        }
+    }
+    return 0.0
 }
 
 // Whether the entries `r` is at take the entity's custom name away. A server sends them by index, so

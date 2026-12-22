@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { once } from 'node:events'
+import { EventEmitter, once } from 'node:events'
 import fs from 'node:fs'
 import net from 'node:net'
 import os from 'node:os'
@@ -10,7 +10,7 @@ import blockFor from 'prismarine-block'
 import registryFor from 'prismarine-registry'
 import { framePacket, readVarInt, scanFrames } from '../lib/framing.js'
 import { clientLibrary } from '../lib/versions.js'
-import { droppedItem, entityName, northernEdge, prepareRegistry, runBot, signBlock, verifyMove } from '../lib/bot.js'
+import { correctPackets, droppedItem, entityName, northernEdge, prepareRegistry, runBot, signBlock, verifyMove } from '../lib/bot.js'
 
 test('the server snapshot must confirm the exact move and clear the hotbar', () => {
   const move = { from: 36, to: 9, item: 'dirt', count: 1 }
@@ -47,6 +47,19 @@ test('1.13.1 keeps short slots with the server registry and leaves other bots al
   assert.equal(registry.blocksArray.length, 598)
   const drop = droppedItem({ metadata: { 6: { itemId: 481, itemCount: 3 } } }, registry, 401)
   assert.deepEqual([drop.name, drop.count], ['diamond', 3])
+})
+
+test('1.17 and 1.17.1 read the height of a section below 0', () => {
+  const read = (protocol, y) => {
+    const client = new EventEmitter()
+    const packet = { chunkCoordinates: { x: 0, z: 0, y }, records: [] }
+    correctPackets(client, protocol)
+    client.emit('packet', packet, { name: 'multi_block_change' })
+    return packet.chunkCoordinates.y
+  }
+  assert.deepEqual([755, 756].map(p => read(p, 1048572)), [-4, -4])
+  assert.equal(read(756, 3), 3)
+  assert.equal(read(757, -4), -4)
 })
 
 test('blocks before 1.13 have the box of their own metadata, and 1.8 its own ladder and lily pad', () => {
