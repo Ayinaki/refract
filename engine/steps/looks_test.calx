@@ -855,6 +855,22 @@ fn a_worn_item_keeps_its_wear_behind_its_look() ! Error {
 }
 
 @test
+fn an_enchanted_item_has_the_colour_of_one_behind_its_look() ! Error {
+    // The same item as it comes, and with the first enchantment there is at level 1.
+    for (client, name) in [(110, "§r§bCopper Pickaxe"), (316, "§r§bCopper Pickaxe"), (340, "§r§bCopper Pickaxe"), (404, "Copper Pickaxe")] {
+        var rig = Rig.new(client, ON)
+        rig.login()
+        _ = rig.server("chunk_batch_start", Writer.new())
+        assert(rig.answer(LOADED).is_empty())
+        let (plain, _) = try there_and_back(mut rig, COPPER_PICKAXE)
+        assert(to_hex(plain).contains(hex_text("Copper Pickaxe")) and not to_hex(plain).contains(hex_text("§b")))
+        let (stack, back) = try there_and_back(mut rig, COPPER_PICKAXE, "01000d010001")
+        assert(to_hex(stack).contains(hex_text(name)), "{client}: {to_hex(stack)}")
+        assert(back == untouched(COPPER_PICKAXE, "01000d03010001"), "{client}: came back as {back}")
+    }
+}
+
+@test
 fn a_spear_still_stabs_with_its_look() ! Error {
     // What a click in the air sends, with a copper spear and with a real sword.
     for client in [110, 340, 404] {

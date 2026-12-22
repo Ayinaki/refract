@@ -2,10 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import net from 'node:net'
 import { allowed, fill, librariesOf, offlineUuid, startLine } from '../lib/real-client/mojang.js'
-import { LOADED } from '../lib/real-client/client.js'
+import { LOADED, serverList } from '../lib/real-client/client.js'
 import { PICTURE, galleryOf, pictures, spot } from '../lib/real-client/gallery.js'
 import { startGate } from '../lib/real-client/gate.js'
-import { newTroubles, rawKeys, shape, troubles } from '../lib/real-client/logs.js'
+import { errors, newTroubles, rawKeys, shape, troubles } from '../lib/real-client/logs.js'
+import { expected } from '../lib/real-client/packs.js'
 import { aim, fromMiddle, slotPoint } from '../lib/real-client/player.js'
 
 test('library rules are read as the launcher reads them', () => {
@@ -75,6 +76,30 @@ test('warnings and exceptions are found once each, with their trace', () => {
   assert.deepEqual(newTroubles(LOG, [shape('Skipping entity with id 7')]).map(t => t.level), ['ERROR'])
 })
 
+test('an error in the log counts, but not what a client without an account says by itself', () => {
+  const own = [
+    '[12:00:05] [Yggdrasil Key Fetcher/ERROR]: Failed to request yggdrasil public key',
+    'com.mojang.authlib.exceptions.MinecraftClientException: Failed to read from http://127.0.0.1:9/publickeys',
+    '[12:00:06] [Render thread/ERROR]: Error while loading the narrator',
+    '[12:00:07] [Render thread/ERROR]: ########## GL ERROR ##########',
+    '[12:00:07] [Render thread/ERROR]: @ Render',
+    '[12:00:07] [Render thread/ERROR]: 65547: X11: Standard cursor shape unavailable'
+  ]
+  assert.deepEqual(errors(troubles([...own, ...LOG])).map(t => t.text), ['Could not read packet'])
+  // Another fault of the drawing is one.
+  assert.equal(errors(troubles([own[own.length - 3], own[own.length - 2], '[12:00:07] [Render thread/ERROR]: 1281: Invalid value'])).length, 3)
+})
+
+test('only a server whose settings say so offers 1.8 a pack', () => {
+  assert.equal(expected('1.8.9', 'yes').late, 1)
+  assert.deepEqual(expected('1.8.9', 'yes', { untouched: true }), { early: 0, late: 0, unasked: 0, fetched: 0 })
+  assert.equal(expected('1.16.5', 'yes', { untouched: true }).late, 1)
+})
+
+test('the server list is written as the game reads it', () => {
+  assert.equal(serverList('R', 'a:1').toString('latin1'), '\x0a\0\0\x09\0\x07servers\x0a\0\0\0\x01\x08\0\x04name\0\x01R\x08\0\x02ip\0\x03a:1\0\0')
+})
+
 test('raw translation keys are found in chat', () => {
   assert.deepEqual(rawKeys(LOG), ['death.attack.fall'])
 })
@@ -90,6 +115,9 @@ test('slots are where the interface draws them', () => {
   assert.deepEqual(slotPoint(display, 'chest', { chest: 0 }), [(232 + 16) * 2, (96 + 26) * 2])
   assert.deepEqual(slotPoint(display, 'chest', { hotbar: 0 }), [(232 + 16) * 2, (96 + 152) * 2])
   assert.deepEqual(slotPoint(display, 'inventory', { hotbar: 8 }), [(232 + 160) * 2, (97 + 150) * 2])
+  assert.deepEqual(slotPoint(display, 'crafting', { hotbar: 8 }), slotPoint(display, 'inventory', { hotbar: 8 }))
+  assert.deepEqual(slotPoint(display, 'crafting', { grid: 4 }), [(232 + 56) * 2, (97 + 43) * 2])
+  assert.deepEqual(slotPoint(display, 'crafting', { result: 0 }), [(232 + 132) * 2, (97 + 43) * 2])
   assert.deepEqual(fromMiddle(display, [-73, -40]), [640 - 146, 360 - 80])
 })
 

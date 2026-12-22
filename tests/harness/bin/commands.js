@@ -47,16 +47,19 @@ PARSERS.forEach((parser, id) => {
 const packet = packetTable(native, 'play', 'toClient').byName.get('declare_commands')
 const first = 2
 const root = Buffer.concat([byte(0), encodeVarInt(nodes.length), ...nodes.map((_, i) => encodeVarInt(first + i))])
-const input = framePacket(packet, Buffer.concat([encodeVarInt(first + nodes.length), root, Buffer.concat([byte(5, 0), text('more')]), ...nodes, byte(0)]))
+// A tree goes down a few steps in each call (`pipeline.IN_STAGES`), so the keep-alives behind it take it further.
+const alive = framePacket(packetTable(native, 'play', 'toClient').byName.get('keep_alive'), Buffer.alloc(8))
+const input = Buffer.concat([framePacket(packet, Buffer.concat([encodeVarInt(first + nodes.length), root, Buffer.concat([byte(5, 0), text('more')]), ...nodes, byte(0)])), ...Array(64).fill(alive)])
 
 // The same parser under the name each version has for it.
 const SAME = { bool: 'brigadier:bool', integer: 'brigadier:integer', long: 'brigadier:long', float: 'brigadier:float', double: 'brigadier:double', word: 'brigadier:string', quoted_string: 'brigadier:string', greedy_string: 'brigadier:string', team_color: 'minecraft:color', nbt: 'minecraft:nbt_compound_tag' }
 
 for (const protocol of (clients.length ? clients.map(toProtocol) : PROTOCOLS).filter(p => p >= 393 && p < 779)) {
-  const frames = splitFrames(translate(xlate, protocol, input))
-  if (frames.length !== 1) throw new Error(`${protocol}: expected one packet, got ${frames.length}`)
   const version = loadVersion(protocol)
-  const { name, data, consumed, error } = parsePacket(version, 'play', 'toClient', frames[0].payload)
+  const got = splitFrames(translate(xlate, protocol, input)).map(f => parsePacket(version, 'play', 'toClient', f.payload))
+  const trees = got.filter(p => p.name !== 'keep_alive')
+  if (trees.length !== 1) throw new Error(`${protocol}: expected one packet beside the keep-alives, got ${trees.length}`)
+  const { name, data, consumed, error } = trees[0]
   if (name !== 'declare_commands' || !consumed) throw new Error(`${protocol}: ${error || `${name}, not all of it read`}`)
   const errors = unreadable(protocol, data)
   if (data.nodes.length !== nodes.length + first) errors.push(`${data.nodes.length} nodes of ${nodes.length + first} are left`)
