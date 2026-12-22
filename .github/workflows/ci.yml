@@ -252,7 +252,7 @@ jobs:
         run: npm test
 
       - name: Test which caches are thrown away
-        run: node --test ../../.github/scripts/tidy-caches.test.mjs
+        run: node --test ../../.github/scripts/tidy-caches.test.mjs ../../.github/scripts/reached.test.mjs
 
       - name: Test the texture packs and their table in the engine
         run: npm test --prefix ../../tools/textures

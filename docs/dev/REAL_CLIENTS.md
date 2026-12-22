@@ -21,7 +21,7 @@ gh run download <run id> -D out        # one folder per version
 
 | Input | What it is |
 |---|---|
-| `versions` | Game versions, separated by commas. `eras` for twelve, one of each kind of client, `all` for the newest of each protocol, 52, or `none`. |
+| `versions` | Game versions, separated by commas. `eras` for twelve, one of each kind of client, `all` for the newest of each protocol, 52, `reached` for those [a branch can have changed](#only-what-a-change-reaches), or `none`. |
 | `at_once` | How many machines play at the same time, 4 unless you say otherwise. `ci` waits for the same machines, so leave it there when others work: `all` then takes its time and holds up nobody. |
 | `per_machine` | `2` lets two versions share a machine, an old and a new one, each with a server and a hidden display of its own. That is quicker for many versions, but a busy machine makes Refract's calls slower ([CI](CI.md#the-round-before-a-release)). |
 | `budget` | With `tour`: a call of Refract that takes more milliseconds than this is a fault. Each report has the slowest call anyway (`profile`). |
@@ -35,6 +35,19 @@ gh run download <run id> -D out        # one folder per version
 | `file_run` | The number of a run of `release-file.yml`: play the very file it made instead of building one. For a release ([BUILDING](BUILDING.md#a-release)). |
 | `calcite` | A public release of Calcite to play on, such as `nightly-2026-12-22`, as a server owner has it. Empty means the commit in `plugin/get-sdk.sh`. |
 | `bots` | A program of `tests/harness/bin` to run on Linux on the same server and plugin, with its options, such as `textures.js --restarts 1.16.5`. It needs `--log-dir` and `--out`, which the job gives it, and its report and logs are the artifact `bots`. For what only Linux shows, and for when your own machine is busy. With `versions=none` nothing else runs. |
+
+### Only what a change reaches
+
+`versions=reached` plays the versions that the difference between `main` and the branch can reach, and no others:
+
+```sh
+gh workflow run real-client.yml -f versions=reached -f scenario=tour -f control=false -f ref=steps/my-branch
+git diff --name-only origin/main... | node .github/scripts/reached.mjs      # which ones that would be
+```
+
+What is in `engine/steps/s107_108` serves 1.9 and everything older. But steps use each other's code, so the script follows the imports, and a step that a newer one uses counts for that one too.
+A file that the plugin itself uses, a generated table, the packs' data and anything it can't judge reach every version. Docs and tests reach none.
+Most changes reach them all: of five branches that were open on 22 December four did, and one reached 40. All 52 play on `main` every night (`nightly.yml`), and before a release.
 
 ## The tour
 

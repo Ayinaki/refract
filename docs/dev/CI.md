@@ -4,6 +4,7 @@
 |---|---|---|
 | `ci.yml` | Every pull request and every push to `main` | Checks, formatting, unit tests on Linux and Windows, and the sweeps over every version ([TESTING](TESTING.md)) |
 | `real-client.yml` | By hand | Mojang's own client ([REAL_CLIENTS](REAL_CLIENTS.md)) |
+| `nightly.yml` | Every night at 01:23 UTC, and by hand | Mojang's own client in all 52 versions on what is on `main`. A red one is somebody's to look at the next morning: a branch only plays what [its change reaches](REAL_CLIENTS.md#only-what-a-change-reaches) |
 | `release-file.yml` | By hand | The round before a release: builds its one file and plays it in every way there is, on both systems ([below](#the-round-before-a-release)) |
 
 The account runs 40 jobs at once, all workflows and branches together. More than that wait in line. Look at what is
@@ -49,10 +50,13 @@ After the build that is all 40 machines there are. What waits in line makes the 
 visits of eight had a call of 10.2 to 11.6 ms while the packs were made, and Calcite takes a call over 10 ms of CPU time for a fault. It is the making of the packs alone, so turn it on when
 that takes smaller steps.
 
-**Four bots on a machine** (`-f at_once`) make such a call more frequent as well: 1 of 104 sessions had one with one bot at a time (run 51053771322), 2 and
-4 of 104 with four (runs 51053766867 and 51057492203). Those come some seconds after the player joined, while the packs are made. The session is red all the same, and stays so until
+**Four bots on a machine** (`-f at_once`) make such a call more frequent as well: 1 of 104 sessions had one with one bot at a time (run 51053771322), 2, 4
+and 0 of 104 with four (runs 51053766867, 51057492203 and 51058637869). Those come some seconds after the player joined, while the packs are made. The session is red all the same, and stays so until
 somebody has looked: `backend.log` says when it was, and a call over the limit during a login is another fault and keeps players out. Play the version again with `-f at_once=1`, which
 takes 9 minutes for all of them and not 4. Each report says how long the slowest call took.
+
+**What finds a slow login.** `slowest.js` in `ci` counts loop turns, so it finds one on every machine, every time. The round finds it when a machine is slow enough: with the
+login of before #324 put back, run 51058637869 lost a 1.8.9 player in drag and drop on Windows (20.6 ms of 20), and all 104 sessions of the bots passed.
 
 ## Caches
 

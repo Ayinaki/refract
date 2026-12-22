@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       versions:
-        description: Game versions, separated by commas, or eras for one of each kind, all for the newest of each protocol, or none
+        description: Game versions, separated by commas, or eras for one of each kind, all for the newest of each protocol, reached for those the branch can have changed, or none
         default: 1.8.9
       scenario:
         description: "join, survival (or both: join,survival), the path of a scene file, or tour: a visit to a server with nothing set up"
@@ -88,16 +88,37 @@ jobs:
         with:
           path: harness
 
+      - id: ref
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          echo "ref=${REF:-$GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+          # ci.yml is the one place that names the Calx release.
+          echo "CALX_RELEASE=$(sed -n 's/^  CALX_RELEASE: //p' harness/.github/workflows/ci.yml)" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.ref.outputs.ref }}
+          path: refract
+
       - name: Plan
         id: plan
         env:
           VERSIONS: ${{ inputs.versions }}
-          REF: ${{ inputs.ref }}
           PER_MACHINE: ${{ inputs.per_machine }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           [[ "$PER_MACHINE" =~ ^[12]$ ]] || { echo "::error::per_machine is 1 or 2"; exit 1; }
+          # Only what the branch can have changed for: docs/dev/REAL_CLIENTS.md.
+          if [ "$VERSIONS" = reached ]; then
+            changed="$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$(git -C refract rev-parse HEAD)" --jq '.files[] | .filename, .previous_filename // empty')"
+            # GitHub names 300 files at most, and nobody knows the rest.
+            if [ "$(wc -l <<< "$changed")" -ge 300 ]; then VERSIONS=all; else VERSIONS="$(node harness/.github/scripts/reached.mjs refract <<< "$changed")"; fi
+            echo "The change reaches: $VERSIONS" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
           # One of each kind of client: where the way they are spoken to, or what they can show, changes most.
           if [ "$VERSIONS" = eras ]; then VERSIONS=1.8.9,1.12.2,1.13.2,1.14.4,1.15.2,1.16.5,1.18.2,1.20.1,1.21.1,1.21.4,1.21.11,26.3; fi
+          if [ "$VERSIONS" = none ]; then VERSIONS=; fi
           if [ "$VERSIONS" = all ]; then
             # The last release in each line of the table in versions.js, which has one line a protocol.
             VERSIONS="$(sed -n "s/^  \[[0-9]*, \[.*'\([0-9.]*\)'\]\],\{0,1\}$/\1/p" harness/tests/harness/lib/versions.js | paste -sd,)"
@@ -106,14 +127,6 @@ jobs:
           echo "machines=$(jq -cn --arg v "$VERSIONS" --argjson each "$PER_MACHINE" '
             $v | split(",") | map(gsub("\\s"; "")) | map(select(. != "")) | . as $all
             | (($all | length) / $each | ceil) as $n | [range($n) as $i | [$all[range($i; $all | length; $n)]]]')" >> "$GITHUB_OUTPUT"
-          echo "ref=${REF:-$GITHUB_SHA}" >> "$GITHUB_OUTPUT"
-          # ci.yml is the one place that names the Calx release.
-          echo "CALX_RELEASE=$(sed -n 's/^  CALX_RELEASE: //p' harness/.github/workflows/ci.yml)" >> "$GITHUB_ENV"
-
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ steps.plan.outputs.ref }}
-          path: refract
 
       # The server the plugin is built and tested against, from the same line the SDK comes from.
       - name: Read the Calcite commit
@@ -183,7 +196,7 @@ jobs:
   client:
     name: Client ${{ join(matrix.versions, ' and ') }}
     needs: build
-    if: inputs.versions != 'none'
+    if: needs.build.outputs.machines != '[]'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:

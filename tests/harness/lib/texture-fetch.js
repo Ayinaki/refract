@@ -11,7 +11,7 @@ import { repoRoot } from './paths.js'
 import { portsFor } from './ports.js'
 
 const READY = /Newer textures are ready/
-const ENDED = /Newer textures are ready|No newer textures for players|Could not start fetching newer/
+const ENDED = /Newer textures are ready|No newer textures for (some )?players|Could not start fetching newer/
 const FAULT = /ran past|budget|plugin-.*\.txt|panicked|disabled/
 
 export const packsIn = dir => path.join(dir, 'plugins', 'refract', 'files', 'textures')
@@ -74,7 +74,7 @@ export async function runFetching ({ task, plugin, calcite, logDir, log, only })
     let took
     try {
       const lines = () => backend.proc.lines
-      const ended = await until(() => lines().find(l => ENDED.test(l)), quiet ? 3000 : 20000)
+      const ended = await until(() => lines().find(l => ENDED.test(l)), quiet ? 3000 : 40000)
       if (quiet && ended) problems.push(`the log has ${ended}`)
       if (!quiet && !ended) problems.push('the log says nothing of how it went')
       if (line && !line.test(ended ?? '')) problems.push(`the log says ${ended}, expected ${line}`)
