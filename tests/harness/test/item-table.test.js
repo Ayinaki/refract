@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { itemReport, versions } from '../lib/item-report.js'
 import { FACTS, heldBack, itemName, kind, places } from '../lib/item-kinds.js'
-import { stacks, wrongBar } from '../lib/item-sweep.js'
+import { stacks, strangeEgg, wrongBar } from '../lib/item-sweep.js'
 
 test('neighbouring protocols are one range of versions', () => {
   assert.equal(versions([47]), '1.8 to 1.8.9')
@@ -49,4 +49,12 @@ test('the report joins versions, and gives a reason or says open', () => {
   const made = [{ item: 'bundle', variant: 'plain' }]
   assert.match(itemReport([report(47), report(107)], made, () => null), /\| `bundle` \| 1 as 64 \| `leather` \| 1\.8 to 1\.9 \| Open \|/)
   assert.match(itemReport([report(47)], made, () => 'Because.'), /\| Because\. \|/)
+})
+
+test('an egg of a mob the old game doesn\'t have is not one of its own', () => {
+  const stack = id => ({ nbtData: { EntityTag: { id } } })
+  assert.equal(strangeEgg(340, stack('minecraft:cod'), { id: 383 }), true)
+  assert.equal(strangeEgg(340, stack('minecraft:zombie_pigman'), { id: 383 }), false)
+  assert.equal(strangeEgg(110, stack('PigZombie'), { id: 383 }), false)
+  assert.equal(strangeEgg(393, stack('minecraft:cod'), { id: 383 }), false, 'from 1.13 each mob has an egg of its own')
 })

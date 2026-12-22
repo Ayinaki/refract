@@ -10,7 +10,7 @@ import { encodeVarInt, frame, readVarInt, splitFrames } from './framing.js'
 import { CASES } from './item-cases.js'
 import { FACTS, heldBack, HELD, itemName, kind, places, use } from './item-kinds.js'
 import { repoRoot } from './paths.js'
-import { parse } from '../../../tools/registries/lists.mjs'
+import { load, parse } from '../../../tools/registries/lists.mjs'
 import { packetTable, parsePacket, protoFor, serializePacket, withoutPings } from './protocol.js'
 import { capture } from './semantic-prelude.js'
 import { clientStack, itemRegistry } from './survival/items.js'
@@ -174,13 +174,16 @@ const notYet = (item, protocol) => (protocol < 335 && item.endsWith('_bed')) || 
   (protocol === 47 && item === 'dragon_head')
 
 // Before 1.13 there is one spawn egg, and its data says of what mob: a number on 1.8, a name after.
+const mobOf = (protocol, stack) => protocol === 47
+  ? minecraftData('1.8.8').entitiesArray.find(e => e.id === stack.itemDamage && e.type === 'mob')?.name
+  : (stack.nbtData?.value ? nbt.simplify(stack.nbtData) : stack.nbtData)?.EntityTag?.id?.replace(/^minecraft:/, '')
 function egg (protocol, stack) {
-  const mob = protocol === 47
-    ? minecraftData('1.8.8').entitiesArray.find(e => e.id === stack.itemDamage && e.type === 'mob')?.name
-    : (stack.nbtData?.value ? nbt.simplify(stack.nbtData) : stack.nbtData)?.EntityTag?.id
-  const name = mob?.replace(/^minecraft:/, '').replace(/(?<=[a-z])(?=[A-Z])/g, '_').toLowerCase()
+  const name = mobOf(protocol, stack)?.replace(/(?<=[a-z])(?=[A-Z])/g, '_').toLowerCase()
   return { pig_zombie: 'zombified_piglin', zombie_pigman: 'zombified_piglin', lava_slime: 'magma_cube', mushroom_cow: 'mooshroom', ozelot: 'ocelot', evocation_illager: 'evoker', vindication_illager: 'vindicator', entity_horse: 'horse' }[name]?.concat('_spawn_egg') ?? `${name}_spawn_egg`
 }
+const MOBS = load('entity_type')
+/** Whether a stack is an egg of a mob the game doesn't have: 1.9 to 1.12.2 get a cod's under its name, and draw it without colors. */
+export const strangeEgg = (protocol, stack, shown) => protocol < 393 && shown.id === 383 && !MOBS.get(protocol).list.includes(mobOf(protocol, stack))
 
 const LISTS = parse(fs.readFileSync(path.join(repoRoot(), 'data/registries/item.txt'), 'utf8'))
 
@@ -338,7 +341,7 @@ export function sweep (xlate, protocol, cases) {
     for (const text of shown.badText) fault('text', text)
     for (const text of unreadModifiers(protocol, stack)) fault('unread', text)
     const today = todays(protocol, stack, shown)
-    const native = today === c.item || (names.names.has(c.item) && !notYet(c.item, protocol))
+    const native = (today === c.item && !strangeEgg(protocol, stack, shown)) || (names.names.has(c.item) && !notYet(c.item, protocol))
     if (c.variant === 'worn' && !native && !stack.components?.some(x => x.type === 'max_damage')) {
       const wrong = wrongBar(c.item, c.components[0].data, today, shown.damage)
       if (wrong && !faults.some(f => f.item === c.item && f.class === 'wear')) faults.push({ item: c.item, variant: 'plain', nr: 0, class: 'wear', detail: wrong })

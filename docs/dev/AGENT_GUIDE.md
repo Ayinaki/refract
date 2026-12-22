@@ -128,6 +128,10 @@ and include the results and both generated views in the PR. Protocol steps alone
 not establish that a client can join Calcite. Run `node tests/harness/bin/compatibility.js --check`
 before pushing a change to recorded results.
 
+**Did you mend something a player notices, or find something new?** Change its line in `docs/what-differs.json` in the same pull request
+and run `node tests/harness/bin/compatibility.js`, which writes [COMPATIBILITY](../COMPATIBILITY.md). The numbers there come from the tables and
+the other generated pages, so run it after their generators too ([how](TESTING.md#the-numbers-on-that-page)).
+
 ## A new Minecraft version
 
 Besides its step and tables, bring [newer textures](LEGACY_TEXTURES.md) up to date: change the version in

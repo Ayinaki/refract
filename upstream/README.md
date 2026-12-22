@@ -24,6 +24,8 @@ and the harness's minecraft-protocol dependency for the login exchange. The loca
 matches each client join to exactly one server lookup. Each version must receive an
 encrypted refusal without access for an invalid session. A valid session must use the
 service's fresh UUID on both ends, load chunks at spawn, echo chat and disconnect cleanly.
+Once the server has made its texture packs, it asks about them and sends no world before the answer. These
+players say no.
 
 Use `--legacy-online` for protocols 47 through 777 only. It needs no Calcite source checkout.
 Add `--legacy-clients 47,315,759` to target specific releases. Use `--record` to update the chart

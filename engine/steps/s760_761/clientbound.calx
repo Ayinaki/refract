@@ -46,8 +46,10 @@ pub struct Login {}
 
 impl LoginHandler<Store> for Login {
     fn run(ctx: mut Ctx<Store>, registry: mut Codec) ! Error {
-        // Entity ID, hardcore, game mode, previous game mode.
-        try ctx.r.copy_to(mut ctx.w, 7usize)
+        ctx.store.me = try ctx.r.i32()
+        ctx.w.i32(ctx.store.me)
+        // Hardcore, game mode, previous game mode.
+        try ctx.r.copy_to(mut ctx.w, 3usize)
         let worlds = try ctx.r.count(MAX_LIST)
         ctx.w.varint(i32.wrap(worlds))
         for _ in 0usize..worlds {
@@ -86,16 +88,88 @@ pub fn dimensions(all: Tag) -> Map<String, i32> {
     return out
 }
 
-/// `respawn`: only read, for the dimension type the chunks that follow belong to.
+/// `respawn`: the dimension type is kept for the chunks that follow. The byte that says what a client keeps of the player
+/// passes as it is: up to 1.19.2 it is a boolean for the attributes alone, and those games always keep the entity's data
+/// (`ClientPacketListener.handleRespawn`, the jars of 1.14.4 to 1.19.3). A server sends a new player's data only where it
+/// isn't what a new one has, so what the dead one had would stay: the flames, no arm after an invisibility potion, the
+/// hearts of a golden apple. `new_player` takes it back.
 pub struct Respawn {}
+
+/// The bit of that byte for the entity's data (`ClientboundRespawnPacket.KEEP_ENTITY_DATA`, 1.19.3 jar).
+const KEEP_ENTITY_DATA: u8 = 2
 
 impl Handler<Store> for Respawn {
     fn run(ctx: mut Ctx<Store>) ! Error {
+        var out = Writer.new()
         let kind = try ctx.r.string(MAX_STRING)
         ctx.store.enter(kind.copy())
-        ctx.w.string(kind, MAX_STRING)
-        ctx.r.copy_rest_to(mut ctx.w)
+        out.string(kind, MAX_STRING)
+        out.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        // The seed, both game modes, debug, flat.
+        try ctx.r.copy_to(mut out, 12usize)
+        let keep = try ctx.r.u8()
+        out.u8(keep)
+        ctx.r.copy_rest_to(mut out)
+        ctx.to_client("respawn", out)
+        if keep & KEEP_ENTITY_DATA == 0 {
+            let data = new_player(ctx.store.me)
+            ctx.to_client("entity_metadata", data)
+        }
     }
+}
+
+/// What a new player has (`defineSynchedData` of `Entity`, `LivingEntity` and `Player`, 1.19.2 jar), but for the health, the
+/// skin's parts and the main hand, which the server sends or which stay the same.
+fn new_player(id: i32) -> Writer {
+    var w = Writer.new()
+    w.varint(id)
+    // The flags: burning, sneaking, sprinting, swimming, invisible, glowing, gliding.
+    begin(mut w, 0, v119.S_BYTE)
+    w.u8(0)
+    begin(mut w, 1, v119.S_INT)
+    w.varint(FULL_OF_AIR)
+    // Standing, and not frozen.
+    begin(mut w, 6, v119.S_POSE)
+    w.varint(0)
+    begin(mut w, 7, v119.S_INT)
+    w.varint(0)
+    // The item in use.
+    begin(mut w, 8, v119.S_BYTE)
+    w.u8(0)
+    // The swirls of an effect: their colour, and whether they are faint.
+    begin(mut w, 10, v119.S_INT)
+    w.varint(0)
+    begin(mut w, 11, v119.S_BOOLEAN)
+    w.bool(false)
+    // Arrows and stingers.
+    begin(mut w, 12, v119.S_INT)
+    w.varint(0)
+    begin(mut w, 13, v119.S_INT)
+    w.varint(0)
+    // The bed.
+    begin(mut w, 14, v119.S_OPTIONAL_BLOCK_POS)
+    w.present(false)
+    // Extra hearts and the score.
+    begin(mut w, 15, v119.S_FLOAT)
+    w.f32(0.0)
+    begin(mut w, 16, v119.S_INT)
+    w.varint(0)
+    // A parrot on each shoulder: an empty compound with an empty name.
+    for shoulder in 19..21 {
+        begin(mut w, u8.wrap(shoulder), v119.S_COMPOUND)
+        w.u32(0x0A000000)
+    }
+    w.u8(v119.END)
+    return w
+}
+
+/// The air of an entity that isn't under water (`Entity.TOTAL_AIR_SUPPLY`).
+const FULL_OF_AIR: i32 = 300
+
+/// Begins an entry of 1.19.2's.
+fn begin(w: mut Writer, index: u8, serializer: i32) {
+    w.u8(index)
+    w.varint(v119.serializer_in(760, serializer) ?? 0)
 }
 
 /// `tag` with every compound found under `sound` or `ambient_sound` that holds a `sound_id`
