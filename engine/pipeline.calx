@@ -54,7 +54,7 @@
 ///
 /// **Later.** A large packet that can wait goes down a few steps in each call
 /// (`step.Ctx.to_client_later`, `later.calx`), in the `Output`s of the packets after it. So does what
-/// the server tells of the recipe book (`IN_STAGES`).
+/// the server tells of the recipe book and of advancements (`IN_STAGES`).
 ///
 /// **Failures.** Nothing a client or a server sends makes the engine panic or loop: IDs are
 /// checked against the tables, a handler that fails drops its packet and is reported in
@@ -190,9 +190,11 @@ fn compile(step: Step, dir: Dir, names: Names) -> StepHops {
 }
 
 // Everything about a (client, server) pair that doesn't change with the connection.
-// The server's packets that go a few steps at a time from the start: the first names every recipe a
-// player knows, and the others must not pass it.
-const IN_STAGES: [str; 3] = ["recipe_book_add", "recipe_book_remove", "recipe_book_settings"]
+// The server's packets that go a few steps at a time from the start. `recipe_book_add` has every recipe a
+// player knows, 100 KB of them, and `advancements` one more for each: 400 KB when a player who knows them all
+// joins, which took over 20 ms through a long chain before s772_773 left out the hidden ones. A data pack's can
+// be as large. The others must not pass these.
+const IN_STAGES: [str; 5] = ["recipe_book_add", "recipe_book_remove", "recipe_book_settings", "advancements", "select_advancement_tab"]
 
 struct Routes {
     dir: Dir

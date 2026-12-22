@@ -277,10 +277,11 @@ ways, as the two ends are once the logins are over.
   further than the engine.
 
 A step can also say that a packet may wait (`Ctx.to_client_later`). Calcite gives one call 20 ms, and
-a player's whole recipe book is written anew by up to 40 steps. So `engine/later.calx` keeps it and
+a player's whole recipe book is written anew by up to 40 steps. So are the advancements. Those of the recipes, which
+the game never shows, end in step s772_773, but a data pack can have a thousand of its own. So `engine/later.calx` keeps it and
 takes it a few steps further in each call, up to `later.WORK` bytes, while other packets pass it.
 It leaves in the `Output` of a later packet, whichever way that one goes. What the server tells of
-the recipe book goes that way from where it enters the chain (`pipeline.IN_STAGES`).
+the recipe book and of advancements goes that way from where it enters the chain (`pipeline.IN_STAGES`).
 
 One thing is not a step's: a client that shows a mob as another one is sent the mob's name with it.
 The engine adds that packet where the spawn enters the chain, and the steps translate it like the
