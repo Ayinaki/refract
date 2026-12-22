@@ -38,11 +38,11 @@ This page is about the newest code, on `main`. The last release, 0.2.0, is a lit
 | 1.18 to 1.18.1 | 757 | ✅ | ✅ 1.18.1 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 62 % | 🟩 93 % | 🟩 97 % | 🟨 83 % | |
 | 1.17.1 | 756 | ✅ | ✅ 1.17.1 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 61 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
 | 1.17 | 755 | ✅ | ✅ 1.17 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 61 % | 🟩 93 % | 🟩 97 % | 🟨 83 % | |
-| 1.16.4 to 1.16.5 | 754 | ✅ | ✅ 1.16.5 | 🟧 73 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | Players see 256 of the world's 384 blocks of height; candles, amethyst and other small blocks break at one click and come back until the server is through, and who walks into one is put back; a spyglass doesn't zoom, and using a bundle doesn't empty it; with Refract 0.2.0 a click goes through spore blossoms (1.14 to 1.16.5); with Refract 0.2.0 any stack jumps back for a moment after quick clicks on a slow connection |
-| 1.16.3 | 753 | ✅ | ✅ 1.16.3 | 🟧 73 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟨 88 % | 🟩 94 % | 🟨 83 % | |
-| 1.16.2 | 751 | ✅ | ✅ 1.16.2 | 🟧 73 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟨 88 % | 🟩 94 % | 🟨 83 % | |
-| 1.16.1 | 736 | ✅ | ✅ 1.16.1 | 🟧 73 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟨 87 % | 🟩 94 % | 🟨 83 % | |
-| 1.16 | 735 | ✅ | ✅ 1.16 | 🟧 73 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟨 87 % | 🟩 94 % | 🟨 83 % | |
+| 1.16.4 to 1.16.5 | 754 | ✅ | ✅ 1.16.5 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | Players see 256 of the world's 384 blocks of height; candles, amethyst and other small blocks break at one click and come back until the server is through, and who walks into one is put back; a spyglass doesn't zoom, and using a bundle doesn't empty it; with Refract 0.2.0 a click goes through spore blossoms (1.14 to 1.16.5); with Refract 0.2.0 any stack jumps back for a moment after quick clicks on a slow connection |
+| 1.16.3 | 753 | ✅ | ✅ 1.16.3 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟨 88 % | 🟩 94 % | 🟨 83 % | |
+| 1.16.2 | 751 | ✅ | ✅ 1.16.2 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟨 88 % | 🟩 94 % | 🟨 83 % | |
+| 1.16.1 | 736 | ✅ | ✅ 1.16.1 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟨 87 % | 🟩 94 % | 🟨 83 % | |
+| 1.16 | 735 | ✅ | ✅ 1.16 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟨 87 % | 🟩 94 % | 🟨 83 % | |
 | 1.15.2 | 578 | ✅ | ✅ 1.15.2 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 43 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
 | 1.15.1 | 575 | ✅ | ✅ 1.15.1 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 43 % | 🟨 83 % | 🟩 94 % | 🟨 83 % | |
 | 1.15 | 573 | ✅ | ✅ 1.15 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 43 % | 🟨 83 % | 🟩 94 % | 🟨 83 % | |

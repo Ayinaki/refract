@@ -68,7 +68,7 @@ The anvil shows the real name of an item the client has a stand-in for, and give
 ## Blocks that take items without a window
 
 Decorated pots before 1.19.4, chiselled bookshelves before 1.20 and shelves before 1.21.9 are shown as a plain block. Putting items in and taking them out works,
-also in the right one of a bookshelf's six spots.
+also in the right one of a bookshelf's six spots. With the texture pack, a chiselled bookshelf shows its books on 1.14 to 1.18.2.
 
 The player's own game doesn't know that the block took the click, and goes on: it uses the held item as well, or the one in the other hand.
 Only the server knows better, so Refract has Calcite leave the rest of such a click out. That goes for every block and mob that takes a click

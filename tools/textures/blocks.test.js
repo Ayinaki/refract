@@ -206,6 +206,22 @@ test('a look covers what its carrier keeps the game from drawing', () => {
   assert.equal(reach([[[0, 0, 0], [16, 1, 1]]], 'down'), 0x0001000100010001000100010001000100010001000100010001000100010001n)
 })
 
+test('a block built of parts is as good as a whole one when no side has a gap', () => {
+  const plane = (from, to, side) => ({ textures: { all: 'block/a' }, elements: [{ from, to, faces: { [side]: { texture: '#all' } } }] })
+  const { north, ...others } = FACES
+  const jar = jarOf({
+    body: { textures: { all: 'block/a' }, elements: [{ from: [0, 0, 0], to: [16, 16, 16], faces: others }] },
+    left: plane([0, 0, 0], [8, 16, 0], 'north'),
+    right: plane([8, 0, 0], [16, 16, 0], 'north'),
+    deep: plane([8, 0, 1], [16, 16, 1], 'north'),
+    away: plane([8, 0, 0], [16, 16, 0], 'south'),
+    holed: { ...plane([8, 0, 0], [16, 16, 0], 'north'), textures: { all: 'block/b' } }
+  }, { a: picture([255, 255], [255, 255]), b: picture([0, 255], [255, 255]) })
+  const whole = (names, turn = {}) => shapeOf(jar, names.map(name => ({ model: `block/${name}`, ...turn }))).wrapped
+  assert.ok(north && whole(['body', 'left', 'right']) && whole(['body', 'left', 'right'], { y: 90 }))
+  for (const last of ['left', 'deep', 'away', 'holed']) assert.equal(whole(['body', 'left', last]), false, last)
+})
+
 test('a model in pieces is the whole one dot for dot', () => {
   const pictures = { a: picture([255, 0], [255, 255]), moves: picture([255, 0], [255, 255], [255, 255], [255, 255]), glass: picture([255, 99], [255, 255]) }
   const face = (uv, own = {}) => ({ south: { uv, texture: '#all', ...own } })
