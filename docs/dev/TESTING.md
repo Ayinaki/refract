@@ -1267,6 +1267,10 @@ anything else. Which recordings are the same comes from the rules ([MAPPINGS.md]
 
 This is a schema check. Nobody has listened to every stand-in.
 
+What a game makes of it, the game says itself: `tests/harness/scenes/all-sounds.json` in [a real client's run](REAL_CLIENTS.md#scenes)
+has the server play every sound and reads in the game's log which recording it played. It fails when the table has a sound as right
+and the game says otherwise.
+
 ## The slowest call
 
 Calcite ends a player's connection when the plugin takes more than 20 ms of processor time, or 20 million loop turns, for one
