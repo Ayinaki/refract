@@ -332,6 +332,9 @@ clean leave fails the run. Use the separate schema validator to check packet lay
 the given one on. That is for GitHub's machines, where 13 versions take under three minutes instead of eight. Most of a session is waiting: 20 seconds of it
 for a keep-alive. On your own machine leave it at one while others work there.
 
+These bots say no when Refract offers them its pack, so the newer blocks stay the stand-ins the stages know. An offer has to be answered: whoever joins while the packs are made waits
+for theirs, and gets no world for 30 seconds if they say nothing. To play with a pack, see [below](#playing-with-the-resource-packs).
+
 Before a test server stops it says how long Refract's calls took (`/profile plugins`): how many, the mean and the slowest, in
 the report as `profile`. Calcite takes a call for a fault when it takes too long ([CALCITE_LIMITS](CALCITE_LIMITS.md)), and `--budget 10` makes that
 10 ms, to see how near a change comes. The slowest call includes the plugin's own start.
