@@ -142,9 +142,9 @@ Items are easier:
 
 | Client | Items with a look | Pack | | Client | Items with a look | Pack |
 |---|---|---|---|---|---|---|
-| 1.9.4 | 99 of 1117 | 88 KB | | 1.12.2 | 97 of 1042 | 87 KB |
-| 1.10.2 | 99 of 1111 | 88 KB | | 1.13.2 | 94 of 896 | 85 KB |
-| 1.11.2 | 98 of 1091 | 88 KB | | | | |
+| 1.9.4 | 99 of 1117 | 89 KB | | 1.12.2 | 97 of 1042 | 88 KB |
+| 1.10.2 | 99 of 1111 | 89 KB | | 1.13.2 | 94 of 896 | 85 KB |
+| 1.11.2 | 98 of 1091 | 89 KB | | | | |
 
 Left out there among those that don't stack: shulker boxes, boats and rafts, and buckets and bowls with something in
 them. Their stand-ins do something of their own when they are used, and none of the items that wear out does. Being
