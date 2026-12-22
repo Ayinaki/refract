@@ -13,9 +13,9 @@ import { joined, partOf } from '../lib/parts.js'
 const DOCUMENT = new URL('../../../docs/ITEMS.md', import.meta.url)
 
 if (process.send) {
-  process.on('message', ({ xlate, protocol, variants }) => {
+  process.on('message', async ({ xlate, protocol, variants }) => {
     try {
-      const { rows, ...more } = sweep(xlate, protocol, stacks(variants))
+      const { rows, ...more } = await sweep(xlate, protocol, stacks(variants))
       process.send({ ...more, rows: [...rows] })
     } catch (error) {
       process.send({ protocol, error: error.stack })
