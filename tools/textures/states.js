@@ -22,18 +22,45 @@ export function partsOf (definition, props) {
   return found ? [found[1]] : []
 }
 
-/** The first model of each part. */
-export const mainParts = parts => parts.map(p => [p].flat()[0])
+/**
+ * A function that says how `jar`'s game draws a state, as a text that is the same for two states drawn
+ * the same, whatever their models are called. Null for one it draws nothing of, or by code.
+ */
+export function drawings (jar) {
+  const models = new Map()
+  const model = name => {
+    if (!models.has(name)) {
+      const { elements, textures, flat } = resolve(jar, name)
+      const named = elements?.map(e => [e, Object.entries(e.faces).map(([side, f]) => [side, texture(textures, f.texture)])])
+      models.set(name, elements?.length ? JSON.stringify([named, flat]) : null)
+    }
+    return models.get(name)
+  }
+  const known = new Map()
+  return (block, props) => {
+    const file = `blockstates/${block}.json`
+    if (!jar.has(file)) return null
+    const parts = partsOf(jar.json(file), props)
+    const key = JSON.stringify(parts)
+    if (!known.has(key)) {
+      const all = parts.map(p => [p].flat().map(({ model: m, ...turned }) => [model(m), turned]))
+      known.set(key, !all.length || all.flat().some(([m]) => m === null) ? null : JSON.stringify(all))
+    }
+    return known.get(key)
+  }
+}
 
-// Whether a picture has see-through spots. It reads the pictures Mojang makes: up to 8 bits a channel,
-// not interlaced.
 const seen = new Map()
-export function clear (jar, name) {
-  if (!seen.has(name)) seen.set(name, jar.has(`textures/${name}.png`) ? hasHoles(jar.read(`textures/${name}.png`)) : true)
+function alphaOf (jar, name) {
+  if (!seen.has(name)) seen.set(name, jar.has(`textures/${name}.png`) ? alpha(jar.read(`textures/${name}.png`)) : null)
   return seen.get(name)
 }
 
-export function hasHoles (png) {
+/**
+ * How much of a picture shows, dot by dot, 0 to 255: { width, height, at }. It reads the pictures Mojang
+ * makes: up to 8 bits a channel, not interlaced.
+ */
+export function alpha (png) {
   const [width, height, depth, kind] = [png.readUInt32BE(16), png.readUInt32BE(20), png[24], png[25]]
   let trns = null
   const data = []
@@ -44,11 +71,15 @@ export function hasHoles (png) {
     if (type === 'IDAT') data.push(body)
     at += length + 12
   }
-  if (kind < 4 && !trns) return false
+  const out = Buffer.alloc(width * height, 255)
+  if (kind < 4 && !trns) return { width, height, at: out }
   const channels = [1, 0, 3, 1, 2, 0, 4][kind]
   const row = Math.ceil(width * channels * depth / 8)
   const step = Math.max(1, channels * depth >> 3)
   const bytes = inflateSync(Buffer.concat(data))
+  const small = (line, x) => line[x * depth >> 3] >> (8 - depth - (x * depth & 7)) & ((1 << depth) - 1)
+  // One color or gray that counts as nothing.
+  const none = kind < 3 && Array.from({ length: channels }, (_, i) => trns.readUInt16BE(i * 2))
   let last = Buffer.alloc(row)
   for (let y = 0; y < height; y++) {
     const from = y * (row + 1)
@@ -60,21 +91,35 @@ export function hasHoles (png) {
       line[i] += [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][bytes[from]]
     }
     for (let x = 0; x < width; x++) {
-      if (kind >= 4) {
-        if (line[x * channels + channels - 1] < 255) return true
-      } else if (kind === 3) {
-        const index = line[x * depth >> 3] >> (8 - depth - (x * depth & 7)) & ((1 << depth) - 1)
-        if ((trns[index] ?? 255) < 255) return true
-      } else {
-        // One color or gray that counts as nothing.
-        const wanted = Array.from({ length: channels }, (_, i) => trns.readUInt16BE(i * 2))
-        const at = channels === 3 ? [0, 1, 2].map(i => line[x * 3 + i]) : [line[x * depth >> 3] >> (8 - depth - (x * depth & 7)) & ((1 << depth) - 1)]
-        if (wanted.every((n, i) => n === at[i])) return true
-      }
+      if (kind >= 4) out[y * width + x] = line[x * channels + channels - 1]
+      else if (kind === 3) out[y * width + x] = trns[small(line, x)] ?? 255
+      else if (none.every((n, i) => n === (channels === 3 ? line[x * 3 + i] : small(line, x)))) out[y * width + x] = 0
     }
     last = line
   }
-  return false
+  return { width, height, at: out }
+}
+
+const UV = { down: e => [e.from[0], 16 - e.to[2], e.to[0], 16 - e.from[2]], up: e => [e.from[0], e.from[2], e.to[0], e.to[2]], north: e => [16 - e.to[0], 16 - e.to[1], 16 - e.from[0], 16 - e.from[1]], south: e => [e.from[0], 16 - e.to[1], e.to[0], 16 - e.from[1]], west: e => [e.from[2], 16 - e.to[1], e.to[2], 16 - e.from[1]], east: e => [16 - e.to[2], 16 - e.to[1], 16 - e.from[2], 16 - e.from[1]] }
+
+// What a face shows of what is behind it, by the part of its texture that is on it: 0 nothing, 1 all of
+// it through holes, 2 some of it as through colored glass.
+function veil (jar, name, element, side) {
+  const picture = alphaOf(jar, name)
+  if (!picture) return 1
+  const uv = element.faces[side].uv ?? UV[side](element)
+  const [u, v] = [0, 1].map(i => [Math.min(uv[i], uv[i + 2]), Math.max(uv[i], uv[i + 2])])
+  // A moving picture has its frames below each other, each as high as it is wide.
+  const size = picture.width / 16
+  let most = 0
+  for (let y = Math.floor(v[0] * size); y < Math.min(Math.ceil(v[1] * size), picture.height); y++) {
+    for (let x = Math.floor(u[0] * size); x < Math.ceil(u[1] * size); x++) {
+      const a = picture.at[y * picture.width + x]
+      if (a === 0) most = Math.max(most, 1)
+      else if (a < 255) return 2
+    }
+  }
+  return most
 }
 
 const texture = (textures, name) => {
@@ -85,20 +130,26 @@ const texture = (textures, name) => {
 const SIDES = ['down', 'up', 'north', 'south', 'west', 'east']
 const full = e => e.from.every(n => n === 0) && e.to.every(n => n === 16) && !e.rotation && SIDES.every(s => e.faces[s])
 
-/** The shape of a look, and what it is colored by: { shape, tinted, box, textures }. */
+/**
+ * The shape of a look and what is on it: { shape, tinted, box, names, veil }, where `veil` is the most any
+ * of its faces shows of what is behind.
+ */
 export function shapeOf (jar, parts) {
-  const models = mainParts(parts).map(p => ({ ...p, ...resolve(jar, p.model) }))
+  const models = parts.flat().map(p => ({ ...p, ...resolve(jar, p.model) }))
   const elements = models.flatMap(m => (m.elements ?? []).map(e => ({ ...e, textures: m.textures })))
-  if (!elements.length) return { shape: 'none' }
+  if (!elements.length) return { shape: 'none', names: [], veil: 0 }
+  const veils = new Map(elements.map(e => [e, Object.keys(e.faces).map(side => veil(jar, texture(e.textures, e.faces[side].texture), e, side))]))
   const faces = elements.flatMap(e => Object.values(e.faces).map(f => ({ ...f, texture: texture(e.textures, f.texture) })))
-  const tinted = faces.some(f => f.tintindex !== undefined)
-  const whole = elements.find(full)
   const box = [0, 1, 2].map(i => [Math.min(...elements.map(e => Math.min(e.from[i], e.to[i]))), Math.max(...elements.map(e => Math.max(e.from[i], e.to[i])))])
-  const names = [...new Set(faces.map(f => f.texture))]
-  if (whole) {
-    const holes = Object.values(whole.faces).some(f => clear(jar, texture(whole.textures, f.texture)))
-    return { shape: holes ? 'clear cube' : 'cube', tinted, box, names }
+  const most = {
+    box,
+    tinted: faces.some(f => f.tintindex !== undefined),
+    names: [...new Set(faces.map(f => f.texture))],
+    veil: Math.max(...[...veils.values()].flat())
   }
+  // Every model it may be drawn with must be whole for it to hide what is behind it.
+  const whole = parts.every(p => [p].flat().every(({ model }) => (resolve(jar, model).elements ?? []).some(full)))
+  if (whole) return { shape: elements.some(e => full(e) && veils.get(e).some(v => v > 0)) ? 'clear cube' : 'cube', ...most }
   const flat = elements.every(e => [0, 1, 2].some(i => e.from[i] === e.to[i]))
-  return { shape: flat ? 'planes' : 'boxes', tinted, box, names }
+  return { shape: flat ? 'planes' : 'boxes', ...most }
 }
