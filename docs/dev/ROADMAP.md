@@ -97,8 +97,13 @@ packets. Its rows marked "Open" are what is left:
 
 ### Entities
 
-Nothing here throws a client out. All *read in the client's files* unless it says otherwise.
+[ENTITIES](../ENTITIES.md) has every entity on every client, with its stand-in, size, name and what is lost. Nothing here throws a client
+out. All *read in the client's files* unless it says otherwise.
 
+- **Stand-ins that could be closer**, *measured* with the table. A strider is a small magma cube up to 1.15.2, a ravager a witch or a vindicator, a copper golem an iron golem three times
+  its height, and fish, turtles, frogs and axolotls are squid. Start: `tools/datagen/mappings/fallbacks.txt`.
+- **Not shown at all**: text, block and item displays before 1.19.4, and cushions before 26.3. An ominous item spawner is an armour stand
+  up to 1.20.4, which it should not be. *Measured.*
 - **Horses on 1.8 to 1.10.2**: rearing shows as eating, an open mouth as rearing, and a bred donkey or mule wears a chest. 1.11 moved
   the flags. **A sheared snow golem** keeps its pumpkin there. Start: `engine/steps/s210_315`.
 - **Skeletons don't aim, zombies and illagers don't raise their arms** on 1.9 to 1.13.2. 1.14 moved the flag. Start:
@@ -107,8 +112,7 @@ Nothing here throws a client out. All *read in the client's files* unless it say
   `engine/steps/s760_761`.
 - **A thrown potion can lose its colour** on 1.9 to 1.9.4. Vanilla has the same fault.
 - **Steering on 1.8**: how such a client rides and steers has not been designed yet.
-- **Not looked at**: angry wolves, tamed cats, text displays before 1.19.4, the wood of a boat in Mojang's own client, and
-  hitting a mob with Mojang's own 1.8.9.
+- **Not looked at**: angry wolves, the wood of a boat in Mojang's own client, and hitting a mob with Mojang's own 1.8.9.
 - **A `NullPointerException` in the log** of 1.8.9 to 1.10.2 when a mob appears. *Measured*, and the player notices nothing. The
   metadata list in `spawn_entity_living` is empty, and one entry in it avoids the line.
 

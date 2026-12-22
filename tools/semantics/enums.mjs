@@ -1,0 +1,127 @@
+// The enums whose constants reach the wire as a number, by the name data/semantics uses.
+//
+// `class` is matched against the end of the source name (1.14.4 on). Older jars have no source
+// names, so there the enum is found by `has`: constants it contains, and `only` when no other
+// constant may be there. `id` is the constructor argument that is sent instead of the ordinal,
+// counted after the name and ordinal, with the protocol it applies from. `aka` gives constants
+// Mojang renamed without changing their meaning.
+// 1.8 sends an armour slot's place without a hand for the shield (EntityLivingBase, C0A of 1.8.9).
+export const BY_HAND = {
+  equipment_slot: { 47: ['MAINHAND', 'FEET', 'LEGS', 'CHEST', 'HEAD'] },
+  container_input: { 47: ['PICKUP', 'QUICK_MOVE', 'SWAP', 'CLONE', 'THROW', 'QUICK_CRAFT', 'PICKUP_ALL'] },
+  boss_color: { 107: ['PINK', 'BLUE', 'RED', 'GREEN', 'YELLOW', 'PURPLE', 'WHITE'] },
+  attribute_operation: { 47: ['ADD_VALUE', 'ADD_MULTIPLIED_BASE', 'ADD_MULTIPLIED_TOTAL'] },
+  explosion_interaction: { 47: null },
+  use_animation: { 393: ['NONE', 'EAT', 'DRINK', 'BLOCK', 'BOW', 'TRIDENT'] }
+}
+
+export const ENUMS = {
+  player_action: { class: 'ServerboundPlayerActionPacket$Action', has: ['START_DESTROY_BLOCK'], aka: { SWAP_HELD_ITEMS: 'SWAP_ITEM_WITH_OFFHAND' } },
+  player_command: { class: 'ServerboundPlayerCommandPacket$Action', has: ['START_SPRINTING'], aka: { START_SNEAKING: 'PRESS_SHIFT_KEY', STOP_SNEAKING: 'RELEASE_SHIFT_KEY', RIDING_JUMP: 'START_RIDING_JUMP' } },
+  client_command: { class: 'ServerboundClientCommandPacket$Action', has: ['PERFORM_RESPAWN'] },
+  interact_action: { class: 'ServerboundInteractPacket$(Action|ActionType)', has: ['INTERACT_AT'] },
+  chat_visibility: { class: 'player/ChatVisiblity', has: ['FULL', 'HIDDEN'] },
+  hand: { class: 'InteractionHand', has: ['MAIN_HAND', 'OFF_HAND'] },
+  arm: { class: 'entity/HumanoidArm', has: ['LEFT', 'RIGHT'], only: true },
+  resource_pack_action: { class: 'ServerboundResourcePackPacket$Action', has: ['SUCCESSFULLY_LOADED', 'DECLINED'] },
+  difficulty: { class: 'world/Difficulty', has: ['PEACEFUL', 'HARD'] },
+  game_mode: { class: 'level/GameType', has: ['SURVIVAL', 'SPECTATOR'], id: [0, 0] },
+  container_input: { class: 'inventory/(ClickType|ContainerInput)', has: ['PICKUP', 'QUICK_MOVE'] },
+  equipment_slot: { class: 'entity/EquipmentSlot', has: ['MAINHAND', 'OFFHAND', 'FEET'] },
+  equipment_slot_group: { class: 'entity/EquipmentSlotGroup' },
+  sound_source: { class: 'sounds/SoundSource', has: ['MASTER', 'RECORDS'] },
+  boss_color: { class: 'BossEvent$BossBarColor', has: ['PINK', 'BLUE', 'WHITE'], only: true },
+  boss_overlay: { class: 'BossEvent$BossBarOverlay', has: ['PROGRESS', 'NOTCHED_6'] },
+  boss_operation: { class: 'ClientboundBossEventPacket$(Operation|OperationType)', has: ['UPDATE_PCT', 'UPDATE_STYLE'], aka: { UPDATE_PCT: 'UPDATE_PROGRESS' } },
+  title_action: { class: 'ClientboundSetTitlesPacket$Type', has: ['TITLE', 'SUBTITLE'] },
+  border_action: { class: 'ClientboundSetBorderPacket$Type', has: ['LERP_SIZE'] },
+  combat_event: { class: 'ClientboundPlayerCombatPacket$Event', has: ['ENTER_COMBAT'] },
+  player_info_action: { class: 'ClientboundPlayerInfo(Update)?Packet$Action', has: ['ADD_PLAYER'] },
+  recipe_state: { class: 'ClientboundRecipePacket$State', has: ['INIT', 'ADD', 'REMOVE'], only: true },
+  frame_type: { class: 'advancements/(FrameType|AdvancementType)', has: ['TASK', 'CHALLENGE', 'GOAL'] },
+  anchor: { class: 'EntityAnchorArgument$Anchor', has: ['FEET', 'EYES'] },
+  objective_render: { class: 'ObjectiveCriteria$RenderType', has: ['INTEGER', 'HEARTS'] },
+  score_method: { class: 'ServerScoreboard$Method', has: ['CHANGE', 'REMOVE'], only: true },
+  map_decoration: { class: 'maps/MapDecoration$Type', has: ['PLAYER', 'FRAME', 'RED_MARKER'] },
+  recipe_book: { class: 'inventory/RecipeBookType' },
+  chat_filter: { class: 'FilterMask$Type' },
+  chat_suggestions: { class: 'ClientboundCustomChatCompletionsPacket$Action' },
+  cooking_category: { class: 'CookingBookCategory' },
+  crafting_category: { class: 'CraftingBookCategory' },
+  pose: { class: 'entity/Pose', has: ['STANDING', 'FALL_FLYING'], aka: { SNEAKING: 'CROUCHING' } },
+  seen_advancements: { class: 'ServerboundSeenAdvancementsPacket$Action', has: ['OPENED_TAB'] },
+  structure_update: { class: 'StructureBlockEntity$UpdateType', has: ['UPDATE_DATA', 'SCAN_AREA'] },
+  structure_mode: { class: 'properties/StructureMode', has: ['SAVE', 'LOAD', 'CORNER', 'DATA'] },
+  mirror: { class: 'block/Mirror', has: ['LEFT_RIGHT', 'FRONT_BACK'] },
+  rotation: { class: 'block/Rotation', has: ['CLOCKWISE_90', 'COUNTERCLOCKWISE_90'] },
+  command_block_mode: { class: 'CommandBlockEntity$Mode', has: ['SEQUENCE', 'AUTO', 'REDSTONE'] },
+  particle_status: { class: 'level/ParticleStatus' },
+  relative: { class: 'entity/(Relative|RelativeMovement)|ClientboundPlayerPositionPacket$RelativeArgument', has: ['X', 'Y_ROT', 'X_ROT'] },
+  chat_formatting: { class: 'minecraft/ChatFormatting', has: ['DARK_BLUE', 'OBFUSCATED'] },
+  team_color: { class: 'scores/TeamColor' },
+  team_visibility: { class: 'Team$Visibility', has: ['HIDE_FOR_OTHER_TEAMS'] },
+  team_collision: { class: 'Team$CollisionRule', has: ['PUSH_OTHER_TEAMS'] },
+  waypoint_operation: { class: 'ClientboundTrackedWaypointPacket$Operation' },
+  waypoint_type: { class: 'TrackedWaypoint$Type' },
+  debug_sample: { class: 'RemoteDebugSampleType' },
+  server_link: { class: 'ServerLinks$KnownLinkType' },
+  chat_parameter: { class: 'ChatTypeDecoration$Parameter' },
+  test_instance_action: { class: 'ServerboundTestInstanceBlockActionPacket$Action' },
+  test_instance_status: { class: 'TestInstanceBlockEntity$Status' },
+  test_block_mode: { class: 'properties/TestBlockMode' },
+  heightmap: { class: 'levelgen/Heightmap$Types' },
+  explosion_interaction: { class: 'Explosion$BlockInteraction' },
+  use_animation: { class: 'item/(UseAnim|ItemUseAnimation)', has: ['EAT', 'DRINK', 'BOW'], aka: { SPEAR: 'TRIDENT' }, akaUntil: 773 },
+  swing_animation: { class: 'item/SwingAnimationType' },
+  item_display_context: { class: 'item/ItemDisplayContext' },
+  attribute_operation: { class: 'attributes/AttributeModifier$Operation', aka: { ADDITION: 'ADD_VALUE', MULTIPLY_BASE: 'ADD_MULTIPLIED_BASE', MULTIPLY_TOTAL: 'ADD_MULTIPLIED_TOTAL' } },
+  attribute_display: { class: 'ItemAttributeModifiers$Display$Type' },
+  rarity: { class: 'item/Rarity' },
+  dye_color: { class: 'item/DyeColor', has: ['MAGENTA', 'CYAN', 'LIGHT_BLUE'], aka: { SILVER: 'LIGHT_GRAY' } },
+  firework_shape: { class: 'FireworkExplosion$Shape|FireworkRocketItem$Shape' },
+  map_post_processing: { class: 'component/MapPostProcessing' },
+  boat: { class: 'vehicle/Boat$Type', has: ['OAK', 'DARK_OAK', 'JUNGLE'] },
+  armadillo_state: { class: 'Armadillo$ArmadilloState' },
+  sniffer_state: { class: 'Sniffer$State' },
+  copper_golem_state: { class: '(coppergolem|golem)/CopperGolemState' },
+  weathering: { class: 'WeatheringCopper$WeatherState' },
+  axolotl: { class: 'Axolotl$Variant' },
+  fox: { class: 'Fox$(Variant|Type)' },
+  mooshroom: { class: 'MushroomCow$(Variant|MushroomType)' },
+  parrot: { class: 'Parrot$Variant' },
+  rabbit: { class: 'Rabbit$Variant' },
+  salmon: { class: 'Salmon$Variant' },
+  llama: { class: 'Llama$Variant' },
+  horse: { class: 'horse/Variant|equine/Variant', aka: { DARKBROWN: 'DARK_BROWN' } },
+  display_slot: { class: 'scores/DisplaySlot' },
+  sign_slot: { class: 'entity/SignTextSlot' },
+  dialog_action: { class: 'dialog/DialogAction' },
+  particle_randomization: { class: 'ClientboundLevelParticlesPacket$RandomizationType' },
+  position_path: { class: 'entity/PositionPath$Type' },
+  transform_type: { class: 'BlockTransformer$TransformType' },
+  transform_particle: { class: 'BlockTransformer$TransformParticle' },
+  transform_drop: { class: 'BlockTransformer$DropStrategy' },
+  player_model: { class: 'player/PlayerModelType' },
+  direction: { class: 'core/Direction', has: ['DOWN', 'UP', 'NORTH', 'SOUTH', 'WEST', 'EAST'], only: true }
+}
+
+// Numbers the code compares with instead of keeping in an enum. `class` and `names` pick the
+// constants out of the jars that still name them (1.17 on). `by` is what earlier versions do,
+// read from their code; a table counts from the protocol it is written for.
+const ANIMATION = { 0: 'SWING_MAIN_HAND', 1: 'HURT', 2: 'WAKE_UP', 3: 'SWING_OFF_HAND', 4: 'CRITICAL_HIT', 5: 'MAGIC_CRITICAL_HIT' }
+const COLORS = ['BLACK', 'DARK_BLUE', 'DARK_GREEN', 'DARK_AQUA', 'DARK_RED', 'DARK_PURPLE', 'GOLD', 'GRAY', 'DARK_GRAY', 'BLUE', 'GREEN', 'AQUA', 'RED', 'LIGHT_PURPLE', 'YELLOW', 'WHITE']
+const always = (from, list) => ({ [from]: Object.fromEntries(list.map((n, i) => [i, n])) })
+export const TABLES = {
+  animation: { class: 'ClientboundAnimatePacket', by: { 47: { ...ANIMATION, 3: 'EAT' }, 107: ANIMATION } },
+  game_event: { class: 'ClientboundGameEventPacket', not: /^DEMO_PARAM/, aka: { PLAY_ARROW_HIT_SOUND: 'ARROW_HIT_PLAYER' } },
+  level_event: { class: 'LevelEvent', aka: { SOUND_PLAY_RECORDING: 'SOUND_PLAY_JUKEBOX_SONG', PARTICLES_SHOOT: 'PARTICLES_SHOOT_SMOKE', PARTICLES_AND_SOUND_WAX_ON: 'PARTICLES_WAX_ON' } },
+  entity_event: { class: 'EntityEvent', aka: { TALISMAN_ACTIVATE: 'PROTECTED_FROM_DEATH' } },
+  objective_action: { class: 'ClientboundSetObjectivePacket', names: /^METHOD/, by: always(47, ['METHOD_ADD', 'METHOD_REMOVE', 'METHOD_CHANGE']) },
+  team_action: { class: 'ClientboundSetPlayerTeamPacket', names: /^METHOD/, by: always(47, ['METHOD_ADD', 'METHOD_REMOVE', 'METHOD_CHANGE', 'METHOD_JOIN', 'METHOD_LEAVE']) },
+  display_slot: { by: { 47: { 0: 'LIST', 1: 'SIDEBAR', 2: 'BELOW_NAME', ...Object.fromEntries(COLORS.map((c, i) => [i + 3, 'TEAM_' + c])) } } },
+  // Bits, by their place.
+  abilities: { by: always(47, ['INVULNERABLE', 'FLYING', 'CAN_FLY', 'INSTABUILD']) },
+  boss_flags: { by: always(107, ['DARKEN', 'MUSIC', 'FOG']) },
+  painting_direction: { by: always(47, ['SOUTH', 'WEST', 'NORTH', 'EAST']) },
+  block_entity_action: { by: { 47: { 1: 'mob_spawner', 2: 'command_block', 3: 'beacon', 4: 'skull', 5: 'flower_pot', 6: 'banner' }, 107: { 1: 'mob_spawner', 2: 'command_block', 3: 'beacon', 4: 'skull', 5: 'flower_pot', 6: 'banner', 7: 'structure_block', 8: 'end_gateway' }, 110: { 1: 'mob_spawner', 2: 'command_block', 3: 'beacon', 4: 'skull', 5: 'flower_pot', 6: 'banner', 7: 'structure_block', 8: 'end_gateway', 9: 'sign' } } }
+}
