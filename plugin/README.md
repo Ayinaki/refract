@@ -113,7 +113,7 @@ An older game has no picture of a newer block, so Refract shows it the closest o
 reaches 1.8.9 as a dead bush. A resource pack shows them as themselves, with Minecraft's own textures:
 
 - **Items: all of them on 1.14 and newer**, in the inventory, in the hand and on the ground. On 1.9 to 1.13.2 about 100
-  that don't stack, such as copper tools, spears, saddles and harnesses.
+  that don't stack, such as copper tools, spears, bundles and harnesses.
 - **Blocks: as many as the game has room for.** On 1.16.2 to 1.16.5 211 of the 548 it lacks, such as deepslate, copper, cherry
   and pale oak, and on 1.21 and 1.21.1 65 of 251. On 1.8 leaf litter, moss blocks and torchflowers. The versions between have
   none yet. [Which blocks, and why not the others](../docs/BLOCK_LOOKS.md).

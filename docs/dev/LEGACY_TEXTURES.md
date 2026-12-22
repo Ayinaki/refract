@@ -18,7 +18,7 @@ repository, the plugin file, a release, a CI cache or an artifact, screenshots w
 - **Every missing item has its own look on 1.14 and newer.** 809 items on 1.14.4, 28 on 26.3, with
   Minecraft's own models and textures.
 - **On 1.9 to 1.13.2 most items that don't stack have theirs**: 94 to 99 on each, such as copper tools, spears,
-  saddles and harnesses. Items that stack are still stand-ins there.
+  bundles and harnesses. Items that stack are still stand-ins there.
 - **Blocks are harder.** A game has only so many states to spare. 1.16.5 shows 211 of the 548 blocks it lacks as they are, and
   1.21.1 65 of 251: full cubes, leaves, plants, flat things, doors, trapdoors and fence gates. Most stairs and slabs, all walls and fences,
   and everything a game draws in code can't have their look. [BLOCK_LOOKS](../BLOCK_LOOKS.md) lists every block with the reason. The other versions follow.
@@ -274,6 +274,10 @@ What else a stone sword is, for the items that aren't a sword (read in the 1.12.
 | Right click | Nothing, on a block, on an animal or in the air | Then the other hand acts, as with any stand-in that does nothing |
 | Cooldown | A goat horn's is the horn's, not the sword's | Not shown. The server keeps it |
 
+Up to 1.12.2 the game reads its pictures with Java's own reader. That makes a gray one too bright, and one that names a single
+color as see-through black there. The pack has those anew, with the same pixels in full color (`readable` in
+[`files.js`](../../tools/textures/files.js)). Iron nautilus armor is one.
+
 The game colors some items by itself, such as leaves and spawn eggs, and draws others by code, such as
 shields. Where the stand-in is one of those, the item goes as another one, under its own name.
 
@@ -342,7 +346,7 @@ What was looked at:
 | | |
 |---|---|
 | Every missing item in chests in Mojang's own client | The table below, version by version |
-| **Drag and drop**: a server nobody has set up, started once, then `refract.calcite` in its `plugins/` and a restart (`tests/harness/bin/textures.js --clients none --fetch none`, on Windows, Calcite `57cfa37cb`) | Verified end to end with bots on all 52 protocols: `calcite.properties` as Calcite wrote it, no setting of Refract's changed, packs ready 10 seconds after the restart. 1.14 to 26.3 are each offered their own pack on the address they joined on, and download it. 1.8 to 1.13.2, 26.4 and 26.4.1 are asked nothing |
+| **Drag and drop**: a server nobody has set up, started once, then `refract.calcite` in its `plugins/` and a restart (`tests/harness/bin/textures.js --clients none --fetch none`, on Windows, Calcite `57cfa37cb`) | Verified end to end with bots on all 52 protocols: `calcite.properties` as Calcite wrote it, no setting of Refract's changed, packs ready 10 seconds after the restart. 1.14 to 26.3 are each offered their own pack on the address they joined on, and download it. 1.8 to 1.13.2, 26.4 and 26.4.1 are asked nothing. That was before 1.9 to 1.13.2 had packs |
 | Every item of every pack, there and back through the engine | Unit-tested |
 | Every pack read back as its game would, for names that lead nowhere and forms it doesn't know | Checked by `tools/textures/build.js` |
 | Fetching from Mojang, a second start, a damaged pack, nine ways to fail or be denied, and strict mode (`tests/harness/bin/textures.js`) | Run against Calcite `a72680fb` on Windows, with a look at what Calcite hands out each time |
