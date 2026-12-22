@@ -14,6 +14,7 @@ import refract.version.{CONFIGURATION_FROM}
 import refract.wire.{Reader}
 import std.nbt.{Tag}
 import textures
+import theirs
 import translate.{Handshake, NEW, hello, legacy_login, read_handshake, status_for, success, translates, write_handshake}
 
 const CURRENT: Connection = Connection { raw: 0x0900000000000000 }
@@ -50,6 +51,7 @@ fn call(ctx: u64, kind: u32, target: u64, len: u32) -> i32 {
     if kind == CALL_KIND_ASYNC {
         // A fault here costs the textures and never a connection.
         let g = GlobalCtx { token: ctx }
+        if let ok(true) = theirs.done(g, target) { return STATUS_OK }
         if let err(e) = textures.done(g, target) { textures.give_up(g, "Calcite answered {e.name()}") }
         return STATUS_OK
     }
@@ -61,7 +63,14 @@ fn call(ctx: u64, kind: u32, target: u64, len: u32) -> i32 {
     if kind == CALL_KIND_PACKET {
         if let err(e) = claim(NetCtx { token: ctx }) { return e.code }
     }
-    if kind == CALL_KIND_MESSAGE { answer(RegionCtx { token: ctx }, target) }
+    if kind == CALL_KIND_MESSAGE {
+        if target == theirs.ASKED {
+            // A fault here leaves the stand-ins, and is no reason to count one against the plugin.
+            if let err(_) = theirs.asked(GlobalCtx { token: ctx }) { return STATUS_OK }
+        } else {
+            answer(RegionCtx { token: ctx }, target)
+        }
+    }
     return STATUS_OK
 }
 
@@ -432,5 +441,6 @@ fn emit(net: NetCtx, protocol: i32, out: Output, direction: u32) ! AbiError {
     }
     if not replaced { try net.packet_cancel() }
     ask(net, CURRENT, protocol, out.asks.copy(), out.around.copy(), out.digs.copy())
+    theirs.ask_packs(net, CURRENT, protocol, out.packs)
     if let reason = out.close { try net.connection_disconnect(CURRENT, to_bytes(Tag.String(reason.copy()))) }
 }

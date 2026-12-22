@@ -9,6 +9,7 @@ import gen.versions.{protocols}
 import pipeline.{Atlas, Mode, Output, Routed, Translator}
 import state.{Bound, State}
 import steps.all.{step_between}
+import textures.alike.{sent_as}
 import wire.{Position, Reader, Writer}
 
 const SERVER: i32 = 779
@@ -449,6 +450,24 @@ fn all_of_1_13_dig_a_chest_at_the_same_speed() ! Error {
         }
         assert(pace > 4.0)
     }
+}
+
+@test
+fn a_stone_with_a_silverfish_takes_time_to_dig() ! Error {
+    // Clients from 1.13 to 1.16.5 break their own with one click, which no speed can slow.
+    var count = 0usize
+    for client in protocols() {
+        for (state, _) in sent_as(client) {
+            // Deepslate with a silverfish takes as long as the plain stone these clients get for it.
+            if state >= 37540 { continue }
+            count += 1
+            var p = try Player.join(client)
+            try p.dig(0)
+            try p.answer(state, "minecraft:iron_pickaxe")
+            assert(not p.plain(), "{client} gets no help with {state}")
+        }
+    }
+    assert(count == 6usize * 16usize, "{count}")
 }
 
 @test

@@ -19,6 +19,7 @@
 /// hotbar the player saved on another day, is taken off and the stack passes as the steps made it.
 module whole
 
+import mob_clicks.{PLAYER}
 import steps.s777_778.items.{Items as NewItems}
 import steps.s777_778.maps.{Maps}
 import types.ids.{Ids}
@@ -84,25 +85,38 @@ pub fn stack_packets(client: i32, server: i32, server_down: List<String>, server
     return if found.slot < 0 or found.creative < 0 or found.shown < 0 or found.given < 0 { none } else { some(found) }
 }
 
+/// The stacks of a packet: `count` of them, for the slots of `window` from `first` on. In `window_items` the
+/// last is what the pointer holds.
+pub struct Head {
+    pub window: i32
+    pub first: i32
+    pub count: usize
+}
+
+/// No window: what the pointer holds.
+const CURSOR: i32 = -1
+
 impl Packets {
     /// Whether the server's packet `id` carries stacks.
     pub fn carries(self, id: i32) -> bool {
         return id == self.slot or id == self.items or id == self.inventory or id == self.cursor
     }
 
-    /// Copies what is in front of the stacks of packet `id`. Gives how many stacks follow.
-    pub fn head(self, id: i32, r: mut Reader, w: mut Writer) -> usize ! Error {
-        if id == self.cursor { return 1usize }
-        w.varint(try r.varint())
-        if id == self.inventory { return 1usize }
+    /// Copies what is in front of the stacks of packet `id`, and gives what it says of them.
+    pub fn head(self, id: i32, r: mut Reader, w: mut Writer) -> Head ! Error {
+        if id == self.cursor { return Head { window: CURSOR, first: 0, count: 1 } }
+        let place = try r.varint()
+        w.varint(place)
+        if id == self.inventory { return Head { window: PLAYER, first: place, count: 1 } }
         w.varint(try r.varint())
         if id == self.slot {
-            w.i16(try r.i16())
-            return 1usize
+            let slot = try r.i16()
+            w.i16(slot)
+            return Head { window: place, first: i32(slot), count: 1 }
         }
         let n = try r.count(65536usize)
         w.varint(i32.wrap(n))
-        return n + 1usize
+        return Head { window: place, first: 0, count: n + 1usize }
     }
 
     /// Whether the stack that comes next can need a note. Reads nothing.

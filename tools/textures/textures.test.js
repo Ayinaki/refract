@@ -94,6 +94,23 @@ test('a game is told its own format, in the words it knows', () => {
   assert.deepEqual(Object.keys(meta(69).pack), ['min_format', 'max_format', 'description'])
 })
 
+test('worn armor has the layers the game knows, in the file it reads', () => {
+  const jar = files => ({ files, has: f => f in files, list: at => Object.keys(files).filter(f => f.startsWith(at)), json: f => files[f] })
+  const copper = { layers: { humanoid: [{ texture: 'minecraft:copper' }], nautilus_body: [{ texture: 'minecraft:copper' }] } }
+  for (const [protocol, folder] of [[768, 'models/equipment'], [769, 'equipment']]) {
+    const files = new Files(jar({ 'equipment/copper.json': copper }), jar({ [`${folder}/iron.json`]: { layers: { humanoid: [] } } }), protocol)
+    assert.equal(files.equipment('copper', 'horse_body'), undefined)
+    assert.equal(files.files.size, 0)
+    assert.equal(files.equipment('copper', 'humanoid'), 'minecraft:copper')
+    assert.deepEqual([...files.files.keys()], [`assets/minecraft/${folder}/copper.json`, 'assets/minecraft/textures/entity/equipment/humanoid/copper.png'])
+    assert.deepEqual(files.files.get(`assets/minecraft/${folder}/copper.json`).json, { layers: { humanoid: [{ texture: 'minecraft:copper' }] } })
+    // One the game has a file for goes beside it.
+    const own = new Files(jar({ 'equipment/copper.json': copper }), jar({ [`${folder}/copper.json`]: { layers: { humanoid: [] } } }), protocol)
+    assert.equal(own.equipment('copper', 'humanoid'), 'refract:copper')
+    assert.equal([...own.files.keys()][0], `assets/refract/${folder}/copper.json`)
+  }
+})
+
 test('what a pack lacks is found', () => {
   const zip = files => ({ files: new Map(Object.keys(files).map(f => [`assets/minecraft/${f}`, {}])), readPath: p => Buffer.from(JSON.stringify(files[p.slice(17)])) })
   const client = zip({ 'textures/item/there.png': null, 'atlases/a.json': { sources: [{ textures: ['trims/x'], permutations: { gold: 'y' } }] } })

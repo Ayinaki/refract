@@ -1,0 +1,35 @@
+{
+  "commands": [
+    "summon armor_stand -2.5 -60 4.5 {ShowArms:true,Rotation:[180f,0f],equipment:{head:{id:\"copper_helmet\"},chest:{id:\"copper_chestplate\"},legs:{id:\"copper_leggings\"},feet:{id:\"copper_boots\"}}}",
+    "summon armor_stand -1 -60 4.5 {ShowArms:true,Rotation:[180f,0f],equipment:{head:{id:\"iron_helmet\"},chest:{id:\"iron_chestplate\"},legs:{id:\"iron_leggings\"},feet:{id:\"iron_boots\"}}}",
+    "summon armor_stand 0.5 -60 4.5 {ShowArms:true,Rotation:[180f,0f],equipment:{head:{id:\"netherite_helmet\"},chest:{id:\"netherite_chestplate\"},legs:{id:\"netherite_leggings\"},feet:{id:\"netherite_boots\"}}}",
+    "summon armor_stand 2 -60 4.5 {ShowArms:true,Rotation:[180f,0f],equipment:{head:{id:\"copper_helmet\",components:{\"trim\":{pattern:\"silence\",material:\"diamond\"}}},chest:{id:\"copper_chestplate\",components:{\"trim\":{pattern:\"silence\",material:\"diamond\"}}},legs:{id:\"copper_leggings\",components:{\"trim\":{pattern:\"silence\",material:\"diamond\"}}},feet:{id:\"copper_boots\",components:{\"trim\":{pattern:\"silence\",material:\"diamond\"}}}}}",
+    "summon armor_stand 3.5 -60 4.5 {ShowArms:true,Rotation:[180f,0f],equipment:{head:{id:\"turtle_helmet\"},chest:{id:\"elytra\"},legs:{id:\"chainmail_leggings\"},feet:{id:\"golden_boots\"}}}",
+    "summon horse -8 -60 5 {NoAI:true,Silent:true,Tame:true,Variant:1,Rotation:[270f,0f],equipment:{body:{id:\"copper_horse_armor\"}}}",
+    "summon horse -8 -60 8 {NoAI:true,Silent:true,Tame:true,Variant:1,Rotation:[270f,0f],equipment:{body:{id:\"netherite_horse_armor\"}}}",
+    "summon horse -8 -60 11 {NoAI:true,Silent:true,Tame:true,Variant:1,Rotation:[270f,0f],equipment:{body:{id:\"iron_horse_armor\"}}}",
+    "item replace entity {player} armor.head with minecraft:copper_helmet",
+    "item replace entity {player} armor.chest with minecraft:copper_chestplate",
+    "item replace entity {player} armor.legs with minecraft:copper_leggings",
+    "item replace entity {player} armor.feet with minecraft:copper_boots"
+  ],
+  "shots": [
+    {"name": "armor stands", "from": [0.5, 0, 0], "look": [0.5, 1, 4.5]},
+    {"name": "copper horse armor", "from": [-8, 0, 1], "look": [-8, 1, 5]},
+    {"name": "netherite and iron horse armor", "from": [-4, 0, 9.5], "look": [-8, 1, 9.5]}
+  ],
+  "steps": [
+    {"stand": [0.5, 0, -4.5], "look": [0.5, 1.5, -15]},
+    {"key": "F5"},
+    {"wait": 800},
+    {"shot": "the player from behind"},
+    {"key": "F5"},
+    {"wait": 800},
+    {"shot": "the player from the front"},
+    {"key": "F5"},
+    {"key": "e"},
+    {"wait": 800},
+    {"shot": "the player in their own window"},
+    {"key": "e"}
+  ]
+}

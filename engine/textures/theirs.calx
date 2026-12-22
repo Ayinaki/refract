@@ -1,0 +1,414 @@
+/// What a server's own resource pack leaves of Refract's, where Refract's lies beneath it.
+///
+/// Up to 1.21.1 a game has no model of an item's own choosing: Refract's pack replaces the models of the
+/// stand-ins, and picks a newer item's by a number in each. A server's pack that has the same file lies
+/// on top (`steps.s777_778.packs`), and shows its own item for that number. The same goes for the block
+/// states Refract lends. So the plugin reads which files the server's pack has, and what stands on one of
+/// them keeps its usual stand-in.
+///
+/// Only the list of files is read, which a zip has at its end. A pack can be 250 MB, and the server's
+/// owner pays for each byte that is fetched.
+module textures.theirs
+
+import std.json.{Json, parse}
+import std.zip.{Writer as Zipping, Zip}
+import textures.looks.{How, Looks, MODEL_BASE, Run, looks_for}
+import wire.{MAX_STRING, Reader, WireError, Writer}
+
+/// The channel the plugin says on, as a `custom_payload` of the server's, what the server's pack leaves.
+pub const CHANNEL: str = "refract:theirs"
+
+const END: [u8; 4] = [0x50, 0x4B, 0x05, 0x06]
+const ENTRY: [u8; 4] = [0x50, 0x4B, 0x01, 0x02]
+const END_LEN: usize = 22
+const ENTRY_LEN: usize = 46
+
+/// How much of a zip's end is asked for first: the longest comment, and with a short one the list of
+/// about 600 files.
+pub const TAIL: usize = 65557
+/// The longest list that is read, of about 80,000 files.
+const LONGEST: usize = 8388608
+const MOST: usize = 65536
+
+/// What a look into a pack's end gives.
+pub enum Found {
+    /// The files that can take something from Refract's: models, items and block states.
+    Files(List<String>)
+    /// The list starts before these bytes: ask for this many.
+    Longer(usize)
+}
+
+/// Looks into `tail`, the last bytes of a zip, for the list of its files.
+pub fn files_in(tail: List<u8>) -> Found ! String {
+    if tail.len() < END_LEN {
+        fail String("it is no zip file")
+    }
+    var at = tail.len() - END_LEN
+    while tail[at..at + 4] != END[..] or at + END_LEN + le(tail, at + 20, 2) != tail.len() {
+        if at == 0 {
+            fail String("it is no zip file")
+        }
+        at -= 1
+    }
+    let len = le(tail, at + 12, 4)
+    if len > LONGEST {
+        fail String("its list of files is too long")
+    }
+    if len > at {
+        return Found.Longer(tail.len() - at + len)
+    }
+    var out = List<String>()
+    var next = at - len
+    while next < at {
+        if at - next < ENTRY_LEN or tail[next..next + 4] != ENTRY[..] {
+            fail String("its list of files can't be read")
+        }
+        let name = next + ENTRY_LEN
+        let end = name + le(tail, next + 28, 2)
+        next = end + le(tail, next + 30, 2) + le(tail, next + 32, 2)
+        if next > at {
+            fail String("its list of files can't be read")
+        }
+        if let ours = concerns(tail[name..end]) {
+            if not out.contains(ours) { out.push(ours) }
+        }
+    }
+    return Found.Files(out)
+}
+
+fn le(b: List<u8>, at: usize, count: usize) -> usize {
+    var out = 0usize
+    for i in 0..count {
+        out = out | (usize(b[at + i]) << (8 * i))
+    }
+    return out
+}
+
+// The path of a file below `assets/minecraft`, if it is one that says how something looks. A pack
+// may have another set of them in a folder of its own for some versions (`overlays`), which counts as
+// well.
+fn concerns(name: List<u8>) -> String? {
+    let text = String.from_utf8(name.copy()) else return none
+    if not text.ends_with(".json") {
+        return none
+    }
+    let at = text.find(ASSETS) else return none
+    if at > 0 and not text[..at].ends_with("/") {
+        return none
+    }
+    let path = text[at + ASSETS.len()..]
+    for kind in ["models/", "blockstates/", "items/"] {
+        if path.starts_with(kind) {
+            return some(path)
+        }
+    }
+    return none
+}
+
+const ASSETS: str = "assets/minecraft/"
+
+/// What keeps its usual stand-in, in 26.4's IDs.
+pub struct Hidden {
+    pub items: List<i32> = []
+    /// By their place in `Looks.states`.
+    pub runs: List<i32> = []
+}
+
+impl Hidden {
+    /// What the pack `looks` is about shows with the server's own on top.
+    pub fn from(self, looks: own Looks) -> Looks {
+        var left = looks
+        left.items.retain(|i| not self.items.contains(i.id))
+        var states = List<Run>()
+        for (i, run) in left.states.enumerate() {
+            if not self.runs.contains(i32.wrap(i)) { states.push(run) }
+        }
+        left.states = states
+        return left
+    }
+}
+
+/// The message on `CHANNEL` for a server's pack that was read, or wasn't.
+pub fn left_message(what: Hidden?) -> List<u8> {
+    var w = Writer.new()
+    w.string(String(CHANNEL), MAX_STRING)
+    w.bool(what != none)
+    if let h = what {
+        for ids in [h.items.copy(), h.runs.copy()] {
+            w.varint(i32.wrap(ids.len()))
+            for id in ids { w.varint(id) }
+        }
+    }
+    return w.into_bytes()
+}
+
+/// Reads what follows the channel's name in `left_message`.
+pub fn hear(r: mut Reader) -> Hidden? ! WireError {
+    if not try r.bool() {
+        return none
+    }
+    var lists: List<List<i32>> = []
+    for _ in 0..2 {
+        var ids = List<i32>()
+        for _ in 0usize..(try r.count(MOST)) { ids.push(try r.varint()) }
+        lists.push(ids)
+    }
+    return some(Hidden { items: lists[0].copy(), runs: lists[1].copy() })
+}
+
+/// What stays hidden of `looks` beneath a server's pack with the files `theirs`. `ours` is Refract's
+/// pack for them, and `carriers` has the names of the blocks each of `looks.states` goes as.
+pub fn hidden_beneath(looks: Looks, ours: own List<u8>, theirs: List<String>, carriers: List<List<String>>) -> Hidden ! String {
+    var pack = Ours { zip: try Zip.open(ours), theirs: Map<String, bool>(), known: Map<String, bool>() }
+    for path in theirs { pack.theirs.insert(path.copy(), true) }
+    var out = Hidden {}
+    if looks.how == How.Number {
+        // Numbers that lead back to a stand-in the server's pack has. That is an item that looks like it,
+        // or the number after its last, which can be an item with another stand-in.
+        var back = List<i32>()
+        var elsewhere = Map<i32, bool>()
+        for i in 0..pack.zip.len() {
+            let path = pack.zip.name(i)
+            if not path.starts_with("assets/minecraft/models/item/") {
+                continue
+            }
+            let lost = pack.theirs.contains(path[ASSETS.len()..])
+            for (number, model) in numbers(try pack.read(i)) {
+                let file = model_file(model)
+                let id = number - MODEL_BASE
+                if "{ASSETS}{file}" == path {
+                    if lost { back.push(id) }
+                    continue
+                }
+                elsewhere.insert(id, true)
+                if lost or try pack.touched(file) { out.items.push(id) }
+            }
+        }
+        for id in back {
+            if not elsewhere.contains(id) { out.items.push(id) }
+        }
+    } else {
+        for item in looks.items {
+            // 1.21.2 and 1.21.3 take the name for a model's.
+            let definition = "items/{item.key()}.json"
+            let path = if pack.zip.find("{ASSETS}{definition}") == none { "models/item/{item.key()}.json" } else { definition }
+            if try pack.touched(path) { out.items.push(item.id) }
+        }
+    }
+    for (i, names) in carriers.enumerate() {
+        for name in names {
+            let path = "blockstates/{name}.json"
+            if pack.zip.find("{ASSETS}{path}") == none or try pack.touched(path) {
+                out.runs.push(i32.wrap(i))
+                break
+            }
+        }
+    }
+    return out
+}
+
+// Refract's pack, and which of its files the server's changes.
+struct Ours {
+    zip: Zip
+    theirs: Map<String, bool>
+    known: Map<String, bool>
+}
+
+impl Ours {
+    fn read(self, at: usize) -> Json ! String {
+        let text = String.from_utf8(try self.zip.read(at)) else fail "{self.zip.name(at)} is no text"
+        match parse(text) {
+            ok(json) => return json,
+            err(e) => fail "{self.zip.name(at)}: {e}",
+        }
+    }
+
+    // Whether the server's pack has Refract's file `path`, or another of Refract's that this one builds on.
+    // The game's own models under those don't count: what the server makes of them is meant.
+    fn touched(mut self, path: String) -> bool ! String {
+        if let known = self.known.get(path) {
+            return known
+        }
+        let at = self.zip.find(own_path(path)) else return false
+        var yes = self.theirs.contains(path)
+        // Said first, so that a model that leads back to itself ends.
+        self.known.insert(path.copy(), yes)
+        if not yes {
+            for model in models(try self.read(at)) {
+                if try self.touched(model_file(model)) {
+                    yes = true
+                    break
+                }
+            }
+            self.known.insert(path.copy(), yes)
+        }
+        return yes
+    }
+}
+
+// Below `assets/minecraft`, or whole if it is in Refract's own folder, where no server's pack has any.
+fn model_file(name: String) -> String {
+    if name.starts_with("refract:") {
+        return "assets/refract/models/{name["refract:".len()..]}.json"
+    }
+    let bare = if name.starts_with("minecraft:") { name["minecraft:".len()..] } else { name.copy() }
+    return "models/{bare}.json"
+}
+
+fn own_path(path: String) -> String {
+    return if path.starts_with("assets/") { path.copy() } else { "{ASSETS}{path}" }
+}
+
+// The models that a model, an item or a block's states name.
+fn models(json: Json) -> List<String> {
+    var out = List<String>()
+    gather(json, mut out)
+    return out
+}
+
+fn gather(json: Json, out: mut List<String>) {
+    match json {
+        Json.Object(members) => {
+            for (key, value) in members {
+                match value {
+                    Json.Str(name) => {
+                        if key == "model" or key == "parent" { out.push(name.copy()) }
+                    },
+                    // Those are other items.
+                    _ => {
+                        if key != "overrides" { gather(value, mut out) }
+                    },
+                }
+            }
+        },
+        Json.Array(list) => {
+            for value in list { gather(value, mut out) }
+        },
+        _ => {},
+    }
+}
+
+// The numbers a stand-in's model has for newer items, and the model each leads to.
+fn numbers(json: Json) -> List<(i32, String)> {
+    var out = List<(i32, String)>()
+    let list = json.get(String("overrides")) ?? Json.Null
+    for i in 0..list.len() {
+        let line = list.at(i) ?? Json.Null
+        let number = (line.pointer(String("/predicate/custom_model_data")) ?? Json.Null).as_i64() ?? 0
+        let model = (line.get(String("model")) ?? Json.Null).as_str() ?? String()
+        if number > i64(MODEL_BASE) { out.push((i32.wrap(number), model)) }
+    }
+    return out
+}
+
+// A zip of `files`, with a comment.
+fn zipped(files: List<(String, String)>) -> List<u8> {
+    var w = Zipping.new()
+    for (path, text) in files { w.add(path.copy(), text.to_bytes()) }
+    var out = w.finish()
+    let n = out.len()
+    out[n - 2] = 3
+    out.extend("own".to_bytes())
+    return out
+}
+
+@test
+fn the_list_of_a_packs_files_is_read_from_its_end() ! String {
+    let model = "assets/minecraft/models/item/paper.json"
+    let whole = zipped([
+        (String("pack.mcmeta"), String("no")),
+        (String(model), "{model} ".repeat(400)),
+        (String("assets/minecraft/textures/item/paper.png"), String("no")),
+        (String("assets/shop/models/item/coin.json"), String("no")),
+        (String("newer/assets/minecraft/items/paper.json"), String("yes")),
+        ("newer/{model}", String("the same again")),
+        (String("assets/minecraft/blockstates/note_block.json"), String("yes")),
+        (String("notassets/minecraft/blockstates/tnt.json"), String("no")),
+    ])
+    let wanted: List<String> = [String("models/item/paper.json"), String("items/paper.json"), String("blockstates/note_block.json")]
+    let Found.Files(all) = try files_in(whole) else panic("the list is in it")
+    assert(all == wanted, "{all}")
+    // Too short an end says how long it has to be, and that much is enough.
+    let Found.Longer(len) = try files_in(whole[whole.len() - 40..]) else panic("the list isn't in it")
+    let Found.Files(again) = try files_in(whole[whole.len() - len..]) else panic("the list is in it now")
+    assert(again == wanted and len < whole.len())
+    for not_a_zip in [List<u8>(), "<html>".repeat(20).to_bytes(), whole[..whole.len() - 1]] {
+        if let ok(_) = files_in(not_a_zip) { panic("it isn't a zip") }
+    }
+    return
+}
+
+fn looks_with(how: How, items: List<i32>, runs: usize) -> Looks {
+    var made = looks_for(767)
+    made.how = how
+    made.items.retain(|i| items.contains(i.id))
+    made.states = made.states[..runs]
+    return made
+}
+
+// A stand-in's model, which leads to two others from the number of item `id` on.
+fn stand_in(id: i32, first: str, second: str) -> String {
+    let line = |n: i32, model: str| "\{\"predicate\":\{\"custom_model_data\":{MODEL_BASE + n}\},\"model\":\"{model}\"\}"
+    return "\{\"parent\":\"item/generated\",\"overrides\":[{line(id, first)},{line(id + 1, second)}]\}"
+}
+
+fn child(parent: str) -> String {
+    return "\{\"parent\":\"{parent}\"\}"
+}
+
+fn state(model: str) -> String {
+    return "\{\"variants\":\{\"a=1\":[\{\"model\":\"{model}\",\"y\":90\}]\}\}"
+}
+
+@test
+fn what_stands_on_a_file_of_the_servers_stays_hidden() ! String {
+    let ours = zipped([
+        (String("assets/minecraft/models/item/paper.json"), stand_in(10, "item/spear", "refract:item/flag")),
+        (String("assets/minecraft/models/item/stick.json"), stand_in(20, "minecraft:item/bush", "item/paper")),
+        (String("assets/minecraft/models/item/brick.json"), stand_in(30, "item/long", "item/brick")),
+        (String("assets/minecraft/models/item/rod.json"), stand_in(9, "item/bush", "item/rod")),
+        (String("assets/minecraft/models/item/spear.json"), child("item/long")),
+        (String("assets/minecraft/models/item/long.json"), child("item/handheld")),
+        (String("assets/refract/models/item/flag.json"), child("minecraft:item/bush")),
+        (String("assets/minecraft/models/item/bush.json"), String("[]")),
+        (String("assets/minecraft/blockstates/tnt.json"), state("block/resin")),
+        (String("assets/minecraft/blockstates/kelp.json"), state("minecraft:block/moss")),
+        (String("assets/minecraft/models/block/moss.json"), child("block/moss")),
+    ])
+    let looks = looks_with(How.Number, [], 0)
+    let carriers: List<List<String>> = [[String("tnt")], [String("kelp")], [String("tnt"), String("kelp")], [String("target")]]
+    // The last carrier isn't in Refract's pack, so nobody knows what it shows.
+    let cases: List<(str, List<i32>, List<i32>)> = [
+        ("models/item/diamond.json", [], [3]),
+        ("models/item/paper.json", [10, 11, 21], [3]),
+        ("models/item/bush.json", [11, 20, 9], [3]),
+        ("models/item/long.json", [10, 30], [3]),
+        ("models/item/brick.json", [30, 31], [3]),
+        // The number after its item is that of another, which stands on paper.
+        ("models/item/rod.json", [9], [3]),
+        ("models/item/handheld.json", [], [3]),
+        ("blockstates/tnt.json", [], [0, 2, 3]),
+        ("models/block/moss.json", [], [1, 2, 3]),
+    ]
+    for (theirs, items, runs) in cases {
+        let found = try hidden_beneath(looks, ours.copy(), [String(theirs)], carriers)
+        assert(found.items == items and found.runs == runs, "{theirs}: {found.items}, {found.runs}")
+    }
+}
+
+@test
+fn what_the_servers_pack_leaves_is_told_and_heard() ! WireError {
+    let what = Hidden { items: [3, 14000], runs: [0] }
+    let both: List<Hidden?> = [none, some(what.copy())]
+    for said in both {
+        var r = Reader.new(left_message(said))
+        assert((try r.string(MAX_STRING)) == CHANNEL)
+        let heard = try hear(mut r)
+        assert(r.left() == 0usize and (heard == none) == (said == none))
+        if let h = heard { assert(h.items == what.items and h.runs == what.runs) }
+    }
+    let whole = looks_for(767)
+    let left = Hidden { items: [whole.items[1].id], runs: [0] }.from(whole.copy())
+    assert(left.items.len() + 1 == whole.items.len() and left.items[1].id == whole.items[2].id)
+    assert(left.states.len() + 1 == whole.states.len() and left.states[0].first == whole.states[1].first)
+}

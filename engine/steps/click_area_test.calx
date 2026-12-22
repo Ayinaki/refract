@@ -1,0 +1,81 @@
+/// Click areas (`steps.s761_762.areas`) through every step to the old clients that get them made of other things.
+module steps.click_area_test
+
+import gen.packets.{packet_names}
+import gen.versions.{protocols}
+import pipeline.{Atlas, Mode, Output, Translator}
+import state.{Bound, State}
+import steps.all.{step_between}
+import wire.{Uuid, Writer}
+
+/// 1.19.4, whose `interaction` is entity type 52, with its width and height at 8 and 9.
+const SERVER: i32 = 762
+const INTERACTION: i32 = 52
+const FLOAT: i32 = 3
+
+fn translator(client: i32) -> Translator {
+    var atlas = Atlas.new(protocols(), packet_names, step_between)
+    var t = match Translator.new(mut atlas, client, SERVER, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(State.Play)
+    return t
+}
+
+// What the client gets for the server's packet `name`, by name.
+fn down(t: mut Translator, client: i32, name: str, w: own Writer) -> List<String> {
+    var id = -1
+    for (i, n) in packet_names(SERVER, State.Play, Bound.Clientbound).enumerate() {
+        if n == name { id = i32.wrap(i) }
+    }
+    var out = Output.new()
+    _ = t.clientbound(id, w.into_bytes(), mut out)
+    assert(out.problems.is_empty(), "{client}: {out.problems[0].message}")
+    var got = List<String>()
+    for p in out.to_client { got.push(packet_names(client, State.Play, Bound.Clientbound)[usize.wrap(p.id)].copy()) }
+    return got
+}
+
+fn count(all: List<String>, names: List<String>) -> usize {
+    var n = 0usize
+    for it in all { if names.contains(it) { n += 1 } }
+    return n
+}
+
+@test
+fn a_large_click_area_reaches_the_oldest_clients() {
+    let spawns: List<String> = [String("spawn_entity"), String("spawn_entity_living")]
+    // A 1.8 to 1.9.4 client has a stand under each block, and so fewer of them.
+    for (client, width, height, things) in [
+        (47, 3.0f32, 2.5f32, 32usize),
+        (107, 3.0f32, 2.5f32, 32usize),
+        (110, 20.0f32, 20.0f32, 40usize),
+        (47, 0.7f32, 40.0f32, 33usize),
+        (47, 9.0f32, 0.3f32, 48usize),
+        (210, 3.0f32, 2.5f32, 26usize),
+        (210, 20.0f32, 20.0f32, 48usize),
+        (754, 5.0f32, 3.0f32, 48usize),
+    ] {
+        var t = translator(client)
+        var made = Writer.new()
+        made.varint(8)
+        made.uuid(Uuid { most: 1, least: 2 })
+        made.varint(INTERACTION)
+        for v in [10.0, 70.0, 5.0] { made.f64(v) }
+        for _ in 0..3 { made.angle(0) }
+        made.varint(0)
+        for _ in 0..3 { made.i16(0) }
+        _ = down(mut t, client, "spawn_entity", made)
+        var size = Writer.new()
+        size.varint(8)
+        for (at, v) in [(8u8, width), (9u8, height)] {
+            size.u8(at)
+            size.varint(FLOAT)
+            size.f32(v)
+        }
+        size.u8(0xff)
+        let got = down(mut t, client, "entity_metadata", size)
+        assert(count(got, spawns) == things, "{client}, {width} by {height}: {count(got, spawns)}")
+    }
+}

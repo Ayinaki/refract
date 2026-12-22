@@ -1,0 +1,147 @@
+/// The packets that make armor stands, dropped items and other things of 1.19.3 out of what it has no entity for
+/// (`displays`, `areas`).
+module steps.s761_762.stands
+
+import step.{Ctx}
+import steps.s761_762.display.{NORTH, Vec3}
+import steps.s761_762.store.{Store}
+import types.v120
+import wire.{MAX_STRING, Uuid, Writer}
+
+/// The text display in 1.19.4's registry.
+pub const TEXT_DISPLAY: i32 = 100
+
+/// Entries of 1.19.3: `Entity`'s flags, name and whether it always shows, `ItemEntity`'s stack, and
+/// `ArmorStand`'s flags and the pose of its head.
+pub const FLAGS: u8 = 0
+const NAME: u8 = 2
+const NAME_SHOWS: u8 = 3
+const STACK: u8 = 8
+const STAND_FLAGS: u8 = 15
+const HEAD_POSE: u8 = 16
+pub const INVISIBLE: u8 = 0x20
+pub const GLOWING: u8 = 0x40
+const SMALL: u8 = 0x01
+const MARKER: u8 = 0x10
+/// The head in `entity_equipment`.
+const ON_HEAD: u8 = 5
+
+fn position(w: mut Writer, at: Vec3) {
+    let (x, y, z) = at
+    w.f64(x)
+    w.f64(y)
+    w.f64(z)
+}
+
+/// An armor stand, which is what a text display falls back to. `line` makes it one to show things with.
+pub fn stand(ctx: mut Ctx<Store>, entity: i32, uuid: Uuid, at: Vec3) ! Error {
+    try put(mut ctx, entity, uuid, TEXT_DISPLAY, at)
+}
+
+/// An entity comes into the world, of 1.19.4's type `kind`. `data` is as 1.19.3 reads it.
+pub fn put(ctx: mut Ctx<Store>, entity: i32, uuid: Uuid, kind: i32, at: Vec3, data: i32 = 0) ! Error {
+    var w = Writer.new()
+    w.varint(entity)
+    w.uuid(uuid)
+    w.varint(try ctx.store.down.entity(kind))
+    position(mut w, at)
+    // Its pitch and yaw and the yaw of its head.
+    w.angle(0)
+    w.angle(NORTH)
+    w.angle(NORTH)
+    w.varint(data)
+    // No speed.
+    for _ in 0..3 {
+        w.i16(0)
+    }
+    ctx.to_client("spawn_entity", w)
+}
+
+pub fn teleported(ctx: mut Ctx<Store>, entity: i32, at: Vec3) {
+    var w = Writer.new()
+    w.varint(entity)
+    position(mut w, at)
+    w.angle(NORTH)
+    w.angle(0)
+    w.bool(false)
+    ctx.to_client("entity_teleport", w)
+}
+
+pub fn destroy(ctx: mut Ctx<Store>, gone: List<i32>) {
+    var w = Writer.new()
+    w.count(gone.len())
+    for id in gone { w.varint(id) }
+    ctx.to_client("entity_destroy", w)
+}
+
+/// Who rides `vehicle`, all of them.
+pub fn ride(ctx: mut Ctx<Store>, vehicle: i32, on: List<i32>) {
+    var w = Writer.new()
+    w.varint(vehicle)
+    w.count(on.len())
+    for id in on { w.varint(id) }
+    ctx.to_client("set_passengers", w)
+}
+
+/// What the dropped item `id` is.
+pub fn contents(ctx: mut Ctx<Store>, id: i32, stack: List<u8>, glows: bool) {
+    var w = Writer.new()
+    w.varint(id)
+    w.u8(FLAGS)
+    w.varint(v120.S_BYTE)
+    w.u8(if glows { GLOWING } else { 0u8 })
+    w.u8(STACK)
+    w.varint(v120.S_ITEM)
+    w.raw(stack)
+    w.u8(v120.END)
+    ctx.to_client("entity_metadata", w)
+}
+
+pub fn wear(ctx: mut Ctx<Store>, entity: i32, stack: List<u8>) {
+    var w = Writer.new()
+    w.varint(entity)
+    w.u8(ON_HEAD)
+    if stack.is_empty() { w.present(false) } else { w.raw(stack) }
+    ctx.to_client("entity_equipment", w)
+}
+
+pub fn posture(ctx: mut Ctx<Store>, entity: i32, small: bool, pose: Vec3) {
+    let (x, y, z) = pose
+    var w = Writer.new()
+    w.varint(entity)
+    w.u8(STAND_FLAGS)
+    w.varint(v120.S_BYTE)
+    w.u8(if small { MARKER | SMALL } else { MARKER })
+    w.u8(HEAD_POSE)
+    w.varint(v120.S_ROTATIONS)
+    w.f32(f32.nearest(x))
+    w.f32(f32.nearest(y))
+    w.f32(f32.nearest(z))
+    w.u8(v120.END)
+    ctx.to_client("entity_metadata", w)
+}
+
+/// A stand's name, and what makes it one to show things with if the client doesn't know yet (`fresh`).
+pub fn line(ctx: mut Ctx<Store>, entity: i32, words: String, fresh: bool) {
+    var w = Writer.new()
+    w.varint(entity)
+    if fresh {
+        w.u8(FLAGS)
+        w.varint(v120.S_BYTE)
+        w.u8(INVISIBLE)
+        w.u8(STAND_FLAGS)
+        w.varint(v120.S_BYTE)
+        w.u8(MARKER)
+    }
+    w.u8(NAME)
+    w.varint(v120.S_OPTIONAL_COMPONENT)
+    w.present(words != "")
+    if words != "" {
+        w.string(words, MAX_STRING)
+    }
+    w.u8(NAME_SHOWS)
+    w.varint(v120.S_BOOLEAN)
+    w.bool(words != "")
+    w.u8(v120.END)
+    ctx.to_client("entity_metadata", w)
+}

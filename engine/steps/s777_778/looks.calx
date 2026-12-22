@@ -13,10 +13,11 @@ module steps.s777_778.looks
 
 import mappings.lookup.{IdMap}
 import textures.looks.{How, Item, Looks, MODEL_BASE, Run}
+import textures.theirs.{Hidden}
 import textures.worn.{Base}
-import types.patch.{ATTRIBUTE_MODIFIERS, CUSTOM_DATA, CUSTOM_MODEL_DATA, DAMAGE, ITEM_MODEL, MAX_DAMAGE, Patch, TOOLTIP_DISPLAY, UNBREAKABLE}
+import types.patch.{ATTRIBUTE_MODIFIERS, CUSTOM_DATA, CUSTOM_MODEL_DATA, DAMAGE, EQUIPPABLE, ITEM_MODEL, MAX_DAMAGE, Patch, TOOLTIP_DISPLAY, UNBREAKABLE}
 import types.substitute.{LOOK_NOTE}
-import wire.{MAX_STRING, Position, Reader, Writer}
+import wire.{MAX_STRING, Position, Reader, Uuid, Writer}
 
 // What a stack with a look has noted (`LOOK_NOTE`): its own wear times 16, and what was put on it.
 const HAD_WEAR: i32 = 1
@@ -32,6 +33,8 @@ pub enum Phase {
     Due
     /// Offered, not answered yet.
     Offered
+    /// The client has it beneath the server's own, and what that one leaves of it isn't known yet.
+    Beneath
     /// The client has it.
     On
 }
@@ -39,8 +42,14 @@ pub enum Phase {
 /// The pack of one connection.
 pub struct Look {
     pub phase: Phase = Phase.Off
-    /// The server, or another plugin, sent a pack of its own.
-    pub others: bool = false
+    /// The packs the server, or another plugin, sent of its own.
+    pub others: List<Uuid> = []
+    /// Whether it lies beneath one of those (`textures.theirs`), and what stays hidden then, once the
+    /// plugin has looked.
+    pub beneath: bool = false
+    pub hidden: Hidden? = none
+    /// Where the server's own is.
+    pub url: String = ""
     /// Whether the client changes some of the blocks it has from the pack by itself, when the player
     /// digs or builds beside them.
     pub turns: bool = false
@@ -49,6 +58,10 @@ pub struct Look {
     // The block states as they were before `dress`, to go back to.
     plain: List<(i32, i32)> = []
 }
+
+// The sound of shears on what one wears, 26.4's `item.shears.snip`. Up to 1.21.5 a stack can't say another, so this is
+// the one that comes back.
+const SHEARS_SNIP: i32 = 999
 
 // How many places wait for the server at most. It answers every tick.
 const WAITING: usize = 64
@@ -92,6 +105,13 @@ impl Look {
         put(mut map, self.plain)
         self.plain.clear()
     }
+}
+
+/// Makes `map` show the first state of each pair as the second, for good (`textures.alike`).
+pub fn send_alike(map: mut IdMap, pairs: List<(i32, i32)>) {
+    var next = List<(i32, i32)>()
+    for (from, to) in pairs { next.push((from, map.get(to) ?? 0)) }
+    put(mut map, next)
 }
 
 fn put(map: mut IdMap, entries: List<(i32, i32)>) {
@@ -159,6 +179,28 @@ impl ItemLooks {
         }
     }
 
+    /// What tells the client how `item` looks when worn, where its stand-in would look like itself: an
+    /// `equippable` and its body. Games before 1.21.2 go by the item alone.
+    pub fn dressed(self, item: i32) -> (i32, Writer)? {
+        if self.how != How.Model {
+            return none
+        }
+        let found = self.find(item) else return none
+        let (slot, asset) = found.worn() else return none
+        var w = Writer.new()
+        w.varint(slot)
+        // The server plays the sound, and says who can wear what.
+        w.bool(false)
+        w.bool(true)
+        w.string(asset, MAX_STRING)
+        w.bool(false)
+        w.bool(false)
+        // It can be dispensed and swapped, and wears out. A click on an animal does nothing by itself.
+        for yes in [true, true, true, false, false] { w.bool(yes) }
+        w.bool(true)
+        w.varint(SHEARS_SNIP + 1)
+        return some((EQUIPPABLE, w))
+    }
     /// Gives a stack of `item` the wear that shows it as what it is, where that is how it is told.
     /// The components are the same in both versions.
     pub fn wear(self, item: i32, patch: mut Patch) ! Error {

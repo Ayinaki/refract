@@ -4,7 +4,7 @@ module steps.s401_404.items
 import step.{Ctx, Handler}
 import steps.s401_404.store.{Store, hotbar_index, remember_hotbar, slots_only}
 import types.ids.{Ids}
-import types.substitute.{Shape, copy_stack, listed_under, note}
+import types.substitute.{Shape, copy_stack, note}
 import types.v1161.{MAX_COMPONENT, MAX_LIST}
 import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
 
@@ -24,7 +24,7 @@ pub fn slot(ids: Ids, r: mut Reader, w: mut Writer, from: i32, to: i32, named: b
         return
     }
     if to == 404 { w.present(true) }
-    let shape = Shape { short: to != 404, hi: listed_under(from.max(to)), named: named }
+    let shape = Shape { short: to != 404, hi: from.max(to), named: named }
     try copy_stack(ids, item, shape, mut r, mut w)
 }
 

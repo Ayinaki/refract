@@ -15,6 +15,7 @@ impl Handler<Store> for Join {
         try ctx.r.skip(5usize)
         ctx.store.skylight = (try ctx.r.i32()) == 0
         ctx.store.kinds.clear()
+        ctx.store.tiles.clear()
         ctx.store.board = Board.new()
         ctx.pass()
     }
@@ -26,6 +27,7 @@ impl Handler<Store> for Respawn {
     fn run(ctx: mut Ctx<Store>) ! Error {
         ctx.store.skylight = (try ctx.r.i32()) == 0
         ctx.store.kinds.clear()
+        ctx.store.tiles.clear()
         ctx.pass()
     }
 }

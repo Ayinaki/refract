@@ -57,7 +57,7 @@ async function session ({ installed, version, kind, scenarios, out, work, port, 
   const want = pack ? expected(version, pack.answer) : null
   try {
     const dir = path.join(work, `server-${kind}`)
-    if (pack?.answer === 'own') own = await serveOwn(port + 2, ownPack(version))
+    if (pack?.answer === 'own') own = await serveOwn(port + 2, ownPack(version, pack.changes))
     server = await startServer({ port, dir, logFile: serverLog, properties: own?.properties })
     if (pack) await server.waitFor(READY, 60000)
     for (const line of ['time set 6000', 'weather clear']) server.command(line)
@@ -74,6 +74,12 @@ async function session ({ installed, version, kind, scenarios, out, work, port, 
     const picture = (name) => { display.shot(path.join(out, 'shots', name)); report.shots.push(name) }
     let questions = 0
     const loadedMs = []
+    // Where in the client's log the last pack was loaded.
+    let loadedAt = 0
+    const loads = async (from, why) => {
+      await client.waitFor(LOADED, 60000, from).catch(() => { throw new Error(why) })
+      loadedAt = client.lines.findIndex((l, i) => i >= from && LOADED.test(l)) + 1
+    }
     const reply = async (thinksMs = 3000) => {
       await sleep(thinksMs)
       client.focus()
@@ -91,7 +97,7 @@ async function session ({ installed, version, kind, scenarios, out, work, port, 
         return
       }
       // What follows is about the game with the pack, so not before it has it.
-      await client.waitFor(LOADED, 60000, from).catch(() => { throw new Error('the client said yes and had not loaded the pack a minute later') })
+      await loads(from, 'the client said yes and had not loaded the pack a minute later')
       loadedMs.push(Date.now() - asked)
       await sleep(2000)
     }
@@ -112,6 +118,7 @@ async function session ({ installed, version, kind, scenarios, out, work, port, 
     }
     if (pack) {
       for (let i = 0; i < want.late; i++) await reply()
+      for (let i = 0; i < want.unasked; i++) await loads(loadedAt, 'the client had not loaded the pack beside the server\'s own a minute after it joined')
       if (!questions) {
         await sleep(3000)
         client.focus()
@@ -237,9 +244,10 @@ run(async () => {
     if (scene.gallery) scene.gallery = galleryOf(scene.gallery, version)
     if (scene.world) Object.assign(world, worldOf(scene.world))
     if (scene.operator) operator = NAME
+    if (scene.own && pack) pack.changes = scene.own
     return sceneFrom(scene)
   })
-  const settings = values.settings ? fs.readFileSync(values.settings, 'utf8') : 'debug = true\ntrace = true\n'
+  const settings = values.settings ? fs.readFileSync(values.settings, 'utf8') : 'debug = true\ntrace = true\ntrace_lines_per_tick = 200\n'
   if (values.pack && !/^trace = true\s*$/m.test(settings)) throw new Error('--pack reads the trace, so the settings need `trace = true`')
 
   const began = Date.now()

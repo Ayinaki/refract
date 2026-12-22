@@ -1,5 +1,5 @@
-/// The registry changes landed in 1.13.1, but the project's 401 dataset
-/// uses 1.13 registries. Apply the 404/401 maps one boundary earlier.
+/// What the two steps between 1.13's patch releases keep: the maps between their registries, and
+/// what the client was told of its hotbar.
 module steps.s401_404.store
 
 import mappings.lookup.{identity}
@@ -46,28 +46,28 @@ pub fn hotbar_index(window: i32, slot: i32) -> i32 {
     return -1
 }
 
-/// 1.13.1 and 1.13.2 have identical registries in their server reports.
-pub fn slots_only() -> Store {
-    var s = remapping()
-    s.down.items = identity(790usize)
-    s.down.states = identity(8599usize)
-    s.down.blocks = identity(598usize)
-    s.up.items = identity(790usize)
-    s.up.states = identity(8599usize)
-    s.up.blocks = identity(598usize)
-    return s
+/// The store of the step from `hi` to `lo`. Neither has a sound list; the order is the same in all
+/// three jars.
+fn between(hi: i32, lo: i32) -> Store {
+    return Store { down: Ids.with_sounds(hi, lo, identity(0usize))!, up: Ids.with_sounds(lo, hi, identity(0usize))!, dimension: 0, carts: Set<i32>() }
 }
 
-/// Versions 1.13 and 1.13.1 share a slot format, with different numeric IDs.
+/// 1.13.1 and 1.13.2 write a stack in different ways, with the same numbers.
+pub fn slots_only() -> Store {
+    return between(404, 401)
+}
+
+/// 1.13 and 1.13.1 write a stack in the same way, with different numbers.
 pub fn remapping() -> Store {
-    return Store { down: Ids.with_sounds(404, 401, identity(0usize))!, up: Ids.with_sounds(401, 404, identity(0usize))!, dimension: 0, carts: Set<i32>() }
+    return between(401, 393)
 }
 
 @test
-fn server_reports_place_the_registry_change_before_the_slot_change() ! Error {
+fn the_numbers_change_at_1_13_1_and_the_slots_at_1_13_2() ! Error {
     let a = slots_only()
     let b = remapping()
-    assert((try a.down.item(692)) == 692 and (try a.down.state(8595)) == 8595)
+    for i in 0..790 { assert((try a.down.item(i)) == i and (try a.up.item(i)) == i, "item {i}") }
+    for i in 0..8599 { assert((try a.down.state(i)) == i and (try a.up.state(i)) == i, "state {i}") }
     assert((try b.down.item(692)) == 687 and (try b.down.state(8595)) == 8578)
     for i in 0..785 { assert((try b.down.item(try b.up.item(i))) == i, "item {i}") }
     for i in 0..8582 { assert((try b.down.state(try b.up.state(i))) == i, "state {i}") }
