@@ -1244,7 +1244,8 @@ some, and a changed number is often the point of the step. Read the ones about y
 ## What the games themselves read
 
 `every-value.js` makes a packet for each value a server of 26.4.1 can send: every number of every registry and enum, in every packet, item
-component, entity field, particle, recipe and block entity. It sends them through Refract, and then the code of each older game, taken from
+component, entity field, particle, recipe and block entity. With them goes every text of `text-cases.js` as a chat message, and one without a style, an empty one,
+a list and all of them in one in every place a text can stand (`text-places.js`). It sends them through Refract, and then the code of each older game, taken from
 Mojang's jar, reads what comes out. A client that refuses a packet closes the connection, so each complaint is a player thrown out.
 
 ```sh

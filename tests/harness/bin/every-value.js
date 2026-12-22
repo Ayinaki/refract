@@ -12,6 +12,7 @@ import { repoRoot } from '../lib/paths.js'
 import { packetTable, serializePacket } from '../lib/protocol.js'
 import { fetchGame } from '../lib/real-client/mojang.js'
 import { runBoth, TO_CLIENT, TO_SERVER } from '../lib/semantic-prelude.js'
+import { everyText } from '../lib/text-places.js'
 import { loadVersion, toProtocol } from '../lib/versions.js'
 
 const tool = name => import(pathToFileURL(path.join(repoRoot(), 'tools', 'texts', name)))
@@ -121,7 +122,8 @@ try {
       console.log(`${VERSIONS[p]}: ${cases.length} packets, ${report[p].length} places it can't read at all`)
     })
   } else {
-    const { cases: all, unmade } = everyValue(loadVersion(NEWEST, { prefer: 'supplement' }), { only })
+    const { cases, unmade } = everyValue(loadVersion(NEWEST, { prefer: 'supplement' }), { only })
+    const all = [...cases, ...everyText(loadVersion(NEWEST)).filter(c => !only || only.test(c.packet))]
     for (const u of unmade) console.log(`not made: ${u.packet} ${u.where}: ${u.why}`)
     const { good, none, why } = await readable(all, session)
     console.log(`${good.length} of ${all.length} packets are read by ${VERSIONS[NEWEST]} itself, after ${passed()}`)
