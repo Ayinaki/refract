@@ -13,7 +13,7 @@ import { startDisplay, toolsReady } from '../lib/real-client/display.js'
 import { galleryOf } from '../lib/real-client/gallery.js'
 import { startGate } from '../lib/real-client/gate.js'
 import { asDrawn, compareLooks, looksOf, recordedLooks } from '../lib/real-client/looks.js'
-import { errors, newTroubles, rawKeys, troubles, withoutSoundStops, withoutUnread } from '../lib/real-client/logs.js'
+import { errors, newTroubles, rawKeys, troubles, withoutSoundEngine, withoutUnread } from '../lib/real-client/logs.js'
 import { install } from '../lib/real-client/mojang.js'
 import { ANSWERS, BY_CHAT, OFFERED_LATE, OWN_SENT, READY, SAYS_IT_FAILED, THINKS_MS, answerPack, expected, itemsOf, ownPack, putInByHand, serveOwn } from '../lib/real-client/packs.js'
 import { fromMiddle, makePlayer } from '../lib/real-client/player.js'
@@ -267,10 +267,10 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
   }
   if (untouched) {
     const changes = player?.worldChanges ?? []
-    const { kept, stops } = withoutSoundStops(withoutUnread((client?.lines ?? []).slice(0, played), gone), changes)
+    const { kept, heard } = withoutSoundEngine(withoutUnread((client?.lines ?? []).slice(0, played), gone), changes, version)
     const found = errors(troubles(kept))
-    report.soundEngine = { stops, changes: changes.length }
-    report.checks.push({ name: 'no error in the client\'s log', ok: !found.length, error: found.map(t => t.text.slice(0, 200)).join('; ') || null, notes: stops ? { 'the sound engine\'s own line': stops } : {} })
+    report.soundEngine = { heard, changes: changes.length }
+    report.checks.push({ name: 'no error in the client\'s log', ok: !found.length, error: found.map(t => t.text.slice(0, 200)).join('; ') || null, notes: Object.fromEntries(Object.entries(heard).map(([said, n]) => [`the sound engine: ${said}`, n])) })
   }
   const serverText = fs.existsSync(serverLog) ? fs.readFileSync(serverLog, 'utf8') : ''
   report.faults = translationFaults(serverText)

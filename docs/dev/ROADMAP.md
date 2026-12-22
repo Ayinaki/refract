@@ -182,9 +182,9 @@ out. All *read in the client's files* unless it says otherwise.
   - 1.8.9, run 51058637869, *seen once*: `[Client thread/ERROR]: Item entity 834 has no item?!`, a second after the player joined again from the server list, right behind the message about the pack and before the first
     command. It came once and not on every tick, so the item did get its stack: *suspected* is a moment between the packet with the entity and the one with its data. The tour has no bee nest. What could
     lie there is what the cow dropped. That run's plugin had #324 taken out, which touches the login and no item.
-  - The sound engine of 1.13, *seen once* in some 250 visits: `Error in class 'Source'` and `Channel null in method 'stop'`, on 1.13.1 in the same second as it left by the game's menu (run 51064638100). *Measured* to be the
-    game's own: 1.13.2 logged both on Mojang's own server, once in 200 changes of world (run 51070342787). From 1.14 on the same moment gives another line, which no longer turns a visit red
-    ([REAL_CLIENTS](REAL_CLIENTS.md#the-tour)). These two still do.
+  - The sound engine at a change of world: `Stop: Invalid name parameter.` It is the game's own on 1.14.1, 1.14.3, 1.16.3 and 1.16.5, where it no longer turns a visit red ([REAL_CLIENTS](REAL_CLIENTS.md#the-tour)). *Suspected* to be on
+    every version from 1.14 on. 1.19.3 (run 51075222494) and 1.21.4 (run 51067464342) logged it in a visit, each as the player went into the Nether, and not yet on Mojang's own server: 1.21.4 has changed worlds 400 times there without.
+    Start: `SOUND_ENGINE` in `tests/harness/lib/real-client/logs.js`. A version goes in when it has said it with no Refract near.
 
 ## Translation and multiplayer checks
 

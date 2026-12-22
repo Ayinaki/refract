@@ -45,12 +45,12 @@ export function table (rows) {
   const counts = new Map()
   for (const r of rows) counts.set(r.result, (counts.get(r.result) ?? 0) + 1)
   out.push('', [...counts].map(([k, n]) => `${k}: ${n}`).join(', '))
-  // The game says that by itself, about once in 220 changes of world (logs.js). If it comes more often, look at why.
-  const heard = rows.filter(r => r.soundEngine?.changes)
-  const sum = (key) => heard.reduce((n, r) => n + r.soundEngine[key], 0)
-  if (heard.length) {
-    const where = heard.filter(r => r.soundEngine.stops).map(r => r.version)
-    out.push('', `The sound engine's own "Stop: Invalid name parameter.": ${sum('stops')} times in ${sum('changes')} changes of world${where.length ? `, on ${where.join(', ')}` : ''}`)
+  // The game says these by itself, "Stop: Invalid name parameter." about once in 220 changes of world (logs.js). If one comes more often, look at why.
+  const played = rows.filter(r => r.soundEngine?.changes)
+  const changes = played.reduce((n, r) => n + r.soundEngine.changes, 0)
+  for (const said of new Set(played.flatMap(r => Object.keys(r.soundEngine.heard)))) {
+    const heard = played.filter(r => r.soundEngine.heard[said])
+    out.push('', `The sound engine said "${said}" ${heard.reduce((n, r) => n + r.soundEngine.heard[said], 0)} times in ${changes} changes of world, on ${heard.map(r => r.version).join(', ')}`)
   }
   return out.join('\n') + '\n'
 }

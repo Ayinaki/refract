@@ -11,7 +11,7 @@ import { SPOT, off, place, targets } from '../lib/real-client/clicks.js'
 import { toolsReady } from '../lib/real-client/display.js'
 import { PICTURE, galleryOf, pictures, spot } from '../lib/real-client/gallery.js'
 import { startGate } from '../lib/real-client/gate.js'
-import { errors, newTroubles, rawKeys, shape, troubles, withoutUnread, withoutSoundStops } from '../lib/real-client/logs.js'
+import { errors, newTroubles, rawKeys, shape, troubles, withoutUnread, withoutSoundEngine } from '../lib/real-client/logs.js'
 import { outcome, table } from '../lib/real-client/table.js'
 import { expected, ownPack } from '../lib/real-client/packs.js'
 import { aim, fromMiddle, slotPoint } from '../lib/real-client/player.js'
@@ -110,26 +110,38 @@ test('an error in the log counts, but not what a client without an account says 
   assert.equal(errors(troubles([own[own.length - 3], own[own.length - 2], '[12:00:07] [Render thread/ERROR]: 1281: Invalid value'])).length, 3)
 })
 
-test('one line of the sound engine is the game\'s own at a change of world, and an error anywhere else', () => {
-  const line = '[13:59:49] [Sound engine/ERROR]: Stop: Invalid name parameter.'
+test('what the sound engine says by itself at a change of world is let through, on the versions known for it', () => {
   const at = (h, m, s) => h * 3600 + m * 60 + s
-  assert.deepEqual(withoutSoundStops([line, ...LOG], [at(13, 59, 50)]), { kept: LOG, stops: 1 })
-  assert.equal(withoutSoundStops(['[00:00:01] [Sound engine/ERROR]: Stop: Invalid name parameter.'], [at(23, 59, 58)]).stops, 1)
-  // Six seconds away, with no change of world at all, or with anything else in it, it stays.
+  const line = '[13:59:49] [Sound engine/ERROR]: Stop: Invalid name parameter.'
+  const words = 'Stop: Invalid name parameter.'
+  assert.deepEqual(withoutSoundEngine([line, ...LOG], [at(13, 59, 50)], '1.16.5'), { kept: LOG, heard: { [words]: 1 } })
+  assert.deepEqual(withoutSoundEngine(['[00:00:01] [Sound engine/ERROR]: Stop: Invalid name parameter.'], [at(23, 59, 58)], '1.14.3').kept, [])
+  // A version that hasn't said it on Mojang's own server stays red, and the line is counted.
+  assert.deepEqual(withoutSoundEngine([line], [at(13, 59, 50)], '1.21.4'), { kept: [line], heard: { [words]: 1 } })
+  // Six seconds away, with no change of world at all, or with anything else in it, it is an error.
   for (const [said, changes] of [[line, [at(13, 59, 43), at(13, 59, 55)]], [line, []],
     ['[13:59:49] [Sound engine/ERROR]: Play: Invalid name parameter.', [at(13, 59, 50)]],
     ['[13:59:49] [Sound engine/ERROR]: Stop: Invalid name parameter. Again', [at(13, 59, 50)]],
     ['[13:59:49] [Render thread/ERROR]: Stop: Invalid name parameter.', [at(13, 59, 50)]]]) {
-    assert.deepEqual(withoutSoundStops([said], changes), { kept: [said], stops: 0 })
+    assert.deepEqual(withoutSoundEngine([said], changes, '1.16.5'), { kept: [said], heard: {} })
     assert.equal(errors(troubles([said])).length, 1)
+  }
+
+  // 1.13 gives its sound engine a thread without a name, a new one each time the sound starts.
+  const start = (n) => `[13:07:3${n % 10}] [Thread-${n}/INFO]: OpenAL initialized.`
+  const pair = (n) => [`[13:07:59] [Thread-${n}/ERROR]: Error in class 'Source'`, `[13:07:59] [Thread-${n}/ERROR]: Channel null in method 'stop'`]
+  const left = [at(13, 7, 58)]
+  assert.deepEqual(withoutSoundEngine([start(2), start(6), ...pair(6)], left, '1.13.1'), { kept: [start(2), start(6)], heard: { "Error in class 'Source'": 1, "Channel null in method 'stop'": 1 } })
+  for (const [lines, version] of [[[start(2), start(6), ...pair(2)], '1.13.1'], [pair(6), '1.13.1'], [[start(6), ...pair(6)], '1.12.2']]) {
+    assert.deepEqual(withoutSoundEngine(lines, left, version).kept, lines)
   }
 })
 
-test('the table counts how often the sound engine said it', () => {
-  const report = (stops, changes) => ({ checks: [], crashes: [], faults: [], troubles: [], joinedMs: 1, cleanLeave: true, soundEngine: { stops, changes } })
-  const rows = [['1.14.3', report(1, 3)], ['1.8.9', report(0, 3)], ['1.21.4', { ...report(0, 0), soundEngine: undefined }]].map(([version, r]) => ({ version, ...outcome(r, null) }))
-  assert.match(table(rows), /": 1 times in 6 changes of world, on 1\.14\.3\n$/)
-  assert.doesNotMatch(table(rows.slice(2)), /sound engine/)
+test('the table counts how often the sound engine said it, and where', () => {
+  const report = (heard, changes) => ({ checks: [], crashes: [], faults: [], troubles: [], joinedMs: 1, cleanLeave: true, soundEngine: { heard, changes } })
+  const rows = [['1.14.3', report({ 'Stop: x.': 1 }, 3)], ['1.8.9', report({}, 3)], ['1.21.4', { ...report({}, 0), soundEngine: undefined }]].map(([version, r]) => ({ version, ...outcome(r, null) }))
+  assert.match(table(rows), /The sound engine said "Stop: x\." 1 times in 6 changes of world, on 1\.14\.3\n$/)
+  assert.doesNotMatch(table(rows.slice(1)), /sound engine/)
 })
 
 test('a packet left over when the player is gone is no error, and one in the game is', () => {
