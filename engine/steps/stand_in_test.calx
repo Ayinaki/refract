@@ -169,9 +169,10 @@ fn every_item_comes_back_from_every_client_as_itself() ! Error {
             let sent = match t.clientbound(to_client, bytes, mut out) {
                 Routed.Forward(_) => bytes.copy(),
                 Routed.Translated => {
-                    // 1.17 gets a ping behind it (`steps.s755_756`), and an older client one behind the first, which
-                    // isn't answered here (`steady`).
-                    let asked = client == 755 or (client < 755 and item == 1)
+                    // 1.17 gets a ping behind it (`steps.s755_756`). An older client gets one behind each slot until eight
+                    // wait for an answer (`steady`), which never comes here. Each item takes two, as the creative click below is
+                    // answered with the slot.
+                    let asked = client == 755 or (client < 755 and item <= 4)
                     assert(out.problems.is_empty() and out.to_client.len() == (if asked { 2usize } else { 1usize }), "client {client}, item {item}")
                     out.body(out.to_client[0]).copy()
                 },
