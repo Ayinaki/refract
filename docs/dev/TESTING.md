@@ -279,7 +279,7 @@ skipped.
 | tablist | The tab list has an entry for the bot, in creative; the console sets the bot to survival, and both the tab list entry and the bot's own game mode change |
 | damage | The console deals the bot 10 `generic` damage: its health falls by at least 8 (peaceful may heal one point before the update) and the server's hurt reaches it as its own entity hurt |
 | death | The console kills the bot: it sees its death, asks to respawn (mineflayer does that by itself), gets the respawn and is alive with 20 health on loaded ground; the console then sets it back to creative |
-| dimension | `calcite dimension` takes the bot to the End and back, as a portal would: each trip comes as a respawn into the right dimension, then a position, and the block under the bot is loaded and solid (the End's obsidian platform, then the overworld's grass at spawn) |
+| dimension | `dimension` takes the bot to the End and back, as a portal would: each trip comes as a respawn into the right dimension, then a position, and the block under the bot is loaded and solid (the End's obsidian platform, then the overworld's grass at spawn) |
 | explore | The bot sprints at least 32 blocks north and ends on solid ground. The server sends `update_view_position` on 1.14 and newer. Earlier clients must load new chunk rows north of the initial view along the sprint path. |
 | stay | The bot idles for `--stay` ms (default 20 s) and stays connected; a stay of 16 s or more must see at least one keep-alive (vanilla and Calcite send one every 15 s), which mineflayer answers |
 | leave | The bot quits and its connection closes without a kick |
@@ -287,7 +287,7 @@ skipped.
 `blocks` and `inventory` need **creative mode**, which `e2e` sets on the backend. `entities`,
 `container`, `weather`, `sign`, `tablist`, `damage`, `death` and `dimension` need the server's
 console (`runBot`'s `console` option, which `e2e` gives it for Calcite; `dimension` uses Calcite's
-own `calcite dimension`); without one they're left out, so against flying-squid the bot runs the
+own `dimension`); without one they're left out, so against flying-squid the bot runs the
 other stages. `tablist` leaves the bot in survival for `damage` and `death`, and `death` sets it
 back to creative. The bot listens for `spawn` from the moment it connects: the server's first health update, which makes mineflayer
 emit it, may come before the `login` stage has finished.
