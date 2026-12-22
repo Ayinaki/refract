@@ -125,7 +125,8 @@ out. All *read in the client's files* unless it says otherwise.
 - **A cushion before 1.19.4** is a falling carpet: a quarter as high as it should be, and a click finds it a whole block high. Laid on a carpet, it
   takes that one out of the client's view until its block is told again.
 - **A thrown potion can lose its colour** on 1.9 to 1.9.4. Vanilla has the same fault.
-- **Not looked at**: the wood of a boat in Mojang's own client, and hitting a mob with Mojang's own 1.8.9.
+- **Wind charges burn** from 1.8 to 1.20.2, where they are small fireballs. They fly as they should. *Seen in Mojang's client* 1.16.5 and 1.20.1. A snowball would look
+  right, but it falls on 1.8 and 1.9, which have no gravity to switch off.
 
 ### Interface
 
