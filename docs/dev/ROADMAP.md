@@ -92,6 +92,9 @@ packets. What is left:
   every block clicked with an empty hand and 29 items, does on 1.8.9, 1.12.2, 1.13.2, 1.16.5 and 1.21.1 what it does on 26.4.1
   ([how](TESTING.md#placing-and-using-every-block)). *Verified end to end* with bots; on 1.12.2 and 1.16.5 also with 100 ms of
   latency, but for the clicks with something in the hand.
+  On 1.9.4 and 1.14.4, each gone through once, one case of some 15,700 differs, and why hasn't been looked into: on 1.9.4 a bucket of powder snow
+  does nothing on a chiseled bookshelf, and on 1.14.4 black concrete powder has become concrete after a click on it with an oak sign.
+  1.17.1, 1.19.4 and 1.20.4 are still to be gone through.
 - Known from #147: a hole dug from more than 5.5 blocks away stays open on the client, a sign put back has no text, and a bucket
   emptied under spawn protection can leave water only the client sees. *Read in code.*
 
