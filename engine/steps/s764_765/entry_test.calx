@@ -348,12 +348,12 @@ fn entities_move_down_and_tnt_loses_its_block_state() {
 }
 
 @test
-fn a_wind_charge_is_a_snowball_that_does_not_fall() {
+fn a_wind_charge_is_a_shulkers_bullet() {
     var t = translator(State.Play)
-    // A wind charge (113) thrown along -z: a snowball (92), and then no gravity (5, boolean 8).
+    // A wind charge (113) thrown along -z, and a shulker's bullet (84).
     let tail = "{zeros(24)}00000000{zeros(4)}f060"
     let sent = down(mut t, State.Play, "spawn_entity", "07{zeros(16)}71{tail}")
-    assert(sent == ["{cb("spawn_entity")}:07{zeros(16)}5c{tail}", "{cb("entity_metadata")}:07050801ff"], "{sent}")
+    assert(sent == ["{cb("spawn_entity")}:07{zeros(16)}54{tail}"], "{sent}")
 }
 
 @test

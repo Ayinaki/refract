@@ -417,6 +417,18 @@ sent. All of it is in the top step, in 26.4's IDs. The steps below pass the carr
 block. `ctx.hold` and `ctx.release` (`engine/hold.calx`) keep packets back until the answer is there. The
 marks and names of stand-in items are those of `engine/types/patch.calx`.
 
+**Who comes while the packs are made** waits for theirs. Asked for the address, Calcite says then that there is no such pack. The step in the engine holds
+the world back all the same (`ctx.await_pack()`), and the connection asks the plugin's global part, which knows how far the chain is (`stands` in
+`making.calx`). As soon as that player's pack is served it sends them the address, and the offer goes out as usual. After ten seconds, or if the chain has ended, it sends
+an empty one, and they are let in with the usual stand-ins. It is the same on every version:
+
+| Who | Gets the pack |
+|---|---|
+| Joins while the packs are made, and theirs is there within ten seconds | At once, before the world |
+| Joins while the packs are made, and it takes longer | At the next join. By then the world is there, and blocks in sight would keep their old look, because Calcite has no way to send chunks once more |
+| Joins on 1.8, where the chat tells of the pack | The message comes when the pack is there, and the offer after a yes |
+| Joins a server with a pack of its own, on 1.20.3 or newer, while the packs are made | At the next join. The two have to go out together, and the server's own isn't kept waiting |
+
 **The message on 1.8** (`engine/steps/s777_778/invite.calx`). With `newer_textures_1_8` off, which is the default, the
 offer waits for the player's own word:
 
@@ -467,9 +479,9 @@ What was looked at:
 | **The same on 1.19.2, 1.19.3, 1.19.4, 1.20.1, 1.20.4 and 1.20.6** (the first seven stages) | Verified end to end, with 4,117, 3,943, 3,648, 3,185, 1,717 and 1,714 states in the chunks. On 1.19.2 the bot first let go of cherry planks too early, because it didn't go by the slowness Refract gives while it digs. It does now, as the game does |
 | **The same on 1.13, 1.13.1 and 1.13.2**, before the items that stack were in that pack too (Calcite `40bfc3f8`) | Verified end to end, with 4,108, 4,124 and 4,124 states in the chunks. Making the packs again with those items changed no block's look and no carrier, compared state by state |
 | **The same on 1.21.3 to 26.3** (ten clients, on Calcite `40bfc3f8`) | Verified end to end, with 1,377 states in the chunks on 1.21.3, 1,146 on 1.21.4, 1,060 on 1.21.5, 1,012 on 1.21.6 and 1.21.8, 1,020 on 1.21.10 and 1.21.11, 1,016 on 26.1.2, 990 on 26.2 and 578 on 26.3. On 1.21.3 and 1.21.10 one step of making the packs was held up while the machine was busy, which the harness counts as a fault. All seven stages passed there too |
-| **A click on every block that isn't a whole one**, up to four places of it on each kind of block it goes as, in Mojang's own client with stone behind it (scene `clicks-on-looks.json`, runs 51054364636, 51057747923 and 51060544250) | Every click landed on it: 75 blocks on 1.14.4, 71 on 1.16.5, 76 on 1.18.2, 61 on 1.19.2 and 1.19.3 and 57 on 1.20.4. The same places in 26.4.1 land too, so the test points right |
-| **What that changed in the packs**, beside 26.4.1 (runs 51057747923 and 51060544250, each block that changed read in up to four of its states, and the 60 least alike looks of each game; compared: 1,090 looks on 1.14.4, 1,173 on 1.16.5, 1,321 on 1.18.2, 1,190 on 1.19.2, 1,177 on 1.19.3 and 679 on 1.20.4) | Right, with the same differences as before |
-| **Playing with those packs**: bots on 1.14.4, 1.16.5, 1.18.2, 1.19.2 and 1.19.3 (run 51055620235, the first seven stages) | Verified end to end, with 3,798, 3,858, 4,445, 3,886 and 3,712 states in the chunks, none wrong |
+| **A click on every block that isn't a whole one**, up to four places of it on each kind of block it goes as, in Mojang's own client with stone behind it (scene `clicks-on-looks.json`, runs 51054364636, 51057747923, 51060544250 and 51064670278) | Every click landed on it: 75 blocks on 1.14.4, 71 on 1.16.5, 76 on 1.18.2, 61 on 1.19.2 and 1.19.3, 53 on 1.19.4, 57 on 1.20.4, 56 on 1.21.1 and 31 on 1.21.11. The same places in 26.4.1 land too, so the test points right |
+| **What that changed in the packs**, beside 26.4.1 (runs 51057747923, 51060544250 and 51064670278, each block that changed read in up to four of its states, and the 60 least alike looks of each game; compared: 1,090 looks on 1.14.4, 1,173 on 1.16.5, 1,321 on 1.18.2, 1,190 on 1.19.2, 1,177 on 1.19.3, 1,086 on 1.19.4, 679 on 1.20.4, 685 on 1.21.1 and 396 on 1.21.11) | Right, with the same differences as before |
+| **Playing with those packs**: bots on 1.14.4, 1.16.5, 1.18.2, 1.19.2 and 1.19.3 (run 51055620235, the first seven stages) | Verified end to end, with 3,798, 3,858, 4,445, 3,886 and 3,712 states in the chunks, none wrong. So are 1.14.4, 1.15.2, 1.19.4, 1.20.4, 1.21.1 and 1.21.11 with the packs in the recipe's new form (run 51064670278), with 3,798, 3,724, 3,431, 1,716, 1,714 and 1,016 |
 | **A server with a pack of its own**, bots on 1.20.4 and 1.20.6 now that their packs have blocks (`textures.js`) | Verified end to end: the server's pack on top, the block it changes as its stand-in, everything else as itself, and only stand-ins where the server's pack can't be read |
 | **The same on 1.21.4 and 1.21.11**, whose packs have blocks too now | Verified end to end. The block the server's pack changes stays its stand-in. A copper nugget on 1.21.4 stays itself although that pack changes the iron nugget it goes as: from 1.21.2 on it names a model of its own |
 | **Chunks of deepslate** through the engine: 1,000 of them, each with eight sections of deepslate, its ores, tuff and what else lies there (five runs each, the median) | Not slower. 1.8.9: 250 ms before the blocks, 251 with them. 1.16.5 with the pack: 133 and 127 |

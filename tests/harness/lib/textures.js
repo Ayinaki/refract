@@ -17,6 +17,7 @@ import { faultLines } from './survival/diagnostics.js'
 import { MineflayerDriver } from './survival/driver-mineflayer.js'
 import { ModernDriver } from './survival/driver-modern.js'
 import { ServerView } from './survival/server.js'
+import { slowMojang } from './texture-fetch.js'
 import { gameVersionOf } from './versions.js'
 import { lackedWorn } from '../../../tools/textures/build.js'
 import { items as newest } from '../../../tools/textures/data.js'
@@ -467,6 +468,48 @@ export async function runFirstStart ({ when, protocols, task, plugin, calcite, l
 }
 
 /**
+ * Players of `protocols` who join a server while it makes its packs for the first time, all at once. `soon`: the packs
+ * take a few seconds, and everyone gets theirs before the world. `late`: they take half a minute, so everyone is let in
+ * after ten seconds with the usual stand-ins, and gets the pack at the next join. `never`: they can't be made, so nobody waits.
+ */
+export async function runEarly ({ protocols, task, plugin, calcite, logDir, log }) {
+  const { backend: port, spare } = portsFor(task)
+  fs.mkdirSync(logDir, { recursive: true })
+  const packs = JSON.parse(fs.readFileSync(path.join(repoRoot(), 'tools', 'textures', 'made.json'))).packs
+  const report = { ok: false, problems: [], runs: [] }
+  for (const [when, delay] of [['soon', 400], ['late', 2700], ['never', null]]) {
+    const mojang = await slowMojang(spare[0], delay)
+    let backend
+    try {
+      backend = await startCalcite({ port, plugin, calcite, pluginConfig: `newer_textures_1_8 = true\nnewer_textures_source = "${mojang.source}"\n`, copyLogTo: path.join(logDir, `${when}.log`) })
+      const ready = () => backend.proc.lines.some(l => /Newer textures are ready/.test(l))
+      const all = (name, given) => Promise.all(protocols.map(protocol => dropIn({ protocol, port, backend, packs: given, logDir, log, name, on18: true })))
+      if (ready()) report.problems.push(`${when}: the packs were there before the players`)
+      if (when === 'never' && !await until(() => backend.proc.lines.some(l => /No newer textures for/.test(l)), READY_WITHIN)) throw new Error('the plugin did not give up')
+      const runs = await all(when, when === 'soon' ? packs : [])
+      for (const r of runs) {
+        r.answer = `${when}, ${r.answer}`
+        // A game leaves that hears nothing for 30 seconds, and nobody likes to wait.
+        if (!(r.times?.spawn < (when === 'never' ? 6000 : 16000))) r.problems.push(`in the world after ${r.times?.spawn} ms`)
+      }
+      report.runs.push(...runs)
+      if (when === 'late') {
+        if (ready()) report.problems.push('late: the packs were there before the players had looked around')
+        if (!await until(ready, READY_WITHIN)) throw new Error('the plugin made no packs')
+        report.runs.push(...(await all('next', packs)).map(r => ({ ...r, answer: `late, the next join, ${r.answer}` })))
+      }
+    } catch (e) {
+      report.problems.push(`${when}: ${e.stack}`)
+    } finally {
+      await backend?.stop()
+      await mojang.stop()
+    }
+  }
+  report.ok = report.problems.length === 0 && report.runs.length === 4 * protocols.length && report.runs.every(r => r.problems.length === 0)
+  return report
+}
+
+/**
  * A server whose packs outlive it: the players of `protocols` join it as it is, after a `restart` with
  * nobody on, after one with a player of an older version on, and after a stop and a start. Each time
  * each is offered its pack and gets it. On Linux and macOS the first of the restarts is a hot one,
@@ -615,7 +658,8 @@ async function dropIn ({ protocol, port, backend, packs, logDir, log, name = 'Fr
     if (pack && (report.pack?.status !== 200 || report.pack.sha1 !== pack.sha1)) report.problems.push(`the download gave ${JSON.stringify(report.pack)}`)
     const own = new ServerView(backend, username)
     if (byWear(protocol)) {
-      const [item, want] = WORN[1]
+      // Without the pack the stand-in is worn by the same share, 95 of 190 uses.
+      const [item, want] = pack ? WORN[1] : [WORN[1][0], /^iron_pickaxe:125$/]
       await own.setSlot(37, item)
       await until(() => stackLook(client, 37), 5000)
       report.worn = stackLook(client, 37)

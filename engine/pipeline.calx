@@ -73,6 +73,7 @@ import mounts.{Mounts, Ride, mounts}
 import session.{Call, Effect, Instance, Io, Session}
 import settings.{Settings}
 import stand_ins.{StandIns, stand_ins}
+import steady.{Heard, STEADIED, Shown, Steady, WATCHED, at_cursor, steady}
 import state.{Bound, Dir, Side, State, bound_name, client_side, state_name, states, table_index}
 import step.{Action, Hop, Names, Step, Unhandled, mistakes, resolve}
 import version.{CONFIGURATION_FROM, describe, index_in, path, step_name}
@@ -217,6 +218,8 @@ struct Routes {
     dig_speeds: DigSpeeds?
     // What the client's game does by itself with a stand-in on a mob, or none if it has every item.
     clicks: MobClicks?
+    // What the client shows after a click, or none if it says so itself (`steady`).
+    steady: Steady?
     // The packets that carry a sound by its name.
     sounds: SoundNames?
     // The IDs of `IN_STAGES` in play on the server's side.
@@ -534,13 +537,22 @@ impl Atlas {
                 if let at = nodes[0].value.names[back].position(|n| n == name) { fast[back][at] = -1 }
             }
         }
+        let steadied = steady(client, server, nodes[0].value.names[play], nodes[0].value.names[back], nodes[top].value.names[back])
+        if steadied != none {
+            for name in WATCHED {
+                if let at = nodes[top].value.names[play].position(|n| n == name) { fast[play][at] = -1 }
+            }
+            for name in STEADIED {
+                if let at = nodes[0].value.names[back].position(|n| n == name) { fast[back][at] = -1 }
+            }
+        }
         let ridden = mounts(client, nodes[nodes.len() - 1usize].value.names[play])
         if let m = ridden {
             for id in [m.login, m.passengers] {
                 fast[play][usize.wrap(id)] = -1
             }
         }
-        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, sounds: sounds, mounts: ridden, in_stages: in_stages, unhandled: missing, stubs: stubs })
+        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, steady: steadied, sounds: sounds, mounts: ridden, in_stages: in_stages, unhandled: missing, stubs: stubs })
         self.route_keys.push(key)
         self.routes.push(routes.copy())
         return routes
@@ -656,6 +668,10 @@ pub struct Output {
     /// client what `textures.theirs.left_message` makes of each, as a packet of the server's. A host that can't
     /// look leaves them, and the client then keeps the usual stand-ins.
     pub packs: List<String>
+    /// Whether a handler asked to hear when the client's own pack is served (`Ctx.await_pack`): send the client what
+    /// `steps.s777_778.packs.ready_message` makes of its address, or of none, as a packet of the server's. A host that says
+    /// `Settings.pack_coming` always answers, and soon.
+    pub awaits: bool
     /// If set, whether the server has to move what the player rides from now on, because the client
     /// can't (`mounts.calx`). It doesn't until the first time.
     pub steers: bool?
@@ -666,7 +682,7 @@ impl Output {
     pub fn new() -> Output {
         return Output {
             bytes: [], to_client: [], to_server: [], close: none, asks: [], recall: false, remember: none, around: [],
-            digs: [], packs: [], steers: none, problems: [],
+            digs: [], packs: [], awaits: false, steers: none, problems: [],
         }
     }
 
@@ -682,6 +698,7 @@ impl Output {
         self.around.clear()
         self.digs.clear()
         self.packs.clear()
+        self.awaits = false
         self.steers = none
         self.problems.clear()
     }
@@ -806,6 +823,8 @@ pub struct Translator {
     digger: Digger = Digger {}
     // What the player holds, for `clicks`.
     hands: Hands
+    // What the client shows, for `steady`.
+    shown: Shown
 }
 
 impl Translator {
@@ -828,7 +847,7 @@ impl Translator {
         let instances = try atlas.instances(routes.value)
         var session = Session.new(instances)
         session.serve(client)
-        return Translator { routes: routes, session: session, pool: [], hops_left: 0, stats: Stats { forwarded: 0, translated: 0, handlers: 0, dropped: 0, unhandled: 0, failed: 0 }, diagnostics: none, diagnosing: false, known: Map<i32, i32>(), later: Later.new(), hands: Hands.new() }
+        return Translator { routes: routes, session: session, pool: [], hops_left: 0, stats: Stats { forwarded: 0, translated: 0, handlers: 0, dropped: 0, unhandled: 0, failed: 0 }, diagnostics: none, diagnosing: false, known: Map<i32, i32>(), later: Later.new(), hands: Hands.new(), shown: Shown.new() }
     }
 
     /// The protocols of the chain, the client's first and the server's last.
@@ -977,12 +996,15 @@ impl Translator {
         self.stats.translated += 1
         self.hops_left = MAX_HOPS
         self.work_left = CLIENT_WORK
+        let heard = if way == Bound.Serverbound { self.hear(id, body) } else { Heard.Other }
         if way == Bound.Serverbound and self.session.state(0usize, way) == State.Handshake {
             self.handshake(id, body, mut out)
         } else if way == Bound.Clientbound and self.keeps(id) {
             if let h = mut self.held {
                 h.keep(id, body)
             }
+        } else if let Heard.Ours = heard {
+            self.recycle(body)
         } else {
             self.enter(way, id, body, mut out)
             if way == Bound.Serverbound {
@@ -992,6 +1014,55 @@ impl Translator {
         }
         self.let_go(mut out)
         self.carry_on(mut out)
+        self.keep_steady(way, heard, mut out)
+    }
+
+    // Looks at a packet from the client for `steady`.
+    fn hear(mut self, id: i32, body: List<u8>) -> Heard {
+        let routes = self.routes.copy()
+        let follower = routes.value.steady else return Heard.Other
+        if self.client_state(Bound.Serverbound) != State.Play { return Heard.Other }
+        return follower.hear(mut self.shown, id, body)
+    }
+
+    // Takes what the client shows already out of what goes to it, and sends what `steady` has to say.
+    fn keep_steady(mut self, way: Bound, heard: Heard, out: mut Output) {
+        let routes = self.routes.copy()
+        let follower = routes.value.steady else return
+        if self.client_state(Bound.Clientbound) != State.Play { return }
+        if let Heard.Click(press) = heard {
+            var sent = 0usize
+            for p in out.to_server { if p.id == follower.clicked { sent += 1 } }
+            follower.press(mut self.shown, press, sent)
+        }
+        var i = 0usize
+        while i < out.to_client.len() {
+            let packet = out.to_client[i]
+            i += 1
+            if not follower.watches(packet.id) { continue }
+            // Behind a window comes what is at the cursor, on 1.11.2 and older after the result of a recipe.
+            var behind: List<List<u8>> = []
+            if follower.fills(packet.id) { behind = self.behind(out, i) }
+            if follower.send(mut self.shown, packet.id, out.body(packet), behind, way == Bound.Clientbound) {
+                i += behind.len()
+            } else {
+                i -= 1
+                for _ in 0usize..behind.len() + 1usize { _ = out.to_client.remove(i) }
+            }
+        }
+        for p in follower.end(mut self.shown) { out.push(Bound.Clientbound, p.id, p.body) }
+    }
+
+    // The slots that follow a window in the packets from `first` on, up to the cursor, or none.
+    fn behind(self, out: Output, first: usize) -> List<List<u8>> {
+        var bodies: List<List<u8>> = []
+        let follower = self.routes.value.steady else return bodies
+        for i in first..out.to_client.len() {
+            if not follower.sets(out.to_client[i].id) { break }
+            bodies.push(out.body(out.to_client[i]))
+            if at_cursor(bodies[i - first]) { return bodies }
+        }
+        return []
     }
 
     // Looks for digs among the packets that go to the server, and sends the client the speed they need
@@ -1776,6 +1847,7 @@ impl Translator {
                 Effect.Remember(what) => out.remember = some(what.copy()),
                 Effect.AskAround(place) => out.around.push(place),
                 Effect.AskPack(url) => out.packs.push(url.copy()),
+                Effect.AwaitPack => out.awaits = true,
                 Effect.Substituted(_) => {},
                 Effect.Untranslated(_) => {},
             }

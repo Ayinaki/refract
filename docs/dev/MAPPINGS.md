@@ -14,9 +14,10 @@ and direction that turns one side's IDs into the other's. The tables are generat
 | `engine/mappings/names.calx` | GENERATED. The items each step only has a stand-in for, with their English names. |
 | `engine/mappings/sounds.calx` | GENERATED. What each step calls a sound on its older side, by name, and what a client can only play by name. |
 | `engine/mappings/mobs.calx` | GENERATED. Every entity type of the newest version with its English name and the first version whose client has it. |
+| `engine/mappings/stack_sizes.calx` | GENERATED. How many of an item go in a slot in the games up to 1.16.5, where it isn't 64. `engine/guess.calx` reads it. |
 | `docs/steps/mappings/sLLL_HHH.md` | GENERATED. Per step: every rename, fallback, property mismatch and override its tables use. `README.md` there has one line per step. |
 | `tools/datagen/mappings/*.txt` | The rules: renames, fallbacks, overrides, borrowed and distrusted data. Reviewed by hand. |
-| `tools/datagen/regdata.calx`, `maprules.calx`, `mapbuild.calx`, `mapfmt.calx`, `mapgen.calx`, `itemnames.calx`, `mobnames.calx`, `soundnames.calx` | The generator: reading registries, parsing rules, building and checking tables, the binary format, the driver, the names of stand-in items and mobs. |
+| `tools/datagen/regdata.calx`, `maprules.calx`, `mapbuild.calx`, `mapfmt.calx`, `mapgen.calx`, `itemnames.calx`, `mobnames.calx`, `soundnames.calx`, `stacksizes.calx` | The generator: reading registries, parsing rules, building and checking tables, the binary format, the driver, the names of stand-in items and mobs. |
 
 ## The API
 
@@ -401,7 +402,7 @@ takes about 7 s for everything datagen makes.
 Tests:
 
 ```sh
-cd tools/datagen && calx test regdata.calx && calx test games.calx && calx test maprules.calx && calx test mapbuild.calx && calx test mapfmt.calx && calx test mapgen.calx && calx test soundnames.calx && calx test itemnames.calx && calx test mobnames.calx
+cd tools/datagen && calx test regdata.calx && calx test games.calx && calx test maprules.calx && calx test mapbuild.calx && calx test mapfmt.calx && calx test mapgen.calx && calx test soundnames.calx && calx test itemnames.calx && calx test mobnames.calx && calx test stacksizes.calx
 cd engine && calx test mappings/lookup_test.calx && calx test types/substitute.calx && calx test steps/stand_in_test.calx && calx test steps/mob_names_test.calx
 ```
 

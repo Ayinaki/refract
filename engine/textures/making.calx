@@ -223,6 +223,23 @@ fn go<H: Host>(h: mut H, now: mut Now, step: u32, place: usize) ! Error {
     }, number)
 }
 
+/// How a pack is doing.
+pub enum Stand {
+    Served
+    /// It is being made, and comes.
+    Coming
+    /// Not before the server starts again.
+    Never
+}
+
+pub fn stands<H: Host>(h: H, pack: usize) -> Stand {
+    let now = read(h)
+    if now.served & bit(pack) != 0 {
+        return Stand.Served
+    }
+    return if now.over != 0 or now.run == 0 { Stand.Never } else { Stand.Coming }
+}
+
 /// Ends it, with a line in the log that says why.
 pub fn give_up<H: Host>(h: mut H, why: String) {
     var now = read(h)

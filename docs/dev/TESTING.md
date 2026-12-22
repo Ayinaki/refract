@@ -511,6 +511,39 @@ why the engine does this, since no bot changes a mob by itself. Seen before and 
 The name and the stew stayed even so, because nothing sent afterwards takes them back. Since a trial key is shown as leather and a shelf mushroom
 as rabbit hide, both are gone too, with the packs and without (runs 50981907506 and 50982712896).
 
+### Clicks on a slow connection
+
+`calx test engine/steady_test.calx` sends clicks and the server's answers through the real steps for eight clients from 1.8 to 1.16.5. An answer that says what
+the client shows is kept back. One that differs, or crosses a change of the server's own, goes to the client. `calx test tools/datagen/stacksizes.calx` tests the table
+of how many of an item go in a slot.
+
+`steady-clicks` measures it with bots. The longest an older picture was seen in one kind of moves, 150 ms apart, in milliseconds:
+
+| Moves | Without, 200 ms there and back: 1.8.9 / 1.12.2 / 1.16.5 | With |
+|---|---:|---:|
+| one click | 0 | 0 |
+| pick up and put down | 527 / 551 / 547 | 0 |
+| halves and single items | 741 / 698 / 702 | 0 |
+| drag, of which one never began | 341 / 297 / 359 | 0 |
+| shift click | 897 / 888 / 1144 | 0 |
+| number keys | 898 / 930 / 896 | 0 |
+| double click | 373 / 344 / 369 | 0 |
+| sorting | 1086 / 1143 / 1045 | 0 |
+
+With 100 ms there and back it was at most 176 ms, and most kinds never did it.
+
+What a player sees is in `tests/harness/scenes/quick-clicks.json`, for [Mojang's own client](REAL_CLIENTS.md): four stacks sorted with eight clicks, a picture after each,
+with 100 ms each way. Without (run 51014371823) the window of 1.8.9 jumped back between the clicks and the dirt ended in the wrong slot, and 1.16.5 swallowed the last click.
+With (run 51020248875) every picture of 1.8.9, 1.12.2 and 1.16.5 shows what was clicked, and the server has all four stacks where they were put.
+
+`every-click.json` does the same with shift, the right button, a drag, number keys, a double click and the key to throw, and opens the chest again at the end.
+Every picture of 1.8.9, 1.12.2, 1.13.2 and 1.16.5 is right with 100 ms each way (run 51053763559), and of 1.14.4 too (run 51026132501), and the chest looks the same
+when it is opened again.
+
+The kind of fault to look for is a click after which the server has just what `guess.calx` says while the game shows something else, because no one tells then. A pumpkin
+on 1.9 to 1.12.2 is one: a shift click in the player's own window puts it on their head, and the newest game leaves one without a face in the hotbar. So that click has no guess. `own-window.json`
+shift clicks a stack, both pumpkins, a helmet and a shield there: with 100 ms each way every picture of 1.8.9, 1.12.2, 1.13.2 and 1.16.5 is right (run 51050868015).
+
 ## Translation audit
 
 Run from `tests/harness` with the same host and bundle as the direct tests.
@@ -596,12 +629,13 @@ with the thirteen stages from `storage` on.
 | `kick` | A second player is kicked, banned while playing and refused at login, and each time told why, without a key as in `text`. |
 | `substitute` | An item the client does not have looks the same in a slot, on the ground and after a pickup, merges, and can be placed. |
 | `window` | A number key swaps two stacks, and a log becomes four planks in the 2x2 grid. |
-| `guesses` | A client up to 1.16.5 has guessed three things wrong before a click. The answer to each kind of click, from the left button to a drag, puts all of them right, and the server has as many items as before. |
+| `guesses` | A client up to 1.16.5 shows three wrong stacks before a click, and nothing it sent has told. The answer to a click on one of them puts all of them right. After the other kinds of click, from the left button to a drag, they are right once the player closes the window, and the server has as many items as before. |
 | `crossing` | The server changes a stack just as the player clicks it, and the bot hears of it only after the click. Five kinds of click leave client and server with the same stacks. |
-| `fast-clicks` | Seven quick clicks, sent without waiting for the server's answers, leave no stack behind on the cursor. Nine tries each with a plain stack, a named one and an item that clients up to 1.21.8 show as another one. The report has how often the cursor changed back on the way. |
+| `fast-clicks` | Seven quick clicks, sent without waiting for the server's answers, leave no stack behind on the cursor. Nine tries each with a plain stack, a named one and an item that clients up to 1.21.8 show as another one. The report has how often the cursor changed on the way, and what into. |
+| `steady-clicks` | Eight kinds of moves in a chest, 150 ms apart, as a player makes them who sorts it. The report has how often and for how long the client showed an older picture, and the client and the server have the same stacks in the end. Play it with `--latency`. |
 | `use` | Bread fills the food bar and one is used up; an axe loses one point for one log. |
 | `sneak` | The server and a second client see when the player sneaks and sprints, and when they stop. Sneaking places a block on a crafting table and a chest and opens neither; without it the table opens. The sneak key gets the player off a minecart, a boat and a horse, and they don't sneak afterwards. |
-| `fight` | A charged iron sword does 6 damage to a cow and sweeps 1 off the chicken beside it, three times, and the client is told that the cow was hurt. After a zombie's blow both sides have the same health and the player is pushed. A wind charge beside the player adds the same push to their motion as in the newest game. |
+| `fight` | A charged iron sword does 6 damage to a cow and sweeps 1 off the chicken beside it, three times, and the client is told that the cow was hurt. After a zombie's blow both sides have the same health and the player is pushed. A wind charge that hangs in the air flies off when the player hits it, and one that bursts beside them adds the same push to their motion as in the newest game. |
 | `blows` | An iron sword out of a jump does 9 damage to a cow, half as much again as from a stand, and a second player sees the stars. A hit at a run throws the animal further. A mace from five blocks up does far more than its own damage, and its owner isn't hurt by the fall. The second player hits the bot, which loses health, is pushed and is told so, and sees it die and come back. |
 | `shield` | A shield in the main hand, and one in the off hand, stops a blow from the front while the button is down and none afterwards. A second player sees it raised. An axe knocks it aside for five seconds, and the client is told. On 1.8 the button of the sword does it. |
 | `missiles` | An arrow from a drawn bow, one picked up again, a snowball, an egg, an ender pearl, a bottle of experience, a wind charge, a splash and a lingering potion fly for the client and a second player, do what they should and leave the hand. A fishing line hangs on the player, takes hold of a cow and pulls it. |
@@ -714,7 +748,8 @@ npm run survival -- --task <name> --clients 47 --stages teleport --latency 100
 
 Until the fix of 2026-12-21 the first left a ghost stack on the cursor in six to nine tries out of nine
 on 1.8.9 to 1.16.5, and the default (no latency, 30 ms between clicks) in three to seven.
-`--click-tries` sets the number of tries. Judge a change to clicks by the first command.
+`--click-tries` sets the number of tries. Judge a change to clicks by the first command, and by `steady-clicks` with 100 and 200 ms: up to 1.16.5
+no older picture may show at all.
 
 ### Commands of other plugins
 
@@ -837,6 +872,8 @@ silence each bot met is measured.
 has stood empty for a minute and paused, and then for 15 seconds more. With the second, the machine has eight times as many
 programs as cores running from before the start until the packs are ready, which is when Calcite may drop calls of the plugin that
 take too long. With the third, the plugin has 1 ms of a tick instead of 10, as if the server were ten times as slow. The report says how many calls Calcite dropped and how long the slowest took. Then the versions named join one after another, and each must be offered its pack and get it.
+`--early` has the players named join at once while the packs are made, with Mojang's file handed out late on purpose: everyone must wait for
+their pack and get it, be let in with the usual stand-ins after ten seconds where it takes half a minute, and not wait where they can't be made.
 `--busy` loads every core, so run it in the workflow and never on a machine someone is using.
 
 The other parts let the plugin fetch its textures from servers that get it wrong, join with bots that accept,
@@ -1093,6 +1130,33 @@ node tests/harness/bin/semantics.js 404 --packet boss_bar  # one step, by its lo
 It is a tool for the person who works on a step, not a check. Many of its lines are right: the values are made up, so handlers refuse
 some, and a changed number is often the point of the step. Read the ones about your packet.
 
+## What the games themselves read
+
+`every-value.js` makes a packet for each value a server of 26.4.1 can send: every number of every registry and enum, in every packet, item
+component, entity field, particle, recipe and block entity. It sends them through Refract, and then the code of each older game, taken from
+Mojang's jar, reads what comes out. A client that refuses a packet closes the connection, so each complaint is a player thrown out.
+
+```sh
+node tests/harness/bin/every-value.js build/xlate                                    # all 24 games, two to four minutes
+node tests/harness/bin/every-value.js build/xlate 1.20.4 --packet '^sound' --games ~/games    # one game and some packets
+```
+
+It needs Java 25 and, for the packets of a login, Calcite. The games are fetched from Mojang into a folder that is deleted again, or kept in
+`--games`; they may not go in the repository, a cache or an artifact. It runs every night. To run it for a branch:
+
+```sh
+gh workflow run nightly.yml --ref <branch> -f visits=false
+```
+
+A value counts when 26.4.1's own code reads it. One it takes for another value isn't something a server sends, and is left out, and so is what the rules in
+`lib/every-value.js` say no server does, such as a recipe that makes air.
+
+**What it doesn't show:** 1.8 to 1.13.2, whose code has no published names; whether the value means the same after the way down, only that the game can read it; and
+two values that only go wrong together. What Refract drops because it couldn't read it shows as a fault of its own.
+
+`--own` turns it round, and has each game read what is made from the schema the bots have of it. That is how the
+[mistakes in minecraft-data](#known-faults-in-the-libraries) were found.
+
 ## Placing and using every block
 
 The survival suite plays with chosen blocks. This one goes through all of them: players of an old version
@@ -1169,6 +1233,41 @@ passed the scan on all 52 protocols. A concurrent encrypted run lost protocol
   movement check that depends on exact client physics may pass or fail for mineflayer's reasons.
 
 ## Known faults in the libraries
+
+**minecraft-data gives these fields another form than the game does.** `CORRECTIONS` in `lib/versions.js` and the code above it put them right for the
+harness and its bots. The supplement of 26.2 to 26.4.1 was made from minecraft-data and has the same ones. Another tool that
+reads either has them wrong, and until 22 December 2026 the bots had most of them wrong too: what they said of these fields before that proves nothing.
+
+| Versions | Field | minecraft-data | The game |
+|---|---|---|---|
+| 1.17 to 1.18.2 | `sculk_vibration_signal.destination` | For the names `block` and `entityId` | For `minecraft:block` and `minecraft:entity` |
+| 1.19 to 1.20.2 | The vibration particle on its way to an entity | Three varints: the entity, its eye height, the destination | A varint and a float: the entity and the height |
+| 1.19 | The variants of cats, frogs and paintings in entity metadata | Missing, so nothing after them can be read | A varint |
+| 1.19 to 1.21.8 | `optional_global_pos` in entity metadata | A name | The dimension's name and a position |
+| 1.20.3, 1.20.4 | A particle in entity metadata | Only its kind | The kind and what belongs to it, such as a block |
+| 1.20.3, 1.20.4 | `explosion.sound` | A number | A name, and a range if it has one |
+| 1.20.3, 1.20.4 | `positionType` of the vibration particle | A name | A number |
+| 1.20.5 to 1.21.1 | `potion_contents.customName` | There | Came with 1.21.2 |
+| 1.20.5 to 1.21.1 | `declare_recipes`, the type | Has `crafting_special_banneraddpattern`, so each type after it is one too high | Hasn't |
+| 1.20.5, 1.20.6 | `wolf_variant` and `painting_variant` in entity metadata | The number and one, or the variant written out after 0 | The number |
+| 1.20.5 to 1.21.1 | `food.effects[].effect` | The effect's number | The number, and then how strong and how long it is and how it shows |
+| 1.20.5 to 1.21.1 | `food.usingConvertsTo` | A slot | Came with 1.21, with a flag in front |
+| 1.20.5 to 1.21.1 | An instrument written out | `useDuration` is a float, with a description at the end | A varint, and no description |
+| 1.20.5 to 1.21.3 | A trim material written out | No `itemModelIndex` | A float after `ingredientId` |
+| 1.20.5 to 1.21.1 | The same, `overrideArmorAssets[].key` | A name | A number |
+| 1.20.5 to 1.21.4 | `can_place_on` and `can_break`: the least and the most a property may be | Texts | Each has a flag in front |
+| 1.21, 1.21.1 | `title` and `author` of a painting variant written out in entity metadata | There | Came with 1.21.2 |
+| 1.21 to 26.4.1 | `width` and `height` of a painting variant written out in entity metadata | Four bytes | A varint |
+| 1.21.2, 1.21.3 | `custom_model_data` | The lists of 1.21.4 | One number |
+| 1.21.2, 1.21.3 | `explosion.playerKnockback` | Floats | Doubles |
+| 1.21.2 to 26.4.1 | `move_minecart.steps[]`: the position and the movement | Floats | Doubles |
+| 1.21.2 to 26.4.1 | `move_minecart.steps[]`: `yaw` and `pitch` | A float | A byte |
+| 1.21.9 to 26.4.1 | `bees.bees[]` | Begins with the bee's NBT | The number of the entity type comes first |
+| 26.1 | `instrument`, `jukebox_playable`, `provides_trim_material`, `damage_type` | A flag in front, and a name without it | No flag |
+| 26.1 to 26.4.1 | `damage_resistant`, `provides_banner_patterns`, `blocks_attacks.bypassedBy` | The name of a tag | A set: a tag, or a list of numbers |
+| 26.1 to 26.4.1 | `chicken/variant`, `chicken/sound_variant`, `zombie_nautilus/variant` | The number and one, or a name after 0 | The number |
+| 26.3 to 26.4.1 | `teleport_randomly` of what eating does | Only the diameter | `directional_particles` after it |
+
 
 - minecraft-protocol 1.68.0's writer for `registryEntryHolder` skips the 0 byte that marks an
   inline value instead of writing it, into a buffer from `Buffer.allocUnsafe`, so the byte is

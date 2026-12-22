@@ -41,11 +41,6 @@ export const KNOWN = [
   { type: /^(fishing_bobber|lightning_bolt)$/, clients: [47, 490], why: 'The jars before 1.14.4 have no register that ties these two to a class, so the tables have no data to compare with.' },
   { about: /^Allay\.(dancing|can_duplicate)$/, clients: [759, 759], why: 'The 1.19 allay lacks both, and a client up to 1.20.4 skips an index its entity does not have (`SynchedEntityData.assignValues`).' },
   { about: /^ThrowableItemProjectile\.item_stack$/, clients: [107, 110], why: 'As the servers of 1.9 did. The client skips the index and takes the colour from the item in the spawn.' },
-  { about: /^(Cat|Frog|Painting)\.(painting_)?variant$/, clients: [759, 759], why: 'minecraft-data 1.19 cannot read these variants. The 1.19.2 jar takes the plain ID we send.' },
-  { type: /^painting$/, clients: [759, 759], why: 'The same with whatever a painting says first: its variant always comes with it.' },
-  { about: /^Wolf\.variant$/, clients: [766, 766], why: 'minecraft-data 1.20.5 takes the variant for a holder. A capture of a 1.20.6 server has the plain ID.' },
-  { about: /^AreaEffectCloud\.particle$/, clients: [759, 765], why: 'minecraft-data cannot read a vibration that follows an entity, nor the data of any particle on 1.20.4.' },
-  { about: /^Painting\.painting_variant$/, clients: [47, 777], why: 'The sweep makes up a painting that is in no registry, and our 26.4.1 protocol data writes its size as two ints where the jar has varints. Paintings of the registry arrive.' }
 ]
 
 /** What a player does see, though not by the entity's data, which is all the table looks at. `clients` are the first and last it is so on, if not all. */

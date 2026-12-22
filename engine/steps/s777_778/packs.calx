@@ -29,6 +29,9 @@
 /// (`Ctx.hold`): a chunk that left before the answer would show the old stand-ins until the client
 /// loads it again, and one sent for the pack would show a client without it the wrong blocks.
 /// The server never sees the answer, so a refusal can't get anyone kicked by it.
+///
+/// On a server's first start the packs are made while players may already come. Who comes then waits for theirs in the same way: the host is
+/// asked (`Ctx.await_pack`), and says where it is as soon as it is served, or after a few seconds that it takes too long.
 module steps.s777_778.packs
 
 import nbt.tag.{Form, write}
@@ -49,6 +52,9 @@ const SEVERAL_PACKS: i32 = 765
 
 /// 1.8 to 1.8.9.
 const V1_8: i32 = 47
+
+/// The channel of the host's answer to `Ctx.await_pack`.
+pub const READY: str = "refract:pack"
 
 /// Refract's pack, in the packets that name it.
 pub const PACK: Uuid = Uuid { most: 0x5E7A0C1B6F2D4E83, least: -0x5B2C7D1E4F3A6B99 }
@@ -80,6 +86,11 @@ pub fn setting_for(client: i32) -> str {
 pub fn joined(ctx: mut Ctx<Store>) {
     match ctx.store.look.phase {
         Phase.Off => {
+            if waits(ctx) {
+                ctx.store.look.phase = Phase.Waiting
+                ctx.hold(THROUGH)
+                return
+            }
             let invited = invites(ctx)
             ctx.store.look.invited = invited
             if not (invited or has_one(ctx)) or not ctx.store.look.others.is_empty() {
@@ -109,19 +120,62 @@ fn has_one(ctx: Ctx<Store>) -> bool {
 }
 
 fn is_there(ctx: Ctx<Store>) -> bool {
-    return pack_for(ctx.words.client) != none and not ctx.pack_url().is_empty()
+    return pack_for(ctx.words.client) != none and not address(ctx).is_empty()
+}
+
+fn address(ctx: Ctx<Store>) -> String {
+    let at = ctx.store.look.at.copy()
+    return if at.is_empty() { ctx.pack_url() } else { at }
 }
 
 // Whether this client is told about its pack in the chat, and not offered it.
 fn invites(ctx: Ctx<Store>) -> bool {
-    return ctx.words.client == V1_8 and not ctx.flag(setting_for(V1_8)) and ctx.flag("newer_textures_1_8_message") and is_there(ctx)
+    return chats(ctx) and is_there(ctx)
+}
+
+fn chats(ctx: Ctx<Store>) -> bool {
+    return ctx.words.client == V1_8 and not ctx.flag(setting_for(V1_8)) and ctx.flag("newer_textures_1_8_message")
+}
+
+// Whether this client would get a pack, or be told of it, if the host had it already.
+fn waits(ctx: Ctx<Store>) -> bool {
+    return ctx.pack_coming() and not is_there(ctx) and pack_for(ctx.words.client) != none and ctx.store.look.others.is_empty() and (ctx.flag(setting_for(ctx.words.client)) or chats(ctx))
+}
+
+/// What the host says to `Ctx.await_pack`, with an empty `url` if the pack isn't there soon.
+pub fn ready_message(url: String) -> List<u8> {
+    var w = Writer.new()
+    w.string(String(READY), MAX_STRING)
+    w.string(url, MAX_STRING)
+    return w.into_bytes()
+}
+
+// The host's answer.
+fn arrived(ctx: mut Ctx<Store>) ! Error {
+    let url = try ctx.r.string(MAX_STRING)
+    if ctx.store.look.phase != Phase.Waiting {
+        return
+    }
+    if url.is_empty() {
+        finish(mut ctx, false)
+        return
+    }
+    ctx.store.look.at = url
+    let invited = invites(ctx)
+    ctx.store.look.invited = invited
+    if invited {
+        ctx.store.look.phase = Phase.Asked
+        ctx.recall()
+    } else {
+        offer(mut ctx)
+    }
 }
 
 fn offer(ctx: mut Ctx<Store>) {
     let pack = pack_for(ctx.words.client) else return
     var w = Writer.new()
     w.uuid(PACK)
-    w.string(ctx.pack_url(), MAX_STRING)
+    w.string(address(ctx), MAX_STRING)
     w.string(pack.sha1, 40)
     // Not required, and why.
     w.bool(false)
@@ -146,6 +200,8 @@ impl Handler<Store> for Offer {
         } else if ctx.store.look.phase == Phase.Unasked {
             ctx.store.look.phase = Phase.Asked
             ctx.recall()
+        } else if ctx.store.look.phase == Phase.Waiting {
+            ctx.await_pack()
         }
         wonder(mut ctx)
     }
@@ -199,7 +255,7 @@ impl Handler<Store> for Click {
         } else if word == invite.FOLDER {
             tell(mut ctx, invite.folder())
         } else if word == invite.DOWNLOAD {
-            let lines = invite.download(ctx.pack_url())
+            let lines = invite.download(address(ctx))
             tell(mut ctx, lines)
         } else if word == invite.NO {
             // The game keeps a pack it has until the player leaves, and so does its look.
@@ -299,6 +355,8 @@ impl Handler<Store> for Told {
             try left(mut ctx)
         } else if channel == MEMORY {
             try remembered(mut ctx)
+        } else if channel == READY {
+            try arrived(mut ctx)
         } else {
             ctx.pass()
         }

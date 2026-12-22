@@ -56,8 +56,8 @@ What each version was tested with, and which ones were played in Mojang's own ga
 ## Newer textures
 
 The pack shows newer blocks and items with Minecraft's own textures. They are not in Refract. On its first start your server
-fetches them from Mojang (2 MB), makes the packs and keeps them in `plugins/refract/files/textures`. That takes a few seconds
-and holds nothing up: players who join before it is done see the old ones. If it fails, the log says why in one line and the next start tries again.
+fetches them from Mojang (2 MB), makes the packs and keeps them in `plugins/refract/files/textures`. That takes a few seconds.
+Who joins before it is done waits up to ten seconds for theirs. If it takes longer, they are let in with the old blocks and items, and get the pack the next time they join. If it fails, the log says why in one line and the next start tries again.
 
 Players get the pack from your server, on the address and port they play on.
 

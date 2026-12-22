@@ -94,6 +94,8 @@ engine/                 Calx package `refract`. The translation engine. No I/O, 
   whole.calx            What an older game can't keep of a stack, given back when a creative player hands it back.
   dig_speed.calx        The server's digging speed for blocks a client only has a stand-in for.
   mob_clicks.calx       What an older game does by itself to a stand-in and a mob it is used on, put right.
+  steady.calx           Keeps back the answer to a click if a client up to 1.16.5 shows just that already.
+  guess.calx            What such a client shows after a click, by the rules of its own game.
   session.calx          Per-connection storage and per-side protocol states.
   settings.calx         The operator's settings: the catalog, and one connection's values.
   diag.calx             What one connection lost, consumed or substituted, for debug mode.
@@ -316,6 +318,13 @@ shown as a dye colors a sheep up to 1.15.2, and a bucket of powder snow becomes 
 bucket. The server did none of it and says nothing. So `engine/mob_clicks.calx` follows what the server puts in the
 hotbar and the off hand, and after a click on a mob with a stand-in the client gets that stack again, and up to 1.15.2 the sheep's color and
 the pig's saddle.
+
+A fourth is a click in a window. A client up to 1.16.5 shows the result at once and doesn't say what it shows, so the server answers each
+click with the whole window. That is as old as the way back is long, and undoes on the screen what the player has clicked since.
+`engine/steady.calx` follows what the client shows, works each click out as the client does (`engine/guess.calx`), and drops an answer that says the
+same to the byte. If the two differ, or it isn't sure, the answer goes out as before. To know which clicks were made before something
+got to the client it sends a `transaction` behind each change of a window, and takes the client's answer. How many of an item go in a slot in each game comes
+from minecraft-data (`mappings/stack_sizes.calx`).
 
 A handler that fails drops its packet and reports it. Nothing a client or a server sends makes
 the engine panic or loop: handlers that keep answering each other are cut off, and a packet from
