@@ -9,6 +9,7 @@ import { chatPoint, rowsOf } from '../lib/real-client/chat.js'
 import { LOADED, serverList } from '../lib/real-client/client.js'
 import { SPOT, off, place, targets } from '../lib/real-client/clicks.js'
 import { toolsReady } from '../lib/real-client/display.js'
+import { meeting, shared } from '../lib/real-client/several.js'
 import { PICTURE, galleryOf, pictures, spot } from '../lib/real-client/gallery.js'
 import { startGate } from '../lib/real-client/gate.js'
 import { errors, newTroubles, rawKeys, shape, troubles, withoutUnread } from '../lib/real-client/logs.js'
@@ -277,4 +278,36 @@ test('the display is started when it is installed, and a failed installation is 
   } finally {
     fs.rmSync(dir, { recursive: true })
   }
+})
+
+test('several players wait for each other, and not for one who has left', async () => {
+  const meet = meeting(3)
+  const seen = []
+  const player = async (name, rounds) => {
+    for (let round = 1; round <= rounds; round++) {
+      await meet.all()
+      seen.push(`${name}${round}`)
+    }
+    meet.leave()
+  }
+  await Promise.all([player('a', 3), player('b', 1), player('c', 3)])
+  assert.deepEqual(seen.map(s => s.slice(1)), ['1', '1', '1', '2', '2', '3', '3'])
+})
+
+test('players on one server ask its console one after the other', async () => {
+  let asking = 0
+  const server = shared({
+    ask: async (line) => {
+      assert.equal(++asking, 1)
+      await new Promise(resolve => setTimeout(resolve, 5))
+      asking--
+      if (line === 'bad') throw new Error('no answer')
+      return line
+    },
+    stop: () => 'stopped'
+  })
+  const answers = await Promise.allSettled(['one', 'bad', 'two'].map(line => server.ask(line)))
+  assert.deepEqual(answers.map(a => a.value ?? a.reason.message), ['one', 'no answer', 'two'])
+  await server.stop()
+  assert.equal(server.end(), 'stopped')
 })

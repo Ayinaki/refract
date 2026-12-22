@@ -43,6 +43,10 @@ on:
       per_machine:
         description: "How many versions share a machine, one or two"
         default: "1"
+      together:
+        description: Play all the versions on one server instead, two to five. Their players leave it and join it again in the same second
+        type: boolean
+        default: false
       budget:
         description: "With tour: count a call of Refract that takes more milliseconds than this as a fault"
         default: ""
@@ -105,10 +109,11 @@ jobs:
         id: plan
         env:
           VERSIONS: ${{ inputs.versions }}
-          PER_MACHINE: ${{ inputs.per_machine }}
+          PER_MACHINE: ${{ inputs.together && '5' || inputs.per_machine }}
+          TOGETHER: ${{ inputs.together }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          [[ "$PER_MACHINE" =~ ^[12]$ ]] || { echo "::error::per_machine is 1 or 2"; exit 1; }
+          [[ "$PER_MACHINE" =~ ^[12]$ || "$TOGETHER" = true ]] || { echo "::error::per_machine is 1 or 2"; exit 1; }
           # Only what the branch can have changed for: docs/dev/REAL_CLIENTS.md.
           if [ "$VERSIONS" = reached ]; then
             changed="$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$(git -C refract rev-parse HEAD)" --jq '.files[] | .filename, .previous_filename // empty')"
@@ -243,6 +248,7 @@ jobs:
           CONTROL: ${{ inputs.control }}
           LATENCY: ${{ inputs.latency }}
           PACK: ${{ inputs.pack }}
+          TOGETHER: ${{ inputs.together }}
           REFRACT_HARNESS_CACHE: ${{ runner.temp }}/harness-cache
         run: |
           args=(--downloads "$RUNNER_TEMP/mojang" --tools "$RUNNER_TEMP/display"
@@ -259,6 +265,9 @@ jobs:
           if [ -n "$PACK" ]; then args+=(--pack "$PACK"); fi
           if [ "$CONTROL" != true ]; then args+=(--no-control); fi
           if [ -n "$BUDGET" ]; then args+=(--budget "$BUDGET"); fi
+          if [ "$TOGETHER" = true ]; then
+            exec node tests/harness/bin/real-client.js --version "${VERSIONS// /,}" --out "$RUNNER_TEMP/out/client-${VERSIONS%% *}" --size 960x540 "${args[@]}" --scenario together
+          fi
           slot=100
           for version in $VERSIONS; do
             printf '%q ' node tests/harness/bin/real-client.js --version "$version" --out "$RUNNER_TEMP/out/client-$version/$version" --slot "$slot" "${args[@]}" --scenario "$SCENARIO"
@@ -289,7 +298,7 @@ jobs:
           # Pictures don't get smaller, and trying took ten seconds.
           compression-level: 1
       - uses: actions/upload-artifact@v4
-        if: always() && matrix.versions[1]
+        if: always() && matrix.versions[1] && !inputs.together
         with:
           name: client-${{ matrix.versions[1] }}
           path: |
