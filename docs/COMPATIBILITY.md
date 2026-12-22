@@ -54,17 +54,17 @@ This page is about the newest code, on `main`. The last release, 0.2.0, is a lit
 | 1.13.2 | 404 | ✅ | ✅ 1.13.2 | 🟧 64 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟨 80 % | 🟩 92 % | 🟧 54 % ▸ | Lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows; with the pack, a stack shows a wrong count for a moment when more is put on it (1.9 to 1.13.2) |
 | 1.13.1 | 401 | ✅ | ✅ 1.13.1 | 🟧 64 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟨 80 % | 🟩 92 % | 🟧 54 % | |
 | 1.13 | 393 | ✅ | ✅ 1.13 | 🟧 64 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟨 79 % | 🟩 92 % | 🟧 54 % | |
-| 1.12.2 | 340 | ✅ | ✅ 1.12.2 | 🟥 34 % | 🟧 58 % | 🟧 57 % | 🟥 29 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | Powder snow can be stood on; a mooshroom is gone for the player who brushed it until they have been away; the game doesn't show a trident being aimed |
-| 1.12.1 | 338 | ✅ | ✅ 1.12.1 | 🟥 34 % | 🟧 58 % | 🟧 57 % | 🟥 29 % | 🟧 72 % | 🟩 91 % | 🟧 54 % | |
-| 1.12 | 335 | ✅ | ✅ 1.12 | 🟥 34 % | 🟧 58 % | 🟧 57 % | 🟥 29 % | 🟧 72 % | 🟩 91 % | 🟧 54 % | |
-| 1.11.1 to 1.11.2 | 316 | ✅ | ✅ 1.11.2 | 🟥 30 % | 🟧 54 % | 🟧 55 % | 🟥 28 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | There is no recipe book |
-| 1.11 | 315 | ✅ | ✅ 1.11 | 🟥 30 % | 🟧 54 % | 🟧 55 % | 🟥 28 % | 🟧 72 % | 🟩 91 % | 🟧 54 % | |
-| 1.10 to 1.10.2 | 210 | ✅ | ✅ 1.10.2 | 🟥 29 % | 🟧 53 % | 🟧 52 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % | A shulker box opens as a chest |
-| 1.9.3 to 1.9.4 | 110 | ✅ | ✅ 1.9.4 | 🟥 28 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % | |
-| 1.9.2 | 109 | ✅ | ✅ 1.9.2 | 🟥 28 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % | |
-| 1.9.1 | 108 | ✅ | ✅ 1.9.1 | 🟥 28 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % | |
-| 1.9 | 107 | ✅ | ✅ 1.9 | 🟥 28 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % | |
-| 1.8 to 1.8.9 | 47 | ✅ | ✅ 1.8.9 | 🟥 27 % | 🟥 32 % | 🟥 43 % | not counted | 🟧 69 % | 🟨 89 % | 🟥 45 % ▸ | The pack is off until the player turns it on; there is no off hand and no attack cooldown to see; a mount shows one rider, and elytra can't be steered |
+| 1.12.2 | 340 | ✅ | ✅ 1.12.2 | 🟥 38 % | 🟧 58 % | 🟧 57 % | 🟥 29 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | A mooshroom is gone for the player who brushed it until they have been away; the game doesn't show a trident being aimed |
+| 1.12.1 | 338 | ✅ | ✅ 1.12.1 | 🟥 38 % | 🟧 58 % | 🟧 57 % | 🟥 29 % | 🟧 72 % | 🟩 91 % | 🟧 54 % | |
+| 1.12 | 335 | ✅ | ✅ 1.12 | 🟥 38 % | 🟧 58 % | 🟧 57 % | 🟥 29 % | 🟧 72 % | 🟩 91 % | 🟧 54 % | |
+| 1.11.1 to 1.11.2 | 316 | ✅ | ✅ 1.11.2 | 🟥 34 % | 🟧 55 % | 🟧 55 % | 🟥 28 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | There is no recipe book |
+| 1.11 | 315 | ✅ | ✅ 1.11 | 🟥 34 % | 🟧 55 % | 🟧 55 % | 🟥 28 % | 🟧 72 % | 🟩 91 % | 🟧 54 % | |
+| 1.10 to 1.10.2 | 210 | ✅ | ✅ 1.10.2 | 🟥 33 % | 🟧 54 % | 🟧 52 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % | A shulker box opens as a chest |
+| 1.9.3 to 1.9.4 | 110 | ✅ | ✅ 1.9.4 | 🟥 32 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % | |
+| 1.9.2 | 109 | ✅ | ✅ 1.9.2 | 🟥 32 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % | |
+| 1.9.1 | 108 | ✅ | ✅ 1.9.1 | 🟥 32 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % | |
+| 1.9 | 107 | ✅ | ✅ 1.9 | 🟥 32 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % | |
+| 1.8 to 1.8.9 | 47 | ✅ | ✅ 1.8.9 | 🟥 27 % | 🟥 32 % | 🟥 43 % | not counted | 🟧 69 % | 🟨 89 % | 🟥 45 % ▸ | The pack is off until the player turns it on; there is no off hand and no attack cooldown to see; powder snow can be stood on; a mount shows one rider, and elytra can't be steered |
 
 Versions in one row speak the same protocol. The last column adds up: a player on 1.12.2 has what stands in that row and in every row above it, but for what names
 other versions. 26.4 and 26.4.1 have all of it.
@@ -116,13 +116,13 @@ has seen every one of them there. What was played is in the two columns behind t
 | Lanterns are among those small blocks | 1.8 to 1.13.2 | measured |
 | Lecterns, looms, stonecutters, grindstones and cartography tables open as other windows | 1.8 to 1.13.2 | measured |
 | With the pack, a stack shows a wrong count for a moment when more is put on it | 1.9 to 1.13.2 | measured |
-| Powder snow can be stood on | 1.8 to 1.12.2 | read in code |
 | A mooshroom is gone for the player who brushed it until they have been away | 1.8 to 1.12.2 | measured |
 | The game doesn't show a trident being aimed | 1.8 to 1.12.2 | read in code |
 | There is no recipe book | 1.8 to 1.11.2 | its own game |
 | A shulker box opens as a chest | 1.8 to 1.10.2 | measured |
 | The pack is off until the player turns it on | 1.8 to 1.8.9 | measured |
 | There is no off hand and no attack cooldown to see | 1.8 to 1.8.9 | its own game |
+| Powder snow can be stood on | 1.8 to 1.8.9 | read in code |
 | A mount shows one rider, and elytra can't be steered | 1.8 to 1.8.9 | its own game |
 
 - **Measured**: seen in Mojang's own game or with a bot, or counted in what is sent

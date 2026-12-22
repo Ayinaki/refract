@@ -58,7 +58,8 @@ pub struct Item {
     pub id: i32
     /// The item it goes as, if not as its usual stand-in.
     pub goes_as: i32?
-    /// Its number among the items that go as that one, from 1, where they are told apart by wear.
+    /// Its number among the items that go as that one, from 1, where they are told apart by wear. 0 if it
+    /// is just sent as that one.
     pub look: i32
     /// It is nothing like that one, which only carries its look.
     pub carried: bool
@@ -306,7 +307,7 @@ fn the_table_reads_to_its_end() {
                 assert(looks.how != How.Model or not item.key().is_empty())
                 assert(item.goes_as == none or not item.title().is_empty())
                 assert(item.rarity() >= 0 and item.rarity() <= 4)
-                if looks.how == How.Worn {
+                if looks.how == How.Worn and item.look > 0 {
                     let base = looks.worn[looks.worn.position(|b| some(b.id) == item.goes_as)!]
                     assert(item.look >= 1 and item.look <= base.looks and (item.uses > 0) == (item.look <= base.worn))
                 }

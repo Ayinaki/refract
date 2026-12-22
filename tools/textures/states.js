@@ -1,6 +1,7 @@
 // How the newest client draws each block state: which models, turned which way, and what shape that is.
 import { inflateSync } from 'node:zlib'
 import { bare, resolve } from './files.js'
+import { PAINTED } from './tint.js'
 
 const pairsOf = key => key ? key.split(',').map(p => p.split('=')) : []
 const holds = (props, when) => Object.entries(when).every(([key, wanted]) => String(wanted).split('|').includes(props[key]))
@@ -291,7 +292,7 @@ function leaning (r, turn) {
  * cut in pieces. `jar` has the models, `newest` the pictures. `plain`: without what the biome colors.
  */
 export function dots (jar, newest, parts, plain = false) {
-  const own = name => bare(name).replace(/^refract:(.*)_(grass|leaves|litter)$/, '$1')
+  const own = name => bare(name).replace(new RegExp(`^${PAINTED}$`), '$1')
   return JSON.stringify(parts.map(p => [p].flat().map(({ model, x: tilt = 0, y: spin = 0, uvlock, ...rest }) => {
     const { elements, textures, flat } = resolve(jar, model)
     const turn = { x: tilt, y: spin }
@@ -304,7 +305,8 @@ export function dots (jar, newest, parts, plain = false) {
         const size = width / 16
         const { on, back } = uvlock ? lock(side, turn) : { on: p => p, back: p => p }
         const ends = [on([uv[0], uv[1]]), on([uv[2], uv[3]])]
-        const [u, v] = [0, 1].map(i => [Math.min(ends[0][i], ends[1][i]) * size, Math.max(ends[0][i], ends[1][i]) * size])
+        // Some models have 12.749999999999998 for 12.75: that hair of the next dot shows nowhere.
+        const [u, v] = [0, 1].map(i => [Math.min, Math.max].map(end => Math.round(end(ends[0][i], ends[1][i]) * size * 1e6) / 1e6))
         const how = JSON.stringify([facing(side, turn), name, leaning(e.rotation, turn), e.shade !== false, face.cullface && facing(face.cullface, turn), plain ? undefined : face.tintindex])
         for (let y = Math.floor(v[0]); y < Math.min(Math.ceil(v[1]), height); y++) {
           for (let x = Math.floor(u[0]); x < Math.ceil(u[1]); x++) {
