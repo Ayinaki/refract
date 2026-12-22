@@ -71,6 +71,8 @@ export async function tour (t) {
       server.command('kill @e[type=minecraft:item]')
       server.command(`clear ${t.name}`)
       if (tool) await t.give('hotbar.0', tool)
+      // Grass dies under a block now and then, and leaf litter shows the ground.
+      server.command(`setblock ${t.at([2, -1, 0])} minecraft:grass_block`)
       server.command(`setblock ${t.at(TARGET)} minecraft:${name}`)
       display.key('1')
       const look = [2.5, height, 0.5]
