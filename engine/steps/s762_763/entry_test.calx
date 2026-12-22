@@ -109,11 +109,11 @@ const OVERWORLD: str = "136d696e6563726166743a6f766572776f726c64"
 const SEED: str = "96460dec9a923d24"
 
 // Block states (block reports): `cherry_log[axis=y]` is 146 in 1.20.1 and 142 in 1.19.4;
-// A sniffer egg keeps its hatch stage on a single turtle egg in 1.19.4.
+// 1.19.4 shows a sniffer egg as a red mushroom block, however far it is hatched.
 const CHERRY_LOG_763: i32 = 146
 const CHERRY_LOG_762: i32 = 142
 const SNIFFER_EGG_763: i32 = 12659
-const TURTLE_EGG_762: i32 = 12632
+const RED_MUSHROOM_BLOCK_762: i32 = 6610
 
 fn compound(entries: own List<(String, Tag)>) -> Tag {
     var m = LinkedMap<String, Tag>()
@@ -210,10 +210,10 @@ fn blocks_take_their_1_19_4_states() {
         var egg = Writer.new()
         egg.raw(from_hex(zeros(8)))
         egg.varint(SNIFFER_EGG_763 + hatch)
-        var turtle = Writer.new()
-        turtle.raw(from_hex(zeros(8)))
-        turtle.varint(TURTLE_EGG_762 + hatch)
-        assert(down(mut t, "block_change", hex_of(egg)) == [cb("block_change", turtle)])
+        var cap = Writer.new()
+        cap.raw(from_hex(zeros(8)))
+        cap.varint(RED_MUSHROOM_BLOCK_762)
+        assert(down(mut t, "block_change", hex_of(egg)) == [cb("block_change", cap)])
     }
     // A section update gains `suppressLightUpdates` (false) after the section; a cherry log at
     // index 5.

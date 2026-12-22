@@ -372,7 +372,7 @@ Never edit generated files. Say s761_762 shows `cherry_log` down as `birch_log` 
 
 ```text
 override s761_762 block down cherry_log -> jungle_log -- reddish bark is closer than birch
-override s761_762 block down cherry_log[axis=x] -> jungle_log[axis=x] -- one state only
+override s761_762 block down cherry_log[axis=x] -> jungle_log[axis=x] -- only the states with these properties
 override s340_393 block up 35:14 -> red_wool -- a numeric side takes id:meta
 ```
 

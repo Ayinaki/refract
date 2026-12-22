@@ -197,11 +197,13 @@ fallback block ~bricks -> stone_bricks
 fallback block ancient_debris -> obsidian
 fallback block netherite_block -> diamond_block
 fallback block crying_obsidian | respawn_anchor -> obsidian
-fallback block soul_soil -> soul_sand
+# The server puts a player back who walks into a block that is bigger there than on the client. Soul sand is 2/16 lower and slows.
+fallback block soul_soil -> coarse_dirt
 fallback block soul_fire -> fire
 fallback block ~soul -> -
 fallback block lodestone -> stone_bricks | stone
-fallback block chain | iron_chain -> iron_bars
+# Bars are thinner than a chain, a fence post is thicker.
+fallback block chain | iron_chain -> nether_brick_fence
 
 # Ores, minerals, and new blocks with an older relative.
 fallback block amethyst_block | budding_amethyst -> purpur_block | purple_stained_glass | stone
@@ -224,7 +226,10 @@ fallback block glow_lichen | sculk_vein | resin_clump -> vine | air
 fallback block hanging_roots -> dead_bush
 fallback block cave_vines | cave_vines_plant | pale_hanging_moss -> fern
 fallback block spore_blossom -> pink_tulip
-fallback block big_dripleaf | big_dripleaf_stem | small_dripleaf -> lily_pad | air
+# A player stands on the leaf, 15/16 up. Once it hangs down it holds no one: see prefer.txt.
+fallback block big_dripleaf -> jungle_leaves
+fallback block big_dripleaf_stem -> sugar_cane
+fallback block small_dripleaf -> fern
 fallback block powder_snow -> snow_block
 fallback block sculk | sculk_catalyst -> black_wool | obsidian
 fallback block sculk_sensor | calibrated_sculk_sensor -> daylight_detector
@@ -236,7 +241,8 @@ fallback block honeycomb_block -> hay_block
 fallback block beehive | bee_nest -> oak_planks
 fallback block target -> hay_block
 fallback block composter -> cauldron
-fallback block barrel -> chest
+# A chest is 1/16 narrower and 2/16 lower than a whole block.
+fallback block barrel -> crafting_table
 fallback block smoker | blast_furnace -> furnace
 fallback block cartography_table | fletching_table | smithing_table -> crafting_table
 fallback block grindstone | stonecutter -> stone
@@ -247,7 +253,8 @@ fallback block bell -> stone
 fallback block soul_lantern -> lantern
 fallback block lantern -> torch
 fallback block soul_campfire -> campfire
-fallback block campfire -> fire
+# Solid and 7/16 high, where fire is neither.
+fallback block campfire -> spruce_slab
 fallback block scaffolding -> ladder
 fallback block sweet_berry_bush -> dead_bush
 fallback block cornflower | lily_of_the_valley | wither_rose | torchflower | open_eyeblossom | closed_eyeblossom -> poppy
@@ -258,10 +265,10 @@ fallback block red_shrub -> poppy
 fallback block pitcher_plant | pitcher_crop | torchflower_crop -> tall_grass | air
 fallback block bush | firefly_bush -> fern
 fallback block cactus_flower | short_dry_grass | tall_dry_grass -> dead_bush | air
-fallback block decorated_pot -> flower_pot
+fallback block decorated_pot -> terracotta
 fallback block suspicious_sand -> sand
 fallback block suspicious_gravel -> gravel
-fallback block sniffer_egg -> turtle_egg
+fallback block sniffer_egg -> red_mushroom_block
 fallback block turtle_egg -> flower_pot
 fallback block crafter | vault | trial_spawner -> spawner | dispenser
 fallback block heavy_core -> stone
