@@ -48,7 +48,7 @@ A name with a `*` stands for every color, wood or stone of it, and the number be
 
 ### Breaks at one click
 
-The player's game takes the block away at the first click. It comes back until the server is through with it.
+The player's game takes the block away at the first click, and the server breaks it when its own time is up. One that takes more than a second and a half is in sight again until then.
 
 | Versions | Blocks |
 |---|---|
