@@ -21,7 +21,8 @@
 ///               4 an edited text:    edits: bytes since the last, how many to drop, text to put there
 ///               5 a model in pieces: how (`cutout.calx`), pictures: text key, text name, then as the
 ///                                    file itself where in the source, packed length, length and method,
-///                                    with a length of 0 for one without holes
+///                                    with a length of 0 for one without holes; and how many models more
+///                                    go into it, each as where in the source and so on
 /// 3 index:    u32 for each entry: where it is in section 4
 /// 4 entries:  1 byte zip method, plus 1 if the bytes are in section 5 and not in the source, where,
 ///             packed length, length, u32 CRC, text path
@@ -56,7 +57,7 @@ pub struct Recipe {
     starts: List<usize>
 }
 
-const FORMAT: u8 = 3
+const FORMAT: u8 = 4
 const MOST: usize = 1048576
 
 /// How many files one call changes, and how many files one slice of a pack has. Either takes about a
@@ -298,7 +299,9 @@ fn changed(kind: u8, r: mut Reader, plain: List<u8>, source: List<u8>) -> List<u
             let png = try original(mut r, source)
             cloths.push(Cloth { key: key, name: name, png: if png.is_empty() { none } else { some(png) } })
         }
-        return try cut_out(plain, how, cloths)
+        var models: List<List<u8>> = [plain.copy()]
+        for _ in 0usize..(try r.count(MOST)) { models.push(try original(mut r, source)) }
+        return try cut_out(models, how, cloths)
     }
     if kind != 4 {
         fail "nothing is done by {kind}"

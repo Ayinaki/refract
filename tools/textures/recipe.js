@@ -115,6 +115,8 @@ function madeTable (p) {
     if (f.kind === 5) {
       body.varint(f.how).varint(f.pictures.length)
       for (const { key, name, file } of f.pictures) place(body.text(key).text(name), file ? p.raw.get(file) : { at: 0, packed: 0, size: 0, method: STORED })
+      body.varint(f.more?.length ?? 0)
+      for (const file of f.more ?? []) place(body, p.raw.get(file))
     }
     out.varint(body.length).raw(body.done())
   }
@@ -170,7 +172,7 @@ export function recipe (p) {
     lists.varint(list.length).raw(list.done())
     packs.push(measure(own.map(n => entries[n])))
   }
-  const head = new Bytes().raw('RFTX').raw([3]).text(p.where.version).text(p.where.url)
+  const head = new Bytes().raw('RFTX').raw([4]).text(p.where.version).text(p.where.url)
   const sections = [first, second, index, table, packed, lists]
   // Where each section starts, counted from the start of the recipe.
   let at = head.length + 4 * sections.length

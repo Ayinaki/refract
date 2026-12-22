@@ -3,7 +3,9 @@
 // the rest of the tool got wrong.
 import { states } from './data.js'
 import { SINCE } from './files.js'
+import { partsOfLine } from './old.js'
 import { drawer, dots, drawings, partsOf } from './states.js'
+import { PAINTED } from './tint.js'
 
 /** The first protocol that turns a model's element by any angle, and not just by steps of 22.5. */
 const ANY_ANGLE = 776
@@ -37,6 +39,7 @@ export function faults (pack, client, protocol) {
     }
     if (path.includes('/models/')) {
       if (json.parent) model(path, json.parent)
+      if (json.parent && json.elements && protocol < SINCE.both) out.push(`${path} has both a parent and elements`)
       for (const o of json.overrides ?? []) model(path, o.model)
       for (const [key, t] of Object.entries(json.textures ?? {})) {
         if (typeof t !== 'string' && protocol < SINCE.sprites) out.push(`${path}: ${key} is no text`)
@@ -59,6 +62,9 @@ export function faults (pack, client, protocol) {
   }
   return out
 }
+
+// A picture painted in one color stands for the gray one.
+const plain = drawn => drawn && drawn.replace(new RegExp(`${PAINTED}\\b`, 'g'), '$1')
 
 // The files of a pack on top of the client's, as resolve of files.js asks for them.
 class Layers {
@@ -86,8 +92,6 @@ export function strangers (pack, client, newest, shown, list) {
   const files = new Layers(pack, client)
   const both = drawer(files, true)
   const [older, newer] = [drawings(client, true), drawings(newest, true)]
-  // A picture painted in one color stands for the gray one.
-  const plain = drawn => drawn && drawn.replace(/refract:([a-z0-9_/]+)_(grass|leaves|litter)\b/g, '$1')
   const looks = new Map()
   for (const { block, looks: all } of shown) for (const { look, carrier, how } of all) looks.set(carrier.id, { look: [block.name, look.props], colored: block.facts?.tinted, colors: carrier.facts.tinted, cut: how === 'pieces' && look.parts })
   // What the game colors: faces with a number there. In the text of `drawings` it comes after the turn.
@@ -122,6 +126,43 @@ export function strangers (pack, client, newest, shown, list) {
   }
   if (found !== looks.size) out.push(`${looks.size - found} carriers have no file`)
   return out
+}
+
+/** The same for 1.8 to 1.12.2, where a file has lines and no states: the pack may say something of a carrier's line only. */
+export function oldStrangers (pack, client, newest, shown) {
+  const out = []
+  const files = new Layers(pack, client)
+  const [both, newer] = [drawer(files, true), drawer(newest, true)]
+  const looks = new Map(shown.flatMap(({ block, looks }) => looks.map(l => [l.carrier.line, { ...l, name: block.name, colored: block.facts.tinted }])))
+  let found = 0
+  for (const path of pack.files.keys()) {
+    const [, name] = /^assets\/minecraft\/blockstates\/(\w+)\.json$/.exec(path) ?? []
+    if (!name) continue
+    const { variants, ...more } = JSON.parse(pack.readPath(path))
+    if (Object.keys(more).length) out.push(`${path} says more than its lines`)
+    for (const variant of Object.keys(variants)) {
+      const line = `${name}#${variant}`
+      const said = looks.get(line)
+      if (!said || !client.json(`blockstates/${name}.json`).variants[variant]) { out.push(`${path}: nothing goes on ${variant}`); continue }
+      found++
+      const parts = partsOfLine(files, line)
+      const { look, how, colored } = said
+      const cut = how === 'pieces' || look.parts.length > 1
+      const same = cut
+        ? together(dots(files, newest, parts, !colored)) === together(dots(newest, newest, look.parts, !colored))
+        : plain(both(parts)) === newer(look.parts)
+      if (!same) out.push(`${path}: ${variant} isn't drawn as ${said.name} ${JSON.stringify(look.props)}`)
+    }
+  }
+  if (found !== looks.size) out.push(`${looks.size - found} carriers have no line in a file`)
+  return out
+}
+
+// What `dots` says of several parts, as if they were one.
+function together (drawn) {
+  const parts = JSON.parse(drawn)
+  const [[[turn]]] = parts
+  return JSON.stringify([turn, parts.some(([[, flat]]) => flat), parts.flatMap(([[, , all]]) => all).sort()])
 }
 
 // The pictures the game makes itself by giving one of its own other colors: armor trims.

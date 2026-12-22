@@ -14,9 +14,9 @@ export const edit = (file, edits) => edits.length ? { kind: 4, file, edits } : c
 
 /**
  * The model in `file` cut along the holes in `pictures`: [{ key, name, file }], where a picture without holes
- * has no `file`. `how` as engine/textures/cutout.calx reads it.
+ * has no `file`. `how` as engine/textures/cutout.calx reads it. The models in the files `more` become part of it.
  */
-export const pieces = (file, how, pictures) => ({ kind: 5, file, how, pictures })
+export const pieces = (file, how, pictures, more = []) => ({ kind: 5, file, how, pictures, ...more.length && { more } })
 
 // In the order the engine has them.
 const SIDES = ['down', 'up', 'north', 'south', 'west', 'east']
@@ -33,7 +33,11 @@ export const SINCE = {
   // How an item looks on a shelf: before 1.21.9 the name fails the whole definition.
   shelf: 773,
   // The darker copper of a copper trim on copper armor.
-  darkerCopper: 773
+  darkerCopper: 773,
+  // The folder and most names the pictures of blocks have now.
+  pictures: 393,
+  // A model with elements of its own that has a parent too: 1.8 takes one or the other.
+  both: 107
 }
 
 // Finds what `pattern` matches in the text and gives [from, length, replacement] for each.
@@ -51,7 +55,10 @@ function modelEdits (s, protocol) {
   if (protocol < SINCE.darkerCopper) {
     out.push(...changes(s, /_copper_darker"/g, () => '_copper"'))
   }
-  const { elements, ambientocclusion } = JSON.parse(s)
+  const { parent, elements, ambientocclusion } = JSON.parse(s)
+  if (protocol < SINCE.both && parent && elements) {
+    out.push(...changes(s, /"parent"\s*:\s*"[^"]+"\s*,\s*|,\s*"parent"\s*:\s*"[^"]+"/g, () => ''))
+  }
   if (ambientocclusion === undefined && reachesOut(elements)) out.push([s.indexOf('{') + 1, 0, '"ambientocclusion": false,'])
   return out.sort((a, b) => a[0] - b[0])
 }
@@ -131,6 +138,14 @@ export class Files {
     this.files.set(path, made)
   }
 
+  /** The model `name` of the newest game under the name it goes by in the pack. */
+  named (name) {
+    const own = this.protocol < SINCE.pictures && this.reshaped(name)
+    if (own) return own
+    this.model(name)
+    return `minecraft:${bare(name)}`
+  }
+
   /** Makes sure the client has the model `name` and everything it is made of. */
   model (name) {
     const path = bare(name)
@@ -151,20 +166,26 @@ export class Files {
   copied (file) {
     const s = source(this.newest, file)
     const m = this.newest.json(file)
-    const parent = m.parent && this.reshaped(m.parent)
-    if (m.parent && !parent) this.model(m.parent)
+    const alone = m.elements && this.protocol < SINCE.both
+    if (alone && m.parent && Object.keys(resolve(this.newest, m.parent).textures).length) throw new Error(`${file} needs pictures of its parent's`)
+    const parent = m.parent && !alone && this.reshaped(m.parent)
+    if (m.parent && !parent && !alone) this.model(m.parent)
     for (const t of Object.values(m.textures ?? {})) this.texture(t.sprite ?? t)
     const edits = [...modelEdits(s, this.protocol), ...parent ? changes(s, /("parent"\s*:\s*)"[^"]+"/g, x => `${x[1]}"${parent}"`) : []]
     return edit(file, edits.sort((a, b) => a[0] - b[0]))
   }
 
   // A model may have got another shape since the client: `flowerbed_3` did after 1.20.1. What is made of it gets a
-  // copy of the newer one. Returns the copy's name, or null where the client's own will do.
+  // copy of the newer one. Returns the copy's name, or null where the client's own will do. Before 1.13 pictures had other
+  // names, and the model `pumpkin` a face.
   reshaped (name) {
     const path = bare(name)
     const file = `models/${path}.json`
     if (!this.client.has(file) || !this.newest.has(file)) return null
-    const [a, b] = [this.newest, this.client].map(j => JSON.stringify(resolve(j, path).elements))
+    const [a, b] = [this.newest, this.client].map(j => {
+      const { elements, textures } = resolve(j, path)
+      return JSON.stringify(this.protocol < SINCE.pictures ? [elements, textures] : elements)
+    })
     if (a === b) return null
     this.put(`assets/refract/models/${path}.json`, this.copied(file))
     return `refract:${path}`
@@ -180,7 +201,7 @@ export class Files {
     const m = this.newest.json(file)
     const s = source(this.newest, file)
     const parent = m.parent && resolve(this.newest, m.parent).elements && !m.elements ? this.untinted(m.parent) : null
-    if (m.parent) this.model(m.parent)
+    if (m.parent && !(m.elements && this.protocol < SINCE.both)) this.model(m.parent)
     for (const t of Object.values(m.textures ?? {})) this.texture(t.sprite ?? t)
     const edits = [
       ...modelEdits(s, this.protocol),
@@ -194,10 +215,14 @@ export class Files {
   /**
    * The model `name` cut along the holes in its pictures, for blocks the client draws without. `holed` says
    * of a picture whether it has any, `as` gives the name of another picture in place of one, for `mark`, and `plain`
-   * leaves out what the game colors by the biome. `lock` is what `locks` of states.js gives. Returns the model's name.
+   * leaves out what the game colors by the biome. `lock` is what `locks` of states.js gives. The models `more` are
+   * joined to it, which are drawn with the same pictures. Returns the model's name.
    */
-  pieces (name, holed, { plain = false, as = t => `minecraft:${t}`, mark = '', lock = {} } = {}) {
-    const { elements, textures, flat } = resolve(this.newest, name)
+  pieces (name, holed, { plain = false, as = t => `minecraft:${t}`, mark = '', lock = {}, more = [] } = {}) {
+    const all = [name, ...more].map(n => resolve(this.newest, n))
+    const elements = all.flatMap(m => m.elements)
+    const flat = all.some(m => m.flat)
+    const textures = Object.assign({}, ...all.map(m => m.textures))
     const keys = [...new Set([...elements.flatMap(e => Object.values(e.faces).map(f => f.texture.slice(1))), ...textures.particle ? ['particle'] : []])]
     const pictures = keys.map(key => {
       const last = lastOf(textures, key)
@@ -207,9 +232,10 @@ export class Files {
       return { key, name: own, file: key !== 'particle' && holed(t) ? `textures/${t}.png` : null }
     })
     const turned = SIDES.map(side => elements.some(e => e.faces[side]) ? lock[side] ?? 0 : 0)
-    const path = `${bare(name)}_pieces${mark}${plain ? '_plain' : ''}${turned.some(Boolean) ? `_${turned.join('')}` : ''}`
+    const path = `${bare(name)}_pieces${more.length ? `_${more.length + 1}` : ''}${mark}${plain ? '_plain' : ''}${turned.some(Boolean) ? `_${turned.join('')}` : ''}`
     const how = turned.reduce((all, quarters, i) => all + (quarters << 2 + i * 2), (plain ? 1 : 0) + (flat ? 2 : 0))
-    this.put(`assets/refract/models/${path}.json`, pieces(shaped(this.newest, name), how, pictures))
+    const files = [name, ...more].map(n => shaped(this.newest, n))
+    this.put(`assets/refract/models/${path}.json`, pieces(files[0], how, pictures, files.slice(1)))
     return `refract:${path}`
   }
 

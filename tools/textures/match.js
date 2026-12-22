@@ -6,6 +6,7 @@
 // then what a click does, then what is aimed at. Blocks come in the order of wanted.js, and one that
 // can't have all of its looks gets none.
 import { apart } from './facts.js'
+import { FLAT } from './old.js'
 import { reach } from './states.js'
 import { tintOf } from './tint.js'
 
@@ -128,7 +129,7 @@ export function cost (block, look, carrier, now, protocol) {
   if (bump[0] > before[0] + 1e-6 || bump[1] > Math.max(before[1], 0.05) + 1e-6) return 'shape'
   // What the biome colors can't go on what is colored by something else.
   const tint = look.shape.tinted ? mine.tint : null
-  if (tint && its.tint && tint !== its.tint) return 'shape'
+  if (tint && tint !== its.tint && (its.tint || tint === 'own')) return 'shape'
   // Aimed at from the side, most of the block must be there to hit.
   const aim = apart(real.outline, is.outline)
   if (aim[0] > 0.6 && volume(aim) > volume(apart(real.outline, now.is.outline))) return 'shape'
@@ -159,6 +160,13 @@ export function cost (block, look, carrier, now, protocol) {
 
 // From here on what a player feels and aims at has little to do with what they see.
 const MOST = 14
+// The games before 1.13 have so little to lend that two things wait there until everything else has had its turn: what has
+// a stand-in of its own kind, as a jungle button is a button already and a cornflower a flower, and what fits badly.
+const BADLY = 9
+const kindred = (block, now) => block.looks.every(l => {
+  const { is, facts } = now(l)
+  return !is.solid && facts.class.replace(/^(Wood|Stone)(?=Button)/, '') === block.facts.class
+})
 
 
 // Sounds that pass for each other, by the names of their kinds.
@@ -203,9 +211,11 @@ export function match (blocks, spare, now, protocol) {
   const kinds = [...free].map(([kind, list]) => [kind, list[0]])
   const shared = new Map()
   const [shown, left] = [[], []]
-  for (const block of blocks) {
+  const later = []
+  const give = (block, first) => {
     const found = block.why ? block : choose(block, kinds, free, shared, now, protocol)
-    if (found.why) { left.push({ block, why: found.why }); continue }
+    if (found.why) return left.push({ block, why: found.why })
+    if (first && (found.cost > BADLY || kindred(block, now))) return later.push(block)
     for (const { look, carrier } of found.looks) {
       const list = free.get(kindOf(carrier))
       if (list.includes(carrier)) list.splice(list.indexOf(carrier), 1)
@@ -216,6 +226,8 @@ export function match (blocks, spare, now, protocol) {
     for (const l of found.looks) l.how = way(l.look, l.carrier, protocol)
     shown.push({ block, ...found })
   }
+  for (const block of blocks) give(block, protocol < FLAT)
+  for (const block of later) give(block, false)
   return { shown, left, free: [...free.values()].flat() }
 }
 

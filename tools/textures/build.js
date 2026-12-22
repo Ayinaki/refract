@@ -20,12 +20,12 @@ import { factsOf } from './facts.js'
 import { Files, text } from './files.js'
 import { NAMED, dressItems } from './items.js'
 import { Jar, VERSION, fetchJar, locate } from './jar.js'
-import { BLOCKS } from './looks.js'
 import { above, below } from './mappings.js'
+import { FLAT, dressStones, oldStates } from './old.js'
 import { ASKS } from './match.js'
 import { Bytes, finish, plan, recipe } from './recipe.js'
 import { counts, report } from './report.js'
-import { faults, strangers } from './verify.js'
+import { faults, oldStrangers, strangers } from './verify.js'
 import { met } from './wanted.js'
 
 const HERE = fileURLToPath(new URL('./', import.meta.url))
@@ -122,19 +122,21 @@ async function make (entry, world, minecraftData) {
     lacks = missing.length
     looks = dressItems(files, missing, name => names.get(down[itemId(name)]))
   }
-  const blocks = BLOCKS[version]?.(files)
-  if (blocks) looks.push(...blocks.swaps.map(([name, as]) => ({ id: itemId(name), name, as })))
-  const list = entry.blocks && dataFile(minecraftData, version, 'blocks')
+  const flat = protocol < FLAT
+  const list = entry.blocks && !flat && dataFile(minecraftData, version, 'blocks')
+  const up = above(protocol)
   const chosen = entry.blocks && chooseBlocks({
     ...world,
     newest: world,
-    client: { jar: client, facts: factsOf(FACTS, version, client) },
+    client: { jar: client, facts: !flat && factsOf(FACTS, version, client) },
     list,
+    old: flat && oldStates(FACTS, version, { up, next: await flattened(minecraftData) }),
     protocol,
     down: below(protocol),
-    up: above(protocol)
+    up
   })
   if (chosen) dressBlocks(files, chosen.shown)
+  if (chosen && flat) looks = dressStones(files, chosen.shown).map(({ name, as }) => ({ id: itemId(name), name, as }))
   if (!looks.length && !chosen?.shown.length) return null
   // Before 1.14 an item gets no look of its own, only its block's.
   for (const registry of protocol < 477 ? ['block_state'] : ['item', 'block_state']) {
@@ -142,7 +144,7 @@ async function make (entry, world, minecraftData) {
     const other = protocols.find(p => below(p, registry).join() !== own)
     if (other) throw new Error(`${other} and ${protocol} can't share a pack: their tables of ${registry}s differ`)
   }
-  const pairs = chosen?.pairs ?? (blocks ? blockPairs(blocks.show, blocks.clear, below(protocol)) : [])
+  const pairs = chosen?.pairs ?? []
   return {
     version,
     protocols,
@@ -155,6 +157,13 @@ async function make (entry, world, minecraftData) {
     states: runs(pairs),
     turns: chosen && protocol < ASKS ? turning(chosen, pairs, below(protocol)) : []
   }
+}
+
+// What the first game without numbers and damages knows of its blocks, for the games before it.
+let after
+async function flattened (minecraftData) {
+  after ??= { facts: factsOf(FACTS, '1.13.2', await fetchJar('1.13.2', OUT)), list: dataFile(minecraftData, '1.13.2', 'blocks'), down: below(404) }
+  return after
 }
 
 // The states, as [first, count], that a client without the server's word on each dig changes by itself
@@ -173,7 +182,7 @@ function turning ({ shown, states }, pairs, down) {
 }
 
 // The files of the client that `made` of files.js is made from.
-const filesOf = ({ file, pictures = [] }) => [file, ...pictures.map(p => p.file)].filter(Boolean)
+const filesOf = ({ file, pictures = [], more = [] }) => [file, ...pictures.map(p => p.file), ...more].filter(Boolean)
 
 // The games that speak `protocols`, as `1.16.2 to 1.16.5`.
 function spoken (protocols, newest, folder) {
@@ -291,7 +300,7 @@ async function main () {
   })
   const wrong = there.flatMap((p, i) => {
     const zip = new Jar(p.version, '', fs.readFileSync(path.join(OUT, `${done.sizes[i].sha1}.zip`)))
-    const seen = p.chosen ? strangers(zip, p.client, newest, p.chosen.shown, p.list) : []
+    const seen = !p.chosen ? [] : p.list ? strangers(zip, p.client, newest, p.chosen.shown, p.list) : oldStrangers(zip, p.client, newest, p.chosen.shown)
     return [...faults(zip, p.client, p.protocols[0]), ...seen].map(f => `${p.version}: ${f}`)
   })
   if (wrong.length) throw new Error(`${wrong.length} faults in the packs:\n${wrong.slice(0, 40).join('\n')}`)
