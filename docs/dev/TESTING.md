@@ -602,6 +602,7 @@ with the thirteen stages from `storage` on.
 | `smithing` | A sword becomes netherite by clicks, an iron chestplate gets a trim by shift clicks, number keys put things in and take them out, and what does not belong in the table comes back. Before 1.19.4 it is a hopper with a pane, and clicks on the pane do nothing. |
 | `closing` | A window closed by the player, a chest or a full crafting table that breaks, a player taken far away, a second window straight after the first and a death: the stack on the cursor is never lost or doubled. 105 windows in a row open. |
 | `holding` | Items used by holding the button and letting go, with a second client watching: a spyglass, goat horn, spear and shield are in use for as long as the button is down, a trident flies when it is let go, a crossbow loads and shoots, a bundle empties by one or by all, a brush uncovers a diamond. A stab with a spear does 3 damage, a charge at a run hurts, and the client isn't slowed for it (1.9 to 1.21.10). The bot repeats a use as Mojang's client does for an item it doesn't know as held. |
+| `operator` | A second player joins, is made an operator, loses it, and joins again as an operator. Each time the client can read the whole tree of commands: every argument is one its version has, and 1.19.3 to 26.3 know every registry the tree makes them look up. An advancement is completed and `/time` works. 1.8 to 1.12.2 have no tree and complete `/tim`. |
 | `pockets` | Armor and the off hand by click, shift click and the swap key; dragging, collecting and throwing in the player's own window; items picked up with a chest open and with a full inventory. |
 | `wearing` | Copper and netherite armor, a turtle helmet, elytra, trimmed and dyed armor, heads and a shield go on with the use button, by hand and with a shift click, and come off again. A helmet used with another one on changes places with it. A second client sees each of them on the player as it should, and sees them gone. |
 | `bundle` | A bundle in the player's own window takes in stone and logs, gives them back on a right click, also from the cursor, and keeps what it holds as it is moved. |
@@ -661,6 +662,16 @@ npm run survival -- --task <name> --clients 47 --stages teleport --latency 100
 Until the fix of 2026-12-21 the first left a ghost stack on the cursor in six to nine tries out of nine
 on 1.8.9 to 1.16.5, and the default (no latency, 30 ms between clicks) in three to seven.
 `--click-tries` sets the number of tries. Judge a change to clicks by the first command.
+
+### Commands of other plugins
+
+`--beside` puts other plugins on the server. `tests/harness/plugins/commands` is one with a command for every argument Calcite lets
+a plugin use, and for six registries, one of them its own. Every player gets those commands, not only an operator:
+
+```sh
+bash tests/harness/plugins/build.sh commands
+npm run survival -- --task <name> --beside ../../build/plugin/shop.calcite --clients 754,774 --stages operator
+```
 
 ### Adding a stage
 
@@ -862,6 +873,18 @@ that tags hold IDs the client has, and the members of some that a newer version 
 ```sh
 node tests/harness/bin/tags.js build/xlate
 node tests/harness/bin/tags.js build/xlate 754 1.17.1
+```
+
+The command sweep sends every argument a command of 26.4.1 can have to every client from 1.13 on: all 63 parsers with each form
+of what follows them, with and without suggestions, at the end of a command and before another word. It reads the result as
+strictly as the game does (`lib/survival/command-tree.js`). A client that meets a parser it lacks, or from 1.19.3 to 26.3 a
+registry it lacks, gives up on every command and may leave the server. A registry can be a plugin's own, so one that nobody
+knows of is among them: it may cost that argument its help while typing, and nothing else. The sweep prints what each version
+gets another parser for.
+
+```sh
+node tests/harness/bin/commands.js build/xlate
+node tests/harness/bin/commands.js build/xlate 754 1.21.11
 ```
 
 These sweeps run on Linux in CI, and so do the next two.

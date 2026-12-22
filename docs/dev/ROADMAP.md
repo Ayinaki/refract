@@ -115,10 +115,6 @@ out. All *read in the client's files* unless it says otherwise.
 
 ### Interface
 
-- **Commands of operators.** An operator on 1.16 to 1.18.1 gets a command tree the client can't read, and on 1.13 to 1.15.2 none at
-  all. *Measured* with bots, not with Mojang's own client. 1.18.2 added two argument types, `resource_or_tag` and `resource`, and
-  `s757_758` passes them on. Start: turn both into a word with suggestions from the server there, as
-  `engine/steps/s758_759/commands.calx` does for `template_mirror`.
 - **The world border moves 20 times too fast** on 1.21.10 and older. *Read in code.* 1.21.11 counts its times in ticks, 1.21.10 the
   movement in milliseconds and the warning in seconds. `s773_774` has to convert `initialize_world_border`,
   `world_border_lerp_size` and `world_border_warning_delay`, and its [notes](../steps/notes/s773_774.md) need the answer.
@@ -171,7 +167,7 @@ out. All *read in the client's files* unless it says otherwise.
   ([Behind Velocity](TESTING.md#behind-velocity)).
 - **CI** runs no survival session and has no check for slow packets.
 - **Scenes not run in Mojang's own client** ([REAL_CLIENTS](REAL_CLIENTS.md)): a camel on 1.18.2, a mooshroom on 1.21.1, a small salmon
-  on 1.21.3, the scoreboard and `stopsound` for `ui`, and an operator on 1.16.5 or 1.18.1.
+  on 1.21.3, the scoreboard and `stopsound` for `ui`.
 
 ## Translation and multiplayer checks
 

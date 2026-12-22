@@ -97,7 +97,7 @@ jobs:
           cache: npm
           cache-dependency-path: tests/harness/package-lock.json
 
-      - name: Verify block states, inventory slots, texts and tags across every release protocol
+      - name: Verify block states, inventory slots, texts, tags and commands across every release protocol
         if: runner.os == 'Linux'
         run: |
           npm ci --prefix tests/harness --no-audit --no-fund
@@ -106,6 +106,7 @@ jobs:
           node tests/harness/bin/items.js "$RUNNER_TEMP/xlate"
           node tests/harness/bin/texts.js "$RUNNER_TEMP/xlate"
           node tests/harness/bin/tags.js "$RUNNER_TEMP/xlate"
+          node tests/harness/bin/commands.js "$RUNNER_TEMP/xlate"
 
       # Fails when docs/ITEMS.md no longer says what the engine does. "Every item" in docs/dev/TESTING.md.
       - name: Send every item with its components to every client and back

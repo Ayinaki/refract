@@ -1,99 +1,32 @@
-/// Command nodes have the same envelope on both sides of 1.14.
+/// `declare_commands` (vanilla `commands`) for 1.13.2, which lacks three of 1.14's parsers
+/// (`ArgumentTypes`, both jars): `time` becomes a word, `nbt_tag` the rest of the line, and
+/// `nbt_compound_tag` is 1.13.2's `nbt` under a new name.
 module steps.s404_477.commands
 
 import step.{Ctx, Handler}
 import steps.s404_477.store.{Store}
-import types.v1161.{MAX_LIST}
-import wire.{MAX_STRING, Reader, Writer}
+import types.commands.{StandIn, hex_argument, hex_text, hex_tree, renamed, rest_of_line, tree, word}
 
-/// Limit the argument parsers to the set supported by the old dispatcher.
 pub struct Commands {}
-
-const SUGGESTS: u8 = 0x10
 
 impl Handler<Store> for Commands {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let n = try ctx.r.count(MAX_LIST)
-        ctx.w.varint(i32.wrap(n))
-        for _ in 0usize..n {
-            try command_node(mut ctx.r, mut ctx.w)
-        }
-        ctx.w.varint(try ctx.r.varint())
+        try tree(parser, mut ctx.r, mut ctx.w)
     }
 }
 
-fn command_node(r: mut Reader, w: mut Writer) ! Error {
-    var flags = try r.u8()
-    var body = Writer.new()
-    let children = try r.count(65536usize)
-    body.varint(i32.wrap(children))
-    for _ in 0usize..children {
-        body.varint(try r.varint())
-    }
-    if (flags & 0x08) != 0 {
-        body.varint(try r.varint())
-    }
-    let kind = flags & 0x03
-    if kind == 1 or kind == 2 {
-        body.string(try r.string(MAX_STRING), MAX_STRING)
-    }
-    if kind == 2 {
-        let parser = try r.string(MAX_STRING)
-        if parser == "minecraft:time" or parser == "minecraft:nbt_tag" {
-            body.string(String("brigadier:string"), MAX_STRING)
-            body.varint(if parser == "minecraft:time" { 0 } else { 2 })
-            if (flags & SUGGESTS) != 0 {
-                body.string(try r.string(MAX_STRING), MAX_STRING)
-            } else {
-                flags = flags | SUGGESTS
-                body.string(String("minecraft:ask_server"), MAX_STRING)
-            }
-        } else {
-            body.string(if parser == "minecraft:nbt_compound_tag" { String("minecraft:nbt") } else { parser.copy() }, MAX_STRING)
-            try parser_properties(parser, mut r, mut body)
-            if (flags & SUGGESTS) != 0 {
-                body.string(try r.string(MAX_STRING), MAX_STRING)
-            }
-        }
-    }
-    w.u8(flags)
-    w.raw(body.into_bytes())
-}
-
-fn parser_properties(name: String, r: mut Reader, w: mut Writer) ! Error {
-    if name == "brigadier:float" or name == "brigadier:integer" {
-        try bounds(4usize, mut r, mut w)
-    } else if name == "brigadier:double" or name == "brigadier:long" {
-        try bounds(8usize, mut r, mut w)
-    } else if name == "brigadier:string" {
-        w.varint(try r.varint())
-    } else if name == "minecraft:entity" or name == "minecraft:score_holder" {
-        try r.copy_to(mut w, 1usize)
-    }
-}
-
-fn bounds(size: usize, r: mut Reader, w: mut Writer) ! Error {
-    let flags = try r.u8()
-    w.u8(flags)
-    if (flags & 1) != 0 {
-        try r.copy_to(mut w, size)
-    }
-    if (flags & 2) != 0 {
-        try r.copy_to(mut w, size)
-    }
+fn parser(name: String) -> StandIn? {
+    if name == "minecraft:time" { return some(word()) }
+    if name == "minecraft:nbt_tag" { return some(rest_of_line()) }
+    if name == "minecraft:nbt_compound_tag" { return some(renamed("minecraft:nbt")) }
+    return none
 }
 
 @test
-fn compound_parser_reverts_to_nbt() ! Error {
-    var source = Writer.new()
-    source.u8(2)
-    source.varint(0)
-    source.string(String("data"), MAX_STRING)
-    source.string(String("minecraft:nbt_compound_tag"), MAX_STRING)
-    var r = Reader.new(source.into_bytes())
-    var w = Writer.new()
-    try command_node(mut r, mut w)
-    var out = Reader.new(w.into_bytes())
-    try out.skip(7usize)
-    assert((try out.string(MAX_STRING)) == "minecraft:nbt" and out.left() == 0usize)
+fn the_parsers_of_1_14_become_what_1_13_2_has() ! Error {
+    let ask = hex_text(String("minecraft:ask_server"))
+    let string = hex_text(String("brigadier:string"))
+    assert((try hex_tree(parser, hex_argument("02", hex_text(String("minecraft:nbt_compound_tag"))))) == hex_argument("02", hex_text(String("minecraft:nbt"))))
+    assert((try hex_tree(parser, hex_argument("02", hex_text(String("minecraft:time"))))) == hex_argument("12", "{string} 00 {ask}"))
+    assert((try hex_tree(parser, hex_argument("02", hex_text(String("minecraft:nbt_tag"))))) == hex_argument("12", "{string} 02 {ask}"))
 }
