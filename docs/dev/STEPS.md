@@ -88,6 +88,7 @@ What `ctx` gives a handler:
 | `ctx.from`, `ctx.to` | The protocol the packet is in, and the one on the other side. |
 | `ctx.dir`, `ctx.bound`, `ctx.state` | The direction, the bound and the state the packet was sent in. |
 | `ctx.to_client(name, writer)` | Sends a packet toward the client. |
+| `ctx.to_client_later(name, writer, replaces)` | The same for a large packet that can wait, such as every recipe a player knows. It goes through a few steps in each call, and other packets pass it (`engine/later.calx`). Packets sent this way keep their order. With `replaces` it takes the place of the last one of that name if that one still waits here. |
 | `ctx.ask_block(at)` | Asks the host to send the client the block that is at `at` in the server's world. The answer comes later as a `block_change` from the server, or not at all. |
 | `ctx.to_server(name, writer)` | Sends a packet toward the server. |
 | `ctx.forward(name, writer)` | Sends a packet the way the handled one was going. |

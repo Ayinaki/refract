@@ -6,6 +6,7 @@ module steps.s767_768.clientbound
 import nbt.tag.{Form, copy}
 import step.{Ctx, Handler}
 import steps.s767_768.cutting.{MENU, recipe_name}
+import steps.s767_768.recipes.{declare}
 import steps.s767_768.store.{ARROW, CREAKING, CREAKING_TRANSIENT, DOLPHIN, FALLING_BLOCK, GLOW_SQUID, MINECART_BLOCK, Mob, SALMON, SPECTRAL_ARROW, SQUID, Store, TRIDENT, boat_type, minecart}
 import types.chunk.{sections}
 import types.cutting.{item_set}
@@ -1054,15 +1055,14 @@ const ITEM_STACK: i32 = 3
 
 /// `declare_recipes` (vanilla `update_recipes`): from 1.21.2 the server sends item property sets
 /// and the stonecutter's recipes only, and 1.21.1 wants every recipe by name, which the 1.21.3
-/// packets never carry. The client gets the stonecutter's, under names of the step's own. Its recipe
-/// book stays empty.
+/// packets never carry. The client gets the stonecutter's, under names of the step's own, and with them
+/// those in its recipe book (`steps.s767_768.book`).
 pub struct UpdateRecipes {}
 
 impl Handler<Store> for UpdateRecipes {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        if not ctx.store.cutter.wanted() {
-            _ = ctx.r.rest()
-            ctx.w.varint(0)
+        if not ctx.store.cutter.wanted {
+            declare(mut ctx)
             return
         }
         for _ in 0usize..try ctx.r.count(MAX_LIST) {
@@ -1094,36 +1094,22 @@ impl Handler<Store> for UpdateRecipes {
             let takes = ctx.store.cutter.told(i)
             if not takes.is_empty() { sent.push((i, takes)) }
         }
-        ctx.w.varint(i32.wrap(sent.len()))
-        for (n, (i, takes)) in sent.enumerate() {
-            ctx.w.string(recipe_name(n), MAX_STRING)
-            ctx.w.varint(STONECUTTING)
-            // No group.
-            ctx.w.string("", MAX_STRING)
-            ctx.w.varint(i32.wrap(takes.len()))
-            for item in takes {
-                ctx.w.varint(1)
-                ctx.w.varint(try ctx.store.down.ids.item(item))
-                ctx.w.raw([0, 0])
-            }
-            ctx.w.raw(results[i])
-        }
-    }
-}
-
-/// `recipe_book_settings` (new in 1.21.2): the eight book flags, which 1.21.1 gets in
-/// `unlock_recipes` (`ClientboundRecipePacket` of the 1.21.1 jar). Action 0 (`init`) with no
-/// recipes: the step sends none (`UpdateRecipes`).
-pub struct RecipeBookSettings {}
-
-impl Handler<Store> for RecipeBookSettings {
-    fn run(ctx: mut Ctx<Store>) ! Error {
         var out = Writer.new()
-        out.varint(0)
-        try ctx.r.copy_to(mut out, 8usize)
-        out.varint(0)
-        out.varint(0)
-        ctx.to_client("unlock_recipes", out)
+        for (n, (i, takes)) in sent.enumerate() {
+            out.string(recipe_name(n), MAX_STRING)
+            out.varint(STONECUTTING)
+            // No group.
+            out.string("", MAX_STRING)
+            out.varint(i32.wrap(takes.len()))
+            for item in takes {
+                out.varint(1)
+                out.varint(try ctx.store.down.ids.item(item))
+                out.raw([0, 0])
+            }
+            out.raw(results[i])
+        }
+        ctx.store.book.cut(i32.wrap(sent.len()), out.into_bytes())
+        declare(mut ctx)
     }
 }
 

@@ -10,7 +10,8 @@ module steps.s767_768.entry
 
 import state.{Bound, Dir, State}
 import step.{Step, Table}
-import steps.s767_768.clientbound.{Advancements, BlockAction, BlockChange, BlockEntityData, Chunk, ContainerClose, ContainerContent, ContainerSetData, ContainerSetSlot, EntityLook, EntityMetadata, EntityMoveLook, EntityStatus, EntityTeleport, Explode, HorseScreenOpen, LevelEvent, LevelParticles, Login, MerchantOffers, MoveMinecart, MultiBlockChange, OpenScreen, PlayerInfo, PlayerRotation, Position, RecipeBookSettings, RelEntityMove, RemoveEntities, Respawn, SetCooldown, SetCursorItem, SetEquipment, SetPlayerInventory, Sound, SpawnEntity, SpawnExperienceOrb, Statistics, SyncEntityPosition, UpdateAttributes, UpdateRecipes, UpdateTime}
+import steps.s767_768.clientbound.{Advancements, BlockAction, BlockChange, BlockEntityData, Chunk, ContainerClose, ContainerContent, ContainerSetData, ContainerSetSlot, EntityLook, EntityMetadata, EntityMoveLook, EntityStatus, EntityTeleport, Explode, HorseScreenOpen, LevelEvent, LevelParticles, Login, MerchantOffers, MoveMinecart, MultiBlockChange, OpenScreen, PlayerInfo, PlayerRotation, Position, RelEntityMove, RemoveEntities, Respawn, SetCooldown, SetCursorItem, SetEquipment, SetPlayerInventory, Sound, SpawnEntity, SpawnExperienceOrb, Statistics, SyncEntityPosition, UpdateAttributes, UpdateRecipes, UpdateTime}
+import steps.s767_768.recipes.{ChangeSettings, PlaceGhostRecipe, PlaceRecipe, RecipeBookAdd, RecipeBookRemove, RecipeBookSettings, SeenRecipe}
 import steps.s767_768.registries.{RegistryData, UpdateTags}
 import steps.s767_768.serverbound.{ClientInformation, ContainerButtonClick, ContainerClick, ContainerClose as ContainerCloseUp, Moved, PlayerCommand, SetCreativeModeSlot, SteerVehicle, TeleportConfirm, UseItemOn}
 import steps.s767_768.store.{Store, new_store, serve}
@@ -66,12 +67,12 @@ pub fn step() -> Step {
     t.rewrite<SetEquipment>(down, play, cb, "entity_equipment")
     t.rewrite<Advancements>(down, play, cb, "advancements")
 
-    // Clientbound play: recipes, which 1.21.1 knows by names 1.21.3 doesn't send.
-    t.rewrite<UpdateRecipes>(down, play, cb, "declare_recipes")
+    // Clientbound play: recipes, which 1.21.1 knows by name.
+    t.custom<UpdateRecipes>(down, play, cb, "declare_recipes")
     t.custom<RecipeBookSettings>(down, play, cb, "recipe_book_settings")
-    t.discard(down, play, cb, "recipe_book_add")
-    t.discard(down, play, cb, "recipe_book_remove")
-    t.discard(down, play, cb, "craft_recipe_response")
+    t.custom<RecipeBookAdd>(down, play, cb, "recipe_book_add")
+    t.custom<RecipeBookRemove>(down, play, cb, "recipe_book_remove")
+    t.custom<PlaceGhostRecipe>(down, play, cb, "craft_recipe_response")
 
     // Clientbound play: registry IDs.
     t.rewrite<BlockChange>(down, play, cb, "block_change")
@@ -98,7 +99,8 @@ pub fn step() -> Step {
     t.custom<TeleportConfirm>(down, play, sb, "teleport_confirm")
     t.custom<PlayerCommand>(down, play, sb, "entity_action")
     t.custom<SteerVehicle>(down, play, sb, "steer_vehicle")
-    t.discard(down, play, sb, "craft_recipe_request")
-    t.discard(down, play, sb, "displayed_recipe")
+    t.custom<PlaceRecipe>(down, play, sb, "craft_recipe_request")
+    t.custom<SeenRecipe>(down, play, sb, "displayed_recipe")
+    t.custom<ChangeSettings>(down, play, sb, "recipe_book")
     return t.build_serving(new_store, serve)
 }
