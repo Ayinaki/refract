@@ -245,7 +245,7 @@ impl Session {
 fn relay(net: NetCtx, t: mut Translator, out: mut Output, dbg: mut Debug, player: String, protocol: i32, direction: u32, packet: u32, reported: bool) -> u64 ! AbiError {
     let way = if direction == DIRECTION_CLIENTBOUND { Bound.Clientbound } else { Bound.Serverbound }
     let id = i32.wrap(packet)
-    if t.holding() { t.clock(tick(net)) }
+    if t.times() { t.clock(tick(net)) }
     // The states a trace names packets in, before this packet can change them.
     var entry_state = State.Play
     if dbg.trace {
@@ -431,6 +431,6 @@ fn emit(net: NetCtx, protocol: i32, out: Output, direction: u32) ! AbiError {
         }
     }
     if not replaced { try net.packet_cancel() }
-    ask(net, CURRENT, protocol, out.asks.copy(), out.around.copy())
+    ask(net, CURRENT, protocol, out.asks.copy(), out.around.copy(), out.digs.copy())
     if let reason = out.close { try net.connection_disconnect(CURRENT, to_bytes(Tag.String(reason.copy()))) }
 }

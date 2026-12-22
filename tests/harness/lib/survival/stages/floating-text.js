@@ -20,7 +20,7 @@ export function words (name) {
   if (Array.isArray(name)) return name.map(words).join('')
   const value = v => v && typeof v === 'object' && 'type' in v && 'value' in v ? value(v.value) : v
   const m = value(name)
-  return typeof m === 'object' ? (value(m.text) ?? '') + (value(m.extra) ?? []).map(e => words(value(e))).join('') : String(m)
+  return typeof m === 'object' ? (value(m.text ?? m['']) ?? '') + (value(m.extra) ?? []).map(e => words(value(e))).join('') : String(m)
 }
 
 export default {

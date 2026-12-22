@@ -386,6 +386,32 @@ fn piglin_entries_swap_back_and_a_brute_keeps_a_mobs() {
     assert(down(mut t, "entity_metadata", metadata(6, [(15u8, true)])) == [cb("entity_metadata", metadata(6, [(15u8, true)]))])
 }
 
+fn flags(id: i32, entries: List<(u8, u8)>) -> Writer {
+    var w = Writer.new()
+    w.varint(id)
+    for (index, v) in entries {
+        w.u8(index)
+        w.varint(0)
+        w.u8(v)
+    }
+    w.u8(0xFF)
+    return w
+}
+
+@test
+fn a_marker_stand_is_lit_and_no_other_is() {
+    var t = translator()
+    assert(down(mut t, "spawn_entity_living", spawn_living(5, 1)) == [cb("spawn_entity_living", spawn_living(5, 1))])
+    // Invisible (0x20 of 0), and not a marker: as it is.
+    assert(down(mut t, "entity_metadata", flags(5, [(0u8, 0x20u8), (14u8, 0x01u8)])) == [cb("entity_metadata", flags(5, [(14u8, 0x01u8), (0u8, 0x20u8)]))])
+    // A marker (0x10 of 14) burns (0x01 of 0), whatever else its flags say later.
+    assert(down(mut t, "entity_metadata", flags(5, [(14u8, 0x11u8)])) == [cb("entity_metadata", flags(5, [(14u8, 0x11u8), (0u8, 0x21u8)]))])
+    assert(down(mut t, "entity_metadata", flags(5, [(0u8, 0x60u8)])) == [cb("entity_metadata", flags(5, [(0u8, 0x61u8)]))])
+    assert(down(mut t, "entity_metadata", flags(5, [(15u8, 3u8)])) == [cb("entity_metadata", flags(5, [(15u8, 3u8)]))])
+    // And stops when it is none any more.
+    assert(down(mut t, "entity_metadata", flags(5, [(14u8, 0x01u8)])) == [cb("entity_metadata", flags(5, [(14u8, 0x01u8), (0u8, 0x60u8)]))])
+}
+
 fn stats(entries: List<(i32, i32, i32)>) -> Writer {
     var w = Writer.new()
     w.varint(i32.wrap(entries.len()))

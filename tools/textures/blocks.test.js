@@ -74,6 +74,14 @@ test('blocks get a look in their order, all of it or none', () => {
   assert.equal(found.free.length, 0)
 })
 
+test('a carrier that is far too slow to dig goes to what nothing else can show', () => {
+  // Two states of a target, and two of a barrel that takes the most time.
+  const { spare } = spareOf(game({ target: { ...TARGET, states: { power: ['0', '1'] } }, dropper: { class: 'DropperBlock', states: { triggered: ['false', 'true'] }, look: () => 'dropper', is: () => is({ hard: 50 }) } }))
+  const found = match(['one', 'two', 'three'].map(name => block(name, [look({ name })])), spare, () => now, 754)
+  assert.deepEqual(found.shown.map(s => [s.block.name, s.looks[0].carrier.block]), [['one', 'target'], ['two', 'dropper']])
+  assert.deepEqual(found.left.map(l => [l.block.name, l.why]), [['three', 'room']])
+})
+
 test('what is drawn alike shares a state', () => {
   const { spare } = spareOf(game({ target: TARGET }))
   const { shown, free } = match([block('copper', [look({ name: 'x' })]), block('waxed_copper', [look({ name: 'x' })])], spare, () => now, 754)
@@ -91,7 +99,6 @@ test('no carrier is worse than the stand-in where the player would feel it', () 
   assert.equal(why({ is: () => is({ solid: false }) }, { opaque: false, shape: { shape: 'clear cube', veil: 1 } }), 'clear')
   assert.equal(why({ is: () => is({ solid: false }), layer: 'cutout' }, { opaque: false, shape: { shape: 'clear cube', veil: 1 } }), undefined)
   assert.equal(why({}, { is: is({ light: 15 }) }), 'light')
-  assert.equal(why({ is: () => is({ hard: 50 }) }, {}), 'slow')
   // From 1.19 on nobody finishes the dig of a block that breaks at a touch.
   assert.equal(why({ is: () => is({ hard: 0 }) }, {}, {}, 754), undefined)
   assert.equal(why({ is: () => is({ hard: 0 }) }, {}, {}, 767), 'quick')

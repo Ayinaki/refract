@@ -34,6 +34,9 @@ const REASONS = [
   ['stack', /^straw_bed$/, /_bed$/, 'No other bed stacks.'],
   ['stack', /^(honey|ominous)_bottle$/, /^(potion|honey_bottle)$/, 'Nothing else that is drunk has a higher limit then. What the server gives stays together.'],
   ['use', /^knowledge_book$/, /_book$/, 'The game has no recipe book to show. The server learns that it was used.'],
+  ['language', /_banner_pattern$/, /_banner_pattern$/, 'The game calls every pattern the same then. The English name says which one it is.'],
+  ['language', /_smithing_template$/, /_smithing_template$/, 'The game calls every template the same then. The English name says which one it is.'],
+  ['language', /^smooth_(red_)?sandstone$|^(shulker_box|structure_block)$/, /./, 'Up to 1.12.2 a name on an item is plain text, which the game can\'t translate.'],
   ['wear', /^wolf_armor$/, /_horse_armor$/, 'No animal\'s armor wears out then, and what does is a tool or worn by the player.']
 ]
 

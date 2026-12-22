@@ -3,6 +3,7 @@ module steps.s340_393.channels
 
 import step.{Ctx, Handler}
 import steps.s340_393.items.{down, up}
+import steps.s340_393.legacy.{uncoded}
 import steps.s340_393.store.{Store}
 import types.substitute.{note}
 import wire.{MAX_STRING, Position, Reader, Writer}
@@ -135,8 +136,8 @@ impl Handler<Store> for ServerPayload {
         if key == "MC|ItemName" {
             let name = if ctx.r.left() == 0usize { String("") } else { try ctx.r.string(MAX_STRING) }
             // The anvil's field starts with the item's name as it is stored, and the client sends
-            // it back unchanged. With the reset it would be another name, and cost a level.
-            out.string(name.trim_prefix("§r"), MAX_STRING)
+            // it back unchanged. With its codes it would be another name, and cost a level.
+            out.string(uncoded(name), MAX_STRING)
             ctx.to_server("name_item", out)
         } else if key == "MC|TrSel" {
             out.varint(try ctx.r.i32())

@@ -4,7 +4,6 @@
 /// component's type in these packets; `docs/steps/notes/s764_765.md` lists them.
 module steps.s764_765.text
 
-import nbt.tag.{Form, skip}
 import step.{Ctx, Handler}
 import steps.s764_765.store.{CRAFTER_3X3, Store, old_menu}
 import types.json_text.{copy_as_json, copy_optional_as_json}
@@ -26,14 +25,6 @@ const UPDATE_GAME_MODE: u8 = 0x04
 const UPDATE_LISTED: u8 = 0x08
 const UPDATE_LATENCY: u8 = 0x10
 const UPDATE_DISPLAY_NAME: u8 = 0x20
-
-/// `scoreboard_objective` and `teams` modes with a body: 0 create, 2 update.
-const CREATE: i8 = 0
-const UPDATE: i8 = 2
-
-/// Number formats (`number_format_type` registry, 1.20.4): 0 blank, 1 styled (a style
-/// compound), 2 fixed (a component).
-const FORMAT_BLANK: i32 = 0
 
 /// A packet whose body is one component (`kick_disconnect`, the configuration `disconnect`,
 /// `action_bar`, `set_title_text`, `set_title_subtitle`), or one component and more bytes that
@@ -253,87 +244,6 @@ fn player_entry(r: mut Reader, w: mut Writer, actions: u8) ! Error {
     }
     if (actions & UPDATE_DISPLAY_NAME) != 0 {
         try copy_optional_as_json(mut r, mut w)
-    }
-}
-
-/// `teams` (vanilla `set_player_team`): name, prefix and suffix of modes 0 and 2.
-pub struct Teams {}
-
-impl Handler<Store> for Teams {
-    fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
-        let mode = try ctx.r.i8()
-        ctx.w.i8(mode)
-        if mode == CREATE or mode == UPDATE {
-            try copy_as_json(mut ctx.r, mut ctx.w)
-            // Options, name tag visibility, collision rule, colour.
-            try ctx.r.copy_to(mut ctx.w, 1usize)
-            ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
-            ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
-            ctx.w.varint(try ctx.r.varint())
-            try copy_as_json(mut ctx.r, mut ctx.w)
-            try copy_as_json(mut ctx.r, mut ctx.w)
-        }
-        ctx.r.copy_rest_to(mut ctx.w)
-    }
-}
-
-// Skips a number format (optional), which 1.20.2 doesn't have.
-fn skip_number_format(r: mut Reader) ! Error {
-    if not (try r.present()) {
-        return
-    }
-    let format = try r.varint()
-    if format != FORMAT_BLANK {
-        try skip(mut r, Form.Nameless)
-    }
-}
-
-/// `scoreboard_objective` (vanilla `set_objective`): the display name, and the number format
-/// goes (a 1.20.2 client shows plain numbers).
-pub struct Objective {}
-
-impl Handler<Store> for Objective {
-    fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
-        let mode = try ctx.r.i8()
-        ctx.w.i8(mode)
-        if mode == CREATE or mode == UPDATE {
-            try copy_as_json(mut ctx.r, mut ctx.w)
-            ctx.w.varint(try ctx.r.varint())
-            try skip_number_format(mut ctx.r)
-        }
-    }
-}
-
-/// `scoreboard_score` (vanilla `set_score`): 1.20.2's "change" action (0), without the display
-/// name and number format 1.20.4 added.
-pub struct Score {}
-
-impl Handler<Store> for Score {
-    fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
-        ctx.w.varint(0)
-        ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
-        ctx.w.varint(try ctx.r.varint())
-        if try ctx.r.present() {
-            try skip(mut ctx.r, Form.Nameless)
-        }
-        try skip_number_format(mut ctx.r)
-    }
-}
-
-/// `reset_score`, sent as 1.20.2's `scoreboard_score` with the "remove" action (1). No
-/// objective is written as the empty string, which 1.20.2 reads as "every objective"
-/// (`ClientboundSetScorePacket`, 1.20.2 jar).
-pub struct ResetScore {}
-
-impl Handler<Store> for ResetScore {
-    fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
-        ctx.w.varint(1)
-        let named = try ctx.r.present()
-        ctx.w.string(if named { try ctx.r.string(MAX_STRING) } else { String("") }, MAX_STRING)
     }
 }
 
