@@ -8,6 +8,15 @@
 /// the server last said (`ClientLevel.handleBlockChangedAck`, 1.19 client jar). So this keeps
 /// what the server last said of each block being dug, to say it again when the number comes. Of
 /// some refusals the server says nothing at all; the host is asked for those blocks.
+///
+/// A client that breaks a block at once sends only the start of the dig (`startDestroyBlock`:
+/// creative mode, or a block one tick digs through, 1.18.2 client jar; the same in 1.8.9's
+/// `clickBlock`). The server breaks it at the start too, if it is the block the client sees. A
+/// block the client doesn't have is shown as another: 1.8.9 breaks a lantern that looks like a
+/// torch with one click, the server takes seconds, and without a finish it never breaks it. So
+/// the step sends the finish the client owes. It can't come too early: the server then digs on by
+/// itself until the time has passed (`ServerPlayerGameMode.tick`, 1.18.2 jar). What the client is
+/// shown plays no part, only what it does.
 module steps.s758_759.digs
 
 /// `player_action`'s first three actions, the ones that dig (`ServerboundPlayerActionPacket.Action`,
@@ -25,13 +34,19 @@ const MOST: usize = 64
 /// five on a busy machine. It has no answer either for a block out of the player's reach.
 const REPEATS: i32 = 10
 
+/// So many movements in a row without a swing say that the client digs no more. It swings its arm
+/// in every tick of a dig, before it moves (`Minecraft.continueAttack`, 1.18.2 client jar;
+/// `sendClickBlockToController`, 1.8.9), and moves once a tick. The rest is for the movement that
+/// answers a teleport.
+const STILL: i32 = 5
+
 struct Dig {
     /// The block position, packed as on the wire.
     at: i64
-    /// The number the start was given.
-    start: i32
-    /// The number at which the client's own idea of the block has been judged: the finish's, or
-    /// the start's for a block the client broke at once. 0 while the client still digs.
+    /// The side of the block the client hit.
+    face: u8
+    /// The number of the finish, at which the client's own idea of the block is judged. 0 while the
+    /// client still digs.
     finish: i32
     /// The block state (1.19) the server last said is there since the dig started, or -1.
     told: i32
@@ -39,20 +54,29 @@ struct Dig {
     heard: bool
     /// Whether it has since the client took the block away, so that the client has it already.
     settled: bool
-    /// Whether the client's arm has rested since the last `clock`.
+    /// How often the client has moved since its arm did.
+    still: i32
+    /// Whether the client's arm has rested since the last `rested`.
     rested: bool
 }
 
-/// A block the client took away and the server kept.
+/// A dig the client left without a finish: it broke the block at once.
+pub struct Unfinished {
+    /// The block position, packed as on the wire.
+    pub at: i64
+    /// The side of the block the client hit.
+    pub face: u8
+}
+
+/// A block the client took away and the server has said to be there.
 pub struct Kept {
     /// The block position, packed as on the wire.
     pub at: i64
-    /// The block state (1.19) the server last said is there, or none if it has said nothing since
-    /// the dig started.
-    pub told: i32?
+    /// The block state (1.19) the server last said is there.
+    pub state: i32
 }
 
-/// A block the host was asked for and has not told yet.
+/// A block the host is to be asked for and has not told yet.
 struct Asked {
     /// The block position, packed as on the wire.
     at: i64
@@ -63,30 +87,21 @@ struct Asked {
 pub struct Digs {
     list: List<Dig>
     asked: List<Asked>
-    /// The last number the server acknowledged.
-    seen: i32
 }
 
 impl Digs {
     pub fn new() -> Digs {
-        return Digs { list: List<Dig>(), asked: List<Asked>(), seen: 0 }
+        return Digs { list: List<Dig>(), asked: List<Asked>() }
     }
 
-    /// The client sent `action` for the block at `at`, and the server gets it as `sequence`.
-    ///
-    /// A client that breaks a block at once sends only the start (`startDestroyBlock`: creative
-    /// mode, or a block one tick digs through, 1.18.2 client jar; the same in 1.8.9's
-    /// `clickBlock`). It aborts every other dig before it starts the next, so a dig still open at
-    /// a start was such a block.
-    pub fn client(mut self, action: i32, at: i64, sequence: i32) {
+    /// The client sent `action` for the side `face` of the block at `at`, and the server gets it as
+    /// `sequence`. Before a start, the digs of `unfinished` are to be finished.
+    pub fn client(mut self, action: i32, at: i64, face: u8, sequence: i32) {
         if action == START {
-            for i in 0usize..self.list.len() {
-                self.broke_at_once(i)
-            }
             if self.list.len() >= MOST {
                 _ = self.list.remove(0usize)
             }
-            self.list.push(Dig { at: at, start: sequence, finish: 0, told: -1, heard: false, settled: false, rested: false })
+            self.list.push(Dig { at: at, face: face, finish: 0, told: -1, heard: false, settled: false, still: 0, rested: false })
         } else if action == ABORT {
             self.list.retain(|d| d.at != at or d.finish != 0)
         } else if action == STOP {
@@ -99,38 +114,55 @@ impl Digs {
         }
     }
 
-    /// The client swung its arm, as it does every tick while it digs.
+    /// The client is about to start another dig. Returns the ones it has left without a finish, for
+    /// the step to finish: it aborts every other dig before it starts the next.
+    pub fn unfinished(mut self) -> List<Unfinished> {
+        return self.left(|_| true)
+    }
+
+    /// The client moved, or said that it did not. Returns digs as `unfinished` does, of a client
+    /// whose arm is still. They can't wait for the next dig: the server takes no finish from a
+    /// player who has walked out of reach.
+    pub fn moved(mut self) -> List<Unfinished> {
+        if self.list.is_empty() {
+            return []
+        }
+        for i in 0usize..self.list.len() {
+            self.list[i].still += 1
+        }
+        return self.left(|d| d.still >= STILL)
+    }
+
+    /// A second has gone by (`update_time` comes every 20 ticks). Returns digs as `unfinished`
+    /// does, of a client whose arm has been still all that time. From 1.9 on a client that stands
+    /// still says so only once a second.
+    pub fn rested(mut self) -> List<Unfinished> {
+        let out = self.left(|d| d.rested)
+        for i in 0usize..self.list.len() {
+            self.list[i].rested = true
+        }
+        return out
+    }
+
+    /// The client swung its arm.
     pub fn swing(mut self) {
         for i in 0usize..self.list.len() {
+            self.list[i].still = 0
             self.list[i].rested = false
         }
     }
 
-    /// A second has gone by (`update_time` comes every 20 ticks). A dig the server knows of whose
-    /// client has not moved its arm all that time is no dig any more: the client broke the block
-    /// at once and did nothing after. Returns those blocks as `answered` does, and the ones the
-    /// host still owes an answer for.
-    pub fn clock(mut self) -> List<Kept> {
-        var kept = List<Kept>()
+    /// A second has gone by. Returns the blocks to ask the host for.
+    pub fn owed(mut self) -> List<i64> {
+        var out = List<i64>()
         for i in 0usize..self.asked.len() {
             self.asked[i].left -= 1
             if self.asked[i].left < REPEATS {
-                kept.push(Kept { at: self.asked[i].at, told: none })
+                out.push(self.asked[i].at)
             }
         }
         self.asked.retain(|a| a.left > 0)
-        for i in 0usize..self.list.len() {
-            if self.list[i].start > self.seen {
-                continue
-            }
-            if self.list[i].rested {
-                self.broke_at_once(i)
-            }
-            self.list[i].rested = true
-        }
-        let seen = self.seen
-        kept.extend(self.answered(seen))
-        return kept
+        return out
     }
 
     /// The server said the block at `at` is `state`.
@@ -159,32 +191,28 @@ impl Digs {
         }
     }
 
-    /// The server has handled every action up to `sequence`. The blocks the client took away and
-    /// the server has said nothing of since. The host is to be asked for those without a state, and
-    /// `clock` returns them again until `told` or `chunk` has them.
+    /// The server has handled every action up to `sequence`. Returns the blocks the client took
+    /// away and the server has said to be there still.
     ///
-    /// Silence after a finish is no refusal yet. A client that is shown a softer block, as stone for
-    /// deepslate, is done too early, and the server digs on by itself until the time has passed
-    /// (`ServerPlayerGameMode.tick`, 1.18.2 jar). So only `clock` returns those, after one to two
-    /// seconds; at once the block would come back for a moment in every dig.
+    /// If it has said nothing, that is no refusal yet. A client that is shown a softer block, as
+    /// stone for deepslate, is done too early, and the server digs on. So `owed` returns those,
+    /// after one to two seconds and until `told` or `chunk` has them; at once the block would come
+    /// back for a moment in every dig.
     pub fn answered(mut self, sequence: i32) -> List<Kept> {
-        self.seen = sequence
         var kept = List<Kept>()
         for d in self.list {
             if d.finish == 0 or d.finish > sequence or d.settled {
                 continue
             }
-            let at_once = d.finish == d.start
-            if d.told >= 0 or at_once {
-                kept.push(Kept { at: d.at, told: if d.told >= 0 { some(d.told) } else { none } })
+            if d.told >= 0 {
+                kept.push(Kept { at: d.at, state: d.told })
+                continue
             }
-            if d.told < 0 {
-                self.asked.retain(|a| a.at != d.at)
-                if self.asked.len() >= MOST {
-                    _ = self.asked.remove(0usize)
-                }
-                self.asked.push(Asked { at: d.at, left: if at_once { REPEATS } else { REPEATS + 1 } })
+            self.asked.retain(|a| a.at != d.at)
+            if self.asked.len() >= MOST {
+                _ = self.asked.remove(0usize)
             }
+            self.asked.push(Asked { at: d.at, left: REPEATS + 1 })
         }
         self.list.retain(|d| d.finish == 0 or d.finish > sequence)
         return kept
@@ -202,13 +230,18 @@ impl Digs {
         self.list[i].settled = self.list[i].finish != 0
     }
 
-    // The client took block `i` away as it sent the start, so whatever the server has said since
-    // reached it after that.
-    fn broke_at_once(mut self, i: usize) {
-        if self.list[i].finish == 0 {
-            self.list[i].finish = self.list[i].start
-            self.list[i].settled = self.list[i].heard
+    // The digs without a finish that `over` holds for. The client took the block away as it sent the
+    // start, so whatever the server has said since reached it after that: that dig is done, broken or
+    // refused, and forgotten here.
+    fn left(mut self, over: fn(Dig) -> bool) -> List<Unfinished> {
+        self.list.retain(|d| d.finish != 0 or not d.heard or not over(d))
+        var out = List<Unfinished>()
+        for d in self.list {
+            if d.finish == 0 and over(d) {
+                out.push(Unfinished { at: d.at, face: d.face })
+            }
         }
+        return out
     }
 }
 
@@ -221,21 +254,27 @@ fn pos(x: i64, y: i64, z: i64) -> i64 {
     return ((x & 0x3FFFFFF) << 38) | ((z & 0x3FFFFFF) << 12) | (y & 0xFFF)
 }
 
-fn is_kept(kept: List<Kept>, want: List<(i64, i32?)>) -> bool {
-    return kept.map(|k| (k.at, k.told)) == want
+const UP: u8 = 1
+
+fn is_kept(kept: List<Kept>, want: List<(i64, i32)>) -> bool {
+    return kept.map(|k| (k.at, k.state)) == want
+}
+
+fn is_left(left: List<Unfinished>, want: List<i64>) -> bool {
+    return left.map(|d| d.at) == want
 }
 
 @test
 fn a_refused_dig_gets_its_block_back() {
     var d = Digs.new()
     let stone = pos(-3, -60, 20)
-    d.client(START, stone, 1)
+    d.client(START, stone, UP, 1)
     // Outside the border the server sends the block when the dig starts, and nothing at the end.
     d.told(stone, 1)
     assert(is_kept(d.answered(1), []))
-    d.client(STOP, stone, 2)
+    d.client(STOP, stone, UP, 2)
     assert(is_kept(d.answered(1), []))
-    assert(is_kept(d.answered(2), [(stone, some(1))]))
+    assert(is_kept(d.answered(2), [(stone, 1)]))
     assert(d.is_empty())
 }
 
@@ -243,124 +282,141 @@ fn a_refused_dig_gets_its_block_back() {
 fn a_dig_the_server_makes_is_left_alone() {
     var d = Digs.new()
     let ore = pos(5, 12, 7)
-    d.client(START, ore, 1)
+    d.client(START, ore, UP, 1)
     // A redstone ore lights up when it is hit.
     d.told(ore, 5735)
-    d.client(STOP, ore, 2)
+    d.client(STOP, ore, UP, 2)
     d.told(ore, 0)
     assert(is_kept(d.answered(2), []))
     assert(d.is_empty())
 }
 
 @test
-fn a_block_the_server_never_spoke_of_is_unknown() {
+fn a_block_the_server_never_spoke_of_is_asked_for() {
     var d = Digs.new()
     let here = pos(1, 2, 3)
     // Under spawn protection neither the start nor the finish gets the block.
-    d.client(START, here, 1)
+    d.client(START, here, UP, 1)
     assert(is_kept(d.answered(1), []))
-    d.client(STOP, here, 2)
+    d.client(STOP, here, UP, 2)
     assert(is_kept(d.answered(2), []))
-    assert(is_kept(d.clock(), []))
-    assert(is_kept(d.clock(), [(here, none)]))
+    assert(d.owed() == [])
+    assert(d.owed() == [here])
 }
 
 @test
 fn a_block_the_server_needs_longer_for_does_not_come_back() {
     var d = Digs.new()
     let deepslate = pos(1, 2, 3)
-    d.client(START, deepslate, 1)
-    d.client(STOP, deepslate, 2)
+    d.client(START, deepslate, UP, 1)
+    d.client(STOP, deepslate, UP, 2)
     assert(is_kept(d.answered(2), []))
-    assert(is_kept(d.clock(), []))
+    assert(d.owed() == [])
     d.told(deepslate, 0)
-    assert(is_kept(d.clock(), []) and d.is_empty())
+    assert(d.owed() == [] and d.is_empty())
 }
 
 @test
-fn an_unknown_block_is_asked_for_until_it_is_told() {
+fn a_block_is_asked_for_until_it_is_told() {
     var d = Digs.new()
     let here = pos(1, 2, 3)
     let there = pos(17, 2, 3)
-    d.client(START, here, 1)
-    d.client(STOP, here, 2)
-    d.client(START, there, 3)
-    d.client(STOP, there, 4)
-    assert(is_kept(d.answered(4), []) and is_kept(d.clock(), []))
-    assert(is_kept(d.clock(), [(here, none), (there, none)]))
+    d.client(START, here, UP, 1)
+    d.client(STOP, here, UP, 2)
+    d.client(START, there, UP, 3)
+    d.client(STOP, there, UP, 4)
+    assert(is_kept(d.answered(4), []) and d.owed() == [])
+    assert(d.owed() == [here, there])
     // An acknowledgement comes every tick, too soon to ask again.
     assert(is_kept(d.answered(4), []))
-    assert(is_kept(d.clock(), [(here, none), (there, none)]))
+    assert(d.owed() == [here, there])
     d.told(here, 9)
-    assert(is_kept(d.clock(), [(there, none)]))
+    assert(d.owed() == [there])
     d.chunk(1, 0)
-    assert(is_kept(d.clock(), []) and d.is_empty())
+    assert(d.owed() == [] and d.is_empty())
     // And not forever: there is no answer for a block out of reach.
-    d.client(START, here, 5)
-    d.client(STOP, here, 6)
-    assert(is_kept(d.answered(6), []) and is_kept(d.clock(), []))
+    d.client(START, here, UP, 5)
+    d.client(STOP, here, UP, 6)
+    assert(is_kept(d.answered(6), []) and d.owed() == [])
     for _ in 0..REPEATS {
-        assert(is_kept(d.clock(), [(here, none)]))
+        assert(d.owed() == [here])
     }
-    assert(is_kept(d.clock(), []) and d.is_empty())
+    assert(d.owed() == [] and d.is_empty())
 }
 
 @test
-fn a_block_broken_at_once_is_judged_at_the_next_dig() {
+fn a_block_broken_at_once_is_finished_at_the_next_dig() {
     var d = Digs.new()
-    let flower = pos(1, 2, 3)
+    let lantern = pos(1, 2, 3)
     let grass = pos(2, 2, 3)
-    d.client(START, flower, 1)
-    assert(is_kept(d.answered(1), []))
-    d.client(START, grass, 2)
+    assert(is_left(d.unfinished(), []))
+    d.client(START, lantern, 4u8, 1)
+    let left = d.unfinished()
+    assert(is_left(left, [lantern]) and left[0].face == 4u8)
+    d.client(STOP, lantern, 4u8, 2)
+    d.client(START, grass, UP, 3)
     d.told(grass, 0)
-    assert(is_kept(d.answered(2), [(flower, none)]))
-    // The second is broken, and the server said so.
-    d.client(START, flower, 3)
-    assert(is_kept(d.answered(3), []))
+    assert(is_kept(d.answered(3), []) and d.owed() == [])
+    d.told(lantern, 0)
+    // The server broke the grass at once too, and said so.
+    assert(is_left(d.unfinished(), []) and d.is_empty())
 }
 
 @test
-fn a_block_broken_at_once_is_judged_when_the_arm_rests() {
+fn a_block_broken_at_once_is_finished_when_the_client_moves_on() {
     var d = Digs.new()
-    let flower = pos(1, 2, 3)
-    d.client(START, flower, 1)
+    let lantern = pos(1, 2, 3)
+    d.client(START, lantern, UP, 1)
     d.swing()
-    // The server has not had the start yet.
-    assert(is_kept(d.clock(), []) and is_kept(d.clock(), []))
-    assert(is_kept(d.answered(1), []))
-    // Less than a second may have gone by at the first.
-    assert(is_kept(d.clock(), []))
-    assert(is_kept(d.clock(), [(flower, none)]))
-    d.told(flower, 9)
-    assert(d.is_empty())
+    for _ in 1..STILL {
+        assert(is_left(d.moved(), []))
+    }
+    assert(is_left(d.moved(), [lantern]))
+    d.client(STOP, lantern, UP, 2)
+    assert(is_left(d.moved(), []) and is_left(d.unfinished(), []))
 }
 
 @test
-fn a_long_dig_is_not_judged() {
+fn a_block_broken_at_once_is_finished_when_the_arm_rests() {
+    var d = Digs.new()
+    let lantern = pos(1, 2, 3)
+    d.client(START, lantern, UP, 1)
+    d.swing()
+    // Less than a second may have gone by at the first.
+    assert(is_left(d.rested(), []))
+    assert(is_left(d.rested(), [lantern]))
+    d.client(STOP, lantern, UP, 2)
+    assert(is_left(d.rested(), []))
+}
+
+@test
+fn a_long_dig_is_not_finished() {
     var d = Digs.new()
     let obsidian = pos(1, 2, 3)
-    d.client(START, obsidian, 1)
-    assert(is_kept(d.answered(1), []))
+    d.client(START, obsidian, UP, 1)
     for _ in 0..10 {
         d.swing()
-        assert(is_kept(d.clock(), []))
+        assert(is_left(d.rested(), []))
+        for _ in 0..20 {
+            d.swing()
+            assert(is_left(d.moved(), []))
+        }
     }
-    d.client(STOP, obsidian, 2)
+    d.client(STOP, obsidian, UP, 2)
     d.told(obsidian, 0)
-    assert(is_kept(d.answered(2), []))
+    assert(is_kept(d.answered(2), []) and d.is_empty())
 }
 
 @test
 fn an_aborted_dig_is_forgotten() {
     var d = Digs.new()
     let here = pos(1, 2, 3)
-    d.client(START, here, 1)
+    d.client(START, here, UP, 1)
     d.told(here, 1)
-    d.client(ABORT, here, 2)
+    d.client(ABORT, here, UP, 2)
     assert(d.is_empty())
     // A finish without a start is no dig the client can have made.
-    d.client(STOP, here, 3)
+    d.client(STOP, here, UP, 3)
     assert(d.is_empty() and is_kept(d.answered(3), []))
 }
 
@@ -368,15 +424,15 @@ fn an_aborted_dig_is_forgotten() {
 fn digging_the_same_block_again_waits_for_both() {
     var d = Digs.new()
     let here = pos(1, 2, 3)
-    d.client(START, here, 1)
+    d.client(START, here, UP, 1)
     d.told(here, 9)
-    d.client(STOP, here, 2)
+    d.client(STOP, here, UP, 2)
     // Under latency the next dig of the block can start before the answer to the first.
-    d.client(START, here, 3)
-    assert(is_kept(d.answered(2), [(here, some(9))]))
+    d.client(START, here, UP, 3)
+    assert(is_kept(d.answered(2), [(here, 9)]))
     d.told(here, 9)
-    d.client(STOP, here, 4)
-    assert(is_kept(d.answered(4), [(here, some(9))]))
+    d.client(STOP, here, UP, 4)
+    assert(is_kept(d.answered(4), [(here, 9)]))
 }
 
 @test
@@ -384,37 +440,22 @@ fn a_whole_chunk_settles_a_dig() {
     var d = Digs.new()
     let here = pos(-1, 64, -17)
     let there = pos(16, 64, 0)
-    d.client(START, here, 1)
+    d.client(START, here, UP, 1)
     d.told(here, 9)
-    d.client(STOP, here, 2)
-    d.client(START, there, 3)
+    d.client(STOP, here, UP, 2)
+    d.client(START, there, UP, 3)
     d.told(there, 9)
-    d.client(STOP, there, 4)
+    d.client(STOP, there, UP, 4)
     // The chunk of the first block: x -1, z -2.
     d.chunk(-1, -2)
-    assert(is_kept(d.answered(4), [(there, some(9))]))
+    assert(is_kept(d.answered(4), [(there, 9)]))
 }
 
 @test
 fn only_so_many_digs_wait() {
     var d = Digs.new()
     for i in 0i64..200i64 {
-        d.client(START, pos(i, 0, 0), i32.wrap(i) + 1)
+        d.client(START, pos(i, 0, 0), UP, i32.wrap(i) + 1)
     }
     assert(d.list.len() == MOST)
-}
-
-@test
-fn the_last_of_three_flowers_is_judged_too() {
-    var d = Digs.new()
-    let flowers = [pos(10, -60, 7), pos(9, -60, 10), pos(9, -60, 6)]
-    for (i, at) in flowers.enumerate() {
-        d.client(START, at, i32.wrap(i) + 4)
-        d.swing()
-    }
-    assert(is_kept(d.answered(6), [(flowers[0], none), (flowers[1], none)]))
-    d.told(flowers[0], 9)
-    d.told(flowers[1], 9)
-    assert(is_kept(d.clock(), []))
-    assert(is_kept(d.clock(), [(flowers[2], none)]))
 }

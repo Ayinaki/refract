@@ -5,7 +5,7 @@ module steps.s498_573.entities
 import step.{Ctx, Handler}
 import steps.s498_573.forms.{particle_data, value}
 import steps.s498_573.store.{Store}
-import types.v1161.{MAX_LIST, S_FLOAT, S_INT, next}
+import types.v1161.{MAX_LIST, S_BYTE, S_FLOAT, S_INT, next}
 import wire.{Writer}
 
 const BEE: i32 = 4
@@ -72,6 +72,17 @@ impl Handler<Store> for SpawnEntity {
     }
 }
 
+// The data 1.14.4 has inside a spawn: a new entity's flags, 0, and nothing else, for the next
+// metadata packet has the rest. An empty list would do, but 1.8 to 1.10.2 take one for a list that
+// was never read, look for their own and log a NullPointerException (both spawn packets' getters,
+// 1.8.9 and 1.10.2 jars).
+fn new_data(w: mut Writer) {
+    w.u8(0)
+    w.varint(S_BYTE)
+    w.u8(0)
+    w.u8(0xff)
+}
+
 /// The next metadata packet updates the defaults of the newly spawned mob.
 pub struct SpawnLiving {}
 
@@ -83,12 +94,12 @@ impl Handler<Store> for SpawnLiving {
         let kind = try ctx.r.varint()
         ctx.w.varint(try ctx.store.down.entity(kind))
         try ctx.r.copy_to(mut ctx.w, 33usize)
-        ctx.w.u8(0xff)
+        new_data(mut ctx.w)
         ctx.store.kinds.insert(id, kind)
     }
 }
 
-/// Players also need an inline metadata terminator.
+/// A player's spawn has data in it as well.
 pub struct SpawnPlayer {}
 
 impl Handler<Store> for SpawnPlayer {
@@ -96,7 +107,7 @@ impl Handler<Store> for SpawnPlayer {
         let id = try ctx.r.varint()
         ctx.w.varint(id)
         try ctx.r.copy_to(mut ctx.w, 42usize)
-        ctx.w.u8(0xff)
+        new_data(mut ctx.w)
         ctx.store.kinds.insert(id, PLAYER)
     }
 }

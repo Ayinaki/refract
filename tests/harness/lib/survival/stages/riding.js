@@ -14,7 +14,7 @@ const KINDS = [
   { what: 'mule', nbt: chested(0), slots: 17, title: 'Mule', then: chest(() => 2) },
   // Three columns, with the stone in the second row. Up to 1.10 it is a donkey, which has five.
   { what: 'llama', nbt: `${chested(3)},Strength:3`, slots: p => p < 315 ? 17 : 11, title: 'Llama', then: chest(p => p < 315 ? 7 : 5) },
-  { what: 'camel', nbt: SADDLE, slots: 2, title: 'Horse' },
+  { what: 'camel', nbt: SADDLE, slots: 2, title: 'Camel' },
   { what: 'nautilus', nbt: `Owner:[I;1,2,3,4],${SADDLE}`, sneak: true, kind: p => p < 774 ? 'hopper' : 'horse', slots: p => p < 774 ? 5 : 2, title: 'Nautilus', then: saddle }
 ]
 const of = (value, protocol) => typeof value === 'function' ? value(protocol) : value
