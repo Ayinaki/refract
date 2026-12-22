@@ -42,9 +42,10 @@ packets. Its rows marked "Open" are what is left:
 - **A creative player's stack comes back without what the version doesn't know**: an item model, a maximum stack size, a book's
   colours. Only when that player moves it. Start: the marks in `engine/types/substitute.calx` and `patch.calx`.
 - **Items newer than the client have no look of their own before 1.14.** They show as their stand-in.
-- **Names and lore lose their colours** on 1.12.2 and older, and a coloured name is gone for everyone once a creative player on
+- **Names and lore of items lose their colours** on 1.12.2 and older, and a coloured name is gone for everyone once a creative player on
   such a client moves the item. *Measured.* The two functions to replace are named in the
-  [request](requests/steps-legacy-items.md).
+  [request](requests/steps-legacy-items.md). `legacy` in `engine/steps/s340_393/legacy.calx` writes a component as the codes those versions have; it does
+  that for entities and teams already.
 
 ### Blocks
 
