@@ -260,6 +260,39 @@ fn local_passenger_has_priority_and_dismount_stops_boat_input() ! Error {
     server(out, 21, "000000003f80000000")
 }
 
+fn mob(id: i32) -> List<u8> {
+    var raw = Writer.new()
+    raw.varint(id)
+    raw.raw([0; 16])
+    // A zombie, its place, angles and speed, and no data.
+    raw.u8(54)
+    raw.raw([0; 33])
+    raw.u8(255)
+    return raw.into_bytes()
+}
+
+@test
+fn a_rider_sits_down_once_the_client_has_it_and_its_mount() ! Error {
+    var t = try translator(107)
+    var out = Output.new()
+    // In view the mount comes first and then its rider, or the other way around. The server names
+    // the riders after each of them.
+    for (first, second) in [(1, 2), (4, 3)] {
+        let riding = if first == 1 { "010102" } else { "030104" }
+        _ = t.clientbound(3, mob(first), mut out)
+        _ = t.clientbound(0x40, from_hex(riding), mut out)
+        assert(out.problems.is_empty() and out.to_client.is_empty())
+        _ = t.clientbound(3, mob(second), mut out)
+        _ = t.clientbound(0x40, from_hex(riding), mut out)
+        client(out, 27, if first == 1 { "000000020000000100" } else { "000000040000000300" })
+    }
+    // Out of view and back.
+    _ = t.clientbound(0x30, from_hex("0102"), mut out)
+    _ = t.clientbound(3, mob(2), mut out)
+    _ = t.clientbound(0x40, from_hex("010102"), mut out)
+    client(out, 27, "000000020000000100")
+}
+
 @test
 fn signs_sounds_effects_and_unloads_reach_legacy_packet_ids() ! Error {
     var t = try translator(110)
