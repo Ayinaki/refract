@@ -28,8 +28,6 @@ Take an entry out in the pull request that fixes it, and add what you find. What
   block, because the game picks by itself. *Read in code.* Start: `engine/steps/s777_778/looks.calx`.
 - **Two slabs on each other are another material** where the game lacks the slabs, although it has the whole block or the pack shows it: two orange wool slabs are acacia planks on every version up to 26.2, and two
   slabs of deepslate bricks are stone bricks up to 1.16.5. *Read from the tables.* Begun on the branch `textures/double-slabs`: they go where their whole block goes. Start: `whole_of` in `tools/datagen/mapbuild.calx` there.
-- **A server's own pack that changes a block's file isn't noticed on 1.8 to 1.12.2**, because the search goes by the newer names of the blocks and those games' files have others. A newer block that borrows a line of
-  that file then shows as the server's picture and not as its stand-in. *Read in code.* Start: `carriers` in `plugin/theirs.calx`, with the names `tools/textures/old.js` knows.
 - **After a plugin's resource pack** players on 1.20.3 to 26.3 see stand-ins, because nobody knows which files that pack has. Calcite knows the files of the pack it makes from its plugins' assets, and
   could tell. *Read in code.* Start: `OtherPack` in `engine/steps/s777_778/packs.calx`.
 - **A pack of the server's own over 10 MB** goes to players on 1.20.2 and older without the newer textures, and so does a pack from another plugin. Why, and how smaller ones are joined, is in
