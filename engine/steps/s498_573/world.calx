@@ -1,7 +1,7 @@
 /// Spanning sections, biome columns and block updates for 1.14.4.
 module steps.s498_573.world
 
-import nbt.tag.{Form, copy, read}
+import nbt.tag.{Form, read, write}
 import std.nbt.{Tag}
 import step.{Ctx, Handler}
 import steps.s498_573.store.{Store}
@@ -20,9 +20,10 @@ impl Handler<Store> for Chunk {
         let mask = try ctx.r.varint()
         if mask < 0 or mask > 65535 { fail "invalid section mask {mask}" }
         ctx.w.varint(mask)
-        try copy(mut ctx.r, mut ctx.w, Form.Named, Form.Named)
+        let heightmaps = try read(mut ctx.r, Form.Named)
         var columns = Writer.new()
-        if full { try biomes(mut ctx.r, mut columns) }
+        if full { try biomes(mut ctx.r, tops(heightmaps), mut columns) }
+        write(mut ctx.w, Form.Named, heightmaps)
         var data = Reader.new(try ctx.r.byte_array(2097152usize))
         var out = Writer.new()
         for y in 0..16 {
@@ -39,20 +40,51 @@ impl Handler<Store> for Chunk {
     }
 }
 
-// ChunkBiomeContainer indexes cells by y * 16 + z * 4 + x. Choose the
-// layer at Y=64 for the client's single biome per column.
-fn biomes(r: mut Reader, w: mut Writer) ! Error {
-    try r.skip(16usize * 64usize)
-    for _ in 0..4 {
-        var row = Writer.new()
-        for _ in 0..4 {
-            let biome = try r.i32()
-            for _ in 0..4 { row.i32(biome) }
-        }
-        let bytes = row.into_bytes()
-        for _ in 0..4 { w.raw(bytes) }
+// The layer for a column nothing is known about: y 124 to 127, at the sea where the world is shown
+// 64 blocks up (`world.lift` in `s754_755`), and above the ground where it isn't.
+const LAYER: usize = 31
+
+/// The layer of biome cells each column's highest block is in, by `z * 16 + x`. A 1.15 height map has
+/// 256 entries of 9 bits that go on from one long to the next: the y above the highest block.
+fn tops(heightmaps: Tag?) -> List<usize> {
+    var out = List<usize>()
+    out.reserve(256usize)
+    var surface = Tag.End
+    if let maps = heightmaps {
+        surface = maps.get(String("WORLD_SURFACE")) ?? maps.get(String("MOTION_BLOCKING")) ?? Tag.End
     }
-    try r.skip(47usize * 64usize)
+    let Tag.LongArray(words) = surface else {
+        for _ in 0..256 { out.push(LAYER) }
+        return out
+    }
+    for column in 0usize..256usize {
+        let bit = column * 9usize
+        let word = bit / 64usize
+        let shift = bit % 64usize
+        if (bit + 8usize) / 64usize >= words.len() {
+            out.push(LAYER)
+            continue
+        }
+        var y = u64.wrap(words[word]) >> u64(shift)
+        if shift > 55usize { y = y | (u64.wrap(words[word + 1usize]) << (64u64 - u64(shift))) }
+        let above = usize.wrap(y & 511u64)
+        out.push(if above == 0usize { 0usize } else if above > 256usize { 63usize } else { (above - 1usize) / 4usize })
+    }
+    return out
+}
+
+// ChunkBiomeContainer indexes cells by y * 16 + z * 4 + x. The client has one biome for a whole column and
+// takes the colours of its grass, water and sky and its rain or snow from it, so it gets the one at
+// the ground. Further down there are cave biomes.
+fn biomes(r: mut Reader, layers: List<usize>, w: mut Writer) ! Error {
+    var cells = List<i32>()
+    cells.reserve(1024usize)
+    for _ in 0..1024 { cells.push(try r.i32()) }
+    for z in 0usize..16usize {
+        for x in 0usize..16usize {
+            w.i32(cells[layers[z * 16usize + x] * 16usize + z / 4usize * 4usize + x / 4usize])
+        }
+    }
 }
 
 fn section(ids: Ids, r: mut Reader, w: mut Writer) ! Error {

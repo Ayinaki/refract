@@ -65,20 +65,18 @@ packets. Its rows marked "Open" are what is left:
 - **Placing and using has not been gone through**: both halves of doors, beds and tall plants after a refusal, slabs onto slabs,
   blocks that turn by the player's look, placing against a stand-in, buckets and waterlogging before 1.13, and every block that
   answers a click. `place`, `use` and `refused` in the survival suite cover samples.
-- **The biome may be read at the wrong height** on 1.14.4 and older, whose world is shown 64 blocks higher. Water, grass and rain
-  would have the wrong colour in places. *Read in code.*
 - Known from #147: a hole dug from more than 5.5 blocks away stays open on the client, a sign put back has no text, and a bucket
   emptied under spawn protection can leave water only the client sees. *Read in code.*
 
 ### Movement
 
 - **Blocks that are lower or narrower on the client than on the server.** On 1.8.9 the barrel, shulker boxes and soul soil are 1/8
-  lower, a lily pad 1/64 high instead of 3/32, a ladder 1/8 thick instead of 3/16, a hopper's floor 5/8 instead of 11/16. Sculk
+  lower, and a hopper's floor is 5/8 instead of 11/16. Sculk
   sensors, candle cakes and big dripleaf differ too, and the blocks above that are not solid have no box at all. A player on or
   beside one may be put back again and again. *Read in the client's files.* Not tried against Calcite, and the other versions
-  are not compared. minecraft-data's 1.8 boxes are those of 1.9, so a 1.8 bot can't show it by walking.
-  Idea for a fix: a step that remembers where such blocks are, as `engine/types/fires.calx` does for fire, and lifts the player's
-  height to the server's on the way up.
+  are not compared.
+  Idea for a fix: better stand-ins, or a step that remembers where such blocks are, as `engine/steps/s047_107/thin.calx` does for
+  ladders and lily pads, and gives the server a place outside of them.
 - **Beds, elytra and game modes** have stages on the branch `steps/modes`, which found no fault. They need rows in
   [TESTING](TESTING.md) and a pull request. More kinds of teleport are on `harness/teleport-kinds`.
 
