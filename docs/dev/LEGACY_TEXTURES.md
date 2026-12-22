@@ -154,6 +154,9 @@ Because there are so few, three rules are other than on 1.13 and newer:
   two, and hardly anyone lays them down. A trunk keeps all three or gets none, because its rings would be on the wrong side.
 - **What has a stand-in of its own kind waits**: a jungle button that shows as another button, a flower that shows as a flower. So does what fits badly.
 
+**What grows in water stays water.** Before 1.13 a block can't be a plant and water at once. Seagrass and kelp on a spare line would be holes of
+air in the sea, so they go as the water they stand in.
+
 A line has room for one model. Where the newest game puts several together, such as the parts of a sculk shrieker, the plugin joins them if they
 lie alike and don't mean two pictures by one name. 1.8 to 1.8.9 take a model's parent or its elements but not both, so the pack has them joined there.
 
@@ -271,7 +274,7 @@ install something, which is what Refract is there to avoid.
 
 | | |
 |---|---|
-| A pack | 166 KB on 1.8.9, about 90 on 1.9 to 1.12.2 and 20 to 615 on 1.14 and newer with items alone. The blocks take 1.12.2 from 88 to 303 KB, 1.13.2 from 85 to 776, 1.14.4 from 615 to 1,077, 1.16.1 from 538 to 972, 1.18.2 from 444 to 669, 1.20.1 from 315 to 422 and 1.21.11 from 128 to 161. 1.21.1 has 348 |
+| A pack | With items alone about 90 KB on 1.9 to 1.12.2 and 20 to 615 on 1.14 and newer. The blocks take 1.12.2 from 88 to 303 KB, 1.13.2 from 85 to 776, 1.14.4 from 615 to 1,077, 1.16.1 from 538 to 972, 1.18.2 from 444 to 669, 1.20.1 from 315 to 422 and 1.21.11 from 128 to 161. 1.21.1 has 348, and 1.8.9 has 166 |
 | Fetched on the first start | 2.0 MB in eleven parts, out of a client of 42.6 MB |
 | On the server's disk | 13.8 MB, every version's pack |
 | In the plugin | 820 KB: the recipe for the packs and the table of what to send as what |
