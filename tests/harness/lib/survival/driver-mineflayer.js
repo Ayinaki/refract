@@ -48,6 +48,15 @@ function onePerTick (client) {
   }
 }
 
+// Keeps the last move that was sent, for `press`.
+function remembersMove (client) {
+  const write = client.write
+  client.write = function (name, params) {
+    if (/^(?:position|position_look|look)$/.test(name)) client.lastMove = { ...client.lastMove, ...params }
+    return write.call(this, name, params)
+  }
+}
+
 // 1.21.2 and 1.21.3 answer a teleport with the move first and the confirmation behind it. mineflayer
 // sends every version's in the order the others have.
 export function confirmsLast (client) {
@@ -118,6 +127,7 @@ export class MineflayerDriver {
     client.on('state', watch)
     traceClient(client, this.trace, report)
     if (protocol >= 768) onePerTick(client)
+    remembersMove(client)
     if (protocol === 768) confirmsLast(client)
     if (protocol <= 754) quietTransactions(client)
     const emit = client.emit
@@ -329,10 +339,16 @@ export class MineflayerDriver {
   /** Uses the held item on nothing. */
   useItem () { this.bot.activateItem() }
 
-  /** What the game sends for one hand of a right click (from 1.9): on the block at `pos`, or in the air without it. */
+  /**
+   * What the game sends for one hand of a right click (from 1.9): on the block at `pos`, or in the air without it.
+   * From 1.17 to 1.20.6 it says where it is right before each use in the air.
+   */
   press (hand, pos, face = 1) {
     const sequence = this.protocol >= 759 ? this.sequence() : 0
-    if (!pos) return this.write('use_item', { hand, sequence, rotation: { x: 0, y: 0 } })
+    if (!pos) {
+      if (this.protocol >= 755 && this.protocol <= 766) this.write('position_look', { ...this.wire.lastMove })
+      return this.write('use_item', { hand, sequence, rotation: { x: 0, y: 0 } })
+    }
     const [side, top] = this.protocol < 315 ? [8, 16] : [0.5, 1]
     this.write('block_place', {
       hand, location: this.toClient(pos), direction: face, cursorX: side, cursorY: top, cursorZ: side,
