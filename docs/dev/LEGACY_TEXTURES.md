@@ -17,7 +17,7 @@ repository, the plugin file, a release, a CI cache or an artifact, screenshots w
 
 - **Every missing item has its own look on 1.14 and newer.** 809 items on 1.14.4, 28 on 26.3, with
   Minecraft's own models and textures.
-- **Blocks are harder.** A game has only so many states to spare. 1.16.5 shows 209 of the 548 blocks it lacks as they are, and
+- **Blocks are harder.** A game has only so many states to spare. 1.16.5 shows 211 of the 548 blocks it lacks as they are, and
   1.21.1 65 of 251: full cubes, leaves, plants, flat things, doors, trapdoors and fence gates. Most stairs and slabs, all walls and fences,
   and everything a game draws in code can't have their look. [BLOCK_LOOKS](../BLOCK_LOOKS.md) lists every block with the reason. The other versions follow.
 - **On 1.8 to 1.12 there is little to gain.** There are looks to spare for about 60 of 900 missing blocks, and
