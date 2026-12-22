@@ -2,6 +2,7 @@
 // charged, so the same sword must do the same to the same animal whatever the client's version.
 import { HOME } from '../context.js'
 import { entityData, hit, listen, summon } from '../entities.js'
+import { pushOf } from '../player.js'
 
 /** An iron sword does 6, once it has charged for 12.5 ticks. */
 const SWORD = 6
@@ -49,7 +50,17 @@ export default {
       const health = await entityData(server, ctx.username, 'Health')
       if (shown !== health) ctx.problem(`the client shows ${shown} health after a zombie's blow, the server has ${health}`)
       if (!heard.since(start, /^entity_velocity$/).some(p => p.data.entityId === client.selfId())) ctx.problem('the blow did not push the player')
-      return { damage, swept: rows.map(r => r.swept), health }
+
+      // A wind charge bursts on the ground beside the player: a push away from it and up, on top of their own motion.
+      await server.ask('kill @e[type=!minecraft:player]')
+      await server.order(`tp ${ctx.username} ${x} -60 ${z} 180 0`)
+      await ctx.idle(700 + latency)
+      const burst = Date.now()
+      await server.order(`summon minecraft:wind_charge ${x + 1} -58 ${z} {Motion:[0.0d,-0.6d,0.0d]}`)
+      const push = await ctx.until(() => heard.since(burst, /^(?:add_entity_motion|explosion)$/).map(p => pushOf(p, client.selfId())).find(Boolean), 3000 + latency)
+      if (!push) ctx.problem('a wind charge burst at the player, and did not push them', ctx.packets(/entity_velocity|explosion|add_entity_motion|spawn_entity/, burst))
+      else if (!(push.x < 0 && push.y > 0)) ctx.problem(`a wind charge on the player's left pushed them by ${JSON.stringify(push)}`)
+      return { damage, swept: rows.map(r => r.swept), health, push, summary: push && `a wind charge adds ${[push.x, push.y, push.z].map(round).join(', ')} to the player's motion` }
     } finally {
       heard.stop()
       await server.ask(`effect give ${ctx.username} minecraft:instant_health 1 5 true`)
