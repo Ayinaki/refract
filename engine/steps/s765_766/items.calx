@@ -24,6 +24,7 @@ import steps.s765_766.store.{Store, named}
 import types.heads.{give_id}
 import types.inside.{Held}
 import types.json_text.{stored_json}
+import types.modifiers.{has_word}
 import types.substitute.{rarity_color, has_enchantments, json_name, mark, stand_in, step_named}
 import wire.{MAX_STRING, Reader, Writer}
 
@@ -721,6 +722,7 @@ fn modifiers(s: Store, r: mut Reader) -> List<Tag> ! Error {
         let group = try r.varint()
         let a = attribute else continue
         let attr = named(s.attributes_765, a) else continue
+        if not has_word(attr, s.client) { continue }
         let slots = if group >= 0 and group < 10 { SLOT_GROUPS[usize.wrap(group)] } else { "" }
         for slot in slots.split(" ") {
             var m = LinkedMap<String, Tag>()
