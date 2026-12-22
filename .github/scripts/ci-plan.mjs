@@ -174,7 +174,7 @@ export function inWords (jobs, reached, since) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [file, option, since] = process.argv.slice(2)
   if (option && (option !== '--since' || !/^[0-9a-f]{40}$/.test(since))) throw new Error('usage: ci-plan.mjs [reach.json [--since <commit>]]')
-  let reached = { ...EVERYTHING, why: ['Nothing says what has changed since everything was green.'] }
+  let reached = { ...EVERYTHING, why: ['There is nothing to compare with, so everything was asked for.'] }
   if (file) {
     try {
       reached = understood(JSON.parse(fs.readFileSync(file, 'utf8')))
