@@ -231,7 +231,7 @@ test('a gallery has every look of a pack once, and each block has a place of its
     assert.ok(looks.some(s => s.startsWith('leaf_litter[')))
   }
   assert.equal(new Set(Array.from({ length: PICTURE }, (_, i) => spot(i).join())).size, PICTURE)
-  assert.deepEqual(pictures('1.12.2'), [])
+  assert.deepEqual(pictures('26.4.1'), [])
 })
 
 test('a block to click has a place where the game moves no plant, and the player on its open side', () => {
