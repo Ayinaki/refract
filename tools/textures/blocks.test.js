@@ -4,6 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { deflateSync } from 'node:zlib'
 import { carriers } from './carriers.js'
+import { CLIENTS } from './clients.js'
 import { match, way } from './match.js'
 import { shownOn } from './shown.js'
 import { dots, reach, shapeOf, still } from './states.js'
@@ -183,7 +184,7 @@ test('a pack that changes a real block, or misses a look, is found', () => {
 })
 
 test('every look in the engine\'s table has a state no real block has', () => {
-  for (const protocol of [47, 754, 767]) {
+  for (const protocol of [47, ...CLIENTS.filter(c => c.blocks).flatMap(c => c.protocols)]) {
     const { looks, real } = shownOn(protocol)
     assert.ok(looks.length > 0)
     const lent = new Set(real.map(p => p[0]))
