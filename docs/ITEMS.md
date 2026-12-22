@@ -160,6 +160,25 @@ The game puts a block down by itself before the server has answered, or doesn't.
 | `brown_dye` | an item as a block | `cocoa_beans` | 1.8 to 1.13.2 | This was the dye before 1.14. |
 | `end_rod`, `lightning_rod` (8) | a block as an item | `blaze_rod` | 1.8 to 1.8.9 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
 
+**What that costs in looks.** Being usable goes before looks. Up to 1.12.2 a lantern shown as a torch could never be hung from a ceiling,
+so it is dust now, which looks less like one. Each still has its own name, and once placed the block looks as it did. In the
+inventory, in the hand and on the ground the game draws the stand-in, a flat picture. These are the same on 1.8, 1.9 to 1.11.2 and 1.12.2:
+
+| Item | Looks like | Looked like | Better or worse |
+|---|---|---|---|
+| Lanterns, also soul and copper ones | A heap of glowstone dust | A torch | **Worse.** All ten looked alike before too |
+| `candle` | A bone, held like a tool from 1.9 on | A torch | **Worse** |
+| Colored candles | A dye of their color | A torch | The shape is worse. The color is right now, and tells the 16 apart |
+| Corals and their fans | A dye of their color | A flower of about that color | **Worse**: the shape is gone, the color stays |
+| Dead corals and their fans | Gray dye | A dead bush | **Worse** |
+| `crimson_roots`, `warped_roots`, `nether_sprouts` | Red or cyan dye | A dead bush | The shape is worse, the color better |
+| `hanging_roots` | A stick, held like a tool from 1.9 on | A dead bush | **Worse** |
+| `weeping_vines`, `twisting_vines` | Red or cyan dye | Green vines | The shape is worse, the color better |
+| Campfires | Blaze powder | A torch | **Worse** |
+
+Refract's resource pack changes this from 1.14 on, where every item looks like itself. The pack for 1.8, which is off by default, has none of
+these items, and 1.9 to 1.13.2 have no look for them: those games can only give one to items that don't stack.
+
 ### Used another way
 
 What holding the use button does in the player's own game.

@@ -27,7 +27,9 @@ Each folder has `version.json`, `protocol.json`, `packetNames.json`, `blocks.jso
 `enchantments.json`, `biomes.json`, `attributes.json`, `instruments.json`, `foods.json` and
 `materials.json`, in the formats of minecraft-data's 26.1 files.
 
-`packetNames.json` is the one file minecraft-data has no equivalent of. Per state and bound it
+`rarities.json` has the items whose name isn't white, with their rarity. minecraft-data has no such file.
+
+`packetNames.json` is the other file minecraft-data has no equivalent of. Per state and bound it
 lists every packet in ID order with the name `protocol.json` uses and Mojang's registry name
 (`null` for the pre-Netty ping, which has none):
 
@@ -129,7 +131,7 @@ from a jar is committed; jars, reports and disassembly stay in the tool cache.
 | Registry-keyed mappers in `protocol.json` (data component, particle, consume effect, position source, slot display, recipe display, recipe book category, command argument, command suggestion, game rule, attribute, debug subscription and entity data serializer types) | `reports/registries.json` by protocol ID, keeping minecraft-data's name for every entry it had. |
 | Wire layouts of packets and types | minecraft-data 26.1's, carried unchanged unless the jar shows a change. Every change was read from the new jar's codecs with javap, written by hand in `tools/supplement/layouts/<version>.mjs` with the class it came from, and compared with Calcite's branch for that version where one exists (26.3: `dbd4af75`, 26.4: `52f85d2b`, main for 26.4.1: `29d55d1a`). 26.2 has no Calcite branch. Where the jar and Calcite disagreed, the jar was followed; they did not disagree on anything in these layouts. (The first 26.4 file did read `dispense_behavior` wrongly from the jar and Calcite had it right: see "Data components with no stream codec".) |
 | `blocks.json` | `reports/blocks.json` (IDs, states, defaults) and the running game's block classes (hardness, resistance, light, transparency, bounding box, harvest tools, loot table key). `material` and `drops` are carried by name from the previous version (see below); for new blocks they are derived. |
-| `items.json`, `entities.json`, `particles.json`, `sounds.json`, `effects.json`, `attributes.json`, `instruments.json`, `foods.json` | `reports/registries.json`, the generated item component reports and the game's classes. `sounds.json` IDs are registry IDs plus one, as in minecraft-data. |
+| `items.json`, `entities.json`, `particles.json`, `sounds.json`, `effects.json`, `attributes.json`, `instruments.json`, `foods.json`, `rarities.json` | `reports/registries.json`, the generated item component reports and the game's classes. `sounds.json` IDs are registry IDs plus one, as in minecraft-data. |
 | `enchantments.json`, `biomes.json` | The generated datapack files, in the order the server sends its `registry_data`. Biome `category` is carried (new biomes get `none`). |
 | `materials.json` | Carried from 26.1, item IDs remapped by name. No tool item was added in 26.2 to 26.4.1. |
 
