@@ -104,7 +104,7 @@ export async function runSurvival ({ client: version, stages, plugin, calcite, t
           if (still) throw new Error(`no clean start: ${still}`)
         }
         server.unloaded = 0
-        ctx = new StageContext({ server, client, log, options: { latency, clicks } })
+        ctx = new StageContext({ server, client, log, options: { latency, clicks, packs } })
         await timed((async () => {
           result.detail = await stage.run(ctx) ?? null
           await ctx.compare()

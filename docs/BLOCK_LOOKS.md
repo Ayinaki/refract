@@ -7,8 +7,8 @@ models and textures. The block then goes to the game as a *spare state*: a state
 just like another state of it. The real block goes as that other one. [LEGACY_TEXTURES.md](dev/LEGACY_TEXTURES.md) tells how it works.
 
 A game has only so many of those, so not every block can have its look. One gets it only if all its states can, and if it isn't worse
-than its stand-in in what a player bumps into, sees by or waits for. Blocks that players meet most go first: those that the world is
-made of, by how much of it there is, then those that players build with. The rest go as the closest block the game has, as before.
+than its stand-in in what a player bumps into, sees by or waits for. Blocks that players meet most go first: what the ground is made of,
+what stands on it or lies in it, and what is crafted. The rest go as the closest block the game has, as before.
 
 This page says what Refract sends. What was seen in Mojang's own game is in
 [LEGACY_TEXTURES.md](dev/LEGACY_TEXTURES.md#how-it-works).
