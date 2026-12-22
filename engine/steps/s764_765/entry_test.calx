@@ -323,10 +323,10 @@ fn a_players_team_is_theirs_and_around_their_line_too() ! Error {
 @test
 fn explosions_and_ticking_lose_what_1_20_2_lacks() {
     var t = translator(State.Play)
-    // No blocks; interaction 0, particles explosion (23) and explosion_emitter (22), sound
-    // entity.generic.explode (546 + 1).
+    // No blocks; interaction 0, particles explosion (23) and explosion_emitter (22), the sound's name
+    // "a:b", without a range.
     let head = "{zeros(28)}00{zeros(12)}"
-    let boom = down(mut t, State.Play, "explosion", "{head}001716a304")
+    let boom = down(mut t, State.Play, "explosion", "{head}00171603613a6200")
     assert(boom == ["{cb("explosion")}:{head}"], "{boom}")
     assert(down(mut t, State.Play, "game_state_change", String("0d00000000")).len() == 0usize)
     let rain = down(mut t, State.Play, "game_state_change", String("0100000000"))
