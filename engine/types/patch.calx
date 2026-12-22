@@ -17,9 +17,15 @@ import wire.{Reader, Writer, from_hex, to_hex}
 pub const CUSTOM_DATA: i32 = 0
 pub const CUSTOM_NAME: i32 = 6
 pub const ITEM_NAME: i32 = 9
-/// The components a resource pack picks a model by.
+/// The components a resource pack picks a model by, or that hide how it does.
+pub const MAX_DAMAGE: i32 = 2
+pub const DAMAGE: i32 = 3
+pub const UNBREAKABLE: i32 = 4
 pub const ITEM_MODEL: i32 = 10
+pub const ATTRIBUTE_MODIFIERS: i32 = 16
 pub const CUSTOM_MODEL_DATA: i32 = 17
+pub const TOOLTIP_DISPLAY: i32 = 18
+const LOOKED_AT: [i32; 7] = [MAX_DAMAGE, DAMAGE, UNBREAKABLE, ITEM_MODEL, ATTRIBUTE_MODIFIERS, CUSTOM_MODEL_DATA, TOOLTIP_DISPLAY]
 
 /// A component patch as it is written, with what a stand-in's mark and name need to know of it.
 pub struct Patch {
@@ -32,8 +38,8 @@ pub struct Patch {
     // `custom_data`'s own body starts.
     data: (usize, usize, usize)?
     names: List<(usize, usize)>
-    // `item_model` and `custom_model_data`, as `data`, behind their type. One the patch takes away
-    // is there with an empty place.
+    // Those of `LOOKED_AT`, as `data`, behind their type. One the patch takes away is there with an
+    // empty place.
     models: List<(i32, usize, usize, usize)> = []
     // The stack has a name of its own, or takes the item's away.
     has_name: bool
@@ -57,7 +63,7 @@ impl Patch {
         self.kept += 1
         if c == CUSTOM_DATA {
             self.data = some((start, inside, self.body.len()))
-        } else if c == CUSTOM_MODEL_DATA or c == ITEM_MODEL {
+        } else if LOOKED_AT.contains(c) {
             self.models.push((c, start, inside, self.body.len()))
         } else if c == CUSTOM_NAME or c == ITEM_NAME {
             self.names.push((start, self.body.len()))
@@ -81,7 +87,7 @@ impl Patch {
         self.gone_kept += 1
         if c == ITEM_NAME {
             self.has_name = true
-        } else if c == CUSTOM_MODEL_DATA or c == ITEM_MODEL {
+        } else if LOOKED_AT.contains(c) {
             self.models.push((c, 0, 0, 0))
         }
     }
@@ -190,11 +196,57 @@ impl Patch {
         return some(real)
     }
 
-    /// Gives a stack that says nothing itself of `c`, `ITEM_MODEL` or `CUSTOM_MODEL_DATA`, the body
-    /// `one` for it. `to` is its type in the destination.
-    pub fn give(mut self, c: i32, to: i32, one: Writer) {
-        if not self.models.any(|m| m.0 == c) {
-            self.add(c, to, one)
+    /// Whether the stack says something of `c`, one of `LOOKED_AT`, if only that it hasn't got it.
+    pub fn says(self, c: i32) -> bool {
+        return self.models.any(|m| m.0 == c)
+    }
+
+    /// The body of `c`, one of `LOOKED_AT`, if the stack has it.
+    pub fn body_of(self, c: i32) -> List<u8>? {
+        let at = self.models.position(|m| m.0 == c) else return none
+        let (_, start, inside, end) = self.models[at]
+        return if start < end { some(self.range(inside, end)) } else { none }
+    }
+
+    /// Gives a stack that says nothing itself of `c`, one of `LOOKED_AT`, the body `one` for it, and
+    /// says whether it did. `to` is its type in the destination.
+    pub fn give(mut self, c: i32, to: i32, one: Writer) -> bool {
+        if self.says(c) {
+            return false
+        }
+        self.add(c, to, one)
+        return true
+    }
+
+    /// Takes `c`, one of `LOOKED_AT`, out of the stack's own components.
+    pub fn take_out(mut self, c: i32) {
+        let at = self.models.position(|m| m.0 == c and m.1 < m.3) else return
+        let (_, start, _, end) = self.models.remove(at)
+        self.cut([(start, end)])
+    }
+
+    /// Notes `value` under `key` in the stack's custom data, which is of type `to` in the destination.
+    pub fn note(mut self, key: str, value: i32, to: i32) ! Error {
+        var fields = try self.custom_data()
+        fields.insert(String(key), Tag.Int(value))
+        self.cut_data()
+        self.add_nbt(CUSTOM_DATA, to, Tag.Compound(fields))
+    }
+
+    /// Takes the note under `key` out again and gives its value.
+    pub fn noted(mut self, key: str, to: i32) -> i32? ! Error {
+        if self.data == none {
+            return none
+        }
+        var fields = try self.custom_data()
+        let found = fields.remove(String(key)) else return none
+        self.cut_data()
+        if not fields.is_empty() {
+            self.add_nbt(CUSTOM_DATA, to, Tag.Compound(fields))
+        }
+        return match found {
+            Tag.Int(value) => some(value),
+            _ => none,
         }
     }
 
@@ -284,7 +336,7 @@ fn a_model_goes_in_and_out_around_the_mark() ! Error {
         var patch = Patch.new(false)
         patch.add(CUSTOM_DATA, 0, Writer.on(from_hex("0a010001610100")))
         patch.add(3, 3, Writer.on([1, 2, 3]))
-        patch.give(c, c, ours)
+        _ = patch.give(c, c, ours)
         _ = try patch.settle(down, 260, 1005, true, (0, 6))
         assert(patch.kept == 4 and (try patch.marked(770)) == some(260))
         assert((try patch.settle(up, 1005, 1016, false, (0, 6))) == 260)
@@ -298,12 +350,12 @@ fn a_model_goes_in_and_out_around_the_mark() ! Error {
         // What the server gave stays, and what it took away stays away.
         var own_model = Patch.new(false)
         own_model.add(c, c, theirs)
-        own_model.give(c, c, ours)
+        _ = own_model.give(c, c, ours)
         own_model.take_back(c, ours)
         assert(own_model.kept == 1 and own_model.body.len() == 3usize)
         var none_at_all = Patch.new(false)
         none_at_all.remove(c, c)
-        none_at_all.give(c, c, ours)
+        _ = none_at_all.give(c, c, ours)
         none_at_all.take_back(c, ours)
         assert(none_at_all.kept == 0 and none_at_all.gone_kept == 1)
     }

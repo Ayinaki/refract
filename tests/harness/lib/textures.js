@@ -48,8 +48,24 @@ const ITEMS = [
   ['warden_spawn_egg', 1372, null, 'ghast_spawn_egg']
 ]
 
+// From 1.9 to 1.13.2 only items that don't stack have a look, and what tells it is how worn they are
+// (tools/textures/worn.js). [item, what it goes as with how much wear, what the server must still have].
+// The disc's number depends on what else goes as a stone sword.
+const byWear = protocol => protocol > 47 && protocol < 477
+const WORN = [
+  ['copper_pickaxe', /^iron_pickaxe:1 unbreakable$/, {}],
+  ['copper_pickaxe[damage=95]', /^iron_pickaxe:123$/, { damage: 95 }],
+  ['copper_pickaxe[unbreakable={}]', /^iron_pickaxe:1 unbreakable$/, { unbreakable: {} }],
+  ['iron_pickaxe', /^iron_pickaxe:0$/, {}],
+  ['iron_pickaxe[damage=13]', /^iron_pickaxe:16$/, { damage: 13 }],
+  ['iron_pickaxe[damage=18]', /^iron_pickaxe:18$/, { damage: 18 }],
+  ['music_disc_pigstep', /^stone_sword:\d+ unbreakable$/, {}],
+  ['netherite_helmet[damage=406]', /^diamond_helmet:348$/, { damage: 406 }]
+]
+
 // The usual look of an item, with what tells a client that has the pack which model to draw.
 function dressedItem ([item, id, old, other], protocol, usual) {
+  if (byWear(protocol)) return usual
   if (protocol < 393) return old ?? usual
   if (usual === item) return usual
   const base = protocol < 769 && other ? other : usual
@@ -80,6 +96,10 @@ function shown (client, pos) {
 function stackLook (client, slot) {
   const item = client.bot.inventory.slots[slot]
   if (!item) return null
+  if (byWear(client.protocol)) {
+    const { Damage, Unbreakable } = item.nbt?.value ?? {}
+    return `${item.name}:${client.protocol < 393 ? item.metadata : Damage?.value ?? 0}${Unbreakable ? ' unbreakable' : ''}`
+  }
   if (client.protocol < 393) return `${item.type}:${item.metadata}`
   const component = type => item.components?.find(c => c.type === type)?.data
   const model = item.nbt?.value?.CustomModelData?.value ?? component('custom_model_data') ?? component('item_model')
@@ -162,11 +182,35 @@ async function visit ({ server, port, protocol, answer, username, trace, log }) 
       if (got?.name !== item || got.count !== 3 || Object.keys(got.components).length) report.problems.push(`after a click the server has ${JSON.stringify(got)}, not 3 ${item}`)
     }
     report.moved = Object.fromEntries(ITEMS.map(([item], i) => [item, stackLook(client, 9 + i)]))
+    if (byWear(protocol) && answer && ANSWERS[answer].look) await wornItems(client, server, report)
     client.alive()
     return { client, report }
   } catch (e) {
     report.problems.push(e.message)
     return { client, report }
+  }
+}
+
+// The same for items told by their wear, which must not change what the server has.
+async function wornItems (client, server, report) {
+  for (const [i, [item]] of WORN.entries()) await server.setSlot(36 + i, item, 1)
+  await until(() => WORN.every((_, i) => client.bot.inventory.slots[36 + i]), 5000)
+  const look = from => WORN.map((_, i) => stackLook(client, from + i))
+  report.worn = look(36)
+  for (const i of WORN.keys()) {
+    await client.click(36 + i)
+    await sleep(120)
+    await client.click(18 + i)
+    await sleep(120)
+  }
+  await sleep(400)
+  const kept = await server.inventory()
+  const moved = look(18)
+  for (const [i, [item, want, has]] of WORN.entries()) {
+    const got = kept[18 + i]
+    const left = Object.fromEntries(Object.entries(got?.components ?? {}).map(([k, v]) => [k.replace('minecraft:', ''), v]))
+    if (got?.name !== item.split('[')[0] || JSON.stringify(left) !== JSON.stringify(has)) report.problems.push(`after a click the server has ${JSON.stringify(got)}, not ${item}`)
+    for (const seen of [report.worn[i], moved[i]]) if (!want.test(seen)) report.problems.push(`${item} shows as ${seen}, expected ${want}`)
   }
 }
 
@@ -271,12 +315,20 @@ async function dropIn ({ protocol, port, backend, packs, logDir, log }) {
     if (report.offers !== (pack ? 1 : 0)) report.problems.push(`${report.offers} offers`)
     if (pack && report.pack?.url !== `http://127.0.0.1:${port}/${pack.sha1}.zip`) report.problems.push(`the pack is offered at ${report.pack?.url}`)
     if (pack && (report.pack?.status !== 200 || report.pack.sha1 !== pack.sha1)) report.problems.push(`the download gave ${JSON.stringify(report.pack)}`)
-    await new ServerView(backend, username).setSlot(36, 'amethyst_shard', 3)
+    const own = new ServerView(backend, username)
+    if (byWear(protocol)) {
+      const [item, want] = WORN[1]
+      await own.setSlot(37, item)
+      await until(() => stackLook(client, 37), 5000)
+      report.worn = stackLook(client, 37)
+      if (!want.test(report.worn)) report.problems.push(`${item} shows as ${report.worn}`)
+    }
+    await own.setSlot(36, 'amethyst_shard', 3)
     await until(look, 5000)
     report.shard = look()
     const [item, id] = ITEMS.find(([item]) => item === 'amethyst_shard')
     const dressed = protocol < 768 ? ` ${14000000 + id}` : ` minecraft:${item}`
-    const isMissing = !!pack && !report.shard?.startsWith(item)
+    const isMissing = !!pack && !byWear(protocol) && !report.shard?.startsWith(item)
     if (!report.shard || (isMissing && !report.shard.endsWith(dressed)) || (!pack && report.shard.includes(' '))) report.problems.push(`${item} shows as ${report.shard}`)
     client.alive()
     report.problems.push(...faultLines(backend.proc.lines, username), ...report.parseErrors.map(e => `parse error: ${JSON.stringify(e)}`), ...report.handlerErrors.map(e => `handler: ${JSON.stringify(e)}`))
