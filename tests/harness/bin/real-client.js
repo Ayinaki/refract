@@ -23,6 +23,7 @@ import { SCENARIOS, sceneFrom } from '../lib/real-client/scenarios.js'
 import { calciteServer, freshServer, vanillaServer, worldOf } from '../lib/real-client/server.js'
 import { MOST, NAMES, meeting, shared, together } from '../lib/real-client/several.js'
 import { FEET } from '../lib/real-client/tour.js'
+import { stopwatch, timesInWords } from '../lib/real-client/times.js'
 import { slowMojang } from '../lib/texture-fetch.js'
 
 const USAGE = `usage: node bin/real-client.js --version <game version> --out <dir> [options]
@@ -70,7 +71,8 @@ const minorOf = (version) => {
  * `name` of its own, `serverLog` is theirs too, and it is started in its `turn`: `begin` says when, and it calls `over`.
  */
 async function session ({ installed, version, kind, options = {}, scenarios, out, work, port, number, size, latencyMs, startServer, to = port, account, tools, baseline, pack = null, untouched = false, name = NAME, serverLog = path.join(out, 'server.log'), turn, log }) {
-  const report = { version, server: kind, java: installed.java.name, ok: false, error: null, joinedMs: null, checks: [], shots: [], troubles: [], rawKeys: [], faults: [], crashes: [], cleanLeave: null }
+  const report = { version, server: kind, java: installed.java.name, ok: false, error: null, joinedMs: null, checks: [], shots: [], troubles: [], rawKeys: [], faults: [], crashes: [], cleanLeave: null, stages: [] }
+  const stage = stopwatch(report.stages)
   fs.mkdirSync(out, { recursive: true })
   const clientLog = path.join(out, 'client.log')
   let display, server, client, gate, own, mojang
@@ -81,6 +83,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
   const gone = []
   const want = pack ? expected(version, pack.answer, { untouched }) : null
   try {
+    stage('the server and its packs')
     const dir = path.join(work, `server-${kind}`)
     if (pack?.answer === 'own') own = await serveOwn(port + 2, ownPack(version, pack.changes))
     const joined = new RegExp(`${name}.* joined the game`)
@@ -98,10 +101,12 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       await server.waitFor(JOINED, 60000).catch(() => { throw new Error('no pack of both was made') })
       await bot.quit()
     }
+    stage('the display')
     if (tools) await toolsReady(tools)
     for (const line of ['time set 6000', 'weather clear']) server.command(line)
     display = await startDisplay({ ...size, dir: path.join(work, 'display'), number })
     await turn?.begin
+    stage('the game, until it is in')
     const began = Date.now()
     // Another player may have been there. What is said of the client begins here.
     const before = server.lines.length
@@ -280,6 +285,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       player.shot(why ? 'thrown out again' : 'in again')
       return why ? `thrown out again: ${why.slice(0, 300)}` : 'in again'
     }
+    stage('the scenes')
     for (const scenario of scenarios) await scenario(player)
     // A client that was put out of the game still draws, and most of a scene's steps ask nothing of it.
     await player.check('still in the game', async () => { if (gaveUp()) throw new Error(gaveUp().slice(0, 400)) })
@@ -290,6 +296,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
     if (display) fs.writeFileSync(path.join(out, 'windows.txt'), display.tree())
   } finally {
     turn?.over()
+    stage('the game, until it has quit')
     if (client) {
       // A game that is closed while it still takes the pack off says that it can't read its own files.
       played = client.lines.length
@@ -300,6 +307,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       await client.stop()
       await sleep(1000)
     }
+    stage('the server, until it has stopped')
     await gate?.stop()
     for (const file of server?.crashes() ?? []) {
       report.crashes.push(`server: ${path.basename(file)}`)
@@ -309,9 +317,12 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
     report.profile = server?.profile?.() ?? null
     await own?.stop()
     await mojang?.stop()
+    stage('the sheets of pictures')
     report.toSee = [...report.shots.filter(f => /^(00|99)-/.test(f)), ...(player?.toSee ?? [])].sort()
     if (display && untouched) sheets(display, path.join(out, 'shots'), report.toSee)
     await display?.stop()
+    stage(null)
+    log(timesInWords(report))
   }
   report.troubles = baseline ? newTroubles(client?.lines ?? [], baseline) : troubles(client?.lines ?? [])
   report.rawKeys = rawKeys(client?.lines ?? [])
@@ -363,6 +374,7 @@ function summary (version, reports) {
       out.push('')
     }
     if (r.joinedMs !== null && r.server === 'calcite') out.push(r.cleanLeave ? 'Left cleanly.' : '**Did not leave cleanly.**', '')
+    if (r.stages.length) out.push(`Time: ${timesInWords(r)}`, '')
     if (r.profile) out.push(`${r.profile.calls} calls of Refract, ${r.profile.meanUs} µs each, the slowest ${r.profile.slowestMs} ms.`, '')
     if (r.looks) out.push(`To look at, on the sheets: ${r.toSee.map(f => f.replace(/^\d+-|\.png$/g, '').replaceAll('-', ' ')).join(', ')}.`, '')
     if (r.crashes.length) out.push(`Crash reports: ${r.crashes.join(', ')}`, '')

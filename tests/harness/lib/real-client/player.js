@@ -64,6 +64,12 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, qu
   const y0 = server.feet
   const block = (p) => `${p[0]} ${p[1] + y0} ${p[2]}`
   let shots = 0
+  // How long this player has waited for nothing in particular. A visit says how much of its time that was.
+  let waited = 0
+  const pause = (ms) => {
+    waited += Math.max(0, ms)
+    return sleep(ms)
+  }
   const nextShot = (label) => {
     // A file name has 255 letters at most, and an item with all its components more.
     const file = `${String(++shots).padStart(2, '0')}-${label.replace(/[^a-z0-9]+/gi, '-').toLowerCase().slice(0, 200)}.png`
@@ -75,7 +81,7 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, qu
     client,
     server,
     display,
-    sleep,
+    sleep: pause,
     log,
     name,
     command: server.command,
@@ -88,7 +94,7 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, qu
     async stand (from, to) {
       const [yaw, pitch] = aim(from, to)
       server.command(`tp ${name} ${from[0]} ${from[1] + y0} ${from[2]} ${yaw} ${pitch}`)
-      await sleep(500)
+      await pause(500)
     },
 
     /** The pictures with `places`, for `looksOf`. */
@@ -149,17 +155,17 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, qu
     /** Points at `label` in the chat, which has to be open, and clicks. Pictures of before and after. */
     async clickInChat (label) {
       display.pointer(...chatPoint(display, client.lines, label))
-      await sleep(400)
+      await pause(400)
       t.shot(`on ${label}`)
       await client.leftClick()
-      await sleep(1000)
+      await pause(1000)
       display.pointer(5, 5)
-      await sleep(300)
+      await pause(300)
       t.shot(`clicked ${label}`)
     },
     async give (slot, item) {
       server.command(`item replace entity ${name} ${slot} with minecraft:${item}`)
-      await sleep(400)
+      await pause(400)
     },
     /**
      * Opens the inventory and compares which slots hold something on the screen with which hold
@@ -167,12 +173,12 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, qu
      */
     async sameInventory (label) {
       display.key('e')
-      await sleep(900)
+      await pause(900)
       display.pointer(5, 5)
-      await sleep(400)
+      await pause(400)
       const file = path.join(shotsDir, t.shot(`${label} inventory`))
       display.key('Escape')
-      await sleep(400)
+      await pause(400)
       const slots = [...Array(27).keys()].map(main => ({ main })).concat([...Array(9).keys()].map(hotbar => ({ hotbar })))
       const looks = slots.map(slot => {
         const [x, y] = slotPoint(display, 'inventory', slot)
@@ -198,16 +204,16 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, qu
     /** Clicks a point of the screen `times` times in a row, with a key held if `held` names one. */
     async clickAt (point, button = 1, { held, times = 1 } = {}) {
       display.pointer(...point)
-      await sleep(200)
+      await pause(200)
       if (held) display.keyDown(held)
       for (let n = 0; n < times; n++) {
-        if (n) await sleep(50)
+        if (n) await pause(50)
         display.buttonDown(button)
-        await sleep(times > 1 ? 40 : 80)
+        await pause(times > 1 ? 40 : 80)
         display.buttonUp(button)
       }
       if (held) display.keyUp(held)
-      await sleep(400)
+      await pause(400)
     },
     /**
      * Clicks one slot after another, `gap` ms from one to the next, as somebody who sorts a chest does. With a
@@ -219,16 +225,16 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, qu
       for (const [n, slot] of slots.entries()) {
         display.pointer(...slotPoint(display, screen, slot, options))
         display.buttonDown(1)
-        await sleep(30)
+        await pause(30)
         display.buttonUp(1)
         if (label) {
-          await sleep(due + gap * 0.7 - Date.now())
+          await pause(due + gap * 0.7 - Date.now())
           const file = nextShot(`${label} ${n + 1}`)
           t.toSee.push(file)
           pictures.push(display.shotNow(path.join(shotsDir, file)))
         }
         due += gap
-        await sleep(due - Date.now())
+        await pause(due - Date.now())
       }
       await Promise.all(pictures)
     },
@@ -236,16 +242,16 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, qu
     async drag (screen, slots, button = 1, options) {
       const [first, ...rest] = slots.map(slot => slotPoint(display, screen, slot, options))
       display.pointer(...first)
-      await sleep(200)
+      await pause(200)
       display.buttonDown(button)
       // The game counts the first slot only once the pointer moves in it.
       for (const point of [[first[0] + 4, first[1] + 4], ...rest]) {
-        await sleep(120)
+        await pause(120)
         display.pointer(...point)
       }
-      await sleep(120)
+      await pause(120)
       display.buttonUp(button)
-      await sleep(400)
+      await pause(400)
     },
 
     /**
@@ -256,6 +262,7 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, qu
       const c = { name: label, ok: false, error: null, notes: {}, shots: [] }
       report.checks.push(c)
       const first = report.shots.length
+      const [began, before] = [Date.now(), waited]
       try {
         if (!client.alive()) throw new Error('the client is gone')
         if (lost() && !out) throw new Error(`not in the game any more: ${lost().slice(0, 300)}`)
@@ -266,7 +273,9 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, qu
         try { t.shot(`failed ${label}`) } catch {}
       }
       c.shots = report.shots.slice(first)
-      log(`${label}: ${c.ok ? 'pass' : `FAIL (${c.error})`}`)
+      c.ms = Date.now() - began
+      c.waitedMs = waited - before
+      log(`${label}: ${c.ok ? 'pass' : `FAIL (${c.error})`}, ${(c.ms / 1000).toFixed(1)} s`)
     }
   }
   return t
