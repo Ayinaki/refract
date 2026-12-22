@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import { registerHooks, syncBuiltinESMExports } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { threadId } from 'node:worker_threads'
 
 const folder = process.env.REFRACT_READS
 const root = path.join(import.meta.dirname, '..', '..', '..')
@@ -38,6 +39,6 @@ if (folder && check) {
   process.on('exit', () => {
     if (!seen.size) return
     fs.mkdirSync(folder, { recursive: true })
-    fs.writeFileSync(path.join(folder, `${process.pid}-${Date.now()}.txt`), [check, ...seen, ''].join('\n'))
+    fs.writeFileSync(path.join(folder, `${process.pid}-${threadId}-${Date.now()}.txt`), [check, ...seen, ''].join('\n'))
   })
 }

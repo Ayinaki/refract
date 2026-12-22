@@ -1,17 +1,18 @@
 // docs/ITEMS.md, out of what the item sweep found.
-import { lackedWorn } from '../../../tools/textures/build.js'
+import { lackedWorn } from '../../../tools/textures/version.js'
 import { items as newest } from '../../../tools/textures/data.js'
 import { staysFor } from '../../../tools/textures/items.js'
-import { gameVersionOf, PROTOCOLS, RELEASES } from './versions.js'
+import { gameVersionOf, PROTOCOLS, RELEASES, toProtocol } from './versions.js'
 
 const COLORS = 'light_blue|light_gray|white|orange|magenta|yellow|lime|pink|gray|cyan|purple|blue|brown|green|red|black'
 const COLOR = new RegExp(`^(${COLORS})_`)
 const COPPER = /^(waxed_)?((exposed|weathered|oxidized)_)?(?=(cut_|chiseled_)?copper|lightning_rod)/
+const family = name => name.replace(COLOR, '*_').replace(COPPER, '')
 /** Names in one line, colours and stages of copper together when there are many. */
 export const grouped = names => {
   const groups = new Map()
   for (const name of names) {
-    const key = name.replace(COLOR, '*_').replace(COPPER, '')
+    const key = family(name)
     if (!groups.has(key)) groups.set(key, [])
     groups.get(key).push(name)
   }
@@ -32,6 +33,12 @@ export function versions (protocols) {
     return first === last ? first : `${first} to ${last}`
   }).join(', ')
 }
+
+/** The protocols that `versions` made `text` of. */
+export const protocolsOf = text => text.split(', ').flatMap(run => {
+  const [first, last = first] = run.split(' to ').map(v => PROTOCOLS.indexOf(toProtocol(v)))
+  return PROTOCOLS.slice(first, last + 1)
+})
 
 const table = (head, body) => [`| ${head.join(' | ')} |`, `|${head.map(() => '---').join('|')}|`, ...body.map(r => `| ${r.join(' | ')} |`), '']
 
@@ -172,3 +179,32 @@ export function itemReport (reports, stacks, reasons) {
 }
 // Stand-ins that come in as many colors as the real thing make one row.
 const FAMILY = shown => shown?.replace(COLOR, '*_') ?? '?'
+
+/**
+ * What a page of `itemReport` says of `protocols`: `{ <version, heading, row and family of items>: <how many of them> }`.
+ * A page of some versions joins its rows otherwise than the page of all, but says the same of each in this.
+ */
+export function saidOf (page, protocols) {
+  const said = new Map()
+  let heading, head
+  for (const line of page.split('\n')) {
+    if (line.startsWith('#')) heading = line
+    if (!line.startsWith('| ')) { head = line.startsWith('|--') ? head : null; continue }
+    const cells = line.slice(2, -2).split(' | ')
+    if (!head) { head = cells; continue }
+    const at = Object.fromEntries(head.map((name, i) => [name, cells[i]]))
+    const span = at.Versions ?? at.Version
+    if (span === undefined) continue
+    // Why a stand-in is one is asked for a whole row, and hangs on the engine in nothing. A long list of items is only a number.
+    const rest = head.filter(name => !['Version', 'Versions', 'Items', 'Why'].includes(name)).map(name => `${name}: ${at[name]}`).join(', ')
+    const named = [...(at.Items ?? '').matchAll(/`([^`]+)`(?: \((\d+)\))?/g)].map(([, name, many]) => many ? [name, Number(many)] : [family(name), 1])
+    const items = at.Items === undefined ? [['', 1]] : at.Stack === undefined ? named : [['', Number(at.Items) || named.reduce((sum, [, many]) => sum + many, 0)]]
+    for (const protocol of protocolsOf(span).filter(p => protocols.includes(p))) {
+      for (const [name, many] of items) {
+        const key = `${versions([protocol])}, ${heading.replace(/^#+ /, '')}, ${name && `\`${name}\`, `}${rest}`
+        said.set(key, (said.get(key) ?? 0) + many)
+      }
+    }
+  }
+  return said
+}

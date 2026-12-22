@@ -30,6 +30,10 @@ jobs:
       per_machine: "2"
       bots: online.js; online.js --secure-chat; online.js --any-chat; refract-e2e.js --at-once 4
 
+  packs:
+    name: Packs
+    uses: ./.github/workflows/packs.yml
+
   reads:
     name: Reads
     uses: ./.github/workflows/reads.yml
