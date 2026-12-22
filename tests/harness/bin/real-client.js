@@ -363,7 +363,7 @@ run(async () => {
   // The server takes 20 seconds until it has its packs, and the game is downloaded meanwhile. Not when another server
   // comes first, or when it has to be told of a pack that isn't made yet. The session waits for it and says what went wrong.
   let ahead = null
-  if (!control && !['own', 'early'].includes(pack?.answer)) {
+  if (!control && !['own', 'early', 'late'].includes(pack?.answer)) {
     fs.mkdirSync(path.join(out, 'refract'), { recursive: true })
     const start = () => startServer({ port, dir: path.join(work, 'server-calcite'), logFile: path.join(out, 'refract', 'server.log') })
     ahead = start().then(async server => {
