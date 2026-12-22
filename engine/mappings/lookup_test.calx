@@ -295,7 +295,7 @@ fn a_folded_table_says_what_its_list_says() {
         })
     }
     var folded = IdMap.of(to.copy(), 10000usize)
-    assert(folded.folded() and folded.len() == 9000usize and folded.map.is_empty())
+    assert(folded.is_folded() and folded.len() == 9000usize and folded.map.is_empty())
     assert(folded.to_list() == to)
     for (id, want) in to.enumerate() { assert(folded.get(i32.wrap(id)) == some(want), "{id}") }
     assert(folded.get(-1) == none and folded.get(9000) == none)
@@ -312,5 +312,5 @@ fn a_folded_table_says_what_its_list_says() {
     for (id, over) in to.enumerate() { assert(twice.get(i32.wrap(id)) == some(next[usize.wrap(over)]), "{id}") }
     assert(twice.dst_len == 4000usize and twice.len() == 9000usize)
     // A small one stays a list.
-    assert(not IdMap.of(next[0usize..100usize].copy(), 4000usize).folded())
+    assert(not IdMap.of(next[0usize..100usize].copy(), 4000usize).is_folded())
 }

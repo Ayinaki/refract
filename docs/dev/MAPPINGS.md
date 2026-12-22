@@ -35,12 +35,16 @@ let items = maps.table(764, 763, Registry.Item)         // down: 1.20.2 to 1.20.
   (`from < to` is up, `from > to` is down). None if they are not adjacent, or a side has no data
   for that registry (the step's report says which). Each call decodes the table, so a step asks
   once, when its chain is built, and keeps the `IdMap`.
-- `t.get(id) -> i32?`: where `id` goes. A bounds check and an array index. None only for an ID the
+- `t.get(id) -> i32?`: where `id` goes. A bounds check and an array index, or for a large table a search among the few runs
+  of its stretch of 64 IDs. None only for an ID the
   source side doesn't have, which means the peer sent garbage; drop or replace the value, never
   panic.
 - `t.map` is the plain `List<i32>`, for loops that have already checked their IDs. `t.dst_len`
   is the size of the destination registry (a palette's bits per entry come from it); `t.len()`
   that of the source.
+- A table of more than 4,096 IDs stays folded, as its runs: the block states, and before 1.13 the items. Every player has the tables of
+  all their steps in their own memory. `t.map` is empty for such a one, so read it with `get` or `to_list`, and change it with
+  `t.change([(id, new), ...])`, all at once. `IdMap.of(list, dst_len)` makes a table and folds it if it is large.
 - `m.compose(chain, reg) -> IdMap?`: one table for a whole chain, ascending or descending, equal
   to looking each ID up in each step's table in turn. For chunk sections, built once per client
   and server pair. `m.chain(from, to)` gives the protocols in between, both ends included.
