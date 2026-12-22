@@ -12,6 +12,11 @@
 /// engine sent the other way go to the `--reverse-out` file, framed the same, or nowhere if
 /// that option is left out.
 ///
+/// With `--bound both` the packets of one connection go both ways, in the order they were sent. After
+/// its length each packet on standard input has a byte that says which way it goes: 0 for
+/// clientbound, 1 for serverbound. Standard output has every packet that came of it, whichever way,
+/// with that byte and then the number of the input packet as a VarInt in front of its ID.
+///
 /// The whole stream goes through one translator, in order, so handlers that keep state work.
 /// The translator starts with both sides in `state`. For `handshake` that is where a real
 /// connection starts, and the handshake packet in the stream moves it on. `join` is where both ends
@@ -31,7 +36,7 @@ import refract.pipeline.{Atlas, Mode, Output, Problem, ProblemKind, Routed, Tran
 import refract.settings.{Settings}
 import refract.state.{Bound, State, bound_name, parse_bound, parse_state, state_name}
 import refract.step.{Step}
-import refract.wire.{from_hex}
+import refract.wire.{Reader, Writer, from_hex, to_hex}
 import std.cli.{cli}
 import std.fs
 import std.io.{flush, read, write}
@@ -46,7 +51,7 @@ struct Args {
     client: i32
     /// The state both sides start in: handshake, status, login, configuration, play or join.
     state: String
-    /// Which way the packets on standard input go: clientbound or serverbound.
+    /// Which way the packets on standard input go: clientbound, serverbound or both.
     bound: String
     /// A file for the packets the engine sends the other way.
     reverse_out: String?
@@ -111,10 +116,34 @@ fn note_line(kind: str, packet: i64, message: String) -> String {
     return "\{\"kind\":{json_string(String(kind))},\"packet\":{packet},\"message\":{json_string(message)}\}"
 }
 
-// Translates every whole frame in `input`. Translated packets going `bound` are added to
+// Adds the frames in `frames` to `to`, each with the way it goes and the number of the input packet
+// it came from behind its length.
+fn put_labelled(to: mut List<u8>, frames: List<u8>, way: Bound, number: i64) {
+    var r = Reader.new(frames.copy())
+    while r.left() > 0usize {
+        let size = match r.varint() {
+            ok(n) => n,
+            err(e) => panic("a frame of our own: {e.message}"),
+        }
+        var label = Writer.new()
+        label.u8(if way == Bound.Clientbound { 0 } else { 1 })
+        label.varint(i32.wrap(number))
+        var out = Writer.new()
+        out.varint(size + i32.wrap(label.len()))
+        out.append(label)
+        match r.bytes(usize.wrap(size)) {
+            ok(bytes) => out.raw(bytes),
+            err(e) => panic("a frame of our own: {e.message}"),
+        }
+        out.append_to(mut to)
+    }
+}
+
+// Translates every whole frame in `input`. Translated packets going `only` are added to
 // `same`, packets sent the other way to `reverse`, and one line per problem to `lines`.
+// Without `only` each packet says which way it goes, and all of them end up labelled in `same`.
 // `first_packet` is the number of the first packet in `input`.
-fn translate(t: mut Translator, bound: Bound, input: List<u8>, first_packet: i64, same: mut List<u8>, reverse: mut List<u8>, lines: mut List<String>) -> Tally {
+fn translate(t: mut Translator, only: Bound?, input: List<u8>, first_packet: i64, same: mut List<u8>, reverse: mut List<u8>, lines: mut List<String>) -> Tally {
     var tally = Tally { packets: 0, failed: 0, consumed: 0usize, broken: none }
     var out = Output.new()
     loop {
@@ -135,6 +164,10 @@ fn translate(t: mut Translator, bound: Bound, input: List<u8>, first_packet: i64
                 return tally
             },
         }
+        let bound = only ?? (if span_start < span_end and input[span_start] == 1 { Bound.Serverbound } else { Bound.Clientbound })
+        if only == none {
+            span_start += 1usize
+        }
         var id = 0
         var body_start = span_start
         match packet_id(input, span_start, span_end) {
@@ -151,8 +184,13 @@ fn translate(t: mut Translator, bound: Bound, input: List<u8>, first_packet: i64
         let routed = if bound == Bound.Clientbound { t.clientbound(id, body, mut out) } else { t.serverbound(id, body, mut out) }
         match routed {
             Routed.Forward(new_id) => {
-                if let err(e) = put_packet(mut same, new_id, body, 0usize, body.len()) {
+                var frame = List<u8>()
+                if let err(e) = put_packet(mut frame, new_id, body, 0usize, body.len()) {
                     lines.push(note_line("unframeable", number, e.message))
+                } else if only == none {
+                    put_labelled(mut same, frame, bound, number)
+                } else {
+                    same.extend(frame)
                 }
             },
             Routed.Translated => {
@@ -168,7 +206,10 @@ fn translate(t: mut Translator, bound: Bound, input: List<u8>, first_packet: i64
                         lines.push(note_line("unframeable", number, e.message))
                     }
                 }
-                if bound == Bound.Clientbound {
+                if only == none {
+                    put_labelled(mut same, to_client, Bound.Clientbound, number)
+                    put_labelled(mut same, to_server, Bound.Serverbound, number)
+                } else if bound == Bound.Clientbound {
                     same.extend(to_client)
                     reverse.extend(to_server)
                 } else {
@@ -212,7 +253,10 @@ fn main() {
     let join = args.state == "join"
     let start = if join { some(State.Configuration) } else { parse_state(args.state) }
     let state = start else usage_error("--state must be handshake, status, login, configuration, play or join, not `{args.state}`")
-    let bound = parse_bound(args.bound) else usage_error("--bound must be clientbound or serverbound, not `{args.bound}`")
+    let bound = parse_bound(args.bound)
+    if bound == none and args.bound != "both" {
+        usage_error("--bound must be clientbound, serverbound or both, not `{args.bound}`")
+    }
     var catalog = atlas()
     var translator = match Translator.new(mut catalog, args.client, args.server, if args.strict { Mode.Strict } else { Mode.Lenient }) {
         ok(made) => made,
@@ -296,7 +340,7 @@ fn translates_a_stream_and_reports_what_it_dropped() {
     var same = List<u8>()
     var reverse = List<u8>()
     var lines = List<String>()
-    let tally = translate(mut t, Bound.Clientbound, input, 0, mut same, mut reverse, mut lines)
+    let tally = translate(mut t, some(Bound.Clientbound), input, 0, mut same, mut reverse, mut lines)
     assert(tally.packets == 3 and tally.failed == 0 and tally.broken == none)
     assert(tally.consumed == 10usize)
     // keep_alive is ID 0x00 in 1.8.
@@ -314,7 +358,7 @@ fn the_handshake_goes_out_with_the_servers_protocol() {
     var same = List<u8>()
     var reverse = List<u8>()
     var lines = List<String>()
-    let tally = translate(mut t, Bound.Serverbound, input, 0, mut same, mut reverse, mut lines)
+    let tally = translate(mut t, some(Bound.Serverbound), input, 0, mut same, mut reverse, mut lines)
     assert(tally.packets == 2 and lines.len() == 0usize)
     // 107 is 0x6B.
     assert(same == from_hex("0f006b096c6f63616c686f737463dd01 0100"))
@@ -327,7 +371,7 @@ fn a_stream_that_is_not_frames_stops() {
     var same = List<u8>()
     var reverse = List<u8>()
     var lines = List<String>()
-    let tally = translate(mut t, Bound.Clientbound, from_hex("021f05 00 021f05"), 0, mut same, mut reverse, mut lines)
+    let tally = translate(mut t, some(Bound.Clientbound), from_hex("021f05 00 021f05"), 0, mut same, mut reverse, mut lines)
     assert(tally.packets == 1)
     assert((tally.broken ?? String("")) == "Frame length cannot be zero")
     assert(same == from_hex("020005"))
@@ -338,4 +382,17 @@ fn json_strings_are_escaped() {
     assert(json_string("a\"b\\c\nd\te") == "\"a\\\"b\\\\c\\nd\\te\"")
     assert(json_string("\u{1}") == "\"\\u0001\"")
     assert(json_string("héllo") == "\"héllo\"")
+}
+
+@test
+fn a_connection_goes_both_ways_and_says_which_packet_came_of_what() {
+    var t = test_translator(47, 107, State.Play)
+    // The 1.9 server's keep_alive (0x1F), then the 1.8 client's answer (0x00).
+    var same = List<u8>()
+    var reverse = List<u8>()
+    var lines = List<String>()
+    let tally = translate(mut t, none, from_hex("03001f05 03010005"), 0, mut same, mut reverse, mut lines)
+    assert(tally.packets == 2 and tally.consumed == 8usize and lines.len() == 0usize and reverse.len() == 0usize)
+    // To the client as 0x00, of packet 0; to the server as 1.9's 0x0B, of packet 1.
+    assert(to_hex(same) == "04000000050401010b05", to_hex(same))
 }

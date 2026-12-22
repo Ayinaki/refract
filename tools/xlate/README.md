@@ -13,7 +13,7 @@ xlate --server <protocol> --client <protocol> --state <state> --bound <bound>
 | `--server` | The protocol the server speaks, such as `774`. |
 | `--client` | The protocol the client speaks, such as `47`. |
 | `--state` | The state both sides start in: `handshake`, `status`, `login`, `configuration` or `play`. `join` is where the plugin starts a chain, with both logins over: protocols from 764 on are in configuration and older ones in play. |
-| `--bound` | Which way the packets on standard input go: `clientbound` or `serverbound`. |
+| `--bound` | Which way the packets on standard input go: `clientbound`, `serverbound`, or `both` for a whole conversation ("Both ways" below). |
 | `--reverse-out` | A file for the packets the engine sends the other way. Left out, they are discarded. |
 | `--settings` | The plugin's settings, written as in its `config.toml`: `--settings "true_heights = true"`. Left out, the defaults. |
 | `--strict` | Refuse to start if any step of the chain leaves a packet unhandled. Without it such packets are dropped and reported. |
@@ -30,6 +30,16 @@ xlate --server <protocol> --client <protocol> --state <state> --bound <bound>
 The whole stream goes through one translator, in order, so handlers that keep state work and
 packets that change the protocol state (the handshake, the login's `success`, and so on) change
 it for the packets after them. With `--state handshake` the first packet must be the handshake.
+
+### Both ways
+
+With `--bound both` the packets of one connection go through in the order they were sent, whichever side sent
+them, so a handler that remembers what it told the client can be tested with the answer.
+
+- **Standard input:** after its length each packet has one more byte, 0 for clientbound and 1 for serverbound.
+- **Standard output:** every packet the translator sends, either way. After its length it has the same byte for
+  the way it goes, then the number of the input packet it came of as a VarInt, counted from 0.
+- **`--reverse-out`** has nothing to add and is left empty.
 
 ## Problems
 

@@ -1,0 +1,36 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { itemReport, versions } from '../lib/item-report.js'
+import { FACTS, itemName, kind, places } from '../lib/item-kinds.js'
+import { stacks } from '../lib/item-sweep.js'
+
+test('neighbouring protocols are one range of versions', () => {
+  assert.equal(versions([47]), '1.8 to 1.8.9')
+  assert.equal(versions([340, 47, 107, 108]), '1.8 to 1.9.1, 1.12.2')
+  assert.equal(versions([779]), '26.4.1')
+})
+
+test('older names are read as today\'s', () => {
+  for (const [old, protocol] of [['cooked_fished', 47], ['grass', 763], ['scute', 765]]) assert.notEqual(itemName(old, protocol), undefined)
+  assert.equal(itemName('scute', 765), 'turtle_scute')
+})
+
+test('every item has a kind, and a block is told from an item', () => {
+  for (const item of Object.keys(FACTS)) assert.ok(kind(item), item)
+  assert.equal(places('stone'), true)
+  assert.equal(places('stick'), false)
+})
+
+test('the sweep has every item once as it is, and no air', () => {
+  const plain = stacks(['plain']).map(s => s.item)
+  assert.equal(plain.length, Object.keys(FACTS).length - 1)
+  assert.equal(new Set(plain).size, plain.length)
+  assert.ok(!plain.includes('air'))
+})
+
+test('the report joins versions, and gives a reason or says open', () => {
+  const report = protocol => ({ protocol, sent: 1, rows: [['bundle', { native: false, shown: 'leather' }]], faults: [{ class: 'stack', item: 'bundle', variant: 'plain', nr: 0, detail: '1 as 64' }] })
+  const made = [{ item: 'bundle', variant: 'plain' }]
+  assert.match(itemReport([report(47), report(107)], made, () => null), /\| `bundle` \| 1 as 64 \| `leather` \| 1\.8 to 1\.9 \| Open \|/)
+  assert.match(itemReport([report(47)], made, () => 'Because.'), /\| Because\. \|/)
+})

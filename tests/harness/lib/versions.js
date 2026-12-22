@@ -25,6 +25,13 @@ for (const version of ['1.20.5', '1.20.6', '1.21', '1.21.1']) {
   if (banner >= 0) recipe.mappings = Object.fromEntries(kinds.toSpliced(banner, 1).map((kind, id) => [id, kind]))
 }
 
+// Two item components it gives in the form of another release: 1.21.2 and 1.21.3 have one number for a
+// model (`CustomModelData` of the 1.21.3 jar), and 26.1 has no flag in front of an instrument
+// (`InstrumentComponent` of the 26.1.2 jar).
+const components = version => minecraftData(version)?.protocol.types.SlotComponent[1].find(f => f.name === 'data').type[1].fields
+for (const version of ['1.21.2', '1.21.3']) if (components(version)) components(version).custom_model_data = 'varint'
+if (components('26.1')) components('26.1').instrument = components('1.21.4').instrument
+
 /** protocol -> game versions that speak it, oldest first. The last one is the newest. */
 export const RELEASES = new Map([
   [47, ['1.8', '1.8.1', '1.8.2', '1.8.3', '1.8.4', '1.8.5', '1.8.6', '1.8.7', '1.8.8', '1.8.9']],

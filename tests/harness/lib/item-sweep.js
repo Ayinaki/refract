@@ -1,0 +1,261 @@
+// Every item of the newest version through the whole chain to one client and back, as a player in creative
+// mode sends a stack: what the client gets is read by that version's own packet schema and item list, and
+// what comes back is compared with what the server sent.
+import { spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+import minecraftData from 'minecraft-data'
+import { encodeVarInt, frame, readVarInt, splitFrames } from './framing.js'
+import { CASES } from './item-cases.js'
+import { FACTS, HELD, itemName, kind, places, use } from './item-kinds.js'
+import { repoRoot } from './paths.js'
+import { packetTable, parsePacket, protoFor, serializePacket } from './protocol.js'
+import { clientStack, itemRegistry } from './survival/items.js'
+import { loadVersion } from './versions.js'
+
+const nbt = createRequire(import.meta.url)('prismarine-nbt')
+const SERVER = 779
+const SLOT = 36
+const server = loadVersion(SERVER)
+
+/** Which protocols can show a translation key, and under what key: `engine/words/keys.txt`. */
+const KEYS = new Map(fs.readFileSync(path.join(repoRoot(), 'engine/words/keys.txt'), 'utf8').trim().split('\n').map(line => {
+  const [key, ...ranges] = line.split(' ')
+  return [key, ranges.map(range => {
+    const [span, other] = range.split('=')
+    const [from, to] = span.split('-')
+    return { from: Number(from), to: span.includes('-') ? Number(to || SERVER) : Number(from), key: other?.replace(/\(.*/, '') ?? key }
+  })]
+}))
+/** The key `protocol`'s own language file has for the item's name, or null. */
+export const knownKey = (name, protocol) => KEYS.get(FACTS[name].key)?.find(r => protocol >= r.from && protocol <= r.to)?.key ?? null
+
+const ids = new Map(JSON.parse(fs.readFileSync(path.join(repoRoot(), 'data/supplement/pc/26.4.1/items.json'))).map(row => [row.name, row]))
+
+/** `{ item, variant, components }` of every stack the sweep sends. `variants` limits it to some. */
+export function stacks (variants) {
+  const out = []
+  for (const [variant, { on, components }] of Object.entries(CASES)) {
+    if (variants && !variants.includes(variant)) continue
+    for (const item of Object.keys(FACTS)) {
+      if (item === 'air' || !(on === undefined || on(item, FACTS[item]))) continue
+      const made = components(item, FACTS[item])
+      for (const [i, list] of (Array.isArray(made[0]) ? made : [made]).entries()) out.push({ item, variant, nr: i, components: list, count: FACTS[item].stack ? 1 : 3 })
+    }
+  }
+  return out
+}
+
+const both = (way, payload) => frame(Buffer.concat([Buffer.from([way]), payload]))
+
+/** Runs `packets`, `[way, payload]` with 0 for clientbound, through one session. Returns per packet what came of it. */
+export function converse (xlate, protocol, packets) {
+  const args = ['--server', String(SERVER), '--client', String(protocol), '--state', 'join', '--bound', 'both']
+  const run = spawnSync(xlate, args, { input: Buffer.concat(packets.map(([way, payload]) => both(way, payload))), maxBuffer: 1 << 30 })
+  if (run.error) throw run.error
+  const out = packets.map(() => ({ client: [], server: [], problems: [] }))
+  for (const { payload } of splitFrames(run.stdout)) {
+    const nr = readVarInt(payload, 1)
+    out[nr.value][payload[0] ? 'server' : 'client'].push(payload.subarray(1 + nr.size))
+  }
+  for (const line of run.stderr.toString().split('\n').filter(l => l.startsWith('{'))) {
+    const problem = JSON.parse(line)
+    if (problem.packet < 0) throw new Error(line)
+    out[problem.packet].problems.push(problem)
+  }
+  return out
+}
+
+const capture = name => splitFrames(fs.readFileSync(path.join(repoRoot(), 'tests/fixtures/779/capture', name))).map(f => f.payload)
+
+// The server's registries, which later packets' numbers point into, and the move to play on both sides.
+function joined (protocol) {
+  const packets = capture('configuration-clientbound.bin').map(p => [0, p])
+  const ends = packetTable(server, 'configuration', 'toClient').byName.get('finish_configuration')
+  if (readVarInt(packets.at(-1)[1]).value !== ends) packets.push([0, encodeVarInt(ends)])
+  if (protocol >= 764) packets.push([1, encodeVarInt(packetTable(loadVersion(protocol), 'configuration', 'toServer').byName.get('finish_configuration'))])
+  const login = packetTable(server, 'play', 'toClient').byName.get('login')
+  packets.push(...capture('play-clientbound.bin').filter(p => readVarInt(p).value === login).map(p => [0, p]))
+  return packets
+}
+
+const plainNbt = value => {
+  if (value && typeof value === 'object' && 'type' in value && 'value' in value && typeof value.type === 'string') return plainNbt(nbt.simplify(value))
+  if (typeof value === 'bigint') return String(value)
+  if (Array.isArray(value)) return value.map(plainNbt)
+  if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().map(k => [k, plainNbt(value[k])]))
+  return value
+}
+const plain = value => JSON.stringify(plainNbt(value))
+const codec = (version, way) => protoFor(version, 'play', way)
+
+// The components of a stack, as text by name.
+function patch (stack) {
+  return new Map([
+    ...(stack.components ?? []).map(c => [c.type, plain(c.data?.hiddenComponents ? { ...c.data, hiddenComponents: c.data.hiddenComponents.toSorted((a, b) => a - b) } : c.data)]),
+    ...(stack.removeComponents ?? []).map(c => [`!${c.type}`, ''])
+  ])
+}
+
+const opened = new Map()
+// A creative stack has each component as bytes with their length.
+function open (stack) {
+  if (!stack.itemCount) return stack
+  const components = stack.components.map(({ type, data }) => {
+    const key = type + data.toString('hex')
+    if (!opened.has(key)) {
+      const number = codec(server, 'toServer').createPacketBuffer('SlotComponentType', type)
+      const got = codec(server, 'toClient').parsePacketBuffer('SlotComponent', Buffer.concat([number, data]))
+      if (got.metadata.size !== number.length + data.length) throw new Error(`${type} has bytes left over`)
+      opened.set(key, got.data)
+    }
+    return opened.get(key)
+  })
+  return { ...stack, components }
+}
+
+/**
+ * The client's stack as its own creative packet has it. From 1.15 to 1.20.4 the game writes down how worn a
+ * thing is as soon as it holds it (`ItemStack.setTag`), and from 1.21.5 each component goes with its length.
+ */
+function echo (protocol, version, payload, header, stack) {
+  const packet = item => serializePacket(version, 'play', 'toServer', 'set_creative_slot', { slot: SLOT, item })
+  if (protocol >= 770) {
+    return packet({
+      ...stack,
+      components: stack.components.map(({ type, data }) => {
+        const whole = codec(version, 'toClient').createPacketBuffer('SlotComponent', { type, data })
+        return { type, data: whole.subarray(readVarInt(whole).size) }
+      })
+    })
+  }
+  if (protocol >= 573 && protocol <= 765 && itemRegistry(protocol).rows.get(stack.itemId)?.maxDurability) {
+    const tag = stack.nbtData?.value ? stack.nbtData : { type: 'compound', name: '', value: {} }
+    if (!tag.value.Damage) return packet({ ...stack, nbtData: { ...tag, value: { ...tag.value, Damage: { type: 'int', value: 0 } } } })
+  }
+  const id = encodeVarInt(packetTable(version, 'play', 'toServer').byName.get('set_creative_slot'))
+  return Buffer.concat([id, Buffer.from([0, SLOT]), payload.subarray(header)])
+}
+
+// Names an older game's list has for something else: every bed is red before 1.12, which the list of
+// numbers the harness reads doesn't know, and a stone slab was today's smooth stone slab before 1.14.
+const notYet = (item, protocol) => (protocol < 335 && item.endsWith('_bed')) || (protocol < 477 && item === 'stone_slab')
+
+// Before 1.13 there is one spawn egg, and its data says of what mob: a number on 1.8, a name after.
+function egg (protocol, stack) {
+  const mob = protocol === 47
+    ? minecraftData('1.8.8').entitiesArray.find(e => e.id === stack.itemDamage && e.type === 'mob')?.name
+    : nbt.simplify(stack.nbtData ?? nbt.comp({})).EntityTag?.id
+  const name = mob?.replace(/^minecraft:/, '').replace(/(?<=[a-z])(?=[A-Z])/g, '_').toLowerCase()
+  return { pig_zombie: 'zombified_piglin', zombie_pigman: 'zombified_piglin', lava_slime: 'magma_cube', mushroom_cow: 'mooshroom', ozelot: 'ocelot', evocation_illager: 'evoker', vindication_illager: 'vindicator', entity_horse: 'horse' }[name]?.concat('_spawn_egg') ?? `${name}_spawn_egg`
+}
+
+// Stand-ins of one kind for another that are as near as that game gets.
+const NEAR = {
+  hanging_sign: ['sign'], spear: ['sword'], weapon: ['sword'], shelf: ['block'], leaves: ['block'],
+  boat: ['boat'], lantern: ['torch'], candle: ['torch'], 'music disc': ['music disc']
+}
+
+/** Why `shown` isn't the same sort of thing as `item` to the player's own game: a list of `[class, detail]`. */
+export function differences (item, shown, protocol) {
+  const out = []
+  const [real, fake] = [kind(item), kind(shown)]
+  if (real !== fake && !NEAR[real]?.includes(fake)) out.push(['kind', `${real} as ${fake}`])
+  if (FACTS[item].digs !== FACTS[shown].digs && places(item) && places(shown)) out.push(['made of', `${FACTS[item].digs ?? 'nothing special'} as ${FACTS[shown].digs ?? 'nothing special'}`])
+  if (places(item) !== places(shown)) out.push(['places', places(item) ? 'a block as an item' : 'an item as a block'])
+  const [does, seems] = [use(item, protocol), use(shown, protocol)]
+  if (does !== seems) {
+    if (HELD.has(seems) && !HELD.has(does)) out.push(['use', `${seems} for nothing (${does ?? 'no use'})`])
+    else if (HELD.has(does) && !HELD.has(seems)) out.push(['use', `can't ${does}`])
+    else out.push(['use', `${does ?? 'nothing'} as ${seems ?? 'nothing'}`])
+  }
+  const [most, allowed] = [FACTS[item].stack ?? 64, FACTS[shown].stack ?? 64]
+  if (most !== allowed) out.push(['stack', `${most} as ${allowed}`])
+  if (Boolean(FACTS[item].wears) !== Boolean(FACTS[shown].wears)) out.push(['wear', FACTS[item].wears ? 'no durability bar' : 'wears for nothing'])
+  return out
+}
+
+/**
+ * Sends `cases` to `protocol` and back. Returns `{ protocol, sent, rows, faults }`: `rows` has per item
+ * what the client gets for the plain stack, `faults` every difference as `{ item, variant, class, detail }`.
+ */
+export function sweep (xlate, protocol, cases) {
+  const version = loadVersion(protocol)
+  const packet = packetTable(server, 'play', 'toClient').byName.get('set_slot')
+  const down = cases.map(({ item, count, components }) => {
+    const stack = { itemCount: count, itemId: ids.get(item).id, addedComponentCount: components.length, removedComponentCount: 0, components, removeComponents: [] }
+    return [0, Buffer.concat([encodeVarInt(packet), Buffer.from([0, 0, 0, SLOT]), codec(server, 'toClient').createPacketBuffer('Slot', stack)])]
+  })
+  const before = joined(protocol)
+  const first = converse(xlate, protocol, [...before, ...down])
+  const faults = []
+  const rows = new Map()
+  const names = itemRegistry(protocol)
+  const back = []
+  for (const [i, c] of cases.entries()) {
+    const { client, problems } = first[before.length + i]
+    const fault = (kind, detail) => faults.push({ item: c.item, variant: c.variant, nr: c.nr, class: kind, detail })
+    for (const p of problems) if (p.kind !== 'unhandled') fault('failed', `${p.step}: ${p.message}`)
+    const payload = client[0]
+    const read = payload && parsePacket(version, 'play', 'toClient', payload)
+    if (client.length !== 1 || !read.consumed || read.name !== 'set_slot') {
+      fault('unreadable', client.length !== 1 ? `${client.length} packets` : read.error ?? read.name)
+      continue
+    }
+    const stack = read.data.item
+    const shown = clientStack(protocol, stack)
+    if (!shown?.name || shown.name === 'air') {
+      fault('unknown', `item ${stack.itemId ?? stack.blockId}`)
+      continue
+    }
+    if (shown.count !== c.count) fault('count', `${c.count} as ${shown.count}`)
+    for (const text of shown.badText) fault('text', text)
+    const today = protocol < 393 && shown.id === 383 ? egg(protocol, stack) : itemName(shown.name, protocol)
+    const native = today === c.item || (names.names.has(c.item) && !notYet(c.item, protocol))
+    if (c.variant === 'plain') {
+      rows.set(c.item, { shown: today, native, name: shown.customName ?? shown.itemName })
+      if (native && today !== c.item) fault('replaced', `has it, but gets ${today}`)
+      if (!native) {
+        for (const [kind, detail] of differences(c.item, today, protocol)) fault(kind, detail)
+        const english = ids.get(c.item).displayName
+        const name = shown.customName ?? shown.itemName
+        const key = knownKey(c.item, protocol)
+        if (key && !name?.includes(`<${key}>`)) fault('language', `${key} is known`)
+        else if (!key && name !== english && FACTS[today]?.key !== FACTS[c.item].key) fault('name', `${english} is called ${name ?? today}`)
+      }
+    }
+    const header = packetTable(version, 'play', 'toClient').byName.get('set_slot') > 127 ? 2 : 1
+    back.push([i, echo(protocol, version, payload, header + (protocol >= 756 ? 4 : 3), stack)])
+  }
+  if (protocol !== SERVER || back.length) {
+    // The client's stacks go up in the session that sent them down.
+    const second = converse(xlate, protocol, [...before, ...down, ...back.map(([, payload]) => [1, payload])])
+    for (const [j, [i]] of back.entries()) {
+      const c = cases[i]
+      const { server: got, problems } = second[before.length + down.length + j]
+      const fault = (kind, detail) => faults.push({ item: c.item, variant: c.variant, nr: c.nr, class: kind, detail })
+      for (const p of problems) fault('failed', `${p.step} going up: ${p.message}`)
+      const read = got[0] && parsePacket(server, 'play', 'toServer', got[0])
+      if (got.length !== 1 || !read.consumed || read.name !== 'set_creative_slot') {
+        fault('lost', got.length !== 1 ? `${got.length} packets go up` : read.error ?? read.name)
+        continue
+      }
+      const stack = open(read.data.item)
+      const name = names779.get(stack.itemId)
+      if (name !== c.item) fault('other item', `comes back as ${name ?? 'nothing'}`)
+      if (stack.itemCount !== c.count) fault('other count', `${c.count} comes back as ${stack.itemCount}`)
+      const [had, has] = [patch({ components: c.components }), patch(stack)]
+      // Not worn at all is what a thing that wears is without saying so.
+      if (FACTS[c.item].wears && !had.has('damage') && has.get('damage') === '0') has.delete('damage')
+      for (const [type, value] of had) {
+        if (!has.has(type)) fault('lost', type)
+        else if (has.get(type) !== value) fault('changed', `${type}: ${value.slice(0, 160)} -> ${has.get(type).slice(0, 160)}`)
+      }
+      for (const [type, value] of has) if (!had.has(type)) fault('added', `${type}: ${value.slice(0, 160)}`)
+    }
+  }
+  return { protocol, sent: cases.length, rows, faults }
+}
+const names779 = new Map([...ids.values()].map(row => [row.id, row.name]))
+export const numericNames = minecraftData.legacy.pc.items
