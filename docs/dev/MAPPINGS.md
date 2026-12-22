@@ -199,6 +199,7 @@ a stack a step sends down as a stand-in:
   common (`RARITIES`, from the newest version's `rarities.json` in the supplement), and `rarity_color` turns that into a
   colour, one step up for an enchanted item as in the game. A stand-in that is called the same, such as a music disc,
   gets no name and keeps the colour that version gives it. So does a stack whose server says how rare it is, from 1.20.5 on.
+  An item that goes as another only with Refract's pack gets its colour in the same way, from `engine/gen/looks.bin`.
 - **It gets a mark**, the integer `Refract|<newer protocol>` in its NBT, or in `custom_data` from
   1.20.5. It holds the item's ID above the step and whether the name was added.
 
@@ -273,6 +274,9 @@ the boats 1.21.2 did the same with. `engine/stand_ins.calx` adds the name:
   own metadata comes later, so a name tag wins. Only when the server takes that name away is ours
   sent again.
 - The server never hears of it: death messages and the mob itself don't change.
+
+The same module tells the client a mount's most health where its own game has another for the mob it shows, so a camel
+has 16 hearts and not a horse's 26. The server leaves an attribute nothing has touched to the client.
 
 A type the client has gets nothing, and neither does any other packet.
 `engine/steps/mob_names_test.calx` spawns every type of a 26.4.1 server for every client.

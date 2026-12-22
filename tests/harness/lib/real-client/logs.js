@@ -65,3 +65,14 @@ export function rawKeys (lines) {
   }
   return [...keys]
 }
+
+// What a client says by itself on a runner: it has no account, no voice to read aloud with, and no
+// packs from before to tidy.
+const ITS_OWN = [/yggdrasil public key/i, /verify authentication/i, /fetch user properties/i, /profile key pair/i, /Realms/, /narrator/i, /deleting old server resource pack/]
+
+/** Those of `troubles` that are errors and not the client's own business. */
+export function errors (found) {
+  // A virtual display has no hand to point with. The game says so in three lines of its own.
+  const cursor = found.some(t => /65547: .*cursor shape/.test(t.text)) ? [/65547: /, /^#+ GL ERROR #+$/, /^@ Render$/] : []
+  return found.filter(t => ['ERROR', 'FATAL', 'EXCEPTION'].includes(t.level) && ![...ITS_OWN, ...cursor].some(re => re.test(t.text)))
+}

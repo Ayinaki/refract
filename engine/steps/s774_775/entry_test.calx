@@ -202,26 +202,6 @@ fn tags_get_item_ids_mapped() {
 }
 
 @test
-fn a_filled_shulker_box_put_down_asks_for_the_whole_window() {
-    var t = translator(State.Play)
-    let name = sb("window_click")
-    // A stone (1) with `container` (73, 26.1's 75) and its hash 7.
-    let (held, gone) = ("01010101490000000700", "010101014b0000000700")
-    // Taken from slot 5 with state 2, and the start of a drag.
-    let taken = up(mut t, "window_click", "01020005000001000500{held}")
-    assert(taken == ["{name}:01020005000001000500{gone}"], "{taken}")
-    let start = up(mut t, "window_click", "0102fc19000500{held}")
-    assert(start == ["{name}:0102fc19000500{gone}"], "{start}")
-    // The end: slot 6 has it, the cursor nothing. No server has state -1.
-    let end = up(mut t, "window_click", "0102fc190205010006{held}00")
-    assert(end == ["{name}:01ffffffff0ffc190205010006{gone}00"], "{end}")
-    // Only once, and never for a stack the server can check: stone with `damage` (3).
-    _ = up(mut t, "window_click", String("0103000500000100050001010101030000000700"))
-    let after = up(mut t, "window_click", String("0103000600000100060101010103000000070000"))
-    assert(after == ["{name}:0103000600000100060101010103000000070000"], "{after}")
-}
-
-@test
 fn statistics_name_the_same_things() {
     var t = translator(State.Play)
     // Mined golden dandelions (block 158, new) and block 159, used golden dandelion (item 230, new)

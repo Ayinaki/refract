@@ -35,7 +35,7 @@ pub fn step() -> Step {
     t.rewrite<SpawnLiving>(down, play, cb, "spawn_entity_living")
     t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
     t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")
-    t.rewrite<Attributes>(down, play, cb, "entity_update_attributes")
+    t.custom<Attributes>(down, play, cb, "entity_update_attributes")
     t.custom<Equipment>(down, play, cb, "entity_equipment")
 
     // Clientbound play: chunks and blocks.

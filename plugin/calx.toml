@@ -7,6 +7,6 @@ description = "Refract as a Calcite plugin: native multi-version translation for
 allow_unsafe_modules = ["calcite.abi"]
 
 [dependencies]
-# Not committed: `sh plugin/get-sdk.sh` puts it here (see plugin/README.md).
+# Not committed: `sh plugin/get-sdk.sh` puts it here (see docs/dev/BUILDING.md).
 calcite = { path = "sdk" }
 refract = { path = "../engine" }

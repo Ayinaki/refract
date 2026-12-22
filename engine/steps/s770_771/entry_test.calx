@@ -132,9 +132,11 @@ fn a_happy_ghast_uses_a_ghast_and_frames_lose_their_direction_entry() {
     let place = "{zeros}{zeros}{zeros}"
     // spawn_entity 5: happy_ghast (56) is a ghast (55) for the client.
     let ghast = down(mut t, State.Play, "spawn_entity", "05{zeros}38{place}00000000000000000000")
-    assert(ghast.len() == 2usize and ghast[0] == "{cb("spawn_entity")}:05{zeros}37{place}00000000000000000000", "{ghast}")
+    assert(ghast.len() == 3usize and ghast[0] == "{cb("spawn_entity")}:05{zeros}37{place}00000000000000000000", "{ghast}")
+    // A ghast has 5 hearts and a happy ghast 10: max_health (18) is 20.
+    assert(ghast[1] == "{cb("entity_update_attributes")}:050112403400000000000000", "{ghast}")
     // Its real name follows as a custom name (2), an optional component (6).
-    assert(ghast[1].starts_with("{cb("entity_metadata")}:05020601") and ghast[1].contains(to_hex("entity.minecraft.happy_ghast".to_bytes())), "{ghast}")
+    assert(ghast[2].starts_with("{cb("entity_metadata")}:05020601") and ghast[2].contains(to_hex("entity.minecraft.happy_ghast".to_bytes())), "{ghast}")
     // Keep mob flags, but never turn a baby (16) into a charging ghast.
     let ghast_meta = down(mut t, State.Play, "entity_metadata", String("050f0001100801120801ff"))
     assert(ghast_meta == ["{cb("entity_metadata")}:050f0001ff"], "{ghast_meta}")

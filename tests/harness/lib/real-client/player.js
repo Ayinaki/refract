@@ -18,7 +18,10 @@ export function aim (from, to) {
   return [Math.round(yaw * 100) / 100 + 0, Math.round(pitch * 100) / 100 + 0]
 }
 
-/** Where the middle of a slot is on the screen, for an open player inventory or chest. */
+/**
+ * Where the middle of a slot is on the screen, for an open player inventory, chest or crafting table. The table
+ * has a `grid` of nine and a `result`.
+ */
 export function slotPoint (display, screen, slot, { rows = 3 } = {}) {
   const width = 176
   const height = screen === 'chest' ? 114 + rows * 18 : 166
@@ -28,6 +31,12 @@ export function slotPoint (display, screen, slot, { rows = 3 } = {}) {
   if (screen === 'chest' && slot.chest !== undefined) {
     x = 8 + (slot.chest % 9) * 18
     y = 18 + Math.floor(slot.chest / 9) * 18
+  } else if (slot.grid !== undefined) {
+    x = 30 + (slot.grid % 3) * 18
+    y = 17 + Math.floor(slot.grid / 3) * 18
+  } else if (slot.result !== undefined) {
+    x = 124
+    y = 35
   } else {
     // The player's own slots sit at the bottom: three rows and the hotbar under them.
     const base = height - 82
@@ -44,7 +53,8 @@ export function fromMiddle (display, [x, y]) {
   return [display.width / 2 + x * GUI_SCALE, display.height / 2 + y * GUI_SCALE]
 }
 
-export function makePlayer ({ client, server, display, shotsDir, report, log }) {
+/** `lost` gives the line that says the player is out of the game, if one does. */
+export function makePlayer ({ client, server, display, shotsDir, report, log, lost = () => null }) {
   const name = client.name
   const y0 = server.feet
   const block = (p) => `${p[0]} ${p[1] + y0} ${p[2]}`
@@ -174,6 +184,7 @@ export function makePlayer ({ client, server, display, shotsDir, report, log }) 
       const first = report.shots.length
       try {
         if (!client.alive()) throw new Error('the client is gone')
+        if (lost()) throw new Error(`not in the game any more: ${lost().slice(0, 300)}`)
         await fn(c.notes)
         c.ok = true
       } catch (e) {

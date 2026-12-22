@@ -125,6 +125,17 @@ const HEARTS = [[755, 15], [573, 14], [477, 13], [210, 11], [107, 10], [47, 17]]
 const WORLDS = { 0: 'minecraft:overworld', '-1': 'minecraft:the_nether', 1: 'minecraft:the_end' }
 const bare = name => name.replace(/^minecraft:/, '').replace(/^(?:generic|player|horse|zombie)\./, '').replace(/([A-Z])/g, '_$1').toLowerCase()
 
+/**
+ * The push the packet gives the player, entity `me`, on top of their own motion, or null. 26.4 has a packet for it, and
+ * every older game takes it from an explosion.
+ */
+export function pushOf ({ name, data }, me) {
+  if (name === 'add_entity_motion' && data.entityId === me) return data.impulse
+  if (name !== 'explosion') return null
+  const push = 'playerKnockback' in data ? data.playerKnockback : { x: data.playerMotionX, y: data.playerMotionY, z: data.playerMotionZ }
+  return push && Math.hypot(push.x, push.y, push.z) > 0 ? push : null
+}
+
 /** What an attribute comes to: the base, then the sums, then the two kinds of factor. */
 export function total ({ value, modifiers = [] }) {
   const op = m => ({ add_value: 0, add_multiplied_base: 1, add_multiplied_total: 2 })[m.operation] ?? m.operation

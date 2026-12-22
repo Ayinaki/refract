@@ -104,7 +104,8 @@ pub fn mark_key(hi: i32) -> String {
 }
 
 /// The colour the game gives the name of an item, and its code before 1.13. `rarity` is a `StandIn`'s, and an
-/// enchanted item is a rarer one. Both are "" if the client colours the stand-in the same by itself.
+/// enchanted item is a rarer one. The colour is "" if the client gives the stand-in the same by itself. Before 1.13
+/// the `§r` in front of the name takes that away again, so there an enchanted one needs its code.
 pub fn rarity_color(rarity: i32, enchanted: bool) -> (str, str) {
     let seen = if not enchanted or rarity == 0 { rarity } else if rarity < 3 { 3 } else { 4 }
     return match seen {
@@ -112,7 +113,7 @@ pub fn rarity_color(rarity: i32, enchanted: bool) -> (str, str) {
         2 => ("yellow", "§e"),
         3 => ("aqua", "§b"),
         4 => ("light_purple", "§d"),
-        _ => ("", ""),
+        _ => ("", if enchanted { "§b" } else { "" }),
     }
 }
 
@@ -291,6 +292,18 @@ pub fn take_mark(fields: mut LinkedMap<String, Tag>, hi: i32) -> (i32, bool)? {
     let held = fields.remove(mark_key(hi)) else return none
     let Tag.Int(value) = held else return none
     return some((value >> 1, value & 1 != 0))
+}
+
+/// The marks a stack carries: the newer protocol of each step that shows it as another item, and the item there.
+pub fn marks(fields: LinkedMap<String, Tag>) -> List<(i32, i32)> {
+    let start = "Refract|"
+    var out = List<(i32, i32)>()
+    for (key, value) in fields {
+        if not key.starts_with(start) { continue }
+        let hi = i32.parse(key[start.len()..key.len()]) else continue
+        if let Tag.Int(held) = value { out.push((hi, held >> 1)) }
+    }
+    return out
 }
 
 /// Takes the step's mark off, with the name if it added one, and returns the item it held.

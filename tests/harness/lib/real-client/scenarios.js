@@ -2,6 +2,7 @@
 
 import { showGallery } from './gallery.js'
 import { expect, fromMiddle, slotPoint } from './player.js'
+import { tour } from './tour.js'
 
 /** Looks around, says something, walks a little and stays for a minute. */
 export async function join (t, { stayMs = 60000 } = {}) {
@@ -237,7 +238,7 @@ async function showItems (t, items, names) {
  * each part optional and played in that order. See docs/dev/REAL_CLIENTS.md.
  */
 export function sceneFrom (scene) {
-  const known = ['world', 'operator', 'own', 'commands', 'gallery', 'blocks', 'on', 'items', 'names', 'steps', 'shots']
+  const known = ['world', 'operator', 'subtitles', 'own', 'commands', 'gallery', 'blocks', 'on', 'items', 'names', 'steps', 'shots']
   const odd = Object.keys(scene).filter(k => !known.includes(k))
   if (odd.length) throw new Error(`a scene has no ${odd.join(', ')}; it has ${known.join(', ')}`)
   const before = (scene.commands ?? []).map(command => ({ command }))
@@ -286,4 +287,4 @@ async function play (t, steps) {
   }
 }
 
-export const SCENARIOS = { join, survival }
+export const SCENARIOS = { join, survival, tour }

@@ -13,6 +13,7 @@ From any machine with `gh`, on a branch or on `main`:
 ```sh
 gh workflow run real-client.yml -f versions=1.8.9,1.16.5                      # join, then the survival actions
 gh workflow run real-client.yml -f versions=1.8.9 -f ref=steps/my-branch      # with the plugin built from that branch
+gh workflow run real-client.yml -f versions=eras -f scenario=tour -f control=false      # a whole visit, on one version of each kind
 gh workflow run real-client.yml -f versions=1.8.9 -f control=false -f scene='{"blocks":["leaf_litter","dead_bush"]}'
 gh run list -w real-client -L 3
 gh run download <run id> -D out        # one folder per version
@@ -20,15 +21,32 @@ gh run download <run id> -D out        # one folder per version
 
 | Input | What it is |
 |---|---|
-| `versions` | Game versions, separated by commas, `all` for the newest of each protocol, or `none`. One job each, twelve at a time. |
+| `versions` | Game versions, separated by commas. `eras` for twelve, one of each kind of client, `all` for the newest of each protocol, 52, or `none`. One job each. |
+| `at_once` | How many of them play at the same time, 4 unless you say otherwise. `ci` waits for the same machines, so leave it there when others work: `all` then takes its time and holds up nobody. |
 | `ref` | The branch, tag or commit to build Refract from. Empty means the branch the workflow runs on. |
-| `scenario` | `join`, `survival` or both, or the path of a scene file on the workflow's branch, such as `tests/harness/scenes/textures.json`. |
+| `scenario` | `join`, `survival` or both, `tour` ([below](#the-tour)), or the path of a scene file on the workflow's branch, such as `tests/harness/scenes/textures.json`. |
 | `scene` | A scene as JSON, played instead of the scenario. |
 | `settings` | Refract's `config.toml`, with `\n` between lines. Empty means debug mode with the packet trace. |
 | `latency` | How many milliseconds late each way is. Real players are not on the server's own machine, and some faults only show then. |
 | `pack` | What the player does about resource packs. The run waits until Refract has made its packs. `yes` and `no` answer the game's question. `broken` says yes, and the download then fails with a 404. `own` gives the server a pack of its own, with pink diamonds, and says yes to it after 35 seconds, longer than a game stays that hears nothing. The check fails when the game asks more or fewer times than it should, or doesn't fetch what it should, so on a version without a pack it checks that nothing is asked, and with `own` from 1.20.3 on that it fetches Refract's too, without a question of its own. There is a picture of each question. For 1.8 the settings need `newer_textures_1_8 = true`. |
 | `control` | Also run the client on Mojang's own server of its version. Turn it off to save two minutes when you only want pictures. |
 | `bots` | A program of `tests/harness/bin` to run on Linux on the same server and plugin, with its options, such as `textures.js --restarts 1.16.5`. It needs `--log-dir` and `--out`, which the job gives it, and its report and logs are the artifact `bots`. For what only Linux shows, and for when your own machine is busy. With `versions=none` nothing else runs. |
+
+## The tour
+
+`tour` is the visit every version has to manage, on a server as its owner has it: Calcite has run once by itself,
+then `refract.calcite` was put in `plugins/` and it was started again. No setting is changed. Only the port, offline mode and
+the world's seed are the harness's, and the world is an ordinary one. It takes no `settings` and no `pack`.
+
+The player says yes to the pack where the game asks, looks around, walks, chats, runs `/give` as an operator, breaks a pale oak log,
+sulfur and leaf litter with newer tools, places three newer blocks, empties a chest, crafts sticks from pale oak planks, hits a
+cow, dies and comes back, goes through a portal, leaves by the game's menu, joins again from the server list, and plays on.
+
+The server is asked what came of each part. The run also fails when the connection is lost, when Refract reports a packet it couldn't translate, and on any error
+in the client's log but those a client without an account always has (`ITS_OWN` in `lib/real-client/logs.js`). `sheet-1.png` and so on in `shots/` hold all pictures of a visit, nine
+on each, so all of a version can be read in a minute. That still has to be done: a stand-in in the wrong color fails nothing.
+
+It says what went wrong, not why: with nothing set up there is no trace. Play the same part as a scene with the usual settings for that.
 
 ## Scenes
 
@@ -39,6 +57,7 @@ A scene is a JSON object. Every part is optional, and they are played in this or
 | `world` | `natural` for a world the game makes itself, the same one each time, in place of the flat one. `tests/harness/scenes/natural.json` looks at the newer blocks of nine places in it, such as a lush cave, a cherry grove and a pale garden. Positions in `steps` and `shots` mean little there: use `tp` in a command. |
 | `own` | With `pack` set to `own`: `{"items": ["saddle"], "blocks": ["tnt"]}` has the server's pack change these as well. They look like its pink diamond. |
 | `operator` | `true` for a player who is an operator from before they join. |
+| `subtitles` | `true` to have the client write the sounds it plays in the corner, as its own setting does (1.9 and newer). That is how to see on a picture what a player hears. |
 | `commands` | Server commands, in 26.4.1's syntax and without the slash. `{player}` is the player's name. |
 | `gallery` | Versions, such as `["1.16.5", "1.21.1"]`: every block the pack for that version shows, 63 a picture, and then the real blocks that lent them a state. A game that is in the list shows its own pack's only, and any other shows them all, so with 26.4.1 beside them in `versions` you see what they should look like. `bin/compare-gallery.js` compares the two. |
 | `blocks` | Block names, with states if you like (`oak_log[axis=x]`). Seven a picture, in a row on `on` (default `grass_block`). |

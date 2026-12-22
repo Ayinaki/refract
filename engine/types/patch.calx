@@ -9,7 +9,7 @@ module types.patch
 import nbt.tag.{Form, read, write}
 import std.nbt.{Tag}
 import types.ids.{Ids}
-import types.substitute.{checked, rarity_color, fields_of, limit, put_mark, stand_in, take_mark, wear_back, wear_down}
+import types.substitute.{checked, rarity_color, fields_of, limit, marks, put_mark, stand_in, take_mark, wear_back, wear_down}
 import wire.{Reader, Writer, from_hex, to_hex}
 import words.lookup.{Known, find}
 
@@ -53,6 +53,8 @@ pub struct Patch {
     // The stack says itself how rare it is, and the client reads that.
     own_rarity: bool = false
     enchanted: bool = false
+    /// It is a bundle with something in it. The codec sets this.
+    pub filled: bool = false
     // The stack has a name of its own, or takes the item's away.
     has_name: bool
 }
@@ -201,18 +203,18 @@ impl Patch {
     pub fn settle(mut self, ids: Ids, item: i32, mapped: i32, named: bool, kinds: (i32, i32)) -> i32 ! Error {
         if ids.down() {
             let known = stand_in(ids.from, item) else return mapped
-            let tint = if self.own_rarity { "" } else { rarity_color(known.rarity, self.enchanted).0 }
-            try self.stand_for(ids.from, item, name_for(known.name, ids.client, tint), named, kinds)
+            try self.stand_for(ids, item, String(known.name), known.rarity, named, kinds)
             return mapped
         }
         return checked(ids.to, try self.restore(ids.to, kinds), item) ?? mapped
     }
 
-    /// Marks the stack as standing in for `item` of protocol `hi`, called `name`, which the stack
-    /// gets if `named` and it has none of its own.
-    pub fn stand_for(mut self, hi: i32, item: i32, name: own Tag, named: bool, kinds: (i32, i32)) ! Error {
+    /// Marks the stack as standing in for `item` of the step's newer protocol, called `name`, which the
+    /// stack gets if `named` and it has none of its own. `rarity` is as in `types.substitute.StandIn`.
+    pub fn stand_for(mut self, ids: Ids, item: i32, name: String, rarity: i32, named: bool, kinds: (i32, i32)) ! Error {
+        let hi = ids.from
         var fields = try self.custom_data()
-        let naming = named and name != Tag.String(String()) and not self.has_name
+        let naming = named and not name.is_empty() and not self.has_name
         put_mark(mut fields, hi, item, naming)
         if let damage = try self.damaged() {
             if not self.own_uses() { try self.wear(wear_down(mut fields, hi, item, damage), damage) }
@@ -220,7 +222,8 @@ impl Patch {
         self.cut_data()
         self.add_nbt(CUSTOM_DATA, kinds.0, Tag.Compound(fields))
         if naming {
-            self.add_nbt(ITEM_NAME, kinds.1, name)
+            let tint = if self.own_rarity { "" } else { rarity_color(rarity, self.enchanted).0 }
+            self.add_nbt(ITEM_NAME, kinds.1, name_for(name, ids.client, tint))
         }
         // `max_stack_size` has the same number in every version from 1.20.5 on.
         if let most = limit(hi, item) {
@@ -241,6 +244,11 @@ impl Patch {
         var fields = try self.custom_data()
         let (real, _) = take_mark(mut fields, hi) else return none
         return some(real)
+    }
+
+    /// The marks the stack still has, for steps further up (`substitute.marks`).
+    pub fn marks_left(self) -> List<(i32, i32)> ! Error {
+        return if self.data == none { [] } else { marks(try self.custom_data()) }
     }
 
     /// Takes the mark off, with the name if it came with one, and gives what `marked` does.
@@ -381,20 +389,20 @@ fn moved(out: List<(usize, usize)>, at: usize) -> usize {
 
 /// The key under which a client speaking `client` has a stand-in's name in its own language, if it does. That is so
 /// for the maps 26.3 made items of: before, they were filled maps with this name.
-pub fn own_word(name: str, client: i32) -> String? {
+pub fn own_word(name: String, client: i32) -> String? {
     if not name.ends_with(" Map") { return none }
-    return match find("item.minecraft.{String(name).to_lower_root().replace(" ", "_")}", client) {
+    return match find("item.minecraft.{name.to_lower_root().replace(" ", "_")}", client) {
         Known.As { key, .. } => some(key),
         _ => none,
     }
 }
 
 // A stand-in's name as a component: English, unless the client has a word of its own. `tint` is its colour, or "".
-fn name_for(name: str, client: i32, tint: str) -> Tag {
+fn name_for(name: String, client: i32, tint: str) -> Tag {
     let key = own_word(name, client)
-    if name == "" or (key == none and tint == "") { return Tag.String(String(name)) }
+    if name.is_empty() or (key == none and tint == "") { return Tag.String(name.copy()) }
     var fields = LinkedMap<String, Tag>()
-    fields.insert(String(if key == none { "text" } else { "translate" }), Tag.String(key ?? String(name)))
+    fields.insert(String(if key == none { "text" } else { "translate" }), Tag.String(key ?? name.copy()))
     if tint != "" { fields.insert(String("color"), Tag.String(String(tint))) }
     return Tag.Compound(fields)
 }
@@ -403,10 +411,10 @@ fn name_for(name: str, client: i32, tint: str) -> Tag {
 fn a_map_is_named_in_the_client_s_language() {
     var fields = LinkedMap<String, Tag>()
     fields.insert(String("translate"), Tag.String(String("filled_map.village_desert")))
-    assert(name_for("Desert Village Map", 764, "") == Tag.Compound(fields))
+    assert(name_for(String("Desert Village Map"), 764, "") == Tag.Compound(fields))
     // 1.20.1 has no such map.
-    assert(name_for("Desert Village Map", 763, "") == Tag.String(String("Desert Village Map")))
-    assert(name_for("Leaf Litter", 769, "") == Tag.String(String("Leaf Litter")))
+    assert(name_for(String("Desert Village Map"), 763, "") == Tag.String(String("Desert Village Map")))
+    assert(name_for(String("Leaf Litter"), 769, "") == Tag.String(String("Leaf Litter")))
 }
 
 // 1.21.5's test block (832) is epic, and 1.21.4 has a structure block for it. The client makes a rarer
@@ -433,6 +441,8 @@ fn a_rare_item_keeps_the_colour_of_its_name() ! Error {
     for (rarity, plain, enchanted) in [(0, "", ""), (1, "white", "aqua"), (2, "yellow", "aqua"), (3, "aqua", "light_purple"), (4, "light_purple", "light_purple")] {
         assert(rarity_color(rarity, false).0 == plain and rarity_color(rarity, true).0 == enchanted)
     }
+    // Before 1.13 the name begins with `§r`, which takes the client's own colour away.
+    assert(rarity_color(0, false).1 == "" and rarity_color(0, true).1 == "§b")
 }
 
 @test

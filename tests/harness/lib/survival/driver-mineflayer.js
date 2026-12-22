@@ -4,7 +4,7 @@
 // client sends them, so a stage does not depend on what mineflayer happens to do.
 import { createRequire } from 'node:module'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { droppedItem, entityName, prepareRegistry, traceClient, watchParser } from '../bot.js'
+import { correctPackets, droppedItem, entityName, prepareRegistry, traceClient, watchParser } from '../bot.js'
 import { clientLibrary, loadVersion } from '../versions.js'
 import { consoleLiftFor } from '../lift.js'
 import { predictClick } from './clicks.js'
@@ -111,6 +111,7 @@ export class MineflayerDriver {
     if (lib.derived) options.protocolVersion = lib.announce
     this.Item = require('prismarine-item')(bot.registry)
     const client = this.wire = bot._client
+    correctPackets(client, protocol)
     let versionData = null
     try { versionData = loadVersion(protocol) } catch {}
     const watch = state => watchParser(client.deserializer, { versionData, state }, report.parseErrors)
@@ -315,7 +316,7 @@ export class MineflayerDriver {
     } else {
       packet.changedSlots = Object.entries(next.slots).map(([n, stack]) => ({ location: Number(n), item: wire(stack) }))
       packet.cursorItem = wire(next.cursor)
-      if (protocol >= 756) packet.stateId = protocol < 770 || tellable([next.cursor, ...Object.values(next.slots)]) ? screen?.stateId ?? this.stateId : -1
+      if (protocol >= 756) packet.stateId = tellable(protocol, [next.cursor, ...Object.values(next.slots)]) ? screen?.stateId ?? this.stateId : -1
     }
     this.write('window_click', packet)
   }
@@ -339,7 +340,29 @@ export class MineflayerDriver {
   }
 
   /** Uses the held item on nothing. */
-  useItem () { this.bot.activateItem() }
+  useItem () {
+    this.placeBeforeUse()
+    this.bot.activateItem()
+  }
+
+  /** From 1.17 to 1.20.6 the game says where the player is and looks before each use (`MultiPlayerGameMode.useItem`). */
+  placeBeforeUse () {
+    if (this.protocol < 755 || this.protocol > 766) return
+    const { position: { x, y, z }, yaw, pitch, onGround } = this.bot.entity
+    this.write('position_look', { x, y, z, yaw: 180 - yaw * 180 / Math.PI, pitch: -pitch * 180 / Math.PI, onGround })
+  }
+
+  /** What the game goes on with when the main hand did nothing: the other hand on the block, and then by itself. */
+  useOtherHand (pos, face) {
+    const [x, z] = [0.5, face === 2 ? 0 : 0.5]
+    const unit = this.protocol < 315 ? 16 : 1
+    this.write('block_place', {
+      location: this.toClient(pos), direction: face, hand: 1, cursorX: x * unit, cursorY: 0.5 * unit, cursorZ: z * unit,
+      insideBlock: false, worldBorderHit: false, sequence: this.sequence()
+    })
+    this.placeBeforeUse()
+    this.write('use_item', { hand: 1, sequence: this.sequence(), rotation: { x: 0, y: 0 } })
+  }
 
   /** Lets go of the use button. */
   letGo () { this.bot.deactivateItem() }
@@ -347,10 +370,10 @@ export class MineflayerDriver {
   /** The swap key, from 1.9: what is held goes to the off hand and back. */
   swapHands () { this.action(6, new Vec3(0, 0, 0), 0) }
 
-  /** Uses a block with the held item. `face` is the side clicked. */
-  async use (pos, face = 1) {
+  /** Uses a block with the held item. `face` is the side clicked, `point` where in the block, or its middle. */
+  async use (pos, face = 1, point = null) {
     const normal = [new Vec3(0, -1, 0), new Vec3(0, 1, 0), new Vec3(0, 0, -1), new Vec3(0, 0, 1), new Vec3(-1, 0, 0), new Vec3(1, 0, 0)][face]
-    await this.bot.activateBlock(this.bot.blockAt(this.toClient(pos)), normal)
+    await this.bot.activateBlock(this.bot.blockAt(this.toClient(pos)), normal, point ? new Vec3(point.x, point.y, point.z) : undefined)
   }
 
   /** The ID of the entity nearest to `pos`, items and the player left out. `only` is a type it has to be. */
@@ -360,6 +383,9 @@ export class MineflayerDriver {
       .map(e => ({ id: e.id, d: e.position.distanceTo(at) })).filter(e => e.d < within).sort((a, b) => a.d - b.d)
     return near[0]?.id ?? null
   }
+
+  /** What the client has entity `id` as. */
+  mobName (id) { return entityName(this.bot.entities[id]?.name) }
 
   async useEntity (id, sneaking = false) {
     // As mineflayer's activateEntity, which always says that nobody sneaks. 1.16 and newer say it in this packet.

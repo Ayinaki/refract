@@ -19,7 +19,9 @@ const AIR = new Set(['air', 'cave_air', 'void_air'])
 const GROUND = { onGround: true, hasHorizontalCollision: false }
 const EMPTY = { itemCount: 0 }
 // Only plain stacks. The checksums of others' components are left out.
-const hashed = s => isEmpty(s) ? null : { itemId: s.itemId, itemCount: s.itemCount, components: [], removeComponents: [] }
+const hashed = s => isEmpty(s)
+  ? null
+  : { itemId: s.itemId, itemCount: s.itemCount, components: (s.components ?? []).map(({ type }) => ({ type, hash: 0 })), removeComponents: s.removeComponents ?? [] }
 
 /**
  * Milliseconds to break a block by vanilla's formula, with the hand or an iron tool of kind `tool`
@@ -280,7 +282,7 @@ export class ModernDriver {
       else this.inventory[n] = stack ?? EMPTY
     }
     this.carried = next.cursor ?? EMPTY
-    const checked = tellable([this.carried, ...Object.values(next.slots)])
+    const checked = tellable(this.protocol, [this.carried, ...Object.values(next.slots)])
     this.write('window_click', {
       windowId: screen?.id ?? 0, stateId: checked ? screen?.stateId ?? this.stateId : -1, slot, mouseButton: button, mode,
       changedSlots: Object.entries(next.slots).map(([n, stack]) => ({ location: Number(n), item: hashed(stack) })),
@@ -302,10 +304,18 @@ export class ModernDriver {
   useItem () { this.send('use_item', { hand: 'main_hand', sequence: ++this.serial, rotation: { x: this.at.yaw, y: this.at.pitch } }) }
   /** Lets go of the use button. */
   letGo () { this.action(digStatus(this.protocol).letGo, { x: 0, y: 0, z: 0 }, 0) }
+  useOtherHand (pos, face) {
+    this.send('block_place', {
+      hand: 'off_hand', location: pos, direction: face, cursorX: 0.5, cursorY: 0.5, cursorZ: face === 2 ? 0 : 0.5,
+      insideBlock: false, worldBorderHit: false, sequence: ++this.serial
+    })
+    this.send('use_item', { hand: 'off_hand', sequence: ++this.serial, rotation: { x: this.at.yaw, y: this.at.pitch } })
+  }
+
   swapHands () { this.action(digStatus(this.protocol).swap, { x: 0, y: 0, z: 0 }, 0) }
 
-  async use (pos, face = 1) {
-    const normal = [[0.5, 0, 0.5], [0.5, 1, 0.5], [0.5, 0.5, 0], [0.5, 0.5, 1], [0, 0.5, 0.5], [1, 0.5, 0.5]][face]
+  async use (pos, face = 1, point = null) {
+    const normal = point ? [point.x, point.y, point.z] : [[0.5, 0, 0.5], [0.5, 1, 0.5], [0.5, 0.5, 0], [0.5, 0.5, 1], [0, 0.5, 0.5], [1, 0.5, 0.5]][face]
     this.send('block_place', {
       hand: 'main_hand', location: pos, direction: face, cursorX: normal[0], cursorY: normal[1], cursorZ: normal[2],
       insideBlock: false, worldBorderHit: false, sequence: ++this.serial
@@ -318,6 +328,9 @@ export class ModernDriver {
       .map(m => ({ id: m.entityId, d: Math.hypot(m.x - pos.x, m.y - pos.y, m.z - pos.z) })).filter(m => m.d < within).sort((a, b) => a.d - b.d)
     return near[0]?.id ?? null
   }
+
+  /** What the client has entity `id` as. */
+  mobName (id) { return this.world.mobs.get(id)?.kind?.name }
 
   async useEntity (id, sneaking = false) {
     this.send('use_entity', { target: id, hand: 'main_hand', location: { x: 0, y: 1, z: 0 }, sneaking })

@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 import { clientLibrary, gameVersionOf, toProtocol, loadVersion } from './versions.js'
 import { packetTable } from './protocol.js'
 import { textFaults } from './strict-text.js'
+import { Attributes } from './strict-attributes.js'
 
 const require = createRequire(import.meta.url)
 const mineflayer = require('mineflayer')
@@ -57,6 +58,12 @@ export function watchParser (parser, tracked, parseProblems) {
     if (tracked?.versionData) {
       for (const error of textFaults(tracked.versionData.protocol, tracked.state, r.data?.name, r.data?.params)) {
         parseProblems.push({ kind: 'a text the game refuses', state: tracked.state, name: r.data?.name ?? null, size: buffer.length, error })
+      }
+    }
+    if (tracked?.versionData && tracked.state === 'play') {
+      tracked.attributes ??= new Attributes(tracked.versionData.protocol)
+      for (const error of tracked.attributes.faults(r.data?.name, r.data?.params)) {
+        parseProblems.push({ kind: 'an attribute the game makes up', state: tracked.state, name: r.data?.name ?? null, size: buffer.length, error })
       }
     }
     return r
@@ -156,6 +163,15 @@ export function prepareRegistry (registry, protocol) {
   }
 }
 
+// The data of 1.17 and 1.17.1 has the height of a section without its sign, so the bot put every change below 0 that
+// comes with others in one packet far above the world.
+export function correctPackets (client, protocol) {
+  if (protocol !== 755 && protocol !== 756) return
+  client.prependListener('packet', (data, meta) => {
+    if (meta.name === 'multi_block_change' && data.chunkCoordinates.y >= 2 ** 19) data.chunkCoordinates.y -= 2 ** 20
+  })
+}
+
 // The entity library uses metadata index 8 for 1.8 instead of 10, and
 // constructs a new registry from the version name for 1.13.1.
 export function droppedItem (entity, registry, protocol) {
@@ -228,6 +244,7 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
   // For a documented compatible substitute, announce the actual target instead.
   if (lib.derived) options.protocolVersion = lib.announce
   const client = bot._client
+  correctPackets(client, protocol)
   if (observe) client.prependListener('packet', (data, meta) => observe(meta.name, data))
   const watch = state => watchParser(client.deserializer, { versionData, state }, report.parseErrors)
   watch(client.state)

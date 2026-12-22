@@ -54,3 +54,18 @@ test('an inventory variant needs a real item, the right count and the right meta
   assert.match(checkSlot('red_wool', 35, 0), /red_wool/)
   assert.match(checkSlot('ocean_monument_map', 1, 0), /filled_map/)
 })
+
+test('what stands in for something to hit is no vine on no side', () => {
+  const named = blockIndex(404, minecraftData('1.13.2').blocksArray)
+  const vine = side => [...named.states.values()].find(s => s.name === 'vine' && ['north', 'east', 'south', 'west', 'up'].every(k => (s.props[k] === 'true') === (k === side)))
+  const problem = (name, props, side) => stateProblem(404, { name, props }, vine(side), named.names)
+  const lichen = { down: 'true', north: 'false', east: 'false', south: 'false', west: 'false', up: 'false' }
+  assert.equal(problem('weeping_vines', { age: '0' }), 'a vine on no side')
+  assert.equal(problem('weeping_vines', { age: '0' }, 'north'), undefined)
+  assert.equal(problem('sculk_vein', lichen), 'a vine on no side')
+  assert.equal(problem('sculk_vein', { ...lichen, up: 'true' }, 'up'), undefined)
+  // On nothing at all, which no game places.
+  assert.equal(problem('sculk_vein', { ...lichen, down: 'false' }), undefined)
+  // The old numbers have none for the ceiling: the client looks for a block above.
+  assert.equal(check('sculk_vein', { ...lichen, up: 'true' }, 106, 0), undefined)
+})
