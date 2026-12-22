@@ -27,7 +27,8 @@ fn a_head_s_profile_is_its_skull_owner() {
     assert(by_name == "\{SkullOwner:\{Name:\"Alex\"\}\}", "{by_name}")
     // The property map's other form: a list of values by name, without signatures.
     let map = down("\{profile:\{properties:\{textures:[\"v\"]\}\}\}")
-    assert(map == "\{SkullOwner:\{Properties:\{textures:[\{Value:\"v\"\}]\}\}\}", "{map}")
+    // 1.20.1 and older throw away an owner with neither a name nor an id.
+    assert(map == "\{SkullOwner:\{Id:[I;-1640601135,-1687725099,1884880198,1679842602],Properties:\{textures:[\{Value:\"v\"\}]\}\}\}", "{map}")
 }
 
 @test

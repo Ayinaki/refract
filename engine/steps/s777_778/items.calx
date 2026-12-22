@@ -53,6 +53,28 @@ const MAX_LIST: usize = 1048576
 const TOOLTIP_DISPLAY: i32 = 18
 const CONSUMABLE: i32 = 24
 const EQUIPPABLE: i32 = 32
+const WRITTEN_BOOK: i32 = 58
+const PROFILE: i32 = 73
+const CONTAINER: i32 = 78
+// What a stack is called by: custom_name, item_name, potion_contents, written_book_content, lodestone_tracker,
+// profile and base_color.
+const NAMING: [i32; 7] = [6, 9, 54, WRITTEN_BOOK, 70, PROFILE, 76]
+
+/// How many of the stacks in a closed box a game shows, by name and count. It only counts the others
+/// (`ItemContainerContents.addToTooltip` in 26.3, `ShulkerBoxBlock.appendHoverText` before 1.21.5).
+const LISTED: i32 = 5
+// The stack that stands for the others: a stone, which every version has, called "…".
+const STONE: i32 = 1
+const MAX_STACK: i32 = 64
+const MORE: [u8; 6] = [0x08, 0x00, 0x03, 0xe2, 0x80, 0xa6]
+
+/// What a game shows of a closed box, as the `container` component of the box.
+pub struct Closed {
+    /// Every stack in its slot, the first five with what names them, and nothing else of any.
+    pub listed: List<u8>
+    /// The first four, and one that stands for the others. The same as `listed` if there are no more than five.
+    pub brief: List<u8>
+}
 
 /// What an ID set (`HolderSet` on the wire) holds, which says which map its IDs go through.
 pub enum SetOf {
@@ -118,6 +140,12 @@ impl Items {
             if let (c, body) = looks.model(item) {
                 _ = patch.give(c, c, body)
             }
+            if let (c, body) = looks.dressed(item) {
+                var given = Reader.new(body.into_bytes())
+                var sent = Writer.new()
+                try self.component(c, mut given, mut sent, 0)
+                _ = patch.give(c, c, sent)
+            }
             try looks.wear(item, mut patch)
             if let (shown, name) = looks.goes_as(item) {
                 try patch.stand_for(self.maps.ids.from, item, Tag.String(name), named, kinds)
@@ -138,6 +166,9 @@ impl Items {
         }
         let back = real ?? (try patch.settle(self.maps.ids, item, mapped, named, kinds))
         if let (c, body) = looks.model(back) {
+            patch.take_back(c, body)
+        }
+        if let (c, body) = looks.dressed(back) {
             patch.take_back(c, body)
         }
         return back
@@ -196,10 +227,13 @@ impl Items {
         return itself
     }
 
-    /// The `Slot` that comes next, taken apart and otherwise as it is. None if it is empty.
-    pub fn split(self, r: mut Reader) -> Parts? ! Error {
+    /// The `Slot` that comes next, taken apart and otherwise as it is, and what a game shows of it if it is a
+    /// closed box. None if it is empty.
+    pub fn split(self, r: mut Reader) -> (Parts, Closed?)? ! Error {
         let count = try r.varint()
         if count <= 0 { return none }
+        var closed: Closed? = none
+        var unused = Writer.new()
         var stack = Parts { count: count, item: try r.varint(), added: [], removed: [] }
         let added = try r.count(MAX_LIST)
         let removed = try r.count(MAX_LIST)
@@ -207,14 +241,93 @@ impl Items {
             let kind = try r.varint()
             let c = try self.maps.canon(kind)
             let start = r.mark()
-            var unused = Writer.new()
-            try self.component(c, mut r, mut unused, 0)
+            if c == CONTAINER {
+                closed = some(try self.contents(mut r))
+            } else {
+                unused.clear()
+                try self.component(c, mut r, mut unused, 0)
+            }
             var body = Writer.new()
             r.copy_since(start, mut body)
             stack.added.push((kind, body.into_bytes()))
         }
         for _ in 0usize..removed { stack.removed.push(try r.varint()) }
-        return some(stack)
+        return some((stack, closed))
+    }
+
+    // Passes over a `container` component and gives what a game shows of it.
+    fn contents(self, r: mut Reader) -> Closed ! Error {
+        var w = Writer.new()
+        // The first four without the empty slots, and how many stacks there are.
+        var four = Writer.new()
+        var stacks = 0
+        // What `component` makes of what it passes over.
+        var unused = Writer.new()
+        for _ in 0usize..(try list(mut r, mut w)) {
+            if not (try present(mut r, mut w)) { continue }
+            stacks += 1
+            if stacks > LISTED {
+                try self.named(mut r, mut w, mut unused, false)
+                continue
+            }
+            var one = Writer.new()
+            try self.named(mut r, mut one, mut unused, true)
+            if stacks < LISTED {
+                four.present(true)
+                four.append(one)
+            }
+            w.append(one)
+        }
+        let listed = w.into_bytes()
+        if stacks <= LISTED { return Closed { listed: listed.copy(), brief: listed } }
+        var brief = Writer.new()
+        brief.varint(LISTED)
+        brief.append(four)
+        brief.present(true)
+        brief.varint(STONE)
+        brief.varint((stacks - LISTED + 1).min(MAX_STACK))
+        brief.varint(1)
+        brief.varint(0)
+        brief.varint(NAMING[0])
+        for b in MORE { brief.u8(b) }
+        return Closed { listed: listed, brief: brief.into_bytes() }
+    }
+
+    // An `ItemStackTemplate` with only what names it, if it is `shown`.
+    fn named(self, r: mut Reader, w: mut Writer, unused: mut Writer, shown: bool) ! Error {
+        _ = try varint(mut r, mut w)
+        _ = try varint(mut r, mut w)
+        let added = try r.count(MAX_LIST)
+        let removed = try r.count(MAX_LIST)
+        var kept = Writer.new()
+        var n = 0
+        for _ in 0usize..added {
+            let kind = try r.varint()
+            let c = try self.maps.canon(kind)
+            let start = r.mark()
+            unused.clear()
+            try self.component(c, mut r, mut unused, 0)
+            if not shown or not NAMING.contains(c) { continue }
+            kept.varint(kind)
+            n += 1
+            if c == WRITTEN_BOOK or c == PROFILE {
+                var whole = Writer.new()
+                r.copy_since(start, mut whole)
+                var one = Reader.new(whole.into_bytes())
+                if c == PROFILE { try called(mut one, mut kept) } else { try title(mut one, mut kept) }
+            } else {
+                r.copy_since(start, mut kept)
+            }
+        }
+        for _ in 0usize..removed { _ = try r.varint() }
+        w.varint(n)
+        w.varint(0)
+        w.append(kept)
+    }
+
+    /// Whether `kind` is the component with what is in a box.
+    pub fn holds(self, kind: i32) -> bool ! Error {
+        return (try self.maps.canon(kind)) == CONTAINER
     }
 
     /// `UntrustedSlot` from `set_creative_mode_slot`: a `Slot` whose component bodies each have a
@@ -563,14 +676,8 @@ impl Items {
                     }
                 }
             },
-            // written_book_content
-            58 => {
-                try string(mut r, mut w)
-                if try present(mut r, mut w) {
-                    try string(mut r, mut w)
-                }
-                try string(mut r, mut w)
-                _ = try varint(mut r, mut w)
+            WRITTEN_BOOK => {
+                try titled(mut r, mut w)
                 let n = try list(mut r, mut w)
                 for _ in 0usize..n {
                     try nbt(mut r, mut w)
@@ -630,8 +737,7 @@ impl Items {
                     try self.optional_template(mut r, mut w, depth)
                 }
             },
-            // container
-            78 => {
+            CONTAINER => {
                 let n = try list(mut r, mut w)
                 for _ in 0usize..n {
                     try self.optional_template(mut r, mut w, depth)
@@ -958,20 +1064,49 @@ fn firework_explosion(r: mut Reader, w: mut Writer) ! Error {
     try r.copy_to(mut w, 2usize)
 }
 
-/// A `ResolvableProfile`: either a whole profile (true) or a partial one (false), then the skin
-/// patch. The `profile` component and the profile entity metadata carry it.
-pub fn profile(r: mut Reader, w: mut Writer) ! Error {
+// A written book up to its pages: its title, plain and filtered, its author and how often it was copied.
+fn titled(r: mut Reader, w: mut Writer) ! Error {
+    try string(mut r, mut w)
+    if try present(mut r, mut w) {
+        try string(mut r, mut w)
+    }
+    try string(mut r, mut w)
+    _ = try varint(mut r, mut w)
+}
+
+// A written book without pages.
+fn title(r: mut Reader, w: mut Writer) ! Error {
+    try titled(mut r, mut w)
+    w.varint(0)
+    w.bool(true)
+}
+
+// Whose profile it is.
+fn owner(r: mut Reader, w: mut Writer) ! Error {
     if try present(mut r, mut w) {
         try r.copy_to(mut w, 16usize)
         try string(mut r, mut w)
-    } else {
-        if try present(mut r, mut w) {
-            try string(mut r, mut w)
-        }
-        if try present(mut r, mut w) {
-            try r.copy_to(mut w, 16usize)
-        }
+        return
     }
+    if try present(mut r, mut w) {
+        try string(mut r, mut w)
+    }
+    if try present(mut r, mut w) {
+        try r.copy_to(mut w, 16usize)
+    }
+}
+
+// A profile without its skin.
+fn called(r: mut Reader, w: mut Writer) ! Error {
+    try owner(mut r, mut w)
+    w.varint(0)
+    for _ in 0..4 { w.present(false) }
+}
+
+/// A `ResolvableProfile`: either a whole profile (true) or a partial one (false), then the skin
+/// patch. The `profile` component and the profile entity metadata carry it.
+pub fn profile(r: mut Reader, w: mut Writer) ! Error {
+    try owner(mut r, mut w)
     let n = try list(mut r, mut w)
     for _ in 0usize..n {
         try string(mut r, mut w)
@@ -1082,6 +1217,66 @@ fn entity_types_and_effects_inside_components_are_mapped() ! Error {
     // that becomes slowness (1).
     let hi = "01010100 36 01 2e 00 01 28 00 c801 000000 00 00".replace(" ", "")
     assert((try run(down(), hi, 0)) == "01010100 35 01 10 00 01 01 00 c801 000000 00 00".replace(" ", ""), try run(down(), hi, 0))
+}
+
+// `n` stacks for a box: stone called "Rock" (6), with damage (3), in every second slot.
+fn stones(n: i32) -> List<u8> {
+    var w = Writer.new()
+    w.varint(n * 2)
+    for i in 0..n {
+        w.present(false)
+        w.raw(from_hex("0101{hex(i + 1)}0200060800 04526f636b0305".replace(" ", "")))
+    }
+    return w.into_bytes()
+}
+
+fn hex(n: i32) -> String {
+    var w = Writer.new()
+    w.varint(n)
+    return to_hex(w.into_bytes())
+}
+
+// What a game shows of a box with `body` in it.
+fn shut(items: Items, body: List<u8>) -> Closed ! Error {
+    var w = Writer.new()
+    for n in [1, 1, 1, 0, CONTAINER] { w.varint(n) }
+    w.raw(body)
+    var r = Reader.new(w.into_bytes())
+    let (stack, shown) = (try items.split(mut r)) else { fail "no stack" }
+    assert(r.left() == 0usize and stack.added.len() == 1usize and stack.added[0].1 == body)
+    return shown!
+}
+
+@test
+fn a_box_shows_what_a_game_shows_of_it() ! Error {
+    let items = down()
+    let rock = "0200060800 04526f636b0305".replace(" ", "")
+    let named = "0100060800 04526f636b".replace(" ", "")
+    // Every stack in its slot, five with their names.
+    var all = String("0e")
+    for i in 1..8 { all = "{all}000101{hex(i)}{if i <= 5 { named.copy() } else { String("0000") }}" }
+    let seven = try shut(items, stones(7))
+    assert(to_hex(seven.listed) == all, to_hex(seven.listed))
+    // Four stacks, and three more.
+    var brief = String("05")
+    for i in 1..5 { brief = "{brief}0101{hex(i)}{named}" }
+    assert(to_hex(seven.brief) == "{brief}0101030100060800 03e280a6".replace(" ", ""), to_hex(seven.brief))
+    // Five have room.
+    let five = try shut(items, stones(5))
+    assert(five.brief == five.listed)
+    assert(to_hex(stones(1)) == "02000101 01{rock}".replace(" ", ""))
+}
+
+@test
+fn a_book_and_a_head_in_a_box_go_without_pages_and_skin() ! Error {
+    // written_book_content (58) "T" by "A" with one page, and profile (73) of "Bo" with a property.
+    let book = "3a 01 54 00 01 41 00 01 08 0001 78 00 01"
+    let head = "49 00 01 02 426f 00 01 01 61 01 62 00 00 00 00 00"
+    let kept = "3a 01 54 00 01 41 00 00 01"
+    let skinless = "49 00 01 02 426f 00 00 00 00 00 00"
+    let body = from_hex("02 01 01 01 01 00 {book} 01 01 01 01 00 {head}".replace(" ", ""))
+    let shown = to_hex((try shut(down(), body)).listed)
+    assert(shown == "02 01 01 01 01 00 {kept} 01 01 01 01 00 {skinless}".replace(" ", ""), shown)
 }
 
 @test

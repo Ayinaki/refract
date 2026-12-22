@@ -22,6 +22,7 @@ import std.nbt.{Tag}
 import steps.s765_766.items.{banner_code}
 import steps.s765_766.names.{DYES, NEW_ITEMS_766, NEW_ITEM_NAMES_766}
 import steps.s765_766.store.{Store, named, plain}
+import types.heads.{give_id}
 
 /// A block entity's NBT in 1.20.4's form.
 pub fn entity_down(s: Store, tag: own Tag) -> Tag ! Error {
@@ -109,6 +110,7 @@ fn profile(value: Tag) -> Tag {
     if props.len() > 0 {
         out.insert(String("Properties"), Tag.Compound(props))
     }
+    give_id(mut out)
     return Tag.Compound(out)
 }
 

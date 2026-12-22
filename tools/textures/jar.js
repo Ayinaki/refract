@@ -52,6 +52,12 @@ export class Jar {
   /** Whether the client has `file`, a path under assets/minecraft. */
   has (file) { return this.files.has(`assets/minecraft/${file}`) }
 
+  /** The client's files in `folder`, a path under assets/minecraft that ends in a slash. */
+  list (folder) {
+    const whole = `assets/minecraft/${folder}`
+    return [...this.files.keys()].filter(f => f.startsWith(whole) && !f.endsWith('/')).map(f => f.slice('assets/minecraft/'.length))
+  }
+
   entry (file) {
     const found = this.files.get(`assets/minecraft/${file}`)
     if (!found) throw new Error(`${this.version} has no ${file}`)

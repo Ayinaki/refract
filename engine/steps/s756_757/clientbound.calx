@@ -120,17 +120,21 @@ impl Handler<Store> for Chunk {
 }
 
 /// `tile_entity_data` (vanilla `block_entity_data`): the type becomes 1.17.1's action byte; a
-/// type without one goes, as the client would ignore it.
+/// type without one goes, as the client would ignore it. The data gets its type's name and position
+/// back, as in a chunk: up to 1.16.5 a client moves the block entity to the position in its data
+/// (`BlockEntity.load`, 1.16.5 jar), so without one a beacon stops and a sign is drawn at 0, 0, 0.
 pub struct BlockEntityData {}
 
 impl Handler<Store> for BlockEntityData {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        var w = Writer.new()
-        try ctx.r.copy_to(mut w, 8usize)
+        let at = try ctx.r.position(ctx.from)
         let name = v117.block_entity_name(try ctx.r.varint()) else return
         let action = old_action(name) else return
+        let fields = try read(mut ctx.r, Form.Named)
+        var w = Writer.new()
+        w.position(at, ctx.to)
         w.u8(u8.wrap(action))
-        try nbt(mut ctx.r, mut w)
+        write(mut w, Form.Named, some(v117.block_entity_tag(name, at.x, at.y, at.z, fields)))
         ctx.to_client("tile_entity_data", w)
     }
 }

@@ -29,7 +29,8 @@ pub const ITEM_MODEL: i32 = 10
 pub const ATTRIBUTE_MODIFIERS: i32 = 16
 pub const CUSTOM_MODEL_DATA: i32 = 17
 pub const TOOLTIP_DISPLAY: i32 = 18
-const LOOKED_AT: [i32; 7] = [MAX_DAMAGE, DAMAGE, UNBREAKABLE, ITEM_MODEL, ATTRIBUTE_MODIFIERS, CUSTOM_MODEL_DATA, TOOLTIP_DISPLAY]
+pub const EQUIPPABLE: i32 = 32
+const LOOKED_AT: [i32; 8] = [MAX_DAMAGE, DAMAGE, UNBREAKABLE, ITEM_MODEL, ATTRIBUTE_MODIFIERS, CUSTOM_MODEL_DATA, TOOLTIP_DISPLAY, EQUIPPABLE]
 
 /// A component patch as it is written, with what a stand-in's mark and name need to know of it.
 pub struct Patch {

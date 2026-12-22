@@ -159,7 +159,8 @@ stand-in is chosen by what that game does with it:
 2. **It does nothing the real one doesn't**: puts no block down, isn't thrown or eaten, lights no fire, fills at no water.
    What it does to a mob counts too, but less: the engine gives the stack back after such a click, and up to 1.15.2 the
    sheep its color and the pig its saddle (`engine/mob_clicks.calx`). It can't take a name off again, nor a stew that a bowl
-   became, so a name tag, a lead and a bowl stand in for nothing that is no such thing.
+   became, so a name tag, a lead and a bowl stand in for nothing that is no such thing
+   (a test in `engine/mob_clicks_test.calx` holds that).
 3. **It stacks as high**, and wears out if the real one does.
 4. **It looks like it.** From 1.14 the packs give it its own look. The game colors potions, leather and some plants by itself,
    and would do so with that look too (`tools/textures/items.js`).
@@ -229,6 +230,25 @@ doesn't come back as it was, the connection keeps it with what came back, and th
 own value again, and what differs is the player's own change and stays. `engine/whole.calx` does this at the server's end
 of the chain, so a step only has to translate a stack as well as its version allows. The note is a hash of the stack:
 equal stacks have the same one and still go on one pile. One the connection doesn't know is taken off.
+
+The trips of one packet have a budget (`TRIP_WORK`). A stack past it goes down with a note as if it lost something, and
+takes its trip when the player hands it back.
+
+**Boxes.** No game can change what is in a closed shulker box, so a box always gets a note, what is in it takes no trip, and
+it comes back with the server's own contents whatever the client says is in it. That also lets many full boxes go down with
+less in them, since a double chest of them would take 30 to 100 ms and Calcite gives one packet 20. What all the boxes of a packet
+hold together decides (`Boxes` in `engine/whole.calx`):
+
+| Together | Each box goes down with | The player sees |
+|---|---|---|
+| a few full boxes | everything | everything |
+| up to 16,384 stacks times steps | every stack in its slot, the first five with their names | what the game shows: five names and how many more |
+| more | four stacks with their names, and a stone called "…" with how many more | four names and "… x23" |
+| more than a few, on 1.8 to 1.10.2 | nothing | nothing is missing: those games show nothing of a closed box |
+
+A chest of 27 boxes with 27 stacks each is in the second row from 1.18 on and in the third below it. The note has one limit. A
+full box that a creative player saved in a hotbar on another day, while many boxes were in sight, comes back with its things but
+without their enchantments, for the connection no longer knows the note.
 
 `note` in `substitute.calx` tells debug mode ([DEBUG.md](DEBUG.md)). `engine/steps/stand_in_test.calx`
 sends every item of a 26.4.1 server to every client and back.

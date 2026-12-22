@@ -193,6 +193,11 @@ fn a_new_world_of_the_same_dimension_goes_through_another() {
 // A chunk with one section of 5 bits whose palette is glass (231 in 1.16, 230 in 1.15.2) and
 // stone (1), and the heightmap 1.16 packs in 37 longs.
 fn chunk(spanning: bool) -> Writer {
+    return chunk_with(spanning, [])
+}
+
+// The same with the data of `tiles`.
+fn chunk_with(spanning: bool, tiles: own List<Tag>) -> Writer {
     var heights = List<i32>()
     var entries = List<i32>()
     for i in 0usize..256usize {
@@ -240,7 +245,10 @@ fn chunk(spanning: bool) -> Writer {
     let bytes = data.into_bytes()
     w.varint(i32.wrap(bytes.len()))
     w.raw(bytes)
-    w.varint(0)
+    w.varint(i32.wrap(tiles.len()))
+    for tile in tiles {
+        nbt(mut w, tile.copy())
+    }
     return w
 }
 
@@ -657,6 +665,51 @@ fn a_creative_stack_goes_up_by_name() {
     e.i16(36)
     stack(mut e, 595)
     assert(up(mut t, "set_creative_slot", w) == [sb("set_creative_slot", e)])
+}
+
+// The owner of a head: its id is four ints in 1.16, a string in 1.15.2, where a placed head has it under another name.
+fn owner(old: bool, placed: bool) -> Tag {
+    let id = if old { Tag.String(s("069a79f4-44e9-4726-a5be-fca90e38aaf5")) } else { Tag.IntArray([110787060, 1156138790, -1514210135, 238594805]) }
+    return compound([(s(if old and placed { "Owner" } else { "SkullOwner" }), compound([(s("Id"), id)]))])
+}
+
+// `player_head` (837 in 1.16, 771 in 1.15.2) in a slot.
+fn head(old: bool) -> Writer {
+    var w = Writer.new()
+    w.i16(36)
+    w.present(true)
+    w.varint(if old { 771 } else { 837 })
+    w.i8(1)
+    nbt(mut w, owner(old, false))
+    return w
+}
+
+@test
+fn a_head_s_owner_has_its_id_as_a_string() {
+    var t = translator()
+    var held = Writer.new()
+    held.u8(0)
+    held.append(head(false))
+    var want = Writer.new()
+    want.u8(0)
+    want.append(head(true))
+    assert(down(mut t, "set_slot", held) == [cb("set_slot", want)])
+    assert(up(mut t, "set_creative_slot", head(true)) == [sb("set_creative_slot", head(false))])
+
+    var live = Writer.new()
+    live.position(Position { x: 1, y: 64, z: 2 }, 735)
+    live.u8(4)
+    var shown = Writer.new()
+    shown.append(live)
+    nbt(mut live, owner(false, true))
+    nbt(mut shown, owner(true, true))
+    assert(down(mut t, "tile_entity_data", live) == [cb("tile_entity_data", shown)])
+
+    // In a chunk, between two others.
+    let plain = compound([(s("id"), Tag.String(s("minecraft:bell")))])
+    let sent = chunk_with(false, [plain.copy(), owner(false, true), plain.copy()])
+    let got = chunk_with(true, [plain.copy(), owner(true, true), plain.copy()])
+    assert(down(mut t, "map_chunk", sent) == [cb("map_chunk", got)])
 }
 
 // A 1.16 section of stone (1) with block state `state` at `index`, its states in a palette or,

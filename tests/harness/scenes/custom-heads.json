@@ -1,0 +1,79 @@
+{
+ "steps": [
+  {
+   "stand": [
+    0.5,
+    0,
+    2.5
+   ],
+   "look": [
+    0.5,
+    1.0,
+    -2.5
+   ]
+  },
+  {
+   "wait": 2000
+  },
+  {
+   "command": "setblock -2 -60 -2 minecraft:player_head[rotation=8]{profile:{properties:[{name:\"textures\",value:\"eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvYjE2MmQ3MmQ4ZDU3NmQ5YmJiODFjOWFlZGM2OTA2MTc0MTZkZWRjOTVjY2YxN2Y3OTQ1ODBjYTY3NDk0MmE2NSJ9fX0=\"}]}}"
+  },
+  {
+   "command": "setblock -1 -60 -2 minecraft:player_head[rotation=8]{profile:{id:[I;1,2,3,4],properties:[{name:\"textures\",value:\"eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNDBkNGM4ZTkwZWRlZjhjZGUyYjg5YzdiMWM2NWJhMDJlYzMzNDFiYWQxMTVlMDBkZTIxOTkxMDVmZjE3M2Q5NCJ9fX0=\"}]}}"
+  },
+  {
+   "command": "setblock 0 -60 -2 minecraft:player_head[rotation=8]{profile:{name:\"Refract\",properties:[{name:\"textures\",value:\"eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvYjE2MmQ3MmQ4ZDU3NmQ5YmJiODFjOWFlZGM2OTA2MTc0MTZkZWRjOTVjY2YxN2Y3OTQ1ODBjYTY3NDk0MmE2NSJ9fX0=\"}]}}"
+  },
+  {
+   "command": "setblock 1 -60 -2 minecraft:player_head[rotation=8]"
+  },
+  {
+   "command": "summon minecraft:armor_stand 2.5 -60 -1.5 {Rotation:[0f,0f],equipment:{head:{id:\"minecraft:player_head\",count:1,components:{\"minecraft:profile\":{properties:[{name:\"textures\",value:\"eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvYjE2MmQ3MmQ4ZDU3NmQ5YmJiODFjOWFlZGM2OTA2MTc0MTZkZWRjOTVjY2YxN2Y3OTQ1ODBjYTY3NDk0MmE2NSJ9fX0=\"}]}}}}}"
+  },
+  {
+   "command": "summon minecraft:armor_stand 3.5 -60 -1.5 {Rotation:[0f,0f],equipment:{head:{id:\"minecraft:player_head\",count:1,components:{\"minecraft:profile\":{id:[I;1,2,3,4],properties:[{name:\"textures\",value:\"eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNDBkNGM4ZTkwZWRlZjhjZGUyYjg5YzdiMWM2NWJhMDJlYzMzNDFiYWQxMTVlMDBkZTIxOTkxMDVmZjE3M2Q5NCJ9fX0=\"}]}}}}}"
+  },
+  {
+   "command": "item replace entity {player} hotbar.0 with minecraft:player_head[profile={properties:[{name:\"textures\",value:\"eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvYjE2MmQ3MmQ4ZDU3NmQ5YmJiODFjOWFlZGM2OTA2MTc0MTZkZWRjOTVjY2YxN2Y3OTQ1ODBjYTY3NDk0MmE2NSJ9fX0=\"}]}]"
+  },
+  {
+   "command": "item replace entity {player} hotbar.1 with minecraft:player_head[profile={id:[I;1,2,3,4],properties:[{name:\"textures\",value:\"eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNDBkNGM4ZTkwZWRlZjhjZGUyYjg5YzdiMWM2NWJhMDJlYzMzNDFiYWQxMTVlMDBkZTIxOTkxMDVmZjE3M2Q5NCJ9fX0=\"}]}]"
+  },
+  {
+   "command": "item replace entity {player} hotbar.2 with minecraft:player_head[profile={name:\"Refract\",properties:[{name:\"textures\",value:\"eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvYjE2MmQ3MmQ4ZDU3NmQ5YmJiODFjOWFlZGM2OTA2MTc0MTZkZWRjOTVjY2YxN2Y3OTQ1ODBjYTY3NDk0MmE2NSJ9fX0=\"}]}]"
+  },
+  {
+   "command": "item replace entity {player} hotbar.3 with minecraft:player_head"
+  },
+  {
+   "wait": 6000
+  },
+  {
+   "shot": "placed while the player looks"
+  },
+  {
+   "command": "tp {player} 600 -60 600"
+  },
+  {
+   "wait": 6000
+  },
+  {
+   "stand": [
+    0.5,
+    0,
+    2.5
+   ],
+   "look": [
+    0.5,
+    1.0,
+    -2.5
+   ]
+  },
+  {
+   "wait": 6000
+  },
+  {
+   "shot": "come with the chunk"
+  }
+ ]
+}
