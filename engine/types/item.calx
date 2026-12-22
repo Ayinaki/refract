@@ -1209,8 +1209,10 @@ impl Items {
             44 | 45 => try r.copy_to(mut w, 4usize),
             // enchantment_glint_override
             21 => try r.copy_to(mut w, 1usize),
-            // item_model, tooltip_style, provides_banner_patterns (a tag), note_block_sound
-            10 | 35 | 65 | 71 => try string(mut r, mut w),
+            // item_model, tooltip_style, note_block_sound
+            10 | 35 | 71 => try string(mut r, mut w),
+            // provides_banner_patterns
+            65 => return try self.tag_or_set(mut r, mut w),
             DAMAGE_TYPE | CHICKEN_VARIANT | ZOMBIE_NAUTILUS_VARIANT => return try self.id_or_name(mut r, mut w),
             LORE => {
                 let n = try list(mut r, mut w)
@@ -2071,7 +2073,8 @@ impl Items {
     }
 
     // `damage_resistant` and `blocks_attacks.bypassed_by`: a damage type tag in 1.21.11, a set of
-    // damage types in 26.1 (both jars). A set going down survives only if it is a tag.
+    // damage types in 26.1 (both jars). `provides_banner_patterns` the same with banner patterns. A set going
+    // down survives only if it is a tag.
     fn tag_or_set(self, r: mut Reader, w: mut Writer) -> bool ! Error {
         if Items.templates(self.ids.from) {
             let n = try r.varint()
@@ -2087,8 +2090,8 @@ impl Items {
                 fail "a set of {n - 1} entries with {r.left()} bytes left"
             }
             if Items.templates(self.ids.to) {
-                // The same form on both sides: damage type IDs come from the synchronized
-                // registry, so they are copied.
+                // The same form on both sides: these IDs come from a synchronized registry, so
+                // they are copied.
                 w.varint(n)
                 for _ in 0..n - 1 {
                     w.varint(try r.varint())
@@ -2098,7 +2101,7 @@ impl Items {
             for _ in 0..n - 1 {
                 _ = try r.varint()
             }
-            // A list of damage types has no 1.21.11 form.
+            // A list has no 1.21.11 form.
             return false
         }
         let tag = try r.string(MAX_STRING)
@@ -2788,6 +2791,16 @@ fn damage_resistance_by_tag_goes_down_and_by_list_is_dropped() ! Error {
     assert((try run(down(), "01e50101001b0003613a62", 0)) == "01e50101001b03613a62")
     assert((try run(down(), "01e50101001b0205", 0)) == "01e5010000")
     assert((try run(up(), "01e50101001b03613a62", 0)) == "01e50101001b0003613a62")
+}
+
+@test
+fn the_patterns_a_banner_pattern_provides_go_down_by_tag() ! Error {
+    // provides_banner_patterns (65, 1.21.11 63) = tag "a:b" / = the set {5}.
+    let at = (try component_names(774)).position(|n| n == "provides_banner_patterns")!
+    let old = to_hex([u8.wrap(at)])
+    assert((try run(down(), "01e5010100410003613a62", 0)) == "01e5010100{old}03613a62")
+    assert((try run(down(), "01e5010100410205", 0)) == "01e5010000")
+    assert((try run(up(), "01e5010100{old}03613a62", 0)) == "01e5010100410003613a62")
 }
 
 @test
