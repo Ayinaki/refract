@@ -93,6 +93,7 @@ engine/                 Calx package `refract`. The translation engine. No I/O, 
   stand_ins.calx        The real names of mobs a client only has a stand-in for.
   whole.calx            What an older game can't keep of a stack, given back when a creative player hands it back.
   dig_speed.calx        The server's digging speed for blocks a client only has a stand-in for.
+  mob_clicks.calx       What an older game does by itself to a stand-in and a mob it is used on, put right.
   session.calx          Per-connection storage and per-side protocol states.
   settings.calx         The operator's settings: the catalog, and one connection's values.
   diag.calx             What one connection lost, consumed or substituted, for debug mode.
@@ -295,6 +296,12 @@ and mining fatigue without a picture before. It writes these packets as the serv
 the steps translate them. It watches the server's own effects and modifiers to put them
 back afterwards, so the host has to tell the engine the time (`clock`) while `times` says so. How hard
 every block of every version is comes from the games ([tools/blocks](../../tools/blocks/README.md)).
+
+A third is what a game does by itself when its player clicks a mob. It goes by the item it shows: an orange candle
+shown as a dye colors a sheep up to 1.15.2, and a bucket of powder snow becomes milk at a cow on every version that shows it as a
+bucket. The server did none of it and says nothing. So `engine/mob_clicks.calx` follows what the server puts in the
+hotbar and the off hand, and after a click on a mob with a stand-in the client gets that stack again, and up to 1.15.2 the sheep's color and
+the pig's saddle.
 
 A handler that fails drops its packet and reports it. Nothing a client or a server sends makes
 the engine panic or loop: handlers that keep answering each other are cut off, and a packet from

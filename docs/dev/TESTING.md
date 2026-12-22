@@ -486,6 +486,19 @@ What a player sees is in `tests/harness/scenes/dig-speed.json`, for [Mojang's ow
 mining fatigue of the server's own, under water with and without Aqua Affinity, on a ladder, with another tool halfway, the first hit on a cow after a dig, and an
 ordinary block after a dig that was broken off, ended by a change of world, or by death.
 
+### Clicks on mobs
+
+`calx test engine/mob_clicks_test.calx` sends a click on a mob with a stand-in in the hand through the real steps, from 1.8 to 1.21.4, and looks
+for the stack, the sheep's color and the pig's saddle that have to come after it. What a player sees is in
+`tests/harness/scenes/mobs.json`, for [Mojang's own client](REAL_CLIENTS.md): thirteen such clicks, each with a picture. Only the client itself shows
+why the engine does this, since no bot changes a mob by itself. Seen before and after:
+
+| Version | Run without | Run with | What the game did by itself |
+|---|---|---|---|
+| 1.8.9, 1.12.2 | 50976351040 | 50978713394 | Dyed the sheep, saddled and named the pig, took the item, made milk and stew, took the mooshroom away |
+| 1.15.2 | 50976351040 | 50978713394 | The same, but for the horn and the mooshroom, and took the ingot for the golem |
+| 1.16.5 | 50976351040 | 50978713394 | Took the item it fed, or the ingot for the golem, and made milk and stew |
+
 ## Translation audit
 
 Run from `tests/harness` with the same host and bundle as the direct tests.
