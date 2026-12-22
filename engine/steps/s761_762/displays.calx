@@ -1,0 +1,469 @@
+/// Text, item and block displays for a client that has none. Servers use them for floating text over shops and
+/// signs, and for things on show.
+///
+/// 1.19.3 and older get what such things were made of before 1.19.4: armor stands, invisible and markers. A
+/// marker has no size, so nobody can hit it or click it, as with a display. The first stand has the display's
+/// own ID, so that what the server says of the display finds it. What else there is gets IDs from far below any
+/// the server gives out.
+///
+/// - **Text**: a stand for each line, which is its name and always shows. A name has one size, always faces the
+///   player and shows through walls. So a display's scale only says where the middle of its text is, and its
+///   rotation, alignment, background, opacity and shadow are lost.
+/// - **A block** is worn on the stand's head, with the place and the turn it has in the display (`display`).
+///   It has the size of a worn block or of one on a small stand, and it looks like its item. Its state only turns it, so
+///   a lit furnace is dark.
+/// - **An item** is a dropped one that rides the stand, and one that is a block or a mob's head is worn.
+///
+/// A falling block would have the right size and state. But it can be hit and clicked, and would take what is
+/// meant for something behind it.
+///
+/// What rides a display that rides nothing itself is where that is, and things made of many displays are one
+/// that carries the others. So they aren't riders for the client, and each has its own place. On anything else
+/// a display has to ride for the client too, as that moves by itself: its text is one line then, and a block a
+/// dropped one.
+module steps.s761_762.displays
+
+import step.{Ctx}
+import steps.s761_762.display.{Form, Kind, NORTH, Shown, Vec3, quarters}
+import steps.s761_762.lines.{lines}
+import steps.s761_762.store.{Store}
+import types.json_text.{parsing_work}
+import types.v120
+import wire.{MAX_STRING, Reader, Uuid, Writer}
+
+/// The displays in 1.19.4's registry, and a dropped item.
+const BLOCK_DISPLAY: i32 = 8
+const ITEM: i32 = 54
+const ITEM_DISPLAY: i32 = 55
+const TEXT_DISPLAY: i32 = 100
+
+/// The entries of a display (`Display` and its subclasses, 1.19.4 jar) that are made use of.
+const TRANSLATION: u8 = 10
+const SCALE: u8 = 11
+const LEFT_ROTATION: u8 = 12
+const RIGHT_ROTATION: u8 = 13
+const BILLBOARD: u8 = 14
+const VIEW_RANGE: u8 = 16
+const CONTENT: u8 = 22
+const LINE_WIDTH: u8 = 23
+const CONTEXT: u8 = 23
+const TEXT_OPACITY: u8 = 25
+
+/// Entries of 1.19.3: `Entity`'s flags, name and whether it always shows, `ItemEntity`'s stack, and
+/// `ArmorStand`'s flags and the pose of its head.
+const FLAGS: u8 = 0
+const NAME: u8 = 2
+const NAME_SHOWS: u8 = 3
+const STACK: u8 = 8
+const STAND_FLAGS: u8 = 15
+const HEAD_POSE: u8 = 16
+const INVISIBLE: u8 = 0x20
+const GLOWING: u8 = 0x40
+const SMALL: u8 = 0x01
+const MARKER: u8 = 0x10
+/// The head in `entity_equipment`.
+const ON_HEAD: u8 = 5
+
+/// How deep displays may ride on displays.
+const MOST_DEEP: i32 = 16
+
+/// What entity type `kind` displays, if anything.
+pub fn displayed(kind: i32) -> Kind? {
+    return match kind {
+        TEXT_DISPLAY => some(Kind.Text),
+        ITEM_DISPLAY => some(Kind.Item),
+        BLOCK_DISPLAY => some(Kind.Block),
+        _ => none,
+    }
+}
+
+/// `spawn_entity` of a display, read up to and with its type.
+pub fn spawn(ctx: mut Ctx<Store>, entity: i32, uuid: Uuid, kind: Kind) ! Error {
+    let at = try place(mut ctx.r)
+    let pitch = try ctx.r.angle()
+    let yaw = try ctx.r.angle()
+    let shown = Shown { kind: kind, uuid: uuid, at: at, yaw: yaw, pitch: pitch, stood: some(at) }
+    try stand(mut ctx, entity, uuid, at)
+    line(mut ctx, entity, "", true)
+    ctx.store.displays.known.insert(entity, shown)
+}
+
+/// `entity_metadata` of display `entity`, read up to its entries.
+pub fn metadata(ctx: mut Ctx<Store>, entity: i32) ! Error {
+    var shown = ctx.store.displays.known.remove(entity) else return
+    var changed = false
+    loop {
+        let entry = try v120.next(mut ctx.r) else break
+        let (i, s) = (entry.index, entry.serializer)
+        if i == TRANSLATION and s == v120.S_VECTOR3 {
+            shown.translation = try vector(mut ctx.r)
+        } else if i == SCALE and s == v120.S_VECTOR3 {
+            shown.scale = try vector(mut ctx.r)
+        } else if i == LEFT_ROTATION and s == v120.S_QUATERNION {
+            let (x, y, z) = try vector(mut ctx.r)
+            shown.left = (x, y, z, f64(try ctx.r.f32()))
+        } else if i == RIGHT_ROTATION and s == v120.S_QUATERNION {
+            let (x, y, z) = try vector(mut ctx.r)
+            shown.right = (x, y, z, f64(try ctx.r.f32()))
+        } else if i == BILLBOARD and s == v120.S_BYTE {
+            shown.billboard = try ctx.r.u8()
+        } else if i == VIEW_RANGE and s == v120.S_FLOAT {
+            shown.view_range = try ctx.r.f32()
+        } else if i == FLAGS and s == v120.S_BYTE {
+            shown.glows = (try ctx.r.u8()) & GLOWING != 0
+            changed = true
+        } else if shown.kind == Kind.Text and i == CONTENT and s == v120.S_COMPONENT {
+            shown.text = try ctx.r.string(MAX_STRING)
+            changed = true
+        } else if shown.kind == Kind.Text and i == LINE_WIDTH and s == v120.S_INT {
+            shown.width = try ctx.r.varint()
+            changed = true
+        } else if shown.kind == Kind.Text and i == TEXT_OPACITY and s == v120.S_BYTE {
+            shown.opacity = try ctx.r.u8()
+        } else if shown.kind == Kind.Item and i == CONTENT and s == v120.S_ITEM {
+            try item(mut ctx, mut shown)
+            changed = true
+        } else if shown.kind == Kind.Item and i == CONTEXT and s == v120.S_BYTE {
+            shown.context = try ctx.r.u8()
+        } else if shown.kind == Kind.Block and i == CONTENT and s == v120.S_BLOCK_STATE {
+            try block(mut ctx, mut shown)
+            changed = true
+        } else {
+            var gone = Writer.new()
+            try v120.value(ctx.store.down, s, mut ctx.r, mut gone)
+        }
+    }
+    try show(mut ctx, entity, mut shown, changed)
+    ctx.store.displays.known.insert(entity, shown)
+}
+
+fn item(ctx: mut Ctx<Store>, shown: mut Shown) ! Error {
+    let start = ctx.r.mark()
+    var w = Writer.new()
+    let present = try ctx.r.present()
+    if present { shown.worn = ctx.store.displays.heads.of_item(try ctx.r.varint()) }
+    ctx.r.seek(start)
+    try v120.slot(ctx.store.down, mut ctx.r, mut w, false)
+    shown.stack = if present { w.into_bytes() } else { [] }
+}
+
+fn block(ctx: mut Ctx<Store>, shown: mut Shown) ! Error {
+    shown.stack = []
+    if let look = ctx.store.displays.heads.of_state(try ctx.r.varint()) {
+        // One of it, with no tag.
+        var w = Writer.new()
+        w.present(true)
+        w.varint(try ctx.store.down.item(look.item))
+        w.u8(1)
+        w.u8(0)
+        shown.stack = w.into_bytes()
+        shown.worn = look.kind
+        shown.state = quarters(look.turn)
+    }
+}
+
+/// `rel_entity_move`, `entity_move_look` and `entity_look` of display `entity`, read up to the move or the angles.
+pub fn step_by(ctx: mut Ctx<Store>, entity: i32, moves: bool, turns: bool) ! Error {
+    var shown = ctx.store.displays.known.remove(entity) else return
+    if moves {
+        let (x, y, z) = shown.at
+        shown.at = (x + f64(try ctx.r.i16()) / 4096.0, y + f64(try ctx.r.i16()) / 4096.0, z + f64(try ctx.r.i16()) / 4096.0)
+    }
+    if turns {
+        shown.yaw = try ctx.r.angle()
+        shown.pitch = try ctx.r.angle()
+    }
+    try settle(mut ctx, entity, shown, moves)
+}
+
+/// `entity_teleport` of display `entity`, read up to the place.
+pub fn teleport(ctx: mut Ctx<Store>, entity: i32) ! Error {
+    var shown = ctx.store.displays.known.remove(entity) else return
+    shown.at = try place(mut ctx.r)
+    shown.yaw = try ctx.r.angle()
+    shown.pitch = try ctx.r.angle()
+    try settle(mut ctx, entity, shown, true)
+}
+
+// Puts `shown` back, with what the client has of it where it is now. What rides it comes along.
+fn settle(ctx: mut Ctx<Store>, entity: i32, shown: own Shown, moved: bool, depth: i32 = 0) ! Error {
+    var it = shown
+    let at = it.at
+    try show(mut ctx, entity, mut it, false)
+    ctx.store.displays.known.insert(entity, it)
+    if not moved or depth == MOST_DEEP { return }
+    var on = List<i32>()
+    if let riders = ctx.store.displays.carried.find(entity) { on = riders.copy() }
+    for rider in on {
+        var on_it = ctx.store.displays.known.remove(rider) else continue
+        on_it.at = at
+        try settle(mut ctx, rider, on_it, true, depth + 1)
+    }
+}
+
+/// `set_passengers` of `vehicle` with `riders`. Whether that is a display, and the client has been told already.
+pub fn board(ctx: mut Ctx<Store>, vehicle: i32, riders: List<i32>) -> bool ! Error {
+    var on = List<i32>()
+    var others = List<i32>()
+    for rider in riders {
+        if rider != vehicle and ctx.store.displays.has(rider) { on.push(rider) } else { others.push(rider) }
+    }
+    let before = ctx.store.displays.carried.remove(vehicle) ?? List<i32>()
+    if not on.is_empty() { ctx.store.displays.carried.insert(vehicle, on.copy()) }
+    var under: Vec3? = none
+    if let it = ctx.store.displays.known.find(vehicle) { under = some(it.at) }
+    let known = ctx.store.displays.has(vehicle)
+    for rider in before {
+        if on.contains(rider) { continue }
+        var off = ctx.store.displays.known.remove(rider) else continue
+        off.vehicle = none
+        try show(mut ctx, rider, mut off, true)
+        ctx.store.displays.known.insert(rider, off)
+    }
+    for rider in on {
+        if before.contains(rider) { continue }
+        var up = ctx.store.displays.known.remove(rider) else continue
+        up.vehicle = if known { none } else { some(vehicle) }
+        up.at = under ?? up.at
+        try show(mut ctx, rider, mut up, true)
+        try settle(mut ctx, rider, up, known)
+    }
+    var shown = ctx.store.displays.known.remove(vehicle) else return false
+    let had = shown.riders.len()
+    shown.riders = others
+    if had != 0 or not shown.riders.is_empty() { seats(mut ctx, vehicle, shown) }
+    ctx.store.displays.known.insert(vehicle, shown)
+    return true
+}
+
+/// Forgets entity `entity`, which is removed; returns what goes with it if it is a display.
+pub fn remove(ctx: mut Ctx<Store>, entity: i32) -> List<i32> ! Error {
+    let shown = ctx.store.displays.known.remove(entity)
+    for rider in ctx.store.displays.carried.remove(entity) ?? List<i32>() {
+        var off = ctx.store.displays.known.remove(rider) else continue
+        off.vehicle = none
+        try show(mut ctx, rider, mut off, true)
+        ctx.store.displays.known.insert(rider, off)
+    }
+    var gone = List<i32>()
+    if let it = shown {
+        gone.extend(it.others.copy())
+        if let id = it.dropped { gone.push(id) }
+    }
+    return gone
+}
+
+// Brings what the client has in line with `shown`. `changed`: its text, its item or whether it rides may be
+// another than before.
+fn show(ctx: mut Ctx<Store>, entity: i32, shown: mut Shown, changed: bool) ! Error {
+    if shown.vehicle != none { shown.stood = none }
+    let form = shown.form()
+    if shown.kind == Kind.Text {
+        try text(mut ctx, entity, mut shown, form == Form.Lines, changed)
+        return
+    }
+    if let Form.Worn(small) = form {
+        let (at, pose) = shown.wearer(small)
+        go(mut ctx, entity, mut shown, at)
+        if not shown.wears or shown.posed != (small, pose) {
+            posture(mut ctx, entity, small, pose)
+            shown.posed = (small, pose)
+        }
+        if changed or not shown.wears { wear(mut ctx, entity, shown.stack) }
+        shown.wears = true
+    } else {
+        if shown.wears { wear(mut ctx, entity, []) }
+        shown.wears = false
+        let at = if form == Form.Dropped { shown.under() } else { shown.at }
+        go(mut ctx, entity, mut shown, at)
+    }
+    if form == Form.Dropped {
+        let had = shown.dropped
+        let id = had ?? ctx.store.displays.id()
+        if had == none {
+            let uuid = Uuid { most: shown.uuid.most ^ 1, least: ~shown.uuid.least }
+            try put(mut ctx, id, uuid, ITEM, shown.stood ?? shown.at)
+        }
+        if had == none or changed { contents(mut ctx, id, shown) }
+        if had == none {
+            shown.dropped = some(id)
+            seats(mut ctx, entity, shown)
+        }
+    } else if let id = shown.dropped {
+        destroy(mut ctx, [id])
+        shown.dropped = none
+    }
+}
+
+// The same for text, which is `drawn` or not: a stand for each line.
+fn text(ctx: mut Ctx<Store>, entity: i32, shown: mut Shown, drawn: bool, changed: bool) ! Error {
+    let had = shown.lines.len()
+    let blank = had == 1usize and shown.lines[0] == ""
+    var wanted: List<String> = [String()]
+    if drawn and (changed or blank) {
+        try ctx.r.work(parsing_work(shown.text))
+        wanted = lines(shown.text, shown.width, shown.vehicle != none)
+    } else if drawn {
+        wanted = shown.lines.copy()
+    }
+    let n = wanted.len()
+    if n < had {
+        var gone = List<i32>()
+        while shown.others.len() >= n { gone.push(shown.others.remove(n - 1usize)) }
+        destroy(mut ctx, gone)
+    }
+    let seat = n == 1usize and wanted[0] == ""
+    let first = if seat { shown.at } else { shown.line(0usize, n) }
+    let moved = shown.vehicle == none and (n != had or shown.stood != some(first))
+    for i in 0usize..n {
+        let at = if seat { shown.at } else { shown.line(i, n) }
+        let fresh = i >= had
+        if fresh {
+            let next = ctx.store.displays.id()
+            shown.others.push(next)
+            try stand(mut ctx, next, Uuid { most: shown.uuid.most ^ i64.wrap(i), least: ~shown.uuid.least }, at)
+        } else if moved {
+            teleported(mut ctx, shown.id(entity, i), at)
+        }
+        if fresh or shown.lines[i] != wanted[i] {
+            line(mut ctx, shown.id(entity, i), wanted[i], fresh)
+        }
+    }
+    if shown.vehicle == none { shown.stood = some(first) }
+    shown.lines = wanted
+}
+
+// The first stand goes to `at`, unless it is there or rides something.
+fn go(ctx: mut Ctx<Store>, entity: i32, shown: mut Shown, at: Vec3) {
+    if shown.vehicle != none or shown.stood == some(at) { return }
+    teleported(mut ctx, entity, at)
+    shown.stood = some(at)
+}
+
+fn vector(r: mut Reader) -> Vec3 ! Error {
+    return (f64(try r.f32()), f64(try r.f32()), f64(try r.f32()))
+}
+
+fn place(r: mut Reader) -> Vec3 ! Error {
+    return (try r.f64(), try r.f64(), try r.f64())
+}
+
+fn position(w: mut Writer, at: Vec3) {
+    let (x, y, z) = at
+    w.f64(x)
+    w.f64(y)
+    w.f64(z)
+}
+
+fn stand(ctx: mut Ctx<Store>, entity: i32, uuid: Uuid, at: Vec3) ! Error {
+    try put(mut ctx, entity, uuid, TEXT_DISPLAY, at)
+}
+
+// An entity comes into the world, of 1.19.4's type `kind`: a text display falls back to an armor stand.
+fn put(ctx: mut Ctx<Store>, entity: i32, uuid: Uuid, kind: i32, at: Vec3) ! Error {
+    var w = Writer.new()
+    w.varint(entity)
+    w.uuid(uuid)
+    w.varint(try ctx.store.down.entity(kind))
+    position(mut w, at)
+    // Its pitch and yaw and the yaw of its head, no data, no speed.
+    w.angle(0)
+    w.angle(NORTH)
+    w.angle(NORTH)
+    w.varint(0)
+    for _ in 0..3 {
+        w.i16(0)
+    }
+    ctx.to_client("spawn_entity", w)
+}
+
+fn teleported(ctx: mut Ctx<Store>, entity: i32, at: Vec3) {
+    var w = Writer.new()
+    w.varint(entity)
+    position(mut w, at)
+    w.angle(NORTH)
+    w.angle(0)
+    w.bool(false)
+    ctx.to_client("entity_teleport", w)
+}
+
+fn destroy(ctx: mut Ctx<Store>, gone: List<i32>) {
+    var w = Writer.new()
+    w.count(gone.len())
+    for id in gone { w.varint(id) }
+    ctx.to_client("entity_destroy", w)
+}
+
+// Who rides the first stand: the dropped item, and who rides the display.
+fn seats(ctx: mut Ctx<Store>, entity: i32, shown: Shown) {
+    var on = List<i32>()
+    if let id = shown.dropped { on.push(id) }
+    on.extend(shown.riders.copy())
+    var w = Writer.new()
+    w.varint(entity)
+    w.count(on.len())
+    for id in on { w.varint(id) }
+    ctx.to_client("set_passengers", w)
+}
+
+fn contents(ctx: mut Ctx<Store>, id: i32, shown: Shown) {
+    var w = Writer.new()
+    w.varint(id)
+    w.u8(FLAGS)
+    w.varint(v120.S_BYTE)
+    w.u8(if shown.glows { GLOWING } else { 0u8 })
+    w.u8(STACK)
+    w.varint(v120.S_ITEM)
+    w.raw(shown.stack)
+    w.u8(v120.END)
+    ctx.to_client("entity_metadata", w)
+}
+
+fn wear(ctx: mut Ctx<Store>, entity: i32, stack: List<u8>) {
+    var w = Writer.new()
+    w.varint(entity)
+    w.u8(ON_HEAD)
+    if stack.is_empty() { w.present(false) } else { w.raw(stack) }
+    ctx.to_client("entity_equipment", w)
+}
+
+fn posture(ctx: mut Ctx<Store>, entity: i32, small: bool, pose: Vec3) {
+    let (x, y, z) = pose
+    var w = Writer.new()
+    w.varint(entity)
+    w.u8(STAND_FLAGS)
+    w.varint(v120.S_BYTE)
+    w.u8(if small { MARKER | SMALL } else { MARKER })
+    w.u8(HEAD_POSE)
+    w.varint(v120.S_ROTATIONS)
+    w.f32(f32.nearest(x))
+    w.f32(f32.nearest(y))
+    w.f32(f32.nearest(z))
+    w.u8(v120.END)
+    ctx.to_client("entity_metadata", w)
+}
+
+// A stand's name, and what makes it one to show things with if the client doesn't know yet (`fresh`).
+fn line(ctx: mut Ctx<Store>, entity: i32, words: String, fresh: bool) {
+    var w = Writer.new()
+    w.varint(entity)
+    if fresh {
+        w.u8(FLAGS)
+        w.varint(v120.S_BYTE)
+        w.u8(INVISIBLE)
+        w.u8(STAND_FLAGS)
+        w.varint(v120.S_BYTE)
+        w.u8(MARKER)
+    }
+    w.u8(NAME)
+    w.varint(v120.S_OPTIONAL_COMPONENT)
+    w.present(words != "")
+    if words != "" {
+        w.string(words, MAX_STRING)
+    }
+    w.u8(NAME_SHOWS)
+    w.varint(v120.S_BOOLEAN)
+    w.bool(words != "")
+    w.u8(v120.END)
+    ctx.to_client("entity_metadata", w)
+}

@@ -9,6 +9,7 @@ node tools/textures/facts/fetch.mjs <folder>      # 1.14.4 and newer, from Mojan
 node tools/blocks/old-facts.mjs <folder>          # 1.8.9 to 1.13.2, from their servers
 node tools/blocks/table.mjs build/xlate <folder>  # the counts, one column per version
 node tools/blocks/table.mjs build/xlate <folder> --only 'lower for the client' --clients 47
+node tools/blocks/digging.mjs build/xlate <folder>  # engine/gen/digging.*, or with --check whether they are up to date
 ```
 
 The folder has to lie outside the repository. The first two need Java 25 and fetch from Mojang. The table takes ten seconds.
@@ -24,3 +25,10 @@ The folder has to lie outside the repository. The first two need Java 25 and fet
 - Before 1.13 the client works out connections, corners and doors from the blocks around, so those states are left out.
 - Digging is compared for a diamond tool of the server's kind and for the bare hand. "Too early" is less than 0.7 of the
   server's time, "too slow" more than half as much again.
+
+## The digging speed
+
+`digging.mjs` writes how hard every block state of every version is and which tools dig it, for `engine/dig_speed.calx`. The
+engine compares the server's block with the one the client is shown while it runs, so a new stand-in needs no new
+table. Run it again for a new version of the game. The table still counts "too early" and "too slow" by what the client does by
+itself, without the help.

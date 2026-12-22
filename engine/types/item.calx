@@ -606,12 +606,13 @@ impl Items {
     /// component's persistent (codec) form, which this engine doesn't build. The server takes a
     /// hashed stack only as the client's view of the slot (`setRemoteSlotUnsafe`, 1.21.5 jar), so
     /// a stack whose real patch isn't empty compares unequal and the server sends the slot again:
-    /// the click itself is not affected.
-    pub fn hashed_from_slot(self, r: mut Reader, w: mut Writer) ! Error {
+    /// the click itself is not affected. Returns whether the stack had no components, so that the
+    /// server can check it.
+    pub fn hashed_from_slot(self, r: mut Reader, w: mut Writer) -> bool ! Error {
         let count = try r.varint()
         if count <= 0 {
             w.present(false)
-            return
+            return true
         }
         w.present(true)
         let item = try r.varint()
@@ -620,6 +621,7 @@ impl Items {
         w.varint(count)
         w.varint(0)
         w.varint(0)
+        return patch.is_empty()
     }
 
     /// An exact component matcher (`DataComponentExactPredicate`): a count, then components as a
@@ -1165,7 +1167,8 @@ impl Items {
             // container_loot
             0 | 22 | 47 | 57 | 66 | 78 | 79 => try nbt(mut r, mut w),
             // custom_name, item_name
-            6 | 9 => try self.text(mut r, mut w),
+            // A name is letters before 1.13, and lore before 1.14.
+            6 | 9 => try self.text(mut r, mut w, 393),
             // bucket_entity_data
             59 => try self.data(mut r, mut w),
             // Registry IDs and numbers that are the same on both sides, and colours
@@ -1187,7 +1190,7 @@ impl Items {
             LORE => {
                 let n = try list(mut r, mut w)
                 for _ in 0usize..n {
-                    try self.text(mut r, mut w)
+                    try self.text(mut r, mut w, 477)
                 }
             },
             ENCHANTMENTS | STORED_ENCHANTMENTS => {
@@ -1598,10 +1601,12 @@ impl Items {
     }
 
     // A text component. Going from 1.21.5 to 1.21.4 its click and hover events change form
-    // (`types.text`); elsewhere it is the same NBT on both sides.
-    fn text(self, r: mut Reader, w: mut Writer) ! Error {
+    // (`types.text`); elsewhere it is the same NBT on both sides. A client older than `components` has the
+    // text as letters.
+    fn text(self, r: mut Reader, w: mut Writer, components: i32 = 0) ! Error {
         if self.ids.from == 770 and self.ids.to == 769 {
             var words = Words.new(self.ids.client)
+            words.letters = self.ids.client < components
             try copy_down(mut r, mut w, mut words)
         } else {
             try nbt(mut r, mut w)

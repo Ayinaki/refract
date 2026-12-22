@@ -63,6 +63,8 @@ pub struct Store {
     /// The section count of the dimension the player is in (`login`, `respawn`), or -1 before
     /// one is known: what `map_chunk` reads, as the client does.
     pub sections: i32
+    /// Whether the last click left a stack on the cursor that the server sends again (`ContainerClick`).
+    pub cursor_sent: bool
 }
 
 /// How many block entity types 1.21.4 has (registry report): 1.21.5 appended `test_block` and
@@ -86,7 +88,7 @@ pub fn new_store() -> Store {
         types.push(if id < BLOCK_ENTITY_TYPES_769 { id } else { -1 })
     }
     lower.block_entities = some(IdMap { map: types, dst_len: usize.wrap(BLOCK_ENTITY_TYPES_769) })
-    return Store { down: Items.new(lower)!, up: Items.new(Ids.between(769, 770)!)!, entities: Map<i32, i32>(), orbs: Map<i32, List<u8>>(), saddled: Map<i32, bool>(), horse_flags: Map<i32, u8>(), cats: none, frogs: none, dimensions: List<i32>(), sections: -1 }
+    return Store { down: Items.new(lower)!, up: Items.new(Ids.between(769, 770)!)!, entities: Map<i32, i32>(), orbs: Map<i32, List<u8>>(), saddled: Map<i32, bool>(), horse_flags: Map<i32, u8>(), cats: none, frogs: none, dimensions: List<i32>(), sections: -1, cursor_sent: false }
 }
 
 /// Tells the item codec which client the texts on its items are for.

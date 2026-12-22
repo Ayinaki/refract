@@ -2,6 +2,7 @@
 module steps.s764_765.store
 
 import steps.s764_765.crafter.{Crafter}
+import steps.s764_765.sidebar.{Board}
 import types.ids.{Ids}
 import wire.{Uuid}
 
@@ -30,6 +31,8 @@ pub struct Store {
     /// The resource packs the client was told about and hasn't finished with yet, oldest first:
     /// a 1.20.2 client answers without saying which pack it means.
     pub packs: List<Uuid>
+    /// The scoreboard, for the lines of the sidebar.
+    pub board: Board
     /// The crafter the client has open as a dispenser.
     pub crafter: Crafter
 }
@@ -37,7 +40,7 @@ pub struct Store {
 pub fn new_store() -> Store {
     // The mapping data is generated and checked by its own tests, so a missing table is a
     // build fault.
-    return Store { down: Ids.between(765, 764)!, up: Ids.between(764, 765)!, entities: Map<i32, i32>(), packs: [], crafter: Crafter.new() }
+    return Store { down: Ids.between(765, 764)!, up: Ids.between(764, 765)!, entities: Map<i32, i32>(), packs: [], board: Board.new(), crafter: Crafter.new() }
 }
 
 /// A 1.20.4 menu type as 1.20.2 has it: the crafter is shown as a dispenser.

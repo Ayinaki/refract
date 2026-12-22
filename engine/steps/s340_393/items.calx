@@ -6,6 +6,7 @@ module steps.s340_393.items
 import nbt.tag.{Form, read, write}
 import std.json.{Json, parse}
 import std.nbt.{Tag}
+import steps.s340_393.legacy.{item_name}
 import steps.s340_393.store.{Store, new_store}
 import types.substitute.{egg_name, fields_of, json_name, legacy_name, mark, mark_key, stand_in, unmark, wear_back, wear_down}
 import wire.{Reader, Writer, from_hex, to_hex}
@@ -106,16 +107,6 @@ pub fn patterns(tag: mut Tag) {
     _ = tag.insert(String("Patterns"), Tag.List(out))
 }
 
-// A name of 1.13 in the older form. The client shows a stack's name in
-// italics, like a player's, unless it starts with a reset.
-fn old_name(name: String) -> String {
-    let text = plain(name.copy(), 32767)
-    if let ok(Json.Object(fields)) = parse(name) {
-        if let Json.Bool(false) = fields.find(String("italic")) { return "§r{text}" }
-    }
-    return text
-}
-
 fn new_name(name: String) -> String {
     if not name.starts_with("§r") { return "{Json.Str(name.copy())}" }
     return json_name(name.trim_prefix("§r"))
@@ -125,7 +116,7 @@ fn convert(tag: mut Tag, to_old: bool) {
     if let display = tag.remove(String("display")) {
         var d = display
         if let name = (d.get(String("Name")) ?? Tag.End).as_str() {
-            let text = if to_old { old_name(name) } else { new_name(name) }
+            let text = if to_old { item_name(name) } else { new_name(name) }
             _ = d.insert(String("Name"), Tag.String(text))
         }
         _ = tag.insert(String("display"), d)
@@ -307,6 +298,6 @@ fn an_item_1_12_lacks_says_what_it_is_and_goes_back_as_itself() ! Error {
 
 @test
 fn an_upright_name_stays_upright() {
-    assert(old_name(json_name("Leaf Litter")) == "§rLeaf Litter" and new_name(String("§rLeaf Litter")) == json_name("Leaf Litter"))
-    assert(old_name(String("\{\"text\":\"a\"\}")) == "a" and new_name(String("a")) == "\"a\"")
+    assert(item_name(json_name("Leaf Litter")) == "§rLeaf Litter" and new_name(String("§rLeaf Litter")) == json_name("Leaf Litter"))
+    assert(item_name(String("\{\"text\":\"a\"\}")) == "a" and new_name(String("a")) == "\"a\"")
 }

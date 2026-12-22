@@ -9,7 +9,8 @@ import steps.s340_393.channels.{ClientPayload, Query, ServerPayload, Stop}
 import steps.s340_393.chunk.{Changes, Chunk, Multi, Tile}
 import steps.s340_393.entities.{Destroy, Effect, EffectEnd, Metadata, Mob, ObjectSpawn, Painting, Particles, Player}
 import steps.s340_393.inventory.{Advancements, Click, Cooldown, Creative, Equipment, Open, Property, Slot, Window}
-import steps.s340_393.play.{Action, Complete, Event, Icons, Join, Matches, Objective, Respawn, Sound, Teams}
+import steps.s340_393.play.{Action, Complete, Event, Icons, Join, Matches, Respawn, Sound}
+import steps.s340_393.scoreboard.{Objective, Score, Teams}
 import steps.s340_393.store.{Store, new_store}
 
 /// Translate down from 393 to 340, including legacy actions back to the server.
@@ -50,7 +51,8 @@ pub fn step() -> Step {
     t.rewrite<Event>(Dir.Down, play, cb, "world_event")
     t.rewrite<Icons>(Dir.Down, play, cb, "map")
     t.rewrite<Objective>(Dir.Down, play, cb, "scoreboard_objective")
-    t.rewrite<Teams>(Dir.Down, play, cb, "teams")
+    t.rewrite<Score>(Dir.Down, play, cb, "scoreboard_score")
+    t.custom<Teams>(Dir.Down, play, cb, "teams")
     t.custom<Sound>(Dir.Down, play, cb, "sound_effect")
     t.custom<Matches>(Dir.Down, play, cb, "tab_complete")
 
