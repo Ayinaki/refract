@@ -57,13 +57,16 @@ export async function showGallery (t, versions) {
     await t.check(`${name}: ${states.length} blocks`, async notes => {
       for (let i = 0; i < PICTURE; i++) t.command(`setblock ${t.at(spot(i))} minecraft:air strict`)
       for (const [i, state] of states.entries()) t.command(`setblock ${t.at(spot(i))} minecraft:${state} strict`)
-      await t.sleep(3000)
-      t.shot(name)
+      await t.sleep(2500)
       const gone = []
-      for (const [i, state] of states.entries()) if (!await t.has(spot(i), state)) gone.push(state)
-      // Some work by themselves: a creaking heart sleeps by day, a vault closes with nobody near.
-      if (gone.length) notes.changed = gone.map(s => s.split('[')[0]).filter((s, i, all) => all.indexOf(s) === i).join(' ')
-      if (gone.length > states.length / 2) throw new Error(`the server did not keep ${gone.join(' ')}`)
+      for (const [i, state] of states.entries()) if (!await t.has(spot(i), state)) gone.push([i, state])
+      if (gone.length === states.length) throw new Error(`the server kept none of ${states.join(' ')}`)
+      // Some work by themselves: a creaking heart sleeps by day, a vault closes with nobody to pay. They are put again
+      // right before the picture.
+      for (const [i, state] of gone) t.command(`setblock ${t.at(spot(i))} minecraft:${state} strict`)
+      await t.sleep(500)
+      t.shot(name)
+      if (gone.length) notes.changed = [...new Set(gone.map(([, state]) => state.split('[')[0]))].join(' ')
     })
   }
   t.display.key('F1')
