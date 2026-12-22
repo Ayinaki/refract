@@ -51,6 +51,8 @@ jobs:
       - uses: ./workflow/.github/actions/calx
         with:
           builds: xlate
+          xlate: ${{ runner.temp }}/xlate
+          only-xlate: true
       # It only sends the packets of a login. A commit that isn't main's has to be built, which takes five minutes.
       - uses: ./workflow/.github/actions/calcite
         with:
@@ -67,8 +69,6 @@ jobs:
           cache: npm
           cache-dependency-path: workflow/tests/harness/package-lock.json
       - run: npm ci --prefix workflow/tests/harness --no-audit --no-fund
-      - name: Build the translator
-        run: calx build --release --fuel tools/xlate/xlate.calx -o "$RUNNER_TEMP/xlate"
       - name: Have each game read every value
         env:
           REFRACT_CALCITE: ${{ github.workspace }}/calcite-bin/calcite

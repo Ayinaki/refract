@@ -13,25 +13,47 @@ running (`gh run list`) before you start something large.
 
 ## The checks of a pull request
 
-All jobs of `ci` start at the same time but the last:
+The first job, "What the change reaches", takes some seconds and says which of the others run ([below](#only-what-a-change-reaches)). They start at the same time:
 
 | Job | What | On |
 |---|---|---|
 | Calx check | `calx check` and `fmt --check`, four files at a time (`.github/scripts/calx-ci.sh`) | Linux, Windows |
 | Calx test | `calx test` for every file with tests, four at a time, on two machines with Linux and three with Windows | Linux, Windows |
 | Plugin | `calx doctor` and the native plugin | Linux, Windows |
-| Every packet on every version | The sweeps over blocks, slots, texts, tags, statistics, commands, entities, sounds and the slowest call, and the generated tables, ten programs at a time (`together.sh`) | Linux |
-| Every item (1 to 3) | Every item to a third of the versions and back | Linux |
-| Every item, the page | Puts the three thirds together, fails if a version is missing, and compares `docs/ITEMS.md` | Linux |
-| Harness unit tests | The Node tests | Linux, Windows |
+| Every packet on every version (1 to 3) | The sweeps over blocks, slots, texts, tags, statistics, commands, entities, sounds and the slowest call, and the generated tables, up to four programs on a machine (`together.sh`) | Linux |
+| Every item (1 to 3) | Every item to a third of the versions and back. The last also puts the three together, fails if a version is missing, and compares `docs/ITEMS.md` | Linux |
+| Harness unit tests | The Node tests, all files side by side | Linux, Windows |
+| ci | Red when one of the others is, green when each passed or wasn't reached. The one name that is there in every run | Linux |
 
 A new check goes where it fits, and into a job of its own when that job would take longer than the others. Take a program that uses one processor
-into the list of `together.sh`. A new push to a pull request stops the run of the one before.
+into `SWEEPS` of `.github/scripts/ci-plan.mjs`, and tell `tests/harness/lib/reach.js` of it. A new push to a pull request stops the run of the one before.
 
 Which machine runs a test file follows from the file's name. To run one machine's share yourself: `calx-ci.sh test 1/3`; without a part it runs
 them all. A test of the harness fails when `ci.yml` leaves a part out. If a test takes more than about ten seconds, name it in `slow` in that script.
 
 To run a part of the item sweep yourself: `item-table.js <xlate> --part 1/3 --out part-1.json`, and `item-table.js --from <folder> --check` for the whole.
+
+
+### Only what a change reaches
+
+A pull request runs what its change can turn red and nothing else. `main` runs everything after each merge, so what a pull request left out is still played once.
+
+`tests/harness/bin/reach.js` compares the pull request with `main` and follows who uses whom ([how](TESTING.md#what-a-change-reaches)). `.github/scripts/ci-plan.mjs` makes the
+jobs of it, and the run's page says what runs, what doesn't, and why. Everything runs when the change touches a workflow, a script of `ci`, a `package.json` or a kind of file nobody has told
+`reach.js` about, and also when the answer can't be read. A sweep that is reached runs whole.
+
+Which of `ci` runs for a change in one file, for example:
+
+| File | What runs |
+|---|---|
+| A page of `docs/` that no program compares | Nothing |
+| A scene of `real-client.yml` | Nothing: only the visits play it |
+| `tests/harness/lib/real-client/logs.js` | 4 files of Node tests |
+| `plugin/refract_plugin.calx` | `calx check` of one file, the plugin, 1 file of Node tests |
+| `engine/steps/s107_108/entry.calx` | `calx check` of 36 files and `calx test` of 34, the plugin, 9 of 10 sweeps, every item, 5 files of Node tests |
+| `engine/wire.calx` | `calx test` of 249 files, and all the rest |
+
+A tie that `reach.js` doesn't know would leave out a check that matters. So every run notes which files the sweeps and Node tests open, and is red when one of them isn't known.
 
 ## The round before a release
 
@@ -77,15 +99,26 @@ its own branch or `main` has stored**, never another branch's. So `main` stores,
 | `display-<machine>-<version>-<script>`: Ubuntu's packages for the hidden display Mojang's client runs on | 60 MB | The same job, or the first run on a new version of GitHub's machine. Without it each client fetches them, which mostly takes 10 seconds and has taken 12 minutes |
 | `calx-<system>-<calx>`: the compiler | 90 to 140 MB | The first run after `CALX_RELEASE` in `ci.yml` has changed |
 | `calx-build-<system>-<plugin, xlate or a part of the tests>-<calx>-<sources>`: what Calx compiled | up to 500 MB | `ci` on `main`, for each push that changes Calx code. Pull requests and `release-file.yml` start from the newest one |
+| `built-plugin-<machine>-<sum>`: a finished `refract.calcite`, for Linux | 4 MB | The job `calcite` of `ci` on `main`, and `real-client.yml` for a branch with other sources |
+| `built-xlate-<machine>-<sum>`: the finished translator, `tools/xlate` | 5 MB | The first job that needs it, on every branch |
+
+**Nothing is built twice from the same sources.** The sum in the last two is made from what is in the sources, the compiler and, for the plugin, the Calcite that packs it (`built-key.sh`), and
+not from the commit. So a branch that changes a test or a page takes the files of `main`, and a second run on a branch those of the first. A release is always built.
 
 After each push to `main` the job `tidy` runs `.github/scripts/tidy-caches.mjs`. It deletes all of Calx's builds but the
-two newest of each system and kind, and every copy a branch keeps of something `main` has. To see what it would delete:
+two newest of each system and kind, all finished files but the two newest of each kind on each branch, and every copy a branch keeps of something `main` has. To see what it would delete:
 
 ```sh
 GITHUB_REPOSITORY=TrygveDev/refract node .github/scripts/tidy-caches.mjs --dry-run
 ```
 
 Nothing of Mojang's goes in a cache: no game, no server, no texture.
+
+**"It couldn't start."** Calx keeps 64 programs and clears the others out while it builds, and each machine tests over a hundred files. So one `calx test`
+could delete a program just before another started it, and then all tests of that file were red: three of 40 red runs of `ci`. Run 51177697921 shows it:
+with Calx's own limit once in 165 passes over 25 files, and the program was gone; with a larger one never in 130. Now `CALX_CACHE_MB` keeps everything while a job runs, and
+`main` clears up before it stores its builds (`keep-calx-builds.sh`). Should it happen all the same, `calx-ci.sh` starts that file once more and writes a warning in the log,
+but only when none of its tests had started and the program is gone. The second time counts, and a test that has started is never run again.
 
 In a workflow, take `.github/actions/calcite` for the server, which it puts at `calcite-bin/`, and `.github/actions/calx` for the compiler with its
 builds. They know all of this.
