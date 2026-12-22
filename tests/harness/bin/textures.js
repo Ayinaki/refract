@@ -65,7 +65,7 @@ run(async () => {
     const protocols = values.fresh === 'all' ? PROTOCOLS : values.fresh.split(',').map(v => toProtocol(v.trim()))
     fresh = await runFresh({ protocols, task: slot, plugin, calcite: values.calcite, logDir: path.join(logDir, 'fresh'), log }).catch(e => ({ ok: false, runs: [], problems: [e.stack] }))
     log(`a server nobody has set up: ${fresh.ok ? 'PASS' : 'FAIL'} ${fresh.problems.join(' | ')}`)
-    for (const r of fresh.runs) log(`  ${r.answer}: ${r.problems.length ? r.problems.slice(0, 6).join(' | ') : 'ok'}`)
+    for (const r of [...fresh.runs, ...fresh.silent ?? []]) log(`  ${r.answer}: ${r.problems.length ? r.problems.slice(0, 6).join(' | ') : 'ok'}`)
   }
   let restarts = { ok: true, runs: [], problems: [] }
   if (values.restarts !== 'none') {

@@ -31,7 +31,8 @@ scenarios. Linux only. Writes logs, screenshots, report.json and summary.md to -
                         Refract, whose log says which warnings are the client's own
   --plugin <path>       default build/plugin/refract.calcite
   --calcite <exe>       default $REF/calcite-server/calcite/calcite
-  --settings <file>     a config.toml for Refract (default: debug mode with the packet trace)
+  --settings <file>     a config.toml for Refract (default: debug mode with the packet trace,
+                        and no packs unless --pack is given)
   --stay <ms>           how long the join scenario stays, default 60000
   --size <w>x<h>        the screen, default 1280x720
   --downloads <dir>     where Mojang's files go; never upload or cache it (default: a temporary folder)
@@ -191,7 +192,14 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       player.shot('the server list')
       gone.at(-1)[1] = client.lines.length
       since = { client: client.lines.length, server: server.lines.length }
-      await player.clickAt(fromMiddle(display, [0, 54 - size.height / GUI_SCALE / 2]), 1, { times: 2 })
+      // Out of the game its pack goes, and on a slow machine the list is still under the loading screen, which takes no
+      // clicks. A player clicks again. The game says "Connecting to" as soon as it has taken one.
+      const connects = () => client.lines.slice(since.client).some(l => /Connecting to /.test(l))
+      for (let n = 0; n < 6 && !connects(); n++) {
+        if (n) log('the game took no click on the server, so once more')
+        await player.clickAt(fromMiddle(display, [0, 54 - size.height / GUI_SCALE / 2]), 1, { times: 2 })
+        for (let waited = 0; waited < 4000 && !connects(); waited += 100) await sleep(100)
+      }
       await server.waitFor(joined, 60000, since.server)
       if (questions && !usesList) await reply()
       await hears()
@@ -322,8 +330,9 @@ run(async () => {
     return sceneFrom(scene)
   })
   // 1.8 is offered the pack only if its player asks for it, or the server's owner turns it on.
-  const on18 = values.pack && !BY_CHAT.includes(values.pack) ? 'newer_textures_1_8 = true\n' : ''
-  const settings = values.settings ? fs.readFileSync(values.settings, 'utf8') : `debug = true\ntrace = true\ntrace_lines_per_tick = 200\n${on18}`
+  // Without --pack nobody answers the game's question, and whether it comes would hang on how soon the packs are made.
+  const packs = !values.pack ? 'newer_textures = false\n' : BY_CHAT.includes(values.pack) ? '' : 'newer_textures_1_8 = true\n'
+  const settings = values.settings ? fs.readFileSync(values.settings, 'utf8') : `debug = true\ntrace = true\ntrace_lines_per_tick = 200\n${packs}`
   if (values.pack && !/^trace = true\s*$/m.test(settings)) throw new Error('--pack reads the trace, so the settings need `trace = true`')
 
   const startServer = (o) => untouched ? freshServer({ ...o, calcite: values.calcite, plugin: path.resolve(values.plugin), feet: FEET }) : calciteServer({ ...o, calcite: values.calcite, plugin: path.resolve(values.plugin), settings, operator, properties: { ...world, ...o.properties } })

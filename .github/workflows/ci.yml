@@ -278,15 +278,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/cache@v4
-        with:
-          path: ~/.calx
-          key: calx-${{ runner.os }}-${{ env.CALX_RELEASE }}
-      - name: Install Calx
-        run: |
-          bash .github/scripts/install-calx.sh
-          echo "$HOME/.calx/bin" >> "$GITHUB_PATH"
-          echo "COMMIT=$(sed -n 's/^COMMIT=//p' plugin/get-sdk.sh)" >> "$GITHUB_ENV"
+      - name: Read the Calcite commit
+        run: echo "COMMIT=$(sed -n 's/^COMMIT=//p' plugin/get-sdk.sh)" >> "$GITHUB_ENV"
       - uses: ./.github/actions/calcite
         with:
           commit: ${{ env.COMMIT }}
