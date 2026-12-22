@@ -375,6 +375,15 @@ export class ModernDriver {
     await sleep(100)
   }
 
+  /** While on, the caller moves the player with `soar`. */
+  inAir () { this.move = null }
+
+  /** One tick's move to `p`, looking as it says in degrees. */
+  soar (p, onGround = false) {
+    this.at = { ...this.at, ...p }
+    this.send('position_look', { ...this.at, flags: { onGround, hasHorizontalCollision: false } })
+  }
+
   async place (against, face = 1) {
     this.send('block_place', {
       hand: 'main_hand', location: against, direction: face, cursorX: 0.5, cursorY: 1, cursorZ: 0.5,

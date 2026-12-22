@@ -460,6 +460,37 @@ export class MineflayerDriver {
     await sleep(100)
   }
 
+  /** While `on`, the caller moves the player with `soar`, and mineflayer's own physics rests. */
+  inAir (on) {
+    this.bot.entity.velocity.set(0, 0, 0)
+    this.bot.physicsEnabled = !on
+  }
+
+  /** One tick's move to `p`, looking as it says in degrees. */
+  soar (p, onGround = false) {
+    const y = p.y + this.lift
+    this.bot.entity.position.set(p.x, y, p.z)
+    this.wire.write('position_look', { x: p.x, y, z: p.z, yaw: p.yaw, pitch: p.pitch, onGround, flags: { onGround, hasHorizontalCollision: false } })
+  }
+
+  /** Walks over land for `ms`, jumping at what is in the way and turning where that doesn't help. */
+  async roam (yaw, ms, random = Math.random) {
+    const { bot } = this
+    let last = bot.entity.position.clone()
+    try {
+      for (const end = Date.now() + ms; Date.now() < end; await sleep(500)) {
+        this.alive()
+        const p = bot.entity.position
+        if (p.distanceTo(last) < 0.5) yaw += 60 + random() * 120
+        last = p.clone()
+        const a = yaw * Math.PI / 180
+        await bot.lookAt(new Vec3(p.x - Math.sin(a) * 10, p.y + 1.62, p.z + Math.cos(a) * 10), true)
+        bot.setControlState('forward', true)
+        bot.setControlState('jump', true)
+      }
+    } finally { bot.clearControlStates() }
+  }
+
   /** Uses the held item on the face of a block, then swings. */
   async place (against, face = 1) {
     const normal = [new Vec3(0, -1, 0), new Vec3(0, 1, 0), new Vec3(0, 0, -1), new Vec3(0, 0, 1), new Vec3(-1, 0, 0), new Vec3(1, 0, 0)][face]
