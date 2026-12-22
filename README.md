@@ -12,7 +12,7 @@ separate process, forwarding secret or extra port.
 Stop Calcite, put the file in `plugins/` and restart. Keep your server address and
 authentication settings. Players don't need a mod.
 
-Use **Calcite 26.4.1** with plugin API 1.12: any nightly build newer than 22 December 2026.
+Use **Calcite 26.4.1** with plugin API 1.14: any nightly build newer than 22 December 2026.
 The first release targets [Calcite main at 65934228](https://github.com/ellipog/calcite/commit/65934228c9394d88e962f681c6020c9caa084b75).
 See the [install guide](plugin/README.md) for strict mode and supported builds.
 

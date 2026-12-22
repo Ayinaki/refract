@@ -32,6 +32,9 @@ export const SINCE = {
   sprites: 775,
   // "shade_direction_override" in place of "shade": false.
   shade: 777,
+  // A picture of a model that is named through another one of the same file, such as "particle": "#side". Before 1.15 the
+  // game finds nothing then, and what breaks off the block is purple and black.
+  inner: 573,
   // What is worn is told in `equipment` and not in `models/equipment`.
   equipment: 769,
   // How an item looks on a shelf: before 1.21.9 the name fails the whole definition.
@@ -48,6 +51,12 @@ const misread = png => png[25] === 0 || png[25] === 4 || (png[25] === 2 && png.i
 // Finds what `pattern` matches in the text and gives [from, length, replacement] for each.
 const changes = (s, pattern, by) => [...s.matchAll(pattern)].map(m => [m.index, m[0].length, by(m)])
 
+/** The keys of a model's `textures` that name another key of theirs. One that names itself waits for a model made of this one. */
+export const inner = textures => Object.keys(textures).filter(key => {
+  const name = textures[key]
+  return typeof name === 'string' && name.startsWith('#') && name !== `#${key}` && name.slice(1) in textures
+})
+
 /** The edits that make a model of the newest client readable for `protocol`. */
 function modelEdits (s, protocol) {
   const out = []
@@ -63,7 +72,16 @@ function modelEdits (s, protocol) {
   if (protocol < SINCE.darkerCopper) {
     out.push(...changes(s, /_copper_darker"/g, () => '_copper"'))
   }
-  const { elements, ambientocclusion } = JSON.parse(s)
+  const { elements, ambientocclusion, textures = {} } = JSON.parse(s)
+  if (protocol < SINCE.inner) {
+    const from = s.indexOf('"textures"')
+    const to = s.indexOf('"elements"', from)
+    for (const key of inner(textures)) {
+      let last = textures[key]
+      while (textures[last.slice?.(1)] && textures[last.slice(1)] !== last) last = textures[last.slice(1)]
+      out.push(...changes(s, new RegExp(`("${key}"\\s*:\\s*)"${textures[key]}"`, 'g'), m => `${m[1]}"${last.sprite ?? last}"`).filter(([at]) => at > from && (to < 0 || at < to)))
+    }
+  }
   if (ambientocclusion === undefined && reachesOut(elements)) out.push([s.indexOf('{') + 1, 0, '"ambientocclusion": false,'])
   return out.sort((a, b) => a[0] - b[0])
 }
