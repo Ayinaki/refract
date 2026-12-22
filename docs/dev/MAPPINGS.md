@@ -199,6 +199,7 @@ a stack a step sends down as a stand-in:
   common (`RARITIES`, from the newest version's `rarities.json` in the supplement), and `rarity_color` turns that into a
   colour, one step up for an enchanted item as in the game. A stand-in that is called the same, such as a music disc,
   gets no name and keeps the colour that version gives it. So does a stack whose server says how rare it is, from 1.20.5 on.
+  An item that goes as another only with Refract's pack gets its colour in the same way, from `engine/gen/looks.bin`.
 - **It gets a mark**, the integer `Refract|<newer protocol>` in its NBT, or in `custom_data` from
   1.20.5. It holds the item's ID above the step and whether the name was added.
 
