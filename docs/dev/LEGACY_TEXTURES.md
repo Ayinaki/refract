@@ -598,7 +598,7 @@ Known gaps:
 
 - On 1.8.9 the item is a full block to the game: it won't place it in the space the player stands in, and
   a full block flashes up for one round trip. Torchflower and amethyst shard items keep their old look.
-- A player who takes longer than 30 seconds to answer yes sees the new look only on chunks sent after that.
+- On a Calcite before plugin API 1.16 a player who takes longer than 30 seconds to answer yes sees the new look only on chunks sent after that. A newer one sends the rest again.
 - A game puts a server's pack above the player's own, and takes an item's model from one pack only. So on 1.14 to
   1.21.1 a player whose own pack changes the *model* of a stand-in item sees Minecraft's own model for it. Own
   textures stay.
