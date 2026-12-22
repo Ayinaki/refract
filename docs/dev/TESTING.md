@@ -730,6 +730,18 @@ pack must be offered it on the address the bot joined on and get the right file.
 nothing. The server is stopped before it has run for three minutes, because Calcite then counts it as a live
 one. It shows that the packs reach the players, not how they look: that takes the [real client](REAL_CLIENTS.md).
 
+```sh
+gh workflow run real-client.yml -f versions=none -f bots='textures.js --restarts 1.8.9,1.16.5,1.21.4 --fresh none --clients none --fetch none'
+```
+
+`--restarts` joins one server four times with each version: as it starts, after a `restart` with nobody on, after
+one with a player on 1.16.5 on, and after a stop and a start in the same folder. Each time each version must be
+offered its pack and get it, and the textures may be fetched only the first time. On Linux and macOS the first
+`restart` must be hot: a new process takes over the packs from the old one, which must not take them with it as
+it ends. Calcite doesn't restart in place on Windows, or with a player on whose version a plugin translates. It
+tells the players to join again and ends, and the test starts it again, as a host's start script or service does.
+Hence the run on Linux, in the [real client workflow](REAL_CLIENTS.md).
+
 The other parts let the plugin fetch its textures from servers that get it wrong, and join with bots that accept,
 decline, lose or ignore the pack. [LEGACY_TEXTURES.md](LEGACY_TEXTURES.md) says what they showed.
 
