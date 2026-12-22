@@ -7,7 +7,7 @@ import { cacheRoot, repoRoot } from '../lib/paths.js'
 import { slotFor, taskFrom } from '../lib/ports.js'
 import { runFetching } from '../lib/texture-fetch.js'
 import { runAsked } from '../lib/textures-asked.js'
-import { runFirstStart, runFresh, runRestarts, runSlowAnswer, runTextures } from '../lib/textures.js'
+import { runFirstStart, runFresh, runRestarts, runSlowAnswer, runTextures, runUpdate } from '../lib/textures.js'
 import { PROTOCOLS, toProtocol } from '../lib/versions.js'
 
 const USAGE = `usage: node bin/textures.js (--task <name> | --slot <n>) [options]
@@ -22,6 +22,7 @@ keeps, and with 1.8 bots that are asked in the chat. One server runs at a time.
   --fresh <a,b>      which join the server nobody has set up, default "all", or "none"
   --restarts <a,b>   also join a server that is restarted, hot where the system can, and then stopped
                      and started (default "none")
+  --update-from <file>  also put this older refract.calcite on a server, play on it, and put the new one in its place
   --slow-answer <a,b>  also join a server with a resource pack of its own and take 35 seconds to answer,
                      all at once. For 1.8 to 1.20.1, which have no configuration phase (default "none")
   --empty <a,b>      also join a server that has just got Refract and stood empty until it paused
@@ -42,6 +43,7 @@ run(async () => {
     clients: { type: 'string', default: '1.8.9,1.14.4,1.16.5,1.20.1,1.21.1,1.21.4,1.21.11' },
     fresh: { type: 'string', default: 'all' },
     restarts: { type: 'string', default: 'none' },
+    'update-from': { type: 'string' },
     'slow-answer': { type: 'string', default: 'none' },
     empty: { type: 'string', default: 'none' },
     busy: { type: 'string', default: 'none' },
@@ -70,6 +72,14 @@ run(async () => {
     restarts = await runRestarts({ protocols: values.restarts.split(',').map(v => toProtocol(v.trim())), task: slot, plugin, calcite: values.calcite, logDir: path.join(logDir, 'restarts'), log })
     log(`a server that restarts: ${restarts.ok ? 'PASS' : 'FAIL'} ${restarts.problems.join(' | ')} ${JSON.stringify(restarts.took)}, ${restarts.hot} hot`)
     for (const r of restarts.runs) log(`  ${r.answer}: ${r.problems.length ? r.problems.slice(0, 6).join(' | ') : 'ok'}`)
+  }
+  const updates = []
+  // Without and with a grant its owner wrote down for the version before.
+  for (const grant of values['update-from'] ? [false, true] : []) {
+    const update = await runUpdate({ protocols: ['1.8.9', '1.12.2', '1.16.5', '1.20.1', '1.21.4', '26.4.1'].map(toProtocol), before: path.resolve(values['update-from']), plugin, grant, task: slot, calcite: values.calcite, logDir: path.join(logDir, grant ? 'update-with-grant' : 'update'), log })
+    updates.push(update)
+    log(`an update${grant ? ' with a grant in capabilities.toml' : ''}: ${update.ok ? 'PASS' : 'FAIL'} ${update.problems.join(' | ')} ${update.before} -> ${update.after}`)
+    for (const r of update.runs) log(`  ${r.answer}: ${r.problems.length ? r.problems.slice(0, 6).join(' | ') : 'ok'}`)
   }
   let slow = { ok: true, runs: [] }
   if (values['slow-answer'] !== 'none') {
@@ -100,7 +110,7 @@ run(async () => {
     log(`${c.protocol}: ${c.ok ? 'PASS' : 'FAIL'}${c.error ? ` ${c.error}` : ''}`)
     for (const r of c.runs) log(`  ${r.answer}: ${r.problems.length ? r.problems.slice(0, 6).join(' | ') : 'ok'} ${JSON.stringify(r.times)}`)
   }
-  const summary = { ok: fresh.ok && restarts.ok && slow.ok && firstStarts.every(f => f.ok) && fetching.ok && clients.every(c => c.ok), logDir, fresh, restarts, slow, firstStarts, fetching, clients }
+  const summary = { ok: fresh.ok && restarts.ok && updates.every(u => u.ok) && slow.ok && firstStarts.every(f => f.ok) && fetching.ok && clients.every(c => c.ok), logDir, fresh, restarts, updates, slow, firstStarts, fetching, clients }
   writeJson(values.out, summary)
   return summary.ok ? 0 : 1
 })

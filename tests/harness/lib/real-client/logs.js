@@ -66,9 +66,23 @@ export function rawKeys (lines) {
   return [...keys]
 }
 
-// What a client says by itself on a runner: it has no account, no voice to read aloud with, and no
-// packs from before to tidy.
-const ITS_OWN = [/yggdrasil public key/i, /verify authentication/i, /fetch user properties/i, /profile key pair/i, /Realms/, /narrator/i, /deleting old server resource pack/]
+// What a client says by itself on a runner: it has no account, no voice to read aloud with, nobody to
+// stream to, and no packs from before to tidy.
+const ITS_OWN = [/yggdrasil public key/i, /verify authentication/i, /fetch user properties/i, /profile key pair/i, /realms/i, /twitch stream/, /narrator/i, /deleting old server resource pack/]
+
+/**
+ * `lines` without what a game logs for the packets it had still to read when its player left. 1.8.9 logs an error for
+ * each, as its world is gone. `gone` is the parts of the log from a leave to the next join, as [from, to].
+ */
+export function withoutUnread (lines, gone) {
+  const kept = []
+  let unread = false
+  for (const [i, line] of lines.entries()) {
+    if (!more(line) && !/^[\w.$]+Exception\b/.test(line)) unread = /Error executing task/.test(line) && gone.some(([from, to]) => i >= from && i < to)
+    if (!unread) kept.push(line)
+  }
+  return kept
+}
 
 /** Those of `troubles` that are errors and not the client's own business. */
 export function errors (found) {

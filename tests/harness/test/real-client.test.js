@@ -6,7 +6,7 @@ import { chatPoint, rowsOf } from '../lib/real-client/chat.js'
 import { LOADED, serverList } from '../lib/real-client/client.js'
 import { PICTURE, galleryOf, pictures, spot } from '../lib/real-client/gallery.js'
 import { startGate } from '../lib/real-client/gate.js'
-import { errors, newTroubles, rawKeys, shape, troubles } from '../lib/real-client/logs.js'
+import { errors, newTroubles, rawKeys, shape, troubles, withoutUnread } from '../lib/real-client/logs.js'
 import { expected } from '../lib/real-client/packs.js'
 import { aim, fromMiddle, slotPoint } from '../lib/real-client/player.js'
 
@@ -101,6 +101,19 @@ test('an error in the log counts, but not what a client without an account says 
   assert.deepEqual(errors(troubles([...own, ...LOG])).map(t => t.text), ['Could not read packet'])
   // Another fault of the drawing is one.
   assert.equal(errors(troubles([own[own.length - 3], own[own.length - 2], '[12:00:07] [Render thread/ERROR]: 1281: Invalid value'])).length, 3)
+})
+
+test('a packet left over when the player is gone is no error, and one in the game is', () => {
+  const task = (second) => [`[12:01:0${second}] [Client thread/FATAL]: Error executing task`,
+    'java.util.concurrent.ExecutionException: java.lang.NullPointerException',
+    '\tat java.util.concurrent.FutureTask.report(FutureTask.java:122) ~[?:1.8.0_202]',
+    'Caused by: java.lang.NullPointerException', '\tat bcy.a(SourceFile:444) ~[1.8.9.jar:?]', '\t... 3 more']
+  const other = '[12:01:03] [Client thread/ERROR]: Something else'
+  const lines = [...task(1), ...task(2), ...task(3), other, '[12:01:09] [Client thread/INFO]: Connecting to 127.0.0.1, 31001']
+  // The player left after the first.
+  const left = withoutUnread(lines, [[6, 19]])
+  assert.deepEqual(errors(troubles(left)).map(t => [t.text, t.count]), [['Error executing task', 1], ['Something else', 1]])
+  assert.deepEqual(withoutUnread(lines, []), lines)
 })
 
 test('only a server whose settings say so offers 1.8 a pack', () => {

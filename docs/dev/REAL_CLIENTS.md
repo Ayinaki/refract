@@ -30,6 +30,8 @@ gh run download <run id> -D out        # one folder per version
 | `latency` | How many milliseconds late each way is. Real players are not on the server's own machine, and some faults only show then. |
 | `pack` | What the player does about resource packs. The run waits until Refract has made its packs. `yes` and `no` answer the game's question. `broken` says yes, and the download then fails with a 404. `own` gives the server a pack of its own, with pink diamonds, and says yes to it after 35 seconds, longer than a game stays that hears nothing. The check fails when the game asks more or fewer times than it should, or doesn't fetch what it should, so on a version without a pack it checks that nothing is asked, and with `own` from 1.20.3 on that it fetches Refract's too, without a question of its own. There is a picture of each question. The pack for 1.8 is turned on for this, unless you give `settings` of your own: those then need `newer_textures_1_8 = true`. `asked` and `by-hand` are for scenes about the message on 1.8, with the settings as they come: with `asked` the folder isn't there until the step `question`, and with `by-hand` the game starts with the pack already among its own. |
 | `control` | Also run the client on Mojang's own server of its version. Turn it off to save two minutes when you only want pictures. |
+| `file_run` | The number of a run of `release-file.yml`: play the very file it made instead of building one. For a release ([BUILDING](BUILDING.md#a-release)). |
+| `calcite` | A public release of Calcite to play on, such as `nightly-2026-12-22`, as a server owner has it. Empty means the commit in `plugin/get-sdk.sh`. |
 | `bots` | A program of `tests/harness/bin` to run on Linux on the same server and plugin, with its options, such as `textures.js --restarts 1.16.5`. It needs `--log-dir` and `--out`, which the job gives it, and its report and logs are the artifact `bots`. For what only Linux shows, and for when your own machine is busy. With `versions=none` nothing else runs. |
 
 ## The tour
@@ -62,6 +64,8 @@ tour 1.16.5,1.17,1.17.1,1.18.1,1.18.2,1.19,1.19.2,1.19.3,1.19.4,1.20.1,1.20.2,1.
 tour 1.21.1,1.21.3,1.21.4,1.21.5,1.21.6,1.21.8,1.21.10,1.21.11,26.1.2,26.2,26.3,26.4,26.4.1
 ```
 
+- **To play a release's own file**, add `-f file_run=<the id of its run of release-file.yml> -f calcite=nightly-2026-12-22`. Then nothing is built: the clients play the very
+  `refract.calcite` that is published, on the public Calcite named there.
 - **Start a group when the one before it is done.** A visit takes about three minutes, so a group takes 10 to 15 with four at a time.
   When nobody else needs the machines, `at_once=13` does a group in about five. The first run after the Calcite commit in `plugin/get-sdk.sh` has changed builds Calcite too.
 - **Read the table** on each run's page (`gh run view <id>`, `gh run list -w real-client -L 4`). Green means that every part of the visit was done, the connection held, no packet
@@ -110,6 +114,7 @@ where that is `0 -60 0`. The world is flat unless the scene says otherwise, and 
 | `{"say": "hello"}` | Says it in chat. |
 | `{"chat": "[No thanks]"}` | On 1.8, clicks on that text in the chat, with a picture before and after. The chat has to be open: `{"key": "t"}`. |
 | `{"question": 1}` | Makes the folder 1.8 needs, says yes to the game's question about a pack and waits until the pack is loaded. |
+| `{"rejoin": 12}` | Leaves by the game's menu and joins again from the server list, so many times. |
 | `{"wait": 1000}`, `{"shot": "name"}` | Waits; takes a picture. |
 | `{"expect": "block 2 -60 0 minecraft:air"}` | Asks the server `execute if ...` and fails if it says no. |
 

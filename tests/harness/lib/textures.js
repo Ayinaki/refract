@@ -307,6 +307,56 @@ export async function runFresh ({ protocols, task, plugin, calcite, logDir, log 
   return report
 }
 
+/** What the guide of 0.1.0 had owners of older Calcite builds write into `plugins/capabilities.toml`. */
+const GRANT_OF_0_1_0 = '[plugins.refract]\ngrant = ["raw_packets"]\n'
+
+/**
+ * An update: a server that has run and been played on with an older `refract.calcite`, then the new file in the
+ * place of the old one and a start in the same folder. With `grant` its owner had also written down what 0.1.0 asked
+ * for. One player of each protocol joins, on every version that has a pack with it.
+ */
+export async function runUpdate ({ protocols, before, plugin, grant, task, calcite, logDir, log }) {
+  const { backend: port } = portsFor(task)
+  fs.mkdirSync(logDir, { recursive: true })
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'refract-update-'))
+  const packs = JSON.parse(fs.readFileSync(path.join(repoRoot(), 'tools', 'textures', 'made.json'))).packs
+  const report = { grant: !!grant, ok: false, problems: [], runs: [] }
+  const loaded = backend => backend.proc.lines.find(l => /Loaded plugin refract/.test(l))?.replace(/^.*?Loaded/, 'Loaded')
+  const start = (name, options) => startCalcite({ port, calcite, dir, keep: true, copyLogTo: path.join(logDir, `${name}.log`), ...options })
+  try {
+    let backend = await start('before', { plugin: before, capabilities: grant ? GRANT_OF_0_1_0 : undefined })
+    try {
+      report.before = loaded(backend)
+      if (!report.before) report.problems.push('the older version did not load')
+      for (const protocol of protocols.filter(p => p <= 775)) {
+        const bot = new MineflayerDriver({ port, protocol, username: `Update${protocol}`, trace: path.join(logDir, `before-${protocol}.txt`), report: { parseErrors: [], handlerErrors: [] }, log })
+        await bot.connect(45000)
+        await bot.quit()
+      }
+    } finally {
+      await backend.stop()
+    }
+    fs.rmSync(path.join(dir, 'plugins', 'refract.calcite'))
+    backend = await start('after', { plugin })
+    try {
+      const began = Date.now()
+      if (!await until(() => backend.proc.lines.some(l => /Newer textures are ready/.test(l)), READY_WITHIN)) report.problems.push('the plugin made no packs')
+      report.packsAfter = Date.now() - began
+      report.after = loaded(backend)
+      if (!report.after || report.after === report.before) report.problems.push(`the server says "${report.after}" after the update`)
+      for (const protocol of protocols) report.runs.push(await dropIn({ protocol, port, backend, packs, logDir, log, name: 'Update' }))
+    } finally {
+      await backend.stop()
+    }
+  } catch (e) {
+    report.problems.push(e.message)
+  } finally {
+    await removeDir(dir)
+  }
+  report.ok = report.problems.length === 0 && report.runs.length === protocols.length && report.runs.every(r => r.problems.length === 0)
+  return report
+}
+
 /** Keeps every core busy eight times over until it is stopped. */
 function keepBusy () {
   const all = Array.from({ length: 8 * os.availableParallelism() }, () => spawn(process.execPath, ['-e', 'for (;;);'], { stdio: 'ignore' }))

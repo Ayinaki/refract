@@ -284,6 +284,7 @@ async function play (t, steps) {
         case 'say': await client.say(step.say); break
         case 'chat': await t.clickInChat(step.chat); break
         case 'question': await t.question(); break
+        case 'rejoin': for (let n = 0; n < step.rejoin; n++) await t.leaveAndJoin(); break
         case 'expect': expect(await t.test(step.expect.replaceAll('{player}', t.name)), 'the server says no'); break
         default: throw new Error(`unknown step ${kind}`)
       }

@@ -12,7 +12,7 @@ import { GUI_SCALE, LOADED, REFUSED, serverList, sleep, startClient } from '../l
 import { startDisplay } from '../lib/real-client/display.js'
 import { galleryOf } from '../lib/real-client/gallery.js'
 import { startGate } from '../lib/real-client/gate.js'
-import { errors, newTroubles, rawKeys, troubles } from '../lib/real-client/logs.js'
+import { errors, newTroubles, rawKeys, troubles, withoutUnread } from '../lib/real-client/logs.js'
 import { install } from '../lib/real-client/mojang.js'
 import { ANSWERS, BY_CHAT, OWN_SENT, READY, SAYS_IT_FAILED, THINKS_MS, answerPack, expected, itemsOf, ownPack, putInByHand, serveOwn } from '../lib/real-client/packs.js'
 import { fromMiddle, makePlayer } from '../lib/real-client/player.js'
@@ -58,6 +58,8 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
   const serverLog = path.join(out, 'server.log')
   let display, server, client, gate, own
   let played = 0
+  // Where in the client's log its player was out of the game, between leaving and joining again.
+  const gone = []
   const want = pack ? expected(version, pack.answer, { untouched }) : null
   try {
     const dir = path.join(work, `server-${kind}`)
@@ -180,10 +182,12 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       await sleep(1000)
       player.shot('the game\'s menu')
       since = { client: client.lines.length, server: Infinity }
+      gone.push([client.lines.length, Infinity])
       await player.clickAt(fromMiddle(display, middle))
       await server.waitFor(new RegExp(`${NAME} lost connection: Disconnected`), 10000, from)
       await sleep(5000)
       player.shot('the server list')
+      gone.at(-1)[1] = client.lines.length
       since = { client: client.lines.length, server: server.lines.length }
       await player.clickAt(fromMiddle(display, [0, 54 - size.height / GUI_SCALE / 2]), 1, { times: 2 })
       await server.waitFor(joined, 60000, since.server)
@@ -224,7 +228,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
   report.troubles = baseline ? newTroubles(client?.lines ?? [], baseline) : troubles(client?.lines ?? [])
   report.rawKeys = rawKeys(client?.lines ?? [])
   if (untouched) {
-    const found = errors(troubles((client?.lines ?? []).slice(0, played)))
+    const found = errors(troubles(withoutUnread((client?.lines ?? []).slice(0, played), gone)))
     report.checks.push({ name: 'no error in the client\'s log', ok: !found.length, error: found.map(t => t.text.slice(0, 200)).join('; ') || null, notes: {} })
   }
   const serverText = fs.existsSync(serverLog) ? fs.readFileSync(serverLog, 'utf8') : ''
