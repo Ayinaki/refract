@@ -108,6 +108,37 @@ fn a_name_tag_wins_and_ours_only_comes_back_when_it_is_taken_away() {
     }
 }
 
+// The most health a client is told of when a mob appears, as the hex of its double, or "".
+fn hearts(t: mut Translator, client: i32, name: str) -> String {
+    let id = packet_names(SERVER, State.Play, Bound.Clientbound).position(|p| p == "spawn_entity")!
+    var out = Output.new()
+    _ = t.clientbound(i32.wrap(id), from_hex(spawn(kind_of(name))), mut out)
+    for p in out.to_client {
+        let packet = packet_names(client, State.Play, Bound.Clientbound)[usize.wrap(p.id)].copy()
+        if packet == "update_attributes" or packet == "entity_update_attributes" {
+            // The value stands before the number of modifiers, which is a varint and 0.
+            let body = to_hex(out.body(p))
+            assert(body.ends_with("00"), "{client}: {name}: {body}")
+            return body[body.len() - 18usize..body.len() - 2usize]
+        }
+    }
+    return String()
+}
+
+@test
+fn a_mount_has_the_hearts_of_its_own_kind() {
+    // The mob, 32, 25, 20 or 15 as a double, and the first client whose own game has it so.
+    let mounts = [("camel", "4040000000000000", 761), ("camel_husk", "4040000000000000", 774), ("zombie_horse", "4039000000000000", 774), ("skeleton_horse", "402e000000000000", 315), ("strider", "4034000000000000", 735), ("happy_ghast", "4034000000000000", 771), ("nautilus", "402e000000000000", 774), ("zombie_nautilus", "402e000000000000", 774)]
+    for client in [47, 110, 340, 404, 498, 578, 754, 758, 760, 761, 765, 769, 770, 773, 774, 778] {
+        var t = translator(client)
+        for (name, most, since) in mounts {
+            let told = hearts(mut t, client, name)
+            assert(told == (if client < since { most } else { "" }), "{client}: {name}: {told}")
+        }
+        assert(hearts(mut t, client, "horse") == "" and hearts(mut t, client, "warden") == "", "{client}")
+    }
+}
+
 @test
 fn every_client_gets_the_names_of_just_the_mobs_it_lacks() {
     var atlas = Atlas.new(protocols(), packet_names, step_between)
