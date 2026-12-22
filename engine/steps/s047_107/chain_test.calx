@@ -246,7 +246,10 @@ fn local_passenger_has_priority_and_dismount_stops_boat_input() ! Error {
     _ = t.clientbound(0x23, from_hex("0000007b0100020c0764656661756c7400"), mut out)
     _ = t.clientbound(0, spawn(1), mut out)
     _ = t.clientbound(0x40, from_hex("0102047b"), mut out)
-    client(out, 27, "0000007b0000000100")
+    // The second one has the client leave the boat's moves to the server.
+    assert(out.problems.is_empty() and out.to_client.len() == 2usize)
+    assert(out.to_client[0].id == 27 and to_hex(out.body(out.to_client[0])) == "0000007b0000000100")
+    assert(out.to_client[1].id == 27 and to_hex(out.body(out.to_client[1])) == "ffffffff0000000100")
     _ = t.serverbound(12, from_hex("000000003f80000000"), mut out)
     assert(out.problems.is_empty() and out.to_server.len() == 2usize)
     assert(out.to_server[0].id == 21 and out.to_server[1].id == 17)
@@ -254,6 +257,12 @@ fn local_passenger_has_priority_and_dismount_stops_boat_input() ! Error {
     _ = t.clientbound(0x29, [0; 32], mut out)
     client(out, 24, "01000000000000000000000000c00001")
     server(out, 16, "0000000000000000000000000000000000000000000000000000000000000000")
+    // An absolute place near by comes as a relative move, which the client glides to. One further off can't.
+    let near = "013ff0000000000000bff00000000000000000000000000000400001"
+    _ = t.clientbound(0x4a, from_hex(near), mut out)
+    client(out, 23, "0120e000000001")
+    _ = t.clientbound(0x4a, from_hex("014059000000000000bff00000000000000000000000000000400001"), mut out)
+    client(out, 24, "0100000c80ffffffe000000000000001")
     _ = t.clientbound(0x40, from_hex("0100"), mut out)
     client(out, 27, "0000007bffffffff00")
     _ = t.serverbound(12, from_hex("000000003f80000000"), mut out)
