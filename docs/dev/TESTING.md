@@ -797,13 +797,13 @@ one. It shows that the packs reach the players, not how they look: that takes th
 gh workflow run real-client.yml -f versions=none -f bots='textures.js --restarts 1.8.9,1.16.5,1.21.4 --fresh none --clients none --fetch none'
 ```
 
-`--restarts` joins one server four times with each version: as it starts, after a `restart` with nobody on, after
-one with a player on 1.16.5 on, and after a stop and a start in the same folder. Each time each version must be
-offered its pack and get it, and the textures may be fetched only the first time. On Linux and macOS the first
-`restart` must be hot: a new process takes over the packs from the old one, which must not take them with it as
-it ends. With the 1.16.5 player on, only that player has to join again. Calcite doesn't restart in place on Windows. It
-tells the players to join again and ends, and the test starts it again, as a host's start script or service does.
-Hence the run on Linux, in the [real client workflow](REAL_CLIENTS.md).
+`--restarts` joins one server five times with each version: as it starts, after a `restart` with nobody on, after one with
+players on, after a `restart transfer` with older players on, and after a stop and a start in the same folder. Each time
+each version must be offered its pack and get it, and the textures may be fetched only the first time. On Linux and macOS
+all three restarts must be hot: a new process takes over the packs from the old one, which must not take them with it as
+it ends. The players on 1.16.5 and 1.20.1 must be told to join again, and the one on 26.4.1 must stay on. Calcite doesn't
+restart in place on Windows. It tells the players to join again and ends, and the test starts it again, as a host's start
+script or service does. Hence the run on Linux, in the [real client workflow](REAL_CLIENTS.md).
 
 `--slow-answer 1.8.9,1.12.2,1.16.5,1.20.1` gives the server a resource pack of its own, and the bots take 35 seconds to say yes to
 it. The server waits for that before it lets them in, and a game leaves that hears nothing for 30 seconds, so the longest

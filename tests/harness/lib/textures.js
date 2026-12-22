@@ -391,10 +391,10 @@ export async function runRestarts ({ protocols, task, plugin, calcite, logDir, l
    * Types `restart`. Calcite goes on in a new process where it can. Where it can't, it tells its
    * players to join again and ends, and whatever runs it has to start it (its docs/hosting.md).
    */
-  const restart = async (when, name) => {
+  const restart = async (when, name, command = 'restart') => {
     const [done, ready, gone, fetched] = [UP, READY, LET_GO, FETCHES].map(count)
     const hot = () => count(UP) > done && count(READY) > ready && count(LET_GO) > gone
-    backend.command('restart')
+    backend.command(command)
     await until(() => hot() || !backend.proc.alive(), READY_WITHIN)
     if (backend.proc.alive()) {
       report.hot++
@@ -412,12 +412,42 @@ export async function runRestarts ({ protocols, task, plugin, calcite, logDir, l
     await round('first start', () => count(READY) > 0)
     if (count(FETCHES) !== 1) report.problems.push(`the textures were fetched ${count(FETCHES)} times at first`)
     await restart('restart', 'after-restart')
-    const stays = new MineflayerDriver({ port, protocol: 754, username: 'Stays', trace: path.join(logDir, 'stays.txt'), report: { parseErrors: [], handlerErrors: [] }, log })
-    await stays.connect(45000)
-    await restart('restart with a player on', 'after-second-restart')
-    await stays.quit()
-    // Nobody on, and not Windows: the one restart that needs nobody to start the server again.
-    const hot = process.platform === 'win32' ? 0 : 1
+    const older = async (username, protocol) => {
+      const bot = new MineflayerDriver({ port, protocol, username, trace: path.join(logDir, `${username}.txt`), report: { parseErrors: [], handlerErrors: [] }, log })
+      await bot.connect(45000)
+      return bot
+    }
+    // Two whose connections a plugin translates, on versions of their own.
+    const stays = [await older('Stays', 754), await older('Also', 763)]
+    // One on the server's own version, whose connection the new process can take over.
+    const own = new ModernDriver({ port, protocol: 779, username: 'Own', trace: path.join(logDir, 'own.txt'), report: { parseErrors: [], handlerErrors: [] }, log })
+    await own.connect(45000)
+    await restart('restart with players on', 'after-second-restart')
+    const told = (bots) => {
+      for (const bot of bots) {
+        log(`  after the restart, on ${bot.protocol}: ${bot.ended ?? 'still on'}`)
+        if (!/Join again/.test(bot.ended ?? '')) report.problems.push(`a player on an older version was not told to join again: ${bot.ended}`)
+      }
+    }
+    told(stays)
+    log(`  the one on the server's version ${own.ended ?? 'is still on'}`)
+    if (process.platform !== 'win32') {
+      if (own.ended) report.problems.push(`the player on the server's own version was disconnected: ${own.ended}`)
+      const listed = () => count(/There are 1 of a max of .*Own/)
+      const before = listed()
+      backend.command('list')
+      if (!await until(() => listed() > before, 10000)) report.problems.push("the new process does not list the player on the server's own version alone")
+    }
+    for (const bot of stays) await bot.quit()
+    await own.quit()
+    const last = [await older('Third', 754), await older('Fourth', 763)]
+    await restart('restart transfer with older players on', 'after-transfer', 'restart transfer')
+    told(last)
+    for (const bot of last) await bot.quit()
+    const faults = backend.proc.lines.filter(l => /crash-reports|faulted|was disabled|over budget/i.test(l))
+    if (faults.length) report.problems.push(`the plugin had faults: ${faults.slice(0, 3).join(' | ')}`)
+    // On Windows Calcite can't restart in place, and whoever runs it has to start it again.
+    const hot = process.platform === 'win32' ? 0 : 3
     if (report.hot !== hot) report.problems.push(`${report.hot} restarts were hot, not ${hot}`)
     if (count(/RESTART FAILED|Restart failed/)) report.problems.push('a restart failed')
     await again('stop and start', 'last')
@@ -427,7 +457,7 @@ export async function runRestarts ({ protocols, task, plugin, calcite, logDir, l
     await backend?.stop()
     await removeDir(dir)
   }
-  report.ok = report.problems.length === 0 && report.runs.length === 4 * protocols.length && report.runs.every(r => r.problems.length === 0)
+  report.ok = report.problems.length === 0 && report.runs.length === 5 * protocols.length && report.runs.every(r => r.problems.length === 0)
   return report
 }
 
