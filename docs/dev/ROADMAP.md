@@ -84,7 +84,7 @@ packets. What is left:
     diamond and emerald ore, where it gets nothing, the client is through four times too soon, and the ore comes back until
     the server is. From 1.20.5 on the stack could say so itself, in `tool`. *Read in code.*
   - Conduit power doesn't hurry a client before 1.13, which has no such effect. *Read in code.*
-- **Stand-ins that are solid where the block is not.** Powder snow can be stood on up to 1.16.5. *Read in code.* Start: the block tables ([MAPPINGS](MAPPINGS.md)).
+- **Stand-ins that are solid where the block is not.** Powder snow can be stood on up to 1.13.2, and up to 1.16.5 by who has no pack. *Read in code.* [BLOCKS](../BLOCKS.md) has them all, on every version. Start: the block tables ([MAPPINGS](MAPPINGS.md)).
 - **Stand-ins that are not solid where the block is**: lanterns, candles, amethyst, bamboo, rods, wall hanging signs and pitcher
   crops on versions without them. Who walks into one is put back until they turn away. *Measured* with bots on 1.8.9, 1.13.2 and
   1.16.5. Those versions have nothing small and solid that looks like them.
@@ -113,10 +113,8 @@ packets. What is left:
 
 - **Windows**: [WINDOWS](../WINDOWS.md) has what opens as what, and which versions bots have played every check on. The versions
   in between are left, and so are the ones it names as not played with latency.
-- **A click on a slow connection shows its result, then the old picture, then the result again**: from 1.17 on for a filled bundle, and from
-  1.21.5 on for an item the client has a stand-in for, such as a copper sword on 1.21.8: the click names it only by a checksum. Nothing is lost.
-  *Measured* with `fast-clicks` with 200 ms there and back. Up to 1.16.5 `engine/steady.calx` keeps such answers back. For the stand-ins each step could note the checksum of the `custom_data` it sends down, with the
-  real item, and look a click up in that.
+- **A click on a filled bundle shows its result, then the old picture, then the result again**, from 1.17 on on a slow connection. Nothing is lost.
+  *Measured* with `fast-clicks` with 200 ms there and back. Every other stack stays as the player clicked it (`engine/steady.calx`, `engine/checksums.calx`).
 
 ### Entities
 

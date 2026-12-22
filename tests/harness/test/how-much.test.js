@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { colourOf, howMuch, lowest, percent, protocolsOf, rowsOf } from '../lib/how-much.js'
-import { bots, page, share, whatDiffers, wordsFor } from '../lib/compatibility-page.js'
+import { blocksPage, everyBlock } from '../lib/block-acts-page.js'
+import { bots, holds, page, share, whatDiffers, wordsFor } from '../lib/compatibility-page.js'
 import { PROTOCOLS } from '../lib/versions.js'
 
-const numbers = howMuch()
+const acts = everyBlock()
+const numbers = howMuch(acts)
 
 test('every protocol is counted, and the two that nothing is translated to have everything', () => {
   assert.deepEqual([...numbers.keys()], PROTOCOLS)
@@ -64,4 +66,23 @@ test('a row says what the bots did, and nothing passes that did not', () => {
   assert.equal(text.split('\n').filter(l => /^\| [\d.]+( to [\d.]+)? \| \d+ \|/.test(l)).length, PROTOCOLS.length)
   assert.match(text, /\| 1\.8 to 1\.8\.9 \| 47 \| ✅ \| failed \|/)
   assert.match(text, /\| 1\.12\.2 \| 340 \| join not tried, play not tried, online login not tried \| not played \|/)
+})
+
+test('how blocks act is told from the shapes of both games', () => {
+  const on = (id, name) => acts.get(id).get(name)
+  assert.deepEqual(on(47, 'lantern'), ['touch', 'open', 'outline']) // a torch
+  assert.equal(on(498, 'lantern'), undefined) // 1.14's own
+  assert.deepEqual(on(340, 'cobblestone_wall'), ['outline'])
+  assert.equal(on(754, 'infested_stone'), undefined) // sent as plain stone, engine/textures/alike.calx
+  for (const [id, found] of acts) for (const name of ['stone', 'oak_planks', 'air']) assert.ok(!found.has(name), `${name} on ${id}`)
+  const text = blocksPage(acts)
+  assert.match(text, /\| 1\.8 to 1\.13\.2 \| .*`lantern`/)
+  assert.doesNotMatch(text, /undefined|NaN/)
+})
+
+test('a sentence about a block goes for just the versions the tables say', () => {
+  const says = up => whatDiffers([{ up_to: up, what: 'a candle breaks at one click', how: 'measured', while: 'touch candle' }])
+  assert.equal(holds(says('1.16.5'), acts).length, 1)
+  assert.throws(() => holds(says('1.18.2'), acts), /up to 1\.18\.2, and by the tables it is up to 1\.16\.5/)
+  assert.throws(() => holds(whatDiffers([{ up_to: '1.8.9', what: 'stone breaks at one click', how: 'measured', while: 'touch stone' }]), acts), /no version does that/)
 })

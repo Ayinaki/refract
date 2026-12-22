@@ -85,9 +85,9 @@ function windowsPlayed () {
 
 /**
  * For each protocol what of the newest version it has: `blocks`, `items`, `mobs` and `sounds` as themselves for a player who said yes to
- * the pack, and in `use` what works the same way. Each is `{ count, of }`, or null where nothing counts it.
+ * the pack, and in `use` what works the same way. `acts` has the blocks that act otherwise (`everyBlock`). Each is `{ count, of }`, or null where nothing counts it.
  */
-export function howMuch () {
+export function howMuch (acts) {
   const packs = JSON.parse(read('tools/textures/made.json')).packs
   const lacksItems = byVersion('docs/ITEMS.md', 'Version', 'Not in that game')
   const usedAlike = byVersion('docs/ITEMS.md', 'Version', 'Used alike')
@@ -114,6 +114,7 @@ export function howMuch () {
       mobs: counted(itself, sums.mobs),
       sounds: counted(recordings, sums.sounds),
       use: {
+        blocks: { count: blocks.size - (own ? 0 : acts.get(id).size), of: blocks.size },
         items: counted(usedAlike, kinds),
         windows: { count: of - (own ? 0 : other.get(id)), of, played: RELEASES.get(id).find(v => played.has(v)) }
       }
