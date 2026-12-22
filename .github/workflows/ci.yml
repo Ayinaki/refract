@@ -78,6 +78,10 @@ jobs:
       - name: calx test
         run: bash .github/scripts/calx-ci.sh test ${{ matrix.part }}
 
+      - name: Leave out what Calx hasn't used for longest
+        if: github.event_name == 'push' && steps.calx.outputs.hit != 'true'
+        shell: bash
+        run: bash .github/scripts/keep-calx-builds.sh
       - name: Keep Calx's builds
         if: github.event_name == 'push' && steps.calx.outputs.hit != 'true'
         uses: actions/cache/save@v4
@@ -112,6 +116,10 @@ jobs:
           cd plugin
           calx build --plugin --plugin-interrupt --release refract_plugin.calx
 
+      - name: Leave out what Calx hasn't used for longest
+        if: github.event_name == 'push' && steps.calx.outputs.hit != 'true'
+        shell: bash
+        run: bash .github/scripts/keep-calx-builds.sh
       - name: Keep Calx's builds
         if: github.event_name == 'push' && steps.calx.outputs.hit != 'true'
         uses: actions/cache/save@v4
@@ -146,7 +154,14 @@ jobs:
           cache: npm
           cache-dependency-path: tests/harness/package-lock.json
       - run: npm ci --prefix tests/harness --no-audit --no-fund
+      # Each program writes down what it opens, and the last step holds lib/reach.js to it ("What a change reaches" in docs/dev/TESTING.md).
+      - name: Note what the checks open
+        shell: bash
+        run: |
+          echo "REFRACT_READS=$RUNNER_TEMP/reads" >> "$GITHUB_ENV"
+          echo "NOTE_READS=--import=$(node -p 'url.pathToFileURL(path.resolve("tests/harness/lib/reads.js")).href')" >> "$GITHUB_ENV"
       - name: Verify block states, slots, texts, tags, statistics, commands, entities, sounds, the slowest call and the tables
+        env: { NODE_OPTIONS: "${{ env.NOTE_READS }}" }
         run: |
           bash .github/scripts/together.sh <<'COMMANDS'
           node tests/harness/bin/block-states.js "$RUNNER_TEMP/xlate"
@@ -161,6 +176,14 @@ jobs:
           calx run tools/datagen/refract_datagen.calx -- --minecraft-data tests/harness/node_modules/minecraft-data/minecraft-data --check
           COMMANDS
 
+      - name: Compare what they opened with what reach.js says
+        shell: bash
+        run: node tests/harness/bin/reach.js --verify "$REFRACT_READS"
+
+      - name: Leave out what Calx hasn't used for longest
+        if: github.event_name == 'push' && steps.calx.outputs.hit != 'true'
+        shell: bash
+        run: bash .github/scripts/keep-calx-builds.sh
       - name: Keep Calx's builds
         if: github.event_name == 'push' && steps.calx.outputs.hit != 'true'
         uses: actions/cache/save@v4
@@ -194,8 +217,18 @@ jobs:
           cache: npm
           cache-dependency-path: tests/harness/package-lock.json
       - run: npm ci --prefix tests/harness --no-audit --no-fund
+      # Each program writes down what it opens, and the last step holds lib/reach.js to it ("What a change reaches" in docs/dev/TESTING.md).
+      - name: Note what the checks open
+        shell: bash
+        run: |
+          echo "REFRACT_READS=$RUNNER_TEMP/reads" >> "$GITHUB_ENV"
+          echo "NOTE_READS=--import=$(node -p 'url.pathToFileURL(path.resolve("tests/harness/lib/reads.js")).href')" >> "$GITHUB_ENV"
       - name: Send every item to these versions and back
+        env: { NODE_OPTIONS: "${{ env.NOTE_READS }}" }
         run: node tests/harness/bin/item-table.js "$RUNNER_TEMP/xlate" --part ${{ matrix.part }} --out "$RUNNER_TEMP/items-${{ matrix.number }}.json"
+      - name: Compare what they opened with what reach.js says
+        shell: bash
+        run: node tests/harness/bin/reach.js --verify "$REFRACT_READS"
       - uses: actions/upload-artifact@v4
         with:
           name: items-${{ matrix.number }}
@@ -247,26 +280,44 @@ jobs:
       - name: npm ci
         run: npm ci --no-audit --no-fund
 
+      # Each program writes down what it opens, and the last step holds lib/reach.js to it ("What a change reaches" in docs/dev/TESTING.md).
+      - name: Note what the checks open
+        shell: bash
+        working-directory: .
+        run: |
+          echo "REFRACT_READS=$RUNNER_TEMP/reads" >> "$GITHUB_ENV"
+          echo "NOTE_READS=--import=$(node -p 'url.pathToFileURL(path.resolve("tests/harness/lib/reads.js")).href')" >> "$GITHUB_ENV"
       - name: npm test
+        env: { NODE_OPTIONS: "${{ env.NOTE_READS }}" }
         run: npm test
 
-      - name: Test how the caches are named and thrown away
-        run: node --test ../../.github/scripts/built-key.test.mjs ../../.github/scripts/tidy-caches.test.mjs ../../.github/scripts/reached.test.mjs
+      - name: Test ci's own scripts
+        env: { NODE_OPTIONS: "${{ env.NOTE_READS }}" }
+        run: node --test ../../.github/scripts/built-key.test.mjs ../../.github/scripts/calx-ci.test.mjs ../../.github/scripts/tidy-caches.test.mjs
 
       - name: Test the texture packs and their table in the engine
+        env: { NODE_OPTIONS: "${{ env.NOTE_READS }}" }
         run: npm test --prefix ../../tools/textures
 
       - name: Tests of tools/registries
+        env: { NODE_OPTIONS: "${{ env.NOTE_READS }}" }
         run: node --test ../../tools/registries/lists.test.js
 
       - name: Test encrypted online login fixtures
+        env: { NODE_OPTIONS: "${{ env.NOTE_READS }}" }
         run: node --test ../../upstream/older-client.test.mjs ../../upstream/legacy-client.test.mjs ../../upstream/online-session.test.mjs
 
       - name: Check the compatibility chart and publish the protocol table
+        env: { NODE_OPTIONS: "${{ env.NOTE_READS }}" }
         shell: bash
         run: |
           node bin/compatibility.js --check
           cat ../../docs/COMPATIBILITY.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Compare what they opened with what reach.js says
+        shell: bash
+        working-directory: .
+        run: node tests/harness/bin/reach.js --verify "$REFRACT_READS"
 
   # A branch can read what main has in the cache and nothing of another branch's. So the server at the commit
   # plugin/get-sdk.sh pins is built here, once for each new commit, and every run of real-client.yml finds it. So is

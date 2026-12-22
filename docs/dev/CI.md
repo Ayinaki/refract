@@ -44,7 +44,7 @@ One run of `release-file.yml` ([BUILDING](BUILDING.md#a-release) has the command
 | Sessions 0 to 3 | A whole session of a bot on each of the 52 versions, four at a time | 8 |
 | Reads | The code of the 24 games from 1.14.4 on reads every value a server can send (`reads.yml`, [TESTING](TESTING.md#what-the-games-themselves-read)), beside the rest from the start | 1 |
 | Visits | Mojang's own client on each of the 52 versions ([REAL_CLIENTS](REAL_CLIENTS.md#all-52-before-a-release)) | 26, with two visits on each |
-| Online login | A session that is valid and one that isn't, on each of the 50 versions up to 26.3, and then what a player says where the server asks for signed chat, on the 48 below 26.2 ([TESTING](TESTING.md#online-login)). It is the job `Bots` of the visits, and runs without any visits too | 1 |
+| Online login | A session that is valid and one that isn't, on each of the 50 versions up to 26.3, and then what a player says where the server asks for signed chat and where it doesn't, on the 48 below 26.2 ([TESTING](TESTING.md#online-login)). It is the job `Bots` of the visits, and runs without any visits too | 1 |
 
 After the build that is 38 of the 40 machines there are. What waits in line makes the round longer, so tell the others first. For a round that leaves them room:
 `-f visits=eras` plays 12 versions of Mojang's client instead of all, and `-f visits=none` none of them.
@@ -91,6 +91,12 @@ GITHUB_REPOSITORY=TrygveDev/refract node .github/scripts/tidy-caches.mjs --dry-r
 ```
 
 Nothing of Mojang's goes in a cache: no game, no server, no texture.
+
+**"It couldn't start."** Calx keeps 64 programs and clears the others out while it builds, and each machine tests over a hundred files. So one `calx test`
+could delete a program just before another started it, and then all tests of that file were red: three of 40 red runs of `ci`. Run 51177697921 shows it:
+with Calx's own limit once in 165 passes over 25 files, and the program was gone; with a larger one never in 130. Now `CALX_CACHE_MB` keeps everything while a job runs, and
+`main` clears up before it stores its builds (`keep-calx-builds.sh`). Should it happen all the same, `calx-ci.sh` starts that file once more and writes a warning in the log,
+but only when none of its tests had started and the program is gone. The second time counts, and a test that has started is never run again.
 
 In a workflow, take `.github/actions/calcite` for the server, which it puts at `calcite-bin/`, and `.github/actions/calx` for the compiler with its
 builds. They know all of this.
