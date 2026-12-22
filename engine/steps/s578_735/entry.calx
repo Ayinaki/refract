@@ -15,7 +15,7 @@ module steps.s578_735.entry
 
 import state.{Bound, Dir, State}
 import step.{Step, Table}
-import steps.s578_735.clientbound.{AckDigging, Advancements, Attributes, BlockAction, BlockChange, Chunk, Commands, Cooldown, DeclareRecipes, EntityMetadata, Equipment, GameEvent, LevelEvent, LevelParticles, MultiBlockChange, OpenWindow, RemoveEntities, SetSlot, Sound, SpawnEntity, SpawnLiving, Statistics, Tags, TradeList, UnloadChunk, UpdateLight, WindowItems, WindowProperty}
+import steps.s578_735.clientbound.{AckDigging, Advancements, Attributes, BlockAction, BlockChange, Chunk, Commands, Cooldown, DeclareRecipes, EntityMetadata, Equipment, GameEvent, LevelEvent, LevelParticles, MultiBlockChange, OpenWindow, RemoveEntities, SetSlot, Sound, SpawnEntity, SpawnLiving, Statistics, Tags, TileData, TradeList, UnloadChunk, UpdateLight, WindowItems, WindowProperty}
 import steps.s578_735.codec.{Login, Respawn}
 import steps.s578_735.serverbound.{Abilities, CreativeSlot, Dig, EditBook, EntityAction, Jigsaw, UseEntity, WindowClick}
 import steps.s578_735.store.{Store, new_store}
@@ -40,6 +40,7 @@ pub fn step() -> Step {
 
     // Clientbound play: chunks and blocks.
     t.rewrite<Chunk>(down, play, cb, "map_chunk")
+    t.rewrite<TileData>(down, play, cb, "tile_entity_data")
     t.custom<UnloadChunk>(down, play, cb, "unload_chunk")
     t.custom<GameEvent>(down, play, cb, "game_state_change")
     t.rewrite<UpdateLight>(down, play, cb, "update_light")
