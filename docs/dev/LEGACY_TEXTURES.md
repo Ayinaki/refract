@@ -52,8 +52,8 @@ and its plugins' right after it, so Refract knows when it has to choose.
 | Client | The question | A no | A failed download |
 |---|---|---|---|
 | 1.8 to 1.16.5 | The game's own words, yes or no. The answer is remembered per server | The player stays | The player stays |
-| 1.17 to 1.20.2 | Refract's words can be added. A pack can be *required* | Stays, unless required: then the game leaves by itself | Stays |
-| 1.20.3 and newer | As above, one question per pack | As above | As above |
+| 1.17 to 1.20.2 | Refract's words can be added. A pack can be *required* | Stays, unless required: then the game leaves by itself | Stays, but has to say so: the game asks *Proceed* or *Disconnect* |
+| 1.20.3 and newer | As above, one question per pack | As above | Stays, with a word in the corner |
 
 - **Refract's offer never gets anyone kicked.** It is never required, and the server doesn't hear the answer.
 - **It can cost the server's own pack later.** Up to 1.16.5 a remembered no is given to every later pack of
@@ -326,11 +326,18 @@ the pictures. How a pack is shared is in `tools/textures/made.json`.
 | 1.8.9 | 50933843575 | Read. Leaf litter and moss show their own look, the rest their stand-ins; `dirt_path` has no picture |
 | 1.14, 1.14.1, 1.14.2, 1.14.3 | 50942480813 | 809 items compared on each, the four the same but for what shimmers. The first twelve chests of 1.14 and all hands read. Off: 1, 2, 3, 4, 5 and 6 below |
 | 1.14.4 | 50925712830, 50927885574 | Read, before there was a comparison |
+| 1.15, 1.15.1 | 50943336720 | 802 compared on each. 25 of 30 chests are the same to the pixel as on 1.15.2, and the other five, eight chests of 1.15 and the hands were read. Off: 1, 2, 3, 4 |
 | 1.15.2 | 50936673484 | 802 compared, read. Off: 1, 2, 3, 4 |
+| 1.16 | 50943336720 | 711 compared. 24 of 27 chests the same as on 1.16.1, the other three and the hands read. Off: 1, 2, 3, 4 |
 | 1.16.1 | 50936673484 | 711 compared, read. Off: 1, 2, 3, 4 |
+| 1.16.2 | 50943336720 | 710 compared. 24 of 27 chests the same as on 1.16.5, the other three, eight more and the hands read. Off: 1, 2, 3, 4 |
+| 1.16.3 | 50947127195 | 710 compared. 24 of 27 chests the same as on 1.16.2, the other three, the first six and the hands read. Off: 1, 2, 3, 4 |
 | 1.16.5 | 50933843575 | 710 compared, read. Off: 1, 2, 3, 4 |
+| 1.17 | 50947127195 | 586 compared. 19 of 22 chests the same as on 1.17.1, the other three, the first six and the hands read. Off: 1, 2, 3, 4 |
 | 1.17.1 | 50936673484 | 586 compared, read. Off: 1, 2, 3, 4 |
+| 1.18 | 50947127195 | 585 compared. 19 of 22 chests the same as on 1.18.2, the other three, the first six and the hands read. Off: 1, 2, 3, 4 |
 | 1.18.2 | 50941889389 | 585 compared, read. Off: 1, 2, 3, 4 |
+| 1.19 | 50947127195 | 534 compared. 18 of 20 chests the same as on 1.19.2, the other two, the first six and the hands read. Off: 1, 3, 4 |
 | 1.19.2 | 50936673484 | 534 compared, read. Off: 1, 3, 4 |
 | 1.19.3 | 50936673484 | 500 compared, read. Off: 1, 3, 4 |
 | 1.19.4 | 50925712830, 50927885574 | Read, before there was a comparison |
@@ -343,12 +350,11 @@ the pictures. How a pack is shared is in `tools/textures/made.json`.
 | 1.21.11 | 50941889389 | 181 compared, read. Right |
 | 26.1.2, 26.2, 26.3 | 50939973582 | 180, 149 and 28 compared, each the same to the pixel. Hands read |
 | 26.4, 26.4.1 | 50937453409 | Offered nothing, joined as before |
-| 1.15, 1.15.1, 1.16, 1.16.2, 1.16.3, 1.17, 1.18, 1.19 | | Not looked at yet. Each shares its pack with a version above |
 
 What is off, all of it in the items and none in how a pack gets there:
 
 1. As items, `cherry_leaves` (up to 1.19.3), `pale_oak_leaves` (up to 1.20.6) and `mangrove_leaves` (up to 1.18.2) are tinted green.
-2. The light falls on `calibrated_sculk_sensor` (up to 1.16.5) and `shelf_mushroom` (1.15.2 to 1.16.5) from another side.
+2. The light falls on `calibrated_sculk_sensor` (up to 1.16.5) and `shelf_mushroom` (1.15 to 1.16.5) from another side.
 3. `piglin_head` (up to 1.19.2) is Refract's own model and has its ears closer to the head; `decorated_pot` (up to 1.19.3) is darker.
 4. `ominous_bottle` shimmers as if enchanted, up to 1.20.4.
 5. `honey_bottle` is red and purple.
@@ -367,7 +373,15 @@ The first three blocks, leaf litter, moss and torchflower, before there was a to
 | No, in a real client (run 50903433349, with an earlier pack) | Plays on with today's stand-ins | The same |
 | Real terrain, view of 10 chunks, answer after 3 s | 473 chunks, all within 0.8 s of the answer, no time-budget fault | The same |
 
-Not tested yet: the versions the table says so of (under way), 1.16.2, 1.16.3 and 1.21 with blocks (they share a pack with 1.16.5 and 1.21.1), a failed download in a real client, a player's own packs on top, clients with mods such as OptiFine,
+The other answers, in Mojang's own 1.14.4, 1.16.5, 1.20.1 and 1.21.4, one for each way the game asks. The game was asked once
+in every run and stayed in, and the first chest, the mace's lines and the mace in the hand were read:
+
+| | 1.14.4 | 1.16.5 | 1.20.1 | 1.21.4 |
+|---|---|---|---|---|
+| No (run 50947963794) | Plays on with the stand-ins | The same | The same | The same |
+| Yes, and the download fails (run 50964652772) | Says nothing and plays on with the stand-ins | The same | Asks "Server resource pack couldn't be applied": *Proceed* or *Disconnect*. After *Proceed* the player plays on with the stand-ins | Says "1 out of 1 pack(s) failed to download" in the corner and plays on with the stand-ins |
+
+Not tested yet: 1.16.2, 1.16.3 and 1.21 with blocks (they share a pack with 1.16.5 and 1.21.1), a player's own packs on top, clients with mods such as OptiFine,
 and a server in online mode.
 
 Known gaps:

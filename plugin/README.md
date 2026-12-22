@@ -130,7 +130,8 @@ open.
 What players notice:
 
 - They are asked once, by the game, whether they want the pack. Who says no, or whose download fails, plays
-  on as before and is never kicked for it.
+  on as before and is never kicked for it. From 1.17 to 1.20.2 the game says that the pack couldn't be applied
+  and asks a player whose download failed whether to go on: *Proceed* is the right answer.
 - What the server sends waits until the player has answered, 30 seconds at most.
 - If the server or another plugin has a resource pack, Refract offers these players none: a game older
   than 1.20.3 holds one server pack at a time.
