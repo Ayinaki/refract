@@ -12,21 +12,28 @@ const STACKS = [
   ['copper_chestplate[damage=40,can_break={blocks:"stone"}]', 1]
 ]
 
+/** Puts a client stack in a slot of a creative player's inventory, as the game does by itself. */
+export function creativePut ({ client, protocol }, slot, raw) {
+  const item = isEmpty(raw)
+    ? (protocol >= 766 ? { itemCount: 0 } : protocol >= 404 ? { present: false } : { blockId: -1 })
+    : protocol >= 770 ? withLengths(loadVersion(protocol), raw) : raw
+  client.write('set_creative_slot', { slot, item })
+  client.lay(slot, raw)
+}
+
+// The server keeps components and fields in no set order.
+const sorted = (_, v) => typeof v === 'bigint' ? String(v) : v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : v
+
+/** A server stack with all its components, the same for equal stacks. */
+export const stackText = stack => stack ? `${stack.count} ${stack.name} ${JSON.stringify(stack.components, sorted)}` : 'nothing'
+
 export default {
   name: 'creative',
   timeoutMs: 45000,
   async run (ctx) {
-    const { server, client, protocol } = ctx
-    const put = (slot, raw) => {
-      const item = isEmpty(raw)
-        ? (protocol >= 766 ? { itemCount: 0 } : protocol >= 404 ? { present: false } : { blockId: -1 })
-        : protocol >= 770 ? withLengths(loadVersion(protocol), raw) : raw
-      client.write('set_creative_slot', { slot, item })
-      client.lay(slot, raw)
-    }
-    // The server keeps components and fields in no set order.
-    const sorted = (_, v) => typeof v === 'bigint' ? String(v) : v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : v
-    const text = stack => stack ? `${stack.count} ${stack.name} ${JSON.stringify(stack.components, sorted)}` : 'nothing'
+    const { server, client } = ctx
+    const put = (slot, raw) => creativePut(ctx, slot, raw)
+    const text = stackText
     const seen = []
     await server.order(`gamemode creative ${server.username}`)
     try {

@@ -284,6 +284,9 @@ takes it a few steps further in each call, up to `later.WORK` bytes, while other
 It leaves in the `Output` of a later packet, whichever way that one goes. What the server tells of
 the recipe book and of advancements goes that way from where it enters the chain (`pipeline.IN_STAGES`).
 
+Full shulker boxes are shortened for the same reason, before the first step sees them ([MAPPINGS.md](MAPPINGS.md), "Creative
+stacks").
+
 One thing is not a step's: a client that shows a mob as another one is sent the mob's name with it.
 The engine adds that packet where the spawn enters the chain, and the steps translate it like the
 server's own ([MAPPINGS.md](MAPPINGS.md), "Stand-ins and their names").

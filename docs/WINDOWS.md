@@ -51,6 +51,13 @@ Bots play 17 checks in survival against Calcite 26.4.1, without latency. [TESTIN
 So four versions are owed some: 1.19.3, 1.20.4, 1.21.4 and 26.4.1. The others in between go through the same steps, but nobody has
 played these checks on them.
 
+Stacks keep all they carry. A check of its own moves fifteen of them about in a chest and in the player's own window: enchanted and worn
+tools, a filled shulker box and bundle, potions, tipped arrows, books, trimmed armor, rockets, a loaded crossbow, and items an older client only
+has a stand-in for. On 1.13.2, 1.14.4, 1.16.5, 1.17, 1.17.1, 1.18.2, 1.20.1, 1.21.1, 1.21.4, 1.21.11 and 26.3 the server has every one as
+it was, to the last component.
+
+The anvil shows the real name of an item the client has a stand-in for, and gives it a new one. A name the player leaves alone is kept.
+
 ## Blocks that take items without a window
 
 Decorated pots before 1.19.4, chiselled bookshelves before 1.20 and shelves before 1.21.9 are shown as a plain block. Putting items in and taking them out works,

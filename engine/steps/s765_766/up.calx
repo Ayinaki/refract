@@ -14,6 +14,7 @@ import nbt.tag.{Form, read, write}
 import std.json.{Json, parse}
 import std.nbt.{Tag}
 import steps.s765_766.store.{Store, index_of}
+import types.heads.{has_made_id}
 import types.json_text.{parsing_work}
 import types.substitute.{checked, unmark}
 import wire.{MAX_STRING, Reader, Writer}
@@ -567,7 +568,8 @@ fn profile(w: mut Writer, t: Tag) {
     } else {
         w.present(false)
     }
-    if let Tag.IntArray(id) = field(m, "Id") ?? Tag.End {
+    let real: Tag? = if has_made_id(m) { none } else { field(m, "Id") }
+    if let Tag.IntArray(id) = real ?? Tag.End {
         w.present(true)
         for i in 0usize..4usize {
             w.i32(if i < id.len() { id[i] } else { 0 })

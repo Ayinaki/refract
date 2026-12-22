@@ -133,6 +133,23 @@ fn potions_books_and_fireworks_go_both_ways() {
     assert(to_hex(up(s, book_old)) == to_hex(book_stack))
 }
 
+// 1.20.1 and older throw away an owner with neither a name nor an id (`types.heads`).
+@test
+fn a_head_with_only_a_skin_has_an_id_on_the_way() {
+    let s = new_store()
+    var skin = Writer.new()
+    skin.present(false)
+    skin.present(false)
+    skin.varint(1)
+    skin.string("textures", 64)
+    skin.string("abc", 64)
+    skin.present(false)
+    let new = stack(1105, [(46, skin)])
+    let old = down(s, new.copy())
+    assert(tag_of(old.copy()) == "\{SkullOwner:\{Id:[I;-1878962024,1020415920,-694796419,685866866],Properties:\{textures:[\{Value:\"abc\"\}]\}\}\}", tag_of(old.copy()))
+    assert(to_hex(up(s, old)) == to_hex(new))
+}
+
 @test
 fn custom_data_and_unknown_keys_stay() {
     let s = new_store()

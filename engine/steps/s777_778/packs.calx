@@ -10,14 +10,11 @@
 /// own has sent it: Calcite sends the server's in configuration and its plugins' right after
 /// `login` (its `push_plugin_resource_pack`). A client before 1.20.3 holds one server pack, so
 /// Refract offers those nothing then, and takes its own look back if another pack comes later. The
-/// later ones hold several, and the last to come lies on top:
-///
-/// - From 1.21.2 on Refract's replaces no file of the game (`Looks.only_adds`), so it is offered beside the
-///   server's and hides nothing of it.
-/// - On 1.20.3 to 1.21.1 it holds models of the game's own items, which the server's may have changed. So
-///   it goes out right before the server's and lies beneath it, and the plugin looks which files the
-///   server's has (`textures.theirs`): what stands on one of those keeps its usual stand-in. That is done
-///   for the server's own pack only, which comes in configuration. After any other Refract takes its look back.
+/// later ones hold several, and the last to come lies on top. Refract's holds block states of the game's own
+/// blocks, and up to 1.21.1 models of its own items, which the server's may have changed. So it goes out
+/// right before the server's and lies beneath it, and the plugin looks which files the server's has
+/// (`textures.theirs`): what stands on one of those keeps its usual stand-in. That is done for the
+/// server's own pack only, which comes in configuration. After any other Refract takes its look back.
 ///
 /// From `login` until the client has answered, the engine keeps back what the server sends
 /// (`Ctx.hold`): a chunk that left before the answer would show the old stand-ins until the client
@@ -64,7 +61,7 @@ pub fn setting_for(client: i32) -> str {
 pub fn joined(ctx: mut Ctx<Store>) {
     match ctx.store.look.phase {
         Phase.Off => {
-            if not has_one(ctx) or (not ctx.store.look.others.is_empty() and not looks_for(ctx.words.client).only_adds()) {
+            if not has_one(ctx) or not ctx.store.look.others.is_empty() {
                 return
             }
             ctx.store.look.phase = Phase.Due
@@ -126,15 +123,13 @@ impl Handler<Store> for OtherPack {
         let first = ctx.store.look.others.is_empty()
         if not ctx.store.look.others.contains(id) { ctx.store.look.others.push(id) }
         let client = ctx.words.client
-        if client < SEVERAL_PACKS or not looks_for(client).only_adds() {
-            if client >= SEVERAL_PACKS and first and ctx.state == State.Configuration and has_one(ctx) {
-                offer(mut ctx)
-                ctx.store.look.beneath = true
-                ctx.store.look.url = url
-                wonder(mut ctx)
-            } else {
-                finish(mut ctx, false)
-            }
+        if client >= SEVERAL_PACKS and first and ctx.state == State.Configuration and has_one(ctx) {
+            offer(mut ctx)
+            ctx.store.look.beneath = true
+            ctx.store.look.url = url
+            wonder(mut ctx)
+        } else {
+            finish(mut ctx, false)
         }
         ctx.pass()
     }

@@ -136,11 +136,11 @@ What players notice:
   and asks a player whose download failed whether to go on: *Proceed* is the right answer.
 - What the server sends waits until the player has answered, 30 seconds at most.
 - If the server has a resource pack of its own (`resource-pack` in `calcite.properties`), players on 1.20.3 to 26.3 get that one
-  and Refract's, and are asked once. Everything in the server's pack looks as it should. On 1.20.3 to 1.21.1 a newer item or block keeps its stand-in
+  and Refract's, and are asked once. Everything in the server's pack looks as it should. A newer item or block keeps its stand-in
   where the server's pack changes a file it needs. To know that, Refract reads the list of files at the end of the server's pack from its address,
   once while the server runs. The game asks about the server's own pack as always, and the player may take as long as they like to answer.
 - Players on 1.20.2 and older get the server's pack alone there, and see the stand-ins: those games hold one server pack at a time. Players on 1.20.3
-  to 1.21.1 see them after a pack from another plugin.
+  to 26.3 see them after a pack from another plugin.
 - A player who said no is not asked again: the game remembers the answer for the server and gives it
   to every later pack, the server's own included. It is changed in the game, by editing the server in
   the multiplayer list.
@@ -180,6 +180,26 @@ can quote a value from the packet it is about.
 Turn it off again when you are done: the trace writes a lot. With `debug` off Refract logs the first
 translation error of a connection and, if it lost any packets, one line of counts when the player
 leaves. A connection without losses logs nothing.
+
+## When the log says Refract ran over its time budget
+
+```
+Plugin refract ran over its time budget in net: ran past its 20 ms budget: 32.32 ms on the CPU, ... (fault 1 of 5); report: crash-reports/plugin-...
+```
+
+One packet took Refract longer than Calcite lets a plugin work, and the player it was for lost the connection. That is a fault in
+Refract, so please [report it](https://github.com/TrygveDev/refract/issues) with the player's Minecraft version, what they were doing and the
+line from the log. Until it is fixed you can give Refract more time in `plugins/capabilities.toml`, which also helps on a server with a
+slow processor:
+
+```toml
+[plugins.refract]
+frame-budget-ms = 60
+```
+
+Leave the other lines of that section as they are, and restart the server. After five such faults in a minute Calcite switches Refract off for
+everybody until the next restart. In a Calcite from 22 December 2026 or later, `fault-limit = 0` in the same section prevents that:
+the one player still loses the connection, and nobody else does.
 
 ## Older builds with connection heaps
 

@@ -52,14 +52,11 @@ UUID and they stack. So for older clients Refract offers nothing when the server
 pack, and gives up its own look if one comes later. Calcite sends the server's pack before `login`
 and its plugins' right after it, so Refract knows when it has to choose.
 
-From 1.21.2 Refract's pack goes beside the server's. The one that comes last lies on top (read in the 26.3 jar,
-`DownloadedPackSource` and `ServerPackManager`), and that is Refract's. It may only be offered where it replaces no file of the
-game: the server's own items and blocks replace the same ones, and would be hidden. The packs with looks for items alone are like that
-from 1.21.2 on, and `tools/textures/build.js` stops if one isn't. The engine goes by what a pack holds (`only_adds` in
-`engine/textures/looks.calx`). After a yes to the server's pack the game fetches Refract's without a question, and after a no it turns it
-down by itself (the same jar). When the server takes all packs away, the engine names the server's one by one, so that Refract's stays.
+On 1.20.3 and newer Refract's pack goes out with the server's. The one that comes last lies on top (read in the 26.3 jar, `DownloadedPackSource` and
+`ServerPackManager`). After a yes to the first the game fetches the other without a question, and after a no it turns it down by itself (the same
+jar). When the server takes all packs away, the engine names the server's one by one, so that Refract's stays.
 
-The packs of 1.20.3 to 1.21.1 replace the models of 176 to 255 stand-in items, and looks for blocks replace block states on any version. Such a
+Looks for blocks replace block states on every version, and the packs of 1.20.3 to 1.21.1 also the models of 176 to 255 stand-in items. Such a
 pack goes out right before the server's and lies **beneath** it, so nothing the server's owner drew is ever hidden. The game asks once about both. What
 that leaves of Refract's looks depends on the server's pack: where its model for paper has numbers from 1 to 50, Refract's 14000123 reaches the 50
 there, and a newer item would look like the owner's number 50. So the plugin reads which files the server's pack has:
@@ -419,6 +416,7 @@ What was looked at:
 | **The same terrain on 1.14.4, 1.15.2, 1.16.1 and 1.18.2** (run 50974297879, all 14 pictures of each read beside each other) | Right: what has a look has it everywhere, on 1.14.4 too, where some solid blocks have to sit on leaves. A spectator inside the rock sees the dark back of such blocks. A player in the cave doesn't. Without a look are, up to 1.16.1, moss carpets, sculk veins, glow lichen and pointed dripstone as on 1.16.5, and on 1.14.4 and 1.15.2 also cave vines, which are ferns there. 1.18.2 has all of these but the carpet of pale moss. The grass has another color on each version: that is the biome the game is told, not the pack |
 | **Playing with the pack**: bots on 1.14.4, 1.15.2, 1.16.5, 1.17.1, 1.18.2 and 1.21.1, on Calcite `9a5fc47c` with the packed plugin (`survival --packs`, stages `dig`, `new-blocks`, `block-looks`, `refused`, `place`, `substitute` and `use`, and on 1.16.5 `stand`, `pickup`, `drop` and `guesses`) | Verified end to end. Every state with a look and every real one that lends its own arrives as it should in a chunk: 3,906 on 1.14.4, 3,831 on 1.15.2, 3,944 on 1.16.5, 4,640 on 1.17.1 and 1.18.2, and 1,679 on 1.21.1. One block for each kind of carrier was dug, 17 to 29 on each, and placed where it has an item. `stand` has the differences on 1.16.5 it had before: the client takes some blocks for smaller than they are, such as a candle, an amethyst cluster and a pitcher crop, and the server puts a player back who walks into one |
 | **The same on 1.19.4 and 1.20.4** (the first seven stages) | Verified end to end, with 3,648 and 1,717 states in the chunks |
+| **The same on 1.21.11 and 26.3** | Verified end to end, with 1,020 and 578 states in the chunks |
 | **Chunks of deepslate** through the engine: 1,000 of them, each with eight sections of deepslate, its ores, tuff and what else lies there (five runs each, the median) | Not slower. 1.8.9: 250 ms before the blocks, 251 with them. 1.16.5 with the pack: 133 and 127 |
 | A chain that loses a step | Seen once for real, on a busy machine: a call of 1.3 ms took 184 ms by the clock and was dropped, and the chain stood still for the two and a half minutes the test waited, because the empty server had stopped the task that looks in on it. Run since with a build that drops a fetch's result on purpose, the longest wait there is: it started over by itself, and the packs were ready 50 seconds after the start |
 | An empty server that pauses after 1 second | The chain went on, and the packs were ready after 10 seconds |
