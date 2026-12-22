@@ -100,8 +100,7 @@ packets. What is left:
   was never gone through, nor brewing on 1.20.4 and 1.20.6.
 - **A click on a slow connection shows its result, then the old picture, then the result again**: for every stack up to 1.16.5, and
   for one with components from 1.17 on. Nothing is lost. The server can't check what such a client says it shows, and sends it all again.
-  *Measured* with `fast-clicks` at 100 ms each way. Calcite is to get a switch to compare by item and count alone. On 1.17 a slot
-  can also stay wrong until the next click, as its clicks have no state number (*read in code*).
+  *Measured* with `fast-clicks` at 100 ms each way. Calcite is to get a switch to compare by item and count alone.
 - *Suspected*: renaming an item that has a stand-in's name in the anvil.
 
 ### Entities

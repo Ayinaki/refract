@@ -10,7 +10,7 @@ import { encodeVarInt, frame, readVarInt, splitFrames } from './framing.js'
 import { CASES } from './item-cases.js'
 import { FACTS, heldBack, HELD, itemName, kind, places, use } from './item-kinds.js'
 import { repoRoot } from './paths.js'
-import { packetTable, parsePacket, protoFor, serializePacket } from './protocol.js'
+import { packetTable, parsePacket, protoFor, serializePacket, withoutPings } from './protocol.js'
 import { clientStack, itemRegistry } from './survival/items.js'
 import { loadVersion } from './versions.js'
 
@@ -241,7 +241,8 @@ export function sweep (xlate, protocol, cases) {
   const names = itemRegistry(protocol)
   const back = []
   for (const [i, c] of cases.entries()) {
-    const { client, problems } = first[before.length + i]
+    const { problems } = first[before.length + i]
+    const client = withoutPings(version, first[before.length + i].client)
     const fault = (kind, detail) => faults.push({ item: c.item, variant: c.variant, nr: c.nr, class: kind, detail })
     for (const p of problems) if (p.kind !== 'unhandled') fault('failed', `${p.step}: ${p.message}`)
     const payload = client[0]

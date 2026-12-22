@@ -210,6 +210,8 @@ export class MineflayerDriver {
   /** Puts a stack in a slot of the player's own, as the game does when it moves one in creative mode. */
   lay (slot, raw) { this.bot.inventory.updateSlot(slot, this.stack(raw)) }
 
+  /** Whether the client reads what arrives. What came meanwhile is read, in order, once it does again. */
+  listen (on) { const { socket } = this.bot._client; on ? socket.resume() : socket.pause() }
   slots () { return this.bot.inventory.slots.slice(0, 46).concat(Array(46).fill(null)).slice(0, 46).map(s => s ? this.Item.toNotch(s) : null) }
   cursor () { const s = this.bot.inventory.selectedItem; return s ? this.Item.toNotch(s) : null }
   held () { return this.bot.quickBarSlot }

@@ -524,7 +524,8 @@ fn there_and_back(rig: mut Rig, item: i32, patch: str = "0000") -> (List<u8>, St
     body.varint(1)
     body.varint(item)
     body.raw(from_hex(patch))
-    assert(rig.server("set_slot", body) == ["set_slot"] and rig.out.problems.is_empty())
+    // 1.17 gets a ping behind it (`steps.s755_756`).
+    assert(rig.server("set_slot", body) == (if rig.client == 755 { ["set_slot", "ping"] } else { ["set_slot"] }) and rig.out.problems.is_empty())
     // The window, its state from 1.17.1 on, and the slot.
     let stack = rig.out.body(rig.out.to_client[0])[(if rig.client < 756 { 3usize } else { 4usize })..].copy()
     var back = Writer.new()

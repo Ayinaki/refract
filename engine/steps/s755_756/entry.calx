@@ -15,8 +15,11 @@
 ///   (`remove_entity`) one.
 /// - Serverbound `window_click` gained the state ID, which the client copies from the last
 ///   `window_items` or `set_slot` of that window (`ClientPacketListener` of the 1.17.1 client).
-///   The step remembers it per window and fills it in. A click of a client that can't say what
-///   its click did (`types.v117.unknown_result`) gets one that makes the server send the window.
+///   The step remembers it per window and fills it in, once the client has seen it: it sends a
+///   `ping` behind each of these packets, and the client answers in order. A click made before
+///   that has an older ID, so the server sends the window, as it does for 1.17.1. A click of a
+///   client that can't say what its click did (`types.v117.unknown_result`) always gets one that
+///   makes the server do so.
 /// - Serverbound `edit_book` sends the pages and the title instead of a whole book stack.
 module steps.s755_756.entry
 
@@ -43,10 +46,58 @@ pub const MAX_PAGES: usize = 200
 pub const MAX_PAGE: i32 = 8192
 pub const MAX_TITLE: i32 = 128
 
+/// The IDs of the step's own pings: this and the 16 bits of a counter.
+const PING: i32 = 0x52460000
+
+/// The most pings the step waits for. A client that answers none keeps its old state ID, which is safe.
+const MAX_PINGS: usize = 256
+
+/// A state ID on its way to the client, and the ping behind it.
+pub struct Sent {
+    pub ping: i32
+    pub window: u8
+    pub state_id: i32
+}
+
 pub struct Store {
-    /// The state ID the server last sent for each window ID (window IDs are bytes), as the
+    /// The state ID the client last saw for each window ID (window IDs are bytes), as the
     /// 1.17.1 client would keep it.
     pub state_ids: List<i32>
+    /// Those it hasn't answered for yet, the oldest first.
+    pub sent: Deque<Sent> = Deque<Sent>()
+    pub pings: i32 = 0
+    /// Whether the client is 1.17 itself. An older one never says what its click did, so its state ID doesn't matter.
+    pub asks: bool = false
+}
+
+impl Store {
+    // Notes that `state_id` goes to the client for `window`, and gives the ping to send behind it.
+    fn send(mut self, window: u8, state_id: i32) -> Writer {
+        self.pings = (self.pings + 1) & 65535
+        let ping = PING | self.pings
+        if self.sent.len() >= MAX_PINGS { _ = self.sent.pop_first() }
+        self.sent.push_last(Sent { ping: ping, window: window, state_id: state_id })
+        var w = Writer.new()
+        w.i32(ping)
+        return w
+    }
+
+    // Takes the client's answer to `ping`, if it is one of the step's.
+    fn seen(mut self, ping: i32) -> bool {
+        for i in 0usize..self.sent.len() {
+            if self.sent[i].ping != ping { continue }
+            // It has seen what came before this one too.
+            for _ in 0usize..i + 1usize {
+                if let s = self.sent.pop_first() { self.state_ids[usize(s.window)] = s.state_id }
+            }
+            return true
+        }
+        return false
+    }
+}
+
+pub fn serve(store: mut Store, client: i32) {
+    store.asks = client == 755
 }
 
 pub fn new_store() -> Store {
@@ -64,11 +115,12 @@ pub fn step() -> Step {
     let cb = Bound.Clientbound
     let sb = Bound.Serverbound
     t.custom<WindowItems>(down, play, cb, "window_items")
-    t.rewrite<SetSlot>(down, play, cb, "set_slot")
+    t.custom<SetSlot>(down, play, cb, "set_slot")
+    t.custom<Pong>(down, play, sb, "pong")
     t.custom<DestroyEntities>(down, play, cb, "entity_destroy")
     t.rewrite<WindowClick>(down, play, sb, "window_click")
     t.custom<EditBook>(down, play, sb, "edit_book")
-    return t.build(new_store)
+    return t.build_serving(new_store, serve)
 }
 
 /// `window_items`: window, state ID, a VarInt count of stacks, the stacks and the cursor stack
@@ -90,9 +142,12 @@ impl Handler<Store> for WindowItems {
         cursor.i8(-1)
         cursor.i16(-1)
         try copy_slot(mut ctx.r, mut cursor)
-        ctx.store.state_ids[usize(window)] = state_id
         ctx.to_client("window_items", items)
         ctx.to_client("set_slot", cursor)
+        if ctx.store.asks {
+            let ping = ctx.store.send(window, state_id)
+            ctx.to_client("ping", ping)
+        }
     }
 }
 
@@ -104,11 +159,27 @@ impl Handler<Store> for SetSlot {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let window = try ctx.r.i8()
         let state_id = try ctx.r.varint()
-        ctx.w.i8(window)
-        ctx.r.copy_rest_to(mut ctx.w)
-        if window >= 0 {
-            ctx.store.state_ids[usize(u8.wrap(window))] = state_id
+        var w = Writer.new()
+        w.i8(window)
+        ctx.r.copy_rest_to(mut w)
+        ctx.to_client("set_slot", w)
+        if window >= 0 and ctx.store.asks {
+            let ping = ctx.store.send(u8.wrap(window), state_id)
+            ctx.to_client("ping", ping)
         }
+    }
+}
+
+/// `pong` from the client: the answer to one of the step's own pings goes no further.
+pub struct Pong {}
+
+impl Handler<Store> for Pong {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.i32()
+        if ctx.store.seen(id) { return }
+        var w = Writer.new()
+        w.i32(id)
+        ctx.to_server("pong", w)
     }
 }
 
@@ -127,7 +198,7 @@ impl Handler<Store> for DestroyEntities {
     }
 }
 
-/// `window_click` from the client: the state ID the server last sent for the window goes in
+/// `window_click` from the client: the state ID the client last saw for the window goes in
 /// after the window ID. The click mode is a VarInt enum in both (`writeEnum`), whatever
 /// minecraft-data says of 1.17.
 ///

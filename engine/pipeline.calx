@@ -1125,7 +1125,8 @@ impl Translator {
         self.hops_left = MAX_HOPS
         self.deliver(entry, Bound.Clientbound, p.slot, leaving(stack), 0, mut out)
         var back: Parts? = none
-        if out.to_client.len() == 1usize and out.to_client[0].id == p.shown {
+        // A step may have something to say behind it (`steps.s755_756`), which waits for the stack itself.
+        if not out.to_client.is_empty() and out.to_client[0].id == p.shown {
             if let ok(reply) = whole.turn(p, out.body(out.to_client[0])) {
                 out.clear()
                 self.hops_left = MAX_HOPS

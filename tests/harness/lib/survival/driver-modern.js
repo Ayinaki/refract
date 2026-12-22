@@ -207,6 +207,8 @@ export class ModernDriver {
     return () => this.watchers.delete(watcher)
   }
 
+  /** Whether the client reads what arrives. What came meanwhile is read, in order, once it does again. */
+  listen (on) { on ? this.client.socket.resume() : this.client.socket.pause() }
   slots () { return this.inventory.slice(0, 46) }
 
   /** Puts a stack in a slot of the player's own, as the game does when it moves one in creative mode. */
