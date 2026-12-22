@@ -80,12 +80,22 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, qu
       await sleep(500)
     },
 
-    /** A picture of the client's screen. */
-    shot (label) {
+    /** The pictures with `places`, for `looksOf`. */
+    judged: [],
+    /** The ones a person has to look at. */
+    toSee: [],
+
+    /**
+     * A picture of the client's screen. `places` are the ones in it that always look the same, which are compared with
+     * what was recorded (looks.js). Then nobody has to look at the picture, unless something `moves` in it.
+     */
+    shot (label, places, { moves = false } = {}) {
       // A file name has 255 letters at most, and an item with all its components more.
       const file = `${String(++shots).padStart(2, '0')}-${label.replace(/[^a-z0-9]+/gi, '-').toLowerCase().slice(0, 200)}.png`
       display.shot(path.join(shotsDir, file))
       report.shots.push(file)
+      if (places) t.judged.push({ label, file, places })
+      if (!places || moves) t.toSee.push(file)
       return file
     },
 

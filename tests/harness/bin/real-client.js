@@ -12,6 +12,7 @@ import { GUI_SCALE, LOADED, REFUSED, serverList, sleep, startClient } from '../l
 import { startDisplay, toolsReady } from '../lib/real-client/display.js'
 import { galleryOf } from '../lib/real-client/gallery.js'
 import { startGate } from '../lib/real-client/gate.js'
+import { compareLooks, looksOf, recordedLooks } from '../lib/real-client/looks.js'
 import { errors, newTroubles, rawKeys, troubles, withoutUnread } from '../lib/real-client/logs.js'
 import { install } from '../lib/real-client/mojang.js'
 import { ANSWERS, BY_CHAT, OWN_SENT, READY, SAYS_IT_FAILED, THINKS_MS, answerPack, expected, itemsOf, ownPack, putInByHand, serveOwn } from '../lib/real-client/packs.js'
@@ -62,6 +63,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
   const serverLog = path.join(out, 'server.log')
   let display, server, client, gate, own
   let played = 0
+  let player = null
   // Where in the client's log its player was out of the game, between leaving and joining again.
   const gone = []
   const want = pack ? expected(version, pack.answer, { untouched }) : null
@@ -177,7 +179,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       await reply()
       if (gate.packs.length !== before + 1) throw new Error('the client did not fetch the pack')
     }
-    const player = makePlayer({ client, server, display, shotsDir: path.join(out, 'shots'), report, log, question, lost: gaveUp })
+    player = makePlayer({ client, server, display, shotsDir: path.join(out, 'shots'), report, log, question, lost: gaveUp })
     // Out by the last button of the game's menu, and in again by the first server of the list it then shows.
     player.leaveAndJoin = async () => {
       const middle = [0, Math.floor(size.height / GUI_SCALE / 4) + 114 - size.height / GUI_SCALE / 2]
@@ -235,11 +237,17 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
     await server?.stop()
     report.profile = server?.profile?.() ?? null
     await own?.stop()
-    if (display && untouched) sheets(display, path.join(out, 'shots'))
+    report.toSee = [...report.shots.filter(f => /^(00|99)-/.test(f)), ...(player?.toSee ?? [])].sort()
+    if (display && untouched) sheets(display, path.join(out, 'shots'), report.toSee)
     await display?.stop()
   }
   report.troubles = baseline ? newTroubles(client?.lines ?? [], baseline) : troubles(client?.lines ?? [])
   report.rawKeys = rawKeys(client?.lines ?? [])
+  if (player?.judged.length) {
+    report.looks = looksOf(player.judged, path.join(out, 'shots'))
+    const { places, most, wrong } = compareLooks(report.looks, recordedLooks()[version] ?? {})
+    report.checks.push({ name: 'newer blocks and items look as they should', ok: !wrong.length, error: wrong.join('; ') || null, notes: { places, most } })
+  }
   if (untouched) {
     const found = errors(troubles(withoutUnread((client?.lines ?? []).slice(0, played), gone)))
     report.checks.push({ name: 'no error in the client\'s log', ok: !found.length, error: found.map(t => t.text.slice(0, 200)).join('; ') || null, notes: {} })
@@ -253,9 +261,8 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
   return report
 }
 
-/** All pictures of a visit on a few large ones, nine on each, in order from the left and from the top. */
-function sheets (display, dir) {
-  const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => /^\d\d-.*\.png$/.test(f)).sort() : []
+/** The pictures of a visit a person has to look at on a few large ones, nine on each, in order from the left and from the top. */
+function sheets (display, dir, files) {
   for (let i = 0; i < files.length; i += 9) {
     display.tool('montage', ['+label', ...files.slice(i, i + 9).map(f => path.join(dir, f)), '-tile', '3x', '-geometry', '640x360+2+2', path.join(dir, `sheet-${i / 9 + 1}.png`)], { allowFail: true })
   }
@@ -273,6 +280,7 @@ function summary (version, reports) {
     }
     if (r.joinedMs !== null && r.server === 'calcite') out.push(r.cleanLeave ? 'Left cleanly.' : '**Did not leave cleanly.**', '')
     if (r.profile) out.push(`${r.profile.calls} calls of Refract, ${r.profile.meanUs} µs each, the slowest ${r.profile.slowestMs} ms.`, '')
+    if (r.looks) out.push(`To look at, on the sheets: ${r.toSee.map(f => f.replace(/^\d+-|\.png$/g, '').replaceAll('-', ' ')).join(', ')}.`, '')
     if (r.crashes.length) out.push(`Crash reports: ${r.crashes.join(', ')}`, '')
     if (r.faults.length) out.push('Translation faults:', '', '```', ...r.faults.slice(0, 20), '```', '')
     if (r.rawKeys.length) out.push(`Possible raw keys in chat: ${r.rawKeys.map(k => `\`${k}\``).join(', ')}`, '')
