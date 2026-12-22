@@ -219,9 +219,9 @@ public class BlockFacts {
         return at.toString().replaceFirst("^minecraft:block[.]", "").replaceFirst("[.]break$", "");
     }
 
-    /** The tools that dig it faster. Up to 1.16.5 only: later they are tags in the jar, which nothing here loads. */
+    /** The tools that dig it faster. Up to 1.16.5: later they are tags in the jar. */
     static String tools(Object state) throws Exception {
-        if (method(state.getClass(), "is", (Object) null) == null && method(state.getClass(), "getMaterial") == null) return "";
+        if (method(state.getClass(), "getMaterial") == null) return "";
         Class<?> items = find("net.minecraft.world.item.Items");
         StringJoiner out = new StringJoiner(" ");
         for (String tool : new String[] {"pickaxe", "axe", "shovel", "hoe", "sword", "shears"}) {
@@ -229,8 +229,8 @@ public class BlockFacts {
             Object stack = STACKS.computeIfAbsent(tool, t -> stack(item));
             try {
                 if (((Number) call(stack, "getDestroySpeed", state)).doubleValue() > 1) out.add(tool);
-            } catch (Exception e) {
-                return "";
+            } catch (IllegalStateException e) {
+                // Shears and swords ask for tags from 1.16 on.
             }
         }
         return out.toString();
