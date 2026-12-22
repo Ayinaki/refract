@@ -121,6 +121,20 @@ fn entity_teleports_become_absolute() {
 }
 
 @test
+fn a_creaking_strikes_with_the_arm_of_its_stand_in() {
+    var t = translator(State.Play)
+    let zeros = "00000000000000000000000000000000"
+    let at = "000000000000000000000000000000000000000000000000"
+    // A creaking (29) is a wither skeleton in 1.21.1. An arrow (6) has no arm.
+    let spawn = down(mut t, State.Play, "spawn_entity", "07{zeros}1d{at}00000000000000000000")
+    assert(spawn == ["{cb("spawn_entity")}:07{zeros}78{at}00000000000000000000"], "{spawn}")
+    _ = down(mut t, State.Play, "spawn_entity", "08{zeros}06{at}00000000000000000000")
+    assert(down(mut t, State.Play, "entity_status", String("0000000704")) == ["{cb("entity_status")}:0000000704", "{cb("animation")}:0700"])
+    assert(down(mut t, State.Play, "entity_status", String("0000000703")) == ["{cb("entity_status")}:0000000703"])
+    assert(down(mut t, State.Play, "entity_status", String("0000000804")) == ["{cb("entity_status")}:0000000804"])
+}
+
+@test
 fn a_boat_spawns_with_its_wood_and_moved_paddles() {
     var t = translator(State.Play)
     let zeros = "00000000000000000000000000000000"
@@ -330,4 +344,82 @@ fn a_stonecutter_offers_the_servers_cuts_in_the_clients_order() ! Error {
     assert(press(mut t, "0700") == [">{row}:0700"])
     // The buttons of another window pass.
     assert(press(mut t, "0801") == [">{row}:0801"])
+}
+
+fn text(value: str) -> String {
+    var w = Writer.new()
+    w.string(String(value), 100)
+    return to_hex(w.into_bytes())
+}
+
+// The body of the one packet called `name` among what the client gets.
+fn body_of(sent: List<String>, name: str) -> String {
+    let id = id_of(767, State.Play, Bound.Clientbound, name)
+    var found = String()
+    for packet in sent {
+        let parts = packet.split(":")
+        if parts[0] != "{id}" { continue }
+        assert(found.is_empty(), "two packets called {name}")
+        found = parts[1].copy()
+    }
+    return found
+}
+
+fn plain(hex: String) -> String {
+    return hex.replace(" ", "")
+}
+
+@test
+fn the_book_declares_what_the_player_knows_and_unlocks_it() {
+    var t = translator(State.Play)
+    // #planks: oak (36) and spruce (37).
+    let planks = text("minecraft:planks")
+    _ = down(mut t, State.Play, "tags", "01{text("minecraft:item")}01{planks}022425")
+    // Crafting open, furnace filtering.
+    let settings = "0100000100000000"
+    let opened = down(mut t, State.Play, "recipe_book_settings", String(settings))
+    assert(body_of(opened, "unlock_recipes") == "00{settings}0000")
+    // Recipe 5, shaped, 1 by 2: planks over planks make 4 stone (1), at a granite (2). No group, category
+    // misc, the two ingredients as tags, with a toast and lit up.
+    let sticks = "05 01 01 02 02 04{planks} 04{planks} 03 04010000 0202 00 03 01 02 00{planks} 00{planks} 03"
+    let sent = down(mut t, State.Play, "recipe_book_add", plain("01 {sticks} 01"))
+    let shaped = "{text("refract:r1/00005")} 00 00 03 01 02 02 01240000 01250000 02 01240000 01250000 04010000 01"
+    assert(body_of(sent, "declare_recipes") == plain("01 {shaped}"), body_of(sent, "declare_recipes"))
+    assert(body_of(sent, "unlock_recipes") == plain("00 {settings} 01 {text("refract:r1/00005")} 01 {text("refract:r1/00005")}"))
+    // Recipe 700, in a smoker: diorite (4) becomes granite in 100 ticks for 0.5 experience. Group 2.
+    let cooked = "bc05 02 0204 01 0202 0202 64 3f000000 03 09 00 01"
+    let more = down(mut t, State.Play, "recipe_book_add", plain("01 {cooked} 00"))
+    let smoking = "{text("refract:r1/00700")} 11 {text("g3")} 00 01 01040000 01020000 3f000000 64"
+    assert(body_of(more, "declare_recipes") == plain("02 {shaped} {smoking}"), body_of(more, "declare_recipes"))
+    assert(body_of(more, "unlock_recipes") == plain("01 {settings} 01 {text("refract:r1/00700")}"))
+    // A click with shift, what is missing, and a look at a new recipe.
+    let request = id_of(768, State.Play, Bound.Serverbound, "craft_recipe_request")
+    assert(up(mut t, State.Play, "craft_recipe_request", "02{text("refract:r1/00005")}01") == ["{request}:020501"])
+    let ghost = down(mut t, State.Play, "craft_recipe_response", String("0201010101022402010202"))
+    assert(body_of(ghost, "craft_recipe_response") == "02{text("refract:r1/00005")}")
+    let seen = id_of(768, State.Play, Bound.Serverbound, "displayed_recipe")
+    assert(up(mut t, State.Play, "displayed_recipe", text("refract:r1/00700")) == ["{seen}:bc05"])
+    // The client's own changes are in the next packet.
+    assert(up(mut t, State.Play, "recipe_book", String("000001")).len() == 1usize)
+    let gone = down(mut t, State.Play, "recipe_book_remove", String("01bc05"))
+    assert(body_of(gone, "unlock_recipes") == plain("02 0001000100000000 01 {text("refract:r1/00700")}"))
+    assert(up(mut t, State.Play, "displayed_recipe", text("refract:r1/00700")).is_empty())
+    // The whole list anew: other names, so that nothing the client remembers can mean another recipe.
+    let anew = down(mut t, State.Play, "recipe_book_add", plain("01 {sticks} 01"))
+    assert(body_of(anew, "declare_recipes").contains(text("refract:r2/00005")))
+    assert(up(mut t, State.Play, "craft_recipe_request", "02{text("refract:r1/00005")}00").is_empty())
+}
+
+@test
+fn recipes_the_book_has_no_place_for_are_left_out() {
+    var t = translator(State.Play)
+    // A stonecutter's recipe (category 10), a smithing table's (11), and one of a tag without items.
+    let cut = "01 03 0201 03 02020000 0202 00 0a 00 01"
+    let smithed = "02 04 0201 0201 0201 0202 0202 00 0b 00 01"
+    let bare = "03 00 01 04{text("a:b")} 0202 0202 00 03 00 01"
+    // A shapeless one of a bucket's kind: the ingredient (1) leaves something behind (2).
+    let good = "04 00 01 06 0201 0202 07 02 0202 0204 0202 00 00 00 00"
+    let sent = down(mut t, State.Play, "recipe_book_add", plain("04 {cut} {smithed} {bare} {good} 01"))
+    let one = "{text("refract:r1/00004")} 01 00 00 01 01 01010000 01020000"
+    assert(body_of(sent, "declare_recipes") == plain("01 {one}"), body_of(sent, "declare_recipes"))
 }

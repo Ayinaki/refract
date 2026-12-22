@@ -69,14 +69,25 @@ pub struct Rules {
     /// `(protocol, registry, why)`: a data file the source lists for a protocol, known to be
     /// another protocol's and wrong for this one. It is not used; a borrow may stand in.
     pub distrust: List<(i32, usize, String)>
+    /// `(first protocol, last protocol, id * 16 + meta)`: numeric block states the data has and the
+    /// game doesn't.
+    pub absent: List<(i32, i32, i32)>
     /// Registries whose fallbacks also try another registry's rules: item tries block.
     pub inherit: List<(usize, usize)>
 }
 
 impl Rules {
     pub fn new() -> Rules {
-        return Rules { renames: [], fallbacks: [], values: [], prefer: [], overrides: [], borrows: [], distrust: [], inherit: [] }
+        return Rules { renames: [], fallbacks: [], values: [], prefer: [], overrides: [], borrows: [], distrust: [], absent: [], inherit: [] }
     }
+}
+
+/// `a-b`, or `a` for both.
+fn span(text: String) -> (i32, i32)? {
+    let (a, b) = text.split_once("-") ?? (text.copy(), text.copy())
+    let from = i32.parse(a) else { return none }
+    let to = i32.parse(b) else { return none }
+    return some((from, to))
 }
 
 fn reg_index(name: String) -> usize? {
@@ -226,6 +237,20 @@ pub fn parse_rules(rules: mut Rules, file: String, text: String) ! String {
                     rules.distrust.push((p, r, why.copy()))
                 }
             }
+        } else if kind == "absent" {
+            let usage = "{where_}: write `absent <protocol>-<protocol> <id>:<meta>[-<meta>] ... -- <why>`"
+            if w.len() < 3 or why.is_empty() {
+                fail usage
+            }
+            let (from, to) = span(w[1]) else { fail usage }
+            for k in 2usize..w.len() {
+                let (a, b) = w[k].split_once(":") else { fail usage }
+                let id = i32.parse(a) else { fail usage }
+                let (low, high) = span(b) else { fail usage }
+                for meta in low..high + 1 {
+                    rules.absent.push((from, to, id * 16 + meta))
+                }
+            }
         } else if kind == "inherit" {
             if w.len() != 3 {
                 fail "{where_}: write `inherit <registry> <registry it also uses>`"
@@ -234,7 +259,7 @@ pub fn parse_rules(rules: mut Rules, file: String, text: String) ! String {
             let b = try regs_of(w[2], where_)
             rules.inherit.push((a[0], b[0]))
         } else {
-            fail "{where_}: unknown rule `{kind}`; one of rename, fallback, shape, value, prefer, override, borrow, distrust, inherit"
+            fail "{where_}: unknown rule `{kind}`; one of rename, fallback, shape, value, prefer, override, borrow, distrust, absent, inherit"
         }
     }
 }
@@ -254,6 +279,8 @@ fn reads_rules() {
     assert(r.inherit[0].0 == 2 and r.inherit[0].1 == 0)
     parse_rules(mut r, "t", "fallback entity_type fox | cat -> wolf | ocelot\n")!
     parse_rules(mut r, "t", "distrust 477,480 enchantment -- wrong list\n")!
+    parse_rules(mut r, "t", "absent 47-340 26:4-5 175:12 -- no such state\n")!
+    assert(r.absent == [(47, 340, 420), (47, 340, 421), (47, 340, 2812)])
     assert(r.distrust.len() == 2 and r.distrust[1].0 == 480 and r.distrust[1].2 == "wrong list")
     assert(r.fallbacks.len() == 6 and r.fallbacks[5].from == "cat" and r.fallbacks[5].to.len() == 2)
     parse_rules(mut r, "t", "shape block *_slab -> oak_slab\nfallback block granite_* -> brick_*\n")!

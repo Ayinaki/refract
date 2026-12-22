@@ -42,7 +42,7 @@ pub enum Kind {
     /// `DATA_HAS_RIGHT_HORN`, 1.19 jar), which 1.18.2 doesn't read.
     Goat
     /// An allay, frog, tadpole or warden, shown as the 1.18.2 type the mapping data gives
-    /// (parrot, squid, squid, iron golem): only the entries every mob has (below 16, up to
+    /// (vex, rabbit, cod, iron golem): only the entries every mob has (below 16, up to
     /// `Mob`'s flags) are kept, as the two types' own entries differ.
     Stand_in
     /// A boat, with or without a chest. Its wood is an int entry (`BOAT_WOOD`).

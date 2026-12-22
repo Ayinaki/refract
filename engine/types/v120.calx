@@ -58,15 +58,15 @@ const VIBRATION: usize = 7
 const SHRIEK: usize = 8
 
 // Entity data serializers (`EntityDataSerializers`, all three jars).
-const S_BYTE: i32 = 0
+pub const S_BYTE: i32 = 0
 pub const S_INT: i32 = 1
 const S_LONG: i32 = 2
-const S_FLOAT: i32 = 3
+pub const S_FLOAT: i32 = 3
 const S_STRING: i32 = 4
-const S_COMPONENT: i32 = 5
-const S_OPTIONAL_COMPONENT: i32 = 6
+pub const S_COMPONENT: i32 = 5
+pub const S_OPTIONAL_COMPONENT: i32 = 6
 const S_ITEM: i32 = 7
-const S_BOOLEAN: i32 = 8
+pub const S_BOOLEAN: i32 = 8
 const S_ROTATIONS: i32 = 9
 const S_BLOCK_POS: i32 = 10
 const S_OPTIONAL_BLOCK_POS: i32 = 11
@@ -84,7 +84,7 @@ const S_FROG_VARIANT: i32 = 22
 const S_OPTIONAL_GLOBAL_POS: i32 = 23
 const S_PAINTING_VARIANT: i32 = 24
 const S_SNIFFER_STATE: i32 = 25
-const S_VECTOR3: i32 = 26
+pub const S_VECTOR3: i32 = 26
 const S_QUATERNION: i32 = 27
 
 /// How many poses 1.20.2 has.

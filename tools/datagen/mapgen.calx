@@ -10,7 +10,7 @@ import mapbuild.{Built, build, find_key, nearest, refine_up}
 import mapfmt.{Entry, data_source, encode}
 import maprules.{Rules, parse_rules}
 import mobnames.{MobStep, mobs_source, read_mobs}
-import regdata.{BLOCK, BLOCK_STATE, ENTITY_TYPE, FILES, add_air, FLATTENING, Found, ITEM, Legacy, NO_OBJECTS, OBJECT_TYPE, REGISTRIES, SOUND, Space, find_file, read_legacy, space_of, read_numeric, read_plain, read_states}
+import regdata.{BLOCK, BLOCK_STATE, ENTITY_TYPE, FILES, add_air, FLATTENING, Found, ITEM, Legacy, NO_OBJECTS, OBJECT_TYPE, REGISTRIES, SOUND, Space, find_file, read_legacy, space_of, read_numeric, read_plain, read_states, forget}
 import report.{step_name}
 import sources.{PROTOCOLS, game_versions}
 
@@ -133,7 +133,13 @@ fn load(i: usize, mcdata: String, supplement: String, paths: Json, versions: Lis
             out.push(none)
             continue
         }
-        out.push(some(try read_space(reg, i, f, legacy).context("reading {f.file}")))
+        var space = try read_space(reg, i, f, legacy).context("reading {f.file}")
+        if reg == BLOCK_STATE and space.numeric {
+            for (from, to, id) in rules.absent {
+                if p >= from and p <= to { forget(mut space, id) }
+            }
+        }
+        out.push(some(space))
     }
     return out
 }

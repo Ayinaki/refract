@@ -105,8 +105,8 @@ pub const MAX_PINGS: usize = 64
 /// - a shulker: 1.17 dropped the attach position, 1.16.5's 16, so its face (1.17's 16) is one
 ///   lower and its peek and colour (17 and 18) stay;
 /// - a skeleton: 1.17's 16 is the stray conversion, new;
-/// - the new mobs as their stand-ins (`Ids` maps their types): an axolotl or glow squid as a
-///   squid keeps what `Mob` has (up to 15); a goat as a sheep keeps the baby flag (16), but its
+/// - the new mobs as their stand-ins (`Ids` maps their types): an axolotl as a salmon and a glow squid
+///   as a squid keep what `Mob` has (up to 15); a goat as a sheep keeps the baby flag (16), but its
 ///   screaming flag (17) isn't the sheep's wool. A 1.16.5 client drops the connection on an
 ///   entry whose serializer isn't the one its entity has there (`SynchedEntityData.assignValue`).
 pub fn old_index(kind: i32, index: u8) -> u8? {
@@ -178,9 +178,9 @@ fn custom_stats_after_play_time_move_down() {
 fn the_mapping_data_agrees_with_the_registry_reports() ! Error {
     let s = new_store()
     // Entity types: shulker 75 and 70, falling_block 27 and 26, player 111 and 106; axolotl
-    // stands as a squid (81). Particles: block 4 and 3, item 36 and 34. Items: 1100 and 976.
+    // stands as a salmon (68). Particles: block 4 and 3, item 36 and 34. Items: 1100 and 976.
     assert((try s.down.entity(SHULKER)) == 70 and (try s.down.entity(FALLING_BLOCK)) == 26 and (try s.down.entity(111)) == 106)
-    assert((try s.down.entity(AXOLOTL)) == 81 and (try s.down.entity(GOAT)) == 69)
+    assert((try s.down.entity(AXOLOTL)) == 68 and (try s.down.entity(GOAT)) == 69)
     assert((try s.down.particle(4)) == 3 and (try s.down.particle(36)) == 34)
     assert(s.down.items.len() == 1100usize and s.down.items.dst_len == 976usize)
     assert(s.down.states.len() == 20342usize and s.down.states.dst_len == 17112usize)

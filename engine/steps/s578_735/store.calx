@@ -46,10 +46,10 @@ pub enum Kind {
     /// zombification (16), charging (17) and dancing (18) would be read as the pigman's special
     /// type (an int) and drowned conversion.
     Piglin
-    /// A hoglin, shown as a pig: its baby (15) is the pig's; immunity (16) would be the saddle.
+    /// A hoglin, shown as a polar bear: its baby (15) is the bear's; immunity (16) would have the bear
+    /// stand up.
     Hoglin
-    /// A strider, shown as a magma cube: its entries from 15 on (baby, boost, suffocating,
-    /// saddle) would be read as the cube's size, an int.
+    /// A strider, shown as a cow: its baby (15) is the cow's, which has nothing after it.
     Strider
 }
 
@@ -189,10 +189,10 @@ pub fn new_store() -> Store {
 @test
 fn the_mapping_data_has_this_steps_tables() ! Error {
     let s = new_store()
-    // piglin and zombified_piglin to zombie_pigman (57), hoglin and zoglin to pig (55), strider
-    // to magma_cube (41); arrow keeps 2.
+    // piglin and zombified_piglin to zombie_pigman (57), hoglin and zoglin to polar_bear (58),
+    // strider to cow (11); arrow keeps 2.
     assert((try s.down.entity(PIGLIN)) == 57 and (try s.down.entity(104)) == 57)
-    assert((try s.down.entity(HOGLIN)) == 55 and (try s.down.entity(ZOGLIN)) == 55 and (try s.down.entity(STRIDER)) == 41)
+    assert((try s.down.entity(HOGLIN)) == 58 and (try s.down.entity(ZOGLIN)) == 58 and (try s.down.entity(STRIDER)) == 11)
     assert((try s.down.entity(ARROW)) == 2 and (try s.down.entity(LIGHTNING_BOLT)) == 100)
     assert(s.down.states.len() == 17104usize and s.down.states.dst_len == 11337usize)
     assert(not (try s.has_entity(PIGLIN)) and (try s.has_entity(104)) and (try s.has_entity(WOLF)))

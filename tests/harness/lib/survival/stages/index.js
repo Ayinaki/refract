@@ -17,6 +17,7 @@ import fight from './fight.js'
 import swing from './swing.js'
 import mobNames from './mob-names.js'
 import mobLooks from './mob-looks.js'
+import floatingText from './floating-text.js'
 import fastClicks from './fast-clicks.js'
 import sneak from './sneak.js'
 import effects from './effects.js'
@@ -31,6 +32,7 @@ import blockLooks from './block-looks.js'
 import stand from './stand.js'
 import storage from './storage.js'
 import crafting from './crafting.js'
+import recipeBook from './recipe-book.js'
 import furnaces from './furnaces.js'
 import brewing from './brewing.js'
 import anvil from './anvil.js'
@@ -72,11 +74,13 @@ export const STAGES = [
   swing,
   mobNames,
   mobLooks,
+  floatingText,
   scoreboard,
   protectedArea,
   stonecutter,
   storage,
   crafting,
+  recipeBook,
   furnaces,
   brewing,
   anvil,

@@ -9,6 +9,7 @@ import std.nbt.{Tag}
 import step.{Ctx, Handler}
 import steps.s316_335.store.{Store, make}
 import steps.s340_393.items.{durable, egg_label}
+import types.window.{NOWHERE}
 import types.substitute.{add_name, fields_of, legacy_name, mark, mark_key, numeric_name, remove_name, tag_of, unmark}
 import wire.{Reader, Writer, from_hex, to_hex}
 
@@ -334,17 +335,42 @@ pub fn send(ctx: mut Ctx<Store>, w: mut Writer) ! Error {
     }
 }
 
+// A gray pane with a blank name, for a slot the server's window doesn't have.
+fn pane() -> List<u8> {
+    var fields = LinkedMap<String, Tag>()
+    _ = add_name(mut fields, String(" "))
+    var w = Writer.new()
+    w.i16(160)
+    w.i8(1)
+    w.i16(7)
+    write(mut w, Form.Named, tag_of(fields))
+    return w.into_bytes()
+}
+
 /// Window content and individual slot changes use the same stack codec. The step from 335 has its own
 /// handlers for both in `crafting`.
 pub struct Window {}
 impl Handler<Store> for Window {
     fn run(ctx: mut Ctx<Store>) ! Error {
         var out = Writer.new()
-        out.u8(try ctx.r.u8())
+        let window = try ctx.r.u8()
+        out.u8(window)
         let n = try ctx.r.i16()
         if n < 0 or usize.wrap(n) > ctx.r.left() / 2usize { fail "bad slot count {n}" }
-        out.i16(n)
-        for _ in 0..i32(n) { try send(mut ctx, mut out) }
+        if ctx.store.mount.is(i32(window)) {
+            var stacks = List<List<u8>>()
+            for _ in 0..i32(n) {
+                var stack = Writer.new()
+                try send(mut ctx, mut stack)
+                stacks.push(stack.into_bytes())
+            }
+            let shown = ctx.store.mount.fill(stacks, pane())
+            out.i16(i16.wrap(shown.len()))
+            for stack in shown { out.raw(stack) }
+        } else {
+            out.i16(n)
+            for _ in 0..i32(n) { try send(mut ctx, mut out) }
+        }
         ctx.w.append(out)
     }
 }
@@ -354,7 +380,10 @@ pub struct SetSlot {}
 impl Handler<Store> for SetSlot {
     fn run(ctx: mut Ctx<Store>) ! Error {
         var out = Writer.new()
-        try ctx.r.copy_to(mut out, 3usize)
+        let window = try ctx.r.u8()
+        out.u8(window)
+        let at = try ctx.r.i16()
+        out.i16(if ctx.store.mount.is(i32(window)) { i16.wrap(ctx.store.mount.down(i32(at)) ?? NOWHERE) } else { at })
         try send(mut ctx, mut out)
         ctx.w.append(out)
     }
@@ -372,11 +401,24 @@ impl Handler<Store> for Equipment {
     }
 }
 
-/// Convert the client-predicted stack in a click.
+/// Convert the client-predicted stack in a click. In a llama's window the slot is counted over, and a
+/// click on a slot the server doesn't have does nothing there.
 pub struct Click {}
 impl Handler<Store> for Click {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try ctx.r.copy_to(mut ctx.w, 7usize)
+        let window = try ctx.r.u8()
+        ctx.w.u8(window)
+        if ctx.store.mount.is(i32(window)) {
+            let at = ctx.store.mount.up(i32(try ctx.r.i16()))
+            ctx.w.i16(i16.wrap(at))
+            let button = try ctx.r.u8()
+            ctx.w.u8(if at == NOWHERE { 0 } else { button })
+            try ctx.r.copy_to(mut ctx.w, 2usize)
+            let mode = try ctx.r.varint()
+            ctx.w.varint(if at == NOWHERE { 0 } else { mode })
+        } else {
+            try ctx.r.copy_to(mut ctx.w, 6usize)
+        }
         _ = try slot(ctx.store, mut ctx.r, mut ctx.w, true)
     }
 }

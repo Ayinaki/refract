@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
-import { DRAWN, KINDS, KNOWN, SEEN, UNSEEN, WEARS } from '../lib/entity-looks.js'
+import { DRAWN, KINDS, KNOWN, MADE, SEEN, UNSEEN, WEARS } from '../lib/entity-looks.js'
 import { clients, counts, PAGE } from '../lib/entity-page.js'
 import { box, NEWEST, refusals } from '../lib/entity-table.js'
 import { entityFields, entityTypes, enumNames, registry } from '../lib/semantics.js'
@@ -23,7 +23,7 @@ test('every field of the newest version has a place in one list, and no list has
 test('the lists name entities that exist', () => {
   const types = new Set(entityTypes(NEWEST))
   assert.equal(types.size, 163)
-  assert.deepEqual([...Object.keys(WEARS), ...KINDS.map(k => k.type)].filter(t => !types.has(t)), [])
+  assert.deepEqual([...Object.keys(WEARS), ...KINDS.map(k => k.type), ...Object.keys(MADE)].filter(t => !types.has(t)), [])
   for (const { type, as, field, from = 47, to } of KINDS) {
     for (const p of PROTOCOLS.filter(p => p >= from && p < to)) {
       assert.ok(!entityTypes(p).includes(type) || type === as, `${type} has a type of its own in ${p}`)
