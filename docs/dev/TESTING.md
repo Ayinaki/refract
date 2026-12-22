@@ -57,6 +57,33 @@ the client's version: the step is **schema-checked** for that state and bound (A
 "Reporting"). With the step stubs as merged, 1.21.11 to 1.21.10 passes all 139 synthesized play
 clientbound packets, and 1.9 to 1.8 fails 16 of 69: the work still to do.
 
+## What a change reaches
+
+`bin/reach.js` says which checks a change can turn red, so that nobody has to run the rest. It needs nothing but Node and answers in a quarter of a second.
+
+```sh
+node tests/harness/bin/reach.js                                       # this branch and what isn't committed yet, as JSON
+node tests/harness/bin/reach.js --files engine/wire.calx,docs/x.md    # these files; --files - reads a list
+node tests/harness/bin/reach.js --base <commit> --head <commit>
+node tests/harness/bin/reach.js --print tests                         # one field: a list, all or none
+```
+
+| Field | What |
+|---|---|
+| `all`, `why` | Whether it is everything, and the reason for each file. When `all` is true the other fields say everything too |
+| `fmt`, `calx`, `tests` | Calx files to format, to check, and with tests to run |
+| `sweeps`, `itemTable`, `sweepVersions` | The programs of `ci`'s "Every packet on every version", whether `item-table.js` is one, and the versions they have to look at |
+| `node`, `harness` | The files with Node tests, and whether there is one |
+| `plugin`, `docs` | Whether the native plugin changes, and whether `compatibility.js --check` has to run |
+| `versions` | The versions of Mojang's client that can notice |
+
+It follows the imports and embeds of Calx, the imports of Node and the files a program names in its text (`lib/reach.js`). A folder that is read by a pattern is in its table `READS`. A step reaches the versions at or below it,
+the tests that import it, and those that build the whole chain: 34 of 311 files with tests for `s107_108/entry.calx`, 249 for `engine/wire.calx`. **What it can't judge reaches everything**: a new kind of file, a deleted one, an
+import it can't follow, and whatever decides how the checks run (workflows, `package.json`, `calx.toml`, itself).
+
+It doesn't have to be believed. In every run of `ci` the Node tests and the sweeps write down each file of the repository they open (`lib/reads.js`), and `reach.js --verify` turns the run red when a check opened one that it says can't reach it.
+What a Calx test reads at run time isn't written down. Only two do, and `READS` or their own text names it.
+
 ## Ports
 
 Many tasks run tests on one machine at once, so each gets its own ports. A task name (any
@@ -1278,9 +1305,10 @@ session service gave, load ground, chat and leave. The other has to be turned aw
 speak the server's own login: `upstream/check-online.mjs` alone tests those two as well, but it needs Calcite's sources (`--calcite-src`).
 
 With `--secure-chat` the server asks for signed chat, as it does by default. Each version below 26.2 joins once and says something: from 1.19.3 on it has to come through, and through 1.19.2 the server has to
-tell the player why it doesn't.
+tell the player why it doesn't. With `--any-chat` the server doesn't ask for it, as the README tells an owner to set it. What each version says has to come through then, and the
+server's log has to mark it `[Not Secure]` through 1.19.2 and no later.
 
-Both run every night and in the round before a release. For a branch: `gh workflow run real-client.yml --ref <branch> -f versions=none -f control=false -f bots="online.js; online.js --secure-chat"`. The last line says how long Refract's slowest
+All three run every night and in the round before a release. For a branch: `gh workflow run real-client.yml --ref <branch> -f versions=none -f control=false -f bots="online.js; online.js --secure-chat; online.js --any-chat"`. The last line says how long Refract's slowest
 call took. All versions join the same server, one after the other. With four servers side by side, each still making its packs, the first login on one took 20.8 ms where Calcite allows 20, and the
 player was thrown out (run 51072922504).
 
