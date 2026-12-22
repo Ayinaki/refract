@@ -36,7 +36,7 @@ set that.
 
 Behind Velocity's forwarding Calcite can't know the address. By its code and its own unit test
 (`an_address_is_the_operators_or_the_players` in `src/plugin/packs.calx`) it then answers `denied` until
-`plugin-resource-pack-url` is set, and Refract offers nothing and says in the log what to set. **Not seen in play**: Calcite lets no older game in behind Velocity at all ([limits](CALCITE_LIMITS.md#what-the-host-controls)).
+`plugin-resource-pack-url` is set, and Refract offers nothing and says in the log what to set. **Not seen in play**: older games get in behind Velocity only on a Calcite with #1436 ([limits](CALCITE_LIMITS.md#what-the-host-controls)), and that was tried without the packs.
 
 The other way Calcite has, one pack for every plugin and every client (`assets/` in the bundle), can't be used: a plugin
 can't choose by version there, the pack's `pack.mcmeta` lacks what older games need, and it would change the game
@@ -266,7 +266,7 @@ What was looked at:
 
 | | |
 |---|---|
-| Every missing item in chests in Mojang's own client, each picture read (runs 50925712830 and 50927885574) | 1.14.4, 1.16.5, 1.18.2, 1.19.4, 1.21.1, 1.21.3, 1.21.4 and 1.21.11: each item shows its own look. Six were also looked at in the hand |
+| Every missing item in chests in Mojang's own client | The table below, version by version |
 | **Drag and drop**: a server nobody has set up, started once, then `refract.calcite` in its `plugins/` and a restart (`tests/harness/bin/textures.js --clients none --fetch none`, on Windows, Calcite `57cfa37cb`) | Verified end to end with bots on all 52 protocols: `calcite.properties` as Calcite wrote it, no setting of Refract's changed, packs ready 10 seconds after the restart. 1.14 to 26.3 are each offered their own pack on the address they joined on, and download it. 1.8 to 1.13.2, 26.4 and 26.4.1 are asked nothing |
 | Every item of every pack, there and back through the engine | Unit-tested |
 | Every pack read back as its game would, for names that lead nowhere and forms it doesn't know | Checked by `tools/textures/build.js` |
@@ -275,6 +275,47 @@ What was looked at:
 | The same with Calcite `4a01b34d` (run 50933843575, each picture read) | 1.8.9 and 1.16.5: the game asked, downloaded the pack from Calcite and loaded it. On 1.16.5 all 710 missing items show a look of their own, and six were right in the hand. On 1.8.9 leaf litter and the moss block show theirs, and the rest their stand-ins. Two faults, neither in how the pack gets there: `dirt_path` on 1.8.9 becomes an item the game has no picture for, and `cherry_leaves` and `pale_oak_leaves` on 1.16.5 look tinted green |
 | A chain that loses a step | Run once with a build that drops one on purpose: it started over and finished |
 | Bots that say yes, late, no, that it failed, or nothing, and a server with its own pack (the same command) | Verified end to end on 1.8.9, 1.14.4, 1.16.5, 1.20.1, 1.21.1, 1.21.4 and 1.21.11, with Calcite `4a01b34d` serving the packs |
+
+The items in Mojang's own client, version by version. Each run's scene is `tests/harness/scenes/newer-items.json`: the
+pack is accepted, everything the version lacks lies in chests, and six things are held in the hand. "Compared" is
+`tests/harness/bin/item-looks.js` against the same items in 26.4.1 (run 50937453409); "read" means that somebody looked at
+the pictures. How a pack is shared is in `tools/textures/made.json`.
+
+| Version | Run | Seen |
+|---|---|---|
+| 1.8.9 | 50933843575 | Read. Leaf litter and moss show their own look, the rest their stand-ins; `dirt_path` has no picture |
+| 1.14, 1.14.1, 1.14.2, 1.14.3 | 50942480813 | 809 items compared on each, the four the same but for what shimmers. The first twelve chests of 1.14 and all hands read. Off: 1, 2, 3, 4, 5 and 6 below |
+| 1.14.4 | 50925712830, 50927885574 | Read, before there was a comparison |
+| 1.15.2 | 50936673484 | 802 compared, read. Off: 1, 2, 3, 4 |
+| 1.16.1 | 50936673484 | 711 compared, read. Off: 1, 2, 3, 4 |
+| 1.16.5 | 50933843575 | 710 compared, read. Off: 1, 2, 3, 4 |
+| 1.17.1 | 50936673484 | 586 compared, read. Off: 1, 2, 3, 4 |
+| 1.18.2 | 50941889389 | 585 compared, read. Off: 1, 2, 3, 4 |
+| 1.19.2 | 50936673484 | 534 compared, read. Off: 1, 3, 4 |
+| 1.19.3 | 50936673484 | 500 compared, read. Off: 1, 3, 4 |
+| 1.19.4 | 50925712830, 50927885574 | Read, before there was a comparison |
+| 1.20.1 | 50936673484 | 431 compared, read. Off: 1, 4 |
+| 1.20.2, 1.20.4, 1.20.6 | 50941255941 | 431, 374 and 356 compared, read. Off: 1, and 4 on 1.20.2 and 1.20.4 |
+| 1.21.1, 1.21.3, 1.21.4 | 50925712830, 50927885574 | Read, before there was a comparison |
+| 1.21.5 | 50941255941 | 290 compared, read. Right |
+| 1.21.6, 1.21.8 | 50941889389 | 271 and 270 compared, read. Right |
+| 1.21.10 | 50939973582 | 198 compared, read. Right |
+| 1.21.11 | 50941889389 | 181 compared, read. Right |
+| 26.1.2, 26.2, 26.3 | 50939973582 | 180, 149 and 28 compared, each the same to the pixel. Hands read |
+| 26.4, 26.4.1 | 50937453409 | Offered nothing, joined as before |
+| 1.15, 1.15.1, 1.16, 1.16.2, 1.16.3, 1.17, 1.18, 1.19 | | Not looked at yet. Each shares its pack with a version above |
+
+What is off, all of it in the items and none in how a pack gets there:
+
+1. `cherry_leaves` (up to 1.19.3), `pale_oak_leaves` (up to 1.20.6) and `mangrove_leaves` (up to 1.18.2) are tinted green.
+2. The light falls on `calibrated_sculk_sensor` (up to 1.16.5) and `shelf_mushroom` (1.15.2 to 1.16.5) from another side.
+3. `piglin_head` (up to 1.19.2) is Refract's own model and has its ears closer to the head; `decorated_pot` (up to 1.19.3) is darker.
+4. `ominous_bottle` shimmers as if enchanted, up to 1.20.4.
+5. `honey_bottle` is red and purple.
+6. `honey_block` is paler.
+
+The copper golem statues, which have Refract's own model, lack the tip of the antenna up to 1.21.8. It is a few pixels and
+not counted above.
 
 The blocks, on the two versions that have some:
 
@@ -286,7 +327,7 @@ The blocks, on the two versions that have some:
 | No, in a real client (run 50903433349, with an earlier pack) | Plays on with today's stand-ins | The same |
 | Real terrain, view of 10 chunks, answer after 3 s | 473 chunks, all within 0.8 s of the answer, no time-budget fault | The same |
 
-Not tested yet: the other versions' packs in a real client (under way), a failed download in a real client, a player's own packs on top, clients with mods such as OptiFine,
+Not tested yet: the versions the table says so of (under way), a failed download in a real client, a player's own packs on top, clients with mods such as OptiFine,
 and a server in online mode.
 
 Known gaps:

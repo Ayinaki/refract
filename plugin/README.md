@@ -1,7 +1,7 @@
 # Refract for Calcite
 
 Refract 0.1.0 targets **Calcite 26.4.1, protocol 779**. The native SDK and test server
-come from [Calcite at 4a01b34d](https://github.com/ellipog/calcite/commit/4a01b34d5bcfe2e5567e1c19461c1e6edda6111b).
+come from [Calcite at 9a5fc47c](https://github.com/ellipog/calcite/commit/9a5fc47c708d1a16b3c73da0b9615a949a1b4e5b).
 Use a server with API 1.8, connection heaps, default packet grants and legacy login.
 The [release bundle](https://github.com/TrygveDev/refract/releases/download/v0.1.0/refract.calcite)
 contains Linux x64 and Windows x64 libraries. Calcite selects the matching library.
@@ -22,9 +22,12 @@ If you use `require-trusted-plugins=true`, review the native binary before addin
 `refract` to `trusted-plugins` in `calcite.properties`. A capability grant alone
 cannot authorize an untrusted native library in strict mode.
 
-That is all. Players join your server directly, on the address they use today, and nothing else is needed. **A
-Velocity proxy in front is not supported yet:** with `velocity-forwarding=true` in `calcite.properties`, Calcite
-lets in only players on 26.4 and 26.4.1.
+That is all. Players join your server directly, on the address they use today, and nothing else is needed.
+
+**If you have a Velocity proxy in front,** players from 1.13 on can join through it, with `velocity-forwarding=true`
+in `calcite.properties` as for 26.4.1. That needs a Calcite with
+[#1436](https://github.com/ellipog/calcite/pull/1436), which isn't in a release yet. Before it, only players on 26.4
+and 26.4.1 get in. Players on 1.8 to 1.12.2 can't join a server behind Velocity.
 
 ## Settings
 

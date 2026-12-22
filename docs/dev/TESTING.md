@@ -279,7 +279,7 @@ skipped.
 | tablist | The tab list has an entry for the bot, in creative; the console sets the bot to survival, and both the tab list entry and the bot's own game mode change |
 | damage | The console deals the bot 10 `generic` damage: its health falls by at least 8 (peaceful may heal one point before the update) and the server's hurt reaches it as its own entity hurt |
 | death | The console kills the bot: it sees its death, asks to respawn (mineflayer does that by itself), gets the respawn and is alive with 20 health on loaded ground; the console then sets it back to creative |
-| dimension | `calcite dimension` takes the bot to the End and back, as a portal would: each trip comes as a respawn into the right dimension, then a position, and the block under the bot is loaded and solid (the End's obsidian platform, then the overworld's grass at spawn) |
+| dimension | `dimension` takes the bot to the End and back, as a portal would: each trip comes as a respawn into the right dimension, then a position, and the block under the bot is loaded and solid (the End's obsidian platform, then the overworld's grass at spawn) |
 | explore | The bot sprints at least 32 blocks north and ends on solid ground. The server sends `update_view_position` on 1.14 and newer. Earlier clients must load new chunk rows north of the initial view along the sprint path. |
 | stay | The bot idles for `--stay` ms (default 20 s) and stays connected; a stay of 16 s or more must see at least one keep-alive (vanilla and Calcite send one every 15 s), which mineflayer answers |
 | leave | The bot quits and its connection closes without a kick |
@@ -287,7 +287,7 @@ skipped.
 `blocks` and `inventory` need **creative mode**, which `e2e` sets on the backend. `entities`,
 `container`, `weather`, `sign`, `tablist`, `damage`, `death` and `dimension` need the server's
 console (`runBot`'s `console` option, which `e2e` gives it for Calcite; `dimension` uses Calcite's
-own `calcite dimension`); without one they're left out, so against flying-squid the bot runs the
+own `dimension`); without one they're left out, so against flying-squid the bot runs the
 other stages. `tablist` leaves the bot in survival for `damage` and `death`, and `death` sets it
 back to creative. The bot listens for `spawn` from the moment it connects: the server's first health update, which makes mineflayer
 emit it, may come before the `login` stage has finished.
@@ -380,6 +380,37 @@ The login probe tests pings and entry into configuration or play against the plu
 For a shorter join check on 26.2 and 26.3, run `node plugin/check.mjs` from the root. It reads the
 supplement packet IDs, completes a compressed login, answers configuration and teleport
 packets and checks for a chunk batch. Use `--bot` to add Calcite's 26.4 session bot.
+
+## Behind Velocity
+
+Nobody needs a proxy to use Refract. For those who have a [Velocity](https://papermc.io/software/velocity) in
+front of their server, this checks that players on older versions come through it, and that nobody comes in
+without it:
+
+```sh
+node bin/velocity.js --task <name>
+```
+
+It downloads the pinned Velocity from PaperMC once and checks its checksum. Velocity needs Java 25 (`java`, or
+`REFRACT_JAVA`). It starts three Velocity in offline mode, and for each version a new Calcite with Refract and
+`velocity-forwarding=true`, all on 127.0.0.1 and the task's ports. Each client then tries four ways in:
+
+| Way | 1.13 and newer | 1.8 to 1.12.2 |
+|---|---|---|
+| Velocity with the server's secret | Plays, and the server's log has the address Velocity forwarded | Velocity itself refuses it |
+| Velocity with another secret | Refused: the data isn't signed with the server's secret | Velocity itself refuses it |
+| Velocity in `legacy` mode, which signs nothing | Refused: only through the Velocity proxy | Refused: needs 1.13 or newer |
+| Straight to the server | Refused: only through the Velocity proxy | Refused: needs 1.13 or newer |
+
+Every refusal by the server must have its message and its line in the log. The player that is let in comes from
+127.0.0.2 and the proxy from 127.0.0.1, so the address in the server's log can only be the one the proxy
+forwarded. A client that is still sending as Velocity closes may lose the message to a reset connection. What
+Velocity logged that the server answered counts then.
+
+`--clients` and `--stages` choose the versions and what they do once in. `--online-mode` sets `online-mode=true` on
+the server, which Calcite ignores behind Velocity. It needs a Calcite with
+[#1436](https://github.com/ellipog/calcite/pull/1436): before it, the server closes every older client's
+connection without a word. The bots have no accounts, so this says nothing about a Velocity in online mode.
 
 ## Proving the harness
 
@@ -509,6 +540,7 @@ with the thirteen stages from `storage` on.
 | Stage | Passes when |
 |---|---|
 | `dig` | Every block breaks after the time the client itself needs, is gone on the server within 1.2 s and stays gone on the client for a second. Birch and oak logs and planks by hand and every other wood with an iron axe; leaves of every kind, soil, glass, wool and plants by hand; stone and ores with an iron pickaxe. |
+| `new-blocks` | Fifteen blocks the client may be shown another for, such as a lantern and an amethyst cluster, are dug as long as the client thinks it takes, which can be one click. Each is gone on both sides within four seconds. So are three in a row, and a lantern the player clicks in passing. |
 | `refused` | A dig outside the world border leaves the block where it was on both sides. |
 | `pickup` | The drop reaches the client as the item the server dropped. The bot walks to it, the pickup animation names the bot, and the stack lands in the server's slot with the right count. A second log joins the first. |
 | `drop` | One item and the whole stack with the drop key, the cursor's stack and one of it with a click outside the window, and a stack from outside the hotbar. The server loses exactly that many and the client sees them on the ground. |
@@ -582,6 +614,12 @@ Add an entry to `known.js` only for a fault that is understood and reported. Its
 fault and nothing else, and `remove` says when to take it out. An entry whose fault did not show is
 printed as `STALE`, also when the stage still fails for another reason. Never widen a check, or a
 `matches`, to turn a failure green.
+
+### Playing with the resource packs
+
+`--packs` turns Refract's resource packs on for every version that has one. The player says yes, and
+the stages start once the pack is loaded: the blocks and items with a look of their own are then
+other ones to the game, so digging, placing and moving them is worth a second run.
 
 ### Playing with latency
 
@@ -778,7 +816,7 @@ node tests/harness/bin/tags.js build/xlate
 node tests/harness/bin/tags.js build/xlate 754 1.17.1
 ```
 
-These sweeps run on Linux in CI, and so does the next one.
+These sweeps run on Linux in CI, and so do the next two.
 
 The gallery additionally checks the expected ghast model, spikes and pillars,
 all dynamic biome names and selected substitutions in fixed biome registries.
@@ -823,6 +861,42 @@ node tests/harness/bin/stand-ins.js build/xlate-new --compare build/before.json
 
 This is a schema check. It doesn't show what the game does with a stack, and only sends it back the creative
 way: clicks, drops and books are the survival suite's.
+
+## Every entity
+
+`entities.js` sends the spawn of every entity type of 26.4.1, every value of all its data and what it can wear to every
+older client, and reads what arrives as that client's own entity. It takes about 25 seconds.
+
+```sh
+node tests/harness/bin/entities.js build/xlate            # writes docs/ENTITIES.md
+node tests/harness/bin/entities.js build/xlate --check    # what CI runs
+node tests/harness/bin/entities.js build/xlate --json build/entities.json
+```
+
+[docs/ENTITIES.md](../ENTITIES.md) is the result: what each entity is shown as, whether the stand-in has its size, whether it gets
+the real name, and which looks and behaviour are lost. The check fails when the page no longer fits what the engine does, and
+when a client would get data at an index or of a type its own entity doesn't have. A wrong type throws it out, and from
+1.20.5 on so does an index too many. The few such cases that are right are in `KNOWN` in `lib/entity-looks.js`, each with its reason.
+
+`lib/entity-looks.js` also says what each field shows a player. A new version's field in neither of its lists stops the
+script until it gets a place. A change that is meant to change a stand-in runs the script and commits the page.
+
+This is a schema check. It can't see whether a value that arrives means the same to the client: 1.10.2 has a horse's
+flags in other bits, and the page says nothing about that. Nor does it know what anything looks like.
+
+## The meaning of every field
+
+`semantics.js` sends every value of every field of every packet through one step at a time, both ways, and compares what each
+side means by it with the tables in `data/semantics` ([tools/semantics](../../tools/semantics/README.md)). It finds enums and IDs that
+are passed on by number, fields that don't arrive, and packets a step makes up.
+
+```sh
+node tests/harness/bin/semantics.js                        # all 51 steps, about a minute with four jobs
+node tests/harness/bin/semantics.js 404 --packet boss_bar  # one step, by its lower protocol
+```
+
+It is a tool for the person who works on a step, not a check. Many of its lines are right: the values are made up, so handlers refuse
+some, and a changed number is often the point of the step. Read the ones about your packet.
 
 ## Real-client checks
 

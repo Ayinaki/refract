@@ -281,11 +281,11 @@ fn metadata_serializers_move_and_the_new_ones_change_or_go() {
 }
 
 @test
-fn a_camel_husk_shows_as_a_llama_with_only_what_they_share() {
+fn a_camel_husk_shows_as_a_camel_with_all_its_data() {
     var t = translator(State.Play)
     let spawned = down(mut t, State.Play, "spawn_entity", spawn(3, 20))
-    // llama: 77 in 1.21.10.
-    assert(spawned.len() == 2usize and spawned[0].contains("000000004d"), "{spawned}")
+    // camel: 19 in 1.21.10.
+    assert(spawned.len() == 2usize and spawned[0].contains("0000000013"), "{spawned}")
     // Its real name follows as a custom name (2), an optional component (6).
     assert(spawned[1].starts_with("{cb("entity_metadata")}:03020601") and spawned[1].contains(to_hex("entity.minecraft.camel_husk".to_bytes())), "{spawned}")
     var w = Writer.new()
@@ -298,7 +298,7 @@ fn a_camel_husk_shows_as_a_llama_with_only_what_they_share() {
     w.varint(8)
     w.bool(true)
     w.u8(0xFF)
-    assert(down(mut t, State.Play, "entity_metadata", w) == ["{cb("entity_metadata")}:03100801ff"])
+    assert(down(mut t, State.Play, "entity_metadata", w) == ["{cb("entity_metadata")}:03100801120801ff"])
 }
 
 @test

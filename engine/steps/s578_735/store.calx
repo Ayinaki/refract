@@ -38,7 +38,7 @@ pub enum Kind {
     Arrow
     /// A trident: the same, and loyalty 9 (10) and the glint 10 (11).
     Trident
-    /// A wolf: 1.16 added its anger time at 20.
+    /// A wolf: 1.16 added its anger time at 20, and 1.15.2 has a bit for it (`ANGRY`).
     Wolf
     /// A fishing bobber: 1.16 added "biting" at 8.
     Bobber
@@ -51,6 +51,18 @@ pub enum Kind {
     /// A strider, shown as a magma cube: its entries from 15 on (baby, boost, suffocating,
     /// saddle) would be read as the cube's size, an int.
     Strider
+}
+
+/// A wolf's flags (`TamableAnimal`) and anger time in 1.16. 1.15.2 shows a wolf that is not tame as
+/// angry by a bit of the flags (`Wolf.isAngry` of both jars), which 1.16 leaves 0.
+pub const WOLF_FLAGS: u8 = 16
+pub const WOLF_ANGER: u8 = 20
+pub const ANGRY: u8 = 2
+
+/// What the last metadata said of a wolf, for each can come without the other.
+pub struct Temper {
+    pub flags: u8
+    pub angry: bool
 }
 
 /// The 1.16 custom statistics (`custom_stat`) as 1.15.2's: 1.16 inserted `strider_one_cm` at
@@ -139,6 +151,7 @@ pub struct Store {
     pub types: Map<String, i32>
     /// Entities whose metadata the step changes, by entity ID.
     pub kinds: Map<i32, Kind>
+    pub wolves: Map<i32, Temper>
     /// Open windows that are enchanting tables, by window ID: their properties 4 to 6 are
     /// enchantments.
     pub enchanting: List<i32>
@@ -170,7 +183,7 @@ impl Store {
 }
 
 pub fn new_store() -> Store {
-    return Store { down: Ids.between(735, 578)!, up: Ids.between(578, 735)!, dimension: 0, world: String(""), types: Map<String, i32>(), kinds: Map<i32, Kind>(), enchanting: [], sneaking: false, fires: Fires.new(), mode: 0, player: 0, attributes: LinkedMap<String, List<u8>>() }
+    return Store { down: Ids.between(735, 578)!, up: Ids.between(578, 735)!, dimension: 0, world: String(""), types: Map<String, i32>(), kinds: Map<i32, Kind>(), wolves: Map<i32, Temper>(), enchanting: [], sneaking: false, fires: Fires.new(), mode: 0, player: 0, attributes: LinkedMap<String, List<u8>>() }
 }
 
 @test

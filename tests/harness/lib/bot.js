@@ -508,12 +508,12 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
     return { health: bot.health, dimension: bot.game.dimension, at: p.floored().toString(), blockBelow: below.name }
   })
   await stage('dimension', async () => {
-    // To the End and back with Calcite's `calcite dimension`, as a portal takes a player: each
+    // To the End and back with Calcite's `dimension`, as a portal takes a player: each
     // trip must reach the bot as a respawn into the right dimension, with the ground under it
     // loaded where it lands.
     const trip = async (dimension) => {
       const arrived = once(bot, 'respawn', timeoutMs, `the respawn into ${dimension}`)
-      serverConsole(`calcite dimension minecraft:${dimension} ${bot.username}`)
+      serverConsole(`dimension minecraft:${dimension} ${bot.username}`)
       await orDead(arrived)
       if (bot.game.dimension !== dimension) throw new Error(`the bot is in ${bot.game.dimension}, not ${dimension}`)
       await orDead(once(bot, 'forcedMove', timeoutMs, `a position in ${dimension}`))
