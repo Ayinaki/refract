@@ -1,31 +1,46 @@
 /// Serverbound play handlers of step s773_774, going down: a 1.21.10 (773) client's packets
 /// rewritten for a 1.21.11 (774) server. Names are minecraft-data's.
 ///
-/// Only item stacks change: their item and component type IDs, and enchantment IDs (the step
-/// left `lunge` out of the client's registry). `enchant_item`'s button and
-/// `chat_command_signed`'s checksum changed their declared type in minecraft-data but are the
-/// same byte for every value they take (`docs/steps/notes/s773_774.md`), so they pass.
+/// Item stacks change: their item and component type IDs, and enchantment IDs (the step left
+/// `lunge` out of the client's registry). `enchant_item`'s button and `chat_command_signed`'s
+/// checksum changed their declared type in minecraft-data but are the same byte for every value
+/// they take (`docs/steps/notes/s773_774.md`), so they pass. What the client does with its hands is
+/// watched for spears (see `spears`).
 module steps.s773_774.serverbound
 
 import step.{Ctx, Handler}
+import steps.s773_774.clientbound.{action, let_go}
+import steps.s773_774.spears.{Click, is_spear}
 import steps.s773_774.store.{Store}
+import types.substitute.{peek}
 import types.window.{NOWHERE, NO_STATE}
+import wire.{Reader, Writer}
 
 const MAX_LIST: usize = 65536
 
-/// `set_creative_slot` (vanilla `set_creative_mode_slot`): the stack's item and component IDs.
+/// `set_creative_slot` (vanilla `set_creative_mode_slot`): the stack's item and component IDs. The server
+/// doesn't send the slot back, so it is watched for spears (see `spears`).
 pub struct SetCreativeModeSlot {}
 
 impl Handler<Store> for SetCreativeModeSlot {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try ctx.r.copy_to(mut ctx.w, 2usize)
-        try ctx.store.up.untrusted_slot(mut ctx.r, mut ctx.w)
+        let slot = try ctx.r.i16()
+        ctx.w.i16(slot)
+        var stack = Writer.new()
+        try ctx.store.up.untrusted_slot(mut ctx.r, mut stack)
+        let bytes = stack.into_bytes()
+        ctx.w.raw(bytes)
+        var back = Reader.new(bytes.copy())
+        ctx.store.spears.put(0, i32(slot), is_spear(try peek(mut back, 774)))
     }
 }
 
 /// `window_click` (vanilla `container_click`): the hashed stacks' item and component IDs. In a mount
 /// shown as a hopper the slot is counted over, and what the client thinks the click did is left out, so
 /// that the server sends the whole window (`types.window`).
+///
+/// The server only sends back a slot the client has wrong, and a spear is always wrong, as the client has a
+/// sword there. So none of the slots a click names holds one until the server says so.
 pub struct ContainerClick {}
 
 impl Handler<Store> for ContainerClick {
@@ -55,7 +70,9 @@ impl Handler<Store> for ContainerClick {
         let n = try ctx.r.count(MAX_LIST)
         ctx.w.varint(i32.wrap(n))
         for _ in 0usize..n {
-            try ctx.r.copy_to(mut ctx.w, 2usize)
+            let changed = try ctx.r.i16()
+            ctx.w.i16(changed)
+            ctx.store.spears.put(window, i32(changed), false)
             let has = try ctx.r.present()
             ctx.w.present(has)
             if has {
@@ -67,5 +84,96 @@ impl Handler<Store> for ContainerClick {
         if carried {
             try ctx.store.up.hashed(mut ctx.r, mut ctx.w)
         }
+    }
+}
+
+/// `held_item_slot` (vanilla `set_carried_item`): only watched, for the slot in the hand.
+pub struct HeldItemSlot {}
+
+impl Handler<Store> for HeldItemSlot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.store.spears.select(i32(try ctx.r.i16()))
+        ctx.pass()
+    }
+}
+
+/// `use_entity` (vanilla `interact`). A server refuses an attack with a spear, and the swing right behind it
+/// becomes the stab (see `Swing`).
+pub struct UseEntity {}
+
+impl Handler<Store> for UseEntity {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        _ = try ctx.r.varint()
+        let attack = (try ctx.r.varint()) == 1
+        if attack and ctx.store.spears.main() { return }
+        if not attack { ctx.store.spears.did() }
+        ctx.pass()
+    }
+}
+
+/// `block_place` (vanilla `use_item_on`): only watched, as the swing behind it is its own.
+pub struct UseItemOn {}
+
+impl Handler<Store> for UseItemOn {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.store.spears.did()
+        ctx.pass()
+    }
+}
+
+/// `use_item`: only watched, for how long the client uses a spear.
+pub struct UseItem {}
+
+impl Handler<Store> for UseItem {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.store.spears.used(try ctx.r.varint())
+        ctx.pass()
+    }
+}
+
+/// `block_dig` (vanilla `player_action`): only watched, for what the next swing belongs to.
+pub struct Dig {}
+
+impl Handler<Store> for Dig {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        match try ctx.r.varint() {
+            0 => ctx.store.spears.dig(),
+            1 => ctx.store.spears.stop_digging(),
+            3 | 4 => ctx.store.spears.dropped(),
+            5 => ctx.store.spears.let_go(),
+            _ => {},
+        }
+        ctx.pass()
+    }
+}
+
+/// `arm_animation` (vanilla `swing`): a click with a spear is a stab, for which the server swings the arm.
+pub struct Swing {}
+
+impl Handler<Store> for Swing {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        match ctx.store.spears.swing(try ctx.r.varint()) {
+            Click.Swing => ctx.pass(),
+            Click.Stab => {
+                if ctx.store.spears.must_let_go() {
+                    ctx.store.spears.let_go()
+                    let_go(mut ctx)
+                }
+                action(mut ctx, 7)
+            },
+        }
+    }
+}
+
+/// `tick_end` (vanilla `client_tick_end`): only watched. A client before 1.21.2 sends none, and step s767_768 one
+/// behind each of its moves.
+pub struct TickEnd {}
+
+impl Handler<Store> for TickEnd {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        if ctx.store.spears.tick() {
+            let_go(mut ctx)
+        }
+        ctx.pass()
     }
 }
