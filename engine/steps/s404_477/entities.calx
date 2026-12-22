@@ -12,6 +12,7 @@ import wire.{Reader, Writer}
 
 fn reset(s: mut Store, dimension: i32) {
     s.kinds.clear()
+    s.names.clear()
     s.positions.clear()
     s.sleeping.clear()
     s.lights.clear()
@@ -100,6 +101,7 @@ fn object(kind: i32) -> u8 ! Error {
 
 fn spawn(s: mut Store, id: i32, kind: i32, r: mut Reader, w: mut Writer) ! Error {
     s.kinds.insert(id, kind)
+    _ = s.names.remove(id)
     s.sleeping.remove(id)
     let start = r.mark()
     s.positions.insert(id, try coordinates(mut r))
@@ -180,6 +182,7 @@ impl Handler<Store> for RemoveEntities {
         for _ in 0usize..n {
             let id = try ctx.r.varint()
             _ = ctx.store.kinds.remove(id)
+            _ = ctx.store.names.remove(id)
             _ = ctx.store.positions.remove(id)
             ctx.store.sleeping.remove(id)
         }

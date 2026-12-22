@@ -4,9 +4,11 @@
 module steps.s764_765.serverbound
 
 import step.{Ctx, Handler}
+import steps.s764_765.clientbound.{holds, show_switch}
 import steps.s764_765.store.{Store}
 import types.v120
-import wire.{MAX_STRING}
+import types.window.{NO_STATE}
+import wire.{MAX_STRING, Writer}
 
 const MAX_LIST: usize = 128
 
@@ -20,23 +22,57 @@ impl Handler<Store> for SetCreativeModeSlot {
     }
 }
 
-/// `window_click` (vanilla `container_click`): the changed slots' stacks and the carried one.
+/// `window_click` (vanilla `container_click`): the changed slots' stacks and the carried one. In a crafter
+/// shown as a dispenser a click may switch a slot first (`crafter`). What the client thinks a click on a
+/// pane did is left out, so that the server sends the whole window (`types.window`).
 pub struct ContainerClick {}
 
 impl Handler<Store> for ContainerClick {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try ctx.r.copy_to(mut ctx.w, 1usize)
-        ctx.w.varint(try ctx.r.varint())
-        // Slot, button.
-        try ctx.r.copy_to(mut ctx.w, 3usize)
-        ctx.w.varint(try ctx.r.varint())
-        let n = try ctx.r.count(MAX_LIST)
-        ctx.w.varint(i32.wrap(n))
-        for _ in 0usize..n {
-            try ctx.r.copy_to(mut ctx.w, 2usize)
-            try v120.slot(ctx.store.up, mut ctx.r, mut ctx.w)
+        let window = try ctx.r.u8()
+        let state = try ctx.r.varint()
+        let slot = try ctx.r.i16()
+        let button = try ctx.r.u8()
+        let mode = try ctx.r.varint()
+        let crafter = ctx.store.crafter.is(i32(window))
+        let blind = crafter and ctx.store.crafter.barred(i32(slot))
+        if crafter {
+            if let on = ctx.store.crafter.switched(i32(slot), i32(button), mode) {
+                var out = Writer.new()
+                out.varint(i32(slot))
+                out.varint(i32(window))
+                out.bool(on)
+                ctx.to_server("set_slot_state", out)
+                _ = ctx.store.crafter.set(i32(slot), not on)
+                show_switch(mut ctx, i32(window), i32(slot))
+            }
+            ctx.store.crafter.carried = none
         }
-        try v120.slot(ctx.store.up, mut ctx.r, mut ctx.w)
+        var out = Writer.new()
+        out.u8(window)
+        out.varint(if blind { NO_STATE } else { state })
+        out.i16(slot)
+        out.u8(button)
+        out.varint(mode)
+        if blind {
+            out.varint(0)
+            out.present(false)
+            ctx.to_server("window_click", out)
+            return
+        }
+        let n = try ctx.r.count(MAX_LIST)
+        out.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            let changed = try ctx.r.i16()
+            out.i16(changed)
+            let there = try holds(mut ctx)
+            if crafter { ctx.store.crafter.fill(i32(changed), there) }
+            try v120.slot(ctx.store.up, mut ctx.r, mut out)
+        }
+        // A client that says nothing of what a click did gets the whole window, and with it the cursor.
+        if crafter and state != NO_STATE { ctx.store.crafter.carried = some(try holds(mut ctx)) }
+        try v120.slot(ctx.store.up, mut ctx.r, mut out)
+        ctx.to_server("window_click", out)
     }
 }
 

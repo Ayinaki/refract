@@ -85,7 +85,7 @@ pub fn step() -> Step {
 
     // Serverbound play.
     t.rewrite<SetCreativeModeSlot>(down, play, sb, "set_creative_slot")
-    t.rewrite<ContainerClick>(down, play, sb, "window_click")
+    t.custom<ContainerClick>(down, play, sb, "window_click")
     t.rewrite<SetJigsawBlock>(down, play, sb, "update_jigsaw_block")
     return t.build(new_store)
 }
