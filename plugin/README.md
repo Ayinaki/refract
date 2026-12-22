@@ -12,6 +12,8 @@ Refract lets players on Minecraft Java 1.8 to 26.3 join your Calcite 26.4.1 serv
 That's it. Players join on the address they always use, with the game as Mojang made it. There is no proxy, port or folder to set up, and your
 login and whitelist work as before. The file is for Linux x64 and Windows x64.
 
+**Is your server in online mode?** Then players on 1.19.2 and older can't chat until you [change one setting](#chat-on-a-server-in-online-mode).
+
 To update, stop the server and replace the file. Your world and settings stay as they are. From 0.1.0, update Calcite first.
 
 **Only players on 26.4 and 26.4.1 can join?** Then Refract didn't load, and the log has a line that begins with `Plugin refract didn't load`. Most often Calcite is
@@ -57,9 +59,7 @@ Every single version, how each number is counted, and what was played in Mojang'
   whatever runs your server has to start it again.
 - **1.16.5 and older see 256 blocks of height**, from the bottom of the world up, or [from y 0](#true-heights).
 - **1.8** shows one rider on a mount, and can't steer with elytra.
-- **On a server in online mode, players on 1.19.2 and older can't chat**, and commands such as `/msg` and `/me` are refused, until you set
-  `enforce-secure-profile=false` in `server.properties` and restart. The server takes only signed chat, as Minecraft's own does, and those
-  versions can't sign it the way 26.4 asks. Accounts are still checked with Mojang, and players on 1.19.3 and newer go on signing.
+- **On a server in online mode, players on 1.19.2 and older can't chat** until you [change one setting](#chat-on-a-server-in-online-mode).
 - **Small blocks shown as something you can walk through**, such as a lantern shown as a torch up to 1.13.2, or a candle up to 1.16.5: players who walk into one are
   put back. It also breaks at one click for them, and comes back until the server is through with it.
 - **On a slow connection** a filled bundle can jump back for a moment when a player on 1.17 to 26.3 clicks it. With 0.2.0 other items can too: any stack on 1.16.5 and
@@ -69,6 +69,25 @@ Every single version, how each number is counted, and what was played in Mojang'
 
 [The whole list](../docs/dev/ROADMAP.md#remaining-work) says how sure each entry is. Found something else?
 [Tell us](https://github.com/TrygveDev/refract/issues), with the player's version and [the log](#debug-mode).
+
+## Chat on a server in online mode
+
+With `online-mode=true` a server takes only signed chat, unless you say otherwise. Minecraft's own server does the same. Games up to 1.19.2 can't sign it the way
+26.4 asks, and Refract can't sign for them. Those players get in and play, but nobody sees what they write, and commands such as `/msg` and `/me` are
+refused. With Refract 0.2.0 they are told to reconnect, which doesn't help. Newer builds tell them what is wrong, and say it once in the server's log.
+
+To let them chat, set this in `server.properties` and restart:
+
+```properties
+enforce-secure-profile=false
+```
+
+What that changes:
+
+- **Everyone's account is still checked with Mojang when they join.** That is `online-mode`, which stays as it is.
+- **What players on 1.19.2 and older write is unsigned**, so nobody can report it to Mojang. The log marks it `[Not Secure]`.
+- **Players on 1.19.3 and newer still sign theirs.** The server only stops asking for it, so a modified game can leave the signature out.
+- Newer games say that chat messages can't be verified when they join.
 
 ## Newer textures
 

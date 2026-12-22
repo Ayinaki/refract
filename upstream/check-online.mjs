@@ -8,6 +8,8 @@
 //   key and certifies each bot's chat key, as Mojang does for an account. From 1.19.3 on what they sign has to come
 //   through. Up to 1.19.2 a game can't sign what 26.4.1 reads, so the server has to say no to it and keep them in, and
 //   its log has to say once what the owner can do.
+//   --any-chat in its place is the same with enforce-secure-profile=false, as the README tells that owner to set it: what
+//   the older games say has to come through as not secure, and what the newer ones sign still as signed.
 //
 // Calcite's 778 and 779 session bots report the expected hasJoined value to the
 // test in memory. Check the lookup and the returned identity on both ends, then
@@ -48,7 +50,8 @@ const bundle = path.resolve(option('--bundle', path.join(here, '..', 'build', 'p
 const ports = portsFor(option('--task', 'upstream-online'))
 const compression = flag('--no-compression') ? -1 : 256
 const secureChat = flag('--secure-chat')
-const chatKeys = secureChat ? chatKeyService() : null
+const anyChat = flag('--any-chat')
+const chatKeys = secureChat || anyChat ? chatKeyService() : null
 const results = []
 
 function check (what, ok, detail = '') {
@@ -205,13 +208,13 @@ if (flag('--legacy-online') && (flag('--heap-only') || flag('--expect-mismatch')
 }
 const legacyProtocols = flag('--legacy-clients')
   ? option('--legacy-clients', '').split(',').map(toProtocol)
-  : PROTOCOLS.filter(id => id < (secureChat ? 776 : 778))
+  : PROTOCOLS.filter(id => id < (chatKeys ? 776 : 778))
 if (flag('--legacy-clients') && (!flag('--legacy-online') || legacyProtocols.some(id => !PROTOCOLS.includes(id) || id >= 778) ||
     new Set(legacyProtocols).size !== legacyProtocols.length)) {
   throw new Error('Use --legacy-online with a list of distinct release protocols below 778')
 }
-if (secureChat && (!flag('--legacy-online') || flag('--record') || legacyProtocols.some(id => id >= 776))) {
-  throw new Error('--secure-chat goes with --legacy-online, for protocols below 776, and records nothing')
+if (chatKeys && (!flag('--legacy-online') || flag('--record') || legacyProtocols.some(id => id >= 776) || (secureChat && anyChat))) {
+  throw new Error('--secure-chat or --any-chat goes with --legacy-online, for protocols below 776, and records nothing')
 }
 const authenticated = {}
 if (flag('--record') && (compression < 0 || flag('--heap-only') || flag('--expect-mismatch') || flag('--trusted') || process.env.REFRACT_EXPLICIT_GRANT === '1')) {
@@ -233,7 +236,7 @@ if (!flag('--heap-only') && !flag('--expect-mismatch')) {
         const connect = protocol >= 776 ? legacySessionClient : olderSessionClient
         const start = results.length
         const name = 'Probe' + protocol
-        for (const refuse of secureChat ? [false] : [true, false]) {
+        for (const refuse of chatKeys ? [false] : [true, false]) {
           const attempt = mock.begin(name, refuse)
           const from = proc.lines.length
           const tag = `${protocol} ${refuse ? 'invalid' : 'valid'} session`
@@ -260,6 +263,8 @@ if (!flag('--heap-only') && !flag('--expect-mismatch')) {
               }
               check(`${tag} reaches Play, loads ground, ${secureChat ? 'signs what they say' : 'chats'} and leaves`,
                 r.played && log.includes(`<${name}> probe-`) && log.includes(marker), `${r.chunks} chunks`)
+              // The server marks what nobody signed.
+              if (chatKeys) check(`${tag} is heard as ${protocol <= 760 ? 'not secure' : 'signed'}`, log.includes(`[Not Secure] <${name}> probe-`) === protocol <= 760)
             }
           } catch (err) {
             const { joins, lookups } = attempt.counts()
@@ -268,9 +273,9 @@ if (!flag('--heap-only') && !flag('--expect-mismatch')) {
         }
         if (results.slice(start).every(Boolean)) authenticated[protocol] = { online: true }
       }
-      if (secureChat) {
+      if (chatKeys) {
         const said = proc.lines.filter(line => /WARN\]: .*can't chat on this server/.test(line)).length
-        const wanted = legacyProtocols.some(id => id <= 760) ? 1 : 0
+        const wanted = secureChat && legacyProtocols.some(id => id <= 760) ? 1 : 0
         check('the log says who can\'t chat, once and only where it happens', said === wanted, `${said} times`)
       }
       // How long its calls took, for whoever reads this.
