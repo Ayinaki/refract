@@ -113,10 +113,8 @@ packets. What is left:
 
 - **Windows**: [WINDOWS](../WINDOWS.md) has what opens as what, and which versions bots have played every check on. The versions
   in between are left, and so are the ones it names as not played with latency.
-- **A click on a slow connection shows its result, then the old picture, then the result again**: from 1.17 on for a filled bundle, and from
-  1.21.5 on for an item the client has a stand-in for, such as a copper sword on 1.21.8: the click names it only by a checksum. Nothing is lost.
-  *Measured* with `fast-clicks` with 200 ms there and back. Up to 1.16.5 `engine/steady.calx` keeps such answers back. For the stand-ins each step could note the checksum of the `custom_data` it sends down, with the
-  real item, and look a click up in that.
+- **A click on a filled bundle shows its result, then the old picture, then the result again**, from 1.17 on on a slow connection. Nothing is lost.
+  *Measured* with `fast-clicks` with 200 ms there and back. Every other stack stays as the player clicked it (`engine/steady.calx`, `engine/checksums.calx`).
 
 ### Entities
 
