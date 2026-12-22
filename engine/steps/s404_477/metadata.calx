@@ -5,7 +5,7 @@ import step.{Ctx}
 import steps.s404_477.stacks.{slot}
 import steps.s404_477.store.{Store}
 import steps.s498_573.forms.{value}
-import types.v1161.{S_BOOLEAN, S_BYTE, S_ITEM, S_INT, S_VILLAGER_DATA, S_OPTIONAL_UNSIGNED_INT, S_BLOCK_POS, S_OPTIONAL_BLOCK_POS, next}
+import types.v1161.{MAX_COMPONENT, S_BOOLEAN, S_BYTE, S_ITEM, S_INT, S_VILLAGER_DATA, S_OPTIONAL_COMPONENT, S_OPTIONAL_UNSIGNED_INT, S_BLOCK_POS, S_OPTIONAL_BLOCK_POS, next}
 import wire.{Writer}
 
 pub const PLAYER: i32 = 100
@@ -88,6 +88,26 @@ fn profession(id: i32) -> i32 {
     }
 }
 
+/// The kind of mount with an inventory that `kind` is, as its translation key ends, or none.
+pub fn mount(kind: i32) -> str? {
+    return match kind {
+        12 => some("donkey"),
+        31 => some("horse"),
+        38 | 75 => some("llama"),
+        48 => some("mule"),
+        66 => some("skeleton_horse"),
+        95 => some("zombie_horse"),
+        _ => none,
+    }
+}
+
+// Keeps the name tag of entity `id`, which comes next, for the title of its window. Reads nothing.
+fn name_tag(ctx: mut Ctx<Store>, id: i32) ! Error {
+    let start = ctx.r.mark()
+    if try ctx.r.present() { ctx.store.names.insert(id, try ctx.r.string(MAX_COMPONENT)) } else { _ = ctx.store.names.remove(id) }
+    ctx.r.seek(start)
+}
+
 /// Emit bed events only after the client knows the player.
 pub fn entries(ctx: mut Ctx<Store>, id: i32, kind: i32, name: str, w: mut Writer) ! Error {
     var bed = Writer.new()
@@ -115,6 +135,7 @@ pub fn entries(ctx: mut Ctx<Store>, id: i32, kind: i32, name: str, w: mut Writer
             try value(ctx.store.down, e.serializer, mut ctx.r, mut gone)
             continue
         }
+        if e.index == 2 and e.serializer == S_OPTIONAL_COMPONENT and mount(kind) != none { try name_tag(mut ctx, id) }
         w.u8(index)
         if living(kind) and e.index == 13 and e.serializer == S_BYTE {
             let flags = try ctx.r.u8()
