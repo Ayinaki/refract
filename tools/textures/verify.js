@@ -28,6 +28,9 @@ export function faults (pack, client, protocol) {
     if (path.endsWith('.png')) {
       const [width, height] = [bytes.readUInt32BE(16), bytes.readUInt32BE(20)]
       if (width !== height && !path.includes('/entity/') && !has(`${path}.mcmeta`)) out.push(`${path} is ${width} by ${height}, and doesn't move`)
+      // Before 1.13 Java's own reader opens it: gray without a palette comes out too bright, and what tRNS clears black.
+      const gray = bytes[25] === 0 || bytes[25] === 4
+      if (protocol < 393 && (gray || (bytes[25] === 2 && bytes.includes('tRNS')))) out.push(`${path} is kept in a way the game misreads`)
       continue
     }
     let json
