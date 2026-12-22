@@ -16,6 +16,8 @@ pub struct Store {
     pub up: Ids
     pub positions: Map<i32, (f64, f64, f64)>
     pub kinds: Map<i32, i32>
+    /// The names players gave to mounts, as JSON.
+    pub names: Map<i32, String>
     pub player: i32?
     pub difficulty: u8
     pub biomes: IdMap
@@ -30,7 +32,7 @@ pub struct Store {
 
 /// Start with the two adjacent registry tables.
 pub fn new_store() -> Store {
-    return Store { down: Ids.between(477, 404)!, up: Ids.between(404, 477)!, kinds: Map<i32, i32>(), positions: Map<i32, (f64, f64, f64)>(), player: none, dimension: none, difficulty: 2, biomes: load().table(477, 404, Registry.Biome)!, effects: load().table(477, 404, Registry.Effect)!, lights: Map<i64, Light>(), sleeping: Set<i32>(), omitted: Set<String>(), menu: -1, closed: none }
+    return Store { down: Ids.between(477, 404)!, up: Ids.between(404, 477)!, kinds: Map<i32, i32>(), names: Map<i32, String>(), positions: Map<i32, (f64, f64, f64)>(), player: none, dimension: none, difficulty: 2, biomes: load().table(477, 404, Registry.Biome)!, effects: load().table(477, 404, Registry.Effect)!, lights: Map<i64, Light>(), sleeping: Set<i32>(), omitted: Set<String>(), menu: -1, closed: none }
 }
 
 impl Store {
