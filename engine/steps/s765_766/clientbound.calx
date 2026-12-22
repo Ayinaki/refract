@@ -313,17 +313,27 @@ impl Handler<Store> for LevelParticles {
     }
 }
 
-/// The sounds of a bursting wind charge, by their 1.20.6 numbers. 1.20.4 has their recordings under these
-/// names, but no number for them (`mappings.sounds`, `BY_NAME`). 1.20.2 and older play one sound for every explosion.
-const WIND_BURSTS: [(i32, str); 2] = [(198, "minecraft:entity.breeze.wind_burst"), (1526, "minecraft:entity.wind_charge.wind_burst")]
+/// The sounds of the game's own explosions, by their 1.20.6 numbers. 1.20.3 and 1.20.4 read the sound of an explosion as a
+/// name, never as a number (`ClientboundExplodePacket` of the 1.20.4 jar), and have the recordings of the last two under
+/// these names, but no number for them (`mappings.sounds`, `BY_NAME`). 1.20.2 and older play one sound for every explosion.
+const BLASTS: [(i32, str); 3] = [(576, "minecraft:entity.generic.explode"), (198, "minecraft:entity.breeze.wind_burst"), (1526, "minecraft:entity.wind_charge.wind_burst")]
+/// The game's name for no sound at all.
+const SILENCE: str = "minecraft:intentionally_empty"
+/// `SoundSource.BLOCKS`, and how loud and how high the client plays an explosion itself.
+const BLOCKS: i32 = 4
+const LOUDNESS: f32 = 4.0
+const PITCH: f32 = 0.7
 
 /// `explosion` (vanilla `explode`): the two particles and the sound. A particle that doesn't fit
-/// becomes 1.20.4's `explosion`.
+/// becomes 1.20.4's `explosion`. A sound without a name in `BLASTS` is played by a packet of its own.
 pub struct Explode {}
 
 impl Handler<Store> for Explode {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try ctx.r.copy_to(mut ctx.w, 28usize)
+        let (x, y, z) = (try ctx.r.f64(), try ctx.r.f64(), try ctx.r.f64())
+        for at in [x, y, z] { ctx.w.f64(at) }
+        // The radius.
+        try ctx.r.copy_to(mut ctx.w, 4usize)
         let n = try ctx.r.count(MAX_LIST)
         ctx.w.varint(i32.wrap(n))
         // The blocks, three bytes each, the player's knockback, the block interaction.
@@ -334,20 +344,26 @@ impl Handler<Store> for Explode {
             write_particle(mut ctx.w, p)
         }
         let v = try ctx.r.varint()
-        for (id, name) in WIND_BURSTS {
-            if v == id + 1 {
-                ctx.w.varint(0)
-                ctx.w.string(name, MAX_STRING)
-                ctx.w.present(false)
-                return
-            }
-        }
         if v == 0 {
-            ctx.w.varint(0)
             ctx.r.copy_rest_to(mut ctx.w)
-        } else {
-            ctx.w.varint(1 + (try ctx.store.down.sound(v - 1)))
+            return
         }
+        var name = SILENCE
+        for (id, known) in BLASTS {
+            if v == id + 1 { name = known }
+        }
+        ctx.w.string(name, MAX_STRING)
+        ctx.w.present(false)
+        if name != SILENCE { return }
+        let to = (try ctx.store.down.played(v - 1)) else { return }
+        var out = Writer.new()
+        out.varint(to + 1)
+        out.varint(BLOCKS)
+        for at in [x, y, z] { out.i32(i32.saturate((at * 8.0).floor())) }
+        out.f32(LOUDNESS)
+        out.f32(PITCH)
+        out.i64(0)
+        ctx.to_client("sound_effect", out)
     }
 }
 

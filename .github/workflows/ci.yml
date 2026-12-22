@@ -272,7 +272,7 @@ jobs:
   # A branch can read what main has in the cache and nothing of another branch's. So the server at the commit
   # plugin/get-sdk.sh pins is built here, once for each new commit, and every run of real-client.yml finds it.
   calcite:
-    name: Calcite for the other workflows
+    name: Calcite and a display for the other workflows
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -290,6 +290,9 @@ jobs:
       - uses: ./.github/actions/calcite
         with:
           commit: ${{ env.COMMIT }}
+      - uses: ./.github/actions/display
+        with:
+          store: true
 
   tidy:
     name: Throw away old caches
