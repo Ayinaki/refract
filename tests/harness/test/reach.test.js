@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
-import { SWEEPS, graph, isNodeTest, reach, readSources, releases } from '../lib/reach.js'
+import { SWEEPS, graph, reach, readSources, releases } from '../lib/reach.js'
 import { repoRoot } from '../lib/paths.js'
 
 const table = "  [47, ['1.8.8', '1.8.9']],\n  [340, ['1.12.2']],\n  [755, ['1.17']],\n  [765, ['1.20.4']],\n  [779, ['26.4.1']]\n"
@@ -116,12 +116,4 @@ test('it reads the repository as it is', () => {
   assert.deepEqual([all, tests.includes('engine/steps/looks_test.calx'), tests.length < 100, sweeps], [false, true, true, SWEEPS])
 })
 
-test('it knows every check that ci runs', () => {
-  const workflow = fs.readFileSync(new URL('../../../.github/workflows/ci.yml', import.meta.url), 'utf8')
-  const sweeps = [...workflow.matchAll(/^ +node tests\/harness\/bin\/([\w-]+)\.js "\$RUNNER_TEMP\/xlate"/gm)].map(m => m[1])
-  assert.deepEqual(sweeps, SWEEPS)
-  const real = Object.keys(readSources(repoRoot()))
-  const named = [...workflow.matchAll(/[\w./-]+\.test\.m?js/g)].map(m => m[0].replace(/^(\.\.\/)+/, ''))
-  assert.ok(named.length >= 4)
-  for (const file of named) assert.ok(real.includes(file) && isNodeTest(file), file)
-})
+// That it knows every check of `ci` is tested where those are listed: .github/scripts/ci-plan.test.mjs.

@@ -34,8 +34,8 @@ if (values.verify) {
   const known = new Map()
   for (const name of fs.readdirSync(values.verify)) {
     const [check, ...opened] = fs.readFileSync(path.join(values.verify, name), 'utf8').split('\n').filter(Boolean)
-    // It asks about the repository as it is, so it opens everything. lib/reach.js reaches everything itself.
-    if (check === 'tests/harness/test/reach.test.js') continue
+    // They ask about the repository as it is, so they open everything. lib/reach.js reaches everything itself.
+    if (['tests/harness/test/reach.test.js', '.github/scripts/ci-plan.test.mjs'].includes(check)) continue
     for (const file of opened.filter(f => f in sources && f !== check)) {
       if (!known.has(file)) {
         const { node, sweeps, itemTable, docs } = reach([file], sources)
