@@ -1,8 +1,12 @@
 // Which jobs `ci` starts, from what a change reaches (tests/harness/bin/reach.js). Reads its answer from the file it is
-// given, and writes one `name=value` a line for $GITHUB_OUTPUT. Without a file, as on main, everything runs. So it does when
+// given, and writes one `name=value` a line for $GITHUB_OUTPUT. Without a file, as at night, everything runs. So it does when
 // the answer can't be read or has something in it this doesn't know: docs/dev/CI.md, "Only what a change reaches".
 //
 //   node .github/scripts/ci-plan.mjs [reach.json] >> "$GITHUB_OUTPUT"
+//   node .github/scripts/ci-plan.mjs reach.json --since <commit> >> "$GITHUB_OUTPUT"
+//
+// `--since` is for main: the answer is about what has changed since that commit, where every check was green. A check it doesn't
+// reach would read the same files byte for byte. The sweeps that do run look at every version then.
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
@@ -135,9 +139,12 @@ export function plan (reached) {
 }
 
 /** What the run says of it on its page. */
-export function inWords (jobs, reached) {
+export function inWords (jobs, reached, since) {
   const count = (list, one) => `${list.length} ${one}${list.length === 1 ? '' : 's'}`
   if (reached.all) return ['**Everything runs.**', ...reached.why.slice(0, 20).map(w => `- ${w}`)]
+  const rest = since
+    ? `What isn't run reads nothing that has changed since ${since}, the last commit of main where every check was green. The nightly runs everything.`
+    : '`main` runs all of this on every version when this is merged, and the nightly everything.'
   const lines = [
     [jobs.check.length, `\`calx check\` of ${count(reached.calx, 'file')}, \`calx fmt\` of ${reached.fmt.length}`],
     [jobs.test.length, `\`calx test\` of ${count(reached.tests, 'file')}`],
@@ -161,15 +168,17 @@ export function inWords (jobs, reached) {
     : []
   return [`**Runs:** ${runs.join('; ') || 'nothing, as the change reaches no check'}.`,
     `**Not reached, so not run:** ${left.join(', ') || 'nothing'}.`, ...versions,
-    '`main` runs everything when this is merged.', ...reached.why.slice(0, 20).map(w => `- ${w}`)]
+    rest, ...reached.why.slice(0, 20).map(w => `- ${w}`)]
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [file] = process.argv.slice(2)
-  let reached = { ...EVERYTHING, why: ['This is no pull request.'] }
+  const [file, option, since] = process.argv.slice(2)
+  if (option && (option !== '--since' || !/^[0-9a-f]{40}$/.test(since))) throw new Error('usage: ci-plan.mjs [reach.json [--since <commit>]]')
+  let reached = { ...EVERYTHING, why: ['There is nothing to compare with, so everything was asked for.'] }
   if (file) {
     try {
       reached = understood(JSON.parse(fs.readFileSync(file, 'utf8')))
+      if (since) reached = { ...reached, sweepSome: [], sweepWhole: [] }
     } catch (e) {
       reached = { ...EVERYTHING, why: [`What the change reaches is not known: ${e.message}`] }
       console.error(`::warning::${reached.why[0].replace(/\s+/g, ' ')}`)
@@ -177,7 +186,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   const jobs = plan(reached)
   for (const [name, value] of Object.entries(jobs)) console.log(`${name}=${JSON.stringify(value)}`)
-  const words = inWords(jobs, reached).join('\n') + '\n'
+  const words = inWords(jobs, reached, since).join('\n') + '\n'
   process.stderr.write(words)
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, words)
 }

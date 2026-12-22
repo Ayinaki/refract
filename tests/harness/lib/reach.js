@@ -37,7 +37,9 @@ const READS = [
 /** They ask about the repository as it is, so they open every file. A change to what they test reaches them by its ties. */
 export const ASKS_ALL = new Set(['tests/harness/test/reach.test.js', 'tests/harness/test/check.test.js', '.github/scripts/ci-plan.test.mjs'])
 // Whatever decides how the checks themselves run, and this program.
-const EVERYTHING = /^\.github\/|^\.git|(^|\/)(package(-lock)?\.json|calx\.toml|calx\.lock)$|^plugin\/get-sdk\.sh$|^tests\/harness\/(lib\/(reach|reads)|bin\/reach)\.js$/
+const EVERYTHING = /^\.git(?!hub\/)|(^|\/)(package(-lock)?\.json|calx\.toml|calx\.lock)$|^plugin\/get-sdk\.sh$|^tests\/harness\/(lib\/(reach|reads)|bin\/reach)\.js$/
+const ON_GITHUB = /^\.github\//
+const CI = '.github/workflows/ci.yml'
 // Read by people. A program that does read one names it, and then it counts.
 const FOR_PEOPLE = /^(docs|assets)\/|\.md$|\.java$|^upstream\/probe\/|(^|\/)\.gitignore$/
 
@@ -84,7 +86,7 @@ export function graph (sources) {
   const namesOf = (file, text, wanted = () => true) => { for (const name of named(text)) if (wanted(name)) for (const one of byEnd.get(name) ?? []) uses(file, one) }
 
   for (const [file, text] of Object.entries(sources)) {
-    if (text === null || EVERYTHING.test(file)) continue
+    if (text === null || EVERYTHING.test(file) || (ON_GITHUB.test(file) && !isNodeTest(file))) continue
     if (inCi(file)) {
       const root = packages.find(p => file.startsWith(`${p}/`))
       if (!root) throw new Error(`${file} is in no package`)
@@ -154,6 +156,31 @@ const turned = new WeakMap()
 /** Those of `calx` that no other of them imports. The compiler checks all of what a file imports, tests and unused things too. */
 const entries = (calx, users) => calx.filter(f => !users[f].some(user => inCi(user) && calx.includes(user)))
 
+const onGithub = new WeakMap()
+/** The files `ci.yml` uses, and those the other workflows use, as two sets. */
+function githubFiles (sources) {
+  if (!onGithub.has(sources)) {
+    const ofCi = usedOnGithub([CI], sources)
+    onGithub.set(sources, { ofCi, ofOthers: usedOnGithub(Object.keys(sources).filter(f => /^\.github\/workflows\//.test(f) && !ofCi.has(f)), sources) })
+  }
+  return onGithub.get(sources)
+}
+
+/** The files under `.github` that the workflows in `from` use, themselves included: what each names, and what that names. */
+export function usedOnGithub (from, sources) {
+  const there = Object.keys(sources).filter(f => ON_GITHUB.test(f))
+  const seen = new Set(from.filter(f => f in sources))
+  for (const file of seen) {
+    // A comment that only tells of another file doesn't use it.
+    const text = (sources[file] ?? '').split('\n').filter(line => !/^\s*(#|\/\/|\*|\/\*)/.test(line)).join('\n')
+    for (const one of there) {
+      const name = one.endsWith('/action.yml') ? path.posix.dirname(one) : path.posix.basename(one)
+      if (text.includes(name)) seen.add(one)
+    }
+  }
+  return seen
+}
+
 /** The newest release of each protocol, oldest first, from the table in versions.js: `[[47, '1.8.9'], ...]`. */
 export function releases (table) {
   return [...table.matchAll(/^ {2}\[(\d+), \[.*'([\d.]+)'\]\],?\r?$/gm)].map(([, protocol, version]) => [Number(protocol), version]).sort((a, b) => a[0] - b[0])
@@ -189,9 +216,13 @@ export function reach (changed, sources) {
 
   const why = []
   try { users = graph(sources) } catch (e) { return all([e.message]) }
+  const { ofCi, ofOthers } = githubFiles(sources)
   for (const file of changed) {
     const known = file in sources
-    if (EVERYTHING.test(file)) why.push(`${file}: decides how the checks run`)
+    if (EVERYTHING.test(file) || ofCi.has(file)) why.push(`${file}: decides how the checks run`)
+    // The other workflows and what only they use. A Node test that reads one names it.
+    else if (known && (ofOthers.has(file) || (ON_GITHUB.test(file) && isNodeTest(file)))) continue
+    else if (ON_GITHUB.test(file)) why.push(`${file}: ${known ? 'nothing says who uses it' : 'is gone, and nobody can say who used it'}`)
     else if (!known && !FOR_PEOPLE.test(file) && !isTest(file)) why.push(`${file}: is gone, and nobody can say who used it`)
     else if (known && !inCi(file) && !isCode(file) && !FOR_PEOPLE.test(file) && !users[file].length) why.push(`${file}: nothing says who reads it`)
   }
@@ -243,7 +274,7 @@ const git = (root, ...args) => execFileSync('git', args, { cwd: root, encoding: 
 export function readSources (root) {
   const listed = new Set(git(root, '-c', 'core.quotepath=off', 'ls-files', '--cached', '--others', '--exclude-standard'))
   const there = [...listed].filter(f => fs.existsSync(path.join(root, f))).sort()
-  return Object.fromEntries(there.map(f => [f, inCi(f) || isCode(f) ? fs.readFileSync(path.join(root, f), 'utf8') : null]))
+  return Object.fromEntries(there.map(f => [f, inCi(f) || isCode(f) || (ON_GITHUB.test(f) && /\.(yml|sh)$/.test(f)) ? fs.readFileSync(path.join(root, f), 'utf8') : null]))
 }
 
 /** The files that differ between `base` and `head`, or between `base` and what is on disk. A renamed one is there under both names. */
