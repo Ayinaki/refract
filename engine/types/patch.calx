@@ -201,7 +201,7 @@ impl Patch {
     pub fn settle(mut self, ids: Ids, item: i32, mapped: i32, named: bool, kinds: (i32, i32)) -> i32 ! Error {
         if ids.down() {
             let known = stand_in(ids.from, item) else return mapped
-            try self.stand_for(ids, item, known.name, known.rarity, named, kinds)
+            try self.stand_for(ids, item, String(known.name), known.rarity, named, kinds)
             return mapped
         }
         return checked(ids.to, try self.restore(ids.to, kinds), item) ?? mapped
@@ -209,10 +209,10 @@ impl Patch {
 
     /// Marks the stack as standing in for `item` of the step's newer protocol, called `name`, which the
     /// stack gets if `named` and it has none of its own. `rarity` is as in `types.substitute.StandIn`.
-    pub fn stand_for(mut self, ids: Ids, item: i32, name: str, rarity: i32, named: bool, kinds: (i32, i32)) ! Error {
+    pub fn stand_for(mut self, ids: Ids, item: i32, name: String, rarity: i32, named: bool, kinds: (i32, i32)) ! Error {
         let hi = ids.from
         var fields = try self.custom_data()
-        let naming = named and name != "" and not self.has_name
+        let naming = named and not name.is_empty() and not self.has_name
         put_mark(mut fields, hi, item, naming)
         if let damage = try self.damaged() {
             if not self.own_uses() { try self.wear(wear_down(mut fields, hi, item, damage), damage) }
@@ -382,20 +382,20 @@ fn moved(out: List<(usize, usize)>, at: usize) -> usize {
 
 /// The key under which a client speaking `client` has a stand-in's name in its own language, if it does. That is so
 /// for the maps 26.3 made items of: before, they were filled maps with this name.
-pub fn own_word(name: str, client: i32) -> String? {
+pub fn own_word(name: String, client: i32) -> String? {
     if not name.ends_with(" Map") { return none }
-    return match find("item.minecraft.{String(name).to_lower_root().replace(" ", "_")}", client) {
+    return match find("item.minecraft.{name.to_lower_root().replace(" ", "_")}", client) {
         Known.As { key, .. } => some(key),
         _ => none,
     }
 }
 
 // A stand-in's name as a component: English, unless the client has a word of its own. `tint` is its colour, or "".
-fn name_for(name: str, client: i32, tint: str) -> Tag {
+fn name_for(name: String, client: i32, tint: str) -> Tag {
     let key = own_word(name, client)
-    if name == "" or (key == none and tint == "") { return Tag.String(String(name)) }
+    if name.is_empty() or (key == none and tint == "") { return Tag.String(name.copy()) }
     var fields = LinkedMap<String, Tag>()
-    fields.insert(String(if key == none { "text" } else { "translate" }), Tag.String(key ?? String(name)))
+    fields.insert(String(if key == none { "text" } else { "translate" }), Tag.String(key ?? name.copy()))
     if tint != "" { fields.insert(String("color"), Tag.String(String(tint))) }
     return Tag.Compound(fields)
 }
@@ -404,10 +404,10 @@ fn name_for(name: str, client: i32, tint: str) -> Tag {
 fn a_map_is_named_in_the_client_s_language() {
     var fields = LinkedMap<String, Tag>()
     fields.insert(String("translate"), Tag.String(String("filled_map.village_desert")))
-    assert(name_for("Desert Village Map", 764, "") == Tag.Compound(fields))
+    assert(name_for(String("Desert Village Map"), 764, "") == Tag.Compound(fields))
     // 1.20.1 has no such map.
-    assert(name_for("Desert Village Map", 763, "") == Tag.String(String("Desert Village Map")))
-    assert(name_for("Leaf Litter", 769, "") == Tag.String(String("Leaf Litter")))
+    assert(name_for(String("Desert Village Map"), 763, "") == Tag.String(String("Desert Village Map")))
+    assert(name_for(String("Leaf Litter"), 769, "") == Tag.String(String("Leaf Litter")))
 }
 
 // 1.21.5's test block (832) is epic, and 1.21.4 has a structure block for it. The client makes a rarer

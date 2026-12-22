@@ -37,7 +37,6 @@
 module steps.s777_778.items
 
 import nbt.tag.{Form, copy}
-import std.nbt.{Tag}
 import steps.s777_778.looks.{ItemLooks}
 import steps.s777_778.maps.{DISPENSE_BEHAVIOR, Maps, SILENT_777}
 import types.parts.{Parts}
