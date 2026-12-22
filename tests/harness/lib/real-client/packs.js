@@ -180,42 +180,57 @@ export function ownPack (version, changes = {}) {
   const client = CLIENTS.find(c => c.protocols.includes(toProtocol(version)))
   if (!client) throw new Error(`tools/textures/clients.js doesn't say what a pack for ${version} looks like`)
   const pink = plain([255, 0, 200])
+  // Up to 1.12.2 the folders of pictures are called otherwise, and a block without states has a word for that.
+  const old = client.format < 4
+  const flat = client.format === 1 ? 'builtin/generated' : 'minecraft:item/generated'
+  const [items, blocks, only, own] = old ? ['items', 'blocks', 'normal', 'own'] : ['item', 'block', '', 'minecraft:block/own']
+  const json = (value) => Buffer.from(JSON.stringify(value))
   return zip([
     ['pack.mcmeta', Buffer.from(JSON.stringify({ pack: { ...meta(client.format).pack, description: 'The pack of the server itself' } }))],
     ['assets/minecraft/textures/item/diamond.png', pink],
     ['assets/minecraft/textures/items/diamond.png', pink],
-    ...(changes.items ?? []).map(item => [`assets/minecraft/models/item/${item}.json`, Buffer.from('{"parent":"minecraft:item/generated","textures":{"layer0":"minecraft:item/diamond"}}')]),
+    ...(changes.items ?? []).map(item => [`assets/minecraft/models/item/${item}.json`, json({ parent: flat, textures: { layer0: `minecraft:${items}/diamond` } })]),
     // From 1.21.11 on a block can't have an item's picture.
-    ...(changes.blocks?.length ? [['assets/minecraft/textures/block/own.png', pink], ['assets/minecraft/models/block/own.json', Buffer.from('{"parent":"minecraft:block/cube_all","textures":{"all":"minecraft:block/own"}}')]] : []),
-    ...(changes.blocks ?? []).map(block => [`assets/minecraft/blockstates/${block}.json`, Buffer.from('{"variants":{"":{"model":"minecraft:block/own"}}}')])
+    ...(changes.blocks?.length ? [[`assets/minecraft/textures/${blocks}/own.png`, pink], ['assets/minecraft/models/block/own.json', json({ parent: 'minecraft:block/cube_all', textures: { all: `minecraft:${blocks}/own` } })]] : []),
+    ...(changes.blocks ?? []).map(block => [`assets/minecraft/blockstates/${block}.json`, json({ variants: { [only]: { model: own } } })]),
+    // Many small ones, as a pack with items of its own has them.
+    ...Array.from({ length: changes.files ?? 0 }, (_, i) => i % 2
+      ? [`assets/minecraft/models/item/custom/weapon_${i}.json`, json({ parent: flat, textures: { layer0: `own:item/weapon_${i}` } })]
+      : [`assets/own/textures/item/weapon_${i}.png`, pink]),
+    // Files nothing uses, 64 KB each, to make the pack as large as an owner's.
+    ...Array.from({ length: Math.ceil((changes.megabytes ?? 0) * 1e6 / 65536) }, (_, i) => [`assets/own/textures/${i}.png`, crypto.randomBytes(65536)])
   ])
 }
 
 /**
- * Hands out `bytes` on `port` and counts how often it is asked for them, by a game, and for their end, by
- * Refract. Without `bytes` nothing is there.
+ * Hands out `bytes` on `port` and counts how often it is asked for them, by a game, and by Refract for their end, and
+ * how many bytes go out in other parts. Without `bytes` nothing is there.
  */
 export async function serveOwn (port, bytes) {
   let asked = 0
   let ends = 0
+  let inParts = 0
   const server = http.createServer((req, res) => {
-    const last = Number(/^bytes=-(\d+)$/.exec(req.headers.range ?? '')?.[1] ?? 0)
-    if (last) ends++; else asked++
+    const [, first, last] = /^bytes=(\d*)-(\d+)$/.exec(req.headers.range ?? '') ?? []
+    if (!last) asked++; else if (!first) ends++
     if (!bytes) {
       res.writeHead(404)
       res.end()
       return
     }
-    const from = last ? Math.max(0, bytes.length - last) : 0
-    const range = last ? { 'content-range': `bytes ${from}-${bytes.length - 1}/${bytes.length}` } : {}
-    res.writeHead(last ? 206 : 200, { 'content-type': 'application/zip', 'content-length': bytes.length - from, ...range })
-    res.end(bytes.subarray(from))
+    const from = !last ? 0 : first ? Number(first) : Math.max(0, bytes.length - last)
+    const to = first ? Math.min(Number(last) + 1, bytes.length) : bytes.length
+    if (first) inParts += to - from
+    const range = last ? { 'content-range': `bytes ${from}-${to - 1}/${bytes.length}` } : {}
+    res.writeHead(last ? 206 : 200, { 'content-type': 'application/zip', 'content-length': to - from, ...range })
+    res.end(bytes.subarray(from, to))
   })
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve) })
   return {
     properties: { 'resource-pack': `http://127.0.0.1:${port}/own.zip`, 'resource-pack-sha1': crypto.createHash('sha1').update(bytes ?? '').digest('hex') },
     asked: () => asked,
     ends: () => ends,
+    inParts: () => inParts,
     stop: () => new Promise((resolve) => { server.close(resolve); server.closeAllConnections() })
   }
 }
