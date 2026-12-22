@@ -82,7 +82,7 @@ gh workflow run real-client.yml -f versions=all -f scenario=tour -f control=fals
   in the table in [plugin/README.md](../../plugin/README.md#what-your-players-see), nothing purple and black, a chest and a crafting grid with the right things in them, the world and the hotbar still there after death, the portal and the second join.
 - **A red one**: its `summary.md` says which part, and `client.log` and `server.log` lie beside it. Play that version once more before you call it a fault, with `-f versions=<version>`.
   If it says the client never started or a download failed, it says nothing about Refract. A lost connection is a reason to hold the release back.
-- **Record it**: `node tests/harness/bin/compatibility.js out/client-*/*/refract/report.json` writes the last column of [COMPATIBILITY](../COMPATIBILITY.md), passed and failed.
+- **Record it**: `node tests/harness/bin/compatibility.js out/client-*/*/refract/report.json` writes the column "Mojang's own game" of [COMPATIBILITY](../COMPATIBILITY.md), passed and failed.
   Record a version when its sheets have been read.
 
 The pack for 1.8 isn't in the visit, since a server offers it to nobody there by itself. `tests/harness/scenes/asked-on-1.8.json` with `pack=asked` plays that.

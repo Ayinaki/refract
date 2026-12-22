@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { colourOf, howMuch, lowest, percent, protocolsOf, rowsOf } from '../lib/how-much.js'
+import { bots, page, share, whatDiffers, wordsFor } from '../lib/compatibility-page.js'
+import { PROTOCOLS } from '../lib/versions.js'
+
+const numbers = howMuch()
+
+test('every protocol is counted, and the two that nothing is translated to have everything', () => {
+  assert.deepEqual([...numbers.keys()], PROTOCOLS)
+  for (const id of [778, 779]) {
+    const { use, ...looks } = numbers.get(id)
+    for (const n of [...Object.values(looks), ...Object.values(use)]) assert.equal(n.count, n.of)
+  }
+  for (const [id, n] of numbers) {
+    if (id < 778) for (const what of ['blocks', 'mobs']) assert.ok(n[what].count < n[what].of, `${what} on ${id}`)
+    assert.equal(n.sounds === null, id === 47, `sounds on ${id}`)
+  }
+})
+
+test('a share is rounded down and never gets a better colour than its number', () => {
+  const of = count => ({ count, of: 1000 })
+  assert.equal(percent(of(999)), 99)
+  assert.deepEqual([1000, 900, 899, 750, 749, 500, 499, 0].map(n => colourOf(of(n))[0]), ['green', 'green', 'yellow', 'yellow', 'orange', 'orange', 'red', 'red'])
+  assert.equal(share(null), 'not counted')
+  assert.equal(share(of(899)), '🟨 89 %')
+  assert.equal(lowest([of(900), of(500), of(700)]).count, 500)
+  assert.equal(lowest([of(900), null]), null)
+})
+
+test('versions and tables of the other pages are read whole or not at all', () => {
+  assert.deepEqual(protocolsOf('1.9 to 1.9.4'), [107, 108, 109, 110])
+  assert.deepEqual(protocolsOf('1.16.5'), [754])
+  assert.throws(() => protocolsOf('1.9 to 1.8'), /No such versions/)
+  assert.throws(() => protocolsOf('1.7.10'), /No such versions/)
+  const text = '# Page\n\n| A | B |\n|---|---|\n| 1 | x |\n\n| Client | Itself |\n|---|---:|\n| 1.8 | 71 |\n| 1.9 | 82 |\n\nEnd'
+  assert.deepEqual(rowsOf(text, ['Client', 'Itself']), [{ Client: '1.8', Itself: '71' }, { Client: '1.9', Itself: '82' }])
+  assert.throws(() => rowsOf(text, ['Client', 'Stand-in']), /No table with/)
+})
+
+test('what differs is told in the row of the newest version it goes for', () => {
+  const facts = whatDiffers([
+    { up_to: '26.3', from: '1.21.5', what: 'a is so', how: 'measured' },
+    { up_to: '1.21.1', what: 'b is so', how: 'read in code', readme: true }
+  ])
+  assert.equal(wordsFor(facts, ['26.3']), 'a is so (1.21.5 to 26.3)')
+  assert.equal(wordsFor(facts, ['1.21', '1.21.1']), 'b is so')
+  assert.equal(wordsFor(facts, ['1.21', '1.21.1', '1.21.2', '1.21.3']), 'b is so (up to 1.21.1)')
+  assert.equal(wordsFor(facts, ['1.8']), '')
+  const wrong = change => () => whatDiffers([{ up_to: '1.21.1', what: 'b is so', how: 'measured', ...change }])
+  assert.throws(wrong({ up_to: '1.21.99' }), /no version/)
+  assert.throws(wrong({ from: '26.3' }), /newer than/)
+  assert.throws(wrong({ how: 'heard' }), /what-differs/)
+  assert.throws(wrong({ what: 'A sentence.' }), /part of a sentence/)
+  assert.throws(wrong({ sure: 'yes' }), /what-differs/)
+  assert.throws(() => whatDiffers([...facts].reverse().map(f => ({ up_to: f.last, what: f.what, how: f.how }))), /newest versions go first/)
+})
+
+test('a row says what the bots did, and nothing passes that did not', () => {
+  assert.equal(bots({ join: true, play: true, online: true }), '✅')
+  assert.equal(bots({ join: true, play: false }), 'play failed, online login not tried')
+  assert.equal(bots(), 'join not tried, play not tried, online login not tried')
+  const text = page({ 47: { join: true, play: true, online: true, client: false } }, numbers, whatDiffers())
+  assert.equal(text.split('\n').filter(l => /^\| [\d.]+( to [\d.]+)? \| \d+ \|/.test(l)).length, PROTOCOLS.length)
+  assert.match(text, /\| 1\.8 to 1\.8\.9 \| 47 \| ✅ \| failed \|/)
+  assert.match(text, /\| 1\.12\.2 \| 340 \| join not tried, play not tried, online login not tried \| not played \|/)
+})

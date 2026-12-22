@@ -15,7 +15,8 @@ One section per area. Each entry says what a player notices, on which versions, 
 - **read in code**: follows from our code, the tables or the client's own files, not tried in play
 - **suspected**: a lead nobody has followed yet
 
-Take an entry out in the pull request that fixes it, and add what you find.
+Take an entry out in the pull request that fixes it, and add what you find. What a player notices in ordinary play also has a line in
+`docs/what-differs.json`, from which the [table of all versions](../COMPATIBILITY.md) is made ([how](TESTING.md#the-numbers-on-that-page)).
 
 ### Textures
 
