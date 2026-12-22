@@ -16,17 +16,17 @@ import { parseArgs } from 'node:util'
 import { aims } from './aims.js'
 import { chooseBlocks, dressBlocks } from './blocks.js'
 import { CLIENTS, meta } from './clients.js'
-import { dataFile, itemId, items, rarity, statesOf } from './data.js'
+import { dataFile, itemId, items, rarity } from './data.js'
 import { factsOf } from './facts.js'
 import { Files, text } from './files.js'
 import { NAMED, dressItems, dressWorn, staysFor } from './items.js'
 import { Jar, VERSION, fetchJar, locate } from './jar.js'
-import { BLOCKS } from './looks.js'
 import { above, below } from './mappings.js'
+import { FLAT, dressStones, oldStates } from './old.js'
 import { ASKS } from './match.js'
 import { Bytes, finish, plan, recipe } from './recipe.js'
 import { counts, report } from './report.js'
-import { faults, strangers } from './verify.js'
+import { faults, oldStrangers, strangers } from './verify.js'
 import { met } from './wanted.js'
 
 const HERE = fileURLToPath(new URL('./', import.meta.url))
@@ -41,22 +41,6 @@ const AIMS = path.join(HERE, 'aims.json')
 
 /** The first protocol whose models can go by how worn an item is. */
 const WORN = 107
-
-/** Pairs of state IDs for `pairs` of looks.js, in order and without those that change nothing. */
-export function resolve (pairs) {
-  const map = new Map()
-  for (const [[from, having], [to, wanted]] of pairs) {
-    for (const [id, props] of statesOf(from, having)) {
-      const kept = from === to ? { ...props, ...wanted } : wanted
-      const found = statesOf(to, kept)
-      if (found.length !== 1) throw new Error(`${to} ${JSON.stringify(kept)} is ${found.length} states`)
-      if (found[0][0] === id) continue
-      if (map.has(id)) throw new Error(`${from} ${JSON.stringify(props)} is sent as two states`)
-      map.set(id, found[0][0])
-    }
-  }
-  return [...map].sort((a, b) => a[0] - b[0])
-}
 
 /** [first, count, target, step]: `count` states from `first` go to `target`, `target + step`... */
 export function runs (pairs) {
@@ -74,33 +58,6 @@ export function runs (pairs) {
     out.push([from, 1, to, 0])
   }
   return out
-}
-
-// `cleared` with the states added that only end up on a carrier on their way down: 1.8 has no pale
-// oak, so a pale oak sapling about to grow is sent as an oak one about to grow.
-function strays (shown, cleared, client) {
-  const twin = new Map(cleared)
-  const out = new Map(cleared)
-  const sources = new Set(shown.map(p => p[0]))
-  const taken = new Map(shown.map(([, carrier]) => [client[carrier], twin.get(carrier)]))
-  for (const [id, end] of client.entries()) {
-    if (taken.has(end) && !sources.has(id) && !out.has(id)) out.set(id, taken.get(end))
-  }
-  return [...out].sort((a, b) => a[0] - b[0])
-}
-
-/** The block states a client with the pack gets as others: pairs of state IDs. */
-export function blockPairs (show, clear, client) {
-  // Two sources of one carrier would show one as the other.
-  const shown = resolve(show)
-  const cleared = strays(shown, resolve(clear), client)
-  const all = [...shown, ...cleared].sort((a, b) => a[0] - b[0])
-  if (new Set(all.map(p => p[0])).size !== all.length) throw new Error('a state is both shown and cleared')
-  const carriers = shown.map(p => p[1])
-  if (new Set(carriers).size !== carriers.length) throw new Error('two looks on one carrier')
-  const freed = new Set(cleared.map(p => p[0]))
-  for (const id of carriers) if (!freed.has(id)) throw new Error(`real blocks still use state ${id}`)
-  return all
 }
 
 /** The items a client lacks, each with the client's name for its stand-in. */
@@ -157,19 +114,23 @@ export async function make (entry, world, minecraftData) {
       ;({ looks, bases } = dressWorn(files, missing, named, name => lasts.get(named(name)), items))
     }
   }
-  const blocks = BLOCKS[version]?.(files)
-  if (blocks) looks.push(...blocks.swaps.map(([name, as]) => ({ id: itemId(name), name, as })))
-  const list = entry.blocks && dataFile(minecraftData, version, 'blocks')
+  const flat = protocol < FLAT
+  const list = entry.blocks && !flat && dataFile(minecraftData, version, 'blocks')
+  const up = above(protocol)
   const chosen = entry.blocks && chooseBlocks({
     ...world,
     newest: world,
-    client: { jar: client, facts: factsOf(FACTS, version, client) },
+    client: { jar: client, facts: !flat && factsOf(FACTS, version, client) },
     list,
+    old: flat && oldStates(FACTS, version, { up, next: await flattened(minecraftData) }),
     protocol,
     down: below(protocol),
-    up: above(protocol)
+    up
   })
   if (chosen) dressBlocks(files, chosen.shown)
+  // Among those told apart by their wear these have no number: they go as another item, and that is all.
+  const stones = chosen && flat ? dressStones(files, chosen.shown, new Set(looks.map(i => i.name))) : []
+  looks.push(...stones.map(({ name, as }) => ({ id: itemId(name), name, as, look: 0, uses: 0 })))
   if (!looks.length && !chosen?.shown.length) return null
   // On 1.8 an item gets no look of its own, only its block's, and up to 1.13.2 only some do. What an older one of
   // these games lacks besides, such as 1.11's iron nugget, stays its stand-in there. All that stack go as the same sword
@@ -177,12 +138,12 @@ export async function make (entry, world, minecraftData) {
   const dressed = new Set(looks.map(i => i.id))
   const worn = p => lackedWorn(p).filter(i => dressed.has(i.id)).map(i => [i.id, staysFor(i, items) ?? (items.get(i.name).stackSize > 1 || i.base)])
   const table = (p, registry) => registry === 'block_state' || protocol >= 477 ? below(p, registry) : worn(p)
-  for (const registry of [...(protocol < WORN ? [] : ['item']), ...(blocks || chosen ? ['block_state'] : [])]) {
+  for (const registry of [...(protocol < WORN ? [] : ['item']), ...(chosen ? ['block_state'] : [])]) {
     const own = table(protocol, registry).join()
     const other = protocols.find(p => table(p, registry).join() !== own)
     if (other) throw new Error(`${other} and ${protocol} can't share a pack: their tables of ${registry}s differ`)
   }
-  const pairs = chosen?.pairs ?? (blocks ? blockPairs(blocks.show, blocks.clear, below(protocol)) : [])
+  const pairs = chosen?.pairs ?? []
   return {
     version,
     protocols,
@@ -191,11 +152,20 @@ export async function make (entry, world, minecraftData) {
     items: looks.sort((a, b) => a.id - b.id),
     bases,
     lacks,
+    // The client's own stones, which go as others to make room and so are in `items` too.
+    swaps: stones.length / 2,
     list,
     chosen,
     states: runs(pairs),
     turns: chosen && protocol < ASKS ? turning(chosen, pairs, below(protocol)) : []
   }
+}
+
+// What the first game without numbers and damages knows of its blocks, for the games before it.
+let after
+async function flattened (minecraftData) {
+  after ??= { facts: factsOf(FACTS, '1.13.2', await fetchJar('1.13.2', OUT)), list: dataFile(minecraftData, '1.13.2', 'blocks'), down: below(404) }
+  return after
 }
 
 // The states, as [first, count], that a client without the server's word on each dig changes by itself
@@ -214,12 +184,13 @@ function turning ({ shown, states }, pairs, down) {
 }
 
 // The files of the client that `made` of files.js is made from.
-const filesOf = ({ file, pictures = [] }) => [file, ...pictures.map(p => p.file)].filter(Boolean)
+const filesOf = ({ file, pictures = [], more = [] }) => [file, ...pictures.map(p => p.file), ...more].filter(Boolean)
 
 // The games that speak `protocols`, as `1.16.2 to 1.16.5`.
 function spoken (protocols, newest, folder) {
   const all = JSON.parse(fs.readFileSync(path.join(folder, 'data/pc/common/protocolVersions.json'), 'utf8'))
-  const names = all.filter(v => protocols.includes(v.version) && /^\d+(\.\d+)+$/.test(v.minecraftVersion)).sort((a, b) => a.dataVersion - b.dataVersion).map(v => v.minecraftVersion)
+  // The numbers started over with 1.7: 47 was 1.4.2 as well.
+  const names = all.filter(v => protocols.includes(v.version) && v.usesNetty && /^\d+(\.\d+)+$/.test(v.minecraftVersion)).sort((a, b) => a.dataVersion - b.dataVersion).map(v => v.minecraftVersion)
   return !names.length || names[0] === newest ? newest : `${names[0]} to ${newest}`
 }
 
@@ -348,11 +319,11 @@ async function main () {
   const versions = there.map((p, i) => {
     const { sha1, size, files } = done.sizes[i]
     if (said.get(p.protocols[0]) !== sha1) throw new Error(`the engine makes another pack for ${p.version}: ${said.get(p.protocols[0])}, not ${sha1}`)
-    return { version: p.version, protocols: p.protocols, missingItems: p.lacks, items: p.items.length, states: p.states.reduce((n, r) => n + r[1], 0), files, size, sha1, ...(p.chosen && { blocks: counts(p.chosen) }) }
+    return { version: p.version, protocols: p.protocols, missingItems: p.lacks, items: p.items.length - p.swaps, states: p.states.reduce((n, r) => n + r[1], 0), files, size, sha1, ...(p.chosen && { blocks: counts(p.chosen) }) }
   })
   const wrong = there.flatMap((p, i) => {
     const zip = new Jar(p.version, '', fs.readFileSync(path.join(OUT, `${done.sizes[i].sha1}.zip`)))
-    const seen = p.chosen ? strangers(zip, p.client, newest, p.chosen.shown, p.list) : []
+    const seen = !p.chosen ? [] : p.list ? strangers(zip, p.client, newest, p.chosen.shown, p.list) : oldStrangers(zip, p.client, newest, p.chosen.shown)
     // From 1.21.2 an item names a model of its own, so looks for items alone change nothing the game has.
     const hides = p.protocols[0] >= NAMED && !p.states.length ? [...zip.files.keys()].filter(f => f.startsWith('assets/') && p.client.files.has(f)) : []
     return [...faults(zip, p.client, p.protocols[0]), ...seen, ...hides.map(f => `${f} is the game's own`)].map(f => `${p.version}: ${f}`)

@@ -21,7 +21,7 @@ The file is for Linux x64 and Windows x64. [What is new](https://github.com/Tryg
 Everyone plays in the same world. What a game doesn't know is shown as the closest thing it has, under its real name: leaf litter is a dead bush on 1.8.
 
 With a small resource pack that your server makes and hands out by itself, players see many newer things as they are: **every newer item on 1.14 and newer**, most that aren't blocks on 1.9 to
-1.13.2, and many [newer blocks](docs/BLOCK_LOOKS.md) on 1.13 to 26.3. The game asks each player once, and who says no plays on without. On 1.8
+1.13.2, and many [newer blocks](docs/BLOCK_LOOKS.md), though few before 1.13. The game asks each player once, and who says no plays on without. On 1.8
 [each player turns it on themselves](plugin/README.md#newer-textures-on-18), because of a bug in that game.
 
 [By version](plugin/README.md#what-your-players-see) · [Every item](docs/ITEMS.md) · [Every block with its own look](docs/BLOCK_LOOKS.md) · [How each block acts](docs/BLOCKS.md) · [Every mob](docs/ENTITIES.md) · [Every sound](docs/SOUNDS.md) · [Every window](docs/WINDOWS.md) · [What doesn't work yet](plugin/README.md#what-doesnt-work-yet)
@@ -45,7 +45,7 @@ Every version from 1.8 to 26.4.1 joins and plays. How much of 26.4.1 a player on
 | 1.17 to 1.18.2 | ✅ | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 61 % | 🟩 95 % | The same |
 | 1.14 to 1.16.5 | ✅ | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 89 % | The same, and players see 256 of the world's 384 blocks of height; candles, amethyst and other small blocks break at one click and come back until the server is through, and who walks into one is put back |
 | 1.13 to 1.13.2 | ✅ | 🟧 64 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟨 86 % | The same, and lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows |
-| 1.9 to 1.12.2 | ✅ | 🟥 28 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟨 82 % | The same |
+| 1.9 to 1.12.2 | ✅ | 🟥 32 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟨 82 % | The same |
 | 1.8 to 1.8.9 | ✅ | 🟥 27 % | 🟥 32 % | 🟥 43 % | not counted | 🟨 80 % | The same, and the pack is off until the player turns it on; there is no off hand and no attack cooldown to see; a mount shows one rider, and elytra can't be steered |
 
 🟩 90 % or more · 🟨 75 % or more · 🟧 50 % or more · 🟥 less, rounded down. A row has the number of its lowest version. **Use** is how many of all blocks, items and windows work just like on 26.4.1.
