@@ -288,29 +288,114 @@ fn the_servers_own_pack_comes_first() ! Error {
     }
 }
 
+// A client's action on the block at `at`: a packet with a number before the place and `after` behind it.
+fn act(rig: mut Rig, name: str, number: i32, at: Position, after: List<u8>) {
+    var w = Writer.new()
+    w.varint(number)
+    w.position(at, rig.client)
+    w.raw(after)
+    // From 1.19 on the client numbers its actions itself.
+    if rig.client >= 759 { w.varint(1) }
+    _ = rig.t.serverbound(id_of(rig.client, Bound.Serverbound, name), w.into_bytes(), mut rig.out)
+    assert(rig.out.around.is_empty(), "the server hasn't done it yet")
+}
+
+// Up to 1.18.2 a client keeps what it changes by itself beside a dig, so what the server has there is asked for.
+@test
+fn the_blocks_around_an_action_are_asked_for_once_it_is_done() {
+    for (client, turns) in [(754, true), (767, false)] {
+        var rig = Rig.new(client, ON)
+        rig.login()
+        _ = rig.server("chunk_batch_start", Writer.new())
+        assert(rig.answer(LOADED).is_empty())
+        let (dug, on, built) = (Position { x: 3, y: 64, z: -5 }, Position { x: 8, y: 70, z: 0 }, Position { x: 8, y: 71, z: 0 })
+        act(mut rig, "block_dig", 0, dug, [1])
+        act(mut rig, "block_dig", 2, dug, [1])
+        // On top of the block, which is side 1. Then where on it, and whether the player's head is in it.
+        act(mut rig, "block_place", 0, on, [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+        let answers: List<(i32, List<Position>)> = [(2, [dug]), (3, [on, built]), (3, [])]
+        for (number, places) in answers {
+            var w = Writer.new()
+            w.varint(number)
+            _ = rig.server("acknowledge_player_digging", w)
+            assert(rig.out.around.len() == (if turns { places.len() } else { 0 }), "{client}: {rig.out.around.len()} places after action {number}")
+            for (i, p) in rig.out.around.enumerate() { assert(p == places[i]) }
+        }
+    }
+}
+
+/// The states of a pack, as pairs of 26.4's. A newer block is shown on a state that its own blocks have
+/// left, so its second half is the first half of another pair.
+fn pairs_of(client: i32) -> (List<(i32, i32)>, List<(i32, i32)>) {
+    let runs = looks_for(client).states
+    var left = List<i32>()
+    for run in runs {
+        for i in 0..run.count { left.push(run.first + i) }
+    }
+    var (shown, cleared) = (List<(i32, i32)>(), List<(i32, i32)>())
+    var gone = List<bool>()
+    for _ in 0..40000 { gone.push(false) }
+    for id in left { gone[usize.wrap(id)] = true }
+    for run in runs {
+        for i in 0..run.count {
+            let pair = (run.first + i, run.target + i * run.step)
+            if gone[usize.wrap(pair.1)] { shown.push(pair) } else { cleared.push(pair) }
+        }
+    }
+    return (shown, cleared)
+}
+
 @test
 fn no_real_block_looks_like_a_stand_in() {
-    for client in CLIENTS {
+    for pack in packs() {
+        for client in pack.protocols {
+            let plain = below(client, Registry.BlockState)
+            let (shown, cleared) = pairs_of(client)
+            var dressed = plain.copy()
+            for (from, to) in shown { dressed[usize.wrap(from)] = plain[usize.wrap(to)] }
+            for (from, to) in cleared { dressed[usize.wrap(from)] = plain[usize.wrap(to)] }
+            // What each of the client's states that has a new look stands for, as 26.4 has it.
+            var stands = List<i32>()
+            for _ in 0..40000 { stands.push(-1) }
+            var count = 0usize
+            for (from, to) in shown {
+                let at = usize.wrap(dressed[usize.wrap(from)])
+                assert(stands[at] == -1 or stands[at] == to, "{client}: {from} is sent as {at}, and so is another look")
+                stands[at] = to
+                count += 1
+            }
+            var found = 0usize
+            for at in dressed {
+                if stands[usize.wrap(at)] != -1 { found += 1 }
+            }
+            assert(found == count, "{client}: {found} states are sent as one with a new look, {count} should be")
+            // A block that this client knows keeps its look: it goes as itself or as its twin.
+            for (from, to) in cleared {
+                assert(stands[usize.wrap(dressed[usize.wrap(from)])] == -1, "{client}: {from} goes as {to}")
+            }
+        }
+    }
+}
+
+@test
+fn every_block_with_a_look_goes_as_its_carrier() ! Error {
+    for pack in packs() {
+        let client = pack.protocols[0]
+        let (shown, cleared) = pairs_of(client)
+        if shown.is_empty() {
+            continue
+        }
         let plain = below(client, Registry.BlockState)
-        var dressed = plain.copy()
-        // The states that stand for something, and all the others.
-        var looks = List<(i32, i32)>()
-        for run in looks_for(client).states {
-            for i in 0..run.count {
-                dressed[usize.wrap(run.first + i)] = plain[usize.wrap(run.target + i * run.step)]
+        var rig = Rig.new(client, ON)
+        rig.login()
+        _ = rig.server("chunk_batch_start", Writer.new())
+        assert(rig.answer(LOADED).is_empty() and not rig.t.holding())
+        for list in [shown, cleared] {
+            for (from, to) in list {
+                _ = rig.block(from)
+                assert((try rig.shown()) == plain[usize.wrap(to)], "{client}: {from} should go as {to}")
             }
         }
-        for run in looks_for(client).states {
-            for i in 0..run.count {
-                // A stand-in is a block that this client lacks, so it had another's state.
-                let id = usize.wrap(run.first + i)
-                if plain[id] != dressed[id] and dressed.filter(|s| s == dressed[id]).len() == 1usize {
-                    looks.push((run.first + i, dressed[id]))
-                }
-            }
-        }
-        // 16 kinds of leaf litter, the moss block and the torchflower.
-        assert(looks.len() == 18usize, "{client}: {looks}")
     }
 }
 

@@ -7,6 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { removeDir, startCalcite } from './backend.js'
+import { isState, looksOf, stateId } from './block-looks.js'
 import { repoRoot } from './paths.js'
 import { portsFor } from './ports.js'
 import { faultLines } from './survival/diagnostics.js'
@@ -14,25 +15,25 @@ import { MineflayerDriver } from './survival/driver-mineflayer.js'
 import { ModernDriver } from './survival/driver-modern.js'
 import { ServerView } from './survival/server.js'
 import { gameVersionOf } from './versions.js'
+import { stateText } from '../../../tools/textures/shown.js'
 
 const FACINGS = ['north', 'east', 'south', 'west']
 const LITTER = FACINGS.flatMap(facing => [1, 2, 3, 4].map(amount => `leaf_litter[facing=${facing},segment_amount=${amount}]`))
-const PLATES = ['heavy_weighted_pressure_plate', 'light_weighted_pressure_plate']
 
-// [server block, 1.8.9 with the pack as id:damage, 1.16.5 with the pack, what lies under it]. Null
-// stands for the usual look.
+// [server block, 1.8.9 with the pack as id:damage, what lies under it]. Null stands for the usual look.
+// What newer games get is read from the table.
 const SCENE = [
-  ...LITTER.map((block, i) => [block, `${i < 14 ? 148 : 147}:${2 + i % 14}`, `${PLATES[i < 14 ? 0 : 1]}[power=${2 + i % 14}]`]),
-  ['torchflower', '6:8', 'oak_sapling[stage=1]'],
-  ['moss_block', '97:3', 'note_block[instrument=harp,note=1,powered=false]'],
+  ...LITTER.map((block, i) => [block, `${i < 14 ? 148 : 147}:${2 + i % 14}`]),
+  ['torchflower', '6:8'],
+  ['moss_block', '97:3'],
   // The real things keep a look of their own.
-  ['dead_bush', null, 'dead_bush', 'sand'],
-  ['heavy_weighted_pressure_plate[power=7]', '148:1', 'heavy_weighted_pressure_plate[power=1]'],
-  ['light_weighted_pressure_plate', '147:0', 'light_weighted_pressure_plate[power=0]'],
-  ['oak_sapling[stage=1]', '6:0', 'oak_sapling[stage=0]'],
-  ['infested_mossy_stone_bricks', '98:1', 'infested_mossy_stone_bricks'],
-  ['note_block[note=1]', '25:0', 'note_block[instrument=harp,note=0,powered=false]'],
-  ['stone', '1:0', 'stone']
+  ['dead_bush', null, 'sand'],
+  ['heavy_weighted_pressure_plate[power=7]', '148:1'],
+  ['light_weighted_pressure_plate', '147:0'],
+  ['oak_sapling[stage=1]', '6:0'],
+  ['infested_mossy_stone_bricks', '98:1'],
+  ['note_block[note=1]', '25:0'],
+  ['stone', '1:0']
 ]
 
 // [item, its number in 26.4, 1.8.9 with the pack as id:damage, what it goes as up to 1.21.3 if that
@@ -56,11 +57,18 @@ function dressedItem ([item, id, old, other], protocol, usual) {
   return protocol < 768 ? `${base} ${14000000 + id}` : `${base} minecraft:${item}`
 }
 
+// What is wrong with `seen` for a client that has the pack, or null.
+function dressedProblem ([block, old], protocol, seen, usual) {
+  if (protocol < 393) return seen === (old ?? usual) ? null : `expected ${old ?? usual}`
+  const goesAs = looksOf(protocol).get(stateId(block))
+  if (goesAs === undefined) return seen === usual ? null : `expected ${usual}`
+  const [, name, list] = /^([^[]+)(?:\[(.*)\])?$/.exec(seen ?? '') ?? []
+  const props = Object.fromEntries((list ?? '').split(',').filter(Boolean).map(p => p.split('=')))
+  return isState({ name, props }, goesAs) ? null : `expected ${stateText(goesAs)}`
+}
+
 // A server that is up, whether it started or took over from another process.
 const UP = /Done \([\d.]+s\)!|Took over (\d+|no) players?/
-
-// The clients whose packs have blocks.
-const WITH_BLOCKS = [47, 754]
 
 // How a game answers. 1.8 to 1.16.5 send "accepted" when the player says yes, and "loaded" or
 // "failed" once the download is done; "declined" can also come by itself.
@@ -174,10 +182,11 @@ async function visit ({ server, port, protocol, answer, username, trace, log }) 
 }
 
 function expect (report, protocol, dressed, usual) {
-  const at = protocol < 393 ? 1 : 2
   for (const row of SCENE) {
-    const want = (dressed && WITH_BLOCKS.includes(protocol) && row[at]) || usual.blocks[row[0]]
-    if (report.blocks?.[row[0]] !== want) report.problems.push(`${row[0]} shows as ${report.blocks?.[row[0]]}, expected ${want}`)
+    const [block] = row
+    const seen = report.blocks?.[block]
+    const why = dressed ? dressedProblem(row, protocol, seen, usual.blocks[block]) : seen === usual.blocks[block] ? null : `expected ${usual.blocks[block]}`
+    if (why) report.problems.push(`${block} shows as ${seen}, ${why}`)
   }
   for (const row of ITEMS) {
     const [item] = row
@@ -393,7 +402,7 @@ export async function runTextures ({ protocol, task, plugin, calcite, logDir, lo
       // Or a sapling grows into a tree while the bots look around.
       await shared.order('gamerule minecraft:random_tick_speed 0')
       await sleep(1000)
-      for (const [i, [block, , , ground]] of SCENE.entries()) {
+      for (const [i, [block, , ground]] of SCENE.entries()) {
         const p = place(i)
         if (ground) await shared.setBlock({ ...p, y: p.y - 1 }, ground)
         await shared.setBlock(p, block)
@@ -402,7 +411,7 @@ export async function runTextures ({ protocol, task, plugin, calcite, logDir, lo
         server: viewOf(`Refract${answer ?? name}${n ?? ''}`), port: ports.backend, protocol, answer,
         username: `Refract${answer ?? name}${n ?? ''}`, trace: path.join(logDir, `${name}-${answer ?? 'none'}.txt`), log
       }))
-      await shared.setBlock(LATER, 'leaf_litter[facing=south,segment_amount=3]')
+      await shared.setBlock(LATER, SCENE[10][0])
       await sleep(500)
       for (const { client, report: r } of visits) {
         if (client.ended) r.problems.push(client.ended)
@@ -423,11 +432,10 @@ export async function runTextures ({ protocol, task, plugin, calcite, logDir, lo
 
   const answers = Object.keys(ANSWERS)
   const visits = await withServer('on', { pluginConfig: on }, go => Promise.all(answers.map(a => go(a))))
-  const litter = SCENE[10][protocol < 393 ? 1 : 2]
   for (const [i, answer] of answers.entries()) {
     expect(visits[i], protocol, ANSWERS[answer].look, usual)
-    const want = ANSWERS[answer].look && WITH_BLOCKS.includes(protocol) ? litter : usual.later
-    if (visits[i].later !== want) visits[i].problems.push(`a later leaf litter shows as ${visits[i].later}, expected ${want}`)
+    const why = ANSWERS[answer].look ? dressedProblem(SCENE[10], protocol, visits[i].later, usual.later) : visits[i].later === usual.later ? null : `expected ${usual.later}`
+    if (why) visits[i].problems.push(`a later leaf litter shows as ${visits[i].later}, ${why}`)
   }
 
   // A server with a pack of its own: that one reaches the game, and nothing of Refract's.

@@ -1,5 +1,5 @@
-// Blocks shown by hand so far, on 1.8.9 and 1.16.5: what each pack shows, and on what. How the
-// carriers were chosen is in docs/dev/LEGACY_TEXTURES.md.
+// Blocks shown by hand so far, on 1.8.9: what the pack shows, and on what. From 1.13 on blocks.js finds
+// them. How the carriers were chosen is in docs/dev/LEGACY_TEXTURES.md.
 //
 // A *carrier* is a block state the client has twice: two states that look, and act, the same. The
 // engine sends real blocks as one of the two (`clear`) and the stand-in as the other (`show`), and
@@ -87,27 +87,4 @@ function v1_8 (files) {
   }
 }
 
-// 1.16.2 to 1.16.5. A note block looks the same whatever its instrument, note and signal. The
-// client itself changes the instrument when the block under it changes, so a look takes one note
-// and signal with every instrument.
-const NOTES = Array.from({ length: 25 }, (_, n) => n).flatMap(note => [true, false].map(powered => ({ note: String(note), powered: String(powered) })))
-const MOSS = { note: '1', powered: 'false' }
-
-function v1_16 (files) {
-  litter(files, 'block')
-  plateStates(files, name => `refract:block/${name}`, PLATES.map(p => `minecraft:block/${p}`), PLATES.map(p => `minecraft:block/${p}_down`))
-  for (const m of ['block/moss_block', 'block/torchflower']) files.model(m)
-  files.put('assets/minecraft/blockstates/oak_sapling.json', text({ variants: { 'stage=0': { model: 'minecraft:block/oak_sapling' }, 'stage=1': { model: 'minecraft:block/torchflower' } } }))
-  files.put('assets/minecraft/blockstates/note_block.json', text({
-    variants: Object.fromEntries(NOTES.map(n => [`note=${n.note},powered=${n.powered}`, {
-      model: n.note === MOSS.note && n.powered === MOSS.powered ? 'minecraft:block/moss_block' : 'minecraft:block/note_block'
-    }]))
-  }))
-  return {
-    show: [...plates.show, ...sapling.show, [['moss_block', {}], ['note_block', { instrument: 'harp', ...MOSS }]]],
-    clear: [...plates.clear, ...sapling.clear, [['note_block', {}], ['note_block', { note: '0', powered: 'false' }]]],
-    swaps: []
-  }
-}
-
-export const BLOCKS = { '1.8.9': v1_8, '1.16.5': v1_16 }
+export const BLOCKS = { '1.8.9': v1_8 }

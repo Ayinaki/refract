@@ -23,6 +23,22 @@ test('every item a game from 1.14 on lacks has a look', () => {
   for (const p of made.packs.filter(p => p.protocols[0] >= 477)) assert.equal(p.items, p.missingItems, p.version)
 })
 
+test('the page about blocks has the counts of the packs', () => {
+  const page = fs.readFileSync(new URL('../../docs/BLOCK_LOOKS.md', import.meta.url), 'utf8')
+  const rows = page.split('\n').filter(l => / \| \*\*\d+\*\* \| /.test(l)).map(l => l.split('|').slice(1, -1).map(c => c.trim()))
+  const packs = made.packs.filter(p => p.blocks)
+  assert.ok(packs.length)
+  assert.deepEqual(packs.map(p => p.version), CLIENTS.filter(c => c.blocks).map(c => c.version))
+  for (const [i, { version, blocks: b }] of packs.entries()) {
+    const [name, missing, shown, ...rest] = rows[i]
+    assert.ok(name.endsWith(version), `${name} is ${version}`)
+    assert.deepEqual([Number(missing), shown, rest.at(-1)], [b.missing, `**${b.shown}**`, `${b.used} of ${b.spare}`])
+    const left = Object.values(b.left).reduce((n, m) => n + m, 0)
+    assert.equal(rest.slice(0, -1).reduce((n, c) => n + Number(c), 0), left)
+    assert.equal(b.shown + left, b.missing)
+  }
+})
+
 test('nothing of Mojang\'s is here, and it is fetched from them', () => {
   const recipe = fs.readFileSync(engine('textures.bin')).toString('latin1')
   assert.match(recipe.slice(0, 200), /https:\/\/piston-data\.mojang\.com\/v1\/objects\/[0-9a-f]{40}\/client\.jar/)

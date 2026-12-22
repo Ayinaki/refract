@@ -19,9 +19,11 @@ Take an entry out in the pull request that fixes it, and add what you find.
 
 ### Textures
 
-- **Most newer blocks have no look of their own.** With the texture pack, a client on 1.8 or 1.16.2 to 1.16.5 sees leaf litter, moss
-  and the torchflower as themselves. Every other missing block is still a stand-in. *Measured.* How many can get a look per
-  version is counted in [LEGACY_TEXTURES](LEGACY_TEXTURES.md). Under way in #166 for 1.13 and newer.
+- **Most newer blocks have no look of their own.** With the texture pack, 1.16.2 to 1.16.5 shows 211 of the 548 blocks it lacks as
+  themselves, 1.21 and 1.21.1 65 of 251, and 1.8 three. Every other version shows none yet. *Measured.* Which blocks, and why not the others,
+  is in [BLOCK_LOOKS](../BLOCK_LOOKS.md). Next: the other versions from 1.13 to 26.3, then 1.8 to 1.12.2.
+- **A block with its own look can be picked as its carrier.** In creative on 1.21.3 and older a middle click on deepslate gives a note
+  block, because the game picks by itself. *Read in code.* Start: `engine/steps/s777_778/looks.calx`.
 - **Calcite can't serve the packs yet**, so an owner needs a web server for them. #164 lets the plugin hand them to the host.
   Left there: bots, Mojang's own 1.8.9, and a server behind a proxy.
 - **On 1.8 the server list has to allow resource packs first**, and nothing tells the player so. A chat message at the first join

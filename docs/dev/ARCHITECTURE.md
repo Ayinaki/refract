@@ -262,7 +262,10 @@ ways, as the two ends are once the logins are over.
   (`ctx.ask_block(at)`), for when the server refused something without saying what is there. The
   host answers by sending the client that block as the server would, through `clientbound` like
   any other packet. A host that can't may ignore them. The plugin sends the positions to
-  the player's region and reads the block there (`plugin/blocks.calx`).
+  the player's region and reads the block there (`plugin/blocks.calx`). `around` is the same for the
+  six blocks beside a place (`ctx.ask_around(at)`), which a client with a texture pack may have changed by
+  itself. There the plugin tells only those the pack uses that way and that have air beside them, so nothing a server
+  hides from its players is given away.
 
 A step can also say that a packet may wait (`Ctx.to_client_later`). Calcite gives one call 20 ms, and
 a player's whole recipe book is written anew by up to 40 steps. So `engine/later.calx` keeps it and

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import net from 'node:net'
 import { allowed, fill, librariesOf, offlineUuid, startLine } from '../lib/real-client/mojang.js'
 import { LOADED } from '../lib/real-client/client.js'
+import { PICTURE, galleryOf, pictures, spot } from '../lib/real-client/gallery.js'
 import { startGate } from '../lib/real-client/gate.js'
 import { newTroubles, rawKeys, shape, troubles } from '../lib/real-client/logs.js'
 import { aim, fromMiddle, slotPoint } from '../lib/real-client/player.js'
@@ -134,4 +135,19 @@ test('the gate lists the packs a client asks for', async () => {
   assert.deepEqual(gate.packs, [name])
   await gate.stop()
   server.close()
+})
+
+test('a gallery has every look of a pack once, and each block has a place of its own', () => {
+  assert.deepEqual(galleryOf(['1.16.5', '1.21.1'], '1.16.5'), ['1.16.5'])
+  assert.deepEqual(galleryOf(['1.16.5', '1.21.1'], '26.4.1'), ['1.16.5', '1.21.1'])
+  assert.deepEqual(galleryOf('1.16.5', '26.4.1'), ['1.16.5'])
+  for (const version of ['1.8.9', '1.16.5']) {
+    const all = pictures(version)
+    for (const { states } of all) assert.ok(states.length > 0 && states.length <= PICTURE)
+    const looks = all.filter(p => p.name.startsWith('looks')).flatMap(p => p.states)
+    assert.equal(new Set(looks).size, looks.length)
+    assert.ok(looks.some(s => s.startsWith('leaf_litter[')))
+  }
+  assert.equal(new Set(Array.from({ length: PICTURE }, (_, i) => spot(i).join())).size, PICTURE)
+  assert.deepEqual(pictures('1.12.2'), [])
 })

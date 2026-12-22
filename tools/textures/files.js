@@ -12,6 +12,12 @@ export const cut = (file, quarters, json) => ({ kind: 3, file, quarters, json })
 /** `file` with each [from, length, replacement] of `edits` done to its text, in order. */
 export const edit = (file, edits) => edits.length ? { kind: 4, file, edits } : copy(file)
 
+/**
+ * The model in `file` cut along the holes in `pictures`: [{ key, name, file }], where a picture without holes
+ * has no `file`. `how` as engine/textures/cutout.calx reads it.
+ */
+export const pieces = (file, how, pictures) => ({ kind: 5, file, how, pictures })
+
 /** A name such as `minecraft:block/stone` or `block/stone` as a path: `block/stone`. */
 export const bare = name => name.replace(/^minecraft:/, '')
 
@@ -80,6 +86,13 @@ function plain ({ name, __comment, comment, shade_direction_override: up, ...e }
   return up ? { ...e, shade: false } : e
 }
 
+// The file a model has its elements from: its own or one of its parents'.
+function shaped (jar, name) {
+  const file = `models/${bare(name)}.json`
+  const m = jar.json(file)
+  return m.elements ? file : shaped(jar, m.parent)
+}
+
 /** Collects the files one pack needs. `newest` and `client` are jars. */
 export class Files {
   constructor (newest, client, protocol) {
@@ -113,6 +126,47 @@ export class Files {
     for (const t of Object.values(m.textures ?? {})) this.texture(t.sprite ?? t)
   }
 
+  /**
+   * The model `name` without what the game colors by the biome: a face with a `tintindex` is colored on
+   * any block that has a color, also when the model's own block has none. Returns the name of the copy.
+   */
+  untinted (name) {
+    const path = bare(name)
+    const file = `models/${path}.json`
+    const m = this.newest.json(file)
+    const s = source(this.newest, file)
+    const parent = m.parent && resolve(this.newest, m.parent).elements && !m.elements ? this.untinted(m.parent) : null
+    if (m.parent) this.model(m.parent)
+    for (const t of Object.values(m.textures ?? {})) this.texture(t.sprite ?? t)
+    const edits = [
+      ...modelEdits(s, this.protocol),
+      ...changes(s, /"tintindex"\s*:\s*-?\d+\s*,\s*|,\s*"tintindex"\s*:\s*-?\d+/g, () => ''),
+      ...parent ? changes(s, /("parent"\s*:\s*)"[^"]+"/g, x => `${x[1]}"${parent}"`) : []
+    ].sort((a, b) => a[0] - b[0])
+    this.put(`assets/refract/models/${path}_plain.json`, edit(file, edits))
+    return `refract:${path}_plain`
+  }
+
+  /**
+   * The model `name` cut along the holes in its pictures, for blocks the client draws without. `holed` says
+   * of a picture whether it has any, `as` gives the name of another picture in place of one, for `mark`, and `plain` leaves out what the game colors by the biome. Returns
+   * the model's name.
+   */
+  pieces (name, holed, { plain = false, as = t => `minecraft:${t}`, mark = '' } = {}) {
+    const { elements, textures, flat } = resolve(this.newest, name)
+    const keys = [...new Set([...elements.flatMap(e => Object.values(e.faces).map(f => f.texture.slice(1))), ...textures.particle ? ['particle'] : []])]
+    const pictures = keys.map(key => {
+      const last = lastOf(textures, key)
+      const t = textures[last]
+      const own = as(t, last)
+      if (own === `minecraft:${t}`) this.texture(t)
+      return { key, name: own, file: key !== 'particle' && holed(t) ? `textures/${t}.png` : null }
+    })
+    const path = `${bare(name)}_pieces${mark}${plain ? '_plain' : ''}`
+    this.put(`assets/refract/models/${path}.json`, pieces(shaped(this.newest, name), (plain ? 1 : 0) + (flat ? 2 : 0), pictures))
+    return `refract:${path}`
+  }
+
   texture (name) {
     if (name.startsWith('#') || name.startsWith('refract:')) return
     const file = `textures/${bare(name)}.png`
@@ -137,6 +191,12 @@ export class Files {
   picture (file) {
     if (!this.client.has(file)) this.files.set(`assets/minecraft/${file}`, copy(file))
   }
+}
+
+/** The name a face's texture goes by that has a picture, and no other name, behind it. */
+export function lastOf (textures, key) {
+  while (textures[key]?.startsWith('#')) key = textures[key].slice(1)
+  return key
 }
 
 /** Every model an item definition names. */
