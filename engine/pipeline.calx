@@ -668,6 +668,10 @@ pub struct Output {
     /// client what `textures.theirs.left_message` makes of each, as a packet of the server's. A host that can't
     /// look leaves them, and the client then keeps the usual stand-ins.
     pub packs: List<String>
+    /// Whether a handler asked to hear when the client's own pack is served (`Ctx.await_pack`): send the client what
+    /// `steps.s777_778.packs.ready_message` makes of its address, or of none, as a packet of the server's. A host that says
+    /// `Settings.pack_coming` always answers, and soon.
+    pub awaits: bool
     /// If set, whether the server has to move what the player rides from now on, because the client
     /// can't (`mounts.calx`). It doesn't until the first time.
     pub steers: bool?
@@ -678,7 +682,7 @@ impl Output {
     pub fn new() -> Output {
         return Output {
             bytes: [], to_client: [], to_server: [], close: none, asks: [], recall: false, remember: none, around: [],
-            digs: [], packs: [], steers: none, problems: [],
+            digs: [], packs: [], awaits: false, steers: none, problems: [],
         }
     }
 
@@ -694,6 +698,7 @@ impl Output {
         self.around.clear()
         self.digs.clear()
         self.packs.clear()
+        self.awaits = false
         self.steers = none
         self.problems.clear()
     }
@@ -1842,6 +1847,7 @@ impl Translator {
                 Effect.Remember(what) => out.remember = some(what.copy()),
                 Effect.AskAround(place) => out.around.push(place),
                 Effect.AskPack(url) => out.packs.push(url.copy()),
+                Effect.AwaitPack => out.awaits = true,
                 Effect.Substituted(_) => {},
                 Effect.Untranslated(_) => {},
             }

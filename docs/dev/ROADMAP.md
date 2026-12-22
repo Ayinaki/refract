@@ -32,6 +32,8 @@ Take an entry out in the pull request that fixes it, and add what you find.
   front is the proxy's.
 - **After a yes in 1.8's chat, blocks already in sight keep their old look** until the player joins again. *Measured* with bots.
   Sending the chunks once more would mend it. Start: `settle` in `engine/steps/s777_778/packs.calx`.
+- **Who joins while the packs are made, on a server that takes more than ten seconds for them,** gets theirs only at the next join. *Measured* with
+  bots. The same would mend it, and Calcite has no call for that. Start: `asked` in `plugin/textures.calx`.
 - **Three items are lit a little differently in a slot** up to 1.16.5: `calibrated_sculk_sensor`, `shelf_mushroom` and `decorated_pot`.
   *Seen in Mojang's own client.* Those games can't light them from the front, see [LEGACY_TEXTURES](LEGACY_TEXTURES.md).
 

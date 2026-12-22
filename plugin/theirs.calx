@@ -80,16 +80,21 @@ impl Job {
 /// leaves the client with its usual stand-ins, which is no reason to fail the frame.
 pub fn ask_packs(net: NetCtx, current: Connection, protocol: i32, urls: List<String>) {
     for url in urls {
-        let ok(info) = net.connection_info(current) else return
-        let ok(tag) = from_bytes(info) else return
-        let ok(fields) = compound(tag) else return
-        let handle = long(fields, "handle") else return
+        let handle = handle_of(net, current) else return
         var w = Writer.new()
         w.i64(handle)
         w.varint(protocol)
         w.string(url, MAX_STRING)
         if let err(_) = net.message_send(MESSAGE_TARGET_GLOBAL, 0, u32.wrap(ASKED), w.into_bytes(), 0) { return }
     }
+}
+
+/// What the plugin's global part can name the connection by.
+pub fn handle_of(net: NetCtx, current: Connection) -> i64? {
+    let ok(info) = net.connection_info(current) else return none
+    let ok(tag) = from_bytes(info) else return none
+    let ok(fields) = compound(tag) else return none
+    return long(fields, "handle")
 }
 
 /// A connection's question arrived.
@@ -128,12 +133,17 @@ pub fn asked(g: GlobalCtx) ! AbiError {
 }
 
 fn job_at(g: GlobalCtx, at: u32) -> Job? {
-    let ok(kept) = g.data_read(DATA_OWNER_GLOBAL, 0, LIFETIME_SESSION, "theirs {at}") else return none
+    let bytes = kept_as(g, "theirs {at}") else return none
+    let ok(job) = Job.read(bytes) else return none
+    return some(job)
+}
+
+/// The bytes `keep_as` kept under `name`, if any.
+pub fn kept_as(g: GlobalCtx, name: String) -> List<u8>? {
+    let ok(kept) = g.data_read(DATA_OWNER_GLOBAL, 0, LIFETIME_SESSION, name) else return none
     let ok(tag) = from_bytes(kept) else return none
     let ok(fields) = compound(tag) else return none
-    if let Tag.ByteArray(signed) = fields.find(String("v")) {
-        if let ok(job) = Job.read(signed.map(|b| u8.wrap(b))) { return some(job) }
-    }
+    if let Tag.ByteArray(signed) = fields.find(String("v")) { return some(signed.map(|b| u8.wrap(b))) }
     return none
 }
 
@@ -143,9 +153,14 @@ fn long(fields: LinkedMap<String, Tag>, key: str) -> i64? {
 }
 
 fn keep(g: GlobalCtx, at: u32, job: Job) -> bool {
+    return keep_as(g, "theirs {at}", job.write())
+}
+
+/// Keeps bytes while the server runs. False if the host won't.
+pub fn keep_as(g: GlobalCtx, name: String, bytes: List<u8>) -> bool {
     var m = LinkedMap<String, Tag>()
-    m.insert(String("v"), Tag.ByteArray(job.write().map(|b| i8.wrap(b))))
-    match g.data_write(DATA_OWNER_GLOBAL, 0, LIFETIME_SESSION, "theirs {at}", to_bytes(Tag.Compound(m))) {
+    m.insert(String("v"), Tag.ByteArray(bytes.map(|b| i8.wrap(b))))
+    match g.data_write(DATA_OWNER_GLOBAL, 0, LIFETIME_SESSION, name, to_bytes(Tag.Compound(m))) {
         ok => return true,
         err(_) => return false,
     }
@@ -154,11 +169,14 @@ fn keep(g: GlobalCtx, at: u32, job: Job) -> bool {
 // Sends the connections that wait what is known. That reaches those in the world. Who isn't there yet
 // asks again on the way in.
 fn tell(g: GlobalCtx, job: mut Job) {
-    let payload = packet_names(NEW, State.Play, Bound.Clientbound)[..].position(|n| n == "custom_payload")!
-    for connection in job.waiting {
-        if let err(_) = g.packet_send(Connection { raw: connection }, PROTOCOL_STATE_PLAY, u32.wrap(payload), job.answer.copy()) { continue }
-    }
+    for connection in job.waiting { say(g, connection, job.answer) }
     job.waiting = []
+}
+
+/// Sends a connection a `custom_payload` for its translator.
+pub fn say(g: GlobalCtx, connection: u64, what: List<u8>) {
+    let payload = packet_names(NEW, State.Play, Bound.Clientbound)[..].position(|n| n == "custom_payload")!
+    if let err(_) = g.packet_send(Connection { raw: connection }, PROTOCOL_STATE_PLAY, u32.wrap(payload), what.copy()) { return }
 }
 
 fn fail_job(g: GlobalCtx, at: u32, job: mut Job, why: String) {

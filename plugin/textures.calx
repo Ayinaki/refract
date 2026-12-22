@@ -8,15 +8,24 @@
 /// get the usual stand-ins until the packs are there.
 module textures
 
-import calcite.{AbiError, AsyncOp, CAP_FILES, CAP_NET_HTTP, CAP_PERSISTENCE, Connection, DATA_OWNER_GLOBAL, FEATURE_ASYNC_IO, GlobalCtx, LIFETIME_SESSION, LOG_LEVEL_INFO, LOG_LEVEL_WARN, NetCtx, STATUS_DENIED, Task}
+import calcite.{AbiError, AsyncOp, CAP_FILES, CAP_NET_HTTP, CAP_PERSISTENCE, Connection, DATA_OWNER_GLOBAL, FEATURE_ASYNC_IO, GlobalCtx, LIFETIME_SESSION, LOG_LEVEL_INFO, LOG_LEVEL_WARN, MESSAGE_TARGET_GLOBAL, NetCtx, STATUS_DENIED, STATUS_NOT_FOUND, Task}
 import calcite.kit.{FileOp, PackSource, Request, TaskOn, cancel_task, compound, file, from_bytes, http, input, publish_pack, recall, remember, result, schedule, to_bytes, u64_le}
 import refract.settings.{Settings}
-import refract.steps.s777_778.packs.{setting_for}
+import refract.steps.s777_778.packs.{ready_message, setting_for}
 import refract.textures.looks.{Pack, pack_for, packs}
 import refract.textures.making
 import refract.textures.making.{Answer, Ask, FOLDER, Host, path_of}
 import refract.textures.recipe.{Changed, Part, Taken, recipe}
+import refract.wire.{Reader, Writer}
 import std.nbt.{Tag}
+import theirs.{handle_of, keep_as, kept_as, say}
+
+/// The message of a connection whose client waits for its pack: `blocks` and `theirs` have the numbers before it.
+pub const WAITS: u64 = 5
+/// How many ticks it waits at most: 10 seconds.
+const PATIENCE: i64 = 200
+/// Where those that wait are remembered: the connection, its pack, and the tick it came.
+const WAITING: str = "textures waiting"
 
 /// The callback number of `watch`, and how many ticks lie between two looks.
 pub const WATCH: u32 = 0x55000000
@@ -163,6 +172,7 @@ pub fn start(g: GlobalCtx, settings: Settings) ! AbiError {
 pub fn watch(g: GlobalCtx) ! AbiError {
     var s = try server(g)
     making.look(mut s)
+    answer(g, s)
 }
 
 /// Takes the result of one of the operations and goes on from there. False if `target` isn't
@@ -175,7 +185,100 @@ pub fn done(g: GlobalCtx, target: u64) -> bool ! AbiError {
     let r = try result(g, AsyncOp { raw: u64_le(try input(g)) })
     let hash = if let p = r.pack { p.sha1.copy() } else { String() }
     var s = try server(g)
-    return making.took(mut s, number, Answer { ok: r.ok, error: r.error, data: r.data, status: r.status, sha1: hash })
+    let ours = making.took(mut s, number, Answer { ok: r.ok, error: r.error, data: r.data, status: r.status, sha1: hash })
+    answer(g, s)
+    return ours
+}
+
+/// Has the global part say when the pack for `protocol` is served. False if it can't be asked.
+pub fn await_pack(net: NetCtx, current: Connection, protocol: i32) -> bool {
+    let handle = handle_of(net, current) else return false
+    var w = Writer.new()
+    w.i64(handle)
+    w.varint(protocol)
+    if let err(_) = net.message_send(MESSAGE_TARGET_GLOBAL, 0, u32.wrap(WAITS), w.into_bytes(), 0) { return false }
+    return true
+}
+
+/// A connection's question arrived.
+pub fn asked(g: GlobalCtx) ! AbiError {
+    var r = Reader.new(try g.invocation_input())
+    let ok(connection) = r.u64() else return
+    let ok(protocol) = r.varint() else return
+    let s = try server(g)
+    let at = s.all[..].position(|p| p.protocols.contains(protocol)) else return
+    var all = waiting(g)
+    // It asks with each batch of chunks.
+    if not all.any(|w| w.connection == connection) {
+        all.push(Waiting { connection: connection, pack: at, since: try g.server_tick() })
+        if not keep_as(g, String(WAITING), written(all)) {
+            say(g, connection, ready_message(String()))
+            return
+        }
+    }
+    answer(g, s)
+}
+
+struct Waiting {
+    connection: u64
+    pack: usize
+    since: i64
+}
+
+fn written(all: List<Waiting>) -> List<u8> {
+    var w = Writer.new()
+    for one in all {
+        w.u64(one.connection)
+        w.varint(i32.wrap(one.pack))
+        w.i64(one.since)
+    }
+    return w.into_bytes()
+}
+
+fn waiting(g: GlobalCtx) -> List<Waiting> {
+    return read_waiting(kept_as(g, String(WAITING)) ?? [])
+}
+
+fn read_waiting(bytes: own List<u8>) -> List<Waiting> {
+    var r = Reader.new(bytes)
+    var out = List<Waiting>()
+    while r.left() > 0usize {
+        let ok(connection) = r.u64() else break
+        let ok(pack) = r.varint() else break
+        let ok(since) = r.i64() else break
+        out.push(Waiting { connection: connection, pack: usize.wrap(pack), since: since })
+    }
+    return out
+}
+
+// Tells those that wait what is known of their packs by now.
+fn answer(g: GlobalCtx, s: Server) {
+    let all = waiting(g)
+    if all.is_empty() {
+        return
+    }
+    let ok(now) = g.server_tick() else return
+    var left = List<Waiting>()
+    for one in all {
+        match making.stands(s, one.pack) {
+            Served => {
+                let url = match g.resource_pack_url(Connection { raw: one.connection }, name_of(s.all[one.pack])) {
+                    ok(at) => at,
+                    err(_) => String(),
+                }
+                say(g, one.connection, ready_message(url))
+            },
+            Coming => {
+                if now - one.since < PATIENCE and now >= one.since {
+                    left.push(one)
+                } else {
+                    say(g, one.connection, ready_message(String()))
+                }
+            },
+            Never => say(g, one.connection, ready_message(String())),
+        }
+    }
+    if left.len() != all.len() { _ = keep_as(g, String(WAITING), written(left)) }
 }
 
 /// Ends it with a line in the log that says why.
@@ -183,6 +286,7 @@ pub fn give_up(g: GlobalCtx, why: String) {
     if let ok(s) = server(g) {
         var h = s
         making.give_up(mut h, why)
+        answer(g, h)
     }
 }
 
@@ -191,18 +295,29 @@ fn name_of(pack: Pack) -> String {
     return "{pack.protocols[0]}"
 }
 
-/// Where the client of `connection`, on `protocol`, gets its pack. Nothing if there is none for it,
-/// or none yet.
-pub fn pack_url(net: NetCtx, connection: Connection, protocol: i32, settings: Settings) -> String {
-    let pack = pack_for(protocol) else return String()
+/// Puts in `settings` where the client of `connection`, on `protocol`, gets its pack, and whether there may be one later
+/// if there is none yet.
+pub fn find(net: NetCtx, connection: Connection, protocol: i32, settings: mut Settings) {
+    let pack = pack_for(protocol) else return
     let e = match net.resource_pack_url(connection, name_of(pack)) {
-        ok(url) => return url,
+        ok(url) => {
+            settings.pack_url = url
+            return
+        },
         err(e) => e,
     }
+    settings.pack_coming = e.code == STATUS_NOT_FOUND
     if e.code == STATUS_DENIED and settings.flag(setting_for(protocol)) {
-        if let err(_) = net.log(LOG_LEVEL_WARN, "A player gets no newer textures: Calcite can't tell at which address their game reached it. Behind a proxy, set plugin-resource-pack-url in calcite.properties") { return String() }
+        if let err(_) = net.log(LOG_LEVEL_WARN, "A player gets no newer textures: Calcite can't tell at which address their game reached it. Behind a proxy, set plugin-resource-pack-url in calcite.properties") { return }
     }
-    return String()
+}
+
+@test
+fn who_waits_is_read_back() {
+    let all: List<Waiting> = [Waiting { connection: 1 << 60, pack: 29, since: -4 }, Waiting { connection: 7, pack: 0, since: 1 << 40 }]
+    let back = read_waiting(written(all))
+    assert(back.len() == 2usize and back[0].connection == 1 << 60 and back[0].pack == 29usize and back[0].since == -4 and back[1].since == 1 << 40)
+    assert(read_waiting([]).is_empty())
 }
 
 @test
