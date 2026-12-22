@@ -188,6 +188,12 @@ out. All *read in the client's files* unless it says otherwise.
 - **The check of online login is older than our texts** on 1.8 to 1.11.2. Since #145 a refused login says so in words there, as those games don't know the key, and `upstream/older-client.mjs` still
   expects the key. All else passes on 1.8 to 26.3. No workflow runs it: `release-file.yml` plays with `online-mode=false` only, so before a release it has to be run by hand.
 - **Scenes not run in Mojang's own client** ([REAL_CLIENTS](REAL_CLIENTS.md)): the scoreboard.
+- **Two errors in the game's own log**, each *seen once* in about 70 visits on 22 December. A visit goes red on such a line, and nothing leaves them out. The player noticed nothing of either.
+  - 1.8.9, run 51058637869: `[Client thread/ERROR]: Item entity 834 has no item?!`, a second after the player joined again from the server list, right behind the message about the pack and before the first
+    command. It came once and not on every tick, so the item did get its stack: *suspected* is a moment between the packet with the entity and the one with its data. The tour has no bee nest. What could
+    lie there is what the cow dropped. That run's plugin had #324 taken out, which touches the login and no item.
+  - 1.14.3, run 51056978835: `[Sound engine/ERROR]: Stop: Invalid name parameter.`, as the player went through the portal: seven seconds after `Teleported RefractReal to -2.5, 170, -3.5`, in the same second as the
+    advancement `We Need to Go Deeper`. *Suspected* is the game's own sound engine, stopping a sound it had already dropped with the world. Not tried on Mojang's own server.
 
 ## Translation and multiplayer checks
 

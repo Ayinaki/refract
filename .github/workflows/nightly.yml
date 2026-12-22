@@ -1,0 +1,28 @@
+# Lets Mojang's own client in all 52 versions visit what is on main, every night. A branch only has to play the versions
+# its change can reach (`versions=reached` of real-client.yml), and this finds what that, or two merges together, missed.
+# On the Calcite that main is pinned to: the newest public nightly may be older than what Refract asks for.
+name: nightly
+
+on:
+  schedule:
+    # When nobody waits for a machine.
+    - cron: "23 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  visits:
+    name: Visits
+    uses: ./.github/workflows/real-client.yml
+    with:
+      versions: all
+      scenario: tour
+      control: false
+      ref: ""
+      calcite: ""
+      file_run: ""
+      at_once: "25"
+      per_machine: "1"
