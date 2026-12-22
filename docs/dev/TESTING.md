@@ -1297,6 +1297,11 @@ machine the limits were set on, depending on the work. The limit is 4 million fo
 million for one that comes many times a minute. A call of the login has 2 million: every player needs it, and nobody gets in without. What a player sends stays below 0.9 million. What is over it and known to be is in `KNOWN` with a limit of its own. Add a case when you find
 something else that grows with a server's age, its players or its plugins.
 
+On some versions it also watches the memory. A player's heap gives nothing back until the player leaves, so a buffer that grows bit by
+bit leaves holes behind that nothing else fits in. The player gets 160 new chunks and a cow with each, inside a heap like the one Calcite gives
+(`xlate --memory`), and the heap may not take more than 1 MiB from the 40th chunk to the 160th. `KEEPS GROWING` means that something large is
+made without the room it needs: use `Writer.room` for it.
+
 ## The meaning of every field
 
 `semantics.js` sends every value of every field of every packet through one step at a time, both ways, and compares what each

@@ -408,7 +408,7 @@ impl Handler<Store> for Chunk {
         write(mut ctx.w, Form.Nameless, some(Tag.Compound(compound)))
         let size = try ctx.r.count(MAX_LIST * 8usize)
         var data = Reader.new(try ctx.r.bytes(size))
-        var out = Writer.new()
+        var out = Writer.room(data.left())
         try sections_counted(ctx.store.down.ids, mut data, mut out, ctx.store.sections)
         let bytes = out.into_bytes()
         ctx.w.varint(i32.wrap(bytes.len()))
