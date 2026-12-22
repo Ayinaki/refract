@@ -1,0 +1,50 @@
+# A trial: how long making the packs takes, and on what. Not for main.
+name: packs-time
+on:
+  push:
+    branches: ["proof/packs-*"]
+permissions:
+  contents: read
+env:
+  CALX_NO_UPDATE_CHECK: "1"
+jobs:
+  time:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the Calx release
+        run: grep -hoE '^  CALX_RELEASE: .*' .github/workflows/ci.yml | head -1 | sed -E 's/^ *CALX_RELEASE: *"?([^" ]*)"?.*/CALX_RELEASE=\1/' >> "$GITHUB_ENV"
+      - uses: ./.github/actions/calx
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+      - run: npm ci --no-audit --no-fund
+        working-directory: tests/harness
+      - name: Facts
+        run: |
+          mkdir -p build/textures
+          time node tools/textures/facts/fetch.mjs "$RUNNER_TEMP/facts"
+          time node tools/blocks/old-facts.mjs "$RUNNER_TEMP/old" 1.13 1.13.2
+          time node tools/textures/facts/thirteen.mjs "$RUNNER_TEMP/facts" "$RUNNER_TEMP/old"
+          ln -s "$RUNNER_TEMP/facts" build/textures/facts
+          ls build/textures/facts | grep -c json
+      - name: Build, counted
+        run: |
+          nproc; free -g | head -2
+          mkdir -p "$RUNNER_TEMP/profile"
+          time node --cpu-prof --cpu-prof-dir="$RUNNER_TEMP/profile" --import ./.github/scripts/count.mjs tools/textures/build.js --minecraft-data tests/harness/node_modules/minecraft-data/minecraft-data
+          git status --short; git diff --stat
+      - name: Build again
+        run: time node tools/textures/build.js --minecraft-data tests/harness/node_modules/minecraft-data/minecraft-data > /dev/null
+      - name: Where the time went
+        run: node .github/scripts/profile.mjs "$RUNNER_TEMP/profile"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: profile
+          path: ${{ runner.temp }}/profile
+          retention-days: 3
