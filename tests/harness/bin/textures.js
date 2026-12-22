@@ -83,7 +83,7 @@ run(async () => {
   for (const grant of values['update-from'] ? [false, true] : []) {
     const update = await runUpdate({ protocols: ['1.8.9', '1.12.2', '1.16.5', '1.20.1', '1.21.4', '26.4.1'].map(toProtocol), before: path.resolve(values['update-from']), plugin, grant, task: slot, calcite: values.calcite, logDir: path.join(logDir, grant ? 'update-with-grant' : 'update'), log })
     updates.push(update)
-    log(`an update${grant ? ' with a grant in capabilities.toml' : ''}: ${update.ok ? 'PASS' : 'FAIL'} ${update.problems.join(' | ')} ${update.before} -> ${update.after}`)
+    log(`an update${grant ? ' with a grant in capabilities.toml' : ''}: ${update.ok ? 'PASS' : 'FAIL'} ${update.problems.join(' | ')} ${update.before} -> ${update.after}, packs ${JSON.stringify(update.packs)}`)
     for (const r of update.runs) log(`  ${r.answer}: ${r.problems.length ? r.problems.slice(0, 6).join(' | ') : 'ok'}`)
   }
   let slow = { ok: true, runs: [] }

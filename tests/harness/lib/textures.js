@@ -17,7 +17,7 @@ import { faultLines } from './survival/diagnostics.js'
 import { MineflayerDriver } from './survival/driver-mineflayer.js'
 import { ModernDriver } from './survival/driver-modern.js'
 import { ServerView } from './survival/server.js'
-import { slowMojang } from './texture-fetch.js'
+import { packsIn, slowMojang } from './texture-fetch.js'
 import { gameVersionOf } from './versions.js'
 import { lackedWorn } from '../../../tools/textures/build.js'
 import { items as newest } from '../../../tools/textures/data.js'
@@ -141,6 +141,7 @@ export async function until (check, ms) {
 // How long the packs may take. The work stands still when Calcite drops a call on a busy machine, and
 // the plugin takes that step again after 3 seconds, or 10 while something is being fetched, but only twice a minute.
 export const READY_WITHIN = 150000
+const READY = /Newer textures are ready/
 // Calcite's word when nobody has been on for `pause-when-empty-seconds`, a minute if nobody changed it.
 const PAUSED = /Server empty for \d+ seconds, pausing/
 
@@ -360,10 +361,36 @@ export async function runFresh ({ protocols, task, plugin, calcite, logDir, log 
 /** What the guide of 0.1.0 had owners of older Calcite builds write into `plugins/capabilities.toml`. */
 const GRANT_OF_0_1_0 = '[plugins.refract]\ngrant = ["raw_packets"]\n'
 
+/** When each pack in the server's folder was written, by the SHA-1 it is named after. */
+function packFiles (dir) {
+  const folder = packsIn(dir)
+  if (!fs.existsSync(folder)) return new Map()
+  return new Map(fs.readdirSync(folder).filter(f => f.endsWith('.zip')).map(f => [f.slice(0, -4), fs.statSync(path.join(folder, f)).mtimeMs]))
+}
+
+/**
+ * What an update did with the packs: the ones it `kept`, `made` and deleted (`gone`), and what is wrong with that. `before`
+ * and `after` are as `packFiles` gives them, `wanted` are the names of the packs of the new version. Unless the older version
+ * was `done` with them, they are all made again, because one of them may be cut short.
+ */
+export function packsAfterUpdate (before, after, wanted, done = true) {
+  const kept = wanted.filter(name => before.has(name) && after.get(name) === before.get(name))
+  const again = wanted.filter(name => before.has(name) && after.has(name) && after.get(name) !== before.get(name))
+  const missing = wanted.filter(name => !after.has(name))
+  const left = [...after.keys()].filter(name => !wanted.includes(name))
+  const problems = []
+  if (done && again.length) problems.push(`${again.length} packs that were there were made again: ${again[0]}`)
+  if (missing.length) problems.push(`${missing.length} packs aren't there after the update: ${missing[0]}`)
+  if (left.length) problems.push(`${left.length} packs of the older version are still there: ${left[0]}`)
+  return { before: before.size, kept: kept.length, made: wanted.length - kept.length - missing.length, gone: [...before.keys()].filter(name => !after.has(name)).length, problems }
+}
+
 /**
  * An update: a server that has run and been played on with an older `refract.calcite`, then the new file in the
  * place of the old one and a start in the same folder. With `grant` its owner had also written down what 0.1.0 asked
- * for. One player of each protocol joins, on every version that has a pack with it.
+ * for. One player of each protocol joins, on every version that has a pack with it. Without `grant` the older version
+ * gets to make its packs, and the new one has to keep those that are still right. With it, it is stopped as soon as
+ * everyone has played.
  */
 export async function runUpdate ({ protocols, before, plugin, grant, task, calcite, logDir, log }) {
   const { backend: port } = portsFor(task)
@@ -374,6 +401,7 @@ export async function runUpdate ({ protocols, before, plugin, grant, task, calci
   const loaded = backend => backend.proc.lines.find(l => /Loaded plugin refract/.test(l))?.replace(/^.*?Loaded/, 'Loaded')
   const start = (name, options) => startCalcite({ port, calcite, dir, keep: true, copyLogTo: path.join(logDir, `${name}.log`), ...options })
   try {
+    let done = false
     let backend = await start('before', { plugin: before, capabilities: grant ? GRANT_OF_0_1_0 : undefined })
     try {
       report.before = loaded(backend)
@@ -383,15 +411,23 @@ export async function runUpdate ({ protocols, before, plugin, grant, task, calci
         await joinWithPack(bot)
         await bot.quit()
       }
+      // 0.1.0 made none.
+      const lines = backend.proc.lines
+      if (!grant && lines.some(l => /Fetching the textures/.test(l)) && !await until(() => lines.some(l => READY.test(l)), READY_WITHIN)) report.problems.push('the older version made no packs')
+      done = lines.some(l => READY.test(l))
     } finally {
       await backend.stop()
     }
+    const there = packFiles(dir)
     fs.rmSync(path.join(dir, 'plugins', 'refract.calcite'))
     backend = await start('after', { plugin })
     try {
       const began = Date.now()
-      if (!await until(() => backend.proc.lines.some(l => /Newer textures are ready/.test(l)), READY_WITHIN)) report.problems.push('the plugin made no packs')
+      if (!await until(() => backend.proc.lines.some(l => READY.test(l)), READY_WITHIN)) report.problems.push('the plugin made no packs')
       report.packsAfter = Date.now() - began
+      const { problems, ...packsThen } = packsAfterUpdate(there, packFiles(dir), packs.map(p => p.sha1), done)
+      report.packs = packsThen
+      report.problems.push(...problems)
       report.after = loaded(backend)
       if (!report.after || report.after === report.before) report.problems.push(`the server says "${report.after}" after the update`)
       for (const protocol of protocols) report.runs.push(await dropIn({ protocol, port, backend, packs, logDir, log, name: 'Update' }))
