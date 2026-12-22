@@ -290,3 +290,23 @@ fn slots_of_the_stored_inventory_reach_window_zero() ! Error {
     _ = t.clientbound(0x16, from_hex("fe0027 012a01000000"), mut out)
     client(out, 0x2f, "000005 012a01000000")
 }
+
+@test
+fn a_climber_stands_outside_the_servers_thicker_ladder() ! Error {
+    var t = try translator(110)
+    var out = Output.new()
+    // A ladder at 10 70 -3 that looks west. The client is stopped by it at x 10.575, the server's at 10.5125.
+    let against = "40252666666666664051800000000000c004000000000000"
+    _ = t.serverbound(4, from_hex("{against}00"), mut out)
+    server(out, 12, "40252666666666664051800000000000c00400000000000000")
+    _ = t.clientbound(0x0b, from_hex("000002811bfffffd9408"), mut out)
+    client(out, 0x23, "000002811bfffffd9408")
+    _ = t.serverbound(4, from_hex("{against}00"), mut out)
+    server(out, 12, "40250666666666664051800000000000c00400000000000000")
+    _ = t.serverbound(6, from_hex("{against}c2b400000000000001"), mut out)
+    server(out, 13, "40250666666666664051800000000000c004000000000000c2b400000000000001")
+    _ = t.clientbound(0x1d, from_hex("00000000ffffffff"), mut out)
+    assert(out.problems.is_empty())
+    _ = t.serverbound(4, from_hex("{against}00"), mut out)
+    server(out, 12, "40252666666666664051800000000000c00400000000000000")
+}
