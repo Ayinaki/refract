@@ -311,8 +311,8 @@ export class ModernDriver {
     return near[0]?.id ?? null
   }
 
-  async useEntity (id) {
-    this.send('use_entity', { target: id, hand: 'main_hand', location: { x: 0, y: 1, z: 0 }, sneaking: false })
+  async useEntity (id, sneaking = false) {
+    this.send('use_entity', { target: id, hand: 'main_hand', location: { x: 0, y: 1, z: 0 }, sneaking })
     this.wave()
   }
 

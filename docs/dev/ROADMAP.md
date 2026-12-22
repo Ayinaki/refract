@@ -89,7 +89,7 @@ packets. Its rows marked "Open" are what is left:
   stages for them are in #167. 1.11.2, 1.18.2, 1.20.1, 1.20.4 and 1.21.1 were never gone through, nor brewing on 1.20.6 and
   1.21.1.
 - *Suspected*: stacks with components on 1.17.1 to 26.4, the window's state number on 1.17, renaming an item that has a stand-in's
-  name in the anvil, windows of mounts the client lacks, and flicker on a slow connection.
+  name in the anvil, and flicker on a slow connection.
 
 ### Entities
 
