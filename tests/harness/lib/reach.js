@@ -13,6 +13,8 @@ const DATAGEN = 'tools/datagen/refract_datagen.calx'
 const PLUGIN = 'plugin/refract_plugin.calx'
 const COMPATIBILITY = 'tests/harness/bin/compatibility.js'
 const ITEMS = 'tests/harness/bin/item-table.js'
+// What makes the resource packs, and what of the engine it runs for that.
+const PACKS = ['tools/textures/build.js', 'tools/textures/pack.calx']
 const VERSIONS = 'tests/harness/lib/versions.js'
 // They name every step to look one up by its number, and use none.
 const LISTS_THEM = 'engine/steps/all.calx'
@@ -30,8 +32,6 @@ const READS = [
   [/^tests\/harness\/scenes\//, ['tests/harness/bin/real-client.js']],
   // `refract_datagen --check` compares what it makes with these.
   [/^(docs\/steps\/(diff|mappings)|engine\/gen|engine\/mappings|tools\/datagen\/mappings)\//, [DATAGEN]],
-  // `inputs` of build.js takes the sum of every program beside it.
-  [/^tools\/textures\/[^/]+(?<!\.test)\.js$/, ['tools/textures/build.js']],
   [/^plugin\/(plugin\.toml|capabilities\.toml|build\.sh|description\.md)$|^(LICENSE|NOTICE)$/, [PLUGIN]]
 ]
 /** They ask about the repository as it is, so they open every file. A change to what they test reaches them by its ties. */
@@ -175,6 +175,7 @@ export function reach (changed, sources) {
     harness: true,
     node: files.filter(isNodeTest),
     docs: true,
+    packs: true,
     versions: every.map(([, v]) => v)
   })
 
@@ -214,6 +215,7 @@ export function reach (changed, sources) {
     harness: node.length > 0,
     node,
     docs: reached.has(COMPATIBILITY),
+    packs: PACKS.some(f => reached.has(f)),
     versions
   }
 }

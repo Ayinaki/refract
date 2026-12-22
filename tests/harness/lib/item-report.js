@@ -1,5 +1,5 @@
 // docs/ITEMS.md, out of what the item sweep found.
-import { lackedWorn } from '../../../tools/textures/build.js'
+import { lackedWorn } from '../../../tools/textures/version.js'
 import { items as newest } from '../../../tools/textures/data.js'
 import { staysFor } from '../../../tools/textures/items.js'
 import { gameVersionOf, PROTOCOLS, RELEASES } from './versions.js'

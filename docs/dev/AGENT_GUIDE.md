@@ -137,7 +137,8 @@ the other generated pages, so run it after their generators too ([how](TESTING.m
 
 Besides its step and tables, bring [newer textures](LEGACY_TEXTURES.md) up to date: change the version in
 `tools/textures/jar.js` and the folder in `data.js`, run `node tools/textures/build.js` and commit what it wrote.
-It fetches the new client, notes where its textures lie now and stops if one has a new name.
+It fetches the new client, notes where its textures lie now and stops if one has a new name. Run it after a change in the mappings as
+well: it only works through the versions they say something new of, and `ci` is red without it.
 [Its README](../../tools/textures/README.md) has the rest. Until this is done, servers go on fetching from the
 version before, which Mojang keeps up.
 

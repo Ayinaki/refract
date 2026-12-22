@@ -10,7 +10,7 @@ import { dealt, inWords, NODE_TESTS, plan, SWEEPS, understood } from './ci-plan.
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const sources = readSources(root)
-const nothing = { all: false, why: [], calx: [], fmt: [], tests: [], sweeps: [], itemTable: false, plugin: false, harness: false, node: [], docs: false }
+const nothing = { all: false, why: [], calx: [], fmt: [], tests: [], sweeps: [], itemTable: false, plugin: false, harness: false, node: [], docs: false, packs: false }
 const jobs = ['check', 'test', 'plugin', 'sweeps', 'items', 'harness']
 
 // What the program itself prints, given the text of reach.js or no file at all.
@@ -29,7 +29,7 @@ function printed(text) {
 
 test('without an answer, or with one it can\'t use, everything runs', () => {
   const { stderr, ...whole } = printed()
-  assert.deepEqual([whole.calx, whole.fmt, whole.tests, whole.node, whole.docs], [['all'], ['all'], ['all'], NODE_TESTS, true])
+  assert.deepEqual([whole.calx, whole.fmt, whole.tests, whole.node, whole.docs, whole.packs], [['all'], ['all'], ['all'], NODE_TESTS, true, true])
   assert.deepEqual(jobs.map(job => whole[job].length), [2, 5, 2, 3, 3, 2])
   const wrong = [
     '', 'reach.js failed', '{}', 'null',
