@@ -26,7 +26,7 @@ gh run download <run id> -D out        # one folder per version
 | `scene` | A scene as JSON, played instead of the scenario. |
 | `settings` | Refract's `config.toml`, with `\n` between lines. Empty means debug mode with the packet trace. |
 | `latency` | How many milliseconds late each way is. Real players are not on the server's own machine, and some faults only show then. |
-| `pack` | `yes` or `no`: serve the resource packs Refract makes on the run's server, and give the game this answer when it asks about one. The way to answer is known to be right for 1.8.9, 1.14.4, 1.16.5, 1.18.2, 1.19.4, 1.21.1, 1.21.3, 1.21.4 and 1.21.11. For 1.8 the settings need `newer_textures_1_8 = true`. |
+| `pack` | What the player does about resource packs. The run waits until Refract has made its packs. `yes` and `no` answer the game's question. `broken` says yes, and the download then fails with a 404. `own` gives the server a pack of its own, with pink diamonds, and says yes to every question. The check fails when the game asks more or fewer times than it should, or doesn't fetch what it should, so on a version without a pack it checks that nothing is asked. There is a picture of each question. For 1.8 the settings need `newer_textures_1_8 = true`. |
 | `control` | Also run the client on Mojang's own server of its version. Turn it off to save two minutes when you only want pictures. |
 
 ## Scenes
@@ -37,7 +37,7 @@ A scene is a JSON object. Every part is optional, and they are played in this or
 |---|---|
 | `commands` | Server commands, in 26.4.1's syntax and without the slash. `{player}` is the player's name. |
 | `blocks` | Block names, with states if you like (`oak_log[axis=x]`). Seven a picture, in a row on `on` (default `grass_block`). |
-| `items` | Items, with components if you like. Put in a chest that the player opens, 27 a picture. `"newer"` stands for every item that version lacks. With `"names": true` there is also a picture of each item's tooltip. |
+| `items` | Items, with components if you like. Put in a chest that the player opens, 27 a picture. `"newer"` stands for every item that version lacks, and `"newer 1.14.4"` for every item 1.14.4 lacks, which is how to see on the newest game what they should look like. With `"names": true` there is also a picture of each item's tooltip. |
 | `steps` | Actions, below. |
 | `shots` | `{ "name", "from", "look" }`: stand at `from`, look at the point `look`, take a picture. |
 

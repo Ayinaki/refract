@@ -656,6 +656,24 @@ Several branches can add stages at once if each keeps to its own file:
 - **Mob spawning, random ticks, time and weather are off,** so the ground stays as each stage left it.
 - One player, one flat world. Enchantments, chests, other players, bows, riding, looks and sounds are not covered.
 
+## Drag and drop, and the resource packs
+
+```sh
+node tests/harness/bin/textures.js --task <name>
+node tests/harness/bin/textures.js --task <name> --clients none --fetch none
+```
+
+The second command runs the first part alone, in about two minutes: a Calcite server nobody has set up starts once
+and stops, `refract.calcite` goes into its `plugins/`, and it starts again. Then a bot of each of the 52
+protocols joins. `server.properties` holds only what a test can't do without (the port, this machine alone, no
+login with Mojang), and `calcite.properties` is Calcite's own and must be the same afterwards. A version that has a
+pack must be offered it on the address the bot joined on and get the right file. The others must be asked
+nothing. The server is stopped before it has run for three minutes, because Calcite then counts it as a live
+one. It shows that the packs reach the players, not how they look: that takes the [real client](REAL_CLIENTS.md).
+
+The other parts let the plugin fetch its textures from servers that get it wrong, and join with bots that accept,
+decline, lose or ignore the pack. [LEGACY_TEXTURES.md](LEGACY_TEXTURES.md) says what they showed.
+
 ## World gallery
 
 Run from the repo root with `REFRACT_CALCITE` set to a compatible development

@@ -1,17 +1,19 @@
-// Newer textures end to end: a server whose plugin fetches the textures and makes the packs, a file
-// server that hands out its folder, and bots that answer the offer in every way a game does. It shows
-// what reaches a client and what the server keeps. It can't show what a game draws.
+// Newer textures end to end: a server whose plugin fetches the textures, makes the packs and has the
+// server hand them out, and bots that answer the offer in every way a game does. It shows what reaches a
+// client and what the server keeps. It can't show what a game draws.
 import crypto from 'node:crypto'
 import fs from 'node:fs'
-import http from 'node:http'
+import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { startCalcite } from './backend.js'
+import { removeDir, startCalcite } from './backend.js'
+import { repoRoot } from './paths.js'
 import { portsFor } from './ports.js'
 import { faultLines } from './survival/diagnostics.js'
 import { MineflayerDriver } from './survival/driver-mineflayer.js'
+import { ModernDriver } from './survival/driver-modern.js'
 import { ServerView } from './survival/server.js'
-import { packsIn } from './texture-fetch.js'
+import { gameVersionOf } from './versions.js'
 
 const FACINGS = ['north', 'east', 'south', 'west']
 const LITTER = FACINGS.flatMap(facing => [1, 2, 3, 4].map(amount => `leaf_litter[facing=${facing},segment_amount=${amount}]`))
@@ -67,20 +69,6 @@ const ANSWERS = {
   silent: { sends: async () => {}, look: false }
 }
 
-/** A file server on this machine only, for the folder that is `served.dir` when a game asks. */
-export async function servePacks (served, port) {
-  const requests = []
-  const server = http.createServer((req, res) => {
-    const file = path.join(served.dir ?? '', path.basename(req.url))
-    requests.push(req.url)
-    if (!fs.existsSync(file)) { res.writeHead(404); res.end(); return }
-    res.writeHead(200, { 'content-type': 'application/zip', 'content-length': fs.statSync(file).size })
-    fs.createReadStream(file).pipe(res)
-  })
-  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve) })
-  return { requests, stop: () => new Promise(resolve => { server.close(resolve); server.closeAllConnections() }) }
-}
-
 function shown (client, pos) {
   const block = client.bot.world && client.bot.blockAt(client.toClient(pos))
   if (!block) return null
@@ -104,6 +92,10 @@ async function until (check, ms) {
     if (value || Date.now() > deadline) return value
   }
 }
+
+// How long the packs may take. The plugin looks every 35 seconds whether the work stands still, which
+// it does when Calcite drops a call on a busy machine, and starts it over at the second such look.
+const READY_WITHIN = 150000
 
 const place = i => ({ x: 2 + (i % 8) * 2, y: -60, z: 3 + Math.floor(i / 8) * 2 })
 // Placed while the bots watch, so it comes as a block change and not in a chunk.
@@ -193,21 +185,119 @@ function expect (report, protocol, dressed, usual) {
   }
 }
 
+/**
+ * Drag and drop: a server that has run once with nothing set up, then `refract.calcite` in its
+ * `plugins/` and a restart. One player of each protocol joins while it runs. Whoever has a pack is
+ * offered it and gets it from the address they joined on, and nobody else is asked anything.
+ */
+export async function runFresh ({ protocols, task, plugin, calcite, logDir, log }) {
+  const { backend: port } = portsFor(task)
+  fs.mkdirSync(logDir, { recursive: true })
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'refract-fresh-'))
+  const packs = JSON.parse(fs.readFileSync(path.join(repoRoot(), 'tools', 'textures', 'made.json'))).packs
+  const report = { ok: false, problems: [], runs: [] }
+  try {
+    const first = await startCalcite({ port, calcite, fresh: true, dir, keep: true, copyLogTo: path.join(logDir, 'first start.log') })
+    await first.stop()
+    const settings = path.join(dir, 'calcite.properties')
+    const untouched = fs.readFileSync(settings, 'utf8')
+    const backend = await startCalcite({ port, plugin, calcite, fresh: true, dir, keep: true, copyLogTo: path.join(logDir, 'with Refract.log') })
+    const started = Date.now()
+    try {
+      const ready = () => backend.proc.lines.some(l => /Newer textures are ready/.test(l))
+      if (!await until(ready, 90000)) throw new Error('the plugin made no packs')
+      report.packsAfter = Date.now() - started
+      const waiting = [...protocols]
+      const next = async () => {
+        while (waiting.length) {
+          // Calcite counts a server that has run for three minutes, and this one is not to be counted.
+          if (Date.now() - started > 160000) throw new Error(`no time left for ${waiting.join(', ')}`)
+          report.runs.push(await dropIn({ protocol: waiting.shift(), port, backend, packs, logDir, log }))
+        }
+      }
+      await Promise.all([next(), next(), next()])
+    } finally {
+      await backend.stop()
+    }
+    if (fs.readFileSync(settings, 'utf8') !== untouched) report.problems.push('calcite.properties changed')
+  } finally {
+    await removeDir(dir)
+  }
+  report.runs.sort((a, b) => a.protocol - b.protocol)
+  report.ok = report.problems.length === 0 && report.runs.length === protocols.length && report.runs.every(r => r.problems.length === 0)
+  return report
+}
+
+async function dropIn ({ protocol, port, backend, packs, logDir, log }) {
+  const username = `Fresh${protocol}`
+  // The textures on 1.8 are off until the server's owner turns them on (docs/dev/LEGACY_TEXTURES.md).
+  const pack = protocol === 47 ? undefined : packs.find(p => p.protocols.includes(protocol))
+  const report = { protocol, answer: `${gameVersionOf(protocol)}, ${pack ? 'has a pack' : 'has none'}`, problems: [], parseErrors: [], handlerErrors: [], offers: 0 }
+  const modern = protocol > 775
+  const client = new (modern ? ModernDriver : MineflayerDriver)({ port, protocol, username, trace: path.join(logDir, `${protocol}.txt`), report, log })
+  const offered = async offer => {
+    report.offers++
+    try {
+      const reply = result => (modern ? client.client.send.bind(client.client) : client.wire.write.bind(client.wire))('resource_pack_receive', { hash: offer.hash, uuid: offer.uuid, result })
+      reply(3)
+      const response = await fetch(offer.url)
+      const sha1 = crypto.createHash('sha1').update(Buffer.from(await response.arrayBuffer())).digest('hex')
+      report.pack = { url: offer.url, status: response.status, sha1 }
+      reply(0)
+    } catch (e) {
+      report.problems.push(`fetching the pack: ${e.message}`)
+    }
+  }
+  if (modern) {
+    client.observe = function (name, p) {
+      if (name === 'add_resource_pack') offered(p)
+      return ModernDriver.prototype.observe.call(this, name, p)
+    }
+  }
+  const started = Date.now()
+  const joined = client.connect(45000)
+  if (!modern) client.wire?.on(protocol < 765 ? 'resource_pack_send' : 'add_resource_pack', offered)
+  const look = () => {
+    if (!modern) return stackLook(client, 36)
+    const { itemId, itemCount, components } = client.inventory[36]
+    const model = components?.find(c => c.type === 'item_model')?.data
+    return itemCount ? client.itemNames.get(itemId) + (model ? ` ${model}` : '') : null
+  }
+  try {
+    await joined
+    report.times = { spawn: Date.now() - started }
+    if (pack) await until(() => report.pack, 10000)
+    else await sleep(2000)
+    if (report.offers !== (pack ? 1 : 0)) report.problems.push(`${report.offers} offers`)
+    if (pack && report.pack?.url !== `http://127.0.0.1:${port}/${pack.sha1}.zip`) report.problems.push(`the pack is offered at ${report.pack?.url}`)
+    if (pack && (report.pack?.status !== 200 || report.pack.sha1 !== pack.sha1)) report.problems.push(`the download gave ${JSON.stringify(report.pack)}`)
+    await new ServerView(backend, username).setSlot(36, 'amethyst_shard', 3)
+    await until(look, 5000)
+    report.shard = look()
+    const [item, id] = ITEMS.find(([item]) => item === 'amethyst_shard')
+    const dressed = protocol < 768 ? ` ${14000000 + id}` : ` minecraft:${item}`
+    const isMissing = !!pack && !report.shard?.startsWith(item)
+    if (!report.shard || (isMissing && !report.shard.endsWith(dressed)) || (!pack && report.shard.includes(' '))) report.problems.push(`${item} shows as ${report.shard}`)
+    client.alive()
+    report.problems.push(...faultLines(backend.proc.lines, username), ...report.parseErrors.map(e => `parse error: ${JSON.stringify(e)}`), ...report.handlerErrors.map(e => `handler: ${JSON.stringify(e)}`))
+  } catch (e) {
+    report.problems.push(e.message)
+  }
+  await client.quit()
+  return report
+}
+
 /** Runs one protocol: the usual look first, then every answer, then a server with its own pack. */
 export async function runTextures ({ protocol, task, plugin, calcite, logDir, log }) {
   const ports = portsFor(task)
   fs.mkdirSync(logDir, { recursive: true })
-  const served = {}
-  const files = await servePacks(served, ports.spare[0])
-  const url = `http://127.0.0.1:${ports.spare[0]}/`
   const report = { protocol, ok: false, runs: [] }
-  const on = `debug = true\nnewer_textures_1_8 = true\nnewer_textures_url = "${url}"\n`
+  const on = 'debug = true\nnewer_textures_1_8 = true\n'
   const withServer = async (name, options, run) => {
     const backend = await startCalcite({ port: ports.backend, plugin, calcite, gamemode: 'creative', copyLogTo: path.join(logDir, `${name}.log`), ...options })
-    served.dir = packsIn(backend.dir)
     try {
       const shared = new ServerView(backend, 'RefractBot')
-      if (name !== 'off' && !await until(() => backend.proc.lines.some(l => /Newer textures are ready/.test(l)), 45000)) throw new Error('the plugin made no packs')
+      if (name !== 'off' && !await until(() => backend.proc.lines.some(l => /Newer textures are ready/.test(l)), READY_WITHIN)) throw new Error('the plugin made no packs')
       const viewOf = username => Object.assign(new ServerView(backend, username), { ask: command => shared.ask(command) })
       // The scene is there before anyone joins, so it reaches them in chunks.
       await shared.order('forceload add 0 -16 31 15')
@@ -237,30 +327,25 @@ export async function runTextures ({ protocol, task, plugin, calcite, logDir, lo
       await backend.stop()
     }
   }
-  try {
-    // The usual look, on a server that lets Refract fetch and keep nothing.
-    const [usual] = await withServer('off', { capabilities: '[plugins.refract]\ndeny = ["net_http", "files"]\n' }, async go => [await go(null)])
-    if (usual.offers) usual.problems.push('an offer without packs')
-    log(`${protocol}: usual look read, ${usual.problems.length} problems`)
+  // The usual look, on a server that lets Refract fetch and keep nothing.
+  const [usual] = await withServer('off', { capabilities: '[plugins.refract]\ndeny = ["net_http", "files"]\n' }, async go => [await go(null)])
+  if (usual.offers) usual.problems.push('an offer without packs')
+  log(`${protocol}: usual look read, ${usual.problems.length} problems`)
 
-    const answers = Object.keys(ANSWERS)
-    const visits = await withServer('on', { pluginConfig: on }, go => Promise.all(answers.map(a => go(a))))
-    const litter = SCENE[10][protocol < 393 ? 1 : 2]
-    for (const [i, answer] of answers.entries()) {
-      expect(visits[i], protocol, ANSWERS[answer].look, usual)
-      const want = ANSWERS[answer].look && WITH_BLOCKS.includes(protocol) ? litter : usual.later
-      if (visits[i].later !== want) visits[i].problems.push(`a later leaf litter shows as ${visits[i].later}, expected ${want}`)
-    }
-
-    // A server with a pack of its own: that one reaches the game, and nothing of Refract's.
-    const own = `${url}own.zip`
-    const [other] = await withServer('own', { pluginConfig: on, properties: { 'resource-pack': own, 'resource-pack-sha1': '0'.repeat(40) } }, async go => [await go(null)])
-    if (other.other !== own || other.offers !== 1) other.problems.push(`${other.offers} offers, the last ${other.other}; expected only the server's own`)
-    expect(other, protocol, false, usual)
-  } finally {
-    await files.stop()
+  const answers = Object.keys(ANSWERS)
+  const visits = await withServer('on', { pluginConfig: on }, go => Promise.all(answers.map(a => go(a))))
+  const litter = SCENE[10][protocol < 393 ? 1 : 2]
+  for (const [i, answer] of answers.entries()) {
+    expect(visits[i], protocol, ANSWERS[answer].look, usual)
+    const want = ANSWERS[answer].look && WITH_BLOCKS.includes(protocol) ? litter : usual.later
+    if (visits[i].later !== want) visits[i].problems.push(`a later leaf litter shows as ${visits[i].later}, expected ${want}`)
   }
-  report.requests = files.requests
+
+  // A server with a pack of its own: that one reaches the game, and nothing of Refract's.
+  const own = 'http://127.0.0.1:1/own.zip'
+  const [other] = await withServer('own', { pluginConfig: on, properties: { 'resource-pack': own, 'resource-pack-sha1': '0'.repeat(40) } }, async go => [await go(null)])
+  if (other.other !== own || other.offers !== 1) other.problems.push(`${other.offers} offers, the last ${other.other}; expected only the server's own`)
+  expect(other, protocol, false, usual)
   report.ok = report.runs.length === 7 && report.runs.every(r => r.problems.length === 0)
   return report
 }

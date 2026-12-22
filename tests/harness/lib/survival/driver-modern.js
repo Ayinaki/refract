@@ -383,5 +383,7 @@ export function digStatus (protocol) {
 
 // A synced position is a point, or in the newest version a path whose last point counts.
 function endOf (path) {
-  return path?.type === 'stepped' ? path.path.steps.at(-1)?.position : path?.path
+  if (path?.type !== 'stepped') return path?.path
+  // 26.3 has the steps alone, and 26.4 a flag before them.
+  return (path.path.steps ?? path.path).at(-1)?.position
 }

@@ -152,7 +152,9 @@ impl Session {
             let ok(made) = Translator.new(mut catalog, self.protocol, NEW, Mode.Lenient) else fail invalid()
             var t = made
             if not t.stubs().is_empty() { fail invalid() }
-            t.configure(self.settings.take() ?? Settings.defaults())
+            var settings = self.settings.take() ?? Settings.defaults()
+            settings.pack_url = textures.pack_url(net, CURRENT, self.protocol, settings)
+            t.configure(settings)
             if self.debug.on { t.diagnose() }
             t.set_state(State.Configuration)
             for (node, protocol) in t.chain().enumerate() {

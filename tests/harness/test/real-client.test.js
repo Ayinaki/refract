@@ -1,13 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import net from 'node:net'
-import os from 'node:os'
-import path from 'node:path'
 import { allowed, fill, librariesOf, offlineUuid, startLine } from '../lib/real-client/mojang.js'
 import { startGate } from '../lib/real-client/gate.js'
 import { newTroubles, rawKeys, shape, troubles } from '../lib/real-client/logs.js'
-import { servePacks } from '../lib/real-client/packs.js'
 import { aim, slotPoint } from '../lib/real-client/player.js'
 
 test('library rules are read as the launcher reads them', () => {
@@ -112,16 +108,14 @@ test('the gate holds the client until it opens, then passes bytes both ways', as
   echo.close()
 })
 
-test('only finished packs are handed out', async (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'refract-packs-'))
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+test('the gate lists the packs a client asks for', async () => {
+  const server = net.createServer(socket => socket.once('data', () => socket.end('HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n')))
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  const gate = await startGate({ port: 0, to: server.address().port })
   const name = `${'0a'.repeat(20)}.zip`
-  fs.writeFileSync(path.join(dir, name), 'pack')
-  fs.writeFileSync(path.join(dir, 'source.bin'), 'textures')
-  const packs = await servePacks({ dir, port: 0 })
-  t.after(() => packs.stop())
-  assert.equal(await (await fetch(packs.url + name)).text(), 'pack')
-  assert.equal((await fetch(`${packs.url}source.bin`)).status, 404)
-  assert.equal((await fetch(`${packs.url}${'0b'.repeat(20)}.zip`)).status, 404)
-  assert.deepEqual(packs.sent, [name])
+  assert.equal((await fetch(`http://127.0.0.1:${gate.port}/${name}`)).status, 404)
+  assert.equal((await fetch(`http://127.0.0.1:${gate.port}/other.zip`)).status, 404)
+  assert.deepEqual(gate.packs, [name])
+  await gate.stop()
+  server.close()
 })

@@ -1,8 +1,8 @@
 # Refract for Calcite
 
 Refract 0.1.0 targets **Calcite 26.4.1, protocol 779**. The native SDK and test server
-come from [Calcite main at 2d096022](https://github.com/ellipog/calcite/commit/2d096022f2814e5f1076a280b05485ad2e218412).
-Use a server with API 1.7, connection heaps, default packet grants and legacy login.
+come from [Calcite at 4a01b34d](https://github.com/ellipog/calcite/commit/4a01b34d5bcfe2e5567e1c19461c1e6edda6111b).
+Use a server with API 1.8, connection heaps, default packet grants and legacy login.
 The [release bundle](https://github.com/TrygveDev/refract/releases/download/v0.1.0/refract.calcite)
 contains Linux x64 and Windows x64 libraries. Calcite selects the matching library.
 
@@ -22,6 +22,10 @@ If you use `require-trusted-plugins=true`, review the native binary before addin
 `refract` to `trusted-plugins` in `calcite.properties`. A capability grant alone
 cannot authorize an untrusted native library in strict mode.
 
+That is all. Players join your server directly, on the address they use today, and nothing else is needed. **A
+Velocity proxy in front is not supported yet:** with `velocity-forwarding=true` in `calcite.properties`, Calcite
+lets in only players on 26.4 and 26.4.1.
+
 ## Settings
 
 On its first start Refract writes `plugins/refract/config.toml` with every setting at its default.
@@ -39,7 +43,6 @@ startup and also keeps its default.
 | `true_heights` | `false` | Which 256 blocks of the overworld players on 1.16.5 and older see: the lowest 256, shown 64 too high, or y 0 to 255 at the real heights. Not for flat worlds. See [True heights](#true-heights). |
 | `newer_textures` | `true` | Shows players on older versions some newer blocks and items as themselves, with a resource pack they are offered when they join. All items on 1.14 and newer, few blocks yet. See [Newer textures](#newer-textures). |
 | `newer_textures_1_8` | `false` | The same for players on 1.8. **Read [the notice](#newer-textures-on-18) first:** without a certain folder, a player's game crashes when they say yes. |
-| `newer_textures_url` | `""` | Where players' games fetch the packs. While it is empty, no packs are made or offered. |
 | `newer_textures_source` | `""` | Another address for Minecraft's client file, if the server can't reach Mojang's. |
 
 At each start Calcite adds the keys an existing file lacks, such as a setting from a newer version, and
@@ -111,16 +114,12 @@ reaches 1.8.9 as a dead bush. A resource pack shows them as themselves, with Min
 **Where the textures come from.** They are not in Refract. The first time the server starts, Refract
 fetches them from Mojang's own server, makes the packs and keeps them in
 `plugins/refract/files/textures`. That fetches 2 MB, takes 10 to 20 seconds and holds nothing up: the server
-starts and players join meanwhile, and those who join before it is done see the stand-ins. Later starts use what is there, and fetch again only if a file is missing or
-damaged, or a new Refract has other packs. If it fails, the log says why in one line, players see the
-stand-ins, and the next start tries again.
+starts and players join meanwhile, and those who join before it is done see the stand-ins. Later starts use
+what is there, and fetch again only if a file is missing or damaged, or a new Refract has other packs. If it
+fails, the log says why in one line, players see the stand-ins, and the next start tries again.
 
-**Handing them out.** Players' games fetch the pack from a web address, and Calcite can't serve a pack for each
-version yet. Until it can, put them on a web server your players can reach:
-
-1. Set `newer_textures_url = "https://example.com/packs/"` and restart.
-2. When the log says the textures are ready, copy the `.zip` files from `plugins/refract/files/textures` to
-   that address, under the names they have. Do it again when a new Refract makes other ones.
+**How players get them.** From your server, on the address and port they play on. There is nothing to set up or
+open.
 
 What players notice:
 
@@ -132,7 +131,6 @@ What players notice:
 - A player who said no is not asked again: the game remembers the answer for the server and gives it
   to every later pack, the server's own included. It is changed in the game, by editing the server in
   the multiplayer list.
-- Whoever runs the web server sees the players' addresses, names and game versions.
 
 ### Newer textures on 1.8
 

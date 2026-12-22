@@ -47,7 +47,6 @@ pub fn catalog() -> List<Setting> {
         Setting { key: "true_heights", default: Value.Flag(false), about: "Players on 1.16.5 and older see 256 blocks of height, and an overworld is 384 high.\n# false: they see the lowest 256, moved up by 64. They can go everywhere up to y 191, but every\n# height they read is 64 too high (the sea is at 127) and clouds hang at ground level.\n# true: they see y 0 to 255 at the real heights. Below y 0 they see nothing and can't dig: y 0 is\n# bedrock to them. Also set allow-flight=true in server.properties, or they are kicked for\n# flying where a cave is open at y 0. Never use true for a world whose ground is below y 0, such\n# as a flat world: those players would be stuck under the bedrock.\n# See True heights in plugin/README.md." },
         Setting { key: "newer_textures", default: Value.Flag(true), about: "Show newer blocks and items to players on older versions as they really look, with a small\n# resource pack their game asks them about when they join. On its first start Refract fetches the\n# textures from Mojang and makes the packs in plugins/refract/files/textures. Players who say no,\n# or a server without them, get the closest old ones, as with false. Every item has its look on\n# 1.14 and newer, and few blocks so far. See Newer textures in plugin/README.md." },
         Setting { key: "newer_textures_1_8", default: Value.Flag(false), about: "The same for players on 1.8 to 1.8.9, by itself and off, because of a bug in Minecraft 1.8.7,\n# 1.8.8 and 1.8.9 that Mojang fixed in 1.9: the game crashes when a player accepts any server's\n# resource pack and the game folder has no folder named server-resource-packs. Making that empty\n# folder once prevents it. With true, everyone on 1.8 is offered the pack." },
-        Setting { key: "newer_textures_url", default: Value.Text(String()), about: "Where the players' games get the packs, if not from this server: the address of a folder on the\n# web with the files of plugins/refract/files/textures, such as \"https://example.com/packs/\"." },
         Setting { key: "newer_textures_source", default: Value.Text(String()), about: "Where to fetch Minecraft's client from, if this server can't reach Mojang's: the address of a\n# copy of 26.4.1's client.jar on a web server that answers range requests. What comes is checked\n# as if it came from Mojang." },
     ]
 }
@@ -63,6 +62,9 @@ pub struct Settings {
     values: List<Value>
     /// What was wrong with the text they were read from. Each named setting kept its default.
     pub problems: List<String>
+    /// Not the operator's: where this client gets its resource pack, if the host serves it one
+    /// (`steps/s777_778/packs.calx`). Empty if not.
+    pub pack_url: String = ""
 }
 
 impl Settings {
@@ -105,13 +107,6 @@ impl Settings {
             }
         }
         return out
-    }
-
-    /// Sets a text, as if the file had it. Panics if `key` isn't a text in the catalog.
-    pub fn put(mut self, key: str, text: own String) {
-        let at = self.at(key)
-        _ = self.text(key)
-        self.values[at] = Value.Text(text)
     }
 
     fn position(self, key: String) -> usize? {
@@ -251,19 +246,12 @@ fn quoted(s: String) -> String {
 }
 
 @test
-fn a_text_can_be_put() {
-    var s = Settings.defaults()
-    s.put("newer_textures_url", String("http://a/"))
-    assert(s.text("newer_textures_url") == "http://a/" and s.text("newer_textures_source") == "")
-}
-
-@test
 fn defaults_are_the_catalogs() {
     let s = Settings.defaults()
     assert(not s.flag("debug") and not s.flag("trace"))
     assert(s.number("trace_lines_per_tick") == 40)
     assert(s.names("trace_players").len() == 0usize)
-    assert(s.text("newer_textures_url") == "" and s.flag("newer_textures") and not s.flag("newer_textures_1_8"))
+    assert(s.text("newer_textures_source") == "" and s.pack_url == "" and s.flag("newer_textures") and not s.flag("newer_textures_1_8"))
     assert(s.lists("trace_skip", String("MAP_CHUNK")) and not s.lists("trace_skip", String("set_slot")))
 }
 
@@ -281,10 +269,10 @@ fn the_default_text_reads_back_as_the_defaults() {
 
 @test
 fn a_file_sets_what_it_names_and_reports_what_it_gets_wrong() {
-    let s = Settings.read(String("debug = true\ntrace_players = [\"Steve\"]\ntrace_lines_per_tick = 0\ntrace = \"yes\"\nlift = true\nnewer_textures_url = \"http://a/\"\n"))
+    let s = Settings.read(String("debug = true\ntrace_players = [\"Steve\"]\ntrace_lines_per_tick = 0\ntrace = \"yes\"\nlift = true\nnewer_textures_source = \"http://a/\"\n"))
     assert(s.flag("debug") and not s.flag("trace"))
     assert(s.names("trace_players") == [String("Steve")] and s.lists("trace_players", String("steve")))
-    assert(s.text("newer_textures_url") == "http://a/")
+    assert(s.text("newer_textures_source") == "http://a/")
     assert(s.number("trace_lines_per_tick") == 40)
     assert(s.problems.len() == 3usize, s.problems.join("; "))
     assert(s.problems[0].contains("`trace_lines_per_tick`") or s.problems[1].contains("`trace_lines_per_tick`") or s.problems[2].contains("`trace_lines_per_tick`"))

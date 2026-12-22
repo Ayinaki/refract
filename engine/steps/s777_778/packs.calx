@@ -1,5 +1,6 @@
 /// Offers a client the resource pack Refract has for its version, unless the operator turned
-/// `newer_textures` off, and shows it newer blocks as themselves once it has it (`looks`).
+/// `newer_textures` off, and shows it newer blocks as themselves once it has it (`looks`). The host
+/// serves the pack and says where (`Settings.pack_url`).
 ///
 /// 1.8 has a setting of its own, off unless the operator turns it on: 1.8.7 to 1.8.9 crash when a
 /// player accepts a server's pack and the game folder has no `server-resource-packs` in it. All of
@@ -43,13 +44,17 @@ const THROUGH: str = "keep_alive ping kick_disconnect add_resource_pack remove_r
 
 const PROMPT: str = "This server can show you newer blocks and items as they really look, with a small resource pack. You can play without it."
 
+/// The setting that says whether a client is offered its pack.
+pub fn setting_for(client: i32) -> str {
+    return if client == V1_8 { "newer_textures_1_8" } else { "newer_textures" }
+}
+
 /// After `login`: whether there is a pack to offer.
 pub fn joined(ctx: mut Ctx<Store>) {
-    let wanted = ctx.flag(if ctx.words.client == V1_8 { "newer_textures_1_8" } else { "newer_textures" })
-    if ctx.store.look.phase != Phase.Off or ctx.store.look.others or not wanted {
+    if ctx.store.look.phase != Phase.Off or ctx.store.look.others or not ctx.flag(setting_for(ctx.words.client)) {
         return
     }
-    if pack_for(ctx.words.client) == none or ctx.text("newer_textures_url").is_empty() {
+    if pack_for(ctx.words.client) == none or ctx.pack_url().is_empty() {
         return
     }
     ctx.store.look.phase = Phase.Due
@@ -66,14 +71,9 @@ impl Handler<Store> for Offer {
             return
         }
         let pack = pack_for(ctx.words.client) else return
-        var url = ctx.text("newer_textures_url")
-        if not url.ends_with("/") {
-            url.push('/')
-        }
-        url.push_str("{pack.sha1}.zip")
         var w = Writer.new()
         w.uuid(PACK)
-        w.string(url, MAX_STRING)
+        w.string(ctx.pack_url(), MAX_STRING)
         w.string(pack.sha1, 40)
         // Not required, and why.
         w.bool(false)

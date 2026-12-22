@@ -1,15 +1,17 @@
 // How the plugin gets the textures of newer blocks: a first start that fetches them from Mojang, a
 // second that finds them, and every way the fetch can go wrong. No players.
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { startCalcite } from './backend.js'
+import { repoRoot } from './paths.js'
 import { portsFor } from './ports.js'
 
 const READY = /Newer textures are ready/
-const ENDED = /Newer textures are ready|No newer textures for players|Newer textures stopped|Could not start fetching newer|stand-ins for newer blocks/
+const ENDED = /Newer textures are ready|No newer textures for players|Could not start fetching newer/
 const FAULT = /ran past|budget|plugin-.*\.txt|panicked|disabled/
 
 export const packsIn = dir => path.join(dir, 'plugins', 'refract', 'files', 'textures')
@@ -44,6 +46,13 @@ async function listen (answer, port) {
   return { requests, stop: () => new Promise(resolve => { server.close(resolve); server.closeAllConnections() }) }
 }
 
+// The name the pack behind `file` ought to have by its bytes, or "nothing".
+async function served (port, file) {
+  const answer = await fetch(`http://127.0.0.1:${port}/${file}`).catch(() => null)
+  if (answer?.status !== 200) return 'nothing'
+  return `${crypto.createHash('sha1').update(Buffer.from(await answer.arrayBuffer())).digest('hex')}.zip`
+}
+
 async function until (check, ms) {
   for (const deadline = Date.now() + ms; ; await sleep(50)) {
     const value = check()
@@ -61,7 +70,7 @@ export async function runFetching ({ task, plugin, calcite, logDir, log, only })
     if (only && !only.includes(name)) return
     const own = dir ?? fs.mkdtempSync(path.join(os.tmpdir(), 'refract-textures-'))
     const problems = []
-    const backend = await startCalcite({ port: ports.backend, plugin: dir ? null : plugin, calcite, dir: own, keep: true, capabilities, pluginConfig: `newer_textures_url = "${url}"\n${config}`, calciteProperties: properties, copyLogTo: path.join(logDir, `${name}.log`) })
+    const backend = await startCalcite({ port: ports.backend, plugin: dir ? null : plugin, calcite, dir: own, keep: true, capabilities, pluginConfig: config, calciteProperties: properties, copyLogTo: path.join(logDir, `${name}.log`) })
     let took
     try {
       const lines = () => backend.proc.lines
@@ -75,6 +84,12 @@ export async function runFetching ({ task, plugin, calcite, logDir, log, only })
       problems.push(...lines().filter(l => FAULT.test(l)))
       const there = fs.existsSync(packsIn(own)) ? fs.readdirSync(packsIn(own)).sort() : []
       if (JSON.stringify(there) !== JSON.stringify(packs ?? [])) problems.push(`the folder has ${JSON.stringify(there)}`)
+      // The server hands out what it says is ready, and nothing before.
+      for (const file of wantedPacks()) {
+        const got = await served(ports.backend, file)
+        const want = line === READY ? file : 'nothing'
+        if (got !== want) problems.push(`the server gives ${got} for ${file}`)
+      }
       took = lines().filter(l => /Done \(|Fetching the textures|Newer textures are/.test(l)).map(l => l.replace(/^\[([\d:]+)\].*?: /, '$1 '))
       cases.push({ name, problems, took, dir: own })
       log(`fetch ${name}: ${problems.length ? problems.slice(0, 4).join(' | ') : 'ok'} ${took.join(' / ')}`)
@@ -93,11 +108,14 @@ export async function runFetching ({ task, plugin, calcite, logDir, log, only })
     // Nothing listens there, so a start that still fetches fails.
     await go('second', { dir: first, config: dead, line: READY, packs })
     await go('no-memory', { dir: first, config: dead, capabilities: '[plugins.refract]\ndeny = ["persistence"]\n', line: READY, packs })
+    // It can make them again only with its memory, which the last case took.
+    const capabilities = fs.readFileSync(path.join(repoRoot(), 'plugin', 'capabilities.toml'), 'utf8')
     fs.writeFileSync(path.join(packsIn(first), packs[0]), 'half a pack')
     fs.writeFileSync(path.join(packsIn(first), `${'0'.repeat(40)}.zip`), 'an older one')
     fs.writeFileSync(path.join(packsIn(first), 'mine.zip'), 'not ours')
-    await go('damaged', { dir: first, config: dead, line: /is damaged/, packs: [...packs.slice(1), 'mine.zip'].sort() })
-    await go('repaired', { dir: first, line: READY, packs: [...packs, 'mine.zip'].sort() })
+    await go('damaged', { dir: first, capabilities, line: READY, packs: [...packs, 'mine.zip'].sort() })
+    fs.copyFileSync(path.join(packsIn(first), packs[1]), path.join(packsIn(first), packs[2]))
+    await go('swapped', { dir: first, capabilities, line: READY, packs: [...packs, 'mine.zip'].sort() })
     fs.rmSync(first, { recursive: true, force: true })
   }
   for (const [name, { answer, line }] of Object.entries(WRONG)) {

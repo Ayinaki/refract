@@ -5,7 +5,7 @@ reaches 1.8.9 as a dead bush. This is about showing the newer look instead, with
 Refract offers when a player joins: what is possible on which versions, what it costs, and how
 `newer_textures` works.
 
-Checked on 2026-12-21 against Mojang's clients (decompiled, 1.8 to 26.4.1), Calcite at `2d096022`, and
+Checked on 2026-12-21 against Mojang's clients (decompiled, 1.8 to 26.4.1), Calcite at `2d096022` (`a72680fb` or `4a01b34d` where it says so), and
 Mojang's terms as they stood that day. "Real client" means Mojang's own client in the `real-client`
 workflow, with somebody looking at its screenshots.
 
@@ -24,22 +24,23 @@ repository, the plugin file, a release, a CI cache or an artifact, screenshots w
   items can hardly be told apart.
 - **1.8 has a setting of its own, off.** 1.8.7 to 1.8.9 crash when a player says yes to a server's pack and
   their game folder has no `server-resource-packs`. That is a fault in Mojang's code.
-- Calcite's own resource pack for plugins can't be used: it is one pack for every version. Refract
-  offers its own, but until Calcite can serve a plugin's packs somebody has to host the files.
+- **The operator sets nothing.** The plugin makes the packs and Calcite serves them on the game's own port.
 
 ## 1. Getting a pack to the player
 
-**Through Calcite: no.** Calcite puts the `assets/` of all plugins together in one zip and offers it to
-every client right after `login` (`src/server/plugin_resource_pack.calx`,
-`push_plugin_resource_pack` in `src/server/network.calx`). A plugin can't choose by version. The pack's
-`pack.mcmeta` names format 104 only and has no `pack_format`, which older games need. It would also
-change the game for players on 26.4.1, who need nothing.
+Refract writes the packets, so it can offer each version its own pack and take the answer out before the server sees
+it. The file comes from Calcite, which serves the packs a plugin publishes (`resource_pack_publish`, plugin API 1.8)
+on the port the game is played on, under the name `<sha1>.zip`. `resource_pack_url` gives the address for one
+player: the host and port their game connected to, or an address under `plugin-resource-pack-url` when the operator has
+set that.
 
-**By Refract: yes.** Refract writes the packets, so it can offer each version its own address and hash,
-and take the answer out before the server sees it. No capability but `raw_packets` is needed.
-It can't serve the file: plugins have no listening socket. So the packs have to lie on a web server of the
-operator's for now (`newer_textures_url`). A change in Calcite that lets a plugin publish packs, served on
-the game's own port, is being written. With it the operator sets nothing.
+Behind Velocity's forwarding Calcite can't know the address. By its code and its own unit test
+(`an_address_is_the_operators_or_the_players` in `src/plugin/packs.calx`) it then answers `denied` until
+`plugin-resource-pack-url` is set, and Refract offers nothing and says in the log what to set. **Not seen in play**: Calcite lets no older game in behind Velocity at all ([limits](CALCITE_LIMITS.md#what-the-host-controls)).
+
+The other way Calcite has, one pack for every plugin and every client (`assets/` in the bundle), can't be used: a plugin
+can't choose by version there, the pack's `pack.mcmeta` lacks what older games need, and it would change the game
+for players on 26.4.1, who need nothing.
 
 ## 2. Other packs, refusals and failures
 
@@ -225,12 +226,14 @@ what to change in them. It writes two files for the engine: `engine/gen/looks.bi
 stretches of it that hold the textures, and `plugin/textures.calx` asks for those with a `Range`. It is a chain
 of asynchronous steps, one a call, because a call has 10 ms and keeps nothing in memory for the next:
 
-1. Look in `plugins/refract/files/textures`. If every pack is there and has the right SHA-1, that was all.
+1. Look in `plugins/refract/files/textures`. If every pack is there, go on to step 5.
 2. Fetch each part, compare its SHA-256, take the textures out and compare each one's CRC.
 3. Change the files that need it, 128 a step.
 4. Make each pack (`engine/textures`), 768 files a step, and compare its SHA-1 with the one the engine offers. The
    recipe is fixed, so every server makes the same bytes, and the hash can be in the engine.
-5. Delete the packs an older Refract made.
+5. Publish each pack. Calcite takes a copy and its SHA-1, which has to be the engine's. If one is damaged they are all
+   made again.
+6. Delete the packs an older Refract made.
 
 Whatever goes wrong ends the chain with one line in the log, and the next start begins again. That
 includes a server that ignores the `Range` and answers 200 with the whole file: it is not read.
@@ -249,7 +252,8 @@ chain over if it hasn't moved, three times in all.
   colour of a forest's dry leaves, and because plates are drawn without transparency its model is cut out along
   the picture's edges.
 
-**Offering it.** `engine/steps/s777_778/packs.calx` makes the offer and reads the answer, and `looks.calx` changes what is
+**Offering it.** The plugin asks Calcite for the address as the connection's translator is made and hands it over with
+the settings (`Settings.pack_url`). `engine/steps/s777_778/packs.calx` makes the offer and reads the answer, and `looks.calx` changes what is
 sent. All of it is in the top step, in 26.4's IDs. The steps below pass the carriers on like any other
 block. `ctx.hold` and `ctx.release` (`engine/hold.calx`) keep packets back until the answer is there. The
 marks and names of stand-in items are those of `engine/types/patch.calx`.
@@ -263,11 +267,14 @@ What was looked at:
 | | |
 |---|---|
 | Every missing item in chests in Mojang's own client, each picture read (runs 50925712830 and 50927885574) | 1.14.4, 1.16.5, 1.18.2, 1.19.4, 1.21.1, 1.21.3, 1.21.4 and 1.21.11: each item shows its own look. Six were also looked at in the hand |
+| **Drag and drop**: a server nobody has set up, started once, then `refract.calcite` in its `plugins/` and a restart (`tests/harness/bin/textures.js --clients none --fetch none`, on Windows, Calcite `57cfa37cb`) | Verified end to end with bots on all 52 protocols: `calcite.properties` as Calcite wrote it, no setting of Refract's changed, packs ready 10 seconds after the restart. 1.14 to 26.3 are each offered their own pack on the address they joined on, and download it. 1.8 to 1.13.2, 26.4 and 26.4.1 are asked nothing |
 | Every item of every pack, there and back through the engine | Unit-tested |
 | Every pack read back as its game would, for names that lead nowhere and forms it doesn't know | Checked by `tools/textures/build.js` |
-| Fetching from Mojang, a second start, a damaged pack, nine ways to fail or be denied, and strict mode (`tests/harness/bin/textures.js`) | Run against Calcite `2d096022` on Windows |
+| Fetching from Mojang, a second start, a damaged pack, nine ways to fail or be denied, and strict mode (`tests/harness/bin/textures.js`) | Run against Calcite `a72680fb` on Windows, with a look at what Calcite hands out each time |
+| Calcite serving the packs to Mojang's own client (run 50929079972, each picture read) | 1.16.5 and 1.21.4: the pack loaded, and each missing item shows its own look in a chest |
+| The same with Calcite `4a01b34d` (run 50933843575, each picture read) | 1.8.9 and 1.16.5: the game asked, downloaded the pack from Calcite and loaded it. On 1.16.5 all 710 missing items show a look of their own, and six were right in the hand. On 1.8.9 leaf litter and the moss block show theirs, and the rest their stand-ins. Two faults, neither in how the pack gets there: `dirt_path` on 1.8.9 becomes an item the game has no picture for, and `cherry_leaves` and `pale_oak_leaves` on 1.16.5 look tinted green |
 | A chain that loses a step | Run once with a build that drops one on purpose: it started over and finished |
-| Bots that say yes, late, no, that it failed, or nothing, and a server with its own pack (the same command) | Verified end to end on 1.8.9, 1.14.4, 1.16.5, 1.20.1, 1.21.1 and 1.21.11 |
+| Bots that say yes, late, no, that it failed, or nothing, and a server with its own pack (the same command) | Verified end to end on 1.8.9, 1.14.4, 1.16.5, 1.20.1, 1.21.1, 1.21.4 and 1.21.11, with Calcite `4a01b34d` serving the packs |
 
 The blocks, on the two versions that have some:
 
@@ -279,7 +286,7 @@ The blocks, on the two versions that have some:
 | No, in a real client (run 50903433349, with an earlier pack) | Plays on with today's stand-ins | The same |
 | Real terrain, view of 10 chunks, answer after 3 s | 473 chunks, all within 0.8 s of the answer, no time-budget fault | The same |
 
-Not tested: the other versions' packs in a real client, a failed download in a real client, a player's own packs on top, clients with mods such as OptiFine,
+Not tested yet: the other versions' packs in a real client (under way), a failed download in a real client, a player's own packs on top, clients with mods such as OptiFine,
 and a server in online mode.
 
 Known gaps:
@@ -293,7 +300,6 @@ Known gaps:
 
 ## What comes next
 
-1. Packs served by Calcite itself, so that the operator sets nothing.
-2. On 1.8, a message in the chat that explains the folder and offers the pack to players who have made it.
-3. Carriers for the blocks of 1.13 to 1.21.11, those players meet most first. The counts above say how many fit.
+1. On 1.8, a message in the chat that explains the folder and offers the pack to players who have made it.
+2. Carriers for the blocks of 1.13 to 1.21.11, those players meet most first. The counts above say how many fit.
    Then 1.8 to 1.12.

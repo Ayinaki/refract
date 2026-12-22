@@ -226,6 +226,14 @@ impl<S> Ctx<S> {
         return Settings.defaults().text(key)
     }
 
+    /// Where this client gets its resource pack, or nothing if the host serves it none.
+    pub fn pack_url(self) -> String {
+        if let s = self.settings {
+            return s.value.pack_url.copy()
+        }
+        return String()
+    }
+
     // A body whose writer refused a value is not a packet, so the handler has failed.
     fn refused(mut self, body: Writer) -> bool {
         if let problem = body.problem() {

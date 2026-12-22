@@ -1,7 +1,7 @@
 # Compatibility boundaries
 
 Refract is an in-process plugin for Calcite 26.4.1 (779). The release SDK and test host
-are pinned to [2d096022](https://github.com/ellipog/calcite/commit/2d096022f2814e5f1076a280b05485ad2e218412). The original login wait bug
+are pinned to [4a01b34d](https://github.com/ellipog/calcite/commit/4a01b34d5bcfe2e5567e1c19461c1e6edda6111b). The original login wait bug
 was fixed in [Calcite #1296](https://github.com/ellipog/calcite/pull/1296).
 [Calcite #1329](https://github.com/ellipog/calcite/pull/1329) adds the per-connection heap
 used here and has merged. See the [install guide](../../plugin/README.md) for builds and login support.
@@ -21,6 +21,12 @@ used here and has merged. See the [install guide](../../plugin/README.md) for bu
   Calcite negotiates the older exchange for 1.8 through 26.3. Refract passes the challenge
   and response through. The host checks the session and supplies the accepted profile.
   On heap-only hosts, these clients receive a refusal in online mode.
+- **Behind Velocity nobody older than 26.4 gets in.** With `velocity-forwarding=true` Calcite closes the
+  connection of every translated login at the handshake, on purpose: #1350 lists forwarded connections among
+  what it rejects (`Network.handshake` in Calcite's `src/server/network.calx`). The player gets no message and
+  the log no line. Seen on 2026-12-22 with bots on 1.20.1 and 1.21.11 and forwarding on, without Velocity.
+  Refract's owner wants Velocity supported, as an extra that nobody needs. That is Calcite's to allow, with the
+  proxy's signature as the proof, and Refract does nothing to get around the refusal meanwhile.
 - The native client is left alone. The plugin claims implemented older release protocols,
   using the announced version for status. Other versions follow Calcite's built-in refusal.
 

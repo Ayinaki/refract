@@ -5,8 +5,8 @@
 /// It is a chain of small steps, each started by the last one's result (`done`), because a call has
 /// 10 ms and keeps nothing between calls: list the folder, fetch the parts of Minecraft's client
 /// that the recipe names (`refract.textures.recipe`), keep the files from them in one file, add to
-/// it the few that need changing, put each pack together from it in slices, and look every pack
-/// through. The waiting is Calcite's, off the tick, so no start and no join waits for any of it. If
+/// it the few that need changing, put each pack together from it in slices, and have Calcite serve
+/// every pack. The waiting is Calcite's, off the tick, so no start and no join waits for any of it. If
 /// a step fails the chain ends with one line in the log, and the next start begins again. Players
 /// get the usual stand-ins until the packs are there.
 ///
@@ -15,10 +15,11 @@
 /// else looks in on it (`watch`), and starts it over if it stands still.
 module textures
 
-import calcite.{AbiError, AsyncOp, CAP_FILES, CAP_NET_HTTP, CAP_PERSISTENCE, FEATURE_ASYNC_IO, GlobalCtx, LOG_LEVEL_INFO, LOG_LEVEL_WARN, Task}
-import calcite.kit.{FileOp, IoResult, Request, TaskOn, cancel_task, file, http, input, recall, remember, result, schedule, u64_le}
+import calcite.{AbiError, AsyncOp, CAP_FILES, CAP_NET_HTTP, CAP_PERSISTENCE, Connection, FEATURE_ASYNC_IO, GlobalCtx, LOG_LEVEL_INFO, LOG_LEVEL_WARN, NetCtx, STATUS_DENIED, Task}
+import calcite.kit.{FileOp, IoResult, PackSource, Request, TaskOn, cancel_task, file, http, input, publish_pack, recall, remember, result, schedule, u64_le}
 import refract.settings.{Settings}
-import refract.textures.looks.{packs}
+import refract.steps.s777_778.packs.{setting_for}
+import refract.textures.looks.{Pack, pack_for, packs}
 import refract.textures.recipe.{Part, recipe}
 import std.bytes.{hex}
 import std.hash.{sha1}
@@ -39,7 +40,7 @@ const TO_SLICE: u32 = 6
 const SLICED: u32 = 7
 const WHOLE: u32 = 8
 const WRITTEN: u32 = 9
-const LOOKED: u32 = 10
+const PUBLISHED: u32 = 10
 const GONE: u32 = 11
 
 /// A slice's place: the pack's number times this, and the slice's.
@@ -82,10 +83,6 @@ fn callback(g: GlobalCtx, step: u32, at: usize) -> u32 {
 /// Starts the chain, if the settings want packs and the host can do its part.
 pub fn start(g: GlobalCtx, settings: Settings) ! AbiError {
     if not settings.flag("newer_textures") and not settings.flag("newer_textures_1_8") {
-        return
-    }
-    if settings.text("newer_textures_url").is_empty() {
-        say(g, LOG_LEVEL_INFO, "Players on older versions see stand-ins for newer blocks: this Calcite can't hand out resource packs, and newer_textures_url isn't set")
         return
     }
     if not try g.has_feature(FEATURE_ASYNC_IO) or not try g.has_capability(CAP_FILES) {
@@ -149,7 +146,7 @@ pub fn done(g: GlobalCtx, target: u64) -> bool ! AbiError {
         SLICED => try sliced(g, at / TURNS, at % TURNS, r),
         WHOLE => try whole(g, at, r),
         WRITTEN => try written(g, at, r),
-        LOOKED => try looked(g, at, r),
+        PUBLISHED => try published(g, at, r),
         _ => {},
     }
     return true
@@ -187,7 +184,7 @@ fn listed(g: GlobalCtx, r: IoResult) ! AbiError {
         _ = try file(g, FileOp.Delete, "{FOLDER}/{old}", [], callback(g, GONE, 0))
     }
     if names().all(|n| found.contains(n)) {
-        try look(g, 0)
+        try publish(g, 0)
         return
     }
     try fetch(g, 0)
@@ -317,28 +314,58 @@ fn written(g: GlobalCtx, at: usize, r: IoResult) ! AbiError {
     for made in [SOURCE, HALF] {
         _ = try file(g, FileOp.Delete, String(made), [], callback(g, GONE, 0))
     }
-    try look(g, 0)
+    try publish(g, 0)
 }
 
-// Reads a pack back, to see that it is whole: a server can stop in the middle of a write.
-fn look(g: GlobalCtx, at: usize) ! AbiError {
-    _ = try file(g, FileOp.Read, "{FOLDER}/{names()[at]}", [], callback(g, LOOKED, at))
+// Has Calcite serve a pack to the players' games. It keeps a copy, and takes the file's SHA-1.
+fn publish(g: GlobalCtx, at: usize) ! AbiError {
+    _ = try publish_pack(g, name_of(packs()[at]), PackSource.File("{FOLDER}/{names()[at]}"), callback(g, PUBLISHED, at), file_name: "Refract newer textures.zip")
 }
 
-fn looked(g: GlobalCtx, at: usize, r: IoResult) ! AbiError {
-    let all = names()
-    if not r.ok or "{hex(sha1(r.data))}.zip" != all[at] {
-        // The next start finds it missing and makes all of them again.
-        _ = try file(g, FileOp.Delete, "{FOLDER}/{all[at]}", [], callback(g, GONE, 0))
-        give_up(g, "the pack {all[at]} is damaged")
+fn published(g: GlobalCtx, at: usize, r: IoResult) ! AbiError {
+    let all = packs()
+    let served = if let p = r.pack { p.sha1 == all[at].sha1 } else { false }
+    if not served {
+        // A server can stop in the middle of a write.
+        let file_name = names()[at].copy()
+        let why = if r.ok { String("its SHA-1 is another") } else { r.error.copy() }
+        try g.resource_pack_withdraw(name_of(all[at]))
+        _ = try file(g, FileOp.Delete, "{FOLDER}/{file_name}", [], callback(g, GONE, 0))
+        let turn = beat(g) / ONE_TRY
+        if turn == 0 or turn >= TRIES {
+            give_up(g, "the pack {file_name} is damaged ({why})")
+            return
+        }
+        say(g, LOG_LEVEL_WARN, "The resource pack {file_name} is damaged ({why}). Refract makes the packs again")
+        keep(g, BEAT, (turn + 1) * ONE_TRY)
+        try fetch(g, 0)
         return
     }
     if at + 1 < all.len() {
-        try look(g, at + 1)
+        try publish(g, at + 1)
         return
     }
     keep(g, BEAT, 0)
     say(g, LOG_LEVEL_INFO, "Newer textures are ready for players on older versions")
+}
+
+// The name Calcite knows a pack by: the first protocol it is for.
+fn name_of(pack: Pack) -> String {
+    return "{pack.protocols[0]}"
+}
+
+/// Where the client of `connection`, on `protocol`, gets its pack. Nothing if there is none for it,
+/// or none yet.
+pub fn pack_url(net: NetCtx, connection: Connection, protocol: i32, settings: Settings) -> String {
+    let pack = pack_for(protocol) else return String()
+    let e = match net.resource_pack_url(connection, name_of(pack)) {
+        ok(url) => return url,
+        err(e) => e,
+    }
+    if e.code == STATUS_DENIED and settings.flag(setting_for(protocol)) {
+        if let err(_) = net.log(LOG_LEVEL_WARN, "A player gets no newer textures: Calcite can't tell at which address their game reached it. Behind a proxy, set plugin-resource-pack-url in calcite.properties") { return String() }
+    }
+    return String()
 }
 
 @test
