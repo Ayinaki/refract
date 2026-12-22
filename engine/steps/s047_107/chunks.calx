@@ -5,10 +5,12 @@ module steps.s047_107.chunks
 import state.{Bound, Dir, State}
 import step.{Ctx, Handler, Table}
 import steps.s047_107.store.{Store, create, state}
+import steps.s047_107.thin.{is_thin}
 import types.v1161.{pack_spanning}
-import wire.{Reader, Writer, from_hex, to_hex}
+import wire.{Position, Reader, Writer, from_hex, to_hex}
 
-fn section(store: Store, r: mut Reader, blocks: mut Writer) ! Error {
+/// Rewrites the blocks of the section `y`, and adds the ones a 1.8 client has thinner to `found`.
+fn section(store: Store, r: mut Reader, blocks: mut Writer, y: i32, found: mut List<(i32, i32)>) ! Error {
     let width = try r.u8()
     if width < 4 or width > 13 {
         fail "invalid 1.9 section width {width}"
@@ -18,8 +20,12 @@ fn section(store: Store, r: mut Reader, blocks: mut Writer) ! Error {
         fail "invalid palette size {count} for {width} bits"
     }
     var palette = List<i32>()
+    // Few sections have one, and those that have a palette say so in it.
+    var looks = count == 0usize
     for _ in 0usize..count {
-        palette.push(state(store, try r.varint()))
+        let id = state(store, try r.varint())
+        looks = looks or is_thin(id)
+        palette.push(id)
     }
     let longs = try r.count(832usize)
     if longs != usize(width) * 64usize {
@@ -31,7 +37,7 @@ fn section(store: Store, r: mut Reader, blocks: mut Writer) ! Error {
     let mask = (1i64 << i64(bits)) - 1
     var word = 0i64
     var left = 0
-    for _ in 0..4096 {
+    for i in 0..4096 {
         var value = word
         if left < bits {
             word = try r.i64()
@@ -53,13 +59,18 @@ fn section(store: Store, r: mut Reader, blocks: mut Writer) ! Error {
             }
             id = palette[at]
         }
+        if looks and is_thin(id) {
+            found.push(((y << 12) | i, id))
+        }
         blocks.u8(u8.wrap(id))
         blocks.u8(u8.wrap(id >> 8))
     }
 }
 
-fn column(store: Store, r: mut Reader, w: mut Writer) ! Error {
-    try r.copy_to(mut w, 8usize)
+fn column(store: mut Store, r: mut Reader, w: mut Writer) ! Error {
+    let (x, z) = (try r.i32(), try r.i32())
+    w.i32(x)
+    w.i32(z)
     let full = try r.bool()
     w.bool(full)
     let mask = try r.varint()
@@ -83,9 +94,10 @@ fn column(store: Store, r: mut Reader, w: mut Writer) ! Error {
             data.raw([255; 2048])
         }
     }
+    var found = List<(i32, i32)>()
     for y in 0..16 {
         if (mask & (1 << y)) != 0 {
-            try section(store, mut r, mut data)
+            try section(store, mut r, mut data, y, mut found)
             try r.copy_to(mut light, 2048usize)
             if store.sky {
                 try r.copy_to(mut sky, 2048usize)
@@ -103,6 +115,7 @@ fn column(store: Store, r: mut Reader, w: mut Writer) ! Error {
     if r.left() != 0usize {
         fail "unexpected bytes after 1.9 chunk data"
     }
+    store.thin.load(x, z, full, mask, found)
     w.byte_array(data.into_bytes())
 }
 
@@ -110,7 +123,7 @@ struct Chunk {}
 
 impl Handler<Store> for Chunk {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try column(ctx.store, mut ctx.r, mut ctx.w)
+        try column(mut ctx.store, mut ctx.r, mut ctx.w)
     }
 }
 
@@ -118,7 +131,10 @@ struct Unload {}
 
 impl Handler<Store> for Unload {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try ctx.r.copy_to(mut ctx.w, 8usize)
+        let (x, z) = (try ctx.r.i32(), try ctx.r.i32())
+        ctx.store.thin.unload(x, z)
+        ctx.w.i32(x)
+        ctx.w.i32(z)
         ctx.w.bool(true)
         ctx.w.u16(0)
         ctx.w.varint(0)
@@ -129,8 +145,11 @@ struct Block {}
 
 impl Handler<Store> for Block {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try ctx.r.copy_to(mut ctx.w, 8usize)
-        ctx.w.varint(state(ctx.store, try ctx.r.varint()))
+        let at = try ctx.r.position(107)
+        let id = state(ctx.store, try ctx.r.varint())
+        ctx.store.thin.set(at, id)
+        ctx.w.position(at, 47)
+        ctx.w.varint(id)
     }
 }
 
@@ -138,12 +157,18 @@ struct Multi {}
 
 impl Handler<Store> for Multi {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try ctx.r.copy_to(mut ctx.w, 8usize)
+        let (x, z) = (try ctx.r.i32(), try ctx.r.i32())
+        ctx.w.i32(x)
+        ctx.w.i32(z)
         let n = try ctx.r.count(65536usize)
         ctx.w.count(n)
         for _ in 0usize..n {
-            try ctx.r.copy_to(mut ctx.w, 2usize)
-            ctx.w.varint(state(ctx.store, try ctx.r.varint()))
+            // X and z in the chunk, four bits each, and y.
+            let within = i32(try ctx.r.u16())
+            let id = state(ctx.store, try ctx.r.varint())
+            ctx.store.thin.set(Position { x: x * 16 + (within >> 12), y: within & 255, z: z * 16 + ((within >> 8) & 15) }, id)
+            ctx.w.u16(u16.wrap(within))
+            ctx.w.varint(id)
         }
     }
 }
@@ -172,7 +197,7 @@ pub fn register(t: mut Table<Store>) {
 
 @test
 fn spanning_values_light_order_and_biomes_survive_nonadjacent_sections() ! Error {
-    let store = create()
+    var store = create()
     var raw = Writer.new()
     for width in [5u8, 13u8] {
         raw.u8(width)
@@ -196,7 +221,7 @@ fn spanning_values_light_order_and_biomes_survive_nonadjacent_sections() ! Error
     input.byte_array(raw.into_bytes())
     var r = Reader.new(input.into_bytes())
     var w = Writer.new()
-    try column(store, mut r, mut w)
+    try column(mut store, mut r, mut w)
     var out = Reader.new(w.into_bytes())
     assert(to_hex(try out.bytes(11usize)) == "00000001ffffffff018001")
     assert((try out.varint()) == 24832)
@@ -221,7 +246,7 @@ fn an_empty_nether_column_is_not_an_unload() ! Error {
     raw.byte_array([8; 256])
     var r = Reader.new(raw.into_bytes())
     var w = Writer.new()
-    try column(store, mut r, mut w)
+    try column(mut store, mut r, mut w)
     var out = Reader.new(w.into_bytes())
     try out.skip(9usize)
     assert((try out.u16()) == 1 and (try out.varint()) == 10496)
@@ -237,7 +262,8 @@ fn invalid_palettes_cannot_index_past_their_entries() {
     data.raw([255; 2048])
     var r = Reader.new(data.into_bytes())
     var w = Writer.new()
-    if let ok = section(store, mut r, mut w) {
+    var found = List<(i32, i32)>()
+    if let ok = section(store, mut r, mut w, 0, mut found) {
         panic("invalid palette index accepted")
     }
 }

@@ -13,7 +13,7 @@
 /// A block state then picks, among the destination block's states, the one with the same
 /// properties, or else the nearest. Numeric halves and attachment faces take priority
 /// over derived fields. Other ties use matching properties, defaults and the lowest ID.
-import regdata.{BLOCK_STATE, ENTITY_TYPE, Space, parse_state, state_key}
+import regdata.{BLOCK_STATE, ENTITY_TYPE, ITEM, Space, parse_state, state_key}
 import maprules.{Fallback, Pattern, Rules, parse_rules}
 
 /// A fallback the table uses, for the report.
@@ -136,10 +136,14 @@ fn applies(f: Fallback, regs: List<usize>) -> bool {
 fn candidates(n: String, reg: usize, rules: Rules, shapes: bool) -> List<(String, String)> {
     let regs = rule_regs(reg, rules)
     var out: List<(String, String)> = []
-    for f in rules.fallbacks {
-        if f.pattern == Pattern.Exact and f.from == n and (shapes or not f.shape) and applies(f, regs) {
-            for c in f.to {
-                out.push((c.copy(), String("listed")))
+    // A registry's own rules go before the ones it inherits. A lantern's block is shown as a torch, but
+    // its item needs a stand-in that can be used on a ceiling.
+    for r in regs {
+        for f in rules.fallbacks {
+            if f.pattern == Pattern.Exact and f.from == n and (shapes or not f.shape) and f.regs.contains(r) {
+                for c in f.to {
+                    out.push((c.copy(), String("listed")))
+                }
             }
         }
     }
@@ -530,6 +534,22 @@ fn a_shape_rule_waits_for_the_others() {
     ]
     for (name, to) in expected {
         let found = resolve(String(name), true, BLOCK_STATE, "s000_001", true, rules, dst)
+        assert(found.name == to, "{name} is {found.name}")
+    }
+}
+
+@test
+fn a_registry_s_own_rules_go_before_inherited_ones() {
+    var rules = Rules.new()
+    parse_rules(mut rules, "t", "inherit item block\nfallback block lantern | campfire -> torch\nfallback item lantern -> glowstone_dust\n")!
+    let dst = space_of(["torch", "glowstone_dust"])
+    for (reg, name, to) in [
+        (BLOCK_STATE, "lantern", "torch"),
+        (ITEM, "lantern", "glowstone_dust"),
+        // Without a rule of its own, an item is shown as its block is.
+        (ITEM, "campfire", "torch"),
+    ] {
+        let found = resolve(String(name), true, reg, "s000_001", true, rules, dst)
         assert(found.name == to, "{name} is {found.name}")
     }
 }

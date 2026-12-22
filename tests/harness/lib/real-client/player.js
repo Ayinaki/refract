@@ -39,6 +39,11 @@ export function slotPoint (display, screen, slot, { rows = 3 } = {}) {
   return [(left + x + 8) * GUI_SCALE, (top + y + 8) * GUI_SCALE]
 }
 
+/** The point so many interface pixels right of and below the middle of the screen. */
+export function fromMiddle (display, [x, y]) {
+  return [display.width / 2 + x * GUI_SCALE, display.height / 2 + y * GUI_SCALE]
+}
+
 export function makePlayer ({ client, server, display, shotsDir, report, log }) {
   const name = client.name
   const y0 = server.feet
@@ -126,11 +131,17 @@ export function makePlayer ({ client, server, display, shotsDir, report, log }) 
     },
     /** Clicks a slot of the open window. */
     async click (screen, slot, button = 1, options) {
-      display.pointer(...slotPoint(display, screen, slot, options))
+      await t.clickAt(slotPoint(display, screen, slot, options), button, options)
+    },
+    /** Clicks a point of the screen, with a key held if `held` names one. */
+    async clickAt (point, button = 1, { held } = {}) {
+      display.pointer(...point)
       await sleep(200)
+      if (held) display.keyDown(held)
       display.buttonDown(button)
       await sleep(80)
       display.buttonUp(button)
+      if (held) display.keyUp(held)
       await sleep(400)
     },
 

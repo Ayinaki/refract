@@ -146,6 +146,21 @@ What to look for in a stand-in, in this order:
 3. **It is the material its whole block is shown as**, so that a wall and its stairs go together. Where that
    has no such shape (concrete, wool), the nearest colour.
 
+An item in the hand is more than its picture. The player's game acts on it before the server has answered, so its
+stand-in is chosen by what that game does with it:
+
+1. **It can be used wherever the real one can.** Up to 1.12.2 the game says nothing to the server of a block it
+   thinks can't go there (read in 1.8.9 and 1.12.2). A lantern shown as a torch never hangs from a ceiling, and a
+   second candle never goes on the first. Torches, plants, ladders, vines, carpets and the like go few places, and
+   things that aren't blocks in the hand (dyes, dust, rods, seeds, sugar cane, signs, doors) are never held back.
+   One choice goes for every version below the one that lacks the item, because each step passes on what the one
+   above it made. From 1.13 the server is always told, and all that an item costs there is that the block shows up
+   when the server has answered.
+2. **It does nothing the real one doesn't**: puts no block down, isn't thrown or eaten, lights no fire, fills at no water.
+3. **It stacks as high**, and wears out if the real one does.
+4. **It looks like it.** From 1.14 the packs give it its own look. The game colors potions, leather and some plants by itself,
+   and would do so with that look too (`tools/textures/items.js`).
+
 `tests/harness/bin/stand-ins.js` lists every stand-in on every version and what a change to the rules changes
 ([TESTING.md](TESTING.md#every-item)).
 
@@ -167,7 +182,7 @@ before 1.12.
 `engine/types/substitute.calx` reads the list (`stand_in`, `numeric_stand_in`) and does two things to
 a stack a step sends down as a stand-in:
 
-- **It gets its real name**, so that leaf litter shown as a dead bush is called "Leaf Litter". The
+- **It gets its real name**, so that leaf litter shown as a brown dye is called "Leaf Litter". The
   form is the one that shows like any item's name and not in italics like a player's: `item_name`
   from 1.20.5, `display.Name` with `"italic":false` from 1.13, and a `§r` in front before that. A
   stack with a name of its own keeps it. Stacks in entity metadata get no name, because an item
@@ -176,7 +191,7 @@ a stack a step sends down as a stand-in:
   1.20.5. It holds the item's ID above the step and whether the name was added.
 
 On the way up the same step reads the mark, restores the item and removes both. The server never sees
-them: a creative client's stack is kept as it is sent, and a renamed dead bush would not stack with
+them: a creative client's stack is kept as it is sent, and a renamed brown dye would not stack with
 leaf litter. A mark is only believed if the step does show that item as the one it is on.
 
 Each step marks for itself, so a stack may carry several. Only the first adds a name. Where no name or
@@ -342,9 +357,8 @@ distrust <protocol>,... <registries> -- <why>
   or `*_sword -> iron_sword`. The whole search runs without these first, and with them only if it found
   nothing. Every kind of stairs is one rule away from oak, while polished tuff stairs are two from stone.
 - **value**: a block state property value that stands in for another, for the nearest state.
-- **inherit**: `inherit item block` lets items use the block rules too. Exact item rules sit
-  before the block rules where both would match and the block's answer means something else as an
-  item.
+- **inherit**: `inherit item block` lets items use the block rules too. An exact rule for the item goes before an
+  exact one for the block, wherever they stand in the file: a lantern's block is a torch, its item glowstone dust.
 - **prefer**: tie-break for the flattening, which numeric block wins when several share a name.
 - **override** (`prefer.txt`): a hand fix. Wins over everything, is listed in its step's report,
   and the generator fails if either side doesn't have what it names.

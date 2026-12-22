@@ -11,6 +11,7 @@ import { MineflayerDriver } from './driver-mineflayer.js'
 import { ModernDriver } from './driver-modern.js'
 import { judge } from './known.js'
 import { slowRelay } from './latency.js'
+import { PACKS_ON, READY, READY_WITHIN, hasPack, takePacks } from './packs.js'
 import { ServerView } from './server.js'
 import { RULES, notReset, resetWorld } from './world.js'
 
@@ -30,19 +31,25 @@ function timed (promise, ms, what) {
   })]).finally(() => clearTimeout(timer))
 }
 
+async function soon (check, ms) {
+  for (const deadline = Date.now() + ms; !check(); await new Promise(resolve => setTimeout(resolve, 50))) if (Date.now() > deadline) return false
+  return true
+}
+
 /**
  * Runs `stages` (modules of ./stages) for one client. Options: `client`, `plugin`, `calcite`,
  * `task`, `logDir`, `log`, and `trace`, which adds the plugin's packet trace. Debug mode is
  * always on: each stage lists the faults the plugin logged during it, and `connections` holds the
  * summary of every connection. `latency` puts a relay with that round trip before the server, and
- * `clicks: { gap, tries }` sets the fast-clicks stage.
+ * `clicks: { gap, tries }` sets the fast-clicks stage. With `packs` the player has said yes to the
+ * resource pack Refract offers, and the stages start once it is loaded.
  */
-export async function runSurvival ({ client: version, stages, plugin, calcite, task, logDir, log = () => {}, trace = false, latency = 0, clicks }) {
+export async function runSurvival ({ client: version, stages, plugin, calcite, task, logDir, log = () => {}, trace = false, latency = 0, clicks, packs = false }) {
   const protocol = toProtocol(version)
   fs.mkdirSync(logDir, { recursive: true })
   const report = {
     client: gameVersionOf(protocol), protocol, announced: null, ok: false, error: null, stages: [],
-    parseErrors: [], handlerErrors: [], faults: [], leftCleanly: false, connections: [], logDir
+    parseErrors: [], handlerErrors: [], faults: [], leftCleanly: false, connections: [], logDir, ...packs && { packs: [] }
   }
   const logFile = path.join(logDir, 'backend.log')
   let backend, client, relay
@@ -52,9 +59,10 @@ export async function runSurvival ({ client: version, stages, plugin, calcite, t
       port: portsFor(task).backend, calcite, plugin, gamemode: 'survival',
       // Without an op the area protects nothing. Stage `protected` makes one for a while.
       properties: { difficulty: 'easy', 'spawn-protection': 16 }, copyLogTo: logFile,
-      pluginConfig: pluginConfig({ trace, username: USERNAME })
+      pluginConfig: pluginConfig({ trace, username: USERNAME }) + (packs ? PACKS_ON : '')
     })
     if (!backend.proc.lines.some(l => /Loaded plugin refract /.test(l))) throw new Error('Refract failed to load')
+    if (packs && !await soon(() => backend.proc.lines.some(l => READY.test(l)), READY_WITHIN)) throw new Error('the plugin made no packs')
     const server = new ServerView(backend, USERNAME)
     for (const rule of RULES) await server.order(rule)
     const Driver = driverFor(protocol)
@@ -62,7 +70,15 @@ export async function runSurvival ({ client: version, stages, plugin, calcite, t
     const join = async () => {
       if (client) { await client.quit().catch(() => {}); await new Promise(resolve => setTimeout(resolve, 500)) }
       client = new Driver({ port: relay?.port ?? backend.port, protocol, username: USERNAME, trace: path.join(logDir, `trace-${++joins}.txt`), report, log })
-      await client.connect()
+      const joined = client.connect()
+      const offers = packs ? takePacks(client) : []
+      await joined
+      if (packs) {
+        if (hasPack(protocol)) await soon(() => offers[0]?.done, 10000)
+        report.packs.push(...offers)
+        if (offers.length !== (hasPack(protocol) ? 1 : 0)) throw new Error(`${offers.length} packs offered`)
+        if (offers[0] && !offers[0].loaded) throw new Error(`the pack: ${offers[0].error ?? 'no answer in time'}`)
+      }
       if (client.gameMode() !== 'survival') throw new Error(`the bot is in ${client.gameMode()}, not survival`)
     }
     await join()

@@ -4,7 +4,8 @@
 //
 // The first matters from 1.14 to 1.19.4. Told to join at start, those clients connect while their
 // textures and models are still loading. On a slow machine the world arrives first and the client
-// crashes in its own renderer, on Mojang's own server as well.
+// crashes in its own renderer, on Mojang's own server as well. Once open it stays open: only the first
+// connection waits.
 //
 // The game also fetches the server's resource packs here, on connections of their own: `packs` lists
 // them. With `losePacks` they aren't there.
@@ -23,12 +24,13 @@ function carry (from, to, ms) {
 export async function startGate ({ port, to, latencyMs = 0, open = async () => {}, losePacks = false }) {
   const sockets = new Set()
   const packs = []
+  let opened
   const gate = net.createServer(async (client) => {
     sockets.add(client)
     client.setNoDelay(true)
     client.on('error', () => client.destroy())
     client.pause()
-    await open()
+    await (opened ??= open())
     if (client.destroyed) return
     if (losePacks) {
       const first = await new Promise((resolve) => { client.once('data', resolve); client.once('close', () => resolve(null)); client.resume() })

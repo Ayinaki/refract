@@ -22,11 +22,11 @@ if (process.send) {
 } else {
   const args = process.argv.slice(2)
   const option = name => { const i = args.indexOf(name); return i < 0 ? null : args.splice(i, 2)[1] }
-  const [variants, jobs, out] = [option('--variants')?.split(','), Number(option('--jobs') ?? Math.min(4, os.availableParallelism())), option('--out')]
+  const [variants, jobs, out] = [option('--variants')?.split(','), Number(option('--jobs') ?? (process.env.CI ? Math.min(4, os.availableParallelism()) : 2)), option('--out')]
   const flag = name => { const i = args.indexOf(name); return i >= 0 && Boolean(args.splice(i, 1)) }
   const [write, check] = [flag('--write'), flag('--check')]
   const [xlate, ...clients] = args
-  if (!xlate) throw new Error('usage: item-table.js path/to/xlate [clients ...] [--variants plain,worn] [--jobs 4] [--out report.json] [--write | --check]')
+  if (!xlate) throw new Error('usage: item-table.js path/to/xlate [clients ...] [--variants plain,worn] [--jobs 2] [--out report.json] [--write | --check]')
   if ((write || check) && (clients.length || variants)) throw new Error('the document has every client and every kind of stack')
   const waiting = (clients.length ? clients.map(toProtocol) : PROTOCOLS.filter(p => p !== 779))
   const reports = []

@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import minecraftData from 'minecraft-data'
+import blockFor from 'prismarine-block'
 import registryFor from 'prismarine-registry'
 import { framePacket, readVarInt, scanFrames } from '../lib/framing.js'
 import { clientLibrary } from '../lib/versions.js'
@@ -46,6 +47,19 @@ test('1.13.1 keeps short slots with the server registry and leaves other bots al
   assert.equal(registry.blocksArray.length, 598)
   const drop = droppedItem({ metadata: { 6: { itemId: 481, itemCount: 3 } } }, registry, 401)
   assert.deepEqual([drop.name, drop.count], ['diamond', 3])
+})
+
+test('blocks before 1.13 have the box of their own metadata, and 1.8 its own ladder and lily pad', () => {
+  const boxes = (version, protocol, id, metadata) => {
+    const registry = registryFor(version)
+    prepareRegistry(registry, protocol)
+    return blockFor(registry).fromStateId(id * 16 + metadata, 0).shapes
+  }
+  assert.deepEqual(boxes('1.8.9', 47, 65, 4), [[0.875, 0, 0, 1, 1, 1]])
+  assert.deepEqual(boxes('1.8.9', 47, 65, 3), [[0, 0, 0, 1, 1, 0.125]])
+  assert.deepEqual(boxes('1.8.9', 47, 111, 0), [[0, 0, 0, 1, 0.015625, 1]])
+  assert.deepEqual(boxes('1.12.2', 340, 65, 4), [[0.8125, 0, 0, 1, 1, 1]])
+  assert.deepEqual(boxes('1.12.2', 340, 1, 0), [[0, 0, 0, 1, 1, 1]])
 })
 
 test('legacy sign and entity names match the client registry', () => {

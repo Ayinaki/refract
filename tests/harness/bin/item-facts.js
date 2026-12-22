@@ -19,7 +19,7 @@ const members = name => read('data', 'minecraft', 'tags', 'block', `${name}.json
   .flatMap(v => v.startsWith('#') ? members(bare(v.slice(1))) : bare(v))
 for (const tool of ['pickaxe', 'axe', 'shovel', 'hoe']) for (const block of members(`mineable/${tool}`)) DIGS[block] ??= tool
 // Items that place a block of another name.
-const PLACES = /_seeds$|^(redstone|string|carrot|potato|cocoa_beans|sweet_berries|glow_berries|pitcher_pod)$/
+const PLACES = /_seeds$|^(redstone|string|carrot|potato|cocoa_beans|sweet_berries|glow_berries|pitcher_pod|nether_wart|resin_clump)$/
 const facts = {}
 for (const name of ids) {
   const { components: c } = read('reports', 'minecraft', 'components', 'item', `${name}.json`)

@@ -5,13 +5,23 @@ module steps.s760_761.store
 import mappings.lookup.{IdMap}
 import types.ids.{Ids}
 
-/// `camel`, entity type 11 in 1.19.3 (registry report). The mapping data shows it as a llama.
+/// `camel`, entity type 11 in 1.19.3 (registry report). The mapping data shows it as a horse,
+/// which a player can steer and make jump, as neither can be done with a llama.
 pub const CAMEL: i32 = 11
 
 /// A camel's own metadata entries after `AbstractHorse`'s (17 flags, 18 owner): 19 `DASH`, a
 /// boolean, and 20 `LAST_POSE_CHANGE_TICK`, a long (`Camel`, 1.19.3 jar; the 1.19.3 capture's
-/// camels send 20 as a long). A llama reads 19 as its chest and has no 20, so both go.
+/// camels send 20 as a long). A horse reads 19 as its coat and has no 20, so both go.
 pub const CAMEL_FIRST: u8 = 19
+
+/// The coat a camel gets as a horse: 1, creamy (`Horse.DATA_ID_TYPE_VARIANT` and `Variant`, 1.19.2 jar).
+pub const CAMEL_COAT: i32 = 1
+
+/// An effect cloud and the radius at 8, a float. A new one's is 3 from 1.19.3 on and 0.5 before
+/// (`AreaEffectCloud.defineSynchedData`, 1.19.2 and 1.19.3 jars), and a server doesn't send what a
+/// new one has.
+pub const EFFECT_CLOUD: i32 = 1
+pub const CLOUD_RADIUS: u8 = 8
 
 /// The boat and the boat with chest. Their wood is an int entry (`Boat.DATA_ID_TYPE`, both jars).
 /// 1.19.3 added bamboo, 7. 1.19.2 gets oak for it, as for the bamboo raft item (mapping report).
@@ -51,12 +61,12 @@ pub fn old_block_entity(id: i32) -> i32? {
 /// step (MAPPINGS.md, "Coverage").
 const ADDED: [i32; 12] = [97, 15, 192, 11, 239, 9, 542, 15, 773, 15, 849, 6]
 
-/// For each added event in order, the 1.19.2 event played instead, or -1 for none (the eleven
-/// camel sounds). Bamboo and nether wood, hanging signs and the chiseled bookshelf's own block
+/// For each added event in order, the 1.19.2 event played instead, or -1 for none. A camel sounds
+/// like the horse it is shown as, and its getting up, lying down and `dash_ready` are silent. Bamboo and nether wood, hanging signs and the chiseled bookshelf's own block
 /// sounds fall back to the wooden ones (`block.wood.*`, `block.wooden_door.*`, ...), putting a
 /// book in a chiseled bookshelf to `item.book.put`, taking one out to `item.book.page_turn`, and
 /// a note block imitating a mob to that mob's ambient sound (the creeper's: `primed`).
-const FALLBACKS: [i32; 71] = [1278, 1281, 1282, 1283, 1286, 1274, 1275, 1276, 1277, 1279, 1280, 1284, 1285, 366, 367, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 1278, 1281, 1282, 145, 145, 1286, 144, 144, 1283, 1286, 1278, 1281, 1282, 1283, 1286, 1278, 1281, 1282, 1283, 1286, 1278, 1281, 1282, 1283, 1278, 1281, 1282, 1283, 1286, 1274, 1275, 1276, 1277, 1279, 1280, 1284, 1285, 366, 367, 1298, 1027, 247, 332, 1260, 851]
+const FALLBACKS: [i32; 71] = [1278, 1281, 1282, 1283, 1286, 1274, 1275, 1276, 1277, 1279, 1280, 1284, 1285, 366, 367, 532, 540, -1, 536, 537, 539, 542, -1, -1, 543, 543, 1278, 1281, 1282, 145, 145, 1286, 144, 144, 1283, 1286, 1278, 1281, 1282, 1283, 1286, 1278, 1281, 1282, 1283, 1286, 1278, 1281, 1282, 1283, 1278, 1281, 1282, 1283, 1286, 1274, 1275, 1276, 1277, 1279, 1280, 1284, 1285, 366, 367, 1298, 1027, 247, 332, 1260, 851]
 
 const SOUNDS_760: usize = 1321
 const SOUNDS_761: usize = 1392
@@ -133,9 +143,9 @@ fn sounds_move_past_the_added_runs() ! Error {
     assert((try s.down.sound(1349)) == 1278 and (try s.up.sound(1278)) == 1349)
     // The first event (0) and the last of each side.
     assert((try s.down.sound(0)) == 0 and (try s.down.sound(1391)) == 1320 and (try s.up.sound(1320)) == 1391)
-    // `block.bamboo_wood.break` (97) is `block.wood.break`; `entity.camel.ambient` (192) has
-    // none; `block.note_block.imitate.piglin` (854) is `entity.piglin.ambient` (851).
-    assert((try s.down.sound(97)) == 1278 and (try s.down.sound(192)) == -1 and (try s.down.sound(854)) == 851)
+    // `block.bamboo_wood.break` (97) is `block.wood.break`; `entity.camel.ambient` (192) is
+    // `entity.horse.ambient` (532) and `entity.camel.sit` (199) has none; `block.note_block.imitate.piglin` (854) is `entity.piglin.ambient` (851).
+    assert((try s.down.sound(97)) == 1278 and (try s.down.sound(192)) == 532 and (try s.down.sound(199)) == -1 and (try s.down.sound(854)) == 851)
     // Up and down again is the identity on 1.19.2's events.
     for id in 0..1321 {
         assert((try s.down.sound(try s.up.sound(id))) == id, "{id}")
