@@ -24,10 +24,11 @@ Take an entry out in the pull request that fixes it, and add what you find.
   is in [BLOCK_LOOKS](../BLOCK_LOOKS.md). Next: the other versions from 1.13 to 26.3, then 1.8 to 1.12.2.
 - **A block with its own look can be picked as its carrier.** In creative on 1.21.3 and older a middle click on deepslate gives a note
   block, because the game picks by itself. *Read in code.* Start: `engine/steps/s777_778/looks.calx`.
-- **On a server with a resource pack of its own** two things go wrong. Up to 1.20.1 the game leaves when the player hasn't answered
-  and downloaded that pack within 30 seconds, because it hears nothing from the server meanwhile. From 1.20.3 the game could hold
-  Refract's pack beside it, and isn't offered it. *Seen in Mojang's own 1.14.4, 1.16.5, 1.20.1 and 1.21.4* (run 50966247999). The
-  first is under way on `steps/heard-while-asked`.
+- **On a server with a resource pack of its own** no player is offered Refract's. From 1.20.3 the game could hold both.
+  *Seen in Mojang's own 1.21.4* (run 50966247999). Refract's would lie on top, so it may only be offered where it replaces no file
+  of the game: a server's own custom items and blocks replace the same ones. Compared with the game's jars that is so for the
+  packs from 1.21.2 on, while those of 1.20.3 to 1.21.1 replace 176 to 255 files. Looks for blocks replace files too, so go by what
+  a pack holds and not by the version. Start: `joined` in `engine/steps/s777_778/packs.calx`.
 - **The packs behind a proxy** are not tried. Calcite serves them on the address the player joined on, which with Velocity in
   front is the proxy's.
 - **On 1.8 the server list has to allow resource packs first**, and nothing tells the player so. A chat message at the first join

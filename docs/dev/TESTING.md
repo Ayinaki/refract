@@ -760,6 +760,10 @@ it ends. Calcite doesn't restart in place on Windows, or with a player on whose 
 tells the players to join again and ends, and the test starts it again, as a host's start script or service does.
 Hence the run on Linux, in the [real client workflow](REAL_CLIENTS.md).
 
+`--slow-answer 1.8.9,1.12.2,1.16.5,1.20.1` gives the server a resource pack of its own, and the bots take 35 seconds to say yes to
+it. The server waits for that before it lets them in, and a game leaves that hears nothing for 30 seconds, so the longest
+silence each bot met is measured.
+
 `--empty` and `--busy` are the first start as an owner may meet it. With the first, nobody joins until the server
 has stood empty for a minute and paused, and then for 15 seconds more. With the second, the machine has eight times as many
 programs as cores running from before the start until the packs are ready, which is when Calcite may drop calls of the plugin that

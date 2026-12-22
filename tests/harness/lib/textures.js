@@ -437,6 +437,58 @@ async function dropIn ({ protocol, port, backend, packs, logDir, log, name = 'Fr
   return report
 }
 
+/**
+ * A server with a resource pack of its own, and one player of each of `protocols` at once who takes 35
+ * seconds to say yes to it. The server waits in its configuration phase meanwhile. A game leaves that hears
+ * nothing for 30 seconds, so none may be left that long without a word.
+ */
+export async function runSlowAnswer ({ protocols, task, plugin, calcite, logDir, log }) {
+  // Mineflayer answers a question that comes in the configuration phase by itself.
+  const newer = protocols.filter(p => p >= 764)
+  if (newer.length) throw new Error(`no slow answer for ${newer.map(gameVersionOf).join(', ')}: the bot answers those at once`)
+  const { backend: port } = portsFor(task)
+  fs.mkdirSync(logDir, { recursive: true })
+  const url = 'http://127.0.0.1:1/own.zip'
+  const report = { ok: false, runs: [] }
+  const backend = await startCalcite({ port, plugin, calcite, copyLogTo: path.join(logDir, 'server.log'), properties: { 'resource-pack': url, 'resource-pack-sha1': '0'.repeat(40) } })
+  try {
+    report.runs = await Promise.all(protocols.map(async protocol => {
+      const run = { protocol, answer: `${gameVersionOf(protocol)}, answers after 35 s`, problems: [], parseErrors: [], handlerErrors: [], offers: [] }
+      const username = `Slow${protocol}`
+      const client = new MineflayerDriver({ port, protocol, username, trace: path.join(logDir, `${protocol}.txt`), report: run, log })
+      const joined = client.connect(75000)
+      const { wire } = client
+      let heard = null
+      let waiting = true
+      run.silence = 0
+      const listen = () => { if (waiting && heard) run.silence = Math.max(run.silence, Date.now() - heard); heard = Date.now() }
+      wire.on('packet', listen)
+      wire.once('login', () => { listen(); waiting = false })
+      wire.on(protocol < 765 ? 'resource_pack_send' : 'add_resource_pack', async offer => {
+        run.offers.push(offer.url)
+        await sleep(35000)
+        for (const result of [3, 0]) wire.write('resource_pack_receive', { hash: offer.hash, uuid: offer.uuid, result })
+      })
+      try {
+        await joined
+        if (run.offers.join() !== url) run.problems.push(`asked about ${run.offers.join(' and ') || 'nothing'}`)
+        if (run.silence > 25000) run.problems.push(`heard nothing for ${run.silence} ms, and the game leaves after 30000`)
+        await sleep(2000)
+        client.alive()
+        run.problems.push(...faultLines(backend.proc.lines, username), ...run.parseErrors.map(e => `parse error: ${JSON.stringify(e)}`), ...run.handlerErrors.map(e => `handler: ${JSON.stringify(e)}`))
+      } catch (e) {
+        run.problems.push(e.message)
+      }
+      await client.quit()
+      return run
+    }))
+  } finally {
+    await backend.stop()
+  }
+  report.ok = report.runs.every(r => r.problems.length === 0)
+  return report
+}
+
 /** Runs one protocol: the usual look first, then every answer, then a server with its own pack. */
 export async function runTextures ({ protocol, task, plugin, calcite, logDir, log }) {
   const ports = portsFor(task)

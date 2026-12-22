@@ -381,6 +381,12 @@ in every run and stayed in, and the first chest, the mace's lines and the mace i
 | No (run 50947963794) | Plays on with the stand-ins | The same | The same | The same |
 | Yes, and the download fails (run 50964652772) | Says nothing and plays on with the stand-ins | The same | Asks "Server resource pack couldn't be applied": *Proceed* or *Disconnect*. After *Proceed* the player plays on with the stand-ins | Says "1 out of 1 pack(s) failed to download" in the corner and plays on with the stand-ins |
 
+**A server with a pack of its own** (`resource-pack` in `server.properties`, here with a pink diamond) asks before the player is in the
+world, and no player is offered Refract's beside it. In Mojang's own 1.8.9, 1.12.2, 1.16.5 and 1.20.1 (run 50968969409), and 1.14.4,
+1.18.2 and 1.21.4 (run 50969586583), the player took 35 seconds to say yes and then joined. The diamond was pink and the newer items
+were stand-ins, in the chest and in the hand. 1.8.9, 1.12.2, 1.16.5 and 1.20.1 were also left at the question for almost five minutes, and
+stayed (run 50967698805). Up to 1.20.1 the game used to leave after 30 seconds, see [the step's notes](../steps/notes/s763_764.md).
+
 Not tested yet: 1.16.2, 1.16.3 and 1.21 with blocks (they share a pack with 1.16.5 and 1.21.1), a player's own packs on top, clients with mods such as OptiFine,
 and a server in online mode.
 

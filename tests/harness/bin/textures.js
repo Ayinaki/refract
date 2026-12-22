@@ -6,7 +6,7 @@ import { cli, run, writeJson } from '../lib/cli.js'
 import { cacheRoot, repoRoot } from '../lib/paths.js'
 import { slotFor, taskFrom } from '../lib/ports.js'
 import { runFetching } from '../lib/texture-fetch.js'
-import { runFirstStart, runFresh, runRestarts, runTextures } from '../lib/textures.js'
+import { runFirstStart, runFresh, runRestarts, runSlowAnswer, runTextures } from '../lib/textures.js'
 import { PROTOCOLS, toProtocol } from '../lib/versions.js'
 
 const USAGE = `usage: node bin/textures.js (--task <name> | --slot <n>) [options]
@@ -21,6 +21,8 @@ keeps. One server runs at a time.
   --fresh <a,b>      which join the server nobody has set up, default "all", or "none"
   --restarts <a,b>   also join a server that is restarted, hot where the system can, and then stopped
                      and started (default "none")
+  --slow-answer <a,b>  also join a server with a resource pack of its own and take 35 seconds to answer,
+                     all at once. For 1.8 to 1.20.1, which have no configuration phase (default "none")
   --empty <a,b>      also join a server that has just got Refract and stood empty until it paused
                      (default "none")
   --busy <a,b>       also join one on a machine that had far too much to do while the packs were made.
@@ -38,6 +40,7 @@ run(async () => {
     clients: { type: 'string', default: '1.8.9,1.14.4,1.16.5,1.20.1,1.21.1,1.21.4,1.21.11' },
     fresh: { type: 'string', default: 'all' },
     restarts: { type: 'string', default: 'none' },
+    'slow-answer': { type: 'string', default: 'none' },
     empty: { type: 'string', default: 'none' },
     busy: { type: 'string', default: 'none' },
     fetch: { type: 'string' },
@@ -65,6 +68,12 @@ run(async () => {
     log(`a server that restarts: ${restarts.ok ? 'PASS' : 'FAIL'} ${restarts.problems.join(' | ')} ${JSON.stringify(restarts.took)}, ${restarts.hot} hot`)
     for (const r of restarts.runs) log(`  ${r.answer}: ${r.problems.length ? r.problems.slice(0, 6).join(' | ') : 'ok'}`)
   }
+  let slow = { ok: true, runs: [] }
+  if (values['slow-answer'] !== 'none') {
+    slow = await runSlowAnswer({ protocols: values['slow-answer'].split(',').map(v => toProtocol(v.trim())), task: slot, plugin, calcite: values.calcite, logDir: path.join(logDir, 'slow-answer'), log })
+    log(`a slow answer about the server's own pack: ${slow.ok ? 'PASS' : 'FAIL'}`)
+    for (const r of slow.runs) log(`  ${r.answer}: ${r.problems.length ? r.problems.slice(0, 6).join(' | ') : 'ok'}, longest silence ${r.silence} ms`)
+  }
   const firstStarts = []
   for (const when of ['empty', 'busy']) {
     if (values[when] === 'none') continue
@@ -87,7 +96,7 @@ run(async () => {
     log(`${c.protocol}: ${c.ok ? 'PASS' : 'FAIL'}${c.error ? ` ${c.error}` : ''}`)
     for (const r of c.runs) log(`  ${r.answer}: ${r.problems.length ? r.problems.slice(0, 6).join(' | ') : 'ok'} ${JSON.stringify(r.times)}`)
   }
-  const summary = { ok: fresh.ok && restarts.ok && firstStarts.every(f => f.ok) && fetching.ok && clients.every(c => c.ok), logDir, fresh, restarts, firstStarts, fetching, clients }
+  const summary = { ok: fresh.ok && restarts.ok && slow.ok && firstStarts.every(f => f.ok) && fetching.ok && clients.every(c => c.ok), logDir, fresh, restarts, slow, firstStarts, fetching, clients }
   writeJson(values.out, summary)
   return summary.ok ? 0 : 1
 })

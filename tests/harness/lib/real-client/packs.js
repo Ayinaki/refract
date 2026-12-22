@@ -24,10 +24,14 @@ export const OWN_SENT = /S>C \w+ add_resource_pack/
  */
 export const ANSWERS = ['yes', 'no', 'broken', 'own']
 
-// 1.20.2 is asked about the server's own pack before it is in the world, and 1.20.3 is the first
-// that holds several server packs and is asked about each.
-const ASKED_EARLY = 764
+// 1.20.3 is the first that holds several server packs and is asked about each.
 const SEVERAL_PACKS = 765
+
+/**
+ * How long the player thinks about the server's own pack. The server waits in its configuration phase for
+ * the answer, and a game leaves that hears nothing for 30 seconds.
+ */
+export const THINKS_MS = 35000
 
 /**
  * Whether the game says over the whole screen that a pack couldn't be applied, and asks whether to go on
@@ -49,9 +53,8 @@ export function expected (version, answer) {
   const protocol = toProtocol(version)
   const pack = packFor(version) ? 1 : 0
   if (answer !== 'own') return { early: 0, late: pack, fetched: answer === 'no' ? 0 : pack }
-  const early = protocol >= ASKED_EARLY ? 1 : 0
-  const both = protocol >= SEVERAL_PACKS ? pack : 0
-  return { early, late: 1 - early + both, fetched: both }
+  // Every version is asked about the server's own before it is in the world, and Refract offers none beside it.
+  return { early: 1, late: 0, fetched: 0 }
 }
 
 /**
