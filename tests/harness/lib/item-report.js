@@ -61,7 +61,7 @@ const OF_A_STAND_IN = {
   use: ['Used another way', 'What holding the use button does in the player\'s own game.'],
   stack: ['Another stack size', 'The game takes its limit from the stand-in, and doesn\'t let the player stack past it.'],
   wear: ['Durability', 'Whether the item has a durability bar, and whether the bar is as long as the real one, new, worn and about to break.'],
-  'made of': ['Another material', 'Told by the tool that digs it best. It decides how the block looks and how long the game thinks digging takes.'],
+  'made of': ['Another material', 'Told by the tool that digs it best. The game hears from Refract how fast the server digs it, so what differs is how it looks and sounds.'],
   language: ['A name the game has a word for', 'It is shown in English.'],
   name: ['Another name', ''],
   replaced: ['Has the item, and gets another', '']

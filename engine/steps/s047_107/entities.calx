@@ -19,10 +19,19 @@ fn coords(entity: Entity, w: mut Writer) {
     w.i32(i32.wrap(entity.z >> 7))
 }
 
+/// The boat among the objects.
+const BOAT: i32 = -1
+
+// The yaw 1.8 draws `entity` with. A boat of 1.9 points where a player with its yaw looks. In 1.8 the yaw is that of its
+// stern, counted from east: the rider sits 0.4 that way (`EntityBoat.updateRiderPosition`, 1.8.9 jar).
+fn heading(entity: Entity) -> u8 {
+    return if entity.kind == BOAT { u8.wrap(i32(entity.yaw) - 64) } else { entity.yaw }
+}
+
 fn angles(entity: mut Entity, r: mut Reader, w: mut Writer) ! Error {
     entity.yaw = try r.u8()
     entity.pitch = try r.u8()
-    w.u8(entity.yaw)
+    w.u8(heading(entity))
     w.u8(entity.pitch)
 }
 
@@ -91,7 +100,7 @@ impl Handler<Store> for ObjectSpawn {
         ctx.w.u8(shown)
         coords(entity, mut ctx.w)
         ctx.w.u8(entity.pitch)
-        ctx.w.u8(entity.yaw)
+        ctx.w.u8(heading(entity))
         ctx.w.i32(extra)
         if extra > 0 {
             ctx.w.raw(velocity)
@@ -192,7 +201,7 @@ fn absolute(ctx: mut Ctx<Store>, id: i32, entity: Entity, ground: bool) {
     var w = Writer.new()
     w.varint(id)
     coords(entity, mut w)
-    w.u8(entity.yaw)
+    w.u8(heading(entity))
     w.u8(entity.pitch)
     w.bool(ground)
     ctx.to_client("entity_teleport", w)
@@ -233,7 +242,7 @@ fn movement(ctx: mut Ctx<Store>, look: bool) ! Error {
             body.i8(i8.wrap(delta * part / parts - delta * (part - 1) / parts))
         }
         if look {
-            body.u8(entity.yaw)
+            body.u8(heading(entity))
             body.u8(entity.pitch)
         }
         body.bool(ground)
@@ -260,11 +269,16 @@ impl Handler<Store> for Look {
         let id = try ctx.r.varint()
         let yaw = try ctx.r.u8()
         let pitch = try ctx.r.u8()
+        var shown = yaw
         if let entity = mut ctx.store.entities.find(id) {
             entity.yaw = yaw
             entity.pitch = pitch
+            shown = heading(entity)
         }
-        ctx.pass()
+        ctx.w.varint(id)
+        ctx.w.u8(shown)
+        ctx.w.u8(pitch)
+        ctx.r.copy_rest_to(mut ctx.w)
     }
 }
 
@@ -348,7 +362,7 @@ pub fn register(t: mut Table<Store>) {
     t.rewrite<Teleport>(Dir.Down, State.Play, Bound.Clientbound, "entity_teleport")
     t.custom<Move>(Dir.Down, State.Play, Bound.Clientbound, "rel_entity_move")
     t.custom<MoveLook>(Dir.Down, State.Play, Bound.Clientbound, "entity_move_look")
-    t.custom<Look>(Dir.Down, State.Play, Bound.Clientbound, "entity_look")
+    t.rewrite<Look>(Dir.Down, State.Play, Bound.Clientbound, "entity_look")
     t.rewrite<Leash>(Dir.Down, State.Play, Bound.Clientbound, "attach_entity")
     t.custom<Passengers>(Dir.Down, State.Play, Bound.Clientbound, "set_passengers")
     t.custom<Vehicle>(Dir.Down, State.Play, Bound.Clientbound, "vehicle_move")

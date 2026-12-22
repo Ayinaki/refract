@@ -31,6 +31,7 @@ Refract installed, and compares the client with the server after every stage.
   --click-tries <n>    fast-clicks: how often, default 9
   --strict             known faults, and entries for faults that did not show, fail the run too
   --plugin <path>      default build/plugin/refract.calcite
+  --beside <a,b,...>   other plugins on the server, as .calcite files
   --calcite <exe>      default $REF/calcite-server/calcite/calcite[.exe]
   --log-dir <dir>      default tests/harness/.cache/survival/<time>, one folder per client
   --out <file>         where the summary goes (default standard output)`
@@ -50,6 +51,7 @@ run(async () => {
     'click-tries': { type: 'string', default: String(DEFAULTS.tries) },
     strict: { type: 'boolean' },
     plugin: { type: 'string' },
+    beside: { type: 'string' },
     calcite: { type: 'string' },
     'log-dir': { type: 'string' },
     out: { type: 'string' }
@@ -69,7 +71,7 @@ run(async () => {
     const label = gameVersionOf(protocol)
     log(`${label} (${protocol})`)
     const once = (suffix, options = {}) => runSurvival({
-      client: protocol, stages, plugin, calcite: values.calcite, task: slot, trace: values.trace, packs: values.packs,
+      client: protocol, stages, plugin, calcite: values.calcite, task: slot, trace: values.trace, packs: values.packs, beside: values.beside?.split(','),
       latency: Number(values.latency), clicks: { gap: Number(values['click-gap']), tries: Number(values['click-tries']) },
       logDir: path.join(logDir, `${protocol}${suffix}`), log: m => log(`  ${label} ${m}`), ...options
     })

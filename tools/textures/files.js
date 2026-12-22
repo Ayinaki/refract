@@ -36,8 +36,13 @@ export const SINCE = {
   // The folder and most names the pictures of blocks have now.
   pictures: 393,
   // A model with elements of its own that has a parent too: 1.8 takes one or the other.
-  both: 107
+  both: 107,
+  // A PNG without a palette that is gray, or has one color for what is see-through. Before 1.13 the game
+  // leaves its pictures to Java, which makes gray ones too bright and such a color black.
+  plainPictures: 393
 }
+
+const misread = png => png[25] === 0 || png[25] === 4 || (png[25] === 2 && png.includes('tRNS'))
 
 // Finds what `pattern` matches in the text and gives [from, length, replacement] for each.
 const changes = (s, pattern, by) => [...s.matchAll(pattern)].map(m => [m.index, m[0].length, by(m)])
@@ -244,7 +249,7 @@ export class Files {
     if (this.client.has(file)) return
     // Armor trims are colored by the game itself, from a picture it has.
     if (bare(name).startsWith('trims/items/')) return
-    this.files.set(`assets/minecraft/${file}`, copy(file))
+    this.files.set(`assets/minecraft/${file}`, this.readable(file))
     // How it moves.
     if (this.newest.has(`${file}.mcmeta`)) this.files.set(`assets/minecraft/${file}.mcmeta`, copy(`${file}.mcmeta`))
   }
@@ -258,9 +263,14 @@ export class Files {
     for (const t of picturesOf(model)) this.picture(t)
   }
 
+  /** The picture in `file`, written anew in full color where the client would misread it. */
+  readable (file) {
+    return this.protocol < SINCE.plainPictures && misread(this.newest.read(file)) ? tint(file, 0xFFFFFF) : copy(file)
+  }
+
   /** A picture that code draws with, such as a chest's. */
   picture (file) {
-    if (!this.client.has(file)) this.files.set(`assets/minecraft/${file}`, copy(file))
+    if (!this.client.has(file)) this.files.set(`assets/minecraft/${file}`, this.readable(file))
   }
 }
 

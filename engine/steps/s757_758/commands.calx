@@ -1,0 +1,34 @@
+/// `declare_commands` (vanilla `commands`) for 1.18.1, which lacks 1.18.2's `resource` and
+/// `resource_or_tag` (`ArgumentTypes.bootStrap`, both jars: the only parsers added). Both read a
+/// resource location, the second one also with a `#` in front (`ResourceKeyArgument.parse`,
+/// `ResourceOrTagLocationArgument.parse`, 1.18.2 jar). 1.18.1 has parsers that read the same:
+/// `resource_location`, and `function`, which takes a tag of functions too
+/// (`FunctionArgument.parse`, 1.16.5 jar). The server suggests, as 1.18.2's client gets the names
+/// of a registry it doesn't have.
+module steps.s757_758.commands
+
+import session.{Nothing}
+import step.{Ctx, Handler}
+import types.commands.{StandIn, hex_argument, hex_text, hex_tree, other, tree}
+
+pub struct Commands {}
+
+impl Handler<Nothing> for Commands {
+    fn run(ctx: mut Ctx<Nothing>) ! Error {
+        try tree(parser, mut ctx.r, mut ctx.w)
+    }
+}
+
+fn parser(name: String) -> StandIn? {
+    if name == "minecraft:resource" { return some(other("minecraft:resource_location")) }
+    if name == "minecraft:resource_or_tag" { return some(other("minecraft:function")) }
+    return none
+}
+
+@test
+fn the_parsers_of_1_18_2_become_what_1_18_1_has() ! Error {
+    let registry = hex_text(String("minecraft:worldgen/biome"))
+    let ask = hex_text(String("minecraft:ask_server"))
+    assert((try hex_tree(parser, hex_argument("02", "{hex_text(String("minecraft:resource"))} {registry}"))) == hex_argument("12", "{hex_text(String("minecraft:resource_location"))} {ask}"))
+    assert((try hex_tree(parser, hex_argument("02", "{hex_text(String("minecraft:resource_or_tag"))} {registry}"))) == hex_argument("12", "{hex_text(String("minecraft:function"))} {ask}"))
+}

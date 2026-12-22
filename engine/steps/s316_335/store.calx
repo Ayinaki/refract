@@ -96,9 +96,8 @@ fn set_block(ids: mut Ids, id: i32, block: i32, damage: i32, map_item: bool = tr
     }
 }
 
-/// Build a store for the named adjacent protocols. Repair the gap in the
-/// 1.10 block list locally. Magma through structure void and the polar bear
-/// already exist there. Only downgrade them at the boundary below 210.
+/// Build a store for the named adjacent protocols. The data lacks 1.10's polar bear,
+/// which is only downgraded at the boundary below 210.
 pub fn make(hi: i32, lo: i32) -> Store {
     var ids = maps(hi, lo)!
     if hi == 335 {
@@ -107,7 +106,6 @@ pub fn make(hi: i32, lo: i32) -> Store {
         set_block(mut ids, 251, 35, -1)
         set_block(mut ids, 252, 12, 0)
     } else if hi == 315 {
-        for id in 213..=217 { set_block(mut ids, id, id, -1) }
         ids.entities.map[102] = 102
         ids.entities.map[30] = 30
     } else if hi == 210 {
@@ -128,7 +126,7 @@ pub fn make(hi: i32, lo: i32) -> Store {
 }
 
 @test
-fn the_mapping_gap_for_magma_and_polar_bears_is_confined_to_110() ! Error {
+fn magma_and_polar_bears_are_1_10s_own() ! Error {
     let older = make(210, 110)
     let middle = make(315, 210)
     let newer = make(335, 316)
