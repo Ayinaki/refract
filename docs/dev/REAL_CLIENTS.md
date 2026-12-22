@@ -23,7 +23,7 @@ gh run download <run id> -D out        # one folder per version
 |---|---|
 | `versions` | Game versions, separated by commas. `eras` for twelve, one of each kind of client, `all` for the newest of each protocol, 52, `reached` for those [a branch can have changed](#only-what-a-change-reaches), or `none`. |
 | `at_once` | How many machines play at the same time, 4 unless you say otherwise. `ci` waits for the same machines, so leave it there when others work: `all` then takes its time and holds up nobody. |
-| `per_machine` | `2` lets two versions share a machine, an old and a new one, each with a server and a hidden display of its own. That is quicker for many versions, but a busy machine makes Refract's calls slower ([CI](CI.md#the-round-before-a-release)). |
+| `per_machine` | `2` lets two versions share a machine, an old and a new one, each with a server and a hidden display of its own. The nightly run and the round before a release do so, because it is quicker for many versions ([CI](CI.md#the-round-before-a-release)). To look at how fast Refract is, leave it at 1. |
 | `budget` | With `tour`: a call of Refract that takes more milliseconds than this is a fault. Each report has the slowest call anyway (`profile`). |
 | `ref` | The branch, tag or commit to build Refract from. Empty means the branch the workflow runs on. |
 | `scenario` | `join`, `survival` or both, `tour` ([below](#the-tour)), or the path of a scene file on the workflow's branch, such as `tests/harness/scenes/textures.json`. |
@@ -89,11 +89,11 @@ node tests/harness/bin/looks.js out/client-*/*/refract/report.json
 `release-file.yml` plays them all with the file it builds, on the public Calcite named there ([BUILDING](BUILDING.md#a-release)). To play them again, or without the rest:
 
 ```sh
-gh workflow run real-client.yml -f versions=all -f scenario=tour -f control=false -f at_once=30 -f file_run=<its run id> -f calcite=nightly-2026-12-22
-gh workflow run real-client.yml -f versions=all -f scenario=tour -f control=false -f at_once=30 -f ref=$(git rev-parse origin/main)      # built from main
+gh workflow run real-client.yml -f versions=all -f scenario=tour -f control=false -f at_once=26 -f per_machine=2 -f file_run=<its run id> -f calcite=nightly-2026-12-22
+gh workflow run real-client.yml -f versions=all -f scenario=tour -f control=false -f at_once=26 -f per_machine=2 -f ref=$(git rev-parse origin/main)      # built from main
 ```
 
-- **A visit takes about two and a half minutes.** GitHub gives the account 40 machines, and `ci` needs some of them, so ask before you use 30. When others work, use `at_once=8`: that takes about 17 minutes.
+- **A visit takes about two and a half minutes**, and two together on a machine three. GitHub gives the account 40 machines, and `ci` needs some of them, so ask before you use 26. When others work, use `at_once=8`: that takes about 13 minutes.
   Calcite comes [from the cache](CI.md#caches). Only a branch that moves the commit in `plugin/get-sdk.sh` builds it itself, once, in about five minutes.
 - **Read the table** on each run's page (`gh run view <id>`). Green means that every part of the visit was done, the connection held, no packet
   was lost and the client logged no error.
