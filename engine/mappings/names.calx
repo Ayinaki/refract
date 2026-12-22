@@ -348,12 +348,12 @@ pub const NAMES: [str; 1119] = [
     "Stripped Jungle Wood",
     "Stripped Acacia Wood",
     "Stripped Dark Oak Wood",
-    "Oak Wood",
-    "Spruce Wood",
-    "Birch Wood",
-    "Jungle Wood",
-    "Acacia Wood",
-    "Dark Oak Wood",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
     "Seagrass",
     "Sea Pickle",
     "Petrified Oak Slab",
@@ -369,7 +369,7 @@ pub const NAMES: [str; 1119] = [
     "Jungle Pressure Plate",
     "Acacia Pressure Plate",
     "Dark Oak Pressure Plate",
-    "Pumpkin",
+    "",
     "Spruce Trapdoor",
     "Birch Trapdoor",
     "Jungle Trapdoor",
@@ -1391,6 +1391,29 @@ pub const WEAR: [(i32, i32, i32, i32); 25] = [
     (773, 959, 176, 240),
     (773, 960, 165, 225),
     (773, 961, 143, 195),
+]
+
+/// The stand-ins of which more or fewer go in a slot than of the item: the newer protocol, the item, and
+/// how many of it do. From 1.20.5 on only, where a stack can say so itself.
+pub const LIMITS: [(i32, i32, i32); 18] = [
+    (776, 1052, 1),
+    (777, 1170, 16),
+    (777, 1171, 16),
+    (777, 1172, 16),
+    (777, 1173, 16),
+    (777, 1174, 16),
+    (777, 1175, 16),
+    (777, 1176, 16),
+    (777, 1177, 16),
+    (777, 1178, 16),
+    (777, 1179, 16),
+    (777, 1180, 16),
+    (777, 1181, 16),
+    (777, 1182, 16),
+    (777, 1183, 16),
+    (777, 1184, 16),
+    (777, 1185, 16),
+    (777, 1235, 16),
 ]
 
 /// The names of 1.13's spawn eggs in the order of their IDs.

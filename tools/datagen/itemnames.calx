@@ -37,6 +37,8 @@ pub struct Listed {
     pub name: String
     /// How many uses the item lasts, and what it is shown as, if that differs, or two zeros.
     pub wear: (i32, i32) = (0, 0)
+    /// How many go in one slot, if more or fewer of what it is shown as do, or 0.
+    pub limit: i32 = 0
 }
 
 // The stand-ins a step picks in its code, because `minecraft-data` doesn't tell the variants of a
@@ -50,6 +52,25 @@ fn picked_by_hand() -> List<(i32, i32, i32)> {
         }
     }
     return out
+}
+
+// What 1.12 calls these blocks, by `id * 16 + damage`. 1.13 gave the names to new ones that are shown as
+// them, so a stand-in needs no other. `minecraft-data` doesn't tell the variants' names there.
+const WORDS_BEFORE: [(i32, str); 7] = [
+    (17 * 16, "Oak Wood"),
+    (17 * 16 + 1, "Spruce Wood"),
+    (17 * 16 + 2, "Birch Wood"),
+    (17 * 16 + 3, "Jungle Wood"),
+    (162 * 16, "Acacia Wood"),
+    (162 * 16 + 1, "Dark Oak Wood"),
+    (86 * 16, "Pumpkin"),
+]
+
+fn word_before(id: i32) -> str {
+    for (block, word) in WORDS_BEFORE {
+        if block == id { return word }
+    }
+    return ""
 }
 
 // An item a rule sends to another that its step turns into the same thing: 1.8 keeps a splash
@@ -96,8 +117,8 @@ pub fn display_names(f: Found) -> List<String> ! Error {
     return out
 }
 
-/// The `maxDurability` of each item in an `items.json`, by ID, 0 for one that doesn't wear out.
-pub fn durabilities(f: Found) -> List<i32> ! Error {
+/// `field` of each item in an `items.json`, by ID, 0 where an item has none: `maxDurability` or `stackSize`.
+pub fn numbers_of(f: Found, field: str) -> List<i32> ! Error {
     let text = try read_text(f.file).context("reading {f.file}") ?? String()
     let Json.Array(items) = try parse(text).context("parsing {f.file}") else {
         fail "{f.file} isn't a list"
@@ -105,23 +126,23 @@ pub fn durabilities(f: Found) -> List<i32> ! Error {
     var out: List<i32> = []
     for item in items {
         let Json.Int(id) = item.get(String("id")) ?? Json.Null else continue
-        let Json.Int(uses) = item.get(String("maxDurability")) ?? Json.Null else continue
+        let Json.Int(value) = item.get(String(field)) ?? Json.Null else continue
         while out.len() <= usize.wrap(id) {
             out.push(0)
         }
-        out[usize.wrap(id)] = i32.wrap(uses)
+        out[usize.wrap(id)] = i32.wrap(value)
     }
     return out
 }
 
-fn uses_at(uses: List<i32>, id: i32) -> i32 {
-    return if id < 0 or usize.wrap(id) >= uses.len() { 0 } else { uses[usize.wrap(id)] }
+fn value_at(values: List<i32>, id: i32) -> i32 {
+    return if id < 0 or usize.wrap(id) >= values.len() { 0 } else { values[usize.wrap(id)] }
 }
 
 // How long both last, or two zeros if there is nothing to tell apart: they last as long, or one of them
 // doesn't wear out.
 fn wear(uses: List<i32>, item: i32, shown: i32) -> (i32, i32) {
-    let (real, other) = (uses_at(uses, item), uses_at(uses, shown))
+    let (real, other) = (value_at(uses, item), value_at(uses, shown))
     return if real == other or real == 0 or other == 0 { (0, 0) } else { (real, other) }
 }
 
@@ -140,9 +161,9 @@ fn name_at(names: List<String>, id: i32) -> String {
     return if id < 0 or usize.wrap(id) >= names.len() { String() } else { names[usize.wrap(id)].copy() }
 }
 
-/// Each step's stand-ins with their names and how long they last, by ID. A numeric item is listed once, under damage 0,
+/// Each step's stand-ins with their names, how long they last and how many go in a slot, by ID. A numeric item is listed once, under damage 0,
 /// and again for each damage value that has another name.
-pub fn collect(steps: List<ItemStep>, newest: List<String>, uses: List<i32>) -> List<(i32, List<Listed>)> ! Error {
+pub fn collect(steps: List<ItemStep>, newest: List<String>, uses: List<i32>, stacks: List<i32>) -> List<(i32, List<Listed>)> ! Error {
     var out: List<(i32, List<Listed>)> = []
     for (at, s) in steps.enumerate() {
         var found: List<Listed> = []
@@ -156,8 +177,8 @@ pub fn collect(steps: List<ItemStep>, newest: List<String>, uses: List<i32>) -> 
             if name.is_empty() {
                 fail "item {id} of protocol {s.hi} has no name in the newest version"
             }
-            let same = name_at(newest, other) == name
-            found.push(Listed { id: id, shown: shown, name: if same { String() } else { name }, wear: wear(uses, item, other) })
+            let same = name_at(newest, other) == name or (s.hi == FLATTENING and word_before(shown) == name)
+            found.push(Listed { id: id, shown: shown, name: if same { String() } else { name }, wear: wear(uses, item, other), limit: if value_at(stacks, item) == value_at(stacks, other) { 0 } else { value_at(stacks, item) } })
         }
         for (hi, id, shown) in picked_by_hand() {
             if hi == s.hi {
@@ -275,6 +296,18 @@ pub fn names_source(all: List<(i32, List<Listed>)>, eggs: List<String>) -> Strin
     for (hi, id, real, shown) in worn {
         s.push_str("    ({hi}, {id}, {real}, {shown}),\n")
     }
+    var limits: List<(i32, i32, i32)> = []
+    for (hi, found) in all {
+        for e in found {
+            // Only from 1.20.5 on can a stack tell the client, so the step's older side has to be that new.
+            if e.limit != 0 and hi > 766 { limits.push((hi, e.id, e.limit)) }
+        }
+    }
+    s.push_str("]\n\n/// The stand-ins of which more or fewer go in a slot than of the item: the newer protocol, the item, and\n/// how many of it do. From 1.20.5 on only, where a stack can say so itself.\n")
+    s.push_str("pub const LIMITS: [(i32, i32, i32); {limits.len()}] = [\n")
+    for (hi, id, limit) in limits {
+        s.push_str("    ({hi}, {id}, {limit}),\n")
+    }
     s.push_str("]\n\n/// The names of 1.13's spawn eggs in the order of their IDs.\npub const EGGS: [str; {eggs.len()}] = [\n")
     for name in eggs {
         s.push_str("    {quoted(name)},\n")
@@ -292,14 +325,28 @@ fn a_stand_in_gets_the_newest_name_and_a_rename_none() ! Error {
         ItemStep { hi: 3, up: [0, 1, 2], down: [0, 1, 2], fallen: [], numeric: false },
         ItemStep { hi: 4, up: [0, 1, 2], down: [0, 1, 2, 1], fallen: [3], numeric: false },
     ]
-    // The path lasts 5 uses and the bush 9, and litter doesn't wear out.
-    let all = try collect(steps, newest, [0, 9, 5])
+    // The path lasts 5 uses and the bush 9, and litter doesn't wear out. 16 litter go in a slot.
+    let all = try collect(steps, newest, [0, 9, 5], [64, 64, 64, 16])
     assert(all[0].1[0].wear == (5, 9) and all[1].1[0].wear == (0, 0))
+    assert(all[0].1[0].limit == 0 and all[1].1[0].limit == 16)
     assert(all.len() == 2usize and all[0].0 == 2 and all[1].0 == 4)
     let path = all[0].1[0].copy()
     assert(all[0].1.len() == 1usize and path.id == 2 and path.shown == 1 and path.name == "Dirt Path")
     let litter = all[1].1[0].copy()
     assert(all[1].1.len() == 1usize and litter.id == 3 and litter.shown == 1 and litter.name == "Leaf Litter")
+}
+
+@test
+fn a_block_whose_old_word_is_the_items_name_gets_none() ! Error {
+    let newest: List<String> = [String("Air"), String("Oak Log"), String("Oak Wood"), String("Stripped Oak Wood")]
+    var up: List<i32> = [0; 273]
+    up[272] = 1
+    let steps: List<ItemStep> = [
+        ItemStep { hi: FLATTENING, up: up, down: [0, 272, 272, 272], fallen: [2, 3], numeric: false },
+    ]
+    let all = try collect(steps, newest, [], [])
+    assert(all[0].1[0].shown == 272 and all[0].1[0].name == "")
+    assert(all[0].1[1].shown == 272 and all[0].1[1].name == "Stripped Oak Wood")
 }
 
 @test
@@ -315,7 +362,7 @@ fn a_numeric_item_is_listed_once_per_name() ! Error {
         ItemStep { hi: 2, up: [0; 16], down: [0; 32], fallen: fallen, numeric: true },
         ItemStep { hi: 3, up: up, down: [0, 16, 31], fallen: [], numeric: false },
     ]
-    let all = try collect(steps, newest, [])
+    let all = try collect(steps, newest, [], [])
     assert(all.len() == 1usize and all[0].1.len() == 2usize)
     assert(all[0].1[0].id == 16 and all[0].1[0].name == "White Concrete")
     assert(all[0].1[1].id == 31 and all[0].1[1].name == "Black Concrete")

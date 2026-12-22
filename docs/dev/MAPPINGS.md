@@ -175,9 +175,10 @@ air, items to stone.
 A table gives an ID and not how it was chosen. For items `engine/mappings/names.calx` keeps that: per
 step, by ID, every item a fallback rule sends to another one, what it is shown as, and its English
 name, which is minecraft-data's `displayName` in the newest version. A rename or a new ID is not in
-the list. The name is empty where the stand-in is called the same, as with music discs. Two things
-`minecraft-data` can't tell are picked by hand in `itemnames.calx`: 1.8's dragon head and the beds
-before 1.12.
+the list. The name is empty where the stand-in is called the same, as with music discs. Three things
+`minecraft-data` can't tell are picked by hand in `itemnames.calx`: 1.8's dragon head, the beds before
+1.12, and what 1.12 calls logs and the carved pumpkin ("Oak Wood", "Pumpkin"), so that oak wood shown as an
+oak log keeps the client's own word.
 
 `engine/types/substitute.calx` reads the list (`stand_in`, `numeric_stand_in`) and does two things to
 a stack a step sends down as a stand-in:
@@ -186,7 +187,9 @@ a stack a step sends down as a stand-in:
   form is the one that shows like any item's name and not in italics like a player's: `item_name`
   from 1.20.5, `display.Name` with `"italic":false` from 1.13, and a `§r` in front before that. A
   stack with a name of its own keeps it. Stacks in entity metadata get no name, because an item
-  frame would show it.
+  frame would show it. The name is English, but for the village and treasure maps 26.3 made items of: from
+  1.13 on a client that knows them as filled maps gets the key it has for them (`own_word` in
+  `types.patch`), and shows them in the player's language.
 - **It gets a mark**, the integer `Refract|<newer protocol>` in its NBT, or in `custom_data` from
   1.20.5. It holds the item's ID above the step and whether the name was added.
 
@@ -196,6 +199,9 @@ a stack a step sends down as a stand-in:
   last differently, from the newest version's `maxDurability` (`WEAR` in `engine/mappings/names.calx`). A
   stack that says itself how many uses it lasts (`max_damage`) stays as it is from 1.20.5 on, since the
   client reads that.
+- **It says how many go in a slot**, in `max_stack_size` from 1.20.5 on, where the stand-in's own limit is another
+  (`LIMITS` in `engine/mappings/names.calx`, from the newest version's `stackSize`). An older game can't be told and
+  goes by the stand-in.
 
 On the way up the same step reads the mark, restores the item and removes them all. The server never sees
 them: a creative client's stack is kept as it is sent, and a renamed brown dye would not stack with

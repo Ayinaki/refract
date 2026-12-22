@@ -31,6 +31,19 @@ const KEYS = new Map(fs.readFileSync(path.join(repoRoot(), 'engine/words/keys.tx
 /** The key `protocol`'s own language file has for the item's name, or null. */
 export const knownKey = (name, protocol) => KEYS.get(FACTS[name].key)?.find(r => protocol >= r.from && protocol <= r.to)?.key ?? null
 
+// What a block was called before another got its name, and until which protocol.
+const WORDS_BEFORE = {
+  ...Object.fromEntries(['oak', 'spruce', 'birch', 'jungle', 'acacia', 'dark_oak'].map(wood => [`${wood}_log`, [340, `${wood}_wood`]])),
+  carved_pumpkin: [340, 'pumpkin'],
+  white_bed: [316, 'red_bed'],
+  smooth_stone_slab: [404, 'stone_slab']
+}
+/** The client's own word for an item, in English. */
+function word (name, protocol) {
+  const [until, other] = WORDS_BEFORE[name] ?? [0]
+  return ids.get(protocol <= until ? other : name)?.displayName ?? name
+}
+
 const ids = new Map(JSON.parse(fs.readFileSync(path.join(repoRoot(), 'data/supplement/pc/26.4.1/items.json'))).map(row => [row.name, row]))
 
 /** `{ item, variant, components }` of every stack the sweep sends. `variants` limits it to some. */
@@ -157,8 +170,11 @@ const NEAR = {
   boat: ['boat'], 'music disc': ['music disc']
 }
 
-/** Why `shown` isn't the same sort of thing as `item` to the player's own game: a list of `[class, detail]`. */
-export function differences (item, shown, protocol) {
+/**
+ * Why `shown` isn't the same sort of thing as `item` to the player's own game: a list of `[class, detail]`.
+ * `limit` is how many go in a slot if the stack says so itself.
+ */
+export function differences (item, shown, protocol, limit) {
   const out = []
   const [real, fake] = [kind(item), kind(shown)]
   if (real !== fake && !NEAR[real]?.includes(fake)) out.push(['kind', `${real} as ${fake}`])
@@ -172,7 +188,7 @@ export function differences (item, shown, protocol) {
     else if (HELD.has(does) && !HELD.has(seems)) out.push(['use', `can't ${does}`])
     else out.push(['use', `${does ?? 'nothing'} as ${seems ?? 'nothing'}`])
   }
-  const [most, allowed] = [FACTS[item].stack ?? 64, FACTS[shown].stack ?? 64]
+  const [most, allowed] = [FACTS[item].stack ?? 64, limit ?? FACTS[shown].stack ?? 64]
   if (most !== allowed) out.push(['stack', `${most} as ${allowed}`])
   if (Boolean(FACTS[item].wears) !== Boolean(FACTS[shown].wears)) out.push(['wear', FACTS[item].wears ? 'no durability bar' : 'wears for nothing'])
   return out
@@ -238,12 +254,16 @@ export function sweep (xlate, protocol, cases) {
       rows.set(c.item, { shown: today, native, name: shown.customName ?? shown.itemName })
       if (native && today !== c.item) fault('replaced', `has it, but gets ${today}`)
       if (!native) {
-        for (const [kind, detail] of differences(c.item, today, protocol)) fault(kind, detail)
+        const limit = stack.components?.find(x => x.type === 'max_stack_size')?.data
+        for (const [kind, detail] of differences(c.item, today, protocol, limit)) fault(kind, detail)
         const english = ids.get(c.item).displayName
         const name = shown.customName ?? shown.itemName
         const key = knownKey(c.item, protocol)
-        if (key && !name?.includes(`<${key}>`)) fault('language', `${key} is known`)
-        else if (!key && name !== english && FACTS[today]?.key !== FACTS[c.item].key) fault('name', `${english} is called ${name ?? today}`)
+        // Without a name of ours the client shows its own word for what it sees.
+        if (!name) {
+          if (word(today, protocol) !== english) fault('name', `${english} is called ${word(today, protocol)}`)
+        } else if (key && !name.includes(`<${key}>`)) fault('language', `${key} is known`)
+        else if (!key && name !== english) fault('name', `${english} is called ${name}`)
       }
     }
     const header = packetTable(version, 'play', 'toClient').byName.get('set_slot') > 127 ? 2 : 1

@@ -58,13 +58,18 @@ const FLAGS: [str; 6] = ["bold", "italic", "underlined", "strikethrough", "obfus
 
 /// Reads a nameless NBT component and writes it as the JSON string 1.20.2 sends.
 pub fn copy_as_json(r: mut Reader, w: mut Writer) ! Error {
+    w.string(try read_as_json(mut r), MAX_JSON)
+}
+
+/// Reads a nameless NBT component as the JSON string 1.20.2 has for it.
+pub fn read_as_json(r: mut Reader) -> String ! Error {
     let tag = try read(mut r, Form.Nameless)
     let t = tag else {
         fail "a text component that is the empty tag"
     }
     let text = json_text(t)
     let fits = text.utf16_len() <= usize.wrap(MAX_JSON)
-    w.string(if fits { text } else { json_text(start_of(t)) }, MAX_JSON)
+    return if fits { text } else { json_text(start_of(t)) }
 }
 
 /// The first words of the component in `tag`, without its style: what a client gets of a text that

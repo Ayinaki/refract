@@ -49,3 +49,12 @@ export function statesOf (name, wanted) {
   }
   return [...states(block)].filter(([, props]) => Object.entries(wanted).every(([k, v]) => props[k] === v))
 }
+
+/** What state `id` of 26.4 is: [name, properties]. */
+export function stateOf (id) {
+  for (const b of blocks.values()) {
+    if (id < b.minStateId || id > b.maxStateId) continue
+    for (const [n, props] of states(b)) if (n === id) return [b.name, props]
+  }
+  throw new Error(`26.4 has no state ${id}`)
+}

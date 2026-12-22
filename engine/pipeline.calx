@@ -568,12 +568,15 @@ pub struct Output {
     /// the server's world has there, as a packet of the server's. A host without a world leaves
     /// them.
     pub asks: List<Position>
+    /// Places a handler asked for the blocks around (`Ctx.ask_around`): of the six beside each, send
+    /// the client those `textures.looks.turns` names, in the same way.
+    pub around: List<Position>
     pub problems: List<Problem>
 }
 
 impl Output {
     pub fn new() -> Output {
-        return Output { bytes: [], to_client: [], to_server: [], close: none, asks: [], problems: [] }
+        return Output { bytes: [], to_client: [], to_server: [], close: none, asks: [], around: [], problems: [] }
     }
 
     /// Empties it and keeps its buffers.
@@ -583,6 +586,7 @@ impl Output {
         self.to_server.clear()
         self.close = none
         self.asks.clear()
+        self.around.clear()
         self.problems.clear()
     }
 
@@ -1371,6 +1375,7 @@ impl Translator {
                     }
                 },
                 Effect.AskBlock(place) => out.asks.push(place),
+                Effect.AskAround(place) => out.around.push(place),
                 Effect.Substituted(_) => {},
                 Effect.Untranslated(_) => {},
             }

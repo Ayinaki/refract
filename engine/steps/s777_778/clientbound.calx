@@ -299,6 +299,21 @@ impl Handler<Store> for AddTransientBlock {
     }
 }
 
+/// `acknowledge_player_digging` (vanilla `block_changed_ack`), unchanged: the server has done what the client
+/// did to blocks up to this number, so what is around them now is what the client must have
+/// (`Look.turns`).
+pub struct ActionsDone {}
+
+impl Handler<Store> for ActionsDone {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let sequence = try ctx.r.varint()
+        ctx.w.varint(sequence)
+        for place in ctx.store.look.done(sequence) {
+            ctx.ask_around(place)
+        }
+    }
+}
+
 /// `multi_block_change` (vanilla `section_blocks_update`): each record is a block state shifted
 /// left 12 bits over the position in the section (x, z, y, 4 bits each from the top). Fire as in
 /// `BlockChange`.

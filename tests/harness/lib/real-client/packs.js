@@ -29,6 +29,12 @@ export const ANSWERS = ['yes', 'no', 'broken', 'own']
 const ASKED_EARLY = 764
 const SEVERAL_PACKS = 765
 
+/**
+ * Whether the game says over the whole screen that a pack couldn't be applied, and asks whether to go on
+ * without it or to leave: 1.17 to 1.20.2.
+ */
+export const SAYS_IT_FAILED = (version) => { const protocol = toProtocol(version); return protocol >= 755 && protocol < SEVERAL_PACKS }
+
 /** The pack Refract has for the game `version`, as tools/textures/build.js noted it, or undefined. */
 export function packFor (version) {
   const made = JSON.parse(fs.readFileSync(new URL('../../../../tools/textures/made.json', import.meta.url), 'utf8'))

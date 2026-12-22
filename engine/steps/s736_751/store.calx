@@ -7,8 +7,9 @@ import mappings.lookup.{IdMap}
 import std.nbt.{Tag}
 import types.ids.{Ids}
 
-/// 1.16.2 entity types the step treats on their own (registry reports). The piglin keeps its
+/// 1.16.2 entity types the step treats on their own (registry reports). The stand and the piglin keep their
 /// ID; the brute is new.
+pub const ARMOR_STAND: i32 = 1
 pub const PIGLIN: i32 = 60
 pub const PIGLIN_BRUTE: i32 = 61
 pub const FALLING_BLOCK: i32 = 26
@@ -119,6 +120,8 @@ pub enum Kind {
     /// entry, immunity (15), means "baby" on a zombified piglin, so only the entries every mob
     /// has (up to `Mob`'s flags, 14) are kept.
     Brute
+    /// An armor stand: its flags as an entity, and whether it is a marker, one without a size.
+    Stand(u8, bool)
 }
 
 pub struct Store {

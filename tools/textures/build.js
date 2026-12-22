@@ -1,9 +1,11 @@
 // Makes the engine's part of the packs: the recipe the plugin makes them by (engine/gen/textures.bin)
-// and what the engine sends as what to a client that has one (engine/gen/looks.bin).
+// and what the engine sends as what to a client that has one (engine/gen/looks.bin). It says what came of the
+// blocks in docs/BLOCK_LOOKS.md.
 //
 // It reads which items and blocks each older game lacks from the engine's own mappings, and what they
 // look like from Minecraft's clients, which it fetches to build/textures. `--check` needs none of them
-// and only says whether something it works by has changed since it last ran.
+// and only says whether something it works by has changed since it last ran. `--only 1.16.5,1.21.1` makes those
+// packs alone, to try something: what it leaves in engine/gen is not to be committed.
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
@@ -11,21 +13,29 @@ import { crc32 } from 'node:zlib'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+import { chooseBlocks, dressBlocks } from './blocks.js'
 import { CLIENTS, meta } from './clients.js'
 import { dataFile, itemId, items, statesOf } from './data.js'
+import { factsOf } from './facts.js'
 import { Files, text } from './files.js'
 import { NAMED, dressItems } from './items.js'
 import { Jar, VERSION, fetchJar, locate } from './jar.js'
 import { BLOCKS } from './looks.js'
 import { above, below } from './mappings.js'
+import { ASKS } from './match.js'
 import { Bytes, finish, plan, recipe } from './recipe.js'
-import { faults } from './verify.js'
+import { counts, report } from './report.js'
+import { faults, strangers } from './verify.js'
+import { met } from './wanted.js'
 
 const HERE = fileURLToPath(new URL('./', import.meta.url))
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const OUT = path.join(ROOT, 'build/textures')
 const GEN = path.join(ROOT, 'engine/gen')
-const FACTS = path.join(HERE, 'made.json')
+const MADE = path.join(HERE, 'made.json')
+// What facts/fetch.mjs wrote.
+const FACTS = path.join(OUT, 'facts')
+const PAGE = path.join(ROOT, 'docs/BLOCK_LOOKS.md')
 
 /** Pairs of state IDs for `pairs` of looks.js, in order and without those that change nothing. */
 export function resolve (pairs) {
@@ -95,8 +105,9 @@ export function missingItems (protocol, names) {
   return [...items.values()].filter(i => up[down[i.id]] !== i.id).map(i => ({ name: i.name, id: i.id, base: names.get(down[i.id]) }))
 }
 
-/** Everything about the pack for one line of clients.js. */
-async function make (entry, newest, minecraftData) {
+/** Everything about the pack for one line of clients.js. `world` is what is known of the newest version. */
+async function make (entry, world, minecraftData) {
+  const newest = world.jar
   const { version, protocols, format } = entry
   const protocol = protocols.at(-1)
   const client = await fetchJar(version, OUT)
@@ -113,6 +124,17 @@ async function make (entry, newest, minecraftData) {
   }
   const blocks = BLOCKS[version]?.(files)
   if (blocks) looks.push(...blocks.swaps.map(([name, as]) => ({ id: itemId(name), name, as })))
+  const list = entry.blocks && dataFile(minecraftData, version, 'blocks')
+  const chosen = entry.blocks && chooseBlocks({
+    ...world,
+    newest: world,
+    client: { jar: client, facts: factsOf(FACTS, version, client) },
+    list,
+    protocol,
+    down: below(protocol),
+    up: above(protocol)
+  })
+  if (chosen) dressBlocks(files, chosen.shown)
   if (!looks.length) return null
   // Before 1.14 an item gets no look of its own, only its block's.
   for (const registry of protocol < 477 ? ['block_state'] : ['item', 'block_state']) {
@@ -120,6 +142,7 @@ async function make (entry, newest, minecraftData) {
     const other = protocols.find(p => below(p, registry).join() !== own)
     if (other) throw new Error(`${other} and ${protocol} can't share a pack: their tables of ${registry}s differ`)
   }
+  const pairs = chosen?.pairs ?? (blocks ? blockPairs(blocks.show, blocks.clear, below(protocol)) : [])
   return {
     version,
     protocols,
@@ -127,8 +150,36 @@ async function make (entry, newest, minecraftData) {
     files: files.files,
     items: looks.sort((a, b) => a.id - b.id),
     lacks,
-    states: runs(blocks ? blockPairs(blocks.show, blocks.clear, below(protocol)) : [])
+    list,
+    chosen,
+    states: runs(pairs),
+    turns: chosen && protocol < ASKS ? turning(chosen, pairs, below(protocol)) : []
   }
+}
+
+// The states, as [first, count], that a client without the server's word on each dig changes by itself
+// when a block beside them changes: those it gets as a block that turns and lends a state here.
+function turning ({ shown, states }, pairs, down) {
+  const kinds = new Set(shown.flatMap(s => s.looks).filter(l => l.carrier.turns).map(l => l.carrier.block))
+  const to = new Map(pairs)
+  const out = []
+  for (let id = 0; id < down.length; id++) {
+    if (!kinds.has(states[down[to.get(id) ?? id]]?.block)) continue
+    const last = out.at(-1)
+    if (last && last[0] + last[1] === id) last[1]++
+    else out.push([id, 1])
+  }
+  return out
+}
+
+// The files of the client that `made` of files.js is made from.
+const filesOf = ({ file, pictures = [] }) => [file, ...pictures.map(p => p.file)].filter(Boolean)
+
+// The games that speak `protocols`, as `1.16.2 to 1.16.5`.
+function spoken (protocols, newest, folder) {
+  const all = JSON.parse(fs.readFileSync(path.join(folder, 'data/pc/common/protocolVersions.json'), 'utf8'))
+  const names = all.filter(v => protocols.includes(v.version) && /^\d+(\.\d+)+$/.test(v.minecraftVersion)).sort((a, b) => a.dataVersion - b.dataVersion).map(v => v.minecraftVersion)
+  return !names.length || names[0] === newest ? newest : `${names[0]} to ${newest}`
 }
 
 /** How a client with the pack tells its items apart. The numbers are those of `How` in looks.calx. */
@@ -150,10 +201,14 @@ export function table (packs, sizes) {
   for (const [id, { key, title }] of [...named].sort((a, b) => a[0] - b[0])) { names.varint(id - last).text(key).text(title); last = id }
   const out = new Bytes()
   out.varint(packs.length)
-  for (const [i, { protocols, items: list, states }] of packs.entries()) {
+  for (const [i, { protocols, items: list, states, turns = [] }] of packs.entries()) {
     const one = new Bytes().varint(protocols.length)
     for (const p of protocols) one.varint(p)
-    one.raw(Buffer.from(sizes[i].sha1, 'hex')).varint(sizes[i].size).raw([how(protocols[0])])
+    one.raw(Buffer.from(sizes[i].sha1, 'hex')).varint(sizes[i].size)
+    one.varint(turns.length)
+    last = 0
+    for (const [first, count] of turns) { one.varint(first - last).varint(count); last = first + count }
+    one.raw([how(protocols[0])])
     // The stand-ins of these items when the pack was made. A test compares them with the mappings.
     const down = below(protocols[0], 'item')
     one.u32(crc32(list.reduce((b, { id }) => b.varint(down[id]), new Bytes()).done()))
@@ -169,7 +224,7 @@ export function table (packs, sizes) {
     }
     out.varint(one.length).raw(one.done())
   }
-  const head = new Bytes().raw('RFLK').raw([1])
+  const head = new Bytes().raw('RFLK').raw([2])
   return head.u32(head.length + 4 + out.length).raw(out.done()).raw(names.done()).done()
 }
 
@@ -206,16 +261,18 @@ function write (made, packs) {
 }
 
 async function main () {
-  const { values: options } = parseArgs({ options: { check: { type: 'boolean' }, 'minecraft-data': { type: 'string', default: path.join(ROOT, '../refract-ref/minecraft-data') } } })
+  const { values: options } = parseArgs({ options: { check: { type: 'boolean' }, only: { type: 'string' }, 'minecraft-data': { type: 'string', default: path.join(ROOT, '../refract-ref/minecraft-data') } } })
   if (options.check) {
-    if (JSON.parse(fs.readFileSync(FACTS, 'utf8')).inputs !== inputs()) throw new Error('what the packs are made from has changed since they were')
+    if (JSON.parse(fs.readFileSync(MADE, 'utf8')).inputs !== inputs()) throw new Error('what the packs are made from has changed since they were')
     return
   }
   const newest = await fetchJar(VERSION, OUT)
+  const world = { jar: newest, facts: factsOf(FACTS, VERSION, newest), often: met(newest) }
   const packs = []
-  for (const entry of CLIENTS) packs.push(await make(entry, newest, options['minecraft-data']))
+  const asked = options.only?.split(',')
+  for (const entry of CLIENTS.filter(c => !asked || asked.includes(c.version))) packs.push(await make(entry, world, options['minecraft-data']))
   const there = packs.filter(Boolean)
-  const first = plan(newest, locate(newest, there.flatMap(p => [...p.files.values()].map(f => f.file).filter(Boolean))), there)
+  const first = plan(newest, locate(newest, there.flatMap(p => [...p.files.values()].flatMap(filesOf))), there)
   // The files the plugin changes are made by the engine's own code, which must have the recipe for
   // them first. With those the packs can be laid out, and the engine makes them all as a check.
   write(first, there)
@@ -230,15 +287,17 @@ async function main () {
   const versions = there.map((p, i) => {
     const { sha1, size, files } = done.sizes[i]
     if (said.get(p.protocols[0]) !== sha1) throw new Error(`the engine makes another pack for ${p.version}: ${said.get(p.protocols[0])}, not ${sha1}`)
-    return { version: p.version, protocols: p.protocols, missingItems: p.lacks, items: p.items.length, states: p.states.reduce((n, r) => n + r[1], 0), files, size, sha1 }
+    return { version: p.version, protocols: p.protocols, missingItems: p.lacks, items: p.items.length, states: p.states.reduce((n, r) => n + r[1], 0), files, size, sha1, ...(p.chosen && { blocks: counts(p.chosen) }) }
   })
   const wrong = there.flatMap((p, i) => {
     const zip = new Jar(p.version, '', fs.readFileSync(path.join(OUT, `${done.sizes[i].sha1}.zip`)))
-    return faults(zip, p.client, p.protocols[0]).map(f => `${p.version}: ${f}`)
+    const seen = p.chosen ? strangers(zip, p.client, newest, p.chosen.shown, p.list) : []
+    return [...faults(zip, p.client, p.protocols[0]), ...seen].map(f => `${p.version}: ${f}`)
   })
   if (wrong.length) throw new Error(`${wrong.length} faults in the packs:\n${wrong.slice(0, 40).join('\n')}`)
   const { parts, files } = first.where
-  fs.writeFileSync(FACTS, `{
+  if (!asked) fs.writeFileSync(PAGE, report(there.filter(p => p.chosen).map(p => ({ versions: spoken(p.protocols, p.version, options['minecraft-data']), chosen: p.chosen }))))
+  if (!asked) fs.writeFileSync(MADE, `{
   "inputs": ${JSON.stringify(inputs())},
   "version": ${JSON.stringify(VERSION)},
   "fetched": ${JSON.stringify({ parts: parts.length, bytes: parts.reduce((n, p) => n + p.to - p.from, 0), files: files.length, used: first.fetched })},

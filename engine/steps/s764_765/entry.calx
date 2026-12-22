@@ -13,9 +13,10 @@ import step.{Step, Table}
 import steps.s764_765.clientbound.{BlockAction, BlockChange, BlockEntityData, Chunk, ContainerClose, ContainerContent, ContainerSetData, ContainerSetSlot, Cooldown, EntityMetadata, Explode, GameEvent, LevelEvent, LevelParticles, MerchantOffers, MultiBlockChange, RemoveEntities, SetEquipment, Sound, SpawnEntity, Statistics, UpdateRecipes}
 import steps.s764_765.commands.{Commands}
 import steps.s764_765.packs.{AddPack, PackAnswer, UpdateTags}
+import steps.s764_765.scoreboard.{DisplayObjective, Login, Objective, ResetScore, SetScore, Teams}
 import steps.s764_765.serverbound.{ContainerClick, SetCreativeModeSlot, SetJigsawBlock}
 import steps.s764_765.store.{Store, new_store}
-import steps.s764_765.text.{Advancements, BossBar, CombatKill, DisguisedChat, MapData, Objective, OpenScreen, PlayerChat, PlayerInfo, ResetScore, Score, Suggestions, TabList, Teams, Text}
+import steps.s764_765.text.{Advancements, BossBar, CombatKill, DisguisedChat, MapData, OpenScreen, PlayerChat, PlayerInfo, Suggestions, TabList, Text}
 
 pub fn step() -> Step {
     var t = Table<Store>.new(764, 765)
@@ -47,13 +48,15 @@ pub fn step() -> Step {
     t.rewrite<MapData>(down, play, cb, "map")
     t.rewrite<OpenScreen>(down, play, cb, "open_window")
     t.rewrite<PlayerInfo>(down, play, cb, "player_info")
-    t.rewrite<Teams>(down, play, cb, "teams")
     t.rewrite<Advancements>(down, play, cb, "advancements")
 
     // Clientbound play: changed bodies, and state this step keeps.
-    t.rewrite<Objective>(down, play, cb, "scoreboard_objective")
-    t.rewrite<Score>(down, play, cb, "scoreboard_score")
-    t.rewrite_as<ResetScore>(down, play, cb, "reset_score", "scoreboard_score")
+    t.custom<Login>(down, play, cb, "login")
+    t.custom<Objective>(down, play, cb, "scoreboard_objective")
+    t.custom<DisplayObjective>(down, play, cb, "scoreboard_display_objective")
+    t.custom<SetScore>(down, play, cb, "scoreboard_score")
+    t.custom<ResetScore>(down, play, cb, "reset_score")
+    t.custom<Teams>(down, play, cb, "teams")
     t.discard(down, play, cb, "set_ticking_state")
     t.discard(down, play, cb, "step_tick")
     t.custom<GameEvent>(down, play, cb, "game_state_change")

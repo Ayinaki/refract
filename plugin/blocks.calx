@@ -1,5 +1,5 @@
-/// The blocks a step asks the host for (`Ctx.ask_block`): what the server's world has at a place
-/// where the client may show something else.
+/// The blocks a step asks the host for (`Ctx.ask_block`, `Ctx.ask_around`): what the server's world has
+/// at a place where the client may show something else.
 ///
 /// A connection's calls can't touch the world, so the positions go to the region that holds the
 /// player as a message, and the region sends each block as the server would, in a `block_change`
@@ -8,11 +8,15 @@
 import calcite.{BlockPos, Connection, MESSAGE_TARGET_PLAYER, NetCtx, PROTOCOL_STATE_PLAY, Player, RegionCtx, World}
 import refract.gen.packets.{packet_names}
 import refract.state.{Bound, State}
+import refract.textures.looks.{turns}
+import refract.types.fires.{beside}
 import refract.wire.{Position, Reader, Writer}
 import translate.{NEW}
 
-// The channel of these messages, the only ones the plugin sends itself.
+// The channels of these messages, the only ones the plugin sends itself: blocks, and places to
+// look around. Both name the player first, and the second the client's protocol after that.
 const BLOCKS: u64 = 1
+const AROUND: u64 = 2
 
 /// How far from the player's eyes a block may be, in blocks. The server lets a player dig as far as
 /// the `block_interaction_range`, 4.5 in survival, and 1 more. A plugin reads blocks as they are, also those
@@ -21,32 +25,52 @@ const BLOCKS: u64 = 1
 /// nothing to ask.
 const REACH: f64 = 5.5
 
+// The block state of air, in every version.
+const AIR: u32 = 0
+
 // `Player.DEFAULT_EYE_HEIGHT`.
 const EYES: f64 = 1.62
 
-/// Sends the positions to the player's region. A host that refuses leaves the client as it was, which
-/// is no reason to fail the frame.
-pub fn ask(net: NetCtx, current: Connection, positions: List<Position>) {
-    let ok(player) = net.connection_player(current) else return
-    var w = Writer.new()
-    w.u64(player.raw)
-    for p in positions {
-        w.i64(p.pack_xzy())
-    }
-    if let err(_) = net.message_send(MESSAGE_TARGET_PLAYER, player.raw, u32.wrap(BLOCKS), w.into_bytes(), 0) {
+/// Sends the positions to the player's region: blocks to tell the client of, and places to tell it of
+/// what is `around`. A host that refuses leaves the client as it was, which is no reason to fail the
+/// frame.
+pub fn ask(net: NetCtx, current: Connection, protocol: i32, blocks: own List<Position>, around: own List<Position>) {
+    if blocks.is_empty() and around.is_empty() {
         return
+    }
+    let ok(player) = net.connection_player(current) else return
+    for (channel, positions) in [(BLOCKS, blocks), (AROUND, around)] {
+        if positions.is_empty() {
+            continue
+        }
+        var w = Writer.new()
+        w.u64(player.raw)
+        if channel == AROUND {
+            w.varint(protocol)
+        }
+        for p in positions {
+            w.i64(p.pack_xzy())
+        }
+        if let err(_) = net.message_send(MESSAGE_TARGET_PLAYER, player.raw, u32.wrap(channel), w.into_bytes(), 0) {
+            return
+        }
     }
 }
 
 /// A message on `channel` that arrived in a region. The player may have left or moved since, so
 /// what can't be answered is left out: an error here would count as a fault of the plugin.
 pub fn answer(region: RegionCtx, channel: u64) {
-    if channel != BLOCKS {
+    if channel != BLOCKS and channel != AROUND {
         return
     }
     let ok(input) = region.invocation_input() else return
     var r = Reader.new(input)
     let ok(raw) = r.u64() else return
+    var protocol = 0
+    if channel == AROUND {
+        let ok(named) = r.varint() else return
+        protocol = named
+    }
     let player = Player { raw: raw }
     let ok(place) = region.player_location(player) else return
     let ok(connection) = region.player_connection(player) else return
@@ -57,14 +81,39 @@ pub fn answer(region: RegionCtx, channel: u64) {
         if not within_reach(place.x, place.y + EYES, place.z, at) {
             continue
         }
-        let ok(state) = region.block_get(World { raw: place.world }, BlockPos { x: at.x, y: at.y, z: at.z }) else continue
-        var w = Writer.new()
-        w.i64(packed)
-        w.varint(i32.wrap(state))
-        if let err(_) = region.packet_send(connection, PROTOCOL_STATE_PLAY, id, w.into_bytes()) {
-            return
+        // The blocks around a place within reach may themselves be one further away. Of those the
+        // client is told of none but what it may have changed by itself, and of none it can't see.
+        let places = if channel == AROUND { sides(at) } else { [at] }
+        for p in places {
+            let ok(state) = region.block_get(World { raw: place.world }, BlockPos { x: p.x, y: p.y, z: p.z }) else continue
+            if channel == AROUND and not (turns(protocol, i32.wrap(state)) and open(region, World { raw: place.world }, p)) {
+                continue
+            }
+            var w = Writer.new()
+            w.i64(p.pack_xzy())
+            w.varint(i32.wrap(state))
+            if let err(_) = region.packet_send(connection, PROTOCOL_STATE_PLAY, id, w.into_bytes()) {
+                return
+            }
         }
     }
+}
+
+// Whether air is beside the block at `at`. Calcite's anti-xray hides the ores without from the player.
+fn open(region: RegionCtx, world: World, at: Position) -> bool {
+    for p in sides(at) {
+        if let ok(AIR) = region.block_get(world, BlockPos { x: p.x, y: p.y, z: p.z }) { return true }
+    }
+    return false
+}
+
+// The six blocks beside `at`.
+fn sides(at: Position) -> List<Position> {
+    var out = List<Position>()
+    for face in 0..6 {
+        if let next = beside(at, face) { out.push(next) }
+    }
+    return out
 }
 
 // The server's ID of `block_change`.
@@ -98,6 +147,16 @@ fn reach_is_measured_to_the_near_side() {
     // From the far side the block is one nearer than its corner.
     assert(within_reach(11.0, 64.5, 0.5, block) and not within_reach(11.5, 64.5, 0.5, block))
     assert(within_reach(5.5, 64.5, 0.5, block))
+}
+
+@test
+fn a_block_has_six_beside_it() {
+    let at = Position { x: 1, y: 64, z: -1 }
+    let all = sides(at)
+    assert(all.len() == 6usize)
+    for p in all {
+        assert((p.x - at.x).abs() + (p.y - at.y).abs() + (p.z - at.z).abs() == 1)
+    }
 }
 
 @test

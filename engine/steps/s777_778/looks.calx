@@ -12,7 +12,7 @@ module steps.s777_778.looks
 import mappings.lookup.{IdMap}
 import textures.looks.{How, Item, Looks, MODEL_BASE, Run}
 import types.patch.{CUSTOM_MODEL_DATA, ITEM_MODEL}
-import wire.{MAX_STRING, Writer}
+import wire.{MAX_STRING, Position, Writer}
 
 /// Where a connection is with its pack.
 pub enum Phase {
@@ -31,11 +31,38 @@ pub struct Look {
     pub phase: Phase = Phase.Off
     /// The server, or another plugin, sent a pack of its own.
     pub others: bool = false
+    /// Whether the client changes some of the blocks it has from the pack by itself, when the player
+    /// digs or builds beside them.
+    pub turns: bool = false
+    // Where it dug or built, with the numbers of those actions, until the server has done them.
+    waiting: List<(Position, i32)> = []
     // The block states as they were before `dress`, to go back to.
     plain: List<(i32, i32)> = []
 }
 
+// How many places wait for the server at most. It answers every tick.
+const WAITING: usize = 64
+
 impl Look {
+    /// The client did something to the block at `place`, as its action number `sequence`.
+    pub fn touched(mut self, place: Position, sequence: i32) {
+        if not self.turns {
+            return
+        }
+        if self.waiting.len() == WAITING { _ = self.waiting.remove(0) }
+        self.waiting.push((place, sequence))
+    }
+
+    /// The server has done all up to number `sequence`: the places to look around now, each once.
+    pub fn done(mut self, sequence: i32) -> List<Position> {
+        var out = List<Position>()
+        for (place, number) in self.waiting {
+            if number <= sequence and not out.contains(place) { out.push(place) }
+        }
+        self.waiting.retain(|w| w.1 > sequence)
+        return out
+    }
+
     /// Makes `map`, the block states going down from 26.4, show what the pack has in `runs`.
     pub fn dress(mut self, map: mut IdMap, runs: List<Run>) {
         self.undress(mut map)

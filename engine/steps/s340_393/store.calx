@@ -4,6 +4,7 @@ module steps.s340_393.store
 
 import mappings.lookup.{IdMap, Registry, load}
 import steps.s340_393.recipes.{Recipes}
+import steps.s340_393.sidebar.{Board}
 import types.ids.{Ids}
 
 /// Maps and the information needed after the join and spawn packets.
@@ -19,6 +20,7 @@ pub struct Store {
     pub slash: bool
     pub enchanting: i32
     pub recipes: Recipes
+    pub board: Board
 }
 
 /// The sound registration orders in 1.13 (wh.b) and 1.12.2 (qe.b).
@@ -80,7 +82,7 @@ pub fn new_store() -> Store {
         biomes: maps.table(393, 340, Registry.Biome)!,
         effects: maps.table(393, 340, Registry.Effect)!,
         objects: maps.table(393, 340, Registry.ObjectType)!,
-        skylight: true, kinds: Map<i32, i32>(), completion: 0, slash: false, enchanting: -1, recipes: Recipes.new(),
+        skylight: true, kinds: Map<i32, i32>(), completion: 0, slash: false, enchanting: -1, recipes: Recipes.new(), board: Board.new(),
     }
 }
 
