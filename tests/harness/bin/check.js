@@ -19,7 +19,7 @@ import { startProcess } from '../lib/proc.js'
 import { takeTurn } from '../lib/queue.js'
 import { ASKS_ALL, changedFiles, graph, mergeBase, needs, reach, readSources } from '../lib/reach.js'
 import { bash, calx, calxRelease, hasPassed, passedBefore, sumOf, tidy, unchanged } from '../lib/shared.js'
-import { toProtocol } from '../lib/versions.js'
+import { ERAS, toProtocol } from '../lib/versions.js'
 
 const { values } = parseArgs({
   options: {
@@ -34,8 +34,6 @@ const { values } = parseArgs({
   }
 })
 
-// One of each kind of client: where the way they are spoken to changes most.
-const ERAS = [47, 340, 404, 498, 578, 754, 758, 763, 767, 769, 774, 777]
 // More than this many takes longer than half a minute, and waits for its turn on a machine that has a queue.
 const SHORT = 80
 // They take many times as long as the others, so they begin at once.

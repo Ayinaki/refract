@@ -169,6 +169,9 @@ export const RELEASES = new Map([
 
 export const PROTOCOLS = [...RELEASES.keys()]
 
+/** One of each kind of client: where the way they are spoken to changes most. */
+export const ERAS = [47, 340, 404, 498, 578, 754, 758, 763, 767, 769, 774, 777]
+
 // minecraft-data folders that carry a release protocol under a pre-release's name. The protocol
 // number is the same, so the wire format is too.
 const MCDATA_ALIASES = new Map([[108, ['1.9.1-pre2']]])

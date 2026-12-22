@@ -1,11 +1,13 @@
 // What all worktrees on one machine share, so that none does again what another has done: the compiler `ci` uses, what it
-// compiled, and which checks have passed on which contents. docs/dev/TESTING.md, "While you work".
-import { execFileSync, spawnSync } from 'node:child_process'
+// compiled, the plugin it made, and which checks have passed on which contents. docs/dev/TESTING.md, "While you work".
+import { execFile, execFileSync, spawnSync } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { promisify } from 'node:util'
 import { repoRoot } from './paths.js'
+import { graph, needs, readSources } from './reach.js'
 
 const DAY = 24 * 60 * 60 * 1000
 
@@ -91,8 +93,46 @@ export function passedBefore (key) {
 }
 export const hasPassed = (key, said) => writeWhole(passedFile(key), JSON.stringify({ ...said, at: new Date().toISOString() }))
 
-/** Deletes what nobody has made again for two weeks, once a day. It looks only in the folder of what has passed. */
+/**
+ * The plugin made from this worktree's sources, packed by `calcite`: its path in the shared folder, from where any number of servers
+ * can take it. The same sources are built once, whichever worktree has them. `turn` is asked for before a build.
+ */
+export async function builtPlugin (calcite, { log = () => {}, turn = async () => null } = {}) {
+  const root = repoRoot()
+  if (!calcite || !fs.existsSync(calcite)) throw new Error(`no Calcite at ${calcite ?? '(unset)'} to pack the plugin with: set REFRACT_CALCITE`)
+  const { exe, env, release } = calx(root)
+  const sources = readSources(root)
+  const files = new Set([...needs('plugin/refract_plugin.calx', graph(sources)), ...Object.keys(sources).filter(f => /^plugin\/|^(LICENSE|NOTICE)$|^engine\/calx\.\w+$/.test(f))])
+  const key = sumOf(root, files, ['plugin', release, process.platform, process.arch, stamp(calcite)])
+  const kept = path.join(sharedRoot(), 'built', `${key}.calcite`)
+  if (fs.existsSync(kept)) { const now = new Date(); fs.utimesSync(kept, now, now); return kept }
+  const has = await turn()
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'refract-built-'))
+  try {
+    const began = Date.now()
+    const PATH = path.isAbsolute(exe) ? `${path.dirname(exe)}${path.delimiter}${process.env.PATH}` : process.env.PATH
+    await promisify(execFile)(bash(), ['plugin/build.sh'], { cwd: root, env: { ...env, PATH, CALCITE: calcite.replaceAll('\\', '/'), REFRACT_OUT: out.replaceAll('\\', '/') }, maxBuffer: 2 ** 26 })
+      .catch(e => { throw new Error(`the plugin doesn't build:\n${`${e.stdout}\n${e.stderr}`.trim().split('\n').slice(-40).join('\n')}`) })
+    if (!unchanged(root, files)) throw new Error('a source was edited while the plugin was built, so it is neither the old one nor the new one: start again')
+    writeWhole(kept, fs.readFileSync(path.join(out, 'refract.calcite')))
+    log(`built the plugin in ${Math.round((Date.now() - began) / 1000)} s`)
+    return kept
+  } finally {
+    has?.giveBack()
+    fs.rmSync(out, { recursive: true, force: true })
+  }
+}
+
+/** Deletes what nobody has made again for two weeks, once a day. It looks only for what has passed and for plugins, of which it keeps thirty. */
 export function tidy (now = Date.now()) {
+  const built = path.join(sharedRoot(), 'built')
+  const plugins = (fs.existsSync(built) ? fs.readdirSync(built) : []).filter(n => /^[0-9a-f]{64}\.calcite/.test(n)).flatMap(name => {
+    const file = path.join(built, name)
+    const at = fs.statSync(file, { throwIfNoEntry: false })
+    return at ? [{ file, at: at.mtimeMs }] : []
+  }).sort((a, b) => b.at - a.at)
+  // One a server has just been told of is among the newest.
+  for (const [i, { file, at }] of plugins.entries()) if (i >= 30 || now - at > 14 * DAY) try { fs.rmSync(file) } catch { /* in use, or another worktree was first */ }
   const root = path.join(sharedRoot(), 'passed')
   const stamp = path.join(root, 'tidied')
   if (!fs.existsSync(root) || (fs.existsSync(stamp) && now - fs.statSync(stamp).mtimeMs < DAY)) return

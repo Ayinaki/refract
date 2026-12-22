@@ -14,17 +14,20 @@ export function queueScript () {
   return fs.existsSync(at) ? at : null
 }
 
-/** Waits for a turn. The answer's `giveBack` ends it, and so does the end of this program, however it comes. */
-export async function takeTurn (who = process.env.REFRACT_THREAD ?? path.basename(repoRoot())) {
+/**
+ * Waits for a turn. The answer's `giveBack` ends it, and so does the end of this program, however it comes. With `server`, a number no
+ * other of ours has at the same time, it is one for a server with its bot: there are fewer of those, and they aren't slowed down.
+ */
+export async function takeTurn (who = process.env.REFRACT_THREAD ?? path.basename(repoRoot()), { server } = {}) {
   const script = queueScript()
   // A job the queue started has its turn already.
   if (!script || process.env.REFRACT_TURN) return { giveBack () {} }
   // The job that waits in line is one that says when its turn has come, and lasts until nobody listens to it any more.
   const hold = 'process.stdout.write("turn\\n"); process.stdin.on("data", () => {}).on("end", () => process.exit(0))'
   // The queue lets no two jobs run from one folder, and bots of the same worktree may be at it.
-  const cwd = path.join(repoRoot(), 'build', 'check')
+  const cwd = path.join(repoRoot(), 'build', server === undefined ? 'check' : `turns/${server}`)
   fs.mkdirSync(cwd, { recursive: true })
-  const child = spawn(bash(), [script.replaceAll('\\', '/'), who, process.execPath, '-e', hold], { cwd, env: { ...process.env, PRIO: 'low' }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
+  const child = spawn(bash(), [script.replaceAll('\\', '/'), who, process.execPath, '-e', hold], { cwd, env: { ...process.env, ...server === undefined ? { PRIO: 'low' } : { PRIO: 'normal', WAIT: process.env.WAIT ?? '7200' } }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
   let said = ''
   child.stderr.on('data', d => { said += d })
   await new Promise((resolve, reject) => {
