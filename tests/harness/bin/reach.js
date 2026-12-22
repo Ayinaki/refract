@@ -11,7 +11,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
-import { changedFiles, mergeBase, reach, readSources } from '../lib/reach.js'
+import { ASKS_ALL, changedFiles, mergeBase, reach, readSources } from '../lib/reach.js'
 
 const { values } = parseArgs({
   options: {
@@ -34,8 +34,7 @@ if (values.verify) {
   const known = new Map()
   for (const name of fs.readdirSync(values.verify)) {
     const [check, ...opened] = fs.readFileSync(path.join(values.verify, name), 'utf8').split('\n').filter(Boolean)
-    // It asks about the repository as it is, so it opens everything. lib/reach.js reaches everything itself.
-    if (check === 'tests/harness/test/reach.test.js') continue
+    if (ASKS_ALL.has(check)) continue
     for (const file of opened.filter(f => f in sources && f !== check)) {
       if (!known.has(file)) {
         const { node, sweeps, itemTable, docs } = reach([file], sources)
