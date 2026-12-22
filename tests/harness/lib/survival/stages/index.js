@@ -48,6 +48,7 @@ import workshop from './workshop.js'
 import smithing from './smithing.js'
 import closing from './closing.js'
 import pockets from './pockets.js'
+import wearing from './wearing.js'
 import bundle from './bundle.js'
 import holding from './holding.js'
 import creative from './creative.js'
@@ -101,6 +102,7 @@ export const STAGES = [
   smithing,
   closing,
   pockets,
+  wearing,
   bundle,
   holding,
   creative
