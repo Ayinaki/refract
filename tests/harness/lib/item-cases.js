@@ -9,6 +9,7 @@ const nbt = createRequire(import.meta.url)('prismarine-nbt')
 const text = s => nbt.string(s)
 const styled = (text, more = {}) => nbt.comp({ text: nbt.string(text), ...more })
 const ids = Object.fromEntries(JSON.parse(fs.readFileSync(path.join(repoRoot(), 'data/supplement/pc/26.4.1/items.json'))).map(r => [r.name, r.id]))
+const ATTRIBUTES = JSON.parse(fs.readFileSync(path.join(repoRoot(), 'data/supplement/pc/26.4.1/attributes.json'))).map(r => r.name)
 const one = (type, data) => [{ type, data }]
 const inside = (name, count = 1, components = []) => ({
   itemId: ids[name], itemCount: count, addedComponentCount: components.length, removedComponentCount: 0, components, removeComponents: []
@@ -80,6 +81,10 @@ export const CASES = {
   container: {
     on: n => /shulker_box$|^chest$|^barrel$|_shelf$|^decorated_pot$/.test(n),
     components: () => one('container', { contents: [inside('stone', 5), undefined, inside('copper_sword'), inside('diamond_sword', 1, one('enchantments', enchantments([[SHARPNESS, 5]])))] })
+  },
+  'each modifier': {
+    on: is('stick'),
+    components: () => ATTRIBUTES.map((name, typeId) => one('attribute_modifiers', [{ typeId, name: `refract:${name}`, value: 2, operation: 'add', slot: 'main_hand', display: { type: 'default' } }]))
   },
   // Every item there is, 27 to a box. A box doesn't go in a box.
   'in a box': {

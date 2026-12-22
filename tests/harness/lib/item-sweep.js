@@ -274,6 +274,18 @@ export function differences (item, shown, protocol, limit) {
   return out
 }
 
+const WORDS = [...KEYS].filter(([key]) => key.startsWith('attribute.name.')).flatMap(([, ranges]) => ranges)
+// Only horses jumped by an attribute then, so today's key has none of these before it.
+WORDS.push({ from: 47, to: 578, key: 'attribute.name.horse.jumpStrength' })
+/** Up to 1.15.2: why the client's game takes no notice of a modifier on the stack, or has no word for it (`ItemStack.getAttributeModifiers`). */
+function unreadModifiers (protocol, stack) {
+  if (protocol > 578 || !stack.nbtData?.value) return []
+  return (nbt.simplify(stack.nbtData).AttributeModifiers ?? []).flatMap(({ AttributeName, UUIDMost, UUIDLeast }) => [
+    ...(UUIDMost && UUIDLeast ? [] : ['a modifier without an id']),
+    ...(WORDS.some(w => w.key === `attribute.name.${AttributeName}` && protocol >= w.from && protocol <= w.to) ? [] : [`no word for ${AttributeName}`])
+  ])
+}
+
 /** How many of its 13 pixels the bar has left: `ItemStack.getBarWidth`, the same in every version. */
 const bar = (damage, lasts) => Math.round(13 - damage * 13 / lasts)
 
@@ -324,6 +336,7 @@ export function sweep (xlate, protocol, cases) {
     }
     if (shown.count !== c.count) fault('count', `${c.count} as ${shown.count}`)
     for (const text of shown.badText) fault('text', text)
+    for (const text of unreadModifiers(protocol, stack)) fault('unread', text)
     const today = todays(protocol, stack, shown)
     const native = today === c.item || (names.names.has(c.item) && !notYet(c.item, protocol))
     if (c.variant === 'worn' && !native && !stack.components?.some(x => x.type === 'max_damage')) {
