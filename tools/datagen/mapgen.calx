@@ -15,6 +15,7 @@ import regdata.{BLOCK, BLOCK_STATE, ENTITY_TYPE, FILES, add_air, FLATTENING, Fou
 import report.{step_name}
 import soundnames.{Quiet, SoundStep, by_name, quiet_of, sound_step, sounds_source}
 import sources.{PROTOCOLS, game_versions}
+import stacksizes.{LAST, sizes_source}
 
 pub const RULES_DIR: str = "tools/datagen/mappings"
 pub const MAP_DIR: str = "docs/steps/mappings"
@@ -22,6 +23,7 @@ pub const BIN_PATH: str = "engine/mappings/mappings.bin"
 pub const DATA_PATH: str = "engine/mappings/data.calx"
 pub const NAMES_PATH: str = "engine/mappings/names.calx"
 pub const MOBS_PATH: str = "engine/mappings/mobs.calx"
+pub const SIZES_PATH: str = "engine/mappings/stack_sizes.calx"
 pub const SOUNDS_PATH: str = "engine/mappings/sounds.calx"
 
 /// What the mappings come to.
@@ -523,6 +525,14 @@ pub fn generate_mappings(root: String, mcdata: String, supplement: String) -> Ma
     files.insert(String(NAMES_PATH), names_source(try collect(item_steps, shown_names, try numbers_of(newest, "maxDurability"), try numbers_of(newest, "stackSize"), try rarities_of(rarities)), eggs))
     let types = find_file(mcdata, supplement, paths, versions[last], FILES[ENTITY_TYPE]) else { fail "the newest version has no entities" }
     files.insert(String(MOBS_PATH), mobs_source(try read_mobs(types), mob_steps, PROTOCOLS[last]))
+    var sizes: List<(i32, List<i32>)> = []
+    for (i, protocol) in protocols.enumerate() {
+        if protocol > LAST { break }
+        // One without data of its own (1.14.2) has the items of the one before.
+        let items = find_file(mcdata, supplement, paths, versions[i], FILES[ITEM]) else continue
+        sizes.push((protocol, try numbers_of(items, "stackSize")))
+    }
+    files.insert(String(SIZES_PATH), sizes_source(sizes))
     let sounds_now = lo_sp[SOUND].copy() ?? panic("the newest version has a list of sounds")
     files.insert(String(SOUNDS_PATH), sounds_source(sound_steps, quiet, PROTOCOLS[last], by_name(rules.named, sounds_now)))
     let data = encode(protocols, entries)

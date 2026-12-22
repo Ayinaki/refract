@@ -818,9 +818,10 @@ fn there_and_back(rig: mut Rig, item: i32, patch: str = "0000") -> (List<u8>, St
     body.varint(item)
     body.raw(from_hex(patch))
     let got = rig.server("set_slot", body)
-    // 1.17 gets a ping behind it (`steps.s755_756`).
+    // 1.17 gets a ping behind it (`steps.s755_756`), and an older client one behind the first, which isn't
+    // answered here (`steady`).
     let wanted: List<String> = if rig.client == 755 { ["set_slot", "ping"] } else { ["set_slot"] }
-    assert(got == wanted and rig.out.problems.is_empty(), "{rig.client}: {item} makes {got} {rig.out.problems}")
+    assert(got.filter(|name| name != "transaction") == wanted and rig.out.problems.is_empty(), "{rig.client}: {item} makes {got} {rig.out.problems}")
     // The window, its state from 1.17.1 on, and the slot.
     let stack = rig.out.body(rig.out.to_client[0])[(if rig.client < 756 { 3usize } else { 4usize })..].copy()
     var back = Writer.new()
