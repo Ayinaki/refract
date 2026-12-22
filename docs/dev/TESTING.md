@@ -1142,10 +1142,10 @@ node tests/harness/bin/every-value.js build/xlate 1.20.4 --packet '^sound' --gam
 ```
 
 It needs Java 25 and, for the packets of a login, Calcite. The games are fetched from Mojang into a folder that is deleted again, or kept in
-`--games`; they may not go in the repository, a cache or an artifact. It runs every night. To run it for a branch:
+`--games`; they may not go in the repository, a cache or an artifact. It runs every night and in the round before a release. To run it for a branch, four to five minutes on one machine:
 
 ```sh
-gh workflow run nightly.yml --ref <branch> -f visits=false
+gh workflow run reads.yml --ref <branch>
 ```
 
 A value counts when 26.4.1's own code reads it. One it takes for another value isn't something a server sends, and is left out, and so is what the rules in
