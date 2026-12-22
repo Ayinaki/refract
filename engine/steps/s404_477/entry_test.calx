@@ -147,6 +147,34 @@ fn legacy_menus_and_custom_channels() {
     assert(r.bytes(4usize)! == from_hex("01010300") and r.left() == 14usize)
 }
 
+// The title of the window that entity 3, a mount, opens.
+fn mount_title(t: mut Translator) -> String {
+    var out = Output.new()
+    _ = t.clientbound(id_of(477, Bound.Clientbound, "open_horse_window"), from_hex("011100000003"), mut out)
+    var r = Reader.new(out.body(out.to_client[0]))
+    _ = r.u8()!
+    _ = r.string(64)!
+    return r.string(1000)!
+}
+
+@test
+fn a_mounts_window_is_named_after_the_mount() {
+    var t = translator()
+    let place = "{zeros(16usize)}"
+    let body = zeros(33usize)
+    // A donkey, a mule where it was, and the mule with a name tag, which is then taken off.
+    _ = translated(mut t, Bound.Clientbound, "spawn_entity_living", from_hex("03{place}0c{body}ff"))
+    assert(mount_title(mut t) == #"{"translate":"entity.minecraft.donkey"}"#)
+    _ = translated(mut t, Bound.Clientbound, "spawn_entity_living", from_hex("03{place}30{body}ff"))
+    assert(mount_title(mut t) == #"{"translate":"entity.minecraft.mule"}"#)
+    let name = #"{"text":"Bo"}"#
+    let tag = to_hex(name.to_bytes())
+    check(mut t, "entity_metadata", "0302 05 01 0d{tag} ff", "0302 05 01 0d{tag} ff")
+    assert(mount_title(mut t) == name)
+    check(mut t, "entity_metadata", "0302 05 00 ff", "0302 05 00 ff")
+    assert(mount_title(mut t) == #"{"translate":"entity.minecraft.mule"}"#)
+}
+
 @test
 fn light_masks_are_merged_then_consumed_and_skylight_is_dimension_specific() {
     var t = translator()
