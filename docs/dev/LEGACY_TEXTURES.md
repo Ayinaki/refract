@@ -150,16 +150,16 @@ Items are easier:
 |---|---|---|---|---|---|---|
 | 1.14.4 | 809 of 809 | 1082 KB | | 1.20.6 | 356 of 356 | 348 KB |
 | 1.15.2 | 802 of 802 | 1057 KB | | 1.21.1 | 353 of 353 | 348 KB |
-| 1.16.1 | 711 of 711 | 972 KB | | 1.21.3 | 311 of 311 | 215 KB |
-| 1.16.5 | 710 of 710 | 971 KB | | 1.21.4 | 301 of 301 | 261 KB |
-| 1.17.1 | 586 of 586 | 669 KB | | 1.21.5 | 290 of 290 | 250 KB |
-| 1.18.2 | 585 of 585 | 669 KB | | 1.21.6 | 271 of 271 | 230 KB |
-| 1.19.2 | 534 of 534 | 548 KB | | 1.21.8 | 270 of 270 | 229 KB |
-| 1.19.3 | 500 of 500 | 514 KB | | 1.21.10 | 198 of 198 | 150 KB |
-| 1.19.4 | 458 of 458 | 473 KB | | 1.21.11 | 181 of 181 | 128 KB |
-| 1.20.1 | 431 of 431 | 422 KB | | 26.1.2 | 180 of 180 | 128 KB |
-| 1.20.2 | 431 of 431 | 422 KB | | 26.2 | 149 of 149 | 107 KB |
-| 1.20.4 | 374 of 374 | 365 KB | | 26.3 | 28 of 28 | 20 KB |
+| 1.16.1 | 711 of 711 | 972 KB | | 1.21.3 | 311 of 311 | 282 KB |
+| 1.16.5 | 710 of 710 | 971 KB | | 1.21.4 | 301 of 301 | 322 KB |
+| 1.17.1 | 586 of 586 | 669 KB | | 1.21.5 | 290 of 290 | 286 KB |
+| 1.18.2 | 585 of 585 | 669 KB | | 1.21.6 | 271 of 271 | 257 KB |
+| 1.19.2 | 534 of 534 | 548 KB | | 1.21.8 | 270 of 270 | 256 KB |
+| 1.19.3 | 500 of 500 | 514 KB | | 1.21.10 | 198 of 198 | 183 KB |
+| 1.19.4 | 458 of 458 | 473 KB | | 1.21.11 | 181 of 181 | 161 KB |
+| 1.20.1 | 431 of 431 | 422 KB | | 26.1.2 | 180 of 180 | 158 KB |
+| 1.20.2 | 431 of 431 | 422 KB | | 26.2 | 149 of 149 | 135 KB |
+| 1.20.4 | 374 of 374 | 365 KB | | 26.3 | 28 of 28 | 31 KB |
 
 | Client | Items with a look | Pack | | Client | Items with a look | Pack |
 |---|---|---|---|---|---|---|
@@ -250,10 +250,10 @@ install something, which is what Refract is there to avoid.
 
 | | |
 |---|---|
-| A pack | 15 KB on 1.8.9, about 90 on 1.9 to 1.12.2, 20 to 615 KB on 1.14 and newer with items alone. The blocks take 1.13.2 from 85 to 780 KB, 1.14.4 from 615 to 1,082, 1.16.1 from 538 to 972, 1.18.2 from 444 to 669, 1.20.1 from 315 to 422 and 1.21.11 from 128 to 161. 1.21.1 has 348 |
+| A pack | 15 KB on 1.8.9, 212 to 251 KB on 1.9 to 1.13.2, 20 to 615 KB on 1.14 and newer with items alone. The blocks take 1.14.4 from 615 to 1,082 KB, 1.16.1 from 538 to 972, 1.18.2 from 444 to 669, 1.20.1 from 315 to 422 and 1.21.11 from 128 to 161. 1.21.1 has 348 |
 | Fetched on the first start | 2.0 MB in eleven parts, out of a client of 42.6 MB |
-| On the server's disk | 12.8 MB, every version's pack |
-| In the plugin | 804 KB: the recipe for the packs and the table of what to send as what |
+| On the server's disk | 12.1 MB, every version's pack |
+| In the plugin | 783 KB: the recipe for the packs and the table of what to send as what |
 | From the server's start to finished packs | 14 to 17 s here, most of it waiting for the next tick between steps. Starting and joining don't wait |
 | What a step of making them takes on the tick | 2.6 ms of CPU time at most on the machine this was written on, of the 10 Calcite gives a plugin. It was 4.4 until the steps were made smaller, too close for a slow server: after five faults Calcite turns a plugin off |
 | Limit in the game | 50 MB on 1.8.9, 100 MB on 1.16.5 |
