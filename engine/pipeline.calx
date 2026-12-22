@@ -1453,6 +1453,7 @@ impl Translator {
                         h.open()
                     }
                 },
+                Effect.Dressed(on) => self.digger.dressed = on,
                 Effect.Close(reason) => {
                     if out.close == none {
                         out.close = some(reason.copy())

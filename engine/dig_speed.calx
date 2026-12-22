@@ -16,11 +16,15 @@
 /// and the host answers with a packet of the plugin's own, which stops here (`answer`). All this is at
 /// the server's end of the chain and in the server's format, and the steps translate the rest. A block
 /// the client breaks with one click can't be helped: nothing gets there in time.
+///
+/// A client with Refract's pack has other blocks in place of some stand-ins (`textures.looks`), and digs
+/// those as fast as it does them. So there are two tables, and `Digger.dressed` says which one counts.
 module dig_speed
 
 import gen.digging.{DIGGING}
 import mappings.lookup.{Registry, load}
 import mappings.mobs.{NEWEST}
+import textures.looks.{looks_for}
 import wire.{Position, Reader, WireError, Writer}
 
 /// The first protocol (1.20.5) whose players have a `block_break_speed`.
@@ -68,6 +72,8 @@ const DURATION: i32 = 32767
 const PATIENCE: i32 = 3
 
 const MAX_LIST: usize = 256
+/// What a byte can tell apart, besides 0. A test sees that no client needs more.
+const MOST_PAIRS: usize = 255
 /// The blocks in a section.
 const SECTION: usize = 4096
 const MAX_STRING: i32 = 32767
@@ -87,8 +93,10 @@ struct Pair {
 
 /// What a (client, server) pair needs. Made once and shared by its connections.
 pub struct DigSpeeds {
-    /// By the server's block state: 0 if both dig it alike, or its place in `pairs` and 1.
-    of: List<u8>
+    /// By the server's block state: 0 if both dig it alike, or its place in `pairs` and 1. Without a pack
+    /// and with it.
+    plain: List<u8>
+    dressed: List<u8>
     pairs: List<Pair>
     /// Whether the client has the attribute.
     attribute: bool
@@ -115,6 +123,8 @@ struct Given {
 pub struct Digger {
     /// The host's clock, in ticks.
     pub now: i64 = 0
+    /// Whether the client has the blocks of Refract's pack.
+    pub dressed: bool = false
     /// The player's entity ID.
     me: i32 = -1
     /// The player's `block_break_speed` without ours: its base value, how many modifiers it has, their
@@ -171,33 +181,47 @@ pub fn dig_speeds(client: i32, server: i32, clientbound: List<String>, serverbou
     let chain = maps.chain(server, client) else return none
     let shown = maps.compose(chain, Registry.BlockState) else return none
     let (profiles, ours, theirs) = facts(server, client)
+    // The client's profile for each of the server's states, without the pack and with it.
+    var plain = List<u8>()
+    plain.reserve(ours.len())
+    for (state, a) in ours.enumerate() {
+        let to = usize.wrap(shown.get(i32.wrap(state)) ?? 0)
+        plain.push(if to < theirs.len() { theirs[to] } else { a })
+    }
+    var dressed = plain.copy()
+    for run in looks_for(client).states {
+        for i in 0..run.count {
+            dressed[usize.wrap(run.first + i)] = plain[usize.wrap(run.target + i * run.step)]
+        }
+    }
     var pairs = List<Pair>()
     var numbers = Map<i32, u8>()
+    plain = paired(ours, plain, profiles, mut pairs, mut numbers)
+    dressed = paired(ours, dressed, profiles, mut pairs, mut numbers)
+    if pairs.is_empty() {
+        return none
+    }
+    return some(DigSpeeds { plain: plain, dressed: dressed, pairs: pairs, attribute: client >= ATTRIBUTE_FROM, login: place(clientbound, "login"), respawn: place(clientbound, "respawn"), attributes: place(clientbound, "entity_update_attributes"), effect: place(clientbound, "entity_effect"), effect_end: place(clientbound, "remove_entity_effect"), payload: place(clientbound, "custom_payload"), block: place(clientbound, "block_change"), section: place(clientbound, "multi_block_change"), dig: place(serverbound, "block_dig") })
+}
+
+// The number of the pair each state's two profiles make, or 0 if they are the same one.
+fn paired(ours: List<u8>, theirs: List<u8>, profiles: List<Dug>, pairs: mut List<Pair>, numbers: mut Map<i32, u8>) -> List<u8> {
     var of = List<u8>()
     of.reserve(ours.len())
     for (state, a) in ours.enumerate() {
-        let to = usize.wrap(shown.get(i32.wrap(state)) ?? 0)
-        let b = if to < theirs.len() { theirs[to] } else { a }
+        let b = theirs[state]
         if a == b {
             of.push(0)
             continue
         }
         let key = i32(a) * 256 + i32(b)
-        if let n = numbers.get(key) {
-            of.push(n)
-        } else if pairs.len() < 255usize {
+        if numbers.get(key) == none and pairs.len() < MOST_PAIRS {
             pairs.push(Pair { server: profiles[usize(a)], client: profiles[usize(b)] })
-            let n = u8.wrap(pairs.len())
-            numbers.insert(key, n)
-            of.push(n)
-        } else {
-            of.push(0)
+            numbers.insert(key, u8.wrap(pairs.len()))
         }
+        of.push(numbers.get(key) ?? 0)
     }
-    if pairs.is_empty() {
-        return none
-    }
-    return some(DigSpeeds { of: of, pairs: pairs, attribute: client >= ATTRIBUTE_FROM, login: place(clientbound, "login"), respawn: place(clientbound, "respawn"), attributes: place(clientbound, "entity_update_attributes"), effect: place(clientbound, "entity_effect"), effect_end: place(clientbound, "remove_entity_effect"), payload: place(clientbound, "custom_payload"), block: place(clientbound, "block_change"), section: place(clientbound, "multi_block_change"), dig: place(serverbound, "block_dig") })
+    return of
 }
 
 fn place(names: List<String>, name: str) -> i32 {
@@ -219,17 +243,17 @@ impl DigSpeeds {
     pub fn watch(self, d: mut Digger, id: i32, r: mut Reader) -> Watched ! WireError {
         var out = Watched {}
         if id == self.login {
-            let now = d.now
-            d = Digger { now: now, me: try r.i32() }
+            let (now, dressed) = (d.now, d.dressed)
+            d = Digger { now: now, dressed: dressed, me: try r.i32() }
         } else if id == self.respawn {
             // The client makes a new player without effects, and with the old one's attributes only if it
             // is told to: by the last byte (`ClientboundRespawnPacket.KEEP_ATTRIBUTE_MODIFIERS`).
             out.before = self.finish(mut d)
-            d = Digger { now: d.now, me: d.me, base: d.base, count: d.count, modifiers: d.modifiers.copy(), speed: d.speed, efficiency: d.efficiency }
+            d = Digger { now: d.now, dressed: d.dressed, me: d.me, base: d.base, count: d.count, modifiers: d.modifiers.copy(), speed: d.speed, efficiency: d.efficiency }
             let rest = r.left().saturating_sub(1)
             try r.skip(rest)
             if try r.u8() & 1 == 0 {
-                d = Digger { now: d.now, me: d.me }
+                d = Digger { now: d.now, dressed: d.dressed, me: d.me }
             }
         } else if id == self.attributes {
             if try r.varint() == d.me {
@@ -338,6 +362,16 @@ impl DigSpeeds {
         return out
     }
 
+    // The server's block `state` and what this client has for it, if they are not dug alike.
+    fn pair(self, d: Digger, state: i32) -> Pair? {
+        let at = usize.wrap(state)
+        if state < 0 or at >= self.plain.len() {
+            return none
+        }
+        let n = if d.dressed { self.dressed[at] } else { self.plain[at] }
+        return if n == 0 { none } else { some(self.pairs[usize(n) - 1usize]) }
+    }
+
     // The dig is over.
     fn finish(self, d: mut Digger) -> List<Sent> {
         d.at = none
@@ -347,7 +381,7 @@ impl DigSpeeds {
 
     // The block being dug has this state, as far as the server says.
     fn becomes(self, d: mut Digger, state: i32) -> List<Sent> {
-        let alike = state < 0 or usize.wrap(state) >= self.of.len() or self.of[usize.wrap(state)] == 0
+        let alike = self.pair(d, state) == none
         d.state = if alike { -1 } else { state }
         return if alike { self.off(mut d) } else { self.help(mut d, false) }
     }
@@ -358,7 +392,7 @@ impl DigSpeeds {
         if d.state < 0 {
             return []
         }
-        let pair = self.pairs[usize(self.of[usize.wrap(d.state)]) - 1usize]
+        let pair = self.pair(d, d.state) else return self.off(mut d)
         // An older client has no attribute that would tell it of the server's speed.
         let (both, more) = if self.attribute { (d.speed, 1.0) } else { (1.0, d.speed) }
         let factor = pair.factor(d.held, d.efficiency, both * hurry(d.level(), d.slowed()), more) else return self.off(mut d)
