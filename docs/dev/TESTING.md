@@ -540,6 +540,7 @@ with the thirteen stages from `storage` on.
 | Stage | Passes when |
 |---|---|
 | `dig` | Every block breaks after the time the client itself needs, is gone on the server within 1.2 s and stays gone on the client for a second. Birch and oak logs and planks by hand and every other wood with an iron axe; leaves of every kind, soil, glass, wool and plants by hand; stone and ores with an iron pickaxe. |
+| `new-blocks` | Fifteen blocks the client may be shown another for, such as a lantern and an amethyst cluster, are dug as long as the client thinks it takes, which can be one click. Each is gone on both sides within four seconds. So are three in a row, and a lantern the player clicks in passing. |
 | `refused` | A dig outside the world border leaves the block where it was on both sides. |
 | `pickup` | The drop reaches the client as the item the server dropped. The bot walks to it, the pickup animation names the bot, and the stack lands in the server's slot with the right count. A second log joins the first. |
 | `drop` | One item and the whole stack with the drop key, the cursor's stack and one of it with a click outside the window, and a stack from outside the hotbar. The server loses exactly that many and the client sees them on the ground. |
@@ -613,6 +614,12 @@ Add an entry to `known.js` only for a fault that is understood and reported. Its
 fault and nothing else, and `remove` says when to take it out. An entry whose fault did not show is
 printed as `STALE`, also when the stage still fails for another reason. Never widen a check, or a
 `matches`, to turn a failure green.
+
+### Playing with the resource packs
+
+`--packs` turns Refract's resource packs on for every version that has one. The player says yes, and
+the stages start once the pack is loaded: the blocks and items with a look of their own are then
+other ones to the game, so digging, placing and moving them is worth a second run.
 
 ### Playing with latency
 

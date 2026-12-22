@@ -72,14 +72,21 @@ async function session ({ installed, version, kind, scenarios, out, work, port, 
     await client.joinByMenu()
     const picture = (name) => { display.shot(path.join(out, 'shots', name)); report.shots.push(name) }
     let questions = 0
+    const loadedMs = []
     const reply = async () => {
       await sleep(3000)
       client.focus()
       questions++
       picture(`00-question-${questions}.png`)
+      const [from, asked] = [client.lines.length, Date.now()]
       await answerPack({ client, display, version, answer: pack.answer })
       await sleep(1000)
       picture(`00-question-${questions}-answered.png`)
+      if (pack.answer === 'no' || pack.answer === 'broken') return
+      // What follows is about the game with the pack, so not before it has it.
+      await client.waitFor(LOADED, 60000, from).catch(() => { throw new Error('the client said yes and had not loaded the pack a minute later') })
+      loadedMs.push(Date.now() - asked)
+      await sleep(2000)
     }
     if (want?.early) {
       await server.waitFor(OWN_SENT, 300000)
@@ -119,7 +126,7 @@ async function session ({ installed, version, kind, scenarios, out, work, port, 
       const wrong = []
       if (gate.packs.length !== want.fetched) wrong.push(`the client fetched ${gate.packs.length} of Refract's packs, not ${want.fetched}`)
       if (own && own.asked() !== 1) wrong.push(`the client asked ${own.asked()} times for the server's own pack`)
-      report.checks.push({ name: `pack: ${pack.answer}`, ok: !wrong.length, error: wrong.join('; ') || null, notes: { questions } })
+      report.checks.push({ name: `pack: ${pack.answer}`, ok: !wrong.length, error: wrong.join('; ') || null, notes: { questions, loadedMs } })
     }
     client.focus()
     await sleep(1500)

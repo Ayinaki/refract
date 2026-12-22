@@ -73,11 +73,29 @@ Each version's folder has `summary.md`, which is also on the run's page, and one
 | `server-*.txt` | The server's crash reports, with the ones it writes when the plugin runs over its time budget |
 | `windows.txt` | Only after a failure: the windows on the display |
 
+With `pack`, the check `pack: ...` in `report.json` says how many questions there were and how many
+milliseconds after each yes the game had loaded the pack (`loadedMs`). The scene starts after that.
+
 The control joins, chats, walks and stays for 15 seconds on a server of the client's own version. If the
 control did not get in either, the run says nothing about Refract. Warnings
 in the Refract session that the control did not have are listed by themselves. Numbers and
 addresses are ignored in that comparison. A warning can still be the client's own, because the
 control does less, so read it before you call it a fault.
+
+## Compare the items with the newest game
+
+An item can look wrong without looking missing. `tests/harness/bin/item-looks.js` cuts every item out of the chest
+pictures and compares it with the same item in the newest game's own pictures:
+
+```sh
+gh workflow run real-client.yml -f versions=26.4.1 -f control=false -f scene='{"items":"newer 1.14.4"}'
+node tests/harness/bin/item-looks.js --with out/client-26.4.1/26.4.1/refract --out looks.png \
+  out/client-1.16.5/1.16.5/refract out/client-1.20.1/1.20.1/refract
+```
+
+It prints how many items are the same and lists the ones that are far apart, and `looks.png` shows those, one row an
+item: the newest game first, then each version. From 1.21.10 on, most are the same to the pixel. Older games light a
+block in a slot a little differently, so there a number is only a reason to look.
 
 ## What a run covers
 
@@ -110,7 +128,8 @@ Known limits:
 4. The client joins by its own start arguments: `--server` and `--port`, or quick play from 1.20. It
    connects through a small gate that passes the bytes on. Clients from 1.14 to 1.19.4 connect while they
    still load their textures, and on a slow machine that crashes them on Mojang's server too, so the gate
-   opens when they are done. The gate also adds the latency you ask for.
+   opens when they are done. Only the first connection waits: the game also fetches its resource packs
+   through the gate. The gate also adds the latency you ask for.
    1.17 crashes on any server when it is started that way, so it joins through Multiplayer, Direct Connection.
 
 **Mojang's files stay on the runner.** They go in a folder outside the repository and outside what is
