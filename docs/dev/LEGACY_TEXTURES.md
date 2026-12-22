@@ -345,11 +345,20 @@ of asynchronous steps, one a call, because a call has 10 ms and keeps nothing in
 Whatever goes wrong ends the chain with one line in the log, and the next start begins again. That
 includes a server that ignores the `Range` and answers 200 with the whole file: it is not read.
 
-Calcite drops a call that takes more than 50 ms by the clock, and skips one when the tick has no time left. Both
+Calcite drops a call that takes more than 10 ms of the processor or 50 ms by the clock, and skips one when the tick has no time left. The last two
 can happen on a busy machine, however little the call does. So a task looks in every 5 seconds and starts the
 chain over if it hasn't moved for 15, or for 35 while it waits for a fetch, three times in all. It has to be that
 soon: a server nobody has joined stops its tasks after a minute (`pause-when-empty-seconds`), though the chain itself
 goes on then.
+
+**A dropped call can't switch Refract off by itself.** Calcite does that after five faults within 60 seconds. A dropped call starts no next step, so each try has one fault at most, and there are three tries.
+After the third the chain gives up with a line in the log, players see stand-ins, and the next start of the server tries again. That is what a slow server risks.
+
+**What fills a step is reading.** An operation reads a file whole, so each step that changes files or makes a slice reads the whole source, 841 KB, and the check of a finished pack
+reads that, up to 1,082 KB. Up to and with the Calcite Refract is built against, the plugin kit goes through those bytes one at a time, twice. On GitHub's machines one such read took 1.8 to 6.1 ms of the
+processor for the same bytes (run 51020346176), and one step went over the 10 ms there with the smaller steps in (run 51025400464, on 1.20.4's server, 14 of some 18 seconds in). Calcite's report doesn't name the step. By the clock it was one
+that makes a slice. The try after it finished the packs. Smaller slices wouldn't help, since each would read the same 841 KB, and no single step is larger than the rest by its bytes.
+[Calcite #1491](https://github.com/ellipog/calcite/pull/1491) copies the bytes in one go. It isn't merged yet, and Refract needs a build with it.
 
 **Making a pack.** Most files are copied as they lie in Mojang's file, still packed. The rest need work:
 
