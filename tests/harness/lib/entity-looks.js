@@ -88,7 +88,9 @@ export const KINDS = [
  * the real one: these stands are markers, which nobody can hit.
  */
 export const MADE = {
-  text_display: { as: 'armor_stand', called: 'Name of an invisible Armor Stand for each line', lost: 'size, turning, alignment, background, shadow and see-through letters' }
+  text_display: { as: 'armor_stand', called: 'Name of an invisible Armor Stand for each line', lost: 'size, turning, alignment, background, shadow and see-through letters' },
+  block_display: { as: 'armor_stand', called: 'its item on the head of an invisible Armor Stand', lost: 'the exact size, all of its state but the way it faces, sliding, glowing and anything under a fifth of a block' },
+  item_display: { as: 'armor_stand', called: 'a dropped item on an invisible Armor Stand, or worn by it', lost: 'the exact size, sliding, and turning unless it is a block' }
 }
 
 const HUMANS = list('armor_stand bogged drowned frostbite giant husk mannequin parched piglin piglin_brute player skeleton stray wither_skeleton zombie zombie_villager zombified_piglin')

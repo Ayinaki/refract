@@ -7,7 +7,7 @@ import pipeline.{Atlas, Mode, Output, Routed, Translator}
 import state.{Bound, State}
 import step.{Step, expect_complete}
 import steps.s764_765.entry.{step}
-import wire.{Writer, from_hex, to_hex}
+import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
 
 @test
 fn covers_every_packet() ! Error {
@@ -153,6 +153,171 @@ fn scores_take_the_1_20_2_actions() {
     // scoreboard_objective "o" created, named "n", integer, fixed format "f".
     let objective = down(mut t, State.Play, "scoreboard_objective", String("016f000800016e00010208000166"))
     assert(objective == ["{cb("scoreboard_objective")}:016f0003226e2200"], "{objective}")
+}
+
+// A component that is only text, as 1.20.4 writes it.
+fn words(w: mut Writer, said: str) {
+    w.u8(8)
+    w.u16(u16.wrap(said.len()))
+    w.raw(said.to_bytes())
+}
+
+fn an_objective(name: str, title: str) -> String {
+    var w = Writer.new()
+    w.string(name, MAX_STRING)
+    w.i8(0)
+    words(mut w, title)
+    w.varint(0)
+    w.present(false)
+    return to_hex(w.into_bytes())
+}
+
+fn shows(slot: i32, name: str) -> String {
+    var w = Writer.new()
+    w.varint(slot)
+    w.string(name, MAX_STRING)
+    return to_hex(w.into_bytes())
+}
+
+fn a_score(owner: str, name: str, value: i32, shown: str, fixed: str) -> String {
+    var w = Writer.new()
+    w.string(owner, MAX_STRING)
+    w.string(name, MAX_STRING)
+    w.varint(value)
+    w.present(shown != "")
+    if shown != "" { words(mut w, shown) }
+    w.present(fixed != "")
+    if fixed != "" {
+        w.varint(2)
+        words(mut w, fixed)
+    }
+    return to_hex(w.into_bytes())
+}
+
+fn a_team(name: str, mode: i8, prefix: str, members: List<str>) -> String {
+    var w = Writer.new()
+    w.string(name, MAX_STRING)
+    w.i8(mode)
+    if mode == 0 or mode == 2 {
+        words(mut w, name)
+        w.u8(0)
+        w.string("always", MAX_STRING)
+        w.string("always", MAX_STRING)
+        w.varint(12)
+        words(mut w, prefix)
+        words(mut w, "")
+    }
+    if mode == 0 or mode > 2 {
+        w.count(members.len())
+        for member in members { w.string(member, MAX_STRING) }
+    }
+    return to_hex(w.into_bytes())
+}
+
+// What the client is told of its scoreboard when the server sends packet `name`, in words.
+fn told(t: mut Translator, name: str, hex: String) -> List<String> ! Error {
+    var out = List<String>()
+    for packet in down(mut t, State.Play, name, hex) {
+        let parts = packet.split(":")
+        var r = Reader.new(from_hex(parts[1usize]))
+        if parts[0usize] == "{cb("scoreboard_objective")}" {
+            let its = try r.string(MAX_STRING)
+            let mode = try r.i8()
+            out.push(if mode == 1 { "no {its}" } else { "{its} is {try r.string(MAX_STRING)}" })
+            if mode != 1 { _ = try r.varint() }
+        } else if parts[0usize] == "{cb("scoreboard_display_objective")}" {
+            out.push("{try r.varint()} shows {try r.string(MAX_STRING)}")
+        } else if parts[0usize] == "{cb("scoreboard_score")}" {
+            let owner = try r.string(MAX_STRING)
+            let action = try r.varint()
+            let its = try r.string(MAX_STRING)
+            out.push(if action == 1 { "{owner} has none in {its}" } else { "{owner} has {try r.varint()} in {its}" })
+        } else if parts[0usize] == "{cb("teams")}" {
+            let its = try r.string(MAX_STRING)
+            let mode = try r.i8()
+            if mode == 1 {
+                out.push("no {its}")
+                continue
+            }
+            var line = its.copy()
+            if mode == 0 or mode == 2 {
+                _ = try r.string(MAX_STRING)
+                _ = try r.u8()
+                _ = try r.string(MAX_STRING)
+                _ = try r.string(MAX_STRING)
+                _ = try r.varint()
+                line = "{line} says {try r.string(MAX_STRING)}"
+                _ = try r.string(MAX_STRING)
+            }
+            if mode != 2 {
+                for _ in 0..(try r.varint()) { line = "{line} {if mode == 4 { "-" } else { "+" }}{try r.string(MAX_STRING)}" }
+            }
+            out.push(line)
+        } else {
+            out.push(packet.copy())
+        }
+        assert(r.left() == 0usize, packet)
+    }
+    return out
+}
+
+fn is(got: List<String>, wanted: List<str>) {
+    assert(got.len() == wanted.len(), "{got}")
+    for i in 0usize..got.len() { assert(got[i] == wanted[i], "{got[i]}, not {wanted[i]}") }
+}
+
+@test
+fn a_sidebar_of_named_scores_gets_lines_of_its_own() ! Error {
+    var t = translator(State.Play)
+    is(try told(mut t, "scoreboard_objective", an_objective("o", "Shop")), ["o is \"Shop\""])
+    is(try told(mut t, "scoreboard_display_objective", shows(1, "o")), ["1 shows o"])
+    // Scores without a name of their own stay what they are.
+    is(try told(mut t, "scoreboard_score", a_score("Steve", "o", 5, "", "")), ["Steve has 5 in o"])
+    // The first with one brings an objective for the sidebar, which shows once it is whole.
+    is(try told(mut t, "scoreboard_score", a_score("line", "o", 7, "Coins: 3", "")), [
+        "line has 7 in o",
+        "refract.side.0 is \"Shop\"",
+        "refract.0.0 says \"Coins: 3\" +§0§0§0§r",
+        "§0§0§0§r has 7 in refract.side.0",
+        "refract.0.1 says \"Steve\" +§1§0§0§r",
+        "§1§0§0§r has 5 in refract.side.0",
+        "1 shows refract.side.0",
+    ])
+    // Another text changes one team, another number one score.
+    is(try told(mut t, "scoreboard_score", a_score("line", "o", 7, "Coins: 4", "")), ["line has 7 in o", "refract.0.0 says \"Coins: 4\""])
+    is(try told(mut t, "scoreboard_score", a_score("line", "o", 8, "Coins: 4", "")), ["line has 8 in o", "§0§0§0§r has 8 in refract.side.0"])
+    // Two lines with the same text.
+    is(try told(mut t, "scoreboard_score", a_score("line2", "o", 1, "Coins: 4", "")), [
+        "line2 has 1 in o",
+        "refract.0.2 says \"Coins: 4\" +§2§0§0§r",
+        "§2§0§0§r has 1 in refract.side.0",
+    ])
+    is(try told(mut t, "reset_score", String("056c696e653200")), ["line2 has none in ", "§2§0§0§r has none in refract.side.0", "no refract.0.2"])
+}
+
+@test
+fn a_players_team_is_theirs_and_around_their_line_too() ! Error {
+    var t = translator(State.Play)
+    _ = try told(mut t, "scoreboard_objective", an_objective("o", "Kills"))
+    _ = try told(mut t, "scoreboard_display_objective", shows(1, "o"))
+    _ = try told(mut t, "scoreboard_score", a_score("Steve", "o", 5, "", "five"))
+    // The list shows the scores themselves, and the sidebar for red teams the same lines as the other one.
+    is(try told(mut t, "scoreboard_display_objective", shows(0, "o")), ["0 shows o"])
+    is(try told(mut t, "scoreboard_display_objective", shows(15, "o")), ["15 shows refract.side.0"])
+    is(try told(mut t, "teams", a_team("red", 0, "[R] ", ["Steve"])), [
+        "red says \"[R] \" +Steve",
+        "refract.0.0 says \{\"text\":\"\",\"extra\":[\{\"text\":\"\",\"color\":\"red\",\"extra\":[\"[R] \",\"Steve\",\"\"]\},\" \",\"five\"]\}",
+    ])
+    // A team of somebody without a line changes nothing.
+    is(try told(mut t, "teams", a_team("blue", 0, "[B] ", ["Alex"])), ["blue says \"[B] \" +Alex"])
+    is(try told(mut t, "teams", a_team("red", 4, "", ["Steve"])), ["red -Steve", "refract.0.0 says \{\"text\":\"\",\"extra\":[\"Steve\",\" \",\"five\"]\}"])
+    // It goes with the last sidebar that shows it.
+    _ = try told(mut t, "scoreboard_objective", an_objective("p", "Other"))
+    is(try told(mut t, "scoreboard_display_objective", shows(1, "p")), ["1 shows p"])
+    is(try told(mut t, "scoreboard_display_objective", shows(15, "")), ["15 shows ", "no refract.side.0", "no refract.0.0"])
+    // And with the objective.
+    is(try told(mut t, "scoreboard_display_objective", shows(1, "o")), ["refract.side.0 is \"Kills\"", "refract.0.0 says \{\"text\":\"\",\"extra\":[\"Steve\",\" \",\"five\"]\} +§0§0§0§r", "§0§0§0§r has 5 in refract.side.0", "1 shows refract.side.0"])
+    is(try told(mut t, "scoreboard_objective", String("016f01")), ["no refract.side.0", "no refract.0.0", "no o"])
 }
 
 @test

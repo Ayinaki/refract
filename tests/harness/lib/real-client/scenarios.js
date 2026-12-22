@@ -252,6 +252,8 @@ export function sceneFrom (scene) {
   }
 }
 
+const BUTTONS = { left: 1, right: 3 }
+
 /** Plays steps one after another. The first key of a step says what it does. */
 async function play (t, steps) {
   const { display, client, server } = t
@@ -265,6 +267,8 @@ async function play (t, steps) {
         case 'shot': t.shot(step.shot); break
         case 'key': display.key(step.key); await t.sleep(300); break
         case 'hold': display.keyDown(step.hold); await t.sleep(step.ms); display.keyUp(step.hold); break
+        case 'press': (BUTTONS[step.press] ? display.buttonDown(BUTTONS[step.press]) : display.keyDown(step.press)); break
+        case 'release': (BUTTONS[step.release] ? display.buttonUp(BUTTONS[step.release]) : display.keyUp(step.release)); break
         case 'left':
         case 'right':
           if (step.held) { display.keyDown(step.held); await t.sleep(300) }

@@ -14,7 +14,7 @@ import { galleryOf } from '../lib/real-client/gallery.js'
 import { startGate } from '../lib/real-client/gate.js'
 import { newTroubles, rawKeys, troubles } from '../lib/real-client/logs.js'
 import { install } from '../lib/real-client/mojang.js'
-import { ANSWERS, OWN_SENT, READY, SAYS_IT_FAILED, answerPack, expected, itemsOf, ownPack, serveOwn } from '../lib/real-client/packs.js'
+import { ANSWERS, OWN_SENT, READY, SAYS_IT_FAILED, THINKS_MS, answerPack, expected, itemsOf, ownPack, serveOwn } from '../lib/real-client/packs.js'
 import { makePlayer } from '../lib/real-client/player.js'
 import { SCENARIOS, sceneFrom } from '../lib/real-client/scenarios.js'
 import { calciteServer, vanillaServer, worldOf } from '../lib/real-client/server.js'
@@ -74,8 +74,8 @@ async function session ({ installed, version, kind, scenarios, out, work, port, 
     const picture = (name) => { display.shot(path.join(out, 'shots', name)); report.shots.push(name) }
     let questions = 0
     const loadedMs = []
-    const reply = async () => {
-      await sleep(3000)
+    const reply = async (thinksMs = 3000) => {
+      await sleep(thinksMs)
       client.focus()
       questions++
       picture(`00-question-${questions}.png`)
@@ -97,7 +97,7 @@ async function session ({ installed, version, kind, scenarios, out, work, port, 
     }
     if (want?.early) {
       await server.waitFor(OWN_SENT, 300000)
-      await reply()
+      await reply(THINKS_MS)
     }
     // Some versions show why they left and log nothing, so the server's word counts too. The
     // reason is then in the picture.
@@ -238,6 +238,7 @@ run(async () => {
     return sceneFrom(scene)
   })
   const settings = values.settings ? fs.readFileSync(values.settings, 'utf8') : 'debug = true\ntrace = true\n'
+  if (values.pack && !/^trace = true\s*$/m.test(settings)) throw new Error('--pack reads the trace, so the settings need `trace = true`')
 
   const began = Date.now()
   const installed = await install(version, downloads, { server: control, log })

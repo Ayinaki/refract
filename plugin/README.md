@@ -135,7 +135,8 @@ What players notice:
   and asks a player whose download failed whether to go on: *Proceed* is the right answer.
 - What the server sends waits until the player has answered, 30 seconds at most.
 - If the server or another plugin has a resource pack, Refract offers these players none: a game older
-  than 1.20.3 holds one server pack at a time.
+  than 1.20.3 holds one server pack at a time. The game asks about the server's own pack as always, and the player
+  may take as long as they like to answer.
 - A player who said no is not asked again: the game remembers the answer for the server and gives it
   to every later pack, the server's own included. It is changed in the game, by editing the server in
   the multiplayer list.

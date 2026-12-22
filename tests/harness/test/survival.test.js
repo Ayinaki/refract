@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import minecraftData from 'minecraft-data'
 import { parseSnbt } from '../lib/survival/snbt.js'
 import { ServerView, feedback, serverStack, windowSlots } from '../lib/survival/server.js'
-import { plainText, component, rawKeys } from '../lib/survival/text.js'
+import { plainText, component, looks, rawKeys } from '../lib/survival/text.js'
 import { clientStack, isEmpty, isNative, stackProblems } from '../lib/survival/items.js'
 import { blockProblem, compareState, inventoryDiff } from '../lib/survival/compare.js'
 import { KNOWN, judge } from '../lib/survival/known.js'
@@ -142,6 +142,17 @@ test('names and lore must be in the form the version reads', () => {
   assert.deepEqual(stackProblems(47, named, legacy(267, 1, 0, { Name: name('Excalibur'), Lore: lore('Forged') })), [])
   assert.ok(stackProblems(47, named, legacy(267, 1, 0, { Name: name('{"text":"Excalibur"}'), Lore: lore('Forged') })).some(p => /JSON/.test(p)))
   assert.ok(stackProblems(47, named, legacy(267, 1)).some(p => /name/.test(p)))
+})
+
+test('names and lore must look as the server has them', () => {
+  const shop = { text: '', italic: false, extra: [{ text: 'Shop ', color: '#ff5556' }, { text: 'open', bold: true }] }
+  const named = stack('iron_sword', 1, { 'minecraft:custom_name': shop, 'minecraft:lore': [{ text: 'Click', color: 'gray' }] })
+  const sword = (name, line) => legacy(267, 1, 0, { Name: { type: 'string', value: name }, Lore: { type: 'list', value: { type: 'string', value: [line] } } })
+  assert.deepEqual(stackProblems(47, named, sword('§cShop §r§lopen', '§7§oClick')), [])
+  assert.match(stackProblems(47, named, sword('Shop open', '§7§oClick'))[0], /name should look like/)
+  assert.match(stackProblems(47, named, sword('§cShop §lopen', '§7§oClick'))[0], /name should look like/)
+  assert.match(stackProblems(47, named, sword('§cShop §r§lopen', '§7Click'))[0], /lore 1 should look like/)
+  assert.deepEqual(looks([{ text: 'a', color: 'red' }, 'b'], { italic: true }), [{ look: 'red italic', text: 'ab' }])
 })
 
 test('an empty stack is recognised in every version\'s form', () => {
