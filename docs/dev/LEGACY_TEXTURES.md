@@ -128,6 +128,11 @@ signals and ages show nowhere.
 ### Which look goes where
 
 A block gets its look only if all its states can have one, and if on no point it is worse than its stand-in of today in what a player bumps into, swims in, climbs, slides on or sees by.
+**A click has to land on it.** The game goes by the carrier's outline, so where that is somewhere else than the picture, a click goes past the block and digs what is behind it.
+`missed` in `facts.js` looks at both outlines from 64 places around the block and counts how often a player who aims at the one misses the other. A carrier that is
+missed more than half the time is refused, also where the stand-in is further off: that one looks like what it is. Up to 0.2.0 this wasn't asked: leaf litter went as a mangrove propagule that hangs from
+above on 1.19 to 1.19.3, buds and ice crystals on a wall as a plate on the floor on 1.14 to 1.16.5, and resin clumps as tripwire on 1.19 to 1.21.3.
+
 Of the carriers that pass, the tool takes the one that costs least (`match.js`): digging time and sound first, then what a click does, then what is aimed at. While the player digs, the engine gives the client the server's
 speed for the block (`engine/dig_speed.calx`, which goes by the carrier once the client has the pack). So a carrier that by itself takes over three seconds
 and four times as long to dig as the real block is not refused, but it goes last, to blocks nothing else can show. From 1.20.3 to 26.2 that is the straw bed,
