@@ -1,0 +1,57 @@
+# What each version of the game calls its biomes, by number, as the game itself says.
+# Written by tools/registries/collect.mjs, which has the format. Do not edit.
+= 47 1.8.9
+at 0 put Ocean Plains Desert Extreme_Hills Forest Taiga Swampland River Hell The_End FrozenOcean FrozenRiver Ice_Plains Ice_Mountains
+  MushroomIsland MushroomIslandShore Beach DesertHills ForestHills TaigaHills Extreme_Hills_Edge Jungle JungleHills JungleEdge Deep_Ocean
+  Stone_Beach Cold_Beach Birch_Forest Birch_Forest_Hills Roofed_Forest Cold_Taiga Cold_Taiga_Hills Mega_Taiga Mega_Taiga_Hills Extreme_Hills+
+  Savanna Savanna_Plateau Mesa Mesa_Plateau_F Mesa_Plateau ~89 Sunflower_Plains Desert_M Extreme_Hills_M Flower_Forest Taiga_M Swampland_M ~5
+  Ice_Plains_Spikes ~8 Jungle_M ~1 JungleEdge_M ~3 Birch_Forest_M Birch_Forest_Hills_M Roofed_Forest_M Cold_Taiga_M ~1 Mega_Spruce_Taiga
+  Redwood_Taiga_Hills_M Extreme_Hills+_M Savanna_M Savanna_Plateau_M Mesa_(Bryce) Mesa_Plateau_F_M Mesa_Plateau_M
+= 107 1.9
+at 0 drop 168 put ocean plains desert extreme_hills forest taiga swampland river hell sky frozen_ocean frozen_river ice_flats ice_mountains
+  mushroom_island mushroom_island_shore beaches desert_hills forest_hills taiga_hills smaller_extreme_hills jungle jungle_hills jungle_edge
+  deep_ocean stone_beach cold_beach birch_forest birch_forest_hills roofed_forest taiga_cold taiga_cold_hills redwood_taiga
+  redwood_taiga_hills extreme_hills_with_trees savanna savanna_rock mesa mesa_rock mesa_clear_rock ~87 void ~1 mutated_plains mutated_desert
+  mutated_extreme_hills mutated_forest mutated_taiga mutated_swampland ~5 mutated_ice_flats ~8 mutated_jungle ~1 mutated_jungle_edge ~3
+  mutated_birch_forest mutated_birch_forest_hills mutated_roofed_forest mutated_taiga_cold ~1 mutated_redwood_taiga
+  mutated_redwood_taiga_hills mutated_extreme_hills_with_trees mutated_savanna mutated_savanna_rock mutated_mesa mutated_mesa_rock
+  mutated_mesa_clear_rock
+= 108 1.9.1
+= 109 1.9.2
+= 110 1.9.4
+= 210 1.10.2
+= 315 1.11
+= 316 1.11.2
+= 335 1.12
+= 338 1.12.1
+= 340 1.12.2
+= 393 1.13
+at 3 drop 1 put mountains
+at 6 drop 1 put swamp
+at 8 drop 2 put nether the_end
+at 12 drop 5 put snowy_tundra snowy_mountains mushroom_fields mushroom_field_shore beach
+at 18 drop 1 put wooded_hills
+at 20 drop 1 put mountain_edge
+at 25 drop 2 put stone_shore snowy_beach
+at 29 drop 6 put dark_forest snowy_taiga snowy_taiga_hills giant_tree_taiga giant_tree_taiga_hills wooded_mountains
+at 36 drop 132 put savanna_plateau badlands wooded_badlands_plateau badlands_plateau small_end_islands end_midlands end_highlands end_barrens
+  warm_ocean lukewarm_ocean cold_ocean deep_warm_ocean deep_lukewarm_ocean deep_cold_ocean deep_frozen_ocean ~76 the_void ~1 sunflower_plains
+  desert_lakes gravelly_mountains flower_forest taiga_mountains swamp_hills ~5 ice_spikes ~8 modified_jungle ~1 modified_jungle_edge ~3
+  tall_birch_forest tall_birch_hills dark_forest_hills snowy_taiga_mountains ~1 giant_spruce_taiga giant_spruce_taiga_hills
+  modified_gravelly_mountains shattered_savanna shattered_savanna_plateau eroded_badlands modified_wooded_badlands_plateau
+  modified_badlands_plateau
+= 401 1.13.1
+= 404 1.13.2
+= 477 1.14
+at 168 put bamboo_jungle bamboo_jungle_hills
+= 480 1.14.1
+= 485 1.14.2
+= 490 1.14.3
+= 498 1.14.4
+= 573 1.15
+= 575 1.15.1
+= 578 1.15.2
+= 735 1.16
+at 8 drop 1 put nether_wastes
+at 170 put soul_sand_valley crimson_forest warped_forest basalt_deltas
+= 736 1.16.1

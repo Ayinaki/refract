@@ -108,6 +108,12 @@ jobs:
           node tests/harness/bin/tags.js "$RUNNER_TEMP/xlate"
           node tests/harness/bin/commands.js "$RUNNER_TEMP/xlate"
 
+      # Fails when a table or report of tools/datagen is out of date, and when the data they are made from is not
+      # what the game itself has (data/registries). "Data that isn't a version's own" in docs/dev/MAPPINGS.md.
+      - name: Compare the tables and their data with the games' own lists
+        if: runner.os == 'Linux'
+        run: calx run tools/datagen/refract_datagen.calx -- --minecraft-data tests/harness/node_modules/minecraft-data/minecraft-data --check
+
       # Fails when docs/ITEMS.md no longer says what the engine does. "Every item" in docs/dev/TESTING.md.
       - name: Send every item with its components to every client and back
         if: runner.os == 'Linux'
@@ -148,6 +154,9 @@ jobs:
 
       - name: Test the texture packs and their table in the engine
         run: npm test --prefix ../../tools/textures
+
+      - name: Tests of tools/registries
+        run: node --test ../../tools/registries/lists.test.js
 
       - name: Test encrypted online login fixtures
         run: node --test ../../upstream/older-client.test.mjs ../../upstream/legacy-client.test.mjs ../../upstream/online-session.test.mjs

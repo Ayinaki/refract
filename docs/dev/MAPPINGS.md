@@ -279,11 +279,26 @@ another protocol's list and the lists differ, the rule files say so:
   `recipe_serializer`, `memory_module_type` and `sensor_type`, which no mapping covers); 1.16 to 1.16.3's
   enchantments from 1.16.5, as no 1.16 release changed them; 1.10's blocks from 1.11, which has all of
   them under the same numbers, less the observer and the shulker boxes, which `absent` takes out.
-- Used as given, unverified: 1.17.1's and 1.18.2's sound lists are 1.17's and 1.18's; 1.11.2,
-  1.12.1, 1.12.2, 1.13.1, 1.16.3 and 1.16.5 share most files with the release before. These are
-  bugfix releases and nothing found says their registries changed.
+- `known` names where the data differs from the game and that is all right (below).
 
 Every run prints each of these, and each step's report names the data it used.
+
+### The games' own lists
+
+`data/registries` has what each of the 52 versions itself calls its blocks (with the properties that number their
+states), items, entities, objects, particles, sounds, effects, enchantments and biomes, by number: one text file for
+each, with the whole list of 1.8.9 and after it what every version changed. Every run of the generator compares the data
+with them and fails on a difference that no `known` rule explains, and on a `known` rule that no longer explains anything.
+CI does so too (`--check`), and needs none of Mojang's files for it.
+
+They come from the games: `node tools/registries/collect.mjs <a folder outside the repository>` fetches each version's
+server from Mojang, asks it for its reports, or from 1.8 to 1.13.2, which have none or not all, starts its registries and
+reads them (`OldRegistries.java`). It takes a minute and needs Java 25. `tools/registries/lists.mjs` has the format and
+reads the files.
+
+What the first comparison found (December 2026): from 1.14 on every block, state, item, entity and particle is as in the
+game. Before that 1.10's blocks and its polar bear were missing, 1.13.1 has 1.13's blocks and items, and 1.11 one
+enchantment too many. The sound lists that are missing or another version's are all in `sound.txt`, for whoever needs them.
 
 ## The data format
 
@@ -330,7 +345,7 @@ takes about 7 s for everything datagen makes.
 Tests:
 
 ```sh
-cd tools/datagen && calx test regdata.calx && calx test maprules.calx && calx test mapbuild.calx && calx test mapfmt.calx && calx test mapgen.calx && calx test itemnames.calx && calx test mobnames.calx
+cd tools/datagen && calx test regdata.calx && calx test games.calx && calx test maprules.calx && calx test mapbuild.calx && calx test mapfmt.calx && calx test mapgen.calx && calx test itemnames.calx && calx test mobnames.calx
 cd engine && calx test mappings/lookup_test.calx && calx test types/substitute.calx && calx test steps/stand_in_test.calx && calx test steps/mob_names_test.calx
 ```
 
@@ -346,7 +361,8 @@ damaged and an undamaged diamond sword) across the flattening, 1.16.2, 1.20, 1.2
 2. Make sure minecraft-data or `data/supplement/pc/<version>/` has its registry files
    (`blocks.json` with `minStateId`, `maxStateId`, `defaultState` and `states`, `items.json`,
    `entities.json`, `particles.json`, `sounds.json`, `effects.json`, `enchantments.json`,
-   `biomes.json`), and that `dataPaths.json` or the supplement points at them.
+   `biomes.json`), and that `dataPaths.json` or the supplement points at them. Add it to `VERSIONS` in
+   `tools/registries/collect.mjs` too and run that, so that they are compared with the game.
 3. Run the generator. Read the new step's report in `docs/steps/mappings/`: everything under
    "Fallbacks" that went to a last resort, or to something odd, needs a rename or a fallback rule.
 4. Add renames (with a source) for what the game renamed, fallbacks for what is new, run again,
@@ -394,6 +410,7 @@ absent <protocol>[-<protocol>] <id>:<meta>[-<meta>] ... -- <why>
 - **override** (`prefer.txt`): a hand fix. Wins over everything, is listed in its step's report,
   and the generator fails if either side doesn't have what it names.
 - **borrow** and **distrust** (`borrow.txt`): see "Data that isn't a version's own" above.
+- **known** (`borrow.txt`): entries of a registry that differ from the game's own list, in which protocols, and why that is all right.
 - **absent** (`borrow.txt`): numeric block states the data lists and the game of these protocols doesn't have. A client draws such a
   state as air, so nothing is mapped to it. With all sixteen states of a number absent the block is gone from the block list too. `tools/blocks` reads from the game which ones it has.
 

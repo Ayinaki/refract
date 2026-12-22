@@ -1,0 +1,10 @@
+[
+  {
+    "minecraftVersion": "26.4.1",
+    "version": 779,
+    "dataVersion": 5141,
+    "usesNetty": true,
+    "majorVersion": "26.4",
+    "releaseType": "release"
+  }
+]

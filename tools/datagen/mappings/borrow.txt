@@ -46,3 +46,11 @@ absent 47-340 26:4-7 -- only the head of a bed knows that somebody sleeps in it;
 absent 47-340 155:6-15 -- quartz has three directions of pillar and no more
 absent 47-340 175:12-13 -- the upper half of a tall plant has no kind of its own: the client takes it from the lower half
 absent 47 137:2-15 -- a command block of 1.8 has no direction
+
+# Where a list differs from the game's own (data/registries) and that is all right. Every other difference fails.
+known 47-47 item 62 -- 1.8 has the lit furnace as an item, which nobody can get
+known 47-210 entity_type 1-26,30,40-47,200 -- no mobs: the game keeps all entities in one list, but sends these with Spawn Object, which has its own numbers
+known 210-210 entity_type 102 -- 1.10's polar bear, which steps/s316_335/store.calx puts back
+known 315-315 enchantment 22 -- sweeping edge came with 1.11.1; a client that doesn't know an enchantment leaves its line out
+known 393-404 entity_type 25,41 -- the firework rocket and the command block minecart are spelled otherwise in the data
+known 401-401 block,item * -- the data is 1.13's; types.substitute and dig_speed count from 1.13.1's own numbers where a client reads them
