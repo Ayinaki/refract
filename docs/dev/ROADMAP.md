@@ -3,19 +3,166 @@
 ## Current target
 
 One native plugin on current Calcite. See the [install guide](../../plugin/README.md).
-The host change for persistent per-connection values is [Calcite #1329](https://github.com/ellipog/calcite/pull/1329).
-The standalone proxy has been removed. Fix host API gaps upstream when possible.
+Version 0.1.0 is [released](https://github.com/TrygveDev/refract/releases) as one `refract.calcite`, and
+`plugin/get-sdk.sh` pins the host revision the plugin is built and tested against. The next goal is that every item
+and block of 26.4.1 looks right and works on every client from 1.8 to 26.4.
 
 ## Remaining work
 
-1. Verify real accounts and official clients on the merged host with its normal profile policy.
-2. Reduce time spent in translator startup, registry processing and play login.
-   Aim for 1 ms per frame and continue testing the longest routes at 10 ms.
-3. Add newer-client routes as protocols appear beyond the server. The existing reverse
-   steps alone do not constitute a general older-server implementation.
-4. Measure concurrent joins, per-player memory and frame timings. Cover gameplay outside
-   the existing bot scenarios, including old-client height and entity substitutions.
-5. Pin the merged host revision, build platform bundles and verify the public release.
+One section per area. Each entry says what a player notices, on which versions, how sure that is, and where a fix starts:
+
+- **measured**: seen in Mojang's own client, or with a bot against Calcite
+- **read in code**: follows from our code, the tables or the client's own files, not tried in play
+- **suspected**: a lead nobody has followed yet
+
+Take an entry out in the pull request that fixes it, and add what you find.
+
+### Textures
+
+- **Most newer blocks have no look of their own.** With the texture pack, a client on 1.8 or 1.16.2 to 1.16.5 sees leaf litter, moss
+  and the torchflower as themselves. Every other missing block is still a stand-in. *Measured.* How many can get a look per
+  version is counted in [LEGACY_TEXTURES](LEGACY_TEXTURES.md). Under way in #166 for 1.13 and newer.
+- **Calcite can't serve the packs yet**, so an owner needs a web server for them. #164 lets the plugin hand them to the host.
+  Left there: bots, Mojang's own 1.8.9, and a server behind a proxy.
+- **On 1.8 the server list has to allow resource packs first**, and nothing tells the player so. A chat message at the first join
+  would. *Read in code.*
+- **Packs seen in Mojang's own client** on 1.14.4, 1.16.5, 1.18.2, 1.19.4, 1.21.1, 1.21.3, 1.21.4 and 1.21.11 only. The other
+  versions between them are built the same way and not looked at.
+
+### Items
+
+- **Items newer than the client have no look of their own before 1.14.** They show as their stand-in. *Measured.* Under way in
+  #165, which checks every item on every version.
+- **Polished tuff stairs and slabs look like oak** on 1.20.2 and older. *Measured.* The choice comes from the item tables, see
+  [MAPPINGS](MAPPINGS.md).
+- **Names and lore lose their colours** on 1.12.2 and older, and a coloured name is gone for everyone once a creative player on
+  such a client moves the item. *Measured.* The two functions to replace are named in the
+  [request](requests/steps-legacy-items.md).
+
+### Blocks
+
+- **Blocks that break at one click for the client but not for the server** (lanterns, candles, amethyst, bamboo, eggs) can't be
+  broken on 1.18.2 and older. *Measured.* Fixed in #163. What stays: of several such blocks clicked within about half a second of
+  each other, one can come back once, because the server finishes one block at a time (*measured* in Mojang's own 1.8.9 and
+  1.12.2). Start: `engine/steps/s758_759/digs.calx`, which could keep the lost dig and send it again.
+- **Digs that end too early for the server**: deepslate as stone, a copper bulb as a redstone lamp, bells, some slabs. The server
+  now finishes the dig, so the block can flash back for a moment. Deepslate redstone ore may come back when it is hit early.
+  *Read in code.*
+- **Stand-ins that are solid where the block is not.** Stems attached to a melon or pumpkin are logs on 1.8 to 1.12.2, powder
+  snow can be stood on up to 1.16.5. *Read in code.* Start: the block tables ([MAPPINGS](MAPPINGS.md)).
+- **Stand-ins that are not solid where the block is.** A campfire is fire up to 1.13.2, so it can't be aimed at, broken or cooked
+  on. A soul campfire is fire and a soul lantern a torch on 1.14 to 1.15.2, though those clients have the plain ones. The same
+  goes for lanterns, candles, amethyst, bamboo, sea pickles, rods and wall hanging signs on versions without them. *Read in
+  code*, and not known whether the server puts the player back.
+- **Small plants as a lily pad**: big and small dripleaf, its stem and frogspawn. They look and stand wrong. *Read in code.*
+- **Block states the client doesn't know.** On 1.8.9 `26:4-7`, `137:2-5`, `137:8-13` and `175:12-13`, on 1.12.2 `26:4-7` and
+  `175:12-13`. *Read in the tables*, the effect on screen is not known.
+- **Leaf litter can't be placed on grass** on 1.8.9: the client takes the item for a dead bush and refuses by itself. *Measured* in
+  Mojang's own client. Other items with a pickier stand-in are likely to do the same.
+- **Placing and using has not been gone through**: both halves of doors, beds and tall plants after a refusal, slabs onto slabs,
+  blocks that turn by the player's look, placing against a stand-in, buckets and waterlogging before 1.13, and every block that
+  answers a click. `place`, `use` and `refused` in the survival suite cover samples.
+- **The biome may be read at the wrong height** on 1.14.4 and older, whose world is shown 64 blocks higher. Water, grass and rain
+  would have the wrong colour in places. *Read in code.*
+- Known from #147: a hole dug from more than 5.5 blocks away stays open on the client, a sign put back has no text, and a bucket
+  emptied under spawn protection can leave water only the client sees. *Read in code.*
+
+### Movement
+
+- **Blocks that are lower or narrower on the client than on the server.** On 1.8.9 the barrel, shulker boxes and soul soil are 1/8
+  lower, a lily pad 1/64 high instead of 3/32, a ladder 1/8 thick instead of 3/16, a hopper's floor 5/8 instead of 11/16. Sculk
+  sensors, candle cakes and big dripleaf differ too, and the blocks above that are not solid have no box at all. A player on or
+  beside one may be put back again and again. *Read in the client's files.* Not tried against Calcite, and the other versions
+  are not compared. minecraft-data's 1.8 boxes are those of 1.9, so a 1.8 bot can't show it by walking.
+  Idea for a fix: a step that remembers where such blocks are, as `engine/types/fires.calx` does for fire, and lifts the player's
+  height to the server's on the way up.
+- **Beds, elytra and game modes** have stages on the branch `steps/modes`, which found no fault. They need rows in
+  [TESTING](TESTING.md) and a pull request. More kinds of teleport are on `harness/teleport-kinds`.
+
+### Containers and crafting
+
+- **The recipe book is empty** on 1.12 to 1.21.1. *Read in code.* From 1.13 its recipes go out in the same packet as the
+  stonecutter's (`engine/steps/s767_768/cutting.calx`), so time a first join before and after.
+- **The smithing table doesn't open** on clients older than 1.19.4. *Read in code.* It needs a stand-in window.
+- **The second beacon effect and the ender chest** are not checked.
+- **Other windows**: storage, crafting, furnaces, brewing, anvil, enchanting, beacon, trading, riding, lectern, workshops. The
+  stages for them are in #167. 1.11.2, 1.18.2, 1.20.1, 1.20.4 and 1.21.1 were never gone through, nor brewing on 1.20.6 and
+  1.21.1.
+- *Suspected*: stacks with components on 1.17.1 to 26.4, the window's state number on 1.17, renaming an item that has a stand-in's
+  name in the anvil, windows of mounts the client lacks, the title of a horse's window on 1.13.2 and older, and flicker on a
+  slow connection.
+
+### Entities
+
+Nothing here throws a client out. All *read in the client's files* unless it says otherwise.
+
+- **Horses on 1.8 to 1.10.2**: rearing shows as eating, an open mouth as rearing, and a bred donkey or mule wears a chest. 1.11 moved
+  the flags. **A sheared snow golem** keeps its pumpkin there. Start: `engine/steps/s210_315`.
+- **Skeletons don't aim, zombies and illagers don't raise their arms** on 1.9 to 1.13.2. 1.14 moved the flag. Start:
+  `engine/steps/s404_477/metadata.calx`.
+- **A lingering potion's cloud starts too small** on 1.9 to 1.19.2, whose default radius is 0.5 and not 3. Start:
+  `engine/steps/s760_761`.
+- **A thrown potion can lose its colour** on 1.9 to 1.9.4. Vanilla has the same fault.
+- **Steering on 1.8**: how such a client rides and steers has not been designed yet.
+- **Not looked at**: angry wolves, tamed cats, text displays before 1.19.4, the wood of a boat in Mojang's own client, and
+  hitting a mob with Mojang's own 1.8.9.
+- **A `NullPointerException` in the log** of 1.8.9 to 1.10.2 when a mob appears. *Measured*, and the player notices nothing. The
+  metadata list in `spawn_entity_living` is empty, and one entry in it avoids the line.
+
+### Interface
+
+- **Commands of operators.** An operator on 1.16 to 1.18.1 gets a command tree the client can't read, and on 1.13 to 1.15.2 none at
+  all. *Measured* with bots, not with Mojang's own client. 1.18.2 added two argument types, `resource_or_tag` and `resource`, and
+  `s757_758` passes them on. Start: turn both into a word with suggestions from the server there, as
+  `engine/steps/s758_759/commands.calx` does for `template_mirror`.
+- **The world border moves 20 times too fast** on 1.21.10 and older. *Read in code.* 1.21.11 counts its times in ticks, 1.21.10 the
+  movement in milliseconds and the warning in seconds. `s773_774` has to convert `initialize_world_border`,
+  `world_border_lerp_size` and `world_border_warning_delay`, and its [notes](../steps/notes/s773_774.md) need the answer.
+- **Sounds**: some newer sounds have a poor stand-in, and deepslate, copper and tuff are silent on clients without them. Stopping a
+  sound by name does nothing when an older client knows it by another. *Read in the tables.* A `sounds` stage is on the branch
+  `steps/stop-ui-sound`.
+- **The End's fog is probably nearly black** on 1.21.10 and older. The biome's colour arrives as `0x181318`, where those clients
+  have `0xA080A0` and darken it themselves. Start: `engine/steps/s773_774/registries.calx`. On 1.21.8 and older the End also
+  says it has sky light, more ambient light and another monster light level than that version's own. Check first whether a
+  lower step reads the sky light for its chunks. *Read in code.*
+- **Texts.** 1.21.5 to 26.3 show the raw key of a text newer than they are, and answers to commands show the words of their key on older
+  ones. The list is in the [request](requests/legacy-texts.md), and `text/commands` has a start.
+- **Coordinates completed in a command are 64 too high** on 1.13 to 1.16.5. *Read in code.* It waits for command completion in Calcite.
+
+### Joining and tags
+
+- **Real accounts.** Mojang's own client has joined and stayed on all 52 versions, but offline. In online mode only four releases
+  were tried by hand ([real-client checks](TESTING.md#real-client-checks)), the rest are bots. 1.21.2 was never started: it shares its
+  protocol with 1.21.3.
+- **[COMPATIBILITY](../COMPATIBILITY.md) and the README** should say that the client in each session is a bot, and which versions
+  Mojang's own client was seen on. The page is made by `tests/harness/bin/compatibility.js`.
+- **Join time.** The slowest parts are the end of the login, compression, the first configuration frame (4 to 7 ms on two cores)
+  and the tags packet (2 to 3 ms). *Measured.* The aim is 1 ms a frame. `s763_764` lets 64 chunks through a tick, which
+  nobody has tuned.
+- **Tags with the right name and other members** than the client's own version: `dirt`, `enderman_holdable`, `mineable/axe`,
+  `inside_step_sound_blocks`, `deepslate_ore_replaceables`, `goats_spawnable_on`, `snow_layer_cannot_survive_on` and
+  `azalea_root_replaceable`. *Measured* in the packets, the effect in play is not known.
+- **Tags that hold a stand-in**: `mineable/pickaxe` has oak doors in it, `needs_stone_tool` something like it. `s768_769` and
+  `s774_775` map their members without the check that `types.tags.members` makes. *Read in code.*
+- **Lines in the client's log**: `Unknown feature flag: minecraft:update_1_21` on 1.19.3 to 1.20.2, and `Received expired chat packet`
+  on 1.19. *Measured*, no effect seen.
+- **Newer clients on an older server** are not supported. Add routes as protocols appear beyond the server. The steps that lead up
+  don't make a general implementation.
+- **Many players at once**: joins at the same moment, memory per player and frame times during heavy play are not measured.
+
+### Tools and tests
+
+- **The log shows a lost packet only once per connection.** One line for each new kind in a server run would tell an owner more. Start:
+  `plugin/refract_plugin.calx` and `plugin/debug.calx`.
+- **The audit of meanings** on the branch `audit/semantics` compares what a packet's values mean in each version. It needs its
+  coverage map, tests and a CI step. Leads it has not followed: statistics, map colours, `craft_progress_bar`, types of command
+  arguments, the `MC|*` channels in `s340_393`, `edit_book` in `s753_754` and `s755_756`, spawns of paintings and orbs, fields
+  of the configuration and login, and biomes with a particle the client lacks.
+- **Reading our packets with the client's own code**: `harness/client-decode` has the Java half, never compiled. Missing: the script
+  that fetches the client, translates and reports, and the docs.
+- **CI** runs no survival session and has no check for slow packets.
+- **Scenes not run in Mojang's own client** ([REAL_CLIENTS](REAL_CLIENTS.md)): a camel on 1.18.2, a mooshroom on 1.21.1, a small salmon
+  on 1.21.3, the scoreboard and `stopsound` for `ui`, and an operator on 1.16.5 or 1.18.1.
 
 ## Translation and multiplayer checks
 
