@@ -184,6 +184,14 @@ fn a_camel_is_a_horse_without_its_own_data() {
 }
 
 @test
+fn an_effect_cloud_starts_at_the_size_a_new_one_has() {
+    var t = translator(State.Play)
+    let tail = "{zeros(27)}00{zeros(6)}"
+    let cloud = down(mut t, "spawn_entity", "09{zeros(16)}01{tail}")
+    assert(cloud == ["{cb("spawn_entity")}:09{zeros(16)}01{tail}", "{cb("entity_metadata")}:09080240400000ff"], "{cloud}")
+}
+
+@test
 fn a_bamboo_raft_is_an_oak_boat() {
     var t = translator(State.Play)
     // The boat (8) and the boat with chest (9). Mangrove (6) stays, bamboo (7) becomes oak (0).

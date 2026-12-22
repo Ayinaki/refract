@@ -104,8 +104,6 @@ out. All *read in the client's files* unless it says otherwise.
   its height, and fish, turtles, frogs and axolotls are squid. Start: `tools/datagen/mappings/fallbacks.txt`.
 - **Not shown at all**: text, block and item displays before 1.19.4, and cushions before 26.3. An ominous item spawner is an armour stand
   up to 1.20.4, which it should not be. *Measured.*
-- **A lingering potion's cloud starts too small** on 1.9 to 1.19.2, whose default radius is 0.5 and not 3. Start:
-  `engine/steps/s760_761`.
 - **A thrown potion can lose its colour** on 1.9 to 1.9.4. Vanilla has the same fault.
 - **Steering on 1.8**: how such a client rides and steers has not been designed yet.
 - **Not looked at**: angry wolves, the wood of a boat in Mojang's own client, and hitting a mob with Mojang's own 1.8.9.
