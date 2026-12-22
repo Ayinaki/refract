@@ -93,14 +93,9 @@ jobs:
           ref: ${{ steps.plan.outputs.ref }}
           path: refract
 
-      # The server the plugin is built and tested against, from the same line the SDK comes from, or a public one.
+      # The server the plugin is built and tested against, from the same line the SDK comes from.
       - name: Read the Calcite commit
-        id: calcite
-        env:
-          PUBLIC: ${{ inputs.calcite }}
-        run: |
-          commit="${PUBLIC:-$(sed -n 's/^COMMIT=//p' refract/plugin/get-sdk.sh)}"
-          { echo "commit=$commit"; echo "key=calcite-linux-x64-$commit-$CALX_RELEASE"; } >> "$GITHUB_OUTPUT"
+        run: echo "COMMIT=$(sed -n 's/^COMMIT=//p' refract/plugin/get-sdk.sh)" >> "$GITHUB_ENV"
 
       - name: Cache Calx
         uses: actions/cache@v4
@@ -113,37 +108,13 @@ jobs:
           bash harness/.github/scripts/install-calx.sh
           echo "$HOME/.calx/bin" >> "$GITHUB_PATH"
 
-      # The client jobs take Calcite from this cache. It stays out of the artifacts, which anyone
-      # can download. It has nothing of Mojang's in it: it fetches what it needs when it starts.
-      - name: Cache Calcite
-        id: calcite-cache
-        uses: actions/cache@v4
+      # The client jobs take it from the cache.
+      - name: Get Calcite
+        id: calcite
+        uses: ./harness/.github/actions/calcite
         with:
-          path: calcite-bin
-          key: ${{ steps.calcite.outputs.key }}
-
-      - name: Build Calcite
-        if: steps.calcite-cache.outputs.cache-hit != 'true' && inputs.calcite == ''
-        env:
-          COMMIT: ${{ steps.calcite.outputs.commit }}
-        run: |
-          git init -q calcite-src
-          git -C calcite-src fetch -q --depth 1 https://github.com/ellipog/calcite.git "$COMMIT"
-          git -C calcite-src checkout -q FETCH_HEAD
-          mkdir -p calcite-bin
-          (cd calcite-src && calx build --release src/calcite.calx -o "$GITHUB_WORKSPACE/calcite-bin/calcite")
-
-      - name: Fetch the public Calcite
-        if: steps.calcite-cache.outputs.cache-hit != 'true' && inputs.calcite != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.calcite }}
-        run: |
-          mkdir fetched && cd fetched
-          gh release download "$TAG" -R ellipog/calcite -p calcite-linux-x64.tar.gz -p SHA256SUMS
-          grep ' \*\?calcite-linux-x64.tar.gz$' SHA256SUMS | sha256sum -c -
-          tar xzf calcite-linux-x64.tar.gz
-          mkdir -p ../calcite-bin && cp calcite/* ../calcite-bin/
+          release: ${{ inputs.calcite }}
+          commit: ${{ env.COMMIT }}
 
       - name: Take the file of a release
         if: inputs.file_run != ''
@@ -158,7 +129,7 @@ jobs:
         if: inputs.file_run != ''
         run: |
           (cd bundle && sha256sum -c SHA256SUMS)
-          { cat bundle/BUILD.txt; echo "Calcite ${{ steps.calcite.outputs.commit }}, Minecraft 26.4.1"; } >> "$GITHUB_STEP_SUMMARY"
+          { cat bundle/BUILD.txt; echo "Calcite ${{ inputs.calcite || env.COMMIT }}, Minecraft 26.4.1"; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build Refract
         if: inputs.file_run == ''
@@ -166,7 +137,7 @@ jobs:
           CALCITE="$GITHUB_WORKSPACE/calcite-bin/calcite" bash refract/plugin/build.sh
           mkdir -p bundle
           cp refract/build/plugin/refract.calcite bundle/
-          { echo "Refract $(git -C refract rev-parse HEAD)"; echo "Calcite ${{ steps.calcite.outputs.commit }}, Minecraft 26.4.1"; } | tee bundle/BUILD.txt >> "$GITHUB_STEP_SUMMARY"
+          { echo "Refract $(git -C refract rev-parse HEAD)"; echo "Calcite ${{ inputs.calcite || env.COMMIT }}, Minecraft 26.4.1"; } | tee bundle/BUILD.txt >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         with:

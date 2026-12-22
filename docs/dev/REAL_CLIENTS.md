@@ -67,7 +67,7 @@ tour 1.21.1,1.21.3,1.21.4,1.21.5,1.21.6,1.21.8,1.21.10,1.21.11,26.1.2,26.2,26.3,
 - **To play a release's own file**, add `-f file_run=<the id of its run of release-file.yml> -f calcite=nightly-2026-12-22`. Then nothing is built: the clients play the very
   `refract.calcite` that is published, on the public Calcite named there.
 - **Start a group when the one before it is done.** A visit takes about three minutes, so a group takes 10 to 15 with four at a time.
-  When nobody else needs the machines, `at_once=13` does a group in about five. The first run after the Calcite commit in `plugin/get-sdk.sh` has changed builds Calcite too.
+  When nobody else needs the machines, `at_once=13` does a group in about five. Calcite comes [from the cache](CI.md#caches). Only a branch that moves the commit in `plugin/get-sdk.sh` builds it itself, once, in about five minutes.
 - **Read the table** on each run's page (`gh run view <id>`, `gh run list -w real-client -L 4`). Green means that every part of the visit was done, the connection held, no packet
   was lost and the client logged no error.
 - **Look at the sheets.** One line downloads a run: `gh run download <id> -D out`. The pictures are `out/client-<version>/<version>/refract/shots/sheet-*.png`. What to look for: newer blocks and items as
@@ -182,8 +182,8 @@ Known limits:
 `tests/harness/bin/real-client.js` runs one version, and only on Linux. The parts are in
 `tests/harness/lib/real-client/`.
 
-1. The `build` job builds Calcite at the commit `plugin/get-sdk.sh` pins and Refract from `ref`.
-   Calcite's nightlies cannot be used until one is newer than that commit.
+1. The `build` job takes Calcite [from the cache](CI.md#caches), at the commit `plugin/get-sdk.sh` pins or the public release you name,
+   and builds Refract from `ref`.
 2. Each client job reads Mojang's version manifest and downloads the client, its libraries, natives, assets
    and Java from Mojang's servers, as the launcher does. Every file is checked against its SHA-1.
 3. Xvfb gives a display, Mesa draws on the processor and `xdotool` moves the mouse and presses keys.
@@ -198,5 +198,5 @@ Known limits:
 uploaded. Do not add a cache for them, and do not widen the upload patterns: the uploads take only
 text files and our own screenshots. The harness refuses a download folder inside the output folder.
 
-Calcite goes to the client jobs through the build cache and is not uploaded either: a build of it may only be
+Calcite goes to the client jobs through [the cache](CI.md#caches) and is not uploaded either: a build of it may only be
 passed on with its licence and notices.

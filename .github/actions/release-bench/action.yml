@@ -7,9 +7,6 @@ inputs:
   calcite:
     description: The public Calcite release, such as nightly-2026-12-22
     required: true
-  token:
-    description: The job's token, to download the release with
-    required: true
 runs:
   using: composite
   steps:
@@ -17,27 +14,23 @@ runs:
       with:
         name: refract-release
         path: ${{ runner.temp }}/release
+    - uses: ./.github/actions/calcite
+      with:
+        release: ${{ inputs.calcite }}
     - uses: actions/setup-node@v4
       with:
         node-version: 24
         cache: npm
         cache-dependency-path: tests/harness/package-lock.json
     - shell: bash
-      env:
-        GH_TOKEN: ${{ inputs.token }}
-        TAG: ${{ inputs.calcite }}
       run: |
         npm ci --prefix tests/harness --no-audit --no-fund
-        if [ "$RUNNER_OS" = Windows ]; then asset=calcite-windows-x64.zip exe=calcite.exe temp="$(cygpath -m "$RUNNER_TEMP")"; else asset=calcite-linux-x64.tar.gz exe=calcite temp="$RUNNER_TEMP"; fi
-        mkdir "$temp/calcite" && cd "$temp/calcite"
-        gh release download "$TAG" -R ellipog/calcite -p "$asset" -p SHA256SUMS
-        grep " \*\?$asset\$" SHA256SUMS | sha256sum -c -
-        # Git Bash on GitHub's Windows has no unzip, and its tar can't read a zip. Windows' own can.
-        if [ "$RUNNER_OS" = Windows ]; then /c/Windows/System32/tar.exe -xf "$asset"; else tar xzf "$asset"; fi
+        if [ "$RUNNER_OS" = Windows ]; then exe=calcite.exe temp="$(cygpath -m "$RUNNER_TEMP")" here="$(cygpath -m "$GITHUB_WORKSPACE")"; else exe=calcite temp="$RUNNER_TEMP" here="$GITHUB_WORKSPACE"; fi
         (cd "$temp/release" && sha256sum -c SHA256SUMS && cat BUILD.txt)
+        test -x "$here/calcite-bin/$exe"
         {
           echo "WORK=$temp"
           echo "FILE=$temp/release/refract.calcite"
-          echo "REFRACT_CALCITE=$temp/calcite/calcite/$exe"
+          echo "REFRACT_CALCITE=$here/calcite-bin/$exe"
           echo "REFRACT_HARNESS_CACHE=$temp/harness-cache"
         } >> "$GITHUB_ENV"

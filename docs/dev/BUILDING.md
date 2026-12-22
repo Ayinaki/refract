@@ -1,6 +1,6 @@
 # Building Refract
 
-For the plugin's code see [ARCHITECTURE.md](ARCHITECTURE.md), and for its tests [TESTING.md](TESTING.md). How a server owner installs and
+For the plugin's code see [ARCHITECTURE.md](ARCHITECTURE.md), for its tests [TESTING.md](TESTING.md), and for what GitHub runs [CI.md](CI.md). How a server owner installs and
 sets it is in [the guide](../../plugin/README.md).
 
 The SDK and the test server come from [Calcite at 6bfbf5c3](https://github.com/ellipog/calcite/commit/6bfbf5c37cf63735936027f4c68e2987d6812013),

@@ -1,6 +1,7 @@
 # Runs on every pull request and every push to main:
 #   calx    check, fmt --check and test for engine/, plugin/ and tools/ (xlate and datagen included)
 #   harness the Node harness's unit tests (not `npm run selftest`, which starts Calcite)
+#   calcite and tidy, on main only: the caches every other run reads (docs/dev/CI.md)
 #
 # Nothing here uses a secret or deploys anything.
 name: ci
@@ -54,10 +55,12 @@ jobs:
           # GITHUB_PATH takes a path the next steps' shells understand; on Windows that is C:\...
           if command -v cygpath > /dev/null; then cygpath -w "$HOME/.calx/bin" >> "$GITHUB_PATH"; else echo "$HOME/.calx/bin" >> "$GITHUB_PATH"; fi
 
-      # What calx compiled: its runtime, and a test program for each file, so a pull request that
-      # changes one file builds that file's test again and takes the others from here.
-      - name: Cache Calx's builds
-        uses: actions/cache@v4
+      # What calx compiled: its runtime, and test programs, so a pull request that changes one file
+      # builds little more than that file's test again. Only main keeps its builds, at the end of this
+      # job: 400 to 500 MB for each push of each branch pushed everything else out of GitHub's 10 GB.
+      - name: Fetch Calx's builds
+        id: builds
+        uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/calx-cache
           key: calx-build-${{ runner.os }}-${{ env.CALX_RELEASE }}-${{ hashFiles('engine/**/*.calx', 'plugin/**/*.calx', 'tools/**/*.calx') }}
@@ -137,6 +140,13 @@ jobs:
         if: runner.os == 'Linux'
         run: node tests/harness/bin/slowest.js "$RUNNER_TEMP/xlate"
 
+      - name: Keep Calx's builds
+        if: github.event_name == 'push' && steps.builds.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/calx-cache
+          key: ${{ steps.builds.outputs.cache-primary-key }}
+
   harness:
     name: Harness unit tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -164,6 +174,9 @@ jobs:
       - name: npm test
         run: npm test
 
+      - name: Test which caches are thrown away
+        run: node --test ../../.github/scripts/tidy-caches.test.mjs
+
       - name: Test the texture packs and their table in the engine
         run: npm test --prefix ../../tools/textures
 
@@ -178,3 +191,41 @@ jobs:
         run: |
           node bin/compatibility.js --check
           cat ../../docs/COMPATIBILITY.md >> "$GITHUB_STEP_SUMMARY"
+
+  # A branch can read what main has in the cache and nothing of another branch's. So the server at the commit
+  # plugin/get-sdk.sh pins is built here, once for each new commit, and every run of real-client.yml finds it.
+  calcite:
+    name: Calcite for the other workflows
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/.calx
+          key: calx-${{ runner.os }}-${{ env.CALX_RELEASE }}
+      - name: Install Calx
+        run: |
+          bash .github/scripts/install-calx.sh
+          echo "$HOME/.calx/bin" >> "$GITHUB_PATH"
+          echo "COMMIT=$(sed -n 's/^COMMIT=//p' plugin/get-sdk.sh)" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/calcite
+        with:
+          commit: ${{ env.COMMIT }}
+
+  tidy:
+    name: Throw away old caches
+    needs: [calx, calcite]
+    # Also after a red run: what it left behind takes the same room.
+    if: github.event_name == 'push' && !cancelled()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: node .github/scripts/tidy-caches.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}

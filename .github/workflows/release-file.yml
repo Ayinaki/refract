@@ -79,6 +79,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.windows.outputs.commit }}
+      # What the workflow brings along itself, which an older commit may not have.
+      - uses: actions/checkout@v4
+        with:
+          path: workflow
+          sparse-checkout: .github
       - name: Read the Calx release
         run: |
           echo "CALX_RELEASE=$(sed -n 's/^  CALX_RELEASE: //p' .github/workflows/ci.yml)" >> "$GITHUB_ENV"
@@ -94,18 +99,13 @@ jobs:
         with:
           name: windows-library
           path: ${{ runner.temp }}/libraries
-      - name: Fetch the public Calcite
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.calcite }}
-        run: |
-          mkdir "$RUNNER_TEMP/calcite" && cd "$RUNNER_TEMP/calcite"
-          gh release download "$TAG" -R ellipog/calcite -p calcite-linux-x64.tar.gz -p SHA256SUMS
-          grep ' \*\?calcite-linux-x64.tar.gz$' SHA256SUMS | sha256sum -c -
-          tar xzf calcite-linux-x64.tar.gz
+      - name: Get the public Calcite
+        uses: ./workflow/.github/actions/calcite
+        with:
+          release: ${{ inputs.calcite }}
       - name: Build and pack
         run: |
-          CALCITE="$RUNNER_TEMP/calcite/calcite/calcite" bash plugin/build.sh "$RUNNER_TEMP/libraries/windows-x64.dll"
+          CALCITE="$GITHUB_WORKSPACE/calcite-bin/calcite" bash plugin/build.sh "$RUNNER_TEMP/libraries/windows-x64.dll"
           mkdir release && cp build/plugin/refract.calcite release/
           (cd release && sha256sum refract.calcite > SHA256SUMS)
       - name: Look at what is in it
@@ -170,7 +170,6 @@ jobs:
       - uses: ./.github/actions/release-bench
         with:
           calcite: ${{ inputs.calcite }}
-          token: ${{ github.token }}
       - name: Put it on a server nobody has set up, and join with every version
         run: node tests/harness/bin/textures.js --task release --plugin "$FILE" --clients none --fetch none --no-asked --log-dir "$WORK/out/drop-in" --out "$WORK/out/drop-in.json"
       - name: Stop and start it again
@@ -206,7 +205,6 @@ jobs:
       - uses: ./.github/actions/release-bench
         with:
           calcite: ${{ inputs.calcite }}
-          token: ${{ github.token }}
       - name: Play a whole session with each version
         env:
           CLIENTS: ${{ fromJSON(needs.plan.outputs.parts)[matrix.part] }}
