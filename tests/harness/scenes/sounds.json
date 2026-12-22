@@ -1,0 +1,23 @@
+{
+  "subtitles": true,
+  "commands": ["fill -6 -60 -6 6 -56 6 minecraft:air"],
+  "steps": [
+    {"stand": [0.5, 0, 0.5], "look": [0.5, 1.6, 6]},
+    {"wait": 3000},
+    {"command": "playsound minecraft:entity.cow.hurt neutral {player} 0 -60 0"},
+    {"command": "playsound minecraft:block.wooden_door.open block {player} 0 -60 0"},
+    {"wait": 600}, {"shot": "old: cow hurt, door opens"}, {"wait": 4000},
+    {"command": "playsound minecraft:entity.sniffer.hurt neutral {player} 0 -60 0"},
+    {"command": "playsound minecraft:block.cherry_wood_door.open block {player} 0 -60 0"},
+    {"wait": 600}, {"shot": "1.20: sniffer hurt, cherry door opens"}, {"wait": 4000},
+    {"command": "playsound minecraft:entity.armadillo.eat neutral {player} 0 -60 0"},
+    {"command": "playsound minecraft:block.vault.activate block {player} 0 -60 0"},
+    {"wait": 600}, {"shot": "1.21: armadillo eats, vault ignites"}, {"wait": 4000},
+    {"command": "playsound minecraft:entity.creaking.death hostile {player} 0 -60 0"},
+    {"command": "playsound minecraft:entity.happy_ghast.ambient neutral {player} 0 -60 0"},
+    {"wait": 600}, {"shot": "1.21.4 and 1.21.6: creaking dies, happy ghast"}, {"wait": 4000},
+    {"command": "summon sniffer 0 -60 4 {NoAI:1b,Tags:[\"heard\"]}"}, {"wait": 1500},
+    {"command": "damage @e[tag=heard,limit=1] 1 minecraft:generic"},
+    {"wait": 600}, {"shot": "a sniffer is hurt"}, {"command": "kill @e[tag=heard]"}
+  ]
+}
