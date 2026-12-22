@@ -9,7 +9,7 @@ module types.patch
 import nbt.tag.{Form, read, write}
 import std.nbt.{Tag}
 import types.ids.{Ids}
-import types.substitute.{checked, fields_of, limit, put_mark, stand_in, take_mark, wear_back, wear_down}
+import types.substitute.{checked, rarity_color, fields_of, limit, put_mark, stand_in, take_mark, wear_back, wear_down}
 import wire.{Reader, Writer, from_hex, to_hex}
 import words.lookup.{Known, find}
 
@@ -21,6 +21,8 @@ pub const MAX_DAMAGE: i32 = 2
 pub const DAMAGE: i32 = 3
 pub const CUSTOM_NAME: i32 = 6
 pub const ITEM_NAME: i32 = 9
+const RARITY: i32 = 12
+const ENCHANTMENTS: i32 = 13
 /// The components a resource pack picks a model by.
 pub const ITEM_MODEL: i32 = 10
 pub const CUSTOM_MODEL_DATA: i32 = 17
@@ -45,6 +47,9 @@ pub struct Patch {
     limit: (usize, usize, usize)? = none
     // The stack says itself how many uses it lasts, and the client reads that.
     own_uses: bool = false
+    // The stack says itself how rare it is, and the client reads that.
+    own_rarity: bool = false
+    enchanted: bool = false
     // The stack has a name of its own, or takes the item's away.
     has_name: bool
 }
@@ -78,6 +83,11 @@ impl Patch {
             self.limit = some((start, inside, self.body.len()))
         } else if c == MAX_DAMAGE {
             self.own_uses = true
+        } else if c == RARITY {
+            self.own_rarity = true
+        } else if c == ENCHANTMENTS {
+            // How many there are comes first.
+            self.enchanted = self.range(inside, self.body.len())[0] != 0
         } else if c == CUSTOM_MODEL_DATA or c == ITEM_MODEL {
             self.models.push((c, start, inside, self.body.len()))
         } else if c == CUSTOM_NAME or c == ITEM_NAME {
@@ -189,7 +199,8 @@ impl Patch {
     pub fn settle(mut self, ids: Ids, item: i32, mapped: i32, named: bool, kinds: (i32, i32)) -> i32 ! Error {
         if ids.down() {
             let known = stand_in(ids.from, item) else return mapped
-            try self.stand_for(ids.from, item, name_for(known.name, ids.client), named, kinds)
+            let tint = if self.own_rarity { "" } else { rarity_color(known.rarity, self.enchanted).0 }
+            try self.stand_for(ids.from, item, name_for(known.name, ids.client, tint), named, kinds)
             return mapped
         }
         return checked(ids.to, try self.restore(ids.to, kinds), item) ?? mapped
@@ -316,11 +327,13 @@ pub fn own_word(name: str, client: i32) -> String? {
     }
 }
 
-// A stand-in's name as a component: English, unless the client has a word of its own.
-fn name_for(name: str, client: i32) -> Tag {
-    let key = own_word(name, client) else return Tag.String(String(name))
+// A stand-in's name as a component: English, unless the client has a word of its own. `tint` is its colour, or "".
+fn name_for(name: str, client: i32, tint: str) -> Tag {
+    let key = own_word(name, client)
+    if name == "" or (key == none and tint == "") { return Tag.String(String(name)) }
     var fields = LinkedMap<String, Tag>()
-    fields.insert(String("translate"), Tag.String(key))
+    fields.insert(String(if key == none { "text" } else { "translate" }), Tag.String(key ?? String(name)))
+    if tint != "" { fields.insert(String("color"), Tag.String(String(tint))) }
     return Tag.Compound(fields)
 }
 
@@ -328,10 +341,36 @@ fn name_for(name: str, client: i32) -> Tag {
 fn a_map_is_named_in_the_client_s_language() {
     var fields = LinkedMap<String, Tag>()
     fields.insert(String("translate"), Tag.String(String("filled_map.village_desert")))
-    assert(name_for("Desert Village Map", 764) == Tag.Compound(fields))
+    assert(name_for("Desert Village Map", 764, "") == Tag.Compound(fields))
     // 1.20.1 has no such map.
-    assert(name_for("Desert Village Map", 763) == Tag.String(String("Desert Village Map")))
-    assert(name_for("Leaf Litter", 769) == Tag.String(String("Leaf Litter")))
+    assert(name_for("Desert Village Map", 763, "") == Tag.String(String("Desert Village Map")))
+    assert(name_for("Leaf Litter", 769, "") == Tag.String(String("Leaf Litter")))
+}
+
+// 1.21.5's test block (832) is epic, and 1.21.4 has a structure block for it. The client makes a rarer
+// item of an enchanted one by itself, and reads a rarity the stack has, so only the item's own needs the colour.
+@test
+fn a_rare_item_keeps_the_colour_of_its_name() ! Error {
+    let down = try Ids.between(770, 769)
+    let known = stand_in(770, 832)!
+    assert(known.name == "Test Block" and known.rarity == 4)
+    var fields = LinkedMap<String, Tag>()
+    fields.insert(String("text"), Tag.String(String("Test Block")))
+    fields.insert(String("color"), Tag.String(String("light_purple")))
+    for said in [false, true] {
+        var patch = Patch.new(false)
+        if said { patch.add(RARITY, 9, Writer.on([1])) }
+        _ = try patch.settle(down, 832, known.shown, true, (0, 6))
+        let (start, end) = patch.names[0]
+        var r = Reader.new(patch.range(start, end))
+        assert((try r.varint()) == 6)
+        let name = (try read(mut r, Form.Nameless)) ?? Tag.End
+        assert(name == if said { Tag.String(String("Test Block")) } else { Tag.Compound(fields.copy()) }, "{said}")
+    }
+    // Uncommon and worth more once enchanted, and nothing to say of a common one.
+    for (rarity, plain, enchanted) in [(0, "", ""), (1, "white", "aqua"), (2, "yellow", "aqua"), (3, "aqua", "light_purple"), (4, "light_purple", "light_purple")] {
+        assert(rarity_color(rarity, false).0 == plain and rarity_color(rarity, true).0 == enchanted)
+    }
 }
 
 @test

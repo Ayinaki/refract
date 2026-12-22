@@ -10,7 +10,7 @@ import step.{Ctx, Handler}
 import steps.s316_335.store.{Store, make}
 import steps.s340_393.items.{durable, egg_label}
 import types.window.{NOWHERE}
-import types.substitute.{add_name, fields_of, legacy_name, mark, mark_key, numeric_name, remove_name, tag_of, unmark}
+import types.substitute.{add_name, rarity_color, has_enchantments, fields_of, legacy_name, mark, mark_key, numeric_name, numeric_rarity, remove_name, tag_of, unmark}
 import wire.{Reader, Writer, from_hex, to_hex}
 
 // The 1.11 name changes (pk and pu) matched to the IDs 1.10 registers.
@@ -320,8 +320,8 @@ pub fn slot(s: Store, r: mut Reader, w: mut Writer, up: bool, named: bool = true
         }
     }
     if substituted {
-        let label = if named { numeric_name(hi, id, damage) } else { "" }
-        mark(mut fields, hi, (id << 16) | (damage & 65535), if label == "" { String() } else { legacy_name(label) })
+        let code = rarity_color(numeric_rarity(hi, id, damage), has_enchantments(fields)).1
+        mark(mut fields, hi, (id << 16) | (damage & 65535), if named { legacy_name(numeric_name(hi, id, damage), code) } else { String() })
     }
     write(mut w, Form.Named, tag_of(fields))
     return if substituted { some((key_of(id, damage), key_of(dst, variant))) } else { none }
@@ -541,7 +541,7 @@ fn a_substitute_says_what_it_is_and_goes_back_as_itself() ! Error {
         (335, 316, "016301000000", "0163010000", "§rWhite Bed"),
         (316, 315, "01c405000000", "0173050000", "§rIron Nugget"),
         (315, 210, "00da40000000", "0017400000", "§rObserver"),
-        (315, 210, "01c101000000", "01a2010000", "§rTotem of Undying"),
+        (315, 210, "01c101000000", "01a2010000", "§r§eTotem of Undying"),
         (210, 110, "00d602000000", "002302000e", "§rNether Wart Block"),
     ]
     for (hi, lo, stack, head, label) in cases {

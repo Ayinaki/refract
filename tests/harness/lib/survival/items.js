@@ -91,6 +91,17 @@ export function written (protocol, raw) {
   return { name: protocol >= 393 ? component(display.Name) : display.Name, lore: (display.Lore ?? []).map(line => protocol >= 477 ? component(line) : line) }
 }
 
+/**
+ * The color of a stack's own name, `plain` if it says none, or null without a name. The client colors a plain name by how
+ * rare the item it was sent is, which from 1.20.5 on the stack may say itself.
+ */
+export function nameLook (protocol, raw) {
+  const { name } = written(protocol, raw)
+  const given = name ?? component((raw?.components ?? []).find(c => /^(minecraft:)?item_name$/.test(c.type))?.data)
+  if (given == null) return null
+  return looks(given)[0].look
+}
+
 // Where the name and the lore look otherwise than the server's, whose words they have.
 function lookProblems (protocol, server, raw) {
   const [theirs, ours] = [written(protocol, raw), { name: server.components['minecraft:custom_name'], lore: server.components['minecraft:lore'] ?? [] }]
