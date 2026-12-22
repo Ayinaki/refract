@@ -10,8 +10,8 @@ const GAP = 150
 
 const LOGS = [0, 1, 2, 3, 4, 5].map(slot => `{Slot:${slot}b,id:"minecraft:birch_log",count:${10 + slot}}`)
 const MIXED = ['stone', 'dirt', 'oak_planks', 'sand', 'gravel', 'cobblestone'].map((id, slot) => `{Slot:${slot}b,id:"minecraft:${id}",count:${20 + slot}}`)
-// What older clients have stand-ins for: copper up to 1.21.8, the dandelion up to 1.21.11, one of them worn.
-const NEW = [['copper_sword', 1], ['copper_axe', 1, ',components:{"minecraft:damage":30}'], ['copper_lantern', 12], ['copper_nugget', 23], ['golden_dandelion', 24], ['copper_torch', 25]]
+// What older clients have stand-ins for: copper up to 1.21.8, the dandelion up to 1.21.11, sulfur up to 26.1, one of them worn.
+const NEW = [['copper_sword', 1], ['copper_axe', 1, ',components:{"minecraft:damage":30}'], ['copper_lantern', 12], ['copper_nugget', 23], ['golden_dandelion', 24], ['potent_sulfur', 25]]
   .map(([id, count, more = ''], slot) => `{Slot:${slot}b,id:"minecraft:${id}",count:${count}${more}}`)
 
 // Every kind of click with what lies in the chest and the moves, each a function of what the driver can do.
