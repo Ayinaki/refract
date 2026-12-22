@@ -30,6 +30,14 @@ window, and writes it down. That takes a Java of 25 or newer and is done once fo
 node tools/textures/facts/fetch.mjs <a folder outside the repository> [version...]
 ```
 
+1.13 and 1.13.2 can't be asked that way, because Mojang has no list of the names in their code. Theirs come from
+1.14.4's answers and what `tools/blocks` reads from the old games:
+
+```sh
+node tools/blocks/old-facts.mjs <another folder> 1.13 1.13.2
+node tools/textures/facts/thirteen.mjs <the first folder> <the other>
+```
+
 `build.js` looks for the answers in `build/textures/facts`: make that a link to the folder, or copy them there.
 
 **For a new Minecraft version:** change `VERSION` in `jar.js` and the folder in `data.js`, give the version that

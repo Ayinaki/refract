@@ -135,7 +135,7 @@ async function make (entry, world, minecraftData) {
     up: above(protocol)
   })
   if (chosen) dressBlocks(files, chosen.shown)
-  if (!looks.length) return null
+  if (!looks.length && !chosen?.shown.length) return null
   // Before 1.14 an item gets no look of its own, only its block's.
   for (const registry of protocol < 477 ? ['block_state'] : ['item', 'block_state']) {
     const own = below(protocol, registry).join()

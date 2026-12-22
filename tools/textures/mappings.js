@@ -32,6 +32,9 @@ function table (entry) {
 }
 
 function compose (client, registry, down) {
+  // 1.13.1 has the blocks and items of 1.13.2, but the tables have those of 1.13 for it: the engine uses the ones
+  // of 401 to 404 a step further down (docs/steps/notes/s393_401.md).
+  if (client === 401) client = 404
   const steps = protocols.filter(p => p >= client && p < 778).sort((a, b) => down ? b - a : a - b)
   let out
   for (const lo of steps) {
