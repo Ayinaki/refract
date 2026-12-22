@@ -57,6 +57,12 @@ const withoutComments = (text) => text.replace(/^\s*(\/\/|\/\*|\*).*$/gm, '').re
 const withoutTexts = (text) => text.replace(/#"\r?\n[^]*?\n[ \t]*"#/g, '""')
 const named = (text) => new Set([...withoutComments(text).matchAll(/[\w@.-]+(?:\/[\w@.-]+)*\.\w+/g)].map(([name]) => name.replace(/^(\.{1,2}\/)+/, '')))
 
+// One client of each kind, by the way they are spoken to, and how many versions are as quick as that.
+const KINDS = [47, 340, 404, 498, 578, 754, 758, 763, 767, 769, 774, 777]
+const QUICK = 16
+/** Those of `protocols`, oldest first, that stand for the rest: one of each kind, and the newest, which is nearest to the change. */
+export const oneOfEach = (protocols) => protocols.filter((p, i) => KINDS.includes(p) || i === protocols.length - 1)
+
 const known = new WeakMap()
 /**
  * `{ <file>: [<files that use it>] }` for the files in `sources`, `{ <file>: <its text, or null when nobody needs it> }`.
@@ -170,6 +176,8 @@ export function reach (changed, sources) {
     tests: files.filter(f => inCi(f) && hasTests(sources[f])),
     sweeps: [...SWEEPS, 'refract_datagen'],
     sweepVersions: every.map(([, v]) => v),
+    sweepSome: [],
+    sweepWhole: [],
     itemTable: true,
     plugin: true,
     harness: true,
@@ -194,11 +202,17 @@ export function reach (changed, sources) {
   const serves = closure(changed.filter(f => /^(engine|plugin)\//.test(f) && f in sources && !f.endsWith('.md') && !isTest(f)), users,
     (user) => !inCi(user) || isCalxTest(user) || user === LISTS_THEM || !/^(engine|plugin)\//.test(user))
   const newest = Math.max(0, ...[...serves].map(file => servedBy(file) ?? Infinity))
-  const versions = every.filter(([protocol]) => protocol <= newest).map(([, v]) => v)
+  const served = every.filter(([protocol]) => protocol <= newest).map(([protocol]) => protocol)
+  const named = (protocols) => every.filter(([protocol]) => protocols.includes(protocol)).map(([, v]) => v)
+  const versions = named(served)
   // A sweep that is itself another one now has to see every version again.
   const itself = closure(changed.filter(f => f in sources), users, (user, used) => used === XLATE)
   const swept = [...SWEEPS.map(sweepFile), ITEMS]
+  // Nor does another translator say which versions it treats as before.
+  const translator = closure(changed.filter(f => f in sources && !/^(engine|plugin)\//.test(f)), users).has(XLATE)
   const node = files.filter(f => isNodeTest(f) && reached.has(f))
+  // Only steps say which clients are far from them. What else a sweep uses can touch all of them.
+  const some = newest !== Infinity && !translator && swept.some(f => reached.has(f)) ? named(served.length > QUICK ? oneOfEach(served) : served) : []
   return {
     all: false,
     why: changed.map(file => {
@@ -209,7 +223,10 @@ export function reach (changed, sources) {
     calx: entries(files.filter(f => inCi(f) && reached.has(f)), users),
     tests: files.filter(f => inCi(f) && reached.has(f) && hasTests(sources[f])),
     sweeps: [...SWEEPS.filter(name => reached.has(sweepFile(name))), ...reached.has(DATAGEN) ? ['refract_datagen'] : []],
-    sweepVersions: swept.some(f => itself.has(f)) || changed.includes(XLATE) ? every.map(([, v]) => v) : swept.some(f => reached.has(f)) ? versions : [],
+    sweepVersions: swept.some(f => itself.has(f)) || translator ? every.map(([, v]) => v) : swept.some(f => reached.has(f)) ? versions : [],
+    // The versions a pull request's sweeps look at, `[]` for all of them, and the sweeps that see all anyhow, as they are another program now.
+    sweepSome: some,
+    sweepWhole: some.length ? [...SWEEPS.filter(name => itself.has(sweepFile(name))), ...itself.has(ITEMS) ? ['item-table'] : []] : [],
     itemTable: reached.has(ITEMS),
     plugin: reached.has(PLUGIN),
     harness: node.length > 0,
