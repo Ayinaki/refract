@@ -1,0 +1,96 @@
+/// Who moves a mount (`mounts.calx`), as the host hears of it through the whole chain.
+module mounts_test
+
+import gen.packets.{packet_names}
+import mappings.mobs.{MOBS}
+import pipeline.{Mode, Output, Translator}
+import refract.{atlas}
+import state.{Bound, State}
+import wire.{Writer}
+
+const SERVER: i32 = 779
+const PLAYER: i32 = 7
+const MOUNT: i32 = 30
+
+fn playing(client: i32) -> Translator {
+    var catalog = atlas()
+    var t = match Translator.new(mut catalog, client, SERVER, Mode.Lenient) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(State.Play)
+    return t
+}
+
+// What the host is told after the server's packet `name`. It arrives as a host sends it: past the
+// translator if that says so.
+fn told(t: mut Translator, name: str, body: own Writer) -> bool? {
+    let at = packet_names(SERVER, State.Play, Bound.Clientbound).position(|n| n == name) else panic("no {name}")
+    var out = Output.new()
+    if t.begin_packet(Bound.Clientbound, i32.wrap(at), mut out) != none {
+        return none
+    }
+    t.translate_body(Bound.Clientbound, i32.wrap(at), body.into_bytes(), mut out)
+    return out.steers
+}
+
+// Only the start of a `login`, which is all that is read of it here. The steps report the rest.
+fn login() -> Writer {
+    var w = Writer.new()
+    w.i32(PLAYER)
+    return w
+}
+
+fn spawn(name: str) -> Writer {
+    var kind = -1
+    for (i, m) in MOBS.enumerate() {
+        if m.0 == name {
+            kind = i32.wrap(i)
+        }
+    }
+    var w = Writer.new()
+    w.varint(MOUNT)
+    w.raw([0; 16])
+    w.varint(kind)
+    w.raw([0; 24])
+    w.raw([0; 8])
+    return w
+}
+
+fn seated(riders: List<i32>) -> Writer {
+    var w = Writer.new()
+    w.varint(MOUNT)
+    w.varint(i32.wrap(riders.len()))
+    for id in riders {
+        w.varint(id)
+    }
+    return w
+}
+
+@test
+fn the_host_hears_which_mounts_the_server_moves() {
+    // The last client that can't move the mob, and the first that can.
+    for (name, without, with) in [("strider", 578, 735), ("happy_ghast", 770, 771), ("nautilus", 773, 774), ("zombie_nautilus", 773, 774)] {
+        for (client, wanted) in [(without, some(true)), (with, none)] {
+            var t = playing(client)
+            assert(told(mut t, "login", login()) == none)
+            _ = told(mut t, "spawn_entity", spawn(name))
+            assert(told(mut t, "set_passengers", seated([PLAYER])) == wanted, "{name} on {client}")
+            assert(told(mut t, "set_passengers", seated([])) == (if wanted == none { none } else { some(false) }), "{name} on {client}")
+        }
+    }
+    // A camel is a horse for this client, and the client moves that.
+    var newer = playing(758)
+    _ = told(mut newer, "login", login())
+    _ = told(mut newer, "spawn_entity", spawn("camel"))
+    assert(told(mut newer, "set_passengers", seated([PLAYER])) == none)
+}
+
+@test
+fn a_1_8_client_leaves_every_mount_to_the_server() {
+    var t = playing(47)
+    assert(told(mut t, "login", login()) == some(true))
+    _ = told(mut t, "spawn_entity", spawn("horse"))
+    assert(told(mut t, "set_passengers", seated([PLAYER])) == none)
+    assert(told(mut t, "set_passengers", seated([])) == none)
+}

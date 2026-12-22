@@ -1,0 +1,161 @@
+/// What lies in a closed box, a bundle or a crossbow, for a client that keeps it as NBT.
+///
+/// Up to 1.20.4 a stack holds these as a list of stacks in its own NBT, each item under its name and not its
+/// number. No step looks in there for the items its older side lacks, and the game leaves such an item out without a
+/// word: a shulker box full of netherite said nothing on 1.15.2, and a bundle on 1.18.2 looked empty. So the step that writes
+/// the NBT asks here what the client at the end of the chain shows an item as, and writes that at once.
+///
+/// It is the same answer the steps below come to for a stack of its own: the same stand-in, and the name the
+/// first of them gives it. The mark is this step's own (`types.substitute`), and holds the item as it was.
+module types.inside
+
+import mappings.lookup.{Registry, load}
+import types.substitute.{StandIn, egg_name, numeric_stand_in, stand_in}
+
+/// The first protocol of 1.13, where items stopped being numbers with a variant.
+pub const FLAT: i32 = 393
+
+/// The items whose name changed: the first protocol with the newer one, that and the older one.
+const RENAMED: [(i32, str, str); 11] = [
+    (765, "short_grass", "grass"),
+    (763, "archer_pottery_sherd", "pottery_shard_archer"),
+    (763, "arms_up_pottery_sherd", "pottery_shard_arms_up"),
+    (763, "prize_pottery_sherd", "pottery_shard_prize"),
+    (763, "skull_pottery_sherd", "pottery_shard_skull"),
+    (755, "dirt_path", "grass_path"),
+    (735, "zombified_piglin_spawn_egg", "zombie_pigman_spawn_egg"),
+    (477, "oak_sign", "sign"),
+    (477, "green_dye", "cactus_green"),
+    (477, "yellow_dye", "dandelion_yellow"),
+    (477, "red_dye", "rose_red"),
+]
+
+/// What protocol `to` calls the item 1.20.4 calls `name`, which it has.
+pub fn called(name: String, to: i32) -> String {
+    for (since, newer, older) in RENAMED {
+        if to < since and name == "minecraft:{newer}" { return "minecraft:{older}" }
+    }
+    return name.copy()
+}
+
+// Before 1.13 every spawn egg is one item, and says the mob itself. 1.13 has one of each from number 634 on.
+const SPAWN_EGG: i32 = 383
+const EGGS_393: i32 = 634
+const BAT: i32 = 0
+const PARROT: i32 = 23
+
+// The first protocol of 1.12, and the bed, whose damage became its color there.
+const COLORS: i32 = 335
+const BED: i32 = 355
+
+/// What an item is on the client.
+pub struct Held {
+    /// The number the client has for it: `id * 16 + damage` before 1.13.
+    pub there: i32
+    /// The item of the newer side that this number is, for its name. Another one than asked for if the client
+    /// lacks that, and -1 before 1.13, where a game takes the number.
+    pub here: i32
+    /// Which of 1.13's spawn eggs it is (`types.substitute.egg_name`), or -1. Only before 1.13, where the number doesn't say.
+    pub egg: i32
+    /// Its English name, or "" if the client calls it right by itself.
+    pub name: str
+}
+
+/// The items of one protocol as those of an older one.
+pub struct Inside {
+    /// The newer protocol. The mark on an item goes by it.
+    pub from: i32
+    to: i32
+    there: List<i32>
+    // The first from 1.13 on, the second before.
+    here: List<i32>
+    egg: List<i32>
+    // Which protocol's stand-in an item gets its name from, and its number there. 0 if it needs none.
+    step: List<i32>
+    id: List<i32>
+}
+
+fn known(hi: i32, id: i32) -> StandIn? {
+    return if hi < FLAT { numeric_stand_in(hi, id >> 4, id & 15) } else { stand_in(hi, id) }
+}
+
+impl Inside {
+    /// For a client that has the items as they are.
+    pub fn same(from: i32) -> Inside {
+        return Inside { from: from, to: from, there: [], here: [], egg: [], step: [], id: [] }
+    }
+
+    /// For protocol `to` below `from`. It reads every table between them, which takes up to 0.2 ms, so keep it.
+    pub fn new(from: i32, to: i32) -> Inside {
+        let maps = load()
+        let down = maps.chain(from, to) else return Inside.same(from)
+        if down.len() < 2usize { return Inside.same(from) }
+        let first = maps.table(from, down[1], Registry.Item) else return Inside.same(from)
+        var there: List<i32> = []
+        var egg: List<i32> = []
+        var step: List<i32> = []
+        var id: List<i32> = []
+        for i in 0..i32.wrap(first.len()) {
+            there.push(i)
+            step.push(0)
+            id.push(0)
+        }
+        for i in 1usize..down.len() {
+            let hi = down[i - 1usize]
+            let table = maps.table(hi, down[i], Registry.Item) else return Inside.same(from)
+            for (n, held) in there.enumerate() {
+                if step[n] == 0 {
+                    if let found = known(hi, held) {
+                        if found.name != "" {
+                            step[n] = hi
+                            id[n] = held
+                        }
+                    }
+                }
+            }
+            for n in 0usize..there.len() {
+                let held = there[n]
+                there[n] = table.get(held) ?? 0
+                if hi == FLAT { egg.push(if there[n] >> 4 == SPAWN_EGG { held - EGGS_393 } else { -1 }) }
+                // One bed is all 1.11 has.
+                if hi == COLORS and there[n] >> 4 == BED { there[n] = BED * 16 }
+            }
+        }
+        // Before 1.13 the number is all there is.
+        var here: List<i32> = []
+        if to >= FLAT {
+            let up = maps.chain(to, from) else return Inside.same(from)
+            let back = maps.compose(up, Registry.Item) else return Inside.same(from)
+            for held in there { here.push(back.get(held) ?? 0) }
+        }
+        return Inside { from: from, to: to, there: there, here: here, egg: egg, step: step, id: id }
+    }
+
+    /// What `item` is on the client. None if no item has that number, or the client has them all as they are.
+    pub fn find(self, item: i32) -> Held? {
+        if item < 0 or usize.wrap(item) >= self.there.len() { return none }
+        let n = usize.wrap(item)
+        let given: StandIn? = if self.step[n] == 0 { none } else { known(self.step[n], self.id[n]) }
+        let egg = if n < self.egg.len() { self.egg[n] } else { -1 }
+        // 1.11 has no parrot, whose egg is no item of its own.
+        let bird = egg == PARROT and self.to < COLORS
+        return some(Held {
+            there: self.there[n],
+            here: if n < self.here.len() { self.here[n] } else { -1 },
+            egg: if bird { BAT } else { egg },
+            name: if let g = given { g.name } else if bird { egg_name(usize.wrap(PARROT)) } else { "" },
+        })
+    }
+}
+
+@test
+fn an_item_is_what_the_client_shows_it_as() {
+    // 1.20.4's netherite sword (839) is a diamond one (834) on 1.15.2, under its own name.
+    let old = Inside.new(765, 578)
+    let sword = old.find(839)!
+    assert(sword.name == "Netherite Sword" and sword.here != 839 and sword.there != sword.here)
+    // Stone is stone everywhere, and nothing is known of what isn't an item.
+    let stone = old.find(1)!
+    assert(stone.name == "" and stone.here == 1 and stone.there == 1)
+    assert(old.find(-1) == none and old.find(99999) == none and Inside.same(765).find(1) == none)
+}

@@ -15,6 +15,8 @@ const TRIDENT: i32 = 83
 const WOLF: i32 = 94
 const PLAYER: i32 = 101
 
+const EVENT_DEATH: i8 = 3
+
 /// The join packet identifies the player, who has no spawn packet of their own.
 pub struct Login {}
 
@@ -141,6 +143,20 @@ fn index_498(kind: i32, index: u8) -> u8? {
     if index == 12 or (kind == BEE and index >= 16) or (kind == ENDERMAN and index == 17) { return none }
     if kind == WOLF and index >= 18 { return some(index) }
     return some(index - 1)
+}
+
+/// 1.14.4's server never sends a player's death as an event. Its client doesn't
+/// expect one: for the player themselves it throws and logs an exception.
+pub struct EntityStatus {}
+
+impl Handler<Store> for EntityStatus {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.i32()
+        let event = try ctx.r.i8()
+        let player = ctx.store.player == some(id) or ctx.store.kinds.get(id) == some(PLAYER)
+        if player and event == EVENT_DEATH { return }
+        ctx.pass()
+    }
 }
 
 /// The health the wolf used to repeat at 17 is still sent at LivingEntity 8.

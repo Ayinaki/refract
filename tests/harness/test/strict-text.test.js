@@ -1,0 +1,22 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { CASES, oldForm, tag } from '../lib/text-cases.js'
+import { faults, plain } from '../lib/strict-text.js'
+import { missing } from '../lib/text-places.js'
+
+const refused = JSON.parse(fs.readFileSync(new URL('../../../tools/texts/refused.json', import.meta.url)))
+const ASKED = [765, 766, 767, 768, 769, 770, 772, 773, 774, 775, 776, 777, 779]
+
+for (const protocol of ASKED) {
+  test(`the strict reader refuses what the game of protocol ${protocol} refuses`, () => {
+    for (const [name, text] of CASES) {
+      const found = faults(plain(tag(protocol < 770 ? oldForm(text) : text)), protocol)
+      assert.equal(found.length > 0, Boolean(refused[name]?.includes(protocol)), `${name}: ${found.join('; ') || 'nothing wrong found'}`)
+    }
+  })
+}
+
+test('the sweep knows every packet of the newest version that can hold a text', () => {
+  assert.deepEqual(missing(), [])
+})

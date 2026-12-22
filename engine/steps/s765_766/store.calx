@@ -6,6 +6,7 @@ import mappings.lookup.{IdMap, Registry, load}
 import wire.{Writer}
 import steps.s765_766.names.{ATTRIBUTES_765, ATTRIBUTES_766, BANNER_CODES_765, BANNER_PATTERNS_765, EFFECTS_766, ENCHANTMENTS_766, INSTRUMENTS, ITEMS_765, NEW_SOUNDS_766, NEW_SOUND_NAMES_766, POTIONS_766, WIND_BURST_765}
 import types.ids.{Ids, by_name}
+import types.inside.{Held, Inside, called}
 
 /// The sound events of each side (registry reports).
 pub const SOUNDS_765: usize = 1539
@@ -58,6 +59,9 @@ pub struct Store {
     pub secure_chat: bool
     /// Entity ID → its 1.20.6 entity type, for the types whose metadata changed.
     pub entities: Map<i32, i32>
+    /// The version at the end of the chain, and what it shows 1.20.4's items as inside another stack. Known from `login` on.
+    pub client: i32
+    pub inside: Inside
 }
 
 pub fn new_store() -> Store {
@@ -97,6 +101,8 @@ pub fn new_store() -> Store {
         codec_sent: false,
         secure_chat: false,
         entities: Map<i32, i32>(),
+        client: 765,
+        inside: Inside.same(765),
     }
 }
 
@@ -171,6 +177,21 @@ impl Store {
             return String("minecraft:air")
         }
         return "minecraft:{self.items_765[usize.wrap(id)]}"
+    }
+
+    /// The client is `client`. A box can be opened by looking at it from 1.11 on, and older games say nothing of
+    /// what is in one.
+    pub fn shows_to(mut self, client: i32) {
+        self.client = client
+        self.inside = if client >= 315 and client < 765 { Inside.new(765, client) } else { Inside.same(765) }
+    }
+
+    /// 1.20.4 item `item` as the client has it inside another stack, by name, or by number before 1.13. None if
+    /// that is its 1.20.4 name.
+    pub fn held(self, item: i32) -> (String, Held)? {
+        let held = self.inside.find(item) else return none
+        let id = if held.here < 0 { "{held.there >> 4}" } else { called(self.item_name(held.here), self.client) }
+        return if id == self.item_name(item) { none } else { some((id, held)) }
     }
 
     /// The 1.20.4 item ID of `name` (with or without its namespace), or none.

@@ -195,8 +195,8 @@ pub fn parse_rules(rules: mut Rules, file: String, text: String) ! String {
                     cands = [String()]
                 }
                 for c in cands {
-                    if c.ends_with("*") and pattern != Pattern.Prefix {
-                        fail "{where_}: only `name*` leaves a rest for `{c}` to take"
+                    if (c.ends_with("*") and pattern != Pattern.Prefix) or (c.starts_with("*") and pattern != Pattern.Suffix) {
+                        fail "{where_}: only `name*` leaves a rest for `other*` to take, and only `*name` one for `*other`: `{c}`"
                     }
                 }
                 if pattern == Pattern.Token and cands.len() != 1 {

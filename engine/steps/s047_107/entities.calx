@@ -7,6 +7,12 @@ import steps.s047_107.metadata.{convert}
 import steps.s047_107.store.{Entity, Store, packed}
 import wire.{Reader, Writer, degrees_to_angle, from_hex, to_hex}
 
+// The object ID of a boat, negative as `Entity.kind` has it.
+const BOAT: i32 = -1
+
+// No entity has this ID.
+const NOBODY: i32 = -1
+
 fn position(entity: mut Entity, r: mut Reader) ! Error {
     entity.x = i64.saturate(((try r.f64()) * 4096.0).floor())
     entity.y = i64.saturate(((try r.f64()) * 4096.0).floor())
@@ -18,9 +24,6 @@ fn coords(entity: Entity, w: mut Writer) {
     w.i32(i32.wrap(entity.y >> 7))
     w.i32(i32.wrap(entity.z >> 7))
 }
-
-/// The boat among the objects.
-const BOAT: i32 = -1
 
 // The yaw 1.8 draws `entity` with. A boat of 1.9 points where a player with its yaw looks. In 1.8 the yaw is that of its
 // stern, counted from east: the rider sits 0.4 that way (`EntityBoat.updateRiderPosition`, 1.8.9 jar).
@@ -188,13 +191,43 @@ impl Handler<Store> for Teleport {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let id = try ctx.r.varint()
         var entity = ctx.store.entities.get(id) ?? Entity { kind: -100 }
+        let before = entity
         try position(mut entity, mut ctx.r)
-        ctx.w.varint(id)
-        coords(entity, mut ctx.w)
-        try angles(mut entity, mut ctx.r, mut ctx.w)
-        ctx.w.bool(try ctx.r.bool())
+        entity.yaw = try ctx.r.u8()
+        entity.pitch = try ctx.r.u8()
+        let ground = try ctx.r.bool()
         ctx.store.entities.insert(id, entity)
+        if entity.kind == BOAT and ctx.store.riders.get(id) == some(ctx.store.player) and near(before, entity) {
+            // The client puts the boat it is in at an absolute place at once, which the player sees as a jolt.
+            relative(mut ctx, id, before, entity, ground)
+        } else {
+            absolute(mut ctx, id, entity, ground)
+        }
     }
+}
+
+// What an entity moved, in the client's units of 1/32 block. Quantize endpoints, not deltas. Multiple
+// sub-pixel moves then add up, including negative crossings.
+fn moved(before: Entity, after: Entity) -> [i64; 3] {
+    return [(after.x >> 7) - (before.x >> 7), (after.y >> 7) - (before.y >> 7), (after.z >> 7) - (before.z >> 7)]
+}
+
+// Whether a relative move can hold it.
+fn near(before: Entity, after: Entity) -> bool {
+    for delta in moved(before, after) {
+        if i8.try_from(delta) == none { return false }
+    }
+    return true
+}
+
+fn relative(ctx: mut Ctx<Store>, id: i32, before: Entity, after: Entity, ground: bool) {
+    var w = Writer.new()
+    w.varint(id)
+    for delta in moved(before, after) { w.i8(i8.wrap(delta)) }
+    w.u8(heading(after))
+    w.u8(after.pitch)
+    w.bool(ground)
+    ctx.to_client("entity_move_look", w)
 }
 
 fn absolute(ctx: mut Ctx<Store>, id: i32, entity: Entity, ground: bool) {
@@ -207,8 +240,7 @@ fn absolute(ctx: mut Ctx<Store>, id: i32, entity: Entity, ground: bool) {
     ctx.to_client("entity_teleport", w)
 }
 
-// Quantize endpoints, not deltas. Multiple sub-pixel moves then add up, including
-// negative crossings. A move larger than a signed byte uses the known endpoint.
+// A move larger than a signed byte uses the known endpoint.
 fn movement(ctx: mut Ctx<Store>, look: bool) ! Error {
     let id = try ctx.r.varint()
     let known = ctx.store.entities.get(id)
@@ -222,23 +254,20 @@ fn movement(ctx: mut Ctx<Store>, look: bool) ! Error {
         entity.pitch = try ctx.r.u8()
     }
     let ground = try ctx.r.bool()
-    let dx = (entity.x >> 7) - (before.x >> 7)
-    let dy = (entity.y >> 7) - (before.y >> 7)
-    let dz = (entity.z >> 7) - (before.z >> 7)
     if known != none {
         ctx.store.entities.insert(id, entity)
-        if i8.try_from(dx) == none or i8.try_from(dy) == none or i8.try_from(dz) == none {
+        if not near(before, entity) {
             absolute(mut ctx, id, entity, ground)
             return
         }
     }
     // Without a spawn there is no reliable absolute position. Split at most
     // three ways so even +256 fits, retaining the exact sum on each axis.
-    let parts = if i8.try_from(dx) == none or i8.try_from(dy) == none or i8.try_from(dz) == none { 3i64 } else { 1i64 }
+    let parts = if near(before, entity) { 1i64 } else { 3i64 }
     for part in 1i64..=parts {
         var body = Writer.new()
         body.varint(id)
-        for delta in [dx, dy, dz] {
+        for delta in moved(before, entity) {
             body.i8(i8.wrap(delta * part / parts - delta * (part - 1) / parts))
         }
         if look {
@@ -324,6 +353,12 @@ impl Handler<Store> for Passengers {
         if selected != -1 {
             ctx.store.riders.insert(vehicle, selected)
             mount(mut ctx, selected, vehicle)
+            if selected == ctx.store.player and ctx.store.entities.get(vehicle)?.kind == some(BOAT) {
+                // The client moves a boat itself once its player gets in, and then heeds no relative move.
+                // It leaves that to the server again when it is told of a rider it doesn't know, whom
+                // it can't seat (`bcy.a(hl)`, `ux.a(boolean)`).
+                mount(mut ctx, NOBODY, vehicle)
+            }
         }
     }
 }
@@ -359,7 +394,7 @@ pub fn register(t: mut Table<Store>) {
     t.rewrite<Weather>(Dir.Down, State.Play, Bound.Clientbound, "spawn_entity_weather")
     t.rewrite<Metadata>(Dir.Down, State.Play, Bound.Clientbound, "entity_metadata")
     t.custom<Destroy>(Dir.Down, State.Play, Bound.Clientbound, "entity_destroy")
-    t.rewrite<Teleport>(Dir.Down, State.Play, Bound.Clientbound, "entity_teleport")
+    t.custom<Teleport>(Dir.Down, State.Play, Bound.Clientbound, "entity_teleport")
     t.custom<Move>(Dir.Down, State.Play, Bound.Clientbound, "rel_entity_move")
     t.custom<MoveLook>(Dir.Down, State.Play, Bound.Clientbound, "entity_move_look")
     t.rewrite<Look>(Dir.Down, State.Play, Bound.Clientbound, "entity_look")

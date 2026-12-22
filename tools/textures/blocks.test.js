@@ -4,9 +4,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { deflateSync } from 'node:zlib'
 import { carriers } from './carriers.js'
+import { CLIENTS } from './clients.js'
 import { match, way } from './match.js'
 import { shownOn } from './shown.js'
-import { dots, reach, shapeOf, still } from './states.js'
+import { dots, locks, reach, shapeOf, still } from './states.js'
 import { strangers } from './verify.js'
 
 const CUBE = [[0, 0, 0, 16, 16, 16]]
@@ -73,6 +74,14 @@ test('blocks get a look in their order, all of it or none', () => {
   assert.equal(found.free.length, 0)
 })
 
+test('a carrier that is far too slow to dig goes to what nothing else can show', () => {
+  // Two states of a target, and two of a barrel that takes the most time.
+  const { spare } = spareOf(game({ target: { ...TARGET, states: { power: ['0', '1'] } }, dropper: { class: 'DropperBlock', states: { triggered: ['false', 'true'] }, look: () => 'dropper', is: () => is({ hard: 50 }) } }))
+  const found = match(['one', 'two', 'three'].map(name => block(name, [look({ name })])), spare, () => now, 754)
+  assert.deepEqual(found.shown.map(s => [s.block.name, s.looks[0].carrier.block]), [['one', 'target'], ['two', 'dropper']])
+  assert.deepEqual(found.left.map(l => [l.block.name, l.why]), [['three', 'room']])
+})
+
 test('what is drawn alike shares a state', () => {
   const { spare } = spareOf(game({ target: TARGET }))
   const { shown, free } = match([block('copper', [look({ name: 'x' })]), block('waxed_copper', [look({ name: 'x' })])], spare, () => now, 754)
@@ -90,7 +99,6 @@ test('no carrier is worse than the stand-in where the player would feel it', () 
   assert.equal(why({ is: () => is({ solid: false }) }, { opaque: false, shape: { shape: 'clear cube', veil: 1 } }), 'clear')
   assert.equal(why({ is: () => is({ solid: false }), layer: 'cutout' }, { opaque: false, shape: { shape: 'clear cube', veil: 1 } }), undefined)
   assert.equal(why({}, { is: is({ light: 15 }) }), 'light')
-  assert.equal(why({ is: () => is({ hard: 50 }) }, {}), 'slow')
   // From 1.19 on nobody finishes the dig of a block that breaks at a touch.
   assert.equal(why({ is: () => is({ hard: 0 }) }, {}, {}, 754), undefined)
   assert.equal(why({ is: () => is({ hard: 0 }) }, {}, {}, 767), 'quick')
@@ -163,6 +171,34 @@ test('a model in pieces is the whole one dot for dot', () => {
   assert.deepEqual(['a', 'moves', 'glass'].map(name => still(jar, `block/${name}`)), [true, false, false])
 })
 
+test('a picture the file locks is turned before it is cut', () => {
+  const model = (...elements) => ({ textures: { all: 'block/a' }, elements })
+  // A vein lies against the north, and its file turns it to the other sides with the picture upright.
+  const sheet = (from, to, north, south) => ({ from, to, faces: { north: { uv: north, texture: '#all' }, south: { uv: south, texture: '#all' } } })
+  const jar = jarOf({
+    vein: model(sheet([0, 0, 1], [16, 16, 1], [16, 0, 0, 16], [0, 0, 16, 16])),
+    pieces: model(sheet([0, 8, 1], [8, 16, 1], [8, 0, 0, 8], [0, 0, 8, 8]), sheet([0, 0, 1], [16, 8, 1], [16, 8, 0, 16], [0, 8, 16, 16])),
+    // The same with the picture on the north turned by a half, as the engine cuts it.
+    half: model(
+      { from: [8, 0, 1], to: [16, 8, 1], faces: { north: { uv: [0, 8, 8, 0], texture: '#all' } } },
+      { from: [0, 8, 1], to: [16, 16, 1], faces: { north: { uv: [0, 16, 16, 8], texture: '#all' } } },
+      { from: [0, 8, 1], to: [8, 16, 1], faces: { south: { uv: [0, 0, 8, 8], texture: '#all' } } },
+      { from: [0, 0, 1], to: [16, 8, 1], faces: { south: { uv: [0, 8, 16, 16], texture: '#all' } } }
+    )
+  }, { a: picture([255, 0], [255, 255]) })
+  const of = (name, turn) => dots(jar, jar, [{ model: `block/${name}`, ...turn }])
+  const none = { down: 0, up: 0, north: 0, south: 0, west: 0, east: 0 }
+  // Around y a picture on the four sides stays upright by itself. On top it turns back.
+  assert.deepEqual([{}, { y: 90 }, { y: 180 }].map(locks), [none, { ...none, down: 1, up: 3 }, { ...none, down: 2, up: 2 }])
+  for (const y of [0, 90, 180, 270]) assert.equal(of('pieces', { y }), of('vein', { y, uvlock: true }))
+  for (const x of [90, 270]) {
+    assert.deepEqual([locks({ x }).north, locks({ x }).south], [2, 0])
+    assert.equal(of('half', { x }), of('vein', { x, uvlock: true }))
+    // The lock moves the picture on the pieces, not the pieces.
+    assert.notEqual(of('pieces', { x, uvlock: true }), of('vein', { x, uvlock: true }))
+  }
+})
+
 test('a pack that changes a real block, or misses a look, is found', () => {
   const g = game({ target: TARGET })
   const newest = game({ sulfur: {} })
@@ -183,7 +219,7 @@ test('a pack that changes a real block, or misses a look, is found', () => {
 })
 
 test('every look in the engine\'s table has a state no real block has', () => {
-  for (const protocol of [47, 754, 767]) {
+  for (const protocol of [47, ...CLIENTS.filter(c => c.blocks).flatMap(c => c.protocols)]) {
     const { looks, real } = shownOn(protocol)
     assert.ok(looks.length > 0)
     const lent = new Set(real.map(p => p[0]))

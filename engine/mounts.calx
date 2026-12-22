@@ -1,0 +1,166 @@
+/// The mounts a client can't move.
+///
+/// Since 1.9 the client of whoever steers a mount moves it and tells the server where it is. The server
+/// waits for that and holds the mount still. A 1.8 client never does this: it sends its keys and where it
+/// looks, and the server moves the mount. The same goes for a newer client whose stand-in is a mob nobody
+/// can steer, such as the cow 1.15.2 has for a strider. For those the server has to move the mount
+/// itself, and `Mounts` tells when: the engine shows it the server's packets that say who rides what, and
+/// gives the host the answer in `Output.steers`.
+module mounts
+
+import mappings.mobs.{MOBS}
+import wire.{Reader, WireError, Writer}
+
+/// The first protocol (1.9) whose client moves what it steers.
+const MOVES_FROM: i32 = 107
+
+/// The mobs a rider steers that no older client has anything alike for. A camel isn't one: it is shown as a
+/// horse, and the client steers that.
+const STEERED: [str; 4] = ["happy_ghast", "nautilus", "strider", "zombie_nautilus"]
+
+/// The most riders a packet can name.
+const MAX_RIDERS: usize = 65536
+
+/// Which packets tell of it, for a (client, server) pair. Made once and shared by its connections.
+pub struct Mounts {
+    /// Whether the client can't move any mount.
+    always: bool
+    /// The server's IDs of the two packets.
+    pub login: i32
+    pub passengers: i32
+}
+
+/// What one connection rides.
+pub struct Ride {
+    player: i32 = -1
+    // The mount the server moves for it, or -1.
+    vehicle: i32 = -1
+}
+
+/// What to follow for a client of protocol `client`, on a server whose clientbound play packets are
+/// `packets`. None if that client can move every mount.
+pub fn mounts(client: i32, packets: List<String>) -> Mounts? {
+    let always = client < MOVES_FROM
+    if not always and not MOBS.any(|m| client < m.2 and STEERED.contains(m.0)) {
+        return none
+    }
+    let login = packets.position(|p| p == "login") else return none
+    let passengers = packets.position(|p| p == "set_passengers") else return none
+    return some(Mounts { always: always, login: i32.wrap(login), passengers: i32.wrap(passengers) })
+}
+
+impl Mounts {
+    /// Whether packet `id` is one `follow` has to see.
+    pub fn watches(self, id: i32) -> bool {
+        return id == self.login or id == self.passengers
+    }
+
+    /// Whether the server has to move the player's mount from now on, after its packet `id`, which `r` is
+    /// at the start of. None if that hasn't changed. `known` has the connection's stand-ins by entity ID
+    /// (`StandIns.follow_up`).
+    pub fn follow(self, ride: mut Ride, known: Map<i32, i32>, id: i32, r: mut Reader) -> bool? ! WireError {
+        if id == self.login {
+            ride.player = try r.i32()
+            // A ride ends when the player joins anew, without a packet of its own.
+            let before = ride.vehicle != -1
+            ride.vehicle = -1
+            return if self.always { some(true) } else if before { some(false) } else { none }
+        }
+        if self.always {
+            return none
+        }
+        let vehicle = try r.varint()
+        var mine = false
+        for _ in 0usize..try r.count(MAX_RIDERS) {
+            if (try r.varint()) == ride.player {
+                mine = true
+            }
+        }
+        // The packet of a mount the player isn't on says nothing about the one they are on.
+        if not mine and vehicle != ride.vehicle {
+            return none
+        }
+        let before = ride.vehicle != -1
+        ride.vehicle = if mine and unsteered(known, vehicle) { vehicle } else { -1 }
+        let now = ride.vehicle != -1
+        return if now == before { none } else { some(now) }
+    }
+}
+
+// Whether the client shows `vehicle` as a mob it can't steer.
+fn unsteered(known: Map<i32, i32>, vehicle: i32) -> bool {
+    let place = known.get(vehicle) else return false
+    return STEERED.contains(MOBS[usize.wrap(place)].0)
+}
+
+fn place_of(name: str) -> i32 {
+    for (i, m) in MOBS.enumerate() {
+        if m.0 == name {
+            return i32.wrap(i)
+        }
+    }
+    panic("no mob is called {name}")
+}
+
+fn both() -> List<String> {
+    return [String("login"), String("set_passengers")]
+}
+
+// The body of a `set_passengers`.
+fn riders(vehicle: i32, who: List<i32>) -> Reader {
+    var w = Writer.new()
+    w.varint(vehicle)
+    w.varint(i32.wrap(who.len()))
+    for id in who {
+        w.varint(id)
+    }
+    return Reader.new(w.into_bytes())
+}
+
+fn joined(player: i32) -> Reader {
+    var w = Writer.new()
+    w.i32(player)
+    return Reader.new(w.into_bytes())
+}
+
+@test
+fn a_1_8_client_never_moves_a_mount() {
+    let all = mounts(47, both()) ?? panic("1.8 needs this")
+    var ride = Ride {}
+    var login = joined(7)
+    assert(all.follow(mut ride, Map<i32, i32>(), 0, mut login)! == some(true))
+    var on = riders(30, [7])
+    assert(all.follow(mut ride, Map<i32, i32>(), 1, mut on)! == none)
+}
+
+@test
+fn a_strider_is_moved_only_for_clients_without_one() {
+    assert(mounts(774, both()) == none and mounts(773, both()) != none)
+    let some_mounts = mounts(578, both()) ?? panic("1.15.2 has no strider")
+    var known = Map<i32, i32>()
+    known.insert(30, place_of("strider"))
+    known.insert(31, place_of("camel"))
+    var ride = Ride {}
+    var login = joined(7)
+    assert(some_mounts.follow(mut ride, known, 0, mut login)! == none)
+    // Another player's strider, the player's own, someone else's again, and off.
+    let steps: List<(i32, List<i32>, bool?)> = [(30, [8], none), (30, [7], some(true)), (32, [8], none), (30, [7], none), (30, [], some(false)), (31, [7], none), (33, [7], none), (30, [7], some(true)), (31, [7], some(false))]
+    for (vehicle, who, wanted) in steps {
+        var body = riders(vehicle, who)
+        assert(some_mounts.follow(mut ride, known, 1, mut body)! == wanted, "{vehicle} {who.len()}")
+    }
+}
+
+@test
+fn a_new_world_ends_the_ride() {
+    let some_mounts = mounts(340, both()) ?? panic("1.12.2 has no strider")
+    var known = Map<i32, i32>()
+    known.insert(30, place_of("strider"))
+    var ride = Ride {}
+    var login = joined(7)
+    _ = some_mounts.follow(mut ride, known, 0, mut login)!
+    var on = riders(30, [7])
+    assert(some_mounts.follow(mut ride, known, 1, mut on)! == some(true))
+    var again = joined(9)
+    assert(some_mounts.follow(mut ride, known, 0, mut again)! == some(false))
+}

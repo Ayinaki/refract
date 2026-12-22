@@ -69,6 +69,7 @@ import gen.packets.{packet_names}
 import hold.{Held, Kept}
 import later.{Late, Later, WORK}
 import mob_clicks.{FOLLOWED, Hands, MobClicks, mob_clicks}
+import mounts.{Mounts, Ride, mounts}
 import session.{Call, Effect, Instance, Io, Session}
 import settings.{Settings}
 import stand_ins.{StandIns, stand_ins}
@@ -216,6 +217,8 @@ struct Routes {
     clicks: MobClicks?
     // The IDs of `IN_STAGES` in play on the server's side.
     in_stages: List<i32>
+    // The mounts the client can't move, if there are any.
+    mounts: Mounts?
     unhandled: List<Unhandled>
     stubs: List<String>
 }
@@ -512,7 +515,13 @@ impl Atlas {
                 if let at = nodes[0].value.names[back].position(|n| n == name) { fast[back][at] = -1 }
             }
         }
-        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, in_stages: in_stages, unhandled: missing, stubs: stubs })
+        let ridden = mounts(client, nodes[nodes.len() - 1usize].value.names[play])
+        if let m = ridden {
+            for id in [m.login, m.passengers] {
+                fast[play][usize.wrap(id)] = -1
+            }
+        }
+        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, mounts: ridden, in_stages: in_stages, unhandled: missing, stubs: stubs })
         self.route_keys.push(key)
         self.routes.push(routes.copy())
         return routes
@@ -624,12 +633,15 @@ pub struct Output {
     /// client what `textures.theirs.left_message` makes of each, as a packet of the server's. A host that can't
     /// look leaves them, and the client then keeps the usual stand-ins.
     pub packs: List<String>
+    /// If set, whether the server has to move what the player rides from now on, because the client
+    /// can't (`mounts.calx`). It doesn't until the first time.
+    pub steers: bool?
     pub problems: List<Problem>
 }
 
 impl Output {
     pub fn new() -> Output {
-        return Output { bytes: [], to_client: [], to_server: [], close: none, asks: [], around: [], digs: [], packs: [], problems: [] }
+        return Output { bytes: [], to_client: [], to_server: [], close: none, asks: [], around: [], digs: [], packs: [], steers: none, problems: [] }
     }
 
     /// Empties it and keeps its buffers.
@@ -642,6 +654,7 @@ impl Output {
         self.around.clear()
         self.digs.clear()
         self.packs.clear()
+        self.steers = none
         self.problems.clear()
     }
 
@@ -754,6 +767,7 @@ pub struct Translator {
     diagnosing: bool
     // The mobs the client has a stand-in for, by entity ID (`StandIns.follow_up`).
     known: Map<i32, i32>
+    ride: Ride = Ride {}
     held: Held? = none
     // Large packets on their way to the client, and the work left for them while one is in hand.
     later: Later
@@ -1040,7 +1054,8 @@ impl Translator {
             }
             let watched = self.watch_hands(id, body)
             let sent = self.note_stacks(entry, id, watched)
-            self.deliver_watched(entry, id, sent, mut out)
+            let same = self.follow_ride(id, sent, mut out)
+            self.deliver_watched(entry, id, same, mut out)
         } else {
             let first = out.to_server.len()
             self.deliver(entry, way, id, body, 0, mut out)
@@ -1233,6 +1248,21 @@ impl Translator {
         }
         self.send_all(told.after, mut out)
         if let at = told.ask { out.digs.push(at) }
+    }
+
+    // Tells the host when the server has to move what the player rides. Gives the body back.
+    fn follow_ride(mut self, id: i32, body: own List<u8>, out: mut Output) -> List<u8> {
+        let routes = self.routes.copy()
+        let ridden = routes.value.mounts else return body
+        if not ridden.watches(id) {
+            return body
+        }
+        var r = Reader.new(body)
+        // A packet that can't be read is reported by the step that reads it.
+        if let ok(found) = ridden.follow(mut self.ride, self.known, id, mut r) {
+            out.steers = found ?? out.steers
+        }
+        return r.into_bytes()
     }
 
     // Delivers a play packet from the server, and after it the name of the mob it spawns if the

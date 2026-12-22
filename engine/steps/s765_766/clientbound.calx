@@ -148,6 +148,7 @@ pub struct Login {}
 impl Handler<Store> for Login {
     fn run(ctx: mut Ctx<Store>) ! Error {
         ctx.store.entities = Map<i32, i32>()
+        ctx.store.shows_to(ctx.words.client)
         // Entity ID, hardcore.
         try ctx.r.copy_to(mut ctx.w, 5usize)
         let worlds = try ctx.r.count(MAX_LIST)
