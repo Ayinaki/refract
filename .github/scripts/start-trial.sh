@@ -9,7 +9,7 @@ grep -l -E '^[[:space:]]*@test([[:space:]]|$)' $(git ls-files engine tools plugi
   grep -v -E 'dig_speed|stand_in_test|looks_test|player_action_test' | head -160 > quick
 mkdir -p new said
 one() {
-  calx test -v "$1" > "said/${1//\//_}" 2>&1
+  calx test --verbose "$1" > "said/${1//\//_}" 2>&1
   if grep -q "^FAIL .*: it couldn't start" "said/${1//\//_}"; then
     program="$(sed -n 's/^running //p' "said/${1//\//_}" | tail -n 1 | tr -d '\r')"
     if [ -e "$program" ]; then there=there; else there=gone; fi
