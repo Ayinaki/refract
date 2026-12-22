@@ -68,11 +68,21 @@ To turn the pack off, set `newer_textures = false` in [the settings](#settings).
 
 ### Newer textures on 1.8
 
-These are off by default, because of a bug in Minecraft 1.8.7 to 1.8.9 that Mojang fixed in 1.9. **The game crashes when a player says yes to any
-server's resource pack** and has no folder named `server-resource-packs` in the game folder (`.minecraft`). Making that folder once, empty, prevents it.
+Here **each player turns them on**, because of a bug in Minecraft 1.8.7 to 1.8.9 that Mojang fixed in 1.9. The game crashes when a player says yes to any
+server's resource pack and has no folder named `server-resource-packs` in the game folder (`.minecraft`). Making that folder once, empty, prevents it.
 
-Turn on `newer_textures_1_8` only if your players on 1.8 know this. The server can't tell who has the folder. What they get for it is few things:
-leaf litter, moss blocks and torchflowers.
+The server can't tell who has the folder. So when a player on 1.8 joins, the chat says in two lines what the pack does and what can go wrong, with three things to click:
+
+- **Make the folder** shows how to find the place and what to name the folder. The last line turns the pack on.
+- **Download it myself** gives them the file and shows where the game keeps such packs. That way needs no folder.
+- **No thanks** ends it.
+
+Who has answered doesn't get the message again, and who said yes is offered the pack at each join. If a game closes before it has the pack, its player gets
+the message the next time and not the pack. `/refract textures` brings the message back. After a yes, items change at once, and blocks
+already in sight at the next join. What they get for it is few things: leaf litter, moss blocks and torchflowers.
+
+`newer_textures_1_8_message = false` turns the message off, and then nobody on 1.8 gets the pack. `newer_textures_1_8 = true` offers it to all of
+them as they join, without the message: only for a server where everyone on 1.8 has the folder.
 
 ## A resource pack of your own
 
@@ -119,7 +129,8 @@ startup. New settings are added to your file by themselves.
 | Key | Default | What it does |
 |---|---|---|
 | `newer_textures` | `true` | Offers players on older versions a resource pack that shows [newer blocks and items](#newer-textures) as themselves. |
-| `newer_textures_1_8` | `false` | The same for players on 1.8. **Read [the notice](#newer-textures-on-18) first:** without a certain folder, a player's game crashes when they say yes. |
+| `newer_textures_1_8` | `false` | Offers the pack to everyone on 1.8 as they join. **Read [the notice](#newer-textures-on-18) first:** without a certain folder, a player's game crashes when they say yes. |
+| `newer_textures_1_8_message` | `true` | While `newer_textures_1_8` is `false`, tells players on 1.8 about the pack in the chat and lets [each of them turn it on](#newer-textures-on-18). |
 | `newer_textures_source` | `""` | Another address for Minecraft's client file, if the server can't reach Mojang's. |
 | `true_heights` | `false` | Which 256 blocks of the overworld players on 1.16.5 and older see: the lowest 256, shown 64 too high, or y 0 to 255 at the real heights. Not for flat worlds. See [True heights](#true-heights). |
 | `debug` | `false` | [Debug mode](#debug-mode). |
@@ -197,7 +208,7 @@ With Calcite's default settings Refract is granted what it asks for:
 |---|---|
 | `raw_packets` | Translating, login included. Without it Refract can't translate anything |
 | `net_http` and `files` | [Newer textures](#newer-textures): fetching them from Mojang once, reading the list of files in your own pack, and keeping what was made in `plugins/refract/files`. Denied, players see the old blocks and items and nothing else changes |
-| `persistence` | Noticing when the fetching has come to a stop, to start it over. Only kept until the server stops |
+| `persistence` | Noticing when the fetching has come to a stop, to start it over, which is only kept until the server stops. And remembering what a player on 1.8 answered about the [textures](#newer-textures-on-18): one word, kept with the world |
 
 If you use `require-trusted-plugins=true`, review the library and add `refract` to `trusted-plugins` in `calcite.properties`. A grant in
 `plugins/capabilities.toml` alone can't authorize an untrusted native library there.

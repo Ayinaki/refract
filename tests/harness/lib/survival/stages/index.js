@@ -22,6 +22,7 @@ import floatingText from './floating-text.js'
 import riders from './riders.js'
 import displays from './displays.js'
 import clickAreas from './click-areas.js'
+import cushion from './cushion.js'
 import fastClicks from './fast-clicks.js'
 import sneak from './sneak.js'
 import effects from './effects.js'
@@ -96,7 +97,7 @@ export const STAGES = [
   floatingText,
   riders,
   displays,
-  clickAreas,
+  clickAreas, cushion,
   scoreboard,
   sidebar,
   protectedArea,

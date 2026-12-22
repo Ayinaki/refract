@@ -107,11 +107,6 @@ impl Handler<Store> for ObjectSpawn {
         ctx.w.i32(extra)
         if extra > 0 {
             ctx.w.raw(velocity)
-        } else if velocity != [0; 6] {
-            var motion = Writer.new()
-            motion.varint(id)
-            motion.raw(velocity)
-            ctx.to_client("entity_velocity", motion)
         }
         ctx.store.entities.insert(id, entity)
     }

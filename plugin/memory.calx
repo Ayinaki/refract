@@ -1,0 +1,122 @@
+/// What Refract remembers about a player from one visit to the next (`Ctx.remember`, `Ctx.recall`):
+/// one short text, which Calcite keeps with the world under the player's UUID.
+///
+/// A connection's calls can't read or write it, so both go to the region that holds the player, as a
+/// message like those of `blocks`. What the region reads goes back as a `custom_payload` on the
+/// engine's own channel. The step that asked takes it, and no client sees it.
+import calcite.{Connection, DATA_OWNER_PLAYER, LIFETIME_SAVED, MESSAGE_TARGET_PLAYER, NetCtx, PROTOCOL_STATE_PLAY, Player, RegionCtx}
+import calcite.kit.{to_bytes}
+import refract.gen.packets.{packet_names}
+import refract.state.{Bound, State}
+import refract.step.{MEMORY, NO_MEMORY}
+import refract.wire.{MAX_STRING, Reader, Writer}
+import std.nbt.{Tag, decode_any}
+import translate.{NEW}
+
+// The channel of these messages. 1 is `blocks`.
+const CHANNEL: u64 = 2
+
+// The record's name, and the field the text is in.
+const RECORD: str = "player"
+const FIELD: str = "textures_1_8"
+
+/// Asks the player's region for what is remembered. False if the message couldn't be sent.
+pub fn recall(net: NetCtx, current: Connection) -> bool {
+    return send(net, current, none)
+}
+
+/// Has the player's region remember `what`. A host that refuses forgets, which is no reason to fail the
+/// frame.
+pub fn remember(net: NetCtx, current: Connection, what: String) {
+    _ = send(net, current, some(what.copy()))
+}
+
+fn send(net: NetCtx, current: Connection, what: String?) -> bool {
+    let ok(player) = net.connection_player(current) else return false
+    var w = Writer.new()
+    w.u64(player.raw)
+    w.present(what != none)
+    if let text = what {
+        w.string(text, MAX_STRING)
+    }
+    return match net.message_send(MESSAGE_TARGET_PLAYER, player.raw, u32.wrap(CHANNEL), w.into_bytes(), 0) {
+        ok => true,
+        err(_) => false,
+    }
+}
+
+/// A message on `channel` that arrived in a region. The player may have left since, and an error here
+/// would count as a fault of the plugin.
+pub fn serve(region: RegionCtx, channel: u64) {
+    if channel != CHANNEL {
+        return
+    }
+    let ok(input) = region.invocation_input() else return
+    var r = Reader.new(input)
+    let ok(raw) = r.u64() else return
+    let ok(writes) = r.bool() else return
+    if writes {
+        let ok(what) = r.string(MAX_STRING) else return
+        if let err(_) = region.data_write(DATA_OWNER_PLAYER, raw, LIFETIME_SAVED, String(RECORD), record(what)) {
+            return
+        }
+        return
+    }
+    let ok(connection) = region.player_connection(Player { raw: raw }) else return
+    let said = match region.data_read(DATA_OWNER_PLAYER, raw, LIFETIME_SAVED, String(RECORD)) {
+        ok(bytes) => text_of(bytes),
+        err(_) => String(NO_MEMORY),
+    }
+    if let err(_) = region.packet_send(connection, PROTOCOL_STATE_PLAY, custom_payload(), told(said)) {
+        return
+    }
+}
+
+fn record(what: String) -> List<u8> {
+    var m = LinkedMap<String, Tag>()
+    m.insert(String(FIELD), Tag.String(what.copy()))
+    return to_bytes(Tag.Compound(m))
+}
+
+// The text in a record, and nothing for no record. One that can't be read counts as none.
+fn text_of(bytes: List<u8>) -> String {
+    if bytes.is_empty() {
+        return String()
+    }
+    var at: usize = 0
+    if let ok(Tag.Compound(m)) = decode_any(bytes, mut at) {
+        if let Tag.String(what) = m.find(String(FIELD)) {
+            return what.copy()
+        }
+    }
+    return String()
+}
+
+/// The answer to `Ctx.recall`, as the body of a `custom_payload`.
+pub fn told(said: String) -> List<u8> {
+    var w = Writer.new()
+    w.string(String(MEMORY), MAX_STRING)
+    w.string(said, MAX_STRING)
+    return w.into_bytes()
+}
+
+/// The server's ID of a `custom_payload` in play.
+pub fn custom_payload() -> u32 {
+    for (id, name) in packet_names(NEW, State.Play, Bound.Clientbound).enumerate() {
+        if name == "custom_payload" {
+            return u32.wrap(id)
+        }
+    }
+    panic("protocol {NEW} has no custom_payload")
+}
+
+@test
+fn what_is_remembered_comes_back() {
+    assert(text_of(record(String("yes"))) == "yes")
+    assert(text_of([]) == "" and text_of([1u8, 2u8, 3u8]) == "")
+}
+
+@test
+fn the_server_has_a_custom_payload() {
+    assert(packet_names(NEW, State.Play, Bound.Clientbound)[usize(custom_payload())] == "custom_payload")
+}
