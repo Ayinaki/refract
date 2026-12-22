@@ -142,21 +142,22 @@ fn enchantments_after_lunge_move_down_in_items() {
     w.varint(1)
     w.varint(1)
     w.varint(3)
-    // 1.21.10: enchantments is 10, looting 1, lunge left out.
+    // 1.21.10: enchantments is 10, looting 1, lunge left out. The stack loses that, so it gets a note (`whole`)
+    // for a creative player to bring it back by.
     var want = Writer.new()
     want.varint(0)
     want.varint(1)
     want.i16(36)
     want.varint(1)
     want.varint(936)
-    want.varint(1)
+    want.varint(2)
     want.varint(0)
     want.varint(10)
     want.varint(1)
     want.varint(1)
     want.varint(1)
     let sent = down(mut t, State.Play, "set_slot", w)
-    assert(sent == ["{cb("set_slot")}:{hex(want)}"], "{sent}")
+    assert(sent.len() == 1usize and sent[0].starts_with("{cb("set_slot")}:{hex(want)}") and sent[0].contains(to_hex(String("Refract|whole").to_bytes())), "{sent}")
 }
 
 @test
