@@ -381,6 +381,37 @@ For a shorter join check on 26.2 and 26.3, run `node plugin/check.mjs` from the 
 supplement packet IDs, completes a compressed login, answers configuration and teleport
 packets and checks for a chunk batch. Use `--bot` to add Calcite's 26.4 session bot.
 
+## Behind Velocity
+
+Nobody needs a proxy to use Refract. For those who have a [Velocity](https://papermc.io/software/velocity) in
+front of their server, this checks that players on older versions come through it, and that nobody comes in
+without it:
+
+```sh
+node bin/velocity.js --task <name>
+```
+
+It downloads the pinned Velocity from PaperMC once and checks its checksum. Velocity needs Java 25 (`java`, or
+`REFRACT_JAVA`). It starts three Velocity in offline mode, and for each version a new Calcite with Refract and
+`velocity-forwarding=true`, all on 127.0.0.1 and the task's ports. Each client then tries four ways in:
+
+| Way | 1.13 and newer | 1.8 to 1.12.2 |
+|---|---|---|
+| Velocity with the server's secret | Plays, and the server's log has the address Velocity forwarded | Velocity itself refuses it |
+| Velocity with another secret | Refused: the data isn't signed with the server's secret | Velocity itself refuses it |
+| Velocity in `legacy` mode, which signs nothing | Refused: only through the Velocity proxy | Refused: needs 1.13 or newer |
+| Straight to the server | Refused: only through the Velocity proxy | Refused: needs 1.13 or newer |
+
+Every refusal by the server must have its message and its line in the log. The player that is let in comes from
+127.0.0.2 and the proxy from 127.0.0.1, so the address in the server's log can only be the one the proxy
+forwarded. A client that is still sending as Velocity closes may lose the message to a reset connection. What
+Velocity logged that the server answered counts then.
+
+`--clients` and `--stages` choose the versions and what they do once in. `--online-mode` sets `online-mode=true` on
+the server, which Calcite ignores behind Velocity. It needs a Calcite with
+[#1436](https://github.com/ellipog/calcite/pull/1436): before it, the server closes every older client's
+connection without a word. The bots have no accounts, so this says nothing about a Velocity in online mode.
+
 ## Proving the harness
 
 `npm run selftest` (or `node bin/selftest.js --task <name>`) runs, in order:
