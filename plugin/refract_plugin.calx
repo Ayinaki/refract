@@ -442,5 +442,11 @@ fn emit(net: NetCtx, protocol: i32, out: Output, direction: u32) ! AbiError {
     if not replaced { try net.packet_cancel() }
     ask(net, CURRENT, protocol, out.asks.copy(), out.around.copy(), out.digs.copy())
     theirs.ask_packs(net, CURRENT, protocol, out.packs)
+    if let on = out.steers {
+        // The packets themselves are fine without it: the mount then stands still.
+        if let err(e) = net.connection_server_steers(CURRENT, on) {
+            say(net, LOG_LEVEL_WARN, "The server can't move this player's mount: {e.name()}")
+        }
+    }
     if let reason = out.close { try net.connection_disconnect(CURRENT, to_bytes(Tag.String(reason.copy()))) }
 }

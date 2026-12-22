@@ -276,6 +276,32 @@ These are themselves, but their game is older than the look or the behaviour, so
 | Warden | heartbeat (1.8 to 1.18.2) |
 | Zombie Nautilus | baby (1.8 to 1.21.1); sitting and tame, climate variant, armour, saddle (1.8 to 1.21.10) |
 
+## Riding
+
+Since 1.9 a player's own game moves what they steer and tells the server where it is. Where that game can't, the server moves
+the mount by the same rules, from the keys held and the way the player looks.
+
+| Mount | The player's game moves it | The server moves it |
+|---|---|---|
+| Horse | 1.9 to 26.4 | 1.8 to 1.8.9 |
+| Camel | 1.9 to 26.4 | 1.8 to 1.8.9 |
+| Pig | 1.9 to 26.4 | 1.8 to 1.8.9 |
+| Strider | 1.16 to 26.4 | 1.8 to 1.15.2 |
+| Oak Boat | 1.9 to 26.4 | 1.8 to 1.8.9 |
+| Bamboo Raft | 1.9 to 26.4 | 1.8 to 1.8.9 |
+| Happy Ghast | 1.21.6 to 26.4 | 1.8 to 1.21.5 |
+| Nautilus | 1.21.11 to 26.4 | 1.8 to 1.21.10 |
+
+What the server moves goes as far, as fast and as high as in the newest game, but it answers a key one round trip later. A
+minecart is moved by the server for everyone. Measured on 1.8.9 from the key to the first move the player sees: 0.06 to 0.16
+seconds without delay, and mostly 0.15 to 0.27 with a round trip of 100 ms. A horse always answered that late on a 1.8 server.
+A boat didn't, because 1.8 moved its own.
+
+On 1.8:
+
+- A boat turns with the left and right keys, as in the newest game, and not with the player's look as it did in 1.8.
+- A camel walks and dashes, but doesn't run: 1.8 doesn't tell the server of the sprint key in a saddle.
+
 ## Poses
 
 A pose the client doesn't have is sent as standing. Clients before 1.14 have no poses, but flags for sneaking, swimming (1.13 on)
