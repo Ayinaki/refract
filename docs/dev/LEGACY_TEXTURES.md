@@ -261,14 +261,15 @@ doesn't stack goes as another that does wear out, its *base*, with a number of i
 
 The stack's own wear, and what was put on it, is noted in the stack and undone when the client sends it back.
 
-What else a stone sword is, for the items that aren't a sword (read in the 1.12.2 jar):
+What else a stone sword is, for the items that aren't a sword (read in the 1.12.2 jar, and played in Mojang's own 1.9.4, 1.11.2, 1.12.2 and
+1.13.2 but for the crafting grid and the cooldown):
 
 | | In that game | What is done |
 |---|---|---|
 | Hitting | 5 damage, slower than a hand | An empty list of attributes: a hand's |
 | Wear bar, breaking | Wears by one or two at each hit or dig | Can't break, so neither |
 | Tooltip | "Unbreakable", its damage and speed | Hidden, and none |
-| Digging | Cobwebs 15 times faster, leaves and plants 1.5 times | Nothing. The server decides, and a block can come back for a moment |
+| Digging | Cobwebs 15 times faster, leaves and plants 1.5 times | Nothing. The server decides, and the block comes back: a cobweb after one to two seconds |
 | Creative | A sword breaks no block | Nothing. The click reaches the server, which breaks it, so it goes one round trip later |
 | Two in a crafting grid | Up to 1.11.2 the game shows a repaired sword by itself | Nothing. The server says at once what the grid gives |
 | Right click | Nothing, on a block, on an animal or in the air | Then the other hand acts, as with any stand-in that does nothing |
