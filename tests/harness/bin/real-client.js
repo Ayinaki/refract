@@ -384,7 +384,20 @@ run(async () => {
       ...common,
       kind: 'vanilla',
       out: path.join(out, 'control'),
-      scenarios: [(t) => SCENARIOS.join(t, { stayMs: 15000 })],
+      // Never for main: whether the game logs errors of its sound engine as it changes worlds, with no Refract near.
+      scenarios: [(t) => SCENARIOS.join(t, { stayMs: 15000 }), async (t) => {
+        t.server.command(`gamemode creative ${t.name}`)
+        for (let i = 0; i < 100; i++) {
+          for (const [world, y] of [['the_nether', 130], ['overworld', t.server.feet]]) {
+            for (const sound of ['block.portal.ambient', 'block.stone.place', 'block.portal.trigger', 'entity.cow.ambient']) t.server.command(`playsound minecraft:${sound} master ${t.name} ~ ~ ~`)
+            await t.sleep(200 + (i * 37) % 700)
+            t.server.command(`execute in minecraft:${world} run tp ${t.name} 0 ${y} 0`)
+            await t.sleep(1800)
+          }
+        }
+        const said = t.client.lines.filter(l => /Invalid name parameter|Channel null|Sound engine\/ERROR|in class 'Source'/.test(l))
+        log(`changed worlds 200 times, ${said.length} errors of the sound engine: ${said.slice(0, 5).join(' // ')}`)
+      }],
       startServer: (o) => vanillaServer({ ...o, installed, minor: minorOf(version) })
     })
     reports.push(r)
