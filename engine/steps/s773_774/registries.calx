@@ -34,6 +34,7 @@ const SKY: i32 = 7254527
 const SKY_END: i32 = 0
 const FOG: i32 = 12638463
 const FOG_END: i32 = 10518688
+const FOG_END_SEEN: i32 = 0x181318
 const WATER_FOG: i32 = 329011
 
 /// The music sound a 1.21.10 biome leaves out: biomes without their own music play it.
@@ -258,6 +259,19 @@ fn colour(tag: Tag?) -> i32? {
     }
 }
 
+// The colour of the End's fog for a client that shows only 15 % of it (`DimensionSpecialEffects.EndEffects`, 1.21.10 jar). From
+// 1.21.11 on the colour is the one that is seen, which 26.1 has in the biomes too.
+fn undarkened(fog: i32?) -> i32 {
+    let seen = fog ?? FOG_END_SEEN
+    if seen == FOG_END_SEEN { return FOG_END }
+    var whole = 0
+    for shift in [16, 8, 0] {
+        let part = (seen >> shift) & 0xFF
+        whole = (whole << 8) | ((part * 20 + 1) / 3).min(255)
+    }
+    return whole
+}
+
 // The cave mood every 1.21.10 biome without its own has (1.21.10 capture).
 fn cave_mood() -> Tag {
     var m = LinkedMap<String, Tag>()
@@ -299,7 +313,8 @@ fn biome(name: String, tag: own Tag) -> Tag {
     }
     let end = is_end(name)
     effects.insert(String("sky_color"), Tag.Int(colour(attributes.remove("minecraft:visual/sky_color")) ?? (if end { SKY_END } else { SKY })))
-    effects.insert(String("fog_color"), Tag.Int(colour(attributes.remove("minecraft:visual/fog_color")) ?? (if end { FOG_END } else { FOG })))
+    let fog = colour(attributes.remove("minecraft:visual/fog_color"))
+    effects.insert(String("fog_color"), Tag.Int(if end { undarkened(fog) } else { fog ?? FOG }))
     effects.insert(String("water_fog_color"), Tag.Int(colour(attributes.remove("minecraft:visual/water_fog_color")) ?? WATER_FOG))
     var sounds = take_compound(mut attributes, "minecraft:audio/ambient_sounds")
     effects.insert(String("mood_sound"), sounds.remove("mood") ?? cave_mood())
@@ -493,6 +508,12 @@ fn a_biome_gets_its_effects_back() {
     // The End's own sky; no music map means no music field, an empty one an empty list.
     let end = text(biome(String("minecraft:the_end"), compound([("effects", compound([]))])))
     assert(end.contains("sky_color:0") and end.contains("fog_color:10518688") and not end.contains("music:"), end)
+    // From 26.1 on the End's biomes have the fog that is seen, and the client shows 15 % of what it is told.
+    for (seen, told) in [("#181318", 10518688), ("#030600", 0x142800), ("#ffffff", 0xFFFFFF)] {
+        let fog = compound([("minecraft:visual/fog_color", Tag.String(String(seen)))])
+        let dark = text(biome(String("minecraft:end_highlands"), compound([("effects", compound([])), ("attributes", fog)])))
+        assert(dark.contains("fog_color:{told}"), dark)
+    }
     let quiet = compound([("minecraft:audio/background_music", compound([]))])
     let pale = text(biome(String("minecraft:pale_garden"), compound([("effects", compound([])), ("attributes", quiet)])))
     assert(pale.contains("music:[]"), pale)

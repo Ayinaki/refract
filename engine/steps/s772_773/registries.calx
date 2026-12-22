@@ -1,10 +1,11 @@
-/// Tags of step s772_773, going down: 1.21.10 (773) tags rewritten for a 1.21.8 (772) client.
+/// The End and the tags of step s772_773, going down: 1.21.10 (773) for a 1.21.8 (772) client.
 ///
-/// The synchronized registries need nothing: 1.21.9 added none, and the entries the 1.21.10
-/// server sends read in 1.21.8 (`docs/steps/notes/s772_773.md` compares them with what the 1.21.8
-/// server sends). Tags hold block, item and entity type IDs, which 1.21.9 added to.
+/// 1.21.9 added no synchronized registry, and of the entries it changed only the End's dimension type
+/// (`docs/steps/notes/s772_773.md` compares them). Tags hold block, item and entity type IDs, which 1.21.9 added to.
 module steps.s772_773.registries
 
+import nbt.tag.{Form, read, write}
+import std.nbt.{Tag}
 import step.{Ctx, Handler}
 import steps.s772_773.store.{Store}
 import types.tags.{members}
@@ -32,5 +33,64 @@ impl Handler<Store> for UpdateTags {
                 try members(registry, ctx.store.down.ids, ctx.store.up.ids, mut ctx.r, mut ctx.w, mut entries)
             }
         }
+    }
+}
+
+/// `registry_data`: the End gets no sky light, and is as dark as it was. 1.21.9 gave it sky light for the flashes in
+/// its sky, and its client lights the End by those alone. An older client takes any sky light for the overworld's, so the End
+/// would be as bright as at noon.
+pub struct RegistryData {}
+
+impl Handler<Store> for RegistryData {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        if (try ctx.r.string(MAX_STRING)) != "minecraft:dimension_type" {
+            ctx.pass()
+            return
+        }
+        var out = Writer.new()
+        out.string("minecraft:dimension_type", MAX_STRING)
+        let n = try ctx.r.count(MAX_LIST)
+        out.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            try ctx.r.copy_string(mut out, MAX_STRING)
+            let has = try ctx.r.present()
+            out.present(has)
+            if has {
+                write(mut out, Form.Nameless, without_flashes(try read(mut ctx.r, Form.Nameless)))
+            }
+        }
+        ctx.to_client("registry_data", out)
+    }
+}
+
+// The dimensions with the End's sky, a data pack's too, have 1.21.8's light (the 1.21.8 data pack's `the_end`).
+fn without_flashes(tag: own Tag?) -> Tag? {
+    var fields = match tag {
+        some(Tag.Compound(m)) => m,
+        other => return other,
+    }
+    var end = false
+    if let effects = fields.find("effects") {
+        end = effects == Tag.String(String("minecraft:the_end"))
+    }
+    if end {
+        fields.insert(String("has_skylight"), Tag.Byte(0))
+        fields.insert(String("ambient_light"), Tag.Float(0.0))
+    }
+    return some(Tag.Compound(fields))
+}
+
+@test
+fn only_the_end_loses_its_sky_light() {
+    for (effects, sky, ambient) in [("minecraft:the_end", 0i8, 0.0f32), ("minecraft:overworld", 1i8, 0.25f32)] {
+        var fields = LinkedMap<String, Tag>()
+        fields.insert(String("effects"), Tag.String(String(effects)))
+        fields.insert(String("has_skylight"), Tag.Byte(1))
+        fields.insert(String("ambient_light"), Tag.Float(0.25))
+        fields.insert(String("height"), Tag.Int(256))
+        let tag = without_flashes(some(Tag.Compound(fields.copy())))
+        fields.insert(String("has_skylight"), Tag.Byte(sky))
+        fields.insert(String("ambient_light"), Tag.Float(ambient))
+        assert(tag == some(Tag.Compound(fields)), "{effects}")
     }
 }
