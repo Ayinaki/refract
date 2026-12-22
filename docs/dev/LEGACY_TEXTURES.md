@@ -17,9 +17,9 @@ repository, the plugin file, a release, a CI cache or an artifact, screenshots w
 
 - **Every missing item has its own look on 1.14 and newer.** 809 items on 1.14.4, 28 on 26.3, with
   Minecraft's own models and textures.
-- **Blocks are harder, and three have a look so far**, on 1.8 and 1.16.5. From 1.13 on about a third of the missing
-  ones can get one: full cubes, leaves, plants and flat things. Stairs, slabs, walls, fences and everything a game
-  draws in code can't.
+- **Blocks are harder.** A game has only so many states to spare. 1.16.5 shows 209 of the 548 blocks it lacks as they are, and
+  1.21.1 65 of 251: full cubes, leaves, plants, flat things, doors, trapdoors and fence gates. Most stairs and slabs, all walls and fences,
+  and everything a game draws in code can't have their look. [BLOCK_LOOKS](../BLOCK_LOOKS.md) lists every block with the reason. The other versions follow.
 - **On 1.8 to 1.12 there is little to gain.** There are looks to spare for about 60 of 900 missing blocks, and
   items can hardly be told apart.
 - **1.8 has a setting of its own, off.** 1.8.7 to 1.8.9 crash when a player says yes to a server's pack and
@@ -74,32 +74,46 @@ is sent as a state the real thing never uses. So the engine needs *carriers*: tw
 that look and act the same. Real blocks go out as the one, the stand-in as the other, and the pack restyles
 that other. An oak sapling, for example, has a hidden growth stage that nobody can see.
 
-The next table counts carriers against missing blocks, those with the fewest looks first. It is an upper
-limit by counting, not a finished list: some carriers will turn out wrong for a block.
+**[BLOCK_LOOKS](../BLOCK_LOOKS.md) has the counts and the lists**, written by the tool that makes the packs: for each version what every missing block
+gets, and if nothing, why; and what each kind of carrier gives. Before there was a tool the carriers were counted by hand, as an upper limit: 182 blocks on 1.16.5, 60 on
+1.21.1. The tool finds more, because it looks at every state of every block. For the versions it hasn't done yet the hand count still stands:
 
-| Client | Missing blocks | Can get a look | Full cubes | Leaves | Plants and flat | Doors | Trapdoors | Gates |
-|---|---|---|---|---|---|---|---|---|
-| 1.8.9 | 909 | 56 | 13 of 228 | 0 of 8 | 43 of 87 | 0 of 15 | 0 of 20 | 0 of 7 |
-| 1.12.2 | 860 | 60 | 17 of 204 | 0 of 8 | 43 of 86 | 0 of 15 | 0 of 20 | 0 of 7 |
-| 1.13.2 | 710 | 196 | 126 of 179 | 8 of 8 | 42 of 50 | 7 of 15 | 7 of 15 | 6 of 7 |
-| 1.14.4 | 635 | 191 | 124 of 172 | 8 of 8 | 39 of 46 | 7 of 15 | 7 of 15 | 6 of 7 |
-| 1.16.5 | 548 | 182 | 124 of 137 | 8 of 8 | 27 of 33 | 9 of 13 | 9 of 13 | 5 of 5 |
-| 1.19.2 | 378 | 125 | 76 of 76 | 5 of 5 | 20 of 22 | 10 of 12 | 10 of 12 | 4 of 4 |
-| 1.20.1 | 308 | 107 | 65 of 65 | 4 of 4 | 16 of 17 | 10 of 10 | 10 of 10 | 2 of 2 |
-| 1.21.1 | 251 | 60 | 34 of 34 | 4 of 4 | 16 of 17 | 2 of 2 | 2 of 2 | 2 of 2 |
-| 1.21.11 | 145 | 31 | 22 of 22 | 3 of 3 | 3 of 3 | 1 of 1 | 1 of 1 | 1 of 1 |
+| Client | Missing blocks | Can get a look | | Client | Missing blocks | Can get a look |
+|---|---|---|---|---|---|---|
+| 1.8.9 | 909 | 56 | | 1.19.2 | 378 | 125 |
+| 1.12.2 | 860 | 60 | | 1.20.1 | 308 | 107 |
+| 1.13.2 | 710 | 196 | | 1.21.11 | 145 | 31 |
+| 1.14.4 | 635 | 191 | | | | |
 
-What is left is stairs, slabs, walls, fences, panes, buttons, pressure plates, carpets, and what the
-game draws in code: chests, signs, beds, heads, shulker boxes. Nearly all of their states are in use.
+### Which states are carriers
 
-- **From 1.13 most cubes ride on note blocks and leaves.** A note block has 50 notes and signals that all look
-  alike, times its instruments. One goes to the real note block and 49 are free. The instruments can't be
-  used: the game changes them itself when the block below changes. The real one loses the colour
-  of its note particle.
-- **Tripwire suits plants and flat things.** It is drawn with transparency, and "powered" and "disarmed" show
-  nowhere, which leaves 96 looks to spare. Not used yet.
-- **Render layers are fixed per block.** Pressure plates and note blocks are drawn without transparency,
-  so leaf litter is cut out as geometry. Glass and grates have to ride on leaves.
+`tools/textures/carriers.js` has a short list of properties, by the class of the block, that change nothing a player notices, each read in the game's own code. The
+tool then goes by the game, not by the list: two states are carriers only if the client's own files draw them the same, model for model, and
+the client itself (`facts/BlockFacts.java`, which starts its registries) says that they are the same to bump into, aim at and dig, sound the same, and take and give as much
+light. What the code was read for besides is what the client does by itself:
+
+| | What it means for a carrier |
+|---|---|
+| **A click** on a note block, dispenser, dropper, crafter, hopper, lectern or daylight detector is the client's own | It sends the click and does nothing more: what the other hand holds isn't used. A block costs more on such a carrier |
+| **Doors, trapdoors and gates open** before the server has answered | They carry only doors, trapdoors and gates, where that is right |
+| **A change beside it**, up to 1.18.2: a note block takes its instrument from the block below, a tripwire ties itself to the next, vines and kelp grow a body, a sapling on stone is gone. The client does so when the player digs or builds, and keeps it | The server is asked what is there once it has done the action, and the client told again (`Ctx.ask_around`). For one round trip such a block can look wrong. Those that players meet most sit on the notes of the harp, which digging below doesn't change |
+| **A dig**: from 1.19 on the client puts back what the server didn't grant, and says only once that it hit a block that breaks at a touch | A block that takes time can't go on one that doesn't: it would never break. This costs 1.21.1 its buttons and pressure plates |
+| **What stands beside it**: a side that a carrier covers isn't drawn | The look has to cover it too, or there is a hole in the world |
+| **How it is drawn**: with holes, without, or see-through, fixed for each block | A look with holes goes on a carrier drawn without in *pieces*: its faces cut along the holes in the picture. That also helps on tripwire up to 1.16.5, where the see-through dots of one face hide the faces behind |
+| **Its color**: leaves, plants and a few more are colored by the biome | A look without that color loses the mark in the model that asks for it. One with it, on a carrier without, has its picture painted in the color of a forest |
+
+What a real block loses by lending states: a note block's particle keeps its color, but up to 1.18.2 nothing else says what its instrument is. Leaves, honey,
+signals and ages show nowhere.
+
+### Which look goes where
+
+A block gets its look only if all its states can have one, and if on no point it is worse than its stand-in of today in what a player bumps into, swims in, climbs, slides on or sees by.
+Of the carriers that pass, the tool takes the one that costs least (`match.js`): digging time and sound first, then what a click does, then what is aimed at. A carrier that takes over three seconds and four times
+as long to dig as the real block is refused.
+
+The order is a rule too (`wanted.js`): first what the ground is made of, then what stands on it or lies in it, both by the newest game's own files for making worlds,
+then what is crafted, then the rest. Within each, the more of those files name a block for each state it takes, the earlier it comes: a crystal that needs twelve states waits for twelve plants
+that need one.
 
 Items are easier:
 
@@ -206,16 +220,15 @@ has the stand-in's own model again with one line more for each number. From 1.21
 The game colors some items by itself, such as leaves and spawn eggs, and draws others by code, such as
 shields. Where the stand-in is one of those, the item goes as another one, under its own name.
 
-**Blocks.** So far there are three, on 1.8 to 1.8.9 (47) and on 1.16.2 to 1.16.5 (751 to 754): leaf litter with
-every facing and amount, a full block (moss) and a plant (torchflower).
+**Blocks.** On 1.16.2 to 1.16.5 and 1.21 to 1.21.1 a tool finds which block goes on which carrier (section 3). On 1.8 to 1.8.9 there are three, chosen by hand: leaf
+litter with every facing and amount, a full block (moss) and a plant (torchflower).
 
-| Stand-in | Carrier | The real block then goes as |
+| Stand-in on 1.8.9 | Carrier | The real block then goes as |
 |---|---|---|
 | Leaf litter, 16 states | The two weighted pressure plates with a signal of 2 to 15 | Signal 1, which looks the same |
 | Torchflower | Oak sapling about to grow | Oak sapling |
-| Moss block, 1.16.5 | Note block, note 1 | Note block, note 0 |
-| Moss block, 1.8.9 | Infested mossy stone bricks | Mossy stone bricks |
-| Leaf litter and moss as items, 1.8.9 | Infested cobblestone and infested mossy stone bricks | The plain block, under its own name |
+| Moss block | Infested mossy stone bricks | Mossy stone bricks |
+| Leaf litter and moss as items | Infested cobblestone and infested mossy stone bricks | The plain block, under its own name |
 
 **Where it comes from.** [`tools/textures`](../../tools/textures/README.md) reads the missing items from the engine's
 mappings and their models from the newest client, and works out for every version which files a pack needs and
@@ -228,7 +241,7 @@ of asynchronous steps, one a call, because a call has 10 ms and keeps nothing in
 
 1. Look in `plugins/refract/files/textures`. If every pack is there, go on to step 5.
 2. Fetch each part, compare its SHA-256, take the textures out and compare each one's CRC.
-3. Change the files that need it, 128 a step.
+3. Change the files that need it, 16 a step.
 4. Make each pack (`engine/textures`), 768 files a step, and compare its SHA-1 with the one the engine offers. The
    recipe is fixed, so every server makes the same bytes, and the hash can be in the engine.
 5. Publish each pack. Calcite takes a copy and its SHA-1, which has to be the engine's. If one is damaged they are all
@@ -251,6 +264,9 @@ chain over if it hasn't moved, three times in all.
 - **Pictures** (`engine/textures/picture.calx`): leaf litter is grey in the file and coloured by the biome, so it gets the
   colour of a forest's dry leaves, and because plates are drawn without transparency its model is cut out along
   the picture's edges.
+
+- **Models in pieces** (`engine/textures/cutout.calx`): the plugin reads the model and its pictures and cuts each face along the holes. The recipe says only which files. The most any block gets
+  is 110 faces.
 
 **Offering it.** The plugin asks Calcite for the address as the connection's translator is made and hands it over with
 the settings (`Settings.pack_url`). `engine/steps/s777_778/packs.calx` makes the offer and reads the answer, and `looks.calx` changes what is
@@ -307,7 +323,7 @@ the pictures. How a pack is shared is in `tools/textures/made.json`.
 
 What is off, all of it in the items and none in how a pack gets there:
 
-1. `cherry_leaves` (up to 1.19.3), `pale_oak_leaves` (up to 1.20.6) and `mangrove_leaves` (up to 1.18.2) are tinted green.
+1. As items, `cherry_leaves` (up to 1.19.3), `pale_oak_leaves` (up to 1.20.6) and `mangrove_leaves` (up to 1.18.2) are tinted green.
 2. The light falls on `calibrated_sculk_sensor` (up to 1.16.5) and `shelf_mushroom` (1.15.2 to 1.16.5) from another side.
 3. `piglin_head` (up to 1.19.2) is Refract's own model and has its ears closer to the head; `decorated_pot` (up to 1.19.3) is darker.
 4. `ominous_bottle` shimmers as if enchanted, up to 1.20.4.
@@ -342,5 +358,5 @@ Known gaps:
 ## What comes next
 
 1. On 1.8, a message in the chat that explains the folder and offers the pack to players who have made it.
-2. Carriers for the blocks of 1.13 to 1.21.11, those players meet most first. The counts above say how many fit.
-   Then 1.8 to 1.12.
+2. The blocks of the other versions, with the same tool: 1.13 to 26.3 first, then 1.8 to 1.12.2.
+3. A block picked with the middle mouse button in creative mode comes as the item of its carrier up to 1.21.3, a note block for deepslate, because the client works that out by itself.

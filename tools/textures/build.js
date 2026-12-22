@@ -1,5 +1,6 @@
 // Makes the engine's part of the packs: the recipe the plugin makes them by (engine/gen/textures.bin)
-// and what the engine sends as what to a client that has one (engine/gen/looks.bin).
+// and what the engine sends as what to a client that has one (engine/gen/looks.bin). It says what came of the
+// blocks in docs/BLOCK_LOOKS.md.
 //
 // It reads which items and blocks each older game lacks from the engine's own mappings, and what they
 // look like from Minecraft's clients, which it fetches to build/textures. `--check` needs none of them
@@ -23,6 +24,7 @@ import { BLOCKS } from './looks.js'
 import { above, below } from './mappings.js'
 import { ASKS } from './match.js'
 import { Bytes, finish, plan, recipe } from './recipe.js'
+import { counts, report } from './report.js'
 import { faults, strangers } from './verify.js'
 import { met } from './wanted.js'
 
@@ -33,6 +35,7 @@ const GEN = path.join(ROOT, 'engine/gen')
 const MADE = path.join(HERE, 'made.json')
 // What facts/fetch.mjs wrote.
 const FACTS = path.join(OUT, 'facts')
+const PAGE = path.join(ROOT, 'docs/BLOCK_LOOKS.md')
 
 /** Pairs of state IDs for `pairs` of looks.js, in order and without those that change nothing. */
 export function resolve (pairs) {
@@ -172,6 +175,13 @@ function turning ({ shown, states }, pairs, down) {
 // The files of the client that `made` of files.js is made from.
 const filesOf = ({ file, pictures = [] }) => [file, ...pictures.map(p => p.file)].filter(Boolean)
 
+// The games that speak `protocols`, as `1.16.2 to 1.16.5`.
+function spoken (protocols, newest, folder) {
+  const all = JSON.parse(fs.readFileSync(path.join(folder, 'data/pc/common/protocolVersions.json'), 'utf8'))
+  const names = all.filter(v => protocols.includes(v.version) && /^\d+(\.\d+)+$/.test(v.minecraftVersion)).sort((a, b) => a.dataVersion - b.dataVersion).map(v => v.minecraftVersion)
+  return !names.length || names[0] === newest ? newest : `${names[0]} to ${newest}`
+}
+
 /** How a client with the pack tells its items apart. The numbers are those of `How` in looks.calx. */
 const how = protocol => protocol < 477 ? 0 : protocol < NAMED ? 1 : 2
 
@@ -277,7 +287,7 @@ async function main () {
   const versions = there.map((p, i) => {
     const { sha1, size, files } = done.sizes[i]
     if (said.get(p.protocols[0]) !== sha1) throw new Error(`the engine makes another pack for ${p.version}: ${said.get(p.protocols[0])}, not ${sha1}`)
-    return { version: p.version, protocols: p.protocols, missingItems: p.lacks, items: p.items.length, states: p.states.reduce((n, r) => n + r[1], 0), files, size, sha1 }
+    return { version: p.version, protocols: p.protocols, missingItems: p.lacks, items: p.items.length, states: p.states.reduce((n, r) => n + r[1], 0), files, size, sha1, ...(p.chosen && { blocks: counts(p.chosen) }) }
   })
   const wrong = there.flatMap((p, i) => {
     const zip = new Jar(p.version, '', fs.readFileSync(path.join(OUT, `${done.sizes[i].sha1}.zip`)))
@@ -286,6 +296,7 @@ async function main () {
   })
   if (wrong.length) throw new Error(`${wrong.length} faults in the packs:\n${wrong.slice(0, 40).join('\n')}`)
   const { parts, files } = first.where
+  if (!asked) fs.writeFileSync(PAGE, report(there.filter(p => p.chosen).map(p => ({ versions: spoken(p.protocols, p.version, options['minecraft-data']), chosen: p.chosen }))))
   if (!asked) fs.writeFileSync(MADE, `{
   "inputs": ${JSON.stringify(inputs())},
   "version": ${JSON.stringify(VERSION)},
