@@ -23,6 +23,7 @@ import riders from './riders.js'
 import displays from './displays.js'
 import clickAreas from './click-areas.js'
 import fastClicks from './fast-clicks.js'
+import steadyClicks from './steady-clicks.js'
 import sneak from './sneak.js'
 import effects from './effects.js'
 import vitals from './vitals.js'
@@ -81,7 +82,7 @@ export const STAGES = [
   window,
   guesses,
   crossing,
-  fastClicks,
+  fastClicks, steadyClicks,
   use,
   sneak,
   effects,
