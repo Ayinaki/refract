@@ -619,3 +619,25 @@ fn a_registry_s_own_rules_go_before_inherited_ones() {
         assert(found.name == to, "{name} is {found.name}")
     }
 }
+
+fn typed(v: str) -> List<(String, String)> {
+    return [(String("type"), String(v))]
+}
+
+@test
+fn two_slabs_on_each_other_go_where_their_whole_block_goes() {
+    var src = space_of(["stone", "brick_slab", "brick_slab", "bricks", "mud_slab", "mud_slab", "mud"])
+    src.props = [[], typed("bottom"), typed("double"), [], typed("bottom"), typed("double"), []]
+    src.index.insert(String("brick_slab"), [1, 2])
+    src.index.insert(String("mud_slab"), [4, 5])
+    var dst = space_of(["stone", "bricks", "dirt", "stone_slab", "stone_slab"])
+    dst.props = [[], [], [], typed("bottom"), typed("double")]
+    dst.index.insert(String("stone_slab"), [3, 4])
+    dst.target = [true, true, true, true, true]
+    var rules = Rules.new()
+    parse_rules(mut rules, "t", "shape block *_slab -> stone_slab\nfallback block mud -> dirt\nfallback block @default -> stone\n")!
+    let b = build(src, dst, BLOCK_STATE, "s000_001", true, rules)
+    // One slab stays a slab. Two are bricks where the game has those, and what mud is where it hasn't.
+    assert(b.table == [0, 3, 1, 1, 3, 2, 2], "{b.table}")
+    assert(whole_of("oak_stairs", src) == none and whole_of("oak_slab", src) == none)
+}

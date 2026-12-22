@@ -121,6 +121,9 @@ light. What the code was read for besides is what the client does by itself:
 | **How it is drawn**: with holes, without, or see-through, fixed for each block | A look with holes goes on a carrier drawn without in *pieces*: its faces cut along the holes in the picture. That also helps on tripwire up to 1.16.5, where the see-through dots of one face hide the faces behind |
 | **Its color**: leaves, plants and a few more are colored by the biome | A look without that color loses the mark in the model that asks for it. One with it, on a carrier without, has its picture painted in the color of a forest |
 
+Two slabs on each other are drawn as the whole block of their material. Where that one has a carrier, they go on the same (`doubled` in `tools/textures/match.js`), which
+takes no state from anyone. One slab alone stays a stand-in, so such a slab isn't counted among the blocks that are shown.
+
 What a real block loses by lending states: a note block's particle keeps its color, but up to 1.18.2 nothing else says what its instrument is. Leaves, honey,
 signals and ages show nowhere.
 

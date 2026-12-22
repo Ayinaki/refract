@@ -91,6 +91,19 @@ test('what is drawn alike shares a state', () => {
   assert.equal(free.length, 2)
 })
 
+test('two slabs on each other go where their whole block goes, and one stays what it was', () => {
+  const { spare } = spareOf(game({ target: TARGET }))
+  const slab = (name, own) => block(`${name}_slab`, ['bottom', 'double'].map(type => {
+    const whole = type === 'double'
+    return look({ name: whole ? name : `${name} ${type}`, props: { type }, opaque: whole, shape: { shape: whole ? 'cube' : 'boxes', veil: 0 }, is: whole ? is() : is({ outline: [[0, 0, 0, 16, 8, 16]] }) })
+  }), { class: 'SlabBlock', ...own })
+  const found = match([slab('slate'), block('slate', [look({ name: 'slate' })]), slab('chalk')], spare, () => now, 754)
+  assert.deepEqual(found.shown.map(s => s.block.name), ['slate'])
+  assert.deepEqual(found.left.map(l => l.block.name), ['slate_slab', 'chalk_slab'])
+  assert.deepEqual(found.doubles.map(d => [d.look.drawn, d.look.props.type, d.carrier]), [['slate', 'double', found.shown[0].looks[0].carrier]])
+  assert.equal(found.free.length, 2)
+})
+
 test('no carrier is worse than the stand-in where the player would feel it', () => {
   const why = (carrier, wanted, own = {}, protocol = 754) => match([block('new', [look(wanted)], own)], spareOf(game({ target: { ...TARGET, ...carrier } })).spare, () => ({ ...now, is: wanted.is ?? now.is }), protocol).left[0]?.why
   assert.equal(why({}, {}), undefined)
