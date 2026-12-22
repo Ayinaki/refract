@@ -1,6 +1,6 @@
 # Runs Mojang's own client against Calcite with Refract, on a hidden display, and keeps its log and
-# screenshots. Started by hand only, and not a required check: a client that fails to start must
-# not hold up a merge. How to ask for a run: docs/dev/REAL_CLIENTS.md.
+# screenshots. Started by hand, or by release-file.yml with the file it builds, and not a required check: a client that
+# fails to start must not hold up a merge. How to ask for a run: docs/dev/REAL_CLIENTS.md.
 #
 # The client, its libraries, assets and Java come from Mojang's servers in each job and go with
 # the runner. They are never put in the repository, a cache or an artifact. The upload steps take
@@ -55,6 +55,17 @@ on:
       bots:
         description: "Also run this program of tests/harness/bin on Linux, with its options, such as: textures.js --restarts 1.16.5"
         default: ""
+  # The same, for release-file.yml. `file_run` is then its own run, and the first job waits for the file.
+  workflow_call:
+    inputs:
+      versions: { type: string, required: true }
+      scenario: { type: string, required: true }
+      control: { type: boolean, required: true }
+      ref: { type: string, required: true }
+      calcite: { type: string, required: true }
+      file_run: { type: string, required: true }
+      at_once: { type: string, required: true }
+      per_machine: { type: string, required: true }
 
 permissions:
   contents: read
@@ -109,12 +120,14 @@ jobs:
         run: echo "COMMIT=$(sed -n 's/^COMMIT=//p' refract/plugin/get-sdk.sh)" >> "$GITHUB_ENV"
 
       - name: Cache Calx
+        if: inputs.file_run == ''
         uses: actions/cache@v4
         with:
           path: ~/.calx
           key: calx-${{ runner.os }}-${{ env.CALX_RELEASE }}
 
       - name: Install Calx
+        if: inputs.file_run == ''
         run: |
           bash harness/.github/scripts/install-calx.sh
           echo "$HOME/.calx/bin" >> "$GITHUB_PATH"
@@ -132,8 +145,14 @@ jobs:
         with:
           store: true
 
-      - name: Take the file of a release
-        if: inputs.file_run != ''
+      - name: Wait for the file this run builds
+        if: inputs.file_run == github.run_id
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash harness/.github/scripts/wait-for-artifact.sh refract-release bundle refract.calcite
+
+      - name: Take the file of another run
+        if: inputs.file_run != '' && inputs.file_run != github.run_id
         uses: actions/download-artifact@v4
         with:
           name: refract-release
@@ -254,6 +273,8 @@ jobs:
             ${{ runner.temp }}/out/client-${{ matrix.versions[0] }}/**/*.json
             ${{ runner.temp }}/out/client-${{ matrix.versions[0] }}/**/shots/*.png
           retention-days: 14
+          # Pictures don't get smaller, and trying took ten seconds.
+          compression-level: 1
       - uses: actions/upload-artifact@v4
         if: always() && matrix.versions[1]
         with:
@@ -265,6 +286,7 @@ jobs:
             ${{ runner.temp }}/out/client-${{ matrix.versions[1] }}/**/*.json
             ${{ runner.temp }}/out/client-${{ matrix.versions[1] }}/**/shots/*.png
           retention-days: 14
+          compression-level: 1
 
   # Not the game but the harness's bots, for what only Linux shows, such as a hot restart.
   bots:

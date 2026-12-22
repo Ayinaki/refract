@@ -56,16 +56,18 @@ Without that call a translator has the defaults.
 
 1. **The version** goes in `plugin/plugin.toml`, `plugin/calx.toml`, `engine/calx.toml` and `engine/refract.calx`, and `cd tools/brand && node build.js --release <version>`
    draws the picture. The texts go in `docs/dev/releases/<version>/`: `github.md`, `directory.txt` (2,000 characters at most) and `discord.md`. [RELEASE_NEWS](RELEASE_NEWS.md) has the form.
-2. **The file** is built in GitHub's workflow, from one commit of `main` on which `ci` is green:
+2. **The file, and everything that plays it**, is one run of GitHub's workflow, from one commit of `main` on which `ci` is green:
 
    ```sh
    gh workflow run release-file.yml -f ref=$(git rev-parse origin/main) -f calcite=nightly-2026-12-22 -f before=v0.1.0
    ```
 
-   It builds both libraries, packs them with the public Calcite named there, and checks that the Linux one runs wherever Calcite's own nightly does. Then it plays
-   **that very file** on that Calcite, on Linux and Windows: dropped into a server nobody has set up, after a restart, after an update from the version before,
-   and a whole session with each of the 52 versions, four at a time on four machines for each system. The artifact `refract-release` has `refract.calcite`, `SHA256SUMS` and `BUILD.txt`.
-3. **Mojang's own client** plays the same file on all 52 versions, in four groups. [REAL_CLIENTS](REAL_CLIENTS.md#all-52-before-a-release) has the groups and what to look for in the pictures.
+   It builds both libraries, packs them with the public Calcite named there, and checks that the Linux one runs wherever Calcite's own nightly does. Then **that very file**
+   is played on that Calcite: on Linux and Windows dropped into a server nobody has set up, after a restart, after an update from the version before,
+   and in a whole session with each of the 52 versions, four at a time on four machines for each system. And Mojang's own client visits it with all 52.
+   The artifact `refract-release` has `refract.calcite`, `SHA256SUMS` and `BUILD.txt`. The run takes all 40 machines GitHub gives the account, so ask first when others work
+   ([CI](CI.md#the-round-before-a-release)).
+3. **The pictures** of the 52 visits have to be looked at. [REAL_CLIENTS](REAL_CLIENTS.md#all-52-before-a-release) says what to look for.
 4. **The release** is a draft until somebody has read it: `gh release create v<version> --draft --target <commit> --title "Refract <version> for Calcite 26.4.1" --notes-file docs/dev/releases/<version>/github.md refract.calcite SHA256SUMS`.
    A draft makes no tag. Publishing it does.
 5. **Calcite's plugin directory** takes the same file, see [below](#the-plugin-directory).
