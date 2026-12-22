@@ -85,6 +85,9 @@ fn enchantments(tag: mut Tag, src: str, dst: str, to_old: bool) {
 // Use the 1.12 entity names in EntityTag, including the two illagers.
 const EGGS: [str; 51] = ["bat", "blaze", "cave_spider", "chicken", "cod", "cow", "creeper", "dolphin", "donkey", "drowned", "elder_guardian", "enderman", "endermite", "evocation_illager", "ghast", "guardian", "horse", "husk", "llama", "magma_cube", "mooshroom", "mule", "ocelot", "parrot", "phantom", "pig", "polar_bear", "pufferfish", "rabbit", "salmon", "sheep", "shulker", "silverfish", "skeleton", "skeleton_horse", "slime", "spider", "squid", "stray", "tropical_fish", "turtle", "vex", "villager", "vindication_illager", "witch", "wither_skeleton", "wolf", "zombie", "zombie_horse", "zombie_pigman", "zombie_villager"]
 
+/// The mob of spawn egg `index` among 1.13's, by its 1.12 name.
+pub fn egg_mob(index: i32) -> str { return EGGS[usize.wrap(index)] }
+
 /// The English name of a mob's spawn egg, by the mob's 1.12 name, or "".
 pub fn egg_label(mob: String) -> str {
     for (i, kind) in EGGS.enumerate() {
@@ -112,6 +115,16 @@ fn new_name(name: String) -> String {
     return json_name(name.trim_prefix("§r"))
 }
 
+// The list of what is in a box is gray, and a name that begins with a reset would be white.
+fn unreset(tag: mut Tag) {
+    let shown = tag.remove(String("display")) else return
+    var display = shown
+    if let name = (display.get(String("Name")) ?? Tag.End).as_str() {
+        _ = display.insert(String("Name"), Tag.String(name.trim_prefix("§r")))
+    }
+    _ = tag.insert(String("display"), display)
+}
+
 fn convert(tag: mut Tag, to_old: bool) {
     if let display = tag.remove(String("display")) {
         var d = display
@@ -124,6 +137,21 @@ fn convert(tag: mut Tag, to_old: bool) {
     if let block = tag.remove(String("BlockEntityTag")) {
         var data = block
         patterns(mut data)
+        // What is in a box has its numbers already (`steps.s765_766.items`).
+        if let Tag.List(stacks) = data.remove(String("Items")) ?? Tag.End {
+            var kept: List<Tag> = []
+            for stack in stacks {
+                var one = stack.copy()
+                if let inner = one.remove(String("tag")) {
+                    var own_tag = inner
+                    convert(mut own_tag, to_old)
+                    if to_old { unreset(mut own_tag) }
+                    _ = one.insert(String("tag"), own_tag)
+                }
+                kept.push(one)
+            }
+            _ = data.insert(String("Items"), Tag.List(kept))
+        }
         // A shield's own color counts the same way.
         if let color = (data.get(String("Base")) ?? Tag.End).as_int() {
             _ = data.insert(String("Base"), Tag.Int(15 - i32.wrap(color)))
@@ -269,6 +297,31 @@ fn enchantment_ids_and_spawn_egg_entity_tags_round_trip() ! Error {
     var flat = Writer.new()
     try up(s, mut legacy, mut flat)
     assert(to_hex(flat.into_bytes()) == "02a90100")
+}
+
+@test
+fn a_name_in_a_box_is_plain_text() ! Error {
+    // 1.12 shows a name as it is written, and 1.13 has it as JSON.
+    var display = empty()
+    _ = display.insert(String("Name"), Tag.String(String("\"Old friend\"")))
+    var tag = empty()
+    _ = tag.insert(String("display"), display)
+    var sword = empty()
+    _ = sword.insert(String("id"), Tag.String(String("276")))
+    _ = sword.insert(String("tag"), tag)
+    var held = empty()
+    _ = held.insert(String("Items"), Tag.List([sword]))
+    var box = empty()
+    _ = box.insert(String("BlockEntityTag"), held)
+    let before = box.to_snbt()
+    convert(mut box, true)
+    assert(box.to_snbt().contains("Name:\"Old friend\""), "{box.to_snbt()}")
+    convert(mut box, false)
+    assert(box.to_snbt() == before, "{box.to_snbt()}")
+    // A stand-in's name, which in the hand begins with a reset.
+    var upright = try parse_snbt("\{BlockEntityTag:\{Items:[\{tag:\{display:\{Name:'\{\"text\":\"Mace\",\"italic\":false\}'\}\}\}]\}\}")
+    convert(mut upright, true)
+    assert(upright.to_snbt().contains("Name:\"Mace\""), "{upright}")
 }
 
 @test

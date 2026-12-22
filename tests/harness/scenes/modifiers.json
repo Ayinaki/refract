@@ -1,0 +1,9 @@
+{
+  "names": true,
+  "items": [
+    "diamond_sword[attribute_modifiers=[{type:\"attack_damage\",id:\"refract:strong\",amount:12,operation:\"add_value\",slot:\"mainhand\"},{type:\"attack_speed\",id:\"refract:slow\",amount:-3,operation:\"add_value\",slot:\"mainhand\"},{type:\"attack_knockback\",id:\"refract:push\",amount:2,operation:\"add_value\",slot:\"mainhand\"}]]",
+    "netherite_chestplate[attribute_modifiers=[{type:\"max_health\",id:\"refract:life\",amount:4,operation:\"add_value\",slot:\"chest\"},{type:\"armor\",id:\"refract:hard\",amount:10,operation:\"add_value\",slot:\"chest\"}]]",
+    "stick[attribute_modifiers=[{type:\"movement_speed\",id:\"refract:fast\",amount:0.25,operation:\"add_multiplied_base\",slot:\"hand\"},{type:\"knockback_resistance\",id:\"refract:firm\",amount:0.5,operation:\"add_value\",slot:\"offhand\"}]]",
+    "diamond_sword"
+  ]
+}

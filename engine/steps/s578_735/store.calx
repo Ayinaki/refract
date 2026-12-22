@@ -138,6 +138,17 @@ pub fn attribute(key: String) -> String {
     return out
 }
 
+/// The other way: `generic.maxHealth` to `minecraft:generic.max_health`.
+pub fn attribute_up(key: String) -> String {
+    var out = String(if key.contains(":") { "" } else { "minecraft:" })
+    for i in 0usize..key.len() {
+        let b = key.byte_at(i)
+        if b >= b'A' and b <= b'Z' { out.push_str("_") }
+        out.push_str(key[i..i + 1usize].to_lower_root())
+    }
+    return out
+}
+
 pub struct Store {
     /// Registry IDs from 1.16 to 1.15.2.
     pub down: Ids
@@ -212,4 +223,7 @@ fn attribute_keys_lose_their_namespace_and_underscores() {
     assert(attribute(String("generic.armor")) == "generic.armor")
     assert(attribute(String("minecraft:zombie.spawn_reinforcements")) == "zombie.spawnReinforcements")
     assert(attribute(String("minecraft:horse.jump_strength")) == "horse.jumpStrength")
+    for key in ["minecraft:generic.max_health", "minecraft:generic.armor", "minecraft:zombie.spawn_reinforcements"] {
+        assert(attribute_up(attribute(String(key))) == key)
+    }
 }

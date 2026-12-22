@@ -16,13 +16,15 @@ module steps.s777_778.entry
 
 import state.{Bound, Dir, State}
 import step.{Step, Table}
-import steps.s777_778.clientbound.{ActionsDone, AddEntityMotion, AddTransientBlock, Advancements, AwardStats, BlockAction, BlockChange, Chunk, ChunkBiomes, ContainerContent, ContainerSetSlot, DebugBlockValue, DebugChunkValue, DebugEntityValue, DebugEvent, EntityMetadata, Explode, LevelEvent, LevelParticles, Login, MerchantOffers, MoveEntityPos, MoveEntityPosRot, MultiBlockChange, OpenScreen, PlaceGhostRecipe, RecipeBookAdd, RemoveEntities, RemoveMobEffect, Respawn, SetCursorItem, SetData, SetEquipment, SetPlayerInventory, Sound, SoundEntity, SpawnEntity, SyncEntityPosition, Transfer, UnloadChunk, UpdateMobEffect, UpdateRecipes}
+import steps.s777_778.clientbound.{ActionsDone, AddEntityMotion, AddTransientBlock, Advancements, AwardStats, BlockAction, BlockChange, BlockEntityData, Chunk, ChunkBiomes, ContainerContent, ContainerSetSlot, DebugBlockValue, DebugChunkValue, DebugEntityValue, DebugEvent, EntityMetadata, Explode, LevelEvent, LevelParticles, Login, MerchantOffers, MoveEntityPos, MoveEntityPosRot, MultiBlockChange, OpenScreen, PlaceGhostRecipe, PlayerChat, RecipeBookAdd, RemoveEntities, RemoveMobEffect, Respawn, SetCursorItem, SetData, SetEquipment, SetPlayerInventory, Sound, SoundEntity, SpawnEntity, SyncEntityPosition, Teams, Transfer, UnloadChunk, UpdateMobEffect, UpdateRecipes}
 import steps.s777_778.commands.{Commands}
 import steps.s777_778.login.{LoginFinished, ProxyLogin}
 import steps.s777_778.packs.{Answer, Left, Offer, OtherPack, PackGone}
 import steps.s777_778.registries.{RegistryData, UpdateTags}
 import steps.s777_778.serverbound.{ContainerClick, PlayerAction, SetCreativeModeSlot, UseItemOn}
-import steps.s777_778.store.{Store, new_store}
+import steps.s777_778.store.{Store, new_store, serve}
+import types.text.{NEW_FORM_FROM}
+import types.text_packets.{OneText, ShowDialog, texts}
 
 pub fn step() -> Step {
     var t = Table<Store>.new(777, 778)
@@ -105,10 +107,20 @@ pub fn step() -> Step {
     t.custom<Left>(down, play, cb, "custom_payload")
     t.custom<Answer>(down, play, sb, "resource_pack_receive")
 
+    // Texts, for clients whose own step would leave them as they are (`types.text_packets`). The handlers
+    // above that carry one write it themselves.
+    texts(mut t, NEW_FORM_FROM)
+    t.text<OneText>(config, "show_dialog", NEW_FORM_FROM)
+    t.text<ShowDialog>(play, "show_dialog", NEW_FORM_FROM)
+    t.text<OneText>(play, "test_instance_block_status", NEW_FORM_FROM)
+    t.rewrite<Teams>(down, play, cb, "teams")
+    t.rewrite<PlayerChat>(down, play, cb, "player_chat")
+    t.rewrite<BlockEntityData>(down, play, cb, "tile_entity_data")
+
     // Serverbound play.
     t.rewrite<PlayerAction>(down, play, sb, "block_dig")
     t.rewrite<UseItemOn>(down, play, sb, "block_place")
     t.rewrite<SetCreativeModeSlot>(down, play, sb, "set_creative_slot")
     t.rewrite<ContainerClick>(down, play, sb, "window_click")
-    return t.build(new_store)
+    return t.build_serving(new_store, serve)
 }

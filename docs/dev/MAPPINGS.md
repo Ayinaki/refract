@@ -216,6 +216,13 @@ On the way up the same step reads the mark, restores the item and removes them a
 them: a creative client's stack is kept as it is sent, and a renamed brown dye would not stack with
 leaf litter. A mark is only believed if the step does show that item as the one it is on.
 
+**A stack inside another one** is another matter below 1.20.5. A closed shulker box, a bundle and a loaded crossbow keep what
+they hold as NBT there, each item under its name, and a game leaves out an item it doesn't know without a word. No step looks in
+there. So the step that writes that NBT, `s765_766`, asks `engine/types/inside.calx` what the client at the end of the chain shows
+each item as, and writes that at once: the stand-in with its real name and this step's mark, the older name of an item that was
+renamed, and before 1.13 the number and the variant. The answer is the one the steps come to for a stack in the hand. It
+is worked out once per connection, at the login, for clients of 1.11 to 1.20.2; it takes up to 0.2 ms.
+
 Each step marks for itself, so a stack may carry several. Only the first adds a name. Where no name or
 mark is added: what a trade costs from 1.20.5 and slot displays that hold only an item, since neither
 has room for components. From 1.21.5 a click carries hashes of the client's stacks and is not
@@ -422,7 +429,8 @@ absent <protocol>[-<protocol>] <id>:<meta>[-<meta>] ... -- <why>
   rules that match a name give candidates, exact rules first, then the rest in file order. The
   first candidate the other side has wins. Candidates that don't exist become names to search
   from in turn, up to four rounds deep. After `prefix*` a candidate may end in `*` too and takes the
-  rest of the name: `granite_* -> brick_*` makes `granite_stairs` into `brick_stairs`.
+  rest of the name: `granite_* -> brick_*` makes `granite_stairs` into `brick_stairs`. After `*suffix` one may
+  begin with `*` in the same way: `*_concrete -> *_wool` keeps the color.
 - **shape** (`fallbacks.txt`): a fallback that gives the plain one of a kind, such as `*_stairs -> oak_stairs`
   or `*_sword -> iron_sword`. The whole search runs without these first, and with them only if it found
   nothing. Every kind of stairs is one rule away from oak, while polished tuff stairs are two from stone.

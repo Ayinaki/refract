@@ -3,7 +3,6 @@
 /// their sources; where a layout comes from somewhere else, the handler says so.
 module steps.s777_778.clientbound
 
-import nbt.tag.{Form, copy}
 import step.{Ctx, Handler}
 import steps.s777_778.chunk.{biome_sections, sections}
 import steps.s777_778.items.{SetOf}
@@ -16,6 +15,8 @@ import textures.alike.{sent_as}
 import types.cutting.{Cuts, item_set}
 import types.lpvec
 import types.substitute.{note}
+import types.text.{NEW_FORM_FROM, copy_down, copy_newest, copy_optional_down}
+import types.text_packets.{chat_type}
 import wire.{MAX_STRING, Position, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
@@ -376,7 +377,89 @@ impl Handler<Store> for Chunk {
         let bytes = out.into_bytes()
         ctx.w.varint(i32.wrap(bytes.len()))
         ctx.w.raw(bytes)
+        // The block entities: packed x and z, y, type and data.
+        let entities = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(entities))
+        for _ in 0usize..entities {
+            try ctx.r.copy_to(mut ctx.w, 3usize)
+            ctx.w.varint(try ctx.r.varint())
+            try copy_newest(mut ctx.r, mut ctx.w, mut ctx.words)
+        }
         ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `tile_entity_data` (vanilla `block_entity_data`): the texts in its data. The types are the same.
+pub struct BlockEntityData {}
+
+impl Handler<Store> for BlockEntityData {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        ctx.w.varint(try ctx.r.varint())
+        try copy_newest(mut ctx.r, mut ctx.w, mut ctx.words)
+    }
+}
+
+/// `teams` (vanilla `set_player_team`): the name, prefix and suffix of the modes that carry them (0,
+/// created; 2, changed).
+pub struct Teams {}
+
+impl Handler<Store> for Teams {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        let mode = try ctx.r.u8()
+        ctx.w.u8(mode)
+        if mode == 0 or mode == 2 {
+            for _ in 0..3 {
+                try copy_newest(mut ctx.r, mut ctx.w, mut ctx.words)
+            }
+        }
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `player_chat`: the unsigned content, the names and the chat type, if it is sent whole.
+pub struct PlayerChat {}
+
+impl Handler<Store> for PlayerChat {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        if ctx.words.client < NEW_FORM_FROM {
+            ctx.r.copy_rest_to(mut ctx.w)
+            return
+        }
+        // Global index, sender, index, the optional signature, the plain message, timestamp, salt.
+        ctx.w.varint(try ctx.r.varint())
+        try ctx.r.copy_to(mut ctx.w, 16usize)
+        ctx.w.varint(try ctx.r.varint())
+        let signed = try ctx.r.present()
+        ctx.w.present(signed)
+        if signed {
+            try ctx.r.copy_to(mut ctx.w, 256usize)
+        }
+        ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        try ctx.r.copy_to(mut ctx.w, 16usize)
+        // The last seen messages: an ID plus one, or 0 and a signature.
+        let seen = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(seen))
+        for _ in 0usize..seen {
+            let id = try ctx.r.varint()
+            ctx.w.varint(id)
+            if id == 0 {
+                try ctx.r.copy_to(mut ctx.w, 256usize)
+            }
+        }
+        try copy_optional_down(mut ctx.r, mut ctx.w, mut ctx.words)
+        // The filter: 2 (partially filtered) is followed by its bit set, in bytes.
+        let filter = try ctx.r.varint()
+        ctx.w.varint(filter)
+        if filter == 2 {
+            let bytes_of_mask = try ctx.r.count(MAX_LIST)
+            ctx.w.varint(i32.wrap(bytes_of_mask))
+            try ctx.r.copy_to(mut ctx.w, bytes_of_mask)
+        }
+        try chat_type(mut ctx.r, mut ctx.w, mut ctx.words)
+        try copy_down(mut ctx.r, mut ctx.w, mut ctx.words)
+        try copy_optional_down(mut ctx.r, mut ctx.w, mut ctx.words)
     }
 }
 
@@ -660,8 +743,8 @@ impl Handler<Store> for Advancements {
             let display = try ctx.r.present()
             ctx.w.present(display)
             if display {
-                try copy_nbt(mut ctx.r, mut ctx.w)
-                try copy_nbt(mut ctx.r, mut ctx.w)
+                try copy_newest(mut ctx.r, mut ctx.w, mut ctx.words)
+                try copy_newest(mut ctx.r, mut ctx.w, mut ctx.words)
                 note(mut ctx)
                 try ctx.store.down.template(mut ctx.r, mut ctx.w)
                 ctx.w.varint(try ctx.r.varint())
@@ -686,10 +769,6 @@ impl Handler<Store> for Advancements {
         }
         ctx.r.copy_rest_to(mut ctx.w)
     }
-}
-
-fn copy_nbt(r: mut Reader, w: mut Writer) ! Error {
-    try copy(mut r, mut w, Form.Nameless, Form.Nameless)
 }
 
 /// `declare_recipes` (vanilla `update_recipes`): item property sets and stonecutter recipes, without
@@ -773,7 +852,7 @@ impl Handler<Store> for OpenScreen {
         ctx.store.jukebox = if menu == MENU_JUKEBOX { window } else { -1 }
         ctx.w.varint(window)
         ctx.w.varint(try ctx.store.down.maps.menu(menu))
-        ctx.r.copy_rest_to(mut ctx.w)
+        try copy_newest(mut ctx.r, mut ctx.w, mut ctx.words)
     }
 }
 

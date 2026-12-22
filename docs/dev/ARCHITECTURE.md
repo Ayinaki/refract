@@ -117,6 +117,7 @@ tools/datagen/          Calx package `refract_datagen`. Reads minecraft-data and
                         docs/dev/MAPPINGS.md describes the mapping side.
 tools/supplement/       Scripts that build data/supplement from Mojang's data reports.
 tools/registries/       Reads data/registries from Mojang's servers.
+tools/texts/            Asks the games which texts they can read.
 tools/words/            Makes the table of translation keys in engine/words.
 tools/displays/         Makes the table of what an armor stand wears for a block display, in engine/steps/s761_762.
 tools/semantics/        Reads from the jars what the numbers mean, for data/semantics.
@@ -337,11 +338,18 @@ version, is generated from `protocol.json`.
 The server sends most texts as a translation key, and an old client shows a key it doesn't have as it
 is. That can't be mended step by step: each step only sees the next version, and by the time a text
 has reached 1.12.2 its arguments may already be flattened to a string. So a text is adapted **once, for the client that
-reads it**, in the newest step that opens every text anyway (`s769_770`, for its new click events).
+reads it**: in `s769_770` for clients up to 1.21.4, which opens every text anyway for its new click events, and in `s777_778` for
+clients on 1.21.5 to 26.3. The other step leaves the text alone.
 
 - `ctx.words` (`engine/words/component.calx`) knows the client's protocol, which `Session.serve` tells every
   step. `Words.adapt` gives a component the key the client has the same text under, so the player keeps
   their language, or English: as `fallback` from 1.19.4, written out with its arguments before.
+- `engine/words/readable.calx` takes out what the client's game can't read. A client refuses a whole text for one thing in it that
+  it doesn't know, and closes the connection: a click action or a picture from 1.20.3 on, and from 1.20.5 on a mob, an item, a component or an
+  enchantment named in a hover, so that a death by a newer mob would have thrown the player out. A mob in a hover becomes what the
+  player sees it as, an item its name and enchantments written out, a picture its fallback, a keybind its name. The file's header has the list.
+- The packets that only carry texts are declared once, in `engine/types/text_packets.calx`, and both steps use it. A new packet with a
+  text in it goes there, and in `tests/harness/lib/text-places.js`, whose test fails until it does.
 - A step that makes a text itself, such as the chat frames of `s758_759`, runs it through
   `Words.adapt_outer`. Its parts have been adapted already.
 - A text written out has a limit on its length, counted for the whole packet (`REPEATS` and `MAX_NESTING`
