@@ -93,6 +93,8 @@ export class MineflayerDriver {
     this.clicks = 0
     this.stateId = 0
     this.recipes = null
+    // How often the server has put the player somewhere.
+    this.moved = 0
     this.ended = null
   }
 
@@ -153,6 +155,7 @@ export class MineflayerDriver {
   observe (name, data) {
     for (const t of shownText(name, data)) this.texts.push(t)
     if (name === 'declare_recipes') this.recipes = data
+    if (name === 'position') this.moved++
     if (name === 'collect') this.collects.push({ item: data.collectedEntityId, collector: data.collectorEntityId, count: data.pickupItemCount ?? null })
     if (/^(block_change|multi_block_change|acknowledge_player_digging|set_slot|set_player_inventory|window_items|set_cursor_item|transaction|collect|open_window|open_horse_window|close_window|craft_progress_bar|trade_list)$/.test(name)) {
       this.packets.push({ at: Date.now(), way: 'S>C', name, data })

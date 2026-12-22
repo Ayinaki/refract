@@ -60,6 +60,8 @@ export class ModernDriver {
     this.collects = []
     this.packets = []
     this.watchers = new Set()
+    // How often the server has put the player somewhere.
+    this.moved = 0
     this.predictions = new BlockPredictions(p => this.block(p)?.state, (p, state) => this.show(p, state))
     this.swing = this.version.protocolJson.play.toServer.types.packet_arm_animation ? 'arm_animation' : 'punch'
   }
@@ -96,6 +98,7 @@ export class ModernDriver {
         const next = {}
         for (const k of ['x', 'y', 'z', 'yaw', 'pitch']) next[k] = p[k] + (p.flags[k] ? this.at?.[k] ?? 0 : 0)
         this.at = next
+        this.moved++
         this.send('teleport_confirm', { teleportId: p.teleportId, ...next })
         this.move = null
         this.send('position_look', { ...next, flags: GROUND })
