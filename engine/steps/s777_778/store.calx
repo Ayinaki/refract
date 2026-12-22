@@ -51,6 +51,11 @@ pub fn new_store() -> Store {
     return Store { down: down, up: up, entities: Map<i32, i32>(), me: -1, min_ys: [], dimension: -1, jukebox: -1, fires: Fires.new(), punched: [], cursor_sent: false }
 }
 
+/// Tells the storage which client it is for, whose texts the codecs write.
+pub fn serve(store: mut Store, client: i32) {
+    store.down.maps.ids.client = client
+}
+
 impl Store {
     /// The client is in a world of dimension type `dimension`, with no chunks yet.
     pub fn enter(mut self, dimension: i32) {

@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import { clientLibrary, gameVersionOf, toProtocol, loadVersion } from './versions.js'
 import { packetTable } from './protocol.js'
+import { textFaults } from './strict-text.js'
 
 const require = createRequire(import.meta.url)
 const mineflayer = require('mineflayer')
@@ -51,6 +52,12 @@ export function watchParser (parser, tracked, parseProblems) {
     if (r.metadata.size !== buffer.length) {
       const n = nameOf(buffer, tracked)
       parseProblems.push({ kind: 'trailing bytes', state: tracked?.state ?? null, id: n?.id ?? null, name: r.data?.name ?? n?.name ?? null, size: buffer.length, read: r.metadata.size, error: `${buffer.length - r.metadata.size} bytes left over` })
+    }
+    // The library reads any text; the game doesn't, and would be gone.
+    if (tracked?.versionData) {
+      for (const error of textFaults(tracked.versionData.protocol, tracked.state, r.data?.name, r.data?.params)) {
+        parseProblems.push({ kind: 'a text the game refuses', state: tracked.state, name: r.data?.name ?? null, size: buffer.length, error })
+      }
     }
     return r
   }

@@ -38,7 +38,7 @@ module types.text
 
 import std.json.{Json, parse}
 import std.nbt.{Tag}
-import nbt.tag.{Form, read, write}
+import nbt.tag.{Form, copy, read, write}
 import types.json_text.{fits_nbt, start_of}
 import wire.{Reader, Writer, from_hex, to_hex}
 import words.component.{Words}
@@ -50,12 +50,16 @@ const BOOLEANS: str = "bold italic underlined strikethrough obfuscated interpret
 /// The item components that hold text, as 1.21.4 stores them (`DataComponents`, 1.21.4 jar).
 const ITEM_TEXT: str = "custom_name item_name"
 
-/// Component `tag` (network or NBT form, 1.21.5) in 1.21.4's network form, its texts written for
-/// the client (`words.component`). Any compound or list holding components (a registry entry, a
+/// 1.21.5, the first protocol whose texts have the form the newest server writes them in.
+pub const NEW_FORM_FROM: i32 = 770
+
+/// Component `tag` (network or NBT form, 1.21.5 and later) with its texts written for the client
+/// (`words.component`), in 1.21.4's network form for a client up to 1.21.4. Any compound or list holding components (a registry entry, a
 /// style) may be given: every compound in it is taken for a component or a style, which is
 /// harmless for the others, as no other compound has a `click_event` or `hover_event` key.
 pub fn down(tag: Tag, words: mut Words) -> Tag {
-    return converted(words.adapt(tag))
+    let text = words.adapt(tag)
+    return if words.client < NEW_FORM_FROM { converted(text) } else { text }
 }
 
 fn converted(tag: Tag) -> Tag {
@@ -303,11 +307,12 @@ fn tag_of(value: Json) -> Tag {
     }
 }
 
-/// Block entity or entity NBT (1.21.5) with its stored text in 1.21.4's form: see the module
-/// notes for the keys. Item stacks inside (a container's, a campfire's, a spawner's entity's)
+/// Block entity or entity NBT (1.21.5 and later) with its texts written for the client, and stored in
+/// 1.21.4's form for a client up to 1.21.4: see the module notes for the keys. Item stacks inside (a container's, a campfire's, a spawner's entity's)
 /// get the same treatment of their text components.
 pub fn nbt_down(tag: Tag, words: mut Words) -> Tag {
-    return nbt_converted(words.adapt(tag))
+    let data = words.adapt(tag)
+    return if words.client < NEW_FORM_FROM { nbt_converted(data) } else { data }
 }
 
 fn nbt_converted(tag: Tag) -> Tag {
@@ -430,6 +435,21 @@ fn filterable(tag: Tag) -> Tag {
         }
     }
     return stored(tag)
+}
+
+/// NBT that is a component or holds some, in `s777_778`: with its texts written for a client that reads the
+/// newest form, and as it is for an older one, whose texts `s769_770` writes.
+pub fn newest(tag: Tag, words: mut Words) -> Tag {
+    return if words.client < NEW_FORM_FROM { tag.copy() } else { words.adapt(tag) }
+}
+
+/// Copies NBT from `r` to `w` through `newest`.
+pub fn copy_newest(r: mut Reader, w: mut Writer, words: mut Words) ! Error {
+    if words.client < NEW_FORM_FROM {
+        try copy(mut r, mut w, Form.Nameless, Form.Nameless)
+    } else {
+        try copy_down(mut r, mut w, mut words)
+    }
 }
 
 /// Copies a component in its network form (nameless NBT) from `r` to `w`, converted.

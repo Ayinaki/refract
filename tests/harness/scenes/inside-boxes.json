@@ -1,0 +1,11 @@
+{
+  "names": true,
+  "items": [
+    "red_shulker_box[container=[{slot:0,item:{id:\"netherite_sword\"}},{slot:1,item:{id:\"diamond\",count:3,components:{custom_name:\"Old friend\"}}},{slot:2,item:{id:\"mace\",components:{enchantments:{density:3}}}},{slot:3,item:{id:\"copper_ingot\",count:12}},{slot:4,item:{id:\"stone\",count:64}}]]",
+    "green_shulker_box[container=[{slot:0,item:{id:\"short_grass\",count:2}},{slot:1,item:{id:\"dirt_path\"}},{slot:2,item:{id:\"oak_sign\"}},{slot:3,item:{id:\"cherry_planks\",count:5}},{slot:4,item:{id:\"leaf_litter\",count:7}}]]",
+    "yellow_shulker_box[container=[{slot:0,item:{id:\"yellow_concrete\"}},{slot:1,item:{id:\"lime_glazed_terracotta\"}},{slot:2,item:{id:\"blue_bed\"}},{slot:3,item:{id:\"red_bed\"}},{slot:4,item:{id:\"oak_log\"}}]]",
+    "blue_shulker_box[container=[{slot:0,item:{id:\"parrot_spawn_egg\"}},{slot:1,item:{id:\"camel_spawn_egg\"}},{slot:2,item:{id:\"cod_spawn_egg\"}},{slot:3,item:{id:\"evoker_spawn_egg\"}},{slot:4,item:{id:\"trident\"}}]]",
+    "bundle[bundle_contents=[{id:\"netherite_ingot\",count:4},{id:\"resin_clump\",count:8},{id:\"diamond\",count:3,components:{custom_name:\"Old friend\"}},{id:\"oak_planks\",count:16}]]",
+    "crossbow[charged_projectiles=[{id:\"spectral_arrow\"}]]"
+  ]
+}

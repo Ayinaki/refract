@@ -93,6 +93,20 @@ fn spawns_are_immediate_and_later_metadata_uses_the_source_type() {
 }
 
 @test
+fn a_players_death_is_not_told_as_an_event() {
+    var t = translator()
+    check(mut t, "login", "000000d40000000000d722fb6ad9ec59c8140764656661756c740a0001", "000000d40000000000140764656661756c740a00")
+    let head = zeros(16usize)
+    check(mut t, "named_entity_spawn", "01{zeros(42usize)}", "01{zeros(42usize)}000000ff")
+    check(mut t, "spawn_entity_living", "02{head}5e{zeros(33usize)}", "02{head}5d{zeros(33usize)}000000ff")
+    for player in ["000000d4", "00000001"] {
+        assert(translated(mut t, Bound.Clientbound, "entity_status", from_hex("{player}03")) == none)
+        check(mut t, "entity_status", "{player}02", "{player}02")
+    }
+    check(mut t, "entity_status", "0000000203", "0000000203")
+}
+
+@test
 fn object_data_and_embedded_registry_values_are_mapped() {
     var t = translator()
     let head = zeros(16usize)

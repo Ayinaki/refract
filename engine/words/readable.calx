@@ -1,0 +1,590 @@
+/// What a text may hold that an older client can't read.
+///
+/// From 1.20.5 on a game refuses a whole text for one thing in it that it doesn't know, and closes the
+/// connection: a death message names the killer's type in its hover, and "slain by" the weapon. 1.20.3 and
+/// 1.20.4 forgive that in a hover, but not a click action or contents of a kind they don't have. `tools/texts`
+/// asks the games themselves, and `tests/harness/lib/strict-text.js` has the rules it found.
+///
+/// So a component goes through here before anything else is done to it (`words.component`):
+///
+/// | Part | A client without it gets |
+/// |---|---|
+/// | the entity in a hover | no hover. The game only shows one with the advanced tooltips on (F3+H) |
+/// | the item in a hover | its name, enchantments and lore as a text |
+/// | a component of that item | the item without it |
+/// | `show_dialog` and `custom` clicks, before 1.21.6 | no click |
+/// | `object`, a picture in a text, before 1.21.9 | the `fallback` it came with, or nothing |
+/// | the item sprites' atlas, before 1.21.11 | the atlas they were in |
+/// | a key binding | what the key does, in words |
+/// | `nbt`, a value to look up, before 1.14, and one in storage before 1.15 | nothing, as in newer games: only a server can look it up |
+/// | the item in a dialog's body | the same words as in a hover |
+///
+/// What a version has is read from the words it has (`words.lookup`): the names of its entities, items and
+/// enchantments are the same lists as its registries.
+module words.readable
+
+import std.nbt.{Tag, parse_snbt}
+import words.lookup.{Known, find}
+
+/// 1.12, the first with `keybind` contents.
+const KEYBINDS_FROM: i32 = 335
+/// 1.14, the first with `nbt` contents, and 1.15, the first where they may be in storage.
+const NBT_FROM: i32 = 477
+const STORAGE_FROM: i32 = 573
+/// 1.20.5, the first that reads an item's data in a hover as components. Older ones ignore them.
+const ITEM_DATA_FROM: i32 = 766
+/// 1.21.6, the first with dialogs.
+const DIALOGS_FROM: i32 = 771
+/// 1.21.9, the first with `object` contents.
+const OBJECTS_FROM: i32 = 773
+/// 1.21.11, the first that has item sprites in an atlas of their own.
+const ITEMS_ATLAS_FROM: i32 = 774
+
+/// The components of an item that its hover keeps, with the first protocol that reads them as the newest
+/// server writes them. They are what a tooltip shows. Those that name something else in a registry are not
+/// here: `component` looks into them.
+const KEPT: [(str, i32); 17] = [("attribute_modifiers", 768), ("custom_data", 766), ("custom_name", 766), ("damage", 766), ("dyed_color", 766), ("enchantment_glint_override", 766), ("firework_explosion", 766), ("fireworks", 766), ("item_name", 766), ("lore", 766), ("map_id", 766), ("max_damage", 766), ("ominous_bottle_amplifier", 766), ("rarity", 766), ("unbreakable", 766), ("writable_book_content", 766), ("written_book_content", 766)]
+
+/// Enchantments of a single level, whose name stands without one.
+const SINGLE: str = "aqua_affinity binding_curse channeling flame infinity mending multishot silk_touch vanishing_curse"
+
+/// The keys of `object` contents, and of `nbt` ones.
+const OBJECT_KEYS: str = "type object atlas sprite player hat fallback"
+/// What else a component of a picture may have. The server leaves `object` itself out.
+const STYLE_KEYS: str = "extra color font bold italic underlined strikethrough obfuscated shadow_color insertion click_event hover_event"
+const NBT_KEYS: str = "type nbt source interpret plain separator block entity storage"
+
+/// The component `m` with what `client` can't read taken out or replaced. None if it can read it all. What
+/// is inside its parts isn't looked at, only what is its own.
+pub fn readable(m: LinkedMap<String, Tag>, client: i32) -> LinkedMap<String, Tag>? {
+    var own_events = false
+    for (k, _) in m {
+        own_events = own_events or k == "click_event" or k == "hover_event" or k == "object" or k == "sprite" or k == "player" or k == "keybind" or k == "nbt" or k == "body"
+    }
+    if not own_events {
+        return none
+    }
+    var changed = false
+    var out = LinkedMap<String, Tag>()
+    for (k, v) in m {
+        if k == "click_event" and client < DIALOGS_FROM and has_new_click(v) {
+            changed = true
+        } else if k == "hover_event" {
+            match hover(v, client) {
+                Part.Same => out.insert(k.copy(), v.copy()),
+                Part.Gone => changed = true,
+                Part.Instead(tag) => {
+                    changed = true
+                    out.insert(k.copy(), tag)
+                },
+            }
+        } else if k == "body" {
+            match dialog_body(v, client) {
+                Part.Instead(tag) => {
+                    changed = true
+                    out.insert(k.copy(), tag)
+                },
+                _ => out.insert(k.copy(), v.copy()),
+            }
+        } else {
+            out.insert(k.copy(), v.copy())
+        }
+    }
+    if is_picture(m) {
+        if client < OBJECTS_FROM {
+            return some(without(out, OBJECT_KEYS))
+        }
+        if client < ITEMS_ATLAS_FROM and name_at(m, "atlas") == some("items") {
+            out.insert(String("atlas"), string("minecraft:blocks"))
+            changed = true
+        }
+    }
+    if text_at(m, "nbt") != none and (client < NBT_FROM or (client < STORAGE_FROM and text_at(m, "storage") != none)) {
+        return some(without(out, NBT_KEYS))
+    }
+    if let key = text_at(m, "keybind") {
+        if client < KEYBINDS_FROM or not (has(key, client) or is_foreign(key)) {
+            return some(in_words(out, key))
+        }
+    }
+    return if changed { some(out) } else { none }
+}
+
+// Whether `m` has `object` contents: a sprite of an atlas, or a player's head. Other data may have a player, too.
+fn is_picture(m: LinkedMap<String, Tag>) -> bool {
+    if let kind = text_at(m, "object") {
+        return kind == "atlas" or kind == "player"
+    }
+    var of_picture = false
+    for (k, _) in m {
+        if not OBJECT_KEYS.split(" ").contains(k) and not STYLE_KEYS.split(" ").contains(k) {
+            return false
+        }
+        of_picture = of_picture or k == "sprite" or k == "player"
+    }
+    return of_picture
+}
+
+// What becomes of a part of a component.
+enum Part {
+    Same
+    Gone
+    Instead(Tag)
+}
+
+fn has_new_click(event: Tag) -> bool {
+    let Tag.Compound(m) = event else return false
+    let action = text_at(m, "action") else return false
+    return action == "show_dialog" or action == "custom"
+}
+
+fn hover(event: Tag, client: i32) -> Part {
+    let Tag.Compound(m) = event else return Part.Same
+    let action = text_at(m, "action") else return Part.Same
+    if action == "show_entity" {
+        let id = name_at(m, "id") else return Part.Same
+        return if has("entity.minecraft.{id}", client) { Part.Same } else { Part.Gone }
+    }
+    return if action == "show_item" { item_hover(m, client) } else { Part.Same }
+}
+
+fn item_hover(m: LinkedMap<String, Tag>, client: i32) -> Part {
+    let id = name_at(m, "id") else return Part.Same
+    let data = compound_at(m, "components")
+    if not has_item(id, client) or (client < ITEM_DATA_FROM and data.len() > 0usize) {
+        var event = LinkedMap<String, Tag>()
+        event.insert(String("action"), string("show_text"))
+        event.insert(String("value"), described(id, data))
+        return Part.Instead(Tag.Compound(event))
+    }
+    if data.len() == 0usize {
+        return Part.Same
+    }
+    return Part.Instead(Tag.Compound(with_data(m, client)))
+}
+
+// The `body` of a dialog, one element or a list of them, with the items the client can't read in words.
+fn dialog_body(body: Tag, client: i32) -> Part {
+    let Tag.List(elements) = body else { return body_element(body, client) }
+    var changed = false
+    var out = List<Tag>()
+    for element in elements {
+        match body_element(element, client) {
+            Part.Instead(tag) => {
+                changed = true
+                out.push(tag)
+            },
+            _ => out.push(element.copy()),
+        }
+    }
+    return if changed { Part.Instead(Tag.List(out)) } else { Part.Same }
+}
+
+// `{type: "minecraft:item", item, description, ...}` or `{type: "minecraft:plain_message", contents}`.
+fn body_element(element: Tag, client: i32) -> Part {
+    let Tag.Compound(m) = element else return Part.Same
+    if name_at(m, "type") != some("item") {
+        return Part.Same
+    }
+    let stack = compound_at(m, "item")
+    let id = name_at(stack, "id") else return Part.Same
+    var out = LinkedMap<String, Tag>()
+    if has_item(id, client) {
+        for (k, v) in m {
+            out.insert(k.copy(), if k == "item" { Tag.Compound(with_data(stack, client)) } else { v.copy() })
+        }
+        return Part.Instead(Tag.Compound(out))
+    }
+    var lines: List<Tag> = [described(id, compound_at(stack, "components"))]
+    if let description = m.find("description") {
+        var text = description.copy()
+        if let Tag.Compound(message) = description {
+            // A message of its own, `{contents, width}`, or the text itself.
+            if let contents = message.find("contents") {
+                text = contents.copy()
+            }
+        }
+        lines.push(literal(String("\n")))
+        lines.push(alone(text))
+    }
+    out.insert(String("type"), string("minecraft:plain_message"))
+    out.insert(String("contents"), parent(lines))
+    return Part.Instead(Tag.Compound(out))
+}
+
+// A stack, `{id, count, components}`, with the components `client` can read.
+fn with_data(stack: LinkedMap<String, Tag>, client: i32) -> LinkedMap<String, Tag> {
+    var out = LinkedMap<String, Tag>()
+    for (k, v) in stack {
+        if k != "components" {
+            out.insert(k.copy(), v.copy())
+        }
+    }
+    var data = LinkedMap<String, Tag>()
+    for (k, v) in compound_at(stack, "components") {
+        if k.starts_with("!") {
+            // One the item has by itself, and this stack lacks.
+            if is_kept(plain(k.trim_prefix("!")), client) {
+                data.insert(k.copy(), v.copy())
+            }
+        } else if let tag = component(plain(k), v, client) {
+            data.insert(k.copy(), tag)
+        }
+    }
+    if data.len() > 0usize {
+        out.insert(String("components"), Tag.Compound(data))
+    }
+    return out
+}
+
+fn is_kept(name: String, client: i32) -> bool {
+    return KEPT.any(|c| c.0 == name and client >= c.1)
+}
+
+// The value of component `name` as `client` can read it, or none if it can't.
+fn component(name: String, value: Tag, client: i32) -> Tag? {
+    if is_kept(name, client) {
+        return some(value.copy())
+    }
+    return match name {
+        "enchantments" | "stored_enchantments" => {
+            let Tag.Compound(levels) = value else return none
+            var out = LinkedMap<String, Tag>()
+            for (k, v) in levels {
+                if has("enchantment.minecraft.{plain(k)}", client) {
+                    out.insert(k.copy(), v.copy())
+                }
+            }
+            some(Tag.Compound(out))
+        },
+        "trim" => {
+            let Tag.Compound(m) = value else return none
+            let material = name_at(m, "material") else return none
+            let pattern = name_at(m, "pattern") else return none
+            if has("trim_material.minecraft.{material}", client) and has("trim_pattern.minecraft.{pattern}", client) { some(value.copy()) } else { none }
+        },
+        "potion_contents" => potion(value, client),
+        "instrument" => {
+            let Tag.String(id) = value else return none
+            if has("instrument.minecraft.{plain(id)}", client) { some(value.copy()) } else { none }
+        },
+        "bundle_contents" | "charged_projectiles" => some(Tag.List(stacks(value, none, client))),
+        "container" => some(Tag.List(stacks(value, some("item"), client))),
+        _ => none,
+    }
+}
+
+// The stacks of a list that `client` has, each of them under `key` if there is one.
+fn stacks(value: Tag, key: str?, client: i32) -> List<Tag> {
+    var out = List<Tag>()
+    let Tag.List(items) = value else return out
+    for item in items {
+        let Tag.Compound(m) = item else continue
+        let stack = if let k = key { compound_at(m, k) } else { m.copy() }
+        let id = name_at(stack, "id") else continue
+        if not has_item(id, client) {
+            continue
+        }
+        let kept = Tag.Compound(with_data(stack, client))
+        if let k = key {
+            var entry = m.copy()
+            entry.insert(String(k), kept)
+            out.push(Tag.Compound(entry))
+        } else {
+            out.push(kept)
+        }
+    }
+    return out
+}
+
+// `potion_contents`: a potion's ID, or `{potion, custom_effects, ...}`.
+fn potion(value: Tag, client: i32) -> Tag? {
+    let Tag.Compound(m) = value else {
+        let Tag.String(id) = value else return none
+        return if has_potion(plain(id), client) { some(value.copy()) } else { none }
+    }
+    var out = LinkedMap<String, Tag>()
+    for (k, v) in m {
+        if k == "potion" {
+            if let Tag.String(id) = v {
+                if has_potion(plain(id), client) {
+                    out.insert(k.copy(), v.copy())
+                }
+            }
+        } else if k == "custom_effects" {
+            var effects = List<Tag>()
+            if let Tag.List(items) = v {
+                for item in items {
+                    let Tag.Compound(effect) = item else continue
+                    let id = name_at(effect, "id") else continue
+                    if has("effect.minecraft.{id}", client) {
+                        effects.push(item.copy())
+                    }
+                }
+            }
+            out.insert(k.copy(), Tag.List(effects))
+        } else {
+            out.insert(k.copy(), v.copy())
+        }
+    }
+    return some(Tag.Compound(out))
+}
+
+// A long and a strong potion have the words of the plain one.
+fn has_potion(id: String, client: i32) -> bool {
+    return has("item.minecraft.potion.effect.{id.trim_prefix("long_").trim_prefix("strong_")}", client)
+}
+
+// An item as the lines of its tooltip: its name, enchantments and lore.
+fn described(id: String, data: LinkedMap<String, Tag>) -> Tag {
+    var name: Tag? = none
+    var enchantments = List<Tag>()
+    var lore = List<Tag>()
+    for (k, v) in data {
+        match plain(k) {
+            "custom_name" => name = some(styled(v.copy(), none, true)),
+            "item_name" => if name == none { name = some(v.copy()) },
+            "enchantments" | "stored_enchantments" => {
+                if let Tag.Compound(levels) = v {
+                    for (enchantment, level) in levels {
+                        enchantments.push(enchanted(plain(enchantment), level.as_int() ?? 1i64))
+                    }
+                }
+            },
+            "lore" => {
+                if let Tag.List(items) = v {
+                    for item in items {
+                        lore.push(styled(item.copy(), some("dark_purple"), true))
+                    }
+                }
+            },
+            _ => {},
+        }
+    }
+    let key = if is_foreign("item.minecraft.{id}") { "block.minecraft.{id}" } else { "item.minecraft.{id}" }
+    var lines = List<Tag>()
+    lines.push(name ?? translated(key))
+    for part in [enchantments, lore] {
+        for line in part {
+            lines.push(literal(String("\n")))
+            lines.push(line.copy())
+        }
+    }
+    return parent(lines)
+}
+
+fn enchanted(id: String, level: i64) -> Tag {
+    let colour = if id.ends_with("_curse") { "red" } else { "gray" }
+    var parts = List<Tag>()
+    parts.push(translated("enchantment.minecraft.{id}"))
+    if level != 1i64 or not SINGLE.split(" ").contains(id) {
+        parts.push(literal(String(" ")))
+        parts.push(translated("enchantment.level.{level}"))
+    }
+    return styled(parent(parts), some(colour), false)
+}
+
+// `text` in a component of its own, whose style holds where the text has none.
+fn styled(text: Tag, colour: str?, italic: bool) -> Tag {
+    var m = LinkedMap<String, Tag>()
+    m.insert(String("text"), string(""))
+    if let c = colour {
+        m.insert(String("color"), string(c))
+    }
+    if italic {
+        m.insert(String("italic"), Tag.Byte(1))
+    }
+    m.insert(String("extra"), Tag.List([alone(text)]))
+    return Tag.Compound(m)
+}
+
+fn parent(children: own List<Tag>) -> Tag {
+    var m = LinkedMap<String, Tag>()
+    m.insert(String("text"), string(""))
+    m.insert(String("extra"), Tag.List(children))
+    return Tag.Compound(m)
+}
+
+fn literal(text: own String) -> Tag {
+    var m = LinkedMap<String, Tag>()
+    m.insert(String("text"), Tag.String(text))
+    return Tag.Compound(m)
+}
+
+fn translated(key: own String) -> Tag {
+    var m = LinkedMap<String, Tag>()
+    m.insert(String("translate"), Tag.String(key))
+    return Tag.Compound(m)
+}
+
+// A component as a compound, which can stand in a list with others.
+fn alone(text: Tag) -> Tag {
+    return match text {
+        Tag.Compound(_) => text.copy(),
+        Tag.List(items) => {
+            var parts = List<Tag>()
+            for item in items {
+                parts.push(alone(item))
+            }
+            if parts.len() > 0usize { parent(parts) } else { literal(String()) }
+        },
+        Tag.String(s) => literal(s.copy()),
+        _ => literal(String()),
+    }
+}
+
+// A component without its contents, whose keys are `own_keys`: `object` ones as the text they came with for games that
+// can't draw them.
+fn without(m: LinkedMap<String, Tag>, own_keys: str) -> LinkedMap<String, Tag> {
+    var parts = List<Tag>()
+    if let fallback = m.find("fallback") {
+        parts.push(alone(fallback))
+    }
+    if let extra = m.find("extra") {
+        if let Tag.List(children) = extra {
+            for child in children {
+                parts.push(alone(child))
+            }
+        }
+    }
+    var out = LinkedMap<String, Tag>()
+    out.insert(String("text"), string(""))
+    for (k, v) in m {
+        if k != "extra" and not own_keys.split(" ").contains(k) {
+            out.insert(k.copy(), v.copy())
+        }
+    }
+    if parts.len() > 0usize {
+        out.insert(String("extra"), Tag.List(parts))
+    }
+    return out
+}
+
+// `keybind` contents as the name of what the key does.
+fn in_words(m: LinkedMap<String, Tag>, key: String) -> LinkedMap<String, Tag> {
+    var out = LinkedMap<String, Tag>()
+    out.insert(String("translate"), Tag.String(key.copy()))
+    for (k, v) in m {
+        if k != "keybind" and k != "type" {
+            out.insert(k.copy(), v.copy())
+        }
+    }
+    return out
+}
+
+// Whether the client has the very words the newest version has.
+fn has(key: String, client: i32) -> bool {
+    return match find(key, client) {
+        Known.Same => true,
+        _ => false,
+    }
+}
+
+fn is_foreign(key: String) -> bool {
+    return match find(key, 0) {
+        Known.Foreign => true,
+        _ => false,
+    }
+}
+
+fn has_item(id: String, client: i32) -> bool {
+    return has("item.minecraft.{id}", client) or has("block.minecraft.{id}", client)
+}
+
+fn plain(id: String) -> String {
+    return id.trim_prefix("minecraft:")
+}
+
+fn string(text: str) -> Tag {
+    return Tag.String(String(text))
+}
+
+fn text_at(m: LinkedMap<String, Tag>, key: str) -> String? {
+    if let v = m.find(key) {
+        if let Tag.String(text) = v {
+            return some(text.copy())
+        }
+    }
+    return none
+}
+
+fn name_at(m: LinkedMap<String, Tag>, key: str) -> String? {
+    let text = text_at(m, key) else return none
+    return some(plain(text))
+}
+
+fn compound_at(m: LinkedMap<String, Tag>, key: str) -> LinkedMap<String, Tag> {
+    if let v = m.find(key) {
+        if let Tag.Compound(inside) = v {
+            return inside.copy()
+        }
+    }
+    return LinkedMap<String, Tag>()
+}
+
+fn shown(snbt: str, client: i32) -> String {
+    let Tag.Compound(m) = parse(snbt) else panic("not a component")
+    return Tag.Compound(readable(m, client) ?? m.copy()).to_snbt()
+}
+
+fn parse(snbt: str) -> Tag {
+    return match parse_snbt(String(snbt)) {
+        ok(tag) => tag,
+        err(e) => panic("{e}"),
+    }
+}
+
+@test
+fn an_entity_the_client_lacks_has_no_hover() {
+    let owner = #"{text:"a",hover_event:{action:"show_entity",id:"minecraft:nautilus",uuid:[I;1,2,3,4]}}"#
+    assert(shown(owner, 773) == parse(#"{text:"a"}"#).to_snbt())
+    assert(shown(owner, 774) == parse(owner).to_snbt())
+}
+
+@test
+fn an_item_the_client_lacks_is_described() {
+    let spear = #"{text:"a",hover_event:{action:"show_item",id:"minecraft:iron_spear",count:1,components:{"minecraft:enchantments":{"minecraft:lunge":2,"minecraft:mending":1},"minecraft:lore":["l"]}}}"#
+    let got = shown(spear, 773)
+    let wanted = #"{text:"a",hover_event:{action:"show_text",value:{text:"",extra:[{translate:"item.minecraft.iron_spear"},{text:"\n"},{text:"",color:"gray",extra:[{text:"",extra:[{translate:"enchantment.minecraft.lunge"},{text:" "},{translate:"enchantment.level.2"}]}]},{text:"\n"},{text:"",color:"gray",extra:[{text:"",extra:[{translate:"enchantment.minecraft.mending"}]}]},{text:"\n"},{text:"",color:"dark_purple",italic:1b,extra:[{text:"l"}]}]}}}"#
+    assert(got == parse(wanted).to_snbt(), got)
+    let named = shown(#"{text:"a",hover_event:{action:"show_item",id:"minecraft:stone",count:1,components:{custom_name:"Rock"}}}"#, 765)
+    assert(named == parse(#"{text:"a",hover_event:{action:"show_text",value:{text:"",extra:[{text:"",italic:1b,extra:[{text:"Rock"}]}]}}}"#).to_snbt(), named)
+}
+
+@test
+fn an_item_keeps_the_components_the_client_reads() {
+    let sword = #"{text:"a",hover_event:{action:"show_item",id:"minecraft:diamond_sword",count:1,components:{"minecraft:custom_name":"S","minecraft:enchantments":{"minecraft:lunge":1,"minecraft:sharpness":5},"minecraft:weapon":{},"!minecraft:lore":{},"minecraft:container":[{slot:0,item:{id:"minecraft:iron_spear",count:1}},{slot:1,item:{id:"minecraft:mace",count:1,components:{"minecraft:glider":{}}}}]}}}"#
+    let got = shown(sword, 768)
+    let wanted = #"{text:"a",hover_event:{action:"show_item",id:"minecraft:diamond_sword",count:1,components:{"minecraft:custom_name":"S","minecraft:enchantments":{"minecraft:sharpness":5},"!minecraft:lore":{},"minecraft:container":[{slot:1,item:{id:"minecraft:mace",count:1}}]}}}"#
+    assert(got == parse(wanted).to_snbt(), got)
+}
+
+@test
+fn a_dialog_describes_an_item_the_client_lacks() {
+    let dialog = #"{type:"minecraft:notice",title:"Shop",body:[{type:"minecraft:item",item:{id:"minecraft:iron_spear",count:1},description:{contents:"New"}},{type:"minecraft:plain_message",contents:"b"}]}"#
+    assert(shown(dialog, 774) == parse(dialog).to_snbt())
+    let got = shown(dialog, 773)
+    assert(got.contains(#""item.minecraft.iron_spear""#) and got.contains(#""New""#) and not got.contains("minecraft:item"), got)
+    let one = #"{type:"minecraft:notice",title:"Shop",body:{type:"minecraft:item",item:{id:"minecraft:stone",components:{"minecraft:enchantments":{"minecraft:lunge":1}}}}}"#
+    assert(not shown(one, 773).contains("lunge"))
+    // Not a dialog's.
+    assert(shown(#"{body:"text"}"#, 773) == parse(#"{body:"text"}"#).to_snbt())
+}
+
+@test
+fn clicks_pictures_and_keys_from_later_are_replaced() {
+    let dialog = #"{text:"a",click_event:{action:"show_dialog",dialog:"minecraft:server_links"}}"#
+    assert(shown(dialog, 770) == parse(#"{text:"a"}"#).to_snbt() and shown(dialog, 771) == parse(dialog).to_snbt())
+    let sprite = #"{object:"atlas",atlas:"minecraft:items",sprite:"item/porkchop",color:"red",fallback:"pork",extra:["!"]}"#
+    let written = shown(sprite, 772)
+    assert(written == parse(#"{text:"",color:"red",extra:[{text:"pork"},{text:"!"}]}"#).to_snbt(), written)
+    assert(shown(sprite, 773) == parse(#"{object:"atlas",atlas:"minecraft:blocks",sprite:"item/porkchop",color:"red",fallback:"pork",extra:["!"]}"#).to_snbt())
+    // As the server writes them.
+    assert(shown(#"{sprite:"item/porkchop",fallback:"pork"}"#, 772) == parse(#"{text:"",extra:[{text:"pork"}]}"#).to_snbt())
+    assert(shown(#"{player:{name:"Ann"},hat:0b}"#, 772) == parse(#"{text:""}"#).to_snbt())
+    let other = #"{player:{name:"Ann"},level:3}"#
+    assert(shown(other, 772) == parse(other).to_snbt())
+    let key = #"{keybind:"key.quickActions"}"#
+    assert(shown(key, 770) == parse(#"{translate:"key.quickActions"}"#).to_snbt() and shown(key, 771) == parse(key).to_snbt())
+    assert(shown(#"{keybind:"key.jump"}"#, 316) == parse(#"{translate:"key.jump"}"#).to_snbt())
+}

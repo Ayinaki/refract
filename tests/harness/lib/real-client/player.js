@@ -69,7 +69,8 @@ export function makePlayer ({ client, server, display, shotsDir, report, log }) 
 
     /** A picture of the client's screen. */
     shot (label) {
-      const file = `${String(++shots).padStart(2, '0')}-${label.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.png`
+      // A file name has 255 letters at most, and an item with all its components more.
+      const file = `${String(++shots).padStart(2, '0')}-${label.replace(/[^a-z0-9]+/gi, '-').toLowerCase().slice(0, 200)}.png`
       display.shot(path.join(shotsDir, file))
       report.shots.push(file)
       return file

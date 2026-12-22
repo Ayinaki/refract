@@ -6,6 +6,7 @@ import { deflateSync, inflateSync } from 'node:zlib'
 import { randomUUID } from 'node:crypto'
 import { encodeVarInt, frame, readVarInt } from './framing.js'
 import { parsePacket, serializePacket } from './protocol.js'
+import { textFaults } from './strict-text.js'
 
 const MAX_PACKET = 8388608
 
@@ -112,6 +113,8 @@ export class ModernClient {
         this.report.parseErrors.push({ state: this.state, error: err.message })
         throw err
       }
+      // This client reads any text; the game doesn't, and would be gone.
+      for (const error of textFaults(this.version.protocol, this.state, packet.name, packet.data)) this.report.parseErrors.push({ kind: 'a text the game refuses', state: this.state, name: packet.name, error })
       this.log('S>C', packet.name, packet.data)
       try {
         this.receive(packet.name, packet.data)

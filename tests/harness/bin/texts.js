@@ -1,14 +1,20 @@
 // Sends every translation key of the newest version through the whole chain, as a chat message with
-// two arguments, and checks that each client gets something its own language file has.
-import { readFileSync } from 'node:fs'
+// two arguments, and checks that each client gets something its own language file has. Then a text
+// with everything the newest game can put in one, in every place a text can stand, and checks that
+// each client's game can read what it gets. With `--dump <folder>` the texts that arrive are written
+// there, for `tools/texts/ask.mjs` to ask the games themselves.
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { parseArgs } from 'node:util'
 import { loadVersion, PROTOCOLS, toProtocol } from '../lib/versions.js'
 import { packetTable, parsePacket } from '../lib/protocol.js'
 import { framePacket, splitFrames } from '../lib/framing.js'
 import { translate } from '../lib/sweep.js'
 import { component, languageOf, plainText, rawKeys, shownText } from '../lib/survival/text.js'
+import { sweepPlaces, sweepTexts } from '../lib/text-sweep.js'
 
-const [xlate, ...clients] = process.argv.slice(2)
-if (!xlate) throw new Error('usage: texts.js path/to/xlate [clients ...]')
+const { values, positionals: [xlate, ...clients] } = parseArgs({ allowPositionals: true, options: { dump: { type: 'string' } } })
+if (!xlate) throw new Error('usage: texts.js path/to/xlate [clients ...] [--dump folder]')
 const keys = readFileSync(new URL('../../../engine/words/keys.txt', import.meta.url), 'utf8')
   .trim().split('\n').map(line => line.split(' ')[0])
 
@@ -22,14 +28,17 @@ const message = key => Buffer.concat([
   END,
   END // Not the action bar.
 ])
-// Steps from 1.21.5 up don't adapt texts yet: docs/dev/requests/legacy-texts.md.
-const PENDING = p => p >= 770 && p <= 777
 // Keys these versions have, by Mojang's own files, and minecraft-data's file lacks: it drops empty
-// texts before 1.13, and its files for 1.21.3 and 1.21.4 are from before the last keys were added.
+// texts before 1.13, and from 1.21.2 on the ones the game gives a new name itself when it reads the
+// file (`renamed` in its `lang/deprecated.json`).
 const UNLISTED = [
   [47, 340, /^potion\.potency\.0$/],
-  [768, 769, /^commands\.drop\.no_loot_table\.entity$|^gui\.abuseReport\.reason\.i_want_to_report_them(\.description)?$/],
-  [769, 769, /^item\.op_warning\.line[123]$/]
+  [768, 775, /^commands\.drop\.no_loot_table\.entity$|^gui\.abuseReport\.reason\.i_want_to_report_them(\.description)?$/],
+  [769, 775, /^item\.op_warning\.line[123]$/],
+  [770, 775, /^item\.container\.(loot_table\.unknown|item_count|more_items)$/],
+  [771, 775, /^snbt\.parser\.underscore_not_allowed$/],
+  [774, 775, /^gamerule\.(category\.)?minecraft\./],
+  [775, 775, /^selectWorld\.backupRequiredTooltip$|^subtitles\.entity\.baby_chicken\.hurt$/]
 ]
 // minecraft-data has no file of these versions' own and gives the one of an earlier release. A key
 // in the file of the release after them counts too.
@@ -41,10 +50,6 @@ const input = Buffer.concat(keys.map(key => framePacket(packet, message(key))))
 
 for (const protocol of clients.length ? clients.map(toProtocol) : PROTOCOLS) {
   const language = languageOf(protocol) && { ...languageOf(NEXT[protocol] ?? protocol), ...languageOf(protocol) }
-  if (PENDING(protocol)) {
-    console.log(protocol, 'PENDING')
-    continue
-  }
   if (!language) {
     console.log(protocol, 'has no language file to check against')
     continue
@@ -67,4 +72,17 @@ for (const protocol of clients.length ? clients.map(toProtocol) : PROTOCOLS) {
     console.error(protocol, errors.length, JSON.stringify(errors.slice(0, 4)))
     process.exitCode = 1
   } else console.log(protocol, frames.length, 'PASS')
+}
+
+for (const protocol of clients.length ? clients.map(toProtocol) : PROTOCOLS) {
+  const { faults, texts } = sweepTexts(xlate, protocol)
+  faults.push(...await sweepPlaces(xlate, protocol))
+  if (values.dump && texts.length) {
+    mkdirSync(values.dump, { recursive: true })
+    writeFileSync(path.join(values.dump, `${protocol}.txt`), texts.map(t => t.toString('hex')).join('\n') + '\n')
+  }
+  if (faults.length) {
+    console.error(protocol, `${faults.length} parts of texts the game can't read`, JSON.stringify([...new Set(faults)].slice(0, 4)))
+    process.exitCode = 1
+  } else console.log(protocol, 'reads every text in every place', 'PASS')
 }

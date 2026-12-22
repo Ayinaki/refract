@@ -273,6 +273,19 @@ pub fn put_mark(fields: mut LinkedMap<String, Tag>, hi: i32, real: i32, named: b
     fields.insert(mark_key(hi), Tag.Int(real * 2 + (if named { 1 } else { 0 })))
 }
 
+/// Whether the stack's name is one a step gave it, by the marks on it.
+pub fn step_named(fields: LinkedMap<String, Tag>) -> bool {
+    for (key, value) in fields {
+        // The other notes have a word there, or a second bar.
+        if key.starts_with("Refract|") and i32.parse(key.trim_prefix("Refract|")) != none {
+            if let Tag.Int(held) = value {
+                if held & 1 == 1 { return true }
+            }
+        }
+    }
+    return false
+}
+
 /// Takes the step's mark off, and returns the item it held and whether the step added a name.
 pub fn take_mark(fields: mut LinkedMap<String, Tag>, hi: i32) -> (i32, bool)? {
     let held = fields.remove(mark_key(hi)) else return none
