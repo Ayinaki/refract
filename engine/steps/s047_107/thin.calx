@@ -1,0 +1,211 @@
+/// Two blocks are thinner for a 1.8 client than for the server: a ladder is 2/16 of a block thick
+/// instead of 3/16, and a lily pad 1/64 high instead of 3/32.
+///
+/// A client stands right against a block or on it, so a 1.8 client that climbs a ladder is 1/16 inside
+/// the server's one. The server takes no move into a block the player did not touch before. It puts the
+/// player back, who then never gets up the ladder. So the step remembers where these blocks are, and
+/// tells the server a place just outside of them. The client isn't told: it is 1/16 off at most, and
+/// only while it touches one.
+module steps.s047_107.thin
+
+import wire.{Position}
+
+const LADDER: i32 = 65
+const LILY_PAD: i32 = 111
+
+/// Half the width of a player, and their height.
+const HALF: f64 = 0.3
+const HEIGHT: f64 = 1.8
+
+/// Room for what gets lost when the client adds up its moves.
+const SLACK: f64 = 0.00001
+
+/// One of them in a chunk.
+struct Thin {
+    /// The block's place in the column, `(y * 16 + z) * 16 + x`.
+    index: i32
+    /// The metadata of a ladder, the side of its block it looks to (2 north, 3 south, 4 west, 5 east), or 0
+    /// for a lily pad.
+    side: i32
+}
+
+/// The ladders and lily pads in the chunks the client has.
+pub struct ThinBlocks {
+    chunks: Map<i64, List<Thin>>
+}
+
+/// Whether a state, `block << 4 | metadata`, is one to remember.
+pub fn is_thin(state: i32) -> bool {
+    return state >> 4 == LADDER or state >> 4 == LILY_PAD
+}
+
+fn thin(index: i32, state: i32) -> Thin {
+    return Thin { index: index, side: if state >> 4 == LADDER { state & 15 } else { 0 } }
+}
+
+/// A chunk's key.
+fn chunk_key(x: i32, z: i32) -> i64 {
+    return (i64(x) << 32) | (i64(z) & 0xFFFFFFFF)
+}
+
+impl ThinBlocks {
+    pub fn new() -> ThinBlocks {
+        return ThinBlocks { chunks: Map<i64, List<Thin>>() }
+    }
+
+    /// The block at `at` changed to `state`.
+    pub fn set(mut self, at: Position, state: i32) {
+        let key = chunk_key(at.x >> 4, at.z >> 4)
+        // Nearly every change is of another block, in a chunk without any of these.
+        if not is_thin(state) and not self.chunks.contains(key) {
+            return
+        }
+        let index = (((at.y << 4) | (at.z & 15)) << 4) | (at.x & 15)
+        var blocks = self.chunks.remove(key) ?? List<Thin>()
+        if let old = blocks.position(|b| b.index == index) {
+            _ = blocks.remove(old)
+        }
+        if is_thin(state) {
+            blocks.push(thin(index, state))
+        }
+        if not blocks.is_empty() {
+            self.chunks.insert(key, blocks)
+        }
+    }
+
+    /// The sections in `mask` of a chunk arrived, or the chunk as a whole if `full`. `found` has the index in
+    /// the column and the state of each of these blocks in them.
+    pub fn load(mut self, x: i32, z: i32, full: bool, mask: i32, found: List<(i32, i32)>) {
+        var blocks = List<Thin>()
+        if let before = self.chunks.remove(chunk_key(x, z)) {
+            if not full {
+                for b in before {
+                    if (mask >> (b.index >> 12)) & 1 == 0 {
+                        blocks.push(Thin { index: b.index, side: b.side })
+                    }
+                }
+            }
+        }
+        for (index, state) in found {
+            blocks.push(thin(index, state))
+        }
+        if not blocks.is_empty() {
+            self.chunks.insert(chunk_key(x, z), blocks)
+        }
+    }
+
+    /// The client forgot a chunk.
+    pub fn unload(mut self, x: i32, z: i32) {
+        _ = self.chunks.remove(chunk_key(x, z))
+    }
+
+    /// The client forgot the world.
+    pub fn clear(mut self) {
+        self.chunks.clear()
+    }
+
+    /// The side of the block at a place, none if it isn't one of these.
+    fn at(self, x: i32, y: i32, z: i32) -> i32? {
+        let blocks = self.chunks.find(chunk_key(x >> 4, z >> 4)) else { return none }
+        let index = (((y << 4) | (z & 15)) << 4) | (x & 15)
+        for b in blocks {
+            if b.index == index {
+                return some(b.side)
+            }
+        }
+        return none
+    }
+
+    /// Where the server is told a player stands whose feet the client has at `x`, `y`, `z`.
+    pub fn outside(self, x: f64, y: f64, z: f64) -> (f64, f64, f64) {
+        var (px, py, pz) = (x, y, z)
+        if self.chunks.is_empty() {
+            return (px, py, pz)
+        }
+        let (low, high) = (i32.saturate((y + SLACK).floor()), i32.saturate((y + HEIGHT - SLACK).floor()))
+        let (west, east) = (i32.saturate((x - HALF + SLACK).floor()), i32.saturate((x + HALF - SLACK).floor()))
+        let (north, south) = (i32.saturate((z - HALF + SLACK).floor()), i32.saturate((z + HALF - SLACK).floor()))
+        for by in low..high + 1 {
+            for bx in west..east + 1 {
+                for bz in north..south + 1 {
+                    let side = self.at(bx, by, bz) else { continue }
+                    // Never more than the difference: a player deeper inside is there for another reason.
+                    if side == 0 {
+                        let top = f64(by) + 0.09375
+                        if y > f64(by) + 0.015625 - SLACK and y < top { py = top }
+                    } else if side == 2 {
+                        let front = f64(bz) + 0.8125 - HALF
+                        if z > front and z < front + 0.0625 + SLACK { pz = front }
+                    } else if side == 3 {
+                        let front = f64(bz) + 0.1875 + HALF
+                        if z < front and z > front - 0.0625 - SLACK { pz = front }
+                    } else if side == 4 {
+                        let front = f64(bx) + 0.8125 - HALF
+                        if x > front and x < front + 0.0625 + SLACK { px = front }
+                    } else if side == 5 {
+                        let front = f64(bx) + 0.1875 + HALF
+                        if x < front and x > front - 0.0625 - SLACK { px = front }
+                    }
+                }
+            }
+        }
+        return (px, py, pz)
+    }
+}
+
+fn near(a: (f64, f64, f64), b: (f64, f64, f64)) -> bool {
+    return (a.0 - b.0).abs() < 0.0000001 and (a.1 - b.1).abs() < 0.0000001 and (a.2 - b.2).abs() < 0.0000001
+}
+
+@test
+fn a_player_against_a_ladder_is_moved_out_of_the_servers() {
+    // The ladder at 10 70 -3, and where a client is stopped by it and by the server's.
+    for (side, x, z, sx, sz) in [
+        (4, 10.575, -2.5, 10.5125, -2.5), (5, 10.425, -2.5, 10.4875, -2.5),
+        (2, 10.5, -2.425, 10.5, -2.4875), (3, 10.5, -2.575, 10.5, -2.5125),
+    ] {
+        var t = ThinBlocks.new()
+        t.set(Position { x: 10, y: 70, z: -3 }, LADDER * 16 + side)
+        assert(near(t.outside(x, 70.2, z), (sx, 70.2, sz)), "side {side}")
+        // On the way there, with the head beside it, and with the feet on its top.
+        let (hx, hz) = ((x + sx) / 2.0, (z + sz) / 2.0)
+        assert(near(t.outside(hx, 68.3, hz), (sx, 68.3, sz)), "side {side}, half in")
+        assert(near(t.outside(x, 71.0, z), (x, 71.0, z)), "side {side}, above")
+        assert(near(t.outside(x, 68.2, z), (x, 68.2, z)), "side {side}, below")
+        // Far from it, and further in than a 1.8 ladder lets them.
+        assert(near(t.outside(10.5, 70.2, -2.5), (10.5, 70.2, -2.5)), "side {side}, away")
+        let (dx, dz) = (x + (x - sx), z + (z - sz))
+        assert(near(t.outside(dx, 70.2, dz), (dx, 70.2, dz)), "side {side}, inside")
+        t.set(Position { x: 10, y: 70, z: -3 }, 0)
+        assert(t.chunks.is_empty() and near(t.outside(x, 70.2, z), (x, 70.2, z)))
+    }
+}
+
+@test
+fn a_player_on_a_lily_pad_stands_on_the_servers() {
+    var t = ThinBlocks.new()
+    t.set(Position { x: -1, y: 63, z: 0 }, LILY_PAD * 16)
+    assert(near(t.outside(-0.5, 63.015625, 0.5), (-0.5, 63.09375, 0.5)))
+    assert(near(t.outside(-0.5, 63.05, 0.5), (-0.5, 63.09375, 0.5)))
+    assert(near(t.outside(-0.5, 63.2, 0.5), (-0.5, 63.2, 0.5)))
+    assert(near(t.outside(-0.5, 62.9, 0.5), (-0.5, 62.9, 0.5)))
+    assert(near(t.outside(-1.5, 63.015625, 0.5), (-1.5, 63.015625, 0.5)))
+}
+
+@test
+fn chunks_come_whole_or_in_sections_and_go() {
+    var t = ThinBlocks.new()
+    let ladder = LADDER * 16 + 4
+    t.load(-1, 2, true, 3, [(5, ladder), (4096 + 5, ladder)])
+    assert(t.at(-11, 0, 32) == some(4) and t.at(-11, 16, 32) == some(4) and t.at(-11, 1, 32) == none)
+    // The upper section again, without its ladder.
+    t.load(-1, 2, false, 2, [])
+    assert(t.at(-11, 0, 32) == some(4) and t.at(-11, 16, 32) == none)
+    t.load(-1, 2, true, 2, [(4096 + 6, LILY_PAD * 16)])
+    assert(t.at(-11, 0, 32) == none and t.at(-10, 16, 32) == some(0))
+    t.unload(-1, 2)
+    assert(t.chunks.is_empty())
+    t.load(0, 0, true, 1, [(0, ladder)])
+    t.clear()
+    assert(t.at(0, 0, 0) == none)
+}

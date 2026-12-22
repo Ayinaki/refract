@@ -4,6 +4,7 @@ module steps.s047_107.store
 
 import mappings.lookup.{IdMap, Registry, load}
 import steps.s047_107.teleports.{Teleports}
+import steps.s047_107.thin.{ThinBlocks}
 
 /// Coordinates are in 1/4096 blocks, as used for relative movement in 1.9.
 pub struct Entity {
@@ -42,6 +43,8 @@ pub struct Store {
     pub bosses: Map<String, Boss>
     /// Teleports the client has not been heard of about.
     pub teleports: Teleports
+    /// Where the blocks are that the client has thinner than the server.
+    pub thin: ThinBlocks
 }
 
 /// Decodes the tables once per connection. Missing static data is a build error.
@@ -55,6 +58,7 @@ pub fn create() -> Store {
         riders: Map<i32, i32>(),
         bosses: Map<String, Boss>(),
         teleports: Teleports.new(),
+        thin: ThinBlocks.new(),
     }
 }
 
