@@ -11,10 +11,11 @@ import steps.s777_778.store.{Store}
 import types.fires.{beside}
 import wire.{Writer}
 
+/// Actions as 26.3 numbers them (`steps.player_action_test`): 1 is another side of the block and 2 a dig broken off.
 const START_DESTROY_BLOCK: i32 = 0
-const STOP_DESTROY_BLOCK: i32 = 2
-const DROP_ALL_ITEMS: i32 = 3
-const DROP_ITEM: i32 = 4
+const STOP_DESTROY_BLOCK: i32 = 3
+const DROP_ALL_ITEMS: i32 = 4
+const DROP_ITEM: i32 = 5
 
 const MAX_LIST: usize = 65536
 
