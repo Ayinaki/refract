@@ -683,6 +683,7 @@ fn a_model_of_the_servers_hides_what_is_told_apart_by_wear() ! String {
     let base = looks.worn.filter(|b| b.looks >= 3)[0]
     looks.worn = [base]
     looks.items.retain(|i| i.goes_as == some(base.id) and i.look <= 3)
+    looks.states = []
     assert(looks.items.len() == 3usize)
     let uses = base.uses
     let lines: List<String> = [
