@@ -2,6 +2,8 @@
 # its change can reach (`versions=reached` of real-client.yml), and this finds what that, or two merges together, missed.
 # On the Calcite that main is pinned to: the newest public nightly may be older than what Refract asks for.
 #
+# It also runs all of `ci`: a push to main leaves out what was green before and hasn't changed since, by what lib/reach.js says.
+#
 # And it has the code of every game read every value a server can send, logs in online with every version, and has a bot go through a whole session on each.
 name: nightly
 
@@ -30,9 +32,13 @@ jobs:
       per_machine: "2"
       bots: online.js; online.js --secure-chat; online.js --any-chat; refract-e2e.js --at-once 4
 
-  packs:
-    name: Packs
-    uses: ./.github/workflows/packs.yml
+  checks:
+    name: Checks
+    uses: ./.github/workflows/ci.yml
+    # Its job for old caches asks for this, and only runs on a push.
+    permissions:
+      contents: read
+      actions: write
 
   reads:
     name: Reads

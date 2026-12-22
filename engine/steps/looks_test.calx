@@ -822,7 +822,8 @@ fn the_blocks_around_an_action_are_asked_for_once_it_is_done() {
         act(mut rig, "block_dig", 2, dug, [1])
         // On top of the block, which is side 1. Then where on it, and whether the player's head is in it.
         act(mut rig, "block_place", 0, on, [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
-        let answers: List<(i32, List<Position>)> = [(2, [dug]), (3, [on, built]), (3, [])]
+        // The start of a dig may break the block, and so does its end.
+        let answers: List<(i32, List<Position>)> = [(1, [dug]), (2, [dug]), (3, [on, built]), (3, [])]
         for (number, places) in answers {
             var w = Writer.new()
             w.varint(number)
