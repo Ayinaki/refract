@@ -762,10 +762,11 @@ impl Items {
                     try string(mut r, mut w)
                 }
             },
-            // bees
+            // bees: for each its entity type and data, and two times
             80 => {
                 let n = try list(mut r, mut w)
                 for _ in 0usize..n {
+                    w.varint(try self.maps.entity(try r.varint()))
                     try self.text(mut r, mut w)
                     _ = try varint(mut r, mut w)
                     _ = try varint(mut r, mut w)
@@ -1191,6 +1192,14 @@ fn what_a_debug_stick_and_a_lock_remember_stays_with_the_server() ! Error {
     assert((try run(down(), "010103003c0a00520a003105", 0)) == "010101003005")
     // Without them by its own patch, it stays without.
     assert((try run(down(), "010100023c52", 0)) == "010100023b51", try run(down(), "010100023c52", 0))
+}
+
+@test
+fn the_bees_of_a_nest_follow_the_entity_types() ! Error {
+    // bees (80, 79 below), two of them: a frostbite (57), which becomes a zombie (154), with an empty compound, then a
+    // bee (11, the same in both). 5 ticks in the hive, 600 at least.
+    let hi = "01010100 50 02 39 0a00 05 d804 0b 0a00 05 d804"
+    assert((try run(down(), hi, 0)) == "01010100 4f 02 9a01 0a00 05 d804 0b 0a00 05 d804".replace(" ", ""), try run(down(), hi, 0))
 }
 
 @test
