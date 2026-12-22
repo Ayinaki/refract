@@ -1,0 +1,436 @@
+/// The digging speed a client gets while it digs a block it only has a stand-in for (`dig_speed`),
+/// through the whole chain: what the engine asks the host, what the client is sent, and that all of it
+/// is taken back.
+module steps.dig_speed_test
+
+import dig_speed.{CHANNEL}
+import gen.packets.{packet_names}
+import gen.versions.{protocols}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import steps.all.{step_between}
+import wire.{Position, Reader, Writer}
+
+const SERVER: i32 = 779
+const ME: i32 = 77
+const AT: Position = Position { x: 9, y: 70, z: 5 }
+
+/// Block states of 26.4.1: a creaking heart, which takes 300 ticks by hand and is an oak log to clients
+/// before 1.21.4, and stone.
+const HEART: i32 = 5452
+const STONE: i32 = 1
+
+/// A copper chest, which a pickaxe digs, and a chest to clients before 1.21.9, which an axe digs.
+const CHEST: i32 = 35002
+
+/// Attributes of 26.4.1.
+const BREAK_SPEED: i32 = 7
+const MINING_EFFICIENCY: i32 = 24
+
+/// Mob effects of 26.4.1.
+const HASTE: i32 = 2
+const FATIGUE: i32 = 3
+
+fn id_of(protocol: i32, bound: Bound, packet: str) -> i32 {
+    let names = packet_names(protocol, State.Play, bound)
+    return i32.wrap(names.position(|n| n == packet) ?? panic("protocol {protocol} has no {packet}"))
+}
+
+/// A client of one version in the game, with what it has been told of its digging speed.
+struct Player {
+    t: Translator
+    client: i32
+    /// The levels of haste and mining fatigue less one, or -1.
+    haste: i32 = -1
+    fatigue: i32 = -1
+    /// The flags and the time of the last haste.
+    flags: i32 = 0
+    time: i32 = 0
+    /// How many modifiers its `block_break_speed` has.
+    modifiers: i32 = 0
+    /// The packets it got.
+    got: i32 = 0
+    /// What the engine has asked the host.
+    asked: i32 = 0
+}
+
+impl Player {
+    fn join(client: i32) -> Player ! Error {
+        var atlas = Atlas.new(protocols(), packet_names, step_between)
+        var t = try Translator.new(mut atlas, client, SERVER, Mode.Strict)
+        t.set_state(State.Play)
+        var p = Player { t: t, client: client }
+        // The start of a login is enough for the entity ID; the steps can't read the rest and drop it.
+        var login = Writer.new()
+        login.i32(ME)
+        try p.server("login", login, false)
+        p.got = 0
+        return p
+    }
+
+    fn server(mut self, name: str, body: own Writer, sound: bool = true) ! Error {
+        var out = Output.new()
+        let bytes = body.into_bytes()
+        let id = id_of(SERVER, Bound.Clientbound, name)
+        match self.t.clientbound(id, bytes, mut out) {
+            Routed.Forward(to) => try self.hear(to, bytes),
+            Routed.Translated => {
+                assert(not sound or out.problems.is_empty(), "{self.client}: {name}")
+                try self.take(out)
+            },
+        }
+    }
+
+    fn take(mut self, out: Output) ! Error {
+        self.asked += i32.wrap(out.digs.len())
+        for packet in out.to_client {
+            try self.hear(packet.id, out.body(packet))
+        }
+    }
+
+    // The client reads what concerns its digging.
+    fn hear(mut self, id: i32, body: List<u8>) ! Error {
+        self.got += 1
+        let name = packet_names(self.client, State.Play, Bound.Clientbound)[usize.wrap(id)].copy()
+        var r = Reader.new(body.copy())
+        // Effects are numbered from 1 up to 1.20.1.
+        let first = if self.client < 764 { 1 } else { 0 }
+        let wide = self.client >= 758
+        if name == "entity_effect" {
+            assert(try r.varint() == ME)
+            let effect = (if wide { try r.varint() } else { i32(try r.u8()) }) - first
+            let level = if self.client >= 766 { try r.varint() } else { i32(try r.i8()) }
+            let time = try r.varint()
+            // Older games keep the higher level of the two (`PotionEffect.combine`).
+            if effect == HASTE and level >= self.haste {
+                self.haste = level
+                self.time = time
+                self.flags = i32(try r.u8())
+            } else if effect == FATIGUE and level >= self.fatigue {
+                self.fatigue = level
+            }
+        } else if name == "remove_entity_effect" {
+            assert(try r.varint() == ME)
+            let effect = (if wide { try r.varint() } else { i32(try r.u8()) }) - first
+            if effect == HASTE { self.haste = -1 }
+            if effect == FATIGUE { self.fatigue = -1 }
+        } else if name == "entity_update_attributes" and self.client >= 766 {
+            assert(try r.varint() == ME and try r.varint() == 1)
+            _ = try r.varint()
+            _ = try r.f64()
+            self.modifiers = try r.varint()
+        } else {
+            assert(name != "custom_payload", "the host's answer went to the client")
+        }
+    }
+
+    fn dig(mut self, action: u8) ! Error {
+        var body = Writer.new()
+        body.u8(action)
+        body.position(AT, self.client)
+        body.u8(1)
+        if self.client >= 759 { body.varint(1) }
+        var out = Output.new()
+        match self.t.serverbound(id_of(self.client, Bound.Serverbound, "block_dig"), body.into_bytes(), mut out) {
+            Routed.Forward(_) => panic("a dig passed the engine by"),
+            Routed.Translated => try self.take(out),
+        }
+    }
+
+    // What the plugin's `blocks.answer` sends.
+    fn answer(mut self, state: i32, item: str) ! Error {
+        var body = Writer.new()
+        body.string(String(CHANNEL), 32767)
+        body.i64(AT.pack_xzy())
+        body.varint(state)
+        body.string(String(item), 32767)
+        try self.server("custom_payload", body)
+    }
+
+    fn effect(mut self, effect: i32, level: i32, time: i32, flags: u8) ! Error {
+        var body = Writer.new()
+        body.varint(ME)
+        body.varint(effect)
+        body.varint(level)
+        body.varint(time)
+        body.u8(flags)
+        try self.server("entity_effect", body)
+    }
+
+    fn no_effect(mut self, effect: i32) ! Error {
+        var body = Writer.new()
+        body.varint(ME)
+        body.varint(effect)
+        try self.server("remove_entity_effect", body)
+    }
+
+    // The server gives the player's attribute `id` one modifier that adds `amount`.
+    fn attribute(mut self, id: i32, base: f64, amount: f64) ! Error {
+        var body = Writer.new()
+        body.varint(ME)
+        body.varint(1)
+        body.varint(id)
+        body.f64(base)
+        body.varint(1)
+        body.string(String("minecraft:some"), 32767)
+        body.f64(amount)
+        body.i8(0)
+        try self.server("entity_update_attributes", body)
+    }
+
+    // A new world, or a new life if the client keeps nothing.
+    fn respawn(mut self, keep: u8) ! Error {
+        var body = Writer.new()
+        body.varint(0)
+        body.string(String("minecraft:overworld"), 32767)
+        body.i64(0)
+        body.u8(0)
+        body.i8(-1)
+        body.bool(false)
+        body.bool(false)
+        body.bool(false)
+        body.varint(0)
+        body.varint(63)
+        body.u8(keep)
+        // Older steps want the registries of a real login before this.
+        try self.server("respawn", body, false)
+    }
+
+    // Starts to dig the creaking heart by hand and gets the help it needs.
+    fn dig_heart(mut self) ! Error {
+        try self.dig(0)
+        try self.answer(HEART, "minecraft:air")
+        assert(not self.plain(), "{self.client} got no help")
+    }
+
+    // How fast haste and mining fatigue make the client dig.
+    fn pace(self) -> f64 {
+        let slow = [1.0, 0.3, 0.09, 0.0027, 0.00081]
+        return slow[usize.wrap(self.fatigue + 1)] * (1.0 + 0.2 * f64(self.haste + 1))
+    }
+
+    // Whether the client digs at its own speed.
+    fn plain(self) -> bool {
+        return self.haste == -1 and self.fatigue == -1 and self.modifiers == 0
+    }
+}
+
+fn helped(client: i32) -> bool {
+    return client < 769
+}
+
+@test
+fn every_client_gets_the_servers_speed_for_as_long_as_it_digs() ! Error {
+    for client in protocols() {
+        if client >= 778 { continue }
+        for end in [1u8, 2u8] {
+            var p = try Player.join(client)
+            try p.dig(0)
+            assert(p.asked == 1 and p.got == 0, "{client} asks once and sends nothing yet")
+            try p.answer(HEART, "minecraft:air")
+            assert(p.plain() != helped(client), "{client}: {p.haste} {p.fatigue} {p.modifiers}")
+            if client < 766 { assert(p.haste == -1 or p.flags & 6 == 0 or client < 477, "{client} would see it") }
+            // 26.3 put an action before these two.
+            try p.dig(if client >= 777 { end + 1 } else { end })
+            assert(p.plain() and p.got <= 4, "{client} keeps {p.haste} {p.fatigue} {p.modifiers}")
+        }
+    }
+}
+
+@test
+fn a_block_both_dig_alike_costs_the_client_nothing() ! Error {
+    for client in [47, 340, 763, 767] {
+        var p = try Player.join(client)
+        try p.dig(0)
+        try p.answer(STONE, "minecraft:iron_pickaxe")
+        try p.dig(2)
+        assert(p.got == 0 and p.asked == 1)
+    }
+}
+
+@test
+fn an_answer_that_comes_too_late_changes_nothing() ! Error {
+    var p = try Player.join(340)
+    try p.dig(0)
+    try p.dig(1)
+    try p.answer(HEART, "minecraft:air")
+    assert(p.got == 0)
+}
+
+@test
+fn the_servers_own_effects_come_back_with_the_time_they_have_left() ! Error {
+    for client in [47, 340, 498, 754, 763, 765] {
+        var p = try Player.join(client)
+        p.t.clock(1000)
+        // A beacon's haste 2, for 17 s, as beacons give it: ambient, with particles and an icon.
+        try p.effect(HASTE, 1, 340, 7)
+        assert(p.haste == 1 and p.time == 340)
+        try p.dig(0)
+        try p.answer(HEART, "minecraft:air")
+        // It is still there while the client digs, or the icon would go away.
+        assert(p.haste >= 0 and p.fatigue >= 0, "{client}")
+        p.t.clock(1100)
+        try p.dig(2)
+        assert(p.haste == 1 and p.fatigue == -1, "{client}: {p.haste} {p.fatigue}")
+        assert(p.time == 340 or p.time == 240, "{client}: {p.time}")
+        // The server's next one in the middle of a dig doesn't end the help.
+        try p.dig(0)
+        try p.answer(HEART, "minecraft:air")
+        try p.effect(HASTE, 1, 340, 7)
+        assert(p.fatigue >= 0, "{client}")
+        try p.dig(1)
+        assert(p.haste == 1 and p.fatigue == -1, "{client}: {p.haste} {p.fatigue}")
+        // Also when the server gives a lower one than the client has for the dig.
+        try p.dig(0)
+        try p.answer(CHEST, "minecraft:iron_pickaxe")
+        assert(p.haste > 5, "{client}: {p.haste}")
+        try p.effect(HASTE, 0, 340, 7)
+        assert(p.haste > 5, "{client}: {p.haste}")
+        try p.dig(1)
+        assert(p.haste == 0 and p.fatigue == -1, "{client}: {p.haste} {p.fatigue}")
+        try p.dig_heart()
+        // And one that runs out leaves only ours.
+        try p.no_effect(HASTE)
+        try p.dig(1)
+        assert(p.plain(), "{client}: {p.haste} {p.fatigue}")
+    }
+}
+
+@test
+fn a_block_that_goes_away_ends_the_help() ! Error {
+    for client in [47, 754, 767] {
+        var p = try Player.join(client)
+        try p.dig_heart()
+        // One of the block's other states changes nothing.
+        var same = Writer.new()
+        same.i64(AT.pack_xzy())
+        same.varint(HEART + 1)
+        try p.server("block_change", same)
+        assert(not p.plain(), "{client}")
+        var gone = Writer.new()
+        gone.i64(AT.pack_xzy())
+        gone.varint(0)
+        try p.server("block_change", gone)
+        assert(p.plain(), "{client}")
+
+        // The same with other blocks of the section, as an explosion takes them.
+        try p.dig_heart()
+        var several = Writer.new()
+        several.i64(i64(AT.x >> 4) << 42 | (i64(AT.z >> 4) & 0x3F_FFFF) << 20 | i64(AT.y >> 4))
+        several.varint(2)
+        several.varlong(i64(HEART) << 12 | 0x111)
+        several.varlong(i64((AT.x & 15) << 8 | (AT.z & 15) << 4 | (AT.y & 15)))
+        try p.server("multi_block_change", several)
+        assert(p.plain(), "{client}")
+    }
+}
+
+@test
+fn another_tool_asks_the_host_again() ! Error {
+    for client in [47, 340, 754, 763, 767] {
+        var p = try Player.join(client)
+        try p.dig_heart()
+        // The client breaks the dig off and starts it again when the tool in its hand changes.
+        try p.dig(1)
+        assert(p.plain(), "{client}")
+        try p.dig(0)
+        assert(p.asked == 2, "{client}")
+        // An axe digs the heart as slowly for the server, and the log faster.
+        try p.answer(HEART, "minecraft:diamond_axe")
+        assert(not p.plain(), "{client}")
+        try p.dig(1)
+        // Changed twice before the host has answered: the answer may be for the tool before.
+        try p.dig(0)
+        try p.dig(1)
+        try p.dig(0)
+        try p.answer(HEART, "minecraft:diamond_axe")
+        assert(p.plain() and p.asked == 4, "{client}: {p.asked}")
+        try p.answer(HEART, "minecraft:air")
+        assert(not p.plain(), "{client}")
+    }
+}
+
+@test
+fn a_new_world_a_new_life_and_a_new_join_start_afresh() ! Error {
+    for client in [47, 340, 754, 763, 766, 767] {
+        for keep in [0u8, 3u8] {
+            var p = try Player.join(client)
+            try p.effect(HASTE, 1, 340, 7)
+            try p.dig_heart()
+            try p.respawn(keep)
+            // The client is told before it makes the new player, or the new one would keep the help.
+            assert(p.modifiers == 0 and p.fatigue == -1, "{client}")
+            // The new player has no effects until the server gives them again.
+            p.haste = -1
+            try p.answer(HEART, "minecraft:air")
+            assert(p.plain(), "{client}: the dig is over")
+            try p.dig_heart()
+            try p.dig(1)
+            assert(p.plain(), "{client}: {p.haste} {p.fatigue} {p.modifiers}")
+        }
+        var p = try Player.join(client)
+        try p.dig_heart()
+        var login = Writer.new()
+        login.i32(ME)
+        try p.server("login", login, false)
+        p.haste = -1
+        p.fatigue = -1
+        p.modifiers = 0
+        try p.dig(1)
+        assert(p.plain(), "{client}: {p.haste} {p.fatigue} {p.modifiers}")
+    }
+}
+
+@test
+fn the_servers_own_modifiers_stay() ! Error {
+    for keep in [0u8, 3u8] {
+        var p = try Player.join(767)
+        try p.attribute(BREAK_SPEED, 1.0, 0.5)
+        assert(p.modifiers == 1)
+        try p.dig_heart()
+        assert(p.modifiers == 2)
+        // The server's packet names all of the attribute's modifiers, so ours has to come again.
+        try p.attribute(BREAK_SPEED, 1.0, 0.7)
+        assert(p.modifiers == 2)
+        try p.dig(2)
+        assert(p.modifiers == 1)
+        // A new life has none until the server gives them, a new world keeps them.
+        try p.respawn(keep)
+        try p.dig(0)
+        try p.answer(HEART, "minecraft:air")
+        try p.dig(1)
+        assert(p.modifiers == i32(keep & 1))
+    }
+}
+
+@test
+fn a_change_in_the_middle_of_a_dig_counts() ! Error {
+    // The efficiency of a pickaxe that has just been taken in the hand comes after the answer.
+    for client in [340, 763] {
+        var p = try Player.join(client)
+        try p.dig(0)
+        try p.answer(CHEST, "minecraft:diamond_pickaxe")
+        let before = p.pace()
+        try p.attribute(MINING_EFFICIENCY, 0.0, 26.0)
+        assert(p.pace() > 2.0 * before, "{client}: {before} {p.pace()}")
+        // An elder guardian's mining fatigue 3 slows both sides, so the help stays what it was beside it.
+        let alone = p.pace()
+        try p.effect(FATIGUE, 2, 6000, 6)
+        let ratio = p.pace() / 0.0027 / alone
+        assert(ratio > 0.6 and ratio < 1.6, "{client}: {ratio}")
+        try p.dig(1)
+        assert(p.fatigue == 2 and p.haste == -1, "{client}")
+    }
+}
+
+@test
+fn a_client_without_the_attribute_hears_of_the_servers_speed() ! Error {
+    var p = try Player.join(763)
+    try p.dig_heart()
+    let before = p.pace()
+    try p.dig(1)
+    try p.attribute(BREAK_SPEED, 1.0, 2.0)
+    try p.dig_heart()
+    let ratio = p.pace() / before
+    assert(ratio > 2.1 and ratio < 4.2, "{ratio}")
+}

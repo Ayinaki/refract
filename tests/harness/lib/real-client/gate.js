@@ -33,9 +33,13 @@ export async function startGate ({ port, to, latencyMs = 0, open = async () => {
     await (opened ??= open())
     if (client.destroyed) return
     if (losePacks) {
-      const first = await new Promise((resolve) => { client.once('data', resolve); client.once('close', () => resolve(null)); client.resume() })
+      // Paused in the event itself: what came while the door was shut follows in the same breath.
+      const first = await new Promise((resolve) => {
+        client.once('data', (bytes) => { client.pause(); resolve(bytes) })
+        client.once('close', () => resolve(null))
+        client.resume()
+      })
       if (!first) return
-      client.pause()
       const asked = PACK.exec(first.toString('latin1'))
       if (asked) {
         packs.push(asked[1])

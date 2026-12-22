@@ -1,6 +1,7 @@
 // Newer textures end to end: a server whose plugin fetches the textures, makes the packs and has the
 // server hand them out, and bots that answer the offer in every way a game does. It shows what reaches a
 // client and what the server keeps. It can't show what a game draws.
+import { spawn } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -10,6 +11,7 @@ import { removeDir, startCalcite } from './backend.js'
 import { isState, looksOf, stateId } from './block-looks.js'
 import { repoRoot } from './paths.js'
 import { portsFor } from './ports.js'
+import { onCleanup } from './proc.js'
 import { faultLines } from './survival/diagnostics.js'
 import { MineflayerDriver } from './survival/driver-mineflayer.js'
 import { ModernDriver } from './survival/driver-modern.js'
@@ -104,9 +106,11 @@ async function until (check, ms) {
   }
 }
 
-// How long the packs may take. The plugin looks every 35 seconds whether the work stands still, which
-// it does when Calcite drops a call on a busy machine, and starts it over at the second such look.
+// How long the packs may take. The work stands still when Calcite drops a call on a busy machine, and
+// the plugin starts it over when it has for 15 seconds, or for 35 while something is being fetched.
 const READY_WITHIN = 150000
+// Calcite's word when nobody has been on for `pause-when-empty-seconds`, a minute if nobody changed it.
+const PAUSED = /Server empty for \d+ seconds, pausing/
 
 const place = i => ({ x: 2 + (i % 8) * 2, y: -60, z: 3 + Math.floor(i / 8) * 2 })
 // Placed while the bots watch, so it comes as a block change and not in a chunk.
@@ -236,6 +240,54 @@ export async function runFresh ({ protocols, task, plugin, calcite, logDir, log 
     await removeDir(dir)
   }
   report.runs.sort((a, b) => a.protocol - b.protocol)
+  report.ok = report.problems.length === 0 && report.runs.length === protocols.length && report.runs.every(r => r.problems.length === 0)
+  return report
+}
+
+/** Keeps every core busy eight times over until it is stopped. */
+function keepBusy () {
+  const all = Array.from({ length: 8 * os.availableParallelism() }, () => spawn(process.execPath, ['-e', 'for (;;);'], { stdio: 'ignore' }))
+  const stop = () => { for (const p of all) p.kill('SIGKILL') }
+  const forget = onCleanup(stop)
+  return () => { forget(); stop() }
+}
+
+/**
+ * The first start of a server with Refract as its owner may meet it, and then the players of `protocols`:
+ * - `empty`: nobody joins until the server has stopped its ticks, as it does after a minute with nobody on.
+ * - `busy`: the machine has far more to do than it can from before the start until the packs are ready, so
+ *   Calcite drops calls of the plugin that take too long. For a machine of its own, not for anyone's desk.
+ */
+export async function runFirstStart ({ when, protocols, task, plugin, calcite, logDir, log }) {
+  const { backend: port } = portsFor(task)
+  fs.mkdirSync(logDir, { recursive: true })
+  const packs = JSON.parse(fs.readFileSync(path.join(repoRoot(), 'tools', 'textures', 'made.json'))).packs
+  const report = { when, ok: false, problems: [], runs: [] }
+  const count = line => backend.proc.lines.filter(l => line.test(l)).length
+  const ready = () => count(/Newer textures are ready/) > 0
+  const rest = when === 'busy' ? keepBusy() : () => {}
+  let backend
+  try {
+    const began = Date.now()
+    backend = await startCalcite({ port, plugin, calcite, pluginConfig: 'newer_textures_1_8 = true\n', copyLogTo: path.join(logDir, `${when}.log`), readyTimeoutMs: 300000 })
+    report.startedAfter = Date.now() - began
+    const made = await until(ready, when === 'busy' ? 2 * READY_WITHIN : READY_WITHIN)
+    report.packsAfter = Date.now() - began - report.startedAfter
+    report.pausedFirst = count(PAUSED) > 0
+    rest()
+    if (!made) throw new Error('the plugin made no packs')
+    if (when === 'empty') {
+      if (!await until(() => count(PAUSED) > 0, 90000)) throw new Error('the server never paused')
+      await sleep(15000)
+    }
+    for (const protocol of protocols) report.runs.push(await dropIn({ protocol, port, backend, packs, logDir, log, name: when === 'busy' ? 'Busy' : 'Empty', on18: true }))
+  } catch (e) {
+    report.problems.push(e.stack)
+  } finally {
+    rest()
+    if (backend) report.dropped = count(/ran over its time budget/)
+    await backend?.stop()
+  }
   report.ok = report.problems.length === 0 && report.runs.length === protocols.length && report.runs.every(r => r.problems.length === 0)
   return report
 }
@@ -382,6 +434,58 @@ async function dropIn ({ protocol, port, backend, packs, logDir, log, name = 'Fr
     report.problems.push(e.message)
   }
   await client.quit()
+  return report
+}
+
+/**
+ * A server with a resource pack of its own, and one player of each of `protocols` at once who takes 35
+ * seconds to say yes to it. The server waits in its configuration phase meanwhile. A game leaves that hears
+ * nothing for 30 seconds, so none may be left that long without a word.
+ */
+export async function runSlowAnswer ({ protocols, task, plugin, calcite, logDir, log }) {
+  // Mineflayer answers a question that comes in the configuration phase by itself.
+  const newer = protocols.filter(p => p >= 764)
+  if (newer.length) throw new Error(`no slow answer for ${newer.map(gameVersionOf).join(', ')}: the bot answers those at once`)
+  const { backend: port } = portsFor(task)
+  fs.mkdirSync(logDir, { recursive: true })
+  const url = 'http://127.0.0.1:1/own.zip'
+  const report = { ok: false, runs: [] }
+  const backend = await startCalcite({ port, plugin, calcite, copyLogTo: path.join(logDir, 'server.log'), properties: { 'resource-pack': url, 'resource-pack-sha1': '0'.repeat(40) } })
+  try {
+    report.runs = await Promise.all(protocols.map(async protocol => {
+      const run = { protocol, answer: `${gameVersionOf(protocol)}, answers after 35 s`, problems: [], parseErrors: [], handlerErrors: [], offers: [] }
+      const username = `Slow${protocol}`
+      const client = new MineflayerDriver({ port, protocol, username, trace: path.join(logDir, `${protocol}.txt`), report: run, log })
+      const joined = client.connect(75000)
+      const { wire } = client
+      let heard = null
+      let waiting = true
+      run.silence = 0
+      const listen = () => { if (waiting && heard) run.silence = Math.max(run.silence, Date.now() - heard); heard = Date.now() }
+      wire.on('packet', listen)
+      wire.once('login', () => { listen(); waiting = false })
+      wire.on(protocol < 765 ? 'resource_pack_send' : 'add_resource_pack', async offer => {
+        run.offers.push(offer.url)
+        await sleep(35000)
+        for (const result of [3, 0]) wire.write('resource_pack_receive', { hash: offer.hash, uuid: offer.uuid, result })
+      })
+      try {
+        await joined
+        if (run.offers.join() !== url) run.problems.push(`asked about ${run.offers.join(' and ') || 'nothing'}`)
+        if (run.silence > 25000) run.problems.push(`heard nothing for ${run.silence} ms, and the game leaves after 30000`)
+        await sleep(2000)
+        client.alive()
+        run.problems.push(...faultLines(backend.proc.lines, username), ...run.parseErrors.map(e => `parse error: ${JSON.stringify(e)}`), ...run.handlerErrors.map(e => `handler: ${JSON.stringify(e)}`))
+      } catch (e) {
+        run.problems.push(e.message)
+      }
+      await client.quit()
+      return run
+    }))
+  } finally {
+    await backend.stop()
+  }
+  report.ok = report.runs.every(r => r.problems.length === 0)
   return report
 }
 

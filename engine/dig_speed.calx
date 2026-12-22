@@ -1,0 +1,673 @@
+/// Lets a client dig a block it only has a stand-in for as fast as the server does.
+///
+/// A client works out by itself how long a dig takes, from the block it is shown. 1.21.1 shows a copper
+/// chest as a chest, which a pickaxe digs in 3.75 s by its own count, where the server needs 0.75 s. A
+/// creaking heart shown as a log is the other way around: the log goes away after 3 s, the server keeps
+/// the block until 15 s have passed, and the player sees it vanish and come back again and again.
+///
+/// So while such a dig lasts, the client gets a digging speed that makes both take as long. From 1.20.5
+/// on that is a modifier on the player's `block_break_speed`. Before, it is haste and mining fatigue
+/// with their particles and icons off, which no version draws (checked in Mojang's 1.8.9, 1.12.2,
+/// 1.14.4, 1.16.5 and 1.20.4). A player who has one of the two from the server keeps it, with its icon
+/// and its time, and only its level changes. All of it is taken back when the dig ends, when the player
+/// changes worlds or dies, and when the block goes away. The server never hears of it.
+///
+/// Only the server knows the block and the tool, so each dig asks the host for them (`Output.digs`),
+/// and the host answers with a packet of the plugin's own, which stops here (`answer`). All this is at
+/// the server's end of the chain and in the server's format, and the steps translate the rest. A block
+/// the client breaks with one click can't be helped: nothing gets there in time.
+module dig_speed
+
+import gen.digging.{DIGGING}
+import mappings.lookup.{Registry, load}
+import mappings.mobs.{NEWEST}
+import wire.{Position, Reader, WireError, Writer}
+
+/// The first protocol (1.20.5) whose players have a `block_break_speed`.
+const ATTRIBUTE_FROM: i32 = 766
+
+/// The channel of the host's answer.
+pub const CHANNEL: str = "refract:dig"
+
+/// The server's IDs (26.4.1) of the two attributes and three effects that count.
+const BREAK_SPEED: i32 = 7
+const MINING_EFFICIENCY: i32 = 24
+const HASTE: i32 = 2
+const MINING_FATIGUE: i32 = 3
+const CONDUIT_POWER: i32 = 28
+
+/// `AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL`, and the name of the modifier.
+const TIMES: i8 = 2
+const MODIFIER: str = "refract:dig_speed"
+
+/// The server's numbers (26.4.1) for the start, the breaking off and the end of a dig
+/// (`ServerboundPlayerActionPacket.Action`, see `steps/player_action_test.calx`).
+const START: i32 = 0
+const ABORT: i32 = 2
+const STOP: i32 = 3
+
+/// The server takes a finish when 7/10 of the dig is done (`ServerPlayerGameMode.handleBlockBreakAction`),
+/// so a client only a little faster needs no help, and one a little slower costs the player nothing.
+const EARLIEST: f64 = 0.72
+const LATEST: f64 = 0.85
+
+/// What mining fatigue leaves of the speed, by level, and the most haste a byte can say
+/// (`Player.getDestroySpeed`).
+const FATIGUE: [f64; 5] = [1.0, 0.3, 0.09, 0.0027, 0.00081]
+const MOST_HASTE: i32 = 126
+
+/// Haste 6 makes the client divide by zero for how far the arm has swung
+/// (`LivingEntity.getCurrentSwingDuration`), so it is never given.
+const STILL: i32 = 5
+
+/// How long the effects are given for, in ticks. The slowest dig takes 25 minutes less.
+const DURATION: i32 = 32767
+
+/// So many digs may start without an answer to an earlier question before the host is asked again: it
+/// skips a plugin's message when it is short of time.
+const PATIENCE: i32 = 3
+
+const MAX_LIST: usize = 256
+/// The blocks in a section.
+const SECTION: usize = 4096
+const MAX_STRING: i32 = 32767
+
+/// How hard a block is, and what digs it: bit 0 if only the right tool gets the drops, bits 1 to 4 for
+/// the pickaxe, axe, shovel and hoe.
+struct Dug {
+    hardness: f64
+    tools: u8
+}
+
+/// A block of the server's and what the client has for it.
+struct Pair {
+    server: Dug
+    client: Dug
+}
+
+/// What a (client, server) pair needs. Made once and shared by its connections.
+pub struct DigSpeeds {
+    /// By the server's block state: 0 if both dig it alike, or its place in `pairs` and 1.
+    of: List<u8>
+    pairs: List<Pair>
+    /// Whether the client has the attribute.
+    attribute: bool
+    /// The server's IDs of the packets this module watches.
+    pub login: i32
+    pub respawn: i32
+    pub attributes: i32
+    pub effect: i32
+    pub effect_end: i32
+    pub payload: i32
+    pub block: i32
+    pub section: i32
+    pub dig: i32
+}
+
+/// An effect the server gave the player: its level less one, the tick it ends in or -1, and its flags.
+struct Given {
+    level: i32
+    until: i64
+    flags: u8
+}
+
+/// What one connection's player digs with, as the server says, and what the client has been given.
+pub struct Digger {
+    /// The host's clock, in ticks.
+    pub now: i64 = 0
+    /// The player's entity ID.
+    me: i32 = -1
+    /// The player's `block_break_speed` without ours: its base value, how many modifiers it has, their
+    /// bytes, and what all that comes to.
+    base: f64 = 1.0
+    count: i32 = 0
+    modifiers: List<u8> = []
+    speed: f64 = 1.0
+    /// What an efficient tool adds.
+    efficiency: f64 = 0.0
+    haste: Given? = none
+    fatigue: Given? = none
+    /// The level of conduit power less one, or -1. It hurries a dig as haste does, and the higher counts.
+    conduit: i32 = -1
+    /// The levels less one of haste and mining fatigue the client has now.
+    shown: (i32, i32) = (-1, -1)
+    /// The block being dug, packed as on the wire.
+    at: i64? = none
+    /// The block the host was asked for, and how many digs have started since.
+    asked: i64? = none
+    since: i32 = 0
+    /// The server's state of the block being dug, or -1 if the client needs no help with it or the host
+    /// hasn't answered yet, and what the player holds.
+    state: i32 = -1
+    held: Tool = Tool { bit: 0, speed: 1.0 }
+    /// How much faster than by itself the client has been told to dig.
+    factor: f64? = none
+}
+
+/// A packet to the client, in the server's format.
+pub struct Sent {
+    pub id: i32
+    pub body: List<u8>
+}
+
+/// What to do about a packet from the server.
+pub struct Watched {
+    /// Whether the packet was the host's answer, which goes no further.
+    pub taken: bool = false
+    /// To send before the packet, and after it.
+    pub before: List<Sent> = []
+    pub after: List<Sent> = []
+    /// A block to ask the host for.
+    pub ask: Position? = none
+}
+
+/// The digs a client of protocol `client` needs help with on a server of protocol `server`, whose play
+/// packets are `clientbound` and `serverbound`. None if there are none.
+pub fn dig_speeds(client: i32, server: i32, clientbound: List<String>, serverbound: List<String>) -> DigSpeeds? {
+    if server != NEWEST or client >= server {
+        return none
+    }
+    let maps = load()
+    let chain = maps.chain(server, client) else return none
+    let shown = maps.compose(chain, Registry.BlockState) else return none
+    let (profiles, ours, theirs) = facts(server, client)
+    var pairs = List<Pair>()
+    var numbers = Map<i32, u8>()
+    var of = List<u8>()
+    of.reserve(ours.len())
+    for (state, a) in ours.enumerate() {
+        let to = usize.wrap(shown.get(i32.wrap(state)) ?? 0)
+        let b = if to < theirs.len() { theirs[to] } else { a }
+        if a == b {
+            of.push(0)
+            continue
+        }
+        let key = i32(a) * 256 + i32(b)
+        if let n = numbers.get(key) {
+            of.push(n)
+        } else if pairs.len() < 255usize {
+            pairs.push(Pair { server: profiles[usize(a)], client: profiles[usize(b)] })
+            let n = u8.wrap(pairs.len())
+            numbers.insert(key, n)
+            of.push(n)
+        } else {
+            of.push(0)
+        }
+    }
+    if pairs.is_empty() {
+        return none
+    }
+    return some(DigSpeeds { of: of, pairs: pairs, attribute: client >= ATTRIBUTE_FROM, login: place(clientbound, "login"), respawn: place(clientbound, "respawn"), attributes: place(clientbound, "entity_update_attributes"), effect: place(clientbound, "entity_effect"), effect_end: place(clientbound, "remove_entity_effect"), payload: place(clientbound, "custom_payload"), block: place(clientbound, "block_change"), section: place(clientbound, "multi_block_change"), dig: place(serverbound, "block_dig") })
+}
+
+fn place(names: List<String>, name: str) -> i32 {
+    return if let at = names.position(|n| n == name) { i32.wrap(at) } else { -1 }
+}
+
+impl DigSpeeds {
+    /// Whether `watch` has to see the server's packet `id`.
+    pub fn watches(self, id: i32) -> bool {
+        return self.watched().contains(id)
+    }
+
+    /// The packets from the server that must not pass the translator by.
+    pub fn watched(self) -> List<i32> {
+        return [self.login, self.respawn, self.attributes, self.effect, self.effect_end, self.payload, self.block, self.section]
+    }
+
+    /// Looks at the server's packet `id`, which `r` is at the start of.
+    pub fn watch(self, d: mut Digger, id: i32, r: mut Reader) -> Watched ! WireError {
+        var out = Watched {}
+        if id == self.login {
+            let now = d.now
+            d = Digger { now: now, me: try r.i32() }
+        } else if id == self.respawn {
+            // The client makes a new player without effects, and with the old one's attributes only if it
+            // is told to: by the last byte (`ClientboundRespawnPacket.KEEP_ATTRIBUTE_MODIFIERS`).
+            out.before = self.finish(mut d)
+            d = Digger { now: d.now, me: d.me, base: d.base, count: d.count, modifiers: d.modifiers.copy(), speed: d.speed, efficiency: d.efficiency }
+            let rest = r.left().saturating_sub(1)
+            try r.skip(rest)
+            if try r.u8() & 1 == 0 {
+                d = Digger { now: d.now, me: d.me }
+            }
+        } else if id == self.attributes {
+            if try r.varint() == d.me {
+                let lost = try attributes(mut d, mut r) and d.factor != none
+                out.after = self.help(mut d, lost)
+            }
+        } else if id == self.effect {
+            if try r.varint() != d.me {
+                return out
+            }
+            let effect = try r.varint()
+            let level = try r.varint()
+            let duration = try r.varint()
+            let given = Given { level: level, until: if duration < 0 { -1 } else { d.now + i64(duration) }, flags: try r.u8() }
+            if effect == HASTE {
+                if level < d.shown.0 { out.before.push(self.ended(d, HASTE)) }
+                d.haste = some(given)
+                d.shown.0 = level
+            } else if effect == MINING_FATIGUE {
+                if level < d.shown.1 { out.before.push(self.ended(d, MINING_FATIGUE)) }
+                d.fatigue = some(given)
+                d.shown.1 = level
+            } else if effect == CONDUIT_POWER {
+                d.conduit = level
+            } else {
+                return out
+            }
+            out.after = self.help(mut d, false)
+        } else if id == self.effect_end {
+            if try r.varint() != d.me {
+                return out
+            }
+            let effect = try r.varint()
+            if effect == HASTE {
+                d.haste = none
+                d.shown.0 = -1
+            } else if effect == MINING_FATIGUE {
+                d.fatigue = none
+                d.shown.1 = -1
+            } else if effect == CONDUIT_POWER {
+                d.conduit = -1
+            } else {
+                return out
+            }
+            out.after = self.help(mut d, false)
+        } else if id == self.block {
+            let at = d.at else return out
+            if d.state >= 0 and try r.i64() == at {
+                out.after = self.becomes(mut d, try r.varint())
+            }
+        } else if id == self.section {
+            let at = d.at else return out
+            let p = Position.unpack_xzy(at)
+            if d.state < 0 or try r.i64() != section(p) {
+                return out
+            }
+            let within = i64((p.x & 15) << 8 | (p.z & 15) << 4 | (p.y & 15))
+            for _ in 0usize..try r.count(SECTION) {
+                let change = try r.varlong()
+                if change & 4095 == within {
+                    out.after = self.becomes(mut d, i32.wrap(change >> 12))
+                }
+            }
+        } else if id == self.payload {
+            if try r.string(MAX_STRING) == CHANNEL {
+                out.taken = true
+                try self.answer(mut d, mut r, mut out)
+            }
+        }
+        return out
+    }
+
+    // The host's answer: the block at a place, and what the player holds.
+    fn answer(self, d: mut Digger, r: mut Reader, out: mut Watched) ! WireError {
+        let at = try r.i64()
+        let state = try r.varint()
+        let held = tool(try r.string(MAX_STRING))
+        d.asked = none
+        let digging = d.at else return
+        // The player may have changed the tool as well since the question.
+        if at != digging or d.since > 0 {
+            out.ask = some(d.ask(digging))
+            return
+        }
+        d.held = held
+        out.after = self.becomes(mut d, state)
+    }
+
+    /// Looks at a dig that goes to the server, a `block_dig` with this body. Returns what to send the
+    /// client, and the block to ask the host for.
+    pub fn follow(self, d: mut Digger, r: mut Reader) -> Watched ! WireError {
+        var out = Watched {}
+        let action = try r.varint()
+        let at = try r.i64()
+        if action == START {
+            out.after = self.finish(mut d)
+            d.at = some(at)
+            if d.asked == none or d.since >= PATIENCE {
+                out.ask = some(d.ask(at))
+            } else {
+                d.since += 1
+            }
+        } else if action == ABORT or action == STOP {
+            out.after = self.finish(mut d)
+        }
+        return out
+    }
+
+    // The dig is over.
+    fn finish(self, d: mut Digger) -> List<Sent> {
+        d.at = none
+        d.state = -1
+        return self.off(mut d)
+    }
+
+    // The block being dug has this state, as far as the server says.
+    fn becomes(self, d: mut Digger, state: i32) -> List<Sent> {
+        let alike = state < 0 or usize.wrap(state) >= self.of.len() or self.of[usize.wrap(state)] == 0
+        d.state = if alike { -1 } else { state }
+        return if alike { self.off(mut d) } else { self.help(mut d, false) }
+    }
+
+    // Works out what the client needs for the dig, at its start and after something it depends on has
+    // changed. `lost` if a packet of the server's took the place of what the client had been given.
+    fn help(self, d: mut Digger, lost: bool) -> List<Sent> {
+        if d.state < 0 {
+            return []
+        }
+        let pair = self.pairs[usize(self.of[usize.wrap(d.state)]) - 1usize]
+        // An older client has no attribute that would tell it of the server's speed.
+        let (both, more) = if self.attribute { (d.speed, 1.0) } else { (1.0, d.speed) }
+        let factor = pair.factor(d.held, d.efficiency, both * hurry(d.level(), d.slowed()), more) else return self.off(mut d)
+        let same = d.factor == some(factor)
+        d.factor = some(factor)
+        return if self.attribute and same and not lost { [] } else { self.on(mut d) }
+    }
+
+    // Gives the client the speed it needs for the dig.
+    fn on(self, d: mut Digger) -> List<Sent> {
+        let factor = d.factor ?? 1.0
+        if self.attribute {
+            return [self.speed(d, some(factor))]
+        }
+        let least = if d.haste != none { d.conduit.max(0) } else { d.conduit }
+        let wanted = effects(factor * hurry(d.level(), d.slowed()), least, if d.fatigue != none { 0 } else { -1 })
+        return self.show(mut d, wanted)
+    }
+
+    // Gives the client back what the server gave it.
+    fn off(self, d: mut Digger) -> List<Sent> {
+        if d.factor == none {
+            return []
+        }
+        d.factor = none
+        if self.attribute {
+            return [self.speed(d, none)]
+        }
+        let real = (if let h = d.haste { h.level } else { -1 }, d.slowed())
+        return self.show(mut d, real)
+    }
+
+    // The player's own `block_break_speed`, with our modifier if there is a factor.
+    fn speed(self, d: Digger, factor: f64?) -> Sent {
+        var w = Writer.new()
+        w.varint(d.me)
+        w.varint(1)
+        w.varint(BREAK_SPEED)
+        w.f64(d.base)
+        if let f = factor {
+            w.varint(d.count + 1)
+            w.string(String(MODIFIER), MAX_STRING)
+            w.f64(f - 1.0)
+            w.i8(TIMES)
+        } else {
+            w.varint(d.count)
+        }
+        w.raw(d.modifiers)
+        return Sent { id: self.attributes, body: w.into_bytes() }
+    }
+
+    // The end of an effect.
+    fn ended(self, d: Digger, effect: i32) -> Sent {
+        var w = Writer.new()
+        w.varint(d.me)
+        w.varint(effect)
+        return Sent { id: self.effect_end, body: w.into_bytes() }
+    }
+
+    // Brings haste and mining fatigue to these levels on the client. One the server gave keeps its look
+    // and its time. Older games (seen in 1.12.2, not in 1.16.5) keep the higher level of the one they have
+    // and the one they get, so an effect ends before it comes back lower.
+    fn show(self, d: mut Digger, wanted: (i32, i32)) -> List<Sent> {
+        var out = List<Sent>()
+        for (effect, level, had, given) in [(HASTE, wanted.0, d.shown.0, d.haste), (MINING_FATIGUE, wanted.1, d.shown.1, d.fatigue)] {
+            if level == had {
+                continue
+            }
+            if level < had {
+                out.push(self.ended(d, effect))
+            }
+            if level < 0 {
+                continue
+            }
+            var w = Writer.new()
+            w.varint(d.me)
+            w.varint(effect)
+            w.varint(level)
+            if let g = given {
+                w.varint(if g.until < 0 { -1 } else { i32.wrap((g.until - d.now).max(1)) })
+                w.u8(g.flags)
+            } else {
+                w.varint(DURATION)
+                w.u8(0)
+            }
+            out.push(Sent { id: self.effect, body: w.into_bytes() })
+        }
+        d.shown = wanted
+        return out
+    }
+}
+
+impl Digger {
+    fn ask(mut self, at: i64) -> Position {
+        self.asked = some(at)
+        self.since = 0
+        return Position.unpack_xzy(at)
+    }
+
+    // The level less one that hurries the player's digs, by the server's own effects.
+    fn level(self) -> i32 {
+        return if let h = self.haste { h.level.max(self.conduit) } else { self.conduit }
+    }
+
+    // The same of what slows them.
+    fn slowed(self) -> i32 {
+        return if let f = self.fatigue { f.level } else { -1 }
+    }
+}
+
+// Reads what the player's attributes say of the speed of a dig. Returns whether the speed is among them.
+fn attributes(d: mut Digger, r: mut Reader) -> bool ! WireError {
+    var found = false
+    for _ in 0usize..try r.count(MAX_LIST) {
+        let id = try r.varint()
+        let base = try r.f64()
+        let count = try r.count(MAX_LIST)
+        let from = r.mark()
+        var (added, times, total) = (base, 0.0, 1.0)
+        for _ in 0usize..count {
+            _ = try r.string(MAX_STRING)
+            let amount = try r.f64()
+            let operation = try r.i8()
+            if operation == 0 {
+                added += amount
+            } else if operation == 1 {
+                times += amount
+            } else {
+                total *= 1.0 + amount
+            }
+        }
+        let value = added * (1.0 + times) * total
+        if id == BREAK_SPEED {
+            var w = Writer.new()
+            r.copy_since(from, mut w)
+            d.base = base
+            d.count = i32.wrap(count)
+            d.modifiers = w.into_bytes()
+            d.speed = value
+            found = true
+        } else if id == MINING_EFFICIENCY {
+            d.efficiency = value
+        }
+    }
+    return found
+}
+
+// What these levels, less one, of haste and mining fatigue make of the speed.
+fn hurry(haste: i32, fatigue: i32) -> f64 {
+    return FATIGUE[usize.wrap((fatigue + 1).max(0).min(4))] * (1.0 + 0.2 * f64((haste + 1).max(0)))
+}
+
+// The profiles in `gen.digging`, and by block state the number of its profile, on the server and on the
+// client: a version that isn't there has the blocks of the next one.
+fn facts(server: i32, client: i32) -> (List<Dug>, List<u8>, List<u8>) {
+    var at = 0usize
+    var profiles = List<Dug>()
+    let count = usize(DIGGING[0]) + 1usize
+    at += 1
+    for _ in 0usize..count {
+        var bits = 0u32
+        for i in 0usize..4usize {
+            bits = bits << 8 | u32(DIGGING[at + i])
+        }
+        profiles.push(Dug { hardness: f64(f32.from_bits(bits)), tools: DIGGING[at + 4usize] })
+        at += 5
+    }
+    let versions = usize(DIGGING[at])
+    at += 1
+    var ours = List<u8>()
+    var theirs = List<u8>()
+    for _ in 0usize..versions {
+        let protocol = i32(DIGGING[at]) << 8 | i32(DIGGING[at + 1usize])
+        at += 2
+        let wanted = protocol == server or (protocol >= client and theirs.is_empty())
+        var states = List<u8>()
+        for _ in 0usize..varint(mut at) {
+            let profile = DIGGING[at]
+            at += 1
+            let n = varint(mut at)
+            if wanted {
+                for _ in 0usize..n {
+                    states.push(profile)
+                }
+            }
+        }
+        if protocol == server {
+            ours = states
+        } else if wanted {
+            theirs = states
+        }
+    }
+    return (profiles, ours, theirs)
+}
+
+fn varint(at: mut usize) -> usize {
+    var n = 0usize
+    var shift = 0u32
+    loop {
+        let b = DIGGING[at]
+        at += 1
+        n |= usize(b & 127) << shift
+        if b < 128 {
+            return n
+        }
+        shift += 7
+    }
+}
+
+/// A tool as far as digging goes: which bit of `Dug.tools` it is, and how fast it digs what it is for.
+struct Tool {
+    bit: u8
+    speed: f64
+}
+
+// `ToolMaterial`'s speeds. A tool the client only has a stand-in for is a little faster or slower there,
+// which is less than what needs help.
+fn tool(item: String) -> Tool {
+    let name = item.trim_prefix("minecraft:")
+    let bit = if name.ends_with("_pickaxe") { 2u8 } else if name.ends_with("_axe") { 4u8 } else if name.ends_with("_shovel") { 8u8 } else if name.ends_with("_hoe") { 16u8 } else { 0u8 }
+    let speed = if name.starts_with("wooden_") { 2.0 } else if name.starts_with("stone_") { 4.0 } else if name.starts_with("copper_") { 5.0 } else if name.starts_with("iron_") { 6.0 } else if name.starts_with("diamond_") { 8.0 } else if name.starts_with("netherite_") { 9.0 } else if name.starts_with("golden_") { 12.0 } else { 1.0 }
+    return Tool { bit: bit, speed: speed }
+}
+
+impl Dug {
+    // How much of the block one tick digs away (`BlockBehaviour.getDestroyProgress`). What both sides
+    // count alike is left out: water, being in the air, and the server's own effects.
+    fn progress(self, with: Tool, efficiency: f64) -> f64 {
+        if self.hardness < 0.0 {
+            return 0.0
+        }
+        let right = with.bit & self.tools != 0
+        let speed = if right { with.speed + efficiency } else { 1.0 }
+        let share = if right or self.tools & 1 == 0 { 30.0 } else { 100.0 }
+        return speed / share / self.hardness.max(0.0001)
+    }
+}
+
+impl Pair {
+    // How much faster the client has to dig to take as long as the server, or none if it needs no help or
+    // can't be helped. `alike` is what hurries or slows both, and `more` what does so only on the server.
+    fn factor(self, with: Tool, efficiency: f64, alike: f64, more: f64) -> f64? {
+        let server = self.server.progress(with, efficiency) * more
+        let client = self.client.progress(with, efficiency)
+        // The client breaks it with one click, or never.
+        if client * alike >= 1.0 or client == 0.0 {
+            return none
+        }
+        let f = server / client
+        return if f > EARLIEST and f < 1.0 / LATEST { none } else { some(f) }
+    }
+}
+
+// The section a block is in, packed as on the wire.
+fn section(p: Position) -> i64 {
+    return i64(p.x >> 4) << 42 | (i64(p.z >> 4) & 0x3F_FFFF) << 20 | (i64(p.y >> 4) & 0xF_FFFF)
+}
+
+// The levels, less one, of haste and mining fatigue that come close to `speed`, from `haste` and
+// `fatigue` on: -1 for none. As little haste as will do, because it hurries the arm as well.
+fn effects(speed: f64, haste: i32, fatigue: i32) -> (i32, i32) {
+    for h in haste..=MOST_HASTE.max(haste) {
+        if h == STILL and h != haste {
+            continue
+        }
+        for f in fatigue..=3 {
+            let v = hurry(h, f)
+            if v >= speed * LATEST and v <= speed / EARLIEST {
+                return (h, f)
+            }
+        }
+    }
+    return if speed < 1.0 { (haste, 3) } else { (MOST_HASTE.max(haste), fatigue) }
+}
+
+@test
+fn a_pickaxe_takes_as_long_for_both_sides() {
+    // A copper chest shown as a chest: 15 ticks with an iron pickaxe on the server, 75 on the client.
+    let chest = Pair { server: Dug { hardness: 3.0, tools: 1 | 2 }, client: Dug { hardness: 2.5, tools: 4 } }
+    let iron = tool(String("minecraft:iron_pickaxe"))
+    assert(((chest.factor(iron, 0.0, 1.0, 1.0) ?? 0.0) - 5.0).abs() < 0.01)
+    // By hand the server takes 300 ticks.
+    assert(((chest.factor(tool(String()), 0.0, 1.0, 1.0) ?? 0.0) - 0.25).abs() < 0.01)
+    // With haste enough for one click on the client there is no helping it.
+    assert(chest.factor(iron, 26.0, 80.0, 1.0) == none)
+}
+
+@test
+fn a_dig_that_ends_a_little_early_is_left_alone() {
+    let log = Dug { hardness: 2.0, tools: 4 }
+    assert(Pair { server: Dug { hardness: 2.5, tools: 4 }, client: log }.factor(tool(String()), 0.0, 1.0, 1.0) == none)
+    assert(Pair { server: Dug { hardness: 10.0, tools: 4 }, client: log }.factor(tool(String()), 0.0, 1.0, 1.0) != none)
+}
+
+@test
+fn haste_and_fatigue_come_close_to_every_speed() {
+    for n in 1..260 {
+        let speed = f64(n) * 0.1
+        let (haste, fatigue) = effects(speed, -1, -1)
+        let v = hurry(haste, fatigue)
+        assert(v >= speed * LATEST and v <= speed / EARLIEST, "{speed} got {v}")
+    }
+    for n in 1..100 {
+        let speed = f64(n) * 0.01
+        let (haste, fatigue) = effects(speed, -1, -1)
+        let v = hurry(haste, fatigue)
+        assert(v >= speed * LATEST and v <= speed / EARLIEST, "{speed} got {v}")
+    }
+    // The server's own effects stay on.
+    let (haste, fatigue) = effects(0.2, 0, 0)
+    assert(haste >= 0 and fatigue >= 0)
+}

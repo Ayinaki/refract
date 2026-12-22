@@ -104,10 +104,10 @@ export async function sweepMetadata (xlate, from, to, { only = null, renamed = (
     const fields = entityFields(type, from.protocol)
     const living = fields.some(f => f.class === 'LivingEntity')
     const how = spawnPacket(from, type, living)
-    const row = { type, as: null, spawned: false, came: {}, problems: new Set(), filled: new Set(), lost: [], checked: 0, unmade: [] }
+    const row = { type, as: null, spawned: false, all: new Map(), came: {}, problems: new Set(), filled: new Set(), lost: [], checked: 0, unmade: [] }
     rows.push(row)
     if (!how || !table.byName.has(how[0])) { row.unmade.push('no spawn packet'); return }
-    const entity = 5000 + n
+    const entity = row.entity = 5000 + n
     const about = (path, more) => /^entityId$/i.test(path) ? [entity] : more(path)
     const made = casesFor(from, state, direction, how[0], path => about(path, p => p === 'type' ? [how[1]] : null), { limit: 1 })
     if (!made.cases.length) { row.unmade.push([...made.failures.values()][0]); return }
@@ -146,31 +146,38 @@ function check (p, result, { from, to, state, direction, renamed }) {
   const out = result.out.filter(o => o.way === TO_CLIENT).map(o => parsePacket(to, state, direction, o.payload))
   for (const o of out) {
     const as = o.data && spawned(o, to)
-    if (as) { row.as = as; row.spawned = true }
+    if (as) { row.all.set(o.data.entityId, as); row.spawned = true }
   }
-  const fields = row.as ? entityFields(row.as, to.protocol) : null
-  const mine = fields && { length: fields.at(-1).index + 1, find: f => fields.find(f), at: i => fields.find(f => f.index === i) }
+  // A stand-in can be made of more than one entity. The one with the entity's own number stands for it.
+  if (row.spawned) row.as = row.all.get(row.entity) ?? [...row.all.values()].at(-1)
+  const fieldsOf = as => {
+    const fields = as ? entityFields(as, to.protocol) : null
+    return fields && { as, length: fields.at(-1).index + 1, find: f => fields.find(f), at: i => fields.find(f => f.index === i) }
+  }
+  const mine = fieldsOf(row.as)
   // Before 1.15 a mob's spawn has data of its own.
   const entries = out.filter(o => o.name === 'entity_metadata' || !o.consumed || o.data.metadata).flatMap(o => {
     if (!o.consumed) { row.problems.add(`${field?.class}.${field?.name}=${show(p.pick)}: unreadable: ${o.error}`); return [] }
     const leaves = leavesOf(to, state, direction, o.name, o.data)
     const list = []
+    const on = fieldsOf(row.all.get(o.data.entityId))
     for (const l of leaves) {
       // The index comes before the type, but after it in 1.8, where the two share a byte.
       const part = { 'metadata[].key': 'index', 'metadata[].type': 'type' }[l.path]
-      if (part && (!list.length || list.at(-1)[part] !== undefined)) list.push({ leaves: [] })
+      if (part && (!list.length || list.at(-1)[part] !== undefined)) list.push({ on, leaves: [] })
       if (part) list.at(-1)[part] = l.raw ?? l.value
       else if (list.length) list.at(-1).leaves.push(l)
     }
     return list
   })
   for (const e of entries) {
-    if (!mine) { row.problems.add(`data for an entity the client was never sent (${row.as ?? 'no spawn'})`); continue }
-    const there = mine.at(e.index)
-    if (!there) row.problems.add(`index ${e.index} (type ${e.type}) sent, but ${row.as} ends at ${mine.length - 1}, for ${field ? `${field.class}.${field.name}` : 'the spawn'}`)
-    else if (there.type !== e.type) row.problems.add(`index ${e.index} of ${row.as} is ${there.name} (${there.serializer}, ${there.type}), sent type ${e.type}, for ${field ? `${field.class}.${field.name}` : 'the spawn'}`)
+    if (!e.on) { row.problems.add(`data for an entity the client was never sent (${row.as ?? 'no spawn'})`); continue }
+    const { as } = e.on
+    const there = e.on.at(e.index)
+    if (!there) row.problems.add(`index ${e.index} (type ${e.type}) sent, but ${as} ends at ${e.on.length - 1}, for ${field ? `${field.class}.${field.name}` : 'the spawn'}`)
+    else if (there.type !== e.type) row.problems.add(`index ${e.index} of ${as} is ${there.name} (${there.serializer}, ${there.type}), sent type ${e.type}, for ${field ? `${field.class}.${field.name}` : 'the spawn'}`)
     e.field = there
-    if (there) row.filled.add(`${row.as} ${there.class}.${there.name}`)
+    if (there) row.filled.add(`${as} ${there.class}.${there.name}`)
   }
   if (!field) for (const e of entries) if (e.field) row.came[`${e.field.class}.${e.field.name}`] = e.leaves.at(-1)?.raw ?? e.leaves.at(-1)?.value
   if (!field || !mine) return

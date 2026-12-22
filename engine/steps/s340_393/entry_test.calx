@@ -145,3 +145,109 @@ fn slow_falling_is_not_shown_as_a_jump_boost() {
     }
     assert(got == ["0508006406"], "{got}")
 }
+
+// A `teams` packet of 1.13: `mode` 0 makes, 1 removes and 2 changes the team, 3 and 4 add and remove members.
+fn a_team(name: str, mode: u8, before: str, behind: str, owners: List<str>) -> List<u8> {
+    var w = Writer.new()
+    w.string(String(name), 16)
+    w.u8(mode)
+    if mode == 0 or mode == 2 {
+        w.string(String("\"\""), 64)
+        w.u8(0)
+        w.string(String("always"), 32)
+        w.string(String("always"), 32)
+        w.varint(21)
+        w.string(String(before), 1024)
+        w.string(String(behind), 1024)
+    }
+    if mode == 0 or mode == 3 or mode == 4 {
+        w.count(owners.len())
+        for owner in owners { w.string(String(owner), 40) }
+    }
+    return w.into_bytes()
+}
+
+fn a_score(owner: str, action: i32, objective: str, value: i32) -> List<u8> {
+    var w = Writer.new()
+    w.string(String(owner), 40)
+    w.varint(action)
+    w.string(String(objective), 16)
+    if action == 0 { w.varint(value) }
+    return w.into_bytes()
+}
+
+// What a 1.12.2 client is told of teams and scores for packet `id` of 1.13.
+fn told(t: mut Translator, id: i32, body: List<u8>) -> List<String> ! Error {
+    var out = Output.new()
+    _ = t.clientbound(id, body, mut out)
+    for problem in out.problems { panic("{problem}") }
+    var all = List<String>()
+    for packet in out.to_client {
+        var r = Reader.new(out.body(packet))
+        let name = try r.string(40)
+        let mode = try r.u8()
+        if packet.id == 0x45 {
+            let objective = try r.string(16)
+            all.push(if mode == 1 { "{name} has none in {objective}" } else { "{name} has {try r.varint()} in {objective}" })
+        } else {
+            assert(packet.id == 0x44)
+            var line = "{name} {mode}"
+            if mode == 0 or mode == 2 {
+                assert(try r.string(32) == "")
+                line.push_str(" {try r.string(16)}|{try r.string(16)}")
+                _ = try r.u8()
+                assert(try r.string(32) == "always" and try r.string(32) == "always" and try r.i8() == -1)
+            }
+            if mode != 1 and mode != 2 {
+                for _ in 0usize..try r.count(16usize) { line.push_str(" {try r.string(40)}") }
+            }
+            all.push(line)
+        }
+        assert(r.left() == 0usize)
+    }
+    return all
+}
+
+fn is(got: List<String>, wanted: List<str>) {
+    assert(got.len() == wanted.len(), "{got}")
+    for i in 0usize..got.len() { assert(got[i] == wanted[i], "{got}") }
+}
+
+@test
+fn a_long_line_of_the_sidebar_goes_on_in_the_suffix_and_then_in_its_owner() ! Error {
+    var t = session(340)
+    let teams = 0x47
+    let score = 0x48
+    is(try told(mut t, teams, a_team("line", 0, "\"\"", "\"\"", [])), ["line 0 |"])
+    is(try told(mut t, teams, a_team("line", 3, "", "", ["§1§r"])), ["line 3 §1§r"])
+    is(try told(mut t, score, a_score("§1§r", 0, "side", 5)), ["§1§r has 5 in side"])
+    // In the suffix there is no new owner, so nothing but the team changes.
+    is(try told(mut t, teams, a_team("line", 2, "\"Players online: 12\"", "\" of 100\"", [])), ["line 2 Players online: |12 of 100"])
+    let long = "\"Players online: 12 of 100, and 7 are waiting\""
+    is(try told(mut t, teams, a_team("line", 2, long, "\"\"", [])), [
+        "line 2 Players online: |",
+        "line 3 §1§r12 of 100, and 7 are waiting",
+        "§1§r12 of 100, and 7 are waiting has 5 in side",
+        "§1§r has none in side",
+        "line 4 §1§r",
+    ])
+    // The server still says the owner as it knows it.
+    is(try told(mut t, score, a_score("§1§r", 0, "side", 6)), ["§1§r12 of 100, and 7 are waiting has 6 in side"])
+    is(try told(mut t, teams, a_team("line", 1, "", "", [])), [
+        "line 3 §1§r",
+        "§1§r has 6 in side",
+        "§1§r12 of 100, and 7 are waiting has none in side",
+        "line 4 §1§r12 of 100, and 7 are waiting",
+        "line 1",
+    ])
+    is(try told(mut t, score, a_score("§1§r", 1, "", 0)), ["§1§r has none in "])
+}
+
+@test
+fn a_team_of_players_keeps_its_prefix_and_suffix_apart() ! Error {
+    var t = session(340)
+    let long = "\"[A very long rank] \""
+    is(try told(mut t, 0x47, a_team("vip", 0, long, "\" (away)\"", ["Steve", "Alex"])), ["vip 0 [A very long ran|§r (away) Steve Alex"])
+    is(try told(mut t, 0x47, a_team("vip", 4, "", "", ["Alex"])), ["vip 4 Alex"])
+    is(try told(mut t, 0x48, a_score("Steve", 0, "kills", 3)), ["Steve has 3 in kills"])
+}

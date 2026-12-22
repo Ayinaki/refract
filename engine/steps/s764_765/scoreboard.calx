@@ -1,0 +1,308 @@
+/// The scoreboard packets of step s764_765, going down. They go on in 1.20.2's form, and tell `sidebar` what the
+/// scoreboard is; the sidebar's own objective follows from that.
+module steps.s764_765.scoreboard
+
+import nbt.tag.{Form, skip}
+import step.{Ctx, Handler}
+import steps.s764_765.sidebar.{Board, LINES, Made, NO_COLOUR, Numbers, Score, Team, objective_name, owner_name, team_name}
+import steps.s764_765.sidebar as model
+import steps.s764_765.store.{Store}
+import types.json_text.{MAX_JSON, read_as_json}
+import wire.{MAX_STRING, Reader, Writer}
+
+const MAX_MEMBERS: usize = 1048576
+
+/// Modes of `scoreboard_objective` (0 to 2) and `teams`: create, remove, update, add members, remove members.
+const CREATE: i8 = 0
+const REMOVE: i8 = 1
+const UPDATE: i8 = 2
+const JOIN: i8 = 3
+const LEAVE: i8 = 4
+
+/// Number formats (`number_format_type` registry, 1.20.4): 0 blank, 1 styled (a style compound), 2 fixed (a component).
+const STYLED: i32 = 1
+const FIXED: i32 = 2
+
+/// Actions of 1.20.2's `scoreboard_score`.
+const CHANGE: i32 = 0
+const RESET: i32 = 1
+
+/// The first `login` of a world, and the one after a change of server, come with an empty scoreboard
+/// (`ClientPacketListener.handleLogin`, 1.20.2 jar). `respawn` keeps it.
+pub struct Login {}
+
+impl Handler<Store> for Login {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.store.board = Board.new()
+        ctx.pass()
+    }
+}
+
+/// `scoreboard_objective` (vanilla `set_objective`): the title, without the number format.
+pub struct Objective {}
+
+impl Handler<Store> for Objective {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let name = try ctx.r.string(MAX_STRING)
+        let mode = try ctx.r.i8()
+        var w = Writer.new()
+        w.string(name, MAX_STRING)
+        w.i8(mode)
+        if mode == CREATE or mode == UPDATE {
+            let title = try read_as_json(mut ctx.r)
+            w.string(title, MAX_JSON)
+            w.varint(try ctx.r.varint())
+            let numbers = try format(mut ctx.r)
+            var it = ctx.store.board.objectives.remove(name) ?? model.Objective { title: String() }
+            it.title = title
+            it.fixed = match numbers {
+                some(Numbers.Fixed(words)) => some(words.copy()),
+                _ => none,
+            }
+            ctx.store.board.objectives.insert(name.copy(), it)
+        } else {
+            _ = ctx.store.board.objectives.remove(name)
+            unmake(mut ctx, name)
+            for slot in slots_of(ctx.store.board, name) { _ = ctx.store.board.slots.remove(slot) }
+        }
+        ctx.to_client("scoreboard_objective", w)
+        if mode != REMOVE { _ = refresh(mut ctx, name) }
+    }
+}
+
+/// `scoreboard_display_objective`: a slot and the objective it shows, or an empty name.
+pub struct DisplayObjective {}
+
+impl Handler<Store> for DisplayObjective {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let slot = try ctx.r.varint()
+        let name = try ctx.r.string(MAX_STRING)
+        let before = ctx.store.board.slots.remove(slot)
+        if name != "" { ctx.store.board.slots.insert(slot, name.copy()) }
+        if not refresh(mut ctx, name) { show(mut ctx, slot, name) }
+        if let old = before {
+            if ctx.store.board.sidebars(old).is_empty() { unmake(mut ctx, old) }
+        }
+    }
+}
+
+/// `scoreboard_score` (vanilla `set_score`): 1.20.2's "change", without the name and the number format of the score.
+pub struct SetScore {}
+
+impl Handler<Store> for SetScore {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let owner = try ctx.r.string(MAX_STRING)
+        let objective = try ctx.r.string(MAX_STRING)
+        var score = Score { value: try ctx.r.varint() }
+        if try ctx.r.present() { score.name = some(try read_as_json(mut ctx.r)) }
+        score.numbers = try format(mut ctx.r)
+        told_score(mut ctx, owner, objective, some(score.value))
+        var it = ctx.store.board.objectives.remove(objective) else return
+        it.scores.insert(owner, score)
+        ctx.store.board.objectives.insert(objective.copy(), it)
+        _ = refresh(mut ctx, objective)
+    }
+}
+
+/// `reset_score`, 1.20.2's `scoreboard_score` with the action "remove". No objective is written as an empty
+/// name, which 1.20.2 reads as all of them (`ClientboundSetScorePacket`, 1.20.2 jar).
+pub struct ResetScore {}
+
+impl Handler<Store> for ResetScore {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let owner = try ctx.r.string(MAX_STRING)
+        var from = List<String>()
+        if try ctx.r.present() {
+            let objective = try ctx.r.string(MAX_STRING)
+            told_score(mut ctx, owner, objective, none)
+            from.push(objective)
+        } else {
+            told_score(mut ctx, owner, String(), none)
+            for (name, it) in ctx.store.board.objectives {
+                if it.scores.contains(owner) { from.push(name.copy()) }
+            }
+        }
+        for name in from {
+            var it = ctx.store.board.objectives.remove(name) else continue
+            _ = it.scores.remove(owner)
+            ctx.store.board.objectives.insert(name.copy(), it)
+            _ = refresh(mut ctx, name)
+        }
+    }
+}
+
+/// `teams` (vanilla `set_player_team`): the three texts, and whose lines they are around.
+pub struct Teams {}
+
+impl Handler<Store> for Teams {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let name = try ctx.r.string(MAX_STRING)
+        let mode = try ctx.r.i8()
+        var w = Writer.new()
+        w.string(name, MAX_STRING)
+        w.i8(mode)
+        var touched = Set<String>()
+        if mode == CREATE or mode == UPDATE {
+            w.string(try read_as_json(mut ctx.r), MAX_JSON)
+            // Options, name tag visibility, collision rule, colour.
+            try ctx.r.copy_to(mut w, 1usize)
+            w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+            var it = ctx.store.board.teams.remove(name) ?? Team {}
+            it.colour = try ctx.r.varint()
+            it.prefix = try read_as_json(mut ctx.r)
+            it.suffix = try read_as_json(mut ctx.r)
+            w.varint(it.colour)
+            w.string(it.prefix, MAX_JSON)
+            w.string(it.suffix, MAX_JSON)
+            touched = it.members.copy()
+            ctx.store.board.teams.insert(name.copy(), it)
+        } else if mode == REMOVE {
+            if let it = ctx.store.board.teams.find(name) { touched = it.members.copy() }
+            for owner in touched { ctx.store.board.leave(owner) }
+            _ = ctx.store.board.teams.remove(name)
+        }
+        if mode == CREATE or mode == JOIN or mode == LEAVE {
+            let n = try ctx.r.count(MAX_MEMBERS)
+            w.count(n)
+            for _ in 0usize..n {
+                let owner = try ctx.r.string(MAX_STRING)
+                w.string(owner, MAX_STRING)
+                if mode != LEAVE {
+                    ctx.store.board.join(name, owner)
+                } else if ctx.store.board.is_in(name, owner) {
+                    ctx.store.board.leave(owner)
+                }
+                touched.insert(owner)
+            }
+        }
+        ctx.to_client("teams", w)
+        var on = List<String>()
+        for (objective, _) in ctx.store.board.made {
+            let it = ctx.store.board.objectives.find(objective) else continue
+            for owner in touched {
+                if it.scores.contains(owner) {
+                    on.push(objective.copy())
+                    break
+                }
+            }
+        }
+        for objective in on { _ = refresh(mut ctx, objective) }
+    }
+}
+
+// An optional number format. A client before 1.20.3 always shows the number in its own red, so only a fixed text is of use.
+fn format(r: mut Reader) -> Numbers? ! Error {
+    if not (try r.present()) { return none }
+    let kind = try r.varint()
+    if kind == FIXED { return some(Numbers.Fixed(try read_as_json(mut r))) }
+    if kind == STYLED { try skip(mut r, Form.Nameless) }
+    return some(Numbers.Plain)
+}
+
+fn slots_of(board: Board, objective: String) -> List<i32> {
+    var out = List<i32>()
+    for (slot, shown) in board.slots {
+        if shown == objective { out.push(slot) }
+    }
+    return out
+}
+
+// Brings the sidebar's objective for `name` in line with it, if a sidebar shows it and it needs one or had one.
+// True if it is new, and each of those sidebars has been told to show it.
+fn refresh(ctx: mut Ctx<Store>, name: String) -> bool {
+    let slots = ctx.store.board.sidebars(name)
+    if slots.is_empty() { return false }
+    let (lines, needed) = ctx.store.board.lines(name)
+    let had = ctx.store.board.made.remove(name)
+    if had == none and not needed { return false }
+    var title = String()
+    if let it = ctx.store.board.objectives.find(name) { title = it.title.copy() }
+    let fresh = had == none
+    var made = had ?? Made { id: ctx.store.board.free(), title: title.copy() }
+    if fresh or made.title != title {
+        var w = Writer.new()
+        w.string(objective_name(made.id), MAX_STRING)
+        w.i8(if fresh { CREATE } else { UPDATE })
+        w.string(title, MAX_JSON)
+        w.varint(0)
+        ctx.to_client("scoreboard_objective", w)
+        made.title = title
+    }
+    for i in 0usize..LINES {
+        let owner = owner_name(made.id, i)
+        if i >= lines.len() {
+            if i >= made.lines.len() { break }
+            told_score(mut ctx, owner, objective_name(made.id), none)
+            told_team(mut ctx, made.id, i, none, REMOVE)
+            continue
+        }
+        let first = i >= made.lines.len()
+        if first {
+            told_team(mut ctx, made.id, i, some(lines[i].text.copy()), CREATE)
+        } else if made.lines[i].text != lines[i].text {
+            told_team(mut ctx, made.id, i, some(lines[i].text.copy()), UPDATE)
+        }
+        if first or made.lines[i].value != lines[i].value {
+            told_score(mut ctx, owner, objective_name(made.id), some(lines[i].value))
+        }
+    }
+    made.lines = lines
+    ctx.store.board.made.insert(name.copy(), made)
+    if fresh {
+        for slot in slots { show(mut ctx, slot, name) }
+    }
+    return fresh
+}
+
+// Takes the sidebar's objective for `name` away again.
+fn unmake(ctx: mut Ctx<Store>, name: String) {
+    let made = ctx.store.board.made.remove(name) else return
+    var w = Writer.new()
+    w.string(objective_name(made.id), MAX_STRING)
+    w.i8(REMOVE)
+    ctx.to_client("scoreboard_objective", w)
+    for i in 0usize..made.lines.len() { told_team(mut ctx, made.id, i, none, REMOVE) }
+}
+
+// `slot` shows `name`, or the objective made for it.
+fn show(ctx: mut Ctx<Store>, slot: i32, name: String) {
+    var shown = name.copy()
+    if slot != 0 and slot != 2 {
+        if let made = ctx.store.board.made.find(name) { shown = objective_name(made.id) }
+    }
+    var w = Writer.new()
+    w.varint(slot)
+    w.string(shown, MAX_STRING)
+    ctx.to_client("scoreboard_display_objective", w)
+}
+
+fn told_score(ctx: mut Ctx<Store>, owner: String, objective: String, value: i32?) {
+    var w = Writer.new()
+    w.string(owner, MAX_STRING)
+    w.varint(if value == none { RESET } else { CHANGE })
+    w.string(objective, MAX_STRING)
+    if let v = value { w.varint(v) }
+    ctx.to_client("scoreboard_score", w)
+}
+
+// The team of line `i`, whose prefix is the line.
+fn told_team(ctx: mut Ctx<Store>, id: i32, i: usize, text: String?, mode: i8) {
+    var w = Writer.new()
+    w.string(team_name(id, i), MAX_STRING)
+    w.i8(mode)
+    if let line = text {
+        w.string("\"\"", MAX_JSON)
+        w.u8(0)
+        w.string("always", MAX_STRING)
+        w.string("always", MAX_STRING)
+        w.varint(NO_COLOUR)
+        w.string(line, MAX_JSON)
+        w.string("\"\"", MAX_JSON)
+        if mode == CREATE {
+            w.count(1usize)
+            w.string(owner_name(id, i), MAX_STRING)
+        }
+    }
+    ctx.to_client("teams", w)
+}

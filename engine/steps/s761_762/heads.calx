@@ -1,0 +1,119 @@
+/// What an armor stand can wear to look like a block or an item, read from the table in `worn`.
+module steps.s761_762.heads
+
+import steps.s761_762.worn.{TURNS, WORN}
+
+struct Block {
+    /// Its first state.
+    from: i32
+    /// The item that shows it, or -1.
+    item: i32
+    kind: rune
+    /// The word of `TURNS` that says how its states turn it, from 1, or 0 for none.
+    turns: usize
+}
+
+/// How an armor stand can show a block.
+pub struct Look {
+    pub item: i32
+    /// How the item is drawn on a head (`worn.WORN`).
+    pub kind: rune
+    /// How many quarter turns the state turns it about x, and then about y.
+    pub turn: (i32, i32)
+}
+
+/// The table, read when a connection first needs it.
+pub struct Heads {
+    blocks: List<Block>
+    turns: List<String>
+}
+
+impl Heads {
+    pub fn new() -> Heads {
+        return Heads { blocks: [], turns: [] }
+    }
+
+    fn read(mut self) {
+        if not self.blocks.is_empty() { return }
+        for word in TURNS.split(" ") { self.turns.push(word.copy()) }
+        var from = 0
+        var last = -1
+        for word in WORN.split(" ") {
+            var (states, item, turns) = (0, 0, 0)
+            var kind = ' '
+            var behind = false
+            for ch in word.runes() {
+                if ch == '/' {
+                    behind = true
+                } else if behind {
+                    turns = turns * 10 + i32.wrap(u32(ch) - 48)
+                } else if ch < '0' or ch > '9' {
+                    kind = ch
+                } else if kind == ' ' {
+                    states = states * 10 + i32.wrap(u32(ch) - 48)
+                } else {
+                    item = item * 10 + i32.wrap(u32(ch) - 48)
+                }
+            }
+            if kind != '-' { last = if item == 0 { last + 1 } else { item } }
+            self.blocks.push(Block { from: from, item: if kind == '-' { -1 } else { last }, kind: kind, turns: usize.wrap(turns) })
+            from += if states == 0 { 1 } else { states }
+        }
+    }
+
+    /// How block state `state` is shown, if any item does.
+    pub fn of_state(mut self, state: i32) -> Look? {
+        self.read()
+        var (low, high) = (0usize, self.blocks.len())
+        while low < high {
+            let middle = (low + high) / 2usize
+            if self.blocks[middle].from <= state { low = middle + 1usize } else { high = middle }
+        }
+        if low == 0usize { return none }
+        let block = self.blocks[low - 1usize]
+        if block.item < 0 { return none }
+        var turn = 0
+        if block.turns > 0usize {
+            let all = self.turns[block.turns - 1usize].copy()
+            let at = usize.wrap(state - block.from) % all.len()
+            for ch in all[at..at + 1usize].runes() { turn = i32.wrap(u32(ch)) - (if ch > '9' { 87 } else { 48 }) }
+        }
+        return some(Look { item: block.item, kind: block.kind, turn: (turn / 4, turn % 4) })
+    }
+
+    /// How `item` is drawn on a head: flat, unless it is a block.
+    pub fn of_item(mut self, item: i32) -> rune {
+        self.read()
+        for block in self.blocks {
+            if block.item == item { return block.kind }
+        }
+        return 'f'
+    }
+}
+
+@test
+fn a_block_is_found_by_its_state() {
+    var heads = Heads.new()
+    // Stairs, a skull on a wall, a chest, a block of diamond, a sapling and a decorated pot, the last block of 1.19.4's registry
+    // report, by a state of each, with their items.
+    for (state, item, kind) in [(2870, 359, 'l'), (8902, 1055, 'h'), (2960, 275, 't'), (4272, 76, 'b'), (26, 35, 'f'), (23724, 264, 'f')] {
+        let look = heads.of_state(state)!
+        assert(look.item == item and look.kind == kind, "{state}")
+        assert(heads.of_item(item) == kind, "{item}")
+    }
+    // Air and water have none, and a diamond is no block.
+    assert(heads.of_state(0) == none and heads.of_state(80) == none and heads.of_item(760) == 'f')
+}
+
+@test
+fn a_state_turns_its_block() {
+    var heads = Heads.new()
+    // An oak log along x, y and z, a furnace to the north, south, west and east, and oak stairs to the north, the upper
+    // half and the lower one. The item of a piston looks up, that of a dispenser to the north, and that of a slab or a
+    // trapdoor is the lower one: a piston to the north and up, a dispenser up and down, an upper slab, and trapdoors to
+    // the north, the upper one open and shut.
+    for (state, turn) in [(126, (1, 1)), (127, (0, 0)), (128, (1, 0)), (4290, (0, 0)), (4292, (0, 2)), (4294, (0, 3)), (4296, (0, 1)), (2870, (2, 3)), (2880, (0, 3)), (2013, (1, 0)), (2017, (0, 0)), (527, (3, 0)), (529, (1, 0)), (11017, (2, 0)), (11019, (0, 0)), (5958, (1, 0)), (5962, (2, 0))] {
+        let look = heads.of_state(state)!
+        assert(look.turn == turn, "{state}: {look.turn}")
+    }
+}

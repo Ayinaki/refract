@@ -125,6 +125,28 @@ test('every version says when it has loaded what it draws with', () => {
   assert.doesNotMatch('Created: 512x256x0 minecraft:textures/atlas/particles.png-atlas', LOADED)
 })
 
+test('a gate that loses packs passes on all a client said before it opened', async () => {
+  let heard = ''
+  const server = net.createServer(socket => socket.on('data', d => { heard += d }))
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  let open
+  const gate = await startGate({ port: 0, to: server.address().port, open: () => new Promise(resolve => { open = resolve }), losePacks: true })
+  const client = net.connect({ port: gate.port, host: '127.0.0.1' })
+  for (const said of ['handshake ', 'login ']) {
+    client.write(said)
+    await new Promise(resolve => setTimeout(resolve, 60))
+  }
+  open()
+  await new Promise(resolve => setTimeout(resolve, 100))
+  client.write('more')
+  await new Promise(resolve => setTimeout(resolve, 100))
+  assert.equal(heard, 'handshake login more')
+  assert.equal((await fetch(`http://127.0.0.1:${gate.port}/${'0a'.repeat(20)}.zip`)).status, 404)
+  assert.equal(heard, 'handshake login more')
+  await gate.stop()
+  server.close()
+})
+
 test('the gate lists the packs a client asks for', async () => {
   const server = net.createServer(socket => socket.once('data', () => socket.end('HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n')))
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))

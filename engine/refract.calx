@@ -16,6 +16,7 @@ import pipeline.{Atlas, Mode, Output, ProblemKind, Routed, Translator}
 import state.{Bound, State}
 import step.{Step}
 import steps.all.{step_between}
+import wire.{from_hex, to_hex}
 
 pub const VERSION: str = "0.1.0"
 
@@ -118,13 +119,47 @@ fn long_chains_of_stubs_forward_what_keeps_its_name() {
     }
 }
 
-fn id_of(protocol: i32, name: str) -> i32 {
-    for (i, n) in packet_names(protocol, State.Play, Bound.Clientbound).enumerate() {
+fn id_of(protocol: i32, name: str) -> i32 { return id_in(protocol, State.Play, Bound.Clientbound, name) }
+
+fn id_in(protocol: i32, state: State, bound: Bound, name: str) -> i32 {
+    for (i, n) in packet_names(protocol, state, bound).enumerate() {
         if n == name {
             return i32.wrap(i)
         }
     }
-    panic("protocol {protocol} has no clientbound {name}")
+    panic("protocol {protocol} has no {name} there")
+}
+
+// A client without a configuration state is in play while the server waits in configuration for what the
+// player says about its resource pack. It leaves after 30 seconds of silence.
+@test
+fn a_client_without_configuration_hears_the_server_there() {
+    var catalog = atlas()
+    let asked = "0000019b4f2ac7d1"
+    for client in protocols() {
+        if client >= 764 { continue }
+        var t = match Translator.new(mut catalog, client, 779, Mode.Strict) {
+            ok(made) => made,
+            err(e) => panic(e.message),
+        }
+        t.set_state(State.Configuration)
+        for (node, protocol) in t.chain().enumerate() {
+            if protocol >= 764 { continue }
+            t.set_node_state(node, Bound.Clientbound, State.Play)
+            t.set_node_state(node, Bound.Serverbound, State.Play)
+        }
+        var out = Output.new()
+        _ = t.clientbound(id_in(779, State.Configuration, Bound.Clientbound, "keep_alive"), from_hex(asked), mut out)
+        assert(out.problems.is_empty() and out.to_server.is_empty() and out.to_client.len() == 1usize, "{client}")
+        assert(out.to_client[0].id == id_of(client, "keep_alive"), "{client}")
+        let heard = out.body(out.to_client[0])
+        // The game answers with the same bytes.
+        out.clear()
+        _ = t.serverbound(id_in(client, State.Play, Bound.Serverbound, "keep_alive"), heard, mut out)
+        assert(out.problems.is_empty() and out.to_client.is_empty() and out.to_server.len() == 1usize, "{client}")
+        assert(out.to_server[0].id == id_in(779, State.Configuration, Bound.Serverbound, "keep_alive"), "{client}")
+        assert(to_hex(out.body(out.to_server[0])) == asked, "{client}")
+    }
 }
 
 @test

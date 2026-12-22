@@ -19,6 +19,7 @@
 module steps.s578_735.text
 
 import std.json.{Json, parse}
+import std.nbt.{Tag}
 import wire.{Reader, Writer}
 
 /// The longest component text of both (`FriendlyByteBuf.readComponent`: 262,144).
@@ -57,6 +58,37 @@ pub fn down(text: String) -> String {
         return "{component(without_hovers(tree))}"
     }
     return made
+}
+
+/// The name and lore in a stack's NBT as 1.15.2 reads them. False if there is no colour to change, which are the only
+/// ones that show: nothing can be pointed at in a tooltip.
+pub fn on_item(tag: mut Tag) -> bool {
+    var display = match tag.remove(String("display")) {
+        some(d) => d,
+        none => return false,
+    }
+    var changed = false
+    if let name = (display.get(String("Name")) ?? Tag.End).as_str() {
+        if name.contains("#") {
+            changed = true
+            _ = display.insert(String("Name"), Tag.String(down(name)))
+        }
+    }
+    if let Tag.List(lines) = display.get(String("Lore")) ?? Tag.End {
+        var out = List<Tag>()
+        for line in lines {
+            let text = line.as_str() ?? String()
+            if text.contains("#") {
+                changed = true
+                out.push(Tag.String(down(text)))
+            } else {
+                out.push(line.copy())
+            }
+        }
+        if changed { _ = display.insert(String("Lore"), Tag.List(out)) }
+    }
+    _ = tag.insert(String("display"), display)
+    return changed
 }
 
 // `tree` without the hover events in it.
