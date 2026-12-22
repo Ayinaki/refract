@@ -51,7 +51,7 @@ export function packFor (version) {
 
 /**
  * Whether Refract offers `pack`, one of made.json, on a server that has one of its own: wherever the game holds
- * several. Up to 1.21.1 it lies beneath the server's, without what stands on a file that one changes.
+ * several. It lies beneath the server's, without what stands on a file that one changes.
  */
 export const besideOwn = (pack) => pack.protocols[0] >= SEVERAL_PACKS
 
@@ -183,7 +183,8 @@ export function ownPack (version, changes = {}) {
     ['assets/minecraft/textures/item/diamond.png', pink],
     ['assets/minecraft/textures/items/diamond.png', pink],
     ...(changes.items ?? []).map(item => [`assets/minecraft/models/item/${item}.json`, Buffer.from('{"parent":"minecraft:item/generated","textures":{"layer0":"minecraft:item/diamond"}}')]),
-    ...(changes.blocks?.length ? [['assets/minecraft/models/block/own.json', Buffer.from('{"parent":"minecraft:block/cube_all","textures":{"all":"minecraft:item/diamond"}}')]] : []),
+    // From 1.21.11 on a block can't have an item's picture.
+    ...(changes.blocks?.length ? [['assets/minecraft/textures/block/own.png', pink], ['assets/minecraft/models/block/own.json', Buffer.from('{"parent":"minecraft:block/cube_all","textures":{"all":"minecraft:block/own"}}')]] : []),
     ...(changes.blocks ?? []).map(block => [`assets/minecraft/blockstates/${block}.json`, Buffer.from('{"variants":{"":{"model":"minecraft:block/own"}}}')])
   ])
 }

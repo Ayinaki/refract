@@ -130,15 +130,6 @@ pub struct Looks {
     pub bases: u32
 }
 
-impl Looks {
-    /// Whether the pack only adds files to the game, so that it takes nothing from what another pack shows:
-    /// each item has a model of its own name, and no block state is lent. tools/textures/build.js holds that
-    /// against the files of the game.
-    pub fn only_adds(self) -> bool {
-        return self.how == How.Model and self.states.is_empty()
-    }
-}
-
 const FORMAT: u8 = 4
 const MOST: usize = 65536
 
