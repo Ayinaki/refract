@@ -22,6 +22,8 @@ import types.patch.{MAX_STACK_SIZE}
 import wire.{MAX_STRING, Position, Reader, Uuid, Writer, from_hex, to_hex}
 
 const SERVER: i32 = 779
+// `equippable` from 1.21.5 to 1.21.10. No pack for a later game needs it.
+const EQUIPPABLE_770: i32 = 28
 
 /// Two clients whose packs have blocks, one from each side of 1.13.
 const CLIENTS: [i32; 2] = [47, 754]
@@ -668,22 +670,24 @@ fn there_and_back(rig: mut Rig, item: i32, patch: str = "0000") -> (List<u8>, St
     body.varint(1)
     body.varint(item)
     body.raw(from_hex(patch))
+    let got = rig.server("set_slot", body)
     // 1.17 gets a ping behind it (`steps.s755_756`).
-    assert(rig.server("set_slot", body) == (if rig.client == 755 { ["set_slot", "ping"] } else { ["set_slot"] }) and rig.out.problems.is_empty())
+    let wanted: List<String> = if rig.client == 755 { ["set_slot", "ping"] } else { ["set_slot"] }
+    assert(got == wanted and rig.out.problems.is_empty(), "{rig.client}: {item} makes {got} {rig.out.problems}")
     // The window, its state from 1.17.1 on, and the slot.
     let stack = rig.out.body(rig.out.to_client[0])[(if rig.client < 756 { 3usize } else { 4usize })..].copy()
     var back = Writer.new()
     back.i16(36)
-    back.raw(if rig.client < 770 { stack.copy() } else { try with_lengths(stack) })
+    back.raw(if rig.client < 770 { stack.copy() } else { try with_lengths(stack, rig.client) })
     _ = rig.t.serverbound(id_of(rig.client, Bound.Serverbound, "set_creative_slot"), back.into_bytes(), mut rig.out)
     assert(rig.out.to_server.len() == 1usize and rig.out.problems.is_empty())
     return (stack, to_hex(rig.out.body(rig.out.to_server[0])))
 }
 
 // A stack as a creative client sends it from 1.21.5 on: each component with its length in front.
-// Refract gives a stack only NBT, how many go in a slot, and a model's name, which is longer than NBT
-// has kinds of tags.
-fn with_lengths(stack: List<u8>) -> List<u8> ! Error {
+// Refract gives a stack only NBT, how many go in a slot, what it looks like when worn, and a model's name,
+// which is longer than NBT has kinds of tags.
+fn with_lengths(stack: List<u8>, client: i32) -> List<u8> ! Error {
     var r = Reader.new(stack.copy())
     var w = Writer.new()
     w.varint(try r.varint())
@@ -700,6 +704,16 @@ fn with_lengths(stack: List<u8>) -> List<u8> ! Error {
         r.seek(at)
         if c == MAX_STACK_SIZE {
             one.varint(try r.varint())
+        } else if c == EQUIPPABLE_770 {
+            // The slot and the sound, what it looks like, neither overlay nor animals, and four flags.
+            for _ in 0..2 { one.varint(try r.varint()) }
+            one.bool(try r.bool())
+            one.string(try r.string(MAX_STRING), MAX_STRING)
+            try r.copy_to(mut one, 6usize)
+            if client > 770 {
+                one.bool(try r.bool())
+                one.varint(try r.varint())
+            }
         } else if first > 12 {
             one.string(try r.string(MAX_STRING), MAX_STRING)
         } else {
@@ -790,6 +804,12 @@ fn every_item_there_and_back(client: i32) ! Error {
             How.Model => w.string("minecraft:{look.key()}", MAX_STRING),
         }
         assert(sent.contains(to_hex(w.into_bytes())), "{client}: {item} has no model in {sent}")
+        if let (_, asset) = look.worn() {
+            var name = Writer.new()
+            name.string(asset, MAX_STRING)
+            let told = sent.contains(to_hex(name.into_bytes()))
+            assert(told == (looks.how == How.Model), "{client}: {item} is sent as {sent}")
+        }
     }
     assert(next == looks.items.len())
 }
