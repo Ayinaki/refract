@@ -148,8 +148,6 @@ out. All *read in the client's files* unless it says otherwise.
   `azalea_root_replaceable`. *Measured* in the packets, the effect in play is not known.
 - **Tags that hold a stand-in**: `mineable/pickaxe` has oak doors in it, `needs_stone_tool` something like it. `s768_769` and
   `s774_775` map their members without the check that `types.tags.members` makes. *Read in code.*
-- **Lines in the client's log**: `Unknown feature flag: minecraft:update_1_21` on 1.19.3 to 1.20.2, and `Received expired chat packet`
-  on 1.19. *Measured*, no effect seen.
 - **Newer clients on an older server** are not supported. Add routes as protocols appear beyond the server. The steps that lead up
   don't make a general implementation.
 - **Many players at once**: joins at the same moment, memory per player and frame times during heavy play are not measured.
