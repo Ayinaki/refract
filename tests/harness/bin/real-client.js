@@ -9,7 +9,7 @@ import { translationFaults, leftCleanly } from '../lib/e2e.js'
 import { portsFor } from '../lib/ports.js'
 import { toProtocol } from '../lib/versions.js'
 import { GUI_SCALE, LOADED, REFUSED, serverList, sleep, startClient } from '../lib/real-client/client.js'
-import { startDisplay } from '../lib/real-client/display.js'
+import { startDisplay, toolsReady } from '../lib/real-client/display.js'
 import { galleryOf } from '../lib/real-client/gallery.js'
 import { startGate } from '../lib/real-client/gate.js'
 import { errors, newTroubles, rawKeys, troubles, withoutUnread } from '../lib/real-client/logs.js'
@@ -31,10 +31,12 @@ scenarios. Linux only. Writes logs, screenshots, report.json and summary.md to -
                         Refract, whose log says which warnings are the client's own
   --plugin <path>       default build/plugin/refract.calcite
   --calcite <exe>       default $REF/calcite-server/calcite/calcite
-  --settings <file>     a config.toml for Refract (default: debug mode with the packet trace)
+  --settings <file>     a config.toml for Refract (default: debug mode with the packet trace,
+                        and no packs unless --pack is given)
   --stay <ms>           how long the join scenario stays, default 60000
   --size <w>x<h>        the screen, default 1280x720
   --downloads <dir>     where Mojang's files go; never upload or cache it (default: a temporary folder)
+  --tools <file>        wait for this file before the display is started: install-display.sh is still at work
   --latency <ms>        how late each way is, default 0
   --pack <what>         wait for Refract's resource packs, and when the game asks about one say yes or
                         no. broken: say yes, and the download fails. own: say yes, on a server that
@@ -51,7 +53,7 @@ const minorOf = (version) => {
 }
 
 /** One client on one server. Everything it finds goes in the report it returns. */
-async function session ({ installed, version, kind, options = {}, scenarios, out, work, port, size, latencyMs, startServer, baseline, pack = null, untouched = false, log }) {
+async function session ({ installed, version, kind, options = {}, scenarios, out, work, port, size, latencyMs, startServer, tools, baseline, pack = null, untouched = false, log }) {
   const report = { version, server: kind, java: installed.java.name, ok: false, error: null, joinedMs: null, checks: [], shots: [], troubles: [], rawKeys: [], faults: [], crashes: [], cleanLeave: null }
   fs.mkdirSync(out, { recursive: true })
   const clientLog = path.join(out, 'client.log')
@@ -66,6 +68,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
     if (pack?.answer === 'own') own = await serveOwn(port + 2, ownPack(version, pack.changes))
     server = await startServer({ port, dir, logFile: serverLog, properties: own?.properties })
     if (pack) await server.waitFor(READY, 60000)
+    if (tools) await toolsReady(tools)
     for (const line of ['time set 6000', 'weather clear']) server.command(line)
     display = await startDisplay({ ...size, dir: path.join(work, 'display') })
     const began = Date.now()
@@ -189,7 +192,14 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       player.shot('the server list')
       gone.at(-1)[1] = client.lines.length
       since = { client: client.lines.length, server: server.lines.length }
-      await player.clickAt(fromMiddle(display, [0, 54 - size.height / GUI_SCALE / 2]), 1, { times: 2 })
+      // Out of the game its pack goes, and on a slow machine the list is still under the loading screen, which takes no
+      // clicks. A player clicks again. The game says "Connecting to" as soon as it has taken one.
+      const connects = () => client.lines.slice(since.client).some(l => /Connecting to /.test(l))
+      for (let n = 0; n < 6 && !connects(); n++) {
+        if (n) log('the game took no click on the server, so once more')
+        await player.clickAt(fromMiddle(display, [0, 54 - size.height / GUI_SCALE / 2]), 1, { times: 2 })
+        for (let waited = 0; waited < 4000 && !connects(); waited += 100) await sleep(100)
+      }
       await server.waitFor(joined, 60000, since.server)
       if (questions && !usesList) await reply()
       await hears()
@@ -280,6 +290,7 @@ run(async () => {
     stay: { type: 'string', default: '60000' },
     size: { type: 'string', default: '1280x720' },
     downloads: { type: 'string' },
+    tools: { type: 'string' },
     latency: { type: 'string', default: '0' },
     pack: { type: 'string' },
     // Low, so its ports lie below the ones Linux hands out to outgoing connections.
@@ -319,14 +330,34 @@ run(async () => {
     return sceneFrom(scene)
   })
   // 1.8 is offered the pack only if its player asks for it, or the server's owner turns it on.
-  const on18 = values.pack && !BY_CHAT.includes(values.pack) ? 'newer_textures_1_8 = true\n' : ''
-  const settings = values.settings ? fs.readFileSync(values.settings, 'utf8') : `debug = true\ntrace = true\ntrace_lines_per_tick = 200\n${on18}`
+  // Without --pack nobody answers the game's question, and whether it comes would hang on how soon the packs are made.
+  const packs = !values.pack ? 'newer_textures = false\n' : BY_CHAT.includes(values.pack) ? '' : 'newer_textures_1_8 = true\n'
+  const settings = values.settings ? fs.readFileSync(values.settings, 'utf8') : `debug = true\ntrace = true\ntrace_lines_per_tick = 200\n${packs}`
   if (values.pack && !/^trace = true\s*$/m.test(settings)) throw new Error('--pack reads the trace, so the settings need `trace = true`')
+
+  const startServer = (o) => untouched ? freshServer({ ...o, calcite: values.calcite, plugin: path.resolve(values.plugin), feet: FEET }) : calciteServer({ ...o, calcite: values.calcite, plugin: path.resolve(values.plugin), settings, operator, properties: { ...world, ...o.properties } })
+  // The server takes 20 seconds until it has its packs, and the game is downloaded meanwhile. Not when another server
+  // comes first, or when it has to be told of a pack that isn't made yet. The session waits for it and says what went wrong.
+  let early = null
+  if (!control && pack?.answer !== 'own') {
+    fs.mkdirSync(path.join(out, 'refract'), { recursive: true })
+    const start = () => startServer({ port, dir: path.join(work, 'server-calcite'), logFile: path.join(out, 'refract', 'server.log') })
+    early = start().then(async server => {
+      // Calcite counts a server nobody has set up after three minutes, and a visit takes two of them. So when the
+      // display is late, this one goes and another comes when the display is there.
+      if (!untouched || !values.tools || await toolsReady(values.tools, 40000).then(() => true, () => false)) return server
+      log('the display is late, so the server starts again once it is there')
+      await server.stop()
+      await toolsReady(values.tools)
+      return start()
+    })
+    early.catch(() => {})
+  }
 
   const began = Date.now()
   const installed = await install(version, downloads, { server: control, log })
   log(`downloaded and checked in ${Math.round((Date.now() - began) / 1000)} s`)
-  const common = { installed, version, work, port, size: { width, height }, latencyMs: Number(values.latency), log }
+  const common = { installed, version, work, port, size: { width, height }, latencyMs: Number(values.latency), tools: values.tools, log }
   const reports = []
   let baseline = null
   if (control) {
@@ -349,7 +380,7 @@ run(async () => {
     baseline,
     pack,
     untouched,
-    startServer: (o) => untouched ? freshServer({ ...o, calcite: values.calcite, plugin: path.resolve(values.plugin), feet: FEET }) : calciteServer({ ...o, calcite: values.calcite, plugin: path.resolve(values.plugin), settings, operator, properties: { ...world, ...o.properties } })
+    startServer: (o) => early ?? startServer(o)
   })
   reports.push(main)
   const text = summary(version, reports)

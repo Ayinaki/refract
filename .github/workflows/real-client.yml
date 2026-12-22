@@ -116,6 +116,11 @@ jobs:
           release: ${{ inputs.calcite }}
           commit: ${{ env.COMMIT }}
 
+      - name: Fetch the display's packages for the clients
+        uses: ./harness/.github/actions/display
+        with:
+          store: true
+
       - name: Take the file of a release
         if: inputs.file_run != ''
         uses: actions/download-artifact@v4
@@ -177,15 +182,13 @@ jobs:
           cache: npm
           cache-dependency-path: tests/harness/package-lock.json
 
-      - name: Install the display and software OpenGL
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -yq --no-install-recommends xvfb openbox xdotool x11-utils x11-xserver-utils imagemagick unzip \
-            libgl1 libgl1-mesa-dri libglx-mesa0 libegl1 libegl-mesa0 libgles2 mesa-utils mesa-vulkan-drivers libvulkan1 \
-            libxxf86vm1 libxrandr2 libxcursor1 libxinerama1 libxi6 libxtst6 libxext6 libxrender1 libxkbcommon0 libxss1 libasound2t64 libopenal1
+      - uses: ./.github/actions/display
 
-      - name: npm ci
-        run: npm ci --prefix tests/harness --no-audit --no-fund
+      # The display goes on being installed while the server starts and the game is downloaded.
+      - name: Install the harness, and begin with the display
+        run: |
+          nohup bash .github/scripts/install-display.sh install "$RUNNER_TEMP/display-debs" "$RUNNER_TEMP/display" > /dev/null 2>&1 &
+          npm ci --prefix tests/harness --no-audit --no-fund
 
       - name: Play
         env:
@@ -198,7 +201,7 @@ jobs:
           PACK: ${{ inputs.pack }}
           REFRACT_HARNESS_CACHE: ${{ runner.temp }}/harness-cache
         run: |
-          args=(--version "$VERSION" --out "$RUNNER_TEMP/out/$VERSION" --downloads "$RUNNER_TEMP/mojang"
+          args=(--version "$VERSION" --out "$RUNNER_TEMP/out/$VERSION" --downloads "$RUNNER_TEMP/mojang" --tools "$RUNNER_TEMP/display"
             --calcite "$GITHUB_WORKSPACE/calcite-bin/calcite" --plugin "$RUNNER_TEMP/bundle/refract.calcite")
           if [ -n "$SCENE" ]; then
             printf '%s' "$SCENE" > "$RUNNER_TEMP/scene.json"
@@ -216,6 +219,10 @@ jobs:
       - name: Summary
         if: always()
         run: cat "$RUNNER_TEMP/out/${{ matrix.version }}/summary.md" >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: What was said as the display was installed
+        if: always()
+        run: grep -nE '^(dpkg|E:|Err:|W:)|rror' "$RUNNER_TEMP/display.log" || true
 
       - uses: actions/upload-artifact@v4
         if: always()

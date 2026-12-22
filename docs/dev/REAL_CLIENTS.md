@@ -26,7 +26,7 @@ gh run download <run id> -D out        # one folder per version
 | `ref` | The branch, tag or commit to build Refract from. Empty means the branch the workflow runs on. |
 | `scenario` | `join`, `survival` or both, `tour` ([below](#the-tour)), or the path of a scene file on the workflow's branch, such as `tests/harness/scenes/textures.json`. |
 | `scene` | A scene as JSON, played instead of the scenario. |
-| `settings` | Refract's `config.toml`, with `\n` between lines. Empty means debug mode with the packet trace. |
+| `settings` | Refract's `config.toml`, with `\n` between lines. Empty means debug mode with the packet trace, and without `pack` also `newer_textures = false`, since nobody would answer the game's question then. |
 | `latency` | How many milliseconds late each way is. Real players are not on the server's own machine, and some faults only show then. |
 | `pack` | What the player does about resource packs. The run waits until Refract has made its packs. `yes` and `no` answer the game's question. `broken` says yes, and the download then fails with a 404. `own` gives the server a pack of its own, with pink diamonds, and says yes to it after 35 seconds, longer than a game stays that hears nothing. The check fails when the game asks more or fewer times than it should, or doesn't fetch what it should, so on a version without a pack it checks that nothing is asked, and with `own` from 1.20.3 on that it fetches Refract's too, without a question of its own. There is a picture of each question. The pack for 1.8 is turned on for this, unless you give `settings` of your own: those then need `newer_textures_1_8 = true`. `asked` and `by-hand` are for scenes about the message on 1.8, with the settings as they come: with `asked` the folder isn't there until the step `question`, and with `by-hand` the game starts with the pack already among its own. |
 | `control` | Also run the client on Mojang's own server of its version. Turn it off to save two minutes when you only want pictures. |
@@ -187,6 +187,7 @@ Known limits:
    and builds Refract from `ref`.
 2. Each client job reads Mojang's version manifest and downloads the client, its libraries, natives, assets
    and Java from Mojang's servers, as the launcher does. Every file is checked against its SHA-1.
+   The server starts and makes its packs meanwhile, and so does the installation of the display.
 3. Xvfb gives a display, Mesa draws on the processor and `xdotool` moves the mouse and presses keys.
 4. The client joins by its own start arguments: `--server` and `--port`, or quick play from 1.20. It
    connects through a small gate that passes the bytes on. Clients from 1.14 to 1.19.4 connect while they

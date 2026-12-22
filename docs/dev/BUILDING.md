@@ -3,13 +3,14 @@
 For the plugin's code see [ARCHITECTURE.md](ARCHITECTURE.md), for its tests [TESTING.md](TESTING.md), and for what GitHub runs [CI.md](CI.md). How a server owner installs and
 sets it is in [the guide](../../plugin/README.md).
 
-The SDK and the test server come from [Calcite at 6bfbf5c3](https://github.com/ellipog/calcite/commit/6bfbf5c37cf63735936027f4c68e2987d6812013),
-plugin API 1.14, pinned in `plugin/get-sdk.sh`. An older Calcite can't load the plugin. The first public build that can is `nightly-2026-12-22`.
+The SDK and the test server come from [Calcite at 1fe34cec](https://github.com/ellipog/calcite/commit/1fe34cecc82611364120aa51e3d54500521fa626),
+pinned in `plugin/get-sdk.sh`. That SDK has plugin API 1.15. The plugin asks for 1.14 in `plugin.toml` and uses nothing newer, so the first public build
+that can load it is still `nightly-2026-12-22`. An older Calcite can't.
 
 ## Build
 
-Use Calx `0.1.0-nightly.202612201104`, Bash, Git and a Calcite executable built from that
-commit or a newer one. From the Refract repository root:
+Use Calx `0.1.0-nightly.202612201104`, Bash, Git and a Calcite executable: a public build, or one built from that
+commit or a newer one. Calcite itself needs a newer Calx, named in `.github/scripts/get-calcite.sh`. From the Refract repository root:
 
 ```sh
 CALCITE=/absolute/path/to/calcite bash plugin/build.sh
@@ -63,7 +64,7 @@ Without that call a translator has the defaults.
 
    It builds both libraries, packs them with the public Calcite named there, and checks that the Linux one runs wherever Calcite's own nightly does. Then it plays
    **that very file** on that Calcite, on Linux and Windows: dropped into a server nobody has set up, after a restart, after an update from the version before,
-   and a whole session with each of the 52 versions. The artifact `refract-release` has `refract.calcite`, `SHA256SUMS` and `BUILD.txt`.
+   and a whole session with each of the 52 versions, four at a time on four machines for each system. The artifact `refract-release` has `refract.calcite`, `SHA256SUMS` and `BUILD.txt`.
 3. **Mojang's own client** plays the same file on all 52 versions, in four groups. [REAL_CLIENTS](REAL_CLIENTS.md#all-52-before-a-release) has the groups and what to look for in the pictures.
 4. **The release** is a draft until somebody has read it: `gh release create v<version> --draft --target <commit> --title "Refract <version> for Calcite 26.4.1" --notes-file docs/dev/releases/<version>/github.md refract.calcite SHA256SUMS`.
    A draft makes no tag. Publishing it does.
