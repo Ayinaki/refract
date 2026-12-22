@@ -1134,7 +1134,7 @@ impl Translator {
             let packet = out.to_server[i]
             var r = Reader.new(out.body(packet))
             // One that can't be read is the server's to refuse.
-            let ok(told) = clicks.follow(mut self.hands, packet.id, mut r) else continue
+            let ok(told) = clicks.follow(mut self.hands, self.known, packet.id, mut r) else continue
             for p in told {
                 self.hops_left = MAX_HOPS
                 self.enter(Bound.Clientbound, p.id, p.body.copy(), mut out)
