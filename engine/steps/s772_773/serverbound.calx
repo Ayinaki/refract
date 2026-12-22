@@ -41,13 +41,13 @@ impl Handler<Store> for ContainerClick {
             let has = try ctx.r.present()
             ctx.w.present(has)
             if has {
-                try ctx.store.up.hashed(mut ctx.r, mut ctx.w)
+                _ = try ctx.store.up.hashed(mut ctx.r, mut ctx.w)
             }
         }
         let carried = try ctx.r.present()
         ctx.w.present(carried)
         if carried {
-            try ctx.store.up.hashed(mut ctx.r, mut ctx.w)
+            _ = try ctx.store.up.hashed(mut ctx.r, mut ctx.w)
         }
     }
 }

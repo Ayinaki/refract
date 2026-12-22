@@ -91,29 +91,39 @@ impl Handler<Store> for SetCreativeModeSlot {
 }
 
 /// `window_click` (vanilla `container_click`): the hashed stacks' item and component IDs.
+///
+/// A stack that holds others can have another hash in 26.1 than in 1.21.11. The server sends it on the
+/// cursor again, which can come too late (`steps.s769_770.serverbound.ContainerClick`), so the first click
+/// whose cursor it can check asks for the whole window.
 pub struct ContainerClick {}
+
+/// A server's state IDs are 15 bits (`AbstractContainerMenu.incrementStateId`), so this is none.
+const NO_STATE: i32 = -1
 
 impl Handler<Store> for ContainerClick {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.w.varint(try ctx.r.varint())
-        ctx.w.varint(try ctx.r.varint())
+        let window = try ctx.r.varint()
+        let state = try ctx.r.varint()
+        var click = Writer.new()
         // Slot, button.
-        try ctx.r.copy_to(mut ctx.w, 3usize)
-        ctx.w.varint(try ctx.r.varint())
+        try ctx.r.copy_to(mut click, 3usize)
+        click.varint(try ctx.r.varint())
         let n = try ctx.r.count(MAX_LIST)
-        ctx.w.varint(i32.wrap(n))
+        click.varint(i32.wrap(n))
         for _ in 0usize..n {
-            try ctx.r.copy_to(mut ctx.w, 2usize)
+            try ctx.r.copy_to(mut click, 2usize)
             let has = try ctx.r.present()
-            ctx.w.present(has)
+            click.present(has)
             if has {
-                try ctx.store.up.hashed(mut ctx.r, mut ctx.w)
+                _ = try ctx.store.up.hashed(mut ctx.r, mut click)
             }
         }
         let carried = try ctx.r.present()
-        ctx.w.present(carried)
-        if carried {
-            try ctx.store.up.hashed(mut ctx.r, mut ctx.w)
-        }
+        click.present(carried)
+        let whole = if carried { try ctx.store.up.hashed(mut ctx.r, mut click) } else { true }
+        ctx.w.varint(window)
+        ctx.w.varint(if whole and ctx.store.cursor_sent { NO_STATE } else { state })
+        ctx.w.raw(click.into_bytes())
+        ctx.store.cursor_sent = not whole
     }
 }

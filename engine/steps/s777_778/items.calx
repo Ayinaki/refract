@@ -168,17 +168,20 @@ impl Items {
     /// `HashedSlot` from `container_click`: item, count, then component types with the hash of
     /// each value, and removed types. The hashes are passed on as they are; a hash over a
     /// component whose persistent form changed (the four above) won't match what the server
-    /// computes, and the server then sends the slot again, as it does for any mismatch.
-    pub fn hashed(self, r: mut Reader, w: mut Writer) ! Error {
+    /// computes, and the server then sends the slot again, as it does for any mismatch. So it does for
+    /// a stand-in, whose real item is in its `custom_data`. Returns whether the stack has none.
+    pub fn hashed(self, r: mut Reader, w: mut Writer) -> bool ! Error {
         let item = try self.maps.item(try r.varint())
         w.varint(item)
         w.varint(try r.varint())
         let added = try r.count(MAX_LIST)
         var body = Writer.new()
         var kept = 0
+        var itself = true
         for _ in 0usize..added {
             let kind = try r.varint()
             let hash = try r.i32()
+            itself = itself and (try self.maps.canon(kind)) != CUSTOM_DATA
             if let k = try self.maps.component(kind) {
                 body.varint(k)
                 body.i32(hash)
@@ -188,6 +191,7 @@ impl Items {
         w.varint(kept)
         w.raw(body.into_bytes())
         try self.removed(mut r, mut w)
+        return itself
     }
 
     /// The `Slot` that comes next, taken apart and otherwise as it is. None if it is empty.
@@ -1001,7 +1005,7 @@ fn run(items: Items, text: String, how: i32) -> String ! Error {
     match how {
         0 => try items.slot(mut r, mut w),
         1 => try items.template(mut r, mut w),
-        2 => try items.hashed(mut r, mut w),
+        2 => { _ = try items.hashed(mut r, mut w) },
         _ => try items.untrusted_slot(mut r, mut w),
     }
     if r.left() != 0usize {
