@@ -200,7 +200,7 @@ jobs:
         env:
           NODE_OPTIONS: ${{ env.NOTE_READS }}
           COMMANDS: ${{ matrix.commands }}
-        run: bash .github/scripts/together.sh <<< "$COMMANDS"
+        run: bash .github/scripts/together.sh 4 <<< "$COMMANDS"
 
       - name: Compare what they opened with what reach.js says
         shell: bash
@@ -217,9 +217,10 @@ jobs:
           path: ${{ runner.temp }}/calx-cache
           key: ${{ steps.calx.outputs.key }}
 
-  # Sends every item with its components to every client and back. It keeps four processors busy for two to four minutes,
-  # so three machines share the versions. The last one puts the three reports together. It fails when docs/ITEMS.md no longer
-  # says what the engine does, and when a version is missing. "Every item" in docs/dev/TESTING.md.
+  # Sends every item with its components to every client and back. It keeps four processors busy for two minutes, so three
+  # machines share the versions. The last one puts the three reports together. It fails when docs/ITEMS.md no longer says what
+  # the engine does, and when a version is missing. "Every item" in docs/dev/TESTING.md. When a pull request reaches only some
+  # versions, one machine takes them and holds what the page says of those to what it found.
   items:
     name: Every item (${{ matrix.part }})
     needs: reach
@@ -254,19 +255,27 @@ jobs:
           echo "REFRACT_READS=$RUNNER_TEMP/reads" >> "$GITHUB_ENV"
           echo "NOTE_READS=--import=$(node -p 'url.pathToFileURL(path.resolve("tests/harness/lib/reads.js")).href')" >> "$GITHUB_ENV"
       - name: Send every item to these versions and back
-        env: { NODE_OPTIONS: "${{ env.NOTE_READS }}" }
-        run: mkdir -p "$RUNNER_TEMP/items" && node tests/harness/bin/item-table.js "$RUNNER_TEMP/xlate" --part ${{ matrix.part }} --out "$RUNNER_TEMP/items/items-${{ matrix.number }}.json"
+        env:
+          NODE_OPTIONS: ${{ env.NOTE_READS }}
+          PART: ${{ matrix.part }}
+          VERSIONS: ${{ matrix.versions }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/items"
+          if [ -n "$VERSIONS" ]; then what=($VERSIONS --check)
+          else what=(--part "$PART" --out "$RUNNER_TEMP/items/items-${{ matrix.number }}.json"); fi
+          node tests/harness/bin/item-table.js "$RUNNER_TEMP/xlate" "${what[@]}"
       - name: Compare what they opened with what reach.js says
         shell: bash
         run: node tests/harness/bin/reach.js --verify "$REFRACT_READS"
       - uses: actions/upload-artifact@v4
+        if: "!matrix.versions"
         with:
           name: items-${{ matrix.number }}
           path: ${{ runner.temp }}/items/items-${{ matrix.number }}.json
           if-no-files-found: error
           retention-days: 1
       - name: Compare docs/ITEMS.md with all three parts
-        if: matrix.last
+        if: matrix.last && !matrix.versions
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

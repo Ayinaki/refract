@@ -4,7 +4,7 @@
 |---|---|---|
 | `ci.yml` | Every pull request and every push to `main` | Checks, formatting, unit tests on Linux and Windows, and the sweeps over every version ([TESTING](TESTING.md)) |
 | `real-client.yml` | By hand | Mojang's own client ([REAL_CLIENTS](REAL_CLIENTS.md)) |
-| `nightly.yml` | Every night at 01:23 UTC, and by hand | Mojang's own client in all 52 versions on what is on `main`, the code of 24 of them on [every value a server can send](TESTING.md#what-the-games-themselves-read), [online login](TESTING.md#online-login), and [a bot's whole session](TESTING.md#direct-plugin-sessions) on each version. A red one is somebody's to look at the next morning: a branch only plays what [its change reaches](REAL_CLIENTS.md#only-what-a-change-reaches) |
+| `nightly.yml` | Every night at 01:23 UTC, and by hand | Mojang's own client in all 52 versions on what is on `main`, the code of 51 of them on [every value a server can send](TESTING.md#what-the-games-themselves-read), [online login](TESTING.md#online-login), and [a bot's whole session](TESTING.md#direct-plugin-sessions) on each version. A red one is somebody's to look at the next morning: a branch only plays what [its change reaches](REAL_CLIENTS.md#only-what-a-change-reaches) |
 | `reads.yml` | By `nightly.yml` and `release-file.yml`, and by hand for a branch | The games' own code on [every value a server can send](TESTING.md#what-the-games-themselves-read) |
 | `release-file.yml` | By hand | The round before a release: builds its one file and plays it in every way there is, on both systems ([below](#the-round-before-a-release)) |
 
@@ -20,7 +20,7 @@ The first job, "What the change reaches", takes some seconds and says which of t
 | Calx check | `calx check` and `fmt --check`, four files at a time (`.github/scripts/calx-ci.sh`) | Linux, Windows |
 | Calx test | `calx test` for every file with tests, four at a time, on two machines with Linux and three with Windows | Linux, Windows |
 | Plugin | `calx doctor` and the native plugin | Linux, Windows |
-| Every packet on every version (1 to 3) | The sweeps over blocks, slots, texts, tags, statistics, commands, entities, sounds and the slowest call, and the generated tables, up to four programs on a machine (`together.sh`) | Linux |
+| Every packet on every version (1 to 2) | The sweeps over blocks, slots, texts, tags, statistics, commands, entities, sounds and the slowest call, and the generated tables, four programs at a time on a machine (`together.sh`) | Linux |
 | Every item (1 to 3) | Every item to a third of the versions and back. The last also puts the three together, fails if a version is missing, and compares `docs/ITEMS.md` | Linux |
 | Harness unit tests | The Node tests, all files side by side | Linux, Windows |
 | ci | Red when one of the others is, green when each passed or wasn't reached. The one name that is there in every run | Linux |
@@ -40,7 +40,13 @@ A pull request runs what its change can turn red and nothing else. `main` runs e
 
 `tests/harness/bin/reach.js` compares the pull request with `main` and follows who uses whom ([how](TESTING.md#what-a-change-reaches)). `.github/scripts/ci-plan.mjs` makes the
 jobs of it, and the run's page says what runs, what doesn't, and why. Everything runs when the change touches a workflow, a script of `ci`, a `package.json` or a kind of file nobody has told
-`reach.js` about, and also when the answer can't be read. A sweep that is reached runs whole.
+`reach.js` about, and also when the answer can't be read.
+
+**The versions.** A step only touches clients older than itself. So when only steps have changed, the sweeps and "Every item" look at the versions those steps reach. Are there more than 16 of
+them, one of each kind stands for the rest (`KINDS` in `lib/reach.js`) with the newest that is reached. **A fault that only shows on one of the others is then found by `main`, minutes after the merge**, and
+the run's page names the versions that were looked at. Every version is still looked at when anything else of the engine changes, such as `mappings.bin`, and by a sweep that has itself changed.
+`entities`, `sounds` and `refract_datagen` compare whole pages and tables, so they always see every version. "Every item" then holds what `docs/ITEMS.md` says of the versions it saw to what it found:
+the same rows and numbers, except that it can't tell two items of one family apart, such as two colors.
 
 Which of `ci` runs for a change in one file, for example:
 
@@ -51,7 +57,7 @@ Which of `ci` runs for a change in one file, for example:
 | `tests/harness/lib/real-client/logs.js` | 4 files of Node tests |
 | `plugin/refract_plugin.calx` | `calx check` of one file, the plugin, 2 files of Node tests |
 | `tools/textures/match.js` | Every resource pack made from nothing (`packs.yml`), and the Node tests that read what it makes |
-| `engine/steps/s107_108/entry.calx` | `calx check` of 28 files, which import the rest, and `calx test` of 34, the plugin, 9 of 10 sweeps, every item, 6 files of Node tests |
+| `engine/steps/s107_108/entry.calx` | `calx check` of 28 files, which import the rest, and `calx test` of 34, the plugin, 9 of 10 sweeps and every item on 1.8.9 and 1.9, 6 files of Node tests |
 | `engine/wire.calx` | `calx test` of 249 files, and all the rest |
 
 A tie that `reach.js` doesn't know would leave out a check that matters. So every run notes which files the sweeps and Node tests open, and is red when one of them isn't known.
@@ -65,11 +71,11 @@ One run of `release-file.yml` ([BUILDING](BUILDING.md#a-release) has the command
 | Windows library, refract.calcite | Both libraries at the same time, starting from what `ci` compiled on `main`. The second job packs the file once the first is done (`wait-for-artifact.sh`) | 2 |
 | Drag and drop | A server nobody has set up, a restart, and an update from the version before, at the same time | 2 |
 | Sessions 0 to 3 | A whole session of a bot on each of the 52 versions, four at a time | 8 |
-| Reads | The code of the 24 games from 1.14.4 on reads every value a server can send (`reads.yml`, [TESTING](TESTING.md#what-the-games-themselves-read)), beside the rest from the start | 1 |
+| Reads | The code of the 51 games before 26.4.1 reads every value a server can send (`reads.yml`, [TESTING](TESTING.md#what-the-games-themselves-read)), beside the rest from the start | 2 |
 | Visits | Mojang's own client on each of the 52 versions ([REAL_CLIENTS](REAL_CLIENTS.md#all-52-before-a-release)) | 26, with two visits on each |
 | Online login | A session that is valid and one that isn't, on each of the 50 versions up to 26.3, and then what a player says where the server asks for signed chat and where it doesn't, on the 48 below 26.2 ([TESTING](TESTING.md#online-login)). It is the job `Bots` of the visits, and runs without any visits too | 1 |
 
-After the build that is 38 of the 40 machines there are. What waits in line makes the round longer, so tell the others first. For a round that leaves them room:
+After the build that is 39 of the 40 machines there are. What waits in line makes the round longer, so tell the others first. For a round that leaves them room:
 `-f visits=eras` plays 12 versions of Mojang's client instead of all, and `-f visits=none` none of them.
 
 **The last whole round** is run 51062524840 of 22 December, on `e861a999` with #336 and #339, before #348 made the packs in smaller steps. It took 9 minutes and 40 seconds. All 104 sessions went through every stage,

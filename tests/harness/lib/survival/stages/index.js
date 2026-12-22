@@ -43,6 +43,7 @@ import stonecutter from './stonecutter.js'
 import newBlocks from './new-blocks.js'
 import blockLooks from './block-looks.js'
 import stand from './stand.js'
+import walkThrough from './walk-through.js'
 import storage from './storage.js'
 import crafting from './crafting.js'
 import recipeBook from './recipe-book.js'
@@ -81,6 +82,7 @@ export const STAGES = [
   newBlocks,
   blockLooks,
   stand,
+  walkThrough,
   refused,
   pickup,
   drop,

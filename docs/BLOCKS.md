@@ -62,7 +62,7 @@ The player's game takes the block away at the first click. It comes back until t
 
 ### Not solid
 
-The player walks in, and the server puts them back.
+The player walks through. Meanwhile the server has them on it, or beside it.
 
 | Versions | Blocks |
 |---|---|
@@ -88,7 +88,7 @@ The player can't walk through it, though everybody else can.
 
 ### Another form
 
-The player stands or stops a little beside where the server has it. Where the server's is larger, they are put back at its edge.
+The player stands or stops a little beside where the server has it. Where the server's is larger, it has them at its edge.
 
 | Versions | Blocks |
 |---|---|

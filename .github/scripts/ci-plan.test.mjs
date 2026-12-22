@@ -10,7 +10,7 @@ import { dealt, inWords, NODE_TESTS, plan, SWEEPS, understood } from './ci-plan.
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const sources = readSources(root)
-const nothing = { all: false, why: [], calx: [], fmt: [], tests: [], sweeps: [], itemTable: false, plugin: false, harness: false, node: [], docs: false, packs: false }
+const nothing = { all: false, why: [], calx: [], fmt: [], tests: [], versions: [], sweeps: [], sweepSome: [], sweepWhole: [], itemTable: false, plugin: false, harness: false, node: [], docs: false, packs: false }
 const jobs = ['check', 'test', 'plugin', 'sweeps', 'items', 'harness']
 
 // What the program itself prints, given the text of reach.js or no file at all.
@@ -30,10 +30,10 @@ function printed(text) {
 test('without an answer, or with one it can\'t use, everything runs', () => {
   const { stderr, ...whole } = printed()
   assert.deepEqual([whole.calx, whole.fmt, whole.tests, whole.node, whole.docs, whole.packs], [['all'], ['all'], ['all'], NODE_TESTS, true, true])
-  assert.deepEqual(jobs.map(job => whole[job].length), [2, 5, 2, 3, 3, 2])
+  assert.deepEqual(jobs.map(job => whole[job].length), [2, 5, 2, 2, 3, 2])
   const wrong = [
     '', 'reach.js failed', '{}', 'null',
-    ...[{ sweeps: ['new'] }, { calx: undefined }, { calx: ['a b'] }, { calx: ['../a'] }, { calx: ['-x'] }, { calx: ['$(x)'] }, { fmt: ['engine/a.calx'] }, { node: ['a.js'] }, { harness: true }, { docs: 'no' }]
+    ...[{ sweeps: ['new'] }, { sweepWhole: ['new'] }, { sweepSome: ['1.8.9'] }, { versions: ['1.8.9; x'] }, { versions: undefined }, { calx: undefined }, { calx: ['a b'] }, { calx: ['../a'] }, { calx: ['-x'] }, { calx: ['$(x)'] }, { fmt: ['engine/a.calx'] }, { node: ['a.js'] }, { harness: true }, { docs: 'no' }]
       .map(part => JSON.stringify({ ...nothing, ...part }))
   ]
   for (const text of wrong) {
@@ -66,15 +66,41 @@ test('a few files of tests need one machine of each system', () => {
   assert.deepEqual(few.test, [{ os: 'ubuntu-latest', part: '1/1', builds: '1/2' }, { os: 'windows-latest', part: '1/1', builds: '1/3' }])
 })
 
-test('each sweep is dealt to one machine, four at most', () => {
+test('each sweep is dealt to one machine, with as few machines as take no longer', () => {
   for (let n = 0; n <= Object.keys(SWEEPS).length; n++) {
     const names = Object.keys(SWEEPS).slice(0, n)
     const machines = dealt(names)
-    assert.deepEqual(machines.flatMap(m => m.names ? m.names.split(', ') : []).sort(), [...names].sort())
-    assert.deepEqual(machines.map(m => m.commands.split('\n').length <= 4 && m.commands.split('\n').length === m.names.split(', ').length), machines.map(() => true))
-    assert.equal(machines.length, Math.ceil(n / 4))
+    assert.deepEqual(machines.flatMap(m => m.names.split(', ')).sort(), [...names].sort())
+    assert.deepEqual(machines.map(m => m.commands.split('\n').length), machines.map(m => m.names.split(', ').length))
   }
+  assert.deepEqual([[], ['tags'], ['statistics', 'texts', 'entities', 'sounds'], Object.keys(SWEEPS)].map(names => dealt(names).length), [0, 1, 1, 2])
   assert.deepEqual(Object.keys(SWEEPS).sort(), [...KNOWN, 'refract_datagen'].sort())
+})
+
+test('the sweeps of a step look at the versions it reaches, and one machine does it', () => {
+  const commands = jobs => Object.fromEntries(jobs.sweeps.flatMap(m => m.commands.split('\n')).map(c => [/(\w[\w-]*)\.(js|calx)/.exec(c)[1], c]))
+  const old = plan(understood(reach(['engine/steps/s107_108/entry.calx'], sources)))
+  assert.deepEqual([old.sweeps.length, old.items], [1, [{ number: 1, part: '2 versions', last: true, versions: '1.8.9 1.9' }]])
+  assert.match(commands(old).texts, /texts\.js "\$RUNNER_TEMP\/xlate" 1\.8\.9 1\.9$/)
+  // It compares a page about all of them.
+  assert.match(commands(old).entities, /--check$/)
+
+  // A step near the server's own version reaches nearly all, so one of each kind stands for them, and the run says so.
+  const reached = understood(reach(['engine/steps/s777_778/entry.calx'], sources))
+  const near = plan(reached)
+  assert.ok(reached.versions.length > 45 && reached.sweepSome.length < 15)
+  assert.deepEqual([reached.sweepSome[0], reached.sweepSome.at(-1)], ['1.8.9', reached.versions.at(-1)])
+  assert.match(inWords(near, reached).join('\n'), new RegExp(`They stand for the ${reached.versions.length} this change reaches, up to ${RegExp.escape(reached.versions.at(-1))}`))
+
+  // A sweep that is another program now, and what every version uses, has to see them all.
+  const changed = plan(understood(reach(['engine/steps/s107_108/entry.calx', 'tests/harness/bin/texts.js', 'docs/ITEMS.md'], sources)))
+  assert.match(commands(changed).texts, /xlate"$/)
+  assert.match(commands(changed).tags, / 1\.8\.9 1\.9$/)
+  assert.equal(changed.items.length, 3)
+  for (const file of ['engine/wire.calx', 'engine/mappings/mappings.bin', 'tools/xlate/xlate.calx']) {
+    const { sweepSome } = reach([file, 'engine/steps/s107_108/entry.calx'], sources)
+    assert.deepEqual(sweepSome, [], file)
+  }
 })
 
 test('the patterns find each file of Node tests that reach.js knows', () => {
