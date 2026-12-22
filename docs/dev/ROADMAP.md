@@ -95,8 +95,8 @@ packets. Its rows marked "Open" are what is left:
 [ENTITIES](../ENTITIES.md) has every entity on every client, with its stand-in, size, name and what is lost. Nothing here throws a client
 out. All *read in the client's files* unless it says otherwise.
 
-- **Stand-ins that could be closer**, *measured* with the table. A strider is a small magma cube up to 1.15.2, a ravager a witch or a vindicator, a copper golem an iron golem three times
-  its height, and fish, turtles, frogs and axolotls are squid. Start: `tools/datagen/mappings/fallbacks.txt`.
+- **Stand-ins of another size**, *measured* with the table, where the old game has nothing closer that also moves and answers as the entity does: a turtle is a squid and a phantom a bat up to 1.12.2, a bee a
+  parrot or a bat up to 1.14.4, a warden an iron golem up to 1.18.2, a camel a horse up to 1.19.2 so that it can be ridden, a llama a horse up to 1.10.2. Start: `tools/datagen/mappings/fallbacks.txt`.
 - **Not shown at all**: text, block and item displays before 1.19.4, and cushions before 26.3. An ominous item spawner is an armour stand
   up to 1.20.4, which it should not be. *Measured.*
 - **A thrown potion can lose its colour** on 1.9 to 1.9.4. Vanilla has the same fault.

@@ -121,6 +121,20 @@ fn entity_teleports_become_absolute() {
 }
 
 @test
+fn a_creaking_strikes_with_the_arm_of_its_stand_in() {
+    var t = translator(State.Play)
+    let zeros = "00000000000000000000000000000000"
+    let at = "000000000000000000000000000000000000000000000000"
+    // A creaking (29) is a wither skeleton in 1.21.1. An arrow (6) has no arm.
+    let spawn = down(mut t, State.Play, "spawn_entity", "07{zeros}1d{at}00000000000000000000")
+    assert(spawn == ["{cb("spawn_entity")}:07{zeros}78{at}00000000000000000000"], "{spawn}")
+    _ = down(mut t, State.Play, "spawn_entity", "08{zeros}06{at}00000000000000000000")
+    assert(down(mut t, State.Play, "entity_status", String("0000000704")) == ["{cb("entity_status")}:0000000704", "{cb("animation")}:0700"])
+    assert(down(mut t, State.Play, "entity_status", String("0000000703")) == ["{cb("entity_status")}:0000000703"])
+    assert(down(mut t, State.Play, "entity_status", String("0000000804")) == ["{cb("entity_status")}:0000000804"])
+}
+
+@test
 fn a_boat_spawns_with_its_wood_and_moved_paddles() {
     var t = translator(State.Play)
     let zeros = "00000000000000000000000000000000"

@@ -220,8 +220,8 @@ fn entities_take_1_19_3_types_and_metadata() {
     // A text display (100), entity 8: not spawned, its metadata gone.
     assert(down(mut t, "spawn_entity", "08{UUID}64{SPAWN_AT}00000000000000").len() == 0usize)
     assert(down(mut t, "entity_metadata", String("08160500ff")).len() == 0usize)
-    // A sniffer (90) is a cow (15): its state (17, sniffer state) goes, `baby` (16) stays.
-    assert(down(mut t, "spawn_entity", "09{UUID}5a{SPAWN_AT}00000000000000") == [cb("spawn_entity", "09{UUID}0f{SPAWN_AT}00000000000000")])
+    // A sniffer (90) is a polar bear (72): its state (17, sniffer state) goes, `baby` (16) stays.
+    assert(down(mut t, "spawn_entity", "09{UUID}5a{SPAWN_AT}00000000000000") == [cb("spawn_entity", "09{UUID}48{SPAWN_AT}00000000000000")])
     assert(down(mut t, "entity_metadata", String("09100800111901ff")) == [cb("entity_metadata", String("09100800ff"))])
     // Any other entity, 10: optional block state (15) is 1.19.3's 14, with diamond_block mapped;
     // pose (20) is 19.

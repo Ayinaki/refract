@@ -10,7 +10,7 @@ module steps.s767_768.entry
 
 import state.{Bound, Dir, State}
 import step.{Step, Table}
-import steps.s767_768.clientbound.{Advancements, BlockAction, BlockChange, BlockEntityData, Chunk, ContainerClose, ContainerContent, ContainerSetData, ContainerSetSlot, EntityLook, EntityMetadata, EntityMoveLook, EntityTeleport, Explode, HorseScreenOpen, LevelEvent, LevelParticles, Login, MerchantOffers, MoveMinecart, MultiBlockChange, OpenScreen, PlayerInfo, PlayerRotation, Position, RecipeBookSettings, RelEntityMove, RemoveEntities, Respawn, SetCooldown, SetCursorItem, SetEquipment, SetPlayerInventory, Sound, SpawnEntity, SpawnExperienceOrb, Statistics, SyncEntityPosition, UpdateAttributes, UpdateRecipes, UpdateTime}
+import steps.s767_768.clientbound.{Advancements, BlockAction, BlockChange, BlockEntityData, Chunk, ContainerClose, ContainerContent, ContainerSetData, ContainerSetSlot, EntityLook, EntityMetadata, EntityMoveLook, EntityStatus, EntityTeleport, Explode, HorseScreenOpen, LevelEvent, LevelParticles, Login, MerchantOffers, MoveMinecart, MultiBlockChange, OpenScreen, PlayerInfo, PlayerRotation, Position, RecipeBookSettings, RelEntityMove, RemoveEntities, Respawn, SetCooldown, SetCursorItem, SetEquipment, SetPlayerInventory, Sound, SpawnEntity, SpawnExperienceOrb, Statistics, SyncEntityPosition, UpdateAttributes, UpdateRecipes, UpdateTime}
 import steps.s767_768.registries.{RegistryData, UpdateTags}
 import steps.s767_768.serverbound.{ClientInformation, ContainerButtonClick, ContainerClick, ContainerClose as ContainerCloseUp, Moved, PlayerCommand, SetCreativeModeSlot, SteerVehicle, TeleportConfirm, UseItemOn}
 import steps.s767_768.store.{Store, new_store, serve}
@@ -51,6 +51,7 @@ pub fn step() -> Step {
     t.custom<EntityMoveLook>(down, play, cb, "entity_move_look")
     t.custom<EntityLook>(down, play, cb, "entity_look")
     t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")
+    t.custom<EntityStatus>(down, play, cb, "entity_status")
 
     // Clientbound play: containers.
     t.rewrite<ContainerClose>(down, play, cb, "close_window")

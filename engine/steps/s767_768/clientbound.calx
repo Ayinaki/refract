@@ -483,8 +483,8 @@ impl Handler<Store> for RemoveEntities {
 /// - dolphin, squid and glow squid: they are `AgeableWaterCreature`s with `AgeableMob`'s baby flag
 ///   (16) from 1.21.2;
 /// - salmon: `Salmon.DATA_TYPE` (17) is new;
-/// - creaking (an iron golem in 1.21.1): its `CAN_MOVE` (16) and `IS_ACTIVE` (17) go, as the iron
-///   golem's 16 is a byte of its own;
+/// - creaking (a wither skeleton in 1.21.1): its `CAN_MOVE` (16) and `IS_ACTIVE` (17) go, as that
+///   has no entry after `Mob`'s flags (15);
 /// - boats: 1.21.1's `type` (11) comes before the paddles and the bubble time.
 pub fn metadata_index(kind: i32, index: u8) -> u8? {
     if kind == ARROW or kind == SPECTRAL_ARROW or kind == TRIDENT {
@@ -533,6 +533,29 @@ impl Handler<Store> for EntityMetadata {
             try metadata.value(ctx.store.down, entry.serializer, mut ctx.r, mut ctx.w)
         }
         ctx.w.u8(metadata.END)
+    }
+}
+
+// The `entity_status` of a creaking that strikes (`Creaking.doHurtTarget`), and the `animation` of an arm
+// that swings.
+const STRIKES: i8 = 4
+const SWING: u8 = 0
+
+/// `entity_status` (vanilla `entity_event`): a creaking strikes with this alone. The wither skeleton
+/// 1.21.1 shows for it swings its arm.
+pub struct EntityStatus {}
+
+impl Handler<Store> for EntityStatus {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.pass()
+        let entity = try ctx.r.i32()
+        let mob = ctx.store.entities.get(entity) else return
+        if (mob.kind == CREAKING or mob.kind == CREAKING_TRANSIENT) and (try ctx.r.i8()) == STRIKES {
+            var swing = Writer.new()
+            swing.varint(entity)
+            swing.u8(SWING)
+            ctx.to_client("animation", swing)
+        }
     }
 }
 
