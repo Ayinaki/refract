@@ -63,9 +63,13 @@ there, and a newer item would look like the owner's number 50. So the plugin rea
 
 - An item keeps its usual stand-in if the server's pack has the model of that stand-in, or the newer item's own. Such a model may be written for
   a newer game than the player's. A block keeps it if the server's pack has the block states it is lent, or a model in them. The rule is `Search` in
-  `engine/textures/theirs.calx`, which works it out from Refract's own pack, so it needs no table and no look in `tools/textures`. Refract knows a block by its name in 26.4, and an
-  older game can have another for the file: 1.8 has `mossy_brick_monster_egg` for `infested_mossy_stone_bricks`. Such a block keeps its usual stand-in if the server's pack changes the look of any
-  block that Refract's pack changes too.
+  `engine/textures/theirs.calx`, which works it out from Refract's own pack, so it needs no table and no look in `tools/textures`.
+- The real block that lends a state goes by the same file. Two cobblestone slabs on each other are sent as cobblestone, so that the slabs' own state is free, on 1.13.2 for basalt. If the server's
+  pack changes the slabs' file, both stay as they were. Until 22 December the real one went by the file of what it is sent as, and one changed file, such as `note_block.json`, was enough to show
+  two cobblestone slabs as basalt there, and some 50 kinds of blocks as others on 1.18.2.
+- Refract knows a block by its name in 26.4, and an older game can have another for the file. For 1.8 to 1.12.2 it knows them: `oak_double_slab` for two slabs, `mossy_brick_monster_egg` for
+  `infested_mossy_stone_bricks` (`name_before`). A few later ones have changed names too, such as `grass` for `short_grass`. Such a block keeps its usual stand-in if the server's pack changes the
+  look of any block that Refract's pack changes too.
 - Textures don't count. A newer item with the owner's own texture shows that one.
 - The plugin fetches the end of the pack only, 64 KiB with an HTTP range, because a zip has the list of its files there. If the list is longer it fetches that in pieces of
   128 KiB.
@@ -673,6 +677,7 @@ What was looked at, all on Calcite's nightly of 2026-12-22:
 |---|---|
 | **Bots** on 1.8.9, 1.12.2, 1.13.2, 1.16.5, 1.18.2 and 1.20.2 (`textures.js`, runs 51080892643 and 51080902238), on a server whose pack changes an item that lends its look and from 1.13 on the block leaf litter borrows: the first player, then a yes, a no and a download that fails, then a restart | Verified end to end. The first gets the server's pack alone, a yes shows both, a no and a failed download the stand-ins, and after the failed one the server's own is offered. The server's files are in the joined pack as they were. Its web server is asked for each byte once, but for the 22 at the end, and for the end again after the restart |
 | **Mojang's own client** on 1.8.9, 1.12.2, 1.16.5, 1.20.1 (run 51079436496), 1.20.2 (run 51080371582) and 1.13.2 (run 51081175096), on a server whose pack paints a diamond, the saddle, the poppy and TNT pink (scene `beneath-own.json`, each picture of the blocks, the chest and the hand read) | Verified end to end. One question, one download, and nothing said twice. What the server painted is pink. What stands on it is a stand-in: from 1.14 on harnesses on the saddle, everywhere red shrubs on the poppy, resin on 1.20.1 and pale moss on 1.16.5 on the TNT. The rest shows its own look |
+| **A real block that lends its state**, in Mojang's own 1.12.2, 1.13.2, 1.18.2 and 1.20.4, on a server whose pack changes `note_block.json` and `tripwire.json` (scene `own-block-file.json`, before the search went by the lender's file in run 51183994466 and after in run 51184000031, all 21 blocks read on each) | Before, on all but 1.12.2, each of the 14 real blocks showed as a newer one: two cobblestone slabs on each other as basalt, a creaking heart or polished cinnabar. After, each shows as itself, the newer blocks beside them keep their looks, and the note block is what the server's pack makes of it. 1.12.2 shares neither file with Refract's pack and was right before |
 | **A player who takes 35 seconds to say yes** on 1.12.2, 1.20.1, 1.20.2 and 1.21.1 (`textures.js --slow-answer`, run 51080371582) | Let in, and never without a word for longer than 15 seconds |
 
 ## What comes next
