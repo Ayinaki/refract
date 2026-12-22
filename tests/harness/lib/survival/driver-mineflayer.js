@@ -341,10 +341,10 @@ export class MineflayerDriver {
     await this.bot.activateBlock(this.bot.blockAt(this.toClient(pos)), normal)
   }
 
-  /** The ID of the entity nearest to `pos`, items and the player left out. */
-  entityAt (pos, within = 1.5) {
+  /** The ID of the entity nearest to `pos`, items and the player left out. `only` is a type it has to be. */
+  entityAt (pos, within = 1.5, only = null) {
     const at = this.toClient(pos)
-    const near = Object.values(this.bot.entities).filter(e => e !== this.bot.entity && entityName(e.name) !== 'item')
+    const near = Object.values(this.bot.entities).filter(e => e !== this.bot.entity && (only ? entityName(e.name) === only : entityName(e.name) !== 'item'))
       .map(e => ({ id: e.id, d: e.position.distanceTo(at) })).filter(e => e.d < within).sort((a, b) => a.d - b.d)
     return near[0]?.id ?? null
   }

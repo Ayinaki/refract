@@ -1,0 +1,118 @@
+/// `interaction`, the click area, for a client before 1.19.4.
+///
+/// The client gets an invisible marker stand with the area's own ID, for who sits on it, and the things the
+/// area is made of (`area`), with IDs of ours. A click on one of those is a click on the area
+/// (`serverbound.UseEntity`). A falling block is told to stay in the air. 1.8 to 1.9.4 can't tell it that, and there it
+/// rides a stand of its own.
+///
+/// An area that rides a mob or a player isn't there for a click. For the server it is on top of who carries it. An older
+/// client has it lower, over their head, and there it would take every blow meant for them, and every click of a
+/// player who carries one.
+module steps.s761_762.areas
+
+import step.{Ctx}
+import steps.s761_762.area.{Offset, Sort, Tile, tiles}
+import steps.s761_762.display.{Placed, Shown, add}
+import steps.s761_762.stands.{FLAGS, INVISIBLE, destroy, line, put, ride, stand, teleported}
+import steps.s761_762.store.{FALLING_BLOCK, Store}
+import types.v120
+import wire.{Uuid, Writer}
+
+/// 1.19.4's entity types (registry reports).
+pub const INTERACTION: i32 = 52
+const BAT: i32 = 5
+const SILVERFISH: i32 = 85
+
+/// The first state of `moving_piston` in 1.19.4 (block report). No game draws it for a falling block
+/// (`FallingBlockRenderer` draws `RenderShape.MODEL` alone), and it is never where the area is: the client takes a block
+/// out of the world that a falling block of the same kind starts in (`FallingBlockEntity.tick`).
+const UNSEEN_BLOCK: i32 = 2059
+
+/// The first game with `NO_GRAVITY`, 1.10. `FallingBlockEntity.tick` heeds it from there on (1.10.2, 1.12.2, 1.14.4 and
+/// 1.19.4 jars).
+const FLOATS: i32 = 210
+
+/// `Entity`'s entries for no sounds and no gravity, and `Bat`'s flags: a bat hangs from the block above until it is told not to.
+const SILENT: u8 = 4
+const NO_GRAVITY: u8 = 5
+const BAT_FLAGS: u8 = 16
+
+/// Brings what the client can click in line with area `shown`.
+pub fn area(ctx: mut Ctx<Store>, entity: i32, shown: mut Shown) ! Error {
+    let (width, height) = shown.size
+    let wanted = if ctx.store.displays.rests(shown) { tiles(width, height, ctx.words.client < FLOATS) } else { List<Tile>() }
+    var same = wanted.len() == shown.tiles.len()
+    if same and not wanted.is_empty() { same = wanted[0].sort == shown.tiles[0].sort }
+    if not same {
+        let gone = cleared(mut ctx, mut shown)
+        if not gone.is_empty() { destroy(mut ctx, gone) }
+    }
+    for (i, tile) in wanted.enumerate() {
+        let at = add(shown.at, tile.at)
+        if not same {
+            shown.tiles.push(try placed(mut ctx, shown.uuid, i, tile, at))
+        } else if shown.tiles[i].at != at {
+            teleported(mut ctx, shown.tiles[i].under ?? shown.tiles[i].id, at)
+            shown.tiles[i].at = at
+        }
+        ctx.store.displays.tiles.insert(shown.tiles[i].id, (entity, tile.at))
+    }
+}
+
+/// Forgets what area `shown` is made of. Returns the IDs the client still has.
+pub fn cleared(ctx: mut Ctx<Store>, shown: mut Shown) -> List<i32> {
+    var gone = List<i32>()
+    for it in shown.tiles {
+        _ = ctx.store.displays.tiles.remove(it.id)
+        gone.push(it.id)
+        if let under = it.under { gone.push(under) }
+    }
+    shown.tiles = []
+    return gone
+}
+
+fn placed(ctx: mut Ctx<Store>, whose: Uuid, i: usize, tile: Tile, at: Offset) -> Placed ! Error {
+    let nth = i64.wrap(i) * 2 + 1
+    let uuid = Uuid { most: whose.most ^ nth, least: ~whose.least }
+    var under: i32? = none
+    if tile.sort == Sort.Cube and ctx.words.client < FLOATS {
+        let id = ctx.store.displays.id()
+        try stand(mut ctx, id, Uuid { most: whose.most ^ (nth + 1), least: ~whose.least }, at)
+        line(mut ctx, id, "", true)
+        under = some(id)
+    }
+    let id = ctx.store.displays.id()
+    match tile.sort {
+        Sort.Cube => {
+            let block = try ctx.store.down.state(UNSEEN_BLOCK)
+            try put(mut ctx, id, uuid, FALLING_BLOCK, at, block)
+        },
+        Sort.Bat => { try put(mut ctx, id, uuid, BAT, at) },
+        Sort.Silverfish => { try put(mut ctx, id, uuid, SILVERFISH, at) },
+    }
+    unseen(mut ctx, id, tile.sort)
+    if let it = under { ride(mut ctx, it, [id]) }
+    // One that hung for a moment, before it was told not to, is up at the next block.
+    if tile.sort == Sort.Bat { teleported(mut ctx, id, at) }
+    return Placed { id: id, under: under, sort: tile.sort, at: at }
+}
+
+// A falling block that isn't drawn still has a shadow without the flag.
+fn unseen(ctx: mut Ctx<Store>, id: i32, sort: Sort) {
+    var w = Writer.new()
+    w.varint(id)
+    w.u8(FLAGS)
+    w.varint(v120.S_BYTE)
+    w.u8(INVISIBLE)
+    // An older game's metadata has no such entry, and its step takes it out.
+    w.u8(if sort == Sort.Cube { NO_GRAVITY } else { SILENT })
+    w.varint(v120.S_BOOLEAN)
+    w.bool(true)
+    if sort == Sort.Bat {
+        w.u8(BAT_FLAGS)
+        w.varint(v120.S_BYTE)
+        w.u8(0)
+    }
+    w.u8(v120.END)
+    ctx.to_client("entity_metadata", w)
+}

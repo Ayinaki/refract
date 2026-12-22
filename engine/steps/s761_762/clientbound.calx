@@ -9,7 +9,7 @@ import std.nbt.{Tag}
 import step.{Ctx, Handler}
 import steps.s761_762.displays.{board, displayed, metadata, remove, spawn, step_by, teleport}
 import steps.s761_762.names.{DROWN, FIRE, FREEZE, SWEET_BERRY_BUSH, THORNS}
-import steps.s761_762.store.{BOAT_WOOD, FALLING_BLOCK, KIND_BOAT, KIND_HIDDEN, KIND_HORSE, KIND_SNIFFER, Store, kind_of, old_menu, old_wood}
+import steps.s761_762.store.{BOAT_WOOD, FALLING_BLOCK, KIND_BOAT, KIND_HORSE, KIND_SNIFFER, Store, kind_of, old_menu, old_wood}
 import types.chunk.{sections_counted}
 import types.substitute.{note}
 import types.v120
@@ -304,8 +304,8 @@ fn pane() -> List<u8> {
 }
 
 /// `spawn_entity` (vanilla `add_entity`): the entity type, and a falling block's state. The
-/// displays are shown with armor stands (`displays`). `interaction` isn't spawned (`store.HIDDEN_762`);
-/// the step remembers the entities whose metadata it changes.
+/// displays are shown with armor stands, and `interaction` is made of things to click (`displays`). The step
+/// remembers the entities whose metadata it changes.
 pub struct SpawnEntity {}
 
 impl Handler<Store> for SpawnEntity {
@@ -320,9 +320,6 @@ impl Handler<Store> for SpawnEntity {
         let special = kind_of(kind)
         if special != 0 {
             ctx.store.entities.insert(entity, special)
-        }
-        if special == KIND_HIDDEN {
-            return
         }
         var w = Writer.new()
         w.varint(entity)
@@ -433,7 +430,7 @@ impl Handler<Store> for Passengers {
 /// `entity_metadata` (vanilla `set_entity_data`): serializers renumbered, block states, items and
 /// particles mapped, and the entries 1.19.3 lacks left out: those of a serializer it doesn't have
 /// (only new entities use them), a sniffer's own (it is a polar bear), and a horse's after its flags
-/// moved up past the owner. A boat's wood is renumbered. A hidden entity's metadata goes.
+/// moved up past the owner. A boat's wood is renumbered.
 pub struct EntityMetadata {}
 
 impl Handler<Store> for EntityMetadata {
@@ -444,9 +441,6 @@ impl Handler<Store> for EntityMetadata {
             return
         }
         let kind = ctx.store.entities.get(entity) ?? 0
-        if kind == KIND_HIDDEN {
-            return
-        }
         var w = Writer.new()
         w.varint(entity)
         loop {
