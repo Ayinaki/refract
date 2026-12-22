@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import test from 'node:test'
 import { embedded, inputs, resolve, runs } from './build.js'
 import { CLIENTS, meta } from './clients.js'
+import { Files } from './files.js'
 import { faults } from './verify.js'
 import { wornModel } from './worn.js'
 
@@ -49,6 +50,19 @@ test('a model goes by how worn a stack is, and a real one looks like itself', ()
   const both = wornModel({ newest: jar(own), client: jar(bow) }, 'x', 250, ['crossbow'], 1)
   assert.deepEqual([[0, false], [40, false], [40, true], [43, true]].map(([n, d]) => seen(both, n, d, { pulling: 1 })), ['drawn', 'drawn', 'drawn', 'crossbow'])
   assert.throws(() => wornModel({ newest: jar(own), client: jar(own) }, 'x', 20, Array(6).fill('y'), 6), /don't fit/)
+})
+
+test('a picture a game before 1.13 misreads is written anew for it', () => {
+  const png = (color, chunk = '') => Buffer.concat([Buffer.alloc(25), Buffer.from([color]), Buffer.from(chunk)])
+  const pictures = { gray: png(0), clear: png(0, 'tRNS'), faint: png(4), hole: png(2, 'tRNS'), full: png(6), color: png(2), palette: png(3, 'tRNS') }
+  const newest = { has: file => !file.endsWith('.mcmeta'), read: file => pictures[/(\w+)\.png$/.exec(file)[1]] }
+  const kinds = protocol => {
+    const files = new Files(newest, { has: () => false }, protocol)
+    for (const name of Object.keys(pictures)) files.texture(`item/${name}`)
+    return [...files.files.values()].map(f => f.kind)
+  }
+  assert.deepEqual(kinds(340), [2, 2, 2, 2, 1, 1, 1])
+  assert.deepEqual(kinds(393), [1, 1, 1, 1, 1, 1, 1])
 })
 
 test('the page about blocks has the counts of the packs', () => {

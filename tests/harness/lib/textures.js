@@ -77,7 +77,11 @@ function dressedItem ([item, id, old, other], protocol, usual) {
 
 // What is wrong with `seen` for a client that has the pack, or null.
 function dressedProblem ([block, old], protocol, seen, usual) {
-  if (protocol < 393) return seen === (old ?? usual) ? null : `expected ${old ?? usual}`
+  if (protocol < 393) {
+    // From 1.9 to 1.12.2 the pack has items only.
+    const want = protocol === 47 ? old ?? usual : usual
+    return seen === want ? null : `expected ${want}`
+  }
   const goesAs = looksOf(protocol).get(stateId(block))
   if (goesAs === undefined) return seen === usual ? null : `expected ${usual}`
   const [, name, list] = /^([^[]+)(?:\[(.*)\])?$/.exec(seen ?? '') ?? []
@@ -558,6 +562,8 @@ export async function runTextures ({ protocol, task, plugin, calcite, logDir, lo
       await shared.order('forceload add 0 -16 31 15')
       // Or a sapling grows into a tree while the bots look around.
       await shared.order('gamerule minecraft:random_tick_speed 0')
+      // Players start up to 10 blocks from here, so nobody stands on a pressure plate of the scene.
+      await shared.order('setworldspawn 8 -60 -14')
       await sleep(1000)
       for (const [i, [block, , ground]] of SCENE.entries()) {
         const p = place(i)
