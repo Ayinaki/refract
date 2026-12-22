@@ -55,6 +55,11 @@ impl Patch {
         return Patch { body: Writer.new(), kept: 0, gone: Writer.new(), gone_kept: 0, prefixed: prefixed, data: none, names: [], has_name: false }
     }
 
+    /// Whether the stack is as its item comes.
+    pub fn is_empty(self) -> bool {
+        return self.kept == 0 and self.gone_kept == 0
+    }
+
     /// Adds component `c`, type `to` in the destination, with the body `one`.
     pub fn add(mut self, c: i32, to: i32, one: Writer) {
         let start = self.body.len()

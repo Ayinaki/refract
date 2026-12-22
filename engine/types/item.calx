@@ -606,12 +606,13 @@ impl Items {
     /// component's persistent (codec) form, which this engine doesn't build. The server takes a
     /// hashed stack only as the client's view of the slot (`setRemoteSlotUnsafe`, 1.21.5 jar), so
     /// a stack whose real patch isn't empty compares unequal and the server sends the slot again:
-    /// the click itself is not affected.
-    pub fn hashed_from_slot(self, r: mut Reader, w: mut Writer) ! Error {
+    /// the click itself is not affected. Returns whether the stack had no components, so that the
+    /// server can check it.
+    pub fn hashed_from_slot(self, r: mut Reader, w: mut Writer) -> bool ! Error {
         let count = try r.varint()
         if count <= 0 {
             w.present(false)
-            return
+            return true
         }
         w.present(true)
         let item = try r.varint()
@@ -620,6 +621,7 @@ impl Items {
         w.varint(count)
         w.varint(0)
         w.varint(0)
+        return patch.is_empty()
     }
 
     /// An exact component matcher (`DataComponentExactPredicate`): a count, then components as a
