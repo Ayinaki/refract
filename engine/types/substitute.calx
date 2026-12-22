@@ -1,7 +1,7 @@
 /// Items the older side of a step doesn't have, shown as another item under their own name.
 ///
 /// A step maps such an item to a stand-in by the fallback rules (docs/dev/MAPPINGS.md,
-/// "Fallbacks"): leaf litter is a dead bush before 1.21.5. `mappings.names` lists them with their
+/// "Fallbacks"): leaf litter is a brown dye before 1.21.5. `mappings.names` lists them with their
 /// English names. An item that only changed its name or ID isn't listed and passes unmarked.
 ///
 /// The stand-in gets two things on its way down:
@@ -15,7 +15,7 @@
 ///
 /// Going up the same step reads the mark, restores the item, and takes off the mark and the name
 /// it added. The server never sees either: not in a creative slot, which it keeps as sent, nor in
-/// a click. The mark also keeps the client from stacking leaf litter with real dead bushes.
+/// a click. The mark also keeps the client from stacking leaf litter with real brown dye.
 ///
 /// Several steps may mark one stack: 1.21.5's leaf litter lands on 1.8 marked once, and an item of
 /// 26.4 may be replaced twice. Each step reads its own mark, and only the first adds a name.
@@ -278,11 +278,11 @@ pub fn note<S>(ctx: mut Ctx<S>) {
 
 @test
 fn a_stand_in_is_told_from_a_rename() {
-    // 1.21.5's leaf litter (260) is 1.21.4's dead bush (206); its own dead bush (207) has only
+    // 1.21.5's leaf litter (260) is 1.21.4's brown dye (1005); its own brown dye (1016) has only
     // another ID.
     let litter = stand_in(770, 260)!
-    assert(litter.name == "Leaf Litter" and litter.shown == 206)
-    assert(stand_in(770, 207) == none and stand_in(770, 1) == none and stand_in(480, 1) == none and stand_in(770, -5) == none)
+    assert(litter.name == "Leaf Litter" and litter.shown == 1005)
+    assert(stand_in(770, 1016) == none and stand_in(770, 1) == none and stand_in(480, 1) == none and stand_in(770, -5) == none)
     assert(numeric_name(107, 208, 0) == "Dirt Path")
     // One entry for the shield whatever its damage, one per colour for concrete and beds.
     assert(numeric_name(107, 442, 77) == "Shield")

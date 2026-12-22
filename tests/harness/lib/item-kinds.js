@@ -78,3 +78,31 @@ export const HELD = new Set(['eat', 'drink', 'draw', 'aim', 'guard', 'look', 'bl
 
 /** Whether the game puts a block down by itself when `name` is used on another block. */
 export const places = name => Boolean(FACTS[name]?.block)
+
+// Blocks the games up to 1.12.2 put down in some places only, read from 1.8.9 and 1.12.2, and today's
+// blocks of the same needs. An old game's own gates, trapdoors and pumpkins have limits today's don't
+// have; a new gate shown as an old one is as good as that game's own. Dyes, seeds, sugar cane, doors and
+// signs aren't blocks in the hand there, and are never held back.
+const NEEDS = [
+  ['soil', /(_sapling|_tulip|eyeblossom|_dandelion|_propagule)$|^(dandelion|poppy|blue_orchid|allium|azure_bluet|oxeye_daisy|cornflower|lily_of_the_valley|torchflower|red_shrub|short_grass|tall_grass|fern|large_fern|bush|firefly_bush|sunflower|lilac|rose_bush|peony|pitcher_plant)$/],
+  ['dry soil', /^dead_bush$/],
+  ['soil out of the light', /^(red|brown)_mushroom$/],
+  ['sand', /^cactus$/],
+  ['water', /^(lily_pad|frogspawn)$/],
+  ['end stone', /^chorus_(plant|flower)$/],
+  ['a wall', /^(ladder|vine|tripwire_hook)$/],
+  ['a floor or a wall', /torch$/],
+  ['a floor', /(rail|_pressure_plate|_carpet|_banner)$|^snow$/],
+  ['a full side', /_button$|^lever$/]
+]
+const needs = name => NEEDS.find(([, which]) => which.test(name))?.[0] ?? 'nothing'
+
+/**
+ * Where the player's game puts `shown` down, if it doesn't let it go everywhere `item` can. Up to 1.12.2
+ * the game says nothing to the server of a block it thinks can't go there, so the item is no use.
+ */
+export function heldBack (item, shown, protocol) {
+  if (protocol > 340 || !places(item) || !places(shown)) return null
+  const [real, fake] = [needs(item), needs(shown)]
+  return fake === 'nothing' || fake === real ? null : fake
+}

@@ -14,59 +14,59 @@ An item a game doesn't have is shown as another one, its *stand-in*, under its o
 The columns from "Another kind" on count stand-ins that differ from the real item in a way a player can notice. The last column counts
 stacks that don't come back whole when a creative player moves them.
 
-| Version | Not in that game | Broken | Another kind | Block or item | Used another way | Stack size | Durability | Material | Known word in English | Changed on the way back |
-|---|---|---|---|---|---|---|---|---|---|---|
-| 1.8 to 1.8.9 | 1135 | 0 | 91 | 27 | 43 | 72 | 3 | 169 | 21 | 15362 of 31000 |
-| 1.9 | 1097 | 0 | 78 | 26 | 36 | 71 | 2 | 167 | 22 | 15351 of 31000 |
-| 1.9.1 | 1097 | 0 | 78 | 26 | 36 | 71 | 2 | 167 | 22 | 15351 of 31000 |
-| 1.9.2 | 1097 | 0 | 78 | 26 | 36 | 71 | 2 | 167 | 22 | 15351 of 31000 |
-| 1.9.3 to 1.9.4 | 1097 | 0 | 78 | 26 | 36 | 71 | 2 | 167 | 22 | 15351 of 31000 |
-| 1.10 to 1.10.2 | 1090 | 0 | 78 | 26 | 36 | 71 | 2 | 166 | 21 | 15351 of 31000 |
-| 1.11 | 1058 | 0 | 59 | 26 | 35 | 53 | 2 | 149 | 22 | 15349 of 31000 |
-| 1.11.1 to 1.11.2 | 1057 | 0 | 59 | 26 | 35 | 53 | 2 | 149 | 22 | 15348 of 31000 |
-| 1.12 | 992 | 0 | 59 | 26 | 34 | 52 | 2 | 133 | 22 | 15348 of 31000 |
-| 1.12.1 | 992 | 0 | 59 | 26 | 34 | 52 | 2 | 133 | 22 | 15348 of 31000 |
-| 1.12.2 | 992 | 0 | 59 | 26 | 34 | 52 | 2 | 133 | 22 | 15348 of 31000 |
-| 1.13 | 901 | 0 | 58 | 25 | 32 | 51 | 2 | 121 | 13 | 13498 of 31000 |
-| 1.13.1 | 896 | 0 | 58 | 25 | 32 | 51 | 2 | 121 | 13 | 13498 of 31000 |
-| 1.13.2 | 896 | 0 | 58 | 25 | 32 | 51 | 2 | 121 | 13 | 13498 of 31000 |
-| 1.14 | 809 | 0 | 52 | 23 | 32 | 46 | 2 | 108 | 15 | 11813 of 31000 |
-| 1.14.1 | 809 | 0 | 52 | 23 | 32 | 46 | 2 | 108 | 15 | 11813 of 31000 |
-| 1.14.2 | 809 | 0 | 52 | 23 | 32 | 46 | 2 | 108 | 15 | 11813 of 31000 |
-| 1.14.3 | 809 | 0 | 52 | 23 | 32 | 46 | 2 | 108 | 15 | 11813 of 31000 |
-| 1.14.4 | 809 | 0 | 52 | 23 | 32 | 46 | 2 | 108 | 15 | 11813 of 31000 |
-| 1.15 | 802 | 0 | 52 | 23 | 32 | 45 | 2 | 107 | 15 | 11813 of 31000 |
-| 1.15.1 | 802 | 0 | 52 | 23 | 32 | 45 | 2 | 107 | 15 | 11813 of 31000 |
-| 1.15.2 | 802 | 0 | 52 | 23 | 32 | 45 | 2 | 107 | 15 | 11813 of 31000 |
-| 1.16 | 711 | 0 | 51 | 23 | 32 | 44 | 2 | 101 | 13 | 11813 of 31000 |
-| 1.16.1 | 711 | 0 | 51 | 23 | 32 | 44 | 2 | 101 | 13 | 11813 of 31000 |
-| 1.16.2 | 710 | 0 | 51 | 23 | 32 | 44 | 2 | 101 | 13 | 11813 of 31000 |
-| 1.16.3 | 710 | 0 | 51 | 23 | 32 | 44 | 2 | 101 | 13 | 11813 of 31000 |
-| 1.16.4 to 1.16.5 | 710 | 0 | 51 | 23 | 32 | 44 | 2 | 101 | 13 | 11813 of 31000 |
-| 1.17 | 586 | 0 | 24 | 19 | 11 | 25 | 2 | 82 | 13 | 11813 of 31000 |
-| 1.17.1 | 586 | 0 | 24 | 19 | 11 | 25 | 2 | 82 | 13 | 11813 of 31000 |
-| 1.18 to 1.18.1 | 585 | 0 | 24 | 19 | 11 | 25 | 2 | 82 | 12 | 11813 of 31000 |
-| 1.18.2 | 585 | 0 | 24 | 19 | 11 | 25 | 2 | 82 | 12 | 11813 of 31000 |
-| 1.19 | 534 | 0 | 23 | 19 | 10 | 24 | 2 | 75 | 11 | 11813 of 31000 |
-| 1.19.1 to 1.19.2 | 534 | 0 | 23 | 19 | 10 | 24 | 2 | 75 | 11 | 11813 of 31000 |
-| 1.19.3 | 500 | 0 | 23 | 19 | 10 | 24 | 2 | 75 | 11 | 11813 of 31000 |
-| 1.19.4 | 458 | 0 | 23 | 19 | 9 | 23 | 1 | 75 | 18 | 11813 of 31000 |
-| 1.20 to 1.20.1 | 431 | 0 | 23 | 19 | 9 | 23 | 1 | 74 | 12 | 11813 of 31000 |
-| 1.20.2 | 431 | 0 | 23 | 19 | 9 | 23 | 1 | 74 | 17 | 11813 of 31000 |
-| 1.20.3 to 1.20.4 | 374 | 0 | 22 | 18 | 9 | 23 | 1 | 49 | 17 | 11813 of 31000 |
-| 1.20.5 to 1.20.6 | 356 | 0 | 19 | 17 | 7 | 20 | 0 | 48 | 13 | 5066 of 31000 |
-| 1.21 to 1.21.1 | 353 | 0 | 19 | 17 | 7 | 20 | 0 | 48 | 10 | 5066 of 31000 |
-| 1.21.2 to 1.21.3 | 311 | 0 | 19 | 17 | 7 | 18 | 0 | 46 | 10 | 3381 of 31000 |
-| 1.21.4 | 301 | 0 | 18 | 16 | 7 | 18 | 0 | 45 | 10 | 1696 of 31000 |
-| 1.21.5 | 290 | 0 | 18 | 16 | 7 | 18 | 0 | 45 | 10 | 1696 of 31000 |
-| 1.21.6 | 271 | 0 | 18 | 16 | 7 | 18 | 0 | 44 | 9 | 1696 of 31000 |
-| 1.21.7 to 1.21.8 | 270 | 0 | 18 | 16 | 7 | 18 | 0 | 44 | 8 | 1696 of 31000 |
-| 1.21.9 to 1.21.10 | 198 | 0 | 18 | 16 | 7 | 18 | 0 | 36 | 8 | 1695 of 31000 |
-| 1.21.11 | 181 | 0 | 18 | 16 | 0 | 18 | 0 | 36 | 8 | 9 of 31000 |
-| 26.1 to 26.1.2 | 180 | 0 | 18 | 16 | 0 | 18 | 0 | 36 | 8 | 9 of 31000 |
-| 26.2 | 149 | 0 | 18 | 16 | 0 | 17 | 0 | 36 | 7 | 9 of 31000 |
-| 26.3 | 28 | 0 | 2 | 0 | 0 | 0 | 0 | 3 | 1 | 8 of 31000 |
-| 26.4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 of 31000 |
+| Version | Not in that game | Broken | Another kind | Block or item | Held back | Used another way | Stack size | Durability | Material | Known word in English | Changed on the way back |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1.8 to 1.8.9 | 1134 | 0 | 151 | 106 | 0 | 30 | 51 | 1 | 129 | 21 | 15362 of 31000 |
+| 1.9 | 1097 | 0 | 140 | 97 | 0 | 29 | 51 | 1 | 135 | 22 | 15351 of 31000 |
+| 1.9.1 | 1097 | 0 | 140 | 97 | 0 | 29 | 51 | 1 | 135 | 22 | 15351 of 31000 |
+| 1.9.2 | 1097 | 0 | 140 | 97 | 0 | 29 | 51 | 1 | 135 | 22 | 15351 of 31000 |
+| 1.9.3 to 1.9.4 | 1097 | 0 | 140 | 97 | 0 | 29 | 51 | 1 | 135 | 22 | 15351 of 31000 |
+| 1.10 to 1.10.2 | 1090 | 0 | 140 | 97 | 0 | 29 | 51 | 1 | 134 | 21 | 15351 of 31000 |
+| 1.11 | 1058 | 0 | 121 | 97 | 0 | 29 | 34 | 1 | 117 | 22 | 15349 of 31000 |
+| 1.11.1 to 1.11.2 | 1057 | 0 | 121 | 97 | 0 | 29 | 34 | 1 | 117 | 22 | 15348 of 31000 |
+| 1.12 | 992 | 0 | 121 | 97 | 0 | 28 | 34 | 1 | 101 | 22 | 15348 of 31000 |
+| 1.12.1 | 992 | 0 | 121 | 97 | 0 | 28 | 34 | 1 | 101 | 22 | 15348 of 31000 |
+| 1.12.2 | 992 | 0 | 121 | 97 | 0 | 28 | 34 | 1 | 101 | 22 | 15348 of 31000 |
+| 1.13 | 901 | 0 | 101 | 77 | 0 | 27 | 33 | 1 | 99 | 13 | 13498 of 31000 |
+| 1.13.1 | 896 | 0 | 101 | 77 | 0 | 27 | 33 | 1 | 99 | 13 | 13498 of 31000 |
+| 1.13.2 | 896 | 0 | 101 | 77 | 0 | 27 | 33 | 1 | 99 | 13 | 13498 of 31000 |
+| 1.14 | 809 | 0 | 84 | 64 | 0 | 27 | 23 | 1 | 97 | 15 | 11813 of 31000 |
+| 1.14.1 | 809 | 0 | 84 | 64 | 0 | 27 | 23 | 1 | 97 | 15 | 11813 of 31000 |
+| 1.14.2 | 809 | 0 | 84 | 64 | 0 | 27 | 23 | 1 | 97 | 15 | 11813 of 31000 |
+| 1.14.3 | 809 | 0 | 84 | 64 | 0 | 27 | 23 | 1 | 97 | 15 | 11813 of 31000 |
+| 1.14.4 | 809 | 0 | 84 | 64 | 0 | 27 | 23 | 1 | 97 | 15 | 11813 of 31000 |
+| 1.15 | 802 | 0 | 84 | 64 | 0 | 27 | 22 | 1 | 96 | 15 | 11813 of 31000 |
+| 1.15.1 | 802 | 0 | 84 | 64 | 0 | 27 | 22 | 1 | 96 | 15 | 11813 of 31000 |
+| 1.15.2 | 802 | 0 | 84 | 64 | 0 | 27 | 22 | 1 | 96 | 15 | 11813 of 31000 |
+| 1.16 | 711 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 94 | 13 | 11813 of 31000 |
+| 1.16.1 | 711 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 94 | 13 | 11813 of 31000 |
+| 1.16.2 | 710 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 94 | 13 | 11813 of 31000 |
+| 1.16.3 | 710 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 94 | 13 | 11813 of 31000 |
+| 1.16.4 to 1.16.5 | 710 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 94 | 13 | 11813 of 31000 |
+| 1.17 | 586 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 81 | 13 | 11813 of 31000 |
+| 1.17.1 | 586 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 81 | 13 | 11813 of 31000 |
+| 1.18 to 1.18.1 | 585 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 81 | 12 | 11813 of 31000 |
+| 1.18.2 | 585 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 81 | 12 | 11813 of 31000 |
+| 1.19 | 534 | 0 | 27 | 25 | 0 | 8 | 19 | 1 | 75 | 11 | 11813 of 31000 |
+| 1.19.1 to 1.19.2 | 534 | 0 | 27 | 25 | 0 | 8 | 19 | 1 | 75 | 11 | 11813 of 31000 |
+| 1.19.3 | 500 | 0 | 27 | 25 | 0 | 8 | 19 | 1 | 75 | 11 | 11813 of 31000 |
+| 1.19.4 | 458 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 75 | 18 | 11813 of 31000 |
+| 1.20 to 1.20.1 | 431 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 74 | 12 | 11813 of 31000 |
+| 1.20.2 | 431 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 74 | 17 | 11813 of 31000 |
+| 1.20.3 to 1.20.4 | 374 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 49 | 17 | 11813 of 31000 |
+| 1.20.5 to 1.20.6 | 356 | 0 | 26 | 24 | 0 | 7 | 18 | 0 | 48 | 13 | 5066 of 31000 |
+| 1.21 to 1.21.1 | 353 | 0 | 26 | 24 | 0 | 7 | 18 | 0 | 48 | 10 | 5066 of 31000 |
+| 1.21.2 to 1.21.3 | 311 | 0 | 25 | 23 | 0 | 7 | 18 | 0 | 46 | 10 | 3381 of 31000 |
+| 1.21.4 | 301 | 0 | 24 | 22 | 0 | 7 | 18 | 0 | 45 | 10 | 1696 of 31000 |
+| 1.21.5 | 290 | 0 | 19 | 17 | 0 | 7 | 18 | 0 | 45 | 10 | 1696 of 31000 |
+| 1.21.6 | 271 | 0 | 19 | 17 | 0 | 7 | 18 | 0 | 44 | 9 | 1696 of 31000 |
+| 1.21.7 to 1.21.8 | 270 | 0 | 19 | 17 | 0 | 7 | 18 | 0 | 44 | 8 | 1696 of 31000 |
+| 1.21.9 to 1.21.10 | 198 | 0 | 19 | 17 | 0 | 7 | 18 | 0 | 36 | 8 | 1695 of 31000 |
+| 1.21.11 | 181 | 0 | 19 | 17 | 0 | 0 | 18 | 0 | 36 | 8 | 9 of 31000 |
+| 26.1 to 26.1.2 | 180 | 0 | 19 | 17 | 0 | 0 | 18 | 0 | 36 | 8 | 9 of 31000 |
+| 26.2 | 149 | 0 | 19 | 17 | 0 | 0 | 17 | 0 | 36 | 7 | 9 of 31000 |
+| 26.3 | 28 | 0 | 2 | 0 | 0 | 0 | 0 | 0 | 3 | 1 | 8 of 31000 |
+| 26.4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 of 31000 |
 
 Broken: a packet the game can't read, an item it doesn't have, a wrong count, or a stack Refract failed to translate.
 
@@ -78,40 +78,52 @@ What the item is and what it is shown as.
 
 | Items | What | Shown as | Versions | Why |
 |---|---|---|---|---|
-| `*_cushion` (16) | item as carpet | `*_carpet` | 1.8 to 26.2 | Open |
-| `bundle`, `*_bundle` (16) | bundle as item | `leather` | 1.8 to 1.16.5 | Open |
-| `shulker_box`, `*_shulker_box` (16) | shulker_box as block | `chest` | 1.8 to 1.10.2 | Open |
-| `pointed_dripstone`, `sulfur_spike` | block as wall | `cobblestone_wall` | 1.8 to 1.16.5 | Open |
-| `raw_iron`, `raw_copper` | item as block | `iron_ore` | 1.8 to 1.16.5 | Open |
-| `azalea`, `flowering_azalea` | plant or flat block as leaves | `oak_leaves` | 1.8 to 1.16.5 | Open |
-| `resin_clump` | item as plant or flat block | `vine` | 1.8 to 1.21.3 | Open |
-| `wolf_armor` | animal gear as item | `leather` | 1.8 to 1.20.4 | Open |
-| `ominous_bottle` | drink as item | `experience_bottle` | 1.8 to 1.20.4 | Open |
-| `ominous_trial_key` | item as plant or flat block | `tripwire_hook` | 1.8 to 1.20.4 | Open |
-| `trial_key` | item as plant or flat block | `tripwire_hook` | 1.8 to 1.20.2 | Open |
-| `mangrove_propagule` | plant or flat block as sapling | `oak_sapling` | 1.8 to 1.18.2 | Open |
-| `ice_crystal` | block as plant or flat block | `allium` | 1.8 to 1.16.5 | Open |
-| `light` | block as torch | `torch` | 1.8 to 1.16.5 | Open |
-| `powder_snow_bucket` | bucket as item | `snowball` | 1.8 to 1.16.5 | Open |
-| `raw_gold` | item as block | `gold_ore` | 1.8 to 1.16.5 | Open |
-| `glow_berries` | plant or flat block as food | `apple` | 1.8 to 1.16.5 | Open |
-| `icicle` | plant or flat block as wall | `cobblestone_wall` | 1.8 to 1.16.5 | Open |
-| `ice_crystal` | block as plant or flat block | `amethyst_cluster` | 1.17 to 26.3 | Open |
-| `icicle` | plant or flat block as block | `pointed_dripstone` | 1.17 to 26.3 | Open |
-| `soul_campfire` | block as torch | `torch` | 1.8 to 1.15.2 | Open |
-| `scaffolding` | block as plant or flat block | `ladder` | 1.8 to 1.13.2 | Open |
-| `campfire` | block as torch | `torch` | 1.8 to 1.13.2 | Open |
-| `black_dye` | dye as item | `ink_sac` | 1.8 to 1.13.2 | Open |
-| `blue_dye` | dye as item | `lapis_lazuli` | 1.8 to 1.13.2 | Open |
-| `brown_dye` | dye as plant or flat block | `cocoa_beans` | 1.8 to 1.13.2 | Open |
-| `sweet_berries` | plant or flat block as food | `apple` | 1.8 to 1.13.2 | Open |
-| `dried_kelp` | food as plant or flat block | `wheat_seeds` | 1.8 to 1.12.2 | Open |
-| `end_rod`, `lightning_rod` (8) | block as torch | `torch` | 1.8 to 1.8.9 | Open |
-| `shulker_shell` | item as dye | `*_dye` | 1.8 to 1.10.2 | Open |
-| `totem_of_undying` | item as food | `golden_apple` | 1.8 to 1.10.2 | Open |
-| `splash_potion`, `lingering_potion` | potion as drink | `potion` | 1.8 to 1.8.9 | Open |
-| `beetroot` | food as plant or flat block | `carrot` | 1.8 to 1.8.9 | Open |
-| `popped_chorus_fruit` | item as food | `apple` | 1.8 to 1.8.9 | Open |
+| `*_cushion` (16) | item as carpet | `*_carpet` | 1.8 to 26.2 | Looks like one, and there is one of each color. An armor stand is put down the same way, but all 16 would look alike. |
+| `bundle`, `*_bundle` (16) | bundle as animal gear | `saddle` | 1.8 to 1.16.5 | Leather, one to a slot, and nothing happens when it is used. |
+| `*_candle` (12) | candle as dye | `*_dye` | 1.8 to 1.16.5 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `brain_coral`, `bubble_coral`, `fire_coral`, `horn_coral`, `dead_brain_coral`, `dead_bubble_coral`, `dead_fire_coral`, `dead_horn_coral`, `dead_tube_coral`, `brain_coral_fan`, `bubble_coral_fan`, `fire_coral_fan`, `horn_coral_fan`, `dead_tube_coral_fan`, `dead_brain_coral_fan`, `dead_bubble_coral_fan`, `dead_fire_coral_fan`, `dead_horn_coral_fan` | plant or flat block as dye | `*_dye` | 1.8 to 1.12.2 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `spore_blossom`, `big_dripleaf`, `small_dripleaf`, `small_amethyst_bud`, `medium_amethyst_bud`, `large_amethyst_bud`, `amethyst_cluster` | plant or flat block as dye | `*_dye` | 1.8 to 1.16.5 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `lantern`, `soul_lantern`, `copper_lantern` (8) | lantern as item | `glowstone_dust` | 1.8 to 1.13.2 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `warped_fungus`, `crimson_roots`, `warped_roots`, `nether_sprouts`, `weeping_vines`, `twisting_vines` | plant or flat block as dye | `*_dye` | 1.8 to 1.15.2 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `shulker_box`, `*_shulker_box` (16) | shulker_box as block | `trapped_chest` | 1.8 to 1.10.2 | The oldest thing that opens like one. |
+| `wildflowers`, `cactus_flower` | plant or flat block as dye | `*_dye` | 1.8 to 1.21.4 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `short_dry_grass`, `tall_dry_grass` | plant or flat block as item | `wheat` | 1.8 to 1.21.4 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `pointed_dripstone`, `sulfur_spike` | block as item | `flint` | 1.8 to 1.16.5 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `azalea`, `flowering_azalea` | plant or flat block as leaves | `oak_leaves` | 1.8 to 1.16.5 | The block is shown as leaves too. |
+| `*_candle` (4) | candle as dye | `*_dye` | 1.14 to 1.16.5 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `shelf_mushroom` | plant or flat block as item | `bowl` | 1.8 to 26.2 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `resin_clump` | plant or flat block as dye | `*_dye` | 1.8 to 1.21.3 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `pale_hanging_moss` | plant or flat block as dye | `*_dye` | 1.8 to 1.21.1 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `pink_petals` | plant or flat block as dye | `*_dye` | 1.8 to 1.19.3 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `mangrove_propagule` | plant or flat block as sapling | `oak_sapling` | 1.8 to 1.18.2 | It is a sapling. |
+| `campfire`, `soul_campfire` | block as item | `blaze_powder` | 1.8 to 1.13.2 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `leaf_litter` | plant or flat block as dye | `*_dye` | 1.14 to 1.21.4 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `wither_rose`, `sculk_vein` | plant or flat block as item | `ink_sac` | 1.8 to 1.13.2 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `ice_crystal` | block as dye | `*_dye` | 1.8 to 1.16.5 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `light` | block as item | `glowstone_dust` | 1.8 to 1.16.5 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `candle` | candle as item | `bone` | 1.8 to 1.16.5 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `glow_berries` | plant or flat block as food | `apple` | 1.8 to 1.16.5 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `icicle` | plant or flat block as item | `flint` | 1.8 to 1.16.5 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `glow_lichen` | plant or flat block as item | `glowstone_dust` | 1.8 to 1.16.5 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `hanging_roots` | plant or flat block as item | `stick` | 1.8 to 1.16.5 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `ice_crystal` | block as plant or flat block | `amethyst_cluster` | 1.17 to 26.3 | The same shape. |
+| `icicle` | plant or flat block as block | `pointed_dripstone` | 1.17 to 26.3 | The same shape. |
+| `tube_coral`, `tube_coral_fan` | plant or flat block as item | `lapis_lazuli` | 1.8 to 1.12.2 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `sculk_vein` | plant or flat block as dye | `*_dye` | 1.14 to 1.18.2 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `scaffolding` | block as plant or flat block | `sugar_cane` | 1.8 to 1.13.2 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `white_candle` | candle as dye | `bone_meal` | 1.8 to 1.13.2 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `black_candle` | candle as item | `ink_sac` | 1.8 to 1.13.2 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `blue_candle` | candle as item | `lapis_lazuli` | 1.8 to 1.13.2 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `brown_candle` | candle as plant or flat block | `cocoa_beans` | 1.8 to 1.13.2 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `black_dye` | dye as item | `ink_sac` | 1.8 to 1.13.2 | This was the dye before 1.14. |
+| `blue_dye` | dye as item | `lapis_lazuli` | 1.8 to 1.13.2 | This was the dye before 1.14. |
+| `brown_dye` | dye as plant or flat block | `cocoa_beans` | 1.8 to 1.13.2 | This was the dye before 1.14. |
+| `sweet_berries` | plant or flat block as food | `apple` | 1.8 to 1.13.2 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `end_rod`, `lightning_rod` (8) | block as item | `blaze_rod` | 1.8 to 1.8.9 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `totem_of_undying` | item as animal gear | `golden_horse_armor` | 1.8 to 1.10.2 | Gold, one to a slot, and nothing happens when it is used. |
+| `shulker_shell` | item as dye | `*_dye` | 1.8 to 1.10.2 | Nothing of the kind is that old, and the color is right. |
+| `dragon_breath` | item as dye | `*_dye` | 1.8 to 1.8.9 | An empty bottle would be filled at water. |
+| `shield` | item as sword | `iron_sword` | 1.8 to 1.8.9 | 1.8 guards with a sword. |
 
 ### A block for an item, or an item for a block
 
@@ -119,17 +131,33 @@ The game puts a block down by itself before the server has answered, or doesn't.
 
 | Items | What | Shown as | Versions | Why |
 |---|---|---|---|---|
-| `*_cushion` (16) | an item as a block | `*_carpet` | 1.8 to 26.2 | Open |
-| `raw_iron`, `raw_copper` | an item as a block | `iron_ore` | 1.8 to 1.16.5 | Open |
-| `resin_clump` | an item as a block | `vine` | 1.8 to 1.21.3 | Open |
-| `ominous_trial_key` | an item as a block | `tripwire_hook` | 1.8 to 1.20.4 | Open |
-| `trial_key` | an item as a block | `tripwire_hook` | 1.8 to 1.20.2 | Open |
-| `glow_berries` | a block as an item | `apple` | 1.8 to 1.16.5 | Open |
-| `raw_gold` | an item as a block | `gold_ore` | 1.8 to 1.16.5 | Open |
-| `sweet_berries` | a block as an item | `apple` | 1.8 to 1.13.2 | Open |
-| `brown_dye` | an item as a block | `cocoa_beans` | 1.8 to 1.13.2 | Open |
-| `dried_kelp` | an item as a block | `wheat_seeds` | 1.8 to 1.12.2 | Open |
-| `beetroot` | an item as a block | `carrot` | 1.8 to 1.8.9 | Open |
+| `*_cushion` (16) | an item as a block | `*_carpet` | 1.8 to 26.2 | Looks like one, and there is one of each color. The carpet is gone when the server has answered. |
+| `spore_blossom`, `big_dripleaf`, `small_dripleaf`, `*_candle` (12), `small_amethyst_bud`, `medium_amethyst_bud`, `large_amethyst_bud`, `amethyst_cluster`, `ice_crystal` | a block as an item | `*_dye` | 1.8 to 1.16.5 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `brain_coral`, `bubble_coral`, `fire_coral`, `horn_coral`, `dead_brain_coral`, `dead_bubble_coral`, `dead_fire_coral`, `dead_horn_coral`, `dead_tube_coral`, `brain_coral_fan`, `bubble_coral_fan`, `fire_coral_fan`, `horn_coral_fan`, `dead_tube_coral_fan`, `dead_brain_coral_fan`, `dead_bubble_coral_fan`, `dead_fire_coral_fan`, `dead_horn_coral_fan` | a block as an item | `*_dye` | 1.8 to 1.12.2 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `lantern`, `soul_lantern`, `copper_lantern` (8) | a block as an item | `glowstone_dust` | 1.8 to 1.13.2 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `warped_fungus`, `crimson_roots`, `warped_roots`, `nether_sprouts`, `weeping_vines`, `twisting_vines` | a block as an item | `*_dye` | 1.8 to 1.15.2 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `wildflowers`, `cactus_flower` | a block as an item | `*_dye` | 1.8 to 1.21.4 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `short_dry_grass`, `tall_dry_grass` | a block as an item | `wheat` | 1.8 to 1.21.4 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `icicle`, `pointed_dripstone`, `sulfur_spike` | a block as an item | `flint` | 1.8 to 1.16.5 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `glow_lichen`, `light` | a block as an item | `glowstone_dust` | 1.8 to 1.16.5 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `*_candle` (4) | a block as an item | `*_dye` | 1.14 to 1.16.5 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `shelf_mushroom` | a block as an item | `bowl` | 1.8 to 26.2 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `wither_rose`, `sculk_vein`, `black_candle` | a block as an item | `ink_sac` | 1.8 to 1.13.2 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `resin_clump` | a block as an item | `*_dye` | 1.8 to 1.21.3 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `pale_hanging_moss` | a block as an item | `*_dye` | 1.8 to 1.21.1 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `pink_petals` | a block as an item | `*_dye` | 1.8 to 1.19.3 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `leaf_litter` | a block as an item | `*_dye` | 1.14 to 1.21.4 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `campfire`, `soul_campfire` | a block as an item | `blaze_powder` | 1.8 to 1.13.2 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `glow_berries` | a block as an item | `apple` | 1.8 to 1.16.5 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `candle` | a block as an item | `bone` | 1.8 to 1.16.5 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `hanging_roots` | a block as an item | `stick` | 1.8 to 1.16.5 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `tube_coral`, `tube_coral_fan` | a block as an item | `lapis_lazuli` | 1.8 to 1.12.2 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `sculk_vein` | a block as an item | `*_dye` | 1.14 to 1.18.2 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `sweet_berries` | a block as an item | `apple` | 1.8 to 1.13.2 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `white_candle` | a block as an item | `bone_meal` | 1.8 to 1.13.2 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `blue_candle` | a block as an item | `lapis_lazuli` | 1.8 to 1.13.2 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `brown_dye` | an item as a block | `cocoa_beans` | 1.8 to 1.13.2 | This was the dye before 1.14. |
+| `end_rod`, `lightning_rod` (8) | a block as an item | `blaze_rod` | 1.8 to 1.8.9 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
 
 ### Used another way
 
@@ -137,39 +165,28 @@ What holding the use button does in the player's own game.
 
 | Items | What | Shown as | Versions | Why |
 |---|---|---|---|---|
-| `bundle`, `*_bundle` (16) | can't empty | `leather` | 1.8 to 1.16.5 | Open |
-| `big_dripleaf`, `small_dripleaf` | nothing as put on water | `lily_pad` | 1.8 to 1.16.5 | Open |
-| `diamond_spear` | can't charge | `diamond_sword` | 1.9 to 1.21.10 | Open |
-| `golden_spear` | can't charge | `golden_sword` | 1.9 to 1.21.10 | Open |
-| `iron_spear` | can't charge | `iron_sword` | 1.9 to 1.21.10 | Open |
-| `stone_spear` | can't charge | `stone_sword` | 1.9 to 1.21.10 | Open |
-| `wooden_spear` | can't charge | `wooden_sword` | 1.9 to 1.21.10 | Open |
-| `copper_spear` | can't charge | `iron_sword` | 1.9 to 1.21.8 | Open |
-| `ominous_bottle` | can't drink | `experience_bottle` | 1.8 to 1.20.4 | Open |
-| `wind_charge` | throw as nothing | `fire_charge` | 1.8 to 1.20.4 | Open |
-| `brush` | can't brush | `feather` | 1.8 to 1.19.3 | Open |
+| `bundle`, `*_bundle` (16) | can't empty | `saddle` | 1.8 to 1.16.5 | Open |
+| `diamond_spear` | can't charge | `diamond_sword` | 1.9 to 1.21.10 | 1.8 guards with every weapon. |
+| `golden_spear` | can't charge | `golden_sword` | 1.9 to 1.21.10 | 1.8 guards with every weapon. |
+| `iron_spear` | can't charge | `iron_sword` | 1.9 to 1.21.10 | 1.8 guards with every weapon. |
+| `stone_spear` | can't charge | `stone_sword` | 1.9 to 1.21.10 | 1.8 guards with every weapon. |
+| `wooden_spear` | can't charge | `wooden_sword` | 1.9 to 1.21.10 | 1.8 guards with every weapon. |
+| `copper_spear` | can't charge | `iron_sword` | 1.9 to 1.21.8 | 1.8 guards with every weapon. |
+| `brush` | can't brush | `shears` | 1.8 to 1.19.3 | Open |
 | `goat_horn` | can't blow | `bone` | 1.8 to 1.18.2 | Open |
 | `spyglass` | can't look | `compass` | 1.8 to 1.16.5 | Open |
-| `powder_snow_bucket` | pour or fill as throw | `snowball` | 1.8 to 1.16.5 | Open |
-| `netherite_spear` | can't charge | `netherite_sword` | 1.16 to 1.21.10 | Open |
-| `netherite_spear` | can't charge | `diamond_sword` | 1.9 to 1.15.2 | Open |
-| `dried_kelp` | can't eat | `wheat_seeds` | 1.8 to 1.12.2 | Open |
-| `trident` | can't aim | `iron_sword` | 1.9 to 1.12.2 | Open |
-| `knowledge_book` | read as nothing | `book` | 1.8 to 1.11.2 | Open |
-| `totem_of_undying` | eat for nothing (no use) | `golden_apple` | 1.8 to 1.10.2 | Open |
-| `diamond_spear`, `netherite_spear` | charge as guard | `diamond_sword` | 1.8 to 1.8.9 | Open |
-| `copper_spear`, `iron_spear` | charge as guard | `iron_sword` | 1.8 to 1.8.9 | Open |
-| `splash_potion`, `lingering_potion` | drink for nothing (throw) | `potion` | 1.8 to 1.8.9 | Open |
-| `trident` | aim as guard | `iron_sword` | 1.8 to 1.8.9 | Open |
-| `copper_spear` | can't charge | `copper_sword` | 1.21.9 to 1.21.10 | Open |
-| `shield` | can't guard | `leather` | 1.8 to 1.8.9 | Open |
-| `golden_spear` | charge as guard | `golden_sword` | 1.8 to 1.8.9 | Open |
-| `stone_spear` | charge as guard | `stone_sword` | 1.8 to 1.8.9 | Open |
-| `wooden_spear` | charge as guard | `wooden_sword` | 1.8 to 1.8.9 | Open |
-| `popped_chorus_fruit` | eat for nothing (no use) | `apple` | 1.8 to 1.8.9 | Open |
-| `mace` | guard for nothing (no use) | `iron_sword` | 1.8 to 1.8.9 | Open |
-| `dragon_breath` | nothing as fill | `glass_bottle` | 1.8 to 1.8.9 | Open |
-| `end_crystal` | nothing as throw | `ender_eye` | 1.8 to 1.8.9 | Open |
+| `netherite_spear` | can't charge | `netherite_sword` | 1.16 to 1.21.10 | 1.8 guards with every weapon. |
+| `netherite_spear` | can't charge | `diamond_sword` | 1.9 to 1.15.2 | 1.8 guards with every weapon. |
+| `trident` | can't aim | `iron_sword` | 1.9 to 1.12.2 | 1.8 guards with every weapon. |
+| `knowledge_book` | read as nothing | `enchanted_book` | 1.8 to 1.11.2 | The game has no recipe book to show. The server learns that it was used. |
+| `diamond_spear`, `netherite_spear` | charge as guard | `diamond_sword` | 1.8 to 1.8.9 | 1.8 guards with every weapon. |
+| `copper_spear`, `iron_spear` | charge as guard | `iron_sword` | 1.8 to 1.8.9 | 1.8 guards with every weapon. |
+| `trident` | aim as guard | `iron_sword` | 1.8 to 1.8.9 | 1.8 guards with every weapon. |
+| `copper_spear` | can't charge | `copper_sword` | 1.21.9 to 1.21.10 | 1.8 guards with every weapon. |
+| `golden_spear` | charge as guard | `golden_sword` | 1.8 to 1.8.9 | 1.8 guards with every weapon. |
+| `stone_spear` | charge as guard | `stone_sword` | 1.8 to 1.8.9 | 1.8 guards with every weapon. |
+| `wooden_spear` | charge as guard | `wooden_sword` | 1.8 to 1.8.9 | 1.8 guards with every weapon. |
+| `mace` | guard for nothing (no use) | `iron_sword` | 1.8 to 1.8.9 | 1.8 guards with every weapon. |
 
 ### Another stack size
 
@@ -177,25 +194,18 @@ The game takes its limit from the stand-in, and doesn't let the player stack pas
 
 | Items | What | Shown as | Versions | Why |
 |---|---|---|---|---|
-| `*_cushion` (16) | 16 as 64 | `*_carpet` | 1.8 to 26.2 | Open |
-| `bundle`, `*_bundle` (16) | 1 as 64 | `leather` | 1.8 to 1.16.5 | Open |
-| `shulker_box`, `*_shulker_box` (16) | 1 as 64 | `chest` | 1.8 to 1.10.2 | Open |
-| `field_masoned_banner_pattern`, `bordure_indented_banner_pattern` | 1 as 64 | `brick` | 1.8 to 1.21.1 | Open |
-| `flow_banner_pattern`, `guster_banner_pattern` | 1 as 64 | `brick` | 1.8 to 1.20.4 | Open |
-| `flower_banner_pattern`, `creeper_banner_pattern`, `skull_banner_pattern`, `mojang_banner_pattern`, `globe_banner_pattern` | 1 as 64 | `brick` | 1.8 to 1.13.2 | Open |
-| `straw_bed` | 16 as 1 | `*_bed` | 1.8 to 26.2 | Open |
-| `sulfur_cube_bucket` | 1 as 16 | `bucket` | 1.8 to 26.1.2 | Open |
-| `wolf_armor` | 1 as 64 | `leather` | 1.8 to 1.20.4 | Open |
-| `brush` | 1 as 64 | `feather` | 1.8 to 1.19.3 | Open |
-| `goat_horn` | 1 as 64 | `bone` | 1.8 to 1.18.2 | Open |
-| `powder_snow_bucket` | 1 as 16 | `snowball` | 1.8 to 1.16.5 | Open |
-| `spyglass` | 1 as 64 | `compass` | 1.8 to 1.16.5 | Open |
-| `piglin_banner_pattern` | 1 as 64 | `brick` | 1.8 to 1.15.2 | Open |
-| `honey_bottle` | 16 as 1 | `potion` | 1.8 to 1.14.4 | Open |
-| `debug_stick` | 1 as 64 | `stick` | 1.8 to 1.12.2 | Open |
-| `knowledge_book` | 1 as 64 | `book` | 1.8 to 1.11.2 | Open |
-| `totem_of_undying` | 1 as 64 | `golden_apple` | 1.8 to 1.10.2 | Open |
-| `shield` | 1 as 64 | `leather` | 1.8 to 1.8.9 | Open |
+| `*_cushion` (16) | 16 as 64 | `*_carpet` | 1.8 to 26.2 | Nothing colored has a limit of 16. The server takes the rest back. |
+| `flower_banner_pattern`, `creeper_banner_pattern`, `skull_banner_pattern`, `mojang_banner_pattern`, `globe_banner_pattern`, `piglin_banner_pattern`, `flow_banner_pattern`, `guster_banner_pattern`, `field_masoned_banner_pattern`, `bordure_indented_banner_pattern` | 1 as 64 | `paper` | 1.8 to 1.13.2 | Nothing like paper has a limit of one then. The server doesn't let two of them stay together. |
+| `shulker_box`, `*_shulker_box` (16) | 1 as 64 | `trapped_chest` | 1.8 to 1.10.2 | No block of the time has a limit of one. The server doesn't let two of them stay together. |
+| `straw_bed` | 16 as 1 | `*_bed` | 1.8 to 26.2 | No other bed stacks. |
+| `sulfur_cube_bucket` | 1 as 16 | `bucket` | 1.8 to 26.1.2 | Every other bucket pours something out or is drunk. |
+| `goat_horn` | 1 as 64 | `bone` | 1.8 to 1.18.2 | What has a limit of one then is a tool, is worn, or is ridden. The server doesn't let two of them stay together. |
+| `powder_snow_bucket` | 1 as 16 | `bucket` | 1.8 to 1.16.5 | Every other bucket pours something out or is drunk. |
+| `spyglass` | 1 as 64 | `compass` | 1.8 to 1.16.5 | What has a limit of one then is a tool, is worn, or is ridden. The server doesn't let two of them stay together. |
+| `honey_bottle` | 16 as 1 | `potion` | 1.8 to 1.14.4 | Nothing else that is drunk has a higher limit then. What the server gives stays together. |
+| `ominous_bottle` | 64 as 1 | `potion` | 1.8 to 1.14.4 | Nothing else that is drunk has a higher limit then. What the server gives stays together. |
+| `ominous_bottle` | 64 as 16 | `honey_bottle` | 1.15 to 1.20.4 | Nothing else that is drunk has a higher limit then. What the server gives stays together. |
+| `debug_stick` | 1 as 64 | `stick` | 1.8 to 1.12.2 | An operator's tool, and a stick to look at. |
 
 ### Durability
 
@@ -203,9 +213,7 @@ Whether the item has a durability bar.
 
 | Items | What | Shown as | Versions | Why |
 |---|---|---|---|---|
-| `wolf_armor` | no durability bar | `leather` | 1.8 to 1.20.4 | Open |
-| `brush` | no durability bar | `feather` | 1.8 to 1.19.3 | Open |
-| `shield` | no durability bar | `leather` | 1.8 to 1.8.9 | Open |
+| `wolf_armor` | no durability bar | `iron_horse_armor` | 1.8 to 1.20.4 | No animal's armor wears out then, and what does is a tool or worn by the player. |
 
 ### Another material
 
@@ -213,85 +221,74 @@ Told by the tool that digs it best. It decides how the block looks and how long 
 
 | Items | What | Shown as | Versions | Why |
 |---|---|---|---|---|
-| `copper_chest` (8) | pickaxe as axe | `chest` | 1.8 to 1.21.8 | Open |
+| `copper_chest` (8) | pickaxe as axe | `trapped_chest` | 1.8 to 1.21.8 | Open |
 | `copper_door` (8) | pickaxe as axe | `acacia_door` | 1.8 to 1.20.2 | Open |
 | `copper_bulb` (8) | pickaxe as nothing special | `redstone_lamp` | 1.8 to 1.20.2 | Open |
 | `copper_trapdoor` (8) | pickaxe as axe | `acacia_trapdoor` | 1.13 to 1.20.2 | Open |
 | `lightning_rod` (8) | pickaxe as nothing special | `end_rod` | 1.9 to 1.16.5 | Open |
-| `small_amethyst_bud`, `medium_amethyst_bud`, `large_amethyst_bud`, `amethyst_cluster`, `ice_crystal` | pickaxe as nothing special | `allium` | 1.8 to 1.16.5 | Open |
 | `*_concrete` (16) | pickaxe as nothing special | `*_wool` | 1.8 to 1.11.2 | Open |
-| `lantern`, `copper_lantern` (8) | pickaxe as nothing special | `torch` | 1.8 to 1.13.2 | Open |
-| `dead_brain_coral`, `dead_bubble_coral`, `dead_fire_coral`, `dead_horn_coral`, `dead_tube_coral`, `dead_tube_coral_fan`, `dead_brain_coral_fan`, `dead_bubble_coral_fan`, `dead_fire_coral_fan`, `dead_horn_coral_fan` | pickaxe as nothing special | `dead_bush` | 1.8 to 1.12.2 | Open |
-| `shulker_box`, `*_shulker_box` (16) | pickaxe as axe | `chest` | 1.8 to 1.10.2 | Open |
-| `gray_wool_slab`, `black_wool_slab` | nothing special as axe | `dark_oak_slab` | 1.8 to 26.2 | Open |
-| `gray_wool_stairs`, `black_wool_stairs` | nothing special as axe | `dark_oak_stairs` | 1.8 to 26.2 | Open |
+| `shulker_box`, `*_shulker_box` (16) | pickaxe as axe | `trapped_chest` | 1.8 to 1.10.2 | Open |
+| `gray_wool_slab`, `black_wool_slab` | nothing special as axe | `dark_oak_slab` | 1.8 to 26.2 | Wool has none then, and wood has them in the most colors. |
+| `gray_wool_stairs`, `black_wool_stairs` | nothing special as axe | `dark_oak_stairs` | 1.8 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `copper_trapdoor` (8) | pickaxe as axe | `oak_trapdoor` | 1.8 to 1.12.2 | Open |
-| `light_blue_wool_slab`, `cyan_wool_slab`, `blue_wool_slab` | nothing special as axe | `warped_slab` | 1.16 to 26.2 | Open |
-| `light_blue_wool_stairs`, `cyan_wool_stairs`, `blue_wool_stairs` | nothing special as axe | `warped_stairs` | 1.16 to 26.2 | Open |
-| `white_wool_slab`, `light_gray_wool_slab` | nothing special as axe | `birch_slab` | 1.8 to 1.21.1 | Open |
-| `white_wool_stairs`, `light_gray_wool_stairs` | nothing special as axe | `birch_stairs` | 1.8 to 1.21.1 | Open |
-| `yellow_wool_slab`, `lime_wool_slab` | nothing special as axe | `oak_slab` | 1.8 to 1.19.2 | Open |
-| `yellow_wool_stairs`, `lime_wool_stairs` | nothing special as axe | `oak_stairs` | 1.8 to 1.19.2 | Open |
-| `light_blue_wool_slab`, `cyan_wool_slab`, `blue_wool_slab` | nothing special as axe | `spruce_slab` | 1.8 to 1.15.2 | Open |
-| `light_blue_wool_stairs`, `cyan_wool_stairs`, `blue_wool_stairs` | nothing special as axe | `spruce_stairs` | 1.8 to 1.15.2 | Open |
+| `light_blue_wool_slab`, `cyan_wool_slab`, `blue_wool_slab` | nothing special as axe | `warped_slab` | 1.16 to 26.2 | Wool has none then, and wood has them in the most colors. |
+| `light_blue_wool_stairs`, `cyan_wool_stairs`, `blue_wool_stairs` | nothing special as axe | `warped_stairs` | 1.16 to 26.2 | Wool has none then, and wood has them in the most colors. |
+| `white_wool_slab`, `light_gray_wool_slab` | nothing special as axe | `birch_slab` | 1.8 to 1.21.1 | Wool has none then, and wood has them in the most colors. |
+| `white_wool_stairs`, `light_gray_wool_stairs` | nothing special as axe | `birch_stairs` | 1.8 to 1.21.1 | Wool has none then, and wood has them in the most colors. |
+| `yellow_wool_slab`, `lime_wool_slab` | nothing special as axe | `oak_slab` | 1.8 to 1.19.2 | Wool has none then, and wood has them in the most colors. |
+| `yellow_wool_stairs`, `lime_wool_stairs` | nothing special as axe | `oak_stairs` | 1.8 to 1.19.2 | Wool has none then, and wood has them in the most colors. |
+| `light_blue_wool_slab`, `cyan_wool_slab`, `blue_wool_slab` | nothing special as axe | `spruce_slab` | 1.8 to 1.15.2 | Wool has none then, and wood has them in the most colors. |
+| `light_blue_wool_stairs`, `cyan_wool_stairs`, `blue_wool_stairs` | nothing special as axe | `spruce_stairs` | 1.8 to 1.15.2 | Wool has none then, and wood has them in the most colors. |
 | `sculk`, `sculk_catalyst` | hoe as nothing special | `*_wool` | 1.8 to 1.18.2 | Open |
-| `magenta_wool_slab`, `purple_wool_slab` | nothing special as axe | `crimson_slab` | 1.16 to 26.2 | Open |
-| `magenta_wool_stairs`, `purple_wool_stairs` | nothing special as axe | `crimson_stairs` | 1.16 to 26.2 | Open |
+| `magenta_wool_slab`, `purple_wool_slab` | nothing special as axe | `crimson_slab` | 1.16 to 26.2 | Wool has none then, and wood has them in the most colors. |
+| `magenta_wool_stairs`, `purple_wool_stairs` | nothing special as axe | `crimson_stairs` | 1.16 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `azalea`, `flowering_azalea` | nothing special as hoe | `oak_leaves` | 1.8 to 1.16.5 | Open |
-| `snow_brick_slab` | shovel as pickaxe | `quartz_slab` | 1.8 to 26.3 | Open |
-| `snow_brick_stairs` | shovel as pickaxe | `quartz_stairs` | 1.8 to 26.3 | Open |
+| `snow_brick_slab` | shovel as pickaxe | `quartz_slab` | 1.8 to 26.3 | Snow has no such shape then, and this is the whitest. |
+| `snow_brick_stairs` | shovel as pickaxe | `quartz_stairs` | 1.8 to 26.3 | Snow has no such shape then, and this is the whitest. |
 | `straw_bed` | hoe as nothing special | `*_bed` | 1.8 to 26.2 | Open |
-| `orange_wool_slab` | nothing special as axe | `acacia_slab` | 1.8 to 26.2 | Open |
-| `orange_wool_stairs` | nothing special as axe | `acacia_stairs` | 1.8 to 26.2 | Open |
-| `green_wool_slab` | nothing special as axe | `oak_slab` | 1.8 to 26.2 | Open |
-| `green_wool_stairs` | nothing special as axe | `oak_stairs` | 1.8 to 26.2 | Open |
-| `brown_wool_slab` | nothing special as axe | `spruce_slab` | 1.8 to 26.2 | Open |
-| `brown_wool_stairs` | nothing special as axe | `spruce_stairs` | 1.8 to 26.2 | Open |
-| `magenta_wool_slab`, `purple_wool_slab` | nothing special as axe | `dark_oak_slab` | 1.8 to 1.15.2 | Open |
-| `magenta_wool_stairs`, `purple_wool_stairs` | nothing special as axe | `dark_oak_stairs` | 1.8 to 1.15.2 | Open |
-| `weeping_vines`, `twisting_vines` | nothing special as axe | `vine` | 1.8 to 1.15.2 | Open |
+| `orange_wool_slab` | nothing special as axe | `acacia_slab` | 1.8 to 26.2 | Wool has none then, and wood has them in the most colors. |
+| `orange_wool_stairs` | nothing special as axe | `acacia_stairs` | 1.8 to 26.2 | Wool has none then, and wood has them in the most colors. |
+| `green_wool_slab` | nothing special as axe | `oak_slab` | 1.8 to 26.2 | Wool has none then, and wood has them in the most colors. |
+| `green_wool_stairs` | nothing special as axe | `oak_stairs` | 1.8 to 26.2 | Wool has none then, and wood has them in the most colors. |
+| `brown_wool_slab` | nothing special as axe | `spruce_slab` | 1.8 to 26.2 | Wool has none then, and wood has them in the most colors. |
+| `brown_wool_stairs` | nothing special as axe | `spruce_stairs` | 1.8 to 26.2 | Wool has none then, and wood has them in the most colors. |
+| `magenta_wool_slab`, `purple_wool_slab` | nothing special as axe | `dark_oak_slab` | 1.8 to 1.15.2 | Wool has none then, and wood has them in the most colors. |
+| `magenta_wool_stairs`, `purple_wool_stairs` | nothing special as axe | `dark_oak_stairs` | 1.8 to 1.15.2 | Wool has none then, and wood has them in the most colors. |
 | `dried_ghast` | nothing special as hoe | `hay_block` | 1.8 to 1.21.5 | Open |
 | `resin_block` | nothing special as pickaxe | `*_terracotta` | 1.8 to 1.21.3 | Open |
 | `pale_moss_carpet` | hoe as nothing special | `*_carpet` | 1.8 to 1.21.1 | Open |
 | `pale_moss_block` | hoe as nothing special | `*_wool` | 1.8 to 1.21.1 | Open |
 | `vault` | nothing special as pickaxe | `spawner` | 1.8 to 1.20.4 | Open |
 | `trial_spawner` | nothing special as pickaxe | `spawner` | 1.8 to 1.20.2 | Open |
-| `snow_brick_wall` | shovel as pickaxe | `diorite_wall` | 1.14 to 26.3 | Open |
+| `snow_brick_wall` | shovel as pickaxe | `diorite_wall` | 1.14 to 26.3 | Snow has no such shape then, and this is the whitest. |
 | `calibrated_sculk_sensor` | hoe as axe | `daylight_detector` | 1.8 to 1.19.4 | Open |
-| `pink_wool_slab` | nothing special as axe | `birch_slab` | 1.8 to 1.19.3 | Open |
-| `pink_wool_stairs` | nothing special as axe | `birch_stairs` | 1.8 to 1.19.3 | Open |
-| `yellow_wool_slab`, `lime_wool_slab` | nothing special as axe | `bamboo_slab` | 1.19.3 to 26.2 | Open |
-| `yellow_wool_stairs`, `lime_wool_stairs` | nothing special as axe | `bamboo_stairs` | 1.19.3 to 26.2 | Open |
+| `pink_wool_slab` | nothing special as axe | `birch_slab` | 1.8 to 1.19.3 | Wool has none then, and wood has them in the most colors. |
+| `pink_wool_stairs` | nothing special as axe | `birch_stairs` | 1.8 to 1.19.3 | Wool has none then, and wood has them in the most colors. |
+| `yellow_wool_slab`, `lime_wool_slab` | nothing special as axe | `bamboo_slab` | 1.19.3 to 26.2 | Wool has none then, and wood has them in the most colors. |
+| `yellow_wool_stairs`, `lime_wool_stairs` | nothing special as axe | `bamboo_stairs` | 1.19.3 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `mangrove_roots` | axe as shovel | `dirt` | 1.8 to 1.18.2 | Open |
-| `sculk_vein` | hoe as axe | `vine` | 1.8 to 1.18.2 | Open |
 | `sculk_shrieker` | hoe as pickaxe | `stone` | 1.8 to 1.18.2 | Open |
-| `red_wool_slab` | nothing special as axe | `jungle_slab` | 1.8 to 1.18.2 | Open |
-| `red_wool_stairs` | nothing special as axe | `jungle_stairs` | 1.8 to 1.18.2 | Open |
+| `red_wool_slab` | nothing special as axe | `jungle_slab` | 1.8 to 1.18.2 | Wool has none then, and wood has them in the most colors. |
+| `red_wool_stairs` | nothing special as axe | `jungle_stairs` | 1.8 to 1.18.2 | Wool has none then, and wood has them in the most colors. |
 | `reinforced_deepslate` | nothing special as pickaxe | `stone` | 1.8 to 1.18.2 | Open |
 | `packed_mud` | pickaxe as shovel | `dirt` | 1.8 to 1.18.2 | Open |
-| `big_dripleaf` | axe as nothing special | `lily_pad` | 1.8 to 1.16.5 | Open |
 | `sculk_sensor` | hoe as axe | `daylight_detector` | 1.8 to 1.16.5 | Open |
 | `moss_carpet` | hoe as nothing special | `*_carpet` | 1.8 to 1.16.5 | Open |
 | `moss_block` | hoe as nothing special | `*_wool` | 1.8 to 1.16.5 | Open |
-| `soul_campfire` | axe as nothing special | `torch` | 1.8 to 1.15.2 | Open |
 | `warped_wart_block` | hoe as nothing special | `*_wool` | 1.8 to 1.15.2 | Open |
 | `shroomlight` | hoe as nothing special | `glowstone` | 1.8 to 1.15.2 | Open |
-| `soul_lantern` | pickaxe as nothing special | `torch` | 1.8 to 1.15.2 | Open |
 | `honeycomb_block` | nothing special as hoe | `hay_block` | 1.8 to 1.14.4 | Open |
-| `red_wool_slab` | nothing special as axe | `mangrove_slab` | 1.19 to 26.2 | Open |
-| `red_wool_stairs` | nothing special as axe | `mangrove_stairs` | 1.19 to 26.2 | Open |
-| `white_wool_slab`, `light_gray_wool_slab` | nothing special as axe | `pale_oak_slab` | 1.21.2 to 26.2 | Open |
-| `white_wool_stairs`, `light_gray_wool_stairs` | nothing special as axe | `pale_oak_stairs` | 1.21.2 to 26.2 | Open |
-| `pink_wool_slab` | nothing special as axe | `cherry_slab` | 1.19.4 to 26.2 | Open |
-| `pink_wool_stairs` | nothing special as axe | `cherry_stairs` | 1.19.4 to 26.2 | Open |
+| `red_wool_slab` | nothing special as axe | `mangrove_slab` | 1.19 to 26.2 | Wool has none then, and wood has them in the most colors. |
+| `red_wool_stairs` | nothing special as axe | `mangrove_stairs` | 1.19 to 26.2 | Wool has none then, and wood has them in the most colors. |
+| `white_wool_slab`, `light_gray_wool_slab` | nothing special as axe | `pale_oak_slab` | 1.21.2 to 26.2 | Wool has none then, and wood has them in the most colors. |
+| `white_wool_stairs`, `light_gray_wool_stairs` | nothing special as axe | `pale_oak_stairs` | 1.21.2 to 26.2 | Wool has none then, and wood has them in the most colors. |
+| `pink_wool_slab` | nothing special as axe | `cherry_slab` | 1.19.4 to 26.2 | Wool has none then, and wood has them in the most colors. |
+| `pink_wool_stairs` | nothing special as axe | `cherry_stairs` | 1.19.4 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `bamboo` | axe as nothing special | `sugar_cane` | 1.8 to 1.13.2 | Open |
-| `campfire` | axe as nothing special | `torch` | 1.8 to 1.13.2 | Open |
 | `composter` | axe as pickaxe | `cauldron` | 1.8 to 1.13.2 | Open |
-| `scaffolding` | nothing special as axe | `ladder` | 1.8 to 1.13.2 | Open |
-| `snow_brick_wall` | shovel as pickaxe | `cobblestone_wall` | 1.8 to 1.13.2 | Open |
+| `snow_brick_wall` | shovel as pickaxe | `cobblestone_wall` | 1.8 to 1.13.2 | Snow has no such shape then, and this is the whitest. |
 | `petrified_oak_slab` | pickaxe as axe | `oak_slab` | 1.8 to 1.12.2 | Open |
 | `conduit` | pickaxe as nothing special | `beacon` | 1.8 to 1.12.2 | Open |
-| `lightning_rod` (8) | pickaxe as nothing special | `torch` | 1.8 to 1.8.9 | Open |
 | `nether_wart_block` | hoe as nothing special | `*_wool` | 1.8 to 1.9.4 | Open |
 | `chorus_plant`, `chorus_flower` | axe as pickaxe | `end_stone` | 1.8 to 1.8.9 | Open |
 
@@ -303,7 +300,7 @@ It is shown in English.
 |---|---|---|---|---|
 | `music_disc_bounce`, `music_disc_creator`, `music_disc_creator_music_box`, `music_disc_flurry`, `music_disc_lava_chicken`, `music_disc_relic`, `music_disc_5`, `music_disc_precipice`, `music_disc_tears` | item.minecraft.music_disc_11 is known | `music_disc_13` | 1.13 to 1.18.2 | Open |
 | `music_disc_bounce`, `music_disc_creator`, `music_disc_creator_music_box`, `music_disc_flurry`, `music_disc_lava_chicken`, `music_disc_otherside`, `music_disc_relic`, `music_disc_5`, `music_disc_pigstep`, `music_disc_precipice`, `music_disc_tears` | item.record.name is known | `music_disc_13` | 1.8 to 1.12.2 | Open |
-| `flow_banner_pattern`, `guster_banner_pattern` | item.minecraft.globe_banner_pattern is known | `brick` | 1.14 to 1.20.4 | Open |
+| `flow_banner_pattern`, `guster_banner_pattern` | item.minecraft.globe_banner_pattern is known | `globe_banner_pattern` | 1.14 to 1.20.4 | Open |
 | `buried_treasure_map` | filled_map.buried_treasure is known | `filled_map` | 1.13 to 26.2 | Open |
 | `music_disc_creator`, `music_disc_creator_music_box`, `music_disc_precipice` | item.minecraft.music_disc_5 is known | `music_disc_13` | 1.19 to 1.20.6 | Open |
 | `music_disc_flurry` | item.minecraft.music_disc_5 is known | `music_disc_13` | 1.19 to 26.3 | Open |
@@ -327,7 +324,7 @@ It is shown in English.
 | `smooth_red_sandstone` | tile.redSandStone.smooth.name is known | `*_sandstone` | 1.8 to 1.12.2 | Open |
 | `smooth_sandstone` | tile.sandStone.smooth.name is known | `sandstone` | 1.8 to 1.12.2 | Open |
 | `stone_slab` | tile.stoneSlab.name is known | `smooth_stone_slab` | 1.8 to 1.12.2 | Open |
-| `piglin_banner_pattern` | item.minecraft.globe_banner_pattern is known | `brick` | 1.14 to 1.15.2 | Open |
+| `piglin_banner_pattern` | item.minecraft.globe_banner_pattern is known | `globe_banner_pattern` | 1.14 to 1.15.2 | Open |
 | `shulker_box` | container.shulkerBox is known | `*_shulker_box` | 1.11 to 1.12.2 | Open |
 | `wayfinder_armor_trim_smithing_template`, `shaper_armor_trim_smithing_template`, `silence_armor_trim_smithing_template`, `raiser_armor_trim_smithing_template`, `host_armor_trim_smithing_template` | item.minecraft.smithing_template is known | `brick` | 1.19.4 | Open |
 | `flow_armor_trim_smithing_template`, `bolt_armor_trim_smithing_template` | item.minecraft.eye_armor_trim_smithing_template is known | `brick` | 1.20.2 to 1.20.4 | Open |
@@ -341,7 +338,6 @@ It is shown in English.
 | Items | What | Shown as | Versions | Why |
 |---|---|---|---|---|
 | `red_bed` | Red Bed is called white_bed | `*_bed` | 1.8 to 1.11.2 | Open |
-| `splash_potion` | Splash Potion is called potion | `potion` | 1.8 to 1.8.9 | Open |
 
 ### Has the item, and gets another
 

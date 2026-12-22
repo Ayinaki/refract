@@ -828,7 +828,8 @@ These tests do not compare pixels or collision boxes.
 
 `item-table.js` sends every item of 26.4.1 to every older client and back, through the whole chain in both
 directions: as it is, and with each component that changes what it is or does (`lib/item-cases.js`), with the
-values the game itself gives them. It takes about 40 seconds with six jobs.
+values the game itself gives them. It runs two processes at a time, four in CI (`--jobs`), and takes about a
+minute there. While you work, name the versions you changed and leave the rest to CI.
 
 ```sh
 node tests/harness/bin/item-table.js build/xlate                                # every client, counts per version
@@ -839,7 +840,8 @@ node tests/harness/bin/item-table.js build/xlate --write                        
 For each stack it reads the client's packet with that version's schema, and looks for:
 
 - **broken**: `failed`, `unreadable`, `unknown` (air, or an ID the client lacks), `count`, `text`;
-- **a stand-in unlike the real item**: `kind`, `places` (a block for an item or the reverse), `use`, `stack`,
+- **a stand-in unlike the real item**: `kind`, `places` (a block for an item or the reverse), `held back` (up to 1.12.2,
+  a block that game won't put down everywhere the real one can go: `NEEDS` in `lib/item-kinds.js`), `use`, `stack`,
   `wear`, `made of`, and `language` for a name the client has a word for but gets in English;
 - **something changed on the way back**: the stack goes back in a creative slot, written as the game writes it,
   and has to be the one the server sent: `lost`, `changed`, `added`, `other item`, `other count`.
