@@ -12,7 +12,7 @@ import { casesFor } from './semantic-cases.js'
 import { runInGame, TO_CLIENT } from './semantic-prelude.js'
 import { spawnPacket, sweepMetadata } from './semantic-metadata.js'
 import { entityFields, entityTypes, oldBox, registry } from './semantics.js'
-import { draws, KINDS, KNOWN, SEEN, SLOTS, UNSEEN, WEARS, WORN } from './entity-looks.js'
+import { draws, KINDS, KNOWN, MADE, SEEN, SLOTS, UNSEEN, WEARS, WORN } from './entity-looks.js'
 
 const minecraftData = createRequire(import.meta.url)('minecraft-data')
 export const NEWEST = PROTOCOLS.at(-1)
@@ -87,8 +87,8 @@ export function refusals (row, protocol) {
   })
 }
 
-/** The table's rows for one client: `[{ type, as, itself, spawned, named, box, real, lost, problems }]`,
- * with `lost` as `{ young, kind, shows, does: [{ field, has }], wears: [slot] }`. */
+/** The table's rows for one client: `[{ type, as, itself, spawned, named, box, real, lost, problems, made }]`,
+ * with `lost` as `{ young, kind, shows, does: [{ field, has }], wears: [slot] }`, and `made` from `MADE`. */
 export async function clientRows (xlate, protocol) {
   const [from, to] = [loadVersion(NEWEST), loadVersion(protocol)]
   const rows = await sweepMetadata(xlate, from, to)
@@ -105,6 +105,8 @@ export async function clientRows (xlate, protocol) {
       const gone = (WEARS[r.type] ?? []).filter(slot => !worn[r.type][slot] || !draws(r.as, slot, protocol))
       if (gone.length) lost.wears = gone
     }
+    const made = MADE[r.type]
+    if (made && r.spawned && r.as === made.as) return { type: r.type, as: r.as, itself: false, spawned: true, named: false, real: box(r.type, NEWEST), box: box(r.type, NEWEST), lost: {}, problems: r.problems, made }
     return { type: r.type, as: r.as, itself: r.spawned && (r.as === r.type || isKind(r, protocol)), spawned: r.spawned, named: r.spawned && protocol < namedBefore.get(r.type), real: box(r.type, NEWEST), box: r.as && box(r.as, protocol), lost, problems: r.problems }
   })
 }

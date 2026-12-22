@@ -217,9 +217,9 @@ fn entities_take_1_19_3_types_and_metadata() {
     // the owner.
     assert(down(mut t, "spawn_entity", "07{UUID}31{SPAWN_AT}00000000000000") == [cb("spawn_entity", "07{UUID}29{SPAWN_AT}00000000000000")])
     assert(down(mut t, "entity_metadata", String("07120105ff")) == [cb("entity_metadata", String("07130105ff"))])
-    // A text display (100), entity 8: not spawned, its metadata gone.
-    assert(down(mut t, "spawn_entity", "08{UUID}64{SPAWN_AT}00000000000000").len() == 0usize)
-    assert(down(mut t, "entity_metadata", String("08160500ff")).len() == 0usize)
+    // An item display (55), entity 8: not spawned, its metadata gone.
+    assert(down(mut t, "spawn_entity", "08{UUID}37{SPAWN_AT}00000000000000").len() == 0usize)
+    assert(down(mut t, "entity_metadata", String("080e0000ff")).len() == 0usize)
     // A sniffer (90) is a polar bear (72): its state (17, sniffer state) goes, `baby` (16) stays.
     assert(down(mut t, "spawn_entity", "09{UUID}5a{SPAWN_AT}00000000000000") == [cb("spawn_entity", "09{UUID}48{SPAWN_AT}00000000000000")])
     assert(down(mut t, "entity_metadata", String("09100800111901ff")) == [cb("entity_metadata", String("09100800ff"))])
@@ -330,4 +330,110 @@ fn an_effect_without_an_end_gets_the_longest_time() {
     // Night Vision (16), amplifier 0, flags 6, no factor data; -1, then 600 ticks.
     assert(down(mut t, "entity_effect", "051000ffffffff0f0600") == [cb("entity_effect", "051000ffffffff070600")])
     assert(down(mut t, "entity_effect", "051000d8040600") == [cb("entity_effect", "051000d8040600")])
+}
+
+// The first of the IDs the step gives a text display's further lines.
+const FURTHER: i32 = i32.MIN
+
+// Metadata for `entity`: the entries in `body`.
+fn data_of(entity: i32, body: String) -> String {
+    return "{varint(entity)}{body}ff"
+}
+
+fn text_entry(json: str) -> String {
+    var w = Writer.new()
+    w.u8(22)
+    w.varint(5)
+    w.string(String(json), MAX_STRING)
+    return hex_of(w)
+}
+
+// The spawn of entity `entity` of `kind` at x 10, z 5: `uuid` in hex.
+fn spawned(entity: i32, uuid: String, kind: str, y: f64) -> String {
+    var at = Writer.new()
+    at.f64(10.0)
+    at.f64(y)
+    at.f64(5.0)
+    return "{varint(entity)}{uuid}{kind}{hex_of(at)}00000000000000000000"
+}
+
+fn stand(entity: i32, uuid: String, y: f64) -> String {
+    return cb("spawn_entity", spawned(entity, uuid, "02", y))
+}
+
+fn moved_to(entity: i32, y: f64) -> String {
+    var at = Writer.new()
+    at.f64(10.0)
+    at.f64(y)
+    at.f64(5.0)
+    return cb("entity_teleport", "{varint(entity)}{hex_of(at)}000000")
+}
+
+// A name that shows, or none; `fresh` if the stand is new and has to be made invisible and a marker.
+fn named(entity: i32, json: String, fresh: bool) -> String {
+    var w = Writer.new()
+    w.u8(2)
+    w.varint(6)
+    w.present(json != "")
+    if json != "" {
+        w.string(json, MAX_STRING)
+    }
+    w.u8(3)
+    w.varint(8)
+    w.bool(json != "")
+    let start = if fresh { "0000200f0010" } else { "" }
+    return cb("entity_metadata", "{varint(entity)}{start}{hex_of(w)}ff")
+}
+
+fn words(text: str) -> String {
+    return "\{\"text\":\"{text}\"\}"
+}
+
+@test
+fn a_text_display_is_an_invisible_stand_for_each_line() {
+    var t = translator()
+    let same = "11".repeat(16usize)
+    // The next line's UUID: the display's with its number in it, the other half turned over.
+    let second = "1111111111111110eeeeeeeeeeeeeeee"
+    // One line: the middle of a display's letters is 0.15 up, a name's 0.4.
+    assert(down(mut t, "spawn_entity", spawned(8, same, "64", 70.0)) == [stand(8, same, 69.75), named(8, String(), true)])
+    assert(down(mut t, "entity_metadata", data_of(8, text_entry("\"Shop\""))) == [named(8, words("Shop"), false)])
+    // Two: the first moves up, the second gets a stand where the first was. Its scale and its width
+    // don't change a line that has room.
+    let two = down(mut t, "entity_metadata", data_of(8, text_entry("\"Shop\\nOpen\"")))
+    assert(two == [moved_to(8, 70.0), stand(FURTHER, second, 69.75), named(FURTHER, words("Open"), true)], "{two}")
+    // Both move, turn or go somewhere else.
+    assert(down(mut t, "rel_entity_move", String("0810000000000000")) == [cb("rel_entity_move", String("0810000000000000")), cb("rel_entity_move", "{varint(FURTHER)}10000000000000")])
+    assert(down(mut t, "entity_look", String("08404000")).len() == 0usize)
+    var there = Writer.new()
+    there.f64(10.0)
+    there.f64(80.0)
+    there.f64(5.0)
+    assert(down(mut t, "entity_teleport", "08{hex_of(there)}000000") == [moved_to(8, 80.0), moved_to(FURTHER, 79.75)])
+    // It gets on something: one line, which rides. Off again: two.
+    let on = down(mut t, "set_passengers", String("07020908"))
+    assert(on == [cb("entity_destroy", "01{varint(FURTHER)}"), named(8, words("Shop Open"), false), cb("set_passengers", String("07020908"))], "{on}")
+    let off = down(mut t, "set_passengers", String("070109"))
+    assert(off == [moved_to(8, 80.0), named(8, words("Shop"), false), stand(FURTHER + 1, second, 79.75), named(FURTHER + 1, words("Open"), true), cb("set_passengers", String("070109"))], "{off}")
+    // Removed, with both its stands, and nothing of it left.
+    assert(down(mut t, "entity_destroy", String("020809")) == [cb("entity_destroy", "0308{varint(FURTHER + 1)}09")])
+    assert(down(mut t, "rel_entity_move", String("0810000000000000")) == [cb("rel_entity_move", String("0810000000000000"))])
+}
+
+@test
+fn a_text_display_goes_where_its_transformation_puts_it() {
+    var t = translator()
+    let same = "11".repeat(16usize)
+    _ = down(mut t, "spawn_entity", spawned(8, same, "64", 70.0))
+    _ = down(mut t, "entity_metadata", data_of(8, text_entry("\"Shop\"")))
+    // Twice the size (entry 11, a vector): its middle is 0.15 higher.
+    let scale = "40000000".repeat(3usize)
+    let grown = down(mut t, "entity_metadata", data_of(8, "0b1a{scale}"))
+    assert(grown.len() == 1usize and grown[0].starts_with("c {id_of(761, Bound.Clientbound, "entity_teleport")}:"), "{grown}")
+    // A scale of nothing hides it, and so do letters nobody can see (25, a byte).
+    let nothing = "00".repeat(12usize)
+    assert(down(mut t, "entity_metadata", data_of(8, "0b1a{nothing}")).contains(named(8, String(), false)))
+    assert(down(mut t, "entity_metadata", data_of(8, "0b1a{scale}")).contains(named(8, words("Shop"), false)))
+    assert(down(mut t, "entity_metadata", data_of(8, "190005")) == [named(8, String(), false)])
+    assert(down(mut t, "entity_metadata", data_of(8, "1900ff")) == [named(8, words("Shop"), false)])
 }

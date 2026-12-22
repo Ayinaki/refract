@@ -3,6 +3,7 @@
 module steps.s761_762.store
 
 import mappings.lookup.{IdMap}
+import steps.s761_762.label.{Labels}
 import steps.s761_762.names.{GAME_EVENTS_762, MOVED_762, MOVED_AS_761, NEW_GAME_EVENTS_762, NEW_SOUNDS_762, NEW_SOUND_AS_761, SOUNDS_761, SOUNDS_762}
 import types.ids.{Ids, by_name}
 import types.window.{ShownAs}
@@ -22,10 +23,10 @@ pub const SMITHING_762: i32 = 21
 
 /// Entity types of 1.19.4 (registry reports) the step treats apart.
 pub const FALLING_BLOCK: i32 = 36
-/// The display entities and `interaction`: their spawns are left out. Their fallback is an armor
-/// stand (mapping report), which a 1.19.3 client would show where a 1.19.4 one shows text, an
-/// item, a block or nothing at all.
-pub const HIDDEN_762: [i32; 4] = [8, 52, 55, 100]
+/// The block and item displays and `interaction`: their spawns are left out. Their fallback is an
+/// armor stand (mapping report), which a 1.19.3 client would show where a 1.19.4 one shows an item, a
+/// block or nothing at all. A text display (100) is the business of `labels`.
+pub const HIDDEN_762: [i32; 3] = [8, 52, 55]
 /// The horses (`AbstractHorse` and its subclasses, the camel among them, both jars): horse,
 /// donkey, mule, llama, trader llama, skeleton horse, zombie horse, camel.
 pub const HORSES_762: [i32; 8] = [49, 21, 66, 60, 103, 87, 119, 10]
@@ -70,6 +71,8 @@ pub struct Store {
     pub entities: Map<i32, i32>
     /// The open smithing table with a template slot, and where its slots are for the client.
     pub smithing: ShownAs
+    /// The text displays, by entity ID.
+    pub labels: Labels
 }
 
 impl Store {
@@ -78,6 +81,7 @@ impl Store {
     pub fn enter(mut self, name: String) {
         self.sections = self.dimensions.get(name.copy()) ?? vanilla_sections(name)
         self.entities = Map<i32, i32>()
+        self.labels.clear()
     }
 }
 
@@ -205,7 +209,7 @@ pub fn new_store() -> Store {
     // The mapping data is generated and checked by its own tests, so a missing table is a
     // build fault.
     let events = by_name(GAME_EVENTS_762.split(" "), game_events_761())
-    return Store { down: ids(762, 761)!, up: ids(761, 762)!, game_events: events, dimensions: Map<String, i32>(), sections: -1, damage_types: [], entities: Map<i32, i32>(), smithing: ShownAs.new() }
+    return Store { down: ids(762, 761)!, up: ids(761, 762)!, game_events: events, dimensions: Map<String, i32>(), sections: -1, damage_types: [], entities: Map<i32, i32>(), smithing: ShownAs.new(), labels: Labels.new() }
 }
 
 @test

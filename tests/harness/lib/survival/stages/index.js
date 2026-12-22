@@ -17,6 +17,7 @@ import fight from './fight.js'
 import swing from './swing.js'
 import mobNames from './mob-names.js'
 import mobLooks from './mob-looks.js'
+import floatingText from './floating-text.js'
 import fastClicks from './fast-clicks.js'
 import sneak from './sneak.js'
 import effects from './effects.js'
@@ -71,6 +72,7 @@ export const STAGES = [
   swing,
   mobNames,
   mobLooks,
+  floatingText,
   scoreboard,
   protectedArea,
   stonecutter,
