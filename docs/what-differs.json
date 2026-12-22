@@ -1,7 +1,7 @@
 [
   {"up_to": "26.3", "what": "after a restart of the server players have to join again themselves", "how": "measured", "readme": true},
   {"up_to": "26.3", "from": "1.21.5", "what": "with Refract 0.2.0 an item shown as another one jumps back for a moment after a click on a slow connection", "how": "measured"},
-  {"up_to": "26.3", "from": "1.17", "what": "on a slow connection a filled bundle jumps back for a moment after a click", "how": "measured", "readme": true},
+  {"up_to": "26.3", "from": "1.17", "what": "on a slow connection a filled bundle jumps back for a moment after a click that fills or empties it, and with Refract 0.2.0 after any click on it", "how": "measured"},
   {"up_to": "1.21.10", "what": "the game doesn't show a spear being charged", "how": "read in code", "readme": true},
   {"up_to": "1.21.10", "what": "a nautilus opens its window only with the sneak key held", "how": "measured"},
   {"up_to": "1.21.5", "what": "a dialog the server opens doesn't show", "how": "measured"},
