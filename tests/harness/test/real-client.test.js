@@ -8,12 +8,11 @@ import { allowed, fill, librariesOf, offlineUuid, startLine } from '../lib/real-
 import { chatPoint, rowsOf } from '../lib/real-client/chat.js'
 import { LOADED, serverList } from '../lib/real-client/client.js'
 import { SPOT, off, place, targets } from '../lib/real-client/clicks.js'
-import { itemsOf } from '../lib/real-client/packs.js'
 import { toolsReady } from '../lib/real-client/display.js'
 import { PICTURE, galleryOf, pictures, spot } from '../lib/real-client/gallery.js'
 import { startGate } from '../lib/real-client/gate.js'
 import { errors, newTroubles, rawKeys, shape, troubles, withoutUnread } from '../lib/real-client/logs.js'
-import { expected, ownPack } from '../lib/real-client/packs.js'
+import { expected, itemsOf, ownPack } from '../lib/real-client/packs.js'
 import { aim, fromMiddle, slotPoint } from '../lib/real-client/player.js'
 import { statesOf } from '../../../tools/textures/data.js'
 
