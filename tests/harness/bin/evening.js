@@ -29,6 +29,7 @@ const USAGE = `usage: node bin/evening.js --task <name> [options]
   --view <chunks>     the server's view distance, default 8
   --per-process <n>   players in one process, default 6
   --rest <seconds>    how long the empty server is watched before and after, default 45
+  --record            keep what the server sent the first 26.4.1 player, for tools/xlate
   --plugin <path>     default build/plugin/refract.calcite
   --calcite <exe>     default as in the survival suite
   --log-dir <dir>     default tests/harness/.cache/evening/<time>`
@@ -60,7 +61,7 @@ run(async () => {
   const { values } = cli(USAGE, {
     task: { type: 'string' }, slot: { type: 'string' }, players: { type: 'string', default: '10' }, clients: { type: 'string', default: '1.8.9,1.12.2,1.16.5,1.20.1,1.21.1,1.21.8,26.4.1' },
     minutes: { type: 'string', default: '8' }, stay: { type: 'string', default: '240' }, only: { type: 'string' }, view: { type: 'string', default: '8' }, 'per-process': { type: 'string', default: '6' },
-    rest: { type: 'string', default: '45' }, plugin: { type: 'string' }, calcite: { type: 'string' }, 'log-dir': { type: 'string' }
+    rest: { type: 'string', default: '45' }, record: { type: 'boolean', default: false }, plugin: { type: 'string' }, calcite: { type: 'string' }, 'log-dir': { type: 'string' }
   })
   const dir = values['log-dir'] || path.join(cacheRoot(), 'evening', String(Date.now()))
   fs.mkdirSync(dir, { recursive: true })
@@ -102,7 +103,7 @@ run(async () => {
         })
         workers.push(child)
       }
-      workers.at(-1).send({ player: { n, protocol: protocols[n % protocols.length], port: backend.port, stay: Number(values.stay), only: values.only?.split(',') } })
+      workers.at(-1).send({ player: { n, protocol: protocols[n % protocols.length], port: backend.port, stay: Number(values.stay), only: values.only?.split(','), record: values.record && n === protocols.indexOf(779) ? dir : null } })
       await sleep(1500)
     }
     mark('playing')

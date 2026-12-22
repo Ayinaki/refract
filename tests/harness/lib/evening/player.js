@@ -1,5 +1,8 @@
 // A player on an ordinary evening: builds, digs, opens chests, fights, flies off to new land, goes to the Nether, leaves and comes back.
+import fs from 'node:fs'
+import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { frame } from '../framing.js'
 import { hit } from '../survival/entities.js'
 import { driverFor } from '../survival/run.js'
 import { fly, roam } from './land.js'
@@ -27,9 +30,12 @@ export function numbers (seed) {
 const EVENING = { build: 4, chest: 3, fight: 3, stroll: 3, fly: 3, land: 1, nether: 1 }
 
 export class EveningPlayer {
-  /** `ask(command)` runs a console command and returns its feedback. */
-  constructor ({ n, protocol, port, ask, log, stay = 240, only = null }) {
-    Object.assign(this, { n, protocol, port, ask, log, stay, name: `Eve${n}`, home: homeOf(n), random: numbers(n + 1), flights: 0 })
+  /**
+   * `ask(command)` runs a console command and returns its feedback. With `record`, a folder, a 26.4.1 player keeps what the
+   * server sent on each visit there, for `xlate --state join --bound clientbound`, and what they were doing.
+   */
+  constructor ({ n, protocol, port, ask, log, stay = 240, only = null, record = null }) {
+    Object.assign(this, { n, protocol, port, ask, log, stay, record, name: `Eve${n}`, home: homeOf(n), random: numbers(n + 1), flights: 0 })
     this.report = { name: this.name, protocol, joins: 0, joinMs: [], did: {}, failed: {}, lost: [], far: 0, parseErrors: [], handlerErrors: [] }
     this.plan = Object.entries(EVENING).filter(([what]) => !only || only.includes(what)).flatMap(([what, often]) => Array(often).fill(what))
   }
@@ -46,6 +52,7 @@ export class EveningPlayer {
       return observe.call(client, packet, data)
     }
     const start = Date.now()
+    if (this.record && protocol === 779) this.keep(client, path.join(this.record, `${name}-${report.joins + 1}`))
     await client.connect(60000)
     report.joinMs.push(Date.now() - start)
     report.joins++
@@ -57,6 +64,15 @@ export class EveningPlayer {
       }
     }
     await this.goHome()
+  }
+
+  keep (client, file) {
+    const out = fs.createWriteStream(file + '.bin')
+    let sent = 0
+    this.doing = [[0, 'join']]
+    this.note = what => { this.doing.push([sent, what]) }
+    client.client.keep = (state, payload) => { if (state === 'configuration' || state === 'play') { out.write(frame(payload)); sent++ } }
+    client.client.closed.then(() => { this.note('end'); out.end(); fs.writeFileSync(file + '.json', JSON.stringify(this.doing)) })
   }
 
   async goHome () {
@@ -192,6 +208,7 @@ export class EveningPlayer {
           continue
         }
         const what = this.plan[Math.floor(this.random() * this.plan.length)]
+        this.note?.(what)
         try {
           await this[what]()
           report.did[what] = (report.did[what] ?? 0) + 1
