@@ -108,8 +108,10 @@ signals and ages show nowhere.
 ### Which look goes where
 
 A block gets its look only if all its states can have one, and if on no point it is worse than its stand-in of today in what a player bumps into, swims in, climbs, slides on or sees by.
-Of the carriers that pass, the tool takes the one that costs least (`match.js`): digging time and sound first, then what a click does, then what is aimed at. A carrier that takes over three seconds and four times
-as long to dig as the real block is refused.
+Of the carriers that pass, the tool takes the one that costs least (`match.js`): digging time and sound first, then what a click does, then what is aimed at. While the player digs, the engine gives the client the server's
+speed for the block (`engine/dig_speed.calx`, which goes by the carrier once the client has the pack). So a carrier that by itself takes over three seconds
+and four times as long to dig as the real block is not refused, but it goes last, to blocks nothing else can show. On 1.21.1 that is the straw bed
+and the stripped wood of pale oak and poplar. Up to 1.18.2 nothing is left for it to do.
 
 The order is a rule too (`wanted.js`): first what the ground is made of, then what stands on it or lies in it, both by the newest game's own files for making worlds,
 then what is crafted, then the rest. Within each, the more of those files name a block for each state it takes, the earlier it comes: a crystal that needs twelve states waits for twelve plants
