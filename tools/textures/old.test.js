@@ -47,6 +47,13 @@ test('a line lends itself when all its states have a twin that looks and acts th
   assert.deepEqual(slabs({ placed: true }), [])
 })
 
+test('the oak slab only a command gives lends its line to the other, though its number is lower', () => {
+  const slab = (id, block, line, sound) => ({ id, block, props: { type: 'top' }, line, placed: false, is: is(), facts: facts({ class: 'SlabBlock', sound }), wet: false })
+  const jar = jarOf({ 'blockstates/old': { variants: { top: { model: 'top' } } }, 'blockstates/oak': { variants: { top: { model: 'top' } } }, 'models/block/top': cube('blocks/oak') })
+  const spare = oldCarriers(jar, [slab(0, 'petrified_oak_slab', 'old#top', 'stone'), slab(8, 'oak_slab', 'oak#top', 'wood')], [0, 8])
+  assert.deepEqual(spare.map(s => [s.line, [...s.twins], s.by]), [['old#top', [[0, 8]], 'petrified']])
+})
+
 test('a line names its models without their folder', () => {
   const jar = jarOf({ 'blockstates/a': { variants: { normal: { model: 'one', y: 90 }, many: [{ model: 'refract:one' }, { model: 'two' }] } } })
   assert.deepEqual(partsOfLine(jar, 'a#normal'), [{ model: 'block/one', y: 90 }])

@@ -34,6 +34,8 @@ const READS = [
   [/^tools\/textures\/[^/]+(?<!\.test)\.js$/, ['tools/textures/build.js']],
   [/^plugin\/(plugin\.toml|capabilities\.toml|build\.sh|description\.md)$|^(LICENSE|NOTICE)$/, [PLUGIN]]
 ]
+/** They ask about the repository as it is, so they open every file. A change to what they test reaches them by its ties. */
+export const ASKS_ALL = new Set(['tests/harness/test/reach.test.js', 'tests/harness/test/check.test.js', '.github/scripts/ci-plan.test.mjs'])
 // Whatever decides how the checks themselves run, and this program.
 const EVERYTHING = /^\.github\/|^\.git|(^|\/)(package(-lock)?\.json|calx\.toml|calx\.lock)$|^plugin\/get-sdk\.sh$|^tests\/harness\/(lib\/(reach|reads)|bin\/reach)\.js$/
 // Read by people. A program that does read one names it, and then it counts.
@@ -119,6 +121,33 @@ function closure (from, users, skip = () => false) {
   return seen
 }
 
+/**
+ * Every file the answer of `check` hangs on, itself included: what it uses, and what that uses.
+ * With the same contents in all of them it says the same.
+ */
+export function needs (check, users) {
+  let used = turned.get(users)
+  if (!used) {
+    used = {}
+    for (const [file, by] of Object.entries(users)) for (const user of by) (used[user] ??= []).push(file)
+    turned.set(users, used)
+  }
+  const from = (start, stop) => {
+    const seen = new Set([start])
+    for (const file of seen) if (!stop(file)) for (const one of used[file] ?? []) seen.add(one)
+    return seen
+  }
+  if (inCi(check)) return from(check, () => false)
+  // As in `closure`: of a Calx file that a Node program reads, only the text counts. But xlate is run.
+  const seen = from(check, inCi)
+  if (seen.has(XLATE)) for (const file of from(XLATE, () => false)) seen.add(file)
+  return seen
+}
+const turned = new WeakMap()
+
+/** Those of `calx` that no other of them imports. The compiler checks all of what a file imports, tests and unused things too. */
+const entries = (calx, users) => calx.filter(f => !users[f].some(user => inCi(user) && calx.includes(user)))
+
 /** The newest release of each protocol, oldest first, from the table in versions.js: `[[47, '1.8.9'], ...]`. */
 export function releases (table) {
   return [...table.matchAll(/^ {2}\[(\d+), \[.*'([\d.]+)'\]\],?\r?$/gm)].map(([, protocol, version]) => [Number(protocol), version]).sort((a, b) => a[0] - b[0])
@@ -132,11 +161,12 @@ export function releases (table) {
 export function reach (changed, sources) {
   const files = Object.keys(sources)
   const every = releases(sources[VERSIONS])
+  let users
   const all = (why) => ({
     all: true,
     why,
     fmt: files.filter(inCi),
-    calx: files.filter(inCi),
+    calx: users ? entries(files.filter(inCi), users) : files.filter(inCi),
     tests: files.filter(f => inCi(f) && hasTests(sources[f])),
     sweeps: [...SWEEPS, 'refract_datagen'],
     sweepVersions: every.map(([, v]) => v),
@@ -149,7 +179,6 @@ export function reach (changed, sources) {
   })
 
   const why = []
-  let users
   try { users = graph(sources) } catch (e) { return all([e.message]) }
   for (const file of changed) {
     const known = file in sources
@@ -176,7 +205,7 @@ export function reach (changed, sources) {
       return `${file}: ${file in sources ? `used by ${by || 'no'} file${by === 1 ? '' : 's'}` : 'is gone'}`
     }),
     fmt: changed.filter(f => inCi(f) && f in sources),
-    calx: files.filter(f => inCi(f) && reached.has(f)),
+    calx: entries(files.filter(f => inCi(f) && reached.has(f)), users),
     tests: files.filter(f => inCi(f) && reached.has(f) && hasTests(sources[f])),
     sweeps: [...SWEEPS.filter(name => reached.has(sweepFile(name))), ...reached.has(DATAGEN) ? ['refract_datagen'] : []],
     sweepVersions: swept.some(f => itself.has(f)) || changed.includes(XLATE) ? every.map(([, v]) => v) : swept.some(f => reached.has(f)) ? versions : [],
