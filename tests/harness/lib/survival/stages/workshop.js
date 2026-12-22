@@ -77,6 +77,30 @@ export default {
       if (screen.kind === 'crafter_3x3') {
         client.write('set_slot_state', { slot_id: 8, window_id: screen.id, state: false })
         if (!await ctx.until(() => screen.props.get(8) === 1, 1500)) ctx.problem(`crafter: slot 8 switched off shows as ${screen.props.get(8)}`)
+      } else {
+        // A stand-in has the same clicks: an empty slot goes off, shown by a pane, and on again.
+        const parts = [{ pos, slots: 8 }]
+        const click = (slot, b = 0, mode = 0) => client.clickAs(slot, b, mode, screen)
+        const off = async (want, when) => {
+          const got = (await ctx.until(async () => {
+            const list = (await server.blockData(pos, 'disabled_slots') ?? []).map(Number).join()
+            return list === want && { list }
+          }, 1500))?.list ?? (await server.blockData(pos, 'disabled_slots') ?? []).map(Number).join()
+          const pane = /glass_pane/.test(ctx.shownRaw(screen.read(8)))
+          if (got !== want) ctx.problem(`crafter, ${when}: the server has the slots "${got}" off, not "${want}"`)
+          if (pane !== (want === '8')) ctx.problem(`crafter, ${when}: slot 8 shows ${ctx.shownRaw(screen.read(8))}`)
+        }
+        await ctx.idle(300)
+        await act(ctx, 'crafter, switch a slot off', screen, parts, () => click(8), { exact: false })
+        await off('8', 'switched off')
+        await act(ctx, 'crafter, switch it on', screen, parts, () => click(8), { exact: false })
+        await off('', 'switched on')
+        await act(ctx, 'crafter, switch it off again', screen, parts, () => click(8), { exact: false })
+        await act(ctx, 'crafter, take planks', screen, parts, () => click(screen.at(36)), { exact: false })
+        await act(ctx, 'crafter, put one in the slot that is off', screen, [{ pos, slots: 9 }], () => click(8, 1), { exact: false })
+        await off('', 'a plank put in')
+        if (!/^1 /.test(ctx.shownRaw(screen.read(8)))) ctx.problem(`crafter: slot 8 shows ${ctx.shownRaw(screen.read(8))}, not one plank`)
+        await act(ctx, 'crafter, put the rest back', screen, [{ pos, slots: 9 }], () => click(screen.at(36)), { exact: false })
       }
       client.closeWindow()
       seen.crafter = screen.kind
