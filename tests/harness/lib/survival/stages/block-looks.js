@@ -126,7 +126,8 @@ export default {
       }
       else if (!await ctx.until(() => client.block(HERE)?.air, 1500)) ctx.problem(`${how}: broken on the server, the client shows ${client.block(HERE)?.name}`)
       for (const dy of [0, 1]) await server.setBlock({ ...HERE, y: HERE.y + dy }, 'air')
-      await server.ask('kill @e[type=minecraft:item]')
+      // What it dropped, and the silverfish that was in an infested one: it pushes the bot around.
+      await server.ask('kill @e[type=!minecraft:player]')
     }
 
     // Up to 1.18.2 the game changes some of them by itself when the player builds beside them. Here the
