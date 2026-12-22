@@ -22,7 +22,8 @@ Plays in survival with one client version after another, each on a fresh Calcite
 Refract installed, and compares the client with the server after every stage.
 
   --clients <a,b,...>  client versions, default ${DEFAULT_CLIENTS}
-  --stages <a,b,...>   default ${STAGES.map(s => s.name).join(',')}
+  --stages <a,b,...>   default ${STAGES.filter(s => !s.onRequest).map(s => s.name).join(',')}
+                       when asked for: ${STAGES.filter(s => s.onRequest).map(s => s.name).join(',')}
   --jobs <n>           clients at the same time, default 1. Each takes a port slot from the task's up
   --trace              log the plugin's packet trace. A failed stage is always run once more with it
   --no-rerun           leave that second run out
@@ -66,7 +67,7 @@ run(async () => {
   const wanted = values.stages?.split(',').map(s => s.trim())
   const unknown = wanted?.find(n => !STAGES.some(s => s.name === n))
   if (unknown) throw new Error(`no stage "${unknown}"; there are ${STAGES.map(s => s.name).join(', ')}`)
-  const stages = wanted ? STAGES.filter(s => wanted.includes(s.name)) : STAGES
+  const stages = wanted ? STAGES.filter(s => wanted.includes(s.name)) : STAGES.filter(s => !s.onRequest)
   const logDir = values['log-dir'] || path.join(cacheRoot(), 'survival', String(Date.now()))
   const summary = { ok: true, plugin, logDir, clients: [] }
 
