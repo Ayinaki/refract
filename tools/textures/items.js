@@ -4,6 +4,7 @@
 // model picks another. From 1.21.2 a stack names its model itself (`item_model`), and from 1.21.4 the
 // name is that of an item definition, which the pack can take from the newest client as it is. From 1.9
 // to 1.13.2 there is only how worn an item is (worn.js).
+import { places, use } from '../../tests/harness/lib/item-kinds.js'
 import { bare, edit, resolve, text, tint } from './files.js'
 import { shape } from './shapes.js'
 import { wornModel } from './worn.js'
@@ -93,13 +94,24 @@ function define (files, name, { model }) {
 // there, and tells the server of each. The others dig, till, or are put on.
 const CARRIER = 'stone_sword'
 
+// What a stack goes as. It needs a number for each of some 250 items, and a stone sword lasts 131 uses.
+const STACKS = 'diamond_sword'
+
 // Not shown as themselves from 1.9 to 1.13.2, because their stand-in does in the player's hand what they do
 // and the carrier can't: put a block or a boat down, fill or empty a bucket, be eaten.
 const KEPT = /(^|_)(shulker_box|boat|raft|bucket|stew)$/
 
+// The same for what stacks. A block stays one that the game puts down at once, if its stand-in is a block.
+// Food and drink are held to the mouth by the game itself, a map shows its picture in the hand, and a wind
+// charge has to rest between two, which would show on every sword.
+const stays = (name, base) => (places(name) && places(base)) || ['eat', 'drink'].includes(use(name)) || base === 'filled_map' || name === 'wind_charge'
+
+/** Whether an item gets a look from 1.9 to 1.13.2 where `base` is its stand-in. Both are named as in 26.4. */
+export const goesWorn = ({ name, base }, items) => !(items.get(name).stackSize > 1 ? stays(name, base) : KEPT.test(name))
+
 /**
  * The same for 1.9 to 1.13.2, for the items `missing` ([{ name, id, base }], `base` an item of 26.4)
- * that don't stack. `uses` gives how often the client lets an item of 26.4 be used, 0 if it doesn't wear
+ * that `goesWorn` lets through. `uses` gives how often the client lets an item of 26.4 be used, 0 if it doesn't wear
  * out. Returns { looks: [{ id, name, as, look, uses, carried }], bases: [{ id, name, uses, looks, worn }] }: what each
  * goes as, its number there, how long it lasts itself and whether the two have nothing in common, and what the
  * numbers of each base are.
@@ -107,10 +119,9 @@ const KEPT = /(^|_)(shulker_box|boat|raft|bucket|stew)$/
 export function dressWorn (files, missing, named, uses, items) {
   const { newest } = files
   const groups = new Map()
-  for (const { name, id, base } of missing) {
+  for (const { name, id, base } of missing.filter(i => goesWorn(i, items))) {
     const { stackSize, maxDurability = 0 } = items.get(name)
-    if (stackSize > 1 || KEPT.test(name)) continue
-    const as = maxDurability && uses(base) ? base : CARRIER
+    const as = stackSize > 1 ? STACKS : maxDurability && uses(base) ? base : CARRIER
     if (!groups.has(as)) groups.set(as, [])
     groups.get(as).push({ id, name, as, uses: maxDurability, carried: as !== base })
   }

@@ -18,7 +18,7 @@ import { CLIENTS, meta } from './clients.js'
 import { dataFile, itemId, items, statesOf } from './data.js'
 import { factsOf } from './facts.js'
 import { Files, text } from './files.js'
-import { NAMED, dressItems, dressWorn } from './items.js'
+import { NAMED, dressItems, dressWorn, goesWorn } from './items.js'
 import { Jar, VERSION, fetchJar, locate } from './jar.js'
 import { BLOCKS } from './looks.js'
 import { above, below } from './mappings.js'
@@ -114,10 +114,11 @@ const nameOf = (list, protocol) => {
   return { get: id => names.get(protocol < 393 ? id >> 4 : id) }
 }
 
-// The items a client lacks that don't stack, each with its stand-in as an item of 26.4.
-const unstacked = protocol => {
+// The items a client from 1.9 to 1.13.2 lacks, each with its stand-in as an item of 26.4.
+const usual = protocol => {
   const [down, up] = [below(protocol, 'item'), above(protocol, 'item')]
-  return missingItems(protocol, new Map()).filter(i => items.get(i.name).stackSize === 1).map(i => [i.id, up[down[i.id]]])
+  const all = [...items.values()]
+  return missingItems(protocol, new Map()).map(i => ({ ...i, base: all[up[down[i.id]]].name }))
 }
 
 /** Everything about the pack for one line of clients.js. `world` is what is known of the newest version. */
@@ -140,11 +141,8 @@ export async function make (entry, world, minecraftData) {
     const named = name => names.get(down[itemId(name)])
     if (protocol >= 477) looks = dressItems(files, missing, named)
     else {
-      const up = above(protocol, 'item')
-      const all = [...items.values()]
-      const usual = missing.map(i => ({ ...i, base: all[up[down[i.id]]].name }))
       const lasts = new Map(list.map(i => [i.name, i.maxDurability ?? 0]))
-      ;({ looks, bases } = dressWorn(files, usual, named, name => lasts.get(named(name)), items))
+      ;({ looks, bases } = dressWorn(files, usual(protocol), named, name => lasts.get(named(name)), items))
     }
   }
   const blocks = BLOCKS[version]?.(files)
@@ -161,8 +159,8 @@ export async function make (entry, world, minecraftData) {
   })
   if (chosen) dressBlocks(files, chosen.shown)
   if (!looks.length) return null
-  // On 1.8 an item gets no look of its own, only its block's, and up to 1.13.2 only one that doesn't stack.
-  const table = (p, registry) => registry === 'block_state' || protocol >= 477 ? below(p, registry) : unstacked(p)
+  // On 1.8 an item gets no look of its own, only its block's, and up to 1.13.2 only some do.
+  const table = (p, registry) => registry === 'block_state' || protocol >= 477 ? below(p, registry) : usual(p).filter(i => goesWorn(i, items)).map(i => [i.id, i.base])
   for (const registry of [...(protocol < WORN ? [] : ['item']), ...(blocks || chosen ? ['block_state'] : [])]) {
     const own = table(protocol, registry).join()
     const other = protocols.find(p => table(p, registry).join() !== own)
