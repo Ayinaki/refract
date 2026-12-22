@@ -33,7 +33,7 @@ test('without an answer, or with one it can\'t use, everything runs', () => {
   assert.deepEqual(jobs.map(job => whole[job].length), [2, 5, 2, 3, 3, 2])
   const wrong = [
     '', 'reach.js failed', '{}', 'null',
-    ...[{ sweeps: ['new'] }, { calx: undefined }, { calx: ['a b'] }, { calx: ['../a'] }, { calx: ['-x'] }, { calx: ['$(x)'] }, { tests: ['engine/a.calx'] }, { node: ['a.js'] }, { harness: true }, { docs: 'no' }]
+    ...[{ sweeps: ['new'] }, { calx: undefined }, { calx: ['a b'] }, { calx: ['../a'] }, { calx: ['-x'] }, { calx: ['$(x)'] }, { fmt: ['engine/a.calx'] }, { node: ['a.js'] }, { harness: true }, { docs: 'no' }]
       .map(part => JSON.stringify({ ...nothing, ...part }))
   ]
   for (const text of wrong) {
