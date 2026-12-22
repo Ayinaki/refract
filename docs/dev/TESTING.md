@@ -614,6 +614,12 @@ fault and nothing else, and `remove` says when to take it out. An entry whose fa
 printed as `STALE`, also when the stage still fails for another reason. Never widen a check, or a
 `matches`, to turn a failure green.
 
+### Playing with the resource packs
+
+`--packs` turns Refract's resource packs on for every version that has one. The player says yes, and
+the stages start once the pack is loaded: the blocks and items with a look of their own are then
+other ones to the game, so digging, placing and moving them is worth a second run.
+
 ### Playing with latency
 
 `--latency <ms>` puts a relay with that round trip between the client and the server. It is for
