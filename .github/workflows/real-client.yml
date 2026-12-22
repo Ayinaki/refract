@@ -16,7 +16,7 @@ on:
         description: Game versions, separated by commas, or eras for one of each kind, all for the newest of each protocol, reached for those the branch can have changed, or none
         default: 1.8.9
       scenario:
-        description: "join, survival (or both: join,survival), the path of a scene file, or tour: a visit to a server with nothing set up"
+        description: "join, survival (or both: join,survival), the path of a scene file, tour: a visit to a server with nothing set up, or online-chat (or online-chat-any): chat on a server in online mode, 1.16.5 to 1.21.11"
         default: join,survival
       scene:
         description: A scene as JSON, played instead of the scenario

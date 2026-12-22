@@ -26,7 +26,7 @@ gh run download <run id> -D out        # one folder per version
 | `per_machine` | `2` lets two versions share a machine, an old and a new one, each with a server and a hidden display of its own. The nightly run and the round before a release do so, because it is quicker for many versions ([CI](CI.md#the-round-before-a-release)). To look at how fast Refract is, leave it at 1. |
 | `budget` | With `tour`: a call of Refract that takes more milliseconds than this is a fault. Each report has the slowest call anyway (`profile`). |
 | `ref` | The branch, tag or commit to build Refract from. Empty means the branch the workflow runs on. |
-| `scenario` | `join`, `survival` or both, `tour` ([below](#the-tour)), or the path of a scene file on the workflow's branch, such as `tests/harness/scenes/textures.json`. |
+| `scenario` | `join`, `survival` or both, `tour` ([below](#the-tour)), `online-chat` or `online-chat-any` ([below](#on-a-server-in-online-mode)), or the path of a scene file on the workflow's branch, such as `tests/harness/scenes/textures.json`. |
 | `scene` | A scene as JSON, played instead of the scenario. |
 | `together` | `true` to have all of `versions`, two to five, on one server and one machine, in place of the scenario ([below](#several-at-once)). |
 | `settings` | Refract's `config.toml`, with `\n` between lines. Empty means debug mode with the packet trace, and without `pack` also `newer_textures = false`, since nobody would answer the game's question then. |
@@ -123,6 +123,20 @@ with their names in the list, and of everybody's wool.
 
 It is a check of right and wrong. Four games drawn by one processor say nothing about how fast anything is. The server's log is in the
 folder of the first version's artifact, and `--settings` can turn the trace on.
+
+## On a server in online mode
+
+`online-chat` plays on a server with `online-mode=true` and the settings Calcite comes with, so that it takes only signed chat. `online-chat-any` is the same with
+`enforce-secure-profile=false`. The player writes a message, `/me` and `/help`, and joins again. Up to 1.19.2 the server has to refuse the first two while it
+wants them signed, and its log has to say once what the owner can set. In every other case the message has to come through, signed from 1.19.3 on.
+
+```sh
+gh workflow run real-client.yml -f versions=1.16.5,1.19.2,1.21.1 -f control=false -f scenario=online-chat
+```
+
+There is no account in it. A login service of our own (`lib/real-client/account.js`) knows one made-up player, lets them join and certifies their chat key, as Mojang's
+does for an account. The game and the server are started with its address, which both have a setting for. In games before 1.16 Mojang's address can't be
+changed, and 26.1 and newer ignore the setting, so it goes from 1.16.5 to 1.21.11. It says nothing about a real account.
 
 ## Scenes
 
