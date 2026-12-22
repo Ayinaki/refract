@@ -46,6 +46,9 @@ function shape (name) {
   return shapes.find(s => name.endsWith('_' + s))
 }
 
+/** Whether something that grows on the sides of its place is on one a vine can be on. */
+const on = props => ['north', 'east', 'south', 'west', 'up'].some(side => props[side] === 'true')
+
 // Only compare properties carried on the wire. Numeric stairs derive corners
 // from neighbours and a door carries different bits in each half.
 export function stateProblem (protocol, source, target, names) {
@@ -55,6 +58,7 @@ export function stateProblem (protocol, source, target, names) {
   // An old client takes the kind of a tall plant's upper half from the half below it.
   if (numeric && props.half === 'upper' && TALL_PLANTS.has(name) && TALL_PLANTS.has(target.name) && target.props.half === 'upper') return
   if (name !== target.name && names.has(name) && !(numeric && name.startsWith('potted_'))) return 'changed native block'
+  if (target.name === 'vine' && !on(target.props) && !(numeric && props.up === 'true') && (on(props) || props.down !== 'false' && name !== 'vine')) return 'a vine on no side'
   const kind = shape(name)
   if (kind && kind !== shape(target.name)) return 'changed shape'
   let fields = []

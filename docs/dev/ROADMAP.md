@@ -105,8 +105,8 @@ packets. What is left:
 
 ### Containers and crafting
 
-- **Windows**: [WINDOWS](../WINDOWS.md) has what opens as what, and which checks each version has passed and which it is owed. 1.11.2
-  was never gone through, nor brewing on 1.20.4 and 1.20.6.
+- **Windows**: [WINDOWS](../WINDOWS.md) has what opens as what, and which versions bots have played every check on. The versions
+  in between are left, and so are the ones it names as not played with latency.
 - **A click on a slow connection shows its result, then the old picture, then the result again**: for every stack up to 1.16.5, whose
   clicks never say what the client shows, so the server sends it all again. From 1.17 on only for a filled bundle, and from 1.21.5 on for an
   item the client has a stand-in for, such as a copper sword on 1.21.8: the click names it only by a checksum. Nothing is lost.
