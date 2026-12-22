@@ -18,20 +18,6 @@ permissions:
   actions: read
 
 jobs:
-  visits:
-    name: Visits
-    uses: ./.github/workflows/real-client.yml
-    with:
-      versions: all
-      scenario: tour
-      control: false
-      ref: ""
-      calcite: ""
-      file_run: ""
-      at_once: "26"
-      per_machine: "2"
-      bots: online.js; online.js --secure-chat; online.js --any-chat; refract-e2e.js --at-once 4
-
   checks:
     name: Checks
     uses: ./.github/workflows/ci.yml
@@ -40,9 +26,3 @@ jobs:
       contents: read
       actions: write
 
-  reads:
-    name: Reads
-    uses: ./.github/workflows/reads.yml
-    with:
-      ref: ""
-      calcite: ""

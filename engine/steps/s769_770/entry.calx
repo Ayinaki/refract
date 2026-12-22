@@ -24,7 +24,7 @@ import steps.s769_770.commands.{Commands}
 import steps.s769_770.registries.{RegistryData, UpdateTags}
 import steps.s769_770.serverbound.{ChatCommandSigned, ChatMessage, ContainerClick, SetCreativeModeSlot}
 import steps.s769_770.store.{Store, new_store, serve}
-import types.text_packets.{OpenScreen, ResourcePackPush, texts}
+import types.text_packets.{ResourcePackPush, texts}
 
 pub fn step() -> Step {
     var t = Table<Store>.new(769, 770)
@@ -44,7 +44,6 @@ pub fn step() -> Step {
     texts(mut t, 0)
     t.text<ResourcePackPush>(config, "add_resource_pack", 0)
     t.text<ResourcePackPush>(play, "add_resource_pack", 0)
-    t.text<OpenScreen>(play, "open_window", 0)
 
     // Clientbound play: a packet 1.21.4 doesn't have.
     t.discard(down, play, cb, "test_instance_block_status")
