@@ -56,4 +56,5 @@ used here and has merged. See the [install guide](../../plugin/README.md) for bu
 - The 1.8 client shows one rider, has no offhand or attack cooldown display and
   cannot control elytra flight. Some newer items and entities appear as substitutes.
   See the [1.8 step](../steps/notes/s047_107.md). Older clients can also lack
-  newer containers and automatic recipe placement.
+  newer containers. Clients before 1.12 have no recipe book, and 1.12.0 can't fill the
+  grid from it.

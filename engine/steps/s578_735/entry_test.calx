@@ -368,9 +368,9 @@ fn metadata_entries_move_back_or_go() {
     // A piglin (60), shown as a zombie pigman (57): baby stays, the rest goes.
     assert(down(mut t, "spawn_entity_living", spawn_living(4, 60)) == [cb("spawn_entity_living", spawn_living(4, 57))])
     assert(down(mut t, "entity_metadata", metadata(4, [15u8, 16u8, 17u8, 18u8])) == [cb("entity_metadata", metadata(4, [15u8]))])
-    // A strider (82), shown as a magma cube (41): everything of its own goes.
+    // A strider (82), shown as a cow (11): baby stays, the rest goes.
     _ = down(mut t, "spawn_entity_living", spawn_living(5, 82))
-    assert(down(mut t, "entity_metadata", metadata(5, [14u8, 15u8, 16u8])) == [cb("entity_metadata", metadata(5, [14u8]))])
+    assert(down(mut t, "entity_metadata", metadata(5, [14u8, 15u8, 16u8])) == [cb("entity_metadata", metadata(5, [14u8, 15u8]))])
     // Once gone, an entity's ID is anyone's.
     var gone = Writer.new()
     gone.varint(1)

@@ -56,10 +56,9 @@ packets. Its rows marked "Open" are what is left:
   now finishes the dig, so the block can flash back for a moment. Deepslate redstone ore may come back when it is hit early.
   *Read in code.*
 - **Stand-ins that are solid where the block is not.** Powder snow can be stood on up to 1.16.5. *Read in code.* Start: the block tables ([MAPPINGS](MAPPINGS.md)).
-- **Stand-ins that are not solid where the block is.** A campfire is fire up to 1.13.2, so it can't be aimed at, broken or cooked
-  on. The same goes for lanterns, candles, amethyst, bamboo, sea pickles, rods and wall hanging signs on versions without them.
-  *Read in code*, and not known whether the server puts the player back.
-- **Small plants as a lily pad**: big and small dripleaf, its stem and frogspawn. They look and stand wrong. *Read in code.*
+- **Stand-ins that are not solid where the block is**: lanterns, candles, amethyst, bamboo, rods, wall hanging signs and pitcher
+  crops on versions without them. Who walks into one is put back until they turn away. *Measured* with bots on 1.8.9, 1.13.2 and
+  1.16.5. Those versions have nothing small and solid that looks like them.
 - **Block states the client doesn't know.** On 1.8.9 `26:4-7`, `137:2-5`, `137:8-13` and `175:12-13`, on 1.12.2 `26:4-7` and
   `175:12-13`. *Read in the tables*, the effect on screen is not known.
 - **Placing and using has not been gone through**: both halves of doors, beds and tall plants after a refusal, slabs onto slabs,
@@ -70,35 +69,32 @@ packets. Its rows marked "Open" are what is left:
 
 ### Movement
 
-- **Blocks that are lower or narrower on the client than on the server.** On 1.8.9 the barrel, shulker boxes and soul soil are 1/8
-  lower, and a hopper's floor is 5/8 instead of 11/16. Sculk
-  sensors, candle cakes and big dripleaf differ too, and the blocks above that are not solid have no box at all. A player on or
-  beside one may be put back again and again. *Read in the client's files.* Not tried against Calcite, and the other versions
-  are not compared.
-  Idea for a fix: better stand-ins, or a step that remembers where such blocks are, as `engine/steps/s047_107/thin.calx` does for
+- **Blocks that are lower or narrower on the client than on the server.** The candle on a cake puts the player back up to 1.16.5
+  (*measured*). A sculk sensor is 2/16 lower, a piglin head and pointed dripstone 1/16 narrower, a hopper's floor 1/16 lower and a
+  chain that lies down has the post of an upright one: bots walked over and into the first four without being put back.
+  Idea for a fix: a step that remembers where such blocks are, as `engine/steps/s047_107/thin.calx` does for
   ladders and lily pads, and gives the server a place outside of them.
 - **Beds, elytra and game modes** have stages on the branch `steps/modes`, which found no fault. They need rows in
   [TESTING](TESTING.md) and a pull request. More kinds of teleport are on `harness/teleport-kinds`.
 
 ### Containers and crafting
 
-- **The recipe book is empty** on 1.12 to 1.21.1. *Read in code.* From 1.13 its recipes go out in the same packet as the
-  stonecutter's (`engine/steps/s767_768/cutting.calx`), so time a first join before and after.
-- **The second beacon effect and the ender chest** are not checked.
+- **The recipe book on 1.12.0** shows what the player knows, but a click on a recipe does nothing. That version moves the items
+  itself and tells the server of it in one packet (`prepare_crafting_grid`), which `engine/steps/s335_338` refuses. From
+  1.12.1 on the server fills the grid. Idea: turn the moves into ordinary clicks.
 - **Other windows**: storage, crafting, furnaces, brewing, anvil, enchanting, beacon, trading, riding, lectern, workshops. The
   stages for them are in #167. 1.11.2, 1.18.2, 1.20.1, 1.20.4 and 1.21.1 were never gone through, nor brewing on 1.20.6 and
   1.21.1.
 - *Suspected*: stacks with components on 1.17.1 to 26.4, the window's state number on 1.17, renaming an item that has a stand-in's
-  name in the anvil, windows of mounts the client lacks, the title of a horse's window on 1.13.2 and older, and flicker on a
-  slow connection.
+  name in the anvil, and flicker on a slow connection.
 
 ### Entities
 
 [ENTITIES](../ENTITIES.md) has every entity on every client, with its stand-in, size, name and what is lost. Nothing here throws a client
 out. All *read in the client's files* unless it says otherwise.
 
-- **Stand-ins that could be closer**, *measured* with the table. A strider is a small magma cube up to 1.15.2, a ravager a witch or a vindicator, a copper golem an iron golem three times
-  its height, and fish, turtles, frogs and axolotls are squid. Start: `tools/datagen/mappings/fallbacks.txt`.
+- **Stand-ins of another size**, *measured* with the table, where the old game has nothing closer that also moves and answers as the entity does: a turtle is a squid and a phantom a bat up to 1.12.2, a bee a
+  parrot or a bat up to 1.14.4, a warden an iron golem up to 1.18.2, a camel a horse up to 1.19.2 so that it can be ridden, a llama a horse up to 1.10.2. Start: `tools/datagen/mappings/fallbacks.txt`.
 - **Not shown at all**: text, block and item displays before 1.19.4, and cushions before 26.3. An ominous item spawner is an armour stand
   up to 1.20.4, which it should not be. *Measured.*
 - **A thrown potion can lose its colour** on 1.9 to 1.9.4. Vanilla has the same fault.

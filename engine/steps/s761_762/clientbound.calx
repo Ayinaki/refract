@@ -43,8 +43,8 @@ const S_PAINTING_VARIANT_762: i32 = 24
 /// 1.19.4 removed (`AbstractHorse.DATA_ID_OWNER_UUID`, 1.19.3 jar), so every later entry of a
 /// horse is one higher in 1.19.3. The client keeps its default for the owner, none.
 const HORSE_OWNER_761: u8 = 18
-/// The sniffer falls back to a cow, whose last entry is `baby` (16).
-const COW_LAST: u8 = 16
+/// The sniffer falls back to a polar bear. They share the entries up to `baby` (16).
+const BEAR_BABY: u8 = 16
 
 /// `entity_status` events of 1.19.3 for a living entity that was hurt (`LivingEntity.hurt`,
 /// 1.19.3 jar).
@@ -347,7 +347,7 @@ impl Handler<Store> for RemoveEntities {
 
 /// `entity_metadata` (vanilla `set_entity_data`): serializers renumbered, block states, items and
 /// particles mapped, and the entries 1.19.3 lacks left out: those of a serializer it doesn't have
-/// (only new entities use them), a sniffer's own (it is a cow), and a horse's after its flags
+/// (only new entities use them), a sniffer's own (it is a polar bear), and a horse's after its flags
 /// moved up past the owner. A boat's wood is renumbered. A hidden entity's metadata goes.
 pub struct EntityMetadata {}
 
@@ -363,7 +363,7 @@ impl Handler<Store> for EntityMetadata {
         loop {
             let entry = try v120.next(mut ctx.r) else break
             let s = entry.serializer
-            let keep = s != S_BLOCK_STATE_762 and s <= S_PAINTING_VARIANT_762 and not (kind == KIND_SNIFFER and entry.index > COW_LAST)
+            let keep = s != S_BLOCK_STATE_762 and s <= S_PAINTING_VARIANT_762 and not (kind == KIND_SNIFFER and entry.index > BEAR_BABY)
             if not keep {
                 var gone = Writer.new()
                 try v120.value(ctx.store.down, s, mut ctx.r, mut gone)

@@ -60,8 +60,8 @@ pub fn step() -> Step {
         t.discard(Dir.Down, play, cb, name)
     }
 
-    t.rewrite<Request>(Dir.Down, play, sb, "craft_recipe_request")
-    t.rewrite<Book>(Dir.Down, play, sb, "crafting_book_data")
+    t.custom<Request>(Dir.Down, play, sb, "craft_recipe_request")
+    t.custom<Book>(Dir.Down, play, sb, "crafting_book_data")
     t.custom<ServerPayload>(Dir.Down, play, sb, "custom_payload")
     t.rewrite<Click>(Dir.Down, play, sb, "window_click")
     t.rewrite<Creative>(Dir.Down, play, sb, "set_creative_slot")

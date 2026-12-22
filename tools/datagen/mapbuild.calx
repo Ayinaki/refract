@@ -471,8 +471,17 @@ pub fn refine_up(up: mut Built, down: List<i32>, src: Space, dst: Space) {
     up.notes.push("{changed} numeric states were moved to the 1.13 state nearest the block's default among those that map back to them, so that properties the meta doesn't hold (a stair's shape, a fence's connections, waterlogging) take their defaults")
 }
 
-/// The ID a key names in `sp`: `id:meta` in a numeric space, otherwise `name` or
-/// `name[k=v,...]` with the properties in any order.
+fn has_all(props: List<(String, String)>, wanted: List<(String, String)>) -> bool {
+    for (k, v) in wanted {
+        if prop_of(props, k) != some(v.copy()) {
+            return false
+        }
+    }
+    return true
+}
+
+/// The IDs a key names in `sp`: `id:meta` in a numeric space, otherwise `name` or `name[k=v,...]`,
+/// which is every state of that name with these properties.
 pub fn find_key(sp: Space, key: String) -> List<i32> {
     var out: List<i32> = []
     if sp.numeric {
@@ -489,9 +498,8 @@ pub fn find_key(sp: Space, key: String) -> List<i32> {
         }
     }
     let (name, props) = parse_state(key)
-    let want = state_key(name, props)
     for i in 0usize..sp.len() {
-        if sp.names[i] == name and (props.is_empty() or sp.key(i) == want) {
+        if sp.names[i] == name and has_all(sp.props[i], props) {
             out.push(i32.wrap(i))
         }
     }
@@ -508,6 +516,17 @@ fn replaces_tokens() {
     assert(replace_token("pale_oak_log", "pale_oak", "birch") == some(String("birch_log")))
     assert(replace_token("block.copper_bulb.break", "copper_bulb", "copper") == some(String("block.copper.break")))
     assert(replace_token("deepslate", "deepslate", "") == none)
+}
+
+@test
+fn a_key_names_every_state_with_its_properties() {
+    let p = |k: str, v: str| (String(k), String(v))
+    var sp = space_of(["leaf", "leaf", "leaf", "stem"])
+    sp.props = [[p("tilt", "full"), p("wet", "no")], [p("tilt", "full"), p("wet", "yes")], [p("tilt", "none"), p("wet", "no")], []]
+    assert(find_key(sp, "leaf") == [0, 1, 2])
+    assert(find_key(sp, "leaf[tilt=full]") == [0, 1])
+    assert(find_key(sp, "leaf[wet=no,tilt=full]") == [0])
+    assert(find_key(sp, "leaf[tilt=half]").is_empty() and find_key(sp, "stem[tilt=full]").is_empty())
 }
 
 fn space_of(names: List<String>) -> Space {

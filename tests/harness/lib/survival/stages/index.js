@@ -30,6 +30,7 @@ import newBlocks from './new-blocks.js'
 import stand from './stand.js'
 import storage from './storage.js'
 import crafting from './crafting.js'
+import recipeBook from './recipe-book.js'
 import furnaces from './furnaces.js'
 import brewing from './brewing.js'
 import anvil from './anvil.js'
@@ -42,6 +43,7 @@ import workshop from './workshop.js'
 import smithing from './smithing.js'
 import closing from './closing.js'
 import pockets from './pockets.js'
+import bundle from './bundle.js'
 
 export const STAGES = [
   dig,
@@ -74,6 +76,7 @@ export const STAGES = [
   stonecutter,
   storage,
   crafting,
+  recipeBook,
   furnaces,
   brewing,
   anvil,
@@ -85,5 +88,6 @@ export const STAGES = [
   workshop,
   smithing,
   closing,
-  pockets
+  pockets,
+  bundle
 ]

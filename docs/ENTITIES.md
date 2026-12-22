@@ -19,24 +19,24 @@ if neither its width nor its height is more than 35 % off, so that aiming and hi
 
 | Client | Itself | Stand-in of its size | Stand-in of another size | Not shown |
 |---|---|---|---|---|
-| 1.8 to 1.8.9 | 71 | 56 | 31 | 5 |
-| 1.9 to 1.9.4 | 82 | 48 | 28 | 5 |
-| 1.10 to 1.10.2 | 85 | 47 | 26 | 5 |
-| 1.11 to 1.11.2 | 91 | 44 | 23 | 5 |
-| 1.12 to 1.12.2 | 93 | 42 | 23 | 5 |
-| 1.13 to 1.13.2 | 102 | 38 | 18 | 5 |
-| 1.14 to 1.14.4 | 108 | 33 | 17 | 5 |
-| 1.15 to 1.15.2 | 109 | 33 | 16 | 5 |
-| 1.16 to 1.16.1 | 113 | 32 | 13 | 5 |
-| 1.16.2 to 1.16.5 | 114 | 31 | 13 | 5 |
-| 1.17 to 1.18.2 | 119 | 28 | 11 | 5 |
-| 1.19 to 1.19.2 | 131 | 20 | 7 | 5 |
-| 1.19.3 | 134 | 19 | 5 | 5 |
-| 1.19.4 to 1.20.2 | 141 | 17 | 4 | 1 |
-| 1.20.3 to 1.20.4 | 143 | 15 | 4 | 1 |
-| 1.20.5 to 1.21.1 | 147 | 13 | 2 | 1 |
-| 1.21.2 to 1.21.5 | 150 | 11 | 1 | 1 |
-| 1.21.6 to 1.21.8 | 151 | 10 | 1 | 1 |
+| 1.8 to 1.8.9 | 71 | 62 | 25 | 5 |
+| 1.9 to 1.9.4 | 82 | 55 | 21 | 5 |
+| 1.10 to 1.10.2 | 85 | 56 | 17 | 5 |
+| 1.11 to 1.11.2 | 91 | 55 | 12 | 5 |
+| 1.12 to 1.12.2 | 93 | 53 | 12 | 5 |
+| 1.13 to 1.13.2 | 102 | 48 | 8 | 5 |
+| 1.14 to 1.14.4 | 108 | 43 | 7 | 5 |
+| 1.15 to 1.15.2 | 109 | 43 | 6 | 5 |
+| 1.16 to 1.16.1 | 113 | 39 | 6 | 5 |
+| 1.16.2 to 1.16.5 | 114 | 38 | 6 | 5 |
+| 1.17 to 1.18.2 | 119 | 34 | 5 | 5 |
+| 1.19 to 1.19.2 | 131 | 23 | 4 | 5 |
+| 1.19.3 | 134 | 22 | 2 | 5 |
+| 1.19.4 to 1.20.2 | 141 | 20 | 1 | 1 |
+| 1.20.3 to 1.20.4 | 143 | 18 | 1 | 1 |
+| 1.20.5 to 1.21.1 | 147 | 15 | 0 | 1 |
+| 1.21.2 to 1.21.5 | 150 | 12 | 0 | 1 |
+| 1.21.6 to 1.21.8 | 151 | 11 | 0 | 1 |
 | 1.21.9 to 1.21.10 | 153 | 9 | 0 | 1 |
 | 1.21.11 to 26.1.2 | 157 | 5 | 0 | 1 |
 | 26.2 | 158 | 4 | 0 | 1 |
@@ -54,10 +54,10 @@ bold. **Name** says whether the player reads the real name when they aim at it, 
 |---|---|---|---|---|
 | Acacia Boat | 1.38 × 0.56 | 1.9 | Oak Boat (1.8 to 1.8.9) |  |
 | Acacia Boat with Chest | 1.38 × 0.56 | 1.19 | Oak Boat (1.8 to 1.18.2) | yes |
-| Allay | 0.35 × 0.6 | 1.19 | Bat, **0.5 × 0.9** (1.8 to 1.11.2); Parrot, **0.5 × 0.9** (1.12 to 1.18.2) | yes |
+| Allay | 0.35 × 0.6 | 1.19 | Bat, **0.5 × 0.9** (1.8 to 1.10.2); Vex (1.11 to 1.18.2) | yes |
 | Area Effect Cloud | 6 × 0.5 | 1.9 | Snowball, **0.25 × 0.25** (1.8 to 1.8.9) |  |
-| Armadillo | 0.7 × 0.65 | 1.20.5 | Cow, **0.9 × 1.3** (1.8 to 1.8.9); Cow, **0.9 × 1.4** (1.9 to 1.20.4) | yes |
-| Axolotl | 0.75 × 0.42 | 1.17 | Squid, **0.95 × 0.95** (1.8 to 1.8.9); Squid, **0.8 × 0.8** (1.9 to 1.16.5) | yes |
+| Armadillo | 0.7 × 0.65 | 1.20.5 | Ocelot (1.8 to 1.20.4) | yes |
+| Axolotl | 0.75 × 0.42 | 1.17 | Silverfish, **0.4 × 0.3** (1.8 to 1.12.2); Salmon (1.13 to 1.16.5) | yes |
 | Bamboo Raft | 1.38 × 0.56 | 1.19.3 | Oak Boat (1.8 to 1.19.2) | yes |
 | Bamboo Raft with Chest | 1.38 × 0.56 | 1.19.3 | Oak Boat (1.8 to 1.18.2); Oak Boat with Chest (1.19 to 1.19.2) | yes |
 | Bee | 0.55 × 0.5 | 1.15 | Bat, **0.5 × 0.9** (1.8 to 1.11.2); Parrot, **0.5 × 0.9** (1.12 to 1.14.4) | yes |
@@ -70,9 +70,9 @@ bold. **Name** says whether the player reads the real name when they aim at it, 
 | Camel Husk | 1.7 × 2.38 | 1.21.11 | Horse, **1.4 × 1.6** (1.8 to 1.19.2); Camel (1.19.3 to 1.21.10) | yes |
 | Cherry Boat | 1.38 × 0.56 | 1.19.4 | Oak Boat (1.8 to 1.19.3) | yes |
 | Cherry Boat with Chest | 1.38 × 0.56 | 1.19.4 | Oak Boat (1.8 to 1.18.2); Oak Boat with Chest (1.19 to 1.19.3) | yes |
-| Cod | 0.5 × 0.3 | 1.13 | Squid, **0.95 × 0.95** (1.8 to 1.8.9); Squid, **0.8 × 0.8** (1.9 to 1.12.2) | yes |
-| Copper Golem | 0.49 × 0.98 | 1.21.9 | Iron Golem, **1.4 × 2.9** (1.8 to 1.8.9); Iron Golem, **1.4 × 2.7** (1.9 to 1.21.8) | yes |
-| Creaking | 0.9 × 2.7 | 1.21.2 | Iron Golem, **1.4 × 2.9** (1.8 to 1.8.9); Iron Golem, **1.4 × 2.7** (1.9 to 1.21.1) | yes |
+| Cod | 0.5 × 0.3 | 1.13 | Silverfish (1.8 to 1.12.2) | yes |
+| Copper Golem | 0.49 × 0.98 | 1.21.9 | Bat (1.8 to 1.10.2); Vex (1.11 to 1.21.8) | yes |
+| Creaking | 0.9 × 2.7 | 1.21.2 | Skeleton, **0.6 × 1.95** (1.8 to 1.8.9); Skeleton, **0.6 × 1.99** (1.9 to 1.10.2); Wither Skeleton (1.11 to 1.21.1) | yes |
 | Cushion | 1 × 0.25 | 26.3 | **not shown** (1.8 to 26.2) |  |
 | Dark Oak Boat | 1.38 × 0.56 | 1.9 | Oak Boat (1.8 to 1.8.9) |  |
 | Dark Oak Boat with Chest | 1.38 × 0.56 | 1.19 | Oak Boat (1.8 to 1.18.2) | yes |
@@ -82,13 +82,13 @@ bold. **Name** says whether the player reads the real name when they aim at it, 
 | Evoker | 0.6 × 1.95 | 1.11 | Witch (1.8 to 1.10.2) | yes |
 | Evoker Fangs | 0.5 × 0.8 | 1.11 | Snowball, **0.25 × 0.25** (1.8 to 1.10.2) |  |
 | Fox | 0.6 × 0.7 | 1.14 | Wolf (1.8 to 1.13.2) | yes |
-| Frog | 0.5 × 0.5 | 1.19 | Squid, **0.95 × 0.95** (1.8 to 1.8.9); Squid, **0.8 × 0.8** (1.9 to 1.18.2) | yes |
+| Frog | 0.5 × 0.5 | 1.19 | Rabbit, **0.6 × 0.7** (1.8 to 1.8.9); Rabbit (1.9 to 1.18.2) | yes |
 | Frostbite | 0.6 × 1.95 | 26.4 | Zombie (1.8 to 26.3) | yes |
 | Glow Item Frame | 0.5 × 0.5 | 1.17 | Item Frame (1.8 to 1.16.5) |  |
 | Glow Squid | 0.8 × 0.8 | 1.17 | Squid (1.8 to 1.16.5) | yes |
 | Goat | 0.9 × 1.3 | 1.17 | Sheep (1.8 to 1.16.5) | yes |
 | Happy Ghast | 4 × 4 | 1.21.6 | Ghast (1.8 to 1.21.5) | yes |
-| Hoglin | 1.4 × 1.4 | 1.16 | Pig, **0.9 × 0.9** (1.8 to 1.15.2) | yes |
+| Hoglin | 1.4 × 1.4 | 1.16 | Cow, **0.9 × 1.3** (1.8 to 1.8.9); Cow, **0.9 × 1.4** (1.9 to 1.9.4); Polar Bear (1.10 to 1.15.2) | yes |
 | Husk | 0.6 × 1.95 | 1.10 | Zombie (1.8 to 1.9.4) | yes |
 | Ice Ball | 0.25 × 0.25 | 26.4 | Snowball (1.8 to 26.3) |  |
 | Illusioner | 0.6 × 1.95 | 1.12 | Witch (1.8 to 1.10.2); Evoker (1.11 to 1.11.2) | yes |
@@ -119,22 +119,22 @@ bold. **Name** says whether the player reads the real name when they aim at it, 
 | Poplar Boat | 1.38 × 0.56 | 26.3 | Oak Boat (1.8 to 26.2) | yes |
 | Poplar Boat with Chest | 1.38 × 0.56 | 26.3 | Oak Boat (1.8 to 1.18.2); Oak Boat with Chest (1.19 to 26.2) | yes |
 | Pufferfish | 0.7 × 0.7 | 1.13 | Squid, **0.95 × 0.95** (1.8 to 1.8.9); Squid (1.9 to 1.12.2) | yes |
-| Ravager | 1.95 × 2.2 | 1.14 | Witch, **0.6 × 1.95** (1.8 to 1.10.2); Vindicator, **0.6 × 1.95** (1.11 to 1.13.2) | yes |
-| Salmon | 0.7 × 0.4 | 1.13 | Squid, **0.95 × 0.95** (1.8 to 1.8.9); Squid, **0.8 × 0.8** (1.9 to 1.12.2) | yes |
+| Ravager | 1.95 × 2.2 | 1.14 | Iron Golem, **1.4 × 2.9** (1.8 to 1.8.9); Iron Golem, **1.4 × 2.7** (1.9 to 1.13.2) | yes |
+| Salmon | 0.7 × 0.4 | 1.13 | Silverfish, **0.4 × 0.3** (1.8 to 1.12.2) | yes |
 | Shulker | 1 × 1 | 1.9 | Pig (1.8 to 1.8.9) | yes |
 | Shulker Bullet | 0.31 × 0.31 | 1.9 | Snowball (1.8 to 1.8.9) |  |
-| Sniffer | 1.9 × 1.75 | 1.19.4 | Cow, **0.9 × 1.3** (1.8 to 1.8.9); Cow, **0.9 × 1.4** (1.9 to 1.19.3) | yes |
+| Sniffer | 1.9 × 1.75 | 1.19.4 | Cow, **0.9 × 1.3** (1.8 to 1.8.9); Cow, **0.9 × 1.4** (1.9 to 1.9.4); Polar Bear, **1.3 × 1.4** (1.10 to 1.13.2); Polar Bear, **1.4 × 1.4** (1.14 to 1.19.3) | yes |
 | Spectral Arrow | 0.5 × 0.5 | 1.9 | Arrow (1.8 to 1.8.9) |  |
 | Spruce Boat | 1.38 × 0.56 | 1.9 | Oak Boat (1.8 to 1.8.9) |  |
 | Spruce Boat with Chest | 1.38 × 0.56 | 1.19 | Oak Boat (1.8 to 1.18.2) | yes |
 | Stray | 0.6 × 1.99 | 1.10 | Skeleton (1.8 to 1.9.4) | yes |
-| Strider | 0.9 × 1.7 | 1.16 | Magma Cube, **0.51 × 0.51** (1.8 to 1.13.2); Magma Cube, **0.52 × 0.52** (1.14 to 1.15.2) | yes |
+| Strider | 0.9 × 1.7 | 1.16 | Cow (1.8 to 1.15.2) | yes |
 | Sulfur Cube | 0.49 × 0.49 | 26.2 | Slime (1.8 to 26.1.2) | yes |
-| Tadpole | 0.4 × 0.3 | 1.19 | Squid, **0.95 × 0.95** (1.8 to 1.8.9); Squid, **0.8 × 0.8** (1.9 to 1.18.2) | yes |
+| Tadpole | 0.4 × 0.3 | 1.19 | Silverfish (1.8 to 1.12.2); Cod (1.13 to 1.18.2) | yes |
 | Text Display | 0 × 0 | 1.19.4 | **not shown** (1.8 to 1.19.3) |  |
 | Trader Llama | 0.9 × 1.87 | 1.14 | Horse, **1.4 × 1.6** (1.8 to 1.10.2); Llama (1.11 to 1.13.2) | yes |
 | Trident | 0.5 × 0.5 | 1.13 | Arrow (1.8 to 1.12.2) |  |
-| Tropical Fish | 0.5 × 0.4 | 1.13 | Squid, **0.95 × 0.95** (1.8 to 1.8.9); Squid, **0.8 × 0.8** (1.9 to 1.12.2) | yes |
+| Tropical Fish | 0.5 × 0.4 | 1.13 | Silverfish (1.8 to 1.12.2) | yes |
 | Turtle | 1.2 × 0.4 | 1.13 | Squid, **0.95 × 0.95** (1.8 to 1.8.9); Squid, **0.8 × 0.8** (1.9 to 1.12.2) | yes |
 | Vex | 0.4 × 0.8 | 1.11 | Bat (1.8 to 1.10.2) | yes |
 | Vindicator | 0.6 × 1.95 | 1.11 | Witch (1.8 to 1.10.2) | yes |
@@ -142,7 +142,7 @@ bold. **Name** says whether the player reads the real name when they aim at it, 
 | Warden | 0.9 × 2.9 | 1.19 | Iron Golem, **1.4 × 2.9** (1.8 to 1.8.9); Iron Golem, **1.4 × 2.7** (1.9 to 1.18.2) | yes |
 | Wind Charge | 0.31 × 0.31 | 1.20.3 | Small Fireball (1.8 to 1.20.2) |  |
 | Wind Charge of a breeze | 0.31 × 0.31 | 1.20.5 | Small Fireball (1.8 to 1.20.4) |  |
-| Zoglin | 1.4 × 1.4 | 1.16 | Pig, **0.9 × 0.9** (1.8 to 1.15.2) | yes |
+| Zoglin | 1.4 × 1.4 | 1.16 | Cow, **0.9 × 1.3** (1.8 to 1.8.9); Cow, **0.9 × 1.4** (1.9 to 1.9.4); Polar Bear (1.10 to 1.15.2) | yes |
 | Zombie Nautilus | 0.88 × 0.95 | 1.21.11 | Squid (1.8 to 1.21.10) | yes |
 
 ## What an entity's own game can't show
@@ -261,7 +261,7 @@ These are themselves, but their game is older than the look or the behaviour, so
 | Sniffer | sniffing and digging (1.8 to 1.19.3) |
 | Spruce Boat | shaking over bubbles (1.8 to 1.8.9) |
 | Spruce Boat with Chest | shaking over bubbles (1.8 to 1.12.2) |
-| Strider | baby, shivering, saddle (1.8 to 1.15.2) |
+| Strider | shivering, saddle (1.8 to 1.15.2) |
 | Sulfur Cube | baby (1.8 to 26.1.2) |
 | Trader Llama | colour (1.8 to 1.10.2) |
 | Trident | glint (1.8 to 1.12.2) |

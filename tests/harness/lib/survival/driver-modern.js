@@ -12,6 +12,7 @@ import { inventoryIndexToWindow } from './driver-mineflayer.js'
 import { isEmpty } from './items.js'
 import { OwnScreen, Screens, dragClicks, predictDrag, predictIn } from './menu.js'
 import { BlockPredictions } from './predictions.js'
+import { RecipeBook } from './recipe-book.js'
 import { shownText } from './text.js'
 
 const AIR = new Set(['air', 'cave_air', 'void_air'])
@@ -50,6 +51,7 @@ export class ModernDriver {
     this.carried = EMPTY
     const own = { get: n => this.inventory[n], set: (n, raw) => { this.inventory[n] = raw ?? EMPTY } }
     this.screens = new Screens(protocol, own)
+    this.book = new RecipeBook(protocol)
     this.mine = new OwnScreen(protocol, own, () => this.stateId)
     this.quickBar = 0
     this.serial = 0
@@ -79,6 +81,7 @@ export class ModernDriver {
     if (before) [...this.watchers].forEach((w, i) => { const b = this.block(w.pos); if (b && b.state !== before[i]) w.fn(b) })
     for (const t of shownText(name, p)) this.texts.push(t)
     if (name === 'declare_recipes') this.recipes = p
+    this.book.observe(name, p)
     if (/^(?:block_change|multi_block_change|acknowledge_player_digging|set_slot|set_player_inventory|window_items|set_cursor_item|collect|open_window|open_horse_window|close_window|craft_progress_bar|trade_list)$/.test(name)) {
       this.packets.push({ at: Date.now(), way: 'S>C', name, data: p })
     }
@@ -305,8 +308,8 @@ export class ModernDriver {
     return near[0]?.id ?? null
   }
 
-  async useEntity (id) {
-    this.send('use_entity', { target: id, hand: 'main_hand', location: { x: 0, y: 1, z: 0 }, sneaking: false })
+  async useEntity (id, sneaking = false) {
+    this.send('use_entity', { target: id, hand: 'main_hand', location: { x: 0, y: 1, z: 0 }, sneaking })
     this.wave()
   }
 

@@ -52,6 +52,10 @@
 /// go come out of later calls in either direction (`hold.calx`). A host with a clock calls
 /// `Translator.clock` while `holding`, so that a client that never answers isn't held for ever.
 ///
+/// **Later.** A large packet that can wait goes down a few steps in each call
+/// (`step.Ctx.to_client_later`, `later.calx`), in the `Output`s of the packets after it. So does what
+/// the server tells of the recipe book (`IN_STAGES`).
+///
 /// **Failures.** Nothing a client or a server sends makes the engine panic or loop: IDs are
 /// checked against the tables, a handler that fails drops its packet and is reported in
 /// `Output.problems`, a chain of handlers that keep answering each other is cut off after
@@ -62,6 +66,7 @@ import diag.{Diagnostics, Loss}
 import frame.{put_packet}
 import gen.packets.{packet_names}
 import hold.{Held, Kept}
+import later.{Late, Later, WORK}
 import session.{Call, Effect, Instance, Io, Session}
 import settings.{Settings}
 import stand_ins.{StandIns, stand_ins}
@@ -182,6 +187,10 @@ fn compile(step: Step, dir: Dir, names: Names) -> StepHops {
 }
 
 // Everything about a (client, server) pair that doesn't change with the connection.
+// The server's packets that go a few steps at a time from the start: the first names every recipe a
+// player knows, and the others must not pass it.
+const IN_STAGES: [str; 3] = ["recipe_book_add", "recipe_book_remove", "recipe_book_settings"]
+
 struct Routes {
     dir: Dir
     // Node 0 is the client's protocol, the last node the server's.
@@ -193,6 +202,8 @@ struct Routes {
     fast: List<List<i32>>
     // The mobs the client only has stand-ins for, if there are any.
     stand_ins: StandIns?
+    // The IDs of `IN_STAGES` in play on the server's side.
+    in_stages: List<i32>
     unhandled: List<Unhandled>
     stubs: List<String>
 }
@@ -445,13 +456,19 @@ impl Atlas {
         var fast = build_fast(nodes, steps)
         let play = table_index(State.Play, Bound.Clientbound)
         let mobs = stand_ins(client, server, nodes[nodes.len() - 1usize].value.names[play])
+        var in_stages = List<i32>()
+        for (id, name) in nodes[nodes.len() - 1usize].value.names[play].enumerate() {
+            for staged in IN_STAGES {
+                if name == staged { in_stages.push(i32.wrap(id)) }
+            }
+        }
         if let m = mobs {
             // The packets the names hang on must not pass the translator by.
             for id in [m.spawn, m.metadata, m.removed] {
                 fast[play][usize.wrap(id)] = -1
             }
         }
-        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, stand_ins: mobs, unhandled: missing, stubs: stubs })
+        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, stand_ins: mobs, in_stages: in_stages, unhandled: missing, stubs: stubs })
         self.route_keys.push(key)
         self.routes.push(routes.copy())
         return routes
@@ -670,6 +687,9 @@ pub struct Translator {
     // The mobs the client has a stand-in for, by entity ID (`StandIns.follow_up`).
     known: Map<i32, i32>
     held: Held? = none
+    // Large packets on their way to the client, and the work left for them while one is in hand.
+    later: Later
+    late_work: i64? = none
 }
 
 impl Translator {
@@ -692,7 +712,7 @@ impl Translator {
         let instances = try atlas.instances(routes.value)
         var session = Session.new(instances)
         session.serve(client)
-        return Translator { routes: routes, session: session, pool: [], hops_left: 0, stats: Stats { forwarded: 0, translated: 0, handlers: 0, dropped: 0, unhandled: 0, failed: 0 }, diagnostics: none, diagnosing: false, known: Map<i32, i32>() }
+        return Translator { routes: routes, session: session, pool: [], hops_left: 0, stats: Stats { forwarded: 0, translated: 0, handlers: 0, dropped: 0, unhandled: 0, failed: 0 }, diagnostics: none, diagnosing: false, known: Map<i32, i32>(), later: Later.new() }
     }
 
     /// The protocols of the chain, the client's first and the server's last.
@@ -811,6 +831,10 @@ impl Translator {
     /// On none, call translate_body with this same direction, ID and output.
     pub fn begin_packet(mut self, way: Bound, id: i32, out: mut Output) -> i32? {
         out.clear()
+        // Any packet can take the large ones that wait a little further.
+        if not self.later.is_empty() {
+            return none
+        }
         if let h = self.held {
             // A kept packet waits for `translate_body`, and so does one that can let others go.
             if way == Bound.Clientbound or h.is_open() {
@@ -847,12 +871,45 @@ impl Translator {
             self.enter(way, id, body, mut out)
         }
         self.let_go(mut out)
+        self.carry_on(mut out)
+    }
+
+    // Takes the packets that can wait some steps further.
+    fn carry_on(mut self, out: mut Output) {
+        if self.later.is_empty() {
+            return
+        }
+        self.late_work = some(WORK)
+        while (self.late_work ?? 0) > 0 {
+            let late = self.later.next() else break
+            // The server sends everything anew after a state change, so what is left of the old goes.
+            if self.session.state(late.node, Bound.Clientbound) != late.state {
+                self.recycle(late.body)
+                continue
+            }
+            self.hops_left = MAX_HOPS
+            self.deliver(late.node, Bound.Clientbound, late.id, late.body, 0, mut out)
+            self.later.settle()
+        }
+        self.late_work = none
+    }
+
+    // Whether the packet at `node` waits there for the next call: it can wait, and this call has done
+    // its share.
+    fn rests(mut self, size: usize) -> bool {
+        let left = self.late_work else return false
+        self.late_work = some(left - i64.wrap(size))
+        return left <= 0
     }
 
     // Delivers a packet that enters the chain now, straight from its sender or after it was held.
     fn enter(mut self, way: Bound, id: i32, body: own List<u8>, out: mut Output) {
         let entry = self.entry(way)
         if way == Bound.Clientbound and self.session.state(entry, way) == State.Play {
+            if self.routes.value.in_stages.contains(id) {
+                self.later.add(Late { node: entry, state: State.Play, id: id, body: body, fresh: false }, false)
+                return
+            }
             self.deliver_named(entry, id, body, mut out)
         } else {
             self.deliver(entry, way, id, body, 0, mut out)
@@ -1110,6 +1167,10 @@ impl Translator {
                     return
                 },
                 Action.Rewrite => {
+                    if clientbound and self.rests(body.len()) {
+                        self.later.rest(Late { node: node, state: state, id: id, body: body, fresh: false })
+                        return
+                    }
                     if hop.login_codec {
                         self.session.codec.defer_write = self.accepts_codec(next, hop.dest_id)
                     }
@@ -1121,6 +1182,10 @@ impl Translator {
                     return
                 },
                 Action.Custom => {
+                    if clientbound and self.rests(body.len()) {
+                        self.later.rest(Late { node: node, state: state, id: id, body: body, fresh: false })
+                        return
+                    }
                     self.handle(k, node, next, way, state, id, hop, body, depth, mut out)
                     return
                 },
@@ -1270,6 +1335,16 @@ impl Translator {
             match effect {
                 Effect.ToClient { name, start, end } => self.send(k, Bound.Clientbound, name, bytes, start, end, depth, mut out),
                 Effect.ToServer { name, start, end } => self.send(k + 1usize, Bound.Serverbound, name, bytes, start, end, depth, mut out),
+                Effect.ToClientLater { name, start, end, replaces } => {
+                    let there = self.session.state(k, Bound.Clientbound)
+                    let far = id_of(self.routes.value, k, table_index(there, Bound.Clientbound), name)
+                    if far < 0 {
+                        // Reports the name.
+                        self.send(k, Bound.Clientbound, name, bytes, start, end, depth, mut out)
+                    } else {
+                        self.later.add(Late { node: k, state: there, id: far, body: bytes[start..end], fresh: true }, replaces)
+                    }
+                },
                 Effect.Pass => {
                     let far = self.far_id(k, t, at, hop.dest_id, next, way, state)
                     if far < 0 {
@@ -1347,6 +1422,7 @@ fn sends(effects: List<Effect>) -> bool {
         match e {
             Effect.ToClient { .. } => return true,
             Effect.ToServer { .. } => return true,
+            Effect.ToClientLater { .. } => return true,
             Effect.Pass => return true,
             _ => {},
         }

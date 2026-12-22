@@ -3,6 +3,8 @@ import { act, closeChecked, containerDiff, holdings, openScreen, shownMenu } fro
 
 const HELD = '{Items:[{Slot:0b,id:"minecraft:stone",count:40},{Slot:1b,id:"minecraft:ender_pearl",count:16},{Slot:3b,id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:damage":7}},{Slot:4b,id:"minecraft:stone",count:5}]'
 
+const ENDER = { ender: true }
+
 // Every block that only stores. `blocks` are the server's, `menu` its window.
 const KINDS = [
   { what: 'chest', menu: 'generic_9x3', slots: 27, block: 'chest[facing=south]' },
@@ -12,6 +14,7 @@ const KINDS = [
   { what: 'shulker box', menu: 'shulker_box', slots: 27, block: 'shulker_box[facing=up]' },
   { what: 'dyed shulker box', menu: 'shulker_box', slots: 27, block: 'red_shulker_box[facing=up]' },
   { what: 'copper chest', menu: 'generic_9x3', slots: 27, block: 'copper_chest[facing=south]' },
+  { what: 'ender chest', menu: 'generic_9x3', slots: 27, block: 'ender_chest[facing=south]', holds: ENDER },
   { what: 'hopper', menu: 'hopper', slots: 5, block: 'hopper[facing=down,enabled=false]' },
   { what: 'dispenser', menu: 'generic_3x3', slots: 9, block: 'dispenser[facing=up]' },
   { what: 'dropper', menu: 'generic_3x3', slots: 9, block: 'dropper[facing=up]' }
@@ -25,17 +28,20 @@ export default {
     const pos = at(0, 0, 2)
     const beside = at(1, 0, 2)
     const opened = {}
-    for (const { what, menu, slots, block, other, name } of KINDS) {
+    for (const { what, menu, slots, block, other, name, holds = pos } of KINDS) {
       await server.order(`clear ${ctx.username}`)
       await server.setBlock(pos, 'air')
       await server.setBlock(beside, 'air')
       // The right half's slots come first, and it is the western one of a chest facing south.
       if (other) await server.setBlock(beside, other)
-      await ctx.put(pos, `${block}${HELD}${name ? `,CustomName:"${name}"` : ''}}`)
+      if (holds === ENDER) {
+        await ctx.put(pos, block)
+        for (const [slot, item] of [[0, 'stone 40'], [1, 'ender_pearl 16'], [3, 'iron_pickaxe[damage=7]'], [4, 'stone 5']]) await server.order(`item replace entity ${ctx.username} enderchest.${slot} with minecraft:${item}`)
+      } else await ctx.put(pos, `${block}${HELD}${name ? `,CustomName:"${name}"` : ''}}`)
       ctx.touched.clear()
       await ctx.give(36, 'dirt', 10)
       await ctx.give(20, 'birch_log', 30)
-      const parts = other ? [{ pos, slots }, { pos: beside, slots }] : [{ pos, slots }]
+      const parts = other ? [{ pos, slots }, { pos: beside, slots }] : [{ pos: holds, slots }]
       const screen = await openScreen(ctx, what, () => client.use(pos), { kind: shownMenu(ctx.protocol, menu), title: name })
       if (!screen) continue
       opened[what] = `${screen.kind} "${screen.text()}"`

@@ -9,14 +9,16 @@
 /// updates pass as they are.
 module steps.s773_774.clientbound
 
-import nbt.tag.{Form, copy}
+import nbt.tag.{Form, copy, write}
+import std.nbt.{Tag}
 import step.{Ctx, Handler}
-import steps.s773_774.store.{Anger, PLAYER, Store, is_anger, keeps}
+import steps.s773_774.store.{Anger, PLAYER, Store, ZOMBIE_NAUTILUS, is_anger, keeps, new_mount}
 import types.item.{SetOf}
 import types.metadata
 import types.particle.{particle}
 import types.recipe.{recipe_display, slot_display}
 import types.substitute.{note}
+import types.window.{NOWHERE}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
@@ -49,6 +51,19 @@ const SER_BYTE: i32 = 0
 const SER_INT: i32 = 1
 const SER_LONG: i32 = 2
 const SER_ARM_774: i32 = 38
+
+/// The metadata index of an entity's name tag, an optional component.
+const NAME_TAG: u8 = 2
+
+/// `hopper` in the `menu` registry, and the slots of a mount in it: saddle, body armor, three panes
+/// (`AbstractMountInventoryMenu`, 1.21.11 jar).
+const HOPPER: i32 = 16
+const MOUNT_AS_HOPPER: [i32; 5] = [0, 1, -1, -1, -1]
+const MOUNT_SLOTS: i32 = 2
+
+/// `gray_stained_glass_pane` and the `item_name` component in 1.21.10 (registry report).
+const PANE: i32 = 553
+const ITEM_NAME: i32 = 6
 
 // An entity's anger end as 1.21.10's remaining anger time, at game time `now`.
 fn remaining(end: i64, now: i64) -> i32 {
@@ -126,6 +141,7 @@ impl Handler<Store> for RemoveEntities {
             let id = try ctx.r.varint()
             _ = ctx.store.entities.remove(id)
             _ = ctx.store.anger.remove(id)
+            _ = ctx.store.names.remove(id)
         }
         ctx.pass()
     }
@@ -144,6 +160,7 @@ impl Handler<Store> for EntityMetadata {
         let kind = ctx.store.entities.get(entity) ?? -1
         loop {
             let entry = try metadata.next(mut ctx.r) else break
+            if entry.index == NAME_TAG and new_mount(kind) { try name_tag(mut ctx, entity) }
             if not keeps(kind, entry.index) {
                 var scrap = Writer.new()
                 try metadata.value(ctx.store.down, entry.serializer, mut ctx.r, mut scrap)
@@ -347,18 +364,99 @@ impl Handler<Store> for SoundEntity {
     }
 }
 
+// Keeps the name tag of entity `id`, which comes next. Reads nothing.
+fn name_tag(ctx: mut Ctx<Store>, id: i32) ! Error {
+    let start = ctx.r.mark()
+    if try ctx.r.present() {
+        var name = Writer.new()
+        try copy(mut ctx.r, mut name, Form.Nameless, Form.Nameless)
+        ctx.store.names.insert(id, name.into_bytes())
+    } else {
+        _ = ctx.store.names.remove(id)
+    }
+    ctx.r.seek(start)
+}
+
+/// `open_window` (vanilla `open_screen`): only watched, since it takes the place of a mount's.
+pub struct OpenScreen {}
+
+impl Handler<Store> for OpenScreen {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.store.mount.close()
+        ctx.pass()
+    }
+}
+
+/// `open_horse_window` (vanilla `mount_screen_open`): window, columns of its chest, entity. The client
+/// opens it for a horse or a camel it has. A nautilus is neither, so its saddle and armor open as a
+/// hopper, with the title the newer client gives them: the mount's name.
+pub struct MountScreenOpen {}
+
+impl Handler<Store> for MountScreenOpen {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.store.mount.close()
+        let window = try ctx.r.varint()
+        _ = try ctx.r.varint()
+        let id = try ctx.r.i32()
+        let kind = ctx.store.entities.get(id) ?? -1
+        if not new_mount(kind) {
+            ctx.pass()
+            return
+        }
+        ctx.store.mount.open(window, MOUNT_AS_HOPPER.to_list(), MOUNT_SLOTS)
+        var out = Writer.new()
+        out.varint(window)
+        out.varint(HOPPER)
+        if let name = ctx.store.names.find(id) {
+            out.raw(name)
+        } else {
+            let key = if kind == ZOMBIE_NAUTILUS { "entity.minecraft.zombie_nautilus" } else { "entity.minecraft.nautilus" }
+            var text = LinkedMap<String, Tag>()
+            text.insert(String("translate"), Tag.String(String(key)))
+            write(mut out, Form.Nameless, some(ctx.words.adapt(Tag.Compound(text))))
+        }
+        ctx.to_client("open_window", out)
+    }
+}
+
+// A gray pane with a blank name, which fills the hopper's slots the mount doesn't have.
+fn pane() -> List<u8> {
+    var w = Writer.new()
+    w.varint(1)
+    w.varint(PANE)
+    w.varint(1)
+    w.varint(0)
+    w.varint(ITEM_NAME)
+    write(mut w, Form.Nameless, some(Tag.String(String(" "))))
+    return w.into_bytes()
+}
+
 /// `window_items` (vanilla `container_set_content`).
 pub struct ContainerContent {}
 
 impl Handler<Store> for ContainerContent {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.w.varint(try ctx.r.varint())
+        let window = try ctx.r.varint()
+        ctx.w.varint(window)
         ctx.w.varint(try ctx.r.varint())
         let n = try ctx.r.count(MAX_LIST)
-        ctx.w.varint(i32.wrap(n))
-        for _ in 0usize..n {
-            note(mut ctx)
-            try ctx.store.down.slot(mut ctx.r, mut ctx.w)
+        if ctx.store.mount.is(window) {
+            var stacks = List<List<u8>>()
+            for _ in 0usize..n {
+                note(mut ctx)
+                var stack = Writer.new()
+                try ctx.store.down.slot(mut ctx.r, mut stack)
+                stacks.push(stack.into_bytes())
+            }
+            let shown = ctx.store.mount.fill(stacks, pane())
+            ctx.w.count(shown.len())
+            for stack in shown { ctx.w.raw(stack) }
+        } else {
+            ctx.w.varint(i32.wrap(n))
+            for _ in 0usize..n {
+                note(mut ctx)
+                try ctx.store.down.slot(mut ctx.r, mut ctx.w)
+            }
         }
         note(mut ctx)
         try ctx.store.down.slot(mut ctx.r, mut ctx.w)
@@ -370,9 +468,12 @@ pub struct ContainerSetSlot {}
 
 impl Handler<Store> for ContainerSetSlot {
     fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = try ctx.r.varint()
+        ctx.w.varint(window)
         ctx.w.varint(try ctx.r.varint())
-        ctx.w.varint(try ctx.r.varint())
-        try ctx.r.copy_to(mut ctx.w, 2usize)
+        let slot = try ctx.r.i16()
+        // A mount shown as a hopper has no slot without a place in it.
+        ctx.w.i16(if ctx.store.mount.is(window) { i16.wrap(ctx.store.mount.down(i32(slot)) ?? NOWHERE) } else { slot })
         note(mut ctx)
         try ctx.store.down.slot(mut ctx.r, mut ctx.w)
     }
