@@ -1,0 +1,30 @@
+/// Blocks a client gets as another block that looks the same, whether it has a resource pack or not.
+///
+/// A stone with a silverfish in it breaks with one click from 1.13 to 1.16.5, and the server needs up to a second for
+/// it. No digging speed (`dig_speed`) slows a dig that takes no time, so the player saw the stone go, come back, and
+/// go for good. The plain stone looks the same and takes time to dig. This is not in the mappings, as those go on to
+/// the clients before 1.13, where these stones take time themselves and one of them lends its look to moss in the pack.
+module textures.alike
+
+/// 26.4's states of each kind of stone: the first with a silverfish in it, the first without, and how many there are.
+const STONES: [(i32, i32, i32); 7] = [
+    (9907, 1, 1), // stone
+    (9908, 14, 1), // cobblestone
+    (9909, 9901, 1), // stone bricks
+    (9910, 9902, 1), // mossy stone bricks
+    (9911, 9903, 1), // cracked stone bricks
+    (9912, 9904, 1), // chiseled stone bricks
+    (37540, 35890, 3), // deepslate, along each axis
+]
+
+/// What clients of `protocol` get instead: pairs of 26.4's block states, the real one first.
+pub fn sent_as(protocol: i32) -> List<(i32, i32)> {
+    var out = List<(i32, i32)>()
+    if protocol < 393 or protocol > 754 {
+        return out
+    }
+    for (from, to, count) in STONES {
+        for i in 0..count { out.push((from + i, to + i)) }
+    }
+    return out
+}

@@ -582,51 +582,6 @@ impl Handler<Store> for MerchantOffers {
     }
 }
 
-/// `advancements` (vanilla `update_advancements`): a display's icon.
-pub struct Advancements {}
-
-impl Handler<Store> for Advancements {
-    fn run(ctx: mut Ctx<Store>) ! Error {
-        try ctx.r.copy_to(mut ctx.w, 1usize)
-        let n = try ctx.r.count(MAX_LIST)
-        ctx.w.varint(i32.wrap(n))
-        for _ in 0usize..n {
-            ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
-            let parent = try ctx.r.present()
-            ctx.w.present(parent)
-            if parent {
-                ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
-            }
-            let display = try ctx.r.present()
-            ctx.w.present(display)
-            if display {
-                try copy_nbt(mut ctx.r, mut ctx.w)
-                try copy_nbt(mut ctx.r, mut ctx.w)
-                note(mut ctx)
-                try ctx.store.down.slot(mut ctx.r, mut ctx.w)
-                ctx.w.varint(try ctx.r.varint())
-                let flags = try ctx.r.i32()
-                ctx.w.i32(flags)
-                if (flags & 1) != 0 {
-                    ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
-                }
-                try ctx.r.copy_to(mut ctx.w, 8usize)
-            }
-            let groups = try ctx.r.count(MAX_LIST)
-            ctx.w.varint(i32.wrap(groups))
-            for _ in 0usize..groups {
-                let names = try ctx.r.count(MAX_LIST)
-                ctx.w.varint(i32.wrap(names))
-                for _ in 0usize..names {
-                    ctx.w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
-                }
-            }
-            try ctx.r.copy_to(mut ctx.w, 1usize)
-        }
-        ctx.r.copy_rest_to(mut ctx.w)
-    }
-}
-
 fn copy_nbt(r: mut Reader, w: mut Writer) ! Error {
     try copy(mut r, mut w, Form.Nameless, Form.Nameless)
 }

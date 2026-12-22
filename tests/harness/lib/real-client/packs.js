@@ -46,15 +46,28 @@ export function packFor (version) {
 }
 
 /**
+ * Whether Refract offers `pack`, one of made.json, on a server that has one of its own: wherever the game holds
+ * several. Up to 1.21.1 it lies beneath the server's, without what stands on a file that one changes.
+ */
+export const besideOwn = (pack) => pack.protocols[0] >= SEVERAL_PACKS
+
+/** Whether Refract looks into the server's own pack for that. */
+export const looksIntoOwn = (pack) => besideOwn(pack) && (pack.protocols[0] < 768 || pack.states > 0)
+
+/**
  * What `version` ought to do in such a run: how many questions come before the player is in the
- * world and how many after, and how many of Refract's packs the game fetches.
+ * world and how many after, how many packs the game then loads without a question, and how many of
+ * Refract's packs it fetches.
  */
 export function expected (version, answer) {
-  const protocol = toProtocol(version)
-  const pack = packFor(version) ? 1 : 0
-  if (answer !== 'own') return { early: 0, late: pack, fetched: answer === 'no' ? 0 : pack }
-  // Every version is asked about the server's own before it is in the world, and Refract offers none beside it.
-  return { early: 1, late: 0, fetched: 0 }
+  const pack = packFor(version)
+  const one = pack ? 1 : 0
+  if (answer !== 'own') return { early: 0, late: one, unasked: 0, fetched: answer === 'no' ? 0 : one }
+  // Every version is asked about the server's own before it is in the world. That yes counts for the server,
+  // so where Refract offers its pack as well the game asks no more. Where Refract's lies beneath, both come
+  // with that question and are loaded at once.
+  const beside = pack && besideOwn(pack) ? 1 : 0
+  return { early: 1, late: 0, unasked: beside && !looksIntoOwn(pack) ? 1 : 0, fetched: beside }
 }
 
 /**
@@ -142,30 +155,47 @@ function zip (files) {
 /**
  * A pack a server owner could have, of our own making: a diamond is all pink in it, so a picture shows
  * at once whether the game has it. Older games keep the pictures of items in a folder of another name.
+ * The items and blocks in `changes` look like that diamond too.
  */
-export function ownPack (version) {
+export function ownPack (version, changes = {}) {
   const client = CLIENTS.find(c => c.protocols.includes(toProtocol(version)))
   if (!client) throw new Error(`tools/textures/clients.js doesn't say what a pack for ${version} looks like`)
   const pink = plain([255, 0, 200])
   return zip([
     ['pack.mcmeta', Buffer.from(JSON.stringify({ pack: { ...meta(client.format).pack, description: 'The pack of the server itself' } }))],
     ['assets/minecraft/textures/item/diamond.png', pink],
-    ['assets/minecraft/textures/items/diamond.png', pink]
+    ['assets/minecraft/textures/items/diamond.png', pink],
+    ...(changes.items ?? []).map(item => [`assets/minecraft/models/item/${item}.json`, Buffer.from('{"parent":"minecraft:item/generated","textures":{"layer0":"minecraft:item/diamond"}}')]),
+    ...(changes.blocks?.length ? [['assets/minecraft/models/block/own.json', Buffer.from('{"parent":"minecraft:block/cube_all","textures":{"all":"minecraft:item/diamond"}}')]] : []),
+    ...(changes.blocks ?? []).map(block => [`assets/minecraft/blockstates/${block}.json`, Buffer.from('{"variants":{"":{"model":"minecraft:block/own"}}}')])
   ])
 }
 
-/** Hands out `bytes` on `port` and counts how often it is asked for them. */
+/**
+ * Hands out `bytes` on `port` and counts how often it is asked for them, by a game, and for their end, by
+ * Refract. Without `bytes` nothing is there.
+ */
 export async function serveOwn (port, bytes) {
   let asked = 0
+  let ends = 0
   const server = http.createServer((req, res) => {
-    asked++
-    res.writeHead(200, { 'content-type': 'application/zip', 'content-length': bytes.length })
-    res.end(bytes)
+    const last = Number(/^bytes=-(\d+)$/.exec(req.headers.range ?? '')?.[1] ?? 0)
+    if (last) ends++; else asked++
+    if (!bytes) {
+      res.writeHead(404)
+      res.end()
+      return
+    }
+    const from = last ? Math.max(0, bytes.length - last) : 0
+    const range = last ? { 'content-range': `bytes ${from}-${bytes.length - 1}/${bytes.length}` } : {}
+    res.writeHead(last ? 206 : 200, { 'content-type': 'application/zip', 'content-length': bytes.length - from, ...range })
+    res.end(bytes.subarray(from))
   })
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve) })
   return {
-    properties: { 'resource-pack': `http://127.0.0.1:${port}/own.zip`, 'resource-pack-sha1': crypto.createHash('sha1').update(bytes).digest('hex') },
+    properties: { 'resource-pack': `http://127.0.0.1:${port}/own.zip`, 'resource-pack-sha1': crypto.createHash('sha1').update(bytes ?? '').digest('hex') },
     asked: () => asked,
+    ends: () => ends,
     stop: () => new Promise((resolve) => { server.close(resolve); server.closeAllConnections() })
   }
 }

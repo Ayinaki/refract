@@ -35,6 +35,11 @@ distrust 210 block -- the list is 1.9's, without magma, nether wart block, red n
 borrow 210 block 315 -- 1.11 has every block of 1.10 under the same number
 absent 210 218:0-15 219:0-15 220:0-15 221:0-15 222:0-15 223:0-15 224:0-15 225:0-15 226:0-15 227:0-15 228:0-15 229:0-15 230:0-15 231:0-15 232:0-15 233:0-15 234:0-15 -- the observer and the shulker boxes came with 1.11
 
+# dataPaths.json gives 1.13.1 the files of 1.13, whose numbers are one lower from TNT on: 1.13.1 gave TNT its `unstable`
+# and added the dead corals. Its own lists are 1.13.2's.
+distrust 401 block,item -- the lists are 1.13's, without unstable TNT and the dead corals
+borrow 401 block,item 404 -- 1.13.1 and 1.13.2 have the same blocks and items under the same numbers
+
 # The same for 1.16.5, given the 1.16 sound list (985, no `entity.piglin_brute.*`, which 1.16.2
 # added), and for 1.20.5 and 1.20.6, given the 1.20.4 list (no `entity.armadillo.*`, which 1.20.5
 # added). 1.17.1 and 1.18.2 are given the 1.17 and 1.18 lists; nothing found says those bugfix
@@ -53,4 +58,3 @@ known 47-210 entity_type 1-26,30,40-47,200 -- no mobs: the game keeps all entiti
 known 210-210 entity_type 102 -- 1.10's polar bear, which steps/s316_335/store.calx puts back
 known 315-315 enchantment 22 -- sweeping edge came with 1.11.1; a client that doesn't know an enchantment leaves its line out
 known 393-404 entity_type 25,41 -- the firework rocket and the command block minecart are spelled otherwise in the data
-known 401-401 block,item * -- the data is 1.13's; types.substitute and dig_speed count from 1.13.1's own numbers where a client reads them
