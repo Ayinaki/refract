@@ -10,7 +10,7 @@ import { consoleLiftFor } from '../lift.js'
 import { predictClick } from './clicks.js'
 import { blockNames } from './compare.js'
 import { OwnScreen, Screens, craftsItself, dragClicks, localResult, predictDrag, predictIn } from './menu.js'
-import { isEmpty } from './items.js'
+import { isEmpty, tellable } from './items.js'
 import { BlockPredictions } from './predictions.js'
 import { RecipeBook } from './recipe-book.js'
 import { shownText } from './text.js'
@@ -157,6 +157,8 @@ export class MineflayerDriver {
   }
 
   observe (name, data) {
+    // The data of 1.20.6 and 1.21.1 reads the window as unsigned, so -1, the cursor, came as 255.
+    if (name === 'set_slot' && data.windowId > 127) data = { ...data, windowId: data.windowId - 256 }
     for (const t of shownText(name, data)) this.texts.push(t)
     if (name === 'declare_recipes') this.recipes = data
     this.book.observe(name, data)
@@ -305,7 +307,7 @@ export class MineflayerDriver {
     } else {
       packet.changedSlots = Object.entries(next.slots).map(([n, stack]) => ({ location: Number(n), item: wire(stack) }))
       packet.cursorItem = wire(next.cursor)
-      if (protocol >= 756) packet.stateId = screen?.stateId ?? this.stateId
+      if (protocol >= 756) packet.stateId = protocol < 770 || tellable([next.cursor, ...Object.values(next.slots)]) ? screen?.stateId ?? this.stateId : -1
     }
     this.write('window_click', packet)
   }

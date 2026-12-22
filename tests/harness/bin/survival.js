@@ -27,6 +27,7 @@ Refract installed, and compares the client with the server after every stage.
   --no-rerun           leave that second run out
   --packs              the player says yes to Refract's resource pack, and has it from the start
   --latency <ms>       play through a relay with this round trip, default 0
+  --budget <ms>        how long the server lets the plugin take for one packet, default 20 as on any server
   --click-gap <ms>     fast-clicks: time between clicks, default 30
   --click-tries <n>    fast-clicks: how often, default 9
   --strict             known faults, and entries for faults that did not show, fail the run too
@@ -47,6 +48,7 @@ run(async () => {
     'no-rerun': { type: 'boolean' },
     packs: { type: 'boolean' },
     latency: { type: 'string', default: '0' },
+    budget: { type: 'string' },
     'click-gap': { type: 'string', default: String(DEFAULTS.gap) },
     'click-tries': { type: 'string', default: String(DEFAULTS.tries) },
     strict: { type: 'boolean' },
@@ -72,7 +74,7 @@ run(async () => {
     log(`${label} (${protocol})`)
     const once = (suffix, options = {}) => runSurvival({
       client: protocol, stages, plugin, calcite: values.calcite, task: slot, trace: values.trace, packs: values.packs, beside: values.beside?.split(','),
-      latency: Number(values.latency), clicks: { gap: Number(values['click-gap']), tries: Number(values['click-tries']) },
+      latency: Number(values.latency), budget: Number(values.budget) || undefined, clicks: { gap: Number(values['click-gap']), tries: Number(values['click-tries']) },
       logDir: path.join(logDir, `${protocol}${suffix}`), log: m => log(`  ${label} ${m}`), ...options
     })
     let report = await once('')

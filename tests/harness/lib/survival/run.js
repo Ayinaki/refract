@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { startCalcite } from '../backend.js'
 import { leftCleanly, translationFaults } from '../e2e.js'
+import { repoRoot } from '../paths.js'
 import { portsFor } from '../ports.js'
 import { gameVersionOf, toProtocol } from '../versions.js'
 import { StageContext } from './context.js'
@@ -45,7 +46,7 @@ async function soon (check, ms) {
  * resource pack Refract offers, and the stages start once it is loaded. `beside` are other plugins
  * on the server.
  */
-export async function runSurvival ({ client: version, stages, plugin, calcite, task, logDir, log = () => {}, trace = false, latency = 0, clicks, packs = false, beside = [] }) {
+export async function runSurvival ({ client: version, stages, plugin, calcite, task, logDir, log = () => {}, trace = false, latency = 0, clicks, packs = false, beside = [], budget }) {
   const protocol = toProtocol(version)
   fs.mkdirSync(logDir, { recursive: true })
   const report = {
@@ -60,6 +61,7 @@ export async function runSurvival ({ client: version, stages, plugin, calcite, t
       port: portsFor(task).backend, calcite, plugin, beside, gamemode: 'survival',
       // Without an op the area protects nothing. Stage `protected` makes one for a while.
       properties: { difficulty: 'easy', 'spawn-protection': 16 }, copyLogTo: logFile,
+      ...budget && { capabilities: `${fs.readFileSync(path.join(repoRoot(), 'plugin', 'capabilities.toml'), 'utf8')}frame-budget-ms = ${budget}\n` },
       pluginConfig: pluginConfig({ trace, username: USERNAME }) + (packs ? PACKS_ON : PACKS_OFF)
     })
     if (!backend.proc.lines.some(l => /Loaded plugin refract /.test(l))) throw new Error('Refract failed to load')
