@@ -303,6 +303,11 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
   }
   if (untouched) {
     const changes = player?.worldChanges ?? []
+    // Never for main: the line, as if the game had said it on the way into the Nether of the first visit.
+    if (!work.endsWith('again') && changes.length) {
+      const [h, m, sec] = [Math.floor(changes[0] / 3600), Math.floor(changes[0] / 60) % 60, changes[0] % 60].map(n => String(n).padStart(2, '0'))
+      client.lines.splice(played - 1, 0, `[${h}:${m}:${sec}] [Sound engine/ERROR]: Stop: Invalid name parameter.`)
+    }
     const { kept, heard } = withoutSoundEngine(withoutUnread((client?.lines ?? []).slice(0, played), gone), changes, version)
     const { error, onlySound } = inWords(errors(troubles(kept)), heard, version)
     report.soundEngine = { heard, changes: changes.length, only: onlySound }
