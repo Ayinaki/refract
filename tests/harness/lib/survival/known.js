@@ -4,7 +4,26 @@
 // `race: true` is for a fault that only shows sometimes. Its absence proves nothing, so it is never
 // stale and a clean run is `unseen`, not `pass`.
 
-export const KNOWN = []
+export const KNOWN = [
+  {
+    stage: 'stand',
+    from: 47,
+    to: 762,
+    matches: /(over|into) \S*(lantern|candle|candle_cake|end_rod|lightning_rod|amethyst_cluster|bamboo|wall_hanging_sign|sea_pickle|pitcher_crop)\b.* put the player back/,
+    race: true,
+    reason: 'older clients have nothing small and solid that looks like it, so they walk into it and are put back',
+    remove: 'the block from this list, once its stand-in is as big as the block'
+  },
+  {
+    stage: 'stand',
+    from: 47,
+    to: 762,
+    matches: /(over|into) (soul_soil|barrel|\w*shulker_box|decorated_pot|sniffer_egg|campfire|big_dripleaf|iron_chain)\b.* put the player back/,
+    race: true,
+    reason: 'the stand-in is smaller than the block',
+    remove: 'this entry, once the closer stand-ins are in'
+  }
+]
 
 /**
  * `{ status, known, stale }` of a stage. `status` is `pass`, `known`, `unseen`, `fixed` or `fail`;
