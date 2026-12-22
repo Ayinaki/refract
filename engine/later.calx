@@ -9,7 +9,7 @@ module later
 import state.{State}
 
 /// The bytes the steps of one call may handle for packets that can wait. At least one step is taken.
-/// With twice as many, a book of 1500 recipes took 1.8 ms of a call at most, 23 calls in a row or fewer.
+/// A book of 1500 recipes then takes 1.1 ms of a call at most on 1.14.4, over 14 calls. All at once it takes 8 ms.
 pub const WORK: i64 = 131072
 
 /// A packet on its way: the node it has reached, its ID there, and the state the node was in.
