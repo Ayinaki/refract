@@ -556,6 +556,8 @@ fn every_item_there_and_back(client: i32) ! Error {
 
 const COPPER_PICKAXE: i32 = 1055
 const IRON_PICKAXE: i32 = 1070
+const COPPER_SPEAR: i32 = 1474
+const IRON_SWORD: i32 = 1068
 
 @test
 fn a_worn_item_keeps_its_wear_behind_its_look() ! Error {
@@ -585,6 +587,24 @@ fn a_worn_item_keeps_its_wear_behind_its_look() ! Error {
             assert(back == untouched(item, wanted), "{client}: {item} with {patch} came back as {back}")
             assert(sent.contains(worn_by(wear, client)), "{client}: {item} with {patch} is sent as {sent}")
             assert(sent.contains(hex_text("Unbreakable")) == not shows, "{client}: {item} with {patch} is sent as {sent}")
+        }
+    }
+}
+
+@test
+fn a_spear_still_stabs_with_its_look() ! Error {
+    // What a click in the air sends, with a copper spear and with a real sword.
+    for client in [110, 340, 404] {
+        var rig = Rig.new(client, ON)
+        rig.login()
+        _ = rig.server("chunk_batch_start", Writer.new())
+        assert(rig.answer(LOADED).is_empty())
+        for (item, stabs) in [(COPPER_SPEAR, true), (IRON_SWORD, false)] {
+            _ = try there_and_back(mut rig, item)
+            _ = rig.t.serverbound(id_of(client, Bound.Serverbound, "arm_animation"), from_hex("00"), mut rig.out)
+            var sent = List<String>()
+            for p in rig.out.to_server { sent.push(packet_names(SERVER, State.Play, Bound.Serverbound)[usize.wrap(p.id)].copy()) }
+            assert(sent.contains(String("block_dig")) == stabs, "{client}: {item} sends {sent}")
         }
     }
 }

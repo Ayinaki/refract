@@ -127,9 +127,14 @@ impl ItemLooks {
         return none
     }
 
-    /// The item `item` is sent as, and its name, if it isn't sent as its usual stand-in.
+    /// The item `item` is sent as, and its name, if it isn't sent as its usual stand-in. One told by its
+    /// wear that goes as its stand-in gets there by the steps below: they may have to know what it is,
+    /// as `steps.s773_774.spears` does.
     pub fn goes_as(self, item: i32) -> (i32, String)? {
         let found = self.find(item) else return none
+        if self.how == How.Worn and not found.carried {
+            return none
+        }
         let other = found.goes_as else return none
         return some((other, found.title()))
     }
@@ -169,7 +174,7 @@ impl ItemLooks {
         let base = self.worn[at]
         // A stack that has lost its wear, or can't be made unbreakable, is left alone, and so is one
         // with more wear than fits in the note.
-        let had = try number(patch, DAMAGE)
+        let had = try whole(patch, DAMAGE)
         if (had == none and patch.says(DAMAGE)) or (patch.says(UNBREAKABLE) and patch.body_of(UNBREAKABLE) == none) or (had ?? 0) >= 1 << 27 {
             return
         }
@@ -179,7 +184,7 @@ impl ItemLooks {
         var shown = wear
         if let look = found {
             if look.uses > 0 and wear > 0 and not unbreakable {
-                shown = base.shown(look.look, wear, (try number(patch, MAX_DAMAGE)) ?? look.uses)
+                shown = base.shown(look.look, wear, (try whole(patch, MAX_DAMAGE)) ?? look.uses)
             } else {
                 shown = look.look
                 if patch.give(UNBREAKABLE, UNBREAKABLE, Writer.new()) {
@@ -223,7 +228,7 @@ impl ItemLooks {
 }
 
 // The number that is all there is to component `c`, if the stack has it.
-fn number(patch: Patch, c: i32) -> i32? ! Error {
+fn whole(patch: Patch, c: i32) -> i32? ! Error {
     let body = patch.body_of(c) else return none
     var r = Reader.new(body)
     return some(try r.varint())
