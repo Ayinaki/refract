@@ -9,6 +9,7 @@ import session.{Codec}
 import step.{LoginHandler, Ctx, Handler}
 import steps.s760_761.store.{BAMBOO_WOOD, BOAT, BOAT_WOOD, CAMEL, CAMEL_COAT, CAMEL_FIRST, CHEST_BOAT, CLOUD_RADIUS, EFFECT_CLOUD, FALLING_BLOCK, OAK_WOOD, Store, new_store, old_block_entity}
 import types.chunk.{sections_counted}
+import types.stats
 import types.substitute.{note}
 import types.tags.{members, restore}
 import types.v119
@@ -21,13 +22,6 @@ const MAX_LIST: usize = 1048576
 /// `Block.getId` and `Item.getId` at the callers in the 1.19.3 jar).
 const EVENT_BREAK: i32 = 2001
 const EVENT_RECORD: i32 = 1010
-
-/// The `stat_type` registry, the same in both (registry reports): what each statistic's ID
-/// names.
-const STAT_MINED: i32 = 0
-const STAT_DROPPED: i32 = 5
-const STAT_KILLED: i32 = 6
-const STAT_KILLED_BY: i32 = 7
 
 fn nbt(r: mut Reader, w: mut Writer) ! Error {
     try copy(mut r, mut w, Form.Named, Form.Named)
@@ -611,22 +605,12 @@ impl Handler<Store> for BlockAction {
     }
 }
 
-/// `statistics` (vanilla `award_stats`): each statistic's ID is in the registry its type names
-/// (blocks for `mined`, items for `crafted` to `dropped`, entity types for `killed` and
-/// `killed_by`, `custom_stat` for `custom`, which is the same in both).
+/// `statistics` (vanilla `award_stats`): `types.stats`. The custom ones are the same on both sides.
 pub struct Statistics {}
 
 impl Handler<Store> for Statistics {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let n = try ctx.r.count(MAX_LIST)
-        ctx.w.varint(i32.wrap(n))
-        for _ in 0usize..n {
-            let kind = try ctx.r.varint()
-            let id = try ctx.r.varint()
-            ctx.w.varint(kind)
-            ctx.w.varint(if kind == STAT_MINED { try ctx.store.down.block(id) } else if kind > STAT_MINED and kind <= STAT_DROPPED { try ctx.store.down.item(id) } else if kind == STAT_KILLED or kind == STAT_KILLED_BY { try ctx.store.down.entity(id) } else { id })
-            ctx.w.varint(try ctx.r.varint())
-        }
+        try stats.rewrite(mut ctx.r, mut ctx.w, ctx.store.down, ctx.store.up, stats.same)
     }
 }
 

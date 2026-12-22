@@ -13,6 +13,7 @@ import types.metadata
 import types.particle.{particle}
 import types.recipe.{recipe_display, slot_display}
 import types.sound.{heard}
+import types.stats
 import types.substitute.{note}
 import wire.{MAX_STRING, Reader, Writer}
 
@@ -35,10 +36,6 @@ const EVENT_JUKEBOX: i32 = 1010
 /// `stat_type` registry IDs (1.21.5 and 1.21.6 registry reports, the same): mined (0) counts
 /// blocks, crafted (1) to dropped (5) items, killed (6) and killed_by (7) entity types, custom (8)
 /// `custom_stat` entries.
-const STAT_MINED: i32 = 0
-const STAT_DROPPED: i32 = 5
-const STAT_KILLED_BY: i32 = 7
-const STAT_CUSTOM: i32 = 8
 
 /// `spawn_entity`: the entity type (a happy ghast uses the ghast model) and a
 /// falling block's state; the type is remembered for the metadata.
@@ -271,39 +268,12 @@ impl Handler<Store> for BlockAction {
     }
 }
 
-/// `statistics` (vanilla `award_stats`): each statistic's block, item, entity type or custom
-/// statistic; `happy_ghast_one_cm` is left out.
+/// `statistics` (vanilla `award_stats`): `types.stats`, and `happy_ghast_one_cm` is left out.
 pub struct Statistics {}
 
 impl Handler<Store> for Statistics {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let n = try ctx.r.count(MAX_LIST)
-        var body = Writer.new()
-        var kept = 0
-        for _ in 0usize..n {
-            let category = try ctx.r.varint()
-            let id = try ctx.r.varint()
-            let value = try ctx.r.varint()
-            let to = if category == STAT_MINED {
-                some(try ctx.store.down.ids.block(id))
-            } else if category <= STAT_DROPPED {
-                some(try ctx.store.down.ids.item(id))
-            } else if category <= STAT_KILLED_BY {
-                some(try ctx.store.down.ids.entity(id))
-            } else if category == STAT_CUSTOM {
-                custom_stat(id)
-            } else {
-                some(id)
-            }
-            if let v = to {
-                body.varint(category)
-                body.varint(v)
-                body.varint(value)
-                kept += 1
-            }
-        }
-        ctx.w.varint(kept)
-        ctx.w.raw(body.into_bytes())
+        try stats.rewrite(mut ctx.r, mut ctx.w, ctx.store.down.ids, ctx.store.up.ids, custom_stat)
     }
 }
 
