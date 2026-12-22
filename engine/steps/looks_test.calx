@@ -19,6 +19,7 @@ import textures.alike.{sent_as}
 import textures.looks.{How, MODEL_BASE, looks_for, pack_for, packs}
 import textures.theirs.{Hidden, left_message}
 import types.patch.{MAX_STACK_SIZE}
+import types.substitute.{rarity_color}
 import wire.{MAX_STRING, Position, Reader, Uuid, Writer, from_hex, to_hex}
 
 const SERVER: i32 = 779
@@ -779,6 +780,8 @@ fn every_item_there_and_back(client: i32) ! Error {
         assert((try item_in(stack, client)) == wanted, "{client}: {item} is sent as {sent}")
         if look.goes_as != none {
             assert(sent.contains(to_hex(look.title().to_bytes())), "{client}: {item} has no name in {sent}")
+            let (tint, code) = rarity_color(look.rarity(), false)
+            assert(sent.contains(hex_text(if client < 393 { code } else { tint })), "{client}: the name of {item} isn't {tint} in {sent}")
         }
         var w = Writer.new()
         match looks.how {
