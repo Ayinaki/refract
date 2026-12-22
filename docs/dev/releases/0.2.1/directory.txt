@@ -1,0 +1,14 @@
+0.2.0 with five faults fixed, and nothing else changed. If players join you on 1.20.3 or 1.20.4, please update: every explosion near them threw them out of the server.
+
+Fixed
+- 1.20.3 and 1.20.4: players were thrown out by every explosion nearby, and by every vibration on its way to a sculk sensor.
+- 26.3 and older: a bee nest or hive with bees in it couldn't be seen as an item. Whoever joined again with one saw an empty inventory, and a chest with one in it looked empty too. The server had everything all along.
+- 1.20.5 to 26.3: a few rare items threw players out: a debug stick used on a newer block, some locked items and containers, and up to 1.21.4 a disc with a song of its own from a plugin.
+- 1.16.5 and older: a map with newer ground on it stayed blank.
+- 1.8: a boss bar that stood still went away after three seconds.
+
+To update, stop the server, replace refract.calcite in plugins/ and start again. World and settings stay, and there is nothing new to set.
+
+Needs the same Calcite as 0.2.0: the nightly build of 22 December 2026 or newer, on a processor with AVX2. On an older processor, where you run Calcite's Legacy build, leave it out: the server crashes as it starts.
+
+Not yet, as in 0.2.0: after a restart, players on older versions have to join again. 1.16.5 and older see 256 of 384 blocks of height. Many newer blocks and all newer mobs are shown as the closest old one. On a slow connection a stack can jump back for a moment after quick clicks.
