@@ -235,7 +235,10 @@ export class MineflayerDriver {
 
   lookAt (pos, dy = 0.5) { return this.bot.lookAt(this.toClient(pos).offset(0.5, dy, 0.5), true) }
 
-  /** Digs as a client does: start, a swing each tick, then the finish and its own removal. */
+  /**
+   * Digs as a client does: start, a swing each tick, then the finish and its own removal. The game adds up its
+   * progress tick by tick, so an effect that comes during the dig counts from then on.
+   */
   async dig (pos, { face = 1, ms }) {
     const at = this.toClient(pos)
     await this.lookAt(pos)
@@ -243,9 +246,14 @@ export class MineflayerDriver {
     this.action(0, at, face, sequence)
     this.bot.swingArm()
     if (ms > 0) {
-      const end = Date.now() + ms
-      while (Date.now() < end) {
-        await sleep(Math.min(50, Math.max(1, end - Date.now())))
+      const first = this.digMs(pos)
+      let last = Date.now()
+      for (let left = ms; left > 0;) {
+        const now = this.digMs(pos)
+        const speed = first > 0 && now > 0 && Number.isFinite(first / now) ? first / now : 1
+        await sleep(Math.min(50, Math.max(1, left / speed)))
+        left -= (Date.now() - last) * speed
+        last = Date.now()
         this.alive()
         this.bot.swingArm()
       }
