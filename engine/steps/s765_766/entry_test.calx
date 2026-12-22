@@ -616,6 +616,15 @@ fn entities_take_1_20_4_types_and_metadata() {
     bogged_765.varint(4)
     bogged_765.u8(0xFF)
     assert(down(mut t, State.Play, "entity_metadata", bogged) == [play("entity_metadata", bogged_765)])
+    // An ominous item spawner (61) is an item display (56), which has its item (stone) at 23 and draws it as one on the ground.
+    let spawner = down(mut t, State.Play, "spawn_entity", spawn(5, 61, 0))
+    assert(spawner == [play("spawn_entity", spawn(5, 56, 0))], "{spawner}")
+    var held = Writer.new()
+    held.raw(from_hex("05080701010000ff"))
+    var held_765 = Writer.new()
+    held_765.raw(from_hex("05180007170701010100ff"))
+    let item = down(mut t, State.Play, "entity_metadata", held)
+    assert(item == [play("entity_metadata", held_765)], "{item}")
 }
 
 // A 1.20.6 `Slot` of `item` with a custom name.

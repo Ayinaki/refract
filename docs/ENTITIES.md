@@ -19,21 +19,21 @@ if neither its width nor its height is more than 35 % off, so that aiming and hi
 
 | Client | Itself | Stand-in of its size | Stand-in of another size | Not shown |
 |---|---|---|---|---|
-| 1.8 to 1.8.9 | 71 | 67 | 25 | 0 |
-| 1.9 to 1.9.4 | 82 | 60 | 21 | 0 |
-| 1.10 to 1.10.2 | 85 | 61 | 17 | 0 |
-| 1.11 to 1.11.2 | 91 | 60 | 12 | 0 |
-| 1.12 to 1.12.2 | 93 | 58 | 12 | 0 |
-| 1.13 to 1.13.2 | 102 | 53 | 8 | 0 |
-| 1.14 to 1.14.4 | 108 | 48 | 7 | 0 |
-| 1.15 to 1.15.2 | 109 | 48 | 6 | 0 |
-| 1.16 to 1.16.1 | 113 | 44 | 6 | 0 |
-| 1.16.2 to 1.16.5 | 114 | 43 | 6 | 0 |
-| 1.17 to 1.18.2 | 119 | 39 | 5 | 0 |
-| 1.19 to 1.19.2 | 131 | 28 | 4 | 0 |
-| 1.19.3 | 134 | 27 | 2 | 0 |
-| 1.19.4 to 1.20.2 | 141 | 21 | 1 | 0 |
-| 1.20.3 to 1.20.4 | 143 | 19 | 1 | 0 |
+| 1.8 to 1.8.9 | 71 | 68 | 24 | 0 |
+| 1.9 to 1.9.4 | 82 | 61 | 20 | 0 |
+| 1.10 to 1.10.2 | 85 | 62 | 16 | 0 |
+| 1.11 to 1.11.2 | 91 | 61 | 11 | 0 |
+| 1.12 to 1.12.2 | 93 | 59 | 11 | 0 |
+| 1.13 to 1.13.2 | 102 | 54 | 7 | 0 |
+| 1.14 to 1.14.4 | 108 | 49 | 6 | 0 |
+| 1.15 to 1.15.2 | 109 | 49 | 5 | 0 |
+| 1.16 to 1.16.1 | 113 | 45 | 5 | 0 |
+| 1.16.2 to 1.16.5 | 114 | 44 | 5 | 0 |
+| 1.17 to 1.18.2 | 119 | 40 | 4 | 0 |
+| 1.19 to 1.19.2 | 131 | 29 | 3 | 0 |
+| 1.19.3 | 134 | 28 | 1 | 0 |
+| 1.19.4 to 1.20.2 | 141 | 22 | 0 | 0 |
+| 1.20.3 to 1.20.4 | 143 | 20 | 0 | 0 |
 | 1.20.5 to 1.21.1 | 147 | 16 | 0 | 0 |
 | 1.21.2 to 1.21.5 | 150 | 13 | 0 | 0 |
 | 1.21.6 to 1.21.8 | 151 | 12 | 0 | 0 |
@@ -105,7 +105,7 @@ bold. **Name** says whether the player reads the real name when they aim at it, 
 | Marker | 0 × 0 | 1.17 | Armor Stand, **0.5 × 1.98** (1.8 to 1.16.5) |  |
 | Nautilus | 0.88 × 0.95 | 1.21.11 | Squid (1.8 to 1.21.10) | yes |
 | Oak Boat with Chest | 1.38 × 0.56 | 1.19 | Oak Boat (1.8 to 1.18.2) | yes |
-| Ominous Item Spawner | 0.25 × 0.25 | 1.20.5 | Armor Stand, **0.5 × 1.98** (1.8 to 1.20.4) |  |
+| Ominous Item Spawner | 0.25 × 0.25 | 1.20.5 | a dropped item on an invisible Armor Stand (1.8 to 1.19.3); an Item Display of its item, as large as a dropped one (1.19.4 to 1.20.4) |  |
 | Pale Oak Boat | 1.38 × 0.56 | 1.21.2 | Oak Boat (1.8 to 1.21.1) | yes |
 | Pale Oak Boat with Chest | 1.38 × 0.56 | 1.21.2 | Oak Boat (1.8 to 1.18.2); Oak Boat with Chest (1.19 to 1.21.1) | yes |
 | Panda | 1.3 × 1.25 | 1.14 | Cow, **0.9 × 1.3** (1.8 to 1.8.9); Cow, **0.9 × 1.4** (1.9 to 1.9.4); Polar Bear (1.10 to 1.13.2) | yes |
@@ -247,7 +247,7 @@ These are themselves, but their game is older than the look or the behaviour, so
 | Mannequin | skin (1.8 to 1.21.8) |
 | Nautilus | baby (1.8 to 1.21.1); sitting and tame, armour, saddle (1.8 to 1.21.10) |
 | Oak Boat with Chest | shaking over bubbles (1.8 to 1.12.2) |
-| Ominous Item Spawner | item (1.8 to 1.20.4) |
+| Ominous Item Spawner | growing (1.8 to 1.19.3); growing and turning (1.19.4 to 1.20.4) |
 | Pale Oak Boat | shaking over bubbles (1.8 to 1.12.2) |
 | Pale Oak Boat with Chest | shaking over bubbles (1.8 to 1.12.2) |
 | Panda | shaking its head, sneezing, eating, rolling, sitting and sneezing, personality, what it holds (1.8 to 1.13.2) |

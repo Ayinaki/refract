@@ -99,6 +99,10 @@ export const MADE = {
   block_display: [{ as: 'armor_stand', called: 'its item on the head of an invisible Armor Stand', lost: 'the exact size, all of its state but the way it faces, sliding, glowing and anything under a fifth of a block' }],
   item_display: [{ as: 'armor_stand', called: 'a dropped item on an invisible Armor Stand, or worn by it', lost: 'the exact size, sliding, and turning unless it is a block' }],
   interaction: [{ as: 'armor_stand', called: 'nothing to see, but invisible entities to click all over its area', lost: 'clicks on it while it rides a mob or a player' }],
+  ominous_item_spawner: [
+    { as: 'armor_stand', called: 'a dropped item on an invisible Armor Stand', lost: 'growing' },
+    { as: 'item_display', called: 'an Item Display of its item, as large as a dropped one', lost: 'growing and turning' }
+  ],
   cushion: [
     { as: 'armor_stand', called: 'a Falling Block of a carpet in its color, a quarter as high and clicked a whole block high, with an invisible seat', lost: 'three quarters of its height' },
     { as: 'interaction', called: 'a Block Display of a carpet in its color, four times as high as a carpet' }
