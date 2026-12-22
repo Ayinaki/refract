@@ -216,6 +216,12 @@ impl<S> Ctx<S> {
         self.effects.push(Effect.AskPack(url.copy()))
     }
 
+    /// Asks the host to say when the pack of this client is served, or that it won't be soon. The answer comes as a
+    /// `custom_payload` of the server's on the channel `READY` of `steps.s777_778.packs`.
+    pub fn await_pack(mut self) {
+        self.effects.push(Effect.AwaitPack)
+    }
+
     /// The state `side` of this step was in for packets going `bound` when the handler started.
     pub fn state_at(self, side: Side, bound: Bound) -> State {
         match side {
@@ -281,6 +287,14 @@ impl<S> Ctx<S> {
             return s.value.pack_url.copy()
         }
         return String()
+    }
+
+    /// Whether the host may have a pack for this client in a while (`await_pack`).
+    pub fn pack_coming(self) -> bool {
+        if let s = self.settings {
+            return s.value.pack_coming
+        }
+        return false
     }
 
     // A body whose writer refused a value is not a packet, so the handler has failed.

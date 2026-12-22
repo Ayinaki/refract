@@ -66,6 +66,8 @@ pub struct Settings {
     /// Not the operator's: where this client gets its resource pack, if the host serves it one
     /// (`steps/s777_778/packs.calx`). Empty if not.
     pub pack_url: String = ""
+    /// Whether it may still get one: the host has none for it now and answers `Ctx.await_pack`.
+    pub pack_coming: bool = false
 }
 
 impl Settings {

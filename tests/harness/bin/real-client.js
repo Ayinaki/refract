@@ -14,11 +14,12 @@ import { galleryOf } from '../lib/real-client/gallery.js'
 import { startGate } from '../lib/real-client/gate.js'
 import { errors, newTroubles, rawKeys, troubles, withoutUnread } from '../lib/real-client/logs.js'
 import { install } from '../lib/real-client/mojang.js'
-import { ANSWERS, BY_CHAT, OWN_SENT, READY, SAYS_IT_FAILED, THINKS_MS, answerPack, expected, itemsOf, ownPack, putInByHand, serveOwn } from '../lib/real-client/packs.js'
+import { ANSWERS, BY_CHAT, OFFERED_LATE, OWN_SENT, READY, SAYS_IT_FAILED, THINKS_MS, answerPack, expected, itemsOf, ownPack, putInByHand, serveOwn } from '../lib/real-client/packs.js'
 import { fromMiddle, makePlayer } from '../lib/real-client/player.js'
 import { SCENARIOS, sceneFrom } from '../lib/real-client/scenarios.js'
 import { calciteServer, freshServer, vanillaServer, worldOf } from '../lib/real-client/server.js'
 import { FEET } from '../lib/real-client/tour.js'
+import { slowMojang } from '../lib/texture-fetch.js'
 
 const USAGE = `usage: node bin/real-client.js --version <game version> --out <dir> [options]
 
@@ -42,7 +43,8 @@ scenarios. Linux only. Writes logs, screenshots, report.json and summary.md to -
   --latency <ms>        how late each way is, default 0
   --pack <what>         wait for Refract's resource packs, and when the game asks about one say yes or
                         no. broken: say yes, and the download fails. own: say yes, on a server that
-                        has a pack of its own, with pink diamonds. asked and by-hand: for scenes about
+                        has a pack of its own, with pink diamonds. early: say yes, and join while the
+                        packs are still being made. asked and by-hand: for scenes about
                         the message on 1.8. The settings have to turn the
                         packs on for the version, and trace what is sent
   --slot <n>            picks the ports, default 100`
@@ -60,7 +62,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
   fs.mkdirSync(out, { recursive: true })
   const clientLog = path.join(out, 'client.log')
   const serverLog = path.join(out, 'server.log')
-  let display, server, client, gate, own
+  let display, server, client, gate, own, mojang
   let played = 0
   // Where in the client's log its player was out of the game, between leaving and joining again.
   const gone = []
@@ -68,8 +70,15 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
   try {
     const dir = path.join(work, `server-${kind}`)
     if (pack?.answer === 'own') own = await serveOwn(port + 2, ownPack(version, pack.changes))
-    server = await startServer({ port, dir, logFile: serverLog, properties: own?.properties })
-    if (pack) await server.waitFor(READY, 60000)
+    const joined = new RegExp(`${NAME}.* joined the game`)
+    // The last parts of the file the packs are made from are there two seconds after the player, who waits for the
+    // pack until then. All of it at that point is too much for a machine that draws the game with its processor.
+    const early = pack?.answer === 'early'
+    let comes
+    if (early) mojang = await slowMojang(port + 2, new Promise(resolve => { comes = resolve }).then(() => sleep(2000)), { atOnce: 8 })
+    server = await startServer({ port, dir, logFile: serverLog, properties: own?.properties, source: mojang?.source })
+    if (early) server.waitFor(joined, 600000).then(comes, () => {})
+    else if (pack) await server.waitFor(READY, 60000)
     if (tools) await toolsReady(tools)
     for (const line of ['time set 6000', 'weather clear']) server.command(line)
     display = await startDisplay({ ...size, dir: path.join(work, 'display'), number })
@@ -133,7 +142,6 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
     // Where this visit begins in the two logs. A player can leave and join again.
     let since = { client: 0, server: 0 }
     const gaveUp = () => client.lines.slice(since.client).find(l => REFUSED.test(l)) ?? server.lines.slice(since.server).find(l => left.test(l))
-    const joined = new RegExp(`${NAME}.* joined the game`)
     while (!server.lines.some(l => joined.test(l))) {
       if (!client.alive()) throw new Error('the client ended before it joined')
       if (gaveUp()) throw new Error(`the client did not get in: ${gaveUp().slice(0, 400)}`)
@@ -141,6 +149,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       await sleep(200)
     }
     if (pack) {
+      if (early) await server.waitFor(OFFERED_LATE, 60000).catch(() => { throw new Error('the client was let in without a pack: they took too long to make') })
       for (let i = 0; i < want.late; i++) await reply()
       for (let i = 0; i < want.unasked; i++) await loads(loadedAt, 'the client had not loaded the pack beside the server\'s own a minute after it joined')
       if (!questions) {
@@ -164,6 +173,8 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
     if (pack) {
       const wrong = []
       if (gate.packs.length !== want.fetched) wrong.push(`the client fetched ${gate.packs.length} of Refract's packs, not ${want.fetched}`)
+      const at = (line) => server.lines.findIndex(l => line.test(l))
+      if (early && at(READY) < at(joined)) wrong.push('the packs were ready before the client joined')
       if (own && own.asked() !== 1) wrong.push(`the client asked ${own.asked()} times for the server's own pack`)
       report.checks.push({ name: `pack: ${pack.answer}`, ok: !wrong.length, error: wrong.join('; ') || null, notes: { questions, loadedMs } })
     }
@@ -235,6 +246,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
     await server?.stop()
     report.profile = server?.profile?.() ?? null
     await own?.stop()
+    await mojang?.stop()
     if (display && untouched) sheets(display, path.join(out, 'shots'))
     await display?.stop()
   }
@@ -342,14 +354,14 @@ run(async () => {
   const settings = values.settings ? fs.readFileSync(values.settings, 'utf8') : `debug = true\ntrace = true\ntrace_lines_per_tick = 200\n${packs}`
   if (values.pack && !/^trace = true\s*$/m.test(settings)) throw new Error('--pack reads the trace, so the settings need `trace = true`')
 
-  const startServer = (o) => untouched ? freshServer({ ...o, calcite: values.calcite, plugin: path.resolve(values.plugin), feet: FEET, budgetMs: values.budget }) : calciteServer({ ...o, calcite: values.calcite, plugin: path.resolve(values.plugin), settings, operator, properties: { ...world, ...o.properties } })
+  const startServer = (o) => untouched ? freshServer({ ...o, calcite: values.calcite, plugin: path.resolve(values.plugin), feet: FEET, budgetMs: values.budget }) : calciteServer({ ...o, calcite: values.calcite, plugin: path.resolve(values.plugin), settings: o.source ? `${settings}\nnewer_textures_source = "${o.source}"\n` : settings, operator, properties: { ...world, ...o.properties } })
   // The server takes 20 seconds until it has its packs, and the game is downloaded meanwhile. Not when another server
   // comes first, or when it has to be told of a pack that isn't made yet. The session waits for it and says what went wrong.
-  let early = null
-  if (!control && pack?.answer !== 'own') {
+  let ahead = null
+  if (!control && !['own', 'early'].includes(pack?.answer)) {
     fs.mkdirSync(path.join(out, 'refract'), { recursive: true })
     const start = () => startServer({ port, dir: path.join(work, 'server-calcite'), logFile: path.join(out, 'refract', 'server.log') })
-    early = start().then(async server => {
+    ahead = start().then(async server => {
       // Calcite counts a server nobody has set up after three minutes, and a visit takes two of them. So when the
       // display is late, this one goes and another comes when the display is there.
       if (!untouched || !values.tools || await toolsReady(values.tools, 40000).then(() => true, () => false)) return server
@@ -358,7 +370,7 @@ run(async () => {
       await toolsReady(values.tools)
       return start()
     })
-    early.catch(() => {})
+    ahead.catch(() => {})
   }
 
   const began = Date.now()
@@ -387,7 +399,7 @@ run(async () => {
     baseline,
     pack,
     untouched,
-    startServer: (o) => early ?? startServer(o)
+    startServer: (o) => ahead ?? startServer(o)
   })
   reports.push(main)
   const text = summary(version, reports)

@@ -7,7 +7,7 @@ import { cacheRoot, repoRoot } from '../lib/paths.js'
 import { slotFor, taskFrom } from '../lib/ports.js'
 import { runFetching } from '../lib/texture-fetch.js'
 import { runAsked } from '../lib/textures-asked.js'
-import { runFirstStart, runFresh, runRestarts, runSlowAnswer, runTextures, runUpdate } from '../lib/textures.js'
+import { runEarly, runFirstStart, runFresh, runRestarts, runSlowAnswer, runTextures, runUpdate } from '../lib/textures.js'
 import { PROTOCOLS, toProtocol } from '../lib/versions.js'
 
 const USAGE = `usage: node bin/textures.js (--task <name> | --slot <n>) [options]
@@ -31,6 +31,7 @@ keeps, and with 1.8 bots that are asked in the chat. One server runs at a time.
                      It loads every core, so run it where nobody else works (default "none")
   --tight <a,b>      also join one that gave the plugin a tenth of the usual time while the packs were made
                      (default "none")
+  --early <a,b>      also join one while it makes its packs, all at once (default "none")
   --fetch <a,b>      only these fetches, or "none" (default all)
   --no-asked         leave out the message on 1.8
   --plugin <path>    default build/plugin/refract.calcite
@@ -50,6 +51,7 @@ run(async () => {
     empty: { type: 'string', default: 'none' },
     busy: { type: 'string', default: 'none' },
     tight: { type: 'string', default: 'none' },
+    early: { type: 'string', default: 'none' },
     fetch: { type: 'string' },
     'no-asked': { type: 'boolean' },
     plugin: { type: 'string' },
@@ -97,6 +99,12 @@ run(async () => {
     firstStarts.push(first)
     log(`a first start, ${when}: ${first.ok ? 'PASS' : 'FAIL'} ${first.problems.join(' | ')} up after ${first.startedAfter} ms, packs ${first.packsAfter} ms later${first.pausedFirst ? ', after the pause' : ''}, ${first.dropped} calls dropped, the slowest took ${first.profile?.slowestMs} ms`)
     for (const r of first.runs) log(`  ${r.answer}: ${r.problems.length ? r.problems.slice(0, 6).join(' | ') : 'ok'}`)
+  }
+  if (values.early !== 'none') {
+    const early = await runEarly({ protocols: values.early.split(',').map(v => toProtocol(v.trim())), task: slot, plugin, calcite: values.calcite, logDir: path.join(logDir, 'early'), log })
+    firstStarts.push(early)
+    log(`players who come while the packs are made: ${early.ok ? 'PASS' : 'FAIL'} ${early.problems.join(' | ')}`)
+    for (const r of early.runs) log(`  ${r.answer}: ${r.problems.length ? r.problems.slice(0, 6).join(' | ') : 'ok'}, in the world after ${r.times?.spawn} ms`)
   }
   const fetching = values.fetch === 'none' ? { ok: true, cases: [] } : await runFetching({ task: slot, plugin, calcite: values.calcite, logDir: path.join(logDir, 'fetch'), log, only })
   const clients = []

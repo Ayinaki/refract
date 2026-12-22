@@ -24,6 +24,16 @@
     {"wait": 150},
     {"shot": "a fireball without a thrower"},
     {"wait": 150},
-    {"shot": "and a little later"}
+    {"shot": "and a little later"},
+    {"wait": 1000},
+    {"command": "kill @e[tag=flies]"},
+    {"command": "summon minecraft:wind_charge 0.5 -58.5 3 {Motion:[0.0d,0.0d,0.0d],acceleration_power:0.0d,Tags:[hit]}"},
+    {"stand": [0.5, 0, 0.5], "look": [0.5, 1.66, 3]},
+    {"wait": 1000},
+    {"shot": "one that hangs in the air"},
+    {"left": 80},
+    {"wait": 1000},
+    {"shot": "hit away"},
+    {"expect": "entity @e[type=minecraft:wind_charge,tag=hit,x=-10,y=-60,z=8,dx=20,dy=20,dz=100]"}
   ]
 }

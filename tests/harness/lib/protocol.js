@@ -167,11 +167,13 @@ export function serializePacket (versionData, state, direction, name, params, op
 }
 
 /**
- * `payloads` for `version` without the pings Refract puts behind each change of a slot for 1.17
- * (docs/steps/notes/s755_756.md), for a sweep that wants one packet for one.
+ * `payloads` for `version` without what Refract asks the client behind a change of a slot, for a sweep that wants one
+ * packet for one: a ping for 1.17 (docs/steps/notes/s755_756.md), and up to 1.16.5 a `transaction` that wasn't accepted,
+ * on window 0 (engine/steady.calx).
  */
 export function withoutPings (version, payloads) {
-  if (version.protocol !== 755) return payloads
-  const ping = packetTable(version, 'play', 'toClient').byName.get('ping')
-  return payloads.filter(p => p[0] !== ping)
+  const { protocol } = version
+  if (protocol > 755) return payloads
+  const asked = packetTable(version, 'play', 'toClient').byName.get(protocol === 755 ? 'ping' : 'transaction')
+  return payloads.filter(p => p[0] !== asked || (protocol < 755 && (p[1] !== 0 || p.at(-1) !== 0)))
 }

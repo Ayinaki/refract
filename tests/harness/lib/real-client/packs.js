@@ -18,13 +18,15 @@ export const READY = /Newer textures are ready/
 
 /** The server's own pack on its way to the game, in Refract's trace. */
 export const OWN_SENT = /S>C \w+ add_resource_pack/
+/** What the server logs when Refract offers its pack to a player who waited for it, or came to the server before it. */
+export const OFFERED_LATE = /S>C play custom_payload .*=> .*(?:resource_pack_send|add_resource_pack)/
 
 /**
  * What a run can be about. `yes` and `no`: what the player says. `broken`: yes, and the download is
  * not there. `own`: yes, on a server that has a pack of its own. `asked`, on 1.8: nothing at join, and yes
  * once the scene has clicked its way there in the chat. `by-hand`, on 1.8: the player has put the pack in themselves.
  */
-export const ANSWERS = ['yes', 'no', 'broken', 'own', 'asked', 'by-hand']
+export const ANSWERS = ['yes', 'no', 'broken', 'own', 'early', 'asked', 'by-hand']
 /** Those that begin with the message in 1.8's chat, on a server with the settings it comes with. */
 export const BY_CHAT = ['asked', 'by-hand']
 

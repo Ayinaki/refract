@@ -64,20 +64,20 @@ fn shown(client: i32, name: str) -> Shown ! Error {
 
 @test
 fn a_wind_charge_floats_and_goes_no_faster_by_itself() ! Error {
-    // The client, the type it is shown (an object number up to 1.13.2, a small fireball 64 and a snowball 61),
+    // The client, the type it is shown (an object number up to 1.13.2, a small fireball 64 and a shulker's bullet 67),
     // whether the spawn has the speed, and what comes after it.
     let want: [(i32, i32, bool, str); 14] = [
         (47, 64, true, "entity_velocity"),
-        (107, 64, true, "entity_velocity"),
-        (110, 64, true, "entity_velocity"),
-        (210, 61, false, "entity_metadata entity_velocity"),
-        (340, 61, false, "entity_metadata entity_velocity"),
-        (404, 61, false, "entity_metadata entity_velocity"),
-        (498, 70, false, "entity_metadata entity_velocity"),
-        (578, 71, false, "entity_metadata entity_velocity"),
-        (754, 78, false, "entity_metadata entity_velocity"),
-        (758, 83, false, "entity_metadata entity_velocity"),
-        (764, 92, false, "entity_metadata entity_velocity"),
+        (107, 67, false, "entity_velocity"),
+        (110, 67, false, "entity_velocity"),
+        (210, 67, false, "entity_velocity"),
+        (340, 67, false, "entity_velocity"),
+        (404, 67, false, "entity_velocity"),
+        (498, 63, false, "entity_velocity"),
+        (578, 64, false, "entity_velocity"),
+        (754, 71, false, "entity_velocity"),
+        (758, 76, false, "entity_velocity"),
+        (764, 84, false, "entity_velocity"),
         (765, 113, false, "entity_velocity"),
         (766, 117, false, "entity_velocity"),
         (767, 117, true, "entity_velocity"),
