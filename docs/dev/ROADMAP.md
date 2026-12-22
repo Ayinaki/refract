@@ -20,9 +20,9 @@ Take an entry out in the pull request that fixes it, and add what you find.
 ### Textures
 
 - **Most newer blocks have no look of their own.** With the texture pack, 1.14.4 shows 242 of the 635 blocks it lacks as themselves,
-  1.16.5 211 of 548, 1.18.2 155 of 413, 1.21.1 68 of 251, and 1.8 three. 1.9 to 1.13.2, 1.19 to 1.20.6 and 1.21.2 to 26.3 show none
-  yet. *Measured.* Which blocks, and why not the others, is in [BLOCK_LOOKS](../BLOCK_LOOKS.md). Next: 1.13, 1.19 to 1.20.6 and 1.21.2 to
-  26.3, then 1.8 to 1.12.2.
+  1.16.5 211 of 548, 1.18.2 155 of 413, 1.20.1 95 of 308, 1.21.1 68 of 251, and 1.8 three. 1.9 to 1.13.2 and 1.21.2 to 26.3 show none yet.
+  *Measured.* Which blocks, and why not the others, is in [BLOCK_LOOKS](../BLOCK_LOOKS.md). Next: 1.13 and 1.21.2 to 26.3, then 1.8 to
+  1.12.2.
 - **A block with its own look can be picked as its carrier.** In creative on 1.21.3 and older a middle click on deepslate gives a note
   block, because the game picks by itself. *Read in code.* Start: `engine/steps/s777_778/looks.calx`.
 - **After a plugin's resource pack** players on 1.20.3 to 1.21.1 see stand-ins, because nobody knows which files that pack has. From 1.21.2 on they
@@ -69,7 +69,9 @@ packets. What is left:
   - A block the client breaks with one click and the server doesn't: a lantern, a candle or an amethyst cluster as a plant or a
     torch. The player sees it go, come back, and go for good when the server is through. No speed helps against a hardness of 0,
     only another stand-in, which is why infested stone is plain stone from 1.13 to 1.16.5.
-  - A block that takes the client four ticks or less by itself can be gone before the help is there. It comes back once.
+  - A block that takes the client four ticks or less by itself can be gone before the help is there. It comes back once. With the texture
+    pack that is, on 1.19 to 1.19.4, what goes as a chorus flower or as cherry leaves: cherry and pale oak planks, pale oak wood, copper grates and
+    trial spawners. `cost` in `tools/textures/match.js` could prefer a carrier that is slower than the block over one that is faster.
   - While a dig is hurried, the arm of a client before 1.20.5 swings too fast to be seen, from about twice the speed on. *Seen* in
     Mojang's clients.
   - What a tool may harvest is not looked at, only what it digs: a wooden pickaxe on copper is as slow as the stand-in lets it be.
