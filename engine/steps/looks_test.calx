@@ -172,7 +172,8 @@ fn above(client: i32, registry: Registry) -> List<i32> {
     let all = protocols()
     var out = List<i32>()
     for i in 1usize..all.len() {
-        if all[i - 1] < client or all[i] > SERVER {
+        // 1.13.1's tables: see `below`.
+        if all[i - 1] < (if client == 401 { 404 } else { client }) or all[i] > SERVER {
             continue
         }
         let step = maps.table(all[i - 1], all[i], registry)!
