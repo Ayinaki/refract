@@ -66,10 +66,6 @@ packets. What is left:
 
 ### Blocks
 
-- **Several slow blocks clicked away quickly in a row** on 1.18.2 and older, blocks that break at one click for the client
-  only (lanterns, candles, amethyst, bamboo, eggs). Of those clicked within about half a second of each other one can come
-  back once, because the server finishes one block at a time. *Measured* in Mojang's own 1.8.9 and 1.12.2. One at a time they
-  break. Start: `engine/steps/s758_759/digs.calx`, which could keep the lost dig and send it again.
 - **Digs of a stand-in take as long as the real block's**, since the client gets the server's speed for them
   (`engine/dig_speed.calx`). What is left of blocks that go too early or too slowly:
   - A block the client breaks with one click and the server doesn't: a lantern, a candle or an amethyst cluster as a plant or a
