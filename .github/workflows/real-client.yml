@@ -340,6 +340,9 @@ jobs:
         run: |
           mkdir -p build/plugin
           cp "$RUNNER_TEMP/bundle/refract.calcite" build/plugin/
+          # Never for main: the version to update from.
+          GH_TOKEN="${{ github.token }}" gh release download v0.2.0 -R "$GITHUB_REPOSITORY" -p refract.calcite -D "$RUNNER_TEMP/before"
+          BOTS="${BOTS//BEFORE/$RUNNER_TEMP/before/refract.calcite}"
           IFS=';' read -ra programs <<< "$BOTS"
           failed=0
           number=0
