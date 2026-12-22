@@ -25,29 +25,36 @@ export function partsOf (definition, props) {
 /**
  * A function that says how `jar`'s game draws a state, as a text that is the same for two states drawn
  * the same, whatever their models are called. Null for one it draws nothing of, or by code. With `loose`
- * the text leaves out which faces another block hides, which only spares the game some work.
+ * the text leaves out what hardly shows: which faces another block hides, and how
+ * the faces are shaded.
  */
 export function drawings (jar, loose = false) {
+  const draw = drawer(jar, loose)
+  return (block, props) => {
+    const file = `blockstates/${block}.json`
+    return jar.has(file) ? draw(partsOf(jar.json(file), props)) : null
+  }
+}
+
+/** What `drawings` says of the parts that draw a state, with `jar`'s models. */
+export function drawer (jar, loose = false) {
   const models = new Map()
   const model = name => {
     if (!models.has(name)) {
       const { elements, textures, flat } = resolve(jar, name)
       const all = elements?.map(({ from, to, rotation: r, shade = true, faces }) => [
-        from, to, r && [r.origin, r.axis, r.angle, r.rescale ?? false], shade,
+        from, to, r && [r.origin, r.axis, r.angle, r.rescale ?? false], loose || shade,
         SIDES.filter(side => faces[side]).map(side => {
           const { uv, cullface, rotation = 0, tintindex, texture: t } = faces[side]
           return [side, uv, loose || cullface, rotation, tintindex, texture(textures, t)]
         })
       ])
-      models.set(name, elements?.length ? JSON.stringify([all, flat]) : null)
+      models.set(name, elements?.length ? JSON.stringify([all, loose || flat]) : null)
     }
     return models.get(name)
   }
   const known = new Map()
-  return (block, props) => {
-    const file = `blockstates/${block}.json`
-    if (!jar.has(file)) return null
-    const parts = partsOf(jar.json(file), props)
+  return parts => {
     const key = JSON.stringify(parts)
     if (!known.has(key)) {
       const all = parts.map(p => [p].flat().map(({ model: m, ...turned }) => [model(m), turned]))

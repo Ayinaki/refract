@@ -21,7 +21,7 @@ import { Jar, VERSION, fetchJar, locate } from './jar.js'
 import { BLOCKS } from './looks.js'
 import { above, below } from './mappings.js'
 import { Bytes, finish, plan, recipe } from './recipe.js'
-import { faults } from './verify.js'
+import { faults, strangers } from './verify.js'
 import { met } from './wanted.js'
 
 const HERE = fileURLToPath(new URL('./', import.meta.url))
@@ -119,11 +119,12 @@ async function make (entry, world, minecraftData) {
   }
   const blocks = BLOCKS[version]?.(files)
   if (blocks) looks.push(...blocks.swaps.map(([name, as]) => ({ id: itemId(name), name, as })))
+  const list = entry.blocks && dataFile(minecraftData, version, 'blocks')
   const chosen = entry.blocks && chooseBlocks({
     ...world,
     newest: world,
     client: { jar: client, facts: factsOf(FACTS, version, client) },
-    list: dataFile(minecraftData, version, 'blocks'),
+    list,
     protocol,
     down: below(protocol),
     up: above(protocol)
@@ -143,6 +144,7 @@ async function make (entry, world, minecraftData) {
     files: files.files,
     items: looks.sort((a, b) => a.id - b.id),
     lacks,
+    list,
     chosen,
     states: runs(chosen?.pairs ?? (blocks ? blockPairs(blocks.show, blocks.clear, below(protocol)) : []))
   }
@@ -252,7 +254,8 @@ async function main () {
   })
   const wrong = there.flatMap((p, i) => {
     const zip = new Jar(p.version, '', fs.readFileSync(path.join(OUT, `${done.sizes[i].sha1}.zip`)))
-    return faults(zip, p.client, p.protocols[0]).map(f => `${p.version}: ${f}`)
+    const seen = p.chosen ? strangers(zip, p.client, newest, p.chosen.shown, p.list) : []
+    return [...faults(zip, p.client, p.protocols[0]), ...seen].map(f => `${p.version}: ${f}`)
   })
   if (wrong.length) throw new Error(`${wrong.length} faults in the packs:\n${wrong.slice(0, 40).join('\n')}`)
   const { parts, files } = first.where
