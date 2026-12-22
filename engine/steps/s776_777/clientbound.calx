@@ -10,6 +10,7 @@ import steps.s776_777.store.{CUSHION, FALLING_BLOCK, MAP_DECORATIONS_776, PLAYER
 import types.chunk.{sections}
 import types.item.{SetOf}
 import types.lpvec
+import types.map_marks.{older_mark}
 import types.metadata
 import types.particle.{particle}
 import types.recipe.{recipe_display, slot_display}
@@ -652,8 +653,7 @@ fn stat(s: Store, category: i32, id: i32) -> i32? ! Error {
     return some(id)
 }
 
-/// `map` (vanilla `map_item_data`): decorations of the five types 26.3 added are left out
-/// (inferred: 26.2 has nothing that looks like them).
+/// `map` (vanilla `map_item_data`): the five marks 26.3 added become a red cross.
 pub struct MapData {}
 
 impl Handler<Store> for MapData {
@@ -664,25 +664,17 @@ impl Handler<Store> for MapData {
         ctx.w.present(has)
         if has {
             let n = try ctx.r.count(MAX_LIST)
-            var kept = 0
-            var body = Writer.new()
+            ctx.w.varint(i32.wrap(n))
             for _ in 0usize..n {
-                var one = Writer.new()
-                let kind = try ctx.r.varint()
-                one.varint(kind)
-                try ctx.r.copy_to(mut one, 3usize)
+                ctx.w.varint(older_mark(try ctx.r.varint(), MAP_DECORATIONS_776))
+                // X, Z, rotation.
+                try ctx.r.copy_to(mut ctx.w, 3usize)
                 let named = try ctx.r.present()
-                one.present(named)
+                ctx.w.present(named)
                 if named {
-                    try copy_nbt(mut ctx.r, mut one)
-                }
-                if kind < MAP_DECORATIONS_776 {
-                    body.raw(one.into_bytes())
-                    kept += 1
+                    try copy_nbt(mut ctx.r, mut ctx.w)
                 }
             }
-            ctx.w.varint(kept)
-            ctx.w.raw(body.into_bytes())
         }
         ctx.r.copy_rest_to(mut ctx.w)
     }

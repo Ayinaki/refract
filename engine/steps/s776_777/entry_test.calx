@@ -204,12 +204,12 @@ fn custom_statistics_move_down_past_the_straw_bed() {
 }
 
 @test
-fn new_map_decorations_are_left_out() {
+fn new_map_marks_are_a_red_cross() {
     // Map 1, scale 0, unlocked: an abandoned camp (35) and a frame (1), no colours.
     let camp = "2300000000"
     let frame = "0100000000"
     let out = play("map", "0100000102{camp}{frame}00")
-    assert(out == ["{cb("map")}:0100000101{frame}00"], "{out}")
+    assert(out == ["{cb("map")}:01000001021a00000000{frame}00"], "{out}")
 }
 
 // Entity 9, a cushion (33), at 8.5 64 -2.5, and what the client is told of its place.
