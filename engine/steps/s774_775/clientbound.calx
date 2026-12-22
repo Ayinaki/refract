@@ -27,6 +27,15 @@ const CLICK_774: i32 = 1601
 const EVENT_BREAK: i32 = 2001
 const EVENT_BRUSHED: i32 = 3008
 
+/// Categories of `statistics` (the `stat_type` registry, the same in both reports).
+const STAT_MINED: i32 = 0
+const STAT_KILLED: i32 = 6
+
+/// What 26.1 added: two blocks and an item (both registry reports).
+const GOLDEN_DANDELION_BLOCK: i32 = 158
+const POTTED_GOLDEN_DANDELION: i32 = 424
+const GOLDEN_DANDELION: i32 = 230
+
 /// `set_time`: 26.1 sends the game time and the world clocks that changed; 1.21.11 wants the
 /// game time, one day time and whether it advances. The day time is the player's dimension's
 /// clock, carried forward at its rate from when it last changed. Until that clock is known the
@@ -162,6 +171,38 @@ impl Handler<Store> for EntityMetadata {
             try metadata.value(ctx.store.down, entry.serializer, mut ctx.r, mut ctx.w)
         }
         ctx.w.u8(metadata.END)
+    }
+}
+
+/// `statistics` (vanilla `award_stats`): the block or item of each statistic mapped (by its
+/// category, the `stat_type` registry: 0 mined, 1 to 5 items, 6 killed, 7 killed by, 8 custom).
+/// Entity types and custom statistics are the same in both reports. The golden dandelion's, which
+/// 1.21.11 lacks, are left out.
+pub struct AwardStats {}
+
+impl Handler<Store> for AwardStats {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(MAX_LIST)
+        var kept = 0
+        var body = Writer.new()
+        for _ in 0usize..n {
+            let category = try ctx.r.varint()
+            var id = try ctx.r.varint()
+            let value = try ctx.r.varint()
+            if category == STAT_MINED {
+                if id == GOLDEN_DANDELION_BLOCK or id == POTTED_GOLDEN_DANDELION { continue }
+                id = try ctx.store.down.ids.block(id)
+            } else if category < STAT_KILLED {
+                if id == GOLDEN_DANDELION { continue }
+                id = try ctx.store.down.ids.item(id)
+            }
+            body.varint(category)
+            body.varint(id)
+            body.varint(value)
+            kept += 1
+        }
+        ctx.w.varint(kept)
+        ctx.w.raw(body.into_bytes())
     }
 }
 
