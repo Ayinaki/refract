@@ -985,7 +985,13 @@ looks for what a real client needs of them. From 1.16.2 to 1.18.1 a client disco
 "Incomplete server tags" when a tag its own code names is missing. No packet schema knows those
 names and no bot asks for them, so this went unseen until Mojang's own 1.16.5 client was run. They are in
 `tests/harness/lib/required-tags.json`, read from the client jars. The sweep also checks
-that tags hold IDs the client has, and the members of some that a newer version renamed or dropped.
+that tags hold IDs the client has, and the members of some that a newer version renamed, dropped or cut down.
+
+Every tag of the server was compared with the client's own once, on all 43 versions (1.13 to 26.4). What a player
+notices of the differences is in the sweep: `dirt`, which decides whether a flower is planted at once, the blocks that are heard
+when walking through them, and the lamp that stands in for copper bulbs and was dug with their tools. The rest are the server's own newer
+rules, which it goes by whatever the client believes, or tags only a server reads. What planting looks and sounds like is in
+`tests/harness/scenes/planting.json`, for [Mojang's own client](REAL_CLIENTS.md).
 
 ```sh
 node tests/harness/bin/tags.js build/xlate
