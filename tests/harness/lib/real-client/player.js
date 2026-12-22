@@ -52,6 +52,14 @@ export function slotPoint (display, screen, slot, { rows = 3 } = {}) {
   return [(left + x + 8) * GUI_SCALE, (top + y + 8) * GUI_SCALE]
 }
 
+/**
+ * The right edge of the hotbar, as { x, y, w, h }. It lets nothing through and looks the same in every version, so a screen that
+ * shows it as it is has no window, menu or loading screen over the game: `EDGE`, for as many rows.
+ */
+export const edgeOfHotbar = ({ width, height }) => ({ x: width / 2 + 89 * GUI_SCALE, y: height - 20 * GUI_SCALE, w: 2 * GUI_SCALE, h: 18 * GUI_SCALE })
+const EDGE = [71, 0].map(grey => String.fromCharCode(grey).repeat(3 * GUI_SCALE)).join('')
+export const uncovered = (edge) => edge === EDGE.repeat(18 * GUI_SCALE)
+
 /** The point so many interface pixels right of and below the middle of the screen. */
 export function fromMiddle (display, [x, y]) {
   return [display.width / 2 + x * GUI_SCALE, display.height / 2 + y * GUI_SCALE]
@@ -94,6 +102,22 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, qu
       const heard = await client.waitFor(new RegExp(`\\[CHAT\\] \\[Server: ${said}`), most, from).then(() => true, () => false)
       if (heard) await pause(DONE)
     },
+    /**
+     * Waits until the game itself is on the screen with nothing over it, or, with `covered`, until a window or a menu is. Says
+     * whether that came: a scene goes on without it, and what it does then shows what is wrong.
+     */
+    async seesGame (most = 10000, { covered = false } = {}) {
+      const { x, y, w, h } = edgeOfHotbar(display)
+      const began = Date.now()
+      while (uncovered(display.part(x, y, w, h)) === covered) {
+        if (Date.now() - began > most || lost()) return false
+        await sleep(50)
+      }
+      // It is drawn before it takes keys and clicks.
+      await pause(DONE)
+      return true
+    },
+    seesWindow: (most = 3000) => t.seesGame(most, { covered: true }),
     isOut: () => Boolean(lost()),
     client,
     server,
@@ -198,12 +222,12 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, qu
      */
     async sameInventory (label) {
       display.key('e')
-      await pause(900)
+      await t.seesWindow()
       display.pointer(5, 5)
       await pause(400)
       const file = path.join(shotsDir, t.shot(`${label} inventory`))
       display.key('Escape')
-      await pause(400)
+      await t.seesGame(3000)
       const slots = [...Array(27).keys()].map(main => ({ main })).concat([...Array(9).keys()].map(hotbar => ({ hotbar })))
       const picture = readPng(fs.readFileSync(file))
       const looks = slots.map(slot => pixels(picture, ...slotPoint(display, 'inventory', slot).map(v => v - 8 * GUI_SCALE), 16 * GUI_SCALE, 16 * GUI_SCALE))

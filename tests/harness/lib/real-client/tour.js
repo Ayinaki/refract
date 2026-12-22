@@ -30,7 +30,8 @@ export async function tour (t) {
   const soon = (what, ready) => t.until(what, ready, 3000)
 
   await t.check('see the world where a new player starts', async () => {
-    await t.sleep(3000)
+    await t.seesGame()
+    await t.sleep(2000)
     t.shot('spawn')
   })
 
@@ -141,8 +142,7 @@ export async function tour (t) {
   await t.check('craft sticks from the planks', async (notes) => {
     await set(TARGET, 'crafting_table')
     await client.rightClick()
-    // Nothing says when the window is open, and clicks before that go nowhere.
-    await t.sleep(800)
+    await t.seesWindow()
     await click('crafting', { hotbar: 0 })
     await click('crafting', { grid: 1 }, 3)
     await click('crafting', { grid: 4 }, 3)
@@ -182,7 +182,8 @@ export async function tour (t) {
     // The upper of the two buttons, in the same place in every version.
     await t.clickAt(fromMiddle(display, [0, Math.floor(display.height / 8) + 82 - display.height / 4]))
     await t.until('the player living', async () => await health(t, t.name) > 0, 8000)
-    await t.sleep(1500)
+    await t.seesGame()
+    await t.sleep(700)
     t.shot('alive again')
   })
 
@@ -198,11 +199,15 @@ export async function tour (t) {
     const where = async () => /the_nether/.test(await server.ask(`data get entity ${t.name} Dimension`, /entity data/))
     await t.until('the player being in the Nether', where, 30000)
     t.worldChanged()
-    await t.sleep(3000)
+    // The server is there first. The game hears of this when it is there too, and then still loads the world.
+    await t.tell('weather clear', 'Set the weather', 2000)
+    await t.seesGame()
+    await t.sleep(1000)
     t.shot('the Nether')
     await t.stand(PLAYER, [0.5, 1, 10])
     t.worldChanged()
-    await t.sleep(1500)
+    await t.seesGame()
+    await t.sleep(700)
     expect(!await where(), 'the player is still in the Nether')
     t.shot('back from the Nether')
   })

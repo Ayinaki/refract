@@ -255,15 +255,20 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       heard?.()
       if (questions && !usesList) await reply()
       await hears()
-      await sleep(2000)
+      await player.seesGame()
+      await sleep(1000)
     }
     // Out by the last button of the game's menu, to the list of servers.
     player.leave = async () => {
       const middle = [0, Math.floor(size.height / GUI_SCALE / 4) + 114 - size.height / GUI_SCALE / 2]
       const from = server.lines.length
       if (!usesList) writeList()
-      display.key('Escape')
-      await sleep(1000)
+      // A game that still loads the world takes no key, and one that is busy opens its menu late.
+      await player.seesGame()
+      for (let n = 0; n < 3; n++) {
+        display.key('Escape')
+        if (await player.seesWindow(4000)) break
+      }
       player.shot('the game\'s menu')
       since = { client: client.lines.length, server: Infinity }
       gone.push([client.lines.length, Infinity])
