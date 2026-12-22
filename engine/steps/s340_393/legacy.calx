@@ -10,6 +10,8 @@ import std.json.{Json, parse}
 
 const COLOURS: [str; 16] = ["black", "dark_blue", "dark_green", "dark_aqua", "dark_red", "dark_purple", "gold", "gray", "dark_gray", "blue", "green", "aqua", "red", "light_purple", "yellow", "white"]
 const COLOUR_CODES: [rune; 16] = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f']
+// The longest text NBT holds, if every letter takes two bytes.
+const MAX_TEXT: usize = 32767
 const STYLES: [str; 5] = ["obfuscated", "bold", "strikethrough", "underlined", "italic"]
 const STYLE_CODES: [rune; 5] = ['k', 'l', 'm', 'n', 'o']
 
@@ -36,6 +38,38 @@ pub fn team_look(colour: i32) -> Look {
 pub fn legacy(source: String, limit: usize) -> String {
     let out = written(source, Look {}, some(Look {}), limit)
     return out.text
+}
+
+// What the client puts before an item's name of its own and a line of its lore (`ItemStack.getTooltip`, 1.12.2 jar).
+// 1.13 draws both in the same way, but there a component's colour leaves it slanted.
+fn slanted(colour: rune?) -> Look {
+    return Look { colour: colour, styles: 16 }
+}
+
+/// An item's name. It starts with a reset if it isn't slanted, as those the game gives aren't.
+pub fn item_name(source: String) -> String {
+    return written(source, slanted(none), some(slanted(none)), MAX_TEXT).text
+}
+
+/// A line of an item's lore, which is letters up to 1.13.2.
+pub fn lore(source: String) -> String {
+    return written(source, slanted(some('5')), some(slanted(some('5'))), MAX_TEXT).text
+}
+
+/// `text` without its codes.
+pub fn uncoded(text: String) -> String {
+    var out = String()
+    var code = false
+    for ch in text.runes() {
+        if code {
+            code = false
+        } else if ch == '§' {
+            code = true
+        } else {
+            out.push(ch)
+        }
+    }
+    return out
 }
 
 /// A team's prefix for names in the look `team`. It leaves the names behind it in that look.
@@ -269,6 +303,22 @@ fn a_component_becomes_codes() {
         let got = legacy(String(source), 64)
         assert(got == expected, "{source}: {got}")
     }
+}
+
+@test
+fn an_item_s_name_and_lore_keep_their_looks() {
+    for (source, name, line) in [
+        ("\{\"text\":\"a\"\}", "a", "a"),
+        ("\{\"text\":\"a\",\"italic\":false\}", "§ra", "§5a"),
+        ("\{\"text\":\"a\",\"color\":\"gray\",\"italic\":false\}", "§7a", "§7a"),
+        ("\{\"text\":\"a\",\"color\":\"red\",\"bold\":true\}", "§c§l§oa", "§c§l§oa"),
+        ("\{\"text\":\"\",\"italic\":false,\"extra\":[\{\"text\":\"Click\",\"color\":\"green\"\},\" me\"]\}", "§aClick§r me", "§aClick§5 me"),
+        ("\"§6Old\"", "§6Old", "§6Old"),
+    ] {
+        assert(item_name(String(source)) == name, "{source}: {item_name(String(source))}")
+        assert(lore(String(source)) == line, "{source}: {lore(String(source))}")
+    }
+    assert(uncoded(String("§rLeaf §c§lLitter§")) == "Leaf Litter")
 }
 
 @test

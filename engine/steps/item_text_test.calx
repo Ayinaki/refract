@@ -1,0 +1,71 @@
+/// The name and lore of an item through the whole chain, as each older game reads them.
+module steps.item_text_test
+
+import gen.packets.{packet_names}
+import gen.versions.{protocols}
+import nbt.tag.{Form, write}
+import pipeline.{Atlas, Mode, Output, Translator}
+import state.{Bound, State}
+import std.nbt.{parse_snbt}
+import steps.all.{step_between}
+import wire.{Writer, to_hex}
+
+const SERVER: i32 = 779
+const DIAMOND: i32 = 1035
+const CUSTOM_NAME: i32 = 6
+const LORE: i32 = 11
+
+const NAME: str = "\{text:\"\",italic:false,extra:[\{text:\"Rubber \",color:\"#FF5556\"\},\{translate:\"item.minecraft.diamond\",bold:true\}]\}"
+const LINE: str = "\{text:\"Click me\",color:\"gray\",italic:false\}"
+
+// What a client gets for a diamond with that name and line, in hexadecimal.
+fn sent(client: i32) -> String ! Error {
+    var atlas = Atlas.new(protocols(), packet_names, step_between)
+    var t = try Translator.new(mut atlas, client, SERVER, Mode.Strict)
+    t.set_state(State.Play)
+    var w = Writer.new()
+    w.varint(0)
+    w.varint(0)
+    w.i16(36)
+    w.varint(1)
+    w.varint(DIAMOND)
+    w.varint(2)
+    w.varint(0)
+    w.varint(CUSTOM_NAME)
+    write(mut w, Form.Nameless, some(try parse_snbt(NAME)))
+    w.varint(LORE)
+    w.varint(1)
+    write(mut w, Form.Nameless, some(try parse_snbt(LINE)))
+    var id = 0
+    for (i, name) in packet_names(SERVER, State.Play, Bound.Clientbound).enumerate() {
+        if name == "set_slot" { id = i32.wrap(i) }
+    }
+    var out = Output.new()
+    _ = t.clientbound(id, w.into_bytes(), mut out)
+    assert(out.problems.is_empty() and out.to_client.len() == 1usize, "client {client}: {out.problems}")
+    return to_hex(out.body(out.to_client[0]))
+}
+
+fn hex(text: str) -> String {
+    return to_hex(String(text).to_bytes())
+}
+
+@test
+fn a_name_and_lore_keep_their_colours_and_words() ! Error {
+    for client in [47, 107, 340] {
+        let got = try sent(client)
+        // As letters no key can be looked up, so it is in English.
+        assert(got.contains(hex("§cRubber §r§lDiamond")) and got.contains(hex("§7Click me")), "{client}: {got}")
+    }
+    for client in [393, 404] {
+        let got = try sent(client)
+        assert(got.contains(hex("item.minecraft.diamond")) and got.contains(hex("§7Click me")), "{client}: {got}")
+    }
+    for client in [477, 498, 578] {
+        let got = try sent(client)
+        // 1.15.2 knows no other colours than the 16 with a name.
+        assert(got.contains(hex("\"color\":\"red\"")) and not got.contains(hex("#FF5556")) and got.contains(hex("\"color\":\"gray\"")), "{client}: {got}")
+    }
+    let got = try sent(735)
+    assert(got.contains(hex("#FF5556")), "{got}")
+}
