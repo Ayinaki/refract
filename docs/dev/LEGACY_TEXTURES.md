@@ -17,13 +17,13 @@ repository, the plugin file, a release, a CI cache or an artifact, screenshots w
 
 - **Every missing item has its own look on 1.14 and newer.** 809 items on 1.14.4, 28 on 26.3, with
   Minecraft's own models and textures.
-- **On 1.9 to 1.13.2 most items that aren't blocks have theirs**: 262 of 896 on 1.13.2, 300 to 319 of about 1,050 on the older ones, such as
+- **On 1.9 to 1.13.2 most items that aren't blocks have theirs**: 262 of 896 on 1.13.2, 306 to 325 of about 1,050 on the older ones, such as
   copper tools, spears, bundles, ingots, templates, sherds and spawn eggs. Most of the rest are blocks, which a player has to be able to put down.
 - **Blocks are harder.** A game has only so many states to spare. 1.13.2 shows 248 of the 713 blocks it lacks as they are, 1.14.4 239 of 635, 1.16.5
   206 of 548, 1.18.2 159 of 413, 1.20.1 95 of 308, 1.21.1 68 of 251, 1.21.11 41 of 145 and 26.3 15 of 25: full cubes, leaves, plants, flat things, doors, trapdoors and fence gates. Most stairs
   and slabs, all walls and fences, and everything a game draws in code can't have their look. [BLOCK_LOOKS](../BLOCK_LOOKS.md) lists every
   block with the reason.
-- **On 1.8 to 1.12.2 there is room for few.** 1.8.9 shows 49 of the 948 blocks it lacks and 1.12.2 47 of 863, those that
+- **On 1.8 to 1.12.2 there is room for few.** 1.8.9 shows 56 of the 948 blocks it lacks and 1.12.2 51 of 863, those that
   players meet most in the wild: deepslate and its ores, blackstone, basalt, mud, sculk, nylium.
 - **1.8 has a setting of its own, off.** 1.8.7 to 1.8.9 crash when a player says yes to a server's pack and
   their game folder has no `server-resource-packs`. That is a fault in Mojang's code. So each player on 1.8 chooses, in the chat.
@@ -160,7 +160,7 @@ Because there are so few, three rules are other than on 1.13 and newer:
 - **What has a stand-in of its own kind waits**: a jungle button that shows as another button, a flower that shows as a flower. So does what fits badly.
 
 **What grows in water stays water.** Before 1.13 a block can't be a plant and water at once. Seagrass and kelp on a spare line would be holes of
-air in the sea, so they go as the water they stand in.
+air in the sea, so they go as the water they stand in. Corals are too much of a reef to be left out, and go as flowers in such a hole. A coral fan has its own look there.
 
 A line has room for one model. Where the newest game puts several together, such as the parts of a sculk shrieker, the plugin joins them if they
 lie alike and don't mean two pictures by one name. 1.8 to 1.8.9 take a model's parent or its elements but not both, so the pack has them joined there.
@@ -198,9 +198,9 @@ Items are easier:
 
 | Client | Items with a look | Pack | | Client | Items with a look | Pack |
 |---|---|---|---|---|---|---|
-| 1.9.4 | 319 of 1090 | 251 KB | | 1.12.2 | 300 of 1000 | 238 KB |
-| 1.10.2 | 318 of 1083 | 250 KB | | 1.13.2 | 262 of 896 | 843 KB |
-| 1.11.2 | 302 of 1050 | 240 KB | | | | |
+| 1.9.4 | 325 of 1090 | 760 KB | | 1.12.2 | 306 of 1000 | 764 KB |
+| 1.10.2 | 324 of 1083 | 776 KB | | 1.13.2 | 262 of 896 | 843 KB |
+| 1.11.2 | 308 of 1050 | 765 KB | | | | |
 
 What keeps its stand-in there (`staysFor` in [`items.js`](../../tools/textures/items.js)), because being usable goes before the look.
 [ITEMS](../ITEMS.md) counts them:
@@ -285,10 +285,10 @@ install something, which is what Refract is there to avoid.
 
 | | |
 |---|---|
-| A pack | 15 KB on 1.8.9, 212 to 251 KB on 1.9 to 1.13.2, 20 to 615 KB on 1.14 and newer with items alone. The blocks take 1.13.2 from 212 to 843 KB, 1.14.4 from 615 to 978, 1.16.1 from 538 to 907, 1.18.2 from 444 to 641, 1.20.1 from 315 to 421 and 1.21.11 from 128 to 160. 1.21.1 has 347 |
+| A pack | With items alone 212 to 251 KB on 1.9 to 1.13.2 and 20 to 615 KB on 1.14 and newer. 1.8.9 has 516 KB, nearly all of it blocks. The blocks take 1.12.2 from 238 to 764 KB, 1.13.2 from 212 to 843, 1.14.4 from 615 to 978, 1.16.1 from 538 to 907, 1.18.2 from 444 to 641, 1.20.1 from 315 to 421 and 1.21.11 from 128 to 160. 1.21.1 has 347 |
 | Fetched on the first start | 2.0 MB in eleven parts, out of a client of 42.6 MB |
-| On the server's disk | 13.3 MB, every version's pack |
-| In the plugin | 824 KB: the recipe for the packs and the table of what to send as what |
+| On the server's disk | 15.9 MB, every version's pack |
+| In the plugin | 841 KB: the recipe for the packs and the table of what to send as what |
 | From the server's start to finished packs | 14 to 17 s here, most of it waiting for the next tick between steps. Starting and joining don't wait |
 | What a step of making them takes on the tick | 2.6 ms of CPU time at most on the machine this was written on, of the 10 Calcite gives a plugin. It was 4.4 until the steps were made smaller, too close for a slow server: after five faults Calcite turns a plugin off |
 | Limit in the game | 50 MB on 1.8.9, 100 MB on 1.16.5 |
