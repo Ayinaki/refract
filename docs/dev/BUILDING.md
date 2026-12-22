@@ -80,5 +80,5 @@ from a creator the store has verified is public at once**, so it is the last ste
 4. **Upload**. The version, the systems and the plugin API come from the file. Look at the store's page afterwards.
 5. Pictures go up on the project's **Media** tab. [The list](../../assets/brand/README.md) says which.
 
-An agent can do the same with `upload_file` of Calcite's `src/directory/agent.calx`, which takes a file from the disk. It needs a creator key, which only the owner
-of the project can make in the Studio. `upload_release` wants the whole bundle as text inside the call, which is no way for a file of this size.
+An agent can do the same from a small script, as was done for 0.2.0: it calls `upload_release` of the directory's MCP with the project, its `revision` (`get_project` has it), the file as base64, the
+notes and the tag, and afterwards `get_release` with the file's SHA-256 should say `approved`. That needs the owner's word and a creator key they make in the Studio and give for that one upload. The key goes in no file of the repository.

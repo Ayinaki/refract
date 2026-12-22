@@ -59,13 +59,21 @@ Update Calcite first, then replace the file in the same way. Your world and your
 - With Velocity, 1.8 to 1.12.2 can't join, and the textures need one setting.
 - On a slow connection a stack can jump back for a moment while a player on 1.16.5 or older clicks quickly. From 1.21.5 on this happens with items shown as another one.
 - On a very busy machine Calcite can stop a call of Refract's that takes too long, and one player then loses the connection. We saw it once in an evening with ten players, on 1.21.1. They can join again.
-- On a slow server the first start may log one line about a time budget while the packs are made. It goes on by itself.
+- On 1.19 to 1.19.3 a click goes through Leaf Litter to the ground below. Dig that, and the leaves go with it.
+- On a slow server the first start may log a line or two about a time budget while the packs are made. It tries again by itself, up to three times. If the log then says `No newer textures`, start the server once more.
 
-[The whole list](https://github.com/TrygveDev/refract/blob/v0.2.0/plugin/README.md#what-doesnt-work-yet) · [What each version was tested with](https://github.com/TrygveDev/refract/blob/v0.2.0/docs/COMPATIBILITY.md) · [Report a problem](https://github.com/TrygveDev/refract/issues)
+[The whole list](https://github.com/TrygveDev/refract/blob/v0.2.0/plugin/README.md#what-doesnt-work-yet) · [What each version was tested with](https://github.com/TrygveDev/refract/blob/main/docs/COMPATIBILITY.md) · [Report a problem](https://github.com/TrygveDev/refract/issues)
 
 ### What we tested
 
-<!-- Filled in from the runs of the released file. -->
+This very file, on Calcite's public nightly of 22 December 2026:
+
+- **Mojang's own game on all 52 versions**: a whole visit on a server with nothing set up. It took the textures, dug and placed newer blocks, opened a chest, crafted, hit a mob, died, went to the Nether and back, left and joined again. Everything went well but the Leaf Litter on 1.19 to 1.19.3, as said above.
+- **Bots on all 52 versions, on Linux and on Windows**: a whole session each.
+- **Online login on 1.8 to 26.3**, at a login service of our own and not Mojang's.
+- **Dropped into an empty server on Linux and on Windows**, restarted, and put in the place of 0.1.0.
+
+Not checked: several real players who join in the same second, many players at once, real accounts on more than four versions, and the textures behind Velocity. In one earlier test Mojang's 1.16.5 stood still for 30 seconds, and we don't know why. It didn't happen again.
 
 SHA-256 of `refract.calcite`  
-`<sum>`
+`92b2879bc3bbe94cab8012976031eb20923fa44545360f5bc525a1e9a764d619`
