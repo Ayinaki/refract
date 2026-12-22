@@ -65,11 +65,11 @@ Without that call a translator has the defaults.
    It builds both libraries, packs them with the public Calcite named there, and checks that the Linux one runs wherever Calcite's own nightly does. Then **that very file**
    is played on that Calcite: on Linux and Windows dropped into a server nobody has set up, after a restart, after an update from the version before,
    and in a whole session with each of the 52 versions, four at a time on four machines for each system. And Mojang's own client visits it with all 52. Beside that,
-   the code of 24 games reads every value a server can send, as Refract of that commit passes it on, and every version logs in online.
+   the code of the 51 older games reads every value a server can send, as Refract of that commit passes it on, and every version logs in online.
    The artifact `refract-release` has `refract.calcite`, `SHA256SUMS` and `BUILD.txt`. The run takes all 40 machines GitHub gives the account, so ask first when others work
    ([CI](CI.md#the-round-before-a-release)).
 3. **The pictures** of the 52 visits have to be looked at. [REAL_CLIENTS](REAL_CLIENTS.md#all-52-before-a-release) says what to look for.
-   Play what the version fixes with the same file too, as `tests/harness/scenes/fixed-since-0.2.0.json` does for six faults: `real-client.yml` with `file_run=<the round's run id>`.
+   Play what the version fixes with the same file too, as `tests/harness/scenes/fixed-since-0.2.0.json` does for six faults and `plain-words.json` beside it for the texts of 1.9 to 1.11.2: `real-client.yml` with `file_run=<the round's run id>`.
    What no command of the game makes comes from a [test plugin](REAL_CLIENTS.md#scenes) on the server, which the run builds by itself. It never goes into the release.
 4. **The release** is a draft until somebody has read it: `gh release create v<version> --draft --target <commit> --title "Refract <version> for Calcite 26.4.1" --notes-file docs/dev/releases/<version>/github.md refract.calcite SHA256SUMS`.
    A draft makes no tag. Publishing it does.

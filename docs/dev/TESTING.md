@@ -104,6 +104,7 @@ node tests/harness/bin/reach.js --print tests                         # one fiel
 | `all`, `why` | Whether it is everything, and the reason for each file. When `all` is true the other fields say everything too |
 | `fmt`, `calx`, `tests` | Calx files to format, to check, and with tests to run |
 | `sweeps`, `itemTable`, `sweepVersions` | The programs of `ci`'s "Every packet on every version", whether `item-table.js` is one, and the versions they have to look at |
+| `sweepSome`, `sweepWhole` | The versions a pull request's sweeps look at, none when it is all of them, and the sweeps that see all of them anyhow ([CI.md](CI.md#only-what-a-change-reaches)) |
 | `node`, `harness` | The files with Node tests, and whether there is one |
 | `plugin`, `docs` | Whether the native plugin changes, and whether `compatibility.js --check` has to run |
 | `versions` | The versions of Mojang's client that can notice |
@@ -1128,6 +1129,7 @@ minute there. While you work, name the versions you changed and leave the rest t
 ```sh
 node tests/harness/bin/item-table.js build/xlate                                # every client, counts per version
 node tests/harness/bin/item-table.js build/xlate 1.8.9 1.20.4 --variants "plain,in a box" --out build/items.json
+node tests/harness/bin/item-table.js build/xlate 1.8.9 1.20.4 --check           # fails when docs/ITEMS.md says something else of these
 node tests/harness/bin/item-table.js build/xlate --write                        # and docs/ITEMS.md
 ```
 
@@ -1245,12 +1247,12 @@ component, entity field, particle, recipe and block entity. It sends them throug
 Mojang's jar, reads what comes out. A client that refuses a packet closes the connection, so each complaint is a player thrown out.
 
 ```sh
-node tests/harness/bin/every-value.js build/xlate                                    # all 24 games, two to four minutes
+node tests/harness/bin/every-value.js build/xlate --jobs 8                           # all 51 games
 node tests/harness/bin/every-value.js build/xlate 1.20.4 --packet '^sound' --games ~/games    # one game and some packets
 ```
 
 It needs Java 25 and, for the packets of a login, Calcite. The games are fetched from Mojang into a folder that is deleted again, or kept in
-`--games`; they may not go in the repository, a cache or an artifact. It runs every night and in the round before a release. To run it for a branch, four to five minutes on one machine:
+`--games`; they may not go in the repository, a cache or an artifact. It runs every night and in the round before a release. To run it for a branch, on two machines:
 
 ```sh
 gh workflow run reads.yml --ref <branch>
@@ -1259,7 +1261,10 @@ gh workflow run reads.yml --ref <branch>
 A value counts when 26.4.1's own code reads it. One it takes for another value isn't something a server sends, and is left out, and so is what the rules in
 `lib/every-value.js` say no server does, such as a recipe that makes air.
 
-**What it doesn't show:** 1.8 to 1.13.2, whose code has no published names; whether the value means the same after the way down, only that the game can read it; and
+Mojang published no names for the code from before 1.14.4. `tools/texts/java/Unnamed.java` knows the few classes it takes by what is in them: the list of
+the states of a connection, the two directions, and what starts the game's registries. It asks for a packet by its number, as the game does.
+
+**What it doesn't show:** whether the value means the same after the way down, only that the game can read it; and
 two values that only go wrong together. What Refract drops because it couldn't read it shows as a fault of its own.
 
 `--own` turns it round, and has each game read what is made from the schema the bots have of it. That is how the

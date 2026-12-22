@@ -5,6 +5,7 @@
 #   plugin  the native plugin, on both systems
 #   sweeps and items: every packet and every item on every version
 #   harness the Node harness's unit tests (not `npm run selftest`, which starts Calcite)
+#   packs   every resource pack made from nothing, and compared with what the engine has of them
 #   calcite and tidy, on main only: the caches every other run reads (docs/dev/CI.md)
 #
 # Nothing here uses a secret or deploys anything.
@@ -48,6 +49,7 @@ jobs:
       harness: ${{ steps.plan.outputs.harness }}
       node: ${{ steps.plan.outputs.node }}
       docs: ${{ steps.plan.outputs.docs }}
+      packs: ${{ steps.plan.outputs.packs }}
     steps:
       # The pull request merged into main, and main, which is its first parent.
       - uses: actions/checkout@v4
@@ -198,7 +200,7 @@ jobs:
         env:
           NODE_OPTIONS: ${{ env.NOTE_READS }}
           COMMANDS: ${{ matrix.commands }}
-        run: bash .github/scripts/together.sh <<< "$COMMANDS"
+        run: bash .github/scripts/together.sh 4 <<< "$COMMANDS"
 
       - name: Compare what they opened with what reach.js says
         shell: bash
@@ -215,9 +217,10 @@ jobs:
           path: ${{ runner.temp }}/calx-cache
           key: ${{ steps.calx.outputs.key }}
 
-  # Sends every item with its components to every client and back. It keeps four processors busy for two to four minutes,
-  # so three machines share the versions. The last one puts the three reports together. It fails when docs/ITEMS.md no longer
-  # says what the engine does, and when a version is missing. "Every item" in docs/dev/TESTING.md.
+  # Sends every item with its components to every client and back. It keeps four processors busy for two minutes, so three
+  # machines share the versions. The last one puts the three reports together. It fails when docs/ITEMS.md no longer says what
+  # the engine does, and when a version is missing. "Every item" in docs/dev/TESTING.md. When a pull request reaches only some
+  # versions, one machine takes them and holds what the page says of those to what it found.
   items:
     name: Every item (${{ matrix.part }})
     needs: reach
@@ -252,19 +255,27 @@ jobs:
           echo "REFRACT_READS=$RUNNER_TEMP/reads" >> "$GITHUB_ENV"
           echo "NOTE_READS=--import=$(node -p 'url.pathToFileURL(path.resolve("tests/harness/lib/reads.js")).href')" >> "$GITHUB_ENV"
       - name: Send every item to these versions and back
-        env: { NODE_OPTIONS: "${{ env.NOTE_READS }}" }
-        run: mkdir -p "$RUNNER_TEMP/items" && node tests/harness/bin/item-table.js "$RUNNER_TEMP/xlate" --part ${{ matrix.part }} --out "$RUNNER_TEMP/items/items-${{ matrix.number }}.json"
+        env:
+          NODE_OPTIONS: ${{ env.NOTE_READS }}
+          PART: ${{ matrix.part }}
+          VERSIONS: ${{ matrix.versions }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/items"
+          if [ -n "$VERSIONS" ]; then what=($VERSIONS --check)
+          else what=(--part "$PART" --out "$RUNNER_TEMP/items/items-${{ matrix.number }}.json"); fi
+          node tests/harness/bin/item-table.js "$RUNNER_TEMP/xlate" "${what[@]}"
       - name: Compare what they opened with what reach.js says
         shell: bash
         run: node tests/harness/bin/reach.js --verify "$REFRACT_READS"
       - uses: actions/upload-artifact@v4
+        if: "!matrix.versions"
         with:
           name: items-${{ matrix.number }}
           path: ${{ runner.temp }}/items/items-${{ matrix.number }}.json
           if-no-files-found: error
           retention-days: 1
       - name: Compare docs/ITEMS.md with all three parts
-        if: matrix.last
+        if: matrix.last && !matrix.versions
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -323,11 +334,17 @@ jobs:
       - name: Compare what they opened with what reach.js says
         run: node tests/harness/bin/reach.js --verify "$REFRACT_READS"
 
+  packs:
+    name: Resource packs
+    needs: reach
+    if: needs.reach.outputs.packs == 'true'
+    uses: ./.github/workflows/packs.yml
+
   # One answer for all of it, as the jobs above have other names from one change to the next: red when one of them is red or was
   # stopped, green when each passed or wasn't reached.
   answer:
     name: ci
-    needs: [reach, check, test, plugin, sweeps, items, harness]
+    needs: [reach, check, test, plugin, sweeps, items, harness, packs]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

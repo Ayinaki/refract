@@ -21,23 +21,27 @@ const NEWEST = 779
 const USAGE = `usage: node bin/every-value.js <xlate> [<version> ...] [options]
 
 Makes a packet for every value a server of 26.4.1 can send, sends them through Refract, and has the code of each older game read
-what comes out: 1.14.4 to 26.4, or the versions named. Fails if a game refuses one, or Refract can't translate it.
+what comes out: 1.8 to 26.4, or the versions named. Fails if a game refuses one, or Refract can't translate it.
 
   --games <folder>   where the games are, or are put when they aren't: jars/ and libraries/. They come from Mojang and may not go
                      in the repository, a cache or an artifact. Without it they are fetched into a folder that is deleted again
   --session <file>   what a server sends as a player joins (tools/texts/session.mjs). Without it Calcite is started for it
   --packet <regex>   only these packets
   --jobs <n>         games at a time (default 2, each takes 1 GB)
+  --part <i>/<n>     every n-th of the games, from the i-th on
   --own              instead, whether each game reads what is made from the schema the bots have of its version: what it can't
                      read at all, the schema has wrong
   --out <file>       everything that was refused, as JSON`
 
 const { values, positionals: [xlate, ...wanted] } = cli(USAGE, {
-  games: { type: 'string' }, session: { type: 'string' }, packet: { type: 'string' }, jobs: { type: 'string', default: '2' }, own: { type: 'boolean' }, out: { type: 'string' }
+  games: { type: 'string' }, session: { type: 'string' }, packet: { type: 'string' }, jobs: { type: 'string', default: '2' }, part: { type: 'string', default: '1/1' }, own: { type: 'boolean' }, out: { type: 'string' }
 }, { allowPositionals: true })
 if (!xlate) { console.error(USAGE); process.exit(2) }
 
-const protocols = wanted.length ? wanted.map(toProtocol) : Object.keys(VERSIONS).map(Number).filter(p => values.own || p < NEWEST).reverse()
+const [part, parts] = values.part.split('/').map(Number)
+if (!(part >= 1 && part <= parts)) { console.error(USAGE); process.exit(2) }
+const protocols = (wanted.length ? wanted.map(toProtocol) : Object.keys(VERSIONS).map(Number).filter(p => values.own || p < NEWEST).reverse())
+  .filter((_, i) => i % parts === part - 1)
 for (const p of protocols) if (!VERSIONS[p]) throw new Error(`there are no names for the code of protocol ${p}`)
 const only = values.packet ? new RegExp(values.packet) : null
 const hex = c => c.payload.toString('hex')
