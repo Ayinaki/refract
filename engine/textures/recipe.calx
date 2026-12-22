@@ -59,9 +59,9 @@ pub struct Recipe {
 const FORMAT: u8 = 3
 const MOST: usize = 1048576
 
-/// How many files one call changes, and how many files one slice of a pack has. Either takes about a
-/// millisecond.
-const CHANGES: usize = 16
+/// How many files one call changes, and how many files one slice of a pack has. The longest call takes
+/// under 3 ms of CPU time on a fast machine, so one with a third of its speed still has room.
+const CHANGES: usize = 8
 const SLICE: usize = 768
 
 // The sections, by their place in `starts`.
@@ -199,16 +199,18 @@ impl Recipe {
     /// Slice `turn` of pack `at`, or nothing after the last.
     pub fn slice(self, at: usize, turn: usize, source: List<u8>) -> List<u8>? ! Error {
         let all = try self.entries(at)
-        let from = turn * SLICE
-        if from >= all.len() {
+        let slices = (all.len() + SLICE - 1) / SLICE
+        if turn == slices and slices > 1 {
+            return some(try self.closing(all))
+        }
+        if turn >= slices {
             return none
         }
-        let to = all.len().min(from + SLICE)
         var index = Reader.new(RECIPE[self.starts[INDEX]..self.starts[ENTRIES]])
         var table = Reader.new(RECIPE[self.starts[ENTRIES]..self.starts[OWN]])
         let (top, start) = (index.mark(), table.mark())
         var out = List<u8>()
-        for n in all[from..to] {
+        for n in all[turn * SLICE..all.len().min((turn + 1) * SLICE)] {
             index.seek(top + n * 4)
             table.seek(start + (try place(mut index)))
             let (f, ours, where) = try entry(mut table)
@@ -223,10 +225,18 @@ impl Recipe {
                 out.extend(source[where..until])
             }
         }
-        if to < all.len() {
-            return some(out)
+        if slices == 1 {
+            out.extend(try self.closing(all))
         }
-        // The last slice closes the zip with the list of all its files.
+        return some(out)
+    }
+
+    // The list of all its files, which closes a zip. In a large pack it is a slice by itself, because it takes longer
+    // than any other. Each slice waits for the server's next tick, so a small one has it in its only slice.
+    fn closing(self, all: List<usize>) -> List<u8> ! Error {
+        var index = Reader.new(RECIPE[self.starts[INDEX]..self.starts[ENTRIES]])
+        var table = Reader.new(RECIPE[self.starts[ENTRIES]..self.starts[OWN]])
+        let (top, start) = (index.mark(), table.mark())
         var list = List<u8>()
         var offset = 0usize
         for n in all {
@@ -236,9 +246,9 @@ impl Recipe {
             list.extend(central(f, offset))
             offset += f.len()
         }
-        out.extend(list)
-        out.extend(end(all.len(), offset, list.len()))
-        return some(out)
+        let len = list.len()
+        list.extend(end(all.len(), offset, len))
+        return list
     }
 }
 
