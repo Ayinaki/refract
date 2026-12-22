@@ -263,8 +263,12 @@ async function play (t, steps) {
         case 'shot': t.shot(step.shot); break
         case 'key': display.key(step.key); await t.sleep(300); break
         case 'hold': display.keyDown(step.hold); await t.sleep(step.ms); display.keyUp(step.hold); break
-        case 'left': await client.leftClick(step.left); break
-        case 'right': await client.rightClick(step.right); break
+        case 'left':
+        case 'right':
+          if (step.held) { display.keyDown(step.held); await t.sleep(300) }
+          await (kind === 'left' ? client.leftClick(step.left) : client.rightClick(step.right))
+          if (step.held) display.keyUp(step.held)
+          break
         case 'click': await t.click(step.click, step.slot, step.button, step); break
         case 'point': await t.clickAt(fromMiddle(display, step.point), step.button, step); break
         case 'say': await client.say(step.say); break
