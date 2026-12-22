@@ -1267,7 +1267,7 @@ impl Translator {
     }
 
     // Delivers a play packet from the server, and after it the name of the mob it spawns if the
-    // client only has a stand-in for that mob.
+    // client only has a stand-in for that mob, and the hearts of a mount.
     fn deliver_named(mut self, entry: usize, id: i32, body: own List<u8>, out: mut Output) {
         let routes = self.routes.copy()
         let mobs = routes.value.stand_ins else {
@@ -1280,13 +1280,13 @@ impl Translator {
         }
         var r = Reader.new(body)
         // A packet that can't be read is reported by the step that reads it.
-        let name = match mobs.follow_up(mut self.known, id, mut r) {
+        let more = match mobs.follow_up(mut self.known, id, mut r) {
             ok(found) => found,
-            err(_) => none,
+            err(_) => List<(i32, List<u8>)>(),
         }
         self.deliver(entry, Bound.Clientbound, id, r.into_bytes(), 0, mut out)
-        if let metadata = name {
-            self.deliver(entry, Bound.Clientbound, mobs.metadata, metadata, 0, mut out)
+        for (next, content) in more {
+            self.deliver(entry, Bound.Clientbound, next, content.copy(), 0, mut out)
         }
     }
 

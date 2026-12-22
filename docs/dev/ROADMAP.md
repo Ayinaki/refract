@@ -171,7 +171,7 @@ out. All *read in the client's files* unless it says otherwise.
   with no `tick_end` after it. Start: `tests/harness/lib/bot.js`.
 - **A Velocity in online mode**, with real accounts, and the resource packs behind a proxy are not tried
   ([Behind Velocity](TESTING.md#behind-velocity)).
-- **CI** runs no survival session and has no check for slow packets.
+- **CI** runs no survival session.
 - **Scenes not run in Mojang's own client** ([REAL_CLIENTS](REAL_CLIENTS.md)): a camel on 1.18.2, a mooshroom on 1.21.1, a small salmon
   on 1.21.3, the scoreboard and `stopsound` for `ui`.
 
