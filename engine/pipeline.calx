@@ -622,6 +622,10 @@ pub struct Output {
     /// the server's world has there, as a packet of the server's. A host without a world leaves
     /// them.
     pub asks: List<Position>
+    /// Whether a handler asked what the host remembers about the player (`Ctx.recall`), and what it is to
+    /// remember from now on (`Ctx.remember`).
+    pub recall: bool
+    pub remember: String?
     /// Places a handler asked for the blocks around (`Ctx.ask_around`): of the six beside each, send
     /// the client those `textures.looks.turns` names, in the same way.
     pub around: List<Position>
@@ -642,7 +646,10 @@ pub struct Output {
 
 impl Output {
     pub fn new() -> Output {
-        return Output { bytes: [], to_client: [], to_server: [], close: none, asks: [], around: [], digs: [], packs: [], steers: none, problems: [] }
+        return Output {
+            bytes: [], to_client: [], to_server: [], close: none, asks: [], recall: false, remember: none, around: [],
+            digs: [], packs: [], steers: none, problems: [],
+        }
     }
 
     /// Empties it and keeps its buffers.
@@ -652,6 +659,8 @@ impl Output {
         self.to_server.clear()
         self.close = none
         self.asks.clear()
+        self.recall = false
+        self.remember = none
         self.around.clear()
         self.digs.clear()
         self.packs.clear()
@@ -1729,6 +1738,8 @@ impl Translator {
                     }
                 },
                 Effect.AskBlock(place) => out.asks.push(place),
+                Effect.Recall => out.recall = true,
+                Effect.Remember(what) => out.remember = some(what.copy()),
                 Effect.AskAround(place) => out.around.push(place),
                 Effect.AskPack(url) => out.packs.push(url.copy()),
                 Effect.Substituted(_) => {},
