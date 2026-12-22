@@ -19,17 +19,16 @@ Take an entry out in the pull request that fixes it, and add what you find.
 
 ### Textures
 
-- **Most newer blocks have no look of their own.** With the texture pack, 1.16.2 to 1.16.5 shows 211 of the 548 blocks it lacks as
-  themselves, 1.21 and 1.21.1 65 of 251, and 1.8 three. Every other version shows none yet. *Measured.* Which blocks, and why not the others,
-  is in [BLOCK_LOOKS](../BLOCK_LOOKS.md). Next: the other versions from 1.13 to 26.3, then 1.8 to 1.12.2.
+- **Most newer blocks have no look of their own.** With the texture pack, 1.14.4 shows 242 of the 635 blocks it lacks as themselves,
+  1.16.5 211 of 548, 1.18.2 155 of 413, 1.21.1 65 of 251, and 1.8 three. 1.9 to 1.13.2, 1.19 to 1.20.6 and 1.21.2 to 26.3 show none
+  yet. *Measured.* Which blocks, and why not the others, is in [BLOCK_LOOKS](../BLOCK_LOOKS.md). Next: 1.13, 1.19 to 1.20.6 and 1.21.2 to
+  26.3, then 1.8 to 1.12.2.
 - **A block with its own look can be picked as its carrier.** In creative on 1.21.3 and older a middle click on deepslate gives a note
   block, because the game picks by itself. *Read in code.* Start: `engine/steps/s777_778/looks.calx`.
-- **Calcite can't serve the packs yet**, so an owner needs a web server for them. #164 lets the plugin hand them to the host.
-  Left there: bots, Mojang's own 1.8.9, and a server behind a proxy.
 - **On 1.8 the server list has to allow resource packs first**, and nothing tells the player so. A chat message at the first join
   would. *Read in code.*
-- **Packs seen in Mojang's own client** on 1.14.4, 1.16.5, 1.18.2, 1.19.4, 1.21.1, 1.21.3, 1.21.4 and 1.21.11 only. The other
-  versions between them are built the same way and not looked at.
+- **Packs not seen in Mojang's own client** on 1.15, 1.15.1, 1.16, 1.16.2, 1.16.3, 1.17, 1.18 and 1.19. Each shares its pack with a
+  version that was ([LEGACY_TEXTURES](LEGACY_TEXTURES.md#how-it-works)).
 
 ### Items
 

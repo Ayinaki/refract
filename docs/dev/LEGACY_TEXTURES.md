@@ -17,9 +17,10 @@ repository, the plugin file, a release, a CI cache or an artifact, screenshots w
 
 - **Every missing item has its own look on 1.14 and newer.** 809 items on 1.14.4, 28 on 26.3, with
   Minecraft's own models and textures.
-- **Blocks are harder.** A game has only so many states to spare. 1.16.5 shows 211 of the 548 blocks it lacks as they are, and
-  1.21.1 65 of 251: full cubes, leaves, plants, flat things, doors, trapdoors and fence gates. Most stairs and slabs, all walls and fences,
-  and everything a game draws in code can't have their look. [BLOCK_LOOKS](../BLOCK_LOOKS.md) lists every block with the reason. The other versions follow.
+- **Blocks are harder.** A game has only so many states to spare. 1.14.4 shows 242 of the 635 blocks it lacks as they are, 1.16.5
+  211 of 548, 1.18.2 155 of 413 and 1.21.1 65 of 251: full cubes, leaves, plants, flat things, doors, trapdoors and fence gates. Most stairs
+  and slabs, all walls and fences, and everything a game draws in code can't have their look. [BLOCK_LOOKS](../BLOCK_LOOKS.md) lists every
+  block with the reason. The other versions follow.
 - **On 1.8 to 1.12 there is little to gain.** There are looks to spare for about 60 of 900 missing blocks, and
   items can hardly be told apart.
 - **1.8 has a setting of its own, off.** 1.8.7 to 1.8.9 crash when a player says yes to a server's pack and
@@ -83,7 +84,6 @@ gets, and if nothing, why; and what each kind of carrier gives. Before there was
 | 1.8.9 | 909 | 56 | | 1.19.2 | 378 | 125 |
 | 1.12.2 | 860 | 60 | | 1.20.1 | 308 | 107 |
 | 1.13.2 | 710 | 196 | | 1.21.11 | 145 | 31 |
-| 1.14.4 | 635 | 191 | | | | |
 
 ### Which states are carriers
 
@@ -237,7 +237,7 @@ has the stand-in's own model again with one line more for each number. From 1.21
 The game colors some items by itself, such as leaves and spawn eggs, and draws others by code, such as
 shields. Where the stand-in is one of those, the item goes as another one, under its own name.
 
-**Blocks.** On 1.16.2 to 1.16.5 and 1.21 to 1.21.1 a tool finds which block goes on which carrier (section 3). On 1.8 to 1.8.9 there are three, chosen by hand: leaf
+**Blocks.** On 1.14 to 1.18.2 and 1.21 to 1.21.1 a tool finds which block goes on which carrier (section 3). On 1.8 to 1.8.9 there are three, chosen by hand: leaf
 litter with every facing and amount, a full block (moss) and a plant (torchflower).
 
 | Stand-in on 1.8.9 | Carrier | The real block then goes as |
@@ -309,7 +309,8 @@ What was looked at:
 | Fetching from Mojang, a second start, a damaged pack, nine ways to fail or be denied, and strict mode (`tests/harness/bin/textures.js`) | Run against Calcite `a72680fb` on Windows, with a look at what Calcite hands out each time |
 | Calcite serving the packs to Mojang's own client (run 50929079972, each picture read) | 1.16.5 and 1.21.4: the pack loaded, and each missing item shows its own look in a chest |
 | The same with Calcite `4a01b34d` (run 50933843575, each picture read) | 1.8.9 and 1.16.5: the game asked, downloaded the pack from Calcite and loaded it. On 1.16.5 all 710 missing items show a look of their own, and six were right in the hand. On 1.8.9 leaf litter and the moss block show theirs, and the rest their stand-ins. Two faults, neither in how the pack gets there: `dirt_path` on 1.8.9 becomes an item the game has no picture for, and `cherry_leaves` and `pale_oak_leaves` on 1.16.5 look tinted green |
-| **Every look of every block** beside the same block in 26.4.1, in Mojang's own client (run 50963510619, scene `new-blocks.json`, each picture read and compared with `compare-gallery.js`) | Right on both: 1,199 looks on 1.16.5 and 669 on 1.21.1. What differs is where in its place a plant stands, the sparks of a vault, and water: some looks sit on a state that can't stand in it, so they show dry. A big dripleaf on 1.16.5 is one of them. It sits on leaves, so that players can stand on it. One petal of the spore blossom is black on 1.16.5 where there is a block below: the game works out its soft shadow too far. The fix comes with the versions from 1.14 on. The kinds of blocks that lend a state look as they always did |
+| **Every look of every block** beside the same block in 26.4.1, in Mojang's own client (run 50963510619, scene `new-blocks.json`, each picture read and compared with `compare-gallery.js`) | Right on both: 1,199 looks on 1.16.5 and 669 on 1.21.1. What differs is where in its place a plant stands, the sparks of a vault, and water: some looks sit on a state that can't stand in it, so they show dry. A big dripleaf on 1.16.5 is one of them. It sits on leaves, so that players can stand on it. The kinds of blocks that lend a state look as they always did |
+| **The same on 1.14.4, 1.15.2 and 1.18.2**, which has 1.17.1's looks (run 50964423485, each picture read; compared: 1,121, 1,117 and 1,399 looks) | Right but for the sculk vein on 1.18.2, whose top was half black. What the pictures of 1.14.4 and 1.15.2 had shown before is put right: one petal of the spore blossom was black where there is a block below, because up to 1.16.5 the game works out the soft shadow too far on a model that reaches out of its place. Such a model goes without that shadow now, as the game's own pitcher plant does |
 | **Natural terrain** in Mojang's own client, beside 26.4.1 (run 50959347616, scene `natural.json`, all 14 pictures of each read): lush, dripstone and sulfur caves, the deep dark, a cherry grove, a pale garden, a poplar forest and a mangrove swamp | Right on 1.16.5 and 1.21.1: stone, ores, trees, leaves, moss, roots, petals and cave vines look as in 26.4.1. What stands out are the blocks without a look, for which the game has no spare state: moss carpets as wool ones on both (pale moss only on 1.21.1), and on 1.16.5 sculk veins and glow lichen as green vines and pointed dripstone as a wall |
 | **Playing with the pack**: bots on 1.16.5 and 1.21.1, on Calcite `9a5fc47c` with the packed plugin (`survival --packs`, stages `dig`, `new-blocks`, `block-looks`, `refused`, `place`, `substitute` and `use`, and on 1.16.5 `stand`, `pickup`, `drop` and `guesses`) | Verified end to end. Every state with a look and every real one that lends its own arrives as it should in a chunk: 3,936 on 1.16.5 and 1,679 on 1.21.1. 21 and 24 blocks were dug, one for each kind of carrier, and placed where they have an item |
 | **Chunks of deepslate** through the engine: 1,000 of them, each with eight sections of deepslate, its ores, tuff and what else lies there (five runs each, the median) | Not slower. 1.8.9: 250 ms before the blocks, 251 with them. 1.16.5 with the pack: 133 and 127 |
@@ -383,5 +384,5 @@ Known gaps:
 ## What comes next
 
 1. On 1.8, a message in the chat that explains the folder and offers the pack to players who have made it.
-2. The blocks of the other versions, with the same tool: 1.13 to 26.3 first, then 1.8 to 1.12.2.
+2. The blocks of the other versions, with the same tool: 1.13, 1.19 to 1.20.6 and 1.21.2 to 26.3 first, then 1.8 to 1.12.2.
 3. A block picked with the middle mouse button in creative mode comes as the item of its carrier up to 1.21.3, a note block for deepslate, because the client works that out by itself.
