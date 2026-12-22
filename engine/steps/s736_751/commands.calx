@@ -1,0 +1,26 @@
+/// `declare_commands` (vanilla `commands`) for 1.16.1, which lacks 1.16.2's `angle`
+/// (`ArgumentTypes`, both server jars: the only parser added). An angle may start with `~`, which
+/// no word may, so it becomes a score holder, which may be any text.
+module steps.s736_751.commands
+
+import step.{Ctx, Handler}
+import steps.s736_751.store.{Store}
+import types.commands.{StandIn, anything, hex_argument, hex_text, hex_tree, tree}
+
+pub struct Commands {}
+
+impl Handler<Store> for Commands {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try tree(parser, mut ctx.r, mut ctx.w)
+    }
+}
+
+fn parser(name: String) -> StandIn? {
+    if name == "minecraft:angle" { return some(anything()) }
+    return none
+}
+
+@test
+fn an_angle_may_be_any_text() ! Error {
+    assert((try hex_tree(parser, hex_argument("02", hex_text(String("minecraft:angle"))))) == hex_argument("02", "{hex_text(String("minecraft:score_holder"))} 00"))
+}

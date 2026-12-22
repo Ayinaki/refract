@@ -53,6 +53,7 @@ import bundle from './bundle.js'
 import holding from './holding.js'
 import creative from './creative.js'
 import otherHand from './other-hand.js'
+import operator from './operator.js'
 
 export const STAGES = [
   dig,
@@ -107,5 +108,6 @@ export const STAGES = [
   bundle,
   holding,
   creative,
-  otherHand
+  otherHand,
+  operator
 ]
