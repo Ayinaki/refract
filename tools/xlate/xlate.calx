@@ -29,8 +29,8 @@
 /// loop turns and calls if xlate was built with `calx build --fuel`. Calcite counts a plugin's work in both.
 ///
 /// `--memory` runs the engine in a heap of its own, as Calcite runs a player's. Standard output then has a line for
-/// the start and for each input packet instead of the translated packets: the bytes in use, and the bytes the heap
-/// has taken from the system. Such a heap gives nothing back until the player leaves, so the second number is what
+/// the start and for each input packet instead of the translated packets: the bytes in use, the bytes the heap
+/// has taken from the system and, for a packet, the processor time in microseconds. Such a heap gives nothing back until the player leaves, so the second number is what
 /// the player costs.
 ///
 /// Exit status: 0 if no handler failed, 1 if a handler failed or the input wasn't a stream of
@@ -304,13 +304,15 @@ fn weigh(heap: Heap, args: Args, state: State, join: bool, only: Bound?) -> i64?
             let start = if only == none { span.start + 1usize } else { span.start }
             let ok(head) = packet_id(input, start, span.end) else return none
             let body = input[head.1..span.end]
+            let began = unsafe { ThreadClock.now() }
             let routed = if bound == Bound.Clientbound { t.clientbound(head.0, body, mut out) } else { t.serverbound(head.0, body, mut out) }
+            let spent = unsafe { ThreadClock.now() }.nanos_since(began) / 1000
             if let Routed.Translated = routed {
                 for problem in out.problems {
                     if problem.kind == ProblemKind.HandlerFailed { failed += 1 }
                 }
             }
-            println("{heap.used()} {memory().0}")
+            println("{heap.used()} {memory().0} {spent}")
         }
         input = input[at..input.len()]
         if got == 0usize { return some(failed) }
