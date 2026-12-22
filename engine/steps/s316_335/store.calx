@@ -4,6 +4,7 @@ module steps.s316_335.store
 
 import mappings.lookup.{IdMap, Registry, load}
 import types.ids.{Ids}
+import types.window.{ShownAs}
 
 /// Additional state used when several data fields share one old flag byte.
 pub struct Entity {
@@ -32,6 +33,8 @@ pub struct Store {
     pub made_by_hand: List<u8>
     pub made_at_table: List<u8>
     pub tracked: Map<i32, Entity>
+    /// A llama's window with a chest, which 1.10 lays out as a donkey's. Only the step to 210 opens it.
+    pub mount: ShownAs
 }
 
 // Sound registration in qc.b (335), nm.b (316 and 315) and ni.b (210).
@@ -121,7 +124,7 @@ pub fn make(hi: i32, lo: i32) -> Store {
         ids.entities.map[102] = 92
         ids.entities.map[30] = 30
     }
-    return Store { ids: ids, objects: load().table(hi, lo, Registry.ObjectType)!, sky: true, enchanting: -1, table: -1, made_by_hand: [], made_at_table: [], tracked: Map<i32, Entity>() }
+    return Store { ids: ids, objects: load().table(hi, lo, Registry.ObjectType)!, sky: true, enchanting: -1, table: -1, made_by_hand: [], made_at_table: [], tracked: Map<i32, Entity>(), mount: ShownAs.new() }
 }
 
 @test
