@@ -9,6 +9,7 @@ import steps.s764_765.crafter.{RESULT, pane}
 import steps.s764_765.store.{FALLING_BLOCK, SHULKER_BULLET_764, Store, TNT, TNT_BLOCK_STATE, WIND_CHARGE}
 import types.chunk.{sections}
 import types.sound.{sound_held}
+import types.stats
 import types.substitute.{note}
 import types.v120
 import wire.{MAX_STRING, Reader, Writer}
@@ -24,11 +25,6 @@ const EVENT_BRUSHED: i32 = 3008
 
 /// The `stat_type` registry IDs (the same in both reports): `mined` (0) counts blocks,
 /// `crafted` (1) to `dropped` (5) items, `killed` (6) and `killed_by` (7) entity types.
-const STAT_MINED: i32 = 0
-const STAT_CRAFTED: i32 = 1
-const STAT_DROPPED: i32 = 5
-const STAT_KILLED: i32 = 6
-const STAT_KILLED_BY: i32 = 7
 
 /// `game_state_change` reason 13, "level chunks load start", which 1.20.2 doesn't have
 /// (`ClientboundGameEventPacket`, 1.20.2 and 1.20.4 jars).
@@ -208,28 +204,12 @@ impl Handler<Store> for BlockAction {
     }
 }
 
-/// `statistics` (vanilla `award_stats`): the block, item or entity type each statistic counts.
+/// `statistics` (vanilla `award_stats`): `types.stats`. The custom ones are the same on both sides.
 pub struct Statistics {}
 
 impl Handler<Store> for Statistics {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let n = try ctx.r.count(MAX_LIST)
-        ctx.w.varint(i32.wrap(n))
-        for _ in 0usize..n {
-            let category = try ctx.r.varint()
-            ctx.w.varint(category)
-            let id = try ctx.r.varint()
-            ctx.w.varint(if category == STAT_MINED {
-                try ctx.store.down.block(id)
-            } else if category >= STAT_CRAFTED and category <= STAT_DROPPED {
-                try ctx.store.down.item(id)
-            } else if category == STAT_KILLED or category == STAT_KILLED_BY {
-                try ctx.store.down.entity(id)
-            } else {
-                id
-            })
-            ctx.w.varint(try ctx.r.varint())
-        }
+        try stats.rewrite(mut ctx.r, mut ctx.w, ctx.store.down, ctx.store.up, stats.same)
     }
 }
 

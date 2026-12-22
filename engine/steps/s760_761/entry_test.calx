@@ -134,6 +134,18 @@ fn secure_chat_is_never_enforced() {
 }
 
 @test
+fn the_host_hears_that_the_server_refuses_what_the_player_writes() {
+    var t = translator(State.Play)
+    let motd = text("m")
+    var out = Output.new()
+    for (enforced, told) in [("01", true), ("00", false)] {
+        let id = id_of(761, State.Play, Bound.Clientbound, "server_data")
+        assert(t.clientbound(id, from_hex("01{motd}00{enforced}"), mut out) == Routed.Translated)
+        assert(out.chat_refused == told, "enforced {enforced}")
+    }
+}
+
+@test
 fn the_player_list_takes_one_action_a_packet() {
     var t = translator(State.Play)
     // Every action: "a", no properties, no chat session, creative, listed, 5 ms, no display

@@ -20,15 +20,15 @@ Take an entry out in the pull request that fixes it, and add what you find. What
 
 ### Textures
 
-- **Most newer blocks have no look of their own.** With the texture pack, 1.14.4 shows 239 of the 635 blocks it lacks as themselves,
-  1.16.5 206 of 548, 1.18.2 159 of 413, 1.20.1 95 of 308, 1.21.1 68 of 251, 1.21.11 41 of 145, 26.3 15 of 25, and 1.8 three. 1.9 to 1.13.2 show
-  none yet. *Measured.* Which blocks, and why not the others, is in [BLOCK_LOOKS](../BLOCK_LOOKS.md). Next: 1.13, then 1.8 to 1.12.2.
+- **Most newer blocks have no look of their own.** With the texture pack, 1.13.2 shows 248 of the 713 blocks it lacks as themselves, 1.14.4 239 of 635,
+  1.16.5 206 of 548, 1.18.2 159 of 413, 1.20.1 95 of 308, 1.21.1 68 of 251, 1.21.11 41 of 145, 26.3 15 of 25, and 1.8 three. 1.9 to 1.12.2 show
+  none yet. *Measured.* Which blocks, and why not the others, is in [BLOCK_LOOKS](../BLOCK_LOOKS.md). Next: 1.8 to 1.12.2.
 - **A block with its own look can be picked as its carrier.** In creative on 1.21.3 and older a middle click on deepslate gives a note
   block, because the game picks by itself. *Read in code.* Start: `engine/steps/s777_778/looks.calx`.
 - **After a plugin's resource pack** players on 1.20.3 to 26.3 see stand-ins, because nobody knows which files that pack has. Calcite knows the files of the pack it makes from its plugins' assets, and
   could tell. *Read in code.* Start: `OtherPack` in `engine/steps/s777_778/packs.calx`.
-- **One pack out of the server's and Refract's** is the only way on a server with a resource pack of its own up to 1.20.2, where a game holds one. Not built, and the owner hasn't
-  said yes to it. What it would win, hide and cost is in [LEGACY_TEXTURES](LEGACY_TEXTURES.md#an-idea-one-pack-out-of-the-servers-and-ours).
+- **A pack of the server's own over 10 MB** goes to players on 1.20.2 and older without the newer textures, and so does a pack from another plugin. Why, and how smaller ones are joined, is in
+  [LEGACY_TEXTURES](LEGACY_TEXTURES.md#one-pack-out-of-the-servers-and-ours).
 - **The packs behind a proxy** are not tried. Calcite serves them on the address the player joined on, which with Velocity in
   front is the proxy's.
 - **On a Calcite before plugin API 1.16, blocks already in sight keep their old look** after a yes in 1.8's chat, and who joins while the packs are made, on a server that takes more than ten
@@ -83,7 +83,7 @@ packets. What is left:
     diamond and emerald ore, where it gets nothing, the client is through four times too soon, and the ore comes back until
     the server is. From 1.20.5 on the stack could say so itself, in `tool`. *Read in code.*
   - Conduit power doesn't hurry a client before 1.13, which has no such effect. *Read in code.*
-- **Stand-ins that are solid where the block is not.** Powder snow can be stood on up to 1.16.5. *Read in code.* Start: the block tables ([MAPPINGS](MAPPINGS.md)).
+- **Stand-ins that are solid where the block is not.** Powder snow can be stood on up to 1.12.2, and up to 1.16.5 by who has no pack. *Read in code.* [BLOCKS](../BLOCKS.md) has them all, on every version. Start: the block tables ([MAPPINGS](MAPPINGS.md)).
 - **Stand-ins that are not solid where the block is**: lanterns, candles, amethyst, bamboo, rods, wall hanging signs and pitcher
   crops on versions without them. Who walks into one is put back until they turn away. *Measured* with bots on 1.8.9, 1.13.2 and
   1.16.5. Those versions have nothing small and solid that looks like them.
@@ -112,10 +112,8 @@ packets. What is left:
 
 - **Windows**: [WINDOWS](../WINDOWS.md) has what opens as what, and which versions bots have played every check on. The versions
   in between are left, and so are the ones it names as not played with latency.
-- **A click on a slow connection shows its result, then the old picture, then the result again**: from 1.17 on for a filled bundle, and from
-  1.21.5 on for an item the client has a stand-in for, such as a copper sword on 1.21.8: the click names it only by a checksum. Nothing is lost.
-  *Measured* with `fast-clicks` with 200 ms there and back. Up to 1.16.5 `engine/steady.calx` keeps such answers back. For the stand-ins each step could note the checksum of the `custom_data` it sends down, with the
-  real item, and look a click up in that.
+- **A click on a filled bundle shows its result, then the old picture, then the result again**, from 1.17 on on a slow connection. Nothing is lost.
+  *Measured* with `fast-clicks` with 200 ms there and back. Every other stack stays as the player clicked it (`engine/steady.calx`, `engine/checksums.calx`).
 
 ### Entities
 
@@ -174,17 +172,14 @@ out. All *read in the client's files* unless it says otherwise.
 - **A Velocity in online mode**, with real accounts, and the resource packs behind a proxy are not tried
   ([Behind Velocity](TESTING.md#behind-velocity)).
 - **CI** runs no survival session.
-- **No workflow runs the check of online login**: `release-file.yml` plays with `online-mode=false` only, so before a release it has to be run by hand ([BUILDING](BUILDING.md#a-release)).
-  Start: `upstream/check-online.mjs --legacy-online`, which takes the file and a public Calcite.
-- **The round's update test stops the old version before its packs are made**, so it doesn't show that the new one keeps them. *Measured* by hand on Windows, from 0.2.0 to `e861a999` with #336 and #339:
-  all 30 files stayed untouched and were ready 1.6 s after the start. Start: `--update-from` in `tests/harness/bin/textures.js`, which should wait for `Newer textures are ready` first.
 - **Scenes not run in Mojang's own client** ([REAL_CLIENTS](REAL_CLIENTS.md)): the scoreboard.
-- **Two errors in the game's own log**, each *seen once* in about 70 visits on 22 December. A visit goes red on such a line, and nothing leaves them out. The player noticed nothing of either.
-  - 1.8.9, run 51058637869: `[Client thread/ERROR]: Item entity 834 has no item?!`, a second after the player joined again from the server list, right behind the message about the pack and before the first
+- **Two errors in the game's own log**, on 22 December. A visit goes red on such a line, and nothing leaves them out. The other parts of those visits passed.
+  - 1.8.9, run 51058637869, *seen once*: `[Client thread/ERROR]: Item entity 834 has no item?!`, a second after the player joined again from the server list, right behind the message about the pack and before the first
     command. It came once and not on every tick, so the item did get its stack: *suspected* is a moment between the packet with the entity and the one with its data. The tour has no bee nest. What could
     lie there is what the cow dropped. That run's plugin had #324 taken out, which touches the login and no item.
-  - 1.14.3, run 51056978835: `[Sound engine/ERROR]: Stop: Invalid name parameter.`, as the player went through the portal: seven seconds after `Teleported RefractReal to -2.5, 170, -3.5`, in the same second as the
-    advancement `We Need to Go Deeper`. *Suspected* is the game's own sound engine, stopping a sound it had already dropped with the world. Not tried on Mojang's own server.
+  - The sound engine at a change of world: `Stop: Invalid name parameter.` It is the game's own on 1.14.1, 1.14.3, 1.16.3, 1.16.5 and 1.19.3, where it no longer turns a visit red ([REAL_CLIENTS](REAL_CLIENTS.md#the-tour)). *Suspected* to be on
+    every version from 1.14 on. 1.21.4 logged it in a visit (run 51067464342), as the player went into the Nether, and not on Mojang's own server, where it has changed worlds 400 times.
+    Start: `SOUND_ENGINE` in `tests/harness/lib/real-client/logs.js`. A version goes in when it has said it with no Refract near.
 
 ## Translation and multiplayer checks
 

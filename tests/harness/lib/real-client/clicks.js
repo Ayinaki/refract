@@ -9,6 +9,8 @@ import { expect } from './player.js'
 const AIMS = new URL('../../../../tools/textures/aims.json', import.meta.url)
 // At most so many places of one block on one carrier.
 const EACH = 4
+// How far above the lowest layer a copy of what a click should leave is kept.
+const ABOVE = 12
 const WAYS = { w: [-1, 0], e: [1, 0], n: [0, -1], s: [0, 1] }
 const OPPOSITE = { w: 'e', e: 'w', n: 's', s: 'n' }
 
@@ -73,11 +75,16 @@ export async function clickAll (t, versions) {
       // Stone all around it but on the player's side, so that a click past it breaks a stone.
       t.command(`fill ${t.at([x - 1, up - 1, z - 1])} ${t.at([x + 1, up + 1, z + 1])} minecraft:stone strict`)
       t.command(`fill ${t.at([x + (dx || -1), Math.max(0, up - 1), z + (dz || -1)])} ${t.at([x + (dx || 1), up + 1, z + (dz || 1)])} minecraft:air strict`)
+      // What should be left. A click past it can take the block too, when it breaks what that hangs on.
+      t.command(`setblock ${t.at(at)} minecraft:air strict`)
+      const [from, to] = [[x - 1, up - 1, z - 1], [x + 1, up + 1, z + 1]].map(p => t.at(p))
+      const left = t.at([x - 1, up + ABOVE, z - 1])
+      t.command(`clone ${from} ${to} ${left}`)
       t.command(`setblock ${t.at(at)} minecraft:${state} strict`)
       await t.stand([x + 0.5 + dx * 2, 0, z + 0.5 + dz * 2], [x + point[0], up + point[1], z + point[2]])
       if (!await t.has(at, state)) { notes.changed = [notes.changed, state].filter(Boolean).join(' '); continue }
       await t.client.leftClick()
-      const gone = await t.until(state, () => t.has(at, 'air'), 1200).then(() => true, () => false)
+      const gone = await t.until(state, () => t.test(`blocks ${from} ${to} ${left} all`), 1200).then(() => true, () => false)
       if (gone) continue
       past.push(`${state} as ${carrier}`)
       if (pictures++ < 12) t.shot(`past ${state}`)
@@ -88,5 +95,6 @@ export async function clickAll (t, versions) {
     expect(!past.length, `a click went past ${past.length}: ${past.join(', ')}`)
   })
   t.command(`fill ${t.at([x - 3, 0, z - 3])} ${t.at([x + 3, 3, z + 3])} minecraft:air`)
+  t.command(`fill ${t.at([x - 1, ABOVE, z - 1])} ${t.at([x + 1, ABOVE + 4, z + 1])} minecraft:air`)
   t.command(`gamemode survival ${t.name}`)
 }

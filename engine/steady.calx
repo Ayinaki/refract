@@ -12,9 +12,10 @@
 /// end of the chain and in the client's format.
 ///
 /// **What is on its way.** A click may have been made before or after something that was sent to the client
-/// got there. So a `transaction` goes behind each change of a window, one at a time, which the client answers
-/// without its player seeing anything. A click that comes before that answer and has to do with what changed is
-/// not worked out, and the client gets the server's word for it.
+/// got there. So a `transaction` goes behind each change of a window, which the client answers without its player
+/// seeing anything. A click that comes before that answer and has to do with what changed is not worked out, and
+/// the client gets the server's word for it. No player clicks a stack between the change and the `transaction`
+/// right behind it, so this is for clicks that cross a change.
 ///
 /// **What nobody tells.** A client can be wrong without a word from anyone: it takes one off a stack for a block
 /// the server then refuses. A click on such a stack shows it, since the client says what it had there. For the
@@ -43,6 +44,9 @@ const MAX_CLICKS: usize = 256
 const MAX_NOTES: usize = 8
 const MAX_MOVING: usize = 64
 const MAX_WAITING: usize = 256
+/// How many of its own `transaction`s may be on their way. With a change every tick that lasts for 400 ms, and what
+/// changes after that waits for an answer.
+const MAX_OWN: usize = 8
 const MAX_SLOTS: usize = 1024
 
 /// The windows of `set_slot` that stand for the cursor and for the player's inventory by its own numbers.
@@ -98,10 +102,10 @@ struct Note {
     cursor: List<u8>
 }
 
-// A `transaction` the client has to answer, and whether it is one of these.
+// A `transaction` the client has to answer, and which of these it is, from 1, or 0 for one of the server's.
 struct Asked {
     number: i16
-    ours: bool
+    ours: i32
 }
 
 /// What one connection's client shows.
@@ -113,11 +117,14 @@ pub struct Shown {
     drag: Drag? = none
     notes: List<Note>
     asked: List<Asked>
-    /// Whether a `transaction` of these is on its way, whether something was sent after it, and whether one has
-    /// to go behind what this call sends.
-    out: bool = false
-    again: bool = false
+    /// How many `transaction`s of these were sent, whether one has to go behind what this call sends, and whether one
+    /// has to go once there is room for it.
+    sent: i32 = 0
     due: bool = false
+    late: bool = false
+    /// Which of them goes behind the change of each cell of `screen.moving`, and behind the last change of all.
+    behind: List<i32>
+    whole: i32 = 0
     next: i16 = 0
     selected: i32 = 0
     /// Whether the client has to get its own window again, and whether the player has closed one since.
@@ -277,7 +284,7 @@ impl Steady {
         } else if id == self.asked {
             // A client answers one of its own window that wasn't accepted.
             if body.len() == 4usize and body[0] == 0 and body[3] == 0 {
-                s.wait(i16.wrap(i32(body[1]) << 8 | i32(body[2])), false)
+                s.wait(i16.wrap(i32(body[1]) << 8 | i32(body[2])), 0)
             }
         }
         return true
@@ -312,18 +319,18 @@ impl Steady {
         }
         if s.due {
             s.due = false
-            if s.out {
-                s.again = true
+            if s.asked.filter(|a| a.ours > 0).len() >= MAX_OWN {
+                s.late = true
             } else {
-                let number = s.next
+                let (number, ours) = (s.next, s.sent + 1)
+                s.sent = ours
                 var w = Writer.new()
                 w.i8(0)
                 w.i16(number)
                 w.bool(false)
                 out.push(Sent { id: self.asked, body: w.into_bytes() })
-                s.wait(number, true)
+                s.wait(number, ours)
                 s.next = i16.wrap(i32(number) + 1)
-                s.out = true
             }
         }
         return out
@@ -339,8 +346,13 @@ impl Steady {
         self.settle(mut s)
         let cell = cell_of(s, window, slot) else return
         s.set(cell, stack_of(body))
-        if s.screen.moving.len() < MAX_MOVING { s.screen.moving.push(cell) } else { s.screen.changing = true }
-        s.due = true
+        if s.screen.moving.len() < MAX_MOVING {
+            s.screen.moving.push(cell)
+            s.behind.push(s.sent + 1)
+            s.due = true
+        } else {
+            s.passed()
+        }
     }
 
     // Reads what was sent and only noted.
@@ -511,15 +523,21 @@ fn answered(s: mut Shown, body: List<u8>) -> bool {
     let at = s.asked.position(|a| a.number == number) else return false
     let ours = s.asked[at].ours
     for _ in 0usize..at + 1usize { _ = s.asked.remove(0usize) }
-    if not ours { return false }
-    s.out = false
-    if s.again {
-        // Something went out after it, which may be there or not.
-        s.again = false
+    if ours == 0 { return false }
+    // What was sent before it is there.
+    var (moving, behind): (List<usize>, List<i32>) = ([], [])
+    for i in 0usize..s.behind.len() {
+        if s.behind[i] > ours {
+            moving.push(s.screen.moving[i])
+            behind.push(s.behind[i])
+        }
+    }
+    s.screen.moving = moving
+    s.behind = behind
+    if s.whole <= ours { s.screen.changing = false }
+    if s.late {
+        s.late = false
         s.due = true
-    } else {
-        s.screen.moving.clear()
-        s.screen.changing = false
     }
     return true
 }
@@ -578,7 +596,7 @@ fn in_own(slot: i32) -> i32 {
 
 impl Shown {
     pub fn new() -> Shown {
-        return Shown { screen: Screen.new(), told: Screen.new().cells, clicks: [], notes: [], asked: [] }
+        return Shown { screen: Screen.new(), told: Screen.new().cells, clicks: [], notes: [], asked: [], behind: [] }
     }
 
     // The client gets `stack` in a cell, whatever it has done there since.
@@ -633,11 +651,12 @@ impl Shown {
     // A whole window goes to the client.
     fn passed(mut self) {
         self.screen.changing = true
+        self.whole = self.sent + 1
         self.due = true
     }
 
     // The client has a `transaction` to answer.
-    fn wait(mut self, number: i16, ours: bool) {
+    fn wait(mut self, number: i16, ours: i32) {
         if self.asked.len() >= MAX_WAITING { _ = self.asked.remove(0usize) }
         self.asked.push(Asked { number: number, ours: ours })
     }

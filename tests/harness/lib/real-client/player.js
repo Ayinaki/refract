@@ -5,6 +5,7 @@
 import path from 'node:path'
 import { chatPoint } from './chat.js'
 import { GUI_SCALE, sleep } from './client.js'
+import { timeOfDay } from './logs.js'
 
 const EYES = 1.62
 
@@ -54,8 +55,11 @@ export function fromMiddle (display, [x, y]) {
   return [display.width / 2 + x * GUI_SCALE, display.height / 2 + y * GUI_SCALE]
 }
 
-/** `lost` gives the line that says the player is out of the game, if one does. */
-export function makePlayer ({ client, server, display, shotsDir, report, log, question, lost = () => null }) {
+/**
+ * `lost` gives the line that says the player is out of the game, if one does. `fits` tells whether a picture with places
+ * shows what was recorded, and `lateMs` is how long a game on a busy machine may take to draw what the server has told it.
+ */
+export function makePlayer ({ client, server, display, shotsDir, report, log, question, lost = () => null, fits = () => true, lateMs = 8000 }) {
   const name = client.name
   const y0 = server.feet
   const block = (p) => `${p[0]} ${p[1] + y0} ${p[2]}`
@@ -67,6 +71,7 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, qu
     return file
   }
   const t = {
+    isOut: () => Boolean(lost()),
     client,
     server,
     display,
@@ -86,12 +91,40 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, qu
       await sleep(500)
     },
 
-    /** A picture of the client's screen. */
+    /** The pictures with `places`, for `looksOf`. */
+    judged: [],
+    /** The ones a person has to look at. */
+    toSee: [],
+
+    /** A picture of the client's screen, for a person to look at. */
     shot (label) {
       const file = nextShot(label)
       display.shot(path.join(shotsDir, file))
+      t.toSee.push(file)
       return file
     },
+
+    /**
+     * A picture with `places` in it that always look the same, which are compared with what was recorded (looks.js). Then
+     * nobody has to look at it, unless something `moves` in it. One that doesn't fit is taken again for some seconds,
+     * because a game on a busy machine draws late. A look that is wrong doesn't come right by that.
+     */
+    async judge (label, places, { moves = false } = {}) {
+      const shot = { label, file: nextShot(label), places }
+      const began = Date.now()
+      while (true) {
+        display.shot(path.join(shotsDir, shot.file))
+        shot.lateMs = Date.now() - began
+        if (fits(shot) || shot.lateMs > lateMs) break
+        await sleep(300)
+      }
+      t.judged.push(shot)
+      if (moves) t.toSee.push(shot.file)
+    },
+
+    /** The times of day at which the player came into another world, or left the server's. */
+    worldChanges: [],
+    worldChanged () { t.worldChanges.push(timeOfDay()) },
 
     /** Whether the server has `name` at a position. */
     async has (p, what) {
@@ -190,7 +223,9 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, qu
         display.buttonUp(1)
         if (label) {
           await sleep(due + gap * 0.7 - Date.now())
-          pictures.push(display.shotNow(path.join(shotsDir, nextShot(`${label} ${n + 1}`))))
+          const file = nextShot(`${label} ${n + 1}`)
+          t.toSee.push(file)
+          pictures.push(display.shotNow(path.join(shotsDir, file)))
         }
         due += gap
         await sleep(due - Date.now())
@@ -215,15 +250,15 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, qu
 
     /**
      * Runs one check. A failure is written down with a picture of the screen at that moment, and
-     * the next check goes on.
+     * the next check goes on. With `out` it may begin with the player thrown out of the game.
      */
-    async check (label, fn) {
+    async check (label, fn, { out = false } = {}) {
       const c = { name: label, ok: false, error: null, notes: {}, shots: [] }
       report.checks.push(c)
       const first = report.shots.length
       try {
         if (!client.alive()) throw new Error('the client is gone')
-        if (lost()) throw new Error(`not in the game any more: ${lost().slice(0, 300)}`)
+        if (lost() && !out) throw new Error(`not in the game any more: ${lost().slice(0, 300)}`)
         await fn(c.notes)
         c.ok = true
       } catch (e) {
