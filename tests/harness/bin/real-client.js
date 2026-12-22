@@ -71,6 +71,15 @@ async function session ({ installed, version, kind, scenarios, out, work, port, 
     gate = await startGate({ port: port + 1, to: port, latencyMs, open, losePacks: pack?.answer === 'broken' })
     // 1.8.7 to 1.8.9 crash on their first server pack if this folder is missing (docs/dev/LEGACY_TEXTURES.md).
     if (pack && !untouched && minorOf(version) === 8) fs.mkdirSync(path.join(work, `client-${kind}`, 'game', 'server-resource-packs'), { recursive: true })
+    // From 1.20 on the game finds the server it joins at first in the list, and keeps the yes to its pack there. Up
+    // to 1.16.5 it crashes on a yes to any server's pack if it joined that way and the list has a server in it.
+    const usesList = untouched && toProtocol(version) >= 763
+    const writeList = () => {
+      const game = path.join(work, `client-${kind}`, 'game')
+      fs.mkdirSync(game, { recursive: true })
+      fs.writeFileSync(path.join(game, 'servers.dat'), serverList('Refract', `127.0.0.1:${gate.port}`))
+    }
+    if (usesList) writeList()
     client = startClient(installed, { display, dir: path.join(work, `client-${kind}`), logFile: clientLog, name: NAME, server: { host: '127.0.0.1', port: gate.port } })
     await client.joinByMenu()
     const picture = (name) => { display.shot(path.join(out, 'shots', name)); report.shots.push(name) }
@@ -155,9 +164,7 @@ async function session ({ installed, version, kind, scenarios, out, work, port, 
     player.leaveAndJoin = async () => {
       const middle = [0, Math.floor(size.height / GUI_SCALE / 4) + 114 - size.height / GUI_SCALE / 2]
       const from = server.lines.length
-      // Not before: up to 1.16.5 a game that joins without the list, as this one did at first, crashes on a yes to
-      // any server's pack if the list has a server in it.
-      fs.writeFileSync(path.join(work, `client-${kind}`, 'game', 'servers.dat'), serverList('Refract', `127.0.0.1:${gate.port}`))
+      if (!usesList) writeList()
       display.key('Escape')
       await sleep(1000)
       player.shot('the game\'s menu')
@@ -169,8 +176,7 @@ async function session ({ installed, version, kind, scenarios, out, work, port, 
       since = { client: client.lines.length, server: server.lines.length }
       await player.clickAt(fromMiddle(display, [0, 54 - size.height / GUI_SCALE / 2]), 1, { times: 2 })
       await server.waitFor(joined, 60000, since.server)
-      // From 1.20 the yes is kept with the server in the list. Before that the game joined without the list.
-      if (questions && toProtocol(version) < 763) await reply()
+      if (questions && !usesList) await reply()
       await hears()
       await sleep(2000)
       player.shot('joined again')
