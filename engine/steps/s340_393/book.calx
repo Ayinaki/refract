@@ -169,7 +169,7 @@ fn is_new(category: i32, id: i32) -> bool {
 // The older name of a statistic, or none if 1.12.2 lacks what it counts.
 fn stat(s: Store, category: i32, id: i32) -> String? ! Error {
     if category >= 0 and category <= 5 {
-        if is_new(category, id) { return none }
+        if is_new(category, id) and category > 90 { return none }
         let prefix = ["mineBlock", "craftItem", "useItem", "breakItem", "pickup", "drop"]
         let old = if category == 0 { try s.down.block(id) } else { (try s.down.item(id)) >> 4 }
         let i = usize.wrap(if old >= 2256 { old - 2256 + 454 } else { old })
