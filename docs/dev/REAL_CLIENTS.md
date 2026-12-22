@@ -4,7 +4,7 @@ The `real-client` workflow starts Mojang's own client on a hidden display, joins
 Calcite server with Refract and plays a scenario or a scene. You get its log and screenshots back.
 Use it to see what a player sees, which no bot can tell you.
 
-It is not part of `ci`. Nothing waits for it, and a red run does not block a merge.
+It is not part of `ci`, and a red run does not block a merge. The [round before a release](#all-52-before-a-release) includes it.
 
 ## Ask for a run
 
@@ -21,8 +21,10 @@ gh run download <run id> -D out        # one folder per version
 
 | Input | What it is |
 |---|---|
-| `versions` | Game versions, separated by commas. `eras` for twelve, one of each kind of client, `all` for the newest of each protocol, 52, or `none`. One job each. |
-| `at_once` | How many of them play at the same time, 4 unless you say otherwise. `ci` waits for the same machines, so leave it there when others work: `all` then takes its time and holds up nobody. |
+| `versions` | Game versions, separated by commas. `eras` for twelve, one of each kind of client, `all` for the newest of each protocol, 52, `reached` for those [a branch can have changed](#only-what-a-change-reaches), or `none`. |
+| `at_once` | How many machines play at the same time, 4 unless you say otherwise. `ci` waits for the same machines, so leave it there when others work: `all` then takes its time and holds up nobody. |
+| `per_machine` | `2` lets two versions share a machine, an old and a new one, each with a server and a hidden display of its own. That is quicker for many versions, but a busy machine makes Refract's calls slower ([CI](CI.md#the-round-before-a-release)). |
+| `budget` | With `tour`: a call of Refract that takes more milliseconds than this is a fault. Each report has the slowest call anyway (`profile`). |
 | `ref` | The branch, tag or commit to build Refract from. Empty means the branch the workflow runs on. |
 | `scenario` | `join`, `survival` or both, `tour` ([below](#the-tour)), or the path of a scene file on the workflow's branch, such as `tests/harness/scenes/textures.json`. |
 | `scene` | A scene as JSON, played instead of the scenario. |
@@ -33,6 +35,19 @@ gh run download <run id> -D out        # one folder per version
 | `file_run` | The number of a run of `release-file.yml`: play the very file it made instead of building one. For a release ([BUILDING](BUILDING.md#a-release)). |
 | `calcite` | A public release of Calcite to play on, such as `nightly-2026-12-22`, as a server owner has it. Empty means the commit in `plugin/get-sdk.sh`. |
 | `bots` | A program of `tests/harness/bin` to run on Linux on the same server and plugin, with its options, such as `textures.js --restarts 1.16.5`. It needs `--log-dir` and `--out`, which the job gives it, and its report and logs are the artifact `bots`. For what only Linux shows, and for when your own machine is busy. With `versions=none` nothing else runs. |
+
+### Only what a change reaches
+
+`versions=reached` plays the versions that the difference between `main` and the branch can reach, and no others:
+
+```sh
+gh workflow run real-client.yml -f versions=reached -f scenario=tour -f control=false -f ref=steps/my-branch
+git diff --name-only origin/main... | node .github/scripts/reached.mjs      # which ones that would be
+```
+
+What is in `engine/steps/s107_108` serves 1.9 and everything older. But steps use each other's code, so the script follows the imports, and a step that a newer one uses counts for that one too.
+A file that the plugin itself uses, a generated table, the packs' data and anything it can't judge reach every version. Docs and tests reach none.
+Most changes reach them all: of five branches that were open on 22 December four did, and one reached 40. All 52 play on `main` every night (`nightly.yml`), and before a release.
 
 ## The tour
 
@@ -52,23 +67,16 @@ It says what went wrong, not why: with nothing set up there is no trace. Play th
 
 ### All 52 before a release
 
-Four groups of 13. `REF` is the commit to be released, and the workflow itself comes from `main`:
+`release-file.yml` plays them all with the file it builds, on the public Calcite named there ([BUILDING](BUILDING.md#a-release)). To play them again, or without the rest:
 
 ```sh
-REF=$(git rev-parse origin/main)
-tour() { gh workflow run real-client.yml --ref main -f scenario=tour -f control=false -f ref="$REF" -f at_once=4 -f versions="$1"; }
-
-tour 1.8.9,1.9,1.9.1,1.9.2,1.9.4,1.10.2,1.11,1.11.2,1.12,1.12.1,1.12.2,1.13,1.13.1
-tour 1.13.2,1.14,1.14.1,1.14.2,1.14.3,1.14.4,1.15,1.15.1,1.15.2,1.16,1.16.1,1.16.2,1.16.3
-tour 1.16.5,1.17,1.17.1,1.18.1,1.18.2,1.19,1.19.2,1.19.3,1.19.4,1.20.1,1.20.2,1.20.4,1.20.6
-tour 1.21.1,1.21.3,1.21.4,1.21.5,1.21.6,1.21.8,1.21.10,1.21.11,26.1.2,26.2,26.3,26.4,26.4.1
+gh workflow run real-client.yml -f versions=all -f scenario=tour -f control=false -f at_once=30 -f file_run=<its run id> -f calcite=nightly-2026-12-22
+gh workflow run real-client.yml -f versions=all -f scenario=tour -f control=false -f at_once=30 -f ref=$(git rev-parse origin/main)      # built from main
 ```
 
-- **To play a release's own file**, add `-f file_run=<the id of its run of release-file.yml> -f calcite=nightly-2026-12-22`. Then nothing is built: the clients play the very
-  `refract.calcite` that is published, on the public Calcite named there.
-- **Start a group when the one before it is done.** A visit takes about three minutes, so a group takes 10 to 15 with four at a time.
-  When nobody else needs the machines, `at_once=13` does a group in about five. Calcite comes [from the cache](CI.md#caches). Only a branch that moves the commit in `plugin/get-sdk.sh` builds it itself, once, in about five minutes.
-- **Read the table** on each run's page (`gh run view <id>`, `gh run list -w real-client -L 4`). Green means that every part of the visit was done, the connection held, no packet
+- **A visit takes about two and a half minutes.** GitHub gives the account 40 machines, and `ci` needs some of them, so ask before you use 30. When others work, use `at_once=8`: that takes about 17 minutes.
+  Calcite comes [from the cache](CI.md#caches). Only a branch that moves the commit in `plugin/get-sdk.sh` builds it itself, once, in about five minutes.
+- **Read the table** on each run's page (`gh run view <id>`). Green means that every part of the visit was done, the connection held, no packet
   was lost and the client logged no error.
 - **Look at the sheets.** One line downloads a run: `gh run download <id> -D out`. The pictures are `out/client-<version>/<version>/refract/shots/sheet-*.png`. What to look for: newer blocks and items as
   in the table in [plugin/README.md](../../plugin/README.md#what-your-players-see), nothing purple and black, a chest and a crafting grid with the right things in them, the world and the hotbar still there after death, the portal and the second join.

@@ -48,10 +48,13 @@ export const KNOWN = [
   { about: /^Painting\.painting_variant$/, clients: [47, 777], why: 'The sweep makes up a painting that is in no registry, and our 26.4.1 protocol data writes its size as two ints where the jar has varints. Paintings of the registry arrive.' }
 ]
 
-/** What a player does see, though not by the entity's data, which is all the table looks at. */
+/** What a player does see, though not by the entity's data, which is all the table looks at. `clients` are the first and last it is so on, if not all. */
 export const ELSEWHERE = [
   // `engine/steps/s770_771/ghastlings.calx`: a small ghast by an attribute, and before 1.20.5 a squid.
-  { type: 'happy_ghast', field: 'AgeableMob.baby' }
+  { type: 'happy_ghast', field: 'AgeableMob.baby' },
+  // `engine/steps/s767_768/sizes.calx`: the attribute `scale`, which came with 1.20.5.
+  ...['dolphin', 'squid', 'glow_squid'].map(type => ({ type, field: 'AgeableMob.baby', clients: [766, 767] })),
+  { type: 'salmon', field: 'Salmon.type', clients: [766, 767] }
 ]
 
 /** Fields that change nothing a player sees, or only on a client that has them. */

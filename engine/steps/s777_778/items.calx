@@ -455,8 +455,10 @@ impl Items {
             7 | 48 | 55 => try r.copy_to(mut w, 4usize),
             // enchantment_glint_override
             21 => try r.copy_to(mut w, 1usize),
-            // item_model, tooltip_style, provides_banner_patterns (a tag), note_block_sound
-            10 | 35 | 68 | 74 => try string(mut r, mut w),
+            // item_model, tooltip_style, note_block_sound
+            10 | 35 | 74 => try string(mut r, mut w),
+            // provides_banner_patterns: a tag or IDs of a registry the server sends
+            68 => try self.id_set(mut r, mut w, SetOf.Same),
             // lore
             11 => {
                 let n = try list(mut r, mut w)
@@ -762,10 +764,11 @@ impl Items {
                     try string(mut r, mut w)
                 }
             },
-            // bees
+            // bees: for each its entity type and data, and two times
             80 => {
                 let n = try list(mut r, mut w)
                 for _ in 0usize..n {
+                    w.varint(try self.maps.entity(try r.varint()))
                     try self.text(mut r, mut w)
                     _ = try varint(mut r, mut w)
                     _ = try varint(mut r, mut w)
@@ -949,7 +952,8 @@ impl Items {
                 },
                 1 => try self.id_set(mut r, mut w, SetOf.Effects),
                 2 => {},
-                3 => try r.copy_to(mut w, 4usize),
+                // `teleport_randomly`: the diameter and `directional_particles`
+                3 => try r.copy_to(mut w, 5usize),
                 4 => try self.sound(mut r, mut w),
                 other => fail "unknown consume effect type {other}",
             }
@@ -1191,6 +1195,23 @@ fn what_a_debug_stick_and_a_lock_remember_stays_with_the_server() ! Error {
     assert((try run(down(), "010103003c0a00520a003105", 0)) == "010101003005")
     // Without them by its own patch, it stays without.
     assert((try run(down(), "010100023c52", 0)) == "010100023b51", try run(down(), "010100023c52", 0))
+}
+
+@test
+fn the_bees_of_a_nest_follow_the_entity_types() ! Error {
+    // bees (80, 79 below), two of them: a frostbite (57), which becomes a zombie (154), with an empty compound, then a
+    // bee (11, the same in both). 5 ticks in the hive, 600 at least.
+    let hi = "01010100 50 02 39 0a00 05 d804 0b 0a00 05 d804"
+    assert((try run(down(), hi, 0)) == "01010100 4f 02 9a01 0a00 05 d804 0b 0a00 05 d804".replace(" ", ""), try run(down(), hi, 0))
+}
+
+@test
+fn what_eating_does_and_banner_patterns_are_read_to_their_end() ! Error {
+    // death_protection (36) with teleport_randomly (3): diameter 16, no directional particles. Then
+    // provides_banner_patterns (68, 67 below), as the tag a:b, and as the set {5}.
+    let hi = "01010300 24 01 03 41800000 00 44 00 03613a62 31 05"
+    assert((try run(down(), hi, 0)) == hi.replace(" 44 ", " 43 ").replace(" 31 ", " 30 ").replace(" ", ""), try run(down(), hi, 0))
+    assert((try run(down(), "01010100 44 02 05", 0)) == "01010100430205")
 }
 
 @test
