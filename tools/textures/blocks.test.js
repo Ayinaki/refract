@@ -7,7 +7,7 @@ import { carriers } from './carriers.js'
 import { CLIENTS } from './clients.js'
 import { match, way } from './match.js'
 import { shownOn } from './shown.js'
-import { dots, reach, shapeOf, still } from './states.js'
+import { dots, locks, reach, shapeOf, still } from './states.js'
 import { strangers } from './verify.js'
 
 const CUBE = [[0, 0, 0, 16, 16, 16]]
@@ -162,6 +162,34 @@ test('a model in pieces is the whole one dot for dot', () => {
   assert.notEqual(of('colored'), of('whole'))
   assert.equal(of('colored', true), of('whole'))
   assert.deepEqual(['a', 'moves', 'glass'].map(name => still(jar, `block/${name}`)), [true, false, false])
+})
+
+test('a picture the file locks is turned before it is cut', () => {
+  const model = (...elements) => ({ textures: { all: 'block/a' }, elements })
+  // A vein lies against the north, and its file turns it to the other sides with the picture upright.
+  const sheet = (from, to, north, south) => ({ from, to, faces: { north: { uv: north, texture: '#all' }, south: { uv: south, texture: '#all' } } })
+  const jar = jarOf({
+    vein: model(sheet([0, 0, 1], [16, 16, 1], [16, 0, 0, 16], [0, 0, 16, 16])),
+    pieces: model(sheet([0, 8, 1], [8, 16, 1], [8, 0, 0, 8], [0, 0, 8, 8]), sheet([0, 0, 1], [16, 8, 1], [16, 8, 0, 16], [0, 8, 16, 16])),
+    // The same with the picture on the north turned by a half, as the engine cuts it.
+    half: model(
+      { from: [8, 0, 1], to: [16, 8, 1], faces: { north: { uv: [0, 8, 8, 0], texture: '#all' } } },
+      { from: [0, 8, 1], to: [16, 16, 1], faces: { north: { uv: [0, 16, 16, 8], texture: '#all' } } },
+      { from: [0, 8, 1], to: [8, 16, 1], faces: { south: { uv: [0, 0, 8, 8], texture: '#all' } } },
+      { from: [0, 0, 1], to: [16, 8, 1], faces: { south: { uv: [0, 8, 16, 16], texture: '#all' } } }
+    )
+  }, { a: picture([255, 0], [255, 255]) })
+  const of = (name, turn) => dots(jar, jar, [{ model: `block/${name}`, ...turn }])
+  const none = { down: 0, up: 0, north: 0, south: 0, west: 0, east: 0 }
+  // Around y a picture on the four sides stays upright by itself. On top it turns back.
+  assert.deepEqual([{}, { y: 90 }, { y: 180 }].map(locks), [none, { ...none, down: 1, up: 3 }, { ...none, down: 2, up: 2 }])
+  for (const y of [0, 90, 180, 270]) assert.equal(of('pieces', { y }), of('vein', { y, uvlock: true }))
+  for (const x of [90, 270]) {
+    assert.deepEqual([locks({ x }).north, locks({ x }).south], [2, 0])
+    assert.equal(of('half', { x }), of('vein', { x, uvlock: true }))
+    // The lock moves the picture on the pieces, not the pieces.
+    assert.notEqual(of('pieces', { x, uvlock: true }), of('vein', { x, uvlock: true }))
+  }
 })
 
 test('a pack that changes a real block, or misses a look, is found', () => {

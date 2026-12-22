@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       versions:
-        description: Game versions, separated by commas, or all for the newest of each protocol
+        description: Game versions, separated by commas, or all for the newest of each protocol, or none
         default: 1.8.9
       scenario:
         description: "join, survival (or both: join,survival), or the path of a scene file"
@@ -37,6 +37,9 @@ on:
         description: Also run each client on Mojang's own server, to tell its own warnings apart
         type: boolean
         default: true
+      bots:
+        description: "Also run this program of tests/harness/bin on Linux, with its options, such as: textures.js --restarts 1.16.5"
+        default: ""
 
 permissions:
   contents: read
@@ -131,6 +134,7 @@ jobs:
   client:
     name: Client ${{ matrix.version }}
     needs: build
+    if: inputs.versions != 'none'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -209,6 +213,55 @@ jobs:
             ${{ runner.temp }}/out/**/*.md
             ${{ runner.temp }}/out/**/*.json
             ${{ runner.temp }}/out/**/shots/*.png
+          retention-days: 14
+
+  # Not the game but the harness's bots, for what only Linux shows, such as a hot restart.
+  bots:
+    name: Bots
+    needs: build
+    if: inputs.bots != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: refract-plugin
+          path: ${{ runner.temp }}/bundle
+
+      - uses: actions/cache/restore@v4
+        with:
+          path: calcite-bin
+          key: ${{ needs.build.outputs.calcite }}
+          fail-on-cache-miss: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: tests/harness/package-lock.json
+
+      - name: npm ci
+        run: npm ci --prefix tests/harness --no-audit --no-fund
+
+      - name: Run
+        env:
+          BOTS: ${{ inputs.bots }}
+          REFRACT_CALCITE: ${{ github.workspace }}/calcite-bin/calcite
+          REFRACT_HARNESS_CACHE: ${{ runner.temp }}/harness-cache
+        run: |
+          read -ra args <<< "$BOTS"
+          [[ "${args[0]}" =~ ^[a-z0-9-]+\.js$ ]] || { echo "::error::bots starts with the name of a program in tests/harness/bin"; exit 1; }
+          mkdir -p build/plugin "$RUNNER_TEMP/bots"
+          cp "$RUNNER_TEMP/bundle/refract.calcite" build/plugin/
+          node "tests/harness/bin/${args[0]}" --task bots "${args[@]:1}" --log-dir "$RUNNER_TEMP/bots" --out "$RUNNER_TEMP/bots/report.json"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bots
+          path: ${{ runner.temp }}/bots
           retention-days: 14
 
   table:

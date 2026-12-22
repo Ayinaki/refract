@@ -38,8 +38,7 @@ packets. Its rows marked "Open" are what is left:
 
 - **A spear's charge on foot does nothing on 1.8**, because the game walks slowly while it blocks with the sword it is shown. On
   a mount it should work, which was not played. Up to 1.21.10 a shield in the off hand goes up with every use of a spear, and slows the player too. *Read in the jars.*
-- **Stand-ins stack higher or lower than the real item.** From 1.20.5 a stack can say its limit itself. Start:
-  `engine/types/patch.calx`.
+- **Stand-ins stack higher or lower than the real item** up to 1.20.4, where a stack can't say its limit itself.
 - **A creative player's stack comes back without what the version doesn't know**: an item model, a maximum stack size, a book's
   colours. Only when that player moves it. Start: the marks in `engine/types/substitute.calx` and `patch.calx`.
 - **Items newer than the client have no look of their own before 1.14.** They show as their stand-in.

@@ -10,6 +10,7 @@ import nbt.tag.{Form, skip}
 import pipeline.{Atlas, Mode, Output, Routed, Translator}
 import state.{Bound, State}
 import steps.all.{step_between}
+import types.patch.{MAX_STACK_SIZE}
 import types.substitute.{StandIn, listed_under, numeric_stand_in, stand_in}
 import wire.{Reader, Writer, to_hex}
 
@@ -70,7 +71,8 @@ fn stand_ins(client: i32, count: i32) -> List<StandIn?> ! Error {
 }
 
 // The stack in the client's `set_slot` as its creative packet has it. From 1.21.5 that one gives
-// the length of each component. The components are the mark and the name, both NBT.
+// the length of each component. The components are the mark and the name, both NBT, and how many go in
+// a slot, a number.
 fn echoed(stack: List<u8>, client: i32) -> List<u8> ! Error {
     if client < 770 {
         return stack.copy()
@@ -83,9 +85,10 @@ fn echoed(stack: List<u8>, client: i32) -> List<u8> ! Error {
     w.varint(added)
     w.varint(try r.varint())
     for _ in 0..added {
-        w.varint(try r.varint())
+        let c = try r.varint()
+        w.varint(c)
         let start = r.mark()
-        try skip(mut r, Form.Nameless)
+        if c == MAX_STACK_SIZE { _ = try r.varint() } else { try skip(mut r, Form.Nameless) }
         w.varint(i32.wrap(r.mark() - start))
         r.copy_since(start, mut w)
     }

@@ -20,7 +20,7 @@ gh run download <run id> -D out        # one folder per version
 
 | Input | What it is |
 |---|---|
-| `versions` | Game versions, separated by commas, or `all` for the newest of each protocol. One job each, twelve at a time. |
+| `versions` | Game versions, separated by commas, `all` for the newest of each protocol, or `none`. One job each, twelve at a time. |
 | `ref` | The branch, tag or commit to build Refract from. Empty means the branch the workflow runs on. |
 | `scenario` | `join`, `survival` or both, or the path of a scene file on the workflow's branch, such as `tests/harness/scenes/textures.json`. |
 | `scene` | A scene as JSON, played instead of the scenario. |
@@ -28,6 +28,7 @@ gh run download <run id> -D out        # one folder per version
 | `latency` | How many milliseconds late each way is. Real players are not on the server's own machine, and some faults only show then. |
 | `pack` | What the player does about resource packs. The run waits until Refract has made its packs. `yes` and `no` answer the game's question. `broken` says yes, and the download then fails with a 404. `own` gives the server a pack of its own, with pink diamonds, and says yes to every question. The check fails when the game asks more or fewer times than it should, or doesn't fetch what it should, so on a version without a pack it checks that nothing is asked. There is a picture of each question. For 1.8 the settings need `newer_textures_1_8 = true`. |
 | `control` | Also run the client on Mojang's own server of its version. Turn it off to save two minutes when you only want pictures. |
+| `bots` | A program of `tests/harness/bin` to run on Linux on the same server and plugin, with its options, such as `textures.js --restarts 1.16.5`. It needs `--log-dir` and `--out`, which the job gives it, and its report and logs are the artifact `bots`. For what only Linux shows, and for when your own machine is busy. With `versions=none` nothing else runs. |
 
 ## Scenes
 

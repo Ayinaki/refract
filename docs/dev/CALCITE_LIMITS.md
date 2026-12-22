@@ -1,7 +1,7 @@
 # Compatibility boundaries
 
 Refract is an in-process plugin for Calcite 26.4.1 (779). The release SDK and test host
-are pinned to [9a5fc47c](https://github.com/ellipog/calcite/commit/9a5fc47c708d1a16b3c73da0b9615a949a1b4e5b). The original login wait bug
+are pinned to [3947633f](https://github.com/ellipog/calcite/commit/3947633f65b4e569dd16194a44567f8d00e2f08e). The original login wait bug
 was fixed in [Calcite #1296](https://github.com/ellipog/calcite/pull/1296).
 [Calcite #1329](https://github.com/ellipog/calcite/pull/1329) adds the per-connection heap
 used here and has merged. See the [install guide](../../plugin/README.md) for builds and login support.
@@ -24,10 +24,16 @@ used here and has merged. See the [install guide](../../plugin/README.md) for bu
 - **Behind a [Velocity proxy](TESTING.md#behind-velocity)**, clients from 1.13 on are let in on the same proof as
   26.4.1: Calcite asks the proxy who the player is and checks its signature with the shared secret. Refract
   passes the question and the answer through. This needs [Calcite #1436](https://github.com/ellipog/calcite/pull/1436),
-  which isn't on Calcite's main yet. Without it, `velocity-forwarding=true` closes the connection of everyone older
-  than 26.4 at the handshake, with no message to the player and no line in the log.
+  on Calcite's main since 22 December 2026. Without it, `velocity-forwarding=true` closes the connection of everyone
+  older than 26.4 at the handshake, with no message to the player and no line in the log.
   1.8 to 1.12.2 can't join there. They have no login packet to ask with, Velocity's signed forwarding refuses them
   itself, and its two older ways don't sign what they say about the player.
+- **A `restart` with an older player on stops the server.** Calcite's hot restart, on Linux and macOS, hands its
+  players to a new process, but not those whose version a plugin translates. It then tells everyone to join
+  again and ends, unless `restart-transfer-address` names another server, and whatever runs it has to start
+  it again, such as a systemd unit with `Restart=always`. Windows always does the same. With nobody older on,
+  the restart is hot and Refract and its texture packs come along
+  ([how it's tested](TESTING.md#drag-and-drop-and-the-resource-packs)).
 - The native client is left alone. The plugin claims implemented older release protocols,
   using the announced version for status. Other versions follow Calcite's built-in refusal.
 
