@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {"command": "execute in minecraft:the_end run fill -3 90 27 3 90 33 minecraft:end_stone"},
+    {"command": "gamerule minecraft:spawn_mobs false"},
+    {"command": "effect give {player} minecraft:resistance 600 4 true"},
+    {"command": "execute in minecraft:the_end run tp {player} 0.5 91 30.5 180 25"},
+    {"wait": 12000}, {"shot": "the End, down at the island"},
+    {"command": "execute in minecraft:the_end run tp {player} 0.5 91 30.5 180 -20"},
+    {"wait": 1500}, {"shot": "the End, up at the sky"},
+    {"command": "execute in minecraft:the_end run tp {player} 0.5 91 30.5 180 0"},
+    {"wait": 1500}, {"shot": "the End, straight ahead"}
+  ]
+}

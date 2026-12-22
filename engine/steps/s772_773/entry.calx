@@ -13,7 +13,7 @@ import state.{Bound, Dir, State}
 import step.{Step, Table}
 import steps.s772_773.advancements.{Advancements}
 import steps.s772_773.clientbound.{AwardStats, BlockAction, BlockChange, BlockEntityData, Chunk, CodeOfConduct, ContainerContent, ContainerSetSlot, EntityMetadata, EntityVelocity, Explode, LevelEvent, LevelParticles, Login, MerchantOffers, MultiBlockChange, PlaceGhostRecipe, PlayerRotation, RecipeBookAdd, RemoveEntities, SetCursorItem, SetEquipment, SetPlayerInventory, Sound, SoundEntity, SpawnEntity, SpawnPosition, Teleport, UpdateRecipes}
-import steps.s772_773.registries.{UpdateTags}
+import steps.s772_773.registries.{RegistryData, UpdateTags}
 import steps.s772_773.serverbound.{ContainerClick, DebugSampleSubscription, Look, PositionLook, SetCreativeModeSlot}
 import steps.s772_773.store.{Store, new_store}
 
@@ -27,6 +27,7 @@ pub fn step() -> Step {
 
     // Configuration.
     t.custom<CodeOfConduct>(down, config, cb, "code_of_conduct")
+    t.custom<RegistryData>(down, config, cb, "registry_data")
     t.rewrite<UpdateTags>(down, config, cb, "tags")
 
     // Clientbound play: what 1.21.8 has no use for.

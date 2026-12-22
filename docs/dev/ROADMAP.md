@@ -130,10 +130,6 @@ out. All *read in the client's files* unless it says otherwise.
 - **Sounds**: some newer sounds have a poor stand-in, and deepslate, copper and tuff are silent on clients without them. Stopping a
   sound by name does nothing when an older client knows it by another. *Read in the tables.* A `sounds` stage is on the branch
   `steps/stop-ui-sound`.
-- **The End's fog is probably nearly black** on 1.21.10 and older. The biome's colour arrives as `0x181318`, where those clients
-  have `0xA080A0` and darken it themselves. Start: `engine/steps/s773_774/registries.calx`. On 1.21.8 and older the End also
-  says it has sky light, more ambient light and another monster light level than that version's own. Check first whether a
-  lower step reads the sky light for its chunks. *Read in code.*
 - **Texts.** Answers to commands show the words of their key on versions without it. The list is in the [request](requests/legacy-texts.md), and `text/commands` has a start.
 - **Coordinates completed in a command are 64 too high** on 1.13 to 1.16.5. *Read in code.* It waits for command completion in Calcite.
 
