@@ -104,7 +104,8 @@ pub fn mark_key(hi: i32) -> String {
 }
 
 /// The colour the game gives the name of an item, and its code before 1.13. `rarity` is a `StandIn`'s, and an
-/// enchanted item is a rarer one. Both are "" if the client colours the stand-in the same by itself.
+/// enchanted item is a rarer one. The colour is "" if the client gives the stand-in the same by itself. Before 1.13
+/// the `§r` in front of the name takes that away again, so there an enchanted one needs its code.
 pub fn rarity_color(rarity: i32, enchanted: bool) -> (str, str) {
     let seen = if not enchanted or rarity == 0 { rarity } else if rarity < 3 { 3 } else { 4 }
     return match seen {
@@ -112,7 +113,7 @@ pub fn rarity_color(rarity: i32, enchanted: bool) -> (str, str) {
         2 => ("yellow", "§e"),
         3 => ("aqua", "§b"),
         4 => ("light_purple", "§d"),
-        _ => ("", ""),
+        _ => ("", if enchanted { "§b" } else { "" }),
     }
 }
 

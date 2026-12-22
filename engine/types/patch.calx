@@ -434,6 +434,8 @@ fn a_rare_item_keeps_the_colour_of_its_name() ! Error {
     for (rarity, plain, enchanted) in [(0, "", ""), (1, "white", "aqua"), (2, "yellow", "aqua"), (3, "aqua", "light_purple"), (4, "light_purple", "light_purple")] {
         assert(rarity_color(rarity, false).0 == plain and rarity_color(rarity, true).0 == enchanted)
     }
+    // Before 1.13 the name begins with `§r`, which takes the client's own colour away.
+    assert(rarity_color(0, false).1 == "" and rarity_color(0, true).1 == "§b")
 }
 
 @test
