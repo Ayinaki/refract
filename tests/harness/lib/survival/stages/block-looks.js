@@ -9,7 +9,7 @@ import { at, spot } from '../context.js'
 
 const NEWEST = 779
 // Where the client looks at all of them at once: far enough that it gets them in chunks.
-const FIELD = { x: 200, y: -60, z: 200, wide: 60 }
+const FIELD = { x: 200, y: -60, z: 200, wide: 64 }
 const HERE = at(2, 0, 0)
 const TOOLS = [['pickaxe', 'iron_pickaxe'], ['axe', 'iron_axe'], ['shovel', 'iron_shovel'], ['hoe', 'iron_hoe']]
 const PATIENCE = 4000
@@ -37,21 +37,30 @@ export default {
     const { looks, real } = shownOn(protocol)
     if (!ctx.options.packs || !looks.length || protocol < 393 || !client.bot) return 'skipped'
 
-    // Every state, as the server sends a chunk. The real states that lend theirs are there as well.
+    // Every state, as the server sends a chunk. The real states that lend theirs are there as well. Each stands in glass,
+    // so no water runs from one to the next.
     const { x: x0, y, z: z0, wide } = FIELD
-    const all = [...looks, ...real].map(([state, shown], i) => ({ state, shown, pos: { x: x0 + i % wide, y, z: z0 + Math.floor(i / wide) } }))
-    const last = all.at(-1).pos.z
-    await server.order(`forceload add ${x0} ${z0} ${x0 + wide} ${last}`)
+    const all = [...looks, ...real].map(([state, shown], i) => ({ state, shown, pos: { x: x0 + 1 + 2 * (i % wide), y, z: z0 + 1 + 2 * Math.floor(i / wide) } }))
+    const [far, last] = [x0 + 2 * wide, all.at(-1).pos.z + 1]
+    await server.order(`forceload add ${x0} ${z0} ${far} ${last}`)
     await ctx.idle(1500)
+    await server.order(`fill ${x0} ${y - 1} ${z0} ${far} ${y} ${last} minecraft:glass strict`)
     for (const { state, pos } of all) server.backend.command(`setblock ${spot(pos)} minecraft:${stateText(state)} strict`)
-    await server.order(`tp ${ctx.username} ${x0 + wide / 2} ${y + 12} ${(z0 + last) / 2}`)
-    await server.order(`effect give ${ctx.username} minecraft:slow_falling 60 0 true`)
+    await server.order(`tp ${ctx.username} ${x0 + wide}.5 ${y + 1} ${z0 + 2 * Math.floor((last - z0) / 4)}.5`)
     await ctx.until(() => all.every(({ pos }) => client.block(pos) && !client.block(pos).air), 20000)
-    const wrong = all.filter(({ shown, pos }) => !shows(client, pos, shown))
+    const wrong = []
+    let changed = 0
+    for (const one of all) {
+      if (shows(client, one.pos, one.shown)) continue
+      // Some don't stay as they are put: a creaking heart without its logs falls asleep.
+      if (await server.hasBlock(one.pos, stateText(one.state))) wrong.push(one)
+      else changed++
+      if (wrong.length + changed > 200) break
+    }
     for (const { state, shown, pos } of wrong.slice(0, 12)) ctx.problem(`${stateText(state)} in a chunk shows as ${readable(client, pos)}, not ${stateText(shown)}`)
     if (wrong.length > 12) ctx.problem(`and ${wrong.length - 12} more in chunks`)
-    await server.order(`fill ${x0} ${y} ${z0} ${x0 + wide} ${y} ${last} minecraft:air strict`)
-    await server.order(`forceload remove ${x0} ${z0} ${x0 + wide} ${last}`)
+    await server.order(`fill ${x0} ${y} ${z0} ${far} ${y} ${last} minecraft:air strict`)
+    await server.order(`forceload remove ${x0} ${z0} ${far} ${last}`)
     await server.order(`tp ${ctx.username} 8.5 -60 8.5 0 0`)
     await ctx.until(() => client.block(at(0, -1, 0))?.name === 'grass_block', 10000)
     await ctx.idle(500)
@@ -61,6 +70,7 @@ export default {
     const facts = new Map(JSON.parse(fs.readFileSync(path.join(loadVersion(NEWEST, { prefer: 'supplement' }).dataDir, 'blocks.json'))).map(b => [b.name, b]))
     const kinds = new Map()
     for (const [state, shown] of looks) {
+      if (!(facts.get(name(state)).hardness >= 0) || /waterlogged=true/.test(stateText(state))) continue
       const known = kinds.get(family(name(shown)))
       if (!known || facts.get(name(state)).hardness < facts.get(name(known.state)).hardness) kinds.set(family(name(shown)), { state, carrier: name(shown) })
     }
@@ -70,6 +80,7 @@ export default {
       const block = name(state)
       const { material, harvestTools } = facts.get(block)
       const wanted = TOOLS.find(([kind]) => material?.includes(`mineable/${kind}`))?.[1] ?? (harvestTools ? 'iron_pickaxe' : null)
+      await server.order(`tp ${ctx.username} 8.5 -60 8.5 0 0`)
       const row = { block, carrier, tool: wanted ?? 'hand' }
       rows.push(row)
       const item = await ctx.server.ask(`item replace entity ${ctx.username} hotbar.1 with minecraft:${block} 3`)
@@ -105,8 +116,9 @@ export default {
     // bot spoils its copy the way the game does, and the server's block has to come back.
     const told = []
     if (protocol < 759) {
-      for (const kind of ['note_block', 'tripwire']) {
-        const pair = looks.find(([, shown]) => name(shown) === kind)
+      // A note block that plays the harp keeps its state whatever is below, so the look of one is never spoiled.
+      for (const [kind, spoils] of [['note_block', /instrument=(?!harp)/], ['tripwire', /./]]) {
+        const pair = looks.find(([, shown]) => name(shown) === kind && spoils.test(stateText(shown)))
         if (!pair) continue
         const beside = { ...HERE, z: HERE.z + 1 }
         await server.order(`setblock ${spot(HERE)} minecraft:${stateText(pair[0])} strict`)
@@ -125,7 +137,7 @@ export default {
     const notPlaced = rows.filter(r => !r.placed).map(r => r.block)
     return {
       states: looks.length, real: real.length, rows, told,
-      summary: `${looks.length} states with a look and ${real.length} that lend one in chunks, ${wrong.length} wrong; ${rows.length} dug (${rows.map(r => `${r.block} as ${r.carrier} ${r.clientMs}/${r.ms}`).join(', ')}); placed all but ${notPlaced.join(', ') || 'none'}; told again: ${told.map(t => `${t.block} ${t.back}`).join(', ') || 'not needed'}`
+      summary: `${looks.length} states with a look and ${real.length} that lend one in chunks, ${wrong.length} wrong, ${changed} changed by the server; ${rows.length} dug (${rows.map(r => `${r.block} as ${r.carrier} ${r.clientMs}/${r.ms}`).join(', ')}); placed all but ${notPlaced.join(', ') || 'none'}; told again: ${told.map(t => `${t.block} ${t.back}`).join(', ') || 'not needed'}`
     }
   }
 }
