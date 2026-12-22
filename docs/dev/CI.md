@@ -87,5 +87,11 @@ GITHUB_REPOSITORY=TrygveDev/refract node .github/scripts/tidy-caches.mjs --dry-r
 
 Nothing of Mojang's goes in a cache: no game, no server, no texture.
 
+**"It couldn't start."** Calx keeps 64 programs and clears the others out while it builds, and each machine tests over a hundred files. So one `calx test`
+could delete a program just before another started it, and then all tests of that file were red: three of 40 red runs of `ci`. Run 51177697921 shows it:
+with Calx's own limit once in 165 passes over 25 files, and the program was gone; with a larger one never in 130. Now `CALX_CACHE_MB` keeps everything while a job runs, and
+`main` clears up before it stores its builds (`keep-calx-builds.sh`). Should it happen all the same, `calx-ci.sh` starts that file once more and writes a warning in the log,
+but only when none of its tests had started and the program is gone. The second time counts, and a test that has started is never run again.
+
 In a workflow, take `.github/actions/calcite` for the server, which it puts at `calcite-bin/`, and `.github/actions/calx` for the compiler with its
 builds. They know all of this.

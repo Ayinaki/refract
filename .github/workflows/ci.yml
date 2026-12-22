@@ -78,6 +78,10 @@ jobs:
       - name: calx test
         run: bash .github/scripts/calx-ci.sh test ${{ matrix.part }}
 
+      - name: Leave out what Calx hasn't used for longest
+        if: github.event_name == 'push' && steps.calx.outputs.hit != 'true'
+        shell: bash
+        run: bash .github/scripts/keep-calx-builds.sh
       - name: Keep Calx's builds
         if: github.event_name == 'push' && steps.calx.outputs.hit != 'true'
         uses: actions/cache/save@v4
@@ -112,6 +116,10 @@ jobs:
           cd plugin
           calx build --plugin --plugin-interrupt --release refract_plugin.calx
 
+      - name: Leave out what Calx hasn't used for longest
+        if: github.event_name == 'push' && steps.calx.outputs.hit != 'true'
+        shell: bash
+        run: bash .github/scripts/keep-calx-builds.sh
       - name: Keep Calx's builds
         if: github.event_name == 'push' && steps.calx.outputs.hit != 'true'
         uses: actions/cache/save@v4
@@ -162,6 +170,10 @@ jobs:
           calx run tools/datagen/refract_datagen.calx -- --minecraft-data tests/harness/node_modules/minecraft-data/minecraft-data --check
           COMMANDS
 
+      - name: Leave out what Calx hasn't used for longest
+        if: github.event_name == 'push' && steps.calx.outputs.hit != 'true'
+        shell: bash
+        run: bash .github/scripts/keep-calx-builds.sh
       - name: Keep Calx's builds
         if: github.event_name == 'push' && steps.calx.outputs.hit != 'true'
         uses: actions/cache/save@v4
@@ -252,8 +264,8 @@ jobs:
       - name: npm test
         run: npm test
 
-      - name: Test which caches are thrown away
-        run: node --test ../../.github/scripts/tidy-caches.test.mjs ../../.github/scripts/reached.test.mjs
+      - name: Test ci's own scripts
+        run: node --test ../../.github/scripts/calx-ci.test.mjs ../../.github/scripts/tidy-caches.test.mjs ../../.github/scripts/reached.test.mjs
 
       - name: Test the texture packs and their table in the engine
         run: npm test --prefix ../../tools/textures
