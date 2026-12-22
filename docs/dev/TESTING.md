@@ -868,7 +868,8 @@ restart in place on Windows. It tells the players to join again and ends, and th
 script or service does. Hence the run on Linux, in the [real client workflow](REAL_CLIENTS.md).
 
 `--update-from <refract.calcite>` starts a server with an older Refract, waits until that one has made its packs, stops it, puts the new file in its place and starts it again. The bots must get
-their packs, and the report says what became of the older version's files: kept, made again, new or gone. None may be missing, or left behind without a use.
+their packs, and the report says how many files were kept, made and deleted. A pack that is still right must be kept as it is, none may be missing, and none that nothing uses may be left. It does so a second time with
+what the owner allowed the older version written down in `capabilities.toml`, and that time the older version is stopped before its packs are ready.
 
 `--slow-answer 1.8.9,1.12.2,1.16.5,1.20.1` gives the server a resource pack of its own, and the bots take 35 seconds to say yes to
 it. The server waits for that before it lets them in, and a game leaves that hears nothing for 30 seconds, so the longest
