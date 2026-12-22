@@ -63,6 +63,8 @@ pub struct Store {
     pub camels: Map<i32, bool>
     /// The same of the boats, with and without a chest.
     pub boats: Map<i32, bool>
+    /// The player's own entity ID, from `login`.
+    pub me: i32
     /// The section count of each dimension type of the last `login` (its `height` over 16).
     pub dimensions: Map<String, i32>
     /// The section count of the player's dimension, or -1 before the `login`.
@@ -79,7 +81,7 @@ impl Store {
 pub fn new_store() -> Store {
     // The mapping data is generated and checked by its own tests, so a missing table is a
     // build fault.
-    return Store { down: Ids.between(761, 760)!, up: Ids.between(760, 761)!, camels: Map<i32, bool>(), boats: Map<i32, bool>(), dimensions: Map<String, i32>(), sections: -1 }
+    return Store { down: Ids.between(761, 760)!, up: Ids.between(760, 761)!, camels: Map<i32, bool>(), boats: Map<i32, bool>(), me: 0, dimensions: Map<String, i32>(), sections: -1 }
 }
 
 @test

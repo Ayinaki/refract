@@ -163,6 +163,21 @@ fn the_clients_chat_goes_up_unsigned() {
 }
 
 @test
+fn who_comes_back_from_the_dead_has_nothing_of_the_dead_one() {
+    var t = translator(State.Play)
+    let place = "{text("a:b")}{text("a:b")}{zeros(8)}00ff0001"
+    // Nothing is kept after a death, and only the attributes (1) after the credits: 1.19.2 keeps the data all the same,
+    // so it gets a new player's. Full of air (300), no parrots, and the rest 0, false or none.
+    let data = "{cb("entity_metadata")}:000000000101ac020612000701000800000a01000b07000c01000d01000e0a000f0200000000100100130e0a000000140e0a000000ff"
+    for keep in ["00", "01"] {
+        let sent = down(mut t, "respawn", "{place}{keep}00")
+        assert(sent == ["{cb("respawn")}:{place}{keep}00", data.copy()], "{sent}")
+    }
+    // On the way through a portal all of it is kept (3).
+    assert(down(mut t, "respawn", "{place}0300") == ["{cb("respawn")}:{place}0300"])
+}
+
+@test
 fn a_camel_is_a_horse_without_its_own_data() {
     var t = translator(State.Play)
     // A camel (11) is a horse (40 in 1.19.2) with a creamy coat (1 at 19); a falling block (30 → 29) of chest (state
