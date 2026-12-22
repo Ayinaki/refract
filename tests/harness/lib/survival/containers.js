@@ -14,9 +14,11 @@ export function shownMenu (protocol, menu) {
     case 'smoker': return before(477, 'furnace')
     case 'grindstone':
     case 'cartography_table': return before(477, 'anvil')
-    case 'lectern':
+    // Older clients read the book in their hand, without a window.
+    case 'lectern': return before(477, null)
+    // A chest whose lower rows are what can be made.
     case 'loom':
-    case 'stonecutter': return before(477, null)
+    case 'stonecutter': return before(477, 'generic_9x6')
     // The template of 1.20's smithing table has no slot in the older window.
     case 'smithing': return before(762, null)
     case 'crafter_3x3': return before(765, 'generic_3x3')
