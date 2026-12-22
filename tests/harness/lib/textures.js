@@ -138,7 +138,7 @@ export async function until (check, ms) {
 }
 
 // How long the packs may take. The work stands still when Calcite drops a call on a busy machine, and
-// the plugin starts it over when it has for 15 seconds, or for 35 while something is being fetched.
+// the plugin takes that step again after 3 seconds, or 10 while something is being fetched, but only twice a minute.
 export const READY_WITHIN = 150000
 // Calcite's word when nobody has been on for `pause-when-empty-seconds`, a minute if nobody changed it.
 const PAUSED = /Server empty for \d+ seconds, pausing/
@@ -414,6 +414,8 @@ async function joinWithPack (bot) {
   await joined
 }
 
+const TIGHT = `${fs.readFileSync(path.join(repoRoot(), 'plugin', 'capabilities.toml'), 'utf8')}tick-budget-ms = 1\nframe-budget-ms = 10\n`
+
 /** Keeps every core busy eight times over until it is stopped. */
 function keepBusy () {
   const all = Array.from({ length: 8 * os.availableParallelism() }, () => spawn(process.execPath, ['-e', 'for (;;);'], { stdio: 'ignore' }))
@@ -427,6 +429,7 @@ function keepBusy () {
  * - `empty`: nobody joins until the server has stopped its ticks, as it does after a minute with nobody on.
  * - `busy`: the machine has far more to do than it can from before the start until the packs are ready, so
  *   Calcite drops calls of the plugin that take too long. For a machine of its own, not for anyone's desk.
+ * - `tight`: the plugin has 1 ms of a tick instead of 10, as if the server were ten times as slow.
  */
 export async function runFirstStart ({ when, protocols, task, plugin, calcite, logDir, log }) {
   const { backend: port } = portsFor(task)
@@ -439,9 +442,9 @@ export async function runFirstStart ({ when, protocols, task, plugin, calcite, l
   let backend
   try {
     const began = Date.now()
-    backend = await startCalcite({ port, plugin, calcite, pluginConfig: 'newer_textures_1_8 = true\n', copyLogTo: path.join(logDir, `${when}.log`), readyTimeoutMs: 300000 })
+    backend = await startCalcite({ port, plugin, calcite, pluginConfig: 'newer_textures_1_8 = true\n', capabilities: when === 'tight' ? TIGHT : undefined, copyLogTo: path.join(logDir, `${when}.log`), readyTimeoutMs: 300000 })
     report.startedAfter = Date.now() - began
-    const made = await until(ready, when === 'busy' ? 2 * READY_WITHIN : READY_WITHIN)
+    const made = await until(ready, when === 'empty' ? READY_WITHIN : 2 * READY_WITHIN)
     report.packsAfter = Date.now() - began - report.startedAfter
     report.pausedFirst = count(PAUSED) > 0
     rest()
@@ -450,13 +453,14 @@ export async function runFirstStart ({ when, protocols, task, plugin, calcite, l
       if (!await until(() => count(PAUSED) > 0, 90000)) throw new Error('the server never paused')
       await sleep(15000)
     }
-    for (const protocol of protocols) report.runs.push(await dropIn({ protocol, port, backend, packs, logDir, log, name: when === 'busy' ? 'Busy' : 'Empty', on18: true }))
+    for (const protocol of protocols) report.runs.push(await dropIn({ protocol, port, backend, packs, logDir, log, name: { busy: 'Busy', empty: 'Empty', tight: 'Tight' }[when], on18: true }))
   } catch (e) {
     report.problems.push(e.stack)
   } finally {
     rest()
     if (backend) report.dropped = count(/ran over its time budget/)
     await backend?.stop()
+    report.profile = backend?.profile
   }
   report.ok = report.problems.length === 0 && report.runs.length === protocols.length && report.runs.every(r => r.problems.length === 0)
   return report

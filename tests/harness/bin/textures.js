@@ -29,6 +29,8 @@ keeps, and with 1.8 bots that are asked in the chat. One server runs at a time.
                      (default "none")
   --busy <a,b>       also join one on a machine that had far too much to do while the packs were made.
                      It loads every core, so run it where nobody else works (default "none")
+  --tight <a,b>      also join one that gave the plugin a tenth of the usual time while the packs were made
+                     (default "none")
   --fetch <a,b>      only these fetches, or "none" (default all)
   --no-asked         leave out the message on 1.8
   --plugin <path>    default build/plugin/refract.calcite
@@ -47,6 +49,7 @@ run(async () => {
     'slow-answer': { type: 'string', default: 'none' },
     empty: { type: 'string', default: 'none' },
     busy: { type: 'string', default: 'none' },
+    tight: { type: 'string', default: 'none' },
     fetch: { type: 'string' },
     'no-asked': { type: 'boolean' },
     plugin: { type: 'string' },
@@ -88,11 +91,11 @@ run(async () => {
     for (const r of slow.runs) log(`  ${r.answer}: ${r.problems.length ? r.problems.slice(0, 6).join(' | ') : 'ok'}, longest silence ${r.silence} ms`)
   }
   const firstStarts = []
-  for (const when of ['empty', 'busy']) {
+  for (const when of ['empty', 'busy', 'tight']) {
     if (values[when] === 'none') continue
     const first = await runFirstStart({ when, protocols: values[when].split(',').map(v => toProtocol(v.trim())), task: slot, plugin, calcite: values.calcite, logDir: path.join(logDir, when), log })
     firstStarts.push(first)
-    log(`a first start, ${when}: ${first.ok ? 'PASS' : 'FAIL'} ${first.problems.join(' | ')} up after ${first.startedAfter} ms, packs ${first.packsAfter} ms later${first.pausedFirst ? ', after the pause' : ''}, ${first.dropped} calls dropped`)
+    log(`a first start, ${when}: ${first.ok ? 'PASS' : 'FAIL'} ${first.problems.join(' | ')} up after ${first.startedAfter} ms, packs ${first.packsAfter} ms later${first.pausedFirst ? ', after the pause' : ''}, ${first.dropped} calls dropped, the slowest took ${first.profile?.slowestMs} ms`)
     for (const r of first.runs) log(`  ${r.answer}: ${r.problems.length ? r.problems.slice(0, 6).join(' | ') : 'ok'}`)
   }
   const fetching = values.fetch === 'none' ? { ok: true, cases: [] } : await runFetching({ task: slot, plugin, calcite: values.calcite, logDir: path.join(logDir, 'fetch'), log, only })
