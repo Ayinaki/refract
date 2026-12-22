@@ -1,0 +1,12 @@
+{
+  "names": true,
+  "items": [
+    "shield",
+    "shield[base_color=\"white\"]",
+    "shield[base_color=\"lime\"]",
+    "shield[base_color=\"red\",banner_patterns=[{pattern:\"creeper\",color:\"white\"}]]",
+    "shield[base_color=\"black\",banner_patterns=[{pattern:\"border\",color:\"yellow\"}]]",
+    "lime_banner",
+    "red_banner[banner_patterns=[{pattern:\"creeper\",color:\"white\"}]]"
+  ]
+}
