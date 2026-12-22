@@ -160,7 +160,8 @@ fn candidates(n: String, reg: usize, rules: Rules, shapes: bool) -> List<(String
             Pattern.Suffix => {
                 if n.ends_with(f.from) and n.len() > f.from.len() {
                     for c in f.to {
-                        out.push((c.copy(), "*{f.from}"))
+                        let made: String = if c.starts_with("*") { "{n[..n.len() - f.from.len()]}{c[1..]}" } else { c.copy() }
+                        out.push((made, "*{f.from}"))
                     }
                 }
             },

@@ -947,7 +947,7 @@ minute there. While you work, name the versions you changed and leave the rest t
 
 ```sh
 node tests/harness/bin/item-table.js build/xlate                                # every client, counts per version
-node tests/harness/bin/item-table.js build/xlate 1.8.9 1.20.4 --variants plain,worn --out build/items.json
+node tests/harness/bin/item-table.js build/xlate 1.8.9 1.20.4 --variants "plain,in a box" --out build/items.json
 node tests/harness/bin/item-table.js build/xlate --write                        # and docs/ITEMS.md
 ```
 
@@ -957,6 +957,9 @@ For each stack it reads the client's packet with that version's schema, and look
 - **a stand-in unlike the real item**: `kind`, `places` (a block for an item or the reverse), `held back` (up to 1.12.2,
   a block that game won't put down everywhere the real one can go: `NEEDS` in `lib/item-kinds.js`), `use`, `stack`,
   `wear`, `made of`, and `language` for a name the client has a word for but gets in English;
+- **something else in a box than in the hand**: `inside`. The variant `in a box` sends every item once more, 27 to a closed
+  shulker box. From 1.11 on each has to be there under an ID that game's own list has (`data/registries/item.txt`), and be the
+  same item with the same name as the client gets for the plain stack. Boxes and bundles of the other variants are read too;
 - **something changed on the way back**: the stack goes back in a creative slot, written as the game writes it,
   and has to be the one the server sent: `lost`, `changed`, `added`, `other item`, `other count`.
 

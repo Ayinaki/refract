@@ -17,11 +17,14 @@
 module steps.s765_766.items
 
 import nbt.tag.{Form, read, write}
+import std.json.{Json, parse}
 import std.nbt.{Tag}
+import steps.s340_393.items.{egg_mob}
 import steps.s765_766.store.{Store, named}
 import types.heads.{give_id}
+import types.inside.{Held}
 import types.json_text.{stored_json}
-import types.substitute.{rarity_color, has_enchantments, json_name, mark, stand_in}
+import types.substitute.{rarity_color, has_enchantments, json_name, mark, stand_in, step_named}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
@@ -248,15 +251,54 @@ fn not_italic(name: own Tag) -> Tag {
     }
 }
 
-/// A stack as 1.20.4 stores it in NBT: `id`, `Count` (a byte), `tag`.
-pub fn stack_tag(s: Store, st: Stack) -> LinkedMap<String, Tag> {
+// A stack inside another one as 1.20.4 stores it in NBT: `id`, `Count` (a byte), `tag`. No step below looks in there,
+// so an item the client lacks is its stand-in at once, named and marked with what it is (`types.inside`).
+fn stack_tag(s: Store, st: Stack) -> LinkedMap<String, Tag> {
     var out = LinkedMap<String, Tag>()
-    out.insert(String("id"), Tag.String(s.item_name(st.item)))
+    var tag = st.tag.copy()
+    // The game lists what is in a box in one color, however rare it is.
+    if step_named(tag) { uncolor(mut tag) }
+    if let (id, held) = s.held(st.item) {
+        mark(mut tag, s.inside.from, st.item, json_name(String(held.name)))
+        out.insert(String("id"), Tag.String(id))
+        if held.here < 0 {
+            out.insert(String("Damage"), Tag.Short(i16.wrap(held.there & 15)))
+            if let mob = egg_tag(held) {
+                if not has(tag, "EntityTag") { tag.insert(String("EntityTag"), mob) }
+            }
+        }
+    } else {
+        out.insert(String("id"), Tag.String(s.item_name(st.item)))
+    }
     out.insert(String("Count"), Tag.Byte(clamp_byte(st.count)))
-    if st.tag.len() > 0 {
-        out.insert(String("tag"), Tag.Compound(st.tag.copy()))
+    if tag.len() > 0 {
+        out.insert(String("tag"), Tag.Compound(tag))
     }
     return out
+}
+
+// Takes the color out of the stack's name.
+fn uncolor(tag: mut LinkedMap<String, Tag>) {
+    let Tag.Compound(held) = tag.remove(String("display")) ?? Tag.End else return
+    var display = held
+    if let Tag.String(name) = display.remove(String("Name")) ?? Tag.End {
+        var shown = name.copy()
+        if let ok(Json.Object(fields)) = parse(name) {
+            var plain = fields
+            _ = plain.remove(String("color"))
+            shown = "{Json.Object(plain)}"
+        }
+        display.insert(String("Name"), Tag.String(shown))
+    }
+    tag.insert(String("display"), Tag.Compound(display))
+}
+
+/// The `EntityTag` a spawn egg needs before 1.13, where every egg is one item, called by the mob it says.
+pub fn egg_tag(held: Held) -> Tag? {
+    if held.egg < 0 { return none }
+    var mob = LinkedMap<String, Tag>()
+    mob.insert(String("id"), Tag.String("minecraft:{egg_mob(held.egg)}"))
+    return some(Tag.Compound(mob))
 }
 
 fn nbt_of(r: mut Reader) -> Tag ! Error {

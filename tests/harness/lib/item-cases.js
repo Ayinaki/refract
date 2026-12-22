@@ -81,6 +81,14 @@ export const CASES = {
     on: n => /shulker_box$|^chest$|^barrel$|_shelf$|^decorated_pot$/.test(n),
     components: () => one('container', { contents: [inside('stone', 5), undefined, inside('copper_sword'), inside('diamond_sword', 1, one('enchantments', enchantments([[SHARPNESS, 5]])))] })
   },
+  // Every item there is, 27 to a box. A box doesn't go in a box.
+  'in a box': {
+    on: is('shulker_box'),
+    components: () => {
+      const names = Object.keys(ids).filter(n => n !== 'air' && !n.endsWith('shulker_box'))
+      return Array.from({ length: Math.ceil(names.length / 27) }, (_, i) => one('container', { contents: names.slice(i * 27, i * 27 + 27).map(n => inside(n)) }))
+    }
+  },
   book: { on: is('writable_book'), components: () => one('writable_book_content', { pages: [{ content: 'Page one\nsecond line' }, { content: 'Page two' }] }) },
   'signed book': {
     on: is('written_book'),

@@ -63,7 +63,8 @@ export function runBoth (xlate, server, client, state, packets) {
   })
 }
 
-function capture () {
+/** The committed capture: every payload, and how many of them are of the configuration phase. */
+export function capture () {
   const dir = path.join(repoRoot(), 'tests', 'fixtures', '779', 'capture')
   const version = loadVersion(779)
   const registryData = packetTable(version, 'configuration', 'toClient').byName.get('registry_data')
