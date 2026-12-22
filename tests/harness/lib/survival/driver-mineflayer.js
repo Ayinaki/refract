@@ -337,6 +337,9 @@ export class MineflayerDriver {
     })
   }
 
+  /** Takes one off the stack in `slot`, as the game does at once when it puts a block down or throws. */
+  takeOne (slot) { const s = this.bot.inventory.slots[slot]; if (--s.count < 1) this.bot.inventory.slots[slot] = null }
+
   /** Lets go of the use button. */
   letGo () { this.bot.deactivateItem() }
 

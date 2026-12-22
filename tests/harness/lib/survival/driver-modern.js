@@ -300,6 +300,8 @@ export class ModernDriver {
     if (!pos) return this.write('use_item', { ...base, rotation: { x: this.at.yaw, y: this.at.pitch } })
     this.write('block_place', { ...base, location: pos, direction: face, cursorX: 0.5, cursorY: 1, cursorZ: 0.5, insideBlock: false, worldBorderHit: false })
   }
+  /** Takes one off the stack in `slot`, as the game does at once when it puts a block down or throws. */
+  takeOne (slot) { this.inventory[slot] = { ...this.inventory[slot], itemCount: this.inventory[slot].itemCount - 1 } }
   /** Lets go of the use button. */
   letGo () { this.action(digStatus(this.protocol).letGo, { x: 0, y: 0, z: 0 }, 0) }
   swapHands () { this.action(digStatus(this.protocol).swap, { x: 0, y: 0, z: 0 }, 0) }
