@@ -8,7 +8,7 @@ import std.json.{Json, parse}
 import std.nbt.{Tag, parse_snbt}
 import steps.s340_393.legacy.{item_name}
 import steps.s340_393.store.{Store, new_store}
-import types.substitute.{rarity_color, egg_name, has_enchantments, fields_of, json_name, legacy_name, mark, mark_key, stand_in, unmark, wear_back, wear_down}
+import types.substitute.{rarity_color, egg_name, has_enchantments, fields_of, json_name, legacy_name, mark, mark_key, stand_in, step_named, unmark, wear_back, wear_down}
 import wire.{Reader, Writer, from_hex, to_hex}
 
 /// Plain text for old display names and scoreboard fields, bounded in UTF-16.
@@ -166,6 +166,19 @@ fn convert(tag: mut Tag, to_old: bool) {
     enchantments(mut tag, "StoredEnchantments", "StoredEnchantments", to_old)
 }
 
+// The client colours an enchanted item's name by itself, and the `§r` in front of one a step above gave takes that away.
+// One with a colour of its own begins with that.
+fn tint(fields: mut LinkedMap<String, Tag>) {
+    if not step_named(fields) or not has_enchantments(fields) { return }
+    let shown = fields.remove(String("display")) else return
+    var display = shown
+    if let name = (display.get(String("Name")) ?? Tag.End).as_str() {
+        let colored = "§r{rarity_color(0, true).1}{name.trim_prefix("§r")}"
+        if name.starts_with("§r") { _ = display.insert(String("Name"), Tag.String(colored)) }
+    }
+    fields.insert(String("display"), display)
+}
+
 fn empty() -> Tag { return Tag.Compound(LinkedMap<String, Tag>()) }
 
 fn finish(w: mut Writer, tag: own Tag) {
@@ -196,13 +209,14 @@ pub fn down(s: Store, r: mut Reader, w: mut Writer, named: bool = true) -> (i32,
         _ = data.insert(String("EntityTag"), entity)
     }
     convert(mut data, true)
+    var fields = try fields_of(some(data))
+    tint(mut fields)
     if let known = stand_in(393, flat) {
-        var fields = try fields_of(some(data))
         let name = if named { legacy_name(known.name, rarity_color(known.rarity, has_enchantments(fields)).1) } else { String() }
         mark(mut fields, 393, flat, name)
         if durable(id) { damage = wear_down(mut fields, 393, flat, damage) }
-        data = Tag.Compound(fields)
     }
+    data = Tag.Compound(fields)
     w.i16(i16.wrap(id))
     w.i8(count)
     w.i16(i16.wrap(damage))
@@ -364,6 +378,34 @@ fn an_item_1_12_lacks_says_what_it_is_and_goes_back_as_itself() ! Error {
             let again = to_hex(out.into_bytes())
             assert(again == stack, "{stack} came back as {again}")
         }
+    }
+}
+
+// What a step above named: `Refract|766` holds twice the item, and one more if the step gave the name.
+@test
+fn an_enchanted_stand_in_of_a_step_above_has_the_colour_of_an_enchanted_item() ! Error {
+    let s = new_store()
+    let enchanted = "Enchantments:[\{id:\"minecraft:sharpness\",lvl:1s\}],"
+    for (fields, expected) in [
+        ("{enchanted}\"Refract|766\":3,display:\{Name:'\{\"text\":\"Copper Sword\",\"italic\":false\}'\}", "§r§bCopper Sword"),
+        ("\"Refract|766\":3,display:\{Name:'\{\"text\":\"Copper Sword\",\"italic\":false\}'\}", "§rCopper Sword"),
+        ("{enchanted}\"Refract|766\":3,display:\{Name:'\{\"text\":\"Mace\",\"italic\":false,\"color\":\"light_purple\"\}'\}", "§dMace"),
+        // The server's own name, on what has a mark and on what has none.
+        ("{enchanted}\"Refract|766\":2,display:\{Name:'\{\"text\":\"Mine\",\"italic\":false\}'\}", "§rMine"),
+        ("{enchanted}display:\{Name:'\{\"text\":\"Mine\",\"italic\":false\}'\}", "§rMine"),
+    ] {
+        var stack = Writer.new()
+        stack.i16(1)
+        stack.i8(1)
+        write(mut stack, Form.Named, some(try parse_snbt("\{{fields}\}")))
+        var r = Reader.new(stack.into_bytes())
+        var w = Writer.new()
+        _ = try down(s, mut r, mut w)
+        var seen = Reader.new(w.into_bytes())
+        _ = try seen.bytes(5usize)
+        let shown = (try read(mut seen, Form.Named)) ?? Tag.End
+        let name = ((shown.get(String("display")) ?? Tag.End).get(String("Name")) ?? Tag.End).as_str() ?? String("")
+        assert(name == expected, "{name}, not {expected}")
     }
 }
 

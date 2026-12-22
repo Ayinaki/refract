@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chooseBlocks, dressBlocks } from './blocks.js'
 import { CLIENTS, meta } from './clients.js'
-import { dataFile, itemId, items, statesOf } from './data.js'
+import { dataFile, itemId, items, rarity, statesOf } from './data.js'
 import { factsOf } from './facts.js'
 import { Files, text } from './files.js'
 import { NAMED, dressItems, dressWorn } from './items.js'
@@ -217,18 +217,21 @@ export function table (packs, sizes) {
   const named = new Map()
   for (const { items: list, protocols } of packs) {
     for (const { id, name, as, worn } of list) {
-      const known = named.get(id) ?? { key: '', title: '' }
+      const known = named.get(id) ?? { key: '', title: '', rare: 0 }
       if (worn && known.worn && worn[1] !== known.worn[1]) throw new Error(`${name} is worn as ${known.worn[1]} and as ${worn[1]}`)
       if (worn) known.worn = worn
       if (how(protocols[0]) === 2) known.key = name
-      if (as) known.title = items.get(name).displayName
+      if (as) {
+        known.title = items.get(name).displayName
+        known.rare = Math.max(known.rare, rarity(name, as))
+      }
       if (known.key || known.title) named.set(id, known)
     }
   }
   const names = new Bytes().varint(named.size)
   let last = 0
-  for (const [id, { key, title, worn }] of [...named].sort((a, b) => a[0] - b[0])) {
-    names.varint(id - last).text(key).text(title).varint(worn ? worn[0] : 0)
+  for (const [id, { key, title, rare, worn }] of [...named].sort((a, b) => a[0] - b[0])) {
+    names.varint(id - last).text(key).text(title).varint(rare).varint(worn ? worn[0] : 0)
     if (worn) names.text(worn[1])
     last = id
   }
@@ -266,7 +269,7 @@ export function table (packs, sizes) {
     }
     out.varint(one.length).raw(one.done())
   }
-  const head = new Bytes().raw('RFLK').raw([3])
+  const head = new Bytes().raw('RFLK').raw([4])
   return head.u32(head.length + 4 + out.length).raw(out.done()).raw(names.done()).done()
 }
 
@@ -286,7 +289,7 @@ pub const LOOKS: [u8; ${tableSize}] = embed("looks.bin")
 export function inputs () {
   const hash = createHash('sha256')
   const own = fs.readdirSync(HERE).filter(f => f.endsWith('.js') && !f.endsWith('.test.js')).sort().map(f => path.join(HERE, f))
-  const data = ['blocks.json', 'items.json'].map(f => path.join(ROOT, 'data/supplement/pc/26.4', f))
+  const data = ['blocks.json', 'items.json', 'rarities.json'].map(f => path.join(ROOT, 'data/supplement/pc/26.4', f))
   for (const f of [...own, ...data]) hash.update(fs.readFileSync(f, 'utf8').replaceAll('\r\n', '\n'))
   return hash.digest('hex')
 }

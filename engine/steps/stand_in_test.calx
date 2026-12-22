@@ -149,7 +149,7 @@ fn every_item_comes_back_from_every_client_as_itself() ! Error {
             }
             let shown = to_hex(sent)
             if let known = lacking[usize.wrap(item)] {
-                let name = own_word(known.name, client) ?? String(known.name)
+                let name = own_word(String(known.name), client) ?? String(known.name)
                 if not shown.contains(MARK) or not shown.contains(to_hex(name.to_bytes())) {
                     wrong.push("{item} isn't called {name}: {shown}")
                 }
