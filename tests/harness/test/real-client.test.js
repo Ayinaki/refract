@@ -12,7 +12,8 @@ import { toolsReady } from '../lib/real-client/display.js'
 import { meeting, shared } from '../lib/real-client/several.js'
 import { PICTURE, galleryOf, pictures, spot } from '../lib/real-client/gallery.js'
 import { startGate } from '../lib/real-client/gate.js'
-import { errors, newTroubles, rawKeys, shape, troubles, withoutUnread } from '../lib/real-client/logs.js'
+import { errors, newTroubles, rawKeys, shape, troubles, withoutUnread, inWords, withoutSoundEngine } from '../lib/real-client/logs.js'
+import { outcome, table } from '../lib/real-client/table.js'
 import { expected, ownPack } from '../lib/real-client/packs.js'
 import { aim, fromMiddle, slotPoint } from '../lib/real-client/player.js'
 import { statesOf } from '../../../tools/textures/data.js'
@@ -108,6 +109,56 @@ test('an error in the log counts, but not what a client without an account says 
   assert.deepEqual(errors(troubles([...own, ...LOG])).map(t => t.text), ['Could not read packet'])
   // Another fault of the drawing is one.
   assert.equal(errors(troubles([own[own.length - 3], own[own.length - 2], '[12:00:07] [Render thread/ERROR]: 1281: Invalid value'])).length, 3)
+})
+
+test('what the sound engine says by itself at a change of world is let through, on the versions known for it', () => {
+  const at = (h, m, s) => h * 3600 + m * 60 + s
+  const line = '[13:59:49] [Sound engine/ERROR]: Stop: Invalid name parameter.'
+  const words = 'Stop: Invalid name parameter.'
+  assert.deepEqual(withoutSoundEngine([line, ...LOG], [at(13, 59, 50)], '1.16.5'), { kept: LOG, heard: { [words]: 1 } })
+  assert.deepEqual(withoutSoundEngine(['[00:00:01] [Sound engine/ERROR]: Stop: Invalid name parameter.'], [at(23, 59, 58)], '1.14.3').kept, [])
+  // A version that hasn't said it on Mojang's own server stays red, and the line is counted.
+  assert.deepEqual(withoutSoundEngine([line], [at(13, 59, 50)], '1.21.4'), { kept: [line], heard: { [words]: 1 } })
+  // Six seconds away, with no change of world at all, or with anything else in it, it is an error.
+  for (const [said, changes] of [[line, [at(13, 59, 43), at(13, 59, 55)]], [line, []],
+    ['[13:59:49] [Sound engine/ERROR]: Play: Invalid name parameter.', [at(13, 59, 50)]],
+    ['[13:59:49] [Sound engine/ERROR]: Stop: Invalid name parameter. Again', [at(13, 59, 50)]],
+    ['[13:59:49] [Render thread/ERROR]: Stop: Invalid name parameter.', [at(13, 59, 50)]]]) {
+    assert.deepEqual(withoutSoundEngine([said], changes, '1.16.5'), { kept: [said], heard: {} })
+    assert.equal(errors(troubles([said])).length, 1)
+  }
+
+  // 1.13 gives its sound engine a thread without a name, a new one each time the sound starts.
+  const start = (n) => `[13:07:3${n % 10}] [Thread-${n}/INFO]: OpenAL initialized.`
+  const pair = (n) => [`[13:07:59] [Thread-${n}/ERROR]: Error in class 'Source'`, `[13:07:59] [Thread-${n}/ERROR]: Channel null in method 'stop'`]
+  const left = [at(13, 7, 58)]
+  assert.deepEqual(withoutSoundEngine([start(2), start(6), ...pair(6)], left, '1.13.1'), { kept: [start(2), start(6)], heard: { "Error in class 'Source'": 1, "Channel null in method 'stop'": 1 } })
+  for (const [lines, version] of [[[start(2), start(6), ...pair(2)], '1.13.1'], [pair(6), '1.13.1'], [[start(6), ...pair(6)], '1.12.2']]) {
+    assert.deepEqual(withoutSoundEngine(lines, left, version).kept, lines)
+  }
+})
+
+test('a visit with nothing wrong but a line of the sound engine says where that was seen without Refract', () => {
+  const line = '[13:59:49] [Sound engine/ERROR]: Stop: Invalid name parameter.'
+  const judge = (lines, version) => {
+    const { kept, heard } = withoutSoundEngine(lines, [13 * 3600 + 59 * 60 + 50], version)
+    return inWords(errors(troubles(kept)), heard, version)
+  }
+  assert.deepEqual(judge([line], '1.21.4'), { error: 'Stop: Invalid name parameter. (seen without Refract on 1.14.1, 1.14.3, 1.16.3, 1.16.5, 1.19.3, not on this one)', onlySound: true })
+  assert.deepEqual(judge([line], '1.16.5'), { error: null, onlySound: false })
+  assert.deepEqual(judge([], '1.21.4'), { error: null, onlySound: false })
+  // Not with another error, and not when it came at another time as well.
+  assert.equal(judge([line, '[13:59:50] [Render thread/ERROR]: Something else'], '1.21.4').onlySound, false)
+  const later = line.replace('13:59:49', '14:10:00')
+  assert.deepEqual(judge([line, later], '1.21.4'), { error: 'Stop: Invalid name parameter.', onlySound: false })
+  assert.deepEqual(judge([line, later], '1.16.5'), { error: 'Stop: Invalid name parameter.', onlySound: false })
+})
+
+test('the table counts how often the sound engine said it, and where', () => {
+  const report = (heard, changes) => ({ checks: [], crashes: [], faults: [], troubles: [], joinedMs: 1, cleanLeave: true, soundEngine: { heard, changes } })
+  const rows = [['1.14.3', report({ 'Stop: x.': 1 }, 3)], ['1.8.9', report({}, 3)], ['1.21.4', { ...report({}, 0), soundEngine: undefined }]].map(([version, r]) => ({ version, ...outcome(r, null) }))
+  assert.match(table(rows), /The sound engine said "Stop: x\." 1 times in 6 changes of world, on 1\.14\.3\n$/)
+  assert.doesNotMatch(table(rows.slice(1)), /sound engine/)
 })
 
 test('a packet left over when the player is gone is no error, and one in the game is', () => {

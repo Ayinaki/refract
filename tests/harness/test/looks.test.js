@@ -24,7 +24,7 @@ async function pictures () {
     judge: async (label, places) => { shots.push({ label, file: `${label}.png`, places }) },
     // A part ends where it asks the server what came of it, which is after its pictures.
     check: async (name, part) => { try { await part({}) } catch {} },
-    ...Object.fromEntries(['sleep', 'stand', 'give', 'until', 'has', 'test', 'count', 'click', 'clickAt', 'sameInventory', 'leaveAndJoin'].map(n => [n, nothing]))
+    ...Object.fromEntries(['sleep', 'stand', 'give', 'until', 'has', 'test', 'count', 'click', 'clickAt', 'sameInventory', 'leaveAndJoin', 'worldChanged'].map(n => [n, nothing]))
   }
   await tour(t)
   return shots

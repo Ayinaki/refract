@@ -174,13 +174,13 @@ out. All *read in the client's files* unless it says otherwise.
   ([Behind Velocity](TESTING.md#behind-velocity)).
 - **CI** runs no survival session.
 - **Scenes not run in Mojang's own client** ([REAL_CLIENTS](REAL_CLIENTS.md)): the scoreboard.
-- **Two errors in the game's own log**, in 78 visits on 22 December. A visit goes red on such a line, and nothing leaves them out. The other parts of those three visits passed.
+- **Two errors in the game's own log**, on 22 December. A visit goes red on such a line, and nothing leaves them out. The other parts of those visits passed.
   - 1.8.9, run 51058637869, *seen once*: `[Client thread/ERROR]: Item entity 834 has no item?!`, a second after the player joined again from the server list, right behind the message about the pack and before the first
     command. It came once and not on every tick, so the item did get its stack: *suspected* is a moment between the packet with the entity and the one with its data. The tour has no bee nest. What could
     lie there is what the cow dropped. That run's plugin had #324 taken out, which touches the login and no item.
-  - The sound engine as the player leaves a world, *seen three times* in some 130 visits. 1.14.3 and 1.16.3, run 51056978835: `[Sound engine/ERROR]: Stop: Invalid name parameter.` On 1.14.3 as the player went into the Nether, in the same second as the advancement
-    `We Need to Go Deeper`. On 1.16.3 on the way back, in the same second as `Teleported RefractReal to 0.5, 170, 0.5`. 1.13.1, run 51064638100: `Error in class 'Source'` and `Channel null in method 'stop'`, in the same second as it left by the game's menu. *Suspected* is the game's own sound engine, stopping a sound it had already dropped with
-    the world. Not tried on Mojang's own server: the control run only joins, and goes through no portal.
+  - The sound engine at a change of world: `Stop: Invalid name parameter.` It is the game's own on 1.14.1, 1.14.3, 1.16.3, 1.16.5 and 1.19.3, where it no longer turns a visit red ([REAL_CLIENTS](REAL_CLIENTS.md#the-tour)). *Suspected* to be on
+    every version from 1.14 on. 1.21.4 logged it in a visit (run 51067464342), as the player went into the Nether, and not on Mojang's own server, where it has changed worlds 400 times.
+    Start: `SOUND_ENGINE` in `tests/harness/lib/real-client/logs.js`. A version goes in when it has said it with no Refract near.
 
 ## Translation and multiplayer checks
 

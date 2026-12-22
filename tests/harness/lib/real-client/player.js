@@ -5,6 +5,7 @@
 import path from 'node:path'
 import { chatPoint } from './chat.js'
 import { GUI_SCALE, sleep } from './client.js'
+import { timeOfDay } from './logs.js'
 
 const EYES = 1.62
 
@@ -120,6 +121,10 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, qu
       t.judged.push(shot)
       if (moves) t.toSee.push(shot.file)
     },
+
+    /** The times of day at which the player came into another world, or left the server's. */
+    worldChanges: [],
+    worldChanged () { t.worldChanges.push(timeOfDay()) },
 
     /** Whether the server has `name` at a position. */
     async has (p, what) {

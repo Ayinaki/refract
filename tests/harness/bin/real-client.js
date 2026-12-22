@@ -13,7 +13,7 @@ import { startDisplay, toolsReady } from '../lib/real-client/display.js'
 import { galleryOf } from '../lib/real-client/gallery.js'
 import { startGate } from '../lib/real-client/gate.js'
 import { asDrawn, compareLooks, looksOf, recordedLooks } from '../lib/real-client/looks.js'
-import { errors, newTroubles, rawKeys, troubles, withoutUnread } from '../lib/real-client/logs.js'
+import { errors, inWords, newTroubles, rawKeys, troubles, withoutSoundEngine, withoutUnread } from '../lib/real-client/logs.js'
 import { install } from '../lib/real-client/mojang.js'
 import { ANSWERS, BY_CHAT, OFFERED_LATE, OWN_SENT, READY, SAYS_IT_FAILED, THINKS_MS, answerPack, expected, itemsOf, ownPack, putInByHand, serveOwn } from '../lib/real-client/packs.js'
 import { fromMiddle, makePlayer } from '../lib/real-client/player.js'
@@ -239,6 +239,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       since = { client: client.lines.length, server: Infinity }
       gone.push([client.lines.length, Infinity])
       await player.clickAt(fromMiddle(display, middle))
+      player.worldChanged()
       await server.waitFor(new RegExp(`${name} lost connection: Disconnected`), 10000, from)
       await seesList()
     }
@@ -301,8 +302,11 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
     report.checks.push({ name: 'newer blocks and items look as they should', ok: !wrong.length, error: wrong.join('; ') || null, notes: { places, most, lateMs } })
   }
   if (untouched) {
-    const found = errors(troubles(withoutUnread((client?.lines ?? []).slice(0, played), gone)))
-    report.checks.push({ name: 'no error in the client\'s log', ok: !found.length, error: found.map(t => t.text.slice(0, 200)).join('; ') || null, notes: {} })
+    const changes = player?.worldChanges ?? []
+    const { kept, heard } = withoutSoundEngine(withoutUnread((client?.lines ?? []).slice(0, played), gone), changes, version)
+    const { error, onlySound } = inWords(errors(troubles(kept)), heard, version)
+    report.soundEngine = { heard, changes: changes.length, only: onlySound }
+    report.checks.push({ name: 'no error in the client\'s log', ok: !error, error, notes: Object.fromEntries(Object.entries(heard).map(([said, n]) => [`the sound engine: ${said}`, n])) })
   }
   report.gaveUp = client?.lines.find(l => REFUSED.test(l)) ?? (/did not get in|left again/.test(report.error ?? '') ? report.error : null)
   // Others are still on a server they share, and its log is there when it has stopped.
@@ -314,7 +318,9 @@ function judge (report, serverText, name, out) {
   report.faults = translationFaults(serverText)
   // The last time they were in.
   report.cleanLeave = leftCleanly(serverText.slice(Math.max(0, serverText.lastIndexOf(` ${name}[`))), name)
-  report.ok = !report.error && !report.crashes.length && !report.faults.length && report.checks.every(c => c.ok) && (report.server === 'vanilla' || report.cleanLeave)
+  const whole = !report.error && !report.crashes.length && !report.faults.length && (report.server === 'vanilla' || report.cleanLeave)
+  report.ok = whole && report.checks.every(c => c.ok)
+  if (report.soundEngine) report.soundEngine.only &&= whole && report.checks.filter(c => !c.ok).length === 1
   fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 2) + '\n')
   return report
 }
@@ -447,17 +453,23 @@ run(async () => {
     reports.push(r)
     baseline = r.troubles.map(t => t.shape)
   }
-  const main = await session({
-    ...common,
-    kind: 'calcite',
-    options,
-    out: path.join(out, 'refract'),
-    scenarios,
-    baseline,
-    pack,
-    untouched,
-    startServer: (o) => ahead ?? startServer(o)
-  })
+  const visit = (o) => session({ ...common, kind: 'calcite', options, out: path.join(out, 'refract'), scenarios, baseline, pack, untouched, ...o })
+  let main = await visit({ startServer: (o) => ahead ?? startServer(o) })
+  // Red for nothing but a line of the game's sound engine that other versions say by themselves: once more, and that one counts.
+  if (main.soundEngine?.only) {
+    const { error } = main.checks.find(c => !c.ok)
+    log(`only the sound engine's line was wrong, so the visit is played once more: ${error}`)
+    fs.renameSync(path.join(out, 'refract'), path.join(out, 'refract-first'))
+    const first = main.soundEngine
+    main = await visit({ startServer, work: path.join(work, 'again') })
+    main.checks.push({ name: 'played once more', ok: true, error: null, notes: { 'the first visit was whole but for': error } })
+    // Both count for how often it comes.
+    if (main.soundEngine) {
+      main.soundEngine.changes += first.changes
+      for (const [said, n] of Object.entries(first.heard)) main.soundEngine.heard[said] = (main.soundEngine.heard[said] ?? 0) + n
+    }
+    fs.writeFileSync(path.join(out, 'refract', 'report.json'), JSON.stringify(main, null, 2) + '\n')
+  }
   reports.push(main)
   const text = summary(version, reports)
   fs.writeFileSync(path.join(out, 'summary.md'), text)
