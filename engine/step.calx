@@ -496,17 +496,20 @@ struct Maker<S> {
 impl<S> Factory for Maker<S> {
     fn instance(self) -> dyn Instance {
         let make = self.make
-        return Live<S> { handlers: self.handlers.copy(), store: some(make()), settings: none, client: i32.MAX, hook: self.serve }
+        let call = Call { handler: 0usize, lo: 0, hi: 0, dir: Dir.Down, state: State.Play, bound: Bound.Clientbound, lo_serverbound: State.Play, lo_clientbound: State.Play, hi_serverbound: State.Play, hi_clientbound: State.Play }
+        return Live<S> {
+            handlers: self.handlers.copy(), client: i32.MAX, hook: self.serve,
+            ctx: some(Box(Ctx<S> { r: Reader.new([]), w: Writer.new(), store: make(), lo: 0, hi: 0, from: 0, to: 0, dir: Dir.Down, bound: Bound.Clientbound, state: State.Play, words: Words.new(i32.MAX), call: call, effects: [], bytes: [], fault: none, settings: none })),
+        }
     }
 }
 
-// A step's handlers and its storage for one connection.
+// A step's handlers and its storage for one connection. The context is made once and stays where it is: a step's tables
+// and tallies come to kilobytes, and to move them to a new context and back for each packet took longer than most packets do.
 struct Live<S> {
     handlers: Shared<List<Callback<S>>>
-    // Only empty while a handler has it.
-    store: S?
-    // Empty while a handler has it, and until the session configures the step.
-    settings: Shared<Settings>?
+    // With the step's storage, and the settings once the session has configured the step. Only empty while a handler has it.
+    ctx: Box<Ctx<S>>?
     // The client's protocol: newer than everything until the session tells.
     client: i32
     hook: (fn(mut S, i32))?
@@ -519,49 +522,63 @@ impl<S> Instance for Live<S> {
             back.fault = some("the step has no handler number {back.call.handler}")
             return back
         }
-        let store = self.store.take() else {
+        var ctx = self.ctx.take() else {
             back.fault = some(String("the step's storage is already in use"))
             return back
         }
         let run = self.handlers.value[back.call.handler]
         let call = back.call
-        var from = call.hi
-        var to = call.lo
-        if source_side(call.dir, call.bound) == Side.Lo {
-            from = call.lo
-            to = call.hi
-        }
-        var ctx = Ctx<S> { r: back.r, w: back.w, store: store, lo: call.lo, hi: call.hi, from: from, to: to, dir: call.dir, bound: call.bound, state: call.state, words: Words.new(self.client), call: call, effects: back.effects, bytes: back.bytes, fault: none, settings: self.settings.take() }
+        ctx.value.r = back.r
+        ctx.value.w = back.w
+        ctx.value.effects = back.effects
+        ctx.value.bytes = back.bytes
+        ctx.value.fault = none
+        ctx.value.call = call
+        ctx.value.lo = call.lo
+        ctx.value.hi = call.hi
+        ctx.value.dir = call.dir
+        ctx.value.bound = call.bound
+        ctx.value.state = call.state
+        let low = source_side(call.dir, call.bound) == Side.Lo
+        ctx.value.from = if low { call.lo } else { call.hi }
+        ctx.value.to = if low { call.hi } else { call.lo }
+        ctx.value.words = Words.new(self.client)
         var fault: String? = none
-        match run.invoke(mut ctx, mut codec) {
+        match run.invoke(mut ctx.value, mut codec) {
             ok => {},
             err(e) => fault = some("{e}"),
         }
         if fault == none {
-            fault = ctx.fault.take()
+            fault = ctx.value.fault.take()
         }
         if fault == none {
-            fault = ctx.w.problem()
+            fault = ctx.value.w.problem()
         }
         if call.diagnose and fault == none {
-            for key in ctx.words.missing {
-                ctx.effects.push(Effect.Untranslated(key.copy()))
+            for key in ctx.value.words.missing.copy() {
+                ctx.value.effects.push(Effect.Untranslated(key.copy()))
             }
         }
-        self.store = some(ctx.store)
-        self.settings = ctx.settings
-        return Io { call: ctx.call, r: ctx.r, w: ctx.w, effects: ctx.effects, bytes: ctx.bytes, fault: fault }
+        let out = Io { call: call, r: ctx.value.r, w: ctx.value.w, effects: ctx.value.effects, bytes: ctx.value.bytes, fault: fault }
+        ctx.value.r = Reader.new([])
+        ctx.value.w = Writer.new()
+        ctx.value.effects = []
+        ctx.value.bytes = []
+        self.ctx = some(ctx)
+        return out
     }
 
     fn configure(mut self, settings: Shared<Settings>) {
-        self.settings = some(settings.copy())
+        if let ctx = mut self.ctx {
+            ctx.value.settings = some(settings.copy())
+        }
     }
 
     fn serve(mut self, client: i32) {
         self.client = client
         if let hook = self.hook {
-            if let store = mut self.store {
-                hook(mut store, client)
+            if let ctx = mut self.ctx {
+                hook(mut ctx.value.store, client)
             }
         }
     }
