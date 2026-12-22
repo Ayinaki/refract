@@ -72,7 +72,9 @@ packets. What is left:
   - A block the client breaks with one click and the server doesn't: a lantern, a candle or an amethyst cluster as a plant or a
     torch. The player sees it go, come back, and go for good when the server is through. No speed helps against a hardness of 0,
     only another stand-in, which is why infested stone is plain stone from 1.13 to 1.16.5.
-  - A block that takes the client four ticks or less by itself can be gone before the help is there. It comes back once.
+  - A block that takes the client four ticks or less by itself can be gone before the help is there. It comes back once. With the texture
+    pack that is, on 1.19 to 1.19.4, what goes as a chorus flower or as cherry leaves: planks and logs of cherry and pale oak, copper grates and
+    trial spawners. `cost` in `tools/textures/match.js` could prefer a carrier that is slower than the block over one that is faster.
   - While a dig is hurried, the arm of a client before 1.20.5 swings too fast to be seen, from about twice the speed on. *Seen* in
     Mojang's clients.
   - What a tool may harvest is not looked at, only what it digs: a wooden pickaxe on copper is as slow as the stand-in lets it be.
