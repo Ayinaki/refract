@@ -123,9 +123,6 @@ out. All *read in the client's files* unless it says otherwise.
 
 ### Interface
 
-- **The world border moves 20 times too fast** on 1.21.10 and older. *Read in code.* 1.21.11 counts its times in ticks, 1.21.10 the
-  movement in milliseconds and the warning in seconds. `s773_774` has to convert `initialize_world_border`,
-  `world_border_lerp_size` and `world_border_warning_delay`, and its [notes](../steps/notes/s773_774.md) need the answer.
 - **Sounds**: some newer sounds have a poor stand-in, and deepslate, copper and tuff are silent on clients without them. Stopping a
   sound by name does nothing when an older client knows it by another. *Read in the tables.* A `sounds` stage is on the branch
   `steps/stop-ui-sound`.
