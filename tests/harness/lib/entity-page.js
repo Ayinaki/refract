@@ -50,6 +50,7 @@ function losses (table, which) {
   for (const [protocol, rows] of table) {
     for (const row of rows.filter(which)) {
       const words = new Set(Object.entries(row.lost).flatMap(([kind, list]) => list.map(l => kind === 'wears' ? gear(row.type, l) : SEEN[kind][l.field])))
+      if (row.made) words.add(row.made.lost)
       for (const w of words) (all.get(row.type) ?? all.set(row.type, []).get(row.type)).push([w, protocol])
     }
   }
@@ -75,7 +76,7 @@ export function page (table) {
     const own = [...table.keys()].filter(p => row(type, p).itself)
     const by = gather(older.map(p => {
       const r = row(type, p)
-      return [r.spawned ? `${called(r.as)}${fits(r.box, r.real) ? '' : `, **${size(r.box)}**`}` : '**not shown**', p]
+      return [r.spawned ? `${r.made?.called ?? called(r.as)}${fits(r.box, r.real) ? '' : `, **${size(r.box)}**`}` : '**not shown**', p]
     }))
     const names = older.filter(p => row(type, p).named)
     return [called(type), size(row(type, PROTOCOLS[0]).real), RELEASES.get(own[0] ?? NEWEST)[0], [...by].map(([as, ps]) => `${as} (${clients(ps)})`).join('; '), names.length ? names.length === older.length ? 'yes' : clients(names) : '']

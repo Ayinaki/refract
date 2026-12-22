@@ -5,6 +5,7 @@
 #
 #   borrow <protocol> <registries> <from protocol> -- <why>
 #   distrust <protocol>,... <registries> -- <why>
+#   absent <protocol>[-<protocol>] <id>:<meta>[-<meta>] ... -- <why>
 #
 # Sound lists are not borrowed: minecraft-data has none for 107 to 109, 315, 335, 338, 393, 401,
 # 480 to 490, 575, 736 to 753 and 761, and a neighbour's list could number them wrongly. Those
@@ -34,3 +35,8 @@ borrow 753 enchantment 754 -- as for 735
 # releases changed sounds, so they are used, unverified.
 distrust 754 sound -- dataPaths.json gives 1.16.5 the 1.16 sound list, which lacks the piglin brute sounds 1.16.2 added
 distrust 766 sound -- dataPaths.json gives 1.20.5 and 1.20.6 the 1.20.4 sound list, which lacks the armadillo sounds 1.20.5 added
+
+absent 47-340 26:4-7 -- only the head of a bed knows that somebody sleeps in it; the game shows its foot as air
+absent 47-340 155:6-15 -- quartz has three directions of pillar and no more
+absent 47-340 175:12-13 -- the upper half of a tall plant has no kind of its own: the client takes it from the lower half
+absent 47 137:2-15 -- a command block of 1.8 has no direction

@@ -154,6 +154,25 @@ fn finish(s: mut Space) {
     }
 }
 
+/// Takes numeric state `id` out, so that nothing is mapped to it.
+pub fn forget(s: mut Space, id: i32) {
+    let k = usize.wrap(id)
+    if k >= s.names.len() or not s.target[k] {
+        return
+    }
+    s.real[k] = false
+    s.target[k] = false
+    let name = s.names[k].copy()
+    let left = s.index[name].filter(|i| i != id)
+    if left.is_empty() {
+        _ = s.index.remove(name)
+        _ = s.default.remove(name)
+    } else {
+        if s.default.get(name) == some(id) { s.default.insert(name.copy(), left[0]) }
+        s.index.insert(name, left)
+    }
+}
+
 fn int_of(j: Json, key: str) -> i64? {
     return j.get(String(key))?.as_i64()
 }

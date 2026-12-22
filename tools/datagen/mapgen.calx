@@ -5,12 +5,12 @@
 import std.fs.{is_dir, list, read_text}
 import std.json.{Json, parse}
 import emit.{HEADER}
-import itemnames.{ItemStep, collect, display_names, egg_names, item_step, names_source}
+import itemnames.{ItemStep, collect, display_names, durabilities, egg_names, item_step, names_source}
 import mapbuild.{Built, build, find_key, nearest, refine_up}
 import mapfmt.{Entry, data_source, encode}
 import maprules.{Rules, parse_rules}
 import mobnames.{MobStep, mobs_source, read_mobs}
-import regdata.{BLOCK, BLOCK_STATE, ENTITY_TYPE, FILES, add_air, FLATTENING, Found, ITEM, Legacy, NO_OBJECTS, OBJECT_TYPE, REGISTRIES, SOUND, Space, find_file, read_legacy, space_of, read_numeric, read_plain, read_states}
+import regdata.{BLOCK, BLOCK_STATE, ENTITY_TYPE, FILES, add_air, FLATTENING, Found, ITEM, Legacy, NO_OBJECTS, OBJECT_TYPE, REGISTRIES, SOUND, Space, find_file, read_legacy, space_of, read_numeric, read_plain, read_states, forget}
 import report.{step_name}
 import sources.{PROTOCOLS, game_versions}
 
@@ -133,7 +133,13 @@ fn load(i: usize, mcdata: String, supplement: String, paths: Json, versions: Lis
             out.push(none)
             continue
         }
-        out.push(some(try read_space(reg, i, f, legacy).context("reading {f.file}")))
+        var space = try read_space(reg, i, f, legacy).context("reading {f.file}")
+        if reg == BLOCK_STATE and space.numeric {
+            for (from, to, id) in rules.absent {
+                if p >= from and p <= to { forget(mut space, id) }
+            }
+        }
+        out.push(some(space))
     }
     return out
 }
@@ -458,7 +464,7 @@ pub fn generate_mappings(root: String, mcdata: String, supplement: String) -> Ma
     let newest = find_file(mcdata, supplement, paths, versions[last], FILES[ITEM]) else { fail "the newest version has no items" }
     let shown_names = try display_names(newest)
     let eggs = try egg_names(item_steps, flat_items, shown_names)
-    files.insert(String(NAMES_PATH), names_source(try collect(item_steps, shown_names), eggs))
+    files.insert(String(NAMES_PATH), names_source(try collect(item_steps, shown_names, try durabilities(newest)), eggs))
     let types = find_file(mcdata, supplement, paths, versions[last], FILES[ENTITY_TYPE]) else { fail "the newest version has no entities" }
     files.insert(String(MOBS_PATH), mobs_source(try read_mobs(types), mob_steps, PROTOCOLS[last]))
     let data = encode(protocols, entries)

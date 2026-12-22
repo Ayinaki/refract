@@ -37,8 +37,8 @@ packets. Its rows marked "Open" are what is left:
 - **Items used by holding the button do nothing** where the stand-in isn't held: spears on 1.9 to 1.21.10, tridents on 1.9 to
   1.12.2, bundles, spyglasses, goat horns and brushes on the versions without them. The server never hears that the button was let go. *Read in
   the packets.*
-- **Stand-ins stack higher or lower than the real item**, and a tool worn past the stand-in's durability looks broken. From 1.20.5 a
-  stack can say both itself. Start: `engine/types/patch.calx`.
+- **Stand-ins stack higher or lower than the real item.** From 1.20.5 a stack can say its limit itself. Start:
+  `engine/types/patch.calx`.
 - **A creative player's stack comes back without what the version doesn't know**: an item model, a maximum stack size, a book's
   colours. Only when that player moves it. Start: the marks in `engine/types/substitute.calx` and `patch.calx`.
 - **Items that stack have no look of their own before 1.14**, and on 1.8 none has. They show as their stand-in. From 1.9 to 1.13.2 a
@@ -61,8 +61,6 @@ packets. Its rows marked "Open" are what is left:
 - **Stand-ins that are not solid where the block is**: lanterns, candles, amethyst, bamboo, rods, wall hanging signs and pitcher
   crops on versions without them. Who walks into one is put back until they turn away. *Measured* with bots on 1.8.9, 1.13.2 and
   1.16.5. Those versions have nothing small and solid that looks like them.
-- **Block states the client doesn't know.** On 1.8.9 `26:4-7`, `137:2-5`, `137:8-13` and `175:12-13`, on 1.12.2 `26:4-7` and
-  `175:12-13`. *Read in the tables*, the effect on screen is not known.
 - **Placing and using has not been gone through**: both halves of doors, beds and tall plants after a refusal, slabs onto slabs,
   blocks that turn by the player's look, placing against a stand-in, buckets and waterlogging before 1.13, and every block that
   answers a click. `place`, `use` and `refused` in the survival suite cover samples.
@@ -97,7 +95,7 @@ out. All *read in the client's files* unless it says otherwise.
 
 - **Stand-ins of another size**, *measured* with the table, where the old game has nothing closer that also moves and answers as the entity does: a turtle is a squid and a phantom a bat up to 1.12.2, a bee a
   parrot or a bat up to 1.14.4, a warden an iron golem up to 1.18.2, a camel a horse up to 1.19.2 so that it can be ridden, a llama a horse up to 1.10.2. Start: `tools/datagen/mappings/fallbacks.txt`.
-- **Not shown at all**: text, block and item displays before 1.19.4, and cushions before 26.3. An ominous item spawner is an armour stand
+- **Not shown at all**: block and item displays before 1.19.4, and cushions before 26.3. An ominous item spawner is an armour stand
   up to 1.20.4, which it should not be. *Measured.*
 - **A thrown potion can lose its colour** on 1.9 to 1.9.4. Vanilla has the same fault.
 - **Steering on 1.8**: how such a client rides and steers has not been designed yet.

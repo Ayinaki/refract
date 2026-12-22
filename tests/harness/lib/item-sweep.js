@@ -178,6 +178,18 @@ export function differences (item, shown, protocol) {
   return out
 }
 
+/** How many of its 13 pixels the bar has left: `ItemStack.getBarWidth`, the same in every version. */
+const bar = (damage, lasts) => Math.round(13 - damage * 13 / lasts)
+
+/** What is wrong with how worn `shown` looks with `seen` damage, for an `item` with `damage`, or null. */
+export function wrongBar (item, damage, shown, seen) {
+  const [real, fake] = [FACTS[item].wears, FACTS[shown]?.wears]
+  if (!real || !fake) return null
+  const worn = damage > 0
+  if (worn === seen > 0 && seen < fake && Math.abs(bar(damage, real) - bar(seen, fake)) <= 1) return null
+  return `${real} uses shown as ${fake}`
+}
+
 /**
  * Sends `cases` to `protocol` and back. Returns `{ protocol, sent, rows, faults }`: `rows` has per item
  * what the client gets for the plain stack, `faults` every difference as `{ item, variant, class, detail }`.
@@ -218,6 +230,10 @@ export function sweep (xlate, protocol, cases) {
       ? egg(protocol, stack)
       : protocol === 47 && shown.id === 373 && stack.itemDamage & 16384 ? 'splash_potion' : itemName(shown.name, protocol)
     const native = today === c.item || (names.names.has(c.item) && !notYet(c.item, protocol))
+    if (c.variant === 'worn' && !native && !stack.components?.some(x => x.type === 'max_damage')) {
+      const wrong = wrongBar(c.item, c.components[0].data, today, shown.damage)
+      if (wrong && !faults.some(f => f.item === c.item && f.class === 'wear')) faults.push({ item: c.item, variant: 'plain', nr: 0, class: 'wear', detail: wrong })
+    }
     if (c.variant === 'plain') {
       rows.set(c.item, { shown: today, native, name: shown.customName ?? shown.itemName })
       if (native && today !== c.item) fault('replaced', `has it, but gets ${today}`)

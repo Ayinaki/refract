@@ -19,19 +19,19 @@ if neither its width nor its height is more than 35 % off, so that aiming and hi
 
 | Client | Itself | Stand-in of its size | Stand-in of another size | Not shown |
 |---|---|---|---|---|
-| 1.8 to 1.8.9 | 71 | 62 | 25 | 5 |
-| 1.9 to 1.9.4 | 82 | 55 | 21 | 5 |
-| 1.10 to 1.10.2 | 85 | 56 | 17 | 5 |
-| 1.11 to 1.11.2 | 91 | 55 | 12 | 5 |
-| 1.12 to 1.12.2 | 93 | 53 | 12 | 5 |
-| 1.13 to 1.13.2 | 102 | 48 | 8 | 5 |
-| 1.14 to 1.14.4 | 108 | 43 | 7 | 5 |
-| 1.15 to 1.15.2 | 109 | 43 | 6 | 5 |
-| 1.16 to 1.16.1 | 113 | 39 | 6 | 5 |
-| 1.16.2 to 1.16.5 | 114 | 38 | 6 | 5 |
-| 1.17 to 1.18.2 | 119 | 34 | 5 | 5 |
-| 1.19 to 1.19.2 | 131 | 23 | 4 | 5 |
-| 1.19.3 | 134 | 22 | 2 | 5 |
+| 1.8 to 1.8.9 | 71 | 63 | 25 | 4 |
+| 1.9 to 1.9.4 | 82 | 56 | 21 | 4 |
+| 1.10 to 1.10.2 | 85 | 57 | 17 | 4 |
+| 1.11 to 1.11.2 | 91 | 56 | 12 | 4 |
+| 1.12 to 1.12.2 | 93 | 54 | 12 | 4 |
+| 1.13 to 1.13.2 | 102 | 49 | 8 | 4 |
+| 1.14 to 1.14.4 | 108 | 44 | 7 | 4 |
+| 1.15 to 1.15.2 | 109 | 44 | 6 | 4 |
+| 1.16 to 1.16.1 | 113 | 40 | 6 | 4 |
+| 1.16.2 to 1.16.5 | 114 | 39 | 6 | 4 |
+| 1.17 to 1.18.2 | 119 | 35 | 5 | 4 |
+| 1.19 to 1.19.2 | 131 | 24 | 4 | 4 |
+| 1.19.3 | 134 | 23 | 2 | 4 |
 | 1.19.4 to 1.20.2 | 141 | 20 | 1 | 1 |
 | 1.20.3 to 1.20.4 | 143 | 18 | 1 | 1 |
 | 1.20.5 to 1.21.1 | 147 | 15 | 0 | 1 |
@@ -131,7 +131,7 @@ bold. **Name** says whether the player reads the real name when they aim at it, 
 | Strider | 0.9 × 1.7 | 1.16 | Cow (1.8 to 1.15.2) | yes |
 | Sulfur Cube | 0.49 × 0.49 | 26.2 | Slime (1.8 to 26.1.2) | yes |
 | Tadpole | 0.4 × 0.3 | 1.19 | Silverfish (1.8 to 1.12.2); Cod (1.13 to 1.18.2) | yes |
-| Text Display | 0 × 0 | 1.19.4 | **not shown** (1.8 to 1.19.3) |  |
+| Text Display | 0 × 0 | 1.19.4 | Name of an invisible Armor Stand for each line (1.8 to 1.19.3) |  |
 | Trader Llama | 0.9 × 1.87 | 1.14 | Horse, **1.4 × 1.6** (1.8 to 1.10.2); Llama (1.11 to 1.13.2) | yes |
 | Trident | 0.5 × 0.5 | 1.13 | Arrow (1.8 to 1.12.2) |  |
 | Tropical Fish | 0.5 × 0.4 | 1.13 | Silverfish (1.8 to 1.12.2) | yes |
@@ -263,6 +263,7 @@ These are themselves, but their game is older than the look or the behaviour, so
 | Spruce Boat with Chest | shaking over bubbles (1.8 to 1.12.2) |
 | Strider | shivering, saddle (1.8 to 1.15.2) |
 | Sulfur Cube | baby (1.8 to 26.1.2) |
+| Text Display | size, turning, alignment, background, shadow and see-through letters (1.8 to 1.19.3) |
 | Trader Llama | colour (1.8 to 1.10.2) |
 | Trident | glint (1.8 to 1.12.2) |
 | Tropical Fish | pattern (1.8 to 1.12.2) |

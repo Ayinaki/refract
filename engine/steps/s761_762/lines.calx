@@ -1,0 +1,328 @@
+/// A text display's text as the lines 1.19.4 draws it in, each a component of its own
+/// (`TextDisplayRenderer.splitLines`, `StringSplitter`, 1.19.4 jar). A line ends at a newline, and
+/// where the text is wider than the display's `line_width`: at the last space that fits, which goes,
+/// or in the middle of a word that is wider by itself.
+module steps.s761_762.lines
+
+import std.json.{Json, parse}
+
+/// More lines than a display anyone reads has. The rest is left out.
+pub const MAX_LINES: usize = 64
+
+/// The keys of a style that a name shows, with what its children inherit.
+const STYLE: str = "color bold italic underlined strikethrough obfuscated font"
+/// The keys of contents the client fills in itself, so that their length isn't known here.
+const FILLED_IN: str = "translate keybind score selector nbt"
+
+/// About as wide as a word of ten letters: what filled in contents count for.
+const WORD_WIDTH: i32 = 60
+/// The advance of a letter (`textures/font/ascii.png` of the 1.19.4 jar, measured): most have 6
+/// pixels, the ones in these lists have another number. Hangul, Chinese, Japanese and what comes
+/// after them are drawn 8 wide with a pixel between.
+const LETTER: i32 = 6
+const NARROW: [(str, i32); 5] = [("!',.:;i|", 2), ("`l", 3), (" \"()*I[]t\{\}", 4), ("<>fk", 5), ("@~", 7)]
+const WIDE_FROM: u32 = 0x1100
+const WIDE: i32 = 9
+
+/// A stretch of text in one style, or contents the client fills in.
+struct Piece {
+    style: LinkedMap<String, Json>
+    filled_in: Json?
+}
+
+/// One letter, with the piece it is from. Filled in contents are one letter.
+struct Letter {
+    piece: usize
+    ch: rune
+}
+
+struct Text {
+    pieces: List<Piece>
+    letters: List<Letter>
+}
+
+/// The lines of `text`, a component as JSON, `width` pixels wide at most, from the top. A line with
+/// nothing to see is empty. `joined`: all of it in one line instead.
+pub fn lines(text: String, width: i32, joined: bool) -> List<String> {
+    let tree = match parse(text.copy()) {
+        ok(value) => value,
+        err(_) => Json.Str(text.copy()),
+    }
+    var all = Text { pieces: [], letters: [] }
+    flatten(tree, LinkedMap<String, Json>(), mut all)
+    var out = List<String>()
+    if joined {
+        for i in 0usize..all.letters.len() {
+            if all.letters[i].ch == '\n' {
+                all.letters[i].ch = ' '
+            }
+        }
+        out.push(line(all, 0usize, all.letters.len()))
+        return out
+    }
+    var start = 0usize
+    while out.len() < MAX_LINES {
+        let end = line_end(all, start, width)
+        out.push(line(all, start, end))
+        if end == all.letters.len() {
+            break
+        }
+        let ch = all.letters[end].ch
+        start = if ch == '\n' or ch == ' ' { end + 1usize } else { end }
+    }
+    return out
+}
+
+// `tree` and its children as pieces, each with the style it ends up with.
+fn flatten(tree: Json, style: LinkedMap<String, Json>, all: mut Text) {
+    match tree {
+        Json.Str(text) => add(text, style, mut all),
+        Json.Array(items) => {
+            // The first is the parent of the others.
+            if items.len() == 0usize {
+                return
+            }
+            flatten(items[0], style, mut all)
+            let own_style = styled(items[0], style)
+            for i in 1usize..items.len() {
+                flatten(items[i], own_style, mut all)
+            }
+        },
+        Json.Object(m) => {
+            let own_style = styled(tree, style)
+            if let text = m.find("text") {
+                match text {
+                    Json.Str(words) => add(words, own_style, mut all),
+                    other => add("{other}", own_style, mut all),
+                }
+            } else {
+                add_filled_in(m, own_style, mut all)
+            }
+            if let children = m.find("extra") {
+                if let Json.Array(items) = children {
+                    for item in items {
+                        flatten(item, own_style, mut all)
+                    }
+                }
+            }
+        },
+        Json.Null => {},
+        other => add("{other}", style, mut all),
+    }
+}
+
+fn holds(letters: str, ch: rune) -> bool {
+    for one in letters.runes() {
+        if one == ch {
+            return true
+        }
+    }
+    return false
+}
+
+// The style of `tree` as a child of one with `style`.
+fn styled(tree: Json, style: LinkedMap<String, Json>) -> LinkedMap<String, Json> {
+    var out = style.copy()
+    if let Json.Object(m) = tree {
+        for key in STYLE.split(" ") {
+            if let value = m.find(key) {
+                out.insert(key.copy(), value.copy())
+            }
+        }
+    }
+    return out
+}
+
+fn add(text: String, style: LinkedMap<String, Json>, all: mut Text) {
+    let piece = all.pieces.len()
+    all.pieces.push(Piece { style: style.copy(), filled_in: none })
+    for ch in text.runes() {
+        all.letters.push(Letter { piece: piece, ch: ch })
+    }
+}
+
+fn add_filled_in(m: LinkedMap<String, Json>, style: LinkedMap<String, Json>, all: mut Text) {
+    var known = false
+    var out = style.copy()
+    for (key, value) in m {
+        known = known or FILLED_IN.split(" ").contains(key)
+        if key != "extra" and not STYLE.split(" ").contains(key) {
+            out.insert(key.copy(), value.copy())
+        }
+    }
+    if known {
+        all.letters.push(Letter { piece: all.pieces.len(), ch: 'W' })
+        all.pieces.push(Piece { style: style.copy(), filled_in: some(Json.Object(out)) })
+    }
+}
+
+// Where the line that starts at letter `start` ends (`StringSplitter.LineBreakFinder.accept`).
+fn line_end(all: Text, start: usize, width: i32) -> usize {
+    var used = 0
+    var space: usize? = none
+    var i = start
+    var codes = codes_before(all, start)
+    while i < all.letters.len() {
+        let letter = all.letters[i]
+        if i > start and all.letters[i - 1usize].piece != letter.piece {
+            codes = String()
+        }
+        if letter.ch == '\n' {
+            return i
+        }
+        if starts_code(all, i) {
+            codes = with_code(codes, all.letters[i + 1usize].ch)
+            i += 2usize
+            continue
+        }
+        if letter.ch == ' ' {
+            space = some(i)
+        }
+        let before = used
+        used += advance(all, letter, codes)
+        if before > 0 and used > width {
+            return space ?? i
+        }
+        i += 1usize
+    }
+    return all.letters.len()
+}
+
+fn advance(all: Text, letter: Letter, codes: String) -> i32 {
+    if let _ = all.pieces[letter.piece].filled_in {
+        return WORD_WIDTH
+    }
+    var wide = if u32(letter.ch) >= WIDE_FROM { WIDE } else { LETTER }
+    for (letters, pixels) in NARROW {
+        if holds(letters, letter.ch) {
+            wide = pixels
+        }
+    }
+    var bold = codes.contains("l")
+    if let value = all.pieces[letter.piece].style.find("bold") {
+        bold = bold or value.as_bool() == some(true)
+    }
+    return if bold { wide + 1 } else { wide }
+}
+
+// Whether letter `i` is a `§` with a letter after it in the same piece: old style code, no text.
+fn starts_code(all: Text, i: usize) -> bool {
+    return all.letters[i].ch == '§' and i + 1usize < all.letters.len() and all.letters[i + 1usize].piece == all.letters[i].piece
+}
+
+// `codes`, the letters of the codes at work, after one more: a colour or a reset ends the others.
+fn with_code(codes: String, code: rune) -> String {
+    if holds("klmnoKLMNO", code) {
+        return "{codes}{code}"
+    }
+    return "{code}"
+}
+
+// The codes at work at letter `at`, from the start of its piece.
+fn codes_before(all: Text, at: usize) -> String {
+    var codes = String()
+    if at >= all.letters.len() {
+        return codes
+    }
+    var i = at
+    while i > 0usize and all.letters[i - 1usize].piece == all.letters[at].piece {
+        i -= 1usize
+    }
+    while i < at {
+        if starts_code(all, i) {
+            codes = with_code(codes, all.letters[i + 1usize].ch)
+            i += 1usize
+        }
+        i += 1usize
+    }
+    return codes
+}
+
+// Letters `start` to `end` as a component, or nothing if there is nothing to see.
+fn line(all: Text, start: usize, end: usize) -> String {
+    var runs = List<Json>()
+    var seen = false
+    var i = start
+    while i < end {
+        let first = all.letters[i].piece
+        if let whole = all.pieces[first].filled_in {
+            runs.push(whole.copy())
+            seen = true
+            i += 1usize
+            continue
+        }
+        var text = String()
+        if i == start {
+            for code in codes_before(all, start).runes() {
+                text.push('§')
+                text.push(code)
+            }
+        }
+        while i < end and all.letters[i].piece == first {
+            text.push(all.letters[i].ch)
+            seen = seen or (all.letters[i].ch != ' ' and all.letters[i].ch != '\n')
+            i += 1usize
+        }
+        var run = LinkedMap<String, Json>()
+        run.insert(String("text"), Json.Str(text))
+        for (key, value) in all.pieces[first].style {
+            run.insert(key.copy(), value.copy())
+        }
+        runs.push(Json.Object(run))
+    }
+    if not seen {
+        return String()
+    }
+    if runs.len() == 1usize {
+        return "{runs[0]}"
+    }
+    var whole = LinkedMap<String, Json>()
+    whole.insert(String("text"), Json.Str(String()))
+    whole.insert(String("extra"), Json.Array(runs))
+    return "{Json.Object(whole)}"
+}
+
+fn plain(words: str) -> String {
+    return "\{\"text\":\"{words}\"\}"
+}
+
+@test
+fn a_text_breaks_at_newlines() {
+    assert(lines("\"Shop\\nOpen all day\"", 200, false) == [plain("Shop"), plain("Open all day")])
+    assert(lines(plain("one"), 200, false) == [plain("one")])
+    // A line with nothing in it keeps its place, and so does one after the last newline.
+    assert(lines(plain("a\\n\\nb\\n"), 200, false) == [plain("a"), String(), plain("b"), String()])
+    assert(lines("\"\"", 200, false) == [String()])
+    // One line of it all.
+    assert(lines(plain("Shop\\nOpen"), 200, true) == [plain("Shop Open")])
+}
+
+@test
+fn a_text_breaks_where_it_gets_too_wide() {
+    // Four letters of 6 and a space of 4: "aaaa aaaa" is 52 wide.
+    assert(lines("\"aaaa aaaa\"", 52, false).len() == 1usize)
+    assert(lines("\"aaaa aaaa\"", 51, false) == [plain("aaaa"), plain("aaaa")])
+    // Bold is one more for each.
+    assert(lines("\{\"text\":\"aaaa aaaa\",\"bold\":true\}", 60, false).len() == 2usize)
+    assert(lines("\"§laaaa aaaa\"", 60, false) == [plain("§laaaa"), plain("§laaaa")])
+    // A word that is wider by itself, and an `i` of 2.
+    assert(lines("\"aaaaa\"", 12, false) == [plain("aa"), plain("aa"), plain("a")])
+    assert(lines("\"iiiiiia\"", 12, false) == [plain("iiiiii"), plain("a")])
+    // Even the narrowest display has a letter on each line.
+    assert(lines("\"ab\"", 0, false) == [plain("a"), plain("b")])
+    let many = "\\na".repeat(100usize)
+    assert(lines("\"a{many}\"", 200, false).len() == MAX_LINES)
+}
+
+@test
+fn a_line_keeps_its_colours() {
+    let two = String("\{\"text\":\"Red \",\"color\":\"red\",\"extra\":[\{\"text\":\"bold\\nstill\",\"bold\":true\},\{\"translate\":\"item.minecraft.apple\",\"color\":\"green\"\}]\}")
+    assert(lines(two, 200, false) == [
+        String("\{\"text\":\"\",\"extra\":[\{\"text\":\"Red \",\"color\":\"red\"\},\{\"text\":\"bold\",\"color\":\"red\",\"bold\":true\}]\}"),
+        String("\{\"text\":\"\",\"extra\":[\{\"text\":\"still\",\"color\":\"red\",\"bold\":true\},\{\"color\":\"green\",\"translate\":\"item.minecraft.apple\"\}]\}"),
+    ])
+    // A list: the first is the others' parent.
+    assert(lines("[\{\"text\":\"a\",\"color\":\"red\"\},\"b\"]", 200, false) == [String("\{\"text\":\"\",\"extra\":[\{\"text\":\"a\",\"color\":\"red\"\},\{\"text\":\"b\",\"color\":\"red\"\}]\}")])
+    // Old style codes go on after a newline, and a new colour ends them.
+    assert(lines("\"§c§lA\\nB§aC\\nD\"", 200, false) == [plain("§c§lA"), plain("§c§lB§aC"), plain("§aD")])
+}

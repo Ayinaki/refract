@@ -190,7 +190,14 @@ a stack a step sends down as a stand-in:
 - **It gets a mark**, the integer `Refract|<newer protocol>` in its NBT, or in `custom_data` from
   1.20.5. It holds the item's ID above the step and whether the name was added.
 
-On the way up the same step reads the mark, restores the item and removes both. The server never sees
+- **It shows how worn it is on its own scale.** A netherite pickaxe lasts 2031 uses and a diamond one 1561, so
+  one with half its uses gone gets 780 damage and not 1015, and none ever looks broken before it is. The real
+  number waits beside the mark, in `Refract|<newer protocol>|Damage`. The generator lists the pairs that
+  last differently, from the newest version's `maxDurability` (`WEAR` in `engine/mappings/names.calx`). A
+  stack that says itself how many uses it lasts (`max_damage`) stays as it is from 1.20.5 on, since the
+  client reads that.
+
+On the way up the same step reads the mark, restores the item and removes them all. The server never sees
 them: a creative client's stack is kept as it is sent, and a renamed brown dye would not stack with
 leaf litter. A mark is only believed if the step does show that item as the one it is on.
 
@@ -340,6 +347,7 @@ prefer <step> <numeric block id> ...
 override <step> <registry> <up|down> <source> -> <destination> -- <why>
 borrow <protocol> <registries> <from protocol> -- <why>
 distrust <protocol>,... <registries> -- <why>
+absent <protocol>[-<protocol>] <id>:<meta>[-<meta>] ... -- <why>
 ```
 
 - **rename** (`renames.txt`): the game renamed an entry in this step. Applies both ways, before
@@ -363,6 +371,8 @@ distrust <protocol>,... <registries> -- <why>
 - **override** (`prefer.txt`): a hand fix. Wins over everything, is listed in its step's report,
   and the generator fails if either side doesn't have what it names.
 - **borrow** and **distrust** (`borrow.txt`): see "Data that isn't a version's own" above.
+- **absent** (`borrow.txt`): numeric block states the data lists and the game of these protocols doesn't have. A client draws such a
+  state as air, so nothing is mapped to it. `tools/blocks` reads from the game which ones it has.
 
 ### Overriding a fallback by hand
 
