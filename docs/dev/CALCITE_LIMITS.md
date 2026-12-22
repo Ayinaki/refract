@@ -1,7 +1,7 @@
 # Compatibility boundaries
 
 Refract is an in-process plugin for Calcite 26.4.1 (779). The release SDK and test host
-are pinned to [6bfbf5c3](https://github.com/ellipog/calcite/commit/6bfbf5c37cf63735936027f4c68e2987d6812013). The original login wait bug
+are pinned to [1fe34cec](https://github.com/ellipog/calcite/commit/1fe34cecc82611364120aa51e3d54500521fa626). The original login wait bug
 was fixed in [Calcite #1296](https://github.com/ellipog/calcite/pull/1296).
 [Calcite #1329](https://github.com/ellipog/calcite/pull/1329) adds the per-connection heap
 used here and has merged. See [Building Refract](BUILDING.md) for the builds.
@@ -31,9 +31,8 @@ used here and has merged. See [Building Refract](BUILDING.md) for the builds.
   it doesn't know. Its game goes on after a click that the real one took, and uses the item in the hand as well. Only the server knows
   better, so Refract calls `connection_use_once` ([Calcite #1457](https://github.com/ellipog/calcite/pull/1457)) for every
   client it translates. What takes time, such as eating or drawing a bow, the client starts to show until the server stops it.
-  From a boat it doesn't hold yet for 1.17 to 1.20.1: a click there can still use the item as well. That is fixed in
-  [Calcite #1487](https://github.com/ellipog/calcite/pull/1487), merged after the nightly of 22 December 2026 was built. The commit in
-  `plugin/get-sdk.sh` moves when a public nightly has it (`fe4946d2`). Then play `tests/harness/scenes/rider-clicks.json` in Mojang's own 1.18.2 and 1.20.1.
+  From a boat it holds for 1.17 to 1.20.1 since [Calcite #1487](https://github.com/ellipog/calcite/pull/1487), which the pinned commit has. On the
+  nightly of 22 December 2026, built before that was merged, a click there can still use the item as well.
 - **Calcite compares a stack of an older client by its item and count.** A click says since 1.21.5 what the client has in each slot, with
   a checksum for each component, and Refract can't make the server's checksums for an older client's stack. It gives none and calls
   `connection_clicks_by_item` ([Calcite #1452](https://github.com/ellipog/calcite/pull/1452)). Without it Calcite sends an

@@ -264,10 +264,56 @@ function expect (report, protocol, dressed, usual, plain = new Set()) {
   if (new Set(worn).size !== worn.length) report.problems.push(`two items share a look: ${worn.join(', ')}`)
 }
 
+/** Refract holds the world back for this long when a game says nothing about its pack (docs/dev/LEGACY_TEXTURES.md). */
+const HELD = 30000
+
+/** Has `client` download each pack it is offered and say so, as a game does whose player said yes. `took` hears of each. */
+function takePacks (client, took = () => {}) {
+  const modern = client.protocol > 775
+  const offered = async offer => {
+    const reply = result => (modern ? client.client.send.bind(client.client) : client.wire.write.bind(client.wire))('resource_pack_receive', { hash: offer.hash, uuid: offer.uuid, result })
+    reply(3)
+    const response = await fetch(offer.url)
+    const sha1 = crypto.createHash('sha1').update(Buffer.from(await response.arrayBuffer())).digest('hex')
+    reply(0)
+    return { url: offer.url, status: response.status, sha1 }
+  }
+  const heard = offer => took(offered(offer))
+  if (modern) {
+    client.observe = function (name, p) {
+      if (name === 'add_resource_pack') heard(p)
+      return ModernDriver.prototype.observe.call(this, name, p)
+    }
+    return () => {}
+  }
+  // The wire is there once the client has begun to connect.
+  return () => client.wire?.on(client.protocol < 765 ? 'resource_pack_send' : 'add_resource_pack', heard)
+}
+
+/** A player whose game says nothing about the pack. They come in all the same, once Refract has waited for them. */
+async function neverAnswers ({ protocol, port, backend, logDir, log }) {
+  const username = `Silent${protocol}`
+  const report = { protocol, answer: `${gameVersionOf(protocol)}, never answers`, problems: [], parseErrors: [], handlerErrors: [] }
+  const client = new MineflayerDriver({ port, protocol, username, trace: path.join(logDir, `${username}.txt`), report, log })
+  const began = Date.now()
+  try {
+    await client.connect(HELD + 15000)
+    report.times = { spawn: Date.now() - began }
+    if (report.times.spawn < HELD - 1000) report.problems.push(`in after ${report.times.spawn} ms, so nobody waited for an answer`)
+    client.alive()
+    report.problems.push(...faultLines(backend.proc.lines, username), ...report.parseErrors.map(e => `parse error: ${JSON.stringify(e)}`), ...report.handlerErrors.map(e => `handler: ${JSON.stringify(e)}`))
+  } catch (e) {
+    report.problems.push(e.message)
+  }
+  await client.quit()
+  return report
+}
+
 /**
  * Drag and drop: a server that has run once with nothing set up, then `refract.calcite` in its
  * `plugins/` and a restart. One player of each protocol joins while it runs. Whoever has a pack is
- * offered it and gets it from the address they joined on, and nobody else is asked anything.
+ * offered it and gets it from the address they joined on, and nobody else is asked anything. Two more, on
+ * versions of their own, never answer.
  */
 export async function runFresh ({ protocols, task, plugin, calcite, logDir, log }) {
   const { backend: port } = portsFor(task)
@@ -294,7 +340,9 @@ export async function runFresh ({ protocols, task, plugin, calcite, logDir, log 
           report.runs.push(await dropIn({ protocol: waiting.shift(), port, backend, packs, logDir, log }))
         }
       }
+      const silent = Promise.all([754, 763].filter(p => protocols.includes(p)).map(protocol => neverAnswers({ protocol, port, backend, logDir, log })))
       await Promise.all([next(), next(), next()])
+      report.silent = await silent
     } finally {
       await backend.stop()
     }
@@ -303,7 +351,8 @@ export async function runFresh ({ protocols, task, plugin, calcite, logDir, log 
     await removeDir(dir)
   }
   report.runs.sort((a, b) => a.protocol - b.protocol)
-  report.ok = report.problems.length === 0 && report.runs.length === protocols.length && report.runs.every(r => r.problems.length === 0)
+  const held = report.silent ?? []
+  report.ok = report.problems.length === 0 && report.runs.length === protocols.length && [...report.runs, ...held].every(r => r.problems.length === 0)
   return report
 }
 
@@ -330,7 +379,7 @@ export async function runUpdate ({ protocols, before, plugin, grant, task, calci
       if (!report.before) report.problems.push('the older version did not load')
       for (const protocol of protocols.filter(p => p <= 775)) {
         const bot = new MineflayerDriver({ port, protocol, username: `Update${protocol}`, trace: path.join(logDir, `before-${protocol}.txt`), report: { parseErrors: [], handlerErrors: [] }, log })
-        await bot.connect(45000)
+        await joinWithPack(bot)
         await bot.quit()
       }
     } finally {
@@ -355,6 +404,14 @@ export async function runUpdate ({ protocols, before, plugin, grant, task, calci
   }
   report.ok = report.problems.length === 0 && report.runs.length === protocols.length && report.runs.every(r => r.problems.length === 0)
   return report
+}
+
+/** Joins as a game whose player says yes to the pack, and so without waiting out the time Refract gives an answer. */
+async function joinWithPack (bot) {
+  const listen = takePacks(bot, taken => taken.catch(() => {}))
+  const joined = bot.connect(45000)
+  listen()
+  await joined
 }
 
 /** Keeps every core busy eight times over until it is stopped. */
@@ -473,7 +530,7 @@ export async function runRestarts ({ protocols, task, plugin, calcite, logDir, l
     await restart('restart', 'after-restart')
     const older = async (username, protocol) => {
       const bot = new MineflayerDriver({ port, protocol, username, trace: path.join(logDir, `${username}.txt`), report: { parseErrors: [], handlerErrors: [] }, log })
-      await bot.connect(45000)
+      await joinWithPack(bot)
       return bot
     }
     // Two whose connections a plugin translates, on versions of their own.
@@ -527,28 +584,17 @@ async function dropIn ({ protocol, port, backend, packs, logDir, log, name = 'Fr
   const report = { protocol, answer: `${gameVersionOf(protocol)}, ${pack ? 'has a pack' : 'has none'}`, problems: [], parseErrors: [], handlerErrors: [], offers: 0 }
   const modern = protocol > 775
   const client = new (modern ? ModernDriver : MineflayerDriver)({ port, protocol, username, trace: path.join(logDir, `${name === 'Fresh' ? '' : name}${protocol}.txt`), report, log })
-  const offered = async offer => {
+  const listen = takePacks(client, async taken => {
     report.offers++
     try {
-      const reply = result => (modern ? client.client.send.bind(client.client) : client.wire.write.bind(client.wire))('resource_pack_receive', { hash: offer.hash, uuid: offer.uuid, result })
-      reply(3)
-      const response = await fetch(offer.url)
-      const sha1 = crypto.createHash('sha1').update(Buffer.from(await response.arrayBuffer())).digest('hex')
-      report.pack = { url: offer.url, status: response.status, sha1 }
-      reply(0)
+      report.pack = await taken
     } catch (e) {
       report.problems.push(`fetching the pack: ${e.message}`)
     }
-  }
-  if (modern) {
-    client.observe = function (name, p) {
-      if (name === 'add_resource_pack') offered(p)
-      return ModernDriver.prototype.observe.call(this, name, p)
-    }
-  }
+  })
   const started = Date.now()
   const joined = client.connect(45000)
-  if (!modern) client.wire?.on(protocol < 765 ? 'resource_pack_send' : 'add_resource_pack', offered)
+  listen()
   const look = () => {
     if (!modern) return stackLook(client, 36)
     const { itemId, itemCount, components } = client.inventory[36]

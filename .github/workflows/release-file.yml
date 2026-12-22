@@ -21,6 +21,12 @@ on:
         description: Play the file on both systems
         type: boolean
         default: true
+      at_once:
+        description: How many versions play at the same time on each machine
+        default: "4"
+      budget:
+        description: Count a call of Refract that takes more milliseconds than this as a fault (empty for Calcite's own limits)
+        default: ""
 
 permissions:
   contents: read
@@ -170,19 +176,23 @@ jobs:
       - uses: ./.github/actions/release-bench
         with:
           calcite: ${{ inputs.calcite }}
-      - name: Put it on a server nobody has set up, and join with every version
-        run: node tests/harness/bin/textures.js --task release --plugin "$FILE" --clients none --fetch none --no-asked --log-dir "$WORK/out/drop-in" --out "$WORK/out/drop-in.json"
-      - name: Stop and start it again
-        if: ${{ !cancelled() }}
-        run: node tests/harness/bin/textures.js --task release --plugin "$FILE" --fresh none --restarts 1.8.9,1.12.2,1.16.5,1.21.4 --clients none --fetch none --no-asked --log-dir "$WORK/out/restarts" --out "$WORK/out/restarts.json"
-      - name: Update from the version before
-        if: ${{ !cancelled() && inputs.before != '' }}
+      - name: Get the version before
+        if: inputs.before != ''
         env:
           GH_TOKEN: ${{ github.token }}
           BEFORE: ${{ inputs.before }}
+        run: gh release download "$BEFORE" -R "$GITHUB_REPOSITORY" -p refract.calcite -D "$WORK/before"
+      # Each has a server of its own, so they run at the same time.
+      - name: A server nobody has set up joined with every version, one that restarts, and an update from the version before
+        env:
+          BEFORE: ${{ inputs.before }}
         run: |
-          gh release download "$BEFORE" -R "$GITHUB_REPOSITORY" -p refract.calcite -D "$WORK/before"
-          node tests/harness/bin/textures.js --task release --plugin "$FILE" --fresh none --update-from "$WORK/before/refract.calcite" --clients none --fetch none --no-asked --log-dir "$WORK/out/update" --out "$WORK/out/update.json"
+          mkdir -p "$WORK/out"
+          {
+            echo 'node tests/harness/bin/textures.js --task fresh --plugin "$FILE" --clients none --fetch none --no-asked --log-dir "$WORK/out/drop-in" --out "$WORK/out/drop-in.json"'
+            echo 'node tests/harness/bin/textures.js --task restarts --plugin "$FILE" --fresh none --restarts 1.8.9,1.12.2,1.16.5,1.21.4 --clients none --fetch none --no-asked --log-dir "$WORK/out/restarts" --out "$WORK/out/restarts.json"'
+            if [ -n "$BEFORE" ]; then echo 'node tests/harness/bin/textures.js --task update --plugin "$FILE" --fresh none --update-from "$WORK/before/refract.calcite" --clients none --fetch none --no-asked --log-dir "$WORK/out/update" --out "$WORK/out/update.json"'; fi
+          } | bash .github/scripts/together.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -208,7 +218,9 @@ jobs:
       - name: Play a whole session with each version
         env:
           CLIENTS: ${{ fromJSON(needs.plan.outputs.parts)[matrix.part] }}
-        run: node tests/harness/bin/refract-e2e.js --task release --plugin "$FILE" --clients "$CLIENTS" --log-dir "$WORK/out" --out "$WORK/out/report.json"
+          AT_ONCE: ${{ inputs.at_once }}
+          BUDGET: ${{ inputs.budget != '' && format('--budget {0}', inputs.budget) || '' }}
+        run: node tests/harness/bin/refract-e2e.js --task release --plugin "$FILE" --clients "$CLIENTS" --at-once "$AT_ONCE" $BUDGET --log-dir "$WORK/out" --out "$WORK/out/report.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
