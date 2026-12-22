@@ -10,6 +10,7 @@ import step.{Ctx, Handler}
 import steps.s769_770.store.{EXPERIENCE_ORB, FALLING_BLOCK, MOOSHROOM, Orb, PIG, STRIDER, Store, horse_like, minecart, needs_speed, vanilla_sections}
 import types.chunk.{sections_counted}
 import types.item.{SetOf}
+import types.sound.{sound_held}
 import types.substitute.{note}
 import types.text.{copy_down, copy_nbt_down, copy_optional_down}
 import types.text_packets.{chat_type}
@@ -19,11 +20,6 @@ import types.recipe.{recipe_display, slot_display}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
-
-/// `ui.button.click`, the sound the mapping data gives every 1.21.5 sound event that 1.21.4
-/// lacks (registry reports: 1483 in 1.21.5, 1467 in 1.21.4).
-const CLICK_770: i32 = 1483
-const CLICK_769: i32 = 1467
 
 /// `level_event` types whose data is a block state (2001, block broken; 3008, brushing
 /// finished) or a jukebox song (1010), as in step s770_771.
@@ -487,39 +483,12 @@ impl Handler<Store> for Explode {
     }
 }
 
-// A sound event holder for a sound packet. False if the event is one 1.21.5 added: the mapping
-// data sends most of those to `ui.button.click`, which would be wrong to play. The sources are
-// the same on both sides.
-fn played_sound(s: Store, r: mut Reader, w: mut Writer) -> bool ! Error {
-    let v = try r.varint()
-    if v == 0 {
-        w.varint(0)
-        w.string(try r.string(MAX_STRING), MAX_STRING)
-        let ranged = try r.present()
-        w.present(ranged)
-        if ranged {
-            try r.copy_to(mut w, 4usize)
-        }
-        return true
-    }
-    let to = try s.down.ids.sound(v - 1)
-    if to == CLICK_769 and v - 1 != CLICK_770 {
-        return false
-    }
-    w.varint(to + 1)
-    return true
-}
-
-/// `sound_effect` (vanilla `sound`): the sound event; an event 1.21.4 lacks is dropped.
+/// `sound_effect` (vanilla `sound`): the sound event; nothing if 1.21.4 has nothing like it.
 pub struct Sound {}
 
 impl Handler<Store> for Sound {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        var out = Writer.new()
-        if not (try played_sound(ctx.store, mut ctx.r, mut out)) {
-            return
-        }
-        ctx.r.copy_rest_to(mut out)
+        let out = (try sound_held(ctx.store.down.ids, mut ctx.r)) else { return }
         ctx.to_client("sound_effect", out)
     }
 }
@@ -529,11 +498,7 @@ pub struct SoundEntity {}
 
 impl Handler<Store> for SoundEntity {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        var out = Writer.new()
-        if not (try played_sound(ctx.store, mut ctx.r, mut out)) {
-            return
-        }
-        ctx.r.copy_rest_to(mut out)
+        let out = (try sound_held(ctx.store.down.ids, mut ctx.r)) else { return }
         ctx.to_client("entity_sound_effect", out)
     }
 }

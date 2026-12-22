@@ -12,15 +12,11 @@ import types.item.{SetOf}
 import types.metadata
 import types.particle.{particle}
 import types.recipe.{recipe_display, slot_display}
+import types.sound.{heard}
 import types.substitute.{note}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
-
-/// `ui.button.click`, the sound the mapping data gives every 1.21.6 sound event that 1.21.5
-/// lacks (registry reports: 1507 in 1.21.6, 1483 in 1.21.5).
-const CLICK_771: i32 = 1507
-const CLICK_770: i32 = 1483
 
 /// The sound source `ui`, new in 1.21.6 (minecraft-data `soundSource`). 1.21.5's sources stop at
 /// 9 (`voice`); a UI sound plays as `master` there (inferred: the closest category, and one the
@@ -338,32 +334,8 @@ impl Handler<Store> for Explode {
     }
 }
 
-// A sound event holder and source for a sound packet. False if the event is one 1.21.6 added:
-// the mapping data sends most of those to `ui.button.click`, which would be wrong to play.
-fn played_sound(s: Store, r: mut Reader, w: mut Writer) -> bool ! Error {
-    let v = try r.varint()
-    if v == 0 {
-        w.varint(0)
-        w.string(try r.string(MAX_STRING), MAX_STRING)
-        let ranged = try r.present()
-        w.present(ranged)
-        if ranged {
-            try r.copy_to(mut w, 4usize)
-        }
-    } else {
-        let to = try s.down.ids.sound(v - 1)
-        if to == CLICK_770 and v - 1 != CLICK_771 {
-            return false
-        }
-        w.varint(to + 1)
-    }
-    let source = try r.varint()
-    w.varint(if source == SOURCE_UI { SOURCE_MASTER } else { source })
-    return true
-}
-
 /// `stop_sound`: a flags byte, then the source (1) and the sound's name (2) if the flags say so. The
-/// source `ui`, new in 1.21.6, is master, as it is where such a sound starts (`played_sound`). A
+/// source `ui`, new in 1.21.6, is master, as it is where such a sound starts (`from_source`). A
 /// 1.21.5 client disconnects on a source it doesn't have (`FriendlyByteBuf.readEnum`).
 pub struct StopSound {}
 
@@ -379,17 +351,22 @@ impl Handler<Store> for StopSound {
     }
 }
 
-/// `sound_effect` (vanilla `sound`): the sound event and its source; an event 1.21.5 lacks is
-/// dropped.
+// The event, its source and the rest. None if 1.21.5 has nothing like the sound.
+fn from_source(s: Store, r: mut Reader) -> Writer? ! Error {
+    var w = Writer.new()
+    if not (try heard(s.down.ids, mut r, mut w)) { return none }
+    let source = try r.varint()
+    w.varint(if source == SOURCE_UI { SOURCE_MASTER } else { source })
+    r.copy_rest_to(mut w)
+    return some(w)
+}
+
+/// `sound_effect` (vanilla `sound`): the sound event and its source; nothing if 1.21.5 has nothing like it.
 pub struct Sound {}
 
 impl Handler<Store> for Sound {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        var out = Writer.new()
-        if not (try played_sound(ctx.store, mut ctx.r, mut out)) {
-            return
-        }
-        ctx.r.copy_rest_to(mut out)
+        let out = (try from_source(ctx.store, mut ctx.r)) else { return }
         ctx.to_client("sound_effect", out)
     }
 }
@@ -399,11 +376,7 @@ pub struct SoundEntity {}
 
 impl Handler<Store> for SoundEntity {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        var out = Writer.new()
-        if not (try played_sound(ctx.store, mut ctx.r, mut out)) {
-            return
-        }
-        ctx.r.copy_rest_to(mut out)
+        let out = (try from_source(ctx.store, mut ctx.r)) else { return }
         ctx.to_client("entity_sound_effect", out)
     }
 }

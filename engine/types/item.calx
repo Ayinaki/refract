@@ -3204,14 +3204,9 @@ fn potion_names_and_instruments_cross_1_21_2() ! Error {
 
 // 1.21.1 (767) to 1.20.6 (766). Item 1 (stone) is the same in both; component IDs are those of
 // the two registry reports (both: attribute_modifiers 12, food 20; 767: jukebox_playable 42).
-// Sounds don't occur here, so any map does.
 
 fn items_766(from: i32, to: i32) -> Items {
-    var sounds = List<i32>()
-    for i in 0..1607 {
-        sounds.push(i)
-    }
-    return Items.new(Ids.with_sounds(from, to, IdMap { map: sounds, dst_len: 1607usize })!)!
+    return Items.new(Ids.between(from, to)!)!
 }
 
 @test

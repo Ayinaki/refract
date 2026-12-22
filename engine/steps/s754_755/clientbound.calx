@@ -289,16 +289,12 @@ impl Handler<Store> for LevelParticles {
     }
 }
 
-/// `sound_effect` (vanilla `sound`): the event (`store.sounds_down`); one 1.16.5 doesn't have
-/// isn't played. The position is in eighths of a block.
+/// `sound_effect` (vanilla `sound`): the event; nothing if 1.16.5 has nothing like it. The position is in eighths of a block.
 pub struct Sound {}
 
 impl Handler<Store> for Sound {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let to = try ctx.store.down.sound(try ctx.r.varint())
-        if to < 0 {
-            return
-        }
+        let to = (try ctx.store.down.played(try ctx.r.varint())) else { return }
         var w = Writer.new()
         w.varint(to)
         try lift_sound(ctx.store, mut ctx.r, mut w)
@@ -329,10 +325,7 @@ pub struct EntitySound {}
 
 impl Handler<Store> for EntitySound {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let to = try ctx.store.down.sound(try ctx.r.varint())
-        if to < 0 {
-            return
-        }
+        let to = (try ctx.store.down.played(try ctx.r.varint())) else { return }
         var w = Writer.new()
         w.varint(to)
         ctx.r.copy_rest_to(mut w)

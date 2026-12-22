@@ -31,7 +31,7 @@ With [a small resource pack](#newer-textures) from your server, much of it is sh
 | 1.8 | the closest old one | the closest old one | the same, and no off hand or attack cooldown to see |
 
 Players who say no to the pack get the closest old one everywhere. Newer mobs are always the closest old one.
-What becomes what: [items](../docs/ITEMS.md), [blocks](../docs/BLOCK_LOOKS.md), [mobs](../docs/ENTITIES.md), [windows](../docs/WINDOWS.md).
+What becomes what: [items](../docs/ITEMS.md), [blocks](../docs/BLOCK_LOOKS.md), [mobs](../docs/ENTITIES.md), [sounds](../docs/SOUNDS.md), [windows](../docs/WINDOWS.md).
 What each version was tested with, and which ones were played in Mojang's own game: [compatibility](../docs/COMPATIBILITY.md).
 
 ## What doesn't work yet

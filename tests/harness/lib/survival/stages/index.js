@@ -69,6 +69,7 @@ import otherHand from './other-hand.js'
 import riderClicks from './rider-clicks.js'
 import operator from './operator.js'
 import border from './border.js'
+import sounds from './sounds.js'
 import hoard from './hoard.js'
 
 export const STAGES = [
@@ -139,5 +140,6 @@ export const STAGES = [
   creative,
   otherHand, riderClicks,
   operator,
-  border
+  border,
+  sounds
 ]
