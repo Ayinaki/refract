@@ -299,10 +299,23 @@ export async function runRestarts ({ protocols, task, plugin, calcite, logDir, l
     await restart('restart', 'after-restart')
     const stays = new MineflayerDriver({ port, protocol: 754, username: 'Stays', trace: path.join(logDir, 'stays.txt'), report: { parseErrors: [], handlerErrors: [] }, log })
     await stays.connect(45000)
-    await restart('restart with a player on', 'after-second-restart')
+    // One on the server's own version, whose connection the new process can take over.
+    const own = new ModernDriver({ port, protocol: 779, username: 'Own', trace: path.join(logDir, 'own.txt'), report: { parseErrors: [], handlerErrors: [] }, log })
+    await own.connect(45000)
+    await restart('restart with players on', 'after-second-restart')
+    log(`  after the restart: the player on 1.16.5 ${stays.ended ?? 'is still on'}; the one on the server's version ${own.ended ?? 'is still on'}`)
+    if (!/Join again/.test(stays.ended ?? '')) report.problems.push(`the player on 1.16.5 was not told to join again: ${stays.ended}`)
+    if (process.platform !== 'win32') {
+      if (own.ended) report.problems.push(`the player on the server's own version was disconnected: ${own.ended}`)
+      const listed = () => count(/There are 1 of a max of .*Own/)
+      const before = listed()
+      backend.command('list')
+      if (!await until(() => listed() > before, 10000)) report.problems.push("the new process does not list the player on the server's own version alone")
+    }
     await stays.quit()
-    // Nobody on, and not Windows: the one restart that needs nobody to start the server again.
-    const hot = process.platform === 'win32' ? 0 : 1
+    await own.quit()
+    // On Windows Calcite can't restart in place, and whoever runs it has to start it again.
+    const hot = process.platform === 'win32' ? 0 : 2
     if (report.hot !== hot) report.problems.push(`${report.hot} restarts were hot, not ${hot}`)
     if (count(/RESTART FAILED|Restart failed/)) report.problems.push('a restart failed')
     await again('stop and start', 'last')
