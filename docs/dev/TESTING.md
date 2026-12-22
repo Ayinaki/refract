@@ -872,6 +872,11 @@ it ends. The players on 1.16.5 and 1.20.1 must be told to join again, and the on
 restart in place on Windows. It tells the players to join again and ends, and the test starts it again, as a host's start
 script or service does. Hence the run on Linux, in the [real client workflow](REAL_CLIENTS.md).
 
+`--update-from <refract.calcite>` starts a server with an older Refract, waits until that one has made its packs, stops it, puts the new file in its place and starts it again. The bots must get
+their packs, and the report says how many files were kept, made and deleted. A pack that is still right must be kept as it is, none may be missing, and none that nothing uses may be left. It does so a second time with
+what the owner allowed the older version written down in `capabilities.toml`, and that time it doesn't wait for the older version's packs.
+From 0.2.0 to `main` of 22 December, where #348 had changed every pack, 30 were made and the 30 old ones deleted. From a file to the same one all 30 were kept (both run 51075412340, on Linux).
+
 `--slow-answer 1.8.9,1.12.2,1.16.5,1.20.1` gives the server a resource pack of its own, and the bots take 35 seconds to say yes to
 it. The server waits for that before it lets them in, and a game leaves that hears nothing for 30 seconds, so the longest
 silence each bot met is measured.
@@ -1249,6 +1254,23 @@ The original bundle failed the audit on all five control protocols (777, 773,
 passed the scan on all 52 protocols. A concurrent encrypted run lost protocol
 774 during configuration and recorded a host fault. The isolated runs passed all
 318 checks each with compression enabled and disabled. Retain failed attempts when investigating intermittent timeouts.
+
+## Online login
+
+```sh
+node tests/harness/bin/online.js --calcite <exe> --plugin refract.calcite
+```
+
+This joins one server in online mode with every version from 1.8 to 26.3, once with a session that isn't valid and once with one that is. A valid one has to reach play under the UUID the
+session service gave, load ground, chat and leave. The other has to be turned away before it has a profile. The session service is a stand-in on the same machine, so no account is needed. 26.4 and 26.4.1
+speak the server's own login: `upstream/check-online.mjs` alone tests those two as well, but it needs Calcite's sources (`--calcite-src`).
+
+With `--secure-chat` the server asks for signed chat, as it does by default. Each version below 26.2 joins once and says something: from 1.19.3 on it has to come through, and through 1.19.2 the server has to
+tell the player why it doesn't.
+
+Both run every night and in the round before a release. For a branch: `gh workflow run real-client.yml --ref <branch> -f versions=none -f control=false -f bots="online.js; online.js --secure-chat"`. The last line says how long Refract's slowest
+call took. All versions join the same server, one after the other. With four servers side by side, each still making its packs, the first login on one took 20.8 ms where Calcite allows 20, and the
+player was thrown out (run 51072922504).
 
 ## What can't be tested automatically
 

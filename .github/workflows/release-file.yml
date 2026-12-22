@@ -165,10 +165,11 @@ jobs:
             directClients().forEach((v, i) => parts[i % 4].push(v))
             console.log('parts=' + JSON.stringify(parts.map(p => p.join(','))))" | tee -a "$GITHUB_OUTPUT"
 
-  # Begins beside the build, and its clients start as soon as there is a file.
+  # Begins beside the build, and its clients start as soon as there is a file. So does the check of online login, which is
+  # played without any visits too.
   visits:
     name: Visits
-    if: inputs.play && inputs.visits != 'none'
+    if: inputs.play
     uses: ./.github/workflows/real-client.yml
     with:
       versions: ${{ inputs.visits }}
@@ -177,9 +178,10 @@ jobs:
       ref: ${{ inputs.ref }}
       calcite: ${{ inputs.calcite }}
       file_run: ${{ github.run_id }}
-      # The account has 40 machines, and the jobs below take eleven of them.
-      at_once: "29"
+      # The account has 40 machines, and the other jobs take twelve of them.
+      at_once: "28"
       per_machine: ${{ inputs.per_machine }}
+      bots: online.js; online.js --secure-chat
 
   # Takes Refract from the same commit as the file, so it needn't wait for it.
   reads:
