@@ -282,12 +282,12 @@ export function inputs () {
 const run = (...args) => execFileSync('calx', ['run', 'pack.calx', '--', ...args], { cwd: HERE, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
 
 function write (made, packs) {
-  const { bytes, packs: sizes, entries } = recipe(made)
+  const { bytes, packs: sizes, entries, pieces } = recipe(made)
   const looks = table(packs, sizes.length ? sizes : packs.map(() => ({ sha1: '0'.repeat(40), size: 0 })))
   fs.writeFileSync(path.join(GEN, 'textures.bin'), bytes)
   fs.writeFileSync(path.join(GEN, 'looks.bin'), looks)
   fs.writeFileSync(path.join(GEN, 'looks.calx'), embedded(bytes.length, looks.length))
-  return { sizes, entries, recipe: bytes.length, table: looks.length }
+  return { sizes, entries, pieces, recipe: bytes.length, table: looks.length }
 }
 
 const listed = all => `{\n${Object.entries(all).map(e => `  ${e.map(v => JSON.stringify(v)).join(': ')}`).join(',\n')}\n}\n`
@@ -335,7 +335,8 @@ async function main () {
   if (!asked) fs.writeFileSync(MADE, `{
   "inputs": ${JSON.stringify(inputs())},
   "version": ${JSON.stringify(VERSION)},
-  "fetched": ${JSON.stringify({ parts: parts.length, bytes: parts.reduce((n, p) => n + p.to - p.from, 0), files: files.length, used: first.fetched })},
+  "fetched": ${JSON.stringify({ parts: parts.length, bytes: parts.reduce((n, p) => n + p.to - p.from, 0), files: files.length, used: files.reduce((n, f) => n + f.packed, 0) })},
+  "pieces": ${JSON.stringify(done.pieces)},
   "changed": ${first.made.length},
   "packs": [
 ${versions.map(v => `    ${JSON.stringify(v)}`).join(',\n')}

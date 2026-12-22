@@ -29,8 +29,6 @@ Take an entry out in the pull request that fixes it, and add what you find.
   could tell. *Read in code.* Start: `OtherPack` in `engine/steps/s777_778/packs.calx`.
 - **One pack out of the server's and Refract's** is the only way on a server with a resource pack of its own up to 1.20.2, where a game holds one. Not built, and the owner hasn't
   said yes to it. What it would win, hide and cost is in [LEGACY_TEXTURES](LEGACY_TEXTURES.md#an-idea-one-pack-out-of-the-servers-and-ours).
-- **A slow server can fail to make the packs** if a step runs past Calcite's 10 ms in each of three tries. [Why, and what is under way in Calcite](LEGACY_TEXTURES.md#how-it-works). In Refract two things
-  would help beside that: starting again at the step that was dropped and not from the first, and leaving the check of a finished pack to `published`, which has its SHA-1 from Calcite.
 - **The packs behind a proxy** are not tried. Calcite serves them on the address the player joined on, which with Velocity in
   front is the proxy's.
 - **After a yes in 1.8's chat, blocks already in sight keep their old look** until the player joins again. *Measured* with bots.
@@ -185,6 +183,12 @@ out. All *read in the client's files* unless it says otherwise.
 - **The check of online login is older than our texts** on 1.8 to 1.11.2. Since #145 a refused login says so in words there, as those games don't know the key, and `upstream/older-client.mjs` still
   expects the key. All else passes on 1.8 to 26.3. No workflow runs it: `release-file.yml` plays with `online-mode=false` only, so before a release it has to be run by hand.
 - **Scenes not run in Mojang's own client** ([REAL_CLIENTS](REAL_CLIENTS.md)): the scoreboard.
+- **Two errors in the game's own log**, each *seen once* in about 70 visits on 22 December. A visit goes red on such a line, and nothing leaves them out. The player noticed nothing of either.
+  - 1.8.9, run 51058637869: `[Client thread/ERROR]: Item entity 834 has no item?!`, a second after the player joined again from the server list, right behind the message about the pack and before the first
+    command. It came once and not on every tick, so the item did get its stack: *suspected* is a moment between the packet with the entity and the one with its data. The tour has no bee nest. What could
+    lie there is what the cow dropped. That run's plugin had #324 taken out, which touches the login and no item.
+  - 1.14.3, run 51056978835: `[Sound engine/ERROR]: Stop: Invalid name parameter.`, as the player went through the portal: seven seconds after `Teleported RefractReal to -2.5, 170, -3.5`, in the same second as the
+    advancement `We Need to Go Deeper`. *Suspected* is the game's own sound engine, stopping a sound it had already dropped with the world. Not tried on Mojang's own server.
 
 ## Translation and multiplayer checks
 

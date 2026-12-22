@@ -56,7 +56,7 @@ What each version was tested with, and which ones were played in Mojang's own ga
 ## Newer textures
 
 The pack shows newer blocks and items with Minecraft's own textures. They are not in Refract. On its first start your server
-fetches them from Mojang (2 MB), makes the packs and keeps them in `plugins/refract/files/textures`. That takes 10 to 20 seconds
+fetches them from Mojang (2 MB), makes the packs and keeps them in `plugins/refract/files/textures`. That takes a few seconds
 and holds nothing up: players who join before it is done see the old ones. If it fails, the log says why in one line and the next start tries again.
 
 Players get the pack from your server, on the address and port they play on.
@@ -107,7 +107,8 @@ itself, such as `http://203.0.113.5:25566/`. Without it the log says so, and pla
 
 ## A slow server
 
-- **The first start** makes the packs beside everything else. On a slow machine that takes longer, and nothing waits for it.
+- **The first start** makes the packs beside everything else. On a slow machine that takes longer, and nothing waits for it. The log may have a line
+  or two there that say `Plugin refract ran over its time budget`: Refract then takes that step again, in smaller ones, and goes on.
 - **If your server can't reach Mojang**, set `newer_textures_source` to another address for Minecraft's client file, or leave it: players see
   the old blocks and items.
 - **If a player on an older version is thrown out** and the log says `Plugin refract ran over its time budget in net: ran past its 20 ms budget`,

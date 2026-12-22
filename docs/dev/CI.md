@@ -4,7 +4,8 @@
 |---|---|---|
 | `ci.yml` | Every pull request and every push to `main` | Checks, formatting, unit tests on Linux and Windows, and the sweeps over every version ([TESTING](TESTING.md)) |
 | `real-client.yml` | By hand | Mojang's own client ([REAL_CLIENTS](REAL_CLIENTS.md)) |
-| `release-file.yml` | By hand | Builds the one file of a release and plays it on both systems ([BUILDING](BUILDING.md#a-release)) |
+| `nightly.yml` | Every night at 01:23 UTC, and by hand | Mojang's own client in all 52 versions on what is on `main`. A red one is somebody's to look at the next morning: a branch only plays what [its change reaches](REAL_CLIENTS.md#only-what-a-change-reaches) |
+| `release-file.yml` | By hand | The round before a release: builds its one file and plays it in every way there is, on both systems ([below](#the-round-before-a-release)) |
 
 The account runs 40 jobs at once, all workflows and branches together. More than that wait in line. Look at what is
 running (`gh run list`) before you start something large.
@@ -31,6 +32,32 @@ them all. A test of the harness fails when `ci.yml` leaves a part out. If a test
 
 To run a part of the item sweep yourself: `item-table.js <xlate> --part 1/3 --out part-1.json`, and `item-table.js --from <folder> --check` for the whole.
 
+## The round before a release
+
+One run of `release-file.yml` ([BUILDING](BUILDING.md#a-release) has the command):
+
+| Job | What | Machines |
+|---|---|---|
+| Windows library, refract.calcite | Both libraries at the same time, starting from what `ci` compiled on `main`. The second job packs the file once the first is done (`wait-for-artifact.sh`) | 2 |
+| Drag and drop | A server nobody has set up, a restart, and an update from the version before, at the same time | 2 |
+| Sessions 0 to 3 | A whole session of a bot on each of the 52 versions, four at a time | 8 |
+| Visits | Mojang's own client on each of the 52 versions ([REAL_CLIENTS](REAL_CLIENTS.md#all-52-before-a-release)) | 30, and the other 22 visits as soon as a machine is free |
+
+After the build that is all 40 machines there are. What waits in line makes the round longer, so tell the others first. For a round that leaves them room:
+`-f visits=eras` plays 12 versions of Mojang's client instead of all, and `-f visits=none` only the bots.
+
+**Two visits on a machine** (`-f per_machine=2`) fit all 52 on 26 machines, in one go. That is off because it makes Refract's calls slower: in run 51054082592 three
+visits of eight had a call of 10.2 to 11.6 ms while the packs were made, and Calcite takes a call over 10 ms of CPU time for a fault. It is the making of the packs alone, so turn it on when
+that takes smaller steps.
+
+**Four bots on a machine** (`-f at_once`) make such a call more frequent as well: 1 of 104 sessions had one with one bot at a time (run 51053771322), 2, 4
+and 0 of 104 with four (runs 51053766867, 51057492203 and 51058637869). Those come some seconds after the player joined, while the packs are made. The session is red all the same, and stays so until
+somebody has looked: `backend.log` says when it was, and a call over the limit during a login is another fault and keeps players out. Play the version again with `-f at_once=1`, which
+takes 9 minutes for all of them and not 4. Each report says how long the slowest call took.
+
+**What finds a slow login.** `slowest.js` in `ci` counts loop turns, so it finds one on every machine, every time. The round finds it when a machine is slow enough: with the
+login of before #324 put back, run 51058637869 lost a 1.8.9 player in drag and drop on Windows (20.6 ms of 20), and all 104 sessions of the bots passed.
+
 ## Caches
 
 GitHub keeps 10 GB for the repository. When that is full it throws out what was used longest ago. And **a run can only read what
@@ -42,7 +69,7 @@ its own branch or `main` has stored**, never another branch's. So `main` stores,
 | `calcite-<system>-x64-<release>-<sum>`: a public release | 45 MB | The first run that asks for it. The sum is that of the release's `SHA256SUMS`, so a release made again under its old name is fetched again |
 | `display-<machine>-<version>-<script>`: Ubuntu's packages for the hidden display Mojang's client runs on | 60 MB | The same job, or the first run on a new version of GitHub's machine. Without it each client fetches them, which mostly takes 10 seconds and has taken 12 minutes |
 | `calx-<system>-<calx>`: the compiler | 90 to 140 MB | The first run after `CALX_RELEASE` in `ci.yml` has changed |
-| `calx-build-<system>-<plugin, xlate or a part of the tests>-<calx>-<sources>`: what Calx compiled | up to 500 MB | `ci` on `main`, for each push that changes Calx code. Pull requests start from the newest one |
+| `calx-build-<system>-<plugin, xlate or a part of the tests>-<calx>-<sources>`: what Calx compiled | up to 500 MB | `ci` on `main`, for each push that changes Calx code. Pull requests and `release-file.yml` start from the newest one |
 
 After each push to `main` the job `tidy` runs `.github/scripts/tidy-caches.mjs`. It deletes all of Calx's builds but the
 two newest of each system and kind, and every copy a branch keeps of something `main` has. To see what it would delete:

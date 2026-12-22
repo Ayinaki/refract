@@ -1,6 +1,6 @@
 # Runs Mojang's own client against Calcite with Refract, on a hidden display, and keeps its log and
-# screenshots. Started by hand only, and not a required check: a client that fails to start must
-# not hold up a merge. How to ask for a run: docs/dev/REAL_CLIENTS.md.
+# screenshots. Started by hand, or by release-file.yml with the file it builds, and not a required check: a client that
+# fails to start must not hold up a merge. How to ask for a run: docs/dev/REAL_CLIENTS.md.
 #
 # The client, its libraries, assets and Java come from Mojang's servers in each job and go with
 # the runner. They are never put in the repository, a cache or an artifact. The upload steps take
@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       versions:
-        description: Game versions, separated by commas, or eras for one of each kind, all for the newest of each protocol, or none
+        description: Game versions, separated by commas, or eras for one of each kind, all for the newest of each protocol, reached for those the branch can have changed, or none
         default: 1.8.9
       scenario:
         description: "join, survival (or both: join,survival), the path of a scene file, or tour: a visit to a server with nothing set up"
@@ -40,6 +40,12 @@ on:
       at_once:
         description: How many versions to play at the same time. The repository's other workflows share the machines
         default: "4"
+      per_machine:
+        description: "How many versions share a machine, one or two"
+        default: "1"
+      budget:
+        description: "With tour: count a call of Refract that takes more milliseconds than this as a fault"
+        default: ""
       file_run:
         description: "Play the refract.calcite of this run of release-file.yml instead of building one (its number)"
         default: ""
@@ -49,6 +55,17 @@ on:
       bots:
         description: "Also run this program of tests/harness/bin on Linux, with its options, such as: textures.js --restarts 1.16.5"
         default: ""
+  # The same, for release-file.yml. `file_run` is then its own run, and the first job waits for the file.
+  workflow_call:
+    inputs:
+      versions: { type: string, required: true }
+      scenario: { type: string, required: true }
+      control: { type: boolean, required: true }
+      ref: { type: string, required: true }
+      calcite: { type: string, required: true }
+      file_run: { type: string, required: true }
+      at_once: { type: string, required: true }
+      per_machine: { type: string, required: true }
 
 permissions:
   contents: read
@@ -64,46 +81,66 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     outputs:
-      versions: ${{ steps.plan.outputs.versions }}
+      machines: ${{ steps.plan.outputs.machines }}
       calcite: ${{ steps.calcite.outputs.key }}
     steps:
       - uses: actions/checkout@v4
         with:
           path: harness
 
-      - name: Plan
-        id: plan
+      - id: ref
         env:
-          VERSIONS: ${{ inputs.versions }}
           REF: ${{ inputs.ref }}
         run: |
-          # One of each kind of client: where the way they are spoken to, or what they can show, changes most.
-          if [ "$VERSIONS" = eras ]; then VERSIONS=1.8.9,1.12.2,1.13.2,1.14.4,1.15.2,1.16.5,1.18.2,1.20.1,1.21.1,1.21.4,1.21.11,26.3; fi
-          if [ "$VERSIONS" = all ]; then
-            # The last release in each line of the table in versions.js, which has one line a protocol.
-            VERSIONS="$(sed -n "s/^  \[[0-9]*, \[.*'\([0-9.]*\)'\]\],\{0,1\}$/\1/p" harness/tests/harness/lib/versions.js | paste -sd,)"
-          fi
-          echo "versions=$(jq -cn --arg v "$VERSIONS" '$v | split(",") | map(gsub("\\s"; "")) | map(select(. != ""))')" >> "$GITHUB_OUTPUT"
           echo "ref=${REF:-$GITHUB_SHA}" >> "$GITHUB_OUTPUT"
           # ci.yml is the one place that names the Calx release.
           echo "CALX_RELEASE=$(sed -n 's/^  CALX_RELEASE: //p' harness/.github/workflows/ci.yml)" >> "$GITHUB_ENV"
 
       - uses: actions/checkout@v4
         with:
-          ref: ${{ steps.plan.outputs.ref }}
+          ref: ${{ steps.ref.outputs.ref }}
           path: refract
+
+      - name: Plan
+        id: plan
+        env:
+          VERSIONS: ${{ inputs.versions }}
+          PER_MACHINE: ${{ inputs.per_machine }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$PER_MACHINE" =~ ^[12]$ ]] || { echo "::error::per_machine is 1 or 2"; exit 1; }
+          # Only what the branch can have changed for: docs/dev/REAL_CLIENTS.md.
+          if [ "$VERSIONS" = reached ]; then
+            changed="$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$(git -C refract rev-parse HEAD)" --jq '.files[] | .filename, .previous_filename // empty')"
+            # GitHub names 300 files at most, and nobody knows the rest.
+            if [ "$(wc -l <<< "$changed")" -ge 300 ]; then VERSIONS=all; else VERSIONS="$(node harness/.github/scripts/reached.mjs refract <<< "$changed")"; fi
+            echo "The change reaches: $VERSIONS" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          # One of each kind of client: where the way they are spoken to, or what they can show, changes most.
+          if [ "$VERSIONS" = eras ]; then VERSIONS=1.8.9,1.12.2,1.13.2,1.14.4,1.15.2,1.16.5,1.18.2,1.20.1,1.21.1,1.21.4,1.21.11,26.3; fi
+          if [ "$VERSIONS" = none ]; then VERSIONS=; fi
+          if [ "$VERSIONS" = all ]; then
+            # The last release in each line of the table in versions.js, which has one line a protocol.
+            VERSIONS="$(sed -n "s/^  \[[0-9]*, \[.*'\([0-9.]*\)'\]\],\{0,1\}$/\1/p" harness/tests/harness/lib/versions.js | paste -sd,)"
+          fi
+          # One list for each machine. An old and a new version share one, so that no machine gets two slow ones.
+          echo "machines=$(jq -cn --arg v "$VERSIONS" --argjson each "$PER_MACHINE" '
+            $v | split(",") | map(gsub("\\s"; "")) | map(select(. != "")) | . as $all
+            | (($all | length) / $each | ceil) as $n | [range($n) as $i | [$all[range($i; $all | length; $n)]]]')" >> "$GITHUB_OUTPUT"
 
       # The server the plugin is built and tested against, from the same line the SDK comes from.
       - name: Read the Calcite commit
         run: echo "COMMIT=$(sed -n 's/^COMMIT=//p' refract/plugin/get-sdk.sh)" >> "$GITHUB_ENV"
 
       - name: Cache Calx
+        if: inputs.file_run == ''
         uses: actions/cache@v4
         with:
           path: ~/.calx
           key: calx-${{ runner.os }}-${{ env.CALX_RELEASE }}
 
       - name: Install Calx
+        if: inputs.file_run == ''
         run: |
           bash harness/.github/scripts/install-calx.sh
           echo "$HOME/.calx/bin" >> "$GITHUB_PATH"
@@ -121,8 +158,14 @@ jobs:
         with:
           store: true
 
-      - name: Take the file of a release
-        if: inputs.file_run != ''
+      - name: Wait for the file this run builds
+        if: inputs.file_run == github.run_id
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash harness/.github/scripts/wait-for-artifact.sh refract-release bundle refract.calcite
+
+      - name: Take the file of another run
+        if: inputs.file_run != '' && inputs.file_run != github.run_id
         uses: actions/download-artifact@v4
         with:
           name: refract-release
@@ -151,9 +194,9 @@ jobs:
           retention-days: 3
 
   client:
-    name: Client ${{ matrix.version }}
+    name: Client ${{ join(matrix.versions, ' and ') }}
     needs: build
-    if: inputs.versions != 'none'
+    if: needs.build.outputs.machines != '[]'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -161,7 +204,7 @@ jobs:
       # The repository's other workflows share the same runners.
       max-parallel: ${{ fromJSON(inputs.at_once) }}
       matrix:
-        version: ${{ fromJSON(needs.build.outputs.versions) }}
+        versions: ${{ fromJSON(needs.build.outputs.machines) }}
     steps:
       - uses: actions/checkout@v4
 
@@ -192,7 +235,8 @@ jobs:
 
       - name: Play
         env:
-          VERSION: ${{ matrix.version }}
+          VERSIONS: ${{ join(matrix.versions, ' ') }}
+          BUDGET: ${{ inputs.budget }}
           SCENARIO: ${{ inputs.scenario }}
           SCENE: ${{ inputs.scene }}
           SETTINGS: ${{ inputs.settings }}
@@ -201,7 +245,7 @@ jobs:
           PACK: ${{ inputs.pack }}
           REFRACT_HARNESS_CACHE: ${{ runner.temp }}/harness-cache
         run: |
-          args=(--version "$VERSION" --out "$RUNNER_TEMP/out/$VERSION" --downloads "$RUNNER_TEMP/mojang" --tools "$RUNNER_TEMP/display"
+          args=(--downloads "$RUNNER_TEMP/mojang" --tools "$RUNNER_TEMP/display"
             --calcite "$GITHUB_WORKSPACE/calcite-bin/calcite" --plugin "$RUNNER_TEMP/bundle/refract.calcite")
           if [ -n "$SCENE" ]; then
             printf '%s' "$SCENE" > "$RUNNER_TEMP/scene.json"
@@ -214,27 +258,48 @@ jobs:
           if [ -n "$LATENCY" ]; then args+=(--latency "$LATENCY"); fi
           if [ -n "$PACK" ]; then args+=(--pack "$PACK"); fi
           if [ "$CONTROL" != true ]; then args+=(--no-control); fi
-          node tests/harness/bin/real-client.js "${args[@]}" --scenario "$SCENARIO"
+          if [ -n "$BUDGET" ]; then args+=(--budget "$BUDGET"); fi
+          slot=100
+          for version in $VERSIONS; do
+            printf '%q ' node tests/harness/bin/real-client.js --version "$version" --out "$RUNNER_TEMP/out/client-$version/$version" --slot "$slot" "${args[@]}" --scenario "$SCENARIO"
+            echo
+            slot=$((slot + 1))
+          done | bash .github/scripts/together.sh
 
       - name: Summary
         if: always()
-        run: cat "$RUNNER_TEMP/out/${{ matrix.version }}/summary.md" >> "$GITHUB_STEP_SUMMARY" || true
+        run: cat "$RUNNER_TEMP"/out/*/*/summary.md >> "$GITHUB_STEP_SUMMARY" || true
 
       - name: What was said as the display was installed
         if: always()
         run: grep -nE '^(dpkg|E:|Err:|W:)|rror' "$RUNNER_TEMP/display.log" || true
 
+      # A version has an artifact of its own, with or without another on the same machine.
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: client-${{ matrix.version }}
+          name: client-${{ matrix.versions[0] }}
           path: |
-            ${{ runner.temp }}/out/**/*.log
-            ${{ runner.temp }}/out/**/*.txt
-            ${{ runner.temp }}/out/**/*.md
-            ${{ runner.temp }}/out/**/*.json
-            ${{ runner.temp }}/out/**/shots/*.png
+            ${{ runner.temp }}/out/client-${{ matrix.versions[0] }}/**/*.log
+            ${{ runner.temp }}/out/client-${{ matrix.versions[0] }}/**/*.txt
+            ${{ runner.temp }}/out/client-${{ matrix.versions[0] }}/**/*.md
+            ${{ runner.temp }}/out/client-${{ matrix.versions[0] }}/**/*.json
+            ${{ runner.temp }}/out/client-${{ matrix.versions[0] }}/**/shots/*.png
           retention-days: 14
+          # Pictures don't get smaller, and trying took ten seconds.
+          compression-level: 1
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.versions[1]
+        with:
+          name: client-${{ matrix.versions[1] }}
+          path: |
+            ${{ runner.temp }}/out/client-${{ matrix.versions[1] }}/**/*.log
+            ${{ runner.temp }}/out/client-${{ matrix.versions[1] }}/**/*.txt
+            ${{ runner.temp }}/out/client-${{ matrix.versions[1] }}/**/*.md
+            ${{ runner.temp }}/out/client-${{ matrix.versions[1] }}/**/*.json
+            ${{ runner.temp }}/out/client-${{ matrix.versions[1] }}/**/shots/*.png
+          retention-days: 14
+          compression-level: 1
 
   # Not the game but the harness's bots, for what only Linux shows, such as a hot restart.
   bots:
