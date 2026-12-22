@@ -8,7 +8,7 @@ import { createRequire } from 'node:module'
 import minecraftData from 'minecraft-data'
 import { encodeVarInt, frame, readVarInt, splitFrames } from './framing.js'
 import { CASES } from './item-cases.js'
-import { FACTS, HELD, itemName, kind, places, use } from './item-kinds.js'
+import { FACTS, heldBack, HELD, itemName, kind, places, use } from './item-kinds.js'
 import { repoRoot } from './paths.js'
 import { packetTable, parsePacket, protoFor, serializePacket } from './protocol.js'
 import { clientStack, itemRegistry } from './survival/items.js'
@@ -154,7 +154,7 @@ function egg (protocol, stack) {
 // Stand-ins of one kind for another that are as near as that game gets.
 const NEAR = {
   hanging_sign: ['sign'], spear: ['sword'], weapon: ['sword'], shelf: ['block'], leaves: ['block'],
-  boat: ['boat'], lantern: ['torch'], candle: ['torch'], 'music disc': ['music disc']
+  boat: ['boat'], 'music disc': ['music disc']
 }
 
 /** Why `shown` isn't the same sort of thing as `item` to the player's own game: a list of `[class, detail]`. */
@@ -164,6 +164,8 @@ export function differences (item, shown, protocol) {
   if (real !== fake && !NEAR[real]?.includes(fake)) out.push(['kind', `${real} as ${fake}`])
   if (FACTS[item].digs !== FACTS[shown].digs && places(item) && places(shown)) out.push(['made of', `${FACTS[item].digs ?? 'nothing special'} as ${FACTS[shown].digs ?? 'nothing special'}`])
   if (places(item) !== places(shown)) out.push(['places', places(item) ? 'a block as an item' : 'an item as a block'])
+  const needs = heldBack(item, shown, protocol)
+  if (needs) out.push(['held back', `needs ${needs}`])
   const [does, seems] = [use(item, protocol), use(shown, protocol)]
   if (does !== seems) {
     if (HELD.has(seems) && !HELD.has(does)) out.push(['use', `${seems} for nothing (${does ?? 'no use'})`])
@@ -211,7 +213,10 @@ export function sweep (xlate, protocol, cases) {
     }
     if (shown.count !== c.count) fault('count', `${c.count} as ${shown.count}`)
     for (const text of shown.badText) fault('text', text)
-    const today = protocol < 393 && shown.id === 383 ? egg(protocol, stack) : itemName(shown.name, protocol)
+    // 1.8 has one potion, and a bit of its data says that it's thrown.
+    const today = protocol < 393 && shown.id === 383
+      ? egg(protocol, stack)
+      : protocol === 47 && shown.id === 373 && stack.itemDamage & 16384 ? 'splash_potion' : itemName(shown.name, protocol)
     const native = today === c.item || (names.names.has(c.item) && !notYet(c.item, protocol))
     if (c.variant === 'plain') {
       rows.set(c.item, { shown: today, native, name: shown.customName ?? shown.itemName })
