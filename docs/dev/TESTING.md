@@ -1297,6 +1297,11 @@ It needs Java 25 and, for the packets of a login, Calcite. The games are fetched
 gh workflow run reads.yml --ref <branch>
 ```
 
+With `--shown build/plugin/shown.calcite` (`bash tests/harness/plugins/build.sh shown`) the player who joins is then shown everything that test plugin has:
+holograms, figures, displays, sidebars, a team, lines in the player list, bars, blocks, a border, a dialog and a camera, as plugins
+show them through Calcite. The nightly run does so. That part also fails when a client is given an entity ID it already has for another entity
+(`lib/entity-ids.js`), as the new one takes the other's place.
+
 A value counts when 26.4.1's own code reads it. One it takes for another value isn't something a server sends, and is left out, and so is what the rules in
 `lib/every-value.js` say no server does, such as a recipe that makes air.
 
