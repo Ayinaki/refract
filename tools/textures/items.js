@@ -107,7 +107,7 @@ const KEPT = /(^|_)(shulker_box|boat|raft|bucket|stew)$/
 const stays = (name, base) => (places(name) && places(base)) || ['eat', 'drink'].includes(use(name)) || base === 'filled_map' || name === 'wind_charge'
 
 /** Whether an item gets a look from 1.9 to 1.13.2 where `base` is its stand-in. Both are named as in 26.4. */
-export const goesWorn = ({ name, base }, items) => !(items.get(name).stackSize > 1 ? stays(name, base) : KEPT.test(name))
+const goesWorn = ({ name, base }, items) => !(items.get(name).stackSize > 1 ? stays(name, base) : KEPT.test(name))
 
 /**
  * The same for 1.9 to 1.13.2, for the items `missing` ([{ name, id, base }], `base` an item of 26.4)

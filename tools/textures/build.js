@@ -18,7 +18,7 @@ import { CLIENTS, meta } from './clients.js'
 import { dataFile, itemId, items, statesOf } from './data.js'
 import { factsOf } from './facts.js'
 import { Files, text } from './files.js'
-import { NAMED, dressItems, dressWorn, goesWorn } from './items.js'
+import { NAMED, dressItems, dressWorn } from './items.js'
 import { Jar, VERSION, fetchJar, locate } from './jar.js'
 import { BLOCKS } from './looks.js'
 import { above, below } from './mappings.js'
@@ -159,8 +159,10 @@ export async function make (entry, world, minecraftData) {
   })
   if (chosen) dressBlocks(files, chosen.shown)
   if (!looks.length) return null
-  // On 1.8 an item gets no look of its own, only its block's, and up to 1.13.2 only some do.
-  const table = (p, registry) => registry === 'block_state' || protocol >= 477 ? below(p, registry) : usual(p).filter(i => goesWorn(i, items)).map(i => [i.id, i.base])
+  // On 1.8 an item gets no look of its own, only its block's, and up to 1.13.2 only some do. What an older one of
+  // these games lacks besides, such as 1.11's iron nugget, stays its stand-in there.
+  const dressed = new Set(looks.map(i => i.id))
+  const table = (p, registry) => registry === 'block_state' || protocol >= 477 ? below(p, registry) : usual(p).filter(i => dressed.has(i.id)).map(i => [i.id, i.base])
   for (const registry of [...(protocol < WORN ? [] : ['item']), ...(blocks || chosen ? ['block_state'] : [])]) {
     const own = table(protocol, registry).join()
     const other = protocols.find(p => table(p, registry).join() !== own)
