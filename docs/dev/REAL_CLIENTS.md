@@ -28,13 +28,14 @@ gh run download <run id> -D out        # one folder per version
 | `ref` | The branch, tag or commit to build Refract from. Empty means the branch the workflow runs on. |
 | `scenario` | `join`, `survival` or both, `tour` ([below](#the-tour)), or the path of a scene file on the workflow's branch, such as `tests/harness/scenes/textures.json`. |
 | `scene` | A scene as JSON, played instead of the scenario. |
+| `together` | `true` to have all of `versions`, two to five, on one server and one machine, in place of the scenario ([below](#several-at-once)). |
 | `settings` | Refract's `config.toml`, with `\n` between lines. Empty means debug mode with the packet trace, and without `pack` also `newer_textures = false`, since nobody would answer the game's question then. |
 | `latency` | How many milliseconds late each way is. Real players are not on the server's own machine, and some faults only show then. |
 | `pack` | What the player does about resource packs. The run waits until Refract has made its packs, but not with `early`: there the client joins while they are made, waits for its pack, and says yes. `yes` and `no` answer the game's question. `broken` says yes, and the download then fails with a 404. `own` gives the server a pack of its own, with pink diamonds, and says yes to it after 35 seconds, longer than a game stays that hears nothing. The check fails when the game asks more or fewer times than it should, or doesn't fetch what it should, so on a version without a pack it checks that nothing is asked, and with `own` from 1.20.3 on that it fetches Refract's too, without a question of its own. There is a picture of each question. The pack for 1.8 is turned on for this, unless you give `settings` of your own: those then need `newer_textures_1_8 = true`. `asked` and `by-hand` are for scenes about the message on 1.8, with the settings as they come: with `asked` the folder isn't there until the step `question`, and with `by-hand` the game starts with the pack already among its own. |
 | `control` | Also run the client on Mojang's own server of its version. Turn it off to save two minutes when you only want pictures. |
 | `file_run` | The number of a run of `release-file.yml`: play the very file it made instead of building one. For a release ([BUILDING](BUILDING.md#a-release)). |
 | `calcite` | A public release of Calcite to play on, such as `nightly-2026-12-22`, as a server owner has it. Empty means the commit in `plugin/get-sdk.sh`. |
-| `bots` | A program of `tests/harness/bin` to run on Linux on the same server and plugin, with its options, such as `textures.js --restarts 1.16.5`. It needs `--log-dir` and `--out`, which the job gives it, and its report and logs are the artifact `bots`. For what only Linux shows, and for when your own machine is busy. With `versions=none` nothing else runs. |
+| `bots` | A program of `tests/harness/bin` to run on Linux on the same server and plugin, with its options, such as `textures.js --restarts 1.16.5`. It needs `--log-dir` and `--out`, which the job gives it, and its report and logs are the artifact `bots`. More than one are played one after the other, with a semicolon between them, as in `online.js; refract-e2e.js --at-once 4`, and have a folder each there. For what only Linux shows, and for when your own machine is busy. With `versions=none` nothing else runs. |
 
 ### Only what a change reaches
 
@@ -60,7 +61,11 @@ sulfur and leaf litter with newer tools, places three newer blocks, empties a ch
 cow, dies and comes back, goes through a portal, leaves by the game's menu, joins again from the server list, and plays on.
 
 The server is asked what came of each part. The run also fails when the connection is lost, when Refract reports a packet it couldn't translate, and on any error
-in the client's log but those a client without an account always has (`ITS_OWN` in `lib/real-client/logs.js`). It says what went wrong, not why: with nothing set up there is no trace. Play the same part as a scene with the usual settings for that.
+in the client's log but those a client without an account always has (`ITS_OWN` in `lib/real-client/logs.js`), and what the game's sound engine says by itself as the player changes worlds.
+That is `Stop: Invalid name parameter.`, and up to 1.13.2 `Error in class 'Source'` with `Channel null in method 'stop'`: word for word, from the sound engine's own thread, within five seconds of a change of world, and only on the versions
+that have said it on Mojang's own server without Refract (`SOUND_ENGINE` in the same file has them, with the runs). There it came 10 times in 2,200 changes. Each report counts these lines on every version, and the run's table says how often they came in all visits
+together, so that one can see if it becomes more. On any other version the line is an error. When it is all that was wrong, the report says where it was seen without Refract, and the visit is played once more: the second one counts, and
+the first is beside it in `refract-first`. A visit says what went wrong, not why: with nothing set up there is no trace. Play the same part as a scene with the usual settings for that.
 
 #### What the pictures are compared with
 
@@ -101,6 +106,24 @@ gh workflow run real-client.yml -f versions=all -f scenario=tour -f control=fals
 
 The pack for 1.8 isn't in the visit, since a server offers it to nobody there by itself. `tests/harness/scenes/asked-on-1.8.json` with `pack=asked` plays that.
 
+## Several at once
+
+What Refract keeps for a player must stay that player's, also when it begins for several of them in the same moment. This plays that
+with Mojang's own clients, each another version, on one server:
+
+```sh
+gh workflow run real-client.yml -f versions=1.8.9,1.16.5,1.21.1,26.3 -f control=false -f together=true
+```
+
+They start one after the other, as a start takes the machine all it has. Then they stand in a ring, each says something that all of them
+have to hear, and each puts down wool of a color of its own, which the server has to have in the right place. They leave by the
+game's menu, wait for each other at the server list, and click on the server at the same time. That and the ring come three times over.
+`joinedMs` in the notes says how long after that moment the server let each of them in. The pictures show every player's view of the others,
+with their names in the list, and of everybody's wool.
+
+It is a check of right and wrong. Four games drawn by one processor say nothing about how fast anything is. The server's log is in the
+folder of the first version's artifact, and `--settings` can turn the trace on.
+
 ## Scenes
 
 A scene is a JSON object. Every part is optional, and they are played in this order:
@@ -139,6 +162,7 @@ where that is `0 -60 0`. The world is flat unless the scene says otherwise, and 
 | `{"chat": "[No thanks]"}` | On 1.8, clicks on that text in the chat, with a picture before and after. The chat has to be open: `{"key": "t"}`. |
 | `{"question": 1}` | Makes the folder 1.8 needs, says yes to the game's question about a pack and waits until the pack is loaded. |
 | `{"rejoin": 12}` | Leaves by the game's menu and joins again from the server list, so many times. |
+| `{"return": 3}` | After the game has thrown the player out: back to the server list and in again, at most so many times. The notes of the check say how each try ended. It fails if the player never gets in, or was not thrown out. For finding out what a fault does to a player. |
 | `{"wait": 1000}`, `{"shot": "name"}` | Waits; takes a picture. |
 | `{"expect": "block 2 -60 0 minecraft:air"}` | Asks the server `execute if ...` and fails if it says no. |
 

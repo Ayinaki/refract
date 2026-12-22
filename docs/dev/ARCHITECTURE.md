@@ -324,7 +324,7 @@ A fourth is a click in a window. A client up to 1.16.5 shows the result at once 
 click with the whole window. That is as old as the way back is long, and undoes on the screen what the player has clicked since.
 `engine/steady.calx` follows what the client shows, works each click out as the client does (`engine/guess.calx`), and drops an answer that says the
 same to the byte. If the two differ, or it isn't sure, the answer goes out as before. To know which clicks were made before something
-got to the client it sends a `transaction` behind each change of a window, and takes the client's answer. How many of an item go in a slot in each game comes
+got to the client it sends a `transaction` behind each change of a window, with up to eight on their way, and takes the client's answers. How many of an item go in a slot in each game comes
 from minecraft-data (`mappings/stack_sizes.calx`).
 
 From 1.17 on a click says what the client shows, and the server is quiet if that is right. Since 1.21.5 it says so with a checksum of each component. The

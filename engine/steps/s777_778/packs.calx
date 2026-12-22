@@ -17,13 +17,21 @@
 ///
 /// The offer goes out with the server's first chunks. By then a server or plugin with a pack of its
 /// own has sent it: Calcite sends the server's in configuration and its plugins' right after
-/// `login` (its `push_plugin_resource_pack`). A client before 1.20.3 holds one server pack, so
-/// Refract offers those nothing then, and takes its own look back if another pack comes later. The
-/// later ones hold several, and the last to come lies on top. Refract's holds block states of the game's own
-/// blocks, and up to 1.21.1 models of its own items, which the server's may have changed. So it goes out
-/// right before the server's and lies beneath it, and the plugin looks which files the server's has
-/// (`textures.theirs`): what stands on one of those keeps its usual stand-in. That is done for the
-/// server's own pack only, which comes in configuration. After any other Refract takes its look back.
+/// `login` (its `push_plugin_resource_pack`). A client before 1.20.3 holds one server pack. So Refract
+/// offers it nothing of its own then, and takes its own look back if another pack comes later. The later
+/// ones hold several, and the last to come lies on top:
+///
+/// - Up to 1.20.2 the plugin makes one pack out of the server's own and Refract's (`textures.joined`), and that
+///   goes out in the server's offer: the same question, and one answer, which is the server's. The first
+///   player of a version gets the server's alone, as that is when the plugin hears of it. So does one whose game
+///   couldn't fetch the joined one. The server never hears of that.
+/// - From 1.20.3 on Refract's goes out right before the server's and lies beneath it. It holds block states of the
+///   game's own blocks, and up to 1.21.1 models of its own items, which the server's may have changed. So
+///   the plugin looks which files the server's has (`textures.theirs`): what stands on one of those keeps its
+///   usual stand-in.
+///
+/// Both are done for the server's own pack only, which comes in configuration. After any other Refract takes its look
+/// back.
 ///
 /// From `login` until the client has answered, the engine keeps back what the server sends
 /// (`Ctx.hold`): a chunk that left before the answer would show the old stand-ins until the client
@@ -48,7 +56,7 @@ import types.text_packets.{ResourcePackPush}
 import wire.{MAX_STRING, Uuid, Writer}
 
 /// The first protocol whose client holds several server packs, each under its UUID: 1.20.3.
-const SEVERAL_PACKS: i32 = 765
+pub const SEVERAL_PACKS: i32 = 765
 
 /// 1.8 to 1.8.9.
 const V1_8: i32 = 47
@@ -62,6 +70,7 @@ pub const PACK: Uuid = Uuid { most: 0x5E7A0C1B6F2D4E83, least: -0x5B2C7D1E4F3A6B
 // `ServerboundResourcePackPacket.Action`: loaded, declined, failed, accepted, downloaded...
 const LOADED: i32 = 0
 const DECLINED: i32 = 1
+const FAILED: i32 = 2
 const ACCEPTED: i32 = 3
 const DOWNLOADED: i32 = 4
 
@@ -308,6 +317,10 @@ impl Handler<Store> for OtherPack {
             wonder(mut ctx)
         } else {
             finish(mut ctx, false)
+            ctx.store.look.alone = none
+            if first and ctx.state == State.Configuration and has_one(ctx) and ctx.number("newer_textures_joined_mb") > 0 and (try joined_offer(mut ctx, id, url)) {
+                return
+            }
         }
         if client < NEW_FORM_FROM {
             ctx.pass()
@@ -319,6 +332,60 @@ impl Handler<Store> for OtherPack {
         w.string(url, MAX_STRING)
         try ResourcePackPush.copy_rest(mut ctx.r, mut w, mut ctx.words)
         ctx.to_client("add_resource_pack", w)
+    }
+}
+
+// Offers the pack made of the server's own at `url` and Refract's in the place of the server's own. False if there is
+// none, and then has the plugin make one for the next player.
+fn joined_offer(ctx: mut Ctx<Store>, id: Uuid, url: String) -> bool ! Error {
+    let made = ctx.joined_pack(url) else {
+        ctx.ask_pack(url.copy())
+        return false
+    }
+    var alone = Writer.new()
+    alone.uuid(id)
+    alone.string(url, MAX_STRING)
+    alone.string(try ctx.r.string(40), 40)
+    var w = Writer.new()
+    w.uuid(id)
+    w.string(made.url, MAX_STRING)
+    w.string(made.sha1, 40)
+    // Whether it is required, and why.
+    let rest = ctx.r.rest()
+    alone.raw(rest)
+    w.raw(rest)
+    ctx.to_client("add_resource_pack", w)
+    ctx.store.look.alone = some(alone.into_bytes())
+    ctx.store.look.phase = Phase.Offered
+    ctx.store.look.beneath = true
+    ctx.store.look.url = url.copy()
+    wonder(mut ctx)
+    return true
+}
+
+// The client's answer about a joined pack, which is the server's to know. Only that it couldn't be fetched stays
+// here, and the client is offered the server's own as it is.
+fn joined_answer(ctx: mut Ctx<Store>, action: i32) {
+    if action == FAILED {
+        let alone = ctx.store.look.alone.take() ?? List<u8>()
+        var w = Writer.new()
+        w.raw(alone)
+        ctx.to_client("add_resource_pack", w)
+        finish(mut ctx, false)
+        return
+    }
+    ctx.pass()
+    if action == ACCEPTED or action == DOWNLOADED {
+        return
+    }
+    ctx.store.look.alone = none
+    if ctx.store.look.phase == Phase.Off {
+        return
+    }
+    if action == LOADED and ctx.store.look.hidden == none {
+        ctx.store.look.phase = Phase.Beneath
+    } else {
+        finish(mut ctx, action == LOADED)
     }
 }
 
@@ -379,7 +446,12 @@ pub struct Answer {}
 impl Handler<Store> for Answer {
     fn run(ctx: mut Ctx<Store>) ! Error {
         if (try ctx.r.uuid()) != PACK {
-            ctx.pass()
+            if ctx.store.look.alone != none {
+                let action = try ctx.r.varint()
+                joined_answer(mut ctx, action)
+            } else {
+                ctx.pass()
+            }
             return
         }
         let action = try ctx.r.varint()

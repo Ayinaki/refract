@@ -65,15 +65,14 @@ Without that call a translator has the defaults.
    It builds both libraries, packs them with the public Calcite named there, and checks that the Linux one runs wherever Calcite's own nightly does. Then **that very file**
    is played on that Calcite: on Linux and Windows dropped into a server nobody has set up, after a restart, after an update from the version before,
    and in a whole session with each of the 52 versions, four at a time on four machines for each system. And Mojang's own client visits it with all 52. Beside that,
-   the code of 24 games reads every value a server can send, as Refract of that commit passes it on.
+   the code of 24 games reads every value a server can send, as Refract of that commit passes it on, and every version logs in online.
    The artifact `refract-release` has `refract.calcite`, `SHA256SUMS` and `BUILD.txt`. The run takes all 40 machines GitHub gives the account, so ask first when others work
    ([CI](CI.md#the-round-before-a-release)).
 3. **The pictures** of the 52 visits have to be looked at. [REAL_CLIENTS](REAL_CLIENTS.md#all-52-before-a-release) says what to look for.
    Play what the version fixes with the same file too, as `tests/harness/scenes/fixed-since-0.2.0.json` does for five faults: `real-client.yml` with `file_run=<the round's run id>`.
-4. **Online login** is in no workflow yet: `node upstream/check-online.mjs --legacy-online --calcite <the public Calcite> --bundle refract.calcite`.
-5. **The release** is a draft until somebody has read it: `gh release create v<version> --draft --target <commit> --title "Refract <version> for Calcite 26.4.1" --notes-file docs/dev/releases/<version>/github.md refract.calcite SHA256SUMS`.
+4. **The release** is a draft until somebody has read it: `gh release create v<version> --draft --target <commit> --title "Refract <version> for Calcite 26.4.1" --notes-file docs/dev/releases/<version>/github.md refract.calcite SHA256SUMS`.
    A draft makes no tag. Publishing it does.
-6. **Calcite's plugin directory** takes the same file, see [below](#the-plugin-directory).
+5. **Calcite's plugin directory** takes the same file, see [below](#the-plugin-directory).
 
 **Only a few fixes on top of a release**, while `main` has moved on: `release/<version>` begins at the last commit of `main` that holds nothing else, and takes the rest with `git cherry-pick -x`.
 Version, picture and texts go on it. `ci` runs for pull requests only, so open a draft one to a branch at that first commit (`release/<version>-base`). It is never merged: close it when the version is out.
@@ -89,6 +88,7 @@ from a creator the store has verified is public at once**, so it is the last ste
 3. **Release notes**: paste `docs/dev/releases/<version>/directory.txt`. **Git tag**: `v<version>`.
 4. **Upload**. The version, the systems and the plugin API come from the file. Look at the store's page afterwards.
 5. Pictures go up on the project's **Media** tab. [The list](../../assets/brand/README.md) says which.
+   With the release after 0.2.0, on the owner's word, picture 3 is replaced by [how much each version gets](../../assets/compatibility.svg), as a 1920 x 1080 PNG drawn from that release's commit.
 
 An agent can do the same from a small script, as was done for 0.2.0: it calls `upload_release` of the directory's MCP with the project, its `revision` (`get_project` has it), the file as base64, the
 notes and the tag, and afterwards `get_release` with the file's SHA-256 should say `approved`. That needs the owner's word and a creator key they make in the Studio and give for that one upload. The key goes in no file of the repository.

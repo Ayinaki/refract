@@ -285,12 +285,11 @@ fn a_client_that_is_wrong_is_put_right() ! Error {
         assert(p.fill() == ["window_items", "set_slot", "ask"], "{client}")
         // The player may have clicked the dirt before or after that got there.
         p.press(1, 0, 0)
-        assert(p.answer((DIRT, 5), [(1, NOTHING)]) == ["window_items", "set_slot"], "{client}")
-        assert(p.reply() == ["ask"], "{client}")
-        p.press(2, 0, 0)
-        assert(p.answer(NOTHING, [(2, (DIRT, 5))]) == ["window_items", "set_slot"], "{client}")
-        assert(p.reply() == ["ask"], "{client}")
+        assert(p.answer((DIRT, 5), [(1, NOTHING)]) == ["window_items", "set_slot", "ask"], "{client}")
         assert(p.reply().is_empty(), "{client}")
+        p.press(2, 0, 0)
+        assert(p.answer(NOTHING, [(2, (DIRT, 5))]) == ["window_items", "set_slot", "ask"], "{client}")
+        assert(p.reply().is_empty() and p.reply().is_empty(), "{client}")
         // From here on both show the same again.
         p.press(2, 0, 0)
         assert(p.answer((DIRT, 5), [(2, NOTHING)]).is_empty(), "{client}")
@@ -350,7 +349,7 @@ fn answers_to_clicks_on_their_way_are_told_apart() ! Error {
         _ = p.press_on(1, 0, 0, NOTHING)
         _ = p.press_on(9, 0, 0, (STONE, 20))
         assert(p.fill() == ["window_items", "set_slot", "ask"], "{client}")
-        assert(p.answer((STONE, 20), [(9, (DIRT, 5))]) == ["window_items", "set_slot"], "{client}")
+        assert(p.answer((STONE, 20), [(9, (DIRT, 5))]) == ["window_items", "set_slot", "ask"], "{client}")
     }
 }
 
@@ -364,7 +363,7 @@ fn a_slot_that_changes_by_itself_only_counts_for_clicks_on_it() ! Error {
         assert(p.answer((STONE, 20), [(0, NOTHING)]).is_empty(), "{client}")
         // Whether the player saw five or six there, nobody knows.
         _ = p.press_on(1, 0, 0, (DIRT, 5))
-        assert(p.answer((DIRT, 6), [(1, (STONE, 20))]).len() == 2usize, "{client}")
+        assert(p.answer((DIRT, 6), [(1, (STONE, 20))]).len() == 3usize, "{client}")
         // It comes while the answer to a click is on its way here.
         p = try at_chest(client, [(0, (STONE, 20)), (1, (DIRT, 5))])
         p.press(0, 0, 0)
@@ -376,6 +375,39 @@ fn a_slot_that_changes_by_itself_only_counts_for_clicks_on_it() ! Error {
         assert(p.put(1, (DIRT, 7)) == ["set_slot", "ask"], "{client}")
         assert(not p.answer((STONE, 20), []).is_empty(), "{client}")
     }
+}
+
+@test
+fn a_change_is_there_once_the_client_answers_what_went_behind_it() ! Error {
+    for client in CLIENTS {
+        // Two slots change right behind each other, and the player clicks the second when they see it.
+        var p = try at_chest(client, [(0, (STONE, 20)), (1, (DIRT, 5))])
+        assert(p.put(0, (STONE, 21)) == ["set_slot", "ask"], "{client}")
+        assert(p.put(1, (DIRT, 6)) == ["set_slot", "ask"], "{client}")
+        assert(p.put(2, (DIRT, 1)) == ["set_slot", "ask"], "{client}")
+        assert(p.reply().is_empty() and p.reply().is_empty(), "{client}")
+        p.press(1, 0, 0)
+        assert(p.answer((DIRT, 6), [(1, NOTHING)]).is_empty(), "{client}")
+        // The third one is still on its way.
+        _ = p.press_on(2, 0, 0, NOTHING)
+        assert(not p.answer((DIRT, 1), [(2, (DIRT, 6))]).is_empty(), "{client}")
+    }
+}
+
+@test
+fn with_a_change_every_tick_no_more_than_a_few_are_asked_about() ! Error {
+    var p = try at_chest(47, [(0, (STONE, 20))])
+    for n in 1..9 { assert(p.put(1, (DIRT, n)) == ["set_slot", "ask"], "{n}") }
+    for n in 9..12 { assert(p.put(1, (DIRT, n)) == ["set_slot"], "{n}") }
+    // The first answer makes room for one behind all of them.
+    assert(p.reply() == ["ask"])
+    assert(p.put(1, (DIRT, 12)) == ["set_slot"])
+    for _ in 0..7 { _ = p.reply() }
+    _ = p.press_on(1, 0, 0, (DIRT, 11))
+    assert(not p.answer((DIRT, 12), [(1, NOTHING)]).is_empty())
+    while not p.asks.is_empty() { _ = p.reply() }
+    p.press(1, 0, 0)
+    assert(p.answer(NOTHING, [(1, (DIRT, 12))]).is_empty())
 }
 
 @test
@@ -507,9 +539,9 @@ fn a_ping_of_the_servers_still_gets_its_answer() ! Error {
         var w = Writer.new()
         w.i32(7)
         assert(p.down("ping", w) == ["ask"], "{client}")
-        assert(p.put(1, (DIRT, 7)) == ["set_slot"])
-        assert(p.asks.len() == 2usize and p.asks[1] == 7)
-        assert(p.reply() == ["ask"], "{client}")
+        assert(p.put(1, (DIRT, 7)) == ["set_slot", "ask"])
+        assert(p.asks.len() == 3usize and p.asks[1] == 7)
+        assert(p.reply().is_empty(), "{client}")
         var answer = Writer.new()
         answer.u8(0)
         answer.i16(p.asks.remove(0usize))

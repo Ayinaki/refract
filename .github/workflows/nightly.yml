@@ -2,7 +2,7 @@
 # its change can reach (`versions=reached` of real-client.yml), and this finds what that, or two merges together, missed.
 # On the Calcite that main is pinned to: the newest public nightly may be older than what Refract asks for.
 #
-# And it has the code of every game from 1.14.4 on read every value a server can send.
+# And it has the code of every game from 1.14.4 on read every value a server can send, logs in online with every version, and has a bot go through a whole session on each.
 name: nightly
 
 on:
@@ -28,6 +28,7 @@ jobs:
       file_run: ""
       at_once: "25"
       per_machine: "1"
+      bots: online.js; online.js --secure-chat; refract-e2e.js --at-once 4
 
   reads:
     name: Reads

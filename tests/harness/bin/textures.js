@@ -24,7 +24,7 @@ keeps, and with 1.8 bots that are asked in the chat. One server runs at a time.
                      and started (default "none")
   --update-from <file>  also put this older refract.calcite on a server, play on it, and put the new one in its place
   --slow-answer <a,b>  also join a server with a resource pack of its own and take 35 seconds to answer,
-                     all at once. For 1.8 to 1.20.1, which have no configuration phase (default "none")
+                     all at once (default "none")
   --empty <a,b>      also join a server that has just got Refract and stood empty until it paused
                      (default "none")
   --busy <a,b>       also join one on a machine that had far too much to do while the packs were made.
@@ -83,7 +83,7 @@ run(async () => {
   for (const grant of values['update-from'] ? [false, true] : []) {
     const update = await runUpdate({ protocols: ['1.8.9', '1.12.2', '1.16.5', '1.20.1', '1.21.4', '26.4.1'].map(toProtocol), before: path.resolve(values['update-from']), plugin, grant, task: slot, calcite: values.calcite, logDir: path.join(logDir, grant ? 'update-with-grant' : 'update'), log })
     updates.push(update)
-    log(`an update${grant ? ' with a grant in capabilities.toml' : ''}: ${update.ok ? 'PASS' : 'FAIL'} ${update.problems.join(' | ')} ${update.before} -> ${update.after}`)
+    log(`an update${grant ? ' with a grant in capabilities.toml' : ''}: ${update.ok ? 'PASS' : 'FAIL'} ${update.problems.join(' | ')} ${update.before} -> ${update.after}, packs ${JSON.stringify(update.packs)}`)
     for (const r of update.runs) log(`  ${r.answer}: ${r.problems.length ? r.problems.slice(0, 6).join(' | ') : 'ok'}`)
   }
   let slow = { ok: true, runs: [] }

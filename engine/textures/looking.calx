@@ -10,12 +10,15 @@
 ///    them stay in the folder for the next version. An owner's pack can have tens of thousands of files.
 /// 3. Refract's pack is searched for what stands on those, as much of it in a step as there is room for.
 ///
-/// What was found goes to every connection that asked, and is kept while the server runs.
+/// What was found goes to every connection that asked, and is kept while the server runs. For a game that holds only one pack
+/// `textures.joining` goes on from there.
 module textures.looking
 
 import std.zip.{Writer as Zipping}
-import textures.looks.{Looks, MODEL_BASE, looks_for, pack_for}
-import textures.theirs.{Hidden, Search, TAIL, left_message, list_in, ours_in, shared}
+import steps.s777_778.packs.{SEVERAL_PACKS}
+import textures.joined.{Own, mark, own_of, sum_on}
+import textures.looks.{Looks, MODEL_BASE, Run, looks_for, pack_for}
+import textures.theirs.{Hidden, PIECE, Search, TAIL, left_message, list_in, ours_in, shared}
 import version.{describe}
 import wire.{MAX_STRING, Reader, WireError, Writer}
 
@@ -52,15 +55,17 @@ pub interface Host {
     fn warn(mut self, line: String)
     /// Has `look` called about once a second, or no more.
     fn watch(mut self, on: bool)
-    /// The names of the blocks each run of states in `looks` goes as.
-    fn carriers(self, looks: Looks) -> List<List<String>>
+    /// The names of the blocks a run of states goes as.
+    fn carriers(self, run: Run) -> List<String>
+    /// The names of the items in `looks.worn`.
+    fn bases(self, looks: Looks) -> List<String>
+    /// The server's own pack at `url` was looked into for clients of `protocol`, whose game holds only one.
+    fn join(mut self, url: String, protocol: i32, theirs: Own)
 }
 
 const FOLDER: str = "textures/theirs"
 const NOW: str = "theirs"
 
-/// How much of the list a step goes through.
-const PIECE: usize = 131072
 /// How many bytes of the files in Refract's pack a step reads, of up to a million there are. After a step that was lost it is a quarter of
 /// that, and so on.
 const ROOM: usize = 150000
@@ -118,12 +123,15 @@ struct Now {
     size: usize = 0
     start: usize = 0
     len: usize = 0
+    /// How many files that has, or 0 if the pack isn't a plain zip.
+    count: usize = 0
     parts: bool = false
     whole: bool = false
     /// How much of its end was asked for.
     end: usize = 0
-    /// Of the job under way: the next piece, what was left of the one before, the files of Refract's that weren't in the list so far, and those that were.
+    /// Of the job under way: the next piece, the checksum of those before and what was left of them, the files of Refract's that weren't in the list so far, and those that were.
     piece: usize = 0
+    sum: List<u8> = List<u8>()
     rest: List<u8> = List<u8>()
     ours: List<u64> = List<u64>()
     found: List<String> = List<String>()
@@ -155,13 +163,15 @@ impl Now {
         }
         w.string(self.url, MAX_STRING)
         for on in [self.parts, self.whole] { w.bool(on) }
-        for n in [self.size, self.start, self.len, self.end, self.piece] { w.u64(u64(n)) }
+        for n in [self.size, self.start, self.len, self.count, self.end, self.piece] { w.u64(u64(n)) }
         for n in [u64(self.waits), u64(self.turn), self.looks, self.moved, self.row, self.slow, self.lost, self.last, self.before] { w.u64(n) }
         self.search.write(mut w)
         w.varint(i32.wrap(self.ours.len()))
         for name in self.ours { w.u64(name) }
         w.varint(i32.wrap(self.found.len()))
         for path in self.found { w.string(path, MAX_STRING) }
+        w.varint(i32.wrap(self.sum.len()))
+        w.raw(self.sum)
         w.raw(self.rest)
         return w.into_bytes()
     }
@@ -182,6 +192,7 @@ impl Now {
         now.size = usize.wrap(try r.u64())
         now.start = usize.wrap(try r.u64())
         now.len = usize.wrap(try r.u64())
+        now.count = usize.wrap(try r.u64())
         now.end = usize.wrap(try r.u64())
         now.piece = usize.wrap(try r.u64())
         now.waits = u32.wrap(try r.u64())
@@ -196,6 +207,8 @@ impl Now {
         now.search = try Search.read(mut r)
         for _ in 0usize..(try r.count(65536)) { now.ours.push(try r.u64()) }
         for _ in 0usize..(try r.count(65536)) { now.found.push(try r.string(MAX_STRING)) }
+        let sum_len = try r.count(20)
+        now.sum = try r.bytes(sum_len)
         now.rest = r.rest()
         return now
     }
@@ -262,6 +275,7 @@ fn next<H: Host>(h: mut H, now: mut Now) {
         now.row = 0
         now.slow = 0
         now.piece = 0
+        now.sum = []
         now.rest = []
         now.ours = []
         now.found = []
@@ -334,6 +348,7 @@ fn go_on<H: Host>(h: mut H, now: mut Now, step: u32, at: usize, answer: Answer) 
             now.size = if now.parts { answer.whole } else { answer.data.len() }
             now.len = place.len
             now.start = now.size - now.size.min(place.back)
+            now.count = if place.start == now.start { place.count } else { 0 }
             if place.back <= answer.data.len() {
                 let from = answer.data.len() - place.back
                 for i in 0usize..place.len / PIECE + 1 {
@@ -381,8 +396,8 @@ fn go_on<H: Host>(h: mut H, now: mut Now, step: u32, at: usize, answer: Answer) 
                 fail "Refract's own can't be read: {answer.error}"
             }
             let looks = looks_for(now.jobs[at].protocol)
-            let carriers = if now.search.blocks { h.carriers(looks) } else { [] }
-            if try now.search.go_on(looks, answer.data.copy(), now.found, carriers, ROOM >> u32.wrap(2 * now.slow)) {
+            let bases = h.bases(looks)
+            if try now.search.go_on(looks, answer.data.copy(), now.found, |i: usize| h.carriers(looks.states[i]), bases, ROOM >> u32.wrap(2 * now.slow)) {
                 done(mut h, mut now, at, looks)
             } else {
                 try go(mut h, mut now, SEARCH, at)
@@ -404,6 +419,7 @@ fn list_on<H: Host>(h: mut H, now: mut Now, at: usize) ! String {
 
 // Goes through the next piece of the list.
 fn through<H: Host>(h: mut H, now: mut Now, at: usize, piece: List<u8>) ! String {
+    now.sum = sum_on(now.sum, piece)
     try shared(mut now.rest, piece, mut now.ours, mut now.found)
     now.piece += 1
     if now.piece * PIECE < now.len {
@@ -419,12 +435,16 @@ fn through<H: Host>(h: mut H, now: mut Now, at: usize, piece: List<u8>) ! String
 }
 
 fn done<H: Host>(h: mut H, now: mut Now, at: usize, looks: Looks) {
-    let left = looks.items.len() - now.search.hidden.items.len()
-    h.say("Beside the server's own resource pack, players on {describe(now.jobs[at].protocol)} see {left} of {looks.items.len()} newer items as they are")
+    let (url, protocol) = (now.jobs[at].url.copy(), now.jobs[at].protocol)
+    if protocol >= SEVERAL_PACKS {
+        let left = looks.items.len() - now.search.hidden.items.len()
+        h.say("Beside the server's own resource pack, players on {describe(protocol)} see {left} of {looks.items.len()} newer items as they are")
+    }
     let found = left_message(some(Hidden { items: now.search.hidden.items.copy(), runs: now.search.hidden.runs.copy() }))
     h.remember(answer_of(at), found)
     now.jobs[at].stage = Stage.Done
     tell(mut h, mut now, at, found)
+    if protocol < SEVERAL_PACKS { h.join(url, protocol, Own { list: mark(now.sum), size: now.size, start: now.start, len: now.len, count: now.count, parts: now.parts }) }
     next(mut h, mut now)
 }
 
@@ -481,6 +501,7 @@ struct Pretend {
     asked: List<(Ask, u32)> = List<(Ask, u32)>()
     now: List<(Ask, u32)> = List<(Ask, u32)>()
     told: List<(u64, List<u8>)> = List<(u64, List<u8>)>()
+    joined: List<(i32, Own)> = List<(i32, Own)>()
     log: List<String> = List<String>()
     looks: bool = false
     theirs: List<u8> = List<u8>()
@@ -502,15 +523,13 @@ impl Host for Pretend {
     fn say(mut self, line: String) { self.log.push(line.copy()) }
     fn warn(mut self, line: String) { self.log.push("warning: {line}") }
     fn watch(mut self, on: bool) { self.looks = on }
-    fn carriers(self, looks: Looks) -> List<List<String>> {
-        var out = List<List<String>>()
-        for i in 0usize..looks.states.len() { out.push([carrier(i)]) }
-        return out
-    }
+    fn bases(self, looks: Looks) -> List<String> { return looks.worn.map(|base| String("thing_7")) }
+    fn join(mut self, url: String, protocol: i32, theirs: Own) { self.joined.push((protocol, theirs.copy())) }
+    fn carriers(self, run: Run) -> List<String> { return [carrier(run)] }
 }
 
-fn carrier(run: usize) -> String {
-    return "block_{run % 40}"
+fn carrier(run: Run) -> String {
+    return "block_{run.first % 40}"
 }
 
 const URL: str = "http://a/b.zip"
@@ -548,7 +567,7 @@ impl Pretend {
     }
 
     fn stands(self) -> Pretend {
-        return Pretend { kept: self.kept.copy(), told: self.told.copy(), log: self.log.copy(), looks: self.looks }
+        return Pretend { kept: self.kept.copy(), told: self.told.copy(), joined: self.joined.copy(), log: self.log.copy(), looks: self.looks }
     }
 
     // The end of a call. One that is dropped leaves nothing behind.
@@ -558,6 +577,7 @@ impl Pretend {
             self.lost.push(recalled(before).looks)
             self.kept = before.kept
             self.told = before.told
+            self.joined = before.joined
             self.log = before.log
             self.looks = before.looks
         } else {
@@ -622,7 +642,7 @@ fn pretend(files: usize) -> Pretend {
         ours.push(("assets/minecraft/models/block/deep_{i}.json", String("\{\"parent\":\"block/cube_all\"\}")))
     }
     var out = Pretend { theirs: zip_of(theirs) }
-    for protocol in VERSIONS { out.files.insert("textures/{pack_for(protocol)!.sha1}.zip", zip_of(ours)) }
+    for protocol in [340, 754, 765, 767] { out.files.insert("textures/{pack_for(protocol)!.sha1}.zip", zip_of(ours)) }
     return out
 }
 
@@ -632,8 +652,8 @@ const VERSIONS: [i32; 2] = [765, 767]
 // What a player on `protocol` ought to hear.
 fn right(protocol: i32) -> List<u8> {
     var runs = List<i32>()
-    for i in 0usize..looks_for(protocol).states.len() {
-        if i % 40 == 3 or i % 40 == 5 { runs.push(i32.wrap(i)) }
+    for (i, run) in looks_for(protocol).states.enumerate() {
+        if run.first % 40 == 3 or run.first % 40 == 5 { runs.push(i32.wrap(i)) }
     }
     return left_message(some(Hidden { items: [15, 23, 16], runs: runs }))
 }
@@ -733,4 +753,26 @@ fn a_pack_that_changes_meanwhile_is_read_from_the_start() {
     h.comes(767, 2, 0)
     _ = h.runs()
     assert(h.told[1] == (2, right(767)))
+}
+
+@test
+fn where_a_game_holds_one_pack_the_two_are_joined() {
+    for files in [20usize, 6000] {
+        var h = pretend(files)
+        for protocol in [340, 754] { h.comes(protocol, 1, 0) }
+        _ = h.runs()
+        let whole = own_of(h.theirs)!
+        assert(h.joined.len() == 2usize and h.log.is_empty() and whole.count == files + 5, "{h.log}")
+        for (i, (protocol, theirs)) in h.joined.enumerate() {
+            assert(protocol == [340, 754][i] and theirs.list == whole.list and theirs.count == whole.count and theirs.parts)
+            assert(theirs.size == whole.size and theirs.start == whole.start and theirs.len == whole.len)
+        }
+    }
+    var h = pretend(20)
+    // One that has something before it isn't a plain zip.
+    h.theirs = "junk".to_bytes()
+    h.theirs.extend(pretend(20).theirs)
+    h.comes(754, 1, 0)
+    _ = h.runs()
+    assert(h.joined.len() == 1usize and h.joined[0].1.count == 0usize)
 }

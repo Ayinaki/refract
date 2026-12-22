@@ -30,6 +30,10 @@ players say no.
 Use `--legacy-online` for protocols 47 through 777 only. It needs no Calcite source checkout.
 Add `--legacy-clients 47,315,759` to target specific releases. Use `--record` to update the chart
 after the entire selected suite passes at the default compression threshold.
+Add `--secure-chat` to leave `enforce-secure-profile` on, as Calcite and vanilla have it by default. The local service then has a
+key of its own and certifies a chat key for each bot, as Mojang does for an account. From 1.19.3 on what the bots sign must
+come through. Through 1.19.2 the server must refuse it, tell the player why and keep them in, and the log must say once what the
+owner can set. It takes protocols below 776 and records nothing.
 Use `--no-compression` to exercise login without the compression packet.
 This run cannot update the chart. Use `--heap-only` on a host without
 [Calcite #1350](https://github.com/ellipog/calcite/pull/1350) to require a local

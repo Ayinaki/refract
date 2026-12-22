@@ -5,6 +5,7 @@
 import path from 'node:path'
 import { chatPoint } from './chat.js'
 import { GUI_SCALE, sleep } from './client.js'
+import { timeOfDay } from './logs.js'
 
 const EYES = 1.62
 
@@ -70,6 +71,7 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, qu
     return file
   }
   const t = {
+    isOut: () => Boolean(lost()),
     client,
     server,
     display,
@@ -119,6 +121,10 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, qu
       t.judged.push(shot)
       if (moves) t.toSee.push(shot.file)
     },
+
+    /** The times of day at which the player came into another world, or left the server's. */
+    worldChanges: [],
+    worldChanged () { t.worldChanges.push(timeOfDay()) },
 
     /** Whether the server has `name` at a position. */
     async has (p, what) {
@@ -244,15 +250,15 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, qu
 
     /**
      * Runs one check. A failure is written down with a picture of the screen at that moment, and
-     * the next check goes on.
+     * the next check goes on. With `out` it may begin with the player thrown out of the game.
      */
-    async check (label, fn) {
+    async check (label, fn, { out = false } = {}) {
       const c = { name: label, ok: false, error: null, notes: {}, shots: [] }
       report.checks.push(c)
       const first = report.shots.length
       try {
         if (!client.alive()) throw new Error('the client is gone')
-        if (lost()) throw new Error(`not in the game any more: ${lost().slice(0, 300)}`)
+        if (lost() && !out) throw new Error(`not in the game any more: ${lost().slice(0, 300)}`)
         await fn(c.notes)
         c.ok = true
       } catch (e) {

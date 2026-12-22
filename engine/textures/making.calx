@@ -18,7 +18,7 @@ import std.bytes.{hex}
 import std.hash.{sha1}
 import textures.recipe.{Changed, Taken, UNIT, recipe, whose}
 
-/// Something the server does meanwhile. Files are done in the order they were asked for.
+/// Something the server does meanwhile. Files are done in the order they were asked for, but a pack is served whenever there is time for it.
 pub enum Ask {
     /// The names in the folder, one on each line.
     List
@@ -59,6 +59,8 @@ pub interface Host {
     fn warn(mut self, line: String)
     /// No more calls of `look`.
     fn rest(mut self)
+    /// Every pack is served.
+    fn done(mut self)
 
     fn packs(self) -> usize
     fn sha1(self, pack: usize) -> String
@@ -552,6 +554,7 @@ fn ready<H: Host>(h: mut H, now: mut Now) {
     // If they were all there, so is nothing else.
     if now.whole != 0 or not h.keeps() { clear(mut h, now) }
     h.say("Newer textures are ready for players on older versions")
+    h.done()
 }
 
 /// Sees whether anything has moved since the last time, about a second ago, and takes the step again that seems lost.
@@ -670,6 +673,7 @@ impl Host for Pretend {
     fn say(mut self, line: String) { self.log.push(line.copy()) }
     fn warn(mut self, line: String) { self.log.push("warning: {line}") }
     fn rest(mut self) { self.looks = false }
+    fn done(mut self) { assert(self.serves.len() >= self.count) }
     fn packs(self) -> usize { return self.count }
     fn sha1(self, pack: usize) -> String { return self.names[pack].copy() }
     fn parts(self) -> usize { return recipe().parts.len() }
@@ -793,8 +797,14 @@ impl Pretend {
             if tick >= self.stands_still.0 and tick < self.stands_still.1 {
                 continue
             }
+            // A server reads a pack to serve while it does something else with files, maybe before it has written what was asked for first.
+            let asked = self.asked.copy()
+            var early = Map<usize, Answer>()
+            for (i, (what, _)) in asked.enumerate() {
+                if let Ask.Serve(_) = what { early.insert(i, self.does(what)) }
+            }
             var answers = List<(u32, Answer)>()
-            for (what, number) in self.asked.copy() { answers.push((number, self.does(what))) }
+            for (i, (what, number)) in asked.enumerate() { answers.push((number, early.remove(i) ?? self.does(what))) }
             self.asked = []
             for (number, answer) in answers {
                 let before = self.stands()

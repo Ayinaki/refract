@@ -872,6 +872,11 @@ it ends. The players on 1.16.5 and 1.20.1 must be told to join again, and the on
 restart in place on Windows. It tells the players to join again and ends, and the test starts it again, as a host's start
 script or service does. Hence the run on Linux, in the [real client workflow](REAL_CLIENTS.md).
 
+`--update-from <refract.calcite>` starts a server with an older Refract, waits until that one has made its packs, stops it, puts the new file in its place and starts it again. The bots must get
+their packs, and the report says how many files were kept, made and deleted. A pack that is still right must be kept as it is, none may be missing, and none that nothing uses may be left. It does so a second time with
+what the owner allowed the older version written down in `capabilities.toml`, and that time it doesn't wait for the older version's packs.
+From 0.2.0 to `main` of 22 December, where #348 had changed every pack, 30 were made and the 30 old ones deleted. From a file to the same one all 30 were kept (both run 51075412340, on Linux).
+
 `--slow-answer 1.8.9,1.12.2,1.16.5,1.20.1` gives the server a resource pack of its own, and the bots take 35 seconds to say yes to
 it. The server waits for that before it lets them in, and a game leaves that hears nothing for 30 seconds, so the longest
 silence each bot met is measured.
@@ -882,6 +887,14 @@ gh workflow run real-client.yml -f versions=none -f bots='own-pack.js --clients 
 
 `own-pack.js` starts a server with a resource pack of its own, of so many files, and lets a player join. It prints how long Refract looked into that pack, in how many calls, and how long
 the longest took. That one ran on a machine of GitHub's, so it says little about a slower one, but shows when a call grows with the owner's pack.
+On 1.20.2 and older it waits until the two packs are one. `none` among the numbers of files is a server without a pack of its own, which shows what of it is the join itself.
+
+```sh
+gh workflow run real-client.yml -f versions=none -f bots='joined-load.js --sizes 1,5,10,15'
+```
+
+`joined-load.js` is about what one pack of the two costs a server, for packs of so many megabytes: how long making it takes, and what 48 players who fetch it at once do to the server's ticks,
+to its memory and to somebody who joins meanwhile. Run it on GitHub's machines.
 
 `--empty`, `--busy` and `--tight` are the first start as an owner may meet it. With the first, nobody joins until the server
 has stood empty for a minute and paused, and then for 15 seconds more. With the second, the machine has eight times as many
@@ -1250,10 +1263,28 @@ passed the scan on all 52 protocols. A concurrent encrypted run lost protocol
 774 during configuration and recorded a host fault. The isolated runs passed all
 318 checks each with compression enabled and disabled. Retain failed attempts when investigating intermittent timeouts.
 
+## Online login
+
+```sh
+node tests/harness/bin/online.js --calcite <exe> --plugin refract.calcite
+```
+
+This joins one server in online mode with every version from 1.8 to 26.3, once with a session that isn't valid and once with one that is. A valid one has to reach play under the UUID the
+session service gave, load ground, chat and leave. The other has to be turned away before it has a profile. The session service is a stand-in on the same machine, so no account is needed. 26.4 and 26.4.1
+speak the server's own login: `upstream/check-online.mjs` alone tests those two as well, but it needs Calcite's sources (`--calcite-src`).
+
+With `--secure-chat` the server asks for signed chat, as it does by default. Each version below 26.2 joins once and says something: from 1.19.3 on it has to come through, and through 1.19.2 the server has to
+tell the player why it doesn't.
+
+Both run every night and in the round before a release. For a branch: `gh workflow run real-client.yml --ref <branch> -f versions=none -f control=false -f bots="online.js; online.js --secure-chat"`. The last line says how long Refract's slowest
+call took. All versions join the same server, one after the other. With four servers side by side, each still making its packs, the first login on one took 20.8 ms where Calcite allows 20, and the
+player was thrown out (run 51072922504).
+
 ## What can't be tested automatically
 
 - **Real accounts.** `upstream/check-online.mjs` uses a local session service. Its
-  responses do not establish that a real Mojang account can join.
+  responses do not establish that a real Mojang account can join. With `--secure-chat` it also has a chat key for each
+  bot, made for the run, and the server asks for signed chat as it does by default.
 - **What a real client does with a packet.** `validate` checks layout; the bot checks what
   mineflayer understands. Neither renders the world, plays sounds, runs the client's own
   prediction or checks that a translated block looks right. Rendering, particles, sounds,
@@ -1356,12 +1387,12 @@ reports. For older reports, verify the install mode before importing.
 The column "Mojang's own game" is Mojang's own client. Give the script the `report.json` of a [tour](REAL_CLIENTS.md),
 `client-<version>/<version>/refract/report.json` in the run's artifact. Only a tour that passed whole counts, and one that
 failed is written down as failed, so wait with a fault that is being mended.
-The chart summarizes recorded protocol results. It does not infer a pass from packet
-schema checks, a merged step, or the availability of a protocol number.
+A check mark comes from these records only, never from packet schema checks, a merged step or
+the availability of a protocol number.
 
 Commit `docs/compatibility.json`, `assets/compatibility.svg` and `docs/COMPATIBILITY.md`
 together with the code. Running `node tests/harness/bin/compatibility.js` without
-arguments rebuilds both views. PR and main CI check them against the recorded results
+arguments rebuilds them all. PR and main CI check them against the recorded results
 and publish the table in the run summary. CI does not launch a Minecraft server.
 
 ### The numbers on that page
@@ -1379,8 +1410,13 @@ didn't:
 | Use: items | "Used alike" in ITEMS |
 | Use: windows | The two lists at the top of [WINDOWS](../WINDOWS.md), which are written by hand. ▸ comes from its table of what bots have played |
 
+The same script writes the short table between its two marks in [README](../../README.md#compatibility) and [plugin/README](../../plugin/README.md#what-your-players-see).
+A row there stands for a family of versions and has the number of the lowest of them. "Joins and plays" is a check mark only when the bots did all of it and Mojang's own
+game was played on every protocol of the family. "Use" is blocks, items and windows together. The picture above it, `assets/compatibility.svg`, is drawn from
+the same rows (`lib/compatibility-chart.js`). Look at it about 850 and 340 pixels wide after changing how it is drawn: that is GitHub on a computer and on a phone.
+
 **What works differently** is `docs/what-differs.json`, one line for each thing a player notices: `up_to` is the newest version it goes for, `from` the oldest
-if that isn't 1.8, `how` one of `measured`, `read in code` and `its own game`, and `readme` is for the few that the README has room for. Write `what` as part of a sentence.
+if that isn't 1.8, `how` one of `measured`, `read in code` and `its own game`, and `readme` is for the few that the short table has room for. Write `what` as part of a sentence.
 A sentence about blocks can name one and what it does, such as `"while": "touch candle"` (the words are in
 `tests/harness/lib/block-acts.js`). The script then stops when the tables no longer say so for just those versions.
 Who mends something changes or takes out its line in the same pull request and runs the script again. While the last release still has the fault, the line says so:
