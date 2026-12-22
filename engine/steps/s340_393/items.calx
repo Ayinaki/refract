@@ -8,7 +8,7 @@ import std.json.{Json, parse}
 import std.nbt.{Tag}
 import steps.s340_393.legacy.{item_name}
 import steps.s340_393.store.{Store, new_store}
-import types.substitute.{egg_name, fields_of, json_name, legacy_name, mark, mark_key, stand_in, unmark, wear_back, wear_down}
+import types.substitute.{rarity_color, egg_name, has_enchantments, fields_of, json_name, legacy_name, mark, mark_key, stand_in, unmark, wear_back, wear_down}
 import wire.{Reader, Writer, from_hex, to_hex}
 
 /// Plain text for old display names and scoreboard fields, bounded in UTF-16.
@@ -166,7 +166,8 @@ pub fn down(s: Store, r: mut Reader, w: mut Writer, named: bool = true) -> (i32,
     convert(mut data, true)
     if let known = stand_in(393, flat) {
         var fields = try fields_of(some(data))
-        mark(mut fields, 393, flat, if named and known.name != "" { legacy_name(known.name) } else { String() })
+        let name = if named { legacy_name(known.name, rarity_color(known.rarity, has_enchantments(fields)).1) } else { String() }
+        mark(mut fields, 393, flat, name)
         if durable(id) { damage = wear_down(mut fields, 393, flat, damage) }
         data = Tag.Compound(fields)
     }
@@ -269,9 +270,10 @@ fn enchantment_ids_and_spawn_egg_entity_tags_round_trip() ! Error {
 @test
 fn an_item_1_12_lacks_says_what_it_is_and_goes_back_as_itself() ! Error {
     let s = new_store()
-    // A trident with durability, a turtle's spawn egg and seagrass.
+    // A trident with durability, one with Unbreaking, a turtle's spawn egg and seagrass.
     let cases = [
-        ("030d010a000003000644616d6167650000000500", "010b010005", "§rTrident"),
+        ("030d010a000003000644616d6167650000000500", "010b010005", "§r§bTrident"),
+        ("030d010a000009000c456e6368616e746d656e74730a000000010200036c766c0001080002696400146d696e6563726166743a756e627265616b696e670000", "010b010000", "§r§dTrident"),
         ("02a20100", "017f010000", "§rTurtle Spawn Egg"),
         ("004f0500", "0127050000", "§rSeagrass"),
         ("02a90100", "017f010000", ""),
@@ -291,7 +293,8 @@ fn an_item_1_12_lacks_says_what_it_is_and_goes_back_as_itself() ! Error {
             var back = Reader.new(bytes)
             var out = Writer.new()
             try up(s, mut back, mut out)
-            assert(to_hex(out.into_bytes()) == stack)
+            let again = to_hex(out.into_bytes())
+            assert(again == stack, "{stack} came back as {again}")
         }
     }
 }

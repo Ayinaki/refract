@@ -8,7 +8,9 @@
 /// "RFLK", 1 byte format, u32 where the names start
 /// packs: bytes: protocols, 20 bytes SHA-1, size, turns, 1 byte how, u32 of the items' stand-ins, and
 ///   turns:  states the client changes by itself: first since the end of the last, count
-///   items:  item since, 0 or 1 + the item it goes as
+///   items:  item since, 0 or 1 + the item it goes as, and where they are told apart by wear: its number
+///           times 2, plus 1 if it is only carried by that item, and how many uses it has
+///   bases:  only there: item, uses, items that go as it, and how many of them wear out
 ///   states: first since, count, target, step
 /// names: item since, text name in the game's registry or nothing, text English name or nothing
 /// ```
@@ -16,6 +18,7 @@ module textures.looks
 
 import gen.looks.{LOOKS}
 import std.bytes.{hex}
+import textures.worn.{Base}
 import wire.{MAX_STRING, Reader, WireError}
 
 /// How a client with the pack tells the items apart that it knows as one.
@@ -26,6 +29,8 @@ pub enum How {
     Number
     /// By `item_model`, which names the model to draw.
     Model
+    /// By how worn a stack is (`textures.worn`), for items that don't stack.
+    Worn
 }
 
 /// The model number of an item is this plus its ID.
@@ -52,6 +57,12 @@ pub struct Item {
     pub id: i32
     /// The item it goes as, if not as its usual stand-in.
     pub goes_as: i32?
+    /// Its number among the items that go as that one, from 1, where they are told apart by wear.
+    pub look: i32
+    /// It is nothing like that one, which only carries its look.
+    pub carried: bool
+    /// How often it can be used, 0 if it doesn't wear out. Known where they are told apart by wear.
+    pub uses: i32
     // Where its names are.
     names: usize
 }
@@ -82,6 +93,8 @@ pub struct Looks {
     /// In the order of their IDs.
     pub items: List<Item>
     pub states: List<Run>
+    /// What the items go as, where they are told apart by wear.
+    pub worn: List<Base>
     /// Whether the client changes some of what these states go as by itself, see `turns`.
     pub turns: bool
     /// A checksum of the stand-ins these items had when the pack was made, which a test holds against
@@ -192,7 +205,7 @@ fn looks_of(protocol: i32) -> Looks ! WireError {
         }
         r.seek(next)
     }
-    return Looks { how: How.Swap, items: [], states: [], turns: false, bases: 0 }
+    return Looks { how: How.Swap, items: [], states: [], worn: [], turns: false, bases: 0 }
 }
 
 fn body(r: mut Reader, names: usize) -> Looks ! WireError {
@@ -204,6 +217,7 @@ fn body(r: mut Reader, names: usize) -> Looks ! WireError {
         0 => How.Swap,
         1 => How.Number,
         2 => How.Model,
+        3 => How.Worn,
         n => fail WireError { message: "items are told apart by {n}" },
     }
     let bases = try r.u32()
@@ -226,7 +240,15 @@ fn body(r: mut Reader, names: usize) -> Looks ! WireError {
             left -= 1
         }
         let other = try r.varint()
-        items.push(Item { id: id, goes_as: if other == 0 { none } else { some(other - 1) }, names: if named == id { at } else { 0 } })
+        let number = if how == How.Worn { try r.varint() } else { 0 }
+        let uses = if how == How.Worn { try r.varint() } else { 0 }
+        items.push(Item { id: id, goes_as: if other == 0 { none } else { some(other - 1) }, look: number / 2, carried: number % 2 == 1, uses: uses, names: if named == id { at } else { 0 } })
+    }
+    var worn = List<Base>()
+    if how == How.Worn {
+        for _ in 0usize..(try r.count(MOST)) {
+            worn.push(Base { id: try r.varint(), uses: try r.varint(), looks: try r.varint(), worn: try r.varint() })
+        }
     }
     var states = List<Run>()
     var first = 0
@@ -234,7 +256,7 @@ fn body(r: mut Reader, names: usize) -> Looks ! WireError {
         first += try r.varint()
         states.push(Run { first: first, count: try r.varint(), target: try r.varint(), step: try r.varint() })
     }
-    return Looks { how: how, items: items, states: states, turns: turning > 0usize, bases: bases }
+    return Looks { how: how, items: items, states: states, worn: worn, turns: turning > 0usize, bases: bases }
 }
 
 @test
@@ -250,6 +272,10 @@ fn the_table_reads_to_its_end() {
                 assert(i == 0usize or item.id > looks.items[i - 1].id)
                 assert(looks.how != How.Model or not item.key().is_empty())
                 assert(item.goes_as == none or not item.title().is_empty())
+                if looks.how == How.Worn {
+                    let base = looks.worn[looks.worn.position(|b| some(b.id) == item.goes_as)!]
+                    assert(item.look >= 1 and item.look <= base.looks and (item.uses > 0) == (item.look <= base.worn))
+                }
                 last = last.max(item.names)
             }
         }

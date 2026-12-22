@@ -6,13 +6,23 @@
 /// Items work the same way where a client can't tell two items of one kind apart (1.8). Elsewhere
 /// the pack picks the model by a number in `custom_model_data`, and from 1.21.2 by the name in
 /// `item_model`. Where the client would color the usual stand-in, or draw it some other way of its
-/// own, the item goes as another one that it leaves alone.
+/// own, the item goes as another one that it leaves alone. From 1.9 to 1.13.2 there is only how worn a
+/// stack is, so an item that doesn't stack goes as one that wears out, with the wear that picks its
+/// model (`textures.worn`). What that changes on the stack is noted on it, and undone going up.
 module steps.s777_778.looks
 
 import mappings.lookup.{IdMap}
 import textures.looks.{How, Item, Looks, MODEL_BASE, Run}
-import types.patch.{CUSTOM_MODEL_DATA, ITEM_MODEL}
-import wire.{MAX_STRING, Position, Writer}
+import textures.worn.{Base}
+import types.patch.{ATTRIBUTE_MODIFIERS, CUSTOM_DATA, CUSTOM_MODEL_DATA, DAMAGE, ITEM_MODEL, MAX_DAMAGE, Patch, TOOLTIP_DISPLAY, UNBREAKABLE}
+import types.substitute.{LOOK_NOTE}
+import wire.{MAX_STRING, Position, Reader, Writer}
+
+// What a stack with a look has noted (`LOOK_NOTE`): its own wear times 16, and what was put on it.
+const HAD_WEAR: i32 = 1
+const NOW_UNBREAKABLE: i32 = 2
+const NOW_PLAIN: i32 = 4
+const NOW_HIDDEN: i32 = 8
 
 /// Where a connection is with its pack.
 pub enum Phase {
@@ -97,11 +107,12 @@ pub struct ItemLooks {
     how: How
     // In the order of their IDs.
     items: List<Item>
+    worn: List<Base>
 }
 
 impl ItemLooks {
     pub fn of(looks: Looks) -> ItemLooks {
-        return ItemLooks { how: looks.how, items: looks.items.copy() }
+        return ItemLooks { how: looks.how, items: looks.items.copy(), worn: looks.worn.copy() }
     }
 
     fn find(self, item: i32) -> Item? {
@@ -116,9 +127,14 @@ impl ItemLooks {
         return none
     }
 
-    /// The item `item` is sent as, and its name, if it isn't sent as its usual stand-in.
+    /// The item `item` is sent as, and its name, if it isn't sent as its usual stand-in. One told by its
+    /// wear that goes as its stand-in gets there by the steps below: they may have to know what it is,
+    /// as `steps.s773_774.spears` does.
     pub fn goes_as(self, item: i32) -> (i32, String)? {
         let found = self.find(item) else return none
+        if self.how == How.Worn and not found.carried {
+            return none
+        }
         let other = found.goes_as else return none
         return some((other, found.title()))
     }
@@ -128,7 +144,7 @@ impl ItemLooks {
         let found = self.find(item) else return none
         var w = Writer.new()
         match self.how {
-            How.Swap => return none,
+            How.Swap | How.Worn => return none,
             How.Number => {
                 // One float, and no flags, strings or colors.
                 w.varint(1)
@@ -142,4 +158,84 @@ impl ItemLooks {
             },
         }
     }
+
+    /// Gives a stack of `item` the wear that shows it as what it is, where that is how it is told.
+    /// The components are the same in both versions.
+    pub fn wear(self, item: i32, patch: mut Patch) ! Error {
+        if self.how != How.Worn {
+            return
+        }
+        let found = self.find(item)
+        let kind = match found {
+            some(i) => i.goes_as ?? item,
+            none => item,
+        }
+        let at = self.worn.position(|b| b.id == kind) else return
+        let base = self.worn[at]
+        // A stack that has lost its wear, or can't be made unbreakable, is left alone, and so is one
+        // with more wear than fits in the note.
+        let had = try whole(patch, DAMAGE)
+        if (had == none and patch.says(DAMAGE)) or (patch.says(UNBREAKABLE) and patch.body_of(UNBREAKABLE) == none) or (had ?? 0) >= 1 << 27 {
+            return
+        }
+        let wear = (had ?? 0).max(0)
+        let unbreakable = patch.says(UNBREAKABLE)
+        var changed = if had != none { HAD_WEAR } else { 0 }
+        var shown = wear
+        if let look = found {
+            if look.uses > 0 and wear > 0 and not unbreakable {
+                shown = base.shown(look.look, wear, (try whole(patch, MAX_DAMAGE)) ?? look.uses)
+            } else {
+                shown = look.look
+                if patch.give(UNBREAKABLE, UNBREAKABLE, Writer.new()) {
+                    changed |= NOW_UNBREAKABLE
+                    // Not hidden as a whole, and one component that is.
+                    if patch.give(TOOLTIP_DISPLAY, TOOLTIP_DISPLAY, Writer.on([0, 1, u8.wrap(UNBREAKABLE)])) {
+                        changed |= NOW_HIDDEN
+                    }
+                }
+            }
+            if look.carried and patch.give(ATTRIBUTE_MODIFIERS, ATTRIBUTE_MODIFIERS, Writer.on([0])) {
+                changed |= NOW_PLAIN
+            }
+        } else {
+            shown = base.itself(wear, unbreakable)
+            if shown == wear {
+                return
+            }
+        }
+        try patch.take_out(DAMAGE, DAMAGE)
+        _ = patch.give(DAMAGE, DAMAGE, count(shown))
+        try patch.note(LOOK_NOTE, wear * 16 | changed, CUSTOM_DATA)
+    }
+
+    /// Undoes what `wear` did, on a stack that comes back.
+    pub fn unwear(self, patch: mut Patch) ! Error {
+        if self.how != How.Worn {
+            return
+        }
+        let note = (try patch.noted(LOOK_NOTE, CUSTOM_DATA)) else return
+        try patch.take_out(DAMAGE, DAMAGE)
+        if note & HAD_WEAR != 0 {
+            _ = patch.give(DAMAGE, DAMAGE, count((note / 16).max(0)))
+        }
+        for (flag, c) in [(NOW_UNBREAKABLE, UNBREAKABLE), (NOW_PLAIN, ATTRIBUTE_MODIFIERS), (NOW_HIDDEN, TOOLTIP_DISPLAY)] {
+            if note & flag != 0 {
+                try patch.take_out(c, c)
+            }
+        }
+    }
+}
+
+// The number that is all there is to component `c`, if the stack has it.
+fn whole(patch: Patch, c: i32) -> i32? ! Error {
+    let body = patch.body_of(c) else return none
+    var r = Reader.new(body)
+    return some(try r.varint())
+}
+
+fn count(n: i32) -> Writer {
+    var w = Writer.new()
+    w.varint(n)
+    return w
 }

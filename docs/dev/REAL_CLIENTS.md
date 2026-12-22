@@ -37,6 +37,7 @@ A scene is a JSON object. Every part is optional, and they are played in this or
 | Key | What it does |
 |---|---|
 | `world` | `natural` for a world the game makes itself, the same one each time, in place of the flat one. `tests/harness/scenes/natural.json` looks at the newer blocks of nine places in it, such as a lush cave, a cherry grove and a pale garden. Positions in `steps` and `shots` mean little there: use `tp` in a command. |
+| `operator` | `true` for a player who is an operator from before they join. |
 | `commands` | Server commands, in 26.4.1's syntax and without the slash. `{player}` is the player's name. |
 | `gallery` | Versions, such as `["1.16.5", "1.21.1"]`: every block the pack for that version shows, 63 a picture, and then the real blocks that lent them a state. A game that is in the list shows its own pack's only, and any other shows them all, so with 26.4.1 beside them in `versions` you see what they should look like. `bin/compare-gallery.js` compares the two. |
 | `blocks` | Block names, with states if you like (`oak_log[axis=x]`). Seven a picture, in a row on `on` (default `grass_block`). |
@@ -52,7 +53,7 @@ where that is `0 -60 0`. The world is flat unless the scene says otherwise, and 
 |---|---|
 | `{"command": "summon cow 3 -60 3"}` | Types a server command. |
 | `{"stand": [0.5, 0, 0.5], "look": [2.5, 0.5, 0.5]}` | Puts the player there, looking at that point. |
-| `{"left": 3000}`, `{"right": 80}` | Holds a mouse button for so many milliseconds. `"held": "shift"` holds a key meanwhile. |
+| `{"left": 3000}`, `{"right": 80}` | Holds a mouse button for so many milliseconds. `"held": "shift"` holds a key meanwhile. With `"shot": "name"` there is a picture just before the button is let go. |
 | `{"press": "left"}`, `{"release": "left"}` | Holds the left or right mouse button, or a key, while the next steps run, and lets go of it. |
 | `{"key": "e"}`, `{"hold": "w", "ms": 800}` | Presses or holds a key, by its X name (`Escape`, `F5`, `space`). |
 | `{"click": "chest", "slot": {"chest": 0}}` | Clicks a slot of the open window: `chest` or `inventory`, and `chest`, `main` or `hotbar` with a number from 0. `"rows"` is how many rows the chest has, if not 3; a hopper is one of 1 row whose first slot is number 2. `"held"` holds a key here too, and `"button": 3` is the right one. `"times": 2` is a double click. |

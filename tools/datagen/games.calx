@@ -1,0 +1,231 @@
+/// Whether the lists the mappings are made from are the games' own. minecraft-data now and then gives a version the
+/// list of a neighbour, and what that one lacks would be shown as something else. `data/registries` has what each
+/// version of the game itself says (tools/registries), so this needs none of Mojang's files.
+import std.fs.{read_text}
+import regdata.{BLOCK, BLOCK_STATE, FLATTENING, ITEM, OBJECT_TYPE, REGISTRIES, Space, clean_name, space_of}
+
+pub const LISTS_DIR: str = "data/registries"
+
+/// One kind's list for every protocol: a name for each number, or an empty one where the game has nothing.
+pub struct Lists {
+    pub each: SortedMap<i32, List<String>>
+}
+
+fn number(words: List<String>, k: usize, line: String) -> usize ! String {
+    if k < words.len() {
+        if let n = usize.parse(words[k]) { return n }
+    }
+    fail "`{line}` lacks a number"
+}
+
+/// Reads what `tools/registries/lists.mjs` wrote; the format is described there.
+pub fn parse_lists(text: String) -> Lists ! String {
+    var out = Lists { each: SortedMap<i32, List<String>>() }
+    var list: List<String> = []
+    // What the change that is being read leaves behind it, and where it stands.
+    var tail: List<String> = []
+    var protocol: i32 = 0
+    for line in text.lines() {
+        if line.is_empty() or line.starts_with("#") { continue }
+        let words = line.split_whitespace()
+        var from: usize = 0
+        if not line.starts_with(" ") {
+            for t in tail { list.push(t.copy()) }
+            tail = []
+            if words[0] == "=" {
+                if protocol != 0 { out.each.insert(protocol, list.copy()) }
+                protocol = i32.wrap(try number(words, 1, line))
+                continue
+            }
+            let at = try number(words, 1, line)
+            let drop = words.len() > 2 and words[2] == "drop"
+            let gone = if drop { try number(words, 3, line) } else { 0usize }
+            if words[0] != "at" or at + gone > list.len() { fail "`{line}` doesn't fit the list before it" }
+            tail = list[at + gone..]
+            list.truncate(at)
+            from = if drop { 5 } else { 3 }
+        }
+        for k in from..words.len() {
+            if words[k].starts_with("~") {
+                let n = usize.parse(words[k][1..]) else { fail "`{words[k]}` is no gap" }
+                for _ in 0usize..n { list.push(String()) }
+            } else {
+                list.push(words[k].copy())
+            }
+        }
+    }
+    for t in tail { list.push(t.copy()) }
+    if protocol != 0 { out.each.insert(protocol, list) }
+    return out
+}
+
+pub fn read_lists(root: String) -> List<Lists> ! Error {
+    var out: List<Lists> = []
+    for reg in 0usize..REGISTRIES.len() {
+        // The states are in the list of the blocks.
+        if reg == BLOCK {
+            out.push(Lists { each: SortedMap<i32, List<String>>() })
+            continue
+        }
+        let name: str = if reg == BLOCK_STATE { "block" } else { REGISTRIES[reg] }
+        let path = "{root}/{LISTS_DIR}/{name}.txt"
+        out.push(try parse_lists(try read_text(path).context("reading {path}") ?? String()).context(path))
+    }
+    return out
+}
+
+/// The values of one property as a list has them: `lit` is true and false, `age=0-3` four numbers.
+fn values(prop: String) -> (String, List<String>) {
+    let (key, given) = prop.split_once("=") ?? (prop.copy(), String("true,false"))
+    if let (a, b) = given.split_once("-") {
+        if let first = i32.parse(a) {
+            if let last = i32.parse(b) {
+                var out: List<String> = []
+                for n in first..last + 1 { out.push("{n}") }
+                return (key.copy(), out)
+            }
+        }
+    }
+    return (key.copy(), given.split(","))
+}
+
+/// A block of a list: `fence[east;north]#3` is its name, its properties in the order that numbers its states, and
+/// which of those is its default.
+struct Block {
+    name: String
+    props: List<(String, List<String>)>
+    usual: usize
+}
+
+fn block_of(text: String) -> Block {
+    let (kind, usual) = text.split_once("#") ?? (text.copy(), String("0"))
+    let (name, inner) = kind.split_once("[") ?? (kind.copy(), String())
+    var props: List<(String, List<String>)> = []
+    for prop in inner.trim_suffix("]").split(";") {
+        if not prop.is_empty() { props.push(values(prop)) }
+    }
+    return Block { name: name.copy(), props, usual: usize.parse(usual) ?? 0 }
+}
+
+impl Block {
+    fn count(self) -> usize {
+        var n: usize = 1
+        for (_, all) in self.props { n *= all.len() }
+        return n
+    }
+
+    /// Whether `props`, sorted by name, are those of the block's state `k`.
+    fn is(self, k: usize, props: List<(String, String)>) -> bool {
+        if props.len() != self.props.len() { return false }
+        var rest = k
+        for i in 0usize..self.props.len() {
+            let (key, all) = self.props[self.props.len() - 1 - i]
+            let at = rest % all.len()
+            rest /= all.len()
+            if not props.any(|p| p.0 == key and p.1 == all[at]) { return false }
+        }
+        return true
+    }
+}
+
+/// Effects are written `JumpBoost` in the data, and `BadLuck` is the game's `unluck`, and the Nether had another name as a biome before 1.16.
+fn same(ours: String, theirs: String) -> bool {
+    if ours == clean_name(theirs) { return true }
+    let one_word = ours.to_lower_root()
+    return one_word == theirs.replace("_", "") or (one_word == "badluck" and theirs == "unluck") or (ours == "nether_wastes" and theirs == "nether")
+}
+
+/// Where the data of `protocol` for `reg` differs from the game's own list: the number, and what is wrong. Before
+/// 1.13 a block is `id * 16 + meta` in the data; the number is its ID.
+pub fn differences(reg: usize, protocol: i32, space: Space, lists: List<Lists>) -> List<(i32, String)> {
+    var out: List<(i32, String)> = []
+    // The block table is made from the states.
+    let list = lists[reg].each.find(protocol) else { return out }
+    if reg == BLOCK_STATE and protocol >= FLATTENING {
+        var id: usize = 0
+        for text in list {
+            let block = block_of(text)
+            if space.default.get(block.name) != some(i32.wrap(id + block.usual)) { out.push((i32.wrap(id + block.usual), "the game has the default of {block.name} here, the data has it at {space.default.get(block.name) ?? -1}")) }
+            let first = id
+            for k in 0usize..block.count() {
+                if id >= space.len() or space.names[id] != block.name {
+                    out.push((i32.wrap(id), "the game has state {k} of {block.name}, the data {if id < space.len() { space.key(id) } else { String("nothing") }}"))
+                }
+                id += 1
+            }
+            // Both number the states by their properties in order, so one of each value tells whether the orders agree.
+            var step = block.count()
+            for (_, all) in block.props {
+                step /= all.len()
+                for v in 0usize..all.len() {
+                    let at = first + v * step
+                    if at < space.len() and space.names[at] == block.name and not block.is(v * step, space.props[at]) {
+                        out.push((i32.wrap(at), "the data has {space.key(at)}, not as {text}"))
+                    }
+                }
+            }
+        }
+        for more in id..space.len() { out.push((i32.wrap(more), "the game has nothing, the data {space.key(more)}")) }
+        return out
+    }
+    let stacked = space.numeric and (reg == BLOCK_STATE or reg == ITEM)
+    let each: usize = if stacked { 16 } else { 1 }
+    for id in 0usize..list.len().max(space.len() / each) {
+        let theirs: String = if id < list.len() { list[id].copy() } else { String() }
+        let at = i32.wrap(id)
+        if stacked and reg == BLOCK_STATE {
+            let (name, metas) = theirs.split_once(":") ?? (String(), String())
+            let has = metas.split(",")
+            for meta in 0usize..16 {
+                let k = id * 16 + meta
+                let there = has.contains("{meta}")
+                if there and (k >= space.len() or not space.real[k]) { out.push((at, "the data lacks {name}:{meta}")) }
+                if not there and k < space.len() and space.target[k] { out.push((at, "the game has no state {meta}, the data {space.key(k)}")) }
+            }
+            continue
+        }
+        let k = id * each
+        let real = k < space.len() and space.real[k]
+        if theirs.is_empty() {
+            // Which kinds of object there are is read from where the game sends them, and that shows not all of them.
+            // Air is no item before 1.11, and the data has it everywhere.
+            if real and reg != OBJECT_TYPE and id != 0 { out.push((at, "the game has nothing, the data {space.names[k]}")) }
+        } else if not real {
+            out.push((at, "the data lacks {theirs}"))
+        } else if not space.numeric and not same(space.names[k], theirs) {
+            // The numeric ones have the names of 1.13 in the data, whatever the game called them.
+            out.push((at, "the game has {theirs}, the data {space.names[k]}"))
+        }
+    }
+    return out
+}
+
+@test
+fn reads_what_changed() ! String {
+    let lists = try parse_lists("# text\n= 47 1.8.9\nat 0 put air stone ~2 dirt\n= 107 1.9\nat 2 drop 2 put\n  grass\n  sand\nat 5 put clay\n= 108 1.9.1\n")
+    assert(lists.each[47] == ["air", "stone", "", "", "dirt"])
+    assert(lists.each[107] == ["air", "stone", "grass", "sand", "dirt", "clay"])
+    assert(lists.each[108] == lists.each[107])
+}
+
+fn state(age: str, lit: str, shape: str) -> List<(String, String)> {
+    return [(String("age"), String(age)), (String("lit"), String(lit)), (String("shape"), String(shape))]
+}
+
+@test
+fn numbers_the_states_of_a_block() {
+    let block = block_of("rail[shape=a,b;age=1-2;lit]#5")
+    assert(block.name == "rail" and block.usual == 5 and block.count() == 8)
+    assert(block.is(0, state("1", "true", "a")) and block.is(1, state("1", "false", "a")))
+    assert(block.is(2, state("2", "true", "a")) and block.is(7, state("2", "false", "b")))
+    assert(not block.is(7, state("2", "true", "b")) and not block.is(0, []))
+}
+
+@test
+fn finds_a_gap() ! String {
+    let one = try parse_lists("= 47 1.8.9\nat 0 put air stone dirt sand\n")
+    let lists: List<Lists> = [one.copy(), one.copy(), one.copy()]
+    assert(differences(ITEM, 47, space_of(["air", "stone", "dirt", "sand"]), lists).is_empty())
+    let found = differences(ITEM, 47, space_of(["air", "stone", "sand"]), lists)
+    assert(found.len() == 2 and found[0].0 == 2 and found[1].1 == "the data lacks sand")
+}

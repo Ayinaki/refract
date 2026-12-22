@@ -1,0 +1,898 @@
+# What each version of the game calls its blocks, by number, as the game itself says.
+# Written by tools/registries/collect.mjs, which has the format. Do not edit.
+= 47 1.8.9
+at 0 put air:0 stone:0,1,2,3,4,5,6 grass:0 dirt:0,1,2 cobblestone:0 planks:0,1,2,3,4,5 sapling:0,1,2,3,4,5,8,9,10,11,12,13 bedrock:0
+  flowing_water:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 water:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+  flowing_lava:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 lava:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 sand:0,1 gravel:0 gold_ore:0 iron_ore:0
+  coal_ore:0 log:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 leaves:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 sponge:0,1 glass:0 lapis_ore:0
+  lapis_block:0 dispenser:0,1,2,3,4,5,8,9,10,11,12,13 sandstone:0,1,2 noteblock:0 bed:0,1,2,3,8,9,10,11,12,13,14,15
+  golden_rail:0,1,2,3,4,5,8,9,10,11,12,13 detector_rail:0,1,2,3,4,5,8,9,10,11,12,13 sticky_piston:0,1,2,3,4,5,8,9,10,11,12,13 web:0
+  tallgrass:0,1,2 deadbush:0 piston:0,1,2,3,4,5,8,9,10,11,12,13 piston_head:0,1,2,3,4,5,8,9,10,11,12,13
+  wool:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 piston_extension:0,1,2,3,4,5,8,9,10,11,12,13 yellow_flower:0 red_flower:0,1,2,3,4,5,6,7,8
+  brown_mushroom:0 red_mushroom:0 gold_block:0 iron_block:0 double_stone_slab:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+  stone_slab:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 brick_block:0 tnt:0,1 bookshelf:0 mossy_cobblestone:0 obsidian:0 torch:1,2,3,4,5
+  fire:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 mob_spawner:0 oak_stairs:0,1,2,3,4,5,6,7 chest:2,3,4,5
+  redstone_wire:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 diamond_ore:0 diamond_block:0 crafting_table:0 wheat:0,1,2,3,4,5,6,7
+  farmland:0,1,2,3,4,5,6,7 furnace:2,3,4,5 lit_furnace:2,3,4,5 standing_sign:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+  wooden_door:0,1,2,3,4,5,6,7,8,9,10,11 ladder:2,3,4,5 rail:0,1,2,3,4,5,6,7,8,9 stone_stairs:0,1,2,3,4,5,6,7 wall_sign:2,3,4,5
+  lever:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 stone_pressure_plate:0,1 iron_door:0,1,2,3,4,5,6,7,8,9,10,11 wooden_pressure_plate:0,1
+  redstone_ore:0 lit_redstone_ore:0 unlit_redstone_torch:1,2,3,4,5 redstone_torch:1,2,3,4,5 stone_button:0,1,2,3,4,5,8,9,10,11,12,13
+  snow_layer:0,1,2,3,4,5,6,7 ice:0 snow:0 cactus:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 clay:0 reeds:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+  jukebox:0,1 fence:0 pumpkin:0,1,2,3 netherrack:0 soul_sand:0 glowstone:0 portal:1,2 lit_pumpkin:0,1,2,3 cake:0,1,2,3,4,5,6
+  unpowered_repeater:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 powered_repeater:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+  stained_glass:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 trapdoor:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 monster_egg:0,1,2,3,4,5
+  stonebrick:0,1,2,3 brown_mushroom_block:0,1,2,3,4,5,6,7,8,9,10,14,15 red_mushroom_block:0,1,2,3,4,5,6,7,8,9,10,14,15 iron_bars:0
+  glass_pane:0 melon_block:0 pumpkin_stem:0,1,2,3,4,5,6,7 melon_stem:0,1,2,3,4,5,6,7 vine:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+  fence_gate:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 brick_stairs:0,1,2,3,4,5,6,7 stone_brick_stairs:0,1,2,3,4,5,6,7 mycelium:0 waterlily:0
+  nether_brick:0 nether_brick_fence:0 nether_brick_stairs:0,1,2,3,4,5,6,7 nether_wart:0,1,2,3 enchanting_table:0
+  brewing_stand:0,1,2,3,4,5,6,7 cauldron:0,1,2,3 end_portal:0 end_portal_frame:0,1,2,3,4,5,6,7 end_stone:0 dragon_egg:0 redstone_lamp:0
+  lit_redstone_lamp:0 double_wooden_slab:0,1,2,3,4,5 wooden_slab:0,1,2,3,4,5,8,9,10,11,12,13 cocoa:0,1,2,3,4,5,6,7,8,9,10,11
+  sandstone_stairs:0,1,2,3,4,5,6,7 emerald_ore:0 ender_chest:2,3,4,5 tripwire_hook:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+  tripwire:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 emerald_block:0 spruce_stairs:0,1,2,3,4,5,6,7 birch_stairs:0,1,2,3,4,5,6,7
+  jungle_stairs:0,1,2,3,4,5,6,7 command_block:0,1 beacon:0 cobblestone_wall:0,1 flower_pot:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+  carrots:0,1,2,3,4,5,6,7 potatoes:0,1,2,3,4,5,6,7 wooden_button:0,1,2,3,4,5,8,9,10,11,12,13 skull:0,1,2,3,4,5,8,9,10,11,12,13
+  anvil:0,1,2,3,4,5,6,7,8,9,10,11 trapped_chest:2,3,4,5 light_weighted_pressure_plate:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+  heavy_weighted_pressure_plate:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 unpowered_comparator:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+  powered_comparator:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 daylight_detector:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 redstone_block:0
+  quartz_ore:0 hopper:0,2,3,4,5,8,10,11,12,13 quartz_block:0,1,2,3,4 quartz_stairs:0,1,2,3,4,5,6,7 activator_rail:0,1,2,3,4,5,8,9,10,11,12,13
+  dropper:0,1,2,3,4,5,8,9,10,11,12,13 stained_hardened_clay:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+  stained_glass_pane:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 leaves2:0,1,4,5,8,9,12,13 log2:0,1,4,5,8,9,12,13 acacia_stairs:0,1,2,3,4,5,6,7
+  dark_oak_stairs:0,1,2,3,4,5,6,7 slime:0 barrier:0 iron_trapdoor:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 prismarine:0,1,2 sea_lantern:0
+  hay_block:0,4,8 carpet:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 hardened_clay:0 coal_block:0 packed_ice:0 double_plant:0,1,2,3,4,5,8,9,10,11
+  standing_banner:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 wall_banner:2,3,4,5 daylight_detector_inverted:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+  red_sandstone:0,1,2 red_sandstone_stairs:0,1,2,3,4,5,6,7 double_stone_slab2:0,8 stone_slab2:0,8
+  spruce_fence_gate:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 birch_fence_gate:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+  jungle_fence_gate:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 dark_oak_fence_gate:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+  acacia_fence_gate:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 spruce_fence:0 birch_fence:0 jungle_fence:0 dark_oak_fence:0 acacia_fence:0
+  spruce_door:0,1,2,3,4,5,6,7,8,9,10,11 birch_door:0,1,2,3,4,5,6,7,8,9,10,11 jungle_door:0,1,2,3,4,5,6,7,8,9,10,11
+  acacia_door:0,1,2,3,4,5,6,7,8,9,10,11 dark_oak_door:0,1,2,3,4,5,6,7,8,9,10,11
+= 107 1.9
+at 132 drop 1 put tripwire:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14
+at 137 drop 1 put command_block:0,1,2,3,4,5,8,9,10,11,12,13
+at 198 put end_rod:0,1,2,3,4,5 chorus_plant:0 chorus_flower:0,1,2,3,4,5 purpur_block:0 purpur_pillar:0,4,8 purpur_stairs:0,1,2,3,4,5,6,7
+  purpur_double_slab:0 purpur_slab:0,8 end_bricks:0 beetroots:0,1,2,3 grass_path:0 end_gateway:0
+  repeating_command_block:0,1,2,3,4,5,8,9,10,11,12,13 chain_command_block:0,1,2,3,4,5,8,9,10,11,12,13 frosted_ice:0,1,2,3 ~42
+  structure_block:0,1,2,3
+= 108 1.9.1
+= 109 1.9.2
+= 110 1.9.4
+= 210 1.10.2
+at 213 drop 42 put magma:0 nether_wart_block:0 red_nether_brick:0 bone_block:0,4,8 structure_void:0 ~37
+= 315 1.11
+at 218 drop 37 put observer:0,1,2,3,4,5,8,9,10,11,12,13 white_shulker_box:0,1,2,3,4,5 orange_shulker_box:0,1,2,3,4,5
+  magenta_shulker_box:0,1,2,3,4,5 light_blue_shulker_box:0,1,2,3,4,5 yellow_shulker_box:0,1,2,3,4,5 lime_shulker_box:0,1,2,3,4,5
+  pink_shulker_box:0,1,2,3,4,5 gray_shulker_box:0,1,2,3,4,5 silver_shulker_box:0,1,2,3,4,5 cyan_shulker_box:0,1,2,3,4,5
+  purple_shulker_box:0,1,2,3,4,5 blue_shulker_box:0,1,2,3,4,5 brown_shulker_box:0,1,2,3,4,5 green_shulker_box:0,1,2,3,4,5
+  red_shulker_box:0,1,2,3,4,5 black_shulker_box:0,1,2,3,4,5 ~20
+= 316 1.11.2
+= 335 1.12
+at 235 drop 20 put white_glazed_terracotta:0,1,2,3 orange_glazed_terracotta:0,1,2,3 magenta_glazed_terracotta:0,1,2,3
+  light_blue_glazed_terracotta:0,1,2,3 yellow_glazed_terracotta:0,1,2,3 lime_glazed_terracotta:0,1,2,3 pink_glazed_terracotta:0,1,2,3
+  gray_glazed_terracotta:0,1,2,3 silver_glazed_terracotta:0,1,2,3 cyan_glazed_terracotta:0,1,2,3 purple_glazed_terracotta:0,1,2,3
+  blue_glazed_terracotta:0,1,2,3 brown_glazed_terracotta:0,1,2,3 green_glazed_terracotta:0,1,2,3 red_glazed_terracotta:0,1,2,3
+  black_glazed_terracotta:0,1,2,3 concrete:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 concrete_powder:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 ~2
+= 338 1.12.1
+= 340 1.12.2
+= 393 1.13
+at 0 drop 256 put air stone granite polished_granite diorite polished_diorite andesite polished_andesite grass_block[snowy]#1 dirt
+  coarse_dirt podzol[snowy]#1 cobblestone oak_planks spruce_planks birch_planks jungle_planks acacia_planks dark_oak_planks
+  oak_sapling[stage=0-1] spruce_sapling[stage=0-1] birch_sapling[stage=0-1] jungle_sapling[stage=0-1] acacia_sapling[stage=0-1]
+  dark_oak_sapling[stage=0-1] bedrock water[level=0-15] lava[level=0-15] sand red_sand gravel gold_ore iron_ore coal_ore
+  oak_log[axis=x,y,z]#1 spruce_log[axis=x,y,z]#1 birch_log[axis=x,y,z]#1 jungle_log[axis=x,y,z]#1 acacia_log[axis=x,y,z]#1
+  dark_oak_log[axis=x,y,z]#1 stripped_spruce_log[axis=x,y,z]#1 stripped_birch_log[axis=x,y,z]#1 stripped_jungle_log[axis=x,y,z]#1
+  stripped_acacia_log[axis=x,y,z]#1 stripped_dark_oak_log[axis=x,y,z]#1 stripped_oak_log[axis=x,y,z]#1 oak_wood[axis=x,y,z]#1
+  spruce_wood[axis=x,y,z]#1 birch_wood[axis=x,y,z]#1 jungle_wood[axis=x,y,z]#1 acacia_wood[axis=x,y,z]#1 dark_oak_wood[axis=x,y,z]#1
+  stripped_oak_wood[axis=x,y,z]#1 stripped_spruce_wood[axis=x,y,z]#1 stripped_birch_wood[axis=x,y,z]#1 stripped_jungle_wood[axis=x,y,z]#1
+  stripped_acacia_wood[axis=x,y,z]#1 stripped_dark_oak_wood[axis=x,y,z]#1 oak_leaves[distance=1-7;persistent]#13
+  spruce_leaves[distance=1-7;persistent]#13 birch_leaves[distance=1-7;persistent]#13 jungle_leaves[distance=1-7;persistent]#13
+  acacia_leaves[distance=1-7;persistent]#13 dark_oak_leaves[distance=1-7;persistent]#13 sponge wet_sponge glass lapis_ore lapis_block
+  dispenser[facing=north,east,south,west,up,down;triggered]#1 sandstone chiseled_sandstone cut_sandstone
+  note_block[instrument=harp,basedrum,snare,hat,bass,flute,bell,guitar,chime,xylophone;note=0-24;powered]#1
+  white_bed[facing=north,south,west,east;occupied;part=head,foot]#3 orange_bed[facing=north,south,west,east;occupied;part=head,foot]#3
+  magenta_bed[facing=north,south,west,east;occupied;part=head,foot]#3 light_blue_bed[facing=north,south,west,east;occupied;part=head,foot]#3
+  yellow_bed[facing=north,south,west,east;occupied;part=head,foot]#3 lime_bed[facing=north,south,west,east;occupied;part=head,foot]#3
+  pink_bed[facing=north,south,west,east;occupied;part=head,foot]#3 gray_bed[facing=north,south,west,east;occupied;part=head,foot]#3
+  light_gray_bed[facing=north,south,west,east;occupied;part=head,foot]#3 cyan_bed[facing=north,south,west,east;occupied;part=head,foot]#3
+  purple_bed[facing=north,south,west,east;occupied;part=head,foot]#3 blue_bed[facing=north,south,west,east;occupied;part=head,foot]#3
+  brown_bed[facing=north,south,west,east;occupied;part=head,foot]#3 green_bed[facing=north,south,west,east;occupied;part=head,foot]#3
+  red_bed[facing=north,south,west,east;occupied;part=head,foot]#3 black_bed[facing=north,south,west,east;occupied;part=head,foot]#3
+  powered_rail[powered;shape=north_south,east_west,ascending_east,ascending_west,ascending_north,ascending_south]#6
+  detector_rail[powered;shape=north_south,east_west,ascending_east,ascending_west,ascending_north,ascending_south]#6
+  sticky_piston[extended;facing=north,east,south,west,up,down]#6 cobweb grass fern dead_bush seagrass tall_seagrass[half=upper,lower]#1
+  piston[extended;facing=north,east,south,west,up,down]#6 piston_head[facing=north,east,south,west,up,down;short;type=normal,sticky]#2
+  white_wool orange_wool magenta_wool light_blue_wool yellow_wool lime_wool pink_wool gray_wool light_gray_wool cyan_wool purple_wool
+  blue_wool brown_wool green_wool red_wool black_wool moving_piston[facing=north,east,south,west,up,down;type=normal,sticky] dandelion poppy
+  blue_orchid allium azure_bluet red_tulip orange_tulip white_tulip pink_tulip oxeye_daisy brown_mushroom red_mushroom gold_block iron_block
+  bricks tnt bookshelf mossy_cobblestone obsidian torch wall_torch[facing=north,south,west,east] fire[age=0-15;east;north;south;up;west]#31
+  spawner
+  oak_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  chest[facing=north,south,west,east;type=single,left,right;waterlogged]#1
+  redstone_wire[east=up,side,none;north=up,side,none;power=0-15;south=up,side,none;west=up,side,none]#1160 diamond_ore diamond_block
+  crafting_table wheat[age=0-7] farmland[moisture=0-7] furnace[facing=north,south,west,east;lit]#1 sign[rotation=0-15;waterlogged]#1
+  oak_door[facing=north,south,west,east;half=upper,lower;hinge=left,right;open;powered]#11 ladder[facing=north,south,west,east;waterlogged]#1
+  rail[shape=north_south,east_west,ascending_east,ascending_west,ascending_north,ascending_south,south_east,south_west,north_west,north_east]
+  cobblestone_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  wall_sign[facing=north,south,west,east;waterlogged]#1 lever[face=floor,wall,ceiling;facing=north,south,west,east;powered]#9
+  stone_pressure_plate[powered]#1 iron_door[facing=north,south,west,east;half=upper,lower;hinge=left,right;open;powered]#11
+  oak_pressure_plate[powered]#1 spruce_pressure_plate[powered]#1 birch_pressure_plate[powered]#1 jungle_pressure_plate[powered]#1
+  acacia_pressure_plate[powered]#1 dark_oak_pressure_plate[powered]#1 redstone_ore[lit]#1 redstone_torch[lit]
+  redstone_wall_torch[facing=north,south,west,east;lit] stone_button[face=floor,wall,ceiling;facing=north,south,west,east;powered]#9
+  snow[layers=1-8] ice snow_block cactus[age=0-15] clay sugar_cane[age=0-15] jukebox[has_record]#1
+  oak_fence[east;north;south;waterlogged;west]#31 pumpkin netherrack soul_sand glowstone nether_portal[axis=x,z]
+  carved_pumpkin[facing=north,south,west,east] jack_o_lantern[facing=north,south,west,east] cake[bites=0-6]
+  repeater[delay=1-4;facing=north,south,west,east;locked;powered]#3 white_stained_glass orange_stained_glass magenta_stained_glass
+  light_blue_stained_glass yellow_stained_glass lime_stained_glass pink_stained_glass gray_stained_glass light_gray_stained_glass
+  cyan_stained_glass purple_stained_glass blue_stained_glass brown_stained_glass green_stained_glass red_stained_glass black_stained_glass
+  oak_trapdoor[facing=north,south,west,east;half=top,bottom;open;powered;waterlogged]#15
+  spruce_trapdoor[facing=north,south,west,east;half=top,bottom;open;powered;waterlogged]#15
+  birch_trapdoor[facing=north,south,west,east;half=top,bottom;open;powered;waterlogged]#15
+  jungle_trapdoor[facing=north,south,west,east;half=top,bottom;open;powered;waterlogged]#15
+  acacia_trapdoor[facing=north,south,west,east;half=top,bottom;open;powered;waterlogged]#15
+  dark_oak_trapdoor[facing=north,south,west,east;half=top,bottom;open;powered;waterlogged]#15 infested_stone infested_cobblestone
+  infested_stone_bricks infested_mossy_stone_bricks infested_cracked_stone_bricks infested_chiseled_stone_bricks stone_bricks
+  mossy_stone_bricks cracked_stone_bricks chiseled_stone_bricks brown_mushroom_block[down;east;north;south;up;west]
+  red_mushroom_block[down;east;north;south;up;west] mushroom_stem[down;east;north;south;up;west]
+  iron_bars[east;north;south;waterlogged;west]#31 glass_pane[east;north;south;waterlogged;west]#31 melon
+  attached_pumpkin_stem[facing=north,south,west,east] attached_melon_stem[facing=north,south,west,east] pumpkin_stem[age=0-7]
+  melon_stem[age=0-7] vine[east;north;south;up;west]#31 oak_fence_gate[facing=north,south,west,east;in_wall;open;powered]#7
+  brick_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  stone_brick_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  mycelium[snowy]#1 lily_pad nether_bricks nether_brick_fence[east;north;south;waterlogged;west]#31
+  nether_brick_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  nether_wart[age=0-3] enchanting_table brewing_stand[has_bottle_0;has_bottle_1;has_bottle_2]#7 cauldron[level=0-3] end_portal
+  end_portal_frame[eye;facing=north,south,west,east]#4 end_stone dragon_egg redstone_lamp[lit]#1 cocoa[age=0-2;facing=north,south,west,east]
+  sandstone_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  emerald_ore ender_chest[facing=north,south,west,east;waterlogged]#1 tripwire_hook[attached;facing=north,south,west,east;powered]#9
+  tripwire[attached;disarmed;east;north;powered;south;west]#127 emerald_block
+  spruce_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  birch_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  jungle_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  command_block[conditional;facing=north,east,south,west,up,down]#6 beacon cobblestone_wall[east;north;south;up;waterlogged;west]#59
+  mossy_cobblestone_wall[east;north;south;up;waterlogged;west]#59 flower_pot potted_oak_sapling potted_spruce_sapling potted_birch_sapling
+  potted_jungle_sapling potted_acacia_sapling potted_dark_oak_sapling potted_fern potted_dandelion potted_poppy potted_blue_orchid
+  potted_allium potted_azure_bluet potted_red_tulip potted_orange_tulip potted_white_tulip potted_pink_tulip potted_oxeye_daisy
+  potted_red_mushroom potted_brown_mushroom potted_dead_bush potted_cactus carrots[age=0-7] potatoes[age=0-7]
+  oak_button[face=floor,wall,ceiling;facing=north,south,west,east;powered]#9
+  spruce_button[face=floor,wall,ceiling;facing=north,south,west,east;powered]#9
+  birch_button[face=floor,wall,ceiling;facing=north,south,west,east;powered]#9
+  jungle_button[face=floor,wall,ceiling;facing=north,south,west,east;powered]#9
+  acacia_button[face=floor,wall,ceiling;facing=north,south,west,east;powered]#9
+  dark_oak_button[face=floor,wall,ceiling;facing=north,south,west,east;powered]#9 skeleton_wall_skull[facing=north,south,west,east]
+  skeleton_skull[rotation=0-15] wither_skeleton_wall_skull[facing=north,south,west,east] wither_skeleton_skull[rotation=0-15]
+  zombie_wall_head[facing=north,south,west,east] zombie_head[rotation=0-15] player_wall_head[facing=north,south,west,east]
+  player_head[rotation=0-15] creeper_wall_head[facing=north,south,west,east] creeper_head[rotation=0-15]
+  dragon_wall_head[facing=north,south,west,east] dragon_head[rotation=0-15] anvil[facing=north,south,west,east]
+  chipped_anvil[facing=north,south,west,east] damaged_anvil[facing=north,south,west,east]
+  trapped_chest[facing=north,south,west,east;type=single,left,right;waterlogged]#1 light_weighted_pressure_plate[power=0-15]
+  heavy_weighted_pressure_plate[power=0-15] comparator[facing=north,south,west,east;mode=compare,subtract;powered]#1
+  daylight_detector[inverted;power=0-15]#16 redstone_block nether_quartz_ore hopper[enabled;facing=down,north,south,west,east] quartz_block
+  chiseled_quartz_block quartz_pillar[axis=x,y,z]#1
+  quartz_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  activator_rail[powered;shape=north_south,east_west,ascending_east,ascending_west,ascending_north,ascending_south]#6
+  dropper[facing=north,east,south,west,up,down;triggered]#1 white_terracotta orange_terracotta magenta_terracotta light_blue_terracotta
+  yellow_terracotta lime_terracotta pink_terracotta gray_terracotta light_gray_terracotta cyan_terracotta purple_terracotta blue_terracotta
+  brown_terracotta green_terracotta red_terracotta black_terracotta white_stained_glass_pane[east;north;south;waterlogged;west]#31
+  orange_stained_glass_pane[east;north;south;waterlogged;west]#31 magenta_stained_glass_pane[east;north;south;waterlogged;west]#31
+  light_blue_stained_glass_pane[east;north;south;waterlogged;west]#31 yellow_stained_glass_pane[east;north;south;waterlogged;west]#31
+  lime_stained_glass_pane[east;north;south;waterlogged;west]#31 pink_stained_glass_pane[east;north;south;waterlogged;west]#31
+  gray_stained_glass_pane[east;north;south;waterlogged;west]#31 light_gray_stained_glass_pane[east;north;south;waterlogged;west]#31
+  cyan_stained_glass_pane[east;north;south;waterlogged;west]#31 purple_stained_glass_pane[east;north;south;waterlogged;west]#31
+  blue_stained_glass_pane[east;north;south;waterlogged;west]#31 brown_stained_glass_pane[east;north;south;waterlogged;west]#31
+  green_stained_glass_pane[east;north;south;waterlogged;west]#31 red_stained_glass_pane[east;north;south;waterlogged;west]#31
+  black_stained_glass_pane[east;north;south;waterlogged;west]#31
+  acacia_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  dark_oak_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  slime_block barrier iron_trapdoor[facing=north,south,west,east;half=top,bottom;open;powered;waterlogged]#15 prismarine prismarine_bricks
+  dark_prismarine
+  prismarine_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  prismarine_brick_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  dark_prismarine_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  prismarine_slab[type=top,bottom,double;waterlogged]#3 prismarine_brick_slab[type=top,bottom,double;waterlogged]#3
+  dark_prismarine_slab[type=top,bottom,double;waterlogged]#3 sea_lantern hay_block[axis=x,y,z]#1 white_carpet orange_carpet magenta_carpet
+  light_blue_carpet yellow_carpet lime_carpet pink_carpet gray_carpet light_gray_carpet cyan_carpet purple_carpet blue_carpet brown_carpet
+  green_carpet red_carpet black_carpet terracotta coal_block packed_ice sunflower[half=upper,lower]#1 lilac[half=upper,lower]#1
+  rose_bush[half=upper,lower]#1 peony[half=upper,lower]#1 tall_grass[half=upper,lower]#1 large_fern[half=upper,lower]#1
+  white_banner[rotation=0-15] orange_banner[rotation=0-15] magenta_banner[rotation=0-15] light_blue_banner[rotation=0-15]
+  yellow_banner[rotation=0-15] lime_banner[rotation=0-15] pink_banner[rotation=0-15] gray_banner[rotation=0-15]
+  light_gray_banner[rotation=0-15] cyan_banner[rotation=0-15] purple_banner[rotation=0-15] blue_banner[rotation=0-15]
+  brown_banner[rotation=0-15] green_banner[rotation=0-15] red_banner[rotation=0-15] black_banner[rotation=0-15]
+  white_wall_banner[facing=north,south,west,east] orange_wall_banner[facing=north,south,west,east]
+  magenta_wall_banner[facing=north,south,west,east] light_blue_wall_banner[facing=north,south,west,east]
+  yellow_wall_banner[facing=north,south,west,east] lime_wall_banner[facing=north,south,west,east]
+  pink_wall_banner[facing=north,south,west,east] gray_wall_banner[facing=north,south,west,east]
+  light_gray_wall_banner[facing=north,south,west,east] cyan_wall_banner[facing=north,south,west,east]
+  purple_wall_banner[facing=north,south,west,east] blue_wall_banner[facing=north,south,west,east]
+  brown_wall_banner[facing=north,south,west,east] green_wall_banner[facing=north,south,west,east]
+  red_wall_banner[facing=north,south,west,east] black_wall_banner[facing=north,south,west,east] red_sandstone chiseled_red_sandstone
+  cut_red_sandstone
+  red_sandstone_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  oak_slab[type=top,bottom,double;waterlogged]#3 spruce_slab[type=top,bottom,double;waterlogged]#3
+  birch_slab[type=top,bottom,double;waterlogged]#3 jungle_slab[type=top,bottom,double;waterlogged]#3
+  acacia_slab[type=top,bottom,double;waterlogged]#3 dark_oak_slab[type=top,bottom,double;waterlogged]#3
+  stone_slab[type=top,bottom,double;waterlogged]#3 sandstone_slab[type=top,bottom,double;waterlogged]#3
+  petrified_oak_slab[type=top,bottom,double;waterlogged]#3 cobblestone_slab[type=top,bottom,double;waterlogged]#3
+  brick_slab[type=top,bottom,double;waterlogged]#3 stone_brick_slab[type=top,bottom,double;waterlogged]#3
+  nether_brick_slab[type=top,bottom,double;waterlogged]#3 quartz_slab[type=top,bottom,double;waterlogged]#3
+  red_sandstone_slab[type=top,bottom,double;waterlogged]#3 purpur_slab[type=top,bottom,double;waterlogged]#3 smooth_stone smooth_sandstone
+  smooth_quartz smooth_red_sandstone spruce_fence_gate[facing=north,south,west,east;in_wall;open;powered]#7
+  birch_fence_gate[facing=north,south,west,east;in_wall;open;powered]#7
+  jungle_fence_gate[facing=north,south,west,east;in_wall;open;powered]#7
+  acacia_fence_gate[facing=north,south,west,east;in_wall;open;powered]#7
+  dark_oak_fence_gate[facing=north,south,west,east;in_wall;open;powered]#7 spruce_fence[east;north;south;waterlogged;west]#31
+  birch_fence[east;north;south;waterlogged;west]#31 jungle_fence[east;north;south;waterlogged;west]#31
+  acacia_fence[east;north;south;waterlogged;west]#31 dark_oak_fence[east;north;south;waterlogged;west]#31
+  spruce_door[facing=north,south,west,east;half=upper,lower;hinge=left,right;open;powered]#11
+  birch_door[facing=north,south,west,east;half=upper,lower;hinge=left,right;open;powered]#11
+  jungle_door[facing=north,south,west,east;half=upper,lower;hinge=left,right;open;powered]#11
+  acacia_door[facing=north,south,west,east;half=upper,lower;hinge=left,right;open;powered]#11
+  dark_oak_door[facing=north,south,west,east;half=upper,lower;hinge=left,right;open;powered]#11
+  end_rod[facing=north,east,south,west,up,down]#4 chorus_plant[down;east;north;south;up;west]#63 chorus_flower[age=0-5] purpur_block
+  purpur_pillar[axis=x,y,z]#1
+  purpur_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  end_stone_bricks beetroots[age=0-3] grass_path end_gateway repeating_command_block[conditional;facing=north,east,south,west,up,down]#6
+  chain_command_block[conditional;facing=north,east,south,west,up,down]#6 frosted_ice[age=0-3] magma_block nether_wart_block
+  red_nether_bricks bone_block[axis=x,y,z]#1 structure_void observer[facing=north,east,south,west,up,down;powered]#5
+  shulker_box[facing=north,east,south,west,up,down]#4 white_shulker_box[facing=north,east,south,west,up,down]#4
+  orange_shulker_box[facing=north,east,south,west,up,down]#4 magenta_shulker_box[facing=north,east,south,west,up,down]#4
+  light_blue_shulker_box[facing=north,east,south,west,up,down]#4 yellow_shulker_box[facing=north,east,south,west,up,down]#4
+  lime_shulker_box[facing=north,east,south,west,up,down]#4 pink_shulker_box[facing=north,east,south,west,up,down]#4
+  gray_shulker_box[facing=north,east,south,west,up,down]#4 light_gray_shulker_box[facing=north,east,south,west,up,down]#4
+  cyan_shulker_box[facing=north,east,south,west,up,down]#4 purple_shulker_box[facing=north,east,south,west,up,down]#4
+  blue_shulker_box[facing=north,east,south,west,up,down]#4 brown_shulker_box[facing=north,east,south,west,up,down]#4
+  green_shulker_box[facing=north,east,south,west,up,down]#4 red_shulker_box[facing=north,east,south,west,up,down]#4
+  black_shulker_box[facing=north,east,south,west,up,down]#4 white_glazed_terracotta[facing=north,south,west,east]
+  orange_glazed_terracotta[facing=north,south,west,east] magenta_glazed_terracotta[facing=north,south,west,east]
+  light_blue_glazed_terracotta[facing=north,south,west,east] yellow_glazed_terracotta[facing=north,south,west,east]
+  lime_glazed_terracotta[facing=north,south,west,east] pink_glazed_terracotta[facing=north,south,west,east]
+  gray_glazed_terracotta[facing=north,south,west,east] light_gray_glazed_terracotta[facing=north,south,west,east]
+  cyan_glazed_terracotta[facing=north,south,west,east] purple_glazed_terracotta[facing=north,south,west,east]
+  blue_glazed_terracotta[facing=north,south,west,east] brown_glazed_terracotta[facing=north,south,west,east]
+  green_glazed_terracotta[facing=north,south,west,east] red_glazed_terracotta[facing=north,south,west,east]
+  black_glazed_terracotta[facing=north,south,west,east] white_concrete orange_concrete magenta_concrete light_blue_concrete yellow_concrete
+  lime_concrete pink_concrete gray_concrete light_gray_concrete cyan_concrete purple_concrete blue_concrete brown_concrete green_concrete
+  red_concrete black_concrete white_concrete_powder orange_concrete_powder magenta_concrete_powder light_blue_concrete_powder
+  yellow_concrete_powder lime_concrete_powder pink_concrete_powder gray_concrete_powder light_gray_concrete_powder cyan_concrete_powder
+  purple_concrete_powder blue_concrete_powder brown_concrete_powder green_concrete_powder red_concrete_powder black_concrete_powder
+  kelp[age=0-25] kelp_plant dried_kelp_block turtle_egg[eggs=1-4;hatch=0-2] dead_tube_coral_block dead_brain_coral_block
+  dead_bubble_coral_block dead_fire_coral_block dead_horn_coral_block tube_coral_block brain_coral_block bubble_coral_block fire_coral_block
+  horn_coral_block tube_coral brain_coral bubble_coral fire_coral horn_coral
+  dead_tube_coral_wall_fan[facing=north,south,west,east;waterlogged] dead_brain_coral_wall_fan[facing=north,south,west,east;waterlogged]
+  dead_bubble_coral_wall_fan[facing=north,south,west,east;waterlogged] dead_fire_coral_wall_fan[facing=north,south,west,east;waterlogged]
+  dead_horn_coral_wall_fan[facing=north,south,west,east;waterlogged] tube_coral_wall_fan[facing=north,south,west,east;waterlogged]
+  brain_coral_wall_fan[facing=north,south,west,east;waterlogged] bubble_coral_wall_fan[facing=north,south,west,east;waterlogged]
+  fire_coral_wall_fan[facing=north,south,west,east;waterlogged] horn_coral_wall_fan[facing=north,south,west,east;waterlogged]
+  dead_tube_coral_fan[waterlogged] dead_brain_coral_fan[waterlogged] dead_bubble_coral_fan[waterlogged] dead_fire_coral_fan[waterlogged]
+  dead_horn_coral_fan[waterlogged] tube_coral_fan[waterlogged] brain_coral_fan[waterlogged] bubble_coral_fan[waterlogged]
+  fire_coral_fan[waterlogged] horn_coral_fan[waterlogged] sea_pickle[pickles=1-4;waterlogged] blue_ice conduit void_air cave_air
+  bubble_column[drag] structure_block[mode=save,load,corner,data]
+= 401 1.13.1
+at 133 drop 1 put tnt[unstable]#1
+at 561 drop 5 put dead_tube_coral[waterlogged] dead_brain_coral[waterlogged] dead_bubble_coral[waterlogged] dead_fire_coral[waterlogged]
+  dead_horn_coral[waterlogged] tube_coral[waterlogged] brain_coral[waterlogged] bubble_coral[waterlogged] fire_coral[waterlogged]
+  horn_coral[waterlogged]
+at 593 drop 1 put conduit[waterlogged]
+= 404 1.13.2
+= 477 1.14
+at 73 drop 1 put
+  note_block[instrument=harp,basedrum,snare,hat,bass,flute,bell,guitar,chime,xylophone,iron_xylophone,cow_bell,didgeridoo,bit,banjo,pling;note=0-24;powered]#1
+at 128 put cornflower wither_rose lily_of_the_valley
+at 153 drop 1 put oak_sign[rotation=0-15;waterlogged]#1 spruce_sign[rotation=0-15;waterlogged]#1 birch_sign[rotation=0-15;waterlogged]#1
+  acacia_sign[rotation=0-15;waterlogged]#1 jungle_sign[rotation=0-15;waterlogged]#1 dark_oak_sign[rotation=0-15;waterlogged]#1
+at 163 drop 1 put oak_wall_sign[facing=north,south,west,east;waterlogged]#1 spruce_wall_sign[facing=north,south,west,east;waterlogged]#1
+  birch_wall_sign[facing=north,south,west,east;waterlogged]#1 acacia_wall_sign[facing=north,south,west,east;waterlogged]#1
+  jungle_wall_sign[facing=north,south,west,east;waterlogged]#1 dark_oak_wall_sign[facing=north,south,west,east;waterlogged]#1
+at 221 put stone_bricks mossy_stone_bricks cracked_stone_bricks chiseled_stone_bricks
+at 231 drop 4
+at 291 put potted_cornflower potted_lily_of_the_valley potted_wither_rose
+at 306 put skeleton_skull[rotation=0-15]
+at 308 drop 1 put wither_skeleton_skull[rotation=0-15]
+at 310 drop 1 put zombie_head[rotation=0-15]
+at 312 drop 1 put player_head[rotation=0-15]
+at 314 drop 1 put creeper_head[rotation=0-15]
+at 316 drop 1 put dragon_head[rotation=0-15]
+at 318 drop 1
+at 451 put smooth_stone_slab[type=top,bottom,double;waterlogged]#3
+at 453 put cut_sandstone_slab[type=top,bottom,double;waterlogged]#3
+at 461 put cut_red_sandstone_slab[type=top,bottom,double;waterlogged]#3
+at 590 put dead_tube_coral_fan[waterlogged] dead_brain_coral_fan[waterlogged] dead_bubble_coral_fan[waterlogged]
+  dead_fire_coral_fan[waterlogged] dead_horn_coral_fan[waterlogged] tube_coral_fan[waterlogged] brain_coral_fan[waterlogged]
+  bubble_coral_fan[waterlogged] fire_coral_fan[waterlogged] horn_coral_fan[waterlogged]
+at 610 drop 10
+at 613 put bamboo_sapling bamboo[age=0-1;leaves=none,small,large;stage=0-1] potted_bamboo
+at 619 put
+  polished_granite_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  smooth_red_sandstone_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  mossy_stone_brick_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  polished_diorite_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  mossy_cobblestone_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  end_stone_brick_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  stone_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  smooth_sandstone_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  smooth_quartz_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  granite_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  andesite_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  red_nether_brick_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  polished_andesite_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  diorite_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  polished_granite_slab[type=top,bottom,double;waterlogged]#3 smooth_red_sandstone_slab[type=top,bottom,double;waterlogged]#3
+  mossy_stone_brick_slab[type=top,bottom,double;waterlogged]#3 polished_diorite_slab[type=top,bottom,double;waterlogged]#3
+  mossy_cobblestone_slab[type=top,bottom,double;waterlogged]#3 end_stone_brick_slab[type=top,bottom,double;waterlogged]#3
+  smooth_sandstone_slab[type=top,bottom,double;waterlogged]#3 smooth_quartz_slab[type=top,bottom,double;waterlogged]#3
+  granite_slab[type=top,bottom,double;waterlogged]#3 andesite_slab[type=top,bottom,double;waterlogged]#3
+  red_nether_brick_slab[type=top,bottom,double;waterlogged]#3 polished_andesite_slab[type=top,bottom,double;waterlogged]#3
+  diorite_slab[type=top,bottom,double;waterlogged]#3 brick_wall[east;north;south;up;waterlogged;west]#59
+  prismarine_wall[east;north;south;up;waterlogged;west]#59 red_sandstone_wall[east;north;south;up;waterlogged;west]#59
+  mossy_stone_brick_wall[east;north;south;up;waterlogged;west]#59 granite_wall[east;north;south;up;waterlogged;west]#59
+  stone_brick_wall[east;north;south;up;waterlogged;west]#59 nether_brick_wall[east;north;south;up;waterlogged;west]#59
+  andesite_wall[east;north;south;up;waterlogged;west]#59 red_nether_brick_wall[east;north;south;up;waterlogged;west]#59
+  sandstone_wall[east;north;south;up;waterlogged;west]#59 end_stone_brick_wall[east;north;south;up;waterlogged;west]#59
+  diorite_wall[east;north;south;up;waterlogged;west]#59 scaffolding[bottom;distance=0-7;waterlogged]#31 loom[facing=north,south,west,east]
+  barrel[facing=north,east,south,west,up,down;open]#1 smoker[facing=north,south,west,east;lit]#1
+  blast_furnace[facing=north,south,west,east;lit]#1 cartography_table fletching_table
+  grindstone[face=floor,wall,ceiling;facing=north,south,west,east]#4 lectern[facing=north,south,west,east;has_book;powered]#3 smithing_table
+  stonecutter[facing=north,south,west,east] bell[attachment=floor,ceiling,single_wall,double_wall;facing=north,south,west,east]
+  lantern[hanging]#1 campfire[facing=north,south,west,east;lit;signal_fire;waterlogged]#3 sweet_berry_bush[age=0-3]
+at 674 put jigsaw[facing=north,east,south,west,up,down]#4 composter[level=0-8]
+= 480 1.14.1
+= 485 1.14.2
+= 490 1.14.3
+= 498 1.14.4
+= 573 1.15
+at 669 drop 1 put bell[attachment=floor,ceiling,single_wall,double_wall;facing=north,south,west,east;powered]#1
+at 676 put bee_nest[facing=north,south,west,east;honey_level=0-5] beehive[facing=north,south,west,east;honey_level=0-5] honey_block
+  honeycomb_block
+= 575 1.15.1
+= 578 1.15.2
+= 735 1.16
+at 34 put nether_gold_ore
+at 144 put soul_fire
+at 195 put soul_soil basalt[axis=x,y,z]#1 polished_basalt[axis=x,y,z]#1 soul_torch soul_wall_torch[facing=north,south,west,east]
+at 242 put chain[waterlogged]#1
+at 279 drop 2 put cobblestone_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3
+  mossy_cobblestone_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3
+at 654 drop 12 put brick_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3
+  prismarine_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3
+  red_sandstone_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3
+  mossy_stone_brick_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3
+  granite_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3
+  stone_brick_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3
+  nether_brick_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3
+  andesite_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3
+  red_nether_brick_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3
+  sandstone_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3
+  end_stone_brick_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3
+  diorite_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3
+at 679 put soul_lantern[hanging]#1
+at 681 put soul_campfire[facing=north,south,west,east;lit;signal_fire;waterlogged]#3
+at 683 put warped_stem[axis=x,y,z]#1 stripped_warped_stem[axis=x,y,z]#1 warped_hyphae[axis=x,y,z]#1 stripped_warped_hyphae[axis=x,y,z]#1
+  warped_nylium warped_fungus warped_wart_block warped_roots nether_sprouts crimson_stem[axis=x,y,z]#1 stripped_crimson_stem[axis=x,y,z]#1
+  crimson_hyphae[axis=x,y,z]#1 stripped_crimson_hyphae[axis=x,y,z]#1 crimson_nylium crimson_fungus shroomlight weeping_vines[age=0-25]
+  weeping_vines_plant twisting_vines[age=0-25] twisting_vines_plant crimson_roots crimson_planks warped_planks
+  crimson_slab[type=top,bottom,double;waterlogged]#3 warped_slab[type=top,bottom,double;waterlogged]#3 crimson_pressure_plate[powered]#1
+  warped_pressure_plate[powered]#1 crimson_fence[east;north;south;waterlogged;west]#31 warped_fence[east;north;south;waterlogged;west]#31
+  crimson_trapdoor[facing=north,south,west,east;half=top,bottom;open;powered;waterlogged]#15
+  warped_trapdoor[facing=north,south,west,east;half=top,bottom;open;powered;waterlogged]#15
+  crimson_fence_gate[facing=north,south,west,east;in_wall;open;powered]#7
+  warped_fence_gate[facing=north,south,west,east;in_wall;open;powered]#7
+  crimson_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  warped_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  crimson_button[face=floor,wall,ceiling;facing=north,south,west,east;powered]#9
+  warped_button[face=floor,wall,ceiling;facing=north,south,west,east;powered]#9
+  crimson_door[facing=north,south,west,east;half=upper,lower;hinge=left,right;open;powered]#11
+  warped_door[facing=north,south,west,east;half=upper,lower;hinge=left,right;open;powered]#11 crimson_sign[rotation=0-15;waterlogged]#1
+  warped_sign[rotation=0-15;waterlogged]#1 crimson_wall_sign[facing=north,south,west,east;waterlogged]#1
+  warped_wall_sign[facing=north,south,west,east;waterlogged]#1
+at 727 drop 1 put
+  jigsaw[orientation=down_east,down_north,down_south,down_west,up_east,up_north,up_south,up_west,west_up,east_up,north_up,south_up]#10
+at 729 put target[power=0-15]
+at 734 put netherite_block ancient_debris crying_obsidian respawn_anchor[charges=0-4] potted_crimson_fungus potted_warped_fungus
+  potted_crimson_roots potted_warped_roots lodestone blackstone
+  blackstone_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  blackstone_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3
+  blackstone_slab[type=top,bottom,double;waterlogged]#3 polished_blackstone polished_blackstone_bricks cracked_polished_blackstone_bricks
+  chiseled_polished_blackstone polished_blackstone_brick_slab[type=top,bottom,double;waterlogged]#3
+  polished_blackstone_brick_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  polished_blackstone_brick_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3
+  gilded_blackstone
+  polished_blackstone_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  polished_blackstone_slab[type=top,bottom,double;waterlogged]#3 polished_blackstone_pressure_plate[powered]#1
+  polished_blackstone_button[face=floor,wall,ceiling;facing=north,south,west,east;powered]#9
+  polished_blackstone_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3
+  chiseled_nether_bricks cracked_nether_bricks quartz_bricks
+= 736 1.16.1
+= 751 1.16.2
+at 242 drop 1 put chain[axis=x,y,z;waterlogged]#3
+at 678 drop 2 put lantern[hanging;waterlogged]#3 soul_lantern[hanging;waterlogged]#3
+= 753 1.16.3
+= 754 1.16.5
+= 755 1.17
+at 32 put deepslate_gold_ore
+at 34 put deepslate_iron_ore
+at 36 put deepslate_coal_ore
+at 68 put azalea_leaves[distance=1-7;persistent]#13 flowering_azalea_leaves[distance=1-7;persistent]#13
+at 74 put deepslate_lapis_ore
+at 97 drop 2 put
+  powered_rail[powered;shape=north_south,east_west,ascending_east,ascending_west,ascending_north,ascending_south;waterlogged]#13
+  detector_rail[powered;shape=north_south,east_west,ascending_east,ascending_west,ascending_north,ascending_south;waterlogged]#13
+at 156 put deepslate_diamond_ore
+at 170 drop 1 put
+  rail[shape=north_south,east_west,ascending_east,ascending_west,ascending_north,ascending_south,south_east,south_west,north_west,north_east;waterlogged]#1
+at 188 put deepslate_redstone_ore[lit]#1
+at 258 put glow_lichen[down;east;north;south;up;waterlogged;west]#127
+at 270 drop 1 put cauldron water_cauldron[level=1-3] lava_cauldron powder_snow_cauldron[level=1-3]
+at 282 put deepslate_emerald_ore
+at 354 drop 1 put
+  activator_rail[powered;shape=north_south,east_west,ascending_east,ascending_west,ascending_north,ascending_south;waterlogged]#13
+at 392 put light[level=0-15;waterlogged]#31
+at 512 drop 1 put dirt_path
+at 740 drop 1 put structure_block[mode=save,load,corner,data]#1
+at 777 put candle[candles=1-4;lit;waterlogged]#3 white_candle[candles=1-4;lit;waterlogged]#3 orange_candle[candles=1-4;lit;waterlogged]#3
+  magenta_candle[candles=1-4;lit;waterlogged]#3 light_blue_candle[candles=1-4;lit;waterlogged]#3 yellow_candle[candles=1-4;lit;waterlogged]#3
+  lime_candle[candles=1-4;lit;waterlogged]#3 pink_candle[candles=1-4;lit;waterlogged]#3 gray_candle[candles=1-4;lit;waterlogged]#3
+  light_gray_candle[candles=1-4;lit;waterlogged]#3 cyan_candle[candles=1-4;lit;waterlogged]#3 purple_candle[candles=1-4;lit;waterlogged]#3
+  blue_candle[candles=1-4;lit;waterlogged]#3 brown_candle[candles=1-4;lit;waterlogged]#3 green_candle[candles=1-4;lit;waterlogged]#3
+  red_candle[candles=1-4;lit;waterlogged]#3 black_candle[candles=1-4;lit;waterlogged]#3 candle_cake[lit]#1 white_candle_cake[lit]#1
+  orange_candle_cake[lit]#1 magenta_candle_cake[lit]#1 light_blue_candle_cake[lit]#1 yellow_candle_cake[lit]#1 lime_candle_cake[lit]#1
+  pink_candle_cake[lit]#1 gray_candle_cake[lit]#1 light_gray_candle_cake[lit]#1 cyan_candle_cake[lit]#1 purple_candle_cake[lit]#1
+  blue_candle_cake[lit]#1 brown_candle_cake[lit]#1 green_candle_cake[lit]#1 red_candle_cake[lit]#1 black_candle_cake[lit]#1 amethyst_block
+  budding_amethyst amethyst_cluster[facing=north,east,south,west,up,down;waterlogged]#9
+  large_amethyst_bud[facing=north,east,south,west,up,down;waterlogged]#9
+  medium_amethyst_bud[facing=north,east,south,west,up,down;waterlogged]#9
+  small_amethyst_bud[facing=north,east,south,west,up,down;waterlogged]#9 tuff calcite tinted_glass powder_snow
+  sculk_sensor[power=0-15;sculk_sensor_phase=inactive,active,cooldown;waterlogged]#1 oxidized_copper weathered_copper exposed_copper
+  copper_block copper_ore deepslate_copper_ore oxidized_cut_copper weathered_cut_copper exposed_cut_copper cut_copper
+  oxidized_cut_copper_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  weathered_cut_copper_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  exposed_cut_copper_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  cut_copper_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  oxidized_cut_copper_slab[type=top,bottom,double;waterlogged]#3 weathered_cut_copper_slab[type=top,bottom,double;waterlogged]#3
+  exposed_cut_copper_slab[type=top,bottom,double;waterlogged]#3 cut_copper_slab[type=top,bottom,double;waterlogged]#3 waxed_copper_block
+  waxed_weathered_copper waxed_exposed_copper waxed_oxidized_copper waxed_oxidized_cut_copper waxed_weathered_cut_copper
+  waxed_exposed_cut_copper waxed_cut_copper
+  waxed_oxidized_cut_copper_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  waxed_weathered_cut_copper_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  waxed_exposed_cut_copper_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  waxed_cut_copper_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  waxed_oxidized_cut_copper_slab[type=top,bottom,double;waterlogged]#3 waxed_weathered_cut_copper_slab[type=top,bottom,double;waterlogged]#3
+  waxed_exposed_cut_copper_slab[type=top,bottom,double;waterlogged]#3 waxed_cut_copper_slab[type=top,bottom,double;waterlogged]#3
+  lightning_rod[facing=north,east,south,west,up,down;powered;waterlogged]#19
+  pointed_dripstone[thickness=tip_merge,tip,frustum,middle,base;vertical_direction=up,down;waterlogged]#5 dripstone_block
+  cave_vines[age=0-25;berries]#1 cave_vines_plant[berries]#1 spore_blossom azalea flowering_azalea moss_carpet moss_block
+  big_dripleaf[facing=north,south,west,east;tilt=none,unstable,partial,full;waterlogged]#1
+  big_dripleaf_stem[facing=north,south,west,east;waterlogged]#1 small_dripleaf[facing=north,south,west,east;half=upper,lower;waterlogged]#3
+  hanging_roots[waterlogged]#1 rooted_dirt deepslate[axis=x,y,z]#1 cobbled_deepslate
+  cobbled_deepslate_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  cobbled_deepslate_slab[type=top,bottom,double;waterlogged]#3
+  cobbled_deepslate_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3 polished_deepslate
+  polished_deepslate_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  polished_deepslate_slab[type=top,bottom,double;waterlogged]#3
+  polished_deepslate_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3 deepslate_tiles
+  deepslate_tile_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  deepslate_tile_slab[type=top,bottom,double;waterlogged]#3
+  deepslate_tile_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3 deepslate_bricks
+  deepslate_brick_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  deepslate_brick_slab[type=top,bottom,double;waterlogged]#3
+  deepslate_brick_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3 chiseled_deepslate
+  cracked_deepslate_bricks cracked_deepslate_tiles infested_deepslate[axis=x,y,z]#1 smooth_basalt raw_iron_block raw_copper_block
+  raw_gold_block potted_azalea_bush potted_flowering_azalea_bush
+= 756 1.17.1
+= 757 1.18.1
+= 758 1.18.2
+= 759 1.19
+at 19 put mangrove_planks
+at 26 put mangrove_propagule[age=0-4;hanging;stage=0-1;waterlogged]#5
+at 46 put mangrove_log[axis=x,y,z]#1 mangrove_roots[waterlogged]#1 muddy_mangrove_roots[axis=x,y,z]#1
+at 55 put stripped_mangrove_log[axis=x,y,z]#1
+at 62 put mangrove_wood[axis=x,y,z]#1
+at 69 drop 8 put stripped_mangrove_wood[axis=x,y,z]#1 oak_leaves[distance=1-7;persistent;waterlogged]#27
+  spruce_leaves[distance=1-7;persistent;waterlogged]#27 birch_leaves[distance=1-7;persistent;waterlogged]#27
+  jungle_leaves[distance=1-7;persistent;waterlogged]#27 acacia_leaves[distance=1-7;persistent;waterlogged]#27
+  dark_oak_leaves[distance=1-7;persistent;waterlogged]#27 mangrove_leaves[distance=1-7;persistent;waterlogged]#27
+  azalea_leaves[distance=1-7;persistent;waterlogged]#27 flowering_azalea_leaves[distance=1-7;persistent;waterlogged]#27
+at 177 put mangrove_sign[rotation=0-15;waterlogged]#1
+at 188 put mangrove_wall_sign[facing=north,south,west,east;waterlogged]#1
+at 198 put mangrove_pressure_plate[powered]#1
+at 248 put mangrove_trapdoor[facing=north,south,west,east;half=top,bottom;open;powered;waterlogged]#15
+at 253 put packed_mud mud_bricks
+at 277 put
+  mud_brick_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+at 317 put potted_mangrove_propagule
+at 344 put mangrove_button[face=floor,wall,ceiling;facing=north,south,west,east;powered]#9
+at 408 put
+  mangrove_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+at 491 put mangrove_slab[type=top,bottom,double;waterlogged]#3
+at 500 put mud_brick_slab[type=top,bottom,double;waterlogged]#3
+at 515 put mangrove_fence_gate[facing=north,south,west,east;in_wall;open;powered]#7
+at 521 put mangrove_fence[east;north;south;waterlogged;west]#31
+at 527 put mangrove_door[facing=north,south,west,east;half=upper,lower;hinge=left,right;open;powered]#11
+at 698 put mud_brick_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3
+at 847 put sculk sculk_vein[down;east;north;south;up;waterlogged;west]#127 sculk_catalyst[bloom]#1
+  sculk_shrieker[can_summon;shrieking;waterlogged]#7
+at 900 put mud
+at 928 put ochre_froglight[axis=x,y,z]#1 verdant_froglight[axis=x,y,z]#1 pearlescent_froglight[axis=x,y,z]#1 frogspawn reinforced_deepslate
+= 760 1.19.2
+= 761 1.19.3
+at 20 put bamboo_planks bamboo_mosaic
+at 51 put bamboo_block[axis=x,y,z]#1
+at 59 put stripped_bamboo_block[axis=x,y,z]#1
+at 93 drop 1 put
+  note_block[instrument=harp,basedrum,snare,hat,bass,flute,bell,guitar,chime,xylophone,iron_xylophone,cow_bell,didgeridoo,bit,banjo,pling,zombie,skeleton,creeper,dragon,wither_skeleton,piglin,custom_head;note=0-24;powered]#1
+at 158 put
+  chiseled_bookshelf[facing=north,south,west,east;slot_0_occupied;slot_1_occupied;slot_2_occupied;slot_3_occupied;slot_4_occupied;slot_5_occupied]#63
+at 183 put bamboo_sign[rotation=0-15;waterlogged]#1
+at 195 put bamboo_wall_sign[facing=north,south,west,east;waterlogged]#1 oak_hanging_sign[attached;rotation=0-15;waterlogged]#33
+  spruce_hanging_sign[attached;rotation=0-15;waterlogged]#33 birch_hanging_sign[attached;rotation=0-15;waterlogged]#33
+  acacia_hanging_sign[attached;rotation=0-15;waterlogged]#33 jungle_hanging_sign[attached;rotation=0-15;waterlogged]#33
+  dark_oak_hanging_sign[attached;rotation=0-15;waterlogged]#33 crimson_hanging_sign[attached;rotation=0-15;waterlogged]#33
+  warped_hanging_sign[attached;rotation=0-15;waterlogged]#33 mangrove_hanging_sign[attached;rotation=0-15;waterlogged]#33
+  bamboo_hanging_sign[attached;rotation=0-15;waterlogged]#33 oak_wall_hanging_sign[facing=north,south,west,east;waterlogged]#1
+  spruce_wall_hanging_sign[facing=north,south,west,east;waterlogged]#1 birch_wall_hanging_sign[facing=north,south,west,east;waterlogged]#1
+  acacia_wall_hanging_sign[facing=north,south,west,east;waterlogged]#1 jungle_wall_hanging_sign[facing=north,south,west,east;waterlogged]#1
+  dark_oak_wall_hanging_sign[facing=north,south,west,east;waterlogged]#1
+  mangrove_wall_hanging_sign[facing=north,south,west,east;waterlogged]#1
+  crimson_wall_hanging_sign[facing=north,south,west,east;waterlogged]#1 warped_wall_hanging_sign[facing=north,south,west,east;waterlogged]#1
+  bamboo_wall_hanging_sign[facing=north,south,west,east;waterlogged]#1
+at 226 put bamboo_pressure_plate[powered]#1
+at 277 put bamboo_trapdoor[facing=north,south,west,east;half=top,bottom;open;powered;waterlogged]#15
+at 374 put bamboo_button[face=floor,wall,ceiling;facing=north,south,west,east;powered]#9
+at 387 put piglin_head[rotation=0-15] piglin_wall_head[facing=north,south,west,east]
+at 441 put
+  bamboo_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  bamboo_mosaic_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+at 526 put bamboo_slab[type=top,bottom,double;waterlogged]#3 bamboo_mosaic_slab[type=top,bottom,double;waterlogged]#3
+at 552 put bamboo_fence_gate[facing=north,south,west,east;in_wall;open;powered]#7
+at 559 put bamboo_fence[east;north;south;waterlogged;west]#31
+at 566 put bamboo_door[facing=north,south,west,east;half=upper,lower;hinge=left,right;open;powered]#11
+= 762 1.19.4
+at 18 put cherry_planks
+at 28 put cherry_sapling[stage=0-1]
+at 35 put suspicious_sand[dusted=0-3]
+at 50 put cherry_log[axis=x,y,z]#1
+at 60 put stripped_cherry_log[axis=x,y,z]#1
+at 70 put cherry_wood[axis=x,y,z]#1
+at 78 put stripped_cherry_wood[axis=x,y,z]#1
+at 86 put cherry_leaves[distance=1-7;persistent;waterlogged]#27
+at 147 put torchflower
+at 189 put cherry_sign[rotation=0-15;waterlogged]#1
+at 202 put cherry_wall_sign[facing=north,south,west,east;waterlogged]#1
+at 211 put cherry_hanging_sign[attached;rotation=0-15;waterlogged]#33
+at 222 put cherry_wall_hanging_sign[facing=north,south,west,east;waterlogged]#1
+at 237 put cherry_pressure_plate[powered]#1
+at 289 put cherry_trapdoor[facing=north,south,west,east;half=top,bottom;open;powered;waterlogged]#15
+at 355 put potted_torchflower
+at 361 put potted_cherry_sapling
+at 389 put cherry_button[face=floor,wall,ceiling;facing=north,south,west,east;powered]#9
+at 457 put
+  cherry_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+at 543 put cherry_slab[type=top,bottom,double;waterlogged]#3
+at 570 put cherry_fence_gate[facing=north,south,west,east;in_wall;open;powered]#7
+at 578 put cherry_fence[east;north;south;waterlogged;west]#31
+at 586 put cherry_door[facing=north,south,west,east;half=upper,lower;hinge=left,right;open;powered]#11
+at 597 put torchflower_crop[age=0-2]
+at 957 put pink_petals[facing=north,south,west,east;flower_amount=1-4]
+at 997 put decorated_pot[facing=north,south,west,east;waterlogged]#1
+= 763 1.20.1
+at 38 put suspicious_gravel[dusted=0-3]
+at 598 drop 1 put torchflower_crop[age=0-1] pitcher_crop[age=0-4;half=upper,lower]#1 pitcher_plant[half=upper,lower]#1
+at 682 put sniffer_egg[hatch=0-2]
+at 914 put calibrated_sculk_sensor[facing=north,south,west,east;power=0-15;sculk_sensor_phase=inactive,active,cooldown;waterlogged]#1
+at 1002 drop 1 put decorated_pot[cracked;facing=north,south,west,east;waterlogged]#9
+= 764 1.20.2
+at 394 drop 14 put skeleton_skull[powered;rotation=0-15]#16 skeleton_wall_skull[facing=north,south,west,east;powered]#1
+  wither_skeleton_skull[powered;rotation=0-15]#16 wither_skeleton_wall_skull[facing=north,south,west,east;powered]#1
+  zombie_head[powered;rotation=0-15]#16 zombie_wall_head[facing=north,south,west,east;powered]#1 player_head[powered;rotation=0-15]#16
+  player_wall_head[facing=north,south,west,east;powered]#1 creeper_head[powered;rotation=0-15]#16
+  creeper_wall_head[facing=north,south,west,east;powered]#1 dragon_head[powered;rotation=0-15]#16
+  dragon_wall_head[facing=north,south,west,east;powered]#1 piglin_head[powered;rotation=0-15]#16
+  piglin_wall_head[facing=north,south,west,east;powered]#1
+at 464 drop 1 put barrier[waterlogged]#1
+= 765 1.20.4
+at 123 drop 1 put short_grass
+at 255 drop 1
+at 311 put pumpkin
+at 910 put tuff_slab[type=top,bottom,double;waterlogged]#3
+  tuff_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  tuff_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3 polished_tuff
+  polished_tuff_slab[type=top,bottom,double;waterlogged]#3
+  polished_tuff_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  polished_tuff_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3 chiseled_tuff
+  tuff_bricks tuff_brick_slab[type=top,bottom,double;waterlogged]#3
+  tuff_brick_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  tuff_brick_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3 chiseled_tuff_bricks
+at 932 put copper_block exposed_copper weathered_copper
+at 936 drop 3
+at 942 put oxidized_chiseled_copper weathered_chiseled_copper exposed_chiseled_copper chiseled_copper waxed_oxidized_chiseled_copper
+  waxed_weathered_chiseled_copper waxed_exposed_chiseled_copper waxed_chiseled_copper
+at 974 put copper_door[facing=north,south,west,east;half=upper,lower;hinge=left,right;open;powered]#11
+  exposed_copper_door[facing=north,south,west,east;half=upper,lower;hinge=left,right;open;powered]#11
+  oxidized_copper_door[facing=north,south,west,east;half=upper,lower;hinge=left,right;open;powered]#11
+  weathered_copper_door[facing=north,south,west,east;half=upper,lower;hinge=left,right;open;powered]#11
+  waxed_copper_door[facing=north,south,west,east;half=upper,lower;hinge=left,right;open;powered]#11
+  waxed_exposed_copper_door[facing=north,south,west,east;half=upper,lower;hinge=left,right;open;powered]#11
+  waxed_oxidized_copper_door[facing=north,south,west,east;half=upper,lower;hinge=left,right;open;powered]#11
+  waxed_weathered_copper_door[facing=north,south,west,east;half=upper,lower;hinge=left,right;open;powered]#11
+  copper_trapdoor[facing=north,south,west,east;half=top,bottom;open;powered;waterlogged]#15
+  exposed_copper_trapdoor[facing=north,south,west,east;half=top,bottom;open;powered;waterlogged]#15
+  oxidized_copper_trapdoor[facing=north,south,west,east;half=top,bottom;open;powered;waterlogged]#15
+  weathered_copper_trapdoor[facing=north,south,west,east;half=top,bottom;open;powered;waterlogged]#15
+  waxed_copper_trapdoor[facing=north,south,west,east;half=top,bottom;open;powered;waterlogged]#15
+  waxed_exposed_copper_trapdoor[facing=north,south,west,east;half=top,bottom;open;powered;waterlogged]#15
+  waxed_oxidized_copper_trapdoor[facing=north,south,west,east;half=top,bottom;open;powered;waterlogged]#15
+  waxed_weathered_copper_trapdoor[facing=north,south,west,east;half=top,bottom;open;powered;waterlogged]#15 copper_grate[waterlogged]#1
+  exposed_copper_grate[waterlogged]#1 weathered_copper_grate[waterlogged]#1 oxidized_copper_grate[waterlogged]#1
+  waxed_copper_grate[waterlogged]#1 waxed_exposed_copper_grate[waterlogged]#1 waxed_weathered_copper_grate[waterlogged]#1
+  waxed_oxidized_copper_grate[waterlogged]#1 copper_bulb[lit;powered]#3 exposed_copper_bulb[lit;powered]#3
+  weathered_copper_bulb[lit;powered]#3 oxidized_copper_bulb[lit;powered]#3 waxed_copper_bulb[lit;powered]#3
+  waxed_exposed_copper_bulb[lit;powered]#3 waxed_weathered_copper_bulb[lit;powered]#3 waxed_oxidized_copper_bulb[lit;powered]#3
+at 1056 put
+  crafter[crafting;orientation=down_east,down_north,down_south,down_west,up_east,up_north,up_south,up_west,west_up,east_up,north_up,south_up;triggered]#45
+  trial_spawner[trial_spawner_state=inactive,waiting_for_players,active,waiting_for_reward_ejection,ejecting_reward,cooldown]
+= 766 1.20.6
+at 1057 drop 1 put
+  trial_spawner[ominous;trial_spawner_state=inactive,waiting_for_players,active,waiting_for_reward_ejection,ejecting_reward,cooldown]#6
+  vault[facing=north,south,west,east;ominous;vault_state=inactive,active,unlocking,ejecting]#4 heavy_core[waterlogged]#1
+= 767 1.21.1
+= 768 1.21.3
+at 20 put pale_oak_wood[axis=x,y,z]#1 pale_oak_planks
+at 32 put pale_oak_sapling[stage=0-1]
+at 56 put pale_oak_log[axis=x,y,z]#1
+at 67 put stripped_pale_oak_log[axis=x,y,z]#1
+at 86 put stripped_pale_oak_wood[axis=x,y,z]#1
+at 95 put pale_oak_leaves[distance=1-7;persistent;waterlogged]#27
+at 183 put creaking_heart[axis=x,y,z;creaking=disabled,dormant,active]#3
+at 201 put pale_oak_sign[rotation=0-15;waterlogged]#1
+at 215 put pale_oak_wall_sign[facing=north,south,west,east;waterlogged]#1
+at 225 put pale_oak_hanging_sign[attached;rotation=0-15;waterlogged]#33
+at 237 put pale_oak_wall_hanging_sign[facing=north,south,west,east;waterlogged]#1
+at 252 put pale_oak_pressure_plate[powered]#1
+at 304 put pale_oak_trapdoor[facing=north,south,west,east;half=top,bottom;open;powered;waterlogged]#15
+at 378 put potted_pale_oak_sapling
+at 407 put pale_oak_button[face=floor,wall,ceiling;facing=north,south,west,east;powered]#9
+at 476 put
+  pale_oak_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+at 563 put pale_oak_slab[type=top,bottom,double;waterlogged]#3
+at 591 put pale_oak_fence_gate[facing=north,south,west,east;in_wall;open;powered]#7
+at 600 put pale_oak_fence[east;north;south;waterlogged;west]#31
+at 609 put pale_oak_door[facing=north,south,west,east;half=upper,lower;hinge=left,right;open;powered]#11
+at 1081 put pale_moss_block pale_moss_carpet[bottom;east=none,low,tall;north=none,low,tall;south=none,low,tall;west=none,low,tall]
+  pale_hanging_moss[tip]
+= 769 1.21.4
+at 183 drop 1 put creaking_heart[active;axis=x,y,z;natural]#9
+at 333 put resin_clump[down;east;north;south;up;waterlogged;west]#127
+at 340 put resin_block resin_bricks
+  resin_brick_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  resin_brick_slab[type=top,bottom,double;waterlogged]#3
+  resin_brick_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3 chiseled_resin_bricks
+at 1091 put open_eyeblossom closed_eyeblossom potted_open_eyeblossom potted_closed_eyeblossom
+= 770 1.21.5
+at 133 put bush short_dry_grass tall_dry_grass
+at 186 drop 1 put creaking_heart[axis=x,y,z;creaking_heart_state=uprooted,dormant,awake;natural]#7
+at 267 put cactus_flower
+at 866 put test_block[mode=start,log,fail,accept] test_instance_block
+at 1050 put wildflowers[facing=north,south,west,east;flower_amount=1-4] leaf_litter[facing=north,south,west,east;segment_amount=1-4]
+at 1103 put firefly_bush
+= 771 1.21.6
+at 715 put dried_ghast[facing=north,south,west,east;hydration=0-3;waterlogged]#1
+= 772 1.21.8
+= 773 1.21.10
+at 179 put acacia_shelf[facing=north,south,west,east;powered;side_chain=unconnected,right,center,left;waterlogged]#9
+  bamboo_shelf[facing=north,south,west,east;powered;side_chain=unconnected,right,center,left;waterlogged]#9
+  birch_shelf[facing=north,south,west,east;powered;side_chain=unconnected,right,center,left;waterlogged]#9
+  cherry_shelf[facing=north,south,west,east;powered;side_chain=unconnected,right,center,left;waterlogged]#9
+  crimson_shelf[facing=north,south,west,east;powered;side_chain=unconnected,right,center,left;waterlogged]#9
+  dark_oak_shelf[facing=north,south,west,east;powered;side_chain=unconnected,right,center,left;waterlogged]#9
+  jungle_shelf[facing=north,south,west,east;powered;side_chain=unconnected,right,center,left;waterlogged]#9
+  mangrove_shelf[facing=north,south,west,east;powered;side_chain=unconnected,right,center,left;waterlogged]#9
+  oak_shelf[facing=north,south,west,east;powered;side_chain=unconnected,right,center,left;waterlogged]#9
+  pale_oak_shelf[facing=north,south,west,east;powered;side_chain=unconnected,right,center,left;waterlogged]#9
+  spruce_shelf[facing=north,south,west,east;powered;side_chain=unconnected,right,center,left;waterlogged]#9
+  warped_shelf[facing=north,south,west,east;powered;side_chain=unconnected,right,center,left;waterlogged]#9
+at 291 put copper_torch copper_wall_torch[facing=north,south,west,east]
+at 341 drop 1 put copper_bars[east;north;south;waterlogged;west]#31 exposed_copper_bars[east;north;south;waterlogged;west]#31
+  weathered_copper_bars[east;north;south;waterlogged;west]#31 oxidized_copper_bars[east;north;south;waterlogged;west]#31
+  waxed_copper_bars[east;north;south;waterlogged;west]#31 waxed_exposed_copper_bars[east;north;south;waterlogged;west]#31
+  waxed_weathered_copper_bars[east;north;south;waterlogged;west]#31 waxed_oxidized_copper_bars[east;north;south;waterlogged;west]#31
+  iron_chain[axis=x,y,z;waterlogged]#3 copper_chain[axis=x,y,z;waterlogged]#3 exposed_copper_chain[axis=x,y,z;waterlogged]#3
+  weathered_copper_chain[axis=x,y,z;waterlogged]#3 oxidized_copper_chain[axis=x,y,z;waterlogged]#3
+  waxed_copper_chain[axis=x,y,z;waterlogged]#3 waxed_exposed_copper_chain[axis=x,y,z;waterlogged]#3
+  waxed_weathered_copper_chain[axis=x,y,z;waterlogged]#3 waxed_oxidized_copper_chain[axis=x,y,z;waterlogged]#3
+at 849 put copper_lantern[hanging;waterlogged]#3 exposed_copper_lantern[hanging;waterlogged]#3
+  weathered_copper_lantern[hanging;waterlogged]#3 oxidized_copper_lantern[hanging;waterlogged]#3 waxed_copper_lantern[hanging;waterlogged]#3
+  waxed_exposed_copper_lantern[hanging;waterlogged]#3 waxed_weathered_copper_lantern[hanging;waterlogged]#3
+  waxed_oxidized_copper_lantern[hanging;waterlogged]#3
+at 1079 put copper_chest[facing=north,south,west,east;type=single,left,right;waterlogged]#1
+  exposed_copper_chest[facing=north,south,west,east;type=single,left,right;waterlogged]#1
+  weathered_copper_chest[facing=north,south,west,east;type=single,left,right;waterlogged]#1
+  oxidized_copper_chest[facing=north,south,west,east;type=single,left,right;waterlogged]#1
+  waxed_copper_chest[facing=north,south,west,east;type=single,left,right;waterlogged]#1
+  waxed_exposed_copper_chest[facing=north,south,west,east;type=single,left,right;waterlogged]#1
+  waxed_weathered_copper_chest[facing=north,south,west,east;type=single,left,right;waterlogged]#1
+  waxed_oxidized_copper_chest[facing=north,south,west,east;type=single,left,right;waterlogged]#1
+  copper_golem_statue[copper_golem_pose=standing,sitting,running,star;facing=north,south,west,east;waterlogged]#1
+  exposed_copper_golem_statue[copper_golem_pose=standing,sitting,running,star;facing=north,south,west,east;waterlogged]#1
+  weathered_copper_golem_statue[copper_golem_pose=standing,sitting,running,star;facing=north,south,west,east;waterlogged]#1
+  oxidized_copper_golem_statue[copper_golem_pose=standing,sitting,running,star;facing=north,south,west,east;waterlogged]#1
+  waxed_copper_golem_statue[copper_golem_pose=standing,sitting,running,star;facing=north,south,west,east;waterlogged]#1
+  waxed_exposed_copper_golem_statue[copper_golem_pose=standing,sitting,running,star;facing=north,south,west,east;waterlogged]#1
+  waxed_weathered_copper_golem_statue[copper_golem_pose=standing,sitting,running,star;facing=north,south,west,east;waterlogged]#1
+  waxed_oxidized_copper_golem_statue[copper_golem_pose=standing,sitting,running,star;facing=north,south,west,east;waterlogged]#1
+at 1096 put exposed_lightning_rod[facing=north,east,south,west,up,down;powered;waterlogged]#19
+  weathered_lightning_rod[facing=north,east,south,west,up,down;powered;waterlogged]#19
+  oxidized_lightning_rod[facing=north,east,south,west,up,down;powered;waterlogged]#19
+  waxed_lightning_rod[facing=north,east,south,west,up,down;powered;waterlogged]#19
+  waxed_exposed_lightning_rod[facing=north,east,south,west,up,down;powered;waterlogged]#19
+  waxed_weathered_lightning_rod[facing=north,east,south,west,up,down;powered;waterlogged]#19
+  waxed_oxidized_lightning_rod[facing=north,east,south,west,up,down;powered;waterlogged]#19
+= 774 1.21.11
+= 775 26.1.2
+at 109 drop 1 put
+  note_block[instrument=harp,basedrum,snare,hat,bass,flute,bell,guitar,chime,xylophone,iron_xylophone,cow_bell,didgeridoo,bit,banjo,pling,trumpet,trumpet_exposed,trumpet_oxidized,trumpet_weathered,zombie,skeleton,creeper,dragon,wither_skeleton,piglin,custom_head;note=0-24;powered]#1
+at 158 put golden_dandelion
+at 210 drop 10 put oak_sign[rotation=0-15;waterlogged]#17 spruce_sign[rotation=0-15;waterlogged]#17 birch_sign[rotation=0-15;waterlogged]#17
+  acacia_sign[rotation=0-15;waterlogged]#17 cherry_sign[rotation=0-15;waterlogged]#17 jungle_sign[rotation=0-15;waterlogged]#17
+  dark_oak_sign[rotation=0-15;waterlogged]#17 pale_oak_sign[rotation=0-15;waterlogged]#17 mangrove_sign[rotation=0-15;waterlogged]#17
+  bamboo_sign[rotation=0-15;waterlogged]#17
+at 234 drop 12 put oak_hanging_sign[attached;rotation=0-15;waterlogged]#49 spruce_hanging_sign[attached;rotation=0-15;waterlogged]#49
+  birch_hanging_sign[attached;rotation=0-15;waterlogged]#49 acacia_hanging_sign[attached;rotation=0-15;waterlogged]#49
+  cherry_hanging_sign[attached;rotation=0-15;waterlogged]#49 jungle_hanging_sign[attached;rotation=0-15;waterlogged]#49
+  dark_oak_hanging_sign[attached;rotation=0-15;waterlogged]#49 pale_oak_hanging_sign[attached;rotation=0-15;waterlogged]#49
+  crimson_hanging_sign[attached;rotation=0-15;waterlogged]#49 warped_hanging_sign[attached;rotation=0-15;waterlogged]#49
+  mangrove_hanging_sign[attached;rotation=0-15;waterlogged]#49 bamboo_hanging_sign[attached;rotation=0-15;waterlogged]#49
+at 424 put potted_golden_dandelion
+at 563 drop 16 put white_banner[rotation=0-15]#8 orange_banner[rotation=0-15]#8 magenta_banner[rotation=0-15]#8
+  light_blue_banner[rotation=0-15]#8 yellow_banner[rotation=0-15]#8 lime_banner[rotation=0-15]#8 pink_banner[rotation=0-15]#8
+  gray_banner[rotation=0-15]#8 light_gray_banner[rotation=0-15]#8 cyan_banner[rotation=0-15]#8 purple_banner[rotation=0-15]#8
+  blue_banner[rotation=0-15]#8 brown_banner[rotation=0-15]#8 green_banner[rotation=0-15]#8 red_banner[rotation=0-15]#8
+  black_banner[rotation=0-15]#8
+at 901 drop 2 put crimson_sign[rotation=0-15;waterlogged]#17 warped_sign[rotation=0-15;waterlogged]#17
+= 776 26.2
+at 998 put sulfur potent_sulfur[potent_sulfur_state=dry,wet,dormant,erupting,continuous] sulfur_slab[type=top,bottom,double;waterlogged]#3
+  sulfur_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  sulfur_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3 polished_sulfur
+  polished_sulfur_slab[type=top,bottom,double;waterlogged]#3
+  polished_sulfur_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  polished_sulfur_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3 sulfur_bricks
+  sulfur_brick_slab[type=top,bottom,double;waterlogged]#3
+  sulfur_brick_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  sulfur_brick_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3 chiseled_sulfur cinnabar
+  cinnabar_slab[type=top,bottom,double;waterlogged]#3
+  cinnabar_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  cinnabar_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3 polished_cinnabar
+  polished_cinnabar_slab[type=top,bottom,double;waterlogged]#3
+  polished_cinnabar_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  polished_cinnabar_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3 cinnabar_bricks
+  cinnabar_brick_slab[type=top,bottom,double;waterlogged]#3
+  cinnabar_brick_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  cinnabar_brick_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3 chiseled_cinnabar
+at 1038 put waxed_copper_block waxed_exposed_copper waxed_weathered_copper waxed_oxidized_copper
+at 1044 put cut_copper exposed_cut_copper weathered_cut_copper
+at 1048 drop 3 put waxed_cut_copper waxed_exposed_cut_copper waxed_weathered_cut_copper waxed_oxidized_cut_copper chiseled_copper
+  exposed_chiseled_copper weathered_chiseled_copper
+at 1056 drop 3 put waxed_chiseled_copper waxed_exposed_chiseled_copper waxed_weathered_chiseled_copper
+at 1060 drop 3 put
+  cut_copper_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  exposed_cut_copper_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  weathered_cut_copper_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+at 1064 drop 3 put
+  waxed_cut_copper_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  waxed_exposed_cut_copper_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  waxed_weathered_cut_copper_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  waxed_oxidized_cut_copper_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  cut_copper_slab[type=top,bottom,double;waterlogged]#3 exposed_cut_copper_slab[type=top,bottom,double;waterlogged]#3
+  weathered_cut_copper_slab[type=top,bottom,double;waterlogged]#3
+at 1072 drop 15 put waxed_cut_copper_slab[type=top,bottom,double;waterlogged]#3
+  waxed_exposed_cut_copper_slab[type=top,bottom,double;waterlogged]#3 waxed_weathered_cut_copper_slab[type=top,bottom,double;waterlogged]#3
+at 1076 drop 3
+at 1078 put weathered_copper_door[facing=north,south,west,east;half=upper,lower;hinge=left,right;open;powered]#11
+at 1080 drop 1
+at 1082 put waxed_weathered_copper_door[facing=north,south,west,east;half=upper,lower;hinge=left,right;open;powered]#11
+at 1084 drop 1
+at 1086 put weathered_copper_trapdoor[facing=north,south,west,east;half=top,bottom;open;powered;waterlogged]#15
+at 1088 drop 1
+at 1090 put waxed_weathered_copper_trapdoor[facing=north,south,west,east;half=top,bottom;open;powered;waterlogged]#15
+at 1092 drop 1
+at 1132 put dripstone_block
+at 1134 drop 1 put sulfur_spike[thickness=tip_merge,tip,frustum,middle,base;vertical_direction=up,down;waterlogged]#5
+= 777 26.3
+at 23 put poplar_planks
+at 35 put poplar_sapling[stage=0-1]
+at 60 put poplar_log[axis=x,y,z]#1
+at 73 put stripped_poplar_log[axis=x,y,z]#1
+at 83 put poplar_wood[axis=x,y,z]#1
+at 93 put stripped_poplar_wood[axis=x,y,z]#1
+at 103 put red_poplar_leaves[distance=1-7;persistent;waterlogged]#27 orange_poplar_leaves[distance=1-7;persistent;waterlogged]#27
+  yellow_poplar_leaves[distance=1-7;persistent;waterlogged]#27
+at 135 put straw_bed[facing=north,south,west,east;occupied;part=head,foot]#3
+at 144 put red_shrub
+at 167 put
+  white_wool_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  orange_wool_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  magenta_wool_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  light_blue_wool_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  yellow_wool_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  lime_wool_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  pink_wool_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  gray_wool_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  light_gray_wool_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  cyan_wool_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  purple_wool_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  blue_wool_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  brown_wool_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  green_wool_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  red_wool_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  black_wool_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  white_wool_slab[type=top,bottom,double;waterlogged]#3 orange_wool_slab[type=top,bottom,double;waterlogged]#3
+  magenta_wool_slab[type=top,bottom,double;waterlogged]#3 light_blue_wool_slab[type=top,bottom,double;waterlogged]#3
+  yellow_wool_slab[type=top,bottom,double;waterlogged]#3 lime_wool_slab[type=top,bottom,double;waterlogged]#3
+  pink_wool_slab[type=top,bottom,double;waterlogged]#3 gray_wool_slab[type=top,bottom,double;waterlogged]#3
+  light_gray_wool_slab[type=top,bottom,double;waterlogged]#3 cyan_wool_slab[type=top,bottom,double;waterlogged]#3
+  purple_wool_slab[type=top,bottom,double;waterlogged]#3 blue_wool_slab[type=top,bottom,double;waterlogged]#3
+  brown_wool_slab[type=top,bottom,double;waterlogged]#3 green_wool_slab[type=top,bottom,double;waterlogged]#3
+  red_wool_slab[type=top,bottom,double;waterlogged]#3 black_wool_slab[type=top,bottom,double;waterlogged]#3
+at 233 put poplar_shelf[facing=north,south,west,east;powered;side_chain=unconnected,right,center,left;waterlogged]#9
+at 263 put poplar_sign[rotation=0-15;waterlogged]#17
+at 278 put poplar_wall_sign[facing=north,south,west,east;waterlogged]#1
+at 291 put poplar_hanging_sign[attached;rotation=0-15;waterlogged]#49
+at 302 put poplar_wall_hanging_sign[facing=north,south,west,east;waterlogged]#1
+at 318 put poplar_pressure_plate[powered]#1
+at 374 put poplar_trapdoor[facing=north,south,west,east;half=top,bottom;open;powered;waterlogged]#15
+at 447 put shelf_mushroom[age=0-1;facing=north,south,west,east]
+at 472 put potted_poplar_sapling
+at 504 put poplar_button[face=floor,wall,ceiling;facing=north,south,west,east;powered]#9
+at 574 put
+  poplar_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+at 662 put poplar_slab[type=top,bottom,double;waterlogged]#3
+at 666 drop 1
+at 677 drop 1
+at 678 put smooth_stone_slab[type=top,bottom,double;waterlogged]#3
+at 690 put poplar_fence_gate[facing=north,south,west,east;in_wall;open;powered]#7
+at 700 put poplar_fence[east;north;south;waterlogged;west]#31
+at 710 put poplar_door[facing=north,south,west,east;half=upper,lower;hinge=left,right;open;powered]#11
+at 716 put purpur_slab[type=top,bottom,double;waterlogged]#3
+at 784 put
+  white_concrete_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  orange_concrete_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  magenta_concrete_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  light_blue_concrete_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  yellow_concrete_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  lime_concrete_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  pink_concrete_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  gray_concrete_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  light_gray_concrete_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  cyan_concrete_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  purple_concrete_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  blue_concrete_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  brown_concrete_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  green_concrete_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  red_concrete_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  black_concrete_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  white_concrete_slab[type=top,bottom,double;waterlogged]#3 orange_concrete_slab[type=top,bottom,double;waterlogged]#3
+  magenta_concrete_slab[type=top,bottom,double;waterlogged]#3 light_blue_concrete_slab[type=top,bottom,double;waterlogged]#3
+  yellow_concrete_slab[type=top,bottom,double;waterlogged]#3 lime_concrete_slab[type=top,bottom,double;waterlogged]#3
+  pink_concrete_slab[type=top,bottom,double;waterlogged]#3 gray_concrete_slab[type=top,bottom,double;waterlogged]#3
+  light_gray_concrete_slab[type=top,bottom,double;waterlogged]#3 cyan_concrete_slab[type=top,bottom,double;waterlogged]#3
+  purple_concrete_slab[type=top,bottom,double;waterlogged]#3 blue_concrete_slab[type=top,bottom,double;waterlogged]#3
+  brown_concrete_slab[type=top,bottom,double;waterlogged]#3 green_concrete_slab[type=top,bottom,double;waterlogged]#3
+  red_concrete_slab[type=top,bottom,double;waterlogged]#3 black_concrete_slab[type=top,bottom,double;waterlogged]#3
+= 778 26.4
+at 328 put snow_bricks snow_brick_slab[type=top,bottom,double;waterlogged]#3
+  snow_brick_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  snow_brick_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3
+at 336 drop 1 put jukebox[has_record;playlist_mode]#3
+at 615 put packed_ice_bricks packed_ice_brick_slab[type=top,bottom,double;waterlogged]#3
+  packed_ice_brick_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  packed_ice_brick_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3 chiseled_packed_ice
+at 738 put brittle_ice[age=0-3]
+at 1079 put ice_crystal[facing=north,east,south,west,up,down;waterlogged]#9
+at 1127 put calcite_pillar[axis=x,y,z]#1 calcite_slab[type=top,bottom,double;waterlogged]#3
+  calcite_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  calcite_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3 polished_calcite
+  polished_calcite_slab[type=top,bottom,double;waterlogged]#3
+  polished_calcite_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  polished_calcite_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3
+  polished_calcite_bricks polished_calcite_brick_slab[type=top,bottom,double;waterlogged]#3
+  polished_calcite_brick_stairs[facing=north,south,west,east;half=top,bottom;shape=straight,inner_left,inner_right,outer_left,outer_right;waterlogged]#11
+  polished_calcite_brick_wall[east=none,low,tall;north=none,low,tall;south=none,low,tall;up;waterlogged;west=none,low,tall]#3
+at 1147 put chiseled_soulshale
+at 1247 put icicle[attached;thickness=tip_merge,tip,frustum,middle,base;vertical_direction=up,down;waterlogged]#25
+= 779 26.4.1

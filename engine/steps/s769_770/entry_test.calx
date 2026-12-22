@@ -225,6 +225,18 @@ fn chat_teams_and_advancements_take_their_old_form() {
 }
 
 @test
+fn an_advancement_tab_names_the_file_of_its_background() {
+    var t = translator(State.Play)
+    // One root "r" with empty texts, a stone, a background and no criteria, then nothing removed and no progress.
+    let head = "000101720001080000080000010100000000000001"
+    let tail = "000000000000000000000000"
+    for (newer, older) in [("minecraft:gui/advancements/backgrounds/stone", "minecraft:textures/gui/advancements/backgrounds/stone.png"), ("pack:tabs/one", "pack:textures/tabs/one.png")] {
+        let sent = down(mut t, State.Play, "advancements", "{head}{text(newer)}{tail}01")
+        assert(sent == ["{cb("advancements")}:{head}{text(older)}{tail}"], "{sent}")
+    }
+}
+
+@test
 fn tinted_leaves_fall_as_pale_oak_leaves() {
     var t = translator(State.Play)
     // tinted_leaves (35) with a colour is pale_oak_leaves (34), which has no options.

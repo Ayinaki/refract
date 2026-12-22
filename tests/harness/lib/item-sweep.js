@@ -167,8 +167,10 @@ function echo (protocol, version, payload, header, stack) {
 }
 
 // Names an older game's list has for something else: every bed is red before 1.12, which the list of
-// numbers the harness reads doesn't know, and a stone slab was today's smooth stone slab before 1.14.
-const notYet = (item, protocol) => (protocol < 335 && item.endsWith('_bed')) || (protocol < 477 && item === 'stone_slab')
+// numbers the harness reads doesn't know, nor that dragons had no head in 1.8, and a stone slab was today's
+// smooth stone slab before 1.14.
+const notYet = (item, protocol) => (protocol < 335 && item.endsWith('_bed')) || (protocol < 477 && item === 'stone_slab') ||
+  (protocol === 47 && item === 'dragon_head')
 
 // Before 1.13 there is one spawn egg, and its data says of what mob: a number on 1.8, a name after.
 function egg (protocol, stack) {

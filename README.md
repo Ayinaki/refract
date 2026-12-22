@@ -49,7 +49,8 @@ height, blocks, entities and controls. See [known limits](docs/dev/CALCITE_LIMIT
 ### Newer textures
 
 Players on 1.14 and newer can see every newer item as itself, and on some versions [many newer blocks](docs/BLOCK_LOOKS.md), with a
-small resource pack made and handed out by your server from the textures it fetches from Mojang. See [more about it](plugin/README.md#newer-textures).
+small resource pack made and handed out by your server from the textures it fetches from Mojang. On 1.9 to 1.13.2 it shows about 100
+newer items that don't stack, such as copper tools and spears. See [more about it](plugin/README.md#newer-textures).
 
 **For 1.8 this is off by default**, because of a bug in Minecraft 1.8's own client (1.8.7 to 1.8.9, fixed by
 Mojang in 1.9): the game crashes when a player accepts any server's resource pack and has no folder named

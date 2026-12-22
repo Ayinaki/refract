@@ -58,6 +58,7 @@ function sharedCacheDir () {
  * - `forwardingSecret`: turns on Velocity modern forwarding with this secret; `true` makes one;
  * - `gamemode` (default survival), `viewDistance` (default 4), `compressionThreshold`
  *   (default 256; -1 turns compression off), `properties` and `calciteProperties`: more settings;
+ * - `beside`: other plugins to install, as .calcite files;
  * - `pluginConfig`: the text of plugins/refract/config.toml (docs/dev/DEBUG.md lists what the trace
  *   and debug mode print); without it the plugin writes its defaults;
  * - `fresh`: a server nobody has set up. `server.properties` gets only what a test can't do without
@@ -120,6 +121,10 @@ export async function startCalcite (opts) {
   })
 
   if (opts.plugin) installPlugin(dir, opts.plugin)
+  for (const other of opts.beside ?? []) {
+    fs.mkdirSync(path.join(dir, 'plugins'), { recursive: true })
+    fs.copyFileSync(other, path.join(dir, 'plugins', path.basename(other)), fs.constants.COPYFILE_EXCL)
+  }
   if (opts.capabilities) {
     fs.mkdirSync(path.join(dir, 'plugins'), { recursive: true })
     fs.writeFileSync(path.join(dir, 'plugins', 'capabilities.toml'), opts.capabilities)

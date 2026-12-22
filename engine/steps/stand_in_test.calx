@@ -11,7 +11,7 @@ import pipeline.{Atlas, Mode, Output, Routed, Translator}
 import state.{Bound, State}
 import steps.all.{step_between}
 import types.patch.{MAX_STACK_SIZE, own_word}
-import types.substitute.{StandIn, listed_under, numeric_stand_in, stand_in}
+import types.substitute.{StandIn, listed_under, numeric_stand_in, rarity_color, stand_in}
 import wire.{Reader, Writer, to_hex}
 
 const SERVER: i32 = 779
@@ -136,6 +136,10 @@ fn every_item_comes_back_from_every_client_as_itself() ! Error {
                 let name = own_word(known.name, client) ?? String(known.name)
                 if not shown.contains(MARK) or not shown.contains(to_hex(name.to_bytes())) {
                     wrong.push("{item} isn't called {name}: {shown}")
+                }
+                let (tint, code) = rarity_color(known.rarity, false)
+                if known.name != "" and not shown.contains(to_hex(String(if client < 393 { code } else { tint }).to_bytes())) {
+                    wrong.push("{item} isn't {tint}: {shown}")
                 }
             } else if client >= 393 and shown.contains(MARK) {
                 wrong.push("{item} isn't a stand-in: {shown}")

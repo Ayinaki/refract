@@ -33,6 +33,14 @@ export function woodOf (protocol, { type, data }) {
   return woods(protocol)[value] ?? `wood ${value}`
 }
 
+/** Which way every boat of the stage points. */
+const BOW = 40
+
+/** Where a boat points that `packet` puts in the world, in degrees like a player's yaw. 1.8 has the yaw of its stern, counted from east. */
+export function bow (protocol, { yaw }) {
+  return (((yaw * 360 / 256) + (protocol < 107 ? 90 : 0)) % 360 + 360) % 360
+}
+
 export default {
   name: 'mob-looks',
   timeoutMs: 60000,
@@ -44,7 +52,9 @@ export default {
       for (const [type, wood, standIn] of BOATS) {
         const has = SINCE[wood] ? ctx.protocol >= SINCE[wood] : woods(ctx.protocol).includes(wood)
         const right = has ? wood : standIn
-        const { id, selector } = await summon(ctx, heard, type, at)
+        const { id, selector } = await summon(ctx, heard, type, { ...at, nbt: `,Rotation:[${BOW}f,0f]` })
+        const points = bow(ctx.protocol, heard.packets.findLast(p => /^spawn_entity/.test(p.name) && p.data.entityId === id).data)
+        if (Math.abs(points - BOW) > 2) ctx.problem(`${type}: it points to ${points}, and should point to ${BOW}`)
         const seen = () => woodOf(ctx.protocol, look(client, id))
         const ok = () => seen() === null || seen() === right
         // The type may be told after the spawn, and a wood that is right by default could still change.

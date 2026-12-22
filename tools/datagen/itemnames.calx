@@ -12,6 +12,9 @@
 /// lasts longer or shorter, for the bar that shows how worn it is. That is the newest version's too, for
 /// both: it is the server's item, and no older one had another number, but for the crossbow, which
 /// is a stand-in for nothing.
+///
+/// And it has the item's rarity, which gives its name a colour, where the item or what it is shown as is not
+/// a common one. Older versions had another rarity for some, so the two being the same today says nothing.
 import std.fs.{read_text}
 import std.json.{Json, parse}
 import emit.{HEADER}
@@ -39,6 +42,8 @@ pub struct Listed {
     pub wear: (i32, i32) = (0, 0)
     /// How many go in one slot, if more or fewer of what it is shown as do, or 0.
     pub limit: i32 = 0
+    /// Its place in `RARITIES`, from 1, or 0 if it and what it is shown as are common.
+    pub rarity: i32 = 0
 }
 
 // The stand-ins a step picks in its code, because `minecraft-data` doesn't tell the variants of a
@@ -135,6 +140,34 @@ pub fn numbers_of(f: Found, field: str) -> List<i32> ! Error {
     return out
 }
 
+// From white to purple.
+const RARITIES: [str; 4] = ["common", "uncommon", "rare", "epic"]
+
+/// The place in `RARITIES` of each item in a `rarities.json`, by ID, 0 where it has none: it is common.
+pub fn rarities_of(f: Found) -> List<i32> ! Error {
+    let text = try read_text(f.file).context("reading {f.file}") ?? String()
+    let Json.Array(items) = try parse(text).context("parsing {f.file}") else {
+        fail "{f.file} isn't a list"
+    }
+    var out: List<i32> = []
+    for item in items {
+        let Json.Int(id) = item.get(String("id")) ?? Json.Null else continue
+        let Json.Str(word) = item.get(String("rarity")) ?? Json.Null else continue
+        let place = RARITIES.position(|r| word == r) else { fail "{f.file} has the rarity {word}" }
+        while out.len() <= usize.wrap(id) {
+            out.push(0)
+        }
+        out[usize.wrap(id)] = i32.wrap(place)
+    }
+    return out
+}
+
+// What to list for an item: nothing if it and what it is shown as are common.
+fn how_rare(rarities: List<i32>, item: i32, shown: i32) -> i32 {
+    let (real, other) = (value_at(rarities, item), value_at(rarities, shown))
+    return if real == 0 and other == 0 { 0 } else { real + 1 }
+}
+
 fn value_at(values: List<i32>, id: i32) -> i32 {
     return if id < 0 or usize.wrap(id) >= values.len() { 0 } else { values[usize.wrap(id)] }
 }
@@ -161,9 +194,9 @@ fn name_at(names: List<String>, id: i32) -> String {
     return if id < 0 or usize.wrap(id) >= names.len() { String() } else { names[usize.wrap(id)].copy() }
 }
 
-/// Each step's stand-ins with their names, how long they last and how many go in a slot, by ID. A numeric item is listed once, under damage 0,
+/// Each step's stand-ins with their names, how long they last, how many go in a slot and how rare they are, by ID. A numeric item is listed once, under damage 0,
 /// and again for each damage value that has another name.
-pub fn collect(steps: List<ItemStep>, newest: List<String>, uses: List<i32>, stacks: List<i32>) -> List<(i32, List<Listed>)> ! Error {
+pub fn collect(steps: List<ItemStep>, newest: List<String>, uses: List<i32>, stacks: List<i32>, rarities: List<i32>) -> List<(i32, List<Listed>)> ! Error {
     var out: List<(i32, List<Listed>)> = []
     for (at, s) in steps.enumerate() {
         var found: List<Listed> = []
@@ -178,7 +211,7 @@ pub fn collect(steps: List<ItemStep>, newest: List<String>, uses: List<i32>, sta
                 fail "item {id} of protocol {s.hi} has no name in the newest version"
             }
             let same = name_at(newest, other) == name or (s.hi == FLATTENING and word_before(shown) == name)
-            found.push(Listed { id: id, shown: shown, name: if same { String() } else { name }, wear: wear(uses, item, other), limit: if value_at(stacks, item) == value_at(stacks, other) { 0 } else { value_at(stacks, item) } })
+            found.push(Listed { id: id, shown: shown, name: if same { String() } else { name }, wear: wear(uses, item, other), limit: if value_at(stacks, item) == value_at(stacks, other) { 0 } else { value_at(stacks, item) }, rarity: how_rare(rarities, item, other) })
         }
         for (hi, id, shown) in picked_by_hand() {
             if hi == s.hi {
@@ -186,7 +219,8 @@ pub fn collect(steps: List<ItemStep>, newest: List<String>, uses: List<i32>, sta
                 if name.is_empty() {
                     fail "item {id} of protocol {hi} has no name in the newest version"
                 }
-                found.push(Listed { id: id, shown: shown, name: name })
+                let (item, other) = (climb(id, steps, at + 1usize), climb(shown, steps, at))
+                found.push(Listed { id: id, shown: shown, name: name, rarity: how_rare(rarities, item, other) })
             }
         }
         found.sort_by_key(|e| e.id)
@@ -285,6 +319,10 @@ pub fn names_source(all: List<(i32, List<Listed>)>, eggs: List<String>) -> Strin
             s.push_str("    {quoted(e.name)},\n")
         }
     }
+    s.push_str("]\n\n/// How rare each entry of `IDS` is, which colours its name: 1 common, 2 uncommon, 3 rare, 4 epic, and 0 if it\n/// and what it is shown as are common.\npub const RARITIES: [i32; {total}] = [\n")
+    for (_, found) in all {
+        numbers(mut s, found.map(|e| e.rarity))
+    }
     var worn: List<(i32, i32, i32, i32)> = []
     for (hi, found) in all {
         for e in found {
@@ -326,7 +364,9 @@ fn a_stand_in_gets_the_newest_name_and_a_rename_none() ! Error {
         ItemStep { hi: 4, up: [0, 1, 2], down: [0, 1, 2, 1], fallen: [3], numeric: false },
     ]
     // The path lasts 5 uses and the bush 9, and litter doesn't wear out. 16 litter go in a slot.
-    let all = try collect(steps, newest, [0, 9, 5], [64, 64, 64, 16])
+    // Litter is rare, and the path and the bush are common.
+    let all = try collect(steps, newest, [0, 9, 5], [64, 64, 64, 16], [0, 0, 0, 2])
+    assert(all[0].1[0].rarity == 0 and all[1].1[0].rarity == 3)
     assert(all[0].1[0].wear == (5, 9) and all[1].1[0].wear == (0, 0))
     assert(all[0].1[0].limit == 0 and all[1].1[0].limit == 16)
     assert(all.len() == 2usize and all[0].0 == 2 and all[1].0 == 4)
@@ -344,7 +384,7 @@ fn a_block_whose_old_word_is_the_items_name_gets_none() ! Error {
     let steps: List<ItemStep> = [
         ItemStep { hi: FLATTENING, up: up, down: [0, 272, 272, 272], fallen: [2, 3], numeric: false },
     ]
-    let all = try collect(steps, newest, [], [])
+    let all = try collect(steps, newest, [], [], [])
     assert(all[0].1[0].shown == 272 and all[0].1[0].name == "")
     assert(all[0].1[1].shown == 272 and all[0].1[1].name == "Stripped Oak Wood")
 }
@@ -362,7 +402,7 @@ fn a_numeric_item_is_listed_once_per_name() ! Error {
         ItemStep { hi: 2, up: [0; 16], down: [0; 32], fallen: fallen, numeric: true },
         ItemStep { hi: 3, up: up, down: [0, 16, 31], fallen: [], numeric: false },
     ]
-    let all = try collect(steps, newest, [], [])
+    let all = try collect(steps, newest, [], [], [])
     assert(all.len() == 1usize and all[0].1.len() == 2usize)
     assert(all[0].1[0].id == 16 and all[0].1[0].name == "White Concrete")
     assert(all[0].1[1].id == 31 and all[0].1[1].name == "Black Concrete")

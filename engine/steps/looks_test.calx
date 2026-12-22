@@ -17,7 +17,7 @@ import steps.s777_778.packs.{PACK}
 import std.zlib.{crc32}
 import textures.looks.{How, MODEL_BASE, looks_for, pack_for, packs}
 import types.patch.{MAX_STACK_SIZE}
-import wire.{MAX_STRING, Position, Reader, Uuid, Writer, to_hex}
+import wire.{MAX_STRING, Position, Reader, Uuid, Writer, from_hex, to_hex}
 
 const SERVER: i32 = 779
 
@@ -165,6 +165,27 @@ fn below(client: i32, registry: Registry) -> List<i32> {
     return out
 }
 
+// What a table takes an ID of `client` to, all the way up to 26.4.
+fn above(client: i32, registry: Registry) -> List<i32> {
+    let maps = load()
+    let all = protocols()
+    var out = List<i32>()
+    for i in 1usize..all.len() {
+        if all[i - 1] < client or all[i] > SERVER {
+            continue
+        }
+        let step = maps.table(all[i - 1], all[i], registry)!
+        if out.is_empty() {
+            out = step.map.copy()
+        } else {
+            for id in mut out {
+                id = step.get(id) ?? 0
+            }
+        }
+    }
+    return out
+}
+
 @test
 fn a_client_that_loads_the_pack_gets_what_was_kept_back_with_the_new_look() ! Error {
     for client in CLIENTS {
@@ -247,7 +268,7 @@ fn a_client_that_never_answers_is_let_in_after_a_while() ! Error {
 
 @test
 fn nothing_is_offered_without_the_setting_the_address_or_a_pack() {
-    for (client, text, url) in [(754, "", ""), (47, "", URL), (754, OFF, URL), (47, ON, ""), (340, ON, URL), (778, ON, URL)] {
+    for (client, text, url) in [(754, "", ""), (47, "", URL), (754, OFF, URL), (47, ON, ""), (778, ON, URL)] {
         var rig = Rig.new(client, text, url: url)
         rig.login()
         assert(not rig.t.holding())
@@ -451,15 +472,14 @@ fn every_block_with_a_look_goes_as_its_carrier() ! Error {
 }
 
 // The stack of `item` as the client gets it, and as the server gets it back from creative mode.
-fn there_and_back(rig: mut Rig, item: i32) -> (List<u8>, String) ! Error {
+fn there_and_back(rig: mut Rig, item: i32, patch: str = "0000") -> (List<u8>, String) ! Error {
     var body = Writer.new()
     body.varint(0)
     body.varint(0)
     body.i16(36)
     body.varint(1)
     body.varint(item)
-    body.u8(0)
-    body.u8(0)
+    body.raw(from_hex(patch))
     assert(rig.server("set_slot", body) == ["set_slot"] and rig.out.problems.is_empty())
     // The window, its state from 1.17.1 on, and the slot.
     let stack = rig.out.body(rig.out.to_client[0])[(if rig.client < 756 { 3usize } else { 4usize })..].copy()
@@ -502,13 +522,12 @@ fn with_lengths(stack: List<u8>) -> List<u8> ! Error {
     return w.into_bytes()
 }
 
-fn untouched(item: i32) -> String {
+fn untouched(item: i32, patch: str = "0000") -> String {
     var w = Writer.new()
     w.i16(36)
     w.varint(1)
     w.varint(item)
-    w.u8(0)
-    w.u8(0)
+    w.raw(from_hex(patch))
     return to_hex(w.into_bytes())
 }
 
@@ -523,6 +542,9 @@ fn item_in(stack: List<u8>, client: i32) -> i32 ! Error {
         let id = i32(try r.i16())
         _ = try r.u8()
         return id * 16 + i32(try r.i16())
+    }
+    if client < 404 {
+        return i32(try r.i16())
     }
     // Whether there is one, or how many from 1.20.5 on.
     _ = try r.u8()
@@ -550,13 +572,22 @@ fn every_item_there_and_back(client: i32) ! Error {
         let look = looks.items[next]
         next += 1
         let shown = look.goes_as ?? item
-        assert((try item_in(stack, client)) == plain[usize.wrap(shown)], "{client}: {item} is sent as {sent}")
+        let wanted = plain[usize.wrap(shown)] + (if looks.how == How.Worn and client < 393 { look.look } else { 0 })
+        assert((try item_in(stack, client)) == wanted, "{client}: {item} is sent as {sent}")
         if look.goes_as != none {
             assert(sent.contains(to_hex(look.title().to_bytes())), "{client}: {item} has no name in {sent}")
         }
         var w = Writer.new()
         match looks.how {
             How.Swap => {},
+            How.Worn => {
+                // Unbreakable: 1b, HideFlags: 4 (that it is), and none of the sword's attributes.
+                for (name, tag, is) in [("Unbreakable", "01000b", "01"), ("HideFlags", "030009", "00000004"), ("AttributeModifiers", "090012", "")] {
+                    let there = sent.contains("{tag}{hex_text(name)}{is}")
+                    assert(there == (name != "AttributeModifiers" or look.carried), "{client}: {name} of {item} in {sent}")
+                }
+                assert(client < 393 or sent.contains("{hex_text("Damage")}{to_hex([0, 0, 0, u8.wrap(look.look)])}"), "{client}: {item} is sent as {sent}")
+            },
             How.Number => {
                 if client < 766 {
                     // TAG_Int CustomModelData.
@@ -572,6 +603,77 @@ fn every_item_there_and_back(client: i32) ! Error {
         assert(sent.contains(to_hex(w.into_bytes())), "{client}: {item} has no model in {sent}")
     }
     assert(next == looks.items.len())
+}
+
+const COPPER_PICKAXE: i32 = 1055
+const IRON_PICKAXE: i32 = 1070
+const COPPER_SPEAR: i32 = 1474
+const IRON_SWORD: i32 = 1068
+
+@test
+fn a_worn_item_keeps_its_wear_behind_its_look() ! Error {
+    for client in [110, 340, 404] {
+        var rig = Rig.new(client, ON)
+        rig.login()
+        _ = rig.server("chunk_batch_start", Writer.new())
+        assert(rig.answer(LOADED).is_empty())
+        let looks = looks_for(client)
+        let look = looks.items[looks.items.position(|i| i.id == COPPER_PICKAXE)!]
+        assert(look.goes_as == some(IRON_PICKAXE) and look.look == 1 and look.uses == 190 and not look.carried)
+        // The item with the server's patch, what comes back with a length before each component, the wear
+        // the client sees, and whether it sees it.
+        let cases = [
+            // Worn by 95 of 190, which is half of what an iron pickaxe lasts.
+            (COPPER_PICKAXE, "0100035f", "010003015f", 123, true),
+            // The same, but it can't break.
+            (COPPER_PICKAXE, "0200035f04", "0200040003015f", 1, false),
+            // Real ones: as they are, but for a wear that would show as copper.
+            (IRON_PICKAXE, "01000312", "0100030112", 18, true),
+            (IRON_PICKAXE, "0100030d", "010003010d", 16, true),
+            (IRON_PICKAXE, "0200030104", "02000400030101", 0, false),
+        ]
+        for (item, patch, wanted, wear, shows) in cases {
+            let (stack, back) = try there_and_back(mut rig, item, patch)
+            let sent = to_hex(stack)
+            assert(back == untouched(item, wanted), "{client}: {item} with {patch} came back as {back}")
+            assert(sent.contains(worn_by(wear, client)), "{client}: {item} with {patch} is sent as {sent}")
+            assert(sent.contains(hex_text("Unbreakable")) == not shows, "{client}: {item} with {patch} is sent as {sent}")
+        }
+    }
+}
+
+@test
+fn a_spear_still_stabs_with_its_look() ! Error {
+    // What a click in the air sends, with a copper spear and with a real sword.
+    for client in [110, 340, 404] {
+        var rig = Rig.new(client, ON)
+        rig.login()
+        _ = rig.server("chunk_batch_start", Writer.new())
+        assert(rig.answer(LOADED).is_empty())
+        for (item, stabs) in [(COPPER_SPEAR, true), (IRON_SWORD, false)] {
+            _ = try there_and_back(mut rig, item)
+            _ = rig.t.serverbound(id_of(client, Bound.Serverbound, "arm_animation"), from_hex("00"), mut rig.out)
+            var sent = List<String>()
+            for p in rig.out.to_server { sent.push(packet_names(SERVER, State.Play, Bound.Serverbound)[usize.wrap(p.id)].copy()) }
+            assert(sent.contains(String("block_dig")) == stabs, "{client}: {item} sends {sent}")
+        }
+    }
+}
+
+// How a stack of an iron pickaxe says how worn it is.
+fn worn_by(wear: i32, client: i32) -> String {
+    var w = Writer.new()
+    if client < 393 {
+        w.i16(257)
+        w.u8(1)
+        w.i16(i16.wrap(wear))
+        return to_hex(w.into_bytes())
+    }
+    if wear == 0 {
+        return String()
+    }
+    w.i32(wear)
+    return "{hex_text("Damage")}{to_hex(w.into_bytes())}"
 }
 
 @test
@@ -596,9 +698,11 @@ fn the_packs_were_made_for_these_stand_ins() {
         for client in pack.protocols {
             let plain = below(client, Registry.Item)
             let looks = looks_for(client)
+            let back = above(client, Registry.Item)
             var w = Writer.new()
             for item in looks.items {
-                w.varint(plain[usize.wrap(item.id)])
+                let one = plain[usize.wrap(item.id)]
+                w.varint(if looks.how == How.Worn { back[usize.wrap(one)] } else { one })
             }
             assert(crc32(w.into_bytes()) == looks.bases, "the stand-ins of {client} have changed: run node tools/textures/build.js")
         }
