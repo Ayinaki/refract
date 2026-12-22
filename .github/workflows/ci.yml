@@ -147,14 +147,13 @@ jobs:
         id: calx
         with:
           builds: xlate
+          xlate: ${{ runner.temp }}/xlate
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: tests/harness/package-lock.json
       - run: npm ci --prefix tests/harness --no-audit --no-fund
-      - name: Build the translator
-        run: calx build --release --fuel tools/xlate/xlate.calx -o "$RUNNER_TEMP/xlate"
       # Each program writes down what it opens, and the last step holds lib/reach.js to it ("What a change reaches" in docs/dev/TESTING.md).
       - name: Note what the checks open
         shell: bash
@@ -208,17 +207,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/calx
-        id: calx
         with:
           builds: xlate
+          xlate: ${{ runner.temp }}/xlate
+          only-xlate: true
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: tests/harness/package-lock.json
       - run: npm ci --prefix tests/harness --no-audit --no-fund
-      - name: Build the translator
-        run: calx build --release --fuel tools/xlate/xlate.calx -o "$RUNNER_TEMP/xlate"
       # Each program writes down what it opens, and the last step holds lib/reach.js to it ("What a change reaches" in docs/dev/TESTING.md).
       - name: Note what the checks open
         shell: bash
@@ -295,7 +293,7 @@ jobs:
 
       - name: Test ci's own scripts
         env: { NODE_OPTIONS: "${{ env.NOTE_READS }}" }
-        run: node --test ../../.github/scripts/calx-ci.test.mjs ../../.github/scripts/tidy-caches.test.mjs
+        run: node --test ../../.github/scripts/built-key.test.mjs ../../.github/scripts/calx-ci.test.mjs ../../.github/scripts/tidy-caches.test.mjs
 
       - name: Test the texture packs and their table in the engine
         env: { NODE_OPTIONS: "${{ env.NOTE_READS }}" }
@@ -322,9 +320,10 @@ jobs:
         run: node tests/harness/bin/reach.js --verify "$REFRACT_READS"
 
   # A branch can read what main has in the cache and nothing of another branch's. So the server at the commit
-  # plugin/get-sdk.sh pins is built here, once for each new commit, and every run of real-client.yml finds it.
+  # plugin/get-sdk.sh pins is built here, once for each new commit, and every run of real-client.yml finds it. So is
+  # refract.calcite itself, for the branches that change nothing in it.
   calcite:
-    name: Calcite and a display for the other workflows
+    name: Calcite, Refract and a display for the other workflows
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -333,11 +332,31 @@ jobs:
       - name: Read the Calcite commit
         run: echo "COMMIT=$(sed -n 's/^COMMIT=//p' plugin/get-sdk.sh)" >> "$GITHUB_ENV"
       - uses: ./.github/actions/calcite
+        id: calcite
         with:
           commit: ${{ env.COMMIT }}
       - uses: ./.github/actions/display
         with:
           store: true
+      - id: built
+        run: echo "key=$(bash .github/scripts/built-key.sh plugin "${{ steps.calcite.outputs.key }}")" >> "$GITHUB_OUTPUT"
+      - id: file
+        uses: actions/cache/restore@v4
+        with:
+          path: bundle/refract.calcite
+          key: ${{ steps.built.outputs.key }}
+          lookup-only: true
+      - if: steps.file.outputs.cache-hit != 'true'
+        uses: ./.github/actions/calx
+        with:
+          builds: plugin
+      - if: steps.file.outputs.cache-hit != 'true'
+        run: CALCITE="$GITHUB_WORKSPACE/calcite-bin/calcite" REFRACT_OUT="$GITHUB_WORKSPACE/bundle" bash plugin/build.sh
+      - if: steps.file.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: bundle/refract.calcite
+          key: ${{ steps.built.outputs.key }}
 
   tidy:
     name: Throw away old caches
