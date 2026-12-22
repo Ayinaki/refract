@@ -304,6 +304,14 @@ export class ModernDriver {
   }
 
   useItem () { this.send('use_item', { hand: 'main_hand', sequence: ++this.serial, rotation: { x: this.at.yaw, y: this.at.pitch } }) }
+  /** What the game sends for one hand of a right click: on the block at `pos`, or in the air without it. */
+  press (hand, pos, face = 1) {
+    const base = { hand: ['main_hand', 'off_hand'][hand], sequence: ++this.serial }
+    if (!pos) return this.write('use_item', { ...base, rotation: { x: this.at.yaw, y: this.at.pitch } })
+    this.write('block_place', { ...base, location: pos, direction: face, cursorX: 0.5, cursorY: 1, cursorZ: 0.5, insideBlock: false, worldBorderHit: false })
+  }
+  /** Takes one off the stack in `slot`, as the game does at once when it puts a block down or throws. */
+  takeOne (slot) { this.inventory[slot] = { ...this.inventory[slot], itemCount: this.inventory[slot].itemCount - 1 } }
   /** Lets go of the use button. */
   letGo () { this.action(digStatus(this.protocol).letGo, { x: 0, y: 0, z: 0 }, 0) }
   useOtherHand (pos, face) {

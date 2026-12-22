@@ -30,7 +30,7 @@ pub enum How {
     Number
     /// By `item_model`, which names the model to draw.
     Model
-    /// By how worn a stack is (`textures.worn`), for items that don't stack.
+    /// By how worn a stack is (`textures.worn`). An item goes as one that wears out, with a number of its own.
     Worn
 }
 

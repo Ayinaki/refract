@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
-import { embedded, inputs, resolve, runs } from './build.js'
+import { embedded, inputs, lackedWorn, resolve, runs } from './build.js'
 import { CLIENTS, meta } from './clients.js'
+import { items } from './data.js'
 import { Files } from './files.js'
+import { staysFor } from './items.js'
 import { faults } from './verify.js'
 import { wornModel } from './worn.js'
 
@@ -25,11 +27,22 @@ test('every item a game from 1.14 on lacks has a look', () => {
   for (const p of made.packs.filter(p => p.protocols[0] >= 477)) assert.equal(p.items, p.missingItems, p.version)
 })
 
-test('from 1.9 to 1.13.2 the items that don\'t stack have a look', () => {
+test('from 1.9 to 1.13.2 an item has a look unless its stand-in does more in the hand than a sword', () => {
+  const goes = (name, base) => !staysFor({ name, base }, items)
+  // Not a block, or shown as something that isn't one.
+  for (const [name, base] of [['copper_ingot', 'iron_ingot'], ['lantern', 'glowstone_dust'], ['white_cushion', 'white_carpet'], ['blue_egg', 'egg'], ['bee_spawn_egg', 'pig_spawn_egg'], ['music_disc_pigstep', 'music_disc_cat']]) assert.ok(goes(name, base), name)
+  // Put down at once, eaten, drunk, a map to look at, a rest between two, what goes in a loom, and a boat.
+  for (const [name, base] of [['deepslate', 'stone'], ['lantern', 'torch'], ['sweet_berries', 'apple'], ['honey_bottle', 'potion'], ['jungle_pyramid_map', 'filled_map'], ['wind_charge', 'experience_bottle'], ['blue_dye', 'lapis_lazuli'], ['creeper_banner_pattern', 'paper'], ['cherry_boat', 'oak_boat']]) assert.ok(!goes(name, base), name)
   const all = CLIENTS.filter(c => c.protocols[0] > 47 && c.protocols[0] < 477)
   const packs = made.packs.filter(p => p.protocols[0] > 47 && p.protocols[0] < 477)
   assert.deepEqual(packs.map(p => p.version), all.map(c => c.version))
-  for (const p of packs) assert.ok(p.items > 90, p.version)
+  const looks = protocol => lackedWorn(protocol).filter(i => !staysFor(i, items)).map(i => i.name)
+  for (const { version, protocols, items: count } of packs) {
+    const has = looks(protocols.at(-1))
+    assert.equal(has.length, count, version)
+    // 1.11 shares its pack with 1.11.2, which has iron nuggets.
+    for (const p of protocols) assert.deepEqual(looks(p).filter(name => !has.includes(name)), p === 315 ? ['iron_nugget'] : [], `${p} in the pack of ${version}`)
+  }
 })
 
 test('a model goes by how worn a stack is, and a real one looks like itself', () => {

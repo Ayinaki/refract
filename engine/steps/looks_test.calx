@@ -1069,14 +1069,17 @@ fn an_item_gets_its_name_with_its_look() ! Error {
 @test
 fn the_packs_were_made_for_these_stand_ins() {
     for pack in packs() {
+        let first = below(pack.protocols[0], Registry.Item)
+        let first_back = above(pack.protocols[0], Registry.Item)
         for client in pack.protocols {
             let plain = below(client, Registry.Item)
             let looks = looks_for(client)
             let back = above(client, Registry.Item)
             var w = Writer.new()
             for item in looks.items {
-                let one = plain[usize.wrap(item.id)]
-                w.varint(if looks.how == How.Worn { back[usize.wrap(one)] } else { one })
+                let id = usize.wrap(item.id)
+                // What is only carried by a sword may have another stand-in in each: 1.11 has no iron nugget.
+                w.varint(if looks.how != How.Worn { plain[id] } else if item.carried { first_back[usize.wrap(first[id])] } else { back[usize.wrap(plain[id])] })
             }
             assert(crc32(w.into_bytes()) == looks.bases, "the stand-ins of {client} have changed: run node tools/textures/build.js")
         }
