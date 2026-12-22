@@ -30,14 +30,14 @@ This page is about the newest code, on `main`. The last release, 0.2.0, is a lit
 | 1.20.2 | 764 | ✅ | ✅ 1.20.2 | 🟨 83 % | 🟩 100 % | 🟨 86 % | 🟧 73 % | 🟩 97 % | 🟨 87 % | A crafter opens as a dispenser |
 | 1.20 to 1.20.1 | 763 | ✅ | ✅ 1.20.1 | 🟨 83 % | 🟩 100 % | 🟨 86 % | 🟧 73 % | 🟩 97 % | 🟨 87 % ▸ | |
 | 1.19.4 | 762 | ✅ | ✅ 1.19.4 | 🟨 84 % | 🟩 100 % | 🟨 86 % | 🟧 73 % | 🟩 97 % | 🟨 87 % | |
-| 1.19.3 | 761 | ✅ | failed | 🟨 82 % | 🟩 100 % | 🟨 82 % | 🟧 72 % | 🟩 97 % | 🟨 83 % ▸ | The smithing table opens as a hopper; with Refract 0.2.0 a click goes through leaf litter and resin clumps (1.19 to 1.19.3); your game doesn't show a brush at work |
+| 1.19.3 | 761 | ✅ | failed | 🟨 82 % | 🟩 100 % | 🟨 82 % | 🟧 72 % | 🟩 97 % | 🟨 83 % ▸ | The smithing table opens as a hopper; with Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps (1.19 to 1.19.3); your game doesn't show a brush at work |
 | 1.19.1 to 1.19.2 | 760 | ✅ | failed | 🟨 79 % | 🟩 100 % | 🟨 80 % | 🟧 66 % | 🟩 97 % | 🟨 83 % | Who walks into a hanging sign on a wall is put back; a worn piglin head looks like a skeleton skull |
 | 1.19 | 759 | ✅ | failed | 🟨 79 % | 🟩 100 % | 🟨 80 % | 🟧 66 % | 🟩 97 % | 🟨 83 % | |
 | 1.18.2 | 758 | ✅ | ✅ 1.18.2 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 62 % | 🟩 97 % | 🟨 83 % ▸ | Your game doesn't show a goat horn being blown |
 | 1.18 to 1.18.1 | 757 | ✅ | ✅ 1.18.1 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 62 % | 🟩 97 % | 🟨 83 % | |
 | 1.17.1 | 756 | ✅ | ✅ 1.17.1 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 61 % | 🟩 97 % | 🟨 83 % ▸ | |
 | 1.17 | 755 | ✅ | ✅ 1.17 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 61 % | 🟩 97 % | 🟨 83 % | |
-| 1.16.4 to 1.16.5 | 754 | ✅ | ✅ 1.16.5 | 🟧 73 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟩 94 % | 🟨 83 % ▸ | You see 256 of the world's 384 blocks of height; candles, amethyst and other small blocks break at one click and come back until the server is through, and who walks into one is put back; a spyglass doesn't zoom, and using a bundle doesn't empty it; with Refract 0.2.0 any stack jumps back for a moment when you click quickly on a slow connection |
+| 1.16.4 to 1.16.5 | 754 | ✅ | ✅ 1.16.5 | 🟧 73 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟩 94 % | 🟨 83 % ▸ | You see 256 of the world's 384 blocks of height; candles, amethyst and other small blocks break at one click and come back until the server is through, and who walks into one is put back; a spyglass doesn't zoom, and using a bundle doesn't empty it; with Refract 0.2.0 a click goes through spore blossoms (1.14 to 1.16.5); with Refract 0.2.0 any stack jumps back for a moment when you click quickly on a slow connection |
 | 1.16.3 | 753 | ✅ | ✅ 1.16.3 | 🟧 73 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟩 94 % | 🟨 83 % | |
 | 1.16.2 | 751 | ✅ | ✅ 1.16.2 | 🟧 73 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟩 94 % | 🟨 83 % | |
 | 1.16.1 | 736 | ✅ | ✅ 1.16.1 | 🟧 73 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟩 94 % | 🟨 83 % | |
@@ -50,9 +50,9 @@ This page is about the newest code, on `main`. The last release, 0.2.0, is a lit
 | 1.14.2 | 485 | ✅ | ✅ 1.14.2 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟩 94 % | 🟨 83 % | |
 | 1.14.1 | 480 | ✅ | ✅ 1.14.1 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟩 94 % | 🟨 83 % | |
 | 1.14 | 477 | ✅ | ✅ 1.14 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟩 94 % | 🟨 83 % | |
-| 1.13.2 | 404 | ✅ | ✅ 1.13.2 | 🟥 45 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟩 92 % | 🟧 54 % ▸ | Lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows; you can stand on powder snow; with the pack, a stack shows a wrong count for a moment when you put more on it (1.9 to 1.13.2) |
-| 1.13.1 | 401 | ✅ | ✅ 1.13.1 | 🟥 45 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟩 92 % | 🟧 54 % | |
-| 1.13 | 393 | ✅ | ✅ 1.13 | 🟥 45 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟩 92 % | 🟧 54 % | |
+| 1.13.2 | 404 | ✅ | ✅ 1.13.2 | 🟧 64 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟩 92 % | 🟧 54 % ▸ | Lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows; you can stand on powder snow; with the pack, a stack shows a wrong count for a moment when you put more on it (1.9 to 1.13.2) |
+| 1.13.1 | 401 | ✅ | ✅ 1.13.1 | 🟧 64 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟩 92 % | 🟧 54 % | |
+| 1.13 | 393 | ✅ | ✅ 1.13 | 🟧 64 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟩 92 % | 🟧 54 % | |
 | 1.12.2 | 340 | ✅ | ✅ 1.12.2 | 🟥 34 % | 🟧 58 % | 🟧 57 % | 🟥 29 % | 🟩 91 % | 🟧 54 % ▸ | A mooshroom you brush is gone until you have been away; your game doesn't show a trident being aimed |
 | 1.12.1 | 338 | ✅ | ✅ 1.12.1 | 🟥 34 % | 🟧 58 % | 🟧 57 % | 🟥 29 % | 🟩 91 % | 🟧 54 % | |
 | 1.12 | 335 | ✅ | ✅ 1.12 | 🟥 34 % | 🟧 58 % | 🟧 57 % | 🟥 29 % | 🟩 91 % | 🟧 54 % | |
@@ -99,7 +99,7 @@ has seen every one of them there. How blocks act in use, such as what you bump i
 | A few newer items stack higher or lower than they should | 1.8 to 1.20.4 | measured |
 | A crafter opens as a dispenser | 1.8 to 1.20.2 | measured |
 | The smithing table opens as a hopper | 1.8 to 1.19.3 | measured |
-| With Refract 0.2.0 a click goes through leaf litter and resin clumps | 1.19 to 1.19.3 | measured |
+| With Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps | 1.19 to 1.19.3 | measured |
 | Your game doesn't show a brush at work | 1.8 to 1.19.3 | read in code |
 | Who walks into a hanging sign on a wall is put back | 1.8 to 1.19.2 | read in code |
 | A worn piglin head looks like a skeleton skull | 1.8 to 1.19.2 | measured |
@@ -107,6 +107,7 @@ has seen every one of them there. How blocks act in use, such as what you bump i
 | You see 256 of the world's 384 blocks of height | 1.8 to 1.16.5 | measured |
 | Candles, amethyst and other small blocks break at one click and come back until the server is through, and who walks into one is put back | 1.8 to 1.16.5 | measured |
 | A spyglass doesn't zoom, and using a bundle doesn't empty it | 1.8 to 1.16.5 | read in code |
+| With Refract 0.2.0 a click goes through spore blossoms | 1.14 to 1.16.5 | measured |
 | With Refract 0.2.0 any stack jumps back for a moment when you click quickly on a slow connection | 1.8 to 1.16.5 | measured |
 | Lanterns are among those small blocks | 1.8 to 1.13.2 | measured |
 | Lecterns, looms, stonecutters, grindstones and cartography tables open as other windows | 1.8 to 1.13.2 | measured |

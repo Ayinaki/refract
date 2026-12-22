@@ -62,11 +62,14 @@ that leaves of Refract's looks depends on the server's pack: where its model for
 there, and a newer item would look like the owner's number 50. So the plugin reads which files the server's pack has:
 
 - An item keeps its usual stand-in if the server's pack has the model of that stand-in, or the newer item's own. Such a model may be written for
-  a newer game than the player's. A block keeps it if the server's pack has the block states it is lent, or a model in them. The rule is `hidden_beneath` in
+  a newer game than the player's. A block keeps it if the server's pack has the block states it is lent, or a model in them. The rule is `Search` in
   `engine/textures/theirs.calx`, which works it out from Refract's own pack, so it needs no table and no look in `tools/textures`.
 - Textures don't count. A newer item with the owner's own texture shows that one.
-- The plugin fetches the end of the pack only, 64 KiB with an HTTP range, because a zip has the list of its files there. If the list is longer it asks once more.
+- The plugin fetches the end of the pack only, 64 KiB with an HTTP range, because a zip has the list of its files there. If the list is longer it fetches that in pieces of
+  128 KiB.
   It does so when the first player of such a version joins, and keeps the answer while the server runs. A look that failed is taken again after a minute.
+- An owner's pack can have tens of thousands of files, and a call has 10 ms. So the list is gone through a piece at a time and Refract's own pack in as many steps as it takes
+  (`engine/textures/looking.calx`). A step that is lost is taken again, as [when the packs are made](#how-it-works).
 - The first chunks wait for it, as for the player's answer, 30 seconds at most. If the list can't be read the player gets the usual stand-ins and the log says why.
 - Only the pack in the server's `resource-pack` is looked into, which comes before `login`. A plugin's comes after it, at the
   address the player joined on, which the server itself may not reach. After such a pack Refract takes its look back.
@@ -124,8 +127,8 @@ signals and ages show nowhere.
 A block gets its look only if all its states can have one, and if on no point it is worse than its stand-in of today in what a player bumps into, swims in, climbs, slides on or sees by.
 **A click has to land on it.** The game goes by the carrier's outline, so where that is somewhere else than the picture, a click goes past the block and digs what is behind it.
 `missed` in `facts.js` looks at both outlines from 64 places around the block and counts how often a player who aims at the one misses the other. A carrier that is
-missed more than half the time is refused, also where the stand-in is further off: that one looks like what it is. Up to 0.2.0 this wasn't asked: leaf litter went as a mangrove propagule that hangs from
-above on 1.19 to 1.19.3, buds and ice crystals on a wall as a plate on the floor on 1.14 to 1.16.5, and resin clumps as tripwire on 1.19 to 1.21.3.
+missed more than half the time is refused, also where the stand-in is further off: that one looks like what it is. Up to 0.2.0 this wasn't asked: leaf litter and torchflower crops went as a mangrove propagule that
+hangs from above on 1.19 to 1.19.3, buds and ice crystals on a wall as a plate on the floor and spore blossoms as tripwire on 1.14 to 1.16.5, and resin clumps as tripwire on 1.19 to 1.21.3.
 
 Of the carriers that pass, the tool takes the one that costs least (`match.js`): digging time and sound first, then what a click does, then what is aimed at. While the player digs, the engine gives the client the server's
 speed for the block (`engine/dig_speed.calx`, which goes by the carrier once the client has the pack). So a carrier that by itself takes over three seconds
@@ -291,6 +294,7 @@ install something, which is what Refract is there to avoid.
 | In the plugin | 846 KB: the recipe for the packs and the table of what to send as what |
 | From the server's start to finished packs | 2.3 s on GitHub's machines, some fifty ticks, and 2.8 s with eight times as many programs running as the machine has cores (run 51060302527). It was 18 s up to 0.2.0. Starting and joining don't wait |
 | What a step of making them takes on the tick | 1.8 ms at most (run 51060297444), of the 10 ms Calcite gives a plugin. After five faults in a minute Calcite turns a plugin off, and [a step that is lost](#how-it-works) is taken again in smaller ones |
+| Looking into a server's own pack, on 1.20.4 and 1.21.1 (`own-pack.js`, run 51072477745) | 0.7 seconds after the player joined for a pack with 100 to 2,000 files, 1 second with 10,000 and 2 with 40,000. The longest call took 4.4 ms. In one call, as it was before, it took 5.2 to 6.6 ms with up to 10,000 files, and with 40,000 it was dropped and the player waited 30 seconds for nothing (run 51068821391) |
 | Limit in the game | 50 MB on 1.8.9, 100 MB on 1.16.5 |
 | Joining, no pack offered | No change |
 | Joining, answered at once | 25 to 90 ms from the offer to the first chunk, with a bot on the same machine |
@@ -479,7 +483,8 @@ What was looked at:
 | **The same on 1.19.2, 1.19.3, 1.19.4, 1.20.1, 1.20.4 and 1.20.6** (the first seven stages) | Verified end to end, with 4,117, 3,943, 3,648, 3,185, 1,717 and 1,714 states in the chunks. On 1.19.2 the bot first let go of cherry planks too early, because it didn't go by the slowness Refract gives while it digs. It does now, as the game does |
 | **The same on 1.13, 1.13.1 and 1.13.2** (run 51069300566) | Verified end to end, with 4,057, 4,041 and 4,041 states in the chunks |
 | **The same on 1.21.3 to 26.3** (ten clients, on Calcite `40bfc3f8`) | Verified end to end, with 1,377 states in the chunks on 1.21.3, 1,146 on 1.21.4, 1,060 on 1.21.5, 1,012 on 1.21.6 and 1.21.8, 1,020 on 1.21.10 and 1.21.11, 1,016 on 26.1.2, 990 on 26.2 and 578 on 26.3. On 1.21.3 and 1.21.10 one step of making the packs was held up while the machine was busy, which the harness counts as a fault. All seven stages passed there too |
-| **A click on every block that isn't a whole one**, up to four places of it on each kind of block it goes as, in Mojang's own client with stone behind it (scene `clicks-on-looks.json`, runs 51054364636, 51057747923, 51060544250 and 51064670278) | Every click landed on it: 75 blocks on 1.14.4, 71 on 1.16.5, 76 on 1.18.2, 61 on 1.19.2 and 1.19.3, 53 on 1.19.4, 57 on 1.20.4, 56 on 1.21.1 and 31 on 1.21.11. The same places in 26.4.1 land too, so the test points right |
+| **A click on every block that isn't a whole one**, up to four places of it on each kind of block it goes as, in Mojang's own client with stone around it, which has to be whole afterwards (scene `clicks-on-looks.json`, runs 51073581908 and 51074564254) | Every click landed on it and on nothing else: 75 blocks on 1.14.4, 71 on 1.16.5, 76 on 1.18.2, 61 on 1.19.2 and 1.19.3, 53 on 1.19.4, 57 on 1.20.4 and 56 on 1.21.1. The 31 of 1.21.11 were gone after the click too (run 51064670278), but there the stone wasn't looked at |
+| **The same on 0.2.0's packs**, to see that the test finds a miss (run 51071200542) | It names three of four places of leaf litter and both ages of a torchflower crop on 1.19.2, and the spore blossom on 1.16.5. The same places in 26.4.1 all land, so the test points right |
 | **What that changed in the packs**, beside 26.4.1 (runs 51057747923, 51060544250 and 51064670278, each block that changed read in up to four of its states, and the 60 least alike looks of each game; compared: 1,090 looks on 1.14.4, 1,173 on 1.16.5, 1,321 on 1.18.2, 1,190 on 1.19.2, 1,177 on 1.19.3, 1,086 on 1.19.4, 679 on 1.20.4, 685 on 1.21.1 and 396 on 1.21.11) | Right, with the same differences as before |
 | **Playing with those packs**: bots on 1.14.4, 1.16.5, 1.18.2, 1.19.2 and 1.19.3 (run 51055620235, the first seven stages) | Verified end to end, with 3,798, 3,858, 4,445, 3,886 and 3,712 states in the chunks, none wrong. So are 1.14.4, 1.15.2, 1.19.4, 1.20.4, 1.21.1 and 1.21.11 with the packs in the recipe's new form (run 51064670278), with 3,798, 3,724, 3,431, 1,716, 1,714 and 1,016 |
 | **A server with a pack of its own**, bots on 1.20.4 and 1.20.6 now that their packs have blocks (`textures.js`) | Verified end to end: the server's pack on top, the block it changes as its stand-in, everything else as itself, and only stand-ins where the server's pack can't be read |
