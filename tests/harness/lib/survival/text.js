@@ -16,12 +16,12 @@ export function component (value) {
   return value
 }
 
-/** The text a component shows, with translations left as `<key>`. Formatting codes are dropped. */
+/** The text a component shows, with translations left as `<key>` and a picture as its fallback. Formatting codes are dropped. */
 export function plainText (c) {
   if (c == null) return ''
   if (typeof c !== 'object') return String(c).replace(/§./g, '')
   if (Array.isArray(c)) return c.map(plainText).join('')
-  const own = c.text ?? c[''] ?? (c.translate ? `<${c.translate}>` : '')
+  const own = c.text ?? c[''] ?? (c.translate ? `<${c.translate}>` : c.sprite ? c.fallback ?? '' : '')
   return plainText(String(own)) + (c.extra ? plainText(c.extra) : '')
 }
 
@@ -64,7 +64,7 @@ export function looks (c, base = {}, sixteen = false) {
       return node.forEach((n, i) => visit(n, i ? first : look))
     }
     const mine = own(node, look)
-    visit(node.text ?? node[''] ?? (node.translate ? `<${node.translate}>` : ''), mine)
+    visit(node.text ?? node[''] ?? (node.translate ? `<${node.translate}>` : node.sprite ? node.fallback ?? '' : ''), mine)
     for (const child of [node.extra ?? []].flat()) visit(child, mine)
   }
   const own = (node, look) => {

@@ -289,9 +289,17 @@ pub interface LoginHandler<S> {
     fn run(ctx: mut Ctx<S>, registry: mut Codec) ! Error
 }
 
+/// A packet that changes only in its texts, which `copy` writes for the client while it copies the rest
+/// (`types.text_packets`).
+pub interface Texts {
+    fn copy(r: mut Reader, w: mut Writer, words: mut Words) ! Error
+}
+
 enum Callback<S> {
     Packet(fn(mut Ctx<S>) ! Error)
     Login(fn(mut Ctx<S>, mut Codec) ! Error)
+    // The first protocol of a client it is for; an older client's packet is copied as it is.
+    Text(fn(mut Reader, mut Writer, mut Words) ! Error, i32)
 }
 
 impl<S> Callback<S> {
@@ -299,6 +307,13 @@ impl<S> Callback<S> {
         match self {
             Callback.Packet(f) => try f(mut ctx),
             Callback.Login(f) => try f(mut ctx, mut codec),
+            Callback.Text(f, since) => {
+                if ctx.words.client >= since {
+                    try f(mut ctx.r, mut ctx.w, mut ctx.words)
+                } else {
+                    ctx.r.copy_rest_to(mut ctx.w)
+                }
+            },
         }
     }
 }
@@ -373,6 +388,15 @@ impl<S> Table<S> {
         if let i = find_row(self.rows, Dir.Down, State.Play, Bound.Clientbound, "login") {
             self.rows[i].login_codec = true
         }
+    }
+
+    /// The clientbound packet `source` changes only in its texts, which `H` writes for the client if it
+    /// speaks protocol `since` or a newer one. An older client's texts are left for the step that gives
+    /// them its form.
+    pub fn text<H: Texts>(mut self, state: State, source: str, since: i32) {
+        let handler = self.handlers.len()
+        self.handlers.push(Callback.Text(H.copy, since))
+        self.put(Dir.Down, state, Bound.Clientbound, source, Action.Rewrite, "", handler)
     }
 
     /// The packet `source` is rewritten by `H` and goes out as the packet `dest`.

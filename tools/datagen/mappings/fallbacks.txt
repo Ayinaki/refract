@@ -4,7 +4,7 @@
 #
 #   fallback <registries> <name> -> <candidate> | <candidate> ...   listed candidates, in order
 #   fallback <registries> ~<token> -> <token> | -                   replace or drop a whole token
-#   fallback <registries> *<suffix> -> <candidate> ...              names that end with the suffix
+#   fallback <registries> *<suffix> -> <candidate> ...              names that end with the suffix; a candidate `*<other>` keeps the rest
 #   fallback <registries> <prefix>* -> <candidate> ...              names that start with the prefix; a candidate `<other>*` keeps the rest
 #   shape <registries> ...                                          as fallback, tried only when no fallback leads anywhere
 #   fallback <registries> @default-empty -> <candidate> ...         last resort, blocks without a collision box
@@ -329,9 +329,9 @@ shape block *_banner -> white_banner
 shape item *_shulker_box | shulker_box -> purple_shulker_box | trapped_chest
 shape block *_shulker_box -> purple_shulker_box | chest
 shape block shulker_box -> purple_shulker_box | chest
-shape block *_glazed_terracotta -> terracotta
+shape block *_glazed_terracotta -> *_terracotta | terracotta
 shape block *_concrete_powder -> sand
-shape block *_concrete -> white_wool
+shape block *_concrete -> *_wool | white_wool
 shape block *_wall_head | *_wall_skull -> skeleton_wall_skull
 shape block *_head | *_skull -> skeleton_skull
 shape block *_ore -> stone

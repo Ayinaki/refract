@@ -8,12 +8,14 @@
 ///
 /// What changed is inside the bodies: the registry data (two new registries; dimension types and
 /// biomes moved their settings into environment attributes), item stacks, entity metadata, and
-/// the IDs of items, entity types, sounds, mob effects, enchantments and custom statistics.
+/// the IDs of items, entity types, sounds, mob effects, enchantments and custom statistics. The
+/// world border counts its times in ticks (`border`).
 /// Block states, blocks, particles and block entity types are the same on both sides.
 module steps.s773_774.entry
 
 import state.{Bound, Dir, State}
 import step.{Step, Table}
+import steps.s773_774.border.{BorderInitialize, BorderLerpSize, BorderWarningDelay}
 import steps.s773_774.clientbound.{Advancements, AwardStats, ContainerContent, ContainerSetData, ContainerSetSlot, EntityEffect, EntityMetadata, Explode, LevelParticles, Login, MerchantOffers, MountScreenOpen, OpenScreen, PlaceGhostRecipe, RecipeBookAdd, RemoveEntities, RemoveEntityEffect, SetCursorItem, SetEquipment, SetPlayerInventory, SetSelectedSlot, SetTime, Sound, SoundEntity, SpawnEntity, UpdateRecipes}
 import steps.s773_774.registries.{RegistryData, UpdateTags}
 import steps.s773_774.serverbound.{ContainerClick, Dig, HeldItemSlot, SetCreativeModeSlot, Swing, TickEnd, UseEntity, UseItem, UseItemOn}
@@ -37,6 +39,11 @@ pub fn step() -> Step {
     t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
     t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")
     t.rewrite<UpdateTags>(down, play, cb, "tags")
+
+    // Clientbound play: the world border's times.
+    t.rewrite<BorderInitialize>(down, play, cb, "initialize_world_border")
+    t.rewrite<BorderLerpSize>(down, play, cb, "world_border_lerp_size")
+    t.rewrite<BorderWarningDelay>(down, play, cb, "world_border_warning_delay")
 
     // Clientbound play: registry IDs.
     t.custom<EntityEffect>(down, play, cb, "entity_effect")

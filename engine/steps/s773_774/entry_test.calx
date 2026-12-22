@@ -568,3 +568,32 @@ fn a_mount_the_client_has_opens_as_itself() {
     _ = down(mut t, State.Play, "spawn_entity", spawn(300, 20))
     assert(down(mut t, State.Play, "open_horse_window", bytes("03000000012c")) == ["{opened}:03000000012c"])
 }
+
+@test
+fn the_world_border_counts_in_real_time() {
+    var t = translator(State.Play)
+    // From 200 to 440 blocks in 240 ticks, with a warning 300 ticks ahead: 12000 ms and 15 s.
+    var w = Writer.new()
+    for v in [0.0, 0.0, 200.0, 440.0] { w.f64(v) }
+    w.varlong(240)
+    w.varint(29999984)
+    w.varint(5)
+    w.varint(300)
+    var all = Writer.new()
+    for v in [0.0, 0.0, 200.0, 440.0] { all.f64(v) }
+    all.varlong(12000)
+    all.varint(29999984)
+    all.varint(5)
+    all.varint(15)
+    assert(down(mut t, State.Play, "initialize_world_border", w) == ["{cb("initialize_world_border")}:{to_hex(all.into_bytes())}"])
+    var move = Writer.new()
+    for v in [200.0, 440.0] { move.f64(v) }
+    move.varlong(240)
+    var moved = Writer.new()
+    for v in [200.0, 440.0] { moved.f64(v) }
+    moved.varlong(12000)
+    assert(down(mut t, State.Play, "world_border_lerp_size", move) == ["{cb("world_border_lerp_size")}:{to_hex(moved.into_bytes())}"])
+    var warning = Writer.new()
+    warning.varint(800)
+    assert(down(mut t, State.Play, "world_border_warning_delay", warning) == ["{cb("world_border_warning_delay")}:28"])
+}

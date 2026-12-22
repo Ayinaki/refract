@@ -15,6 +15,9 @@
 /// A text written out has a limit on its length: `REPEATS` and `MAX_NESTING`. What is past it is
 /// left out, and the rest is shown.
 ///
+/// What a client can't read at all, such as a hover over a mob it doesn't have, is taken out first
+/// (`words.readable`).
+///
 /// The components are in the network's NBT form of 1.21.5 and later: `s769_770` and `s777_778`
 /// call this before they or any older step change the form.
 module words.component
@@ -22,6 +25,7 @@ module words.component
 import std.nbt.{Tag, parse_snbt}
 import words.english.{english}
 import words.lookup.{Known, all_keys, find}
+import words.readable.{readable}
 
 /// The first protocol (1.19.4) whose `translate` contents have a `fallback`.
 const FALLBACK_FROM: i32 = 762
@@ -96,6 +100,14 @@ fn adapted(tag: Tag, words: mut Words) -> Tag {
 }
 
 fn component(m: LinkedMap<String, Tag>, words: mut Words) -> LinkedMap<String, Tag> {
+    // First what the client can't read at all: what stands in for it may be a key, too.
+    if let other = readable(m, words.client) {
+        return with_parts(other, mut words)
+    }
+    return with_parts(m, mut words)
+}
+
+fn with_parts(m: LinkedMap<String, Tag>, words: mut Words) -> LinkedMap<String, Tag> {
     var out = LinkedMap<String, Tag>()
     for (k, v) in m {
         out.insert(k.copy(), adapted(v, mut words))

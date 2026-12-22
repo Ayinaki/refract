@@ -8,6 +8,7 @@ import steps.s777_778.clientbound.{round_trips}
 import steps.s777_778.maps.{poi}
 import steps.s777_778.store.{Store, UNKNOWN_Y, new_store}
 import types.tags.{members, restore}
+import types.text.{NEW_FORM_FROM, newest}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
@@ -33,7 +34,8 @@ fn is_new(registry: String) -> bool {
 
 /// `registry_data`: the two new registries are dropped, and the new environment attribute is
 /// taken out of dimension types and biomes, the two registries whose entries carry attributes.
-/// Each dimension type's `min_y` is kept, to place the fire in chunk data.
+/// Each dimension type's `min_y` is kept, to place the fire in chunk data. The texts in the others (names of
+/// enchantments, songs and trims, whole dialogs) are written for the client.
 pub struct RegistryData {}
 
 impl Handler<Store> for RegistryData {
@@ -45,7 +47,7 @@ impl Handler<Store> for RegistryData {
         let attributes = registry == "minecraft:dimension_type" or registry == "minecraft:worldgen/biome"
         let chicken = registry == "minecraft:chicken_sound_variant"
         let song = registry == "minecraft:jukebox_song"
-        if not attributes and not chicken and not song {
+        if not attributes and not chicken and not song and ctx.words.client < NEW_FORM_FROM {
             ctx.pass()
             return
         }
@@ -80,7 +82,10 @@ impl Handler<Store> for RegistryData {
                     tag = some(compatible_sounds(data, chicken))
                 }
             }
-            write(mut out, Form.Nameless, tag)
+            write(mut out, Form.Nameless, match tag {
+                some(entry) => some(newest(entry, mut ctx.words)),
+                none => none,
+            })
         }
         ctx.to_client("registry_data", out)
     }

@@ -192,3 +192,106 @@ fn an_item_1_20_4_lacks_is_named_and_comes_back_as_it_was() ! Error {
     assert(tag_of(kept.copy()) == "\{\"Refract|766\":1594,a:1,display:\{Name:'\"Rex\"'\}\}", tag_of(kept.copy()))
     assert(up(s, kept) == named)
 }
+
+// A white shulker box (523) with one of each of `items` in it.
+fn box_of(items: List<i32>) -> List<u8> {
+    var held = Writer.new()
+    held.varint(i32.wrap(items.len()))
+    for item in items { held.raw(stack(item, [])) }
+    return stack(523, [(51, held)])
+}
+
+fn seen_by(client: i32) -> Store {
+    var s = new_store()
+    s.shows_to(client)
+    return s
+}
+
+// What is in the box a 1.20.4 slot is: each stack as SNBT.
+fn inside_of(bytes: own List<u8>) -> List<String> {
+    var r = Reader.new(bytes)
+    assert(r.present()!)
+    _ = r.varint()!
+    _ = r.i8()!
+    let tag = (read(mut r, Form.Nameless)!) ?? Tag.End
+    var all = List<String>()
+    if let Tag.List(items) = (tag.get(String("BlockEntityTag")) ?? Tag.End).get(String("Items")) ?? Tag.End {
+        for one in items { all.push(one.to_snbt()) }
+    }
+    return all
+}
+
+@test
+fn a_box_holds_what_the_client_has_under_its_real_name() {
+    // Stone, a dirt path, a netherite sword and an evoker's egg, by 1.20.6's numbers.
+    let box = box_of([1, 464, 842, 1030])
+    let sword = "display:\{Name:'\{\"text\":\"Netherite Sword\",\"italic\":false\}'\}"
+    let now = inside_of(down(seen_by(764), box.copy()))
+    assert(now == ["\{Count:1b,Slot:0b,id:\"minecraft:stone\"\}", "\{Count:1b,Slot:1b,id:\"minecraft:dirt_path\"\}", "\{Count:1b,Slot:2b,id:\"minecraft:netherite_sword\"\}", "\{Count:1b,Slot:3b,id:\"minecraft:evoker_spawn_egg\"\}"], "{now}")
+    let old = inside_of(down(seen_by(578), box.copy()))
+    assert(old[0] == now[0] and old[3] == now[3], "{old}")
+    assert(old[1] == "\{Count:1b,Slot:1b,id:\"minecraft:grass_path\",tag:\{\"Refract|765\":926\}\}", "{old}")
+    assert(old[2] == "\{Count:1b,Slot:2b,id:\"minecraft:diamond_sword\",tag:\{\"Refract|765\":1679,{sword}\}\}", "{old}")
+    // Before 1.13 by number, with the variant beside it, and an egg says its mob.
+    let numbers = inside_of(down(seen_by(340), box.copy()))
+    assert(numbers[0] == "\{Count:1b,Damage:0s,Slot:0b,id:\"1\",tag:\{\"Refract|765\":2\}\}", "{numbers}")
+    assert(numbers[2] == "\{Count:1b,Damage:0s,Slot:2b,id:\"276\",tag:\{\"Refract|765\":1679,{sword}\}\}", "{numbers}")
+    assert(numbers[3] == "\{Count:1b,Damage:0s,Slot:3b,id:\"383\",tag:\{EntityTag:\{id:\"minecraft:evocation_illager\"\},\"Refract|765\":2050\}\}", "{numbers}")
+}
+
+@test
+fn an_egg_in_a_box_is_of_the_mob_it_is_in_the_hand() {
+    // A camel's and a parrot's.
+    let box = box_of([1017, 1047])
+    for (client, parrot, named) in [(340, "parrot", false), (315, "bat", true)] {
+        let eggs = inside_of(down(seen_by(client), box.copy()))
+        assert(eggs[0].contains("EntityTag:\{id:\"minecraft:pig\"\}") and eggs[0].contains("Camel Spawn Egg"), "{eggs}")
+        assert(eggs[1].contains("EntityTag:\{id:\"minecraft:{parrot}\"\}") and eggs[1].contains("Parrot Spawn Egg") == named, "{eggs}")
+    }
+    // One that says more of its mob (`entity_data`, 37) keeps that.
+    var mob = LinkedMap<String, Tag>()
+    mob.insert(String("id"), Tag.String(String("minecraft:parrot")))
+    mob.insert(String("Silent"), Tag.Byte(1))
+    var data = Writer.new()
+    write(mut data, Form.Nameless, some(Tag.Compound(mob)))
+    var held = Writer.new()
+    held.varint(1)
+    held.raw(stack(1047, [(37, data)]))
+    let quiet = stack(523, [(51, held)])
+    let s = seen_by(340)
+    let shown = down(s, quiet.copy())
+    assert(inside_of(shown.copy())[0].contains("Silent:1b"))
+    assert(up(s, shown) == quiet)
+}
+
+@test
+fn a_name_in_a_box_has_the_color_of_the_list() {
+    // A mace (1093), epic, in the hand and in a box, and one a player named in red.
+    let s = seen_by(765)
+    assert(tag_of(down(s, stack(1093, []))).contains("\"color\":\"light_purple\""))
+    let boxed = inside_of(down(s, box_of([1093])))
+    assert(boxed[0].contains("Mace") and not boxed[0].contains("color"), "{boxed}")
+    var name = LinkedMap<String, Tag>()
+    name.insert(String("text"), Tag.String(String("Hammer")))
+    name.insert(String("color"), Tag.String(String("red")))
+    var data = Writer.new()
+    write(mut data, Form.Nameless, some(Tag.Compound(name)))
+    var held = Writer.new()
+    held.varint(1)
+    held.raw(stack(1093, [(5, data)]))
+    let own_name = inside_of(down(s, stack(523, [(51, held)])))
+    assert(own_name[0].contains("Hammer") and own_name[0].contains("red"), "{own_name}")
+}
+
+@test
+fn every_item_comes_back_out_of_a_box_as_itself() {
+    // One version per way an item is written, and each that renamed one.
+    for client in [765, 764, 762, 754, 578, 404, 340, 315, 47] {
+        let s = seen_by(client)
+        for item in 1..1330 {
+            let box = box_of([item])
+            let again = up(s, down(s, box.copy()))
+            assert(again == box, "{client}: {item} is {to_hex(again)} and not {to_hex(box)}")
+        }
+    }
+}

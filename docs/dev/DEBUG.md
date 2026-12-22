@@ -91,8 +91,7 @@ instead (`engine/words`). A key is on this list for one of two reasons:
   can't read one themselves. If it has none and no pack defines it, the player saw the key. Give the
   text a `fallback`.
 
-Clients on 1.21.5 to 26.3 get their texts as the server sent them, so their list is always empty
-([request](requests/legacy-texts.md)).
+What is still missing is in the [request](requests/legacy-texts.md).
 
 ### Limits
 
