@@ -17,11 +17,12 @@ repository, the plugin file, a release, a CI cache or an artifact, screenshots w
 
 - **Every missing item has its own look on 1.14 and newer.** 809 items on 1.14.4, 28 on 26.3, with
   Minecraft's own models and textures.
+- **On 1.9 to 1.13.2 most items that don't stack have theirs**: 94 to 99 on each, such as copper tools, spears,
+  saddles and harnesses. Items that stack are still stand-ins there.
 - **Blocks are harder, and three have a look so far**, on 1.8 and 1.16.5. From 1.13 on about a third of the missing
   ones can get one: full cubes, leaves, plants and flat things. Stairs, slabs, walls, fences and everything a game
   draws in code can't.
-- **On 1.8 to 1.12 there is little to gain.** There are looks to spare for about 60 of 900 missing blocks, and
-  items can hardly be told apart.
+- **For blocks there is little to gain on 1.8 to 1.12.** There are looks to spare for about 60 of 900.
 - **1.8 has a setting of its own, off.** 1.8.7 to 1.8.9 crash when a player says yes to a server's pack and
   their game folder has no `server-resource-packs`. That is a fault in Mojang's code.
 - **The operator sets nothing.** The plugin makes the packs and Calcite serves them on the game's own port.
@@ -106,7 +107,7 @@ Items are easier:
 | Client | How a stand-in item is told apart | How many |
 |---|---|---|
 | 1.8.9 | By item and damage value only | The six infested blocks. Only good for items that are blocks |
-| 1.9 to 1.13.2 | Also by how worn it is, but only items that wear out | Up to the 117 missing items on 1.12.2 that don't stack |
+| 1.9 to 1.13.2 | Also by how worn it is, but only items that wear out | **94 to 99 of the missing items that don't stack, done.** [How](#how-it-works) |
 | 1.14 and newer | `custom_model_data`, a number on the item | **Every missing item, done** |
 | 1.21.2 and newer | Also `item_model`, a name | **Every missing item, done** |
 
@@ -124,6 +125,16 @@ Items are easier:
 | 1.20.1 | 431 of 431 | 304 KB | | 26.1.2 | 180 of 180 | 128 KB |
 | 1.20.2 | 431 of 431 | 304 KB | | 26.2 | 149 of 149 | 107 KB |
 | 1.20.4 | 374 of 374 | 273 KB | | 26.3 | 28 of 28 | 20 KB |
+
+| Client | Items with a look | Pack | | Client | Items with a look | Pack |
+|---|---|---|---|---|---|---|
+| 1.9.4 | 99 of 1117 | 88 KB | | 1.12.2 | 97 of 1042 | 87 KB |
+| 1.10.2 | 99 of 1111 | 88 KB | | 1.13.2 | 94 of 896 | 85 KB |
+| 1.11.2 | 98 of 1091 | 88 KB | | | | |
+
+Left out there among those that don't stack: shulker boxes, boats and rafts, and buckets and bowls with something in
+them. Their stand-ins do something of their own when they are used, and none of the items that wear out does. Being
+usable goes before the look.
 
 Up to 1.21.3 a stand-in has one look, whatever state the item is in: a recovery compass points one way, and a
 bundle doesn't show whether there is something in it. From 1.21.4 the pack has the newest game's own item
@@ -203,6 +214,22 @@ that left before the answer would keep the old look until it is loaded again.
 model to draw. Up to 1.21.1 that is the number 14000000 + the item's 26.4 ID in `custom_model_data`, and the pack
 has the stand-in's own model again with one line more for each number. From 1.21.2 it is the item's name in
 `item_model`. The mark comes off again when the client sends the item back.
+
+From 1.9 to 1.13.2 a model can only go by how worn a stack is, and only for an item that wears out. So an item that
+doesn't stack goes as another that does wear out, its *base*, with a number of its own
+([`worn.js`](../../tools/textures/worn.js), [`worn.calx`](../../engine/textures/worn.calx)):
+
+- **It has no wear:** the stack can't break, so the game shows no bar, and its wear is the item's number. "Unbreakable" is
+  kept out of the tooltip. The base is a stone sword, which does nothing by itself when it is used. An empty list of
+  attributes takes a sword's strength and speed away.
+- **It is worn:** the base is the stand-in it has without the pack, such as an iron pickaxe for a copper one. The base's
+  uses are cut in up to 24 stretches, more than the bar has pixels. Which stretch says how worn the item is, and where
+  in the stretch says which item it is. Each has three uses there, because the game itself takes up to two off before the server
+  says so.
+- **It is a real one of that base:** it goes as it is, but for a wear that would show it as another item. That is moved
+  by a few uses, for this client only.
+
+The stack's own wear, and what was put on it, is noted in the stack and undone when the client sends it back.
 
 The game colors some items by itself, such as leaves and spawn eggs, and draws others by code, such as
 shields. Where the stand-in is one of those, the item goes as another one, under its own name.

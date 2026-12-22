@@ -41,7 +41,9 @@ packets. Its rows marked "Open" are what is left:
   stack can say both itself. Start: `engine/types/patch.calx`.
 - **A creative player's stack comes back without what the version doesn't know**: an item model, a maximum stack size, a book's
   colours. Only when that player moves it. Start: the marks in `engine/types/substitute.calx` and `patch.calx`.
-- **Items newer than the client have no look of their own before 1.14.** They show as their stand-in.
+- **Items that stack have no look of their own before 1.14**, and on 1.8 none has. They show as their stand-in. From 1.9 to 1.13.2 a
+  stack of an item that wears out would do, which #205 tried in Mojang's own client. Boats, rafts, and buckets and bowls with something in
+  them wait for the same fix there: the game would use the other hand too.
 - **Names and lore lose their colours** on 1.12.2 and older, and a coloured name is gone for everyone once a creative player on
   such a client moves the item. *Measured.* The two functions to replace are named in the
   [request](requests/steps-legacy-items.md).
