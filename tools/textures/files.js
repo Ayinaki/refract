@@ -119,11 +119,30 @@ export class Files {
       if (a !== b) this.differing.set(path, [a, b])
       return
     }
+    this.files.set(at, this.copied(file))
+  }
+
+  // The newest game's model in `file`, with what it is made of in the pack or in the client.
+  copied (file) {
     const s = source(this.newest, file)
-    this.files.set(at, edit(file, modelEdits(s, this.protocol)))
     const m = this.newest.json(file)
-    if (m.parent) this.model(m.parent)
+    const parent = m.parent && this.reshaped(m.parent)
+    if (m.parent && !parent) this.model(m.parent)
     for (const t of Object.values(m.textures ?? {})) this.texture(t.sprite ?? t)
+    const edits = [...modelEdits(s, this.protocol), ...parent ? changes(s, /("parent"\s*:\s*)"[^"]+"/g, x => `${x[1]}"${parent}"`) : []]
+    return edit(file, edits.sort((a, b) => a[0] - b[0]))
+  }
+
+  // A model may have got another shape since the client: `flowerbed_3` did after 1.20.1. What is made of it gets a
+  // copy of the newer one. Returns the copy's name, or null where the client's own will do.
+  reshaped (name) {
+    const path = bare(name)
+    const file = `models/${path}.json`
+    if (!this.client.has(file) || !this.newest.has(file)) return null
+    const [a, b] = [this.newest, this.client].map(j => JSON.stringify(resolve(j, path).elements))
+    if (a === b) return null
+    this.put(`assets/refract/models/${path}.json`, this.copied(file))
+    return `refract:${path}`
   }
 
   /**
