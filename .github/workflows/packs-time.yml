@@ -29,8 +29,9 @@ jobs:
         run: |
           mkdir -p build/textures
           time node tools/textures/facts/fetch.mjs "$RUNNER_TEMP/facts"
-          time node tools/blocks/old-facts.mjs "$RUNNER_TEMP/old" 1.13 1.13.2
+          time node tools/blocks/old-facts.mjs "$RUNNER_TEMP/old" 1.8.9 1.9.4 1.10.2 1.11.2 1.12.2 1.13 1.13.2
           time node tools/textures/facts/thirteen.mjs "$RUNNER_TEMP/facts" "$RUNNER_TEMP/old"
+          time node tools/textures/facts/old.mjs "$RUNNER_TEMP/facts" "$RUNNER_TEMP/old"
           ln -s "$RUNNER_TEMP/facts" build/textures/facts
           ls build/textures/facts | grep -c json
       - name: Build, counted
