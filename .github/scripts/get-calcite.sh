@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Gets a Calcite server for a Linux or Windows x64 runner: the public release $RELEASE, or else $COMMIT built from
-# source (Linux, with calx on the PATH).
+# source (Linux).
 #
 #   get-calcite.sh key         prints the name it has in the cache
 #   get-calcite.sh get <dir>   puts the server and what lies beside it in <dir>
@@ -9,7 +9,12 @@
 # same name is fetched again.
 set -euo pipefail
 
+# The Calx a commit is built with. Calcite moves to a newer one more often than Refract does, so it has its own: change it
+# when the commit in plugin/get-sdk.sh doesn't build with this one. Releases bring theirs along.
+calx=v0.1.0-nightly.202612220620
+
 mode="${1:?usage: get-calcite.sh key | get <dir>}"
+here="$(cd "$(dirname "$0")" && pwd)"
 release="${RELEASE:-}"
 commit="${COMMIT:-}"
 
@@ -50,7 +55,7 @@ fi
 case "$mode" in
   key)
     if [ -n "$release" ]; then echo "calcite-$os-x64-$release-${sum:0:16}"
-    else echo "calcite-$os-x64-$commit-${CALX_RELEASE:?set CALX_RELEASE, which the server is built with}"; fi
+    else echo "calcite-$os-x64-$commit-$calx"; fi
     ;;
   get)
     mkdir -p "${2:?usage: get-calcite.sh get <dir>}"
@@ -60,7 +65,9 @@ case "$mode" in
       git init -q "$work/src"
       git -C "$work/src" fetch -q --depth 1 https://github.com/ellipog/calcite.git "$commit"
       git -C "$work/src" checkout -q FETCH_HEAD
-      (cd "$work/src" && calx build --release src/calcite.calx -o "$dir/calcite")
+      # Beside the runner's own Calx, which finds its library in the home folder. So this one gets a home of its own.
+      CALX_RELEASE="$calx" CALX_DEST="$work/home/.calx" bash "$here/install-calx.sh"
+      (cd "$work/src" && HOME="$work/home" CALX_CACHE="$work/cache" "$work/home/.calx/bin/calx" build --release src/calcite.calx -o "$dir/calcite")
       exit 0
     fi
     fetch "$asset"

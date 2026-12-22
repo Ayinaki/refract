@@ -31,7 +31,8 @@ scenarios. Linux only. Writes logs, screenshots, report.json and summary.md to -
                         Refract, whose log says which warnings are the client's own
   --plugin <path>       default build/plugin/refract.calcite
   --calcite <exe>       default $REF/calcite-server/calcite/calcite
-  --settings <file>     a config.toml for Refract (default: debug mode with the packet trace)
+  --settings <file>     a config.toml for Refract (default: debug mode with the packet trace,
+                        and no packs unless --pack is given)
   --stay <ms>           how long the join scenario stays, default 60000
   --size <w>x<h>        the screen, default 1280x720
   --downloads <dir>     where Mojang's files go; never upload or cache it (default: a temporary folder)
@@ -322,8 +323,9 @@ run(async () => {
     return sceneFrom(scene)
   })
   // 1.8 is offered the pack only if its player asks for it, or the server's owner turns it on.
-  const on18 = values.pack && !BY_CHAT.includes(values.pack) ? 'newer_textures_1_8 = true\n' : ''
-  const settings = values.settings ? fs.readFileSync(values.settings, 'utf8') : `debug = true\ntrace = true\ntrace_lines_per_tick = 200\n${on18}`
+  // Without --pack nobody answers the game's question, and whether it comes would hang on how soon the packs are made.
+  const packs = !values.pack ? 'newer_textures = false\n' : BY_CHAT.includes(values.pack) ? '' : 'newer_textures_1_8 = true\n'
+  const settings = values.settings ? fs.readFileSync(values.settings, 'utf8') : `debug = true\ntrace = true\ntrace_lines_per_tick = 200\n${packs}`
   if (values.pack && !/^trace = true\s*$/m.test(settings)) throw new Error('--pack reads the trace, so the settings need `trace = true`')
 
   const startServer = (o) => untouched ? freshServer({ ...o, calcite: values.calcite, plugin: path.resolve(values.plugin), feet: FEET }) : calciteServer({ ...o, calcite: values.calcite, plugin: path.resolve(values.plugin), settings, operator, properties: { ...world, ...o.properties } })
