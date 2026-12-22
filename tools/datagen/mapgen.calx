@@ -5,11 +5,12 @@
 import std.fs.{is_dir, list, read_text}
 import std.json.{Json, parse}
 import emit.{HEADER}
-import itemnames.{ItemStep, collect, display_names, egg_names, item_step, names_source, numbers_of}
+import itemnames.{ItemStep, collect, display_names, egg_names, item_step, names_source, numbers_of, rarities_of}
 import mapbuild.{Built, build, find_key, nearest, refine_up}
 import mapfmt.{Entry, data_source, encode}
 import maprules.{Rules, parse_rules}
 import mobnames.{MobStep, mobs_source, read_mobs}
+import games.{LISTS_DIR, Lists, differences, read_lists}
 import regdata.{BLOCK, BLOCK_STATE, ENTITY_TYPE, FILES, add_air, FLATTENING, Found, ITEM, Legacy, NO_OBJECTS, OBJECT_TYPE, REGISTRIES, SOUND, Space, find_file, read_legacy, space_of, read_numeric, read_plain, read_states, forget}
 import report.{step_name}
 import sources.{PROTOCOLS, game_versions}
@@ -100,7 +101,7 @@ fn distrusted(rules: Rules, protocol: i32, reg: usize) -> String? {
 
 /// The registries of the protocol at `i`, `none` where it has no data, with a note for each
 /// borrowed or missing one.
-fn load(i: usize, mcdata: String, supplement: String, paths: Json, versions: List<List<String>>, legacy: Legacy, rules: Rules, notes: mut List<String>) -> List<Space?> ! Error {
+fn load(i: usize, mcdata: String, supplement: String, paths: Json, versions: List<List<String>>, legacy: Legacy, rules: Rules, lists: List<Lists>, wrong: mut List<String>, met: mut Set<usize>, notes: mut List<String>) -> List<Space?> ! Error {
     let p = PROTOCOLS[i]
     var out: List<Space?> = []
     for reg in 0usize..REGISTRIES.len() {
@@ -134,14 +135,37 @@ fn load(i: usize, mcdata: String, supplement: String, paths: Json, versions: Lis
             continue
         }
         var space = try read_space(reg, i, f, legacy).context("reading {f.file}")
-        if reg == BLOCK_STATE and space.numeric {
+        if space.numeric and (reg == BLOCK_STATE or reg == BLOCK) {
             for (from, to, id) in rules.absent {
-                if p >= from and p <= to { forget(mut space, id) }
+                if p < from or p > to { continue }
+                if reg == BLOCK_STATE {
+                    forget(mut space, id)
+                } else if id % 16 == 0 and all_absent(rules, p, id) {
+                    forget(mut space, id / 16)
+                }
             }
+        }
+        for (id, what) in differences(reg, p, space, lists) {
+            var fine = false
+            for (k, one) in rules.known.enumerate() {
+                if one.reg == reg and p >= one.from and p <= one.to and id >= one.first and id <= one.last {
+                    fine = true
+                    met.insert(k)
+                }
+            }
+            if not fine { wrong.push("{p} {REGISTRIES[reg]} {id}: {what}") }
         }
         out.push(some(space))
     }
     return out
+}
+
+// Whether the game of `protocol` lacks all sixteen states from `first` on, and so the block.
+fn all_absent(rules: Rules, protocol: i32, first: i32) -> bool {
+    for id in first..first + 16 {
+        if not rules.absent.any(|a| a.0 <= protocol and a.1 >= protocol and a.2 == id) { return false }
+    }
+    return true
 }
 
 /// The state that stands for numeric block `id`: its first meta whose flattened name is the
@@ -360,6 +384,10 @@ pub fn generate_mappings(root: String, mcdata: String, supplement: String) -> Ma
     let paths_file = "{mcdata}/data/dataPaths.json"
     let paths = try parse(try read_text(paths_file).context("reading {paths_file}") ?? String()).context("parsing {paths_file}")
     let legacy = try read_legacy(mcdata)
+    let lists = try read_lists(root)
+    // What the games themselves say otherwise, and the `known` rules that were needed.
+    var wrong: List<String> = []
+    var met = Set<usize>()
     var notes: List<String> = []
     var files = SortedMap<String, String>()
     var entries: List<Entry> = []
@@ -372,9 +400,9 @@ pub fn generate_mappings(root: String, mcdata: String, supplement: String) -> Ma
     var item_steps: List<ItemStep> = []
     var mob_steps: List<MobStep> = []
     var flat_items: List<String> = []
-    var lo_sp = try load(0, mcdata, supplement, paths, versions, legacy, rules, mut notes)
+    var lo_sp = try load(0, mcdata, supplement, paths, versions, legacy, rules, lists, mut wrong, mut met, mut notes)
     for i in 1usize..PROTOCOLS.len() {
-        let hi_sp = try load(i, mcdata, supplement, paths, versions, legacy, rules, mut notes)
+        let hi_sp = try load(i, mcdata, supplement, paths, versions, legacy, rules, lists, mut wrong, mut met, mut notes)
         let lo = PROTOCOLS[i - 1]
         let hi = PROTOCOLS[i]
         let step = step_name(lo, hi)
@@ -454,6 +482,13 @@ pub fn generate_mappings(root: String, mcdata: String, supplement: String) -> Ma
         index.push_str("| [{step}]({step}.md) | {cells.join(" | ")} |\n")
         lo_sp = hi_sp
     }
+    for k in 0usize..rules.known.len() {
+        if not met.contains(k) { wrong.push("`known {rules.known[k].from}-{rules.known[k].to} {REGISTRIES[rules.known[k].reg]} {rules.known[k].first}-{rules.known[k].last}` in borrow.txt fits nothing any more") }
+    }
+    if not wrong.is_empty() {
+        let more: String = if wrong.len() > 40 { "\nand {wrong.len() - 40} more" } else { String() }
+        fail "{wrong.len()} entries of the data are not as {LISTS_DIR} has them from the games:\n{wrong[..wrong.len().min(40)].join("\n")}{more}"
+    }
     index.push_str("\nA cell is the number of IDs mapped by fallback up / down. Every other ID maps to an entry of the same name, through a sourced rename, or to itself (numeric IDs before 1.13).\n")
     files.insert("{MAP_DIR}/README.md", index)
     var protocols: List<i32> = []
@@ -464,7 +499,8 @@ pub fn generate_mappings(root: String, mcdata: String, supplement: String) -> Ma
     let newest = find_file(mcdata, supplement, paths, versions[last], FILES[ITEM]) else { fail "the newest version has no items" }
     let shown_names = try display_names(newest)
     let eggs = try egg_names(item_steps, flat_items, shown_names)
-    files.insert(String(NAMES_PATH), names_source(try collect(item_steps, shown_names, try numbers_of(newest, "maxDurability"), try numbers_of(newest, "stackSize")), eggs))
+    let rarities = find_file(mcdata, supplement, paths, versions[last], "rarities") else { fail "the newest version has no rarities: tools/supplement makes them" }
+    files.insert(String(NAMES_PATH), names_source(try collect(item_steps, shown_names, try numbers_of(newest, "maxDurability"), try numbers_of(newest, "stackSize"), try rarities_of(rarities)), eggs))
     let types = find_file(mcdata, supplement, paths, versions[last], FILES[ENTITY_TYPE]) else { fail "the newest version has no entities" }
     files.insert(String(MOBS_PATH), mobs_source(try read_mobs(types), mob_steps, PROTOCOLS[last]))
     let data = encode(protocols, entries)

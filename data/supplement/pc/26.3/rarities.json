@@ -1,0 +1,577 @@
+[
+  {
+    "id": 116,
+    "name": "heavy_core",
+    "rarity": "epic"
+  },
+  {
+    "id": 511,
+    "name": "dragon_egg",
+    "rarity": "epic"
+  },
+  {
+    "id": 529,
+    "name": "command_block",
+    "rarity": "epic"
+  },
+  {
+    "id": 530,
+    "name": "beacon",
+    "rarity": "rare"
+  },
+  {
+    "id": 577,
+    "name": "barrier",
+    "rarity": "epic"
+  },
+  {
+    "id": 578,
+    "name": "light",
+    "rarity": "epic"
+  },
+  {
+    "id": 648,
+    "name": "repeating_command_block",
+    "rarity": "epic"
+  },
+  {
+    "id": 649,
+    "name": "chain_command_block",
+    "rarity": "epic"
+  },
+  {
+    "id": 655,
+    "name": "structure_void",
+    "rarity": "epic"
+  },
+  {
+    "id": 754,
+    "name": "sniffer_egg",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 787,
+    "name": "conduit",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 974,
+    "name": "elytra",
+    "rarity": "epic"
+  },
+  {
+    "id": 997,
+    "name": "structure_block",
+    "rarity": "epic"
+  },
+  {
+    "id": 998,
+    "name": "jigsaw",
+    "rarity": "epic"
+  },
+  {
+    "id": 999,
+    "name": "test_block",
+    "rarity": "epic"
+  },
+  {
+    "id": 1000,
+    "name": "test_instance_block",
+    "rarity": "epic"
+  },
+  {
+    "id": 1076,
+    "name": "chainmail_helmet",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1077,
+    "name": "chainmail_chestplate",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1078,
+    "name": "chainmail_leggings",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1079,
+    "name": "chainmail_boots",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1101,
+    "name": "enchanted_golden_apple",
+    "rarity": "rare"
+  },
+  {
+    "id": 1152,
+    "name": "recovery_compass",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1368,
+    "name": "experience_bottle",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1374,
+    "name": "mace",
+    "rarity": "epic"
+  },
+  {
+    "id": 1384,
+    "name": "skeleton_skull",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1385,
+    "name": "wither_skeleton_skull",
+    "rarity": "rare"
+  },
+  {
+    "id": 1386,
+    "name": "player_head",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1387,
+    "name": "zombie_head",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1388,
+    "name": "creeper_head",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1389,
+    "name": "dragon_head",
+    "rarity": "epic"
+  },
+  {
+    "id": 1390,
+    "name": "piglin_head",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1391,
+    "name": "nether_star",
+    "rarity": "rare"
+  },
+  {
+    "id": 1395,
+    "name": "enchanted_book",
+    "rarity": "rare"
+  },
+  {
+    "id": 1414,
+    "name": "command_block_minecart",
+    "rarity": "epic"
+  },
+  {
+    "id": 1441,
+    "name": "dragon_breath",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1454,
+    "name": "totem_of_undying",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1458,
+    "name": "knowledge_book",
+    "rarity": "epic"
+  },
+  {
+    "id": 1459,
+    "name": "debug_stick",
+    "rarity": "epic"
+  },
+  {
+    "id": 1460,
+    "name": "music_disc_13",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1461,
+    "name": "music_disc_cat",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1462,
+    "name": "music_disc_blocks",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1463,
+    "name": "music_disc_bounce",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1464,
+    "name": "music_disc_chirp",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1465,
+    "name": "music_disc_creator",
+    "rarity": "rare"
+  },
+  {
+    "id": 1466,
+    "name": "music_disc_creator_music_box",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1467,
+    "name": "music_disc_far",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1468,
+    "name": "music_disc_lava_chicken",
+    "rarity": "rare"
+  },
+  {
+    "id": 1469,
+    "name": "music_disc_mall",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1470,
+    "name": "music_disc_mellohi",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1471,
+    "name": "music_disc_stal",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1472,
+    "name": "music_disc_strad",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1473,
+    "name": "music_disc_ward",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1474,
+    "name": "music_disc_11",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1475,
+    "name": "music_disc_wait",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1476,
+    "name": "music_disc_otherside",
+    "rarity": "rare"
+  },
+  {
+    "id": 1477,
+    "name": "music_disc_relic",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1478,
+    "name": "music_disc_5",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1479,
+    "name": "music_disc_pigstep",
+    "rarity": "rare"
+  },
+  {
+    "id": 1480,
+    "name": "music_disc_precipice",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1481,
+    "name": "music_disc_tears",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1482,
+    "name": "disc_fragment_5",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1483,
+    "name": "trident",
+    "rarity": "rare"
+  },
+  {
+    "id": 1484,
+    "name": "nautilus_shell",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1490,
+    "name": "heart_of_the_sea",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1495,
+    "name": "creeper_banner_pattern",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1496,
+    "name": "skull_banner_pattern",
+    "rarity": "rare"
+  },
+  {
+    "id": 1497,
+    "name": "mojang_banner_pattern",
+    "rarity": "rare"
+  },
+  {
+    "id": 1499,
+    "name": "piglin_banner_pattern",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1500,
+    "name": "flow_banner_pattern",
+    "rarity": "rare"
+  },
+  {
+    "id": 1501,
+    "name": "guster_banner_pattern",
+    "rarity": "rare"
+  },
+  {
+    "id": 1504,
+    "name": "goat_horn",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1577,
+    "name": "echo_shard",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1579,
+    "name": "netherite_upgrade_smithing_template",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1580,
+    "name": "sentry_armor_trim_smithing_template",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1581,
+    "name": "dune_armor_trim_smithing_template",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1582,
+    "name": "coast_armor_trim_smithing_template",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1583,
+    "name": "wild_armor_trim_smithing_template",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1584,
+    "name": "ward_armor_trim_smithing_template",
+    "rarity": "rare"
+  },
+  {
+    "id": 1585,
+    "name": "eye_armor_trim_smithing_template",
+    "rarity": "rare"
+  },
+  {
+    "id": 1586,
+    "name": "vex_armor_trim_smithing_template",
+    "rarity": "rare"
+  },
+  {
+    "id": 1587,
+    "name": "tide_armor_trim_smithing_template",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1588,
+    "name": "snout_armor_trim_smithing_template",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1589,
+    "name": "rib_armor_trim_smithing_template",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1590,
+    "name": "spire_armor_trim_smithing_template",
+    "rarity": "rare"
+  },
+  {
+    "id": 1591,
+    "name": "wayfinder_armor_trim_smithing_template",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1592,
+    "name": "shaper_armor_trim_smithing_template",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1593,
+    "name": "silence_armor_trim_smithing_template",
+    "rarity": "epic"
+  },
+  {
+    "id": 1594,
+    "name": "raiser_armor_trim_smithing_template",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1595,
+    "name": "host_armor_trim_smithing_template",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1596,
+    "name": "flow_armor_trim_smithing_template",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1597,
+    "name": "bolt_armor_trim_smithing_template",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1598,
+    "name": "angler_pottery_sherd",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1599,
+    "name": "archer_pottery_sherd",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1600,
+    "name": "arms_up_pottery_sherd",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1601,
+    "name": "blade_pottery_sherd",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1602,
+    "name": "brewer_pottery_sherd",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1603,
+    "name": "burn_pottery_sherd",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1604,
+    "name": "danger_pottery_sherd",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1605,
+    "name": "explorer_pottery_sherd",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1606,
+    "name": "flow_pottery_sherd",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1607,
+    "name": "friend_pottery_sherd",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1608,
+    "name": "guster_pottery_sherd",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1609,
+    "name": "heart_pottery_sherd",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1610,
+    "name": "heartbreak_pottery_sherd",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1611,
+    "name": "howl_pottery_sherd",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1612,
+    "name": "miner_pottery_sherd",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1613,
+    "name": "mourner_pottery_sherd",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1614,
+    "name": "plenty_pottery_sherd",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1615,
+    "name": "prize_pottery_sherd",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1616,
+    "name": "scrape_pottery_sherd",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1617,
+    "name": "sheaf_pottery_sherd",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1618,
+    "name": "shelter_pottery_sherd",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1619,
+    "name": "skull_pottery_sherd",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1620,
+    "name": "snort_pottery_sherd",
+    "rarity": "uncommon"
+  },
+  {
+    "id": 1657,
+    "name": "ominous_bottle",
+    "rarity": "uncommon"
+  }
+]

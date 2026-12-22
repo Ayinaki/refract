@@ -9,7 +9,7 @@ module types.patch
 import nbt.tag.{Form, read, write}
 import std.nbt.{Tag}
 import types.ids.{Ids}
-import types.substitute.{checked, fields_of, limit, put_mark, stand_in, take_mark, wear_back, wear_down}
+import types.substitute.{checked, rarity_color, fields_of, limit, put_mark, stand_in, take_mark, wear_back, wear_down}
 import wire.{Reader, Writer, from_hex, to_hex}
 import words.lookup.{Known, find}
 
@@ -17,13 +17,19 @@ import words.lookup.{Known, find}
 /// name a component by it whatever the versions they translate between call it.
 pub const CUSTOM_DATA: i32 = 0
 pub const MAX_STACK_SIZE: i32 = 1
-pub const MAX_DAMAGE: i32 = 2
-pub const DAMAGE: i32 = 3
 pub const CUSTOM_NAME: i32 = 6
 pub const ITEM_NAME: i32 = 9
-/// The components a resource pack picks a model by.
+const RARITY: i32 = 12
+const ENCHANTMENTS: i32 = 13
+/// How worn a stack is, and what else a resource pack picks a model by, or that hides how it does.
+pub const MAX_DAMAGE: i32 = 2
+pub const DAMAGE: i32 = 3
+pub const UNBREAKABLE: i32 = 4
 pub const ITEM_MODEL: i32 = 10
+pub const ATTRIBUTE_MODIFIERS: i32 = 16
 pub const CUSTOM_MODEL_DATA: i32 = 17
+pub const TOOLTIP_DISPLAY: i32 = 18
+const LOOKED_AT: [i32; 7] = [MAX_DAMAGE, DAMAGE, UNBREAKABLE, ITEM_MODEL, ATTRIBUTE_MODIFIERS, CUSTOM_MODEL_DATA, TOOLTIP_DISPLAY]
 
 /// A component patch as it is written, with what a stand-in's mark and name need to know of it.
 pub struct Patch {
@@ -36,15 +42,16 @@ pub struct Patch {
     // `custom_data`'s own body starts.
     data: (usize, usize, usize)?
     names: List<(usize, usize)>
-    // `item_model` and `custom_model_data`, as `data`, behind their type. One the patch takes away
-    // is there with an empty place.
+    // Those of `LOOKED_AT`, as `data`, behind their type. One the patch takes away is there with an
+    // empty place.
     models: List<(i32, usize, usize, usize)> = []
-    // The type of `damage` in the destination, and where it is, as `data`.
-    damage: (i32, usize, usize, usize)? = none
+    // The type of `damage` in the destination.
+    damage_kind: i32 = DAMAGE
     // Where `max_stack_size` is, from the type to the end, and where its own body starts.
     limit: (usize, usize, usize)? = none
-    // The stack says itself how many uses it lasts, and the client reads that.
-    own_uses: bool = false
+    // The stack says itself how rare it is, and the client reads that.
+    own_rarity: bool = false
+    enchanted: bool = false
     // The stack has a name of its own, or takes the item's away.
     has_name: bool
 }
@@ -72,14 +79,16 @@ impl Patch {
         self.kept += 1
         if c == CUSTOM_DATA {
             self.data = some((start, inside, self.body.len()))
-        } else if c == DAMAGE {
-            self.damage = some((to, start, inside, self.body.len()))
+        } else if LOOKED_AT.contains(c) {
+            if c == DAMAGE { self.damage_kind = to }
+            self.models.push((c, start, inside, self.body.len()))
         } else if c == MAX_STACK_SIZE {
             self.limit = some((start, inside, self.body.len()))
-        } else if c == MAX_DAMAGE {
-            self.own_uses = true
-        } else if c == CUSTOM_MODEL_DATA or c == ITEM_MODEL {
-            self.models.push((c, start, inside, self.body.len()))
+        } else if c == RARITY {
+            self.own_rarity = true
+        } else if c == ENCHANTMENTS {
+            // How many there are comes first.
+            self.enchanted = self.range(inside, self.body.len())[0] != 0
         } else if c == CUSTOM_NAME or c == ITEM_NAME {
             self.names.push((start, self.body.len()))
             self.has_name = true
@@ -102,7 +111,7 @@ impl Patch {
         self.gone_kept += 1
         if c == ITEM_NAME {
             self.has_name = true
-        } else if c == CUSTOM_MODEL_DATA or c == ITEM_MODEL {
+        } else if LOOKED_AT.contains(c) {
             self.models.push((c, 0, 0, 0))
         }
     }
@@ -145,9 +154,6 @@ impl Patch {
         if let (start, inside, end) = self.limit {
             self.limit = some((moved(out, start), moved(out, inside), moved(out, end)))
         }
-        if let (to, start, inside, end) = self.damage {
-            self.damage = some((to, moved(out, start), moved(out, inside), moved(out, end)))
-        }
         for i in 0usize..self.names.len() {
             let (start, end) = self.names[i]
             self.names[i] = (moved(out, start), moved(out, end))
@@ -161,9 +167,14 @@ impl Patch {
     }
 
     fn damaged(self) -> i32? ! Error {
-        let (_, _, inside, end) = self.damage else return none
-        var r = Reader.new(self.range(inside, end))
+        let body = self.body_of(DAMAGE) else return none
+        var r = Reader.new(body)
         return some(try r.varint())
+    }
+
+    // Whether the stack says itself how many uses it lasts, and the client reads that.
+    fn own_uses(self) -> bool {
+        return self.body_of(MAX_DAMAGE) != none
     }
 
     fn limited(self) -> i32? ! Error {
@@ -173,10 +184,10 @@ impl Patch {
     }
 
     // Writes `damage` where the stack says `before`.
-    fn wear(mut self, damage: i32, before: i32) {
+    fn wear(mut self, damage: i32, before: i32) ! Error {
         if damage == before { return }
-        let (to, start, _, end) = self.damage.take() else return
-        self.cut([(start, end)])
+        let to = self.damage_kind
+        try self.take_out(DAMAGE, to)
         var one = Writer.new()
         one.varint(damage)
         self.add(DAMAGE, to, one)
@@ -189,7 +200,8 @@ impl Patch {
     pub fn settle(mut self, ids: Ids, item: i32, mapped: i32, named: bool, kinds: (i32, i32)) -> i32 ! Error {
         if ids.down() {
             let known = stand_in(ids.from, item) else return mapped
-            try self.stand_for(ids.from, item, name_for(known.name, ids.client), named, kinds)
+            let tint = if self.own_rarity { "" } else { rarity_color(known.rarity, self.enchanted).0 }
+            try self.stand_for(ids.from, item, name_for(known.name, ids.client, tint), named, kinds)
             return mapped
         }
         return checked(ids.to, try self.restore(ids.to, kinds), item) ?? mapped
@@ -202,7 +214,7 @@ impl Patch {
         let naming = named and name != Tag.String(String()) and not self.has_name
         put_mark(mut fields, hi, item, naming)
         if let damage = try self.damaged() {
-            if not self.own_uses { self.wear(wear_down(mut fields, hi, item, damage), damage) }
+            if not self.own_uses() { try self.wear(wear_down(mut fields, hi, item, damage), damage) }
         }
         self.cut_data()
         self.add_nbt(CUSTOM_DATA, kinds.0, Tag.Compound(fields))
@@ -238,7 +250,7 @@ impl Patch {
         var fields = try self.custom_data()
         let (real, given) = take_mark(mut fields, hi) else return none
         if let damage = try self.damaged() {
-            if not self.own_uses { self.wear(wear_back(mut fields, hi, real, damage), damage) }
+            if not self.own_uses() { try self.wear(wear_back(mut fields, hi, real, damage), damage) }
         }
         self.cut_data()
         if given {
@@ -260,11 +272,71 @@ impl Patch {
         return some(real)
     }
 
-    /// Gives a stack that says nothing itself of `c`, `ITEM_MODEL` or `CUSTOM_MODEL_DATA`, the body
-    /// `one` for it. `to` is its type in the destination.
-    pub fn give(mut self, c: i32, to: i32, one: Writer) {
-        if not self.models.any(|m| m.0 == c) {
-            self.add(c, to, one)
+    /// Whether the stack says something of `c`, one of `LOOKED_AT`, if only that it hasn't got it.
+    pub fn says(self, c: i32) -> bool {
+        return self.models.any(|m| m.0 == c)
+    }
+
+    /// The body of `c`, one of `LOOKED_AT`, if the stack has it.
+    pub fn body_of(self, c: i32) -> List<u8>? {
+        let at = self.models.position(|m| m.0 == c) else return none
+        let (_, start, inside, end) = self.models[at]
+        return if start < end { some(self.range(inside, end)) } else { none }
+    }
+
+    /// Gives a stack that says nothing itself of `c`, one of `LOOKED_AT`, the body `one` for it, and
+    /// says whether it did. `to` is its type in the destination.
+    pub fn give(mut self, c: i32, to: i32, one: Writer) -> bool {
+        if self.says(c) {
+            return false
+        }
+        self.add(c, to, one)
+        return true
+    }
+
+    /// Takes back all the stack says of `c`, one of `LOOKED_AT` and of type `to` in the destination: that
+    /// it has it, or that it hasn't.
+    pub fn take_out(mut self, c: i32, to: i32) ! Error {
+        let at = self.models.position(|m| m.0 == c) else return
+        let (_, start, _, end) = self.models.remove(at)
+        if start < end {
+            self.cut([(start, end)])
+            return
+        }
+        var bytes = List<u8>()
+        self.gone.append_to(mut bytes)
+        var r = Reader.new(bytes)
+        var left = Writer.new()
+        for _ in 0..self.gone_kept {
+            let one = try r.varint()
+            if one != to { left.varint(one) }
+        }
+        self.gone = left
+        self.gone_kept -= 1
+    }
+
+    /// Notes `value` under `key` in the stack's custom data, which is of type `to` in the destination.
+    pub fn note(mut self, key: str, value: i32, to: i32) ! Error {
+        var fields = try self.custom_data()
+        fields.insert(String(key), Tag.Int(value))
+        self.cut_data()
+        self.add_nbt(CUSTOM_DATA, to, Tag.Compound(fields))
+    }
+
+    /// Takes the note under `key` out again and gives its value.
+    pub fn noted(mut self, key: str, to: i32) -> i32? ! Error {
+        if self.data == none {
+            return none
+        }
+        var fields = try self.custom_data()
+        let found = fields.remove(String(key)) else return none
+        self.cut_data()
+        if not fields.is_empty() {
+            self.add_nbt(CUSTOM_DATA, to, Tag.Compound(fields))
+        }
+        return match found {
+            Tag.Int(value) => some(value),
+            _ => none,
         }
     }
 
@@ -316,11 +388,13 @@ pub fn own_word(name: str, client: i32) -> String? {
     }
 }
 
-// A stand-in's name as a component: English, unless the client has a word of its own.
-fn name_for(name: str, client: i32) -> Tag {
-    let key = own_word(name, client) else return Tag.String(String(name))
+// A stand-in's name as a component: English, unless the client has a word of its own. `tint` is its colour, or "".
+fn name_for(name: str, client: i32, tint: str) -> Tag {
+    let key = own_word(name, client)
+    if name == "" or (key == none and tint == "") { return Tag.String(String(name)) }
     var fields = LinkedMap<String, Tag>()
-    fields.insert(String("translate"), Tag.String(key))
+    fields.insert(String(if key == none { "text" } else { "translate" }), Tag.String(key ?? String(name)))
+    if tint != "" { fields.insert(String("color"), Tag.String(String(tint))) }
     return Tag.Compound(fields)
 }
 
@@ -328,10 +402,36 @@ fn name_for(name: str, client: i32) -> Tag {
 fn a_map_is_named_in_the_client_s_language() {
     var fields = LinkedMap<String, Tag>()
     fields.insert(String("translate"), Tag.String(String("filled_map.village_desert")))
-    assert(name_for("Desert Village Map", 764) == Tag.Compound(fields))
+    assert(name_for("Desert Village Map", 764, "") == Tag.Compound(fields))
     // 1.20.1 has no such map.
-    assert(name_for("Desert Village Map", 763) == Tag.String(String("Desert Village Map")))
-    assert(name_for("Leaf Litter", 769) == Tag.String(String("Leaf Litter")))
+    assert(name_for("Desert Village Map", 763, "") == Tag.String(String("Desert Village Map")))
+    assert(name_for("Leaf Litter", 769, "") == Tag.String(String("Leaf Litter")))
+}
+
+// 1.21.5's test block (832) is epic, and 1.21.4 has a structure block for it. The client makes a rarer
+// item of an enchanted one by itself, and reads a rarity the stack has, so only the item's own needs the colour.
+@test
+fn a_rare_item_keeps_the_colour_of_its_name() ! Error {
+    let down = try Ids.between(770, 769)
+    let known = stand_in(770, 832)!
+    assert(known.name == "Test Block" and known.rarity == 4)
+    var fields = LinkedMap<String, Tag>()
+    fields.insert(String("text"), Tag.String(String("Test Block")))
+    fields.insert(String("color"), Tag.String(String("light_purple")))
+    for said in [false, true] {
+        var patch = Patch.new(false)
+        if said { patch.add(RARITY, 9, Writer.on([1])) }
+        _ = try patch.settle(down, 832, known.shown, true, (0, 6))
+        let (start, end) = patch.names[0]
+        var r = Reader.new(patch.range(start, end))
+        assert((try r.varint()) == 6)
+        let name = (try read(mut r, Form.Nameless)) ?? Tag.End
+        assert(name == if said { Tag.String(String("Test Block")) } else { Tag.Compound(fields.copy()) }, "{said}")
+    }
+    // Uncommon and worth more once enchanted, and nothing to say of a common one.
+    for (rarity, plain, enchanted) in [(0, "", ""), (1, "white", "aqua"), (2, "yellow", "aqua"), (3, "aqua", "light_purple"), (4, "light_purple", "light_purple")] {
+        assert(rarity_color(rarity, false).0 == plain and rarity_color(rarity, true).0 == enchanted)
+    }
 }
 
 @test
@@ -429,7 +529,7 @@ fn a_model_goes_in_and_out_around_the_mark() ! Error {
         var patch = Patch.new(false)
         patch.add(CUSTOM_DATA, 0, Writer.on(from_hex("0a010001610100")))
         patch.add(3, 3, Writer.on([1, 2, 3]))
-        patch.give(c, c, ours)
+        _ = patch.give(c, c, ours)
         _ = try patch.settle(down, 260, 1005, true, (0, 6))
         assert(patch.kept == 4 and (try patch.marked(770)) == some(260))
         assert((try patch.settle(up, 1005, 1016, false, (0, 6))) == 260)
@@ -443,13 +543,26 @@ fn a_model_goes_in_and_out_around_the_mark() ! Error {
         // What the server gave stays, and what it took away stays away.
         var own_model = Patch.new(false)
         own_model.add(c, c, theirs)
-        own_model.give(c, c, ours)
+        _ = own_model.give(c, c, ours)
         own_model.take_back(c, ours)
         assert(own_model.kept == 1 and own_model.body.len() == 3usize)
         var none_at_all = Patch.new(false)
         none_at_all.remove(c, c)
-        none_at_all.give(c, c, ours)
+        _ = none_at_all.give(c, c, ours)
         none_at_all.take_back(c, ours)
         assert(none_at_all.kept == 0 and none_at_all.gone_kept == 1)
     }
+}
+
+@test
+fn what_a_stack_says_of_a_component_is_taken_back() ! Error {
+    var patch = Patch.new(false)
+    patch.add(DAMAGE, DAMAGE, Writer.on([7]))
+    patch.remove(ATTRIBUTE_MODIFIERS, ATTRIBUTE_MODIFIERS)
+    patch.remove(1, 1)
+    for c in [ATTRIBUTE_MODIFIERS, DAMAGE, UNBREAKABLE] { try patch.take_out(c, c) }
+    assert(not patch.says(ATTRIBUTE_MODIFIERS) and not patch.says(DAMAGE))
+    var after = Writer.new()
+    patch.write(mut after)
+    assert(to_hex(after.into_bytes()) == "000101")
 }

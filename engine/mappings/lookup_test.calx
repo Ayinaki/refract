@@ -254,3 +254,28 @@ fn copper_goes_to_blocks_like_it() {
     // of brick.
     assert(at(down, 17915) == 4867 and at(down, 18165) == 8379)
 }
+
+const MAGMA_264: i32 = 17655
+const WART_264: i32 = 17656
+const RED_BRICK_264: i32 = 17657
+const BONE_264: i32 = 17658             // axis=x, then y and z
+const VOID_264: i32 = 17661
+const OBSERVER_264: i32 = 17667
+
+/// 1.10 has these five blocks, though minecraft-data's list of 1.10 ends before them.
+@test
+fn the_blocks_of_1_10_stay_themselves_there() {
+    let m = load()
+    let down = walk(m, 779, 210)
+    let up = walk(m, 210, 779)
+    // magma_block, nether_wart_block, red_nether_bricks, bone_block along x, y and z, structure_void.
+    let same = [(MAGMA_264, 213 * 16), (WART_264, 214 * 16), (RED_BRICK_264, 215 * 16), (BONE_264, 216 * 16 + 4), (BONE_264 + 1, 216 * 16),
+        (BONE_264 + 2, 216 * 16 + 8), (VOID_264, 217 * 16)]
+    for (new, old) in same {
+        assert(step_through(m, down, Registry.BlockState, new) == old)
+        assert(step_through(m, up, Registry.BlockState, old) == new)
+    }
+    // The observer came a version later.
+    let observer = step_through(m, down, Registry.BlockState, OBSERVER_264)
+    assert(observer / 16 == 23)
+}

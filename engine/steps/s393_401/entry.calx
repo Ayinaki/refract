@@ -4,6 +4,7 @@ module steps.s393_401.entry
 import gen.packets.{packet_names}
 import state.{Bound, Dir, State}
 import step.{Ctx, Handler, Step, Table, expect_complete}
+import steps.s393_401.commands.{Commands}
 import steps.s393_401.drops.{Dig, HeldByClient, HeldByServer, tracking}
 import steps.s393_401.world.{BlockAction, BlockChange, Chunk, Destroy, LevelEvent, Login, MultiBlockChange, Respawn, Spawn}
 import steps.s401_404.entry.{stacks}
@@ -31,6 +32,7 @@ pub fn step() -> Step {
     t.rewrite<LevelEvent>(down, play, cb, "world_event")
     t.rewrite<Cooldown>(down, play, cb, "set_cooldown")
     t.rewrite<Tags>(down, play, cb, "tags")
+    t.rewrite<Commands>(down, play, cb, "declare_commands")
     t.rewrite<Statistics>(down, play, cb, "statistics")
     t.custom<HeldByServer>(down, play, cb, "held_item_slot")
     t.custom<HeldByClient>(down, play, Bound.Serverbound, "held_item_slot")

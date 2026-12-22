@@ -1,0 +1,24 @@
+# What each version of the game calls its object types, by number, as the game itself says.
+# Written by tools/registries/collect.mjs, which has the format. Do not edit.
+= 47 1.8.9
+at 0 put ~1 object object ~7 object ~39 object object ~8 object object object ~2 object ~4 object object object object ~1 object object
+  object object ~11 object
+= 107 1.9
+at 3 drop 7 put object ~6 object ~39 object object ~8 object object object ~2 object ~1 object ~2 object object object object ~1 object
+  object object object ~11 object
+at 92 drop 80
+= 108 1.9.1
+= 109 1.9.2
+= 110 1.9.4
+= 210 1.10.2
+= 315 1.11
+at 68 drop 2 put object ~1 object object object object ~1 object object object object object ~10 object
+at 92 drop 21
+= 316 1.11.2
+= 335 1.12
+= 338 1.12.1
+= 340 1.12.2
+= 393 1.13
+at 92 put ~2 object
+= 401 1.13.1
+= 404 1.13.2

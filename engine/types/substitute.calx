@@ -8,7 +8,8 @@
 ///
 /// - **Its name**, where the stack has none of its own, in the form that shows like an item's
 ///   usual name and not in italics like a player's: `item_name` from 1.20.5, a `display.Name` with
-///   `"italic": false` from 1.13, and one that starts with `§r` before.
+///   `"italic": false` from 1.13, and one that starts with `§r` before. It has the colour of the item's
+///   rarity where it or the stand-in isn't a common one: the client gives a name the stand-in's otherwise.
 /// - **A mark**, the integer `Refract|<hi>` in the stack's NBT (in `custom_data` from 1.20.5),
 ///   where `hi` is the step's newer protocol. It holds the item's ID there and whether the name was
 ///   added.
@@ -28,7 +29,7 @@
 module types.substitute
 
 import mappings.lookup.{Registry}
-import mappings.names.{EGGS, IDS, LIMITS, NAMES, SHOWN, STEPS, WEAR}
+import mappings.names.{EGGS, IDS, LIMITS, NAMES, RARITIES, SHOWN, STEPS, WEAR}
 import nbt.tag.{Form, copy, read, write}
 import std.json.{Json}
 import std.nbt.{Tag}
@@ -41,6 +42,8 @@ pub struct StandIn {
     pub shown: i32
     /// The item's English name, empty where the stand-in is called the same.
     pub name: str
+    /// How rare the item is, from 1 for a common one to 4, or 0 if it and the stand-in are common.
+    pub rarity: i32 = 0
 }
 
 /// The stand-in for item `id` of protocol `hi`, or none if the step below `hi` has the item, under
@@ -61,7 +64,7 @@ pub fn stand_in(hi: i32, id: i32) -> StandIn? {
             }
         }
         if low < usize(end) and IDS[low] == id {
-            return some(StandIn { shown: SHOWN[low], name: NAMES[low] })
+            return some(StandIn { shown: SHOWN[low], name: NAMES[low], rarity: RARITIES[low] })
         }
         return none
     }
@@ -84,6 +87,12 @@ pub fn numeric_name(hi: i32, id: i32, damage: i32) -> str {
     return known.name
 }
 
+/// How rare it is, as `StandIn.rarity`.
+pub fn numeric_rarity(hi: i32, id: i32, damage: i32) -> i32 {
+    let known = numeric_stand_in(hi, id, damage) else return 0
+    return known.rarity
+}
+
 /// The name of the spawn egg at `index` among 1.13's, which are in the order of their IDs.
 pub fn egg_name(index: usize) -> str {
     return if index < EGGS.len() { EGGS[index] } else { "" }
@@ -94,14 +103,45 @@ pub fn mark_key(hi: i32) -> String {
     return "Refract|{hi}"
 }
 
-/// `name` as 1.13 to 1.20.4 keep a display name, without the italics of a renamed item.
-pub fn json_name(name: String) -> String {
-    return "\{\"text\":{Json.Str(name.copy())},\"italic\":false\}"
+/// The colour the game gives the name of an item, and its code before 1.13. `rarity` is a `StandIn`'s, and an
+/// enchanted item is a rarer one. Both are "" if the client colours the stand-in the same by itself.
+pub fn rarity_color(rarity: i32, enchanted: bool) -> (str, str) {
+    let seen = if not enchanted or rarity == 0 { rarity } else if rarity < 3 { 3 } else { 4 }
+    return match seen {
+        1 => ("white", "§f"),
+        2 => ("yellow", "§e"),
+        3 => ("aqua", "§b"),
+        4 => ("light_purple", "§d"),
+        _ => ("", ""),
+    }
 }
 
-/// `name` as 1.8 to 1.12 keep a display name: `§r` ends the italics the client starts it with.
-pub fn legacy_name(name: str) -> String {
-    return "§r{name}"
+/// Whether a stack's NBT has an enchantment in it. One without a name is there for the shine alone.
+pub fn has_enchantments(fields: LinkedMap<String, Tag>) -> bool {
+    for key in ["Enchantments", "ench"] {
+        let held = fields.find(String(key)) else continue
+        let Tag.List(all) = held else continue
+        for one in all {
+            if let Tag.Compound(enchantment) = one {
+                if enchantment.contains(String("id")) { return true }
+            }
+        }
+    }
+    return false
+}
+
+/// `name` as 1.13 to 1.20.4 keep a display name, without the italics of a renamed item. An empty one stays
+/// empty.
+pub fn json_name(name: String, tint: str = "") -> String {
+    if name.is_empty() { return String() }
+    let colored = if tint == "" { String() } else { ",\"color\":\"{tint}\"" }
+    return "\{\"text\":{Json.Str(name.copy())},\"italic\":false{colored}\}"
+}
+
+/// `name` as 1.8 to 1.12 keep a display name: `§r` ends the italics the client starts it with, and `code` colours it.
+/// An empty one stays empty.
+pub fn legacy_name(name: str, code: str = "") -> String {
+    return if name == "" { String() } else { "§r{code}{name}" }
 }
 
 /// A stack's NBT as fields, none if it has none.
@@ -184,9 +224,14 @@ fn damage_key(hi: i32) -> String {
     return "Refract|{hi}|Damage"
 }
 
+/// The note on a stack whose wear says which picture a client's resource pack shows (`steps.s777_778.looks`),
+/// and not how worn it is. It goes on as it is.
+pub const LOOK_NOTE: str = "Refract|worn"
+
 /// The damage to show for item `id` of `hi` with `damage`. If that is another number, the real one goes
 /// into `fields`, beside the mark.
 pub fn wear_down(fields: mut LinkedMap<String, Tag>, hi: i32, id: i32, damage: i32) -> i32 {
+    if fields.contains(String(LOOK_NOTE)) { return damage }
     let (real, shown) = wear(hi, id) else return damage
     let there = worn(damage, real, shown)
     if there != damage { fields.insert(damage_key(hi), Tag.Int(damage)) }
@@ -196,6 +241,7 @@ pub fn wear_down(fields: mut LinkedMap<String, Tag>, hi: i32, id: i32, damage: i
 /// The damage of item `id` of `hi` that is shown with `damage`, and takes the number beside the mark off.
 /// Where the client changed what it was shown, that counts.
 pub fn wear_back(fields: mut LinkedMap<String, Tag>, hi: i32, id: i32, damage: i32) -> i32 {
+    if fields.contains(String(LOOK_NOTE)) { return damage }
     let kept = fields.remove(damage_key(hi))
     let (real, shown) = wear(hi, id) else return damage
     // Without a number beside the mark it was the same one.
@@ -284,7 +330,8 @@ pub fn copy_stack(ids: Ids, item: i32, shape: Shape, r: mut Reader, w: mut Write
     if ids.down() {
         if let known = stand_in(shape.hi, item) {
             var fields = try fields_of(try read(mut r, shape.from))
-            mark(mut fields, shape.hi, item, if shape.named and known.name != "" { json_name(known.name) } else { String() })
+            let name = if shape.named { json_name(String(known.name), rarity_color(known.rarity, has_enchantments(fields)).0) } else { String() }
+            mark(mut fields, shape.hi, item, name)
             put_item(mut w, mapped, shape.short)
             w.i8(count)
             write(mut w, shape.to, tag_of(fields))
@@ -382,7 +429,7 @@ fn a_stack_gets_its_name_and_mark_and_gives_them_back() ! Error {
         assert((try shown.varint()) == known.shown and (try shown.i8()) == 5)
         let marked = (try read(mut shown, Form.Named)) ?? Tag.End
         let name = (marked.get(String("display")) ?? Tag.End).get(String("Name"))
-        assert(name == some(Tag.String(json_name(known.name))), "{tag}")
+        assert(name == some(Tag.String(json_name(String(known.name)))), "{tag}")
         assert(marked.get(mark_key(477)) == some(Tag.Int(item * 2 + 1)))
         var back = Reader.new(bytes)
         var out = Writer.new()

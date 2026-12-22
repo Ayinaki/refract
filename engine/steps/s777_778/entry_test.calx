@@ -321,3 +321,23 @@ fn a_fire_in_a_chunk_hisses() {
     punch(mut t, 18, -41, -27)
     assert(down(mut t, State.Play, "multi_block_change", out.copy()) == ["{cb("multi_block_change")}:{out}"])
 }
+
+@test
+fn a_stand_in_put_down_asks_for_the_whole_window() {
+    var t = translator(State.Play)
+    let name = sb("window_click")
+    // A stone (1) with `custom_data` (0) and its hash 7.
+    let (held, gone) = ("01010101000000000700", "01010101000000000700")
+    // Taken from slot 5 with state 2, and the start of a drag.
+    let taken = up(mut t, "window_click", "01020005000001000500{held}")
+    assert(taken == ["{name}:01020005000001000500{gone}"], "{taken}")
+    let start = up(mut t, "window_click", "0102fc19000500{held}")
+    assert(start == ["{name}:0102fc19000500{gone}"], "{start}")
+    // The end: slot 6 has it, the cursor nothing. No server has state -1.
+    let end = up(mut t, "window_click", "0102fc190205010006{held}00")
+    assert(end == ["{name}:01ffffffff0ffc190205010006{gone}00"], "{end}")
+    // Only once, and never for a stack the server can check: stone with `damage` (3).
+    _ = up(mut t, "window_click", String("0103000500000100050001010101030000000700"))
+    let after = up(mut t, "window_click", String("0103000600000100060101010103000000070000"))
+    assert(after == ["{name}:0103000600000100060101010103000000070000"], "{after}")
+}

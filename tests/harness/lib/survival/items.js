@@ -22,6 +22,9 @@ export function isNative (protocol, name) {
   return itemRegistry(protocol).names.has(name)
 }
 
+// `LOOK_NOTE` in engine/types/substitute.calx: the wear times 16, and what was put on the stack.
+const WORN_NOTE = 'Refract|worn'
+
 const simple = tag => tag == null ? tag : (tag.type && 'value' in tag ? nbt.simplify(tag) : tag)
 
 /** Whether a wire stack is empty, in any version's form. */
@@ -35,7 +38,8 @@ export function isEmpty (raw) {
  * A wire stack as the client reads it: `{ id, name, count, damage, customName, itemName, lore, badText }`.
  * `itemName` is the component 1.20.5 added: shown where there is no custom name, and not in italics.
  * `badText` lists names or lore in a format this version does not use, such as JSON shown as
- * plain text before 1.13.
+ * plain text before 1.13. `real` is the wear Refract noted on a stack its pack gives a look by wear,
+ * where `damage` is only near it.
  */
 export function clientStack (protocol, raw) {
   if (isEmpty(raw)) return null
@@ -63,6 +67,7 @@ export function clientStack (protocol, raw) {
   }
   const tag = simple(raw.nbtData) ?? {}
   if (protocol >= 393) out.damage = tag.Damage ?? 0
+  if (tag[WORN_NOTE] != null) out.real = tag[WORN_NOTE] >> 4
   title = tag.display?.Name
   lore = tag.display?.Lore ?? []
   const read = (value, json, what) => {
@@ -89,6 +94,17 @@ export function written (protocol, raw) {
   }
   const display = simple(raw.nbtData)?.display ?? {}
   return { name: protocol >= 393 ? component(display.Name) : display.Name, lore: (display.Lore ?? []).map(line => protocol >= 477 ? component(line) : line) }
+}
+
+/**
+ * The color of a stack's own name, `plain` if it says none, or null without a name. The client colors a plain name by how
+ * rare the item it was sent is, which from 1.20.5 on the stack may say itself.
+ */
+export function nameLook (protocol, raw) {
+  const { name } = written(protocol, raw)
+  const given = name ?? component((raw?.components ?? []).find(c => /^(minecraft:)?item_name$/.test(c.type))?.data)
+  if (given == null) return null
+  return looks(given)[0].look
 }
 
 // Where the name and the lore look otherwise than the server's, whose words they have.
@@ -129,7 +145,13 @@ export function stackProblems (protocol, server, raw) {
   const wrong = itemProblem(protocol, server, { ...raw, itemCount: server.count }, itemRegistry(protocol))
   if (wrong) out.push(`server item ${server.name}: ${wrong}`)
   const damage = server.components['minecraft:damage'] ?? 0
-  if (isNative(protocol, server.name) && damage !== client.damage) out.push(`server damage ${damage}, client damage ${client.damage}`)
+  if (isNative(protocol, server.name)) {
+    const { real = client.damage } = client
+    if (damage !== real) out.push(`server damage ${damage}, client damage ${real}`)
+    // The bar is 13 pixels wide, and no more than one of them may be wrong.
+    const most = itemRegistry(protocol).rows.get(client.id)?.maxDurability
+    if (Math.abs(client.damage - real) * 13 > most) out.push(`the wear is ${real} of ${most}, and the bar shows ${client.damage}`)
+  }
   const text = serverText(server)
   if (text.customName !== client.customName && (text.customName || isNative(protocol, server.name))) {
     out.push(`server name ${JSON.stringify(text.customName)}, client name ${JSON.stringify(client.customName)}`)

@@ -12,6 +12,7 @@ import nbt.tag.{Form, read, write}
 import step.{Ctx, Handler}
 import steps.s578_735.store.{ANGRY, FALLING_BLOCK, FIRE_FIRST, FIRE_LAST, FISHING_BOBBER, HOGLIN, Kind, LIGHTNING_BOLT, MENU_ENCHANTMENT, PIGLIN, SPECTRAL_ARROW, STRIDER, Store, TRIDENT, Temper, WOLF, WOLF_ANGER, WOLF_FLAGS, ARROW, attribute, biome, custom_stat, enchantment, is_fire, menu}
 import steps.s578_735.text
+import types.commands.{StandIn, tree, word}
 import types.fires.{Burning}
 import types.substitute.{note}
 import types.tags.{TAG_LISTS, members}
@@ -690,83 +691,16 @@ impl Handler<Store> for Attributes {
 }
 
 /// `declare_commands` (vanilla `commands`): 1.16's `minecraft:uuid` parser, which 1.15.2 lacks
-/// (`ArgumentTypes.bootStrap`, both jars: the only one added), as a word that asks the server
-/// for suggestions. The node framing and every other parser's properties are the same.
+/// (`ArgumentTypes.bootStrap`, both jars: the only one added), as a word.
 pub struct Commands {}
-
-const SUGGESTS: u8 = 0x10
 
 impl Handler<Store> for Commands {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let n = try ctx.r.count(MAX_LIST)
-        ctx.w.varint(i32.wrap(n))
-        for _ in 0usize..n {
-            try command_node(mut ctx.r, mut ctx.w)
-        }
-        ctx.w.varint(try ctx.r.varint())
+        try tree(parser_for_1_15_2, mut ctx.r, mut ctx.w)
     }
 }
 
-fn command_node(r: mut Reader, w: mut Writer) ! Error {
-    var flags = try r.u8()
-    var body = Writer.new()
-    let children = try r.count(65536usize)
-    body.varint(i32.wrap(children))
-    for _ in 0usize..children {
-        body.varint(try r.varint())
-    }
-    if (flags & 0x08) != 0 {
-        body.varint(try r.varint())
-    }
-    let kind = flags & 0x03
-    if kind == 1 or kind == 2 {
-        body.string(try r.string(MAX_STRING), MAX_STRING)
-    }
-    if kind == 2 {
-        let parser = try r.string(MAX_STRING)
-        if parser == "minecraft:uuid" {
-            body.string(String("brigadier:string"), MAX_STRING)
-            body.varint(0)
-            if (flags & SUGGESTS) != 0 {
-                body.string(try r.string(MAX_STRING), MAX_STRING)
-            } else {
-                flags = flags | SUGGESTS
-                body.string(String("minecraft:ask_server"), MAX_STRING)
-            }
-        } else {
-            body.string(parser.copy(), MAX_STRING)
-            try parser_properties(parser, mut r, mut body)
-            if (flags & SUGGESTS) != 0 {
-                body.string(try r.string(MAX_STRING), MAX_STRING)
-            }
-        }
-    }
-    w.u8(flags)
-    w.raw(body.into_bytes())
-}
-
-// The properties of a 1.16 parser (`ArgumentTypes.bootStrap`, `BrigadierArgumentSerializers`,
-// 1.16 jar): number bounds, a string's kind, an entity's or a score holder's flags; no other
-// parser has any.
-fn parser_properties(name: String, r: mut Reader, w: mut Writer) ! Error {
-    if name == "brigadier:float" or name == "brigadier:integer" {
-        try bounds(4usize, mut r, mut w)
-    } else if name == "brigadier:double" or name == "brigadier:long" {
-        try bounds(8usize, mut r, mut w)
-    } else if name == "brigadier:string" {
-        w.varint(try r.varint())
-    } else if name == "minecraft:entity" or name == "minecraft:score_holder" {
-        try r.copy_to(mut w, 1usize)
-    }
-}
-
-fn bounds(size: usize, r: mut Reader, w: mut Writer) ! Error {
-    let flags = try r.u8()
-    w.u8(flags)
-    if (flags & 1) != 0 {
-        try r.copy_to(mut w, size)
-    }
-    if (flags & 2) != 0 {
-        try r.copy_to(mut w, size)
-    }
+fn parser_for_1_15_2(name: String) -> StandIn? {
+    if name == "minecraft:uuid" { return some(word()) }
+    return none
 }
