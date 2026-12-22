@@ -208,6 +208,9 @@ export class ModernDriver {
   }
 
   slots () { return this.inventory.slice(0, 46) }
+
+  /** Puts a stack in a slot of the player's own, as the game does when it moves one in creative mode. */
+  lay (slot, raw) { this.inventory[slot] = raw ?? EMPTY }
   cursor () { return isEmpty(this.carried) ? null : this.carried }
   held () { return this.quickBar }
   food () { return this.foodLevel }
