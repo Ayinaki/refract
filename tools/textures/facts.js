@@ -64,3 +64,91 @@ export function apart (real, shown) {
   if (!those.has(shown)) those.set(shown, [beyond(real, shown), beyond(shown, real)])
   return those.get(shown)
 }
+
+const SPACE = [0, 0, 0, 16, 16, 16]
+
+// Where the line from `eye` along `way` enters a box: [how far along, by which axis], or null if it goes past.
+function enters (box, eye, way) {
+  let [first, last, by] = [-Infinity, Infinity, 0]
+  for (let i = 0; i < 3; i++) {
+    if (Math.abs(way[i]) < 1e-9) {
+      if (eye[i] < box[i] || eye[i] > box[i + 3]) return null
+      continue
+    }
+    const ends = [(box[i] - eye[i]) / way[i], (box[i + 3] - eye[i]) / way[i]]
+    if (Math.min(...ends) > first) [first, by] = [Math.min(...ends), i]
+    last = Math.min(last, Math.max(...ends))
+  }
+  return first <= last && last > 0 ? [first, by] : null
+}
+
+// Eyes one and a half and two and a half blocks away on all sides, for a block at the player's feet, at their
+// head and up to two above it.
+const EYES = [24, 40].flatMap(far => Array.from({ length: 8 }, (_, i) => (i + 0.5) * Math.PI / 4).flatMap(a => [26, 10, -6, -22].map(y => [8 + far * Math.cos(a), y, 8 + far * Math.sin(a)])))
+const ACROSS = 9
+
+// The sides something of `boxes` lies against with the most of it, by axis and end: there is a block behind those,
+// and nobody looks through it. None for a whole block.
+export function held (boxes) {
+  const rests = [0, 1, 2].flatMap(i => [0, 1].map(end => boxes.filter(b => b[i + end * 3] === end * 16).reduce((n, b) => {
+    const [j, k] = [0, 1, 2].filter(a => a !== i)
+    return n + (b[j + 3] - b[j]) * (b[k + 3] - b[k])
+  }, 0)))
+  const most = Math.max(...rests)
+  return rests.every(n => n === most) ? [] : rests.flatMap((n, i) => n && n === most ? [i] : [])
+}
+
+const rests = new Map()
+/**
+ * The outline of a state in the middle of its space. A plant stands a little off, by where in the world it is, and what
+ * the pack draws on a carrier stands where that one does: off the middle or not, whatever the real one does.
+ */
+export function atRest ({ outline, moved }) {
+  if (!moved || !outline.length) return outline
+  if (!rests.has(outline)) {
+    const [x, z] = [0, 2].map(i => 8 - (Math.min(...outline.map(b => b[i])) + Math.max(...outline.map(b => b[i + 3]))) / 2)
+    rests.set(outline, outline.map(([a, b, c, d, e, f]) => [a + x, b, c + z, d + x, e, f + z]))
+  }
+  return rests.get(outline)
+}
+
+const seen = new Map()
+/**
+ * How often a player who aims at `real` misses `shown`, 0 to 1, and so hits what is behind it. Both are outlines. They
+ * look from all sides that are open, mostly at the middle of what they see.
+ */
+export function missed (real, shown) {
+  if (real === shown || !real.length) return 0
+  if (!seen.has(real)) seen.set(real, new Map())
+  const those = seen.get(real)
+  if (those.has(shown)) return those.get(shown)
+  const shut = held(real)
+  let [all, past] = [0, 0]
+  for (const eye of EYES) {
+    // The directions to the corners, as how far they are to the right of the block's middle, and up.
+    const ahead = Math.atan2(8 - eye[2], 8 - eye[0])
+    const turns = real.flatMap(b => [0, 3].flatMap(x => [0, 3].flatMap(z => [1, 4].map(y => {
+      const [dx, dy, dz] = [b[x] - eye[0], b[y] - eye[1], b[z + 2] - eye[2]]
+      const turn = Math.atan2(dz, dx) - ahead
+      return [Math.atan2(Math.sin(turn), Math.cos(turn)), Math.atan2(dy, Math.hypot(dx, dz))]
+    }))))
+    const [mid, half] = [0, 1].map(i => turns.map(t => t[i])).map(l => [Math.min(...l), Math.max(...l)]).reduce(([m, h], [low, high]) => [[...m, (low + high) / 2], [...h, (high - low) / 2]], [[], []])
+    for (let i = 0; i < ACROSS; i++) {
+      for (let j = 0; j < ACROSS; j++) {
+        const [u, v] = [i, j].map(n => (n + 0.5) / ACROSS * 2 - 1)
+        const [turn, up] = [ahead + mid[0] + u * half[0], mid[1] + v * half[1]]
+        const way = [Math.cos(turn) * Math.cos(up), Math.sin(up), Math.sin(turn) * Math.cos(up)]
+        if (!real.some(b => enters(b, eye, way))) continue
+        // What reaches out of its space, such as a fence, may be hit out there.
+        const by = enters(SPACE, eye, way)?.[1]
+        if (shut.includes(by * 2 + (way[by] < 0 ? 1 : 0))) continue
+        const often = Math.exp(-2 * (u * u + v * v))
+        all += often
+        if (!shown.some(b => enters(b, eye, way))) past += often
+      }
+    }
+  }
+  const out = all ? past / all : 0
+  those.set(shown, out)
+  return out
+}

@@ -3,10 +3,12 @@ import os from 'node:os'
 import { fork } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import fs from 'node:fs'
+import path from 'node:path'
 import { PROTOCOLS, toProtocol } from '../lib/versions.js'
 import { itemReport } from '../lib/item-report.js'
 import { reasonFor } from '../lib/item-reasons.js'
 import { stacks, sweep } from '../lib/item-sweep.js'
+import { joined, partOf } from '../lib/parts.js'
 
 const DOCUMENT = new URL('../../../docs/ITEMS.md', import.meta.url)
 
@@ -25,11 +27,19 @@ if (process.send) {
   const [variants, jobs, out] = [option('--variants')?.split(','), Number(option('--jobs') ?? (process.env.CI ? Math.min(4, os.availableParallelism()) : 2)), option('--out')]
   const flag = name => { const i = args.indexOf(name); return i >= 0 && Boolean(args.splice(i, 1)) }
   const [write, check] = [flag('--write'), flag('--check')]
+  // One machine's share of the versions, and a folder with what all of them reported by --out.
+  const [part, from] = [option('--part'), option('--from')]
   const [xlate, ...clients] = args
-  if (!xlate) throw new Error('usage: item-table.js path/to/xlate [clients ...] [--variants plain,worn] [--jobs 2] [--out report.json] [--write | --check]')
-  if ((write || check) && (clients.length || variants)) throw new Error('the document has every client and every kind of stack')
-  const waiting = (clients.length ? clients.map(toProtocol) : PROTOCOLS.filter(p => p !== 779))
+  if (!xlate === !from) throw new Error('usage: item-table.js path/to/xlate [clients ...] [--variants plain,worn] [--jobs 2] [--part 1/3] [--out report.json] [--write | --check]\n       item-table.js --from <folder of reports> --write | --check')
+  if ((write || check) && (clients.length || variants || part)) throw new Error('the document has every client and every kind of stack')
+  if (part && clients.length) throw new Error('--part is of all clients')
+  const every = PROTOCOLS.filter(p => p !== 779)
+  const waiting = from ? [] : part ? partOf(every, part) : clients.length ? clients.map(toProtocol) : every
   const reports = []
+  if (from) {
+    const files = fs.readdirSync(from, { recursive: true }).filter(f => f.endsWith('.json'))
+    reports.push(...joined(files.flatMap(f => JSON.parse(fs.readFileSync(path.join(from, f), 'utf8'))), every))
+  }
   await Promise.all(Array.from({ length: Math.min(jobs, waiting.length) }, () => new Promise((resolve, reject) => {
     const child = fork(fileURLToPath(import.meta.url))
     const next = () => waiting.length ? child.send({ xlate, protocol: waiting.shift(), variants }) : (child.disconnect(), resolve())

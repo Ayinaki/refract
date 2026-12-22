@@ -5,7 +5,7 @@
 // has today. Of the carriers that pass, the one that costs least is taken: digging time and sound,
 // then what a click does, then what is aimed at. Blocks come in the order of wanted.js, and one that
 // can't have all of its looks gets none.
-import { apart } from './facts.js'
+import { apart, atRest, missed } from './facts.js'
 import { reach } from './states.js'
 import { tintOf } from './tint.js'
 
@@ -110,6 +110,9 @@ function hidden (outline, side) {
   return sides.get(outline)[side]
 }
 
+/** How often a click on a look may go past its carrier. */
+export const PAST = 0.5
+
 /**
  * What it costs to show `look` of `block` on `carrier`, or the reason (a key of WHY) why it can't be.
  * `now` is the state the version shows for it today, as an entry of `carriers().states`, and `protocol`
@@ -129,9 +132,10 @@ export function cost (block, look, carrier, now, protocol, slowly = false) {
   // What the biome colors can't go on what is colored by something else.
   const tint = look.shape.tinted ? mine.tint : null
   if (tint && its.tint && tint !== its.tint) return 'shape'
-  // Aimed at from the side, most of the block must be there to hit.
-  const aim = apart(real.outline, is.outline)
-  if (aim[0] > 0.6 && volume(aim) > volume(apart(real.outline, now.is.outline))) return 'shape'
+  // A player clicks what they see. What goes past the carrier hits the block behind it, and digs that. How the stand-in
+  // does is no excuse, because that one looks like what it is.
+  const past = missed(atRest(real), atRest(is))
+  if (past > PAST) return 'shape'
   if (mine.climbs !== its.climbs) return 'shape'
   if (facts.friction !== block.facts.friction && now.facts.friction === block.facts.friction) return 'shape'
   // Redstone ore that is lit gives 9, and nobody lights a room with it.
@@ -146,7 +150,7 @@ export function cost (block, look, carrier, now, protocol, slowly = false) {
   if (carrier.by === 'two slabs') sum += 0.25
   if (carrier.turns) sum += 0.1
   if (is.moved) sum += real.moved ? 0 : 3
-  sum += 4 * Math.min(1, aim[0] + aim[1]) + 8 * volume(bump)
+  sum += 4 * Math.min(1, past + apart(real.outline, is.outline)[1]) + 8 * volume(bump)
   // One color in every biome.
   if (tint && !its.tint) sum += 0.5
   sum += Math.abs(real.light - is.light) / 15

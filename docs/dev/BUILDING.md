@@ -1,10 +1,10 @@
 # Building Refract
 
-For the plugin's code see [ARCHITECTURE.md](ARCHITECTURE.md), and for its tests [TESTING.md](TESTING.md). How a server owner installs and
+For the plugin's code see [ARCHITECTURE.md](ARCHITECTURE.md), for its tests [TESTING.md](TESTING.md), and for what GitHub runs [CI.md](CI.md). How a server owner installs and
 sets it is in [the guide](../../plugin/README.md).
 
-The SDK and the test server come from [Calcite at 3947633f](https://github.com/ellipog/calcite/commit/3947633f65b4e569dd16194a44567f8d00e2f08e),
-plugin API 1.8, pinned in `plugin/get-sdk.sh`. An older Calcite can't load the plugin.
+The SDK and the test server come from [Calcite at 6bfbf5c3](https://github.com/ellipog/calcite/commit/6bfbf5c37cf63735936027f4c68e2987d6812013),
+plugin API 1.14, pinned in `plugin/get-sdk.sh`. An older Calcite can't load the plugin. The first public build that can is `nightly-2026-12-22`.
 
 ## Build
 
@@ -18,11 +18,8 @@ CALCITE=/absolute/path/to/calcite bash plugin/build.sh
 The script fetches the pinned SDK, builds a safe-only plugin with interrupt polling,
 and packs `build/plugin/refract.calcite` for the local OS and CPU. No compiler is needed to install it.
 
-To package both x64 platforms, build the Linux plugin with the pinned compiler and
-SDK from the same source revision. Rename the compiled library to `linux-x64.so`
-and pass its path to `bash plugin/build.sh /path/to/linux-x64.so` on Windows.
-The script includes both libraries, the directory listing, license and notices.
-Test the resulting archive on each platform before publishing.
+A file for both x64 platforms is built by the workflow of [a release](#a-release). By hand: build the other library with the pinned compiler and
+SDK from the same source revision, name it `linux-x64.so` or `windows-x64.dll`, and give its path to `bash plugin/build.sh`.
 
 ## Verify
 
@@ -53,3 +50,35 @@ covers the full matrix and optional `--bot` scenarios. The test servers bind to 
 In a test, `translator.configure(Settings.read(String("key = true")))` sets it for one connection.
 Without that call a translator has the defaults.
 
+
+## A release
+
+1. **The version** goes in `plugin/plugin.toml`, `plugin/calx.toml`, `engine/calx.toml` and `engine/refract.calx`, and `cd tools/brand && node build.js --release <version>`
+   draws the picture. The texts go in `docs/dev/releases/<version>/`: `github.md`, `directory.txt` (2,000 characters at most) and `discord.md`. [RELEASE_NEWS](RELEASE_NEWS.md) has the form.
+2. **The file** is built in GitHub's workflow, from one commit of `main` on which `ci` is green:
+
+   ```sh
+   gh workflow run release-file.yml -f ref=$(git rev-parse origin/main) -f calcite=nightly-2026-12-22 -f before=v0.1.0
+   ```
+
+   It builds both libraries, packs them with the public Calcite named there, and checks that the Linux one runs wherever Calcite's own nightly does. Then it plays
+   **that very file** on that Calcite, on Linux and Windows: dropped into a server nobody has set up, after a restart, after an update from the version before,
+   and a whole session with each of the 52 versions. The artifact `refract-release` has `refract.calcite`, `SHA256SUMS` and `BUILD.txt`.
+3. **Mojang's own client** plays the same file on all 52 versions, in four groups. [REAL_CLIENTS](REAL_CLIENTS.md#all-52-before-a-release) has the groups and what to look for in the pictures.
+4. **The release** is a draft until somebody has read it: `gh release create v<version> --draft --target <commit> --title "Refract <version> for Calcite 26.4.1" --notes-file docs/dev/releases/<version>/github.md refract.calcite SHA256SUMS`.
+   A draft makes no tag. Publishing it does.
+5. **Calcite's plugin directory** takes the same file, see [below](#the-plugin-directory).
+
+### The plugin directory
+
+The [store](https://calcitemc.com/plugins/refract) builds a version's page from `plugin.toml` and `plugin/description.md` in the file, and takes the notes beside it. **An upload
+from a creator the store has verified is public at once**, so it is the last step, after the release on GitHub.
+
+1. Open [Refract's releases in the Studio](https://calcitemc.com/plugins/studio/project?id=refract&tab=releases) and sign in with the GitHub account that owns the project.
+2. **Upload bundle**: choose the release's `refract.calcite`. It is the file whose sum is in `SHA256SUMS`, up to 16 MiB.
+3. **Release notes**: paste `docs/dev/releases/<version>/directory.txt`. **Git tag**: `v<version>`.
+4. **Upload**. The version, the systems and the plugin API come from the file. Look at the store's page afterwards.
+5. Pictures go up on the project's **Media** tab. [The list](../../assets/brand/README.md) says which.
+
+An agent can do the same from a small script, as was done for 0.2.0: it calls `upload_release` of the directory's MCP with the project, its `revision` (`get_project` has it), the file as base64, the
+notes and the tag, and afterwards `get_release` with the file's SHA-256 should say `approved`. That needs the owner's word and a creator key they make in the Studio and give for that one upload. The key goes in no file of the repository.

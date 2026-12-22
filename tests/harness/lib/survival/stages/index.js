@@ -69,6 +69,7 @@ import otherHand from './other-hand.js'
 import riderClicks from './rider-clicks.js'
 import operator from './operator.js'
 import border from './border.js'
+import map from './map.js'
 import explorerMap from './explorer-map.js'
 import sounds from './sounds.js'
 import hoard from './hoard.js'
@@ -142,6 +143,7 @@ export const STAGES = [
   otherHand, riderClicks,
   operator,
   border,
+  map,
   explorerMap,
   sounds
 ]

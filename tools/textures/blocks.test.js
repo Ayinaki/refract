@@ -3,9 +3,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { deflateSync } from 'node:zlib'
+import { aims } from './aims.js'
 import { carriers } from './carriers.js'
 import { CLIENTS } from './clients.js'
-import { match, way } from './match.js'
+import { atRest, held, missed } from './facts.js'
+import { PAST, match, way } from './match.js'
 import { shownOn } from './shown.js'
 import { dots, locks, reach, shapeOf, still } from './states.js'
 import { strangers } from './verify.js'
@@ -102,6 +104,59 @@ test('no carrier is worse than the stand-in where the player would feel it', () 
   // From 1.19 on nobody finishes the dig of a block that breaks at a touch.
   assert.equal(why({ is: () => is({ hard: 0 }) }, {}, {}, 754), undefined)
   assert.equal(why({ is: () => is({ hard: 0 }) }, {}, {}, 767), 'quick')
+})
+
+// Outlines of the games' own blocks, in sixteenths.
+const OUTLINES = {
+  whole: CUBE,
+  litter: [[0, 0, 0, 8, 1, 8]],
+  flower: [[5, 0, 5, 11, 10, 11]],
+  bush: [[2, 0, 2, 14, 13, 14]],
+  cane: [[2, 0, 2, 14, 16, 14]],
+  bud: [[0, 4, 4, 3, 12, 12]],
+  hanging: [[7, 7, 7, 9, 16, 9]],
+  wire: [[0, 1, 0, 16, 2.5, 16]],
+  plate: [[1, 0, 1, 15, 0.5, 15]],
+  // Against the floor and all four walls.
+  clump: [[0, 0, 0, 16, 1, 16], [0, 1, 0, 1, 16, 16], [1, 1, 0, 16, 16, 1], [1, 1, 15, 16, 16, 16], [15, 1, 1, 16, 16, 15]]
+}
+
+test('how often a click goes past is told by the outlines', () => {
+  const past = (real, shown) => missed(OUTLINES[real], OUTLINES[shown])
+  for (const name of Object.keys(OUTLINES)) assert.equal(past(name, name), 0)
+  // Leaf litter that lies on the ground, and what 1.19 showed it on until December 2026.
+  assert.ok(past('litter', 'hanging') > 0.95)
+  assert.ok(past('litter', 'wire') < 0.2 && past('litter', 'plate') < 0.4)
+  // A bud on a wall and a plate on the floor, as 1.14 to 1.16.5 had it. A clump on the walls seen from inside.
+  for (const [real, shown] of [['bud', 'plate'], ['clump', 'wire'], ['flower', 'hanging'], ['bush', 'hanging']]) assert.ok(past(real, shown) > PAST, `${real} on ${shown}`)
+  for (const [real, shown] of [['flower', 'bush'], ['flower', 'cane'], ['clump', 'whole'], ['litter', 'whole']]) assert.ok(past(real, shown) < 0.1, `${real} on ${shown}`)
+  // What it lies against is behind it, so nobody looks from there.
+  assert.deepEqual(['litter', 'bud', 'hanging', 'whole'].map(name => held(OUTLINES[name])), [[2], [0], [3], []])
+})
+
+test('a plant is looked at in the middle of its block, wherever the game moves it', () => {
+  const moved = is({ outline: [[1, 0, 1, 7, 10, 7]], moved: true })
+  assert.deepEqual(atRest(moved), OUTLINES.flower)
+  assert.equal(atRest(moved), atRest(is({ outline: moved.outline, moved: true })))
+  assert.equal(atRest(is({ outline: OUTLINES.bud })), OUTLINES.bud)
+})
+
+test('no block goes where a click on it hits what is behind', () => {
+  // A plant that hangs has a state to spare, and one that stands a second.
+  const plant = (outline, own = {}) => ({ class: 'TargetBlock', states: { power: ['0', '1'] }, is: () => is({ collision: [], outline, solid: false, hard: 0 }), layer: 'cutout', ...own })
+  const litter = { ...look({ name: 'litter', is: is({ collision: [], outline: OUTLINES.litter, solid: false, hard: 0 }), opaque: false }), shape: { shape: 'planes', veil: 1, still: true, covers: {} } }
+  const stands = { ...now, is: is({ collision: [], outline: OUTLINES.bush, solid: false, hard: 0 }) }
+  const on = blocks => match([block('leaf_litter', [litter])], spareOf(game(blocks)).spare, () => stands, 760)
+  assert.equal(on({ propagule: plant(OUTLINES.hanging) }).left[0].why, 'shape')
+  // Also where the stand-in is further off.
+  const both = on({ propagule: plant(OUTLINES.hanging), tripwire: plant(OUTLINES.wire, { sound: 'wool' }) })
+  assert.deepEqual(both.shown.map(s => s.looks[0].carrier.block), ['tripwire'])
+})
+
+test('where to click is the middle of the largest part, and which side it lies against', () => {
+  const states = [is({ outline: OUTLINES.litter }), is({ outline: OUTLINES.litter }), is({ outline: OUTLINES.bud }), is(), is({ outline: [] }), is({ outline: OUTLINES.clump })]
+  const known = new Map([['litter', { count: states.length, at: n => states[n] }], ['stone', { count: 1, at: () => is() }]])
+  assert.deepEqual(aims(known, ['stone', 'litter']), { litter: [[2, [4, 0.5, 4], 'd'], [1, [1.5, 8, 8], 'w'], [2], [1, [8, 0.5, 8], 'wedns']] })
 })
 
 // A picture two dots wide, each row's dots said as how much of them shows.
