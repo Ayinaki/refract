@@ -24,13 +24,20 @@ const [SERVER, ALIKE] = [779, 778]
  */
 const LEANS = { bamboo: 4, pointed_dripstone: 2, sulfur_spike: 2 }
 
+/**
+ * Blocks that are solid only to who stands on them (`ScaffoldingBlock.getCollisionShape`, 26.4.1 jar), and were read as if
+ * somebody did. A player walks into one and climbs it.
+ */
+const FROM_ABOVE = new Set(['scaffolding'])
+
 const server = shapesOf(SERVER)
 /** By state, the newest client that has less of it. */
 const until = new Map()
 for (const protocol of PROTOCOLS.filter(p => p < ALIKE)) {
   const [theirs, down, packed] = [shapesOf(protocol), below(protocol), shownOn(protocol)]
   const dressed = new Map([...packed.looks, ...packed.real])
-  for (const block of blocks.values()) {
+  for (const [name, block] of blocks) {
+    if (FROM_ABOVE.has(name)) continue
     for (const [id, props] of states(block)) {
       // Before 1.13 the client works these out from the blocks around.
       if (protocol < 393 && DERIVED({ block, props })) continue
