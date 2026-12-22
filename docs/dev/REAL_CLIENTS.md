@@ -186,6 +186,7 @@ Known limits:
    and builds Refract from `ref`.
 2. Each client job reads Mojang's version manifest and downloads the client, its libraries, natives, assets
    and Java from Mojang's servers, as the launcher does. Every file is checked against its SHA-1.
+   The server starts and makes its packs meanwhile, and so does the installation of the display.
 3. Xvfb gives a display, Mesa draws on the processor and `xdotool` moves the mouse and presses keys.
 4. The client joins by its own start arguments: `--server` and `--port`, or quick play from 1.20. It
    connects through a small gate that passes the bytes on. Clients from 1.14 to 1.19.4 connect while they

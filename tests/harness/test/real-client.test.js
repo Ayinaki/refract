@@ -1,9 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import net from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
 import { allowed, fill, librariesOf, offlineUuid, startLine } from '../lib/real-client/mojang.js'
 import { chatPoint, rowsOf } from '../lib/real-client/chat.js'
 import { LOADED, serverList } from '../lib/real-client/client.js'
+import { toolsReady } from '../lib/real-client/display.js'
 import { PICTURE, galleryOf, pictures, spot } from '../lib/real-client/gallery.js'
 import { startGate } from '../lib/real-client/gate.js'
 import { errors, newTroubles, rawKeys, shape, troubles, withoutUnread } from '../lib/real-client/logs.js'
@@ -226,4 +230,19 @@ test('a gallery has every look of a pack once, and each block has a place of its
   }
   assert.equal(new Set(Array.from({ length: PICTURE }, (_, i) => spot(i).join())).size, PICTURE)
   assert.deepEqual(pictures('1.12.2'), [])
+})
+
+test('the display is started when it is installed, and a failed installation is told', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'refract-tools-'))
+  const file = path.join(dir, 'display')
+  try {
+    await assert.rejects(toolsReady(file, 150), /Xvfb was not installed within/)
+    setTimeout(() => fs.writeFileSync(file, '0\n'), 50)
+    await toolsReady(file, 5000)
+    fs.writeFileSync(file, '100\n')
+    fs.writeFileSync(`${file}.log`, 'Get:1\nE: Unable to locate package xvfb\n')
+    await assert.rejects(toolsReady(file, 5000), /Xvfb could not be installed: .*Unable to locate/)
+  } finally {
+    fs.rmSync(dir, { recursive: true })
+  }
 })
