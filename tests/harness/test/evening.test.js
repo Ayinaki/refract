@@ -34,6 +34,19 @@ test('a flight ends before the hill, not in it', async () => {
   assert.ok(hill.sent.every(p => !p.onGround))
 })
 
+test('a flier the server puts back goes on from there', async () => {
+  const sky = clientOn((x, y, z) => y < 0 || z >= 30, { x: 0.5, y: 60, z: 0.5 })
+  const { soar } = sky
+  let back = null
+  sky.soar = function (p, onGround) {
+    soar.call(this, p, onGround)
+    if (!back && p.z > 5) { back = this.sent.length; this.at = { x: 0.5, y: 60, z: 0.5 } }
+  }
+  await fly(sky, 0, 2500)
+  const next = sky.sent[back]
+  assert.ok(next.z < 1 && next.y > 59, JSON.stringify(next))
+})
+
 test('on foot a player steps up one block and never stands in one', async () => {
   const solid = (x, y, z) => y < (z >= 3 ? 1 : 0)
   const walker = clientOn(solid, { x: 0.5, y: 0, z: 0.5 })

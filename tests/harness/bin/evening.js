@@ -22,6 +22,7 @@ import { toProtocol } from '../lib/versions.js'
 const USAGE = `usage: node bin/evening.js --task <name> [options]
 
   --players <n>       how many play, default 10
+  --first <n>         the first player's number, default 0. It decides where they live and which ways they fly
   --clients <a,b,..>  their versions, in turn. Default 1.8.9,1.12.2,1.16.5,1.20.1,1.21.1,1.21.8,26.4.1
   --minutes <n>       how long they play, default 8
   --stay <seconds>    how long a player stays before leaving for some seconds, default 240
@@ -59,7 +60,7 @@ async function buildVillage (server, players) {
 
 run(async () => {
   const { values } = cli(USAGE, {
-    task: { type: 'string' }, slot: { type: 'string' }, players: { type: 'string', default: '10' }, clients: { type: 'string', default: '1.8.9,1.12.2,1.16.5,1.20.1,1.21.1,1.21.8,26.4.1' },
+    task: { type: 'string' }, slot: { type: 'string' }, players: { type: 'string', default: '10' }, first: { type: 'string', default: '0' }, clients: { type: 'string', default: '1.8.9,1.12.2,1.16.5,1.20.1,1.21.1,1.21.8,26.4.1' },
     minutes: { type: 'string', default: '8' }, stay: { type: 'string', default: '240' }, only: { type: 'string' }, view: { type: 'string', default: '8' }, 'per-process': { type: 'string', default: '6' },
     rest: { type: 'string', default: '45' }, record: { type: 'boolean', default: false }, plugin: { type: 'string' }, calcite: { type: 'string' }, 'log-dir': { type: 'string' }
   })
@@ -67,6 +68,7 @@ run(async () => {
   fs.mkdirSync(dir, { recursive: true })
   const players = Number(values.players)
   if (!(players >= 1 && players <= 60)) throw new Error('Use 1 to 60 players')
+  const first = Number(values.first)
   const protocols = values.clients.split(',').map(v => toProtocol(v.trim()))
   const log = m => console.log(`[evening] ${m}`)
   const lines = []
@@ -82,7 +84,7 @@ run(async () => {
   try {
     const server = new ServerView(backend, 'Nobody')
     server.patience = 60000
-    await buildVillage(server, players)
+    await buildVillage(server, first + players)
     const load = machineLoad()
     stopWatching = watchProcess(backend.proc.child.pid, 5, s => report.samples.push({ ...s, load: load(), free: Math.round(os.freemem() / 1048576) }))
     mark('empty')
@@ -103,7 +105,7 @@ run(async () => {
         })
         workers.push(child)
       }
-      workers.at(-1).send({ player: { n, protocol: protocols[n % protocols.length], port: backend.port, stay: Number(values.stay), only: values.only?.split(','), record: values.record && n === protocols.indexOf(779) ? dir : null } })
+      workers.at(-1).send({ player: { n: first + n, protocol: protocols[n % protocols.length], port: backend.port, stay: Number(values.stay), only: values.only?.split(','), record: values.record && n === protocols.indexOf(779) ? dir : null } })
       await sleep(1500)
     }
     mark('playing')

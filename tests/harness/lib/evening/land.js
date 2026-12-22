@@ -34,6 +34,9 @@ export async function fly (client, yaw, ms) {
     const start = Date.now()
     for (let n = 1; Date.now() - start < ms && waited < 40; n++) {
       client.alive()
+      // Where the server puts a player who went too fast for it, the player is, and stands still.
+      const now = client.position()
+      if (Math.hypot(now.x - at.x, now.y - at.y, now.z - at.z) > 0.01) { at = now; motion = { x: 0, y: -0.1, z: 0 } }
       // Down for speed at first, then level.
       const pitch = n < 25 ? 35 : 4
       const next = glide(motion, yaw, pitch)
