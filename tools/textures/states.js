@@ -172,8 +172,8 @@ const full = e => e.from.every(n => n === 0) && e.to.every(n => n === 16) && !e.
 
 const shapes = new WeakMap()
 /**
- * The shape of a look and what is on it: { shape, tinted, box, names, veil }, where `veil` is the most any
- * of its faces shows of what is behind.
+ * The shape of a look and what is on it: { shape, tinted, box, names, veil, wrapped }, where `veil` is the most any
+ * of its faces shows of what is behind, and `wrapped` whether one can't look into its space from any side.
  */
 export function shapeOf (jar, parts) {
   if (!shapes.has(jar)) shapes.set(jar, new Map())
@@ -186,7 +186,7 @@ export function shapeOf (jar, parts) {
 function newShape (jar, parts) {
   const models = parts.flat().map(p => ({ ...p, ...resolve(jar, p.model) }))
   const elements = models.flatMap(m => (m.elements ?? []).map(e => ({ ...e, textures: m.textures })))
-  if (!elements.length) return { shape: 'none', names: [], veil: 0, still: true, covers: coversOf([], () => []) }
+  if (!elements.length) return { shape: 'none', names: [], veil: 0, still: true, covers: coversOf([], () => []), wrapped: false }
   // What each face shows of what is behind it.
   const veils = new Map(elements.map(e => [e, Object.keys(e.faces).map(side => veil(jar, texture(e.textures, e.faces[side].texture), e, side))]))
   const faces = elements.flatMap(e => Object.values(e.faces).map(f => ({ ...f, texture: texture(e.textures, f.texture) })))
@@ -198,17 +198,21 @@ function newShape (jar, parts) {
     veil: Math.max(...[...veils.values()].flat())
   }
   most.still = most.names.every(name => still(jar, name))
-  most.covers = coversOf(parts, model => (resolve(jar, model).elements ?? []).filter(e => {
+  const whole = model => (resolve(jar, model).elements ?? []).filter(e => {
     const { textures } = resolve(jar, model)
     return !(e.rotation?.angle) && Object.keys(e.faces).every(side => !veil(jar, texture(textures, e.faces[side].texture), e, side))
-  }))
+  })
+  most.covers = coversOf(parts, whole)
+  const skin = coversOf(parts, whole, true)
+  most.wrapped = SIDES.every(side => skin[side] === EVERY)
   // Every model it may be drawn with must be whole for it to hide what is behind it.
-  const whole = parts.every(p => [p].flat().every(({ model }) => (resolve(jar, model).elements ?? []).some(full)))
-  if (whole) return { shape: elements.some(e => full(e) && veils.get(e).some(v => v > 0)) ? 'clear cube' : 'cube', ...most }
+  const cube = parts.every(p => [p].flat().every(({ model }) => (resolve(jar, model).elements ?? []).some(full)))
+  if (cube) return { shape: elements.some(e => full(e) && veils.get(e).some(v => v > 0)) ? 'clear cube' : 'cube', ...most }
   const flat = elements.every(e => [0, 1, 2].some(i => e.from[i] === e.to[i]))
   return { shape: flat ? 'planes' : 'boxes', ...most }
 }
 
+const EVERY = (1n << 256n) - 1n
 const AXIS = { down: 1, up: 1, north: 2, south: 2, west: 0, east: 0 }
 const OTHER = { down: 'up', up: 'down', north: 'south', south: 'north', west: 'east', east: 'west' }
 
@@ -235,8 +239,8 @@ function turned (point, { x = 0, y = 0 }, middle = 8) {
 }
 
 // How much of each side of its space a look covers from within, whichever model the game picks for it: `reach`
-// of the boxes `whole` gives for a model, which let nothing through.
-function coversOf (parts, whole) {
+// of the boxes `whole` gives for a model, which let nothing through. `outside`: how much of it is seen from there.
+function coversOf (parts, whole, outside = false) {
   const out = {}
   for (const side of SIDES) {
     out[side] = 0n
@@ -246,6 +250,7 @@ function coversOf (parts, whole) {
         const boxes = whole(model).filter(e => {
           // A plane hides what is behind it from one side only.
           const flat = [0, 1, 2].find(i => e.from[i] === e.to[i])
+          if (outside) return SIDES.some(s => e.faces[s] && facing(s, turn) === side)
           return flat === undefined || SIDES.some(s => AXIS[s] === flat && e.faces[s] && facing(s, turn) === OTHER[side])
         }).map(({ from, to }) => {
           const [p, q] = [turned(from, turn), turned(to, turn)]

@@ -302,7 +302,7 @@ const BY_CODE = /Sign|Shelf|Skull|Head|Chest|Banner|Pot$|Statue|DecoratedPot|End
 
 /** Says of each block of wanted.js what the choice goes by, and why it can't have a look if it can't. */
 export function prepare (block) {
-  for (const look of block.looks) look.opaque = look.shape.shape === 'cube'
+  for (const look of block.looks) look.opaque = look.shape.wrapped
   const bare = block.looks.filter(l => l.shape.shape === 'none')
   if (bare.length === block.looks.length) block.why = bare.some(l => l.is.outline.length && l.parts.length) ? 'code' : 'nothing'
   if (BY_CODE.test(block.facts.class.replace(/Block$/, '')) && !/^(Bookshelf|ChiseledBookShelf|FlowerPot)/.test(block.facts.class)) block.why = 'code'

@@ -18,8 +18,11 @@
 # `test` starts a file once more only when none of its tests had started because their program was gone from that cache,
 # and says so. The second time counts. A test that has started is never run again.
 #
+# With ONLY set, each mode takes just the files it names, with a space between them, and `all` means every file. `ci` sets it
+# to what a pull request reaches (ci-plan.mjs). A name that isn't one of ours is an error, and so is no name at all.
+#
 # `test 2/3` runs the second of three parts, so that several machines can share the tests. All parts together hold
-# every file once, and tests/harness/test/parts.test.js fails when ci.yml leaves one out.
+# every file once, and ci-plan.test.mjs fails when `ci` leaves one out.
 set -uo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
@@ -41,6 +44,15 @@ mapfile -t files < <(git ls-files engine tools plugin | grep '\.calx$')
 if [ "${#files[@]}" -eq 0 ]; then
   echo "::error::No .calx files found under engine, tools or plugin."
   exit 1
+fi
+if [ "${ONLY-all}" != all ]; then
+  read -ra named <<< "$ONLY"
+  unknown="$(printf '%s\n' "${named[@]}" | grep -v -x -F -f <(printf '%s\n' "${files[@]}"))"
+  if [ "${#named[@]}" -eq 0 ] || [ -n "$unknown" ]; then
+    echo "::error::ONLY has to name .calx files under engine, tools or plugin, and it has: ${unknown:-nothing}"
+    exit 2
+  fi
+  files=("${named[@]}")
 fi
 if ! bash plugin/get-sdk.sh; then
   echo "::error::Could not get Calcite's plugin SDK for plugin/ (plugin/get-sdk.sh)."
@@ -119,7 +131,10 @@ finish() {
 
 case "$mode" in
   check)
-    safe_only=(engine/refract.calx plugin/refract_plugin.calx)
+    safe_only=()
+    for f in engine/refract.calx plugin/refract_plugin.calx; do
+      if [[ " ${files[*]} " == *" $f "* ]]; then safe_only+=("$f"); fi
+    done
     names=()
     for f in "${files[@]}"; do
       call check "$f"
@@ -159,6 +174,10 @@ case "$mode" in
     # a line counts, not the word in a comment.
     mapfile -t with_tests < <(grep -l -E '^[[:space:]]*@test([[:space:]]|$)' "${files[@]}")
     skipped=$((${#files[@]} - ${#with_tests[@]}))
+    if [ "${ONLY-all}" != all ] && [ "$skipped" -gt 0 ]; then
+      echo "::error::ONLY names $skipped files that have no tests."
+      exit 2
+    fi
     passed=0
     failed_tests=0
     again=0
@@ -175,10 +194,14 @@ case "$mode" in
       echo "::error::Could not tell which tests belong to part $part of $parts."
       exit 1
     fi
-    mapfile -t -O "${#tests[@]}" tests <<< "$mine"
+    if [ -n "$mine" ]; then mapfile -t -O "${#tests[@]}" tests <<< "$mine"; fi
     # `--verbose` names the program it starts.
     for f in "${tests[@]}"; do call test --verbose "$f"; done
     tested="${#tests[@]}"
+    if [ "$tested" -eq 0 ] && [ "${ONLY-all}" != all ]; then
+      finish "calx test: none of the ${#files[@]} files belongs to part $part of $parts"
+      exit 0
+    fi
     if [ "$tested" -eq 0 ]; then
       echo "::error::No file with @test found, so nothing was tested."
       exit 1
