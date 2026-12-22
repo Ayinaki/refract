@@ -43,11 +43,12 @@ gh run download <run id> -D out        # one folder per version
 
 ```sh
 gh workflow run real-client.yml -f versions=reached -f scenario=tour -f control=false -f ref=steps/my-branch
-git diff --name-only origin/main... | node .github/scripts/reached.mjs      # which ones that would be
+node tests/harness/bin/reach.js --print versions      # which ones that would be
 ```
 
 What is in `engine/steps/s107_108` serves 1.9 and everything older. But steps use each other's code, so the script follows the imports, and a step that a newer one uses counts for that one too.
-A file that the plugin itself uses, a generated table, the packs' data and anything it can't judge reach every version. Docs and tests reach none.
+A file that the plugin itself uses, a generated table, the packs' data and anything it can't judge reach every version. Docs and tests reach none. The same program says
+which tests and sweeps a change reaches ([TESTING](TESTING.md#what-a-change-reaches)).
 Most changes reach them all: of five branches that were open on 22 December four did, and one reached 40. All 52 play on `main` every night (`nightly.yml`), and before a release.
 
 ## The tour
