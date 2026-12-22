@@ -31,8 +31,6 @@ Take an entry out in the pull request that fixes it, and add what you find. What
   could tell. *Read in code.* Start: `OtherPack` in `engine/steps/s777_778/packs.calx`.
 - **A pack of the server's own over 10 MB** goes to players on 1.20.2 and older without the newer textures, and so does a pack from another plugin. Why, and how smaller ones are joined, is in
   [LEGACY_TEXTURES](LEGACY_TEXTURES.md#one-pack-out-of-the-servers-and-ours).
-- **The packs behind a proxy** are not tried. Calcite serves them on the address the player joined on, which with Velocity in
-  front is the proxy's.
 - **After a yes in 1.8's chat, blocks already in sight keep their old look** until the player joins again. *Measured* with bots.
   Sending the chunks once more would mend it. Start: `settle` in `engine/steps/s777_778/packs.calx`.
 - **Who joins while the packs are made, on a server that takes more than ten seconds for them,** gets theirs only at the next join. *Measured* with
@@ -167,7 +165,7 @@ out. All *read in the client's files* unless it says otherwise.
 - **The bot can send two positions in one tick** after a respawn on 1.21.2 and newer, and the server then removes it with
   `invalid_player_movement`, as vanilla would. *Seen once* on 1.21.4 on a busy machine. Mineflayer sends a `position_look` of its own
   with no `tick_end` after it. Start: `tests/harness/lib/bot.js`.
-- **A Velocity in online mode**, with real accounts, and the resource packs behind a proxy are not tried
+- **Mojang's own client behind a Velocity** is not tried, and neither is a real account. Bots on every version from 1.13 are, with a login service of ours
   ([Behind Velocity](TESTING.md#behind-velocity)).
 - **CI** runs no survival session.
 - **Scenes not run in Mojang's own client** ([REAL_CLIENTS](REAL_CLIENTS.md)): the scoreboard.

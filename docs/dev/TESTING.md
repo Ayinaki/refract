@@ -514,7 +514,26 @@ Velocity logged that the server answered counts then.
 `--clients` and `--stages` choose the versions and what they do once in. `--online-mode` sets `online-mode=true` on
 the server, which Calcite ignores behind Velocity. It needs a Calcite with
 [#1436](https://github.com/ellipog/calcite/pull/1436): before it, the server closes every older client's
-connection without a word. The bots have no accounts, so this says nothing about a Velocity in online mode.
+connection without a word.
+
+**A visit through a Velocity in online mode, with two servers behind it:**
+
+```sh
+node bin/velocity-play.js --task <name>                  # every version from 1.13 on, about 90 seconds
+node bin/velocity-play.js --task <name> --signed         # signed chat, on servers that kept online-mode=true
+node bin/velocity-play.js --task <name> --no-pack-url    # without plugin-resource-pack-url
+```
+
+A login service of ours stands in for Mojang's, and Velocity asks it (`-Dmojang.sessionserver`). Each player logs in, takes Refract's pack from the server's own address, gets an item whose look is in
+the pack, walks and says something. Then `/server second`, where all of it has to work again and nothing may come along, and back, where their things have to be. Both servers must have the UUID of the account
+and the address Velocity forwards, and the player the account's skin. A player the service doesn't know is refused by Velocity, and no server hears of them. The bots for 26.2 and newer
+can't log in online, so they come through a second Velocity in offline mode.
+
+*Verified end to end* on 23 December 2026 with Velocity 4.4.1 and Calcite 1fe34cec: all 41 versions from 1.13 to 26.4.1. With `--signed` the 37 from 1.13 to 26.1.2: 1.19.3 and newer sign and are heard on both servers,
+older ones are told why nobody hears them. Mojang's own client hasn't been behind a Velocity.
+
+**One pack, asked for once.** Velocity remembers the pack a player has and answers for them when the next server offers the same one. So nobody is asked twice, but on 1.20.2, whose game forgets its pack when it changes
+server: Velocity lets the server ask again. It then hands the player's answer to the new server and to the old one too, and [step 764_765](../../engine/steps/s764_765/packs.calx) lets that one end quietly.
 
 ## Proving the harness
 
@@ -1476,6 +1495,7 @@ reads either has them wrong, and until 22 December 2026 the bots had most of the
 | 1.21.2, 1.21.3 | `explosion.playerKnockback` | Floats | Doubles |
 | 1.21.2 to 26.4.1 | `move_minecart.steps[]`: the position and the movement | Floats | Doubles |
 | 1.21.2 to 26.4.1 | `move_minecart.steps[]`: `yaw` and `pitch` | A float | A byte |
+| 1.21.11 | `chat_command_signed.checksum`, from the client | A signed byte, so a bot that signs falls silent at the first one above 127 | An unsigned one, as in the versions around it |
 | 1.21.9 to 26.4.1 | `bees.bees[]` | Begins with the bee's NBT | The number of the entity type comes first |
 | 26.1 | `instrument`, `jukebox_playable`, `provides_trim_material`, `damage_type` | A flag in front, and a name without it | No flag |
 | 26.1 to 26.4.1 | `damage_resistant`, `provides_banner_patterns`, `blocks_attacks.bypassedBy` | The name of a tag | A set: a tag, or a list of numbers |
@@ -1488,6 +1508,8 @@ reads either has them wrong, and until 22 December 2026 the bots had most of the
   whatever was in memory. The harness serializes into zeroed buffers to stay deterministic. A
   mineflayer client sending such a field would send garbage; no serverbound packet the bot sends
   has one.
+- minecraft-protocol gives an unsigned message the salt 1. The game leaves it 0 (1.19), and Velocity ends a 1.19 connection that has a salt and no signature. `correctPackets` in `lib/bot.js` mends it.
+- minecraft-protocol opens one chat session for a connection. The game begins a new one on each server a proxy takes it to, and so does `signChat` in `lib/bot.js`.
 - flying-squid 1.12.0: see "Proving the harness".
 - Calcite's protocol bot says in its comment that its record numbers states as vanilla's
   `ConnectionProtocol` orders them; the records it writes use handshake 0, status 1, login 2,
