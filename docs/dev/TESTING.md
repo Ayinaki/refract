@@ -57,6 +57,37 @@ the client's version: the step is **schema-checked** for that state and bound (A
 "Reporting"). With the step stubs as merged, 1.21.11 to 1.21.10 passes all 139 synthesized play
 clientbound packets, and 1.9 to 1.8 fails 16 of 69: the work still to do.
 
+## While you work
+
+```sh
+node tests/harness/bin/check.js
+```
+
+checks what your branch and your uncommitted changes can have broken ([below](#what-a-change-reaches)), and nothing else: formatting, `calx check`, the Calx and Node tests, the sweeps, the tables and the pages. The
+nearest tests go first, and the first fault ends it and is printed. When all is well it prints one line. It is what you run before a push. `ci` still runs everything on both systems.
+
+| Option | What |
+|---|---|
+| `--list` | What it would run |
+| `--files a,b` | As if only these had changed |
+| `--every-version` | The sweeps over all versions the change reaches. Without it they look at one version of each kind of client, 13 at most, and the last line says so |
+| `--keep-going` | The rest too, after a fault |
+| `--again` | Also what has passed before |
+| `--all` | Everything `ci` runs, on this system |
+
+**It does nothing twice.** What passed is remembered by the sum of every file the check hangs on, the compiler and its options, and all worktrees of a machine share that. So a check another worktree has run on the same
+contents is done, and after an edit only what hangs on that edit runs again. They share what Calx compiled as well: `--no-line` leaves the folder's path out of the C, which makes it the same in every worktree, and `CALX_CACHE_MB` keeps
+more than the 64 programs Calx keeps by itself. A test that fails is run once more without `--no-line`, for the whole trace.
+
+It uses the compiler `ci` uses. When the machine's own `calx` is another release, it fetches that one into the shared folder and leaves the machine's alone. The folder is `refract-dev` in `%LOCALAPPDATA%` or `~/.cache`, or
+`REFRACT_SHARED`: up to 4 GB of programs and as much of compiled files (`CALX_CACHE_MB`), a compiler, and what has passed. All of it can be deleted at any time.
+
+It runs as many at a time as there are processors and memory for, at low priority. On a machine with a queue for long jobs (`REFRACT_QUEUE`, or `cache/orchestrator/heavy.sh` in the reference folder) it takes its turn there by itself when there is much to do, so don't start
+it through the queue.
+
+**How long it takes** (22 December, on a machine with 16 threads that others used too): a fault in the step you work on is found after 1 to 3 seconds; everything a change in `s107_108` reaches, 55 checks with all sweeps, takes 38 seconds after an edit and
+1 second when nothing has changed.
+
 ## What a change reaches
 
 `bin/reach.js` says which checks a change can turn red, so that nobody has to run the rest. It needs nothing but Node and answers in a quarter of a second.

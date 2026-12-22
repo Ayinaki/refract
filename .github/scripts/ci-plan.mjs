@@ -60,10 +60,8 @@ export function understood (answer) {
   }
   const unknown = answer.sweeps.find(name => !Object.hasOwn(SWEEPS, name))
   if (unknown) throw new Error(`nobody knows the sweep ${unknown}`)
-  for (const field of ['fmt', 'tests']) {
-    const left = answer[field].find(f => !answer.calx.includes(f))
-    if (left) throw new Error(`${field} has ${left}, and calx doesn't`)
-  }
+  // `calx` has the files nobody else imports, as `calx check` of one checks all it imports.
+  if (answer.fmt.length && !answer.calx.length) throw new Error('fmt has files, and calx has none')
   if (answer.harness !== answer.node.length > 0) throw new Error('harness and node don\'t agree')
   return answer.all ? { ...EVERYTHING, why: answer.why } : answer
 }

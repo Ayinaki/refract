@@ -49,8 +49,8 @@ Which of `ci` runs for a change in one file, for example:
 | A page of `docs/` that no program compares | Nothing |
 | A scene of `real-client.yml` | Nothing: only the visits play it |
 | `tests/harness/lib/real-client/logs.js` | 4 files of Node tests |
-| `plugin/refract_plugin.calx` | `calx check` of one file, the plugin, 1 file of Node tests |
-| `engine/steps/s107_108/entry.calx` | `calx check` of 36 files and `calx test` of 34, the plugin, 9 of 10 sweeps, every item, 5 files of Node tests |
+| `plugin/refract_plugin.calx` | `calx check` of one file, the plugin, 2 files of Node tests |
+| `engine/steps/s107_108/entry.calx` | `calx check` of 28 files, which import the rest, and `calx test` of 34, the plugin, 9 of 10 sweeps, every item, 6 files of Node tests |
 | `engine/wire.calx` | `calx test` of 249 files, and all the rest |
 
 A tie that `reach.js` doesn't know would leave out a check that matters. So every run notes which files the sweeps and Node tests open, and is red when one of them isn't known.
