@@ -48,3 +48,4 @@ export const STAGES = [dig, newBlocks, refused, pickup, drop, names, place, fire
   stonecutter, storage, crafting, recipeBook, furnaces, brewing, anvil, enchanting, beacon, trading, riding, lectern, workshop, smithing, closing, pockets, bundle]
   stonecutter, storage, crafting, furnaces, brewing, anvil, enchanting, beacon, trading, riding, lectern, workshop, smithing, closing, pockets]
   stonecutter, storage, crafting, recipeBook, furnaces, brewing, anvil, enchanting, beacon, trading, riding, lectern, workshop, closing, pockets]
+  stonecutter, storage, crafting, furnaces, brewing, anvil, enchanting, beacon, trading, riding, lectern, workshop, closing, pockets, bundle]
