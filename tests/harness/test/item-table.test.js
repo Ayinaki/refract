@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { itemReport, versions } from '../lib/item-report.js'
 import { FACTS, heldBack, itemName, kind, places } from '../lib/item-kinds.js'
-import { stacks } from '../lib/item-sweep.js'
+import { stacks, wrongBar } from '../lib/item-sweep.js'
 
 test('neighbouring protocols are one range of versions', () => {
   assert.equal(versions([47]), '1.8 to 1.8.9')
@@ -27,6 +27,14 @@ test('an old game holds back a block it thinks can\'t go there', () => {
   assert.equal(heldBack('lantern', 'glowstone_dust', 340), null, 'not a block')
   assert.equal(heldBack('cherry_sapling', 'birch_sapling', 47), null, 'the same needs')
   assert.equal(heldBack('barrel', 'cobblestone', 47), null)
+})
+
+test('a stand-in\'s durability bar is as long as the real one', () => {
+  assert.equal(wrongBar('netherite_pickaxe', 1015, 'diamond_pickaxe', 780), null)
+  assert.match(wrongBar('netherite_pickaxe', 2030, 'diamond_pickaxe', 2030), /^2031 uses shown as 1561$/, 'worn past what it is shown as')
+  assert.ok(wrongBar('copper_pickaxe', 189, 'iron_pickaxe', 189), 'nearly broken, and shown with a quarter left')
+  assert.ok(wrongBar('brush', 1, 'shears', 0), 'worn, and shown as new')
+  assert.equal(wrongBar('wolf_armor', 5, 'iron_horse_armor', 5), null, 'shown as something that has no bar')
 })
 
 test('the sweep has every item once as it is, and no air', () => {

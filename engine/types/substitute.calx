@@ -17,12 +17,16 @@
 /// it added. The server never sees either: not in a creative slot, which it keeps as sent, nor in
 /// a click. The mark also keeps the client from stacking leaf litter with real brown dye.
 ///
+/// A tool or a piece of armor also shows **how worn** it is on its own scale: a netherite pickaxe with half
+/// of its 2031 uses gone is a diamond one with half of its 1561 gone. The real number waits beside the
+/// mark, in `Refract|<hi>|Damage`.
+///
 /// Several steps may mark one stack: 1.21.5's leaf litter lands on 1.8 marked once, and an item of
 /// 26.4 may be replaced twice. Each step reads its own mark, and only the first adds a name.
 module types.substitute
 
 import mappings.lookup.{Registry}
-import mappings.names.{EGGS, IDS, NAMES, SHOWN, STEPS}
+import mappings.names.{EGGS, IDS, NAMES, SHOWN, STEPS, WEAR}
 import nbt.tag.{Form, copy, read, write}
 import std.json.{Json}
 import std.nbt.{Tag}
@@ -148,10 +152,63 @@ pub fn remove_name(fields: mut LinkedMap<String, Tag>) {
     }
 }
 
-/// Marks a stack as standing in for `real`, and names it as `add_name` does.
+/// How many uses item `id` of protocol `hi` lasts and how many what it is shown as does, if these
+/// differ. Before 1.13 the ID is `id * 16`.
+pub fn wear(hi: i32, id: i32) -> (i32, i32)? {
+    for (step, item, real, shown) in WEAR {
+        if step == hi and item == id { return some((real, shown)) }
+    }
+    return none
+}
+
+/// What is left of something with `damage` that lasts `real` uses, on the bar of something that lasts
+/// `shown`. What is worn stays worn, and nothing is broken by it.
+pub fn worn(damage: i32, real: i32, shown: i32) -> i32 {
+    if damage <= 0 { return damage }
+    let there = i32.wrap(i64(damage) * i64(shown) / i64(real))
+    return if there < 1 { 1 } else if there >= shown { shown - 1 } else { there }
+}
+
+fn damage_key(hi: i32) -> String {
+    return "Refract|{hi}|Damage"
+}
+
+/// The damage to show for item `id` of `hi` with `damage`. If that is another number, the real one goes
+/// into `fields`, beside the mark.
+pub fn wear_down(fields: mut LinkedMap<String, Tag>, hi: i32, id: i32, damage: i32) -> i32 {
+    let (real, shown) = wear(hi, id) else return damage
+    let there = worn(damage, real, shown)
+    if there != damage { fields.insert(damage_key(hi), Tag.Int(damage)) }
+    return there
+}
+
+/// The damage of item `id` of `hi` that is shown with `damage`, and takes the number beside the mark off.
+/// Where the client changed what it was shown, that counts.
+pub fn wear_back(fields: mut LinkedMap<String, Tag>, hi: i32, id: i32, damage: i32) -> i32 {
+    let kept = fields.remove(damage_key(hi))
+    let (real, shown) = wear(hi, id) else return damage
+    // Without a number beside the mark it was the same one.
+    let before = if let Tag.Int(number) = kept ?? Tag.End { number } else { damage }
+    return if worn(before, real, shown) == damage { before } else { worn(damage, shown, real) }
+}
+
+// How worn a stack of 1.13 to 1.20.4 says it is.
+fn damage_of(fields: LinkedMap<String, Tag>) -> i32? {
+    if let held = fields.find(String("Damage")) {
+        if let Tag.Int(damage) = held { return some(damage) }
+    }
+    return none
+}
+
+/// Marks a stack as standing in for `real`, names it as `add_name` does, and shows how worn it is. From
+/// 1.13 on `Damage` is among the fields.
 pub fn mark(fields: mut LinkedMap<String, Tag>, hi: i32, real: i32, name: String) {
     let named = add_name(mut fields, name)
     put_mark(mut fields, hi, real, named)
+    if let damage = damage_of(fields) {
+        let there = wear_down(mut fields, hi, real, damage)
+        if there != damage { fields.insert(String("Damage"), Tag.Int(there)) }
+    }
 }
 
 /// Marks a stack as standing in for `real`, which was given a name if `named`.
@@ -171,6 +228,10 @@ pub fn unmark(fields: mut LinkedMap<String, Tag>, hi: i32) -> i32? {
     let (real, named) = take_mark(mut fields, hi) else return none
     if named {
         remove_name(mut fields)
+    }
+    if let damage = damage_of(fields) {
+        let before = wear_back(mut fields, hi, real, damage)
+        if before != damage { fields.insert(String("Damage"), Tag.Int(before)) }
     }
     return some(real)
 }
@@ -320,6 +381,35 @@ fn a_stack_gets_its_name_and_mark_and_gives_them_back() ! Error {
         plain.varint(item)
         assert(to_hex(out.into_bytes()) == "{to_hex(plain.into_bytes())}05{tag}")
     }
+}
+
+@test
+fn a_stand_in_is_as_worn_as_the_item() ! Error {
+    // 1.16's netherite pickaxe (608) lasts 2031 uses, and a diamond one 1561.
+    for (damage, seen) in [(0, 0), (1, 1), (1015, 780), (2030, 1560)] {
+        var fields = LinkedMap<String, Tag>()
+        fields.insert(String("Damage"), Tag.Int(damage))
+        mark(mut fields, 735, 608, String())
+        assert(damage_of(fields) == some(seen), "{damage}")
+        assert(unmark(mut fields, 735) == some(608) and damage_of(fields) == some(damage) and fields.len() == 1usize)
+    }
+    // 1.20.5's mace (1093) lasts 500 uses and is a sword with 250: the first use stays one.
+    var once = LinkedMap<String, Tag>()
+    once.insert(String("Damage"), Tag.Int(1))
+    mark(mut once, 766, 1093, String())
+    assert(damage_of(once) == some(1) and once.len() == 2usize)
+    assert(unmark(mut once, 766) == some(1093) and damage_of(once) == some(1) and once.len() == 1usize)
+    // A client that changes what it was shown, and a stack that says nothing.
+    var fields = LinkedMap<String, Tag>()
+    fields.insert(String("Damage"), Tag.Int(1015))
+    mark(mut fields, 735, 608, String())
+    fields.insert(String("Damage"), Tag.Int(0))
+    assert(unmark(mut fields, 735) == some(608) and damage_of(fields) == some(0) and fields.len() == 1usize)
+    var bare = LinkedMap<String, Tag>()
+    mark(mut bare, 735, 608, String())
+    assert(damage_of(bare) == none and bare.len() == 1usize)
+    // One on a longer scale is never new, nor broken.
+    assert(worn(1, 64, 238) == 3 and worn(63, 64, 238) == 234 and worn(500, 432, 80) == 79 and worn(1, 2031, 80) == 1)
 }
 
 @test

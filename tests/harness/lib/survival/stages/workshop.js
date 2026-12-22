@@ -7,7 +7,8 @@ import { describe } from '../items.js'
 // own window can do it; older ones may get a stand-in or none, and lose nothing.
 const KINDS = [
   { what: 'grindstone', menu: 'grindstone', block: 'grindstone[face=floor]', slots: [['iron_sword[enchantments={sharpness:2}]', 1]], out: 2, result: 'iron_sword', min: 47 },
-  { what: 'loom', menu: 'loom', block: 'loom', slots: [['white_banner', 1], ['red_dye', 1]], button: 1, out: 3, result: 'white_banner', min: 477 },
+  { what: 'loom', menu: 'loom', block: 'loom', slots: [['white_banner', 1], ['red_dye', 1]], button: 1, out: 3, result: 'white_banner', min: 47 },
+  { what: 'loom with a pattern', menu: 'loom', block: 'loom', slots: [['yellow_banner', 1], ['blue_dye', 1], ['creeper_banner_pattern', 1]], button: 0, out: 3, result: 'yellow_banner', min: 47 },
   { what: 'cartography table', menu: 'cartography_table', block: 'cartography_table', slots: ['filled_map', 'paper'], out: 2, result: 'filled_map', min: 47 }
 ]
 
@@ -18,7 +19,7 @@ export default {
     const { server, client, protocol } = ctx
     const pos = at(0, 0, 2)
     const seen = {}
-    for (const { what, menu, block, slots, button, out, result, min } of KINDS) {
+    for (const { what, menu, block, slots, button, out, result: makes, min } of KINDS) {
       client.closeWindow()
       await server.order(`clear ${ctx.username}`)
       await server.setBlock(pos, 'air')
@@ -38,16 +39,27 @@ export default {
         const click = (slot, b = 0, mode = 0) => client.clickAs(slot, b, mode, screen)
         const step = (does, fn) => act(ctx, `${what}, ${does}`, screen, [], fn, { exact: false })
         await step('put the items in', () => slots.forEach((_s, n) => { click(screen.at(36 + n)); click(n) }))
-        if (button !== undefined && protocol >= min) {
+        // Before 1.14 the loom's patterns are banners in a chest, and a click on one chooses it.
+        const chest = screen.kind === 'generic_9x6'
+        const result = chest ? 8 : out
+        if (chest) {
+          const choice = await ctx.until(() => screen.read(9 + button), 1500)
+          if (!choice) ctx.problem(`${what}: no pattern to choose shows`)
+          await step('choose a pattern', () => click(9 + button))
+          if (client.cursor()) ctx.problem(`${what}: the pattern stays on the cursor`)
+          const looks = raw => JSON.stringify(raw?.nbtData ?? null)
+          if (!await ctx.until(() => looks(screen.read(result)) === looks(choice), 1500)) ctx.problem(`${what}: chose ${looks(choice)}, and the result is ${looks(screen.read(result))}`)
+        } else if (button !== undefined && protocol >= min) {
           client.write('enchant_item', { windowId: screen.id, enchantment: button })
           await ctx.idle(300)
         }
-        const made = await ctx.until(() => screen.read(out), 1500)
+        const made = await ctx.until(() => screen.read(result), 1500)
         if (!made && protocol >= min) ctx.problem(`${what}: no result shows`)
         if (made) {
-          await step('take the result', () => { click(out); click(screen.at(20)) })
+          await step('take the result', () => { click(result); click(screen.at(20)) })
           const got = (await server.inventory())[20]
-          if (!got || (result && got.name !== result)) ctx.problem(`${what}: the server has ${describe(got)} after taking the result${result ? `, not ${result}` : ''}`)
+          if (got?.name !== makes) ctx.problem(`${what}: the server has ${describe(got)} after taking the result, not ${makes}`)
+          else if (menu === 'loom' && !got.components['minecraft:banner_patterns']?.length) ctx.problem(`${what}: the banner has no pattern`)
           seen[what] += `, gave ${describe(got)}`
         } else {
           client.closeWindow()
