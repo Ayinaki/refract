@@ -18,7 +18,7 @@
 /// fire.
 module steps.s777_778.obstacles
 
-import gen.obstacles.{BOXES, OBSTACLES, SHAPES}
+import gen.obstacles.{BOXES, MARKED, OBSTACLES, SHAPES}
 import wire.{Position}
 
 /// Where the middle of a player's feet is: x, y and z.
@@ -57,16 +57,46 @@ pub struct Found {
     /// The section's number: its lowest block's y over 16.
     pub section: i32
     /// Each block's place in the order chunk data has them, `(y * 16 + z) * 16 + x`, over 8 bits of its shape's number.
+    /// They are in that order here too.
     blocks: List<i32>
 }
 
 impl Found {
     pub fn new(section: i32) -> Found { return Found { section: section, blocks: [] } }
 
-    /// Adds the block at `index`, whose shape is `shape`.
+    /// Adds the block at `index`, whose shape is `shape`, after all others.
     pub fn add(mut self, index: usize, shape: i32) { self.blocks.push((i32.wrap(index) << 8) | shape) }
 
     pub fn is_empty(self) -> bool { return self.blocks.is_empty() }
+
+    /// Where the first block at `index` or after it is.
+    fn from(self, index: i32) -> usize {
+        var (low, high) = (0usize, self.blocks.len())
+        while low < high {
+            let middle = (low + high) / 2usize
+            if self.blocks[middle] >> 8 < index { low = middle + 1usize } else { high = middle }
+        }
+        return low
+    }
+
+    /// The block at `index` has this shape now, or none if it is -1.
+    fn set(mut self, index: i32, shape: i32) {
+        let i = self.from(index)
+        if i < self.blocks.len() and self.blocks[i] >> 8 == index { _ = self.blocks.remove(i) }
+        if shape >= 0 { self.blocks.insert(i, (index << 8) | shape) }
+    }
+}
+
+/// The block at `within` of section `section`, packed as in a packet of many changes (x, z and y, 4 bits each from the top), has this shape
+/// now, or none if it is -1.
+pub fn set_in(found: mut List<Found>, section: i32, within: i32, shape: i32) {
+    let i = found.position(|s| s.section == section) ?? found.len()
+    if i == found.len() {
+        if shape < 0 { return }
+        found.push(Found.new(section))
+    }
+    found[i].set(((within & 15) << 8) | (within & 0xF0) | (within >> 8), shape)
+    if found[i].is_empty() { _ = found.remove(i) }
 }
 
 /// Where the middle of a player's feet can't be because of one box: the box, made larger by half a player on each side and
@@ -91,6 +121,7 @@ pub struct Obstacles {
 
 /// The number of the shape of block state `state` (26.4), or -1 if a client of protocol `client` has all of it.
 pub fn shape_of(client: i32, state: i32) -> i32 {
+    if state < 0 or usize.wrap(state >> 6) >= MARKED.len() or (MARKED[usize.wrap(state >> 6)] >> (state & 63)) & 1 == 0 { return -1 }
     var (low, high) = (0usize, OBSTACLES.len())
     while low < high {
         let middle = (low + high) / 2usize
@@ -124,6 +155,16 @@ fn room_of(number: usize, x: f64, y: f64, z: f64) -> Room {
     return Room {
         west: x + f64(b[0]) / 64.0 - HALF, down: y + f64(b[1]) / 64.0 - HEIGHT, north: z + f64(b[2]) / 64.0 - HALF,
         east: x + f64(b[3]) / 64.0 + HALF, up: y + f64(b[4]) / 64.0, south: z + f64(b[5]) / 64.0 + HALF,
+    }
+}
+
+/// Adds the rooms of the block at `at`, whose shape is `shape`, that reach into the box from `low` to `high`.
+fn rooms_of(at: Position, shape: i32, low: Place, high: Place, out: mut List<Room>) {
+    let (first, count, most) = SHAPES[usize.wrap(shape)]
+    let (dx, dz) = if most == 0 { (0.0, 0.0) } else { lean(at.x, at.z, f64(most) / 64.0) }
+    for i in first..first + count {
+        let room = room_of(usize.wrap(i), f64(at.x) + dx, f64(at.y), f64(at.z) + dz)
+        if crosses(room, low, high) and out.len() < MOST { out.push(room) }
     }
 }
 
@@ -327,15 +368,13 @@ impl Obstacles {
         let shape = self.shape(state)
         // Nearly every change is of another block, in a chunk without any of these.
         if shape < 0 and not self.chunks.contains(key) { return }
-        var sections = self.chunks.remove(key) ?? List<Found>()
-        let index = (((at.y & 15) << 8) | ((at.z & 15) << 4)) | (at.x & 15)
-        let i = sections.position(|s| s.section == at.y >> 4) ?? sections.len()
-        if i == sections.len() { sections.push(Found.new(at.y >> 4)) }
-        sections[i].blocks.retain(|b| b >> 8 != index)
-        if shape >= 0 { sections[i].add(usize.wrap(index), shape) }
-        if sections[i].is_empty() { _ = sections.remove(i) }
-        if not sections.is_empty() { self.chunks.insert(key, sections) }
+        var found = self.chunks.remove(key) ?? List<Found>()
+        set_in(mut found, at.y >> 4, ((at.x & 15) << 8) | ((at.z & 15) << 4) | (at.y & 15), shape)
+        if not found.is_empty() { self.chunks.insert(key, found) }
     }
+
+    /// Takes a chunk's out, for `load` to put back with many changes in them.
+    pub fn take(mut self, x: i32, z: i32) -> List<Found> { return self.chunks.remove(chunk_key(x, z)) ?? List<Found>() }
 
     /// A chunk arrived whole, with these.
     pub fn load(mut self, x: i32, z: i32, found: own List<Found>) {
@@ -402,15 +441,17 @@ impl Obstacles {
             for cz in (north >> 4)..=(south >> 4) {
                 let sections = self.chunks.find(chunk_key(cx, cz)) else continue
                 for s in sections {
-                    if s.section < down >> 4 or s.section > up >> 4 { continue }
-                    for packed in s.blocks {
-                        let at = Position { x: cx * 16 + ((packed >> 8) & 15), y: s.section * 16 + (packed >> 16), z: cz * 16 + ((packed >> 12) & 15) }
-                        if at.x < west or at.x > east or at.z < north or at.z > south or at.y < down or at.y > up { continue }
-                        let (first, count, most) = SHAPES[usize.wrap(packed & 255)]
-                        let (dx, dz) = if most == 0 { (0.0, 0.0) } else { lean(at.x, at.z, f64(most) / 64.0) }
-                        for i in first..first + count {
-                            let room = room_of(usize.wrap(i), f64(at.x) + dx, f64(at.y), f64(at.z) + dz)
-                            if crosses(room, low, high) and out.len() < MOST { out.push(room) }
+                    let base = Position { x: cx * 16, y: s.section * 16, z: cz * 16 }
+                    let (first, last) = ((west - base.x).max(0), (east - base.x).min(15))
+                    for y in (down - base.y).max(0)..=(up - base.y).min(15) {
+                        for z in (north - base.z).max(0)..=(south - base.z).min(15) {
+                            let row = (y << 8) | (z << 4)
+                            var i = s.from(row | first)
+                            while i < s.blocks.len() and s.blocks[i] >> 8 <= row | last {
+                                let at = Position { x: base.x + ((s.blocks[i] >> 8) & 15), y: base.y + y, z: base.z + z }
+                                rooms_of(at, s.blocks[i] & 255, low, high, mut out)
+                                i += 1usize
+                            }
                         }
                     }
                 }
@@ -587,4 +628,21 @@ fn a_place_on_a_sixteenth_is_not_always_at_a_wall() {
     var o = world([(2, 65, 0, HANGING)])
     let way = walk(mut o, (0.45, 64.0, 0.5), (0.2, 0.0), 14)
     assert((way[way.len() - 1usize].0 - 3.25).abs() < SLACK)
+}
+
+@test
+fn a_block_is_found_among_many() {
+    var o = Obstacles.new()
+    o.serve(404)
+    // In no order, and some of them twice.
+    for i in 0..600 {
+        let n = (i * 389) % 512
+        o.set(Position { x: (n & 7) * 2, y: 64 + (n >> 6), z: ((n >> 3) & 7) * 2 }, if n % 3 == 0 { CANDLE } else { LANTERN })
+    }
+    assert(o.near((4.5, 65.0, 4.5), (4.5, 65.0, 4.5)).len() > 4usize)
+    var many = o.take(0, 0)
+    assert(many.len() == 1usize and many[0].blocks.len() == 512usize)
+    for i in 1usize..512usize { assert(many[0].blocks[i - 1usize] >> 8 < many[0].blocks[i] >> 8) }
+    for n in 0..512 { set_in(mut many, 4, ((n & 7) << 9) | (((n >> 3) & 7) << 5) | (n >> 6), -1) }
+    assert(many.is_empty())
 }
