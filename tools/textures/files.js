@@ -12,20 +12,35 @@ export const cut = (file, quarters, json) => ({ kind: 3, file, quarters, json })
 /** `file` with each [from, length, replacement] of `edits` done to its text, in order. */
 export const edit = (file, edits) => edits.length ? { kind: 4, file, edits } : copy(file)
 
+/**
+ * The model in `file` cut along the holes in `pictures`: [{ key, name, file }], where a picture without holes
+ * has no `file`. `how` as engine/textures/cutout.calx reads it.
+ */
+export const pieces = (file, how, pictures) => ({ kind: 5, file, how, pictures })
+
 /** A name such as `minecraft:block/stone` or `block/stone` as a path: `block/stone`. */
 export const bare = name => name.replace(/^minecraft:/, '')
 
 /** The protocols that first read a form older games fail on or take for something else. */
 export const SINCE = {
+  // Light from the front on a model with sides, in a slot. 1.15.2 to 1.16.5 light the wrong sides then.
+  front: 755,
   // A texture of a model as {"sprite": ..., "force_translucent": ...}, not just its name.
   sprites: 775,
   // "shade_direction_override" in place of "shade": false.
   shade: 777,
+  // What is worn is told in `equipment` and not in `models/equipment`.
+  equipment: 769,
   // How an item looks on a shelf: before 1.21.9 the name fails the whole definition.
   shelf: 773,
   // The darker copper of a copper trim on copper armor.
-  darkerCopper: 773
+  darkerCopper: 773,
+  // A PNG without a palette that is gray, or has one color for what is see-through. Before 1.13 the game
+  // leaves its pictures to Java, which makes gray ones too bright and such a color black.
+  plainPictures: 393
 }
+
+const misread = png => png[25] === 0 || png[25] === 4 || (png[25] === 2 && png.includes('tRNS'))
 
 // Finds what `pattern` matches in the text and gives [from, length, replacement] for each.
 const changes = (s, pattern, by) => [...s.matchAll(pattern)].map(m => [m.index, m[0].length, by(m)])
@@ -33,6 +48,9 @@ const changes = (s, pattern, by) => [...s.matchAll(pattern)].map(m => [m.index, 
 /** The edits that make a model of the newest client readable for `protocol`. */
 function modelEdits (s, protocol) {
   const out = []
+  if (protocol < SINCE.front) {
+    out.push(...changes(s, /"gui_light"\s*:\s*"front"\s*,\s*|,\s*"gui_light"\s*:\s*"front"/g, () => ''))
+  }
   if (protocol < SINCE.sprites) {
     out.push(...changes(s, /\{[^{}]*"sprite"\s*:\s*("[^"]+")[^{}]*\}/g, m => m[1]))
   }
@@ -80,6 +98,13 @@ function plain ({ name, __comment, comment, shade_direction_override: up, ...e }
   return up ? { ...e, shade: false } : e
 }
 
+// The file a model has its elements from: its own or one of its parents'.
+function shaped (jar, name) {
+  const file = `models/${bare(name)}.json`
+  const m = jar.json(file)
+  return m.elements ? file : shaped(jar, m.parent)
+}
+
 /** Collects the files one pack needs. `newest` and `client` are jars. */
 export class Files {
   constructor (newest, client, protocol) {
@@ -113,13 +138,54 @@ export class Files {
     for (const t of Object.values(m.textures ?? {})) this.texture(t.sprite ?? t)
   }
 
+  /**
+   * The model `name` without what the game colors by the biome: a face with a `tintindex` is colored on
+   * any block that has a color, also when the model's own block has none. Returns the name of the copy.
+   */
+  untinted (name) {
+    const path = bare(name)
+    const file = `models/${path}.json`
+    const m = this.newest.json(file)
+    const s = source(this.newest, file)
+    const parent = m.parent && resolve(this.newest, m.parent).elements && !m.elements ? this.untinted(m.parent) : null
+    if (m.parent) this.model(m.parent)
+    for (const t of Object.values(m.textures ?? {})) this.texture(t.sprite ?? t)
+    const edits = [
+      ...modelEdits(s, this.protocol),
+      ...changes(s, /"tintindex"\s*:\s*-?\d+\s*,\s*|,\s*"tintindex"\s*:\s*-?\d+/g, () => ''),
+      ...parent ? changes(s, /("parent"\s*:\s*)"[^"]+"/g, x => `${x[1]}"${parent}"`) : []
+    ].sort((a, b) => a[0] - b[0])
+    this.put(`assets/refract/models/${path}_plain.json`, edit(file, edits))
+    return `refract:${path}_plain`
+  }
+
+  /**
+   * The model `name` cut along the holes in its pictures, for blocks the client draws without. `holed` says
+   * of a picture whether it has any, `as` gives the name of another picture in place of one, for `mark`, and `plain` leaves out what the game colors by the biome. Returns
+   * the model's name.
+   */
+  pieces (name, holed, { plain = false, as = t => `minecraft:${t}`, mark = '' } = {}) {
+    const { elements, textures, flat } = resolve(this.newest, name)
+    const keys = [...new Set([...elements.flatMap(e => Object.values(e.faces).map(f => f.texture.slice(1))), ...textures.particle ? ['particle'] : []])]
+    const pictures = keys.map(key => {
+      const last = lastOf(textures, key)
+      const t = textures[last]
+      const own = as(t, last)
+      if (own === `minecraft:${t}`) this.texture(t)
+      return { key, name: own, file: key !== 'particle' && holed(t) ? `textures/${t}.png` : null }
+    })
+    const path = `${bare(name)}_pieces${mark}${plain ? '_plain' : ''}`
+    this.put(`assets/refract/models/${path}.json`, pieces(shaped(this.newest, name), (plain ? 1 : 0) + (flat ? 2 : 0), pictures))
+    return `refract:${path}`
+  }
+
   texture (name) {
     if (name.startsWith('#') || name.startsWith('refract:')) return
     const file = `textures/${bare(name)}.png`
     if (this.client.has(file)) return
     // Armor trims are colored by the game itself, from a picture it has.
     if (bare(name).startsWith('trims/items/')) return
-    this.files.set(`assets/minecraft/${file}`, copy(file))
+    this.files.set(`assets/minecraft/${file}`, this.readable(file))
     // How it moves.
     if (this.newest.has(`${file}.mcmeta`)) this.files.set(`assets/minecraft/${file}.mcmeta`, copy(`${file}.mcmeta`))
   }
@@ -133,10 +199,39 @@ export class Files {
     for (const t of picturesOf(model)) this.picture(t)
   }
 
+  /**
+   * What the armor `name` looks like when worn, from 1.21.2 on: a file that names a picture for each layer, such as
+   * a horse's. The client drops a file with a layer it doesn't know. Returns what to call it, or nothing if the game doesn't
+   * know `layer`. The game's own files stay: netherite had no horse armor yet.
+   */
+  equipment (name, layer) {
+    // Where the file is, and which files the client has there.
+    const at = (protocol, file) => `${protocol < SINCE.equipment ? 'models/' : ''}equipment/${file}`
+    const known = new Set(this.client.list(at(this.protocol, '')).flatMap(file => Object.keys(this.client.json(file).layers)))
+    if (!known.has(layer)) return
+    const layers = Object.entries(this.newest.json(`equipment/${name}.json`).layers).filter(([key]) => known.has(key))
+    const file = at(this.protocol, `${name}.json`)
+    const space = this.client.has(file) ? 'refract' : 'minecraft'
+    this.put(`assets/${space}/${file}`, text({ layers: Object.fromEntries(layers) }))
+    for (const [key, list] of layers) for (const { texture } of list) this.picture(`textures/entity/equipment/${key}/${bare(texture)}.png`)
+    return `${space}:${name}`
+  }
+
+  /** The picture in `file`, written anew in full color where the client would misread it. */
+  readable (file) {
+    return this.protocol < SINCE.plainPictures && misread(this.newest.read(file)) ? tint(file, 0xFFFFFF) : copy(file)
+  }
+
   /** A picture that code draws with, such as a chest's. */
   picture (file) {
-    if (!this.client.has(file)) this.files.set(`assets/minecraft/${file}`, copy(file))
+    if (!this.client.has(file)) this.files.set(`assets/minecraft/${file}`, this.readable(file))
   }
+}
+
+/** The name a face's texture goes by that has a picture, and no other name, behind it. */
+export function lastOf (textures, key) {
+  while (textures[key]?.startsWith('#')) key = textures[key].slice(1)
+  return key
 }
 
 /** Every model an item definition names. */

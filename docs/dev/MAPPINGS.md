@@ -157,6 +157,10 @@ stand-in is chosen by what that game does with it:
    above it made. From 1.13 the server is always told, and all that an item costs there is that the block shows up
    when the server has answered.
 2. **It does nothing the real one doesn't**: puts no block down, isn't thrown or eaten, lights no fire, fills at no water.
+   What it does to a mob counts too, but less: the engine gives the stack back after such a click, and up to 1.15.2 the
+   sheep its color and the pig its saddle (`engine/mob_clicks.calx`). It can't take a name off again, nor a stew that a bowl
+   became, so a name tag, a lead and a bowl stand in for nothing that is no such thing
+   (a test in `engine/mob_clicks_test.calx` holds that).
 3. **It stacks as high**, and wears out if the real one does.
 4. **It looks like it.** From 1.14 the packs give it its own look. The game colors potions, leather and some plants by itself,
    and would do so with that look too (`tools/textures/items.js`).
@@ -175,9 +179,10 @@ air, items to stone.
 A table gives an ID and not how it was chosen. For items `engine/mappings/names.calx` keeps that: per
 step, by ID, every item a fallback rule sends to another one, what it is shown as, and its English
 name, which is minecraft-data's `displayName` in the newest version. A rename or a new ID is not in
-the list. The name is empty where the stand-in is called the same, as with music discs. Two things
-`minecraft-data` can't tell are picked by hand in `itemnames.calx`: 1.8's dragon head and the beds
-before 1.12.
+the list. The name is empty where the stand-in is called the same, as with music discs. Three things
+`minecraft-data` can't tell are picked by hand in `itemnames.calx`: 1.8's dragon head, the beds before
+1.12, and what 1.12 calls logs and the carved pumpkin ("Oak Wood", "Pumpkin"), so that oak wood shown as an
+oak log keeps the client's own word.
 
 `engine/types/substitute.calx` reads the list (`stand_in`, `numeric_stand_in`) and does two things to
 a stack a step sends down as a stand-in:
@@ -186,7 +191,14 @@ a stack a step sends down as a stand-in:
   form is the one that shows like any item's name and not in italics like a player's: `item_name`
   from 1.20.5, `display.Name` with `"italic":false` from 1.13, and a `§r` in front before that. A
   stack with a name of its own keeps it. Stacks in entity metadata get no name, because an item
-  frame would show it.
+  frame would show it. The name is English, but for the village and treasure maps 26.3 made items of: from
+  1.13 on a client that knows them as filled maps gets the key it has for them (`own_word` in
+  `types.patch`), and shows them in the player's language.
+- **The name has the colour of the item's rarity.** The client colours a name by the item it is sent, so a mace shown
+  as an iron sword would be white and not purple. The generator lists how rare an item is where it or its stand-in isn't
+  common (`RARITIES`, from the newest version's `rarities.json` in the supplement), and `rarity_color` turns that into a
+  colour, one step up for an enchanted item as in the game. A stand-in that is called the same, such as a music disc,
+  gets no name and keeps the colour that version gives it. So does a stack whose server says how rare it is, from 1.20.5 on.
 - **It gets a mark**, the integer `Refract|<newer protocol>` in its NBT, or in `custom_data` from
   1.20.5. It holds the item's ID above the step and whether the name was added.
 
@@ -209,7 +221,17 @@ mark is added: what a trade costs from 1.20.5 and slot displays that hold only a
 has room for components. From 1.21.5 a click carries hashes of the client's stacks and is not
 restored: the server compares them with its own and sends the slot again if they differ.
 
-`note` in the same file tells debug mode ([DEBUG.md](DEBUG.md)). `engine/steps/stand_in_test.calx`
+### Creative stacks
+
+A server in creative mode keeps the stack the player's game sends, and an older game only sends what it knows. So each
+stack the server sends is first translated down and back up once, as if the client handed it back unchanged. If it
+doesn't come back as it was, the connection keeps it with what came back, and the stack goes down with a note, the long
+`Refract|whole` in its own data. In `set_creative_slot` every component that is as it came back then gets the server's
+own value again, and what differs is the player's own change and stays. `engine/whole.calx` does this at the server's end
+of the chain, so a step only has to translate a stack as well as its version allows. The note is a hash of the stack:
+equal stacks have the same one and still go on one pile. One the connection doesn't know is taken off.
+
+`note` in `substitute.calx` tells debug mode ([DEBUG.md](DEBUG.md)). `engine/steps/stand_in_test.calx`
 sends every item of a 26.4.1 server to every client and back.
 
 Mobs and boats get their real names too, so that a warden shown as an iron golem is called "Warden".
@@ -253,17 +275,34 @@ another protocol's list and the lists differ, the rule files say so:
 - `distrust` drops such a file: 1.14 to 1.16.3's enchantments (the 1.13.2 list, without
   multishot, piercing, quick_charge and soul_speed), and the sounds of 1.16.5 (1.16's list,
   without the piglin brute), 1.19.4 (1.19.2's, without 1.19.3's camel) and 1.20.5 (1.20.4's,
-  without the armadillo).
+  without the armadillo), and 1.10's blocks (1.9's list, which ends before the magma block, the nether
+  wart block, red nether bricks, the bone block and structure void).
 - `borrow` stands in where a version has no data: 1.9.1 (108) from 1.9.2 (109); 1.14.2 (485) from
   1.14.3 (490), as 1.14.1 and 1.14.3 have identical lists in every registry (a vanilla 1.14.2 jar's
   registries are 1.14.1's byte for byte, data/supplement/README.md: they differ from 1.14.3's in
   `recipe_serializer`, `memory_module_type` and `sensor_type`, which no mapping covers); 1.16 to 1.16.3's
-  enchantments from 1.16.5, as no 1.16 release changed them.
-- Used as given, unverified: 1.17.1's and 1.18.2's sound lists are 1.17's and 1.18's; 1.11.2,
-  1.12.1, 1.12.2, 1.13.1, 1.16.3 and 1.16.5 share most files with the release before. These are
-  bugfix releases and nothing found says their registries changed.
+  enchantments from 1.16.5, as no 1.16 release changed them; 1.10's blocks from 1.11, which has all of
+  them under the same numbers, less the observer and the shulker boxes, which `absent` takes out.
+- `known` names where the data differs from the game and that is all right (below).
 
 Every run prints each of these, and each step's report names the data it used.
+
+### The games' own lists
+
+`data/registries` has what each of the 52 versions itself calls its blocks (with the properties that number their
+states), items, entities, objects, particles, sounds, effects, enchantments and biomes, by number: one text file for
+each, with the whole list of 1.8.9 and after it what every version changed. Every run of the generator compares the data
+with them and fails on a difference that no `known` rule explains, and on a `known` rule that no longer explains anything.
+CI does so too (`--check`), and needs none of Mojang's files for it.
+
+They come from the games: `node tools/registries/collect.mjs <a folder outside the repository>` fetches each version's
+server from Mojang, asks it for its reports, or from 1.8 to 1.13.2, which have none or not all, starts its registries and
+reads them (`OldRegistries.java`). It takes a minute and needs Java 25. `tools/registries/lists.mjs` has the format and
+reads the files.
+
+What the first comparison found (December 2026): from 1.14 on every block, state, item, entity and particle is as in the
+game. Before that 1.10's blocks and its polar bear were missing, 1.13.1 had the lists of 1.13, and 1.11 has one
+enchantment too many. The sound lists that are missing or another version's are all in `sound.txt`, for whoever needs them.
 
 ## The data format
 
@@ -310,7 +349,7 @@ takes about 7 s for everything datagen makes.
 Tests:
 
 ```sh
-cd tools/datagen && calx test regdata.calx && calx test maprules.calx && calx test mapbuild.calx && calx test mapfmt.calx && calx test mapgen.calx && calx test itemnames.calx && calx test mobnames.calx
+cd tools/datagen && calx test regdata.calx && calx test games.calx && calx test maprules.calx && calx test mapbuild.calx && calx test mapfmt.calx && calx test mapgen.calx && calx test itemnames.calx && calx test mobnames.calx
 cd engine && calx test mappings/lookup_test.calx && calx test types/substitute.calx && calx test steps/stand_in_test.calx && calx test steps/mob_names_test.calx
 ```
 
@@ -326,7 +365,8 @@ damaged and an undamaged diamond sword) across the flattening, 1.16.2, 1.20, 1.2
 2. Make sure minecraft-data or `data/supplement/pc/<version>/` has its registry files
    (`blocks.json` with `minStateId`, `maxStateId`, `defaultState` and `states`, `items.json`,
    `entities.json`, `particles.json`, `sounds.json`, `effects.json`, `enchantments.json`,
-   `biomes.json`), and that `dataPaths.json` or the supplement points at them.
+   `biomes.json`), and that `dataPaths.json` or the supplement points at them. Add it to `VERSIONS` in
+   `tools/registries/collect.mjs` too and run that, so that they are compared with the game.
 3. Run the generator. Read the new step's report in `docs/steps/mappings/`: everything under
    "Fallbacks" that went to a last resort, or to something odd, needs a rename or a fallback rule.
 4. Add renames (with a source) for what the game renamed, fallbacks for what is new, run again,
@@ -374,8 +414,9 @@ absent <protocol>[-<protocol>] <id>:<meta>[-<meta>] ... -- <why>
 - **override** (`prefer.txt`): a hand fix. Wins over everything, is listed in its step's report,
   and the generator fails if either side doesn't have what it names.
 - **borrow** and **distrust** (`borrow.txt`): see "Data that isn't a version's own" above.
+- **known** (`borrow.txt`): entries of a registry that differ from the game's own list, in which protocols, and why that is all right.
 - **absent** (`borrow.txt`): numeric block states the data lists and the game of these protocols doesn't have. A client draws such a
-  state as air, so nothing is mapped to it. `tools/blocks` reads from the game which ones it has.
+  state as air, so nothing is mapped to it. With all sixteen states of a number absent the block is gone from the block list too. `tools/blocks` reads from the game which ones it has.
 
 ### Overriding a fallback by hand
 

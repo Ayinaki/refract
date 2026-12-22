@@ -20,7 +20,7 @@ import nbt.tag.{Form, read, write}
 import std.nbt.{Tag}
 import steps.s765_766.store.{Store, named}
 import types.json_text.{stored_json}
-import types.substitute.{json_name, mark, stand_in}
+import types.substitute.{rarity_color, has_enchantments, json_name, mark, stand_in}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
@@ -174,7 +174,8 @@ pub fn read_stack(s: Store, r: mut Reader, depth: i32, naming: bool = true) -> S
     }
     var tag = finish(p)
     if let known = stand_in(766, source) {
-        mark(mut tag, 766, source, if naming and known.name != "" { json_name(known.name) } else { String() })
+        let name = if naming { json_name(String(known.name), rarity_color(known.rarity, has_enchantments(tag)).0) } else { String() }
+        mark(mut tag, 766, source, name)
     }
     return some(Stack { item: item, count: count, tag: tag })
 }

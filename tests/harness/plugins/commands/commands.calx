@@ -1,0 +1,46 @@
+/// Another plugin on the server, for the survival stage `operator`: a command for each argument
+/// Calcite lets a plugin use, and for registries a client may or may not have, one of them the
+/// plugin's own. "Commands of other plugins" in docs/dev/TESTING.md.
+import calcite.{AbiError, GlobalCtx, STATUS_OK}
+import calcite.kit.{arg_spec, command_spec}
+import std.nbt.{Tag}
+
+const PARSERS: str = "angle block_pos block_state bool column_pos component dimension double entity float game_profile gamemode greedy_string hex_color integer item_stack long message nbt_compound_tag nbt_tag objective quoted_string resource_location rotation swizzle team uuid vec2 vec3 word"
+const REGISTRIES: str = "shop:things minecraft:advancement minecraft:entity_type minecraft:enchantment minecraft:damage_type minecraft:timeline"
+
+fn register(g: GlobalCtx, name: String, parser: String, props: LinkedMap<String, Tag>) ! AbiError {
+    // `/shop-word <what> [again]`
+    let what = arg_spec("what", parser.copy(), props.copy(), false)
+    let again = arg_spec("again", String("word"), LinkedMap<String, Tag>(), true)
+    let last = parser == "greedy_string" or parser == "message"
+    var args: List<Tag> = [what]
+    if not last {
+        args.push(again)
+    }
+    _ = try g.command_register(command_spec([name.copy()], args, 1, String(), "region"))
+}
+
+fn register_all(g: GlobalCtx) ! AbiError {
+    for parser in PARSERS.split(" ") {
+        try register(g, "shop-{parser}", parser, LinkedMap<String, Tag>())
+    }
+    for registry in REGISTRIES.split(" ") {
+        var props = LinkedMap<String, Tag>()
+        props.insert(String("registry"), Tag.String(registry.copy()))
+        let name = registry.replace(":", "-")
+        try register(g, "shop-{name}", String("resource"), props)
+    }
+}
+
+@export_c("calcite_v1_on_load")
+fn load(ctx: u64) -> i32 {
+    match register_all(GlobalCtx { token: ctx }) {
+        ok => return STATUS_OK,
+        err(e) => return e.code,
+    }
+}
+
+@export_c("calcite_v1_on_call")
+fn call(_ctx: u64, _kind: u32, _target: u64, _len: u32) -> i32 {
+    return STATUS_OK
+}

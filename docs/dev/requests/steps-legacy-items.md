@@ -1,27 +1,5 @@
 # Requests from the legacy item work
 
-## For the text codecs: item names and lore on 1.12 and older
-
-A component that reaches a 1.12 or older client as an item's name or lore loses its colours, and a
-`translate` component shows as its raw key. A banner with
-`item_name={translate:"block.minecraft.ominous_banner"}` is called `block.minecraft.ominous_banner` on
-47, 107 and 340 (seen with raw clients on Calcite 26.4.1). 404 and 754 get the component itself, so
-they show whatever their own language file has for the key.
-
-The text comes from `plain` in `engine/steps/s340_393/items.calx`, which joins `text`, `translate`,
-`with` and `extra`. Two callers are about items:
-
-- `old_name` in the same file, for `display.Name`;
-- `lore` in `engine/steps/s404_477/stacks.calx`, for each line of `display.Lore`.
-
-What they need is one function from a JSON component to a legacy string, for instance
-`legacy_text(json: String) -> String` in `engine/types/json_text.calx`: `§` codes for colour and style,
-and keys resolved to English. `old_name` adds the `§r` for a name that isn't italic itself.
-
-Going up, a legacy name with `§` codes becomes a plain text component. A creative client that moves a
-stack with a coloured custom name therefore leaves the server with the colourless one. The inverse
-function would fix that.
-
 ## For the engine: a cheap check that diagnostics are on
 
 `note` in `engine/types/substitute.calx` peeks at each stack to tell debug mode whether it becomes a

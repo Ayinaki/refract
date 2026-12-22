@@ -207,6 +207,11 @@ export class MineflayerDriver {
     return () => this.bot.off(event, on)
   }
 
+  /** Puts a stack in a slot of the player's own, as the game does when it moves one in creative mode. */
+  lay (slot, raw) { this.bot.inventory.updateSlot(slot, this.stack(raw)) }
+
+  /** Whether the client reads what arrives. What came meanwhile is read, in order, once it does again. */
+  listen (on) { const { socket } = this.bot._client; on ? socket.resume() : socket.pause() }
   slots () { return this.bot.inventory.slots.slice(0, 46).concat(Array(46).fill(null)).slice(0, 46).map(s => s ? this.Item.toNotch(s) : null) }
   cursor () { const s = this.bot.inventory.selectedItem; return s ? this.Item.toNotch(s) : null }
   held () { return this.bot.quickBarSlot }
@@ -338,10 +343,10 @@ export class MineflayerDriver {
     await this.bot.activateBlock(this.bot.blockAt(this.toClient(pos)), normal)
   }
 
-  /** The ID of the entity nearest to `pos`, items and the player left out. */
-  entityAt (pos, within = 1.5) {
+  /** The ID of the entity nearest to `pos`, items and the player left out. `only` is a type it has to be. */
+  entityAt (pos, within = 1.5, only = null) {
     const at = this.toClient(pos)
-    const near = Object.values(this.bot.entities).filter(e => e !== this.bot.entity && entityName(e.name) !== 'item')
+    const near = Object.values(this.bot.entities).filter(e => e !== this.bot.entity && (only ? entityName(e.name) === only : entityName(e.name) !== 'item'))
       .map(e => ({ id: e.id, d: e.position.distanceTo(at) })).filter(e => e.d < within).sort((a, b) => a.d - b.d)
     return near[0]?.id ?? null
   }

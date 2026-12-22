@@ -10,7 +10,7 @@ import { encodeVarInt, frame, readVarInt, splitFrames } from './framing.js'
 import { CASES } from './item-cases.js'
 import { FACTS, heldBack, HELD, itemName, kind, places, use } from './item-kinds.js'
 import { repoRoot } from './paths.js'
-import { packetTable, parsePacket, protoFor, serializePacket } from './protocol.js'
+import { packetTable, parsePacket, protoFor, serializePacket, withoutPings } from './protocol.js'
 import { clientStack, itemRegistry } from './survival/items.js'
 import { loadVersion } from './versions.js'
 
@@ -30,6 +30,19 @@ const KEYS = new Map(fs.readFileSync(path.join(repoRoot(), 'engine/words/keys.tx
 }))
 /** The key `protocol`'s own language file has for the item's name, or null. */
 export const knownKey = (name, protocol) => KEYS.get(FACTS[name].key)?.find(r => protocol >= r.from && protocol <= r.to)?.key ?? null
+
+// What a block was called before another got its name, and until which protocol.
+const WORDS_BEFORE = {
+  ...Object.fromEntries(['oak', 'spruce', 'birch', 'jungle', 'acacia', 'dark_oak'].map(wood => [`${wood}_log`, [340, `${wood}_wood`]])),
+  carved_pumpkin: [340, 'pumpkin'],
+  white_bed: [316, 'red_bed'],
+  smooth_stone_slab: [404, 'stone_slab']
+}
+/** The client's own word for an item, in English. */
+function word (name, protocol) {
+  const [until, other] = WORDS_BEFORE[name] ?? [0]
+  return ids.get(protocol <= until ? other : name)?.displayName ?? name
+}
 
 const ids = new Map(JSON.parse(fs.readFileSync(path.join(repoRoot(), 'data/supplement/pc/26.4.1/items.json'))).map(row => [row.name, row]))
 
@@ -115,32 +128,49 @@ function open (stack) {
   return { ...stack, components }
 }
 
+/** A client's stack as its creative packet has it from 1.21.5 on: each component as bytes, with their length. */
+export function withLengths (version, stack) {
+  return {
+    ...stack,
+    components: stack.components.map(({ type, data }) => {
+      const whole = codec(version, 'toClient').createPacketBuffer('SlotComponent', { type, data })
+      return { type, data: whole.subarray(readVarInt(whole).size) }
+    })
+  }
+}
+
+/** `tag` with the fields of every compound the other way round. */
+export function turned (tag) {
+  if (tag?.type === 'compound') return { ...tag, value: turnedFields(tag.value) }
+  if (tag?.type === 'list' && tag.value.type === 'compound') return { ...tag, value: { ...tag.value, value: tag.value.value.map(turnedFields) } }
+  return tag
+}
+const turnedFields = fields => Object.fromEntries(Object.entries(fields).reverse().map(([key, value]) => [key, turned(value)]))
+
 /**
- * The client's stack as its own creative packet has it. From 1.15 to 1.20.4 the game writes down how worn a
+ * The client's stack as its own creative packet has it. The game keeps the fields of a compound, and the
+ * components, in an order of its own, so here they come the other way round. From 1.15 to 1.20.4 the game writes down how worn a
  * thing is as soon as it holds it (`ItemStack.setTag`), and from 1.21.5 each component goes with its length.
  */
 function echo (protocol, version, payload, header, stack) {
   const packet = item => serializePacket(version, 'play', 'toServer', 'set_creative_slot', { slot: SLOT, item })
   if (protocol >= 770) {
-    return packet({
-      ...stack,
-      components: stack.components.map(({ type, data }) => {
-        const whole = codec(version, 'toClient').createPacketBuffer('SlotComponent', { type, data })
-        return { type, data: whole.subarray(readVarInt(whole).size) }
-      })
-    })
+    return packet(withLengths(version, { ...stack, components: stack.components.toReversed().map(c => c.type === 'custom_data' ? { ...c, data: turned(c.data) } : c) }))
   }
   if (protocol >= 573 && protocol <= 765 && itemRegistry(protocol).rows.get(stack.itemId)?.maxDurability) {
     const tag = stack.nbtData?.value ? stack.nbtData : { type: 'compound', name: '', value: {} }
-    if (!tag.value.Damage) return packet({ ...stack, nbtData: { ...tag, value: { ...tag.value, Damage: { type: 'int', value: 0 } } } })
+    if (!tag.value.Damage) return packet({ ...stack, nbtData: turned({ ...tag, value: { ...tag.value, Damage: { type: 'int', value: 0 } } }) })
   }
+  if (protocol <= 765 && stack.nbtData?.value) return packet({ ...stack, nbtData: turned(stack.nbtData) })
   const id = encodeVarInt(packetTable(version, 'play', 'toServer').byName.get('set_creative_slot'))
   return Buffer.concat([id, Buffer.from([0, SLOT]), payload.subarray(header)])
 }
 
 // Names an older game's list has for something else: every bed is red before 1.12, which the list of
-// numbers the harness reads doesn't know, and a stone slab was today's smooth stone slab before 1.14.
-const notYet = (item, protocol) => (protocol < 335 && item.endsWith('_bed')) || (protocol < 477 && item === 'stone_slab')
+// numbers the harness reads doesn't know, nor that dragons had no head in 1.8, and a stone slab was today's
+// smooth stone slab before 1.14.
+const notYet = (item, protocol) => (protocol < 335 && item.endsWith('_bed')) || (protocol < 477 && item === 'stone_slab') ||
+  (protocol === 47 && item === 'dragon_head')
 
 // Before 1.13 there is one spawn egg, and its data says of what mob: a number on 1.8, a name after.
 function egg (protocol, stack) {
@@ -211,7 +241,8 @@ export function sweep (xlate, protocol, cases) {
   const names = itemRegistry(protocol)
   const back = []
   for (const [i, c] of cases.entries()) {
-    const { client, problems } = first[before.length + i]
+    const { problems } = first[before.length + i]
+    const client = withoutPings(version, first[before.length + i].client)
     const fault = (kind, detail) => faults.push({ item: c.item, variant: c.variant, nr: c.nr, class: kind, detail })
     for (const p of problems) if (p.kind !== 'unhandled') fault('failed', `${p.step}: ${p.message}`)
     const payload = client[0]
@@ -246,8 +277,11 @@ export function sweep (xlate, protocol, cases) {
         const english = ids.get(c.item).displayName
         const name = shown.customName ?? shown.itemName
         const key = knownKey(c.item, protocol)
-        if (key && !name?.includes(`<${key}>`)) fault('language', `${key} is known`)
-        else if (!key && name !== english && FACTS[today]?.key !== FACTS[c.item].key) fault('name', `${english} is called ${name ?? today}`)
+        // Without a name of ours the client shows its own word for what it sees.
+        if (!name) {
+          if (word(today, protocol) !== english) fault('name', `${english} is called ${word(today, protocol)}`)
+        } else if (key && !name.includes(`<${key}>`)) fault('language', `${key} is known`)
+        else if (!key && name !== english) fault('name', `${english} is called ${name}`)
       }
     }
     const header = packetTable(version, 'play', 'toClient').byName.get('set_slot') > 127 ? 2 : 1

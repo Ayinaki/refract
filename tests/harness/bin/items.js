@@ -1,6 +1,6 @@
 // Send one real set_slot per non-air server item through the entire chain.
 import { loadVersion, PROTOCOLS, toProtocol } from '../lib/versions.js'
-import { packetTable, parsePacket } from '../lib/protocol.js'
+import { packetTable, parsePacket, withoutPings } from '../lib/protocol.js'
 import { encodeVarInt, framePacket, splitFrames } from '../lib/framing.js'
 import { targetData } from '../lib/registry-audit.js'
 import { itemIndex, itemProblem } from '../lib/accuracy.js'
@@ -20,12 +20,12 @@ const input = Buffer.concat(cases.map(({ id, count, slot }) => framePacket(packe
 for (const protocol of clients.length ? clients.map(toProtocol) : PROTOCOLS) {
   const version = loadVersion(protocol)
   const registry = itemIndex(protocol, targetData(version).itemRows)
-  const frames = splitFrames(translate(xlate, protocol, input))
+  const frames = withoutPings(version, splitFrames(translate(xlate, protocol, input)).map(f => f.payload))
   if (frames.length !== cases.length) throw new Error(protocol + ': expected ' + cases.length + ' slots, got ' + frames.length)
   const errors = []
   for (const [index, frame] of frames.entries()) {
     const source = cases[index]
-    const r = parsePacket(version, 'play', 'toClient', frame.payload)
+    const r = parsePacket(version, 'play', 'toClient', frame)
     if (!r.consumed || r.name !== 'set_slot' || r.data.windowId !== 0 || r.data.slot !== source.slot) {
       throw new Error(protocol + ' ' + source.name + ': ' + (r.error || 'wrong packet, window or slot'))
     }

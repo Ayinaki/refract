@@ -1,38 +1,42 @@
 // Newer textures end to end: a server whose plugin fetches the textures, makes the packs and has the
 // server hand them out, and bots that answer the offer in every way a game does. It shows what reaches a
 // client and what the server keeps. It can't show what a game draws.
+import { spawn } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { removeDir, startCalcite } from './backend.js'
+import { isState, looksOf, stateId } from './block-looks.js'
 import { repoRoot } from './paths.js'
 import { portsFor } from './ports.js'
+import { onCleanup } from './proc.js'
+import { besideOwn, looksIntoOwn, ownPack, packFor, serveOwn } from './real-client/packs.js'
 import { faultLines } from './survival/diagnostics.js'
 import { MineflayerDriver } from './survival/driver-mineflayer.js'
 import { ModernDriver } from './survival/driver-modern.js'
 import { ServerView } from './survival/server.js'
 import { gameVersionOf } from './versions.js'
+import { stateText } from '../../../tools/textures/shown.js'
 
 const FACINGS = ['north', 'east', 'south', 'west']
 const LITTER = FACINGS.flatMap(facing => [1, 2, 3, 4].map(amount => `leaf_litter[facing=${facing},segment_amount=${amount}]`))
-const PLATES = ['heavy_weighted_pressure_plate', 'light_weighted_pressure_plate']
 
-// [server block, 1.8.9 with the pack as id:damage, 1.16.5 with the pack, what lies under it]. Null
-// stands for the usual look.
+// [server block, 1.8.9 with the pack as id:damage, what lies under it]. Null stands for the usual look.
+// What newer games get is read from the table.
 const SCENE = [
-  ...LITTER.map((block, i) => [block, `${i < 14 ? 148 : 147}:${2 + i % 14}`, `${PLATES[i < 14 ? 0 : 1]}[power=${2 + i % 14}]`]),
-  ['torchflower', '6:8', 'oak_sapling[stage=1]'],
-  ['moss_block', '97:3', 'note_block[instrument=harp,note=1,powered=false]'],
+  ...LITTER.map((block, i) => [block, `${i < 14 ? 148 : 147}:${2 + i % 14}`]),
+  ['torchflower', '6:8'],
+  ['moss_block', '97:3'],
   // The real things keep a look of their own.
-  ['dead_bush', null, 'dead_bush', 'sand'],
-  ['heavy_weighted_pressure_plate[power=7]', '148:1', 'heavy_weighted_pressure_plate[power=1]'],
-  ['light_weighted_pressure_plate', '147:0', 'light_weighted_pressure_plate[power=0]'],
-  ['oak_sapling[stage=1]', '6:0', 'oak_sapling[stage=0]'],
-  ['infested_mossy_stone_bricks', '98:1', 'infested_mossy_stone_bricks'],
-  ['note_block[note=1]', '25:0', 'note_block[instrument=harp,note=0,powered=false]'],
-  ['stone', '1:0', 'stone']
+  ['dead_bush', null, 'sand'],
+  ['heavy_weighted_pressure_plate[power=7]', '148:1'],
+  ['light_weighted_pressure_plate', '147:0'],
+  ['oak_sapling[stage=1]', '6:0'],
+  ['infested_mossy_stone_bricks', '98:1'],
+  ['note_block[note=1]', '25:0'],
+  ['stone', '1:0']
 ]
 
 // [item, its number in 26.4, 1.8.9 with the pack as id:damage, what it goes as up to 1.21.3 if that
@@ -48,19 +52,46 @@ const ITEMS = [
   ['warden_spawn_egg', 1372, null, 'ghast_spawn_egg']
 ]
 
+// From 1.9 to 1.13.2 only items that don't stack have a look, and what tells it is how worn they are
+// (tools/textures/worn.js). [item, what it goes as with how much wear, what the server must still have].
+// The disc's number depends on what else goes as a stone sword.
+const byWear = protocol => protocol > 47 && protocol < 477
+const WORN = [
+  ['copper_pickaxe', /^iron_pickaxe:1 unbreakable$/, {}],
+  ['copper_pickaxe[damage=95]', /^iron_pickaxe:123$/, { damage: 95 }],
+  ['copper_pickaxe[unbreakable={}]', /^iron_pickaxe:1 unbreakable$/, { unbreakable: {} }],
+  ['iron_pickaxe', /^iron_pickaxe:0$/, {}],
+  ['iron_pickaxe[damage=13]', /^iron_pickaxe:16$/, { damage: 13 }],
+  ['iron_pickaxe[damage=18]', /^iron_pickaxe:18$/, { damage: 18 }],
+  ['music_disc_pigstep', /^stone_sword:\d+ unbreakable$/, {}],
+  ['netherite_helmet[damage=406]', /^diamond_helmet:348$/, { damage: 406 }]
+]
+
 // The usual look of an item, with what tells a client that has the pack which model to draw.
 function dressedItem ([item, id, old, other], protocol, usual) {
+  if (byWear(protocol)) return usual
   if (protocol < 393) return old ?? usual
   if (usual === item) return usual
   const base = protocol < 769 && other ? other : usual
   return protocol < 768 ? `${base} ${14000000 + id}` : `${base} minecraft:${item}`
 }
 
+// What is wrong with `seen` for a client that has the pack, or null.
+function dressedProblem ([block, old], protocol, seen, usual) {
+  if (protocol < 393) {
+    // From 1.9 to 1.12.2 the pack has items only.
+    const want = protocol === 47 ? old ?? usual : usual
+    return seen === want ? null : `expected ${want}`
+  }
+  const goesAs = looksOf(protocol).get(stateId(block))
+  if (goesAs === undefined) return seen === usual ? null : `expected ${usual}`
+  const [, name, list] = /^([^[]+)(?:\[(.*)\])?$/.exec(seen ?? '') ?? []
+  const props = Object.fromEntries((list ?? '').split(',').filter(Boolean).map(p => p.split('=')))
+  return isState({ name, props }, goesAs) ? null : `expected ${stateText(goesAs)}`
+}
+
 // A server that is up, whether it started or took over from another process.
 const UP = /Done \([\d.]+s\)!|Took over (\d+|no) players?/
-
-// The clients whose packs have blocks.
-const WITH_BLOCKS = [47, 754]
 
 // How a game answers. 1.8 to 1.16.5 send "accepted" when the player says yes, and "loaded" or
 // "failed" once the download is done; "declined" can also come by itself.
@@ -83,6 +114,10 @@ function shown (client, pos) {
 function stackLook (client, slot) {
   const item = client.bot.inventory.slots[slot]
   if (!item) return null
+  if (byWear(client.protocol)) {
+    const { Damage, Unbreakable } = item.nbt?.value ?? {}
+    return `${item.name}:${client.protocol < 393 ? item.metadata : Damage?.value ?? 0}${Unbreakable ? ' unbreakable' : ''}`
+  }
   if (client.protocol < 393) return `${item.type}:${item.metadata}`
   const component = type => item.components?.find(c => c.type === type)?.data
   const model = item.nbt?.value?.CustomModelData?.value ?? component('custom_model_data') ?? component('item_model')
@@ -96,9 +131,15 @@ async function until (check, ms) {
   }
 }
 
-// How long the packs may take. The plugin looks every 35 seconds whether the work stands still, which
-// it does when Calcite drops a call on a busy machine, and starts it over at the second such look.
+// How long the packs may take. The work stands still when Calcite drops a call on a busy machine, and
+// the plugin starts it over when it has for 15 seconds, or for 35 while something is being fetched.
 const READY_WITHIN = 150000
+// Calcite's word when nobody has been on for `pause-when-empty-seconds`, a minute if nobody changed it.
+const PAUSED = /Server empty for \d+ seconds, pausing/
+
+// The pack of a server that has its own. Nothing is there, where only a game would fetch it.
+const OWN = 'http://127.0.0.1:1/own.zip'
+const isOwn = url => url.endsWith('/own.zip')
 
 const place = i => ({ x: 2 + (i % 8) * 2, y: -60, z: 3 + Math.floor(i / 8) * 2 })
 // Placed while the bots watch, so it comes as a block change and not in a chunk.
@@ -116,15 +157,16 @@ async function visit ({ server, port, protocol, answer, username, trace, log }) 
   wire.once('map_chunk', () => { times.chunk ??= Date.now() - started })
   wire.once('map_chunk_bulk', () => { times.chunk ??= Date.now() - started })
   wire.on(protocol < 765 ? 'resource_pack_send' : 'add_resource_pack', async offer => {
-    report.offers++
     const reply = result => wire.write('resource_pack_receive', { hash: offer.hash, uuid: offer.uuid, result })
-    if (!answer) {
+    if (isOwn(offer.url)) {
       // The server's own, which Calcite sends before `login` and waits for.
-      report.other = offer.url
+      report.own = (report.own ?? 0) + 1
       reply(3)
       reply(0)
       return
     }
+    report.offers++
+    if (!answer) return
     times.offer = Date.now() - started
     try {
       await ANSWERS[answer].sends(reply, async () => {
@@ -142,8 +184,7 @@ async function visit ({ server, port, protocol, answer, username, trace, log }) 
     await joined
     times.spawn = Date.now() - started
     report.times = times
-    if (answer && report.offers !== 1) report.problems.push(`${report.offers} offers, expected one`)
-    if (!answer && report.offers !== (report.other ? 1 : 0)) report.problems.push(`${report.offers} offers`)
+    if (report.offers !== (answer ? 1 : 0)) report.problems.push(`${report.offers} offers of Refract's, expected ${answer ? 'one' : 'none'}`)
     await sleep(500)
     report.blocks = Object.fromEntries(SCENE.map(([block], i) => [block, shown(client, place(i))]))
     await server.order(`gamemode survival ${username}`)
@@ -165,6 +206,7 @@ async function visit ({ server, port, protocol, answer, username, trace, log }) 
       if (got?.name !== item || got.count !== 3 || Object.keys(got.components).length) report.problems.push(`after a click the server has ${JSON.stringify(got)}, not 3 ${item}`)
     }
     report.moved = Object.fromEntries(ITEMS.map(([item], i) => [item, stackLook(client, 9 + i)]))
+    if (byWear(protocol) && answer && ANSWERS[answer].look) await wornItems(client, server, report)
     client.alive()
     return { client, report }
   } catch (e) {
@@ -173,15 +215,40 @@ async function visit ({ server, port, protocol, answer, username, trace, log }) 
   }
 }
 
-function expect (report, protocol, dressed, usual) {
-  const at = protocol < 393 ? 1 : 2
+// The same for items told by their wear, which must not change what the server has.
+async function wornItems (client, server, report) {
+  for (const [i, [item]] of WORN.entries()) await server.setSlot(36 + i, item, 1)
+  await until(() => WORN.every((_, i) => client.bot.inventory.slots[36 + i]), 5000)
+  const look = from => WORN.map((_, i) => stackLook(client, from + i))
+  report.worn = look(36)
+  for (const i of WORN.keys()) {
+    await client.click(36 + i)
+    await sleep(120)
+    await client.click(18 + i)
+    await sleep(120)
+  }
+  await sleep(400)
+  const kept = await server.inventory()
+  const moved = look(18)
+  for (const [i, [item, want, has]] of WORN.entries()) {
+    const got = kept[18 + i]
+    const left = Object.fromEntries(Object.entries(got?.components ?? {}).map(([k, v]) => [k.replace('minecraft:', ''), v]))
+    if (got?.name !== item.split('[')[0] || JSON.stringify(left) !== JSON.stringify(has)) report.problems.push(`after a click the server has ${JSON.stringify(got)}, not ${item}`)
+    for (const seen of [report.worn[i], moved[i]]) if (!want.test(seen)) report.problems.push(`${item} shows as ${seen}, expected ${want}`)
+  }
+}
+
+// `plain` holds the items and blocks that keep their usual look all the same.
+function expect (report, protocol, dressed, usual, plain = new Set()) {
   for (const row of SCENE) {
-    const want = (dressed && WITH_BLOCKS.includes(protocol) && row[at]) || usual.blocks[row[0]]
-    if (report.blocks?.[row[0]] !== want) report.problems.push(`${row[0]} shows as ${report.blocks?.[row[0]]}, expected ${want}`)
+    const [block] = row
+    const seen = report.blocks?.[block]
+    const why = dressed && !plain.has(block) ? dressedProblem(row, protocol, seen, usual.blocks[block]) : seen === usual.blocks[block] ? null : `expected ${usual.blocks[block]}`
+    if (why) report.problems.push(`${block} shows as ${seen}, ${why}`)
   }
   for (const row of ITEMS) {
     const [item] = row
-    const want = dressed ? dressedItem(row, protocol, usual.items[item]) : usual.items[item]
+    const want = dressed && !plain.has(item) ? dressedItem(row, protocol, usual.items[item]) : usual.items[item]
     for (const when of ['items', 'moved']) {
       if (report[when]?.[item] !== want) report.problems.push(`${item} (${when}) shows as ${report[when]?.[item]}, expected ${want}`)
     }
@@ -227,6 +294,54 @@ export async function runFresh ({ protocols, task, plugin, calcite, logDir, log 
     await removeDir(dir)
   }
   report.runs.sort((a, b) => a.protocol - b.protocol)
+  report.ok = report.problems.length === 0 && report.runs.length === protocols.length && report.runs.every(r => r.problems.length === 0)
+  return report
+}
+
+/** Keeps every core busy eight times over until it is stopped. */
+function keepBusy () {
+  const all = Array.from({ length: 8 * os.availableParallelism() }, () => spawn(process.execPath, ['-e', 'for (;;);'], { stdio: 'ignore' }))
+  const stop = () => { for (const p of all) p.kill('SIGKILL') }
+  const forget = onCleanup(stop)
+  return () => { forget(); stop() }
+}
+
+/**
+ * The first start of a server with Refract as its owner may meet it, and then the players of `protocols`:
+ * - `empty`: nobody joins until the server has stopped its ticks, as it does after a minute with nobody on.
+ * - `busy`: the machine has far more to do than it can from before the start until the packs are ready, so
+ *   Calcite drops calls of the plugin that take too long. For a machine of its own, not for anyone's desk.
+ */
+export async function runFirstStart ({ when, protocols, task, plugin, calcite, logDir, log }) {
+  const { backend: port } = portsFor(task)
+  fs.mkdirSync(logDir, { recursive: true })
+  const packs = JSON.parse(fs.readFileSync(path.join(repoRoot(), 'tools', 'textures', 'made.json'))).packs
+  const report = { when, ok: false, problems: [], runs: [] }
+  const count = line => backend.proc.lines.filter(l => line.test(l)).length
+  const ready = () => count(/Newer textures are ready/) > 0
+  const rest = when === 'busy' ? keepBusy() : () => {}
+  let backend
+  try {
+    const began = Date.now()
+    backend = await startCalcite({ port, plugin, calcite, pluginConfig: 'newer_textures_1_8 = true\n', copyLogTo: path.join(logDir, `${when}.log`), readyTimeoutMs: 300000 })
+    report.startedAfter = Date.now() - began
+    const made = await until(ready, when === 'busy' ? 2 * READY_WITHIN : READY_WITHIN)
+    report.packsAfter = Date.now() - began - report.startedAfter
+    report.pausedFirst = count(PAUSED) > 0
+    rest()
+    if (!made) throw new Error('the plugin made no packs')
+    if (when === 'empty') {
+      if (!await until(() => count(PAUSED) > 0, 90000)) throw new Error('the server never paused')
+      await sleep(15000)
+    }
+    for (const protocol of protocols) report.runs.push(await dropIn({ protocol, port, backend, packs, logDir, log, name: when === 'busy' ? 'Busy' : 'Empty', on18: true }))
+  } catch (e) {
+    report.problems.push(e.stack)
+  } finally {
+    rest()
+    if (backend) report.dropped = count(/ran over its time budget/)
+    await backend?.stop()
+  }
   report.ok = report.problems.length === 0 && report.runs.length === protocols.length && report.runs.every(r => r.problems.length === 0)
   return report
 }
@@ -372,20 +487,80 @@ async function dropIn ({ protocol, port, backend, packs, logDir, log, name = 'Fr
     if (report.offers !== (pack ? 1 : 0)) report.problems.push(`${report.offers} offers`)
     if (pack && report.pack?.url !== `http://127.0.0.1:${port}/${pack.sha1}.zip`) report.problems.push(`the pack is offered at ${report.pack?.url}`)
     if (pack && (report.pack?.status !== 200 || report.pack.sha1 !== pack.sha1)) report.problems.push(`the download gave ${JSON.stringify(report.pack)}`)
-    await new ServerView(backend, username).setSlot(36, 'amethyst_shard', 3)
+    const own = new ServerView(backend, username)
+    if (byWear(protocol)) {
+      const [item, want] = WORN[1]
+      await own.setSlot(37, item)
+      await until(() => stackLook(client, 37), 5000)
+      report.worn = stackLook(client, 37)
+      if (!want.test(report.worn)) report.problems.push(`${item} shows as ${report.worn}`)
+    }
+    await own.setSlot(36, 'amethyst_shard', 3)
     await until(look, 5000)
     report.shard = look()
     const [item, id] = ITEMS.find(([item]) => item === 'amethyst_shard')
     const dressed = protocol < 768 ? ` ${14000000 + id}` : ` minecraft:${item}`
-    // 1.8 has no look for it, with the pack or without.
-    const isMissing = !!pack && protocol !== 47 && !report.shard?.startsWith(item)
-    if (!report.shard || (isMissing && !report.shard.endsWith(dressed)) || ((!pack || protocol === 47) && report.shard.includes(' '))) report.problems.push(`${item} shows as ${report.shard}`)
+    // Before 1.14 an item that stacks has no look of its own, with the pack or without.
+    const bare = !pack || protocol < 477
+    const isMissing = !bare && !report.shard?.startsWith(item)
+    if (!report.shard || (isMissing && !report.shard.endsWith(dressed)) || (bare && report.shard.includes(' '))) report.problems.push(`${item} shows as ${report.shard}`)
     client.alive()
     report.problems.push(...faultLines(backend.proc.lines, username), ...report.parseErrors.map(e => `parse error: ${JSON.stringify(e)}`), ...report.handlerErrors.map(e => `handler: ${JSON.stringify(e)}`))
   } catch (e) {
     report.problems.push(e.message)
   }
   await client.quit()
+  return report
+}
+
+/**
+ * A server with a resource pack of its own, and one player of each of `protocols` at once who takes 35
+ * seconds to say yes to it. The server waits in its configuration phase meanwhile. A game leaves that hears
+ * nothing for 30 seconds, so none may be left that long without a word.
+ */
+export async function runSlowAnswer ({ protocols, task, plugin, calcite, logDir, log }) {
+  // Mineflayer answers a question that comes in the configuration phase by itself.
+  const newer = protocols.filter(p => p >= 764)
+  if (newer.length) throw new Error(`no slow answer for ${newer.map(gameVersionOf).join(', ')}: the bot answers those at once`)
+  const { backend: port } = portsFor(task)
+  fs.mkdirSync(logDir, { recursive: true })
+  const report = { ok: false, runs: [] }
+  const backend = await startCalcite({ port, plugin, calcite, copyLogTo: path.join(logDir, 'server.log'), properties: { 'resource-pack': OWN, 'resource-pack-sha1': '0'.repeat(40) } })
+  try {
+    report.runs = await Promise.all(protocols.map(async protocol => {
+      const run = { protocol, answer: `${gameVersionOf(protocol)}, answers after 35 s`, problems: [], parseErrors: [], handlerErrors: [], offers: [] }
+      const username = `Slow${protocol}`
+      const client = new MineflayerDriver({ port, protocol, username, trace: path.join(logDir, `${protocol}.txt`), report: run, log })
+      const joined = client.connect(75000)
+      const { wire } = client
+      let heard = null
+      let waiting = true
+      run.silence = 0
+      const listen = () => { if (waiting && heard) run.silence = Math.max(run.silence, Date.now() - heard); heard = Date.now() }
+      wire.on('packet', listen)
+      wire.once('login', () => { listen(); waiting = false })
+      wire.on(protocol < 765 ? 'resource_pack_send' : 'add_resource_pack', async offer => {
+        run.offers.push(offer.url)
+        await sleep(35000)
+        for (const result of [3, 0]) wire.write('resource_pack_receive', { hash: offer.hash, uuid: offer.uuid, result })
+      })
+      try {
+        await joined
+        if (run.offers.join() !== OWN) run.problems.push(`asked about ${run.offers.join(' and ') || 'nothing'}`)
+        if (run.silence > 25000) run.problems.push(`heard nothing for ${run.silence} ms, and the game leaves after 30000`)
+        await sleep(2000)
+        client.alive()
+        run.problems.push(...faultLines(backend.proc.lines, username), ...run.parseErrors.map(e => `parse error: ${JSON.stringify(e)}`), ...run.handlerErrors.map(e => `handler: ${JSON.stringify(e)}`))
+      } catch (e) {
+        run.problems.push(e.message)
+      }
+      await client.quit()
+      return run
+    }))
+  } finally {
+    await backend.stop()
+  }
+  report.ok = report.runs.every(r => r.problems.length === 0)
   return report
 }
 
@@ -405,8 +580,10 @@ export async function runTextures ({ protocol, task, plugin, calcite, logDir, lo
       await shared.order('forceload add 0 -16 31 15')
       // Or a sapling grows into a tree while the bots look around.
       await shared.order('gamerule minecraft:random_tick_speed 0')
+      // Players start up to 10 blocks from here, so nobody stands on a pressure plate of the scene.
+      await shared.order('setworldspawn 8 -60 -14')
       await sleep(1000)
-      for (const [i, [block, , , ground]] of SCENE.entries()) {
+      for (const [i, [block, , ground]] of SCENE.entries()) {
         const p = place(i)
         if (ground) await shared.setBlock({ ...p, y: p.y - 1 }, ground)
         await shared.setBlock(p, block)
@@ -415,7 +592,7 @@ export async function runTextures ({ protocol, task, plugin, calcite, logDir, lo
         server: viewOf(`Refract${answer ?? name}${n ?? ''}`), port: ports.backend, protocol, answer,
         username: `Refract${answer ?? name}${n ?? ''}`, trace: path.join(logDir, `${name}-${answer ?? 'none'}.txt`), log
       }))
-      await shared.setBlock(LATER, 'leaf_litter[facing=south,segment_amount=3]')
+      await shared.setBlock(LATER, SCENE[10][0])
       await sleep(500)
       for (const { client, report: r } of visits) {
         if (client.ended) r.problems.push(client.ended)
@@ -436,18 +613,38 @@ export async function runTextures ({ protocol, task, plugin, calcite, logDir, lo
 
   const answers = Object.keys(ANSWERS)
   const visits = await withServer('on', { pluginConfig: on }, go => Promise.all(answers.map(a => go(a))))
-  const litter = SCENE[10][protocol < 393 ? 1 : 2]
   for (const [i, answer] of answers.entries()) {
     expect(visits[i], protocol, ANSWERS[answer].look, usual)
-    const want = ANSWERS[answer].look && WITH_BLOCKS.includes(protocol) ? litter : usual.later
-    if (visits[i].later !== want) visits[i].problems.push(`a later leaf litter shows as ${visits[i].later}, expected ${want}`)
+    const why = ANSWERS[answer].look ? dressedProblem(SCENE[10], protocol, visits[i].later, usual.later) : visits[i].later === usual.later ? null : `expected ${usual.later}`
+    if (why) visits[i].problems.push(`a later leaf litter shows as ${visits[i].later}, ${why}`)
   }
 
-  // A server with a pack of its own: that one reaches the game, and nothing of Refract's.
-  const own = 'http://127.0.0.1:1/own.zip'
-  const [other] = await withServer('own', { pluginConfig: on, properties: { 'resource-pack': own, 'resource-pack-sha1': '0'.repeat(40) } }, async go => [await go(null)])
-  if (other.other !== own || other.offers !== 1) other.problems.push(`${other.offers} offers, the last ${other.other}; expected only the server's own`)
-  expect(other, protocol, false, usual)
-  report.ok = report.runs.length === 7 && report.runs.every(r => r.problems.length === 0)
+  // A server with a pack of its own: that one reaches the game, and Refract's only where it goes beside it.
+  const pack = packFor(gameVersionOf(protocol))
+  const withOwn = async (name, properties, dressed, plain) => {
+    const [visited] = await withServer(name, { pluginConfig: on, properties }, async go => [await go(besideOwn(pack) ? 'yes' : null)])
+    if (visited.own !== 1) visited.problems.push(`the server's own pack came ${visited.own ?? 0} times`)
+    expect(visited, protocol, dressed, usual, plain)
+  }
+  const nowhere = { 'resource-pack': OWN, 'resource-pack-sha1': '0'.repeat(40) }
+  if (!looksIntoOwn(pack)) await withOwn('own', nowhere, besideOwn(pack))
+  else {
+    // The server's changes a stand-in and a block that Refract's needs.
+    const item = usual.items.copper_nugget
+    const looks = looksOf(protocol)
+    const goesAs = block => looks.has(stateId(block)) ? stateText(looks.get(stateId(block))).split('[')[0] : null
+    const block = pack.states ? goesAs(LITTER[0]) : 'stone'
+    const plain = new Set([...ITEMS.map(row => row[0]).filter(name => usual.items[name] === item), ...SCENE.map(row => row[0]).filter(name => goesAs(name) === block)])
+    if (!item || !plain.has('copper_nugget')) throw new Error(`a copper nugget is no stand-in on ${gameVersionOf(protocol)}`)
+    const files = await serveOwn(ports.spare[0], ownPack(gameVersionOf(protocol), { items: [item], blocks: [block] }))
+    try {
+      await withOwn('own', files.properties, true, plain)
+      if (files.ends() !== 1) report.runs.at(-1).problems.push(`Refract looked into the server's pack ${files.ends()} times`)
+    } finally {
+      await files.stop()
+    }
+    await withOwn('unread', nowhere, false)
+  }
+  report.ok = report.runs.length === (looksIntoOwn(pack) ? 8 : 7) && report.runs.every(r => r.problems.length === 0)
   return report
 }

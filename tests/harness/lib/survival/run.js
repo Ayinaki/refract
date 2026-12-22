@@ -42,9 +42,10 @@ async function soon (check, ms) {
  * always on: each stage lists the faults the plugin logged during it, and `connections` holds the
  * summary of every connection. `latency` puts a relay with that round trip before the server, and
  * `clicks: { gap, tries }` sets the fast-clicks stage. With `packs` the player has said yes to the
- * resource pack Refract offers, and the stages start once it is loaded.
+ * resource pack Refract offers, and the stages start once it is loaded. `beside` are other plugins
+ * on the server.
  */
-export async function runSurvival ({ client: version, stages, plugin, calcite, task, logDir, log = () => {}, trace = false, latency = 0, clicks, packs = false }) {
+export async function runSurvival ({ client: version, stages, plugin, calcite, task, logDir, log = () => {}, trace = false, latency = 0, clicks, packs = false, beside = [] }) {
   const protocol = toProtocol(version)
   fs.mkdirSync(logDir, { recursive: true })
   const report = {
@@ -56,7 +57,7 @@ export async function runSurvival ({ client: version, stages, plugin, calcite, t
   let joins = 0
   try {
     backend = await startCalcite({
-      port: portsFor(task).backend, calcite, plugin, gamemode: 'survival',
+      port: portsFor(task).backend, calcite, plugin, beside, gamemode: 'survival',
       // Without an op the area protects nothing. Stage `protected` makes one for a while.
       properties: { difficulty: 'easy', 'spawn-protection': 16 }, copyLogTo: logFile,
       pluginConfig: pluginConfig({ trace, username: USERNAME }) + (packs ? PACKS_ON : PACKS_OFF)
@@ -104,7 +105,7 @@ export async function runSurvival ({ client: version, stages, plugin, calcite, t
           if (still) throw new Error(`no clean start: ${still}`)
         }
         server.unloaded = 0
-        ctx = new StageContext({ server, client, log, options: { latency, clicks } })
+        ctx = new StageContext({ server, client, log, options: { latency, clicks, packs } })
         await timed((async () => {
           result.detail = await stage.run(ctx) ?? null
           await ctx.compare()

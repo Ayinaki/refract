@@ -1,6 +1,6 @@
 import { at } from '../context.js'
 import { act, closeChecked, holdings, openBlock } from '../containers.js'
-import { clientStack } from '../items.js'
+import { clientStack, written } from '../items.js'
 import { payload } from '../menu.js'
 
 /** Types a name into an anvil as this version's client does. */
@@ -46,6 +46,15 @@ export default {
     await cost('mending', 3)
     await step('shift click the mended pickaxe', () => click(2, 0, 1))
     if (await level() !== 26) ctx.problem(`mending: the player has ${await level()} levels, not 26`)
+
+    // The text field starts with the name as the client has it, colors and all. That must not count as another name.
+    await ctx.give(39, 'iron_axe[custom_name={text:"Timber",color:"red",bold:true}]')
+    const colored = client.slots()[39]
+    const field = client.protocol >= 393 ? 'Timber' : written(ctx.protocol, colored).name
+    await step('put in an axe with a colored name', () => { click(screen.at(39)); click(0); rename(client, field) })
+    await ctx.idle(500)
+    if (shown()) ctx.problem(`an axe with a colored name: the client typed ${JSON.stringify(field)}, and is offered ${JSON.stringify(shown())}`)
+    await step('take the axe out', () => { click(0); click(screen.at(39)) })
 
     // What still lies in the window comes back.
     await step('put the sword in again', () => { click(screen.at(20)); click(0) })

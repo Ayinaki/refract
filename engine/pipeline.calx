@@ -54,7 +54,7 @@
 ///
 /// **Later.** A large packet that can wait goes down a few steps in each call
 /// (`step.Ctx.to_client_later`, `later.calx`), in the `Output`s of the packets after it. So does what
-/// the server tells of the recipe book (`IN_STAGES`).
+/// the server tells of the recipe book and of advancements (`IN_STAGES`).
 ///
 /// **Failures.** Nothing a client or a server sends makes the engine panic or loop: IDs are
 /// checked against the tables, a handler that fails drops its packet and is reported in
@@ -63,16 +63,20 @@
 module pipeline
 
 import diag.{Diagnostics, Loss}
+import dig_speed.{DigSpeeds, Digger, Sent, Watched, dig_speeds}
 import frame.{put_packet}
 import gen.packets.{packet_names}
 import hold.{Held, Kept}
 import later.{Late, Later, WORK}
+import mob_clicks.{FOLLOWED, Hands, MobClicks, mob_clicks}
 import session.{Call, Effect, Instance, Io, Session}
 import settings.{Settings}
 import stand_ins.{StandIns, stand_ins}
 import state.{Bound, Dir, Side, State, bound_name, client_side, state_name, states, table_index}
 import step.{Action, Hop, Names, Step, Unhandled, mistakes, resolve}
 import version.{CONFIGURATION_FROM, describe, index_in, path, step_name}
+import types.parts.{Parts}
+import whole.{Known, Packets, Whole, arrived, leaving, mend, noted, number, stack_packets}
 import wire.{NO_LIMIT, Position, Reader, WireError, Writer}
 
 /// What a translator does about packets its chain doesn't handle.
@@ -187,9 +191,11 @@ fn compile(step: Step, dir: Dir, names: Names) -> StepHops {
 }
 
 // Everything about a (client, server) pair that doesn't change with the connection.
-// The server's packets that go a few steps at a time from the start: the first names every recipe a
-// player knows, and the others must not pass it.
-const IN_STAGES: [str; 3] = ["recipe_book_add", "recipe_book_remove", "recipe_book_settings"]
+// The server's packets that go a few steps at a time from the start. `recipe_book_add` has every recipe a
+// player knows, 100 KB of them, and `advancements` one more for each: 400 KB when a player who knows them all
+// joins, which took over 20 ms through a long chain before s772_773 left out the hidden ones. A data pack's can
+// be as large. The others must not pass these.
+const IN_STAGES: [str; 5] = ["recipe_book_add", "recipe_book_remove", "recipe_book_settings", "advancements", "select_advancement_tab"]
 
 struct Routes {
     dir: Dir
@@ -202,6 +208,12 @@ struct Routes {
     fast: List<List<i32>>
     // The mobs the client only has stand-ins for, if there are any.
     stand_ins: StandIns?
+    // The packets with the player's stacks, if the client can't keep all of one (`whole`).
+    stacks: Packets?
+    // The digs the client needs help with, or none if it digs as the server does.
+    dig_speeds: DigSpeeds?
+    // What the client's game does by itself with a stand-in on a mob, or none if it has every item.
+    clicks: MobClicks?
     // The IDs of `IN_STAGES` in play on the server's side.
     in_stages: List<i32>
     unhandled: List<Unhandled>
@@ -468,7 +480,39 @@ impl Atlas {
                 fast[play][usize.wrap(id)] = -1
             }
         }
-        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, stand_ins: mobs, in_stages: in_stages, unhandled: missing, stubs: stubs })
+        let back = table_index(State.Play, Bound.Serverbound)
+        let top = nodes.len() - 1usize
+        var stacks = stack_packets(client, server, nodes[top].value.names[play], nodes[top].value.names[back], nodes[0].value.names[play], nodes[0].value.names[back])
+        if let p = stacks {
+            if fast[play][usize.wrap(p.slot)] >= 0 {
+                // No step changes a stack.
+                stacks = none
+            } else {
+                for id in [p.items, p.inventory, p.cursor] {
+                    if id >= 0 { fast[play][usize.wrap(id)] = -1 }
+                }
+                fast[back][usize.wrap(p.given)] = -1
+            }
+        }
+        let digs = dig_speeds(client, server, nodes[top].value.names[play], nodes[top].value.names[back])
+        if let d = digs {
+            for id in d.watched() {
+                if id >= 0 { fast[play][usize.wrap(id)] = -1 }
+            }
+            if let at = nodes[0].value.names[back].position(|n| n == "block_dig") { fast[back][at] = -1 }
+        }
+        // Only a client that stacks are changed for has stand-ins.
+        var clicks: MobClicks? = none
+        if stacks != none { clicks = mob_clicks(client, server, nodes[top].value.names[play], nodes[top].value.names[back]) }
+        if let c = clicks {
+            for id in c.watched() {
+                if id >= 0 { fast[play][usize.wrap(id)] = -1 }
+            }
+            for name in FOLLOWED {
+                if let at = nodes[0].value.names[back].position(|n| n == name) { fast[back][at] = -1 }
+            }
+        }
+        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, in_stages: in_stages, unhandled: missing, stubs: stubs })
         self.route_keys.push(key)
         self.routes.push(routes.copy())
         return routes
@@ -568,12 +612,24 @@ pub struct Output {
     /// the server's world has there, as a packet of the server's. A host without a world leaves
     /// them.
     pub asks: List<Position>
+    /// Places a handler asked for the blocks around (`Ctx.ask_around`): of the six beside each, send
+    /// the client those `textures.looks.turns` names, in the same way.
+    pub around: List<Position>
+    /// The blocks the player has started to dig and the engine wants to know of (`dig_speed`): send the
+    /// client a `custom_payload` on `dig_speed.CHANNEL`, as a packet of the server's, with the place as
+    /// it was packed, the block state there (varint) and the name of the item in the player's hand. A
+    /// host without a world leaves them, and need not answer for a player who doesn't dig in survival.
+    pub digs: List<Position>
+    /// The addresses of the server's own resource packs a handler asked about (`Ctx.ask_pack`): send the
+    /// client what `textures.theirs.left_message` makes of each, as a packet of the server's. A host that can't
+    /// look leaves them, and the client then keeps the usual stand-ins.
+    pub packs: List<String>
     pub problems: List<Problem>
 }
 
 impl Output {
     pub fn new() -> Output {
-        return Output { bytes: [], to_client: [], to_server: [], close: none, asks: [], problems: [] }
+        return Output { bytes: [], to_client: [], to_server: [], close: none, asks: [], around: [], digs: [], packs: [], problems: [] }
     }
 
     /// Empties it and keeps its buffers.
@@ -583,6 +639,9 @@ impl Output {
         self.to_server.clear()
         self.close = none
         self.asks.clear()
+        self.around.clear()
+        self.digs.clear()
+        self.packs.clear()
         self.problems.clear()
     }
 
@@ -690,6 +749,12 @@ pub struct Translator {
     // Large packets on their way to the client, and the work left for them while one is in hand.
     later: Later
     late_work: i64? = none
+    // The stacks the client couldn't give back whole. Made when the first one that may be such is sent.
+    whole: Whole? = none
+    // What the player digs with, for `dig_speeds`.
+    digger: Digger = Digger {}
+    // What the player holds, for `clicks`.
+    hands: Hands
 }
 
 impl Translator {
@@ -712,7 +777,7 @@ impl Translator {
         let instances = try atlas.instances(routes.value)
         var session = Session.new(instances)
         session.serve(client)
-        return Translator { routes: routes, session: session, pool: [], hops_left: 0, stats: Stats { forwarded: 0, translated: 0, handlers: 0, dropped: 0, unhandled: 0, failed: 0 }, diagnostics: none, diagnosing: false, known: Map<i32, i32>(), later: Later.new() }
+        return Translator { routes: routes, session: session, pool: [], hops_left: 0, stats: Stats { forwarded: 0, translated: 0, handlers: 0, dropped: 0, unhandled: 0, failed: 0 }, diagnostics: none, diagnosing: false, known: Map<i32, i32>(), later: Later.new(), hands: Hands.new() }
     }
 
     /// The protocols of the chain, the client's first and the server's last.
@@ -869,9 +934,63 @@ impl Translator {
             }
         } else {
             self.enter(way, id, body, mut out)
+            if way == Bound.Serverbound {
+                self.follow_digs(mut out)
+                self.follow_clicks(mut out)
+            }
         }
         self.let_go(mut out)
         self.carry_on(mut out)
+    }
+
+    // Looks for digs among the packets that go to the server, and sends the client the speed they need
+    // or its own again.
+    fn follow_digs(mut self, out: mut Output) {
+        let routes = self.routes.copy()
+        let digs = routes.value.dig_speeds else return
+        if out.to_server.is_empty() or self.server_state(Bound.Serverbound) != State.Play {
+            return
+        }
+        for i in 0usize..out.to_server.len() {
+            let packet = out.to_server[i]
+            if packet.id != digs.dig {
+                continue
+            }
+            var r = Reader.new(out.body(packet))
+            // The server is the one to complain of a dig that can't be read.
+            let ok(told) = digs.follow(mut self.digger, mut r) else continue
+            self.send_all(told.after, mut out)
+            if let at = told.ask { out.digs.push(at) }
+        }
+    }
+
+    // Looks for clicks on mobs among the packets that go to the server, and gives the client back what its
+    // own game took (`mob_clicks`).
+    fn follow_clicks(mut self, out: mut Output) {
+        let routes = self.routes.copy()
+        let clicks = routes.value.clicks else return
+        if out.to_server.is_empty() or self.server_state(Bound.Serverbound) != State.Play or self.server_state(Bound.Clientbound) != State.Play {
+            return
+        }
+        for i in 0usize..out.to_server.len() {
+            let packet = out.to_server[i]
+            var r = Reader.new(out.body(packet))
+            // One that can't be read is the server's to refuse.
+            let ok(told) = clicks.follow(mut self.hands, packet.id, mut r) else continue
+            for p in told {
+                self.hops_left = MAX_HOPS
+                self.enter(Bound.Clientbound, p.id, p.body.copy(), mut out)
+            }
+        }
+    }
+
+    // Sends the client packets of the engine's own, written as the server would.
+    fn send_all(mut self, packets: List<Sent>, out: mut Output) {
+        let entry = self.entry(Bound.Clientbound)
+        for p in packets {
+            self.hops_left = MAX_HOPS
+            self.deliver(entry, Bound.Clientbound, p.id, p.body.copy(), 0, mut out)
+        }
     }
 
     // Takes the packets that can wait some steps further.
@@ -910,10 +1029,166 @@ impl Translator {
                 self.later.add(Late { node: entry, state: State.Play, id: id, body: body, fresh: false }, false)
                 return
             }
-            self.deliver_named(entry, id, body, mut out)
+            let watched = self.watch_hands(id, body)
+            let sent = self.note_stacks(entry, id, watched)
+            self.deliver_watched(entry, id, sent, mut out)
         } else {
+            let first = out.to_server.len()
             self.deliver(entry, way, id, body, 0, mut out)
+            if way == Bound.Serverbound {
+                self.mend_stacks(id, first, mut out)
+            } else {
+                // A server that leaves Play sends everything anew when it is back.
+                self.whole = none
+            }
         }
+    }
+
+    // Looks at the server's packet `id` for `clicks`, and gives it back.
+    fn watch_hands(mut self, id: i32, body: own List<u8>) -> List<u8> {
+        let routes = self.routes.copy()
+        let clicks = routes.value.clicks else return body
+        if not clicks.watched().contains(id) { return body }
+        var r = Reader.new(body)
+        // A packet that can't be read is reported by the step that reads it.
+        match clicks.watch(mut self.hands, id, mut r) {
+            ok => {},
+            err(_) => {},
+        }
+        return r.into_bytes()
+    }
+
+    // The packet `id` from the server, with a note on each stack the client can't give back whole (`whole`).
+    fn note_stacks(mut self, entry: usize, id: i32, body: own List<u8>) -> List<u8> {
+        let routes = self.routes.copy()
+        let p = routes.value.stacks else return body
+        if not p.carries(id) { return body }
+        var r = Reader.new(body)
+        var w = Writer.new()
+        // A packet that can't be read is reported by the step that reads it.
+        return match self.copy_noted(entry, p, id, mut r, mut w) {
+            ok => w.into_bytes(),
+            err(_) => r.into_bytes(),
+        }
+    }
+
+    fn copy_noted(mut self, entry: usize, p: Packets, id: i32, r: mut Reader, w: mut Writer) ! Error {
+        let head = try p.head(id, mut r, mut w)
+        let routes = self.routes.copy()
+        if id == p.items { self.hands.fills(head.window, i32.wrap(head.count) - 1) }
+        for i in 0usize..head.count {
+            let start = r.mark()
+            let may = try p.may_lose(mut r)
+            if self.whole == none {
+                self.whole = some(try Whole.new(p, self.routes.value.nodes[entry - 1usize].value.protocol, self.routes.value.nodes[1].value.protocol))
+            }
+            let next = try self.read_stack(mut r)
+            if let clicks = routes.value.clicks { clicks.put(mut self.hands, head.window, head.first + i32.wrap(i), next) }
+            let stack = next else {
+                r.copy_since(start, mut w)
+                continue
+            }
+            let key = if may { number(stack) } else { none }
+            if let k = key {
+                if (try self.loses(entry, p, k, stack)) {
+                    (try noted(stack, k)).write(mut w, false)
+                    continue
+                }
+            }
+            r.copy_since(start, mut w)
+        }
+        r.copy_rest_to(mut w)
+    }
+
+    fn read_stack(self, r: mut Reader) -> Parts? ! Error {
+        let whole = self.whole else return none
+        return try whole.read(mut r)
+    }
+
+    // Whether the client can't give `stack` back as it is.
+    fn loses(mut self, entry: usize, p: Packets, key: i64, stack: Parts) -> bool ! Error {
+        var known = self.whole.take() else return false
+        var found = known.known(key, stack)
+        self.whole = some(known)
+        if found == Known.New {
+            let back = (try self.trip(entry, p, try noted(stack, key))) else return false
+            var learner = self.whole.take() else return false
+            found = learner.learn(key, stack.whole(), back)
+            self.whole = some(learner)
+        }
+        return found == Known.Loses
+    }
+
+    // What comes back of `stack` if the client gets it in a window it doesn't have and hands it back. The
+    // packets go nowhere, and what goes wrong with them is told when the stack itself is sent.
+    fn trip(mut self, entry: usize, p: Packets, stack: Parts) -> Parts? ! Error {
+        if self.session.state(0usize, Bound.Clientbound) != State.Play or self.session.state(0usize, Bound.Serverbound) != State.Play { return none }
+        let whole = self.whole.take() else return none
+        let (diagnosing, diagnostics) = (self.diagnosing, self.diagnostics.take())
+        self.diagnosing = false
+        var out = Output.new()
+        self.hops_left = MAX_HOPS
+        self.deliver(entry, Bound.Clientbound, p.slot, leaving(stack), 0, mut out)
+        var back: Parts? = none
+        // A step may have something to say behind it (`steps.s755_756`), which waits for the stack itself.
+        if not out.to_client.is_empty() and out.to_client[0].id == p.shown {
+            if let ok(reply) = whole.turn(p, out.body(out.to_client[0])) {
+                out.clear()
+                self.hops_left = MAX_HOPS
+                self.deliver(0usize, Bound.Serverbound, p.given, reply, 0, mut out)
+                if out.to_server.len() == 1usize and out.to_server[0].id == p.creative {
+                    if let ok(some(stack_back)) = arrived(out.body(out.to_server[0])) { back = some(stack_back) }
+                }
+            }
+        }
+        self.hops_left = MAX_HOPS
+        self.work_left = CLIENT_WORK
+        self.diagnosing = diagnosing
+        self.diagnostics = diagnostics
+        self.whole = some(whole)
+        return back
+    }
+
+    // Gives the stack the client puts in a slot back what its game couldn't keep. The packets to the server
+    // from `first` on came of the client's packet `id`.
+    fn mend_stacks(self, id: i32, first: usize, out: mut Output) {
+        let routes = self.routes.copy()
+        let p = routes.value.stacks else return
+        if id != p.given or self.session.state(0usize, Bound.Serverbound) != State.Play { return }
+        for i in first..out.to_server.len() {
+            if out.to_server[i].id != p.creative { continue }
+            // One that can't be read is the server's to refuse.
+            if let ok(some(mended)) = mend(self.whole, out.body(out.to_server[i])) {
+                let start = out.bytes.len()
+                out.bytes.extend(mended)
+                out.to_server[i] = Packet { id: p.creative, start: start, end: out.bytes.len() }
+            }
+        }
+    }
+
+    // Delivers a play packet from the server, with what it changes of the speed the client digs at.
+    fn deliver_watched(mut self, entry: usize, id: i32, body: own List<u8>, out: mut Output) {
+        let routes = self.routes.copy()
+        let digs = routes.value.dig_speeds else {
+            self.deliver_named(entry, id, body, mut out)
+            return
+        }
+        if not digs.watches(id) {
+            self.deliver_named(entry, id, body, mut out)
+            return
+        }
+        var r = Reader.new(body)
+        // A packet that can't be read is reported by the step that reads it.
+        let told = match digs.watch(mut self.digger, id, mut r) {
+            ok(w) => w,
+            err(_) => Watched {},
+        }
+        self.send_all(told.before, mut out)
+        if not told.taken {
+            self.deliver_named(entry, id, r.into_bytes(), mut out)
+        }
+        self.send_all(told.after, mut out)
+        if let at = told.ask { out.digs.push(at) }
     }
 
     // Delivers a play packet from the server, and after it the name of the mob it spawns if the
@@ -945,8 +1220,15 @@ impl Translator {
         return self.held != none
     }
 
-    /// The host's clock, in server ticks. Call it before a packet while `holding`.
+    /// Whether the engine needs the host's clock: it keeps packets back, or it may have to give the
+    /// player an effect again with the time it has left.
+    pub fn times(self) -> bool {
+        return self.held != none or self.routes.value.dig_speeds != none
+    }
+
+    /// The host's clock, in server ticks. Call it before a packet while `times`.
     pub fn clock(mut self, tick: i64) {
+        self.digger.now = tick
         if let h = mut self.held {
             h.clock(tick)
         }
@@ -1365,12 +1647,15 @@ impl Translator {
                         h.open()
                     }
                 },
+                Effect.Dressed(on) => self.digger.dressed = on,
                 Effect.Close(reason) => {
                     if out.close == none {
                         out.close = some(reason.copy())
                     }
                 },
                 Effect.AskBlock(place) => out.asks.push(place),
+                Effect.AskAround(place) => out.around.push(place),
+                Effect.AskPack(url) => out.packs.push(url.copy()),
                 Effect.Substituted(_) => {},
                 Effect.Untranslated(_) => {},
             }

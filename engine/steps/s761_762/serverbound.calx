@@ -1,14 +1,30 @@
 /// Serverbound play handlers of step s761_762, going down: what a 1.19.3 (761) client sends, in
 /// the form a 1.19.4 (762) server reads. No serverbound layout changed (every serverbound play
-/// packet of both jars); item stacks take 1.19.4's item IDs.
+/// packet of both jars); item stacks take 1.19.4's item IDs, and a click on what a click area is made of
+/// is a click on the area (`areas`).
 module steps.s761_762.serverbound
 
 import step.{Ctx, Handler}
 import steps.s761_762.store.{Store}
 import types.v120
 import types.window.{NOWHERE, NO_STATE}
+import wire.{Writer}
 
 const MAX_LIST: usize = 128
+
+/// What `use_entity` says the player did, and their main hand (`ServerboundInteractPacket.ActionType`, `InteractionHand`).
+const INTERACT: i32 = 0
+const INTERACT_AT: i32 = 2
+const MAIN_HAND: i32 = 0
+
+/// A click that is through with one entity uses the item in each hand in the same tick. Since 1.17 a client says where it
+/// looks before each (`MultiPlayerGameMode.useItem`), and every client may say it once more as the tick ends. It clicks again
+/// after four ticks at the earliest (`Minecraft.rightClickDelay`), and then 1.8 has moved four times.
+const MOVES: i32 = 3
+
+/// `window_click` outside every slot (`AbstractContainerMenu.SLOT_CLICKED_OUTSIDE`), which throws what the
+/// cursor holds: nothing, in the inventory of a player who has no window open.
+const OUTSIDE: i16 = -999
 
 /// `set_creative_slot` (vanilla `set_creative_mode_slot`): slot, stack.
 pub struct SetCreativeModeSlot {}
@@ -57,5 +73,88 @@ impl Handler<Store> for ContainerClick {
             try v120.slot(ctx.store.up, mut ctx.r, mut ctx.w)
         }
         try v120.slot(ctx.store.up, mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `use_entity` (vanilla `interact`) on one of the things a click area is made of is one on the area. A place in it is
+/// told from the area's. To a 1.19.4 client its click is done with the area (`Interaction.interact`, 1.19.4 jar), so it
+/// doesn't try the other hand, nor use an item. An older one does both for what it clicked: `UseItem`.
+pub struct UseEntity {}
+
+impl Handler<Store> for UseEntity {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let entity = try ctx.r.varint()
+        ctx.store.click = 0
+        if not ctx.store.displays.tiles.contains(entity) {
+            ctx.pass()
+            return
+        }
+        let (whose, (x, y, z)) = ctx.store.displays.tiles.get(entity) ?? (entity, (0.0, 0.0, 0.0))
+        var w = Writer.new()
+        w.varint(whose)
+        let action = try ctx.r.varint()
+        w.varint(action)
+        if action == INTERACT_AT {
+            w.f32(f32.nearest(x + f64(try ctx.r.f32())))
+            w.f32(f32.nearest(y + f64(try ctx.r.f32())))
+            w.f32(f32.nearest(z + f64(try ctx.r.f32())))
+        }
+        if action == INTERACT_AT or action == INTERACT {
+            let hand = try ctx.r.varint()
+            ctx.store.click = MOVES
+            if hand != MAIN_HAND { return }
+            w.varint(hand)
+        }
+        ctx.r.copy_rest_to(mut w)
+        ctx.to_server("use_entity", w)
+    }
+}
+
+/// `use_item` right after a click on a click area doesn't get to the server: a 1.19.4 client doesn't send it. Else a player
+/// with an ender pearl in the hand would throw it at the shop they click. The client has thrown it already, though, and
+/// has one less, or water where there is none. So the server is asked for the inventory, and the client is told that what it did to
+/// blocks is dealt with.
+pub struct UseItem {}
+
+impl Handler<Store> for UseItem {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        if ctx.store.click == 0 {
+            ctx.pass()
+            return
+        }
+        _ = try ctx.r.varint()
+        var done = Writer.new()
+        done.varint(try ctx.r.varint())
+        ctx.to_client("acknowledge_player_digging", done)
+        var w = Writer.new()
+        w.u8(0)
+        w.varint(NO_STATE)
+        w.i16(OUTSIDE)
+        // The left button, one click, no changed slots, nothing on the cursor.
+        w.u8(0)
+        w.varint(0)
+        w.varint(0)
+        w.present(false)
+        ctx.to_server("window_click", w)
+    }
+}
+
+/// `position`, `look`, `position_look` and `flying` (vanilla `move_player_*`), which end a click after a while.
+pub struct Move {}
+
+impl Handler<Store> for Move {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        if ctx.store.click > 0 { ctx.store.click -= 1 }
+        ctx.pass()
+    }
+}
+
+/// `held_item_slot` (vanilla `set_carried_item`): what is in the hand now wasn't there for the click.
+pub struct Held {}
+
+impl Handler<Store> for Held {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.store.click = 0
+        ctx.pass()
     }
 }

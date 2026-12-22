@@ -9,10 +9,10 @@ module steps.s736_751.clientbound
 
 import nbt.tag.{Form, copy}
 import step.{Ctx, Handler}
-import steps.s736_751.store.{BRUTE_EGG, FALLING_BLOCK, Kind, PIGLIN, PIGLIN_BRUTE, Store}
+import steps.s736_751.store.{ARMOR_STAND, BRUTE_EGG, FALLING_BLOCK, Kind, PIGLIN, PIGLIN_BRUTE, Store}
 import types.substitute.{note}
 import types.tags.{restore}
-import types.v1161.{MAX_LIST, entry_value, next, particle_data, recipes, sections, skip_value, slot}
+import types.v1161.{MAX_LIST, S_BYTE, entry_value, next, particle_data, recipes, sections, skip_value, slot}
 import wire.{MAX_STRING, Reader, Writer}
 
 /// `world_event` types whose data is a registry ID: 2001 (block broken) a block state, 1010
@@ -34,6 +34,12 @@ const PIGLIN_BABY_751: u8 = 16
 
 /// A mob's metadata entries end at 14 (`Mob.DATA_MOB_FLAGS_ID`, both jars).
 const MOB_LAST: u8 = 14
+
+/// `Entity`'s flags, of which 1 is that it burns, and `ArmorStand`'s own, of which 16 is a marker (both jars).
+const FLAGS: u8 = 0
+const BURNING: u8 = 0x01
+const STAND_FLAGS: u8 = 14
+const MARKER: u8 = 0x10
 
 /// `spawn_entity` (vanilla `add_entity`): the type, and a falling block's state in the data.
 pub struct SpawnEntity {}
@@ -66,6 +72,8 @@ impl Handler<Store> for SpawnLiving {
             ctx.store.kinds.insert(id, Kind.Piglin)
         } else if kind == PIGLIN_BRUTE {
             ctx.store.kinds.insert(id, Kind.Brute)
+        } else if kind == ARMOR_STAND {
+            ctx.store.kinds.insert(id, Kind.Stand(0, false))
         } else {
             _ = ctx.store.kinds.remove(id)
         }
@@ -89,7 +97,7 @@ impl Handler<Store> for RemoveEntities {
 }
 
 /// `entity_metadata` (vanilla `set_entity_data`): every value's registry IDs mapped; a piglin's
-/// immunity and baby entries swapped back; a brute's own entry left out.
+/// immunity and baby entries swapped back; a brute's own entry left out; a marker armor stand lit.
 pub struct EntityMetadata {}
 
 impl Handler<Store> for EntityMetadata {
@@ -100,6 +108,10 @@ impl Handler<Store> for EntityMetadata {
         match ctx.store.kinds.get(id) {
             some(Kind.Piglin) => kind = 1,
             some(Kind.Brute) => kind = 2,
+            some(Kind.Stand(flags, marker)) => {
+                try stand(mut ctx, id, flags, marker)
+                return
+            },
             none => {},
         }
         while let entry = try next(mut ctx.r) {
@@ -119,6 +131,40 @@ impl Handler<Store> for EntityMetadata {
         }
         ctx.w.u8(0xFF)
     }
+}
+
+// The entries of an armor stand. What a marker wears is often far above its feet, which may be in the ground.
+// 1.16.2 looks for light around a marker (`ArmorStand.getLightProbePosition`); 1.16.1 and older take the light at its
+// feet, and what it wears is black there. They draw what burns as if in full light, and its flames as wide as it is.
+// A marker has no width, so one that burns is only bright (`EntityRenderDispatcher.render` and `renderFlame`, 1.8.9 to 1.15.2).
+fn stand(ctx: mut Ctx<Store>, id: i32, had: u8, was: bool) ! Error {
+    var flags = had
+    var marker = was
+    var changed = false
+    while let entry = try next(mut ctx.r) {
+        if entry.index == FLAGS and entry.serializer == S_BYTE {
+            flags = try ctx.r.u8()
+            changed = true
+            continue
+        }
+        ctx.w.u8(entry.index)
+        ctx.w.varint(entry.serializer)
+        if entry.index == STAND_FLAGS and entry.serializer == S_BYTE {
+            let stand_flags = try ctx.r.u8()
+            marker = stand_flags & MARKER != 0
+            changed = changed or marker != was
+            ctx.w.u8(stand_flags)
+        } else {
+            try entry_value(ctx.store.down, entry, mut ctx.r, mut ctx.w)
+        }
+    }
+    if changed {
+        ctx.w.u8(FLAGS)
+        ctx.w.varint(S_BYTE)
+        ctx.w.u8(if marker { flags | BURNING } else { flags })
+    }
+    ctx.w.u8(0xFF)
+    ctx.store.kinds.insert(id, Kind.Stand(flags, marker))
 }
 
 /// `statistics` (vanilla `award_stats`): each statistic's block, item or entity type mapped; the

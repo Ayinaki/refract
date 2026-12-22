@@ -1,0 +1,257 @@
+/// A block's model with its pictures' holes cut out of its faces. Some of a client's blocks are drawn
+/// without holes, which shows them black, and up to 1.16.5 a tripwire's holes hide what is behind them.
+/// A model in pieces looks right on those too.
+module textures.cutout
+
+import std.image.png.{Decoded, decode, encode}
+import std.json.{Json, parse}
+
+// Nothing Refract cuts is larger.
+const MOST_PIXELS: u64 = 4096
+
+/// What the faces that name `key` are drawn with: the picture's name in the pack, and the picture itself if
+/// it has holes. A moving one has its first frame on top.
+pub struct Cloth {
+    pub key: String
+    pub name: String
+    pub png: List<u8>?
+}
+
+/// How a cut-out model differs from its source besides: nothing colors it by the biome (1), and its corners
+/// aren't darkened (2).
+const PLAIN: u8 = 1
+const FLAT: u8 = 2
+
+/// The model of `source`, which has elements, with each face whose cloth has holes as the pieces between them.
+pub fn cut_out(source: List<u8>, how: u8, cloths: List<Cloth>) -> List<u8> ! String {
+    let text = String.from_utf8(source.copy()) else fail String("a model isn't text")
+    let model = match parse(text) {
+        ok(json) => json,
+        err(e) => fail "a model: {e}",
+    }
+    var pictures = List<Decoded?>()
+    var out = String("\{")
+    if how & FLAT != 0 { out.push_str("\"ambientocclusion\":false,") }
+    out.push_str("\"textures\":\{")
+    for (i, c) in cloths.enumerate() {
+        if i > 0 { out.push(',') }
+        out.push_str("\"{c.key}\":\"{c.name}\"")
+        pictures.push(if let png = c.png { some(try decode(png, MOST_PIXELS)) } else { none })
+    }
+    out.push_str("\},\"elements\":[")
+    let Json.Array(elements) = model.get("elements") ?? Json.Null else fail String("the model has no elements")
+    var first = true
+    for e in elements {
+        let (from, to) = (try corner(e, "from"), try corner(e, "to"))
+        let Json.Object(faces) = e.get("faces") ?? Json.Null else fail String("an element has no faces")
+        // What each piece says of itself besides its place and its face.
+        var rest = String("")
+        if let turned = e.get("rotation") { rest.push_str(",\"rotation\":{turned}") }
+        let shaded = e.get("shade_direction_override") == none and ((e.get("shade") ?? Json.Null).as_bool() ?? true)
+        if not shaded { rest.push_str(",\"shade\":false") }
+        var whole = String("")
+        for (side, face) in faces {
+            let name = (face.get("texture") ?? Json.Null).as_str() ?? ""
+            let at = cloths.position(|c| "#{c.key}" == name) else fail "nothing is known of {name}"
+            let uv = if let given = face.get("uv") { try numbers(given, 4) } else { usual(side, from, to) }
+            let turn = usize.wrap((face.get("rotation") ?? Json.Int(0)).as_i64() ?? 0) / 90 % 4
+            var more = ",\"texture\":\"{name}\""
+            if turn != 0 { more.push_str(",\"rotation\":{turn * 90}") }
+            if let hidden = face.get("cullface") { more.push_str(",\"cullface\":{hidden}") }
+            if how & PLAIN == 0 {
+                if let tint = face.get("tintindex") { more.push_str(",\"tintindex\":{tint}") }
+            }
+            let p = pictures[at] else {
+                if not whole.is_empty() { whole.push(',') }
+                whole.push_str("\"{side}\":\{\"uv\":{list(uv)}{more}\}")
+                continue
+            }
+            for (l, t, r, b) in between(p, uv) {
+                let (low, high, cut) = piece(side, from, to, uv, turn, [l, t, r, b])
+                if not first { out.push(',') }
+                first = false
+                out.push_str("\{\"from\":{list(low)},\"to\":{list(high)}{rest},\"faces\":\{\"{side}\":\{\"uv\":{list(cut)}{more}\}\}\}")
+            }
+        }
+        if not whole.is_empty() {
+            if not first { out.push(',') }
+            first = false
+            out.push_str("\{\"from\":{list(from)},\"to\":{list(to)}{rest},\"faces\":\{{whole}\}\}")
+        }
+    }
+    out.push_str("]\}\n")
+    return out.to_bytes()
+}
+
+fn corner(e: Json, name: String) -> List<f64> ! String {
+    return try numbers(e.get(name) ?? Json.Null, 3)
+}
+
+fn numbers(v: Json, count: usize) -> List<f64> ! String {
+    var out = List<f64>()
+    if let Json.Array(items) = v {
+        for i in items { out.push(i.as_f64() ?? 0.0) }
+    }
+    if out.len() != count { fail "{out.len()} numbers where a model has {count}" }
+    return out
+}
+
+fn list(all: List<f64>) -> String {
+    var out = String("[")
+    for (i, n) in all.enumerate() {
+        if i > 0 { out.push(',') }
+        // To a ten thousandth: what is left out is far less than a dot on the screen.
+        let whole = i64(i32.saturate((n * 10000.0 + 0.5).floor()))
+        out.push_str(if whole % 10000 == 0 { "{whole / 10000}" } else { "{f64.nearest(whole) / 10000.0}" })
+    }
+    out.push(']')
+    return out
+}
+
+// For each side: the axis its picture goes along from left to right and whether it goes against it, and the
+// same from top to bottom.
+fn along(side: String) -> (usize, bool, usize, bool) {
+    return match side {
+        "down" => (0, false, 2, true),
+        "up" => (0, false, 2, false),
+        "north" => (0, true, 1, true),
+        "south" => (0, false, 1, true),
+        "west" => (2, false, 1, true),
+        _ => (2, true, 1, true),
+    }
+}
+
+// The part of a picture a side has when its model doesn't say.
+fn usual(side: String, from: List<f64>, to: List<f64>) -> List<f64> {
+    let (u, left, v, up) = along(side)
+    let (l, r) = if left { (16.0 - to[u], 16.0 - from[u]) } else { (from[u], to[u]) }
+    let (t, b) = if up { (16.0 - to[v], 16.0 - from[v]) } else { (from[v], to[v]) }
+    return [l, t, r, b]
+}
+
+// Where the stretch `cut` of a picture lies on a side that shows `uv` of it, turned by `turn` quarters: the
+// corners of the piece, and its own part of the picture the way round the side has it.
+fn piece(side: String, from: List<f64>, to: List<f64>, uv: List<f64>, turn: usize, cut: List<f64>) -> (List<f64>, List<f64>, List<f64>) {
+    let mine: List<f64> = [
+        if uv[0] <= uv[2] { cut[0] } else { cut[2] },
+        if uv[1] <= uv[3] { cut[1] } else { cut[3] },
+        if uv[0] <= uv[2] { cut[2] } else { cut[0] },
+        if uv[1] <= uv[3] { cut[3] } else { cut[1] },
+    ]
+    // How far along the picture's part the piece starts and ends, 0 to 1.
+    let (wide, tall) = (uv[2] - uv[0], uv[3] - uv[1])
+    let (p1, p2) = ((mine[0] - uv[0]) / wide, (mine[2] - uv[0]) / wide)
+    let (q1, q2) = ((mine[1] - uv[1]) / tall, (mine[3] - uv[1]) / tall)
+    // The same along the side, from its left and from its top.
+    let (a1, a2, b1, b2) = match turn {
+        0 => (p1, p2, q1, q2),
+        1 => (1.0 - q2, 1.0 - q1, p1, p2),
+        2 => (1.0 - p2, 1.0 - p1, 1.0 - q2, 1.0 - q1),
+        _ => (q1, q2, 1.0 - p2, 1.0 - p1),
+    }
+    var (low, high) = (from.copy(), to.copy())
+    let (u, left, v, up) = along(side)
+    for (axis, back, near, away) in [(u, left, a1, a2), (v, up, b1, b2)] {
+        let len = to[axis] - from[axis]
+        low[axis] = if back { to[axis] - away * len } else { from[axis] + near * len }
+        high[axis] = if back { to[axis] - near * len } else { from[axis] + away * len }
+    }
+    // Only the side itself is left of a box.
+    let across = 3 - u - v
+    if side == "down" or side == "north" or side == "west" { high[across] = from[across] } else { low[across] = to[across] }
+    return (low, high, mine)
+}
+
+// The parts of `uv` where the picture shows, as stretches of whole dots, in sixteenths of the picture's width.
+fn between(p: Decoded, uv: List<f64>) -> List<(f64, f64, f64, f64)> {
+    let size = f64.nearest(p.width) / 16.0
+    let (l, r) = (uv[0].min(uv[2]) * size, uv[0].max(uv[2]) * size)
+    let (t, b) = (uv[1].min(uv[3]) * size, uv[1].max(uv[3]) * size)
+    let (x1, x2) = (usize.wrap(i32.saturate(l.floor())), usize.wrap(i32.saturate(r.ceil())).min(p.width))
+    let (y1, y2) = (usize.wrap(i32.saturate(t.floor())), usize.wrap(i32.saturate(b.ceil())).min(p.height))
+    // Runs across and the rows below that have the same, or runs down and the columns beside: whichever are fewer.
+    let across = stretches(x1, x2, y1, y2, |x, y| shows(p, x, y))
+    let down = stretches(y1, y2, x1, x2, |y, x| shows(p, x, y))
+    var out = List<(f64, f64, f64, f64)>()
+    let turned = down.len() < across.len()
+    for (a1, b1, a2, b2) in if turned { down } else { across } {
+        let (u1, v1, u2, v2) = if turned { (b1, a1, b2, a2) } else { (a1, b1, a2, b2) }
+        out.push((f64.nearest(u1).max(l) / size, f64.nearest(v1).max(t) / size, f64.nearest(u2).min(r) / size, f64.nearest(v2).min(b) / size))
+    }
+    return out
+}
+
+fn shows(p: Decoded, x: usize, y: usize) -> bool {
+    return p.channels % 2 == 1 or p.pixels[(y * p.width + x) * p.channels + p.channels - 1] >= 128
+}
+
+fn stretches<F: Fn(usize, usize) -> bool>(from: usize, to: usize, top: usize, bottom: usize, seen: F) -> List<(usize, usize, usize, usize)> {
+    var out = List<(usize, usize, usize, usize)>()
+    for row in top..bottom {
+        var at = from
+        while at < to {
+            if not seen(at, row) {
+                at += 1
+                continue
+            }
+            let start = at
+            while at < to and seen(at, row) { at += 1 }
+            var grown = false
+            for r in mut out {
+                if r.0 == start and r.2 == at and r.3 == row {
+                    r.3 = row + 1
+                    grown = true
+                    break
+                }
+            }
+            if not grown { out.push((start, row, at, row + 1)) }
+        }
+    }
+    return out
+}
+
+// A picture of 4 by 4 dots with a bar of two in its second row, from the second dot on.
+fn bar() -> List<u8> {
+    var dots = List<u8>()
+    for y in 0usize..4 {
+        for x in 0usize..4 {
+            dots.extend([10, 20, 30, if y == 1 and x >= 1 and x < 3 { 255 } else { 0 }])
+        }
+    }
+    return encode(4, 4, 4, dots)
+}
+
+fn cut_with(faces: String, how: u8) -> String {
+    let model = "\{\"elements\":[\{\"from\":[0,0,8],\"to\":[16,16,8],\"rotation\":\{\"origin\":[8,8,8],\"axis\":\"y\",\"angle\":45\},\"shade\":false,\"faces\":\{{faces}\}\}]\}"
+    let made = cut_out(model.to_bytes(), how, [Cloth { key: "a", name: "block/a", png: some(bar()) }, Cloth { key: "b", name: "block/b", png: none }])!
+    return String.from_utf8(made)!
+}
+
+const HEAD: str = "\{\"textures\":\{\"a\":\"block/a\",\"b\":\"block/b\"\},\"elements\":["
+const REST: str = "\"rotation\":\{\"origin\":[8,8,8],\"axis\":\"y\",\"angle\":45\},\"shade\":false,\"faces\":"
+
+@test
+fn a_face_with_holes_becomes_the_pieces_between_them() {
+    // A dot is 4 wide. From the south the picture goes along x, and from the north against it.
+    let south = cut_with("\"south\":\{\"uv\":[0,0,16,16],\"texture\":\"#a\",\"tintindex\":0\}", 0)
+    assert(south == "{HEAD}\{\"from\":[4,8,8],\"to\":[12,12,8],{REST}\{\"south\":\{\"uv\":[4,4,12,8],\"texture\":\"#a\",\"tintindex\":0\}\}\}]\}\n")
+    assert(cut_with("\"south\":\{\"texture\":\"#a\",\"tintindex\":0\}", 0) == south)
+    // Half of the picture on the whole side, and no color: the bar is cut in two.
+    let half = cut_with("\"north\":\{\"uv\":[0,0,8,16],\"texture\":\"#a\",\"tintindex\":0\}", 1)
+    assert(half == "{HEAD}\{\"from\":[0,8,8],\"to\":[8,12,8],{REST}\{\"north\":\{\"uv\":[4,4,8,8],\"texture\":\"#a\"\}\}\}]\}\n")
+}
+
+@test
+fn a_piece_follows_a_picture_that_is_turned_or_mirrored() {
+    // A quarter turn clockwise: the second row from the top is the third column from the left.
+    let turned = cut_with("\"south\":\{\"uv\":[0,0,16,16],\"rotation\":90,\"texture\":\"#a\"\}", 0)
+    assert(turned.contains("\"from\":[8,4,8],\"to\":[12,12,8]") and turned.contains("\"uv\":[4,4,12,8],\"texture\":\"#a\",\"rotation\":90"))
+    let mirrored = cut_with("\"south\":\{\"uv\":[16,0,4,16],\"texture\":\"#a\"\}", 0)
+    assert(mirrored.contains("\"uv\":[12,4,4,8]") and mirrored.contains("\"from\":[5.3333,8,8],\"to\":[16,12,8]"))
+}
+
+@test
+fn a_face_without_holes_stays_whole() {
+    let made = cut_with("\"north\":\{\"uv\":[0,0,16,16],\"texture\":\"#b\",\"cullface\":\"north\"\}", 2)
+    assert(made == "\{\"ambientocclusion\":false,{HEAD[1..]}\{\"from\":[0,0,8],\"to\":[16,16,8],{REST}\{\"north\":\{\"uv\":[0,0,16,16],\"texture\":\"#b\",\"cullface\":\"north\"\}\}\}]\}\n")
+}

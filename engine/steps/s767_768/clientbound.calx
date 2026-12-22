@@ -6,6 +6,7 @@ module steps.s767_768.clientbound
 import nbt.tag.{Form, copy, write}
 import std.nbt.{Tag}
 import step.{Ctx, Handler}
+import steps.s767_768.bundles.{newer}
 import steps.s767_768.choices.{CHEST, CHOICES, FIRST}
 import steps.s767_768.cutting.{MENU, recipe_name}
 import steps.s767_768.lectern.{LECTERN, readable}
@@ -814,6 +815,7 @@ pub struct ContainerClose {}
 
 impl Handler<Store> for ContainerClose {
     fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.store.bundles.close()
         try container(mut ctx.r, mut ctx.w)
     }
 }
@@ -877,8 +879,8 @@ impl Handler<Store> for ContainerSetData {
     }
 }
 
-// The item of the stack that comes next, in 1.21.3's IDs, -1 for none. Reads nothing.
-fn next_item(r: mut Reader) -> i32 ! Error {
+/// The item of the stack that comes next, -1 for none. Reads nothing.
+pub fn next_item(r: mut Reader) -> i32 ! Error {
     let start = r.mark()
     let item = if (try r.varint()) > 0 { try r.varint() } else { -1 }
     r.seek(start)
@@ -993,11 +995,16 @@ impl Handler<Store> for ContainerContent {
                     ctx.store.cutter.put(item)
                 }
             }
-            for _ in 0usize..n {
+            ctx.store.bundles.open(window, n)
+            for slot in 0usize..n {
+                let item = try next_item(mut ctx.r)
+                ctx.store.bundles.put(window, i32.wrap(slot), newer(item))
                 note(mut ctx)
                 try ctx.store.down.slot(mut ctx.r, mut out)
             }
         }
+        let carried = try next_item(mut ctx.r)
+        ctx.store.bundles.carry(newer(carried))
         note(mut ctx)
         try ctx.store.down.slot(mut ctx.r, mut out)
         ctx.to_client("window_items", out)
@@ -1043,6 +1050,8 @@ impl Handler<Store> for ContainerSetSlot {
                 ctx.store.cutter.put(item)
             }
         }
+        let item = try next_item(mut ctx.r)
+        ctx.store.bundles.put(window, i32(slot), newer(item))
         note(mut ctx)
         try ctx.store.down.slot(mut ctx.r, mut out)
         ctx.to_client("set_slot", out)
@@ -1070,6 +1079,8 @@ impl Handler<Store> for SetCursorItem {
         out.i8(-1)
         out.varint(0)
         out.i16(-1)
+        let item = try next_item(mut ctx.r)
+        ctx.store.bundles.carry(newer(item))
         note(mut ctx)
         try ctx.store.down.slot(mut ctx.r, mut out)
         ctx.to_client("set_slot", out)
@@ -1087,6 +1098,8 @@ impl Handler<Store> for SetPlayerInventory {
         out.i8(-2)
         out.varint(0)
         out.i16(i16.wrap(slot))
+        let item = try next_item(mut ctx.r)
+        ctx.store.bundles.stow(slot, newer(item))
         note(mut ctx)
         try ctx.store.down.slot(mut ctx.r, mut out)
         ctx.to_client("set_slot", out)

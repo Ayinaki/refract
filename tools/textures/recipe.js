@@ -99,8 +99,8 @@ function rawTable (p) {
 function madeTable (p) {
   const out = new Bytes().varint(p.made.length)
   for (const f of p.made) {
-    const from = p.raw.get(f.file)
-    const body = new Bytes().raw([f.kind]).varint(from.at).varint(from.packed).varint(from.size).raw([from.method])
+    const place = (to, { at, packed, size, method }) => to.varint(at).varint(packed).varint(size).raw([method])
+    const body = place(new Bytes().raw([f.kind]), p.raw.get(f.file))
     if (f.kind === 2) body.raw([f.color >> 16, (f.color >> 8) & 255, f.color & 255])
     if (f.kind === 3) {
       const s = textOf(f.json)
@@ -111,6 +111,10 @@ function madeTable (p) {
       body.varint(f.edits.length)
       let at = 0
       for (const [start, length, by] of f.edits) { body.varint(start - at).varint(length).text(by); at = start + length }
+    }
+    if (f.kind === 5) {
+      body.raw([f.how]).varint(f.pictures.length)
+      for (const { key, name, file } of f.pictures) place(body.text(key).text(name), file ? p.raw.get(file) : { at: 0, packed: 0, size: 0, method: STORED })
     }
     out.varint(body.length).raw(body.done())
   }
@@ -166,7 +170,7 @@ export function recipe (p) {
     lists.varint(list.length).raw(list.done())
     packs.push(measure(own.map(n => entries[n])))
   }
-  const head = new Bytes().raw('RFTX').raw([2]).text(p.where.version).text(p.where.url)
+  const head = new Bytes().raw('RFTX').raw([3]).text(p.where.version).text(p.where.url)
   const sections = [first, second, index, table, packed, lists]
   // Where each section starts, counted from the start of the recipe.
   let at = head.length + 4 * sections.length

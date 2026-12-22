@@ -2,7 +2,7 @@
 /// client on a 1.18.2 server. `docs/steps/notes/s757_758.md` has the facts and their sources,
 /// and lists what this step doesn't handle.
 ///
-/// Four clientbound play packets change; nothing serverbound, nothing in login or status
+/// Five clientbound play packets change; nothing serverbound, nothing in login or status
 /// (1.18.1 and 1.18.2 jars, packet classes compared method by method):
 ///
 /// - `entity_effect` and `remove_entity_effect`: the effect ID is a VarInt in 1.18.2 and a byte
@@ -12,6 +12,7 @@
 ///   can't hold a `#` (`DimensionType.CODEC` of each jar; both servers' `login` captured).
 /// - `tags`: 1.18.2 sends the tags of every registry that has some (`networkSafeRegistries`),
 ///   biomes among them; 1.18.1 sends five (`TagContainer`, `StaticTags`). The rest go.
+/// - `declare_commands`: two parsers 1.18.1 can't read past (`commands.calx`).
 module steps.s757_758.entry
 
 import nbt.tag.{Form, read, write}
@@ -19,6 +20,7 @@ import session.{Codec, Nothing, nothing}
 import state.{Bound, Dir, State}
 import std.nbt.{Tag}
 import step.{Ctx, Handler, LoginHandler, Step, Table}
+import steps.s757_758.commands.{Commands}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
@@ -38,6 +40,7 @@ pub fn step() -> Step {
     t.rewrite_login_codec<Login>()
     t.rewrite<Respawn>(down, play, cb, "respawn")
     t.rewrite<Tags>(down, play, cb, "tags")
+    t.rewrite<Commands>(down, play, cb, "declare_commands")
     return t.build(nothing)
 }
 

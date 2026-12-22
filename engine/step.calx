@@ -166,6 +166,12 @@ impl<S> Ctx<S> {
         self.effects.push(Effect.Release)
     }
 
+    /// Tells the engine whether the client is shown newer blocks as its pack from Refract has them
+    /// (`textures.looks`), which decides how fast it digs them (`dig_speed`).
+    pub fn dressed(mut self, on: bool) {
+        self.effects.push(Effect.Dressed(on))
+    }
+
     /// Asks the host to close the connection. Packets sent before and after this call in the
     /// same handler are still delivered.
     pub fn close(mut self, reason: String) {
@@ -178,6 +184,19 @@ impl<S> Ctx<S> {
     /// no world to look in (`xlate`), and the plugin answers only for blocks within reach.
     pub fn ask_block(mut self, at: Position) {
         self.effects.push(Effect.AskBlock(at))
+    }
+
+    /// Asks the host to send the client, as `ask_block` does, those of the six blocks beside `at` that
+    /// the client changes by itself when a block next to them changes, by what the client's resource
+    /// pack has on them (`textures.looks.turns`).
+    pub fn ask_around(mut self, at: Position) {
+        self.effects.push(Effect.AskAround(at))
+    }
+
+    /// Asks the host which files the server's own resource pack at `url` has. What that means for
+    /// Refract's comes back as a `custom_payload` of the server's on `textures.theirs.CHANNEL`, or never.
+    pub fn ask_pack(mut self, url: String) {
+        self.effects.push(Effect.AskPack(url.copy()))
     }
 
     /// The state `side` of this step was in for packets going `bound` when the handler started.

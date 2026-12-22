@@ -1,0 +1,24 @@
+{
+  "world": "natural",
+  "commands": [
+    "gamemode spectator {player}",
+    "effect give {player} minecraft:night_vision infinite 0 true"
+  ],
+  "steps": [
+    { "key": "F1" },
+    { "command": "tp {player} 637.5 40 342.5 53 32" }, { "wait": 15000 }, { "shot": "lush cave 1" },
+    { "command": "tp {player} 629.5 40 345.5 -97 27" }, { "wait": 4000 }, { "shot": "lush cave 2" },
+    { "command": "tp {player} 609.5 46 336.5 -23 28" }, { "wait": 5000 }, { "shot": "lush cave 3" },
+    { "command": "tp {player} 409.5 126 177.5 -50 23" }, { "wait": 15000 }, { "shot": "cherry grove 1" },
+    { "command": "tp {player} 421.5 130 207.5 140 28" }, { "wait": 5000 }, { "shot": "cherry grove 2" },
+    { "command": "tp {player} 672.5 108 342.5 -14 27" }, { "wait": 15000 }, { "shot": "pale garden 1" },
+    { "command": "tp {player} 695.5 113 326.5 90 24" }, { "wait": 5000 }, { "shot": "pale garden 2" },
+    { "command": "tp {player} 1062.5 75 -52.5 -173 27" }, { "wait": 15000 }, { "shot": "dappled forest 1" },
+    { "command": "tp {player} 1068.5 73 -47.5 112 30" }, { "wait": 5000 }, { "shot": "dappled forest 2" },
+    { "command": "tp {player} -5872.5 72 -121.5 126 24" }, { "wait": 15000 }, { "shot": "mangrove swamp" },
+    { "command": "tp {player} -1295.5 3 606.5 27 25" }, { "wait": 15000 }, { "shot": "deep dark 1" },
+    { "command": "tp {player} -1245 -28 616 0 10" }, { "wait": 5000 }, { "shot": "deep dark 2" },
+    { "command": "tp {player} 413.5 -13 20.5 112 30" }, { "wait": 15000 }, { "shot": "dripstone cave" },
+    { "command": "tp {player} 0 0 32 0 10" }, { "wait": 15000 }, { "shot": "sulfur cave" }
+  ]
+}

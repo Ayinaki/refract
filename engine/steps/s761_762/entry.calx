@@ -14,7 +14,7 @@ import step.{Step, Table}
 import steps.s761_762.clientbound.{Advancements, BlockAction, BlockChange, BlockEntityData, Chunk, ContainerContent, ContainerSetData, ContainerSetSlot, Cooldown, DamageEvent, EntityEffect, EntityLook, EntityMetadata, EntityMoveLook, EntitySoundEffect, EntityTeleport, LevelEvent, LevelParticles, MerchantOffers, MultiBlockChange, OpenWindow, Passengers, Position, RelEntityMove, RemoveEntities, Respawn, ServerData, SetEquipment, SoundEffect, SpawnEntity, Statistics, UpdateRecipes}
 import steps.s761_762.commands.{Commands}
 import steps.s761_762.registries.{Login, UpdateTags}
-import steps.s761_762.serverbound.{ContainerClick, SetCreativeModeSlot}
+import steps.s761_762.serverbound.{ContainerClick, Held, Move, SetCreativeModeSlot, UseEntity, UseItem}
 import steps.s761_762.store.{Store, new_store}
 
 pub fn step() -> Step {
@@ -77,5 +77,13 @@ pub fn step() -> Step {
     // Serverbound play.
     t.rewrite<SetCreativeModeSlot>(down, play, sb, "set_creative_slot")
     t.rewrite<ContainerClick>(down, play, sb, "window_click")
+
+    // Clicks on a click area (`areas`).
+    t.custom<UseEntity>(down, play, sb, "use_entity")
+    t.custom<UseItem>(down, play, sb, "use_item")
+    for name in ["position", "look", "position_look", "flying"] {
+        t.custom<Move>(down, play, sb, name)
+    }
+    t.custom<Held>(down, play, sb, "held_item_slot")
     return t.build(new_store)
 }

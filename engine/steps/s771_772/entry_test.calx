@@ -123,9 +123,11 @@ fn dennis_leaves_the_painting_registry_and_falls_back_to_bouquet() {
     assert(tags.len() == 1usize and tags[0].ends_with("136d696e6563726166743a706c61636561626c65020001"), "{tags}")
     t.set_state(State.Play)
     // set_slot: window 0, state 1, slot 36, a painting (940) with painting/variant (89) dennis
-    // (holder 2), then bouquet (holder 3); both are bouquet (holder 2) for the client.
+    // (holder 2), then bouquet (holder 3); both are bouquet (holder 2) for the client. The first is
+    // another painting there, so it gets the note of a stack the client can't give back whole.
     let dennis = down(mut t, State.Play, "set_slot", String("0001002401ac0701005902"))
-    assert(dennis == ["{cb("set_slot")}:0001002401ac0701005902"], "{dennis}")
+    let note = to_hex(String("Refract|whole").to_bytes())
+    assert(dennis.len() == 1usize and dennis[0].starts_with("{cb("set_slot")}:0001002401ac0702005902") and dennis[0].contains(note), "{dennis}")
     let bouquet = down(mut t, State.Play, "set_slot", String("0001002401ac0701005903"))
     assert(bouquet == ["{cb("set_slot")}:0001002401ac0701005902"], "{bouquet}")
     // A painting entity's variant (metadata 8, painting_variant 30): bouquet is holder 2.

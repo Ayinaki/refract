@@ -1,0 +1,237 @@
+/// The click area of an `interaction`, made of things a client before 1.19.4 can aim at.
+///
+/// Servers put one around furniture, a sign or a button, and act when a player clicks it. It has a width and a
+/// height and nothing to see. The client decides what a click hits, so an older one needs something there. What
+/// it gets can be aimed at, isn't drawn, stops nobody and has the same size from 1.8 to 1.19.3 (`EntityDimensions`
+/// of each, 1.19.3 jar):
+///
+/// - **A falling block** of a block that isn't drawn, 0.98 each way. Nothing pushes it.
+/// - **A bat**, invisible, 0.5 wide and 0.9 high. Nothing pushes it either.
+/// - **A silverfish**, invisible, 0.4 wide and 0.3 high, for what is flat, such as one line of a menu in the air. The
+///   others would hang down over the line below. Who touches it is pushed a little, as by any mob.
+///
+/// An armor stand is what servers used for this before 1.19.4. But it is half a block wide and two high, so on one
+/// button of a row it would take the clicks of those above and below.
+module steps.s761_762.area
+
+pub enum Sort { Cube, Bat, Silverfish }
+
+pub type Offset = (f64, f64, f64)
+
+/// One of the things a click area is made of, by the middle of its bottom from that of the area.
+pub struct Tile {
+    pub sort: Sort
+    pub at: Offset
+}
+
+/// What an area narrower than this is made of has to be narrower than a falling block, too.
+const NARROW: f64 = 0.75
+/// Lower than this, an area gets silverfish.
+const LOW: f64 = 0.7
+/// How much of an area may stay out of reach at its edges. One block is 0.02 more than a falling block.
+const SPARED: f64 = 0.1
+/// An area this much wider than whole blocks at most has blocks in it, such as the barrier under a chair, and stands out
+/// from them so that a click hits it and not them. There nothing is spared.
+const AROUND: f64 = 0.1
+/// The most packets an area takes. All of them answer one packet of the server's, and each goes through the 36 steps
+/// from here to 1.8, of the 4096 one packet may take in all (`pipeline.MAX_HOPS`).
+const MOST_PACKETS: usize = 100
+
+fn size(sort: Sort) -> (f64, f64) {
+    return match sort {
+        Sort.Cube => (0.98, 0.98),
+        Sort.Bat => (0.5, 0.9),
+        Sort.Silverfish => (0.4, 0.3),
+    }
+}
+
+// How many of `sort` an area may have. Each takes a packet that brings it and one that hides it. A bat is put back in its
+// place, and a falling block that falls gets a stand: two packets, and one that seats it.
+fn most(sort: Sort, falls: bool) -> usize {
+    let each = if sort == Sort.Silverfish { 2usize } else if sort == Sort.Bat { 3usize } else if falls { 5usize } else { 2usize }
+    return MOST_PACKETS / each
+}
+
+// How many things of size `one` cover `whole`, but for the `rest` at its edges.
+fn count(whole: f64, one: f64, rest: f64 = SPARED) -> i32 {
+    var n = 1
+    while n < i32.wrap(MOST_PACKETS) and f64(n) * one < whole - rest { n += 1 }
+    return n
+}
+
+// What may be spared at the sides of an area `width` wide.
+fn spared(width: f64) -> f64 {
+    let over = width - width.floor()
+    return if width > 1.0 and over > 0.0001 and over <= AROUND { 0.0 } else { SPARED }
+}
+
+// How far number `i` of `n` is from the first. They reach from edge to edge. If that leaves less room between them than
+// may be spared, they touch: nobody aims past them in the middle.
+fn apart(i: i32, n: i32, whole: f64, one: f64) -> f64 {
+    if n == 1 { return 0.0 }
+    let flush = (whole - one) / f64(n - 1)
+    return f64(i) * (if f64(n) * one >= whole - SPARED { flush.min(one) } else { flush })
+}
+
+// The middle of number `i` of `n` from the middle of all.
+fn aside(i: i32, n: i32, whole: f64, one: f64) -> f64 {
+    return apart(i, n, whole, one) - apart(n - 1, n, whole, one) / 2.0
+}
+
+/// What an area `width` wide and `height` high is made of. Nothing if it has no size. `falls` says that a falling block
+/// can't be told to stay in the air.
+///
+/// If a client can't have all of it, only what is around the edge is left, which is where a player looks who stands in
+/// front of it. If that is too much, too, as much of the sides as there can be: with room between the things, or
+/// without the uppermost.
+pub fn tiles(width: f64, height: f64, falls: bool) -> List<Tile> {
+    var out = List<Tile>()
+    // Written so that what isn't a number has no size.
+    if not (width > 0.0 and height > 0.0) { return out }
+    let sort = if height < LOW { Sort.Silverfish } else if width < NARROW { Sort.Bat } else { Sort.Cube }
+    let (wide, high) = size(sort)
+    let whole = count(height, high)
+    let (across, up, hollow) = fitted(count(width, wide, spared(width)), whole, most(sort, falls))
+    for k in 0..up {
+        // The uppermost has its top where the area has it. What is spared, or too much, is at the bottom: there is often
+        // a floor.
+        let y = if up < whole { f64(k) * high } else { height - high - apart(up - 1 - k, up, height, high) }
+        for i in 0..across {
+            for j in 0..across {
+                if inside(i, across) and inside(j, across) and (hollow or inside(k, up)) { continue }
+                out.push(Tile { sort: sort, at: (aside(i, across, width, wide), y, aside(j, across, width, wide)) })
+            }
+        }
+    }
+    return out
+}
+
+// How many of an area `across` things wide and `up` high a client gets that may have `limit`: how many across, how many
+// up, and whether only those around the edge.
+fn fitted(across: i32, up: i32, limit: usize) -> (i32, i32, bool) {
+    if left(across, up, false) <= limit { return (across, up, false) }
+    var best = (1, 1, true)
+    for layers in 1..up + 1 {
+        var wide = across
+        while wide > 1 and left(wide, layers, true) > limit { wide -= 1 }
+        if left(wide, layers, true) <= limit and wide * layers > best.0 * best.1 { best = (wide, layers, true) }
+    }
+    return best
+}
+
+fn inside(i: i32, n: i32) -> bool {
+    return i > 0 and i < n - 1
+}
+
+// How many are left of `across` by `across` by `up` without those that are left out.
+fn left(across: i32, up: i32, hollow: bool) -> usize {
+    let layers = if hollow { up } else { (up - 2).max(0) }
+    return usize.wrap(across * across * up - (across - 2).max(0) * (across - 2).max(0) * layers)
+}
+
+fn near(a: f64, b: f64) -> bool {
+    return (a - b).abs() < 0.0001
+}
+
+// Whether something stands where a player aims: at (x, y, z) from the middle of the area's bottom.
+fn hit(all: List<Tile>, x: f64, y: f64, z: f64) -> bool {
+    for tile in all {
+        let (wide, high) = size(tile.sort)
+        let (tx, ty, tz) = tile.at
+        if (x - tx).abs() <= wide / 2.0 and (z - tz).abs() <= wide / 2.0 and y >= ty and y <= ty + high { return true }
+    }
+    return false
+}
+
+@test
+fn a_block_is_one_falling_block() {
+    let one = tiles(1.0, 1.0, false)
+    let (x, y, z) = one[0].at
+    assert(one.len() == 1usize and one[0].sort == Sort.Cube and near(x, 0.0) and near(y, 0.02) and near(z, 0.0))
+    // A lower one has its top where the area has it.
+    let lower = tiles(1.0, 0.8, false)
+    assert(lower.len() == 1usize and near(lower[0].at.1, 0.8 - 0.98))
+}
+
+@test
+fn an_area_is_covered_from_edge_to_edge() {
+    for (width, height, sort) in [
+        (1.2, 1.0, Sort.Cube),
+        (2.0, 2.0, Sort.Cube),
+        (3.0, 3.0, Sort.Cube),
+        (3.0, 0.5, Sort.Silverfish),
+        (0.8, 0.25, Sort.Silverfish),
+        (1.0, 0.8, Sort.Cube),
+        (0.6, 1.8, Sort.Bat),
+        (0.5, 0.9, Sort.Bat),
+        (0.7, 0.25, Sort.Silverfish),
+        (0.3, 0.3, Sort.Silverfish),
+    ] {
+        let all = tiles(width, height, false)
+        assert(all.len() <= most(sort, false) and all[0].sort == sort)
+        for tile in all { assert(tile.sort == sort) }
+        // Just inside each side, a corner and the top, at a few heights.
+        let edge = width / 2.0 - SPARED
+        for y in [SPARED, height / 2.0, height - SPARED] {
+            for (x, z) in [(edge, 0.0), (-edge, 0.0), (0.0, edge), (0.0, -edge), (edge, edge)] {
+                assert(hit(all, x, y, z), "{width} by {height}: nothing at {x}, {y}, {z}")
+            }
+        }
+        // Not much sticks out: nothing is aimed at above it or beside it.
+        assert(not hit(all, 0.0, height + 0.05, 0.0), "{width} by {height} is too high")
+        assert(not hit(all, width / 2.0 + 0.15, height / 2.0, 0.0), "{width} by {height} is too wide")
+    }
+}
+
+@test
+fn an_area_around_blocks_stands_out_from_them() {
+    // A barrier under a chair, a wardrobe two blocks high, and a table two blocks wide.
+    for (width, height, n) in [(1.02, 1.02, 4usize), (1.02, 2.02, 8usize), (2.02, 1.02, 9usize), (1.001, 1.001, 4usize)] {
+        let all = tiles(width, height, true)
+        assert(all.len() == n, "{width} by {height}: {all.len()}")
+        let (edge, top) = (width / 2.0 - 0.00001, height - 0.00001)
+        for y in [0.1, height / 2.0, top] {
+            for (x, z) in [(edge, 0.0), (-edge, 0.3), (0.3, edge), (0.0, -edge), (edge, edge)] {
+                assert(hit(all, x, y, z), "{width} by {height}: nothing at {x}, {y}, {z}")
+            }
+        }
+    }
+    assert(tiles(1.0, 1.0, true).len() == 1usize)
+}
+
+@test
+fn a_flat_area_leaves_the_one_below_alone() {
+    for (width, height) in [(0.8, 0.25), (1.0, 0.3), (2.0, 0.3), (4.0, 0.3), (1.0, 0.5), (1.0, 0.6)] {
+        for tile in tiles(width, height, false) {
+            assert(tile.at.1 > -0.06, "{width} by {height}: {tile.at.1}")
+        }
+    }
+    // Four blocks wide, with nothing in the middle; one can be aimed at from above.
+    assert(tiles(4.0, 0.3, false).len() == 36usize and hit(tiles(1.0, 0.3, false), 0.0, 0.1, 0.0))
+}
+
+@test
+fn a_large_area_has_nothing_in_the_middle_and_a_huge_one_has_gaps() {
+    // 3 by 3 by 3 without the one in the middle, and 5 by 5 by 3 without the nine in each layer.
+    assert(tiles(3.0, 3.0, false).len() == 26usize and tiles(5.0, 3.0, false).len() == 48usize)
+    let huge = tiles(20.0, 20.0, false)
+    assert(huge.len() <= 50usize and huge.len() > 40usize)
+    assert(hit(huge, 9.9, 0.1, 9.9) and hit(huge, -9.9, 0.1, -9.9))
+    assert(tiles(0.0, 1.0, false).is_empty() and tiles(1.0, 0.0, false).is_empty() and tiles(-1.0, 1.0, false).is_empty())
+    let nan = 0.0 / 0.0
+    assert(tiles(nan, 1.0, false).is_empty() and tiles(1.0, nan, false).is_empty())
+}
+
+@test
+fn where_each_block_needs_a_stand_a_large_area_is_covered_from_the_bottom() {
+    // What a door or a piece of furniture takes is whole.
+    for (width, height, all) in [(1.0, 2.0, 2usize), (2.0, 2.0, 8usize), (3.0, 1.0, 9usize), (3.0, 2.0, 18usize), (4.0, 1.0, 16usize)] {
+        assert(tiles(width, height, true).len() == all, "{width} by {height}: {tiles(width, height, true).len()}")
+    }
+    let large = tiles(3.0, 3.0, true)
+    assert(large.len() == 16usize and hit(large, 1.4, 0.1, 1.4) and hit(large, 0.0, 1.9, -1.4) and not hit(large, 0.0, 2.1, -1.4))
+    for (width, height) in [(4.0, 2.0), (6.0, 6.0), (20.0, 20.0), (1.0, 60.0), (60.0, 1.0)] {
+        let part = tiles(width, height, true)
+        assert(part.len() <= 20usize and part.len() >= 12usize, "{width} by {height}: {part.len()}")
+    }
+}

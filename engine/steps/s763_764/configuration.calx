@@ -2,9 +2,10 @@
 /// (763), going down.
 ///
 /// A 1.20.1 client is in play from the login's `success` on; a 1.20.2 server configures first.
-/// The step plays the client's part in configuration: it answers the server's keep-alives,
-/// pings and `finish_configuration` itself, keeps the registries, brand, feature flags and tags
-/// for after the play `login`, and builds 1.20.1's `login`, which carries the registries. How a
+/// The step plays the client's part in configuration: it answers the server's pings and
+/// `finish_configuration` itself, keeps the registries, brand, feature flags and tags for after
+/// the play `login`, and builds 1.20.1's `login`, which carries the registries. Keep-alives and the
+/// server's resource pack go to the client. How a
 /// host starts the two sides and what it expects from the step: `docs/dev/requests/
 /// proxy-login-47-763.md`; the facts: `docs/steps/notes/s763_764.md`.
 module steps.s763_764.configuration
@@ -116,14 +117,16 @@ impl Handler<Store> for RegistryData {
     }
 }
 
-/// Configuration `keep_alive`: answered for the client, which isn't told.
+/// Configuration `keep_alive`: the client gets it as the play packet of the same body, and answers it
+/// itself. A game leaves when it has heard nothing for 30 seconds, and the server stays in configuration
+/// for as long as the player takes to say yes to its resource pack and the game to download it.
 pub struct KeepAlive {}
 
 impl Handler<Store> for KeepAlive {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        var answer = Writer.new()
-        try ctx.r.copy_to(mut answer, 8usize)
-        ctx.to_server("keep_alive", answer)
+        var body = Writer.new()
+        ctx.r.copy_rest_to(mut body)
+        ctx.to_client("keep_alive", body)
     }
 }
 

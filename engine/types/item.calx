@@ -40,6 +40,7 @@ import nbt.tag.{Form, copy, read, write}
 import mappings.lookup.{IdMap}
 import std.nbt.{Tag}
 import types.ids.{Ids, by_name}
+import types.parts.{Parts}
 import types.patch.{CUSTOM_DATA, ITEM_NAME, Patch}
 import types.text.{copy_down, copy_nbt_down}
 import types.modifier.{id_for, uuid_for}
@@ -531,16 +532,18 @@ impl Items {
     /// `HashedSlot` from `container_click`: item, count, then component types with the hash of
     /// each value, and removed types. The hashes are passed on as they are: they are taken over
     /// the value's persistent form, which the protocol bump didn't change for the components
-    /// both sides have.
-    pub fn hashed(self, r: mut Reader, w: mut Writer) ! Error {
+    /// both sides have, but for some stacks inside a stack in 26.1. Returns whether the stack holds none.
+    pub fn hashed(self, r: mut Reader, w: mut Writer) -> bool ! Error {
         w.varint(try self.ids.item(try r.varint()))
         w.varint(try r.varint())
         let added = try r.count(MAX_LIST)
         var body = Writer.new()
         var kept = 0
+        var alone = true
         for _ in 0usize..added {
             let kind = try r.varint()
             let hash = try r.i32()
+            alone = alone and not [CONTAINER, BUNDLE_CONTENTS, CHARGED_PROJECTILES].contains(try self.canon(kind))
             if let k = try self.kind(kind) {
                 body.varint(k)
                 body.i32(hash)
@@ -550,6 +553,7 @@ impl Items {
         w.varint(kept)
         w.raw(body.into_bytes())
         try self.removed(mut r, mut w)
+        return alone
     }
 
     /// `UntrustedSlot` from `set_creative_mode_slot`: a `Slot` whose component bodies each have a
@@ -586,6 +590,27 @@ impl Items {
         patch.write(mut w)
     }
 
+    /// The `Slot` that comes next, taken apart and otherwise as it is. None if it is empty.
+    pub fn split(self, r: mut Reader) -> Parts? ! Error {
+        let count = try r.varint()
+        if count <= 0 { return none }
+        var stack = Parts { count: count, item: try r.varint(), added: [], removed: [] }
+        let added = try r.count(MAX_LIST)
+        let removed = try r.count(MAX_LIST)
+        for _ in 0usize..added {
+            let kind = try r.varint()
+            let c = try self.canon(kind)
+            let start = r.mark()
+            var unused = Writer.new()
+            _ = try self.component(c, mut r, mut unused, 0)
+            var body = Writer.new()
+            r.copy_since(start, mut body)
+            stack.added.push((kind, body.into_bytes()))
+        }
+        for _ in 0usize..removed { stack.removed.push(try r.varint()) }
+        return some(stack)
+    }
+
     /// A 1.21.4 `Slot` from `set_creative_mode_slot` as 1.21.5's `UntrustedSlot`: the same, with
     /// each component body's length in front.
     pub fn untrusted_from_slot(self, r: mut Reader, w: mut Writer) ! Error {
@@ -606,12 +631,13 @@ impl Items {
     /// component's persistent (codec) form, which this engine doesn't build. The server takes a
     /// hashed stack only as the client's view of the slot (`setRemoteSlotUnsafe`, 1.21.5 jar), so
     /// a stack whose real patch isn't empty compares unequal and the server sends the slot again:
-    /// the click itself is not affected.
-    pub fn hashed_from_slot(self, r: mut Reader, w: mut Writer) ! Error {
+    /// the click itself is not affected. Returns whether the stack had no components, so that the
+    /// server can check it.
+    pub fn hashed_from_slot(self, r: mut Reader, w: mut Writer) -> bool ! Error {
         let count = try r.varint()
         if count <= 0 {
             w.present(false)
-            return
+            return true
         }
         w.present(true)
         let item = try r.varint()
@@ -620,6 +646,7 @@ impl Items {
         w.varint(count)
         w.varint(0)
         w.varint(0)
+        return patch.is_empty()
     }
 
     /// An exact component matcher (`DataComponentExactPredicate`): a count, then components as a
@@ -1165,7 +1192,8 @@ impl Items {
             // container_loot
             0 | 22 | 47 | 57 | 66 | 78 | 79 => try nbt(mut r, mut w),
             // custom_name, item_name
-            6 | 9 => try self.text(mut r, mut w),
+            // A name is letters before 1.13, and lore before 1.14.
+            6 | 9 => try self.text(mut r, mut w, 393),
             // bucket_entity_data
             59 => try self.data(mut r, mut w),
             // Registry IDs and numbers that are the same on both sides, and colours
@@ -1187,7 +1215,7 @@ impl Items {
             LORE => {
                 let n = try list(mut r, mut w)
                 for _ in 0usize..n {
-                    try self.text(mut r, mut w)
+                    try self.text(mut r, mut w, 477)
                 }
             },
             ENCHANTMENTS | STORED_ENCHANTMENTS => {
@@ -1598,10 +1626,12 @@ impl Items {
     }
 
     // A text component. Going from 1.21.5 to 1.21.4 its click and hover events change form
-    // (`types.text`); elsewhere it is the same NBT on both sides.
-    fn text(self, r: mut Reader, w: mut Writer) ! Error {
+    // (`types.text`); elsewhere it is the same NBT on both sides. A client older than `components` has the
+    // text as letters.
+    fn text(self, r: mut Reader, w: mut Writer, components: i32 = 0) ! Error {
         if self.ids.from == 770 and self.ids.to == 769 {
             var words = Words.new(self.ids.client)
+            words.letters = self.ids.client < components
             try copy_down(mut r, mut w, mut words)
         } else {
             try nbt(mut r, mut w)
@@ -2677,7 +2707,7 @@ fn run(items: Items, hex: String, how: i32) -> String ! Error {
     match how {
         0 => try items.slot(mut r, mut w),
         1 => _ = try items.stack(mut r, mut w),
-        2 => try items.hashed(mut r, mut w),
+        2 => { _ = try items.hashed(mut r, mut w) },
         3 => try items.untrusted_slot(mut r, mut w),
         _ => try items.exact(mut r, mut w),
     }

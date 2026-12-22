@@ -206,7 +206,7 @@ fn server_serverbound(name: String, r: mut Reader) -> String ! WireError {
         let status = try r.varint()
         let p = try position(mut r, 779)
         let face = try r.i8()
-        return "{dig_status(status)} pos {p} face {face} sequence {try r.varint()}"
+        return "{dig_status(status, 779)} pos {p} face {face} sequence {try r.varint()}"
     }
     if name == "block_place" {
         let hand = try r.varint()
@@ -271,9 +271,9 @@ fn client_read(protocol: i32, name: String, bound: Bound, r: mut Reader) -> Stri
         let p = try position(mut r, protocol)
         let face = try r.i8()
         if protocol >= DIG_SEQUENCE_FROM {
-            return "{dig_status(status)} pos {p} face {face} sequence {try r.varint()}"
+            return "{dig_status(status, protocol)} pos {p} face {face} sequence {try r.varint()}"
         }
-        return "{dig_status(status)} pos {p} face {face}"
+        return "{dig_status(status, protocol)} pos {p} face {face}"
     }
     if name == "window_click" and protocol < FLATTENING {
         let window = try r.u8()
@@ -337,10 +337,13 @@ fn entity_list(r: mut Reader) -> String ! WireError {
     return parts.join(" ")
 }
 
-/// A dig status as vanilla's `ServerboundPlayerActionPacket.Action` names it.
-pub fn dig_status(status: i32) -> String {
-    let names = ["start_destroy", "abort_destroy", "stop_destroy", "drop_all_items", "drop_item", "release_use_item", "swap_item_with_offhand"]
-    if status >= 0 and status < 7 {
+/// A dig status as `ServerboundPlayerActionPacket.Action` names it in the game of this protocol. 26.3 and
+/// 26.4 each put a new one between the others (`docs/steps/notes/s776_777.md`, `s777_778.md`).
+pub fn dig_status(status: i32, protocol: i32) -> String {
+    var names = ["start_destroy", "abort_destroy", "stop_destroy", "drop_all_items", "drop_item", "release_use_item", "swap_item_with_offhand", "stab"].to_list()
+    if protocol >= 777 { names.insert(1, "change_destroy_direction") }
+    if protocol >= 778 { names.insert(7, "cancel_use_item") }
+    if status >= 0 and usize.wrap(status) < names.len() {
         return String(names[usize.wrap(status)])
     }
     return "status {status}"
@@ -465,6 +468,9 @@ fn the_server_side_of_digging_and_blocks_is_decoded() {
     w.varint(42)
     let dig = server_fields(String("block_dig"), Bound.Serverbound, w.into_bytes())
     assert(dig == "start_destroy pos 10 64 -3 face 1 sequence 42", dig)
+    // The end of a dig has another number from 26.3 on.
+    assert(dig_status(2, 776) == "stop_destroy" and dig_status(3, 777) == "stop_destroy")
+    assert(dig_status(6, 340) == "swap_item_with_offhand" and dig_status(8, 779) == "swap_item_with_offhand")
 
     var b = Writer.new()
     b.i64((i64(-1) << 38) | (i64(5) << 12) | i64(70))

@@ -164,7 +164,10 @@ pub fn block_entity_name(id: i32) -> String? {
 
 /// The compound a 1.17 block entity is sent as: its type's name, its position, then the fields
 /// of `data` (a 1.18 server sends them without these four; `BlockEntity.saveMetadata` writes
-/// them first in 1.17.1, `saveWithoutMetadata` leaves them out in 1.18).
+/// them first in 1.17.1, `saveWithoutMetadata` leaves them out in 1.18). A spawner's `SpawnData` was
+/// the mob's own data, which 1.18 put into its `entity` beside the light the mob needs
+/// (`BaseSpawner.load`, `SpawnData`, both jars). Without the mob's `id` there the client shows an
+/// empty cage and says so in its log for every frame.
 pub fn block_entity_tag(name: own String, x: i32, y: i32, z: i32, data: own Tag?) -> Tag {
     var out = LinkedMap<String, Tag>()
     out.insert(String("id"), Tag.String(name))
@@ -176,7 +179,7 @@ pub fn block_entity_tag(name: own String, x: i32, y: i32, z: i32, data: own Tag?
             if k == "id" or k == "x" or k == "y" or k == "z" {
                 continue
             }
-            out.insert(k.copy(), v.copy())
+            out.insert(k.copy(), if k == "SpawnData" { v.get(String("entity")) ?? v.copy() } else { v.copy() })
         }
     }
     return Tag.Compound(out)
@@ -597,6 +600,21 @@ fn a_block_entity_gets_its_name_and_position_first() {
     // No data at all (a 1.18 chest sends none) still gives the four.
     let Tag.Compound(bare) = block_entity_tag(String("minecraft:chest"), 0, 0, 0, none) else panic("not a compound")
     assert(bare.len() == 4usize)
+}
+
+@test
+fn a_spawner_has_its_mob_where_1_17_1_looks_for_it() {
+    let cow = compound([("id", Tag.String(String("minecraft:cow")))])
+    let light = compound([("sky_light_limit", Tag.Int(3))])
+    let spawner = compound([("Delay", Tag.Short(20)), ("SpawnData", compound([("entity", cow.copy()), ("custom_spawn_rules", light)]))])
+    let tag = block_entity_tag(String("minecraft:mob_spawner"), 1, 2, 3, some(spawner))
+    assert(tag.get(String("SpawnData"))! == cow and tag.get(String("Delay"))! == Tag.Short(20))
+}
+
+fn compound(entries: List<(str, Tag)>) -> Tag {
+    var out = LinkedMap<String, Tag>()
+    for (k, v) in entries { out.insert(String(k), v.copy()) }
+    return Tag.Compound(out)
 }
 
 @test

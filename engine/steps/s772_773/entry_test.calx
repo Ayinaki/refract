@@ -387,3 +387,52 @@ fn a_creative_spawn_egg_gets_its_type_id_back() {
     let got = up(mut t, "set_creative_slot", w)
     assert(got == ["{sb("set_creative_slot")}:002401b9090100310493010a00"], "{got}")
 }
+
+// An advancement as 1.21.10 has it, with one criterion. The display has an empty title, a stone and a background.
+fn advancement(w: mut Writer, name: str, parent: str, display: bool) {
+    w.string(String(name), MAX_STRING)
+    w.present(parent != "")
+    if parent != "" { w.string(String(parent), MAX_STRING) }
+    w.present(display)
+    if display {
+        w.raw(from_hex(String("08000008000001010000000000000101780000000000000000")))
+    }
+    w.raw(from_hex(String("0101017800")))
+}
+
+// The packet with these advancements, given up and in progress.
+fn advancements(reset: bool, added: List<(str, str, bool)>, removed: List<str>, progress: List<str>) -> Writer {
+    var w = Writer.new()
+    w.bool(reset)
+    w.count(added.len())
+    for (name, parent, display) in added { advancement(mut w, name, parent, display) }
+    w.count(removed.len())
+    for name in removed { w.string(String(name), MAX_STRING) }
+    w.count(progress.len())
+    for name in progress {
+        w.string(String(name), MAX_STRING)
+        w.raw(from_hex(String("010178010000000000000005")))
+    }
+    w.bool(true)
+    return w
+}
+
+@test
+fn advancements_the_game_never_shows_stay_with_the_server() {
+    var t = translator(State.Play)
+    let id = id_of(772, State.Play, Bound.Clientbound, "advancements")
+    // Children come before their parents here, as they may.
+    let all = advancements(true, [("r:oak", "r:root", false), ("s:mine", "s:root", true), ("r:deep", "r:oak", false), ("r:root", "", false), ("s:root", "", true), ("s:plain", "s:root", false)], [], ["r:oak", "s:mine", "r:root"])
+    let seen = advancements(true, [("s:mine", "s:root", true), ("r:root", "", false), ("s:root", "", true), ("s:plain", "s:root", false)], [], ["s:mine", "r:root"])
+    assert(send(mut t, State.Play, "advancements", all).client == ["{id}:{to_hex(seen.into_bytes())}"])
+
+    // Another recipe later. Below it lies one with a display, which goes to the root.
+    let later = advancements(false, [("r:birch", "r:root", false), ("r:toast", "r:birch", true)], ["r:oak", "s:mine"], ["r:birch", "r:toast"])
+    let told = advancements(false, [("r:toast", "r:root", true)], ["s:mine"], ["r:toast"])
+    assert(send(mut t, State.Play, "advancements", later).client == ["{id}:{to_hex(told.into_bytes())}"])
+
+    // After a reset the client knows none, and neither does the step.
+    let anew = advancements(true, [("r:birch", "x:gone", false)], [], ["r:birch"])
+    let same = advancements(true, [("r:birch", "x:gone", false)], [], ["r:birch"])
+    assert(send(mut t, State.Play, "advancements", anew).client == ["{id}:{to_hex(same.into_bytes())}"])
+}

@@ -1,0 +1,456 @@
+/// Where a display is, what a client before 1.19.4 can show of it, and where that goes. `displays` says it
+/// in packets.
+///
+/// 1.19.4 draws a text display's lines every 10 pixels of 1/40 block, the last one right above the display's
+/// position (`TextDisplayRenderer.renderInner`), its letters 2 to 10 pixels up. A name has the top of its
+/// letters half a block above a marker's feet (`EntityRenderer.renderNameTag`, the same from 1.8 to 1.19.3).
+///
+/// A block display has its block's corner at the display, an item display the middle of its item, turned
+/// around (`BlockDisplayRenderer`, `ItemDisplayRenderer`, 26.4.1 jar). A stand has what it wears around its
+/// head's joint (`CustomHeadLayer`, `ArmorStandModel`, 1.8.9 to 1.19.4).
+module steps.s761_762.display
+
+import std.math
+import steps.s761_762.area.{Offset, Sort}
+import steps.s761_762.heads.{Heads}
+import wire.{Uuid, angle_to_degrees}
+
+/// `Display.BillboardConstraints`: which way a display faces. `FIXED` turns with its own yaw and
+/// pitch, `HORIZONTAL` with its own yaw. The other two face the player.
+pub const FIXED: u8 = 0
+const HORIZONTAL: u8 = 2
+
+/// Letters whose alpha is from 4 to 25 aren't drawn (`rendertype_text.fsh` leaves out what is under a
+/// tenth), and 0 to 3 count as opaque (`Font.adjustColor`).
+const UNSEEN_FROM: u8 = 4
+const UNSEEN_TO: u8 = 25
+
+/// From one line to the next, and from a marker's feet up to the middle of its name.
+const SPACING: f64 = 0.25
+const NAME_AT: f64 = 0.4
+/// The middle of the letters of a display's last line, above the display.
+const LETTERS_AT: f64 = 0.15
+
+/// A dropped item is this far above its place on average, as it goes up and down (`ItemEntityRenderer`).
+const DROPPED_AT: f64 = 0.35
+/// The size of a dropped block. A flat item is twice that.
+const DROPPED: f64 = 0.25
+
+/// How big a block or a mob's head on a stand's head is, how far its middle is from the head's joint, and
+/// how high the joint is: of a stand, and of a small one, whose head is seven tenths of that.
+const BLOCK: f64 = 0.625
+const BLOCK_AT: f64 = 0.25
+const HEAD: f64 = 0.59375
+const HEAD_AT: f64 = 0.296875
+const JOINT: f64 = 1.4385
+const SMALL: f64 = 0.7
+const SMALL_JOINT: f64 = 0.72575
+
+/// A block display smaller than this isn't shown. Many small ones together make one thing, and as blocks of
+/// the size a stand can wear they would hide it.
+const LEAST: f64 = 0.2
+
+/// How deep displays may ride on displays.
+pub const MOST_DEEP: i32 = 16
+
+/// How big a block is in each `ItemDisplayContext`: none, the four hands, head, gui, ground, fixed (`block/block.json`).
+const CONTEXTS: [f64; 9] = [1.0, 0.375, 0.375, 0.4, 0.4, 1.0, 0.625, 0.25, 0.5]
+
+pub type Vec3 = (f64, f64, f64)
+/// x, y, z and w.
+pub type Quat = (f64, f64, f64, f64)
+
+pub enum Kind {
+    Text
+    Item
+    Block
+    /// An `interaction`, which has nothing to see but takes clicks (`area`).
+    Area
+}
+
+/// What the client is shown.
+pub enum Form {
+    /// Nothing, with a stand where the display is, for who rides it.
+    Nothing
+    Lines
+    /// An item as if somebody dropped it.
+    Dropped
+    /// On the head of a stand, a small one or not.
+    Worn(bool)
+}
+
+/// A thing of a click area that the client has.
+pub struct Placed {
+    pub id: i32
+    /// The stand it rides, which keeps it from falling.
+    pub under: i32?
+    pub sort: Sort
+    pub at: Vec3
+}
+
+/// A display the client knows as armor stands.
+pub struct Shown {
+    pub kind: Kind
+    pub uuid: Uuid
+    pub at: Vec3
+    pub yaw: u8
+    pub pitch: u8
+    pub translation: Vec3 = (0.0, 0.0, 0.0)
+    pub scale: Vec3 = (1.0, 1.0, 1.0)
+    pub left: Quat = (0.0, 0.0, 0.0, 1.0)
+    pub right: Quat = (0.0, 0.0, 0.0, 1.0)
+    pub billboard: u8 = FIXED
+    pub view_range: f32 = 1.0
+    pub glows: bool = false
+    pub opacity: u8 = 255
+    pub text: String = ""
+    pub width: i32 = 200
+    /// The item, or the one that shows the block, as 1.19.3 reads a stack. Empty for none.
+    pub stack: List<u8> = []
+    /// How that is drawn on a head (`worn.WORN`), and flat if there is no saying.
+    pub worn: rune = 'f'
+    /// How the state of a block turns its model about the middle.
+    pub state: Quat = (0.0, 0.0, 0.0, 1.0)
+    pub context: u8 = 0
+    /// How wide and how high a click area is (`Interaction.DEFAULT_WIDTH`, `DEFAULT_HEIGHT`, 1.19.4 jar).
+    pub size: (f64, f64) = (1.0, 1.0)
+    /// What it rides, if that isn't a display. One that rides a display is where that is.
+    pub vehicle: i32? = none
+    /// The display it rides.
+    pub on: i32? = none
+    /// Who rides it and isn't a display.
+    pub riders: List<i32> = []
+
+    // What the client has: where the first stand is if it doesn't ride, the lines from the top as components in JSON (an empty one
+    // isn't shown), the stands after the first, the dropped item, and what the first wears with its pose.
+    pub stood: Vec3? = none
+    pub lines: List<String> = [String()]
+    pub others: List<i32> = []
+    pub dropped: i32? = none
+    pub wears: bool = false
+    pub posed: (bool, Vec3) = (false, (0.0, 0.0, 0.0))
+    pub tiles: List<Placed> = []
+}
+
+/// The displays of one connection.
+pub struct Displays {
+    pub known: Map<i32, Shown>
+    /// Those that ride an entity, by its ID.
+    pub carried: Map<i32, List<i32>>
+    /// The next ID for what the server doesn't know of.
+    pub next: i32
+    pub heads: Heads
+    /// The things click areas are made of, by their own IDs: whose each is, and how far from the area's place.
+    pub tiles: Map<i32, (i32, Offset)>
+}
+
+impl Displays {
+    pub fn new() -> Displays {
+        return Displays { known: Map<i32, Shown>(), carried: Map<i32, List<i32>>(), next: i32.MIN, heads: Heads.new(), tiles: Map<i32, (i32, Offset)>() }
+    }
+
+    /// Forgets them all: the client has dropped its entities.
+    pub fn clear(mut self) {
+        self.known = Map<i32, Shown>()
+        self.carried = Map<i32, List<i32>>()
+        self.tiles = Map<i32, (i32, Offset)>()
+    }
+
+    pub fn has(self, entity: i32) -> bool {
+        return self.known.contains(entity)
+    }
+
+    /// Whether `shown` stays where the server says it is: neither it nor what carries it rides something that moves
+    /// by itself.
+    pub fn rests(self, shown: Shown) -> bool {
+        if shown.vehicle != none { return false }
+        var under = shown.on
+        for _ in 0..MOST_DEEP {
+            let id = under else return true
+            let it = self.known.find(id) else return true
+            if it.vehicle != none { return false }
+            under = it.on
+        }
+        return false
+    }
+
+    pub fn id(mut self) -> i32 {
+        self.next += 1
+        return self.next - 1
+    }
+}
+
+impl Shown {
+    /// Where the things are that ride it: on top of a click area, and in the place of a display, which has no size.
+    pub fn top(self) -> Vec3 {
+        return if self.kind == Kind.Area { add(self.at, (0.0, self.size.1, 0.0)) } else { self.at }
+    }
+
+    /// Where the first stand of a click area is, for a player who sits on it. The server has a rider's feet 0.6 below the top
+    /// (`Avatar.DEFAULT_VEHICLE_ATTACHMENT`, 26.4.1 jar), the client 0.35 below the stand (`Player.getMyRidingOffset`,
+    /// 1.19.3 jar).
+    pub fn seat(self) -> Vec3 {
+        return add(self.top(), (0.0, -0.25, 0.0))
+    }
+
+    /// The ID of the stand of line `i`.
+    pub fn id(self, entity: i32, i: usize) -> i32 {
+        return if i == 0usize { entity } else { self.others[i - 1usize] }
+    }
+
+    pub fn form(self) -> Form {
+        let (x, y, z) = self.scale
+        if self.kind == Kind.Area or not (self.view_range > 0.0) { return Form.Nothing }
+        if self.kind == Kind.Text {
+            let drawn = x != 0.0 and y != 0.0 and (self.opacity < UNSEEN_FROM or self.opacity > UNSEEN_TO)
+            return if drawn { Form.Lines } else { Form.Nothing }
+        }
+        if self.stack.is_empty() { return Form.Nothing }
+        if self.worn == 'f' {
+            // It may well be flat in one direction.
+            let drawn = (x != 0.0 and y != 0.0) or (x != 0.0 and z != 0.0) or (y != 0.0 and z != 0.0)
+            return if drawn { Form.Dropped } else { Form.Nothing }
+        }
+        let size = math.cbrt((x * y * z).abs()) * self.unit()
+        if size == 0.0 or (self.kind == Kind.Block and size < LEAST) { return Form.Nothing }
+        // On something that moves by itself only what rides along can stay with it, and a head is too high.
+        if self.vehicle != none { return Form.Dropped }
+        let whole = if self.worn == 'h' { HEAD } else { BLOCK }
+        if self.kind == Kind.Item and size * size < whole * SMALL * DROPPED { return Form.Dropped }
+        return Form.Worn(size * size < whole * whole * SMALL)
+    }
+
+    // How big the thing is at a scale of 1.
+    fn unit(self) -> f64 {
+        let context = if self.context < 9 { CONTEXTS[usize(self.context)] } else { 1.0 }
+        return if self.worn == 'h' { context / 2.0 } else { context }
+    }
+
+    /// Whether what is shown moves or turns when the display turns.
+    pub fn turns(self) -> bool {
+        if self.kind != Kind.Text and self.worn != 'f' { return self.billboard == FIXED or self.billboard == HORIZONTAL }
+        let (x, y, z) = self.translation
+        let aside = x != 0.0 or z != 0.0
+        return (self.billboard == HORIZONTAL and aside) or (self.billboard == FIXED and (aside or y != 0.0))
+    }
+
+    /// Where the stand of line `i` of `n` goes.
+    pub fn line(self, i: usize, n: usize) -> Vec3 {
+        let (_, up, _) = self.scale
+        let last = f64(i32.wrap(n) - 1)
+        let middle = up * (last * SPACING / 2.0 + LETTERS_AT)
+        return add(self.moved(self.translation), (0.0, middle + (last / 2.0 - f64(i32.wrap(i))) * SPACING - NAME_AT, 0.0))
+    }
+
+    /// Where the stand goes that a dropped item rides.
+    pub fn under(self) -> Vec3 {
+        let middle = if self.kind == Kind.Block { self.transformed((0.5, 0.5, 0.5)) } else { self.translation }
+        return add(self.moved(middle), (0.0, -DROPPED_AT, 0.0))
+    }
+
+    /// Where the stand goes that wears it, and how its head is turned, in degrees. The stand itself looks
+    /// north (`NORTH`), so that a block on it does what the block of a display does.
+    pub fn wearer(self, small: bool) -> (Vec3, Vec3) {
+        // A mob's head lies on the ground of its block.
+        let middle = match self.kind {
+            Kind.Block => self.transformed((0.5, 0.5, 0.5)),
+            _ => if self.worn == 'h' { self.transformed((0.0, -0.25, 0.0)) } else { self.translation },
+        }
+        var turned = product(product(self.facing(), self.left), self.right)
+        // A block on a head looks the way it was placed, an item in a display is turned around, and a mob's head looks
+        // the way the stand does in both.
+        if self.kind == Kind.Item and self.worn != 'h' { turned = product(turned, HALF) }
+        if self.kind == Kind.Block { turned = product(turned, self.state) }
+        // What its model does to it on a head is undone first.
+        match self.worn {
+            'r' => { turned = product(turned, (0.0, -QUARTER, 0.0, QUARTER)) },
+            't' => { turned = product(turned, HALF) },
+            'l' => { turned = product(turned, (0.0, QUARTER, 0.0, QUARTER)) },
+            _ => {},
+        }
+        let part = if small { SMALL } else { 1.0 }
+        let (x, y, z) = rotated(turned, (0.0, part * (if self.worn == 'h' { HEAD_AT } else { BLOCK_AT }), 0.0))
+        let joint = if small { SMALL_JOINT } else { JOINT }
+        return (add(self.moved(middle), (-x, -y - joint, -z)), pose(turned))
+    }
+
+    // What the four parts of a display's transformation make of `v`.
+    fn transformed(self, v: Vec3) -> Vec3 {
+        let (x, y, z) = rotated(self.right, v)
+        let (sx, sy, sz) = self.scale
+        return add(self.translation, rotated(self.left, (x * sx, y * sy, z * sz)))
+    }
+
+    // The place in the world of `v` on the display.
+    fn moved(self, v: Vec3) -> Vec3 {
+        return add(self.at, rotated(self.facing(), v))
+    }
+
+    // `DisplayRenderer.calculateOrientation`: about the vertical by the yaw, after the pitch.
+    fn facing(self) -> Quat {
+        let pitch = if self.billboard == FIXED { radians(self.pitch) / 2.0 } else { 0.0 }
+        let yaw = if self.billboard == FIXED or self.billboard == HORIZONTAL { -radians(self.yaw) / 2.0 } else { 0.0 }
+        return product((0.0, math.sin(yaw), 0.0, math.cos(yaw)), (math.sin(pitch), 0.0, 0.0, math.cos(pitch)))
+    }
+}
+
+/// Which way a stand looks that wears something: 180 degrees.
+pub const NORTH: u8 = 128
+
+/// Half a turn about the vertical, and the sine and cosine of half a quarter turn.
+const HALF: Quat = (0.0, 1.0, 0.0, 0.0)
+const QUARTER: f64 = 0.7071067811865476
+
+/// The turn a block's state gives its model, of `x` and then `y` quarters (`BlockModelRotation`, 1.19.4 jar).
+pub fn quarters(turn: (i32, i32)) -> Quat {
+    let (x, y) = turn
+    let (half_x, half_y) = (f64(-x) * math.PI / 4.0, f64(-y) * math.PI / 4.0)
+    return product((0.0, math.sin(half_y), 0.0, math.cos(half_y)), (math.sin(half_x), 0.0, 0.0, math.cos(half_x)))
+}
+
+fn radians(angle: u8) -> f64 {
+    return f64(angle_to_degrees(angle)) * math.PI / 180.0
+}
+
+pub fn add(a: Vec3, b: Vec3) -> Vec3 {
+    let (ax, ay, az) = a
+    let (bx, by, bz) = b
+    return (ax + bx, ay + by, az + bz)
+}
+
+fn product(a: Quat, b: Quat) -> Quat {
+    let (ax, ay, az, aw) = a
+    let (bx, by, bz, bw) = b
+    return (
+        aw * bx + ax * bw + ay * bz - az * by,
+        aw * by - ax * bz + ay * bw + az * bx,
+        aw * bz + ax * by - ay * bx + az * bw,
+        aw * bw - ax * bx - ay * by - az * bz,
+    )
+}
+
+fn rotated(q: Quat, v: Vec3) -> Vec3 {
+    let (x, y, z) = v
+    let (qx, qy, qz, qw) = q
+    let (rx, ry, rz, _) = product(product(q, (x, y, z, 0.0)), (-qx, -qy, -qz, qw))
+    return (rx, ry, rz)
+}
+
+// The pose of a stand's head that turns what is on it by `q`. A model is drawn with x and y turned over, and its
+// parts turn about x first, then y, then z (`ModelPart.translateAndRotate`).
+fn pose(q: Quat) -> Vec3 {
+    let (x, y, z, w) = q
+    let about_x = math.atan2(2.0 * (w * x + y * z), 1.0 - 2.0 * (x * x + y * y))
+    let about_y = math.asin((2.0 * (w * y - z * x)).max(-1.0).min(1.0))
+    let about_z = math.atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z))
+    let degrees = 180.0 / math.PI
+    // Subtracted, as a minus sign would make a zero one below zero.
+    return (0.0 - about_x * degrees, 0.0 - about_y * degrees, about_z * degrees)
+}
+
+fn near(at: Vec3, wanted: Vec3) -> bool {
+    let (x, y, z) = at
+    let (wx, wy, wz) = wanted
+    return (x - wx).abs() < 0.001 and (y - wy).abs() < 0.001 and (z - wz).abs() < 0.001
+}
+
+fn example(kind: Kind) -> Shown {
+    return Shown { kind: kind, uuid: Uuid { most: 0, least: 0 }, at: (10.0, 64.0, 20.0), yaw: 0, pitch: 0 }
+}
+
+@test
+fn a_line_is_as_high_as_1_19_4_draws_it() {
+    var text = example(Kind.Text)
+    // One line: its letters end 0.15 up. Two: a line apart, and the last one still there.
+    assert(near(text.line(0usize, 1usize), (10.0, 63.75, 20.0)))
+    assert(near(text.line(0usize, 2usize), (10.0, 64.0, 20.0)) and near(text.line(1usize, 2usize), (10.0, 63.75, 20.0)))
+    // At twice the size the middle of the text is twice as high, and the lines stay a name's distance apart.
+    text.scale = (2.0, 2.0, 2.0)
+    assert(near(text.line(0usize, 1usize), (10.0, 63.9, 20.0)))
+    assert(near(text.line(0usize, 2usize), (10.0, 64.275, 20.0)))
+    // A quarter turn, and one block ahead.
+    text.scale = (1.0, 1.0, 1.0)
+    text.translation = (0.0, 0.0, 1.0)
+    text.yaw = 64
+    assert(near(text.line(0usize, 1usize), (9.0, 63.75, 20.0)) and text.turns())
+    text.billboard = 3
+    assert(near(text.line(0usize, 1usize), (10.0, 63.75, 21.0)) and not text.turns())
+}
+
+@test
+fn a_worn_block_has_the_place_and_the_turn_of_the_displays_block() {
+    var block = example(Kind.Block)
+    block.stack = [1]
+    block.worn = 'b'
+    assert(block.form() == Form.Worn(false))
+    // The middle of the block is half a block from its corner.
+    let (at, turned) = block.wearer(false)
+    assert(near(at, (10.5, 64.5 - 0.25 - 1.4385, 20.5)) and near(turned, (0.0, 0.0, 0.0)))
+    // A quarter turn to the west: its north side looks east, as does the head of who looks north and turns it by 90.
+    block.yaw = 64
+    let (west, quarter) = block.wearer(false)
+    assert(near(west, (9.5, 62.8115, 20.5)) and near(quarter, (0.0, 90.0, 0.0)))
+    // Tipped over to the front, about x: the joint is behind the middle, and no longer under it.
+    block.yaw = 0
+    block.left = (0.7071067811865476, 0.0, 0.0, 0.7071067811865476)
+    let (tipped, front) = block.wearer(false)
+    assert(near(tipped, (10.5, 63.5 - 1.4385, 20.25)) and near(front, (-90.0, 0.0, 0.0)), "{tipped} {front}")
+    // Half the size is nearer to what a small stand wears. A tenth is too little to show.
+    block.left = (0.0, 0.0, 0.0, 1.0)
+    block.scale = (0.5, 0.5, 0.5)
+    assert(block.form() == Form.Worn(true) and near(block.wearer(true).0, (10.25, 64.25 - 0.175 - 0.72575, 20.25)))
+    block.scale = (0.1, 0.1, 0.1)
+    assert(block.form() == Form.Nothing)
+    // On a mob it rides along as an item.
+    block.scale = (1.0, 1.0, 1.0)
+    block.vehicle = some(5)
+    assert(block.form() == Form.Dropped)
+}
+
+@test
+fn a_blocks_state_turns_it_about_its_middle() {
+    var block = example(Kind.Block)
+    block.stack = [1]
+    block.worn = 'b'
+    for (turn, front, top) in [
+        // To the east, as a furnace is: its front goes from the north to the east.
+        ((0, 1), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)),
+        ((0, 2), (0.0, 0.0, 1.0), (0.0, 1.0, 0.0)),
+        // Down and up, as a dispenser is, and a log along x.
+        ((1, 0), (0.0, -1.0, 0.0), (0.0, 0.0, -1.0)),
+        ((3, 0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
+        ((1, 1), (0.0, -1.0, 0.0), (1.0, 0.0, 0.0)),
+    ] {
+        block.state = quarters(turn)
+        assert(near(rotated(block.state, (0.0, 0.0, -1.0)), front) and near(rotated(block.state, (0.0, 1.0, 0.0)), top), "{turn}")
+    }
+    block.state = quarters((0, 1))
+    let (at, turned) = block.wearer(false)
+    assert(near(at, (10.5, 64.5 - 0.25 - 1.4385, 20.5)) and near(turned, (0.0, 90.0, 0.0)), "{at} {turned}")
+}
+
+@test
+fn an_item_is_dropped_there_unless_a_head_can_wear_it() {
+    var item = example(Kind.Item)
+    assert(item.form() == Form.Nothing)
+    item.stack = [1]
+    item.translation = (0.0, 1.0, 0.0)
+    assert(item.form() == Form.Dropped and near(item.under(), (10.0, 64.65, 20.0)))
+    item.scale = (1.0, 1.0, 0.0)
+    assert(item.form() == Form.Dropped)
+    item.scale = (1.0, 0.0, 0.0)
+    assert(item.form() == Form.Nothing)
+    // A mob's head has half the size of its block and lies on the ground of it. It looks north, as the stand does.
+    item.scale = (1.0, 1.0, 1.0)
+    item.worn = 'h'
+    let (at, turned) = item.wearer(false)
+    assert(item.form() == Form.Worn(false) and near(at, (10.0, 65.0 - 0.25 - 0.296875 - 1.4385, 20.0)))
+    assert(near(turned, (0.0, 0.0, 0.0)), "{turned}")
+    // A block is turned around.
+    item.worn = 'b'
+    let (_, around) = item.wearer(false)
+    assert(near(around, (0.0, 180.0, 0.0)) or near(around, (180.0, 0.0, 180.0)) or near(around, (-180.0, 0.0, 180.0)), "{around}")
+    // One as if it lay on the ground is as small as a dropped one.
+    item.context = 7
+    assert(item.form() == Form.Dropped)
+}

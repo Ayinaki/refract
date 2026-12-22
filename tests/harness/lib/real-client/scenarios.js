@@ -1,5 +1,6 @@
 // What a real client is made to do. Each scenario gets the player from player.js.
 
+import { showGallery } from './gallery.js'
 import { expect, fromMiddle, slotPoint } from './player.js'
 
 /** Looks around, says something, walks a little and stays for a minute. */
@@ -232,11 +233,11 @@ async function showItems (t, items, names) {
 }
 
 /**
- * A scene somebody asked for. `scene` is `{ commands, blocks, on, items, names, steps, shots }`,
+ * A scene somebody asked for. `scene` is `{ world, own, commands, gallery, blocks, on, items, names, steps, shots }`,
  * each part optional and played in that order. See docs/dev/REAL_CLIENTS.md.
  */
 export function sceneFrom (scene) {
-  const known = ['commands', 'blocks', 'on', 'items', 'names', 'steps', 'shots']
+  const known = ['world', 'operator', 'own', 'commands', 'gallery', 'blocks', 'on', 'items', 'names', 'steps', 'shots']
   const odd = Object.keys(scene).filter(k => !known.includes(k))
   if (odd.length) throw new Error(`a scene has no ${odd.join(', ')}; it has ${known.join(', ')}`)
   const before = (scene.commands ?? []).map(command => ({ command }))
@@ -244,11 +245,14 @@ export function sceneFrom (scene) {
   for (const s of scene.shots ?? []) steps.push({ stand: s.from, look: s.look }, { wait: s.wait ?? 1000 }, { shot: s.name })
   return async (t) => {
     await play(t, before)
+    if (scene.gallery) await showGallery(t, scene.gallery)
     if (scene.blocks) await showBlocks(t, scene.blocks, scene.on ?? 'grass_block')
     if (scene.items) await showItems(t, scene.items, scene.names)
     await play(t, steps)
   }
 }
+
+const BUTTONS = { left: 1, right: 3 }
 
 /** Plays steps one after another. The first key of a step says what it does. */
 async function play (t, steps) {
@@ -263,10 +267,12 @@ async function play (t, steps) {
         case 'shot': t.shot(step.shot); break
         case 'key': display.key(step.key); await t.sleep(300); break
         case 'hold': display.keyDown(step.hold); await t.sleep(step.ms); display.keyUp(step.hold); break
+        case 'press': (BUTTONS[step.press] ? display.buttonDown(BUTTONS[step.press]) : display.keyDown(step.press)); break
+        case 'release': (BUTTONS[step.release] ? display.buttonUp(BUTTONS[step.release]) : display.keyUp(step.release)); break
         case 'left':
         case 'right':
           if (step.held) { display.keyDown(step.held); await t.sleep(300) }
-          await (kind === 'left' ? client.leftClick(step.left) : client.rightClick(step.right))
+          await client[`${kind}Click`](step[kind], step.shot && (() => t.shot(step.shot)))
           if (step.held) display.keyUp(step.held)
           break
         case 'click': await t.click(step.click, step.slot, step.button, step); break

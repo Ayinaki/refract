@@ -3,7 +3,9 @@ import fs from 'node:fs'
 import test from 'node:test'
 import { embedded, inputs, resolve, runs } from './build.js'
 import { CLIENTS, meta } from './clients.js'
+import { Files } from './files.js'
 import { faults } from './verify.js'
+import { wornModel } from './worn.js'
 
 const HERE = new URL('./', import.meta.url)
 const engine = name => new URL(`../../engine/gen/${name}`, import.meta.url)
@@ -23,6 +25,62 @@ test('every item a game from 1.14 on lacks has a look', () => {
   for (const p of made.packs.filter(p => p.protocols[0] >= 477)) assert.equal(p.items, p.missingItems, p.version)
 })
 
+test('from 1.9 to 1.13.2 the items that don\'t stack have a look', () => {
+  const all = CLIENTS.filter(c => c.protocols[0] > 47 && c.protocols[0] < 477)
+  const packs = made.packs.filter(p => p.protocols[0] > 47 && p.protocols[0] < 477)
+  assert.deepEqual(packs.map(p => p.version), all.map(c => c.version))
+  for (const p of packs) assert.ok(p.items > 90, p.version)
+})
+
+test('a model goes by how worn a stack is, and a real one looks like itself', () => {
+  const jar = json => ({ version: 'test', json: () => json, read: () => Buffer.from(JSON.stringify(json)) })
+  // As the game does it: the last whose every number is reached.
+  const seen = ({ json }, damage, damaged, more = {}) => {
+    const has = { damage: damage / 250, damaged: damaged ? 1 : 0, ...more }
+    return json.overrides.findLast(o => Object.entries(o.predicate).every(([k, v]) => (has[k] ?? 0) >= v))?.model ?? 'itself'
+  }
+  const own = { parent: 'item/handheld', textures: { layer0: 'item/x' } }
+  const model = wornModel({ newest: jar(own), client: jar(own) }, 'x', 250, ['copper', 'disc'], 1)
+  assert.deepEqual([0, 1, 2, 3, 200].map(n => seen(model, n, false)), ['itself', 'copper', 'disc', 'item/x', 'item/x'])
+  // The numbers of engine/textures/worn.calx: a stretch is 10 long, and 3 to 5 of each show the look.
+  assert.deepEqual([1, 2, 3, 5, 6, 10, 16, 18, 122, 123, 125, 126, 249].map(n => seen(model, n, true)),
+    ['item/x', 'item/x', 'copper', 'copper', 'item/x', 'item/x', 'item/x', 'item/x', 'item/x', 'copper', 'copper', 'item/x', 'item/x'])
+  // A bow that is drawn looks drawn, worn or not.
+  const bow = { ...own, overrides: [{ predicate: { pulling: 1 }, model: 'drawn' }] }
+  const both = wornModel({ newest: jar(own), client: jar(bow) }, 'x', 250, ['crossbow'], 1)
+  assert.deepEqual([[0, false], [40, false], [40, true], [43, true]].map(([n, d]) => seen(both, n, d, { pulling: 1 })), ['drawn', 'drawn', 'drawn', 'crossbow'])
+  assert.throws(() => wornModel({ newest: jar(own), client: jar(own) }, 'x', 20, Array(6).fill('y'), 6), /don't fit/)
+})
+
+test('a picture a game before 1.13 misreads is written anew for it', () => {
+  const png = (color, chunk = '') => Buffer.concat([Buffer.alloc(25), Buffer.from([color]), Buffer.from(chunk)])
+  const pictures = { gray: png(0), clear: png(0, 'tRNS'), faint: png(4), hole: png(2, 'tRNS'), full: png(6), color: png(2), palette: png(3, 'tRNS') }
+  const newest = { has: file => !file.endsWith('.mcmeta'), read: file => pictures[/(\w+)\.png$/.exec(file)[1]] }
+  const kinds = protocol => {
+    const files = new Files(newest, { has: () => false }, protocol)
+    for (const name of Object.keys(pictures)) files.texture(`item/${name}`)
+    return [...files.files.values()].map(f => f.kind)
+  }
+  assert.deepEqual(kinds(340), [2, 2, 2, 2, 1, 1, 1])
+  assert.deepEqual(kinds(393), [1, 1, 1, 1, 1, 1, 1])
+})
+
+test('the page about blocks has the counts of the packs', () => {
+  const page = fs.readFileSync(new URL('../../docs/BLOCK_LOOKS.md', import.meta.url), 'utf8')
+  const rows = page.split('\n').filter(l => / \| \*\*\d+\*\* \| /.test(l)).map(l => l.split('|').slice(1, -1).map(c => c.trim()))
+  const packs = made.packs.filter(p => p.blocks)
+  assert.ok(packs.length)
+  assert.deepEqual(packs.map(p => p.version), CLIENTS.filter(c => c.blocks).map(c => c.version))
+  for (const [i, { version, blocks: b }] of packs.entries()) {
+    const [name, missing, shown, ...rest] = rows[i]
+    assert.ok(name.endsWith(version), `${name} is ${version}`)
+    assert.deepEqual([Number(missing), shown, rest.at(-1)], [b.missing, `**${b.shown}**`, `${b.used} of ${b.spare}`])
+    const left = Object.values(b.left).reduce((n, m) => n + m, 0)
+    assert.equal(rest.slice(0, -1).reduce((n, c) => n + Number(c), 0), left)
+    assert.equal(b.shown + left, b.missing)
+  }
+})
+
 test('nothing of Mojang\'s is here, and it is fetched from them', () => {
   const recipe = fs.readFileSync(engine('textures.bin')).toString('latin1')
   assert.match(recipe.slice(0, 200), /https:\/\/piston-data\.mojang\.com\/v1\/objects\/[0-9a-f]{40}\/client\.jar/)
@@ -34,6 +92,23 @@ test('nothing of Mojang\'s is here, and it is fetched from them', () => {
 test('a game is told its own format, in the words it knows', () => {
   assert.deepEqual(Object.keys(meta(6).pack), ['pack_format', 'description'])
   assert.deepEqual(Object.keys(meta(69).pack), ['min_format', 'max_format', 'description'])
+})
+
+test('worn armor has the layers the game knows, in the file it reads', () => {
+  const jar = files => ({ files, has: f => f in files, list: at => Object.keys(files).filter(f => f.startsWith(at)), json: f => files[f] })
+  const copper = { layers: { humanoid: [{ texture: 'minecraft:copper' }], nautilus_body: [{ texture: 'minecraft:copper' }] } }
+  for (const [protocol, folder] of [[768, 'models/equipment'], [769, 'equipment']]) {
+    const files = new Files(jar({ 'equipment/copper.json': copper }), jar({ [`${folder}/iron.json`]: { layers: { humanoid: [] } } }), protocol)
+    assert.equal(files.equipment('copper', 'horse_body'), undefined)
+    assert.equal(files.files.size, 0)
+    assert.equal(files.equipment('copper', 'humanoid'), 'minecraft:copper')
+    assert.deepEqual([...files.files.keys()], [`assets/minecraft/${folder}/copper.json`, 'assets/minecraft/textures/entity/equipment/humanoid/copper.png'])
+    assert.deepEqual(files.files.get(`assets/minecraft/${folder}/copper.json`).json, { layers: { humanoid: [{ texture: 'minecraft:copper' }] } })
+    // One the game has a file for goes beside it.
+    const own = new Files(jar({ 'equipment/copper.json': copper }), jar({ [`${folder}/copper.json`]: { layers: { humanoid: [] } } }), protocol)
+    assert.equal(own.equipment('copper', 'humanoid'), 'refract:copper')
+    assert.equal([...own.files.keys()][0], `assets/refract/${folder}/copper.json`)
+  }
 })
 
 test('what a pack lacks is found', () => {

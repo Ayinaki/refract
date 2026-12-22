@@ -16,56 +16,56 @@ stacks that don't come back whole when a creative player moves them.
 
 | Version | Not in that game | Broken | Another kind | Block or item | Held back | Used another way | Stack size | Durability | Material | Known word in English | Changed on the way back |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 1.8 to 1.8.9 | 1134 | 0 | 160 | 106 | 0 | 30 | 51 | 1 | 131 | 21 | 15362 of 31000 |
-| 1.9 | 1097 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 137 | 22 | 15351 of 31000 |
-| 1.9.1 | 1097 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 137 | 22 | 15351 of 31000 |
-| 1.9.2 | 1097 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 137 | 22 | 15351 of 31000 |
-| 1.9.3 to 1.9.4 | 1097 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 137 | 22 | 15351 of 31000 |
-| 1.10 to 1.10.2 | 1090 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 136 | 21 | 15351 of 31000 |
-| 1.11 | 1058 | 0 | 130 | 97 | 0 | 29 | 34 | 1 | 119 | 22 | 15349 of 31000 |
-| 1.11.1 to 1.11.2 | 1057 | 0 | 130 | 97 | 0 | 29 | 34 | 1 | 119 | 22 | 15348 of 31000 |
-| 1.12 | 992 | 0 | 130 | 97 | 0 | 28 | 34 | 1 | 103 | 22 | 15348 of 31000 |
-| 1.12.1 | 992 | 0 | 130 | 97 | 0 | 28 | 34 | 1 | 103 | 22 | 15348 of 31000 |
-| 1.12.2 | 992 | 0 | 130 | 97 | 0 | 28 | 34 | 1 | 103 | 22 | 15348 of 31000 |
-| 1.13 | 901 | 0 | 110 | 77 | 0 | 27 | 33 | 1 | 101 | 13 | 13498 of 31000 |
-| 1.13.1 | 896 | 0 | 110 | 77 | 0 | 27 | 33 | 1 | 101 | 13 | 13498 of 31000 |
-| 1.13.2 | 896 | 0 | 110 | 77 | 0 | 27 | 33 | 1 | 101 | 13 | 13498 of 31000 |
-| 1.14 | 809 | 0 | 93 | 64 | 0 | 27 | 23 | 1 | 99 | 15 | 11813 of 31000 |
-| 1.14.1 | 809 | 0 | 93 | 64 | 0 | 27 | 23 | 1 | 99 | 15 | 11813 of 31000 |
-| 1.14.2 | 809 | 0 | 93 | 64 | 0 | 27 | 23 | 1 | 99 | 15 | 11813 of 31000 |
-| 1.14.3 | 809 | 0 | 93 | 64 | 0 | 27 | 23 | 1 | 99 | 15 | 11813 of 31000 |
-| 1.14.4 | 809 | 0 | 93 | 64 | 0 | 27 | 23 | 1 | 99 | 15 | 11813 of 31000 |
-| 1.15 | 802 | 0 | 93 | 64 | 0 | 27 | 22 | 1 | 98 | 15 | 11813 of 31000 |
-| 1.15.1 | 802 | 0 | 93 | 64 | 0 | 27 | 22 | 1 | 98 | 15 | 11813 of 31000 |
-| 1.15.2 | 802 | 0 | 93 | 64 | 0 | 27 | 22 | 1 | 98 | 15 | 11813 of 31000 |
-| 1.16 | 711 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 96 | 13 | 11813 of 31000 |
-| 1.16.1 | 711 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 96 | 13 | 11813 of 31000 |
-| 1.16.2 | 710 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 96 | 13 | 11813 of 31000 |
-| 1.16.3 | 710 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 96 | 13 | 11813 of 31000 |
-| 1.16.4 to 1.16.5 | 710 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 96 | 13 | 11813 of 31000 |
-| 1.17 | 586 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 83 | 13 | 11813 of 31000 |
-| 1.17.1 | 586 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 83 | 13 | 11813 of 31000 |
-| 1.18 to 1.18.1 | 585 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 83 | 12 | 11813 of 31000 |
-| 1.18.2 | 585 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 83 | 12 | 11813 of 31000 |
-| 1.19 | 534 | 0 | 27 | 25 | 0 | 8 | 19 | 1 | 77 | 11 | 11813 of 31000 |
-| 1.19.1 to 1.19.2 | 534 | 0 | 27 | 25 | 0 | 8 | 19 | 1 | 77 | 11 | 11813 of 31000 |
-| 1.19.3 | 500 | 0 | 27 | 25 | 0 | 8 | 19 | 1 | 77 | 11 | 11813 of 31000 |
-| 1.19.4 | 458 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 76 | 18 | 11813 of 31000 |
-| 1.20 to 1.20.1 | 431 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 74 | 12 | 11813 of 31000 |
-| 1.20.2 | 431 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 74 | 17 | 11813 of 31000 |
-| 1.20.3 to 1.20.4 | 374 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 49 | 17 | 11813 of 31000 |
-| 1.20.5 to 1.20.6 | 356 | 0 | 26 | 24 | 0 | 7 | 0 | 0 | 48 | 13 | 5066 of 31000 |
-| 1.21 to 1.21.1 | 353 | 0 | 26 | 24 | 0 | 7 | 0 | 0 | 48 | 10 | 5066 of 31000 |
-| 1.21.2 to 1.21.3 | 311 | 0 | 25 | 23 | 0 | 7 | 0 | 0 | 46 | 10 | 3381 of 31000 |
-| 1.21.4 | 301 | 0 | 24 | 22 | 0 | 7 | 0 | 0 | 45 | 10 | 1696 of 31000 |
-| 1.21.5 | 290 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 45 | 10 | 1696 of 31000 |
-| 1.21.6 | 271 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 44 | 9 | 1696 of 31000 |
-| 1.21.7 to 1.21.8 | 270 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 44 | 8 | 1696 of 31000 |
-| 1.21.9 to 1.21.10 | 198 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 36 | 8 | 1695 of 31000 |
-| 1.21.11 | 181 | 0 | 19 | 17 | 0 | 0 | 0 | 0 | 36 | 8 | 9 of 31000 |
-| 26.1 to 26.1.2 | 180 | 0 | 19 | 17 | 0 | 0 | 0 | 0 | 36 | 8 | 9 of 31000 |
-| 26.2 | 149 | 0 | 19 | 17 | 0 | 0 | 0 | 0 | 36 | 7 | 9 of 31000 |
-| 26.3 | 28 | 0 | 2 | 0 | 0 | 0 | 0 | 0 | 3 | 1 | 8 of 31000 |
+| 1.8 to 1.8.9 | 1135 | 0 | 160 | 106 | 0 | 30 | 51 | 1 | 131 | 2 | 0 of 31000 |
+| 1.9 | 1097 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 137 | 3 | 0 of 31000 |
+| 1.9.1 | 1097 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 137 | 3 | 0 of 31000 |
+| 1.9.2 | 1097 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 137 | 3 | 0 of 31000 |
+| 1.9.3 to 1.9.4 | 1097 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 137 | 3 | 0 of 31000 |
+| 1.10 to 1.10.2 | 1090 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 136 | 2 | 0 of 31000 |
+| 1.11 | 1058 | 0 | 130 | 97 | 0 | 29 | 34 | 1 | 119 | 3 | 0 of 31000 |
+| 1.11.1 to 1.11.2 | 1057 | 0 | 130 | 97 | 0 | 29 | 34 | 1 | 119 | 3 | 0 of 31000 |
+| 1.12 | 992 | 0 | 130 | 97 | 0 | 28 | 34 | 1 | 103 | 3 | 0 of 31000 |
+| 1.12.1 | 992 | 0 | 130 | 97 | 0 | 28 | 34 | 1 | 103 | 3 | 0 of 31000 |
+| 1.12.2 | 992 | 0 | 130 | 97 | 0 | 28 | 34 | 1 | 103 | 3 | 0 of 31000 |
+| 1.13 | 901 | 0 | 110 | 77 | 0 | 27 | 33 | 1 | 101 | 0 | 0 of 31000 |
+| 1.13.1 | 896 | 0 | 110 | 77 | 0 | 27 | 33 | 1 | 101 | 0 | 0 of 31000 |
+| 1.13.2 | 896 | 0 | 110 | 77 | 0 | 27 | 33 | 1 | 101 | 0 | 0 of 31000 |
+| 1.14 | 809 | 0 | 93 | 64 | 0 | 27 | 23 | 1 | 99 | 3 | 0 of 31000 |
+| 1.14.1 | 809 | 0 | 93 | 64 | 0 | 27 | 23 | 1 | 99 | 3 | 0 of 31000 |
+| 1.14.2 | 809 | 0 | 93 | 64 | 0 | 27 | 23 | 1 | 99 | 3 | 0 of 31000 |
+| 1.14.3 | 809 | 0 | 93 | 64 | 0 | 27 | 23 | 1 | 99 | 3 | 0 of 31000 |
+| 1.14.4 | 809 | 0 | 93 | 64 | 0 | 27 | 23 | 1 | 99 | 3 | 0 of 31000 |
+| 1.15 | 802 | 0 | 93 | 64 | 0 | 27 | 22 | 1 | 98 | 3 | 0 of 31000 |
+| 1.15.1 | 802 | 0 | 93 | 64 | 0 | 27 | 22 | 1 | 98 | 3 | 0 of 31000 |
+| 1.15.2 | 802 | 0 | 93 | 64 | 0 | 27 | 22 | 1 | 98 | 3 | 0 of 31000 |
+| 1.16 | 711 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 96 | 2 | 0 of 31000 |
+| 1.16.1 | 711 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 96 | 2 | 0 of 31000 |
+| 1.16.2 | 710 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 96 | 2 | 0 of 31000 |
+| 1.16.3 | 710 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 96 | 2 | 0 of 31000 |
+| 1.16.4 to 1.16.5 | 710 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 96 | 2 | 0 of 31000 |
+| 1.17 | 586 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 83 | 2 | 0 of 31000 |
+| 1.17.1 | 586 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 83 | 2 | 0 of 31000 |
+| 1.18 to 1.18.1 | 585 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 83 | 2 | 0 of 31000 |
+| 1.18.2 | 585 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 83 | 2 | 0 of 31000 |
+| 1.19 | 534 | 0 | 27 | 25 | 0 | 8 | 19 | 1 | 77 | 2 | 0 of 31000 |
+| 1.19.1 to 1.19.2 | 534 | 0 | 27 | 25 | 0 | 8 | 19 | 1 | 77 | 2 | 0 of 31000 |
+| 1.19.3 | 500 | 0 | 27 | 25 | 0 | 8 | 19 | 1 | 77 | 2 | 0 of 31000 |
+| 1.19.4 | 458 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 76 | 9 | 0 of 31000 |
+| 1.20 to 1.20.1 | 431 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 74 | 4 | 0 of 31000 |
+| 1.20.2 | 431 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 74 | 4 | 0 of 31000 |
+| 1.20.3 to 1.20.4 | 374 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 49 | 4 | 0 of 31000 |
+| 1.20.5 to 1.20.6 | 356 | 0 | 26 | 24 | 0 | 7 | 0 | 0 | 48 | 0 | 0 of 31000 |
+| 1.21 to 1.21.1 | 353 | 0 | 26 | 24 | 0 | 7 | 0 | 0 | 48 | 0 | 0 of 31000 |
+| 1.21.2 to 1.21.3 | 311 | 0 | 25 | 23 | 0 | 7 | 0 | 0 | 46 | 0 | 0 of 31000 |
+| 1.21.4 | 301 | 0 | 24 | 22 | 0 | 7 | 0 | 0 | 45 | 0 | 0 of 31000 |
+| 1.21.5 | 290 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 45 | 0 | 0 of 31000 |
+| 1.21.6 | 271 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 44 | 0 | 0 of 31000 |
+| 1.21.7 to 1.21.8 | 270 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 44 | 0 | 0 of 31000 |
+| 1.21.9 to 1.21.10 | 198 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 36 | 0 | 0 of 31000 |
+| 1.21.11 | 181 | 0 | 19 | 17 | 0 | 0 | 0 | 0 | 36 | 0 | 0 of 31000 |
+| 26.1 to 26.1.2 | 180 | 0 | 19 | 17 | 0 | 0 | 0 | 0 | 36 | 0 | 0 of 31000 |
+| 26.2 | 149 | 0 | 19 | 17 | 0 | 0 | 0 | 0 | 36 | 0 | 0 of 31000 |
+| 26.3 | 28 | 0 | 2 | 0 | 0 | 0 | 0 | 0 | 3 | 0 | 0 of 31000 |
 | 26.4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 of 31000 |
 
 Broken: a packet the game can't read, an item it doesn't have, a wrong count, or a stack Refract failed to translate.
@@ -92,7 +92,7 @@ What the item is and what it is shown as.
 | `pointed_dripstone`, `sulfur_spike` | block as item | `flint` | 1.8 to 1.16.5 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
 | `azalea`, `flowering_azalea` | plant or flat block as leaves | `oak_leaves` | 1.8 to 1.16.5 | The block is shown as leaves too. |
 | `*_candle` (4) | candle as dye | `*_dye` | 1.14 to 1.16.5 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
-| `shelf_mushroom` | plant or flat block as item | `bowl` | 1.8 to 26.2 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `shelf_mushroom` | plant or flat block as item | `rabbit_hide` | 1.8 to 26.2 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
 | `resin_clump` | plant or flat block as dye | `*_dye` | 1.8 to 1.21.3 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
 | `pale_hanging_moss` | plant or flat block as dye | `*_dye` | 1.8 to 1.21.1 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
 | `pink_petals` | plant or flat block as dye | `*_dye` | 1.8 to 1.19.3 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
@@ -142,7 +142,7 @@ The game puts a block down by itself before the server has answered, or doesn't.
 | `icicle`, `pointed_dripstone`, `sulfur_spike` | a block as an item | `flint` | 1.8 to 1.16.5 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
 | `glow_lichen`, `light` | a block as an item | `glowstone_dust` | 1.8 to 1.16.5 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
 | `*_candle` (4) | a block as an item | `*_dye` | 1.14 to 1.16.5 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
-| `shelf_mushroom` | a block as an item | `bowl` | 1.8 to 26.2 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
+| `shelf_mushroom` | a block as an item | `rabbit_hide` | 1.8 to 26.2 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
 | `wither_rose`, `sculk_vein`, `black_candle` | a block as an item | `ink_sac` | 1.8 to 1.13.2 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
 | `resin_clump` | a block as an item | `*_dye` | 1.8 to 1.21.3 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
 | `pale_hanging_moss` | a block as an item | `*_dye` | 1.8 to 1.21.1 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
@@ -160,6 +160,25 @@ The game puts a block down by itself before the server has answered, or doesn't.
 | `brown_dye` | an item as a block | `cocoa_beans` | 1.8 to 1.13.2 | This was the dye before 1.14. |
 | `end_rod`, `lightning_rod` (8) | a block as an item | `blaze_rod` | 1.8 to 1.8.9 | Up to 1.12.2 the game says nothing to the server of a block it thinks can't go there, and an old plant or torch goes few places. So it is an item, which the game lets be used anywhere. The block shows up when the server has answered. |
 
+**What that costs in looks.** Being usable goes before looks. Up to 1.12.2 a lantern shown as a torch could never be hung from a ceiling,
+so it is dust now, which looks less like one. Each still has its own name, and once placed the block looks as it did. In the
+inventory, in the hand and on the ground the game draws the stand-in, a flat picture. These are the same on 1.8, 1.9 to 1.11.2 and 1.12.2:
+
+| Item | Looks like | Looked like | Better or worse |
+|---|---|---|---|
+| Lanterns, also soul and copper ones | A heap of glowstone dust | A torch | **Worse.** All ten looked alike before too |
+| `candle` | A bone, held like a tool from 1.9 on | A torch | **Worse** |
+| Colored candles | A dye of their color | A torch | The shape is worse. The color is right now, and tells the 16 apart |
+| Corals and their fans | A dye of their color | A flower of about that color | **Worse**: the shape is gone, the color stays |
+| Dead corals and their fans | Gray dye | A dead bush | **Worse** |
+| `crimson_roots`, `warped_roots`, `nether_sprouts` | Red or cyan dye | A dead bush | The shape is worse, the color better |
+| `hanging_roots` | A stick, held like a tool from 1.9 on | A dead bush | **Worse** |
+| `weeping_vines`, `twisting_vines` | Red or cyan dye | Green vines | The shape is worse, the color better |
+| Campfires | Blaze powder | A torch | **Worse** |
+
+Refract's resource pack changes this from 1.14 on, where every item looks like itself. The pack for 1.8, which is off by default, has none of
+these items, and 1.9 to 1.13.2 have no look for them: those games can only give one to items that don't stack.
+
 ### Used another way
 
 What holding the use button does in the player's own game.
@@ -167,27 +186,27 @@ What holding the use button does in the player's own game.
 | Items | What | Shown as | Versions | Why |
 |---|---|---|---|---|
 | `bundle`, `*_bundle` (16) | can't empty | `saddle` | 1.8 to 1.16.5 | The game repeats the use while the button is down, and the server hears when it is let go. |
-| `diamond_spear` | can't charge | `diamond_sword` | 1.9 to 1.21.10 | 1.8 guards with every weapon. |
-| `golden_spear` | can't charge | `golden_sword` | 1.9 to 1.21.10 | 1.8 guards with every weapon. |
-| `iron_spear` | can't charge | `iron_sword` | 1.9 to 1.21.10 | 1.8 guards with every weapon. |
-| `stone_spear` | can't charge | `stone_sword` | 1.9 to 1.21.10 | 1.8 guards with every weapon. |
-| `wooden_spear` | can't charge | `wooden_sword` | 1.9 to 1.21.10 | 1.8 guards with every weapon. |
-| `copper_spear` | can't charge | `iron_sword` | 1.9 to 1.21.8 | 1.8 guards with every weapon. |
+| `diamond_spear` | can't charge | `diamond_sword` | 1.9 to 1.21.10 | A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go. |
+| `golden_spear` | can't charge | `golden_sword` | 1.9 to 1.21.10 | A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go. |
+| `iron_spear` | can't charge | `iron_sword` | 1.9 to 1.21.10 | A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go. |
+| `stone_spear` | can't charge | `stone_sword` | 1.9 to 1.21.10 | A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go. |
+| `wooden_spear` | can't charge | `wooden_sword` | 1.9 to 1.21.10 | A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go. |
+| `copper_spear` | can't charge | `iron_sword` | 1.9 to 1.21.8 | A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go. |
 | `brush` | can't brush | `shears` | 1.8 to 1.19.3 | The game repeats the use while the button is down, and the server hears when it is let go. |
 | `goat_horn` | can't blow | `bone` | 1.8 to 1.18.2 | The game repeats the use while the button is down, and the server hears when it is let go. |
 | `spyglass` | can't look | `compass` | 1.8 to 1.16.5 | The game repeats the use while the button is down, and the server hears when it is let go. |
-| `netherite_spear` | can't charge | `netherite_sword` | 1.16 to 1.21.10 | 1.8 guards with every weapon. |
-| `netherite_spear` | can't charge | `diamond_sword` | 1.9 to 1.15.2 | 1.8 guards with every weapon. |
-| `trident` | can't aim | `iron_sword` | 1.9 to 1.12.2 | 1.8 guards with every weapon. |
+| `netherite_spear` | can't charge | `netherite_sword` | 1.16 to 1.21.10 | A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go. |
+| `netherite_spear` | can't charge | `diamond_sword` | 1.9 to 1.15.2 | A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go. |
+| `trident` | can't aim | `iron_sword` | 1.9 to 1.12.2 | A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go. |
 | `knowledge_book` | read as nothing | `enchanted_book` | 1.8 to 1.11.2 | The game has no recipe book to show. The server learns that it was used. |
-| `diamond_spear`, `netherite_spear` | charge as guard | `diamond_sword` | 1.8 to 1.8.9 | 1.8 guards with every weapon. |
-| `copper_spear`, `iron_spear` | charge as guard | `iron_sword` | 1.8 to 1.8.9 | 1.8 guards with every weapon. |
-| `trident` | aim as guard | `iron_sword` | 1.8 to 1.8.9 | 1.8 guards with every weapon. |
-| `copper_spear` | can't charge | `copper_sword` | 1.21.9 to 1.21.10 | 1.8 guards with every weapon. |
-| `golden_spear` | charge as guard | `golden_sword` | 1.8 to 1.8.9 | 1.8 guards with every weapon. |
-| `stone_spear` | charge as guard | `stone_sword` | 1.8 to 1.8.9 | 1.8 guards with every weapon. |
-| `wooden_spear` | charge as guard | `wooden_sword` | 1.8 to 1.8.9 | 1.8 guards with every weapon. |
-| `mace` | guard for nothing (no use) | `iron_sword` | 1.8 to 1.8.9 | 1.8 guards with every weapon. |
+| `diamond_spear`, `netherite_spear` | charge as guard | `diamond_sword` | 1.8 to 1.8.9 | A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go. |
+| `copper_spear`, `iron_spear` | charge as guard | `iron_sword` | 1.8 to 1.8.9 | A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go. |
+| `trident` | aim as guard | `iron_sword` | 1.8 to 1.8.9 | A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go. |
+| `copper_spear` | can't charge | `copper_sword` | 1.21.9 to 1.21.10 | A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go. |
+| `golden_spear` | charge as guard | `golden_sword` | 1.8 to 1.8.9 | A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go. |
+| `stone_spear` | charge as guard | `stone_sword` | 1.8 to 1.8.9 | A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go. |
+| `wooden_spear` | charge as guard | `wooden_sword` | 1.8 to 1.8.9 | A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go. |
+| `mace` | guard for nothing (no use) | `iron_sword` | 1.8 to 1.8.9 | A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go. |
 
 ### Another stack size
 
@@ -218,20 +237,20 @@ Whether the item has a durability bar, and whether the bar is as long as the rea
 
 ### Another material
 
-Told by the tool that digs it best. It decides how the block looks and how long the game thinks digging takes.
+Told by the tool that digs it best. The game hears from Refract how fast the server digs it, so what differs is how it looks and sounds.
 
 | Items | What | Shown as | Versions | Why |
 |---|---|---|---|---|
-| `copper_chest` (8) | pickaxe as axe | `trapped_chest` | 1.8 to 1.21.8 | Open |
-| `copper_door` (8) | pickaxe as axe | `acacia_door` | 1.8 to 1.20.2 | Open |
-| `copper_bulb` (8) | pickaxe as nothing special | `redstone_lamp` | 1.8 to 1.20.2 | Open |
-| `copper_trapdoor` (8) | pickaxe as axe | `acacia_trapdoor` | 1.13 to 1.20.2 | Open |
-| `lightning_rod` (8) | pickaxe as nothing special | `end_rod` | 1.9 to 1.16.5 | Open |
-| `*_concrete` (16) | pickaxe as nothing special | `*_wool` | 1.8 to 1.11.2 | Open |
-| `shulker_box`, `*_shulker_box` (16) | pickaxe as axe | `trapped_chest` | 1.8 to 1.10.2 | Open |
+| `copper_chest` (8) | pickaxe as axe | `trapped_chest` | 1.8 to 1.21.8 | Dug at the server's speed. |
+| `copper_door` (8) | pickaxe as axe | `acacia_door` | 1.8 to 1.20.2 | Dug at the server's speed. |
+| `copper_bulb` (8) | pickaxe as nothing special | `redstone_lamp` | 1.8 to 1.20.2 | Dug at the server's speed. |
+| `copper_trapdoor` (8) | pickaxe as axe | `acacia_trapdoor` | 1.13 to 1.20.2 | Dug at the server's speed. |
+| `lightning_rod` (8) | pickaxe as nothing special | `end_rod` | 1.9 to 1.16.5 | The game breaks it with one click. It comes back until the server is through. |
+| `*_concrete` (16) | pickaxe as nothing special | `*_wool` | 1.8 to 1.11.2 | Dug at the server's speed. |
+| `shulker_box`, `*_shulker_box` (16) | pickaxe as axe | `trapped_chest` | 1.8 to 1.10.2 | Dug at the server's speed. |
 | `gray_wool_slab`, `black_wool_slab` | nothing special as axe | `dark_oak_slab` | 1.8 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `gray_wool_stairs`, `black_wool_stairs` | nothing special as axe | `dark_oak_stairs` | 1.8 to 26.2 | Wool has none then, and wood has them in the most colors. |
-| `copper_trapdoor` (8) | pickaxe as axe | `oak_trapdoor` | 1.8 to 1.12.2 | Open |
+| `copper_trapdoor` (8) | pickaxe as axe | `oak_trapdoor` | 1.8 to 1.12.2 | Dug at the server's speed. |
 | `light_blue_wool_slab`, `cyan_wool_slab`, `blue_wool_slab` | nothing special as axe | `warped_slab` | 1.16 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `light_blue_wool_stairs`, `cyan_wool_stairs`, `blue_wool_stairs` | nothing special as axe | `warped_stairs` | 1.16 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `white_wool_slab`, `light_gray_wool_slab` | nothing special as axe | `birch_slab` | 1.8 to 1.21.1 | Wool has none then, and wood has them in the most colors. |
@@ -240,13 +259,13 @@ Told by the tool that digs it best. It decides how the block looks and how long 
 | `yellow_wool_stairs`, `lime_wool_stairs` | nothing special as axe | `oak_stairs` | 1.8 to 1.19.2 | Wool has none then, and wood has them in the most colors. |
 | `light_blue_wool_slab`, `cyan_wool_slab`, `blue_wool_slab` | nothing special as axe | `spruce_slab` | 1.8 to 1.15.2 | Wool has none then, and wood has them in the most colors. |
 | `light_blue_wool_stairs`, `cyan_wool_stairs`, `blue_wool_stairs` | nothing special as axe | `spruce_stairs` | 1.8 to 1.15.2 | Wool has none then, and wood has them in the most colors. |
-| `sculk`, `sculk_catalyst` | hoe as nothing special | `*_wool` | 1.8 to 1.18.2 | Open |
+| `sculk`, `sculk_catalyst` | hoe as nothing special | `*_wool` | 1.8 to 1.18.2 | Dug at the server's speed. |
 | `magenta_wool_slab`, `purple_wool_slab` | nothing special as axe | `crimson_slab` | 1.16 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `magenta_wool_stairs`, `purple_wool_stairs` | nothing special as axe | `crimson_stairs` | 1.16 to 26.2 | Wool has none then, and wood has them in the most colors. |
-| `azalea`, `flowering_azalea` | nothing special as hoe | `oak_leaves` | 1.8 to 1.16.5 | Open |
+| `azalea`, `flowering_azalea` | nothing special as hoe | `oak_leaves` | 1.8 to 1.16.5 | Dug at the server's speed. |
 | `snow_brick_slab` | shovel as pickaxe | `quartz_slab` | 1.8 to 26.3 | Snow has no such shape then, and this is the whitest. |
 | `snow_brick_stairs` | shovel as pickaxe | `quartz_stairs` | 1.8 to 26.3 | Snow has no such shape then, and this is the whitest. |
-| `straw_bed` | hoe as nothing special | `*_bed` | 1.8 to 26.2 | Open |
+| `straw_bed` | hoe as nothing special | `*_bed` | 1.8 to 26.2 | Dug at the server's speed. |
 | `orange_wool_slab` | nothing special as axe | `acacia_slab` | 1.8 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `orange_wool_stairs` | nothing special as axe | `acacia_stairs` | 1.8 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `green_wool_slab` | nothing special as axe | `oak_slab` | 1.8 to 26.2 | Wool has none then, and wood has them in the most colors. |
@@ -255,45 +274,45 @@ Told by the tool that digs it best. It decides how the block looks and how long 
 | `brown_wool_stairs` | nothing special as axe | `spruce_stairs` | 1.8 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `magenta_wool_slab`, `purple_wool_slab` | nothing special as axe | `dark_oak_slab` | 1.8 to 1.15.2 | Wool has none then, and wood has them in the most colors. |
 | `magenta_wool_stairs`, `purple_wool_stairs` | nothing special as axe | `dark_oak_stairs` | 1.8 to 1.15.2 | Wool has none then, and wood has them in the most colors. |
-| `dried_ghast` | nothing special as hoe | `hay_block` | 1.8 to 1.21.5 | Open |
-| `resin_block` | nothing special as pickaxe | `*_terracotta` | 1.8 to 1.21.3 | Open |
-| `pale_moss_carpet` | hoe as nothing special | `*_carpet` | 1.8 to 1.21.1 | Open |
-| `pale_moss_block` | hoe as nothing special | `*_wool` | 1.8 to 1.21.1 | Open |
-| `vault` | nothing special as pickaxe | `spawner` | 1.8 to 1.20.4 | Open |
-| `trial_spawner` | nothing special as pickaxe | `spawner` | 1.8 to 1.20.2 | Open |
+| `dried_ghast` | nothing special as hoe | `hay_block` | 1.8 to 1.21.5 | Dug at the server's speed. |
+| `resin_block` | nothing special as pickaxe | `*_terracotta` | 1.8 to 1.21.3 | Dug at the server's speed. |
+| `pale_moss_carpet` | hoe as nothing special | `*_carpet` | 1.8 to 1.21.1 | Dug at the server's speed. |
+| `pale_moss_block` | hoe as nothing special | `*_wool` | 1.8 to 1.21.1 | Dug at the server's speed. |
+| `vault` | nothing special as pickaxe | `spawner` | 1.8 to 1.20.4 | Dug at the server's speed. |
+| `trial_spawner` | nothing special as pickaxe | `spawner` | 1.8 to 1.20.2 | Dug at the server's speed. |
 | `snow_brick_wall` | shovel as pickaxe | `diorite_wall` | 1.14 to 26.3 | Snow has no such shape then, and this is the whitest. |
-| `calibrated_sculk_sensor` | hoe as axe | `daylight_detector` | 1.8 to 1.19.4 | Open |
+| `calibrated_sculk_sensor` | hoe as axe | `daylight_detector` | 1.8 to 1.19.4 | Dug at the server's speed. |
 | `sniffer_egg` | nothing special as axe | `*_mushroom_block` | 1.8 to 1.19.4 | The block is shown as this too. It is at least as big as the real one, because the server puts a player back who walks into more than they see. |
 | `pink_wool_slab` | nothing special as axe | `birch_slab` | 1.8 to 1.19.3 | Wool has none then, and wood has them in the most colors. |
 | `pink_wool_stairs` | nothing special as axe | `birch_stairs` | 1.8 to 1.19.3 | Wool has none then, and wood has them in the most colors. |
 | `decorated_pot` | nothing special as pickaxe | `terracotta` | 1.8 to 1.19.3 | The block is shown as this too. It is at least as big as the real one, because the server puts a player back who walks into more than they see. |
 | `yellow_wool_slab`, `lime_wool_slab` | nothing special as axe | `bamboo_slab` | 1.19.3 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `yellow_wool_stairs`, `lime_wool_stairs` | nothing special as axe | `bamboo_stairs` | 1.19.3 to 26.2 | Wool has none then, and wood has them in the most colors. |
-| `mangrove_roots` | axe as shovel | `dirt` | 1.8 to 1.18.2 | Open |
-| `sculk_shrieker` | hoe as pickaxe | `stone` | 1.8 to 1.18.2 | Open |
+| `mangrove_roots` | axe as shovel | `dirt` | 1.8 to 1.18.2 | Dug at the server's speed. |
+| `sculk_shrieker` | hoe as pickaxe | `stone` | 1.8 to 1.18.2 | Dug at the server's speed. |
 | `red_wool_slab` | nothing special as axe | `jungle_slab` | 1.8 to 1.18.2 | Wool has none then, and wood has them in the most colors. |
 | `red_wool_stairs` | nothing special as axe | `jungle_stairs` | 1.8 to 1.18.2 | Wool has none then, and wood has them in the most colors. |
-| `reinforced_deepslate` | nothing special as pickaxe | `stone` | 1.8 to 1.18.2 | Open |
-| `packed_mud` | pickaxe as shovel | `dirt` | 1.8 to 1.18.2 | Open |
-| `sculk_sensor` | hoe as axe | `daylight_detector` | 1.8 to 1.16.5 | Open |
-| `moss_carpet` | hoe as nothing special | `*_carpet` | 1.8 to 1.16.5 | Open |
-| `moss_block` | hoe as nothing special | `*_wool` | 1.8 to 1.16.5 | Open |
-| `warped_wart_block` | hoe as nothing special | `*_wool` | 1.8 to 1.15.2 | Open |
-| `shroomlight` | hoe as nothing special | `glowstone` | 1.8 to 1.15.2 | Open |
-| `honeycomb_block` | nothing special as hoe | `hay_block` | 1.8 to 1.14.4 | Open |
+| `reinforced_deepslate` | nothing special as pickaxe | `stone` | 1.8 to 1.18.2 | Dug at the server's speed. |
+| `packed_mud` | pickaxe as shovel | `dirt` | 1.8 to 1.18.2 | Dug at the server's speed. |
+| `sculk_sensor` | hoe as axe | `daylight_detector` | 1.8 to 1.16.5 | Dug at the server's speed. |
+| `moss_carpet` | hoe as nothing special | `*_carpet` | 1.8 to 1.16.5 | Dug at the server's speed. |
+| `moss_block` | hoe as nothing special | `*_wool` | 1.8 to 1.16.5 | Dug at the server's speed. |
+| `warped_wart_block` | hoe as nothing special | `*_wool` | 1.8 to 1.15.2 | Dug at the server's speed. |
+| `shroomlight` | hoe as nothing special | `glowstone` | 1.8 to 1.15.2 | Dug at the server's speed. |
+| `honeycomb_block` | nothing special as hoe | `hay_block` | 1.8 to 1.14.4 | Dug at the server's speed. |
 | `red_wool_slab` | nothing special as axe | `mangrove_slab` | 1.19 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `red_wool_stairs` | nothing special as axe | `mangrove_stairs` | 1.19 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `white_wool_slab`, `light_gray_wool_slab` | nothing special as axe | `pale_oak_slab` | 1.21.2 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `white_wool_stairs`, `light_gray_wool_stairs` | nothing special as axe | `pale_oak_stairs` | 1.21.2 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `pink_wool_slab` | nothing special as axe | `cherry_slab` | 1.19.4 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `pink_wool_stairs` | nothing special as axe | `cherry_stairs` | 1.19.4 to 26.2 | Wool has none then, and wood has them in the most colors. |
-| `bamboo` | axe as nothing special | `sugar_cane` | 1.8 to 1.13.2 | Open |
-| `composter` | axe as pickaxe | `cauldron` | 1.8 to 1.13.2 | Open |
+| `bamboo` | axe as nothing special | `sugar_cane` | 1.8 to 1.13.2 | The game breaks it with one click. It comes back until the server is through. |
+| `composter` | axe as pickaxe | `cauldron` | 1.8 to 1.13.2 | Dug at the server's speed. |
 | `snow_brick_wall` | shovel as pickaxe | `cobblestone_wall` | 1.8 to 1.13.2 | Snow has no such shape then, and this is the whitest. |
-| `petrified_oak_slab` | pickaxe as axe | `oak_slab` | 1.8 to 1.12.2 | Open |
-| `conduit` | pickaxe as nothing special | `beacon` | 1.8 to 1.12.2 | Open |
-| `nether_wart_block` | hoe as nothing special | `*_wool` | 1.8 to 1.9.4 | Open |
-| `chorus_plant`, `chorus_flower` | axe as pickaxe | `end_stone` | 1.8 to 1.8.9 | Open |
+| `petrified_oak_slab` | pickaxe as axe | `oak_slab` | 1.8 to 1.12.2 | Dug at the server's speed. |
+| `conduit` | pickaxe as nothing special | `beacon` | 1.8 to 1.12.2 | Dug at the server's speed. |
+| `nether_wart_block` | hoe as nothing special | `*_wool` | 1.8 to 1.9.4 | Dug at the server's speed. |
+| `chorus_plant`, `chorus_flower` | axe as pickaxe | `end_stone` | 1.8 to 1.8.9 | Dug at the server's speed. |
 
 ### A name the game has a word for
 
@@ -301,52 +320,15 @@ It is shown in English.
 
 | Items | What | Shown as | Versions | Why |
 |---|---|---|---|---|
-| `music_disc_bounce`, `music_disc_creator`, `music_disc_creator_music_box`, `music_disc_flurry`, `music_disc_lava_chicken`, `music_disc_relic`, `music_disc_5`, `music_disc_precipice`, `music_disc_tears` | item.minecraft.music_disc_11 is known | `music_disc_13` | 1.13 to 1.18.2 | Open |
-| `music_disc_bounce`, `music_disc_creator`, `music_disc_creator_music_box`, `music_disc_flurry`, `music_disc_lava_chicken`, `music_disc_otherside`, `music_disc_relic`, `music_disc_5`, `music_disc_pigstep`, `music_disc_precipice`, `music_disc_tears` | item.record.name is known | `music_disc_13` | 1.8 to 1.12.2 | Open |
-| `flow_banner_pattern`, `guster_banner_pattern` | item.minecraft.globe_banner_pattern is known | `globe_banner_pattern` | 1.14 to 1.20.4 | Open |
-| `buried_treasure_map` | filled_map.buried_treasure is known | `filled_map` | 1.13 to 26.2 | Open |
-| `music_disc_creator`, `music_disc_creator_music_box`, `music_disc_precipice` | item.minecraft.music_disc_5 is known | `music_disc_13` | 1.19 to 1.20.6 | Open |
-| `music_disc_flurry` | item.minecraft.music_disc_5 is known | `music_disc_13` | 1.19 to 26.3 | Open |
-| `music_disc_otherside` | item.minecraft.music_disc_11 is known | `music_disc_13` | 1.13 to 1.17.1 | Open |
-| `music_disc_bounce` | item.minecraft.music_disc_5 is known | `music_disc_13` | 1.19 to 26.1.2 | Open |
-| `desert_village_map` | filled_map.village_desert is known | `filled_map` | 1.20.2 to 26.2 | Open |
-| `plains_village_map` | filled_map.village_plains is known | `filled_map` | 1.20.2 to 26.2 | Open |
-| `savanna_village_map` | filled_map.village_savanna is known | `filled_map` | 1.20.2 to 26.2 | Open |
-| `snowy_village_map` | filled_map.village_snowy is known | `filled_map` | 1.20.2 to 26.2 | Open |
-| `taiga_village_map` | filled_map.village_taiga is known | `filled_map` | 1.20.2 to 26.2 | Open |
-| `music_disc_lava_chicken` | item.minecraft.music_disc_5 is known | `music_disc_13` | 1.19 to 1.21.6 | Open |
-| `music_disc_tears` | item.minecraft.music_disc_5 is known | `music_disc_13` | 1.19 to 1.21.5 | Open |
-| `music_disc_pigstep` | item.minecraft.music_disc_11 is known | `music_disc_13` | 1.13 to 1.15.2 | Open |
-| `acacia_wood` | tile.log.acacia.name is known | `acacia_log` | 1.8 to 1.12.2 | Open |
-| `dark_oak_wood` | tile.log.big_oak.name is known | `dark_oak_log` | 1.8 to 1.12.2 | Open |
-| `birch_wood` | tile.log.birch.name is known | `birch_log` | 1.8 to 1.12.2 | Open |
-| `jungle_wood` | tile.log.jungle.name is known | `jungle_log` | 1.8 to 1.12.2 | Open |
-| `oak_wood` | tile.log.oak.name is known | `oak_log` | 1.8 to 1.12.2 | Open |
-| `spruce_wood` | tile.log.spruce.name is known | `spruce_log` | 1.8 to 1.12.2 | Open |
-| `pumpkin` | tile.pumpkin.name is known | `carved_pumpkin` | 1.8 to 1.12.2 | Open |
-| `smooth_red_sandstone` | tile.redSandStone.smooth.name is known | `*_sandstone` | 1.8 to 1.12.2 | Open |
-| `smooth_sandstone` | tile.sandStone.smooth.name is known | `sandstone` | 1.8 to 1.12.2 | Open |
-| `stone_slab` | tile.stoneSlab.name is known | `smooth_stone_slab` | 1.8 to 1.12.2 | Open |
-| `piglin_banner_pattern` | item.minecraft.globe_banner_pattern is known | `globe_banner_pattern` | 1.14 to 1.15.2 | Open |
-| `shulker_box` | container.shulkerBox is known | `*_shulker_box` | 1.11 to 1.12.2 | Open |
-| `wayfinder_armor_trim_smithing_template`, `shaper_armor_trim_smithing_template`, `silence_armor_trim_smithing_template`, `raiser_armor_trim_smithing_template`, `host_armor_trim_smithing_template` | item.minecraft.smithing_template is known | `brick` | 1.19.4 | Open |
-| `flow_armor_trim_smithing_template`, `bolt_armor_trim_smithing_template` | item.minecraft.eye_armor_trim_smithing_template is known | `brick` | 1.20.2 to 1.20.4 | Open |
-| `music_disc_relic` | item.minecraft.music_disc_5 is known | `music_disc_13` | 1.19 to 1.19.4 | Open |
-| `flow_armor_trim_smithing_template`, `bolt_armor_trim_smithing_template` | item.minecraft.smithing_template is known | `brick` | 1.19.4 to 1.20.1 | Open |
-| `structure_block` | tile.structureBlock.name is known | `command_block` | 1.9 to 1.9.4 | Open |
-| `stone_slab` | block.minecraft.stone_slab is known | `smooth_stone_slab` | 1.13 to 1.13.2 | Open |
-
-### Another name
-
-| Items | What | Shown as | Versions | Why |
-|---|---|---|---|---|
-| `red_bed` | Red Bed is called white_bed | `*_bed` | 1.8 to 1.11.2 | Open |
-
-### Has the item, and gets another
-
-| Items | What | Shown as | Versions | Why |
-|---|---|---|---|---|
-| `dragon_head` | has it, but gets wither_skeleton_skull | `wither_skeleton_skull` | 1.8 to 1.8.9 | Open |
+| `flow_banner_pattern`, `guster_banner_pattern` | item.minecraft.globe_banner_pattern is known | `globe_banner_pattern` | 1.14 to 1.20.4 | The game calls every pattern the same then. The English name says which one it is. |
+| `smooth_red_sandstone` | tile.redSandStone.smooth.name is known | `*_sandstone` | 1.8 to 1.12.2 | Up to 1.12.2 a name on an item is plain text, which the game can't translate. |
+| `smooth_sandstone` | tile.sandStone.smooth.name is known | `sandstone` | 1.8 to 1.12.2 | Up to 1.12.2 a name on an item is plain text, which the game can't translate. |
+| `piglin_banner_pattern` | item.minecraft.globe_banner_pattern is known | `globe_banner_pattern` | 1.14 to 1.15.2 | The game calls every pattern the same then. The English name says which one it is. |
+| `shulker_box` | container.shulkerBox is known | `*_shulker_box` | 1.11 to 1.12.2 | Up to 1.12.2 a name on an item is plain text, which the game can't translate. |
+| `wayfinder_armor_trim_smithing_template`, `shaper_armor_trim_smithing_template`, `silence_armor_trim_smithing_template`, `raiser_armor_trim_smithing_template`, `host_armor_trim_smithing_template` | item.minecraft.smithing_template is known | `brick` | 1.19.4 | The game calls every template the same then. The English name says which one it is. |
+| `flow_armor_trim_smithing_template`, `bolt_armor_trim_smithing_template` | item.minecraft.eye_armor_trim_smithing_template is known | `brick` | 1.20.2 to 1.20.4 | The game calls every template the same then. The English name says which one it is. |
+| `flow_armor_trim_smithing_template`, `bolt_armor_trim_smithing_template` | item.minecraft.smithing_template is known | `brick` | 1.19.4 to 1.20.1 | The game calls every template the same then. The English name says which one it is. |
+| `structure_block` | tile.structureBlock.name is known | `command_block` | 1.9 to 1.9.4 | Up to 1.12.2 a name on an item is plain text, which the game can't translate. |
 
 ## What a creative player's stack loses
 
@@ -354,39 +336,3 @@ In survival the server keeps every stack itself, and none of this happens. A ser
 
 | Stack | What | Component | Items | Versions |
 |---|---|---|---|---|
-| newer enchantments | changed | enchantments | 1685 | 1.8 to 1.21.10 |
-| model strings | lost | custom_model_data | 1685 | 1.8 to 1.21.3 |
-| model | lost | item_model | 1685 | 1.8 to 1.21.1 |
-| can break | lost | can_break | 1685 | 1.8 to 1.20.4 |
-| glint | added | enchantments | 1685 | 1.8 to 1.20.4 |
-| item name | added | custom_name | 1685 | 1.8 to 1.20.4 |
-| item name | lost | item_name | 1685 | 1.8 to 1.20.4 |
-| stack size | lost | max_stack_size | 1685 | 1.8 to 1.20.4 |
-| lore | changed | lore | 1685 | 1.8 to 1.13.2 |
-| glint | lost | enchantment_glint_override | 1685 | 1.8 to 1.12.2 |
-| name | changed | custom_name | 1685 | 1.8 to 1.12.2 |
-| caught | added | custom_data | `pufferfish_bucket`, `salmon_bucket`, `cod_bucket`, `tropical_fish_bucket`, `axolotl_bucket`, `tadpole_bucket` | 1.8 to 1.20.4 |
-| caught | lost | bucket_entity_data | `pufferfish_bucket`, `salmon_bucket`, `cod_bucket`, `tropical_fish_bucket`, `axolotl_bucket`, `tadpole_bucket` | 1.8 to 1.20.4 |
-| potion | changed | potion_contents | `potion`, `splash_potion`, `tipped_arrow`, `lingering_potion` | 1.8 to 26.3 |
-| can break | added | map_id | `filled_map`, `ocean_monument_map`, `woodland_mansion_map`, `buried_trial_chambers_map`, `jungle_pyramid_map`, `swamp_hut_map`, `desert_village_map`, `plains_village_map`, `savanna_village_map`, `snowy_village_map`, `taiga_village_map`, `buried_treasure_map`, `buried_ancient_city_map`, `buried_mineshaft_map`, `desert_pyramid_map`, `abandoned_camp_map`, `warm_ocean_ruins_map` | 1.8 to 1.12.2 |
-| enchanted | added | map_id | `filled_map`, `ocean_monument_map`, `woodland_mansion_map`, `buried_trial_chambers_map`, `jungle_pyramid_map`, `swamp_hut_map`, `desert_village_map`, `plains_village_map`, `savanna_village_map`, `snowy_village_map`, `taiga_village_map`, `buried_treasure_map`, `buried_ancient_city_map`, `buried_mineshaft_map`, `desert_pyramid_map`, `abandoned_camp_map`, `warm_ocean_ruins_map` | 1.8 to 1.12.2 |
-| everything | added | map_id | `filled_map`, `ocean_monument_map`, `woodland_mansion_map`, `buried_trial_chambers_map`, `jungle_pyramid_map`, `swamp_hut_map`, `desert_village_map`, `plains_village_map`, `savanna_village_map`, `snowy_village_map`, `taiga_village_map`, `buried_treasure_map`, `buried_ancient_city_map`, `buried_mineshaft_map`, `desert_pyramid_map`, `abandoned_camp_map`, `warm_ocean_ruins_map` | 1.8 to 1.12.2 |
-| glint | added | map_id | `filled_map`, `ocean_monument_map`, `woodland_mansion_map`, `buried_trial_chambers_map`, `jungle_pyramid_map`, `swamp_hut_map`, `desert_village_map`, `plains_village_map`, `savanna_village_map`, `snowy_village_map`, `taiga_village_map`, `buried_treasure_map`, `buried_ancient_city_map`, `buried_mineshaft_map`, `desert_pyramid_map`, `abandoned_camp_map`, `warm_ocean_ruins_map` | 1.8 to 1.12.2 |
-| hidden | added | map_id | `filled_map`, `ocean_monument_map`, `woodland_mansion_map`, `buried_trial_chambers_map`, `jungle_pyramid_map`, `swamp_hut_map`, `desert_village_map`, `plains_village_map`, `savanna_village_map`, `snowy_village_map`, `taiga_village_map`, `buried_treasure_map`, `buried_ancient_city_map`, `buried_mineshaft_map`, `desert_pyramid_map`, `abandoned_camp_map`, `warm_ocean_ruins_map` | 1.8 to 1.12.2 |
-| item name | added | map_id | `filled_map`, `ocean_monument_map`, `woodland_mansion_map`, `buried_trial_chambers_map`, `jungle_pyramid_map`, `swamp_hut_map`, `desert_village_map`, `plains_village_map`, `savanna_village_map`, `snowy_village_map`, `taiga_village_map`, `buried_treasure_map`, `buried_ancient_city_map`, `buried_mineshaft_map`, `desert_pyramid_map`, `abandoned_camp_map`, `warm_ocean_ruins_map` | 1.8 to 1.12.2 |
-| lore | added | map_id | `filled_map`, `ocean_monument_map`, `woodland_mansion_map`, `buried_trial_chambers_map`, `jungle_pyramid_map`, `swamp_hut_map`, `desert_village_map`, `plains_village_map`, `savanna_village_map`, `snowy_village_map`, `taiga_village_map`, `buried_treasure_map`, `buried_ancient_city_map`, `buried_mineshaft_map`, `desert_pyramid_map`, `abandoned_camp_map`, `warm_ocean_ruins_map` | 1.8 to 1.12.2 |
-| model | added | map_id | `filled_map`, `ocean_monument_map`, `woodland_mansion_map`, `buried_trial_chambers_map`, `jungle_pyramid_map`, `swamp_hut_map`, `desert_village_map`, `plains_village_map`, `savanna_village_map`, `snowy_village_map`, `taiga_village_map`, `buried_treasure_map`, `buried_ancient_city_map`, `buried_mineshaft_map`, `desert_pyramid_map`, `abandoned_camp_map`, `warm_ocean_ruins_map` | 1.8 to 1.12.2 |
-| model number | added | map_id | `filled_map`, `ocean_monument_map`, `woodland_mansion_map`, `buried_trial_chambers_map`, `jungle_pyramid_map`, `swamp_hut_map`, `desert_village_map`, `plains_village_map`, `savanna_village_map`, `snowy_village_map`, `taiga_village_map`, `buried_treasure_map`, `buried_ancient_city_map`, `buried_mineshaft_map`, `desert_pyramid_map`, `abandoned_camp_map`, `warm_ocean_ruins_map` | 1.8 to 1.12.2 |
-| model strings | added | map_id | `filled_map`, `ocean_monument_map`, `woodland_mansion_map`, `buried_trial_chambers_map`, `jungle_pyramid_map`, `swamp_hut_map`, `desert_village_map`, `plains_village_map`, `savanna_village_map`, `snowy_village_map`, `taiga_village_map`, `buried_treasure_map`, `buried_ancient_city_map`, `buried_mineshaft_map`, `desert_pyramid_map`, `abandoned_camp_map`, `warm_ocean_ruins_map` | 1.8 to 1.12.2 |
-| modifiers | added | map_id | `filled_map`, `ocean_monument_map`, `woodland_mansion_map`, `buried_trial_chambers_map`, `jungle_pyramid_map`, `swamp_hut_map`, `desert_village_map`, `plains_village_map`, `savanna_village_map`, `snowy_village_map`, `taiga_village_map`, `buried_treasure_map`, `buried_ancient_city_map`, `buried_mineshaft_map`, `desert_pyramid_map`, `abandoned_camp_map`, `warm_ocean_ruins_map` | 1.8 to 1.12.2 |
-| name | added | map_id | `filled_map`, `ocean_monument_map`, `woodland_mansion_map`, `buried_trial_chambers_map`, `jungle_pyramid_map`, `swamp_hut_map`, `desert_village_map`, `plains_village_map`, `savanna_village_map`, `snowy_village_map`, `taiga_village_map`, `buried_treasure_map`, `buried_ancient_city_map`, `buried_mineshaft_map`, `desert_pyramid_map`, `abandoned_camp_map`, `warm_ocean_ruins_map` | 1.8 to 1.12.2 |
-| newer enchantments | added | map_id | `filled_map`, `ocean_monument_map`, `woodland_mansion_map`, `buried_trial_chambers_map`, `jungle_pyramid_map`, `swamp_hut_map`, `desert_village_map`, `plains_village_map`, `savanna_village_map`, `snowy_village_map`, `taiga_village_map`, `buried_treasure_map`, `buried_ancient_city_map`, `buried_mineshaft_map`, `desert_pyramid_map`, `abandoned_camp_map`, `warm_ocean_ruins_map` | 1.8 to 1.12.2 |
-| own data | added | map_id | `filled_map`, `ocean_monument_map`, `woodland_mansion_map`, `buried_trial_chambers_map`, `jungle_pyramid_map`, `swamp_hut_map`, `desert_village_map`, `plains_village_map`, `savanna_village_map`, `snowy_village_map`, `taiga_village_map`, `buried_treasure_map`, `buried_ancient_city_map`, `buried_mineshaft_map`, `desert_pyramid_map`, `abandoned_camp_map`, `warm_ocean_ruins_map` | 1.8 to 1.12.2 |
-| plain | added | map_id | `filled_map`, `ocean_monument_map`, `woodland_mansion_map`, `buried_trial_chambers_map`, `jungle_pyramid_map`, `swamp_hut_map`, `desert_village_map`, `plains_village_map`, `savanna_village_map`, `snowy_village_map`, `taiga_village_map`, `buried_treasure_map`, `buried_ancient_city_map`, `buried_mineshaft_map`, `desert_pyramid_map`, `abandoned_camp_map`, `warm_ocean_ruins_map` | 1.8 to 1.12.2 |
-| repair cost | added | map_id | `filled_map`, `ocean_monument_map`, `woodland_mansion_map`, `buried_trial_chambers_map`, `jungle_pyramid_map`, `swamp_hut_map`, `desert_village_map`, `plains_village_map`, `savanna_village_map`, `snowy_village_map`, `taiga_village_map`, `buried_treasure_map`, `buried_ancient_city_map`, `buried_mineshaft_map`, `desert_pyramid_map`, `abandoned_camp_map`, `warm_ocean_ruins_map` | 1.8 to 1.12.2 |
-| stack size | added | map_id | `filled_map`, `ocean_monument_map`, `woodland_mansion_map`, `buried_trial_chambers_map`, `jungle_pyramid_map`, `swamp_hut_map`, `desert_village_map`, `plains_village_map`, `savanna_village_map`, `snowy_village_map`, `taiga_village_map`, `buried_treasure_map`, `buried_ancient_city_map`, `buried_mineshaft_map`, `desert_pyramid_map`, `abandoned_camp_map`, `warm_ocean_ruins_map` | 1.8 to 1.12.2 |
-| unbreakable | added | map_id | `filled_map`, `ocean_monument_map`, `woodland_mansion_map`, `buried_trial_chambers_map`, `jungle_pyramid_map`, `swamp_hut_map`, `desert_village_map`, `plains_village_map`, `savanna_village_map`, `snowy_village_map`, `taiga_village_map`, `buried_treasure_map`, `buried_ancient_city_map`, `buried_mineshaft_map`, `desert_pyramid_map`, `abandoned_camp_map`, `warm_ocean_ruins_map` | 1.8 to 1.12.2 |
-| pot | changed | pot_decorations | `decorated_pot` | 1.8 to 26.2 |
-| stored enchantments | changed | stored_enchantments | `enchanted_book` | 1.8 to 1.21.10 |
-| head | changed | profile | `player_head` | 1.8 to 1.21.8 |
-| ominous | lost | ominous_bottle_amplifier | `ominous_bottle` | 1.8 to 1.20.4 |

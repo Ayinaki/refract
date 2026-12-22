@@ -1,0 +1,103 @@
+/// The scoreboard as step s340_393 has to know it for the sidebar of 1.12.2 and older.
+///
+/// A line of the sidebar is the owner of a score between the prefix and suffix of its team. A server that wants free text
+/// there takes an owner of colour codes alone, which draws nothing, and writes the line in the prefix. From 1.13 on that
+/// can be as long as it likes, but 1.12.2 reads 16 characters. So such a line goes on in the suffix, and if that isn't
+/// enough, in the owner before it (`legacy.row`). The client then knows the owner by a longer name, in its team and in
+/// its scores, which are kept here for that. Teams of players are none of this.
+module steps.s340_393.sidebar
+
+import steps.s340_393.legacy.{Row, TEXT, is_blank, prefix, row, suffix, team_look}
+
+pub struct Team {
+    pub title: String = ""
+    pub friendly: u8 = 0
+    pub visibility: String = "always"
+    pub collision: String = "always"
+    pub colour: i32 = -1
+    /// Components.
+    pub prefix: String = "\"\""
+    pub suffix: String = "\"\""
+    pub members: Set<String> = Set<String>()
+    /// What the client has of it.
+    pub told: Row = Row { prefix: "" }
+}
+
+pub struct Board {
+    pub teams: Map<String, Team>
+    /// The team of each owner that has one.
+    pub team_of: Map<String, String>
+    /// The scores of owners that draw nothing, by objective.
+    pub scores: Map<String, Map<String, i32>>
+    /// What the client has behind the name of such an owner.
+    pub tails: Map<String, String>
+}
+
+impl Board {
+    pub fn new() -> Board {
+        return Board { teams: Map<String, Team>(), team_of: Map<String, String>(), scores: Map<String, Map<String, i32>>(), tails: Map<String, String>() }
+    }
+
+    /// The owner as the client knows it.
+    pub fn shown(self, owner: String) -> String {
+        let tail = self.tails.find(owner) else return owner.copy()
+        return "{owner}{tail}"
+    }
+
+    pub fn join(mut self, team: String, owner: String) {
+        self.leave(owner)
+        var it = self.teams.remove(team) else return
+        it.members.insert(owner.copy())
+        self.teams.insert(team.copy(), it)
+        self.team_of.insert(owner.copy(), team.copy())
+    }
+
+    /// The name of its team, or nothing.
+    pub fn team(self, owner: String) -> String {
+        let its = self.team_of.find(owner) else return String()
+        return its.copy()
+    }
+
+    pub fn is_in(self, team: String, owner: String) -> bool {
+        let its = self.team_of.find(owner) else return false
+        return its == team
+    }
+
+    /// Takes a score away, or without an objective, all of the owner's.
+    pub fn forget(mut self, owner: String, objective: String) {
+        var its = self.scores.remove(owner) else return
+        if objective == "" { return }
+        _ = its.remove(objective)
+        if not its.is_empty() { self.scores.insert(owner.copy(), its) }
+    }
+
+    pub fn leave(mut self, owner: String) {
+        let team = self.team_of.remove(owner) else return
+        var it = self.teams.remove(team) else return
+        it.members.remove(owner)
+        self.teams.insert(team, it)
+    }
+}
+
+impl Team {
+    /// Whether the client has its strings as they are now.
+    pub fn is_told(self) -> bool {
+        let now = self.strings()
+        return now.prefix == self.told.prefix and now.tail == self.told.tail and now.suffix == self.told.suffix
+    }
+
+    /// Its strings for the client: a row if nothing is drawn between them.
+    pub fn strings(self) -> Row {
+        let look = team_look(self.colour)
+        var longest = String()
+        for owner in self.members {
+            if not is_blank(owner) {
+                longest = String()
+                break
+            }
+            if owner.utf16_len() > longest.utf16_len() { longest = owner.copy() }
+        }
+        if longest != "" { return row(self.prefix, self.suffix, look, longest) }
+        return Row { prefix: prefix(self.prefix, look, TEXT), suffix: suffix(self.suffix, look, TEXT) }
+    }
+}

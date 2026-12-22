@@ -12,14 +12,25 @@ starts.
 ```sh
 node tools/textures/build.js            # after any change here, and for a new Minecraft version
 node tools/textures/build.js --check    # fails if something here changed since. Needs no client
+node tools/textures/build.js --only 1.16.5,1.21.1   # while working: just these packs. Never commit what it leaves
 npm test --prefix tools/textures
 ```
 
-`build.js` reads which items each older game lacks from the engine's own mappings, and what they look like
+`build.js` reads which blocks and items each older game lacks from the engine's own mappings, and what they look like
 from the newest client. It fetches that client and one for each version with a pack to `build/textures`,
 which git ignores (some 700 MB the first time). Then it makes every pack there with the engine's own code,
 because a game knows a pack by its SHA-1 and those must be in the engine, and reads each one back the way its game
 does: a model or texture that isn't there, or a form that game doesn't know, stops it.
+
+For the blocks it also has to know what each block state is to a player in that version: what they bump into and aim
+at, how long it digs, its sound and light. The game itself says so. `facts/BlockFacts.java` starts a client's registries, without a
+window, and writes it down. That takes a Java of 25 or newer and is done once for each version:
+
+```sh
+node tools/textures/facts/fetch.mjs <a folder outside the repository> [version...]
+```
+
+`build.js` looks for the answers in `build/textures/facts`: make that a link to the folder, or copy them there.
 
 **For a new Minecraft version:** change `VERSION` in `jar.js` and the folder in `data.js`, give the version that
 is now the second newest its line in `clients.js`, run `build.js`, and commit `made.json` with what it
@@ -29,9 +40,18 @@ wrote in `engine/gen`. A new kind of item model stops it with the item's name.
 |---|---|
 | `clients.js` | The versions that get a pack, and which protocols share one |
 | `items.js` | How every missing item gets its look, for each way a game can tell items apart |
+| `worn.js` | The models of items that 1.9 to 1.13.2 tell apart by how worn they are |
 | `shapes.js` | Models of our own for the few items a game draws by code, such as chests and heads |
 | `files.js` | Which files of the newest client a model needs, and the edits that make them readable for an older game |
-| `looks.js` | The blocks with a look, and on which state |
+| `blocks.js` | The blocks of one pack: which states they go on, and the files for their looks |
+| `wanted.js` | Which blocks a version lacks, and which of them players meet most |
+| `carriers.js` | The states a version has twice, so that one of the two can show something else |
+| `match.js` | Which look goes on which of those, and why a block gets none |
+| `states.js` | How the newest client draws a state: models, turns, shape, holes |
+| `facts.js`, `tint.js` | What a state is to the player, and what colors it |
+| `report.js` | Writes [BLOCK_LOOKS](../../docs/BLOCK_LOOKS.md): what each version shows, and why not the rest |
+| `shown.js` | Reads back from `looks.bin` what a client gets in place of what |
+| `looks.js` | The three blocks of 1.8.9, still chosen by hand |
 | `verify.js` | Reads a finished pack as its game does |
 | `jar.js` | Fetches a client and finds files in it |
 | `recipe.js` | Writes `engine/gen/textures.bin`, the recipe the plugin makes the packs by |

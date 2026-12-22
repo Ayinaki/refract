@@ -1,0 +1,675 @@
+# What each version of the game calls its items, by number, as the game itself says.
+# Written by tools/registries/collect.mjs, which has the format. Do not edit.
+= 47 1.8.9
+at 0 put ~1 stone grass dirt cobblestone planks sapling bedrock ~4 sand gravel gold_ore iron_ore coal_ore log leaves sponge glass lapis_ore
+  lapis_block dispenser sandstone noteblock ~1 golden_rail detector_rail sticky_piston web tallgrass deadbush piston ~1 wool ~1 yellow_flower
+  red_flower brown_mushroom red_mushroom gold_block iron_block ~1 stone_slab brick_block tnt bookshelf mossy_cobblestone obsidian torch ~1
+  mob_spawner oak_stairs chest ~1 diamond_ore diamond_block crafting_table ~1 farmland furnace lit_furnace ~2 ladder rail stone_stairs ~1
+  lever stone_pressure_plate ~1 wooden_pressure_plate redstone_ore ~2 redstone_torch stone_button snow_layer ice snow cactus clay ~1 jukebox
+  fence pumpkin netherrack soul_sand glowstone ~1 lit_pumpkin ~3 stained_glass trapdoor monster_egg stonebrick brown_mushroom_block
+  red_mushroom_block iron_bars glass_pane melon_block ~2 vine fence_gate brick_stairs stone_brick_stairs mycelium waterlily nether_brick
+  nether_brick_fence nether_brick_stairs ~1 enchanting_table ~3 end_portal_frame end_stone dragon_egg redstone_lamp ~2 wooden_slab ~1
+  sandstone_stairs emerald_ore ender_chest tripwire_hook ~1 emerald_block spruce_stairs birch_stairs jungle_stairs command_block beacon
+  cobblestone_wall ~3 wooden_button ~1 anvil trapped_chest light_weighted_pressure_plate heavy_weighted_pressure_plate ~2 daylight_detector
+  redstone_block quartz_ore hopper quartz_block quartz_stairs activator_rail dropper stained_hardened_clay stained_glass_pane leaves2 log2
+  acacia_stairs dark_oak_stairs slime barrier iron_trapdoor prismarine sea_lantern hay_block carpet hardened_clay coal_block packed_ice
+  double_plant ~3 red_sandstone red_sandstone_stairs ~1 stone_slab2 spruce_fence_gate birch_fence_gate jungle_fence_gate dark_oak_fence_gate
+  acacia_fence_gate spruce_fence birch_fence jungle_fence dark_oak_fence acacia_fence ~63 iron_shovel iron_pickaxe iron_axe flint_and_steel
+  apple bow arrow coal diamond iron_ingot gold_ingot iron_sword wooden_sword wooden_shovel wooden_pickaxe wooden_axe stone_sword stone_shovel
+  stone_pickaxe stone_axe diamond_sword diamond_shovel diamond_pickaxe diamond_axe stick bowl mushroom_stew golden_sword golden_shovel
+  golden_pickaxe golden_axe string feather gunpowder wooden_hoe stone_hoe iron_hoe diamond_hoe golden_hoe wheat_seeds wheat bread
+  leather_helmet leather_chestplate leather_leggings leather_boots chainmail_helmet chainmail_chestplate chainmail_leggings chainmail_boots
+  iron_helmet iron_chestplate iron_leggings iron_boots diamond_helmet diamond_chestplate diamond_leggings diamond_boots golden_helmet
+  golden_chestplate golden_leggings golden_boots flint porkchop cooked_porkchop painting golden_apple sign wooden_door bucket water_bucket
+  lava_bucket minecart saddle iron_door redstone snowball boat leather milk_bucket brick clay_ball reeds paper book slime_ball chest_minecart
+  furnace_minecart egg compass fishing_rod clock glowstone_dust fish cooked_fish dye bone sugar cake bed repeater cookie filled_map shears
+  melon pumpkin_seeds melon_seeds beef cooked_beef chicken cooked_chicken rotten_flesh ender_pearl blaze_rod ghast_tear gold_nugget
+  nether_wart potion glass_bottle spider_eye fermented_spider_eye blaze_powder magma_cream brewing_stand cauldron ender_eye speckled_melon
+  spawn_egg experience_bottle fire_charge writable_book written_book emerald item_frame flower_pot carrot potato baked_potato
+  poisonous_potato map golden_carrot skull carrot_on_a_stick nether_star pumpkin_pie fireworks firework_charge enchanted_book comparator
+  netherbrick quartz tnt_minecart hopper_minecart prismarine_shard prismarine_crystals rabbit cooked_rabbit rabbit_stew rabbit_foot
+  rabbit_hide armor_stand iron_horse_armor golden_horse_armor diamond_horse_armor lead name_tag command_block_minecart mutton cooked_mutton
+  banner ~1 spruce_door birch_door jungle_door acacia_door dark_oak_door ~1824 record_13 record_cat record_blocks record_chirp record_far
+  record_mall record_mellohi record_stal record_strad record_ward record_11 record_wait
+= 107 1.9
+at 62 drop 3 put ~3
+at 198 drop 58 put end_rod chorus_plant chorus_flower purpur_block purpur_pillar purpur_stairs ~1 purpur_slab end_bricks ~1 grass_path ~1
+  repeating_command_block chain_command_block ~44
+at 426 drop 1 put end_crystal
+at 432 drop 1824 put chorus_fruit chorus_fruit_popped beetroot beetroot_seeds beetroot_soup dragon_breath splash_potion spectral_arrow
+  tipped_arrow lingering_potion shield elytra spruce_boat birch_boat jungle_boat acacia_boat dark_oak_boat ~1807
+= 108 1.9.1
+= 109 1.9.2
+= 110 1.9.4
+= 210 1.10.2
+at 213 drop 43 put magma nether_wart_block red_nether_brick bone_block structure_void ~37 structure_block
+= 315 1.11
+at 0 drop 1 put air
+at 218 drop 37 put observer white_shulker_box orange_shulker_box magenta_shulker_box light_blue_shulker_box yellow_shulker_box
+  lime_shulker_box pink_shulker_box gray_shulker_box silver_shulker_box cyan_shulker_box purple_shulker_box blue_shulker_box
+  brown_shulker_box green_shulker_box red_shulker_box black_shulker_box ~20
+at 449 drop 1807 put totem shulker_shell ~1805
+= 316 1.11.2
+at 449 drop 1 put totem_of_undying
+at 452 drop 1804 put iron_nugget ~1803
+= 335 1.12
+at 235 drop 20 put white_glazed_terracotta orange_glazed_terracotta magenta_glazed_terracotta light_blue_glazed_terracotta
+  yellow_glazed_terracotta lime_glazed_terracotta pink_glazed_terracotta gray_glazed_terracotta silver_glazed_terracotta
+  cyan_glazed_terracotta purple_glazed_terracotta blue_glazed_terracotta brown_glazed_terracotta green_glazed_terracotta
+  red_glazed_terracotta black_glazed_terracotta concrete concrete_powder ~2
+at 453 drop 1803 put knowledge_book ~1802
+= 338 1.12.1
+= 340 1.12.2
+= 393 1.13
+at 2 drop 1 put granite polished_granite diorite polished_diorite andesite polished_andesite grass_block
+at 10 put coarse_dirt podzol
+at 13 drop 2 put oak_planks spruce_planks birch_planks jungle_planks acacia_planks dark_oak_planks oak_sapling spruce_sapling birch_sapling
+  jungle_sapling acacia_sapling dark_oak_sapling
+at 26 drop 4
+at 27 put red_sand
+at 32 drop 2 put oak_log spruce_log birch_log jungle_log acacia_log dark_oak_log stripped_oak_log stripped_spruce_log stripped_birch_log
+  stripped_jungle_log stripped_acacia_log stripped_dark_oak_log stripped_oak_wood stripped_spruce_wood stripped_birch_wood
+  stripped_jungle_wood stripped_acacia_wood stripped_dark_oak_wood oak_wood spruce_wood birch_wood jungle_wood acacia_wood dark_oak_wood
+  oak_leaves spruce_leaves birch_leaves jungle_leaves acacia_leaves dark_oak_leaves
+at 63 put wet_sponge
+at 69 drop 3 put chiseled_sandstone cut_sandstone note_block powered_rail
+at 75 drop 3 put cobweb grass fern dead_bush seagrass sea_pickle
+at 82 drop 5 put white_wool orange_wool magenta_wool light_blue_wool yellow_wool lime_wool pink_wool gray_wool light_gray_wool cyan_wool
+  purple_wool blue_wool brown_wool green_wool red_wool black_wool dandelion poppy blue_orchid allium azure_bluet red_tulip orange_tulip
+  white_tulip pink_tulip oxeye_daisy
+at 112 drop 1 put oak_slab spruce_slab birch_slab jungle_slab acacia_slab dark_oak_slab
+at 119 drop 1 put sandstone_slab petrified_oak_slab cobblestone_slab brick_slab stone_brick_slab nether_brick_slab quartz_slab
+  red_sandstone_slab purpur_slab prismarine_slab prismarine_brick_slab dark_prismarine_slab smooth_quartz smooth_red_sandstone
+  smooth_sandstone smooth_stone bricks
+at 141 drop 2 put end_rod chorus_plant chorus_flower purpur_block purpur_pillar purpur_stairs spawner
+at 150 drop 1
+at 153 drop 1
+at 155 drop 3
+at 157 drop 2 put cobblestone_stairs
+at 160 drop 2 put oak_pressure_plate spruce_pressure_plate birch_pressure_plate jungle_pressure_plate acacia_pressure_plate
+  dark_oak_pressure_plate
+at 167 drop 2
+at 169 drop 1 put snow
+at 171 drop 1 put snow_block
+at 174 drop 1
+at 175 drop 1 put oak_fence spruce_fence birch_fence jungle_fence acacia_fence dark_oak_fence
+at 182 put carved_pumpkin
+at 186 drop 9 put jack_o_lantern oak_trapdoor spruce_trapdoor birch_trapdoor jungle_trapdoor acacia_trapdoor dark_oak_trapdoor infested_stone
+  infested_cobblestone infested_stone_bricks infested_mossy_stone_bricks infested_cracked_stone_bricks infested_chiseled_stone_bricks
+  stone_bricks mossy_stone_bricks cracked_stone_bricks chiseled_stone_bricks
+at 205 put mushroom_stem
+at 208 drop 3 put melon
+at 210 drop 1 put oak_fence_gate spruce_fence_gate birch_fence_gate jungle_fence_gate acacia_fence_gate dark_oak_fence_gate
+at 219 drop 2 put lily_pad nether_bricks
+at 223 drop 1
+at 224 drop 3
+at 226 put end_stone_bricks
+at 229 drop 4
+at 233 drop 1
+at 240 drop 5 put mossy_cobblestone_wall oak_button spruce_button birch_button jungle_button acacia_button dark_oak_button
+at 248 put chipped_anvil damaged_anvil
+at 253 drop 2
+at 255 drop 1 put nether_quartz_ore
+at 257 put chiseled_quartz_block
+at 259 put quartz_pillar
+at 263 drop 7 put white_terracotta orange_terracotta magenta_terracotta light_blue_terracotta yellow_terracotta lime_terracotta
+  pink_terracotta gray_terracotta light_gray_terracotta cyan_terracotta purple_terracotta blue_terracotta brown_terracotta green_terracotta
+  red_terracotta black_terracotta
+at 281 drop 2
+at 282 drop 2 put white_carpet orange_carpet magenta_carpet light_blue_carpet yellow_carpet lime_carpet pink_carpet gray_carpet
+  light_gray_carpet cyan_carpet purple_carpet blue_carpet brown_carpet green_carpet red_carpet black_carpet terracotta
+at 301 drop 33 put acacia_stairs dark_oak_stairs slime_block
+at 305 drop 1 put sunflower lilac rose_bush peony tall_grass large_fern white_stained_glass orange_stained_glass magenta_stained_glass
+  light_blue_stained_glass yellow_stained_glass lime_stained_glass pink_stained_glass gray_stained_glass light_gray_stained_glass
+  cyan_stained_glass purple_stained_glass blue_stained_glass brown_stained_glass green_stained_glass red_stained_glass black_stained_glass
+  white_stained_glass_pane orange_stained_glass_pane magenta_stained_glass_pane light_blue_stained_glass_pane yellow_stained_glass_pane
+  lime_stained_glass_pane pink_stained_glass_pane gray_stained_glass_pane light_gray_stained_glass_pane cyan_stained_glass_pane
+  purple_stained_glass_pane blue_stained_glass_pane brown_stained_glass_pane green_stained_glass_pane red_stained_glass_pane
+  black_stained_glass_pane prismarine prismarine_bricks dark_prismarine prismarine_stairs prismarine_brick_stairs dark_prismarine_stairs
+  sea_lantern red_sandstone chiseled_red_sandstone cut_red_sandstone red_sandstone_stairs
+at 356 drop 2 put magma_block
+at 358 drop 1 put red_nether_bricks
+at 362 put shulker_box
+at 371 drop 1 put light_gray_shulker_box
+at 387 drop 1 put light_gray_glazed_terracotta
+at 395 drop 4 put white_concrete orange_concrete magenta_concrete light_blue_concrete yellow_concrete lime_concrete pink_concrete
+  gray_concrete light_gray_concrete cyan_concrete purple_concrete blue_concrete brown_concrete green_concrete red_concrete black_concrete
+  white_concrete_powder orange_concrete_powder magenta_concrete_powder light_blue_concrete_powder yellow_concrete_powder lime_concrete_powder
+  pink_concrete_powder gray_concrete_powder light_gray_concrete_powder cyan_concrete_powder purple_concrete_powder blue_concrete_powder
+  brown_concrete_powder green_concrete_powder red_concrete_powder black_concrete_powder turtle_egg dead_tube_coral_block
+  dead_brain_coral_block dead_bubble_coral_block dead_fire_coral_block dead_horn_coral_block tube_coral_block brain_coral_block
+  bubble_coral_block fire_coral_block horn_coral_block tube_coral brain_coral bubble_coral fire_coral horn_coral tube_coral_fan
+  brain_coral_fan bubble_coral_fan fire_coral_fan horn_coral_fan dead_tube_coral_fan dead_brain_coral_fan dead_bubble_coral_fan
+  dead_fire_coral_fan dead_horn_coral_fan blue_ice conduit iron_door oak_door spruce_door birch_door jungle_door acacia_door dark_oak_door
+  repeater comparator
+at 465 put turtle_helmet scute
+at 475 put charcoal
+at 535 put enchanted_golden_apple
+at 537 drop 1
+at 542 drop 1
+at 544 drop 1 put oak_boat
+at 547 put pufferfish_bucket salmon_bucket cod_bucket tropical_fish_bucket
+at 553 drop 1 put sugar_cane kelp dried_kelp_block
+at 566 drop 3 put cod salmon tropical_fish pufferfish cooked_cod cooked_salmon ink_sac rose_red cactus_green cocoa_beans lapis_lazuli
+  purple_dye cyan_dye light_gray_dye gray_dye pink_dye lime_dye dandelion_yellow light_blue_dye magenta_dye orange_dye bone_meal
+at 591 drop 2 put white_bed orange_bed magenta_bed light_blue_bed yellow_bed lime_bed pink_bed gray_bed light_gray_bed cyan_bed purple_bed
+  blue_bed brown_bed green_bed red_bed black_bed
+at 610 drop 1 put melon_slice dried_kelp
+at 633 drop 2 put glistering_melon_slice bat_spawn_egg blaze_spawn_egg cave_spider_spawn_egg chicken_spawn_egg cod_spawn_egg cow_spawn_egg
+  creeper_spawn_egg dolphin_spawn_egg donkey_spawn_egg drowned_spawn_egg elder_guardian_spawn_egg enderman_spawn_egg endermite_spawn_egg
+  evoker_spawn_egg ghast_spawn_egg guardian_spawn_egg horse_spawn_egg husk_spawn_egg llama_spawn_egg magma_cube_spawn_egg mooshroom_spawn_egg
+  mule_spawn_egg ocelot_spawn_egg parrot_spawn_egg phantom_spawn_egg pig_spawn_egg polar_bear_spawn_egg pufferfish_spawn_egg rabbit_spawn_egg
+  salmon_spawn_egg sheep_spawn_egg shulker_spawn_egg silverfish_spawn_egg skeleton_spawn_egg skeleton_horse_spawn_egg slime_spawn_egg
+  spider_spawn_egg squid_spawn_egg stray_spawn_egg tropical_fish_spawn_egg turtle_spawn_egg vex_spawn_egg villager_spawn_egg
+  vindicator_spawn_egg witch_spawn_egg wither_skeleton_spawn_egg wolf_spawn_egg zombie_spawn_egg zombie_horse_spawn_egg
+  zombie_pigman_spawn_egg zombie_villager_spawn_egg
+at 698 drop 1 put skeleton_skull wither_skeleton_skull player_head zombie_head creeper_head dragon_head
+at 707 drop 2 put firework_rocket firework_star
+at 710 drop 2 put nether_brick
+at 730 drop 1 put white_banner orange_banner magenta_banner light_blue_banner yellow_banner lime_banner pink_banner gray_banner
+  light_gray_banner cyan_banner purple_banner blue_banner brown_banner green_banner red_banner black_banner
+at 747 drop 5
+at 748 drop 1 put popped_chorus_fruit
+at 766 drop 1
+at 768 drop 1814 put debug_stick music_disc_13 music_disc_cat music_disc_blocks music_disc_chirp music_disc_far music_disc_mall
+  music_disc_mellohi music_disc_stal music_disc_strad music_disc_ward music_disc_11 music_disc_wait trident phantom_membrane nautilus_shell
+  heart_of_the_sea
+= 401 1.13.1
+at 443 put dead_brain_coral dead_bubble_coral dead_fire_coral dead_horn_coral dead_tube_coral
+= 404 1.13.2
+= 477 1.14
+at 108 put cornflower lily_of_the_valley wither_rose
+at 122 put smooth_stone_slab
+at 124 put cut_sandstone_slab
+at 132 put cut_red_sandstone_slab
+at 247 put brick_wall prismarine_wall red_sandstone_wall mossy_stone_brick_wall granite_wall stone_brick_wall nether_brick_wall andesite_wall
+  red_nether_brick_wall sandstone_wall end_stone_brick_wall diorite_wall
+at 478 put polished_granite_stairs smooth_red_sandstone_stairs mossy_stone_brick_stairs polished_diorite_stairs mossy_cobblestone_stairs
+  end_stone_brick_stairs stone_stairs smooth_sandstone_stairs smooth_quartz_stairs granite_stairs andesite_stairs red_nether_brick_stairs
+  polished_andesite_stairs diorite_stairs polished_granite_slab smooth_red_sandstone_slab mossy_stone_brick_slab polished_diorite_slab
+  mossy_cobblestone_slab end_stone_brick_slab smooth_sandstone_slab smooth_quartz_slab granite_slab andesite_slab red_nether_brick_slab
+  polished_andesite_slab diorite_slab scaffolding
+at 516 put jigsaw composter
+at 589 drop 1 put oak_sign spruce_sign birch_sign jungle_sign acacia_sign dark_oak_sign
+at 614 put bamboo
+at 632 drop 2 put red_dye green_dye
+at 642 drop 1 put yellow_dye
+at 647 put blue_dye brown_dye black_dye white_dye
+at 699 put cat_spawn_egg
+at 712 put fox_spawn_egg
+at 722 put panda_spawn_egg
+at 726 put pillager_spawn_egg
+at 730 put ravager_spawn_egg
+at 741 put trader_llama_spawn_egg
+at 747 put wandering_trader_spawn_egg
+at 795 put leather_horse_armor
+at 856 put crossbow suspicious_stew loom flower_banner_pattern creeper_banner_pattern skull_banner_pattern mojang_banner_pattern
+  globe_banner_pattern barrel smoker blast_furnace cartography_table fletching_table grindstone lectern smithing_table stonecutter bell
+  lantern sweet_berries campfire
+= 480 1.14.1
+= 485 1.14.2
+= 490 1.14.3
+= 498 1.14.4
+= 573 1.15
+at 698 put bee_spawn_egg
+at 878 put honeycomb bee_nest beehive honey_bottle honey_block honeycomb_block
+= 575 1.15.1
+= 578 1.15.2
+= 735 1.16
+at 12 put crimson_nylium warped_nylium
+at 21 put crimson_planks warped_planks
+at 36 put nether_gold_ore
+at 43 put crimson_stem warped_stem
+at 51 put stripped_crimson_stem stripped_warped_stem
+at 59 put stripped_crimson_hyphae stripped_warped_hyphae
+at 67 put crimson_hyphae warped_hyphae
+at 126 put crimson_fungus warped_fungus crimson_roots warped_roots nether_sprouts weeping_vines twisting_vines sugar_cane kelp bamboo
+at 144 put crimson_slab warped_slab
+at 197 put crimson_pressure_plate warped_pressure_plate polished_blackstone_pressure_plate
+at 202 drop 1
+at 214 put crimson_fence warped_fence
+at 220 put soul_soil basalt polished_basalt soul_torch
+at 232 put crimson_trapdoor warped_trapdoor
+at 248 put chain
+at 258 put crimson_fence_gate warped_fence_gate
+at 265 put cracked_nether_bricks chiseled_nether_bricks
+at 283 put crimson_stairs warped_stairs
+at 301 put blackstone_wall polished_blackstone_wall polished_blackstone_brick_wall stone_button
+at 311 put crimson_button warped_button polished_blackstone_button
+at 326 put quartz_bricks
+at 426 put warped_wart_block
+at 564 put crimson_door warped_door
+at 570 drop 1
+at 584 put netherite_ingot netherite_scrap
+at 606 put netherite_sword netherite_shovel netherite_pickaxe netherite_axe
+at 618 put netherite_hoe
+at 642 put netherite_helmet netherite_chestplate netherite_leggings netherite_boots
+at 658 put crimson_sign warped_sign
+at 676 drop 2
+at 677 drop 1
+at 778 put hoglin_spawn_egg
+at 790 put piglin_spawn_egg
+at 806 put strider_spawn_egg
+at 817 put zoglin_spawn_egg
+at 820 drop 1
+at 821 put zombified_piglin_spawn_egg
+at 842 put warped_fungus_on_a_stick
+at 920 put music_disc_pigstep
+at 933 put piglin_banner_pattern composter
+at 946 put soul_lantern
+at 949 put soul_campfire shroomlight
+at 957 put lodestone netherite_block ancient_debris target crying_obsidian blackstone blackstone_slab blackstone_stairs gilded_blackstone
+  polished_blackstone polished_blackstone_slab polished_blackstone_stairs chiseled_polished_blackstone polished_blackstone_bricks
+  polished_blackstone_brick_slab polished_blackstone_brick_stairs cracked_polished_blackstone_bricks respawn_anchor
+= 736 1.16.1
+= 751 1.16.2
+at 572 drop 3
+at 583 drop 1
+at 587 put wooden_hoe
+at 592 drop 7 put stone_hoe
+at 597 put golden_hoe iron_sword iron_shovel iron_pickaxe iron_axe iron_hoe diamond_sword diamond_shovel diamond_pickaxe diamond_axe
+  diamond_hoe
+at 612 put netherite_hoe stick bowl mushroom_stew
+at 619 drop 6
+at 694 drop 2
+at 696 put white_dye orange_dye magenta_dye light_blue_dye yellow_dye lime_dye pink_dye gray_dye light_gray_dye cyan_dye
+at 707 drop 10
+at 709 put green_dye red_dye
+at 712 drop 1 put bone_meal
+at 791 put piglin_brute_spawn_egg
+= 753 1.16.3
+= 754 1.16.5
+= 755 1.17
+at 8 put deepslate cobbled_deepslate polished_deepslate calcite tuff dripstone_block
+at 18 put rooted_dirt
+at 40 drop 2
+at 41 put deepslate_coal_ore iron_ore deepslate_iron_ore copper_ore deepslate_copper_ore gold_ore deepslate_gold_ore redstone_ore
+  deepslate_redstone_ore emerald_ore deepslate_emerald_ore lapis_ore deepslate_lapis_ore diamond_ore deepslate_diamond_ore
+at 57 put nether_quartz_ore ancient_debris coal_block raw_iron_block raw_copper_block raw_gold_block amethyst_block budding_amethyst
+  iron_block copper_block gold_block diamond_block netherite_block exposed_copper weathered_copper oxidized_copper cut_copper
+  exposed_cut_copper weathered_cut_copper oxidized_cut_copper cut_copper_stairs exposed_cut_copper_stairs weathered_cut_copper_stairs
+  oxidized_cut_copper_stairs cut_copper_slab exposed_cut_copper_slab weathered_cut_copper_slab oxidized_cut_copper_slab waxed_copper_block
+  waxed_exposed_copper waxed_weathered_copper waxed_oxidized_copper waxed_cut_copper waxed_exposed_cut_copper waxed_weathered_cut_copper
+  waxed_oxidized_cut_copper waxed_cut_copper_stairs waxed_exposed_cut_copper_stairs waxed_weathered_cut_copper_stairs
+  waxed_oxidized_cut_copper_stairs waxed_cut_copper_slab waxed_exposed_cut_copper_slab waxed_weathered_cut_copper_slab
+  waxed_oxidized_cut_copper_slab
+at 139 put azalea_leaves flowering_azalea_leaves
+at 144 drop 1 put tinted_glass
+at 146 drop 1
+at 149 drop 4
+at 152 put azalea flowering_azalea
+at 157 drop 1
+at 186 put spore_blossom
+at 198 put moss_carpet moss_block hanging_roots big_dripleaf small_dripleaf
+at 204 drop 2
+at 233 drop 1
+at 246 drop 2
+at 250 drop 1
+at 251 drop 13
+at 267 put jack_o_lantern
+at 273 put smooth_basalt
+at 276 drop 9
+at 282 put infested_deepslate
+at 287 put deepslate_bricks cracked_deepslate_bricks deepslate_tiles cracked_deepslate_tiles chiseled_deepslate
+at 300 drop 8 put glow_lichen
+at 315 drop 1
+at 316 drop 1
+at 317 drop 1
+at 342 drop 10 put cobbled_deepslate_wall polished_deepslate_wall deepslate_brick_wall deepslate_tile_wall
+at 349 drop 7
+at 354 drop 2
+at 371 drop 1 put light
+at 390 drop 1
+at 393 drop 2 put dirt_path
+at 451 drop 1
+at 563 put cobbled_deepslate_stairs polished_deepslate_stairs deepslate_brick_stairs deepslate_tile_stairs
+at 580 put cobbled_deepslate_slab polished_deepslate_slab deepslate_brick_slab deepslate_tile_slab
+at 585 drop 9 put redstone redstone_torch redstone_block
+at 590 put piston sticky_piston slime_block honey_block observer hopper dispenser dropper lectern target lever lightning_rod
+  daylight_detector sculk_sensor tripwire_hook trapped_chest tnt redstone_lamp note_block stone_button polished_blackstone_button oak_button
+  spruce_button birch_button jungle_button acacia_button dark_oak_button crimson_button warped_button stone_pressure_plate
+  polished_blackstone_pressure_plate light_weighted_pressure_plate heavy_weighted_pressure_plate oak_pressure_plate spruce_pressure_plate
+  birch_pressure_plate jungle_pressure_plate acacia_pressure_plate dark_oak_pressure_plate crimson_pressure_plate warped_pressure_plate
+  iron_door oak_door spruce_door birch_door jungle_door acacia_door dark_oak_door crimson_door warped_door iron_trapdoor oak_trapdoor
+  spruce_trapdoor birch_trapdoor jungle_trapdoor acacia_trapdoor dark_oak_trapdoor crimson_trapdoor warped_trapdoor oak_fence_gate
+  spruce_fence_gate birch_fence_gate jungle_fence_gate acacia_fence_gate dark_oak_fence_gate crimson_fence_gate warped_fence_gate
+  powered_rail detector_rail rail activator_rail saddle minecart chest_minecart furnace_minecart tnt_minecart hopper_minecart
+  carrot_on_a_stick warped_fungus_on_a_stick elytra oak_boat spruce_boat birch_boat jungle_boat acacia_boat dark_oak_boat
+at 687 put emerald lapis_lazuli quartz amethyst_shard raw_iron
+at 693 put raw_copper copper_ingot raw_gold
+at 779 drop 3 put powder_snow_bucket
+at 781 drop 1
+at 787 put axolotl_bucket
+at 794 drop 2
+at 796 put bundle
+at 799 put spyglass
+at 808 put glow_ink_sac
+at 810 drop 1
+at 873 put axolotl_spawn_egg
+at 892 put glow_squid_spawn_egg goat_spawn_egg
+at 944 drop 1
+at 945 put glow_item_frame
+at 959 drop 2
+at 965 drop 3
+at 1010 drop 6
+at 1048 drop 1
+at 1054 put glow_berries
+at 1062 drop 1
+at 1064 drop 3
+at 1078 put candle white_candle orange_candle magenta_candle light_blue_candle yellow_candle lime_candle pink_candle gray_candle
+  light_gray_candle cyan_candle purple_candle blue_candle brown_candle green_candle red_candle black_candle small_amethyst_bud
+  medium_amethyst_bud large_amethyst_bud amethyst_cluster pointed_dripstone
+= 756 1.17.1
+= 757 1.18.1
+at 1027 put music_disc_otherside
+= 758 1.18.2
+= 759 1.19
+at 19 put mud
+at 29 put mangrove_planks
+at 38 put mangrove_propagule
+at 110 put mangrove_log mangrove_roots muddy_mangrove_roots
+at 121 put stripped_mangrove_log
+at 130 put stripped_mangrove_wood
+at 139 put mangrove_wood
+at 148 put mangrove_leaves
+at 220 put mangrove_slab
+at 231 put mud_brick_slab
+at 256 drop 1
+at 274 put mangrove_fence
+at 299 put packed_mud mud_bricks
+at 306 put reinforced_deepslate
+at 318 put mud_brick_stairs
+at 326 put sculk sculk_vein sculk_catalyst sculk_shrieker
+at 338 put oak_stairs
+at 342 put acacia_stairs dark_oak_stairs mangrove_stairs
+at 357 put mud_brick_wall
+at 416 drop 2
+at 640 put mangrove_button
+at 653 put mangrove_pressure_plate
+at 663 put mangrove_door
+at 673 put mangrove_trapdoor
+at 682 put mangrove_fence_gate
+at 699 put oak_chest_boat
+at 701 put spruce_chest_boat
+at 703 put birch_chest_boat
+at 705 put jungle_chest_boat
+at 707 put acacia_chest_boat
+at 709 put dark_oak_chest_boat mangrove_boat mangrove_chest_boat
+at 810 put mangrove_sign
+at 825 put tadpole_bucket
+at 834 put recovery_compass
+at 912 put allay_spawn_egg
+at 931 put frog_spawn_egg
+at 966 put tadpole_spawn_egg
+at 974 put warden_spawn_egg
+at 1071 put music_disc_5
+at 1073 put disc_fragment_5
+at 1087 put goat_horn
+at 1147 put ochre_froglight verdant_froglight pearlescent_froglight frogspawn echo_shard
+= 760 1.19.2
+= 761 1.19.3
+at 30 put bamboo_planks
+at 33 put bamboo_mosaic
+at 117 put bamboo_block
+at 136 put stripped_bamboo_block
+at 225 put bamboo_slab bamboo_mosaic_slab
+at 252 put chiseled_bookshelf
+at 282 put bamboo_fence
+at 353 put bamboo_stairs bamboo_mosaic_stairs
+at 651 put bamboo_button
+at 665 put bamboo_pressure_plate
+at 676 put bamboo_door
+at 687 put bamboo_trapdoor
+at 697 put bamboo_fence_gate
+at 727 put bamboo_raft bamboo_chest_raft
+at 828 put bamboo_sign
+at 831 put oak_hanging_sign spruce_hanging_sign birch_hanging_sign jungle_hanging_sign acacia_hanging_sign dark_oak_hanging_sign
+  mangrove_hanging_sign bamboo_hanging_sign crimson_hanging_sign warped_hanging_sign
+at 946 put camel_spawn_egg
+at 956 put ender_dragon_spawn_egg
+at 969 put iron_golem_spawn_egg
+at 993 put snow_golem_spawn_egg
+at 1008 put wither_spawn_egg
+at 1035 put piglin_head
+= 762 1.19.4
+at 28 put cherry_planks
+at 40 put cherry_sapling
+at 45 put suspicious_sand
+at 114 put cherry_log
+at 127 put stripped_cherry_log
+at 137 put stripped_cherry_wood
+at 148 put cherry_wood
+at 158 put cherry_leaves
+at 208 put torchflower
+at 222 put pink_petals
+at 233 put cherry_slab
+at 264 put decorated_pot
+at 292 put cherry_fence
+at 364 put cherry_stairs
+at 663 put cherry_button
+at 678 put cherry_pressure_plate
+at 690 put cherry_door
+at 702 put cherry_trapdoor
+at 713 put cherry_fence_gate
+at 742 put cherry_boat cherry_chest_boat
+at 847 put cherry_sign
+at 858 put cherry_hanging_sign
+at 1016 put sniffer_spawn_egg
+at 1102 put torchflower_seeds
+at 1211 put brush netherite_upgrade_smithing_template sentry_armor_trim_smithing_template dune_armor_trim_smithing_template
+  coast_armor_trim_smithing_template wild_armor_trim_smithing_template ward_armor_trim_smithing_template eye_armor_trim_smithing_template
+  vex_armor_trim_smithing_template tide_armor_trim_smithing_template snout_armor_trim_smithing_template rib_armor_trim_smithing_template
+  spire_armor_trim_smithing_template pottery_shard_archer pottery_shard_prize pottery_shard_arms_up pottery_shard_skull
+= 763 1.20.1
+at 46 put suspicious_gravel
+at 210 put pitcher_plant
+at 566 put sniffer_egg
+at 654 put calibrated_sculk_sensor
+at 1107 put pitcher_pod
+at 1135 put music_disc_relic
+at 1230 drop 4 put wayfinder_armor_trim_smithing_template shaper_armor_trim_smithing_template silence_armor_trim_smithing_template
+  raiser_armor_trim_smithing_template host_armor_trim_smithing_template angler_pottery_sherd archer_pottery_sherd arms_up_pottery_sherd
+  blade_pottery_sherd brewer_pottery_sherd burn_pottery_sherd danger_pottery_sherd explorer_pottery_sherd friend_pottery_sherd
+  heart_pottery_sherd heartbreak_pottery_sherd howl_pottery_sherd miner_pottery_sherd mourner_pottery_sherd plenty_pottery_sherd
+  prize_pottery_sherd sheaf_pottery_sherd shelter_pottery_sherd skull_pottery_sherd snort_pottery_sherd
+= 764 1.20.2
+= 765 1.20.4
+at 13 put tuff_slab tuff_stairs tuff_wall chiseled_tuff polished_tuff polished_tuff_slab polished_tuff_stairs polished_tuff_wall tuff_bricks
+  tuff_brick_slab tuff_brick_stairs tuff_brick_wall chiseled_tuff_bricks
+at 95 put chiseled_copper exposed_chiseled_copper weathered_chiseled_copper oxidized_chiseled_copper
+at 115 put waxed_chiseled_copper waxed_exposed_chiseled_copper waxed_weathered_chiseled_copper waxed_oxidized_chiseled_copper
+at 194 drop 1 put short_grass
+at 721 put copper_door exposed_copper_door weathered_copper_door oxidized_copper_door waxed_copper_door waxed_exposed_copper_door
+  waxed_weathered_copper_door waxed_oxidized_copper_door
+at 741 put copper_trapdoor exposed_copper_trapdoor weathered_copper_trapdoor oxidized_copper_trapdoor waxed_copper_trapdoor
+  waxed_exposed_copper_trapdoor waxed_weathered_copper_trapdoor waxed_oxidized_copper_trapdoor
+at 978 put crafter
+at 1010 put breeze_spawn_egg
+at 1294 put copper_grate exposed_copper_grate weathered_copper_grate oxidized_copper_grate waxed_copper_grate waxed_exposed_copper_grate
+  waxed_weathered_copper_grate waxed_oxidized_copper_grate copper_bulb exposed_copper_bulb weathered_copper_bulb oxidized_copper_bulb
+  waxed_copper_bulb waxed_exposed_copper_bulb waxed_weathered_copper_bulb waxed_oxidized_copper_bulb trial_spawner trial_key
+= 766 1.20.6
+at 85 put heavy_core
+at 795 drop 1 put turtle_scute armadillo_scute wolf_armor
+at 1008 put armadillo_spawn_egg
+at 1014 put bogged_spawn_egg
+at 1090 put wind_charge
+at 1093 put mace
+at 1198 put flow_banner_pattern guster_banner_pattern
+at 1283 put flow_armor_trim_smithing_template bolt_armor_trim_smithing_template
+at 1293 put flow_pottery_sherd
+at 1295 put guster_pottery_sherd
+at 1303 put scrape_pottery_sherd
+at 1326 put ominous_trial_key vault ominous_bottle breeze_rod
+= 767 1.21.1
+at 799 put bowl
+at 849 drop 1
+at 1172 put music_disc_creator music_disc_creator_music_box
+at 1186 put music_disc_precipice
+= 768 1.21.3
+at 43 put pale_oak_planks
+at 56 put pale_oak_sapling
+at 140 put pale_oak_log
+at 155 put stripped_pale_oak_log
+at 166 put stripped_pale_oak_wood
+at 177 put pale_oak_wood
+at 189 put pale_oak_leaves
+at 252 put pink_petals
+at 254 drop 1
+at 255 put pale_moss_carpet pale_hanging_moss pale_moss_block
+at 269 put pale_oak_slab
+at 310 put creaking_heart
+at 330 put pale_oak_fence
+at 403 put pale_oak_stairs
+at 705 put pale_oak_button
+at 721 put pale_oak_pressure_plate
+at 734 put pale_oak_door
+at 755 put pale_oak_trapdoor
+at 775 put pale_oak_fence_gate
+at 792 put phantom_membrane
+at 808 put pale_oak_boat pale_oak_chest_boat
+at 915 put pale_oak_sign
+at 927 put pale_oak_hanging_sign
+at 955 put white_bundle orange_bundle magenta_bundle light_blue_bundle yellow_bundle lime_bundle pink_bundle gray_bundle light_gray_bundle
+  cyan_bundle purple_bundle blue_bundle brown_bundle green_bundle red_bundle black_bundle
+at 1038 put glass_bottle
+at 1040 drop 1
+at 1124 put creaking_spawn_egg
+at 1134 put breeze_rod
+at 1231 drop 1
+at 1244 put field_masoned_banner_pattern bordure_indented_banner_pattern
+at 1375 drop 1
+= 769 1.21.4
+at 226 put open_eyeblossom closed_eyeblossom
+at 376 put resin_clump resin_block resin_bricks resin_brick_stairs resin_brick_slab resin_brick_wall chiseled_resin_bricks
+at 1167 put resin_brick
+= 770 1.21.5
+at 204 put bush
+at 208 put firefly_bush short_dry_grass tall_dry_grass
+at 259 put wildflowers leaf_litter
+at 329 put cactus_flower
+at 832 put test_block test_instance_block
+at 970 put blue_egg brown_egg
+= 771 1.21.6
+at 619 put dried_ghast
+at 802 put white_harness orange_harness magenta_harness light_blue_harness yellow_harness lime_harness pink_harness gray_harness
+  light_gray_harness cyan_harness purple_harness blue_harness brown_harness green_harness red_harness black_harness
+at 1111 put happy_ghast_spawn_egg
+at 1268 put music_disc_tears
+= 772 1.21.8
+at 1256 put music_disc_lava_chicken
+= 773 1.21.10
+at 305 put acacia_shelf bamboo_shelf birch_shelf cherry_shelf crimson_shelf dark_oak_shelf jungle_shelf mangrove_shelf oak_shelf
+  pale_oak_shelf spruce_shelf warped_shelf
+at 366 put copper_torch
+at 391 drop 1 put copper_bars exposed_copper_bars weathered_copper_bars oxidized_copper_bars waxed_copper_bars waxed_exposed_copper_bars
+  waxed_weathered_copper_bars waxed_oxidized_copper_bars iron_chain copper_chain exposed_copper_chain weathered_copper_chain
+  oxidized_copper_chain waxed_copper_chain waxed_exposed_copper_chain waxed_weathered_copper_chain waxed_oxidized_copper_chain
+at 734 put exposed_lightning_rod weathered_lightning_rod oxidized_lightning_rod waxed_lightning_rod waxed_exposed_lightning_rod
+  waxed_weathered_lightning_rod waxed_oxidized_lightning_rod
+at 916 put copper_sword copper_shovel copper_pickaxe copper_axe copper_hoe
+at 958 put copper_helmet copper_chestplate copper_leggings copper_boots
+at 1143 put copper_golem_spawn_egg
+at 1251 put copper_horse_armor
+at 1294 put copper_nugget
+at 1348 put copper_lantern exposed_copper_lantern weathered_copper_lantern oxidized_copper_lantern waxed_copper_lantern
+  waxed_exposed_copper_lantern waxed_weathered_copper_lantern waxed_oxidized_copper_lantern
+at 1467 put copper_chest exposed_copper_chest weathered_copper_chest oxidized_copper_chest waxed_copper_chest waxed_exposed_copper_chest
+  waxed_weathered_copper_chest waxed_oxidized_copper_chest copper_golem_statue exposed_copper_golem_statue weathered_copper_golem_statue
+  oxidized_copper_golem_statue waxed_copper_golem_statue waxed_exposed_copper_golem_statue waxed_weathered_copper_golem_statue
+  waxed_oxidized_copper_golem_statue
+= 774 1.21.11
+at 1130 put chicken_spawn_egg cow_spawn_egg pig_spawn_egg sheep_spawn_egg camel_spawn_egg donkey_spawn_egg horse_spawn_egg mule_spawn_egg
+  cat_spawn_egg parrot_spawn_egg wolf_spawn_egg
+at 1142 drop 2
+at 1144 drop 7 put fox_spawn_egg goat_spawn_egg llama_spawn_egg ocelot_spawn_egg panda_spawn_egg polar_bear_spawn_egg rabbit_spawn_egg
+  axolotl_spawn_egg
+at 1153 drop 3
+at 1154 drop 8
+at 1155 drop 2
+at 1156 drop 5 put nautilus_spawn_egg pufferfish_spawn_egg salmon_spawn_egg squid_spawn_egg tadpole_spawn_egg tropical_fish_spawn_egg
+  turtle_spawn_egg allay_spawn_egg mooshroom_spawn_egg sniffer_spawn_egg copper_golem_spawn_egg
+at 1168 drop 24
+at 1169 drop 5
+at 1170 drop 3
+at 1171 drop 1
+at 1172 drop 2 put bogged_spawn_egg camel_husk_spawn_egg drowned_spawn_egg husk_spawn_egg parched_spawn_egg skeleton_spawn_egg
+  skeleton_horse_spawn_egg stray_spawn_egg
+at 1182 drop 3
+at 1184 put zombie_nautilus_spawn_egg
+at 1186 put cave_spider_spawn_egg spider_spawn_egg breeze_spawn_egg creaking_spawn_egg creeper_spawn_egg elder_guardian_spawn_egg
+  guardian_spawn_egg phantom_spawn_egg silverfish_spawn_egg slime_spawn_egg warden_spawn_egg witch_spawn_egg evoker_spawn_egg
+  pillager_spawn_egg ravager_spawn_egg vindicator_spawn_egg vex_spawn_egg blaze_spawn_egg ghast_spawn_egg happy_ghast_spawn_egg
+  hoglin_spawn_egg magma_cube_spawn_egg piglin_spawn_egg piglin_brute_spawn_egg strider_spawn_egg zoglin_spawn_egg
+at 1213 put ender_dragon_spawn_egg enderman_spawn_egg endermite_spawn_egg shulker_spawn_egg
+at 1259 put netherite_horse_armor
+at 1296 put wooden_spear stone_spear copper_spear iron_spear golden_spear diamond_spear netherite_spear
+at 1333 put iron_nautilus_armor golden_nautilus_armor diamond_nautilus_armor netherite_nautilus_armor copper_nautilus_armor
+= 775 26.1.2
+at 230 put golden_dandelion
+= 776 26.2
+at 26 put sulfur potent_sulfur sulfur_slab sulfur_stairs sulfur_wall polished_sulfur polished_sulfur_slab polished_sulfur_stairs
+  polished_sulfur_wall sulfur_bricks sulfur_brick_slab sulfur_brick_stairs sulfur_brick_wall chiseled_sulfur cinnabar cinnabar_slab
+  cinnabar_stairs cinnabar_wall polished_cinnabar polished_cinnabar_slab polished_cinnabar_stairs polished_cinnabar_wall cinnabar_bricks
+  cinnabar_brick_slab cinnabar_brick_stairs cinnabar_brick_wall chiseled_cinnabar
+at 119 drop 3
+at 122 put waxed_copper_block waxed_exposed_copper waxed_weathered_copper waxed_oxidized_copper gold_block diamond_block netherite_block
+at 133 put waxed_chiseled_copper waxed_exposed_chiseled_copper waxed_weathered_chiseled_copper waxed_oxidized_chiseled_copper
+at 141 put waxed_cut_copper waxed_exposed_cut_copper waxed_weathered_cut_copper waxed_oxidized_cut_copper
+at 149 put waxed_cut_copper_stairs waxed_exposed_cut_copper_stairs waxed_weathered_cut_copper_stairs waxed_oxidized_cut_copper_stairs
+at 157 drop 16
+at 1052 put sulfur_cube_bucket
+at 1195 put sulfur_cube_spawn_egg
+at 1342 put music_disc_bounce
+at 1451 put sulfur_spike
+= 777 26.3
+at 72 put poplar_planks
+at 86 put poplar_sapling
+at 172 put poplar_log
+at 187 put stripped_poplar_log
+at 199 put stripped_poplar_wood
+at 212 put poplar_wood
+at 224 put red_poplar_leaves orange_poplar_leaves yellow_poplar_leaves
+at 241 put red_shrub
+at 266 put white_wool_stairs orange_wool_stairs magenta_wool_stairs light_blue_wool_stairs yellow_wool_stairs lime_wool_stairs
+  pink_wool_stairs gray_wool_stairs light_gray_wool_stairs cyan_wool_stairs purple_wool_stairs blue_wool_stairs brown_wool_stairs
+  green_wool_stairs red_wool_stairs black_wool_stairs white_wool_slab orange_wool_slab magenta_wool_slab light_blue_wool_slab
+  yellow_wool_slab lime_wool_slab pink_wool_slab gray_wool_slab light_gray_wool_slab cyan_wool_slab purple_wool_slab blue_wool_slab
+  brown_wool_slab green_wool_slab red_wool_slab black_wool_slab
+at 319 put shelf_mushroom
+at 350 put poplar_slab
+at 385 put poplar_shelf
+at 426 put poplar_fence
+at 524 put poplar_stairs
+at 705 put white_concrete_stairs orange_concrete_stairs magenta_concrete_stairs light_blue_concrete_stairs yellow_concrete_stairs
+  lime_concrete_stairs pink_concrete_stairs gray_concrete_stairs light_gray_concrete_stairs cyan_concrete_stairs purple_concrete_stairs
+  blue_concrete_stairs brown_concrete_stairs green_concrete_stairs red_concrete_stairs black_concrete_stairs white_concrete_slab
+  orange_concrete_slab magenta_concrete_slab light_blue_concrete_slab yellow_concrete_slab lime_concrete_slab pink_concrete_slab
+  gray_concrete_slab light_gray_concrete_slab cyan_concrete_slab purple_concrete_slab blue_concrete_slab brown_concrete_slab
+  green_concrete_slab red_concrete_slab black_concrete_slab
+at 867 put poplar_button
+at 884 put poplar_pressure_plate
+at 898 put poplar_door
+at 920 put poplar_trapdoor
+at 941 put poplar_fence_gate
+at 993 put poplar_boat poplar_chest_boat
+at 1111 put poplar_sign
+at 1124 put poplar_hanging_sign
+at 1170 put white_cushion orange_cushion magenta_cushion light_blue_cushion yellow_cushion lime_cushion pink_cushion gray_cushion
+  light_gray_cushion cyan_cushion purple_cushion blue_cushion brown_cushion green_cushion red_cushion black_cushion
+at 1235 put straw_bed
+at 1239 put ocean_monument_map woodland_mansion_map buried_trial_chambers_map jungle_pyramid_map swamp_hut_map desert_village_map
+  plains_village_map savanna_village_map snowy_village_map taiga_village_map buried_treasure_map buried_ancient_city_map buried_mineshaft_map
+  desert_pyramid_map abandoned_camp_map warm_ocean_ruins_map
+= 778 26.4
+at 12 put calcite_pillar calcite_slab calcite_stairs calcite_wall polished_calcite polished_calcite_slab polished_calcite_stairs
+  polished_calcite_wall polished_calcite_bricks polished_calcite_brick_slab polished_calcite_brick_stairs polished_calcite_brick_wall
+at 425 put snow_bricks snow_brick_stairs snow_brick_slab snow_brick_wall
+at 523 put chiseled_soulshale
+at 615 put packed_ice_bricks packed_ice_brick_slab packed_ice_brick_stairs packed_ice_brick_wall chiseled_packed_ice
+at 809 put brittle_ice
+at 1156 put ice_ball
+at 1350 put frostbite_spawn_egg
+at 1493 put music_disc_flurry
+at 1597 put ice_crystal icicle
+= 779 26.4.1

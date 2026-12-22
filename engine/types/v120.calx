@@ -65,14 +65,14 @@ pub const S_FLOAT: i32 = 3
 const S_STRING: i32 = 4
 pub const S_COMPONENT: i32 = 5
 pub const S_OPTIONAL_COMPONENT: i32 = 6
-const S_ITEM: i32 = 7
+pub const S_ITEM: i32 = 7
 pub const S_BOOLEAN: i32 = 8
-const S_ROTATIONS: i32 = 9
+pub const S_ROTATIONS: i32 = 9
 const S_BLOCK_POS: i32 = 10
 const S_OPTIONAL_BLOCK_POS: i32 = 11
 const S_DIRECTION: i32 = 12
 const S_OPTIONAL_UUID: i32 = 13
-const S_BLOCK_STATE: i32 = 14
+pub const S_BLOCK_STATE: i32 = 14
 const S_OPTIONAL_BLOCK_STATE: i32 = 15
 const S_COMPOUND: i32 = 16
 const S_PARTICLE: i32 = 17
@@ -85,7 +85,7 @@ const S_OPTIONAL_GLOBAL_POS: i32 = 23
 const S_PAINTING_VARIANT: i32 = 24
 const S_SNIFFER_STATE: i32 = 25
 pub const S_VECTOR3: i32 = 26
-const S_QUATERNION: i32 = 27
+pub const S_QUATERNION: i32 = 27
 
 /// How many poses 1.20.2 has.
 const POSES_764: i32 = 15

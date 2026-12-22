@@ -93,6 +93,10 @@ pub struct Store {
     pub first: i32
     /// The IDs of the `ping`s sent on as `transaction`s, oldest first, until the client answers.
     pub pings: List<i32>
+    /// The player's own ID, what they ride, and everybody who rides that (`clientbound.PlayerPosition`).
+    pub player: i32
+    pub mount: i32?
+    pub riders: List<i32>
 }
 
 /// The most `ping`s the step waits on an answer for; an older one is forgotten.
@@ -139,7 +143,7 @@ pub fn watched(kind: i32) -> bool {
 pub fn new_store() -> Store {
     // The mapping data is generated and checked by its own tests, so a missing table is a
     // build fault.
-    return Store { down: Ids.with_sounds(755, 754, sounds_down())!, up: Ids.with_sounds(754, 755, sounds_up())!, kinds: Map<i32, i32>(), decorations: Map<i32, List<u8>>(), bottom: 0, sections: 16, first: 0, pings: List<i32>() }
+    return Store { down: Ids.with_sounds(755, 754, sounds_down())!, up: Ids.with_sounds(754, 755, sounds_up())!, kinds: Map<i32, i32>(), decorations: Map<i32, List<u8>>(), bottom: 0, sections: 16, first: 0, pings: List<i32>(), player: 0, mount: none, riders: List<i32>() }
 }
 
 @test

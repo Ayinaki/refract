@@ -1,0 +1,204 @@
+/// The command tree (`declare_commands`, vanilla `commands`) as 1.13 to 1.18.2 carry it, where an
+/// argument names its parser. From 1.19 on it is a number, and those steps have a tree of their own.
+///
+/// A client that doesn't know a parser can't read past it: it doesn't know how long the parser's
+/// properties are, so it takes the rest of the packet for something else and loses the connection
+/// (`ClientboundCommandsPacket.createBuilder`, 1.16.5 jar). So every step below a version that added
+/// parsers has to put something else in their place, whether vanilla's own tree uses them or not:
+/// a plugin's command may.
+module types.commands
+
+import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
+
+const MAX_NODES: usize = 1048576
+const MAX_CHILDREN: usize = 65536
+
+const REDIRECTS: u8 = 0x08
+const SUGGESTS: u8 = 0x10
+const ASK_SERVER: str = "minecraft:ask_server"
+
+/// What an argument becomes for a client without its parser. The server still reads what the player
+/// types with the real one, so this only has to let the same texts through.
+pub struct StandIn {
+    parser: str
+    /// The byte the parser has after its name: the kind of a `brigadier:string`, the flags of a
+    /// `score_holder`. None for a parser without properties.
+    property: u8? = none
+    /// Whether the client asks the server what to suggest, unless the tree says something else
+    /// already. A client suggests by itself only what its own parser knows.
+    asks: bool = true
+}
+
+/// A single word, such as `day` or `5s`: letters, digits and `_ - . +`.
+pub fn word() -> StandIn {
+    return StandIn { parser: "brigadier:string", property: some(0) }
+}
+
+/// The rest of the line.
+pub fn rest_of_line() -> StandIn {
+    return StandIn { parser: "brigadier:string", property: some(2) }
+}
+
+/// Another parser of the client's own, which has no properties.
+pub fn other(parser: str) -> StandIn {
+    return StandIn { parser: parser }
+}
+
+/// The same parser under the name the client has for it.
+pub fn renamed(parser: str) -> StandIn {
+    return StandIn { parser: parser, asks: false }
+}
+
+/// Anything up to the next space. A score holder may be any text, and vanilla's client neither
+/// checks nor suggests one (`ScoreHolderArgument.parse`, 1.16.5 jar).
+pub fn anything() -> StandIn {
+    return StandIn { parser: "minecraft:score_holder", property: some(0), asks: false }
+}
+
+/// Copies a command tree, with what `stand_in` gives in place of the parsers it names.
+pub fn tree(stand_in: fn(String) -> StandIn?, r: mut Reader, w: mut Writer) ! Error {
+    let n = try r.count(MAX_NODES)
+    w.varint(i32.wrap(n))
+    for _ in 0usize..n {
+        try node(stand_in, mut r, mut w)
+    }
+    w.varint(try r.varint())
+}
+
+fn node(stand_in: fn(String) -> StandIn?, r: mut Reader, w: mut Writer) ! Error {
+    var flags = try r.u8()
+    var body = Writer.new()
+    let children = try r.count(MAX_CHILDREN)
+    body.varint(i32.wrap(children))
+    for _ in 0usize..children {
+        body.varint(try r.varint())
+    }
+    if (flags & REDIRECTS) != 0 {
+        body.varint(try r.varint())
+    }
+    let kind = flags & 0x03
+    if kind == 1 or kind == 2 {
+        body.string(try r.string(MAX_STRING), MAX_STRING)
+    }
+    if kind == 2 {
+        let parser = try r.string(MAX_STRING)
+        if let shown = stand_in(parser) {
+            var unused = Writer.new()
+            try properties(parser, mut r, mut unused)
+            body.string(String(shown.parser), MAX_STRING)
+            if let byte = shown.property {
+                body.u8(byte)
+            }
+            if (flags & SUGGESTS) == 0 and shown.asks {
+                flags = flags | SUGGESTS
+                body.string(String(ASK_SERVER), MAX_STRING)
+            } else if (flags & SUGGESTS) != 0 {
+                body.string(try r.string(MAX_STRING), MAX_STRING)
+            }
+        } else {
+            body.string(parser.copy(), MAX_STRING)
+            try properties(parser, mut r, mut body)
+            if (flags & SUGGESTS) != 0 {
+                body.string(try r.string(MAX_STRING), MAX_STRING)
+            }
+        }
+    }
+    w.u8(flags)
+    w.raw(body.into_bytes())
+}
+
+// Copies the properties of parser `name`: number bounds, a string's kind, an entity's or a score
+// holder's flags, a registry's name. The same in 1.13 to 1.18.2, and no other parser has any
+// (`ArgumentTypes.bootStrap` and `BrigadierArgumentSerializers`, 1.16.5 and 1.18.2 jars).
+fn properties(name: String, r: mut Reader, w: mut Writer) ! Error {
+    if name == "brigadier:float" or name == "brigadier:integer" {
+        try bounds(4usize, mut r, mut w)
+    } else if name == "brigadier:double" or name == "brigadier:long" {
+        try bounds(8usize, mut r, mut w)
+    } else if name == "brigadier:string" {
+        w.varint(try r.varint())
+    } else if name == "minecraft:entity" or name == "minecraft:score_holder" {
+        try r.copy_to(mut w, 1usize)
+    } else if name == "minecraft:resource" or name == "minecraft:resource_or_tag" {
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+    }
+}
+
+// Brigadier's number bounds: a flags byte (0x01 min, 0x02 max), then the bounds present.
+fn bounds(size: usize, r: mut Reader, w: mut Writer) ! Error {
+    let flags = try r.u8()
+    w.u8(flags)
+    if (flags & 1) != 0 {
+        try r.copy_to(mut w, size)
+    }
+    if (flags & 2) != 0 {
+        try r.copy_to(mut w, size)
+    }
+}
+
+/// `text` as the wire carries it, in hex: for the tests of the steps that use this module.
+pub fn hex_text(text: String) -> String {
+    var w = Writer.new()
+    w.string(text.copy(), MAX_STRING)
+    return to_hex(w.into_bytes())
+}
+
+/// A tree of one argument named "a", in hex: its flags, then its parser and what follows.
+pub fn hex_argument(flags: str, rest: String) -> String {
+    let all = "01 {flags} 00 0161 {rest} 00"
+    return all.replace(" ", "")
+}
+
+/// Runs `tree` on a tree in hex and gives what comes out, for tests. Fails if bytes are left.
+pub fn hex_tree(stand_in: fn(String) -> StandIn?, hex: String) -> String ! Error {
+    var r = Reader.new(from_hex(hex.replace(" ", "")))
+    var w = Writer.new()
+    try tree(stand_in, mut r, mut w)
+    if r.left() != 0usize {
+        fail "{r.left()} bytes left"
+    }
+    return to_hex(w.into_bytes())
+}
+
+fn sample(parser: String) -> StandIn? {
+    if parser == "minecraft:resource" { return some(other("minecraft:resource_location")) }
+    if parser == "minecraft:nbt_compound_tag" { return some(renamed("minecraft:nbt")) }
+    if parser == "minecraft:angle" { return some(anything()) }
+    if parser == "minecraft:nbt_tag" { return some(rest_of_line()) }
+    return none
+}
+
+@test
+fn a_stand_in_takes_the_properties_with_it() ! Error {
+    let registry = hex_text(String("minecraft:mob_effect"))
+    let ask = hex_text(String(ASK_SERVER))
+    let from = hex_text(String("minecraft:resource"))
+    let to = hex_text(String("minecraft:resource_location"))
+    // Nothing was said about suggestions, so the server is asked.
+    assert((try hex_tree(sample, hex_argument("02", "{from} {registry}"))) == hex_argument("12", "{to} {ask}"))
+    // What the tree says is kept.
+    let entities = hex_text(String("minecraft:summonable_entities"))
+    assert((try hex_tree(sample, hex_argument("12", "{from} {registry} {entities}"))) == hex_argument("12", "{to} {entities}"))
+}
+
+@test
+fn a_renamed_parser_suggests_as_before() ! Error {
+    assert((try hex_tree(sample, hex_argument("02", hex_text(String("minecraft:nbt_compound_tag"))))) == hex_argument("02", hex_text(String("minecraft:nbt"))))
+}
+
+@test
+fn a_stand_in_has_its_own_property() ! Error {
+    let ask = hex_text(String(ASK_SERVER))
+    assert((try hex_tree(sample, hex_argument("02", hex_text(String("minecraft:angle"))))) == hex_argument("02", "{hex_text(String("minecraft:score_holder"))} 00"))
+    assert((try hex_tree(sample, hex_argument("02", hex_text(String("minecraft:nbt_tag"))))) == hex_argument("12", "{hex_text(String("brigadier:string"))} 02 {ask}"))
+}
+
+@test
+fn every_other_node_is_copied() ! Error {
+    // The root with one child, the literal "a" that runs and has one child, and an integer from 1
+    // to 10 that goes on at node 1.
+    let nodes = "03 00 01 01 05 01 02 0161 0a 00 01 0162 {hex_text(String("brigadier:integer"))} 03 00000001 0000000a 00"
+    assert((try hex_tree(sample, nodes.copy())) == nodes.replace(" ", ""))
+    let entity = hex_argument("02", "{hex_text(String("minecraft:entity"))} 03")
+    assert((try hex_tree(sample, entity.copy())) == entity)
+}

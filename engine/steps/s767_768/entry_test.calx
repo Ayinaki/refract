@@ -514,3 +514,27 @@ fn a_client_without_a_lectern_reads_the_book_in_its_hand() {
     assert(down(mut t, State.Play, "open_window", String("0702080000")).len() == 1usize)
     assert(down(mut t, State.Play, "window_items", String("0701000000")).len() == 1usize)
 }
+
+@test
+fn a_bundle_is_filled_with_the_other_button() {
+    var t = translator(State.Play)
+    let click = "{sb("window_click")}"
+    // The player's window: a red bundle (item 969) in slot 36, 20 stone in slot 37.
+    let bundle = "01c9070000"
+    _ = down(mut t, State.Play, "window_items", plain("00 03 2e {"00".repeat(36usize)} {bundle} 14010000 {"00".repeat(8usize)} 00"))
+    // Picking the stone up stays a left click. The client says what it did: nothing in the slot, the stone on the cursor.
+    let picked = exchange(mut t, Bound.Serverbound, "window_click", plain("00 03 0025 00 00 01 0025 00 14010000"))
+    assert(picked == [">{click}:{plain("00 03 0025 00 00 01 0025 00 14010000")}"], "{picked}")
+    // A right click on the bundle puts the stone in, and that is the left button from 1.21.2 on.
+    let filled = exchange(mut t, Bound.Serverbound, "window_click", plain("00 03 0024 01 00 00 00"))
+    assert(filled == [">{click}:{plain("00 03 0024 00 00 00 00")}"], "{filled}")
+    // Taking it out again has nothing on the cursor, and is a right click in both.
+    let taken = exchange(mut t, Bound.Serverbound, "window_click", plain("00 03 0024 01 00 00 14010000"))
+    assert(taken == [">{click}:{plain("00 03 0024 01 00 00 14010000")}"], "{taken}")
+    // A left click with the stone changes the two round.
+    let changed = exchange(mut t, Bound.Serverbound, "window_click", plain("00 03 0024 00 00 00 00"))
+    assert(changed == [">{click}:{plain("00 03 0024 01 00 00 00")}"], "{changed}")
+    // A shift click and a number key stay what they are.
+    _ = down(mut t, State.Play, "set_cursor_item", plain("14010000"))
+    assert(exchange(mut t, Bound.Serverbound, "window_click", plain("00 03 0024 01 02 00 00")) == [">{click}:{plain("00 03 0024 01 02 00 00")}"])
+}

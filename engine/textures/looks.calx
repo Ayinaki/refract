@@ -6,15 +6,20 @@
 ///
 /// ```text
 /// "RFLK", 1 byte format, u32 where the names start
-/// packs: bytes: protocols, 20 bytes SHA-1, size, 1 byte how, u32 of the items' stand-ins, and
-///   items:  item since, 0 or 1 + the item it goes as
+/// packs: bytes: protocols, 20 bytes SHA-1, size, turns, 1 byte how, u32 of the items' stand-ins, and
+///   turns:  states the client changes by itself: first since the end of the last, count
+///   items:  item since, 0 or 1 + the item it goes as, and where they are told apart by wear: its number
+///           times 2, plus 1 if it is only carried by that item, and how many uses it has
+///   bases:  only there: item, uses, items that go as it, and how many of them wear out
 ///   states: first since, count, target, step
-/// names: item since, text name in the game's registry or nothing, text English name or nothing
+/// names: item since, text name in the game's registry or nothing, text English name or nothing, slot it is
+///   worn in or 0, and with a slot: text what it looks like there
 /// ```
 module textures.looks
 
 import gen.looks.{LOOKS}
 import std.bytes.{hex}
+import textures.worn.{Base}
 import wire.{MAX_STRING, Reader, WireError}
 
 /// How a client with the pack tells the items apart that it knows as one.
@@ -25,6 +30,8 @@ pub enum How {
     Number
     /// By `item_model`, which names the model to draw.
     Model
+    /// By how worn a stack is (`textures.worn`), for items that don't stack.
+    Worn
 }
 
 /// The model number of an item is this plus its ID.
@@ -51,6 +58,12 @@ pub struct Item {
     pub id: i32
     /// The item it goes as, if not as its usual stand-in.
     pub goes_as: i32?
+    /// Its number among the items that go as that one, from 1, where they are told apart by wear.
+    pub look: i32
+    /// It is nothing like that one, which only carries its look.
+    pub carried: bool
+    /// How often it can be used, 0 if it doesn't wear out. Known where they are told apart by wear.
+    pub uses: i32
     // Where its names are.
     names: usize
 }
@@ -66,12 +79,28 @@ impl Item {
         return self.texts().1
     }
 
+    /// The slot it is worn in, as `equippable` numbers them, and what it looks like there, if the client
+    /// needs to hear of it: the name of an equipment asset the pack has.
+    pub fn worn(self) -> (i32, String)? {
+        if self.names == 0 {
+            return none
+        }
+        var r = self.text()
+        for _ in 0..2 { _ = r.string(MAX_STRING)! }
+        let slot = r.varint()!
+        return if slot == 0 { none } else { some((slot, r.string(MAX_STRING)!)) }
+    }
+
     fn texts(self) -> (String, String) {
         if self.names == 0 {
             return (String(), String())
         }
-        var r = Reader.new(LOOKS[self.names..LOOKS.len().min(self.names + 256)])
+        var r = self.text()
         return (r.string(MAX_STRING)!, r.string(MAX_STRING)!)
+    }
+
+    fn text(self) -> Reader {
+        return Reader.new(LOOKS[self.names..LOOKS.len().min(self.names + 256)])
     }
 }
 
@@ -81,12 +110,25 @@ pub struct Looks {
     /// In the order of their IDs.
     pub items: List<Item>
     pub states: List<Run>
+    /// What the items go as, where they are told apart by wear.
+    pub worn: List<Base>
+    /// Whether the client changes some of what these states go as by itself, see `turns`.
+    pub turns: bool
     /// A checksum of the stand-ins these items had when the pack was made, which a test holds against
     /// the mappings: CRC32 of their IDs in the client, as VarInts.
     pub bases: u32
 }
 
-const FORMAT: u8 = 1
+impl Looks {
+    /// Whether the pack only adds files to the game, so that it takes nothing from what another pack shows:
+    /// each item has a model of its own name, and no block state is lent. tools/textures/build.js holds that
+    /// against the files of the game.
+    pub fn only_adds(self) -> bool {
+        return self.how == How.Model and self.states.is_empty()
+    }
+}
+
+const FORMAT: u8 = 3
 const MOST: usize = 65536
 
 // The data is generated, and a test reads it all, so a fault in it is a build fault and panics.
@@ -115,6 +157,39 @@ pub fn looks_for(protocol: i32) -> Looks {
         ok(made) => return made,
         err(e) => panic("gen/looks.bin: {e.message}. Run node tools/textures/build.js"),
     }
+}
+
+/// Whether a client of `protocol` that has its pack changes block state `state` by itself when a block
+/// beside it changes. Up to 1.18.2 a client works out what the player's own digging and building does
+/// to the blocks around, and the server says nothing of those that stay as they were. That is right for
+/// the block the client has there, a note block or a tripwire, which then shows another newer block
+/// or none.
+pub fn turns(protocol: i32, state: i32) -> bool {
+    match turns_of(protocol, state) {
+        ok(said) => return said,
+        err(e) => panic("gen/looks.bin: {e.message}. Run node tools/textures/build.js"),
+    }
+}
+
+fn turns_of(protocol: i32, state: i32) -> bool ! WireError {
+    var r = Reader.new(LOOKS[..])
+    _ = try open(mut r)
+    for _ in 0usize..(try r.count(MOST)) {
+        let next = usize.wrap(try r.varint()) + r.mark()
+        if (try head(mut r)).protocols.contains(protocol) {
+            var end = 0
+            for _ in 0usize..(try r.count(MOST)) {
+                let first = end + (try r.varint())
+                end = first + (try r.varint())
+                if state >= first and state < end {
+                    return true
+                }
+            }
+            return false
+        }
+        r.seek(next)
+    }
+    return false
 }
 
 // Reads up to the packs, and gives where the names start.
@@ -156,14 +231,19 @@ fn looks_of(protocol: i32) -> Looks ! WireError {
         }
         r.seek(next)
     }
-    return Looks { how: How.Swap, items: [], states: [], bases: 0 }
+    return Looks { how: How.Swap, items: [], states: [], worn: [], turns: false, bases: 0 }
 }
 
 fn body(r: mut Reader, names: usize) -> Looks ! WireError {
+    let turning = try r.count(MOST)
+    for _ in 0usize..turning * 2 {
+        _ = try r.varint()
+    }
     let how = match try r.u8() {
         0 => How.Swap,
         1 => How.Number,
         2 => How.Model,
+        3 => How.Worn,
         n => fail WireError { message: "items are told apart by {n}" },
     }
     let bases = try r.u32()
@@ -183,10 +263,22 @@ fn body(r: mut Reader, names: usize) -> Looks ! WireError {
                 let len = try n.count(MOST)
                 try n.skip(len)
             }
+            if (try n.varint()) != 0 {
+                let len = try n.count(MOST)
+                try n.skip(len)
+            }
             left -= 1
         }
         let other = try r.varint()
-        items.push(Item { id: id, goes_as: if other == 0 { none } else { some(other - 1) }, names: if named == id { at } else { 0 } })
+        let number = if how == How.Worn { try r.varint() } else { 0 }
+        let uses = if how == How.Worn { try r.varint() } else { 0 }
+        items.push(Item { id: id, goes_as: if other == 0 { none } else { some(other - 1) }, look: number / 2, carried: number % 2 == 1, uses: uses, names: if named == id { at } else { 0 } })
+    }
+    var worn = List<Base>()
+    if how == How.Worn {
+        for _ in 0usize..(try r.count(MOST)) {
+            worn.push(Base { id: try r.varint(), uses: try r.varint(), looks: try r.varint(), worn: try r.varint() })
+        }
     }
     var states = List<Run>()
     var first = 0
@@ -194,7 +286,7 @@ fn body(r: mut Reader, names: usize) -> Looks ! WireError {
         first += try r.varint()
         states.push(Run { first: first, count: try r.varint(), target: try r.varint(), step: try r.varint() })
     }
-    return Looks { how: how, items: items, states: states, bases: bases }
+    return Looks { how: how, items: items, states: states, worn: worn, turns: turning > 0usize, bases: bases }
 }
 
 @test
@@ -210,6 +302,10 @@ fn the_table_reads_to_its_end() {
                 assert(i == 0usize or item.id > looks.items[i - 1].id)
                 assert(looks.how != How.Model or not item.key().is_empty())
                 assert(item.goes_as == none or not item.title().is_empty())
+                if looks.how == How.Worn {
+                    let base = looks.worn[looks.worn.position(|b| some(b.id) == item.goes_as)!]
+                    assert(item.look >= 1 and item.look <= base.looks and (item.uses > 0) == (item.look <= base.worn))
+                }
                 last = last.max(item.names)
             }
         }
@@ -217,6 +313,17 @@ fn the_table_reads_to_its_end() {
     // The last name is at the end.
     var r = Reader.new(LOOKS[last..])
     let (key, title) = (r.string(MAX_STRING)!, r.string(MAX_STRING)!)
-    assert(not (key.is_empty() and title.is_empty()) and r.left() == 0usize)
+    assert(not (key.is_empty() and title.is_empty()))
+    if r.varint()! != 0 { _ = r.string(MAX_STRING)! }
+    assert(r.left() == 0usize)
     assert(pack_for(779) == none and looks_for(779).items.is_empty())
+}
+
+@test
+fn a_client_up_to_1_18_2_turns_what_goes_as_a_note_block() {
+    // 26.4's note blocks and cherry planks, which 1.16.5 has as one of them; and stone.
+    let (note_block, planks, stone) = (680, 20, 1)
+    assert(looks_for(754).turns and turns(754, note_block) and turns(754, planks) and not turns(754, stone))
+    // 1.21.1 asks the server about each dig, and 26.4 has no pack.
+    assert(not looks_for(767).turns and not turns(767, note_block) and not turns(778, note_block))
 }

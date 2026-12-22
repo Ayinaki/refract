@@ -225,6 +225,18 @@ fn chat_teams_and_advancements_take_their_old_form() {
 }
 
 @test
+fn an_advancement_tab_names_the_file_of_its_background() {
+    var t = translator(State.Play)
+    // One root "r" with empty texts, a stone, a background and no criteria, then nothing removed and no progress.
+    let head = "000101720001080000080000010100000000000001"
+    let tail = "000000000000000000000000"
+    for (newer, older) in [("minecraft:gui/advancements/backgrounds/stone", "minecraft:textures/gui/advancements/backgrounds/stone.png"), ("pack:tabs/one", "pack:textures/tabs/one.png")] {
+        let sent = down(mut t, State.Play, "advancements", "{head}{text(newer)}{tail}01")
+        assert(sent == ["{cb("advancements")}:{head}{text(older)}{tail}"], "{sent}")
+    }
+}
+
+@test
 fn tinted_leaves_fall_as_pale_oak_leaves() {
     var t = translator(State.Play)
     // tinted_leaves (35) with a colour is pale_oak_leaves (34), which has no options.
@@ -263,6 +275,28 @@ fn chat_gets_a_checksum_and_clicks_hashed_stacks() {
     // 1.21.5's 888) with no components; nothing carried.
     let click = up(mut t, "window_click", String("01020005000001000501ef06000000"))
     assert(click == ["{sb("window_click")}:01020005000001000501f80601000000"], "{click}")
+}
+
+@test
+fn a_stack_with_components_put_down_asks_for_the_whole_window() {
+    var t = translator(State.Play)
+    let name = sb("window_click")
+    // A stick (879, 1.21.5's 888) with `unbreakable` (4, true) or without components, on the cursor or in slot 6.
+    let named = "01ef0601000401"
+    // Taken from slot 5, and the start and the slot of a drag, with state 2: the server sends the cursor again.
+    for click in ["010200050000010005 00 {named}", "0102fc190005 00 {named}", "01020006010500 {named}"] {
+        let sent = up(mut t, "window_click", click.replace(" ", ""))
+        assert(sent.len() == 1 and sent[0].starts_with("{name}:0102"), "{sent}")
+    }
+    // The end of the drag: slot 6 has it, the cursor nothing. No server has state -1.
+    let end = up(mut t, "window_click", "0102fc19020501 0006 {named} 00".replace(" ", ""))
+    assert(end.len() == 1 and end[0].starts_with("{name}:01ffffffff0ffc19020501000601f806010000"), "{end}")
+    // Only once, and never for a stick as it comes.
+    let after = up(mut t, "window_click", String("0103000700000000"))
+    assert(after == ["{name}:0103000700000000"], "{after}")
+    _ = up(mut t, "window_click", String("0103000500000100050001ef060000"))
+    let plain = up(mut t, "window_click", String("01030006000001000601ef06000000"))
+    assert(plain == ["{name}:01030006000001000601f80601000000"], "{plain}")
 }
 
 @test

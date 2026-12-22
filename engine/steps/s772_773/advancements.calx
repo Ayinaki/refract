@@ -1,0 +1,173 @@
+/// `advancements` (vanilla `update_advancements`): each display's icon, and no advancements the game never shows.
+///
+/// The server tells a player of every advancement they have. Each recipe they know is one, without a
+/// display, below a root without one, and the game has a tab only for a root that has a display. For
+/// somebody who has everything that is 1791 of 1919 advancements, and 400 KB which every step down to
+/// 1.12 would read and write again. So they are left out here, in the first step that reads the packet.
+///
+/// The roots stay. An advancement with a display can lie below a hidden one, in a data pack. It has no
+/// tab, but the game still says so when it is made, if it knows its parent. It is put below such a root.
+module steps.s772_773.advancements
+
+import nbt.tag.{Form, copy}
+import step.{Ctx, Handler}
+import steps.s772_773.store.{Hidden, Store}
+import types.substitute.{note}
+import wire.{MAX_STRING, Reader, Writer}
+
+const MAX_LIST: usize = 1048576
+
+// An advancement of the packet: its name and parent, and where they lie in the rewritten bytes.
+struct Entry {
+    name: String
+    id: u64
+    parent: u64?
+    display: bool
+    hidden: bool
+    start: usize
+    parent_from: usize
+    parent_to: usize
+    end: usize
+}
+
+fn hash(name: String) -> u64 {
+    var h = 14695981039346656037u64
+    for b in name.to_bytes() { h = (h ^ u64(b)).wrapping_mul(1099511628211u64) }
+    return h
+}
+
+pub struct Advancements {}
+
+impl Handler<Store> for Advancements {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let reset = try ctx.r.bool()
+        ctx.w.bool(reset)
+        if reset { ctx.store.hidden = Hidden {} }
+        let n = try ctx.r.count(MAX_LIST)
+        var entries = List<Entry>()
+        var all = Writer.new()
+        for _ in 0usize..n {
+            entries.push(try read(mut ctx, mut all))
+        }
+        hide(mut ctx.store.hidden, mut entries)
+        write(ctx.store.hidden, entries, all.into_bytes(), mut ctx.w)
+
+        let removed = try ctx.r.count(MAX_LIST)
+        var names = List<String>()
+        for _ in 0usize..removed {
+            let name = try ctx.r.string(MAX_STRING)
+            let id = hash(name)
+            if ctx.store.hidden.left_out.contains(id) {
+                ctx.store.hidden.left_out.remove(id)
+                continue
+            }
+            ctx.store.hidden.roots.remove(id)
+            names.push(name)
+        }
+        ctx.w.count(names.len())
+        for name in names { ctx.w.string(name, MAX_STRING) }
+
+        let progress = try ctx.r.count(MAX_LIST)
+        var told = Writer.new()
+        var kept = 0usize
+        for _ in 0usize..progress {
+            let name = try ctx.r.string(MAX_STRING)
+            let start = ctx.r.mark()
+            for _ in 0usize..try ctx.r.count(MAX_LIST) {
+                try skip_string(mut ctx.r)
+                if try ctx.r.present() { try ctx.r.skip(8usize) }
+            }
+            if ctx.store.hidden.left_out.contains(hash(name)) { continue }
+            told.string(name, MAX_STRING)
+            ctx.r.copy_since(start, mut told)
+            kept += 1
+        }
+        ctx.w.count(kept)
+        ctx.w.append(told)
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+fn skip_string(r: mut Reader) ! Error {
+    let size = try r.count(MAX_LIST)
+    try r.skip(size)
+}
+
+fn read(ctx: mut Ctx<Store>, w: mut Writer) -> Entry ! Error {
+    let start = w.len()
+    let name = try ctx.r.string(MAX_STRING)
+    w.string(name, MAX_STRING)
+    let below = try ctx.r.present()
+    w.present(below)
+    let parent_from = w.len()
+    var parent: u64? = none
+    if below {
+        let above = try ctx.r.string(MAX_STRING)
+        w.string(above, MAX_STRING)
+        parent = some(hash(above))
+    }
+    let parent_to = w.len()
+    let display = try ctx.r.present()
+    w.present(display)
+    if display {
+        try copy(mut ctx.r, mut w, Form.Nameless, Form.Nameless)
+        try copy(mut ctx.r, mut w, Form.Nameless, Form.Nameless)
+        note(mut ctx)
+        try ctx.store.down.slot(mut ctx.r, mut w)
+        w.varint(try ctx.r.varint())
+        let flags = try ctx.r.i32()
+        w.i32(flags)
+        if (flags & 1) != 0 { try ctx.r.copy_string(mut w, MAX_STRING) }
+        try ctx.r.copy_to(mut w, 8usize)
+    }
+    let rest = ctx.r.mark()
+    for _ in 0usize..try ctx.r.count(MAX_LIST) {
+        for _ in 0usize..try ctx.r.count(MAX_LIST) { try skip_string(mut ctx.r) }
+    }
+    try ctx.r.skip(1usize)
+    ctx.r.copy_since(rest, mut w)
+    let id = hash(name)
+    return Entry { name: name, id: id, parent: parent, display: display, hidden: false, start: start, parent_from: parent_from, parent_to: parent_to, end: w.len() }
+}
+
+// Marks what has no display and lies below a root without one, or is such a root. A packet has them in any order.
+fn hide(hidden: mut Hidden, entries: mut List<Entry>) {
+    var more = true
+    while more {
+        more = false
+        for i in 0usize..entries.len() {
+            if entries[i].display or entries[i].hidden { continue }
+            if let parent = entries[i].parent {
+                if not hidden.roots.contains(parent) and not hidden.left_out.contains(parent) { continue }
+                hidden.left_out.insert(entries[i].id)
+            } else {
+                hidden.roots.insert(entries[i].id)
+                hidden.root = entries[i].name.copy()
+            }
+            entries[i].hidden = true
+            more = true
+        }
+    }
+}
+
+fn write(hidden: Hidden, entries: List<Entry>, bytes: List<u8>, w: mut Writer) {
+    var kept = 0usize
+    for e in entries {
+        if not e.hidden or e.parent == none { kept += 1 }
+    }
+    w.count(kept)
+    for e in entries {
+        let parent = e.parent else {
+            w.raw_range(bytes, e.start, e.end)
+            continue
+        }
+        if e.hidden { continue }
+        if hidden.left_out.contains(parent) {
+            w.raw_range(bytes, e.start, e.parent_from)
+            w.string(hidden.root, MAX_STRING)
+            w.raw_range(bytes, e.parent_to, e.end)
+        } else {
+            w.raw_range(bytes, e.start, e.end)
+        }
+    }
+}

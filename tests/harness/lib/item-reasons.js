@@ -2,7 +2,7 @@
 // first that fits every item of a row counts. A row without one is open.
 const NOT_HELD_BACK = 'Up to 1.12.2 the game says nothing to the server of a block it thinks can\'t go there, and an old plant or torch goes few places. ' +
   'So it is an item, which the game lets be used anywhere. The block shows up when the server has answered.'
-const AS_ITEM = /_dye$|^(apple|blaze_powder|blaze_rod|bone|bone_meal|bowl|cocoa_beans|flint|glowstone_dust|ink_sac|lapis_lazuli|nether_wart|stick|sugar_cane|wheat)$/
+const AS_ITEM = /_dye$|^(apple|blaze_powder|blaze_rod|bone|bone_meal|cocoa_beans|flint|glowstone_dust|ink_sac|lapis_lazuli|nether_wart|rabbit_hide|stick|sugar_cane|wheat)$/
 const PLACED = /candle$|lantern$|campfire$|_rod$|coral(_fan)?$|roots$|vines$|sprouts$|_bud$|dripleaf$|petals$|_dry_grass$|_fungus$|_berries$|^(ice_crystal|light|scaffolding|pointed_dripstone|sculk_vein|glow_lichen|leaf_litter|spore_blossom|amethyst_cluster|pale_hanging_moss|resin_clump|wildflowers|cactus_flower|shelf_mushroom|wither_rose|sulfur_spike|icicle)$/
 const REASONS = [
   ['places', /_cushion$/, /_carpet$/, 'Looks like one, and there is one of each color. The carpet is gone when the server has answered.'],
@@ -24,7 +24,7 @@ const REASONS = [
   ['kind', /shulker_box$/, /_chest$/, 'The oldest thing that opens like one.'],
   ['stack', /shulker_box$/, /_chest$/, 'No block of the time has a limit of one. The server doesn\'t let two of them stay together.'],
   ['*', /^shield$/, /_sword$/, '1.8 guards with a sword.'],
-  ['use', /_spear$|^(trident|mace)$/, /_sword$/, '1.8 guards with every weapon.'],
+  ['use', /_spear$|^(trident|mace)$/, /_sword$/, 'A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go.'],
   ['use', /^(goat_horn|brush|spyglass)$|bundle$/, /./, 'The game repeats the use while the button is down, and the server hears when it is let go.'],
   ['stack', /^(powder_snow|sulfur_cube)_bucket$/, /^bucket$/, 'Every other bucket pours something out or is drunk.'],
   ['stack', /^goat_horn$/, /^bone$/, 'What has a limit of one then is a tool, is worn, or is ridden. The server doesn\'t let two of them stay together.'],
@@ -34,7 +34,12 @@ const REASONS = [
   ['stack', /^straw_bed$/, /_bed$/, 'No other bed stacks.'],
   ['stack', /^(honey|ominous)_bottle$/, /^(potion|honey_bottle)$/, 'Nothing else that is drunk has a higher limit then. What the server gives stays together.'],
   ['use', /^knowledge_book$/, /_book$/, 'The game has no recipe book to show. The server learns that it was used.'],
-  ['wear', /^wolf_armor$/, /_horse_armor$/, 'No animal\'s armor wears out then, and what does is a tool or worn by the player.']
+  ['language', /_banner_pattern$/, /_banner_pattern$/, 'The game calls every pattern the same then. The English name says which one it is.'],
+  ['language', /_smithing_template$/, /./, 'The game calls every template the same then. The English name says which one it is.'],
+  ['language', /^smooth_(red_)?sandstone$|^(shulker_box|structure_block)$/, /./, 'Up to 1.12.2 a name on an item is plain text, which the game can\'t translate.'],
+  ['wear', /^wolf_armor$/, /_horse_armor$/, 'No animal\'s armor wears out then, and what does is a tool or worn by the player.'],
+  ['made of', /./, /^(end_rod|sugar_cane)$/, 'The game breaks it with one click. It comes back until the server is through.'],
+  ['made of', /./, /./, 'Dug at the server\'s speed.']
 ]
 
 export function reasonFor (kind, items, shown) {

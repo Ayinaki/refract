@@ -6,7 +6,7 @@ import nbt.tag.{Form, read, skip, write}
 import std.nbt.{Tag}
 import steps.s047_107.store.{Store, create}
 import steps.s340_393.items.{egg_label}
-import types.substitute.{fields_of, legacy_name, mark, numeric_name, tag_of, take_mark, remove_name, wear, worn}
+import types.substitute.{rarity_color, has_enchantments, fields_of, legacy_name, mark, numeric_name, numeric_rarity, tag_of, take_mark, remove_name, wear, worn}
 import wire.{Reader, Writer, from_hex, to_hex}
 
 const POTIONS: [str; 16] = ["water", "regeneration", "swiftness", "fire_resistance", "poison", "healing", "night_vision", "", "weakness", "strength", "slowness", "leaping", "harming", "water_breathing", "invisibility", ""]
@@ -144,7 +144,8 @@ pub fn down(store: Store, r: mut Reader, w: mut Writer, named: bool = true) -> (
         return none
     }
     let name = label(id, damage, fields)
-    mark(mut fields, 107, (id << 16) | (damage & 65535), if named and name != "" { legacy_name(name) } else { String() })
+    let code = rarity_color(numeric_rarity(107, id, damage), has_enchantments(fields)).1
+    mark(mut fields, 107, (id << 16) | (damage & 65535), if named { legacy_name(name, code) } else { String() })
     write(mut w, Form.Named, tag_of(fields))
     if name == "" { return none }
     let kind = if id == 442 or id == 443 { 0 } else { damage & 15 }
@@ -249,7 +250,7 @@ fn an_item_1_8_lacks_says_what_it_is_unless_it_has_a_name() ! Error {
     let shulker = "0a00000a0009456e74697479546167080002696400075368756c6b65720000"
     let cases = [
         ("01ba010000", "", "§rShield"), ("01ba010000", own_name, "a"), ("00c6020000", "", "§rEnd Rod"),
-        ("018d010005", "", "§rDragon Head"), ("018d010004", "", ""), ("01b6010000", own_name, "a"),
+        ("018d010005", "", "§r§dDragon Head"), ("018d010004", "", ""), ("01b6010000", own_name, "a"),
         ("01b9010000", "", "§rLingering Potion"), ("017f010000", shulker, "§rShulker Spawn Egg"),
     ]
     for (stack, tag, name) in cases {
