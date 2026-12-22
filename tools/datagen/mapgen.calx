@@ -134,14 +134,27 @@ fn load(i: usize, mcdata: String, supplement: String, paths: Json, versions: Lis
             continue
         }
         var space = try read_space(reg, i, f, legacy).context("reading {f.file}")
-        if reg == BLOCK_STATE and space.numeric {
+        if space.numeric and (reg == BLOCK_STATE or reg == BLOCK) {
             for (from, to, id) in rules.absent {
-                if p >= from and p <= to { forget(mut space, id) }
+                if p < from or p > to { continue }
+                if reg == BLOCK_STATE {
+                    forget(mut space, id)
+                } else if id % 16 == 0 and all_absent(rules, p, id) {
+                    forget(mut space, id / 16)
+                }
             }
         }
         out.push(some(space))
     }
     return out
+}
+
+// Whether the game of `protocol` lacks all sixteen states from `first` on, and so the block.
+fn all_absent(rules: Rules, protocol: i32, first: i32) -> bool {
+    for id in first..first + 16 {
+        if not rules.absent.any(|a| a.0 <= protocol and a.1 >= protocol and a.2 == id) { return false }
+    }
+    return true
 }
 
 /// The state that stands for numeric block `id`: its first meta whose flattened name is the

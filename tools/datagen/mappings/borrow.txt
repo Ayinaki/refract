@@ -29,6 +29,12 @@ borrow 736 enchantment 754 -- as for 735
 borrow 751 enchantment 754 -- as for 735
 borrow 753 enchantment 754 -- as for 735
 
+# minecraft-data's list of 1.10's blocks is 1.9's and ends at 212. The game has five more, 213 to 217, as Mojang's 1.10.2 server says
+# itself (tools/blocks). 1.11 has the same five and then 218 to 234, which are new in it.
+distrust 210 block -- the list is 1.9's, without magma, nether wart block, red nether brick, bone block and structure void
+borrow 210 block 315 -- 1.11 has every block of 1.10 under the same number
+absent 210 218:0-15 219:0-15 220:0-15 221:0-15 222:0-15 223:0-15 224:0-15 225:0-15 226:0-15 227:0-15 228:0-15 229:0-15 230:0-15 231:0-15 232:0-15 233:0-15 234:0-15 -- the observer and the shulker boxes came with 1.11
+
 # The same for 1.16.5, given the 1.16 sound list (985, no `entity.piglin_brute.*`, which 1.16.2
 # added), and for 1.20.5 and 1.20.6, given the 1.20.4 list (no `entity.armadillo.*`, which 1.20.5
 # added). 1.17.1 and 1.18.2 are given the 1.17 and 1.18 lists; nothing found says those bugfix
