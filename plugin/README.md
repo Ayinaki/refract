@@ -27,7 +27,7 @@ With [a small resource pack](#newer-textures) from your server, much of it is sh
 | 1.19 to 26.3 | as themselves | [some as themselves](../docs/BLOCK_LOOKS.md) | |
 | 1.17 to 1.18.2 | as themselves | [many as themselves](../docs/BLOCK_LOOKS.md) | |
 | 1.14 to 1.16.5 | as themselves | [many as themselves](../docs/BLOCK_LOOKS.md) | 256 of the world's 384 blocks of height |
-| 1.9 to 1.13.2 | tools, spears and others that don't stack as themselves | the closest old one | the same |
+| 1.9 to 1.13.2 | [most that aren't blocks](../docs/ITEMS.md#with-the-pack-on-19-to-1132) as themselves | the closest old one | the same |
 | 1.8 | the closest old one | the closest old one | the same, and no off hand or attack cooldown to see |
 
 Players who say no to the pack get the closest old one everywhere. Newer mobs are always the closest old one.
