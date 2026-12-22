@@ -14,7 +14,7 @@ import { PICTURE, galleryOf, pictures, spot } from '../lib/real-client/gallery.j
 import { startGate } from '../lib/real-client/gate.js'
 import { errors, newTroubles, rawKeys, shape, troubles, withoutUnread, inWords, withoutSoundEngine } from '../lib/real-client/logs.js'
 import { outcome, table } from '../lib/real-client/table.js'
-import { expected, ownPack } from '../lib/real-client/packs.js'
+import { expected, itemsOf, ownPack } from '../lib/real-client/packs.js'
 import { aim, fromMiddle, slotPoint } from '../lib/real-client/player.js'
 import { statesOf } from '../../../tools/textures/data.js'
 
@@ -295,7 +295,14 @@ test('a gallery has every look of a pack once, and each block has a place of its
     assert.ok(looks.some(s => s.startsWith('leaf_litter[')))
   }
   assert.equal(new Set(Array.from({ length: PICTURE }, (_, i) => spot(i).join())).size, PICTURE)
-  assert.deepEqual(pictures('1.12.2'), [])
+  assert.deepEqual(pictures('26.4.1'), [])
+})
+
+test('a scene shows the items a game lacks, and the newest game lacks none', () => {
+  assert.deepEqual(itemsOf('newer', '26.4.1'), [])
+  assert.ok(itemsOf('newer', '1.12.2').includes('trident'))
+  assert.deepEqual(itemsOf('newer 1.12.2', '26.4.1'), itemsOf('newer', '1.12.2'))
+  assert.deepEqual(itemsOf(['stone'], '26.4.1'), ['stone'])
 })
 
 test('a block to click has a place where the game moves no plant, and the player on its open side', () => {

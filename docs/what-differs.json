@@ -24,12 +24,12 @@
   {"up_to": "1.13.2", "what": "lanterns are among those small blocks", "how": "measured", "while": "touch lantern", "readme": true},
   {"up_to": "1.13.2", "what": "lecterns, looms, stonecutters, grindstones and cartography tables open as other windows", "how": "measured", "readme": true},
   {"up_to": "1.13.2", "from": "1.9", "what": "with the pack, a stack shows a wrong count for a moment when more is put on it", "how": "measured"},
-  {"up_to": "1.12.2", "what": "powder snow can be stood on", "how": "read in code", "while": "closed powder_snow"},
   {"up_to": "1.12.2", "what": "a mooshroom is gone for the player who brushed it until they have been away", "how": "measured"},
   {"up_to": "1.12.2", "what": "the game doesn't show a trident being aimed", "how": "read in code"},
   {"up_to": "1.11.2", "what": "there is no recipe book", "how": "its own game"},
   {"up_to": "1.10.2", "what": "a shulker box opens as a chest", "how": "measured"},
   {"up_to": "1.8.9", "what": "the pack is off until the player turns it on", "how": "measured", "readme": true},
   {"up_to": "1.8.9", "what": "there is no off hand and no attack cooldown to see", "how": "its own game", "readme": true},
+  {"up_to": "1.8.9", "what": "powder snow can be stood on", "how": "read in code", "while": "closed powder_snow"},
   {"up_to": "1.8.9", "what": "a mount shows one rider, and elytra can't be steered", "how": "its own game", "readme": true}
 ]
