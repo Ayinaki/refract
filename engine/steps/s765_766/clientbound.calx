@@ -94,10 +94,18 @@ const CLOUD_COLOUR_765: u8 = 9
 /// variant 21 (`Llama` of both jars).
 const LLAMA_VARIANT_766: u8 = 20
 
-/// `sheared` of a bogged (16) and `item` of an ominous item spawner (8), which the 1.20.4 types
-/// they fall back to (`skeleton`, `armor_stand`) have under another meaning or serializer.
+/// `sheared` of a bogged (16), which `skeleton`, the 1.20.4 type it falls back to, has under another
+/// meaning.
 const BOGGED_SHEARED: u8 = 16
+
+/// The item of an ominous item spawner, and where 1.20.4's `item_display`, which it is there, has its
+/// own (`ItemDisplay.DATA_ITEM_STACK_ID`, 1.20.4 jar).
 const SPAWNER_ITEM: u8 = 8
+const DISPLAY_ITEM_765: u8 = 23
+/// How an `item_display` draws its item (`DATA_ITEM_DISPLAY_ID`), and the way one is drawn that lies on the
+/// ground, which is how the newer client draws a spawner's (`ItemClusterRenderState`, 26.4.1 jar).
+const DISPLAY_CONTEXT_765: u8 = 24
+const GROUND: u8 = 7
 
 const END: u8 = 0xFF
 
@@ -411,8 +419,8 @@ impl Handler<Store> for RemoveEntities {
 /// - **Area effect cloud**: waiting and the particle move up one (10, 11) for the colour (9),
 ///   which 1.20.6 keeps in its `entity_effect` particle.
 /// - **Llama** and **trader llama**: the variant moves from 20 to 21, past the carpet colour.
-/// - **Bogged** (as a skeleton) loses `sheared`, **ominous item spawner** (as an armour stand)
-///   its item.
+/// - **Bogged** (as a skeleton) loses `sheared`, and an **ominous item spawner**'s item is that of an
+///   item display.
 /// - Values of the serializers 1.20.4 lacks (`wolf_variant`, `armadillo_state`) go.
 pub struct EntityMetadata {}
 
@@ -442,7 +450,7 @@ impl Handler<Store> for EntityMetadata {
             if to < 0 {
                 continue
             }
-            if (kind == BOGGED_766 and index == BOGGED_SHEARED) or (kind == OMINOUS_ITEM_SPAWNER_766 and index == SPAWNER_ITEM) {
+            if kind == BOGGED_766 and index == BOGGED_SHEARED {
                 continue
             }
             var at = index
@@ -455,6 +463,11 @@ impl Handler<Store> for EntityMetadata {
                 }
             } else if (kind == LLAMA_766 or kind == TRADER_LLAMA_766) and index >= LLAMA_VARIANT_766 {
                 at = index + 1
+            } else if kind == OMINOUS_ITEM_SPAWNER_766 and index == SPAWNER_ITEM {
+                at = DISPLAY_ITEM_765
+                ctx.w.u8(DISPLAY_CONTEXT_765)
+                ctx.w.varint(S_BYTE)
+                ctx.w.u8(GROUND)
             }
             ctx.w.u8(at)
             ctx.w.varint(to)

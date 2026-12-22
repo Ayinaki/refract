@@ -20,3 +20,9 @@ for (const protocol of ASKED) {
 test('the sweep knows every packet of the newest version that can hold a text', () => {
   assert.deepEqual(missing(), [])
 })
+
+test('a long among the arguments of a text is a number', () => {
+  const text = { type: 'compound', value: { translate: { type: 'string', value: 'commands.time.query' }, with: { type: 'list', value: { type: 'long', value: [[0, 52]] } } } }
+  assert.deepEqual(plain(text), { translate: 'commands.time.query', with: [52] })
+  assert.deepEqual(faults(plain(text), 765), [])
+})

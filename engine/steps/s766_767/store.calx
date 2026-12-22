@@ -16,6 +16,9 @@ pub const SOUNDS_767: usize = 1611
 /// fireball, small_fireball, wind_charge and wither_skull.
 const HURTING_PROJECTILES: [i32; 6] = [13, 26, 62, 94, 117, 121]
 
+/// The entity type painting (73 in both, registry reports).
+pub const PAINTING: i32 = 73
+
 /// The `enchantment` menu type (13 in both `menu` registries).
 pub const ENCHANTMENT_MENU: i32 = 13
 
@@ -36,6 +39,8 @@ pub struct Store {
     pub songs: List<String>
     /// Hurting projectiles the client knows, by entity ID.
     pub projectiles: Map<i32, Motion>
+    /// The painting spawned last, as long as nothing has said which picture it has, or -1.
+    pub bare: i32
     /// The container ID of the open enchanting table, or -1.
     pub enchanting: i32
     /// The player's rotation as the server last had it: from the client's movement packets and
@@ -84,7 +89,7 @@ pub fn new_store() -> Store {
     // build fault.
     let down = Items.new(ids(767, 766)!)!
     let up = Items.new(ids(766, 767)!)!
-    return Store { down: down, up: up, songs: [], projectiles: Map<i32, Motion>(), enchanting: -1, yaw: 0.0, pitch: 0.0 }
+    return Store { down: down, up: up, songs: [], projectiles: Map<i32, Motion>(), bare: -1, enchanting: -1, yaw: 0.0, pitch: 0.0 }
 }
 
 // A registry entry name without the `minecraft:` namespace; another namespace stays.
