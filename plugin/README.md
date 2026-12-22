@@ -22,9 +22,12 @@ If you use `require-trusted-plugins=true`, review the native binary before addin
 `refract` to `trusted-plugins` in `calcite.properties`. A capability grant alone
 cannot authorize an untrusted native library in strict mode.
 
-That is all. Players join your server directly, on the address they use today, and nothing else is needed. **A
-Velocity proxy in front is not supported yet:** with `velocity-forwarding=true` in `calcite.properties`, Calcite
-lets in only players on 26.4 and 26.4.1.
+That is all. Players join your server directly, on the address they use today, and nothing else is needed.
+
+**If you have a Velocity proxy in front,** players from 1.13 on can join through it, with `velocity-forwarding=true`
+in `calcite.properties` as for 26.4.1. That needs a Calcite with
+[#1436](https://github.com/ellipog/calcite/pull/1436), which isn't in a release yet. Before it, only players on 26.4
+and 26.4.1 get in. Players on 1.8 to 1.12.2 can't join a server behind Velocity.
 
 ## Settings
 

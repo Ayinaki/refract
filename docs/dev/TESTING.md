@@ -381,6 +381,37 @@ For a shorter join check on 26.2 and 26.3, run `node plugin/check.mjs` from the 
 supplement packet IDs, completes a compressed login, answers configuration and teleport
 packets and checks for a chunk batch. Use `--bot` to add Calcite's 26.4 session bot.
 
+## Behind Velocity
+
+Nobody needs a proxy to use Refract. For those who have a [Velocity](https://papermc.io/software/velocity) in
+front of their server, this checks that players on older versions come through it, and that nobody comes in
+without it:
+
+```sh
+node bin/velocity.js --task <name>
+```
+
+It downloads the pinned Velocity from PaperMC once and checks its checksum. Velocity needs Java 25 (`java`, or
+`REFRACT_JAVA`). It starts three Velocity in offline mode, and for each version a new Calcite with Refract and
+`velocity-forwarding=true`, all on 127.0.0.1 and the task's ports. Each client then tries four ways in:
+
+| Way | 1.13 and newer | 1.8 to 1.12.2 |
+|---|---|---|
+| Velocity with the server's secret | Plays, and the server's log has the address Velocity forwarded | Velocity itself refuses it |
+| Velocity with another secret | Refused: the data isn't signed with the server's secret | Velocity itself refuses it |
+| Velocity in `legacy` mode, which signs nothing | Refused: only through the Velocity proxy | Refused: needs 1.13 or newer |
+| Straight to the server | Refused: only through the Velocity proxy | Refused: needs 1.13 or newer |
+
+Every refusal by the server must have its message and its line in the log. The player that is let in comes from
+127.0.0.2 and the proxy from 127.0.0.1, so the address in the server's log can only be the one the proxy
+forwarded. A client that is still sending as Velocity closes may lose the message to a reset connection. What
+Velocity logged that the server answered counts then.
+
+`--clients` and `--stages` choose the versions and what they do once in. `--online-mode` sets `online-mode=true` on
+the server, which Calcite ignores behind Velocity. It needs a Calcite with
+[#1436](https://github.com/ellipog/calcite/pull/1436): before it, the server closes every older client's
+connection without a word. The bots have no accounts, so this says nothing about a Velocity in online mode.
+
 ## Proving the harness
 
 `npm run selftest` (or `node bin/selftest.js --task <name>`) runs, in order:
@@ -544,7 +575,7 @@ with the thirteen stages from `storage` on.
 | `trading` | A villager's four offers show with the right items. Choosing one puts the payment in, and a click and a shift click on the result pay the right price. |
 | `riding` | From the saddle, a horse's window takes its armor, and a donkey's, a mule's and a llama's chest give their stone. A camel's opens. A nautilus's opens with the sneak key held, and its saddle comes off and goes on again. Up to 1.13.2 the title is the mount's name. |
 | `lectern` | The page turns and the book can be taken. A client without the window can open a chest right after. |
-| `workshop` | A grindstone, loom, cartography table and smithing table do their work in the client's own window or a stand-in, or keep nothing. A crafter shows its preview and switches a slot off. A chest on a jukebox opens. |
+| `workshop` | A grindstone, loom, cartography table and smithing table do their work in the client's own window or a stand-in, or keep nothing. A crafter shows its preview and switches a slot off, and a stand-in switches it by the same clicks. A chest on a jukebox opens. |
 | `closing` | A window closed by the player, a chest or a full crafting table that breaks, a player taken far away, a second window straight after the first and a death: the stack on the cursor is never lost or doubled. 105 windows in a row open. |
 | `pockets` | Armor and the off hand by click, shift click and the swap key; dragging, collecting and throwing in the player's own window; items picked up with a chest open and with a full inventory. |
 | `bundle` | A bundle in the player's own window takes in stone and logs, gives them back on a right click, also from the cursor, and keeps what it holds as it is moved. |
