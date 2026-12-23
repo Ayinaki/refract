@@ -174,6 +174,8 @@ out. All *read in the client's files* unless it says otherwise.
 
 - **The Windows library hasn't run on a processor without AVX2.** It is built the same way as the Linux one, which [has](TESTING.md#on-a-processor-without-avx2). qemu's user mode
   runs Linux programs only, so it takes such a computer, or a whole Windows inside qemu.
+- **The Linux ARM64 library is only played in drag and drop**, on GitHub's machines: every version joins once, and a restart. The 52 whole sessions and Mojang's own client run on x64 alone, and how long
+  a call takes on a small ARM machine isn't measured. Start: `sessions` in `.github/workflows/release-file.yml`.
 - **The log shows a lost packet only once per connection.** One line for each new kind in a server run would tell an owner more. Start:
   `plugin/refract_plugin.calx` and `plugin/debug.calx`.
 - **The audit of meanings** on the branch `audit/semantics` compares what a packet's values mean in each version. It needs its

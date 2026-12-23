@@ -92,7 +92,7 @@ The [store](https://calcitemc.com/plugins/refract) builds a version's page from 
 from a creator the store has verified is public at once**, so it is the last step, after the release on GitHub.
 
 1. Open [Refract's releases in the Studio](https://calcitemc.com/plugins/studio/project?id=refract&tab=releases) and sign in with the GitHub account that owns the project.
-2. **Upload bundle**: choose the release's `refract.calcite`. It is the file whose sum is in `SHA256SUMS`, up to 16 MiB.
+2. **Upload bundle**: choose the release's `refract.calcite`. It is the file whose sum is in `SHA256SUMS`. The Studio takes up to 128 MiB, and the MCP below up to 16 MiB (16,777,216 bytes), as Calcite's source and docs said on 23 December 2026.
 3. **Release notes**: paste `docs/dev/releases/<version>/directory.txt`. **Git tag**: `v<version>`.
 4. **Upload**. The version, the systems and the plugin API come from the file. Look at the store's page afterwards.
 5. Pictures go up on the project's **Media** tab. [The list](../../assets/brand/README.md) says which.

@@ -1106,7 +1106,8 @@ The second command runs the first part alone, in about two minutes: a Calcite se
 and stops, `refract.calcite` goes into its `plugins/`, and it starts again. Then a bot of each of the 52
 protocols joins. `server.properties` holds only what a test can't do without (the port, this machine alone, no
 login with Mojang), and `calcite.properties` is Calcite's own and must be the same afterwards. A version that has a
-pack must be offered it on the address the bot joined on and get the right file. The others must be asked
+pack must be offered it on the address the bot joined on and get the right file. On 1.16.2 to 1.16.5 and on 1.20.1 that is mostly the one with
+the newer sounds: somebody with such a game was there first, so the server has made it by then, and what is in it is compared. The others must be asked
 nothing. The server is stopped before it has run for three minutes, because Calcite then counts it as a live
 one. It shows that the packs reach the players, not how they look: that takes the [real client](REAL_CLIENTS.md).
 
