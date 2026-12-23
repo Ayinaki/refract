@@ -8,6 +8,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
+import { writeDataPacks } from './data-pack.js'
 import { onCleanup, startProcess, waitForLine } from './proc.js'
 import { assertFree, waitForPort } from './ports.js'
 import { cacheRoot, refRoot, repoRoot } from './paths.js'
@@ -81,6 +82,7 @@ export function settingsText ({ plugin, pluginConfig, fresh, sounds }, there = f
  * - `gamemode` (default survival), `viewDistance` (default 4), `compressionThreshold`
  *   (default 256; -1 turns compression off), `properties` and `calciteProperties`: more settings;
  * - `beside`: other plugins to install, as .calcite files;
+ * - `dataPacks`: names of our own data packs to put into the world (lib/data-pack.js);
  * - `pluginConfig`: the text of plugins/refract/config.toml (docs/dev/DEBUG.md lists what the trace
  *   and debug mode print); without it the plugin writes its defaults;
  * - `sounds`: leave `newer_sounds` as it comes. Otherwise it is off unless `pluginConfig` or `fresh` says something else, because the
@@ -146,6 +148,7 @@ export async function startCalcite (opts) {
     ...opts.calciteProperties
   })
 
+  if (opts.dataPacks) writeDataPacks(path.join(dir, 'world'), opts.dataPacks)
   if (opts.plugin) installPlugin(dir, opts.plugin)
   for (const other of opts.beside ?? []) {
     fs.mkdirSync(path.join(dir, 'plugins'), { recursive: true })
