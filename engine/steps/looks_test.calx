@@ -1819,7 +1819,12 @@ fn a_newer_block_no_state_is_left_for_gets_a_display_over_its_stand_in() ! Error
                 assert(got[0].0 == "block_change" and got[0].1.len() > 8usize)
                 var r = Reader.new(got[0].1.copy())
                 _ = try r.position(client)
-                assert((try r.varint()) == plain[usize.wrap(found)], "{client}: {found} isn't its stand-in")
+                // The stand-in may be a state that lends itself to another block. Then it is the one that is shown instead of that.
+                var under = found
+                for run in looks.states {
+                    if found >= run.first and found < run.first + run.count { under = run.target + (found - run.first) * run.step }
+                }
+                assert((try r.varint()) == plain[usize.wrap(under)], "{client}: {found} isn't its stand-in")
                 let spawned = got.filter(|p| p.0 == "spawn_entity").len()
                 assert(spawned > 0usize and spawned <= usize.wrap(looks.coats.count(found)), "{client}: {found} has {spawned} displays")
                 let (_, models) = looks.coats.of(found)!
