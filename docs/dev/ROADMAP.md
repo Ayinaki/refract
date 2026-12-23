@@ -96,8 +96,8 @@ packets. What is left:
   On 1.9.4 and 1.14.4, each gone through once, one case of some 15,700 differs, and why hasn't been looked into: on 1.9.4 a bucket of powder snow
   does nothing on a chiseled bookshelf, and on 1.14.4 black concrete powder has become concrete after a click on it with an oak sign.
   1.17.1, 1.19.4 and 1.20.4 are still to be gone through.
-- Known from #147: a hole dug from more than 5.5 blocks away stays open on the client, a sign put back has no text, and a bucket
-  emptied under spawn protection can leave water only the client sees. *Read in code.*
+- A hole dug from more than 5.5 blocks away stays open on the client up to 1.18.2, because the plugin tells of no block that far away: it
+  could be one Calcite hides from the player. *Read in code.*
 
 ### Movement
 

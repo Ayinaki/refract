@@ -352,6 +352,12 @@ that very item, both sides get the real block's. If that is in the hotbar alread
 same packet when a player takes the stand-in itself out of it, so what was changed is changed back if the window closes before the player has turned, hit or built.
 What each block gives is in `engine/gen/picks.calx` ([tools/blocks](../../tools/blocks/README.md)).
 
+A sixth is a bucket, and what else aims for itself: a bottle, a boat and a lily pad. The game uses them before the server has a say, and up to 1.20.4
+within 5 blocks, where the server's reach is 4.5. When the server doesn't do the same it only says the number of the use, at which a client from 1.19 on takes
+back what it did to a block. So once that number comes, `engine/pours.calx` gives the client the stack in its hand again if the server still has it there, and
+asks the host to tell the client the first free slot, where the game puts what it fills of several, and up to 1.18.2 the blocks along the look the use was sent with
+(`Output.looks`).
+
 A handler that fails drops its packet and reports it. Nothing a client or a server sends makes
 the engine panic or loop: handlers that keep answering each other are cut off, and a packet from
 the client that holds more than `pipeline.CLIENT_WORK` is dropped like one that fails. The host
