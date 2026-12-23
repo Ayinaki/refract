@@ -146,6 +146,7 @@ test('what the night shares out between machines is played whole', () => {
 
   const reads = text('reads')
   const parts = JSON.parse(/^ +part: (\[.*\])$/m.exec(reads)[1])
-  assert.deepEqual([...reads.matchAll(/matrix\.part \}\}\/(\d+)/g)].map(m => Number(m[1])), [parts.length, parts.length])
+  // The job's name, every value on its way down, and every value on its way up.
+  assert.deepEqual([...reads.matchAll(/matrix\.part \}\}\/(\d+)/g)].map(m => Number(m[1])), [parts.length, parts.length, parts.length])
   assert.deepEqual(parts, parts.map((_, i) => i + 1))
 })
