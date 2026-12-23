@@ -1311,6 +1311,11 @@ node tests/harness/bin/sounds.js build/xlate --check    # what CI runs
 nothing, for a sound whose recordings it has, when it is told a sound it doesn't know, and when it hears the click of a button for
 anything else. It fails too when a client with the pack isn't told to play a sound the pack has by its name there. Which recordings are the same comes from the rules ([MAPPINGS.md](MAPPINGS.md#sounds)), not from the engine's tables.
 
+For much of what happens in the world the server only names an event, and the game does the rest. `engine/world_events.calx` tells an older game what it
+doesn't know. Each such event goes to every client too, and the check fails unless it hears the same as for the sound by itself, and gets the particles or the older event that belong to it.
+`tests/harness/lib/world-events.js` has the first version of every event, read in the games' own code, and why some are left out. `tests/harness/scenes/world-events.json` with `pack=sounds`
+plays six of them in Mojang's own game.
+
 This is a schema check. Nobody has listened to every stand-in.
 
 What a game makes of it, the game says itself: `tests/harness/scenes/all-sounds.json` in [a real client's run](REAL_CLIENTS.md#scenes)
