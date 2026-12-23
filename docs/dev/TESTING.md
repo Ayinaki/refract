@@ -1495,8 +1495,8 @@ two values that only go wrong together. What Refract drops because it couldn't r
 
 ### What the server reads of the older games
 
-`--up` goes the other way: every value a player of an older game can send in play, first read by that game's own code, then sent up through Refract and read by
-26.4.1's. A server that can't read a packet closes the connection, and one Refract drops is a click that never happened.
+`--up` goes the other way: every value a player of an older game can send, in play and from 1.20.2 on while the server configures them, first read by that game's own
+code, then sent up through Refract and read by 26.4.1's. A server that can't read a packet closes the connection, and one Refract drops is a click that never happened.
 
 ```sh
 node tests/harness/bin/every-value.js build/xlate --up --games ~/games                             # all 51 games, 4 minutes
@@ -1506,10 +1506,10 @@ node tests/harness/bin/every-value.js build/xlate 1.12.2 --up --packet set_creat
 Most of it is what a player in creative mode has in hand, as the server takes such a stack as it is sent (`lib/creative-stacks.js`): every stack a server can send
 back again, what the game's own list has, a picked block with what is in it, and what players make by command and keep in a saved hotbar, such as a sword with
 sharpness 1000. Up to 1.12.2 a book, a name on the anvil or a command block goes through a plugin channel
-(`lib/old-channels.js`). What a player writes is short, long and in letters of more than a byte. `NEVER` in `lib/every-value.js` has what the game's server reads and
+(`lib/channels.js`), and every game says there who it is and which mods it has. A click in a dialog comes from there too. What a player writes is short, long and in letters of more than a byte. `NEVER` in `lib/every-value.js` has what the game's server reads and
 no player sends, each with the reason.
 
-It leaves out what is sent once as a player joins, and what only answers a packet no server of ours sends (`ONCE`).
+It leaves out the login, which Calcite reads itself, and what only moves the connection on (`ONCE`).
 
 ### What the bots' schema has wrong
 
@@ -1641,6 +1641,7 @@ reads either has them wrong, and until 22 December 2026 the bots had most of the
 | 1.21.2 to 26.4.1 | `move_minecart.steps[]`: the position and the movement | Floats | Doubles |
 | 1.21.2 to 26.4.1 | `move_minecart.steps[]`: `yaw` and `pitch` | A float | A byte |
 | 1.21.11 | `chat_command_signed.checksum`, from the client | A signed byte, so a bot that signs falls silent at the first one above 127 | An unsigned one, as in the versions around it |
+| 1.21.6 to 26.4.1 | `custom_click_action.nbt`, from the client | A flag, and the NBT | Its length in bytes, and the NBT, or a 0 for none |
 | 1.21.9 to 26.4.1 | `bees.bees[]` | Begins with the bee's NBT | The number of the entity type comes first |
 | 26.1 | `instrument`, `jukebox_playable`, `provides_trim_material`, `damage_type` | A flag in front, and a name without it | No flag |
 | 26.1 to 26.4.1 | `damage_resistant`, `provides_banner_patterns`, `blocks_attacks.bypassedBy` | The name of a tag | A set: a tag, or a list of numbers |
