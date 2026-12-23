@@ -125,9 +125,12 @@ out. All *read in the client's files* unless it says otherwise.
 
 ### Interface
 
-- **Some sounds have a poor stand-in**: [SOUNDS](../SOUNDS.md) has them all. Deepslate, copper and tuff sound like stone where they
-  could be nearer, a baby cat and most kinds of wolf sound like any mob, and ice breaks like stone. 1.8's own table is made by hand and
-  misses 17 sounds that 1.8 has.
+- **Some sounds have a poor stand-in**: [SOUNDS](../SOUNDS.md) has them all. Since [the pack has newer sounds](LEGACY_TEXTURES.md#the-newer-sounds) this is about
+  players who say no to it, about their first visit, about 1.8, and about a quarter of the sounds on 1.9 to 1.12.2 that the 5 MB have no room for. 1.8's own
+  table is made by hand and misses 17 sounds that 1.8 has.
+- **What the pack's sounds don't reach yet**: a block that breaks (`world_event` 2001, which a game turns into the sound of the block it shows), an explosion's own
+  sound, sounds that follow an entity up to 1.19.2, and players on 1.20.2 and older on a server with a pack of its own, whose one pack has no sounds.
+  *Read in code.* Start: `engine/types/sound.calx`, and `engine/textures/joining.calx` for the last.
 - **Coordinates completed in a command are 64 too high** on 1.13 to 1.16.5. *Read in code.* It waits for command completion in Calcite.
 
 ### Joining and tags

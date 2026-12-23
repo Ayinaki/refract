@@ -204,6 +204,14 @@ test('a server with a pack of its own hands out one of both where the game holds
   for (const version of ['1.20.4', '1.21.4']) assert.deepEqual(expected(version, 'own'), { early: 1, late: 0, unasked: 0, fetched: 1, own: 1 }, version)
 })
 
+test('the newer sounds come in the one pack a game holds, or beside it with the same question', () => {
+  for (const version of ['1.9.4', '1.16.5', '1.20.2']) assert.deepEqual(expected(version, 'sounds'), { early: 0, late: 1, unasked: 0, fetched: 1 }, version)
+  for (const version of ['1.20.4', '26.2']) assert.deepEqual(expected(version, 'sounds'), { early: 0, late: 1, unasked: 0, fetched: 2 }, version)
+  // 1.8 gets none, and the newest needs none.
+  assert.equal(expected('1.8.9', 'sounds').fetched, 1)
+  assert.equal(expected('26.4.1', 'sounds').fetched, 0)
+})
+
 test("the server's own pack is written as each game reads it", () => {
   const changes = { items: ['saddle'], blocks: ['tnt'] }
   const [older, newer] = ['1.12.2', '1.16.5'].map(version => ownPack(version, changes).toString('latin1'))

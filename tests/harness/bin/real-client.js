@@ -17,7 +17,7 @@ import { asDrawn, compareLooks, looksOf, recordedLooks } from '../lib/real-clien
 import { asksWhatIsHeard, earsFor, recordingsOf, soundLines } from '../lib/real-client/heard.js'
 import { errors, inWords, newTroubles, rawKeys, troubles, withoutLateItems, withoutSoundEngine, withoutUnread } from '../lib/real-client/logs.js'
 import { install } from '../lib/real-client/mojang.js'
-import { ANSWERS, BY_CHAT, JOINED, OFFERED_LATE, OWN_SENT, READY, SAYS_IT_FAILED, THINKS_MS, answerPack, expected, itemsOf, ownPack, putInByHand, serveOwn } from '../lib/real-client/packs.js'
+import { ANSWERS, BY_CHAT, JOINED, OFFERED_LATE, OWN_SENT, READY, SAYS_IT_FAILED, SOUNDS_MADE, THINKS_MS, answerPack, expected, itemsOf, newerSounds, ownPack, putInByHand, serveOwn } from '../lib/real-client/packs.js'
 import { onlineChat, startAccount, takesAccount, takesChatKey } from '../lib/real-client/account.js'
 import { fromMiddle, loading, makePlayer } from '../lib/real-client/player.js'
 import { SCENARIOS, sceneFrom } from '../lib/real-client/scenarios.js'
@@ -59,8 +59,10 @@ scenarios. Linux only. Writes logs, screenshots, report.json and summary.md to -
                         no. broken: say yes, and the download fails. own: say yes, on a server that
                         has a pack of its own, with pink diamonds, and where a player with a game that
                         holds only one pack has been before. early: say yes, and join while the packs are
-                        still being made. asked and by-hand: for scenes about the message on 1.8. The
-                        settings have to turn the packs on for the version, and trace what is sent
+                        still being made. asked and by-hand: for scenes about the message on 1.8. sounds:
+                        say yes, on a server where somebody with that version has been before, so the pack
+                        with the newer sounds is there too. The settings have to turn the packs on for the
+                        version, and trace what is sent
   --slot <n>            picks the ports, default 100`
 
 const NAME = 'RefractReal'
@@ -103,6 +105,11 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       // The pack of both is made for the first player with such a game, who doesn't have it yet.
       const { bot } = await visit({ port, protocol: toProtocol(version), name: 'First' })
       await server.waitFor(JOINED, 60000).catch(() => { throw new Error('no pack of both was made') })
+      await bot.quit()
+    }
+    if (pack?.answer === 'sounds' && newerSounds(version).length) {
+      const { bot } = await visit({ port, protocol: toProtocol(version), name: 'First' })
+      await server.waitFor(SOUNDS_MADE, 120000).catch(() => { throw new Error('no pack with the newer sounds was made') })
       await bot.quit()
     }
     stage('the display')
@@ -500,7 +507,7 @@ run(async () => {
   })
   // 1.8 is offered the pack only if its player asks for it, or the server's owner turns it on.
   // Without --pack nobody answers the game's question, and whether it comes would hang on how soon the packs are made.
-  const packs = !values.pack ? 'newer_textures = false\n' : BY_CHAT.includes(values.pack) ? '' : 'newer_textures_1_8 = true\n'
+  const packs = !values.pack ? 'newer_textures = false\n' : `${BY_CHAT.includes(values.pack) ? '' : 'newer_textures_1_8 = true\n'}${values.pack === 'sounds' ? '' : 'newer_sounds = false\n'}`
   const settings = values.settings ? fs.readFileSync(values.settings, 'utf8') : `debug = true\ntrace = true\ntrace_lines_per_tick = 200\n${packs}`
   if (values.pack && !/^trace = true\s*$/m.test(settings)) throw new Error('--pack reads the trace, so the settings need `trace = true`')
 
@@ -542,7 +549,7 @@ run(async () => {
     baseline = r.troubles.map(t => t.shape)
   }
   if (pack?.changes?.sounds) pack.changes.sounds = await recordingsOf(pack.changes.sounds)
-  const ears = listens ? await earsFor(version) : null
+  const ears = listens ? await earsFor(version, pack?.answer === 'sounds' ? newerSounds(version) : []) : null
   const visit = (o) => session({ ...common, kind: 'calcite', options, ears, out: path.join(out, 'refract'), scenarios, baseline, pack, untouched, account, ...(behindVelocity ? { to: velocityPort(port) } : {}), ...o })
   let main = await visit({ startServer: (o) => ahead ?? (behindVelocity ? startBoth : startServer)(o) })
   // Red for nothing but a line of the game's sound engine that other versions say by themselves: once more, and that one counts.
