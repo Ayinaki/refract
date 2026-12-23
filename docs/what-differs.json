@@ -52,6 +52,7 @@
   {"up_to": "1.20.2", "what": "a crafter opens as a dispenser that doesn't show what it would make", "how": "measured"},
   {"up_to": "1.20.2", "what": "with Refract 0.2.0 copper doors and trapdoors sound like chests", "how": "measured"},
   {"up_to": "1.19.4", "what": "with Refract 0.2.0 worn copper armor looks like iron armor", "how": "read in code"},
+  {"up_to": "1.19.4", "what": "a sign shows nothing on its back, whatever is written there", "how": "its own game"},
   {"up_to": "1.19.4", "what": "copper armor looks like leather armor dyed like copper when worn", "how": "measured"},
   {"up_to": "1.19.4", "from": "1.17", "what": "the player's own copper boots look like iron boots", "how": "measured"},
   {"up_to": "1.19.4", "from": "1.19.4", "what": "with Refract 0.2.0 an item that a plugin or a data pack puts on display is seen from behind", "how": "measured"},
